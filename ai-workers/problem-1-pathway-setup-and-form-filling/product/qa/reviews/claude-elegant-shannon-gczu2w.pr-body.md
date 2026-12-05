@@ -31,6 +31,7 @@ R1.112 (video meeting links on bookings), its last gap under P-916's narrowed Do
 * Live AI off; no network; **cost US$0**.
 
 * Finish (Lead 30, 5 Dec): origin/main merged in 477693e4f8 (587 commits, no conflict; no migration in this PR). On a fresh isolated copy through `run-suites.sh --only "check_fo3v_video_browser.ts check_pf6a_frame_browser.ts check_fo3st2_availability_browser.ts check_fo3v_video.ts check_pf121_switches_browser.ts"` exit 0: 35/35, 52/52, 53/53, 33 passed, 35/35 (pf121 = main's new Advanced entry beside Video in `ACCOUNT_SECTIONS`). `graph.mjs --check` exit 0; any ratchet 413 = base.
+* Finish (Lead 31, 5 Dec): origin/main merged again in b9436def80 (112 commits, no conflict, no migration). Fresh isolated copy, same five suites exit 0: 35/35, 52/52, 53/53, 33 passed, 35/35.
 
 ## Explainer
 A host opens My account › Video, pastes their own meeting room link and saves it; from then on every Video booking they host carries that link in the client's confirmation and calendar invite (part 1, already on main). A link that is not a full https address is refused with the reason under the field.
@@ -44,6 +45,7 @@ A host opens My account › Video, pastes their own meeting room link and saves 
 * Round 2 at b1db963ee (diff since f49dab878; the reviewer also played the breaker on the new paths): **Approve** (0 Important, 3 Nit; journey 9/10; `product/screens/fo-3-booking/review-fo3v-part1b-2.md`). Every round 1 answer confirmed (F1, F2, F3, F5, F6, F7 fixed; F4 and the console Nit left with reasons accepted). Nits left, not fixed here because a code push needs a third round (P-916: at most 2): (1) answering No to Clear's question, or Clear on a stale tab, puts back the saved link over a link the person had typed; (2) on a stale tab with nothing typed, Save writes the shown (older) link over a newer one from another tab (allowed by the brief; the person's own record); (3) the "No keeps the link" test line waits 800 ms rather than for the dialog. Proposed as one small follow-up (below).
 
 * Round 3 (merge only, diff b1db963ee..477693e4f8): Approve, 0 Important, 0 Nit (`product/screens/fo-3-booking/review-fo3v-part1b-3.md`): only `account-sections.ts` changed (main's Advanced row); frame regrouping (BK-384) keeps `nav[aria-label="My account"]` and Video once; the page's API unchanged.
+* Round 4 (merge only, diff 3c2d9a619..b9436def8, Opus): Approve, 0 Important, 0 Nit, 1 Pre-existing (the Video check never runs with a live PF-114 banner; the banner's own suite covers it) (`product/screens/fo-3-booking/review-fo3v-part1b-4.md`).
 
 ## Walk
 At 1440 px on the isolated copy: Case Officer signs in → My account → Video → wrong link refused on the field → valid link saved → reload keeps it → (part 1, main) a Video booking's confirmation and `.ics` carry it (j_112 W1-W3, qa's walk on #5038).

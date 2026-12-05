@@ -22,3 +22,11 @@ Round 3 (merge only, diff b1db963ee..477693e4f8, Opus): Approve, 0 Important, 0 
 
 ## Line 5
 Lead: mark ready
+
+## Line 6 (Lead 31 finish, 5 Dec: second merge of main, post as is: the label guard's line; replaces line 4)
+Reviewer: Approve b9436def80d8cdb1fcf202c625579aa76a306cd5
+
+Round 4 (merge only, diff 3c2d9a619..b9436def8, Opus): Approve, 0 Important, 0 Nit, 1 Pre-existing (`product/screens/fo-3-booking/review-fo3v-part1b-4.md`): the PF-114 banner now in the frame leaves the Video page, its selector and its API untouched. origin/main merged with no conflict, no migration; suites on a fresh isolated copy exit 0 (fo3v browser 35/35, pf6a frame 52/52, fo3st2 53/53, fo3v API 33, pf121 browser 35/35). The commit after b9436def80d8cdb1fcf202c625579aa76a306cd5 is records only.
+
+## Line 7
+Lead: mark ready
