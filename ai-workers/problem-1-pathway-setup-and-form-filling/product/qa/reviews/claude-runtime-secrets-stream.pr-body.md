@@ -17,18 +17,24 @@ Duplicate check: searched BACKLOG*.md, open PRs (search `secrets-live-check`: on
 Docs read: awscli@1.46.3 customizations/paginate.py `check_should_enable_pagination` (PyPI wheel source: a service pagination token such as `--next-token` turns auto-pagination off; the same module in CLI v2); Node 22 fetch Response.body async iteration and zlib createGunzip (Node 22 API docs, no new library).
 
 **Done when**
-* `test/secrets-proof.test.ts` passes (`npm test` in `deploy/cdk`): 18/0 here, 231/0 for the package.
-* "a run over a fake of 20 large layers keeps peak memory bounded": test "20 large layers are read one at a time and peak memory stays bounded": 20 layers of 8 MB (160 MB) through `liveCheck`; the fake counts downloads open at once (peak 1, 21 opened: config + 20) and samples heap + array buffers after a forced GC at each open: under 16 MB held; the same run with a value split across two 1 MB chunks of layer 20 exits 1 naming that layer and the setting only.
+* `test/secrets-proof.test.ts` passes (`npm test` in `deploy/cdk`): 20/0 here, 233/0 for the package.
+* "a run over a fake of 20 large layers keeps peak memory bounded": test "20 large layers are read one at a time and peak memory stays bounded": 20 layers of 16 MB (320 MB unzipped; half sent gzipped) through `liveCheck`; the fake counts downloads open at once (peak 1, 21 opened: config + 20) and samples array buffers after a forced GC at each open and every 8th chunk: under 48 MB held (6 of 6 runs; all held measures 160 MB); the same run with a value split across two 1 MB chunks of layer 20 (gzip) exits 1 naming that layer and the setting only.
 * "A fake stack with the real key shapes (AppAppSubnetsCDE9A69C) passes end to end": test "the real key shapes (AppAppSubnetsCDE9A69C) and the bare form pass; 0, 2 or an empty match stops at once": exit 0 with the run-task subnets taken from the hashed output; 0, 2, empty and near-miss keys exit 2 naming the output and the count, before any secretsmanager, ecs, ecr or logs call. The bare form is kept (a CfnOutput with an override id) and tested.
 * Log pages: test "log pages are read one API page a call": two pages read by `--next-token`; a value split across two pages exits 1 naming the stream.
 * Stage lines: test "one stderr line per reading": nine stage lines, none holding a value.
+* Damaged downloads (review round 1): tests "scanLayer: gzip is known from its first two bytes however the download is chunked" (1-byte first chunk; a broken gzip reported, hashed to the end) and "a layer damaged in transit exits 2 naming its digest; a layer whose bytes match but do not unzip exits 2 saying so".
 
 Stop after 3 tries on the same test, then ask the tech lead.
 
-Mutation: `scanLayer` keeps every chunk (the old whole-layer hold) -> secrets-proof.test.ts fails "20 large layers … peak memory stays bounded" ("held 145 MB while reading 20 layers of 8 MB"; 0/1, exit 1)
+Mutation: `scanLayer` keeps every chunk (the old whole-layer hold) -> secrets-proof.test.ts fails "20 large layers … peak memory stays bounded" ("held 160 MB while reading 20 layers of 16 MB"; 0/1, exit 1)
+Mutation: gzip decided before two bytes have arrived (round 1's Important 2) -> secrets-proof.test.ts fails "scanLayer: gzip is known from its first two bytes" ("chunks 1"; exit 1)
 Mutation: the Scanner's carried tail dropped -> secrets-proof.test.ts fails "S4 fail", "S5 fail", "20 large layers" and "log pages" (14/4, exit 1)
 
-**Checks:** `npm test` in deploy/cdk 231/0 · `run-suites.sh --changed origin/main..HEAD` exit 0 · `graph.mjs --check` exit 0 · `count-any.mjs` 413 = base · the CloudShell sparse route simulated (only the three folders copied): the suite 18/0 and the bin loads. Live AI off. No app code, no permission change: no breaker (brief).
+**Reviews**
+* Round 1 (Opus, diff 0fa939dee8..8baa3dd86e, `qa/reviews/claude-runtime-secrets-stream.review.md`): Changes, 2 Important, 2 Nit, 1 Pre-existing. Fixed in 7cf0c9b578: 1 the gunzip stream's error listened from creation, the digest compared first, then "could not be unzipped", both exit 2 (tests above); 2 gzip decided once two bytes have arrived (1-byte first chunk test, mutation above); nit 3 the memory test samples per chunk, half its layers gzip; nit 4 "the Mac only" names CloudShell. Pre-existing 5 (zstd layers scanned compressed): not this row; a later row should refuse with exit 2 any layer type the check cannot decompress.
+* Round 2 (diff 8baa3dd86e..7cf0c9b578): running.
+
+**Checks:** `npm test` in deploy/cdk 233/0 · `run-suites.sh --changed origin/main..HEAD` exit 0 · `graph.mjs --check` exit 0 · `count-any.mjs` 413 = base · the CloudShell sparse route simulated (only the three folders copied): the suite 18/0 and the bin loads. Live AI off. No app code, no permission change: no breaker (brief).
 
 **Not done here:** the live rerun in CloudShell is the founder's step after merge; the Lead arranges it.
 
