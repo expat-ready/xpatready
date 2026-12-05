@@ -80,8 +80,12 @@ export class FrontOfficeRecipes {
   async #enrol(tx: Tx, firmId: string, key: string, personId: string, context: Context, by: string, startedAt?: Date): Promise<EnrolResult | { started: false; reason: "no usable channel" }> {
     const ch = await this.#channel(tx, firmId, personId);
     if (!ch) {
-      await this.d.audit.record(tx, { firmId, actor: by, action: "automation.enrol.skipped", entity: `fo_${context.kind}`, entityKey: context.id,
-        summary: `Not added to "${this.d.registry.get(key)?.label ?? key}": the person has no email address an email can go to (no usable channel).`, detail: { key, personId, reason: "no usable channel" }, before: null, after: null });
+      // One literal entity per context kind: an AuditPort write names its area entity as written (check_case_feed).
+      const summary = `Not added to "${this.d.registry.get(key)?.label ?? key}": the person has no email address an email can go to (no usable channel).`;
+      const action = "automation.enrol.skipped", entityKey = context.id, detail = { key, personId, reason: "no usable channel" };
+      if (context.kind === "lead") await this.d.audit.record(tx, { firmId, actor: by, action, entity: "fo_lead", entityKey, summary, detail, before: null, after: null });
+      else if (context.kind === "prospect") await this.d.audit.record(tx, { firmId, actor: by, action, entity: "fo_prospect", entityKey, summary, detail, before: null, after: null });
+      else await this.d.audit.record(tx, { firmId, actor: by, action, entity: "fo_booking", entityKey, summary, detail, before: null, after: null });
       return { started: false, reason: "no usable channel" };
     }
     return this.d.automation.enrol(tx, { firmId, recipeKey: key, subject: { kind: "FO_PERSON", id: personId }, channel: ch.channel, address: ch.address, context, by, ...(startedAt ? { startedAt } : {}) });
