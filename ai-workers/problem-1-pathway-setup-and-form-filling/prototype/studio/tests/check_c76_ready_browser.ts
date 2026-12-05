@@ -145,14 +145,27 @@ await state("ready-refused-stale-tab");
 
 // Each other warning (except the representative's review) passed with a reason, by keyboard.
 const toPass = (rd?.warns ?? []).filter((w) => w.code !== "representative_review");
+// Race guard (QA-flaky, 31 retries): while the warnings are passed, every read of the case but the Prepare view comes back
+// 1.2 s late and each reason is typed at a person's pace, so a pass ends (all reads back) while the next reason is being
+// typed. Focus moved to the heading then took it out of the field (a reason lost every run on b3772c468 and before);
+// the panel now moves it only when it was lost with the passed line.
+const late = async (route: import("playwright").Route) => { await new Promise((done) => setTimeout(done, 1200)); await route.continue().catch(() => null); };
+const lateReads = new RegExp(`/api/runtime/cases/${c.id}/(?!prepare)`);
+await p.route(lateReads, late);
 let i = 1;
 for (const w of toPass.filter((x) => x !== firstWarn)) {
   i++;
   await press(lineOf(w).getByRole("button", { name: /^Pass with a reason/ }));
-  await p.keyboard.type(`Sample: checked with the client by phone (${i})`);
+  // QA-flaky: type only once the focus is in this line's reason field (LR-151); typed before, the reason was lost.
+  // No named function in the page code: tsx would wrap it in a __name helper the browser has none of (it threw at once).
+  const reason = lineOf(w).getByRole("textbox", { name: "Why is this passed?" });
+  await reason.elementHandle({ timeout: 10_000 }).then((el) => p.waitForFunction((x) => x === document.activeElement, el, { timeout: 10_000 }))
+    .catch((e: Error) => console.log(`WAIT  warning ${w.code}: the focus did not reach its reason field: ${e.message.split("\n")[0]}`));
+  await p.keyboard.type(`Sample: checked with the client by phone (${i})`, { delay: 40 });
   await press(lineOf(w).getByRole("button", { name: "Pass", exact: true }));
   await lineOf(w).waitFor({ state: "detached", timeout: 15_000 }).catch(() => null);
 }
+await p.unroute(lateReads, late);
 ({ fl, rd } = await read());
 ok("C7.6 pass: once lines are passed, the earlier refusal (which listed them) is gone from the screen", (await filing().locator("[data-not-ready]").count()) === 0);
 const stored = (sql(`select passed_by || '|' || reason from readiness_pass where filing_id = '${fid}' order by passed_at`) ?? "").split("\n").filter(Boolean);
@@ -195,8 +208,12 @@ ok("C8.2 pass: \"Record the submission\" is enabled once the filing is Ready to 
 await press(recordBtn);
 const dlg = p.getByRole("dialog");
 await dlg.waitFor({ timeout: 10_000 }).catch(() => null);
-await dlg.getByRole("button", { name: "Record the submission" }).click(); await settle();
+await dlg.getByRole("button", { name: "Record the submission" }).click();
 const number = dlg.getByRole("textbox", { name: "Application number" }).first();
+// QA-flaky (31 retries): settle() can run before the button shows it is busy, so its 300 ms pause ended before the
+// server's refusal came back (the field still empty and unmarked, no alert). Wait for the dialog's answer instead (LR-151):
+// a field marked invalid or a notice, then check which.
+await p.waitForFunction(() => { const d = document.querySelector('[role="dialog"]'); return !!d && !!d.querySelector('[aria-invalid="true"], [role="alert"]'); }, null, { timeout: 15_000 }).catch((e: Error) => console.log(`WAIT  C8.2: no field marked invalid and no notice in the dialog after 15 s: ${e.message.split("\n")[0]}`));
 // LR-190: on a failure say what the dialog showed instead (the field's state, every field marked invalid with its label,
 // every alert or notice), not the dialog's text from the top, whose intro filled the 400-character detail (CI 28-29 Nov).
 // A string, so tsx adds no __name helper to the page code (the browser has none).

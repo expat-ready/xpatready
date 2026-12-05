@@ -74,6 +74,7 @@ model FoAssessment {
   prospect  FoProspect?            @relation(fields: [firmId, prospectId], references: [firmId, id], onDelete: Restrict, onUpdate: Restrict)
   overrides FoAssessmentOverride[]
   reviews   FoAssessmentReview[]
+  shares    FoAssessmentShare[] // AS-2c: the client copies made of this run
 
   @@unique([firmId, id])
   @@index([firmId, personId, createdAt(sort: Desc)])
@@ -115,4 +116,25 @@ model FoAssessmentReview {
 
   @@index([firmId, assessmentId])
   @@map("fo_assessment_review")
+}
+
+/// AS-2c (R1.107; AG-3-27, AG-3-38, AG-3-41): one client copy of one assessment, "Share with client". The file (a PDF,
+/// or the Word file when no PDF could be made) is stored by FilesPort under the firm's key; this row attaches it to the
+/// run, and through the run to its person. Insert-only (a copy once made is a record; the migration's trigger refuses
+/// update, delete and truncate). Nothing here sends it: a person sends it through the message path (PF-19b).
+model FoAssessmentShare {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  firmId       String   @map("firm_id") @db.Uuid
+  assessmentId String   @map("assessment_id") @db.Uuid
+  fileKey      String   @map("file_key")
+  sha256       String   @db.Char(64)
+  contentType  String   @map("content_type")
+  sharedBy     String   @map("shared_by")
+  sharedAt     DateTime @default(now()) @map("shared_at") @db.Timestamptz
+
+  assessment FoAssessment @relation(fields: [firmId, assessmentId], references: [firmId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([firmId, fileKey])
+  @@index([firmId, assessmentId])
+  @@map("fo_assessment_share")
 }

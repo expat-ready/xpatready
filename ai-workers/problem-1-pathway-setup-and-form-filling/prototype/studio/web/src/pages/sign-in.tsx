@@ -28,7 +28,7 @@ export function SignInPage() {
   const more = PEOPLE.filter((p) => !FIRST_FOUR.includes(p.id as (typeof FIRST_FOUR)[number]));
   const groups: Group[] = ["staff", "firm", "client"];
   return (
-    <Frame area="outside" title="Sign in" subtitle="Pathway Configurator" badge={<Pill tone="warn" className="ml-1 hidden lg:inline-flex" title="Working prototype on a local demo database: simulated people, no passwords, not production">Prototype · demo workspace</Pill>}>
+    <Frame area="outside" title="Sign in" badge={<Pill tone="warn" className="ml-1 hidden lg:inline-flex" title="Working prototype on a local demo database: simulated people, no passwords, not production">Prototype · demo workspace</Pill>}>
       <div className="mx-auto max-w-5xl space-y-5" data-sign-in>
         <div>
           <h1 className="text-2xl font-semibold">Who are you today?</h1>

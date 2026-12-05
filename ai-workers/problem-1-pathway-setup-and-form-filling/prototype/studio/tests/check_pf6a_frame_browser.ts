@@ -197,7 +197,8 @@ const oldTok = await so.evaluate(() => JSON.parse(sessionStorage.getItem("xr-sta
 // DW8 keyboard: Sign out is reached and named by Tab alone.
 await so.locator("body").click({ position: { x: 5, y: 300 } });
 let reached = false;
-for (let i = 0; i < 25 && !reached; i++) { await so.keyboard.press("Tab"); reached = await so.evaluate(() => document.activeElement?.textContent?.trim() === "Sign out"); }
+// BK-384: the staff menu gained its Work and Demo groups (10 links before the page), so the walk allows 40 presses (was 25).
+for (let i = 0; i < 40 && !reached; i++) { await so.keyboard.press("Tab"); reached = await so.evaluate(() => document.activeElement?.textContent?.trim() === "Sign out"); }
 ok("PF-6a DW8 keyboard: Sign out is reachable by Tab and named", reached);
 const mark = seen.length;
 await so.keyboard.press("Enter"); await so.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 15_000 });

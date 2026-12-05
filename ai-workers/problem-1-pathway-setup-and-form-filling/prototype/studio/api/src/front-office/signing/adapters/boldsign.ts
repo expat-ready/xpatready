@@ -61,7 +61,9 @@ const Created = z.object({ documentId: z.string().regex(DOC_ID) });
 const Link = z.object({ signLink: z.string().max(2000).refine((u) => { try { const x = new URL(u); return x.protocol === "https:" && (x.hostname === "boldsign.com" || x.hostname.endsWith(".boldsign.com")) && !x.username && !x.password && !/["'<>\s]/.test(u); } catch { return false; } }) });
 // WebhookUtility.parseEvent / model/webhookEvent.ts: { event: { id, created, eventType }, context: { actor }, data }.
 const Hook = z.object({
-  event: z.object({ id: z.string().min(1).max(200), eventType: z.string().regex(/^[A-Za-z][A-Za-z]{0,59}$/), created: z.union([z.number(), z.string().max(40)]) }),
+  // FO-6v part 2: the event id in the receipt table's own pattern (fo_signing_ref_ok: 1-200 of A-Z a-z 0-9 . _ : -), so a
+  // verified call is always storable (else a database refusal, answered 409, would be retried by the vendor for ever).
+  event: z.object({ id: z.string().regex(DOC_ID), eventType: z.string().regex(/^[A-Za-z][A-Za-z]{0,59}$/), created: z.union([z.number(), z.string().max(40)]) }),
   context: z.object({ actor: z.object({ userType: z.string().nullish(), id: z.string().nullish() }).nullish() }).nullish(),
   data: z.object({ object: z.literal("document"), documentId: z.string().regex(DOC_ID), signerDetails: z.array(Signer).nullish() }),
 });
@@ -214,7 +216,9 @@ export function boldSignSigning(opts: BoldSignOptions): SigningPort {
         const c0 = j.event.created, created = typeof c0 === "string" && /^\d{1,13}$/.test(c0) ? Number(c0) : c0;   // break m6: seconds as a string
         const at = typeof created === "number" ? new Date(created < 1e12 ? created * 1000 : created) : new Date(created);
         if (Number.isNaN(at.getTime())) return null;
-        return { provider: "BOLDSIGN", providerDocumentId: j.data.documentId, eventId: j.event.id, type, providerType: j.event.eventType, signerId, at };
+        // FO-6v part 2: the receipt table keeps the provider's name in lower case (fo_signing_hook_receipt event_type,
+        // ^[a-z][a-z_.]{0,59}$); BoldSign's "Signed" is stored as "signed".
+        return { provider: "BOLDSIGN", providerDocumentId: j.data.documentId, eventId: j.event.id, type, providerType: j.event.eventType.toLowerCase(), signerId, at };
       } catch { return null; }
     },
   };

@@ -106,7 +106,11 @@ const exactSystemPath = (re: RegExp) => re.source === SYSTEM_SOURCE && re.flags 
 const isSystem = (path: string) => SYSTEM_PATH.test(path);
 /** The doors (@SystemSignIn), reviewed: this copy starts without PLATFORM_SYSTEM_IDENTITY, so the local stand-in's door
  *  answers a well-formed body 404 STAND_IN_OFF (service.ts localSignIn: the body first, then the stand-in's gate). */
-const SYSTEM_DOORS: Record<string, number> = { "POST /api/system/session/local": 404 };
+const SYSTEM_DOORS: Record<string, number> = { "POST /api/system/session/local": 404,
+  "POST /api/system/invites/look": 404,     // PF-117 part 1: the invite link's door; a well-formed body passes parseInput, then the stand-in's gate → 404 STAND_IN_OFF, nothing read
+  "POST /api/system/invites/accept": 404 }; // PF-117 part 1: the same gate order as session/local (parseInput, then standInOn) → 404 STAND_IN_OFF, nothing changed
+/** Each door's well-formed body, so the sweep reaches its real gate (not its input rule); the local door's is the default. */
+const SYSTEM_DOOR_BODIES: Record<string, unknown> = { "POST /api/system/invites/look": { token: "not-a-link" }, "POST /api/system/invites/accept": { token: "not-a-link", secondStep: true } };
 /** PF-4p (R1.62): /api/portal/ is the client guard's (a client session, never x-actor): asked like PF-4s's, its door's exact status reviewed. */
 const PORTAL_SOURCE = "^\\/api\\/portal(\\/|$)", PORTAL_FLAGS = "i";
 const exactPortalPath = (re: RegExp) => re.source === PORTAL_SOURCE && re.flags === PORTAL_FLAGS;
@@ -121,7 +125,9 @@ const PORTAL_READ_DOORS: Record<string, number> = { "GET /api/portal/invitations
  *  here (m1). This copy starts without PLATFORM_IDENTITY (the usage line), so the local stand-in's door refuses every
  *  caller with 403 LOCAL_SIGN_IN_OFF (service.ts localSignIn). A new door fails the list check until reviewed. */
 const DOORS: Record<string, number> = { "POST /api/platform/session/local": 403, "POST /api/platform/session/callback": 401,   // PF-4b: no code → 401
-  "POST /api/platform/session/sign-in": 503, "POST /api/platform/session/sign-in/code": 503 };   // PF-4bs part 2a: no PLATFORM_IDENTITY here → 503 SIGN_IN_NOT_SET_UP, before the body
+  "POST /api/platform/session/sign-in": 503, "POST /api/platform/session/sign-in/code": 503,   // PF-4bs part 2a: no PLATFORM_IDENTITY here → 503 SIGN_IN_NOT_SET_UP, before the body
+  "POST /api/platform/session/refresh": 401,   // PF-4br part 1: the refresh cookie is the proof; no X-Requested-With → 401 REFRESH_HEADER_MISSING, nothing issued, cookie kept
+  "POST /api/platform/session/end": 401 };     // PF-4br part 1 (break M1): sign-out by the cookie alone; no X-Requested-With → 401 REFRESH_HEADER_MISSING, nothing ended
 /** A platform answer that gives something away: not 401 (a sign-in door: not its exact status in DOORS, so a 2xx, 404
  *  or 5xx is caught), or a body with more than a problem's own fields. */
 const PROBLEM_FIELDS = new Set(["type", "title", "status", "detail", "message", "code"]);
@@ -293,7 +299,7 @@ const OWN_GUARD_WRITES = ["/api/link/open", "/api/link/code/send", "/api/link/co
     const path = r.path.replace(/:id\b/g, "00000000-0000-4000-8000-000000000000");
     const door = r.door ? SYSTEM_DOORS[`${r.method} ${r.path}`] ?? -1 : undefined;   // an unreviewed door has no status: always caught
     const send = async (actor: string | null) => {
-      const x = await fetch(`http://localhost:${PORT}${path}`, { method: r.method, headers: { "content-type": "application/json", ...(actor ? { "x-actor": actor } : {}) }, body: r.method === "GET" ? undefined : JSON.stringify(r.door ? { email: "nobody@expatready.example", secondStep: true } : {}) });
+      const x = await fetch(`http://localhost:${PORT}${path}`, { method: r.method, headers: { "content-type": "application/json", ...(actor ? { "x-actor": actor } : {}) }, body: r.method === "GET" ? undefined : JSON.stringify(r.door ? SYSTEM_DOOR_BODIES[`${r.method} ${r.path}`] ?? { email: "nobody@expatready.example", secondStep: true } : {}) });
       const text = await x.text(); let body: unknown = text; try { body = JSON.parse(text); } catch { /* text */ }
       return { status: x.status, body };
     };
@@ -326,7 +332,7 @@ const OWN_GUARD_WRITES = ["/api/link/open", "/api/link/code/send", "/api/link/co
   ok("PF-4f m1 fail: a sign-in door answering 404, 500, 401 or 400 instead of its exact status is caught (status < 400 let 404 and 5xx pass)",
     [404, 500, 503, 401, 400].every((st) => platformWrong({ status: st, body: { type: "t", title: "t", status: st, detail: "d" } }, DOORS["POST /api/platform/session/local"])));
   ok("PF-4f m2 pass: the sign-in doors in the code are exactly the reviewed list [\"POST /api/platform/session/local\"]",
-    JSON.stringify(doorsOf(platformWrites)) === JSON.stringify(Object.keys(DOORS).sort()) && JSON.stringify(Object.keys(DOORS)) === JSON.stringify(["POST /api/platform/session/local", "POST /api/platform/session/callback", "POST /api/platform/session/sign-in", "POST /api/platform/session/sign-in/code"]), doorsOf(platformWrites));
+    JSON.stringify(doorsOf(platformWrites)) === JSON.stringify(Object.keys(DOORS).sort()) && JSON.stringify(Object.keys(DOORS)) === JSON.stringify(["POST /api/platform/session/local", "POST /api/platform/session/callback", "POST /api/platform/session/sign-in", "POST /api/platform/session/sign-in/code", "POST /api/platform/session/refresh", "POST /api/platform/session/end"]), doorsOf(platformWrites));
   // Review m-1: a door the line scan cannot see (@StaffSignIn on its own line, or on a GET) is still counted here: every
   // @StaffSignIn( mark in api/src (keys.ts, where it is defined and documented, aside) must be a door the scan found.
   const doorMarks = (dir: string) => tsFiles(dir).filter((f) => f !== "platform/identity/keys.ts").reduce((n, f) => n + (readFileSync(join(dir, f), "utf8").match(/@StaffSignIn\(/g) ?? []).length, 0);

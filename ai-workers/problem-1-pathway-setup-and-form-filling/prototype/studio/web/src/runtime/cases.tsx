@@ -8,6 +8,7 @@ import { api, ApiError, getActor, personChosen, setActor, useAction, useActorId,
 import { Button, Dialog, Field, Input, Notice, Pill, Select, Table } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { casesLeaving, enterCasesAsStaff, Frame, leaveCasesAsStudio, PersonPicker, useWhere } from "@/components/frame"; // BK-3, BK-4a
+import { PlatformBanner } from "@/modules/platform/platform-banner";   // PF-114 part 2 (question 0): firm staff only, never the client view
 import { CASE_OFFICER, isCasePerson, isClientPerson, isFirmStaff, PEOPLE as ALL_PEOPLE, personOf, STUDIO_AUTHOR } from "@/lib/simulated-people"; // BK-4a
 import { caseWords, noRetryOnRefusal, Questionnaire, tabHash, toConfirmByTab, useCaseView, useCaseWhere, type CanAdd, type CaseInfo, type CasePerson } from "./questionnaire";
 import { FormsPanel } from "./forms";
@@ -43,7 +44,7 @@ const PEOPLE = ALL_PEOPLE.filter((p) => isCasePerson(p.id));
 const isOfficer = isFirmStaff;
 const isClient = isClientPerson;
 /** BK-3 PR 2: a link from the Studio into the case area acts as firm staff (the case officer unless already staff), as
- *  the case area's own "Product Studio →" acts as the Studio person. BK-4a: the frame's own "Cases (as Case officer) →". */
+ *  the case area's own "Content →" acts as the Studio person. BK-4a: the frame's own "Cases (as Case officer) →". */
 export const actAsCaseStaff = enterCasesAsStaff;
 /** "Sponsor" → "sponsor"; an abbreviation in capitals ("IMM", "PR") keeps its case. */
 const lower = (w: string) => w.replace(/\b([A-Z])([a-z])/g, (_, a: string, b: string) => a.toLowerCase() + b);
@@ -67,6 +68,7 @@ export function RuntimeApp() {
   return (
     <Frame area={client ? "client" : "cases"} workspace={!client} title={client ? "Your application" : "Cases"} home={client ? undefined : "/cases"} staff={!client}
       controls={<>{client ? null : <CaseAreaNav />}<PersonPicker area={client ? "client" : "cases"} /></>}>
+      {client ? null : <PlatformBanner />}
       <Routes>
         <Route index element={<CaseList />} />
         <Route path="clients" element={<Navigate to="/cases" replace />} />
@@ -95,7 +97,7 @@ function NotACasePerson() {
       <div className="mx-auto max-w-5xl space-y-4" data-not-case-person>
         <h1 className="text-2xl font-semibold">Cases</h1>
         <Notice title="Cases are worked by the firm" action={<Button size="sm" variant="secondary" onClick={() => setActor(CASE_OFFICER)} data-continue-as-officer>Continue as {officer.name} <ArrowRight /></Button>}>
-          {me ? `${me.name} (simulated) works in Product Studio. ` : ""}A firm person opens and works cases.
+          {me ? `${me.name} (simulated) works in Content. ` : ""}A firm person opens and works cases.
         </Notice>
       </div>
     </Frame>
@@ -484,14 +486,14 @@ function CaseAtRiskPill({ caseId, open }: { caseId: string; open: boolean }) {
 }
 
 /** The case's release; BK-3 PR 2 (qa baseline dead end 2): it opens the combination's set-up in the Studio, acting as
- *  the Studio person as "Product Studio →" does. The case stays on its frozen release whatever the Studio shows. */
+ *  the Studio person as "Content →" does. The case stays on its frozen release whatever the Studio shows. */
 function ReleasePill({ c }: { c: CaseInfo }) {
   const when = new Date(c.pin.pinned_at).toLocaleString("en-CA");
   const label = c.release?.label ?? `Release ${c.pin.release_version}`;
   const frozen = c.pin.revision > 1 ? `Moved to this release on ${when}; a later release never changes this case until someone moves it` : `Frozen when the case opened (${when}); a later release never changes this case until someone moves it`;
   return (
     // BK-4a (review M2, BR-1): the pill says on screen who you become in the Studio, and its name starts with those words.
-    <Link to={`/c/${c.combination_id}`} onClick={leaveCasesAsStudio} data-case-release aria-label={`${label} (as ${personOf(STUDIO_AUTHOR)!.name}): open its set-up in Product Studio`} title={`${frozen}. Opens its set-up in Product Studio as the ${personOf(STUDIO_AUTHOR)!.name} (simulated).`}
+    <Link to={`/c/${c.combination_id}`} onClick={leaveCasesAsStudio} data-case-release aria-label={`${label} (as ${personOf(STUDIO_AUTHOR)!.name}): open its set-up in Content`} title={`${frozen}. Opens its set-up in Content as the ${personOf(STUDIO_AUTHOR)!.name} (simulated).`}
       className="inline-flex min-h-6 items-center rounded-md outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-primary/40"><Pill tone="info">{label}<span className="font-normal" data-case-release-person> (as {personOf(STUDIO_AUTHOR)!.name})</span><ArrowRight className="size-3" aria-hidden /></Pill></Link>
   );
 }
