@@ -1,0 +1,20 @@
+# Staged PR comment lines, branch claude/gracious-cerf-ngn4pk (qa capability R1.121)
+Records PR. The lane does not label it, mark it ready or merge it (P-911).
+
+## Line 1 (post as is)
+qa verdict R1.121 on main 1921de594 (no PF-121 file changed to e9c9fd641): **Partial, 2/3 clauses**.
+* At-risk marks work end to end.
+* Escalation is stored and audited but has no effect on main (Question 2).
+* No j_121 walk, so no Works.
+* Bugs: 0 Blocker · 0 Critical · 0 Major · 2 Minor (QA-852 runtime, QA-853 screens).
+
+Report: `product/qa/reports/2026-12-05-capability-R1.121.md`.
+
+## Line 2: Question for the tech lead
+Question 2 (PF-121): can R1.121 be Works with Escalation inert until AG-11's routing lands?
+* Recommendation: split it. R1.121 becomes Works for the switches plus At-risk marks.
+* "Escalation off is hidden and refused" moves to AG-11's row as its acceptance line.
+* Also: can a j_121 journey be the next screens item, so a GitHub run id exists (P-339)?
+
+## Line 3: for the Lead (records PR)
+Once the App opens it: title as in `claude-gracious-cerf-ngn4pk.pr-body.md`; records only. Label `review: approved` when you judge it ready (P-911: the lane does not).
