@@ -2,7 +2,7 @@
 
 current_lead: local_a8f8df7c-60f1-47b1-ac5b-bf46ba38da53 Lead 31 · 5 Dec 20:3x IST (took over from Lead 30, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-05 23:16 IST: Lead 31. #4951, #5204 merged; queued #5053 #5057 #5216; #5200, #5102 gate lines wait on founder (tool guard); #5225 j_114 merges as is, follow-up for Dismiss. Detail: `history/STATE-2026-12-05-2120-lead31-moved-lines.md`.
+updated: 2026-12-05 23:31 IST: Lead 31. #4951, #5204, #5225 merged; #5057 dequeued (pf5s2 DW5), lane woken; qa R1.119 asked; queued #5053 #5057 #5216; #5200, #5102 gate lines wait on founder (tool guard); #5225 j_114 merges as is, follow-up for Dismiss. Detail: `history/STATE-2026-12-05-2120-lead31-moved-lines.md`.
 
 
 ## Earlier hand-overs
