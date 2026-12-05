@@ -19,7 +19,7 @@
 // An S3 error is rethrown with its name and status only (the SDK's own text can quote a request, PF-23). CI and lanes
 // use a recorded fake: the client takes a `requestHandler`, never the network (tests/fixtures/pff1-s3/).
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client, type HeadObjectCommandOutput, type S3ClientConfig } from "@aws-sdk/client-s3";
+import { GetObjectCommand, GetObjectTaggingCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client, type HeadObjectCommandOutput, type S3ClientConfig } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { FirmId } from "../../../../ports/audit.ts";
 import { FILE_MAX_BYTES, FileKey, FileKeyTaken, FileTooLarge, parseFilePut, sha256Hex, type FilesPort, type StoredFile } from "../../../../ports/files.ts";
@@ -189,6 +189,20 @@ export class S3Files implements FilesPort {
       if (page.IsTruncated && !next) throw new S3FilesError("usedBytes", named("ListWithoutToken"));
     } while (next);
     return total;
+  }
+
+  /** PF-F3 follow-up (GuardDuty, R1.66): the tags on the firm's object, as S3 gives them (the current version: the key is
+   *  written once), or null when the key is absent (another firm's key reads as absent, the prefix is the firm's). Read
+   *  only by the GuardDuty scan adapter (scan/guardduty-scan.ts); needs s3:GetObjectTagging on the bucket's firm keys. Any
+   *  other S3 refusal is thrown with its name and status only. */
+  async tagsOf(firmId: string, key: string): Promise<{ key: string; value: string }[] | null> {
+    try {
+      const out = await this.client.send(new GetObjectTaggingCommand({ Bucket: this.bucket, Key: objectKey(firmId, key) }));
+      return (out.TagSet ?? []).map((t) => ({ key: String(t.Key ?? ""), value: String(t.Value ?? "") }));
+    } catch (e) {
+      if (statusOf(e) === 404 && (e as Error).name === "NoSuchKey") return null;
+      throw new S3FilesError("tags", e);
+    }
   }
 
   /** A signed GET address for the firm's key, valid for `seconds` from `nowMs`. Only S3FileLinks calls it, after its
