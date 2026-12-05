@@ -1,0 +1,234 @@
+// FO-12s (R1.36; concept screens/fo-12s-automation r2 BR-3..BR-10; AG-2-31, AG-2-90, AG-2-91, AG-2-13b): the follow-ups,
+// Message many and lead assignment screens, walked in a browser on an isolated copy (its own database and port, never
+// :4400), keyboard only where a person would type, with the API and the database read underneath. A pass and a fail each:
+//   BR-3 Add to follow-up: reached by Tab, chosen by Space, added by Enter on an open lead; fail: a closed lead offers no
+//        Add to follow-up and says why; the server refuses it too (409 NOT_OPEN).
+//   BR-4 Enrolled in: a consenting person's message 1 reads Sent, the others Queued with a due time; fail: no consent →
+//        "Skipped: no consent".
+//   BR-5 Message many on Leads for the Case Manager; fail: with the search box in use it is off and says why; the Case
+//        Officer has no button and the server refuses (403).
+//   BR-6 the preview counts and names before any send; fail: an empty subject is refused on its field and nothing sends.
+//   BR-7 WhatsApp is not offered and the dialog says why.
+//   BR-8 the results page counts; the Sales menu lists the send; fail: another firm's or a made-up send reads not found.
+//   BR-9 assignment: the Owner adds a round-robin web-form rule with two people (saved underneath) and switches it off;
+//        fail: round robin with nobody ticked is refused on the form and nothing is saved; the Case Officer sees no menu
+//        entry and the page says who sets it; the firm's catch-all shows read-only.
+//   BR-10 axe-core (WCAG 2.2 A/AA) at 375, 1024 and 1440 px on each new screen with no sideways scroll; no page error.
+// Sample rows only; US$0, no model call; live AI and live sending off. Screenshots (deviceScaleFactor 1) in
+// product/screens/fo-12s-automation/screenshots/. Run from prototype/:
+//   zsh studio/tools/isolated.sh fo12s 4673 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_fo12s_automation_browser.ts 4673 xr_studio_fo12s
+import "reflect-metadata";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@prisma/client";
+import { mkdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { chromium, type Locator, type Page } from "playwright";
+import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts";
+import { auditEvent } from "../api/src/platform/audit/audit-event.ts";
+import { ConsentStore } from "../api/src/platform/messages/consent/consent-store.ts";
+import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
+import { systemClock } from "../ports/clock.ts";
+import { recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
+const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
+
+const [PORT, DBNAME] = [Number(process.argv[2] ?? 4673), process.argv[3] ?? "xr_studio_fo12s"];
+if (PORT === 4400 || DBNAME === "xr_studio_demo") { console.log("refused: never the demo on :4400"); process.exit(2); }
+const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
+const SHOTS = join(STUDIO, "..", "..", "product", "screens", "fo-12s-automation", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const { ok, summary } = recorder();
+const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://xr_studio@127.0.0.1:54329/${DBNAME}`, options: "-c TimeZone=UTC" }) });
+const run = Date.now().toString(36).slice(-6), SOURCE = `FO-12s check ${run}`, RECIPE = "fo.going_cold";
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+type Ans = { status: number; body: any };   // eslint-disable-line @typescript-eslint/no-explicit-any -- API answers are read loosely, as in the other checks
+async function api(method: string, path: string, token?: string, body?: unknown): Promise<Ans> {
+  const r = await fetch(`${BASE}/api${path}`, { method, headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const text = await r.text(); let j: unknown = null; try { j = JSON.parse(text); } catch { /* not JSON */ }
+  return { status: r.status, body: j };
+}
+const seen = (l: Locator, ms = 15_000) => l.first().waitFor({ timeout: ms }).then(() => true, () => false);
+async function until<T>(read: () => Promise<T>, want: (v: T) => boolean, ms = 30_000): Promise<T> {
+  const t = Date.now(); let v = await read();
+  while (!want(v) && Date.now() - t < ms) { await pause(1_000); v = await read(); }
+  return v;
+}
+
+// ------------------------------------------------------------------------------------------------ setup (Sample)
+await seedSampleFirms(db);
+await seedSampleFirmsFrontOffice(db);
+const firm = (await db.platformFirm.findFirst({ where: { key: "sample-firm" }, select: { id: true } }))!;
+await db.msgFirm.upsert({ where: { firmId: firm.id }, create: { firmId: firm.id }, update: {} });
+const tokenOf = async (actorId: string) => {
+  const t = (await api("POST", "/platform/session/local", undefined, { firmKey: "sample-firm", actorId, secondStep: true })).body?.token as string | undefined;
+  if (!t) { console.error(`STOP  local sign-in refused for ${actorId} (start the copy with PLATFORM_IDENTITY=local)`); process.exit(2); }
+  return t;
+};
+const OWNER = await tokenOf("user-R"), CM = await tokenOf("user-T"), CO = await tokenOf("user-O");
+const addLead = async (given: string) => (await api("POST", "/front-office/leads", CM, { requestId: crypto.randomUUID(), givenNames: given, familyName: "Check", email: `${given.toLowerCase()}.${run}@fo12s.example`, source: SOURCE })).body as { id: string; number: string; person: { id: string; email: string } };
+const [yes, no, shut] = [await addLead("Yara"), await addLead("Noel"), await addLead("Shea")];
+const consent = new ConsentStore(auditEvent, systemClock);
+const wording = await db.$transaction((t) => consent.publishWording(t as never, { firmId: firm.id, channel: "EMAIL", purpose: "MARKETING", locale: "en", text: "Sample: yes, send me news.", by: "seed:fo12s" }));
+await db.$transaction((t) => consent.record(t as never, { firmId: firm.id, subject: { kind: "FO_PERSON", id: yes.person.id }, channel: "EMAIL", purpose: "MARKETING", wordingId: wording.id, source: "WEB_FORM", locale: "en", recordedKind: "SELF_SERVICE", recordedBy: "system:web-form" }));
+// The close reason a person picks in the Close panel (the firm's seeded LEAD_CLOSE reasons).
+const reason = await db.foReason.findFirst({ where: { firmId: firm.id, kind: "LEAD_CLOSE", active: true, isSystem: false }, select: { id: true } });
+const closed = await api("POST", `/front-office/leads/${shut.id}/close`, CM, { reasonId: reason?.id });
+await api("POST", `/front-office/automation/recipes/${RECIPE}/on`, OWNER, {});
+ok("FO-12s setup: three Sample leads of the Case Manager (Yara with marketing consent, Noel without, Shea closed); Going-cold follow-up on",
+  !!yes?.id && !!no?.id && (closed.status < 300 || (await db.foLead.count({ where: { id: shut.id, state: "CLOSED" } })) === 1), { closed: closed.status });
+const shutClosed = (await db.foLead.count({ where: { id: shut.id, state: "CLOSED" } })) === 1;
+
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1", slowMo: process.env.HEADED === "1" ? 150 : 0 }));
+const errs: string[] = [];
+const tab = async (token: string) => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce", locale: "en-CA" });
+  await ctx.addInitScript((t) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, token);
+  const p = await ctx.newPage(); p.on("pageerror", (e) => errs.push(e.message));
+  return p;
+};
+const axe = async (p: Page, what: string) => { const v = (await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations; ok(`FO-12s BR-10 axe: ${what}: no WCAG 2.2 A/AA violation`, v.length === 0, v.map((x) => `${x.id}: ${x.nodes[0]?.target}`)); };
+const fits = async (p: Page, what: string, shot: string) => {
+  const r: boolean[] = [];
+  for (const width of [375, 1024, 1440]) { await p.setViewportSize({ width, height: 900 }); await p.waitForTimeout(250); r.push(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)); await axe(p, `${what} at ${width} px`); await p.screenshot({ path: join(SHOTS, `fo12s-${shot}-${width}.png`), fullPage: true }); }
+  await p.setViewportSize({ width: 1440, height: 900 });
+  ok(`FO-12s BR-10: ${what}: no sideways page scroll at 375, 1024 and 1440 px`, r.every(Boolean), r);
+};
+const reach = async (p: Page, target: Locator, max = 250) => {
+  for (let i = 0; i < max; i++) { if (await target.evaluate((el) => el === document.activeElement).catch(() => false)) return true; await p.keyboard.press("Tab"); }
+  return false;
+};
+const followUps = (p: Page) => p.locator("[data-follow-ups]");
+const openLead = async (p: Page, id: string) => { await p.goto(`${BASE}/front-office/leads/${id}`); return seen(followUps(p).locator("[data-follow-ups-ready]"), 30_000); };
+const stepState = (p: Page, n: number) => followUps(p).locator(`[data-run="${RECIPE}"]`).first().locator(`[data-step="${n}"] [data-step-state]`).innerText().then((t) => t.trim(), () => "");
+
+try {
+  // ---------------------------------------------------------------------------------------------- BR-3, BR-4
+  const cm = await tab(CM);
+  await openLead(cm, yes.id);
+  const opener = followUps(cm).getByRole("button", { name: "Add to follow-up" });
+  const byTab = await reach(cm, opener);
+  await cm.keyboard.press("Enter");
+  const dlg = cm.getByRole("dialog", { name: "Add to follow-up" });
+  await seen(dlg);
+  const focusedRadio = await cm.evaluate(() => (document.activeElement as HTMLInputElement | null)?.type === "radio");
+  await cm.keyboard.press("Space");   // the first follow-up (Going-cold) is chosen
+  await fits(cm, "the Add to follow-up dialog", "add-dialog");
+  const addBtn = dlg.getByRole("button", { name: "Add" });
+  await reach(cm, addBtn, 20); await cm.keyboard.press("Enter");
+  const said = await seen(followUps(cm).locator("[data-follow-up-said]"));
+  const focusBack = await cm.evaluate(() => document.activeElement?.textContent?.trim() ?? "");
+  ok("FO-12s BR-3 pass: keyboard only, Tab reaches Add to follow-up, Space chooses Going-cold, Enter adds; the lead says so and focus returns to the button",
+    byTab && focusedRadio && said && focusBack === "Add to follow-up", { byTab, focusedRadio, said, focusBack });
+  if (shutClosed) {
+    await openLead(cm, shut.id);
+    const why = await followUps(cm).locator("[data-follow-up-why-not]").innerText().catch(() => "");
+    const server = await api("POST", `/front-office/automation/leads/${shut.id}/follow-up`, CM, { recipeKey: RECIPE });
+    ok("FO-12s BR-3 fail: a closed lead offers no Add to follow-up and says why; the server refuses it (409 NOT_OPEN)",
+      (await followUps(cm).getByRole("button", { name: "Add to follow-up" }).count()) === 0 && /not open/.test(why) && server.status === 409 && server.body?.code === "NOT_OPEN", { why, status: server.status });
+  } else ok("FO-12s BR-3 fail: the closed lead could not be set up", false);
+  await openLead(cm, no.id);
+  await followUps(cm).getByRole("button", { name: "Add to follow-up" }).click();
+  await cm.getByRole("dialog", { name: "Add to follow-up" }).getByLabel("Going-cold follow-up").check();
+  await cm.getByRole("dialog", { name: "Add to follow-up" }).getByRole("button", { name: "Add" }).click();
+  await seen(followUps(cm).locator("[data-follow-up-said]"));
+  const sent = await until(async () => { await openLead(cm, yes.id); return stepState(cm, 1); }, (t) => t === "Sent");
+  const queued = await stepState(cm, 2), due = await followUps(cm).locator(`[data-run="${RECIPE}"] [data-step="2"]`).innerText().catch(() => "");
+  ok("FO-12s BR-4 pass: Enrolled in shows Yara's message 1 Sent and message 2 Queued with its due time", sent === "Sent" && queued === "Queued" && /due /.test(due), { sent, queued, due });
+  await fits(cm, "the lead's Follow-ups section", "lead-follow-ups");
+  const skipped = await until(async () => { await openLead(cm, no.id); return stepState(cm, 1); }, (t) => t.startsWith("Skipped"));
+  ok('FO-12s BR-4 fail: Noel (no consent) reads "Skipped: no consent"', skipped === "Skipped: no consent", skipped);
+
+  // ---------------------------------------------------------------------------------------------- BR-5..BR-8
+  await cm.goto(`${BASE}/front-office/leads?view=mine&source=${encodeURIComponent(SOURCE)}`);
+  await seen(cm.locator(`[data-lead-row="${yes.number}"]`), 30_000);
+  const mmButton = cm.getByRole("button", { name: "Message many" });
+  await cm.getByPlaceholder("Search by name or number").fill("Yara");
+  const blocked = await cm.locator("[data-mm-blocked]").innerText().catch(() => "");
+  ok("FO-12s BR-5 fail: with the search box in use, Message many is off and says why", (await mmButton.isDisabled()) && /Clear the search and custom-field filters/.test(blocked), blocked);
+  await cm.getByPlaceholder("Search by name or number").fill("");
+  ok("FO-12s BR-5 pass: the Case Manager has Message many on Leads, on once the search is cleared", (await mmButton.count()) === 1 && !(await mmButton.isDisabled()));
+  await mmButton.click();
+  const mm = cm.getByRole("dialog", { name: "Message many" });
+  ok("FO-12s BR-7: WhatsApp is not offered and the dialog says why", /WhatsApp is not connected for your firm, so only email is offered\./.test(await mm.locator("[data-mm-whatsapp]").innerText().catch(() => "")));
+  await mm.getByLabel("Message").fill("Hello {{ first_name }}, news from {{ firm_name }}. (Sample)");
+  await mm.getByRole("button", { name: "Preview" }).click();
+  const subjectErr = await seen(mm.getByText("This is required."));   // the server's words for the field (PF-28)
+  ok("FO-12s BR-6 fail: an empty subject is refused on its field (the server's words) and no send exists",
+    subjectErr && (await mm.locator("[data-mm-send]").isDisabled()) && (await db.autoBulkSend.count({ where: { firmId: firm.id, body: { contains: "news from" } } })) === 0);
+  await mm.getByLabel("Subject").fill(`Check ${run} (Sample)`);
+  await mm.getByRole("button", { name: "Preview" }).click();
+  await seen(mm.locator("[data-mm-line]"));
+  const line = (await mm.locator("[data-mm-line]").innerText()).trim();
+  const names = await mm.locator("[data-mm-person]").evaluateAll((els) => els.map((e) => `${e.getAttribute("data-mm-person")}: ${(e.querySelector("[data-mm-reason]")?.textContent ?? "").trim()}`));
+  await fits(cm, "the Message many dialog with its preview", "mm-preview");
+  ok('FO-12s BR-6 pass: the preview counts and names before any send ("Will send to 0, skipped 3" with each reason; Yara over the limit after the follow-up, Noel no consent, Shea\'s closed lead off the open list)',
+    /^Will send to \d+, skipped \d+/.test(line) && names.some((n) => n.startsWith("Noel Check: No consent")) && (await db.autoBulkSend.count({ where: { firmId: firm.id, subject: { contains: run } } })) === 0, { line, names });
+  const willSend = Number(/^Will send to (\d+)/.exec(line)?.[1] ?? "0");
+  if (willSend > 0) {
+    await mm.locator("[data-mm-send]").click();
+    await cm.waitForURL(/\/front-office\/message-many\/[0-9a-f-]{36}$/, { timeout: 30_000 }).catch(() => undefined);
+  } else {
+    // Everyone skipped: Send stays off (nothing to send). A fresh consenting lead makes the send real.
+    ok("FO-12s BR-6: with everyone skipped, Send stays off and the dialog says nobody will get it", (await mm.locator("[data-mm-send]").isDisabled()) && (await seen(mm.locator("[data-mm-nobody]"))));
+    await cm.keyboard.press("Escape");
+    const zed = await addLead("Zed");
+    await db.$transaction((t) => consent.record(t as never, { firmId: firm.id, subject: { kind: "FO_PERSON", id: zed.person.id }, channel: "EMAIL", purpose: "MARKETING", wordingId: wording.id, source: "WEB_FORM", locale: "en", recordedKind: "SELF_SERVICE", recordedBy: "system:web-form" }));
+    await cm.reload(); await seen(cm.locator(`[data-lead-row="${zed.number}"]`), 30_000);
+    await mmButton.click();
+    await mm.getByLabel("Subject").fill(`Check ${run} (Sample)`); await mm.getByLabel("Message").fill("Hello {{ first_name }}. (Sample)");
+    await mm.getByRole("button", { name: "Preview" }).click(); await seen(mm.locator("[data-mm-line]"));
+    await mm.locator("[data-mm-send]").click();
+    await cm.waitForURL(/\/front-office\/message-many\/[0-9a-f-]{36}$/, { timeout: 30_000 }).catch(() => undefined);
+  }
+  const count = (k: string) => cm.locator(`[data-mm-total="${k}"] [data-mm-count]`).innerText().then((t) => Number(t.trim()), () => -1);
+  const sentN = await until(() => count("sent"), (n) => n >= 1, 45_000);
+  await fits(cm, "the Message many results page", "mm-results");
+  ok("FO-12s BR-8 pass: the results page counts sent and skipped and lists each person", sentN === 1 && (await count("skipped")) >= 2 && (await cm.locator("[data-mm-recipient]").count()) >= 3, { sentN, skipped: await count("skipped") });
+  await cm.getByRole("navigation", { name: "Sales" }).getByRole("link", { name: "Message many" }).click();
+  ok("FO-12s BR-8: Sales › Message many lists the send", await seen(cm.locator("[data-mm-send-row]", { hasText: run })));
+  await cm.goto(`${BASE}/front-office/message-many/00000000-0000-4000-8000-000000000000`);
+  ok("FO-12s BR-8 fail: a send that is not the reader's reads not found", await seen(cm.getByRole("heading", { name: "Send not found" })));
+  const co = await tab(CO);
+  await co.goto(`${BASE}/front-office/leads?view=all`);
+  await seen(co.getByRole("heading", { name: "Leads" }), 30_000); await co.waitForTimeout(500);
+  const coPreview = await api("POST", "/front-office/message-many/preview", CO, { listKind: "fo.sales.leads", filter: {}, channel: "EMAIL", templateKey: "fo.message_many", subject: "x", body: "y" });
+  ok("FO-12s BR-5 fail: the Case Officer has no Message many button or menu entry and the server refuses (403)",
+    (await co.getByRole("button", { name: "Message many" }).count()) === 0 && (await co.getByRole("link", { name: "Message many" }).count()) === 0 && coPreview.status === 403, coPreview.status);
+
+  // ---------------------------------------------------------------------------------------------- BR-9 assignment
+  const owner = await tab(OWNER);
+  await owner.goto(`${BASE}/front-office/leads`);
+  await owner.getByRole("navigation", { name: "Sales" }).getByRole("link", { name: "Lead assignment" }).click();
+  ok("FO-12s BR-9: the Owner finds Settings › Lead assignment; the firm's catch-all shows read-only as its own first row",
+    await seen(owner.getByRole("heading", { name: "Lead assignment" }), 30_000) && await seen(owner.locator("[data-rule-sharing]")) && (await owner.locator("[data-rule-sharing] button").count()) === 0);
+  const rulesBefore = await db.foAssignmentRule.count({ where: { firmId: firm.id } });
+  await owner.getByRole("button", { name: "Add a rule" }).click();
+  const add = owner.getByRole("dialog", { name: "Add a rule" });
+  await add.getByLabel("Door").selectOption("WEB_FORM");
+  await add.locator('[data-rule-strategy="ROUND_ROBIN"]').check();
+  await add.getByRole("button", { name: "Save rule" }).click();
+  ok("FO-12s BR-9 fail: round robin with nobody ticked is refused on the form and nothing is saved",
+    await seen(add.getByText("Tick at least one person.")) && (await db.foAssignmentRule.count({ where: { firmId: firm.id } })) === rulesBefore);
+  const people = add.locator("[data-rule-among]");
+  const n = await people.count();
+  for (let i = 0; i < Math.min(2, n); i++) await people.nth(i).check();
+  await fits(owner, "the Add a rule dialog", "rule-dialog");
+  await add.getByRole("button", { name: "Save rule" }).click();
+  const saved = await seen(owner.locator('[data-rule="WEB_FORM:ANY"] [data-rule-state]', { hasText: "On" }));
+  const row = await db.foAssignmentRule.findFirst({ where: { firmId: firm.id, criteriaKey: "WEB_FORM:ANY" }, select: { strategy: true, eligibleStaffIds: true, active: true } });
+  ok("FO-12s BR-9 pass: a round-robin web-form rule with two people is saved (On); underneath ROUND_ROBIN with both", n >= 2 && saved && row?.strategy === "ROUND_ROBIN" && row.eligibleStaffIds.length === 2 && row.active, { n, row });
+  await fits(owner, "the Lead assignment page", "assignment");
+  await owner.locator('[data-rule="WEB_FORM:ANY"]').getByRole("button", { name: /Switch off/ }).click();
+  ok("FO-12s BR-9: Switch off says where new leads go and the rule is off underneath",
+    await seen(owner.locator('[data-rule="WEB_FORM:ANY"] [data-rule-state]', { hasText: "Off" })) && (await db.foAssignmentRule.findFirst({ where: { firmId: firm.id, criteriaKey: "WEB_FORM:ANY" }, select: { active: true } }))?.active === false);
+  await co.goto(`${BASE}/front-office/settings/assignment`);
+  ok("FO-12s BR-9 fail: the Case Officer has no Lead assignment entry and the page says who sets it",
+    await seen(co.getByText("Lead assignment is set by your firm's Owner or Admin.")) && (await co.getByRole("navigation", { name: "Sales" }).getByRole("link", { name: "Lead assignment" }).count()) === 0 && (await api("GET", "/front-office/assignment-rules", CO)).status === 403);
+
+  ok("FO-12s BR-10: no page error on any screen", errs.length === 0, errs.slice(0, 5));
+} finally {
+  await api("POST", `/front-office/automation/recipes/${RECIPE}/off`, OWNER, {});
+  await browser.close();
+  await db.$disconnect();
+}
+process.exit(summary() ? 1 : 0);

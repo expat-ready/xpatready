@@ -88,7 +88,25 @@ function Body() {
   if (q.isError) return wrap(<Notice tone="danger" title={words(q.error, "Could not load the rules.")} action={<Button variant="secondary" size="sm" onClick={() => void q.refetch()}>Try again</Button>} />);
   const who = (r: Rule) => r.strategy === "OWNER" ? owners.name(r.ownerStaffId) : `Round robin: ${r.eligibleStaffIds.map((id) => owners.name(id)).join(", ") || "nobody ticked"}`;
   const shared = q.data.find(catchAll), rules = q.data.filter((r) => !catchAll(r));
+  const offButton = (r: Rule) => r.active ? <Button size="sm" variant="outline" busy={off.isPending && off.variables?.id === r.id} aria-label={`Switch off the rule for ${doorWords(r.door)}`} onClick={() => { setNote(null); off.mutate(r); }}>Switch off</Button> : null;
+  const noteOf = (r: Rule) => note?.id === r.id ? <p role={note.bad ? "alert" : "status"} className={`mt-1 text-xs ${note.bad ? "text-text-danger" : "text-text-ok"}`} data-rule-note>{note.text}</p> : null;
+  const serviceOf = (r: Rule) => r.serviceLabel ? <>{r.serviceLabel}{r.serviceActive === false ? <span className="text-text-muted"> (no longer offered)</span> : null}</> : "Any service";
   return wrap(<>
+    {/* Below 640 px the table becomes stacked rows (BR-10): one card per rule, the same words and controls. */}
+    <ul className="flex flex-col gap-2 sm:hidden" aria-label="Assignment rules">
+      <li className="rounded-xl border border-border bg-surface-raised p-3 text-sm" data-rule-sharing-card>
+        <p className="font-medium">How new leads are shared</p><p className="text-xs text-text-muted">Any door, any service: used when no rule below fits. Changed in the firm's sharing setting.</p>
+        <p className="mt-1">{shared?.active ? who(shared) : "Anyone takes it"}</p>
+      </li>
+      {rules.map((r) => (
+        <li key={r.id} className="rounded-xl border border-border bg-surface-raised p-3 text-sm" data-rule-card={`${r.door ?? "ANY"}:${r.serviceId ?? "ANY"}`}>
+          <div className="flex items-center justify-between gap-2"><p className="font-medium">{doorWords(r.door)} · {serviceOf(r)}</p><Pill tone={r.active ? "ok" : "neutral"}>{r.active ? "On" : "Off"}</Pill></div>
+          <p className="mt-1 [overflow-wrap:anywhere]">{who(r)}</p>
+          <div className="mt-2">{offButton(r)}{noteOf(r)}</div>
+        </li>
+      ))}
+    </ul>
+    <div className="hidden sm:block">
     <Table label="Assignment rules" head={["Door", "Service", "Who gets them", "State", ""]}>
       <tr data-rule-sharing>
         <td>How new leads are shared <span className="block text-xs text-text-muted">Any door, any service: used when no rule below fits</span></td>
@@ -100,16 +118,14 @@ function Body() {
       {rules.map((r) => (
         <tr key={r.id} data-rule={`${r.door ?? "ANY"}:${r.serviceId ?? "ANY"}`}>
           <td>{doorWords(r.door)}</td>
-          <td>{r.serviceLabel ? <>{r.serviceLabel}{r.serviceActive === false ? <span className="text-text-muted"> (no longer offered)</span> : null}</> : "Any service"}</td>
+          <td>{serviceOf(r)}</td>
           <td className="[overflow-wrap:anywhere]">{who(r)}</td>
           <td><Pill tone={r.active ? "ok" : "neutral"}><span data-rule-state>{r.active ? "On" : "Off"}</span></Pill></td>
-          <td className="text-right">
-            {r.active ? <Button size="sm" variant="outline" busy={off.isPending && off.variables?.id === r.id} aria-label={`Switch off the rule for ${doorWords(r.door)}`} onClick={() => { setNote(null); off.mutate(r); }}>Switch off</Button> : null}
-            {note?.id === r.id ? <p role={note.bad ? "alert" : "status"} className={`mt-1 text-xs ${note.bad ? "text-text-danger" : "text-text-ok"}`} data-rule-note>{note.text}</p> : null}
-          </td>
+          <td className="text-right">{offButton(r)}{noteOf(r)}</td>
         </tr>
       ))}
     </Table>
+    </div>
     {!rules.length ? <p className="text-sm text-text-muted" data-rules-empty>No door rules yet. New leads follow How new leads are shared. Use Add a rule to send a door's leads to someone.</p> : null}
     <AddRule key={round} open={adding} onOpenChange={setAdding} opener={() => opener.current} />
   </>);
