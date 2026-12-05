@@ -189,6 +189,7 @@ test("PF-8cf modes: the task's PLATFORM_ADDRESS_SUFFIX is the distribution's Dom
 // gain the archive grants and its two settings (and the archive policy its deny on other writers); the copies are unchanged.
 // PF-F3g: hashed with that row's additions taken out (its role, policy and plan, and the documents bucket denies'
 // ArnNotEquals), so these hashes still prove nothing else moved; the additions themselves are held by malware-scan.test.ts.
+// PF-F3 follow-up: the same for s3:GetObjectTagging in the task role's documents grant (held by files-bucket.test.ts).
 const withoutF3g = (t0: Template) => {
   const t = JSON.parse(JSON.stringify(t0)) as Template;
   for (const id of Object.keys(t.Resources ?? {})) if (/^(MalwareScanRole|DocumentsMalwareScanPlan)[0-9A-F]{8}$|^MalwareScanRoleDefaultPolicy[0-9A-F]{8}$/.test(id)) delete t.Resources![id];
@@ -197,6 +198,12 @@ const withoutF3g = (t0: Template) => {
   for (const r of Object.values(t.Resources ?? {})) if (r.Type === "AWS::S3::BucketPolicy" && JSON.stringify(r.Properties!.Bucket) === JSON.stringify({ Ref: docs }))
     for (const st of (r.Properties!.PolicyDocument as { Statement: { Sid?: string; Condition?: Record<string, unknown> }[] }).Statement)
       if (st.Sid?.startsWith("DenyPut") && JSON.stringify(st.Condition?.ArnNotEquals) === JSON.stringify({ "aws:PrincipalArn": { "Fn::GetAtt": [role, "Arn"] } })) delete st.Condition!.ArnNotEquals;
+  // PF-F3 follow-up (GuardDuty): only s3:GetObjectTagging in the task role's grant on the documents bucket's firm keys is
+  // taken out (held by files-bucket.test.ts); the same action anywhere else still changes the hash
+  const keys = JSON.stringify({ "Fn::Join": ["", [{ "Fn::GetAtt": [docs, "Arn"] }, "/*/*"]] });
+  for (const r of Object.values(t.Resources ?? {})) if (r.Type === "AWS::IAM::Policy")
+    for (const st of (r.Properties!.PolicyDocument as { Statement: { Action?: unknown; Resource?: unknown }[] }).Statement)
+      if (Array.isArray(st.Action) && JSON.stringify(st.Resource) === keys && st.Action.includes("s3:GetObjectTagging")) st.Action = st.Action.filter((a) => a !== "s3:GetObjectTagging");
   return t;
 };
 const sha = (t: Template) => createHash("sha256").update(JSON.stringify(withoutF3g(t))).digest("hex");
