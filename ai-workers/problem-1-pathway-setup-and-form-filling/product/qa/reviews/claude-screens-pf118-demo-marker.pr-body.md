@@ -1,6 +1,6 @@
 Title: screens: R1.118 — PF-118 part 1: the Demo firm marker (system/firm:edit, Internal $0 plans only, no paid plan while marked) (migration)
 
-migration: 20261204124500_shared__pf118_demo_firm (one new table, two functions, two triggers, one key seeded; additive)
+migration: 20261205022400_shared__pf118_demo_firm (one new table, two functions, two triggers, one key seeded; additive)
 
 **What and why.** Item R1.118 (platform analytics), backlog row PF-118, part 1 (schema + runtime: the Demo firm marker). SA-2-40 has our Platform Owner or Admin mark a firm as a demo firm so it is left out of every Business number (SA-9-23); part 2 reads the marker. Main has no marker and no `system/firm:edit` key.
 
