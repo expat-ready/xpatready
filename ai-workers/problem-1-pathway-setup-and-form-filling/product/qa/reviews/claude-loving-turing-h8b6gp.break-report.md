@@ -122,3 +122,60 @@ Commit under test: 3e5ac9016a (diff `origin/main..3e5ac9016a`). Paths below are 
 - `prisma migrate diff` is clean (harness).
 
 Breaker: Changes 3e5ac9016a
+
+## Round 2: diff `3e5ac9016a..794d4d397a`
+
+How I tested: I exported 794d4d397a with `git archive` into the scratchpad and ran the commit's own harness setup with my probes (`/tmp/claude-0/s/339906114568/scratchpad/brk117_r2.ts`). The scratch databases `xr_studio_brk117r2_*` are dropped.
+
+**Verdict: Approve.** The three Majors are fixed. Two small gaps remain in the same areas as the round 1 fixes, plus one start/deactivation race in the opposite order to the N1 fix. All three are Minor.
+
+### r2-m1 Minor: giving the Owner/Admin role back silently makes them the account manager again
+- Steps:
+  1. A is F1's account manager. Demote A to Support: 200, A is listed, F1 shows "account manager inactive", the inbox returns `null,false`, and one `account_manager_inactive` line is written.
+  2. `PUT /api/system/staff/<A>/roles {"roles":["platform-admin"]}` returns 200.
+- Actual: F1 shows `active:true, note:null` and the inbox returns A's email. F1's last trail line still says alerts go to the team inbox "until it is reassigned", but nobody reassigned it.
+- Expected: the same as the M2 fix: release the firms, or write a line when the account manager becomes active again.
+- Where: `staff.ts` `changeRoles` handles only the loss of the role (`lost = … am(from) && !am(to)`).
+
+### r2-m2 Minor: the caller re-check under the lock looks at status only, not roles
+- Steps:
+  1. Hold `pg_advisory_lock(hashtext('plat_system_staff_access'))`.
+  2. Send the Owner's request demoting Admin C to Support.
+  3. Send C's own `PUT /api/system/firms/F2/account-manager`.
+  4. Release the lock.
+- Actual: the demotion returns 200, then C's set returns 200, although C no longer holds `system/firm:edit`.
+- Control: deactivating the caller in the same race now gives 401 `SESSION_REVOKED` with a REFUSED line, so m1 is fixed for status.
+- Expected: as `staff.ts:84`, `ROLES_CHANGED` (409).
+- Where: `account-manager.ts` `change()` (the new re-check reads `status` and `sessionsEndedAt` only).
+
+### r2-m3 Minor: a support session can still start after its staff member's deactivation has committed
+- Steps:
+  1. Hold the per-person lock `support-session:<G>`.
+  2. Send the Owner's deactivation of G. It blocks inside `plat_support_session_end_for_staff`.
+  3. Call `plat_support_session_start(F1, G, …)` as `xr_app`. In real use this would be a start request that passed the guard while G was still ACTIVE.
+  4. Release the lock.
+- Actual: the deactivation returns 200 with `supportSessionsEnded: 0`. Then the start returns `STARTED`, leaving one open session for a DEACTIVATED person.
+- Impact: the guard refuses G on every call, so the session cannot be used. But it shows as open on the firm's side until it expires.
+- Expected: the start refuses a person who is not ACTIVE, under the same lock.
+- Where: the N1 fix covers only the opposite order. `plat_support_session_start` (AUD-3b) never checks the staff status. That gap was already there; the new end function relies on it.
+
+### What held in round 2
+**M1 (role change):**
+- Losing the last Owner/Admin role writes the fallback line and the handover list, and the view and inbox show the account manager as inactive.
+- Keeping Admin while adding Support writes no line.
+
+**M2 (reactivation):**
+- Reactivation deletes the account-manager row, writes one `account_manager_released` line, and the firm record then shows no account manager.
+- A firm session still cannot delete from the table (permission denied).
+
+**M3 (Cognito):** `CognitoStaffFactors` returns `{password:false, secondStep:false, pendingPool:true}`, so deactivation goes ahead.
+
+**m2:** `firms: []` now gets 422 on the `firms` field. The words shown are the input layer's "Add at least 1." rather than the custom message.
+
+**m3:** 500 stray ids give a 263-character detail.
+
+**m4:**
+- A missing domains setting gives 401 `DOMAINS_UNREADABLE` with one REFUSED line at the stand-in's door, and on the Cognito path the refusal callback receives `DOMAINS_UNREADABLE`.
+- A corrupt value (`["EXPATREADY.COM"]`) is also refused as `DOMAINS_UNREADABLE`.
+
+Breaker: Approve 794d4d397a
