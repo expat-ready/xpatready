@@ -58,7 +58,14 @@ export async function liveCheck(stage: Stage, d: Deps): Promise<number> {
     const account = String(((await d.aws(["sts", "get-caller-identity"])) as J).Account);
     const stack = `xr-${stage}`, res: J[] = ((await d.aws(["cloudformation", "list-stack-resources", "--stack-name", stack])) as J).StackResourceSummaries ?? []; // paged by the CLI (describe-stack-resources stops at 100)
     const outs: J[] = ((await d.aws(["cloudformation", "describe-stacks", "--stack-name", stack])) as J).Stacks?.[0]?.Outputs ?? [];
-    const out = (k: string) => String(outs.find((o) => o.OutputKey === k)?.OutputValue ?? "");
+    // CDK names an output by its construct path plus a hash (xr-staging: AppAppSubnetsCDE9A69C, AppMigrateSecurityGroup965209CA),
+    // so match the bare name, or "App" + name, with an optional 8-hex hash; exactly one must match, with a value (5 Dec live run).
+    const out = (k: string) => {
+      const re = new RegExp(`^(App)?${k}([0-9A-F]{8})?$`), hits = outs.filter((o) => re.test(String(o.OutputKey)));
+      const v = hits.length === 1 ? String(hits[0]!.OutputValue ?? "") : "";
+      if (!v) throw new ReadingFailed(`the stack output ${k} was not found once with a value (${hits.length} matched)`);
+      return v;
+    };
     const phys = (type: string) => res.filter((x) => x.ResourceType === type).map((x) => String(x.PhysicalResourceId));
     const cluster = phys("AWS::ECS::Cluster")[0], serviceArn = phys("AWS::ECS::Service")[0];
     const migration = String(res.find((x) => x.ResourceType === "AWS::ECS::TaskDefinition" && /Migrate/.test(x.LogicalResourceId))?.PhysicalResourceId ?? "");
