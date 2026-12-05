@@ -87,6 +87,15 @@ s3 "S3 fail: a real secret elsewhere in the allowed test file is refused" "$P1" 
 s3 "S3 fail: a real secret beside the allowed literal is refused" "$P1" "$L1 const token = \"$V\";" refused
 s3 "S3 fail: one changed character in the sample value is refused" "$P1" "const $SK = \"sample-client-secret-fo3s2-0123456780\";" refused
 s3 "S3 fail: a real secret elsewhere in oauth.ts is refused" "$P2" "  $sk: \"$V\"," refused
+# P-918 (founder 5 Dec "Yes, that line in that file only"; FO-6v p2, R1.54): the BoldSign chooser's reference to the
+# stored Secret object passes only in choose.ts; built from parts like the rows above.
+P3="ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/front-office/signing/choose.ts"
+wk="webhookSe""cret"
+L3="  return boldSignSigning({ apiKey: boldsign.apiKey, $wk: boldsign.$wk, now: o.now, fetch: o.fetch });"
+s3 "S3 pass: the BoldSign chooser line at choose.ts" "$P3" "$L3" clean
+s3 "S3 fail: the same chooser line at another path is refused" "api/src/front-office/signing/other.ts" "$L3" refused
+s3 "S3 fail: a real secret beside the chooser literal is refused" "$P3" "$L3 const token = \"$V\";" refused
+s3 "S3 fail: a value instead of the reference in choose.ts is refused" "$P3" "  $wk: \"$V\"," refused
 
 # LR-174: any .pem (the org App's private key belongs outside the repository) is refused by path, whatever its contents
 # (here plain text, so only the path rule can refuse it); a .md beside it is admitted.
