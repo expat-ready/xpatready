@@ -21,7 +21,7 @@ export type Readings = {
   service: { taskDefinition: string; deployments: { status: string; taskDefinition: string; rolloutState?: string }[];
     deploymentConfiguration?: { minimumHealthyPercent?: number; maximumPercent?: number; deploymentCircuitBreaker?: { enable?: boolean; rollback?: boolean } } };
   taskDefinition: { taskDefinitionArn: string; containerDefinitions: Container[] };
-  secrets: { ARN: string; Name: string; KmsKeyId?: string; RotationEnabled?: boolean; RotationLambdaARN?: string }[]; // describe-secret, each referenced
+  secrets: { ARN: string; Name: string; KmsKeyId?: string; RotationEnabled?: boolean; RotationLambdaARN?: string; ResourcePolicy?: string }[]; // describe-secret and get-resource-policy, each referenced
   key: { Arn: string; KeyId: string; KeyManager: string; rotation: boolean }; // describe-key alias/xr-<stage>-data, get-key-rotation-status
   roles: { execution: Statement[]; task: Statement[] }; // every statement of each role's inline and attached (default version) policies
   image: { digest: string; config: { config?: { Env?: string[] }; history?: { created_by?: string }[] }; layers: { digest: string; bytes: Uint8Array }[] };
@@ -60,7 +60,16 @@ export function needles(values: SecretValue[]): { name: string; text: string }[]
   }
   return out;
 }
-const hits = (text: string, ns: { name: string; text: string }[]) => [...new Set(ns.filter((n) => text.includes(n.text)).map((n) => n.name))];
+/** The settings whose value is in the text, also with every line break removed (base64 wrapped at 76 columns, as the
+ *  `base64` command, MIME and PEM print it; a value split across two log events). */
+const hits = (text: string, ns: { name: string; text: string }[]) => { const flat = text.replace(/[\r\n]/g, ""); return [...new Set(ns.filter((n) => text.includes(n.text) || flat.includes(n.text)).map((n) => n.name))]; };
+/** The same over bytes (a layer can pass V8's string limit): the line breaks are removed into a copy. */
+function byteHits(raw: Buffer, ns: { name: string; text: string }[]): string[] {
+  const flat = Buffer.allocUnsafe(raw.length); let n = 0;
+  for (let i = 0; i < raw.length; i++) { const c = raw[i]!; if (c !== 10 && c !== 13) flat[n++] = c; }
+  const f = flat.subarray(0, n);
+  return [...new Set(ns.filter((x) => raw.includes(x.text) || f.includes(x.text)).map((x) => x.name))];
+}
 
 /** The service container, and the task definition read being the one the service runs, with no deployment in flight. */
 function running(r: Readings): { c?: Container; fails: string[] } {
@@ -83,6 +92,7 @@ export function s1(r: Readings, values: SecretValue[]): string[] {
   const secretSet = new Set([...settings.filter((s) => s.secret).map((s) => s.name), "APP_DATABASE_URL"]), known = new Set([...settings.map((s) => s.name), "APP_DATABASE_URL"]);
   const got = new Map((c.secrets ?? []).map((s) => [s.name, s.valueFrom]));
   for (const n of [...settings.filter((s) => s.secret && s.required).map((s) => s.name), "APP_DATABASE_URL"]) if (!got.has(n)) fails.push(`${n} is not in the container's secrets`);
+  for (const k of r.taskDefinition.containerDefinitions) if (k !== c) for (const x of k.secrets ?? []) if (!known.has(x.name)) fails.push(`${k.name}: ${x.name} is in the container's secrets but the loader does not read it (a stray setting)`);
   for (const [n, v] of got) {
     if (!known.has(n)) fails.push(`${n} is in the container's secrets but the loader does not read it (a stray setting)`);
     else if (valueFromName(r, v) !== `xr/${r.stage}/${SECRET_OF[n] ?? n}`) fails.push(`${n} is not taken from xr/${r.stage}/${SECRET_OF[n] ?? n} of account ${r.account}`);
@@ -129,6 +139,7 @@ export function s3(r: Readings): string[] {
       else readable.add(name);
     }
   }
+  for (const s of r.secrets) if (s.ResourcePolicy) fails.push(`${s.Name} has a resource policy (the stack sets none; it could let another principal read it)`);
   for (const a of refs) if (!readable.has(a)) fails.push(`the execution role may not read ${a}, which the task references`);
   return pass("S3", `the execution role reads exactly the ${refs.size} referenced secrets; the task role none`, fails);
 }
@@ -139,7 +150,7 @@ export function s4(r: Readings, values: SecretValue[]): string[] {
   const fails: string[] = [], ns = needles(values), image = running(r).c?.image ?? "";
   if (!image.endsWith(`@${r.image.digest}`)) fails.push(`the image read (${r.image.digest}) is not the one the service runs`);
   for (const e of r.image.config.config?.Env ?? []) {
-    const name = e.slice(0, e.indexOf("=")), v = e.slice(e.indexOf("=") + 1);
+    const at = e.indexOf("="), name = at > 0 && /^[A-Za-z_][A-Za-z0-9_]*$/.test(e.slice(0, at)) ? e.slice(0, at) : "(an entry that is not NAME=value)", v = e.slice(at + 1);
     if (CREDENTIAL.test(v)) fails.push(`the image's Env ${name} holds what looks like a credential`);
     for (const h of hits(v, ns)) fails.push(`the image's Env ${name} holds the value of ${h}`);
   }
@@ -149,7 +160,7 @@ export function s4(r: Readings, values: SecretValue[]): string[] {
   }
   for (const l of r.image.layers) {
     const b = Buffer.from(l.bytes), raw = b[0] === 0x1f && b[1] === 0x8b ? gunzipSync(b) : b; // searched as bytes: a layer can pass V8's string limit
-    for (const h of new Set(ns.filter((n) => raw.includes(n.text)).map((n) => n.name))) fails.push(`layer ${l.digest} holds the value of ${h}`);
+    for (const h of byteHits(raw, ns)) fails.push(`layer ${l.digest} holds the value of ${h}`);
   }
   return pass("S4", `image ${r.image.digest}: ${r.image.layers.length} layers, its Env and history hold no secret value`, fails);
 }
@@ -188,7 +199,8 @@ export function s7(r: Readings, values: SecretValue[]): string[] {
   if (o.exitCode !== 0) fails.push(`the sealed-store report task ${o.taskId} exited ${o.exitCode ?? "without a code"}`);
   let report: { report?: string; stores?: StoreCount[]; error?: string } | undefined;
   for (const line of text.split("\n")) try { const j = JSON.parse(line); if (j?.report === "sealed-store") report = j; } catch { /* not the report */ }
-  if (!report?.stores) fails.push(report?.error ? `the report failed: ${report.error}` : "no sealed-store report line in the task's log");
+  if (!report?.stores) fails.push(report?.error ? `the report failed (${/\(([A-Za-z0-9_]+)\)/.exec(String(report.error))?.[1] ?? "no error code"})` : "no sealed-store report line in the task's log"); // log text is untrusted: its code only
+  for (const h of hits(text, needles(values))) fails.push(`the sealed-store report's log holds the value of ${h}`);
   const ring = (values.find((v) => v.name === "PLATFORM_SECRET_BOX_KEYS")?.reveal() ?? "").split(",").map((p) => Number(p.slice(0, p.indexOf(":")))).filter((n) => n > 0);
   if (!ring.length) fails.push("no key version could be read from PLATFORM_SECRET_BOX_KEYS");
   if (fails.length) return pass("S7", "", fails);

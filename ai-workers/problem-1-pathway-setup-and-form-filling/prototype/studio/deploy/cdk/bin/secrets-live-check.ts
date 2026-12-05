@@ -42,7 +42,11 @@ async function oneOff(d: Deps, cluster: string, td: string, container: string, n
     }
   }
   const stream = `migrate/${container}/${taskId}`;
-  const events = ((await d.aws(["logs", "get-log-events", "--log-group-name", logGroup, "--log-stream-name", stream, "--start-from-head"])) as J).events ?? [];
+  let events: J[] = [];
+  for (let i = 0; i < 3 && !events.length; i++) { // logs can arrive a little after STOPPED
+    if (i) await d.sleep(10_000);
+    try { events = ((await d.aws(["logs", "get-log-events", "--log-group-name", logGroup, "--log-stream-name", stream, "--start-from-head"])) as J).events ?? []; } catch (e) { if (i === 2) throw e; }
+  }
   return { taskId, exitCode: done.containers?.[0]?.exitCode ?? null, events: events.map((e: J) => ({ logStreamName: stream, message: String(e.message) })) };
 }
 
@@ -63,7 +67,8 @@ export async function liveCheck(stage: Stage, d: Deps): Promise<number> {
     const taskDefinition = ((await d.aws(["ecs", "describe-task-definition", "--task-definition", service.taskDefinition])) as J).taskDefinition;
     const studio = taskDefinition.containerDefinitions.find((c: J) => c.name === "studio") ?? {};
     const refs: { name: string; valueFrom: string }[] = studio.secrets ?? [];
-    const secrets = await Promise.all(refs.map(async (s) => (await d.aws(["secretsmanager", "describe-secret", "--secret-id", s.valueFrom])) as J));
+    const secrets = await Promise.all(refs.map(async (s): Promise<J> => ({ ...((await d.aws(["secretsmanager", "describe-secret", "--secret-id", s.valueFrom])) as J),
+      ResourcePolicy: ((await d.aws(["secretsmanager", "get-resource-policy", "--secret-id", s.valueFrom])) as J).ResourcePolicy })));
     const secretNames = (((await d.aws(["secretsmanager", "list-secrets"])) as J).SecretList ?? []).map((s: J) => String(s.Name));
     const stackSecrets = [...phys("AWS::SecretsManager::Secret").map((a) => a.replace(/^arn:aws:secretsmanager:[^:]*:[0-9]*:secret:/, "").replace(/-[A-Za-z0-9]{6}$/, "")), ...STAGE_SECRETS[stage].map((n) => `xr/${stage}/${n}`)];
     const settings = readFileSync(join(STUDIO, "api", "src", "platform", "config", "settings.ts"), "utf8");
@@ -104,10 +109,10 @@ export async function liveCheck(stage: Stage, d: Deps): Promise<number> {
     const run = (command: string[]) => oneOff(d, cluster, migration, "migrate", net, group, command);
     const refusal = await run(config.config?.Cmd ?? []);
     const sealed = await run(["./node_modules/.bin/tsx", "--tsconfig", "api/tsconfig.json", "tools/sealed-store-report.ts"]);
-    const r: Readings = { stage, account, loader: settings, service, taskDefinition, secrets: secrets.map((s) => ({ ARN: s.ARN, Name: s.Name, KmsKeyId: s.KmsKeyId, RotationEnabled: s.RotationEnabled, RotationLambdaARN: s.RotationLambdaARN })),
+    const r: Readings = { stage, account, loader: settings, service, taskDefinition, secrets: secrets.map((s) => ({ ARN: s.ARN, Name: s.Name, KmsKeyId: s.KmsKeyId, RotationEnabled: s.RotationEnabled, RotationLambdaARN: s.RotationLambdaARN, ResourcePolicy: s.ResourcePolicy })),
       key: { Arn: km.Arn, KeyId: km.KeyId, KeyManager: km.KeyManager, rotation }, roles: { execution: await statements(taskDefinition.executionRoleArn ?? ""), task: await statements(taskDefinition.taskRoleArn ?? "") },
       image: { digest: digest!, config, layers }, logs: { events, bytes, capped, days: DAYS, capBytes: LOG_CAP }, refusal, sealed, secretNames, stackSecrets };
-    const verdict = judge(r, values), code = verdict.ok ? 0 : 1, date = started.toISOString().slice(0, 10);
+    const verdict = judge(r, values), code = verdict.ok ? 0 : 1, date = started.toISOString().slice(0, 16).replace(":", "").concat("Z"); // a second run the same day never overwrites the first
     const doc = withhold([`# Secrets live check: ${stage}, ${started.toISOString()}`, "", `Commit ${d.commit} · image ${digest} · task definition ${taskDefinition.taskDefinitionArn.split("/").pop()} · ${Math.round((d.now().getTime() - started.getTime()) / 1000)} s · exit ${code}`, "", ...verdict.lines.map((l) => `- ${l}`), ""], values);
     const text = doc.lines.length === 1 && !doc.ok ? `# Secrets live check: ${stage}\n\n${doc.lines[0]}\n` : doc.lines.join("\n");
     d.write(join(STUDIO, "deploy", "evidence", `secrets-live-check-${stage}-${date}.md`), text);

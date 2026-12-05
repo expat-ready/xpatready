@@ -65,6 +65,7 @@ test("S1 fail: a secret in environment, missing, under another prefix, a value o
     ["PLATFORM_EXTRA", (r, values) => svc(r).environment!.push({ name: "PLATFORM_EXTRA", value: v(values, "PLATFORM_STRIPE_WEBHOOK_SECRET") })],
     ["PLATFORM_EXTRA", (r) => svc(r).environment!.push({ name: "PLATFORM_EXTRA", value: "sk_" + "test_" + rnd() })],
     ["ANTHROPIC_API_KEY", (r) => svc(r).secrets!.push({ name: "ANTHROPIC_API_KEY", valueFrom: ARN("ANTHROPIC_API_KEY") })],
+    ["sidecar: ANTHROPIC_API_KEY", (r) => r.taskDefinition.containerDefinitions.push({ name: "sidecar", secrets: [{ name: "ANTHROPIC_API_KEY", valueFrom: ARN("ANTHROPIC_API_KEY") }] })],
     ["not the one the service runs", (r) => { r.service.taskDefinition = r.service.taskDefinition.replace(":7", ":8"); }],
     ["deployment", (r) => r.service.deployments.push({ status: "ACTIVE", taskDefinition: "old" })],
   ];
@@ -90,6 +91,7 @@ test("S3 fail: secretsmanager:* on *, an extra ARN, a missing ARN, NotResource, 
     ["NotResource", (r) => r.roles.execution.push({ Effect: "Allow", Action: "secretsmanager:Get*", NotResource: ARN("x") })],
     ["task role", (r) => r.roles.task.push({ Effect: "Allow", Action: "*", Resource: ARN("PLATFORM_STRIPE_SECRET_KEY") })],
     ["task role", (r) => r.roles.task.push({ Effect: "Allow", Action: "secretsmanager:BatchGetSecretValue", Resource: "*" })],
+    ["has a resource policy", (r) => { r.secrets[3]!.ResourcePolicy = JSON.stringify({ Statement: [{ Effect: "Allow", Principal: "*", Action: "secretsmanager:GetSecretValue" }] }); }],
   ];
   for (const [word, plant] of cases) { const { r, values } = world(); passes(s3(r)); plant(r); fails(s3(r), "S3", word, values); }
   const { r } = world(); r.roles.execution[0]!.Resource = (r.roles.execution[0]!.Resource as string[]).map((a) => a.replace(/-Ab12Cd$/, "-??????")); passes(s3(r)); // CDK's imported form
@@ -100,7 +102,9 @@ test("S4 fail: a value in a layer (plain, base64 inside a longer run, a URL pass
   const cases: [string, (r: Readings, values: SecretValue[]) => void][] = [
     ["holds the value of PLATFORM_ZOOM_CLIENT_SECRET", (r, x) => r.image.layers.push({ digest: "sha256:l2", bytes: layer(`TOKEN=${v(x, "PLATFORM_ZOOM_CLIENT_SECRET")}`) })],
     ["layer sha256:l3", (r, x) => r.image.layers.push({ digest: "sha256:l3", bytes: layer(Buffer.from(`x:${v(x, "PLATFORM_FILES_LINK_KEY")}:z`).toString("base64")) })],
+    ["layer sha256:l5 holds the value of DATABASE_URL", (r, x) => r.image.layers.push({ digest: "sha256:l5", bytes: layer((Buffer.from(`export DATABASE_URL=${v(x, "DATABASE_URL")}\n`).toString("base64").match(/.{1,76}/g) ?? []).join("\n")) })],
     ["DATABASE_URL", (r, x) => r.image.layers.push({ digest: "sha256:l4", bytes: layer(`pw=${new URL(v(x, "DATABASE_URL")).password}`) })],
+    ["(an entry that is not NAME=value)", (r, x) => r.image.config.config!.Env!.push(`${v(x, "PLATFORM_BOLDSIGN_API_KEY")}x`)],
     ["Env LEAK", (r, x) => r.image.config.config!.Env!.push(`LEAK=${v(x, "PLATFORM_BOLDSIGN_API_KEY")}`)],
     ["history step 2", (r, x) => r.image.config.history!.push({ created_by: `RUN echo ${v(x, "PLATFORM_SECRET_BOX_KEYS").split(",")[1]!.slice(2)}` })],
     ["looks like a credential", (r) => r.image.config.config!.Env!.push("KEY=whsec_" + rnd())],
@@ -114,6 +118,7 @@ test("S5 fail: a value in a log event (whole, or split across two events of a st
     ["studio/studio/dddd holds the value of PLATFORM_STRIPE_SECRET_KEY", (r, x) => r.logs.events.push({ logStreamName: "studio/studio/dddd", message: `error: bad key ${v(x, "PLATFORM_STRIPE_SECRET_KEY")}` })],
     ["studio/studio/eeee", (r, x) => { const s = v(x, "APP_DATABASE_URL"); r.logs.events.push({ logStreamName: "studio/studio/eeee", message: s.slice(0, 20) }, { logStreamName: "studio/studio/eeee", message: s.slice(20) }); }],
     ["cap was reached", (r) => { r.logs.capped = true; }],
+    ["studio/studio/ffff holds the value of PLATFORM_SECRET_BOX_KEYS", (r, x) => r.logs.events.push(...(Buffer.from(v(x, "PLATFORM_SECRET_BOX_KEYS")).toString("base64").match(/.{1,76}/g) ?? []).map((m) => ({ logStreamName: "studio/studio/ffff", message: m })))],
   ];
   for (const [word, plant] of cases) { const { r, values } = world(); passes(s5(r, values)); plant(r, values); fails(s5(r, values), "S5", word, values); }
 });
@@ -131,11 +136,12 @@ test("S6 fail: exit 0, a line naming no secret setting, another crash, a value i
 
 test("S7: fake1 1, a version not in the ring, an unsealed value, a failed report fail; zero rows says so, never a bare PASS", () => {
   const report = (r: Readings, s: object) => { r.sealed.events = logs(r.sealed, JSON.stringify({ report: "sealed-store", stores: [{ store: "msg_mailbox.credential", rows: 1, sb1: {}, fake1: 0, other: 0, empty: 0, otherRows: [], ...s }] })); };
-  const cases: [string, (r: Readings) => void][] = [
+  const cases: [string, (r: Readings, values: SecretValue[]) => void][] = [
     ["fake1", (r) => report(r, { fake1: 1 })], ["key version 3", (r) => report(r, { sb1: { "3": 1 } })], ["not sealed (rows 42)", (r) => report(r, { other: 1, otherRows: ["42"] })],
-    ["the report failed", (r) => { r.sealed.events = logs(r.sealed, JSON.stringify({ report: "sealed-store", error: "the read failed (28P01)" })); r.sealed.exitCode = 2; }],
+    ["the report failed (28P01)", (r) => { r.sealed.events = logs(r.sealed, JSON.stringify({ report: "sealed-store", error: "the read failed (28P01)" })); r.sealed.exitCode = 2; }],
+    ["report's log holds the value of APP_DATABASE_URL", (r, x) => r.sealed.events.push(...logs(r.sealed, `connecting to ${v(x, "APP_DATABASE_URL")}`))],
   ];
-  for (const [word, plant] of cases) { const { r, values } = world(); passes(s7(r, values)); plant(r); fails(s7(r, values), "S7", word, values); }
+  for (const [word, plant] of cases) { const { r, values } = world(); passes(s7(r, values)); plant(r, values); fails(s7(r, values), "S7", word, values); }
   const { r, values } = world(); report(r, { rows: 0 });
   assert.deepEqual(s7(r, values), ["PASS S7: no sealed value stored yet (0 rows in 1 stores)"]);
 });
@@ -168,6 +174,7 @@ function fakeAws(over: (args: string[]) => unknown = () => undefined) {
     if (k === "ecs describe-services") return { services: [r.service] };
     if (k === "ecs describe-task-definition") return { taskDefinition: td };
     if (k === "secretsmanager describe-secret") return r.secrets.find((s) => s.ARN.startsWith(at("--secret-id")));
+    if (k === "secretsmanager get-resource-policy") return { Name: "x" };
     if (k === "secretsmanager list-secrets") return { SecretList: r.secretNames.map((Name) => ({ Name })) };
     if (k === "secretsmanager get-secret-value") { const n = svc(r).secrets!.find((s) => s.valueFrom === at("--secret-id"))!.name; return { SecretString: v(values, n) }; }
     if (k === "kms describe-key") return { KeyMetadata: { Arn: r.key.Arn, KeyId: r.key.KeyId, KeyManager: "CUSTOMER" } };
@@ -192,7 +199,7 @@ function fakeAws(over: (args: string[]) => unknown = () => undefined) {
 test("live check on the fake: exit 0 and an evidence file on the passing recordings; no aws argument holds a value", async () => {
   const { deps, calls, written, values } = fakeAws();
   assert.equal(await liveCheck("staging", deps), 0);
-  assert.equal(written.length, 1); assert.match(written[0]![0], /deploy\/evidence\/secrets-live-check-staging-2026-12-05\.md$/);
+  assert.equal(written.length, 1); assert.match(written[0]![0], /deploy\/evidence\/secrets-live-check-staging-2026-12-05T0900Z\.md$/);
   assert.match(written[0]![1], /exit 0/); assert.equal((written[0]![1].match(/^- PASS/gm) ?? []).length, 8);
   fails([`FAIL x: x ${written[0]![1]}`, ...calls.map((c) => `FAIL x: x ${c.join(" ")}`)], "x", "x", values);
 });
