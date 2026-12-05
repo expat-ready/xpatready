@@ -36,3 +36,8 @@ The vendor's sandbox (above). A headed walk (cloud copy, no display). The shared
 ## Suggestions
 * FO-6v part 2: bind the BoldSign adapter by configuration (*Needed for the proof*, *Capability*).
 * Tidy j_54's step labels to P-916's narrowed text (*Later*, *Scaffolding*).
+
+## Lead's answers (#5038, 5 Dec)
+QA-851 confirmed: R1.54 stays **Partial, parts missing: FO-6v part 2** (bind BoldSign through the chooser, the webhook secret setting and the raw webhook body). The Lead writes the runtime row and starts a lane.
+
+**Hand-over:** R1.54 is recorded as Partial, parts missing FO-6v part 2. Next: when part 2 merges, the Lead runs the Mac W1 command above (sandbox, free), and qa re-scores clause 1 with that output plus j_54 twice.

@@ -4,9 +4,9 @@ Run: `/qa capability R1.112` at Lead 23's request (5 Dec), cloud qa lane, Opus 5
 Scored against the **Done when as narrowed by P-916** (founder, 5 Dec ~07:1x IST, "Approve all"; text in `history/lead23-2026-12-05-b5-minimal-done-when.md` on branch lead-backup/2026-12-05-lead23): "A Video booking carries the host's own meeting link in the confirmation and the .ics; a change keeps it; in-person types get none". Zoom, Meet and Teams moved to R1.112-later. Clause 1 is recorded as narrowed (P-916): "provider link" became "own meeting link".
 
 ## Verdict
-**Partial (3/3 clauses confirmed); ready for Works once j_112 is green on GitHub's runners on main's head.** The behaviour works end to end. It is held for two reasons:
-1. P-339: Works needs a GitHub runners run id. j_112 is new and lands with this PR, so it cannot have run on main yet.
-2. **QA-850 (Gap, Major):** the host cannot set My meeting link on screen. My account → Video (FO-3v part 1b, DW7) is not built, so W0 sets the link through the API. The narrowed text does not say "by screen". The Lead rules whether this blocks Works.
+**Partial, parts missing: FO-3v part 1b (My account → Video), 3/3 clauses confirmed** (Lead 23's ruling on #5038, below). The narrowed behaviour works end to end. Works waits on:
+1. **QA-850 (Gap, Major), which blocks Works:** a host cannot set My meeting link on screen, because FO-3v part 1b (DW7) is not built. W0 sets it through the API.
+2. P-339: a GitHub runners run id for j_112 on main, which the Lead dispatches once this PR merges.
 
 ## The walk: `tests/journeys/j_112.ts` (new; P-317 walk ends at the next capability's first step)
 | Run | Width | Copy | Result |
@@ -47,3 +47,9 @@ A headed walk (cloud copy, no display: the same journey runs headless at three w
 
 ## Suggestions
 * FO-3v part 1b, My account → Video with My meeting link (*Needed for the proof* if real hosts use video on launch day; *Capability*).
+
+## Lead's answers (#5038, 5 Dec)
+1. QA-850 **blocks Works**: a real firm on launch day needs a host to set My meeting link on screen. R1.112 stays **Partial, parts missing: FO-3v part 1b (My account → Video)**. The Lead starts a screens lane.
+2. j_112 on GitHub: it can run on main only after #5038 merges. The Lead then dispatches walks j_112 on main, and qa records the run id at the re-score once part 1b merges.
+
+**Hand-over:** R1.112 is recorded as Partial, parts missing FO-3v part 1b. Next: when part 1b merges, change j_112 W0 to set the link on My account → Video, walk twice, and add the walks run id.
