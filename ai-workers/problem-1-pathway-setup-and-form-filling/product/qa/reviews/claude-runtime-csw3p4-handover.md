@@ -14,9 +14,12 @@ lane to take the next areas, then stop"). The record is the PRs below; this note
   * #5109: deadline reminders (case-deadlines/reminders, case-deadlines/at-risk, features/case-milestones,
     features/case-at-risk). Stacked on #5097. Real fix: the two sweeps now list on declared bypass uses and work each
     firm in its own scope. Round 2 approved cb299a426d; the Lead posted "Reviewer: Approve 32ae293680" (only records
-    after cb299a426d). Still to do: merge main into it once #5097 merges (open at hand-over time); a conflict means
-    listing the files and telling the Lead.
-* **Census after #5109:** ALLOW 25, PROVEN 39, SETS_FIRM 5 (census total 69). The 25 left are exactly the files listed
+    after cb299a426d). On 5 Dec 13:3x IST, at the Lead's request, origin/main
+    was merged in (merge 2fe7ced0c3): the conflict in features/case-at-risk.ts kept main's PF-121 part 2 (one case's marks,
+    `OneCaseAtRiskController`) and this branch's move of `AtRiskJobs` to case-at-risk-jobs.ts. The merge review approved it.
+    The gate line for 4e0ffc75bf is staged in `claude-runtime-csw3p4-deadlines.pr-comments.md`. If main moves again before
+    #5109 merges, merge it in again the same way. #5097 was still open; #5109 now holds main as well.
+* **Census after #5109:** ALLOW 25, PROVEN 39, SETS_FIRM 5 (census total 69; the suite has 96 lines after the merge). The 25 left are exactly the files listed
   below; the `ALLOW` constant in the test is the record.
 
 ## The next areas, in Lead 26's order (then the rest)
@@ -86,4 +89,6 @@ outside a request must set its firm, and the file goes on SETS_FIRM.
   follow-up rows; not part of the next area unless the Lead's brief says so. Nit 6 is: add an F1 line for
   `AtRiskMarks.sweep()` and check the `*_sweep_firm_skipped` log line in both F1 tests.
 * **Breaker F3 (open question):** `check_pf12b_bypass_audit` checks only the frozen list, not declared uses.
-* **Merge main into #5109** once #5097 has merged. It was still open at hand-over time.
+* **Lint baseline (pre-existing, from main):** check_csw3_firm_scope.ts has 4 no-explicit-any against a baseline of 2
+  (`Res.body` and two in `formOf`). The edit hook reports them on every edit to the file. The fix is a separate item: type `Res.body` as
+  `unknown`, or raise the baseline.
