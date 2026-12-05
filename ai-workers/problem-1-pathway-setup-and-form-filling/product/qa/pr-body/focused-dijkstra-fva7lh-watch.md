@@ -36,3 +36,5 @@ Watch tick 5 Dec 02:45Z (main 537215608): R1.121 #4928 and R1.58 #4888 still ope
 Watch tick 5 Dec 05:47Z (main 7905ad982): R1.121 #4928 and R1.58 #4888 still open (touched 05:18Z). No walk (P-606). Next tick ~08:48Z.
 
 Watch tick 5 Dec 11:34Z (main 46024cb2f): R1.121 records on main (#5148 merged 10:33Z; Partial, QA-848 open). R1.58: #4888 (FO-7m) still open (updated 11:20Z). No walk (P-606). Next tick ~14:05Z.
+
+Watch closed 5 Dec 14:06Z (main 25531258a): all three rows scored on main. R1.113 Works (walks 47404778339, this lane, #5016). R1.121 Works after the founder split Escalation to AG-11 (QA-848 answered, P-923..P-927; re-scored by another qa session, walks 47509957062). R1.58 Works after FO-7m #4888 (another qa session, walks 47519803486 j_58 25/25). No further ticks scheduled.
