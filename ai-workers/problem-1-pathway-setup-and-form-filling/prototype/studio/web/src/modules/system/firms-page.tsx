@@ -3,11 +3,12 @@
 // `GET /api/system/firms` exactly as answered: health is part 1's (shown with its reasons, in words and a shape), failed
 // jobs are shown, not judged (BR-3), "N+" with one note when the read reached its cap (BR-4, m1), "Not known" when it
 // failed. The order and the filters are the server's; the page never re-sorts. Without the key the API's own words show
-// (BR-1). Read only: no row action (a firm's own panel is not part of R1.93, Lead 26 Q3).
+// (BR-1). Read only: no row action (a firm's own panel is not part of R1.93, Lead 26 Q3). PF-118 part 3 (SA-2-40): a firm
+// marked Demo shows a Demo badge beside its name (left out of the Business numbers, SA-9-23).
 import * as React from "react";
 import { useSearchParams } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Button, Input, Notice, Table } from "@/components/ui/controls";
+import { Button, Input, Notice, Pill, Table } from "@/components/ui/controls";
 import { cn } from "@/lib/utils";
 import { COPY, failedJobsText, FirmsPage as Page, firmsQuery, HEALTH_CHIPS, HEALTH_WORDS, momentWords, planState, usageText, type FirmHealth, type Usage } from "./contract";
 import { SystemFrame, takeArrival } from "./frame";
@@ -71,7 +72,7 @@ function FirmsBody() {
               : !d.firms.length ? <p data-firms-empty className="rounded-xl border border-dashed border-border px-4 py-8 text-center text-sm text-text-muted">{COPY.firmsEmpty}</p> : (
               <Table label="Firms" head={["Firm", "Health", "Plan", "Plan state", "Seats", "Cases (individual · corporate)", "Storage", "Failed jobs", "Last staff sign-in"]}>
                 {d.firms.map((f) => <tr key={f.id} data-firm-row={f.id}>
-                  <td className="min-w-40 [overflow-wrap:anywhere]"><span className="font-medium">{f.name}</span>{f.webAddress ? <span className="block text-xs text-text-muted">{f.webAddress}</span> : null}</td>
+                  <td className="min-w-40 [overflow-wrap:anywhere]"><span className="font-medium">{f.name}</span>{f.demo ? <> <Pill tone="info" title={COPY.demoTitle} className="align-middle"><span data-firm-demo>Demo</span></Pill></> : null}{f.webAddress ? <span className="block text-xs text-text-muted">{f.webAddress}</span> : null}</td>
                   <td className="min-w-36"><span className={cn("font-medium", TONE[f.health])}><span aria-hidden>{HEALTH_WORDS[f.health].mark} </span>{HEALTH_WORDS[f.health].word}</span>
                     {f.reasons.length ? <span className="block text-xs text-text-muted">{f.reasons.join("; ")}</span> : null}</td>
                   <td>{f.plan?.name ?? "No live plan"}</td>
