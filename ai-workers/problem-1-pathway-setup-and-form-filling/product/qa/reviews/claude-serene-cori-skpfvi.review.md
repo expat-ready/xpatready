@@ -138,3 +138,20 @@ Fresh reviewer: Approve 8c9c158fdc422fb782985cb6ecc81dd114bce038
 * **Run on 94d724f334:** `check_pf118_snapshot.ts` **44 passed, 0 failed**, including both new checks.
 
 Fresh reviewer: Approve 94d724f334e8ee272871fc4119e15b26fd2dce9e
+
+## Diff-only review 2e94308db9..99d7ee032f
+
+Round allowed by the tech lead (Lead 31 on #5200, REVIEW.md §6). Read only `git diff 2e94308db9 99d7ee032f`: six files, the five fixes and the PR body. Nothing else is in the diff.
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+1. **Copilot r4812122881, automatic messages sent (`nightly.ts:86-87`): fixed at the root cause.** The count now comes from `msg_outbox` and needs `sent_at` inside `[t.m0, t.now)`, the same month window as the other `module.*` lines. The firm filter is `o.firm_id IN (SELECT id FROM f)`, so demo firms and firms being set up or deleted stay out, as on every other line. The step link is an `EXISTS` on `(firm_id, outbox_id)`. Nothing makes `auto_step_run.outbox_id` unique, but because the query counts outbox rows rather than joining, two steps that point at one outbox row still count once. A message that was sent and later bounced still counts, because it was sent. Mutation check: I put the old query back and ran `check_pf118_snapshot.ts`. It gave **44 passed, 1 failed**: the new check failed with `module.automatic_messages_sent: 3` against the expected 1. The file was then restored. So the test does fail on the old code.
+2. **`fast` utc-day (`nightly.ts:93`): the reason is true.** `dayOf` is only called on `last.day` (`nightly.ts:159`), a `PlatformAnalyticsSnapshot.day` `@db.Date`. Prisma returns that as UTC midnight, so its ISO date is the stored date, and that date is the Toronto day `CUT` computed. `utc-day-check.py` passes on this range, and its self-test passes 18/18.
+3. **`check_prisma_schema` (`platform-analytics.prisma:1-2`):** only the comment changed. Line 1 has the rule (PF-118 part 2) and the Owner, and the R1.118 and SA references moved to line 2. `check_prisma_schema.ts` passes 8/0.
+4. **`check_aud1a_insert_only.ts:197`: this does not hide a bug.** The reset touches firms only through `seedSampleFirms` (`demo.ts:45,557`, default list `readSampleFirms()`) and `resetSampleFirmSettings` (`demo-reset.ts:16`, keys from `readSampleFirms()`). `samples/firms.json` holds `sample-firm` and `sample-solo` only. `seedDemoFirm` (`seed-sample-firms.ts:121`) is called only by the start-up seed (`sample-seed.ts:37`), never by the reset. So `sample-demo` gets no `platform.demo.reset` bypass line, and leaving it out of the expected count is right.
+5. **`check_b164_no_engine_keys.ts:128`: the change is safe.** I rebuilt `knownKeys()` from programs.json, wave1.json, routes.json and the fee-table combinations: 78 keys, and none has a first part of `firms` or `users`. No sample file has a `"firms.` or `"users.` string. `firms` and `users` are only PF-118's metric codes.
+6. **PR body, "After the label…":** this section matches the diff and my runs.
+
+**Runs at 99d7ee032f** (Postgres 127.0.0.1:54329; :4400 not used): `check_pf118_snapshot.ts` **45/0**, `check_b164_no_engine_keys.ts` **67/0**, `check_prisma_schema.ts` **8/0**. I did not re-run `check_aud1a_insert_only.ts`, which needs an isolated copy. Point 4 is checked by reading the code.
+
+Reviewer: Approve 99d7ee032f768be489e43557737d0494da65819a
