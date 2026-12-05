@@ -122,7 +122,8 @@ const PORTAL_READ_DOORS: Record<string, number> = { "GET /api/portal/invitations
  *  caller with 403 LOCAL_SIGN_IN_OFF (service.ts localSignIn). A new door fails the list check until reviewed. */
 const DOORS: Record<string, number> = { "POST /api/platform/session/local": 403, "POST /api/platform/session/callback": 401,   // PF-4b: no code → 401
   "POST /api/platform/session/sign-in": 503, "POST /api/platform/session/sign-in/code": 503,   // PF-4bs part 2a: no PLATFORM_IDENTITY here → 503 SIGN_IN_NOT_SET_UP, before the body
-  "POST /api/platform/session/refresh": 401, "POST /api/platform/session/end": 401 };   // PF-4br part 1: no X-Requested-With header → 401 REFRESH_HEADER_MISSING, nothing issued
+  "POST /api/platform/session/refresh": 401,   // PF-4br part 1: the refresh cookie is the proof; no X-Requested-With → 401 REFRESH_HEADER_MISSING, nothing issued, cookie kept
+  "POST /api/platform/session/end": 401 };     // PF-4br part 1 (break M1): sign-out by the cookie alone; no X-Requested-With → 401 REFRESH_HEADER_MISSING, nothing ended
 /** A platform answer that gives something away: not 401 (a sign-in door: not its exact status in DOORS, so a 2xx, 404
  *  or 5xx is caught), or a body with more than a problem's own fields. */
 const PROBLEM_FIELDS = new Set(["type", "title", "status", "detail", "message", "code"]);
