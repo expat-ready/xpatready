@@ -78,3 +78,58 @@ row (`service.ts:105-107`), so a failed insert leaves an ALLOWED line with no se
 - **Cognito-shaped rows:** one row per distinct `auth_time` (needs a signed token). Stay without `sid` returns the session and no
   token, as designed. Under DISABLED in test, stay gives 24 h (`86400`).
 - **Deactivated staff:** 401 `STAFF_NOT_ACTIVE` before the session check.
+
+## Round on d2a74e4 (5 Dec)
+
+Head `d2a74e467b` (PF-116's code unchanged since `5f78d7ea00`; main merged with PF-115's security settings and confirm-it's-you).
+This round used the running app: an isolated copy `brk116` on :4482 (local, both stand-ins, a fixed system secret so tokens
+could be minted, live AI off). It was stopped and its database dropped. Rows were aged by moving `started_at` and
+`last_active_at` in the copy's database. Harness: `/tmp/claude-0/s/757995029808/scratchpad/brk/` (`h.py`, `t1.py`-`t5.py`).
+The branch's own check passes 34/34. While this round ran, `da5cb1dc5f` landed on the branch. It changes comments and the
+test only, so the results stand for it.
+
+### Findings
+**m5 (Minor): when the stored policy cannot be read, the fallback can be looser than what was stored.** Steps: store a
+version the schema now refuses but whose intent is stricter, e.g. `{idleMinutes: 3, absoluteMinutes: 30, ENFORCED}` (the
+"later tightening" case from M2). Then use a session that has been idle 45 min and started 5 h ago. Expected: still signed
+out. Either the newest version that passes is used, or the stricter of each field (stored vs go-live), as the comment's
+"the strict one" says. Actual: 200, `idleEndsInMs` 899992. The go-live 60/720 applies (`session-policy.ts:53-55`). This only
+matters while the value is broken (it shows flagged `valid: false` in the list).
+
+**n5 (Nit): while the value is broken, every /api/system call logs a full `staff_auto_logout_unreadable` error with its
+stack.** That was 27 lines in a few minutes for one person (`session-policy.ts:55`). There is no once-per-version or
+rate bound, so the error that should alert us floods the log.
+
+**Still open from round 1 (re-checked):** m3: a Cognito-shaped token (no `sid`) whose `auth_time` is 59 min old, seen for
+the first time, gives `idleEndsInMs` 3600001, so the idle clock starts at first sight. m4: code read only (the stand-in is
+refused in production): `list()` does not apply the production rule (`platform-settings/service.ts:97-103`). n1: the words
+still come from the current policy (`session-policy.ts:73`). n4: rows never close on their own. Also, `end-sessions`
+leaves the person's row open (`ended_at` null). It is still refused (`SESSION_REVOKED`), but the table cannot show it.
+
+### What held (this round)
+- **Idle and absolute limits:** idle at 60:02 → 401 `SESSION_IDLE`, the row ended, and later `stay` refused. 59:58 passes.
+  Absolute at 720:02 with recent activity → `SESSION_MAX_AGE` (`stay` too). A `stay` at 719:58 gives a token, which is
+  refused with `SESSION_MAX_AGE` 3 s later. Policy 5/60: 5:01 idle refused. Policy 240/1440: `stay` at 1439:50 gives
+  `expiresIn` 309 (round 1's m2 fixed).
+- **Stay cannot extend forever:** the token's end is fixed at sign-in + 24 h 05 whatever the stays. The ended row wins over
+  any live token. An ENFORCED policy over a 30 h session started under DISABLED ends it (`SESSION_MAX_AGE`).
+- **Background header:** a GET with `x-xr-background: 1` does not move the clock. `stay` with the header does (round 1's
+  m1 fixed).
+- **Wrong caller:** anonymous → 401 `NOT_SIGNED_IN`. A garbage token → 401 `TOKEN_REFUSED`. A firm staff token on
+  `GET /api/system/session` and on `stay` → 403 `FIRM_SESSION_REFUSED`. Sign-in and `stay` tokens on `/api/platform/me` →
+  403 `SYSTEM_SESSION_ELSEWHERE`.
+- **Session id confusion:** the Owner's token with Support's `sid`, or with a random `sid` → 401 `SESSION_UNKNOWN`.
+  Support's own session is untouched.
+- **Races:** 40 parallel first requests with no `sid` → 40 × 200 and one row. 40 parallel `stay` → 40 × 200 (round 1's
+  M1 fixed). 30 parallel `stay` at idle + 0.3 s → all `SESSION_IDLE`, row ended once. 40 parallel at idle − 0.4 s → all 200.
+- **Broken or extreme policy:** the database refuses a value with no fields, `null` and a bare string
+  (`plat_setting_version_known_key`), a seed writer after version 1, and version gaps. Values that get past it (0/0, −5/−1,
+  1e12/1e15, mode `OFF`, numbers as strings) never lock anyone out. Go-live applies, the list flags `valid: false`, and the
+  Owner's repair `PUT` saves (200) (round 1's M2 fixed). DISABLED (local) signs nobody out.
+- **After expiry and PF-115:** a new sign-in after an idle-out works, and the old token stays refused. A step-up-stale token
+  on `PUT …/staff.auto_logout` → 401 `STEP_UP_REQUIRED`. `stay` keeps the token's original `auth_time`, so it can never
+  refresh a step-up. `end-sessions` → that person's `stay` token gets 401 `SESSION_REVOKED` on read and on `stay`, and they
+  can sign in again. Note, not a finding: refused calls (403, 401 step-up) and HEAD count as the person's activity.
+- **Migration:** on a fresh database it applies, RLS is on and forced, and `xr_data` has INSERT/SELECT/UPDATE only.
+  `rollback.sql` in one transaction drops the table and its migration row. `migrate deploy` applies it again, and
+  `migrate diff` against the schema is empty.
