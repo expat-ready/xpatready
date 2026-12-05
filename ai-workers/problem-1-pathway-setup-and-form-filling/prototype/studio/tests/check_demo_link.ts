@@ -1,5 +1,5 @@
 // DEMO-LINK, BK-384: every address the staff left menu's Work list links to (web/src/modules/platform/home/
-// release-one-menu.tsx, where the staff Home's box was) is a route the app has (a module's routes.tsx or App.tsx's
+// release-one-menu.ts, where the staff Home's box was) is a route the app has (a module's routes.tsx or App.tsx's
 // APP_ROUTES), so the menu never sends the founder to "page not found"; the Studio's menu links to /home; the Home page has
 // no "Release 1 screens" box; the web app shows none of the old names (the row's grep). Pure: reads the
 // source files, no server, no database; US$0.
@@ -30,7 +30,7 @@ const answers = (route: string, address: string) => {
   return r.every((s, i) => s.startsWith(":") || s.toLowerCase() === a[i].toLowerCase());
 };
 
-const menu = read(join(MODS, "platform", "home", "release-one-menu.tsx"));
+const menu = read(join(MODS, "platform", "home", "release-one-menu.ts"));
 const links = [...menu.matchAll(/\bto:\s*"([^"]+)"/g)].map((m) => m[1]);
 const missing = links.filter((l) => !routes.some((r) => answers(r, l)));
 // BK-384: the box's other entries (Team, Licences, Security, Terms, Profile, Availability) are My account's own sections.

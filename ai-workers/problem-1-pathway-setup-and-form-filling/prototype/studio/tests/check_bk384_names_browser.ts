@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
 import { SESSION_KEY } from "../web/src/modules/system/contract.ts";
-import { DEMO_MENU, WORK_MENU } from "../web/src/modules/platform/home/release-one-menu.tsx";
+import { DEMO_MENU, WORK_MENU } from "../web/src/modules/platform/home/release-one-menu.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4466), process.argv[3] ?? "xr_studio_bk384"];
