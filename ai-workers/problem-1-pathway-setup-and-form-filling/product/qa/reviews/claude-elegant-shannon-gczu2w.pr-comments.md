@@ -14,3 +14,11 @@ Round 2 (the last, P-916), diff since f49dab878: Approve, 0 Important, 3 Nit (jo
 
 ## Line 3 (post as is)
 Hand-over: state — PR #5057 draft, reviewer Approve at b1db963eed9e3d50c1d67837ccc4fab5dac0f94a after 2 rounds (round 1 breaker Major F1 fixed with tests); check_fo3v_video_browser.ts 35/35, neighbours (pf6a frame 52/52, fo3st2 53/53, fo3v API 33) green at f49dab878's routes; live AI off, US$0. Not done by the lane (never ready, label or merge): the Lead posts lines 1-2, marks ready, labels `review: approved`; then qa re-walks j_112 with the screen for R1.112 Works (QA-850). Open: the two questions in the PR body (round 2's Nits as FO-3v part 1c; the platform-wide unsaved-changes guard).
+
+## Line 4 (Lead 30 finish, 5 Dec: merge of main, post as is: the label guard's line)
+Reviewer: Approve 477693e4f8e7032451251bff056fe0d5b0e10319
+
+Round 3 (merge only, diff b1db963ee..477693e4f8, Opus): Approve, 0 Important, 0 Nit (`product/screens/fo-3-booking/review-fo3v-part1b-3.md`). origin/main merged with no conflict, no migration; suites on a fresh isolated copy exit 0 (fo3v browser 35/35, pf6a frame 52/52, fo3st2 53/53, fo3v API 33, pf121 browser 35/35). The commit after 477693e4f8 is records only (this file, the PR body, the review file).
+
+## Line 5
+Lead: mark ready
