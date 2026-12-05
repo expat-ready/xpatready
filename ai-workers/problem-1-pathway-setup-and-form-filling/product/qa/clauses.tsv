@@ -7,8 +7,8 @@ R1.1	3	the smoke passes against the cloud address	not
 R1.2	1	PF-3's tables and rules exist by migration from empty and on top of demo data	confirmed	qa/reports/2026-11-15-capability-R1-rescore.md	d52b7274	2026-11-15
 R1.2	2	each database rule refuses a bad row (a pass and a fail each)	confirmed	qa/reports/2026-11-15-capability-R1-rescore.md	d52b7274	2026-11-15
 R1.2	3	check_pf3_platform_schema.ts green on main's head on GitHub's runners	confirmed	qa/reports/2026-11-15-capability-R1-rescore.md	d52b7274	2026-11-15
-R1.3	1	With two firms, every PF/FO table (and every case-side table once it has a row) refuses a read and a write of the other firm's row at the database, even for a query with no firm filter	not	qa/reports/2026-12-03-capability-R1.64-R1.66-R1.3.md	c4f09d6d2	2026-12-03
-R1.3	2	the cross-firm test is a merge-queue gate	not	qa/reports/2026-12-03-capability-R1.64-R1.66-R1.3.md	c4f09d6d2	2026-12-03
+R1.3	1	With two firms, every PF/FO table (and every case-side table once it has a row) refuses a read and a write of the other firm's row at the database, even for a query with no firm filter	not	qa/reports/2026-12-05-capability-R1.3.md	e892863384	2026-12-05
+R1.3	2	the cross-firm test is a merge-queue gate	not	qa/reports/2026-12-05-capability-R1.3.md	e892863384	2026-12-05
 R1.4	1	A request's firm is set for its database session from the signed-in person only	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
 R1.4	2	a query with no firm set returns nothing (fail case)	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
 R1.4	3	the bypass role is used only by named platform jobs and every use writes an audit line Pack: check_pf12_walls.ts, check_pf12b_bypass_audit.ts, check_pf12b_doors.ts, check_pf4_identity.ts	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
@@ -49,10 +49,10 @@ R1.13	3	an alarm reaches a person	confirmed	qa/reports/2026-11-24-qa11-r113.md	b
 R1.13	4	logs kept 90 days in Canada	confirmed	qa/reports/2026-11-24-qa11-r113.md	b1cb81d8	2026-11-25
 R1.14	1	Point-in-time restore and a ca-west-1 copy on (read from the account)	confirmed	qa/reports/2026-11-21-capability-R1.14-qa.md	2821fb78	2026-11-21
 R1.14	2	one drill restores a named moment into a fresh database within 4 h with at most 15 min lost, times recorded	confirmed	qa/reports/2026-11-21-capability-R1.14-qa.md	2821fb78	2026-11-21
-R1.15	1	Every secret read at start from the managed store only	not			
-R1.15	2	image, repository, logs and env hold none	not			
-R1.15	3	a missing secret stops start-up naming it, never its value	not			
-R1.15	4	firms' own keys stored encrypted	not			
+R1.15	1	Every secret read at start from the managed store only	not	qa/reports/2026-12-05-capability-R1.15.md	19f1c0d39f	2026-12-05
+R1.15	2	image, repository, logs and env hold none	not	qa/reports/2026-12-05-capability-R1.15.md	19f1c0d39f	2026-12-05
+R1.15	3	a missing secret stops start-up naming it, never its value	confirmed	qa/reports/2026-12-05-capability-R1.15.md	19f1c0d39f	2026-12-05
+R1.15	4	firms' own keys stored encrypted	not	qa/reports/2026-12-05-capability-R1.15.md	19f1c0d39f	2026-12-05
 R1.16	1	Every suite runs on every merge batch on GitHub's runners and a red suite blocks it	confirmed	qa/reports/2026-11-20-capability-R1.16-required.md	41482067	2026-11-20
 R1.16	2	an API error never reads green	confirmed	qa/reports/2026-11-20-capability-R1.16-required.md	41482067	2026-11-20
 R1.16	3	the container smoke and its seeded fails run on main's code	confirmed	qa/reports/2026-11-20-capability-R1.16-required.md	41482067	2026-11-20
@@ -283,9 +283,9 @@ R1.113	3	switching off restores service	confirmed	qa/reports/2026-12-04-capabili
 R1.113	4	audited	confirmed	qa/reports/2026-12-04-capability-R1.113.md	aa36a1bca	2026-12-04
 R1.114	1	Our staff publish one EN/FR banner with a start and end	not			
 R1.114	2	firm users see it only in that window and can dismiss it	not			
-R1.115	1	Our staff change a security setting and revert it	not			
-R1.115	2	each change versioned and audited	not			
-R1.115	3	a firm cannot change it	not			
+R1.115	1	Our staff change a security setting and revert it	confirmed	qa/reports/2026-12-05-capability-R1.115.md	1921de594	2026-12-05
+R1.115	2	each change versioned and audited	confirmed	qa/reports/2026-12-05-capability-R1.115.md	1921de594	2026-12-05
+R1.115	3	a firm cannot change it	confirmed	qa/reports/2026-12-05-capability-R1.115.md	1921de594	2026-12-05
 R1.116	1	Our staff are signed out after 60 minutes idle and after 12 hours	not			
 R1.116	2	always on	not			
 R1.116	3	the policy is versioned with its revisions	not			
@@ -300,6 +300,6 @@ R1.119	2	nothing on the page changes a setting	not
 R1.120	1	Our staff draft and publish a template	not			
 R1.120	2	firms get a 7-day notice with 'Keep my current wording'	not			
 R1.120	3	a test send reaches the sender only	not			
-R1.121	1	A firm Owner or Admin turns Escalation and at-risk marks on or off	not			
-R1.121	2	with a switch off the feature is hidden and refused by the API	not			
-R1.121	3	other roles cannot change it	not			
+R1.121	1	A firm Owner or Admin turns Escalation and at-risk marks on or off	confirmed	qa/reports/2026-12-05-capability-R1.121.md	00a36d721	2026-12-05
+R1.121	2	with a switch off the feature is hidden and refused by the API	not	qa/reports/2026-12-05-capability-R1.121.md	00a36d721	2026-12-05
+R1.121	3	other roles cannot change it	confirmed	qa/reports/2026-12-05-capability-R1.121.md	00a36d721	2026-12-05

@@ -15,6 +15,7 @@ import type { StaffContext } from "../../platform/identity/keys.ts";
 import { firmDay, firmZone, invoiceFacts } from "../invoices/facts.ts";
 import { localDate } from "../../platform/calendar/working-days.ts";
 import { UUID, notFound } from "../invoices/drafts.ts";
+import { lastCardFailure } from "../card/failures.ts";
 import { allowedActions, type Action } from "./actions.ts";
 import { trustAvailable, trustOthers } from "../trust/money-out.ts";
 import { DUE_SQL, FACTS_LATERAL, PAID_SQL, STATUS_CODES, type StatusCode, statusSql } from "./status-sql.ts";
@@ -44,7 +45,9 @@ export type InvoiceDetail = { invoice: InvoiceView; caseId: string | null; billT
   trustAvailableMinor?: number;
   /** FO-7s3b part 3 (AG-6-68 r4): while trust shows and an issued invoice on a case is owing, the other payers holding money
    *  on that case in its currency, each a deliberate pick (never offered as the default). */
-  trustOthers?: TrustOther[] };
+  trustOthers?: TrustOther[];
+  /** FO-7s2 part 2 (FO-7c part 2b): the last declined card since the last payment, with the processor's words (absent: none). */
+  cardFailure?: { words: string; code: string | null; at: string } };
 export type TrustOther = { personId: string | null; companyId: string | null; billTo: BillTo; availableMinor: number };
 
 type Plan = { pageSize: number; after: { d: 0 | 1; t: string; id: string } | null; want: string[] | null; today: string; zone: string; firmId: string; where: Prisma.Sql };
@@ -162,14 +165,16 @@ export class InvoiceReads {
         ? await trustOthers(tx, ctx.firmId, { personId: f.view.personId, companyId: f.view.companyId, currency: f.view.currency, caseId: f.caseId }) : [];
       const otherNames = await labelsOf(tx, ctx.firmId, others.map((o) => ({ ...o, caseId: null })));
       const trustOthersOut: TrustOther[] = others.map((o, i) => ({ ...o, billTo: otherNames[i]!.billTo }));
+      const cardFailure = f.view.status === "ISSUED" ? await lastCardFailure(tx, ctx.firmId, id, f.view.dueMinor) : null;   // FO-7s2 part 2: the declined card's reason
       return {
         invoice: f.view, caseId: f.caseId, ...(await labelsOf(tx, ctx.firmId, [seen]))[0]!, issuedOn: f.issuedOn, creditableMinor,
         today,   // FO-7s3b part 1d (Copilot c, Lead 6): the firm's day, for the issue dialog's past-date hint
-        allowedActions: allowedActions({ status: f.view.statusWord, keys: ctx.keys, startedByCaller: seen.by === `staff:${ctx.staffId}`, creditableMinor, trustAvailableMinor, trustOtherMinor: Math.max(0, ...others.map((o) => o.availableMinor)) }),
+        allowedActions: allowedActions({ status: f.view.statusWord, keys: ctx.keys, startedByCaller: seen.by === `staff:${ctx.staffId}`, creditableMinor, trustAvailableMinor, trustOtherMinor: Math.max(0, ...others.map((o) => o.availableMinor)), deposit: f.view.deposit }),
         payments: await withPaymentActions(tx, this.refunds, ctx.firmId, ctx.keys, (await paymentRows(tx, ctx.firmId, { invoiceId: id }, showTrust)).map(({ t: _t, ...p }) => p)),
         creditNotes: credits.map((c) => ({ ...c, currency: c.currency as string, createdAt: c.createdAt.toISOString() })),
         writeOff: w ? { ...w, currency: w.currency as string, createdAt: w.createdAt.toISOString() } : null,
         ...(showTrust ? { trustPaidMinor: f.trustPaidMinor, trustAvailableMinor, trustOthers: trustOthersOut } : {}),
+        ...(cardFailure ? { cardFailure } : {}),
       };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   }
