@@ -9,6 +9,13 @@ import { possibleMatchWords, REASON_MAX, reasonProblem, refusalOf, type Line } f
 
 export type DialogMode = "unavailable" | "ask" | "sent" | "failed";
 type ScopeIn = { personId: string; name: string; possibleMatch: string | null; refusal: { title: string | null; detail: string | null } | null; line: Line; moreRef: React.RefObject<HTMLButtonElement | null> };
+/** After Send, the dialog follows the line under the header (review r1 nit 2). */
+const SENT_WORDS: Record<NonNullable<Line>["kind"], string> = {
+  preparing: "Preparing export… You can close this: the line under the header says when it is ready.",
+  ready: "Your export is ready: download it from the line under the header.",
+  failed: "Export failed. Close this and choose Try again on the line under the header.",
+  expired: "This download has expired. Close this and choose Request again on the line under the header.",
+};
 const NOT_AVAILABLE = { title: "Not available yet", detail: "One person's data export opens once every part of the product adds its data to it." };
 
 export function ExportDialog({ mode, onMode, scope }: { mode: DialogMode | null; onMode: (m: DialogMode | null) => void; scope: ScopeIn }) {
@@ -46,7 +53,7 @@ export function ExportDialog({ mode, onMode, scope }: { mode: DialogMode | null;
       <div data-export-dialog={mode ?? ""} className="flex flex-col gap-4">
         {mode === "unavailable" ? <Notice tone="info" title={words?.title ?? NOT_AVAILABLE.title}>{words?.detail ?? NOT_AVAILABLE.detail}</Notice> : null}
         {mode === "failed" ? <Notice tone="danger" title="Export failed">The export could not be started. Try again.</Notice> : null}
-        {mode === "sent" ? <p role="status" className="text-sm">{scope.line?.kind === "ready" ? "Your export is ready: download it from the line under the header." : "Preparing export… You can close this: the line under the header says when it is ready."}</p> : null}
+        {mode === "sent" ? <p role="status" className="text-sm">{SENT_WORDS[scope.line?.kind ?? "preparing"]}</p> : null}
         {mode === "ask" ? (
           <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
             <p className="text-sm">The file holds every part of the product's data about this one person. Asking for it is logged.</p>

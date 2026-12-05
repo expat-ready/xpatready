@@ -62,6 +62,8 @@ export function ExportMoreMenu() {
 export function ExportLine() {
   const s = React.useContext(Ctx);
   const [busy, setBusy] = React.useState(false), [error, setError] = React.useState<string | null>(null);
+  const kind = s?.line?.kind ?? null;
+  React.useEffect(() => { setError(null); }, [kind]);   // a new state clears an old download error (review r1 nit 3)
   if (!s || s.offer === "hidden") return null;
   const line = s.line, again: DialogMode = s.offer === "unavailable" ? "unavailable" : "ask";
   const download = async (id: string) => {
@@ -72,7 +74,7 @@ export function ExportLine() {
     else if (o.to === "error") setError(o.text);
   };
   return (
-    <div role="status" data-export-line={line?.kind ?? "none"} className="flex flex-wrap items-center gap-2 text-sm empty:hidden">
+    <div role="status" data-export-line={line?.kind ?? "none"} className={line || error ? "flex flex-wrap items-center gap-2 text-sm" : "sr-only"}>
       {line?.kind === "preparing" ? <span className="text-text-muted">Preparing export…</span> : null}
       {line?.kind === "ready" ? <Button variant="link" size="sm" busy={busy} onClick={() => void download(line.id)} data-export-download>{line.expiresAt ? `Download (expires ${arrivedLabel(line.expiresAt)})` : "Download"}</Button> : null}
       {line?.kind === "failed" ? <><span className="text-text-danger">Export failed</span><Button variant="link" size="sm" onClick={() => s.open(again)}>Try again</Button></> : null}

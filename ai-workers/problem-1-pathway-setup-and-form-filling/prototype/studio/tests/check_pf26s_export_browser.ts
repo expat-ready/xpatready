@@ -120,6 +120,7 @@ try {
       (await dialogMode(p)) === "unavailable" && text.includes("Not available yet") && text.includes("One person's data export opens once every part of the product adds its data to it.") && (await p.locator("[data-export-reason]").count()) === 0 && (await p.locator("[data-export-send]").count()) === 0);
     await p.keyboard.press("Escape");
     await p.getByRole("dialog").waitFor({ state: "detached", timeout: 5_000 }).catch(() => undefined);
+    await p.waitForFunction(() => document.activeElement?.hasAttribute("data-record-more"), null, { timeout: 2_000 }).catch(() => undefined);   // the focus moves back a tick after the close (review r1 I1)
     ok("T2/§8.5: Esc closes the dialog and the focus is back on \"More\"", (await p.getByRole("dialog").count()) === 0 && (await p.evaluate(() => document.activeElement?.hasAttribute("data-record-more"))) === true);
     await p.goto(`${BASE}/front-office/prospects/${prospect}`); await p.getByRole("heading", { level: 1 }).first().waitFor({ timeout: 60_000 });
     await more(p).waitFor({ timeout: 15_000 });
@@ -268,6 +269,7 @@ try {
     await axe("the dialog");
     await p.keyboard.press("Escape");
     await p.getByRole("dialog").waitFor({ state: "detached", timeout: 5_000 }).catch(() => undefined);
+    await p.waitForFunction(() => document.activeElement?.hasAttribute("data-record-more"), null, { timeout: 2_000 }).catch(() => undefined);   // the focus moves back a tick after the close (review r1 I1)
     const back = await p.evaluate(() => document.activeElement?.hasAttribute("data-record-more"));
     const sideways = await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
     const box = await more(p).boundingBox();
