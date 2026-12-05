@@ -2,7 +2,8 @@
 // `POST …/trust/requests/:id/cancel`): one trust request at /money/trust/requests/:id: its DR- number (none while unsent),
 // status in the API's words (Waiting, Prepared, Sent, Part paid, Paid, Cancelled), amount, paid, purpose and the client.
 // Record trust deposit… while it takes money and the firm takes new trust money (answer Yes); Cancel… with a reason while
-// nothing is paid on it. Out of view, another firm's, unknown, or trust not shown: the same plain "not found" (C5).
+// nothing is paid on it. FO-7s3r part 2: while PREPARED (R1.60's deposit request), Send, Edit amount… and Don't send…
+// (prepared-actions.tsx) in place of Cancel, and the estimated tax and total due. Out of view, another firm's, unknown, or trust not shown: the same plain "not found" (C5).
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
@@ -13,8 +14,9 @@ import { staffApi, StaffApiError, useStaffToken } from "@/modules/platform/sessi
 import { MONEY_AREA, MoneyMenuSmall } from "../../area";
 import { money } from "../../invoices/contract";
 import { useTrustAnswer } from "../question";
-import { mayCancel, partyPath, REQUEST_KEY, RequestView, takesMoney } from "./contract";
+import { mayCancel, partyPath, REQUEST_KEY, RequestView, statusWords, takesMoney } from "./contract";
 import { RecordDepositPanel } from "./record-deposit";
+import { PreparedActions, useActionAnswer } from "./prepared-actions";   // FO-7s3r part 2
 
 const Fact = ({ k, v, data }: { k: string; v: React.ReactNode; data: string }) => <div className="min-w-0"><dt className="text-xs font-medium text-text-muted">{k}</dt><dd className="text-sm tabular-nums [overflow-wrap:anywhere]" data-fact={data}>{v}</dd></div>;
 function Body() {
@@ -26,6 +28,7 @@ function Body() {
   const [depositing, setDepositing] = React.useState(false), [cancelling, setCancelling] = React.useState(false), [reason, setReason] = React.useState(""), [reasonErr, setReasonErr] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false), [said, setSaid] = React.useState<string | null>(null), [failed, setFailed] = React.useState<string | null>(null);
   const depOpener = React.useRef<HTMLButtonElement>(null), cancelOpener = React.useRef<HTMLButtonElement>(null), sending = React.useRef(false), saidBox = React.useRef<HTMLDivElement>(null);
+  const answer = useActionAnswer(q.dataUpdatedAt);   // FO-7s3r: Send, Edit amount and Don't send's answer outlives the actions it came from
   if (q.isError) {
     const e = q.error instanceof StaffApiError ? q.error : null;
     return e?.status === 404 ? <Notice tone="info" title="Trust request not found"><span data-request-missing>There is no trust request at this address, or it is not one you can see. <Link to="/money/trust" className="text-text-link underline">Back to Trust</Link></span></Notice>
@@ -53,23 +56,27 @@ function Body() {
       <MoneyMenuSmall keys={me.keys} />
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold"><span data-request-number>{r.number ?? "Trust request (not sent)"}</span><Pill tone={r.status === "Paid" ? "ok" : r.status === "Cancelled" ? "neutral" : "warn"}><span data-request-status>{r.status}</span></Pill></h1>
+          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold"><span data-request-number>{r.number ?? `${r.retainerVersionId ? "Deposit request" : "Trust request"} (not sent)`}</span><Pill tone={r.status === "Paid" ? "ok" : r.status === "Cancelled" ? "neutral" : "warn"}><span data-request-status>{statusWords(r.status)}</span></Pill></h1>
           <p className="mt-1 text-base"><strong className="tabular-nums" data-figure>{money(r.amountMinor, c)}</strong> requested from {home ? <Link to={home} className="text-text-link underline underline-offset-2" data-request-party>{name}</Link> : "the client"}</p>
         </div>
         {canWrite ? (
           <div className="flex flex-wrap gap-2">
             {takesMoney(r) && yes ? <Button ref={depOpener} className="max-sm:h-11" onClick={() => setDepositing(true)} data-action="RECORD_DEPOSIT">Record trust deposit…</Button> : null}
-            {mayCancel(r) ? <Button ref={cancelOpener} variant="outline" className="max-sm:h-11" onClick={() => { setReason(""); setReasonErr(null); setFailed(null); setCancelling(true); }} data-action="CANCEL_REQUEST">Cancel request…</Button> : null}
+            {r.status === "Prepared" ? <PreparedActions r={r} name={name} onDone={answer.onDone} /> : null}
+            {mayCancel(r) && r.status !== "Prepared" ? <Button ref={cancelOpener} variant="outline" className="max-sm:h-11" onClick={() => { setReason(""); setReasonErr(null); setFailed(null); setCancelling(true); }} data-action="CANCEL_REQUEST">Cancel request…</Button> : null}
           </div>
         ) : null}
       </header>
+      {answer.line}
       {said ? <div ref={saidBox} tabIndex={-1} className="outline-none"><Notice tone="ok" title="Saved"><span data-request-said>{said}</span></Notice></div> : null}
       <section aria-labelledby="req-facts-h" className="flex flex-col gap-3">
         <h2 id="req-facts-h" className="text-lg font-semibold">Request</h2>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-4">
           <Fact k="Amount" v={money(r.amountMinor, c)} data="amount" />
+          {r.estimatedTaxMinor != null ? <Fact k="Estimated tax" v={money(r.estimatedTaxMinor, c)} data="tax" /> : null}
+          {r.totalMinor != null ? <Fact k="Total due" v={money(r.totalMinor, c)} data="total" /> : null}
           <Fact k="Paid into trust" v={money(r.paidMinor, c)} data="paid" />
-          <Fact k="Status" v={r.status} data="status" />
+          <Fact k="Status" v={statusWords(r.status)} data="status" />
           <Fact k="What it is for" v={r.purpose} data="purpose" />
           {r.extraNote ? <Fact k="Note" v={r.extraNote} data="extra" /> : null}
         </dl>

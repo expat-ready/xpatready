@@ -19,13 +19,14 @@ export function OnCell({ task }: { task: Task }) {
   if (task.host === "RESTRICTED") return <span className="text-text-muted" title={COPY.restrictedTip} data-task-restricted>{COPY.restricted}</span>;
   // Break r1 m5: an in-app link (no full reload); the firm itself is no page to open.
   return <span className="inline-flex flex-wrap items-center gap-1">{task.hostType === "firm" || task.host.url === "/tasks" ? <span>{task.host.label}</span>
-    : <Link to={task.host.url} className="text-text-link underline-offset-2 hover:underline">{task.host.label}</Link>}
+    : <Link to={task.host.url} className="inline-flex min-h-6 items-center text-text-link underline-offset-2 hover:underline">{task.host.label}</Link>}
     {task.host.typeLabel ? <span className="text-xs text-text-muted">{task.host.typeLabel}</span> : null}</span>;
 }
 
 const focusOn = (sel: string) => requestAnimationFrame(() => document.querySelector<HTMLElement>(sel)?.focus());
 
-export function TaskPanel({ task, me, keys, zone, onClose, onChanged, onReload, returnFocus }: { task: Task | null; me: string; keys: readonly string[]; zone: string; onClose: () => void;
+export function TaskPanel({ task, me, keys, zone, onClose, onChanged, onReload, onEdit, returnFocus }: { task: Task | null; me: string; keys: readonly string[]; zone: string; onClose: () => void;
+  /** Part p5 (BR-8): Edit… (title, due, priority, category, details) in the Add a task form; drawn for `:edit` on an open task. */ onEdit?: (t: Task) => void;
   /** Break r2 m3: after a 409, read the task again in place. */ onReload: () => Promise<void>;
   onChanged: (said?: string) => void; returnFocus?: () => HTMLElement | null }) {
   const a = task ? actionsFor(keys, me, task) : null;
@@ -56,12 +57,13 @@ export function TaskPanel({ task, me, keys, zone, onClose, onChanged, onReload, 
     <Panel open onOpenChange={(o) => { if (!o) onClose(); }} title={task.title} returnFocus={returnFocus} badge={<span className="text-xs text-text-muted">{STATUS_WORDS[task.status] ?? task.status}</span>}
       footer={<><Button variant="ghost" onClick={onClose}>Close</Button><span className="flex flex-wrap gap-2">
         {a.take ? <Button busy={busy === "take"} onClick={() => void run("take", () => change(task, "take"), "You have this task now.")} data-task-panel-take>{COPY.take}</Button> : null}
+        {onEdit && a.cancel ? <Button variant="outline" onClick={() => onEdit(task)} data-task-panel-edit>Edit…</Button> : null}
         {a.reopen ? <Button variant="outline" busy={busy === "reopen"} onClick={() => void run("reopen", () => change(task, "reopen"), "Task reopened.")}>{COPY.reopen}</Button> : null}
         {a.done ? <Button variant={a.take ? "outline" : undefined} busy={busy === "done"} onClick={() => void run("done", () => change(task, "complete"), "Task done.")} data-task-panel-done>{COPY.done}</Button> : null}
       </span></>}>
       <div data-task-panel={task.id}>
         {error ? <Notice tone="warn" title={COPY.nothingChanged} className="mb-3"
-          action={error.stale ? <Button variant="link" size="sm" onClick={() => void onReload()} data-task-panel-reload>Reload</Button> : undefined}><span data-task-panel-error>{error.words}</span></Notice> : null}
+          action={error.stale ? <Button variant="link" size="sm" onClick={() => void onReload().catch((e) => setError({ words: refusal(e), stale: false }))} data-task-panel-reload>Reload</Button> : undefined}><span data-task-panel-error>{error.words}</span></Notice> : null}
         <dl className="text-sm">
           {row("On", <OnCell task={task} />)}
           {/* Fresh break m2: the panel says Overdue as the row does. */}
