@@ -17,6 +17,7 @@ import type { JobPort } from "../../../../ports/jobs.ts";
 import { asBypass, firmScope, touchFirms, touchPlatform, withFirm } from "../firm-scope.ts";
 import { parseInput } from "../http/input.ts";
 import { currentAlerts } from "../observability/alerts.ts";
+import { CANCEL_SET_ACTION, CANCEL_UNDONE_ACTION } from "./emails/actions.ts";
 
 type Tx = Prisma.TransactionClient;
 /** `standIn` (R1.21, P-796): the fake BillingPort on a local server with no Stripe key (the same object as `billing`),
@@ -158,6 +159,18 @@ export class BillingEvents {
       await this.ports.audit.record(tx, { firmId, actor: ACTOR, action: notes.length ? "platform.subscription.move_refused" : "platform.subscription.synced", entity: "platform_subscription", entityKey: row.id,
         summary: notes.length ? `Billing move refused: ${notes.join("; ")}` : `Subscription ${row.status} → ${next}; firm ${firm.status} → ${firmNext} (${reason})`,
         detail: { reason, stripeStatus: snap.status, ...ends }, before: { status: row.status, firmStatus: firm.status }, after: { status: next, firmStatus: firmNext } });   // QA-594: on a refused move after = what was kept
+      // R1.91-3 (SA-4-31, P-916): a cancel set in Stripe's portal (at the period's end) or undone there leaves one line each
+      // time it turns, read back from the last such line; the cancel's line is the billing email's outbox (emails/).
+      const cancelling = snap.cancelAtPeriodEnd && next !== "ENDED";
+      // Review Nit 1: the newest by the chain's seq (sealed at commit, under the per-firm lock above), not `at` (a
+      // transaction's start: one that waited on the lock starts earlier than the line it waited for).
+      const lastCancel = (await tx.$queryRaw<{ action: string }[]>`select action from audit_event where firm_id = ${firmId}::uuid and entity_key = ${row.id} and action in (${CANCEL_SET_ACTION}, ${CANCEL_UNDONE_ACTION}) order by seq desc nulls first, at desc limit 1`)[0] ?? null;
+      if (cancelling !== (lastCancel?.action === CANCEL_SET_ACTION) && (cancelling || (lastCancel && next !== "ENDED"))) {
+        const cancelAt = snap.periodEnd?.toISOString() ?? null;
+        await this.ports.audit.record(tx, { firmId, actor: ACTOR, action: cancelling ? CANCEL_SET_ACTION : CANCEL_UNDONE_ACTION, entity: "platform_subscription", entityKey: row.id,
+          summary: cancelling ? `The subscription is set to cancel at the end of the period${cancelAt ? ` (${cancelAt.slice(0, 10)})` : ""}; no refund.` : "The cancel was undone; the subscription renews as before.",
+          detail: { cancelAt }, before: { cancelAtPeriodEnd: !cancelling }, after: { cancelAtPeriodEnd: cancelling } });
+      }
       if (next !== row.status) await tx.moduleEvent.create({ data: { firmId, type: EVENT.FIRM_SUBSCRIPTION_CHANGED, subjectId: row.id, payload: { firmId, old: row.status, new: next, reason } } });   // events last (PF-3 m8)
       if (firmNext !== firm.status && firmNext === "ACTIVE") await tx.moduleEvent.create({ data: { firmId, type: EVENT.FIRM_ACTIVATED, subjectId: firmId, payload: { firmId } } });
       if (firmNext !== firm.status && firmNext === "PAYMENT_HOLD") await tx.moduleEvent.create({ data: { firmId, type: EVENT.FIRM_PAYMENT_HOLD, subjectId: firmId, payload: { firmId, reason } } });

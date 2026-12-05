@@ -180,8 +180,8 @@ try {
   // ---------------------------------------------------------------------------------------------- DW3, DW1, DW6 on the detail
   await detail(po, cad);
   const acts = await po.locator("[data-action]").evaluateAll((els) => els.map((e) => e.getAttribute("data-action")));
-  ok("FO-7s1 DW3 pass: the issued invoice offers \"Use a credit note\", Download PDF and (FO-7s3a) Record payment…, says it can't be edited, and has no edit control",
-    JSON.stringify(acts) === JSON.stringify(["RECORD_PAYMENT", "CREDIT_NOTE", "DOWNLOAD_PDF"]) && (await po.getByRole("button", { name: "Use a credit note" }).count()) === 1
+  ok("FO-7s1 DW3 pass: the issued invoice offers \"Use a credit note\", Download PDF, (FO-7s3a) Record payment… and (FO-7s2 part 2) Copy pay link, says it can't be edited, and has no edit control",
+    JSON.stringify(acts) === JSON.stringify(["RECORD_PAYMENT", "COPY_PAY_LINK", "CREDIT_NOTE", "DOWNLOAD_PDF"]) && (await po.getByRole("button", { name: "Use a credit note" }).count()) === 1
     && (await po.locator("[data-frozen]").innerText()) === "Issued invoices can't be edited — use a credit note." && (await po.getByRole("button", { name: /^edit/i }).count()) === 0 && (await po.locator("main input").count()) === 0, { acts });
   ok("FO-7s1 N1: the detail's header names who it is for (\"Bill to: Client b Sample\") and shows no case for an invoice with none",
     (await po.locator("[data-bill-to]").innerText()) === "Client b Sample" && (await po.locator("[data-case]").count()) === 0);

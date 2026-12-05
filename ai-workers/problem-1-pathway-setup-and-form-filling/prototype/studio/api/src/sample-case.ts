@@ -12,7 +12,9 @@ import { sampleFamilyFacts } from "../../engine/import.ts";
 import { FIRM_RECORD } from "../../engine/runtime/team.ts";
 import { RUNTIME_ACTORS, type Db } from "./core.ts";
 import type { CaseForms } from "./fill-case.ts";
+import { firmIdOfActor } from "./firms.ts";
 import { FORM_SETUP } from "./form-setup.ts";
+import { withFirm } from "./platform/firm-scope.ts";
 import type { Runtime } from "./runtime.ts";
 import { SAMPLE_CASE, SAMPLE_CASES, sampleAnswersFile, type FamilyFile, type SampleCases } from "./sample-cases.ts";
 import { replaySavedReadBacks, savedReadBacks } from "./sample-validated.ts";
@@ -44,14 +46,24 @@ const COPY_WAIT_MS = 60_000;
 /** BK-12: the words when a combination's data gives no Sample case. */
 export const NO_SAMPLE_CASE = (label: string) => `No Sample case is set for ${label}: samples/sample-cases.json names none for it (a Sample case is added there, as data).`;
 
+const emptySampleCase = (): SampleCase => ({ caseId: null, release: null, people: 0, copies: [], refused: [], copiesRefused: [], combination: null, reference: null, applicationForm: null, fromRecord: 0, madeUp: 0, notTaken: 0, births: 0, applicants: 0, applicationCopies: 0, sampleAnswers: 0, rows: 0, noneApply: 0, confirmed: 0, answerRefused: [], reconfirmed: 0, validated: 0, validatedWhy: [], validatedKeptOnMac: 0 });
+
 /** Opens the combination's Sample case as its data gives it (samples/sample-cases.json, by its key), adds its people,
  *  and asks for a copy of every form the release files for each person (each copy is filled from the case's answers,
  *  none yet), one at a time: a case holds at most 5 copies waiting or running (review M1), so the next is asked for only
  *  when the last has finished. Each refusal is kept in words; nothing is forced. Loading twice opens the same case (each
  *  step's idempotency key starts with the reference). `cases`: the data (a test passes a changed copy). */
 export async function openSampleCase(db: Db, runtime: Runtime, forms: CaseForms, combinationId: string, cases: SampleCases = SAMPLE_CASES): Promise<SampleCase> {
+  // CS-W3 part 3 (contract v0.1 §8 step 6, P-575): the Sample case is the case officer's firm's (the Sample firm), so every
+  // step runs in that firm's scope (withFirm), from a demo route or the checkpoint load alike, which carry no firm of their
+  // own; with the case side walled, a step with no firm would read no case. No firm found: refused in words, nothing opened.
   const officer = RUNTIME_ACTORS.find((a) => a.id === "user-O")!;
-  const out: SampleCase = { caseId: null, release: null, people: 0, copies: [], refused: [], copiesRefused: [], combination: null, reference: null, applicationForm: null, fromRecord: 0, madeUp: 0, notTaken: 0, births: 0, applicants: 0, applicationCopies: 0, sampleAnswers: 0, rows: 0, noneApply: 0, confirmed: 0, answerRefused: [], reconfirmed: 0, validated: 0, validatedWhy: [], validatedKeptOnMac: 0 };
+  const firmId = await firmIdOfActor(db, officer);
+  if (!firmId) return { ...emptySampleCase(), refused: ["the case: the Sample firm is not set up (no platform firm for the case officer's firm)."] };
+  return withFirm(firmId, () => openSampleCaseInFirm(db, runtime, forms, combinationId, cases, officer));
+}
+async function openSampleCaseInFirm(db: Db, runtime: Runtime, forms: CaseForms, combinationId: string, cases: SampleCases, officer: (typeof RUNTIME_ACTORS)[number]): Promise<SampleCase> {
+  const out = emptySampleCase();
   const said = (e: unknown) => String((e as { response?: { detail?: string; message?: string } }).response?.detail ?? (e as { response?: { message?: string } }).response?.message ?? (e as Error).message).slice(0, 200);
   const comb = await db.combination.findUnique({ where: { id: combinationId }, select: { combinationKey: true, label: true } });
   if (!comb) { out.refused.push("the case: no such combination."); return out; }

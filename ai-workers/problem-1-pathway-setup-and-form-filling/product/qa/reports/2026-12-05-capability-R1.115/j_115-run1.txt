@@ -1,0 +1,32 @@
+copy j115 on :4474 start --ttl 30 AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local: exit 0
+record: no video: Playwright's ffmpeg-1013 is not installed (/opt/pw-browsers/ffmpeg-1013/ffmpeg-linux); trace and step screenshots are still kept
+PASS  J-115 W1 pass: the Owner signs in on the console's card and reaches Security settings from the menu; both sections and the domains form show
+PASS  J-115 W3 fail: upper case, a non-English name, a space and a 254-character name (one over the 253 limit) are each refused under the field in words, nothing added — {"ExpatReady.CA":"Each domain is a lower-case domain name, such as expatready.com.","münchen.de":"Each domain is a lower-case domain name, such as expatready.com.","expat ready.ca":"Each domain is a lower-case domain name, such as expatready.com.","aaaaaaaaaaa
+PASS  J-115 W3 pass: a 253-character domain (the limit) is accepted
+PASS  J-115 W3 pass: the punycode form of a non-English domain (xn--mnchen-3ya.de) is accepted, so a person has a way in
+PASS  J-115 W3 fail: a 2,000-character reason is refused under the reason field in words, no version — "At most 500 characters."
+PASS  J-115 W4 pass: a double click on Save writes one version only — {"saved":true,"before":1,"after":2}
+PASS  J-115 W2 pass (SA-12-17, SA-12-27): underneath, version 2 holds exactly the list on the screen; one ALLOWED audit line with before, after and the reason typed — {"allowed":1,"line":"{\"key\": \"staff.approved_email_domains\", \"after\": {\"value\": [\"expatready.com\", \"amxa3u3pb.expatready.ca\"], \"version\": 2}, \"before\": {\"value\": [\"expatready.com\"], \"version\": 1}, \"setting\": \"staff.approved_email_domai
+PASS  J-115 W5 pass: Revert to version 1 from the screen writes version 3 with version 1's value; versions 1 and 2 untouched underneath; 'Reverted to version 1' listed — {"rev":true}
+PASS  J-115 W5 pass: the database refuses an edit of a version (write-once) — "ERROR:  plat_setting_version_kept: a platform setting's version is never changed or deleted (UPDATE refused)"
+PASS  J-115 W8: a reload in the middle of an edit drops the unsaved domain and writes nothing
+PASS  J-115 W8 pass: keyboard only (type, Enter to add, Tab to the reason, Enter to save) saves version 4 — {"versions":4}
+PASS  J-115 W8 pass: at 400 px no sideways scroll, Save and every Revert reachable, axe-core clean — {"wide":0,"ax":[]}
+PASS  J-115 W8 pass: at 640 px no sideways scroll, Save and every Revert reachable, axe-core clean — {"wide":0,"ax":[]}
+PASS  J-115 W8 pass: at 1024 px no sideways scroll, Save and every Revert reachable, axe-core clean — {"wide":0,"ax":[]}
+PASS  J-115 W6 (SA-12-27): platform-admin sees Security settings in the menu and read-only, no form, no Revert; a direct change and revert are 403 in words — {"link":1,"ro":true,"put":403,"rev":403,"words":"Your roles do not include the permission this needs (system/platform-config:manage)."}
+PASS  J-115 W6 (SA-12-27): platform-auditor sees Security settings in the menu and read-only, no form, no Revert; a direct change and revert are 403 in words — {"link":1,"ro":true,"put":403,"rev":403,"words":"Your roles do not include the permission this needs (system/platform-config:manage)."}
+PASS  J-115 W6 (SA-12-27): platform-billing-ops sees Security settings in the menu and read-only, no form, no Revert; a direct change and revert are 403 in words — {"link":1,"ro":true,"put":403,"rev":403,"words":"Your roles do not include the permission this needs (system/platform-config:manage)."}
+PASS  J-115 W6 (SA-12-27): platform-content-publisher sees Security settings in the menu and read-only, no form, no Revert; a direct change and revert are 403 in words — {"link":1,"ro":true,"put":403,"rev":403,"words":"Your roles do not include the permission this needs (system/platform-config:manage)."}
+PASS  J-115 W6 (SA-12-27): platform-support sees Security settings in the menu and read-only, no form, no Revert; a direct change and revert are 403 in words — {"link":1,"ro":true,"put":403,"rev":403,"words":"Your roles do not include the permission this needs (system/platform-config:manage)."}
+PASS  J-115 W6 pass: each staff refusal is audited (10 REFUSED lines for 5 roles × change and revert) — 10
+PASS  J-115 W7 fail (SA-12-17, SA-12-27): a firm Owner's token reads and changes nothing (401/403 in words), no version written — {"get":403,"put":403,"words":"A firm's staff session cannot be used here: this is for ExpatReady's own staff only."}
+PASS  J-115 W7 pass: a person without a console session who opens /system/security by URL gets the console's sign-in card, never the settings
+PASS  J-115 W7 pass: a firm person's email on the console sign-in is refused in words, never reaching the settings — "No ExpatReady staff member signs in with that work email."
+PASS  J-115 W9 (next step): after the change the Owner opens Staff from the menu and it loads (the domains it will read: PF-117, not on main) — "http://localhost:4474/system/staff"
+PASS  J-115 no page errors in the browser — []
+
+25/25 passed
+journey j_115: exit 0
+copy j115 stop: exit 0
+walk j_115: 25 PASS, 0 FAIL; 0 video, 7 trace, 34 step screenshots → /tmp/claude-0/s/788832514503/scratchpad/r/walk1
