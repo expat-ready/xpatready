@@ -70,3 +70,14 @@ Reviewer: Approve 4adf3a2e09d0c80cdb5c664b90bbb1185e667939
 * No new finding. 0 Important; Nits 1–3 stand.
 
 Reviewer: Approve 556e0164dec479d331cd69d44770b541bb70c247
+
+## Diff-only re-read: 556e0164 → 1a7db05e
+* 686e5034 is records only (the section above, plus one comments line). 1a7db05e is a pure merge of main (53721560). Main changed none of the PR's 19 files: from 556e0164 to 1a7db05e only the two records files differ. The PR's own +/- lines against the new main match its lines against e0b7453a (856 lines), apart from those records lines.
+* Could our diff reach the lead page's Tasks panel (TK7-1)? I see no path.
+  * The lead page draws `SalesFrame` (`front-office/sales/lead-page.tsx:209`), which does not read `ACCOUNT_SECTIONS`, so the Advanced entry is not on it.
+  * TK7-1's other page, `/tasks`, uses `PlatformFrame`. There the Advanced entry is one more static link (key null, no request), and TK7 selects only `data-record-task*`, `data-add-task*` and `data-task*`. No file in our diff draws or renames those.
+  * Our two new queries run only on the case list (`/runtime/at-risk`) and the case page (`/runtime/cases/:id/at-risk`). No front-office or tasks file imports from `milestones.tsx` or `cases.tsx`. The case page's late header pill is on the case page (TK7-3), not the lead page.
+* A likelier cause, from reading the suite, not proved: TK7-1 reads the field error and focus after a fixed 300 ms wait, and the refused "①" after a fixed 1200 ms wait (`tests/check_tk7_record_tasks_browser.ts:106` and `:109`). Both are wall-clock waits that a loaded batch runner can miss. I could not read the batch's failed lines (GraphQL), so this stays a pointer for the TK7 owner, not a finding here.
+* No new finding. 0 Important; Nits 1–3 stand.
+
+Reviewer: Approve 1a7db05e45ca369e4b44f31f57b8f5c904162b79
