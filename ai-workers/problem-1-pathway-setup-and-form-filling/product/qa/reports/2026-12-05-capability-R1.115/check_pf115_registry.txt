@@ -1,0 +1,27 @@
+PASS  PF-115 pass (SA-12-28): the go-live versions: staff.approved_email_domains v1 ["expatready.com"]; staff.auto_logout v1 through get is 60, 720, ENFORCED
+PASS  PF-115 pass/fail (SA-12-27): after the migration only the Platform Owner holds system/platform-config:manage; every one of the six staff roles holds :view
+PASS  PF-115 fail: get of an unknown key is an error, never a silent default
+PASS  PF-115 pass (SA-12-17, SA-12-27): the Owner signed in 4:59 ago changes the approved domains with a reason → version 2 holds the new value, get returns it, one ALLOWED audit line with the old and new values and the reason
+PASS  PF-115 fail (SA-7-10): with a sign-in 5:01 old the change is refused (401 STEP_UP_REQUIRED, in words), audited, and no version is written
+PASS  PF-115 fail (SA-12-27): an Admin and a Support member are refused (403 MISSING_PERMISSION, in words) on change and revert, each refusal one REFUSED audit line; a firm Owner's token is refused (403 FIRM_SESSION_REFUSED); no version is written
+PASS  PF-115 pass/fail (SA-12-27): Support and Admin (system/platform-config:view) read every setting with its versions newest first, read-only (canChange false); a firm's token cannot read them (403)
+PASS  PF-115 fail (SA-12-17): an empty list, `not a domain`, an upper-case or a duplicate domain → 422 naming value (or value.0); a missing reason → 422 naming reason; both at once → one 422 naming both; an unknown field → 422 naming it; no version is written
+PASS  PF-115 fail: the same value again → 409 SAME_VALUE (nothing written); an unknown setting → 404
+PASS  PF-115 fail (SA-12-28): staff.auto_logout with an idle of 0, an absolute of 1,441, an idle not below the absolute an unknown mode or an unknown field inside the value → 422 naming the field (value.foo, review n7); no version is written
+PASS  PF-115 pass: a valid auto-logout change (30, 600, ENFORCED) is version 2 and get returns it
+PASS  PF-115 pass (SA-12-17): revert to version 1 writes version 3 holding version 1's value and the reason; versions 1 and 2 stay unchanged; get returns it; one ALLOWED line with the old and new values
+PASS  PF-115 fail: revert to a version that does not exist → 404; to the current version → 409; without a reason → 422 naming reason; a version that is not a number → 422 naming version; 5:01 after the sign-in → 401 STEP_UP_REQUIRED; nothing written
+PASS  PF-115 pass/fail (SA-12-27, review I3): each refusal of the service's own writes exactly one REFUSED line with its code (422 INVALID / REASON_REQUIRED, 409 SAME_VALUE also for auto-logout with its keys in another order, 404 for an unknown key or one with a NUL, 422 naming a version over the integer range, 404 a missing version); a change writes exactly one ALLOWED line and no REFUSED one
+PASS  PF-115 pass (review n1): a refused value is named in the schema's own words
+PASS  PF-115 fail (breaker m3, m4): the list flags a current value that fails its schema (valid false); reverting away from it works; reverting to it → 409 VERSION_NOT_VALID in words, one REFUSED line, nothing written
+PASS  PF-115 fail (breaker m5): an Owner whose role ended, or who was deactivated, after the guard let the call in is refused inside the transaction (MISSING_PERMISSION, SESSION_REVOKED); nothing written
+PASS  PF-115 pass/fail (STANDARDS §1 optimistic concurrency): two edits from the same version: the first is written, the second (and a revert from that page) → 409 STALE_VERSION with the current version and value, one REFUSED line each, nothing written; no expectedVersion → 422 naming it
+PASS  PF-115 fail (database, SA-12-17): a version is never updated, deleted or truncated (refused for the owner and for the app's role); the app's role cannot even ask
+PASS  PF-115 fail (database): a version that skips or repeats a number, a revert_of with no such version, a blank reason or a bad key → refused
+PASS  PF-115 fail (database, breaker m4): an unknown key, a value of the wrong kind (an object for the domains, an empty list, an auto-logout missing a field), or a seed's author above version 1 → refused
+PASS  PF-115 pass (database, breaker m4): the app's role with no firm set reads both settings and adds the next version; its time is the database's, whatever the insert says
+PASS  PF-115 fail (walls, SA-12-17 global only): inside a firm's session the registry reads nothing and refuses a write
+PASS  PF-115: the migration has its own stamp, after every one before it (newest before: 20261203063000_cases__csw2_cases_party_firm_id)
+PASS  PF-115 pass/fail: the migration applies (the table forced, two functions, seven key grants, both go-live versions), its rollback removes all of it in one transaction, and it applies again
+PASS  PF-115 pass: prisma migrate diff between the fully migrated database and the schema is empty
+26 passed, 0 failed
