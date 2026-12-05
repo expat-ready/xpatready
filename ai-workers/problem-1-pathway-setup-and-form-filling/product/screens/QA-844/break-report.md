@@ -206,3 +206,54 @@ None beyond N1. Probes that held:
   run the error line is always written before any claim logic, so the owner cannot remove it from the database.
 
 Verdict: Changes
+
+## Round 4 (d03b7089fa)
+
+Diff-only (`git diff 76247d6bde d03b7089fa`), on an untouched `git archive` copy of d03b7089fa. Own scratch databases
+`xr_brk844_<pid>` / `xr_brk844b_<pid>` on 127.0.0.1:54329 (all dropped), fake archive, no network. Alerts went through
+the real `LogAlerts` on the test clock (5-minute repeat window), so "alerts" below are real alert lines. Scripts:
+`/tmp/claude-0/s/398963870332/scratchpad/r4_brk844.mts` (new), `r4_brk844c.mts`, `r4_brk844d.mts` (round 2-3 scripts
+re-run unchanged), `r4_boss.mts`. The team's test passes 59/59 at this commit.
+
+### N1 Fixed
+The table no longer holds a mismatch claim: `alertMismatch` (`anchor.ts:273-278`) writes the row, ignores what the
+write did, and always raises. K was rewritten from seq 1, its checker row deleted, and then attacked by database means.
+Each case gives one mismatch error line and one `audit_chain_break` per run:
+- E1, the round-3 trigger that stamps itself a claim: 200 runs, 200 mismatches, **200 alerts** (was 0).
+- E2, every UPDATE of K's row swallowed (`before update … return null`): 20/20 alerts.
+- E3, K's row deleted after each write: 20/20 alerts.
+- Round-2 E2, the claim re-poked before every run: 150 alerts in 75 h (was 0).
+- The owner revoking UPDATE from itself made no difference (4/4 alerts).
+
+### Write-failure claim: no worse than round 3
+`claimed()` (`:291-295`) is the round-3 failing-spell test with the mismatch branch removed. J's archive read failed
+for 48 h. Untouched, that gave 2 `audit_write_failed` (one per day) and 96 error lines. With a trigger forging
+`write_failed_at` on every INSERT, it gave 0 alerts and 96 error lines. That matches round 3, and the header (`:292`)
+and Lead 26's ruling now state it. The index spell on `platform` gave 1 alert in 3 h, as in round 3.
+
+### New findings
+- **Minor: a database owner can keep a mismatch from paging by making the run throw before the alert, and switching
+  off the job's retries.**
+  - What happens: the mismatch alert comes after a write the owner controls (`:275`), and the first INSERT (`:159`, as
+    before) comes before the check.
+  - E4, `before update … when (new.mismatch_seq is not null) raise exception`: 20 runs, 0 `audit_chain_break`. Each
+    run logged `audit_chain_anchor_mismatch` and `audit_chain_anchor_chain_failed` and threw. The other chains were
+    still checked.
+  - E5, a trigger that makes the first INSERT for K throw: 0 alerts. Only `chain_failed` is logged, with no mismatch
+    line, and the run throws.
+  - On its own this pages. pg-boss retries 3 times (30 s, 60 s, 120 s), which gives 4 `job … failed` lines in about
+    3.5 minutes. That meets `job-failures` (3 or more in 15 minutes, `observability.ts:114`).
+  - It goes silent with one more write: `update pgboss.queue set retry_limit = 0`. `r4_boss.mts` showed the job then
+    runs once and ends `failed|0|0`. That is one failure every 30 minutes, which never reaches the alarm. It lasts until
+    the next app start (`updateQueue`, `pgboss-jobs.ts:262`).
+  - Why only Minor: it needs a write to the job runner's own tables. An owner who can do that can also delete the
+    schedule row and stop every audit job with no line at all. So this is a limit of the job runner, not of the anchor.
+    Neither limit is stated.
+  - Fix for the team to weigh: raise before writing the row (or ignore that write's error). Add to the header that a
+    database owner can stop or quiet the job runner itself.
+
+Held: no claim, poke, row delete, swallowed UPDATE or revoked grant stops a mismatch alert while the run completes. The
+error line is always written before any write to the row. A run that throws is retried and pages through
+`job-failures`, unless the queue's retries are also turned off.
+
+Verdict: Approve
