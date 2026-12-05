@@ -13,3 +13,8 @@ This cloud lane cannot comment on the PR (GraphQL 403; gh api not used). Post ea
 9. Hand-over line (the last line of the PR body file).
 
 The branch head after these records is one records-only commit past c2fbb675ddbfd11a3698293a95d0314bc9a78ad2: the Lead decides whether the label guard needs a records-only round on it (as for 2a/2b).
+
+## 5 Dec, for Lead 23 (round 4, diff-only; the P-911 hook refuses a lane posting gate lines)
+
+10. (Lead's own line first, if the Lead allows it: `Lead allows round 4: merge of main (24-part pr-suites, #5005) plus records, diff-only`)
+11. `Reviewer: Approve afb923c3187f594178dec693cbbfb3135d14d7d3`. The reviewer approved 77be1a5330f16a88e5a2facfad53002c5481d0ab, which is the merge of origin/main b325bc9a2b (no conflicts) plus records, with 0 Important and 0 Nit (screens/PF-4bs-4/review.md, round 4). afb923c3 adds only that review section. The commit that adds this list is records-only too (REVIEW.md §6): post the line on the branch's head after checking that with the compare API.
