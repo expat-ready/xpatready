@@ -12,3 +12,8 @@ This cloud lane cannot comment on the PR (GraphQL 403; gh api not used). Post ea
 - (Lead's own line first, if the Lead allows it: `Lead allows round 4: merges of main and #4895's head plus records, diff-only`)
 - `Reviewer: Approve 1bc74c83a6fec2cafc7b2d3c3d0735856beadef2`. The reviewer approved ca79ff6968b0fc5166fd2ee7c490e89bcd3c3637, which is the clean merges plus records, with 0 Important and 0 Nit (screens/PF-4br-1/review.md, round 4). 1bc74c83a6fec2cafc7b2d3c3d0735856beadef2 adds only that section, and the commit that adds this list is records-only too (REVIEW.md §6).
 - After #4895 merges, the lane merges main once more and runs a round-5 diff-only review, then adds its line here.
+
+## 5 Dec, round 5 (diff-only, after #4895 merged), for Lead 26
+
+- `Reviewer: Approve <the branch head: the commit that adds this entry>`. The reviewer approved aa452e746d3c2e9852856bfcc62d7722975d8938 (merge of main after #4895, no conflicts) with 0 Important and 0 Nit; screens/PF-4br-1/review.md has the round 5 section. The commit that adds this entry is records-only (review.md, the pr-body and this file) and is the final head. Its full SHA is in the lane's PR comment.
+- `Lead allows round 5:` (if review-rounds needs it): a diff-only round on the merge of main after the stacked base #4895 merged.

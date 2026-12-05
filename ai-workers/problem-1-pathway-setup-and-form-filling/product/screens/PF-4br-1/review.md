@@ -242,3 +242,35 @@ Journey test (reviewer role): N/A, as before. Part 1 has no page changes.
 Could not check: CI on this head, real Cognito (the founder's staging walk), `check_pf4_identity` (cloud harness has no database).
 
 Verdict: Approve ca79ff6968b0fc5166fd2ee7c490e89bcd3c3637
+
+## Round 5 (diff-only, 5 Dec, after #4895 merged)
+
+0 Important, 0 Nit, 0 Pre-existing
+
+Read: only what changed since round 4's ca79ff6968 (P-277 diff-only re-review; P-293, a push after Approve is reviewed diff-only and counts as a round).
+
+* **The PR's own files are unchanged by the merge:** `git diff ca79ff6968 aa452e746d -- $(git diff --name-only origin/main...aa452e746d)` touches
+  only `qa/reviews/claude-runtime-pf4br-refresh.pr-comments.md` (+6) and this review (+28, the round-4 section), and both are records. No code file changed.
+* **Nothing of #4895 is left as a diff:** the merge base is now e0e027a8ff (the #4895 merge). Main after that base (fec9474f7f) changes records only.
+  `git diff --name-only origin/main...aa452e746d` has exactly 14 files: `platform-staff-read.ts`, `MODULE.rows/PF-4br.md`, `identity/cognito.ts`,
+  `identity/port.ts`, `session/cognito-sign-in.ts`, `session/refresh.ts`, `session/routes.ts`, `session/sign-in.ts`, `tests/check_pf4br_refresh.ts`,
+  `fixtures/pf4bs-cognito/fake-sign-in.ts`, plus four records (pr-body, pr-comments, break-report, this review). #4895's own files (`first-owner.ts`,
+  `links.ts`, `provider.ts`, `session/service.ts`, `identity/service.ts`, `identity-admin-port.contract.ts`) are no longer in the diff.
+* **Main's new code since 5a8e2fd526, apart from #4895:** none of it calls or implements the identity port, `cognito.ts`, `refresh.ts` or `cognito-sign-in.ts`.
+  None of it reads the refresh cookie, `/session/refresh` or `/session/end`. Its only `identity/port.ts` uses are `PlatformClock` and `identityConfig`
+  (tests, `tools/first-owner.ts`), and this PR changes neither. The one session change outside #4895 is in the browser: PF-115 part 2 (#5031,
+  `web/src/modules/system/session.ts`). It keeps the session on a 401 `STEP_UP_REQUIRED` and adds `systemStepUp`, which signs in again through
+  `/session/local`. A refresh cannot get around step-up: `refresh.ts:157` and `:167` keep the session's original `auth_time`, so
+  `step-up.ts:9` still asks for a fresh sign-in after 5 minutes.
+* **Commits after ca79ff69:** 1bc74c83 and cf0cd2d1 change records only. aa452e74 is the merge of origin/main and resolves no conflicts in the PR's files.
+* **Suites:** the hand-over's results on aa452e74 are the lane's runs from isolated copies (check_pf4br_refresh 76/76 and the eight others, all PASS).
+  My own run of `run-suites.sh --only check_pf4br_refresh.ts` did not start here (the script's shell lost its PATH: `git` and `rm` not found), so I
+  am relying on the lane's results and round 4's 76/76 on identical code.
+
+Earlier findings: no Important was open. Nit 8 (round 3) is still optional and unchanged.
+
+Journey test (reviewer role): N/A, as before. Part 1 has no page changes.
+
+Could not check: CI on this head, real Cognito (the founder's staging walk), `check_pf4_identity` (no database in the cloud harness), and my own suite re-run (see above).
+
+Verdict: Approve aa452e746d3c2e9852856bfcc62d7722975d8938
