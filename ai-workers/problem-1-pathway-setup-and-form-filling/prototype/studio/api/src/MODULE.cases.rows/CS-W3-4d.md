@@ -1,0 +1,2 @@
+Entry points: CS-W3 part 4 (R1.3): the deadline sweeps list every firm's cases on their bypass uses `case_deadlines.sweep_list` and `case_deadlines.at_risk_list` (`case-deadlines/deadlines.bypass.ts`), then run each case or firm in its own scope (withFirm); each sweep event runs in its case's firm (`case_lookup.case_firm_of_case`); `features/case-at-risk-jobs.ts` registers the at-risk sweep at start (moved from `features/case-at-risk.ts`)
+Tests: tests/check_csw3_firm_scope.ts (part 4 deadlines: the sweeps with the walls on, two firms)
