@@ -14,7 +14,8 @@ import { momentWords } from "./contract";
 import { SystemFrame, takeArrival, useSystemStaff } from "./frame";
 import { StepUpCancelled, useStepUp } from "./confirm-its-you";
 import { systemApi, SystemApiError, useSystemToken } from "./session";
-import { actionsFor, CONTENT_PUBLISHER, DEFAULT_COUNTRY, Deactivated, FIRM_EDIT_KEY, ROLES, STAFF_COPY as C, STAFF_MANAGE_KEY, STAFF_STATUSES, StaffList, type Handover, type RowAction, type StaffRow } from "./staff-contract";
+import { NOT_YOURS } from "./placeholders/sections";
+import { actionsFor, CONTENT_PUBLISHER, DEFAULT_COUNTRY, Deactivated, FIRM_EDIT_KEY, ROLES, STAFF_COPY as C, STAFF_LIST_KEY, STAFF_MANAGE_KEY, STAFF_STATUSES, StaffList, type Handover, type RowAction, type StaffRow } from "./staff-contract";
 
 // The server's own words (its detail already names the fields it refuses).
 const wordsOf = (e: unknown) => e instanceof SystemApiError ? e.message : "Something went wrong. Nothing was changed; please try again.";
@@ -129,7 +130,8 @@ function StaffBody() {
   const qs = new URLSearchParams();
   for (const k of ["status", "role", "country", "showDeactivated"]) { const v = params.get(k); if (v) qs.set(k, v); }
   const query = qs.toString() ? `?${qs}` : "";
-  const list = useQuery({ queryKey: ["sys", "staff", query, token], enabled: !!token, retry: false, placeholderData: keepPreviousData, queryFn: async () => StaffList.parse(await systemApi(`/staff${query}`)) });
+  const mayList = me.keys.includes(STAFF_LIST_KEY);
+  const list = useQuery({ queryKey: ["sys", "staff", query, token], enabled: !!token && mayList, retry: false, placeholderData: keepPreviousData, queryFn: async () => StaffList.parse(await systemApi(`/staff${query}`)) });
   const put = (k: string, v: string | null) => setParams((old) => { const p = new URLSearchParams(old); if (v) p.set(k, v); else p.delete(k); return p; }, { replace: true });
   const [country, setCountry] = React.useState(params.get("country") ?? "");
   const { run, dialog } = useStepUp();
@@ -139,6 +141,9 @@ function StaffBody() {
   React.useEffect(() => { if (list.data && takeArrival()) heading.current?.focus(); }, [!!list.data]);   // eslint-disable-line react-hooks/exhaustive-deps -- the first answer after a sign-in
   const finished = (msg: string, h?: { name: string; staffId: string; h: Handover }) => { setDone(msg); void refresh(); if (h) setHandover(h); };
   const d = list.data;
+  // BR-1 (console routes): one of our staff without the list key reads the no-key words; nothing is asked of the server.
+  if (!mayList) return <div className="mx-auto flex max-w-7xl flex-col gap-4" data-staff-page><h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold outline-none">{C.title}</h1>
+    <Notice tone="warn"><span data-not-yours="/system/staff">{NOT_YOURS}</span></Notice></div>;
   if (!d && !list.isError) return <p role="status" className="text-sm text-text-muted" data-loading>Loading the staff…</p>;
   const refused = list.error instanceof SystemApiError ? list.error : null;
   const title = <header className="flex flex-wrap items-start justify-between gap-3"><div>
