@@ -274,6 +274,32 @@ try {
   ok("PF-117 fail/pass (SA-2-26, review r1): an account manager whose Owner role ended shows \"account manager inactive\" and gets no alert email; with the role back, active again",
     lost.body.accountManager?.note === AM_INACTIVE && lostInbox === "none/false" && regained.body.accountManager?.active === true && regained.body.accountManager?.note === null, { lost: lost.body.accountManager, lostInbox, regained: regained.body.accountManager });
 
+  // Breaker r1 m2: an empty list is a field to fix, never "manages no firms".
+  o = await tokenOf(OWNER);
+  const empty = await call(base, "POST", `/api/system/staff/${OWNER2}/handover`, { token: o, body: { to: OWNER, firms: [] } });
+  ok("PF-117 fail (breaker r1 m2): a handover with an empty firm list is 422 naming firms, nothing moved", empty.status === 422 && !!empty.body.fields?.firms && sql(`select staff_id from platform_firm_account_manager where firm_id = '${F3}'`) === OWNER2, empty.body);
+  // Breaker r1 M1: a role change that ends the last Owner or Admin role makes them inactive, with each firm's line and the prompt.
+  const inactiveBefore = trail(F3, "platform.firm.account_manager_inactive");
+  o = await tokenOf(OWNER);
+  const demoted = await call(base, "PUT", `/api/system/staff/${OWNER2}/roles`, { token: o, body: { roles: ["platform-support"], reason: "Sample: moved to support" } });
+  const demotedBody = demoted.body as Body & { roles?: string[] };
+  o = await tokenOf(OWNER);
+  const f3d = await call(base, "GET", `/api/system/firms/${F3}`, { token: o });
+  ok("PF-117 fail (SA-7-30, breaker r1 M1): an account manager moved to Support: the answer lists their firm for the handover, the firm gets its fallback line and shows inactive",
+    demoted.status === 200 && demotedBody.accountManagerOf?.map((f) => f.firmId).join() === F3 && !!demotedBody.handover?.eligible.length && trail(F3, "platform.firm.account_manager_inactive") === inactiveBefore + 1 && f3d.body.accountManager?.note === AM_INACTIVE, demoted.body);
+  o = await tokenOf(OWNER);
+  const plainRoles = await call(base, "PUT", `/api/system/staff/${SUPPORT}/roles`, { token: o, body: { roles: ["platform-support", "platform-content-publisher"] } });
+  ok("PF-117 pass (breaker r1 M1): a role change of someone who manages no firm answers as before (no handover)", plainRoles.status === 200 && !("handover" in plainRoles.body), plainRoles.body);
+  // Breaker r1 M2: a reactivated account manager is a new hire: their firms are released (each its line), never theirs again.
+  o = await tokenOf(OWNER);
+  const off2 = await call(base, "POST", `/api/system/staff/${OWNER2}/deactivate`, { token: o, body: { reason: "Sample: left" } });
+  o = await tokenOf(OWNER);
+  const on2 = await call(base, "POST", `/api/system/staff/${OWNER2}/reactivate`, { token: o, body: { reason: "Sample: back" } });
+  o = await tokenOf(OWNER);
+  const f3r = await call(base, "GET", `/api/system/firms/${F3}`, { token: o });
+  ok("PF-117 fail (SA-7-23, breaker r1 M2): reactivating a former account manager releases their firm (no account manager, one line on its trail); it never silently becomes theirs again",
+    off2.status === 200 && on2.status === 200 && sql(`select count(*) from platform_firm_account_manager where staff_id = '${OWNER2}'`) === "0" && f3r.body.accountManager === null && trail(F3, "platform.firm.account_manager_released") === 1, { off2: off2.status, on2: on2.body, am: f3r.body.accountManager });
+
   // ------------------------------------------------------------------------------ the migration and its rollback
   ok(`PF-117 part 2: the migration has its own stamp, after every one before it`, !!NEW && all.filter((d) => d.slice(0, 14) === NEW.slice(0, 14)).length === 1);
   const prior = all.filter((d) => d < NEW);

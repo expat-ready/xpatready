@@ -41,6 +41,7 @@ const UNKNOWN = "This sign-in is not an ExpatReady staff member.";
  *  local stand-in's door lets them through as Sample people (the demo's Sample staff and the suites' staff use them); it is
  *  never on outside PLATFORM_ENVIRONMENT=local, and the guard's check for a real pool's session has no such exception. */
 export const RESERVED_TEST_DOMAIN = /(^|\.)(example\.(com|net|org)|example|test)$/;
+export const DOMAINS_UNREADABLE = "Sign-in for ExpatReady staff is unavailable right now (the approved email domains cannot be read). Try again in a minute.";
 export const DOMAIN_NOT_APPROVED = "Your email's domain is not approved for ExpatReady staff. Ask a Platform Owner.";
 
 /** The port this server's configuration names (PLATFORM_SYSTEM_IDENTITY). Unset: an adapter that refuses every token. */
@@ -107,7 +108,11 @@ export class SystemIdentity implements OnModuleInit {
     if (staff.status !== "ACTIVE") return refuse("STAFF_NOT_ACTIVE", "This ExpatReady staff account has been deactivated. Ask a Platform Owner.");
     // SA-12-28: a Cognito session has no sign-in door here, so the guard checks the domain on each call (the stand-in's
     // sessions were checked at their door).
-    if (id.via !== "local" && (await this.domainApproved(staff.email)) === false) return refuse("EMAIL_DOMAIN_NOT_APPROVED", DOMAIN_NOT_APPROVED);
+    if (id.via !== "local") {
+      // Breaker r1 m4: a domains setting that cannot be read refuses the sign-in with its line, never a bare error.
+      const approved = await this.domainApproved(staff.email).catch(async (e: unknown) => { logPort.error("staff_domains_unreadable", e); return refuse("DOMAINS_UNREADABLE", DOMAINS_UNREADABLE); });
+      if (approved === false) return refuse("EMAIL_DOMAIN_NOT_APPROVED", DOMAIN_NOT_APPROVED);
+    }
     // A session that started at or before the person's sessions were ended is refused (part 2 ends them on deactivation).
     if (staff.sessionsEndedAt && id.authTime * 1000 <= staff.sessionsEndedAt.getTime()) return refuse("SESSION_REVOKED", "This session was ended. Sign in again.");
     const roles = staff.grants.map((g) => g.roleCode).filter((r) => Object.hasOwn(SYSTEM_ROLES, r)).sort();
@@ -129,7 +134,9 @@ export class SystemIdentity implements OnModuleInit {
     };
     if (staff.status !== "ACTIVE") return refuse("STAFF_NOT_ACTIVE", "This ExpatReady staff account has been deactivated. Ask a Platform Owner.");
     if (body.secondStep !== true) return refuse("TWO_STEP_REQUIRED", `${TWO_STEP} (secondStep: true)`);
-    if (!RESERVED_TEST_DOMAIN.test(staff.email.slice(staff.email.lastIndexOf("@") + 1)) && (await this.domainApproved(staff.email)) === false) return refuse("EMAIL_DOMAIN_NOT_APPROVED", DOMAIN_NOT_APPROVED);
+    const reservedName = RESERVED_TEST_DOMAIN.test(staff.email.slice(staff.email.lastIndexOf("@") + 1));
+    const approved = reservedName ? true : await this.domainApproved(staff.email).catch(async (e: unknown) => { logPort.error("staff_domains_unreadable", e); return refuse("DOMAINS_UNREADABLE", DOMAINS_UNREADABLE); });
+    if (approved === false) return refuse("EMAIL_DOMAIN_NOT_APPROVED", DOMAIN_NOT_APPROVED);
     // The new session starts after the moment the person's sessions were last ended.
     const authTimeMs = Math.max(this.clock.now(), (staff.sessionsEndedAt?.getTime() ?? 0) + 1);
     await this.audit({ staff: { staffId: staff.id, name: staff.displayName }, method: "POST", route: "/api/system/session/local", target: {}, outcome: "ALLOWED", code: null, reason: null, device: call.device });

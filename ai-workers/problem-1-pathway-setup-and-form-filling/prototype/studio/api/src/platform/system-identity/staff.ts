@@ -32,8 +32,8 @@ import { STAFF_INVITE_MAIL_USE } from "./staff-invite-mail.bypass.ts";
 import { touchFirm, type BypassUse } from "../firm-scope.ts";
 import { auditEvent } from "../audit/audit-event.ts";
 import { LocalStaffFactors, SYSTEM_IDENTITY_ADMIN, type SystemIdentityAdminPort } from "./admin.ts";
-import { eligibleManagers, firmsManagedBy } from "../system-console/account-manager.ts";
-import { STAFF_DEACTIVATE } from "../system-console/account-manager.bypass.ts";
+import { AM_ROLES, eligibleManagers, firmsManagedBy } from "../system-console/account-manager.ts";
+import { STAFF_DEACTIVATE, STAFF_ROLES } from "../system-console/account-manager.bypass.ts";
 
 type Tx = Prisma.TransactionClient;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -170,6 +170,19 @@ export class SystemStaffAccess {
     });
   }
 
+  /** SA-7-30, SA-2-26: the firms a person manages now fall back to the team inbox (deactivated, or no longer an Owner or
+   *  Admin: breaker r1 M1): each firm's fallback line, and the handover prompt's list. */
+  private static async fallBack(tx: Tx, staffId: string, by: string, why: string) {
+    const firms = await firmsManagedBy(tx, staffId);
+    for (const f of firms) {
+      await touchFirm(tx, f.firmId);
+      await auditEvent.record(tx, { firmId: f.firmId, actor: by, action: "platform.firm.account_manager_inactive", entity: "platform_firm", entityKey: f.firmId,
+        summary: `The firm's account manager ${why}: its alerts go to the shared team inbox until it is reassigned.`, detail: { accountManager: staffId, alertsTo: "team-inbox" },
+        before: { accountManagerActive: true }, after: { accountManagerActive: false } });
+    }
+    return { firms, handover: firms.length ? { firms, eligible: await eligibleManagers(tx, staffId) } : null };
+  }
+
   /** SA-7-12: give and remove roles (never one's own; the Owner role by an Owner with a reason; the floor). */
   changeRoles(actor: SystemStaffContext, line: CallLine, id: string, input: unknown) {
     return this.change(actor, line, async (tx, now) => {
@@ -182,8 +195,12 @@ export class SystemStaffAccess {
       if (removed.includes(OWNER) && t.status === "ACTIVE") await SystemStaffAccess.lastOwner(tx, t.id);
       if (removed.length) await tx.platSystemRoleGrant.updateMany({ where: { staffId: t.id, endedAt: null, roleCode: { in: removed } }, data: { endedAt: now } });
       if (added.length) await tx.platSystemRoleGrant.createMany({ data: added.map((roleCode) => ({ staffId: t.id, roleCode, grantedAt: now })) });
-      return { result: { staffId: t.id, roles: to, changed: added.length + removed.length > 0 }, target: { staffId: t.id, before: { roles: from }, after: { roles: to } } };
-    });
+      // Breaker r1 M1: losing the last Owner or Admin role makes them an inactive account manager, as a deactivation does.
+      const am = (r: string[]) => r.some((x) => (AM_ROLES as readonly string[]).includes(x));
+      const lost = t.status === "ACTIVE" && am(from) && !am(to) ? await SystemStaffAccess.fallBack(tx, t.id, `ourstaff:${actor.staffId}`, "is no longer a Platform Owner or Admin") : null;
+      return { result: { staffId: t.id, roles: to, changed: added.length + removed.length > 0, ...(lost?.firms.length ? { accountManagerOf: lost.firms, handover: lost.handover } : {}) },
+        target: { staffId: t.id, before: { roles: from }, after: { roles: to }, ...(lost?.firms.length ? { accountManagerOf: lost.firms.map((f) => f.firmId) } : {}) } };
+    }, { use: STAFF_ROLES });
   }
 
   /** SA-7-22: deactivated, every session ended at once (a reason; step-up; not oneself; the floor); the password and the
@@ -207,14 +224,7 @@ export class SystemStaffAccess {
           summary: "ExpatReady support's session in this firm ended: the staff member was deactivated.", detail: { supportSessionId: s.id, endReason: "deactivated" }, before: { ended: false }, after: { ended: true } });
       }
       // SA-7-30: their firms show "account manager inactive" to our staff and route alerts to the team inbox until reassigned.
-      const firms = await firmsManagedBy(tx, t.id);
-      for (const f of firms) {
-        await touchFirm(tx, f.firmId);
-        await auditEvent.record(tx, { firmId: f.firmId, actor: by, action: "platform.firm.account_manager_inactive", entity: "platform_firm", entityKey: f.firmId,
-          summary: "The firm's account manager was deactivated: its alerts go to the shared team inbox until it is reassigned.", detail: { accountManager: t.id, alertsTo: "team-inbox" },
-          before: { accountManagerActive: true }, after: { accountManagerActive: false } });
-      }
-      const handover = firms.length ? { firms, eligible: await eligibleManagers(tx, t.id) } : null;
+      const { firms, handover } = await SystemStaffAccess.fallBack(tx, t.id, by, "was deactivated");
       return { result: { staffId: t.id, status: "DEACTIVATED" as const, factorsDestroyed: factors, supportSessionsEnded: ended.length, accountManagerOf: firms, handover },
         target: { staffId: t.id, before: { status: t.status }, after: { status: "DEACTIVATED", sessionsEndedAt: now.toISOString(), factorsDestroyed: factors, supportSessionsEnded: ended.map((s) => s.id), accountManagerOf: firms.map((f) => f.firmId) } } };
     }, { use: STAFF_DEACTIVATE });
@@ -232,8 +242,17 @@ export class SystemStaffAccess {
       await links.mustBeApproved(t.email);
       await tx.platSystemStaff.update({ where: { id: t.id }, data: { status: "ACTIVE" } });
       const cleared = await tx.platSystemStaffCredential.deleteMany({ where: { staffId: t.id } });
+      // Breaker r1 M2: a new hire manages no firm: the firms still on them are released (each its line), never silently theirs again.
+      const released = await firmsManagedBy(tx, t.id);
+      for (const f of released) {
+        await touchFirm(tx, f.firmId);
+        await tx.platformFirmAccountManager.delete({ where: { firmId: f.firmId }, select: { firmId: true } });
+        await auditEvent.record(tx, { firmId: f.firmId, actor: `ourstaff:${actor.staffId}`, action: "platform.firm.account_manager_released", entity: "platform_firm", entityKey: f.firmId,
+          summary: "The firm's former account manager was reactivated as a new hire, so the firm has no account manager; its alerts go to the shared team inbox until one is set.", detail: { accountManager: t.id, alertsTo: "team-inbox" },
+          before: { accountManager: t.id }, after: { accountManager: null } });
+      }
       const sent = await links.issue(tx, t, actor.staffId, "REACTIVATE", now);
-      return { result: { staffId: t.id, status: "Invited" as const, inviteExpiresAt: sent.expiresAt }, target: { staffId: t.id, before: { status: t.status }, after: { status: "ACTIVE", inviteId: sent.inviteId, oldMethodsCleared: cleared.count > 0 } }, after: sent.dispatch };
+      return { result: { staffId: t.id, status: "Invited" as const, inviteExpiresAt: sent.expiresAt }, target: { staffId: t.id, before: { status: t.status }, after: { status: "ACTIVE", inviteId: sent.inviteId, oldMethodsCleared: cleared.count > 0, ...(released.length ? { accountManagerReleased: released.map((f) => f.firmId) } : {}) } }, after: sent.dispatch };
     }, { mail: true });
   }
 

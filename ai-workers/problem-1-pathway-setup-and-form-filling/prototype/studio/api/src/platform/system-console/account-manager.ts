@@ -18,7 +18,7 @@ import type { AuditPort } from "../../../../ports/audit.ts";
 import type { Db } from "../../core.ts";
 import { asBypass, touchFirm, type BypassUse } from "../firm-scope.ts";
 import { parseInput, strict } from "../http/input.ts";
-import { problem } from "../identity/keys.ts";
+import { problem, unauthorized } from "../identity/keys.ts";
 import { REASON_MAX, SYSTEM_ROLES, type SystemStaffContext } from "../system-identity/keys.ts";
 import type { SystemIdentity } from "../system-identity/service.ts";
 import type { CallLine } from "../system-identity/staff.ts";
@@ -33,7 +33,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ID = z.string().regex(UUID, "an id").transform((v) => v.toLowerCase());
 const REASON = z.string().max(REASON_MAX * 4).optional();
 export const SetBody = strict({ staffId: ID, reason: REASON });
-export const HandoverBody = strict({ to: ID, firms: z.array(ID).max(500).optional(), reason: REASON });
+export const HandoverBody = strict({ to: ID, firms: z.array(ID).min(1, "Choose at least one firm, or leave the list out to move them all.").max(500).optional(), reason: REASON });
 
 export type AccountManagerView = { staffId: string; name: string; active: boolean; note: string | null };
 export type ManagedFirm = { firmId: string; name: string };
@@ -74,10 +74,13 @@ export class AccountManagers {
 
   /** One change on a bypass use: the staff changes' lock (staff.ts: a deactivation and this never cross), the change, our
    *  console's ALLOWED line in the transaction; or one REFUSED line once it is undone. */
-  private async change<T>(use: BypassUse, line: CallLine, fn: (tx: Tx) => Promise<{ result: T; target: Record<string, unknown> }>): Promise<T> {
+  private async change<T>(use: BypassUse, c: SystemStaffContext, line: CallLine, fn: (tx: Tx) => Promise<{ result: T; target: Record<string, unknown> }>): Promise<T> {
     try {
       return await asBypass(use, () => this.d.db.$transaction(async (tx) => {
         await tx.$executeRaw`select pg_advisory_xact_lock(hashtext('plat_system_staff_access'))`;
+        // Breaker r1 m1: the caller again, under the lock (as staff.ts): deactivated or signed out meanwhile → refused.
+        const me = await tx.platSystemStaff.findUnique({ where: { id: c.staffId }, select: { status: true, sessionsEndedAt: true } });
+        if (me?.status !== "ACTIVE" || (me.sessionsEndedAt && c.authTime * 1000 <= me.sessionsEndedAt.getTime())) unauthorized("Your session ended before this change was made. Sign in again.", "SESSION_REVOKED");
         const done = await fn(tx);
         await this.d.identity.audit({ ...line, target: { ...line.target, ...done.target }, outcome: "ALLOWED", code: null }, tx);
         return done.result;
@@ -95,7 +98,7 @@ export class AccountManagers {
 
   /** PUT /api/system/firms/:id/account-manager { staffId, reason? }: set or reassign (SA-2-26). */
   set(c: SystemStaffContext, line: CallLine, rawFirmId: string, body: unknown) {
-    return this.change(ACCOUNT_MANAGER_SET, line, async (tx) => {
+    return this.change(ACCOUNT_MANAGER_SET, c, line, async (tx) => {
       if (typeof rawFirmId !== "string" || !UUID.test(rawFirmId)) notFound("No such firm.");
       const firmId = rawFirmId.toLowerCase(), b = parseInput(SetBody, body ?? {});
       const [f] = await tx.$queryRaw<{ id: string }[]>`select id::text from platform_firm where id = ${firmId}::uuid for no key update`;
@@ -116,7 +119,7 @@ export class AccountManagers {
   /** POST /api/system/staff/:id/handover { to, firms?, reason? }: the chosen firms (all when none are named) of staff member
    *  :id move to `to`, one firm-trail line each (SA-2-26, SA-7-30). */
   handover(c: SystemStaffContext, line: CallLine, rawFromId: string, body: unknown) {
-    return this.change(ACCOUNT_MANAGER_HANDOVER, line, async (tx) => {
+    return this.change(ACCOUNT_MANAGER_HANDOVER, c, line, async (tx) => {
       if (typeof rawFromId !== "string" || !UUID.test(rawFromId)) notFound("No ExpatReady staff member has that id.");
       const from = rawFromId.toLowerCase(), b = parseInput(HandoverBody, body ?? {});
       if (!(await tx.platSystemStaff.findUnique({ where: { id: from }, select: { id: true } }))) notFound("No ExpatReady staff member has that id.");
@@ -125,7 +128,7 @@ export class AccountManagers {
       const theirs = await firmsManagedBy(tx, from);
       const chosen = b.firms ? [...new Set(b.firms)] : theirs.map((f) => f.firmId);
       const stray = chosen.filter((f) => !theirs.some((t) => t.firmId === f));
-      if (stray.length) problem(422, "Not their firm", `${stray.length === 1 ? "One firm is" : `${stray.length} firms are`} not managed by this person: ${stray.join(", ")}. Nothing was moved.`, { code: "NOT_THEIR_FIRM", fields: { firms: "Choose only firms this person manages." } });
+      if (stray.length) problem(422, "Not their firm", `${stray.length === 1 ? "One firm is" : `${stray.length} firms are`} not managed by this person: ${stray.slice(0, 5).join(", ")}${stray.length > 5 ? ` and ${stray.length - 5} more` : ""}. Nothing was moved.`, { code: "NOT_THEIR_FIRM", fields: { firms: "Choose only firms this person manages." } });
       if (!chosen.length) problem(409, "No firms to hand over", "This person manages no firms. Nothing was moved.", { code: "NO_FIRMS" });
       const now = this.d.now(), by = `ourstaff:${c.staffId}`;
       for (const firmId of chosen) {

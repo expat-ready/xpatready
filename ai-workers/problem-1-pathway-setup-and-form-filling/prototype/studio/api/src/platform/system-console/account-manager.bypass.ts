@@ -12,6 +12,11 @@ export const ACCOUNT_MANAGER_HANDOVER = defineBypassUse("platform.console.accoun
   routes: [/^POST \/api\/system\/staff\/[^/]+\/handover$/i], audit: "per-firm",
 });
 
+export const STAFF_ROLES = defineBypassUse("platform.system.staff-roles", {
+  why: "a role change (no firm) that ends an account manager's last Owner or Admin role reads the firms they manage and writes each one's fallback line (PF-117 part 2, SA-7-30; breaker r1 M1); one firm-less line, and each such firm's own platform.bypass line",
+  routes: [/^PUT \/api\/system\/staff\/[^/]+\/roles$/i], audit: "platform",
+});
+
 export const STAFF_DEACTIVATE = defineBypassUse("platform.system.staff-deactivate", {
   why: "a staff deactivation (no firm) reads the firms the person manages and writes each one's fallback line (alerts to the team inbox until reassigned; PF-117 part 2, SA-7-30); one firm-less line, and each such firm's own platform.bypass line",
   routes: [/^POST \/api\/system\/staff\/[^/]+\/deactivate$/i], audit: "platform",

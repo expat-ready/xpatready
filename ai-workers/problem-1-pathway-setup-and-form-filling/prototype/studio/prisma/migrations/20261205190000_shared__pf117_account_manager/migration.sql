@@ -35,9 +35,10 @@ ALTER TABLE "platform_firm_account_manager" ADD CONSTRAINT "platform_firm_accoun
 ALTER TABLE "platform_firm_account_manager" ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
 CREATE POLICY "pf12_firm" ON "platform_firm_account_manager" USING ("firm_id" = platform_session_firm()) WITH CHECK ("firm_id" = platform_session_firm());
 CREATE TRIGGER "0_pf12_firm_first" BEFORE INSERT OR UPDATE ON "platform_firm_account_manager" FOR EACH ROW EXECUTE FUNCTION platform_firm_first('firm_id');
--- Only our staff (the bypass role, on the console's named uses) set or reassign it (no route clears one: review r1).
+-- Only our staff (the bypass role, on the console's named uses) set or reassign it; a reactivation (a new hire) releases
+-- the firms still on the person (breaker r1 M2).
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON "platform_firm_account_manager" FROM xr_data;
-GRANT SELECT, INSERT, UPDATE ON "platform_firm_account_manager" TO xr_staff_bypass;
+GRANT SELECT, INSERT, UPDATE, DELETE ON "platform_firm_account_manager" TO xr_staff_bypass;
 
 -- SA-2-26 (SR-Q3, SA-7-47): an account manager is an active staff member with the Platform Owner or Admin role.
 CREATE FUNCTION platform_firm_account_manager_eligible() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $fn$
