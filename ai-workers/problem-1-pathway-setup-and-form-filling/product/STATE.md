@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_a090f61b-f85a-4a20-bd7f-28d0e56f9bce Lead 25 · 5 Dec 09:08 IST (took over from Lead 24, P-446; Opus 5.5 medium, P-788)
+current_lead: local_185d9040-85ed-4899-a481-0c6eca694907 Lead 26 · 5 Dec 09:52 IST (took over from Lead 25, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-05 09:08 IST: Lead 24 → Lead 25 hand-over (P-446).
+updated: 2026-12-05 12:14 IST: Lead 26 checks (took over 09:53 IST, P-446).
 
 
 ## Earlier hand-overs
@@ -30,7 +30,9 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A531 | 27-30 Nov | A520-A531 in `history/STATE-2026-11-30-2355-lead9-lead8-lines.md`; pointer rows word for word in `history/STATE-2026-11-30-1830-lead6-asks-A509-A519-pointers.md` (A513 standing approval, A517 product line first and A519 brake exception still in force) | in force |
 
 ## Start here (next Lead)
-▶️ **Lead 25 (from 09:09 IST 5 Dec, check 6b7fd2b9 at :08/:23/:38/:53; no standby):** records PR #5069 ci fixed (P-918 row lacked a plain "Kind: workflow." tag; #5075 named). Nightly 08:01 red = flaky FO-7s5 K, fix #5073 queued. #4932 queued (scope room, est. 10:07).
+▶️ **Lead 26 (from 09:53 IST 5 Dec, local_185d9040, check 7c5db424 at :08/:23/:38/:53; standbys Lead 27 local_98ad2ced, Lead 28 local_0a717869):** AWS window running now (P-921 GuardDuty staging: cdk diff in CloudShell awaited before the deploy line; then R1.15 secrets-live-check and R1.97 object-lock proof in CloudShell; staging deploy 47480545839 green). In flight: #5054 #5084 #5052 #5041 gate lines posted; #5092 QA-J1 + #5086 j57a (founder merges); #3692 j57b and #4933 banner gate lines posted; #4895 requeued (migration-slots batch false positive, pipeline row owed); CS-W4 lane doing CS-W3 part 4 first (#5094). #5095 and #5093 merged; records #5104 queued (lead branch held, main merged locally). 11:5x: staging cdk diff with xr:domain=lab.expatready.com running (code prefixes staging.; the first diff with staging.lab… wanted to replace the zone and SES identity: no deploy); QA-J1 second patch applied (5030548730); #4888 back to its lane (migration re-time to 20261205060100), #4932 back to its lane (conflict with main). 🗓 7 Dec: R1.97 proof bucket cleanup in CloudShell (bash proof/cleanup-proof.sh; qa/evidence/2026-12-05-R1.97-object-lock-live-proof.md). 12:2x: R1.66 AWS half PASS (evidence file), R1.97 c3 PASS (3 of 3 refused), R1.15 rerun (sparse checkout lacked api/src/platform/config). Owed: BACKLOG rows (FO-7c settle closes card sessions, FO-6v R2-m1 + m3, STUDIO_DB tsx, 14 journeys, migration-slots batch base, banner Nits), 2 lane slots. Full lines: `history/STATE-2026-12-05-1035-lead26-line.md`, `history/STATE-2026-12-05-1125-lead26-line.md`.
+🗂 Lead 25 → Lead 26 🤝 line (09:52 IST; #5052 #5054 #5084 questions, queue, #5041, #5085, desk items, standby): word for word in `history/STATE-2026-12-05-1010-lead26-moved-lines.md`.
+🗂 Lead 25's ▶️ line (09:09-10:0x IST: #5069 fix, desk sweep, P-919, P-920): word for word in `history/STATE-2026-12-05-1000-lead25-moved-lines.md`.
 🗂 Lead 24 → Lead 25 🤝 line (09:08 IST; in flight: #5075 founder merge then R1.54 lane push, #4888 #4928 fixes, fo7s5 fix #5073, 15:00 AWS window, ~19:00 account switch): word for word in `history/STATE-2026-12-05-0925-lead25-moved-lines.md`.
 🗂 Lead 23's ▶️ line and Lead 22's ▶️ and 🤝 lines: word for word in `history/STATE-2026-12-05-0825-lead24-moved-lines.md`. Older pointer lines (Lead 17's lane/first-action/A500 lines; Lead 5-7 pointers): word for word in `history/STATE-2026-12-04-2030-lead19-moved-lines.md`.
 🔴 **Code Review ON REQUEST ONLY (founder via desk 13:10 IST; setting "Manual · Quick"; balance US$1.46): no `@claude review`; a policy PR (approvals.yml, founder merges) drops claude/code_review from every rule; till then old risky paths stay blocked, the desk re-runs the approval check after. New gate: ci + pr-suites, the lane's own reviewer/breaker or /code-review BEFORE ready, Copilot as independent reader; every brief: read and answer Copilot's findings. Paid review only for a named PR, reason to the desk first. One week: tell the desk each qa fault an independent reader should have caught.**

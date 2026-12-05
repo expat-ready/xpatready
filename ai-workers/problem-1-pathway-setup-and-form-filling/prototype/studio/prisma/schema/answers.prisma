@@ -6,25 +6,33 @@
 /// after it marks the section out of date (P-65). Ticking an out-of-date section again freezes a new snapshot and marks the
 /// old tick superseded (kept as history); the frozen answers never change.
 model EnteredSection {
-  id          String   @id @default(uuid()) @db.Uuid
-  workspaceId String   @map("workspace_id") @db.Uuid
-  caseId      String   @map("case_id") @db.Uuid
-  itemId      String   @map("item_id") @db.Uuid
+  id           String    @id @default(uuid()) @db.Uuid
+  workspaceId  String    @map("workspace_id") @db.Uuid
+  caseId       String    @map("case_id") @db.Uuid
+  /// CS-W2 part answers (contract §8 steps 2, 2a): the platform firm, filled by the database (the session's firm, else the case's
+  /// through case_firm_fill); never changes; required at the database (CHECK, see the migration). Optional here only
+  /// because Prisma would make the composite relation below required, and with it every create through its parent.
+  firmId       String?   @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
+  itemId       String    @map("item_id") @db.Uuid
   /// The PDF twin's section group (contracts/pdf-sections.json), e.g. SectionA, until the portal's own screens (W6).
-  sectionKey  String   @map("section_key")
-  snapshotId  String   @unique @map("snapshot_id") @db.Uuid
-  enteredBy   String   @map("entered_by")
-  enteredAt   DateTime @default(now()) @map("entered_at") @db.Timestamptz
+  sectionKey   String    @map("section_key")
+  snapshotId   String    @unique @map("snapshot_id") @db.Uuid
+  enteredBy    String    @map("entered_by")
+  enteredAt    DateTime  @default(now()) @map("entered_at") @db.Timestamptz
   /// Set when the section is ticked again after it went out of date (the next tick is the current one).
   supersededAt DateTime? @map("superseded_at") @db.Timestamptz
 
-  case     Case           @relation(fields: [caseId], references: [id], onDelete: Cascade)
-  item     FilingItem     @relation(fields: [itemId], references: [id], onDelete: Cascade)
-  snapshot AnswerSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+  case         Case            @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  item         FilingItem      @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  snapshot     AnswerSnapshot  @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+  caseFirm     Case?           @relation("EnteredSectionCaseFirm", fields: [caseId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
+  itemFirm     FilingItem?     @relation("EnteredSectionItemFirm", fields: [itemId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
+  snapshotFirm AnswerSnapshot? @relation("EnteredSectionSnapshotFirm", fields: [snapshotId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
 
   /// One current tick per item and section: a partial unique index in the migration (WHERE superseded_at IS NULL).
   @@index([itemId, sectionKey])
   @@index([caseId])
+  @@index([firmId, caseId])
   @@map("entered_section")
 }
 
@@ -32,23 +40,32 @@ model EnteredSection {
 /// relative a form describes (subjectKind "parent_1", "parent_2", "sibling"; B128, B155), at most one per party and
 /// relation: a partial unique index in SQL (migration 20261108050000_b157_one_relative_subject; B157).
 model AnswerSubject {
-  id          String @id @default(uuid()) @db.Uuid
-  workspaceId String @map("workspace_id") @db.Uuid
-  partyId     String @map("party_id") @db.Uuid
-  subjectKind String @map("subject_kind")
+  id          String  @id @default(uuid()) @db.Uuid
+  workspaceId String  @map("workspace_id") @db.Uuid
+  partyId     String  @map("party_id") @db.Uuid
+  /// CS-W2 part answers (contract §8 steps 2, 2a): its party's firm (case_answers_firm_fill); never changes. Empty only while
+  /// the party has no firm (cases 3b: a party the backfill could not place in one firm); the NOT NULL sweep (CS-W4) closes that.
+  firmId      String? @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
+  subjectKind String  @map("subject_kind")
   label       String
 
-  party        Party                   @relation(fields: [partyId], references: [id], onDelete: Cascade)
-  participant  CaseParticipant?
-  answers      ClientCanonicalAnswer[]
-  records      ClientFactRecord[]
-  groupAnswers ClientGroupAnswer[]
-  checklistLines ChecklistLine[]
-  documents    CaseDocument[]
+  party            Party                   @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  partyFirm        Party?                  @relation("AnswerSubjectPartyFirm", fields: [partyId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
+  participant      CaseParticipant?
+  answers          ClientCanonicalAnswer[]
+  records          ClientFactRecord[]
+  groupAnswers     ClientGroupAnswer[]
+  checklistLines   ChecklistLine[]
+  documents        CaseDocument[]
   /// C6.17 (B3): the stage whose application this subject is (one application subject per worked stage).
-  stage          CaseStage?
-  personLinks  PersonLink[] // C6.16
+  stage            CaseStage?
+  personLinks      PersonLink[] // C6.16
+  answersFirm      ClientCanonicalAnswer[] @relation("ClientCanonicalAnswerSubjectFirm") // CS-W2 part answers
+  recordsFirm      ClientFactRecord[]      @relation("ClientFactRecordSubjectFirm")
+  groupAnswersFirm ClientGroupAnswer[]     @relation("ClientGroupAnswerSubjectFirm")
 
+  @@unique([id, firmId])
+  @@index([firmId, partyId])
   @@map("answer_subject")
 }
 
@@ -58,6 +75,9 @@ model ClientFactRecord {
   id             String   @id @default(uuid()) @db.Uuid
   workspaceId    String   @map("workspace_id") @db.Uuid
   subjectId      String   @map("subject_id") @db.Uuid
+  /// CS-W2 part answers (contract §8 steps 2, 2a): its subject's firm (case_answers_firm_fill); never changes. Empty only while
+  /// the subject has no firm (cases 3b: a party the backfill could not place in one firm); the NOT NULL sweep (CS-W4) closes that.
+  firmId         String?  @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
   groupKey       String   @map("group_key")
   /// Stable row identity across versions (the first version's id).
   rowKey         String   @map("row_key") @db.Uuid
@@ -67,10 +87,15 @@ model ClientFactRecord {
   sourceJson     Json     @map("source_json")
   effectiveAt    DateTime @default(now()) @map("effective_at") @db.Timestamptz
 
-  subject      AnswerSubject           @relation(fields: [subjectId], references: [id], onDelete: Cascade)
-  supersededBy ClientFactRecord?       @relation("ClientFactRecordChain", fields: [supersededById], references: [id], onDelete: Cascade)
-  supersedes   ClientFactRecord[]      @relation("ClientFactRecordChain")
+  subject          AnswerSubject      @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  supersededBy     ClientFactRecord?  @relation("ClientFactRecordChain", fields: [supersededById], references: [id], onDelete: Cascade)
+  supersedes       ClientFactRecord[] @relation("ClientFactRecordChain")
+  subjectFirm      AnswerSubject?     @relation("ClientFactRecordSubjectFirm", fields: [subjectId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
+  supersededByFirm ClientFactRecord?  @relation("ClientFactRecordChainFirm", fields: [supersededById, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
+  supersedesFirm   ClientFactRecord[] @relation("ClientFactRecordChainFirm")
 
+  @@unique([id, firmId])
+  @@index([firmId, subjectId])
   @@index([subjectId, groupKey])
   @@map("client_fact_record")
 }
@@ -81,6 +106,9 @@ model ClientGroupAnswer {
   id             String    @id @default(uuid()) @db.Uuid
   workspaceId    String    @map("workspace_id") @db.Uuid
   subjectId      String    @map("subject_id") @db.Uuid
+  /// CS-W2 part answers (contract §8 steps 2, 2a): its subject's firm (case_answers_firm_fill); never changes. Empty only while
+  /// the subject has no firm (cases 3b: a party the backfill could not place in one firm); the NOT NULL sweep (CS-W4) closes that.
+  firmId         String?   @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
   groupKey       String    @map("group_key")
   noneApply      Boolean   @map("none_apply")
   status         String
@@ -90,10 +118,15 @@ model ClientGroupAnswer {
   verifiedAt     DateTime? @map("verified_at") @db.Timestamptz
   effectiveAt    DateTime  @default(now()) @map("effective_at") @db.Timestamptz
 
-  subject      AnswerSubject       @relation(fields: [subjectId], references: [id], onDelete: Cascade)
-  supersededBy ClientGroupAnswer?  @relation("ClientGroupAnswerChain", fields: [supersededById], references: [id], onDelete: Cascade)
-  supersedes   ClientGroupAnswer[] @relation("ClientGroupAnswerChain")
+  subject          AnswerSubject       @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  supersededBy     ClientGroupAnswer?  @relation("ClientGroupAnswerChain", fields: [supersededById], references: [id], onDelete: Cascade)
+  supersedes       ClientGroupAnswer[] @relation("ClientGroupAnswerChain")
+  subjectFirm      AnswerSubject?      @relation("ClientGroupAnswerSubjectFirm", fields: [subjectId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
+  supersededByFirm ClientGroupAnswer?  @relation("ClientGroupAnswerChainFirm", fields: [supersededById, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
+  supersedesFirm   ClientGroupAnswer[] @relation("ClientGroupAnswerChainFirm")
 
+  @@unique([id, firmId])
+  @@index([firmId, subjectId])
   @@index([subjectId, groupKey])
   @@map("client_group_answer")
 }
@@ -105,6 +138,9 @@ model ClientCanonicalAnswer {
   workspaceId       String    @map("workspace_id") @db.Uuid
   partyId           String    @map("party_id") @db.Uuid
   subjectId         String    @map("subject_id") @db.Uuid
+  /// CS-W2 part answers (contract §8 steps 2, 2a): its subject's firm (case_answers_firm_fill); never changes. Empty only while
+  /// the subject has no firm (cases 3b: a party the backfill could not place in one firm); the NOT NULL sweep (CS-W4) closes that.
+  firmId            String?   @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
   canonicalFieldId  String    @map("canonical_field_id") @db.Uuid
   canonicalFieldKey String    @map("canonical_field_key")
   /// The repeating-group row (ClientFactRecord.rowKey) this answer belongs to; null for a single answer.
@@ -118,11 +154,16 @@ model ClientCanonicalAnswer {
   verifiedBy        String?   @map("verified_by")
   verifiedAt        DateTime? @map("verified_at") @db.Timestamptz
 
-  subject        AnswerSubject           @relation(fields: [subjectId], references: [id], onDelete: Cascade)
-  canonicalField CanonicalField          @relation(fields: [canonicalFieldId], references: [id], onDelete: Restrict)
-  supersededBy   ClientCanonicalAnswer?  @relation("ClientCanonicalAnswerChain", fields: [supersededById], references: [id], onDelete: Cascade)
-  supersedes     ClientCanonicalAnswer[] @relation("ClientCanonicalAnswerChain")
+  subject          AnswerSubject           @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  canonicalField   CanonicalField          @relation(fields: [canonicalFieldId], references: [id], onDelete: Restrict)
+  supersededBy     ClientCanonicalAnswer?  @relation("ClientCanonicalAnswerChain", fields: [supersededById], references: [id], onDelete: Cascade)
+  supersedes       ClientCanonicalAnswer[] @relation("ClientCanonicalAnswerChain")
+  subjectFirm      AnswerSubject?          @relation("ClientCanonicalAnswerSubjectFirm", fields: [subjectId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
+  supersededByFirm ClientCanonicalAnswer?  @relation("ClientCanonicalAnswerChainFirm", fields: [supersededById, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
+  supersedesFirm   ClientCanonicalAnswer[] @relation("ClientCanonicalAnswerChainFirm")
 
+  @@unique([id, firmId])
+  @@index([firmId, subjectId])
   @@index([subjectId, canonicalFieldKey])
   @@map("client_canonical_answer")
 }
@@ -133,6 +174,10 @@ model AnswerSnapshot {
   id          String   @id @default(uuid()) @db.Uuid
   workspaceId String   @map("workspace_id") @db.Uuid
   caseId      String   @map("case_id") @db.Uuid
+  /// CS-W2 part answers (contract §8 steps 2, 2a): the platform firm, filled by the database (the session's firm, else the case's
+  /// through case_firm_fill); never changes; required at the database (CHECK, see the migration). Optional here only
+  /// because Prisma would make the composite relation below required, and with it every create through its parent.
+  firmId      String?  @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
   subjectId   String   @map("subject_id") @db.Uuid
   formNumber  String   @map("form_number")
   inputHash   String   @map("input_hash") @db.VarChar(64)
@@ -140,12 +185,17 @@ model AnswerSnapshot {
   factsJson   Json     @map("facts_json")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
 
-  case    Case            @relation(fields: [caseId], references: [id], onDelete: Cascade)
-  form    FormInstance?
-  entered EnteredSection?
+  case         Case              @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  form         FormInstance?
+  entered      EnteredSection?
   reviewFrozen ReviewRoundForm[] @relation("ReviewFrozen") // C8.3
-  reviewStamps ReviewRoundForm[] @relation("ReviewStamp")  // C8.3
+  reviewStamps ReviewRoundForm[] @relation("ReviewStamp") // C8.3
+  caseFirm     Case?             @relation("AnswerSnapshotCaseFirm", fields: [caseId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
+  formFirm     FormInstance[]    @relation("FormInstanceSnapshotFirm")
+  enteredFirm  EnteredSection[]  @relation("EnteredSectionSnapshotFirm")
 
+  @@unique([id, firmId])
+  @@index([firmId, caseId])
   @@map("answer_snapshot")
 }
 
@@ -156,6 +206,10 @@ model FormInstance {
   id              String    @id @default(uuid()) @db.Uuid
   workspaceId     String    @map("workspace_id") @db.Uuid
   caseId          String    @map("case_id") @db.Uuid
+  /// CS-W2 part answers (contract §8 steps 2, 2a): the platform firm, filled by the database (the session's firm, else the case's
+  /// through case_firm_fill); never changes; required at the database (CHECK, see the migration). Optional here only
+  /// because Prisma would make the composite relation below required, and with it every create through its parent.
+  firmId          String?   @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
   subjectId       String    @map("subject_id") @db.Uuid
   formNumber      String    @map("form_number")
   configReleaseId String    @map("config_release_id") @db.Uuid
@@ -174,13 +228,18 @@ model FormInstance {
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
   finishedAt      DateTime? @map("finished_at") @db.Timestamptz
 
-  case      Case            @relation(fields: [caseId], references: [id], onDelete: Cascade)
-  snapshot  AnswerSnapshot  @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
-  validated ValidatedCopy[]
-  signSteps SignStep[] // C8.1: the print step names the copy printed
+  case          Case            @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  snapshot      AnswerSnapshot  @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+  validated     ValidatedCopy[]
+  signSteps     SignStep[] // C8.1: the print step names the copy printed
+  caseFirm      Case?           @relation("FormInstanceCaseFirm", fields: [caseId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
+  snapshotFirm  AnswerSnapshot? @relation("FormInstanceSnapshotFirm", fields: [snapshotId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
+  validatedFirm ValidatedCopy[] @relation("ValidatedCopyFormFirm")
 
   @@unique([caseId, idempotencyKey])
+  @@unique([id, firmId])
   @@index([caseId, formNumber, subjectId, createdAt])
+  @@index([firmId, caseId])
   @@map("form_instance")
 }
 
@@ -191,6 +250,10 @@ model ValidatedCopy {
   id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   workspaceId    String   @map("workspace_id") @db.Uuid
   formInstanceId String   @map("form_instance_id") @db.Uuid
+  /// CS-W2 part answers (contract §8 steps 2, 2a): the platform firm, filled by the database (the session's firm, else its form copy's
+  /// through case_firm_fill from form_instance); never changes; required at the database (CHECK, see the migration). Optional here only
+  /// because Prisma would make the composite relation below required, and with it every create through its parent.
+  firmId         String?  @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
   path           String
   sha256         String   @db.VarChar(64)
   factsHash      String   @map("facts_hash") @db.VarChar(64)
@@ -199,8 +262,10 @@ model ValidatedCopy {
   readBy         String   @map("read_by")
   readAt         DateTime @default(now()) @map("read_at") @db.Timestamptz
 
-  copy FormInstance @relation(fields: [formInstanceId], references: [id], onDelete: Cascade)
+  copy     FormInstance  @relation(fields: [formInstanceId], references: [id], onDelete: Cascade)
+  copyFirm FormInstance? @relation("ValidatedCopyFormFirm", fields: [formInstanceId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
 
   @@index([formInstanceId, readAt])
+  @@index([firmId, formInstanceId])
   @@map("validated_copy")
 }
