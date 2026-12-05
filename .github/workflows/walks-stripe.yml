@@ -12,6 +12,15 @@
 #     with every step HELD.
 #   * As walks.yml's walk job: the app's own copy (cloud-setup.sh, the header's isolated.sh line, never :4400), the walk
 #     recorded by walk.mjs, uploaded whatever the verdict as walk-j_91-stripe-<sha>. No cache (CodeQL cache poisoning).
+# R1.57 (P-920, Lead 25, 5 Dec): job j_57 walks journey j_57 (card payment of fees) the same way, in the same
+# environment with the same key check, plus the firm's test connected account from the repository variable
+# J57_STRIPE_ACCOUNT (acct_…, not a secret, P-824). While tests/journeys/j_57.ts is not on main (PR #3692) the job says
+# so and walks nothing; once it is, an empty or malformed account fails in words before any set-up. The copy takes
+# Stripe's card rail only with the key and a connected-accounts webhook secret (features/client-money-card.ts), so the
+# walk step makes a per-run masked PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET. j_57 runs after j_91 (needs, whatever
+# j_91's verdict), so one keyed walk at a time on the shared test account. The marked blocks (account-check,
+# key-check, j57-on-main) are run with pass and fail cases by product/tools/check-walks-stripe.sh, which the job also
+# runs first (its own self-check).
 # Safety: read-only token, no input reaches the shell; US$0 (Stripe test mode charges nothing; live AI off).
 name: walks-stripe
 on:
@@ -23,6 +32,17 @@ on:
     # tables it writes, and the Stripe library's version.
     paths:
       - .github/workflows/walks-stripe.yml
+      - ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-walks-stripe.sh
+      # j_57 and its own imports (R1.57): the journey, the firm seeds, the money check, the front office it pays through.
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys/j_57.ts
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/lib/money-visible.ts
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/seed-sample-firms.ts
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/front-office/**
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/client-money/**
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/client-money-card.ts
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/client-money.prisma
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/client-money/**   # the pay page j_57 walks (Copilot on #5086)
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/audit/**   # the decline's audit record (Copilot on #5086)
       - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys/j_91.ts
       - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys/stripe-relay.ts
       - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys/walk.mjs
@@ -47,7 +67,7 @@ on:
       - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/package-lock.json
 permissions: { contents: read }
 concurrency:
-  group: walks-stripe   # one keyed walk at a time on the shared test account; a newer one waits, none is cancelled
+  group: walks-stripe   # one run at a time on the shared test account (within a run j_57 needs j_91); a newer one waits, none is cancelled
   cancel-in-progress: false
 jobs:
   j_91:
@@ -102,3 +122,88 @@ jobs:
         run: |
           f="$RUNNER_TEMP/walk/walk.json"; [ -f "$f" ] || { echo "no walk.json" >> "$GITHUB_STEP_SUMMARY"; exit 0; }
           node -e 'const v=require(process.argv[1]); console.log(`### j_91 on Stripe test mode at ${v.sha.slice(0,9)}: exit ${v.exit}, ${v.pass} PASS, ${v.fail} FAIL, ${v.held} HELD\n${v.failed.map((l)=>"* "+l).join("\n")}`)' "$f" >> "$GITHUB_STEP_SUMMARY"
+  j_57:
+    needs: j_91   # one keyed walk at a time on the shared test account; always(): j_57 walks whatever j_91's verdict
+    if: ${{ always() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: stripe-test   # as j_91: PLATFORM_STRIPE_TEST_SECRET_KEY, deployment branches main only
+    env:
+      P: ai-workers/problem-1-pathway-setup-and-form-filling/product
+      S: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - name: self-check (check-walks-stripe.sh; the marked blocks below, with pass and fail cases)
+        run: bash "$P/tools/check-walks-stripe.sh"
+      - name: j_57 on main? (skips with a reason until PR #3692 merges)
+        id: has
+        run: |
+          # j57-on-main:begin
+          if [ -f "$S/tests/journeys/j_57.ts" ]; then echo "walk=1" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "::notice title=j_57::skipped: tests/journeys/j_57.ts is not on main yet (PR #3692); nothing was walked"
+          echo "### j_57 skipped: tests/journeys/j_57.ts is not on main yet (PR #3692); nothing was walked" >> "$GITHUB_STEP_SUMMARY"
+          # j57-on-main:end
+      # The firm's test connected account (a repository variable, not a secret, P-824), checked before any set-up, once j_57 is on main.
+      - name: the firm's test connected account (J57_STRIPE_ACCOUNT, acct_… only)
+        if: steps.has.outputs.walk == '1'
+        env:
+          J57_STRIPE_ACCOUNT: ${{ vars.J57_STRIPE_ACCOUNT }}
+        run: |
+          # account-check:begin
+          if [ -z "$J57_STRIPE_ACCOUNT" ]; then
+            echo "::error title=j_57::no test connected account: the repository variable J57_STRIPE_ACCOUNT is empty or not set; j_57 walks only on the firm's Stripe test connected account (acct_…)"; exit 1
+          fi
+          if ! [[ "$J57_STRIPE_ACCOUNT" =~ ^acct_[A-Za-z0-9]{1,64}$ ]]; then
+            echo "::error title=j_57::refused: the repository variable J57_STRIPE_ACCOUNT is not a Stripe connected account id (acct_ then 1 to 64 letters or digits, nothing else); nothing was called"; exit 1
+          fi
+          # account-check:end
+          echo "J57_STRIPE_ACCOUNT is a connected account id (acct_…)"
+      - if: steps.has.outputs.walk == '1'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      - name: set up like a cloud session (cloud-setup.sh, as walks.yml)
+        if: steps.has.outputs.walk == '1'
+        run: bash "$P/tools/cloud-setup.sh"
+      - name: Playwright's own Chromium (as walks.yml)
+        if: steps.has.outputs.walk == '1'
+        run: cd "$S" && ./node_modules/.bin/playwright install chromium
+      # As j_91: the key reaches this step only, its whole shape checked before any use, never printed; per-run masked
+      # webhook secrets (the card rail needs the connected-accounts one, review I1 on #5086). The account comes again from the variable, the step above having checked it.
+      - name: walk j_57 on its own copy against Stripe test mode, recorded (walk.mjs; sk_test_ only, never printed)
+        if: steps.has.outputs.walk == '1'
+        env:
+          PLATFORM_STRIPE_SECRET_KEY: ${{ secrets.PLATFORM_STRIPE_TEST_SECRET_KEY }}
+          J57_STRIPE_ACCOUNT: ${{ vars.J57_STRIPE_ACCOUNT }}
+          WALK_SHA: ${{ github.sha }}
+        run: |
+          # key-check:begin
+          if [ -z "$PLATFORM_STRIPE_SECRET_KEY" ]; then
+            echo "::error title=j_57::no Stripe test key: PLATFORM_STRIPE_TEST_SECRET_KEY is not set in the environment stripe-test (or this run is not on main); j_57 walks only against Stripe test mode"; exit 1
+          fi
+          if ! [[ "$PLATFORM_STRIPE_SECRET_KEY" =~ ^sk_test_[A-Za-z0-9]{8,255}$ ]]; then
+            echo "::error title=j_57::refused: PLATFORM_STRIPE_TEST_SECRET_KEY is not a Stripe test-mode secret key (sk_test_ then 8 to 255 letters or digits, nothing else); nothing was called"; exit 1
+          fi
+          # key-check:end
+          PLATFORM_STRIPE_WEBHOOK_SECRET="whsec_$(openssl rand -hex 24)"; echo "::add-mask::$PLATFORM_STRIPE_WEBHOOK_SECRET"
+          PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET="whsec_$(openssl rand -hex 24)"; echo "::add-mask::$PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET"
+          export PLATFORM_STRIPE_WEBHOOK_SECRET PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET
+          node "$S/tests/journeys/walk.mjs" j_57 "$RUNNER_TEMP/walk"
+      - name: the copy's server log beside the recording
+        if: always() && steps.has.outputs.walk == '1'
+        run: cp "$S"/var/isolated-logs/*-api.log "$RUNNER_TEMP/walk/" 2>/dev/null || true
+      - name: upload the recording, whatever the verdict
+        if: always() && steps.has.outputs.walk == '1'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: walk-j_57-stripe-${{ github.sha }}
+          path: ${{ runner.temp }}/walk
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+      - name: summary (verdict and step counts)
+        if: always() && steps.has.outputs.walk == '1'
+        run: |
+          f="$RUNNER_TEMP/walk/walk.json"; [ -f "$f" ] || { echo "no walk.json" >> "$GITHUB_STEP_SUMMARY"; exit 0; }
+          node -e 'const v=require(process.argv[1]); console.log(`### j_57 on Stripe test mode at ${v.sha.slice(0,9)}: exit ${v.exit}, ${v.pass} PASS, ${v.fail} FAIL, ${v.held} HELD\n${v.failed.map((l)=>"* "+l).join("\n")}`)' "$f" >> "$GITHUB_STEP_SUMMARY"

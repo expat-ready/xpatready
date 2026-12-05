@@ -250,7 +250,9 @@ export class AppService extends Construct {
     // (a deleted file is a tombstone put, PF-Fd), no other bucket. ListBucket gives a missing key 404, not 403, and serves
     // usedBytes' per-firm listing. The data key only through S3 in this region.
     const taskRole = this.task.taskRole;
-    taskRole.addToPrincipalPolicy(new iam.PolicyStatement({ actions: ["s3:GetObject", "s3:PutObject"], resources: [props.files.arnForObjects("*/*")] }));
+    // PF-F3 follow-up (GuardDuty, R1.66): s3:GetObjectTagging on the same firm keys only, so the scan job reads GuardDuty's
+    // scan tag (GuardDutyMalwareScanStatus); never PutObjectTagging (only GuardDuty's own role writes the tag, PF-F3g).
+    taskRole.addToPrincipalPolicy(new iam.PolicyStatement({ actions: ["s3:GetObject", "s3:GetObjectTagging", "s3:PutObject"], resources: [props.files.arnForObjects("*/*")] }));
     taskRole.addToPrincipalPolicy(new iam.PolicyStatement({ actions: ["s3:ListBucket"], resources: [props.files.bucketArn] }));
     taskRole.addToPrincipalPolicy(new iam.PolicyStatement({ actions: ["kms:GenerateDataKey", "kms:Decrypt"], resources: [key.keyArn], conditions: { StringEquals: { "kms:ViaService": `s3.${region}.amazonaws.com` } } }));
     // PF-4bs: the staff pool only (never own-staff or clients)
