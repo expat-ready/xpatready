@@ -21,6 +21,7 @@ import { asBypass, firmScope, touchEachFirm, withFirm } from "../../firm-scope.t
 import { SYSTEM_REPLY_TO } from "../../identity/session/mail.ts";
 import { currentAlerts } from "../../observability/alerts.ts";
 import { logPort } from "../../observability/log.ts";
+import { heldOf } from "../../messages/send/mail.ts";
 import { TIME_ZONE, readSetting } from "../../settings.ts";
 import { dateWords } from "../exit-notices.ts";
 import { CANCEL_SET_ACTION, CANCEL_UNDONE_ACTION } from "./actions.ts";
@@ -93,12 +94,16 @@ export class BillingEmails {
     const read = await this.d.db.$transaction(async (tx) => ({ stale: await this.stale(tx, firmId, l), facts: await this.facts(tx, firmId, l), to: await this.recipients(tx, firmId) }));
     if (read.stale) { await this.close(firmId, l, key, read.stale); return false; }
     const { subject, text } = billingEmailWords(key, read.facts, `${this.d.appUrl}/settings/billing`);
-    let refused = 0, retry = 0;
+    let refused = 0, retry = 0, held = 0;
     for (const r of read.to) {
       try {
-        await mail.send({ firmId, to: r.email, replyTo: SYSTEM_REPLY_TO, templateKey: key, idempotencyKey: `${sentKey(l.id)}:${r.staffId ?? "billing"}`, subject, text,
+        const answer = await mail.send({ firmId, to: r.email, replyTo: SYSTEM_REPLY_TO, templateKey: key, idempotencyKey: `${sentKey(l.id)}:${r.staffId ?? "billing"}`, subject, text,
           // As the exit notices: a SERVICE email names its person; the billing email of no staff member is an account notice.
           ...(r.staffId ? { class: "SERVICE" as const, person: { kind: "STAFF" as const, id: r.staffId } } : { class: "TRANSACTIONAL" as const }) });
+        // PR comment (Copilot): an email the firm's daily cap holds is written and QUEUED; the outbox sends it the next day
+        // (PF-19r), and a resend under the same key would only find that row. So it is not retried here, and the line says
+        // "held by the daily limit", never "sent" (PF-19r: the caller says so).
+        if (heldOf(answer)) held++;
       } catch (e) {
         if (refusedFinally(e)) refused++; else retry++;
         logPort.error(refusedFinally(e) ? "billing_email_refused" : "billing_email_send_failed", e, { firmId });
@@ -108,10 +113,11 @@ export class BillingEmails {
     return this.d.db.$transaction(async (tx) => {
       await tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${`billing-email:${firmId}`}))`;
       if (await tx.auditEvent.count({ where: { firmId, action: { in: CLOSED }, entityKey: sentKey(l.id) } })) return false;
+      const sent = read.to.length - refused - held;
       await this.d.audit.record(tx, { firmId, actor: ACTOR, action: EMAIL_SENT_ACTION, entity: "platform_subscription", entityKey: sentKey(l.id),   // an area entity (AREA_ENTITY); the key names the source line
-        summary: `The billing email "${subject}" was sent to ${read.to.length - refused} recipient(s)${refused ? `; ${refused} refused it (a suppressed or withdrawn address)` : ""}.`,
-        detail: { email: key, version: BILLING_EMAIL_VERSION, source: l.action, recipients: read.to.length, refused },
-        before: null, after: { email: key, sent: read.to.length - refused, refused } });
+        summary: `The billing email "${subject}" was sent to ${sent} recipient(s)${held ? `; ${held} held by the firm's daily email limit, queued for the next day` : ""}${refused ? `; ${refused} refused it (a suppressed or withdrawn address)` : ""}.`,
+        detail: { email: key, version: BILLING_EMAIL_VERSION, source: l.action, recipients: read.to.length, refused, held },
+        before: null, after: { email: key, sent, held, refused } });
       return true;
     });
   }
@@ -154,7 +160,10 @@ export class BillingEmails {
     const nameOf = async (code: string | null) => (code ? (await tx.platformPlan.findFirst({ where: { code }, select: { name: true } }))?.name ?? code : null);
     const day = (v: unknown) => { const s = str(v); const d = s ? new Date(s) : null; return d && !Number.isNaN(d.getTime()) ? dateWords(d, zone) : null; };
     const detail = obj(l.detail);   // AuditPort keeps an entry's before and after in detail as <field>_before / <field>_after
-    const base = { firmName: firm?.operatingName ?? "Your firm", plan: sub?.plan.name ?? "your plan" };
+    // PR comment (Copilot): a cancel names the subscription it was set on (its line's key), ended or not, so a retry after
+    // the period end still names the plan that was cancelled.
+    const cancelled = l.action === CANCEL_SET_ACTION && l.entityKey ? await tx.platformSubscription.findFirst({ where: firmScope(firmId, { id: l.entityKey }), include: { plan: true } }) : null;
+    const base = { firmName: firm?.operatingName ?? "Your firm", plan: (cancelled ?? sub)?.plan.name ?? "your plan" };
     switch (l.action) {
       case "platform.plan.changed": {
         const period = str(detail.period_after);   // present only when the period changed (flattenValues leaves out what did not)
@@ -204,6 +213,7 @@ export class BillingEmails {
       // (firm_id, at) index within the window only; the trail itself is never scanned.
       const rows = await this.d.db.$queryRaw<{ firm_id: string }[]>`select f.id::text as firm_id from platform_firm f where exists (select 1 from audit_event a where a.firm_id = f.id and a.at >= ${since}
         and a.action in (${SOURCE_ACTIONS[0]}, ${SOURCE_ACTIONS[1]}, ${SOURCE_ACTIONS[2]}, ${SOURCE_ACTIONS[3]}, ${SOURCE_ACTIONS[4]})
+        and (a.action <> 'plan.change.applied' or a.actor like 'staff:%')   -- PR comment (Copilot): as emailOf, the renewal's own apply sends none, so it never picks a firm
         and not exists (select 1 from audit_event m where m.firm_id = f.id and m.at >= ${since} and m.action in (${EMAIL_SENT_ACTION}, ${EMAIL_NOT_SENT_ACTION}) and m.entity_key = 'billing-email:' || a.id::text)) order by 1`;
       const { failed: lost } = await touchEachFirm(this.d.db, rows.map((r) => r.firm_id));
       return { firms: rows.map((r) => r.firm_id).filter((f) => !lost.has(f.toLowerCase())), unrecorded: lost.size };

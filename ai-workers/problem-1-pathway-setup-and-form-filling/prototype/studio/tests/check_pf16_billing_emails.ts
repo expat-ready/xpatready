@@ -94,9 +94,9 @@ const billing = fakeBilling({ prices: PRICES.map((p) => ({ ...p, active: true })
 const stripe = fakePlanChange({ prices: PRICES });
 const cases = fakeCaseCount();
 const bookings = new PlanBookings({ db, now: () => clock.now(), files: { usedBytes: async () => 0 }, cases: () => cases });
-let failFor: string | null = null, refuseFor: string | null = null;
+let failFor: string | null = null, refuseFor: string | null = null, holdFor: string | null = null;
 const mail = fakeMail({ failOn: (m) => failFor !== null && m.to === failFor });
-const sender = { async send(m: Parameters<typeof mail.send>[0]) { if (refuseFor !== null && m.to === refuseFor) { const e = new MessageRefused("suppressed (check)" as never); throw e; } return mail.send(m); } };
+const sender = { async send(m: Parameters<typeof mail.send>[0]) { if (refuseFor !== null && m.to === refuseFor) { const e = new MessageRefused("suppressed (check)" as never); throw e; } const r = await mail.send(m); return holdFor !== null && m.to === holdFor ? { ...r, held: true } : r; } };
 const APP = "https://app.example.test";
 const emails = new BillingEmails({ db, mail: sender, audit: auditEvent, now: () => fake.now(), appUrl: APP });
 const changes = new PlanChanges({ db, billing, plans: stripe, bookings, audit: auditEvent, clock: fake, emails });
@@ -290,6 +290,14 @@ try {
     ok("R1.91-3 pass/fail (break m1): set, undone and set again before one sweep → one cancellation email each, not two", since(n2).length === 3 && since(n2).every((m) => m.templateKey === BILLING_EMAIL.CANCEL_CONFIRMED), since(n2).length);
     ok("R1.91-3 pass (m5 words): the emails say the firm's Owner withdraws or undoes (an Admin cannot)", since(n2).every((m) => /Your firm's Owner can undo the cancel/.test(m.text)));
     billing.subs.set("sub_f1", snap(false)); await hooks.refresh(SUB, FIRM, "sub_f1");
+    // PR comment (Copilot): a cancel emailed only after the subscription ended (a retry past the period end) still names its plan.
+    const n3 = firmMail().length;
+    billing.subs.set("sub_f1", snap(true)); await hooks.refresh(SUB, FIRM, "sub_f1");
+    sql(`update platform_subscription set status = 'ENDED' where id = '${SUB}'`);
+    await emails.sweep();
+    sql(`update platform_subscription set status = 'ACTIVE' where id = '${SUB}'`);
+    ok("R1.91-3 pass (a cancel sent after the end): the email names the cancelled plan, not \"your plan\"", since(n3).length === 3 && since(n3).every((m) => m.text.includes(`subscription to ${TEAM_NAME} is cancelled`)), since(n3).map((m) => m.text.slice(0, 120)));
+    billing.subs.set("sub_f1", snap(false)); await hooks.refresh(SUB, FIRM, "sub_f1");
   }
 
   // ----------------------------------------------------------------- a failed send, a refused address, the window
@@ -307,6 +315,11 @@ try {
     await confirm("team", "year"); refuseFor = null;
     const refusedLine = sql(`select detail->>'refused' from audit_event where firm_id = '${FIRM}' and action = '${EMAIL_SENT_ACTION}' order by at desc limit 1`);
     ok("R1.91-3 pass (a refused address): a suppressed address is final for it, never holds back the others; the line counts it", since(n2).length === 2 && refusedLine === "1", { n: since(n2).length, refusedLine });
+    // PR comment (Copilot): an email the firm's daily cap holds (queued for the next day) is never counted as sent.
+    await setSub("ACTIVE", 15); holdFor = "accounts@sample-firm.example";
+    await confirm("team", "year"); holdFor = null;
+    const heldLine = sql(`select (detail->>'held') || '|' || (detail->>'refused') || '|' || summary from audit_event where firm_id = '${FIRM}' and action = '${EMAIL_SENT_ACTION}' order by at desc limit 1`);
+    ok("R1.91-3 fail (a held email): an email held by the firm's daily limit is recorded as held and queued, never as sent", heldLine.startsWith("1|0|") && /sent to 2 recipient\(s\); 1 held by the firm's daily email limit/.test(heldLine), heldLine);
     // The window: a line older than SEND_WINDOW_DAYS is not sent late.
     await setSub("ACTIVE", 15);
     const late = new BillingEmails({ db, mail: sender, audit: auditEvent, now: () => new Date(fake.now().getTime() + (SEND_WINDOW_DAYS + 1) * DAY), appUrl: APP });
@@ -322,6 +335,11 @@ try {
   {
     const SOLO = sql(`select id from platform_firm where key = 'sample-solo'`), n = mail.sent.length;
     await walls.withFirm(SOLO, () => emails.sendFor(SOLO));
+    // PR comment (Copilot): the renewal's own apply (actor system) sends no email, so the sweep never picks its firm (no bypass line every 5 minutes).
+    await walls.withFirm(SOLO, () => db.$transaction((tx) => auditEvent.record(tx, { firmId: SOLO, actor: "system:platform.entitlements", action: "plan.change.applied", entity: "platform_subscription", entityKey: SOLO, summary: "Sample renewal apply (check).", detail: { fromPlan: "firm", toPlan: "team" } })));
+    const crossings = () => Number(sql(`select count(*) from audit_event where firm_id = '${SOLO}' and action = 'platform.bypass' and detail->>'use' = 'job:platform.billing.emails'`));
+    const c0 = crossings(); await emails.sweep(); await emails.sweep();
+    ok("R1.91-3 fail (sweep): a renewal's own apply (actor system) never makes the sweep cross into its firm", crossings() === c0 && mail.sent.length === n, { crossings: crossings() - c0 });
     ok("R1.91-3 fail (walls): sending for another firm sends none of this firm's changes", mail.sent.length === n && !mail.sent.some((m) => "firmId" in m && m.firmId === SOLO.toLowerCase()), mail.sent.length - n);
   }
 
