@@ -113,11 +113,7 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 ## The tech lead (detail: `rules/tech-lead.md`)
 | ID | Rule | Enforced by | As of |
 |---|---|---|---|
-| IDX-32 | P-887 to P-891 (desk inbox, standby hand-over, R1.54 fake signer, AWS-address staging, R1.1 CloudFront): `rules/tech-lead.md`. | prose | 2 Dec |
-| IDX-33 | P-892 to P-898: `rules/tech-lead.md` › IDX-33. | prose | 3 Dec |
-| IDX-34 | P-899 to P-907: `rules/tech-lead.md` › IDX-34. | prose | 4 Dec |
-| IDX-35 | P-908 to P-911: `rules/tech-lead.md` › IDX-35. | prose | 4 Dec |
-| IDX-36 | P-912 to P-915 (secret-scan allow lines, FO-12b/c rulings, PF-26u mail export, records/qa lane PRs open ready) stand in their DECISIONS rows. | prose | 5 Dec |
+| IDX-37 | IDX-32 to IDX-36 (P-887 to P-915): word for word in `rules/tech-lead.md` › IDX-37. | prose | 5 Dec |
 | P-478 | Every report opens with "Needs you" then "Decide when you can"; every founder action is also a card; any spend is red with US$. | prose | P-612 |
 | P-591 | One cockpit from script data, refreshed each check; full row `rules/tech-lead.md`. | script: cockpit-data.py; CI: cockpit-tests.yml (part: data) | 14 Nov |
 | P-486 | Word for word in `rules/tech-lead.md` › P-486 line (moved 29 Nov, size wall). | prose | 11 Nov |
