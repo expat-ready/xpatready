@@ -47,10 +47,11 @@ ok("BK-384 fail: the staff Home has no \"Release 1 screens\" box (no ReleaseOneM
 ok("DEMO-LINK, BK-384: the Studio's menu links to the staff Home (from http://localhost:4400/ by clicks only)", /<NavItem to="\/home" label="Staff home"/.test(read(join(WEB, "App.tsx"))));
 
 // BK-384 (the row's grep, P-926): no on-screen "Product Studio", "Pathway Configurator" or "Release 1 screens" in the web
-// app; comments may keep the internal names (they are stripped before the search).
+// app; comments may keep the internal names (TS/TSX comments are stripped before the search; web/index.html has no HTML
+// comments, so a word in one there counts as on screen: the check fails closed, never a false pass).
 const { readdirSync, statSync } = await import("node:fs");
 const walk = (d: string): string[] => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? walk(p) : /\.(tsx?|html)$/.test(n) ? [p] : []; });
-const strip = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/<!--[\s\S]*?-->/g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
+const strip = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
 const OLD = /Product Studio|Pathway Configurator|Release 1 screens/;
 const hits = [...walk(WEB), join(WEB, "..", "index.html")].filter((f) => OLD.test(strip(read(f)))).map((f) => f.slice(WEB.length - 7));
 ok("BK-384 pass: the web app's code (comments aside) has no \"Product Studio\", \"Pathway Configurator\" or \"Release 1 screens\"", hits.length === 0, hits);
