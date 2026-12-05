@@ -73,3 +73,65 @@ Test at the head: `tests/check_pf117_deactivate_handover.ts` gave **30 passed, 0
 No open Important. Every round-1 Important is fixed and proved by a test, which is what §5 requires on a risky PR.
 
 Reviewer: Approve 794d4d397a5d50a58eed083eaaadf9ef504804cc
+
+---
+
+# Fresh reviewer (whole head)
+
+Head `31914097f54aec35351aa212da6b60f767079cbb`, whole change read as `git diff origin/main...31914097f5` (this branch's own changes; the merged main is not reviewed). A fresh reviewer context with no earlier round on this PR (`REVIEW.md` §6). **Risky PR** (§5: schema and migration, permissions, sign-in). I formed my view from the code and the test first, and only then read the earlier records.
+
+**0 Important, 3 Nit, 1 Pre-existing**
+
+All paths are under `ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/`.
+
+## What was checked
+* **Test at this head:** from `prototype/`, `npx tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf117_deactivate_handover.ts` on the local Postgres (:54329) gave **33 passed, 0 failed**.
+* **Done-when of part 2** (`task-spec.py PF-117`). Each bullet has a named pass check and a fail check that would fail without the change:
+  * Domain removed: the next stand-in sign-in is 401 `EMAIL_DOMAIN_NOT_APPROVED` with the words, and exactly one REFUSED line (test :131). A Cognito-shaped session is refused at the guard with no reserved-name exception (:144). With the domain back, the sign-in passes (:147). A domains setting that cannot be read is refused with its line, never let in (:153).
+  * Factor delete fails: the person is still ACTIVE, the credential is kept, the support session is still open, sessions are not ended, and there is one REFUSED line (:163). This proves the one transaction (`staff.ts:218`: the delete runs inside `change()`'s `$transaction`).
+  * Success: the factors are gone, sign-in is refused, and the open support session ends with one line on that firm's trail. Another person's session is untouched, and the end function is refused inside a firm's session (:172-179).
+  * Account manager: deactivation is never refused and lists their firms with the eligible staff (:217). A handover to an Owner reassigns, with one line per firm (:231). A handover to Support, to the deactivated person, to themself, or of a firm they do not manage is refused (:226, :238). "account manager inactive" shows only on our console, and a firm session gets 403 and reads none of our staff (:265, :273). The storage alert falls back to the team inbox with its audited line, and goes to the new manager once reassigned (:283-294).
+* **Migration** `prisma/migrations/20261205190000_shared__pf117_account_manager/`:
+  * It is additive: one table under PF-12's forced firm wall (firm-isolation rules) with the firm-first trigger, and writes revoked from `xr_data`.
+  * The eligibility trigger runs on INSERT and on `UPDATE OF staff_id`.
+  * The two definers are owned by `xr_wall_reader` with `search_path` pinned (`pg_temp` last) and `REVOKE ALL FROM PUBLIC`. EXECUTE is granted to `xr_data` only.
+  * The inbox definer refuses another firm's session. The end function refuses any firm session and takes AUD-3b's per-person lock (AUD-3b: support sessions), the same string as `plat_support_session_start`.
+  * The rollback drops everything and is tested both ways (:349). `migrate diff` is clean (:357).
+* **Permissions and concurrency:**
+  * Set and handover need `system/firm:edit`. The handover also needs a step-up.
+  * The account-manager changes, deactivation, role changes and reactivation all take `hashtext('plat_system_staff_access')`. So a handover never lands on someone being deactivated at the same moment, and the database trigger refuses one that is already committed.
+  * The caller's status and roles are checked again under the lock (`account-manager.ts:80-84`).
+  * `xr_staff_bypass` is BYPASSRLS, so `touchFirm` inside the deactivation only writes the bypass line. It does not narrow `firmsManagedBy`.
+* **Sign-in domain check:**
+  * `domainApproved` (`service.ts:73`) matches the domain exactly and in lower case, the same way invites do.
+  * A settings read that fails is refused (fail-closed).
+  * The reserved-name exception is only at the stand-in's door, which runs only with `PLATFORM_ENVIRONMENT=local`.
+  * With no settings service the check is skipped (returns null). That happens only in a suite's small app, because `registerFeatures` loads every feature file, `platform-settings-registry.ts` included.
+* **Judgement rules (LR-155: the reviewer's 18 rules):** no breach.
+  * Every file in `--stat` belongs to the row (rule 12).
+  * There is no new account, key or plan (rule 80).
+  * Test people are "Sample …" and immigration values are untouched.
+* **Journey test (`.claude/skills/journey-test/SKILL.md`): not applicable, no score.** This PR changes no file under `web/` (`git diff --stat origin/main...31914097f5 -- '*/web/*'` is empty). The Staff page, the handover prompt and the firm-page field are part 3 (`tests/check_pf117_staff_browser.ts`), and the one journey score belongs to that PR's review.
+
+## Findings
+
+**F1 (Nit; bare error, no words).** `api/src/platform/system-identity/staff.ts:218`. When the identity admin call throws, the caller gets a generic 5xx, and the REFUSED line's code is `ERROR`. Nothing is changed, which is correct (test :163 accepts any status ≥ 500). But the Owner is not told in words that the person is still active.
+*Fix:* catch the port's error and answer `problem(503, …, "The person's sign-in methods could not be removed, so they were not deactivated. Try again.", { code: "FACTORS_NOT_REMOVED" })`, which also names the REFUSED line.
+
+**F2 (Nit; repeated work on a hot path).** `api/src/platform/system-identity/service.ts:73-75`. On a Cognito session, `domainApproved` runs on every `/api/system` call (guard path, `service.ts` around :131), and each time it does a dynamic `import()` and a `ModuleRef.get`. Both are cached by the runtime, so this is correct, only wasteful.
+*Fix:* resolve the settings service once, lazily, into a private field.
+
+**F3 (Nit; duplicate audit line).** `api/src/platform/system-identity/staff.ts` `fallBack`, called from both `changeRoles` and `deactivate`. Take a manager who first loses the Owner or Admin role (each firm gets its fallback line) and is later deactivated without a handover in between: each firm gets a second identical fallback line, although its state did not change.
+*Fix:* in `deactivate`, write the line only for firms whose manager was still active (an Owner or Admin) before the change. Or accept it as is. It is harmless.
+
+**P1 (Pre-existing; missing status check).** `prisma/migrations/20261130142900_shared__aud3b_support_session/migration.sql:116` (`plat_support_session_start`, AUD-3b). The start function never checks that the staff member is ACTIVE. Here is the order: a deactivation takes the per-person lock, commits, and only then does a start that already passed the guard run. That start inserts an open session for a deactivated person. The guard refuses that person on every later call, so the session cannot be used, but it stays open on the firm's record. This is the same cause as break report r2-m3, which I do not raise again. It belongs to a later row: add `AND s.status = 'ACTIVE'` to the STAFF_NOT_FOUND test, or a STAFF_NOT_ACTIVE answer.
+
+## Questions (left-out work, P-582: for the Lead's X-row or register row)
+* **Cognito factor removal is not built.** On a Cognito server, deactivation still leaves the password and second step in the pool (`admin.ts:38-41`, `pendingPool`), and the guard's ACTIVE check is the only thing that stops the person. The row names this as R1.5 (held: AWS). Make sure R1.5's row carries "destroy factors at deactivation (AdminDeleteUser or AdminSetUserPassword plus AdminSetUserMFAPreference)".
+* **SA-2-26 "assignable at creation, via a sign-up link":** only "later" (the console PUT) is built. Creation and sign-up-link assignment have no row that I can see.
+* **SA-2-26 "Firms without one route alerts to the shared team inbox":** only PF-15's storage alert reads the account manager. Any other firm alert added later must use `platform_firm_account_manager_inbox` too.
+
+## Verdict
+No open Important. Every part-2 Done-when bullet is proved by a pass and a fail check at this head, the migration is additive and reversible, and the permission, lock and fail-closed paths hold. F1-F3 are optional. P1 is for a later row.
+
+Fresh reviewer: Approve 31914097f54aec35351aa212da6b60f767079cbb
