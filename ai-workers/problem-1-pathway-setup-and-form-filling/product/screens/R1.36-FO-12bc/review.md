@@ -187,3 +187,29 @@ No screen, route behaviour or wording changed in this diff (types, one audit ref
 **Verdict: Approve.** None of the six fixes weakens a check or loses fail-closed behaviour, and no Important is open. Nit 16 is optional.
 
 Reviewer: Approve 8300dc7b660acd73934e826cd64dd570273e0d00
+
+# Round 6 (diff-only 83e62fa0d..39a8a5d7b: rename, merge, ceiling)
+
+Scope: only `83e62fa0d..39a8a5d7b20f414229d3a925a6107e25621d5ef0`, which is three commits: the rename 10ef900f6, the merge of origin/main 871b662a6, and the allow-list wording 39a8a5d7b. Lead 23 asked for exactly one re-review of these changes (P-293: a push after Approve gets a diff-only review and counts as a round). I raise nothing outside this diff.
+
+**Summary: 0 Important, 1 Nit, 0 Pre-existing.**
+
+## What I checked
+1. **Migration rename (10ef900f6).** `git diff -M 83e62fa0d 10ef900f6`: `migration.sql` is a 100% rename to `20261205020000_platform-automation__fo12c_bulk_send/`. `rollback.sql` changes only its header line. `api/src/front-office/MODULE.rows/FO-12c.md:3` changes only the folder name. `python3 -I …/tools/migration-slots.py check origin/main..HEAD` gives PASS: 1 new migration against main's newest, 20261204190000. Main has moved on 4 commits since the merge (#5034, #5045, both qa-only); the check still passes on that head.
+2. **Merge of main (871b662a6).** `git diff origin/main HEAD -- tests/check_pf28_inputs.ts tests/pf28-allow-list.json` shows exactly two changes. In `check_pf28_inputs.ts:118`, `EXCEPTIONS_CEILING` goes from 31 to 35, and a new FO-12b/c clause goes in front of main's comment, with main's history kept word for word after it. In `pf28-allow-list.json:37-40`, the four FO-12b/c entries are added after main's last entry; the only other change is the comma that line 36 now needs. None of main's entries is lost. The count on HEAD is 35 exceptions, with 0 unparsed and 0 probes; main has 31. 35 = 31 + 4, as Lead 23 ruled (#4964 comment 7429911086). `git diff 871b662a6^2 HEAD --name-only` lists 34 files, all of them this PR's own (R1.36 records, the FO-12b/c code, the migration, the schema and the tests it touched). `git diff origin/main HEAD --stat` also shows 6 qa files, but those are main's 4 newer commits (`git diff 871b662a6^2 origin/main`), not anything from the merge. Those commits share no file with this PR, and `git merge-tree origin/main HEAD` is clean.
+3. **Checked prefix (39a8a5d7b).** All four entries start "By design (awaiting the tech lead): accepted by Lead 23 on #4964, 5 Dec 07:36 IST: …". This is the same form as main's "ruled by Lead 28 on #3487" entries (`pf28-allow-list.json:27-28`). I ran the `REASON` regex (`check_pf28_inputs.ts:39`) in Python over every exception, and none is unreasoned. Each reason still names the suite that tests the route with a real key.
+
+## What I did not re-run
+I tried `npx tsx tests/check_pf28_inputs.ts` directly, outside `run-suites`, and it stopped on decorator transpilation (`platform/identity/service.ts:112`). That comes from how I invoked it, not from this diff. For check_pf28_inputs 51/51, typecheck (15 known), static-sweeps exit 0 and the seven suites, I rely on the builder's evidence on 871b662a6 / 39a8a5d7b.
+
+## Findings (round 6)
+17. **Nit** (stale record text): `product/qa/reviews/claude-runtime-fo12bc.pr-body.md:5`. The line now names `20261205020000_…` but still says "its own slot after main's newest 20261204060000". Main's newest is 20261204190000. Fix: change the reference to 20261204190000, here and in the PR description on GitHub.
+
+Nit 16 (round 5) is still deferred. Nothing in this diff touches it.
+
+## Journey score
+This diff changes no screen, route behaviour or wording: a folder rename, a merge with no PR-code conflict, and allow-list text. I did not re-run the journeys. Round 4's **10 of 10** (`journey-test-reviewer-2026-12-04.md`, "Round 4") still holds.
+
+**Verdict: Approve.** The content of the rename is unchanged and its slot passes. The merge lost nothing of main's and adds only this PR's files. The ceiling is 35 = 31 + 4, as ruled. No Important is open.
+
+Verdict: Approve 39a8a5d7b20f414229d3a925a6107e25621d5ef0

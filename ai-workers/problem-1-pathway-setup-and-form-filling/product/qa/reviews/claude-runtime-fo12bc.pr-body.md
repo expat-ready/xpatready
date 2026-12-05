@@ -2,7 +2,7 @@
 
 Title: runtime: R1.36 — FO-12b lead follow-up recipes + going cold, FO-12c Message many (migration: platform-automation)
 
-migration: `20261205020000_platform-automation__fo12c_bulk_send` (two new, empty tables `auto_bulk_send`, `auto_bulk_recipient` and three enums; additive; its own slot after main's newest 20261204060000).
+migration: `20261205020000_platform-automation__fo12c_bulk_send` (two new, empty tables `auto_bulk_send`, `auto_bulk_recipient` and three enums; additive; its own slot after main's newest 20261204190000).
 
 **What and why.** Item R1.36 ("Automatic follow-ups and Message many"), backlog rows FO-12b and FO-12c in one PR (plan move 2: they touch disjoint files; plan-even-108 lane 4). PF-20 (merged) gave the automation engine; nothing used it yet, and the front office had no way to send one message to many leads. This PR adds the four lead recipes on that engine with the going-cold mark (FO-12b) and Message many from the leads list (FO-12c). API only: the screens lane (PF-20s + FO-12s) stacks on it; the API contract below is the one to keep.
 
