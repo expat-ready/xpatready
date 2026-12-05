@@ -3,8 +3,9 @@
 // "Pay … by card" button (no amount field, no saved card), or, when the card is not offered, "Online payment is temporarily
 // unavailable" with the firm's offline details or contact line and never a card form. `/money/pay/:token/done` is Stripe's
 // return page: "Payment received — your receipt is on its way", the invoice "being confirmed" until Stripe's event marks it
-// paid (the redirect pays nothing, AG-6-17); it never asks for a new payment page. The link's token stays out of every
-// referrer (no-referrer, as FO-7c's door). Own plain frame: no staff menu and no staff session.
+// paid (the redirect pays nothing, AG-6-17); it never asks for a new payment page. The page's own calls send no referrer,
+// and once loaded it adds a no-referrer meta tag (the static server sends no Referrer-Policy header for this page; review
+// N1). Own plain frame: no staff menu and no staff session.
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
