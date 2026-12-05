@@ -41,6 +41,8 @@ migration: 20261205140000_shared__pf118_analytics (three new tables, one new pla
 
 **Fresh reviewer** (whole head 8c9c158fdc, REVIEW.md §6): Approve, 0 Important; F1 Nit fixed (the zone in three comments and this body reads America/Toronto); F2 Nit fixed (the comment says why every firm gets its bypass line: the count reads every firm's rows). Its two notes are the open Question 2 and qa's probe as the seed's only test.
 
+**After the label, checks and Copilot at 2e94308db9** (Lead 31: go, one commit): Copilot r4812122881 fixed: automatic messages sent counts `msg_outbox` rows sent in the month from an automatic step, not steps that only queued one (fail test: one sent, one queued, one failed count 1; the old count fails it, 44/1); `fast` utc-day: `nightly.ts` `dayOf` names why the UTC date is right (a `@db.Date` column); `check_prisma_schema`: the rule and Owner on the file's first line; `check_aud1a_insert_only`: the demo reset's firms are `samples/firms.json`'s, not the platform-only Demo firm (Sample); `check_b164_no_engine_keys`: `firms` and `users` join `NOT_KEYS` (PF-118's metric codes, as `firm` and `staff`). Runs: `check_pf118_snapshot.ts` 45/0, `check_b164_no_engine_keys.ts` 67/0, `check_prisma_schema.ts` 8/0, `check_aud1a_insert_only.ts` 42/0 (isolated copy :4606).
+
 **On the demo:** no screen yet (part 3 is the Business page). At :4400 the Integrations status page (PF-119) shows "Nightly Business numbers".
 
 **Cost:** US$0 (no model call). Live AI off.

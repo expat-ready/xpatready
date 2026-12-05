@@ -83,14 +83,14 @@ UNION ALL SELECT 'module.assessments_run', count(*)::int FROM fo_assessment x, t
 UNION ALL SELECT 'module.prospects_created', count(*)::int FROM fo_prospect x, t WHERE x.firm_id IN (SELECT id FROM f) AND x.created_at >= t.m0 AND x.created_at < t.now
 UNION ALL SELECT 'module.cases_opened', count(*)::int FROM runtime_case x, t WHERE x.firm_id IN (SELECT id FROM f) AND x.created_at >= t.m0 AND x.created_at < t.now
 UNION ALL SELECT 'module.documents_uploaded', count(*)::int FROM plat_file x, t WHERE x.firm_id IN (SELECT id FROM f) AND x.created_at >= t.m0 AND x.created_at < t.now
-UNION ALL SELECT 'module.automatic_messages_sent', count(*)::int FROM auto_step_run x, t WHERE x.firm_id IN (SELECT id FROM f)
-  AND x.state = 'SUCCESS' AND x.outbox_id IS NOT NULL AND x.done_at >= t.m0 AND x.done_at < t.now
+UNION ALL SELECT 'module.automatic_messages_sent', count(*)::int FROM msg_outbox o, t WHERE o.firm_id IN (SELECT id FROM f)
+  AND o.sent_at >= t.m0 AND o.sent_at < t.now AND EXISTS (SELECT 1 FROM auto_step_run x WHERE x.firm_id = o.firm_id AND x.outbox_id = o.id)
 UNION ALL SELECT 'usage.' || u.feature, count(DISTINCT u.firm_id)::int FROM platform_feature_usage u, t WHERE u.firm_id IN (SELECT id FROM f)
   AND u.day >= (t.now AT TIME ZONE t.zone)::date - 30 AND u.day < (t.now AT TIME ZONE t.zone)::date GROUP BY u.feature`;
 /** The run's cut-off (midnight in the business time zone starting the run's day) and the row's day (the day before). */
 const CUT = `SELECT date_trunc('day', $1::timestamptz AT TIME ZONE $2) AT TIME ZONE $2 AS cut, (date_trunc('day', $1::timestamptz AT TIME ZONE $2) - interval '1 day')::date::text AS day`;
 
-const dayOf = (at: Date) => at.toISOString().slice(0, 10);
+const dayOf = (at: Date) => at.toISOString().slice(0, 10);   // utc-day: a @db.Date column arrives as UTC midnight; its ISO date is the stored (Toronto) day
 
 export class NightlyNumbers {
   constructor(private readonly d: { db: Db; now: () => Date; waitMs?: number; sleep?: (ms: number) => Promise<void>;

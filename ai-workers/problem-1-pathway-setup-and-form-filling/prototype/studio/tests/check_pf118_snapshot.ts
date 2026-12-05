@@ -174,7 +174,17 @@ try {
   // Breaker round 2 R2-3: the 30 days are Toronto days. The 4 Nov row (cut-off 5 Nov 00:00 EST) reaches back to 6 Oct
   // 00:00 EDT (04:00Z), an hour more than 720 hours: a sign-in at 00:30 on 6 Oct counts, one at 23:30 on 5 Oct does not.
   staff(A, "r2-3-in", "2026-10-06T04:30:00Z"); staff(A, "r2-3-out", "2026-10-06T03:30:00Z");
+  // Copilot r4812122881: an automatic message counts once it is sent (msg_outbox.sent_at in the month), not when its step
+  // queued it: one sent, one still queued and one failed, each from a SUCCESS step, count 1.
+  const autoMsg = (state: string, sentAt: string | null, n: number) => sql(`begin; select set_config('app.firm_id', '${A}', true);
+    insert into msg_firm (firm_id) values ('${A}') on conflict do nothing;
+    insert into auto_recipe (id, firm_id, module, key, "on", updated_by) values ('00000000-0000-4000-8000-00000000a1${n}0', '${A}', 'sample', 'pf118.recipe${n}', true, 'seed:pf118');
+    insert into auto_run (id, firm_id, recipe_id, subject_kind, subject_id, channel, address, enrolled_by) values ('00000000-0000-4000-8000-00000000a1${n}1', '${A}', '00000000-0000-4000-8000-00000000a1${n}0', 'FO_PERSON', gen_random_uuid(), 'EMAIL', 'auto${n}@pf118.example', 'seed:pf118');
+    insert into msg_outbox (id, firm_id, channel, address, rendered_hash, class, state, created_at, updated_at, sent_at) values ('00000000-0000-4000-8000-00000000a1${n}2', '${A}', 'EMAIL', 'auto${n}@pf118.example', repeat('a', 64), 'TRANSACTIONAL', '${state}', '2026-11-03T15:00:00Z', now(), ${sentAt ? `'${sentAt}'` : "null"});
+    insert into auto_step_run (id, firm_id, run_id, position, due_at, state, outbox_id, done_at) values (gen_random_uuid(), '${A}', '00000000-0000-4000-8000-00000000a1${n}1', 1, '2026-11-03T15:00:00Z', 'SUCCESS', '00000000-0000-4000-8000-00000000a1${n}2', '2026-11-03T15:00:00Z'); commit`);
+  autoMsg("SENT", "2026-11-03T15:01:00Z", 1); autoMsg("QUEUED", null, 2); autoMsg("FAILED", null, 3);
   now = Date.parse("2026-11-05T08:17:00Z"); await nightly.run();
+  ok("PF-118 Copilot r4812122881 fail: automatic messages sent counts only messages sent (a queued or failed one from a SUCCESS step is not)", night("2026-11-04")["module.automatic_messages_sent"] === 1, night("2026-11-04"));
   ok("PF-118 breaker R2-3 fail: monthly active users counts 30 Toronto days across the clock change (00:30 on day 30 in, 23:30 the evening before out)", night("2026-11-04")["users.monthly_active"] === 1, night("2026-11-04"));
 
   // ------------------------------------------------------------------------------------------------ columns, money, walls
