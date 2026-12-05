@@ -1,0 +1,55 @@
+Title: runtime: R1.118 — PF-118 part 2: nightly Business numbers, usage events, status line; QA-871 Internal (Sample) plan (migration)
+
+migration: 20261205140000_shared__pf118_analytics (three new tables, one new plan row; additive)
+
+**What and why.** Item R1.118 (platform analytics), backlog row PF-118, part 2 (schema + runtime: the nightly snapshot and usage events), plus QA-871 (Gap, Major: main had no Internal ($0) plan, so no firm could be marked Demo), on the Lead's call (Lead 30, 5 Dec): seed one Internal (Sample) plan in this row's migration, with its rollback.
+
+**What changes**
+* **QA-871:** one plan `internal`, "Internal (Sample)", monthly and yearly 0, no Stripe price (so part 1's `platform_plan_is_free` reads it as Internal), seats 20, `active = false`: never offered at sign-up, never sent to Stripe's set-up, never a plan change's target (each reads active plans only). Labelled Sample (AGENTS rule 4). Its rollback removes it only while no subscription uses it.
+* **The nightly job** (`api/src/platform/analytics/nightly.ts`, PF-14's runner, queue `platform.analytics.nightly`, 02:17 UTC, a code constant): counts every number and writes one snapshot row per number per day, in one transaction. A night is tried three times (the first try and two retries, inside the job so the count is exact; the job never throws to pg-boss). After the third failure no row is written, the run table keeps the failure with its time and redacted words (PF-119's `redact`), and `latest()` keeps giving the last good night with its "numbers as of" time. A second run the same night writes nothing. Bypass use `job:platform.analytics.nightly` (declared in `analytics.bypass.ts`), each firm counted gets its `platform.bypass` line (PF-12b), counts only leave it.
+* **The numbers** (one definition each, SA-9-1a; month of the run's day, UTC): firms per status (Trial, Active, Payment hold, Security lock; SA-9-1); new and cancelled firms (SA-9-4); trials that ended and converted (SA-9-5a; the share is worked out on the page); monthly active users, a count (SA-9-7); assessments run, prospects created, cases opened, documents uploaded, automatic messages sent (SA-9-9); `usage.<feature>`: firms per feature in the last 30 days (SA-9-8). Demo firms are read from part 1's marker at run time and add nothing (SA-9-23). No money figure (SA-9-25): the database refuses any metric outside the list.
+* **Usage events** (`analytics/usage.ts`, `FeatureUsage.used(firm, feature)`): firm, feature, day; at most one row per firm, feature and day (SA-9-9a); written as the firm (PF-12's wall); a failure is logged and never stops the feature.
+* **Status line** (SA-9-13, SA9-X2): PF-119 part 1 is on main, so this part joins its checks: "Nightly Business numbers", Working after a good night, Not working with the last run's time and redacted error and "The numbers are from the last good night; the job runs again tonight" after a failed one (`analytics/status-check.ts`, one optional input in `integrations/adapters.ts`, read in `features/platform-integrations.ts`).
+* **Schema** (`platform-analytics.prisma`, its own file): `platform_analytics_snapshot` (day, metric, value, as_of; global, closed to a firm's session, insert-only for the app's roles), `platform_analytics_run` (global), `platform_feature_usage` (walled, insert-only). `rollback.sql` beside it.
+
+**Readings on main's data (named, not invented):** an active firm is status Active with a live (not ENDED) subscription (BR-1); a new firm is one whose first subscription began in the month (BR-3, reached Trial or Active); a cancelled firm is one whose subscription ended in the month and has no live one now (main keeps no separate cancellation record: the move to ENDED is it), so a firm that cancels and re-subscribes is active, never also cancelled; a converted trial is one whose trial end fell in the month and whose firm is now on an Active subscription; a module's count is its own table's rows created in the month (`fo_assessment`, `fo_prospect` (a lead is `fo_lead`, not counted), `runtime_case`, `plat_file`, an automation step that sent a message).
+
+**Plan** (as built): schema + migration (with QA-871's plan) → `analytics/` (bypass use, nightly, usage port, status check) → feature wiring → PF-119's line → `tests/check_pf118_snapshot.ts` → `MODULE.rows/PF-118.md`.
+
+**Done when** (BACKLOG PF-118 part 2 and the Lead's brief; `tests/check_pf118_snapshot.ts`, each line a pass and a fail):
+* each number counts its seeded case (Trial, Active, Payment hold, Security lock; new and cancelled this month; trials ending converted and not; staff signed in 29 and 31 days ago);
+* the definitions: an Active firm with a cancelled subscription is not active; a firm that reached Trial this month is new; one that cancelled and re-subscribed is never both cancelled and active;
+* a demo firm adds nothing; clearing its marker counts it on the next run;
+* one row per number per day; a failing run is retried twice; after the third failure no row, the last good night with its "numbers as of", the failure in the run table, redacted; the status line Not working, then Working after the next good night;
+* the snapshot's columns are a fixed list with no personal data; one usage event per firm, feature and day, Usage ranked; no money amount;
+* QA-871: the Internal (Sample) plan exists, $0, no Stripe price, not offered; `tests/qa/qa_r118_demo_marker_probe.ts` passes its last line (see Question 1);
+* `check_pf118_demo_marker.ts`, `check_pf118_snapshot.ts` and qa's probe pass twice on fresh isolated copies; stop after 3 tries on any one step.
+
+**Mutation:** removing the demo filter from the count query fails "the demo firm adds nothing"; dropping the third try fails "two failed tries then a good one".
+
+**Checks:** `check_pf118_snapshot.ts` 33/0 · `check_bypass_uses.ts` 52/0 · migration slots PASS (more below as they run).
+
+**On the demo:** no screen yet (part 3 is the Business page). At :4400 the Integrations status page (PF-119) shows "Nightly Business numbers".
+
+**Cost:** US$0 (no model call). Live AI off.
+
+Duplicate check: searched BACKLOG*.md, history/BACKLOG-done-*.md, open PRs and origin branches (none names PF-118 part 2 or QA-871; the Lead's check 19:2x IST), main's `api/src/platform/` and `prisma/schema/` (no snapshot, no usage event), qa/BUGS.md (QA-871, this fix). None found.
+
+Docs read: none (no new library API)
+
+Card: `platform/MODULE.rows/PF-118.md` adds part 2's tables, entry points and test. No frozen line is touched.
+
+No `Completes:` line: R1.118 still needs part 3 (the Business and Usage screens, the CSV).
+
+**Questions** (for the tech lead):
+1. **QA-871: the plan alone does not make qa's probe pass.** The probe's last line needs a firm already on an Internal plan; both Sample firms (Team, Solo) are seeded on paid plans by `seed-sample-firms.ts`, and nothing a person can do puts a firm on an inactive plan (plan change and sign-up read active plans only). Options: (a) a third Sample firm "Demo firm (Sample)" in `samples/firms.json` on the Internal plan (21 readers of that file; e.g. `check_pf25_web_address.ts` lists exactly the two firms); (b) the seed puts one extra platform-only Sample firm on it; (c) our console's plan change may put a firm on the Internal plan (a new capability, a permission question). Recommendation: (b), smallest blast radius, labelled Sample. Until you answer, QA-871 stays Open in qa/BUGS.md.
+2. **Plan-gated features:** main's plans gate limits only (seats, cases, storage); no feature is plan-gated yet, so no entry point calls `FeatureUsage.used`. Recommendation: wire it when PF-17's feature list lands, or name the features now (e.g. the five SA-9-9 modules) and I wire one line each.
+
+**Explainer**
+What changed: the platform counts its business numbers every night (firms by status, new and cancelled firms, trial conversion, monthly active users, module counts, feature use), leaving demo firms out, keeping the last good night if a night fails, and showing a failed night on the Integrations status page. A free, unsold Internal (Sample) plan now exists for demo firms.
+Why: SA-9-21, SA-9-23, SA-9-13; QA-871.
+What could break: nothing existing: three new tables and a new plan that no one is offered; the status page gains one line.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_01Ln6TiThRT3Q3WM4mEChZ1k
