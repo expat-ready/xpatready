@@ -13,3 +13,12 @@ origin/main merged at afedda4271 (clean); migration re-stamped 20261205070000 �
 Reviewer: Approve 61b5e087c821435ce944fc27034de793ebc898a1
 
 Lead: mark ready (then the label; the lane does not ready, label or merge, P-911). The PR body on GitHub still has the old "Stacked on #4932" paragraph: replace it from screens/AS-2c/pr-body.md.
+
+## CI fix after ready (16:52Z, `fast` red on 3008530755)
+LR-138's utc-day check, added on main after AS-2c was written, flagged share.ts: the client copy printed its days ("Assessed on", "Reviewed … on", "Copy made on") as UTC days. Fixed at b00b9e6724: the firm's TIME_ZONE setting with localDate, as the firm and person exports do. New case DW12 (UTC+14 and UTC−11) checks it; mutated back to the UTC day it fails 2, restored 30/30. On b00b9e6724: utc-day-check ok; check_as2c_client_copy 30/30, pf11 71/71, pf21d 84/84; j_107 23/23 on a fresh isolated copy (`runtime_as2cz` :4482); typecheck no new errors; eslint clean.
+Diff-only review of `3008530755..b00b9e6724` (Opus, screens/AS-2c/review-r4-utc-day.md): Approve, 0 Important, 1 Nit (DW12 could also assert "Assessed on" and "Reviewed on" in the zone: optional, left for AS-2cs). This push came after the merge round, so it is a further review round: the Lead's `Lead allows round 3:` line (or a ruling that a CI-red fix round counts as the brief's) goes with the gate line.
+
+### Gate line (post as is; replaces the earlier one on 61b5e087c8)
+Reviewer: Approve b00b9e672418331b5fc9ed0733b35d4f85a1f0e6
+
+Commits after b00b9e6724 are records only (this file, review-r4-utc-day.md, the PR body). Copilot's two medium findings (comment 7441661479) still wait on the Lead: fix in this PR (recommended) or carry them to AS-2cs.
