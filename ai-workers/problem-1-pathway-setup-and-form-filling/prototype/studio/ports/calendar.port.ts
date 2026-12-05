@@ -22,7 +22,7 @@ export const CalendarHealth = z.enum(["CONNECTED", "DEGRADED", "FAILED"]);
 export type CalendarHealth = z.infer<typeof CalendarHealth>;
 
 const Uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, "a uuid").transform((s) => s.toLowerCase());
-/** An id or scope a provider gives (the migration's fo_calendar_id_ok): printable ASCII, no white space, 1-1,024. */
+/** An id or scope a provider gives (the migration's fo_booking_calendar_id_ok): printable ASCII, no white space, 1-1,024. */
 export const CalendarId = z.string().regex(/^[!-~]{1,1024}$/, "a provider id: printable characters, no spaces");
 const Instant = z.iso.datetime({ offset: true });
 /** One line of text, not blank: no control character, so nothing reads as a new line or field. */
