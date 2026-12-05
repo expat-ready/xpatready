@@ -85,6 +85,7 @@ test("S3 fail: secretsmanager:* on *, an extra ARN, a missing ARN, NotResource, 
     ["may not read xr/staging/PLATFORM_FILES_LINK_KEY", (r) => { const st = r.roles.execution[0]!; st.Resource = (st.Resource as string[]).filter((a) => !a.includes("FILES_LINK")); }],
     ["NotResource", (r) => r.roles.execution.push({ Effect: "Allow", Action: "secretsmanager:Get*", NotResource: ARN("x") })],
     ["task role", (r) => r.roles.task.push({ Effect: "Allow", Action: "*", Resource: ARN("PLATFORM_STRIPE_SECRET_KEY") })],
+    ["task role", (r) => r.roles.task.push({ Effect: "Allow", Action: "secretsmanager:BatchGetSecretValue", Resource: "*" })],
   ];
   for (const [word, plant] of cases) { const { r, values } = world(); passes(s3(r)); plant(r); fails(s3(r), "S3", word, values); }
   const { r } = world(); r.roles.execution[0]!.Resource = (r.roles.execution[0]!.Resource as string[]).map((a) => a.replace(/-Ab12Cd$/, "-??????")); passes(s3(r)); // CDK's imported form

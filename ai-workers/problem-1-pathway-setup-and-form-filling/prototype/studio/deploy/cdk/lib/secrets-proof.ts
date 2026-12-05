@@ -112,7 +112,7 @@ export function s2(r: Readings): string[] {
 }
 
 const glob = (pattern: string, s: string) => new RegExp(`^${pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".")}$`, "i").test(s);
-const readsSecrets = (st: Statement) => st.Effect === "Allow" && (st.NotAction !== undefined || arr(st.Action).some((a) => typeof a === "string" && glob(a, "secretsmanager:GetSecretValue")));
+const readsSecrets = (st: Statement) => st.Effect === "Allow" && (st.NotAction !== undefined || arr(st.Action).some((a) => typeof a === "string" && ["secretsmanager:GetSecretValue", "secretsmanager:BatchGetSecretValue"].some((w) => glob(a, w))));
 /** S3: the execution role may read exactly the secrets the task references (by ARN, or the ARN's `-??????` form), and
  *  the task role none; NotAction, NotResource or a wildcard beyond the six-character suffix counts as too wide. */
 export function s3(r: Readings): string[] {
@@ -145,8 +145,8 @@ export function s4(r: Readings, values: SecretValue[]): string[] {
     for (const x of hits(h.created_by ?? "", ns)) fails.push(`the image's history step ${i + 1} holds the value of ${x}`);
   }
   for (const l of r.image.layers) {
-    const b = Buffer.from(l.bytes), text = (b[0] === 0x1f && b[1] === 0x8b ? gunzipSync(b) : b).toString("latin1");
-    for (const h of hits(text, ns)) fails.push(`layer ${l.digest} holds the value of ${h}`);
+    const b = Buffer.from(l.bytes), raw = b[0] === 0x1f && b[1] === 0x8b ? gunzipSync(b) : b; // searched as bytes: a layer can pass V8's string limit
+    for (const h of new Set(ns.filter((n) => raw.includes(n.text)).map((n) => n.name))) fails.push(`layer ${l.digest} holds the value of ${h}`);
   }
   return pass("S4", `image ${r.image.digest}: ${r.image.layers.length} layers, its Env and history hold no secret value`, fails);
 }
