@@ -147,7 +147,8 @@ export class CaseDeadlines {
         // CS-W3 part 4: each event is handled in its own case's firm (the database's narrow lookup, as the form-copy
         // queue's), never with no firm (the walls would read no case) nor on the sweep's bypass; a case with no firm is skipped.
         const firm = await this.firmOfCase((e.payload as { caseId?: unknown } | null)?.caseId);
-        if (firm) await withFirm(firm, async () => {
+        if (!firm) logPort.warn("case_deadlines_event_no_firm", { type: e.type, seq: String(e.seq) });   // review r1 N4: never silent
+        else await withFirm(firm, async () => {
           if (e.type === EVENT.CASE_CLOSED) await this.onCaseClosed(e.payload as CaseClosedPayload);
           else if (e.type === EVENT.CASE_REOPENED) await this.onCaseReopened(e.payload as CaseReopenedPayload);
           else if (e.type === EVENT.CASE_MILESTONE_RECORDED) await this.onMilestoneRecorded(e.payload as CaseMilestonePayload);

@@ -1,8 +1,8 @@
-// PF-121 part 1 (R1.121; AG-16-32, AG-16-29, AG-16-37): the firm's two switches (Escalation, At-risk marks), the list of
-// at-risk cases (refused while At-risk marks is off) and the at-risk sweep on PF-14's runner (api/src/case-deadlines/
-// at-risk.ts). The switches sit behind PF-4's guard (a staff session): anyone of the firm reads them, Owner and Admin
-// change them (agent/firm-capability:manage); the firm is always the session's, never the request's. The sweep needs no
-// other port, so it registers when the app starts. The clock is the system's (P-607).
+// PF-121 part 1 (R1.121; AG-16-32, AG-16-29, AG-16-37): the firm's two switches (Escalation, At-risk marks) and the list of
+// at-risk cases (refused while At-risk marks is off). The switches sit behind PF-4's guard (a staff session): anyone of the
+// firm reads them, Owner and Admin change them (agent/firm-capability:manage); the firm is always the session's, never the
+// request's. The at-risk sweep (api/src/case-deadlines/at-risk.ts) registers at start in features/case-at-risk-jobs.ts
+// (CS-W3 part 4).
 import { Body, Controller, Get, Inject, Injectable, Param, Put, Req } from "@nestjs/common";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
