@@ -7,7 +7,7 @@
 // clock in this tab re-reads the policy.
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Button, Field, Input, Select } from "@/components/ui/controls";
+import { Button, Field, Input } from "@/components/ui/controls";
 import { systemApi, SystemApiError, useSystemToken } from "./session";
 import { StepUpCancelled, type useStepUp } from "./confirm-its-you";
 import { rereadSession } from "./session-watch";
@@ -20,7 +20,7 @@ export function AutoLogoutForm({ s, run, reload, said }: { s: Setting; run: Retu
   const token = useSystemToken();
   // Part 1's session read says whether this deployment may turn auto-logout off (offAllowed: never in production).
   const sq = useQuery({ queryKey: ["sys", "session", "read", token], enabled: !!token, retry: false, queryFn: async () => SessionRead.parse(await systemApi("/session", { background: true })) });
-  const offAllowed = sq.data?.offAllowed ?? false;
+  const offAllowed = sq.data?.offAllowed ?? false;   // Save waits for the answer (review nit); a failed read keeps the mode hidden and sends ENFORCED, the safe one
   const [draft, setDraft] = React.useState<Draft>(() => draftOf(s.value));
   const [based, setBased] = React.useState<number | null>(null), [stale, setStale] = React.useState(false);
   const [errors, setErrors] = React.useState<Errors>({}), [busy, setBusy] = React.useState(false);
@@ -70,12 +70,15 @@ export function AutoLogoutForm({ s, run, reload, said }: { s: Setting; run: Retu
         <Input inputMode="numeric" value={draft.idle} onChange={(e) => set("idle", e.target.value)} className="max-w-32" data-field="idle" /></Field>
       <Field label={C.absolute} hint={<>{C.absoluteHint}{Number.isInteger(absMinutes) && absMinutes > 0 ? <span data-absolute-span> That is {spanWords(absMinutes)}.</span> : null}</>} error={errors.absolute}>
         <Input inputMode="numeric" value={draft.absolute} onChange={(e) => set("absolute", e.target.value)} className="max-w-32" data-field="absolute" /></Field>
-      {offAllowed ? <Field label={C.mode} error={errors.mode}>
-        <Select value={draft.mode} onChange={(e) => set("mode", e.target.value)} className="max-w-md" data-field="mode">
-          <option value="ENFORCED">{C.enforced}</option><option value="DISABLED">{C.off}</option></Select></Field> : null}
+      {offAllowed ? <fieldset className="flex flex-col gap-1.5" data-field="mode" aria-describedby={errors.mode ? "al-mode-error" : undefined}>
+        <legend className="mb-1 text-xs font-medium text-text">{C.mode}</legend>
+        {(["ENFORCED", "DISABLED"] as const).map((m) => <label key={m} className="flex items-center gap-2 text-sm">
+          <input type="radio" name="auto-logout-mode" value={m} checked={draft.mode === m} onChange={() => set("mode", m)} data-mode={m} />{m === "ENFORCED" ? C.enforced : C.off}</label>)}
+        {errors.mode ? <p id="al-mode-error" role="alert" className="text-xs text-text-danger">{errors.mode}</p> : null}
+      </fieldset> : null}
       <Field label={S.reason} hint={S.reasonHint} error={errors.reason}>
         <Input value={draft.reason} onChange={(e) => set("reason", e.target.value)} data-field="reason" /></Field>
-      {stale ? <div className="flex flex-col gap-2 rounded-lg border border-warn/50 bg-warn/10 p-3 text-sm" data-stale>
+      {stale && based !== null && (s.version ?? 0) > based ? <div className="flex flex-col gap-2 rounded-lg border border-warn/50 bg-warn/10 p-3 text-sm" data-stale>
         <p className="font-medium">{S.theirs(s.version ?? 0)} <span data-theirs>{valueWords(s.key, s.value)}</span></p>
         <p className="text-xs text-text-muted">{S.staleHow}</p>
         <Button type="button" variant="outline" size="sm" className="self-start max-sm:min-h-11" onClick={loadTheirs} data-load-theirs>{S.loadTheirs}</Button>
@@ -83,7 +86,7 @@ export function AutoLogoutForm({ s, run, reload, said }: { s: Setting; run: Retu
       {errors.other ? <div className="flex flex-wrap items-center gap-2"><p role="alert" className="text-sm text-text-danger" data-save-error>{errors.other}</p>
         {errors.retry ? <Button type="submit" variant="outline" size="sm" busy={busy} data-retry>Retry</Button> : null}</div> : null}
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" busy={busy} className="max-sm:min-h-11" data-save>{S.save}</Button>
+        <Button type="submit" busy={busy || sq.isPending} className="max-sm:min-h-11" data-save>{S.save}</Button>
         {edited ? <span className="text-sm text-text-warn" data-not-saved>{S.notSaved}</span> : null}
       </div>
     </form>

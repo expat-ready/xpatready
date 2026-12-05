@@ -226,14 +226,16 @@ try {
   await f("idle").fill("50");
   await api(tOwner, `/system/platform-settings/${AUTO}`, "PUT", { value: { idleMinutes: 55, absoluteMinutes: 720, mode: "ENFORCED" }, expectedVersion: v0 + 1, reason: "Sample: someone else" });
   await form.locator("[data-save]").click();
-  await form.locator("[data-stale]").waitFor({ timeout: 10_000 });
+  // Review I1: their version shows only once the reload has it (never the old cached value labelled as theirs).
+  const theirs = await p2.waitForFunction(() => document.querySelector("[data-auto-logout-form] [data-theirs]")?.textContent ?? "", undefined, { timeout: 10_000 }).then((h) => h.jsonValue());
   ok("PF-116 F fail (stale): a save on an older version is refused; their version is shown beside the typed one, nothing written by the page",
-    (await form.locator("[data-theirs]").innerText().catch(() => "")).includes("55 min idle") && (await f("idle").inputValue()) === "50" && (await setting()).version === v0 + 2);
+    theirs.includes("55 min idle") && (await f("idle").inputValue()) === "50" && (await setting()).version === v0 + 2);
   await form.locator("[data-load-theirs]").click();
   // Step-up: the first save answered with the server's own 401 STEP_UP_REQUIRED words; the sign-in again and the save after it are real.
   let stepOnce = true;
   await p2.route(`**/api/system/platform-settings/${AUTO}`, async (r) => { if (stepOnce && r.request().method() === "PUT") { stepOnce = false; await r.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ title: "Sign in again", code: "STEP_UP_REQUIRED", detail: "This change needs a sign-in in the last 5 minutes. Sign in again." }) }); } else await r.continue(); });
   await f("idle").fill("60"); await f("reason").fill("Sample: back to go-live");
+  ok("PF-116 F pass (concept §9): the mode is two radios, Enforced chosen", (await form.locator('[data-mode="ENFORCED"]').isChecked()) && (await form.locator('[data-mode="DISABLED"]').count()) === 1);
   await form.locator("[data-save]").click();
   const step = p2.locator("[data-sign-in-again]");
   await step.waitFor({ timeout: 10_000 });

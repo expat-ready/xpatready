@@ -22,10 +22,12 @@ type Warn = { endsAt: number; idleMinutes: number };
 type MaxNotice = { at: string; absoluteMinutes: number; urgent: boolean };
 /** The last ping, kept across pages (every console page mounts its own frame: round 3 challenge m2). */
 let lastPing = 0;
+/** The 12-hour end already acknowledged with "I understand" (kept across pages: review nit 2). */
+let ackedEnd: string | null = null;
 type Clock = { read: () => void; stayed: () => void };
 
 export function SessionWatch() {
-  const [warn, setWarn] = React.useState<Warn | null>(null), [notice, setNotice] = React.useState<MaxNotice | null>(null), [acked, setAcked] = React.useState(false);
+  const [warn, setWarn] = React.useState<Warn | null>(null), [notice, setNotice] = React.useState<MaxNotice | null>(null), [, setAcked] = React.useState(0);
   const clock = React.useRef<Clock | null>(null), warned = React.useRef(false);
   React.useEffect(() => { warned.current = warn !== null; }, [warn]);
 
@@ -82,7 +84,7 @@ export function SessionWatch() {
   return <>
     {notice ? <MaxNoticeBand at={notice.at} absoluteMinutes={notice.absoluteMinutes} /> : null}
     {warn ? <Warning warn={warn} onStayed={() => clock.current?.stayed()} />
-      : notice?.urgent && !acked ? <MaxEndDialog at={notice.at} absoluteMinutes={notice.absoluteMinutes} onOk={() => setAcked(true)} /> : null}
+      : notice?.urgent && ackedEnd !== notice.at.slice(0, 16) ? <MaxEndDialog at={notice.at} absoluteMinutes={notice.absoluteMinutes} onOk={() => { ackedEnd = notice.at.slice(0, 16); setAcked((n) => n + 1); }} /> : null}
   </>;
 }
 
