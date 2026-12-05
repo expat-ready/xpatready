@@ -24,3 +24,14 @@ I then removed the worktree. Nothing was committed, and no tracked screenshot in
 3. **Nit. Needless wait.** `j_57.ts:224`. The new `[data-pay-declined]` wait runs even when `declined` is false. In default mode (no rail) that adds 15 s to every run for a step that has already failed. Fix: run the wait only when `declined` is true.
 
 Reviewer: Changes 0b038c5881
+
+## Round 2 (diff only: `git diff 0b038c5881..ec06ff97a1 -- …/tests/journeys/j_57.ts`)
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+- **Round-1 finding 1 (Important, test proves less than its label): fixed, root cause.** The new check is `processorWords` (j_57.ts:228-229). It requires `words !== DECLINED`; in fake mode `words === FAKE_DECLINE.message`; in Stripe mode `/declined/i`; and `trailWords === words`. `trailWords` is the latest `payment.card_failed` audit line's `detail->>'words'` for the invoice, and `audit_event` has both `at` and `detail` (prisma/schema/audit.prisma:24,30). Both W6 reason steps now require it, the page step included, so the page, the door and the trail all have to carry the processor's words. The test copies the two constants and cites their source. I checked them against main: `DECLINED` = "The card was declined." (card/failures.ts:8) and `FAKE_DECLINE.message` = "Your card was declined." (card/rail.ts:109). They match. The builder's mutation (fake message set to the fallback, both W6 reason steps red, 22/26) shows the check now fails on the fallback. I did not re-run for round 2. In round 1 I saw the door give "Your card was declined." on the fake rail, which is the value the new check expects.
+- **Round-1 finding 2 (Nit):** fixed. `STAND` is appended to W3 "card offered" and W1 "Getting paid" in fake mode only (j_57.ts:136, :168).
+- **Round-1 finding 3 (Nit):** fixed. The `[data-pay-declined]` wait now runs only when `declined` is true (j_57.ts:233).
+- **Stripe path:** nothing new. `STAND` is empty there, and the new check keeps `/declined/i` and adds the trail match and the not-the-fallback rule.
+
+Reviewer: Approve ec06ff97a199c657277c962edddaf93bc1d7489d
