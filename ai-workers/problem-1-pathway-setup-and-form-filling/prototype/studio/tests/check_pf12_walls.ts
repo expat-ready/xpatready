@@ -66,6 +66,10 @@ const FIRM_ID_ELSEWHERE: Record<string, string> = {
   // CS-D1 part 1 (R1.64): the firm column on case_document, backfilled from the person's case and required; its files are
   // read through FilesPort under that firm (documents/store.ts); walled with the case side (CS-W4)
   case_document: "case side (CS-D1 part 1; CS-W4)",
+  // CS-W2 part answers (R1.3): the firm column on the eight tables of answers.prisma; walled with the case side (CS-W4)
+  answer_snapshot: "case side (CS-W2 answers; CS-W4)", form_instance: "case side (CS-W2 answers; CS-W4)", entered_section: "case side (CS-W2 answers; CS-W4)",
+  validated_copy: "case side (CS-W2 answers; CS-W4)", answer_subject: "case side (CS-W2 answers; CS-W4)",
+  client_canonical_answer: "case side (CS-W2 answers; CS-W4)", client_fact_record: "case side (CS-W2 answers; CS-W4)", client_group_answer: "case side (CS-W2 answers; CS-W4)",
   case_at_risk: "case side: a case's at-risk marks (PF-121 part 1); the firm is checked on insert by its trigger; walled with the case side (CS-W4)",
 };
 const elsewhere = (t: string) => Object.hasOwn(FIRM_ID_ELSEWHERE, t);   // never a prototype name (break m1)
