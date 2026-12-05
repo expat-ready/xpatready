@@ -29,6 +29,8 @@ import { TemplatePage, TemplatesPage } from "./messages/templates/templates-page
 import { ImportsPage } from "./import/imports-page";
 import { ImportPage, NewImportPage } from "./import/import-flow";
 import { CustomFieldsPage } from "./custom-fields/settings-page";
+import { AutomaticMessagesPage } from "./automation/automatic-messages-page";
+import { AutomationTimingsPage } from "./automation/timings-page";
 
 export const routes: ModuleRoute[] = [
   { path: "/sign-in/callback", element: <CallbackPage /> },
@@ -58,6 +60,8 @@ export const routes: ModuleRoute[] = [
   { path: "/account/notifications", element: <NotificationsPage /> },   // PF-18s part 3: My account → Notifications (everyone's own)
   { path: "/account/notifications/all", element: <AllNotificationsPage /> },   // PF-18ns: My account → Notifications → All
   { path: "/platform/activity-log", element: <ActivityLogPage /> },   // AUD-4s: the firm's Activity log (agent/audit:read)
+  { path: "/platform/automatic-messages", element: <AutomaticMessagesPage /> },   // PF-20s (R1.36): Automatic messages (agent/template:configure)
+  { path: "/platform/advanced/timings", element: <AutomationTimingsPage /> },   // PF-20s: Advanced › Timings (AG-16-51)
   { path: "/platform/templates", element: <TemplatesPage /> },   // PF-19s (R1.46): Templates (agent/template:list)
   { path: "/platform/templates/:key", element: <TemplatePage /> },   // PF-19s: one template's editor and preview
   { path: "/platform/import", element: <ImportsPage /> },   // PF-10s (R1.35): Import (agent/import:view-report)
