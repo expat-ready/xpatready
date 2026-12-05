@@ -134,3 +134,27 @@ which CodeQL alert 165 flagged ("Incomplete multi-character sanitization"), and 
   functions.
 
 Reviewer: Approve ac142c6a78272b185d56dade256fb7c303622dc8
+
+## Round 2c (diff-only, types): `ac142c6a..68e2787f88eca2d45cbcfe62e0f1aba06d4df3d5`
+
+The code in this diff is a pure rename: `release-one-menu.tsx` becomes `.ts` (similarity 100 %), and three references
+follow it:
+* the test import in `check_bk384_names_browser.ts:21`;
+* the read path and header comment in `check_demo_link.ts:2,33`;
+* `MODULE.rows/DEMO-LINK.md`.
+
+The other files in the diff are records only. This fixes the root cause of the failed `types` check: the api project's tsc
+compiled a `.tsx` file without `--jsx` (TS6142). With TS6142 gone, the two TS7006 errors on `l` should go with it.
+
+**0 Important, 0 Nit, 0 Pre-existing.**
+* **No JSX left.** `git show 68e2787:…/release-one-menu.ts` has no JSX and no React.
+* **No stale reference in code.** `git grep "release-one-menu\.tsx" 68e2787` under `prototype/`, `.github/` and `.claude/`
+  finds nothing. The only hits are records: this review, the journey report, the PR body and history.
+* **Nothing imported it by its extension.** `modules/platform/frame.tsx:13` imports `./home/release-one-menu` without an
+  extension, so it resolves to the `.ts` file.
+* **My own runs on 68e2787** (read-only, no checkout):
+  * `product/tools/typecheck.mjs`: "PASS no new type errors (15 known, 0 fixed)", with tsc web 0 errors.
+  * `check_demo_link.ts`: 10/10.
+* I did not rerun the browser check. The rename does not change its behaviour, and the builder reports 33/33.
+
+Reviewer: Approve 68e2787f88eca2d45cbcfe62e0f1aba06d4df3d5
