@@ -19,6 +19,8 @@ export type { Area, Crumb, Where } from "./where";
  *  Content", "ExpatReady · Cases", "ExpatReady · Console"). The proof-of-concept's own names are internal only. */
 export const APP_NAME = "ExpatReady";
 export const appName = (area: string) => `${APP_NAME} · ${area}`;
+/** The browser tab: "<page> · ExpatReady · <area>", or the app's name alone on the area's own first page ("ExpatReady · Cases"). */
+export const tabName = (page: string, area: string) => (page === area ? appName(area) : `${page} · ${appName(area)}`);
 
 /** BK-3 PR 2: leaving the case area as the Studio person ("Content →", a case's release pill). The case area acts
  *  as the case officer whenever its person is not one of the case people, so without this it switched straight back
@@ -100,7 +102,7 @@ export function Frame({ area, title, subtitle, home, badge, controls, band, menu
   // BK-384: the case area names the browser tab as the Studio does ("<page> · ExpatReady · Cases"); only the shown
   // workspace tab names it (PF-31). Other areas name it themselves (App.tsx, the console's frame, the public pages).
   const shown = useTabActive();
-  React.useEffect(() => { if (area === "cases" && shown) document.title = `${page} · ${appName(title)}`; }, [area, shown, page, title]);
+  React.useEffect(() => { if (area === "cases" && shown) document.title = tabName(page, title); }, [area, shown, page, title]);
   // Below 375 px (Tailwind 4 `max-[375px]`: width < 375) the brand mark stands in for the wordmark (PF-18ns round 5, Lead 16
   // on #3302; the wordmark with Find, the bell, "?" and Sign out needs 365 px): from 320 px the top bar's
   // controls (Find, the bell, "?", Sign out) stay whole and full size; the brand gives way, never a control or its target.

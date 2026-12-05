@@ -1,7 +1,8 @@
 // BK-384 (UX-N1, P-926 "ExpatReady everywhere"; EXPERIENCE §1, PRODUCT §4): the app's name on screen, walked in a browser
 // on an isolated copy (never :4400), with a pass and a fail each:
 //   N1  Content, Cases and Console: the header shows the ExpatReady logo with the area's name beside it, the header names
-//       itself "ExpatReady · <area>", and the browser tab ends "ExpatReady · <area>" (the page's own name first, QA-80);
+//       itself "ExpatReady · <area>", and the browser tab ends "ExpatReady · <area>" (the page's own name first, QA-80;
+//       on the area's own first page, "Cases", the tab is "ExpatReady · Cases", not "Cases · ExpatReady · Cases");
 //   N2  no page walked here shows "Product Studio", "Pathway Configurator" or "Release 1 screens" (sign-in page too);
 //   N3  the staff Home has no "Release 1 screens" box, and its left menu reaches every Release 1 screen the box listed
 //       (each link clicked: it lands on its own address, never "page not found"); fail: signed out, no Work menu shows.
@@ -56,7 +57,7 @@ const tab = async (init: { actor?: string; staff?: string; system?: string } = {
 const allWords = async (p: Page) => `${await p.title()}\n${await p.locator("body").innerText()}\n${(await p.locator("[title], [aria-label], img[alt]").evaluateAll((els) => els.map((e) => `${e.getAttribute("title") ?? ""} ${e.getAttribute("aria-label") ?? ""} ${e.getAttribute("alt") ?? ""}`))).join("\n")}`;
 const header = async (p: Page) => ({
   area: (await p.locator("header [data-area-name]").innerText()).trim(),
-  named: await p.locator("header").getAttribute("data-app-name"),
+  named: await p.locator("header[data-app-name]").getAttribute("data-app-name"),
   logo: await p.locator("header img:visible").first().getAttribute("alt"),
 });
 
@@ -74,8 +75,8 @@ try {
     ok(`BK-384 N1 pass (${a.area}): the header shows the ExpatReady logo with "${a.area}" beside it, and names itself "ExpatReady · ${a.area}"`,
       h.logo === "ExpatReady" && h.area === a.area && h.named === `ExpatReady · ${a.area}`, h);
     ok(`BK-384 N1 pass (${a.area}): the browser tab reads "<page> · ExpatReady · ${a.area}"`,
-      title.endsWith(` · ExpatReady · ${a.area}`) && (!a.page || title === `${a.page} · ExpatReady · ${a.area}`), title);
-    ok(`BK-384 N1 fail (${a.area}): the old names are not in the header or the tab`, !OLD.test(`${title} ${await p.locator("header").innerText()}`), title);
+      (a.page ? title === `${a.page} · ExpatReady · ${a.area}` : title === `ExpatReady · ${a.area}`), title);
+    ok(`BK-384 N1 fail (${a.area}): the old names are not in the header or the tab`, !OLD.test(`${title} ${await p.locator("header[data-app-name]").innerText()}`), title);
     const words = await allWords(p);
     ok(`BK-384 N2 (${a.area}): the page shows no "Product Studio", "Pathway Configurator" or "Release 1 screens"`, !OLD.test(words), words.match(OLD)?.[0]);
     await p.screenshot({ path: join(SHOTS, `bk384-${a.area.toLowerCase()}@1440.png`) });

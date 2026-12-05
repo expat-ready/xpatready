@@ -6,7 +6,7 @@
 // has no server session to end).
 import * as React from "react";
 import { NavLink } from "react-router-dom";
-import { appName, Frame, useWhere, type Crumb } from "@/components/frame";
+import { Frame, tabName, useWhere, type Crumb } from "@/components/frame";
 import { Button, Field, Input, Notice } from "@/components/ui/controls";
 import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
@@ -98,7 +98,7 @@ export function SystemFrame({ crumbs = [], children }: { crumbs?: Crumb[]; child
   const token = useSystemToken(), end = useSystemSessionEnd(), me = useSystemMe();
   const who = token ? me.data : undefined;
   const page = crumbs.length ? crumbs[crumbs.length - 1].label : "Console";
-  React.useEffect(() => { const was = document.title; document.title = `${page} · ${appName("Console")}`; return () => { document.title = was; }; }, [page]);
+  React.useEffect(() => { const was = document.title; document.title = tabName(page, "Console"); return () => { document.title = was; }; }, [page]);
   const mine = who ? allowed(who).flatMap((g) => g.sections) : [];
   return (
     <Frame area="outside" title="Console" home="/system/firms"
