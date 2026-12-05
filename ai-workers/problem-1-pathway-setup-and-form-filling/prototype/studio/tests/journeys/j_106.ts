@@ -17,7 +17,8 @@
 //   W3 (a missing answer says what is needed): the same assessment with an answer left out names the missing fact, and
 //       its score line reads "missing" (points null, shown "—"), never an earned 0. FAILS today: AS-1s, AS-1c.
 //   W4 (on the lead, by the firm's staff): a lead's Assessment routes list the assessable programs and run it (FO-15a,
-//       FO-15b; the panel FO-15s). FAILS today.
+//       FO-15b; the panel FO-15s). FO-15a/b merged (#4874, #4932): the routes answer, with nothing to list until AS-1c's
+//       cited release (5 Dec). FAILS today.
 //   W5 (on the case): the case's assessment stores and returns the scores (CS-106c). FAILS today.
 // Score values are never written here: every number comes from the release's cited grids (AGENTS rule 4, P-170); this
 // walk asserts the shape and the citations, not points it would have to invent.
@@ -108,7 +109,7 @@ try {
   ok("setup: the firm's Owner adds a lead (Client A)", lead.status === 201 && !!person, { status: lead.status, person });
   const assessable = await j("GET", `/api/front-office/people/${person}/assessment/assessable`, undefined, auth);
   const tables = sql(`select coalesce(string_agg(table_name, ','), '') from information_schema.tables where table_schema = 'public' and table_name in ('fo_assessment', 'fo_assessment_fact')`);
-  ok("R1.106 W4 (missing: FO-15a the lead's assessment record, FO-15b its routes, FO-15s the panel): the lead's Assessment lists the assessable programs (Express Entry among them)",
+  ok("R1.106 W4 (missing: AS-1c's cited Express Entry release, which FO-15b's routes list; FO-15s the panel): the lead's Assessment lists the assessable programs (Express Entry among them)",
     assessable.status === 200 && tables.split(",").length === 2 && JSON.stringify(assessable.body).match(EE) !== null, { status: assessable.status, tables: tables || "none" });
 
   // ------------------------------------------------------------------------------------------ W5: on the case (CS-106c)
