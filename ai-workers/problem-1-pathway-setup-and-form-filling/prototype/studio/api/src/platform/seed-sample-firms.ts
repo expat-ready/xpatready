@@ -112,6 +112,28 @@ export async function seedSampleFirms(db: PrismaClient, firms: SampleFirm[] = re
   });
 }
 
+/** QA-871 (Lead 30 on #5200, option (b)): the one platform-only Sample firm on the Internal (Sample) plan, so our Platform
+ *  Owner or Admin can mark a firm Demo on the product's own data (SA-2-40). Not in samples/firms.json (its readers expect
+ *  the two case-side firms): no staff, no cases. Run by the start-up seed only (sample-seed.ts), after seedSampleFirms.
+ *  Idempotent: adds the firm and its subscription once; a database without the Internal plan (before PF-118 part 2's
+ *  migration) gets nothing. Every value is Sample. */
+export const DEMO_FIRM_KEY = "sample-demo";
+export async function seedDemoFirm(db: PrismaClient): Promise<{ added: boolean }> {
+  return db.$transaction(async (tx) => {
+    const plan = await tx.platformPlan.findUnique({ where: { code: "internal" }, select: { id: true } });
+    if (!plan) return { added: false };
+    const known = await firmOfKey(tx, DEMO_FIRM_KEY, async () => (await tx.platformFirm.findUnique({ where: { key: DEMO_FIRM_KEY }, select: { id: true } }))?.id ?? null);
+    if (known) return { added: false };
+    const id = randomUUID();
+    await firmInTransaction(tx, id);
+    await tx.platformFirm.create({ data: { id, key: DEMO_FIRM_KEY, operatingName: "Demo firm (Sample)", countryCode: "CA", status: "ACTIVE", contactEmail: `owner@${DEMO_FIRM_KEY}.example.com` } });
+    await touchFirm(tx, id);
+    await tx.$executeRaw`INSERT INTO platform_subscription (id, firm_id, plan_id, status, updated_at) VALUES (gen_random_uuid(), ${id}::uuid, ${plan.id}::uuid, 'ACTIVE'::"PlatformSubscriptionStatus", now())`;
+    await firmInTransaction(tx, null);
+    return { added: true };
+  });
+}
+
 /** PF-5t: a Sample person's first acceptance of each kind they accept (see the header); never a second one. */
 async function firstAcceptances(tx: Prisma.TransactionClient, terms: { id: string; kind: string }[], firmId: string, staffId: string, isOwner: boolean) {
   const data: { firmId: string; staffId: string; versionId: string; acceptedAt: Date }[] = [];
