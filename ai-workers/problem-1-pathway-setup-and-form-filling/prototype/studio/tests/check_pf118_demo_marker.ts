@@ -77,8 +77,7 @@ try {
   const [ownerT, adminT, supportT, billingT] = [await tokenOf(OWNER), await tokenOf(ADMIN), await tokenOf(SUPPORT), await tokenOf(BILLING)];
   const firmT = (await call(base, "POST", "/api/platform/session/local", { body: { firmKey: "sample-firm", actorId: "user-R", secondStep: true } })).body.token as string;
   const A = sql(`select id from platform_firm where key = 'sample-firm'`), B = sql(`select id from platform_firm where key = 'sample-solo'`);
-  // Sample plans: an Internal ($0) plan (both prices 0) and the seed's paid Team plan given a price.
-  sql(`insert into platform_plan (id, code, name, seats_limit, monthly_price_cents, yearly_price_cents) values (gen_random_uuid(), 'internal', 'Internal (Sample)', 50, 0, 0)`);
+  // Sample plans: the Internal ($0) plan PF-118 part 2's migration seeds (QA-871) and the seed's paid Team plan given a price.
   sql(`update platform_plan set monthly_price_cents = 9900, yearly_price_cents = 99000, stripe_monthly_price_id = 'price_sample_team_m' where code in ('team', 'solo')`);
   const FREE = sql(`select id from platform_plan where code = 'internal'`), PAID = sql(`select id from platform_plan where code = 'team'`);
   sql(`update platform_subscription set plan_id = '${FREE}', stripe_subscription_id = 'sub_sample_pf118_a' where firm_id = '${A}'`);
