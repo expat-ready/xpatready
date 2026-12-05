@@ -1,0 +1,27 @@
+{
+  "item": "R1.119",
+  "name": "119 Read-only integrations status page",
+  "pr": 5204,
+  "sha": "e7e248f367a643868a44f877d5dbc76cc49b5193",
+  "run_id": "47549728209",
+  "run_url": "https://github.com/expat-ready/xpatready/actions/runs/47549728209",
+  "at": "2026-12-05T17:48:56.172Z",
+  "overall": "FAIL",
+  "why": [
+    "tests/journeys/j_119.ts: fail (no J-test file on main)"
+  ],
+  "suites": [
+    {
+      "kind": "journey",
+      "name": "tests/journeys/j_119.ts",
+      "result": "fail",
+      "exit": null,
+      "note": "no J-test file on main"
+    }
+  ],
+  "video": null,
+  "trace": null,
+  "file": "product/qa/verdicts/auto/R1.119-e7e248f367a643868a44f877d5dbc76cc49b5193.json",
+  "repo": "expat-ready/xpatready",
+  "note": "Machine half only (P-339 pack on main's head on GitHub's runners); qa reads this, walks the journey (gate A) and alone sets Works in qa/CAPABILITIES.md."
+}
