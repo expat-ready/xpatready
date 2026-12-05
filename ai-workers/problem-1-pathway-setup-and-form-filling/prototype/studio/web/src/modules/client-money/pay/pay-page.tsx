@@ -75,7 +75,9 @@ function useAnswer(token: string) {
 export function PayPage({ go = (u: string) => window.location.assign(u) }: { /** test seam */ go?: (url: string) => void }) {
   const { token = "" } = useParams(), q = useAnswer(token), err = q.error as unknown as Problem | null;
   const [busy, setBusy] = React.useState(false), [refused, setRefused] = React.useState<string | null>(null), [down, setDown] = React.useState<PayAnswer["offline"]>(null);
-  React.useEffect(() => { clearStarted(); }, [token]);   // review I2: back on the pay page, nothing is waiting from the hosted page
+  // Review I2, break m7: back on the pay page (the cancel address, or Back, which may restore this page from the browser's
+  // cache without running effects again: pageshow), nothing is waiting from the hosted page.
+  React.useEffect(() => { clearStarted(); const shown = () => clearStarted(); window.addEventListener("pageshow", shown); return () => window.removeEventListener("pageshow", shown); }, [token]);
   if (!PAY_TOKEN.test(token) || err?.status === 404) return <Frame title={NOT_VALID}><h1 className="text-xl font-semibold" data-pay-state="not-found">{NOT_VALID}</h1></Frame>;
   if (err) return <Frame title="Pay an invoice"><h1 className="text-xl font-semibold" data-pay-state="error">{problemWords(err.status, err.detail)}</h1></Frame>;
   if (!q.data) return <Frame title="Pay an invoice"><p role="status" className="text-sm text-text-muted" data-pay-state="loading">Loading the invoice…</p></Frame>;

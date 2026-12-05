@@ -236,6 +236,12 @@ try {
     !!stale5?.declined && (await retry.locator('[data-pay-state="done"]').innerText()) === RECEIVED && (await retry.locator("[data-pay-confirming]").count()) === 1 && !/Not paid|Nothing was charged/.test(await retry.locator("main").innerText()));
   await retry.unroute(`**/api/public/pay/${T5}`); await pay(retry, T5); await pay(retry, T5, true);
   ok("FO-7s2 P7 fail (review I2): back on the pay page the mark is cleared, so /done typed after that says \"Not paid: the card was declined\"", (await retry.locator('[data-pay-state="declined"]').count()) === 1);
+  // Break m7 (round 2): Pay, then Back without paying, then /done typed in the same tab claims nothing.
+  const I7 = await invoice(15000), T7 = tokenOf(await api(TOWNER, "POST", `${M}/invoices/${I7.id}/pay-link`)), back = await tab(null, 375);
+  await pay(back, T7); await back.getByRole("button", { name: /by card/i }).click(); await back.waitForURL(/\/api\/public\/fake-rail\/pay\//, { timeout: 30_000 });
+  await back.goBack(); await back.locator("[data-pay-card]").waitFor({ timeout: 30_000 }); await pay(back, T7, true);
+  ok("FO-7s2 P7 fail (break m7): Pay, Back without paying, then /done typed in that tab: \"No card payment was started\", never \"Payment received\"",
+    (await back.locator('[data-pay-state="not-started"]').count()) === 1 && !/Payment received/.test(await back.locator("main").innerText()));
   const longTab = await tab(null, 375), real5 = (await api(null, "GET", `/public/pay/${T5}`)).body;
   await longTab.route(`**/api/public/pay/${T5}`, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...real5, declined: "D".repeat(600) }) }));
   await pay(longTab, T5);
