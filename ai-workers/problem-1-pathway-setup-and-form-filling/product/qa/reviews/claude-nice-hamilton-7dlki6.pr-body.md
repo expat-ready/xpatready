@@ -32,8 +32,8 @@ Mutation: the handover prompt (setHandover after a deactivation) removed -> test
 Mutation: the accept-invite route removed from routes.tsx -> tests/qa/qa_r117_qa875.ts fails (exit 1)
 
 ## Checks
-* `tests/check_pf117_staff_browser.ts`: 52/52 (exit 0) on an isolated copy built from the branch.
-* `tests/journeys/j_117.ts`: 15/15 twice on fresh isolated copies built from the branch (`j117c` and `j117d`, each started and stopped in the same command): exit 0, exit 0.
+* `tests/check_pf117_staff_browser.ts`: 61/61 twice on fresh isolated copies built from the branch (after review round 1).
+* `tests/journeys/j_117.ts`: 15/15 twice on fresh isolated copies built from the branch at 12aceed534 (`j117r1`, `j117r2`): exit 0, exit 0 (also twice before round 1).
 * `tests/qa/qa_r117_qa875.ts`: 2/2 (exit 0); it was 0/2 on main.
 * Neighbour suites by `run-suites.sh --only` (each its own isolated copy): check_console_routes_browser 11/11, check_pf17_console_browser 32/32, check_pf1_module_routes 28/28, check_bk384_names_browser 33/33, check_pf117_staff_browser 52/52; all exit 0. `--changed` selects every suite (web/ is shared): the PR's own check runs the rest.
 * Mutations: each run on its own copy in a separate worktree, all three caught (exit 1: 50/52, 28/29, 0/2).
@@ -48,9 +48,13 @@ Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (PF-117 part
 Docs read: none (no new library API: react-router, react-query and Radix dialog uses copy the console's other pages).
 Card unchanged: web-shell's frozen lines; this part's items are in `web/src/MODULE.rows/PF-117.md`.
 
+## Review and break
+* Round 1 on d340171b55: reviewer Changes, breaker Changes (`claude-nice-hamilton-7dlki6.review.md`, `.break-report.md`). Reviewer I1 / breaker M1 (the PF-1 check's temporary `_pf1_app` module staged by a broad `git add`): removed in 7142e8eaea, check_pf1_module_routes 28/28 and the tree stays clean. Reviewer I2 (Support and Firms checks that could not fail): rewritten in 7142e8eaea: Support's no-key words, an Admin's actions (End sessions and Deactivate on Support, nothing on the Owner's row), the server's refusal of an Admin deactivating the Owner, a Firms count after the table loads; Cancel invite now tested. Breaker M2 (Platform Owner invite needs a reason): a Reason field appears with that role, said before sending, fixed in 6ffde558fd with a pass and a fail. Minors m1, m3, m4, m5 fixed in 6ffde558fd, m2 in 1b92b8990d. Nits: several countries (fixed), the Firms header comment (fixed), the 1024 px column overflow (the table already scrolled inside its box before this column; kept). Pre-existing: times in UTC across the console (kept, as main).
+
 ## Questions for the tech lead
 1. On the stand-in, "reset two-step forces a new set-up" is shown as: the sessions end at once and the next sign-in asks for the second step again; a fresh enrolment (a new authenticator) is the pool's, R1.5. Recommendation: accept for R1.117 and keep the enrolment on R1.5's row.
 2. There is no firm detail page (Lead 26 Q3), so the account manager "field on our firm page" is a column with Change on the Firms list. Recommendation: keep; it moves into the firm panel when one is built.
+3. Not built here (reviewer r1): SA-7-47's per-firm choice in the handover prompt (only "Move all"; the server accepts a list), and changing an existing person's roles or countries on screen. Recommendation: one small follow-up row for both.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
