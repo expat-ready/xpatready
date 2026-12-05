@@ -1,3 +1,5 @@
+Title: screens: PF-11s — Security & your data › Export and the hold page's Download your data
+
 Changed shared file: none (no migration, no schema, no contract). Web only: one new screen folder plus small edits named below.
 
 ## Explainer
@@ -21,7 +23,7 @@ Files beyond the row's Touch line, each with its reason: `account-sections.ts` (
 1. Concept addendum (done) and a fresh challenge (done, answered). 2. Contract, Export page, hub, panel (done). 3. `tests/check_pf11s_export_browser.ts` (done, 24/24). 4. The moved entry in the other walks (done). 5. Reviewer and breaker on the exact head.
 
 ## Done when; stop after 3 tries on any step
-A journey check walks j_105 W4's screen half as a leaving firm's Owner (request, Ready, download) and a non-Owner refused in words; keyboard only, axe-core clean at 1024 and 1440; it passes twice on fresh isolated copies; pr-suites and ci green; the Approve line staged; the branch pushed with this file. The checks, in `tests/check_pf11s_export_browser.ts`:
+A journey check walks j_105 W4's screen half as a leaving firm's Owner (request, Ready, download) and a non-Owner refused in words; keyboard only, axe-core clean at 1024 and 1440; it passes twice on fresh isolated copies; pr-suites and ci green; the Approve line staged; the branch pushed with this file (product/qa/reviews/). The checks, in `tests/check_pf11s_export_browser.ts`:
 * **EX1:** the sample firm's Owner, by keyboard from the menu: Security & your data → Export → Request → Queued → Ready (said in the status region) → Download (a zip, "PK", `firm-data-YYYY-MM-DD.zip`) → the row reads Downloaded; one requested and one downloaded audit line.
 * **EX2 (fail):** an Admin sees the Downloaded row but no request or Download button, and the owner-only words; underneath, the Admin's POST is 403. A Case Officer has no entry and sees the no-access words.
 * **EX3 (R1.105 W4's screen half):** the leaving firm on payment hold: Plan and billing shows the panel with the deletion date from the billing record; the Owner follows the link by keyboard, the Export page repeats the line, requests (Queued, then Ready) and downloads the zip. The firm's Admin sees the line and the owner-only words, no link. A firm not on hold or set to cancel has no panel.
