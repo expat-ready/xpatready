@@ -1,6 +1,6 @@
 // AUD-2 part 2: AuditArchivePort's contract (ports/audit-archive.ts). Run by fakeAuditArchive
 // (api/src/platform/audit/write-once/fake.ts) and by S3AuditArchive (api/src/platform/audit/write-once/s3.ts) in
-// tests/check_aud2_s3_archive.ts. The cases are the port file's four rules, no new one: a key is written once
+// tests/check_aud2_s3_archive.ts. The cases are the port file's four rules (list with startAfter since QA-844): a key is written once
 // (ArchiveKeyExists, never replaced); a keep-until date not after now is refused (RangeError); deleting inside the keep
 // period is refused (ArchiveRetained) and allowed after it; get gives the bytes as written with their sha256 and keep-until
 // date, or null; list(prefix) gives the keys under a prefix, sorted; a key is lower-case path segments with no "..".
@@ -75,6 +75,16 @@ export const auditArchivePortContract = defineContract("AuditArchivePort", (make
       for (const k of ["audit/x/b.jsonl", "audit/x/a.jsonl", "audit/y/c.jsonl"]) await h.archive.put(k, Buffer.from(k), until);
       const keys = await h.archive.list("audit/x/");
       expect(keys.join() === "audit/x/a.jsonl,audit/x/b.jsonl", "the keys under audit/x/, sorted", keys);
+    },
+  },
+  {
+    name: "list(prefix, startAfter) returns only the keys under the prefix after startAfter, sorted (QA-844)",
+    async run() {
+      const h = await make(), until = after(h, DAY);
+      for (const k of ["audit/x/c.jsonl", "audit/x/a.jsonl", "audit/x/b.jsonl", "audit/x/d.jsonl", "audit/y/e.jsonl"]) await h.archive.put(k, Buffer.from(k), until);
+      const keys = await h.archive.list("audit/x/", "audit/x/a.jsonl"), none = await h.archive.list("audit/x/", "audit/x/d.jsonl"), from = await h.archive.list("audit/x/", "audit/x/b");
+      expect(keys.join() === "audit/x/b.jsonl,audit/x/c.jsonl,audit/x/d.jsonl", "the keys after a, across pages", keys);
+      expect(none.length === 0 && from.join() === "audit/x/b.jsonl,audit/x/c.jsonl,audit/x/d.jsonl", "none after the last; a startAfter that is no key starts at the next", { none, from });
     },
   },
 ]);
