@@ -2,6 +2,9 @@
 
 Cloud qa (new account), Opus 5.5 medium, Founder desk's ask for Lead 23 (founder's three-day plan, bucket 1: rows with every part merged, waiting only for a score). Main **7b671f0ae** (#5025, records; a4d2ec285 when the ask was written). Isolated copies :4475 (qa175) and :4476 (qa197), started and stopped in the same command; live AI off; US$0; :4400 not touched.
 
+## Update, 5 Dec ~08:0x IST (Founder desk for Lead 24)
+R1.75 **Works**: walks.yml run [47467969769](https://github.com/expat-ready/xpatready/actions/runs/47467969769) (dispatch on main 5a8e2fd52) job "walk j_75" 12 PASS, 0 FAIL; the P-339 hold below is lifted. R1.95 stays Works: same run, j_95 24 PASS, 0 FAIL. No app code changed from 5a8e2fd52 to main 537215608.
+
 ## Verdict
 | Row | Was | Now | Run on GitHub's runners (P-339) |
 |---|---|---|---|

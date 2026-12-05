@@ -9,15 +9,19 @@
 //      (tests/fixtures/csw3/csw3-spike-walls.sql, applied by this suite): DW1-DW4, DW9's send, DW10, through the API.
 //   4. the census: the case-side files that query a case table (csw3-spike.sh census) are all on the allow-list, which
 //      only shrinks (part 2 takes files off it); a planted unscoped file fails it.
+//   5. parts 2 and 3 (the ruling "DW5 cases + PROVEN list, no edit to the area files"; contract v0.1 §8 steps 5b and 6):
+//      DW5 each area's reads with the walls on; DW6 the form-copy queue in its case's firm; W1 the whole journey for both
+//      Sample firms side by side; DW7 the demo reset per Sample firm, never another firm's rows (it runs last: it empties
+//      the copy's workspace). The census holds the area files on PROVEN and the part 3 files on SETS_FIRM.
 // Needs Visitor visa released on the copy (it runs tests/runtime/setup_visitor_visa.ts when missing). No model call, US$0.
-//   zsh studio/tools/isolated.sh rt_csw3 4496 start && tsx studio/tests/check_csw3_firm_scope.ts 4496 xr_studio_rt_csw3
+//   zsh studio/tools/isolated.sh rt_csw3 4496 start PLATFORM_IDENTITY=local && tsx studio/tests/check_csw3_firm_scope.ts 4496 xr_studio_rt_csw3
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readdirSync, rmSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HttpException } from "@nestjs/common";
 import { passDoor, TwoFirms, type DoorLookups } from "../api/src/features/case-firm-door.ts";
-import { currentFirm, inRequest, setRequestFirm } from "../api/src/platform/firm-scope.ts";
+import { currentFirm, inRequest, setRequestFirm, withFirm } from "../api/src/platform/firm-scope.ts";
 
 const PORT = process.argv[2] ?? "4496", DBNAME = process.argv[3] ?? "xr_studio_rt_csw3", BASE = `http://127.0.0.1:${PORT}`;
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
@@ -29,7 +33,7 @@ let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 600)}` : ""}`); };
 const sha = (x: string) => createHash("sha256").update(x).digest("hex");
 const u = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-const FNS = ["case_firm_id_of_key(text)", "case_firm_of_case(uuid)", "case_firm_of_link(text)", "case_firm_of_link_session(text)", "case_firm_of_client(text)"];
+const FNS = ["case_firm_id_of_key(text)", "case_firm_of_case(uuid)", "case_firm_of_link(text)", "case_firm_of_link_session(text)", "case_firm_of_client(text)", "case_other_firms_in_workspace(uuid, uuid[])"];
 
 // ------------------------------------------------------------------------------------------ 1. the scratch database
 function scratch() {
@@ -75,11 +79,11 @@ function scratch() {
     // DW8: xr_case_lookup's rights.
     const R = "xr_case_lookup";
     const owned = sql(`select string_agg(n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')', ',' order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where p.proowner = '${R}'::regrole`);
-    ok("CS-W3 DW8 pass: xr_case_lookup owns exactly the five lookup functions (CS-W1's one and these four), all in case_lookup",
-      owned === "case_lookup.case_firm_id_of_key(key text),case_lookup.case_firm_of_case(case_id uuid),case_lookup.case_firm_of_client(actor text),case_lookup.case_firm_of_link(token_hash text),case_lookup.case_firm_of_link_session(token_hash text)", owned);
+    ok("CS-W3 DW8 pass: xr_case_lookup owns exactly the six lookup functions (CS-W1's one, part 1's four and the reset's count), all in case_lookup",
+      owned === "case_lookup.case_firm_id_of_key(key text),case_lookup.case_firm_of_case(case_id uuid),case_lookup.case_firm_of_client(actor text),case_lookup.case_firm_of_link(token_hash text),case_lookup.case_firm_of_link_session(token_hash text),case_lookup.case_other_firms_in_workspace(ws uuid, firms uuid[])", owned);
     const defs = sql(`select string_agg(p.proname || ':' || p.prosecdef || ':' || array_to_string(p.proconfig, ';'), ' | ' order by p.proname) from pg_proc p where p.proowner = '${R}'::regrole`);
     ok("CS-W3 DW8 pass: each is SECURITY DEFINER with search_path pinned, pg_temp last (pg_proc.proconfig)",
-      defs.split(" | ").length === 5 && defs.split(" | ").every((d) => d.endsWith(":true:search_path=pg_catalog, public, case_lookup, pg_temp")), defs);
+      defs.split(" | ").length === 6 && defs.split(" | ").every((d) => d.endsWith(":true:search_path=pg_catalog, public, case_lookup, pg_temp")), defs);
     ok("CS-W3 DW8 pass: it cannot log in, is no superuser, passes no wall and owns no table",
       sql(`select rolcanlogin::text || rolsuper || rolbypassrls || (select count(*) from pg_class where relowner = r.oid) from pg_roles r where rolname = '${R}'`) === "falsefalsefalse0");
     ok("CS-W3 DW8 fail: it holds no INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES or table-wide SELECT anywhere",
@@ -87,12 +91,12 @@ function scratch() {
         and (has_table_privilege('${R}', c.oid, 'INSERT') or has_table_privilege('${R}', c.oid, 'UPDATE') or has_table_privilege('${R}', c.oid, 'DELETE') or has_table_privilege('${R}', c.oid, 'TRUNCATE') or has_table_privilege('${R}', c.oid, 'REFERENCES') or has_table_privilege('${R}', c.oid, 'SELECT'))`) === "0");
     const cols = sql(`select string_agg(table_name || '.' || column_name, ',' order by table_name, column_name) from information_schema.column_privileges where grantee = '${R}' and privilege_type = 'SELECT'`);
     ok("CS-W3 DW8 pass: its only column SELECTs are the ones the lookups read, person_link.id among them",
-      cols === "person_link.case_id,person_link.id,person_link.token_hash,person_link_session.link_id,person_link_session.token_hash,platform_firm.id,platform_firm.key,runtime_case.client_actor_id,runtime_case.firm_id,runtime_case.id"
+      cols === "person_link.case_id,person_link.id,person_link.token_hash,person_link_session.link_id,person_link_session.token_hash,platform_firm.id,platform_firm.key,runtime_case.client_actor_id,runtime_case.firm_id,runtime_case.id,runtime_case.workspace_id"
       && sql(`select count(*) from information_schema.column_privileges where grantee = '${R}' and privilege_type <> 'SELECT'`) === "0", cols);
     const pols = sql(`select string_agg(c.relname || ':' || p.polname || ':' || p.polcmd::text || ':' || pg_get_expr(p.polqual, p.polrelid) || ':' || array_to_string(p.polroles::regrole[], '+'), ',' order by c.relname) from pg_policy p join pg_class c on c.oid = p.polrelid where c.relname in ('runtime_case', 'person_link', 'person_link_session')`);
     ok("CS-W3 DW8 pass: one role-only policy on each table the lookups read, for xr_case_lookup's reads only",
       pols === "person_link:case_lookup_read:r:true:xr_case_lookup,person_link_session:case_lookup_read:r:true:xr_case_lookup,runtime_case:case_lookup_read:r:true:xr_case_lookup", pols);
-    ok("CS-W3 DW8 fail: no CREATE on public; PUBLIC holds no EXECUTE on any of the five; xr_data's members do",
+    ok("CS-W3 DW8 fail: no CREATE on public; PUBLIC holds no EXECUTE on any of the six; xr_data's members do",
       sql(`select has_schema_privilege('${R}', 'public', 'CREATE')`) === "f"
       && FNS.every((f) => sql(`select has_function_privilege('public', 'case_lookup.${f}', 'EXECUTE')::text || has_function_privilege('xr_app', 'case_lookup.${f}', 'EXECUTE')`) === "falsetrue"));
     ok("CS-W3 DW8 fail: the app's SET ROLE xr_case_lookup is refused, and signing in as it is refused",
@@ -261,6 +265,146 @@ async function api() {
   ok("CS-W3 DW3 fail (bk3 BR-1): the refusal is word for word the same whether or not the cases asked for exist or are the client's (no hint)",
     same(lOwn) === same(lOther) && same(lOther) === same(lNobody) && same(pList) === same(lOwn), [lOwn, lOther, lNobody].map((r) => r.body));
   ok("CS-W3 DW3 pass (ruling 1): that client still opens each of their cases by its own address", pOwn2.status === 200 && (await call("GET", `/runtime/cases/${k3.id}`, undefined, "user-P")).status === 200);
+  return { k1, k2, S, open };
+}
+
+// ------------------------------------------------------------------- 5. parts 2 and 3: the areas, background, the reset
+// CS-W3 part 2 (the spike's re-size, accepted by the tech lead's ruling: "DW5 cases + PROVEN list, no edit to the ten
+// files"): every case-side route runs in the door's firm (part 1), and PF-12's walled pool gives each transaction the
+// firm of the scope that opened it, so the area files need no per-site edit. DW5 proves it per area with the walls on:
+// each area's reads answer for the firm's own case and 404 for the other firm's; the census (section 4) then holds each
+// area file on PROVEN, which only a file with no start-up, timer or queue entry may be on.
+// CS-W3 part 3 (contract v0.1 §8 steps 5b and 6): the form-copy queue runs each job in its case's firm (DW6), the Sample
+// case opens as the Sample firm (DW7, W1) and the demo reset deletes per Sample firm, never another firm's rows (DW7).
+type Ctx = { k1: { id: string; P: string }; k2: { id: string; P: string }; S: string; open: (actor: string, client: string, tag: string) => Promise<{ status: number; id: string; P: string }> };
+const AREAS: Record<string, { files: string[]; reads: string[] }> = {
+  cases: { files: ["runtime", "case-changes", "team", "case-stages", "earlier-facts", "employer-link", "assessments"], reads: ["", "/questionnaire", "/team", "/stages", "/stages/next", "/earlier-facts", "/employer-cases", "/assessments"] },
+  forms: { files: ["fill-case", "case-filings", "filing-changes"], reads: ["/forms", "/filings", "/filing-changes"] },
+  review: { files: ["review-rounds", "findings", "filing-record", "release-update"], reads: ["/reviews", "/findings", "/filing-record", "/release-update"] },
+  "evidence-links": { files: ["case-checklist", "case-documents", "document-review-counts", "case-prepare", "person-link"], reads: ["/checklist", "/checks", "/proposals", "/document-reviews/counts", "/prepare", "/people/privacy"] },
+};
+async function areas(c: Ctx) {
+  for (const [area, a] of Object.entries(AREAS)) {
+    const own = await Promise.all(a.reads.map((r) => call("GET", `/runtime/cases/${c.k1.id}${r}`))), other = await Promise.all(a.reads.map((r) => call("GET", `/runtime/cases/${c.k2.id}${r}`)));
+    // The handler's own answer after it read the case (200, or 409 "Not possible now" where the case does not offer it,
+    // as the employer link on a visitor case) proves the read ran in the case's firm; a 404 would mean it saw no case.
+    const bad = own.map((r, i) => [a.reads[i] || "/", r.status, JSON.stringify(r.body).slice(0, 120)]).filter((x, i) => !(x[1] === 200 || (x[1] === 409 && /not-possible/.test(own[i].body?.type ?? ""))));
+    ok(`CS-W3 DW5 pass (${area}): with the walls on, every ${area} read answers for the firm's own case (200, or its own 409) (${a.files.join(", ")})`, bad.length === 0, bad);
+    const leak = other.map((r, i) => [a.reads[i] || "/", r.status]).filter((x) => x[1] !== 404);
+    ok(`CS-W3 DW5 fail (${area}): the same reads of the other firm's case are each 404, never its rows`, leak.length === 0, leak);
+  }
+  const undo = await call("POST", `/runtime/cases/${c.k1.id}/changes/undo`, {}), undoOther = await call("POST", `/runtime/cases/${c.k2.id}/changes/undo`, {});
+  ok("CS-W3 DW5 pass (cases): an undo on the firm's own case reaches the case with the walls on (its own answer, never 404 or a server error; case-changes)", undo.status !== 404 && undo.status < 500, undo);
+  ok("CS-W3 DW5 fail (cases): an undo on the other firm's case is 404", undoOther.status === 404, undoOther.status);
+}
+
+async function background(c: Ctx) {
+  // DW6: a form copy asked for on firm A's case is generated by the in-process queue in that case's firm. Two firms' copies
+  // are asked for at once, so the queue's drain starts in one request's scope and runs the other's job too.
+  const forms = (await call("GET", `/runtime/cases/${c.k1.id}/forms`)).body;
+  const formOf = (b: any) => (b?.forms ?? b ?? []).map((f: any) => f.form ?? f.formNumber ?? f.number).find((x: unknown) => typeof x === "string") as string | undefined;
+  const form = formOf(forms);
+  const ask = (k: { id: string; P: string }, actor: string) => call("POST", `/runtime/cases/${k.id}/forms/${encodeURIComponent(form ?? "none")}/${k.P}/generate`, { idempotencyKey: `csw3-dw6-${k.id}` }, actor);
+  const [a1, a2] = await Promise.all([ask(c.k1, "user-O"), ask(c.k2, "user-S")]);
+  const statusOf = (id: string) => sql(`select status from form_instance where id = '${id}'`);
+  const done = await until(() => ["GENERATED", "FAILED"].includes(statusOf(a1.body?.id)) && ["GENERATED", "FAILED"].includes(statusOf(a2.body?.id)), 120_000);
+  ok("CS-W3 DW6 pass: with the walls on, each firm's form copy, queued side by side, is generated by the in-process queue in its own case's firm",
+    !!form && a1.status < 300 && a2.status < 300 && done && statusOf(a1.body?.id) === "GENERATED" && statusOf(a2.body?.id) === "GENERATED",
+    { form, a1: [a1.status, a1.body?.id], a2: [a2.status, a2.body?.id], s1: statusOf(a1.body?.id), s2: statusOf(a2.body?.id), err: sql(`select coalesce(string_agg(error, ' | '), '') from form_instance where id in ('${a1.body?.id}', '${a2.body?.id}')`) });
+  const plan = await call("POST", `/runtime/cases/${c.k1.id}/review-runs/plan`, { forms: [form], subject: c.k1.P }), planOther = await call("POST", `/runtime/cases/${c.k2.id}/review-runs/plan`, { forms: [form], subject: c.k2.P });
+  ok("CS-W3 DW5 pass (review): a review run's plan is read for the firm's own case with the walls on (review-runs)", plan.status < 300, plan);
+  ok("CS-W3 DW5 fail (review): the other firm's case has no review plan (404)", planOther.status === 404, planOther);
+  // DW6 on the queue's own step, with no server and no timing (review I2, N3): CaseForms.runInCaseFirm with a stand-in
+  // database. The lookup's firm is the scope the job runs in, whatever scope started the drain; no firm: the job never
+  // runs and its copy is marked failed in words. (A copy cannot outlive its case today, form_instance goes with it, so
+  // the no-firm path is a guard for a case gone mid-queue and for CS-W4's walls; this proves it, the API cannot reach it.)
+  const { CaseForms, NO_CASE_FIRM } = await import("../api/src/fill-case.ts");
+  let firm: string | null = u(903), ranAs: string | undefined = "never";
+  const marked: { where: { id: string; status: string }; data: { status: string; error: string } }[] = [];
+  const stub = { $queryRaw: async () => [{ firm }], formInstance: { updateMany: async (a: (typeof marked)[number]) => { marked.push(a); return { count: 1 }; } } };
+  const queue = new CaseForms(stub as never, {} as never, {} as never) as unknown as { run: (id: string) => Promise<void>; runInCaseFirm: (j: { id: string; caseId: string }) => Promise<void> };
+  queue.run = async () => { ranAs = currentFirm(); };
+  await withFirm(u(904), () => queue.runInCaseFirm({ id: u(901), caseId: u(902) }));
+  ok("CS-W3 DW6 pass (the queue's step): a job runs in its case's firm, not in the firm of the request that started the drain", ranAs === u(903) && marked.length === 0, { ranAs, marked });
+  firm = null; ranAs = "never";
+  await withFirm(u(904), () => queue.runInCaseFirm({ id: u(901), caseId: u(902) }));
+  ok("CS-W3 DW6 fail: a job whose case has no firm never runs, and its copy is marked failed with NO_CASE_FIRM's words",
+    ranAs === "never" && marked.length === 1 && marked[0].where.id === u(901) && marked[0].where.status === "QUEUED" && marked[0].data.status === "FAILED" && marked[0].data.error === NO_CASE_FIRM, marked);
+  ok("CS-W3 DW6 fail (the real lookup): case_firm_of_case gives no firm for an unknown case and the case's own firm for a known one",
+    sql(`select coalesce(case_lookup.case_firm_of_case('${u(999)}'::uuid)::text, 'none')`, "xr_app") === "none" && sql(`select case_lookup.case_firm_of_case('${c.k1.id}'::uuid)::text`, "xr_app") === sql(`select firm_id::text from runtime_case where id = '${c.k1.id}'`));
+}
+
+async function journeyW1(c: Ctx) {
+  // W1: open a case, add a person, answer, a link answered by the person, readiness read and the case closed (withdrawn),
+  // both Sample firms side by side, all with the walls on.
+  const tokenOf = async (actorId: string, firmKey: string) => (await call("POST", "/platform/session/local", { firmKey, actorId, secondStep: true }, null)).body?.token as string | undefined;
+  const one = async (actor: string, client: string, firmKey: string, tag: string) => {
+    const k = await c.open(actor, client, tag);
+    const added = await call("POST", `/runtime/cases/${k.id}/people`, { role: "spouse_or_partner", displayName: "Sample Partner W1" }, actor), S = added.body?.subject_id as string;
+    const dob = await call("PUT", `/runtime/cases/${k.id}/answers/${k.P}/person.date_of_birth`, { value: yearsAgo(41), expectedId: null }, actor);
+    await call("PUT", `/runtime/cases/${k.id}/answers/${S}/person.date_of_birth`, { value: yearsAgo(39), expectedId: null }, actor);
+    const A = `w1.${tag}.${Date.now().toString(36)}@example.com`;
+    const sent = await call("POST", `/runtime/cases/${k.id}/people/${S}/link`, { address: A }, client);
+    await until(async () => !!tokenIn(await inbox(A)));
+    const t = tokenIn(await inbox(A));
+    await call("POST", "/link/code/send", { token: t }, null);
+    await until(async () => !!codeIn(await inbox(A)));
+    const session = (await call("POST", "/link/code", { token: t, code: codeIn(await inbox(A)) }, null)).body?.session as string;
+    await call("POST", "/link/consent", undefined, null, session);
+    // The person answers one of their own questions: the first plain-text one their link's questionnaire offers.
+    const qs: { fact: string; type?: string }[] = [], walk = (x: unknown) => { if (Array.isArray(x)) x.forEach(walk); else if (x && typeof x === "object") { const o = x as Record<string, unknown>; if (typeof o.fact === "string") qs.push({ fact: o.fact, type: typeof o.type === "string" ? o.type : typeof o.kind === "string" ? o.kind : undefined }); Object.values(o).forEach(walk); } };
+    walk((await call("GET", `/link/cases/${k.id}/people/${S}/questionnaire`, undefined, null, session)).body);
+    // Only the person's own facts (person.*; a filing-scope question is asked once for the application, an officer's fact
+    // is refused 403), plain text first; the first the server takes is the answer (a value it cannot read moves on).
+    const text = (x: { type?: string }) => /^(text|string|short_text)$/i.test(x.type ?? "");
+    const mine = [...new Map(qs.filter((x) => x.fact.startsWith("person.")).map((x) => [x.fact, x])).values()].sort((x, y) => Number(text(y)) - Number(text(x))).slice(0, 6);
+    let answered: Res = { status: 0, body: { tried: mine.map((x) => x.fact) } };
+    for (const q of mine) { answered = await call("PUT", `/link/cases/${k.id}/people/${S}/answers/${q.fact}`, { value: "Sample W1", expectedId: null }, null, session); if (answered.status < 300) break; }
+    const prepare = await call("GET", `/runtime/cases/${k.id}/prepare`, undefined, actor);
+    const token = await tokenOf(actor === "user-O" ? "user-R" : actor, firmKey);
+    const closed = await call("POST", `/runtime/cases/${k.id}/withdraw`, { reason: "Sample: the client withdrew (W1)", withdrawnOn: new Date().toISOString().slice(0, 10) }, null, token);
+    return { k, linkSaid: answered.status < 300 ? null : answered.body, steps: { open: k.status, person: added.status, answer: dob.status, link: sent.status, session: !!session, linkAnswer: answered.status, prepare: prepare.status, signIn: !!token, close: closed.status },
+      closedRow: sql(`select status || '|' || coalesce(close_outcome, '') from runtime_case where id = '${k.id}'`) };
+  };
+  const [a, b] = await Promise.all([one("user-O", "user-P", "sample-firm", "w1a"), one("user-S", "user-Q", "sample-solo", "w1b")]);
+  const good = (r: typeof a) => r.steps.open === 201 && r.steps.person < 300 && r.steps.answer < 300 && r.steps.link < 300 && r.steps.session && r.steps.linkAnswer < 300 && r.steps.prepare === 200 && r.steps.signIn && r.steps.close < 300 && r.closedRow === "CLOSED|WITHDRAWN";
+  ok("CS-W3 W1 pass: with the walls on, both Sample firms side by side open a case, add a person, answer, have the person answer by link, read readiness and close it", good(a) && good(b), { a: [a.steps, a.closedRow, a.linkSaid], b: [b.steps, b.closedRow, b.linkSaid] });
+  const cross = await call("GET", `/runtime/cases/${b.k.id}/prepare`, undefined, "user-O");
+  ok("CS-W3 W1 fail: one firm's officer never reads the other firm's journey case (404)", cross.status === 404, cross.status);
+}
+
+async function reset(c: Ctx) {
+  // DW7: a fixture firm with a case on the real Visitor visa combination and a person in this workspace, and a case in
+  // another workspace, written as a restore would; the walls keep them from the app. (1) The reset counts the other
+  // firm's case first and refuses 409, deleting nothing (breaker round 1 Important: before Lead 19's (A) it deleted the
+  // Sample cases, then failed part way on the combination the fixture case pins). (2) With that case removed, it runs as
+  // the Sample firms and deletes only their rows.
+  const [F3, KW, KX, PW, W2] = [u(701), u(702), u(703), u(704), u(705)];
+  const W = sql(`select workspace_id from runtime_case where id = '${c.k1.id}'`), VV = sql(`select combination_id from runtime_case where id = '${c.k1.id}'`);
+  const sampleIds = `select id from platform_firm where key in ('sample-firm', 'sample-solo')`;
+  sql(`set session_replication_role = replica;
+    insert into platform_firm (id, key, operating_name, country_code, contact_email, updated_at) values ('${F3}', 'csw3-fixture', 'Sample fixture firm', 'CA', 'a@csw3-fixture.example.com', now()) on conflict do nothing;
+    insert into runtime_case (id, workspace_id, combination_id, reference, client_actor_id, created_by, firm_key, case_number, firm_id, client_id) values
+      ('${KW}', '${W}', '${VV}', 'DW7-same', 'user-P', 'user-O', 'csw3-fixture', 'C-2026-00901', '${F3}', '${u(707)}'), ('${KX}', '${W2}', '${u(706)}', 'DW7-other', 'user-P', 'user-O', 'csw3-fixture', 'C-2026-00902', '${F3}', '${u(708)}') on conflict do nothing;
+    insert into party (id, workspace_id, firm_id) values ('${PW}', '${W}', '${F3}') on conflict do nothing;`);
+  const deletedWithNoFirm = sql(`begin; with d as (delete from runtime_case where workspace_id = '${W}' returning 1) select count(*) from d; rollback;`, "xr_app");
+  ok("CS-W3 DW7 fail (why part 3): the reset's old way, one transaction with no firm, deletes no case at all with the walls on (it would leave every case)", deletedWithNoFirm === "0", deletedWithNoFirm);
+  const counts = () => sql(`select (select count(*) from runtime_case where workspace_id = '${W}') || '|' || (select count(*) from runtime_case where firm_id in (${sampleIds})) || '|' || (select count(*) from config_release where workspace_id = '${W}') || '|' || (select count(*) from party where workspace_id = '${W}') || '|' || (select count(*) from combination where workspace_id = '${W}')`);
+  const held = counts();
+  ok("CS-W3 DW7 pass (setup): the fixture firm's case is on the demo's real Visitor visa combination", VV !== "" && sql(`select count(*) from combination where id = '${VV}' and workspace_id = '${W}'`) === "1", VV);
+  const refused = await call("POST", "/demo/reset", { confirm: "RESET" }, "user-A"), after = counts();
+  ok("CS-W3 DW7 fail (Lead 19's (A)): with another firm's case in the demo workspace, the reset answers 409 in plain words and every case, person, release and combination is still there",
+    refused.status === 409 && /not a Sample firm/.test(JSON.stringify(refused.body)) && after === held && Number(held.split("|")[1]) > 0 && Number(held.split("|")[2]) > 0, { status: refused.status, body: JSON.stringify(refused.body).slice(0, 300), held, after });
+  ok("CS-W3 DW7 fail: the count reads past the walls only as a count: the lookup is the one definer function, and xr_app alone sees no fixture case",
+    sql(`select case_lookup.case_other_firms_in_workspace('${W}'::uuid, '{${sql(`select string_agg(id::text, ',') from platform_firm where key in ('sample-firm', 'sample-solo')`)}}'::uuid[])`, "xr_app") === "1" && sql(`select count(*) from runtime_case where id = '${KW}'`, "xr_app") === "0");
+  sql(`set session_replication_role = replica; delete from runtime_case where id = '${KW}';`);
+  const before = Number(sql(`select count(*) from runtime_case where firm_id in (${sampleIds})`));
+  const r = await call("POST", "/demo/reset", { confirm: "RESET" }, "user-A");
+  const left = Number(sql(`select count(*) from runtime_case where firm_id in (${sampleIds})`)), partyLeft = Number(sql(`select count(*) from party where firm_id in (${sampleIds})`));
+  ok("CS-W3 DW7 pass: with the fixture case removed, the demo reset runs per Sample firm and deletes every Sample case and person", r.status < 300 && before > 0 && left === 0 && partyLeft === 0, { status: r.status, body: JSON.stringify(r.body).slice(0, 300), before, left, partyLeft });
+  ok("CS-W3 DW7 fail: the fixture firm's person in the same workspace, and its case in another workspace, are still there",
+    sql(`select count(*) from runtime_case where id = '${KX}'`) === "1" && sql(`select count(*) from party where id = '${PW}'`) === "1");
+  sql(`set session_replication_role = replica; delete from party where id = '${PW}'; delete from runtime_case where id in ('${KW}', '${KX}'); delete from platform_firm where id = '${F3}';`);
 }
 
 // ------------------------------------------------------------------------------------------------- 4. the census
@@ -309,19 +453,41 @@ async function api() {
 // and corrections, tasks, family links) with the same firm_id as well as the case ids, and the answer tables (no firm_id)
 // through their subject's case participant in that firm; firm B's rows naming firm A's case never reach firm A's package
 // (check_csx1_export.ts "CS-W3 census"); asked of the tech lead (Lead 18) on #4936.
-const ALLOW = `case-export/exporter case-queue case-deadlines/at-risk features/case-at-risk documents/client-link-door documents/reupload-ask features/case-document-door case-access case-tasks-host case-notes/person-timeline case-reports client-money/reports/metrics client-money/reports/exports case-document-flags case-document-reads documents/keep-period case-notes/service case-notes/timeline search/party-search client-money/visibility-adapter client-money/reads/parties client-money/trust/service case-clients/prospect-won case-clients/client-link case-clients/live case-deadlines/reminders features/case-milestones assessments case-changes case-checklist case-close case-count case-documents case-filings case-prepare case-stages case-work clients
-  core demo document-review-counts earlier-facts employer-link filing-changes filing-record fill-case findings finished-story form-additions
-  form-library health person-link readiness-inputs readiness release-update review-rounds review-runs review-stamp routes-data runtime
-  sample-case sample-validated sign-steps stage-scope studio submission-record submission team where-used`.split(/\s+/).map((f) => `api/src/${f}.ts`);
+// CS-W3 parts 2 and 3 take files off ALLOW (it only shrinks). PROVEN: a file whose case-table queries run only inside a
+// request behind the door (no start-up, timer or queue entry: NO_ENTRY below), with its area's journey passing with the
+// walls on (section 5; part 2, no edit to the file). SETS_FIRM: a file with a run outside a request that now sets its
+// case's firm itself (part 3); it must name withFirm.
+const PROVEN: Record<string, string> = {
+  runtime: "DW5 cases, DW1-DW4", team: "DW5 cases", "case-stages": "DW5 cases", "earlier-facts": "DW5 cases", "employer-link": "DW5 cases", assessments: "DW5 cases",
+  "case-changes": "DW5 cases (undo)", "stage-scope": "DW5 (shared case reads of every area)", "case-work": "DW5 review", core: "DW10 (Audit.log's case id in a request; jobs and the demo call it inside their own firm scope: the job's firm, withFirm)", clients: "DW1 (the opening's client), W1; also run by the per-firm case_clients.link job, in that job's firm",
+  "case-filings": "DW5 forms", "filing-changes": "DW5 forms", "form-additions": "DW5 forms",
+  "review-rounds": "DW5 review", "review-runs": "DW5 review", "review-stamp": "DW5 review", readiness: "DW5 evidence-links (prepare)", "readiness-inputs": "DW5 evidence-links (prepare)",
+  findings: "DW5 review", "sign-steps": "DW5 evidence-links (prepare)", submission: "DW5 evidence-links (prepare)", "submission-record": "DW5 review (filing-record)", "filing-record": "DW5 review", "release-update": "DW5 review",
+  "case-checklist": "DW5 evidence-links", "case-documents": "DW5 evidence-links", "case-document-flags": "DW5 evidence-links (checklist)", "document-review-counts": "DW5 evidence-links", "case-prepare": "DW5 evidence-links, W1", "person-link": "DW2, DW9, W1",
+  "case-close": "W1 (withdraw)", "finished-story": "no query of its own: it calls the app over HTTP as a simulated person (the door sets the firm); the census matches an API answer's filings",
+};
+const SETS_FIRM: Record<string, string> = { demo: "DW7 (the reset per Sample firm)", "fill-case": "DW6 (the form-copy queue in its case's firm)", "sample-case": "DW7, W1 (the Sample case as the Sample firm)" };
+const NO_ENTRY = /onModuleInit|onApplicationBootstrap|setInterval\(|asJob\(|registerJob|void this\.\w+\(/;
+const ALLOW = `case-export/exporter case-queue case-deadlines/at-risk features/case-at-risk documents/client-link-door documents/reupload-ask features/case-document-door case-access case-tasks-host case-notes/person-timeline case-reports client-money/reports/metrics client-money/reports/exports case-document-reads documents/keep-period case-notes/service case-notes/timeline search/party-search client-money/visibility-adapter client-money/reads/parties client-money/trust/service case-clients/prospect-won case-clients/client-link case-clients/live case-deadlines/reminders features/case-milestones
+  case-count form-library health routes-data sample-validated studio where-used`.split(/\s+/).map((f) => `api/src/${f}.ts`);
+const path = (f: string) => `api/src/${f}.ts`;
+const proven = Object.keys(PROVEN).map(path), setsFirm = Object.keys(SETS_FIRM).map(path);
 function census() {
   const listed = () => execFileSync("bash", [join(STUDIO, "tests", "fixtures", "csw3", "csw3-spike.sh"), "census"], { encoding: "utf8" }).split("\n").slice(2).filter(Boolean).map((l) => l.split("\t")[0]);
-  const now = listed(), extra = now.filter((f) => !ALLOW.includes(f));
-  ok("CS-W3 census pass: every case-side file that queries a case table is on the allow-list (47 at part 1, 48 with CS-S1 part 2, 49 with CS-NT1 part 1, 50 with CS-MV1, 51 with CS-D7, 52 with FO-7q part 3, 53 with CS-D6 part 1, 54 with FO-7t part 1, 55 with CS-D6 part 2, 56 with CS-R1 part 1, 57 with PF-R2cm, 58 with CS-NT1 part 3, 59 with CS-NT1 part 4, 60 with FO-7r part 3, 61 with CS-NT1t, 62 with CS-T1's task hosts, 64 with CS-D1 part 2's link door and route, 65 with CS-T1 part p3's queue, 67 with PF-121 part 1, 68 with CS-D1 part 3's re-upload ask, 69 with CS-X1)", ALLOW.length === 69 && extra.length === 0, extra);
+  const known = [...ALLOW, ...proven, ...setsFirm], now = listed(), extra = now.filter((f) => !known.includes(f)), stale = known.filter((f) => !now.includes(f));
+  ok("CS-W3 census pass: every case-side file that queries a case table is on ALLOW, PROVEN or SETS_FIRM, and each listed file still queries one (67 files at PF-121 part 1, 69 with CS-D1 part 3's re-upload ask and CS-X1)", extra.length === 0 && stale.length === 0 && now.length === 69, { extra, stale, n: now.length });
+  ok("CS-W3 census pass (parts 2 and 3): ALLOW only shrinks: 69 at part 1's last count (CS-D1 part 3 and CS-X1 added two on main), 33 after parts 2 and 3 (33 PROVEN, 3 SETS_FIRM); no file is on two lists",
+    ALLOW.length === 33 && proven.length === 33 && setsFirm.length === 3 && new Set(known).size === known.length, { allow: ALLOW.length, proven: proven.length, setsFirm: setsFirm.length });
+  const read = (f: string) => readFileSync(join(STUDIO, f), "utf8");
+  const entered = proven.filter((f) => NO_ENTRY.test(read(f))), unset = setsFirm.filter((f) => !/\bwithFirm\(/.test(read(f)));
+  ok("CS-W3 census pass (part 2): no PROVEN file has a start-up, timer or queue entry, and every SETS_FIRM file sets its firm (withFirm)", entered.length === 0 && unset.length === 0, { entered, unset });
+  ok("CS-W3 census fail (part 2): a start-up entry or a detached run added to a PROVEN file would be caught (the same test on a changed copy of runtime.ts)",
+    ["  onModuleInit() { void this.db.case.findMany({}); }", "  private kick() { void this.sweep(); }"].every((line) => NO_ENTRY.test(read(path("runtime")) + "\n" + line)));
   const planted = join(STUDIO, "api", "src", `zz-csw3-planted-${process.pid}.ts`);
   writeFileSync(planted, "// a throwaway file the census must catch\nexport const x = (db: any) => db.case.findMany({});\n");
   try {
     execFileSync("git", ["-C", STUDIO, "add", "-N", planted]);   // git grep sees tracked files only: intent-to-add, undone below
-    const caught = listed().filter((f) => !ALLOW.includes(f));
+    const caught = listed().filter((f) => !known.includes(f));
     ok("CS-W3 census fail: a new case-side file with an unscoped case query, not on the list, fails the census", caught.length === 1 && caught[0].endsWith(`zz-csw3-planted-${process.pid}.ts`), caught);
   } finally { try { execFileSync("git", ["-C", STUDIO, "rm", "-q", "--cached", "-f", planted]); } catch { /* not added */ } rmSync(planted, { force: true }); }
 }
@@ -330,7 +496,11 @@ function census() {
   scratch();
   await decisions();
   census();
-  await api();
+  const c = await api();
+  await areas(c);
+  await background(c);
+  await journeyW1(c);
+  await reset(c);
   console.log(`\n${pass}/${pass + fail} passed`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(2); });

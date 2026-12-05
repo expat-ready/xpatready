@@ -122,6 +122,10 @@ For R1.1 while the domain is undecided: production is served on the distribution
 * **Known limit:** CloudFormation updates a stack with the stack's own execution role, so a role can change its stage's stack, not only the image (`../RUNBOOK-deploy.md` §5).
 * **Deployed by the founder** once, from CloudShell: `../RUNBOOK-deploy.md` §1.
 
+## The secrets live check (PF-8s part 2, `lib/secrets-proof.ts`, `bin/secrets-live-check.ts`, `test/secrets-proof.test.ts`)
+* **The judge:** rules S1-S8 as pure functions over recorded readings (the running task definition, the secrets, the stage key, the roles, the image, the logs, two one-off tasks, the sealed-store report); its output is checked against every secret value and withheld on a hit. Proven in CI on a fake `aws` and generated values only.
+* **The founder runs it** on the Mac: `node bin/secrets-live-check.ts --stage staging` (`../RUNBOOK-secrets.md` §7); the evidence file goes to `deploy/evidence/`.
+
 ## Next rows
 * **PF-8rc, held part:** the cloud drill (a restore to 15 minutes ago, recovery within 4 hours, evidence in `deploy/evidence/`), and the quarterly reminder. Both wait for the account (P-551).
 

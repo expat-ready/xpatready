@@ -327,3 +327,4 @@ Moved word for word from RULES.md, 27 Nov (Lead 3, size limit):
 | IDX-34 | P-899 to P-907: `rules/tech-lead.md` › IDX-34. | prose | 4 Dec |
 | IDX-35 | P-908 to P-911: `rules/tech-lead.md` › IDX-35. | prose | 4 Dec |
 | IDX-36 | P-912 to P-915 (secret-scan allow lines, FO-12b/c rulings, PF-26u mail export, records/qa lane PRs open ready) stand in their DECISIONS rows. | prose | 5 Dec |
+| IDX-38 | P-916 to P-920 (bucket-5 cuts and follow-ups after 7 Dec; app-code drafts turn ready on exact-head Approve + Lead read; push-guard allows the BoldSign chooser line; nightly walks of every Works journey now, change-impact and persona journeys from 8 Dec; a Stripe test connected account for j_57) stand in their DECISIONS rows. | prose | 5 Dec |
