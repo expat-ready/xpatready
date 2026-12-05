@@ -31,6 +31,7 @@ The team merges these into the product's menus. A new item needs a row in `BACKL
 ## 4. Words on screen (P-05)
 | Use | Not | Meaning |
 |---|---|---|
+| ExpatReady, with the area's name beside it: ExpatReady · Content · ExpatReady · Cases · ExpatReady · Console (founder, 5 Dec, P-926) | Product Studio, Pathway Configurator (internal names only, never on screen) | The app's name in the header and tab title |
 | Pathway type: Retail / Corporate and employers (P-104) | client type, segment | Workspace switch; data value Corporate (P-06, P-16) |
 | Program › Category › Sub-category | stream, level 3/4 | Masters of a combination (team enum STREAM = Category, CATEGORY = Sub-category: an adapter, not a rename) |
 | Combination | composition, combo, configuration row | The last level present; owns one configuration |

@@ -1,0 +1,18 @@
+copy j121 on :4474 start --ttl 30 AI_LIVE=off PLATFORM_IDENTITY=local: exit 0
+record: no video: Playwright's ffmpeg-1013 is not installed (/opt/pw-browsers/ffmpeg-1013/ffmpeg-linux); trace and step screenshots are still kept
+PASS  J-121 W0 setup: the configured checkpoint, an at-risk case (a step due 3 days ago, swept: one mark), both switches on — {"step":"{\"id\":\"7aeca895-b6ad-45b9-bce0-41976ad1380c\",\"key\":\"biometrics\",\"words\":\"Biometrics instruction letter\",\"occurredOn\":\"2026-11-15\",\"dueOn\":\"2026-12-02\",\"reference\":\"R-mxa6ectw\",\"note\":null,\"recordedAt\"","marks":1}
+PASS  J-121 W1: the Owner opens Settings › Advanced: Escalation and At-risk marks, both on and changeable — ["true/null","true/null"]
+PASS  J-121 W1 (clause 1): the Owner turns At-risk marks and Escalation off by their switches (no reason asked); each change one audit line with the actor, before on and after off — {"riskOff":true,"escOff":true,"lr":{"actor":"staff:3f6e38dd-d29f-450b-a9b1-529db3b426e4","from":true,"to":false},"le":{"actor":"staff:3f6e38dd-d29f-450b-a9b1-529db3b426e4","from":true,"to":false}}
+PASS  J-121 W1: the API reads both switches off — [{"name":"escalation","label":"Escalation","on":false,"words":"Escalation: on or off for your firm. Who is alerted about deadlines and waiting work, with it on or off, follows the firm's alert rules (Sample wording).","canChange":true},{"name":"at-risk-marks",
+PASS  J-121 W2 (clause 2): with At-risk marks off the case list offers no At-risk filter and marks no row
+PASS  J-121 W2 (clause 2): with At-risk marks off the API refuses the at-risk list in words (409 FEATURE_OFF) — {"status":409,"body":"{\"type\":\"https://expatready.local/problems/feature-off\",\"title\":\"Switched off\",\"status\":409,\"detail\":\"At-risk marks is switched off for your firm. An Owner or Admin can turn it on in Settings › Advanc"}
+PASS  J-121 W3 (clause 3): a Case Officer sees both switches read-only; a click changes nothing — ["true","true"]
+PASS  J-121 W3 (clause 3): the same change through the API with the Case Officer's session is 403 and writes no audit line — 403
+PASS  J-121 W1 (clause 1): the Owner turns both on again; one more audit line each (before off, after on)
+PASS  J-121 W4 (next step): on again, the case list's At-risk filter is back and lists the at-risk case with its mark — ["C-2026-00002\tSample Client J121-mxa6ectw\t\nAt risk\n\t2 Dec 2026"]
+PASS  J-121 W4 (next step): the case page opens with the "At risk" mark in its header — "At risk"
+PASS  J-121: no page error during the walk — []
+
+12/12 passed
+journey j_121: exit 0
+copy j121 stop: exit 0
