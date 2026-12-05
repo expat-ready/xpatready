@@ -44,6 +44,9 @@ BEGIN
     ('case_at_risk_check_insert()', false, 'pg_catalog, public'), ('case_answers_firm_fill()', false, 'pg_catalog, public, pg_temp')
   ) v(fn, definer, path)
   LOOP
+    -- Main's grants: PUBLIC runs each, except case_review_mark_fill (owner only).
+    IF r.fn <> 'case_review_mark_fill()' THEN EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO PUBLIC', r.fn); END IF;
+    EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM %I', r.fn, current_user);
     -- A function also on a table walled before CS-W4 (PF-12's families, webhook_receipt) stays the reader's.
     CONTINUE WHEN EXISTS (SELECT 1 FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid WHERE t.tgfoid = r.fn::regprocedure AND c.relforcerowsecurity);
     EXECUTE format('ALTER FUNCTION %s OWNER TO %I', r.fn, current_user);

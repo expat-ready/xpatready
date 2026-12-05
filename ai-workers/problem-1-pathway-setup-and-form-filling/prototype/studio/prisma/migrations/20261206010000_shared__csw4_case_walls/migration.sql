@@ -47,6 +47,11 @@ BEGIN
   LOOP
     EXECUTE format('ALTER FUNCTION %s SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp', f);
     EXECUTE format('ALTER FUNCTION %s OWNER TO xr_wall_reader', f);
+    -- Breaker M1: run as the reader, a trigger function attached to a firm's own temporary table would read past the
+    -- walls (case_firm_fill reads the table its arguments name). A trigger fires without EXECUTE; only CREATE TRIGGER needs
+    -- it, so no one but the owner and the migration role may run these.
+    EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC', f);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', f, current_user);
   END LOOP;
 END
 $readers$;
