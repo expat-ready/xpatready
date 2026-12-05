@@ -9,6 +9,14 @@ Measured on an isolated copy (a temporary, uncommitted probe: a MutationObserver
 * normal CPU, 3 runs: at detach the active element is **BODY** every time (detach 2.3-2.9 ms after Escape); focus reaches the opener at 5.7-7.1 ms;
 * CPU throttled ×20 (CDP), 5 runs: at detach **BODY** every time (51-72 ms); the opener focused at 139-238 ms: a 70-170 ms window in which the old read would see BODY.
 
+The probe, inserted before `pb.keyboard.press("Escape")` in test K (main's version) to rerun the numbers; for the throttled runs add `const cdp = await pb.context().newCDPSession(pb); await cdp.send("Emulation.setCPUThrottlingRate", { rate: 20 });` before it:
+```ts
+await pb.evaluate(() => { const w = window as any; const panel = document.querySelector("[data-statement-panel]"); const t0 = performance.now(); w.__probe = {};
+  new MutationObserver((_, mo) => { if (!document.contains(panel)) { w.__probe.atDetach = document.activeElement?.hasAttribute("data-send-statement") ? "opener" : document.activeElement?.tagName; w.__probe.detachMs = performance.now() - t0; mo.disconnect(); } }).observe(document.body, { childList: true, subtree: true });
+  document.addEventListener("focusin", (e) => { if ((e.target as Element).hasAttribute?.("data-send-statement") && w.__probe.focusMs === undefined) w.__probe.focusMs = performance.now() - t0; }); });
+// after the detach wait: await pb.waitForTimeout(500) (probe only, so the timer has run), then console.log(await pb.evaluate(() => (window as any).__probe))
+```
+
 The app is right: a person sees focus back on the button one task after the panel closes (WCAG 2.4.3 holds). The fault was the test reading too early.
 
 **Fix:** the test now waits for the condition the person sees: focus on `[data-send-statement]` (`waitForFunction` on `document.activeElement`, failing loudly at 5 s), then checks it is the same button. No sleep, no retry, no app change.
@@ -26,7 +34,8 @@ The app is right: a person sees focus back on the button one task after the pane
 * Stop after 3 tries on the same failing test (brief rule): 1 try used.
 
 ## Review
-(rounds below)
+* Round 1 at 3a9f27ac9980c0a8ca25fae194ca0c865e5495e8 (Opus reviewer): **Approve**, 0 Important, 1 Nit, 0 Pre-existing. Report `product/qa/reviews/claude-runtime-fo7s5-focus.review-1.md`. Confirmed: Radix Dialog 1.1.19 pins focus-scope 1.1.12 (the `setTimeout(…, 0)` return), the wait fails loudly when focus never returns, the hunk is byte-identical to #4888's, and the file's other focus checks have no such race (line 131: open autofocus is synchronous; line 195 already waits).
+  * Nit 1 (the timing probe not reproducible): fixed in the next commit, the probe's lines are in this body above.
 
 ## On the demo
 Nothing changes on the demo (test only).
