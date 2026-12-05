@@ -1256,6 +1256,22 @@ Source: capability map draft 5.2 §0 (CAPABILITY-SOURCING-MAP.md, private notes;
 | X-R1.91-2-renewal-seats | PF-15b: after a downgrade to fewer seats, invitations stay allowed up to the PAID seat count until renewal; the plan's lower seat and case limits apply from the renewal date (test: a firm on 10 paid seats that books 5 invites its 8th member before renewal → allowed; after renewal → refused). Lane checks the payment provider's own documentation first (P-897). | SA-3-59; SA4-D28(b); P-897; P-899 | Lead 9, 3 Dec 18:5x IST (P-899) · follow-up to R1.91-2 #4781, not blocking it |
 | PG-S3 | **Push guard: fixed token shapes are scanned before any masking** (Lead 13, 4 Dec; the Important finding of the independent review of #4865, which the founder merged at 07:15 IST choosing this follow-up row). Today S1 (constants) and S2 (`process.env.UPPER_SNAKE`) mask the value before every secrets pattern, so an AKIA-, ghp_- or PRIVATE KEY-shaped string inside a masked value is never seen (an env read whose name is `K_` plus an AWS-key-ID shape is reported clean; main's S1 passes the same shape as a constant too). Fix: run the fixed-shape patterns on the unmasked line; apply S1/S2 masking only to the generic `(password\|…\|token)[:=]` check; S2 ends a value only at `,` `}` `;` or end of line, not at `)`. Touch: `product/tools/push-guard.sh`, `product/tools/check-push-guard-fixtures.sh`. Done when: new fail rows (built from parts, never a literal) for an env read named `K_` plus an AWS-key-ID shape, an S1 constant holding an AKIA shape, `process.env.FOO_BAR) + "<value>"`, `\|\| "<value>"`, `?? "<value>"` and `?? '<value>'` are refused, every existing row still passes, main's guard reports the PR's range clean; gate file: the founder merges on green ci, pr-rules and CodeQL. Stop after 3 tries. |
 
+## Follow-ups of P-916 (5 Dec, the founder's bucket-5 cuts): kept in Release 1 scope after 7 Dec unless the founder says otherwise
+Each row is shaped (dup check, touch list, Done when) when a lane picks it. Source table: `history/lead23-2026-12-05-b5-minimal-done-when.md`.
+
+| # | Item | Rows | Left out by · why |
+|---|---|---|---|
+| R1.112-later | Zoom per-meeting links (FO-3v Connect Zoom, after Zoom approves our app) and Meet/Teams links with the calendar connection | R1.112, R1.43 | P-916 · Zoom's app approval is an outside clock; own meeting link serves launch day |
+| R1.54-later | "Signed copy" on the retainer card (FO-5s) | R1.54 | P-916 · the signed copy already shows in the person's documents |
+| R1.91-later | Our own card, invoice and cancel screens; refunds | R1.91 | P-916 · Stripe's hosted portal serves launch day |
+| R1.57-later | "Send pay link" email and the break alert (FO-7s2) | R1.57 | P-916 · Copy pay link serves launch day; no clause dropped |
+| R1.43-later | Microsoft calendar adapter (FO-3s3, P-621) | R1.43 | P-916 · Google first; Outlook is in the name, not a clause |
+| R1.22-later | Close at day 90 with archive first (PF-11c part 2, PF-27 close) | R1.22 | P-916 · no firm reaches day 90 in the first weeks |
+| R1.98-later | LMIA casework rows R1.98a-f (CS-98r, CS-98a-e, CS-98s1, CS-98s2) | R1.98 | P-916 · **stays in Release 1, after 7 Dec** (P-876, P-896) |
+| R1.120-later | PF-120 part 2: the 7-day notice with "Keep my current wording" | R1.120 | P-916 · first matters at the first change after launch |
+| R1.62-later | A merged-away client's login moves to the surviving record (PF-4pm, P-896 option M) | R1.62 | P-916 · rare on launch day; no clause dropped |
+| R1.52-later | WhatsApp (FO-11, Meta verification) and IMAP/SMTP (PF-19mx) | R1.52 | P-916 · Meta verification is an outside clock |
+
 ## Case rows RQ-01 to RQ-08 (P-814, 23 Nov; DRAFT: not ready, the Lead shapes each one with a duplicate check and touch list before a lane takes it)
 RQ-02 to RQ-08 go first within the 101 (founder). RQ-01 is shaped only, until he confirms it. The rule's edges are researched first: whether a same-Program rule wrongly blocks a sponsored spouse's open work permit (P-493 (3)), and whether "new case" warns or forces (P-492: "a warning, never a block"). Rows word for word from the requirement audit of 23 Nov (code read, no test run); its "Launch must" column is the audit's guess.
 
