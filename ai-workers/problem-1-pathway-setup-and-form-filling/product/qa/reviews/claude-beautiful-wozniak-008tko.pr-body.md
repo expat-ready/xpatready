@@ -51,7 +51,10 @@ Base: main · Head: claude/beautiful-wozniak-008tko · Draft
   - m5 not changed: part 1's words, which the page must match (question 3).
 - **Round 2.** Reviewer: Block on fa3c8c5043, with one Important, I5: the offline check was flaky. Fixed in fe17b04b51: every read blocked, no 401 allowed, the check waits for the warning. Nit 6 fixed (spoken once per opening).
 - **Breaker round 2:** no Blocker or Major; M1, m2, m3, m4, m6 and m7 Resolved. Fixed in fe17b04b51: R2-1 (a sleeping laptop's time), R2-2 (spoken once) and R2-3 (the acknowledgement per session).
-- **A fresh reviewer is owed on fe17b04b51** (REVIEW.md §6; question 1).
+- **Fresh reviewer** (REVIEW.md §6; the founder chose it, 6 Dec, as Lead 31 could not be reached from this cloud session) on 2728915e10 (fe17b04b51 plus a clean merge of main touching none of these files): **Approve**, 0 Important, 2 Nits, 1 Pre-existing; 37/37 twice on fresh isolated copies, 27/27 contract, its own walk; journey score 9.5/10 (`product/screens/PF-116/review-fresh.md`).
+  - Not changed after the approval (question 3's follow-up row): Nit 1, the keyboard step uses `focus()`, not Tab (its walk confirmed the Tab order); Nit 2, steps for the 12-hour band at 10 minutes and mode Off (its walk confirmed both); Pre-existing, `graph.mjs` misses the console's `/api/system` prefix.
+  - The only commit after 2728915e10 is records only: this body, the PR comments and the review file.
+- At the merged head 2728915e10: check_pf116_staff_timeout_browser 37/37 and the contract 27/27 again (exit 0).
 
 **Before and after:**
 - Before: an open console never idled (the maintenance poll counted as activity); nobody was warned; the card said only "Your session has ended"; the Auto-logout section was read-only for everyone.
@@ -71,9 +74,9 @@ Why: R1.116 (SA-12-27 to SA-12-29); WCAG 2.2 SC 2.2.1 asks for a warning and a s
 What could break: an open console tab now signs out after 60 minutes without activity (before, the maintenance poll kept it open forever); a key or a click counts as activity.
 
 **Questions** (each with my recommendation; also as PR comments):
-1. Question for the tech lead: may I have a fresh reviewer on the whole head (REVIEW.md §6), or "Lead allows round 3:"? I recommend a fresh reviewer.
+1. (Answered: after round 2's Block the founder chose a fresh reviewer, who approved 2728915e10.)
 2. Question for the tech lead: should keyboard or pointer input count as activity? It widens the row's "idle" sentence. I recommend yes.
-3. Question for the tech lead: one follow-up row for part 1's idle ≥ absolute words, PF-115's check's fixed 800 ms stale wait, and Sign out ending the server's row. I recommend yes, after R1.116.
+3. Question for the tech lead: one follow-up row for part 1's idle ≥ absolute words, PF-115's check's fixed 800 ms stale wait, Sign out ending the server's row, and the fresh reviewer's two Nits and its Pre-existing. I recommend yes, after R1.116.
 
 **Done when:** `tests/check_pf116_staff_timeout_browser.ts` exits 0 twice on fresh isolated copies. It shows:
 - the warning before the 60-minute idle sign-out (fake clock), and Stay keeping the session;
@@ -81,7 +84,7 @@ What could break: an open console tab now signs out after 60 minutes without act
 - the Platform Owner changing the policy on the Auto-logout form, and Support refused in words (403);
 - keyboard only, and axe-core clean at 1024 and 1440.
 
-Also: pr-suites and ci are green, and the Approve line is staged. Stop after 3 tries on any step.
+Also: pr-suites and ci are green, and the Approve line is staged (`Fresh reviewer: Approve 2728915e105de489abb59e32e28a92cd5e41471a` in qa/reviews/claude-beautiful-wozniak-008tko.pr-comments.md). Stop after 3 tries on any step.
 Mutation: the 12-hour end counted as first when it is within the warning's 2 minutes of the idle end (plan's `max <= idle + WARN_BEFORE_MS`) -> tests/check_pf116_auto_logout_contract.ts fails (exit 1, 26/27: the round 3 m1 check)
 Completes: R1.116
 
