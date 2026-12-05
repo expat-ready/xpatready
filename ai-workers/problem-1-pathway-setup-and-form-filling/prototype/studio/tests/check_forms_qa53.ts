@@ -106,7 +106,9 @@ const exactSystemPath = (re: RegExp) => re.source === SYSTEM_SOURCE && re.flags 
 const isSystem = (path: string) => SYSTEM_PATH.test(path);
 /** The doors (@SystemSignIn), reviewed: this copy starts without PLATFORM_SYSTEM_IDENTITY, so the local stand-in's door
  *  answers a well-formed body 404 STAND_IN_OFF (service.ts localSignIn: the body first, then the stand-in's gate). */
-const SYSTEM_DOORS: Record<string, number> = { "POST /api/system/session/local": 404 };
+const SYSTEM_DOORS: Record<string, number> = { "POST /api/system/session/local": 404,
+  "POST /api/system/invites/look": 422,     // PF-117 part 1: the invite link is the proof; a body without its token (strict LookBody) → 422, nothing read
+  "POST /api/system/invites/accept": 422 }; // PF-117 part 1: the same link door; a body without token and password (strict AcceptBody) → 422, nothing changed
 /** PF-4p (R1.62): /api/portal/ is the client guard's (a client session, never x-actor): asked like PF-4s's, its door's exact status reviewed. */
 const PORTAL_SOURCE = "^\\/api\\/portal(\\/|$)", PORTAL_FLAGS = "i";
 const exactPortalPath = (re: RegExp) => re.source === PORTAL_SOURCE && re.flags === PORTAL_FLAGS;
