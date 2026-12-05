@@ -1,6 +1,6 @@
 Title: screens: R1.117 — PF-117 part 1: staff invites on an approved domain, the link, Resend, Cancel, the staff list (migration)
 
-migration: 20261204123000_shared__pf117_staff_invites (three new tables, additive)
+migration: 20261205022300_shared__pf117_staff_invites (three new tables, additive)
 
 **What and why.** Item R1.117 ("Our own staff administration"), backlog row PF-117, part 1 of 3 (schema + runtime: invites). On main, PF-4s part 2 has the invite, deactivate and reactivate routes, but an invite only creates the row: no link, no email, no domain check, no staff list. This PR adds the invite link as the requirements describe it (SA-7-4, SA-7-5, SA-7-6, SA-7-15, SA-7-23, SA-12-28).
 
