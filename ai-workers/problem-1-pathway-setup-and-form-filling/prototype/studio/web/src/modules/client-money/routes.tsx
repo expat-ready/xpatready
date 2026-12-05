@@ -11,6 +11,7 @@ import { PartyMoneyPage } from "./trust/party";
 import { TrustRequestPage } from "./trust/requests/detail";
 import { ExportsPage } from "./exports/page";
 import { ToMovePage } from "./to-move/page";
+import { MonthlyCheckPage } from "./monthly-check/page";
 
 export const routes: ModuleRoute[] = [
   { path: "/money/invoices", element: <InvoiceListPage /> },
@@ -23,4 +24,5 @@ export const routes: ModuleRoute[] = [
   { path: "/money/trust/requests/:id", element: <TrustRequestPage /> },   // FO-7s3a part 3
   { path: "/money/exports", element: <ExportsPage /> },   // FO-7s5
   { path: "/money/to-move", element: <ToMovePage /> },   // FO-7s3b part 2
+  { path: "/money/monthly-check", element: <MonthlyCheckPage /> },   // FO-7m
 ];
