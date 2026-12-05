@@ -159,3 +159,31 @@ Journey score round 4: **10 of 10** (3 of 3 hold; `journey-test-reviewer-2026-12
 **Verdict: Approve.** Important 15 is closed, the diff brings in no new defect, and no Important is open.
 
 Reviewer: Approve 5538ed3ad043895467f4578f571f95c4ae37c2d3
+
+# Round 5 (diff-only bf9ca7dab..8300dc7b6)
+
+Scope: `git diff bf9ca7dab9e01b03846efaf4866d240d69719530 8300dc7b660acd73934e826cd64dd570273e0d00` only (7 files, +21 -8): the fixes for a red CI head after the round-4 Approve (P-293: a push after Approve is a diff-only round). No `Lead allows round 5:` line is in this file; the tech lead's call on the round limit (REVIEW.md §6) stands over this verdict.
+
+**Summary: 0 Important, 1 Nit, 0 Pre-existing.**
+
+## What I ran
+- Re-ran on 8300dc7b6: `run-suites.sh --only "check_b164_no_engine_keys.ts check_case_feed.ts check_pf19r_every_sender.ts check_aud_values.ts"`: all PASS (67/0, 42/42, 21/0, 14/0).
+- Read the code around each change (engine `#quiet`, `recipes/quiet.ts`, `keyLike` in check_b164, recipe and bulk routes, `Automation.editStep`, bulk `send`). I did not re-run the builder's typecheck, static sweeps, check_pf28_inputs or the behaviour suites; I rely on the evidence the builder gave for those.
+
+## Is each fix a root-cause fix, not a weaker check?
+1. **QuietCheck widened to `Promise<boolean | undefined>`** (`api/src/platform/automation/registry.ts:50`): root cause. The type now says what `foPersonQuiet` really returns (`recipes/quiet.ts`: `undefined` for a person the firm lacks). The engine still fails closed: `engine.ts:256-261` sends only on an explicit `false`. `true` means QUIET, and anything else, `undefined` included, means QUIET_UNKNOWN. A missing check also means QUIET_UNKNOWN (`:258`). Enrolment (`:165`) and each step (`:346`) use the same `#quiet`. No fail-closed path is lost. Widening the type also stops a cast from hiding the `undefined` case.
+2. **Three literal audit writes** (`recipes/service.ts:83-88`): root cause. `check_case_feed` needs the entity as literal text, and `check_aud_values` sees `before`/`after` in each call because no spread hides them. Behaviour does not change: `fo_${kind}` gave the same three strings. See Nit 16 for the fallback `else`.
+3. **pf19r SENDERS entry for bulk/service.ts** (`tests/check_pf19r_every_sender.ts:65`): this is the right fix, because the file is a new real sender. The count matches the code: one `this.d.messages.send(tx, …)` at `bulk/service.ts:221`, class MARKETING, and the second hit is the regex that spans `async send(ctx, s) {` (`:132`) to `const { people, elig } =` (`:137`). The route text names the port and the timing (after commit). The check is not weaker: a third send would still fail the count.
+4. **"fo" in NOT_KEYS** (`tests/check_b164_no_engine_keys.ts:128`): not a weakening. In `keyLike` (`:148-156`), known keys and known structure prefixes are checked first. NOT_KEYS only turns off the guess for a new, unknown 2-5-letter program. I found no `key`/`combination_key` starting `fo.` in `samples/` or `fee-table.json`. If the data ever adds an `fo.*` program, the prefix check would still catch it before NOT_KEYS is read. The cost: a made-up `fo.*` combination written in code before it exists in data would not be guessed. That is the same trade-off already accepted for `firm`, `code`, `staff` and the others.
+5. **check_fo2w W5 list** (`tests/check_fo2w_won_event.ts:175`): I read both new files. `recipes/poll.ts` and `recipes/service.ts` (`:155`) only read `EVENT.PROSPECT_WON` to end runs. Neither raises it. The check still pins an exact file list, so a new emitter elsewhere still fails.
+6. **pf28 exceptions 25 → 29** (`tests/pf28-allow-list.json:31-34`, `check_pf28_inputs.ts:118`): each "missing" line is true by design, not a hidden defect. `on`, `off` and `cancel` parse `z.strictObject({})` (`recipes/routes.ts:30,33`, `bulk/routes.ts:38`), so `{}` is the only valid body and unknown fields are 422. Every `StepEditShape` field is optional, and `Automation.editStep` with `{}` writes nothing and records no audit (`engine.ts:235-236`). With the sweep's key or id the honest answer is 404. Each reason names the suite that tests the route with a real key (fo12b 56/0, fo12c 39/0 per the builder). Each entry says "awaiting the tech lead", as the precedents do. The ceiling still only moves with named entries.
+
+## Findings (round 5)
+16. **Nit** (type safety, fallback branch): `api/src/front-office/automation/recipes/service.ts:88`. The last `else` writes `entity: "fo_booking"` for any context kind that is not lead or prospect. `Context` (`:37`) has exactly three kinds today, so it is correct now. A fourth kind would be audited as a booking without any warning. Fix: make it `else if (context.kind === "booking")` and add an exhaustive `const _: never = context.kind`, or use a `switch` with a `never` default.
+
+## Journey score
+No screen, route behaviour or wording changed in this diff (types, one audit refactor with identical output, test tables), so I did not re-run the journeys. Round 4's **10 of 10** (`journey-test-reviewer-2026-12-04.md`, "Round 4") still holds for this check.
+
+**Verdict: Approve.** None of the six fixes weakens a check or loses fail-closed behaviour, and no Important is open. Nit 16 is optional.
+
+Reviewer: Approve 8300dc7b660acd73934e826cd64dd570273e0d00
