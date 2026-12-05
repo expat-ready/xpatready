@@ -4,7 +4,7 @@ First line: no migration, no change to a shared contract, no API change. It adds
 
 **What a person can now do.** A firm's Owner, in Trial, Active or Payment hold, asks for the firm's data download (`POST /api/platform/firm-export`) and gets one zip. It now also holds `client-money/*.csv`: payment settings, card payment accounts, numbering, tax treatments, invoices and their lines, credit notes, write-offs, payment plans and instalments, payments, refunds, receipts, trust requests, the trust ledger, money held to a client's credit, moves between operating and trust (batches and lines), and the monthly trust checks. A payment's evidence file comes under `client-money/files/`. Amounts are whole minor units beside their own currency and are never converted or added across currencies (AG-16-22). A text cell starting with `=` is neutralised, as for every section.
 
-**Held back, with why** (`MONEY_HELD`, and the secret-name rule): an invoice's or a trust request's pay-link token hash (a credential), and a payment's or refund's retry key (`idempotency_key`: plumbing, no firm content). No table is left out (`MONEY_LEFT_OUT` is empty, and the schema check fails a new `money_` table until it is placed). A payment's evidence file with no upload record (`plat_file`) cannot be fingerprinted. It is named in the README, not added unchecked.
+**Held back, with why** (`MONEY_HELD`, and the secret-name rule): an invoice's or a trust request's pay-link token hash (a credential), and a payment's or refund's retry key (`idempotency_key`: plumbing, no firm content). No table is left out (`MONEY_LEFT_OUT` is empty, and the schema check fails a new `money_` table until it is placed). A payment's evidence file is added only once PF-F3's virus check passed it (`plat_file.scan_state = CLEAN`). One still being checked, quarantined, or with no upload record is named in the README and left out. It never fails the whole download.
 
 **Ruling recorded.** `product/screens/PF-11/challenge-part2.md`: PF-11 part 2's front-office half was done by #3686. The release after a closed locked account (the brief's part 3, `check_pf11_release.ts`, DW8) moves to R1.22-later beside PF-27's close. Option B (release on lock alone) was refused, because SA-2-37 says "closed".
 
@@ -19,17 +19,19 @@ First line: no migration, no change to a shared contract, no API change. It adds
 * The zip holds no other firm's rows: every money section has `firm_id` with firm A only, and firm B's invoice, payment, deposit, amounts and reference are absent. The exporter run as firm B for firm A reads nothing. Tested by DW10 fail (DW6 on every money table) and DW10 fail (walls).
 * Schema check: every model in `client-money*.prisma` is a section or left out on purpose with a reason. Tested by DW10 fail (schema check).
 * The pay-link hash and the retry key are not in the zip. Tested by DW10 fail.
-* Evidence file present with its bytes; one with no upload record is named in the README, not added. Tested by DW10 pass.
+* A clean evidence file is present with its bytes; one with no upload record is named in the README, not added. Tested by DW10 pass.
+* Through the scan gate, an evidence file still being checked or quarantined is left out and named in the README, and the download is still made. Tested by DW10 fail (review round 1, Important 1).
 * Amounts are minor columns naming their currency, written whole; CAD and USD stay apart; `=` is neutralised. Tested by DW10 pass (AG-16-22).
 * The ready audit line counts client money's sections and holds no amount, reference or person. Tested by DW10 pass (DW7).
 * `check_pf11_firm_export` passes twice on fresh isolated copies; pr-suites and ci green; reviewer and breaker (money, personal data).
 * Stop after 3 tries on any one step.
 
-Mutation: trust entries dropped from MONEY_TABLES -> tests/check_pf11_firm_export.ts fails (exit 1; 3 red: DW10 pass "holds its trust entries", the schema check, and the minor-column line)
+Mutation: trust entries dropped from MONEY_TABLES -> tests/check_pf11_firm_export.ts fails (exit 1; DW10 pass "holds its trust entries" and the schema check red)
+Mutation: evidence listed whatever its scan answer (the QUARANTINED and not-CLEAN branches never taken) -> tests/check_pf11_firm_export.ts fails (exit 1; the build is FAILED through the scan gate, no zip)
 Mutation: payments' retry key not held back (MONEY_HELD not applied to payments) -> tests/check_pf11_firm_export.ts fails (exit 1; DW10 fail "a retry key is not in the zip" red)
 Mutation (survives, said): the evidence read without its `firmId` filter -> tests/check_pf11_firm_export.ts passes (81/81): PF-12's walls (row-level security in the export's `withFirm` transaction) still hide every other firm's row; the filter is defence in depth. The walls themselves are proven by DW10's "run as firm B for firm A reads none of A's rows".
 
-**Checks (this copy, 5 Dec).** `check_pf11_firm_export` 81/81 (was 71 on main; +10 DW10). `graph.mjs --check` exit 0; `count-any` 413 = base 413; `tsc` (see below). Isolated runs and suites: below, filled in when run.
+**Checks (this copy, 5 Dec).** `check_pf11_firm_export` 82/82 (was 71 on main; +11 DW10). `graph.mjs --check` exit 0; `count-any` 413 = base 413; `tsc` (see below). Isolated runs and suites: below, filled in when run.
 
 **Duplicate check:** searched BACKLOG (PF-11, PF-26 part 4: one person's money export, `client-money/person-export.ts`, not the firm's), open PRs and branches (`origin/claude/runtime-pf11-*`, none naming a client-money exporter), main's code (`FirmExport` registrations: `platform`, `front-office` only), qa/BUGS.md; none.
 
@@ -41,4 +43,11 @@ Mutation (survives, said): the evidence read without its `firmId` filter -> test
 
 **Cost:** US$0; live AI off.
 
-**Questions for the tech lead:** none.
+**Review round 1 (b53ec6c), reviewer: Changes** (`screens/PF-11/review-part2b-round1.md`):
+* Important 1 (an evidence file still being scanned or quarantined made the scan gate throw, failing the whole download): fixed. Only CLEAN files are listed, and the others are named in the README. DW10 now builds through `gatedFiles`, with a CLEAN, a QUARANTINED and a SCANNING file. The line failed first (72/73, FAILED build), then passed (82/82).
+* Nit (Mutation 1's third red was a TypeError, not an assertion): fixed. `mCol` uses `?.`, and the Mutation line names the reds.
+* Pre-existing (`service.ts:138`: a file-store refusal fails the whole build for any module): left for a platform row. It is a question below.
+
+**Questions for the tech lead:**
+1. Pre-existing (reviewer): `platform/firm-export/service.ts` fails the whole build when the scan gate refuses any listed file (the front office's signing documents too). Recommendation: a small platform row that treats a refused file like a missing one, named in the README. This PR avoids it for client money by listing only clean files.
+2. The README's per-file sha256 is copied from the record and never checked against the bytes (`package.ts`, all modules). Recommendation: check it in the same platform row.

@@ -307,12 +307,20 @@ try {
       insert into money_trust_entry (firm_id, person_id, kind, amount_minor, currency, payment_id, created_by) values ('${f}', '${per}', 'DEPOSIT', ${amt + 7}, 'USD', '${dep}', 'user-R')`);
     return { inv, pay, dep }; };
   const mA = money(FIRM_A, "firmA", 41000, evA.key), mB = money(FIRM_B, "firmB", 52000);
-  sql(`insert into plat_file (id, firm_id, key, door, sha256, size_bytes, media_type) values (gen_random_uuid(), '${FIRM_A}', '${evA.key}', 'STAFF', '${evA.sha256}', 15, 'application/pdf')`);
+  // Review round 1 Important 1: the export reads files through PF-F3's scan gate, which refuses a file still being scanned
+  // (409) or quarantined (410); such a file is named in the README, never fails the whole download.
+  const evQ = await files.put(FIRM_A, "uploads/ev-q/virus.pdf", new TextEncoder().encode("%PDF quarantined"), "application/pdf"), evS = await files.put(FIRM_A, "uploads/ev-s/fresh.pdf", new TextEncoder().encode("%PDF scanning"), "application/pdf");
+  sql(`insert into plat_file (id, firm_id, key, door, sha256, size_bytes, media_type) values (gen_random_uuid(), '${FIRM_A}', '${evA.key}', 'STAFF', '${evA.sha256}', 15, 'application/pdf'),
+    (gen_random_uuid(), '${FIRM_A}', '${evQ.key}', 'STAFF', '${evQ.sha256}', 16, 'application/pdf'), (gen_random_uuid(), '${FIRM_A}', '${evS.key}', 'STAFF', '${evS.sha256}', 13, 'application/pdf');
+    update plat_file set scan_state = 'CLEAN', scanned_at = now() where key = '${evA.key}'; update plat_file set scan_state = 'QUARANTINED', scanned_at = now() where key = '${evQ.key}'`);
+  const [mQ, mS] = [crypto.randomUUID(), crypto.randomUUID()];
+  sql(`insert into money_payment (id, firm_id, invoice_id, method, amount_minor, currency, received_into, received_at, evidence_file_key, idempotency_key, recorded_by, cleared) values
+    ('${mQ}', '${FIRM_A}', '${mA.inv}', 'CHEQUE', 100, 'CAD', 'OPERATING', now(), '${evQ.key}', 'retry-firmA-000004', 'user-R', false), ('${mS}', '${FIRM_A}', '${mA.inv}', 'CHEQUE', 100, 'CAD', 'OPERATING', now(), '${evS.key}', 'retry-firmA-000005', 'user-R', false)`);
   const mNoRec = crypto.randomUUID(); sql(`insert into money_payment (id, firm_id, invoice_id, method, amount_minor, currency, received_into, received_at, evidence_file_key, idempotency_key, recorded_by, cleared) values ('${mNoRec}', '${FIRM_A}', '${mA.inv}', 'CHEQUE', 100, 'CAD', 'OPERATING', now(), '${evNoRec.key}', 'retry-firmA-000003', 'user-R', false)`);
   const mPort = new PgFirmExport(nestDb()); mPort.register("platform", platformSections);
   const mReg = (moneyFeature.providers[0] as { useFactory: (p: unknown) => boolean }).useFactory(mPort);
   ok("PF-11 DW10 pass: client money's feature file registers its exporter on the platform's PgFirmExport", mReg === true && mPort.modules().includes(CLIENT_MONEY_MODULE), mPort.modules());
-  const mSvc = new FirmExports({ db: nestDb(), port: mPort, files, jobs, audit: auditEvent as never, holds: holds as never, now: () => fc.now() });
+  const { gatedFiles } = await import("../api/src/platform/files/scan/gate.ts"), mSvc = new FirmExports({ db: nestDb(), port: mPort, files: gatedFiles(nestDb() as never, files), jobs, audit: auditEvent as never, holds: holds as never, now: () => fc.now() });
   sql(`update platform_firm set status = 'PAYMENT_HOLD' where id = '${FIRM_A}'`);
   // A fresh session (the fake clock has moved past the first one); the build runs on this check's port, which has client money.
   const tR10 = await signIn("user-R"), mAsk = await ask(tR10); await withFirm(FIRM_A, () => mSvc.build(mAsk.body.id, FIRM_A));
@@ -339,9 +347,11 @@ try {
   const mHeads = mFirmCols.map((c) => mCsv(c.n).split("\r\n")[0]).join(",").split(",");
   ok("PF-11 DW10 fail: a pay link's token hash and a retry key are not in the zip (MONEY_HELD names why); no column named like a hash or token",
     !mHeads.includes("pay_link_token_hash") && !mHeads.includes("idempotency_key") && !mAll.includes("ab".repeat(32)) && !mAll.includes("retry-firmA") && !mHeads.some((h) => /hash|token/i.test(h)) && !!MONEY_HELD.idempotency_key, mHeads.filter((h) => /hash|token|idempotency/.test(h)));
-  ok("PF-11 DW10 pass: the payment's evidence file is in the zip with its bytes; one with no upload record is named in the README, not added unchecked",
+  ok("PF-11 DW10 pass: the payment's clean evidence file is in the zip with its bytes; one with no upload record is named in the README, not added unchecked",
     mCsv(`client-money/files/payment-evidence-${mA.pay}-etransfer.pdf`) === "%PDF evidence A" && !mNames.some((n) => n.includes(mNoRec)) && new RegExp(`no upload record.*${mNoRec}`).test(mCsv("README.txt")), mNames.filter((n) => n.includes("files/")));
-  const mSecs = (await withFirm(FIRM_A, () => theClient.$transaction((tx) => clientMoneySections(FIRM_A, tx)))).sections, mCol = (s: string, k: string) => mSecs.find((x) => x.key === s)!.columns.find((c) => c.key === k);
+  ok("PF-11 DW10 fail (review round 1 Important 1): through the scan gate, an evidence file still being scanned or quarantined is not in the zip and is named in the README; the download was made (READY, then DOWNLOADED by the Owner), not FAILED",
+    sql(`select state from platform_firm_export where id = '${mAsk.body.id}'`) === "DOWNLOADED" && mDl.status === 200 && !mNames.some((n) => n.includes(mQ) || n.includes(mS)) && new RegExp(`still being checked.*${mS}`).test(mCsv("README.txt")) && new RegExp(`quarantined.*${mQ}`).test(mCsv("README.txt")), { state: sql(`select state from platform_firm_export where id = '${mAsk.body.id}'`), inZip: mNames.filter((n) => n.includes(mQ) || n.includes(mS)), s: new RegExp(`still being checked.*${mS}`).test(mCsv("README.txt")), q: new RegExp(`quarantined.*${mQ}`).test(mCsv("README.txt")) });
+  const mSecs = (await withFirm(FIRM_A, () => theClient.$transaction((tx) => clientMoneySections(FIRM_A, tx)))).sections, mCol = (s: string, k: string) => mSecs.find((x) => x.key === s)?.columns.find((c) => c.key === k);
   const linesCsv = mCsv("client-money/invoice-lines.csv");
   ok("PF-11 DW10 pass (AG-16-22): each amount is a minor column naming its currency column, written as a whole number; CAD and USD stay apart; a description starting with = is neutralised",
     mCol("invoice-lines", "amount_minor")?.kind === "minor" && mCol("invoice-lines", "amount_minor")?.currency === "currency" && mCol("trust-entries", "balance_after_minor")?.currency === "currency" && mCol("monthly-checks", "bank_balance_minor")?.kind === "minor"

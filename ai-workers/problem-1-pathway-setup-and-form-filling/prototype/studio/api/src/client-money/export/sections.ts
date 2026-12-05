@@ -39,13 +39,23 @@ const fileName = (prefix: string, id: string, key: string) => `${prefix}-${id}-$
 export async function clientMoneySections(firmId: string, tx: Tx): Promise<ModuleExportInput> {
   const sections = [];
   for (const t of MONEY_TABLES) sections.push(await tableSection(tx, firmId, t));
-  // A payment's evidence: an upload, whose fingerprint is on its upload record (plat_file, the same firm). A key with no
-  // record (none is expected) cannot be checked, so it is named in the README instead of being added unchecked.
+  // A payment's evidence: an upload, whose fingerprint and scan answer are on its upload record (plat_file, the same firm).
+  // Only a CLEAN file is listed: the export reads through PF-F3's scan gate, which refuses a file still being checked or
+  // quarantined, and one refused file must not fail the whole download (review round 1, Important 1). A key with no record
+  // (none is expected) cannot be checked either. Each file left out is named in the README.
   const pays = await tx.moneyPayment.findMany({ where: { firmId, evidenceFileKey: { not: null } }, orderBy: { id: "asc" }, select: { id: true, evidenceFileKey: true } });
-  const recs = pays.length ? await tx.platFile.findMany({ where: { firmId, key: { in: pays.map((p) => p.evidenceFileKey!) } }, select: { key: true, sha256: true } }) : [];
-  const shaOf = new Map(recs.map((r) => [r.key, r.sha256])), files: { key: string; name: string; sha256: string }[] = [], unrecorded: string[] = [];
-  for (const p of pays) { const sha = shaOf.get(p.evidenceFileKey!); if (sha) files.push({ key: p.evidenceFileKey!, name: fileName("payment-evidence", p.id, p.evidenceFileKey!), sha256: sha }); else unrecorded.push(p.id); }
-  const words = "Amounts are whole minor units beside their own currency; nothing is converted or added across currencies. A payment's evidence file is included. An invoice's or trust request's pay link and a payment's retry key are not included."
-    + (unrecorded.length ? ` ${unrecorded.length} payment evidence file(s) have no upload record and are not in this download (payments ${unrecorded.slice(0, 20).join(", ")}${unrecorded.length > 20 ? ", …" : ""}).` : "");
+  const recs = pays.length ? await tx.platFile.findMany({ where: { firmId, key: { in: pays.map((p) => p.evidenceFileKey!) } }, select: { key: true, sha256: true, scanState: true } }) : [];
+  const recOf = new Map(recs.map((r) => [r.key, r])), files: { key: string; name: string; sha256: string }[] = [];
+  const left = { "no upload record": [] as string[], "still being checked for viruses": [] as string[], "quarantined by the virus check": [] as string[] };
+  for (const p of pays) {
+    const r = recOf.get(p.evidenceFileKey!);
+    if (!r) left["no upload record"].push(p.id);
+    else if (r.scanState === "QUARANTINED") left["quarantined by the virus check"].push(p.id);
+    else if (r.scanState !== "CLEAN") left["still being checked for viruses"].push(p.id);
+    else files.push({ key: p.evidenceFileKey!, name: fileName("payment-evidence", p.id, p.evidenceFileKey!), sha256: r.sha256 });
+  }
+  const list = (ids: string[]) => `${ids.slice(0, 15).join(", ")}${ids.length > 15 ? ", …" : ""}`;
+  const words = ["Amounts are whole minor units beside their own currency; nothing is converted or added across currencies. A payment's evidence file is included once the virus check passed it. An invoice's or trust request's pay link and a payment's retry key are not included.",
+    ...Object.entries(left).filter(([, ids]) => ids.length).map(([why, ids]) => `${ids.length} payment evidence file(s) ${why === "no upload record" ? "have no upload record" : `are ${why}`} and are not in this download (payments ${list(ids)}).`)].join(" ");
   return { module: CLIENT_MONEY_MODULE, sections, files, words: words.slice(0, 2000) };
 }
