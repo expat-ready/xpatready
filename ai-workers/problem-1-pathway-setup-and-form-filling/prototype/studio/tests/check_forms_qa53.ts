@@ -107,8 +107,10 @@ const isSystem = (path: string) => SYSTEM_PATH.test(path);
 /** The doors (@SystemSignIn), reviewed: this copy starts without PLATFORM_SYSTEM_IDENTITY, so the local stand-in's door
  *  answers a well-formed body 404 STAND_IN_OFF (service.ts localSignIn: the body first, then the stand-in's gate). */
 const SYSTEM_DOORS: Record<string, number> = { "POST /api/system/session/local": 404,
-  "POST /api/system/invites/look": 422,     // PF-117 part 1: the invite link is the proof; a body without its token (strict LookBody) → 422, nothing read
-  "POST /api/system/invites/accept": 422 }; // PF-117 part 1: the same link door; a body without token and password (strict AcceptBody) → 422, nothing changed
+  "POST /api/system/invites/look": 404,     // PF-117 part 1: the invite link's door; a well-formed body passes parseInput, then the stand-in's gate → 404 STAND_IN_OFF, nothing read
+  "POST /api/system/invites/accept": 404 }; // PF-117 part 1: the same gate order as session/local (parseInput, then standInOn) → 404 STAND_IN_OFF, nothing changed
+/** Each door's well-formed body, so the sweep reaches its real gate (not its input rule); the local door's is the default. */
+const SYSTEM_DOOR_BODIES: Record<string, unknown> = { "POST /api/system/invites/look": { token: "not-a-link" }, "POST /api/system/invites/accept": { token: "not-a-link", secondStep: true } };
 /** PF-4p (R1.62): /api/portal/ is the client guard's (a client session, never x-actor): asked like PF-4s's, its door's exact status reviewed. */
 const PORTAL_SOURCE = "^\\/api\\/portal(\\/|$)", PORTAL_FLAGS = "i";
 const exactPortalPath = (re: RegExp) => re.source === PORTAL_SOURCE && re.flags === PORTAL_FLAGS;
@@ -297,7 +299,7 @@ const OWN_GUARD_WRITES = ["/api/link/open", "/api/link/code/send", "/api/link/co
     const path = r.path.replace(/:id\b/g, "00000000-0000-4000-8000-000000000000");
     const door = r.door ? SYSTEM_DOORS[`${r.method} ${r.path}`] ?? -1 : undefined;   // an unreviewed door has no status: always caught
     const send = async (actor: string | null) => {
-      const x = await fetch(`http://localhost:${PORT}${path}`, { method: r.method, headers: { "content-type": "application/json", ...(actor ? { "x-actor": actor } : {}) }, body: r.method === "GET" ? undefined : JSON.stringify(r.door ? { email: "nobody@expatready.example", secondStep: true } : {}) });
+      const x = await fetch(`http://localhost:${PORT}${path}`, { method: r.method, headers: { "content-type": "application/json", ...(actor ? { "x-actor": actor } : {}) }, body: r.method === "GET" ? undefined : JSON.stringify(r.door ? SYSTEM_DOOR_BODIES[`${r.method} ${r.path}`] ?? { email: "nobody@expatready.example", secondStep: true } : {}) });
       const text = await x.text(); let body: unknown = text; try { body = JSON.parse(text); } catch { /* text */ }
       return { status: x.status, body };
     };
