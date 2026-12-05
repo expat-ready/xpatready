@@ -40,9 +40,16 @@ Mutation: the rollback's schedule delete pointed at pgboss.schedule (not our pla
 Mutation: the spend-cap code read again on FAILED runs -> check_pf119_integrations fails "PF-119 fail (review r2 I1): …" (exit 1)
 Mutation: the address redaction switched off (`one.replace(CREDENTIAL_URL, (m) => m)`) -> check_pf119_integrations fails "PF-119 fail (redaction): …" and 1 more (18/2, exit 1)
 
-**Checks:** `check_pf119_integrations.ts` 34/0 · pf12_walls 110/0, aud3_access 67/0, pf8b_f7_data_walls 17/17, pf4s_system_signin 104/104 (its DW4 seeded-key list gains system/integration:view), pf14_jobs 95/0, pf115_registry 26/0, bypass_uses 52/0, each exit 0 · typecheck exit 0: 15 known errors on main, 0 new.
+**Checks:** `check_pf119_integrations.ts` 35/0 · pf12_walls 110/0, aud3_access 67/0, pf8b_f7_data_walls 17/17, pf4s_system_signin 104/104 (its DW4 seeded-key list gains system/integration:view), pf14_jobs 95/0, pf115_registry 26/0, bypass_uses 52/0, each exit 0 · typecheck exit 0: 15 known errors on main, 0 new.
 
 **On the demo:** no screen yet (part 2). At :4400, signed in as the Sample Platform Owner: `GET /api/system/integrations` lists every service as Stand-in on this copy (jobs Working) after the first check.
+
+**HeadBucket (accepted by Lead 22):** one billed S3 request (under US$0.01 a month); in this part it runs with the 5-minute check job, as there is no Refresh until part 2's page.
+
+**Deploy role:** until the deploy role holds `ses:GetAccount` and `s3:ListBucket`, the Email and File storage lines read Not working with "Permission missing on the deploy role" (AWS's 403 AccessDenied, fail case in the suite).
+X-row request (P-582, for the tech lead to add to BACKLOG): grant the deploy role `ses:GetAccount` and `s3:ListBucket` on the files bucket, so those two lines can read Working.
+
+**Not in this row:** the audit archive (Object Lock) line, and SA-08 §3.2's mailbox connection, WhatsApp and invoice-copy lines: main has no adapter for them, so no check; each is added with the item that builds its adapter.
 
 **Cost:** US$0 (no model call; every probe is a fake in CI, and on a configured server each is a free read-only question).
 
@@ -63,8 +70,7 @@ AUD-3: `IntegrationsController.list` declares `@NoFirmData`; `check_aud3_access.
 **Questions** (for the tech lead):
 1. Who may view: answered from SA8-D15 and SA-07 Appendix A (Owner, Admin, Support). Recommendation: confirm.
 2. The 5-second limit, 5-minute schedule and 15-minute age are Sample. Recommendation: keep until the engineer names other values.
-3. HeadBucket is a billed S3 request (under US$0.01 a month). Recommendation: accept as US$0. The deploy role needs `ses:GetAccount` and `s3:ListBucket`, or those lines read Not working.
-4. The audit archive and SA-08 §3.2's mailbox, WhatsApp and invoice-copy lines are not listed (no adapter on main). Recommendation: add each with the item that builds its adapter.
+3. Answered (Lead 22 on #4959): HeadBucket accepted; the deploy-role permissions are the X-row request below; the lines with no adapter are in "Not in this row".
 
 **Explainer**
 What changed: the server now checks each outside service it uses every 5 minutes and keeps one line per service: working, not working (with the error, secrets hidden), a stand-in on this copy, or not set up, with what to do. Our Owner, Admin and Support can read the list; nobody can change it.

@@ -122,15 +122,17 @@ export function integrationChecks(i: CheckInputs): IntegrationCheck[] {
 /** The real provider questions (only on a server whose configuration names a real adapter). Each free and read-only. */
 /** Review I4 (as PF-23's SES adapter keeps only the error's name and status): a provider's error reduced to its name and
  *  HTTP status, never its message (account ids, addresses and request details stay out of the table). */
-export function plainError(e: unknown): Error {
+export function plainError(e: unknown, o2: { deployRole?: boolean } = {}): Error {
   const o = (e ?? {}) as { name?: unknown; $metadata?: { httpStatusCode?: unknown }; statusCode?: unknown };
   const name = typeof o.name === "string" && /^[A-Za-z][A-Za-z0-9_.]{0,60}$/.test(o.name) ? o.name : "Error";
   const status = Number(o.$metadata?.httpStatusCode ?? o.statusCode);
-  return new Error(Number.isInteger(status) && status > 0 ? `${name} (HTTP ${status})` : name);
+  const plain = Number.isInteger(status) && status > 0 ? `${name} (HTTP ${status})` : name;
+  // Tech lead's answer (2) on #4959: an AWS refusal of ses:GetAccount or s3:ListBucket (HeadBucket) says what is missing.
+  return new Error(o2.deployRole && (status === 403 || /AccessDenied/i.test(name)) ? `Permission missing on the deploy role: ${plain}` : plain);
 }
 /** Each probe gives up a little before the check's limit, so a hung provider does not keep its connection (review n1). */
 const PROBE_MS = 4_000;
-const plainly = async <T>(f: () => Promise<T>): Promise<T> => { try { return await f(); } catch (e) { throw plainError(e); } };
+const plainly = async <T>(f: () => Promise<T>, deployRole = false): Promise<T> => { try { return await f(); } catch (e) { throw plainError(e, { deployRole }); } };
 
 export const realProbes = (): Probes => ({
   sesAccount: (region) => plainly(async () => {
@@ -140,12 +142,12 @@ export const realProbes = (): Probes => ({
       const a = await c.send(new GetAccountCommand({}), { abortSignal: AbortSignal.timeout(PROBE_MS) });
       return { productionAccess: a.ProductionAccessEnabled === true, sendingEnabled: a.SendingEnabled !== false };
     } finally { c.destroy(); }
-  }),
+  }, true),
   headBucket: (bucket, region) => plainly(async () => {
     const { S3Client, HeadBucketCommand } = await import("@aws-sdk/client-s3");
     const c = new S3Client({ region });
     try { await c.send(new HeadBucketCommand({ Bucket: bucket }), { abortSignal: AbortSignal.timeout(PROBE_MS) }); } finally { c.destroy(); }
-  }),
+  }, true),
   async cognitoKeys(poolId) {
     const r = await plainly(() => fetch(`https://cognito-idp.${CA_CENTRAL}.amazonaws.com/${encodeURIComponent(poolId)}/.well-known/jwks.json`, { signal: AbortSignal.timeout(PROBE_MS) }));
     if (!r.ok) throw new Error(`the pool's public keys answered ${r.status}`);

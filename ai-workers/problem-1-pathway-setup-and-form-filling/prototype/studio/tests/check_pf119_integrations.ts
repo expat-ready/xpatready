@@ -220,6 +220,9 @@ try {
     && /app client/.test(noClient.firmSignIn ?? "") && /two-step/.test(mfaOff.firmSignIn ?? "") && local.email === null, { all, noHook: noHook.billing, noConnect: noConnect.cardRail, noClient: noClient.firmSignIn, mfaOff: mfaOff.firmSignIn });
   // Review I4 / breaker m1, m5, n1.
   const pe = plainError({ name: "AccessDenied", message: "User: arn:aws:iam::123456789012:role/deploy is not authorized", $metadata: { httpStatusCode: 403 } });
+  const denied = plainError({ name: "AccessDenied", $metadata: { httpStatusCode: 403 } }, { deployRole: true }).message, other = plainError({ name: "NoSuchBucket", $metadata: { httpStatusCode: 404 } }, { deployRole: true }).message;
+  ok("PF-119 fail (tech lead's answer (2) on #4959): AWS refusing ses:GetAccount or s3:ListBucket reads \"Permission missing on the deploy role\"; another error keeps its name and status",
+    denied === "Permission missing on the deploy role: AccessDenied (HTTP 403)" && other === "NoSuchBucket (HTTP 404)", [denied, other]);
   ok("PF-119 fail (review I4): a provider error is reduced to its name and HTTP status, never its message", pe.message === "AccessDenied (HTTP 403)" && plainError({ name: "<b>x</b>" }).message === "Error", pe.message);
   const shapes = ["arn:aws:iam::123456789012:role/deploy", "10.0.3.7:5432", "Bearer abc123", "cus_ABCdef123", "acct_1Habcdefg", "/var/lib/app/x.pdf", "pass" + "word=hunter2", "Basic dXNlcjpw", "a%40b.example", "ops@10.0.0.1", "0123456789abcdef0123456789abcde", "fe80::1ff:fe23:4567:890a", "fe80::1", "sk_li" + "ve_ab\u200bcdefghijklmnopqrstuvwxyz0123"];
   const leaked = shapes.filter((x) => redact(`refused: ${x} end`).includes(x.replace("\u200b", "").slice(0, 12)));
