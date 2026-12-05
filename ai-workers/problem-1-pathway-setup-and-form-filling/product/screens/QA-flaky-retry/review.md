@@ -155,3 +155,28 @@ I did not run the guard. The builder reports that it fails every time on `b3772c
 Fresh reviewer: Approve e9f8088cf2577ef8c25262d441093a6661558c22
 
 **Verdict: Approve**
+
+---
+
+# Round 4 (diff-only, b3772c468..215a3810aa: check_c76_ready_browser.ts, readiness.tsx)
+
+Head `215a3810aa` (local merge of `origin/main` into the branch, not pushed). I read only `git diff b3772c468 215a3810aa` for the two files. I did not run the app (the lane runs the three checks on an isolated copy). Live AI off, US$0.
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+## Merge check
+* `git diff e9f8088cf 215a3810aa --stat` on the PR's six code and test files (`readiness.tsx`, `out-of-date.tsx`, `modules/platform/messages/messages-panel.tsx`, the c76, c92 and pf19b3 checks) is empty. So the diff for these two files is exactly the round-3 push that the fresh reviewer approved.
+* Main's merge brings only records, client-money, demo-firm, calendar schema and migrations, other checks, and `workspace.tsx` (adds `/money/pay` to `PUBLIC` and `SIGN_LINK`). None of these is `web/src/runtime/*`, `@/lib/api`, `@/components/ui/controls`, `acceptance/lib/*`, `tests/runtime/*`, or the platform-messages, settings, seed, audit or port modules that the six files import (grep of the merged file list). Nothing that the fix calls has changed.
+
+## The diff
+* **Focus logic (`readiness.tsx:138-143`), correct.** `focusIfLost` moves the focus to the heading only when `activeElement` is null, `body` or disconnected. That is the state after the focused Pass button leaves with its line. It runs either at the layout effect of the draw that removes `passedKey`, or at once in `passed()` if the line is already gone. If the person is in the next line's reason field (connected, not `body`), focus is never taken away. `passedKey` is still cleared on the first draw without it, so no flag goes stale. `onPassed` still runs only after a successful POST (`:247`), so the refusal paths are unchanged.
+* **The test's wait (`check_c76_ready_browser.ts:151-166`), LR-151 (a wait that runs out says so) met.** The wait for the reason field's focus is an rAF poll with a 10 s limit and a `WAIT` line on timeout. There is no fixed pause. The `setTimeout(1200)` is a delay injected into the route, not a wait, and `{ delay: 40 }` is typing pace. Together they force the race every run.
+* **Races and cleanup.** The regex skips `/prepare` and the pass POST (`/filings/...`), so the line still leaves promptly and only the other view reads arrive late. `unroute` uses the same regex and handler and runs before the next step. A handler still sleeping finishes, and its `continue()` is caught if the page has moved on. A late `passed()` after the loop is harmless, because the focus is not lost then.
+* The round-3 Nit (focus sits on `body` until the slowest view read is back) stays as round 3 described it. I do not repeat it.
+
+## Journey test
+This is a diff-only round on focus timing and a test guard. The caller said not to run the app, so this round has no journey score.
+
+Reviewer: Approve 215a3810aa (diff-only; code identical to e9f8088cf for the PR's files)
+
+Verdict: Approve
