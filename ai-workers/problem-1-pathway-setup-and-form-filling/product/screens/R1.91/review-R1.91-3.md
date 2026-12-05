@@ -183,4 +183,16 @@ Process note (REVIEW.md §6): this is a push after a round-2 Approve, so it coun
 * It is true, but it reads oddly on the firm's trail.
 * Fix: when `sent === 0 && held`, start with "was held by the firm's daily email limit for N recipient(s), queued for the next day".
 
-Reviewer: Approve 0bbb15f36af1d99d1eb71caab4588be8d65f18fb
+### Extra commit 6002be36d (CI fix), same round
+Scope: `git diff 0bbb15f36..6002be36d`, so the whole round is `8b291d5eb..6002be36d`. That is two more lines in two files.
+* **`billing-emails.ts:151-152`:** the `email_not_sent` line now passes `before: null, after: { email, sent: 0 }`, as QA-594 (a write records its values) requires.
+  * The port puts these into detail as `email_after` and `sent_after`. They do not collide with `email`, `source` or `reason`.
+  * The not-sent line is now shaped like the `email_sent` line. Root cause, not symptom.
+* **`tests/check_pf19r_every_sender.ts:55`:** the one `mail.send` in `billing-emails.ts` is classified as MESSAGES_MAIL. That is true: `features/platform-billing-emails.ts:11,15` injects `MESSAGES_MAIL` into `BillingEmails`.
+* **Run at 6002be36d:**
+  * `check_aud_values` 14 passed, 0 failed.
+  * `check_pf19r_every_sender` 21 passed, 0 failed.
+  * `check_pf16_billing_emails` 42 passed, 0 failed.
+* No new finding. Line numbers above that are after `:151` move down by one at this head (the sweep filter Nit 1 is now `:218`).
+
+Reviewer: Approve 6002be36db8ccb5c8bfef7666b63c04e5d1aa75c
