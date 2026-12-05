@@ -105,3 +105,94 @@ Journey score: the round-1 score, 9.5/10 (`journey-test-reviewer-2026-11-25.md`)
 **Verdict: Approve** (Ship) for fd4bc940ba802e4eae05ca1cb648f29074f64391. No open Blocker or Major; r2-m1 can go with part 2.
 
 Reviewer: Approve fd4bc940ba802e4eae05ca1cb648f29074f64391
+
+---
+
+# Review: R1.62 PF-4pw (staff manage a client's portal access), PR #4572: the push after Approve (merge of main)
+Reviewer, 4 Dec 2026. I did not build this. The diff covers `cb4189dcd..1daf090c0`, a merge of origin/main that brought PF-4pa part 2 (portal password sign-in) and QA-814. I read only what the merge changed in the PR's own files, plus `git diff origin/main...HEAD` (10 files).
+Head **1daf090c0e527410c7fad7f5d334ec7f8f03b9d7**. API only: no screen, so there is no D1-D20 or BIC table (as in the part-1 review). Never :4400.
+
+**Round count (REVIEW.md §6).** Round 1 was on 9572ad8cf (Changes). Round 2 was on cb4189dcd (Approve). This merge changes two of the PR's own files (both conflicts), so it is not a "pure merge that touches none of the PR's files". It counts as round 3, and I found no `Lead allows round 3:` line on the PR. Before this verdict is posted, the tech lead adds that line, or treats this verdict as advisory and asks a fresh reviewer.
+
+**Summary: 0 Important, 2 Nit, 0 Pre-existing.**
+
+## What I checked
+* **Conflict 1: `tests/check_forms_qa53.ts:114-119`. Right.**
+  - `PORTAL_DOORS` keeps main's three doors: `session/local` 403, `invitations/:firmKey/:token/activate` 404, `session/sign-in` 401.
+  - `PORTAL_READ_DOORS` keeps the PR's `GET /api/portal/invitations/:firmKey/:token` 404.
+  - main's FO-7c2b fake-rail and FO-6j `pay` lines came through unchanged. The builder's run gave 53/53.
+* **Conflict 2: `tests/check_pf28_inputs.ts:118`. Right.**
+  - EXCEPTIONS_CEILING is 31. QA-814 brought main to 25 by dropping "forms/:token/submissions unreached", and the PR adds 6, so 25 + 6 = 31.
+  - `pf28-allow-list.json` counts unparsed 0, probes 0 and exceptions 31 (counted with python). The PR's six `…/portal/* missing` entries are present, each with its reason.
+  - The new `REAL[":switchName"]` comes from main (PF-121). The builder's run gave 51/51.
+* **No duplicate route.** Two controllers share the prefix `api/portal/invitations`:
+  - PF-4pa's `PortalActivationController` has only `POST :firmKey/:token/activate`, registered in `platform-client-identity.ts`;
+  - the PR's `PortalInvitationController` has only `GET :firmKey/:token`, registered in `platform-client-portal-access.ts`.
+
+  Each feature file is registered once.
+* **The PR's staff service fits main's activation and password sign-in.** Read in the code:
+  - **Token and hash agree.** Both use 43-character base64url and `sha256(utf8)` hex: `activation.ts:39-41` and `staff/service.ts:42,50`.
+  - **The lock key is the same string**, `portal-access:<firm>:<person>`, in `activation.ts:82` and `staff/service.ts:160,215`. So Resend, revoke and activation are serialised.
+  - **Dead links stay dead.** Activation needs a link that is not used, voided or expired, on a PENDING_ACTIVATION account, and checks again under the row locks.
+  - **Status blocks the password door.** `sign-in.ts:89-91` reads the status under `FOR UPDATE` and refuses anything other than ACTIVE. The PR's `move()` takes the same row lock (`staff/service.ts:239-240`), so suspend or revoke and sign-in cannot interleave.
+* **Live check (my own run, not a CI suite).** I ran a temporary copy of the PR suite's app with main's `PortalActivationController`, `PortalSignInController`, `ClientActivation`, `ClientPasswordSignIn` and `LocalClientCredential` added, on a scratch database, through the real HTTP stack. 17/17 checks passed. File and database were removed afterwards.
+  - invite → resend → the first link gives 404 at main's activate route → the second link activates (200) → the link check then gives 404 → state ACTIVE, history USED and VOIDED;
+  - while ACTIVE: password sign-in 200, and resend refused with 409;
+  - suspend: sign-in 401 CLIENT_PAUSED, and the earlier password session gives 401 on `/me`;
+  - unsuspend: sign-in 200; end sessions: that session gives 401;
+  - revoke: sign-in 401 CLIENT_REVOKED; re-invite: the old password gives 401 CLIENT_NOT_ACTIVE;
+  - revoke while pending: the re-invite link gives 404 at activate; a new re-invite link activates; the old password is refused and the new one works.
+* Already run at this head by the builder (exit 0): `check_pf4pw_portal_access.ts` 73/73, `check_forms_qa53.ts` 53/53, `check_pf28_inputs.ts` 51/51, graph `--check`, count-any. I did not repeat them.
+
+## Nits (Nit = small, does not block)
+| # | Where | Bug class | Finding | Fix |
+|---|---|---|---|---|
+| N1 | `api/src/platform/client-identity/service.ts:173` (the merge's line), with `staff/service.ts:169` | two email normalisers | The new export says the password door "stores and reads emails … in these same words". It does not. The PR stores the account email as `normaliseAddress` (NFKC, inner invisible characters and the trailing dot removed). Main's door looks it up with `normalEmail` (NFC, edges trimmed). Shown live: an account invited as `client.g@example.test` signs in with that address (200). Typed as `Client.G@example.test.`, the same email and password gives 401 SIGN_IN_REFUSED, and the PR's own suite accepts a record email that ends in a dot (`ｊoe@example.test.`). Ordinary typing matches, so this is low impact | Read with the form that was written: make `clientEmailOf` try `normaliseAddress("EMAIL", v)` and fall back to `normalEmail` when it throws. Or change the comment. Either way, add one pass/fail case for a trailing-dot sign-in |
+| N2 | `tests/check_pf4pw_portal_access.ts:245`; `sign-in.ts:39` vs `service.ts:45` | stale comment, duplicated text | "Activation is the next part, so the account is made ACTIVE directly" is out of date now that activation is merged. The CLIENT_MERGED wording has two copies, and `sign-in.ts:39` says "one copy once #4572 merges" | Reword the DW6 comment. Export the merged-away words from `service.ts` so that `sign-in.ts` can use them (a follow-up is fine) |
+
+## Questions (left-out work, P-582: name it so the Lead adds a row)
+* No suite runs PF-4pw's staff routes (invite, resend, suspend, revoke, re-invite) against PF-4pa's real activate and sign-in doors. Each side seeds the other's rows: `check_pf4pa_activation.ts` simulates Resend in SQL, and DW6 here sets ACTIVE in SQL. My temporary run above shows it works today. A small cross-suite step would keep it that way. This needs an X-row; it is not a finding for this PR.
+
+## Journey test
+`journey-test-reviewer-2026-12-04.md`: **9.5/10, pass**.
+
+## Could not check
+A full `tsc --noEmit` (out of memory here; CI's type check counts), Cognito (not wired), and any screen (part 5).
+
+**Verdict: Approve** (Ship) for 1daf090c0e527410c7fad7f5d334ec7f8f03b9d7, on the merge diff. There is no open Important. The tech lead's round-3 line (§6) is still needed before it is posted.
+
+Reviewer: Approve 1daf090c0e527410c7fad7f5d334ec7f8f03b9d7
+
+---
+
+# Round: CI fix, diff only (1daf090c0..f2f665e3b, prototype only)
+
+0 Important, 1 Nit, 0 Pre-existing
+
+Scope: `git diff 1daf090c0 f2f665e3b -- ai-workers/problem-1-pathway-setup-and-form-filling/prototype` (3 files, +11/-6). `8a7baa0cf2` is records only. Nothing outside this diff is raised (P-277, P-293). This is a symptom fix for CI red on the merged head (5 type errors, 2 static sweeps); the root cause is that the earlier round's head was never type-checked or swept against main.
+
+## Checked
+* **`staff/service.ts:261-263`, `line()` split into two literal calls: same behaviour.** The old call used `accountId ? "platform_client_account" : "fo_person"` and `entityKey: accountId ?? personId`. The new truthy branch writes `platform_client_account` / `accountId`; the falsy branch writes `fo_person` / `personId`. The only difference would be an empty-string `accountId` (old: entity `fo_person`, key `""`; new: key `personId`), and that cannot happen: callers pass `a?.id ?? null` (a uuid or null). `detail` (`{ accountId, personId, ...detail }`), `before`, `after`, `summary`, `action`, `actor` and `firmId` are the same in both branches. `check_case_feed.ts`'s sweep (`:85-111`) reads `entity` as a literal, so this is the right shape for it.
+* **`check_pf4pw_portal_access.ts:79-82`.** `AnyStaff` and `AnySystemStaff` are imported into consts before the probe classes and applied the same way. The decorator now runs at class definition with the same function as before, so behaviour is the same and TS1497 is gone. **`:160, :176, :285`**: `.test(body.detail ?? "")`. A missing `detail` still fails the check (the regex does not match `""`), so no check got weaker.
+* **`check_pf19r_every_sender.ts:67`.** The route text holds up against the code:
+  * `features/platform-client-portal-access.ts:11` binds `{ provide: PORTAL_INVITE_MESSAGES, useExisting: MESSAGE_PORT }`;
+  * the one real mail send is `this.messages.send(tx, … class: "TRANSACTIONAL" …)` at `staff/service.ts:179`;
+  * the other three `.send(` are `this.send(ctx, personId, "invite" | "resend" | "reinvite", …)` at `:87, :96, :105`, which makes `anySend: 4`;
+  * the account and link are written only after `ACCEPTED.has(sent.state)` (`:184-197`).
+  
+  Adding a row to this shared table is how earlier rows did it: `ba159095b9` (PF-113 part 1, the maintenance notice), `1c75fd3526` (FO-5p) and `518e0d93f5` / `366ed5f883` (FO-14) each added one `SENDERS` entry in their own CI fix.
+
+## Nits
+| # | Where | Bug class | Finding | Fix |
+|---|---|---|---|---|
+| N3 | `tests/check_pf19r_every_sender.ts:67` | imprecise text | "in the account's transaction": on a first invitation there is no account yet when the send runs. The transaction is the firm's (`withFirm(firm, … $transaction)`, `staff/service.ts:157`), the same wording the neighbouring rows use ("in the firm's transaction") | Say "in the firm's transaction (one per person, under the advisory lock)". Optional |
+
+## Not repeated
+I trusted the builder's runs at f2f665e3b and did not repeat them: typecheck 15 known / 0 new, static sweeps 18 exit 0, `check_pf19r_every_sender.ts` 21/21, `check_case_feed.ts` 42/42, `check_pf4pw_portal_access.ts` 73/73.
+
+## Journey test
+The diff changes no screen, route or copy, so the journey has not changed. The score stands from `journey-test-reviewer-2026-12-04.md`: **9.5/10, pass**. No new report was written.
+
+**Verdict: Approve** for f2f665e3ba870c633000c002b10b746583c3c838 (diff-only round after Approve, P-293; no open Important).
+
+Reviewer: Approve f2f665e3ba870c633000c002b10b746583c3c838
