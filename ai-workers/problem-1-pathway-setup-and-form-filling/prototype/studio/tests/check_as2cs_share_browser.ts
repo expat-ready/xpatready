@@ -1,0 +1,259 @@
+// AS-2cs (concept product/screens/AS-2cs/concept.md BR-S1..BR-S5, challenge.md B1, M1-M4, m1, m2, m6; R1.107 W5 by
+// screen; AG-3-34, AG-3-38, AG-3-41; P-607 (6)): the "Share with client" dialog on the Assessment panel, in a real browser
+// against the real routes on an isolated copy. Program: the Ontario stream (j_107's loader), its two worked profiles
+// ("eligible" and "not") from samples/provincial-streams/on.json; facts and runs go through FO-15b's routes (the run sheet
+// is FO-15s's check), then every share step is a person's click. Each rule a pass and a fail:
+//   S1 neutral lead: no Share button, the line "Engage the lead to share an assessment" | after Engage: the button;
+//   S2 setting on, not reviewed: Share disabled, nothing stored | Mark reviewed in the dialog (with a note) enables it;
+//   S3 preview: the PDF in a frame names the verdict and the disclaimer, one audit line, nothing stored | Share: one copy
+//      stored, the toast, the copy on the person's Documents list, Open shows the stored PDF (W5 by screen, both profiles);
+//   S4 the run changed after the preview (an override): Share stores nothing and says so | Share again stores the new copy;
+//   S5 a Case Officer (no share key): no button, no line, no preview request | the Owner sees the button;
+//   S6 a double click on Share stores one copy | setting off: an unreviewed run is shared, the dialog says "Not reviewed";
+//   S7 routes: another person's copy under this person's path → 404, a preview on a neutral lead → 409, a Case Officer's
+//      preview → 403 | the Owner's file route → the PDF.
+// Then keyboard only (open, Mark reviewed, Share, focus back), axe-core (WCAG 2.2 AA) on every state, no sideways scroll
+// at 375, 1024 and 1440 with the dialog open. Values are never written here: each comes from the stream's file. US$0.
+//   zsh studio/tools/isolated.sh screens_as2cs 4563 start PLATFORM_IDENTITY=local && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_as2cs_share_browser.ts 4563 xr_studio_screens_as2cs
+import "reflect-metadata";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@prisma/client";
+import { mkdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { chromium, type Page } from "playwright";
+import { asPrinted, textPdfLines } from "../api/src/front-office/assessment/client-copy-template.ts";
+import { REVIEW_BEFORE_SHARING } from "../api/src/front-office/assessment/share.ts";
+import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts";
+import { platformAuditWorkspaceId } from "../api/src/platform/audit/audit-event.ts";
+import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
+import { EVERYONE_SEES_ALL, writeSetting } from "../api/src/platform/settings.ts";
+import { client, recorder } from "./runtime/api.ts";
+import { loadStream, STREAMS_DIR, streamFiles, type StreamFile } from "./runtime/setup_provincial_streams.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
+const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
+const PORT = Number(process.argv[2] ?? 4563), DBNAME = process.argv[3] ?? "xr_studio_screens_as2cs";
+if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
+const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
+const SHOTS = join(STUDIO, "..", "..", "product", "screens", "AS-2cs", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+const { ok, summary } = recorder();
+const { call, sql: rawSql } = client(PORT, DBNAME);
+const sql = (q: string) => rawSql(q).split("\n")[0].trim();
+const tag = Date.now().toString(36);
+const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://xr_studio@127.0.0.1:54329/${DBNAME}`, options: "-c TimeZone=UTC" }) });
+
+// --------------------------------------------------------------------------------------------- setup
+const six = await fetch(`${BASE}/api/demo/reset-to-six`, { method: "POST", headers: { "content-type": "application/json", "x-actor": "user-A" }, body: JSON.stringify({ confirm: "RESET" }) });
+await seedSampleFirms(db); await seedSampleFirmsFrontOffice(db);
+for (const { name, file } of streamFiles(["on"])) { const r = await loadStream(call, rawSql, file); ok(`setup: ${name} (${file.label}) loaded and released through the routes`, !r.problems.length, r.problems); }
+ok("setup: Demo › Reset to the six, the Sample firms", six.status < 300, six.status);
+type Profile = { role: string; known: Record<string, unknown> }[];
+const ON = JSON.parse(readFileSync(join(STREAMS_DIR, "on.json"), "utf8")) as StreamFile & { combination_key: string; profiles: { eligible: Profile; not: Profile; not_fails: string } };
+const A = sql(`select id from platform_firm where key = 'sample-firm'`);
+const WS = await platformAuditWorkspaceId(db);
+await writeSetting(db, { firmId: A, key: EVERYONE_SEES_ALL.key, value: true, by: "seed:AS-2cs-test", workspaceId: WS, reason: "AS-2cs test" });
+const REL = sql(`select r.id from config_release r join combination c on c.id = r.combination_id where r.status = 'RELEASED' and c.combination_key = '${ON.combination_key.replace(/'/g, "''")}' order by r.version desc limit 1`);
+ok("setup: Ontario's release found", !!REL, REL);
+const staffOf = (actor: string) => { const [id, email] = sql(`select id || '|' || email from platform_staff where actor_id = '${actor}'`).split("|"); return { id, email }; };
+const R = staffOf("user-R"), O = staffOf("user-O");   // Owner: every assessment key; Case Officer: run and view, no share or review (PF-3's seed)
+async function signIn(email: string): Promise<string> {
+  const r = await fetch(`${BASE}/api/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey: "sample-firm", email, secondStep: true }) });
+  const b = await r.json() as { token?: string; detail?: string }; if (b.token) return b.token;
+  console.error(`STOP  local sign-in refused for ${email} (start the copy with PLATFORM_IDENTITY=local): ${b.detail}`); process.exit(2);
+}
+const tok = { R: await signIn(R.email), O: await signIn(O.email) };
+const api = async (method: string, path: string, body?: unknown, t = tok.R) => {
+  const r = await fetch(`${BASE}/api${path}`, { method, headers: { "content-type": "application/json", authorization: `Bearer ${t}` }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const text = await r.text(); let b: unknown = text; try { b = JSON.parse(text); } catch { /* bytes or text */ } return { status: r.status, body: b as any, type: r.headers.get("content-type") ?? "" }; // eslint-disable-line @typescript-eslint/no-explicit-any -- answers read loosely, as the other checks
+};
+let n = 0;
+/** A lead whose person has the profile's answers and one Ontario run (FO-15b's routes). */
+async function assessed(profile: "eligible" | "not") {
+  const pid = sql(`insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values (gen_random_uuid(), '${A}', 'Client ${profile}${tag}', 'Sample', 'as2cs-${profile}-${tag}-${n++}@example.com', 'test', now()) returning id`);
+  const lid = sql(`insert into fo_lead (id, firm_id, person_id, door, source, owner_staff_id, created_by, updated_at) values (gen_random_uuid(), '${A}', '${pid}', 'MANUAL', 'WEBSITE', '${R.id}', 'test', now()) returning id`);
+  const facts = ON.profiles[profile].flatMap((p) => Object.entries(p.known).map(([key, value]) => ({ role: p.role, key, value })));
+  const put = await api("PUT", `/front-office/people/${pid}/assessment/facts`, { facts });
+  const run = await api("POST", `/front-office/people/${pid}/assessment/run`, { release_ids: [REL] });
+  const aid = String(run.body?.assessments?.[0]?.id ?? "");
+  if (put.status !== 200 || run.status !== 201 || !aid) ok(`setup: ${profile} lead assessed`, false, { put: put.status, run: run.status, body: run.body });
+  return { pid, lid, aid };
+}
+const engage = (lid: string) => api("POST", `/front-office/leads/${lid}/engage`);
+const copies = (aid: string) => Number(sql(`select count(*) from fo_assessment_share where assessment_id = '${aid}'`));
+const audits = (action: string, aid: string) => Number(sql(`select count(*) from audit_event where action = '${action}' and detail->>'assessmentId' = '${aid}'`));
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
+const errors: string[] = [];
+async function pageAs(t: string, width = 1440): Promise<Page> {
+  const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", reducedMotion: "reduce" }), p = await ctx.newPage();
+  // A blob: page (the PDF preview, the opened copy) has no session storage: the sign-in is put only where there is one.
+  await ctx.addInitScript((x) => { try { window.sessionStorage?.setItem("xr-staff-session", JSON.stringify({ token: x, expiresAt: Date.now() + 3_600_000 })); } catch { /* a blob: page */ } }, t);
+  p.on("pageerror", (e) => errors.push(String(e))); return p;
+}
+const panel = (p: Page) => p.locator("[data-assessment-panel]");
+const dialog = (p: Page) => p.getByRole("dialog", { name: "Share with client" });
+const openLead = async (p: Page, lid: string) => {
+  await p.goto(`${BASE}/front-office/leads/${lid}`); await panel(p).locator("[data-assessment-card]").first().waitFor({ timeout: 30_000 });
+  await panel(p).locator("[data-share-documents], [data-share-engage-line], [data-assess-read-only]").first().waitFor({ timeout: 15_000 }).catch(() => undefined);
+};
+const shot = (p: Page, name: string) => p.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true });
+const axe = async (p: Page, where: string) => { const r = await new AxeBuilder({ page: p }).withTags(TAGS).include("[data-assessment-panel], [role=dialog]").analyze(); const bad = r.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+  ok(`AS-2cs axe-core (WCAG 2.2 AA): no serious or critical finding — ${where}`, bad.length === 0, bad.map((v) => `${v.id}: ${v.nodes.map((x) => x.target.join(" ")).join(", ")}`)); };
+/** The PDF a blob: URL in the page holds, as its printed lines with spaces taken out. */
+const blobText = async (p: Page, url: string) => { const bytes = await p.evaluate(async (u) => [...new Uint8Array(await (await fetch(u)).arrayBuffer())], url); return textPdfLines(new Uint8Array(bytes)).join(" ").replace(/\s+/g, ""); };
+const has = (flat: string, t: string) => flat.includes(asPrinted(t).replace(/\s+/g, ""));
+const WORDS = { LIKELY_ELIGIBLE: "Outcome: Likely eligible", NOT_ELIGIBLE: "Outcome: Not eligible" } as const;
+const waitFor = async (f: () => boolean, ms = 10_000) => { for (const until = Date.now() + ms; !f() && Date.now() < until;) await new Promise((r) => setTimeout(r, 100)); return f(); };
+
+try {
+  // ------------------------------------------------------------------------------------- S1: the neutral lead
+  const outboxBefore = Number(sql(`select count(*) from msg_outbox`));
+  const E = await assessed("eligible");
+  const r = await pageAs(tok.R);
+  await openLead(r, E.lid);
+  await panel(r).locator("[data-share-engage-line]").waitFor({ timeout: 15_000 }).catch(() => undefined);
+  ok("AS-2cs S1 fail (AG-3-38, AG02-D9(3)): on a neutral lead there is no Share with client button, and the line \"Engage the lead to share an assessment\" is shown",
+    (await panel(r).locator("[data-share-open]").count()) === 0 && (await panel(r).locator("[data-share-engage-line]").innerText().catch(() => "")) === "Engage the lead to share an assessment");
+  await axe(r, "a neutral lead's panel"); await shot(r, "neutral-lead-1440");
+  const eng = await engage(E.lid);
+  await openLead(r, E.lid);
+  const open = panel(r).locator("[data-share-open]");
+  await open.waitFor({ timeout: 15_000 }).catch(() => undefined);
+  ok("AS-2cs S1 pass: after Engage the card shows Share with client and the line is gone", eng.status === 201 && (await open.count()) === 1 && (await panel(r).locator("[data-share-engage-line]").count()) === 0, { engage: eng.status });
+
+  // ------------------------------------------------------------------------------------- S2, S3: review, preview, share
+  await open.click(); await dialog(r).waitFor();
+  const frame = dialog(r).locator("[data-share-preview]");
+  await frame.waitFor({ timeout: 30_000 });
+  const confirm = dialog(r).locator("[data-share-confirm]");
+  ok("AS-2cs S2 fail (P-607 (6)): not reviewed with the setting on → \"Review first\", Share is disabled, nothing stored",
+    await confirm.isDisabled() && (await dialog(r).getByText("Review first", { exact: false }).count()) > 0 && copies(E.aid) === 0);
+  await confirm.click({ force: true }).catch(() => undefined); await r.waitForTimeout(500);
+  ok("AS-2cs S2 fail: a forced click on the disabled Share stores nothing", copies(E.aid) === 0, copies(E.aid));
+  const previewText = await blobText(r, String(await frame.getAttribute("src")));
+  const disclaimer = String((await api("GET", `/front-office/people/${E.pid}/assessment/history?limit=1`)).body?.current?.[0]?.disclaimer?.text ?? "");
+  ok("AS-2cs S3 fail (preview): the frame holds the PDF itself, naming the verdict in plain words and the disclaimer; nothing is stored",
+    has(previewText, WORDS.LIKELY_ELIGIBLE) && !!disclaimer && has(previewText, disclaimer.slice(0, 60)) && copies(E.aid) === 0, previewText.slice(0, 200));
+  ok("AS-2cs challenge M1 (AG-3-41): the preview is audited (one \"assessment.previewed\" line, ids only)", audits("assessment.previewed", E.aid) >= 1 && audits("assessment.shared", E.aid) === 0);
+  await axe(r, "the dialog, review held"); await shot(r, "dialog-review-held-1440");
+  await dialog(r).getByLabel("Review note (optional)").fill("Checked the answers with the client (Sample).");
+  await dialog(r).locator("[data-share-review]").click();
+  await dialog(r).locator("[data-share-reviewed]").waitFor({ timeout: 15_000 });
+  ok("AS-2cs S2 pass (AG-3-34): Mark reviewed in the dialog records the review with its note; \"Reviewed by … on …\" is shown and Share is enabled",
+    /^Reviewed by .+ on .+: Checked the answers/.test(await dialog(r).locator("[data-share-reviewed]").innerText()) && await confirm.isEnabled()
+    && sql(`select note from fo_assessment_review where assessment_id = '${E.aid}'`).startsWith("Checked the answers"));
+  await frame.waitFor({ timeout: 30_000 });
+  ok("AS-2cs challenge M2: after the review the preview is read again (its footer names the reviewer)", has(await blobText(r, String(await frame.getAttribute("src"))), "Reviewed by"));
+  await axe(r, "the dialog, reviewed"); await shot(r, "dialog-reviewed-1440");
+  await confirm.click();
+  await dialog(r).waitFor({ state: "detached", timeout: 30_000 });
+  const toast = await r.getByText("Client copy stored on", { exact: false }).first().innerText().catch(() => "");
+  const doc = panel(r).locator("[data-share-document]");
+  await doc.first().waitFor({ timeout: 15_000 }).catch(() => undefined);
+  ok("AS-2cs S3 pass (W5 by screen, eligible): Share stores one copy, says \"Nothing was sent.\", and the copy is on the person's Documents list; one audit line",
+    copies(E.aid) === 1 && /Nothing was sent\./.test(toast) && (await doc.count()) === 1 && audits("assessment.shared", E.aid) === 1 && Number(sql(`select count(*) from msg_outbox`)) === outboxBefore, { copies: copies(E.aid), toast, docs: await doc.count() });
+  const focusBack = await r.evaluate(() => document.activeElement?.hasAttribute("data-share-open") ?? false);
+  ok("AS-2cs focus: after Share, focus returns to the card's Share with client button", focusBack);
+  const [popup] = await Promise.all([r.waitForEvent("popup", { timeout: 15_000 }), doc.first().locator("[data-share-document-open]").click()]);
+  await popup.waitForURL(/^blob:/, { timeout: 15_000 }).catch(() => undefined);
+  const stored = popup.url().startsWith("blob:") ? await blobText(popup, popup.url()) : "";
+  ok("AS-2cs S3 pass: Open shows the stored copy: the verdict, the reviewer, each rule's official page, the disclaimer",
+    has(stored, WORDS.LIKELY_ELIGIBLE) && has(stored, "Reviewed by") && has(stored, disclaimer.slice(0, 60)) && /https:\/\//.test(stored), { url: popup.url(), text: stored.slice(0, 200) });
+  await popup.close();
+  await axe(r, "the panel with a stored copy"); await shot(r, "documents-1440");
+
+  // The "not" profile: its copy names "Not eligible" and the failed rule as "Not met" (W5's second profile, by screen).
+  const N = await assessed("not");
+  await engage(N.lid); await api("POST", `/front-office/people/${N.pid}/assessment/${N.aid}/review`, {});
+  await openLead(r, N.lid); await panel(r).locator("[data-share-open]").click(); await dialog(r).waitFor();
+  await dialog(r).locator("[data-share-preview]").waitFor({ timeout: 30_000 });
+  await dialog(r).locator("[data-share-confirm]").click(); await dialog(r).waitFor({ state: "detached", timeout: 30_000 });
+  const nKey = sql(`select file_key from fo_assessment_share where assessment_id = '${N.aid}'`);
+  const nItem = (await api("GET", `/front-office/people/${N.pid}/assessment/shares`)).body?.items?.[0];
+  const nFile = nItem ? await fetch(`${BASE}/api/front-office/people/${N.pid}/assessment/shares/${nItem.id}/file`, { headers: { authorization: `Bearer ${tok.R}` } }) : null;
+  const nText = nFile && nFile.ok ? textPdfLines(new Uint8Array(await nFile.arrayBuffer())).join(" ") : "";
+  ok("AS-2cs S3 pass (W5 by screen, not eligible): the copy shared from the dialog names \"Not eligible\" and its failed rule as \"Not met\"",
+    !!nKey && copies(N.aid) === 1 && has(nText.replace(/\s+/g, ""), WORDS.NOT_ELIGIBLE) && nText.includes("Not met"), { key: nKey, text: nText.slice(0, 200) });
+
+  // ------------------------------------------------------------------------------------- S4: the run changed after the preview
+  await openLead(r, E.lid); await panel(r).locator("[data-share-open]").click(); await dialog(r).waitFor();
+  await dialog(r).locator("[data-share-preview]").waitFor({ timeout: 30_000 });
+  const ov = await api("POST", `/front-office/people/${E.pid}/assessment/${E.aid}/override`, { consultant_label: "POSSIBLY_ELIGIBLE", reason: "A second look (Sample)." });
+  await dialog(r).locator("[data-share-confirm]").click();
+  await dialog(r).getByText("This assessment changed since the preview.").waitFor({ timeout: 15_000 }).catch(() => undefined);
+  ok("AS-2cs S4 fail (challenge M2): an override after the preview → Share stores nothing and says \"This assessment changed since the preview.\"",
+    ov.status === 201 && copies(E.aid) === 1 && (await dialog(r).getByText("This assessment changed since the preview.").count()) === 1, { override: ov.status, copies: copies(E.aid) });
+  await dialog(r).locator("[data-share-preview]").waitFor({ timeout: 30_000 });
+  await dialog(r).locator("[data-share-confirm]").click(); await dialog(r).waitFor({ state: "detached", timeout: 30_000 });
+  ok("AS-2cs S4 pass: Share again stores the new copy (the consultant's outcome)", await waitFor(() => copies(E.aid) === 2) && sql(`select detail->>'outcomeShown_after' from audit_event where action = 'assessment.shared' and detail->>'assessmentId' = '${E.aid}' order by at desc limit 1`) === "POSSIBLY_ELIGIBLE");
+
+  // ------------------------------------------------------------------------------------- S5: a role without the share key
+  const o = await pageAs(tok.O); let previews = 0;
+  o.on("request", (q) => { if (/\/share\/preview$/.test(new URL(q.url()).pathname)) previews++; });
+  await openLead(o, E.lid);
+  ok("AS-2cs S5 fail: a Case Officer (no share key) sees no Share with client button and asks for no preview", (await panel(o).locator("[data-share-open]").count()) === 0 && previews === 0);
+  const neutralO = await assessed("eligible");
+  await openLead(o, neutralO.lid);
+  ok("AS-2cs S5 fail: on a neutral lead a Case Officer sees no button and no engage line", (await panel(o).locator("[data-share-open], [data-share-engage-line]").count()) === 0);
+  ok("AS-2cs S5: the Case Officer still sees the person's Documents list (view key)", (await openLead(o, E.lid), await panel(o).locator("[data-share-document]").count()) === 2);
+  await o.context().close();
+
+  // ------------------------------------------------------------------------------------- S6: double click; the setting off
+  const D = await assessed("eligible"); await engage(D.lid); await api("POST", `/front-office/people/${D.pid}/assessment/${D.aid}/review`, {});
+  await openLead(r, D.lid); await panel(r).locator("[data-share-open]").click(); await dialog(r).waitFor();
+  await dialog(r).locator("[data-share-preview]").waitFor({ timeout: 30_000 });
+  await dialog(r).locator("[data-share-confirm]").dblclick(); await dialog(r).waitFor({ state: "detached", timeout: 30_000 });
+  await r.waitForTimeout(1_000);
+  ok("AS-2cs S6 fail (challenge m2): a double click on Share stores one copy", copies(D.aid) === 1, copies(D.aid));
+  await writeSetting(db, { firmId: A, key: REVIEW_BEFORE_SHARING.key, value: false, by: "seed:AS-2cs-test", workspaceId: WS, reason: "AS-2cs test: setting off" });
+  const U = await assessed("eligible"); await engage(U.lid);
+  await openLead(r, U.lid); await panel(r).locator("[data-share-open]").click(); await dialog(r).waitFor();
+  await dialog(r).locator("[data-share-preview]").waitFor({ timeout: 30_000 });
+  const unreviewed = await dialog(r).locator("[data-share-unreviewed]").innerText().catch(() => "");
+  await dialog(r).locator("[data-share-confirm]").click(); await dialog(r).waitFor({ state: "detached", timeout: 30_000 });
+  ok("AS-2cs S6 pass: with \"Review before sharing\" off, the dialog says \"Not reviewed…\" and an unreviewed run is shared",
+    unreviewed.startsWith("Not reviewed. Your firm allows sharing before review") && await waitFor(() => copies(U.aid) === 1), { unreviewed, copies: copies(U.aid) });
+  await writeSetting(db, { firmId: A, key: REVIEW_BEFORE_SHARING.key, value: true, by: "seed:AS-2cs-test", workspaceId: WS, reason: "AS-2cs test: setting back on" });
+
+  // ------------------------------------------------------------------------------------- S7: the routes' own refusals
+  const eItem = (await api("GET", `/front-office/people/${E.pid}/assessment/shares`)).body?.items?.[0];
+  const cross = await api("GET", `/front-office/people/${U.pid}/assessment/shares/${eItem?.id}/file`);
+  const own = await api("GET", `/front-office/people/${E.pid}/assessment/shares/${eItem?.id}/file`);
+  ok("AS-2cs S7 (challenge B1): another person's copy under this person's path → 404 | the person's own → the PDF", cross.status === 404 && own.status === 200 && own.type.startsWith("application/pdf"), { cross: cross.status, own: [own.status, own.type] });
+  const neutral = await api("GET", `/front-office/people/${neutralO.pid}/assessment/${neutralO.aid}/share/preview`);
+  const officer = await api("GET", `/front-office/people/${E.pid}/assessment/${E.aid}/share/preview`, undefined, tok.O);
+  const standing = await api("GET", `/front-office/people/${neutralO.pid}/assessment/shares`);
+  ok("AS-2cs S7: a preview on a neutral lead → 409 ENGAGE_FIRST; a Case Officer's preview → 403; the neutral lead's standing says can_share false",
+    neutral.status === 409 && neutral.body?.code === "ENGAGE_FIRST" && officer.status === 403 && standing.body?.can_share === false, { neutral: [neutral.status, neutral.body?.code], officer: officer.status, standing: standing.body });
+
+  // ------------------------------------------------------------------------------------- keyboard only, widths, axe
+  for (const w of [1024, 1440]) {
+    const K = await assessed("eligible"); await engage(K.lid);
+    const q = await pageAs(tok.R, w); await openLead(q, K.lid);
+    await panel(q).locator("[data-share-open]").focus(); await q.keyboard.press("Enter"); await dialog(q).waitFor();
+    await dialog(q).locator("[data-share-preview]").waitFor({ timeout: 30_000 });
+    const tabTo = async (attr: string) => { for (let i = 0; i < 40; i++) { if (await q.evaluate((a) => document.activeElement?.hasAttribute(a) ?? false, attr)) return true; await q.keyboard.press("Tab"); } return false; };
+    const onReview = await tabTo("data-share-review"); await q.keyboard.press("Enter");
+    await dialog(q).locator("[data-share-reviewed]").waitFor({ timeout: 15_000 }).catch(() => undefined);
+    await dialog(q).locator("[data-share-preview]").waitFor({ timeout: 30_000 });
+    const onShare = await tabTo("data-share-confirm"); await q.keyboard.press("Enter");
+    await dialog(q).waitFor({ state: "detached", timeout: 30_000 }).catch(() => undefined);
+    const back = await q.evaluate(() => document.activeElement?.hasAttribute("data-share-open") ?? false);
+    ok(`AS-2cs ${w} px keyboard only: Enter opens the dialog, Tab to Mark reviewed, Enter, Tab to Share, Enter → one copy; focus returns to Share with client`,
+      onReview && onShare && await waitFor(() => copies(K.aid) === 1) && back, { onReview, onShare, copies: copies(K.aid), back });
+    await q.context().close();
+  }
+  for (const w of [375, 1024, 1440]) {
+    const p = await pageAs(tok.R, w); await openLead(p, E.lid);
+    const pageWide = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    await panel(p).locator("[data-share-open]").click(); await dialog(p).waitFor(); await dialog(p).locator("[data-share-preview]").waitFor({ timeout: 30_000 });
+    const dialogWide = await dialog(p).evaluate((d) => d.scrollWidth - d.clientWidth);
+    ok(`AS-2cs ${w} px: no sideways scroll on the page or in the dialog`, pageWide <= 0 && dialogWide <= 0, { pageWide, dialogWide });
+    await axe(p, `the dialog at ${w} px`); await shot(p, `dialog-${w}`);
+    await p.context().close();
+  }
+  ok("AS-2cs: no page error in any browser walk", errors.length === 0, errors);
+} finally {
+  await browser.close(); await db.$disconnect();
+}
+process.exit(summary() ? 1 : 0);
