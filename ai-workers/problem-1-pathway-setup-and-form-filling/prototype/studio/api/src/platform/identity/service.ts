@@ -15,6 +15,7 @@ import { FIELD_ERROR_STATUS, parseInput, strict } from "../http/input.ts";
 import { z } from "zod";
 import { actorWord, auditInvitation, auditStaff } from "./audit.ts";
 import { batchRowsOf, flagOf, overSeatWords } from "./batch-invite.ts";
+import { publicLink } from "./session/links.ts";
 import { bodyNamed, licenceWarning } from "./licence-format.ts";
 import { readCatalogue } from "./catalogue.ts";
 import { CognitoIdentity } from "./cognito.ts";
@@ -425,13 +426,14 @@ export class PlatformIdentity implements OnModuleInit {
   /** PF-4b: the invitation email, after the commit (a rolled-back invite sends nothing). The plain token is never in a
    *  table or a log line; it is in the email's link, which since PF-19r is the rendered message MessagePort keeps under
    *  msg/<firm>/outbox/ until it is sent (unsealed: question to the tech lead on the PF-19r PR). A failed send leaves the
-   *  invitation pending (resend sends a new link). `emailHeld`: the firm's daily cap holds it until the next day. */
+   *  invitation pending (resend sends a new link). `emailHeld`: the firm's daily cap holds it until the next day.
+   *  PF-4bs part 4: the link is absolute (session/links.ts); in production with no public address nothing is sent. */
   private async emailInvitation(actor: StaffContext, to: string, token: string, name: string | null = null): Promise<{ emailed: boolean; emailHeld?: typeof HELD_DAILY_LIMIT }> {
     if (!this.mail) return { emailed: false };
     try {
       const firm = await this.db.platformFirm.findUnique({ where: { id: actor.firmId }, select: { operatingName: true } });
       const sent = await this.mail.send({ firmId: actor.firmId, to, replyTo: SYSTEM_REPLY_TO, class: "TRANSACTIONAL", templateKey: "identity.invitation", subject: `You are invited to join ${firm?.operatingName ?? "your firm"}`.replace(/[\r\n]+/g, " ").slice(0, 200),
-        text: `${name ? `Hello ${name},\n\n` : ""}You are invited to join ${firm?.operatingName ?? "a firm"} on Expat Ready.\nOpen your invitation: /invitation#t=${token}\nIt works for 72 hours. If you did not expect this, ignore this email.` });
+        text: `${name ? `Hello ${name},\n\n` : ""}You are invited to join ${firm?.operatingName ?? "a firm"} on Expat Ready.\nOpen your invitation: ${publicLink(`/invitation#t=${token}`)}\nIt works for 72 hours. If you did not expect this, ignore this email.` });
       return heldOf(sent) ? { emailed: true, emailHeld: HELD_DAILY_LIMIT } : { emailed: true };
     } catch { return { emailed: false }; }
   }

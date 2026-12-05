@@ -24,7 +24,7 @@ export function fakeAuditArchive(now: () => Date): AuditArchivePort & { failPut:
       const o = objects.get(ArchiveKey.parse(key));
       return o ? { ...o, bytes: Buffer.from(o.bytes), retainUntil: new Date(o.retainUntil.getTime()), writtenAt: new Date(o.writtenAt.getTime()) } : null;
     },
-    async list(prefix: string) { return [...objects.keys()].filter((k) => k.startsWith(prefix)).sort(); },
+    async list(prefix: string, startAfter?: string) { return [...objects.keys()].filter((k) => k.startsWith(prefix) && (startAfter === undefined || k > startAfter)).sort(); },
     async remove(key: string) {
       const k = ArchiveKey.parse(key), o = objects.get(k);
       if (!o) return;
