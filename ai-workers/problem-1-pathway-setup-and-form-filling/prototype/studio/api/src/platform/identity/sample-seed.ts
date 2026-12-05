@@ -8,7 +8,7 @@
 // only; system-identity/sample-staff.ts), so the console can be signed into on the demo.
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { seedSampleFirms, seedSampleSettings, type SeedResult } from "../seed-sample-firms.ts";
+import { seedDemoFirm, seedSampleFirms, seedSampleSettings, type SeedResult } from "../seed-sample-firms.ts";
 import { seedSampleConsultationType } from "../../front-office/booking-seed.ts";
 import { loadPlatformConfig, platformConfig, type PlatformConfig } from "../config/settings.ts";
 import { logPort } from "../observability/log.ts";
@@ -30,10 +30,11 @@ export function sampleSeedDecision(env: NodeJS.ProcessEnv = process.env, opts: {
   return { run: true, why: `PLATFORM_SAMPLE_SEED=on (${environment})` };
 }
 
-/** PF-3's seed, then AUD-5's Sample setting values (6 years for closed client files, Sample), then DEMO-LINK's Sample
+/** PF-3's seed, then AUD-5's Sample setting values, then QA-871's Demo firm (Sample), (6 years for closed client files, Sample), then DEMO-LINK's Sample
  *  consultation type (a failure there is said in the log and never stops the start-up). */
 const seedFirmsAndValues = async (db: PrismaClient): Promise<SeedResult> => {
   const r = await seedSampleFirms(db); await seedSampleSettings(db);
+  await seedDemoFirm(db);   // QA-871: the platform-only Demo firm (Sample) on the Internal (Sample) plan
   await seedSampleConsultationType(db, "platform").catch((e) => logPort.error("demo_link_sample_type_failed", e, { at: "platform" }));
   return r;
 };

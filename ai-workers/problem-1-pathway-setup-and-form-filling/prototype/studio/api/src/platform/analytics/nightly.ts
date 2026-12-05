@@ -6,7 +6,7 @@
 // no email, no money amount (SA-9-21, SA-9-25). Demo firms (platform_firm_demo, read at run time) add nothing to any
 // number (SA-9-23).
 //
-// The night counts the UTC day that has just ended (review I1): the run at 02:17 on day D writes the rows of day D-1, cut
+// The night counts the day that has just ended in the business time zone (review I1, BR-15): the run at 03:17 on day D writes the rows of day D-1, cut
 // off at midnight starting D (the page's "numbers as of"), so the last row of a month covers the whole month.
 // Definitions (one each, SA-9-1a; SA-09 v2.5 BR-1, BR-3), for the month of the row's day, up to the cut-off. A firm still
 // in set-up (PROVISIONING: a sign-up whose Checkout never finished), abandoned or deleted is in no number (review I3):
@@ -33,8 +33,9 @@ export const NIGHTLY_QUEUE = "platform.analytics.nightly";
 /** The business time zone for days, months and the 30-day windows, a code constant (SA-09 BR-15, SA9-D9: ExpatReady's
  *  head office, Toronto). */
 export const BUSINESS_ZONE = "America/Toronto";
-/** The run time, a code constant (SA-9-21): 02:17 every night in the business time zone (Sample). */
-export const NIGHTLY_CRON = "17 2 * * *";
+/** The run time, a code constant (SA-9-21): 03:17 every night in the business time zone (Sample), outside the 01:00-03:00
+ *  daylight-saving window the jobs port keeps recurring work out of (ports/jobs.ts; review R2-1). */
+export const NIGHTLY_CRON = "17 3 * * *";
 export const NIGHTLY_ZONE = BUSINESS_ZONE;
 /** Breaker B8: with no finished run for this long the job has stopped, and the status line says so. */
 export const STOPPED_AFTER_MS = 26 * 3600_000;

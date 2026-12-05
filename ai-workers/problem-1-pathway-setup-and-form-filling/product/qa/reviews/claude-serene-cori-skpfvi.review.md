@@ -56,3 +56,42 @@ Sign-up creates the firm as `PROVISIONING` together with a `TRIAL` subscription 
 Per the brief, this file is written in the working tree only. Nothing is committed or pushed to the builder's branch.
 
 Reviewer: Changes f4a57e68b9004d7174dce2b30afd12ce5836341c
+
+## Round 2 (diff only, P-277): f4a57e68b9..29fed960a0
+
+**0 Important, 2 Nit, 0 Pre-existing** (new in this round; round 1's are listed by number below)
+
+Read only `git diff f4a57e68b9004d7174dce2b30afd12ce5836341c..29fed960a02d52760fd40f2725b11f742bd6395f` (3 commits, 14 files) and nothing outside it. It is still a risky PR (schema and migration), and each round-1 Important is now fixed.
+
+### Evidence run
+* `npx tsx --tsconfig api/tsconfig.json tests/check_pf118_snapshot.ts` on a clean tree at 29fed960a0 (Postgres 127.0.0.1:54329; :4400 not used): **42 passed, 0 failed**, exit 0.
+* DST probe (scratch script, `ports/jobs.ts` fake `cronMatches` and pg-boss's `cron-parser` 5, with `NIGHTLY_CRON`/`NIGHTLY_ZONE` across 14 Mar 2027). The fake runner gives 12 Mar 07:17Z, 13 Mar 07:17Z, **then 15 Mar 06:17Z** (14 Mar is skipped). `cron-parser` gives 12, 13, **14 Mar 07:17Z** (moved to 03:17 EDT), then 15 Mar. See Nit R2-1.
+* Journey test (`.claude/skills/journey-test`): **not run, no score.** This diff still adds no screen, and the Business and Usage pages are part 3's.
+
+### Round-1 findings
+* **1 (Important, off-by-one period boundary): fixed, root cause.** `nightly.ts` `CUT` sets the cut-off to midnight (business zone) at the start of the run's day and the row's day to the day before. `m0` is the month of `cut − 1 µs` (`nightly.ts:61`), and every window is now half-open, `>= m0 AND < cut`. Test: a cancellation at 22:00Z on 31 Dec is in the 31 Dec row written by the 1 Jan run (`dec31["firms.cancelled"] === 2`), and `latest().asOf` is the midnight cut-off.
+* **2 (Important, wrong data source for cancellation): fixed, root cause.** `ended` reads `module_event` `type = 'firm.subscription_changed'` with `payload->>'new' = 'ENDED'`, by `occurred_at` (`nightly.ts:66`). That is the type and payload `webhook.ts:174` writes, once, on the status move. No other code path sets a subscription to ENDED (checked by grep). Test: firm Y, ended in November with its row rewritten in December, is not cancelled in December. The PR body's reading is corrected.
+* **3 (Important, set-up sign-ups counted): fixed for the stated case.** `f` drops `PROVISIONING`, `ABANDONED` and `DELETED` (`nightly.ts:63`), so a set-up firm adds nothing to new, trials, MAU, usage or module counts. Test: firm S, `PROVISIONING` with a December trial end and a staff sign-in. Leaving `DELETED` out loses no cancellation: closure moves a firm to DELETED only after 90 days on Payment hold (`firm-closure/closure.ts:1-2,119`), long after its cancellation month's rows are written. What is left is Nit R2-2.
+* **4, 5, 6 (Nits): fixed.** The Working check now also asserts `whatToDo === null`. The status line reads `NightlyNumbers.lastRun()` (`platform-integrations.ts:54`). `register` is tested with a stub `JobPort` (queue, cron, `America/Toronto`).
+* **P1 (Pre-existing): unchanged, still for a later row.** The PR body now names it.
+
+### The breaker's B1-B10 (as answered in the PR body)
+* **B1 (walls guard): fixed.** The two global tables are renamed `plat_system_analytics_*` in the migration, rollback, Prisma `@@map` and every test query. No `platform_analytics_(snapshot|run)` is left in the studio. The walls suite itself is a CI check (REVIEW §2), and the PR body reports `check_pf12_walls.ts` 110/0.
+* **B2 (America/Toronto, SA-09 BR-15, §3.10 line 218): fixed.** `BUSINESS_ZONE = "America/Toronto"` drives the cut-off, the month, the usage window (`day >= cutDate − 30 AND < cutDate`, 30 days), the usage event's day (`usage.ts`, `Intl` en-CA in the zone) and the cron zone. Fail test: firm W, which first subscribed at 1 Dec 03:00Z (30 Nov in Toronto), is not new in December.
+* **B3, B6:** the same causes as Findings 1 and 2, fixed above.
+* **B4 (Internal plan limits 0): fixed.** `migration.sql:79-81` copies the Firm (Sample) plan's three limits, and the rows cascade on rollback. Tested in `check_pf118_snapshot.ts` (equal to Firm's, not empty) and in `check_pf15_limits.ts`'s exact list.
+* **B5 (concurrent runs): fixed.** `pg_advisory_xact_lock` inside the write transaction, then the day's rows are checked again under the lock. Test: two `run()` calls at once both end ok, exactly one writes, and the row count equals one night's.
+* **B7 (run row outside the transaction): fixed by reading.** `tx.platformAnalyticsRun.update` is now inside the snapshot transaction, so a good write and its ok row commit together. No test makes the update throw. Accepted: the change is structural and the breaker rated B7 Minor.
+* **B8 (stopped job; throw to runner): fixed.** `status-check.ts` throws "has stopped" when the last finished run (or the server's start) is older than `STOPPED_AFTER_MS` (26 h), and `run()` catches everything (`analytics_nightly_not_started`). Test: 27 h after the last finished run, the line reads Not working.
+* **B9 (no-firm session forging rows): fixed.** INSERT, UPDATE, DELETE and TRUNCATE are revoked from `xr_data`, and SELECT plus INSERT (and UPDATE for the run table) are granted to `xr_staff_bypass`. Fail test: as `xr_app`, both a forged snapshot insert and the run `ok=true` update are refused.
+* **B10 (feature code may carry personal data): resolved with a reason, accepted.** A feature code is a code constant at an entry point, never request data, and no entry point calls the port yet (round-1 Question 2 still holds).
+
+### Findings (round 2, in the diff)
+**R2-1. Nit (DST-window schedule).** `api/src/platform/analytics/nightly.ts:37-38`. Moving the zone to Toronto (B2) puts `"17 2 * * *"` inside the spring-forward gap. The jobs port says "schedule recurring work outside 01:00-03:00 local" (`ports/jobs.ts:140-142`), and every other Toronto job follows it (`firm-closure/closure.ts:37`, `entitlements/storage.ts:24`, `plan-booking.ts:24`). The probe above shows the fake runner skipping 14 Mar 2027. Missing that night would lose 13 Mar's row for good: status counts and MAU cannot be rebuilt (SA9-D4). It would also turn the B8 line Not working until the next run. pg-boss's `cron-parser` moves the run to 03:17 EDT instead, so production is not shown to lose the night, and that is why this is a Nit. *Fix:* run at 03:17 or later Toronto time (SA-09 §3.10 line 219 asks only for "off-hours"). The cut-off stays at midnight, so nothing else changes.
+
+**R2-2. Nit (wrong timestamp, month edge).** `nightly.ts:65,72`. A new firm is dated by its first subscription's `created_at`, which is written at sign-up while the firm is still `PROVISIONING`, and not by the move out of set-up (BR-3, "reached Trial or Active in the period"; round-1 Finding 3's suggested fix). Take a sign-up on the month's last day whose Checkout finishes after the next 02:17 run. The month's last row leaves it out because it is still in set-up, and later rows leave it out because it began last month, so it is new in **no** month. Checkout sessions are short, so the window is hours at a month end. *Fix:* date "new" by the `firm.subscription_changed` move from set-up, or by the sync's `platform.subscription.synced` line, the same source pattern as Finding 2.
+
+### Questions (unchanged; for the tech lead, P-582)
+Round-1 Questions 1 (QA-871's probe needs a firm on the Internal plan: a pending Lead decision, not a finding against this diff), 2 (no plan-gated entry point calls `FeatureUsage.used`) and 3 (whether "cancelled" means the move to ENDED or the cancel being set) are still open.
+
+Reviewer: Approve 29fed960a02d52760fd40f2725b11f742bd6395f

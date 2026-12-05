@@ -60,8 +60,8 @@ try {
     sql(`begin; select set_config('app.firm_id', '${f}', true); insert into platform_subscription (id, firm_id, plan_id, status, created_at, updated_at, trial_ends_at) values (gen_random_uuid(), '${f}', '${o.plan ?? P.team}', '${status}', '${created}', '${o.updated ?? created}', ${o.trialEnds ? `'${o.trialEnds}'` : "null"}); commit`);
   const staff = (f: string, n: string, signedIn: string) => sql(`begin; select set_config('app.firm_id', '${f}', true); insert into platform_staff (id, firm_id, email, display_name, status, last_sign_in_at, updated_at) values (gen_random_uuid(), '${f}', '${n}@pf118.example', 'Sample ${n}', 'ACTIVE', '${signedIn}', now()); commit`);
   const ended = (f: string, at: string) => sql(`begin; select set_config('app.firm_id', '${f}', true); insert into module_event (id, firm_id, type, occurred_at, subject_id, payload) values (gen_random_uuid(), '${f}', 'firm.subscription_changed', '${at}', '${f}', '{"old": "ACTIVE", "new": "ENDED", "reason": "stripe canceled"}'); commit`);
-  // Night 1 runs at 02:17 Toronto on 20 Dec (SA-09 BR-15) and counts 19 Dec, cut off at midnight Toronto (CUT1).
-  const NIGHT1 = Date.parse("2026-12-20T07:17:00Z"), CUT1 = Date.parse("2026-12-20T05:00:00Z"), DAY = 86_400_000;
+  // Night 1 runs at 03:17 Toronto on 20 Dec (SA-09 BR-15) and counts 19 Dec, cut off at midnight Toronto (CUT1).
+  const NIGHT1 = Date.parse("2026-12-20T08:17:00Z"), CUT1 = Date.parse("2026-12-20T05:00:00Z"), DAY = 86_400_000;
   const T = firm("t-trial", "TRIAL"); sub(T, "TRIAL", "2026-12-03T10:00:00Z", { trialEnds: "2027-01-03T10:00:00Z" });
   const A = firm("a-active", "ACTIVE"); sub(A, "ACTIVE", "2026-10-01T10:00:00Z");
   const H = firm("h-hold", "PAYMENT_HOLD"); sub(H, "PAYMENT_HOLD", "2026-09-01T10:00:00Z");
@@ -153,7 +153,7 @@ try {
     JSON.stringify((await nightly.latest())!.numbers.filter((x) => x.metric.startsWith("usage.")).sort((a, b) => b.value - a.value)) === JSON.stringify([{ metric: "usage.case_search", value: 3 }, { metric: "usage.web_forms", value: 1 }]));
   // Review I1: a cancellation late on 31 Dec is in the 31 Dec row (the 1 Jan run counts the whole of 31 Dec).
   const Z = firm("z-cancelled-31-dec", "ACTIVE"); sub(Z, "ENDED", "2026-05-01T10:00:00Z", { updated: "2026-12-31T22:00:00Z" }); ended(Z, "2026-12-31T22:00:00Z");
-  now = Date.parse("2027-01-01T07:17:00Z");
+  now = Date.parse("2027-01-01T08:17:00Z");
   const both = await Promise.all([nightly.run(), nightly.run()]);
   ok("PF-118 breaker B5 fail: two runs at once both end ok and the day's rows are written once", both.every((r) => r.ok) && both.filter((r) => r.written).length === 1
     && Number(sql(`select count(*) from plat_system_analytics_snapshot where day = '2026-12-31'`)) === Number(sql(`select count(*) from plat_system_analytics_snapshot where day = '2026-12-19'`)), both);
