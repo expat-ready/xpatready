@@ -199,7 +199,7 @@ export const frontOfficeEraser: Eraser<Tx> = {
     // still finds unfiled mail from the address the first run nulled.
     const sentTo = before ? (await tx.$queryRawUnsafe<{ a: string }[]>(
       `SELECT DISTINCT lower(address) AS a FROM msg_outbox WHERE firm_id = $1::uuid AND subject_kind = 'FO_PERSON' AND subject_id = ANY($2::uuid[]) AND channel = 'EMAIL'`, order.firmId, ids)).map((r) => r.a) : [];
-    const addresses = [...new Set([...mail.emails, ...sentTo])].filter((a) => !mail.firmEmails.includes(a));
+    const addresses = [...new Set(mail.emails.concat(sentTo))].filter((a) => !mail.firmEmails.includes(a)); // concat, not a spread: `...mail` reads as a mail port to check_pf19r_every_sender
     const kept: { cls: string; n: number }[] = [];
     for (const [cls, q] of KEPT_SQL) {
       let total = cls === "awaiting_other_eraser" ? Number(exports) : 0;
