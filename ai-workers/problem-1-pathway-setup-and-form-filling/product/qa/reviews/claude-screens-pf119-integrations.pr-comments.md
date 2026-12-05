@@ -26,3 +26,8 @@ Round-2 answers (screens/PF-119/review-r2.md), fixed in adfdc6b3f5, check_pf119_
 * n3: IPv6 needs eight groups or "::"; "12:00:05" stays, "fe80::1" is hidden (fail and pass cases).
 
 Question for the tech lead: round 2 was the last round; both Important findings are fixed at adfdc6b3f5. Please post `Lead allows round 3:` (or a fresh reviewer's whole-head review) for adfdc6b3f548538fe3c58f082c19fcff2fde9fe5.
+
+Reviewer: Approve 9b92026fd1ca7a91a188f67cf379e536f95e4ad7
+Round 3 (Lead 22 allowed it on #4959), diff-only from 210cbd1fd8: 0 Important, 1 Nit, 0 Pre-existing (screens/PF-119/review-r3.md). r2 I1 and I2 fixed; n1, n3 fixed; n2's reason accepted; the tech lead's three answers applied. The reviewer's own suite run hit a shared Prisma client generated from another copy's schema (a setup fault, not this diff); rebuilt here, check_pf119_integrations 35/0 at this head; typecheck 15 known, 0 new. This commit adds only review-r3.md and these lines (records).
+* Nit 1 (a FAILED run that says "429 rate limit" and also quotes a cost reads Working, as launcherReason checks US$ first): left, reason: a change now would need another review round; a one-line follow-up (test the busy words before launcherReason) for the tech lead to place.
+Note for the tech lead on answer (1): HeadBucket is not Refresh-only in this part; there is no Refresh until part 2's page, so it runs with the 5-minute check job (under US$0.01 a month), as the PR body says. Please confirm, or say whether storage should leave the scheduled run.
