@@ -19,6 +19,8 @@
 //   GD8 the feature binds GuardDutyScan on S3 (the recorded client), never the stand-in; the stand-in on the local store
 //   GD9 a refused tag read between looks: the retry's look has its own key, the file goes back to SCANNING, ends CLEAN
 //   GD10 a SCAN_PENDING file past its last look goes back to SCANNING and rule 4's hourly re-queue makes it CLEAN
+//   GD11 a refused read on an hourly re-queue's look gets its own retry (keyed under its hour) though the first chain spent
+//        retry :2, and the file ends CLEAN
 // A scratch database (every migration), PF-12's walls as xr_app, the recorded fake S3 (tests/fixtures/pff1-s3/), fake
 // jobs, alerts and clock. No network, no AWS account, no key, US$0.
 //   tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pff3_guardduty.ts
@@ -48,7 +50,7 @@ for (const k of ["PLATFORM_IDENTITY", "PLATFORM_ENVIRONMENT", "PLATFORM_SAMPLE_S
 const { seedSampleFirms } = await import("../api/src/platform/seed-sample-firms.ts");
 const { appDatabaseUrl, WalledPool, withFirm } = await import("../api/src/platform/firm-scope.ts");
 const { UploadDoors } = await import("../api/src/platform/files/uploads/doors.ts");
-const { ScanJob, SCAN_QUEUE, SCANNER_DOWN_MS, PENDING_RECHECK_MS, PENDING_CHECKS, UNSCANNABLE_RULE, scanJobKey } = await import("../api/src/platform/files/scan/scan-job.ts");
+const { ScanJob, SCAN_QUEUE, SCANNER_DOWN_MS, PENDING_RECHECK_MS, PENDING_CHECKS, UNSCANNABLE_RULE, scanJobKey, staleChainOf } = await import("../api/src/platform/files/scan/scan-job.ts");
 const { GuardDutyScan, GUARDDUTY_TAG, GUARDDUTY_INFECTED_NAME } = await import("../api/src/platform/files/scan/guardduty-scan.ts");
 const { EicarOnlyScan } = await import("../api/src/platform/files/scan/local-scan.ts");
 const { S3Files, objectKey, DEFAULT_FILES_REGION } = await import("../api/src/platform/files/s3-files.ts");
@@ -284,6 +286,31 @@ try {
   await clock.advance(61 * MIN);
   ok("PF-F3 GD10 fail (review r1 I1): it is not left waiting for good: rule 4's hourly re-queue looks again and it is CLEAN",
     state(held.id) === "CLEAN|" && cleaned.includes(held.id), { s: state(held.id), j: jobsOf(held.id) });
+  const hourly = jobsOf(held.id).find((j) => /:h\d{10}$/.test(j.key));
+  ok("PF-F3 GD10 pass (review r2 I1): the hourly re-queue's job names its chain (its hour), the same as its key",
+    !!hourly && hourly.payload.chain === hourly.key.slice(hourly.key.lastIndexOf(":") + 1), jobsOf(held.id));
+
+  // ------------------------------------------------------------------------------------------------ GD11: an hourly chain
+  // Review r2 I1: the first chain already spent retry key :2; a refused read on an hourly look still gets its own retry
+  // (keyed under its hour) and the file ends CLEAN once tagged.
+  clearWaiting();
+  const hc = await stored(A);
+  await job.sweep(); await clock.advance(1000);
+  s3.failNext("GET", "AccessDenied"); await clock.advance(MIN);   // the first chain's look refused: retry :2 queued
+  await clock.advance(MIN);                                         // :2 answers PENDING: back to SCANNING
+  ok("PF-F3 GD11 set-up: the first chain spent retry :2 and the file is SCANNING again", jobs.jobs.some((j) => j.key === scanJobKey(hc.id, 2) && j.status === "done") && state(hc.id) === "SCANNING|", jobsOf(hc.id));
+  const chain = staleChainOf(now());
+  s3.failNext("GET", "AccessDenied");
+  const o11 = await job.scanOne(A, hc.id, 1, 0, chain);   // the hourly re-queue's job, refused
+  ok("PF-F3 GD11 pass: the hourly look's refused read queues its own retry, under its hour, carrying the chain",
+    o11.state === "SCAN_PENDING" && queuedOf(o11) === true && jobs.jobs.some((j) => j.key === scanJobKey(hc.id, `${chain}.2`) && j.status === "waiting" && j.payload.chain === chain), { o11, j: jobsOf(hc.id) });
+  hc.tag("NO_THREATS_FOUND");
+  await clock.advance(MIN);
+  ok("PF-F3 GD11 fail (review r2 I1): the file is not held for good: the hourly chain's retry finds the tag and it is CLEAN",
+    state(hc.id) === "CLEAN|" && cleaned.filter((c) => c === hc.id).length === 1, { s: state(hc.id), j: jobsOf(hc.id) });
+  let refusedChain = false;
+  try { await job.scanOne(A, hc.id, 1, 0, "h1; drop"); } catch { refusedChain = true; }
+  ok("PF-F3 GD11 fail: a chain that is not an hour tag is refused before any read", refusedChain);
 } catch (e) {
   fail++; console.log(`FAIL  the suite stopped: ${e instanceof Error ? e.stack : String(e)}`);
 } finally {
