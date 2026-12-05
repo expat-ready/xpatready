@@ -14,3 +14,8 @@
 * **C:** build PF-27's close as well. This is out of scope by your brief and P-916.
 
 Duplicate check: searched BACKLOG (PF-11, PF-11c, PF-11s, PF-27, R1.22-later), the branches `origin/claude/runtime-pf11-*`, main's code (`FirmExport`, `firm:investigate`, `supervised`) and qa/BUGS.md; found #3686 (the front office's sections, merged). There is no release code and no `system/firm:investigate` key on main.
+
+## Ruling (Lead 31, 5 Dec): option A
+* PF-11 part 2's front-office half was done by #3686 (with 3262875f34 and 84403df522 after it).
+* The release after a closed locked account (the brief's part 3: `tests/check_pf11_release.ts`, DW8) moves to **R1.22-later**, beside PF-27's close. **B is refused:** SA-2-37 says "closed", not locked.
+* Next row for the runtime lane: **PF-11 part 2b**, the client-money exporter, for R1.22's narrowed clause "Owner downloads full data" (P-916). It is built on this branch.
