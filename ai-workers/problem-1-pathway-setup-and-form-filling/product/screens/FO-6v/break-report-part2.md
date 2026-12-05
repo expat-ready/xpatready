@@ -64,3 +64,35 @@ Scripts: `/tmp/claude-0/s/772712386583/scratchpad/break_fo6v2.mts` (BoldSign bou
   - A key equal to the secret except for letter case is accepted. That is acceptable, since they are different values.
 
 Counts: Blocker 0, Major 1, Minor 4.
+
+## Round 2 (head `c605732e9b`; code diff `a76f916bbb..fbf41300ed` plus `5b34d5f4ab`)
+Run as round 1: the scratch Nest app, a scratch database on 127.0.0.1:54329, the recorded stand-in; no vendor call, nothing on :4400, US$0. Script `/tmp/claude-0/s/772712386583/scratchpad/r2.mts` (steps B01-B17); route check `/tmp/claude-0/s/772712386583/scratchpad/m1.mts`.
+
+**M1: fixed.** After 130 junk calls (429 from #117 on), a genuine signed event from the same address gets 200 and is stored once (B05, B06). Over the limit, a genuine body signed 10 minutes ago (B10) and a valid signature over another body (B11) get 429.
+- Burning CPU on the HMAC does not work. Over the limit, 1 MB bodies with a well-formed header cost 1.83 ms a call. Bodies with no signature header (no HMAC) cost 2.36 ms (B12, B13). Reading the body costs more than the HMAC (0.54 ms in-process, B15). 14 `s0` parts still cost one HMAC (B14). 200 concurrent 1 MB bait calls all get 429 in 655 ms in total (B16). Under the limit, the same body was already HMAC'd in `service.ts:208`, so the new path adds no cost per call.
+- Nothing is stored twice:
+  - 300 sequential replays of one genuine call over the limit: 300 × 200 `duplicate`, receipts +0 (B07).
+  - 100 concurrent replays: receipts +0, no 409 or 500 (B08).
+  - 50 concurrent first deliveries of one new event: all 200, receipts +1 (B09).
+
+**R2-m1 (Minor, new): a captured genuine call can now be replayed with no limit for 5 minutes, and each replay writes an audit row.**
+- Where: `hooks.ts:65` lets every verified call past the limit. `service.ts:210-212` then makes the cross-firm lookup and `touchFirms` on every call, before the duplicate check.
+- Evidence: B07 ran 300 replays in 1.7 s. `audit_event` grew by about one row per replay (166 to 226 inserts and as many updates per 300; Postgres's own counters, so approximate) and gave about 500 commits.
+- Effect: one captured call, kept up for the 5-minute window (`TOLERANCE_SECONDS`), adds tens of thousands of firm-trail rows. Before this fix the replays were capped at 120 a minute.
+- Precondition: the attacker must hold BoldSign's exact bytes and header. Logs and responses never carry them (round 1 E5), and the shared secret is the platform's, so no firm user can make one. Hence Minor.
+- Expected (one option, not new scope): over the limit, take a verified call only once per event id per window, so a replay of a call already received gets 429.
+
+**m1: fixed, no regression.**
+- A signed body with no Content-Type, or with a multipart or garbage label, gets 200 (B01-B03). No Content-Type and no body gets 400 SIGNATURE, not a 500 (B04).
+- The mount covers only its own path (m1.mts). `/api/hooks/stripe` with JSON still gets its parsed object; with no Content-Type its body stays empty, as on main. `/api/hooks/signing-x/…`, `/api/hooks/signingfoo` and `/api/front-office/x` are parsed as JSON, not raw. `/api/hooks/signing/../stripe` resolves to Stripe's door. `%73igning` matches no route.
+- Stripe's and the Connect door's own raw mounts (`billing/routes.ts:27`, `card/routes.ts:21`) are unchanged.
+
+**Anything new:** calls refused before the limiter (an unknown provider gets 404, B17; an empty or non-object body gets 400) are no longer counted, but they touch no database and run no HMAC, so this is not a finding. The new guard in `chooseSigning` throws naming the settings only, never a value (bind suite C1).
+
+**m2 and m3 answers:** I agree with both. m2 is closed by question 1 (the setting becomes required once the deploy supplies it). For m3, no `FAKE` row exists where BoldSign will be bound, and the result is graceful.
+
+**Regression:** `check_fo6v_bind.ts` 30/30 (exit 0), `check_pf24_secrets.ts` 84/84, `check_fo6_signing_api.ts` 71/71, and in `break_fo6v2_fake.mts` the fake reaches SIGNED with one evidence row. No key or secret in any output, log sink or response body; no unhandled error.
+
+Round 2 counts: Blocker 0, Major 0, Minor 1 (R2-m1, new). Round 1's M1 and m1 are fixed, m4 is fixed in words, and the answers to m2 and m3 are accepted.
+
+Verdict: Approve
