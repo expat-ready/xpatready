@@ -4,10 +4,10 @@ Stage: DESIGN (concept and challenge, records only). No app code yet.
 
 **Files in this stage:** `product/screens/R1.36-PF-20s/concept.md`, `design/board.html`, `challenge.md`.
 
-**Plan** (after approval): `web/src/modules/platform/automation/` (contract, Automatic messages page, Timings page) on FO-12b's existing routes; three one-line wiring edits (routes, menu, a link on Advanced: concept §2, Question 3); `tests/check_pf20s_automatic_messages_browser.ts` J1–J5; walk at 1440; reviewer (Opus) and breaker; at most two rounds.
+**Plan** (after approval): `web/src/modules/platform/automation/` (contract, Automatic messages page, Timings page) on FO-12b's existing routes; three one-line wiring edits (routes, menu, a link on Advanced: concept §2, Question 3); `tests/check_pf20s_automatic_messages_browser.ts` J1–J6; walk at 1440; reviewer (Opus) and breaker; at most two rounds.
 
 **Done when**
-* the concept's journeys (J1–J5) pass keyboard-only, with axe-core clean at 375/1024/1440 (`tests/check_pf20s_automatic_messages_browser.ts`);
+* the concept's journeys (J1–J6) pass keyboard-only, with axe-core clean at 375/1024/1440 (`tests/check_pf20s_automatic_messages_browser.ts`);
 * switching a message Off stops its queued sends (J2 in the browser; `check_pf20_engine` DW4 underneath);
 * the browser suite passes twice on fresh isolated copies; the reviewer approves.
 
