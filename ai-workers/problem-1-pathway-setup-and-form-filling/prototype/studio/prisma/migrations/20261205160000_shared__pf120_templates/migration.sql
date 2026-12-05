@@ -118,10 +118,13 @@ CREATE TRIGGER "plat_template_version_note_kept" BEFORE UPDATE OR DELETE ON "pla
 CREATE TRIGGER "plat_template_version_note_no_truncate" BEFORE TRUNCATE ON "plat_template_version_note" FOR EACH STATEMENT EXECUTE FUNCTION plat_template_kept();
 
 -- SA-5-50: an ExpatReady-owned email is never a firm's to own. A new entry of that kind is refused while any firm has its
--- own template of that key, and a firm's own template of an ExpatReady email's key is refused.
+-- own template of that key, and a firm's own template of an ExpatReady email's key is refused. Both checks take one lock
+-- per key first (review n2, breaker m6), so a catalogue entry and a firm's first template of the same key never both pass:
+-- the second waits for the first to commit, then its check (a fresh snapshot per statement) sees it.
 CREATE FUNCTION plat_template_catalogue_new() RETURNS trigger LANGUAGE plpgsql AS $fn$
 BEGIN
   NEW.created_at := clock_timestamp();
+  PERFORM pg_advisory_xact_lock(hashtext('pf120_template_key'), hashtext(NEW.key));
   IF NEW.kind = 'EXPATREADY_EMAIL' AND EXISTS (SELECT 1 FROM msg_template t WHERE t.key = NEW.key AND t.firm_id IS NOT NULL) THEN
     RAISE EXCEPTION 'plat_template_catalogue: % has a firm''s own template; an ExpatReady-owned email is never a firm''s', NEW.key USING ERRCODE = 'check_violation';
   END IF;
@@ -130,7 +133,9 @@ END $fn$;
 CREATE TRIGGER "plat_template_catalogue_new" BEFORE INSERT ON "plat_template_catalogue" FOR EACH ROW EXECUTE FUNCTION plat_template_catalogue_new();
 CREATE FUNCTION plat_template_firm_copy() RETURNS trigger LANGUAGE plpgsql AS $fn$
 BEGIN
-  IF NEW.firm_id IS NOT NULL AND EXISTS (SELECT 1 FROM plat_template_catalogue c WHERE c.key = NEW.key AND c.kind = 'EXPATREADY_EMAIL') THEN
+  IF NEW.firm_id IS NULL THEN RETURN NEW; END IF;
+  PERFORM pg_advisory_xact_lock(hashtext('pf120_template_key'), hashtext(NEW.key));
+  IF EXISTS (SELECT 1 FROM plat_template_catalogue c WHERE c.key = NEW.key AND c.kind = 'EXPATREADY_EMAIL') THEN
     RAISE EXCEPTION 'msg_template: % is an ExpatReady-owned email; no firm edits, resets or switches it off (SA-5-50)', NEW.key USING ERRCODE = 'insufficient_privilege';
   END IF;
   RETURN NEW;

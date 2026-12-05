@@ -13,7 +13,12 @@ export const ENGLISH = "en";
 export const LIMITS = { subject: 200, body: 10_000, note: 500 } as const;
 
 const FIELD_KEY = /^[a-z][a-z0-9_]*$/, FEATURE = /^[a-z][a-z0-9_.-]*$/;
-const text = (max: number) => z.string({ error: "Required." }).trim().min(1, "Required.").max(max, `At most ${max} characters.`);
+// Breaker m3: a control character (a NUL above all, which the database cannot store) is refused in words, never a 500.
+const CONTROL = /[\p{Cc}]/u;
+const text = (max: number) => z.string({ error: "Required." }).trim().min(1, "Required.").max(max, `At most ${max} characters.`).refine((v) => !CONTROL.test(v), "Remove the control character.");
+/** Breaker m2: names an object already answers (its prototype's) are never field keys. */
+const RESERVED = new Set(["__proto__", "constructor", "prototype", "hasOwnProperty", "toString", "valueOf"]);
+const fieldKey = z.string().regex(FIELD_KEY, "A field key: lower-case letters, digits and '_'.").refine((k) => !RESERVED.has(k), "This name is reserved: choose another field key.");
 const feature = z.string().trim().regex(FEATURE, "A feature key: lower-case letters, digits, '.', '-' or '_'.").max(100).optional();
 
 /** A catalogue entry (SA-5-48): every fact is required, named when missing; the firing class only for an automatic message,
@@ -27,15 +32,18 @@ export const EntryBody = z.strictObject({
   defaultPurpose: z.enum(["TRANSACTIONAL", "SERVICE", "MARKETING"], { error: "TRANSACTIONAL, SERVICE or MARKETING." }),
   firingClass: z.number({ error: "A whole number." }).int("A whole number.").min(1, "At least 1.").max(9, "At most 9.").optional(),
   featureOnly: feature,
-  fields: z.record(z.string().regex(FIELD_KEY, "A field key: lower-case letters, digits and '_'."), z.array(z.enum(CHANNELS, { error: "EMAIL or WHATSAPP." })).min(1, "At least one channel."), { error: "Required: each field and the channels it is allowed in." })
-    .refine((f) => Object.keys(f).length <= 50, "At most 50 fields."),
-  mustKeep: z.array(z.string().regex(FIELD_KEY)).max(50).optional(),
+  // Breaker m2: zod's record drops a "__proto__" key without a word; refuse every reserved name before it does.
+  fields: z.unknown().refine((v) => !(v && typeof v === "object" && Object.keys(v).some((k) => RESERVED.has(k))), "This name is reserved: choose another field key.").pipe(z.record(fieldKey, z.array(z.enum(CHANNELS, { error: "EMAIL or WHATSAPP." })).min(1, "At least one channel."), { error: "Required: each field and the channels it is allowed in." })
+    .refine((f) => Object.keys(f).length <= 50, "At most 50 fields.")),
+  mustKeep: z.array(fieldKey).max(50).optional(),
 }, { error: "Give the catalogue entry's facts." }).superRefine((e, ctx) => {
   if (e.kind === "AUTOMATIC" && e.firingClass === undefined) ctx.addIssue({ code: "custom", path: ["firingClass"], message: "An automatic message carries its firing class (SA-5-48)." });
   if (e.kind !== "AUTOMATIC" && e.firingClass !== undefined) ctx.addIssue({ code: "custom", path: ["firingClass"], message: "Only an automatic message carries a firing class." });
+  // Breaker m5: an ExpatReady-owned email is an email.
+  if (e.kind === "EXPATREADY_EMAIL" && !e.channels.includes("EMAIL")) ctx.addIssue({ code: "custom", path: ["channels"], message: "An ExpatReady-owned email is sent by email." });
   if (e.kind !== "EXPATREADY_EMAIL" && e.mustKeep?.length) ctx.addIssue({ code: "custom", path: ["mustKeep"], message: "Only an ExpatReady-owned email has must-keep fields." });
   for (const [f, chans] of Object.entries(e.fields)) if (chans.some((c) => !e.channels.includes(c))) ctx.addIssue({ code: "custom", path: ["fields", f], message: "A field's channels are among the template's channels." });
-  for (const f of e.mustKeep ?? []) if (!e.channels.every((c) => e.fields[f]?.includes(c))) ctx.addIssue({ code: "custom", path: ["mustKeep"], message: `${f} is a must-keep field, so it is allowed in every channel of the template.` });
+  for (const f of e.mustKeep ?? []) if (!e.channels.every((c) => (Object.hasOwn(e.fields, f) && e.fields[f].includes(c)))) ctx.addIssue({ code: "custom", path: ["mustKeep"], message: `${f} is a must-keep field, so it is allowed in every channel of the template.` });
 });
 export type Entry = z.output<typeof EntryBody>;
 

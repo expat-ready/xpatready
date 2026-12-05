@@ -34,8 +34,15 @@ type Tx = Prisma.TransactionClient;
 type Me = { roles: string[]; keys: string[] };
 const Where = { channel: z.enum(CHANNELS, { error: "EMAIL or WHATSAPP." }), language: z.enum(LANGUAGES, { error: "en or fr." }) };
 const SEEN = z.number({ error: "The version you saw (expectedVersion)." }).int().min(0).max(2_147_483_647);
-export const DraftBody = z.strictObject({ ...Where, subject: z.string().max(LIMITS.subject + 1000).nullable().optional(), body: z.string({ error: "Required." }).max(LIMITS.body, `At most ${LIMITS.body} characters.`) });
-export const PublishBody = z.strictObject({ ...Where, note: z.string({ error: "A change note (SA-5-24)." }).trim().min(1, "A change note (SA-5-24).").max(LIMITS.note, `At most ${LIMITS.note} characters.`), expectedVersion: SEEN });
+// Breaker m3: a NUL cannot be stored, so it is refused here in words (the publish checks refuse every other control character).
+const noNul = (v: string | null | undefined) => !v?.includes("\u0000");
+export const DraftBody = z.strictObject({ ...Where, subject: z.string().max(LIMITS.subject + 1000).nullable().optional().refine(noNul, "Remove the control character."),
+  body: z.string({ error: "Required." }).max(LIMITS.body, `At most ${LIMITS.body} characters.`).refine(noNul, "Remove the control character.") });
+export const PublishBody = z.strictObject({ ...Where, note: z.string({ error: "A change note (SA-5-24)." }).transform((v) => lineText(v, LIMITS.note + 1)).pipe(z.string().max(LIMITS.note, `At most ${LIMITS.note} characters.`).regex(/[\p{L}\p{N}]/u, "A change note (SA-5-24): say what changed.")),
+  expectedVersion: SEEN,
+  // Reviewer I1, breaker M1: the draft the publisher read (its token, from the draft save or the template's page); another
+  // person's later edit or a rollback since then is a 409, never published unseen.
+  draft: z.string({ error: "The draft you read (draft)." }).max(64) });
 export const RollbackBody = z.strictObject({ ...Where, version: z.number({ error: "A version number." }).int().min(1, "A version number.").max(2_147_483_647), expectedVersion: SEEN, reason: z.string().optional() });
 
 const codeOf = (e: unknown) => e instanceof HttpException ? String((e.getResponse() as { code?: unknown })?.code ?? `HTTP_${e.getStatus()}`) : "ERROR";
@@ -93,7 +100,7 @@ export class PlatformTemplates {
       return { ...view(e),
         versions: versions.map((v) => ({ channel: v.template.channel, language: v.template.language, version: v.version, state: newest.get(`${v.template.channel}:${v.template.language}`) === v.version ? "Published" : "Superseded",
           subject: v.subject, body: v.body, publishedAt: v.publishedAt, author: v.note?.authorName ?? null, publisher: v.note?.publisherName ?? null, note: v.note?.note ?? null, rollbackOf: v.note?.rollbackOf ?? null })),
-        drafts: drafts.map((d) => ({ channel: d.channel, language: d.language, state: "Draft", subject: d.subject, body: d.body, baseVersion: d.baseVersion, author: d.authorName, updatedAt: d.updatedAt })) };
+        drafts: drafts.map((d) => ({ channel: d.channel, language: d.language, state: "Draft", draft: tokenOf(d), subject: d.subject, body: d.body, baseVersion: d.baseVersion, author: d.authorName, updatedAt: d.updatedAt })) };
     });
   }
 
@@ -103,11 +110,16 @@ export class PlatformTemplates {
     return this.change(me, line, named, TEMPLATE_KEY.create, async (tx) => {
       const b = parse(EntryBody, input);
       if (await tx.platTemplateCatalogue.findUnique({ where: { key: b.key }, select: { key: true } })) problem(409, "Already in the catalogue", `${b.key} is already in the catalogue. Nothing was saved.`, { code: "KEY_TAKEN" });
+      // Breaker B1: wording the platform already sends under this key (a migration's, PF-21c's breach notice) is never taken
+      // over through the console; its catalogue entry comes with its own seed (Question 2 in the PR).
+      if (await tx.msgTemplate.findFirst({ where: { firmId: null, owner: "PLATFORM", key: b.key }, select: { id: true } }))
+        problem(409, "The platform already sends this", `ExpatReady already sends wording under ${b.key}: it is catalogued with its own seed, not here. Nothing was saved.`, { code: "PLATFORM_WORDING_EXISTS" });
       try {
         await tx.platTemplateCatalogue.create({ data: { key: b.key, name: b.name, kind: b.kind, owningModule: b.owningModule, recipient: b.recipient, priority: b.priority, priorityFeature: b.priorityFeature ?? null,
           release: b.release, channels: b.channels, defaultPurpose: b.defaultPurpose, firingClass: b.firingClass ?? null, featureOnly: b.featureOnly ?? null, fields: b.fields, mustKeep: b.mustKeep ?? [],
           createdBy: actor(me), createdByName: me.name } });
       } catch (e) {
+        if ((e as { code?: unknown })?.code === "P2002") problem(409, "Already in the catalogue", `${b.key} is already in the catalogue. Nothing was saved.`, { code: "KEY_TAKEN" });   // breaker m1: two at once
         if (/never a firm's/.test(String(e))) problem(409, "A firm has its own version", `A firm has its own template ${b.key}: it cannot become an ExpatReady-owned email. Nothing was saved.`, { code: "FIRM_COPY_EXISTS" });
         throw e;
       }
@@ -123,14 +135,14 @@ export class PlatformTemplates {
       await this.lock(tx, key, b.channel, b.language);
       const { version } = await this.current(tx, e.key, b.channel, b.language);
       const data = { subject: b.subject?.length ? b.subject : null, body: b.body.replace(/\r\n?/g, "\n"), baseVersion: version, author: actor(me), authorName: me.name };
-      await tx.platTemplateDraft.upsert({ where: { key_channel_language: { key, channel: b.channel, language: b.language } }, create: { key, channel: b.channel, language: b.language, ...data }, update: data });
-      return { answer: { key, channel: b.channel, language: b.language, state: "Draft", baseVersion: version }, target: { channel: b.channel, language: b.language, baseVersion: version } };
+      const saved = await tx.platTemplateDraft.upsert({ where: { key_channel_language: { key, channel: b.channel, language: b.language } }, create: { key, channel: b.channel, language: b.language, ...data }, update: data, select: { id: true, updatedAt: true } });
+      return { answer: { key, channel: b.channel, language: b.language, state: "Draft", baseVersion: version, draft: tokenOf(saved) }, target: { channel: b.channel, language: b.language, baseVersion: version } };
     });
   }
 
   /** POST /api/system/templates/:key/publish: the draft becomes the next version, used by every send from now (SA-5-61). */
   publish(me: SystemStaffContext, line: CallLine, key: string, input: unknown) {
-    return this.change(me, line, key, TEMPLATE_KEY.publish, async (tx, who) => {
+    return this.change(me, line, key, [TEMPLATE_KEY.edit, TEMPLATE_KEY.publish], async (tx, who) => {
       const b = parse(PublishBody, input);
       const e = await this.entry(tx, key, b.channel);
       if (e.kind === "EXPATREADY_EMAIL") ownerOnly(who, "publishes");
@@ -139,6 +151,8 @@ export class PlatformTemplates {
       if (!d) problem(409, "Nothing to publish", `There is no draft of this template in ${where(b.channel)} (${b.language}). Nothing was published.`, { code: "NO_DRAFT" });
       const cur = await this.current(tx, key, b.channel, b.language);
       stale(cur.version, b.expectedVersion);
+      if (tokenOf(d!) !== b.draft) problem(409, "The draft changed", `${d!.authorName} changed this draft after you read it. Read it again before you publish. Nothing was published.`, { code: "DRAFT_CHANGED", draft: tokenOf(d!) });
+      if (d!.baseVersion !== cur.version) problem(409, "The draft is out of date", `This draft was written on version ${d!.baseVersion}; version ${cur.version} is published now. Save the draft again on the current version before you publish. Nothing was published.`, { code: "DRAFT_OUTDATED", version: cur.version });
       const english = b.language === ENGLISH || (await this.current(tx, key, b.channel, ENGLISH)).version > 0;
       const refused = refusals({ kind: e.kind, fields: e.fields as Record<string, string[]>, mustKeep: e.mustKeep }, b.channel, b.language, d!.subject, d!.body, english);
       if (refused.length) fieldsProblem(Object.fromEntries(refused.map((r) => [r.field, r.reason])), refused[0].code);
@@ -193,7 +207,7 @@ export class PlatformTemplates {
 
   /** One change: the caller checked again under the bypass (active, session not ended, still holding the key), the work,
    *  and its ALLOWED line in the same transaction; or one REFUSED line once it is undone (as PF-115's write). */
-  private async change<T>(me: SystemStaffContext, line: CallLine, key: string, need: string, fn: (tx: Tx, who: Me) => Promise<{ answer: T; target: Record<string, unknown> }>): Promise<T> {
+  private async change<T>(me: SystemStaffContext, line: CallLine, key: string, need: string | string[], fn: (tx: Tx, who: Me) => Promise<{ answer: T; target: Record<string, unknown> }>): Promise<T> {
     try {
       return await asBypass(PLATFORM_TEMPLATES, () => this.db.$transaction(async (tx) => {
         await touchPlatform(tx);
@@ -201,7 +215,8 @@ export class PlatformTemplates {
         if (s?.status !== "ACTIVE" || (s.sessionsEndedAt && me.authTime * 1000 <= s.sessionsEndedAt.getTime())) unauthorized("Your session ended before this change was made. Sign in again.", "SESSION_REVOKED");
         const roles = s.grants.map((g) => g.roleCode);
         const keys = roles.length ? (await tx.platSystemRolePermission.findMany({ where: { roleCode: { in: roles } }, select: { permissionKey: true } })).map((k) => k.permissionKey) : [];
-        if (!keys.includes(need)) forbidden(`Your roles do not include the permission this needs (${need}).`, "MISSING_PERMISSION");
+        const lacking = [need].flat().filter((k) => !keys.includes(k));   // review n3: every key the route needs, again
+        if (lacking.length) forbidden(`Your roles do not include the permission this needs (${lacking.join(", ")}).`, "MISSING_PERMISSION");
         const r = await fn(tx, { roles, keys });
         await this.identity.audit({ ...line, target: { ...line.target, template: lineText(key, 200), ...r.target }, outcome: "ALLOWED", code: null }, tx);
         return r.answer;
@@ -213,6 +228,8 @@ export class PlatformTemplates {
   }
 }
 
+/** A draft's token: its row and the database's time of its last save (each save sets it again, a trigger). */
+const tokenOf = (d: { id: string; updatedAt: Date }) => `${d.id.slice(0, 8)}.${d.updatedAt.getTime().toString(36)}`;
 /** SA-5-24, SA-5-25: an ExpatReady-owned email is published and rolled back by a Platform Owner only. */
 function ownerOnly(who: Me, what: string) {
   if (!who.roles.includes(PLATFORM_OWNER)) forbidden(`Only a Platform Owner ${what} an ExpatReady-owned email (SA-5-25). Nothing was published.`, "PLATFORM_OWNER_ONLY");

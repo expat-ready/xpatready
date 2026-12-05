@@ -17,7 +17,7 @@ import { Module } from "@nestjs/common";
 import { APP_GUARD, APP_INTERCEPTOR, NestFactory } from "@nestjs/core";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fakeAlerts } from "../ports/alert.ts";
@@ -36,7 +36,7 @@ const sql = (q: string, user = "xr_studio") => sqlOn(DB, q, user);
 const refusedBySql = (q: string, like: RegExp, user = "xr_studio") => { try { sql(q, user); return false; } catch (e) { return like.test(String((e as { stderr?: unknown }).stderr ?? e)); } };
 
 type Version = { channel: string; language: string; version: number; state: string; subject: string | null; body: string; note: string | null; rollbackOf: number | null; publisher: string | null; author: string | null };
-type Body = { code?: string; detail?: string; token?: string; version?: number; state?: string; superseded?: number | null; rollbackOf?: number; readOnly?: boolean; canEdit?: boolean;
+type Body = { code?: string; detail?: string; token?: string; draft?: string; version?: number; state?: string; superseded?: number | null; rollbackOf?: number; readOnly?: boolean; canEdit?: boolean;
   fields?: Record<string, string | undefined>; templates?: { key: string; readOnly?: boolean; published?: { version: number }[]; drafts?: unknown[] }[];
   versions?: Version[]; drafts?: { state: string; body: string }[]; wording?: { version: number; subject: string | null; body: string }[] };
 type Res = { status: number; body: Body };
@@ -158,7 +158,8 @@ try {
   ok("PF-120 T2 pass/fail (SA-5-49): the video template is listed for the firm with the feature and not for the one without (its read there is 404); templates needing no feature are listed for both",
     listA.status === 200 && keysOf(listA) === `${email.key},sales.pf120_check.video,${library.key}` && listB.status === 200 && keysOf(listB) === `${email.key},${library.key}` && readB.status === 404,
     { a: keysOf(listA), b: keysOf(listB), readB: readB.status });
-  const closed = await new NoFirmFeatures().has(A, "video_meetings");
+  const bound: { has(firmId: string, feature: string): Promise<boolean> } = new NoFirmFeatures();   // as the port is called
+  const closed = await bound.has(A, "video_meetings");
   ok("PF-120 T2 fail (fail closed until R1.121): the bound adapter answers no for every firm and feature", closed === false);
 
   // -------------------------------------------------------- T3 and T7: drafts, publish, Superseded, the next send
@@ -170,7 +171,7 @@ try {
   ok("PF-120 T3 fail (SA-5-4, SA-5-21): a draft is never a firm's to see or a send's to use: the firm's read shows no wording, the send is refused (no template), and a firm's session reads no draft row though one exists",
     draft1.status === 200 && draft1.body.state === "Draft" && firmSeesDraft.status === 200 && firmSeesDraft.body.wording?.length === 0 && firmSeesDraft.body.readOnly === true
     && /no email template/.test(sentNone.error ?? "") && sql(`select count(*) from plat_template_draft`) === "1" && firmDraftRows.join() === "0", { draft1, firmSeesDraft: firmSeesDraft.body, sentNone, firmDraftRows });
-  const pub1 = await call(base, "POST", `${E}/publish`, { token: ownerT, body: { channel: "EMAIL", language: "en", note: "Sample: first wording", expectedVersion: 0 } });
+  const pub1 = await call(base, "POST", `${E}/publish`, { token: ownerT, body: { channel: "EMAIL", language: "en", note: "Sample: first wording", expectedVersion: 0, draft: draft1.body.draft } });
   const draftsAfterPublish = sql(`select count(*) from plat_template_draft where key = '${email.key}'`);
   const sent1 = await send(email.key, { firm_name: "Maple", sign_in_link: "https://example.test/x" });
   const draft2 = await call(base, "PUT", `${E}/draft`, { token: ownerT, body: { ...words1, body: "Version two. Sign in: {{ sign_in_link }}" } });
@@ -179,7 +180,7 @@ try {
   ok("PF-120 T3 pass (SA-5-21): Publish makes the draft version 1 and the next send uses it; a new draft on top changes nothing a firm reads or a send uses (still version 1); the draft is gone once published",
     pub1.status === 200 && pub1.body.version === 1 && draftsAfterPublish === "0" && sent1.version === 1 && draft2.status === 200 && sentWhileDraft.version === 1 && firmWhileDraft.body.wording?.[0]?.body === "Version one. Sign in: {{ sign_in_link }}",
     { pub1: pub1.body, draftsAfterPublish, sent1, sentWhileDraft, firmWhileDraft: firmWhileDraft.body.wording });
-  const pub2 = await call(base, "POST", `${E}/publish`, { token: ownerT, body: { channel: "EMAIL", language: "en", note: "Sample: second wording", expectedVersion: 1 } });
+  const pub2 = await call(base, "POST", `${E}/publish`, { token: ownerT, body: { channel: "EMAIL", language: "en", note: "Sample: second wording", expectedVersion: 1, draft: draft2.body.draft } });
   const sent2 = await send(email.key, { firm_name: "Maple", sign_in_link: "https://example.test/x" });
   const opened = await call(base, "GET", E, { token: ownerT });
   const states = (opened.body.versions ?? []).map((v) => `${v.version}:${v.state}`).join(",");
@@ -189,7 +190,7 @@ try {
   const note2 = sql(`select n.author || '|' || n.author_name || '|' || n.publisher || '|' || n.note || '|' || (n.at is not null) from plat_template_version_note n join msg_template_version v on v.id = n.version_id where n.key = '${email.key}' and v.version = 2`);
   ok("PF-120 pass (SA-5-24): each version keeps its author, publisher, time and change note beside it; the version row itself stays write-once",
     note2 === `staff:${OWNER}|Sample Owner|staff:${OWNER}|Sample: second wording|true` && refusedBySql(`update msg_template_version set body = 'x' where firm_id is null`, /write|never|refused|insufficient/i), note2);
-  const stale = await call(base, "PUT", `${E}/draft`, { token: ownerT, body: words1 }).then(() => call(base, "POST", `${E}/publish`, { token: ownerT, body: { channel: "EMAIL", language: "en", note: "Sample", expectedVersion: 1 } }));
+  const stale = await call(base, "PUT", `${E}/draft`, { token: ownerT, body: words1 }).then((d) => call(base, "POST", `${E}/publish`, { token: ownerT, body: { channel: "EMAIL", language: "en", note: "Sample", expectedVersion: 1, draft: d.body.draft } }));
   ok("PF-120 fail (STANDARDS §1 optimistic concurrency): a publish on the version the publisher saw before someone else's → 409 STALE_VERSION, nothing published", stale.status === 409 && stale.body.code === "STALE_VERSION" && versionsOf(email.key) === "1,2", stale.body);
 
   // -------------------------------------------------------------------------------- T4: SA-5-25's refusals
@@ -197,7 +198,7 @@ try {
   const tryPublish = async (path: string, token: string, words: Record<string, unknown>, expectedVersion: number, language = "en", channel = "EMAIL") => {
     const d = await call(base, "PUT", `${path}/draft`, { token, body: { channel, language, ...words } });
     if (d.status !== 200) return d;
-    return call(base, "POST", `${path}/publish`, { token, body: { channel, language, note: "Sample", expectedVersion } });
+    return call(base, "POST", `${path}/publish`, { token, body: { channel, language, note: "Sample", expectedVersion, draft: d.body.draft } });
   };
   const r = {
     unknown: await tryPublish(L, pubT, { subject: "Hello", body: "Dear {{ lead_first_name }}, {{ passport_number }}" }, 0),
@@ -224,6 +225,47 @@ try {
   const frenchNow = await tryPublish(L, pubT, { subject: "Bonjour", body: "Bonjour {{ lead_first_name }}" }, 0, "fr");
   ok("PF-120 T4 pass: once the English body is published, the French version publishes", frenchNow.status === 200 && frenchNow.body.version === 1, frenchNow.body);
 
+  // ------------------------------------------------------- review and break round 1 (each finding's fail test)
+  // M1 / I1: publish publishes the draft the publisher read, on the version it was written on.
+  const mine = await call(base, "PUT", `${L}/draft`, { token: pubT, body: { channel: "EMAIL", language: "en", subject: "Mine", body: "Mine {{ lead_first_name }}" } });
+  const theirs = await call(base, "PUT", `${L}/draft`, { token: ownerT, body: { channel: "EMAIL", language: "en", subject: "Theirs", body: "Theirs {{ lead_first_name }}" } });
+  const changed = await call(base, "POST", `${L}/publish`, { token: pubT, body: { channel: "EMAIL", language: "en", note: "Sample", expectedVersion: 1, draft: mine.body.draft } });
+  const noToken = await call(base, "POST", `${L}/publish`, { token: pubT, body: { channel: "EMAIL", language: "en", note: "Sample", expectedVersion: 1 } });
+  ok("PF-120 fail (review I1, break M1): a publish whose draft another person saved after it was read → 409 DRAFT_CHANGED naming them; without the draft token → 422; nothing published",
+    mine.status === 200 && theirs.status === 200 && changed.status === 409 && changed.body.code === "DRAFT_CHANGED" && /Sample Owner/.test(changed.body.detail ?? "")
+    && noToken.status === 422 && typeof noToken.body.fields?.draft === "string" && versionsOf(library.key) === "1", { changed: changed.body, noToken: noToken.body });
+  const theirsPub = await call(base, "POST", `${L}/publish`, { token: pubT, body: { channel: "EMAIL", language: "en", note: "Sample", expectedVersion: 1, draft: theirs.body.draft } });
+  ok("PF-120 pass (review I1): the same publish with the token of the draft as it is now publishes that wording", theirsPub.status === 200 && theirsPub.body.version === 2
+    && sql(`select v.subject from msg_template_version v join msg_template t on t.id = v.template_id where t.key = '${library.key}' and t.channel = 'EMAIL' and t.language = 'en' and v.version = 2`) === "Theirs", theirsPub.body);
+  const old = await call(base, "PUT", `${L}/draft`, { token: pubT, body: { channel: "EMAIL", language: "en", subject: "Old", body: "Old {{ lead_first_name }}" } });
+  const libBack = await call(base, "POST", `${L}/rollback`, { token: pubT, body: { channel: "EMAIL", language: "en", version: 1, expectedVersion: 2, reason: "Sample: back" } });
+  const outdated = await call(base, "POST", `${L}/publish`, { token: pubT, body: { channel: "EMAIL", language: "en", note: "Sample", expectedVersion: 3, draft: old.body.draft } });
+  ok("PF-120 fail (break M1): a draft written on version 2, published after a rollback made version 3 → 409 DRAFT_OUTDATED; the rollback's version stays the one sent",
+    libBack.status === 200 && libBack.body.version === 3 && outdated.status === 409 && outdated.body.code === "DRAFT_OUTDATED" && versionsOf(library.key) === "1,2,3", { libBack: libBack.body, outdated: outdated.body });
+  // B1: a key the platform already sends under cannot be catalogued (a Content publisher would otherwise rewrite it).
+  sql(`insert into msg_template (id, firm_id, owner, key, kind, channel, language, updated_at) values (gen_random_uuid(), null, 'PLATFORM', 'platform.pf120_check.incident', 'platform', 'EMAIL', 'en', now())`);
+  const hijack = await call(base, "POST", T, { token: pubT, body: { ...library, key: "platform.pf120_check.incident" } });
+  ok("PF-120 fail (break B1): cataloguing a key the platform already sends wording under → 409 PLATFORM_WORDING_EXISTS, no entry, no draft or version possible",
+    hijack.status === 409 && hijack.body.code === "PLATFORM_WORDING_EXISTS" && sql(`select count(*) from plat_template_catalogue where key = 'platform.pf120_check.incident'`) === "0", hijack.body);
+  // m1: two creates of one key at once: one 201, the rest 409, never a 500.
+  const race = await Promise.all(Array.from({ length: 6 }, () => call(base, "POST", T, { token: pubT, body: { ...library, key: "sales.pf120_check.race" } })));
+  ok("PF-120 fail (break m1): six creates of one key at once → one 201 and five 409 KEY_TAKEN, no 500",
+    race.filter((x) => x.status === 201).length === 1 && race.filter((x) => x.status === 409 && x.body.code === "KEY_TAKEN").length === 5, race.map((x) => [x.status, x.body.code]));
+  // m2, m3, m5: names a JavaScript object already has, control characters, an ExpatReady email without email.
+  const bad = {
+    proto: await call(base, "POST", T, { token: ownerT, body: { ...library, key: "sales.pf120_check.m2a", fields: JSON.parse('{"__proto__": ["EMAIL"], "lead_first_name": ["EMAIL"]}') } }),
+    ctor: await call(base, "POST", T, { token: ownerT, body: { ...email, key: "platform.pf120_check.m2b", mustKeep: ["constructor"] } }),
+    nulName: await call(base, "POST", T, { token: ownerT, body: { ...library, key: "sales.pf120_check.m3", name: "Sample\u0000x" } }),
+    nulBody: await call(base, "PUT", `${L}/draft`, { token: pubT, body: { channel: "EMAIL", language: "en", subject: "x", body: "Hi\u0000 {{ lead_first_name }}" } }),
+    waOnly: await call(base, "POST", T, { token: ownerT, body: { ...email, key: "platform.pf120_check.m5", channels: ["WHATSAPP"], fields: { firm_name: ["WHATSAPP"], sign_in_link: ["WHATSAPP"] } } }),
+  };
+  const fresh = await call(base, "PUT", `${L}/draft`, { token: pubT, body: { channel: "EMAIL", language: "en", subject: "Fresh", body: "Fresh {{ lead_first_name }}" } });
+  const notes = await Promise.all(["\u200b", " \u200b\u2028 ", "\u0000\u00ad"].map((note) => call(base, "POST", `${L}/publish`, { token: pubT, body: { channel: "EMAIL", language: "en", note, expectedVersion: 3, draft: fresh.body.draft } })));
+  ok("PF-120 fail (break m2, m3, m4, m5): a field named __proto__ or constructor, a NUL in a name or draft body, a note of invisible or control characters only, an ExpatReady email without the email channel → 422 each, never 500; nothing written",
+    Object.values(bad).every((x) => x.status === 422) && notes.every((x) => x.status === 422 && typeof x.body.fields?.note === "string")
+    && sql(`select count(*) from plat_template_catalogue where key like '%pf120_check.m%'`) === "0" && versionsOf(library.key) === "1,2,3",
+    { bad: Object.fromEntries(Object.entries(bad).map(([k, x]) => [k, [x.status, x.body.code, x.body.fields ?? x.body.detail]])), notes: notes.map((x) => [x.status, x.body.fields]) });
+
   // ----------------------------------------------------------------------------------------- T5: rollback
   const rbPub = await call(base, "POST", `${E}/rollback`, { token: pubT, body: { channel: "EMAIL", language: "en", version: 1, expectedVersion: 3, reason: "Sample: back to the first wording" } });
   const rbNoReason = await call(base, "POST", `${E}/rollback`, { token: ownerT, body: { channel: "EMAIL", language: "en", version: 1, expectedVersion: 3 } });
@@ -234,7 +276,7 @@ try {
   const rb = await call(base, "POST", `${E}/rollback`, { token: ownerT, body: { channel: "EMAIL", language: "en", version: 1, expectedVersion: 3, reason: "Sample: back to the first wording" } });
   const sentRb = await send(email.key, { firm_name: "Maple", sign_in_link: "https://example.test/x" });
   const v4 = sql(`select v.body || '|' || n.rollback_of || '|' || n.note from msg_template_version v join msg_template t on t.id = v.template_id join plat_template_version_note n on n.version_id = v.id where t.key = '${email.key}' and v.version = 4`);
-  const libRb = await call(base, "POST", `${L}/rollback`, { token: pubT, body: { channel: "EMAIL", language: "en", version: 1, expectedVersion: 1, reason: "Sample" } });
+  const libRb = await call(base, "POST", `${L}/rollback`, { token: pubT, body: { channel: "EMAIL", language: "en", version: 3, expectedVersion: 3, reason: "Sample" } });
   ok("PF-120 T5 pass (SA-5-24): the Platform Owner's rollback writes version 4 holding version 1's wording, the reason and rollback_of 1 (versions 1-3 unchanged), and the next send uses it; rolling back to the published version → 409 SAME_VERSION",
     rb.status === 200 && rb.body.version === 4 && rb.body.rollbackOf === 1 && v4 === "Version one. Sign in: {{ sign_in_link }}|1|Sample: back to the first wording" && sentRb.version === 4
     && versionsOf(email.key) === "1,2,3,4" && libRb.status === 409 && libRb.body.code === "SAME_VERSION", { rb: rb.body, v4, sentRb, libRb: libRb.body });
@@ -253,13 +295,27 @@ try {
   const becomeOwned = await call(base, "POST", T, { token: ownerT, body: { ...email, key: "sales.pf120_check.own" } });
   ok("PF-120 T6 fail (SA-5-50, database): a firm's own template of an ExpatReady email's key is refused; a key a firm already has its own template of cannot become an ExpatReady email (409 FIRM_COPY_EXISTS); another key's firm template is allowed",
     firmCopy && becomeOwned.status === 409 && becomeOwned.body.code === "FIRM_COPY_EXISTS", { firmCopy, becomeOwned: becomeOwned.body });
+  // break m6: the catalogue's insert, still uncommitted, holds the key's lock: a firm copy made meanwhile waits for it, then is refused.
+  const raceKey = "platform.pf120_check.raced";
+  const racer = owner.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe(`insert into plat_template_catalogue (key, name, kind, owning_module, recipient, priority, release, channels, default_purpose, fields, must_keep, created_by, created_by_name) values ('${raceKey}', 'Sample', 'EXPATREADY_EMAIL', 'platform', 'Firm Owner', 'MUST', 'R1', '{EMAIL}', 'TRANSACTIONAL', '{}', '{}', 'staff:${OWNER}', 'Sample Owner')`);
+    await new Promise((res) => setTimeout(res, 1500));
+  });
+  await new Promise((res) => setTimeout(res, 300));
+  const copyWhile = await new Promise<{ status: number | null; stderr: string }>((res) => {   // not spawnSync: the holding transaction must go on
+    const c = spawn(join(BIN, "psql"), [urlOf(DB), "-X", "-v", "ON_ERROR_STOP=1", "-q", "-c", `insert into msg_template (id, firm_id, owner, key, kind, channel, language, updated_at) values (gen_random_uuid(), '${A}', 'FIRM', '${raceKey}', 'x', 'EMAIL', 'en', now())`], { timeout: 10_000 });
+    let stderr = ""; c.stderr.on("data", (d) => { stderr += String(d); }); c.on("close", (status) => res({ status, stderr }));
+  });
+  await racer;
+  ok("PF-120 fail (break m6): a firm's copy inserted while an ExpatReady email of its key is being catalogued waits for it and is refused; no firm copy exists",
+    copyWhile.status !== 0 && /ExpatReady-owned email/.test(copyWhile.stderr) && sql(`select count(*) from msg_template where key = '${raceKey}' and firm_id is not null`) === "0", copyWhile.stderr);
 
   // ------------------------------------------------------------------------------------------- who may
   const sup = await Promise.all([["GET", T], ["POST", `${E}/publish`]].map(([m, p]) => call(base, m, p, { token: supportT, body: m === "GET" ? undefined : { channel: "EMAIL", language: "en", note: "x", expectedVersion: 4 } })));
   const firmOnSystem = await call(base, "GET", T, { token: firmA });
   const pubList = await call(base, "GET", T, { token: pubT });
   ok("PF-120 fail/pass (keys): Support (no template key) → 403 on the list and on publish; a firm's token → 403 on our console's routes; the Content publisher lists the catalogue",
-    sup.every((x) => x.status === 403) && firmOnSystem.status === 403 && pubList.status === 200 && pubList.body.templates?.length === 3, { sup: sup.map((x) => [x.status, x.body.code]), firm: firmOnSystem.status, pub: pubList.status });
+    sup.every((x) => x.status === 403) && firmOnSystem.status === 403 && pubList.status === 200 && pubList.body.templates?.length === 5, { sup: sup.map((x) => [x.status, x.body.code]), firm: firmOnSystem.status, pub: pubList.status });
   // The Platform Owner role ends: the next change is refused at once (the keys are read again under the change).
   sql(`update plat_system_role_grant set ended_at = now() where staff_id = '${OWNER}'`);
   const ended = await call(base, "PUT", `${E}/draft`, { token: ownerT, body: words1 });
