@@ -39,3 +39,37 @@ All paths below are under `ai-workers/problem-1-pathway-setup-and-form-filling/p
 Open: **I1** (risky PR: it must be fixed, or resolved by the Lead with a one-line reason). N1 and N2 are optional. P1 is for a later row.
 
 Reviewer: Changes 3e5ac9016a40fdde81614c230ef172b43e74dc2d
+
+---
+
+# Round 2 (diff only)
+
+Diff reviewed: `git diff 3e5ac9016a 794d4d397a` (head `794d4d397a5d50a58eed083eaaadf9ef504804cc`; 3e5ac9016a is the round-1 SHA, a local object only, since the local commits were folded before the first push). Per `REVIEW.md` §6, only that diff is read, and nothing from the untouched code is raised.
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this round; N1's remainder is noted under N1, not raised as a new finding)
+
+Test at the head: `tests/check_pf117_deactivate_handover.ts` gave **30 passed, 0 failed** on the local Postgres (:54329). `tsc -p api/tsconfig.json --noEmit` reports nothing in the touched files.
+
+## Round-1 findings
+* **I1: fixed (root cause).** `admin.ts`: `CognitoStaffFactors.destroyFactors` now returns `{ password: false, secondStep: false, pendingPool: true }` and no longer throws. On a Cognito server the deactivation goes ahead: DEACTIVATED, sessions ended, support sessions ended, and the firms fall back. The answer and the ALLOWED line carry `pendingPool`, never "destroyed". The new test ("with Cognito's adapter … the guard refuses their pool session") proves the person is deactivated and refused by the guard. The leftover pool clean-up still belongs in R1.5's row (for the Lead).
+* **N1: fixed for one ordering.** `migration.sql`: the end function now takes AUD-3b's per-person `support-session:` lock, so a start that is already inside its transaction commits first and is then ended. The other ordering is still open: the deactivation takes the lock first, and a start whose request passed the guard just before then waits and inserts after the commit, because `plat_support_session_start` does not check the person's status. As in round 1, the guard refuses any use of that session, so only the record is affected. This is not blocking. It stays a later-row item: the start should refuse a person who is not ACTIVE.
+* **N2: fixed.** `routes.ts:48` now reads `@NoFirmData("our own staff's access, with each managed firm's own fallback line")` with a comment. The words now match what the route does.
+* **P1:** stays with the Lead, as the builder says.
+* **Question 1 (account manager who loses the role): answered in code.**
+  * `accountManagerOf` and the `platform_firm_account_manager_inbox` definer now treat a manager as active only when they are ACTIVE and still hold Owner or Admin.
+  * `changeRoles` now runs on a new bypass use, `platform.system.staff-roles`, declared in `account-manager.bypass.ts` with its route. When a person's last Owner or Admin role ends, each of their firms gets its fallback line and the answer carries the handover list (shared `fallBack`, which deactivation also uses).
+  * Regaining the role makes the manager active again with no extra line. SA-2-26 asks for a line on each reassignment or fallback, and regaining the role is neither, so this is acceptable.
+  * Tests: the role ending shows "inactive" and sends no alert email; the move to Support gets its fallback line and the handover list; a person who manages no firm gets an unchanged answer.
+* **Question 2 (no clear route): answered.** The migration comment now says "set or reassign". Reactivation's release (below) is the only delete.
+
+## Builder's other changes in the diff, checked
+* **Reactivation releases the person's firms (breaker M2).** `staff.ts`: it runs inside the existing `staff-invite-mail` use, whose reason now says so. Each firm is `touchFirm`'d, its row is deleted, and one `account_manager_released` line is written. The DELETE grant to `xr_staff_bypass` was already in the migration. Test: the firm is released with one line and does not become theirs again.
+* **The caller is checked again under the lock (breaker m1)** in `AccountManagers.change`, the same way `staff.ts` does it.
+* **An empty `firms` list (breaker m2)** is now a 422 field error.
+* **The stray-firm message (breaker m3)** now names at most 5 ids.
+* **Unreadable domains (breaker m4)** now refuse with 401 `DOMAINS_UNREADABLE` and a REFUSED line, at both the stand-in's door and the guard, instead of a bare 500. That fails closed, which is right.
+
+## Verdict
+No open Important. Every round-1 Important is fixed and proved by a test, which is what §5 requires on a risky PR.
+
+Reviewer: Approve 794d4d397a5d50a58eed083eaaadf9ef504804cc
