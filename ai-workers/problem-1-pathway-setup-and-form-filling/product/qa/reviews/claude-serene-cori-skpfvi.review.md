@@ -155,3 +155,16 @@ Round allowed by the tech lead (Lead 31 on #5200, REVIEW.md §6). Read only `git
 **Runs at 99d7ee032f** (Postgres 127.0.0.1:54329; :4400 not used): `check_pf118_snapshot.ts` **45/0**, `check_b164_no_engine_keys.ts` **67/0**, `check_prisma_schema.ts` **8/0**. I did not re-run `check_aud1a_insert_only.ts`, which needs an isolated copy. Point 4 is checked by reading the code.
 
 Reviewer: Approve 99d7ee032f768be489e43557737d0494da65819a
+
+## Diff-only review a8ca6525a8..d8d0288f79 (migration rename)
+
+REVIEW.md §6, allowed by the tech lead (Lead 31 on #5200). Only `git diff a8ca6525a8 d8d0288f79` read.
+
+0 Important, 0 Nit, 0 Pre-existing.
+
+1. **Pure rename.** `git diff -M`: `migration.sql` is R100, so no SQL changes. `rollback.sql` is R091 and changes only two lines: the psql usage comment and the `_prisma_migrations` DELETE's `migration_name`, both now `20261205183000_shared__pf118_analytics`. Three other files name the new folder: the comment in `platform-analytics.prisma:5`, `THIS` in `check_pf118_snapshot.ts:17`, and the PR body's migration line. QA-871's row in `BUGS.md` also names it. No other file changed.
+2. **Old name.** `git grep 20261205140000` at d8d0288f79 finds only this review record's earlier round (line 106). That is a historical record, so it can stay.
+3. **Slot check.** `migration-slots.py check origin/main..d8d0288f79` (after `git fetch origin main`, main 35f3819e65, newest 20261205161700_shared__pf117_staff_invites) gives PASS: 1 new migration after main's newest.
+4. **`check_pf118_snapshot.ts`** (Postgres 127.0.0.1:54329; :4400 not used) gives **45 passed, 0 failed** at d8d0288f79. The branch does not yet contain main's fo15b and pf117 migrations, so I also ran it on a scratch merge of origin/main into d8d0288f79 (a worktree, removed afterwards). There it also gives **45/0**, with pf118 applied after pf117 and its rollback run.
+
+Reviewer: Approve d8d0288f79427e1eb344b9b558a25fe3006ca8af
