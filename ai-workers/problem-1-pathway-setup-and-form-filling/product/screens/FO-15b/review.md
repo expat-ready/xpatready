@@ -243,3 +243,22 @@ What I checked:
 Journey score unchanged (about 9 of 10). The merge and the re-stamp change no behaviour.
 
 **Verdict: Approve** (no open Important) for 1d9676c7b335349fee372dc3a3c96e3159df3f63.
+
+## Merge with FO-12b/c (00b3dd9952, merge only)
+
+0 Important, 0 Nit, 0 Pre-existing.
+
+Diff-only review of the merge commit 00b3dd9952264f7233871de301078747f7e3db32 (parents bcde56cc08 = branch, 1921de5949 = origin/main; HEAD, origin/claude/runtime-fo15b and origin/main unchanged at review time).
+
+Checks (all pass):
+1. `git show --cc 00b3dd9952`: hand edits only in `prototype/studio/tests/pf28-allow-list.json` and `prototype/studio/tests/check_pf28_inputs.ts`; every other file in the merge comes cleanly from main.
+2. `git diff --stat $(git merge-tree --write-tree ^1 ^2) 00b3dd9952`: the only differences from the automatic merge are those two files (the conflict hunks resolved).
+3. `git diff 00b3dd9952^2 00b3dd9952` on the two files: the allow-list gains exactly FO-15b's line `"POST /api/front-office/people/:personId/assessment/:aid/review missing"` (with a comma added after main's last FO-12c cancel entry, needed for valid JSON); `check_pf28_inputs.ts:118` changes only `EXCEPTIONS_CEILING` 35 → 36, adding FO-15b's prefix to the comment (word diff removes only `35;`). Nothing of main is lost: all four FO-12b/c lines (recipes on, off, step edit, Message many cancel) and main's comment history are kept word for word.
+4. Diff against the branch parent: the allow-list gains only main's four FO-12b/c lines; FO-15b's own line is the same text as on the branch.
+5. The merged allow-list is valid JSON: unparsed 0, probes 0, exceptions.unparsed 0, exceptions.probes 36, so the ceiling (36) equals the exception count, as the tech lead ruled (main's 35 + FO-15b's 1).
+
+The builder's evidence (check_pf28_inputs 51/51 on an isolated copy at :4487 with exceptions 36; migration-slots PASS with main's newest 20261205060000 below FO-15b's 20261205060043; check_fo15b_assessment_api 40/40) matches what the tree shows; I did not re-run it, since nothing in the diff gives me reason to doubt it.
+
+Journey score unchanged (about 9 of 10): a test-only merge resolution changes no behaviour.
+
+Reviewer: Approve 00b3dd9952264f7233871de301078747f7e3db32

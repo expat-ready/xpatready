@@ -108,3 +108,18 @@ Merge of origin/main (be8b6bc39a) and migration re-stamp (1d9676c7b3) for #4932'
 ```
 Hand-over: #4932 merged with origin/main at be8b6bc39a (one eraser.ts conflict: main's PF-21m mail class kept, FO-15a's assessment_not_yet_erasable dropped as FO-15b replaces it) and the migration re-stamped to 20261205060043 at 1d9676c7b335349fee372dc3a3c96e3159df3f63; suites green (comment 17); Reviewer: Approve 1d9676c7b3 (comment 16, for the Lead to post). The one commit after it holds only records (this file, review.md's section). No ready, label or merge from the lane. Next step: the Lead posts comments 16 and 17 and re-queues; if main gains a newer migration first, the folder is re-stamped again. Head: the records commit this line rides on (git log -1 origin/claude/runtime-fo15b).
 ```
+
+**Comment 19 (Lead 26, 13:3x IST: #4932 dirty again; merge only, 0 Important, 0 Nit, 0 Pre-existing). Supersedes comment 16 for the head. For the Lead to post (gate line)**
+```
+Reviewer: Approve 00b3dd9952264f7233871de301078747f7e3db32
+```
+
+**Comment 20 (evidence)**
+```
+Merge of origin/main (1921de5949) at 00b3dd9952 for #4932's conflict in tests/pf28-allow-list.json and tests/check_pf28_inputs.ts: the allow-list is the union (main's FO-12b/c four lines: recipe on, off, step edit, Message many cancel; plus FO-15b's assessment review line) and EXCEPTIONS_CEILING = 36 (main's 35 + FO-15b's 1); hand edits only in those two files, every other file is git's automatic merge. Main's newest migration is still 20261205060000, so no re-stamp: migration-slots.py check origin/main..00b3dd9952 PASS (20261205060043_shared__fo15b_assessment_erasure). check_pf28_inputs 51/51 on a fresh isolated copy (:4487, started and stopped in the same command, exceptions 36); check_fo15b_assessment_api 40/40. Live AI off, US$0.
+```
+
+**Comment 21 (Hand-over)**
+```
+Hand-over: #4932 merged with origin/main at 00b3dd9952264f7233871de301078747f7e3db32 (PF-28 allow-list union, ceiling 36; no re-stamp needed); evidence in comment 20; Reviewer: Approve 00b3dd9952 (comment 19, for the Lead to post). The one commit after it holds only records (this file, review.md's section). No ready, label or merge from the lane. Next step: the Lead posts comments 19 and 20; if main gains a newer migration or another PF-28 line first, merge again (re-stamp after main's newest). Head: the records commit this line rides on (git log -1 origin/claude/runtime-fo15b).
+```
