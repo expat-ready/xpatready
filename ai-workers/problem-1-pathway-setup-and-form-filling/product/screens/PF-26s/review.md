@@ -86,3 +86,13 @@ A real screen reader; an intended user's unaided walk (D17, D20); the prospect p
 Journey score (one per check): **9/10, pass** (`journey-test-reviewer-2026-12-05.md`).
 
 Reviewer: Changes 4b7c4e663e8b5cf833eb6f0b083b144e596aa461
+
+## Round 2 (diff only, `git diff 4b7c4e663e..aedbf83fc -- prototype`; head aedbf83fcce5b3ec937c7b695656d9c10d50f4c1)
+**0 Important, 0 Nit, 0 Pre-existing.** The rest of the range is a merge of origin/main; it touches no PF-26s file.
+* Finding 1 (Important) **fixed** (`check_pf26s_export_browser.ts:127, 330`: the check now waits for the focus to come back before it asserts). The fix is in the test, which is where the cause was (root cause, not a symptom).
+* Nit 2 fixed (`export-dialog.tsx:13-18, 59`: after Send the dialog follows the line in all four states). Nit 3 fixed (`export-menu.tsx:65-66`: a new line state clears an old download error). Nit 4 fixed (`export-menu.tsx:77`: the status line is visually hidden with `sr-only`, no longer `display:none`).
+* Breaker fixes in the same diff, read and sound: M1 (`api.ts:39-45`: one timer re-renders at createdAt + 30 min); m1 (`export-dialog.tsx:28-29, 37-39`: closing during Send keeps the dialog closed); m3 (`api.ts:64-65`: a 401 on Download ends the session, as `staffApi` does). Each has a T7 pass-and-fail check.
+* My two runs on an isolated copy (:4502, live AI off, stopped after): **60/60 both times**, T7 included. `tsc --noEmit` (web) is clean.
+* Journey score unchanged at **9/10, pass**. The two ½ scores (feedback, visual) are raised for feedback by the Nit 2 fix; visual quality (the Download link's padding) is unchanged.
+
+Reviewer: Approve aedbf83fcce5b3ec937c7b695656d9c10d50f4c1
