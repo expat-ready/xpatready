@@ -69,6 +69,14 @@ beside, never replacing, the engine (`outcome` and `outcome_shown` both returned
 2. Until the immigration expert approves wording, label every disclaimer "Sample wording". Recommend: yes.
 
 ## Lead response
+(The builder's answers, for the tech lead's approval under P-223 (4); the Lead's own line goes here when read.)
+* B1 fixed: no request per card. `GET prospects` rows carry `assessmentBadge` (one batch read over the merge chains, `badgesOf`), only for a reader with the view key; the board's cards already read that list. Founder question 1 answered by this fix; no founder look needed.
+* M1 fixed: `GET history` returns `current` (each program's current run, whole); the cards read it, so they agree with the badge whatever the page.
+* M2 fixed: an answered fact emptied in the form is sent as null, which clears it over the chain (FO-15b's PUT).
+* M3 fixed: Yes/No as true/false, numbers as numbers, choices as their code (`run-sheet.tsx` `valueOf`); the walk on Ontario's cited profile proves the rules read them (7 of 7 met).
+* M4 fixed: every disclaimer is labelled "Sample wording" until the expert's (the row's words). Founder question 2 stays open as a records item, not a build blocker.
+* M5 fixed: each question says "Asked for: <programs>".
+* Minors: refresh after run, override and review (history, badge, prospects list) done; names through the owners list done; `prospect_id` sent from the prospect page done; Spouse fieldset only when asked done; the error summary is not added (each sheet has one or two fields, the error is at the field and announced); the badge word differs from AG-02's "close - missing X" by design (AG-3-36: word only), named in the PR. The "on the fake" reading: the walk is on the real routes with the provincial streams, the score table on a Sample grid at the browser's edge (concept §6), named in the PR.
 
 ## Agreement
 
