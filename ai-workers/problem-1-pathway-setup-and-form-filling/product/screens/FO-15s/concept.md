@@ -16,7 +16,9 @@ Persona: RCIC or case officer at a small firm. Sources: AG-3-20, -21, -27, -32, 
 * New: `web/src/modules/front-office/assessment/` (contract, panel, run sheet, card, override sheet, badge); one panel line on
   the lead page and on the prospect page; one badge line on the board card and on the pipeline List row.
 * Knock-on (named for the tech lead): the board and the List read cards from `GET prospects`, which carries no person id.
-  The badge needs one: **one additive field `personId` on `GET prospects` rows** (`sales/prospects.ts`, one line). No other API change.
+  The badge needs it: **one additive field `assessmentBadge` on `GET prospects` rows** (the word, worked out once for the list,
+  only for a reader with the view key; challenge B1 replaced the first draft's `personId`, which meant a request per card),
+  and `current` on `GET history` (challenge M1).
 
 ## 3. Business rules
 * BR-1 Programs come only from `assessable` (the door's released list); an assessment-only release says "Assessment only". (AG-3-1)

@@ -123,6 +123,9 @@ try {
   ok("FO-15s BR-4: the card names the release and the day of the run (rules as of)", /Release \d+ · rules as of the run on/.test(await onCard.locator("[data-rules-as-of]").innerText()));
   ok("FO-15s BR-9: the panel's badge is the roll-up word, no digit", /^(Likely eligible|Possibly eligible|Not eligible)$/.test((await panel(r).locator("[data-assessment-badge]").first().innerText()).trim()));
   await axe(r, "two result cards"); await shot(r, "cards-1440");
+  // Review I1 (M1): the current runs come whole, whatever page History is on.
+  const h1 = await (await fetch(`${BASE}/api/front-office/people/${P1.pid}/assessment/history?limit=1`, { headers: { authorization: `Bearer ${tok.R}` } })).json() as { current: unknown[]; items: unknown[] };
+  ok("FO-15s M1: history with a page of one still returns both programs' current runs in `current` (the cards read it)", h1.current.length === 2 && h1.items.length === 1, { current: h1.current.length, items: h1.items.length });
 
   // ------------------------------------------------------------------------------------- J2: the missing fact's link
   const links = bcCard.locator("[data-missing-link]");
@@ -178,6 +181,40 @@ try {
     await panel(o).getByRole("button", { name: "Assess", exact: true }).isVisible() && (await panel(o).getByRole("button", { name: "Override" }).count()) === 0 && (await panel(o).getByRole("button", { name: "Mark reviewed" }).count()) === 0);
   await axe(o, "the Case Officer's view"); await o.context().close();
 
+  // ------------------------------------------------------------------------------------- M2: an emptied answer is cleared
+  const onKey = Object.keys(ON.profiles.eligible[0].known).find((k) => typeof ON.profiles.eligible[0].known[k] === "boolean")!;
+  const numKey = Object.keys(ON.profiles.eligible[0].known).find((k) => typeof ON.profiles.eligible[0].known[k] === "number")!;
+  const stored = (k: string) => sql(`select count(*) from fo_assessment_fact where person_id = '${P1.pid}' and key = '${k}'`);
+  await panel(r).getByRole("button", { name: "Assess", exact: true }).click(); await sheet(r).waitFor();
+  await program(r, "Ontario").check(); await sheet(r).locator("[data-facts-role=principal]").waitFor({ timeout: 15_000 });
+  // Review nit 1: text a number field cannot read is refused at the field, and nothing is sent.
+  const numBox = sheet(r).locator(`[id="fo15s-fact-principal-${numKey.replace(/[^a-z0-9_]/gi, "-")}"]`);
+  const before = runs(P1.pid);
+  await numBox.fill(""); await numBox.pressSequentially("7e");
+  await sheet(r).locator("[data-assess-reason]").fill("Sample: checking the cleared answer");
+  await runButton(r).click();
+  await sheet(r).locator("[data-fact-error]").waitFor({ timeout: 5_000 });
+  ok("FO-15s nit 1 fail: \"7e\" in a number field is refused at that field (focused), nothing run and the stored answer kept",
+    runs(P1.pid) === before && stored(numKey) === "1" && (await numBox.evaluate((e) => e === document.activeElement)) && (await numBox.getAttribute("aria-invalid")) === "true");
+  await numBox.fill(String(ON.profiles.eligible[0].known[numKey]));
+  await answer(sheet(r), "principal", onKey, "");
+  ok("FO-15s nit 3: the field's note says what Run will do with what was typed", (await sheet(r).locator(`[data-fact="${onKey}"]`).innerText()).includes("Cleared when you run"));
+  await runButton(r).click(); await sheet(r).waitFor({ state: "detached", timeout: 30_000 });
+  await card(r, "Ontario").locator(`[data-missing-link="${onKey}"]`).waitFor({ timeout: 15_000 });
+  ok("FO-15s M2 pass: an answered fact emptied and run again is removed from the person, and the card names it with its Answer link",
+    stored(onKey) === "0" && runs(P1.pid) === before + 1 && (await card(r, "Ontario").locator("[data-outcome]").getAttribute("data-outcome")) === "POSSIBLY_ELIGIBLE", { stored: stored(onKey) });
+
+  // ------------------------------------------------------------------------------------- breaker M3: a stored value kept
+  const P3 = lead("V"), ynKey = onKey;
+  await fetch(`${BASE}/api/front-office/people/${P3.pid}/assessment/facts`, { method: "PUT", headers: { authorization: `Bearer ${tok.R}`, "content-type": "application/json" }, body: JSON.stringify({ facts: [{ role: "principal", key: ynKey, value: "maybe" }] }) });
+  await openLead(r, P3.lid); await panel(r).getByRole("button", { name: "Assess", exact: true }).click(); await sheet(r).waitFor();
+  await program(r, "Ontario").check(); await sheet(r).locator("[data-facts-role=principal]").waitFor({ timeout: 15_000 });
+  const shownAs = await sheet(r).locator(`[id="fo15s-fact-principal-${ynKey.replace(/[^a-z0-9_]/gi, "-")}"] option:checked`).innerText();
+  await runButton(r).click(); await sheet(r).waitFor({ state: "detached", timeout: 30_000 });
+  const kept = sql(`select value::text from fo_assessment_fact where person_id = '${P3.pid}' and key = '${ynKey}'`);
+  ok("FO-15s breaker M3: a stored yes/no answer the form cannot read shows \"(as stored)\" and a Run that never touched it keeps it (never turned into No)", shownAs.includes("(as stored)") && kept === '"maybe"' && runs(P3.pid) === 1, { shownAs, kept });
+  await openLead(r, P1.lid);
+
   // ------------------------------------------------------------------------------------- J6: the score table (Sample grid)
   const s = await pageAs(tok.R);
   await s.route(`**/api/front-office/people/${P1.pid}/assessment/history*`, async (route) => {
@@ -195,12 +232,16 @@ try {
   // ------------------------------------------------------------------------------------- J5: the badge on the board and List
   const eng = await fetch(`${BASE}/api/front-office/leads/${P1.lid}/engage`, { method: "POST", headers: { authorization: `Bearer ${tok.R}` } });
   const number = (await eng.json() as { number?: string }).number ?? "";
+  let ownerAsked = 0; const countAsk = (q: { url: () => string }) => { if (/\/assessment\//.test(new URL(q.url()).pathname)) ownerAsked++; };
+  r.on("request", countAsk);
   await r.goto(`${BASE}/front-office/pipeline`); const boardCard = r.locator(`[data-card="${number}"]`); await boardCard.waitFor({ timeout: 30_000 });
   await boardCard.locator("[data-assessment-badge]").waitFor({ timeout: 15_000 });
   const word = (await boardCard.locator("[data-assessment-badge]").innerText()).trim();
   const server = (await (await fetch(`${BASE}/api/front-office/people/${P1.pid}/assessment/badge`, { headers: { authorization: `Bearer ${tok.R}` } })).json() as { badge: string }).badge;
   const WORDS: Record<string, string> = { LIKELY_ELIGIBLE: "Likely eligible", POSSIBLY_ELIGIBLE: "Possibly eligible", NOT_ELIGIBLE: "Not eligible", NOT_ASSESSED: "Not assessed" };
   ok("FO-15s J5 pass: the board card shows the person's badge word, the server's roll-up (one answer for the whole list, B1)", eng.status === 201 && word === WORDS[server], { status: eng.status, word, server });
+  r.off("request", countAsk);
+  ok("FO-15s B1: the board, for the Owner (who holds the view key), asks no assessment route: the badges come with the list", ownerAsked === 0, ownerAsked);
   ok("FO-15s J5 fail: the badge carries no number and the card no score", !/\d/.test(word) && !/score|points/i.test(await boardCard.innerText()));
   await axe(r, "the board with a badge"); await shot(r, "board-1440");
   await r.goto(`${BASE}/front-office/pipeline?view=list`); const row = r.locator(`[data-prospect-row="${number}"]`); await row.waitFor({ timeout: 30_000 });
@@ -217,8 +258,10 @@ try {
   await bf.context().close();
 
   // ------------------------------------------------------------------------------------- mouse and keyboard at 1024 and 1440
+  const mouseLeads: string[] = [];
   for (const w of [1024, 1440]) {
-    const m = lead(`M${w}`), p = await pageAs(tok.R, w); await openLead(p, m.lid);
+    const m = lead(`M${w}`); mouseLeads.push(m.lid);
+    const p = await pageAs(tok.R, w); await openLead(p, m.lid);
     await panel(p).getByRole("button", { name: "Assess", exact: true }).click(); await sheet(p).waitFor();
     await program(p, "Ontario").click(); await sheet(p).locator("[data-facts-role=principal]").waitFor({ timeout: 15_000 });
     await runButton(p).click(); await card(p, "Ontario").waitFor({ timeout: 30_000 });
@@ -237,12 +280,31 @@ try {
     ok(`FO-15s ${w} px keyboard only: Tab to a program, Space, Tab to Run, Enter → its card; focus returns to Assess`, onRun && runs(k.pid) === 1 && back, { onRun, runs: runs(k.pid), back });
     await q.context().close();
   }
+  // Breaker M1: one long unbroken word in an override's reason and a review's note must wrap, never widen the page.
+  const long = "Sample" + "x".repeat(470);
+  const cur = (await (await fetch(`${BASE}/api/front-office/people/${P1.pid}/assessment/history`, { headers: { authorization: `Bearer ${tok.R}` } })).json() as { current: { id: string; program: { name: string } }[] }).current;
+  const onRun = cur.find((c) => c.program.name.startsWith("Ontario"))!.id;
+  const post = (path: string, body: unknown) => fetch(`${BASE}/api/front-office/people/${P1.pid}/assessment/${onRun}/${path}`, { method: "POST", headers: { authorization: `Bearer ${tok.R}`, "content-type": "application/json" }, body: JSON.stringify(body) });
+  ok("setup: an override and a review with a 476-character unbroken word", (await post("override", { consultant_label: "POSSIBLY_ELIGIBLE", reason: long })).status === 201 && (await post("review", { note: long })).status === 201);
   for (const w of [375, 1024, 1440]) {
-    const p = await pageAs(tok.R, w); await openLead(p, P1.lid); await card(p, "Ontario").waitFor({ timeout: 15_000 });
+    const p = await pageAs(tok.R, w); await openLead(p, P1.lid);
+    await panel(p).locator("[data-history] summary").click(); await card(p, "Ontario").waitFor({ timeout: 15_000 });
     const wide = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    ok(`FO-15s ${w} px: no sideways scroll on the lead page with two cards`, wide <= 1, wide);
+    ok(`FO-15s ${w} px: no sideways scroll on the lead page with two cards, History open, a 476-character word in a reason and a note (breaker M1)`, wide <= 1, wide);
     await shot(p, `lead-${w}`); await axe(p, `the lead page at ${w} px`); await p.context().close();
   }
+  // Breaker M4: a card listing every Ontario fact as missing (ten "Answer:" links) at 375 px meets WCAG 2.5.8's target size.
+  const all = await pageAs(tok.R, 375); await openLead(all, mouseLeads[0]); await card(all, "Ontario").waitFor({ timeout: 15_000 });
+  ok("setup: the all-missing card lists at least seven Answer links", (await card(all, "Ontario").locator("[data-missing-link]").count()) >= 7);
+  await axe(all, "a card with every answer missing at 375 px"); await all.context().close();
+  // Breaker M2: more than 20,000 runs of other people never drop P1's badge from the list, and the list stays under 1 s.
+  const B = lead("Z"); const cols = sql(`select string_agg(column_name, ', ' order by ordinal_position) from information_schema.columns where table_name = 'fo_assessment' and column_name not in ('id', 'person_id', 'created_at')`);
+  sql(`insert into fo_assessment (id, person_id, created_at, ${cols}) select gen_random_uuid(), '${B.pid}', now() + (g || ' milliseconds')::interval, ${cols} from fo_assessment, generate_series(1, 21000) g where id = '${onRun}'`);
+  await fetch(`${BASE}/api/front-office/leads/${B.lid}/engage`, { method: "POST", headers: { authorization: `Bearer ${tok.R}` } });
+  const t0 = Date.now(); const list = await (await fetch(`${BASE}/api/front-office/prospects?type=INDIVIDUAL`, { headers: { authorization: `Bearer ${tok.R}` } })).json() as { number: string; assessmentBadge: string | null }[]; const ms = Date.now() - t0;
+  const p1Badge = (await (await fetch(`${BASE}/api/front-office/people/${P1.pid}/assessment/badge`, { headers: { authorization: `Bearer ${tok.R}` } })).json() as { badge: string }).badge;
+  ok("FO-15s breaker M2: with 21,000 newer runs on another prospect, P1's list badge is still its own badge (no cap drops it), and the list answers under 1 s",
+    list.find((x) => x.number === number)?.assessmentBadge === p1Badge && p1Badge !== "NOT_ASSESSED" && ms < 1000, { got: list.find((x) => x.number === number)?.assessmentBadge, p1Badge, ms });
   ok("FO-15s: no page error in any browser step", errors.length === 0, errors);
 } finally {
   await browser.close(); await db.$disconnect();

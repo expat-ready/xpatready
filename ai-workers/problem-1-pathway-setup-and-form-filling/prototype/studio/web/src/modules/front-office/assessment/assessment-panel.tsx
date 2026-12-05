@@ -44,7 +44,8 @@ function PanelBody({ personId, prospectId, name }: { personId: string; prospectI
   const mayRun = can(me, ASSESS_KEY.run);
   const runs = history.data?.pages.flatMap((p) => p.items) ?? [];
   const current = history.data?.pages[0]?.current ?? [];
-  const ranBefore = new Set(runs.map((r) => r.program?.combination_id).filter((x): x is string => !!x));
+  // Breaker minor 3: from every program's current run (all of them, whatever page), not the History pages loaded so far.
+  const ranBefore = new Set((history.data?.pages[0]?.current ?? []).map((r) => r.program?.combination_id).filter((x): x is string => !!x));
   const badge = history.data?.pages[0]?.badge.badge;
   return (
     <section aria-labelledby="fo15s-assessment" data-assessment-panel className="rounded-xl border border-border bg-surface-raised p-4">
@@ -65,7 +66,7 @@ function PanelBody({ personId, prospectId, name }: { personId: string; prospectI
                   onReview={can(me, ASSESS_KEY.review) ? (e) => open(e, { kind: "review", run: r }) : undefined} />)}
         {runs.length ? <HistoryList runs={runs} who={who} more={history.hasNextPage ? () => history.fetchNextPage() : undefined} loadingMore={history.isFetchingNextPage} /> : null}
       </div>
-      {mayRun ? <RunSheet personId={personId} prospectId={prospectId} name={name} open={sheet?.kind === "run"} opening={sheet?.kind === "run" ? sheet.opening : {}} ranBefore={ranBefore}
+      {mayRun && sheet?.kind === "run" ? <RunSheet personId={personId} prospectId={prospectId} name={name} open={sheet?.kind === "run"} opening={sheet?.kind === "run" ? sheet.opening : {}} ranBefore={ranBefore}
         onOpenChange={(o) => { if (!o) setSheet(null); }} returnFocus={back} /> : null}
       {sheet && sheet.kind !== "run" ? <ActionSheet personId={personId} kind={sheet.kind} run={sheet.run} onClose={() => setSheet(null)} returnFocus={back} /> : null}
     </section>
@@ -88,13 +89,13 @@ function ResultCard({ run, who, mayRun, onAnswer, onOverride, onReview }: { run:
       </header>
       <p className="text-xs text-text-muted" data-rules-as-of>Release {run.program?.version} · rules as of the run on {day(run.created_at)}, by {who(run.created_by)}{run.run_type === "RERUN" ? " (run again)" : ""}</p>
       {run.out_of_date ? <Notice tone="warn" title="Out of date: a newer release of this program exists.">{mayRun ? "Choose Assess to run it on the newer rules; this run is kept." : null}</Notice> : null}
-      {reasons.length ? <ul className="list-disc pl-5 text-sm" data-reasons>{reasons.map((x, i) => <li key={i}>{x.words}{x.kind === "GATE_NEEDS_REVIEW" ? <span className="text-text-muted"> (needs a consultant's review)</span> : null}</li>)}</ul> : null}
+      {reasons.length ? <ul className="list-disc pl-5 text-sm [overflow-wrap:anywhere]" data-reasons>{reasons.map((x, i) => <li key={i}>{x.words}{x.kind === "GATE_NEEDS_REVIEW" ? <span className="text-text-muted"> (needs a consultant's review)</span> : null}</li>)}</ul> : null}
       {run.missing_facts.length ? (
         <div data-missing>
           <p className="text-xs font-medium">Missing answers</p>
-          <ul className="mt-1 flex flex-col gap-1 text-sm">
+          <ul className="mt-1 flex flex-col gap-1 text-sm [overflow-wrap:anywhere]">
             {run.missing_facts.map((m) => <li key={`${m.role}|${m.key}`}>{mayRun
-              ? <button type="button" data-missing-link={m.key} className="text-left text-text-link underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2" onClick={(e) => onAnswer(e, m)}>Answer: {missingWords(m.key)}</button>
+              ? <button type="button" data-missing-link={m.key} className="inline-flex min-h-6 items-center text-left text-text-link underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2" onClick={(e) => onAnswer(e, m)}>Answer: {missingWords(m.key)}</button>
               : <span>{missingWords(m.key)}</span>}{m.role === "spouse" ? <span className="text-text-muted"> ({ROLE_WORDS.spouse})</span> : null}</li>)}
           </ul>
         </div>
@@ -107,8 +108,8 @@ function ResultCard({ run, who, mayRun, onAnswer, onOverride, onReview }: { run:
         <p className="font-medium">Not a guarantee <Pill>Sample wording</Pill></p>
         <p className="mt-0.5 text-text-muted">{run.disclaimer.text}</p>
       </div>
-      {run.overrides.length ? <ul className="text-xs text-text-muted" data-overrides>{run.overrides.map((o) => <li key={o.id}>Changed to {OUTCOME_WORDS[o.label as Outcome] ?? o.label} by {who(o.by)} on {day(o.at)}: {o.reason}{o.note ? ` · ${o.note}` : ""}</li>)}</ul> : null}
-      {run.reviews.length ? <ul className="text-xs text-text-muted" data-reviews>{run.reviews.map((v) => <li key={v.id}>Reviewed by {who(v.reviewer)} on {day(v.at)}{v.note ? `: ${v.note}` : ""}</li>)}</ul> : null}
+      {run.overrides.length ? <ul className="text-xs text-text-muted [overflow-wrap:anywhere]" data-overrides>{run.overrides.map((o) => <li key={o.id}>Changed to {OUTCOME_WORDS[o.label as Outcome] ?? o.label} by {who(o.by)} on {day(o.at)}: {o.reason}{o.note ? ` · ${o.note}` : ""}</li>)}</ul> : null}
+      {run.reviews.length ? <ul className="text-xs text-text-muted [overflow-wrap:anywhere]" data-reviews>{run.reviews.map((v) => <li key={v.id}>Reviewed by {who(v.reviewer)} on {day(v.at)}{v.note ? `: ${v.note}` : ""}</li>)}</ul> : null}
       {onOverride || onReview ? <div className="flex flex-wrap gap-2">
         {onOverride ? <Button size="sm" variant="outline" data-override-open onClick={onOverride}>Override</Button> : null}
         {onReview ? <Button size="sm" variant="outline" data-review-open onClick={onReview}>Mark reviewed</Button> : null}
@@ -157,7 +158,7 @@ function HistoryList({ runs, who, more, loadingMore }: { runs: Run[]; who: (a: s
       <summary className="cursor-pointer text-xs font-medium">History ({runs.length}{more ? "+" : ""} runs)</summary>
       <ol className="mt-2 flex flex-col gap-1.5">
         {runs.map((r) => (
-          <li key={r.id} data-history-run={r.run_type} className="text-xs">
+          <li key={r.id} data-history-run={r.run_type} className="text-xs [overflow-wrap:anywhere]">
             <span className="font-medium">{day(r.created_at)}</span> · {r.program?.name ?? "Erased"} · {r.outcome_shown ? OUTCOME_WORDS[r.outcome_shown] : "—"} · {r.run_type === "RERUN" ? "Run again" : "First run"} by {who(r.created_by)}
             {r.reason ? <span className="text-text-muted"> · Why: {r.reason}</span> : null}{r.current ? null : <span className="text-text-muted"> · replaced</span>}
           </li>
