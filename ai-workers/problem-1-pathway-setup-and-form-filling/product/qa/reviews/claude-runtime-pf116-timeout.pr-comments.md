@@ -94,3 +94,16 @@ Reviewer: Approve 8dc25969930480dcc35d232a07e970756af27578
 * This copy's own lane setup exited 5: its demo database still held the migration under its old stamp from this lane's earlier runs ("relation plat_system_session already exists"). This is local state only; a fresh database applies the migration cleanly.
 * Diff-only re-review (Opus): Approve 8dc2596, 0 Important, 1 Nit (review-r4.md). The rest of the merge is identical to git's automatic merge. Nit 1, the stale stamp in pr-body.md: fixed in this records commit. The PR description on GitHub still carries the old stamp, for the Lead to update.
 * The commit after 8dc2596 is records only (reviews, the PR-body draft).
+
+## Desk for Lead 31, 5 Dec: main merged again on 0cae7d95b03ad19d223d1038523854b7ee94c302
+
+Staged for the Lead to post (P-911):
+
+```
+Reviewer: Approve 0cae7d95b03ad19d223d1038523854b7ee94c302
+```
+
+* GitHub showed a conflict on #4933's two records files (`qa/reviews/claude-nifty-lovelace-ido9hz.pr-comments.md`, `screens/PF-114/review-part2.md`). Merging origin/main (ea0779c64) here went through with no conflict. Both files are now identical to main's.
+* A pure merge: the tree equals `git merge-tree` of the two parents, and no PF-116 file changed. The only code it brings in is main's own tests from other PRs. So no re-review and no suite re-run (the desk's rule); the last review was round 4, Approve on 8dc2596.
+* `migration-slots.py check origin/main..HEAD`: PASS; 20261205140000 is still after main's newest, 20261205130010.
+* The commit after 0cae7d9 is records only (this file).
