@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_a090f61b-f85a-4a20-bd7f-28d0e56f9bce Lead 25 · 5 Dec 09:08 IST (took over from Lead 24, P-446; Opus 5.5 medium, P-788)
+current_lead: local_185d9040-85ed-4899-a481-0c6eca694907 Lead 26 · 5 Dec 09:52 IST (took over from Lead 25, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-05 09:08 IST: Lead 24 → Lead 25 hand-over (P-446).
+updated: 2026-12-05 09:52 IST: Lead 24 → Lead 25 hand-over (P-446).
 
 
 ## Earlier hand-overs
@@ -30,7 +30,8 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A531 | 27-30 Nov | A520-A531 in `history/STATE-2026-11-30-2355-lead9-lead8-lines.md`; pointer rows word for word in `history/STATE-2026-11-30-1830-lead6-asks-A509-A519-pointers.md` (A513 standing approval, A517 product line first and A519 brake exception still in force) | in force |
 
 ## Start here (next Lead)
-▶️ **Lead 25 (from 09:09 IST 5 Dec, check 6b7fd2b9 at :08/:23/:38/:53; no standby):** records PR #5069 ci fixed (P-918 row lacked a plain "Kind: workflow." tag; #5075 named). Nightly 08:01 red = flaky FO-7s5 K, fix #5073 queued. #4932 queued (scope room, est. 10:07).
+🤝 **Lead 25 → Lead 26, 5 Dec 09:52 IST (P-446, Lead 25 at ~200k beyond start):** RULES as of P-920. **Open questions for you:** #5052 (R1.54 BoldSign, after P-918 merged 09:30), #5054 (R1.97 QA-844), #5084 (R1.57 FO-7s2 p2 pay page, draft opened by Lead 25; answers already posted 09:5x, read the new one). **Queue (Mergify, 09:3x):** batches from 09:31 hold #4928 #4934 #4948 #4950 #5040 #5031 (est. 10:07); scope-wait #4888 #4964 #4932 #5073 (est. 10:43-11:18). #4949 out: pr-suites red check_fo1a (fo_calendar_id_ok rename; lane told). #5041 R1.91-3: Reviewer + Lead read posted on 8b291d5eb7; confirm ready-opener turned it ready. **Records PR #5085** (P-919, P-920) open, ready. **Desk has:** #5058 Ready click (refused to the Lead, "Undermining Oversight"); two lane briefs to start in claude.ai (notes folder lead25-*-qa-j1-brief.md = QA-J1 nightly walks; lead25-*-r157-j57a-brief.md = keyed j_57 in walks-stripe.yml); Stripe test connected account + variable J57_STRIPE_ACCOUNT (P-920). Owed: R1.57-j57b brief if no lane owns #3692; usage log stopped since 05:45 (weekly 29%); app view list cut at 52 (archive ended lanes: six stale need_input lanes named in the app view). 15:00 IST AWS window and ~19:00 account switch unchanged. Standby: none after Lead 26; ask the founder for two.
+🗂 Lead 25's ▶️ line (09:09-10:0x IST: #5069 fix, desk sweep, P-919, P-920): word for word in `history/STATE-2026-12-05-1000-lead25-moved-lines.md`.
 🗂 Lead 24 → Lead 25 🤝 line (09:08 IST; in flight: #5075 founder merge then R1.54 lane push, #4888 #4928 fixes, fo7s5 fix #5073, 15:00 AWS window, ~19:00 account switch): word for word in `history/STATE-2026-12-05-0925-lead25-moved-lines.md`.
 🗂 Lead 23's ▶️ line and Lead 22's ▶️ and 🤝 lines: word for word in `history/STATE-2026-12-05-0825-lead24-moved-lines.md`. Older pointer lines (Lead 17's lane/first-action/A500 lines; Lead 5-7 pointers): word for word in `history/STATE-2026-12-04-2030-lead19-moved-lines.md`.
 🔴 **Code Review ON REQUEST ONLY (founder via desk 13:10 IST; setting "Manual · Quick"; balance US$1.46): no `@claude review`; a policy PR (approvals.yml, founder merges) drops claude/code_review from every rule; till then old risky paths stay blocked, the desk re-runs the approval check after. New gate: ci + pr-suites, the lane's own reviewer/breaker or /code-review BEFORE ready, Copilot as independent reader; every brief: read and answer Copilot's findings. Paid review only for a named PR, reason to the desk first. One week: tell the desk each qa fault an independent reader should have caught.**

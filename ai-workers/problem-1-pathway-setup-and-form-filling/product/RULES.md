@@ -1,4 +1,4 @@
-# Rule register (as of **P-915**, 5 Dec 06:4x IST; earlier: `history/RULES-2026-12-05-0640-lead22.md`)
+# Rule register (as of **P-920**, 5 Dec 10:1x IST; earlier: `history/RULES-2026-12-05-1010-lead25.md`)
 
 One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each field and ID form means, word for word: `rules/register-legend.md`.
 
@@ -113,7 +113,7 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 ## The tech lead (detail: `rules/tech-lead.md`)
 | ID | Rule | Enforced by | As of |
 |---|---|---|---|
-| IDX-37 | IDX-32 to IDX-36 (P-887 to P-915): word for word in `rules/tech-lead.md` › IDX-37. | prose | 5 Dec |
+| IDX-37 | IDX-32 to IDX-38 (P-887 to P-920): word for word in `rules/tech-lead.md` › IDX-37. | prose | 5 Dec |
 | P-478 | Every report opens with "Needs you" then "Decide when you can"; every founder action is also a card; any spend is red with US$. | prose | P-612 |
 | P-591 | One cockpit from script data, refreshed each check; full row `rules/tech-lead.md`. | script: cockpit-data.py; CI: cockpit-tests.yml (part: data) | 14 Nov |
 | P-486 | Word for word in `rules/tech-lead.md` › P-486 line (moved 29 Nov, size wall). | prose | 11 Nov |
