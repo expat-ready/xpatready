@@ -133,3 +133,36 @@ The diff changes the key to `<attempt>p<n>` (`scan-job.ts:270`) and adds the SCA
 
 Reviewer: Block 93bbe88c41e3029dc3c8ed584d2edd3411f50d28
 Verdict: Block 93bbe88c41e3029dc3c8ed584d2edd3411f50d28
+
+---
+
+# Review, round 3 (diff only; allowed by Lead 25 on PR #5053, same reviewer)
+
+Commit reviewed: `6b5068aa20ce94fb4b1d2e70ed8828ce8d2d4215`. The code is as of `afcbf64b`; the later commit changes records only (checked: `git diff afcbf64..6b5068a` touches only the PR body and `break-report.md`). I read only `git diff 93bbe88..6b5068a -- prototype/studio`. Risky PR (IAM, §5). Journey score: n/a (no screen).
+
+## Summary
+**0 Important, 0 Nit, 0 Pre-existing.** Round 1's finding 1 is now fixed at the root, and round 2's nits 4 and 5 are fixed.
+
+What I ran (Postgres 127.0.0.1:54329): `check_pff3_guardduty` 58/0, `check_pff3_scan` 51/0, `check_pff3_scanner_down` 27/0, `check_pff3_gate` 57/0, `check_pff3_quarantine_notice` 23/0. I also re-ran my round 2 reproduction on this code (the same scratch copy of the harness, not committed). Before, the file stayed `SCAN_PENDING| []` for good. Now it ends `PROBE 5h later, GuardDuty tagged it clean CLEAN| []`.
+
+## Earlier findings
+* **1 (Important): fixed. Root cause, all chains.**
+  * Each hourly re-queue now has a chain id, its hour (`staleChainOf(now)`, `scan-job.ts:161`). This is the same hour tag as its key, and GD10 checks the job's payload names it.
+  * That job's retries and looks are keyed `h<…>.<attempt>` and `h<…>.<attempt>p<n>` (`chainKey`, `:107`, used at `:280` and `:300`). The chain is carried through both, and through the write-failed retry (`:258`).
+  * So no chain can meet a key spent by the first chain or by an earlier hour. Keys without a chain are unchanged, so jobs already queued before the deploy still run.
+  * The handler (`:136-137`) and `scanOne` (`:227`) refuse any chain that is not `h` and 10 digits, before any read. GD11 tests this.
+  * GD11 is the round 2 scenario: retry `:2` already spent, a refused read on an hourly look, its own retry `<chain>.2`, and the file ends CLEAN. It would fail on 93bbe88.
+  * The rule 7 comment no longer claims "always covers it" (`:45-50`). It now says that a file whose three retries in one chain all fail stays SCAN_PENDING, which is rule 3, older than this PR.
+* **4 (Nit): fixed.** `#heard` calls `#forget` on any answer that is not PENDING (`:206`), so a final ERROR also leaves `down.late`.
+* **5 (Nit): fixed.** `MODULE.rows/PF-F3g2.md:1` now gives the new keys, the hour chains, and SCAN_PENDING moving back to SCANNING.
+
+## Checked, no finding
+* **Load:** chains overlap. While a file stays untagged, a new hourly chain starts before the last one's 60 looks end. That makes at most about two looks a minute per stuck file, which is bounded.
+* **Key length:** a chain key is about 40 characters, well within JobKey's 200.
+
+## Questions (tech lead)
+* A file whose three retries in one chain all fail stays SCAN_PENDING with no automatic look and no staff "scan again" action (rule 3, older than this PR; the scanner-down alert does fire). If a scanner or S3 outage of about 21 minutes or more falls inside a chain, a clean file is held until someone acts. This may deserve its own row: for example, rule 4's sweep could also take SCAN_PENDING files whose last answer was not final.
+* Breaker m1, m2 and m4 stay with the tech lead as before.
+
+Reviewer: Approve 6b5068aa20ce94fb4b1d2e70ed8828ce8d2d4215
+Verdict: Approve 6b5068aa20ce94fb4b1d2e70ed8828ce8d2d4215
