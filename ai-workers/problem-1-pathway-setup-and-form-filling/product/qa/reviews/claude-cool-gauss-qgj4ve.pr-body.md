@@ -17,12 +17,22 @@ R1.97 (tamper-evident audit chain), gap **QA-844** (Major), SA-11-5: "The chain 
 1. The anchor module and its bypass use. 2. The state table (migration + Prisma model). 3. The feature wiring the job to AUD-2's archive binding (`CLOSURE_ARCHIVE`). 4. `tests/check_qa844_chain_anchor.ts`, a pass and a fail per rule.
 
 ## Checks and results
-* **Done when:** `tests/check_qa844_chain_anchor.ts` exits 0 with a pass and a fail per rule: head advance writes one anchor (A1, A3); no advance writes none (A2, A3 fail); a chain that no longer matches its anchored head raises one alert (A4: rewritten with fresh hashes, which the checker alone finds whole; A5: end cut and refilled, anchored line removed; A8: a different hash or junk under the prefix); anchor write failure retried and alerted, never silent (A6: one failure retried, three failures one alert, no second alert in the same spell, a new spell alerts again; A7: an alert that could not be raised throws and is raised by the retry). Also A9 (unlinked segment held), A10 (no archive: logged), A11 (table refuses bad keys), A12 (runner, bypass use, walled pool). Result: **36/36** (`run-suites.sh --only check_qa844_chain_anchor.ts`, exit 0).
+* **Done when:** `tests/check_qa844_chain_anchor.ts` exits 0 with a pass and a fail per rule: head advance writes one anchor (A1, A3); no advance writes none (A2, A3 fail); a chain that no longer matches its anchored head raises one alert (A4: rewritten with fresh hashes, which the checker alone finds whole; A5: end cut and refilled, anchored line removed; A8: a different hash or junk under the prefix); anchor write failure retried and alerted, never silent (A6: one failure retried, three failures one alert, no second alert in the same spell, a new spell alerts again; A7: an alert that could not be raised throws and is raised by the retry). Also A9 (unlinked segment held), A10 (no archive: logged), A11 (table refuses bad keys), A12 (runner, bypass use, walled pool). Result: **54/54** at b50e2b2dbc (36/36 at c5ad8019de before round 1's fixes), `run-suites.sh --only check_qa844_chain_anchor.ts`, exit 0. Round 1's new lines (A2 under the job, A3 startAfter, A4 poked claims and the daily repeat, A5 deleted, respelled and empty-listed chains, nested and oversize keys, A6 daily repeat and unreadable index, A9 held keeps the spell) each fail on c5ad8019de's code.
 * Stop after 3 tries on the same failing test (brief rule).
-* RESULTS_PLACEHOLDER
+* **Mutation:** the anchored-line comparison forced true (`matches` returns true) → 15 lines fail (A4, A5, A8 among them), 39/54; restored.
+* AUD-2's port change: `check_aud2_s3_archive.ts` runs the contract (new case: `list(prefix, startAfter)`) on the fake and on the S3 adapter against the recorded fake bucket (StartAfter sent on the first page).
+* Neighbour suites at c5ad8019de, exit 0 each: check_aud1c_chain 43/43, check_aud1c_checker 44/44, check_aud2_s3_archive 34/34, check_aud2c_retention_parity 8/8, check_bypass_uses 52/52, check_features_registry 27/27, check_pf12_walls 110/110, check_pf12b_bypass_audit 70/70, check_pf8b_f4_migrations 9/9, check_pf8b_f6_pg18_nobypass 26/26, check_cssd1_no_drift 17/17. `run-suites.sh --changed` selects ALL (a migration is shared), so per the skill only the touched files' suites ran here; the PR's GitHub check runs the rest. NEIGHBOURS_B50
+* `migration-slots.py check` PASS (one new migration after main's newest); `check-migration-additive.sh` 59/59; `graph.mjs --check` exit 0; `count-any.mjs --against origin/main`: 413 at base, 413 now. TYPECHECK_LINE
 
 ## Review
-REVIEW_PLACEHOLDER
+* Round 1 at c5ad8019de: reviewer **Changes** (1 Important, 3 Nit; `product/screens/QA-844/review-1.md`), breaker **Block** (1 Blocker, 2 Major, 5 Minor; `product/screens/QA-844/break-report.md`). Posted `Reviewer: Block c5ad8019de…`.
+  * Important 1 (each run lists a chain's whole archive folder; the run's own platform.bypass line moved 'platform' every run): fixed in b50e2b2dbc: `AuditArchivePort.list(prefix, startAfter?)` (port, fake, S3 StartAfter, contract case), the table's anchored seq as the start only; the audit jobs' own lines alone are no advance (A2, A3).
+  * Nit 2 (wording "a person clears it"): fixed in b50e2b2dbc (heals only when the chain matches again). Nit 3 (held run cleared the spell): fixed in b50e2b2dbc (A9). Nit 4 (log name): fixed in b50e2b2dbc.
+  * Breaker B1 (a chain with every line deleted, or respelled, never checked): fixed in b50e2b2dbc: chains from lines, state rows and the archive's index `audit-chain-index/<chain>.json` written with the first anchor (A5).
+  * Breaker M1 (`mismatch_seq` poke switches the check off): fixed in b50e2b2dbc: the check runs whatever the table says; a claim re-alerts after a day, or when stamped in the future (A4).
+  * Breaker M2 (an empty listing re-anchors a rewrite): fixed in b50e2b2dbc: a hint with nothing listed, or an indexed chain with no anchor, is a mismatch; an index short of a chain the table saw anchored is a failure and no chain starts afresh that run (A5).
+  * m1 (nested key hides the head) and m3 (seq past 64 bits): fixed in b50e2b2dbc (A5). m2 (lines after the last anchor) and the forged-newer-anchor case: stated in the module header as SA-11-5's limit. m4 (no archive in production only logs): question below. m5: as Nit 4.
+* ROUND2_PLACEHOLDER
 
 ## On the demo
 Nothing to see on :4400: the demo has no archive bucket, so the job logs `audit_chain_anchor_off`. On staging, once `PLATFORM_AUDIT_ARCHIVE_BUCKET` names AUD-2c's bucket, `audit-chain/<firm>/head-….json` objects appear every half hour a chain moved.
@@ -38,7 +48,10 @@ Docs read: none (no new library API: AUD-2's own port, Prisma raw queries and pg
 Card: `api/src/platform/MODULE.rows/QA-844.md` (entry point, table, test).
 
 ## Questions for the tech lead
-QUESTIONS_PLACEHOLDER
+Question for the tech lead (also posted as a PR comment):
+1. No archive bound outside local (breaker m4): today the job logs `audit_chain_anchor_off` every run, as PF-11c's close stops without one. Recommendation: production and test start-up refuse to start without `PLATFORM_AUDIT_ARCHIVE_BUCKET` once AUD-2c is deployed (a small runtime row on the loader), rather than an alert every half hour.
+2. Left out, for rows: the live proof of this path on AUD-2c's bucket in the founder's AWS window (6 Dec): one anchor object written and its delete refused (R1.97 clause 3); and a runbook line for the two reused alert kinds (`audit_chain_break` and `audit_write_failed` with entity `audit_anchor`, rule SA-11-5: recovery from a mismatch is restoring the chain from backup, not clearing a row). Recommendation: both on AUD-2c's live-proof row.
+3. R1.97 is not completed by this PR (no `Completes:` line): the live proof above is left.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
