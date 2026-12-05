@@ -111,17 +111,23 @@ ok("W14 a push to main under tests/journeys starts walks.yml (push: branches [ma
   /\n  push:\s*\n\s*branches: \[main\]/.test(pushOn) && !/paths/.test(code.slice(code.indexOf("\n  push:"), code.indexOf("\npermissions:")))
   && ids(jf) === "j_76" && jf.matrix[0].via === "journey file" && /request:\s*\n\s*description:/.test(code) && /run-name: "\$\{\{ inputs\.request && format\('walks · \{0\}', inputs\.request\) \|\| '' \}\}"/.test(code), { pushOn, jf });
 
-// QA-J1: nightly. W15 the plan on this tree from main's qa/CAPABILITIES.md; W16 nightly.yml's walks jobs; W17 the verdict CLI.
-const CAPS = join(ROOT, "ai-workers", "problem-1-pathway-setup-and-form-filling", "product", "qa", "CAPABILITIES.md");
-const capsText = readFileSync(CAPS, "utf8"), works = worksRows(capsText);
+// QA-J1: nightly. W15 the plan on a table built from this tree's journeys; W16 nightly.yml's walks jobs; W17 the verdict CLI.
+// The live qa/CAPABILITIES.md is not read here: a suite that reads it turns every qa verdict PR into "code" (change-kind.sh,
+// records queue; check-queue-rules.py). The table is built instead from this tree's journeys: a Works row for every j_<n>.ts
+// (j_38 also for R1.40, item-proof's SHARED_JOURNEY), every NO_JOURNEY_YET row, a Partial row and a Not built row.
+const capRow = (r: string, st: string) => `| ${r} | ${r} row | Module | ${st} | x | y | z | e |`;
+const fromJ = real.map((f) => `R1.${f.slice(2, -3)}`).filter((r) => r !== "R1.40" || real.includes("j_38.ts"));
+const capsText = ["| # | Map row | Module | Status | Tested on | Case side | Done when | Evidence |", "|---|---|---|---|---|---|---|---|",
+  ...fromJ.map((r) => capRow(r, "Works")), capRow("R1.40", "Works"), ...NO_JOURNEY_YET.map((r) => capRow(r, "Works")), capRow("R1.198", "Partial"), capRow("R1.197", "Not built")].join("\n");
+const works = worksRows(capsText);
 const ny = walkPlan({ event: "nightly", jdir: J, caps: capsText, sha: "a".repeat(40), root: ROOT });
 const nNames = ny.matrix.flatMap((b: { names: string }) => b.names.split(" ")), nRows = ny.entries.flatMap((e: { items: string }) => e.items.split(" "));
 type NE = { name: string; items: string; journey: boolean; yet?: boolean };
 const noJ = (ny.entries as NE[]).filter((e) => !e.journey), expectJ = (r: string) => journeyOf(r).replace(/^tests\/journeys\/|\.ts$/g, "");
 const walked = (ny.entries as NE[]).filter((e) => !e.yet);
-ok(`W15 nightly on this tree: every Works row (${works.length}) is in the plan once, on its journey (R1.40 -> j_38); the walked entries go in batches of at most 20 (${ny.matrix.map((b: { names: string }) => b.names.split(" ").length).join(", ")}), no cap, no fixtures; a Works row with no j_<n>.ts not on Lead 26's list is a FAIL entry in the matrix`,
+ok(`W15 nightly on this tree's journeys (a table of ${works.length} Works rows built from them, not the live file): every Works row (${works.length}) is in the plan once, on its journey (R1.40 -> j_38); the walked entries go in batches of at most 20 (${ny.matrix.map((b: { names: string }) => b.names.split(" ").length).join(", ")}), no cap, no fixtures; a Works row with no j_<n>.ts not on Lead 26's list is a FAIL entry in the matrix`,
   works.length > CAP && JSON.stringify([...nRows].sort()) === JSON.stringify([...works].sort()) && nNames.length === new Set(nNames).size && ny.matrix.every((b: { names: string }) => b.names.split(" ").length <= CAP)
-  && JSON.stringify(nNames) === JSON.stringify(walked.map((e) => e.name)) && ny.matrix.length === Math.ceil(walked.length / CAP) && !nNames.some((x: string) => x.startsWith("j_0"))
+  && !nRows.includes("R1.198") && !nRows.includes("R1.197") && JSON.stringify(nNames) === JSON.stringify(walked.map((e) => e.name)) && ny.matrix.length === Math.ceil(walked.length / CAP) && !nNames.some((x: string) => x.startsWith("j_0"))
   && (ny.entries as NE[]).every((e) => e.items.split(" ").every((r) => expectJ(r) === e.name) && e.journey === real.includes(`${e.name}.ts`))
   && (works.includes("R1.40") ? (ny.entries as NE[]).some((e) => e.name === "j_38" && e.items.split(" ").includes("R1.40")) : true)
   && noJ.filter((e) => !e.yet).every((e) => nNames.includes(e.name) && ny.reason.includes(`${e.items} (${e.name})`)), { reason: ny.reason, matrix: ny.matrix });
