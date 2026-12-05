@@ -48,7 +48,9 @@
 //    stored SCANNER_DOWN_MS ago or more counts as the scanner down (rule 6), from the time the file was stored, so "no tag
 //    after 10 minutes" raises part 5's alert and notices; a younger PENDING neither starts nor ends an outage. A file counts
 //    so once (this process remembers it until it gets an answer), so one stuck file among others scanned clean does not
-//    start a new outage, and a new alert, at every look.
+//    start a new outage, and a new alert, at every look. While a file counted late is unanswered, an answer for another file
+//    does not end the outage, so the next minute's sweep (a platform job: it may tell every firm's Owners) raises it; the
+//    alert is never raised from inside a firm's scan job (break M2: there another firm's bypass line is refused).
 //    An ERROR marked `final` (GuardDuty skipped, could not read, or failed the file: asking again changes nothing) moves the
 //    file to SCAN_PENDING at once (held, never served), queues no retry, raises one `job_stuck` alert (rule
 //    PF-F3.scan_unscannable, the file's id and firm; the alert adapter's repeat window keeps a second sighting quiet) and is
@@ -102,15 +104,12 @@ export type ScanOutcome = { state: "CLEAN" | "QUARANTINED" | "SCAN_PENDING" | "S
 
 /** Rule 6's memory: when the scanner first and last failed in this outage, the firms whose files failed, whether the
  *  alert went, and which firms were told (or are being told). */
-type Outage = { since: number; last: number; firms: Set<string>; alerted: boolean; told: Set<string> };
+type Outage = { since: number; last: number; firms: Set<string>; alerted: boolean; told: Set<string>; late: Set<string> };
 
 export class ScanJob {
   #down: Outage | null = null;
   /** Rule 7: the files whose late PENDING has already counted as the scanner down (forgotten once the file is answered). */
   #late = new Set<string>();
-  /** Rule 7: a late PENDING has just counted: the scanner-down check runs as soon as the scan is done, outside the firm's
-   *  scope (a CLEAN for another file before the next sweep would otherwise end the outage unseen). */
-  #checkSoon = false;
   constructor(private readonly d: ScanJobDeps) {}
 
   /** Rule 6: since when the scanner has not answered (null: it answers), for tests and the state words. */
@@ -196,32 +195,30 @@ export class ScanJob {
   #heard(verdict: ScanVerdict, firmId: string, fileId: string, storedAt: number) {
     const now = this.d.now();
     if (verdict.verdict !== "PENDING") this.#late.delete(fileId);
-    if (verdict.verdict === "CLEAN" || verdict.verdict === "INFECTED") { this.#down = null; return; }
+    if (verdict.verdict === "CLEAN" || verdict.verdict === "INFECTED") {
+      // Rule 7 (break M2): an answer for one file does not end an outage while a file counted late is still unanswered; the
+      // next sweep (a platform job, which may tell every firm) raises it.
+      this.#down?.late.delete(fileId);
+      if (!this.#down?.late.size) this.#down = null;
+      return;
+    }
     // Rule 7: a PENDING younger than SCANNER_DOWN_MS says nothing about the scanner; an older one is the scanner down since
     // the file was stored. A final ERROR is the file's fault, like a file gone.
     if (verdict.verdict === "PENDING" && (now - storedAt < SCANNER_DOWN_MS || this.#late.has(fileId))) return;
-    if (verdict.verdict === "PENDING") { this.#late.add(fileId); this.#checkSoon = true; }
+    if (verdict.verdict === "PENDING") this.#late.add(fileId);
     if (verdict.verdict === "ERROR" && (verdict.reason === "not_found" || verdict.final)) return;
     const since = verdict.verdict === "PENDING" ? storedAt : now;
-    const down = this.#live() ?? (this.#down = { since, last: now, firms: new Set(), alerted: false, told: new Set() });
+    const down = this.#live() ?? (this.#down = { since, last: now, firms: new Set(), alerted: false, told: new Set(), late: new Set() });
+    if (verdict.verdict === "PENDING") down.late.add(fileId);
     down.since = Math.min(down.since, since); down.last = now; down.firms.add(firmId.toLowerCase());
   }
 
   /** Rules 2 and 3: one file's scan, as its firm. */
   async scanOne(firmId: string, fileId: string, attempt = 1, check = 0): Promise<ScanOutcome> {
-    const out = await this.#scanOne(firmId, fileId, attempt, check);
-    if (this.#checkSoon) {
-      this.#checkSoon = false;
-      try { await this.checkScannerDown(); } catch (e) { logPort.error("scanner_down_check_failed", e, {}); }
-    }
-    return out;
-  }
-
-  async #scanOne(firmId: string, fileId: string, attempt: number, check: number): Promise<ScanOutcome> {
     return withFirm(firmId, async () => {
       const row = await this.d.db.platFile.findFirst({ where: { id: fileId, firmId }, select: { id: true, firmId: true, key: true, door: true, sha256: true, sizeBytes: true, mediaType: true, scanState: true, createdAt: true } });
-      if (!row) { this.#late.delete(fileId); return { state: "GONE", changed: false }; }
-      if (!(WAITING as readonly string[]).includes(row.scanState)) { this.#late.delete(fileId); return { state: row.scanState as "CLEAN" | "QUARANTINED", changed: false }; }
+      if (!row) { this.#forget(fileId); return { state: "GONE", changed: false }; }
+      if (!(WAITING as readonly string[]).includes(row.scanState)) { this.#forget(fileId); return { state: row.scanState as "CLEAN" | "QUARANTINED", changed: false }; }
       let verdict: ScanVerdict;
       try { verdict = await this.d.scan.scan(row.firmId, row.key); } catch (e) { logPort.error("scan_failed", e, { firmId }); verdict = { verdict: "ERROR", reason: "scan_threw" }; }
       if (verdict.verdict === "INFECTED" && !SignatureName.safeParse(verdict.name).success) verdict = { verdict: "INFECTED", name: "Unnamed signature" };
@@ -260,6 +257,11 @@ export class ScanJob {
     if (!this.d.notifications) return;
     const owners = await tx.platformStaff.findMany({ where: firmScope(firmId, { status: "ACTIVE" as const, grants: { some: { firmId, role: "OWNER" as const, endedAt: null } } }), select: { id: true }, orderBy: { id: "asc" } });
     for (const o of owners) await this.d.notifications.notify(tx, { staffId: o.id }, kind, item);
+  }
+
+  /** Rule 7: a file gone or already answered is no longer late, nor holds an outage open. */
+  #forget(fileId: string) {
+    this.#late.delete(fileId); this.#down?.late.delete(fileId);
   }
 
   /** Rule 7: still scanning: no state change, one more look a minute later (while looks are left). */

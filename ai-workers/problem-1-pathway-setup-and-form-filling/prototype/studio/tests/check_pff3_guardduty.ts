@@ -10,9 +10,9 @@
 //   GD3 PENDING through the job runner: the file stays SCANNING (never served, no onClean), one more look a minute later
 //       under its own key; once GuardDuty tags it the next look makes it CLEAN, once
 //   GD4 the looks stop after PENDING_CHECKS (rule 4's hourly re-queue takes over)
-//   GD5 untagged for 10 minutes is the scanner down: one job_stuck alert (PF-F3.scanner_down) and one notice per Owner at
-//       that look, even if another file is scanned clean before the next sweep; a younger PENDING is not; later looks at
-//       the same stuck file raise no second alert
+//   GD5 untagged for 10 minutes is the scanner down: the look (in its firm's scope) raises nothing; another file scanned
+//       clean does not end the outage; the next sweep raises one job_stuck alert (PF-F3.scanner_down) and tells each Owner
+//       of both waiting firms (break M2); a younger PENDING is not down; later looks raise no second alert
 //   GD6 UNSUPPORTED, ACCESS_DENIED, FAILED: SCAN_PENDING at once, no retry queued, one job_stuck alert
 //       (PF-F3.scan_unscannable, the file's id), not the scanner down; never CLEAN
 //   GD7 THREATS_FOUND through the job: QUARANTINED, named "Virus found (GuardDuty)", one file.quarantined event
@@ -196,21 +196,35 @@ try {
   clearWaiting();
 
   // ------------------------------------------------------------------------------------------------ GD5: 10 minutes untagged
-  const stuck = await stored(A), other = await stored(A);
-  await job.scanOne(A, stuck.id, 1, PENDING_CHECKS);   // no further looks: this scenario steps the clock itself
+  const ownersB = sql(`select s.id from platform_staff s where s.firm_id = '${B}' and s.status = 'ACTIVE' and exists (select 1 from platform_role_grant g where g.staff_id = s.id and g.firm_id = '${B}' and g.role = 'OWNER' and g.ended_at is null) order by s.id`).split("\n").filter(Boolean);
+  const noticesOf = (firm: string) => Number(sql(`select count(*) from msg_notification where kind = '${NOTIFICATION_KIND.FILES_SCANNER_DOWN}' and item_id = '${firm}'`));
+  const stuck = await stored(A), stuckB = await stored(B), other = await stored(A);
+  // Each look as its firm's scan job runs it: inside that firm's scope (break M2).
+  const lookAs = (firm: string, id: string) => withFirm(firm, () => job.scanOne(firm, id, 1, PENDING_CHECKS));   // no further looks: this scenario steps the clock itself
+  await lookAs(A, stuck.id);
   ok("PF-F3 GD5 fail: a PENDING younger than 10 minutes is not the scanner down", job.scannerDownSince === null && downAlerts().length === 0);
   const t0 = now();
   await clock.advance(SCANNER_DOWN_MS);
-  const late = await job.scanOne(A, stuck.id, 1, PENDING_CHECKS);
-  ok("PF-F3 GD5 pass: untagged 10 minutes after it was stored is the scanner down, since the file was stored; one job_stuck alert at that look",
-    late.state === "SCANNING" && downAlerts().length === 1 && downAlerts()[0]!.kind === "job_stuck" && downAlerts()[0]!.detail.queue === SCAN_QUEUE && (job.scannerDownSince ?? Infinity) <= t0, { late, a: alerts.raised, since: job.scannerDownSince, t0 });
-  ok("PF-F3 GD5 pass: one notice to each active Owner of the waiting firm", ownersA.length >= 1 && downNotices() === ownersA.length, { n: downNotices(), ownersA });
+  const before5 = downAlerts().length;
+  const late = await lookAs(A, stuck.id); await lookAs(B, stuckB.id);
+  ok("PF-F3 GD5 pass: untagged 10 minutes after it was stored is the scanner down, since the file was stored (both firms counted)",
+    late.state === "SCANNING" && (job.scannerDownSince ?? Infinity) <= t0, { late, since: job.scannerDownSince, t0 });
+  ok("PF-F3 GD5 fail (break M2): the look itself, inside a firm's scan job, raises nothing and tells nobody (another firm's line would be refused there)",
+    downAlerts().length === before5 && downNotices() === 0, { a: downAlerts().length, n: downNotices() });
   other.tag("NO_THREATS_FOUND");
-  await job.scanOne(A, other.id, 1, PENDING_CHECKS);
-  for (let i = 0; i < 3; i++) { await clock.advance(MIN); await job.scanOne(A, stuck.id, 1, PENDING_CHECKS); }
+  await lookAs(A, other.id);
+  ok("PF-F3 GD5 fail (break M2): another file scanned clean meanwhile does not end the outage while the late files are unanswered", state(other.id) === "CLEAN|" && job.scannerDownSince !== null, { since: job.scannerDownSince });
   await job.sweep();
-  ok("PF-F3 GD5 fail: another file scanned clean, then three more looks at the same stuck file and a sweep: no second alert, no second notice",
-    downAlerts().length === 1 && downNotices() === ownersA.length && state(other.id) === "CLEAN|", { a: downAlerts().length, n: downNotices() });
+  ok("PF-F3 GD5 pass: the next sweep (a platform job) raises one job_stuck alert for the scan queue, counting both firms",
+    downAlerts().length === 1 && downAlerts()[0]!.kind === "job_stuck" && downAlerts()[0]!.detail.queue === SCAN_QUEUE && downAlerts()[0]!.detail.count === 2, alerts.raised);
+  ok("PF-F3 GD5 pass (break M2): one notice to each active Owner of both waiting firms", ownersA.length >= 1 && ownersB.length >= 1 && noticesOf(A) === ownersA.length && noticesOf(B) === ownersB.length, { a: noticesOf(A), b: noticesOf(B), ownersA, ownersB });
+  for (let i = 0; i < 3; i++) { await clock.advance(MIN); await lookAs(A, stuck.id); }
+  await job.sweep();
+  ok("PF-F3 GD5 fail: three more looks at the same stuck file and a sweep: no second alert, no second notice",
+    downAlerts().length === 1 && downNotices() === ownersA.length + ownersB.length, { a: downAlerts().length, n: downNotices() });
+  stuck.tag("NO_THREATS_FOUND"); stuckB.tag("NO_THREATS_FOUND");
+  await lookAs(A, stuck.id); await lookAs(B, stuckB.id);
+  ok("PF-F3 GD5 pass: once both late files are answered the outage ends", job.scannerDownSince === null && state(stuck.id) === "CLEAN|" && state(stuckB.id) === "CLEAN|", { since: job.scannerDownSince });
   clearWaiting();
 
   // ------------------------------------------------------------------------------------------------ GD6: final answers
