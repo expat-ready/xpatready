@@ -2,6 +2,17 @@
 
 Written by `tools/human-sample.py` (lead-watch.sh). The Lead records the founder's answer for each row under its ask with `python3 -I product/tools/human-sample.py answer R1.n yes|no "note"` and commits. A "no" reopens the row as Partial with a qa bug; an ask unanswered for 7 days is a red "Needs you" line.
 
+## Ask 2026-11-25 16:31 IST
+
+Rows newly Proven on main (since the last ask, at least 7 days back): 2 of 2 picked from them.
+Walk each on the demo like a person; is everything aligned with what the row promises?
+
+| Row | On the demo (:4400) | What to look for | Aligned? |
+|---|---|---|---|
+| R1.24 24 Each firm's own web address | http://localhost:4400/ (no journey path on main: start here) | `<firm>.expatready.com` opens that firm's public pages only; a taken, reserved or malformed address refused in words; another firm's address never shows this firm's data | yes / no |
+| R1.109 109 Complaints record | http://localhost:4400/ (no journey path on main: start here) | A complaint recorded with who, about what, dates and outcome; never deleted; the list filters by state | yes / no |
+superseded: by the 2026-12-05 15:24 IST ask (R1.50, R1.55) — Lead 28, 5 Dec: over 10 days old, it was only on lead/2026-11-25-lead8-front-door and never reached main, and a new weekly sample is answered; R1.24 and R1.109 stay as they are on CAPABILITIES.
+
 ## Ask 2026-11-29 07:18 IST
 
 Rows newly Proven on main (since the last ask, at least 7 days back): 2 of 2 picked from them.
@@ -13,3 +24,15 @@ Walk each on the demo like a person; is everything aligned with what the row pro
 | R1.48 48 Sending, delivery state, bounces, the firm's sender name | http://localhost:4400/book/sample-firm | Each message shows Sent, Delivered, Bounced or Failed from the provider's test events; a hard bounce stops sends to that address; the from-name is the firm's | yes / no |
 answer: R1.10 yes (2026-11-30 14:47 IST) — 8.5/10 journey-test by Lead 4 (P-878); minors: Add a lead 'probe@' gives 'An email or a phone number is needed' with no field marked; slots query refusal titled 'Not booked' and says 'body' for a query field; booking form cuts a long given name to 100 without saying so; API answers 422 where the row says 400 (wording)
 answer: R1.48 no (2026-11-30 14:47 IST) — 7.5/10 journey-test by Lead 4 (P-878). Major: after a hard bounce the next email is stopped (data) but staff see it nowhere: its record is filed under a stray new person with no lead, so the lead page shows only the old bounce. Minors: the visitor still reads 'We have sent the details to...' when nothing was sent; the same email made two open leads; Failed takes ~22 min with no staff alert
+
+## Ask 2026-12-05 15:24 IST
+
+Rows newly Proven on main (since the last ask, at least 7 days back): 2 of 2 picked from them.
+Walk each on the demo like a person; is everything aligned with what the row promises?
+
+| Row | On the demo (:4400) | What to look for | Aligned? |
+|---|---|---|---|
+| R1.50 50 In-app notifications; personal notification settings | http://localhost:4400/account | An event notifies its people; read per person; a kind switched off stops for that person only | yes / no |
+| R1.55 55 Withdraw, re-issue, decline, signed offline | http://localhost:4400/front-office/settings/retainer-templates | Withdraw stops the link; re-issue makes a new version; a decline kept with its reason; Signed offline needs the uploaded file and moves the prospect as a signature does | yes / no |
+answer: R1.50 yes (2026-12-05 15:46 IST) — 9/10 journey-test by cloud qa (P-878; isolated copy :4471 on main e892863384, live AI off; j_50 21/21 twice). Assign on the lead page notifies only the assignee (double click: one notice), bell named for screen readers, opening it lands on the lead and reads it for O only (T stays 1), In app off for Work handed to me stops O only and back on resumes. Minors: the lead page shows Arrived in the browser's zone while the notice says Toronto time (QA-407 class); the case officer's lead page logs a 403 (exports/allowed) in the console
+answer: R1.55 yes (2026-12-05 15:46 IST) — 8.5/10 journey-test by cloud qa (P-878; isolated copy :4471 on main e892863384, live AI off; j_55 36/36 twice). By screens from a lead: Engage, checks, Prepare, Send; client declines (blank reason: No reason given; French+Japanese reason kept word for word); Edit makes v3/v4, old link refused in words; Withdraw needs a reason (refused on the field), double click withdraws once, link says withdrawn; new retainer, Signed offline refuses no file on its field, PDF+reason makes Signed on paper and the prospect Won once (one prospect.won line), a second record 409. Minors: prospect page says Times in Toronto time but shows UTC clock times (QA-407 class); text says Edit and resend but the button reads Edit, and Save as version n stays disabled with no hint when nothing changed; the withdrawn page says Prepare a new one from the prospect with no link but the breadcrumb

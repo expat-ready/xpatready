@@ -51,6 +51,11 @@ export const SETTINGS: readonly Setting[] = Object.freeze([
   opt("stripe", "PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET", true, z.string().regex(/^whsec_[A-Za-z0-9+/=]{8,255}$/), "the signing secret of Stripe's connected-accounts webhook endpoint (whsec_…; FO-7c; unset: card payments are not set up on this server)"),
   s("ses", "PLATFORM_SES_REGION", false, z.string().regex(/^[a-z]{2}-[a-z]+-[0-9]$/), "an AWS region such as ca-central-1 (SES signs with the task's role: no key)"),
   s("boldsign", "PLATFORM_BOLDSIGN_API_KEY", true, z.string().regex(/^[A-Za-z0-9+/=_-]{16,512}$/), "a BoldSign API key (16 or more characters)"),
+  // FO-6v part 2 (R1.54): the secret BoldSign signs its webhook calls with (WebhookUtility's HMAC key). Optional so a server
+  // whose deploy does not supply it yet still starts: with the API key but without it, BoldSign is not bound and e-signature
+  // stays on the stand-in (front-office/signing/choose.ts says so at start). Its shape is not known from the vendor's docs
+  // (not reachable from a cloud lane): printable characters with no space, 16 to 512 (Sample rule).
+  opt("boldsign", "PLATFORM_BOLDSIGN_WEBHOOK_SECRET", true, z.string().regex(/^[\x21-\x7e]{16,512}$/), "the BoldSign webhook's signing secret: 16 to 512 printable characters, no spaces (unset: BoldSign is not bound on this server; signing stays on the stand-in)"),
   s("zoom", "PLATFORM_ZOOM_CLIENT_ID", false, z.string().regex(/^[A-Za-z0-9_-]{8,128}$/), "the Zoom app's client id"),
   s("zoom", "PLATFORM_ZOOM_CLIENT_SECRET", true, z.string().regex(/^[A-Za-z0-9_-]{16,256}$/), "the Zoom app's client secret (16 or more characters)"),
   s("zoom", "PLATFORM_ZOOM_WEBHOOK_SECRET_TOKEN", true, z.string().regex(/^[A-Za-z0-9_-]{16,256}$/), "the Zoom app's webhook secret token (16 or more characters)"),
@@ -98,7 +103,7 @@ export type PlatformConfig = Readonly<{
   cognito: Readonly<{ userPoolId: string | null; clientId: string | null }>;
   stripe: Readonly<{ secretKey: Secret | null; webhookSecret: Secret | null; connectWebhookSecret?: Secret | null }>;
   ses: Readonly<{ region: string | null }>;
-  boldsign: Readonly<{ apiKey: Secret | null }>;
+  boldsign: Readonly<{ apiKey: Secret | null; webhookSecret: Secret | null }>;
   zoom: Readonly<{ clientId: string | null; clientSecret: Secret | null; webhookSecretToken: Secret | null }>;
   /** R1.43 part 0: the Google OAuth web client; both null when Google connections are off on this server. */
   google: Readonly<{ clientId: string | null; clientSecret: Secret | null }>;
@@ -180,6 +185,9 @@ export function loadPlatformConfig(env: NodeJS.ProcessEnv): PlatformConfig {
   if (got.has("PLATFORM_GOOGLE_CLIENT_ID") !== got.has("PLATFORM_GOOGLE_CLIENT_SECRET"))
     for (const n of ["PLATFORM_GOOGLE_CLIENT_ID", "PLATFORM_GOOGLE_CLIENT_SECRET"])
       if (!got.has(n) && !invalid.some((i) => i.name === n)) missing.push(n);
+  // FO-6v part 2: a webhook secret with no API key can verify calls about envelopes this server could never send.
+  if (got.has("PLATFORM_BOLDSIGN_WEBHOOK_SECRET") && !got.has("PLATFORM_BOLDSIGN_API_KEY") && !invalid.some((i) => i.name === "PLATFORM_BOLDSIGN_API_KEY") && !missing.includes("PLATFORM_BOLDSIGN_API_KEY")) missing.push("PLATFORM_BOLDSIGN_API_KEY");
+  if (got.has("PLATFORM_BOLDSIGN_WEBHOOK_SECRET") && got.get("PLATFORM_BOLDSIGN_WEBHOOK_SECRET") === got.get("PLATFORM_BOLDSIGN_API_KEY")) invalid.push({ name: "PLATFORM_BOLDSIGN_WEBHOOK_SECRET", expects: "a secret of its own: never the same value as PLATFORM_BOLDSIGN_API_KEY" });
   let secretBox: SecretBoxKeys | null = null;
   const keysRaw = got.get("PLATFORM_SECRET_BOX_KEYS"), versionRaw = got.get("PLATFORM_SECRET_BOX_KEY_VERSION");
   if (keysRaw || versionRaw) {
@@ -214,7 +222,7 @@ export function loadPlatformConfig(env: NodeJS.ProcessEnv): PlatformConfig {
     cognito: Object.freeze({ userPoolId: plain("PLATFORM_COGNITO_USER_POOL_ID"), clientId: plain("PLATFORM_COGNITO_CLIENT_ID") }),
     stripe: Object.freeze({ secretKey: secret("PLATFORM_STRIPE_SECRET_KEY"), webhookSecret: secret("PLATFORM_STRIPE_WEBHOOK_SECRET"), connectWebhookSecret: secret("PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET") }),
     ses: Object.freeze({ region: plain("PLATFORM_SES_REGION") }),
-    boldsign: Object.freeze({ apiKey: secret("PLATFORM_BOLDSIGN_API_KEY") }),
+    boldsign: Object.freeze({ apiKey: secret("PLATFORM_BOLDSIGN_API_KEY"), webhookSecret: secret("PLATFORM_BOLDSIGN_WEBHOOK_SECRET") }),
     zoom: Object.freeze({ clientId: plain("PLATFORM_ZOOM_CLIENT_ID"), clientSecret: secret("PLATFORM_ZOOM_CLIENT_SECRET"), webhookSecretToken: secret("PLATFORM_ZOOM_WEBHOOK_SECRET_TOKEN") }),
     google: Object.freeze({ clientId: plain("PLATFORM_GOOGLE_CLIENT_ID"), clientSecret: secret("PLATFORM_GOOGLE_CLIENT_SECRET") }),
     secretBox,

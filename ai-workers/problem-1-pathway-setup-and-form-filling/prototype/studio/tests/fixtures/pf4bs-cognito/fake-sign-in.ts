@@ -33,12 +33,30 @@
 // does); the real length of a Session (here 2,048 characters, the API reference's maximum); that the challenge answers take the
 // pool's username (USER_ID_FOR_SRP) and refuse the email alias (here they do, as the SDK's model text says); the access token's exact claims beyond those our guard checks
 // (`iss`, `client_id`, `token_use`, `sub`, `auth_time`, `exp`).
+//
+// PF-4bs part 4 adds the admin calls of the set-password callback on the same people (so one fake answers both adapters):
+// AdminCreateUser (FORCE_CHANGE_PASSWORD, no password; UsernameExistsException for a known email), AdminGetUser (by `sub` or
+// email: `UserAttributes` with `sub` and `email`, `Enabled`, `UserStatus`; UserNotFoundException), AdminSetUserPassword
+// (`Permanent: true` → CONFIRMED; a password under the pool's policy, deploy/cdk/lib/service.ts `passwordPolicy`, →
+// InvalidPasswordException). Shapes: `AdminSetUserPasswordRequest` ("Set to true to set a password that the user can
+// immediately sign in with"), `AdminGetUserResponse.UserStatus`, `UserStatusType`, errors.d.ts `InvalidPasswordException`,
+// read in the installed 3.1161.0 on 4 Dec 2026. Not verified against a real pool: Cognito's own words for a refused
+// password (never passed on by the adapter), and whether a real pool answers AdminGetUser by `sub` when email is the alias.
+//
+// PF-4br part 1 adds the refresh flow on the same people: every token answer's RefreshToken is kept (person and sign-in
+// time); AdminInitiateAuth with AuthFlow REFRESH_TOKEN_AUTH and AuthParameters {REFRESH_TOKEN} answers a new access token
+// that keeps the original auth_time (no RefreshToken, unless `rotate()`), or NotAuthorizedException for a token it does not
+// hold; AdminUserGlobalSignOut (Username, the sub) drops every refresh token of that person. Shapes:
+// `AdminInitiateAuthRequest.AuthFlow` ("REFRESH_TOKEN_AUTH and REFRESH_TOKEN: Receive new ID and access tokens when you pass
+// a REFRESH_TOKEN parameter with a valid refresh token as the value"), `AdminUserGlobalSignOutRequest` (UserPoolId,
+// Username), `RefreshTokenRotationType`, read in the installed 3.1161.0 on 4 Dec 2026. Not verified against a real pool:
+// that a refreshed access token keeps auth_time (AWS's token docs say auth_time is when the authentication happened).
 import { createHmac, createSign, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 
 type Body = { [k: string]: unknown; AuthFlow?: string; AuthParameters?: Record<string, string>; ChallengeName?: string; ChallengeResponses?: Record<string, string>; Session?: string; UserCode?: string; UserPoolId?: string; ClientId?: string; ContextData?: { IpAddress?: string } };
 export type SeenCall = { op: string; body: Body; headers: Record<string, string>; raw: string };
-type User = { sub: string; email: string; password: string; secret: Buffer | null; lastStep: number };
+type User = { sub: string; email: string; password: string; secret: Buffer | null; lastStep: number; status: "CONFIRMED" | "FORCE_CHANGE_PASSWORD"; enabled: boolean };
 type Session = { email: string; kind: "mfa" | "setup" | "associated" | "verified"; until: number; secret?: Buffer };
 type HttpRequest = { method: string; hostname: string; path: string; headers: Record<string, string>; body?: unknown };
 
@@ -60,6 +78,7 @@ export function fakeSignIn(poolId: string, clientId: string, now: () => number) 
   const users = new Map<string, User>(), sessions = new Map<string, Session>(), seen: SeenCall[] = [];
   const forced: { status: number; type: string; message: string }[] = [];
   let tokensWithoutMfa = false, nextChallenge: string | null = null, hang = 0;
+  const slowOps = new Map<string, number>();   // op → how long each of its answers waits (PF-4bs part 4: a race made visible)
   const forcedAt: { op: string; status: number; type: string; message: string }[] = [];
   const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const kid = `pf4bs-${randomBytes(4).toString("hex")}`;
@@ -68,16 +87,19 @@ export function fakeSignIn(poolId: string, clientId: string, now: () => number) 
   const b64 = (x: unknown) => Buffer.from(JSON.stringify(x)).toString("base64url");
   /** An access token as Cognito signs one (RS256). Its times are the test clock's (never behind the real clock), so a
    *  sign-in is dated as the door's own sign-ins and revocations are; the verifier checks only that it has not expired. */
-  const accessToken = (u: User) => {
-    const t = Math.floor(now() / 1000), head = b64({ kid, alg: "RS256" });
-    const body = b64({ sub: u.sub, iss: issuer, client_id: clientId, origin_jti: randomUUID(), event_id: randomUUID(), token_use: "access", scope: "aws.cognito.signin.user.admin", auth_time: t, exp: t + 3600, iat: t, jti: randomUUID(), username: u.sub });
+  const accessToken = (u: User, signedInAt?: number) => {
+    const t = Math.floor(now() / 1000), auth = signedInAt ?? t, head = b64({ kid, alg: "RS256" });
+    const body = b64({ sub: u.sub, iss: issuer, client_id: clientId, origin_jti: randomUUID(), event_id: randomUUID(), token_use: "access", scope: "aws.cognito.signin.user.admin", auth_time: auth, exp: t + 3600, iat: t, jti: randomUUID(), username: u.sub });
     return `${head}.${body}.${createSign("RSA-SHA256").update(`${head}.${body}`).sign(privateKey).toString("base64url")}`;
   };
   /** A session id as long as a real one may be (2,048 characters, the API reference's maximum for Session). */
   const open = (s: Omit<Session, "until">) => { const id = randomBytes(1536).toString("base64url"); sessions.set(id, { ...s, until: now() + SESSION_MS }); return id; };
   const live = (id: unknown, kind: Session["kind"]) => { const s = typeof id === "string" ? sessions.get(id) : undefined; return s && s.kind === kind && s.until > now() ? s : null; };
   const ended = () => error(400, "NotAuthorizedException", "Invalid session for the user, session is expired.");
-  const tokens = (u: User) => json(200, { ChallengeParameters: {}, AuthenticationResult: { AccessToken: accessToken(u), ExpiresIn: 3600, TokenType: "Bearer", RefreshToken: `refresh.${randomBytes(48).toString("base64url")}`, IdToken: `id.${randomBytes(48).toString("base64url")}` } });
+  const refreshTokens = new Map<string, { email: string; auth: number }>();   // PF-4br: refresh token → person and sign-in time
+  let rotating = false, oddRefresh: { laterBy?: number; sub?: string } | null = null;   // PF-4br review: the next refresh answers another sign-in time or person
+  const newRefresh = (u: User, auth: number) => { const r = `refresh.${randomBytes(48).toString("base64url")}`; refreshTokens.set(r, { email: u.email, auth }); return r; };
+  const tokens = (u: User) => { const auth = Math.floor(now() / 1000); return json(200, { ChallengeParameters: {}, AuthenticationResult: { AccessToken: accessToken(u, auth), ExpiresIn: 3600, TokenType: "Bearer", RefreshToken: newRefresh(u, auth), IdToken: `id.${randomBytes(48).toString("base64url")}` } }); };
   const codeOk = (u: User, secret: Buffer, code: unknown) => {
     const at = Math.floor(now() / 30_000), hit = [at - 1, at, at + 1].find((t) => t > u.lastStep && totpAt(secret, t) === code);
     if (hit === undefined) return false;
@@ -94,6 +116,14 @@ export function fakeSignIn(poolId: string, clientId: string, now: () => number) 
     if ((op === "AdminInitiateAuth" || op === "AdminRespondToAuthChallenge") && (body.UserPoolId !== poolId || body.ClientId !== clientId)) return error(400, "ResourceNotFoundException", "User pool client does not exist.");
     switch (op) {
       case "AdminInitiateAuth": {
+        if (body.AuthFlow === "REFRESH_TOKEN_AUTH") {
+          const given = String(body.AuthParameters?.REFRESH_TOKEN ?? ""), k = refreshTokens.get(given), u = k && users.get(k.email);
+          if (!k || !u || !u.enabled) return error(400, "NotAuthorizedException", "Invalid Refresh Token");
+          if (rotating) refreshTokens.delete(given);
+          const odd = oddRefresh; oddRefresh = null;
+          const as = odd?.sub ? { ...u, sub: odd.sub } : u;
+          return json(200, { ChallengeParameters: {}, AuthenticationResult: { AccessToken: accessToken(as, k.auth + (odd?.laterBy ?? 0)), ExpiresIn: 3600, TokenType: "Bearer", IdToken: `id.${randomBytes(48).toString("base64url")}`, ...(rotating ? { RefreshToken: newRefresh(u, k.auth) } : {}) } });
+        }
         if (body.AuthFlow !== "ADMIN_USER_PASSWORD_AUTH") return error(400, "InvalidParameterException", "Auth flow not enabled for this client");
         const u = users.get(String(body.AuthParameters?.USERNAME ?? "").toLowerCase());
         if (!u || u.password !== body.AuthParameters?.PASSWORD) return error(400, "NotAuthorizedException", "Incorrect username or password.");
@@ -127,18 +157,51 @@ export function fakeSignIn(poolId: string, clientId: string, now: () => number) 
         }
         return error(400, "InvalidParameterException", "Unknown challenge");
       }
+      case "AdminCreateUser": {
+        const email = String((body.UserAttributes as { Name: string; Value: string }[] | undefined)?.find((a) => a.Name === "email")?.Value ?? body.Username ?? "").toLowerCase();
+        if (users.has(email)) return error(400, "UsernameExistsException", "An account with the given email already exists.");
+        const u: User = { sub: randomUUID(), email, password: "", secret: null, lastStep: -1, status: "FORCE_CHANGE_PASSWORD", enabled: true }; users.set(email, u);
+        return json(200, { User: { Username: u.sub, Attributes: [{ Name: "sub", Value: u.sub }, { Name: "email", Value: u.email }], Enabled: true, UserStatus: u.status } });
+      }
+      case "AdminGetUser": {
+        const name = String(body.Username ?? "").toLowerCase(), u = users.get(name) ?? [...users.values()].find((x) => x.sub === name);
+        if (!u) return error(400, "UserNotFoundException", "User does not exist.");
+        return json(200, { Username: u.sub, UserAttributes: [{ Name: "sub", Value: u.sub }, { Name: "email", Value: u.email }, { Name: "email_verified", Value: "true" }], Enabled: u.enabled, UserStatus: u.status });
+      }
+      case "AdminSetUserPassword": {
+        const name = String(body.Username ?? "").toLowerCase(), u = users.get(name) ?? [...users.values()].find((x) => x.sub === name);
+        if (!u) return error(400, "UserNotFoundException", "User does not exist.");
+        const pw = String(body.Password ?? "");
+        if (pw.length < 12 || !/[A-Z]/.test(pw) || !/[a-z]/.test(pw) || !/[0-9]/.test(pw)) return error(400, "InvalidPasswordException", "Password does not conform to policy: Password not long enough");
+        u.password = pw; if (body.Permanent === true) u.status = "CONFIRMED";
+        return json(200, {});
+      }
+      case "AdminUserGlobalSignOut": {
+        const name = String(body.Username ?? "").toLowerCase(), u = users.get(name) ?? [...users.values()].find((x) => x.sub === name);
+        if (!u) return error(400, "UserNotFoundException", "User does not exist.");
+        for (const [r, k] of refreshTokens) if (k.email === u.email) refreshTokens.delete(r);
+        return json(200, {});
+      }
       default: return error(400, "InvalidParameterException", `Unknown operation ${op}`);
     }
   }
   return {
-    seen, users, sessions, jwks,
+    seen, users, sessions, jwks, refreshTokens,
+    /** PF-4br: refresh token rotation on (each refresh answers a new RefreshToken and ends the old one). */
+    rotate(on = true) { rotating = on; },
+    /** PF-4br review: the next REFRESH_TOKEN_AUTH answers a token with auth_time `laterBy` seconds later, or another `sub`. */
+    oddNextRefresh(o: { laterBy?: number; sub?: string }) { oddRefresh = o; },
     requestHandler: { async handle(req: HttpRequest, o?: { abortSignal?: AbortSignal }) {
       if (hang > 0) { hang--; const signal = o?.abortSignal; seen.push({ op: "(hung)", body: {}, headers: {}, raw: "" });
         await new Promise<never>((_, no) => { const stop = () => no(Object.assign(new Error("Request aborted"), { name: "AbortError" })); if (signal?.aborted) stop(); else signal?.addEventListener("abort", stop); setTimeout(stop, 30_000); }); }
+      const wait = slowOps.get(String(req.headers["x-amz-target"] ?? req.headers["X-Amz-Target"] ?? "").split(".")[1] ?? "");
+      if (wait) await new Promise((r) => setTimeout(r, wait));
       return answer(req);
     }, updateHttpClientConfig() {}, httpHandlerConfigs() { return {}; }, destroy() {} },
     /** A person in the pool with a password (the set-password step done), no authenticator app yet. */
-    add(email: string, password: string, sub: string = randomUUID()) { const u: User = { sub, email: email.toLowerCase(), password, secret: null, lastStep: -1 }; users.set(u.email, u); return u; },
+    add(email: string, password: string, sub: string = randomUUID()) { const u: User = { sub, email: email.toLowerCase(), password, secret: null, lastStep: -1, status: "CONFIRMED", enabled: true }; users.set(u.email, u); return u; },
+    /** PF-4bs part 4: an invited person whose password is not set yet (AdminCreateUser with SUPPRESS: FORCE_CHANGE_PASSWORD). */
+    invited(email: string, sub: string = randomUUID()) { const u: User = { sub, email: email.toLowerCase(), password: "", secret: null, lastStep: -1, status: "FORCE_CHANGE_PASSWORD", enabled: true }; users.set(u.email, u); return u; },
     /** The person's current code (once their app is set up), `steps` 30-second steps from now. */
     code(email: string, steps = 0) { const u = users.get(email.toLowerCase())!; return totpAt(u.secret!, Math.floor(now() / 30_000) + steps); },
     /** The next call answers this error. */
@@ -147,6 +210,8 @@ export function fakeSignIn(poolId: string, clientId: string, now: () => number) 
     failAt(op: string, f: { status: number; type: string; message: string }) { forcedAt.push({ op, ...f }); },
     /** The next `n` calls never answer (until the caller's abortSignal ends them, as the SDK's handler does). */
     hangNext(n = 1) { hang += n; },
+    /** Every call to `op` waits `ms` before it is answered (0: no wait). */
+    slow(op: string, ms: number) { if (ms) slowOps.set(op, ms); else slowOps.delete(op); },
     /** Drops every error and hang still waiting (for calls a door never made). */
     clearForced() { forced.length = 0; forcedAt.length = 0; hang = 0; },
     /** A misconfigured pool: the password alone gives tokens, with no second step. */

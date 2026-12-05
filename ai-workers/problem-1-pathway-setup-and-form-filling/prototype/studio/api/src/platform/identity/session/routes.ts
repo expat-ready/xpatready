@@ -1,11 +1,12 @@
 // PF-4b routes: the session (platform guard; each declares its access, keys.ts) and the public invitation door (open
 // on core.ts's read guard; a 256-bit token is the only key; never cached, never sent on as a referrer).
-import { Body, Controller, Get, Header, HttpCode, Inject, Param, Post, Req } from "@nestjs/common";
+import { Body, Controller, Get, Header, HttpCode, Inject, Optional, Param, Post, Req, Res } from "@nestjs/common";
 import { z } from "zod";
 import { OpenRead } from "../../../core.ts";
 import { ConfigRefused, platformConfig, type PlatformEdge } from "../../config/settings.ts";
 import { parseInput, strict } from "../../http/input.ts";
-import { AnyStaff, PermissionKeys, StaffSignIn, staffOf, type StaffContext } from "../keys.ts";
+import { AnyStaff, PermissionKeys, problem, StaffSignIn, staffOf, type StaffContext } from "../keys.ts";
+import { StaffRefresh, type CookieReq, type CookieRes } from "./refresh.ts";
 import { PlatformSession } from "./service.ts";
 import { SignInDoor } from "./sign-in.ts";
 
@@ -26,15 +27,29 @@ export const signInAddressOf = (r: Rq, edge: PlatformEdge = edgeOfThisServer()) 
  *  that call the door without a configuration). */
 const edgeOfThisServer = (): PlatformEdge => { try { return platformConfig().edge; } catch (e) { if (e instanceof ConfigRefused) return "none"; throw e; } };
 /** PF-28 part 2a (R1.10): the sign-in code, through the one input rule (an unknown field or a wrong type: 422; no code: 401). */
-export const CallbackInput = strict({ code: z.string().optional() });   // no code is the door's own 401 SIGN_IN_CODE_REFUSED (check_forms_qa53 DOORS: a sign-in door answers its exact status), never a 422   // its length is the service's check: an over-long code is "used or expired" (review m4); the body limit bounds it
+export const CallbackInput = strict({ code: z.string().optional(), password: z.string().max(1000).optional() });   // PF-4bs part 4: {code, password} sets the first password   // no code is the door's own 401 SIGN_IN_CODE_REFUSED (check_forms_qa53 DOORS: a sign-in door answers its exact status), never a 422   // its length is the service's check: an over-long code is "used or expired" (review m4); the body limit bounds it
 
 @Controller("api/platform")
 export class PlatformSessionController {
-  constructor(@Inject(PlatformSession) private readonly s: PlatformSession) {}
+  /** The sign-in door is optional here so a module of PF-4b's classes alone still starts (the app always registers it). */
+  constructor(@Inject(PlatformSession) private readonly s: PlatformSession, @Optional() @Inject(SignInDoor) private readonly door?: SignInDoor,
+    @Optional() @Inject(StaffRefresh) private readonly keep?: StaffRefresh) {}
+  /** {code}: the stand-in signs in; Cognito answers {step: "set-password", email}. PF-4bs part 4: {code, password} sets the
+   *  first password, then the sign-in door's password step answers the set-up step (concept r3 §3). */
   @Post("session/callback") @HttpCode(200) @Header("Cache-Control", "no-store") @StaffSignIn("the sign-in code is the proof: there is no session yet")
-  callback(@Body() b: unknown) { return this.s.callback(parseInput(CallbackInput, b).code); }
+  async callback(@Body() b: unknown, @Req() r: Rq) {
+    const body = parseInput(CallbackInput, b);
+    if (body.password === undefined) return this.s.callback(body.code);
+    if (!this.door) return problem(503, "Sign-in not set up", "Staff sign-in is not set up on this server yet.", { code: "SIGN_IN_NOT_SET_UP" });
+    const { email } = await this.s.setPassword(body.code, body.password);
+    return this.door.password({ email, password: body.password }, signInAddressOf(r));
+  }
+  @Post("staff/:id/set-password-link") @HttpCode(200) @PermissionKeys("agent/staff:manage")
+  setPasswordLink(@Req() r: R, @Param("id") id: string) { return this.s.setPasswordLink(staffOf(r), id); }
   @Post("session/sign-out") @HttpCode(200) @AnyStaff("a person ends their own session")
-  signOut(@Req() r: R) { return this.s.signOut(staffOf(r)); }
+  async signOut(@Req() r: R, @Res({ passthrough: true }) res: CookieRes) {   // PF-4br: the refresh cookie cleared; Cognito's sign-out
+    const out = await this.s.signOut(staffOf(r)); await this.keep?.signedOut(staffOf(r), res); return out;
+  }
   @Post("staff/:id/sign-out-everywhere") @HttpCode(200) @PermissionKeys("agent/staff:manage")
   signOutEverywhere(@Req() r: R, @Param("id") id: string) { return this.s.signOutEverywhere(staffOf(r), id); }
   @Post("staff/:id/reset-two-step") @HttpCode(200) @PermissionKeys("agent/staff:manage")
@@ -44,11 +59,19 @@ export class PlatformSessionController {
 /** PF-4bs part 2a: our own sign-in page's doors (session/sign-in.ts), a controller of their own. */
 @Controller("api/platform")
 export class PlatformSignInController {
-  constructor(@Inject(SignInDoor) private readonly door: SignInDoor) {}
+  constructor(@Inject(SignInDoor) private readonly door: SignInDoor, @Optional() @Inject(StaffRefresh) private readonly keep?: StaffRefresh) {}
   @Post("session/sign-in") @HttpCode(200) @Header("Cache-Control", "no-store") @StaffSignIn("the email and password are the proof: there is no session yet")
   signIn(@Body() b: unknown, @Req() r: Rq) { return this.door.password(b, signInAddressOf(r)); }
   @Post("session/sign-in/code") @HttpCode(200) @Header("Cache-Control", "no-store") @StaffSignIn("the sealed attempt and the authenticator code are the proof")
-  signInCode(@Body() b: unknown, @Req() r: Rq) { return this.door.code(b, signInAddressOf(r)); }
+  async signInCode(@Body() b: unknown, @Req() r: Rq, @Res({ passthrough: true }) res: CookieRes) {   // PF-4br: sets the refresh cookie
+    const out = await this.door.code(b, signInAddressOf(r)); return this.keep ? this.keep.issue(out, res) : out;
+  }
+  /** PF-4br part 1 (session/refresh.ts): the HttpOnly cookie and the X-Requested-With header are the proof; no bearer. */
+  @Post("session/refresh") @HttpCode(200) @Header("Cache-Control", "no-store") @StaffSignIn("the HttpOnly refresh cookie is the proof: the access token has ended")
+  refresh(@Req() r: CookieReq, @Res({ passthrough: true }) res: CookieRes) { return this.keep ? this.keep.refresh(r, res) : problem(503, "Sign-in not set up", "Staying signed in is not set up on this server.", { code: "SIGN_IN_NOT_SET_UP" }); }
+  /** PF-4br part 1 (break M1): sign-out with the refresh cookie alone, for a page whose access token has run out. */
+  @Post("session/end") @HttpCode(200) @Header("Cache-Control", "no-store") @StaffSignIn("the HttpOnly refresh cookie is the proof: signing out after the access token has ended")
+  end(@Req() r: CookieReq, @Res({ passthrough: true }) res: CookieRes) { return this.keep ? this.keep.end(r, res) : problem(503, "Sign-in not set up", "Staying signed in is not set up on this server.", { code: "SIGN_IN_NOT_SET_UP" }); }
 }
 
 @OpenRead("the invitation link itself: the token is the only key (PF-4b, BR-4)")
