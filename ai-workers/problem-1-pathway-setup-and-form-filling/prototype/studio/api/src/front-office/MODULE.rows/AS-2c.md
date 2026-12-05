@@ -1,0 +1,3 @@
+Entry points: `POST /api/front-office/people/:personId/assessment/:aid/share` (key `agent/assessment:share`; `assessment/share.ts`): one client copy of one run, only on a prospect or a client (409 ENGAGE_FIRST), after review while the firm setting `front_office.assessment_review_before_sharing` is on (default on, P-607 (6); 409 REVIEW_FIRST); rendered from the default template (`assessment/client-copy-template.ts`), stored by FilesPort under `assessment/<run>/`, attached by an insert-only row; sends nothing; one audit line with the file's sha256 (AS-2c)
+Tables: fo_assessment_share
+Tests: tests/check_as2c_client_copy.ts, tests/journeys/j_107.ts
