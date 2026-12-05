@@ -60,3 +60,19 @@ Suites on fresh isolated copies (`run-suites.sh --only`, exit 0): check_bk2_fold
 Reviewer: Approve 0a27cfd883b7593686292c852cbbb5b07c8ea8cc
 
 (Commits after 0a27cfd883b7593686292c852cbbb5b07c8ea8cc on this branch are records only: this file and the review file.)
+
+## Batch failure (5 Dec, for Lead 29): merge batch run 47519474807, shard (2)
+Its only failure was check_pf21s_complaints_browser.ts, failed twice, with the foreign call ["GET /api/platform/banner"]. That is this PR's frame banner read on every staff page. Fix in d2635b6059: the check allows exactly `GET /api/platform/banner` beside PF-16's trial banner read and PF-29f's Tasks count; the dismiss POST still counts as foreign. A search of tests/ found no other check with the same allow-list. On a fresh isolated copy (`run-suites.sh --only`): check_pf21s_complaints_browser 120/120, exit 0. Diff-only review of d2635b6059 (`screens/PF-114/review-part2.md`): 0 Important, 0 Nit.
+
+Batch failures covered: shard (2) check_pf21s_complaints_browser in run 47519474807
+
+Reviewer: Approve d2635b60593bbbf1b275044baa663523781ab85f
+
+(Commits after d2635b6059 on this branch are records only: this file and the review file.)
+
+## Merge of main (5 Dec, for Lead 30): Mergify conflict in frame.tsx
+#4933 left the queue at 13:53Z with a conflict in `web/src/modules/platform/frame.tsx`. Merged origin/main in 7c538bf76b. Main's BK-384 removed PlatformFrame's `intro` prop and `{intro}`; this branch adds `<PlatformBanner />` before `<TrialBanner>`. The resolution keeps both: the banner pair, then `<Place … />` without `{intro}`. No caller passes `intro`. The web typecheck exits 0. On fresh isolated copies (`run-suites.sh --only`, exit 0): check_bk2_fold_outs 16/16, check_console_routes_browser 11/11, check_pf114_banner 32/0, check_pf114_banner_browser 24/24, check_pf114_banner_web 13/13, check_pf16_banner_browser 29/29, check_pf21s_complaints_browser 120/120, check_pf6a_frame_browser 52/52. Diff-only review of the resolution (`screens/PF-114/review-part2.md` "Diff review of merge 7c538bf76b"): 0 Important, 0 Nit.
+
+Reviewer: Approve 7c538bf76ba73a7fbec6975a260badc5216b8467
+
+(Commits after 7c538bf76b on this branch are records only: the review file and this file.)

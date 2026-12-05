@@ -232,3 +232,41 @@ Builder runs on fresh isolated copies (all exit 0), not re-run here: check_bk2_f
 Journey score: unchanged from round 2 (9.5 / 10). This diff does not touch the journey path apart from the arrow on Advanced.
 
 **Verdict: Approve** for 0a27cfd883. There is no open Important.
+
+## Diff review of d2635b6059 (5 Dec, batch shard 2 fix)
+
+0 Important, 0 Nit, 0 Pre-existing.
+
+SHA note: the brief named a wrong SHA (58d8472221, a builder slip); the commit reviewed is the branch head `d2635b6059` (parent `49fd01f2c1`, the described message).
+
+Scope: diff only, after Approve at 0a27cfd883 (P-293, P-916); 49fd01f2c1 is records only. One file changed: `prototype/studio/tests/check_pf21s_complaints_browser.ts:469-470`, with 2 lines in and 2 out. This fixes the root cause, not the symptom. The failing calls came from the frame's own read, PlatformBanner's `staffApi("/platform/banner")` (`web/src/modules/platform/platform-banner.tsx:58`), which is mounted in the four signed-in firm frames (`web/src/MODULE.rows/PF-114.md`). The check now lists that one read the same way it lists PF-16's billing banner read and PF-29f's Tasks badge read.
+
+Checked by reading:
+* **Exact match:** the new term is `x !== "GET /api/platform/banner"`, a strict string comparison, not a prefix or regex. `calls` records `METHOD pathname` with no query (`:75`). So `POST /api/platform/banner/<id>/dismiss` (`platform-banner.tsx:76`), any other method on `/api/platform/banner`, and any sub-path all still count as foreign. The earlier terms are unchanged.
+* **Comment and title true:** the comment adds "PF-114 p2: the frame's platform banner read". The `ok(...)` title adds "and its platform banner read, PF-114". Both describe exactly the read that is now allowed. The guard `calls.length > 10` is kept.
+* **No other copy of this allow-list:** `grep -rln` in `tests/` finds `tasks/badge` in check_pf21s and check_tk3_task_queues (an API call, not an allow-list). It finds `billing/banner` in check_pf21s, check_pf16_banner_browser and journeys/j_90 (direct reads and route counts, not allow-lists). No other check filters `calls` against `session/local`. So only check_pf21s needed this change.
+
+The builder ran this on a fresh isolated copy (120/120, exit 0). I did not re-run it here, and I did not run the app on :4400.
+
+Journey score: unchanged from round 2 (9.5 / 10). This diff is test-only.
+
+**Verdict: Approve** for d2635b6059. There is no open Important.
+
+## Diff review of merge 7c538bf76b (5 Dec, frame.tsx conflict)
+
+0 Important, 0 Nit, 0 Pre-existing.
+
+Scope: this reviews only the merge resolution (P-916, P-293). Head `7c538bf76b` merges origin/main (`cfe07e9a34`) into the branch (`1e1534bdbd`; last code Approve was at d2635b6059, and 1e1534bdbd is records only). There was one conflict, in `prototype/studio/web/src/modules/platform/frame.tsx`.
+
+Checked by reading:
+* **Only the conflict hunk was resolved by hand:** `git show --cc 7c538bf76b` shows one combined hunk, in `frame.tsx` at `:128-129`. Every other file in the merge matches one parent exactly, so nothing else was changed by hand.
+* **Against the branch parent (`^1`):** the diff is exactly main's BK-384 change. That is the `DEMO_MENU`/`WORK_MENU` import, the Work/My account/Demo `AccountMenu`, `intro` removed from `PlatformFrame`'s props, and `{intro}` removed after `<Place>`. Main's intent is kept.
+* **Against the main parent (`^2`):** the diff is exactly this PR's change. That is the `PlatformBanner` import (`frame.tsx:24`) and `<><PlatformBanner /><TrialBanner me={who} /></>` under the same `who && pending.checked && !pending.terms` guard (`frame.tsx:128`). This PR's intent is kept: the banner shows before the trial banner, only once the user is signed in and has accepted the terms.
+* **No caller still passes `intro`:** `git grep` in `web/src` at 7c538bf76b finds no `intro=`. The only `DEMO-LINK` hits are App.tsx's "Staff home" link, `MODULE.rows/DEMO-LINK.md` and `release-one-menu.ts`, which are all main's. Removing the prop leaves no broken caller. The builder reports web typecheck exit 0.
+* **No conflict markers** are left in `prototype/`. The one `<<<<<<<` match is MRZ filler text in `tests/check_c65_mrz_reader.ts:93`, not a conflict marker.
+
+The builder is running the suites on fresh copies separately. I did not run them here, and I did not run the app on :4400.
+
+Journey score: unchanged from round 2 (9.5 / 10). The resolution does not change the banner path.
+
+**Verdict: Approve** for 7c538bf76b. There is no open Important.
