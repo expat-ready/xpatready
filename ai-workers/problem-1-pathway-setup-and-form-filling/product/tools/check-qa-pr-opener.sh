@@ -9,7 +9,7 @@
 # simulated push (filters, ifs, main's checkout, the run line), incl. a fork's run and a branch rewriting the script.
 # Builder lanes: a claude/ branch that is not a qa PR opens a DRAFT when it holds product/qa/reviews/<branch-dashed>
 # .pr-body.md (title from its "Title:" line, else the commit subject); no file, an unusable file, another prefix or an
-# existing PR opens none; a qa PR is never a draft. The Title line is found under a header of blank lines, one-line HTML
+# existing PR opens none; a qa PR is never a draft; P-915: a builder branch of records and qa paths only opens ready. The Title line is found under a header of blank lines, one-line HTML
 # comments and one "# " heading only. A push between the tip check and the create call: the PR just opened is closed
 # with a marker, and a PR carrying that marker does not block the later push's run.
 #   bash product/tools/check-qa-pr-opener.sh
@@ -247,6 +247,23 @@ ok "qa: the same race closes the qa PR just opened" "$( [ $rc = 0 ] && opened &&
 branch claude/runtime-tip; commit "$P/prototype/studio/src/a.ts" "runtime: first"; bput "$RV/claude-runtime-tip.pr-body.md" "Body."; A=$(g rev-parse HEAD); commit "$P/prototype/studio/src/a.ts" "runtime: later"
 prs; : > "$FX/log"; out=$(cd "$R" && REPO=o/r BRANCH=claude/runtime-tip SHA=$A RUNNER_TEMP="$T" bash "$TOOLS/qa-pr-opener.sh" 2>&1); rc=$?
 ok "builder: the branch moved on -> no PR, exit 0" "$( [ $rc = 0 ] && ! opened && grep -q 'moved on' <<< "$out" && echo 1)" "rc=$rc $out"
+
+# P-915: a builder branch of records and qa paths only opens ready; a tools file or app code keeps it a draft.
+branch claude/runtime-rec; commit "$P/product/screens/x/review.md" "records: x — review round 2"; bput "$RV/claude-runtime-rec.pr-body.md" "Title: records: x — the concept" "" "Body."
+prs; run claude/runtime-rec
+ok "P-915: records-only builder branch with its body file -> opens ready (no draft), noted in the body" "$( [ $rc = 0 ] && opened && [ "$(field 'has("draft")')" = false ] && [ "$(field .title)" = "records: x — the concept" ] && field .body | grep -q 'Opened ready: records and qa paths only (P-915)' && echo 1)" "rc=$rc $(cat "$FX/log")"
+branch claude/qa-hand; commit "$P/product/qa/CAPABILITIES.md" "qa: R1.9 Works"; commit "$P/prototype/studio/tests/qa/j.ts" "qa: walk"; bput "$RV/claude-qa-hand.pr-body.md" "Title: qa: capability R1.9 Works" "" "Body."
+prs; run claude/qa-hand
+ok "P-915: qa branch whose newest commit is not 'qa:' (a hand-over) -> opens ready from its body file" "$( [ $rc = 0 ] && opened && [ "$(field 'has("draft")')" = false ] && [ "$(field .title)" = "qa: capability R1.9 Works" ] && echo 1)" "rc=$rc $(cat "$FX/log")"
+branch claude/runtime-rectool; commit "$P/product/screens/x/review.md" "records: x"; commit "$P/product/tools/y.sh" "records: a tool too"; bput "$RV/claude-runtime-rectool.pr-body.md" "Body."
+prs; run claude/runtime-rectool
+ok "P-915: records plus a tools file -> still a draft" "$( opened && [ "$(field .draft)" = true ] && echo 1)" "$(cat "$FX/log")"
+branch claude/runtime-recapp; commit "$P/product/screens/x/review.md" "records: x"; commit "$P/prototype/studio/src/a.ts" "runtime: code"; bput "$RV/claude-runtime-recapp.pr-body.md" "Body."
+prs; run claude/runtime-recapp
+ok "P-915: records plus app code -> still a draft" "$( opened && [ "$(field .draft)" = true ] && echo 1)" "$(cat "$FX/log")"
+branch claude/runtime-recjson; commit "$P/product/screens/x/data.json" "records: a json file"; bput "$RV/claude-runtime-recjson.pr-body.md" "Body."
+prs; run claude/runtime-recjson
+ok "P-915: a product/ file that is not a record (.json) -> still a draft" "$( opened && [ "$(field .draft)" = true ] && echo 1)" "$(cat "$FX/log")"
 
 branch claude/qa-both; commit "$P/product/qa/r.md" "qa: verdict"; put "$RV/claude-qa-both.pr-body.md" "A reviews file on a qa branch."
 prs; run claude/qa-both
