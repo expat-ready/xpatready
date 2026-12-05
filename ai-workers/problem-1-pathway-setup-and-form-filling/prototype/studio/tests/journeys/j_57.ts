@@ -13,7 +13,8 @@
 //   W4 (the card pays): Stripe's hosted page, in test mode, on the firm's own account; test card 4242 4242 4242 4242.
 //   W5 (booked to operating): once Stripe's event (or the poll) lands, the invoice is Paid; one payment, method CARD,
 //       received into OPERATING; no trust entry; one receipt.
-//   W6 (a failed card): test card 4000 0000 0000 0002 is declined; the invoice stays unpaid and shows the reason.
+//   W6 (a failed card): test card 4000 0000 0000 0002 is declined; the invoice stays unpaid and shows the reason: the
+//       door's `declined`, one `payment.card_failed` on the invoice, and the pay page's [data-pay-declined] (FO-7s2 part 2).
 //   W7 (account down): a firm with no connected account shows its offline details or contact line, no card button.
 //   W8 (walls): another firm's staff get 404 on the pay link; an unknown or settled link is the one not-found.
 //   W9 (by screens, to R1.58's first step): Money › Payments (FO-7s3a part 1) lists the card payment; its "Received
@@ -23,6 +24,11 @@
 // rail: W1, W3's card, W4-W6 then fail, labelled "part missing: test-mode proof (part 5)". Sample data only, US$0, no
 // model call, no live mail. Card-into-operating reading: Unconfirmed: no counsel. Run from prototype/ (HEADED=1 shows it):
 //   zsh studio/tools/isolated.sh j57 4457 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh j57 4457 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_57.ts j57 4457
+// R1.57-j57b, the optional fake-rail mode (J57_RAIL=fake, ignored when J57_STRIPE_ACCOUNT is set): on a local copy with no
+// Stripe key, the server binds FO-7c2b part 2's fake rail and its own stand-in hosted page ("Pay (test card)", "Decline
+// (test card)"). The walk then writes firm A's account ACTIVE by SQL (a stand-in, as j_61 does) and walks W3-W6 and W9
+// on that page; only what proves Stripe itself stays failing on part 5: W1's account read from Stripe, and W4's test mode.
+//   ... && J57_RAIL=fake tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_57.ts j57 4457
 import "reflect-metadata";
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -40,10 +46,16 @@ const DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
 const SHOTS = join(import.meta.dirname, "..", "..", "..", "..", "product", "screens", "J-57", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const ACCOUNT = process.env.J57_STRIPE_ACCOUNT ?? "";   // the firm's test connected account (acct_…), when the walk runs on Stripe's test mode
 const LIVE = /^acct_[A-Za-z0-9]{1,64}$/.test(ACCOUNT);
-const T5 = LIVE ? "" : " (part missing: test-mode proof, part 5: no test connected account on this copy)";
+const FAKE = !LIVE && process.env.J57_RAIL === "fake";   // R1.57-j57b: the copy's own fake rail (FO-7c2b part 2), local only
+/** Only Stripe can prove these (its account read, its hosted page in test mode): failing on any other rail. */
+const T5 = LIVE ? "" : ` (part missing: test-mode proof, part 5: no test connected account on this copy${FAKE ? "; the fake rail stands in for the rest" : ""})`;
+/** A step any card rail can prove: Stripe's test mode, or the fake rail when asked for (J57_RAIL=fake). */
+const TRAIL = LIVE || FAKE ? "" : T5;
+const RAIL = FAKE ? "the copy's fake hosted page (FO-7c2b part 2, fake rail)" : "Stripe's hosted page (test mode, the firm's own account)";
 /** Review M4 (#3692): each step names the parts it needs, whatever the copy (P-606). */
 const PART = { p2a: "FO-7c part 2a (#3633)", p2b: "FO-7c part 2b", s1: "FO-7s2 part 1", s2: "FO-7s2 part 2", p5: "part 5 (test-mode proof)", s3a: "FO-7s3a part 1 (Money › Payments)" };
-const needs = (...k: (keyof typeof PART)[]) => ` (needs ${k.map((x) => PART[x]).join(", ")})`;
+const needsAll = (...k: (keyof typeof PART)[]) => ` (needs ${k.map((x) => PART[x]).join(", ")})`;
+const needs = (...k: (keyof typeof PART)[]) => needsAll(...k.filter((x) => !(FAKE && x === "p5")));   // a step any rail proves: the fake rail needs no part 5
 const { ok, summary } = recorder();
 const { sql: rawSql } = client(PORT, DBNAME);
 const sql = (q: string) => rawSql(q).split("\n")[0].trim();
@@ -64,6 +76,11 @@ async function payOnStripe(p: Page, card: string) {
   await p.locator("#billingName").fill("Client Sample");
   const postal = p.locator("#billingPostalCode"); if (await postal.count()) await postal.fill("M5X 1A9");
   await p.locator("[data-testid=hosted-payment-submit-button]").click();
+}
+/** FO-7c2b part 2's stand-in for the processor's page (fake rail, local only): same origin, then one of its two buttons. */
+async function payOnFake(p: Page, button: "Pay (test card)" | "Decline (test card)") {
+  await p.waitForURL((u) => u.origin === BASE && u.pathname.startsWith("/api/public/fake-rail/pay/"), { timeout: 30_000 });
+  await p.getByRole("button", { name: button }).click();
 }
 
 try {
@@ -93,13 +110,14 @@ try {
   };
   // Review M1 (#3692): the account is seeded PENDING (the Owner's hosted sign-up is done once in the sandbox, P-824); its
   // ACTIVE comes from Stripe through part 5's account read, never from this seed.
+  if (FAKE) sql(`insert into money_payment_account (firm_id, stripe_account_id, status, charges_enabled, payouts_enabled, updated_at) values ('${A}', 'acct_1SampleJ57${run}', 'ACTIVE', true, true, now()) on conflict (firm_id) do update set stripe_account_id = excluded.stripe_account_id, status = 'ACTIVE', charges_enabled = true, payouts_enabled = true`);   // stand-in (said): the fake rail takes any account
   if (LIVE) sql(`insert into money_payment_account (firm_id, stripe_account_id, status, charges_enabled, payouts_enabled, updated_at) values ('${A}', '${ACCOUNT}', 'PENDING', false, false, now()) on conflict (firm_id) do update set stripe_account_id = excluded.stripe_account_id, status = 'PENDING', charges_enabled = false, payouts_enabled = false`);
   const INV = await issued(TA, PA, 125000, "Professional fee: work permit application"), INV2 = await issued(TA, PA, 30000, "Professional fee: document review");
   ok("J-57 setup: two issued invoices of firm A (1,250.00 and 300.00, Sample)", /^INV-/.test(INV.number) && /^INV-/.test(INV2.number) && INV.dueMinor > 0, [INV, INV2]);
 
   // ------------------------------------------------------------------------------------------- W1: the payment account
   const acct = await api(TA, "GET", "/front-office/money/payment-account"), acctO = await api(TO, "GET", "/front-office/money/payment-account");
-  ok(`R1.57 W1: the Owner reads the firm's payment account as ACTIVE with charges on, as Stripe reports it${needs("p5")}${T5}`, acct.status === 200 && acct.body?.status === "ACTIVE" && acct.body?.chargesEnabled === true, acct.body);
+  ok(`R1.57 W1: the Owner reads the firm's payment account as ACTIVE with charges on, as Stripe reports it${needsAll("p5")}${T5}`, LIVE && acct.status === 200 && acct.body?.status === "ACTIVE" && acct.body?.chargesEnabled === true, acct.body);
   ok("R1.57 W1 fail: a person without agent/payment-rail:connect (a case officer) is refused (403)", acctO.status === 403, acctO.status);
 
   // ---------------------------------------------------------------------------------------------- W2: the pay link
@@ -110,7 +128,7 @@ try {
   const link2 = await api(TA, "POST", `/front-office/money/invoices/${INV2.id}/pay-link`), token2 = String(link2.body?.url ?? "").split("/money/pay/")[1] ?? "";
   const pub = await api(null, "GET", `/public/pay/${token}`);
   ok(`R1.57 W3${needs("p2a")}: the client's door, with no sign-in, answers the firm, the invoice number and the amount due, and creates nothing`, pub.status === 200 && pub.body?.invoice?.number === INV.number && pub.body?.invoice?.dueMinor === INV.dueMinor && !!pub.body?.firm?.name, pub.body);
-  ok(`R1.57 W3: the card is offered (the firm's account is ACTIVE with charges on)${needs("p2a", "p5")}${T5}`, pub.body?.card?.offered === true, pub.body?.card);
+  ok(`R1.57 W3: the card is offered (the firm's account is ACTIVE with charges on)${needs("p2a", "p5")}${TRAIL}`, pub.body?.card?.offered === true, pub.body?.card);
 
   // ------------------------------------------------------------------------------------------------- W8: the walls
   const other = await api(TB, "POST", `/front-office/money/invoices/${INV.id}/pay-link`), unknown = await api(null, "GET", `/public/pay/${A.replace(/-/g, "")}.${"A".repeat(43)}`);
@@ -142,7 +160,7 @@ try {
     await s.locator("[data-account], [data-terms-page]").first().waitFor({ timeout: 20_000 }).catch(() => undefined);
     await s.goto(`${BASE}/money/settings/getting-paid`); await s.waitForLoadState("networkidle").catch(() => undefined);
     await s.screenshot({ path: join(SHOTS, "w1-card-payments-1440.png"), fullPage: true });
-    ok(`R1.57 W1: Getting paid › Card payments says, in the concept's words, that clients can pay invoices by card${needs("s1", "p5")}${T5}`,
+    ok(`R1.57 W1: Getting paid › Card payments says, in the concept's words, that clients can pay invoices by card${needs("s1", "p5")}${TRAIL}`,
       (await s.getByText("Clients can pay invoices by card. Money goes to your own Stripe account.").count()) >= 1);
     await s.goto(`${BASE}/money/invoices/${INV2.id}`); await s.waitForLoadState("networkidle").catch(() => undefined);
     await s.screenshot({ path: join(SHOTS, "w2-invoice-pay-link-1440.png"), fullPage: true });
@@ -151,6 +169,7 @@ try {
 
     // The client's side: no sign-in, a phone first (375 px) and the desk (1440 px).
     const clientCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+    if (FAKE) await clientCtx.route(/stripe\.com|fake-rail\.example/, (r) => r.abort());   // the fake rail: no processor call, ever
     const c = await clientCtx.newPage();
     await c.goto(`${BASE}/money/pay/${token}`); await c.waitForLoadState("networkidle").catch(() => undefined);
     await c.screenshot({ path: join(SHOTS, "w3-pay-page-1440.png"), fullPage: true });
@@ -158,39 +177,56 @@ try {
     ok(`R1.57 W3${needs("p2a", "s2", "p5")}: the client's pay page shows the invoice number, the amount due and one "Pay … by card" button, no amount field`,
       (await c.getByText(INV.number).count()) >= 1 && (await payButton.count()) === 1 && (await c.getByRole("spinbutton").count()) + (await c.locator("input[name*=amount i]").count()) === 0);
     let paidOnStripe = false;
-    if (LIVE && (await payButton.count()) === 1) {
+    if ((LIVE || FAKE) && (await payButton.count()) === 1) {
       await payButton.click();
-      try { await payOnStripe(c, "4242 4242 4242 4242"); await c.waitForURL(/\/money\/pay\/.+\/done/, { timeout: 60_000 }); paidOnStripe = true; } catch (e) { console.log(`  note: Stripe's page: ${String(e).split("\n")[0]}`); }
-      await c.screenshot({ path: join(SHOTS, "w4-stripe-return-1440.png"), fullPage: true });
+      try { await (LIVE ? payOnStripe(c, "4242 4242 4242 4242") : payOnFake(c, "Pay (test card)")); await c.waitForURL((u) => u.pathname === `/money/pay/${token}/done`, { timeout: 60_000 }); paidOnStripe = true; } catch (e) { console.log(`  note: ${RAIL}: ${String(e).split("\n")[0]}`); }
+      await c.screenshot({ path: join(SHOTS, `w4-${LIVE ? "stripe" : "fake"}-return-1440.png`), fullPage: true });
     }
-    ok(`R1.57 W4${needs("p2a", "s2", "p5")}: the card pays on Stripe's hosted page (test mode, the firm's own account) and comes back to the return page${T5}`, paidOnStripe);
-    ok(`R1.57 W5${needs("s2", "p5")}: the return page says the payment is being confirmed until Stripe's event`, paidOnStripe && /being confirmed|payment received/i.test(await c.locator("main").innerText().catch(() => "")));
+    ok(`R1.57 W4${needsAll("p2a", "s2", "p5")}: the card pays on Stripe's hosted page (test mode, the firm's own account) and comes back to the return page${T5}`, LIVE && paidOnStripe);
+    if (FAKE) ok(`R1.57 W4 (fake rail)${needs("p2a", "s2")}: the card pays on ${RAIL} and comes back to the return page`, paidOnStripe);
+    ok(`R1.57 W5${needs("s2", "p5")}: the return page says the payment is being confirmed until the processor's event${TRAIL}`, paidOnStripe && /being confirmed|payment received/i.test(await c.locator("main").innerText().catch(() => "")));
     // Paid by the event, never by the redirect (AG-6-14 rule 5): wait for the event or the poll (part 2b), at most 90 s.
     const cardPay = () => sql(`select coalesce((select method || ':' || received_into || ':' || amount_minor from money_payment where firm_id = '${A}' and invoice_id = '${INV.id}' and method = 'CARD' limit 1), 'none')`);
     for (let i = 0; paidOnStripe && cardPay() === "none" && i < 45; i++) await new Promise((r) => setTimeout(r, 2000));
-    ok(`R1.57 W5${needs("p2b", "p5")}: paid by Stripe's event: one card payment for the full amount, received into OPERATING${T5}`, cardPay() === `CARD:OPERATING:${INV.dueMinor}`, cardPay());
-    ok(`R1.57 W5${needs("p2b", "p5")}: never trust (P-567): no trust entry for the client, and exactly one card payment and one receipt on the invoice${T5}`,
+    ok(`R1.57 W5${needs("p2b", "p5")}: paid by ${FAKE ? "the fake rail's signed event" : "Stripe's event"}: one card payment for the full amount, received into OPERATING${TRAIL}`, cardPay() === `CARD:OPERATING:${INV.dueMinor}`, cardPay());
+    ok(`R1.57 W5${needs("p2b", "p5")}: never trust (P-567): no trust entry for the client, and exactly one card payment and one receipt on the invoice${TRAIL}`,
       sql(`select count(*) from money_trust_entry where firm_id = '${A}'`) === "0" && sql(`select count(*) from money_payment where invoice_id = '${INV.id}' and method = 'CARD'`) === "1"
         && sql(`select count(*) from money_receipt r join money_payment p on p.firm_id = r.firm_id and p.id = r.payment_id where p.invoice_id = '${INV.id}'`) === "1");
     const TA2 = await signIn("sample-firm", emailA);   // the browser's sign-in as the same Owner replaced the API session
     const after = await api(TA2, "GET", `/front-office/money/invoices/${INV.id}/detail`);
-    ok(`R1.57 W5${needs("p2b", "p5")}: the invoice is Paid, nothing left due${T5}`, after.body?.invoice?.statusWord === "Paid" && after.body?.invoice?.dueMinor === 0, { status: after.body?.invoice?.statusWord, due: after.body?.invoice?.dueMinor });
+    ok(`R1.57 W5${needs("p2b", "p5")}: the invoice is Paid, nothing left due${TRAIL}`, after.body?.invoice?.statusWord === "Paid" && after.body?.invoice?.dueMinor === 0, { status: after.body?.invoice?.statusWord, due: after.body?.invoice?.dueMinor });
 
-    // W6: a declined card (Stripe's test card for a generic decline).
+    // W6: a declined card (Stripe's test card for a generic decline, or the fake page's "Decline (test card)").
+    // R1.57-j57b: the decline is read where FO-7c part 2b and FO-7s2 part 2 (#5084) put it: the door's `declined` (the
+    // processor's words), the invoice's trail (audit `payment.card_failed`), and the client's pay page, its `declined`
+    // state, [data-pay-declined] saying the reason and "Nothing was charged".
     let declined = false;
+    const failedLines = () => Number(sql(`select count(*) from audit_event where action = 'payment.card_failed' and entity_key = '${INV2.id}'`));
     await c.goto(`${BASE}/money/pay/${token2}`); await c.waitForLoadState("networkidle").catch(() => undefined);
     const pay2 = c.getByRole("button", { name: /by card/i });
-    if (LIVE && (await pay2.count()) === 1) {
+    if ((LIVE || FAKE) && (await pay2.count()) === 1) {
       await pay2.click();
-      try { await payOnStripe(c, "4000 0000 0000 0002"); await c.getByText(/declined/i).first().waitFor({ timeout: 30_000 }); declined = true; } catch (e) { console.log(`  note: Stripe's page: ${String(e).split("\n")[0]}`); }
-      await c.screenshot({ path: join(SHOTS, "w6-declined-1440.png"), fullPage: true });
+      try {
+        if (LIVE) { await payOnStripe(c, "4000 0000 0000 0002"); await c.getByText(/declined/i).first().waitFor({ timeout: 30_000 }); }
+        else { await payOnFake(c, "Decline (test card)"); await c.waitForURL((u) => u.pathname === `/money/pay/${token2}`, { timeout: 30_000 }); }   // exact path, no regex built from the token
+        declined = true;
+      } catch (e) { console.log(`  note: ${RAIL}: ${String(e).split("\n")[0]}`); }
+      await c.screenshot({ path: join(SHOTS, `w6-${LIVE ? "stripe" : "fake"}-declined-1440.png`), fullPage: true });
     }
-    ok(`R1.57 W6${needs("s2", "p5")}: Stripe declines test card 4000 0000 0000 0002 on its page${T5}`, declined);
-    for (let i = 0; declined && Number(sql(`select count(*) from audit_event where action = 'payment.failed' and entity_key = '${INV2.id}'`)) === 0 && i < 45; i++) await new Promise((r) => setTimeout(r, 2000));
+    ok(`R1.57 W6${needs("s2", "p5")}: ${FAKE ? `the decline on ${RAIL} sends the client back to the pay page` : "Stripe declines test card 4000 0000 0000 0002 on its page"}${TRAIL}`, declined);
+    for (let i = 0; declined && failedLines() === 0 && i < 45; i++) await new Promise((r) => setTimeout(r, 2000));
     const inv2 = await api(TA2, "GET", `/front-office/money/invoices/${INV2.id}/detail`), pub2 = await api(null, "GET", `/public/pay/${token2}`);
-    ok(`R1.57 W6 fail${needs("s2", "p5")}: the declined card leaves the invoice unpaid (its amount due unchanged, no card payment)${T5}`, declined && inv2.body?.invoice?.dueMinor === INV2.dueMinor && sql(`select count(*) from money_payment where invoice_id = '${INV2.id}'`) === "0", inv2.body?.invoice?.dueMinor ?? inv2.status);
-    ok(`R1.57 W6${needs("p2b", "p5")}: the failed card's reason: the client's answer and the invoice's trail carry the reason Stripe gave${T5}`,
-      /declined/i.test(JSON.stringify(pub2.body?.lastFailure ?? "")) && Number(sql(`select count(*) from audit_event where action = 'payment.failed' and entity_key = '${INV2.id}'`)) === 1, pub2.body?.lastFailure ?? null);
+    ok(`R1.57 W6 fail${needs("s2", "p5")}: the declined card leaves the invoice unpaid (its amount due unchanged, no card payment)${TRAIL}`, declined && inv2.body?.invoice?.dueMinor === INV2.dueMinor && sql(`select count(*) from money_payment where invoice_id = '${INV2.id}'`) === "0", inv2.body?.invoice?.dueMinor ?? inv2.status);
+    const words = typeof pub2.body?.declined === "string" ? pub2.body.declined as string : "";
+    ok(`R1.57 W6${needs("p2b", "p5")}: the failed card's reason: the client's answer (\`declined\`) and the invoice's trail (one payment.card_failed) carry the processor's words${TRAIL}`,
+      declined && words.length > 0 && failedLines() === 1, { declined: pub2.body?.declined ?? null, trail: failedLines() });
+    if (declined && !c.url().endsWith(`/money/pay/${token2}`)) { await c.goto(`${BASE}/money/pay/${token2}`); }   // Stripe keeps the client on its page
+    await c.locator("[data-pay-declined]").waitFor({ timeout: 15_000 }).catch(() => undefined);
+    const why = (await c.locator("[data-pay-declined]").allInnerTexts().catch(() => [])).join(" ");
+    await c.screenshot({ path: join(SHOTS, "w6-pay-page-declined-1440.png"), fullPage: true });
+    ok(`R1.57 W6${needs("s2", "p2b", "p5")}: the client's pay page shows its declined state: the processor's reason and "Nothing was charged", the card still offered${TRAIL}`,
+      declined && words.length > 0 && why.includes(words) && /Nothing was charged/.test(why)
+        && (await c.getByRole("button", { name: /by card/i }).count()) === 1, why.slice(0, 200));
     await clientCtx.close();
 
     // W9: by screens to R1.58's first step: Money › Payments shows the card payment as operating.
@@ -201,7 +237,7 @@ try {
     await d.goto(`${BASE}/money/payments`); await d.waitForLoadState("networkidle").catch(() => undefined);
     await d.screenshot({ path: join(SHOTS, "w9-money-payments-1440.png"), fullPage: true });
     const rows = (await d.locator("[data-payment-row]").allInnerTexts().catch(() => [])).join(" | ");
-    ok(`R1.57 W9${needs("s3a", "p2b", "p5")}: the walk ends at R1.58's first step: Money › Payments lists the card payment (operating is proven in W5's data)${T5}`, /card/i.test(rows) && rows.includes(cad(INV.dueMinor)), rows.slice(0, 200));
+    ok(`R1.57 W9${needs("s3a", "p2b", "p5")}: the walk ends at R1.58's first step: Money › Payments lists the card payment (operating is proven in W5's data)${TRAIL}`, /card/i.test(rows) && rows.includes(cad(INV.dueMinor)), rows.slice(0, 200));
     await deskCtx.close();
   } finally { await browser.close(); }
 } finally {
