@@ -90,10 +90,13 @@ export class LocalSignIn implements SignInPort {
   readonly via = "local" as const;
   private readonly used = new Map<string, number>();   // username → the last step accepted
   private readonly enrolled = new Set<string>();
-  constructor(private readonly key: Buffer, private readonly now: () => number) {}
+  /** `setByCallback` (PF-4bs part 4): the password a person set at the set-password callback on the stand-in, if any
+   *  (provider.ts LocalIdentityAdmin.passwordOf); the Sample password keeps working beside it. */
+  constructor(private readonly key: Buffer, private readonly now: () => number, private readonly setByCallback: (email: string) => string | undefined = () => undefined) {}
   secretOf(staffId: string) { return createHmac("sha256", this.key).update(`pf4bs totp ${staffId}`).digest().subarray(0, 20); }
-  async password(_email: string, password: string, person: Person | null): Promise<PasswordAnswer> {
-    if (!sameText(password, LOCAL_SAMPLE_PASSWORD) || !person) return { ok: false };
+  async password(email: string, password: string, person: Person | null): Promise<PasswordAnswer> {
+    const own = this.setByCallback(email);
+    if (!(sameText(password, LOCAL_SAMPLE_PASSWORD) || (own !== undefined && sameText(password, own))) || !person) return { ok: false };
     const step: Step = this.enrolled.has(person.staffId) ? "code" : "set-up";
     return { ok: true, step, session: randomBytes(24).toString("base64url"), username: person.staffId, ...(step === "set-up" ? { key: base32(this.secretOf(person.staffId)) } : {}) };
   }

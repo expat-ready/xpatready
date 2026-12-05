@@ -462,6 +462,12 @@ async function deadlines(c: Ctx) {
     ok("CS-W3 part 4 pass (at-risk list): each firm's At-risk list answers with the walls on and shows its own case (features/case-at-risk)",
       atA.status === 200 && atB.status === 200 && text(atA).includes(c.k1.id) && text(atB).includes(c.k2.id), { atA: atA.status, atB: atB.status, a: text(atA).slice(0, 200) });
     ok("CS-W3 part 4 fail (at-risk list): neither firm's list shows the other firm's case", !text(atA).includes(c.k2.id) && !text(atB).includes(c.k1.id));
+    // PF-121 part 2 (merged from main): one case's marks, a request route in the same file, so it is on PROVEN too.
+    const oneA = await staff(tA, "GET", `/runtime/cases/${c.k1.id}/at-risk`), oneB = await staff(tB, "GET", `/runtime/cases/${c.k2.id}/at-risk`);
+    ok("CS-W3 part 4 pass (one case's marks): each firm reads its own case's mark, with the walls on (features/case-at-risk, PF-121 part 2)",
+      oneA.status === 200 && oneB.status === 200 && text(oneA).includes(lA) && text(oneB).includes(lB) && (oneA.body as { atRisk?: boolean })?.atRisk === true, { a: oneA.status, b: oneB.status, body: text(oneA).slice(0, 200) });
+    const crossA = await staff(tA, "GET", `/runtime/cases/${c.k2.id}/at-risk`), crossB = await staff(tB, "GET", `/runtime/cases/${c.k1.id}/at-risk`);
+    ok("CS-W3 part 4 fail (one case's marks): the other firm's case is the one 404 and shows no mark", crossA.status === 404 && crossB.status === 404 && !text(crossA).includes(lB) && !text(crossB).includes(lA), { a: crossA.status, b: crossB.status });
     const again = await asJob("case_deadlines.at_risk_sweep", () => new AtRiskMarks({ db, jobs: jobs as never, clock: clock as never }).sweep());
     ok("CS-W3 part 4 fail (at-risk sweep): a second sweep, run through asJob as PlatformJobs runs it (no use is named after its queue, so only the listing is on the bypass), marks nothing again (one mark per step, never a second firm's)", again === 0 && sql(`select count(*) from case_at_risk where milestone_id in ('${lA}', '${lB}')`) === "2", { again });
   } finally { await db.$disconnect(); await pool.end(); }
