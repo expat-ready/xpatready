@@ -32,7 +32,7 @@ const PLATFORM_SECTIONS: Section[] = [
 ];
 // A page whose screen PR has merged replaces its placeholder: its own marker instead of the "Coming soon" words, and its
 // heading starts with the label (R1.113, PF-113 part 2: the heading also carries the ON/OFF pill).
-const BUILT: Record<string, string> = { "/system/maintenance": "[data-mm-main]" };
+const BUILT: Record<string, string> = { "/system/maintenance": "[data-mm-main]", "/system/security": "[data-security-page]" };   // R1.115: PF-115 part 2
 const COMING_SOON = "Coming soon. This page is not built yet.";
 const NOT_YOURS = "Your roles do not include the permission this page needs.";
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4440), process.argv[3] ?? "xr_studio_conroutes"];
@@ -107,7 +107,7 @@ try {
     if (await p.locator(BUILT[path ?? ""] ?? `[data-coming-soon="${path}"]`).first().waitFor({ timeout: 10_000 }).then(() => true, () => false)) opened++;
   }
   ok("C3 pass: every visible Platform entry opens its placeholder (a built page: its own page)", opened === menu.length && menu.length > 0, { opened, menu });
-  await p.goto(`${BASE}/system/security`); await p.locator("[data-coming-soon]").waitFor({ timeout: 10_000 }).catch(() => {});
+  await p.goto(`${BASE}/system/integrations`); await p.locator("[data-coming-soon]").waitFor({ timeout: 10_000 }).catch(() => {});
   const v = (await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations;
   ok("C4 pass: axe-core WCAG 2.2 A/AA finds nothing on a placeholder at 1440 px", v.length === 0, v.map((x) => x.id));
   await cOwner.close();

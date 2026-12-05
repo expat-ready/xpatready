@@ -131,7 +131,10 @@ try {
   ok("FO-7s5 K: Send statement opens by the keyboard (Tab, Enter), starting on its first field", await focused(pb.locator('[data-period="EVERYTHING"]')));
   await pb.keyboard.press("Escape");
   await pb.locator("[data-statement-panel]").waitFor({ state: "detached", timeout: 10_000 });
-  ok("FO-7s5 K: Escape closes the panel and focus returns to \"Send statement…\"", await focused(open));
+  // Radix's FocusScope (1.1.12) gives focus back in a setTimeout after the panel unmounts, so the panel can be gone a tick
+  // before focus is back: wait for focus to land (5 s), never read it the moment the panel detaches (batch 5035, run 47464236135).
+  const backOnOpener = await pb.waitForFunction(() => document.activeElement?.hasAttribute("data-send-statement") ?? false, undefined, { timeout: 5_000 }).then(() => true, () => false);
+  ok("FO-7s5 K: Escape closes the panel and focus returns to \"Send statement…\"", backOnOpener && await focused(open));
 
   // ---------------------------------------------------------------------------------------------- data: trust on (API, Sample)
   const yes = await api(TOWNER, "PUT", `${M}/trust/answer`, { answer: "YES" });
