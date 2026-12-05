@@ -97,8 +97,8 @@ try {
     keyOf: (t, id) => `uploads/${t.personId}/${id}`,
     onComplete: async (_tx, f) => { if (f.target.personId === P_FAILS && !healed.has(P_FAILS)) throw new Error("door internals: /home/secret/path tx failed"); completed.push(f.id); },
   });
-  ok("setup: the feature registers the route, the registry and the rail; the hourly cleanup is on PF-14's runner (UTC)",
-    feature.controllers.length === 1 && jobCalls.includes(`handle:${UPLOAD_CLEANUP_QUEUE}`) && jobCalls.includes(`recurring:${UPLOAD_CLEANUP_QUEUE}:17 * * * *:UTC`), jobCalls);
+  ok("setup: the feature registers the route (and part 6's state route, PF-F3), the registry and the rail; the hourly cleanup is on PF-14's runner (UTC)",
+    feature.controllers.some((c) => c.name === "UploadsController") && feature.controllers.length === 2 && jobCalls.includes(`handle:${UPLOAD_CLEANUP_QUEUE}`) && jobCalls.includes(`recurring:${UPLOAD_CLEANUP_QUEUE}:17 * * * *:UTC`), jobCalls);
   let taken = false; try { doors.register("STAFF", { allowedKinds: ["pdf"], authorize: async () => null, keyOf: () => "x" }); } catch (e) { taken = e instanceof UploadDoorTaken; }
   ok("setup fail: a door registers once (a second registration is refused)", taken);
 

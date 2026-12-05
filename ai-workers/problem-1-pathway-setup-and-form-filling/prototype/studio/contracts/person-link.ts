@@ -100,3 +100,8 @@ export type PeoplePrivacy = { case_id: string; principal: string; people: Person
 export type LinkOpened = { state: "live"; email_masked: string; accepted: boolean } | { state: "dead"; why: string };
 /** POST /api/link/code: the session (Bearer token for sessionStorage) and where it reaches. */
 export type LinkSession = { session: string; expires_at: string; case_id: string; subject_id: string; consent_needed: boolean };
+
+/** CS-D1 part 3 (R1.64): GET /api/link/documents, the person's own checklist lines through their own link (case-checklist.ts
+ *  forLink; link-page.tsx). `takes_file`: the line offers an upload now; a file's `words` are the client's scan words. */
+export type LinkDocumentLine = { id: string; label: string; state_words: string; version: number; takes_file: boolean; members: { key: string; name: string }[]; files: { id: string; file_name: string; words: string; removed: boolean }[] };
+export type LinkDocuments = { lines: LinkDocumentLine[] };
