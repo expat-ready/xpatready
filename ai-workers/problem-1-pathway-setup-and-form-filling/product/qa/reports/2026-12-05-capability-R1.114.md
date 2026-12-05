@@ -10,7 +10,7 @@ The on-merge walk of this PR (title names R1.114, it adds `tests/journeys/j_114.
 from its comment.
 
 ## The walk (new journey `studio/tests/journeys/j_114.ts`, by screens, real clock)
-j_114 **15/15** on the first copy (`2026-12-05-capability-R1.114/j114-run1.txt`), second copy: see run 2 below.
+j_114 **15/15 twice** on two fresh copies (`2026-12-05-capability-R1.114/j114-run1.txt`, `j114-run2.txt`).
 
 | Step | Clause | Result |
 |---|---|---|
