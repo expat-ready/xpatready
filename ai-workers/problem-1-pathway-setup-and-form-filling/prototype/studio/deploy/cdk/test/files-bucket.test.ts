@@ -168,6 +168,34 @@ test("PF-F1c gap 4 fail: the task role on every key, deleting, another bucket, t
   assert.ok(bypassFindings(extra).some((l) => l.includes("allows s3:DeleteObject, not on the allow list")));
 });
 
+test("PF-F3 follow-up (GuardDuty) pass: the task role reads object tags (s3:GetObjectTagging) on the documents bucket's firm keys only, in both homes, and the guards find nothing", () => {
+  for (const h of homes) {
+    const t = h.template, docs = dataBuckets(t).find(([id]) => id.startsWith("DocumentsBucket"))![0];
+    const tagging = taskStatements(t).filter((st) => JSON.stringify(st.Action).includes("\"s3:GetObjectTagging\""));
+    assert.equal(tagging.length, 1, h.name);
+    assert.deepEqual([...(tagging[0]!.Action as string[])].sort(), ["s3:GetObject", "s3:GetObjectTagging", "s3:PutObject"], h.name);
+    assert.deepEqual(tagging[0]!.Resource, { "Fn::Join": ["", [{ "Fn::GetAtt": [docs, "Arn"] }, "/*/*"]] }, h.name);
+    assert.deepEqual(filesTaskFindings(t), [], h.name);
+  }
+  assert.deepEqual(bypassFindings(all).filter((l) => /Tagging/.test(l)), []);
+});
+
+test("PF-F3 follow-up (GuardDuty) fail: tag writing (PutObjectTagging), tag reading on another bucket or every key, or the tag read gone, is caught", () => {
+  const t0 = homes[0].template;
+  const exportsId = dataBuckets(t0).find(([id]) => id.startsWith("ExportsBucket"))![0];
+  const objects = (t: Template) => taskStatements(t).find((st) => JSON.stringify(st.Action).includes("s3:GetObject"))!;
+  const cases: [string, (t: Template) => void][] = [
+    ["PutObjectTagging added", (t) => { objects(t).Action = [...(objects(t).Action as string[]), "s3:PutObjectTagging"]; }],
+    ["GetObjectTagging on the exports bucket", (t) => { taskStatements(t).push({ Action: "s3:GetObjectTagging", Effect: "Allow", Resource: { "Fn::Join": ["", [{ "Fn::GetAtt": [exportsId, "Arn"] }, "/*/*"]] } }); }],
+    ["GetObjectTagging on every key", (t) => { taskStatements(t).push({ Action: "s3:GetObjectTagging", Effect: "Allow", Resource: "*" }); }],
+    ["GetObjectVersionTagging added", (t) => { objects(t).Action = [...(objects(t).Action as string[]), "s3:GetObjectVersionTagging"]; }],
+    ["the tag read gone", (t) => { objects(t).Action = (objects(t).Action as string[]).filter((a) => a !== "s3:GetObjectTagging"); }],
+  ];
+  for (const [name, edit] of cases) { const t = clone(t0); edit(t); assert.ok(filesTaskFindings(t).length > 0, `${name}: ${filesTaskFindings(t).join("; ")}`); }
+  const write = swap(homes[0].name, (t) => { taskStatements(t).push({ Action: "s3:PutObjectTagging", Effect: "Allow", Resource: { "Fn::Join": ["", [{ "Fn::GetAtt": [exportsId, "Arn"] }, "/*/*"]] } }); });
+  assert.ok(bypassFindings(write).some((l) => l.includes("allows s3:PutObjectTagging, not on the allow list")), bypassFindings(write).join("; "));
+});
+
 test("PF-F1c fail (review M1): the files grants on another task role (the migration's), as an inline policy on the service's role, as s3:* or kms:*, or in a second policy, are caught; actions sorted (cdk.json's minimizePolicies) are not a finding (review m2)", () => {
   const t0 = homes[0].template;
   const exportsId = dataBuckets(t0).find(([id]) => id.startsWith("ExportsBucket"))![0];
