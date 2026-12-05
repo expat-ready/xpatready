@@ -19,16 +19,20 @@ import type { JobPort } from "../../../../../ports/jobs.ts";
 import type { MailPort } from "../../../../../ports/mail.ts";
 import { asBypass, firmScope, touchEachFirm, withFirm } from "../../firm-scope.ts";
 import { SYSTEM_REPLY_TO } from "../../identity/session/mail.ts";
+import { currentAlerts } from "../../observability/alerts.ts";
 import { logPort } from "../../observability/log.ts";
 import { TIME_ZONE, readSetting } from "../../settings.ts";
 import { dateWords } from "../exit-notices.ts";
-import { CANCEL_SET_ACTION } from "./actions.ts";
+import { CANCEL_SET_ACTION, CANCEL_UNDONE_ACTION } from "./actions.ts";
 import { BILLING_EMAILS_SWEEP } from "./billing-emails.bypass.ts";
 import { BILLING_EMAIL, BILLING_EMAIL_VERSION, billingEmailWords, type BillingEmailFacts, type BillingEmailKey } from "./words.ts";
 
 type Tx = Prisma.TransactionClient;
 export const BILLING_EMAILS_QUEUE = "platform.billing.emails", BILLING_EMAILS_CRON = "*/5 * * * *";
 export const EMAIL_SENT_ACTION = "platform.billing.email_sent";
+/** Break M1, m1, m2: a line no longer true when its turn comes (a cancel undone, a booking withdrawn) is closed unsent. */
+export const EMAIL_NOT_SENT_ACTION = "platform.billing.email_not_sent";
+const CLOSED = [EMAIL_SENT_ACTION, EMAIL_NOT_SENT_ACTION];
 export const SEND_WINDOW_DAYS = 7;
 const ACTOR = "system:platform.billing.emails";
 /** The audit lines that send an email (the action, and for plan.change.applied only a person's own move: a trial switch). */
@@ -36,7 +40,7 @@ export const SOURCE_ACTIONS = ["platform.plan.changed", "plan.change.applied", "
 export const sentKey = (lineId: string) => `billing-email:${lineId.toLowerCase()}`;
 
 export type BillingEmailDeps = { db: PrismaClient; mail: MailPort | null; audit: AuditPort<Tx>; now: () => Date; appUrl: string };
-type Line = { id: string; action: string; actor: string; at: Date; detail: unknown };
+type Line = { id: string; action: string; actor: string; at: Date; detail: unknown; entityKey: string | null };
 type Recipient = { email: string; staffId: string | null };
 const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const str = (v: unknown) => (typeof v === "string" && v ? v : null);
@@ -75,18 +79,19 @@ export class BillingEmails {
   /** The firm's source lines in the window with no email_sent line yet, oldest first. */
   private async pending(c: Tx | PrismaClient, firmId: string): Promise<Line[]> {
     const since = new Date(this.d.now().getTime() - SEND_WINDOW_DAYS * 86_400_000);
-    const lines = await c.auditEvent.findMany({ where: { firmId, action: { in: [...SOURCE_ACTIONS] }, at: { gte: since } }, select: { id: true, action: true, actor: true, at: true, detail: true }, orderBy: { at: "asc" } });
+    const lines = await c.auditEvent.findMany({ where: { firmId, action: { in: [...SOURCE_ACTIONS] }, at: { gte: since } }, select: { id: true, action: true, actor: true, at: true, detail: true, entityKey: true }, orderBy: { at: "asc" } });
     const want = lines.filter((l) => emailOf(l));
     if (!want.length) return [];
     // An email_sent line is written after its source line, so it is in the window too (review Important 2: the (firm_id, at) index).
-    const done = new Set((await c.auditEvent.findMany({ where: { firmId, at: { gte: since }, action: EMAIL_SENT_ACTION, entityKey: { in: want.map((l) => sentKey(l.id)) } }, select: { entityKey: true } })).map((x) => x.entityKey));
+    const done = new Set((await c.auditEvent.findMany({ where: { firmId, at: { gte: since }, action: { in: CLOSED }, entityKey: { in: want.map((l) => sentKey(l.id)) } }, select: { entityKey: true } })).map((x) => x.entityKey));
     return want.filter((l) => !done.has(sentKey(l.id)));
   }
 
   /** One line: its words, each recipient's send, then its email_sent line (once, under the firm's lock). */
   private async sendLine(firmId: string, l: Line): Promise<boolean> {
     const key = emailOf(l)!, mail = this.d.mail!;
-    const read = await this.d.db.$transaction(async (tx) => ({ facts: await this.facts(tx, firmId, l), to: await this.recipients(tx, firmId) }));
+    const read = await this.d.db.$transaction(async (tx) => ({ stale: await this.stale(tx, firmId, l), facts: await this.facts(tx, firmId, l), to: await this.recipients(tx, firmId) }));
+    if (read.stale) { await this.close(firmId, l, key, read.stale); return false; }
     const { subject, text } = billingEmailWords(key, read.facts, `${this.d.appUrl}/settings/billing`);
     let refused = 0, retry = 0;
     for (const r of read.to) {
@@ -102,12 +107,42 @@ export class BillingEmails {
     if (retry) throw new Error(`billing email ${key}: ${retry} send(s) failed; the next run sends to them`);
     return this.d.db.$transaction(async (tx) => {
       await tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${`billing-email:${firmId}`}))`;
-      if (await tx.auditEvent.count({ where: { firmId, action: EMAIL_SENT_ACTION, entityKey: sentKey(l.id) } })) return false;
+      if (await tx.auditEvent.count({ where: { firmId, action: { in: CLOSED }, entityKey: sentKey(l.id) } })) return false;
       await this.d.audit.record(tx, { firmId, actor: ACTOR, action: EMAIL_SENT_ACTION, entity: "platform_subscription", entityKey: sentKey(l.id),   // an area entity (AREA_ENTITY); the key names the source line
         summary: `The billing email "${subject}" was sent to ${read.to.length - refused} recipient(s)${refused ? `; ${refused} refused it (a suppressed or withdrawn address)` : ""}.`,
         detail: { email: key, version: BILLING_EMAIL_VERSION, source: l.action, recipients: read.to.length, refused },
         before: null, after: { email: key, sent: read.to.length - refused, refused } });
       return true;
+    });
+  }
+
+  /** Why a line is no longer true (break M1, m1, m2), or null: a cancel line that is not the subscription's newest cancel
+   *  line (undone, or set again: only the newest is sent); a booking withdrawn; a period change withdrawn. By the chain's
+   *  seq (sealed at commit), not `at`. */
+  private async stale(tx: Tx, firmId: string, l: Line): Promise<string | null> {
+    const detail = obj(l.detail);
+    const withdrawn = async (bookingId: string | null) => !!bookingId && !!(await tx.platformSubscriptionChange.findFirst({ where: firmScope(firmId, { id: bookingId, withdrawnAt: { not: null } }), select: { id: true } }));
+    if (l.action === CANCEL_SET_ACTION) {
+      const newest = (await tx.$queryRaw<{ id: string }[]>`select id::text from audit_event where firm_id = ${firmId}::uuid and entity_key = ${l.entityKey} and action in (${CANCEL_SET_ACTION}, ${CANCEL_UNDONE_ACTION}) order by seq desc nulls first, at desc limit 1`)[0];
+      return newest && newest.id !== l.id ? "the cancel was undone or set again since" : null;
+    }
+    if (l.action === "plan.change.booked") return (await withdrawn(l.entityKey)) ? "the booked move was withdrawn" : null;
+    if (l.action === "platform.plan.period_booked") {
+      if (await withdrawn(str(detail.bookingId))) return "the booked move was withdrawn";
+      const later = await tx.$queryRaw<{ n: number }[]>`select count(*)::int as n from audit_event w where w.firm_id = ${firmId}::uuid and w.entity_key = ${l.entityKey} and w.action = 'platform.plan.period_withdrawn'
+        and w.seq > (select s.seq from audit_event s where s.id = ${l.id}::uuid)`;
+      return (later[0]?.n ?? 0) > 0 ? "the change of billing period was withdrawn" : null;
+    }
+    return null;
+  }
+
+  /** Closes a line that is no longer true, unsent: one email_not_sent line, so no run sends it later. */
+  private async close(firmId: string, l: Line, key: BillingEmailKey, why: string) {
+    await this.d.db.$transaction(async (tx) => {
+      await tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${`billing-email:${firmId}`}))`;
+      if (await tx.auditEvent.count({ where: { firmId, action: { in: CLOSED }, entityKey: sentKey(l.id) } })) return;
+      await this.d.audit.record(tx, { firmId, actor: ACTOR, action: EMAIL_NOT_SENT_ACTION, entity: "platform_subscription", entityKey: sentKey(l.id),
+        summary: `The billing email for "${l.action}" was not sent: ${why}.`, detail: { email: key, source: l.action, reason: why } });
     });
   }
 
@@ -131,7 +166,7 @@ export class BillingEmails {
         const to = str(detail.toPlan), from = str(detail.fromPlan);
         return { ...base, plan: (await nameOf(to)) ?? base.plan, effectiveDate: day(detail.effectiveAt), featuresLost: to && from ? await this.lower(tx, from, to) : null };
       }
-      case "platform.plan.period_booked": return { ...base, period: "month", effectiveDate: day(detail.effectiveAt) };
+      case "platform.plan.period_booked": return { ...base, plan: (await nameOf(str(detail.toPlan))) ?? base.plan, period: "month", effectiveDate: day(detail.effectiveAt) };   // break M2: a move to another plan names it
       default: return { ...base, effectiveDate: day(detail.cancelAt) };   // the cancel: use runs to the period's end
     }
   }
@@ -169,7 +204,7 @@ export class BillingEmails {
       // (firm_id, at) index within the window only; the trail itself is never scanned.
       const rows = await this.d.db.$queryRaw<{ firm_id: string }[]>`select f.id::text as firm_id from platform_firm f where exists (select 1 from audit_event a where a.firm_id = f.id and a.at >= ${since}
         and a.action in (${SOURCE_ACTIONS[0]}, ${SOURCE_ACTIONS[1]}, ${SOURCE_ACTIONS[2]}, ${SOURCE_ACTIONS[3]}, ${SOURCE_ACTIONS[4]})
-        and not exists (select 1 from audit_event m where m.firm_id = f.id and m.at >= ${since} and m.action = ${EMAIL_SENT_ACTION} and m.entity_key = 'billing-email:' || a.id::text)) order by 1`;
+        and not exists (select 1 from audit_event m where m.firm_id = f.id and m.at >= ${since} and m.action in (${EMAIL_SENT_ACTION}, ${EMAIL_NOT_SENT_ACTION}) and m.entity_key = 'billing-email:' || a.id::text)) order by 1`;
       const { failed: lost } = await touchEachFirm(this.d.db, rows.map((r) => r.firm_id));
       return { firms: rows.map((r) => r.firm_id).filter((f) => !lost.has(f.toLowerCase())), unrecorded: lost.size };
     });
@@ -177,6 +212,8 @@ export class BillingEmails {
     for (const f of firms) {
       try { const r = await withFirm(f, () => this.sendFor(f)); emailed += r.emailed; if (r.waiting) failed++; } catch (e) { failed++; logPort.error("billing_email_sweep_failed", e, { firmId: f }); }
     }
+    // Break m6: a firm whose emails keep failing is not dropped silently: one alert (repeats held back by the alert port).
+    if (failed) await currentAlerts().raise("job_stuck", { rule: "R1.91-3.billing-emails", queue: BILLING_EMAILS_QUEUE }).catch(() => undefined);
     return { emailed, failed };
   }
 

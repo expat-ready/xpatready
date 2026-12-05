@@ -219,8 +219,10 @@ export class PlanChanges {
       }
     }
     const period = p.price?.interval ?? p.cur.interval, when = (b?.effectiveAt ?? p.cur.periodEnd?.toISOString()) ?? null;
-    if (!b) await this.d.audit.record(tx, { firmId: s.firmId, actor, action: "platform.plan.period_booked", entity: "platform_subscription", entityKey: p.sub.id,
-      summary: `The billing period changes to ${words(period)} at the renewal on ${when?.slice(0, 10) ?? "the next renewal"}; no refund.`, detail: { effectiveAt: when }, before: { period: p.cur.interval, bookedPeriod: null }, after: { period: p.cur.interval, bookedPeriod: period } });
+    // R1.91-3 (break M2, SA-4-91): yearly → monthly on another plan leaves the period line too (the booking's own line has
+    // no period), naming the booking, so the yearly to monthly notice goes out and a withdrawn booking stops it.
+    if (!b || (p.cur.interval === "year" && period === "month")) await this.d.audit.record(tx, { firmId: s.firmId, actor, action: "platform.plan.period_booked", entity: "platform_subscription", entityKey: p.sub.id,
+      summary: `The billing period changes to ${words(period)} at the renewal on ${when?.slice(0, 10) ?? "the next renewal"}; no refund.`, detail: { effectiveAt: when, ...(b ? { bookingId: b.id, toPlan: p.to.code } : {}) }, before: { period: p.cur.interval, bookedPeriod: null }, after: { period: p.cur.interval, bookedPeriod: period } });
     return { kind: p.kind, plan: p.to.code, period, effectiveAt: when, chargedNow: false, chargedCents: 0 };
   }
 

@@ -79,7 +79,7 @@ const { PLAN_CHANGES, PlanChangeController } = await import("../api/src/platform
 const { BILLING_PORTS, BillingController, PlatformBillingAccount } = await import("../api/src/platform/billing/routes.ts");
 const { BillingEvents } = await import("../api/src/platform/billing/webhook.ts");
 const { StripeBilling } = await import("../api/src/platform/billing/stripe.ts");
-const { BILLING_EMAILS_CRON, BILLING_EMAILS_QUEUE, BillingEmails, EMAIL_SENT_ACTION, SEND_WINDOW_DAYS } = await import("../api/src/platform/billing/emails/billing-emails.ts");
+const { BILLING_EMAILS_CRON, BILLING_EMAILS_QUEUE, BillingEmails, EMAIL_NOT_SENT_ACTION, EMAIL_SENT_ACTION, SEND_WINDOW_DAYS } = await import("../api/src/platform/billing/emails/billing-emails.ts");
 const { BILLING_EMAIL, BILLING_EMAIL_VERSION, billingEmailWords } = await import("../api/src/platform/billing/emails/words.ts");
 const { CANCEL_SET_ACTION, CANCEL_UNDONE_ACTION } = await import("../api/src/platform/billing/emails/actions.ts");
 const walls = await import("../api/src/platform/firm-scope.ts");
@@ -236,6 +236,24 @@ try {
     ok("R1.91-3 pass (yearly to monthly notice): yearly → monthly is booked for the anniversary → one notice each with the date and no refund", r.kind === "renewal" && got.length === 3 && got.every((m) => m.templateKey === BILLING_EMAIL.YEARLY_TO_MONTHLY && /from yearly to monthly billing on \d{1,2} \w{3} \d{4}/.test(m.text) && /no refund/.test(m.text)), { r, got: got.map((m) => m.text) });
   }
 
+  // ------------------------------------------------- yearly → monthly on another plan (break M2, SA-4-91)
+  {
+    await setSub("ACTIVE", 200, { priceId: "price_teamYear", interval: "year", unit: 100_000 }); const n = firmMail().length;
+    const r = await confirm("pf16e-lite", "month"), got = since(n);
+    const lower = got.filter((m) => m.templateKey === BILLING_EMAIL.LOWER_BOOKED), notice = got.filter((m) => m.templateKey === BILLING_EMAIL.YEARLY_TO_MONTHLY);
+    ok("R1.91-3 pass (break M2): yearly Team → monthly Lite sends the lower plan booked email and the yearly to monthly notice, each once to each, the notice naming Lite", r.kind === "renewal" && lower.length === 3 && notice.length === 3 && notice.every((m) => /from then it is Lite \(Sample\), billed monthly/.test(m.text)), { r, keys: got.map((m) => m.templateKey) });
+    // Break m2: a send fails for the Admin, the Owner withdraws, the retry sends nothing more and closes both lines unsent.
+    await setSub("ACTIVE", 200, { priceId: "price_teamYear", interval: "year", unit: 100_000 });
+    failFor = adminEmail; const n2 = firmMail().length;
+    await confirm("pf16e-lite", "month"); failFor = null;
+    const firstTry = since(n2).length;
+    await walls.withFirm(FIRM, () => changes.withdraw(owner)); await emails.sweep();
+    const closed = Number(sql(`select count(*) from audit_event where firm_id = '${FIRM}' and action = '${EMAIL_NOT_SENT_ACTION}' and detail->>'reason' = 'the booked move was withdrawn'`));
+    ok("R1.91-3 fail (break m2): after the Owner withdraws, the retry sends the Admin no \"booked\" email; both lines are closed unsent", firstTry === 4 && since(n2).length === 4 && !since(n2).some((m) => m.to === adminEmail) && closed === 2, { firstTry, after: since(n2).length, closed });
+    await emails.sweep();
+    ok("R1.91-3 fail (closed once): a closed line is never tried again", since(n2).length === 4 && Number(sql(`select count(*) from audit_event where firm_id = '${FIRM}' and action = '${EMAIL_NOT_SENT_ACTION}'`)) === 2);
+  }
+
   // -------------------------------------------------------------- the cancel, from Stripe's portal (SA-4-31)
   {
     await setSub("ACTIVE", 15); await walls.withFirm(FIRM, () => changes.withdraw(owner)).catch(() => undefined);
@@ -256,7 +274,22 @@ try {
     ok("R1.91-3 pass/fail (undo): undoing the cancel leaves one undo line and sends no email", cancelLines() === `${CANCEL_SET_ACTION},${CANCEL_UNDONE_ACTION}` && firmMail().length === n + 3, cancelLines());
     billing.subs.set("sub_f1", snap(true)); await hooks.refresh(SUB, FIRM, "sub_f1"); await emails.sweep();
     ok("R1.91-3 pass (a new cancel): cancelling again is a new cancel → one more email each", cancelLines() === `${CANCEL_SET_ACTION},${CANCEL_UNDONE_ACTION},${CANCEL_SET_ACTION}` && firmMail().length === n + 6, { lines: cancelLines(), n: firmMail().length - n });
-    billing.subs.set("sub_f1", snap(false));
+    // Break M1: set then undone before the sweep → no "cancelled" email; the line closes unsent.
+    billing.subs.set("sub_f1", snap(false)); await hooks.refresh(SUB, FIRM, "sub_f1"); await emails.sweep();
+    const n2 = firmMail().length;
+    billing.subs.set("sub_f1", snap(true)); await hooks.refresh(SUB, FIRM, "sub_f1");
+    billing.subs.set("sub_f1", snap(false)); await hooks.refresh(SUB, FIRM, "sub_f1");
+    await emails.sweep();
+    const notSent = Number(sql(`select count(*) from audit_event where firm_id = '${FIRM}' and action = '${EMAIL_NOT_SENT_ACTION}' and detail->>'reason' like 'the cancel was undone%'`));
+    ok("R1.91-3 fail (break M1): a cancel undone before the sweep sends no cancellation email; its line is closed unsent", firmMail().length === n2 && notSent === 1, { n: firmMail().length - n2, notSent });
+    // Break m1: set, undone, set again before one sweep → one email each (the newest cancel only).
+    billing.subs.set("sub_f1", snap(true)); await hooks.refresh(SUB, FIRM, "sub_f1");
+    billing.subs.set("sub_f1", snap(false)); await hooks.refresh(SUB, FIRM, "sub_f1");
+    billing.subs.set("sub_f1", snap(true)); await hooks.refresh(SUB, FIRM, "sub_f1");
+    await emails.sweep();
+    ok("R1.91-3 pass/fail (break m1): set, undone and set again before one sweep → one cancellation email each, not two", since(n2).length === 3 && since(n2).every((m) => m.templateKey === BILLING_EMAIL.CANCEL_CONFIRMED), since(n2).length);
+    ok("R1.91-3 pass (m5 words): the emails say the firm's Owner withdraws or undoes (an Admin cannot)", since(n2).every((m) => /Your firm's Owner can undo the cancel/.test(m.text)));
+    billing.subs.set("sub_f1", snap(false)); await hooks.refresh(SUB, FIRM, "sub_f1");
   }
 
   // ----------------------------------------------------------------- a failed send, a refused address, the window
@@ -324,7 +357,8 @@ try {
 } finally {
   await app?.close().catch(() => undefined);
   await db.$disconnect();
-  try { execFileSync(bin("dropdb"), [...PG, "--if-exists", DB]); } catch { /* the database is left for a look */ }
+  if (!process.env.KEEP_DB) try { execFileSync(bin("dropdb"), [...PG, "--if-exists", "--force", DB]); }   // break m7: --force, a pool may still hold a connection
+   catch { /* the database is left for a look */ }
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

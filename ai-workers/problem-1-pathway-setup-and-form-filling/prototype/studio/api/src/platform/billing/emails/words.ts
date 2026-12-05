@@ -51,15 +51,15 @@ export function billingEmailWords(key: BillingEmailKey, f: BillingEmailFacts, bi
     case BILLING_EMAIL.LOWER_BOOKED: {
       const on = f.effectiveDate ?? "your next renewal";
       const lost = f.featuresLost?.length ? `\n\nOn ${f.plan} your firm will have:\n${f.featuresLost.map((l) => `- ${l}`).join("\n")}` : "";
-      return { subject: `Your move to ${f.plan} is booked for ${on}`, text: `${f.firmName}'s move to ${f.plan} is booked. It starts on ${on}, at your renewal; until then you keep your current plan, and there is no refund for the current period.${lost}\n\nYou can withdraw the move on your billing page before that date. ${where}${sign}` };
+      return { subject: `Your move to ${f.plan} is booked for ${on}`, text: `${f.firmName}'s move to ${f.plan} is booked. It starts on ${on}, at your renewal; until then you keep your current plan, and there is no refund for the current period.${lost}\n\nYour firm's Owner can withdraw the move on the billing page before that date. ${where}${sign}` };
     }
     case BILLING_EMAIL.YEARLY_TO_MONTHLY: {
       const on = f.effectiveDate ?? "your next renewal";
-      return { subject: `Your ExpatReady billing changes to monthly on ${on}`, text: `${f.firmName}'s ExpatReady subscription to ${f.plan} changes from yearly to monthly billing on ${on}, at the end of the year you have paid for. There is no refund for the current year.\n\nYou can withdraw the change on your billing page before that date. ${where}${sign}` };
+      return { subject: `Your ExpatReady billing changes to monthly on ${on}`, text: `${f.firmName}'s ExpatReady subscription changes from yearly to monthly billing on ${on}, at the end of the year you have paid for; from then it is ${f.plan}, billed monthly. There is no refund for the current year.\n\nYour firm's Owner can withdraw the change on the billing page before that date. ${where}${sign}` };
     }
     case BILLING_EMAIL.CANCEL_CONFIRMED: {
       const on = f.effectiveDate ?? "the end of the current billing period";
-      return { subject: `Your ExpatReady subscription is cancelled from ${on}`, text: `${f.firmName}'s ExpatReady subscription to ${f.plan} is cancelled. Your firm keeps full use until ${on}; nothing more is charged after that, and there is no refund for the current period.\n\nChanged your mind? Undo the cancel before that date: on your billing page, choose Manage plan and billing. ${where}${sign}` };
+      return { subject: `Your ExpatReady subscription is cancelled from ${on}`, text: `${f.firmName}'s ExpatReady subscription to ${f.plan} is cancelled. Your firm keeps full use until ${on}; nothing more is charged after that, and there is no refund for the current period.\n\nChanged your mind? Your firm's Owner can undo the cancel before that date: on the billing page, choose Manage plan and billing. ${where}${sign}` };
     }
   }
 }
