@@ -158,3 +158,44 @@ compiled a `.tsx` file without `--jsx` (TS6142). With TS6142 gone, the two TS700
 * I did not rerun the browser check. The rename does not change its behaviour, and the builder reports 33/33.
 
 Reviewer: Approve 68e2787f88eca2d45cbcfe62e0f1aba06d4df3d5
+
+## Round 2d (diff-only, keyboard budgets): `421f3a02..988740c0e4e7c7c453fcc972d7d27d2be092a969`
+
+The diff touches two test lines only. `check_pf6_staff_browser.ts:234-235` (DW8, Tab to "Invite people") and
+`check_pf6a_frame_browser.ts:200-201` (DW8, Tab to "Sign out") raise their Tab limit from 25 to 40 presses, each with a
+comment saying why.
+
+**0 Important, 0 Nit, 1 Pre-existing.**
+
+**1. Intent kept.** Both loops still start from a click in the side column. Each still passes only when the focused element's
+own text is the target ("Invite people", "Sign out"). Each still uses the keyboard alone: Enter then opens the panel on its
+email field, or signs the person out. The loops are still bounded, so a missing target still fails. 40 leaves about 5 spare
+presses over the 25 + 10 the PR added.
+
+Other Tab walks with tight limits (`git grep` over `tests/`), none likely to break the same way:
+* `check_pf6_staff_browser.ts:242`: 30 presses, but it starts from the focused "Invite people" button, which is past the
+  menu.
+* `check_pf6_staff_browser.ts:319`: 30 presses, from a click at y=600. That point is inside My account, so the new Work
+  group is already behind it.
+* `check_pf5t_terms_browser.ts:94`: 25 presses, but it starts from the page heading.
+* `qa/check_qa_r1c_walk.cjs:67` and `qa/check_qa_am_1101_browser.cjs:35`: 25 presses, but on Cases and Studio pages,
+  not the staff frame.
+
+That matches CI passing every other suite. One fragility remains: these walks start from a click at a fixed pixel, so the
+menu order decides where they begin. That is not a finding in this diff.
+
+**2. The 10 extra tab stops are not an Important finding for this PR.** WCAG 2.4.1 (Bypass Blocks) is met through landmarks:
+* the page body is a `<main>` (`components/frame.tsx:134`);
+* each menu group is its own labelled `<nav>` (Work, My account, Demo);
+* landmarks are a W3C sufficient technique for 2.4.1 (ARIA11), and screen-reader users jump by landmark.
+
+The real cost falls on sighted keyboard-only users. The app has no skip link anywhere: `grep "Skip to"` over `web/src`
+finds none, and no standard requires one. Before this PR, a My-account page already had about 20 menu links before its
+content. This PR adds 10 more and did not cause the gap.
+
+9. **Pre-existing: no "Skip to content" link in the shared Frame** (`components/frame.tsx`, before the header). A
+   keyboard-only user Tabs through the header controls and every side-menu link on every page. Bug class: missing bypass
+   mechanism. Follow-up row: one visually hidden skip link that appears on focus, targeting `<main>`, plus a browser step
+   (Tab once, Enter, focus is in main).
+
+Reviewer: Approve 988740c0e4e7c7c453fcc972d7d27d2be092a969
