@@ -1,0 +1,4368 @@
+{
+ "round": 2,
+ "date": "2026-12-05",
+ "commit": "e9c9fd641",
+ "dims": [
+  "D1",
+  "D2",
+  "D3",
+  "D4",
+  "D5",
+  "D6",
+  "D7",
+  "D8",
+  "D9",
+  "D10",
+  "D11",
+  "D12",
+  "D13",
+  "D14"
+ ],
+ "weights": [
+  2,
+  3,
+  3,
+  3,
+  2,
+  1.5,
+  1.5,
+  1.5,
+  2,
+  1.5,
+  1,
+  1,
+  1,
+  2
+ ],
+ "screens": {
+  "programs": {
+   "purpose": "See every combination the firm offers and where its set-up stands; start or resume one.",
+   "on_journey": true,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Catalogue",
+   "data": "the six",
+   "round_1_weighted": 6.8,
+   "scores": {
+    "D1": 7,
+    "D2": 6,
+    "D3": 6,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 5,
+    "D7": 7,
+    "D8": 7,
+    "D9": 7,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 9,
+    "D14": 7,
+    "weighted": 6.8
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-17",
+    "UXF-24"
+   ]
+  },
+  "programs--story": {
+   "purpose": "Programs after the finished story.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Catalogue",
+   "data": "finished story",
+   "round_1_weighted": 6.8,
+   "scores": {
+    "D1": 7,
+    "D2": 6,
+    "D3": 6,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 5,
+    "D7": 7,
+    "D8": 7,
+    "D9": 7,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 9,
+    "D14": 7,
+    "weighted": 6.8
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-17"
+   ]
+  },
+  "structure": {
+   "purpose": "Add and arrange pathways, programs, categories and sub-categories.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Catalogue (tree)",
+   "data": "the six",
+   "round_1_weighted": 6,
+   "scores": {
+    "D1": 6,
+    "D2": 6,
+    "D3": 5,
+    "D4": 6,
+    "D5": 6,
+    "D6": 6,
+    "D7": 6,
+    "D8": 6,
+    "D9": 7,
+    "D10": 7,
+    "D11": 3,
+    "D12": 8,
+    "D13": 7,
+    "D14": 6,
+    "weighted": 6
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-15"
+   ]
+  },
+  "pathway-overview": {
+   "purpose": "One pathway's set-up at a glance: the five set-up steps, what is done, and the next step.",
+   "on_journey": true,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Workspace",
+   "data": "the six",
+   "round_1_weighted": 5.6,
+   "scores": {
+    "D1": 6,
+    "D2": 4,
+    "D3": 4,
+    "D4": "n/a",
+    "D5": 6,
+    "D6": 4,
+    "D7": 7,
+    "D8": 5,
+    "D9": 7,
+    "D10": 8,
+    "D11": 6,
+    "D12": 8,
+    "D13": 7,
+    "D14": 5,
+    "weighted": 5.6
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-06",
+    "UXF-07",
+    "UXF-08"
+   ]
+  },
+  "pathway-overview--approver": {
+   "purpose": "A pathway's Overview as the Approver.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Workspace",
+   "data": "the six",
+   "round_1_weighted": 5.6,
+   "scores": {
+    "D1": 6,
+    "D2": 4,
+    "D3": 4,
+    "D4": "n/a",
+    "D5": 6,
+    "D6": 4,
+    "D7": 7,
+    "D8": 5,
+    "D9": 7,
+    "D10": 8,
+    "D11": 6,
+    "D12": 8,
+    "D13": 7,
+    "D14": 5,
+    "weighted": 5.6
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-06",
+    "UXF-08"
+   ]
+  },
+  "pathway-forms": {
+   "purpose": "Choose and set up the forms a pathway files: find, add, map, channel.",
+   "on_journey": true,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Workspace",
+   "data": "the six",
+   "round_1_weighted": 6,
+   "scores": {
+    "D1": 5,
+    "D2": 5,
+    "D3": 4,
+    "D4": 6,
+    "D5": 7,
+    "D6": 6,
+    "D7": 7,
+    "D8": 5,
+    "D9": 7,
+    "D10": 8,
+    "D11": 6,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-06",
+    "UXF-07",
+    "UXF-24"
+   ]
+  },
+  "pathway-sources": {
+   "purpose": "The /sources route: shows the Forms tab (same page).",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Workspace",
+   "data": "the six",
+   "round_1_weighted": 6,
+   "scores": {
+    "D1": 5,
+    "D2": 5,
+    "D3": 4,
+    "D4": 6,
+    "D5": 7,
+    "D6": 6,
+    "D7": 7,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 6,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-09"
+   ]
+  },
+  "pathway-questionnaires": {
+   "purpose": "The Smart questionnaire: which questions each person is asked, in which section, and when.",
+   "on_journey": true,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Workspace",
+   "data": "the six",
+   "round_1_weighted": 6.3,
+   "scores": {
+    "D1": 6,
+    "D2": 6,
+    "D3": 5,
+    "D4": 6,
+    "D5": 6,
+    "D6": 6,
+    "D7": 6,
+    "D8": 6,
+    "D9": 7,
+    "D10": 8,
+    "D11": 6,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.3
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-02",
+    "UXF-06"
+   ]
+  },
+  "pathway-documents": {
+   "purpose": "Which documents each person must give, and why.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Workspace",
+   "data": "the six",
+   "round_1_weighted": 6.8,
+   "scores": {
+    "D1": 7,
+    "D2": 6,
+    "D3": 7,
+    "D4": 6,
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 6,
+    "D9": 7,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 8,
+    "D14": 7,
+    "weighted": 6.8
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-07"
+   ]
+  },
+  "pathway-preview": {
+   "purpose": "See what a chosen family would be asked and which forms they get.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Workspace (preview)",
+   "data": "the six",
+   "round_1_weighted": 6.3,
+   "scores": {
+    "D1": 6,
+    "D2": 6,
+    "D3": 5,
+    "D4": 6,
+    "D5": 7,
+    "D6": 6,
+    "D7": 6,
+    "D8": 6,
+    "D9": 7,
+    "D10": 8,
+    "D11": 6,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.3
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-07"
+   ]
+  },
+  "pathway-preview--studio": {
+   "purpose": "The pathway preview's studio view: pick people and answers, see questions and forms.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Workspace (preview)",
+   "data": "the six",
+   "round_1_weighted": 6.5,
+   "scores": {
+    "D1": 6,
+    "D2": 6,
+    "D3": 6,
+    "D4": 6,
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 6,
+    "D9": 7,
+    "D10": 8,
+    "D11": 6,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.5
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-09"
+   ]
+  },
+  "pathway-tests": {
+   "purpose": "Sample families run against the set-up, with expected results.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Workspace",
+   "data": "the six",
+   "round_1_weighted": 6.8,
+   "scores": {
+    "D1": 7,
+    "D2": 6,
+    "D3": 7,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 6,
+    "D9": 7,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.8
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-07"
+   ]
+  },
+  "pathway-review": {
+   "purpose": "Submit the pathway, the expert signs, a second person releases.",
+   "on_journey": true,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Change set",
+   "data": "the six",
+   "round_1_weighted": 6,
+   "scores": {
+    "D1": 5,
+    "D2": 6,
+    "D3": 4,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 5,
+    "D7": 7,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 6,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-06",
+    "UXF-09",
+    "UXF-10"
+   ]
+  },
+  "to-review": {
+   "purpose": "Everything that waits for a person, with its next step.",
+   "on_journey": true,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Library list (queue)",
+   "data": "the six",
+   "round_1_weighted": 6.5,
+   "scores": {
+    "D1": 6,
+    "D2": 7,
+    "D3": 5,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 6,
+    "D7": 6,
+    "D8": 6,
+    "D9": 7,
+    "D10": 8,
+    "D11": 5,
+    "D12": 8,
+    "D13": 8,
+    "D14": 7,
+    "weighted": 6.5
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-06"
+   ]
+  },
+  "to-review--approver": {
+   "purpose": "The Approver's queue: approve new shared fields one by one.",
+   "on_journey": true,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Library list (queue)",
+   "data": "the six",
+   "round_1_weighted": 6.4,
+   "scores": {
+    "D1": 6,
+    "D2": 6,
+    "D3": 5,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 6,
+    "D7": 6,
+    "D8": 6,
+    "D9": 7,
+    "D10": 8,
+    "D11": 5,
+    "D12": 8,
+    "D13": 8,
+    "D14": 7,
+    "weighted": 6.4
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-23"
+   ]
+  },
+  "to-review-proposals": {
+   "purpose": "AI proposals grouped by combination or form edition, to decide.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Source + proposals (grouped)",
+   "data": "the six",
+   "round_1_weighted": 6.5,
+   "scores": {
+    "D1": 6,
+    "D2": 6,
+    "D3": 5,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 6,
+    "D9": 7,
+    "D10": 8,
+    "D11": 6,
+    "D12": 8,
+    "D13": 7,
+    "D14": 8,
+    "weighted": 6.5
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-23"
+   ]
+  },
+  "release": {
+   "purpose": "The shared draft: every change across pathways and the library, released together.",
+   "on_journey": true,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Change set",
+   "data": "the six",
+   "round_1_weighted": 6.2,
+   "scores": {
+    "D1": 6,
+    "D2": 6,
+    "D3": 4,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 6,
+    "D7": 6,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 6,
+    "D12": 8,
+    "D13": 8,
+    "D14": 8,
+    "weighted": 6.2
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-09"
+   ]
+  },
+  "release--story": {
+   "purpose": "The shared Release page as the Approver.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Change set",
+   "data": "finished story",
+   "round_1_weighted": 6.2,
+   "scores": {
+    "D1": 6,
+    "D2": 6,
+    "D3": 4,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 6,
+    "D7": 6,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 6,
+    "D12": 8,
+    "D13": 8,
+    "D14": 8,
+    "weighted": 6.2
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-09"
+   ]
+  },
+  "releases": {
+   "purpose": "History of releases.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Library list",
+   "data": "the six",
+   "round_1_weighted": 7.1,
+   "scores": {
+    "D1": 7,
+    "D2": 6,
+    "D3": 8,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 7,
+    "D9": 7,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 8,
+    "weighted": 7.1
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": []
+  },
+  "releases--story": {
+   "purpose": "History of releases after the story.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Library list",
+   "data": "finished story",
+   "round_1_weighted": 7,
+   "scores": {
+    "D1": 7,
+    "D2": 6,
+    "D3": 7,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 7,
+    "D9": 7,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 8,
+    "weighted": 7
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": []
+  },
+  "lib-fields": {
+   "purpose": "The shared fields every form fills from.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Library list",
+   "data": "the six",
+   "round_1_weighted": 6.8,
+   "scores": {
+    "D1": 7,
+    "D2": 6,
+    "D3": 7,
+    "D4": 6,
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 7,
+    "D9": 7,
+    "D10": 8,
+    "D11": 6,
+    "D12": 8,
+    "D13": 8,
+    "D14": 7,
+    "weighted": 6.8
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": []
+  },
+  "lib-sections": {
+   "purpose": "Shared question sections.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Library list",
+   "data": "the six",
+   "round_1_weighted": 6.8,
+   "scores": {
+    "D1": 7,
+    "D2": 6,
+    "D3": 7,
+    "D4": 6,
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 7,
+    "D9": 7,
+    "D10": 8,
+    "D11": 6,
+    "D12": 8,
+    "D13": 8,
+    "D14": 7,
+    "weighted": 6.8
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": []
+  },
+  "lib-documents": {
+   "purpose": "Shared document types.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Library list",
+   "data": "the six",
+   "round_1_weighted": 6.8,
+   "scores": {
+    "D1": 7,
+    "D2": 6,
+    "D3": 7,
+    "D4": 6,
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 7,
+    "D9": 7,
+    "D10": 8,
+    "D11": 6,
+    "D12": 8,
+    "D13": 8,
+    "D14": 7,
+    "weighted": 6.8
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": []
+  },
+  "lib-forms": {
+   "purpose": "The form library: editions, field counts, where used.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Library list",
+   "data": "the six",
+   "round_1_weighted": 6.4,
+   "scores": {
+    "D1": 6,
+    "D2": 6,
+    "D3": 5,
+    "D4": 6,
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 6,
+    "D9": 7,
+    "D10": 8,
+    "D11": 4,
+    "D12": 8,
+    "D13": 7,
+    "D14": 8,
+    "weighted": 6.4
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-15"
+   ]
+  },
+  "lib-checks": {
+   "purpose": "Shared checks.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Library list",
+   "data": "the six",
+   "round_1_weighted": 6.8,
+   "scores": {
+    "D1": 7,
+    "D2": 6,
+    "D3": 7,
+    "D4": 6,
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 7,
+    "D9": 7,
+    "D10": 8,
+    "D11": 6,
+    "D12": 8,
+    "D13": 8,
+    "D14": 7,
+    "weighted": 6.8
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": []
+  },
+  "lib-rules": {
+   "purpose": "The central read-only list of rules as sentences.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Library list (read-only)",
+   "data": "the six",
+   "round_1_weighted": 6.8,
+   "scores": {
+    "D1": 7,
+    "D2": 6,
+    "D3": 6,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 7,
+    "D9": 7,
+    "D10": 8,
+    "D11": 6,
+    "D12": 8,
+    "D13": 8,
+    "D14": 7,
+    "weighted": 6.8
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": []
+  },
+  "field-page": {
+   "purpose": "One shared field: meaning, rules, where used, history.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Library list › detail",
+   "data": "finished story",
+   "round_1_weighted": 5.9,
+   "scores": {
+    "D1": 5,
+    "D2": 5,
+    "D3": 3,
+    "D4": 6,
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 6,
+    "D9": 7,
+    "D10": 8,
+    "D11": 3,
+    "D12": 7,
+    "D13": 7,
+    "D14": 8,
+    "weighted": 5.9
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-13",
+    "UXF-15"
+   ]
+  },
+  "dialog-field-merge": {
+   "purpose": "Propose merging two shared fields that mean the same.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Dialog",
+   "data": "finished story",
+   "round_1_weighted": 7.9,
+   "scores": {
+    "D1": 8,
+    "D2": 8,
+    "D3": 8,
+    "D4": 8,
+    "D5": 7,
+    "D6": 7,
+    "D7": 8,
+    "D8": 8,
+    "D9": 8,
+    "D10": 8,
+    "D11": 8,
+    "D12": 8,
+    "D13": "n/a",
+    "D14": 8,
+    "weighted": 7.9
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": []
+  },
+  "dialog-field-must-verify": {
+   "purpose": "Propose that a field must be verified before filing (opens inline on the field page).",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Inline panel (field page)",
+   "data": "finished story",
+   "round_1_weighted": 5.9,
+   "scores": {
+    "D1": 5,
+    "D2": 5,
+    "D3": 3,
+    "D4": 6,
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 6,
+    "D9": 7,
+    "D10": 8,
+    "D11": 3,
+    "D12": 7,
+    "D13": 7,
+    "D14": 8,
+    "weighted": 5.9
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-05"
+   ]
+  },
+  "ai": {
+   "purpose": "AI work history.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Library list",
+   "data": "the six",
+   "round_1_weighted": 7,
+   "scores": {
+    "D1": 7,
+    "D2": 6,
+    "D3": 7,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 7,
+    "D9": 7,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 8,
+    "weighted": 7
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": []
+  },
+  "ai-batch": {
+   "purpose": "One AI batch.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Library list › detail",
+   "data": "the six",
+   "round_1_weighted": 6.7,
+   "scores": {
+    "D1": 6,
+    "D2": 6,
+    "D3": 6,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 7,
+    "D9": 7,
+    "D10": 8,
+    "D11": 6,
+    "D12": 8,
+    "D13": 7,
+    "D14": 8,
+    "weighted": 6.7
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": []
+  },
+  "activity": {
+   "purpose": "Who did what, when.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Library list",
+   "data": "the six",
+   "round_1_weighted": 6.4,
+   "scores": {
+    "D1": 6,
+    "D2": 6,
+    "D3": 4,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 7,
+    "D9": 7,
+    "D10": 8,
+    "D11": 4,
+    "D12": 8,
+    "D13": 7,
+    "D14": 8,
+    "weighted": 6.4
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": []
+  },
+  "review-edition": {
+   "purpose": "A new form edition: what changed, its impact on the library, the components and combinations.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Change set (edition impact)",
+   "data": "configured",
+   "round_1_weighted": 6.6,
+   "scores": {
+    "D1": 6,
+    "D2": 7,
+    "D3": 5,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 6,
+    "D9": 7,
+    "D10": 6,
+    "D11": 6,
+    "D12": 8,
+    "D13": 7,
+    "D14": 8,
+    "weighted": 6.6
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-21",
+    "UXF-13"
+   ]
+  },
+  "case-eligibility": {
+   "purpose": "Eligibility answers for the case.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Workspace",
+   "data": "finished story",
+   "round_1_weighted": 7,
+   "scores": {
+    "D1": 7,
+    "D2": 7,
+    "D3": 8,
+    "D4": 6,
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 6,
+    "D9": 7,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 7
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": []
+  },
+  "case-check": {
+   "purpose": "The case's own check: rules on every form, and an AI review of a filled form.",
+   "on_journey": true,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Source + proposals",
+   "data": "finished story",
+   "round_1_weighted": 6.1,
+   "scores": {
+    "D1": 6,
+    "D2": 5,
+    "D3": 4,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 5,
+    "D9": 7,
+    "D10": 8,
+    "D11": 5,
+    "D12": 6,
+    "D13": 8,
+    "D14": 8,
+    "weighted": 6.1
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-09"
+   ]
+  },
+  "answer-sheet": {
+   "purpose": "The online form's answers in the portal's order, to copy across.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Workspace",
+   "data": "finished story",
+   "round_1_weighted": 6.3,
+   "scores": {
+    "D1": 6,
+    "D2": 6,
+    "D3": 4,
+    "D4": 6,
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 6,
+    "D9": 7,
+    "D10": 8,
+    "D11": 5,
+    "D12": 7,
+    "D13": "n/a",
+    "D14": 8,
+    "weighted": 6.3
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": []
+  },
+  "representative-review": {
+   "purpose": "The representative checks each filing and approves it or sends it back.",
+   "on_journey": true,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Change set",
+   "data": "finished story",
+   "round_1_weighted": 5.7,
+   "scores": {
+    "D1": 5,
+    "D2": 5,
+    "D3": 3,
+    "D4": "n/a",
+    "D5": 6,
+    "D6": 6,
+    "D7": 5,
+    "D8": 6,
+    "D9": 7,
+    "D10": 7,
+    "D11": 4,
+    "D12": 7,
+    "D13": 7,
+    "D14": 8,
+    "weighted": 5.7
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-18",
+    "UXF-16"
+   ]
+  },
+  "client-questionnaire": {
+   "purpose": "The client's list of parts to answer, with status.",
+   "on_journey": true,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Task list (GOV.UK)",
+   "data": "finished story",
+   "round_1_weighted": 6.6,
+   "scores": {
+    "D1": 8,
+    "D2": 8,
+    "D3": 5,
+    "D4": 5,
+    "D5": 7,
+    "D6": 5,
+    "D7": 6,
+    "D8": 7,
+    "D9": 7,
+    "D10": 8,
+    "D11": 8,
+    "D12": 8,
+    "D13": 7,
+    "D14": 6,
+    "weighted": 6.6
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-01",
+    "UXF-02",
+    "UXF-04"
+   ]
+  },
+  "client-task-list--new": {
+   "purpose": "The task list mid-way, on a new family case.",
+   "on_journey": true,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Task list (GOV.UK)",
+   "data": "configured (walk)",
+   "round_1_weighted": 6.6,
+   "scores": {
+    "D1": 8,
+    "D2": 8,
+    "D3": 5,
+    "D4": 5,
+    "D5": 7,
+    "D6": 5,
+    "D7": 6,
+    "D8": 7,
+    "D9": 7,
+    "D10": 8,
+    "D11": 8,
+    "D12": 8,
+    "D13": 7,
+    "D14": 6,
+    "weighted": 6.6
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-01",
+    "UXF-04"
+   ]
+  },
+  "client-questionnaire--as-staff": {
+   "purpose": "Staff who open the client's link see a notice and a way to the case.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Notice",
+   "data": "finished story",
+   "round_1_weighted": 7.1,
+   "scores": {
+    "D1": 7,
+    "D2": 7,
+    "D3": 8,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 6,
+    "D9": 7,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": "n/a",
+    "D14": 7,
+    "weighted": 7.1
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": []
+  },
+  "client-link": {
+   "purpose": "The client's link page (scaffolding).",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Notice",
+   "data": "finished story",
+   "round_1_weighted": 7.1,
+   "scores": {
+    "D1": 7,
+    "D2": 6,
+    "D3": 9,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 7,
+    "D9": 6,
+    "D10": 8,
+    "D11": 8,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 7.1
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": []
+  },
+  "demo-inbox": {
+   "purpose": "The demo's simulated e-mail inbox (scaffolding, never ported).",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Demo chrome",
+   "data": "finished story",
+   "round_1_weighted": "n/a",
+   "scores": {
+    "D1": "n/a",
+    "D2": "n/a",
+    "D3": "n/a",
+    "D4": "n/a",
+    "D5": "n/a",
+    "D6": "n/a",
+    "D7": "n/a",
+    "D8": "n/a",
+    "D9": "n/a",
+    "D10": "n/a",
+    "D11": "n/a",
+    "D12": "n/a",
+    "D13": "n/a",
+    "D14": "n/a",
+    "weighted": "n/a"
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": []
+  },
+  "open-case-dialog": {
+   "purpose": "Open a case on a released combination for a principal applicant.",
+   "on_journey": true,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Dialog",
+   "data": "configured",
+   "round_1_weighted": 6.8,
+   "scores": {
+    "D1": 7,
+    "D2": 8,
+    "D3": 7,
+    "D4": 6,
+    "D5": 6,
+    "D6": 7,
+    "D7": 7,
+    "D8": 6,
+    "D9": 7,
+    "D10": 7,
+    "D11": 7,
+    "D12": 8,
+    "D13": "n/a",
+    "D14": 6,
+    "weighted": 6.8
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-11",
+    "UXF-12"
+   ]
+  },
+  "open-case-dialog--error": {
+   "purpose": "Open a case after an empty submit.",
+   "on_journey": true,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Dialog (error state)",
+   "data": "configured",
+   "round_1_weighted": 6.7,
+   "scores": {
+    "D1": 7,
+    "D2": 8,
+    "D3": 7,
+    "D4": 6,
+    "D5": 5,
+    "D6": 7,
+    "D7": 6,
+    "D8": 6,
+    "D9": 7,
+    "D10": 7,
+    "D11": 7,
+    "D12": 8,
+    "D13": "n/a",
+    "D14": 6,
+    "weighted": 6.7
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-12"
+   ]
+  },
+  "cases": {
+   "purpose": "The firm's cases; open a new one.",
+   "on_journey": true,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Library list",
+   "data": "finished story",
+   "round_1_weighted": 7.3,
+   "scores": {
+    "D1": 7,
+    "D2": 8,
+    "D3": 9,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 6,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 8,
+    "D14": 7,
+    "weighted": 7.3
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-10"
+   ]
+  },
+  "cases--not-found": {
+   "purpose": "A case address that does not exist.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Notice (error state)",
+   "data": "finished story",
+   "round_1_weighted": 7.5,
+   "scores": {
+    "D1": 7,
+    "D2": 7,
+    "D3": 9,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 7,
+    "D9": 8,
+    "D10": 7,
+    "D11": 8,
+    "D12": 8,
+    "D13": "n/a",
+    "D14": 8,
+    "weighted": 7.5
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-25"
+   ]
+  },
+  "case-page--client-blocked": {
+   "purpose": "The case page opened by the client.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Notice (permission)",
+   "data": "finished story",
+   "round_1_weighted": 7.5,
+   "scores": {
+    "D1": 7,
+    "D2": 8,
+    "D3": 9,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 7,
+    "D9": 8,
+    "D10": 7,
+    "D11": 8,
+    "D12": 8,
+    "D13": "n/a",
+    "D14": 7,
+    "weighted": 7.5
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-25"
+   ]
+  },
+  "studio--as-case-staff": {
+   "purpose": "The Studio opened by a case officer.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Notice (permission)",
+   "data": "finished story",
+   "round_1_weighted": 7.7,
+   "scores": {
+    "D1": 7,
+    "D2": 8,
+    "D3": 9,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 7,
+    "D9": 8,
+    "D10": 7,
+    "D11": 8,
+    "D12": 8,
+    "D13": "n/a",
+    "D14": 8,
+    "weighted": 7.7
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-25"
+   ]
+  },
+  "dialog-correct-number": {
+   "purpose": "Correct a recorded IRCC application number, with a reason.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Dialog",
+   "data": "finished story",
+   "round_1_weighted": 7.7,
+   "scores": {
+    "D1": 8,
+    "D2": 8,
+    "D3": 8,
+    "D4": 7,
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 8,
+    "D9": 8,
+    "D10": 8,
+    "D11": 8,
+    "D12": 8,
+    "D13": "n/a",
+    "D14": 8,
+    "weighted": 7.7
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": []
+  },
+  "dialog-send-link": {
+   "purpose": "Send an adult their own questionnaire link.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Dialog",
+   "data": "finished story",
+   "round_1_weighted": 7.6,
+   "scores": {
+    "D1": 8,
+    "D2": 8,
+    "D3": 8,
+    "D4": 7,
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 8,
+    "D9": 8,
+    "D10": 8,
+    "D11": 8,
+    "D12": 8,
+    "D13": "n/a",
+    "D14": 7,
+    "weighted": 7.6
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": []
+  },
+  "dialog-keep-private": {
+   "purpose": "Keep an adult's answers private from the principal, with a reason.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Dialog",
+   "data": "finished story",
+   "round_1_weighted": 7.7,
+   "scores": {
+    "D1": 8,
+    "D2": 8,
+    "D3": 8,
+    "D4": 7,
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 8,
+    "D9": 8,
+    "D10": 8,
+    "D11": 8,
+    "D12": 8,
+    "D13": "n/a",
+    "D14": 8,
+    "weighted": 7.7
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": []
+  },
+  "dialog-case-team": {
+   "purpose": "Who is on the case, since when, and its history.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Dialog (read)",
+   "data": "finished story",
+   "round_1_weighted": 7.8,
+   "scores": {
+    "D1": 8,
+    "D2": 7,
+    "D3": 8,
+    "D4": "n/a",
+    "D5": 8,
+    "D6": 8,
+    "D7": 7,
+    "D8": 8,
+    "D9": 8,
+    "D10": 8,
+    "D11": 8,
+    "D12": 8,
+    "D13": "n/a",
+    "D14": 8,
+    "weighted": 7.8
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": []
+  },
+  "dialog-client-send-to-adult": {
+   "purpose": "Client A sends an adult their own link.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Dialog",
+   "data": "finished story",
+   "round_1_weighted": 7.5,
+   "scores": {
+    "D1": 8,
+    "D2": 8,
+    "D3": 8,
+    "D4": 7,
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 8,
+    "D9": 8,
+    "D10": 8,
+    "D11": 8,
+    "D12": 8,
+    "D13": "n/a",
+    "D14": 7,
+    "weighted": 7.5
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-20"
+   ]
+  },
+  "programs--empty": {
+   "purpose": "First run: nothing set up.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Catalogue (empty)",
+   "data": "empty database",
+   "round_1_weighted": 8.2,
+   "scores": {
+    "D1": 8,
+    "D2": 9,
+    "D3": 9,
+    "D4": "n/a",
+    "D5": 8,
+    "D6": 8,
+    "D7": 8,
+    "D8": 7,
+    "D9": 8,
+    "D10": 8,
+    "D11": 8,
+    "D12": 8,
+    "D13": 9,
+    "D14": 8,
+    "weighted": 8.2
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": []
+  },
+  "to-review--empty": {
+   "purpose": "Nothing waits.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Library list (empty)",
+   "data": "empty database",
+   "round_1_weighted": 7.9,
+   "scores": {
+    "D1": 8,
+    "D2": 7,
+    "D3": 9,
+    "D4": "n/a",
+    "D5": 8,
+    "D6": 8,
+    "D7": 7,
+    "D8": 7,
+    "D9": 8,
+    "D10": 8,
+    "D11": 8,
+    "D12": 8,
+    "D13": 8,
+    "D14": 8,
+    "weighted": 7.9
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": []
+  },
+  "lib-fields--empty": {
+   "purpose": "No fields yet.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Library list (empty)",
+   "data": "empty database",
+   "round_1_weighted": 7.9,
+   "scores": {
+    "D1": 8,
+    "D2": 7,
+    "D3": 9,
+    "D4": "n/a",
+    "D5": 8,
+    "D6": 8,
+    "D7": 7,
+    "D8": 7,
+    "D9": 8,
+    "D10": 8,
+    "D11": 8,
+    "D12": 8,
+    "D13": 8,
+    "D14": 8,
+    "weighted": 7.9
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": []
+  },
+  "release--empty": {
+   "purpose": "Nothing to release.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Change set (empty)",
+   "data": "empty database",
+   "round_1_weighted": 7.8,
+   "scores": {
+    "D1": 8,
+    "D2": 7,
+    "D3": 9,
+    "D4": "n/a",
+    "D5": 8,
+    "D6": 8,
+    "D7": 7,
+    "D8": 7,
+    "D9": 8,
+    "D10": 8,
+    "D11": 8,
+    "D12": 8,
+    "D13": 7,
+    "D14": 8,
+    "weighted": 7.8
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": []
+  },
+  "cases--empty": {
+   "purpose": "No cases yet.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Library list (empty)",
+   "data": "empty database",
+   "round_1_weighted": 7.8,
+   "scores": {
+    "D1": 8,
+    "D2": 8,
+    "D3": 9,
+    "D4": "n/a",
+    "D5": 8,
+    "D6": 8,
+    "D7": 7,
+    "D8": 6,
+    "D9": 7,
+    "D10": 8,
+    "D11": 8,
+    "D12": 8,
+    "D13": 8,
+    "D14": 8,
+    "weighted": 7.8
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": [
+    "UXF-10"
+   ]
+  },
+  "not-found": {
+   "purpose": "A wrong address.",
+   "on_journey": false,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Notice",
+   "data": "empty database",
+   "round_1_weighted": 7.8,
+   "scores": {
+    "D1": 7,
+    "D2": 8,
+    "D3": 9,
+    "D4": "n/a",
+    "D5": 8,
+    "D6": 7,
+    "D7": 7,
+    "D8": 7,
+    "D9": 8,
+    "D10": 8,
+    "D11": 8,
+    "D12": 8,
+    "D13": "n/a",
+    "D14": 8,
+    "weighted": 7.8
+   },
+   "problems": [
+    "Counts within 3 % of round 1; same page"
+   ],
+   "findings": []
+  },
+  "review-change": {
+   "purpose": "One library change: what it is, who proposed it, approve or return.",
+   "on_journey": true,
+   "new_since_round_1": false,
+   "carried_from_round_1": true,
+   "pattern": "Change set (one change)",
+   "data": "configured",
+   "round_1_weighted": 7.1,
+   "scores": {
+    "D1": 7,
+    "D2": 6,
+    "D3": 8,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 7,
+    "D9": 7,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": "n/a",
+    "D14": 8,
+    "weighted": 7.1
+   },
+   "problems": [
+    "Not reached in round 2 (no library change waits on the configured checkpoint today); round-1 score carried, not re-measured"
+   ],
+   "findings": [
+    "UXF-23"
+   ]
+  },
+  "pathway-ai-job": {
+   "purpose": "Decide AI's field-map proposals for one form: reuse, new shared field, or reject.",
+   "on_journey": true,
+   "new_since_round_1": false,
+   "carried_from_round_1": false,
+   "pattern": "Source + proposals",
+   "data": "the six",
+   "round_1_weighted": 5.6,
+   "scores": {
+    "D1": 4,
+    "D2": 5,
+    "D3": 2,
+    "D4": 4,
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 5,
+    "D9": 7,
+    "D10": 7,
+    "D11": 3,
+    "D12": 8,
+    "D13": 7,
+    "D14": 8,
+    "weighted": 5.4
+   },
+   "problems": [
+    "84 filled buttons on one page (round 1: 29) and 10,031 words (4,013); 131 px sideways scroll at 375 px. The job crawled is IMM 5257's, larger than round 1's; the page has not changed shape (UXF-13)",
+    "Raw keys still on the main path: case.funds_available_cad, case.intended_stay_from (UXF-13)"
+   ],
+   "findings": [
+    "UXF-13",
+    "UXF-15",
+    "UXF-23"
+   ]
+  },
+  "case-page--officer": {
+   "purpose": "Everything about one case: people and filings, documents, forms, check, review, submission, fees, Agent view.",
+   "on_journey": true,
+   "new_since_round_1": false,
+   "carried_from_round_1": false,
+   "pattern": "Workspace (case)",
+   "data": "finished story",
+   "round_1_weighted": 5,
+   "scores": {
+    "D1": 4,
+    "D2": 4,
+    "D3": 3,
+    "D4": 5,
+    "D5": 6,
+    "D6": 5,
+    "D7": 6,
+    "D8": 4,
+    "D9": 6,
+    "D10": 7,
+    "D11": 3,
+    "D12": 4,
+    "D13": 6,
+    "D14": 6,
+    "weighted": 4.8
+   },
+   "problems": [
+    "Shorter than 11 Nov: 8,433 words (10,877), 41,837 px at 375 px (51,724), first view 217 words (351), small targets 19 (37); still the whole case on one page with 140 buttons and 7 filled ones in view (4) (UXF-05)",
+    "Not signed in as firm staff, 'Notes and timeline' shows a full sign-in form inside the case, with 'Local stand-in (Sample data only) … Servers with real sign-in refuse it' (new, R2-03)",
+    "A submitted case reads 'Readiness: Not ready · 55%' beside four 'Submitted' filings; the timeline lists seven identical 'Other change' rows (R2-07)",
+    "Settles in 5.7 s (4.7 s) (UXF-19)"
+   ],
+   "findings": [
+    "UXF-05",
+    "UXF-19",
+    "R2-03",
+    "R2-07"
+   ]
+  },
+  "case-page--representative": {
+   "purpose": "The same case page, as the representative.",
+   "on_journey": true,
+   "new_since_round_1": false,
+   "carried_from_round_1": false,
+   "pattern": "Workspace (case)",
+   "data": "finished story",
+   "round_1_weighted": 5,
+   "scores": {
+    "D1": 4,
+    "D2": 4,
+    "D3": 3,
+    "D4": 5,
+    "D5": 6,
+    "D6": 5,
+    "D7": 6,
+    "D8": 4,
+    "D9": 6,
+    "D10": 7,
+    "D11": 3,
+    "D12": 4,
+    "D13": 6,
+    "D14": 6,
+    "weighted": 4.8
+   },
+   "problems": [
+    "Same page as the officer's (8,436 words); nothing ordered for the representative's job (UXF-05, R2-03, R2-07)"
+   ],
+   "findings": [
+    "UXF-05",
+    "R2-03",
+    "R2-07"
+   ]
+  },
+  "case-page--new-case": {
+   "purpose": "A new family case, mid-way.",
+   "on_journey": true,
+   "new_since_round_1": false,
+   "carried_from_round_1": false,
+   "pattern": "Workspace (case)",
+   "data": "configured (walk)",
+   "round_1_weighted": 4.8,
+   "scores": {
+    "D1": 4,
+    "D2": 3,
+    "D3": 1,
+    "D4": 4,
+    "D5": 6,
+    "D6": 6,
+    "D7": 6,
+    "D8": 4,
+    "D9": 6,
+    "D10": 7,
+    "D11": 2,
+    "D12": 5,
+    "D13": 6,
+    "D14": 7,
+    "weighted": 4.5
+   },
+   "problems": [
+    "Worse than 11 Nov: 12,820 words (7,555) and 64,774 px tall at 375 px (34,968), about 80 phone screens; 322 px sideways scroll at 375 px (0); 7 filled buttons (12) (UXF-05, UXF-15)",
+    "Raw keys on the page: law_society, chambre_notaires_quebec (UXF-13 class)",
+    "Settles in 5.4 s"
+   ],
+   "findings": [
+    "UXF-05",
+    "UXF-15",
+    "R2-03"
+   ]
+  },
+  "client-question-page": {
+   "purpose": "One part of the client questionnaire.",
+   "on_journey": true,
+   "new_since_round_1": false,
+   "carried_from_round_1": false,
+   "pattern": "Question page (GOV.UK)",
+   "data": "configured (walk)",
+   "round_1_weighted": 6,
+   "scores": {
+    "D1": 7,
+    "D2": 8,
+    "D3": 3,
+    "D4": 3,
+    "D5": 6,
+    "D6": 7,
+    "D7": 4,
+    "D8": 7,
+    "D9": 7,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": "n/a",
+    "D14": 6,
+    "weighted": 5.9
+   },
+   "problems": [
+    "Part 1 is now 'Details of visit to Canada' with 17 answer boxes (round 1's part 1 asked whether the client is the principal applicant, now gone: good); 1,673 px at 375 px",
+    "Still third person and field-definition wording: 'Relationship of the person or institution to be visited to the traveller' (UXF-02)",
+    "Countries still typed as free text (UXF-03)"
+   ],
+   "findings": [
+    "UXF-02",
+    "UXF-03",
+    "UXF-20"
+   ]
+  },
+  "client-question-page--long": {
+   "purpose": "The longest part: Personal details (57 inputs).",
+   "on_journey": true,
+   "new_since_round_1": false,
+   "carried_from_round_1": false,
+   "pattern": "Question page (GOV.UK)",
+   "data": "configured (walk)",
+   "round_1_weighted": 5.3,
+   "scores": {
+    "D1": 6,
+    "D2": 7,
+    "D3": 3,
+    "D4": 3,
+    "D5": 5,
+    "D6": 7,
+    "D7": 4,
+    "D8": 7,
+    "D9": 7,
+    "D10": 7,
+    "D11": 6,
+    "D12": 8,
+    "D13": "n/a",
+    "D14": 6,
+    "weighted": 5.5
+   },
+   "problems": [
+    "Longest part now 39 answer boxes (57), 4,247 px at 375 px (4,751), 16 small targets (26); still over the 5-input bar (UXF-01)",
+    "'Whether the person has ever used another name (nickname, maiden name, alias)' and 'Country of citizenship' typed as text (UXF-02, UXF-03)"
+   ],
+   "findings": [
+    "UXF-01",
+    "UXF-02",
+    "UXF-03"
+   ]
+  },
+  "add-person-dialog": {
+   "purpose": "Add a spouse or child to the case.",
+   "on_journey": true,
+   "new_since_round_1": false,
+   "carried_from_round_1": false,
+   "pattern": "Dialog",
+   "data": "finished story",
+   "round_1_weighted": 7,
+   "scores": {
+    "D1": 8,
+    "D2": 8,
+    "D3": 8,
+    "D4": 5,
+    "D5": 6,
+    "D6": 7,
+    "D7": 6,
+    "D8": 7,
+    "D9": 7,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": "n/a",
+    "D14": 5,
+    "weighted": 6.9
+   },
+   "problems": [
+    "Still name only (QA-248); its hint reads 'Sample names only in the prototype' (R2-01)"
+   ],
+   "findings": [
+    "R2-01"
+   ]
+  },
+  "sign-in": {
+   "purpose": "The first page a new visitor meets: pick a person.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Notice (sign-in)",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 5,
+    "D2": 7,
+    "D3": 7,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 4,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": "n/a",
+    "D14": 3,
+    "weighted": 6.2
+   },
+   "problems": [
+    "'Who are you today? Simulated people: no passwords. Pick a role' with 'Expat Ready staff · Simulated' on each card; header 'Pathway Configurator' and 'Prototype · demo workspace' (R2-01)",
+    "Two spellings of the name: 'ExpatReady' (logo) and 'Expat Ready' (tab title, cards) (R2-04)"
+   ],
+   "findings": [
+    "R2-01",
+    "R2-04"
+   ]
+  },
+  "start": {
+   "purpose": "Demo › Starting points: load a known state.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Demo chrome",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 6,
+    "D2": 8,
+    "D3": 8,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 5,
+    "D9": 7,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": "n/a",
+    "D14": 6,
+    "weighted": 7.1
+   },
+   "problems": [
+    "Demo scaffolding, clear for its job; never shown to a customer ('Each starting point empties the demo workspace…')"
+   ],
+   "findings": [
+    "R2-01"
+   ]
+  },
+  "home": {
+   "purpose": "The firm person's home: what needs them.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Workspace (home)",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 5,
+    "D2": 4,
+    "D3": 7,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 4,
+    "D9": 5,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 6,
+    "D14": 5,
+    "weighted": 5.9
+   },
+   "problems": [
+    "A 'Release 1 screens' box of 22 links sits above the page's own title 'Home' (R2-06)",
+    "Header shows the firm's key 'sample-firm', not its name 'Sample immigration firm' (R2-04)",
+    "'Needs you: Nothing needs you right now' on a firm with an open case"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-04",
+    "R2-06"
+   ]
+  },
+  "tasks": {
+   "purpose": "My tasks.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Library list",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 6,
+    "D3": 8,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.8
+   },
+   "problems": [
+    "Empty on the demo data: 'Nothing due' (R2-08)",
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-05",
+    "R2-08"
+   ]
+  },
+  "account": {
+   "purpose": "My profile.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Form",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 7,
+    "D3": 7,
+    "D4": 7,
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.9
+   },
+   "problems": [
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-05"
+   ]
+  },
+  "account-availability": {
+   "purpose": "My working hours for bookings.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Form",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 7,
+    "D3": 7,
+    "D4": 7,
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.9
+   },
+   "problems": [
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-05"
+   ]
+  },
+  "account-notifications": {
+   "purpose": "Which notices I get.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Form",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 7,
+    "D3": 7,
+    "D4": 7,
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 5,
+    "D9": 6,
+    "D10": 7,
+    "D11": 6,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.8
+   },
+   "problems": [
+    "16 targets under 24 px at 375 px",
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-05"
+   ]
+  },
+  "account-licence": {
+   "purpose": "My licence (CICC number).",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Form",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 7,
+    "D3": 7,
+    "D4": 7,
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.9
+   },
+   "problems": [
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-05"
+   ]
+  },
+  "clients": {
+   "purpose": "The firm's clients.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Library list",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 6,
+    "D3": 8,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.8
+   },
+   "problems": [
+    "In the Cases frame with 'Acting as', not the firm frame (R2-05)",
+    "The search box shows 'CL-00012' as a hint that reads like a typed value"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-05"
+   ]
+  },
+  "client-record": {
+   "purpose": "One client: details and cases.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Workspace",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 6,
+    "D2": 6,
+    "D3": 6,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 6,
+    "D12": 8,
+    "D13": 7,
+    "D14": 6,
+    "weighted": 6.3
+   },
+   "problems": [
+    "7 type sizes; 11 small targets at 375 px"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-05"
+   ]
+  },
+  "fo-leads": {
+   "purpose": "Leads.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Library list",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 6,
+    "D3": 8,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.8
+   },
+   "problems": [
+    "Header says 'Sales', menu 'Sales'; elsewhere the area is 'Front office' (R2-04)",
+    "Empty on the demo data (R2-08)",
+    "Dates typed as mm/dd/yyyy (US) where the rest of the product writes '5 Dec 2026' (R2-04)",
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-04",
+    "R2-05",
+    "R2-08"
+   ]
+  },
+  "fo-pipeline": {
+   "purpose": "Prospects by stage.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Board",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 6,
+    "D3": 8,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.8
+   },
+   "problems": [
+    "Empty on the demo data (R2-08)",
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-05",
+    "R2-08"
+   ]
+  },
+  "fo-bookings": {
+   "purpose": "Bookings calendar.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Calendar",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 6,
+    "D3": 8,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.8
+   },
+   "problems": [
+    "Empty on the demo data (R2-08)",
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-05",
+    "R2-08"
+   ]
+  },
+  "fo-duplicates": {
+   "purpose": "People to merge.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Library list",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 6,
+    "D3": 8,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.8
+   },
+   "problems": [
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-05"
+   ]
+  },
+  "fo-set-booking-types": {
+   "purpose": "Booking types.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Form",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 7,
+    "D3": 7,
+    "D4": 7,
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.9
+   },
+   "problems": [
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-05"
+   ]
+  },
+  "fo-set-retainers": {
+   "purpose": "Retainer templates.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Form",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 7,
+    "D3": 7,
+    "D4": 7,
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.9
+   },
+   "problems": [
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-05"
+   ]
+  },
+  "fo-set-timings": {
+   "purpose": "Timings.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Form",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 7,
+    "D3": 7,
+    "D4": 7,
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.9
+   },
+   "problems": [
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-05"
+   ]
+  },
+  "fo-set-web-form": {
+   "purpose": "The website enquiry form.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Form",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 7,
+    "D3": 7,
+    "D4": 7,
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.9
+   },
+   "problems": [
+    "2 filled buttons",
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-05"
+   ]
+  },
+  "money-invoices": {
+   "purpose": "Invoices.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Library list",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 6,
+    "D3": 8,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.8
+   },
+   "problems": [
+    "Empty on the demo data (R2-08)",
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-05",
+    "R2-08"
+   ]
+  },
+  "money-payments": {
+   "purpose": "Payments.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Library list",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 6,
+    "D3": 8,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.8
+   },
+   "problems": [
+    "Empty on the demo data (R2-08)",
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-05",
+    "R2-08"
+   ]
+  },
+  "money-trust": {
+   "purpose": "Trust account.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Notice",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 5,
+    "D2": 3,
+    "D3": 9,
+    "D4": "n/a",
+    "D5": 6,
+    "D6": 6,
+    "D7": 4,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 8,
+    "D12": 8,
+    "D13": 4,
+    "D14": 6,
+    "weighted": 5.9
+   },
+   "problems": [
+    "'Not available. This page is not available for your firm.' with no reason and no way on (the firm answered No to trust money on Invoices) (R2-09)"
+   ],
+   "findings": [
+    "R2-09"
+   ]
+  },
+  "money-to-move": {
+   "purpose": "Money to move between accounts.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Notice",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 5,
+    "D2": 3,
+    "D3": 9,
+    "D4": "n/a",
+    "D5": 6,
+    "D6": 6,
+    "D7": 4,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 8,
+    "D12": 8,
+    "D13": 4,
+    "D14": 6,
+    "weighted": 5.9
+   },
+   "problems": [
+    "Same bare 'Not available' (R2-09)"
+   ],
+   "findings": [
+    "R2-09"
+   ]
+  },
+  "money-exports": {
+   "purpose": "Exports for the accountant.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Form",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 7,
+    "D3": 7,
+    "D4": 7,
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.9
+   },
+   "problems": [
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-05"
+   ]
+  },
+  "money-getting-paid": {
+   "purpose": "Getting paid settings.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Form",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 7,
+    "D3": 7,
+    "D4": 7,
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.9
+   },
+   "problems": [
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-05"
+   ]
+  },
+  "pf-team": {
+   "purpose": "The firm's people and roles.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Library list",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 7,
+    "D3": 8,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 7
+   },
+   "problems": [
+    "'Last sign-in 12/5/2026, 7:50:29 AM' (US format) beside '5 Dec 2026' elsewhere; roles 'Case Officer' here, 'Case officer' elsewhere (R2-04)",
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-04",
+    "R2-05"
+   ]
+  },
+  "pf-licences": {
+   "purpose": "Licences of the firm's people.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Library list",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 6,
+    "D3": 8,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.8
+   },
+   "problems": [
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-05"
+   ]
+  },
+  "pf-security": {
+   "purpose": "Firm security.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Form",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 7,
+    "D3": 7,
+    "D4": 7,
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.9
+   },
+   "problems": [
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-05"
+   ]
+  },
+  "pf-terms": {
+   "purpose": "Terms the firm accepted.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Form",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 7,
+    "D3": 7,
+    "D4": 7,
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.9
+   },
+   "problems": [
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-05"
+   ]
+  },
+  "pf-complaints": {
+   "purpose": "Complaints register.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Library list",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 6,
+    "D3": 8,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.8
+   },
+   "problems": [
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-05"
+   ]
+  },
+  "pf-firm-profile": {
+   "purpose": "Firm profile.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Form",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 7,
+    "D3": 7,
+    "D4": 7,
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.9
+   },
+   "problems": [
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-05"
+   ]
+  },
+  "pf-offices": {
+   "purpose": "Offices.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Library list",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 6,
+    "D3": 8,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.8
+   },
+   "problems": [
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-05"
+   ]
+  },
+  "pf-branding": {
+   "purpose": "How clients see the firm.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Form with preview",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 7,
+    "D3": 7,
+    "D4": 7,
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.9
+   },
+   "problems": [
+    "Good: a live preview beside the form (EXPERIENCE §2.4)",
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-05"
+   ]
+  },
+  "pf-custom-fields": {
+   "purpose": "Custom fields.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Library list",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 6,
+    "D3": 8,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.8
+   },
+   "problems": [
+    "2 filled buttons",
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-05"
+   ]
+  },
+  "pf-templates": {
+   "purpose": "Message templates.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Library list",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 6,
+    "D3": 8,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.8
+   },
+   "problems": [
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-05"
+   ]
+  },
+  "pf-template": {
+   "purpose": "One message template.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Form with preview",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 7,
+    "D3": 7,
+    "D4": 7,
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.9
+   },
+   "problems": [
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-05"
+   ]
+  },
+  "pf-import": {
+   "purpose": "Import records.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Library list",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 6,
+    "D3": 8,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.8
+   },
+   "problems": [
+    "2 filled buttons",
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-05"
+   ]
+  },
+  "pf-reports": {
+   "purpose": "Reports: sales, cases, money.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Dashboard",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 6,
+    "D3": 7,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.8
+   },
+   "problems": [
+    "Mostly empty tiles on the demo data (R2-08)",
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-05",
+    "R2-08"
+   ]
+  },
+  "pf-support": {
+   "purpose": "Help and support tickets.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Library list",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 6,
+    "D2": 7,
+    "D3": 8,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 5,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 7,
+    "weighted": 6.8
+   },
+   "problems": [
+    "Subtitle 'In Settings: Help & support. Ask us anything; we reply here.' reads like a developer's note (R2-01)",
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-01",
+    "R2-02",
+    "R2-05"
+   ]
+  },
+  "pf-activity-log": {
+   "purpose": "Firm activity log.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Library list",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 6,
+    "D2": 6,
+    "D3": 5,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 5,
+    "D9": 7,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 8,
+    "weighted": 6.5
+   },
+   "problems": [
+    "1,297 words, 57 actions",
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-02",
+    "R2-05"
+   ]
+  },
+  "pf-advanced": {
+   "purpose": "Two firm-wide switches.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Form",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 6,
+    "D2": 6,
+    "D3": 6,
+    "D4": 7,
+    "D5": 7,
+    "D6": 7,
+    "D7": 6,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 6,
+    "weighted": 6.5
+   },
+   "problems": [
+    "'In My account: Advanced. Two switches for your whole firm…'; '(Sample wording)' in a sentence (R2-01)",
+    "Clean list or form on one calm layout; the firm frame is the fourth frame (Studio, Cases, firm, console) and its menu mixes 'My account' with firm settings (R2-05)",
+    "Browser tab reads 'Product Studio' (R2-02)"
+   ],
+   "findings": [
+    "R2-01",
+    "R2-02",
+    "R2-05"
+   ]
+  },
+  "billing": {
+   "purpose": "Plan, seats and invoices.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Workspace",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 6,
+    "D2": 6,
+    "D3": 8,
+    "D4": 6,
+    "D5": 6,
+    "D6": 6,
+    "D7": 6,
+    "D8": 5,
+    "D9": 7,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 7,
+    "D14": 5,
+    "weighted": 6.4
+   },
+   "problems": [
+    "'Plan changes need our billing provider, which is not set up on this server. Nothing was changed.' (R2-01)",
+    "'Team (Sample) plan'; 6 type sizes"
+   ],
+   "findings": [
+    "R2-01",
+    "R2-02",
+    "R2-05"
+   ]
+  },
+  "pricing": {
+   "purpose": "Plans and prices.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Marketing page",
+   "data": "public",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 6,
+    "D2": 7,
+    "D3": 8,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 5,
+    "D9": 7,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": "n/a",
+    "D14": 6,
+    "weighted": 6.9
+   },
+   "problems": [
+    "'Solo (Sample)', 'Plan names and prices are Sample.'; a plain template page, no product story (R2-01)",
+    "Tab 'Pricing · Expat Ready' (spaced) (R2-04)"
+   ],
+   "findings": [
+    "R2-01",
+    "R2-04"
+   ]
+  },
+  "sign-up": {
+   "purpose": "Start a free trial.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Form",
+   "data": "public",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 6,
+    "D2": 7,
+    "D3": 8,
+    "D4": 7,
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 5,
+    "D9": 4,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": "n/a",
+    "D14": 5,
+    "weighted": 6.6
+   },
+   "problems": [
+    "Its three legal links (/legal/terms, /legal/privacy, /legal/data-processing) open 'Page not found' inside the Product Studio frame (R2-10, for qa)",
+    "'14 days free (Sample)'; 'version sample-2026-11-15' (R2-01)"
+   ],
+   "findings": [
+    "R2-01",
+    "R2-04",
+    "R2-10"
+   ]
+  },
+  "legal-terms": {
+   "purpose": "The Terms of Service link from sign-up.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Notice (error)",
+   "data": "public",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 3,
+    "D2": 2,
+    "D3": 9,
+    "D4": "n/a",
+    "D5": 3,
+    "D6": 5,
+    "D7": 3,
+    "D8": 3,
+    "D9": 2,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": "n/a",
+    "D14": 3,
+    "weighted": 4.5
+   },
+   "problems": [
+    "Opens the Studio's 'Page not found' with the simulated-people menu, 'Prototype · demo workspace' and 'Not production' (R2-10)"
+   ],
+   "findings": [
+    "R2-01",
+    "R2-10"
+   ]
+  },
+  "book": {
+   "purpose": "A visitor books a meeting with a firm.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Public page",
+   "data": "public",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 8,
+    "D3": 9,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 7,
+    "D9": 7,
+    "D10": 8,
+    "D11": 8,
+    "D12": 8,
+    "D13": 7,
+    "D14": 6,
+    "weighted": 7.5
+   },
+   "problems": [
+    "Clean, firm-branded; 'Free consultation (Sample)'"
+   ],
+   "findings": [
+    "R2-01"
+   ]
+  },
+  "book-type": {
+   "purpose": "Pick a time.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Public page",
+   "data": "public",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 8,
+    "D3": 8,
+    "D4": 7,
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 7,
+    "D9": 7,
+    "D10": 8,
+    "D11": 8,
+    "D12": 8,
+    "D13": 7,
+    "D14": 6,
+    "weighted": 7.3
+   },
+   "problems": [
+    "Clean; 50 time buttons"
+   ],
+   "findings": []
+  },
+  "staff-signin-card": {
+   "purpose": "A firm page opened without a session.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Notice (sign-in)",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 6,
+    "D2": 7,
+    "D3": 8,
+    "D4": 7,
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 5,
+    "D9": 6,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": "n/a",
+    "D14": 5,
+    "weighted": 6.8
+   },
+   "problems": [
+    "Email and password, then 'Local stand-in (Sample data only)' with a firm-key box below it (R2-01, R2-03)"
+   ],
+   "findings": [
+    "R2-01",
+    "R2-03"
+   ]
+  },
+  "case-page--signed-in": {
+   "purpose": "The case page as firm staff who are signed in.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Workspace (case)",
+   "data": "finished story",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 4,
+    "D2": 4,
+    "D3": 3,
+    "D4": 5,
+    "D5": 6,
+    "D6": 5,
+    "D7": 6,
+    "D8": 4,
+    "D9": 6,
+    "D10": 7,
+    "D11": 3,
+    "D12": 4,
+    "D13": 6,
+    "D14": 6,
+    "weighted": 4.8
+   },
+   "problems": [
+    "8,703 words; 30 small targets at 375 px; notes box with a tall empty area; seven 'Other change' rows (UXF-05, R2-07)"
+   ],
+   "findings": [
+    "UXF-05",
+    "R2-07"
+   ]
+  },
+  "cases-client-portal": {
+   "purpose": "Client A opens 'their cases'.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Notice (permission)",
+   "data": "finished story",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 6,
+    "D2": 5,
+    "D3": 9,
+    "D4": "n/a",
+    "D5": 6,
+    "D6": 6,
+    "D7": 5,
+    "D8": 5,
+    "D9": 5,
+    "D10": 8,
+    "D11": 8,
+    "D12": 8,
+    "D13": "n/a",
+    "D14": 6,
+    "weighted": 6.4
+   },
+   "problems": [
+    "Client A is told 'This page is for the firm's staff … Choose a firm person under Acting as'; the client also sees the staff role picker (R2-03)"
+   ],
+   "findings": [
+    "R2-03"
+   ]
+  },
+  "client-link--new": {
+   "purpose": "The client's link page without a token.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Notice (error)",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 6,
+    "D2": 5,
+    "D3": 9,
+    "D4": "n/a",
+    "D5": 6,
+    "D6": 6,
+    "D7": 5,
+    "D8": 6,
+    "D9": 5,
+    "D10": 8,
+    "D11": 8,
+    "D12": 8,
+    "D13": "n/a",
+    "D14": 6,
+    "weighted": 6.4
+   },
+   "problems": [
+    "'Stand-in' chip above 'This link does not work' (R2-01)"
+   ],
+   "findings": [
+    "R2-01"
+   ]
+  },
+  "console-firms": {
+   "purpose": "Firms: health, plan, usage (our own staff).",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Library list",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 7,
+    "D3": 8,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 7,
+    "D9": 7,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 8,
+    "D14": 7,
+    "weighted": 7.3
+   },
+   "problems": [
+    "Clean and consistent inside the console; 'Platform Owner (Sample)'"
+   ],
+   "findings": []
+  },
+  "console-support": {
+   "purpose": "Every firm's tickets (our own staff).",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Library list",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 7,
+    "D3": 8,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 7,
+    "D9": 7,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 8,
+    "D14": 7,
+    "weighted": 7.3
+   },
+   "problems": [
+    "Clean and consistent inside the console; 'Platform Owner (Sample)'"
+   ],
+   "findings": []
+  },
+  "console-security": {
+   "purpose": "Our security settings (our own staff).",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Library list",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 7,
+    "D3": 8,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 7,
+    "D9": 7,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 8,
+    "D14": 7,
+    "weighted": 7.3
+   },
+   "problems": [
+    "Clean and consistent inside the console; 'Platform Owner (Sample)'"
+   ],
+   "findings": []
+  },
+  "console-maintenance": {
+   "purpose": "Maintenance mode (our own staff).",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Library list",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 7,
+    "D3": 8,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 7,
+    "D9": 7,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 8,
+    "D14": 7,
+    "weighted": 7.3
+   },
+   "problems": [
+    "Clean and consistent inside the console; 'Platform Owner (Sample)'"
+   ],
+   "findings": []
+  },
+  "console-privacy-requests": {
+   "purpose": "Data requests to us (our own staff).",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Library list",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 7,
+    "D3": 8,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 7,
+    "D9": 7,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 8,
+    "D14": 7,
+    "weighted": 7.3
+   },
+   "problems": [
+    "Clean and consistent inside the console; 'Platform Owner (Sample)'"
+   ],
+   "findings": []
+  },
+  "console-privacy-breaches": {
+   "purpose": "Breaches (our own staff).",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Library list",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 7,
+    "D3": 8,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 7,
+    "D9": 7,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 8,
+    "D14": 7,
+    "weighted": 7.3
+   },
+   "problems": [
+    "Clean and consistent inside the console; 'Platform Owner (Sample)'"
+   ],
+   "findings": []
+  },
+  "console-privacy-holds": {
+   "purpose": "Legal holds (our own staff).",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Library list",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 7,
+    "D2": 7,
+    "D3": 8,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 7,
+    "D7": 7,
+    "D8": 7,
+    "D9": 7,
+    "D10": 8,
+    "D11": 7,
+    "D12": 8,
+    "D13": 8,
+    "D14": 7,
+    "weighted": 7.3
+   },
+   "problems": [
+    "Clean and consistent inside the console; 'Platform Owner (Sample)'"
+   ],
+   "findings": []
+  },
+  "console-staff": {
+   "purpose": "A console page planned, not built.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Placeholder",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 5,
+    "D2": 3,
+    "D3": 9,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 6,
+    "D7": 5,
+    "D8": 7,
+    "D9": 7,
+    "D10": 8,
+    "D11": 8,
+    "D12": 8,
+    "D13": 3,
+    "D14": 5,
+    "weighted": 6.2
+   },
+   "problems": [
+    "In the menu, opens 'Coming soon. This page is not built yet.' (R2-11)"
+   ],
+   "findings": [
+    "R2-11"
+   ]
+  },
+  "console-banner": {
+   "purpose": "A console page planned, not built.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Placeholder",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 5,
+    "D2": 3,
+    "D3": 9,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 6,
+    "D7": 5,
+    "D8": 7,
+    "D9": 7,
+    "D10": 8,
+    "D11": 8,
+    "D12": 8,
+    "D13": 3,
+    "D14": 5,
+    "weighted": 6.2
+   },
+   "problems": [
+    "In the menu, opens 'Coming soon. This page is not built yet.' (R2-11)"
+   ],
+   "findings": [
+    "R2-11"
+   ]
+  },
+  "console-integrations": {
+   "purpose": "A console page planned, not built.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Placeholder",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 5,
+    "D2": 3,
+    "D3": 9,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 6,
+    "D7": 5,
+    "D8": 7,
+    "D9": 7,
+    "D10": 8,
+    "D11": 8,
+    "D12": 8,
+    "D13": 3,
+    "D14": 5,
+    "weighted": 6.2
+   },
+   "problems": [
+    "In the menu, opens 'Coming soon. This page is not built yet.' (R2-11)"
+   ],
+   "findings": [
+    "R2-11"
+   ]
+  },
+  "console-analytics": {
+   "purpose": "A console page planned, not built; no one holds its key yet.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Placeholder (no key)",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 5,
+    "D2": 3,
+    "D3": 9,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 6,
+    "D7": 5,
+    "D8": 7,
+    "D9": 7,
+    "D10": 8,
+    "D11": 8,
+    "D12": 8,
+    "D13": 3,
+    "D14": 5,
+    "weighted": 6.2
+   },
+   "problems": [
+    "Not in the menu; its address reads 'Your roles do not include the permission this page needs.' (no key seeded yet)"
+   ],
+   "findings": [
+    "R2-11"
+   ]
+  },
+  "console-templates": {
+   "purpose": "A console page planned, not built; no one holds its key yet.",
+   "on_journey": false,
+   "new_since_round_1": true,
+   "carried_from_round_1": false,
+   "pattern": "Placeholder (no key)",
+   "data": "checkpoint",
+   "round_1_weighted": null,
+   "scores": {
+    "D1": 5,
+    "D2": 3,
+    "D3": 9,
+    "D4": "n/a",
+    "D5": 7,
+    "D6": 6,
+    "D7": 5,
+    "D8": 7,
+    "D9": 7,
+    "D10": 8,
+    "D11": 8,
+    "D12": 8,
+    "D13": 3,
+    "D14": 5,
+    "weighted": 6.2
+   },
+   "problems": [
+    "Not in the menu; its address reads 'Your roles do not include the permission this page needs.' (no key seeded yet)"
+   ],
+   "findings": [
+    "R2-11"
+   ]
+  }
+ },
+ "journey": {
+  "screens": 23,
+  "per_dimension": {
+   "D1": 6,
+   "D2": 6.1,
+   "D3": 4.7,
+   "D4": 4.8,
+   "D5": 6.4,
+   "D6": 6,
+   "D7": 6,
+   "D8": 5.8,
+   "D9": 6.7,
+   "D10": 7.7,
+   "D11": 5.7,
+   "D12": 7.4,
+   "D13": 7.2,
+   "D14": 6.7
+  },
+  "weighted": 6.1
+ },
+ "off_journey": {
+  "screens": 105,
+  "per_dimension": {
+   "D1": 6.6,
+   "D2": 6.3,
+   "D3": 7.3,
+   "D4": 6.6,
+   "D5": 7,
+   "D6": 6.8,
+   "D7": 6.3,
+   "D8": 5.9,
+   "D9": 6.6,
+   "D10": 7.9,
+   "D11": 6.9,
+   "D12": 7.9,
+   "D13": 6.9,
+   "D14": 6.9
+  },
+  "weighted": 6.8
+ },
+ "off_journey_round_1_set": {
+  "screens": 43,
+  "per_dimension": {
+   "D1": 6.9,
+   "D2": 6.6,
+   "D3": 6.8,
+   "D4": 6.3,
+   "D5": 7.1,
+   "D6": 6.9,
+   "D7": 6.4,
+   "D8": 6.7,
+   "D9": 7.3,
+   "D10": 7.9,
+   "D11": 6.6,
+   "D12": 7.9,
+   "D13": 7.5,
+   "D14": 7.5
+  },
+  "weighted": 6.9
+ },
+ "new_screens": {
+  "screens": 62,
+  "per_dimension": {
+   "D1": 6.4,
+   "D2": 6,
+   "D3": 7.7,
+   "D4": 6.9,
+   "D5": 6.8,
+   "D6": 6.8,
+   "D7": 6.2,
+   "D8": 5.4,
+   "D9": 6.1,
+   "D10": 8,
+   "D11": 7.1,
+   "D12": 7.9,
+   "D13": 6.6,
+   "D14": 6.4
+  },
+  "weighted": 6.7
+ },
+ "first_look": {
+  "path": [
+   "sign-in",
+   "programs",
+   "pathway-overview",
+   "cases",
+   "case-page--officer",
+   "client-questionnaire",
+   "client-question-page",
+   "home",
+   "pf-team",
+   "pricing"
+  ],
+  "screens": 10,
+  "per_dimension": {
+   "D1": 6.2,
+   "D2": 6.3,
+   "D3": 6,
+   "D4": 4.3,
+   "D5": 6.7,
+   "D6": 6.1,
+   "D7": 6.1,
+   "D8": 5.4,
+   "D9": 6.4,
+   "D10": 7.9,
+   "D11": 6.6,
+   "D12": 7.6,
+   "D13": 7.1,
+   "D14": 5.8
+  },
+  "weighted": 6.1
+ },
+ "product_weighted": 6.5,
+ "product_weighted_round_1_set": 6.4
+}
