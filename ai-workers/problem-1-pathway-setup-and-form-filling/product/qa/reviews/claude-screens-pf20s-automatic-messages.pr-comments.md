@@ -2,3 +2,4 @@
 * 5 Dec, DESIGN: concept and board (58e9f7fd3), independent challenge: Build after these changes (0 Blocker, 4 Major, 8 Minor); M1, M2, M4 and six Minors fixed in the concept; M3 is Question 1. Asked the tech lead to approve the concept (P-223 (4)).
 * 5 Dec, CHECK round 1: Reviewer: Changes 0a879b8c50fdba574eb2d9e69024259e0ffdb9ce (reviewer 3 Important; breaker 4 Major); all fixed in ca02332fc with fail tests; round 2 diff-only running.
 * 5 Dec, CHECK round 2: Reviewer: Block ca02332fc7166688c31e371a4b69e6110dc131b7 (reviewer: 1 Important, the I2 test proved nothing; breaker: NEW-1 Major, stale Timings order); fixed in the next commit with fail tests; a third look needs the Lead's "Lead allows round 3:" or a fresh reviewer (REVIEW.md §6).
+* 5 Dec, CHECK: the pack passed twice on fresh isolated copies at 3a4e7fe0d (screens_pf20s_b :4675 52/52, screens_pf20s_c :4676 52/52; each started and stopped in one command). Waiting on the tech lead: fresh reviewer or round 3.
