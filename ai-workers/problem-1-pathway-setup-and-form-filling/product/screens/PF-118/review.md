@@ -83,3 +83,26 @@ Journey test: `journey-test-reviewer-2026-12-05.md`, **9/10, pass**.
 **Verdict: Block** (REVIEW.md: Changes, an open Important with a clear fix). To fix: I1 (or its one-line resolution by the tech lead).
 
 Reviewer: Changes b1586ab40ff682b37dd6c2fa3dd607c3cc2491b4
+
+## Round 2 (diff only: `git diff b1586ab40..099a69619`, REVIEW.md §6, P-277)
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this diff). Round 1's findings:
+* **I1 fixed (root cause).** `api/src/platform/audit/access/tracker.ts` adds `noteFileSent` (a plain file name only, held per
+  request); `audit/access/lines.ts` writes it as `detail.file` on the cross_tenant.access line; `analytics/routes.ts` notes
+  `made.name` after the CSV is made and before it is returned, so a 409 or 405 still writes no line. `ports/audit.ts` admits one
+  optional `file` with the same plain-name pattern: the firm-less entry stays a strict schema (no person, no firm, fail-closed).
+  B3 now requires exactly one line with `detail->>'file' = 'business-numbers-<night>.csv'` (`one === 1`), and W4 the same; the
+  builder's mutation (no `noteFileSent` → B3 fails) shows the test now fails without the fix. routes.ts:11 is now true.
+* **N1 fixed.** The CSV uses plain labels (`LABELS`) and a "Share of trials converted" row worked out as on the page (`shareText`);
+  B3 checks `Business,Active firms,11,9` and `Business,Share of trials converted,40 %,75 %`.
+* **N2 fixed.** `contract.ts:38` tooltip has no codes.
+
+Rerun on head `099a6961` (own fresh copy on 4495, live AI off): `check_pf118_business_browser` **18/18** (`JOURNEY_STRICT=1`), B3
+with `detail.file` passing. I did not rerun the AUD-3 or audit port checks (the builder reports 68/0, 16/0, 24/0, 44/0).
+
+Question for the Lead (not a finding): `ports/audit.ts` widens the detail Lead 15's ruling on #3209 fixed for the firm-less
+cross_tenant.access line by one optional `file` field. The builder names it in the PR's first line and asks the Lead to confirm.
+
+**Verdict: Approve** (no open Important; the risky-PR rule is met: I1 fixed).
+
+Reviewer: Approve 099a69619f32546ec357d73b91c3272e8f5e206b
