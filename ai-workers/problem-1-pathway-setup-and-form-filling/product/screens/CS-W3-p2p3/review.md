@@ -109,3 +109,108 @@ old-code run of DW6 pass.
 
 **Reviewer: Changes bed053bdc28cb3ca45f6d6db1a6b715c767df8fc**
 Fix list: I1 (record the suite at this head and correct the body and Done when), I2 (make DW6 fail prove its claim, or reword the claim).
+
+---
+
+# Round 2 (diff only, P-277: one review per change, then a diff-only second round)
+
+Head `6b3d533b7f2da49ba79a7798aa9ddd06b7de4ce8`. Round 1 reviewed `bed053bdc`. Read: `git diff bed053bdc..6b3d533b7f`, without the
+`qa/reviews` records and without what the merge of origin/main brought in, commit by commit:
+* `971283c656`: DW6 on the queue step, the PROVEN reasons.
+* `78aaf6bd60` and `6b3d533b7f`: the migration, `wipe()`, DW7 and DW8, the card lines.
+* `1faf7e989e`: only the conflict resolution in `census()`.
+
+This PR is now **risky** (REVIEW.md §5): it adds a migration, a SECURITY DEFINER function and a column grant.
+Journey test: not applicable. This is a runtime PR with no screen, as in round 1, so there is no journey score.
+
+**Runs, on my own isolated copy `rev_csw3` on :4497 (`PLATFORM_IDENTITY=local`, US$0, no live AI). The copy is stopped and its database dropped.**
+* At head: `tsx --tsconfig api/tsconfig.json tests/check_csw3_firm_scope.ts 4497 xr_studio_rev_csw3` gave **75/75, exit 0**.
+  This matches the builder's evidence.
+* Mutation, fresh copy: I replaced `case_lookup.case_other_firms_in_workspace` in the copy's database with `select 0`, which
+  is the same as `wipe()` having no count check. The run gave **72 PASS, 3 FAIL, exit 1**:
+  * DW7's 409 check fails with `status 500`. The api log shows `P2003` on the combination's foreign key.
+  * The "only as a count" check fails.
+  * DW7's later pass check fails with `before = 0`: the Sample cases were already gone. This is exactly the breaker's F1.
+
+  So the new DW7 assertion would fail without the change.
+* Rollback, on a scratch database with every migration applied:
+  * The function returns 0 for an unknown workspace and a null `firms`.
+  * `rollback.sql` in one transaction gives `DROP FUNCTION`, `REVOKE`, `DELETE 1`. Afterwards the function, the
+    `runtime_case.workspace_id` grant and the migration row are all gone.
+  * Re-applying `migration.sql` then succeeds.
+
+**0 Important, 2 Nit, 0 Pre-existing**
+
+## Round-1 findings
+* **Breaker F1 (Important): fixed, as the symptom guard Lead 19 chose with (A). It does not fix the root cause.**
+  * `api/src/demo.ts:562-564` counts the other firms' cases. It runs after the Sample firms are seeded and their ids are
+    re-read, and before `story`, `forgetQueue`, `scope`, `wipeCaseSide` and the transaction. If any are found, it fails with
+    409 in plain words, before anything changes.
+  * Reset, Reset to the six (`:198`) and the finished story (`:127`) all reach the check through `wipe()`. The finished
+    story's catch (`:134-139`) records the 409's words as `story.failed`.
+  * The root cause remains: the case side commits before the main transaction, so any other failure of that transaction
+    still leaves half a demo. The tech lead ruled on this, and it is not raised again.
+* **I1 (the PR body and Done when): fixed for `bed053bdc`** in `39cbd7b85d` (72/72 recorded). For the new head, see N5.
+* **I2 (DW6 proves nothing): fixed, root cause.** `tests/check_csw3_firm_scope.ts:317-331` calls `CaseForms.runInCaseFirm`
+  with a stand-in database. Without the step's own `withFirm`, the job would run as `u(904)` (the drain's firm), and the pass
+  check would fail. The no-firm case asserts that the job never runs and that `updateMany` marks the copy FAILED with
+  `NO_CASE_FIRM`.
+* **N2 and N3: addressed.** The PROVEN reasons for `core` and `clients` now name their job callers. DW6 no longer depends on
+  timing.
+
+## Checked and fine (round-2 diff)
+* **The definer function** (`prisma/migrations/20261205060000_cases__csw3_reset_other_firms/migration.sql:22-27`):
+  * It is SQL, STABLE, SECURITY DEFINER. Its `search_path` is pinned with `pg_temp` last, and the table is written
+    `public.runtime_case`.
+  * Its owner is `xr_case_lookup`: NOLOGIN, NOBYPASSRLS, owns no table, and DW8 proves all of this.
+  * EXECUTE is revoked from PUBLIC and granted to `xr_data` only. DW8 checks `has_function_privilege` for PUBLIC (false) and
+    `xr_app` (true).
+  * The read goes only through part 1's role-only `case_lookup_read` policy, plus one column grant. DW8's exact column list
+    proves the grant adds nothing else.
+  * What it reveals: a count of the cases in a workspace the caller names whose firm is outside a list the caller passes.
+    Only app code (`xr_data`) can call it, and the only caller passes the demo workspace and the Sample firm ids. The 409
+    words then show that count to the demo author. This is the narrow count Lead 19 ruled for.
+* **A null or empty `firms`:** `coalesce($2, '{}')` makes every case count, so a missing Sample firm id gives a refusal
+  rather than a wipe. That is the safe direction. In practice `seedSampleFirmsAsDemo` runs first, so both ids resolve.
+  `n` comes back as an int4 number, and `otherFirmCases > 0` is right.
+* **Races and bypasses:**
+  * The count and the deletes are not atomic. Another firm's case written between them would bring back F1's 500.
+  * Only a restore or a fixture can write such a case: an opening's firm comes from `samples/firms.json`.
+  * The demo's `loading` claim serialises the reset, Reset to the six and the finished story.
+  * No route reaches `wipeCaseSide` or the transaction without passing the check.
+* **The test** (`tests/check_csw3_firm_scope.ts:376-408`):
+  * The fixture case uses the copy's real Visitor visa combination, checked by the setup assertion.
+  * The 409 check compares counts of cases, Sample cases, releases, people and combinations before and after the refused
+    reset.
+  * The pass check then runs with the fixture case removed.
+  * `6b3d533b7f` passes the Sample ids as literals, because `platform_firm` is walled for `xr_app`. Calling the function
+    as `xr_app` gives 1, while a plain read of the fixture case gives 0.
+* **The merge resolution in `census()` (`:458-466`):**
+  * ALLOW keeps main's two additions (`case-export/exporter`, `documents/reupload-ask`), so ALLOW has 33 files.
+  * PROVEN has 33 and SETS_FIRM has 3. They are disjoint, and together they make the census count of 69.
+  * Both census checks pass in my run: `extra` and `stale` are empty, and there are no duplicates.
+* **Cards:** `MODULE.cases.rows/CS-W3.md`, `MODULE.demo.md` and `MODULE.demo.rows/CS-W3-3.md` name the new lookup and the
+  409. They match the code.
+
+## Nit
+**N4. `firm_id <> ALL(firms)` undercounts when `firms` contains a null element.** Bug class: null in a NOT-IN or ALL test.
+* Where: `migration.sql:24`.
+* `x <> ALL('{a,NULL}')` is NULL when `x <> a`, so another firm's case is not counted: the check fails open.
+* The only caller filters out falsy ids (`demo.ts:562`), so no in-tree path reaches it.
+* Fix, if the function is touched again: `array_remove(coalesce($2, '{}'::uuid[]), NULL)`, or refuse a null element.
+
+**N5. The PR body on GitHub, and the committed `qa/reviews/claude-kind-albattani-xyp993.pr-body.md` at this head, do not
+describe round 2.** Bug class: claim not recorded. This is a new head, not a repeat of I1.
+* The body still says "ALLOW (31) … 67 to 31". It does not mention the migration, the column grant or the 409. It also lacks
+  the round-2 Done when (75/75) and keeps "Not done: the breaker's Important … is open".
+* This PR now changes the schema and permissions, so the body should name them.
+* An uncommitted draft of that file appeared in this copy during the review. It adds the round-2 bullets, "69 to 33", the
+  round-2 Done when (75/75) and the round-2 mutation line, and it looked accurate against the code.
+* Fix: push that draft and sync the GitHub body before merge. No code change is needed.
+
+## Questions (left-out work, P-582)
+1. **The reset is still not all-or-nothing** for failures other than another firm's case. The doc comment at `demo.ts:189`
+   still says "A failure in the reset part changes nothing (one transaction)". The tech lead may want an X-row for CS-W4:
+   either fix the atomicity or correct the comment.
+
+**Reviewer: Approve 6b3d533b7f2da49ba79a7798aa9ddd06b7de4ce8**

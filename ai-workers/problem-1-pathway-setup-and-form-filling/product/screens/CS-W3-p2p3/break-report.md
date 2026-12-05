@@ -77,3 +77,18 @@ The race window between `wipeCaseSide` and the transaction never left a case beh
 * Reading the solo firm's copy as user-O (`/runtime/form-copies/:id` and `/file`): 404, while user-S gets 200.
 
 **No firm in the platform.** I checked whether the new `NO_CASE_FIRM` refusal could fail copies that used to work. With `PLATFORM_SAMPLE_SEED=off`, a case cannot even open (409 "...has no account on the platform yet..."), so it cannot.
+
+# Round 2 (head 6b3d533b7, diff `1faf7e989e..6b3d533b7f` only): **Breaker: Approve.** F1 is fixed; three Nits, none blocks.
+* **Copy:** `brk_csw3` on :4498 (`PLATFORM_IDENTITY=local`), walls from `csw3-spike-walls.sql`, configured checkpoint, one sample-firm and one sample-solo case. Stopped afterwards, and its database dropped. US$0.
+
+## Findings
+* **R2-N1 (Nit): a NULL inside the firms array makes the count 0.** `migration.sql:23`: `firm_id <> ALL(array[null, …])` is NULL for every row. As xr_app, with 1 other-firm case: `array[null,SF,SS]` gives 0 and `array[null]` gives 0 (null or `{}` give 3). `demo.ts:562` filters out falsy ids, so the reset cannot hit this today; `array_remove($2, null)` would close it.
+* **R2-N2 (Nit): the count works for any workspace and any firm, for every xr_data member** (xr_app, xr_staff_bypass, xr_wall_reader). `fn(ws, null)` gives any workspace's total cases. `fn(ws, null) - fn(ws, [X])` gives firm X's cases, with X's id from `case_firm_id_of_key`. No row or id leaks, and only the demo-only 409 shows the count, to the author.
+* **R2-N3 (Nit): race between the count (`demo.ts:563`, no lock or transaction) and the deletes.** I inserted another firm's case 20, 50, 100, 200 and 400 ms into a reset: 409, then 500, 500, 500 (the F1 state), then 201. The window is about 0.05–0.3 s. It is very unlikely: the app cannot create a non-Sample firm's case (a case's firm comes from `samples/firms.json`), so only an out-of-app write (restore or psql) in that window triggers it.
+
+## What held (round 2)
+* **F1 re-run, walls on** (another firm's case on the real Visitor visa combination): reset answered **409** in plain words. Before and after are identical (cases 3, people 5, clients 2, combinations 6, releases 7). With that case removed, the reset answered **201** and every Sample case, person and client was gone.
+* **Reset to the six:** 409, nothing deleted. **Finished story:** 202, then status `failed` with the same words, nothing deleted. The claim is released afterwards (the next load got the normal "Structure already has names").
+* **Function as xr_app:** an unknown or other workspace gives 0, a null workspace gives 0, and only an integer comes back. Refused: `SET ROLE xr_case_lookup` or `xr_data`, `CREATE SCHEMA`, `public.coalesce`, and `CREATE OR REPLACE` or `ALTER … SECURITY INVOKER` on the function. A temp `runtime_case` plus `pg_temp.count()` under `search_path = pg_temp, public` did not change the result, because the path is pinned and the table schema-qualified. PUBLIC has no EXECUTE.
+* **`rollback.sql -1`** applied cleanly: function dropped, grant revoked, row deleted. With the code still deployed the reset then answers 500, the order the file states. Re-applying `migration.sql` twice is idempotent.
+* **Wrong role:** user-O, user-S, user-P get 403; `nobody` gets 401, before the count. Reset, reset-to-six and finished-story each check `isDemoWorkspace()` before `wipe()`, so no non-demo path reaches the function.
