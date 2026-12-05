@@ -1,18 +1,14 @@
-**qa capability R1.66 (and QA-860 retest)** on main 4b96ed1bce, for Lead 31 (desk). Report: `qa/reports/2026-12-05-capability-R1.66.md`.
+**qa: QA-876 (Bug · Minor), rated a fault, not a flake.** `check_qa860_find_slash_tabs.ts` T4 failed twice in shard (13) of #5200's merge-queue batch (run 47567015988, job 145822131209). Lead 31's note named job 145822130938, which is the batch's `fast` job; it failed on migration slots, not this suite.
 
-**R1.66 Virus scan: Partial (unchanged), both clauses now confirmed locally** (clause 2 was `not`). On the stand-in scanner: a clean file is CLEAN and served (200). The EICAR test file is QUARANTINED, answers 410 "Removed: unsafe file", and the case page reads "Removed — infected file" beside it. All PF-F3 code parts are merged, the GuardDuty adapter (#5053) included. Missing:
-1. journey j_66 and its green GitHub walks run (P-339);
-2. the live AWS half, as #5053 named it: GuardDutyScan deployed to staging, with a clean file CLEAN and EICAR QUARANTINED read through the app.
+Log line (both tries): `FAIL  QA-860 T4 (R1.102 BR-1 fail side): "/" typed in another text field stays in that field — {"value":"/","inBox":true}`
 
-**QA-860 (R1.102): Fixed, closed.** `check_qa860_find_slash_after_nav.ts` passes 3/3 twice on a fresh copy, and j_102 passes 20/20 on GitHub (walks 47559810567, main 4d8d0b5d2). R1.102 stays Works.
+**Cause:** in `find-box.tsx:43-45`, `focusBox` focuses the box, then queues `requestAnimationFrame(take)`. When the frame runs late, as on a loaded runner, that late `take` pulls focus back into the box after the person has moved to another field. The batch changes no web code against its base, so #5200 did not cause it.
 
-Checks on main 4b96ed1bce: new `tests/qa/check_r166_infected_held_named.ts` 6/6 twice · check_qa818 4/4 · check_pff3_guardduty 58/58 · _scan 51/51 · _gate 57/57 · _scanner_down 27/27 · _quarantine_notice 23/23 · _state 21/21 · check_qa860_find_slash_tabs 6/6.
+**Proof:** the new `tests/qa/check_qa876_find_late_frame_focus.ts` delays frames by 400 ms on purpose and fails every time on main 954cd93aa (L2 FAIL twice, same shape as CI; the L1 control passes). With normal frames, T4 passes 5/5 locally, which is why it looks like a flake.
 
-Bugs: 0 new; closed QA-860. Records: CAPABILITIES (R1.66, R1.102), clauses.tsv (R1.66 1-2), BUGS.md and BUGS-CLOSED.md. No app code.
+**Fix (screens lane, not done here):** the late `take` acts only while focus has not moved on. T4 should not be retried or quarantined.
 
-Questions for the tech lead (in the report): who writes j_66 (recommendation: the runtime lane, from the new qa check), and when the staging run through the app happens.
-
-Cost: US$0, live AI off, no AWS call.
+Records only: `qa/BUGS.md` (QA-876) and the new qa check. No app code. US$0, live AI off.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
