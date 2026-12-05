@@ -16,9 +16,11 @@ Done when:
 
 **Checks and results** (cloud copy, 5 Dec, head of this branch):
 - `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_csnt1_notes.ts`: exit 0, 59 passed, 0 failed.
-- `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_aud3_access.ts`: exit 0, 68 passed, 0 failed.
+- `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_aud3_access.ts`: exit 0, 68 passed, 0 failed (round 2 adds a HEAD probe: not-a-uuid on the export's HEAD is 404, before its 405).
 - Mutation: with `api/src` reverted to origin/main (tests kept), check_csnt1_notes 57 passed, 2 failed (`[400,"INVALID"]` on the POST and the three PUTs); check_aud3_access 67 passed, 1 failed (`[422,"DATES_REQUIRED"]`, `[422,"INVALID"]` on both routes). Fix restored: both green.
-- j_10 (isolated copy `rt_qa861` on :4461, started and stopped in the same command, `PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local`): RESULTS_J10
+- j_10 (isolated copy `rt_qa861` on :4461, started and stopped in the same command, `PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local`): two fresh copies, run 1 and run 2 (each exit 1: 14/19 and 15/19, the reds outside this PR).
+  - **J-10 W5 case side: PASS on both runs** (115 routes, 113 probes, none off; the nightly's four client notes routes at 400 are gone).
+  - **J-10 W2 platform: the access report's probes are gone from the failures on both runs** (0 of the listed probes name `access-report` or `clients/:id/notes`; the nightly listed "access report ×2 (422)"). **The line itself still FAILS on both runs**, identically: 67 probes on 17 routes, every one a body probe answered 404 because the path key has no Sample value (QA-863's class, test-only, qa's lane): `firm-switches/:switchName` ×4, `public/sign/:token/*` ×19, and routes QA-863 does not name: `system/banners/:id` ×11 and `/end` ×5, `system/platform-settings/:key` ×6 and `/revert` ×6, `system/switches/:key` ×5, `platform/tasks/bulk` ×6, `platform/saved-views[/:id]` ×2, `system/erasure/requests/:id/cancel`, `system/maintenance`, `platform/custom-fields/values/:kind/:id` (1 each). See the question below.
 - `node P/tools/graph.mjs --check`: exit 0. `count-any --against origin/main`: 413 → 413.
 
 Mutation: reverted the two controllers' `idParam` wraps to origin/main; the three new QA-861/QA-862 lines fail (400 INVALID / 422 on the body or query), every other line still passes; restored, all pass.
@@ -37,4 +39,7 @@ Explainer: a person never sees this; an API caller who sends a broken id now get
 
 **Reviewer:** screen-reviewer on the head (REVIEW.md); no breaker (no change to who may do what). The Approve line is staged below for the lane's comment.
 
-**Questions:** none.
+**Review:** round 1 on 5912faa2e: Approve, 0 Important, 1 Nit (no HEAD probe for the claim "before the HEAD refusal": added), 1 Pre-existing (under a support session, a malformed firm id on any `@ReadsFirm` route gets 403 SUPPORT_SESSION_REFUSED before the handler's 404; the ruling does not order them; for a later row).
+
+**Questions:**
+1. **Question for the tech lead: "j_10 W2 platform passes twice" cannot be met by this PR.** Its line fails on both runs on 67 body probes answered 404 for want of a Sample path value (QA-863's class, qa's lane), none on this PR's routes; the access report's own probes now answer as ruled. Recommendation: accept this PR on "the access report is gone from W2 platform's list, twice" and widen QA-863 to the routes listed above (banners, platform settings, system switches, tasks bulk, saved views, erasure cancel, maintenance, custom-field values), for qa.

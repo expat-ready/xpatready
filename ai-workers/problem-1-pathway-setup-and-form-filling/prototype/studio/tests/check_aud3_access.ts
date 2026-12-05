@@ -293,9 +293,10 @@ try {
   // QA-862 (R1.10, #2619's ruling): a malformed firm id is the one 404 before the query, on both routes (no dates and an
   // unknown filter would answer 422 if the query were read first); a valid firm id with the same query is unchanged (422).
   const malformedQ = await Promise.all([`/api/system/firms/not-a-uuid/access-report`, `/api/system/firms/not-a-uuid/access-report?actorType=FIRM_STAFF`, `/api/system/firms/not-a-uuid/access-report/export`, `/api/system/firms/not-a-uuid/access-report/export?${RANGE}&actorType=FIRM_STAFF`].map((p) => call(base, "GET", p, { token: ownerT })));
+  const headBad = await call(base, "HEAD", `/api/system/firms/not-a-uuid/access-report/export?${RANGE}`, { token: ownerT });   // review r1 nit: the id before the HEAD refusal
   const validQ = await Promise.all([`/api/system/firms/${firmA}/access-report`, `/api/system/firms/${firmA}/access-report/export`].map((p) => call(base, "GET", p, { token: ownerT })));
-  ok("QA-862 fail/pass: not-a-uuid with a bad query → 404 NOT_FOUND on the report and its export, no line; a valid firm with no dates is still 422 DATES_REQUIRED",
-    malformedQ.every((x) => x.status === 404 && x.body?.code === "NOT_FOUND") && lines("true") === all0 && validQ.every((x) => x.status === 422 && x.body?.code === "DATES_REQUIRED"), { malformedQ: malformedQ.map((x) => [x.status, x.body?.code]), validQ: validQ.map((x) => [x.status, x.body?.code]) });
+  ok("QA-862 fail/pass: not-a-uuid with a bad query → 404 NOT_FOUND on the report and its export (HEAD too, before its 405), no line; a valid firm with no dates is still 422 DATES_REQUIRED",
+    malformedQ.every((x) => x.status === 404 && x.body?.code === "NOT_FOUND") && headBad.status === 404 && lines("true") === all0 && validQ.every((x) => x.status === 422 && x.body?.code === "DATES_REQUIRED"), { malformedQ: malformedQ.map((x) => [x.status, x.body?.code]), headBad: headBad.status, validQ: validQ.map((x) => [x.status, x.body?.code]) });
   const noKey = await call(base, "GET", `/api/system/firms/${firmA}/access-report?${RANGE}`, { token: supportT });   // review m2: Support holds system/firm:read, not the audit key
   const noToken = await call(base, "GET", `/api/system/firms/${firmA}/access-report?${RANGE}`);
   ok("AUD-3 DW5 fail: our Support (system/firm:read, not system/audit-log:list) gets 403, and no token 401; neither writes a line on firm A's trail",
