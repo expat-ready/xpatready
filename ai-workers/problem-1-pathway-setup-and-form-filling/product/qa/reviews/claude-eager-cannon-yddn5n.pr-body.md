@@ -42,8 +42,16 @@ At :4400 after merge: sign in as a Case Manager, open a lead → Follow-ups → 
 ## Cost and context
 US$0 (live AI off, live sending off: the local email adapter). Context share: about 45% of this session.
 
+## Review and break rounds
+* **Reviewer round 1** on 23491a95b: Changes (I1, I2 Important; N1-N3 Nit; P1 Pre-existing). I1 (Message many on while the page shows no list) and I2 (a preview surviving Cancel and reopen) fixed in 242c8f561 with fail lines in the browser suite; N1 (no-key words) and N3 (the zone said: the automation read carries no firm zone) fixed in 242c8f561; N2 (prospect page untested) tested in 242c8f561. P1 = break M1 below.
+* **Breaker round 1** on 23491a95b: Changes, 0 Blocker, 2 Major, 10 Minor (`product/screens/fo-12s-automation/break-report.md`).
+  * M2 (a later Send reusing an earlier send's request id; "Not sent" after a lost answer) fixed in d58d68512: a new request id with each fresh preview, and a lost answer reads "We could not confirm the send…"; fail line in the browser suite (a dropped answer, then a second send with a new id).
+  * M1 (Send reaches someone the preview never listed) is the server's: FO-12c's preview key covers the words and the filter, not the people (`api/src/front-office/automation/bulk/service.ts`), outside this screens row. Screen part fixed in d58d68512: the results page says its counts are the server's when Send was pressed, and the preview says the list is read again at Send (everyone still checked for consent and the frequency limit). Server part: Question 1.
+  * Minors fixed: m1 and m7 (242c8f561), m2 (the dialog names its list), m3 (one Add per click), m4 (a 5xx detail never shown), m5 (zone said, 242c8f561), m6 (field errors follow the words; trailing spaces do not stale the preview), m8 (focus to the heading after Cancel the send), all in d58d68512. Not fixed, listed: m9 (Switch off on a stale page turns off a replaced rule: FO-10's server has no version check), m10 (at 375 px Send is enabled with names below the fold: the counts line sits above them and says the number).
+
 ## Questions
-None for the tech lead. Recommendation for later rows: a staff route listing the firm's services (so a rule can name one), and the AG-12 "Message many" template use.
+1. **Question for the tech lead (break r1 M1, server, FO-12c):** the preview key should cover who is on the list, so a Send to a list that changed since the preview answers 409 PREVIEW_AGAIN instead of reaching people never named. **Recommend** a small FO-12c fix row (runtime): add the sorted recipient party ids to the hash in `#previewKey`, with a pass and a fail test in `check_fo12c_bulk.ts`; the screens already handle PREVIEW_AGAIN. Until then the screens say the list is read again at Send. Is that acceptable for this PR's label, or must the row land first?
+2. Later rows (recommendation): a staff route listing the firm's services (so a rule can name one); the AG-12 "Message many" template use; FO-10's rule save and off with a version (break m9).
 
 Docs read: none (no new library API)
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (FO-12s row only), open PRs (FO-12s, j_36, message many, R1.36: none), main's `web/src` (no `front-office/automation/`, no call to `automation/leads`, `message-many` or `assignment-rules`), `qa/BUGS.md` (none); none
