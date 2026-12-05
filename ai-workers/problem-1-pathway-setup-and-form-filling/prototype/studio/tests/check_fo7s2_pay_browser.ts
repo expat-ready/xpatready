@@ -7,7 +7,7 @@
 //       and the invoice number as the payment message, and no card button or card field; with no details, the contact line;
 //   P3 (card offered) one "Pay CAD … by card" button, no amount field, no trust word; the click goes to Stripe's page only
 //       (another site is not followed); the account going down between read and click shows the offline details;
-//   P4 (return page) "/done" says "Payment received — your receipt is on its way" and "being confirmed", the invoice still
+//   P4 (return page) in the tab that went to the hosted page, "/done" says "Payment received — your receipt is on its way" and "being confirmed", the invoice still
 //       open (the redirect pays nothing, AG-6-17), and no pay button;
 //   P5 (one invoice, one link) an unknown, replaced or settled link is the one not-found page; the page shows only its own
 //       invoice, never another invoice of the same client;
@@ -31,7 +31,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { chromium, type Browser, type Page } from "playwright";
 import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts";
-import { money, NOT_VALID, payWords, RECEIVED, safeCheckoutUrl } from "../web/src/modules/client-money/pay/contract.ts";
+import { declinedWords, money, NOT_VALID, payWords, RECEIVED, safeCheckoutUrl } from "../web/src/modules/client-money/pay/contract.ts";
 import { moneyVisible } from "./lib/money-visible.ts";
 import { client, recorder } from "./runtime/api.ts";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
@@ -165,15 +165,24 @@ try {
   ok("FO-7s2 P3 pass: the click asks for one payment page and goes to Stripe's hosted page, with no Referer", sessions === before + 1 && cc.url() === HOSTED && !referer, { sessions: sessions - before, url: cc.url(), referer });
   ok("FO-7s2 P3 (pure) pass: Stripe's https pages and the copy's own fake pay page are followed",
     safeCheckoutUrl("https://checkout.stripe.com/c/pay/cs_test_1", BASE) && safeCheckoutUrl(`${BASE}/api/public/fake-rail/pay/cs_fake_1r${"a".repeat(24)}`, BASE));
+  ok("FO-7s2 P7 (pure, break m6): the processor's words get a full stop only when they have none",
+    declinedWords("Insufficient funds").includes("Insufficient funds. Nothing was charged") && declinedWords("Your card was declined.").includes("declined. Nothing was charged"));
   ok("FO-7s2 P3 (pure) fail: a look-alike host, plain http, another origin's fake page, or another path of this origin is not followed",
     !safeCheckoutUrl("https://checkout.stripe.com.evil.example/x", BASE) && !safeCheckoutUrl("http://checkout.stripe.com/x", BASE) && !safeCheckoutUrl("https://evil.example/api/public/fake-rail/pay/cs_fake_1", BASE)
     && !safeCheckoutUrl(`${BASE}/api/front-office/money/invoices`, BASE) && !safeCheckoutUrl("javascript:alert(1)", BASE));
 
   // ---------------------------------------------------------------------------------------------- P4: the return page (real API)
   const before4 = sql(`select count(*) from money_payment where invoice_id = '${I2.id}'`);
-  const d = await tab(null, 375); await pay(d, T2, true); await d.locator("[data-pay-confirming], [data-pay-confirmed]").first().waitFor({ timeout: 30_000 });
+  // the tab that went to the hosted page (cc, above) comes back to /done, as the processor sends it after a payment
+  const d = cc; await pay(d, T2, true); await d.locator("[data-pay-confirming], [data-pay-confirmed]").first().waitFor({ timeout: 30_000 });
   const page4 = await d.locator("main").innerText();
-  ok("FO-7s2 P4 pass: the return page says \"Payment received — your receipt is on its way\" and the invoice is being confirmed", (await d.locator('[data-pay-state="done"]').innerText()) === RECEIVED && /being confirmed/.test(page4), page4.slice(0, 200));
+  ok("FO-7s2 P4 pass: back in the tab that went to the hosted page, the return page says \"Payment received — your receipt is on its way\" and the invoice is being confirmed", (await d.locator('[data-pay-state="done"]').innerText()) === RECEIVED && /being confirmed/.test(page4), page4.slice(0, 200));
+  const typed = await tab(null, 375); await pay(typed, T2, true);
+  ok("FO-7s2 P4 fail (break M1): the same /done address typed or forwarded into another browser claims no payment: \"No card payment was started…\", no \"Payment received\", and a way to pay",
+    (await typed.locator('[data-pay-state="not-started"]').count()) === 1 && !/Payment received|paid by card/i.test(await typed.locator("main").innerText()) && (await typed.getByRole("link", { name: /go to the invoice to pay/i }).count()) === 1);
+  await pay(typed, `${A.replace(/-/g, "")}.${"Q".repeat(43)}`, true);
+  ok("FO-7s2 P4 fail (break M1): an unknown link's /done says the link shows no invoice, never \"Payment received\"",
+    (await typed.locator('[data-pay-state="closed"]').count()) === 1 && !/Payment received/.test(await typed.locator("main").innerText()));
   ok("FO-7s2 P4 fail: the redirect paid nothing (no payment, the invoice still open) and the page offers no pay button",
     sql(`select count(*) from money_payment where invoice_id = '${I2.id}'`) === before4 && (await api(TOWNER, "GET", `${M}/invoices/${I2.id}/detail`)).body?.invoice?.dueMinor === I2.due && (await d.getByRole("button", { name: /by card/i }).count()) === 0);
   axeAll.push(...(await serious(d)).map((x) => `done-375: ${x}`)); await shot(d, "done-375");
@@ -197,7 +206,7 @@ try {
   await card.waitForURL(/\/money\/pay\/.+\/done$/, { timeout: 30_000 }); await card.locator('[data-pay-state="done"]').waitFor({ timeout: 30_000 });
   const paidRow = () => sql(`select coalesce((select count(*) || ':' || min(method::text) || ':' || min(received_into::text) || ':' || sum(amount_minor) from money_payment where firm_id = '${A}' and invoice_id = '${I4.id}' having count(*) > 0), 'none')`);
   for (let i = 0; paidRow() === "none" && i < 30; i++) await new Promise((r) => setTimeout(r, 500));
-  ok("FO-7s2 P6 pass: the client pays on the hosted page and comes back to \"Payment received — your receipt is on its way\"", (await card.locator('[data-pay-state="done"]').innerText()) === RECEIVED);
+  ok("FO-7s2 P6 pass: the client pays on the hosted page and comes back to \"Payment received — your receipt is on its way\" (the event may already have closed the link: then it says the invoice is settled)", (await card.locator('[data-pay-state="done"]').innerText()) === RECEIVED);
   await shot(card, "card-paid-done-375");
   ok(`FO-7s2 P6 pass (P-916): booked by the processor's event: one CARD payment of the full amount (${money(I4.due, "CAD")}) received into OPERATING`, paidRow() === `1:CARD:OPERATING:${I4.due}`, paidRow());
   const d4 = (await api(TOWNER, "GET", `${M}/invoices/${I4.id}/detail`)).body;
@@ -213,6 +222,13 @@ try {
   ok("FO-7s2 P7 pass: back on the pay page, the client reads that the card was declined, the processor's reason, and that nothing was charged; the card can be tried again",
     fakeWords.length > 0 && why.includes(fakeWords) && /Nothing was charged/.test(why) && (await card.locator("[data-pay-card]").count()) === 1, { why, fakeWords });
   axeAll.push(...(await serious(card)).map((x) => `declined-375: ${x}`)); await shot(card, "card-declined-375");
+  await pay(card, T5, true);
+  ok("FO-7s2 P7 fail (break M1): after the decline, /done in the same tab says \"Not paid: the card was declined\" with the reason, never \"Payment received\"",
+    (await card.locator('[data-pay-state="declined"]').count()) === 1 && (await card.locator("[data-pay-declined]").innerText()).includes(fakeWords) && !/Payment received|paid by card/i.test(await card.locator("main").innerText()));
+  const longTab = await tab(null, 375), real5 = (await api(null, "GET", `/public/pay/${T5}`)).body;
+  await longTab.route(`**/api/public/pay/${T5}`, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...real5, declined: "D".repeat(600) }) }));
+  await pay(longTab, T5);
+  ok("FO-7s2 P7 fail (break m1): a decline reason of 600 characters with no space still wraps: no sideways scroll at 375 px", (await longTab.locator("[data-pay-declined]").count()) === 1 && !(await sideways(longTab)));
   const d5 = (await api(TOWNER, "GET", `${M}/invoices/${I5.id}/detail`)).body;
   ok("FO-7s2 P7 fail: the declined card leaves the invoice unpaid: no payment, the full amount still due, status Open",
     sql(`select count(*) from money_payment where invoice_id = '${I5.id}'`) === "0" && d5?.invoice?.dueMinor === I5.due && d5?.invoice?.statusWord === "Open", d5?.invoice);

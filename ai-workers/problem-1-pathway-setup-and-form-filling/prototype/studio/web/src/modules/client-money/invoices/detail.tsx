@@ -84,7 +84,7 @@ function DetailBody() {
           {acts.has("DOWNLOAD_PDF") ? <Button variant="outline" className="max-sm:h-11" busy={pdfBusy} data-action="DOWNLOAD_PDF" onClick={() => { setPdfBusy(true); setPdfProblem(null); downloadPdf(`/invoices/${inv.id}/pdf`, number).catch((e) => { setPdfProblem(e instanceof StaffApiError ? e.message : "Could not download the PDF."); requestAnimationFrame(() => pdfBox.current?.focus()); }).finally(() => setPdfBusy(false)); }}>Download PDF</Button> : null}
         </div>
       </header>
-      {d.cardFailure ? <Notice tone="warn" title="Card payment declined"><span data-card-failure>The client's last card payment was declined: {d.cardFailure.words} Nothing was paid; {money(inv.dueMinor, c)} is still due.</span></Notice> : null}
+      {d.cardFailure ? <Notice tone="warn" title="Card payment declined"><span data-card-failure className="[overflow-wrap:anywhere]">The client's last card payment was declined: {d.cardFailure.words} Nothing was paid; {money(inv.dueMinor, c)} is still due.</span></Notice> : null}
       {pdfProblem ? <div ref={pdfBox} tabIndex={-1} className="outline-none"><Notice tone="danger" title="No PDF"><span data-pdf-problem>{pdfProblem}</span></Notice></div> : null}
       <Section id="overview" title="Overview">
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-4">

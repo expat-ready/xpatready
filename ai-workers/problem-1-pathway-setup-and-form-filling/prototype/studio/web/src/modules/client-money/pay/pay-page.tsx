@@ -10,7 +10,7 @@ import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
 import { Button, Notice } from "@/components/ui/controls";
-import { CardNotOffered, CONFIRMING, day, DECLINED_LEAD, money, NOT_VALID, PAY_TOKEN, PayAnswer, payWords, problemWords, RECEIVED, safeCheckoutUrl, Session } from "./contract";
+import { CardNotOffered, CLOSED_HELP, markStarted, NO_PAYMENT_HERE, RECEIVED_CLOSED, startedHere, CONFIRMING, day, declinedWords, LINK_CLOSED, money, NOT_VALID, PAY_PATH, PAY_TOKEN, PayAnswer, payWords, problemWords, RECEIVED, safeCheckoutUrl, Session } from "./contract";
 
 type Problem = { status: number; detail?: string; body?: unknown };
 async function call<T>(path: string, parse: (d: unknown) => T, init?: RequestInit): Promise<T> {
@@ -54,7 +54,7 @@ function Offline({ o }: { o: NonNullable<PayAnswer["offline"]> }) {
   );
 }
 
-function Summary({ a, done }: { a: PayAnswer; done?: boolean }) {
+function Summary({ a }: { a: PayAnswer }) {
   const v = a.invoice, due = day(v.dueDate);
   return (
     <section aria-labelledby="pay-invoice" className="flex flex-col gap-3 rounded-xl border border-border bg-surface-raised p-4">
@@ -63,7 +63,7 @@ function Summary({ a, done }: { a: PayAnswer; done?: boolean }) {
         {v.lines.map((l, i) => <li key={i} className="flex justify-between gap-3"><span dir="auto" className="min-w-0 [overflow-wrap:anywhere]">{l.description}</span><span className="shrink-0 tabular-nums">{money(l.amountMinor + l.taxMinor, v.currency)}</span></li>)}
       </ul>
       {v.paidMinor > 0 ? <p className="text-sm text-text-muted">Already paid: <span className="tabular-nums">{money(v.paidMinor, v.currency)}</span></p> : null}
-      <p className="text-lg">{done ? "Amount paid by card" : "Amount due"}: <strong className="tabular-nums" data-pay-due>{money(v.dueMinor, v.currency)}</strong></p>
+      <p className="text-lg">Amount due: <strong className="tabular-nums" data-pay-due>{money(v.dueMinor, v.currency)}</strong></p>
     </section>
   );
 }
@@ -84,7 +84,7 @@ export function PayPage({ go = (u: string) => window.location.assign(u) }: { /**
     try {
       const s = await call(`${encodeURIComponent(token)}/session`, (d) => Session.parse(d), { method: "POST", body: "{}" });
       if (!safeCheckoutUrl(s.url, window.location.origin)) { setRefused("The card payment page could not be opened. Nothing was charged. Please try again."); return; }
-      go(s.url);
+      markStarted(token); go(s.url);
     } catch (e) {
       const p = e as Problem, gone = CardNotOffered.safeParse(p.body);
       if (gone.success) setDown(gone.data.offline);
@@ -95,7 +95,7 @@ export function PayPage({ go = (u: string) => window.location.assign(u) }: { /**
     <Frame firm={a.firm.name} title={`Pay invoice ${a.invoice.number}`}>
       <h1 className="text-2xl font-semibold" data-pay-state={card ? "card" : "offline"}>Pay invoice {a.invoice.number}</h1>
       <Summary a={a} />
-      {card && a.declined ? <Notice tone="warn" title="Card declined"><span data-pay-declined>{DECLINED_LEAD} {a.declined} Nothing was charged and the invoice is still unpaid. You can try again.</span></Notice> : null}
+      {card && a.declined ? <Notice tone="warn" title="Card declined"><span data-pay-declined className="[overflow-wrap:anywhere]">{declinedWords(a.declined)}</span></Notice> : null}
       {card ? <Button className="h-12 w-full text-base" busy={busy} onClick={() => void pay()} data-pay-card>{payWords(a.invoice)}</Button> : null}
       {card ? <p className="text-xs text-text-muted">You pay on Stripe's secure page. {a.firm.name} receives the payment; your card is not saved.</p> : null}
       {!card && offline ? <Offline o={offline} /> : null}
@@ -105,16 +105,39 @@ export function PayPage({ go = (u: string) => window.location.assign(u) }: { /**
 }
 
 export function PayDonePage() {
-  const { token = "" } = useParams(), q = useAnswer(token);
+  const { token = "" } = useParams(), q = useAnswer(token), err = q.error as unknown as Problem | null;
   if (!PAY_TOKEN.test(token)) return <Frame title={NOT_VALID}><h1 className="text-xl font-semibold" data-pay-state="not-found">{NOT_VALID}</h1></Frame>;
-  // Settled by Stripe's event already: the link answers the one not-found, and the client is simply told it was received.
+  if (q.isPending) return <Frame title="Pay an invoice"><p role="status" className="text-sm text-text-muted" data-pay-state="loading">Checking the invoice…</p></Frame>;
+  // Break M1 (round 1): this address can be typed, bookmarked or forwarded, so it claims a payment only in the tab that went
+  // to the hosted page for this link (markStarted). Otherwise a link that answers nothing says only that; a declined card,
+  // or an open invoice with no payment started here, says so.
+  const here = startedHere(token);
+  if (err?.status === 404 && here) return (
+    <Frame title={RECEIVED}><h1 className="text-2xl font-semibold" data-pay-state="done">{RECEIVED}</h1>
+      <p className="text-sm" data-pay-confirmed>{RECEIVED_CLOSED}</p></Frame>);
+  if (err?.status === 404) return (
+    <Frame title={LINK_CLOSED}><h1 className="text-xl font-semibold" data-pay-state="closed">{LINK_CLOSED}</h1>
+      <p className="text-sm" data-pay-closed>{CLOSED_HELP}</p></Frame>);
+  if (err || !q.data) return <Frame title="Pay an invoice"><h1 className="text-xl font-semibold" data-pay-state="error">{problemWords(err?.status ?? 0, err?.detail)}</h1></Frame>;
   const a = q.data;
+  if (a.declined) return (
+    <Frame firm={a.firm.name} title={`Pay invoice ${a.invoice.number}`}>
+      <h1 className="text-2xl font-semibold" data-pay-state="declined">Not paid: the card was declined</h1>
+      <Notice tone="warn" title="Card declined"><span data-pay-declined className="[overflow-wrap:anywhere]">{declinedWords(a.declined)}</span></Notice>
+      <Summary a={a} />
+      <a href={`${PAY_PATH}/${token}`} className="text-text-link underline" rel="noreferrer">Back to the invoice to try again</a>
+    </Frame>);
+  if (!here) return (
+    <Frame firm={a.firm.name} title={`Pay invoice ${a.invoice.number}`}>
+      <h1 className="text-2xl font-semibold" data-pay-state="not-started">{NO_PAYMENT_HERE}</h1>
+      <Summary a={a} />
+      <a href={`${PAY_PATH}/${token}`} className="text-text-link underline" rel="noreferrer">Go to the invoice to pay</a>
+    </Frame>);
   return (
-    <Frame firm={a?.firm.name} title={RECEIVED}>
+    <Frame firm={a.firm.name} title={RECEIVED}>
       <h1 className="text-2xl font-semibold" data-pay-state="done">{RECEIVED}</h1>
-      {q.isPending && PAY_TOKEN.test(token) && !q.error ? <p role="status" className="text-sm text-text-muted">Checking the invoice…</p> : null}
-      {a ? <><p className="text-sm" data-pay-confirming>{CONFIRMING} Invoice {a.invoice.number}: <strong>being confirmed</strong>.</p><Summary a={a} done /></> : null}
-      {(q.error as unknown as Problem | null)?.status === 404 ? <p className="text-sm" data-pay-confirmed>This link no longer shows the invoice: it closes once the invoice is settled. Your receipt comes by email; you can close this page.</p> : null}
+      <p className="text-sm" data-pay-confirming>{CONFIRMING} Invoice {a.invoice.number}: <strong>being confirmed</strong>.</p>
+      <Summary a={a} />
     </Frame>
   );
 }

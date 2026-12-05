@@ -50,6 +50,23 @@ export const safeCheckoutUrl = (u: string, origin: string) => {
   try { const h = new URL(u); return (h.protocol === "https:" && /(^|\.)stripe\.com$/.test(h.hostname) && !h.username && !h.password) || (h.origin === origin && FAKE_PAY.test(h.pathname) && !h.search); } catch { return false; }
 };
 export const DECLINED_LEAD = "Your last card payment was declined:";
+/** The decline sentence, with the processor's words closed by a full stop when they have none (break m6). */
+export const declinedWords = (w: string) => `${DECLINED_LEAD} ${w.trim()}${/[.!?]$/.test(w.trim()) ? "" : "."} Nothing was charged and the invoice is still unpaid. You can try again.`;
+/** Break M1: `/done` says "received" only in the browser tab that went to the hosted page for this link in the last 2 hours
+ *  (the processor returns there only after a payment). The mark holds the link's last 8 characters and a time, never the
+ *  token (the workspace keeps no token either). */
+const STARTED = "xr-pay-started", STARTED_MS = 2 * 3_600_000;
+export const markStarted = (token: string, now = Date.now()) => { try { sessionStorage.setItem(STARTED, JSON.stringify({ tail: token.slice(-8), at: now })); } catch { /* not kept: /done stays neutral */ } };
+export const startedHere = (token: string, now = Date.now()) => {
+  try { const m = JSON.parse(sessionStorage.getItem(STARTED) ?? "null") as { tail?: unknown; at?: unknown } | null;
+    return !!m && m.tail === token.slice(-8) && typeof m.at === "number" && now - m.at >= 0 && now - m.at < STARTED_MS; } catch { return false; }
+};
+export const NO_PAYMENT_HERE = "No card payment was started for this invoice from this page.";
+/** The return page for a link that answers nothing: never "received" (break M1). */
+export const LINK_CLOSED = "This payment link no longer shows an invoice.";
+export const CLOSED_HELP = "If you have just paid by card, your receipt comes by email and you can close this page. Otherwise, please contact the firm that sent the link.";
+/** Paid here, and the processor's event already closed the link (the usual case on return). */
+export const RECEIVED_CLOSED = "The invoice is settled, so this link now closes. Your receipt comes by email; you can close this page.";
 /** The refusal's words by status: one not-found for unknown, replaced and settled links (FO-7c). */
 export function problemWords(status: number, detail: string | undefined): string {
   if (status === 404) return NOT_VALID;
