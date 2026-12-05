@@ -2,7 +2,7 @@
 
 current_lead: local_a8f8df7c-60f1-47b1-ac5b-bf46ba38da53 Lead 31 · 5 Dec 20:3x IST (took over from Lead 30, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-06 02:14 IST: Lead 31. #4960 R1.116 merged; qa R1.116 and B9 PF-117 part 2 briefed. Works 86/110 (R1.114, R1.119). Merged #5102 R1.107, #5057 R1.112 (qa owed), R1.66 qa Partial (#5248). Founder in the morning: #5216 stale queued label (removal refused to Lead), gate lines #4960 #5200 (#5200 re-stamping), #5086 merge, staging deploy, Stripe key. Detail: `history/STATE-2026-12-05-2120-lead31-moved-lines.md`.
+updated: 2026-12-06 02:29 IST: Lead 31 (quiet check). #4960 R1.116 merged; qa R1.116 and B9 PF-117 part 2 briefed. Works 86/110 (R1.114, R1.119). Merged #5102 R1.107, #5057 R1.112 (qa owed), R1.66 qa Partial (#5248). Founder in the morning: #5216 stale queued label (removal refused to Lead), gate lines #4960 #5200 (#5200 re-stamping), #5086 merge, staging deploy, Stripe key. Detail: `history/STATE-2026-12-05-2120-lead31-moved-lines.md`.
 
 
 ## Earlier hand-overs
