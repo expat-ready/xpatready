@@ -79,3 +79,18 @@ Reviewer: Approve 9df5c805fafba736a9a9e00e1c4d5eecfd5720ae
 * Review round 3 (diff-only, P-916): Approve 9df5c80, 0 Important, 2 Nit (review-r3.md). Nit 1 (use B164's NOT_KEYS instead of joining): kept, a shared check's exemption list is a wider change than this finish; Nit 2 (j_10 comment says "first request", it is each local sign-in): wording only, left to avoid another round.
 * Breaker round 3: no Blocker or Major (break-r3.md); Minor: W4 now ignores every plat_system_session change, not only the walk's sign-ins; no probe path writes one today.
 * e76bdf0 and this commit are records only (reviews); no code since 9df5c80.
+
+## Lead 31's ask, 5 Dec: main merged on 8dc25969930480dcc35d232a07e970756af27578
+
+Staged for the Lead to post (P-911):
+
+```
+Reviewer: Approve 8dc25969930480dcc35d232a07e970756af27578
+```
+
+* Merge of origin/main: one conflict, `web/src/modules/platform/frame.tsx`. Main dropped PlatformFrame's `intro` prop (BK-384); this branch's `<PlatformBanner />` before `<TrialBanner />` is kept. No caller passes `intro`; the web typecheck is clean.
+* Migration re-stamped 20261205090000 → 20261205140000_shared__pf116_staff_session, after main's newest 20261205130010. Its rollback, check_pf116_staff_timeout's `NEW` and the PF-116 module row are updated. `migration-slots.py check origin/main..HEAD`: PASS.
+* Fresh isolated copy (pf116 :4411): check_pf116_staff_timeout 34/34 exit 0, B164 67/67 exit 0, BK-2 16/16 exit 0. Walk J-10 exit 1, 13/19: the same 5 lines as before, on routes this PR doesn't change; W4 now names `plat_system_integration:0`, main's new PF-119 table, not PF-116's. Walks gate nothing.
+* This copy's own lane setup exited 5: its demo database still held the migration under its old stamp from this lane's earlier runs ("relation plat_system_session already exists"). This is local state only; a fresh database applies the migration cleanly.
+* Diff-only re-review (Opus): Approve 8dc2596, 0 Important, 1 Nit (review-r4.md). The rest of the merge is identical to git's automatic merge. Nit 1, the stale stamp in pr-body.md: fixed in this records commit. The PR description on GitHub still carries the old stamp, for the Lead to update.
+* The commit after 8dc2596 is records only (reviews, the PR-body draft).
