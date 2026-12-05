@@ -63,3 +63,29 @@ Isolated copy `brk2` on :4793 (`--ttl 60 AI_LIVE=off PLATFORM_IDENTITY=local`, f
 - **Round 1 Held items:** roles, deposit and trust refusals, one invoice per token, amount tampering, double pay, XSS, the no-referrer header and meta tag, the lock, long text, axe 0 serious. All are covered by the 42 PR checks re-run on this head. No page errors in any tab. m2-m5 are left as Minors, as stated.
 
 Verdict: Changes 198ad5d2ea4f52ca0be6f1fbdd78456f197674ff
+
+## Fresh round (07248c1)
+
+Head `07248c1eb3847ec2d358c02bd741226d7e55b7b9`, a clean merge of main. Since round 2 the only app change is `PayDonePage`'s new order and `clearStarted` (`pay-page.tsx:80`, `:118-146`; `contract.ts:60`). Isolated copy `fbrk` on :4795 (`--ttl 60 AI_LIVE=off PLATFORM_IDENTITY=local`, fake card rail), stopped afterwards. The PR check `check_fo7s2_pay_browser.ts 4795 xr_studio_fbrk` gave **45/45 pass**. Then the account was set ACTIVE by SQL, and I ran my Playwright scripts (scratch `fbrk/f.mts`, `fbrk/g.mts`, not committed). No page errors in any tab.
+
+**Fresh verdict: Approve.** M1, M2 and m7 (the reported repro) hold. No new Blocker or Major. One Minor is left over from m7.
+
+### Fixes verified
+- **M2 (decline, then a real payment):** INV-0009, Pay → Decline → back on the pay page (the mark is cleared, `null`) → Pay → `/done` typed before the success event → "Payment received … being confirmed", not "Not paid". After the event: "Payment received … The invoice is settled". 1 payment, `CARD:OPERATING`, no trust entry (P-916). A reload says the same.
+- **m7 (Pay, Back, typed `/done`):** after Back the mark is `null`, and `/done` says "No card payment was started for this invoice from this page". 0 payments. Opening the pay page again by its address, then `/done`, gives the same.
+- **M1:** a decline followed by a typed `/done` (no new Pay) → "Not paid: the card was declined" with the reason and "Back to the invoice to try again". The first Tab reaches that link. No sideways scroll at 1024, 720×450 (200 %) or 375. A fresh browser and an unknown link stay neutral (PR P4).
+- **Order:** 429 with the mark → "Too many tries…", with no claim. 500 and network errors with the mark → the error words (PR check). A bad token shape → the one not-found.
+- **Mark scope:** opening another invoice's pay page in the same tab clears the mark. Paying the first invoice on its still-open hosted page then gives the neutral "This payment link no longer shows an invoice. If you have just paid by card…", never a false "No payment".
+
+### Minor
+- **m8 (left over from m7, same class).** `pay-page.tsx:90` sets the mark before leaving for the hosted page, and only the pay page clears it. So `/done` opened in the same tab **straight from the hosted page**, without Back and without paying, still claims "Payment received … being confirmed" for 2 h (INV-0010, 0 payments, and a reload says the same). Two variants: (a) staff replace the link while the client is on the hosted page, and the client then types the old `/done` → "Payment received … **The invoice is settled**", with 0 payments and the invoice still owing (`pay-page.tsx:119-121`: a 404 plus the mark is read as "settled", but a 404 also means replaced or voided). (b) `window.open` or Chromium's "Duplicate tab" copies sessionStorage, so `/done` in the new tab claims receipt (INV-0013, 0 payments). This is Minor for the same reason as m7: it needs a hand-typed, autocompleted or duplicated address. The processor sends nobody to `/done` unpaid, and Back, the cancel address and closing the tab all clear the mark. This is the price of the M2 fix (a marked tab trusts its return). Wording the 404-plus-mark case as "If you have paid…" instead of "The invoice is settled" would remove the false "settled" in (a).
+
+### Held (fresh)
+- Real success: Pay (test card) → `/done` "Payment received … settled", 1 CARD payment into OPERATING. A link replaced mid-session and then paid on the open hosted page: 1 payment, the return reads "received" (true).
+- After paying, Back, Back, Forward, Forward: the page stays truthful. No second card button, and nothing is charged.
+- Round 1 and 2 Held items (roles, deposit and trust refusals with no card into trust per P-567 (3), one invoice per token, amount tampering, XSS, no-referrer, the lock, long and non-English text, 375/1440 px, keyboard, axe 0 serious) are all re-run green in the 45 PR checks. m2-m5, N2, N3 and "Send pay link" were not re-judged (Lead's follow-up rows). Nothing I saw is worse than described.
+
+### Not counted (outside this PR's files)
+- FO-7c rail, for its owner: staff recorded a CHEQUE for the full CAD 177.00 while the client was on the open hosted page, and the client then paid by card. Result: `CHEQUE:17700:OPERATING, CARD:17700:OPERATING`, an overpayment, and the return says "settled". Settling the invoice another way does not close the open card session. This is server code (`card/pay.ts`, webhook) that this PR does not change.
+
+Verdict: Approve 07248c1eb3847ec2d358c02bd741226d7e55b7b9
