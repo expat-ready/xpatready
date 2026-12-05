@@ -49,6 +49,8 @@ export default {
         aiLive,   // sources.ts aiLive's rule, read here without loading the runs folder
         lastAiCall: () => db.draftingJob.findFirst({ where: { mode: "LIVE", finishedAt: { not: null } }, orderBy: { finishedAt: "desc" }, select: { status: true, message: true, finishedAt: true } }),
         jobsReady: async () => { const r = await jobs.ready(); return r.ok ? { ...r, ...(await jobs.counts()) } : r; }, signingProvider: () => signingPort().provider, probes: realProbes(),
+        // PF-118 part 2 (SA-9-13): the nightly Business numbers' last finished run (the run table only).
+        businessNumbers: async () => { const r = await db.platformAnalyticsRun.findFirst({ where: { finishedAt: { not: null } }, orderBy: { startedAt: "desc" }, select: { startedAt: true, ok: true, error: true } }); return r ? { at: r.startedAt, ok: r.ok, error: r.error } : null; },
       });
     }, inject: [Db, PlatformJobs] },
     { provide: Integrations, useFactory: (db: Db, clock: PlatformClock, checks: IntegrationCheck[]) => new Integrations({ db, checks, now: () => new Date(clock.now()) }), inject: [Db, PlatformClock, INTEGRATION_CHECKS] },

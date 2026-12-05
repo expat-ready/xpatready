@@ -1,0 +1,10 @@
+-- PF-118 part 2 rollback (not a migration). In one transaction, after the code using it is rolled back:
+--   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f prisma/migrations/20261205140000_shared__pf118_analytics/rollback.sql
+-- The snapshot, its runs and the usage events go with their tables. The Internal (Sample) plan is removed only while no
+-- subscription uses it (else the delete is refused by its foreign key: move those firms first; part 1's Demo markers
+-- need it, so clear them first).
+DROP TABLE "platform_feature_usage";
+DROP TABLE "platform_analytics_run";
+DROP TABLE "platform_analytics_snapshot";
+DELETE FROM "platform_plan" WHERE "code" = 'internal';
+DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261205140000_shared__pf118_analytics';

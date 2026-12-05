@@ -1,0 +1,143 @@
+// PF-118 part 2 (R1.118; SA-9-1, -1a, -4, -5a, -7, -8, -9, -13, -21, -23, -25): the one nightly job that counts the Business
+// numbers and writes one snapshot row per number per day. On PF-14's runner at a code constant (NIGHTLY_CRON, UTC). A
+// night is tried at most three times (the first try and two retries, SA-9-21 / BR-13), inside the job so the count is
+// exact; after the third failure no row is written, the run table keeps the failure with its time and redacted words, and
+// the page keeps reading the last good night (`latest`), with that night's "numbers as of" time. Counts only: no person,
+// no email, no money amount (SA-9-21, SA-9-25). Demo firms (platform_firm_demo, read at run time) add nothing to any
+// number (SA-9-23).
+//
+// Definitions (one each, SA-9-1a; SA-09 v2.5 BR-1, BR-3), for the month of the run's day (UTC), up to the run's time:
+//  * active firm: status Active and a live subscription (any not ENDED; on main a cancelled subscription is ENDED) (BR-1);
+//  * new firm: its first subscription (Trial or Active) began in the month (BR-3: reached Trial or Active in the period);
+//  * cancelled firm: a subscription of it ended in the month and it has no live one now, so a firm that cancels and
+//    re-subscribes in one month is never both cancelled and active (SA-09 v2.5's edge case);
+//  * trial conversion: trials whose trial end fell in the month, and of those the firms now on an Active subscription; the
+//    share is converted ÷ ended (worked out on the page, never stored as a money figure);
+//  * monthly active users: distinct firm staff whose last sign-in is within the 30 days before the run (a count only);
+//  * module counts in the month: assessments run (fo_assessment), prospects created (fo_prospect: a lead is fo_lead and
+//    is not counted), cases opened (runtime_case), documents uploaded (plat_file), automatic messages sent (an
+//    automation step that sent a message: auto_step_run Success with an outbox row);
+//  * usage.<feature>: firms that used the feature in the 30 days up to the run's day (SA-9-8).
+import type { PrismaClient } from "@prisma/client";
+import type { JobPort } from "../../../../ports/jobs.ts";
+import { asBypass, touchEachFirm } from "../firm-scope.ts";
+import { redact } from "../integrations/redact.ts";
+import { logPort } from "../observability/log.ts";
+import { ANALYTICS_NIGHTLY_USE } from "./analytics.bypass.ts";
+
+export const NIGHTLY_QUEUE = "platform.analytics.nightly";
+/** The run time, a code constant (SA-9-21): 02:17 UTC every night (Sample). */
+export const NIGHTLY_CRON = "17 2 * * *";
+export const NIGHTLY_ZONE = "UTC";
+/** The first try and two retries (SA-9-21, BR-13). */
+export const NIGHTLY_TRIES = 3;
+/** Sample: the wait before a retry. */
+export const RETRY_WAIT_MS = 60_000;
+/** The status page's line (SA-9-13, SA9-X2). */
+export const STATUS_LABEL = "Nightly Business numbers";
+export const STATUS_WHEN_BROKEN = "The numbers are from the last good night; the job runs again tonight.";
+
+/** Every number the snapshot holds besides usage.<feature> (the migration's check lists the same). */
+export const METRICS = ["firms.trial", "firms.active", "firms.payment_hold", "firms.security_lock", "firms.new", "firms.cancelled",
+  "trials.ended", "trials.converted", "users.monthly_active", "module.assessments_run", "module.prospects_created",
+  "module.cases_opened", "module.documents_uploaded", "module.automatic_messages_sent"] as const;
+
+type Db = Pick<PrismaClient, "$queryRaw" | "$queryRawUnsafe" | "$executeRaw" | "$transaction" | "platformAnalyticsSnapshot" | "platformAnalyticsRun">;
+export type Count = { metric: string; value: number };
+export type RunOutcome = { written: boolean; ok: boolean; attempts: number; skipped?: true; error?: string };
+
+/** One count query for the whole snapshot; $1 is the run's time. Demo firms are left out of every line. */
+const COUNTS = `
+WITH t AS (SELECT $1::timestamptz AS now, date_trunc('month', $1::timestamptz AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS m0),
+demo AS (SELECT firm_id FROM platform_firm_demo),
+f AS (SELECT p.id, p.status FROM platform_firm p WHERE p.id NOT IN (SELECT firm_id FROM demo)),
+live AS (SELECT DISTINCT s.firm_id FROM platform_subscription s, t WHERE s.status <> 'ENDED' AND s.created_at <= t.now),
+firsts AS (SELECT s.firm_id, min(s.created_at) AS began FROM platform_subscription s GROUP BY s.firm_id),
+ended AS (SELECT DISTINCT s.firm_id FROM platform_subscription s, t WHERE s.status = 'ENDED' AND s.updated_at >= t.m0 AND s.updated_at <= t.now),
+trials AS (SELECT DISTINCT s.firm_id FROM platform_subscription s, t WHERE s.trial_ends_at >= t.m0 AND s.trial_ends_at <= t.now)
+SELECT 'firms.trial' AS metric, count(*)::int AS value FROM f WHERE f.status = 'TRIAL'
+UNION ALL SELECT 'firms.active', count(*)::int FROM f WHERE f.status = 'ACTIVE' AND f.id IN (SELECT firm_id FROM live)
+UNION ALL SELECT 'firms.payment_hold', count(*)::int FROM f WHERE f.status = 'PAYMENT_HOLD'
+UNION ALL SELECT 'firms.security_lock', count(*)::int FROM f WHERE f.status = 'SECURITY_LOCK'
+UNION ALL SELECT 'firms.new', count(*)::int FROM f JOIN firsts ON firsts.firm_id = f.id, t WHERE firsts.began >= t.m0 AND firsts.began <= t.now
+UNION ALL SELECT 'firms.cancelled', count(*)::int FROM f WHERE f.id IN (SELECT firm_id FROM ended) AND f.id NOT IN (SELECT firm_id FROM live)
+UNION ALL SELECT 'trials.ended', count(*)::int FROM f WHERE f.id IN (SELECT firm_id FROM trials)
+UNION ALL SELECT 'trials.converted', count(*)::int FROM f WHERE f.id IN (SELECT firm_id FROM trials)
+  AND EXISTS (SELECT 1 FROM platform_subscription s WHERE s.firm_id = f.id AND s.status = 'ACTIVE')
+UNION ALL SELECT 'users.monthly_active', count(DISTINCT st.id)::int FROM platform_staff st, t WHERE st.firm_id IN (SELECT id FROM f)
+  AND st.last_sign_in_at > t.now - interval '30 days' AND st.last_sign_in_at <= t.now
+UNION ALL SELECT 'module.assessments_run', count(*)::int FROM fo_assessment x, t WHERE x.firm_id IN (SELECT id FROM f) AND x.created_at >= t.m0 AND x.created_at <= t.now
+UNION ALL SELECT 'module.prospects_created', count(*)::int FROM fo_prospect x, t WHERE x.firm_id IN (SELECT id FROM f) AND x.created_at >= t.m0 AND x.created_at <= t.now
+UNION ALL SELECT 'module.cases_opened', count(*)::int FROM runtime_case x, t WHERE x.firm_id IN (SELECT id FROM f) AND x.created_at >= t.m0 AND x.created_at <= t.now
+UNION ALL SELECT 'module.documents_uploaded', count(*)::int FROM plat_file x, t WHERE x.firm_id IN (SELECT id FROM f) AND x.created_at >= t.m0 AND x.created_at <= t.now
+UNION ALL SELECT 'module.automatic_messages_sent', count(*)::int FROM auto_step_run x, t WHERE x.firm_id IN (SELECT id FROM f)
+  AND x.state = 'SUCCESS' AND x.outbox_id IS NOT NULL AND x.done_at >= t.m0 AND x.done_at <= t.now
+UNION ALL SELECT 'usage.' || u.feature, count(DISTINCT u.firm_id)::int FROM platform_feature_usage u, t WHERE u.firm_id IN (SELECT id FROM f)
+  AND u.day > (t.now AT TIME ZONE 'UTC')::date - 30 AND u.day <= (t.now AT TIME ZONE 'UTC')::date GROUP BY u.feature`;
+
+const dayOf = (at: Date) => at.toISOString().slice(0, 10);
+
+export class NightlyNumbers {
+  constructor(private readonly d: { db: Db; now: () => Date; waitMs?: number; sleep?: (ms: number) => Promise<void>;
+    /** A test's hook: runs before each try's counting (a throw fails that try). */
+    beforeTry?: (attempt: number) => void | Promise<void> }) {}
+
+  /** The numbers as of `now` (counts only). */
+  async count(now: Date): Promise<Count[]> {
+    const rows = await this.d.db.$queryRawUnsafe<Count[]>(COUNTS, now.toISOString());
+    return rows.map((r) => ({ metric: r.metric, value: Number(r.value) }));
+  }
+
+  /** One night: skipped when the day already has its rows (one row per number per day); else up to three tries, the rows
+   *  written in one transaction by the try that succeeds; the run table keeps the outcome. */
+  async run(): Promise<RunOutcome> {
+    const startedAt = this.d.now(), day = dayOf(startedAt);
+    return asBypass(ANALYTICS_NIGHTLY_USE, async () => {
+      const have = await this.d.db.platformAnalyticsSnapshot.count({ where: { day: new Date(`${day}T00:00:00Z`) } });
+      if (have > 0) return { written: false, ok: true, attempts: 0, skipped: true as const };
+      const run = await this.d.db.platformAnalyticsRun.create({ data: { day: new Date(`${day}T00:00:00Z`), startedAt }, select: { id: true } });
+      let error = "";
+      for (let attempt = 1; attempt <= NIGHTLY_TRIES; attempt++) {
+        if (attempt > 1) await (this.d.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))))(this.d.waitMs ?? RETRY_WAIT_MS);
+        try {
+          await this.d.beforeTry?.(attempt);
+          // PF-12b: every firm counted gets its platform.bypass line first; a firm whose line cannot be written fails the try.
+          const firms = await this.d.db.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM platform_firm ORDER BY id`;
+          const { error: notRecorded } = await touchEachFirm(this.d.db, firms.map((f) => f.id));
+          if (notRecorded) throw notRecorded;
+          const counts = await this.count(startedAt), asOf = this.d.now();
+          await this.d.db.$transaction(async (tx) => {
+            for (const c of counts) await tx.$executeRaw`INSERT INTO platform_analytics_snapshot (day, metric, value, as_of) VALUES (${day}::date, ${c.metric}, ${c.value}, ${asOf})`;
+          });
+          await this.d.db.platformAnalyticsRun.update({ where: { id: run.id }, data: { attempts: attempt, ok: true, finishedAt: this.d.now() } });
+          return { written: true, ok: true, attempts: attempt };
+        } catch (e) {
+          error = redact(e instanceof Error ? e.message : String(e)).slice(0, 500);
+          logPort.error("analytics_nightly_try_failed", e, { attempt });
+        }
+      }
+      await this.d.db.platformAnalyticsRun.update({ where: { id: run.id }, data: { attempts: NIGHTLY_TRIES, ok: false, error, finishedAt: this.d.now() } });
+      return { written: false, ok: false, attempts: NIGHTLY_TRIES, error };
+    });
+  }
+
+  /** The newest good night's rows and their "numbers as of" time (the page reads only this; SA-9-24). */
+  async latest(): Promise<{ day: string; asOf: string; numbers: Count[] } | null> {
+    const last = await this.d.db.platformAnalyticsSnapshot.findFirst({ orderBy: { day: "desc" }, select: { day: true } });
+    if (!last) return null;
+    const rows = await this.d.db.platformAnalyticsSnapshot.findMany({ where: { day: last.day }, orderBy: { metric: "asc" } });
+    return { day: dayOf(last.day), asOf: rows[0].asOf.toISOString(), numbers: rows.map((r) => ({ metric: r.metric, value: r.value })) };
+  }
+
+  /** The status page's check (PF-119): Working after a good night, Not working (its redacted words) after a failed one. */
+  async lastRun(): Promise<{ at: Date; ok: boolean; error: string | null } | null> {
+    const r = await this.d.db.platformAnalyticsRun.findFirst({ where: { finishedAt: { not: null } }, orderBy: { startedAt: "desc" }, select: { startedAt: true, ok: true, error: true } });
+    return r ? { at: r.startedAt, ok: r.ok, error: r.error } : null;
+  }
+
+  /** Registers the nightly job (before the runner starts). Its own tries are the retries: it never throws to the runner. */
+  async register(jobs: JobPort) {
+    await jobs.handle(NIGHTLY_QUEUE, async () => { await this.run(); });
+    await jobs.recurring(NIGHTLY_QUEUE, NIGHTLY_CRON, NIGHTLY_ZONE);
+  }
+}
