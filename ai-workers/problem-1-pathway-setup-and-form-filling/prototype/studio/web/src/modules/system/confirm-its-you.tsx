@@ -17,12 +17,13 @@ type Ask = { attempt: () => void; cancel: () => void; detail: string };
  *  The promise settles with the change's own answer or refusal, or StepUpCancelled. */
 export function useStepUp() {
   const me = useSystemStaff();
+  const from = React.useRef<HTMLElement | null>(null);   // breaker m2: where the focus goes back when the dialog closes
   const [ask, setAsk] = React.useState<Ask | null>(null), [busy, setBusy] = React.useState(false), [error, setError] = React.useState<string | null>(null);
   const run = React.useCallback(<T,>(fn: () => Promise<T>) => new Promise<T>((resolve, reject) => {
     const attempt = async () => {
       try { resolve(await fn()); }
       catch (e) {
-        if (e instanceof SystemApiError && e.status === 401 && e.problem.code === "STEP_UP_REQUIRED") setAsk({ attempt: () => void attempt(), cancel: () => reject(new StepUpCancelled()), detail: e.message });
+        if (e instanceof SystemApiError && e.status === 401 && e.problem.code === "STEP_UP_REQUIRED") { from.current = document.activeElement as HTMLElement | null; setAsk({ attempt: () => void attempt(), cancel: () => reject(new StepUpCancelled()), detail: e.message }); }
         else reject(e);
       }
     };
@@ -37,7 +38,7 @@ export function useStepUp() {
     finally { setBusy(false); }
   };
   const dialog = (
-    <Dialog open={!!ask} onOpenChange={(o) => { if (!o) close(); }} title={C.confirmTitle} description={C.confirmLead}
+    <Dialog open={!!ask} onOpenChange={(o) => { if (!o) close(); }} title={C.confirmTitle} description={C.confirmLead} returnFocus={() => (from.current?.isConnected ? from.current : null)}
       footer={<><Button variant="outline" onClick={close}>Cancel</Button><Button busy={busy} onClick={() => void go()} data-sign-in-again>{C.signInAgain}</Button></>}>
       <p className="text-sm" data-step-up-words>{ask?.detail}</p>
       <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 text-sm"><dt className="text-text-muted">Work email</dt><dd className="[overflow-wrap:anywhere]" data-step-up-email>{me.email}</dd></dl>

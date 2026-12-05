@@ -67,8 +67,8 @@ const firstValue = JSON.stringify(start.versions[start.versions.length - 1].valu
 
 const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
 const errors: string[] = [];
-const ctxAs = async (token: string, width = 1440, height = 900): Promise<BrowserContext> => {
-  const c = await browser.newContext({ viewport: { width, height }, colorScheme: "light", reducedMotion: "reduce", deviceScaleFactor: 1, timezoneId: "UTC", locale: "en-GB" });
+const ctxAs = async (token: string, width = 1440, height = 900, timezoneId = "UTC"): Promise<BrowserContext> => {
+  const c = await browser.newContext({ viewport: { width, height }, colorScheme: "light", reducedMotion: "reduce", deviceScaleFactor: 1, timezoneId, locale: "en-GB" });
   await c.addInitScript(([k, x]) => sessionStorage.setItem(k, JSON.stringify({ token: x, expiresAt: Date.now() + 3_600_000 })), [SESSION_KEY, token] as const);
   return c;
 };
@@ -145,6 +145,15 @@ try {
   const afterStale = await setting(DOM);
   ok("PF-115 S3 fail (409 STALE_VERSION): someone else's save meanwhile → the stale words, the typed domain kept, nothing written by the page",
     other.status === 200 && st === C.stale && (await po.locator(`[data-domain="${D3}"]`).count()) === 1 && afterStale.version === v0 + 3 && !JSON.stringify(afterStale.value).includes(D3), { other: other.status, st, version: afterStale.version });
+  const flaggedTheirs = await po.locator("[data-theirs] li", { hasText: D4 }).locator("[data-would-remove]").count();
+  await po.locator("[data-save]").click();
+  await po.waitForTimeout(800);
+  const again = await setting(DOM);
+  ok("PF-115 S3 fail (review I-1, breaker M1): after the stale words their list shows beside mine with their domain marked; a second Save is refused again and never removes their change",
+    flaggedTheirs === 1 && (await errOf(po, "[data-save-error]")) === C.stale && again.version === v0 + 3 && JSON.stringify(again.value).includes(D4), { flaggedTheirs, version: again.version });
+  await po.locator("[data-load-theirs]").click();
+  ok("PF-115 S3 pass (SR-3): 'Load their version' shows their list, my unsaved domain dropped, nothing written",
+    (await po.locator(`[data-domain="${D4}"]`).count()) === 1 && (await po.locator(`[data-domain="${D3}"]`).count()) === 0 && (await po.locator("[data-stale]").count()) === 0 && (await setting(DOM)).version === v0 + 3);
 
   // ------------------------------------------------------------------------------------ S2 remove
   await open(po);
@@ -156,8 +165,10 @@ try {
 
   // ------------------------------------------------------------------------------------ S5 revert (domains)
   const before = (await setting(DOM)).versions.map((v) => JSON.stringify(v));
+  await add(po, D3);
   await po.locator('[data-revert="1"]').click();
   await po.getByRole("dialog").waitFor({ timeout: 10_000 });
+  ok("PF-115 S5 pass (breaker m1): with an unsaved list, the revert dialog says those changes are dropped", (await errOf(po, "[data-revert-unsaved]")) === C.revertDropsUnsaved);
   const axeDialog = await axe(po);
   await po.locator("[data-revert-submit]").click();
   const eRev = await fieldErr(po, "revert-reason");
@@ -171,6 +182,7 @@ try {
   ok("PF-115 S5 pass (SR-5): Revert to version 1 writes the next version with version 1's value and 'Reverted to version 1'; every earlier version unchanged",
     rv && after.version === v0 + 5 && JSON.stringify(after.value) === firstValue && after.versions[0].revertOf === 1 && kept1
     && (await po.locator(`[data-version="${v0 + 5}"] [data-revert-of="1"]`).count()) === 1, { rv, version: after.version, kept1 });
+  ok("PF-115 S5 pass (SR-5, review N-1): after the revert the focus is on the new version's heading", await po.waitForFunction((n) => document.activeElement?.closest(`[data-version="${n}"]`) !== null && document.activeElement?.hasAttribute("data-version-heading"), v0 + 5, { timeout: 6_000 }).then(() => true, () => false));
   ok("PF-115 S5 fail (§8 M2): a version holding the current value (version 1 now) offers no Revert; an older different one does",
     (await po.locator('[data-revert="1"]').count()) === 0 && (await po.locator(`[data-revert="${v0 + 4}"]`).count()) === 1);
   // S2 fail: the go-live list has one domain: no Remove, and the page says why
@@ -189,7 +201,7 @@ try {
   const a2 = await setting(AUTO);
   ok("PF-115 S5 pass (Question 2): the auto-logout reverts the same way: the new version holds version 1's 60 min, 12 h, Enforced",
     putA.status === 200 && autoNow === "45 min idle · 12 h · Enforced" && ra && JSON.stringify(a2.value) === JSON.stringify(a0.versions[a0.versions.length - 1].value) && a2.versions[0].revertOf === 1
-    && (await errOf(po, "[data-auto-logout-now]")) === "1 h idle · 12 h · Enforced", { put: putA.status, autoNow, ra, value: a2.value });
+    && (await errOf(po, "[data-auto-logout-now]")) === "60 min idle · 12 h · Enforced", { put: putA.status, autoNow, ra, value: a2.value });
 
   // ------------------------------------------------------------------------------------ A keyboard only, axe at 1440 and 1024
   await open(po);
@@ -245,8 +257,12 @@ try {
 
   // ------------------------------------------------------------------------------------ S6 read-only (Support)
   sql(`insert into plat_setting_version (id, key, version, value, changed_by, changed_by_name, reason) values (gen_random_uuid(), '${AUTO}', ${(await setting(AUTO)).version + 1}, '{"idleMinutes": 0, "absoluteMinutes": 720, "mode": "ENFORCED"}', 'staff:sample-direct-write', 'Direct write (Sample)', 'Sample: written past the service')`);
-  const cr = await ctxAs(tSup), pr = await pageIn(cr);
+  const cr = await ctxAs(tSup, 1440, 900, "Asia/Kolkata"), pr = await pageIn(cr);
   await open(pr);
+  const local = await errOf(pr, "[data-local-time]");
+  ok("PF-115 S4 pass (SR-4, review I-2): a reader outside UTC sees each version's time in UTC with their own time beside it", /UTC/.test(await pr.locator(`[data-versions="${DOM}"] [data-version] time`).first().innerText()) && local.includes("your time") && /GMT\+5:30|IST/.test(local), local);
+  const cu = await ctxAs(tSup), pu2 = await pageIn(cu); await open(pu2);
+  ok("PF-115 S4 fail (SR-4): a reader on UTC gets no second time", (await pu2.locator("[data-local-time]").count()) === 0); await cu.close();
   const ro = (await pr.locator("[data-domains-form]").count()) === 0 && (await pr.locator("[data-revert]").count()) === 0 && (await pr.locator("input").count()) === 0
     && (await errOf(pr, "[data-owner-only]")) === C.ownerOnly && (await pr.locator(`[data-versions="${DOM}"] [data-version]`).count()) >= 2;
   const supFlag = await errOf(pr, `[data-invalid="${AUTO}"]`);

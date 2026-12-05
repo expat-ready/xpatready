@@ -53,6 +53,11 @@ export const SECURITY_COPY = {
   gone: "That version is no longer there; the list was reloaded.",
   notValid: (n: number) => `Version ${n} no longer passes this setting's rules, so it cannot be restored.`,
   forbidden: "Your roles no longer allow this.",
+  theirs: (n: number) => `Their version ${n}:`,
+  wouldRemove: "not in your list: saving yours would remove it",
+  staleHow: "Load their version, then make your change again on top of it.",
+  loadTheirs: "Load their version",
+  revertDropsUnsaved: "Your unsaved changes to the list above are dropped when you revert.",
   confirmTitle: "Confirm it's you",
   confirmLead: "This change needs a sign-in in the last 5 minutes. Sign in again as yourself; what you typed stays and is sent after.",
   signInAgain: "Sign in again",
@@ -75,7 +80,7 @@ export function domainProblem(typed: string, list: readonly string[]): string | 
 /** The server's reasonOf: at least one letter or digit, at most 500 characters (counted as characters). */
 export function reasonProblem(r: string): string | null {
   if (!/[\p{L}\p{N}]/u.test(r)) return `This needs a written reason (up to ${REASON_LIMIT} characters).`;
-  if ([...r].length > REASON_LIMIT) return `At most ${REASON_LIMIT} characters.`;
+  if ([...r.trim()].length > REASON_LIMIT) return `At most ${REASON_LIMIT} characters.`;
   return null;
 }
 
@@ -91,13 +96,17 @@ export function spanWords(m: number): string {
   return !h ? `${m} min` : r ? `${h} h ${r} min` : `${h} h`;
 }
 
+const LOCAL = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZoneName: "short" });
+/** SR-4 (review I-2): the reader's own time beside the UTC one, or null when the reader is on UTC. */
+export const localWords = (iso: string): string | null => (new Date(iso).getTimezoneOffset() === 0 ? null : `your time ${LOCAL.format(new Date(iso))}`);
+
 /** A setting's value in words (SR-4): the domains joined; the auto-logout "60 min idle · 12 h · Enforced". */
 export function valueWords(key: string, v: unknown): string {
   if (key === DOMAINS_KEY) { const d = domainsOf(v); return d.length ? d.join(", ") : "None"; }
   if (key === AUTO_LOGOUT_KEY && v && typeof v === "object") {
     const a = v as { idleMinutes?: unknown; absoluteMinutes?: unknown; mode?: unknown };
     if (typeof a.idleMinutes === "number" && typeof a.absoluteMinutes === "number")
-      return `${spanWords(a.idleMinutes)} idle · ${spanWords(a.absoluteMinutes)} · ${a.mode === "ENFORCED" ? "Enforced" : a.mode === "DISABLED" ? "Off" : String(a.mode)}`;
+      return `${a.idleMinutes} min idle · ${spanWords(a.absoluteMinutes)} · ${a.mode === "ENFORCED" ? "Enforced" : a.mode === "DISABLED" ? "Off" : String(a.mode)}`;
   }
   return JSON.stringify(v);
 }
