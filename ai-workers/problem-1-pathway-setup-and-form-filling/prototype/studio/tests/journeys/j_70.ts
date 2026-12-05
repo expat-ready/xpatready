@@ -51,7 +51,7 @@ const DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`, STUDIO = 
 const SHOTS = join(STUDIO, "..", "..", "product", "screens", "J-70", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 // The pack's helpers read the copy's port and database from the command line (their own usage: <port> <database>).
 process.argv[2] = String(PORT); process.argv[3] = DBNAME;
-const { APPROVER, AUTHOR, CLIENT, OFFICER, call, ok, openCase, rec, sql } = await import("../../acceptance/lib/m3.ts");
+const { APPROVER, AUTHOR, CLIENT, OFFICER, call, ok, openCase, rec, sql, signInStaff } = await import("../../acceptance/lib/m3.ts");
 
 const PASSPORT = "passport_or_travel_document_information_page_photocopy";
 const CITED = { source_quote: "Test words (J-70): a document not in English or French comes with a translation and the translator's affidavit.", source_file: "Test source (J-70), page 1" };
@@ -130,6 +130,7 @@ await step("CS-D7c W1 pass: a type with no defaults set (the other line's) reads
 const browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1", slowMo: process.env.HEADED === "1" ? 200 : 0 }));
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce", locale: "en-US" });
 await ctx.addInitScript((a) => { localStorage.setItem("xr-actor", a); }, c.officer);
+await signInStaff(ctx, BASE, c.officer);   // CS-D1 part 3: the line's upload rail takes the staff sign-in
 const p = await ctx.newPage(); const errs: string[] = [];
 p.on("pageerror", (e) => errs.push(e.message));
 const shot = (pg: Page, name: string) => pg.screenshot({ path: join(SHOTS, `j70-${name}.png`), fullPage: true }).catch(() => undefined);
