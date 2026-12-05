@@ -23,25 +23,31 @@ export function OutOfDate({ caseId }: { caseId: string }) {
   const q = useApi<{ items: Item[] }>(["runtime", "view", caseId, "prepare", actor], `/runtime/cases/${caseId}/prepare`, { retry: noRetryOnRefusal });
   const items = (q.data?.items ?? []).filter((i) => i.state === "out_of_date");
   // Review S3: after an Undo the focus goes to the list's heading, or the panel's when the list is gone. It moves once this
-  // panel has drawn the view read after the Undo (`dataUpdatedAt` reached), never in the next frame: that frame can come
-  // before the draw, focus the list's heading, and the heading then vanishes, leaving the focus on the page
-  // (QA-flaky check_c92_out_of_date_browser, "BODY#" on a slow runner).
-  const [focusWhen, setFocusWhen] = React.useState<number | null>(null);
+  // panel has drawn the view read after the Undo, never in the next frame: that frame can come before the draw, focus the
+  // list's heading, and the heading then vanishes, leaving the focus on the page (QA-flaky check_c92_out_of_date_browser,
+  // "BODY#" on a slow runner). `drawn`: when the view on the screen was read; `want`: the read the focus waits for.
+  const qc = useQueryClient(), key = ["runtime", "view", caseId, "prepare", actor];
+  const drawn = React.useRef(0), want = React.useRef<number | null>(null);
+  const focusPanel = () => (document.getElementById("ood-h") ?? document.getElementById("forms-h"))?.focus();
   React.useEffect(() => {
-    if (focusWhen === null || Math.max(q.dataUpdatedAt, q.errorUpdatedAt) < focusWhen) return;
-    setFocusWhen(null); (document.getElementById("ood-h") ?? document.getElementById("forms-h"))?.focus();
-  }, [focusWhen, q.dataUpdatedAt, q.errorUpdatedAt, items.length]);
+    drawn.current = Math.max(q.dataUpdatedAt, q.errorUpdatedAt);
+    if (want.current !== null && drawn.current >= want.current) { want.current = null; focusPanel(); }
+  });
+  const undone = () => {
+    const s = qc.getQueryState(key), read = Math.max(s?.dataUpdatedAt ?? 0, s?.errorUpdatedAt ?? 0);
+    if (drawn.current >= read) focusPanel(); else want.current = read;
+  };
   if (!items.length) return null;
   return (
     <section aria-labelledby="ood-h" className="border-b border-border bg-surface px-4 py-3" data-out-of-date={items.length}>
       <h3 id="ood-h" tabIndex={-1} className="flex items-center gap-2 text-sm font-semibold text-text-warn outline-none"><AlertCircle className="size-4" aria-hidden />Out of date ({items.length}): changed after they were finished</h3>
       <p className="text-[13px] text-text-muted">These were validated, signed or entered with earlier answers. They are kept exactly as they were. Prepare them again, or undo the change.</p>
-      <ul className="mt-2 space-y-2">{items.map((i) => <OutOfDateItem key={i.id} caseId={caseId} item={i} undone={setFocusWhen} />)}</ul>
+      <ul className="mt-2 space-y-2">{items.map((i) => <OutOfDateItem key={i.id} caseId={caseId} item={i} undone={undone} />)}</ul>
     </section>
   );
 }
 
-function OutOfDateItem({ caseId, item, undone }: { caseId: string; item: Item; undone: (when: number) => void }) {
+function OutOfDateItem({ caseId, item, undone }: { caseId: string; item: Item; undone: () => void }) {
   const qc = useQueryClient(), toast = useToast();
   const [busy, setBusy] = React.useState<string | null>(null);
   // One Undo per person and fact (an item can list a fact twice when two of its sections show it).
@@ -50,10 +56,9 @@ function OutOfDateItem({ caseId, item, undone }: { caseId: string; item: Item; u
     setBusy(`${c.subject}|${c.fact}`);
     try { const r = await api<{ message: string }>(`/runtime/cases/${caseId}/changes/undo`, { method: "POST", json: { subjectId: c.subject, fact: c.fact, expectedId: c.expected_id } }); toast.push({ tone: "ok", text: r.message }); }
     catch (e) { toast.push({ tone: "danger", text: (e as Error).message }); }
-    const asked = Date.now();
     await qc.invalidateQueries({ queryKey: ["runtime", "view", caseId] }); setBusy(null);
     // Review S3: the button may be gone; the panel moves the focus once it shows the view read after this Undo.
-    undone(asked);
+    undone();
   }
   return (
     <li className="rounded-lg border border-border border-l-4 border-l-warn bg-surface-raised px-3 py-2" data-out-of-date-item={item.form}>

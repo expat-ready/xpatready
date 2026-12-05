@@ -3,7 +3,7 @@
 // GET /api/platform/messages; the body is never shown (the server never returns it). Mounted on the front-office lead
 // page; the case page mounts it in its own row.
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { Button, Pill } from "@/components/ui/controls";
 import { staffApi, StaffApiError } from "../session";
 import { CHANNEL, CLASS, EVENT, MessagePage, purposeWords, reasonWords, STATE, whenWords, type Message } from "./contract";
@@ -42,9 +42,9 @@ export function MessagesPanel({ subject }: { subject: Subject }) {
   // once React has drawn the older page (an effect on the count), never in the next frame, which can come before the draw
   // and find no row to focus (QA-flaky check_pf19b3_panel_browser: "focused": -1 on a slow runner).
   const firstNew = useRef<HTMLLIElement>(null), loadedBefore = useRef<number | null>(null);
-  const [focusFrom, setFocusFrom] = useState<number | null>(null);
-  useEffect(() => { if (focusFrom !== null && messages.length > focusFrom) { firstNew.current?.focus(); setFocusFrom(null); } }, [messages.length, focusFrom]);
-  const older = async () => { loadedBefore.current = messages.length; setFocusFrom(messages.length); const r = await q.fetchNextPage(); if (r.isError) setFocusFrom(null); };
+  const focusFrom = useRef<number | null>(null);
+  useEffect(() => { if (focusFrom.current !== null && messages.length > focusFrom.current) { focusFrom.current = null; firstNew.current?.focus(); } }, [messages.length]);
+  const older = async () => { loadedBefore.current = focusFrom.current = messages.length; const r = await q.fetchNextPage(); if (r.isError) focusFrom.current = null; };
   return (
     <section aria-labelledby="pf-messages" data-messages-panel className="rounded-xl border border-border bg-surface-raised p-4">
       <h2 id="pf-messages" className="text-sm font-semibold">Messages</h2>
