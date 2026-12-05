@@ -55,3 +55,16 @@ Finishing lane for Lead 29 (5 Dec): main merged (dd3b7bb4ad, no conflicts); the 
 * On an isolated copy at f4ce3a5fe2 (run-suites.sh --only): check_pf117_invites 38/0, check_pf4s_system_signin 104/104, check_aud3_access 67/0, check_pf28_inputs 51/51, check_pf19r_every_sender 23/0, check_prisma_schema 8/0, check_tk7_record_tasks_browser 11/11. Live AI off.
 * N1 (the new S2 "fail" line compares a fresh Symbol, so it can never fail): left as it is. Reason: it is test-only and low risk, and changing it now would need another review round. The S2 pass line does the real check.
 Hand-over: PF-117 part 1 at f4ce3a5fe2 (code) plus this records commit; the PR is ready; the CI rerun starts with this push. Next step: the Lead posts these lines and adds `review: approved`.
+
+Reviewer: Changes 605c7c3ec396fd5d55ebee7122e3b6db622a8735
+Reviewer: Approve 0f77afc9e26307d6e3b19795a99f0b1a98062d0b
+Batch failures for Lead 31 (merge batch run 47536898404, draft #5213; dequeued 16:09 UTC with ci, fast and shard (1) red), each read from its log first (P-502). Both failures were this PR's; nothing came from another PR or a known flake. Main merged at 26b5b41825 with no conflicts. Diff-only review r5 (screens/PF-117/review-r5-batch.md): round 1 Block (1 Important), round 2 Approve (0 findings).
+* fast: migration-slots REFUSED 20261205115600 ("not after main's newest migration 20261205130010") → re-stamped to 20261205161700_shared__pf117_staff_invites in 605c7c3ec3, SQL unchanged, migration-slots PASS. fast's later exit 127 (tsx missing) was a knock-on of that refusal.
+* shard (1): check_forms_qa53 PF-4s ("the system sign-in doors in the code are exactly SYSTEM_DOORS"; "POST /api/system/invites/look as nobody: 422"). PF-117's two link doors were not on its reviewed list, and the PR's own run did not select this suite.
+  * Try 1 (d26dd239cc): listed both doors at 422. The reviewer blocked it: a 422 carries `fields`, which the sweep refuses.
+  * Try 2 (0f77afc9e2): each door is asked with a body it can parse, so the sweep reaches the stand-in's gate (404 STAND_IN_OFF, as session/local). PROBLEM_FIELDS is unchanged, and an unreviewed door is still caught: the reviewer removed the accept row from SYSTEM_DOORS in a scratch copy, and both PF-4s checks failed.
+  * check_forms_qa53: 53/0.
+* ci: the roll-up of the two above.
+* Isolated copy: check_forms_qa53 53/0 at 0f77afc9e2; check_pf117_invites 38/0, check_pf4s_system_signin 104/104, check_pf28_inputs 51/51, check_pf19r_every_sender 23/0, check_prisma_schema 8/0 at 605c7c3ec3. Live AI off.
+* The PR body could not be edited from this lane (gh api PATCH was denied). The body with the "Batch failures covered:" line and the new migration name is staged in qa/reviews/claude-screens-pf117-invites.pr-body.md (pr-body-check PASS): please apply it.
+Hand-over: PF-117 part 1 code at 0f77afc9e2; the commits after it are records only. Next step: the Lead posts these lines and applies the body; `@mergifyio requeue` once this head's CI is green.

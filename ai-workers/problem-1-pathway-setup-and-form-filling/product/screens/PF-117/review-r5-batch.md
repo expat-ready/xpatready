@@ -76,3 +76,33 @@ journey score from the earlier rounds (`journey-test-reviewer-2026-12-04.md`) st
 To fix: finding 1. The PF-4s sweep in `tests/check_forms_qa53.ts` must pass. Give the invite doors a body they can parse
 and list them at their real status (404 `STAND_IN_OFF` in this copy). Do not widen `PROBLEM_FIELDS`. The re-stamp is
 fine as it is.
+
+---
+
+# Round 2 (diff only): `git diff 605c7c3ec3 0f77afc9e2`
+
+Head reviewed: `0f77afc9e26307d6e3b19795a99f0b1a98062d0b`. This round covers one commit. It changes
+`tests/check_forms_qa53.ts` (8 lines) and adds this file. Nothing outside the diff is raised.
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing.**
+
+## Finding 1 from round 1: fixed (the root cause)
+
+- **The change:** `SYSTEM_DOORS` now lists look and accept at 404. A new `SYSTEM_DOOR_BODIES` gives look
+  `{token:"not-a-link"}` and accept `{token:"not-a-link", secondStep:true}`. The sweep (`check_forms_qa53.ts:302`) sends
+  the door's own body, or the local door's default body, `{email, secondStep:true}`.
+- **Fields check not widened:** `PROBLEM_FIELDS` and `platformWrong` are unchanged.
+- **My run:** on my own copy (`isolated.sh r5b 4472`, now stopped), the result is **53 passed, 0 failed**. "PF-4s: our own
+  staff's routes … never data" passes with `[]`. "The system sign-in doors in the code are exactly SYSTEM_DOORS" passes too.
+
+## An unreviewed door is still caught
+
+- **The code:** `:300` (`SYSTEM_DOORS[…] ?? -1`) is unchanged. No HTTP status is ever -1, so `platformWrong` always fails
+  an unlisted door. A body entry alone does not review a door: `SYSTEM_DOOR_BODIES` sets only what is sent, never the
+  expected status.
+- **Negative run:** I ran a scratch copy of the test with the accept row removed from `SYSTEM_DOORS` (the scratch file is
+  deleted). Both PF-4s checks FAIL: `POST /api/system/invites/accept as nobody: 404 …` (judged against -1), and the
+  exact-set pin. The run's other failure, `setup: the demo loads — 409`, came from asking the same database a second time.
+  It is not a finding.
+
+**Verdict: Approve** at `0f77afc9e26307d6e3b19795a99f0b1a98062d0b`. No open Important.
