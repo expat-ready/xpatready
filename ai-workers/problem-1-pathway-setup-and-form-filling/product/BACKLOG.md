@@ -1272,6 +1272,15 @@ Each row is shaped (dup check, touch list, Done when) when a lane picks it. Sour
 | R1.62-later | A merged-away client's login moves to the surviving record (PF-4pm, P-896 option M) | R1.62 | P-916 · rare on launch day; no clause dropped |
 | R1.52-later | WhatsApp (FO-11, Meta verification) and IMAP/SMTP (PF-19mx) | R1.52 | P-916 · Meta verification is an outside clock |
 
+## Journey scorecard rows (P-919, 5 Dec; founder "Nightly walk now, fixes 2-3 after 7 Dec (Recommended)"; design: journey-scorecard-2026-12-05 (on PR #5058), PR #5058)
+Each row is shaped (dup check, touch list, Done when) when a lane picks it; QA-J1 now, QA-J2 and QA-J3 from 8 Dec.
+
+| # | Item | Rows | Start · owner |
+|---|---|---|---|
+| QA-J1 | Nightly walks of every Works row's journey (scorecard §C-4): nightly.yml `walks` job via `walk-plan.mjs --event nightly`, 20 per batch, `JOURNEY_STRICT=1`, FAIL fails the job, `qa/walks-nightly.json`, red 2 nights running opens a qa bug, a Works row with no journey is red. Done when: `check_walk_plan.ts` passes with a nightly pass and fail case, and one dispatched nightly run on main lists every Works row with a verdict. | all Works rows | now · pipeline lane; the founder merges (pipeline file) |
+| QA-J2 | Change impact (scorecard §C-1 to C-3): `qa/clauses.tsv` gains `proved_by` (journey step, suite, pack), seeded by grep of `clause()` tags; new `qa/row-paths.tsv` seeded from merged PRs' paths, curated by the Lead; a pr-rules gate: touching a row's code walks its journey or the body says `Journey impact: none — <reason>`; clause drift is red. | all R1 rows | from 8 Dec · tooling lane; the founder merges the gate |
+| QA-J3 | Shared person walk kit `tests/journeys/lib/person.ts` (signIn(role), offline, expired session, retry, two tabs, wrong role by URL, widths 400/1024/1440, axe, audit read, strict, clause tags) plus 10 cross-role persona journeys E1-E10, in risk order E6, E9, E4, E5, E1, E2, E3, E7, E8, E10, each ending at the next row's first step (P-348); the 14 Works rows with no journey get one through E3-E5. | R1 rows named in scorecard plan step 3 | from 8 Dec · qa + screens lanes |
+
 ## Case rows RQ-01 to RQ-08 (P-814, 23 Nov; DRAFT: not ready, the Lead shapes each one with a duplicate check and touch list before a lane takes it)
 RQ-02 to RQ-08 go first within the 101 (founder). RQ-01 is shaped only, until he confirms it. The rule's edges are researched first: whether a same-Program rule wrongly blocks a sponsored spouse's open work permit (P-493 (3)), and whether "new case" warns or forces (P-492: "a warning, never a block"). Rows word for word from the requirement audit of 23 Nov (code read, no test run); its "Launch must" column is the audit's guess.
 
