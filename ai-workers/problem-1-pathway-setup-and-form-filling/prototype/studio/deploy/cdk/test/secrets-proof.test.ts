@@ -170,7 +170,7 @@ test("no value out: a judge rule that echoes a value gives only 'output withheld
   fails(judge(r, [...values, { name: "PLATFORM_SHORT", reveal: () => "abc" }]).lines, "values", "PLATFORM_SHORT", values);
 });
 
-type Big = { digest: string; chunks: () => AsyncIterable<Uint8Array> };
+type Big = { digest: string; chunks: () => AsyncIterable<Uint8Array>; mediaType?: string }; // mediaType: gzip unless said
 /** The live check on a fake `aws`: answers from the passing world, every call's arguments kept. Downloads are streamed in
  *  64 KB chunks; the fake counts the downloads open at once (`open.peak`), and `onOpen` runs as each one starts. */
 async function fakeAws(over: (args: string[]) => unknown = () => undefined, o: { layers?: (values: SecretValue[]) => Promise<Big[]>; outputs?: unknown[]; pages?: (values: SecretValue[]) => LogEvent[][]; onOpen?: () => void; onChunk?: () => void } = {}) {
@@ -198,7 +198,7 @@ async function fakeAws(over: (args: string[]) => unknown = () => undefined, o: {
     if (k === "iam list-role-policies") return { PolicyNames: ["p"] };
     if (k === "iam get-role-policy") return { PolicyDocument: { Statement: at("--role-name").endsWith("TaskExecutionRole") ? r.roles.execution : r.roles.task } };
     if (k === "iam list-attached-role-policies") return { AttachedPolicies: [] };
-    if (k === "ecr batch-get-image") return { images: [{ imageManifest: JSON.stringify({ config: { digest: cfg }, layers: layers.map((l) => ({ digest: l.digest })) }) }] };
+    if (k === "ecr batch-get-image") return { images: [{ imageManifest: JSON.stringify({ config: { digest: cfg }, layers: layers.map((l) => ({ mediaType: l.mediaType ?? "application/vnd.oci.image.layer.v1.tar+gzip", digest: l.digest })) }) }] };
     if (k === "ecr get-download-url-for-layer") return { downloadUrl: `u/${at("--layer-digest")}` };
     if (k === "logs filter-log-events") { assert.ok(a.includes("--no-paginate")); const i = a.includes("--next-token") ? Number(at("--next-token")) : 0; return { events: pages[i], ...(i + 1 < pages.length ? { nextToken: String(i + 1) } : {}) }; }
     if (k === "ecs stop-task") return { task: {} };
@@ -270,7 +270,7 @@ test("live check on the fake: 20 large layers are read one at a time and peak me
       return { digest: `sha256:${createHash("sha256").update(gz).digest("hex")}`, chunks: async function* () { for (let k = 0; k < gz.length; k += 4096) yield gz.subarray(k, k + 4096); } };
     }
     const h = createHash("sha256"); for (let j = 0; j < CHUNKS; j++) h.update(chunk(i, j, secret));
-    return { digest: `sha256:${h.digest("hex")}`, chunks: async function* () { for (let j = 0; j < CHUNKS; j++) yield chunk(i, j, secret); } };
+    return { digest: `sha256:${h.digest("hex")}`, mediaType: "application/vnd.oci.image.layer.v1.tar", chunks: async function* () { for (let j = 0; j < CHUNKS; j++) yield chunk(i, j, secret); } };
   });
   for (const planted of [false, true]) {
     const samples: number[] = []; let n = 0; // sampled at each download's start and every 8th chunk, after a forced GC
@@ -290,8 +290,8 @@ test("scanLayer: gzip is known from its first two bytes however the download is 
   const gz = gzipSync(Buffer.concat([Buffer.alloc(300_000, "app/node_modules/"), Buffer.from(`k=${secret}\n`), Buffer.alloc(300_000, "app/node_modules/")])); // compressible: the value is coded, never raw in the gzip bytes
   assert.ok(!gz.includes(secret));
   const split = (b: Buffer, sizes: number[]) => async function* () { let at = 0; for (const n of sizes) { yield b.subarray(at, at + n); at += n; } while (at < b.length) { yield b.subarray(at, at + 4096); at += 4096; } };
-  for (const sizes of [[1], [1, 1], [4096], [0, 1, 3]]) assert.deepEqual((await scanLayer("d", split(gz, sizes)(), ns)).hits, ["PLATFORM_STRIPE_SECRET_KEY"], `chunks ${sizes}`);
-  assert.deepEqual((await scanLayer("d", split(Buffer.from([0x1f]), [1])(), ns)), { digest: "d", size: 1, hits: [], sha256: `sha256:${createHash("sha256").update(Buffer.from([0x1f])).digest("hex")}`, unzipFailed: false }); // a one-byte layer
+  for (const sizes of [[1], [1, 1], [1, 1, 1], [4096], [0, 1, 3]]) assert.deepEqual((await scanLayer("d", split(gz, sizes)(), ns)).hits, ["PLATFORM_STRIPE_SECRET_KEY"], `chunks ${sizes}`);
+  assert.deepEqual((await scanLayer("d", split(Buffer.from([0x1f]), [1])(), ns)), { digest: "d", size: 1, hits: [], sha256: `sha256:${createHash("sha256").update(Buffer.from([0x1f])).digest("hex")}`, unzipFailed: false, gzip: false, zstd: false }); // a one-byte layer
   const bad = Buffer.from(gz), mid = gz.length >> 1; for (let i = mid; i < mid + 40; i++) bad[i] = bad[i]! ^ 0x5a;
   const r = await scanLayer("d", split(bad, [])(), ns);
   assert.equal(r.unzipFailed, true); assert.equal(r.size, bad.length); assert.equal(r.sha256, `sha256:${createHash("sha256").update(bad).digest("hex")}`); // hashed to the end
@@ -307,6 +307,27 @@ test("live check on the fake: a layer damaged in transit exits 2 naming its dige
     try { assert.equal(await liveCheck("staging", f.deps), 2); } finally { console.log = log; }
     assert.ok(seen.join("\n").includes(word), seen.join("\n")); assert.equal(f.written.length, 0);
   }
+});
+
+test("live check on the fake: a layer it cannot decompress (zstd, an unknown or no media type, gzip-typed bytes that are not gzip) exits 2 naming it, before any layer is downloaded", async () => {
+  const gz = gzipSync(Buffer.from("app/x\0")), plain = Buffer.from("app/y\0 plain tar"), zst = Buffer.from([0x28, 0xb5, 0x2f, 0xfd, 0x24, 0x10, 0x01, 0x00]), dg = (b: Buffer) => `sha256:${createHash("sha256").update(b).digest("hex")}`;
+  const one = (b: Buffer, mediaType?: string) => ({ digest: dg(b), mediaType, chunks: async function* () { yield b; } });
+  const cases: [string, Big[], boolean][] = [
+    ["is application/vnd.oci.image.layer.v1.tar+zstd, which this check cannot decompress", [one(gz), one(plain, "application/vnd.oci.image.layer.v1.tar+zstd")], false],
+    ["is application/x-made-up, which this check cannot decompress", [one(plain, "application/x-made-up")], false],
+    ["is of no media type, which this check cannot decompress", [one(plain, "")], false],
+    ["is constructor, which this check cannot decompress", [one(plain, "constructor")], false], // review 3b nit 2: an inherited key is no type
+    ["is __proto__, which this check cannot decompress", [one(plain, "__proto__")], false],
+    [`ecr layer ${dg(zst)} is zstd-compressed, whatever its type says`, [one(zst, "application/vnd.oci.image.layer.v1.tar")], true],
+    [`ecr layer ${dg(plain)} is typed gzip but is not gzip`, [one(plain, "application/vnd.docker.image.rootfs.diff.tar.gzip")], true],
+  ];
+  for (const [word, layers, downloads] of cases) {
+    const f = await fakeAws(undefined, { layers: async () => layers }), seen: string[] = [], log = console.log; console.log = (s: string) => seen.push(s);
+    try { assert.equal(await liveCheck("staging", f.deps), 2); } finally { console.log = log; }
+    assert.ok(seen.join("\n").includes(word), seen.join("\n")); assert.equal(f.written.length, 0);
+    assert.equal(f.calls.some((c) => c[1] === "get-download-url-for-layer" && c.includes(layers.at(-1)!.digest)), downloads, "a refused type was downloaded");
+  }
+  const ok = await fakeAws(undefined, { layers: async () => [one(gz), one(plain, "application/vnd.oci.image.layer.v1.tar")] }); assert.equal(await liveCheck("staging", ok.deps), 0); // plain tar and gzip are read
 });
 
 test("live check on the fake: log pages are read one API page a call and scanned as they arrive; a value split across two pages is found", async () => {
