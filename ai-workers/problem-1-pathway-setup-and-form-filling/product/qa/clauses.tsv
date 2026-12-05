@@ -295,8 +295,8 @@ R1.117	3	reset two-step forces a new set-up	not	qa/reports/2026-12-05-capability
 R1.117	4	all audited	not	qa/reports/2026-12-05-capability-R1.117.md	2bde24aac	2026-12-05
 R1.118	1	About eight numbers counted nightly against last month (firms by status, trial conversion, monthly active users) and a feature-usage table	not	qa/reports/2026-12-05-capability-R1.118.md	2b1e762692	2026-12-05
 R1.118	2	the CSV export is audited	not	qa/reports/2026-12-05-capability-R1.118.md	2b1e762692	2026-12-05
-R1.119	1	Each outside service shows its state and last error, and each red item has a what-to-do line	confirmed	qa/reports/2026-12-05-capability-R1.119.md	9f59fcfba	2026-12-05
-R1.119	2	nothing on the page changes a setting	confirmed	qa/reports/2026-12-05-capability-R1.119.md	9f59fcfba	2026-12-05
+R1.119	1	Each outside service shows its state and last error, and each red item has a what-to-do line	confirmed	qa/reports/2026-12-05-capability-R1.119.md	9d202b4d4	2026-12-05
+R1.119	2	nothing on the page changes a setting	confirmed	qa/reports/2026-12-05-capability-R1.119.md	9d202b4d4	2026-12-05
 R1.120	1	Our staff draft and publish a template	not			
 R1.120	2	firms get a 7-day notice with 'Keep my current wording'	not			
 R1.120	3	a test send reaches the sender only	not			
