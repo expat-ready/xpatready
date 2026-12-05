@@ -77,3 +77,37 @@ Reviewer journey test, scoped to the fixed path: **9/10, pass** (no criterion at
 **Verdict: Approve** (no open Important).
 
 Reviewer: Approve e16746add43af19a7f20c1319c38150dbf86fd9a
+
+## Round 2 (diff only: `git diff e16746add4..9e42e9e4ce -- ':!*.md'`, P-277 round 2 is diff only)
+0 Important, 0 Nit, 0 Pre-existing.
+
+Scope: the only code change is `prototype/studio/tests/check_qa860_find_slash_tabs.ts` (no product code), plus the
+PR body's new "Round 2" line. dbce0b6dc7 is records only.
+
+Earlier findings:
+* Nit 1 (the strip path was not exercised): fixed. New step T3s (`check_qa860_find_slash_tabs.ts:58-62`) clicks
+  `[data-ws-strip] [data-ws-path='/home']`. That is the real tab button in the workspace strip
+  (`web/src/components/workspace.tsx:378,383`, `onClick` runs `ws.activate` + `focusTab`), shown from `md` (768 px);
+  the check runs at 1440 px, and two tabs are open (Account, Home), so the button exists and is visible. It is a
+  real click on the strip, not a link or a `goto`.
+* Nit 2 (fixed sleeps): fixed. `slash()` (`:27-30`) now waits with `waitForFunction` for the focus to reach
+  `[data-find-input]`, capped at 3 s; the `catch` only ends the wait, and the PASS/FAIL comes from the `evaluate` that
+  follows, which reads `document.activeElement` again. So a timeout gives FAIL (inBox false), never a pass, and a pass
+  needs the box focused at the time of the read. The `waitForTimeout(500)` after navigation became
+  `waitFor({ state: "visible" })`. Only the shown tab's box is in the document (`workspace.tsx:319`), so the
+  locator matches one element and is not strict-mode ambiguous.
+
+CI cause (usage line, LR-110 "usage line that names a copy"): the new line
+`isolated.sh screens_qa860 4475 start PLATFORM_IDENTITY=local && tsx studio/tests/check_qa860_find_slash_tabs.ts 4475 xr_studio_screens_qa860`
+matches `run-suites.sh:407`'s pattern; I ran the same regex in bash on the `grep -m1` line: name `screens_qa860`,
+port 4475, env `PLATFORM_IDENTITY=local`, args `4475 xr_studio_screens_qa860`. Root cause fixed (the `--ttl` flag and
+`trap` the pattern does not accept), not a symptom.
+
+My run (isolated copy rev860b on :4478, never :4400): T1, T2, T3, T3s, T4 and "no page error" all PASS, exit 0.
+The builder's mutation (guard removed: T2 and T3s FAIL) shows T3s can fail; I did not repeat it (no code changes).
+
+Nothing new raised outside the diff. Journey score unchanged from round 1 (9/10): no product code changed.
+
+**Verdict: Approve 9e42e9e4ce67326f9e391721acd0728c7e0df94e** (no open Important).
+
+Reviewer: Approve 9e42e9e4ce67326f9e391721acd0728c7e0df94e
