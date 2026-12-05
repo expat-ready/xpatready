@@ -35,3 +35,18 @@ Reviewer: Changes 0b038c5881
 - **Stripe path:** nothing new. `STAND` is empty there, and the new check keeps `/declined/i` and adds the trail match and the not-the-fallback rule.
 
 Reviewer: Approve ec06ff97a199c657277c962edddaf93bc1d7489d
+
+## Round 3 (diff-only, a0fbcbedb)
+
+Scope: `git show a0fbcbedb` only (j_57.ts), not the merge of origin/main. This push came after the round-2 Approve, so it counts as a round (P-293). P-916 allows at most 2 rounds, and I found no `Lead allows round 3:` line, so this verdict is recorded as a fresh reviewer's (REVIEW.md §6). I did not run the app.
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+- **Import matches the other journeys:** `import launchLib from "../../acceptance/lib/launch-options.cjs"` (j_57.ts:38) is the same as j_53.ts:34 and j_20.ts:67.
+- **Headless and slowMo are kept:** `headless: !process.env.HEADED`, and `slowMo: HEADED ? 150 : 0` as before (j_57.ts:159). `chromiumOptions` spreads `extra`, so both pass through unchanged.
+- **Browser choice:** the Mac still gets the `chrome` channel, and the cloud image still gets `/opt/pw-browsers/chromium`. The one difference is that Playwright's own Chromium now wins when it is installed (CI), and the browser falls back to the `chrome` channel. That is LR-183's shared order (Using one browser-launch rule everywhere), used by every other journey. It is intended, not a regression.
+- **No unused import is left:** `existsSync` was dropped from the `node:fs` import, and nothing else in j_57.ts uses it. `mkdirSync` is still used.
+- **Nothing else changed:** 3 lines added, 2 removed, all on the import and launch lines.
+- I accept the builder's evidence (check_launch_options.ts 30/0; J57_RAIL=fake 24/26, with the 2 FAILs being the part-5 Stripe-only W1 and W4), and it fits this diff.
+
+Fresh reviewer: Approve a0fbcbedbe2aee1a398950cd6e9997df402b6701
