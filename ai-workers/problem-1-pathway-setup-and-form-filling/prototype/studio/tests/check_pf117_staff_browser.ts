@@ -79,7 +79,8 @@ const signIn = async (p: Page, email: string) => {
 };
 const toStaff = async (p: Page) => { await p.getByRole("navigation", { name: "Console" }).getByRole("link", { name: "Staff" }).click(); await p.locator("[data-staff-page] table, [data-staff-page] [data-staff-empty]").first().waitFor({ timeout: 30_000 }); };
 const row = (p: Page, email: string) => p.locator(`[data-staff-row="${email}"]`);
-const statusOf = async (p: Page, email: string) => (await row(p, email).locator("[data-staff-status]").textContent({ timeout: 15_000 }))?.trim();
+/** Waits (15 s) for a row to read a status: the list is read again after each change. */
+const hasStatus = (p: Page, email: string, want: string) => row(p, email).locator("[data-staff-status]").filter({ hasText: new RegExp(`^${want}$`) }).waitFor({ timeout: 15_000 }).then(() => true, () => false);
 const axe = async (p: Page, what: string) => { const r = await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze(); ok(`K (WCAG 2.2): axe-core finds no violation: ${what}`, r.violations.length === 0, r.violations.map((v) => `${v.id}: ${v.nodes.length}`).join("; ")); };
 /** Clicks a change's button; when the server asks for a fresh sign-in (a run passes 5 minutes), signs in again, as a
  *  person would ("Confirm it's you" with their own email), and waits for `then`. */
@@ -145,7 +146,7 @@ try {
   await p.locator("[data-invite-send]").click();
   const done = await p.locator("[data-staff-done]").textContent({ timeout: 15_000 });
   ok("I (SA-7-4, SA-7-5): the invite is sent and said in words", (done ?? "").includes(NEW), done ?? "");
-  ok("I (SA-7-15): the new row reads Invited with country CA", await statusOf(p, NEW) === "Invited" && /CA/.test(await row(p, NEW).innerText()));
+  ok("I (SA-7-15): the new row reads Invited with country CA", await hasStatus(p, NEW, "Invited") && /CA/.test(await row(p, NEW).innerText()));
   const first = await until(async () => (await mails(NEW))[0], "the invite mail");
   const link1 = linkIn(first)!;
   ok("I (SA-7-5): one mail with an accept-invite link reaches the demo inbox", !!link1 && (await mails(NEW)).length === 1, first.subject);
@@ -203,7 +204,7 @@ try {
   ok("A fail: no link at all says so", (await a.locator("[data-accept-error]").innerText()) === AC.noToken);
   await a.context().close();
   await p.reload(); await row(p, NEW).waitFor({ timeout: 15_000 });
-  ok("A (SA-7-15): the person's row reads Active", await statusOf(p, NEW) === "Active");
+  ok("A (SA-7-15): the person's row reads Active", await hasStatus(p, NEW, "Active"));
 
   // ── AM: set an account manager on the Firms page ──
   await p.getByRole("navigation", { name: "Console" }).getByRole("link", { name: "Firms" }).click();
@@ -214,6 +215,7 @@ try {
   ok("AM (SA-2-26): only active Owners and Admins are offered", !(await p.locator('[data-field="account-manager"]').innerText()).includes("Support") && !(await p.locator('[data-field="account-manager"]').innerText()).includes(`New Publisher ${RUN}`));
   await p.locator('[data-field="account-manager"]').selectOption({ label: `Account Manager One ${RUN}` });
   await press(p, "[data-account-manager-save]", "[data-account-manager-done]");
+  await firmRow.locator("[data-account-manager]").filter({ hasText: `Account Manager One ${RUN}` }).waitFor({ timeout: 15_000 });   // the list is read again
   ok("AM (SA-2-26): the firm's account manager is set and shown", sql(`select staff_id from platform_firm_account_manager where firm_id = '${FIRM}'`) === idOf(AM1)
     && (await firmRow.locator("[data-account-manager]").innerText()).includes(`Account Manager One ${RUN}`));
 
@@ -231,7 +233,7 @@ try {
   ok("D (SA-7-15): the deactivated person leaves the list until Show deactivated", !(await row(p, AM1).isVisible()));
   await p.locator('[data-filter="showDeactivated"]').check();
   await row(p, AM1).waitFor({ timeout: 15_000 });
-  ok("D (SA-7-15): Show deactivated lists them as Deactivated", await statusOf(p, AM1) === "Deactivated");
+  ok("D (SA-7-15): Show deactivated lists them as Deactivated", await hasStatus(p, AM1, "Deactivated"));
   await p.getByRole("navigation", { name: "Console" }).getByRole("link", { name: "Firms" }).click();
   await firmRow.waitFor({ timeout: 30_000 });
   ok("D (SA-7-30): the firm shows \"account manager inactive\" to our staff", (await firmRow.locator("[data-account-manager-inactive]").textContent({ timeout: 15_000 })) === "account manager inactive");
@@ -284,7 +286,7 @@ try {
   await p.locator('[data-filter="showDeactivated"]').check();
   await row(p, AM1).locator('[data-row-action="reactivate"]').click();
   await press(p, '[data-action-confirm="reactivate"]', "[data-action-error]");
-  ok("RA fail (SA-7-23): reactivating someone whose domain is no longer approved is refused in the server's words", /approved/.test(await p.locator("[data-action-error]").innerText()) && await statusOf(p, AM1) === "Deactivated");
+  ok("RA fail (SA-7-23): reactivating someone whose domain is no longer approved is refused in the server's words", /approved/.test(await p.locator("[data-action-error]").innerText()) && await hasStatus(p, AM1, "Deactivated"));
   await p.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
   await row(p, NEW).locator('[data-row-action="deactivate"]').click();
   await p.locator('[data-field="reason"]').fill("Contract paused (Sample)");
@@ -292,7 +294,7 @@ try {
   const mailsBefore = (await mails(NEW)).length;
   await row(p, NEW).locator('[data-row-action="reactivate"]').click();
   await press(p, '[data-action-confirm="reactivate"]', '[data-staff-done]:has-text("reactivated")');
-  ok("RA (SA-7-23): reactivation reads Invited and sends a fresh link", await statusOf(p, NEW) === "Invited" && !!(await until(async () => { const m = await mails(NEW); return m.length > mailsBefore ? m : null; }, "the reactivation mail")));
+  ok("RA (SA-7-23): reactivation reads Invited and sends a fresh link", await hasStatus(p, NEW, "Invited") && !!(await until(async () => { const m = await mails(NEW); return m.length > mailsBefore ? m : null; }, "the reactivation mail")));
   // Breaker r1 M2: inviting a Platform Owner asks for the reason the server requires.
   await p.locator("[data-invite-open]").click();
   const OWN2 = `owner2.${RUN}@expatready.com`;
@@ -302,7 +304,7 @@ try {
   ok("I fail (R1.10 A4; breaker r1 M2): the Platform Owner role without a reason is refused here; nothing sent", /needs a written reason/.test(await p.locator("[data-invite-form]").innerText()) && !idOf(OWN2));
   await p.locator('[data-field="reason"]').fill("Second Owner for cover (Sample)");
   await press(p, "[data-invite-send]", `[data-staff-row="${OWN2}"]`);
-  ok("I (R1.10 A4): with a reason the Platform Owner invite is sent", await statusOf(p, OWN2) === "Invited");
+  ok("I (R1.10 A4): with a reason the Platform Owner invite is sent", await hasStatus(p, OWN2, "Invited"));
   ok("m3 (WCAG 2.4.3): after the invite the focus is back on Invite new staff member", await p.evaluate(() => document.activeElement?.hasAttribute("data-invite-open") ?? false));
   ok("P (SA7-D5): nobody is offered an action on their own row", await row(p, OWNER).locator("[data-row-action]").count() === 0);
 
@@ -322,7 +324,8 @@ try {
   const keyLink = linkIn(await until(async () => (await mails(KEY))[0], "the keyboard invite's mail"))!;
   await row(k, KEY).locator('[data-row-action="cancel"]').click();
   await press(k, '[data-action-confirm="cancel"]', '[data-staff-done]:has-text("was cancelled")');
-  ok("C (SA-7-6): Cancel invite: the row reads Setup incomplete and the link is refused (410)", await statusOf(k, KEY) === "Setup incomplete"
+  await row(k, KEY).locator("[data-staff-status]").filter({ hasText: "Setup incomplete" }).waitFor({ timeout: 15_000 });   // the list is read again after the change
+  ok("C (SA-7-6): Cancel invite: the row reads Setup incomplete and the link is refused (410)", await hasStatus(k, KEY, "Setup incomplete")
     && (await api(null, "/system/invites/look", "POST", { token: tokenOfLink(keyLink) })).status === 410);
   await k.context().close();
 
