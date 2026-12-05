@@ -2,7 +2,7 @@
 
 current_lead: local_a8f8df7c-60f1-47b1-ac5b-bf46ba38da53 Lead 31 · 5 Dec 20:3x IST (took over from Lead 30, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-06 00:20 IST: Lead 31. #4960 dequeued (stale migration stamp sank batches #5234 #5235), lane re-stamps. Owed tooling: migration-slots check per queued PR in ci. R1.119 gate A PASS on GitHub (walks 47553845631, #5239) → Works 85 on merge; B8 stopped (qa's j_119 lands). Waiting on founder: #5200, #5102 gate lines, #5086 merge, staging deploy, Stripe key. Detail: `history/STATE-2026-12-05-2120-lead31-moved-lines.md`.
+updated: 2026-12-06 00:28 IST: Lead 31. #4960 out of queue, re-stamped 20261205184500, Approve 3735932f9b, head ef7fc56f72 records only, Lead read posted; gate line waits for founder. #4960 dequeued (stale migration stamp sank batches #5234 #5235), lane re-stamps. Owed tooling: migration-slots check per queued PR in ci. R1.119 gate A PASS on GitHub (walks 47553845631, #5239) → Works 85 on merge; B8 stopped (qa's j_119 lands). Waiting on founder: #5200, #5102 gate lines, #5086 merge, staging deploy, Stripe key. Detail: `history/STATE-2026-12-05-2120-lead31-moved-lines.md`.
 
 
 ## Earlier hand-overs
