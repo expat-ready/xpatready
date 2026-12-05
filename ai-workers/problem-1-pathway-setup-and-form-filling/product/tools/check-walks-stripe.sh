@@ -1,45 +1,69 @@
 #!/usr/bin/env bash
 # R1.57 (P-920): walks-stripe.yml's j_57 job, its own self-check (the job runs this first; run it anywhere too).
-#   1. The account check (the block between "# account-check:begin" and "# account-check:end" in the job, run as the
-#      job runs it, under bash) passes a connected account id and fails, in words and before anything else, on an
-#      empty value and on each value that is not acct_ then 1 to 64 letters or digits.
-#   2. The job's shape: main only, the environment stripe-test, the account from vars.J57_STRIPE_ACCOUNT (never a
-#      secret), this self-check before the account check, a skip with a reason while j_57.ts is not on main.
+# Each marked block of the job is cut from the workflow and run as the job runs it, under bash:
+#   1. account-check passes a connected account id and fails, in words, on an empty value (its own words) and on each
+#      value that is not acct_ then 1 to 64 letters or digits;
+#   2. key-check is j_91's key check word for word (title aside), passes an sk_test_ key and fails on any other;
+#   3. j57-on-main says walk=1 when tests/journeys/j_57.ts is there, and skips with a notice and a summary line when not.
+# Then the job's shape: main only, after j_91 whatever its verdict, the environment stripe-test, the account from
+# vars.J57_STRIPE_ACCOUNT in exactly its two steps (never a secret), the connected-accounts webhook secret made, masked
+# and exported, this self-check first, the skip before the account check, every later step waiting on the skip.
 # US$0, no network, no key.   bash product/tools/check-walks-stripe.sh
 set -u
 . "$(dirname "$0")/guard-test-lib.sh"
 ROOT="$(git rev-parse --show-toplevel)"; cd "$ROOT" || exit 2
 WF=.github/workflows/walks-stripe.yml
 [ -f "$WF" ] || { echo "no $WF: nothing was checked"; exit 2; }
+W=$(mktemp -d "${TMPDIR:-/tmp}/wstripe.XXXXXXXX") && [ -d "$W" ] || { echo "no temp dir: nothing was checked"; exit 2; }; trap 'rm -rf "$W"' EXIT
 
-block=$(awk '/# account-check:begin/{on=1;next} /# account-check:end/{on=0} on' "$WF" | sed 's/^          //')
-ok "the account check is in the workflow, between its markers" "$([ -n "$block" ] && echo 1 || echo 0)" "no block between the markers"
+job57=$(awk '/^  j_57:/{on=1;print;next} on&&/^  [a-z_0-9]+:/{on=0} on' "$WF")
+job91=$(awk '/^  j_91:/{on=1;print;next} on&&/^  [a-z_0-9]+:/{on=0} on' "$WF")
+# block <name> <job text>: the lines between "# <name>:begin" and "# <name>:end", step indent removed
+block() { printf '%s\n' "$2" | awk -v b="# $1:begin" -v e="# $1:end" 'index($0,b){on=1;next} index($0,e){on=0} on' | sed 's/^          //'; }
+acct_b=$(block account-check "$job57"); key_b=$(block key-check "$job57"); has_b=$(block j57-on-main "$job57")
+for n in acct_b key_b has_b; do ok "the job holds its marked block ($n)" "$([ -n "${!n}" ] && echo 1 || echo 0)" "no lines between the markers"; done
 
-# acct <want: pass|fail> <value> <name> [the words the error must hold]
-acct() { local o r want="${4:-}"; o=$(J57_STRIPE_ACCOUNT="$2" bash -c "$block"$'\necho CHECKED' 2>&1); r=$?
-  if [ "$1" = pass ]; then ok "passes: $3" "$([ $r = 0 ] && [ "$o" = CHECKED ] && echo 1 || echo 0)" "rc $r: $o"
-  else ok "fails: $3" "$([ $r = 1 ] && printf '%s' "$o" | grep -q '^::error title=j_57::' && printf '%s' "$o" | grep -qF -- "$want" && ! printf '%s' "$o" | grep -q CHECKED && echo 1 || echo 0)" "rc $r: $o"; fi; }
+# run <block> <want: pass|fail> <name> <words a fail must hold> -- VAR=value ...
+run() { local b="$1" want="$2" name="$3" words="$4"; shift 5; local o r
+  o=$(env "$@" bash -c "$b"$'\necho CHECKED' 2>&1); r=$?
+  if [ "$want" = pass ]; then ok "passes: $name" "$([ $r = 0 ] && [ "$o" = CHECKED ] && echo 1 || echo 0)" "rc $r: $o"
+  else ok "fails: $name" "$([ $r = 1 ] && printf '%s' "$o" | grep -q '^::error title=j_57::' && printf '%s' "$o" | grep -qF -- "$words" && ! printf '%s' "$o" | grep -q CHECKED && echo 1 || echo 0)" "rc $r: $o"; fi; }
+A=J57_STRIPE_ACCOUNT; BAD="is not a Stripe connected account id"
+run "$acct_b" pass "a test connected account id" "" -- $A=acct_1Q2w3E4r5T6y7U8i
+run "$acct_b" pass "64 letters after acct_" "" -- $A="acct_$(printf 'a%.0s' $(seq 64))"
+run "$acct_b" fail "empty (the variable not set), in its own words" "is empty or not set" -- $A=
+run "$acct_b" fail "acct_ and nothing after it" "$BAD" -- $A=acct_
+run "$acct_b" fail "65 letters after acct_" "$BAD" -- $A="acct_$(printf 'a%.0s' $(seq 65))"
+run "$acct_b" fail "a secret key in the account's place" "$BAD" -- $A=sk_test_abcdefgh12345678
+run "$acct_b" fail "capital ACCT_" "$BAD" -- $A=ACCT_1Q2w3E4r
+run "$acct_b" fail "a leading space" "$BAD" -- "$A= acct_1Q2w3E4r"
+run "$acct_b" fail "a hyphen" "$BAD" -- $A=acct_1Q2w-3E4r
+run "$acct_b" fail "a second line" "$BAD" -- "$A=acct_1Q2w3E4r"$'\n'"echo injected"
+run "$acct_b" fail 'a shell expansion, never run' "$BAD" -- "$A=acct_1Q2w\$(id)"
 
-acct pass "acct_1Q2w3E4r5T6y7U8i" "a test connected account id"
-acct pass "acct_$(printf 'a%.0s' $(seq 64))" "64 letters after acct_"
-acct fail "" "empty (the variable not set), in its own words" "is empty or not set"
-acct fail "acct_" "acct_ and nothing after it" "is not a Stripe connected account id"
-acct fail "acct_$(printf 'a%.0s' $(seq 65))" "65 letters after acct_"
-acct fail "sk_test_abcdefgh12345678" "a secret key in the account's place"
-acct fail "ACCT_1Q2w3E4r" "capital ACCT_"
-acct fail " acct_1Q2w3E4r" "a leading space"
-acct fail "acct_1Q2w-3E4r" "a hyphen"
-acct fail $'acct_1Q2w3E4r\necho injected' "a second line"
-acct fail 'acct_1Q2w$(id)' "a shell expansion, never run"
+K=PLATFORM_STRIPE_SECRET_KEY
+key91=$(printf '%s\n' "$job91" | awk '/run: \|/{f=0} /if \[ -z "\$PLATFORM_STRIPE_SECRET_KEY" \]/{f=1} f' | awk '/PLATFORM_STRIPE_WEBHOOK_SECRET=/{exit} {print}' | sed 's/^          //')
+ok "the key check is j_91's word for word (title aside)" "$([ -n "$key91" ] && [ "$(printf '%s' "$key91" | sed 's/j_91/j_57/g')" = "$key_b" ] && echo 1 || echo 0)" "j_57's key block differs from j_91's"
+run "$key_b" pass "an sk_test_ key" "" -- $K=sk_test_abcdefgh12345678
+run "$key_b" fail "no key" "no Stripe test key" -- $K=
+run "$key_b" fail "a live key" "not a Stripe test-mode secret key" -- $K=sk_live_abcdefgh12345678
+run "$key_b" fail "a restricted key" "not a Stripe test-mode secret key" -- $K=rk_test_abcdefgh12345678
 
-job=$(awk '/^  j_57:/{on=1} on&&/^  [a-z_0-9]+:/&&!/^  j_57:/{on=0} on' "$WF")
-has() { printf '%s\n' "$job" | grep -qF -- "$1" && echo 1 || echo 0; }
-ok "j_57 runs on main only" "$(has "if: \${{ github.ref == 'refs/heads/main' }}")"
+# skip <with|without> j_57.ts: walk=1 and no notice, or no walk=1 with the notice and the summary line
+for c in with without; do d="$W/$c"; mkdir -p "$d/tests/journeys"; : > "$d/out"; : > "$d/sum"; [ $c = with ] && : > "$d/tests/journeys/j_57.ts"
+  o=$(S="$d" GITHUB_OUTPUT="$d/out" GITHUB_STEP_SUMMARY="$d/sum" bash -c "$has_b" 2>&1); r=$?
+  if [ $c = with ]; then ok "walks when j_57.ts is on main" "$([ $r = 0 ] && grep -qx 'walk=1' "$d/out" && [ -z "$o" ] && echo 1 || echo 0)" "rc $r: $o / $(cat "$d/out")"
+  else ok "skips with a reason when j_57.ts is not on main" "$([ $r = 0 ] && ! grep -q walk=1 "$d/out" && printf '%s' "$o" | grep -q '^::notice title=j_57::skipped: tests/journeys/j_57.ts is not on main yet' && grep -q '^### j_57 skipped' "$d/sum" && echo 1 || echo 0)" "rc $r: $o / $(cat "$d/out")"; fi
+done
+
+has() { printf '%s\n' "$job57" | grep -qF -- "$1" && echo 1 || echo 0; }
+line() { printf '%s\n' "$job57" | grep -nF -- "$1" | head -1 | cut -d: -f1; }
+ok "j_57 runs on main only, after j_91 whatever its verdict" "$([ "$(has 'needs: j_91')" = 1 ] && [ "$(has "if: \${{ always() && github.ref == 'refs/heads/main' }}")" = 1 ] && echo 1 || echo 0)"
 ok "j_57 uses the environment stripe-test" "$(has "environment: stripe-test")"
-ok "the account comes from the repository variable" "$(has 'J57_STRIPE_ACCOUNT: ${{ vars.J57_STRIPE_ACCOUNT }}')"
-ok "the account is never read from a secret" "$(printf '%s\n' "$job" | grep -q 'secrets\.J57' && echo 0 || echo 1)"
-ok "the key check is the same as j_91's (sk_test_ only)" "$(has '=~ ^sk_test_[A-Za-z0-9]{8,255}$ ]]')"
-ok "the self-check runs before the account check" "$(printf '%s\n' "$job" | awk '/check-walks-stripe\.sh/{s=NR} /account-check:begin/{a=NR} END{print (s && a && s<a) ? 1 : 0}')"
-ok "skips with a reason while j_57.ts is not on main" "$(has '::notice title=j_57::skipped: tests/journeys/j_57.ts is not on main yet')"
-ok "the walk steps wait on that answer" "$([ "$(printf '%s\n' "$job" | grep -c "steps.has.outputs.walk == '1'")" -ge 7 ] && echo 1 || echo 0)"
+ok "the account comes from the repository variable, in its two steps only" "$([ "$(printf '%s\n' "$job57" | grep -cF 'J57_STRIPE_ACCOUNT: ${{ vars.J57_STRIPE_ACCOUNT }}')" = 2 ] && echo 1 || echo 0)"
+ok "the account is never read from a secret" "$(printf '%s\n' "$job57" | grep -q 'secrets\.J57' && echo 0 || echo 1)"
+ok "the card rail's webhook secret is made, masked and exported" "$([ "$(has 'PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET="whsec_$(openssl rand -hex 24)"; echo "::add-mask::$PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET"')" = 1 ] && printf '%s\n' "$job57" | grep -q '^ *export .*PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET' && echo 1 || echo 0)"
+s=$(line check-walks-stripe.sh); h=$(line '# j57-on-main:begin'); a=$(line '# account-check:begin'); k=$(line '# key-check:begin')
+ok "order: self-check, skip, account check, key check" "$([ -n "$s" ] && [ -n "$h" ] && [ -n "$a" ] && [ -n "$k" ] && [ "$s" -lt "$h" ] && [ "$h" -lt "$a" ] && [ "$a" -lt "$k" ] && echo 1 || echo 0)" "lines $s $h $a $k"
+ok "every step after the skip waits on it (8)" "$([ "$(printf '%s\n' "$job57" | grep -c "steps.has.outputs.walk == '1'")" -ge 8 ] && echo 1 || echo 0)"
 finish
