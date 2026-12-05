@@ -48,6 +48,30 @@ PLATFORM_SECRET_BOX_KEY_VERSION. Values are nev[er shown]`; the planted value ap
 * **Waits on AWS (PF-8, today's window, 15:00 IST).** The desk is running it in the founder's CloudShell on
   e89286338 (desk note). qa did not start any paid or live run.
 
+## Update: the live run (desk, with Lead 28's ruling)
+**Ruling: R1.15 stays Partial until S7 and S8 pass on a rerun.** Run: founder's AWS CloudShell, staging, main
+e89286338 (includes #5123), 2026-12-05T09:52Z, 358 s, peak 244 MB, **exit 1: 6 PASS, 3 FAIL**. Evidence word for word:
+`prototype/studio/deploy/evidence/secrets-live-check-staging-2026-12-05T0952Z.md` (values withheld by design; image
+sha256:a46bda9eb380…, task definition xrstagingAppTask7031B6E4:11).
+
+| Rule | Result | Clause |
+|---|---|---|
+| S1 12 secrets from xr/staging/*, none in env | PASS | 1, 2 (env) |
+| S2 stage key, rotation on, no Lambda; 100%/200% with rollback | PASS | — (restart path) |
+| S3 execution role reads exactly the 12; task role none | PASS | 1 |
+| S4 image, 8 layers, Env and history: no value | PASS | 2 (image) |
+| S5 /xr/staging/app, 14 days, 155715 events (38.9 MB): no value | PASS | 2 (logs) |
+| S6 one-off task exited 1 naming 6 missing settings | PASS | 3 (AWS quote) |
+| S7 `msg_mailbox.credential` could not be counted (row-level security; reader may not become xr_staff_bypass) | **FAIL** | 4 |
+| S8 strays `expatready/staging/PLATFORM_STRIPE_SECRET_KEY`, `…/PLATFORM_BOLDSIGN_API_KEY` | **FAIL** ×2 | — (estate hygiene) |
+
+**Clauses now:** 1, 2, 3 confirmed (on this evidence plus the local half); 4 not (S7). **Row: Partial**, missing:
+* **S7** — checker fix in the secrets-check lane (the sealed-store count must see every firm's rows without the
+  bypass role being refused), then S7 PASS on a rerun.
+* **S8** — founder step: delete the two 15 Nov `expatready/staging/` strays (7-day recovery window); the
+  `xr/staging/` ones exist and are newer.
+* **Then one rerun** of `node bin/secrets-live-check.ts --stage staging` exiting 0, its evidence committed, and a qa re-read.
+
 ## What I could not test
 * The live half. I asked Lead 27 (session "Lead 27 · 5 Dec 14:45 IST") for the run's exit code and evidence file;
   the message was refused (a cloud session may not message a session on the founder's Mac without the founder's

@@ -1,16 +1,14 @@
-Title: qa: capability R1.15 — Partial (1 of 4 clauses); S1-S8 live proof waits on AWS (PF-8, today's window)
+Title: qa: R1.15 — live check evidence (exit 1, 6 PASS, 3 FAIL); Partial, 3 of 4 clauses, until S7 and S8 pass on a rerun
 
-**Run:** `/qa capability R1.15`, started by the desk for Lead 27; main 19f1c0d39f (app tree = e892863384's). US$0, no AWS call, no live run started.
+**Follows #5161** (the local half). Ruling by Lead 28, through the desk: **R1.15 stays Partial until S7 and S8 pass on a rerun.** US$0 from this lane; qa started no live run.
 
-**Verdict: Partial.** PF-8s parts 1-3 are all on main. Local half green twice: `check_pf8s_sealed_stores.ts` 39/39 ×2 (own scratch DB each run), `check_pf24_secrets.ts` 84/84 ×2, CDK `secrets-proof.test.ts` 20/20 ×2, CDK `npm test` 233/233; `deploy-synth` green on main (47507061534). A real start (`deploy/container-entry.mjs`, production, one planted value) exits 1 naming the missing settings, value shown 0 times.
+**Live evidence (recorded word for word, values withheld by design):** `prototype/studio/deploy/evidence/secrets-live-check-staging-2026-12-05T0952Z.md`. Founder's AWS CloudShell, staging, main e89286338 (with #5123), 09:52Z, 358 s, peak 244 MB, **exit 1: S1-S6 PASS, S7 FAIL, S8 FAIL ×2**.
 
-**Clauses:** 3 confirmed (a missing secret stops start-up naming it, never its value). 1 (managed store only), 2 (image, logs, env hold none; repository part is green) and 4 (firms' keys sealed) wait on the live check's S1+S3, S4+S5 and S7.
+**Clauses:** 1 (managed store only: S1+S3), 2 (image, repository, logs, env hold none: S1+S4+S5 + repository guards), 3 (missing secret stops start-up: S6 + local) now confirmed; 4 (firms' keys sealed) not, on S7.
 
-**The run that proves them:** `node bin/secrets-live-check.ts --stage staging` from `prototype/studio/deploy/cdk` on main ≥ e892863384 under the founder's AWS session, exit 0, with `deploy/evidence/secrets-live-check-staging-2026-12-05.md` committed. None on GitHub yet.
+**Missing, with owners:** S7: checker fix in the secrets-check lane (`msg_mailbox.credential` could not be counted: row-level security hides other firms' rows, and the reader may not become `xr_staff_bypass`). S8: the founder deletes the two 15 Nov `expatready/staging/` strays (STRIPE_SECRET_KEY, BOLDSIGN_API_KEY; 7-day recovery window). Then one rerun exiting 0 and a qa re-read.
 
-**Question for the Lead:** the desk's CloudShell run on e89286338 — exit code and evidence file? (The message to Lead 27 was refused: a cloud session may not message a Mac session.) If exit 0, commit the file and send `/qa capability R1.15` for the re-read.
-
-**Bugs:** none new. **Files:** `qa/reports/2026-12-05-capability-R1.15.md`, `qa/CAPABILITIES.md` (R1.15), `qa/clauses.tsv` (R1.15 ×4).
+**Files:** `deploy/evidence/secrets-live-check-staging-2026-12-05T0952Z.md` (new), `qa/reports/2026-12-05-capability-R1.15.md` (live-run section), `qa/CAPABILITIES.md` (R1.15), `qa/clauses.tsv` (R1.15 clauses 1-2 → confirmed). Bugs: none new.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
