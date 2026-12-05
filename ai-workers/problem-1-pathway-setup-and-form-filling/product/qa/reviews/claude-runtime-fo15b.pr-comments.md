@@ -68,3 +68,14 @@ Per /next §5.2 I listed the files, changed nothing (merge aborted, branch uncha
 ```
 Hand-over: the merge of origin/main (a4d2ec285c) for the 24-part pr-suites stopped on a conflict in the PF-28 exception list (pf28-allow-list.json, check_pf28_inputs.ts: FO-15b's review line vs PF-4pw's six portal lines; ceilings 26 vs 31). Nothing merged, no code changed; the branch is at its last pushed head plus this records commit. Next step: the Lead rules on the resolution (recommended: union, ceiling 32); then merge, PF-28 sweep on an isolated copy, a diff-only review of the resolution, push, and the new pr-suites run. Head: the records commit this line rides on (git log -1 origin/claude/runtime-fo15b).
 ```
+
+**Comment 12 (Lead 23's allowed round: the merge resolution only; 0 Important, 0 Nit, 0 Pre-existing; the reviewer re-ran PF-28 itself on :4488, 51/51)**
+```
+Reviewer: Approve 5920736c631c3e3d654ab55b6da8e67550546c7d
+```
+Not posted by the lane: `tools/lane-rest-guard.py` (P-911) refuses gate lines ("Reviewer:") from lane comments, so the Lead posts this one.
+
+**Comment 13 (Hand-over)**
+```
+Hand-over: origin/main (7b671f0aec) merged into claude/runtime-fo15b at 5920736c631c3e3d654ab55b6da8e67550546c7d with Lead 23's ruling on comment 10: the PF-28 exceptions are the union (FO-15b's assessment review line plus PF-4pw's six portal lines) and EXCEPTIONS_CEILING = 32; nothing else was hand-edited (the merge differs from git's own automatic merge only in those two files). On that head: check_pf28_inputs 51/51 on an isolated copy (:4487, exceptions 32; the reviewer's own re-run on :4488 51/51), check_fo15b_assessment_api 40/40. Reviewer: Approve on 5920736c63 (diff-only, the resolution; comment 12, for the Lead to post: the lane guard refuses gate lines). The one commit after it holds only records (this file, review.md's resolution section). Next step: the new 24-part pr-suites on this push; green → the Lead posts comment 12 and re-reads the head; a part failing (not a timeout) → a Question for the tech lead with the run link. Head: the records commit this line rides on (git log -1 origin/claude/runtime-fo15b).
+```

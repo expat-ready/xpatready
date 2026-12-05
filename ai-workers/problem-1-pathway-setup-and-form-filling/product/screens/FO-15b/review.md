@@ -179,3 +179,20 @@ What I checked:
 Journey score unchanged from the section above (about 9 of 10; the message wording is plainer, no criterion moves).
 
 **Verdict: Approve** (no open Important) for 2ec928702e73559c199182dbfcdaa8b5a03075b1.
+
+## Merge resolution (5920736c63, Lead 23's round)
+Diff-only review of the merge-conflict resolution, a round Lead 23 allowed for the resolution only. Lead 23's ruling: "union, ceiling 32". Merge 5920736c631c3e3d654ab55b6da8e67550546c7d; its parents are 411c7b0e7e (the branch) and 7b671f0aec (origin/main).
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing.**
+
+What I checked:
+* **`studio/tests/pf28-allow-list.json`** is valid JSON (it parses; its top-level keys match main's). The by-design exceptions (`exceptions.probes`) hold **32 lines**: 26 from the branch, 31 from main, 25 shared. Each side's lines are compared key by key with their text. **No line is lost** from either side, and none was changed or added beyond the union. `unparsed`, `probes` and `exceptions.unparsed` are still empty. The one hand-made change is a comma at the end of main's `sessions/end` line, followed by FO-15b's `.../assessment/:aid/review missing` line, which matches the branch word for word.
+* **`studio/tests/check_pf28_inputs.ts:118`:** `EXCEPTIONS_CEILING = 32`, with `PROBES_CEILING` and `UNPARSED_CEILING` still 0. The comment starts with the FO-15b line by name ("31 → 32, union ruled by Lead 23 on comment 10"), then PF-4pw's line from main ("25 → 31"), then main's history unchanged. The branch's old "25 → 26" FO-15b sentence is gone because the new first sentence replaces it, so nothing is said twice. The ceiling equals the count, so the list still cannot grow.
+* **No other change:** `git merge-tree --write-tree 411c7b0e7e 7b671f0aec` differs from the merge's tree in these two files only. `git diff --name-only 7b671f0aec 5920736c63` lists the PR's 14 code files plus 6 records under `product/`. Of those 20, 17 equal the branch exactly. The other 3 are:
+  * the two resolved files above;
+  * `api/src/front-office/sales/prospects.ts`, a clean automatic merge. The branch added 8 lines and main added 2. `git show --cc` shows no hand-made change, and the file matches merge-tree.
+* **PF-28 re-run by me** on an isolated copy (`isolated.sh rv_pf28 4488`, never :4400) at 5920736c63: **51/51 passed**, so the size check passes with 32 exceptions against a ceiling of 32. This matches the builder's 51/51 on :4487.
+
+Journey score unchanged (about 9 of 10). The resolution changes no behaviour.
+
+**Verdict: Approve** (no open Important) for 5920736c631c3e3d654ab55b6da8e67550546c7d.
