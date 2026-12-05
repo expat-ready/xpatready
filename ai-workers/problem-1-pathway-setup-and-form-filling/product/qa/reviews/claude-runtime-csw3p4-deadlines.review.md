@@ -142,3 +142,85 @@ the cases card, or a row to do it, not a fix in this PR.
 * Module-card check run locally, output quoted in finding 2.
 
 Reviewer: Changes 75d565e6113fc56fb081064580ed69f9b6e18f5c
+
+---
+
+# Review round 2 (the last, P-916): PR #5109 at cb299a426d646fd82f2cf2465eef19179ec4e560
+
+0 Important, 1 Nit, 0 Pre-existing (round 1's #5 is still the only module-card failure, not repeated)
+
+Diff only: `git diff 75d565e611..cb299a426d` (4 commits: 2000b88744, 887340125d, bac3336ce4, cb299a426d records). Paths
+are under `ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/`. Still risky (permissions, REVIEW.md §5):
+each round-1 Important is checked below. No visible change, so there is no screen walk and no journey score in this round
+either (the journey-test skill has no journey to run on a job-only change).
+
+## Round-1 Importants
+* **#1 (test proves nothing): fixed, root cause.** `tests/check_csw3_firm_scope.ts:414` calls `wallUnscopedQueries()`
+  before the sweeps, so an unscoped query reads nothing as in the API. The first reminders and at-risk sweeps are called
+  directly (`:432`, `:457`), so only each sweep's own `asBypass` can cross. Two steps written with no outbox event on two
+  new cases (`:417-420`) can be armed only through the list, which removes the masking by the `case.milestone_recorded`
+  events. Per-firm `platform.bypass` lines are counted before and after, by use and firm (`:421`, `:429`, `:440-441`,
+  `:456-459`). The mutant run `m2-csw3.log` (both `asBypass` replaced by a pass-through) fails exactly the five lines
+  that should fail: the two reminders pass lines (`rA0..rB` all 0), the at-risk pass line (`made: 0`), the at-risk list
+  and the repeat sweep (`again: 2`). The "as xr_app" wording is now true.
+* **#2 (row paths): fixed.** `api/src/features/MODULE.rows/CS-W3-4d.md:1` names `case-at-risk-jobs.ts` and
+  `case-at-risk.ts` from the card's folder. `module-cards.py pr` over the PR's changed files (base 2d38884259) now fails
+  only on `api/src/MODULE.cases.md` at 41 lines (round 1 #5, pre-existing).
+* Nits #3 and #4: fixed (`features/case-at-risk.ts:1-5`; `reminders.ts:150` logs `case_deadlines_event_no_firm`).
+
+## Breaker findings in this diff
+* **F1 (a skipped firm was silent): fixed.** Both sweeps now log each skipped firm and throw the first error after the
+  other firms' work. `reminders.ts:169-176` (log :170, return :171): the callback returns `{ rows, error }`, the loop runs over `open.rows`, then
+  `if (open.error) throw open.error`. `at-risk.ts:94,104-105,115`: `listError` is assigned inside the `asBypass`
+  callback, which `asBypass` awaits (`firm-scope.ts:299`, `scope.run(..., async () => await fn())`), so it is set when
+  `rows` comes back; the throw sits after the marks loop. Both are the messages sweep's rule (log, go on, rethrow).
+  The reminders path has a fail line (`check_csw3_firm_scope.ts:442-447`); the at-risk path has none (Nit 6).
+* **F2 (asJob put the whole sweep on the bypass): fixed.** The uses are now `case_deadlines.sweep_list` and
+  `case_deadlines.at_risk_list` (`deadlines.bypass.ts:9,15`). Production path checked:
+  - `platform-jobs.ts:69` calls `asJob("case_deadlines.sweep" | "case_deadlines.at_risk_sweep", ...)`. Neither
+    `job:case_deadlines.sweep` nor `job:case_deadlines.at_risk_sweep` is on `BYPASS_USES` or declared any more (grep of
+    `api/src`, `tests`, `tools`: no other reference), so `asJob` (`firm-scope.ts:157-160`) runs `fn()` with no scope.
+  - The inner `asBypass` with no scope is allowed because both uses are `outside: true` (`firm-scope.ts:285`). A direct
+    call in the test is therefore the same path production now takes, and the repeat at-risk sweep through `asJob`
+    (`:465`) proves it end to end.
+  - Nothing walled runs before the listing. The outbox read (`reminders.ts:144`, `module_event`) is on PF-12's
+    firm-id-elsewhere list, not walled (`tests/check_pf12_walls.ts:42`). `firmOfCase` (`reminders.ts:180-183`) calls
+    `case_lookup.case_firm_of_case`, a SECURITY DEFINER function owned by `xr_case_lookup` with a `USING (true)` read
+    policy (`prisma/migrations/20261121100000_csw3_case_door/migration.sql:29-39`), so it answers with no firm.
+    `since` (`reminders.ts:161`) and `localDate` (`at-risk.ts:93`) are pure. `deadlineDay` runs only inside `withFirm`
+    (`steps`, `live`, `markFirm`). So the reminders sweep consumes events in production exactly as before, now off the
+    bypass, and the at-risk sweep does no query before its list.
+  - `tests/check_bypass_uses.ts` (the declared-use guard: name shape, file, uniqueness, run-time crossing) re-run here
+    on cb299a426d: 52 passed, 0 failed.
+* F3 and F4: answered on the PR and asked of the Lead (Questions below). Not raised again.
+
+## Findings (round 2, all in this diff)
+
+### 6. Nit: the at-risk sweep's skip-and-fail path has no test line
+Bug class: half-tested fix. Location: `api/src/case-deadlines/at-risk.ts:104-105,115`; test
+`tests/check_csw3_firm_scope.ts:442-447` covers the reminders sweep only, and neither line asserts the
+`*_sweep_firm_skipped` log line. Deleting `if (listError) throw listError` from at-risk.ts would pass every suite.
+Not Important: the code is the same shape as the tested reminders path, and I checked by reading that `listError` is
+set before the throw (above). Fix: mirror the F1 line for `AtRiskMarks.sweep()` (firm B's line throws: B gets no mark,
+A does, the run throws), and capture the log port in both to assert the skip line.
+
+## Questions (left-out work, P-582)
+* F3 remainder: `tests/check_pf12b_bypass_audit.ts` still runs only the frozen `BYPASS_USES`, not declared uses. A row
+  for that suite, not this PR.
+* F4: one `platform.bypass` line per active firm per 10-minute run, on both sweeps. The builder asks the tech lead
+  whether sweeps should touch only firms with work; a rule for all sweeps, not this PR.
+* The builder's "one earlier run with no bypass lines and no cause" (`f-csw3-1.log`, 91/93): explained. That run's log
+  shows operations lines for the new names (`case_deadlines.sweep_list`, `case_deadlines.at_risk_list`) while the test
+  at 887340125d still counted `job:case_deadlines.sweep` (`git show 887340125d:...check_csw3_firm_scope.ts:429`): a
+  half-edited tree, source renamed before the test. It cannot recur on cb299a426d, where both sides use the new names.
+
+## Evidence read
+* `h-csw3-1.log`, `h-csw3-2.log`: 94/94 each, including the F1 fail line (`:79`) and the asJob repeat (`:86`); both
+  logs show two operations lines per new use.
+* `m2-csw3.log`: 88/93, the five expected failures (above).
+* `g-check_*-{1,2}.log`: csdl1 64/64, csdl3 43/43, pf121 37/37, pf12_walls 110/0, pf12b_bypass_audit 70/0, twice each.
+  The g runs (06:05-06:08) predate the bac3336ce4 commit (06:11) but carry its rename (h logs at 06:09-06:10 show the
+  same names); neither walls suite references the deadline uses.
+* Run here: `tests/check_bypass_uses.ts` 52/0; `module-cards.py pr` (above). No server or database started (no port used).
+
+Reviewer: Approve cb299a426d646fd82f2cf2465eef19179ec4e560
