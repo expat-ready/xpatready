@@ -2,16 +2,17 @@
 // in CI or a cloud lane (it refuses when CI is set). Reads a running stage with the installed `aws` CLI (execFile, JSON,
 // ca-central-1; no new dependency), runs two one-off Fargate tasks on the migration task definition (S6: the image's
 // start command, which the loader stops; S7: tools/sealed-store-report.ts), feeds lib/secrets-proof.ts's judge and
-// writes deploy/evidence/secrets-live-check-<stage>-<UTC date>.md. Secret values are read once into memory to compare,
+// writes deploy/evidence/secrets-live-check-<stage>-<UTC date>.md. Part 3 (5 Dec: the founder's CloudShell run, 3.8 GB, was
+// killed for memory after the one-off tasks): each image layer is fetched, hashed and scanned as it streams and only its
+// verdict kept; log pages are scanned as they arrive; one line per reading goes to stderr, so a kill names the stage. Secret values are read once into memory to compare,
 // never written, logged or put on a command line. Exit 0 every rule passes, 1 a rule fails, 2 a reading failed (the
 // call and AWS's error code only).   node bin/secrets-live-check.ts --stage staging
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { STAGE_SECRETS } from "../lib/service.ts";
 import { loaderSettings } from "../lib/service-checks.ts";
-import { judge, withhold, type LogEvent, type OneOff, type Readings, type SecretValue, type Stage, type Statement } from "../lib/secrets-proof.ts";
+import { LogScan, judge, needles, scanLayer, withhold, type LayerVerdict, type OneOff, type Readings, type SecretValue, type Stage, type Statement } from "../lib/secrets-proof.ts";
 
 const STUDIO = join(import.meta.dirname, "..", "..", "..");
 export type Aws = (args: string[]) => Promise<unknown>;
@@ -19,13 +20,28 @@ export class ReadingFailed extends Error {}
 /** The founder's `aws` CLI: JSON out, the region fixed; a failure names the call and AWS's error code, never the message. */
 /** AWS's error code from the CLI's stderr ("An error occurred (ExpiredTokenException) when calling …"), never the message. */
 export const awsErrorCode = (stderr: string) => /An error occurred \(([A-Za-z0-9.]+)\)/.exec(stderr)?.[1] ?? "no AWS error code";
-export const awsCli: Aws = (args) => new Promise((ok, no) => execFile("aws", [...args, "--output", "json", "--region", "ca-central-1"], { maxBuffer: 1 << 30 }, (e, out, err) => {
+/** One call's JSON: the biggest is a single filter-log-events page (AWS returns at most 1 MB of events a call, read here
+ *  with --no-paginate), so 32 MB leaves room for JSON escaping; it was 1 GB, buffered whole (5 Dec). */
+export const MAX_BUFFER = 32 * 1048576;
+export const awsCli: Aws = (args) => new Promise((ok, no) => execFile("aws", [...args, "--output", "json", "--region", "ca-central-1"], { maxBuffer: MAX_BUFFER }, (e, out, err) => {
   if (e) return no(new ReadingFailed(`aws ${args.slice(0, 2).join(" ")} failed (${awsErrorCode(String(err))})`));
   try { ok(out.trim() ? JSON.parse(out) : {}); } catch { no(new ReadingFailed(`aws ${args.slice(0, 2).join(" ")} gave no JSON`)); }
 }));
-export type Deps = { aws: Aws; fetch: (url: string) => Promise<Uint8Array>; sleep: (ms: number) => Promise<void>; env: Record<string, string | undefined>; now: () => Date; commit: string; write: (path: string, text: string) => void };
+/** fetch: a layer's download as chunks, never whole. stage: one line per reading (stderr). */
+export type Deps = { aws: Aws; fetch: (url: string) => Promise<AsyncIterable<Uint8Array>>; stage?: (line: string) => void; sleep: (ms: number) => Promise<void>; env: Record<string, string | undefined>; now: () => Date; commit: string; write: (path: string, text: string) => void };
 type J = Record<string, any>; // AWS's JSON answers, read by known paths
-const LOG_CAP = 200 * 1048576, DAYS = 14, WAIT_MS = 5 * 60_000; // Sample (BACKLOG PF-8s)
+const LOG_CAP = 200 * 1048576, DAYS = 14, WAIT_MS = 5 * 60_000; // Sample (BACKLOG PF-8s); the cap now bounds time, not memory
+const CONFIG_MAX = 16 * 1048576; // an image config blob is kilobytes; one bigger is refused, never held
+
+/** CDK names an output by its construct path plus a hash (xr-staging: AppAppSubnetsCDE9A69C, AppMigrateSecurityGroup965209CA),
+ *  so the bare name, or "App" + name, with an optional 8-hex hash (the bare form kept: a CfnOutput given an override id);
+ *  exactly one must match, with a value (5 Dec live run). */
+export function outputValue(outs: { OutputKey?: unknown; OutputValue?: unknown }[], k: string): string {
+  const re = new RegExp(`^(App)?${k}([0-9A-F]{8})?$`), hits = outs.filter((o) => re.test(String(o.OutputKey)));
+  const v = hits.length === 1 ? String(hits[0]!.OutputValue ?? "") : "";
+  if (!v) throw new ReadingFailed(`the stack output ${k} was not found once with a value (${hits.length} matched)`);
+  return v;
+}
 
 async function oneOff(d: Deps, cluster: string, td: string, container: string, net: J, logGroup: string, command: string[]): Promise<OneOff> {
   const t = ((await d.aws(["ecs", "run-task", "--cluster", cluster, "--task-definition", td, "--launch-type", "FARGATE", "--count", "1",
@@ -53,25 +69,21 @@ async function oneOff(d: Deps, cluster: string, td: string, container: string, n
 /** Every reading, then the judge; returns the exit code. */
 export async function liveCheck(stage: Stage, d: Deps): Promise<number> {
   if (d.env.CI) { console.log("secrets-live-check: refused: CI is set. It runs only on the founder's Mac under the founder's AWS session."); return 2; }
-  const started = d.now(), values: SecretValue[] = [];
+  const started = d.now(), values: SecretValue[] = [], say = d.stage ?? ((l: string) => console.error(l));
+  const read = (what: string) => say(`secrets-live-check: ${what} (${Math.round((d.now().getTime() - started.getTime()) / 1000)} s, ${Math.round(process.memoryUsage().rss / 1048576)} MB)`); // names and counts only
   try {
     const account = String(((await d.aws(["sts", "get-caller-identity"])) as J).Account);
     const stack = `xr-${stage}`, res: J[] = ((await d.aws(["cloudformation", "list-stack-resources", "--stack-name", stack])) as J).StackResourceSummaries ?? []; // paged by the CLI (describe-stack-resources stops at 100)
     const outs: J[] = ((await d.aws(["cloudformation", "describe-stacks", "--stack-name", stack])) as J).Stacks?.[0]?.Outputs ?? [];
-    // CDK names an output by its construct path plus a hash (xr-staging: AppAppSubnetsCDE9A69C, AppMigrateSecurityGroup965209CA),
-    // so match the bare name, or "App" + name, with an optional 8-hex hash; exactly one must match, with a value (5 Dec live run).
-    const out = (k: string) => {
-      const re = new RegExp(`^(App)?${k}([0-9A-F]{8})?$`), hits = outs.filter((o) => re.test(String(o.OutputKey)));
-      const v = hits.length === 1 ? String(hits[0]!.OutputValue ?? "") : "";
-      if (!v) throw new ReadingFailed(`the stack output ${k} was not found once with a value (${hits.length} matched)`);
-      return v;
-    };
+    const net = { awsvpcConfiguration: { subnets: outputValue(outs, "AppSubnets").split(","), securityGroups: [outputValue(outs, "MigrateSecurityGroup")], assignPublicIp: "DISABLED" } }; // fail fast, before the long readings
+    read(`stack ${stack}: ${res.length} resources, ${outs.length} outputs read`);
     const phys = (type: string) => res.filter((x) => x.ResourceType === type).map((x) => String(x.PhysicalResourceId));
     const cluster = phys("AWS::ECS::Cluster")[0], serviceArn = phys("AWS::ECS::Service")[0];
     const migration = String(res.find((x) => x.ResourceType === "AWS::ECS::TaskDefinition" && /Migrate/.test(x.LogicalResourceId))?.PhysicalResourceId ?? "");
     if (!cluster || !serviceArn || !migration) throw new ReadingFailed(`the stack ${stack} shows no cluster, service or migration task definition`);
     const service = ((await d.aws(["ecs", "describe-services", "--cluster", cluster, "--services", serviceArn])) as J).services[0];
     const taskDefinition = ((await d.aws(["ecs", "describe-task-definition", "--task-definition", service.taskDefinition])) as J).taskDefinition;
+    read("service and task definition read");
     const studio = taskDefinition.containerDefinitions.find((c: J) => c.name === "studio") ?? {};
     const refs: { name: string; valueFrom: string }[] = studio.secrets ?? [];
     const secrets = await Promise.all(refs.map(async (s): Promise<J> => ({ ...((await d.aws(["secretsmanager", "describe-secret", "--secret-id", s.valueFrom])) as J),
@@ -84,8 +96,11 @@ export async function liveCheck(stage: Stage, d: Deps): Promise<number> {
       const v = String(((await d.aws(["secretsmanager", "get-secret-value", "--secret-id", s.valueFrom, "--query", "{SecretString: SecretString}"])) as J).SecretString ?? "");
       values.push({ name: s.name, reveal: () => v, toString: () => `[secret ${s.name}]` } as SecretValue);
     }
+    read(`${secrets.length} secrets described, ${values.length} values held in memory`);
+    const ns = needles(values);
     const km = ((await d.aws(["kms", "describe-key", "--key-id", `alias/xr-${stage}-data`])) as J).KeyMetadata;
     const rotation = Boolean(((await d.aws(["kms", "get-key-rotation-status", "--key-id", km.KeyId])) as J).KeyRotationEnabled);
+    read("stage key read");
     const statements = async (roleArn: string): Promise<Statement[]> => {
       const role = roleArn.split("/").pop()!, out: Statement[] = [], st = (doc: J) => out.push(...[doc?.Statement ?? []].flat());
       for (const n of ((await d.aws(["iam", "list-role-policies", "--role-name", role])) as J).PolicyNames ?? []) st(((await d.aws(["iam", "get-role-policy", "--role-name", role, "--policy-name", n])) as J).PolicyDocument);
@@ -98,27 +113,37 @@ export async function liveCheck(stage: Stage, d: Deps): Promise<number> {
     const [repoUri, digest] = String(studio.image).split("@"), repo = repoUri!.split("/").slice(1).join("/");
     const manifest = JSON.parse(((await d.aws(["ecr", "batch-get-image", "--repository-name", repo, "--image-ids", `imageDigest=${digest}`,
       "--accepted-media-types", "application/vnd.docker.distribution.manifest.v2+json", "application/vnd.oci.image.manifest.v1+json"])) as J).images[0].imageManifest);
-    const blob = async (dg: string) => { // fetched by ECR's download link, checked against its digest
-      const url = ((await d.aws(["ecr", "get-download-url-for-layer", "--repository-name", repo, "--layer-digest", dg])) as J).downloadUrl, b = await d.fetch(url);
-      if (`sha256:${createHash("sha256").update(b).digest("hex")}` !== dg) throw new ReadingFailed(`ecr layer ${dg} did not match its digest`);
-      return b;
-    };
-    const config = JSON.parse(Buffer.from(await blob(manifest.config.digest)).toString("utf8"));
-    const layers = []; for (const l of manifest.layers ?? []) layers.push({ digest: String(l.digest), bytes: await blob(l.digest) });
-    const group = `/xr/${stage}/app`, events: LogEvent[] = [];
-    let bytes = 0, capped = false, token: string | undefined;
-    do {
-      const page = (await d.aws(["logs", "filter-log-events", "--log-group-name", group, "--start-time", String(started.getTime() - DAYS * 86_400_000), "--max-items", "10000", ...(token ? ["--starting-token", token] : [])])) as J;
-      for (const e of page.events ?? []) { events.push({ logStreamName: String(e.logStreamName), message: String(e.message) }); bytes += Buffer.byteLength(String(e.message)); }
-      token = page.NextToken; capped = bytes >= LOG_CAP && Boolean(token);
+    const url = async (dg: string) => String(((await d.aws(["ecr", "get-download-url-for-layer", "--repository-name", repo, "--layer-digest", dg])) as J).downloadUrl);
+    const cfgChunks: Buffer[] = []; let cfgSize = 0; // the config blob is small: held, but only up to CONFIG_MAX
+    const cfg = await scanLayer(String(manifest.config.digest), { async *[Symbol.asyncIterator]() { for await (const c of await d.fetch(await url(manifest.config.digest))) {
+      if ((cfgSize += c.byteLength) > CONFIG_MAX) throw new ReadingFailed(`the image config ${manifest.config.digest} is over ${CONFIG_MAX / 1048576} MB`);
+      cfgChunks.push(Buffer.from(c)); yield c; } } }, []);
+    if (cfg.sha256 !== manifest.config.digest) throw new ReadingFailed(`ecr layer ${manifest.config.digest} did not match its digest`);
+    const config = JSON.parse(Buffer.concat(cfgChunks).toString("utf8"));
+    const layers: LayerVerdict[] = [];
+    for (const [i, l] of (manifest.layers ?? []).entries()) { // one at a time: fetched, hashed, scanned, then only its verdict kept
+      const v = await scanLayer(String(l.digest), await d.fetch(await url(l.digest)), ns);
+      if (v.sha256 !== l.digest) throw new ReadingFailed(`ecr layer ${l.digest} did not match its digest`);
+      layers.push({ digest: v.digest, size: v.size, hits: v.hits });
+      read(`layer ${i + 1} of ${manifest.layers.length} scanned (${(v.size / 1048576).toFixed(1)} MB)`);
+    }
+    const group = `/xr/${stage}/app`, logs = new LogScan(ns);
+    let capped = false, token: string | undefined, pages = 0;
+    do { // one API page a call (--no-paginate with the API's own --next-token: at most 1 MB of events), scanned and dropped
+      const page = (await d.aws(["logs", "filter-log-events", "--log-group-name", group, "--start-time", String(started.getTime() - DAYS * 86_400_000), "--no-paginate", ...(token ? ["--next-token", token] : [])])) as J;
+      logs.page((page.events ?? []).map((e: J) => ({ logStreamName: String(e.logStreamName), message: String(e.message) })));
+      token = page.nextToken; capped = logs.read.bytes >= LOG_CAP && Boolean(token);
+      if (++pages % 50 === 0 || !token || capped) read(`${group}: ${pages} pages, ${logs.read.events} events (${(logs.read.bytes / 1048576).toFixed(1)} MB) scanned`);
     } while (token && !capped);
-    const net = { awsvpcConfiguration: { subnets: out("AppSubnets").split(","), securityGroups: [out("MigrateSecurityGroup")], assignPublicIp: "DISABLED" } };
     const run = (command: string[]) => oneOff(d, cluster, migration, "migrate", net, group, command);
     const refusal = await run(config.config?.Cmd ?? []);
+    read(`one-off start task ${refusal.taskId} stopped`);
     const sealed = await run(["./node_modules/.bin/tsx", "--tsconfig", "api/tsconfig.json", "tools/sealed-store-report.ts"]);
+    read(`one-off sealed-store task ${sealed.taskId} stopped`);
     const r: Readings = { stage, account, loader: settings, service, taskDefinition, secrets: secrets.map((s) => ({ ARN: s.ARN, Name: s.Name, KmsKeyId: s.KmsKeyId, RotationEnabled: s.RotationEnabled, RotationLambdaARN: s.RotationLambdaARN, ResourcePolicy: s.ResourcePolicy })),
       key: { Arn: km.Arn, KeyId: km.KeyId, KeyManager: km.KeyManager, rotation }, roles: { execution: await statements(taskDefinition.executionRoleArn ?? ""), task: await statements(taskDefinition.taskRoleArn ?? "") },
-      image: { digest: digest!, config, layers }, logs: { events, bytes, capped, days: DAYS, capBytes: LOG_CAP }, refusal, sealed, secretNames, stackSecrets };
+      image: { digest: digest!, config, layers }, logs: logs.verdict(capped, DAYS, LOG_CAP), refusal, sealed, secretNames, stackSecrets };
+    read("roles read; judging");
     const verdict = judge(r, values), code = verdict.ok ? 0 : 1, date = started.toISOString().slice(0, 16).replace(":", "").concat("Z"); // a second run the same day never overwrites the first
     const doc = withhold([`# Secrets live check: ${stage}, ${started.toISOString()}`, "", `Commit ${d.commit} · image ${digest} · task definition ${taskDefinition.taskDefinitionArn.split("/").pop()} · ${Math.round((d.now().getTime() - started.getTime()) / 1000)} s · exit ${code}`, "", ...verdict.lines.map((l) => `- ${l}`), ""], values);
     const text = doc.lines.length === 1 && !doc.ok ? `# Secrets live check: ${stage}\n\n${doc.lines[0]}\n` : doc.lines.join("\n");
@@ -136,6 +161,6 @@ if (process.argv[1] === import.meta.filename) {
   const i = process.argv.indexOf("--stage"), stage = process.argv[i + 1];
   if (i < 0 || (stage !== "staging" && stage !== "production")) { console.log("usage: node bin/secrets-live-check.ts --stage staging|production"); process.exit(2); }
   const commit = await new Promise<string>((ok) => execFile("git", ["rev-parse", "HEAD"], (e, o) => ok(e ? "unknown" : o.trim())));
-  process.exit(await liveCheck(stage, { aws: awsCli, fetch: async (u) => new Uint8Array(await (await fetch(u)).arrayBuffer()), sleep: (ms) => new Promise((ok) => setTimeout(ok, ms)),
+  process.exit(await liveCheck(stage, { aws: awsCli, fetch: async (u) => { const r = await fetch(u); if (!r.ok || !r.body) throw new ReadingFailed(`an ECR layer download answered ${r.status}`); return r.body; }, sleep: (ms) => new Promise((ok) => setTimeout(ok, ms)),
     env: process.env, now: () => new Date(), commit, write: (p, t) => { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, t); } }));
 }

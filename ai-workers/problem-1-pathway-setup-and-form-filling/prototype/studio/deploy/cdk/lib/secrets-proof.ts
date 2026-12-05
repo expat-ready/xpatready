@@ -1,9 +1,13 @@
 // PF-8s part 2 (R1.15; SA-8-1, SA-8-3, SA-8-4, AG-16-18): the judge of the live secrets check. Pure functions over
 // RECORDED readings of a running stage (bin/secrets-live-check.ts reads them on the founder's Mac; test/secrets-proof.test.ts
-// feeds planted ones): no AWS call, no network, no file. Each rule returns PASS or FAIL lines naming settings, secret
+// feeds planted ones): no AWS call, no network, no file. Part 3 (5 Dec, the CloudShell run killed for memory): image layers
+// and log pages are scanned as they stream in (scanLayer, LogScan, below) and only their verdicts reach the rules. Each rule returns PASS or FAIL lines naming settings, secret
 // names, layer digests and log stream names only; judge() then checks its own output against every secret value (and its
 // base64, URL-encoded and embedded forms) and withholds the whole output on a hit, so a finding never repeats a value.
-import { gunzipSync } from "node:zlib";
+import { createHash } from "node:crypto";
+import { once } from "node:events";
+import { finished } from "node:stream/promises";
+import { createGunzip } from "node:zlib";
 import { CREDENTIAL, loaderSettings } from "./service-checks.ts";
 import { sealedStoreVerdict, type StoreCount } from "../../../api/src/platform/secret-box/stores.ts";
 
@@ -24,11 +28,16 @@ export type Readings = {
   secrets: { ARN: string; Name: string; KmsKeyId?: string; RotationEnabled?: boolean; RotationLambdaARN?: string; ResourcePolicy?: string }[]; // describe-secret and get-resource-policy, each referenced
   key: { Arn: string; KeyId: string; KeyManager: string; rotation: boolean }; // describe-key alias/xr-<stage>-data, get-key-rotation-status
   roles: { execution: Statement[]; task: Statement[] }; // every statement of each role's inline and attached (default version) policies
-  image: { digest: string; config: { config?: { Env?: string[] }; history?: { created_by?: string }[] }; layers: { digest: string; bytes: Uint8Array }[] };
-  logs: { events: LogEvent[]; bytes: number; capped: boolean; days: number; capBytes: number };
+  image: { digest: string; config: { config?: { Env?: string[] }; history?: { created_by?: string }[] }; layers: LayerVerdict[] };
+  logs: LogVerdict;
   refusal: OneOff; sealed: OneOff;
   secretNames: string[]; stackSecrets: string[]; // list-secrets names; the stack's own (its resources plus STAGE_SECRETS)
 };
+
+/** One layer, scanned while it streamed in: its digest, compressed size and the settings whose value it holds (names only). */
+export type LayerVerdict = { digest: string; size: number; hits: string[] };
+/** The log group, scanned page by page: counts, the cap, and only the streams that hold a value (stream and setting names). */
+export type LogVerdict = { events: number; bytes: number; capped: boolean; days: number; capBytes: number; streams: { stream: string; hits: string[] }[] };
 
 export const WITHHELD = "output withheld: it would have shown a secret";
 /** service.ts: the service's DATABASE_URL is the owner's address, secret xr/<stage>/DATABASE_OWNER_URL. */
@@ -63,13 +72,56 @@ export function needles(values: SecretValue[]): { name: string; text: string }[]
 /** The settings whose value is in the text, also with every line break removed (base64 wrapped at 76 columns, as the
  *  `base64` command, MIME and PEM print it; a value split across two log events). */
 const hits = (text: string, ns: { name: string; text: string }[]) => { const flat = text.replace(/[\r\n]/g, ""); return [...new Set(ns.filter((n) => text.includes(n.text) || flat.includes(n.text)).map((n) => n.name))]; };
-/** The same over bytes (a layer can pass V8's string limit): the line breaks are removed into a copy. */
-function byteHits(raw: Buffer, ns: { name: string; text: string }[]): string[] {
-  const flat = Buffer.allocUnsafe(raw.length); let n = 0;
-  for (let i = 0; i < raw.length; i++) { const c = raw[i]!; if (c !== 10 && c !== 13) flat[n++] = c; }
-  const f = flat.subarray(0, n);
-  return [...new Set(ns.filter((x) => raw.includes(x.text) || f.includes(x.text)).map((x) => x.name))];
+export type Needle = { name: string; text: string };
+const LF = 10, CR = 13;
+const strip = (b: Buffer) => { const f = Buffer.allocUnsafe(b.length); let n = 0; for (let i = 0; i < b.length; i++) { const c = b[i]!; if (c !== LF && c !== CR) f[n++] = c; } return f.subarray(0, n); };
+/** The same search over a stream of bytes (a layer can pass V8's string limit, and is never held whole): each chunk is
+ *  searched together with a copied tail of what came before (the longest form less one byte), as it is and with every
+ *  line break removed, so a value split across two chunks, two log events or two pages is still found. */
+export class Scanner {
+  private readonly ns: { name: string; b: Buffer }[]; private readonly keep: number;
+  private raw = Buffer.alloc(0); private flat = Buffer.alloc(0); private readonly found = new Set<string>();
+  constructor(ns: Needle[]) { this.ns = ns.map((n) => ({ name: n.name, b: Buffer.from(n.text) })); this.keep = Math.max(1, ...this.ns.map((n) => n.b.length)) - 1; }
+  push(chunk: Uint8Array): void {
+    const c = Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength), raw = Buffer.concat([this.raw, c]), flat = Buffer.concat([this.flat, strip(c)]);
+    for (const n of this.ns) if (!this.found.has(n.name) && (raw.includes(n.b) || flat.includes(n.b))) this.found.add(n.name);
+    this.raw = Buffer.from(raw.subarray(Math.max(0, raw.length - this.keep))); this.flat = Buffer.from(flat.subarray(Math.max(0, flat.length - this.keep))); // copies: the chunk is dropped
+  }
+  get hits(): string[] { return [...this.found]; }
 }
+/** One layer from its download, chunk by chunk: hashed (the caller compares the sha256 with the digest), gunzipped when it
+ *  starts with gzip's magic, searched; nothing of it is kept but the verdict. */
+export async function scanLayer(digest: string, chunks: AsyncIterable<Uint8Array>, ns: Needle[]): Promise<LayerVerdict & { sha256: string }> {
+  const hash = createHash("sha256"), scan = new Scanner(ns); let size = 0, gz: ReturnType<typeof createGunzip> | undefined, first = true;
+  for await (const chunk of chunks) {
+    if (!chunk.byteLength) continue;
+    hash.update(chunk); size += chunk.byteLength;
+    if (first) { first = false; if (chunk[0] === 0x1f && chunk[1] === 0x8b) { gz = createGunzip(); gz.on("data", (d: Buffer) => scan.push(d)); } }
+    if (!gz) scan.push(chunk);
+    else if (!gz.write(chunk)) await once(gz, "drain");
+  }
+  if (gz) { gz.end(); await finished(gz); }
+  return { digest, size, hits: scan.hits, sha256: `sha256:${hash.digest("hex")}` };
+}
+/** The log group page by page: per stream, a scanner over its events joined (a value split across two events or two pages
+ *  of one stream is found); the events themselves are dropped once scanned. */
+export class LogScan {
+  private events = 0; private bytes = 0; private readonly streams = new Map<string, Scanner>(); private readonly ns: Needle[];
+  constructor(ns: Needle[]) { this.ns = ns; }
+  page(events: LogEvent[]): void {
+    const joined = new Map<string, string[]>();
+    for (const e of events) { this.events++; this.bytes += Buffer.byteLength(e.message); const m = joined.get(e.logStreamName); if (m) m.push(e.message); else joined.set(e.logStreamName, [e.message]); }
+    for (const [stream, ms] of joined) { let s = this.streams.get(stream); if (!s) this.streams.set(stream, (s = new Scanner(this.ns))); s.push(Buffer.from(ms.join(""))); }
+  }
+  get read(): { events: number; bytes: number } { return { events: this.events, bytes: this.bytes }; }
+  verdict(capped: boolean, days: number, capBytes: number): LogVerdict {
+    return { events: this.events, bytes: this.bytes, capped, days, capBytes, streams: [...this.streams].filter(([, s]) => s.hits.length).map(([stream, s]) => ({ stream, hits: s.hits })) };
+  }
+}
+/** Recorded pages of log events to their verdict (the tests' and any replay's way in). */
+export const logVerdict = (pages: LogEvent[][], values: SecretValue[], o: { capped?: boolean; days?: number; capBytes?: number } = {}): LogVerdict => {
+  const s = new LogScan(needles(values)); for (const p of pages) s.page(p); return s.verdict(o.capped ?? false, o.days ?? 14, o.capBytes ?? 200 * 1048576);
+};
 
 /** The service container, and the task definition read being the one the service runs, with no deployment in flight. */
 function running(r: Readings): { c?: Container; fails: string[] } {
@@ -158,21 +210,16 @@ export function s4(r: Readings, values: SecretValue[]): string[] {
     if (CREDENTIAL.test(h.created_by ?? "")) fails.push(`the image's history step ${i + 1} holds what looks like a credential`);
     for (const x of hits(h.created_by ?? "", ns)) fails.push(`the image's history step ${i + 1} holds the value of ${x}`);
   }
-  for (const l of r.image.layers) {
-    const b = Buffer.from(l.bytes), raw = b[0] === 0x1f && b[1] === 0x8b ? gunzipSync(b) : b; // searched as bytes: a layer can pass V8's string limit
-    for (const h of byteHits(raw, ns)) fails.push(`layer ${l.digest} holds the value of ${h}`);
-  }
+  for (const l of r.image.layers) for (const h of l.hits) fails.push(`layer ${l.digest} holds the value of ${h}`); // scanned as it streamed (scanLayer)
   return pass("S4", `image ${r.image.digest}: ${r.image.layers.length} layers, its Env and history hold no secret value`, fails);
 }
 
-/** Each stream's events joined, so a value split across two events of one stream is still found. */
-const streams = (events: LogEvent[]) => { const m = new Map<string, string>(); for (const e of events) m.set(e.logStreamName, (m.get(e.logStreamName) ?? "") + e.message); return m; };
 /** S5: no secret value in the app's log group over the days read; the cap reached is a FAIL, never a pass of the rest. */
-export function s5(r: Readings, values: SecretValue[]): string[] {
-  const fails: string[] = [], ns = needles(values), mb = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
-  for (const [stream, text] of streams(r.logs.events)) for (const h of hits(text, ns)) fails.push(`log stream ${stream} holds the value of ${h}`);
-  if (r.logs.capped) fails.push(`the ${mb(r.logs.capBytes)} cap was reached after ${r.logs.events.length} events: the rest of the ${r.logs.days} days is unread, not proven`);
-  return pass("S5", `/xr/${r.stage}/app, ${r.logs.days} days: ${r.logs.events.length} events (${mb(r.logs.bytes)}, cap ${mb(r.logs.capBytes)}), no secret value`, fails);
+export function s5(r: Readings, _values: SecretValue[]): string[] {
+  const fails: string[] = [], mb = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
+  for (const { stream, hits: hs } of r.logs.streams) for (const h of hs) fails.push(`log stream ${stream} holds the value of ${h}`); // scanned page by page (LogScan)
+  if (r.logs.capped) fails.push(`the ${mb(r.logs.capBytes)} cap was reached after ${r.logs.events} events: the rest of the ${r.logs.days} days is unread, not proven`);
+  return pass("S5", `/xr/${r.stage}/app, ${r.logs.days} days: ${r.logs.events} events (${mb(r.logs.bytes)}, cap ${mb(r.logs.capBytes)}), no secret value`, fails);
 }
 
 const own = (o: OneOff, rule: string, fails: string[]) => {
