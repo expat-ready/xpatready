@@ -21,7 +21,7 @@ const env = (c: Container) => new Map((c.Environment ?? []).map((e) => [e.Name, 
 const secretName = (t: Template, v: unknown) => { const id = refId(v); const r = id ? t.Resources?.[id] : undefined; return r?.Type === "AWS::SecretsManager::Secret" ? String(r.Properties?.Name ?? `(generated ${id})`) : importedSecretName(v, templateStage(t)); }; // R1.43 part 0: or one of its own stage's STAGE_SECRETS, imported by name
 // A value that looks like a credential, wherever it sits in a plain value; a dynamic reference ({{resolve:…}}, what
 // unsafeUnwrap() writes) puts the secret's value into the resource in plain text, so it counts too (break M-1).
-const CREDENTIAL = /(?:^|[^A-Za-z])(sk|rk)_(test|live)_|whsec_|postgres(ql)?:\/\/[^\s/]*:[^\s/@]+@|-----BEGIN|AKIA[0-9A-Z]{16}|GOCSPX-|\{\{resolve:(secretsmanager|ssm-secure):/;
+export const CREDENTIAL = /(?:^|[^A-Za-z])(sk|rk)_(test|live)_|whsec_|postgres(ql)?:\/\/[^\s/]*:[^\s/@]+@|-----BEGIN|AKIA[0-9A-Z]{16}|GOCSPX-|\{\{resolve:(secretsmanager|ssm-secure):/;
 /** Does an IAM Action value allow reading a secret's value (exact, secretsmanager:*, a Get* glob, or *)? (break M-2) */
 const covers = (action: unknown, ...wanted: string[]) => arr(Array.isArray(action) ? action : [action]).some((a) => typeof a === "string"
   && wanted.some((w) => new RegExp(`^${a.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".")}$`, "i").test(w))); // IAM globs (re-break n2)

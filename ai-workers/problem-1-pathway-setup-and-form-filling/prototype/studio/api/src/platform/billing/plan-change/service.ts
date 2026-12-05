@@ -17,9 +17,13 @@ import type { PlanBookings } from "../../entitlements/plan-booking.ts";
 import { firmScope, ownFirm } from "../../firm-scope.ts";
 import { isFreePlan } from "../../demo-firm/plan.ts";
 import type { StaffContext } from "../../identity/keys.ts";
+import { logPort } from "../../observability/log.ts";
 
 type Tx = Prisma.TransactionClient;
-export type PlanChangeDeps = { db: PrismaClient; billing: BillingPort; plans: PlanChangePort; bookings: PlanBookings; audit: AuditPort<Tx>; clock: ClockPort; notReady?: string | null };
+/** `emails` (R1.91-3): the billing emails, sent once the change has committed (a failure is only logged: the change
+ *  stands, and the emails' sweep sends it later). */
+export type PlanChangeDeps = { db: PrismaClient; billing: BillingPort; plans: PlanChangePort; bookings: PlanBookings; audit: AuditPort<Tx>; clock: ClockPort; notReady?: string | null;
+  emails?: { sendFor(firmId: string): Promise<unknown> } | null };
 
 export const ChangeTarget = z.strictObject({ plan: z.string().trim().min(1).max(64), period: z.enum(["month", "year"]) });
 export const ChangeRequest = ChangeTarget.extend({ prorationDate: z.iso.datetime({ offset: true }), kind: z.enum(["trial", "now", "renewal", "repair"]), amountDueNowCents: z.number().int().min(0).max(100_000_000) });
@@ -134,6 +138,12 @@ export class PlanChanges {
   async change(s: StaffContext, input: z.infer<typeof ChangeRequest>) {
     const at = new Date(input.prorationDate), nowMs = this.d.clock.now().getTime();
     if (at.getTime() > nowMs + 60_000 || at.getTime() < nowMs - PREVIEW_MINUTES * 60_000) throw stale(`That preview is more than ${PREVIEW_MINUTES} minutes old.`);
+    const out = await this.commit(s, input, at);
+    await this.d.emails?.sendFor(s.firmId).catch((e) => logPort.error("billing_email_after_change_failed", e, { firmId: s.firmId }));   // R1.91-3
+    return out;
+  }
+
+  private commit(s: StaffContext, input: z.infer<typeof ChangeRequest>, at: Date) {
     return this.d.db.$transaction(async (tx) => {
       await this.lock(tx, s);
       const p = await this.plan(s, input, tx), actor = `staff:${s.staffId}`;
@@ -212,8 +222,10 @@ export class PlanChanges {
       }
     }
     const period = p.price?.interval ?? p.cur.interval, when = (b?.effectiveAt ?? p.cur.periodEnd?.toISOString()) ?? null;
-    if (!b) await this.d.audit.record(tx, { firmId: s.firmId, actor, action: "platform.plan.period_booked", entity: "platform_subscription", entityKey: p.sub.id,
-      summary: `The billing period changes to ${words(period)} at the renewal on ${when?.slice(0, 10) ?? "the next renewal"}; no refund.`, detail: { effectiveAt: when }, before: { period: p.cur.interval, bookedPeriod: null }, after: { period: p.cur.interval, bookedPeriod: period } });
+    // R1.91-3 (break M2, SA-4-91): yearly → monthly on another plan leaves the period line too (the booking's own line has
+    // no period), naming the booking, so the yearly to monthly notice goes out and a withdrawn booking stops it.
+    if (!b || (p.cur.interval === "year" && period === "month")) await this.d.audit.record(tx, { firmId: s.firmId, actor, action: "platform.plan.period_booked", entity: "platform_subscription", entityKey: p.sub.id,
+      summary: `The billing period changes to ${words(period)} at the renewal on ${when?.slice(0, 10) ?? "the next renewal"}; no refund.`, detail: { effectiveAt: when, ...(b ? { bookingId: b.id, toPlan: p.to.code } : {}) }, before: { period: p.cur.interval, bookedPeriod: null }, after: { period: p.cur.interval, bookedPeriod: period } });
     return { kind: p.kind, plan: p.to.code, period, effectiveAt: when, chargedNow: false, chargedCents: 0 };
   }
 
