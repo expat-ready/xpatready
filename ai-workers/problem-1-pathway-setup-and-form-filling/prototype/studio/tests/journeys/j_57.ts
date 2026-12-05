@@ -51,6 +51,11 @@ const FAKE = !LIVE && process.env.J57_RAIL === "fake";   // R1.57-j57b: the copy
 const T5 = LIVE ? "" : ` (part missing: test-mode proof, part 5: no test connected account on this copy${FAKE ? "; the fake rail stands in for the rest" : ""})`;
 /** A step any card rail can prove: Stripe's test mode, or the fake rail when asked for (J57_RAIL=fake). */
 const TRAIL = LIVE || FAKE ? "" : T5;
+/** Review I1 (j57b): main's words, written here because this branch's base predates them (merge main only on conflict,
+ *  P-270): card/failures.ts DECLINED (the app's fallback when the processor gives none) and card/rail.ts FAKE_DECLINE. */
+const DECLINED = "The card was declined.", FAKE_DECLINE = { message: "Your card was declined." } as const;
+/** Review N2 (j57b): a step that passes on the account written ACTIVE by SQL says so in fake mode. */
+const STAND = FAKE ? " (account ACTIVE by SQL stand-in, fake rail)" : "";
 const RAIL = FAKE ? "the copy's fake hosted page (FO-7c2b part 2, fake rail)" : "Stripe's hosted page (test mode, the firm's own account)";
 /** Review M4 (#3692): each step names the parts it needs, whatever the copy (P-606). */
 const PART = { p2a: "FO-7c part 2a (#3633)", p2b: "FO-7c part 2b", s1: "FO-7s2 part 1", s2: "FO-7s2 part 2", p5: "part 5 (test-mode proof)", s3a: "FO-7s3a part 1 (Money › Payments)" };
@@ -128,7 +133,7 @@ try {
   const link2 = await api(TA, "POST", `/front-office/money/invoices/${INV2.id}/pay-link`), token2 = String(link2.body?.url ?? "").split("/money/pay/")[1] ?? "";
   const pub = await api(null, "GET", `/public/pay/${token}`);
   ok(`R1.57 W3${needs("p2a")}: the client's door, with no sign-in, answers the firm, the invoice number and the amount due, and creates nothing`, pub.status === 200 && pub.body?.invoice?.number === INV.number && pub.body?.invoice?.dueMinor === INV.dueMinor && !!pub.body?.firm?.name, pub.body);
-  ok(`R1.57 W3: the card is offered (the firm's account is ACTIVE with charges on)${needs("p2a", "p5")}${TRAIL}`, pub.body?.card?.offered === true, pub.body?.card);
+  ok(`R1.57 W3: the card is offered (the firm's account is ACTIVE with charges on)${needs("p2a", "p5")}${TRAIL}${STAND}`, pub.body?.card?.offered === true, pub.body?.card);
 
   // ------------------------------------------------------------------------------------------------- W8: the walls
   const other = await api(TB, "POST", `/front-office/money/invoices/${INV.id}/pay-link`), unknown = await api(null, "GET", `/public/pay/${A.replace(/-/g, "")}.${"A".repeat(43)}`);
@@ -160,7 +165,7 @@ try {
     await s.locator("[data-account], [data-terms-page]").first().waitFor({ timeout: 20_000 }).catch(() => undefined);
     await s.goto(`${BASE}/money/settings/getting-paid`); await s.waitForLoadState("networkidle").catch(() => undefined);
     await s.screenshot({ path: join(SHOTS, "w1-card-payments-1440.png"), fullPage: true });
-    ok(`R1.57 W1: Getting paid › Card payments says, in the concept's words, that clients can pay invoices by card${needs("s1", "p5")}${TRAIL}`,
+    ok(`R1.57 W1: Getting paid › Card payments says, in the concept's words, that clients can pay invoices by card${needs("s1", "p5")}${TRAIL}${STAND}`,
       (await s.getByText("Clients can pay invoices by card. Money goes to your own Stripe account.").count()) >= 1);
     await s.goto(`${BASE}/money/invoices/${INV2.id}`); await s.waitForLoadState("networkidle").catch(() => undefined);
     await s.screenshot({ path: join(SHOTS, "w2-invoice-pay-link-1440.png"), fullPage: true });
@@ -218,14 +223,18 @@ try {
     const inv2 = await api(TA2, "GET", `/front-office/money/invoices/${INV2.id}/detail`), pub2 = await api(null, "GET", `/public/pay/${token2}`);
     ok(`R1.57 W6 fail${needs("s2", "p5")}: the declined card leaves the invoice unpaid (its amount due unchanged, no card payment)${TRAIL}`, declined && inv2.body?.invoice?.dueMinor === INV2.dueMinor && sql(`select count(*) from money_payment where invoice_id = '${INV2.id}'`) === "0", inv2.body?.invoice?.dueMinor ?? inv2.status);
     const words = typeof pub2.body?.declined === "string" ? pub2.body.declined as string : "";
+    // Review I1 (j57b): the processor's own words, never the app's fallback (card/failures.ts DECLINED): the fake page's
+    // decline gives FAKE_DECLINE's message; Stripe's names the decline. The trail's words are the door's.
+    const trailWords = declined ? sql(`select coalesce((select detail->>'words' from audit_event where action = 'payment.card_failed' and entity_key = '${INV2.id}' order by at desc limit 1), '')`) : "";
+    const processorWords = words !== DECLINED && (FAKE ? words === FAKE_DECLINE.message : /declined/i.test(words)) && trailWords === words;
     ok(`R1.57 W6${needs("p2b", "p5")}: the failed card's reason: the client's answer (\`declined\`) and the invoice's trail (one payment.card_failed) carry the processor's words${TRAIL}`,
-      declined && words.length > 0 && failedLines() === 1, { declined: pub2.body?.declined ?? null, trail: failedLines() });
+      declined && processorWords && failedLines() === 1, { declined: pub2.body?.declined ?? null, trailWords, trail: failedLines() });
     if (declined && !c.url().endsWith(`/money/pay/${token2}`)) { await c.goto(`${BASE}/money/pay/${token2}`); }   // Stripe keeps the client on its page
-    await c.locator("[data-pay-declined]").waitFor({ timeout: 15_000 }).catch(() => undefined);
+    if (declined) await c.locator("[data-pay-declined]").waitFor({ timeout: 15_000 }).catch(() => undefined);   // review N3: no wait after no decline
     const why = (await c.locator("[data-pay-declined]").allInnerTexts().catch(() => [])).join(" ");
     await c.screenshot({ path: join(SHOTS, "w6-pay-page-declined-1440.png"), fullPage: true });
     ok(`R1.57 W6${needs("s2", "p2b", "p5")}: the client's pay page shows its declined state: the processor's reason and "Nothing was charged", the card still offered${TRAIL}`,
-      declined && words.length > 0 && why.includes(words) && /Nothing was charged/.test(why)
+      declined && processorWords && why.includes(words) && /Nothing was charged/.test(why)
         && (await c.getByRole("button", { name: /by card/i }).count()) === 1, why.slice(0, 200));
     await clientCtx.close();
 
