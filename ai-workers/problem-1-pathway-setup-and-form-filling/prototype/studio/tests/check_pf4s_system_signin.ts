@@ -322,7 +322,7 @@ ok("PF-4s DW1 pass/fail (mixed-case path, the guard's match of its own): /API/Sy
     ["system/integration:view", "Integrations status page — view, read-only (SA8-D15)", [Own, Adm, Sup]],
     // PF-118 part 1's migration (20261205060700_shared__pf118_demo_firm; SA-2-40): the Appendix A row that edits a firm record.
     ["system/firm:edit", "Create firms · sign-up links · edit contact, address, billing email, web address (marks a firm Demo, SA-2-40)", [Own, Adm]],
-    // PF-120 part 1's migration (20261205160000_shared__pf120_templates): the team's names; holders by the Lead's ruling on
+    // PF-120 part 1's migration (20261205213010_shared__pf120_templates): the team's names; holders by the Lead's ruling on
     // Question 2 (P-628, reversible): the Platform Owner and the Content publisher (an ExpatReady email's publish and rollback
     // stay the Platform Owner's, checked by the service). Sample: Appendix A names no key.
     ["system/template:list", "(Sample, no Appendix A row) List ExpatReady's templates", [Own, "platform-content-publisher"]],

@@ -24,7 +24,7 @@ import { fakeAlerts } from "../ports/alert.ts";
 import { fakeJobs } from "../ports/jobs.ts";
 import { FakeClock } from "../ports/clock.ts";
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations"), SCHEMA = join(STUDIO, "prisma", "schema");
-const NEW = "20261205160000_shared__pf120_templates";
+const NEW = "20261205213010_shared__pf120_templates";
 const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
 const PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
 const DB = `xr_studio_pf120_${process.pid}`, EMPTY = `xr_studio_pf120_empty_${process.pid}`;

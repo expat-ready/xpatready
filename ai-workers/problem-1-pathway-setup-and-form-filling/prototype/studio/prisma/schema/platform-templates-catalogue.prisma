@@ -2,7 +2,7 @@
 // The catalogue says what each ExpatReady template is; drafts hold wording not yet published (never a firm's to see or a
 // send's to use); a published version stays PF-19a's write-once msg_template_version (no firm), and its note (author,
 // publisher, change note, rollback) is held beside it here, never by editing it. No firm_id anywhere: global only.
-// Migration 20261205160000_shared__pf120_templates (rules, walls, the six system/template keys).
+// Migration 20261205213010_shared__pf120_templates (rules, walls, the six system/template keys).
 
 /// What an ExpatReady template is (SA-5-48): an automatic message, a library starter, or an ExpatReady-owned email
 /// (Appendix B: firms read it, never edit, reset or switch it off, SA-5-50).

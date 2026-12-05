@@ -1,5 +1,5 @@
 -- PF-120 part 1 rollback (not a migration). In one transaction, after the code using these tables is rolled back:
---   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f prisma/migrations/20261205160000_shared__pf120_templates/rollback.sql
+--   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f prisma/migrations/20261205213010_shared__pf120_templates/rollback.sql
 -- The catalogue, every draft and every version's note go with their tables; the published versions stay in
 -- msg_template_version (PF-19a's, write-once) and the send path keeps using the newest.
 DROP TRIGGER "pf120_no_firm_copy" ON "msg_template";
@@ -29,4 +29,4 @@ BEGIN
   FOREACH t IN ARRAY gated LOOP EXECUTE format('ALTER TABLE %I ENABLE TRIGGER "0_pf12_firm_first"', t); END LOOP;
   FOREACH t IN ARRAY lifted LOOP EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t); END LOOP;
 END $$;
-DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261205160000_shared__pf120_templates';
+DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261205213010_shared__pf120_templates';
