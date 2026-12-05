@@ -60,3 +60,12 @@ Suites on fresh isolated copies (`run-suites.sh --only`, exit 0): check_bk2_fold
 Reviewer: Approve 0a27cfd883b7593686292c852cbbb5b07c8ea8cc
 
 (Commits after 0a27cfd883b7593686292c852cbbb5b07c8ea8cc on this branch are records only: this file and the review file.)
+
+## Batch failure (5 Dec, for Lead 29): merge batch run 47519474807, shard (2)
+Its only failure was check_pf21s_complaints_browser.ts, failed twice, with the foreign call ["GET /api/platform/banner"]. That is this PR's frame banner read on every staff page. Fix in d2635b6059: the check allows exactly `GET /api/platform/banner` beside PF-16's trial banner read and PF-29f's Tasks count; the dismiss POST still counts as foreign. A search of tests/ found no other check with the same allow-list. On a fresh isolated copy (`run-suites.sh --only`): check_pf21s_complaints_browser 120/120, exit 0. Diff-only review of d2635b6059 (`screens/PF-114/review-part2.md`): 0 Important, 0 Nit.
+
+Batch failures covered: shard (2) check_pf21s_complaints_browser in run 47519474807
+
+Reviewer: Approve d2635b60593bbbf1b275044baa663523781ab85f
+
+(Commits after d2635b6059 on this branch are records only: this file and the review file.)
