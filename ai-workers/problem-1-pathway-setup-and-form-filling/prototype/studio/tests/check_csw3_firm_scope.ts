@@ -33,7 +33,7 @@ let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 600)}` : ""}`); };
 const sha = (x: string) => createHash("sha256").update(x).digest("hex");
 const u = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-const FNS = ["case_firm_id_of_key(text)", "case_firm_of_case(uuid)", "case_firm_of_link(text)", "case_firm_of_link_session(text)", "case_firm_of_client(text)"];
+const FNS = ["case_firm_id_of_key(text)", "case_firm_of_case(uuid)", "case_firm_of_link(text)", "case_firm_of_link_session(text)", "case_firm_of_client(text)", "case_other_firms_in_workspace(uuid, uuid[])"];
 
 // ------------------------------------------------------------------------------------------ 1. the scratch database
 function scratch() {
@@ -79,11 +79,11 @@ function scratch() {
     // DW8: xr_case_lookup's rights.
     const R = "xr_case_lookup";
     const owned = sql(`select string_agg(n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')', ',' order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where p.proowner = '${R}'::regrole`);
-    ok("CS-W3 DW8 pass: xr_case_lookup owns exactly the five lookup functions (CS-W1's one and these four), all in case_lookup",
-      owned === "case_lookup.case_firm_id_of_key(key text),case_lookup.case_firm_of_case(case_id uuid),case_lookup.case_firm_of_client(actor text),case_lookup.case_firm_of_link(token_hash text),case_lookup.case_firm_of_link_session(token_hash text)", owned);
+    ok("CS-W3 DW8 pass: xr_case_lookup owns exactly the six lookup functions (CS-W1's one, part 1's four and the reset's count), all in case_lookup",
+      owned === "case_lookup.case_firm_id_of_key(key text),case_lookup.case_firm_of_case(case_id uuid),case_lookup.case_firm_of_client(actor text),case_lookup.case_firm_of_link(token_hash text),case_lookup.case_firm_of_link_session(token_hash text),case_lookup.case_other_firms_in_workspace(ws uuid, firms uuid[])", owned);
     const defs = sql(`select string_agg(p.proname || ':' || p.prosecdef || ':' || array_to_string(p.proconfig, ';'), ' | ' order by p.proname) from pg_proc p where p.proowner = '${R}'::regrole`);
     ok("CS-W3 DW8 pass: each is SECURITY DEFINER with search_path pinned, pg_temp last (pg_proc.proconfig)",
-      defs.split(" | ").length === 5 && defs.split(" | ").every((d) => d.endsWith(":true:search_path=pg_catalog, public, case_lookup, pg_temp")), defs);
+      defs.split(" | ").length === 6 && defs.split(" | ").every((d) => d.endsWith(":true:search_path=pg_catalog, public, case_lookup, pg_temp")), defs);
     ok("CS-W3 DW8 pass: it cannot log in, is no superuser, passes no wall and owns no table",
       sql(`select rolcanlogin::text || rolsuper || rolbypassrls || (select count(*) from pg_class where relowner = r.oid) from pg_roles r where rolname = '${R}'`) === "falsefalsefalse0");
     ok("CS-W3 DW8 fail: it holds no INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES or table-wide SELECT anywhere",
@@ -91,12 +91,12 @@ function scratch() {
         and (has_table_privilege('${R}', c.oid, 'INSERT') or has_table_privilege('${R}', c.oid, 'UPDATE') or has_table_privilege('${R}', c.oid, 'DELETE') or has_table_privilege('${R}', c.oid, 'TRUNCATE') or has_table_privilege('${R}', c.oid, 'REFERENCES') or has_table_privilege('${R}', c.oid, 'SELECT'))`) === "0");
     const cols = sql(`select string_agg(table_name || '.' || column_name, ',' order by table_name, column_name) from information_schema.column_privileges where grantee = '${R}' and privilege_type = 'SELECT'`);
     ok("CS-W3 DW8 pass: its only column SELECTs are the ones the lookups read, person_link.id among them",
-      cols === "person_link.case_id,person_link.id,person_link.token_hash,person_link_session.link_id,person_link_session.token_hash,platform_firm.id,platform_firm.key,runtime_case.client_actor_id,runtime_case.firm_id,runtime_case.id"
+      cols === "person_link.case_id,person_link.id,person_link.token_hash,person_link_session.link_id,person_link_session.token_hash,platform_firm.id,platform_firm.key,runtime_case.client_actor_id,runtime_case.firm_id,runtime_case.id,runtime_case.workspace_id"
       && sql(`select count(*) from information_schema.column_privileges where grantee = '${R}' and privilege_type <> 'SELECT'`) === "0", cols);
     const pols = sql(`select string_agg(c.relname || ':' || p.polname || ':' || p.polcmd::text || ':' || pg_get_expr(p.polqual, p.polrelid) || ':' || array_to_string(p.polroles::regrole[], '+'), ',' order by c.relname) from pg_policy p join pg_class c on c.oid = p.polrelid where c.relname in ('runtime_case', 'person_link', 'person_link_session')`);
     ok("CS-W3 DW8 pass: one role-only policy on each table the lookups read, for xr_case_lookup's reads only",
       pols === "person_link:case_lookup_read:r:true:xr_case_lookup,person_link_session:case_lookup_read:r:true:xr_case_lookup,runtime_case:case_lookup_read:r:true:xr_case_lookup", pols);
-    ok("CS-W3 DW8 fail: no CREATE on public; PUBLIC holds no EXECUTE on any of the five; xr_data's members do",
+    ok("CS-W3 DW8 fail: no CREATE on public; PUBLIC holds no EXECUTE on any of the six; xr_data's members do",
       sql(`select has_schema_privilege('${R}', 'public', 'CREATE')`) === "f"
       && FNS.every((f) => sql(`select has_function_privilege('public', 'case_lookup.${f}', 'EXECUTE')::text || has_function_privilege('xr_app', 'case_lookup.${f}', 'EXECUTE')`) === "falsetrue"));
     ok("CS-W3 DW8 fail: the app's SET ROLE xr_case_lookup is refused, and signing in as it is refused",
@@ -374,23 +374,36 @@ async function journeyW1(c: Ctx) {
 }
 
 async function reset(c: Ctx) {
-  // DW7: a fixture firm with a case and a person in this workspace, and a case in another workspace, written as a restore
-  // would; the walls keep them from the app. The reset then runs as the Sample firms and deletes only their rows.
+  // DW7: a fixture firm with a case on the real Visitor visa combination and a person in this workspace, and a case in
+  // another workspace, written as a restore would; the walls keep them from the app. (1) The reset counts the other
+  // firm's case first and refuses 409, deleting nothing (breaker round 1 Important: before Lead 19's (A) it deleted the
+  // Sample cases, then failed part way on the combination the fixture case pins). (2) With that case removed, it runs as
+  // the Sample firms and deletes only their rows.
   const [F3, KW, KX, PW, W2] = [u(701), u(702), u(703), u(704), u(705)];
-  const W = sql(`select workspace_id from runtime_case where id = '${c.k1.id}'`), sampleIds = `select id from platform_firm where key in ('sample-firm', 'sample-solo')`;
+  const W = sql(`select workspace_id from runtime_case where id = '${c.k1.id}'`), VV = sql(`select combination_id from runtime_case where id = '${c.k1.id}'`);
+  const sampleIds = `select id from platform_firm where key in ('sample-firm', 'sample-solo')`;
   sql(`set session_replication_role = replica;
     insert into platform_firm (id, key, operating_name, country_code, contact_email, updated_at) values ('${F3}', 'csw3-fixture', 'Sample fixture firm', 'CA', 'a@csw3-fixture.example.com', now()) on conflict do nothing;
     insert into runtime_case (id, workspace_id, combination_id, reference, client_actor_id, created_by, firm_key, case_number, firm_id, client_id) values
-      ('${KW}', '${W}', '${u(706)}', 'DW7-same', 'user-P', 'user-O', 'csw3-fixture', 'C-2026-00901', '${F3}', '${u(707)}'), ('${KX}', '${W2}', '${u(706)}', 'DW7-other', 'user-P', 'user-O', 'csw3-fixture', 'C-2026-00902', '${F3}', '${u(708)}') on conflict do nothing;
+      ('${KW}', '${W}', '${VV}', 'DW7-same', 'user-P', 'user-O', 'csw3-fixture', 'C-2026-00901', '${F3}', '${u(707)}'), ('${KX}', '${W2}', '${u(706)}', 'DW7-other', 'user-P', 'user-O', 'csw3-fixture', 'C-2026-00902', '${F3}', '${u(708)}') on conflict do nothing;
     insert into party (id, workspace_id, firm_id) values ('${PW}', '${W}', '${F3}') on conflict do nothing;`);
   const deletedWithNoFirm = sql(`begin; with d as (delete from runtime_case where workspace_id = '${W}' returning 1) select count(*) from d; rollback;`, "xr_app");
   ok("CS-W3 DW7 fail (why part 3): the reset's old way, one transaction with no firm, deletes no case at all with the walls on (it would leave every case)", deletedWithNoFirm === "0", deletedWithNoFirm);
+  const counts = () => sql(`select (select count(*) from runtime_case where workspace_id = '${W}') || '|' || (select count(*) from runtime_case where firm_id in (${sampleIds})) || '|' || (select count(*) from config_release where workspace_id = '${W}') || '|' || (select count(*) from party where workspace_id = '${W}') || '|' || (select count(*) from combination where workspace_id = '${W}')`);
+  const held = counts();
+  ok("CS-W3 DW7 pass (setup): the fixture firm's case is on the demo's real Visitor visa combination", VV !== "" && sql(`select count(*) from combination where id = '${VV}' and workspace_id = '${W}'`) === "1", VV);
+  const refused = await call("POST", "/demo/reset", { confirm: "RESET" }, "user-A"), after = counts();
+  ok("CS-W3 DW7 fail (Lead 19's (A)): with another firm's case in the demo workspace, the reset answers 409 in plain words and every case, person, release and combination is still there",
+    refused.status === 409 && /not a Sample firm/.test(JSON.stringify(refused.body)) && after === held && Number(held.split("|")[1]) > 0 && Number(held.split("|")[2]) > 0, { status: refused.status, body: JSON.stringify(refused.body).slice(0, 300), held, after });
+  ok("CS-W3 DW7 fail: the count reads past the walls only as a count: the lookup is the one definer function, and xr_app alone sees no fixture case",
+    sql(`select case_lookup.case_other_firms_in_workspace('${W}'::uuid, array(${sampleIds}))`, "xr_app") === "1" && sql(`select count(*) from runtime_case where id = '${KW}'`, "xr_app") === "0");
+  sql(`set session_replication_role = replica; delete from runtime_case where id = '${KW}';`);
   const before = Number(sql(`select count(*) from runtime_case where firm_id in (${sampleIds})`));
   const r = await call("POST", "/demo/reset", { confirm: "RESET" }, "user-A");
   const left = Number(sql(`select count(*) from runtime_case where firm_id in (${sampleIds})`)), partyLeft = Number(sql(`select count(*) from party where firm_id in (${sampleIds})`));
-  ok("CS-W3 DW7 pass: with the walls on, the demo reset runs per Sample firm and deletes every Sample case and person", r.status < 300 && before > 0 && left === 0 && partyLeft === 0, { status: r.status, body: JSON.stringify(r.body).slice(0, 300), before, left, partyLeft });
-  ok("CS-W3 DW7 fail: the fixture firm's case and person in the same workspace, and its case in another workspace, are all still there",
-    sql(`select count(*) from runtime_case where id in ('${KW}', '${KX}')`) === "2" && sql(`select count(*) from party where id = '${PW}'`) === "1");
+  ok("CS-W3 DW7 pass: with the fixture case removed, the demo reset runs per Sample firm and deletes every Sample case and person", r.status < 300 && before > 0 && left === 0 && partyLeft === 0, { status: r.status, body: JSON.stringify(r.body).slice(0, 300), before, left, partyLeft });
+  ok("CS-W3 DW7 fail: the fixture firm's person in the same workspace, and its case in another workspace, are still there",
+    sql(`select count(*) from runtime_case where id = '${KX}'`) === "1" && sql(`select count(*) from party where id = '${PW}'`) === "1");
   sql(`set session_replication_role = replica; delete from party where id = '${PW}'; delete from runtime_case where id in ('${KW}', '${KX}'); delete from platform_firm where id = '${F3}';`);
 }
 

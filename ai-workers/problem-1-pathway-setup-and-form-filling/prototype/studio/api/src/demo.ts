@@ -556,6 +556,12 @@ export class Demo implements OnModuleInit {
   private async wipe(actor: Actor) {
     await seedSampleFirmsAsDemo(this.db); forgetFirmIds();   // CS-W1 part 1: both Sample firms exist in platform_firm before and after a reset (PF-3's idempotent seed, PF-12's demo bypass)
     const workspaceId = await this.ws.id();
+    // CS-W3 part 3 (breaker Important, Lead 19's (A) on #4950): the case side is deleted per Sample firm, so a case of any
+    // other firm in this workspace (a restore, a copy) would stay and stop the workspace delete part way, after the Sample
+    // cases are gone. Counted first through the one definer lookup (it returns a count, never a row); any → refuse, nothing deleted.
+    const sampleFirmIds = (await Promise.all(FIRMS.map((f) => firmIdByKey(this.db, f.key)))).filter((id): id is string => !!id);
+    const [{ n: otherFirmCases }] = await this.db.$queryRaw<{ n: number }[]>`select case_lookup.case_other_firms_in_workspace(${workspaceId}::uuid, ${sampleFirmIds}::uuid[]) as n`;
+    if (otherFirmCases > 0) fail(`The demo workspace holds ${otherFirmCases} case${otherFirmCases === 1 ? "" : "s"} of a firm that is not a Sample firm. The reset deletes only the Sample firms' cases, so it stopped before deleting anything: remove those cases first, then reset.`, HttpStatus.CONFLICT);
     if (this.story.state !== "running") this.story = { state: "idle" }; // C10.2: a reset forgets the last story's result
     this.ai.forgetQueue(); // queued AI steps of this workspace must not start; running ones find their rows gone and stop
     const before = { scope: await this.scope(workspaceId), preserved: this.preserved() };
