@@ -22,7 +22,8 @@ const logs = (o: { taskId: string }, ...m: string[]) => m.map((message) => ({ lo
 /** A passing staging reading and its secret values, made fresh. */
 function world(): { r: Readings; values: SecretValue[]; image: Buffer; config: Buffer } {
   const fix = structuredClone(FIX), c = fix.taskDefinition.containerDefinitions[0];
-  c.secrets = c.secrets.map((s: { name: string; secret?: string }) => ({ name: s.name, valueFrom: ARN(s.secret ?? s.name) }));
+  const imported = new Set(c.secrets.filter((s: { imported?: boolean }) => s.imported).map((s: { name: string }) => s.name));
+  c.secrets = c.secrets.map((s: { name: string; secret?: string }) => ({ name: s.name, valueFrom: imported.has(s.name) ? ARN(s.name).slice(0, -7) : ARN(s.secret ?? s.name) }));
   const plain = new Map<string, string>([["DATABASE_URL", `postgresql://owner:${rnd()}@db.internal:5432/xr`], ["APP_DATABASE_URL", `postgresql://app:${rnd()}@db.internal:5432/xr`],
     ["PLATFORM_SECRET_BOX_KEYS", `1:${randomBytes(32).toString("base64")},2:${randomBytes(32).toString("base64")}`]]);
   for (const n of ["PLATFORM_STRIPE_SECRET_KEY", "PLATFORM_STRIPE_WEBHOOK_SECRET", "PLATFORM_BOLDSIGN_API_KEY", "PLATFORM_ZOOM_CLIENT_SECRET", "PLATFORM_ZOOM_WEBHOOK_SECRET_TOKEN", "PLATFORM_GOOGLE_CLIENT_SECRET", "PLATFORM_FILES_LINK_KEY"]) plain.set(n, rnd());
@@ -33,11 +34,12 @@ function world(): { r: Readings; values: SecretValue[]; image: Buffer; config: B
   const refusal = { taskId: "aaaa1111", exitCode: 1, events: [] as Readings["refusal"]["events"] }, sealed = { taskId: "bbbb2222", exitCode: 0, events: [] as Readings["refusal"]["events"] };
   refusal.events = logs(refusal, "The app cannot start (PLATFORM_ENVIRONMENT=test).", "Missing required settings: PLATFORM_STRIPE_SECRET_KEY, PLATFORM_BOLDSIGN_API_KEY.");
   sealed.events = logs(sealed, JSON.stringify({ report: "sealed-store", stores: [{ store: "msg_mailbox.credential", rows: 2, sb1: { "2": 2 }, fake1: 0, other: 0, empty: 0, otherRows: [] }] }));
-  const stackSecrets = [...c.secrets.map((s: { valueFrom: string }) => /secret:(.*)-Ab12Cd$/.exec(s.valueFrom)![1])];
+  const nameOf = (a: string) => /secret:(xr\/staging\/[A-Z0-9_]+)/.exec(a)![1]!, full = (a: string) => (a.endsWith("-Ab12Cd") ? a : `${a}-Ab12Cd`);
+  const stackSecrets = c.secrets.map((s: { valueFrom: string }) => nameOf(s.valueFrom));
   const r: Readings = { stage: "staging", account: fix.account, loader: LOADER, service: fix.service, taskDefinition: fix.taskDefinition,
-    secrets: c.secrets.map((s: { valueFrom: string }) => ({ ARN: s.valueFrom, Name: /secret:(.*)-Ab12Cd$/.exec(s.valueFrom)![1], KmsKeyId: KEY })),
+    secrets: c.secrets.map((s: { valueFrom: string }) => ({ ARN: full(s.valueFrom), Name: nameOf(s.valueFrom), KmsKeyId: KEY })),
     key: { Arn: KEY, KeyId: KEY.split("/")[1]!, KeyManager: "CUSTOMER", rotation: true },
-    roles: { execution: [{ Effect: "Allow", Action: ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"], Resource: c.secrets.map((s: { valueFrom: string }) => s.valueFrom) }, { Effect: "Allow", Action: "ecr:BatchGetImage", Resource: "*" }],
+    roles: { execution: [{ Effect: "Allow", Action: ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"], Resource: c.secrets.map((s: { valueFrom: string }) => (s.valueFrom.endsWith("-Ab12Cd") ? s.valueFrom : `${s.valueFrom}-??????`)) }, { Effect: "Allow", Action: "ecr:BatchGetImage", Resource: "*" }],
       task: [{ Effect: "Allow", Action: ["s3:GetObject"], Resource: "arn:aws:s3:::files/*/*" }] },
     image: { digest, config: JSON.parse(config.toString()), layers: [{ digest, bytes: image }] },
     logs: { events: [{ logStreamName: "studio/studio/cccc", message: "GET /health 200" }], bytes: 15, capped: false, days: 14, capBytes: 200 * 1048576 },
@@ -69,13 +71,15 @@ test("S1 fail: a secret in environment, missing, under another prefix, a value o
   for (const [word, plant] of cases) { const { r, values } = world(); passes(s1(r, values)); plant(r, values); fails(s1(r, values), "S1", word, values); }
 });
 
-test("S2 fail: another key, key rotation off, a rotation Lambda, minimum 50%, no rollback", () => {
+test("S2 fail (and the alias form passes): another key, key rotation off, a rotation Lambda, minimum 50%, no rollback", () => {
   const cases: [string, (r: Readings) => void][] = [
     ["not the stage key", (r) => { r.secrets[0]!.KmsKeyId = "alias/aws/secretsmanager"; }], ["rotation off", (r) => { r.key.rotation = false; }],
     ["rotation attached", (r) => { r.secrets[2]!.RotationLambdaARN = "arn:aws:lambda:ca-central-1:111122223333:function:rot"; }],
     ["minimum 50%", (r) => { r.service.deploymentConfiguration!.minimumHealthyPercent = 50; }], ["rollback", (r) => { r.service.deploymentConfiguration!.deploymentCircuitBreaker!.rollback = false; }],
   ];
   for (const [word, plant] of cases) { const { r, values } = world(); passes(s2(r)); plant(r); fails(s2(r), "S2", word, values); }
+  const { r } = world(); r.secrets[0]!.KmsKeyId = "alias/xr-staging-data"; r.secrets[1]!.KmsKeyId = "arn:aws:kms:ca-central-1:111122223333:alias/xr-staging-data"; passes(s2(r)); // the alias form describe-secret may keep
+  r.secrets[2]!.KmsKeyId = "alias/xr-production-data"; assert.match(s2(r).join(), /FAIL S2: xr\/staging\/\S+ is encrypted with alias\/xr-production-data/);
 });
 
 test("S3 fail: secretsmanager:* on *, an extra ARN, a missing ARN, NotResource, any secret grant on the task role", () => {
@@ -156,13 +160,14 @@ function fakeAws(over: (args: string[]) => unknown = () => undefined) {
   const answer = (a: string[]): unknown => {
     const k = `${a[0]} ${a[1]}`, at = (f: string) => a[a.indexOf(f) + 1]!;
     if (k === "sts get-caller-identity") return { Account: r.account };
-    if (k === "cloudformation describe-stack-resources") return { StackResources: [{ ResourceType: "AWS::ECS::Cluster", PhysicalResourceId: "xr-staging-Cluster" }, { ResourceType: "AWS::ECS::Service", PhysicalResourceId: "svc" },
-      { ResourceType: "AWS::ECS::TaskDefinition", PhysicalResourceId: td.taskDefinitionArn }, { ResourceType: "AWS::ECS::TaskDefinition", PhysicalResourceId: mig },
-      ...r.secrets.filter((s) => !s.Name.endsWith("GOOGLE_CLIENT_SECRET")).map((s) => ({ ResourceType: "AWS::SecretsManager::Secret", PhysicalResourceId: s.ARN }))] };
+    if (k === "cloudformation list-stack-resources") return { StackResourceSummaries: [...Array.from({ length: 110 }, (_, i) => ({ LogicalResourceId: `Other${i}`, ResourceType: "AWS::EC2::Route", PhysicalResourceId: `r-${i}` })),
+      { LogicalResourceId: "AppCluster68CC0559", ResourceType: "AWS::ECS::Cluster", PhysicalResourceId: "xr-staging-Cluster" }, { LogicalResourceId: "AppService606B9134", ResourceType: "AWS::ECS::Service", PhysicalResourceId: "svc" },
+      { LogicalResourceId: "AppMigrateF2FDD66B", ResourceType: "AWS::ECS::TaskDefinition", PhysicalResourceId: mig }, { LogicalResourceId: "AppTask786C7957", ResourceType: "AWS::ECS::TaskDefinition", PhysicalResourceId: td.taskDefinitionArn },
+      ...r.secrets.filter((s) => !s.Name.endsWith("GOOGLE_CLIENT_SECRET")).map((s, i) => ({ LogicalResourceId: `Secret${i}`, ResourceType: "AWS::SecretsManager::Secret", PhysicalResourceId: s.ARN }))] }; // the stack has 130: more than describe-stack-resources' 100
     if (k === "cloudformation describe-stacks") return { Stacks: [{ Outputs: [{ OutputKey: "AppSubnets", OutputValue: "subnet-1,subnet-2" }, { OutputKey: "MigrateSecurityGroup", OutputValue: "sg-1" }] }] };
     if (k === "ecs describe-services") return { services: [r.service] };
     if (k === "ecs describe-task-definition") return { taskDefinition: td };
-    if (k === "secretsmanager describe-secret") return r.secrets.find((s) => s.ARN === at("--secret-id"));
+    if (k === "secretsmanager describe-secret") return r.secrets.find((s) => s.ARN.startsWith(at("--secret-id")));
     if (k === "secretsmanager list-secrets") return { SecretList: r.secretNames.map((Name) => ({ Name })) };
     if (k === "secretsmanager get-secret-value") { const n = svc(r).secrets!.find((s) => s.valueFrom === at("--secret-id"))!.name; return { SecretString: v(values, n) }; }
     if (k === "kms describe-key") return { KeyMetadata: { Arn: r.key.Arn, KeyId: r.key.KeyId, KeyManager: "CUSTOMER" } };
@@ -173,12 +178,14 @@ function fakeAws(over: (args: string[]) => unknown = () => undefined) {
     if (k === "ecr batch-get-image") return { images: [{ imageManifest: JSON.stringify({ config: { digest: cfg }, layers: [{ digest: r.image.digest }] }) }] };
     if (k === "ecr get-download-url-for-layer") return { downloadUrl: `u/${at("--layer-digest")}` };
     if (k === "logs filter-log-events") return { events: r.logs.events };
+    if (k === "ecs stop-task") return { task: {} };
     if (k === "ecs run-task") return { tasks: [{ taskArn: `arn:aws:ecs:ca-central-1:111122223333:task/c/${a.join(" ").includes("sealed-store") ? "bbbb2222" : "aaaa1111"}` }] };
     if (k === "ecs describe-tasks") { const id = at("--tasks").split("/").pop(); return { tasks: [{ lastStatus: "STOPPED", containers: [{ exitCode: (id === "aaaa1111" ? r.refusal : r.sealed).exitCode }] }] }; }
     if (k === "logs get-log-events") return { events: (at("--log-stream-name").endsWith("aaaa1111") ? r.refusal : r.sealed).events };
     throw new Error(`unrecorded call ${k}`);
   };
-  const deps: Deps = { aws: async (a) => { calls.push(a); return over(a) ?? answer(a); }, fetch: async (u) => blobs.get(u)!, sleep: async () => {}, env: {}, now: () => new Date("2026-12-05T09:00:00Z"), commit: "abc123", write: (p, t) => written.push([p, t]) };
+  let clock = Date.parse("2026-12-05T09:00:00Z");
+  const deps: Deps = { aws: async (a) => { calls.push(a); return over(a) ?? answer(a); }, fetch: async (u) => blobs.get(u)!, sleep: async (ms) => { clock += ms; }, env: {}, now: () => new Date(clock), commit: "abc123", write: (p, t) => written.push([p, t]) };
   return { deps, calls, written, values, r };
 }
 
@@ -200,4 +207,17 @@ test("live check on the fake: 1 on a failing recording, 2 under CI before any ca
   const seen: string[] = [], log = console.log; console.log = (s: string) => seen.push(s);
   try { assert.equal(await liveCheck("staging", exp.deps), 2); } finally { console.log = log; }
   assert.match(seen.join("\n"), /aws kms describe-key failed \(ExpiredToken\)/); assert.equal(exp.written.length, 0);
+});
+
+test("live check on the fake: a one-off task that never stops is stopped after 5 minutes and its rule FAILs (exit 1)", async () => {
+  const hung = fakeAws((a) => (a[1] === "describe-tasks" && a.join(" ").includes("aaaa1111") ? { tasks: [{ lastStatus: "RUNNING" }] } : undefined));
+  assert.equal(await liveCheck("staging", hung.deps), 1);
+  assert.ok(hung.calls.some((c) => c[1] === "stop-task" && c.includes("arn:aws:ecs:ca-central-1:111122223333:task/c/aaaa1111")));
+  assert.match(hung.written[0]![1], /FAIL S6: the start without its secrets exited without a code/);
+});
+
+test("the aws CLI's error code is read from its stderr, never its message", async () => {
+  const { awsErrorCode } = await import("../bin/secrets-live-check.ts");
+  assert.equal(awsErrorCode("\nAn error occurred (ExpiredTokenException) when calling the DescribeKey operation: The security token included in the request is expired\n"), "ExpiredTokenException");
+  assert.equal(awsErrorCode("Unable to locate credentials. You can configure credentials by running \"aws configure\"."), "no AWS error code");
 });

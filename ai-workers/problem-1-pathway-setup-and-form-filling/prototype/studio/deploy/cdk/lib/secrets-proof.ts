@@ -70,7 +70,9 @@ function running(r: Readings): { c?: Container; fails: string[] } {
     fails.push(`${r.service.deployments.length} deployment(s), not one completed deployment of the revision read: run again when the deploy has finished`);
   return { c: r.taskDefinition.containerDefinitions.find((x) => x.name === "studio"), fails };
 }
-const valueFromName = (r: Readings, v: string) => new RegExp(`^arn:aws:secretsmanager:ca-central-1:${r.account}:secret:(xr/${r.stage}/[A-Z0-9_]+)-[A-Za-z0-9]{6}$`).exec(v)?.[1];
+/** The secret name of an ARN of this account and stage: full (`-XXXXXX`), partial (no suffix: CDK's imported secrets,
+ *  R1.43 part 0) or, with `grant`, IAM's `-??????` form. */
+const valueFromName = (r: Readings, v: string, grant = false) => new RegExp(`^arn:aws:secretsmanager:ca-central-1:${r.account}:secret:(xr/${r.stage}/[A-Z0-9_]+)(-[A-Za-z0-9]{6}${grant ? "|-\\?{6}" : ""})?$`).exec(v)?.[1];
 
 /** S1: every secret setting the loader requires (and APP_DATABASE_URL) is in the service container's `secrets`, each from
  *  xr/<stage>/<NAME>; no secret setting in `environment`; no `environment` value credential-shaped or holding a value;
@@ -100,9 +102,10 @@ export function s2(r: Readings): string[] {
   if (r.key.KeyManager !== "CUSTOMER") fails.push(`the stage key ${r.key.KeyId} is not a customer managed key`);
   if (!r.key.rotation) fails.push(`the stage key ${r.key.KeyId} has rotation off`);
   for (const s of c?.secrets ?? []) {
-    const d = r.secrets.find((x) => x.ARN === s.valueFrom);
+    const d = r.secrets.find((x) => x.Name === valueFromName(r, s.valueFrom));
     if (!d) { fails.push(`${s.name}: its secret was not described`); continue; }
-    if (d.KmsKeyId !== r.key.Arn && d.KmsKeyId !== r.key.KeyId) fails.push(`${d.Name} is encrypted with ${d.KmsKeyId ?? "the AWS managed key"}, not the stage key ${r.key.KeyId}`);
+    const alias = `alias/xr-${r.stage}-data`; // describe-secret keeps the form the secret was made with (RUNBOOK-secrets.md §1)
+    if (![r.key.Arn, r.key.KeyId, alias, `arn:aws:kms:ca-central-1:${r.account}:${alias}`].includes(d.KmsKeyId ?? "")) fails.push(`${d.Name} is encrypted with ${d.KmsKeyId ?? "the AWS managed key"}, not the stage key ${r.key.KeyId}`);
     if (d.RotationEnabled || d.RotationLambdaARN) fails.push(`${d.Name} has Secrets Manager rotation attached (SA-8-4: rotation is the runbook)`);
   }
   const dc = r.service.deploymentConfiguration ?? {};
@@ -116,17 +119,17 @@ const readsSecrets = (st: Statement) => st.Effect === "Allow" && (st.NotAction !
 /** S3: the execution role may read exactly the secrets the task references (by ARN, or the ARN's `-??????` form), and
  *  the task role none; NotAction, NotResource or a wildcard beyond the six-character suffix counts as too wide. */
 export function s3(r: Readings): string[] {
-  const fails: string[] = [], refs = new Set((running(r).c?.secrets ?? []).map((s) => s.valueFrom)), readable = new Set<string>();
+  const fails: string[] = [], refs = new Set((running(r).c?.secrets ?? []).map((s) => valueFromName(r, s.valueFrom) ?? s.valueFrom)), readable = new Set<string>();
   for (const st of r.roles.task) if (readsSecrets(st)) fails.push("the task role may read secrets (it must read none)");
   for (const st of r.roles.execution) if (readsSecrets(st)) {
     if (st.NotResource !== undefined || st.NotAction !== undefined) { fails.push("the execution role has a NotAction or NotResource grant over secrets"); continue; }
     for (const res of arr(st.Resource).map(String)) {
-      const hit = [...refs].filter((a) => a === res || (res.endsWith("-??????") && a.slice(0, -7) === res.slice(0, -7)));
-      if (!hit.length || /[*?]/.test(res.replace(/-\?{6}$/, ""))) fails.push(`the execution role may read ${res.replace(/^arn:aws:secretsmanager:[^:]*:[0-9]*:secret:/, "")}, which the task does not reference`);
-      else hit.forEach((a) => readable.add(a));
+      const name = valueFromName(r, res, true);
+      if (!name || !refs.has(name)) fails.push(`the execution role may read ${res.replace(/^arn:aws:secretsmanager:[^:]*:[0-9]*:secret:/, "")}, which the task does not reference`);
+      else readable.add(name);
     }
   }
-  for (const a of refs) if (!readable.has(a)) fails.push(`the execution role may not read ${valueFromName(r, a) ?? a}, which the task references`);
+  for (const a of refs) if (!readable.has(a)) fails.push(`the execution role may not read ${a}, which the task references`);
   return pass("S3", `the execution role reads exactly the ${refs.size} referenced secrets; the task role none`, fails);
 }
 
