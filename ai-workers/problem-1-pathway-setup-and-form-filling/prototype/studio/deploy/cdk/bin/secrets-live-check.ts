@@ -1,4 +1,4 @@
-// PF-8s part 2 (R1.15): the live secrets check, run by the founder on the Mac under the founder's own AWS session, never
+// PF-8s part 2 (R1.15): the live secrets check, run by the founder on the Mac or in AWS CloudShell under the founder's own AWS session, never
 // in CI or a cloud lane (it refuses when CI is set). Reads a running stage with the installed `aws` CLI (execFile, JSON,
 // ca-central-1; no new dependency), runs two one-off Fargate tasks on the migration task definition (S6: the image's
 // start command, which the loader stops; S7: tools/sealed-store-report.ts), feeds lib/secrets-proof.ts's judge and
@@ -68,7 +68,7 @@ async function oneOff(d: Deps, cluster: string, td: string, container: string, n
 
 /** Every reading, then the judge; returns the exit code. */
 export async function liveCheck(stage: Stage, d: Deps): Promise<number> {
-  if (d.env.CI) { console.log("secrets-live-check: refused: CI is set. It runs only on the founder's Mac under the founder's AWS session."); return 2; }
+  if (d.env.CI) { console.log("secrets-live-check: refused: CI is set. It runs only under the founder's own AWS session (the Mac or AWS CloudShell)."); return 2; }
   const started = d.now(), values: SecretValue[] = [], say = d.stage ?? ((l: string) => console.error(l));
   const read = (what: string) => say(`secrets-live-check: ${what} (${Math.round((d.now().getTime() - started.getTime()) / 1000)} s, ${Math.round(process.memoryUsage().rss / 1048576)} MB)`); // names and counts only
   try {
@@ -123,7 +123,8 @@ export async function liveCheck(stage: Stage, d: Deps): Promise<number> {
     const layers: LayerVerdict[] = [];
     for (const [i, l] of (manifest.layers ?? []).entries()) { // one at a time: fetched, hashed, scanned, then only its verdict kept
       const v = await scanLayer(String(l.digest), await d.fetch(await url(l.digest)), ns);
-      if (v.sha256 !== l.digest) throw new ReadingFailed(`ecr layer ${l.digest} did not match its digest`);
+      if (v.sha256 !== l.digest) throw new ReadingFailed(`ecr layer ${l.digest} did not match its digest`); // first: a download damaged in transit
+      if (v.unzipFailed) throw new ReadingFailed(`ecr layer ${l.digest} could not be unzipped`);
       layers.push({ digest: v.digest, size: v.size, hits: v.hits });
       read(`layer ${i + 1} of ${manifest.layers.length} scanned (${(v.size / 1048576).toFixed(1)} MB)`);
     }

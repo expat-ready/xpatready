@@ -173,7 +173,7 @@ test("no value out: a judge rule that echoes a value gives only 'output withheld
 type Big = { digest: string; chunks: () => AsyncIterable<Uint8Array> };
 /** The live check on a fake `aws`: answers from the passing world, every call's arguments kept. Downloads are streamed in
  *  64 KB chunks; the fake counts the downloads open at once (`open.peak`), and `onOpen` runs as each one starts. */
-async function fakeAws(over: (args: string[]) => unknown = () => undefined, o: { layers?: (values: SecretValue[]) => Promise<Big[]>; outputs?: unknown[]; pages?: (values: SecretValue[]) => LogEvent[][]; onOpen?: () => void } = {}) {
+async function fakeAws(over: (args: string[]) => unknown = () => undefined, o: { layers?: (values: SecretValue[]) => Promise<Big[]>; outputs?: unknown[]; pages?: (values: SecretValue[]) => LogEvent[][]; onOpen?: () => void; onChunk?: () => void } = {}) {
   const { r, values, image, config, events } = await world(), calls: string[][] = [], written: [string, string][] = [], stages: string[] = [], open = { now: 0, peak: 0, count: 0 };
   const cfg = `sha256:${createHash("sha256").update(config).digest("hex")}`, small = (b: Buffer) => async function* () { for (let i = 0; i < b.length; i += 65536) yield b.subarray(i, i + 65536); };
   const layers: Big[] = o.layers ? await o.layers(values) : [{ digest: r.image.digest, chunks: small(image) }], blobs = new Map([[`u/${cfg}`, small(config)], ...layers.map((l) => [`u/${l.digest}`, l.chunks] as const)]);
@@ -210,7 +210,7 @@ async function fakeAws(over: (args: string[]) => unknown = () => undefined, o: {
   let clock = Date.parse("2026-12-05T09:00:00Z");
   const fetch = async (u: string) => { const make = blobs.get(u)!; return (async function* () {
     o.onOpen?.(); open.count++; open.peak = Math.max(open.peak, ++open.now);
-    try { yield* make(); } finally { open.now--; }
+    try { for await (const c of make()) { yield c; o.onChunk?.(); } } finally { open.now--; }
   })(); };
   const deps: Deps = { aws: async (a) => { calls.push(a); return over(a) ?? answer(a); }, fetch, stage: (l) => stages.push(l), sleep: async (ms) => { clock += ms; }, env: {}, now: () => new Date(clock), commit: "abc123", write: (p, t) => written.push([p, t]) };
   return { deps, calls, written, values, r, stages, open, layers };
@@ -254,29 +254,58 @@ test("live check on the fake: the real key shapes (AppAppSubnetsCDE9A69C) and th
 
 test("live check on the fake: 20 large layers are read one at a time and peak memory stays bounded; a value split across two chunks of the last one is found", async () => {
   setFlagsFromString("--expose-gc"); const gc = runInNewContext("gc") as () => void;
-  const MB = 1048576, N = 20, CHUNKS = 8, mem = () => { gc(); const m = process.memoryUsage(); return m.heapUsed + m.arrayBuffers; };
-  /** Layer i, chunk j: 1 MB of plain bytes (not gzip), made afresh on each read and never kept by the fake; with `secret`,
+  const MB = 1048576, N = 20, CHUNKS = 16, mem = () => { gc(); return process.memoryUsage().arrayBuffers; }; // layer bytes are Buffers: the heap's own growth (compiled code) is not layer data
+  /** Layer i, chunk j: 1 MB of plain bytes (even layers sent so, odd ones gzipped), made afresh on each read and never kept by the fake; with `secret`,
    *  the last layer's middle chunk ends with the value's first 10 bytes and the next chunk starts with the rest. */
-  const chunk = (i: number, j: number, secret?: string) => {
+  const chunk = (i: number, j: number, secret?: string) => { // the last layer (19) is gzip: the value is found in the unzipped stream
     const b = Buffer.alloc(MB, 0x41 + ((i * 7 + j) % 26));
     if (secret && i === N - 1 && j === CHUNKS / 2) b.write(secret.slice(0, 10), MB - 10);
     if (secret && i === N - 1 && j === CHUNKS / 2 + 1) b.write(secret.slice(10), 0);
     return b;
   };
+  /** Odd layers are gzip (16 MB unzipped each, read in 4 KB compressed chunks), so the unzipped output is bounded too. */
   const big = (secret?: string) => async (): Promise<Big[]> => Array.from({ length: N }, (_, i) => {
+    if (i % 2) {
+      const gz = gzipSync(Buffer.concat(Array.from({ length: CHUNKS }, (_, j) => chunk(i, j, secret))));
+      return { digest: `sha256:${createHash("sha256").update(gz).digest("hex")}`, chunks: async function* () { for (let k = 0; k < gz.length; k += 4096) yield gz.subarray(k, k + 4096); } };
+    }
     const h = createHash("sha256"); for (let j = 0; j < CHUNKS; j++) h.update(chunk(i, j, secret));
     return { digest: `sha256:${h.digest("hex")}`, chunks: async function* () { for (let j = 0; j < CHUNKS; j++) yield chunk(i, j, secret); } };
   });
   for (const planted of [false, true]) {
-    const samples: number[] = [];
-    const f = await fakeAws(undefined, { layers: (x) => big(planted ? v(x, "PLATFORM_ZOOM_CLIENT_SECRET") : undefined)(), onOpen: () => samples.push(mem()) });
+    const samples: number[] = []; let n = 0; // sampled at each download's start and every 8th chunk, after a forced GC
+    const f = await fakeAws(undefined, { layers: (x) => big(planted ? v(x, "PLATFORM_ZOOM_CLIENT_SECRET") : undefined)(), onOpen: () => samples.push(mem()), onChunk: () => { if (++n % 8 === 0) samples.push(mem()); } });
     const base = mem(), code = await liveCheck("staging", f.deps), peak = Math.max(...samples) - base;
     assert.equal(f.open.peak, 1, "two downloads were open at once"); assert.equal(f.open.count, N + 1); // the config, then 20 layers
-    assert.ok(peak < 16 * MB, `held ${(peak / MB).toFixed(0)} MB while reading ${N} layers of ${CHUNKS} MB`);
+    assert.ok(peak < 48 * MB, `held ${(peak / MB).toFixed(0)} MB while reading ${N} layers of ${CHUNKS} MB`);
     if (!planted) { assert.equal(code, 0); assert.match(f.written[0]![1], new RegExp(`PASS S4: image \\S+: ${N} layers`)); continue; }
     assert.equal(code, 1); assert.match(f.written[0]![1], new RegExp(`FAIL S4: layer ${f.layers[N - 1]!.digest} holds the value of PLATFORM_ZOOM_CLIENT_SECRET`));
     assert.equal((f.written[0]![1].match(/holds the value/g) ?? []).length, 1);
     fails([`FAIL x: x ${f.written[0]![1]}`], "x", "x", f.values);
+  }
+});
+
+test("scanLayer: gzip is known from its first two bytes however the download is chunked (a 1-byte first chunk); a broken gzip is reported, never thrown", async () => {
+  const { values } = await world(), secret = v(values, "PLATFORM_STRIPE_SECRET_KEY"), ns = needles(values);
+  const gz = gzipSync(Buffer.concat([Buffer.alloc(300_000, "app/node_modules/"), Buffer.from(`k=${secret}\n`), Buffer.alloc(300_000, "app/node_modules/")])); // compressible: the value is coded, never raw in the gzip bytes
+  assert.ok(!gz.includes(secret));
+  const split = (b: Buffer, sizes: number[]) => async function* () { let at = 0; for (const n of sizes) { yield b.subarray(at, at + n); at += n; } while (at < b.length) { yield b.subarray(at, at + 4096); at += 4096; } };
+  for (const sizes of [[1], [1, 1], [4096], [0, 1, 3]]) assert.deepEqual((await scanLayer("d", split(gz, sizes)(), ns)).hits, ["PLATFORM_STRIPE_SECRET_KEY"], `chunks ${sizes}`);
+  assert.deepEqual((await scanLayer("d", split(Buffer.from([0x1f]), [1])(), ns)), { digest: "d", size: 1, hits: [], sha256: `sha256:${createHash("sha256").update(Buffer.from([0x1f])).digest("hex")}`, unzipFailed: false }); // a one-byte layer
+  const bad = Buffer.from(gz), mid = gz.length >> 1; for (let i = mid; i < mid + 40; i++) bad[i] = bad[i]! ^ 0x5a;
+  const r = await scanLayer("d", split(bad, [])(), ns);
+  assert.equal(r.unzipFailed, true); assert.equal(r.size, bad.length); assert.equal(r.sha256, `sha256:${createHash("sha256").update(bad).digest("hex")}`); // hashed to the end
+  const tail = Buffer.from(gz); tail[tail.length - 6] = tail[tail.length - 6]! ^ 0xff; // damage only the gzip checksum
+  assert.equal((await scanLayer("d", split(tail, [])(), ns)).unzipFailed, true);
+});
+
+test("live check on the fake: a layer damaged in transit exits 2 naming its digest; a layer whose bytes match but do not unzip exits 2 saying so", async () => {
+  const gz = gzipSync(randomBytes(400_000)), bad = Buffer.from(gz); for (let i = 5_000; i < 5_200; i++) bad[i] = bad[i]! ^ 0x5a;
+  const dg = (b: Buffer) => `sha256:${createHash("sha256").update(b).digest("hex")}`, stream = (b: Buffer) => async function* () { for (let k = 0; k < b.length; k += 4096) yield b.subarray(k, k + 4096); };
+  for (const [word, layer] of [[`ecr layer ${dg(gz)} did not match its digest`, { digest: dg(gz), chunks: stream(bad) }], [`ecr layer ${dg(bad)} could not be unzipped`, { digest: dg(bad), chunks: stream(bad) }]] as const) {
+    const f = await fakeAws(undefined, { layers: async () => [layer] }), seen: string[] = [], log = console.log; console.log = (s: string) => seen.push(s);
+    try { assert.equal(await liveCheck("staging", f.deps), 2); } finally { console.log = log; }
+    assert.ok(seen.join("\n").includes(word), seen.join("\n")); assert.equal(f.written.length, 0);
   }
 });
 

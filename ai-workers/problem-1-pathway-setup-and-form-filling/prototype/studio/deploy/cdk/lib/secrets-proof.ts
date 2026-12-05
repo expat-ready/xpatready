@@ -89,19 +89,32 @@ export class Scanner {
   }
   get hits(): string[] { return [...this.found]; }
 }
-/** One layer from its download, chunk by chunk: hashed (the caller compares the sha256 with the digest), gunzipped when it
- *  starts with gzip's magic, searched; nothing of it is kept but the verdict. */
-export async function scanLayer(digest: string, chunks: AsyncIterable<Uint8Array>, ns: Needle[]): Promise<LayerVerdict & { sha256: string }> {
-  const hash = createHash("sha256"), scan = new Scanner(ns); let size = 0, gz: ReturnType<typeof createGunzip> | undefined, first = true;
+/** One layer from its download, chunk by chunk: hashed (the caller compares the sha256 with the digest first), gunzipped when
+ *  its first two bytes are gzip's magic (held back until two have arrived, however the download is chunked), searched;
+ *  nothing of it is kept but the verdict. A gzip stream that breaks is not thrown mid-download: the rest is still hashed
+ *  and `unzipFailed` says so, so the caller names a digest mismatch first, then "could not be unzipped" (review round 1). */
+export async function scanLayer(digest: string, chunks: AsyncIterable<Uint8Array>, ns: Needle[]): Promise<LayerVerdict & { sha256: string; unzipFailed: boolean }> {
+  const hash = createHash("sha256"), scan = new Scanner(ns);
+  let size = 0, head = Buffer.alloc(0), mode: "unknown" | "plain" | "gzip" = "unknown", gz: ReturnType<typeof createGunzip> | undefined, broken = false;
+  const feed = async (c: Buffer) => {
+    if (mode === "plain") return scan.push(c);
+    if (broken || !gz) return;
+    try { if (!gz.write(c)) await once(gz, "drain"); } catch { broken = true; } // once() rejects on the stream's error
+  };
+  const start = () => {
+    mode = head[0] === 0x1f && head[1] === 0x8b ? "gzip" : "plain";
+    if (mode === "gzip") { gz = createGunzip(); gz.on("data", (d: Buffer) => scan.push(d)); gz.on("error", () => { broken = true; }); } // listened from the start: never an uncaught error
+    const c = head; head = Buffer.alloc(0); return c;
+  };
   for await (const chunk of chunks) {
     if (!chunk.byteLength) continue;
     hash.update(chunk); size += chunk.byteLength;
-    if (first) { first = false; if (chunk[0] === 0x1f && chunk[1] === 0x8b) { gz = createGunzip(); gz.on("data", (d: Buffer) => scan.push(d)); } }
-    if (!gz) scan.push(chunk);
-    else if (!gz.write(chunk)) await once(gz, "drain");
+    const c = Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+    if (mode === "unknown") { head = Buffer.concat([head, c]); if (head.length < 2) continue; await feed(start()); } else await feed(c);
   }
-  if (gz) { gz.end(); await finished(gz); }
-  return { digest, size, hits: scan.hits, sha256: `sha256:${hash.digest("hex")}` };
+  if (mode === "unknown" && head.length) await feed(start()); // a one-byte layer
+  if (gz && !broken) { gz.end(); try { await finished(gz); } catch { broken = true; } }
+  return { digest, size, hits: scan.hits, sha256: `sha256:${hash.digest("hex")}`, unzipFailed: broken };
 }
 /** The log group page by page: per stream, a scanner over its events joined (a value split across two events or two pages
  *  of one stream is found); the events themselves are dropped once scanned. */
