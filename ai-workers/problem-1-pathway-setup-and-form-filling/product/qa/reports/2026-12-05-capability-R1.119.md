@@ -2,7 +2,7 @@
 
 Started by the desk for Lead 31. Live AI off, US$0. Tested main **9f59fcfba** (app tree unchanged at main's head 0499003289 when this was written).
 
-**Verdict: every clause is met on main, so R1.119 is ready for Works.** Both parts have merged: part 1 #4959 (checks, store, read-only route, migration) and part 2 (the console page, merged through #5204), so the row can be scored now (P-606). Both clauses are `confirmed`. **No part is missing.** The row moves from Not built to **Partial (clauses all confirmed; awaiting the P-339 run)**. It becomes Works when the `walks` run of `j_119` on GitHub's runners is green. That run is the one on this records PR: `j_119.ts` is new, and the PR adds only it and records, so its app tree is main's. **No bugs found. 0 Blocker · 0 Critical · 0 Major · 0 Minor.**
+**Verdict: every clause is met on main, so R1.119 is ready for Works.** Both parts have merged: part 1 #4959 (checks, store, read-only route, migration) and part 2 (the console page, merged through #5204), so the row can be scored now (P-606). Both clauses are `confirmed`. **No part is missing.** The row moves from Not built to **Partial (clauses all confirmed; awaiting the P-339 run)**. **Gate A: PASS** (j_119 26/26 twice by screens on main's app tree). Per Lead 31: Works waits on `j_119`'s first green run on GitHub's runners. This PR adds `j_119.ts` (only it and records, so its app tree is main's), and the Lead also named B8 as adding `j_119`. Which file is kept is asked on #5239. **No bugs found. 0 Blocker · 0 Critical · 0 Major · 0 Minor.**
 
 Duplicate check: no open PR named R1.119 or carrying it in its body (open qa PRs #5219 and #5044 do not mention it; searched 5 Dec ~18:0x UTC).
 
@@ -19,7 +19,7 @@ Duplicate check: no open PR named R1.119 or carrying it in its body (open qa PRs
 | **`tests/journeys/j_119.ts`** (new, qa's gate A walk by screens) | local isolated copies | see below |
 | item-proof on #5204's merge e7e248f36 ([47549728209](https://github.com/expat-ready/xpatready/actions/runs/47549728209)) | GitHub | **FAIL only because no `j_119.ts` was on main** ("no tests/journeys/j_119.ts on main: the verdict is FAIL"); the plan named no packs. This PR adds the journey. |
 
-**j_119 local runs:** the first draft runs stopped at two of qa's own walk assumptions (fixed in the walk, not app bugs; see "Notes"): run 1 at the second tab (10/10 before it), runs 2 and 3 at W7 (24/24 before it). The final walk through `walk.mjs` (as `walks.yml` runs it), twice: RESULT_PLACEHOLDER.
+**j_119 local runs:** the first draft runs stopped at two of qa's own walk assumptions (fixed in the walk, not app bugs; see "Notes"): run 1 at the second tab (10/10 before it), runs 2 and 3 at W7 (24/24 before it). The final walk through `walk.mjs` (as `walks.yml` runs it), twice: **26 PASS, 0 FAIL, twice** (7 traces and 32 step shots each; no video, because ffmpeg is not in this container), gate A by screens to R1.120's first step.
 
 ## What works (j_119, as the Platform Owner)
 * **W1 (clause 1):** the Owner signs in on the console's own sign-in card and opens Integrations from the menu (no typed URL). There is one row per service, 10 on main: email, file storage, firm, staff and client sign-in, AI drafting, background jobs, payments, e-signature, virus scanning. Before the job's first round, each line reads "Not checked yet", with what to do ("The first check runs within 5 minutes of the server starting.").
