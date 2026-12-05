@@ -41,45 +41,40 @@ checkout. Below I say which findings that commit touches. Attack scripts are in 
 maps to "Could not download the export. Please try again." (`rules.ts` `downloadOutcomeOf`). The sign-in card never
 shows, unlike every other staff call (`platform/session.ts:100`), so repeated clicks fail with the same sentence.
 
-## What held (each was tried)
-* **Who sees "More":**
-  * user-R (Owner) and user-T (Case Manager, a sibling who can see R's lead; the API answers T 200) see "More" and the line.
-  * user-O (Case Officer, no export key) sees neither, and the API answers O 403 on allowed, list and POST.
-  * user-S (sample-solo) gets "Lead not found", and the API answers 404 "No such person in your firm".
-* **Another user's or firm's export:**
-  * T: read and download of R's export id → 404, and T's list is empty.
-  * S: download of R's export → 404. O: download → 403.
-  * The export id under another person's path → 404.
-* **The token:** no token → 401. `?token=` in the query is ignored (401). Download with R's Bearer header → 200 and the real JSON.
-* **Double Send:** a double-click plus Enter, with the POST delayed 1.5 s → 1 POST and 1 row.
-  Five concurrent API POSTs → 5 × 201, one id, one row (the API returns the open QUEUED request).
-* **Why field:**
-  * The API refuses 301 characters, "!!!" and a NUL character, each with its own field message.
-  * In the browser, 400+ Arabic characters are cut to 300 by `maxLength`.
-  * 300 Arabic characters sent from the browser give "sent" and "Preparing export…".
-* **Download answers:**
-  * 409 → "Not ready yet". 500 → "Could not download the export. Please try again.".
-  * A refused connection → the same sentence.
-  * 410 → "This download has expired" + "Request again".
-* **Workspace tab:** with the dialog open, Ctrl-click a link and Alt+PageDown to another tab. In the shown tab: no dialog,
-  no overlay, and 0 list fetches in 12 s while hidden. On Alt+PageUp the dialog is back in "ask" and polling resumes
-  (PF-31, workspace tabs).
-* **Keyboard:**
-  * Space and Enter open "More". Esc closes the menu, and focus goes back to "More".
-  * Opening the item puts focus in Why. Enter submits. Esc in "sent" returns focus to "More".
-  * "Request again" opens the dialog, and Esc returns focus to "More".
-* **Width and zoom:**
-  * 375 px: "More" is inside the screen (x 303-359) and the dialog is 343 px wide.
-  * 1024 px: fine. 640×384 (200 % of 1280×768): no sideways scroll.
-  * A very long Arabic/Latin name does scroll sideways at 375 and 1024, but it does the same with "More" hidden
-    (stubbed 403). The cause is the lead page's existing Person and Owner panels, so it is not this change.
-* **Real end to end:** with the gate open (allowed 200), the line went from Preparing to "Download (expires …)" within 60 s.
-* **Sign-out and sign-in:** they drop the cached answers. All keys start with "fo", which `setStaffToken` removes.
-* No page errors in any run.
+## What held in round 1 (each was tried)
+* Who sees "More": R (Owner) and T (Case Manager; the API answers T 200) yes; O (Case Officer, no export key) no, API 403
+  on allowed, list and POST; S (sample-solo) gets "Lead not found" and the API 404.
+* Other user's or firm's export: T read/download of R's export 404, T's list empty; S 404; O 403; wrong person path 404.
+* Token: none → 401; `?token=` ignored (401); R's Bearer header → 200 and the real JSON.
+* Double Send: double-click + Enter with the POST held 1.5 s → 1 POST, 1 row; 5 concurrent API POSTs → one export, one row.
+* Why: the API refuses 301 characters, "!!!" and NUL, each with its field message; `maxLength` cuts 400 Arabic characters
+  to 300, which send fine.
+* Download: 409 → "Not ready yet"; 500 and a refused connection → the plain sentence; 410 → expired + "Request again".
+* Workspace tab: a dialog open in a hidden tab does not leak; no polling while hidden; it comes back on return (PF-31).
+* Keyboard: Space/Enter open "More"; Esc returns focus; Why gets focus; Enter sends; focus back on "More" after closing.
+* 375 px, 1024 px, 640×384 (200 % zoom): "More" on screen, dialog fits. A very long name scrolls sideways with "More"
+  hidden too (the lead page's existing panels), so not this change. Real flow reached "Download (expires …)" in 60 s.
+  Sign-out drops every cached answer ("fo" keys). No page errors.
+* Not tried: screen-reader announcement, axe beyond T5, reload mid-Send (my in-browser delay held the request).
 
-## Not tried
-* Screen-reader announcement of `role="status"` (no reader in this session).
-* An axe run beyond the PR's own T5.
-* Reload while Send is in flight: my in-browser POST delay held the request, so the run proves nothing.
+Round 1 verdict: Changes. Major: M1 (`web/src/modules/front-office/person-export/api.ts:34-36`).
 
-Verdict: Changes. Major: M1 (`web/src/modules/front-office/person-export/api.ts:34-36`).
+## Round 2 (last, P-916): aedbf83fcc
+Fresh copy on :4503, rebuilt from aedbf83fcc (the dist carries the new words), now stopped. Each check was run in a browser.
+* **M1 fixed.** Same seed (QUEUED 29 min 45 s): `preparing` at load, then "Export failed" + "Try again" by +25 s; 0 list
+  fetches from +25 s to +40 s. Hidden tab at the limit: 0 fetches while hidden, `failed` on return, no fetches after.
+  A newer QUEUED arriving before the old one's limit: still `preparing` at +32 s (the old timer does not flip it).
+  Unmount (navigate away before the limit, Back after it): no page error, no console error, `failed` after Back.
+* **m1 fixed.** Cancel while Send waits: the dialog stays closed, focus is on "More", the line says Preparing. Esc while
+  sending, then reopen and type: the late answer leaves the new Ask and its text alone (`send.reset()` drops it).
+* **m3 fixed.** A stubbed 401 on Download ends the session; the sign-in card shows and "More" goes.
+* **m4 (Minor, new): a failed Send after the dialog was closed is never shown.** `export-dialog.tsx:39`
+  (`if (!shown.current) return`). Steps: Send, Cancel, and the POST answers an error. With a stubbed 503 NOT_STARTED the
+  dialog stays closed and the line is empty, so the person is never told the request failed. The real API writes a FAILED
+  "(queue)" row for NOT_STARTED (`service.ts` ~174), so the line would show it then. A network error or another 5xx
+  leaves no trace.
+* **m5 (Minor, new): a 401 on Download always ends with "NOT_SIGNED_IN".** `api.ts:65` drops the server's code, so
+  SIGNED_IN_ELSEWHERE shows the plain sign-in card instead of "signed in elsewhere" (`platform/frame.tsx:116`).
+  `staffApi` keeps the code (`platform/session.ts:100`).
+
+Verdict: Approve. Blocker: none. Major: none (M1 fixed in `api.ts:37-46`; m4 and m5 are Minor).

@@ -27,12 +27,15 @@ Not complete: R1.34 also needs the client record's menu (no `qa/built/R1.34.md` 
 * T3 seeded rows (a fresh person each): Preparing; stale QUEUED → Export failed; FAILED; EXPIRED + Request again; READY → "Download (expires …)", a click with no stored file → "Could not download…", a 410 → expired; fail: another user's export is not shown.
 * T4 the Case Officer (no key, the API's 403) sees no "More" and no line; fail: the Owner on the same lead does.
 * T6 real, end to end: the Owner asks, the line polls from Preparing to "Download (expires …)", the click saves the real JSON file; the audit trail has requested, ready, downloaded; fail: before asking, no export and no file offered.
+* T7 break round 1: a QUEUED export crossing 30 min on an open page turns into Export failed without a reload (fail: before the limit, Preparing); Cancel while Send waits keeps the dialog closed (fail: left open, it shows Preparing); a 401 on Download ends the session (fail: a 500 keeps it).
 * T5 keyboard only (Enter opens, arrows, Enter picks, Esc closes, focus back), axe-core WCAG 2.2 AA 0 serious with the menu, the dialog and the line, 375/1024/1440 px, no sideways scroll, no page error.
 Stop rule: stop after 3 tries on any one failing check, then a "Question for the tech lead".
 
 ## Checks and results
-* `check_pf26s_export_browser.ts` 56/56 at d298947676 on an isolated copy (port 4501, live AI off), exit 0.
-* Mutation: `lineOf` ignoring the 30-minute stale rule and `offerOf` showing "More" on any 5xx fail 3 R0 lines.
+* `check_pf26s_export_browser.ts` 60/60 at aedbf83fc on an isolated copy (port 4501, live AI off), exit 0; the reviewer ran it twice more at aedbf83fc, 60/60 both. Through `run-suites.sh --only`: 56/56 at 85ea9dc96 (before T7).
+* The suites of every browser check that opens the lead or prospect page, through `run-suites.sh --only` at 4b7c4e663 (the headers' edit unchanged since): check_fo4_sales_browser 47/47, check_fo4p2b_prospect_activity_browser 30/30, check_fo4as_assign_browser 27/27, check_fo13s_identity_browser 36/36, check_pf31_multitab_browser 76/76, check_qa779_person_email_browser 15/15, check_tk7_record_tasks_browser 11/11, check_pf22s_custom_fields_browser 39/39.
+* `run-suites.sh --changed` selected about 450 suites because the new files' names (`api.ts`, `rules.ts`) match other suites' usage lines by name alone; per `/next` §4 only the touched pages' suites ran here; the PR's GitHub check runs the rest.
+* Mutation: `lineOf` ignoring the 30-minute stale rule and `offerOf` showing "More" on any 5xx fail 3 R0 lines; T7's stale-on-an-open-page check fails on 85ea9dc96 (before the fix).
 * `graph.mjs --check`: G1 0, G2 0, G4 0, G5 0. `count-any.mjs`: 413 = base. `tsc --noEmit` (web): clean.
 * `module-cards.py pr`: PASS; `tree`'s one FAIL (`components/MODULE.rows/PF-113.md`) is on the base too.
 * Size: about 300 lines of app code (rules 71, api 62, dialog 63, menu 83, two pages 22) and a 282-line browser check; the addendum §8.12 planned 400-450 with the test. One screen part; no split.
@@ -46,7 +49,14 @@ On the demo: open a lead (Leads › any lead) as an Owner or Case Manager: "More
 Cost: US$0 (no live AI, no paid service).
 
 ## Review
-(rounds below)
+* Round 1 on 4b7c4e663e8b5cf833eb6f0b083b144e596aa461: reviewer **Changes** (I1: the T2 focus check read the focus a tick before it came back, 55/56 on a correct build; nits: the dialog after Send did not follow the line, an old download error stayed, the empty status line was display:none). Fixed in 85ea9dc96. Breaker **Changes** (M1: a QUEUED export crossing 30 min on an open page stayed "Preparing" forever, polling stopped; m1: Cancel while Send waited reopened the dialog; m2: the old download error (same as nit 3); m3: a 401 on Download did not end the session). Fixed in d73a77551 with T7, each written to fail first (M1 shown failing on 85ea9dc96). Permissions held throughout (other user 404, other firm 404, no key 403, no token 401, a token in the address ignored).
+* Round 2 (the last, P-916) on aedbf83fcce5b3ec937c7b695656d9c10d50f4c1: reviewer **Approve** (0 Important, 0 Nit; 60/60 twice); breaker **Approve** (no Blocker or Major; M1, m1, m3 hold, also with the tab hidden at the limit, a newer request before the old limit, leaving the page; new m4, m5 below). Files: product/screens/PF-26s/review.md, break-report.md, journey-test-reviewer-2026-12-05.md (journey 9/10). Nothing changed after the Approve.
+
+## Questions for the tech lead (my recommendation in each)
+1. Possible-match note only for a match the viewer can see (`possibleMatch.personId` set), where the addendum says "when the lead carries possibleMatch": "That record is exported from its own lead" points nowhere for a person the user cannot see. Recommend keeping it.
+2. Breaker m4: a Send that fails after the dialog was closed is not shown (the real NOT_STARTED leaves a FAILED row, so the line shows it; a network error or another 5xx leaves no trace). Recommend a follow-up: a toast for a refusal that lands on a closed dialog.
+3. Breaker m5: a 401 on Download ends the session as NOT_SIGNED_IN, not the server's code ("signed in on another device" shows the plain sign-in card). Recommend a one-line follow-up passing the problem's code, as `staffApi` does.
+4. No retry when `exports/allowed` fails (the addendum names it as a Minor gap); `challenge.md`'s "Lead response" section is empty: the approval is Lead 22's line in the brief (P-223 (4)).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
