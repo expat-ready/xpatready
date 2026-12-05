@@ -4,9 +4,13 @@ Comment 1 (review round 1):
 
 Reviewer: Approve 55e031c981ad4a6b904cc1e382271376d3bc7626
 
-Comment 1b (review round 2, diff since 55e031c98: the c76 focus fix in readiness.tsx; the label guard's line once the 10-run proof at this head is in the body):
+Comment 1b (review round 2, diff since 55e031c98: the first c76 focus fix in readiness.tsx; superseded by round 3):
 
 Reviewer: Approve b3772c468da1dc58a149d397935afb431409c678
+
+Comment 1c (round 3: no "Lead allows round 3:" line, so a fresh reviewer read the whole head, REVIEW.md §6; the label guard's line once the 10-run proof at this head is in the body):
+
+Fresh reviewer: Approve e9f8088cf2577ef8c25262d441093a6661558c22
 
 Comment 2 (Question for the tech lead, from the reviewer, left-out work P-582):
 

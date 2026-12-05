@@ -106,3 +106,52 @@ The 10-run batch at `b3772c468` (c76, c92, pf19b3, each 10/10) is the builder's 
 Reviewer: Approve b3772c468da1dc58a149d397935afb431409c678
 
 **Verdict: Approve**
+
+---
+
+# Round 3 (fresh reviewer of the whole head)
+
+Head `e9f8088cf2577ef8c25262d441093a6661558c22`. I found no `Lead allows round 3:` line, so per REVIEW.md §6 I acted as a fresh reviewer: this reviewer context took part in no earlier round. I read the whole head diff against `origin/main` for `prototype/studio`: `readiness.tsx`, `out-of-date.tsx`, `messages-panel.tsx`, and the c76, c92 and pf19b3 checks. I read the round-3 push (`git diff b3772c468 e9f8088cf2 -- …/prototype/studio`) line by line. I started no isolated copies (the builder's 10-run batch holds all 4 slots). Live AI off, US$0.
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+This is not a risky PR (REVIEW.md §5). It is a fix PR, and this push fixes the root cause. The panel no longer moves the focus away from where the person is. Before, it moved the focus to the heading, a frame later or at the draw. That was safe only if nothing happened in between, and under load something did. It also answers round-2 Nit 1, which proposed this exact check, and round-2 Nit 2: there is now a guard that forces the race every time.
+
+## What I checked
+
+### The new diagnosis (correct; round 2's was incomplete)
+* `OpenLine.pass` (`readiness.tsx:247`) runs `await qc.invalidateQueries({ queryKey: ["runtime", "view", caseId] })` and only then `onPassed()`. With query-core's defaults, `invalidateQueries` resolves only when every active query under that prefix has refetched. The line leaves at the draw of `/prepare`, but `onPassed` waits for the slowest read. Round 2 assumed that `passed()` runs in the microtask after the cache update. That holds only when `/prepare` is the last read back. So the window was not a fraction of a frame. It lasted as long as the slowest read, which is how a reason can be cut mid-typing.
+
+### The fix: `readiness.tsx:138-143` (correct)
+* **Keyboard users still land on the heading when focus was lost.** When the focused Pass button is removed with its line, Chromium and Firefox clear the focused element at once, during the removal. At the layout effect of that commit, `document.activeElement` is `body`, so `focusIfLost()` focuses the heading (`:141`). If the line is already gone when `passed()` runs and the person has not moved, focus is still on `body`, so the heading gets it (`:143`). `!a.isConnected` covers a browser that keeps pointing at the removed node. `!a` covers a null `activeElement` (allowed by the spec). These are the only "lost" states, and the check is complete.
+* **Focus is never taken away.** If the person is in the next line's reason field, or on any other connected control, nothing moves. This also closes round-2 Nit 1's fast-click window. `passedKey` is still cleared on the first draw without the key, so no flag goes stale.
+* **The refusal path is unaffected.** A field error (`:250`) and a non-field refusal (`:252`) never call `onPassed`. `refused` (`:129`), `ready` (`:149`) and the review's `onDone` (`:176`) keep their own `focusLater(heading)` calls, which the diff does not touch. The other focus calls (OpenLine's textarea effect `:240`, `cancel` `:241`) are untouched.
+* **No regression on the case round 2 covered** (the cache ahead of the draw). `passedKey` is set, and at the commit that removes the line the focused Pass button is gone, so `activeElement` is `body` and the heading is focused. The behaviour is the same as at `b3772c468`.
+
+### The route guard: `check_c76_ready_browser.ts:151-154, 166` (sound)
+* **Regex:** `/api/runtime/cases/<id>/(?!prepare)` matches every request under the case except `/prepare` (with or without a query string). It does not match `/api/runtime/cases/<id>` itself. The pass POST is `/api/runtime/filings/<fid>/warnings/<code>/pass` (`readiness.tsx:245`), so it is not slowed. The readiness lines come from `/prepare` (`:78`, `:62`), so the line still leaves promptly. Only the other reads under the view key are slowed (checklist, forms, findings, questionnaire, and the team and reviews reads if they refetch), which is the race to force. The case id is a plain id, so no regex escaping is needed.
+* **Unroute:** `p.unroute(lateReads, late)` uses the same regex object and handler, and it runs before any later step. Handlers already sleeping still finish. `route.continue().catch(() => null)` covers a request whose page has moved on: the next step is `as(rep); open()`, a navigation. A late `passed()` after the loop is now harmless, because `focusIfLost` sees the focus wherever the test put it.
+* **Timing fits the reported failure.** Each request is slowed by 1.2 s from the POST. Then come `press(Pass)`'s `settle()` (the line, and with it its `aria-busy`, leaves once `/prepare` is back, then 300 ms), the detach wait, `press("Pass with a reason…")` (another 300 ms) and the focus wait. That puts the late `onPassed` about 0.4 to 0.5 s into the 40 ms-per-key typing, which is about 11 characters: "Sample: che", as the builder reported. I could not run it (no free slot). The arithmetic matches the builder's report that it fails every time on `b3772c468` and passes 53/53 with the fix.
+* **The 40 ms typing does not distort later checks.** The delay applies only to these 1 to 3 reasons, roughly 2 s each. Later checks read the stored and shown reasons (`:172-173`), which the delay does not change. No later `keyboard.type` uses it. A cut reason still fails both `startsWith("…by phone")` and the shown-line regex, so the guard catches the bug.
+
+### Rest of the head (fresh review)
+* `out-of-date.tsx:29-39`: the hooks run before the early return. `drawn` and `want` are compared by `dataUpdatedAt`/`errorUpdatedAt`, which the effect reads, so tracked props re-render the component. `undone()` reads the query state after the invalidation. This is correct.
+* `messages-panel.tsx:44-47`: correct. Round-1 Nit 1 (a stale `focusFrom` after an empty older page) is still open and still harmless. I do not repeat it.
+* c92 and pf19b3: the 40 ms zero-timer guards and the `waitForFunction` waits log `WAIT` on timeout (LR-151: a wait that runs out says so). The later `ok(...)` still asserts the focus. Nothing is hidden.
+
+## Findings
+
+1. **Nit: focus sits on the page for as long as the slowest view read** (bug class: focus hand-off after an unrelated await). `readiness.tsx:247`. `onPassed()` runs after every read under `["runtime","view",caseId]` is back. Between the line leaving (at the `/prepare` draw) and that moment, a keyboard user who waits is on `body`. Under the guard that is 1.2 s, and normally tens of milliseconds. Main and `b3772c468` behaved the same, so nothing got worse. Fix (optional): call `onPassed()` right after the POST succeeds and before `await qc.invalidateQueries(…)`. `passed()` then sets `passedKey`, because the line is still drawn, and the layout effect focuses the heading at the very draw that removes the line, with `focusIfLost` still guarding.
+
+## Questions (left-out work, P-582)
+* As in round 2: `refused`, `ready` and the review's `onDone` still use `focusLater(heading)` (an rAF) after `await refresh()`, without the lost-focus check. `focusIfLost` (or a shared `useFocusAfterDraw`) is the natural X-row for them, and for `out-of-date.tsx`'s `focusPanel`.
+
+## Journey test
+As in rounds 1 and 2: the caller forbade starting copies, and the builder's ports are held by the 10-run batch. This PR changes focus timing and test waits, not a screen's design. I ran no journey test, so this round has no journey score. I checked keyboard focus (WCAG 2.4.3) by reading the code, above.
+
+## Proof not re-run by me
+I did not run the guard. The builder reports that it fails every time on `b3772c468` and passes 53/53 with the fix. The 10-run batch at this head is the builder's to attach. My Approve covers the code and the guard's design.
+
+Fresh reviewer: Approve e9f8088cf2577ef8c25262d441093a6661558c22
+
+**Verdict: Approve**
