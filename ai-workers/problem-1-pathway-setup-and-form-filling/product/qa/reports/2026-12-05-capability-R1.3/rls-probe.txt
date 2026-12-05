@@ -1,0 +1,6 @@
+?column?|count|?column?|count|?column?|count|?column?|count|?column?|count
+firm_id tables|177|forced|125|firm_id not forced|52|case_id tables|40|case_id forced|6
+(1 row)
+string_agg
+answer_snapshot answer_subject assessment assessment_override assessment_review audit_event case_at_risk case_client case_decision case_document case_milestone case_note case_participant case_party_index case_stage case_task case_team_member client_canonical_answer client_fact_record client_group_answer demo_message entered_section fee_receipt_file filing filing_applicant filing_change filing_form_addition filing_item filing_person_record filing_record filing_record_correction filing_review firm_case_counter form_instance module_event pack_work_pin party party_profile party_relationship person_link person_link_session readiness_pass review_check review_finding review_round review_round_filing review_round_form runtime_case sign_step signed_scan submission_group validated_copy
+(1 row)

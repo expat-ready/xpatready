@@ -1,6 +1,14 @@
-Title: qa: capability R1.121 — Partial 2/3 clauses: At-risk marks work end to end; Escalation inert (Question 2), no j_121; 2 Minor (QA-852, QA-853)
+Title: qa: capability R1.121 — Works on walks 47509957062 (j_121 12/12 on #5148's merge, main's code); depth walk; QA-848 closed (founder: split it); QA-869, QA-870 Minor
 
-**What and why.** `/qa capability R1.121` (firm capability switches: Escalation, At-risk marks), started by the desk for Lead 26 after both parts of PF-121 merged ([#4743](https://github.com/expat-ready/xpatready/pull/4743) schema and runtime, [#4928](https://github.com/expat-ready/xpatready/pull/4928) screens). Walked on main 1921de594 as a person (Owner, an Admin made through the Team API, a Case Officer) and underneath (API, database, audit), on an isolated copy, live AI off, US$0. Main's head e9c9fd641 changes no PF-121 file.
+**Re-score (for Lead 28): Works (P-339).**
+* j_121 passed 12/12 on GitHub's runners: walks run 47509957062, job 145642823724, on da038ba40d, the merge of #5148, on the configured checkpoint.
+* From that commit to main 0728a9c1b, only qa records changed.
+* Clauses: 3 of 3 confirmed.
+* QA-848 is closed by the founder's decision (#5154).
+* Main's report for this capability (from the parallel round, which wrote j_121) stays as written. This round's report is `qa/reports/2026-12-05-capability-R1.121-qa-depth.md`.
+* Bugs renumbered: QA-852 and QA-853 are now QA-869 and QA-870, because main uses QA-852 and QA-853 for R1.55.
+
+**What and why (the depth round).** `/qa capability R1.121` (firm capability switches: Escalation, At-risk marks), started by the desk for Lead 26 after both parts of PF-121 merged ([#4743](https://github.com/expat-ready/xpatready/pull/4743) schema and runtime, [#4928](https://github.com/expat-ready/xpatready/pull/4928) screens). Walked on main 1921de594 as a person (Owner, an Admin made through the Team API, a Case Officer) and underneath (API, database, audit), on an isolated copy, live AI off, US$0. Main's head e9c9fd641 changes no PF-121 file.
 
 **Verdict: Partial, 2 of 3 clauses (not Works).**
 * Clauses 1 and 3 are confirmed: an Owner or an Admin changes both switches, one audit line per change; a Case Officer sees them read-only and gets 403.
@@ -14,13 +22,13 @@ Report: `qa/reports/2026-12-05-capability-R1.121.md`.
 * the report;
 * the R1.121 row in `qa/CAPABILITIES.md`;
 * three clause lines in `qa/clauses.tsv`;
-* QA-852 and QA-853 in `qa/BUGS.md` (numbers self-assigned after the open qa PRs' QA-851);
-* `studio/tests/qa/check_qa_r1_121_walk.ts`. Its two failing lines replay QA-852 and QA-853.
+* QA-869 and QA-870 in `qa/BUGS.md` (numbers self-assigned after the open qa PRs' QA-851);
+* `studio/tests/qa/check_qa_r1_121_walk.ts`. Its two failing lines replay QA-869 and QA-870.
 
 **Checks and results** (each command and its exit code; isolated copy `qa121` on :4471):
 * `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf121_switches.ts`: 37/37, exit 0.
 * `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf121_switches_browser.ts 4471 xr_studio_qa121`, three runs: 34/35 (exit 1), 35/35 (exit 0), 35/35 (exit 0). Run 1 failed W5 because its wait accepts an intermediate debounced search; the cause is in the test, not the product (report, S3).
-* `tsx --tsconfig studio/api/tsconfig.json studio/tests/qa/check_qa_r1_121_walk.ts 4471 xr_studio_qa121`, run twice: 44/46 each time. The 2 FAIL are QA-852 and QA-853, and they fail on purpose until those are fixed. Exit 0: `summary()` does not set the exit code, as in the other qa checks.
+* `tsx --tsconfig studio/api/tsconfig.json studio/tests/qa/check_qa_r1_121_walk.ts 4471 xr_studio_qa121`, run twice: 44/46 each time. The 2 FAIL are QA-869 and QA-870, and they fail on purpose until those are fixed. Exit 0: `summary()` does not set the exit code, as in the other qa checks.
 * `python3 product/tools/clauses.py check`: 302 clauses, 0 problems, exit 0.
 * CI on the merged PRs: #4743 ci run 47121927864 success; #4928 ci run 47470464502 success.
 

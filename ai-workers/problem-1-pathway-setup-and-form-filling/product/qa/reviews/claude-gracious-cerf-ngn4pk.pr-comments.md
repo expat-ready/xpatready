@@ -6,7 +6,7 @@ qa verdict R1.121 on main 1921de594 (no PF-121 file changed to e9c9fd641): **Par
 * At-risk marks work end to end.
 * Escalation is stored and audited but has no effect on main (Question 2).
 * No j_121 walk, so no Works.
-* Bugs: 0 Blocker · 0 Critical · 0 Major · 2 Minor (QA-852 runtime, QA-853 screens).
+* Bugs: 0 Blocker · 0 Critical · 0 Major · 2 Minor (QA-869 runtime, QA-870 screens).
 
 Report: `product/qa/reports/2026-12-05-capability-R1.121.md`.
 
@@ -24,3 +24,12 @@ The branch holds main e9c9fd641 (merged 5 Dec after the walk on 1921de594; no PF
 
 ## Line 4 (post as is): decision recorded
 Question 2 answered (the founder, 5 Dec ~13:3x IST, via the desk: "Yes, split it (Recommended)"). Escalation's effect moves to AG-11's row. R1.121 clauses are 3/3 confirmed in `qa/clauses.tsv`. The row stays Partial "3/3 clauses, awaiting j_121 run" until j_121 (its own lane) is green on main's head on GitHub (P-339). The Lead records the decision row in DECISIONS.md and AG-11's acceptance line.
+
+## Line 5 (post as is): re-score
+qa re-score R1.121: **Works**.
+* j_121 passed 12/12 on GitHub's runners: walks 47509957062, job 145642823724, on da038ba40d (#5148's merge), on the configured checkpoint.
+* From da038ba40d to main's head 0728a9c1b, only qa records changed (14 files under product/qa).
+* Clauses: 3 of 3.
+* QA-848 is closed by the founder's decision (#5154).
+* Still open: QA-869 and QA-870, both Minor (were QA-852 and QA-853 here).
+* For the Lead: if you want the run on main's head itself, dispatch `walks.yml` with `journeys=j_121` on main. A lane cannot dispatch it (P-911).
