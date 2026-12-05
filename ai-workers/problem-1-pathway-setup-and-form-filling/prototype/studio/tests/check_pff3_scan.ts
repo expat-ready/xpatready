@@ -11,7 +11,7 @@
 //   DW7 an onClean that throws rolls the CLEAN back: SCAN_PENDING with a retry (through the job runner), then CLEAN
 //   DW9 a file whose scan job died before any write is queued again by the sweep once it is an hour old (review r1 I-1)
 //   DW8 the feature registers the sweep (every minute, UTC) and the scan on PF-14's runner while the store is local, and
-//       nothing on S3
+//       on S3 never the stand-in (GuardDuty: check_pff3_guardduty.ts GD8)
 // The gate (409 while scanning, 410 quarantined), the state words and the scanner-down alert are later parts.
 // A scratch database (every migration), PF-12's walls as xr_app (the API's role), the fake jobs on a fake clock, files in
 // memory. No network, US$0.
@@ -110,10 +110,13 @@ try {
   const local = await factory(walled, files, new UploadDoors(), clockDep, spyJobs);
   process.env.PLATFORM_FILES = "s3";
   const spyS3: string[] = [];
-  const onS3 = await factory(walled, files, new UploadDoors(), clockDep, { handle: async (n: string) => { spyS3.push(n); }, recurring: async (n: string) => { spyS3.push(n); } });
+  // PF-F3 follow-up: on S3 the scanner is GuardDuty (tests/check_pff3_guardduty.ts GD8); without the S3 settings the binding
+  // stops, so no stand-in is ever bound there.
+  let onS3: unknown = null, s3Stop = "";
+  try { onS3 = await factory(walled, files, new UploadDoors(), clockDep, { handle: async (n: string) => { spyS3.push(n); }, recurring: async (n: string) => { spyS3.push(n); } }); } catch (e) { s3Stop = String(e); }
   delete process.env.PLATFORM_FILES;
   ok("PF-F3 DW8 pass: the feature binds the scan job on the local store", local instanceof ScanJob && spy.includes(SCAN_QUEUE) && spy.includes(`cron:${SCAN_SWEEP_QUEUE}`), spy);
-  ok("PF-F3 DW8 fail: on S3 (no scanner bound yet) nothing is registered, so no file is ever marked CLEAN by a stand-in", onS3 === null && spyS3.length === 0, spyS3);
+  ok("PF-F3 DW8 fail: on S3 without its settings the binding stops naming the bucket setting and registers nothing, so no file is ever marked CLEAN by a stand-in", onS3 === null && spyS3.length === 0 && /PLATFORM_FILES_BUCKET/.test(s3Stop), { spyS3, s3Stop });
 
   // ------------------------------------------------------------------------------------------------ DW2: clean
   const clean = await stored(A, PDF);
