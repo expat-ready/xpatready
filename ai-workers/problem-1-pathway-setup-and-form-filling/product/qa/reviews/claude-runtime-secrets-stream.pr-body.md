@@ -28,7 +28,17 @@ Mutation: the migration removed -> check_pf8s_sealed_stores stops at "grant exec
 Mutation: the media-type check before download removed -> secrets-proof.test.ts fails "a layer it cannot decompress" (0/1, exit 1)
 Mutation: the "typed gzip but not gzip" check removed -> secrets-proof.test.ts fails "a layer it cannot decompress" (0/1, exit 1)
 
-**Checks:** `check_pf8s_sealed_stores.ts` 44/0 · `npm test` in deploy/cdk 234/0 · run-suites and the rest: below.
+* Media types (review round 1): `READABLE` looked up by own key only (`readableLayer`; "constructor" and "__proto__" exit 2), and a layer starting with zstd's frame magic is refused whatever its type says (same test).
+
+Mutation: the own-key lookup back to a plain object lookup -> secrets-proof.test.ts fails "a layer it cannot decompress" (0/1, exit 1)
+Mutation: the zstd-magic refusal removed -> secrets-proof.test.ts fails "a layer it cannot decompress" (0/1, exit 1)
+
+**Reviews** (risky: a migration and a database permission; `qa/reviews/claude-runtime-secrets-stream.review-3b.md`)
+* Round 1 (Opus, diff origin/main..1959b370f1): **Changes**, 1 Important, 2 Nit. Fixed in 0457876dd9: Important 1 RUNBOOK-secrets.md §4 step 3 still ran the report as xr_app becoming xr_staff_bypass: it now runs as the owner through the count function (xr_app blind, xr_staff_bypass never used), and the module card's rows line names the function; nit 2 media types by own key only; nit 3 "its contents could not be checked". Its question (zstd bytes in a tar-typed layer): refused, tested.
+* c1a9da5cd2 renames the migration folder to the `platform-messages` slot (migration-slots.py: it reads msg_mailbox); no SQL change. The PR's title, set at opening, still says "(migration: platform)"; the migration is `platform-messages`.
+* Round 2 (Opus, diff 1959b370f1..c1a9da5cd2): **Approve c1a9da5cd21cbc40bcf7ee3b3d869cd75edbd5d5**, 0 Important, 1 Nit. Nit 4 (left, reason): the zstd test layer arrives as one chunk, so a hold-back shortened from 4 bytes to 2 would pass the tests; real downloads never start with a 2- or 3-byte chunk, and a further test push would need a third round (the Lead's allowance). Noted for the Lead, not a finding: zstd's skippable-frame magic is not recognised (only a deliberately mislabelled image).
+
+**Checks** (head c1a9da5cd2; `run-suites.sh --changed` chose every suite (a migration is shared), so only the touched files' suites ran here, the PR's check runs the rest): `check_pf8s_sealed_stores.ts` 44/0 · `check_pf8b_f4_migrations.ts` 9/9 (its F4 pairing covers the new migration) · `check_pf12_walls.ts` 110/0 · `check_pf8b_f6_pg18_nobypass.ts` 26/26 (every migration as a non-superuser, non-BYPASSRLS role, as on RDS) · `npm test` in deploy/cdk 234/0 · `migration-slots.py check` PASS · `check-migration-additive.sh` 59/0 · `graph.mjs --check` exit 0 · `count-any.mjs` 413 = base.
 
 **Not done here:** S8's two strays (the founder's console step); the CloudShell rerun after merge (the founder's step; the Lead arranges it). The function is new on RDS: the deploy's migrate step applies it before the rerun.
 

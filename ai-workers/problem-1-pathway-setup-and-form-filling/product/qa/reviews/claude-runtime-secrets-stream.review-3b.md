@@ -46,3 +46,42 @@ I ran the mutations in a throwaway worktree, which I have removed. Each new test
 * The CloudShell rerun after deploy (the founder's step) is what proves the migration's grant on the real RDS role. The local evidence (F6 suite plus the service.ts wiring) says it will pass.
 
 Reviewer: Changes 1959b370f17b0b9b7a36fc218b27eb1b05cdfe90
+
+# Round 2 (the last allowed, P-916)
+
+0 Important, 1 Nit, 0 Pre-existing
+
+* Reviewed commit: `c1a9da5cd21cbc40bcf7ee3b3d869cd75edbd5d5`. Diff only (P-277): `git diff 1959b370f1 c1a9da5cd2`. That is three commits: `8f92dc22c4` (records: the PR body only), `0457876dd9` (the round-1 fixes) and `c1a9da5cd2` (the builder added it during this review: the migration folder is renamed to `20261205120000_platform-messages__pf8s_sealed_store_counts`).
+* Risky PR (REVIEW.md §5, migration plus database permissions): finding 1, the round-1 Important, is fixed (below). No Important is open, so LR-133 (on a risky PR, every Important is fixed or resolved before Approve) is met.
+* Journey test: does not apply. The PR has no screen and no user journey.
+
+## Checks I ran (PostgreSQL on 127.0.0.1:54329)
+
+| Command | Result |
+|---|---|
+| `cd deploy/cdk && node --test test/*.test.ts` | 234 passed, 0 failed |
+| `tsx tests/check_pf8s_sealed_stores.ts` (at c1a9da5cd2, the renamed folder) | 44 passed, 0 failed |
+| `product/tools/migration-slots.py check origin/main..c1a9da5cd2` | PASS: 1 new migration, after main's newest (20261205060300) |
+| `git show -M c1a9da5cd2` | `migration.sql` is 100% identical (pure rename). `rollback.sql` and the `stores.ts` COUNT_FN comment change only the folder name. `git grep` finds no use of the old folder name left at c1a9da5cd2. The migration was never merged or deployed, so renaming it causes no Prisma history drift. |
+| Mutation: `readableLayer` back to a plain lookup (`READABLE[String(t)]`) | the "cannot decompress" test fails (the `constructor` case) |
+| Mutation: the `v.zstd` refusal line removed from `bin/secrets-live-check.ts` | the "cannot decompress" test fails (the zstd case) |
+| Mutation: `scanLayer` holds back only 2 bytes again (`head.length < 2`) | **all 21 tests pass** (finding 4) |
+
+I ran the mutations in a throwaway worktree under the scratchpad, and I have removed it.
+
+## Earlier findings
+
+| # | Status |
+|---|---|
+| 1 Important (runbook) | **Fixed, root cause.** `deploy/RUNBOOK-secrets.md:59` now runs the report as the owner (`xr/<stage>/DATABASE_OWNER_URL`; on AWS, a one-off on the migration task definition). It counts through `platform_sealed_store_counts`, which xr_wall_reader owns and only the migration role may run. xr_app answers `blind`, never 0, and xr_staff_bypass is never used. "PF-8s part 2's S7 runs it this way" is now true (round 1, point 1: `service.ts:169`, `:266-271`). The PF-8s entry-point row, `api/src/platform/MODULE.rows/PF-8s.md:1`, names the function and "never xr_staff_bypass". |
+| 2 Nit (prototype keys) | **Fixed.** `lib/secrets-proof.ts:78` makes `READABLE` private. `readableLayer` (`:84`) accepts a string own key only (`Object.hasOwn`), and both places in the bin call it (`bin/secrets-live-check.ts:116`, `:130`). No `READABLE_LAYERS` is left in the studio. The `constructor` and `__proto__` cases exit 2 before any download, and the mutation fails the test. |
+| 3 Nit (message) | **Fixed.** `bin/secrets-live-check.ts:130` now says "its contents could not be checked". |
+| Question (zstd bytes in a tar-typed layer) | **Answered within the PR.** `scanLayer` holds back 4 bytes and sets `zstd` from the frame magic `28 B5 2F FD`. A layer shorter than 4 bytes gets `zstd: false`, which is correct. The bin refuses such a layer whatever its type says, after the digest and unzip checks (`:131`). Holding back 4 bytes instead of 2 leaves gzip detection unchanged: the `[1,1,1]` split case passes. |
+
+## New finding (in the diff)
+
+4. **Nit. Nothing tests that the zstd magic is found when the download starts in small chunks.** Bug class: test gap. `test/secrets-proof.test.ts:313` passes the zstd layer as one 8-byte chunk. So setting `lib/secrets-proof.ts:123` back to `head.length < 2` leaves every test green. But a real download whose first chunk is 2 or 3 bytes would then read `head[2]` and `head[3]` as undefined, and a zstd layer would pass unread. Real HTTP chunks are not that small, so the risk is low. Fix: add a split case for the zstd bytes, e.g. `scanLayer("d", split(zst, [1, 1])(), ns)` gives `zstd: true`, the same way the gzip `[1,1,1]` case does. The PR can merge without this.
+
+Note, not a finding: zstd skippable frames (magic `5?` `2A 4D 18`) are not recognised. Only a deliberately crafted, mislabelled image would start with one, and containerd would not unpack it as tar. This is for the Lead to weigh, not for this PR.
+
+Reviewer: Approve c1a9da5cd21cbc40bcf7ee3b3d869cd75edbd5d5
