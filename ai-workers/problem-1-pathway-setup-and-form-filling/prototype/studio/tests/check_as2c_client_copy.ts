@@ -1,5 +1,5 @@
 // AS-2c (R1.107 AS-2's client copy; BACKLOG row AS-2c; AG-3-27, AG-3-32, AG-3-34, AG-3-38, AG-3-41, AG02-D9(3), P-607 (6)):
-// "Share with client" on EligibilityPort's fake. Named cases DW0-DW10, each with a passing and a failing case. One scratch
+// "Share with client" on EligibilityPort's fake. Named cases DW0-DW11, each with a passing and a failing case. One scratch
 // database (every migration, PF-3's and FO-1a's Sample seeds); a Nest app built from FO-15b's and AS-2c's controllers
 // beside PF-4's guard and the local sign-in stand-in, with the port's fake bound (Sample releases: invented keys and
 // rules, no immigration value, AGENTS rule 4), FO-5's renderer on the default template, the copy's text PDF and a
@@ -217,6 +217,33 @@ try {
   ok("AS-2c DW9 fail: a row naming a key outside the run's assessment folder is refused (the shape check)", /fo_assessment_share_shape/.test(badKey), badKey);
   ok("AS-2c DW9 pass: the shared time is the database's; the export lists the table and its files", one(`select count(*) from fo_assessment_share where shared_at > now() - interval '1 hour'`) === String(rowsN)
     && (await import("../api/src/front-office/export/sections.ts")).FO_TABLES.some((t) => t[2] === "FoAssessmentShare"));
+
+  // ---------------------------------------------------------------------------------------------- DW11: review round 1 (I1, I2, N3, N4)
+  // I1: a client the case side made (a case client linked to the person) has no prospect: it is a client, not a lead.
+  const lC = await lead("Zoë Client");
+  const aC = await runOn(lC.person.id);
+  await call("POST", `${lC.person.id}/assessment/${aC}/review`, R.token, {});
+  const cNone = await call("POST", `${lC.person.id}/assessment/${aC}/share`, R.token, {});
+  const wsId = one(`select id from workspace order by created_at limit 1`);
+  sql(`select set_config('app.firm_id', '${A}', false); insert into case_client (id, workspace_id, firm_key, firm_id, client_number, display_name, display_kind, fo_person_id, created_by)
+    values (gen_random_uuid(), '${wsId}', 'sample-firm', '${A}', 9901, 'Zoë Client Sample', 'PERSON', '${lC.person.id}', 'user-O')`);
+  const cYes = await call("POST", `${lC.person.id}/assessment/${aC}/share`, R.token, {});
+  const tC = cYes.status === 201 ? await copyText(cYes.body.file_key) : "";
+  ok("AS-2c DW11 pass (review I1, N3): a case client linked to the person, with no prospect, is a client → 201; an accented name prints as itself (WinAnsi), not \"?\"",
+    cNone.status === 409 && cNone.body.code === "ENGAGE_FIRST" && cYes.status === 201 && tC.includes("for Zoë Client Sample.") && !tC.includes("Zo?"), { cNone: cNone.body?.code, cYes: cYes.body, t: tC.slice(0, 160) });
+  // I2: a run of 12 rules failing only the last: the failed rule leads the copy (never cut); N4: a question with no wording
+  // (the engine's fallback to its key) prints in words, never the key.
+  const rule = (i: number, state: string) => `{"role": "principal", "ref": "sample.rule_${i}", "words": "Sample rule ${i}", "state": "${state}", "source": {"sample": true}}`;
+  const many = one(`insert into fo_assessment (firm_id, person_id, release_id, content_hash, result, disclaimer_text, disclaimer_locale, run_type, reason, created_by) values ('${A}', '${P}', '${VISIT}', '${"1".repeat(64)}',
+    '{"outcome": "NOT_ELIGIBLE", "reasons": [{"kind": "GATE_NOT_MET", "role": "principal", "ref": "sample.rule_12", "words": "Sample rule 12"}, {"kind": "FACT_MISSING", "role": "principal", "ref": "sample.no_wording", "words": "sample.no_wording"}],
+      "missing_facts": [], "scores": [], "disclaimer": "Sample: indicative only.", "rules": [${Array.from({ length: 11 }, (_x, i) => rule(i + 1, "met")).join(", ")}, ${rule(12, "not_met")}],
+      "rules_version": {"release_id": "${VISIT}", "content_hash": "${"1".repeat(64)}"}, "program": {"combination_id": "sample-combination-visit", "name": "Sample visit", "version": 1}}',
+    'Sample: indicative only.', 'en-CA', 'RERUN', 'Sample twelve rules', 'staff:test') returning id`);
+  await call("POST", `${P}/assessment/${many}/review`, R.token, {});
+  const tMany = await copyText((await call("POST", `${P}/assessment/${many}/share`, R.token, {})).body.file_key);
+  ok("AS-2c DW11 fail (review I2): the 12th rule, the one failed, is in the copy (Not met, first), the cut drops met ones and counts them",
+    tMany.includes("- Sample rule 12: Not met.") && tMany.indexOf("Sample rule 12:") < tMany.indexOf("Sample rule 1:") && !tMany.includes("Sample rule 11:") && tMany.includes("And 2 more rules"), tMany.slice(0, 400));
+  ok("AS-2c DW11 fail (review N4): a needed answer whose words are only its key prints in words, never the key", !tMany.includes("sample.no_wording") && tMany.includes("One more answer"), tMany.slice(-400));
 
   // ---------------------------------------------------------------------------------------------- DW10: erasure says so
   const { KEPT_SQL, keptNote } = await import("../api/src/front-office/erase/eraser.ts");

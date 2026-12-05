@@ -74,15 +74,26 @@ export function wrap(line: string, width = 92): string[] {
   return out;
 }
 
-/** A PDF of these lines, 44 to a page (Helvetica 11, ASCII: any other character is printed "?"), every offset exact. */
+/** WinAnsiEncoding (PDF 1.7 Annex D) beyond Latin-1's own codes: the typographic marks a name or an official page uses. */
+const WIN_ANSI: Record<string, number> = { "€": 0x80, "‚": 0x82, "ƒ": 0x83, "„": 0x84, "…": 0x85, "†": 0x86, "‡": 0x87, "ˆ": 0x88, "‰": 0x89, "Š": 0x8a, "‹": 0x8b, "Œ": 0x8c, "Ž": 0x8e,
+  "‘": 0x91, "’": 0x92, "“": 0x93, "”": 0x94, "•": 0x95, "–": 0x96, "—": 0x97, "˜": 0x98, "™": 0x99, "š": 0x9a, "›": 0x9b, "œ": 0x9c, "ž": 0x9e, "Ÿ": 0x9f };
+const FROM_WIN_ANSI = new Map(Object.entries(WIN_ANSI).map(([c, n]) => [n, c]));
+const codeOf = (ch: string): number | null => { const c = ch.codePointAt(0)!; return (c >= 0x20 && c <= 0x7e) || (c >= 0xa0 && c <= 0xff) ? c : WIN_ANSI[ch] ?? null; };
+/** The text as the copy prints it: a character Helvetica's WinAnsi set lacks is printed "?" (review N3: accented names,
+ *  "·" and "–" print as themselves). */
+export const asPrinted = (s: string): string => [...s].map((ch) => (codeOf(ch) === null ? "?" : ch)).join("");
+/** A PDF string literal body: printable ASCII as itself (\\, ( and ) escaped), any other WinAnsi code as an octal escape,
+ *  so the file stays ASCII and every byte offset is its character offset. */
+const literal = (s: string) => [...s].map((ch) => { const c = codeOf(ch); if (c === null) return "?"; if (c > 0x7e) return `\\${c.toString(8).padStart(3, "0")}`; return /[\\()]/.test(ch) ? `\\${ch}` : ch; }).join("");
+
+/** A PDF of these lines, 44 to a page (Helvetica 11, WinAnsiEncoding), every offset exact. */
 export function textPdf(lines: string[]): Uint8Array {
-  const esc = (s: string) => s.replace(/[^\x20-\x7e]/g, "?").replace(/[\\()]/g, "\\$&");
   const pages: string[][] = [];
   for (let i = 0; i < Math.max(lines.length, 1); i += 44) pages.push(lines.slice(i, i + 44));
-  const objs: string[] = ["<< /Type /Catalog /Pages 2 0 R >>", "", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"];
+  const objs: string[] = ["<< /Type /Catalog /Pages 2 0 R >>", "", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"];
   const kids: string[] = [];
   for (const pg of pages) {
-    const text = `BT /F1 11 Tf 56 760 Td 16 TL ${pg.map((l) => `(${esc(l)}) '`).join(" ")} ET`;
+    const text = `BT /F1 11 Tf 56 760 Td 16 TL ${pg.map((l) => `(${literal(l)}) '`).join(" ")} ET`;
     objs.push(`<< /Length ${text.length} >>\nstream\n${text}\nendstream`);
     const content = objs.length;
     objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${content} 0 R >>`);
@@ -98,8 +109,9 @@ export function textPdf(lines: string[]): Uint8Array {
   return new TextEncoder().encode(out);
 }
 
-/** The text a textPdf prints, in order (the checks read a copy back with it). */
-export const textPdfLines = (pdf: Uint8Array): string[] => [...new TextDecoder().decode(pdf).matchAll(/\(((?:[^()\\]|\\.)*)\) '/g)].map((m) => m[1].replace(/\\(.)/g, "$1"));
+/** The text a textPdf prints, in order, decoded back from WinAnsi (the checks read a copy back with it). */
+export const textPdfLines = (pdf: Uint8Array): string[] => [...new TextDecoder().decode(pdf).matchAll(/\(((?:[^()\\]|\\.)*)\) '/g)]
+  .map((m) => m[1].replace(/\\([0-7]{3}|.)/g, (_x, e: string) => { if (e.length === 1) return e; const n = parseInt(e, 8); return FROM_WIN_ANSI.get(n) ?? String.fromCharCode(n); }));
 
 /** The demo's and CI's Word to PDF for the client copy: the copy's paragraphs as a plain text PDF (the PF-Fp fake prints
  *  only a fingerprint, so a person walking the demo could not read the copy). Gotenberg replaces it when configured

@@ -37,7 +37,7 @@ import { PermissionKeys, problem, staffOf, type StaffContext } from "../../platf
 import { readSetting, registerSetting } from "../../platform/settings.ts";
 import { notFound, UUID, type Tx } from "../sales/common.ts";
 import { CLIENT_COPY_TEMPLATE, outcomeWords } from "./client-copy-template.ts";
-import { Assessments } from "./service.ts";
+import { Assessments, FACT_KEY } from "./service.ts";
 
 export const SHARE_DOCUMENT_RENDER = "FO_ASSESSMENT_SHARE_RENDER";
 export const SHARE_DOCUMENT_PDF = "FO_ASSESSMENT_SHARE_PDF";
@@ -77,7 +77,10 @@ export class AssessmentShares {
       where: firmScope(ctx.firmId, { OR: [{ subjectPersonId: { in: p.chain } }, { primaryContactPersonId: { in: p.chain } }], stage: { kind: { not: "LOST" as const } } }),
       orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true, stage: { select: { kind: true } } },
     });
-    if (!prospect) problem(409, "Engage first", "Engage the lead first: a client copy is made only for a prospect or a client, never a lead.", { code: "ENGAGE_FIRST" });
+    // Review I1: a client the case side made (a case client linked to the person, CS-K1 part 2) is a client with no
+    // prospect: read by its link, as the eraser reads it (contract §1 rule 4: no import of the case side).
+    const client = prospect ? 0 : Number((await this.db.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM case_client WHERE firm_id = ${ctx.firmId}::uuid AND fo_person_id = ANY(${p.chain}::uuid[])`)[0]?.n ?? 0);
+    if (!prospect && !client) problem(409, "Engage first", "Engage the lead first: a client copy is made only for a prospect or a client, never a lead.", { code: "ENGAGE_FIRST" });
 
     const reviews = [...r.reviews].sort((a, b) => b.at.getTime() - a.at.getTime() || b.id.localeCompare(a.id));
     if (!reviews.length && await readSetting<boolean>(this.db, ctx.firmId, REVIEW_BEFORE_SHARING.key))
@@ -91,7 +94,10 @@ export class AssessmentShares {
     const staffIds = [...new Set([reviews[0]?.reviewer].filter((x): x is string => !!x && x.startsWith("staff:")).map((x) => x.slice(6)).filter((x) => UUID.test(x)))];
     const staff = new Map((staffIds.length ? await this.db.platformStaff.findMany({ where: firmScope(ctx.firmId, { id: { in: staffIds } }), select: { id: true, displayName: true } }) : []).map((x) => [`staff:${x.id}`, x.displayName]));
     const dates = s.rules.flatMap((x) => (x.source && "date" in x.source ? [x.source.date] : [])).sort();
-    const rules = s.rules.slice(0, KEY_FACTORS_MAX);
+    // Review I2: the rules that decide the outcome first (not met, then not answered), then the met ones, each group in
+    // the release's order, before the cut: a failed rule is never left out of a "Not eligible" copy.
+    const rank = { not_met: 0, not_answered: 1, met: 2 } as const;
+    const rules = s.rules.map((x, i) => ({ x, i })).sort((a, b) => rank[a.x.state] - rank[b.x.state] || a.i - b.i).slice(0, KEY_FACTORS_MAX).map((y) => y.x);
 
     const data: RenderData = {
       firm: firm?.operatingName ?? "",
@@ -106,7 +112,8 @@ export class AssessmentShares {
         source: !x.source ? "Source: not given" : "sample" in x.source ? "Source: Sample (not an official value)" : `Source: ${x.source.section}, ${x.source.url} (read ${x.source.date})`,
       })),
       more_factors: s.rules.length > rules.length ? `And ${s.rules.length - rules.length} more rules, listed in your file at the firm.` : "",
-      needed: s.reasons.filter((x) => x.kind === "FACT_MISSING").map((x) => ({ words: x.words })),
+      // Review N4: a question with no wording falls back to its fact key in the engine; a key is never printed.
+      needed: s.reasons.filter((x) => x.kind === "FACT_MISSING").map((x) => ({ words: FACT_KEY.test(x.words) && /[._]/.test(x.words) ? "One more answer (your consultant will ask you)" : x.words })),
       has_needed: s.reasons.some((x) => x.kind === "FACT_MISSING"),
       disclaimer: r.disclaimerText,
       release: `${s.program.name}, version ${s.program.version} (release ${r.releaseId}, fingerprint ${r.contentHash.slice(0, 12)})`,
@@ -126,7 +133,7 @@ export class AssessmentShares {
       const a = await tx.foAssessmentShare.create({ data: { firmId: ctx.firmId, assessmentId: r.id, fileKey: stored.key, sha256: stored.sha256, contentType: isPdf ? "application/pdf" : DOCX, sharedBy: by } });
       await this.audit.record(tx, { firmId: ctx.firmId, actor: by, action: "assessment.shared", entity: "fo_assessment_share", entityKey: a.id,
         summary: `Client copy of assessment ${r.id.slice(0, 8)} (${s.program.name}) made: ${shown}${override ? " (consultant's outcome)" : ""}; nothing sent`.slice(0, 1000),
-        detail: { personId: p.id, assessmentId: r.id, prospectId: prospect!.id, sha256: stored.sha256 },
+        detail: { personId: p.id, assessmentId: r.id, prospectId: prospect?.id ?? null, caseClient: !prospect, sha256: stored.sha256 },
         before: null, after: { fileKey: stored.key, sha256: stored.sha256, pdf: isPdf, outcomeShown: shown, reviewed: reviews.length > 0 } });
       return a;
     });

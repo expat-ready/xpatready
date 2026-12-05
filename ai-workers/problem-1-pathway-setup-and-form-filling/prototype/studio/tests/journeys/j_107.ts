@@ -24,6 +24,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ConfiguratorEligibility, prismaReleases } from "../../api/src/configurator/eligibility.door.ts";
+import { asPrinted, textPdfLines } from "../../api/src/front-office/assessment/client-copy-template.ts";
 import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed.ts";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import type { AssessableRelease, AssessInput, RuleLine } from "../../ports/eligibility.port.ts";
@@ -114,10 +115,10 @@ try {
       const review = await j("POST", `/api/front-office/people/${person}/assessment/${a?.id}/review`, {}, auth);
       const shared = await j("POST", `/api/front-office/people/${person}/assessment/${a?.id}/share`, {}, auth);
       const key = String(shared.body?.file_key ?? ""), path = join(FILES, key);
-      const text = key && existsSync(path) ? [...readFileSync(path, "latin1").matchAll(/\(((?:[^()\\]|\\.)*)\) '/g)].map((m) => m[1].replace(/\\(.)/g, "$1")).join(" ") : "";
+      const text = key && existsSync(path) ? textPdfLines(readFileSync(path)).join(" ") : "";
       const rules: RuleLine[] = a?.rules ?? [];
       // A line longer than the page is broken across lines (a long official URL too): compared with spaces taken out.
-      const flat = text.replace(/\s+/g, ""), has = (t: string) => flat.includes(t.replace(/[^\x20-\x7e]/g, "?").replace(/\s+/g, ""));
+      const flat = text.replace(/\s+/g, ""), has = (t: string) => flat.includes(asPrinted(t).replace(/\s+/g, ""));
       const named = rules.slice(0, 10).every((r) => has(r.words) && (!r.source || ("sample" in r.source ? has("Source: Sample") : has(r.source.url) && has(`(read ${r.source.date})`))));
       const failedNamed = expect === "NOT_ELIGIBLE" ? rules.some((r) => r.ref === f.profiles.not_fails && r.state === "not_met") && text.includes("Not met") : true;
       const good = lead.status === 201 && engaged.status < 300 && put.status === 200 && run.status === 201 && review.status === 201 && shared.status === 201 && a?.outcome === expect

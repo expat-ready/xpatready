@@ -86,4 +86,14 @@ What could break: a new table (export and erasure now name it); one more PF-28 e
 * Question for the tech lead 2: is the copy's own text PDF acceptable outside Gotenberg (demo and CI)? My recommendation: yes. PF-Fp's fake would store an unreadable fingerprint PDF, which defeats "names each stream's verdict and rule". With `DOCUMENT_PDF=gotenberg`, Gotenberg is used.
 * Question for the tech lead 3: the brief says breaker only for email or a client-facing page, but the row says "breaker: yes (personal data leaves the firm)". My recommendation: run the breaker on AS-2cs, where the copy is previewed and can be sent, unless you want it here too.
 
+* Question for the tech lead 4 (the round-1 reviewer's three questions; none was raised as a finding). (a) An override made after the last review is shared under that earlier review's name and date. My recommendation: "Review first" should need a review newer than the newest override; small, and I can add it here if you agree. (b) Two clicks at once make two copies. My recommendation: keep it (each copy is its own record; the dialog in AS-2cs disables the button while saving). (c) A share made while that person's erasure is running is not in the eraser's kept count. My recommendation: leave it to the follow-up row of Question 1.
+
 **Review rounds**
+* **Round 1** (reviewer on 169ec64e8d: **Changes**, 2 Important, 2 Nit, 1 Pre-existing; journey 8/10). Every finding is answered in the next commit:
+  * I1 (a case client with no prospect was refused as a lead): fixed. A `case_client` of the firm linked to the person's chain counts as a client, read by SQL as the eraser reads it (no import of the case side). Test DW11 pass.
+  * I2 (a failed rule past line 10 could be cut): fixed. Rules are ordered not met, then not answered, then met, before the cut. Test DW11 fail (12 rules, the 12th failed).
+  * N3 ("?" for accented letters, "·" and "–"): fixed. The text PDF uses Helvetica's WinAnsiEncoding through octal escapes, so the file stays ASCII and offsets stay exact. Test DW11 (an accented name prints as itself).
+  * N4 (an engine key under "answers still needed"): fixed. Words that are only a dotted key print as "One more answer (your consultant will ask you)". Test DW11.
+  * P5 (`MODULE.cases.md` 41 lines): on main, not touched here.
+  * The reviewer's questions go to the tech lead (Question 4 below).
+  * After the fixes: `check_as2c_client_copy` **28/28**; j_107 **23/23 twice** more on fresh copies (`runtime_as2c_r1` :4478, `runtime_as2c_r2` :4479; W1-W4 16/16, W5 PASS); type check no new errors; `any` 413 → 413; eslint clean.
