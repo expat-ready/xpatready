@@ -1,5 +1,5 @@
 -- PF-119 part 1 rollback (not a migration). In one transaction, after the code using it is rolled back:
---   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f prisma/migrations/20261204130000_shared__pf119_integrations/rollback.sql
+--   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f prisma/migrations/20261205022500_shared__pf119_integrations/rollback.sql
 -- Each service's last check is dropped with its table (the next check after a re-apply writes it again).
 DROP TABLE "plat_system_integration";
 DO $$
@@ -23,4 +23,4 @@ END $$;
 DO $$ BEGIN
   IF to_regclass('platform_jobs.schedule') IS NOT NULL THEN DELETE FROM platform_jobs.schedule WHERE name = 'platform.integrations.check'; END IF;
 END $$;
-DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261204130000_shared__pf119_integrations';
+DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261205022500_shared__pf119_integrations';
