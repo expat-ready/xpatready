@@ -100,9 +100,9 @@ R1.32	3	a person without the key cannot reassign	confirmed	qa/reports/2026-11-21
 R1.33	1	Stored as E.164 with country	confirmed	qa/reports/2026-11-19-wave0-carry-forward.md	d07a08fbc	2026-11-20
 R1.33	2	an impossible number refused on the field	confirmed	qa/reports/2026-11-19-wave0-carry-forward.md	d07a08fbc	2026-11-20
 R1.33	3	two spellings of one number match as duplicates	confirmed	qa/reports/2026-11-19-wave0-carry-forward.md	d07a08fbc	2026-11-20
-R1.34	1	A holder of the key exports one person's data from every module in one file	not	qa/reports/2026-12-02-capability-R1.111-R1.75-R1.34.md	e298580f	2026-12-02
-R1.34	2	logged with who and why	not	qa/reports/2026-12-02-capability-R1.111-R1.75-R1.34.md	e298580f	2026-12-02
-R1.34	3	others refused	confirmed	qa/reports/2026-12-02-capability-R1.111-R1.75-R1.34.md	e298580f	2026-12-02
+R1.34	1	A holder of the key exports one person's data from every module in one file	confirmed	qa/reports/2026-12-05-capability-R1.34.md	25531258	2026-12-05
+R1.34	2	logged with who and why	confirmed	qa/reports/2026-12-05-capability-R1.34.md	25531258	2026-12-05
+R1.34	3	others refused	confirmed	qa/reports/2026-12-05-capability-R1.34.md	25531258	2026-12-05
 R1.35	1	Preview, column mapping, each bad row's reason	confirmed	qa/reports/2026-12-01-capability-R1.35.md	ed969dc3	2026-12-01
 R1.35	2	good rows imported once (a re-import adds no duplicate), with source and consent set	confirmed	qa/reports/2026-12-01-capability-R1.35.md	ed969dc3	2026-12-01
 R1.36	1	A recipe sends at its time only to people with the purpose's consent	not	qa/reports/2026-12-03-capability-R1.5-R1.36-R1.91.md	c2ed00c1e	2026-12-03
