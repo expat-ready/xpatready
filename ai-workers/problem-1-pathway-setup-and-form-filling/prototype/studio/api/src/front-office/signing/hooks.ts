@@ -2,10 +2,13 @@
 // signs the body, the adapter checks it), rate limited per caller address (rolling minute, Sample 120), never a 500 for a
 // hostile call. The request is found by the provider's document id under PF-12's bypass use `front-office.signing.webhook`
 // (declared in ./webhook.bypass.ts), then everything runs as its firm (./service.ts).
-// The body: the adapter verifies the exact bytes. With no raw-body mount for this path (main.ts is not this part's file),
-// the JSON parser's object is written back with JSON.stringify, which gives the fake's bytes exactly (it writes its body
-// with JSON.stringify); FO-6v mounts express.raw for this path as PF-5 did for Stripe, and a Buffer body is used as is.
+// The body: the adapter verifies the exact bytes. FO-6v part 2: main.ts mounts `signingRawBody` (express.raw, before the
+// app's JSON parser, as PF-5 did for Stripe), so the server hands the provider's own bytes over as a Buffer, used as is:
+// BoldSign signs its raw body, whose spacing JSON.stringify would not keep. An app without the mount (a suite building
+// this controller alone) still gets the JSON parser's object, written back with JSON.stringify, which gives the fake's
+// bytes exactly (it writes its body with JSON.stringify); a vendor's call through that path fails its signature (400).
 import { Controller, HttpCode, Inject, Param, Post, Req } from "@nestjs/common";
+import express from "express";
 import { z } from "zod";
 import { parseInput } from "../../platform/http/input.ts";
 import { problem } from "../../platform/identity/keys.ts";
@@ -21,6 +24,10 @@ function limited(key: string, now = Date.now()): boolean {
   if (hits.size > 10_000) for (const [k, v] of hits) if (!v.some((t) => now - t < WINDOW_MS)) hits.delete(k);
   return false;
 }
+
+/** FO-6v part 2: the webhook door reads its raw bytes (mounted in main.ts before the JSON parser). 1 MB: a webhook carries
+ *  the document's properties, never its file (Sample limit). */
+export function signingRawBody(app: { use: (...a: unknown[]) => unknown }) { app.use("/api/hooks/signing", express.raw({ type: "*/*", limit: "1mb" })); }
 
 /** The raw bytes the provider signed (see the header). */
 export function hookBytes(body: unknown): Uint8Array | null {
