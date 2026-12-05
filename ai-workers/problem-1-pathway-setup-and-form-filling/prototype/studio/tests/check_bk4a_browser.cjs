@@ -3,7 +3,7 @@
 // stored person): the sign-in page (four cards, More people, signing in lands on the person's first page and the notice
 // names them); the one picker in both areas (choosing someone of the other area goes there); BR-6 (an unknown stored
 // person → sign-in; no stored person → the Configuration author, as before); BR-8 (a chosen Studio person opening the case
-// area is never switched silently: one named button; Back after "Product Studio (as Configuration author)" changes
+// area is never switched silently: one named button; Back after "Content (as Configuration author)" changes
 // nobody; a browser with no person still arrives as the case officer, QA-35); the frame links name who they act as and a
 // Ctrl-click changes nobody; BR-5 (a client from the picker reaches no Studio page and no case list). axe (WCAG 2.2 AA),
 // 1440 and 375 px, no sideways scroll. Screenshots into product/screens/BK-4-sign-in-hand-offs/screenshots/. US$0.
@@ -108,7 +108,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   step("review M2: the release pill shows \"(as Configuration author)\" on screen, and its name starts with its words", /\(as Configuration author\)/.test(await pill.innerText()) && (await pill.getAttribute("aria-label")).startsWith((await pill.innerText()).replace(/\s+/g, " ").trim().replace(/ ?→$/, "")), { text: await pill.innerText(), name: await pill.getAttribute("aria-label") });
   // The frame link names who it acts as; Back afterwards changes nobody.
   const toStudio = p.locator("[data-where-area]");
-  step("frame: the case area's link to the Studio names who it acts as", (await toStudio.innerText()).trim() === "Product Studio (as Configuration author)", await toStudio.innerText());
+  step("frame: the case area's link to the Studio names who it acts as", (await toStudio.innerText()).trim() === "Content (as Configuration author)", await toStudio.innerText());
   await toStudio.click(); await p.waitForURL((u) => u.pathname === "/", { timeout: 15000 }).catch(() => {});
   step("frame: it opens the Studio as the Configuration author, said once", new URL(p.url()).pathname === "/" && await stored(p) === "user-A" && await said(p, /Now: Configuration author \(simulated\)/));
   await p.goBack(); await p.locator("[data-not-case-person]").waitFor({ timeout: 15000 }).catch(() => {});
@@ -133,7 +133,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   p = await fresh("user-B");
   await p.goto(`${BASE}/cases/${caseId}`); await p.locator("[data-not-case-person]").waitFor({ timeout: 15000 }).catch(() => {});
   const plain = p.locator("[data-where-area]");
-  step("break M1: for the Approver the case area's link reads only \"Product Studio\" (it changes nobody)", (await plain.innerText()).trim() === "Product Studio", await plain.innerText());
+  step("break M1: for the Approver the case area's link reads only \"Content\" (it changes nobody)", (await plain.innerText()).trim() === "Content", await plain.innerText());
   await plain.click(); await p.waitForURL((u) => u.pathname === "/", { timeout: 15000 }).catch(() => {});
   step("break M1 fail side: the Approver stays the Approver in the Studio (not silently the Configuration author)", new URL(p.url()).pathname === "/" && await stored(p) === "user-B", await stored(p));
   await p.context().close();

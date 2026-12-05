@@ -1,6 +1,7 @@
-// DEMO-LINK: every address the staff Home's "Release 1 screens" list links to (web/src/modules/platform/home/
-// release-one-menu.tsx) is a route the app has (a module's routes.tsx or App.tsx's APP_ROUTES), so the list never sends
-// the founder to "page not found"; the Studio's menu links to /home; the Home page shows the list. Pure: reads the
+// DEMO-LINK, BK-384: every address the staff left menu's Work list links to (web/src/modules/platform/home/
+// release-one-menu.tsx, where the staff Home's box was) is a route the app has (a module's routes.tsx or App.tsx's
+// APP_ROUTES), so the menu never sends the founder to "page not found"; the Studio's menu links to /home; the Home page has
+// no "Release 1 screens" box; the web app shows none of the old names (the row's grep). Pure: reads the
 // source files, no server, no database; US$0.
 //   tsx studio/tests/check_demo_link.ts
 import { readFileSync } from "node:fs";
@@ -32,10 +33,25 @@ const answers = (route: string, address: string) => {
 const menu = read(join(MODS, "platform", "home", "release-one-menu.tsx"));
 const links = [...menu.matchAll(/\bto:\s*"([^"]+)"/g)].map((m) => m[1]);
 const missing = links.filter((l) => !routes.some((r) => answers(r, l)));
-ok("DEMO-LINK: the Release 1 list links to at least Leads, Pipeline, Bookings, the public booking page, Clients, Cases, Product Studio and Sign in",
-  ["/front-office/leads", "/front-office/pipeline", "/front-office/bookings", "/book/sample-firm", "/clients", "/cases", "/", "/sign-in"].every((p) => links.includes(p)), { links });
-ok("DEMO-LINK: every address in the Release 1 list is a route the app has (none invented)", links.length > 0 && missing.length === 0, { missing, routes: routes.length });
+// BK-384: the box's other entries (Team, Licences, Security, Terms, Profile, Availability) are My account's own sections.
+const sections = read(join(MODS, "platform", "account-sections.ts"));
+ok("DEMO-LINK, BK-384: the staff menu's Work list links to at least Leads, Pipeline, Bookings, the public booking page, Clients, Cases, Reports, Complaints, Web form and Content",
+  ["/front-office/leads", "/front-office/pipeline", "/front-office/bookings", "/book/sample-firm", "/clients", "/cases", "/platform/reports", "/platform/complaints", "/front-office/settings/web-form", "/"].every((p) => links.includes(p)), { links });
+ok("BK-384: the box's settings and account entries are My account sections", ["/platform/team", "/platform/licences", "/platform/security", "/platform/terms", "/account", "/account/availability"].every((p) => sections.includes(`path: "${p}"`)));
+ok("DEMO-LINK: every address in the Work list is a route the app has (none invented)", links.length > 0 && missing.length === 0, { missing, routes: routes.length });
 ok("DEMO-LINK: the route check itself refuses an address no route answers", !routes.some((r) => answers(r, "/front-office/no-such-page")));
-ok("DEMO-LINK: the staff Home shows the list (PlatformFrame's intro, so it shows before sign-in too)", /intro=\{<ReleaseOneMenu \/>\}/.test(read(join(MODS, "platform", "home", "home-page.tsx"))));
-ok("DEMO-LINK: the Studio's menu links to /home as \"Release 1 screens\" (from http://localhost:4400/ by clicks only)", /<NavItem to="\/home" label="Release 1 screens"/.test(read(join(WEB, "App.tsx"))));
+const frame = read(join(MODS, "platform", "frame.tsx")), home = read(join(MODS, "platform", "home", "home-page.tsx"));
+ok("BK-384: the staff menu draws the Work list (PlatformFrame's AccountMenu)", /WORK_MENU\.map\(/.test(frame) && /aria-label="Work"/.test(frame));
+ok("BK-384 fail: the staff Home has no \"Release 1 screens\" box (no ReleaseOneMenu, no intro)", !/ReleaseOneMenu|intro=/.test(home) && !/data-release-one-menu|<nav/.test(menu));
+ok("DEMO-LINK, BK-384: the Studio's menu links to the staff Home (from http://localhost:4400/ by clicks only)", /<NavItem to="\/home" label="Staff home"/.test(read(join(WEB, "App.tsx"))));
+
+// BK-384 (the row's grep, P-926): no on-screen "Product Studio", "Pathway Configurator" or "Release 1 screens" in the web
+// app; comments may keep the internal names (they are stripped before the search).
+const { readdirSync, statSync } = await import("node:fs");
+const walk = (d: string): string[] => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? walk(p) : /\.(tsx?|html)$/.test(n) ? [p] : []; });
+const strip = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/<!--[\s\S]*?-->/g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
+const OLD = /Product Studio|Pathway Configurator|Release 1 screens/;
+const hits = [...walk(WEB), join(WEB, "..", "index.html")].filter((f) => OLD.test(strip(read(f)))).map((f) => f.slice(WEB.length - 7));
+ok("BK-384 pass: the web app's code (comments aside) has no \"Product Studio\", \"Pathway Configurator\" or \"Release 1 screens\"", hits.length === 0, hits);
+ok("BK-384 fail: the search finds the words when they are on screen", OLD.test(strip('<p>Product Studio</p> // a comment')) && !OLD.test(strip("// Product Studio")));
 process.exit(summary() ? 1 : 0);

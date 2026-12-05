@@ -1,4 +1,4 @@
-// PF-17 part 4 PR B (R1.93; concept r2 §4a, §4b): our console's frame. The app's one Frame titled "ExpatReady console",
+// PF-17 part 4 PR B (R1.93; concept r2 §4a, §4b): our console's frame. The app's one Frame titled "Console" (BK-384: "ExpatReady · Console"),
 // its own place line, a side menu by keys (none drawn when the person may open no page), the name and Sign out set apart
 // at the end. No firm "?", no trial banner, no workspace tabs (PF-31 stays off: these pages are not a firm's). Until
 // someone is signed in it shows the console's sign-in card: PF-4s's local stand-in, by work email (scaffolding until our
@@ -6,7 +6,7 @@
 // has no server session to end).
 import * as React from "react";
 import { NavLink } from "react-router-dom";
-import { Frame, useWhere, type Crumb } from "@/components/frame";
+import { appName, Frame, useWhere, type Crumb } from "@/components/frame";
 import { Button, Field, Input, Notice } from "@/components/ui/controls";
 import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
@@ -98,10 +98,10 @@ export function SystemFrame({ crumbs = [], children }: { crumbs?: Crumb[]; child
   const token = useSystemToken(), end = useSystemSessionEnd(), me = useSystemMe();
   const who = token ? me.data : undefined;
   const page = crumbs.length ? crumbs[crumbs.length - 1].label : "Console";
-  React.useEffect(() => { const was = document.title; document.title = `${page} · ExpatReady console`; return () => { document.title = was; }; }, [page]);
+  React.useEffect(() => { const was = document.title; document.title = `${page} · ${appName("Console")}`; return () => { document.title = was; }; }, [page]);
   const mine = who ? allowed(who).flatMap((g) => g.sections) : [];
   return (
-    <Frame area="outside" title="ExpatReady console" home="/system/firms"
+    <Frame area="outside" title="Console" home="/system/firms"
       controls={who ? <><span className="hidden max-w-48 truncate text-sm text-text-muted sm:inline" data-system-who>{who.name}</span>
         <Button variant="outline" size="sm" onClick={() => endSystemSession(null)}>Sign out</Button></> : null}
       menu={who ? <Menu me={who} /> : null} band={who ? <MaintenanceBand me={who} /> : null}>

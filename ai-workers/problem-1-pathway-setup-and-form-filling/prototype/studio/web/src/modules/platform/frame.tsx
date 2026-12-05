@@ -10,6 +10,7 @@ import { Button, Field, Input, Notice } from "@/components/ui/controls";
 import type { Me } from "@/modules/front-office/sales/contract";
 import { cn } from "@/lib/utils";
 import { ACCOUNT_SECTIONS, visibleSections } from "./account-sections";
+import { WORK_MENU } from "./home/release-one-menu";   // BK-384: the Release 1 screens, in the left menu
 import { endSession, staffApi, StaffApiError, useLocalSignIn, useMe, useSessionEnd, useStaffToken } from "./session";
 import { PasswordSignIn } from "./password-sign-in";
 import { SignedInElsewhere } from "./signed-in-elsewhere";
@@ -68,10 +69,13 @@ export const usePlatformStaff = () => React.useContext(MeCtx)!;
 function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
   const item = ({ isActive }: { isActive: boolean }) => cn("flex min-h-9 items-center rounded-lg px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", isActive ? "bg-primary/10 font-medium text-text-link" : "text-text hover:bg-text/5");
   const links = visibleSections(ACCOUNT_SECTIONS, me.keys).map((s) => <NavLink key={s.path} to={s.path} end className={item} data-account-section={s.path}>{s.label}{s.count === "tasks-badge" ? <TasksCount keys={me.keys} /> : null}</NavLink>);
+  // BK-384: the Release 1 screens My account does not list ("Work"), where the staff Home's box listed them.
+  const work = WORK_MENU.map((l) => <NavLink key={l.to} to={l.to} end title={l.hint} className={item} data-work-link={l.to}>{l.label}</NavLink>);
   // Below 768 px the side column is hidden (as every area's menu): the same entries show as a row above the page.
   return small
-    ? <nav aria-label="My account sections" className="-mt-2 mb-4 flex flex-wrap gap-1 md:hidden">{links}</nav>
-    : <nav aria-label="My account" className="hidden w-52 shrink-0 border-r border-border bg-surface-raised p-3 md:block"><p className="px-3 pb-2 text-xs font-medium text-text-muted">My account</p>{links}</nav>;
+    ? <><nav aria-label="My account sections" className="-mt-2 mb-2 flex flex-wrap gap-1 md:hidden">{links}</nav><nav aria-label="Work sections" className="mb-4 flex flex-wrap gap-1 md:hidden">{work}</nav></>
+    : <div className="hidden w-52 shrink-0 border-r border-border bg-surface-raised p-3 md:block"><nav aria-label="My account"><p className="px-3 pb-2 text-xs font-medium text-text-muted">My account</p>{links}</nav>
+      <nav aria-label="Work" className="mt-4"><p className="px-3 pb-2 text-xs font-medium text-text-muted">Work</p>{work}</nav></div>;
 }
 
 function Place({ crumbs, back, area }: { crumbs: Crumb[]; back: { to: string; label: string } | null; area?: Area }) {
@@ -83,7 +87,7 @@ function Place({ crumbs, back, area }: { crumbs: Crumb[]; back: { to: string; la
 export type Area = { label: string; home: string; menu: (me: Me) => React.ReactNode };
 
 /** A staff page: the frame, the place line, and the page once a firm staff member is signed in. */
-export function PlatformFrame({ crumbs = [], back = null, area, intro, children }: { crumbs?: Crumb[]; back?: { to: string; label: string } | null; area?: Area; /** DEMO-LINK: shown above the page whether or not someone is signed in. */ intro?: React.ReactNode; children: React.ReactNode }) {
+export function PlatformFrame({ crumbs = [], back = null, area, children }: { crumbs?: Crumb[]; back?: { to: string; label: string } | null; area?: Area; children: React.ReactNode }) {
   const token = useStaffToken();
   const because = useSessionEnd();
   const me = useMe();
@@ -112,7 +116,7 @@ export function PlatformFrame({ crumbs = [], back = null, area, intro, children 
       controls={who ? <>{pending.checked && !pending.terms ? <FindBox /> : null}{pending.checked && !pending.terms ? <NotificationBell /> : null}{pending.checked && !pending.terms && who.keys.includes(SUPPORT_CREATE_KEY) ? <HelpButton /> : null}<span className="min-w-0 max-w-[30%] truncate text-sm font-medium max-[359px]:hidden sm:max-w-none" data-staff-name>{who.displayName}</span><Button variant="ghost" size="sm" busy={leaving} onClick={() => void signOut()}>Sign out</Button></> : null}
       menu={who ? (area ? area.menu(who) : <AccountMenu me={who} />) : null}>
       {who && pending.checked && !pending.terms ? <TrialBanner me={who} /> : null}
-      <Place crumbs={crumbs} back={back} area={area} />{intro}
+      <Place crumbs={crumbs} back={back} area={area} />
       {!token ? (because === "SIGNED_IN_ELSEWHERE" ? <SignedInElsewhere /> : <SignInCard focus={had.current} />)
         : me.isError && !who ? <SignInCard failed={refused} />
           : !who || !pending.checked ? <p role="status" className="text-sm text-text-muted" data-loading>Checking who is signed in…</p>
