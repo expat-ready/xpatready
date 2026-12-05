@@ -1,6 +1,6 @@
 # PR comments for expat-ready/xpatready#5092 (QA-J1, branch claude/determined-cerf-wcuc1u) — Lead 26 pastes and posts these
 
-State (5 Dec): code head 0d8ae5bf3e64758f827d258e136542042d884743; the commit after it adds only records
+State (5 Dec): code head 81e9427224d3eb9fda6e9678c8c8fe7734e916c1; the commit after it adds only records
 (this file, claude-determined-cerf-wcuc1u.pr-body.md and claude-determined-cerf-wcuc1u.patch). Per Lead 26: a Copilot
 finding needs a nightly.yml edit the hook refuses, so it is staged as the .patch and this lane stops here; the desk
 restarts it as a pipeline lane.
@@ -13,13 +13,14 @@ Reviewer: Approve 448cd940d4dc2448ea2bdfd6de55ef20573b984a
 
 (Rounds: 1 Changes ea731b37d (2 Important: uploads not overwriting on a re-run; "previous night" counted any run and fell
 back across gaps), fixed in 8013f6ba7; 2 Approve 8013f6ba7; 3 Approve 448cd940d (Lead 26's ruling, 0 Important).
-Round 4 started on df9b6fce4 (the `fast` fix: the test no longer reads the live qa/CAPABILITIES.md); its verdict had not
-arrived when 0d8ae5bf3 (Copilot's two in-lane fixes: walk-plan.d.mts declarations; HELD is FAIL (held)) was pushed.
-Owed: one review of 448cd940d..0d8ae5bf3 (and of the .patch once applied), needing the Lead's round-4 line or a fresh
+Round 4 on df9b6fce4 (the `fast` fix): Changes, 1 Important: W18 passed with NO_JOURNEY_YET emptied or unwired.
+Fixed in 81e942722: W18a pins Lead 26's 14 rows and fails on both changes (checked by hand: emptied list, default yet=[]).
+0d8ae5bf3 (Copilot's two in-lane fixes: walk-plan.d.mts declarations; HELD is FAIL (held)) is between them.
+Owed: one review of 448cd940d..81e942722 (and of the .patch once applied), needing the Lead's round-5 line or a fresh
 reviewer's whole-head review (REVIEW.md §6).)
 
-Comment 2 (checks on 0d8ae5bf3): `walk-plan.mjs selftest` PASS T1-T26; `check_walk_plan.ts` 18/0 (also 18/0 with the
-.patch applied); `typecheck.mjs` no new type errors (15 known); `check-queue-rules.py` 107/0; `check-gate-b.mjs` 236/0;
+Comment 2 (checks on 81e942722): `walk-plan.mjs selftest` PASS T1-T26; `check_walk_plan.ts` 19/0 (18/0 before W18a, also
+with the .patch applied); `typecheck.mjs` no new type errors (15 known); `check-queue-rules.py` 107/0; `check-gate-b.mjs` 236/0;
 `select-suites.mjs` on a qa/CAPABILITIES.md change: smoke only. Claude Approvals red by its rule 2 (a person merges
 nightly.yml): expected, the founder merges.
 
@@ -30,7 +31,7 @@ Comment 3 (answer to Copilot's review 6200585855; lanes cannot reply on review t
    product/qa/reviews/claude-determined-cerf-wcuc1u.patch (each walk `timeout 15m`, job limit 330 min; also the batch number
    through env and the walks-report headline counting "no journey yet"). Apply with `git apply <patch>` on the branch.
 
-Comment 4 (open Nits, for a follow-up row): pin NO_JOURNEY_YET's 14 rows in check_walk_plan.ts; previous-night's age is
+Comment 4 (open Nits, for a follow-up row): previous-night's age is
 measured at report time (a ~20 h late schedule shows red-twice a night late, never lost); pre-existing: nightly's
 `cache: npm` (CodeQL cache-poisoning class, #2133).
 
