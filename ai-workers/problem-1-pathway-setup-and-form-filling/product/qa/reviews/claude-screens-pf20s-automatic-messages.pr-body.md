@@ -34,6 +34,8 @@ Mutation: the save plan back to position order (`savePlan` returns `idx`) -> che
 
 **Round 3** (diff only ca02332fc..3a4e7fe0d, allowed in comment 7434719383): reviewer approves, 0 Important, 2 Nit; breaker 0 Blocker, 0 Major, 2 Minor (one the same as Nit 11). Left for PF-20s part 2: a refused Save moves focus off the button (R3-1), a failed re-read is shown on message 1's field (Nit 11 = R3-2), no line saying a wait was changed elsewhere (Nit 12). The server-side order guard goes to PF-20 part 2 (tech lead).
 
+**After the gate lines:** CI `parts (4)` found the new menu entry between Templates and Import, which `check_pf10s_import_browser` (BR-5) forbids; the entry now sits after Import (one line in `account-sections.ts`); PF-10s 21/21, PF-20s 52/52.
+
 **Questions:** none open. Questions 1–3 of the concept were answered by Lead 26.
 
 On the demo: My account › Automatic messages (Owner or Admin): switch No-show recovery to Send automatically, then Off; Change timings opens Advanced › Timings for that message.
