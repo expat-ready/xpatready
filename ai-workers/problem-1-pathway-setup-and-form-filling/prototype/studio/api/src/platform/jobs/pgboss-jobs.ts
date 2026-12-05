@@ -223,6 +223,18 @@ export class PgBossJobs implements JobPort {
     if (this.#state === "started") await this.#applySchedule(name, cron, zone);
   }
 
+  /** PF-119 (SA-08 §3.2 "Waiting · Failed"): jobs ready to run now across our queues, and failed jobs set aside (the
+   *  dead-letter list). pg-boss 12's queue counts (getQueues: readyCount, queuedCount). */
+  async counts(): Promise<{ waiting: number; failed: number }> {
+    await this.#whenStarted();
+    let waiting = 0, failed = 0;
+    for (const q of await this.boss.getQueues()) {
+      if (q.name.startsWith("__pgboss")) continue;
+      if (q.name === DEAD_LETTER) failed += q.queuedCount; else waiting += q.readyCount;
+    }
+    return { waiting, failed };
+  }
+
   /** The dead-letter list, newest first (read from its oldest DEAD_LETTER_CAP entries; the list keeps a year, Sample). */
   async deadLetters(limit = 100): Promise<DeadLetter[]> {
     await this.#whenStarted();

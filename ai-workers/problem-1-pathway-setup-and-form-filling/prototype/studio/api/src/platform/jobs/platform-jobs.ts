@@ -72,6 +72,7 @@ export class PlatformJobs implements JobPort, JobQueueProbe, OnApplicationBootst
   cancel(key: string) { return this.runner.cancel(key); }
   recurring(name: string, cron: string, zone: string) { return this.runner.recurring(name, cron, zone); }
   deadLetters(limit?: number): Promise<DeadLetter[]> { return this.runner.deadLetters(limit); }
+  counts(): Promise<{ waiting: number; failed: number }> { return this.runner.counts(); }
 }
 // Applied by hand: parameter decorators are not available to this folder's TypeScript setting (as health.ts does).
 Optional()(PlatformJobs, undefined, 0);
