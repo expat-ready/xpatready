@@ -41,7 +41,8 @@ const MESSAGEPORT_ITSELF = ["platform/messages/send/", "platform/messages/channe
 type Entry = { counts: Partial<Record<Kind, number>>; route: string; open?: string };
 const SENDERS: Record<string, Entry> = {
   "platform/identity/service.ts": { counts: { mailSend: 1, anySend: 1 }, route: "staff invitation: MAIL_PORT, bound useExisting MESSAGES_MAIL (features/platform-staff-read.ts; PF-19r part 1)" },
-  "platform/identity/session/service.ts": { counts: { mailIn: 1 }, route: "two-step reset notice: MAIL_PORT (MESSAGES_MAIL) in the caller's transaction (PF-19r part 1)" },
+  "platform/identity/session/service.ts": { counts: { mailIn: 2 }, route: "two-step reset notice and (PF-4bs part 4) the new set-password link: MAIL_PORT (MESSAGES_MAIL) in the caller's transaction (PF-19r part 1)" },
+  "platform/identity/session/first-owner.ts": { counts: { mailIn: 2 }, route: "PF-4bs part 4: staging's first Owner invitation and its resend's set-password link: the tool's MessagesMail (MessagePort's outbox) in its own transaction; the service's sweep sends it" },
   "platform/identity/session/email-sender.ts": { counts: { mailSend: 1, anySend: 1 }, route: "the identity provider's code emails: the MailPort its caller gives (no caller in api/src; PF-19r part 1 tests it over MessagesMail). Not verified: the deployed function's wiring" },
   "platform/complaints/complaints.ts": { counts: { mailIn: 1 }, route: "complaint reminder: COMPLAINT_PORTS.mail = MESSAGES_MAIL (features/platform-complaints.ts; PF-19r part 1)" },
   "client-money/card/account.ts": { counts: { mailIn: 1 }, route: "payment account break email to each Owner: MAIL_PORT (MESSAGES_MAIL) in the webhook's transaction, sent after commit (features/client-money-card.ts; FO-7c part 1)" },
