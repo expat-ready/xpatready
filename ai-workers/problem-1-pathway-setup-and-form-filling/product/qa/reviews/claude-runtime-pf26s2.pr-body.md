@@ -35,6 +35,8 @@ Mutation: `<ExportMoreMenu />` removed from the client header in `clients.tsx` -
 * N2 (the fail paths could pass with no page: j_34 W5 "or no record at all", T8's Case Officer block): fixed: both wait for `[data-client-page]` and assert it before counting "More" (the Billing person and the Case Officer both see the record, without "More").
 Breaker: not run (not required: no permission, key, route or schema change).
 
+**Review round 2 (463892b76d).** Reviewer: Approve, 0 Important, 0 Nit, on the diff since 0b101a941d (`review-part2.md`, "Round 2"). The commits after it are records only.
+
 **Mutation run** (this copy, fresh isolated copy pf26smut :4566 and a j_34 copy): `<ExportMoreMenu />` removed from `clients.tsx` → `check_pf26s_export_browser.ts` exit 1 (T8 pass red) and `walk.mjs j_34` exit 1 (W1 red); restored after.
 
 **After the Nit fixes:** `check_pf26s_export_browser.ts` 66/66 exit 0 twice (pf26s2f :4577, pf26s2g :4578); `walk.mjs j_34` 19 PASS 0 FAIL exit 0 twice.

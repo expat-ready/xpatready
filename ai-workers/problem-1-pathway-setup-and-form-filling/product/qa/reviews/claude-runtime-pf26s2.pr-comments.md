@@ -1,1 +1,4 @@
 Reviewer: Approve 0b101a941d5655ae2cf938c26a6ffaa5d7b86d90 (round 1: 0 Important, 2 Nits, fixed in the tests in the next commit; no breaker: not required)
+Reviewer: Approve 463892b76ddc0214b77dfbbc211c2870736a9bbd (round 2, reviewer on the diff since 0b101a941d: both Nits fixed, 0 Important, 0 Nit; no breaker: not required)
+Question for the tech lead: qa's tests/qa/qa_r134_walk.ts on main does not parse (line 192, unescaped quotes in the A2 label); qa's file, not changed here. Recommendation: qa fixes it with its next R1.34 score; j_34 does not import it.
+Hand-over (runtime lane, 5 Dec): PF-26s part 2 round 2 Approve 463892b76d; head after it is records only. Next: the qa PR opener App opens the PR; the Lead labels and readies it (P-911: this lane never readies, labels or merges); Works for R1.34 needs j_34's walks run id (P-339).

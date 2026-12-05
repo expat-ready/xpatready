@@ -75,3 +75,17 @@ the `!personId` path read in `export-menu.tsx:30`); a second run of each check o
 Journey score (one per check): **9.5/10, pass** (`journey-test-reviewer-2026-12-05-part2.md`).
 
 Reviewer: Approve 0b101a941d5655ae2cf938c26a6ffaa5d7b86d90
+
+## Round 2 (diff only, `git diff 0b101a941d..463892b76d`; head 463892b76ddc0214b77dfbbc211c2870736a9bbd)
+**0 Important, 0 Nit, 0 Pre-existing.** The diff changes two tests and some records. No product code changed.
+* Nit 1 **fixed (root cause)**. `j_34.ts:93-103`: `openClient` no longer falls back to the address; it clicks the list's own link or
+  nothing. W1 (`:115-116`) now also requires `fromList`, so a list that stops linking turns W1 red. When the link is missing, W6's later `openClient` also lands on no record and fails.
+* Nit 2 **fixed (root cause)**. `j_34.ts:182` (W5) and `check_pf26s_export_browser.ts:283` (T8, Case Officer) wait for `[data-client-page]`.
+  Both assert it is there before they count "More". The labels now say the person "sees the record but no More", which matches my round-1 screenshot.
+* Records: the PR body now lists the second runs, the client page's own suite (33/33), the Nit answers and the mutation run, and `pr-comments.md` holds the round-1 line.
+  The committed `review-part2.md` and `journey-test-reviewer-2026-12-05-part2.md` match my round-1 files byte for byte.
+* Not re-run by me this round. The change is in the tests only and reads correctly. The builder reports 66/66 and 19/19 twice on fresh copies, and that the
+  mutation makes both checks exit 1.
+* Journey score unchanged at **9.5/10, pass** (the half point is the Download link's padding, in a component this PR leaves unchanged).
+
+Reviewer: Approve 463892b76ddc0214b77dfbbc211c2870736a9bbd
