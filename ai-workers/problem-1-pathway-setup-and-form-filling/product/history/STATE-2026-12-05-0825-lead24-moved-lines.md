@@ -5,3 +5,5 @@
 ▶️ **Lead 23 (from 06:39 IST 5 Dec, check e1e447c9; standby Lead 24 local_5feacf54):** founder ask 07:2x (resources, lane and manual sweep, pipeline, speed changes) answered in `history/lead23-2026-12-05-0715-sweep-and-speed.md`: Works 76/110 by exact count (+2 in 4 days), 0 cloud lanes running, time lost before the label; 5 speed changes and forecast ~83-86 by 7 Dec. Lead read posted on #4989 (1c8253946b); mark ready refused to the Lead ("Destructive or Unwanted Actions"), sent to the desk. Lead 20 still running on a stuck prompt: stop it.
 
 Leads list part moved (word for word): Lead 12 (local_527ceceb, 22:1x 3 Dec-06:4x 4 Dec), Lead 13 (local_803ca5ba, 06:4x-08:3x 4 Dec), Lead 14 (local_b3a08ff7, 08:4x-09:3x 4 Dec), Lead 15 (local_0ef04bad, 09:3x-12:35 4 Dec), Lead 16 (local_2727d5ad, 12:35-13:55 4 Dec, old account), Lead 17 (local_77bc6966, new account, 14:0x-17:04 4 Dec), 
+
+From the 🤝 Lead 23 line (word for word): **Merged today:** #5018 (R1.64), #5025, #5026 (P-915), #5032 (P-916). 
