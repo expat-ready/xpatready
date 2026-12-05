@@ -95,7 +95,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
             <DialogPrimitive.Close className="rounded-md p-1 text-text-muted hover:bg-text/5" aria-label="Close"><X className="size-4" /></DialogPrimitive.Close>
           </div>
           <div className="overflow-y-auto px-6 py-4" onChangeCapture={() => { touched.current = true; }} onInputCapture={() => { touched.current = true; }}>{children}</div>
-          {footer ? <div className="flex justify-end gap-2 border-t border-border px-6 py-3">{footer}</div> : null}
+          {footer ? <div className="flex flex-wrap justify-end gap-2 border-t border-border px-6 py-3">{footer}</div> : null}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>

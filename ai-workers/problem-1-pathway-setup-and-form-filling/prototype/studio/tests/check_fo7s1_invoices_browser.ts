@@ -135,7 +135,7 @@ try {
   const po = await tab(TOWNER); await list(po);
   const menu = await po.locator('nav[aria-label="Money"] [data-money-menu]').allInnerTexts();
   ok("FO-7s1 L1: the Money area's menu offers Invoices (and FO-7s3a's Payments), and the list shows this run's CAD and USD invoices with their numbers and status words",
-    JSON.stringify(menu) === JSON.stringify(["Invoices", "Payments", "Exports"])   /* FO-7s5: Exports, the Owner holds agent/billing:export */ && (await po.locator(`[data-invoice-row="${cadNo}"]`).count()) === 1 && (await po.locator(`[data-invoice-row="${usdNo}"]`).count()) === 1
+    JSON.stringify(menu) === JSON.stringify(["Invoices", "Payments", "Getting paid", "Exports"])   /* FO-7s2 part 1: Getting paid (the invoice list key); FO-7s5: Exports, the Owner holds agent/billing:export */ && (await po.locator(`[data-invoice-row="${cadNo}"]`).count()) === 1 && (await po.locator(`[data-invoice-row="${usdNo}"]`).count()) === 1
     && (await po.locator(`[data-invoice-row="${cadNo}"]`).getByText("Open").count()) === 1, { menu });
   const billCad = await po.locator(`[data-invoice-row="${cadNo}"] [data-bill-to]`).innerText(), billUsd = await po.locator(`[data-invoice-row="${usdNo}"] [data-bill-to]`).innerText();
   ok("FO-7s1 N1 pass: Bill to shows the stored names from FO-7q part 3 (#3306): \"Client b Sample\" and \"Client u Sample\"; no case on either (—)",

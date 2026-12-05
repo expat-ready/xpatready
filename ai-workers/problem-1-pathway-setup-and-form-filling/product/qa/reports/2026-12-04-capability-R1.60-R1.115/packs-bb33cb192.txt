@@ -1,0 +1,10 @@
+check_r160_deposit_prepare run1: 52 passed, 0 failed
+check_r160_deposit_send run1: 50 passed, 0 failed
+check_r160_deposit_catch_up run1: 56 passed, 0 failed
+check_fo7s3r_trust_request_list_browser run1: 20/20 passed
+check_pf115_registry run1: 26 passed, 0 failed
+check_r160_deposit_prepare run2: 52 passed, 0 failed
+check_r160_deposit_send run2: 50 passed, 0 failed
+check_r160_deposit_catch_up run2: 56 passed, 0 failed
+check_fo7s3r_trust_request_list_browser run2: 20/20 passed
+check_pf115_registry run2: 26 passed, 0 failed
