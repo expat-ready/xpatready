@@ -145,6 +145,13 @@ try {
     guardRefusal?.status === 401 && guardRefusal.code === "EMAIL_DOMAIN_NOT_APPROVED" && seen.includes("EMAIL_DOMAIN_NOT_APPROVED") && reservedPool === "refused" && seen.includes("reserved:EMAIL_DOMAIN_NOT_APPROVED") && poolOk === DANA, { guardRefusal, seen, reservedPool, poolOk });
   const back = await signIn(DANA);
   ok("PF-117 pass (SA-12-28): with expatready.com approved again the same person signs in at once (read at each sign-in)", back.status === 200, back.body);
+  // Breaker r1 m4: a domains setting that cannot be read refuses the sign-in in words with its REFUSED line, never lets it in.
+  // The setting's rows are taken out of this check's own copy (its append-only trigger set aside here only), then put back.
+  sql(`alter table plat_setting_version disable trigger user; create table pf117b_keep as select * from plat_setting_version where key = 'staff.approved_email_domains'; delete from plat_setting_version where key = 'staff.approved_email_domains'`);
+  const unreadable = await signIn(DANA);
+  sql(`insert into plat_setting_version select * from pf117b_keep; drop table pf117b_keep; alter table plat_setting_version enable trigger user`);
+  ok("PF-117 fail (breaker r1 m4): an unreadable approved-domains setting refuses the sign-in (401 DOMAINS_UNREADABLE) with exactly one REFUSED line; readable again, it signs in",
+    unreadable.status === 401 && unreadable.body.code === "DOMAINS_UNREADABLE" && !unreadable.body.token && refusedLines(DANA, "DOMAINS_UNREADABLE") === 1 && (await signIn(DANA)).status === 200, unreadable.body);
 
   // ------------------------------------------- deactivation: the factors, one transaction, the support session (SA-7-22)
   credential(GONE); credential(DANA);
@@ -225,6 +232,31 @@ try {
     moved.status === 200 && moved.body.moved?.map((f) => f.firmId).join() === F3 && moved.body.left?.map((f) => f.firmId).join() === F2
     && sql(`select staff_id from platform_firm_account_manager where firm_id = '${F3}'`) === OWNER2 && trail(F3, "platform.firm.account_manager_reassigned") === 1
     && sql(`select detail->>'accountManager_after' from audit_event where firm_id = '${F3}' and action = 'platform.firm.account_manager_reassigned'`) === OWNER2 && sql(`select detail->>'accountManager_before' from audit_event where firm_id = '${F3}' and action = 'platform.firm.account_manager_reassigned'`) === ADMIN, moved.body);
+
+  o = await tokenOf(OWNER);
+  const toSelf = await call(base, "POST", `/api/system/staff/${OWNER2}/handover`, { token: o, body: { to: OWNER2 } });
+  ok("PF-117 fail (SA-2-26): a handover from an active account manager to themself is refused (422 ACCOUNT_MANAGER_NOT_ELIGIBLE); nothing moved, no line",
+    toSelf.status === 422 && toSelf.body.code === "ACCOUNT_MANAGER_NOT_ELIGIBLE" && sql(`select staff_id from platform_firm_account_manager where firm_id = '${F3}'`) === OWNER2 && trail(F3, "platform.firm.account_manager_reassigned") === 1, toSelf.body);
+
+  // Breaker r1 m1, r2 m2: the caller is read again under the staff lock: signed out, or their roles changed, while the change
+  // waited → refused, nothing saved. The lock is held here while the caller's row changes, then let go.
+  const raced = async (change: () => string) => {
+    const t = await tokenOf(OWNER);
+    let pending: Promise<Res> | undefined;
+    await owner.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe(`select pg_advisory_xact_lock(hashtext('plat_system_staff_access'))`);
+      pending = call(base, "PUT", `/api/system/firms/${F2}/account-manager`, { token: t, body: { staffId: OWNER } });
+      await new Promise((r) => setTimeout(r, 700));
+      await tx.$executeRawUnsafe(change());
+    }, { timeout: 10_000 });
+    return pending!;
+  };
+  const signedOut = await raced(() => `update plat_system_staff set sessions_ended_at = to_timestamp(${clock.now() / 1000}) where id = '${OWNER}'`);
+  const rolesMoved = await raced(() => `insert into plat_system_role_grant (id, staff_id, role_code) values (gen_random_uuid(), '${OWNER}', 'platform-content-publisher')`);
+  sql(`update plat_system_role_grant set ended_at = now() where staff_id = '${OWNER}' and role_code = 'platform-content-publisher' and ended_at is null`);
+  ok("PF-117 fail (breaker r1 m1, r2 m2): a caller signed out (401 SESSION_REVOKED) or whose roles changed (409 ROLES_CHANGED) while the change waited for the lock is refused; nothing saved",
+    signedOut.status === 401 && signedOut.body.code === "SESSION_REVOKED" && rolesMoved.status === 409 && rolesMoved.body.code === "ROLES_CHANGED"
+    && sql(`select staff_id from platform_firm_account_manager where firm_id = '${F2}'`) === ADMIN, [signedOut.status, signedOut.body.code, rolesMoved.status, rolesMoved.body.code]);
 
   // -------------------------------------------- "account manager inactive": our staff only; alerts (SA-7-30, SA-2-26)
   o = await tokenOf(OWNER);

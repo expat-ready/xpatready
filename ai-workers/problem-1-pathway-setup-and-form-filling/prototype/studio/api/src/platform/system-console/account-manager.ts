@@ -78,9 +78,11 @@ export class AccountManagers {
     try {
       return await asBypass(use, () => this.d.db.$transaction(async (tx) => {
         await tx.$executeRaw`select pg_advisory_xact_lock(hashtext('plat_system_staff_access'))`;
-        // Breaker r1 m1: the caller again, under the lock (as staff.ts): deactivated or signed out meanwhile → refused.
-        const me = await tx.platSystemStaff.findUnique({ where: { id: c.staffId }, select: { status: true, sessionsEndedAt: true } });
+        // Breaker r1 m1, r2 m2: the caller again, under the lock (as staff.ts): deactivated or signed out meanwhile → refused;
+        // their roles changed meanwhile → 409 ROLES_CHANGED, nothing saved.
+        const me = await tx.platSystemStaff.findUnique({ where: { id: c.staffId }, select: { status: true, sessionsEndedAt: true, grants: { where: { endedAt: null }, select: { roleCode: true } } } });
         if (me?.status !== "ACTIVE" || (me.sessionsEndedAt && c.authTime * 1000 <= me.sessionsEndedAt.getTime())) unauthorized("Your session ended before this change was made. Sign in again.", "SESSION_REVOKED");
+        if (me.grants.map((g) => g.roleCode).sort().join() !== [...c.roles].sort().join()) problem(409, "Your roles changed", "Your roles changed while this was being sent. Nothing was saved; try again.", { code: "ROLES_CHANGED" });
         const done = await fn(tx);
         await this.d.identity.audit({ ...line, target: { ...line.target, ...done.target }, outcome: "ALLOWED", code: null }, tx);
         return done.result;
