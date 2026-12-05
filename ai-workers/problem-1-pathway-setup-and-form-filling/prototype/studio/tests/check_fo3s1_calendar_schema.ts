@@ -210,7 +210,7 @@ try {
   ok("FO-3s1 DW6 pass: the rollback names its own folder as found on disk (a re-stamp that leaves the old name fails here)", existsSync(RB) && readFileSync(RB, "utf8").includes(`'${OWN}'`));
   sql(`create table if not exists "_prisma_migrations" (migration_name text); insert into "_prisma_migrations" (migration_name) values ('${OWN}')`);
   const rolled = psqlFile(RB, true);
-  const left = sql(`select (select count(*) from pg_class where relname like 'fo_calendar%' and relkind = 'r') + (select count(*) from pg_proc where proname like 'fo_calendar%') + (select count(*) from pg_type where typname like 'FoCalendar%')`);
+  const left = sql(`select (select count(*) from pg_class where relname like 'fo_calendar%' and relkind = 'r') + (select count(*) from pg_proc where proname in ('fo_booking_calendar_id_ok', 'fo_booking_calendar_ids_ok')) + (select count(*) from pg_type where typname like 'FoCalendar%')`);
   ok("FO-3s1 DW6 pass: the rollback runs in one transaction, drops both tables, both functions and the three types, and clears its own row",
     rolled && left === "0" && sql(`select count(*) from "_prisma_migrations" where migration_name = '${OWN}'`) === "0", { rolled, left });
   ok("FO-3s1 DW6 pass: after the rollback the migration applies again", psqlFile(join(MIG, OWN, "migration.sql")) && sql(`select count(*) from information_schema.tables where table_name like 'fo_calendar%'`) === "2");

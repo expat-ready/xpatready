@@ -269,5 +269,6 @@ jobs:
 EOF
 case_ pass - "qa-pr-opener.yml's shape (workflow_run, main's checkout, App token, branch through env:)" < "$ROOT/.github/workflows/qa-pr-opener.yml"
 case_ pass - "qa-pr-trigger.yml's shape (branch-run, no scope, no secret)" < "$ROOT/.github/workflows/qa-pr-trigger.yml"
+case_ pass - "ready-opener.yml's shape (issue_comment, main's checkout, App token, PR number through env:; P-917)" < "$ROOT/.github/workflows/ready-opener.yml"
 
 finish

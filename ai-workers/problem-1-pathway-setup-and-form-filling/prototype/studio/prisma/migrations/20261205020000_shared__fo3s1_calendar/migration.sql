@@ -85,22 +85,22 @@ ALTER TABLE "fo_calendar_event" ADD CONSTRAINT "fo_calendar_event_firm_id_connec
 
 -- The rules Prisma cannot say. Ids and scopes a provider gives: printable ASCII, no white space, 1-1,024 characters;
 -- lists of at most 100, never NULL, no NULL or repeated item. Byte ranges, so the collation cannot widen them.
-CREATE FUNCTION fo_calendar_id_ok(v text) RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path = pg_catalog AS $$
+CREATE FUNCTION fo_booking_calendar_id_ok(v text) RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path = pg_catalog AS $$
   SELECT v IS NOT NULL AND octet_length(v) BETWEEN 1 AND 1024 AND v ~ '^[!-~]+$' COLLATE "C"
 $$;
-CREATE FUNCTION fo_calendar_ids_ok(vs text[]) RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path = pg_catalog AS $$
+CREATE FUNCTION fo_booking_calendar_ids_ok(vs text[]) RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path = pg_catalog AS $$
   SELECT vs IS NOT NULL AND coalesce(array_ndims(vs), 1) = 1 AND cardinality(vs) <= 100
-    AND (SELECT bool_and(public.fo_calendar_id_ok(x)) AND count(DISTINCT x) = count(*) FROM unnest(vs) AS u(x)) IS NOT FALSE
+    AND (SELECT bool_and(public.fo_booking_calendar_id_ok(x)) AND count(DISTINCT x) = count(*) FROM unnest(vs) AS u(x)) IS NOT FALSE
 $$;
 ALTER TABLE "fo_calendar_connection"
   -- AG-16-18: a SecretBoxPort sealed value (ports/secret-box.ts SealedSecret), never a raw token: the real box's exact
   -- form, sb1.v<n>.<iv 12 bytes>.<tag 16 bytes>.<ciphertext> in base64url (secret-box/aes-gcm.ts), or the test box's
   -- fake1.v<n>.<one part> (fakeSecretBox, tests only; PF-8s's report refuses fake1 in production).
   ADD CONSTRAINT "fo_calendar_connection_token_check" CHECK (("token_credential" ~ '^sb1\.v[1-9][0-9]{0,5}\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]+$' OR "token_credential" ~ '^fake1\.v[1-9][0-9]{0,5}\.[A-Za-z0-9_-]+$') AND length("token_credential") <= 48000),
-  ADD CONSTRAINT "fo_calendar_connection_lists_check" CHECK (fo_calendar_ids_ok("granted_scopes") AND fo_calendar_ids_ok("busy_calendar_ids")),
-  ADD CONSTRAINT "fo_calendar_connection_booking_calendar_check" CHECK ("booking_calendar_id" IS NULL OR fo_calendar_id_ok("booking_calendar_id"));
+  ADD CONSTRAINT "fo_calendar_connection_lists_check" CHECK (fo_booking_calendar_ids_ok("granted_scopes") AND fo_booking_calendar_ids_ok("busy_calendar_ids")),
+  ADD CONSTRAINT "fo_calendar_connection_booking_calendar_check" CHECK ("booking_calendar_id" IS NULL OR fo_booking_calendar_id_ok("booking_calendar_id"));
 ALTER TABLE "fo_calendar_event"
-  ADD CONSTRAINT "fo_calendar_event_external_id_check" CHECK ("external_event_id" IS NULL OR fo_calendar_id_ok("external_event_id")),
+  ADD CONSTRAINT "fo_calendar_event_external_id_check" CHECK ("external_event_id" IS NULL OR fo_booking_calendar_id_ok("external_event_id")),
   -- WRITTEN means the provider gave its id.
   ADD CONSTRAINT "fo_calendar_event_written_check" CHECK ("state" <> 'WRITTEN' OR "external_event_id" IS NOT NULL),
   ADD CONSTRAINT "fo_calendar_event_counts_check" CHECK ("sequence" >= 0 AND "attempts" BETWEEN 0 AND 1000);
