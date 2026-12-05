@@ -58,8 +58,8 @@ const open = (await linesNow()).filter((l) => !l.set && ["not_requested", "reque
 const [lineA, lineB] = open;
 ok("J-66 setup: a Sample case of sample-firm with two open checklist lines", !!caseId && !!lineA && !!lineB, { caseId, open: open.length });
 const emailOf = (actor: string) => sql(`select email from platform_staff where actor_id = '${actor}'`);
-const docOn = (lineId: string) => sql(`select d.id || '|' || f.id || '|' || f.scan_state from case_document d join plat_file f on f.key like '%' || split_part(d.storage_key, '/', -1) where d.checklist_line_id = '${lineId}' and d.current order by d.created_at desc limit 1`).split("|");
-const docRow = (lineId: string) => sql(`select id from case_document where checklist_line_id = '${lineId}' and current order by created_at desc limit 1`);
+const docOn = (lineId: string) => sql(`select d.id || '|' || f.id || '|' || f.scan_state from case_document d join plat_file f on f.key = d.storage_key where d.checklist_line_id = '${lineId}' and d.current order by d.uploaded_at desc limit 1`).split("|");
+const docRow = (lineId: string) => sql(`select id from case_document where checklist_line_id = '${lineId}' and current order by uploaded_at desc limit 1`);
 const scanOf = async (lineId: string, docId: string) => (await linesNow()).find((l) => l.id === lineId)?.documents?.find((d) => d.id === docId);
 const bytes = async (docId: string) => { const r = await call("GET", `/runtime/documents/${docId}/file`, undefined, OFFICER); return { status: r.status, title: typeof r.body === "object" ? (r.body as { title?: string })?.title : undefined }; };
 const until = async (fn: () => Promise<boolean> | boolean, ms: number) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 1000)); } return false; };
@@ -158,7 +158,7 @@ try {
   await shot("w4-reupload");
   ok("J-66 W4 (next capability, R1.64): the held line still offers Upload a file…, and a clean replacement uploads to it as its current file",
     offered === 1 && u4.done && !u4.refused && !!docB2 && docB2 !== docB && cur4.some((d) => d.file_name === againName), { offered, u4, docB2, current: cur4.map((d) => d.file_name) });
-  ok("J-66 W4: the replacement is checked like any file (\"Checking for viruses…\", or already clean)", !!words4?.includes("Checking for viruses…") || sql(`select scan_state from plat_file f join case_document d on f.key like '%' || split_part(d.storage_key, '/', -1) where d.id = '${docB2}'`) === "CLEAN", { words4 });
+  ok("J-66 W4: the replacement is checked like any file (\"Checking for viruses…\", or already clean)", !!words4?.includes("Checking for viruses…") || sql(`select scan_state from plat_file f join case_document d on f.key = d.storage_key where d.id = '${docB2}'`) === "CLEAN", { words4 });
 
   // ------------------------------------------------------------------ W5: the held line at 400 and 1024 px, axe
   for (const width of [400, 1024]) {
