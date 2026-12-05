@@ -106,7 +106,7 @@ export class StaffSessionController {
 
   /** "Stay signed in": the person's own request, so the guard has just reset the idle clock (an idle or too-old session is
    *  refused before this runs). The local stand-in gives a new token for the same session and sign-in time that lasts until
-   *  the session's absolute end (DISABLED: 24 hours, Sample), so the policy, not the sign-in token's hour, ends a working
+   *  the sign-in time plus 24 h 5 min (STAY_TTL_SECONDS, past the longest absolute limit; breaker m2), so the policy, not the sign-in token's hour, ends a working
    *  session; the console swaps its sign-in token for it at once (part 2). Cognito's client refreshes its own token. */
   @Post("stay") @HttpCode(200) @AnySystemStaff("a person's own session") @NoFirmData("their own session")
   stay(@Req() r: R) {

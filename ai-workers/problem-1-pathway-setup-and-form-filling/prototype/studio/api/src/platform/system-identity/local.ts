@@ -9,8 +9,8 @@ import { IdentityRefused, type IdentityPort, type VerifiedIdentity } from "../id
 export const SYSTEM_LOCAL_ISSUER = "expatready-local-standin-system";
 /** A local token lasts one hour (Sample, as the firm stand-in's), as a Cognito access token does. PF-116: the session it
  *  belongs to (`sid`) lasts as long as staff.auto_logout allows; "Stay signed in" (POST /api/system/session/stay) gives a
- *  token for the same session, with the same sign-in time, that runs to the session's absolute end (ttlSeconds), so the
- *  policy, not the token, ends a working session. */
+ *  token for the same session, with the same sign-in time, that runs to the sign-in time plus 24 h 5 min (STAY_TTL_SECONDS,
+ *  ttlSeconds; past any absolute limit the policy allows, breaker m2), so the policy, not the token, ends a working session. */
 export const SYSTEM_LOCAL_TTL_SECONDS = 3600;
 
 const b64 = (b: Buffer | string) => Buffer.from(b).toString("base64url");

@@ -258,7 +258,9 @@ try {
 
   // ------------------------------------------------------------------------------ the migration and its rollback
   const prior = all.filter((x) => x < NEW);
-  ok(`PF-116: the migration has its own stamp, after every one before it (newest before: ${prior.at(-1)})`, all.includes(NEW) && all.filter((x) => x.slice(0, 14) === NEW.slice(0, 14)).length === 1 && all.at(-1) === NEW);
+  // Review d2a74e4 I1: a later migration on main must not turn this red, so no "newest" check and the later ones are
+  // applied before the schema diff (as check_pf21d_fo_eraser.ts after CS-W2).
+  ok(`PF-116: the migration has its own stamp, after every one before it (newest before: ${prior.at(-1)})`, all.includes(NEW) && all.filter((x) => x.slice(0, 14) === NEW.slice(0, 14)).length === 1);
   for (const x of prior) psqlFile(EMPTY, join(MIG, x, "migration.sql"));
   sqlOn(EMPTY, `create table if not exists "_prisma_migrations" ("migration_name" text)`);
   const shape = () => sqlOn(EMPTY, `select count(*) from pg_class c where c.relname = 'plat_system_session' and c.relrowsecurity and c.relforcerowsecurity`)
@@ -275,6 +277,7 @@ try {
   const bad = (q: string) => { try { return `ran: ${sql(q)}`; } catch (e) { return /plat_system_session_ended_whole/.test(String((e as { stderr?: unknown }).stderr ?? e)); } };
   const noCode = bad(`update plat_system_session set ended_at = now() where staff_id = '${s0}'`), wrongCode = bad(`update plat_system_session set ended_at = now(), ended_code = 'NOPE' where staff_id = '${s0}'`);
   ok("PF-116 fail: the database refuses a session's end without its code, and an unknown code", noCode === true && wrongCode === true, { noCode, wrongCode });
+  for (const x of all.filter((y) => y > NEW)) psqlFile(EMPTY, join(MIG, x, "migration.sql"));
   sqlOn(EMPTY, `drop table "_prisma_migrations"`);
   mkdirSync(WORK, { recursive: true });
   const cfg = join(WORK, "prisma.config.ts");

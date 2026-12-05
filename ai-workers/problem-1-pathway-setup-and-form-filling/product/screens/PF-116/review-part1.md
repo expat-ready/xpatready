@@ -113,3 +113,90 @@ Diff only: `git diff 7dcdcff0c6..d7237cccf4` (REVIEW.md §6; a push after Approv
 **Runs.** `check_pf116_staff_timeout.ts` on the head: 34 passed, 0 failed. This includes "the migration has its own stamp, after every one before it (newest before: 20261204190000_audit__aud1c_chain_check)", migrate, roll back and migrate again, and an empty `prisma migrate diff`. The builder reports the other suites green on this head; I did not re-run them.
 
 Reviewer: Approve d7237cccf4fe6b3f665d294a92e7801b908df9fb
+
+## Round on d2a74e4 (5 Dec, merge of #4933 897be0a, whole PF-116 part 1 against main)
+
+Reviewed: `d2a74e467b8437c2c00f94eebfe3babf069b0ea4`, round 1 of at most 2 (P-916). This is a whole review of PF-116 part 1 (`git diff 897be0a79d HEAD`, the studio files) against main `1921de5949`. #4933's files are out of scope except where they meet PF-116. This is a risky PR (sign-in and session, a migration: REVIEW.md §5).
+
+**1 Important, 1 Nit, 0 Pre-existing**
+
+### Important
+**I1. The test fails as soon as any later migration lands on main.** Bug class: brittle ordering assertion. File: `tests/check_pf116_staff_timeout.ts:261`, with `:262` and `:278-283`.
+* **What breaks.** `all.at(-1) === NEW` requires PF-116's migration to be the newest one in the folder. It is the newest only today. After this merges, the next PR that adds a migration (any stamp after `20261205090000`) turns `check_pf116_staff_timeout.ts` red on its own CI and on main's nightly full set.
+* **The same cause breaks a second check.** The scratch database `EMPTY` gets only `prior` plus `NEW` (`:262`, `:267`). So once a later migration changes the schema, `prisma migrate diff ... --exit-code` against the full schema (`:283`) is no longer empty and fails too.
+* **Known bug class.** The house already fixed it once: `check_pf21d_fo_eraser.ts:290` dropped the same `.at(-1) === NEW` after the CS-W2 review ("`.at(-1) === NEW` failed every later migration").
+* **Proof.** In a scratch worktree at this head I added a harmless later migration, `20261206000000_shared__zz_later/migration.sql` (`SELECT 1;`). The result was `33 passed, 1 failed`: `FAIL PF-116: the migration has its own stamp, after every one before it`. A later migration that changes the schema would also fail `:283`.
+* **Fix.**
+  1. Keep the unique-stamp test and drop `&& all.at(-1) === NEW`, as pf21d does.
+  2. Before the `migrate diff`, apply `all.filter((x) => x > NEW)` to `EMPTY` (after the second apply at `:271`), so the diff compares the whole folder with the schema.
+  3. Write it test-first: the dummy later migration above must pass after the fix.
+
+### Nit
+**N1. Two comments still give the token's old lifetime.** Bug class: stale comment. Files: `system-identity/local.ts:12` and `session-policy.ts:109`. Both say the stay token "runs to the session's absolute end". Since breaker m2 (`session-policy.ts:93`, `:115-116`) it runs to the sign-in time plus 1,445 minutes, whatever the policy is. Fix: change both comments to "to 5 minutes past the longest absolute end the policy allows (24 h 5 min after the sign-in)".
+
+### (1) Does part 1 still fit main as it is now? Yes, apart from I1
+* **Main has not touched PF-116's code.**
+  * `git diff d7237cccf4 HEAD` over `system-identity/`, `platform-settings/service.ts`, `identity/port.ts` and `platform-system.prisma` is empty, so main changed nothing there since the last approval.
+  * `git diff HEAD origin/main` over the same paths shows only PF-116's own lines, the other way round.
+* **PF-115 security settings (main).**
+  * `PLATFORM_SETTINGS["staff.auto_logout"]` keeps its schema: idle 5-240, absolute 60-1440, idle < absolute. The stay token's fixed 1,445 minutes still covers the largest absolute limit allowed.
+  * Both write paths, PUT `change` and POST `revert`, go through `ruleOf` (`service.ts:123`, `:150`). No other writer of `plat_setting_version` exists in `api/src`.
+  * Main's new `check_pf115_security_contract.ts` reads only the zod schema, which PF-116 does not change.
+* **Sign-in and "Confirm it's you" (main).**
+  * No new route under `api/system/session` clashes with `StaffSessionController`. The only other route there is `session/local`, the sign-in door, which the guard skips (`guard.ts:108`).
+  * A step-up by signing in again creates a new session row with a new `sid`, as concept §8 M3 expects.
+* **Other session and guard changes (main).** PF-4bs's Cognito callback (`identity/session/*`) is firm-plane. The system guard is still the only caller of `SystemIdentity.authenticate` (`guard.ts:111`). The plane wall still keeps system tokens out of every other path.
+* **Migration order.**
+  * Main's newest migration is `20261205060000_cases__csw3_reset_other_firms`; PF-116's `20261205090000` sorts after it, and no other folder shares its 14 digits.
+  * #4933's `20261204090000_shared__pf114_banner` comes before it.
+  * The migration is additive. It has RLS forced (`plat_system_no_firm`), DELETE and TRUNCATE revoked, an FK with RESTRICT, and a rollback in one transaction.
+* **Wired in the real app.**
+  * Isolated copy `rev116` on :4481 (stopped afterwards): `GET /api/system/session` → 401, `POST /api/system/session/stay` → 401, an unknown `/api/system/nosuch` → 404. So the feature's controller and guard hook are loaded by `registerFeatures`, in the same root module as `SystemGuard`, and the `@Optional` injection resolves.
+  * The copy runs with the stand-in off, so a signed-in walk was not possible there. The test covers that walk.
+
+### (2) Is the session-timeout logic correct and safe? Yes (no finding)
+* **The idle and 12-hour limits are enforced by the server.**
+  * The limits use strict `>` on the server clock (`session-policy.ts:76`). The 12-hour limit is checked before idle.
+  * Ending a session is `updateMany … endedAt: null`, so the first writer wins and a later policy never revives it.
+  * The idle-clock bump only moves forward and skips ended rows (`:86`).
+  * The remaining race is a request that passes the check a few milliseconds before a parallel request ends the session. That request is still served, but nothing is revived. I accept it.
+* **Fail-closed.**
+  * A policy that cannot be read (bad value, database error) falls back to go-live 60/720 `ENFORCED` and is logged.
+  * A failed read or upsert of the session row is a 500, so the request is refused.
+  * Production forces `ENFORCED` whatever is stored.
+  * The only fail-open path is an app built without the feature file, as accepted in round 1 (decision 2). The real app loads it (above).
+* **Tokens.**
+  * `sid` must be a strict UUID, and a row owned by another staff member is `SESSION_UNKNOWN`.
+  * The stay token keeps `auth_time`, so it never satisfies a step-up.
+  * `sessionsEndedAt` (revocation) is checked before the session check.
+  * A forged `x-xr-background` header only stops the caller's own idle clock from resetting. On a POST it is ignored.
+* **Audit.** Every refusal (`SESSION_IDLE`, `SESSION_MAX_AGE`, `SESSION_UNKNOWN`) writes one REFUSED line through the guard before the 401. Policy changes keep PF-115's single ALLOWED line with the old and new values and the reason.
+* **Ordering.** The session check runs before the permission and step-up checks. A request later refused with 403 or 422 still counts as the person's activity. That is reasonable: the person did act.
+
+### (3) Does each Done-when line have a test? Yes
+Each part 1 Done-when line has a named pass and fail in `check_pf116_staff_timeout.ts`:
+* idle 59:59 / 60:01: `:142-143`
+* active every 5 minutes, 11:59:59 / 12:00:01: `:157-158`
+* background read vs a person's request: `:168-176`
+* step-up 5:00 / 5:01, version written, audit with the old and new values: `:183-188`
+* Admin and Support 403, audited: `:195`
+* no reason 422: `:199`
+* out of range, and idle ≥ absolute: `:201-203`
+* DISABLED in test vs production, a stored DISABLED ignored, revert refused: `:208-224`
+* firm and client at 61 minutes: `:237-241`
+* migration applies, rolls back, applies again: `:273`
+
+The part 2 lines belong to part 2.
+
+**Runs.** `COPY_PREFIX=rev116 bash product/tools/run-suites.sh --only check_pf116_staff_timeout.ts` on d2a74e4 gave PASS, 34 passed, 0 failed (22 s). The run with the dummy later migration is under I1. I did not repeat the builder's main set.
+
+### Questions (for the Lead, P-582; not blocking)
+Still open from earlier rounds: sign-out and revocation leave the session row open (n4, challenge m5: needs a backlog row); on Cognito, the idle clock starts when the session is first seen (breaker m3); three more database round trips per `/api/system` call.
+
+### Journey test (journey-test skill, reviewer role)
+**Not scored (N/A).** Part 1 has no screen, as in round 1. The API journeys (sign in, work, idle out, stay, the Owner changes the policy, the production refusal) are covered by the suite above. The scored journey is part 2's.
+
+### Verdict
+To fix before Approve: I1 (test-first, as above). N1 is optional.
+
+Reviewer: Changes d2a74e467b8437c2c00f94eebfe3babf069b0ea4
