@@ -45,3 +45,11 @@ Question for the tech lead: the client copy now has no path to a real Word-to-PD
 Reviewer: Approve eb30e0b0a9ec03f2b1c967692e03adcb1f31271c
 
 Commits after eb30e0b0a9 are records only (this file, review-r6/r7, the PR body).
+
+## Second merge (fast refused the stamp on 0397ae9518: main's newest became 20261205161700)
+origin/main (2bde24aac7) merged in, clean. The migration was re-stamped to 20261205174000_shared__as2c_assessment_share (migration-slots PASS); the SQL is unchanged. On 4f0bc5974a: as2c 39/39, pffp 41/41, fo15b 40/0, pf11 71/0, pf21d 84/0, features_registry 27/0, j_107 23/23 on a fresh isolated copy (`runtime_as2ce` :4485); additive 59/0, utc-day ok, port contracts 0. Diff-only review of the merge (review-r8-merge2.md): Approve, 0 Important; its Nit (a PR-body line) is fixed in the records commit.
+
+### Gate line (post as is; replaces the earlier ones)
+Reviewer: Approve 4f0bc5974afa39d4e767028033392100cce85da6
+
+Commits after 4f0bc5974a are records only.
