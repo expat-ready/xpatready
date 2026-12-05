@@ -66,7 +66,7 @@ function PanelBody({ personId, prospectId, name }: { personId: string; prospectI
                   onReview={can(me, ASSESS_KEY.review) ? (e) => open(e, { kind: "review", run: r }) : undefined} />)}
         {runs.length ? <HistoryList runs={runs} who={who} more={history.hasNextPage ? () => history.fetchNextPage() : undefined} loadingMore={history.isFetchingNextPage} /> : null}
       </div>
-      {mayRun && sheet?.kind === "run" ? <RunSheet personId={personId} prospectId={prospectId} name={name} open={sheet?.kind === "run"} opening={sheet?.kind === "run" ? sheet.opening : {}} ranBefore={ranBefore}
+      {mayRun && sheet?.kind === "run" ? <RunSheet personId={personId} prospectId={prospectId} name={name} opening={sheet.opening} ranBefore={ranBefore}
         onOpenChange={(o) => { if (!o) setSheet(null); }} returnFocus={back} /> : null}
       {sheet && sheet.kind !== "run" ? <ActionSheet personId={personId} kind={sheet.kind} run={sheet.run} onClose={() => setSheet(null)} returnFocus={back} /> : null}
     </section>

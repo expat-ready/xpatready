@@ -20,3 +20,9 @@ Each finding once: fixed (with its test) or a reason. Commit: the one after 8997
 * **Minor "run before" from loaded pages:** fixed: read from `current` (every program's current run).
 * **Minor "Show older" focus drop on the last page:** not fixed: the button leaves when nothing older remains; focus falls to the page. Recommend a follow-up minor-bugs line (one per area per day), not this PR.
 * **Minor "maybe" note says Answered:** fixed by M3 (the value is shown "(as stored)", so "Answered." is true).
+
+## Round 2 (review-r2.md on f104e65a24, verdict Block: one new Important)
+* **I1 (a number box holding "7e", once emptied, stays refused):** fixed: Run reads each number box's `validity.badInput` itself (never only the flag onChange set), and an `onInput` lifts the flag; test "review r2 I1": "7e", emptied with the keyboard, Run goes and the emptied answer is cleared.
+* **Nit 1 (no test for focus to Reason after the server's 400; `ranBefore` from `current`):** `ranBefore` is proved by J7 (the Reason field shows before Run, read from `current`); the focus path runs only when the server knows of a run the screen does not (a run from another window after the sheet opened), which this check does not stage; left as is, said here.
+* **Nit 2 (leftover `open` prop):** fixed: RunSheet has no `open` prop; the panel passes `sheet.opening`.
+* After round 2 the next review is a fresh reviewer's whole-head review (REVIEW.md §6), posted as `Fresh reviewer: <verdict> <head>`.

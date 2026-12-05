@@ -196,13 +196,20 @@ try {
   await sheet(r).locator("[data-fact-error]").waitFor({ timeout: 5_000 });
   ok("FO-15s nit 1 fail: \"7e\" in a number field is refused at that field (focused), nothing run and the stored answer kept",
     runs(P1.pid) === before && stored(numKey) === "1" && (await numBox.evaluate((e) => e === document.activeElement)) && (await numBox.getAttribute("aria-invalid")) === "true");
+  // Review r2 I1: emptying that box with the keyboard lifts the refusal (React sends no change for "7e" → ""): Run goes.
+  await numBox.press("ControlOrMeta+a"); await numBox.press("Backspace");
+  await runButton(r).click(); await sheet(r).waitFor({ state: "detached", timeout: 30_000 });
+  ok("FO-15s review r2 I1: \"7e\" then emptied with the keyboard → Run goes (no error left), the emptied answer is cleared", runs(P1.pid) === before + 1 && stored(numKey) === "0", { runs: runs(P1.pid) - before, stored: stored(numKey) });
+  await panel(r).getByRole("button", { name: "Assess", exact: true }).click(); await sheet(r).waitFor();
+  await program(r, "Ontario").check(); await sheet(r).locator("[data-facts-role=principal]").waitFor({ timeout: 15_000 });
+  await sheet(r).locator("[data-assess-reason]").fill("Sample: checking the cleared answer");
   await numBox.fill(String(ON.profiles.eligible[0].known[numKey]));
   await answer(sheet(r), "principal", onKey, "");
   ok("FO-15s nit 3: the field's note says what Run will do with what was typed", (await sheet(r).locator(`[data-fact="${onKey}"]`).innerText()).includes("Cleared when you run"));
   await runButton(r).click(); await sheet(r).waitFor({ state: "detached", timeout: 30_000 });
   await card(r, "Ontario").locator(`[data-missing-link="${onKey}"]`).waitFor({ timeout: 15_000 });
   ok("FO-15s M2 pass: an answered fact emptied and run again is removed from the person, and the card names it with its Answer link",
-    stored(onKey) === "0" && runs(P1.pid) === before + 1 && (await card(r, "Ontario").locator("[data-outcome]").getAttribute("data-outcome")) === "POSSIBLY_ELIGIBLE", { stored: stored(onKey) });
+    stored(onKey) === "0" && stored(numKey) === "1" && runs(P1.pid) === before + 2 && (await card(r, "Ontario").locator("[data-outcome]").getAttribute("data-outcome")) === "POSSIBLY_ELIGIBLE", { stored: stored(onKey) });
 
   // ------------------------------------------------------------------------------------- breaker M3: a stored value kept
   const P3 = lead("V"), ynKey = onKey;

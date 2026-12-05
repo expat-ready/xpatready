@@ -25,13 +25,13 @@ function valueOf(f: Fact, text: string): unknown {
 
 export type Opening = { programs?: string[]; focus?: { role: string; key: string } };
 
-export function RunSheet({ personId, prospectId, name, open, opening, onOpenChange, ranBefore, returnFocus }: {
-  personId: string; prospectId?: string; name: string; open: boolean; opening: Opening; onOpenChange: (o: boolean) => void;
+export function RunSheet({ personId, prospectId, name, opening, onOpenChange, ranBefore, returnFocus }: {
+  personId: string; prospectId?: string; name: string; opening: Opening; onOpenChange: (o: boolean) => void;
   /** Programs (combination ids) this person already has a run of: choosing one asks for a reason. */ ranBefore: Set<string>;
   returnFocus: () => HTMLElement | null | undefined;
 }) {
   const qc = useQueryClient(), toast = useToast(), lock = useLock();
-  const list = useQuery({ enabled: open, queryKey: ["fo", "assessment", personId, "assessable"], retry: false, queryFn: async () => Releases.parse(await staffApi(base(personId) + "/assessable")) });
+  const list = useQuery({ queryKey: ["fo", "assessment", personId, "assessable"], retry: false, queryFn: async () => Releases.parse(await staffApi(base(personId) + "/assessable")) });
   // Mounted fresh at each opening (the panel draws it only while open), so every field starts from the server's answers.
   // Until the person ticks a box, the programs are the ones the opener named (a card's "Answer" link).
   const [picked, setPicked] = React.useState<string[] | null>(null);
@@ -59,10 +59,10 @@ export function RunSheet({ personId, prospectId, name, open, opening, onOpenChan
   const val = (f: Fact) => text[keyOf(f)] ?? shown(f);
   React.useEffect(() => {
     // The "Answer" link's field gets focus once its form is drawn.
-    if (!open || focused.current || !opening.focus || loading) return;
+    if (focused.current || !opening.focus || loading) return;
     const el = document.getElementById(factFieldId(opening.focus.role, opening.focus.key));
     if (el) { focused.current = true; el.focus(); }
-  }, [open, loading, fields, opening.focus]);
+  }, [loading, fields, opening.focus]);
   const programOf = (releaseId: string) => list.data?.releases.find((r) => r.release_id === releaseId)?.combination_id ?? "";
   const needsReason = askReason || chosen.some((id) => ranBefore.has(programOf(id)));
 
@@ -90,13 +90,17 @@ export function RunSheet({ personId, prospectId, name, open, opening, onOpenChan
   const submit = (e?: React.FormEvent) => {
     e?.preventDefault();
     if (!chosen.length) { setErrors({ programs: NO_PROGRAM }); return; }
-    const bad = fields.find((f) => badNumber.has(keyOf(f)));
+    // Review r2 I1: the boxes are read at Run (validity.badInput), never only the flag onChange set: "7e" has the value
+    // "" already, so emptying it fires no change and a flag alone would refuse an empty box for ever.
+    const now = new Set(fields.filter((f) => f.value_type === "number" && (document.getElementById(factFieldId(f.role, f.key)) as HTMLInputElement | null)?.validity.badInput).map(keyOf));
+    setBadNumber(now);
+    const bad = fields.find((f) => now.has(keyOf(f)));
     if (bad) { document.getElementById(factFieldId(bad.role, bad.key))?.focus(); return; }
     if (lock.take()) run.mutate();
   };
   const group = (role: Role) => fields.filter((f) => f.role === role);
   return (
-    <Panel open={open} onOpenChange={onOpenChange} title="Assess" description={`${name}. Answers are saved on this person and used by every program.`} returnFocus={returnFocus}
+    <Panel open onOpenChange={onOpenChange} title="Assess" description={`${name}. Answers are saved on this person and used by every program.`} returnFocus={returnFocus}
       footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button><Button busy={run.isPending} onClick={() => submit()} data-assess-run>Run</Button></>}>
       <form noValidate onSubmit={submit} className="flex flex-col gap-5" data-assess-form>
         {errors.general ? <Notice tone="danger" title={errors.general} /> : null}
@@ -143,7 +147,7 @@ function FactField({ f, askedBy, value, typed, bad, onChange }: { f: Fact; asked
   ) : f.value_type === "single_choice" && f.allowed_values?.length ? (
     <Select id={id} value={value} onChange={(e) => onChange(e.target.value)} aria-describedby={note}><option value="">Not answered</option>{f.allowed_values.map((v) => <option key={v} value={v}>{v}</option>)}{value && !f.allowed_values.includes(value) ? <option value={value}>{value} (as stored)</option> : null}</Select>
   ) : (
-    <Input id={id} type={f.value_type === "number" ? "number" : "text"} inputMode={f.value_type === "number" ? "decimal" : undefined} maxLength={500} value={value} onChange={(e) => onChange(e.target.value, e.target.validity.badInput)} aria-invalid={bad || undefined} aria-describedby={note} className="max-w-xs" />
+    <Input id={id} type={f.value_type === "number" ? "number" : "text"} inputMode={f.value_type === "number" ? "decimal" : undefined} maxLength={500} value={value} onChange={(e) => onChange(e.target.value, e.target.validity.badInput)} onInput={(e) => { if (!e.currentTarget.validity.badInput && bad) onChange(e.currentTarget.value, false); }} aria-invalid={bad || undefined} aria-describedby={note} className="max-w-xs" />
   );
   return (
     <div className="flex flex-col gap-1.5" data-fact={f.key}>
