@@ -53,11 +53,11 @@ export function signedCentsOf(typed: string, signed = true): { cents: number } |
 /** The day before `today` (YYYY-MM-DD): the latest statement date, as a check needs a day that has ended. */
 export function dayBefore(today: string): string {
   const [y, m, d] = today.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
+  return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);   // utc-day: calendar arithmetic on the firm's own day (today comes from the server in the firm's zone); UTC only so no local offset shifts it
 }
 /** The last day of the month before `today` (YYYY-MM-DD): the usual statement date. */
 export function lastMonthEnd(today: string): string {
   const [y, m] = today.split("-").map(Number);
   const d = new Date(Date.UTC(y, m - 1, 0));
-  return d.toISOString().slice(0, 10);
+  return d.toISOString().slice(0, 10);   // utc-day: calendar arithmetic on the firm's own day (today comes from the server in the firm's zone); UTC only so no local offset shifts it
 }

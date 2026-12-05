@@ -58,7 +58,8 @@ const tab = async (token: string, width = 1440): Promise<Page> => {
   await ctx.addInitScript((t) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, token);
   return ctx.newPage();
 };
-const serious = async (p: Page) => (await p.waitForTimeout(300), await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations
+const settled = (p: Page) => p.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)).then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))));   // animations ended, two frames painted
+const serious = async (p: Page) => (await settled(p), await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations
   .filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.nodes[0]?.target}`);
 const sideways = (p: Page) => p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
 const focused = (l: Locator) => l.evaluate((el) => el === document.activeElement).catch(() => false);
@@ -108,7 +109,7 @@ try {
   await p.locator("[data-monthly-bank]").fill("189.50");
   const noteShown = (await p.locator("[data-monthly-note]").count()) === 1, diff = await p.locator("[data-monthly-difference]").innerText();
   await p.locator("[data-monthly-save]").click();
-  await p.waitForTimeout(500);
+  await p.locator("[data-monthly-form]", { hasText: "Add a short note about the difference" }).waitFor({ timeout: 30_000 }).catch(() => undefined);   // the words, or the check below fails
   ok("FO-7m B2 fail: 189.50 shows a difference of CAD 20.00 and the note field; Save without a note says \"Add a short note about the difference.\" and saves nothing",
     noteShown && diff === "CAD 20.00" && /Add a short note about the difference/.test(await p.locator("[data-monthly-form]").innerText()) && checks() === 1, diff);
   await p.locator("[data-monthly-note]").fill("Bank fee not yet recorded");
@@ -138,7 +139,7 @@ try {
   await p.locator("[data-monthly-note]").fill("stale words");   // typed while there was a difference
   await p.locator("[data-monthly-bank]").fill("174.50");
   await p.locator("[data-monthly-save]").click();
-  for (let i = 0; i < 60 && checks() < 3; i++) await p.waitForTimeout(500);   // the earlier "Check saved" notice is still shown: wait for the row
+  await p.waitForFunction(() => document.querySelectorAll("[data-monthly-history-row]").length >= 3, null, { timeout: 30_000 }).catch(() => undefined);   // the earlier "Check saved" notice is still shown: wait for the third saved row
   const last = sql(`select coalesce(note, '<none>') || '|' || difference_minor from money_monthly_check where firm_id = '${A}' order by saved_at desc limit 1`);
   ok("FO-7m B7 pass/fail: a note typed while there was a difference is not stored once the difference is CAD 0.00 (saved with no note)",
     checks() === 3 && last === "<none>|0", last);
@@ -175,7 +176,7 @@ try {
 
   // ---------------------------------------------------------------------------------------------- B5: widths
   const wide: string[] = [];
-  for (const w of [375, 1024, 1440]) { await p.setViewportSize({ width: w, height: 900 }); await p.waitForTimeout(200); if (await sideways(p)) wide.push(String(w)); }
+  for (const w of [375, 1024, 1440]) { await p.setViewportSize({ width: w, height: 900 }); await settled(p); if (await sideways(p)) wide.push(String(w)); }
   ok("FO-7m B5 pass: no sideways scroll at 375, 1024 and 1440 px", wide.length === 0, wide);
 } catch (e) {
   failed++; ok("FO-7m browser: the check ran to the end", false, e instanceof Error ? e.message : String(e));
