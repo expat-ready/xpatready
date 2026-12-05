@@ -20,6 +20,8 @@ export type VerifiedIdentity = {
   authTime: number;
   /** Whether the second step of sign-in was done (local: the token says so; Cognito: the pool requires it for everyone). */
   secondStep: boolean;
+  /** PF-116: our own staff's session row (the local stand-in's `sid`); absent elsewhere (Cognito: found by sign-in time). */
+  sessionId?: string;
 };
 
 /** PF-4br (break m1): the provider's signing keys could not be fetched: the token was not checked, not refused. */
