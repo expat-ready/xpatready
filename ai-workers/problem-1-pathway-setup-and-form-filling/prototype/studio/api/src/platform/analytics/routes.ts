@@ -8,13 +8,15 @@
 //                                      download is audited (who, when, which file): one cross_tenant.access line on the
 //                                      platform's own trail, written by the access interceptor before the file is sent
 //                                      (@ReadsAcrossFirms: the counts span every firm but demo ones; AUD-3c's firm-less kind
-//                                      for our staff), naming the staff member, the route and the file. No line, no file.
+//                                      for our staff), naming the staff member, the route, the scope and the file
+//                                      (`detail.file`, noted by noteFileSent). No line, no file.
 // Who holds system/analytics:view is SA9-X4 (Pending): the Platform Owner only, Sample (Lead 16's ruling on #4500; migration
 // 20261206050000_shared__pf118_analytics_view). No money figure anywhere (SA-9-25).
 import { Controller, Get, Header, Inject, Injectable, Req, StreamableFile } from "@nestjs/common";
 import { Db } from "../../core.ts";
 import { csvRow } from "../audit/csv.ts";
 import { NoFirmData, ReadsAcrossFirms } from "../audit/access/declare.ts";
+import { noteFileSent } from "../audit/access/tracker.ts";
 import { problem } from "../identity/keys.ts";
 import { SystemKeys } from "../system-identity/keys.ts";
 import { METRICS, NIGHTLY_CRON, BUSINESS_ZONE } from "./nightly.ts";
@@ -37,6 +39,16 @@ export type Analytics = {
   runsAt: { cron: string; zone: string };
 };
 
+/** The CSV's plain names, the page's words (business-page.tsx GROUPS; review N1). */
+export const LABELS: Record<string, string> = {
+  "firms.trial": "Firms on Trial", "firms.active": "Active firms", "firms.payment_hold": "Firms on Payment hold", "firms.security_lock": "Firms in Security lock",
+  "firms.new": "New firms", "firms.cancelled": "Cancelled firms", "trials.ended": "Trials that ended", "trials.converted": "Trials converted to paid",
+  "users.monthly_active": "Monthly active users", "module.assessments_run": "Assessments run", "module.prospects_created": "Prospects created (engaged only)",
+  "module.cases_opened": "Cases opened", "module.documents_uploaded": "Documents uploaded", "module.automatic_messages_sent": "Automatic messages sent",
+};
+/** Converted ÷ ended as a whole per cent, as the page shows it; never stored (SA-9-5a). */
+export const shareText = (converted: number | null | undefined, ended: number | null | undefined) =>
+  ended == null || converted == null ? "" : ended === 0 ? "No trials ended" : `${Math.round((converted / ended) * 100)} %`;
 type Row = { day: Date; metric: string; value: number; asOf: Date };
 const dayText = (d: Date) => d.toISOString().slice(0, 10);   // utc-day: a @db.Date arrives as UTC midnight; its ISO date is the stored day
 
@@ -68,7 +80,13 @@ export class BusinessNumbers {
     const a = await this.read();
     if (!a.day || !a.asOf) problem(409, "No numbers yet", "There is nothing to download yet: the first nightly count has not run. It runs every night at 03:17 Toronto time.", { code: "NO_NUMBERS_YET" });
     const out = [`\uFEFF${csvRow(["Business numbers as of (UTC)", a.asOf])}`, csvRow(["Section", "Number", `This month (${a.month})`, `Last month (${a.lastMonth?.month ?? "none"})`])];
-    for (const n of a.numbers) out.push(csvRow(["Business", n.metric, n.thisMonth, n.lastMonth]));
+    for (const n of a.numbers) {
+      out.push(csvRow(["Business", LABELS[n.metric] ?? n.metric, n.thisMonth, n.lastMonth]));
+      if (n.metric === "trials.converted") {
+        const ended = a.numbers.find((x) => x.metric === "trials.ended");
+        out.push(csvRow(["Business", "Share of trials converted", shareText(n.thisMonth, ended?.thisMonth), shareText(n.lastMonth, ended?.lastMonth)]));
+      }
+    }
     out.push(csvRow(["Section", "Feature", "Firms that used it in the last 30 days", ""]));
     for (const u of a.usage) out.push(csvRow(["Usage", u.feature, u.firms, ""]));
     return { name: csvName(a.day!), csv: Buffer.from(out.join(""), "utf8") };
@@ -87,6 +105,7 @@ export class BusinessNumbersController {
   async export(@Req() req: { method?: string }) {
     if (req.method === "HEAD") problem(405, "Download the file", "The file is made only for a download (GET): a HEAD request would log a download nobody received.", { code: "EXPORT_HEAD_REFUSED" });
     const made = await this.numbers.csv();
+    noteFileSent(made.name);   // SA-9-17 "which file": the interceptor's line names it
     return new StreamableFile(made.csv, { type: "text/csv; charset=utf-8", disposition: `attachment; filename="${made.name}"`, length: made.csv.length });
   }
 }

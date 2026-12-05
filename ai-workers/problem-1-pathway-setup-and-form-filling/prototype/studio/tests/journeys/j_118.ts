@@ -8,7 +8,7 @@
 //       month and last month with "Numbers as of", the same as the snapshot underneath;
 //   W3  the Usage tab shows the plain ranked table;
 //   W4  Download CSV saves the file (counts only) and says it is recorded; underneath, exactly one audit line (who: the
-//       Owner's own word, when, which file: the route and scope) on the platform's trail;
+//       Owner's own word, when, which file: its name in detail.file) on the platform's trail;
 //   W5  a non-holder (Admin, Support, Billing operations: SA9-X4 Sample, Owner only) signs in on the card: no Analytics
 //       link, the no-key words by URL, and the API's 403 in words; no audit line;
 //   W6  a person: reload keeps the tab, Back returns, keyboard only (Tab, arrows, Enter), 1024 and 1440 px, axe-core clean;
@@ -112,11 +112,11 @@ try {
   const [download] = await Promise.all([p.waitForEvent("download", { timeout: 15_000 }), p.getByRole("button", { name: "Download CSV" }).click()]);
   const file = await download.path().then((f) => (f ? readFileSync(f, "utf8") : ""));
   const said = await p.locator('[data-biz-said="ok"]').innerText({ timeout: 10_000 }).catch(() => "");
-  const line = sql(`select actor || '|' || actor_type || '|' || (detail->>'scope') || '|' || to_char(at, 'YYYY-MM-DD') from audit_event where action = 'cross_tenant.access' and firm_id is null and detail->>'route' = '/api/system/analytics/export' order by at desc limit 1`);
+  const line = sql(`select actor || '|' || actor_type || '|' || (detail->>'scope') || '|' || (detail->>'file') || '|' || to_char(at, 'YYYY-MM-DD') from audit_event where action = 'cross_tenant.access' and firm_id is null and detail->>'route' = '/api/system/analytics/export' order by at desc limit 1`);
   ok("J-118 W4 pass (SA-9-17): Download CSV saves the night's file with counts only and says the download is recorded",
-    download.suggestedFilename() === `business-numbers-${THIS}.csv` && file.includes(`Business,firms.active,${200 + 2},${100 + 2}`) && file.includes("Usage,portal,9,") && !/@|\$|mrr|revenue/i.test(file) && /recorded in the audit trail/.test(said), { name: download.suggestedFilename(), said, file: file.slice(0, 200) });
-  ok("J-118 W4 pass (SA-9-17): underneath, exactly one audit line: who (the Owner's own word, our staff), when (today) and which file (the route, the CSV's scope)",
-    auditLines() === n0 + 1 && line.startsWith(`ourstaff:${ownerId}|OUR_STAFF|`) && /Business numbers CSV/.test(line), { line, before: n0, after: auditLines() });
+    download.suggestedFilename() === `business-numbers-${THIS}.csv` && file.includes(`Business,Active firms,${200 + 2},${100 + 2}`) && file.includes("Usage,portal,9,") && !/@|\$|mrr|revenue/i.test(file) && /recorded in the audit trail/.test(said), { name: download.suggestedFilename(), said, file: file.slice(0, 200) });
+  ok("J-118 W4 pass (SA-9-17): underneath, exactly one audit line: who (the Owner's own word, our staff), when, and which file (detail.file: business-numbers-<night>.csv)",
+    auditLines() === n0 + 1 && line.startsWith(`ourstaff:${ownerId}|OUR_STAFF|`) && /Business numbers CSV/.test(line) && line.includes(`|business-numbers-${THIS}.csv|`), { line, before: n0, after: auditLines() });
 
   // W6 a person: reload keeps the tab, Back returns, keyboard, widths, axe
   await p.reload(); await p.locator("[data-biz-usage-row]").first().waitFor({ timeout: 15_000 });

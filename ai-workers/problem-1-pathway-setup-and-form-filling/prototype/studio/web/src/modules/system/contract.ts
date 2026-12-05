@@ -35,7 +35,7 @@ export const HEALTH_WORDS: Record<Health, { word: string; mark: string }> = {
   HELD: { word: "Held", mark: "■" }, ATTENTION: { word: "Needs attention", mark: "▲" }, OK: { word: "OK", mark: "●" }, NOT_LIVE: { word: "Not live", mark: "○" } };
 
 export const COPY = {
-  demoTitle: "A demo firm: left out of every Business number (PF-118, SA-9-23).",
+  demoTitle: "A demo firm: left out of every Business number.",
   signInTitle: "Sign in to ExpatReady · Console",
   signInLead: "For ExpatReady's own staff. Local stand-in sign-in (second step taken) until our staff's sign-in pages are built.",
   standInOff: "Sign-in for ExpatReady staff is not set up on this server.",

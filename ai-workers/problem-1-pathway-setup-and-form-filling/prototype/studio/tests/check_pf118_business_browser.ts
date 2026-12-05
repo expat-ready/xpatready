@@ -5,7 +5,7 @@
 //       and "numbers as of", the numbers the snapshot holds (the trial share worked out on the page), read only from it;
 //   B2  Usage is a plain table of firms per feature in the last 30 days, ranked (most first, then by name);
 //   B3  the CSV downloads (text/csv, its file name naming the night) with counts only, and writes exactly one audit line
-//       (who, when, which file: cross_tenant.access on the platform's trail, our staff's own word, the route and scope);
+//       (who, when, which file: cross_tenant.access on the platform's trail, our staff's own word, the route, the scope and the file's name in detail.file);
 //   B4  a staff member without the key (the Admin) gets 403 on the page's read and on the CSV, no audit line, no menu
 //       link and the no-key words by URL; a firm's token is refused;
 //   B5  the Demo badge shows on our firms list beside a firm marked Demo (SA-2-40), and on no other firm;
@@ -124,12 +124,12 @@ try {
   // ---------------------------------------------------------------------------------------------- B3 the CSV, audited
   const n0 = auditLines();
   const x = await api(tOwner, X);
-  const one = Number(sql(`select count(*) from audit_event where action = 'cross_tenant.access' and firm_id is null and detail->>'route' = '/api/system/analytics/export' and actor = 'ourstaff:${ownerId}' and actor_type = 'OUR_STAFF'`));
+  const one = Number(sql(`select count(*) from audit_event where action = 'cross_tenant.access' and firm_id is null and detail->>'route' = '/api/system/analytics/export' and actor = 'ourstaff:${ownerId}' and actor_type = 'OUR_STAFF' and detail->>'file' = 'business-numbers-${THIS}.csv'`));
   ok("PF-118 B3 pass (SA-9-17): the CSV downloads as text/csv, named for its night, with the numbers and the Usage table as counts only",
-    x.status === 200 && /^text\/csv/.test(x.type) && x.disposition.includes(`business-numbers-${THIS}.csv`) && x.text.includes("Business,firms.active,11,9") && x.text.includes("Usage,billing,7,")
+    x.status === 200 && /^text\/csv/.test(x.type) && x.disposition.includes(`business-numbers-${THIS}.csv`) && x.text.includes("Business,Active firms,11,9") && x.text.includes("Business,Share of trials converted,40 %,75 %") && x.text.includes("Usage,billing,7,")
     && !/@|mrr|revenue|\$/i.test(x.text), { status: x.status, type: x.type, disposition: x.disposition, text: x.text.slice(0, 300) });
-  ok("PF-118 B3 pass (SA-9-17): exactly one audit line for the download (who: the Owner's own word; when; which file: the route and scope), on the platform's trail",
-    auditLines() === n0 + 1 && one >= 1, { before: n0, after: auditLines(), one });
+  ok("PF-118 B3 pass (SA-9-17): exactly one audit line for the download (who: the Owner's own word; when; which file: detail.file names business-numbers-<night>.csv), on the platform's trail",
+    auditLines() === n0 + 1 && one === 1, { before: n0, after: auditLines(), one });
   const n1 = auditLines();
   const [download] = await Promise.all([p.waitForEvent("download", { timeout: 15_000 }), p.locator("[data-biz-download]").click()]);
   const said = await p.locator('[data-biz-said="ok"]').innerText({ timeout: 10_000 }).catch(() => "");
