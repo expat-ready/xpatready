@@ -25,6 +25,8 @@ export function ExportDialog({ mode, onMode, scope }: { mode: DialogMode | null;
   // A new opening starts clean.
   React.useEffect(() => { if (mode === "ask" || mode === "unavailable") { setReason(""); setFieldError(null); setNotice(null); send.reset(); } }, [mode]);   // eslint-disable-line react-hooks/exhaustive-deps -- on each opening only
   const close = () => onMode(null);
+  const shown = React.useRef(false);
+  React.useEffect(() => { shown.current = mode !== null; }, [mode]);
   const submit = (e?: React.FormEvent) => {
     e?.preventDefault();
     if (send.isPending) return;
@@ -32,8 +34,9 @@ export function ExportDialog({ mode, onMode, scope }: { mode: DialogMode | null;
     setNotice(null); setFieldError(missing);
     if (missing) return;
     send.mutate(reason.trim(), {
-      onSuccess: () => onMode("sent"),
+      onSuccess: () => { if (shown.current) onMode("sent"); },   // break m1: closed while sending → it stays closed; the line says the rest
       onError: (err) => {
+        if (!shown.current) return;
         if (!(err instanceof StaffApiError)) { setNotice("Could not send. Please try again."); return; }
         const r = refusalOf(err.status, err.problem);
         if (r.to === "unavailable") { setSaid({ title: err.problem.title ?? null, detail: err.problem.detail ?? null }); onMode("unavailable"); }

@@ -18,6 +18,9 @@
 //   T6  real, end to end (the gate open on main): the Owner asks with a reason, the line says "Preparing export…", polling
 //       turns it into "Download (expires …)", the click saves the real file (its name and JSON), one audit line each;
 //       fail: before asking, the person's export list is empty and no file is offered;
+//   T7  break round 1: M1 a QUEUED export crossing 30 min while the page is open turns into "Export failed" (fail: before
+//       the limit it is still Preparing); m1 Cancel while Send is waiting keeps the dialog closed when the answer comes
+//       (fail: without Cancel it opens on Preparing); m3 a 401 on Download ends the session (fail: a 500 does not);
 //   T5  keyboard only (Enter opens, arrows move, Enter picks, Esc closes, focus back on "More"), axe-core (WCAG 2.2 A/AA)
 //       0 serious with the menu, the dialog and the line, 375/1024/1440 px with no sideways scroll; no page error.
 // Sample firms only. US$0, no model call; live AI off. Run from prototype/:
@@ -84,6 +87,7 @@ try {
       ${state === "READY" ? "now() + interval '7 days'" : state === "EXPIRED" ? "now() - interval '1 day'" : "null"}, ${state === "FAILED" ? "'(build)'" : "null"}, now() - interval '${ageMin} minutes', ${done ? "now()" : "null"})`);
     return id;
   };
+  const Lx = await newLead("Xan");
   const L1 = await newLead("Mira"), Lq = await newLead("Quin"), Ls = await newLead("Sten"), Lr = await newLead("Rey"), Lf = await newLead("Fay"), Le = await newLead("Eli"), Lo = await newLead("Oto");
   seed(Lq.person, R.id, "QUEUED", 1); seed(Ls.person, R.id, "QUEUED", 31); seed(Lr.person, R.id, "READY", 5); seed(Lf.person, R.id, "FAILED", 5); seed(Le.person, R.id, "EXPIRED", 60 * 24 * 8);
   seed(Lo.person, T.id, "READY", 5);   // another user's export: never shown to R
@@ -251,6 +255,60 @@ try {
     ok("T6 pass (real): Download saves the real file (its own name, JSON) and the audit trail has asked, ready and downloaded", !!dl && /\.json$/.test(dl.suggestedFilename()) && json !== null && /requested/.test(lines) && /ready/.test(lines) && /downloaded/.test(lines), { name: dl?.suggestedFilename(), lines });
     ok("T6: no page error", errors.length === 0, errors.slice(0, 3));
     await ctx.close();
+  }
+
+  // ---- T7: break round 1 --------------------------------------------------------------------------------------------
+  {
+    const { p, ctx, errors } = await page(1440, tR);
+    seed(Lx.person, R.id, "QUEUED", 30 - 12 / 60);   // 12 s before the API's STALE_MS (who, whom and when never change: the row is made that old)
+    await openLead(p, Lx.id);
+    await more(p).waitFor({ timeout: 15_000 });
+    await line(p).filter({ hasText: "Preparing export…" }).waitFor({ timeout: 5_000 }).catch(() => undefined);
+    const before = await line(p).getAttribute("data-export-line");
+    const crossed = await p.locator('[data-export-line="failed"]').waitFor({ timeout: 30_000 }).then(() => true, () => false);
+    ok("T7 break M1: a QUEUED export crossing 30 min while the page is open turns into \"Export failed\" + Try again without a reload; fail: before the limit it read Preparing",
+      before === "preparing" && crossed && (await line(p).innerText()).includes("Try again"), { before, crossed });
+    await ctx.close();
+    const b = await page(1440, tR);
+    let release: () => void = () => undefined; const held = new Promise<void>((r) => { release = r; });
+    let answered = false;
+    await b.p.route(`**/api/front-office/people/${L1.person}/exports/allowed`, (r: Route) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ allowed: true }) }));
+    await b.p.route(`**/api/front-office/people/${L1.person}/exports`, async (r: Route) => {
+      if (r.request().method() === "GET") return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items: [] }) });
+      await held; answered = true;
+      return r.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ id: randomUUID(), personId: L1.person, state: "QUEUED", reason: "x", createdAt: new Date().toISOString(), finishedAt: null, expiresAt: null, sizeBytes: null, sha256: null, failed: false }) });
+    });
+    await openLead(b.p, L1.id); await more(b.p).waitFor({ timeout: 15_000 });
+    await pick(b.p); await b.p.locator("[data-export-reason]").fill("The person asked for their data");
+    await b.p.locator("[data-export-send]").click();
+    await b.p.keyboard.press("Escape");
+    await b.p.getByRole("dialog").waitFor({ state: "detached", timeout: 5_000 }).catch(() => undefined);
+    release(); await b.p.waitForTimeout(1_500);
+    const stayedClosed = answered && (await b.p.getByRole("dialog").count()) === 0;
+    let release2: () => void = () => undefined; const held2 = new Promise<void>((r) => { release2 = r; });
+    await b.p.unroute(`**/api/front-office/people/${L1.person}/exports`);
+    await b.p.route(`**/api/front-office/people/${L1.person}/exports`, async (r: Route) => {
+      if (r.request().method() === "GET") return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items: [] }) });
+      await held2;
+      return r.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ id: randomUUID(), personId: L1.person, state: "QUEUED", reason: "x", createdAt: new Date().toISOString(), finishedAt: null, expiresAt: null, sizeBytes: null, sha256: null, failed: false }) });
+    });
+    await pick(b.p); await b.p.locator("[data-export-reason]").fill("The person asked for their data");
+    await b.p.locator("[data-export-send]").click(); release2();
+    const sentOpen = await b.p.locator('[data-export-dialog="sent"]').waitFor({ timeout: 5_000 }).then(() => true, () => false);
+    ok("T7 break m1: Cancel (Esc) while Send waits keeps the dialog closed when the answer comes; fail: left open, it shows Preparing", stayedClosed && sentOpen, { answered, stayedClosed, sentOpen });
+    await b.ctx.close();
+    const c = await page(1440, tR);
+    await c.p.route(`**/api/front-office/people/${Lr.person}/exports/*/download`, (rt: Route) => rt.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ title: "Not available", status: 500, code: "FILE_MISMATCH" }) }));
+    await openLead(c.p, Lr.id); await c.p.locator("[data-export-download]").waitFor({ timeout: 15_000 });
+    await c.p.locator("[data-export-download]").click(); await line(c.p).getByRole("alert").waitFor({ timeout: 5_000 }).catch(() => undefined);
+    const keptOn500 = (await c.p.evaluate(() => sessionStorage.getItem("xr-staff-session"))) !== null;
+    await c.p.unroute(`**/api/front-office/people/${Lr.person}/exports/*/download`);
+    await c.p.route(`**/api/front-office/people/${Lr.person}/exports/*/download`, (rt: Route) => rt.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ title: "Sign in again", status: 401, code: "TOKEN_EXPIRED" }) }));
+    await c.p.locator("[data-export-download]").click();
+    const ended = await c.p.waitForFunction(() => sessionStorage.getItem("xr-staff-session") === null, null, { timeout: 5_000 }).then(() => true, () => false);
+    ok("T7 break m3: a 401 on Download ends the session (the stored session is gone); fail: a 500 keeps it", keptOn500 && ended, { keptOn500, ended });
+    ok("T7: no page error", [...errors, ...b.errors, ...c.errors].length === 0, [...errors, ...b.errors, ...c.errors].slice(0, 3));
+    await c.ctx.close();
   }
 
   // ---- T5: keyboard, axe, widths ------------------------------------------------------------------------------------
