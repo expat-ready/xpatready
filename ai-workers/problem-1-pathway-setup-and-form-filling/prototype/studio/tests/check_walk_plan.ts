@@ -12,7 +12,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { walkPlan, CAP, APP, importsOf, worksRows } from "../tools/walk-plan.mjs";
+import { walkPlan, CAP, APP, importsOf, worksRows, NO_JOURNEY_YET } from "../tools/walk-plan.mjs";
 import { journeyOf } from "../tools/item-proof.mjs";
 
 const ROOT = join(import.meta.dirname, "..", "..", "..", "..", "..");
@@ -22,7 +22,7 @@ let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 600)}` : ""}`); };
 
 const st = spawnSync("node", [TOOL, "selftest"], { encoding: "utf8" });
-ok("W1 walk-plan.mjs selftest (T1-T9: imports followed, Completes read, machinery walks the fixtures only, no PR cap, dispatch cap and input checks; T10-T19: the push plan and the comment; T20-T25: nightly plan, verdict, report, previous night) exits 0", st.status === 0 && /T1-T25 hold/.test(st.stdout), st.stdout + st.stderr);
+ok("W1 walk-plan.mjs selftest (T1-T9: imports followed, Completes read, machinery walks the fixtures only, no PR cap, dispatch cap and input checks; T10-T19: the push plan and the comment; T20-T26: nightly plan, verdict, report, previous night, no journey yet) exits 0", st.status === 0 && /T1-T26 hold/.test(st.stdout), st.stdout + st.stderr);
 
 const real = readdirSync(join(ROOT, J)).filter((f) => /^j_[1-9]\d*\.ts$/.test(f));
 const p = walkPlan({ event: "pull_request", jdir: J, changed: [`${J}/j_6.ts`], body: "Done when: x\n", root: ROOT });
@@ -116,12 +116,24 @@ const CAPS = join(ROOT, "ai-workers", "problem-1-pathway-setup-and-form-filling"
 const capsText = readFileSync(CAPS, "utf8"), works = worksRows(capsText);
 const ny = walkPlan({ event: "nightly", jdir: J, caps: capsText, sha: "a".repeat(40), root: ROOT });
 const nNames = ny.matrix.flatMap((b: { names: string }) => b.names.split(" ")), nRows = ny.entries.flatMap((e: { items: string }) => e.items.split(" "));
-const noJ = ny.entries.filter((e: { journey: boolean }) => !e.journey), expectJ = (r: string) => journeyOf(r).replace(/^tests\/journeys\/|\.ts$/g, "");
-ok(`W15 nightly on this tree: every Works row (${works.length}) is in the plan once, on its journey (R1.40 -> j_38), batches of at most 20 (${ny.matrix.map((b: { names: string }) => b.names.split(" ").length).join(", ")}), no cap, no fixtures; the ${noJ.length} Works rows with no j_<n>.ts are FAIL entries named in the reason`,
+type NE = { name: string; items: string; journey: boolean; yet?: boolean };
+const noJ = (ny.entries as NE[]).filter((e) => !e.journey), expectJ = (r: string) => journeyOf(r).replace(/^tests\/journeys\/|\.ts$/g, "");
+const walked = (ny.entries as NE[]).filter((e) => !e.yet);
+ok(`W15 nightly on this tree: every Works row (${works.length}) is in the plan once, on its journey (R1.40 -> j_38); the walked entries go in batches of at most 20 (${ny.matrix.map((b: { names: string }) => b.names.split(" ").length).join(", ")}), no cap, no fixtures; a Works row with no j_<n>.ts not on Lead 26's list is a FAIL entry in the matrix`,
   works.length > CAP && JSON.stringify([...nRows].sort()) === JSON.stringify([...works].sort()) && nNames.length === new Set(nNames).size && ny.matrix.every((b: { names: string }) => b.names.split(" ").length <= CAP)
-  && ny.matrix.length === Math.ceil(nNames.length / CAP) && !nNames.some((n: string) => n.startsWith("j_0")) && ny.entries.every((e: { name: string; items: string; journey: boolean }) => e.items.split(" ").every((r) => expectJ(r) === e.name) && e.journey === real.includes(`${e.name}.ts`))
-  && (works.includes("R1.40") ? ny.entries.some((e: { name: string; items: string }) => e.name === "j_38" && e.items.split(" ").includes("R1.40")) : true)
-  && noJ.every((e: { items: string }) => ny.reason.includes(e.items)) && (noJ.length === 0 || /no journey/.test(ny.reason)), { reason: ny.reason, matrix: ny.matrix });
+  && JSON.stringify(nNames) === JSON.stringify(walked.map((e) => e.name)) && ny.matrix.length === Math.ceil(walked.length / CAP) && !nNames.some((x: string) => x.startsWith("j_0"))
+  && (ny.entries as NE[]).every((e) => e.items.split(" ").every((r) => expectJ(r) === e.name) && e.journey === real.includes(`${e.name}.ts`))
+  && (works.includes("R1.40") ? (ny.entries as NE[]).some((e) => e.name === "j_38" && e.items.split(" ").includes("R1.40")) : true)
+  && noJ.filter((e) => !e.yet).every((e) => nNames.includes(e.name) && ny.reason.includes(`${e.items} (${e.name})`)), { reason: ny.reason, matrix: ny.matrix });
+// Lead 26's ruling (5 Dec): the Works rows with no journey that day are listed as "no journey yet", not walked, not failing;
+// a row that becomes Works later with no journey is still a FAIL. W18 on this tree plus a made-up newly Works row.
+const yetNow = noJ.filter((e) => e.yet).flatMap((e) => e.items.split(" "));
+const fresh = [...Array(200).keys()].map((i) => `R1.${i + 1}`).find((r) => !works.includes(r) && !NO_JOURNEY_YET.includes(r) && !real.includes(`${expectJ(r)}.ts`) && !(ny.entries as NE[]).some((e) => e.name === expectJ(r))) ?? "R1.199";
+const ny3 = walkPlan({ event: "nightly", jdir: J, caps: `${capsText}\n| ${fresh} | made-up | M | Works | x | y | z | e |`, root: ROOT });
+const fe = (ny3.entries as NE[]).find((e) => e.items.split(" ").includes(fresh));
+ok(`W18 Lead 26's ruling on this tree: the ${yetNow.length} listed Works rows with no journey (${yetNow.join(" ")}) are named "no journey yet" in the reason, not walked, not a FAIL; a row that becomes Works with no journey (${fresh}, made up) is still a FAIL entry in the matrix`,
+  yetNow.every((r) => NO_JOURNEY_YET.includes(r)) && noJ.filter((e) => e.yet).every((e) => !nNames.includes(e.name)) && (yetNow.length === 0 || ny.reason.includes(`no journey yet: ${yetNow.join(" ")}`))
+  && !!fe && fe.journey === false && !fe.yet && ny3.matrix.flatMap((b: { names: string }) => b.names.split(" ")).includes(fe.name) && ny3.reason.includes(`${fresh} (${fe.name})`) && Object.isFrozen(NO_JOURNEY_YET), { yetNow, fresh, fe, reason: ny3.reason });
 const n = readFileSync(join(ROOT, ".github", "workflows", "nightly.yml"), "utf8"), nc = n.replace(/^\s*#.*$/gm, "");
 const job = (name: string) => { const i = nc.indexOf(`\n  ${name}:`); const j = nc.slice(i + 1).search(/\n  [a-z][a-z-]*:\n/); return i < 0 ? "" : nc.slice(i, j < 0 ? undefined : i + 1 + j); };
 const wp = job("walks-plan"), wk = job("walks"), wr = job("walks-report");

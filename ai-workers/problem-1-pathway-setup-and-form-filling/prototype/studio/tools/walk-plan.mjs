@@ -22,7 +22,9 @@
 //   * nightly (QA-J1, P-919; journey scorecard §C-4): every R1 row whose Status is Works in qa/CAPABILITIES.md (the file
 //     given, main's in nightly.yml), mapped to its journey as item-proof.mjs journeyOf (R1.40 -> j_38), one entry a
 //     journey (its rows together). A Works row with no j_<n>.ts is an entry too, "no journey", that fails (P-405), never
-//     skipped. No cap on the plan: the entries go in batches of 20, one nightly job a batch. No fixtures (walks.yml's
+//     skipped, except the rows in NO_JOURNEY_YET (Lead 26's ruling, 5 Dec: the 14 Works rows with no journey on that day):
+//     listed in the plan's reason and the nightly summary as "no journey yet: <rows>", not walked, not failing the run.
+//     A row that becomes Works later without a journey is still a FAIL; a listed row whose j_<n>.ts lands walks as usual. No cap on the plan: the entries go in batches of 20, one nightly job a batch. No fixtures (walks.yml's
 //     own self-test proves the machinery). `verdict` judges one walk.json (exit 0 and no FAIL step, else FAIL: a FAIL
 //     step fails the nightly job, unlike push); `nightly-report` writes walks-nightly.json (nightly.yml uploads it as the
 //     artifact "walks-nightly"; nothing is written to qa/): rows (row, journey, verdict, run id, sha) and the nights each
@@ -140,8 +142,11 @@ export function worksRows(text) {
   return rows.sort((a, b) => Number(a.slice(3)) - Number(b.slice(3)));
 }
 
+/** Lead 26's ruling (5 Dec 2026): the Works rows with no journey on that day. Listed, not failing; frozen (only shrinks). */
+export const NO_JOURNEY_YET = Object.freeze(["R1.2", "R1.11", "R1.12", "R1.14", "R1.16", "R1.47", "R1.63", "R1.73", "R1.80", "R1.82", "R1.83", "R1.84", "R1.99", "R1.101"]);
+
 /** nightly (QA-J1): every Works row's journey, no cap, in batches of `size` (see the header). */
-export function nightlyPlan({ d, all, caps, sha = "", size = CAP }) {
+export function nightlyPlan({ d, all, caps, sha = "", size = CAP, yet = NO_JOURNEY_YET }) {
   const rows = worksRows(caps);
   if (!rows.length) throw new Error("nightly: no R1 row with Status Works in the capabilities file (wrong file, or the table moved)");
   const by = new Map();
@@ -150,16 +155,18 @@ export function nightlyPlan({ d, all, caps, sha = "", size = CAP }) {
     const e = by.get(id) ?? { name: id, items: [], journey: all.includes(id) };
     e.items.push(row); by.set(id, e);
   }
-  const entries = [...by.values()].sort((a, b) => byNum(a.name, b.name)).map((e) => ({ ...e, items: e.items.join(" ") }));
-  const matrix = [];
-  for (let i = 0; i < entries.length; i += size) {
-    const b = entries.slice(i, i + size);
+  const entries = [...by.values()].sort((a, b) => byNum(a.name, b.name)).map((e) => ({ ...e, items: e.items.join(" "), ...(!e.journey && e.items.every((r) => yet.includes(r)) ? { yet: true } : {}) }));
+  const walked = entries.filter((e) => !e.yet), matrix = [];
+  for (let i = 0; i < walked.length; i += size) {
+    const b = walked.slice(i, i + size);
     matrix.push({ batch: String(matrix.length + 1), names: b.map((e) => e.name).join(" "), rows: b.map((e) => e.items).join(" ") });
   }
-  const none = entries.filter((e) => !e.journey);
-  const reason = `${rows.length} Works row(s) -> ${entries.length} journey(s) in ${matrix.length} batch(es) of up to ${size}`
-    + (none.length ? `; ${none.length} with no journey file, each a FAIL ("no journey", P-405): ${none.map((e) => `${e.items} (${e.name})`).join(", ")}` : "");
-  return { matrix, entries, reason, warn: none.length ? `Works rows with no journey (FAIL, P-405): ${none.map((e) => e.items).join(" ")}` : "", sha: String(sha || "") };
+  const none = entries.filter((e) => !e.journey && !e.yet), later = entries.filter((e) => e.yet).flatMap((e) => e.items.split(" "));
+  const reason = `${rows.length} Works row(s) -> ${walked.length} journey entr${walked.length === 1 ? "y" : "ies"} in ${matrix.length} batch(es) of up to ${size}`
+    + (none.length ? `; ${none.length} with no journey file, each a FAIL ("no journey", P-405): ${none.map((e) => `${e.items} (${e.name})`).join(", ")}` : "")
+    + (later.length ? `; no journey yet: ${later.join(" ")} (Lead 26's ruling: listed, not walked, not failing)` : "");
+  const warn = [none.length ? `Works rows with no journey (FAIL, P-405): ${none.map((e) => e.items).join(" ")}` : "", later.length ? `no journey yet: ${later.join(" ")}` : ""].filter(Boolean).join("; ");
+  return { matrix, entries, reason, warn, sha: String(sha || "") };
 }
 
 /** One walk.json's verdict, as walkComment judges it: PASS only with exit 0, no FAIL step and a PASS count. */
@@ -178,20 +185,21 @@ export function nightlyReport({ plan, results, runId, sha, previous = null, date
   const rows = [];
   for (const e of plan.entries) {
     if (!ID.test(String(e.name))) continue;
-    let verdict = "FAIL (no journey)";
+    let verdict = e.yet ? "no journey yet" : "FAIL (no journey)";
     if (e.journey) {
       let w = null;
       try { w = JSON.parse(readFileSync(join(results, e.name, "walk.json"), "utf8")); } catch { w = null; }
       verdict = walkVerdict(w);
     }
     for (const row of String(e.items).split(" ").filter((r) => /^R1\.[1-9]\d{0,2}$/.test(r))) {
-      const red = verdict === "PASS" ? 0 : (prev.get(row) ?? 0) + 1;
+      const red = verdict === "PASS" || verdict === "no journey yet" ? 0 : (prev.get(row) ?? 0) + 1;
       rows.push({ row, journey: e.name, verdict, run_id: String(runId), sha: String(sha), red_nights: red });
     }
   }
   rows.sort((a, b) => Number(a.row.slice(3)) - Number(b.row.slice(3)));
   const red_twice = rows.filter((r) => r.red_nights >= 2).map((r) => r.row);
-  return { run_id: String(runId), sha: String(sha), date, pass: rows.filter((r) => r.verdict === "PASS").length, fail: rows.filter((r) => r.verdict !== "PASS").length, red_twice, rows };
+  return { run_id: String(runId), sha: String(sha), date, pass: rows.filter((r) => r.verdict === "PASS").length, fail: rows.filter((r) => r.verdict.startsWith("FAIL")).length,
+    no_journey_yet: rows.filter((r) => r.verdict === "no journey yet").map((r) => r.row), red_twice, rows };
 }
 
 /** The night before's run id from nightly.yml's runs list (GitHub's /runs JSON), or "": scheduled runs only (a hand-started
@@ -384,7 +392,7 @@ export function selftest() {
     const caps = ["| # | Map row | Module | Status | Tested on | Case side | Done when | Evidence |", "|---|---|---|---|---|---|---|---|",
       ...Array.from({ length: 45 }, (_, i) => capsRow(i + 1, i + 1 === 7 ? "Partial" : "Works")), capsRow(38, "Works"), capsRow(40, "Works"), capsRow(46, "Not built"), capsRow(47, "Works"),
       "| R1.48 | Works mentioned in a cell only | M | Partial | Works | x | y | z |", "| C1.1 | not R1 | M | Works | x | y | z | e |"].join("\n");
-    const ny = walkPlan({ event: "nightly", jdir: J, caps, sha: "e".repeat(40), root });
+    const ny = nightlyPlan({ d: J, all: readdirSync(join(root, J)).map((f) => f.replace(/\.ts$/, "")).filter((f) => ID.test(f)), caps, sha: "e".repeat(40), yet: [] });
     const flat = ny.matrix.flatMap((b) => b.names.split(" "));
     t("T20 nightly: 45 Works rows (R1.7 Partial, R1.46 Not built, R1.48 Works only in another cell, C1.1 not R1) -> 44 journeys (R1.38 and R1.40 share j_38), batches of 20, 20, 4, no fixtures, no cap",
       ny.matrix.length === 3 && ny.matrix.map((b) => b.names.split(" ").length).join(",") === "20,20,4" && flat.length === 44 && new Set(flat).size === 44 && !flat.includes("j_7") && !flat.includes("j_40") && !flat.includes("j_46") && !flat.includes("j_48")
@@ -394,9 +402,16 @@ export function selftest() {
       flat.includes("j_47") && nj?.journey === false && nj.items === "R1.47" && /no journey/.test(ny.reason) && /R1\.47 \(j_47\)/.test(ny.reason) && /R1\.47/.test(ny.warn) && ny.entries.filter((e) => !e.journey).length === 1, ny);
     const r4 = refused(() => walkPlan({ event: "nightly", jdir: J, root })), r5 = refused(() => walkPlan({ event: "nightly", jdir: J, caps: "no table here", root }));
     t("T22 nightly with no capabilities file, or one with no Works row, is refused", /--capabilities/.test(r4) && /no R1 row with Status Works/.test(r5), [r4, r5]);
+    const ny2 = nightlyPlan({ d: J, all: readdirSync(join(root, J)).map((f) => f.replace(/\.ts$/, "")).filter((f) => ID.test(f)), caps: caps + "\n" + capsRow(49, "Works"), yet: ["R1.47", "R1.3"] });
+    const flat2 = ny2.matrix.flatMap((b) => b.names.split(" "));
+    t("T26 Lead 26's ruling: a listed row with no journey (R1.47) is not walked and is named \"no journey yet\", not failing; a listed row whose journey exists (R1.3) walks as usual; a row that becomes Works with no journey and is not listed (R1.49) is still a FAIL entry",
+      !flat2.includes("j_47") && ny2.entries.find((e) => e.name === "j_47")?.yet === true && /no journey yet: R1\.47 /.test(ny2.reason) && flat2.includes("j_3") && flat2.includes("j_49")
+      && ny2.entries.find((e) => e.name === "j_49")?.journey === false && !ny2.entries.find((e) => e.name === "j_49")?.yet && /R1\.49 \(j_49\)/.test(ny2.reason), ny2);
+    const rep2 = nightlyReport({ plan: { entries: [{ name: "j_47", items: "R1.47", journey: false, yet: true }] }, results: root, runId: "1", sha: "s", previous: { rows: [{ row: "R1.47", red_nights: 1 }] }, date: "d" });
+    t("T26b the report: a \"no journey yet\" row is neither FAIL nor red (red nights 0), listed in no_journey_yet", rep2.rows[0].verdict === "no journey yet" && rep2.rows[0].red_nights === 0 && rep2.fail === 0 && rep2.no_journey_yet.join() === "R1.47" && !rep2.red_twice.length, rep2);
     t("T23 a walk's verdict: exit 0 and no FAIL step is PASS; a FAIL step with exit 0 is FAIL; a non-zero exit is FAIL; no walk.json is FAIL (no result)",
       walkVerdict({ exit: 0, pass: 3, fail: 0 }) === "PASS" && walkVerdict({ exit: 0, pass: 3, fail: 1 }) === "FAIL" && walkVerdict({ exit: 1, pass: 3, fail: 0 }) === "FAIL" && walkVerdict(null) === "FAIL (no result)", "");
-    const nres = join(root, "nres"), small = walkPlan({ event: "nightly", jdir: J, caps: [capsRow(2, "Works"), capsRow(38, "Works"), capsRow(40, "Works"), capsRow(47, "Works"), capsRow(3, "Works")].join("\n"), root });
+    const nres = join(root, "nres"), small = nightlyPlan({ d: J, all: readdirSync(join(root, J)).map((f) => f.replace(/\.ts$/, "")).filter((f) => ID.test(f)), yet: [], caps: [capsRow(2, "Works"), capsRow(38, "Works"), capsRow(40, "Works"), capsRow(47, "Works"), capsRow(3, "Works")].join("\n") });
     put("nres/j_2/walk.json", JSON.stringify({ exit: 0, pass: 5, fail: 0 })); put("nres/j_38/walk.json", JSON.stringify({ exit: 0, pass: 5, fail: 2 }));
     const prevNight = { rows: [{ row: "R1.2", red_nights: 3 }, { row: "R1.38", red_nights: 1 }, { row: "R1.40", red_nights: 0 }, { row: "R1.47", red_nights: 1 }, { row: "R1.3", red_nights: "x" }] };
     const rep = nightlyReport({ plan: small, results: nres, runId: "77", sha: "f".repeat(40), previous: prevNight, date: "d" });
@@ -416,7 +431,7 @@ export function selftest() {
 function main(argv) {
   const [cmd] = argv, opt = {};
   for (let i = ["selftest", "comment", "verdict", "nightly-report", "previous-night"].includes(cmd) ? 1 : 0; i < argv.length; i++) if (argv[i].startsWith("--")) opt[argv[i].slice(2)] = argv[++i] ?? "";
-  if (cmd === "selftest") { const f = selftest(); for (const l of f) console.log(`FAIL  walk-plan ${l}`); console.log(f.length ? `walk-plan self-test: ${f.length} failed` : "PASS  walk-plan self-test: T1-T25 hold (with T1b, T5b, T5c, T9b, T12b, T19b)"); return f.length ? 1 : 0; }
+  if (cmd === "selftest") { const f = selftest(); for (const l of f) console.log(`FAIL  walk-plan ${l}`); console.log(f.length ? `walk-plan self-test: ${f.length} failed` : "PASS  walk-plan self-test: T1-T26 hold (with T1b, T5b, T5c, T9b, T12b, T19b, T26b)"); return f.length ? 1 : 0; }
   const file = (k) => (opt[k] && existsSync(opt[k]) ? readFileSync(opt[k], "utf8") : "");
   if (cmd === "comment") {
     let plan = null; try { plan = JSON.parse(file("plan")); } catch { plan = null; }
