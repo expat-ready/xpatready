@@ -18,6 +18,14 @@ So j_54 did not run once, and no BoldSign document was sent.
 * **BoldSign's webhook cannot reach a localhost copy.** Completion (`signing/service.ts` applyRetainer, `any-document/completion.ts`) runs only on a webhook event: the "signed" and "completed" events move the request on, and "completed" fetches the sealed and audit files. On the Mac, `tests/qa/r154-boldsign-hook-relay.mjs` (this PR) does the webhook's job. It reads the real envelope from the sandbox (`/v1/document/properties`, 1 call) and delivers the matching Signed and Completed events to the copy's `/api/hooks/signing/boldsign`, signed with the copy's test webhook secret in BoldSign's `t=…,s0=…` format. The signed and audit files still come from the real sandbox. Only the delivery is local. The alternative is a public tunnel registered as the BoldSign webhook URL, which is the founder's call.
 * j_54 as written cannot complete W2-W7 with BoldSign bound. Its `finish()` signs only on the copy's own stand-in page and refuses an off-copy link. Its browser contexts also abort `boldsign.com`. So with BoldSign bound, W2 onward fail by construction. The sandbox signing must be done by hand in the built-in browser (the door page frames BoldSign's embedded link), with the relay after each signature. j_54's minimal PDF (no page) may also be refused by BoldSign's send, which places a signature field on page 1. Use a real one-page PDF for W7.
 
+## Lead 32's ruling on the relay (6 Dec)
+The relay is acceptable for this local proof on three conditions:
+1. The signed PDF and the audit file are fetched from BoldSign's real sandbox API. The relay never makes them.
+2. The relay carries only the events BoldSign reports for that envelope (its signer statuses, read from `/v1/document/properties`), signed with the copy's local test secret.
+3. The webhook leg is a stand-in, because a localhost copy has no public URL. **The live webhook proof is a staging item, not a missing part of R1.54.**
+
+Neither secret is ever printed. Signers sign as Sample clients through our door's frame. BoldSign mails no one, because emails are off and signer addresses are `@signers.invalid`. A step that needs a real person's sandbox sign-in goes to the desk.
+
 ## Narrowed Done when (P-916), not yet scored
 "A BoldSign sandbox signing returns the signed file and evidence into the person's documents; any uploaded PDF can be sent." The signed-copy button on the retainer card is R1.54-later (FO-5s), not a missing part.
 
