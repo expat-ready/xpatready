@@ -17,7 +17,7 @@ Reviewer: Approve f0a076cdf05337aedda8e398ad345ef601191956
 
 (0 Important, 1 Nit (fixed in the records commit after it: a process note in the concept's copy), 0 Pre-existing;
 `product/screens/FO-15s/review-r3.md`. The reviewer ran b148 13/13, bk2 16/16, eslint, tsc, and the browser check 56/56 on
-its own isolated copy. Commits after f0a076cdf0 are records only (PR body, concept copy, review-r3.md, this file); the line
+its own isolated copy. Commits after f0a076cdf0 are records only (PR body, concept copy, review-r3.md, this file), plus one comment line: the browser check's usage line in run-suites' form (`tsx studio/tests/…`, no `--tsconfig`; CI parts (8) refused the first form; run-suites --only then 56/56); the line
 to post names the PR head once the poster has checked `git diff f0a076cdf0..HEAD --stat`.)
 
 Comment 2 (checks on cea7705854): check_fo15s_assessment_browser 56/56 twice on fresh isolated copies; 11 related suites exit 0

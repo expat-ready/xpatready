@@ -13,7 +13,7 @@
 //   J7 a run again without a reason is refused at Reason | with one, a RERUN line with its reason in History.
 // Then mouse and keyboard walks at 1024 and 1440, axe-core (WCAG 2.2 AA) on every state, no sideways scroll at 375,
 // 1024 and 1440, screenshots. Values are never written here: each comes from the stream's file (AGENTS rule 4). US$0.
-//   zsh studio/tools/isolated.sh screens_fo15s 4561 start PLATFORM_IDENTITY=local && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_fo15s_assessment_browser.ts 4561 xr_studio_screens_fo15s
+//   zsh studio/tools/isolated.sh screens_fo15s 4561 start PLATFORM_IDENTITY=local && tsx studio/tests/check_fo15s_assessment_browser.ts 4561 xr_studio_screens_fo15s
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
