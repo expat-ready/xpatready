@@ -1,0 +1,50 @@
+## What and why
+R1.112 (video meeting links on bookings), its last gap under P-916's narrowed Done when: **QA-850, a host cannot set their own My meeting link on screen.** FO-3v part 1 (#3418) built the API (`GET/PUT /api/front-office/me/video`) and puts the saved link into the confirmation email and the `.ics` LOCATION; this is **FO-3v part 1b** (brief `design/lead-b-briefs/FO-3v.md`, DW7, the split its P-610 line names): the My account panel.
+
+* **My account › Video** (`/account/video`, new `web/src/modules/front-office/video/video-page.tsx`): one field, **"My meeting link"**, read from and saved by the existing API. Save sends only `myMeetingLink`; an empty field (or **Clear the link**) saves none.
+* **The error on the field:** "Enter a full link starting with https://" (AG-4-58 rule 2, the server's own words). A link without https or over 2,048 characters is stopped on the page with no request; anything the server still refuses (422, `fields.myMeetingLink`) shows the server's words on the field, focus on it. Typing clears the error.
+* **"Use for my video bookings"** lists only the sources the person has (part 1: My meeting link once saved), else says Video bookings get "Your join link will follow." (AG-4-58 rule 3, AG-4-29 rule 7).
+* **Menu:** one `ACCOUNT_SECTIONS` entry, "Video", key `null` (AG-4-58 rule 5, AG-4-59 rule 2: everyone's own, every plan).
+* `contract.ts`: the answer's shape and the words. No API change, no migration, no new key, no new library.
+
+## Plan (as built)
+1. Contract and page. 2. Route and menu entry. 3. `tests/check_fo3v_video_browser.ts` on an isolated copy (signed in by the local stand-in, Sample firm).
+
+## Done when
+`tests/check_fo3v_video_browser.ts` (FO-3v DW7), a pass and a fail per rule; stop after 3 tries at one failing step.
+* **Valid https link saved:** V2 pass (a Zoom-style https link → 200, one `fo_video_pref` row with exactly it, kept after reload, "Use for" says My meeting link) / V2 fail (Save with no change sends no PUT).
+* **Invalid link refused with the field error:** V3 fail ×3 on the page (`zoom.us/j/1234`, `http://…`, 2,049 characters: the words on the field, `aria-invalid`, no request, nothing saved) and the same three to the API → 422 on `myMeetingLink`; V3 fail (server) `https://localhost/room` passes the page's check, the server's 422 words land on the field with focus, nothing saved.
+* **Another person cannot set mine:** V4 pass (the Owner's page shows the Owner's own, empty record, never the Case Officer's link; the Owner's own save writes only the Owner's row) / V4 fail (a PUT naming the Case Officer's `staffId` in the body or the query with the Owner's token → 403, the Case Officer's link unchanged; no token → 401).
+* **Entry and clearing:** V1 the Case Officer (no video or configure key) sees Video once; V5 Clear then Save saves none, the page says "Your join link will follow.", the API lists no source.
+* **Accessibility:** V6 keyboard only (Tab to the field, type, Enter saves), axe-core WCAG 2.2 A/AA clean on the empty, error and saved states and at 375, 1024 and 1440 px, no sideways scroll, no page error.
+
+## Checks and results
+* `check_fo3v_video_browser.ts` **29/29**, exit 0, on isolated copy :4447 (`isolated.sh fo3vb`), then again through `run-suites.sh --only` (copies `screens_*`).
+* `run-suites.sh --changed origin/main..HEAD` selects ALL (a shared file: `front-office/routes.tsx`), so per the skill only the touched files' suites ran: `run-suites.sh --only "check_fo3v_video_browser.ts check_pf6a_frame_browser.ts check_fo3st2_availability_browser.ts check_fo3v_video.ts"` exit 0: 29/29, 52/52 (the frame renders one item per `ACCOUNT_SECTIONS` entry), 53/53 (Availability, the neighbour route), 33 passed (part 1's API). The PR's GitHub check runs the rest.
+* Mutation: the page's handling of the server's field error disabled (`if (field)` → never) → V3 (server) fails, the check exits 1 (`run-suites.sh --only check_fo3v_video_browser.ts`). Restored.
+* `tsc --noEmit` (web) clean; `graph.mjs --check` exit 0; `count-any.mjs --against origin/main`: 413 at base, 413 now.
+* Live AI off; no network; **cost US$0**.
+
+## Explainer
+A host opens My account › Video, pastes their own meeting room link and saves it; from then on every Video booking they host carries that link in the client's confirmation and calendar invite (part 1, already on main). A link that is not a full https address is refused with the reason under the field.
+
+## Review
+Pending: Opus screen-reviewer and screen-breaker (new screen), at most 2 rounds (P-916).
+
+## Walk
+At 1440 px on the isolated copy: Case Officer signs in → My account → Video → wrong link refused on the field → valid link saved → reload keeps it → (part 1, main) a Video booking's confirmation and `.ics` carry it (j_112 W1-W3, qa's walk on #5038).
+
+## On the demo
+Once merged: My account › Video (every staff member) has My meeting link; save your room link there and your Video bookings carry it.
+
+Duplicate check: searched BACKLOG*.md (FO-3v the only row; FO-3vm pastes a link on one booking, not built, not this), open PRs ("video", "FO-3v", "meeting", "R1.112", "account": only #5038, qa's R1.112 records PR that names this gap as QA-850), `main` b325bc9a2 (`api/src/front-office/booking/video/*` is the API; no web page calls `/api/front-office/me/video`) and `qa/BUGS.md` on #5038 (QA-850 names this gap); none.
+
+Docs read: none (no new library API; React Query, Playwright and axe-core as used across this app)
+
+Card unchanged: `web/src/MODULE.md` already says firm-staff pages under `modules/front-office/` call `/api/front-office/*` through `staffApi`; this page does exactly that.
+
+Completes: R1.112
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_01Ln6TiPi9kLWPRAPBaJQiJ3
