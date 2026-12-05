@@ -317,7 +317,7 @@ try {
   sql(`insert into money_payment (id, firm_id, invoice_id, method, amount_minor, currency, received_into, received_at, evidence_file_key, idempotency_key, recorded_by, cleared) values
     ('${mQ}', '${FIRM_A}', '${mA.inv}', 'CHEQUE', 100, 'CAD', 'OPERATING', now(), '${evQ.key}', 'retry-firmA-000004', 'user-R', false), ('${mS}', '${FIRM_A}', '${mA.inv}', 'CHEQUE', 100, 'CAD', 'OPERATING', now(), '${evS.key}', 'retry-firmA-000005', 'user-R', false)`);
   const mNoRec = crypto.randomUUID(); sql(`insert into money_payment (id, firm_id, invoice_id, method, amount_minor, currency, received_into, received_at, evidence_file_key, idempotency_key, recorded_by, cleared) values ('${mNoRec}', '${FIRM_A}', '${mA.inv}', 'CHEQUE', 100, 'CAD', 'OPERATING', now(), '${evNoRec.key}', 'retry-firmA-000003', 'user-R', false)`);
-  const mPort = new PgFirmExport(nestDb()); mPort.register("platform", platformSections);
+  const mPort = new PgFirmExport(nestDb()); mPort.register("platform", platformSections); mPort.register(FRONT_OFFICE_MODULE, frontOfficeSections);   // as production: the three modules (break m2)
   const mReg = (moneyFeature.providers[0] as { useFactory: (p: unknown) => boolean }).useFactory(mPort);
   ok("PF-11 DW10 pass: client money's feature file registers its exporter on the platform's PgFirmExport", mReg === true && mPort.modules().includes(CLIENT_MONEY_MODULE), mPort.modules());
   const { gatedFiles } = await import("../api/src/platform/files/scan/gate.ts"), mSvc = new FirmExports({ db: nestDb(), port: mPort, files: gatedFiles(nestDb() as never, files), jobs, audit: auditEvent as never, holds: holds as never, now: () => fc.now() });
@@ -358,7 +358,7 @@ try {
     && /,41000,/.test(mCsv("client-money/payments.csv")) && /,41007,/.test(mCsv("client-money/trust-entries.csv")) && /USD/.test(mCsv("client-money/trust-entries.csv")) && linesCsv.includes("'=cmd|firmA") && !/(^|,)=cmd/.test(linesCsv),
     [mCol("invoice-lines", "amount_minor"), linesCsv.split("\r\n").slice(0, 2)]);
   const mAudit = sql(`select detail::text from audit_event where entity_key = '${mAsk.body.id}' and action = 'platform.firm_export.ready'`);
-  ok("PF-11 DW10 pass (AG-16-22, DW7): the ready line counts client money's sections and holds no amount, reference or person", /client-money\/invoices:1/.test(mAudit) && !/ref-firmA|41000|etransfer/.test(mAudit), mAudit.slice(0, 300));
+  ok("PF-11 DW10 pass (AG-16-22, DW7; break m2): with the platform, front office and client money registered, the ready line still counts each module (past the 50-entry limit) and holds no amount, reference or person", /"module:client-money:\d+"/.test(mAudit) && /"module:front-office:\d+"/.test(mAudit) && /"module:platform:\d+"/.test(mAudit) && (JSON.parse(mAudit).rowCounts as string[]).length <= 50 && !/ref-firmA|41000|etransfer/.test(mAudit), mAudit.slice(0, 300));
 } catch (e) { ok("no unexpected error", false, String((e as Error)?.stack ?? e)); } finally {
   await app?.close();
   execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", DB]);

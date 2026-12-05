@@ -1,6 +1,6 @@
 **What and why.** R1.22's narrowed Done when (P-916) includes "the Owner downloads full data". Until now the firm's full data download held only the platform's and the front office's sections: client money (invoices, payments, trust entries) was not in it. This PR is **PF-11 part 2b** (Lead 31, 5 Dec): client money's sections in the whole-firm export.
 
-First line: no migration, no change to a shared contract, no API change. It adds one exporter and one feature file, which register on the existing `FirmExportPort` (PF-11 part 1).
+First line: no migration, no API change. One shared line changed: the export's audit line (`platform/firm-export/service.ts` `counts()`) now carries each module's row total before its sections (break m2). It adds one exporter and one feature file, which register on the existing `FirmExportPort` (PF-11 part 1).
 
 **What a person can now do.** A firm's Owner, in Trial, Active or Payment hold, asks for the firm's data download (`POST /api/platform/firm-export`) and gets one zip. It now also holds `client-money/*.csv`: payment settings, card payment accounts, numbering, tax treatments, invoices and their lines, credit notes, write-offs, payment plans and instalments, payments, refunds, receipts, trust requests, the trust ledger, money held to a client's credit, moves between operating and trust (batches and lines), and the monthly trust checks. A payment's evidence file comes under `client-money/files/`. Amounts are whole minor units beside their own currency and are never converted or added across currencies (AG-16-22). A text cell starting with `=` is neutralised, as for every section.
 
@@ -22,13 +22,14 @@ First line: no migration, no change to a shared contract, no API change. It adds
 * A clean evidence file is present with its bytes; one with no upload record is named in the README, not added. Tested by DW10 pass.
 * Through the scan gate, an evidence file still being checked or quarantined is left out and named in the README, and the download is still made. Tested by DW10 fail (review round 1, Important 1).
 * Amounts are minor columns naming their currency, written whole; CAD and USD stay apart; `=` is neutralised. Tested by DW10 pass (AG-16-22).
-* The ready audit line counts client money's sections and holds no amount, reference or person. Tested by DW10 pass (DW7).
+* With the platform, front office and client money all registered (as in production), the ready audit line counts each module (`module:<name>:<n>`, past AuditDetail's 50-entry limit) and holds no amount, reference or person. Tested by DW10 pass (DW7; break m2).
 * `check_pf11_firm_export` passes twice on fresh isolated copies; pr-suites and ci green; reviewer and breaker (money, personal data).
 * Stop after 3 tries on any one step.
 
 Mutation: trust entries dropped from MONEY_TABLES -> tests/check_pf11_firm_export.ts fails (exit 1; DW10 pass "holds its trust entries" and the schema check red)
 Mutation: evidence listed whatever its scan answer (the QUARANTINED and not-CLEAN branches never taken) -> tests/check_pf11_firm_export.ts fails (exit 1; the build is FAILED through the scan gate, no zip)
 Mutation: payments' retry key not held back (MONEY_HELD not applied to payments) -> tests/check_pf11_firm_export.ts fails (exit 1; DW10 fail "a retry key is not in the zip" red)
+Mutation: counts() without the module totals (main's version) -> tests/check_pf11_firm_export.ts fails (exit 1; DW10 audit line red: no module:client-money)
 Mutation (survives, said): the evidence read without its `firmId` filter -> tests/check_pf11_firm_export.ts passes (81/81): PF-12's walls (row-level security in the export's `withFirm` transaction) still hide every other firm's row; the filter is defence in depth. The walls themselves are proven by DW10's "run as firm B for firm A reads none of A's rows".
 
 **Checks (this copy, 5 Dec).** `check_pf11_firm_export` 82/82 (was 71 on main; +11 DW10). `graph.mjs --check` exit 0; `count-any` 413 = base 413; `tsc` (see below). Isolated runs and suites: below, filled in when run.
@@ -48,6 +49,15 @@ Mutation (survives, said): the evidence read without its `firmId` filter -> test
 * Nit (Mutation 1's third red was a TypeError, not an assertion): fixed. `mCol` uses `?.`, and the Mutation line names the reds.
 * Pre-existing (`service.ts:138`: a file-store refusal fails the whole build for any module): left for a platform row. It is a question below.
 
+**Breaker round 1 (b53ec6c; `screens/PF-11/break-report-part2b.md`): 1 Blocker, 3 Minors.**
+* B1, a SCANNING or QUARANTINED evidence file fails the whole download for good: the same finding as the reviewer's Important 1, fixed in 141f18ff.
+* m1, the platform's README said client money was missing: fixed in 9b45833e.
+* m2, client money's counts cut from the audit line by the 50-entry limit once three modules register: fixed. `counts()` puts each module's total first. DW10 now registers all three modules; the line failed first, then passed.
+* m3, every row is read into memory before the 25 MB cap (1M payments ≈ 4 GB, 27 s, then refused): part 1's design, so it is question 3.
+* Held: cross-firm keys, formula cells, credentials, currencies, roles, the audit line and schema coverage.
+
 **Questions for the tech lead:**
 1. Pre-existing (reviewer): `platform/firm-export/service.ts` fails the whole build when the scan gate refuses any listed file (the front office's signing documents too). Recommendation: a small platform row that treats a refused file like a missing one, named in the README. This PR avoids it for client money by listing only clean files.
+3. (break m3) The export reads every section into memory before the 25 MB cap refuses it. A firm with millions of rows could exhaust the job's memory. Recommendation: a platform row that counts rows first, or streams sections and stops at the cap.
+4. On the deployed store no virus scanner is bound yet (`features/platform-files.ts`), so every uploaded file stays SCANNING. Payment evidence files are then always named in the README and never included, until PF-F3's scanner is live. This is said, not hidden.
 2. The README's per-file sha256 is copied from the record and never checked against the bytes (`package.ts`, all modules). Recommendation: check it in the same platform row.
