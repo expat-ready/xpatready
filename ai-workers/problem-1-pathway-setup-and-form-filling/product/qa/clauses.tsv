@@ -260,8 +260,8 @@ R1.104	3	the signed copy is on the person. Unconfirmed: no counsel	confirmed	qa/
 R1.105	1	Each record kind has a keep period	confirmed	qa/reports/2026-11-30-capability-R1.105.md	d9a950621	2026-11-30
 R1.105	2	deleting inside it refused	not			
 R1.105	3	a leaving firm is read-only, exported, closed at 90 days, never deleted early	not			
-R1.106	1	Answers give the scores from cited official rules (page, quote, date, P-170), each score with its parts	not			
-R1.106	2	a missing answer says what is needed	not			
+R1.106	1	Answers give the scores from cited official rules (page, quote, date, P-170), each score with its parts	not	qa/reports/2026-12-05-capability-R1.106.md	50787a2afa	2026-12-05
+R1.106	2	a missing answer says what is needed	not	qa/reports/2026-12-05-capability-R1.106.md	50787a2afa	2026-12-05
 R1.107	1	Each stream says eligible or not with its cited rule	confirmed	qa/reports/2026-12-03-after-merge-qaJ.md	df6bc0902	2026-12-03
 R1.107	2	a client copy can be sent	not	qa/reports/2026-12-02-capability-R1.107-R1.60-R1.3.md	e298580f5	2026-12-02
 R1.108	1	Before a person becomes a client, a search over past and current clients, prospects and company contacts is recorded with who	confirmed	qa/reports/2026-11-21-capability-r108.md	56275477	2026-11-21
