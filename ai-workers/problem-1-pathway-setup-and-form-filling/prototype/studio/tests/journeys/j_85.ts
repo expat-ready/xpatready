@@ -106,7 +106,10 @@ try {
   ok("J-85 W1 (PF-21b part 3, on main): the register table exists with type, requester, received, target date, status", table("plat_data_request") && ["type", "received", "target", "status"].every((c) => reqCols.includes(c)), reqCols || "no table");
   ok("J-85 W1 (PF-21b part 3, on main): a request's type is ACCESS | CORRECTION | DELETION and its status PENDING | IN_PROGRESS | COMPLETED | OVERDUE | HELD",
     enumValues("plat_data_request", "type") === "ACCESS,CORRECTION,DELETION" && ["PENDING", "IN_PROGRESS", "COMPLETED", "OVERDUE", "HELD"].every((s) => enumValues("plat_data_request", "status").split(",").includes(s)), { type: enumValues("plat_data_request", "type"), status: enumValues("plat_data_request", "status") });
-  const logged = await j("POST", "/api/system/register/requests", { type: "ACCESS", requester: `Requester${run} Sample`, requesterEmail: `j85.${run}@example.com`, receivedOn: "2026-11-02" }, ourTok);
+  // Received 3 days before today on ExpatReady's day (Toronto, as the register counts it): inside the 30-day target,
+  // so the request is logged PENDING and can move In progress. A fixed date went OVERDUE once 30 days had passed.
+  const recentDay = (() => { const [y, m, d] = new Date().toLocaleDateString("en-CA", { timeZone: "America/Toronto" }).split("-").map(Number); return new Date(Date.UTC(y, m - 1, d - 3)).toISOString().slice(0, 10); })();
+  const logged = await j("POST", "/api/system/register/requests", { type: "ACCESS", requester: `Requester${run} Sample`, requesterEmail: `j85.${run}@example.com`, receivedOn: recentDay }, ourTok);
   const dbReq = table("plat_data_request") ? sql(`select count(*) || '|' || coalesce(max((target_date - received_on)::text), '') from plat_data_request where requester_email = 'j85.${run}@example.com'`) : "no table";
   ok("J-85 W1 (PF-4s part 1, on main; our Owner by SQL, no invite yet): our Platform Owner signs in to the console (a system session token)", !!ourTok, { ourStaff: ourEmail || "no plat_system_staff" });
   ok("J-85 W1 (PF-21b part 3, on main): the request is logged, stored once with its target date received + 30 days", (logged.status === 200 || logged.status === 201) && dbReq === "1|30", { status: logged.status, dbReq });
