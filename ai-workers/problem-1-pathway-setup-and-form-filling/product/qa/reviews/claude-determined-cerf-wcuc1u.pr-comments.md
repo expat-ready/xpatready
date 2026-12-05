@@ -1,20 +1,20 @@
 # PR comments for expat-ready/xpatready#5092 (QA-J1, branch claude/determined-cerf-wcuc1u) — Lead 26 pastes and posts these
 
-State (5 Dec): code head 7b26a0cd13a333b7023168424e418220bc16149d (the tech lead's commit applying the lane's first .patch).
-The commits after it add only records. NEW: `fast` red on 48a0fc195 (ci-and-lists.mjs, P-376 (3)): nightly.yml:342
-`mkdir -p … && cp …` in the walks loop can hide a red. This lane's own line; the fix (one command per line) is a .github edit,
-so it is the new claude-determined-cerf-wcuc1u.patch (replacing the applied one): `git apply` it. ci-and-lists.mjs: 1 hidden
-red now, none with the patch; yaml parses. After it is applied, the Approve line below needs one diff-only re-review of
-that 3-line change (or the Lead's judgement that a line split needs none). Lead 26: no ready, label or merge by the lane; the founder merges.
+State (5 Dec): code head 5030548730a969f17133ad094ace8f1b70f70069 (the tech lead's commit applying the lane's second .patch:
+nightly.yml's walks loop, one command per line, for ci-and-lists P-376 (3)). The commit after it adds only this file:
+records, no code. Lead 26: no ready, label or merge by the lane; the founder merges.
 
-Comment 1 (the review line; round 5 asked for by Lead 26 on #5092, 5 Dec 11:0x IST: "re-run your review diff-only on 7b26a0cd13 (one round)"):
+Comment 1 (the review line; round 6 asked for by Lead 26 on #5092, 5 Dec 11:5x IST: "diff-only review of it"):
 
-Reviewer: Approve 7b26a0cd13a333b7023168424e418220bc16149d
+Reviewer: Approve 5030548730a969f17133ad094ace8f1b70f70069
 
-(Rounds: 1 Changes ea731b37d (overwrite on re-run; previous night counted any run) -> fixed 8013f6ba7; 2 Approve 8013f6ba7;
-3 Approve 448cd940d (Lead 26's "no journey yet" ruling); 4 Changes df9b6fce4 (W18 vacuous) -> fixed 81e942722 (W18a);
-5 Approve 7b26a0cd1, diff 448cd940d..7b26a0cd1 only, 0 Important, 1 Nit. Mutations checked in round 5: yet=[] default,
-NO_JOURNEY_YET emptied, a row added to it -> W18a FAIL; HELD ignored in walkVerdict -> T23 FAIL.)
+(Rounds: 1 Changes ea731b37d -> fixed 8013f6ba7; 2 Approve 8013f6ba7; 3 Approve 448cd940d (Lead 26's "no journey yet"
+ruling); 4 Changes df9b6fce4 (W18 vacuous) -> fixed 81e942722 (W18a); 5 Approve 7b26a0cd1 (diff 448cd940d..7b26a0cd1,
+0 Important, 1 Nit); 6 Approve 5030548730 (diff 7b26a0cd1..5030548730: the walks-loop if-block split, 0 findings; checked
+under bash -e with two journeys: both walk, both results copied; a red walk or missing walk.json still never stops the loop).)
+
+Comment 1b (checks on 5030548730): `ci-and-lists.mjs` "no && list hides a red in 20 workflow file(s)"; nightly.yml parses;
+`check_walk_plan.ts` 19/0 (W16 passes).
 
 Comment 2 (checks on 7b26a0cd1): `check_walk_plan.ts` 19/0; `walk-plan.mjs selftest` PASS T1-T26; `check-select-suites.sh`
 101/0 (nightly.yml selects the smoke set, check_pf8r_nightly_job.ts and check_walk_plan.ts); tsc on check_walk_plan.ts
