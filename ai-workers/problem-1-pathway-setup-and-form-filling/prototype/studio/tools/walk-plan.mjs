@@ -19,6 +19,13 @@
 //     (tests/journeys/j_<n>.ts, still on main) walks too, named by "journey file", even when no item is named: a journey
 //     that lands after its item's merge no longer waits for a dispatch by hand. At most 20. No
 //     fixtures: they ran on the PR; the comment counts real journeys only. walk-report.yml posts the result.
+//   * nightly (QA-J1, P-919; journey scorecard §C-4): every R1 row whose Status is Works in qa/CAPABILITIES.md (the file
+//     given, main's in nightly.yml), mapped to its journey as item-proof.mjs journeyOf (R1.40 -> j_38), one entry a
+//     journey (its rows together). A Works row with no j_<n>.ts is an entry too, "no journey", that fails (P-405), never
+//     skipped. No cap on the plan: the entries go in batches of 20, one nightly job a batch. No fixtures (walks.yml's
+//     own self-test proves the machinery). `verdict` judges one walk.json (exit 0 and no FAIL step, else FAIL: a FAIL
+//     step fails the nightly job, unlike push); `nightly-report` writes qa/walks-nightly.json's rows (row, journey,
+//     verdict, run id, sha) and counts the nights each row has been red from the previous night's file.
 //   * The fixtures j_0_fails and j_0_throws join every non-empty pull_request and dispatch matrix (the workflow's own
 //     self-test). Zero journeys and no machinery change: an empty matrix with a reason; walks.yml then skips the walk
 //     job and the check passes.
@@ -26,6 +33,11 @@
 //   node <studio>/tools/walk-plan.mjs --event pull_request|workflow_dispatch|push --journeys <dir> [--want "j_6 9"]
 //        [--changed <file of changed paths>] [--body-file <PR body>] [--title-file <PR title>] [--pr <n>] [--sha <s>]
 //   → stdout {"matrix":[{name,file,expect[,items,via]}],"reason":"...","warn":"..."[,"pr","sha"]}; exit 1 on a refusal.
+//   node <studio>/tools/walk-plan.mjs --event nightly --journeys <dir> --capabilities <qa/CAPABILITIES.md> [--sha <s>]
+//   → stdout {"matrix":[{batch,names,rows}],"entries":[{name,items,journey}],"reason","warn","sha"}; exit 1 on a refusal.
+//   node <studio>/tools/walk-plan.mjs verdict --walk <walk.json> [--name j_6]   prints PASS or FAIL; exit 0 PASS, 1 FAIL.
+//   node <studio>/tools/walk-plan.mjs nightly-report --plan <plan.json> --results <dir> --run-id <id> --sha <s>
+//        [--previous <last night's walks-nightly.json>]   → stdout walks-nightly.json (<dir>/<journey>/walk.json read).
 //   node <studio>/tools/walk-plan.mjs comment --plan <plan.json> --results <dir> --run-id <id> --run-url <u> --sha <s>
 //        [--attempt <n>]
 //   → stdout the merged PR's comment (walk-report.yml): per journey PASS (exit 0 and no FAIL step) or FAIL with its
@@ -113,11 +125,80 @@ function pushPlan({ d, all, title, body, changed, pr }) {
   return { matrix, reason: `${matrix.length} journey(s) of ${who} on main's head (${how}): ${why.join("; ")}`, warn };
 }
 
+/** The R1 rows whose Status cell (the 4th) is Works, from qa/CAPABILITIES.md's text, in row order (P-314: qa sets it). */
+export function worksRows(text) {
+  const rows = [];
+  for (const line of String(text ?? "").split(/\r?\n/)) {
+    const c = line.split("|").map((x) => x.trim());
+    if (c.length < 6 || !/^R1\.[1-9]\d{0,2}$/.test(c[1])) continue;
+    if (/^Works\b/.test(c[4]) && !rows.includes(c[1])) rows.push(c[1]);
+  }
+  return rows.sort((a, b) => Number(a.slice(3)) - Number(b.slice(3)));
+}
+
+/** nightly (QA-J1): every Works row's journey, no cap, in batches of `size` (see the header). */
+export function nightlyPlan({ d, all, caps, sha = "", size = CAP }) {
+  const rows = worksRows(caps);
+  if (!rows.length) throw new Error("nightly: no R1 row with Status Works in the capabilities file (wrong file, or the table moved)");
+  const by = new Map();
+  for (const row of rows) {
+    const id = journeyOf(row).replace(/^tests\/journeys\/|\.ts$/g, "");
+    const e = by.get(id) ?? { name: id, items: [], journey: all.includes(id) };
+    e.items.push(row); by.set(id, e);
+  }
+  const entries = [...by.values()].sort((a, b) => byNum(a.name, b.name)).map((e) => ({ ...e, items: e.items.join(" ") }));
+  const matrix = [];
+  for (let i = 0; i < entries.length; i += size) {
+    const b = entries.slice(i, i + size);
+    matrix.push({ batch: String(matrix.length + 1), names: b.map((e) => e.name).join(" "), rows: b.map((e) => e.items).join(" ") });
+  }
+  const none = entries.filter((e) => !e.journey);
+  const reason = `${rows.length} Works row(s) -> ${entries.length} journey(s) in ${matrix.length} batch(es) of up to ${size}`
+    + (none.length ? `; ${none.length} with no journey file, each a FAIL ("no journey", P-405): ${none.map((e) => `${e.items} (${e.name})`).join(", ")}` : "");
+  return { matrix, entries, reason, warn: none.length ? `Works rows with no journey (FAIL, P-405): ${none.map((e) => e.items).join(" ")}` : "", sha: String(sha || "") };
+}
+
+/** One walk.json's verdict, as walkComment judges it: PASS only with exit 0, no FAIL step and a PASS count. */
+export function walkVerdict(w) {
+  if (!w || typeof w !== "object") return "FAIL (no result)";
+  return w.exit === 0 && w.fail === 0 && Number.isInteger(w.pass) ? "PASS" : "FAIL";
+}
+
+/** walks-nightly.json from a nightly plan, the walks' walk.json files and last night's file (red_nights counts nights). */
+export function nightlyReport({ plan, results, runId, sha, previous = null, date = new Date().toISOString() }) {
+  if (!plan || !Array.isArray(plan.entries)) throw new Error("nightly-report: no nightly plan (entries)");
+  const prev = new Map();
+  for (const r of Array.isArray(previous?.rows) ? previous.rows : []) {
+    if (r && /^R1\.[1-9]\d{0,2}$/.test(String(r.row)) && Number.isInteger(r.red_nights) && r.red_nights >= 0) prev.set(r.row, r.red_nights);
+  }
+  const rows = [];
+  for (const e of plan.entries) {
+    if (!ID.test(String(e.name))) continue;
+    let verdict = "FAIL (no journey)";
+    if (e.journey) {
+      let w = null;
+      try { w = JSON.parse(readFileSync(join(results, e.name, "walk.json"), "utf8")); } catch { w = null; }
+      verdict = walkVerdict(w);
+    }
+    for (const row of String(e.items).split(" ").filter((r) => /^R1\.[1-9]\d{0,2}$/.test(r))) {
+      const red = verdict === "PASS" ? 0 : (prev.get(row) ?? 0) + 1;
+      rows.push({ row, journey: e.name, verdict, run_id: String(runId), sha: String(sha), red_nights: red });
+    }
+  }
+  rows.sort((a, b) => Number(a.row.slice(3)) - Number(b.row.slice(3)));
+  const red_twice = rows.filter((r) => r.red_nights >= 2).map((r) => r.row);
+  return { run_id: String(runId), sha: String(sha), date, pass: rows.filter((r) => r.verdict === "PASS").length, fail: rows.filter((r) => r.verdict !== "PASS").length, red_twice, rows };
+}
+
 /** The plan. Throws Error(reason) on a refusal. */
-export function walkPlan({ event, jdir, want = "", changed = [], body = "", title = "", pr = "", sha = "", root = process.cwd() }) {
+export function walkPlan({ event, jdir, want = "", changed = [], body = "", title = "", pr = "", sha = "", caps = null, root = process.cwd() }) {
   const d = posix(jdir).replace(/\/$/, "");
   const all = existsSync(resolve(root, d)) ? readdirSync(resolve(root, d)).map((f) => f.replace(/\.ts$/, "")).filter((f) => ID.test(f)).sort(byNum) : [];
   let ids = [], why = [], warn = "";
+  if (event === "nightly") {
+    if (caps === null) throw new Error("nightly: --capabilities <qa/CAPABILITIES.md> is required");
+    return nightlyPlan({ d, all, caps, sha });
+  }
   if (event === "push") {
     if (pr && !/^[1-9]\d{0,6}$/.test(String(pr))) throw new Error(`pr: not a PR number: ${pr}`);
     return { ...pushPlan({ d, all, title, body, changed, pr: String(pr || "") }), pr: String(pr || ""), sha: String(sha || "") };
@@ -160,7 +241,7 @@ export function walkPlan({ event, jdir, want = "", changed = [], body = "", titl
       warn = `${ids.length + skipped.length} journeys touched (over ${CAP}): walking only the ${ids.length} whose own file changed or that a Completes line names; skipped (reached through imports only): ${skipped.join(" ")}`;
       why.push(`over ${CAP}: ${skipped.length} import-only journey(s) skipped (see the warning)`);
     }
-  } else throw new Error(`event: ${event} is not pull_request, workflow_dispatch or push`);
+  } else throw new Error(`event: ${event} is not pull_request, workflow_dispatch, push or nightly`);
   const matrix = ids.map((id) => ({ name: id, file: id, expect: "pass" }));
   for (const f of ["j_0_fails", "j_0_throws"]) matrix.push({ name: f, file: `${d}/fixtures/${f}.ts`, expect: "fail" });
   return { matrix, reason: `${ids.length} journey(s) and the 2 failing fixtures: ${why.join("; ")}`, warn };
@@ -282,14 +363,40 @@ export function selftest() {
     for (let n = 1; n <= 25; n++) put(`${J}/j_${n}.ts`, "");
     const p18 = push(`runtime: ${Array.from({ length: 25 }, (_, i) => `R1.${i + 1}`).join(", ")}`, "", [app]);
     t("T18 a merged PR naming 25 items walks the first 20 and warns naming the rest", p18.matrix.length === 20 && /25 journeys named \(over 20\): walking the first 20; not walked: j_21 j_22 j_23 j_24 j_25$/.test(p18.warn), { n: p18.matrix.length, warn: p18.warn });
+    // QA-J1 (P-919): nightly, every Works row's journey in batches of 20; a Works row with no journey is a FAIL entry.
+    for (let n = 26; n <= 45; n++) put(`${J}/j_${n}.ts`, "");
+    const capsRow = (n, st) => `| R1.${n} | ${n} Something | Module | ${st} | x | y | z | e |`;
+    const caps = ["| # | Map row | Module | Status | Tested on | Case side | Done when | Evidence |", "|---|---|---|---|---|---|---|---|",
+      ...Array.from({ length: 45 }, (_, i) => capsRow(i + 1, i + 1 === 7 ? "Partial" : "Works")), capsRow(38, "Works"), capsRow(40, "Works"), capsRow(46, "Not built"), capsRow(47, "Works"),
+      "| R1.48 | Works mentioned in a cell only | M | Partial | Works | x | y | z |", "| C1.1 | not R1 | M | Works | x | y | z | e |"].join("\n");
+    const ny = walkPlan({ event: "nightly", jdir: J, caps, sha: "e".repeat(40), root });
+    const flat = ny.matrix.flatMap((b) => b.names.split(" "));
+    t("T20 nightly: 45 Works rows (R1.7 Partial, R1.46 Not built, R1.48 Works only in another cell, C1.1 not R1) -> 44 journeys (R1.38 and R1.40 share j_38), batches of 20, 20, 4, no fixtures, no cap",
+      ny.matrix.length === 3 && ny.matrix.map((b) => b.names.split(" ").length).join(",") === "20,20,4" && flat.length === 44 && new Set(flat).size === 44 && !flat.includes("j_7") && !flat.includes("j_40") && !flat.includes("j_46") && !flat.includes("j_48")
+      && !flat.some((f) => f.startsWith("j_0")) && ny.entries.find((e) => e.name === "j_38")?.items === "R1.38 R1.40" && ny.matrix[0].batch === "1" && ny.sha === "e".repeat(40), ny.matrix);
+    const nj = ny.entries.find((e) => e.name === "j_47");
+    t("T21 nightly: a Works row with no j_<n>.ts (R1.47) is in the plan as an entry with journey false, named in the reason and the warning (P-405), never skipped",
+      flat.includes("j_47") && nj?.journey === false && nj.items === "R1.47" && /no journey/.test(ny.reason) && /R1\.47 \(j_47\)/.test(ny.reason) && /R1\.47/.test(ny.warn) && ny.entries.filter((e) => !e.journey).length === 1, ny);
+    const r4 = refused(() => walkPlan({ event: "nightly", jdir: J, root })), r5 = refused(() => walkPlan({ event: "nightly", jdir: J, caps: "no table here", root }));
+    t("T22 nightly with no capabilities file, or one with no Works row, is refused", /--capabilities/.test(r4) && /no R1 row with Status Works/.test(r5), [r4, r5]);
+    t("T23 a walk's verdict: exit 0 and no FAIL step is PASS; a FAIL step with exit 0 is FAIL; a non-zero exit is FAIL; no walk.json is FAIL (no result)",
+      walkVerdict({ exit: 0, pass: 3, fail: 0 }) === "PASS" && walkVerdict({ exit: 0, pass: 3, fail: 1 }) === "FAIL" && walkVerdict({ exit: 1, pass: 3, fail: 0 }) === "FAIL" && walkVerdict(null) === "FAIL (no result)", "");
+    const nres = join(root, "nres"), small = walkPlan({ event: "nightly", jdir: J, caps: [capsRow(2, "Works"), capsRow(38, "Works"), capsRow(40, "Works"), capsRow(47, "Works"), capsRow(3, "Works")].join("\n"), root });
+    put("nres/j_2/walk.json", JSON.stringify({ exit: 0, pass: 5, fail: 0 })); put("nres/j_38/walk.json", JSON.stringify({ exit: 0, pass: 5, fail: 2 }));
+    const prevNight = { rows: [{ row: "R1.2", red_nights: 3 }, { row: "R1.38", red_nights: 1 }, { row: "R1.40", red_nights: 0 }, { row: "R1.47", red_nights: 1 }, { row: "R1.3", red_nights: "x" }] };
+    const rep = nightlyReport({ plan: small, results: nres, runId: "77", sha: "f".repeat(40), previous: prevNight, date: "d" });
+    const v = Object.fromEntries(rep.rows.map((r) => [r.row, `${r.journey} ${r.verdict} ${r.red_nights}`]));
+    t("T24 nightly-report: one row per Works row (row, journey, verdict, run id, sha); PASS resets red nights; red last night and red tonight is 2 (red_twice, a qa bug); a row's first red is 1; no journey and no walk.json are FAILs; a malformed previous count is 0",
+      v["R1.2"] === "j_2 PASS 0" && v["R1.38"] === "j_38 FAIL 2" && v["R1.40"] === "j_38 FAIL 1" && v["R1.47"] === "j_47 FAIL (no journey) 2" && v["R1.3"] === "j_3 FAIL (no result) 1"
+      && rep.rows.every((r) => r.run_id === "77" && r.sha === "f".repeat(40)) && rep.red_twice.join(" ") === "R1.38 R1.47" && rep.pass === 1 && rep.fail === 4, rep);
   } finally { rmSync(root, { recursive: true, force: true }); }
   return out;
 }
 
 function main(argv) {
   const [cmd] = argv, opt = {};
-  for (let i = cmd === "selftest" || cmd === "comment" ? 1 : 0; i < argv.length; i++) if (argv[i].startsWith("--")) opt[argv[i].slice(2)] = argv[++i] ?? "";
-  if (cmd === "selftest") { const f = selftest(); for (const l of f) console.log(`FAIL  walk-plan ${l}`); console.log(f.length ? `walk-plan self-test: ${f.length} failed` : "PASS  walk-plan self-test: T1-T19 hold (with T1b, T5b, T5c, T9b, T12b, T19b)"); return f.length ? 1 : 0; }
+  for (let i = ["selftest", "comment", "verdict", "nightly-report"].includes(cmd) ? 1 : 0; i < argv.length; i++) if (argv[i].startsWith("--")) opt[argv[i].slice(2)] = argv[++i] ?? "";
+  if (cmd === "selftest") { const f = selftest(); for (const l of f) console.log(`FAIL  walk-plan ${l}`); console.log(f.length ? `walk-plan self-test: ${f.length} failed` : "PASS  walk-plan self-test: T1-T24 hold (with T1b, T5b, T5c, T9b, T12b, T19b)"); return f.length ? 1 : 0; }
   const file = (k) => (opt[k] && existsSync(opt[k]) ? readFileSync(opt[k], "utf8") : "");
   if (cmd === "comment") {
     let plan = null; try { plan = JSON.parse(file("plan")); } catch { plan = null; }
@@ -297,8 +404,22 @@ function main(argv) {
     if (c === null) { console.error("nothing to post: the plan walked nothing or names no PR"); return 3; }
     process.stdout.write(c); return 0;
   }
+  if (cmd === "verdict") {
+    let w = null; try { w = JSON.parse(file("walk")); } catch { w = null; }
+    const v = walkVerdict(w), name = ID.test(String(opt.name ?? "")) ? `${opt.name}: ` : "";
+    console.log(`${v === "PASS" ? "PASS" : "FAIL"}  ${name}${v}${w ? ` (exit ${w.exit}, ${w.pass} PASS, ${w.fail} FAIL, ${w.held} HELD)` : ""}`);
+    return v === "PASS" ? 0 : 1;
+  }
+  if (cmd === "nightly-report") {
+    let plan = null, previous = null;
+    try { plan = JSON.parse(file("plan")); } catch { plan = null; }
+    try { previous = JSON.parse(file("previous")); } catch { previous = null; }
+    try { console.log(JSON.stringify(nightlyReport({ plan, results: opt.results ?? "", runId: opt["run-id"] ?? "", sha: opt.sha ?? "", previous }), null, 1)); return 0; }
+    catch (e) { console.error(e.message); return 1; }
+  }
+  if (opt.event === "nightly" && !(opt.capabilities && existsSync(opt.capabilities))) { console.error("nightly: --capabilities <qa/CAPABILITIES.md> is required (and must exist)"); return 1; }
   try {
-    const p = walkPlan({ event: opt.event, jdir: opt.journeys, want: opt.want ?? "", changed: opt.changed ? readFileSync(opt.changed, "utf8").split("\n") : [], body: file("body-file"), title: file("title-file").trim(), pr: opt.pr ?? "", sha: opt.sha ?? "" });
+    const p = walkPlan({ event: opt.event, jdir: opt.journeys, want: opt.want ?? "", changed: opt.changed ? readFileSync(opt.changed, "utf8").split("\n") : [], body: file("body-file"), title: file("title-file").trim(), pr: opt.pr ?? "", sha: opt.sha ?? "", caps: opt.event === "nightly" ? file("capabilities") : null });
     console.log(JSON.stringify(p)); return 0;
   } catch (e) { console.error(e.message); return 1; }
 }
