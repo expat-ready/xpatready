@@ -14,6 +14,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { documentPdfPortContract, type PdfHarness } from "../ports/contracts/document-pdf-port.contract.ts";
+import { runContract } from "../ports/contracts/contract.ts";
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
 const NEW = "20261205143000_shared__as2c_assessment_share";
@@ -120,6 +122,13 @@ try {
     one(`select count(*) from platform_role_permission where permission_key = 'agent/assessment:share' and role = 'CASE_OFFICER'`) === "0" && one(`select count(*) from platform_role_permission where permission_key = 'agent/assessment:share' and role in ('OWNER', 'ADMIN', 'CASE_MANAGER')`) === "3");
   ok("AS-2c DW0: the default template renders (the Word file's paragraphs carry the placeholders' values)",
     docxParagraphs((await clientCopyRender().render(CLIENT_COPY_TEMPLATE, { program: "Sample P", firm: "F", client: "C", outcome: "Likely eligible", overridden: false, note: "", has_note: false, factors: [{ words: "W", state: "Met", source: "Source: Sample" }], more_factors: "", needed: [], has_needed: false, disclaimer: "D", release: "R", rules_as_of: "x", run_on: "y", reviewed: "z", shared_on: "t" })).bytes).includes("- W: Met. Source: Sample"));
+
+  // DocumentPdfPort's shared contract on docxTextPdf, the demo's and CI's real adapter (check-port-contracts.mjs, PF-0c).
+  const CONTRACT_DOCX = (await clientCopyRender().render(CLIENT_COPY_TEMPLATE, { program: "Sample P", firm: "F", client: "C", outcome: "Likely eligible", overridden: false, note: "", has_note: false, factors: [], more_factors: "", needed: [], has_needed: false, disclaimer: "Sample", release: "Sample", rules_as_of: "not known", run_on: "2026-12-05", reviewed: "not reviewed", shared_on: "2026-12-05" } as never)).bytes;
+  const CONTRACT_CORRUPT = new Uint8Array([0x50, 0x4b, 0x03, 0x04, ...new TextEncoder().encode("UNREADABLE ".repeat(60))]);
+  const textHarness = (): PdfHarness => { const pdf = docxTextPdf(); return { pdf, slow: docxTextPdf({ timeoutMs: 50, delayMs: 3000 }), slowLimitMs: 50, docx: CONTRACT_DOCX, corrupt: CONTRACT_CORRUPT, sent: () => pdf.calls }; };
+  const textRun = await runContract(documentPdfPortContract, "docxTextPdf", textHarness, ok);
+  ok("AS-2c DW0: docxTextPdf keeps every case of DocumentPdfPort's contract (PF-Fp)", textRun.failed.length === 0 && textRun.passed.length === documentPdfPortContract(textHarness).length, textRun);
 
   // ---------------------------------------------------------------------------------------------- DW1: a neutral lead (AG02-D9(3))
   const lNeutral = await lead("Client N");

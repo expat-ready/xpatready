@@ -4,7 +4,7 @@
 // stamped from the release (AG-3-32: never dismissible, never separate from the result), not written here.
 import type { EligibilityOutcome } from "../../../../ports/eligibility.port.ts";
 import PizZip from "pizzip";
-import { PDF, refuseBeforeSending, plainBytes, type DocumentPdfPort, type RenderedDocument } from "../../../../ports/render.ts";
+import { PDF, PDF_TIMEOUT_MS, refuseBeforeSending, plainBytes, type DocumentPdfPort, type PdfResult, type RenderedDocument } from "../../../../ports/render.ts";
 import { buildDocx, DocxRender } from "../retainers/docx.ts";
 
 export const CLIENT_COPY_TEMPLATE = "assessment.client_copy";
@@ -116,13 +116,25 @@ export const textPdfLines = (pdf: Uint8Array): string[] => [...new TextDecoder()
 /** The demo's and CI's Word to PDF for the client copy: the copy's paragraphs as a plain text PDF (the PF-Fp fake prints
  *  only a fingerprint, so a person walking the demo could not read the copy). Gotenberg replaces it when configured
  *  (features/front-office-assessment-share.ts). Never throws, as the port asks. */
-export function docxTextPdf(): DocumentPdfPort {
+export function docxTextPdf(opts: { timeoutMs?: number; delayMs?: number } = {}): DocumentPdfPort & { readonly calls: number } {
+  // The port's time limit, as every adapter keeps it (DocumentPdfPort's contract, PF-Fp); delayMs is the contract's slow
+  // converter only. `calls` counts the files that passed the checks and reached the conversion (the contract's sent()).
+  let calls = 0;
+  const limit = opts.timeoutMs ?? PDF_TIMEOUT_MS;
   return {
     async toPdf(input) {
       const docx = plainBytes(input) as Uint8Array, refused = refuseBeforeSending(docx);
       if (refused) return refused;
-      try { return { pdf: { bytes: textPdf(docxParagraphs(docx).flatMap((l) => wrap(l))), contentType: PDF }, failure: null }; }
-      catch (e) { return { pdf: null, failure: "FAILED", detail: String(e).slice(0, 200) }; }
+      calls++;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<PdfResult>((res) => { timer = setTimeout(() => res({ pdf: null, failure: "TIMEOUT", detail: `no answer within ${limit} ms` }), limit); });
+      const convert = (async (): Promise<PdfResult> => {
+        if (opts.delayMs) await new Promise((r) => setTimeout(r, opts.delayMs));
+        try { return { pdf: { bytes: textPdf(docxParagraphs(docx).flatMap((l) => wrap(l))), contentType: PDF }, failure: null }; }
+        catch (e) { return { pdf: null, failure: "FAILED", detail: String(e).slice(0, 200) }; }
+      })();
+      try { return await Promise.race([convert, late]); } finally { clearTimeout(timer); }
     },
+    get calls() { return calls; },
   };
 }
