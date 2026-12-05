@@ -31,10 +31,27 @@ R1.120, our global templates. This PR is **PF-120 part 1** (schema + runtime) ex
 * **T7** a new ExpatReady email version is used by the next send at once.
 * Also: the keys' seed, who may, the database's rules and walls, the migration and its rollback, `prisma migrate diff` empty.
 
-MUTATIONS_PLACEHOLDER
+Mutation: service.ts publish without the Platform Owner check -> T4 "an ExpatReady email published by a Content publisher → 403 PLATFORM_OWNER_ONLY" fails (exit 1)
+Mutation: service.ts rollback without the Platform Owner check -> T5 "rollback by a Content publisher → 403" fails (exit 1)
+Mutation: service.ts rollback without a reason required -> T5 "without a reason → 422 naming reason" fails (exit 1)
+Mutation: catalogue.ts no channel check of a field -> T4 fail and pass checks fail (exit 1)
+Mutation: catalogue.ts no must-keep check -> T4 "a must-keep field missing … 422" fails (exit 1)
+Mutation: catalogue.ts no English-body check -> T4 "French with no English body" fails (exit 1)
+Mutation: catalogue.ts recipient optional -> T1 "without its recipient and release → 422 naming both" fails (exit 1)
+Mutation: firm.ts feature-only filter removed -> T2 "listed for the firm with the feature and not for the one without" fails (exit 1)
+Mutation: firm.ts no EXPATREADY_OWNED refusal -> T6 "edit, reset and switch-off → 403 EXPATREADY_OWNED" fails (exit 1)
+Mutation: firm.ts shows the oldest published version, not the newest -> T6 "reads … only its published wording, version 4" fails (exit 1)
+Mutation: migration drafts readable by a firm's session -> T3 "a firm's session reads no draft row" fails (exit 1)
+Mutation: migration no Platform Owner check on a note -> "a note on an ExpatReady email's version naming a non-Owner publisher is refused" fails (exit 1)
+Mutation: service.ts publish keeps the draft -> T3 "the draft is gone once published" fails (exit 1; this one survived the first round: the check was added)
 
 ## Checks
-CHECKS_PLACEHOLDER
+* `tests/check_pf120_templates.ts`: 25 passed, 0 failed, twice, each on a fresh isolated copy (`isolated.sh runtime_pf120_1 4431` and `runtime_pf120_2 4432`, started and stopped around the run): exit 0, exit 0.
+* `run-suites.sh --changed` selects every suite (a shared migration), so, as /next says, I ran the suites my files touch by their usage lines (exit codes): check_pf12_walls 0 (110), check_pf12b_bypass_audit 0 (70), check_bypass_uses 0 (52), check_pf19a_messages_schema 0 (94), check_pf19b_sending 0 (42), check_aud3_access 0 (67), check_pf115_registry 0 (26), check_pf113_maintenance 0 (40), check_pf119_integrations 0 (35), check_pf118_demo_marker 0 (26), check_pf17_console 0 (50), check_pf17_support 0 (34), check_pf21c_breaches 0 (53), check_aud3b_support_session 0 (27), check_pf4s_system_signin 0 (104; it failed at first: its list of seeded system keys pins every key, so the six template keys are added there, as PF-113, PF-115 and PF-119 did; a file outside the row's touch list, named here). check_csw3_firm_scope exit 2: it needs a running copy on its own port (connection refused), not this change; CI runs it.
+* `graph.mjs --check` exit 0; `count-any.mjs --against origin/main` 413 = 413 (no rise); `tsc --noEmit` clean for the new files; eslint clean.
+* `module-cards.py pr`: this PR's modules pass (the row file plus `Card unchanged`); its one FAIL is pre-existing on main: `api/src/MODULE.cases.md` is 41 lines there (over 40), not touched here.
+* `migration-slots.py check` PASS (after main's newest, 20261205130010); `prisma migrate diff` against the schema empty (in the suite).
+* Walk: no screen in part 1 (parts 3 and 4 are the screens); the suite walks the API as our staff and a firm would.
 
 ## Questions
 * **Question 2 (key grants), answered by the Lead (P-628, reversible):** the Platform Owner holds every system/template key; a Content publisher role holds `:list`, `:read`, `:create`, `:edit`, `:publish` and `:test-send`, but publishing or rolling back an ExpatReady-owned email stays Platform Owner only (SA-5-25, SA-5-24). Built exactly so: the migration seeds the six keys on both roles, the service refuses the two ExpatReady-email actions to anyone without the Platform Owner role (403 PLATFORM_OWNER_ONLY), and the note's trigger refuses it in the database. `:test-send` has no route until part 3.

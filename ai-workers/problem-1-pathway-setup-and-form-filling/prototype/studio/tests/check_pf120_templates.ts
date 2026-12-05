@@ -171,13 +171,14 @@ try {
     draft1.status === 200 && draft1.body.state === "Draft" && firmSeesDraft.status === 200 && firmSeesDraft.body.wording?.length === 0 && firmSeesDraft.body.readOnly === true
     && /no email template/.test(sentNone.error ?? "") && sql(`select count(*) from plat_template_draft`) === "1" && firmDraftRows.join() === "0", { draft1, firmSeesDraft: firmSeesDraft.body, sentNone, firmDraftRows });
   const pub1 = await call(base, "POST", `${E}/publish`, { token: ownerT, body: { channel: "EMAIL", language: "en", note: "Sample: first wording", expectedVersion: 0 } });
+  const draftsAfterPublish = sql(`select count(*) from plat_template_draft where key = '${email.key}'`);
   const sent1 = await send(email.key, { firm_name: "Maple", sign_in_link: "https://example.test/x" });
   const draft2 = await call(base, "PUT", `${E}/draft`, { token: ownerT, body: { ...words1, body: "Version two. Sign in: {{ sign_in_link }}" } });
   const sentWhileDraft = await send(email.key, { firm_name: "Maple", sign_in_link: "https://example.test/x" });
   const firmWhileDraft = await call(base, "GET", `/api/platform/global-templates/${email.key}`, { token: firmA });
   ok("PF-120 T3 pass (SA-5-21): Publish makes the draft version 1 and the next send uses it; a new draft on top changes nothing a firm reads or a send uses (still version 1); the draft is gone once published",
-    pub1.status === 200 && pub1.body.version === 1 && sent1.version === 1 && draft2.status === 200 && sentWhileDraft.version === 1 && firmWhileDraft.body.wording?.[0]?.body === "Version one. Sign in: {{ sign_in_link }}",
-    { pub1: pub1.body, sent1, sentWhileDraft, firmWhileDraft: firmWhileDraft.body.wording });
+    pub1.status === 200 && pub1.body.version === 1 && draftsAfterPublish === "0" && sent1.version === 1 && draft2.status === 200 && sentWhileDraft.version === 1 && firmWhileDraft.body.wording?.[0]?.body === "Version one. Sign in: {{ sign_in_link }}",
+    { pub1: pub1.body, draftsAfterPublish, sent1, sentWhileDraft, firmWhileDraft: firmWhileDraft.body.wording });
   const pub2 = await call(base, "POST", `${E}/publish`, { token: ownerT, body: { channel: "EMAIL", language: "en", note: "Sample: second wording", expectedVersion: 1 } });
   const sent2 = await send(email.key, { firm_name: "Maple", sign_in_link: "https://example.test/x" });
   const opened = await call(base, "GET", E, { token: ownerT });
