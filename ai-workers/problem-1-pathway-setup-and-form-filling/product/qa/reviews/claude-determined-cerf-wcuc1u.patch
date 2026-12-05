@@ -1,0 +1,14 @@
+--- a/.github/workflows/nightly.yml
++++ b/.github/workflows/nightly.yml
+@@ -339,7 +339,10 @@
+             rm -f "$S"/var/isolated-logs/*-api.log   # only this walk's server log goes beside its recording
+             timeout --kill-after=60s 15m node "$S/tests/journeys/walk.mjs" "$n" "$out" || true   # a hung walk: no walk.json, FAIL (no result)
+             cp "$S"/var/isolated-logs/*-api.log "$out/" 2>/dev/null || true
+-            if [ -f "$out/walk.json" ]; then mkdir -p "$RUNNER_TEMP/results/$n" && cp "$out/walk.json" "$RUNNER_TEMP/results/$n/"; fi
++            if [ -f "$out/walk.json" ]; then
++              mkdir -p "$RUNNER_TEMP/results/$n"
++              cp "$out/walk.json" "$RUNNER_TEMP/results/$n/"
++            fi
+             v=$(node "$S/tools/walk-plan.mjs" verdict --walk "$out/walk.json" --name "$n") || { st=1; echo "::error title=nightly walks::$v"; }
+             echo "$v" | tee -a "$GITHUB_STEP_SUMMARY"
+           done

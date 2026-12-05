@@ -13,7 +13,7 @@
 //     deletes that exact version (never a delete marker, which would leave the bytes in place).
 //  3. get returns the bytes with their sha256 (kept as object metadata at put and checked against the bytes read: an
 //     object whose bytes no longer match is never served), the keep-until date S3 holds for it and when it was written.
-//  4. list(prefix) pages through ListObjectsV2 and returns the keys sorted.
+//  4. list(prefix, startAfter?) pages through ListObjectsV2 (StartAfter on its first page) and returns the keys sorted.
 // A bucket without Object Lock refuses a put that carries lock headers (400), so a wrongly made bucket fails closed: the
 // put throws, and PF-11c's close stops with firm_closure_blocked. An S3 error is rethrown with its name and status only
 // (the SDK's own text can quote a request, PF-23). Tests use the recorded fake S3 (tests/fixtures/pff1-s3/, objectLock on)
@@ -103,14 +103,14 @@ export class S3AuditArchive implements AuditArchivePort {
     return { key: k, bytes, sha256, retainUntil: new Date(until.getTime()), writtenAt: writtenAt instanceof Date ? new Date(writtenAt.getTime()) : new Date(0) };
   }
 
-  async list(prefix: string): Promise<string[]> {
+  async list(prefix: string, startAfter?: string): Promise<string[]> {
     const keys: string[] = [];
     let next: string | undefined;
     do {
       let page;
-      try { page = await this.client.send(new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, ContinuationToken: next })); }
+      try { page = await this.client.send(new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, ContinuationToken: next, ...(next || startAfter === undefined ? {} : { StartAfter: startAfter }) })); }
       catch (e) { throw new S3ArchiveError("list", e); }
-      for (const o of page.Contents ?? []) if (o.Key?.startsWith(prefix)) keys.push(o.Key);
+      for (const o of page.Contents ?? []) if (o.Key?.startsWith(prefix) && (startAfter === undefined || o.Key > startAfter)) keys.push(o.Key);
       next = page.IsTruncated ? page.NextContinuationToken : undefined;
       if (page.IsTruncated && !next) throw new S3ArchiveError("list", named("ListWithoutToken"));
     } while (next);
