@@ -21,7 +21,9 @@ What could break: only this check. No app code changes.
 
 ## Checks and results
 * `check_runtime_r1d.ts`, each run on its own fresh isolated copy (`isolated.sh runtime_r1dfix 4432 start` + `setup_visitor_visa.ts` + the check + `stop`): **20/20 passed** (98/98 lines each); every burst `[202×5, 429]`, 0 copies finished before the last insert.
+* After review N1 (head a7fa429d0), the same loop again: **20/20 passed**, every burst `[202×5, 429]` in some order, 0 finished early.
 * Same loop on main's check, side by side: 20/20 (it fails only when presses spread wider; see Reproduced).
+* `run-suites.sh --changed origin/main..HEAD`, twice (exit 1 both times): check_runtime_r1d 98/98, check_runtime_r1a 99/99, check_engine, check_w1_start_setup, check_w1_structure, check_dv_backbone_browser, check_case_engine PASS; **check_runtime_r1c.cjs FAIL on its speed budget only** (first view of the case page 1519 ms, then 1036 ms alone, limit 1 s; the suite's own measure: load 3.3, then 2.0 on 4 cores). This diff cannot affect it: r1c runs before r1d on the shared copy and no app code changed; it passed on GitHub in run 47517712118 (154 s). GitHub's run of this PR decides.
 * `node P/tools/graph.mjs --check` exit 0; `count-any.mjs --against origin/main` 413 = 413.
 
 Mutation: fill-case.ts count without the case-row lock (the `SELECT … FOR UPDATE` removed) -> "break m6 / PR #12 review 3" fails `[202,202,202,202,202,202]` while the guard line passes (exit 1); reverted
@@ -29,4 +31,12 @@ Mutation: fill-case.ts count without the case-row lock (the `SELECT … FOR UPDA
 Duplicate check: searched BACKLOG*.md, qa/BUGS.md, open PRs for "r1d" and "burst"; #5164 fixed c76, c92 and pf19b3 only; none.
 Docs read: none (no new library API)
 Cost: US$0 (live AI off).
-Questions: none yet.
+## Review
+* Round 1 on fc3b21016: Approve; N1 (Nit) the holding session could leak on an error path: fixed in a7fa429d0 (try/finally, stdin error handler, `lock_timeout` 10 s); P1 (Pre-existing) below. Round 2 on a7fa429d0 (diff since fc3b21016 only): Approve, no findings. Review: `qa/reviews/claude-clever-einstein-yb93wb.review.md`. Breaker: not required (no money, permissions or schema).
+* Commits after a7fa429d0 change only `qa/reviews/` (records).
+
+Approve line, staged to post once the PR is open (the full head SHA of this branch, whose code is a7fa429d0's):
+`Reviewer: Approve <full head SHA>`
+
+## Questions
+Question for the tech lead (P1, pre-existing, the reviewer's): the case-row lock is proven only when the six transactions overlap; if the presses reach the count one after another, a build without `FOR UPDATE` could still pass (here the mutation failed it in the 1 run tried). The reviewer's suggested fix (also hold `form_instance` in SHARE) would not work as written: the first insert would wait on it while holding the case lock, so only one press could ever count. My recommendation: a later row, if wanted, with a server-side pause point for tests; not in this flaky fix.
