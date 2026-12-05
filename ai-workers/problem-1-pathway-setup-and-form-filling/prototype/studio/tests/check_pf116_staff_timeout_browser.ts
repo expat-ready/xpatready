@@ -159,7 +159,7 @@ try {
   // Breaker M1: the network lost long before the warning still reaches the warning and the end (the last answer, aged).
   const s2b = await signIn(p1, OWNER);
   await p1.route("**/api/system/session", (r) => (r.request().method() === "GET" ? r.abort("internetdisconnected") : r.continue()));
-  idleAgo(s2b.sid, 61 * 60_000);
+  // (The server's row is left as it is: the band's own reads still reach the server; only the session reads fail.)
   await p1.clock.runFor(58 * 60_000 + 5_000);
   const warnedOffline = (await warning(p1).count()) === 1;
   await p1.clock.runFor(3 * 60_000);
