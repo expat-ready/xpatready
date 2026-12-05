@@ -29,7 +29,7 @@ import { auditEvent } from "../../platform/audit/audit-event.ts";
 import { firmScope } from "../../platform/firm-scope.ts";
 import { problem, type StaffContext } from "../../platform/identity/keys.ts";
 import { notFound, sees, visibilityOf, UUID, type Tx } from "../sales/common.ts";
-import { badgeOf, currentRuns, type BadgeRun } from "./badge.ts";
+import { badgeOf, currentRuns, type Badge, type BadgeRun } from "./badge.ts";
 
 export const ELIGIBILITY_PORT = "FO_ELIGIBILITY_PORT";
 /** The disclaimer's locale: English (en-CA) first (BR-17's other locales wait on their wording). */
@@ -99,6 +99,24 @@ const badgeRuns = (rows: Row[]): BadgeRun[] => rows.filter((r) => (r.result as {
   const s = r.result as unknown as Stored, o = [...r.overrides].sort((a, b) => b.at.getTime() - a.at.getTime() || b.id.localeCompare(a.id))[0];
   return { program: s.program.combination_id, createdAt: r.createdAt, outcome: s.outcome, override: (o?.consultantLabel as EligibilityOutcome | undefined) ?? null, missing: s.missing_facts };
 });
+
+/** FO-15s (BR-9, challenge B1): the badge word of many people in two queries (the board and the List, never a request per
+ *  card): each person with every record merged into them (as `chainOf`), their runs, then `badgeOf` per person. The
+ *  caller has already decided who may see the people; this adds only the word (AG-3-36: no number, no next action). */
+export async function badgesOf(db: Db | Tx, firmId: string, personIds: string[]): Promise<Map<string, Badge["badge"]>> {
+  const out = new Map<string, Badge["badge"]>(personIds.map((id) => [id, "NOT_ASSESSED"]));
+  if (!personIds.length) return out;
+  const roots = await db.$queryRaw<{ id: string; root: string }[]>`
+    WITH RECURSIVE gone AS (SELECT id, merged_into_id AS root, 1 AS depth FROM fo_person WHERE firm_id = ${firmId}::uuid AND merged_into_id = ANY(${personIds}::uuid[])
+      UNION SELECT p.id, g.root, g.depth + 1 FROM fo_person p JOIN gone g ON p.merged_into_id = g.id WHERE p.firm_id = ${firmId}::uuid AND g.depth < 50)
+    SELECT id::text AS id, root::text AS root FROM gone`;
+  const rootOf = new Map<string, string>([...personIds.map((id) => [id, id] as [string, string]), ...roots.map((r) => [r.id, r.root] as [string, string])]);
+  const rows = await db.foAssessment.findMany({ where: firmScope(firmId, { personId: { in: [...rootOf.keys()] } }), include: { overrides: true, reviews: true }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 20000 });
+  const by = new Map<string, Row[]>();
+  for (const r of rows) { const k = rootOf.get(r.personId)!; by.set(k, [...(by.get(k) ?? []), r]); }
+  for (const [id, rs] of by) out.set(id, badgeOf(badgeRuns(rs)).badge);
+  return out;
+}
 
 /** `prospect.won`'s assessment part (contract §2.6; CS-106c's `lead_assessment`): the current run of each program of the
  *  person (and their merged records), with its scores and overrides, frozen as it stands at the win; null when none. */
@@ -316,6 +334,8 @@ export class Assessments {
     const current = new Set(currentRuns(all.filter((r) => (r.result as { erased?: unknown })?.erased !== true).map((r) => ({ id: r.id, program: (r.result as unknown as Stored).program.combination_id, createdAt: r.createdAt }))).map((r) => r.id));
     return {
       person_id: p.id, badge: badgeOf(badgeRuns(all)), current_id: all[0]?.id ?? null,
+      // FO-15s (challenge M1): the current run of each program, whole, whatever page it is on, so the cards agree with the badge.
+      current: all.filter((r) => current.has(r.id)).map((r) => ({ ...view(r, newest), current: true })),
       items: items.map((i) => ({ ...i, current: current.has(i.id) })), next_before: page.length > limit ? items.at(-1)!.id : null,
     };
   }

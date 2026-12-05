@@ -68,6 +68,7 @@ const reason = z.object({ key: z.string(), label: z.string() }).nullable();
 export const ProspectRows = z.array(z.object({
   id: z.string(), number: z.string(), name: z.string(), ownerStaffId: z.string().nullable(), stage: Stage,
   valueCents: z.number().nullable(), currency: z.string(), engagedAt: z.string(), lostReason: reason, wonVia: z.string().nullable(),
+  /** FO-15s (AG-3-36): the subject's assessment badge word, for a reader with the assessment view key. */ assessmentBadge: z.enum(["LIKELY_ELIGIBLE", "POSSIBLY_ELIGIBLE", "NOT_ELIGIBLE", "NOT_ASSESSED"]).nullable().optional(),
 }));
 export const Prospect = z.object({
   id: z.string(), number: z.string(), type: z.string(), leadId: z.string(), leadNumber: z.string(), ownerStaffId: z.string().nullable(), version: z.string(),

@@ -25,6 +25,7 @@ import { staffApi, StaffApiError } from "./session";
 import { useTakeIt } from "./take-it";
 import { ExportLine, ExportMoreMenu, PersonExportScope } from "../person-export/export-menu";
 import { IdentityCheckPanel } from "../compliance/identity/identity-panel";
+import { AssessmentPanel } from "../assessment/assessment-panel";
 import { CustomFieldsSection } from "../../platform/custom-fields/record-panel";
 import { PersonAgreements } from "../booking/calendar/agreement";
 import { arrivedLabel, sinceLabel } from "./time";
@@ -171,6 +172,7 @@ function LeadBody({ id }: { id: string }) {
           </section>
           <CustomFieldsSection records={[{ kind: "fo_person", id: l.person.id, title: "Person fields" }]} />   {/* PF-22s part 4 (R1.95) */}
           <IdentityCheckPanel personId={l.person.id} name={[l.person.givenNames, l.person.familyName].filter((x) => x && x.trim()).join(" ")} />
+          <AssessmentPanel personId={l.person.id} name={name} />{/* FO-15s (R1.106, R1.107) */}
           <PersonAgreements personId={l.person.id} />{/* FO-3c part 2 (R1.104): the person's consultation agreements and signed copies */}
           <section aria-labelledby="fo-enquiry" className="rounded-xl border border-border bg-surface-raised p-4">
             <h2 id="fo-enquiry" className="text-sm font-semibold">Enquiry</h2>

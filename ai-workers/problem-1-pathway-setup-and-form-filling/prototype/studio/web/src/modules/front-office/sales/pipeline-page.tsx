@@ -13,6 +13,7 @@
 // once per source) and across the Board/List switch; the board's cards, counts and totals follow it. QA-572: an Engaged
 // from after Engaged to is said at the field and never sent; the last list stays on screen.
 import * as React from "react";
+import { AssessmentBadge } from "../assessment/badge";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Field, Notice, Pill, Select, Table } from "@/components/ui/controls";
@@ -105,6 +106,7 @@ function BoardView() {
                       onDragStart={(e) => { if (!(mayDrag && s.kind === "ACTIVE")) return e.preventDefault(); e.dataTransfer.setData("text/plain", p.number); e.dataTransfer.effectAllowed = "move"; setDrag({ id: p.id, number: p.number, from: s.id }); }}>
                       <Link to={`/front-office/prospects/${p.id}`} className="text-sm font-medium text-text-link hover:underline [overflow-wrap:anywhere]">{p.name}</Link>
                       <p className="mt-0.5 text-xs text-text-muted">{p.number}{owners.oneUser ? "" : ` · ${owners.name(p.ownerStaffId)}`}{v && v.valueCents !== null ? ` · ${money(v.valueCents, v.currency)}` : ""}</p>
+                      {v?.assessmentBadge ? <div className="mt-1"><AssessmentBadge word={v.assessmentBadge} /></div> : null}{/* FO-15s BR-9: the word only */}
                       {can(me, KEY.edit) && s.kind === "ACTIVE" ? <div className="mt-2 flex justify-end"><MoveMenu prospect={p} from={s.id} stages={stages} move={move} /></div> : null}
                     </li>
                   );
@@ -164,7 +166,7 @@ function ListView() {
               <Table label={lost ? "Lost prospects" : "Prospects"} head={["Prospect", "Stage", ...(owners.oneUser ? [] : ["Owner"]), "Value", "Engaged", lost ? "Why lost" : ""]}>
                 {rows.data.map((p) => (
                   <tr key={p.id} data-prospect-row={p.number}>
-                    <td><Link to={`/front-office/prospects/${p.id}`} className="font-medium text-text-link hover:underline [overflow-wrap:anywhere]">{p.name}</Link><div className="mt-0.5 text-xs text-text-muted">{p.number}</div></td>
+                    <td><Link to={`/front-office/prospects/${p.id}`} className="font-medium text-text-link hover:underline [overflow-wrap:anywhere]">{p.name}</Link><div className="mt-0.5 text-xs text-text-muted">{p.number}</div>{p.assessmentBadge ? <div className="mt-1"><AssessmentBadge word={p.assessmentBadge} /></div> : null}</td>
                     <td><Pill tone={p.stage.kind === "WON" ? "ok" : p.stage.kind === "LOST" ? "neutral" : "info"}>{p.stage.label}</Pill></td>
                     {owners.oneUser ? null : <td data-owner>{owners.name(p.ownerStaffId)}</td>}
                     <td>{p.valueCents === null ? <span className="text-text-muted">Not set</span> : money(p.valueCents, p.currency)}</td>
