@@ -32,6 +32,8 @@
 # create call would ride in unjudged, so the PR just opened is closed, with a marker line in its body; rule 3 does not
 # count a PR carrying that marker as "someone closed it", so the later push's run can open its own.
 # It never labels and never approves (P-277: reviewer line, then label). An App token's PR starts the PR's checks.
+# P-917 (founder, 5 Dec): a builder DRAFT opened here is marked ready by ready-opener.sh (ready-opener.yml) once the
+# reviewer's Approve names its exact head, no file is a gate file, and a Lead-read path has the Lead's read on that head.
 #   REPO=owner/name BRANCH=claude/x SHA=<sha> [BASE=main] GH_TOKEN=<token> bash product/tools/qa-pr-opener.sh
 # Needs git (a checkout with origin/<BASE> and $SHA fetched), gh, jq. It never prints the token. Tested by
 # check-qa-pr-opener.sh. US$0.
