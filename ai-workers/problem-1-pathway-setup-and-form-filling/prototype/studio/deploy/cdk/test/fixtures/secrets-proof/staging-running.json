@@ -1,0 +1,29 @@
+{
+  "_note": "PF-8s part 2: a recorded running staging service, shaped as describe-services and describe-task-definition answer, the 22 Nov AWS staging proof's shape plus the settings added since (R1.43 part 0, PF-F1c); the test fills each valueFrom (an imported secret by its partial ARN, as CDK writes it). Made-up account and ids; names only, no value: the tests generate every secret value per run.",
+  "account": "111122223333",
+  "service": {
+    "taskDefinition": "arn:aws:ecs:ca-central-1:111122223333:task-definition/xrstagingTask:7",
+    "deployments": [{ "status": "PRIMARY", "taskDefinition": "arn:aws:ecs:ca-central-1:111122223333:task-definition/xrstagingTask:7", "rolloutState": "COMPLETED" }],
+    "deploymentConfiguration": { "minimumHealthyPercent": 100, "maximumPercent": 200, "deploymentCircuitBreaker": { "enable": true, "rollback": true } }
+  },
+  "taskDefinition": {
+    "taskDefinitionArn": "arn:aws:ecs:ca-central-1:111122223333:task-definition/xrstagingTask:7",
+    "executionRoleArn": "arn:aws:iam::111122223333:role/xr-staging-TaskExecutionRole",
+    "taskRoleArn": "arn:aws:iam::111122223333:role/xr-staging-TaskRole",
+    "containerDefinitions": [{
+      "name": "studio",
+      "image": "111122223333.dkr.ecr.ca-central-1.amazonaws.com/xr-staging-studio@sha256:IMAGE",
+      "environment": [
+        { "name": "PLATFORM_ENVIRONMENT", "value": "test" }, { "name": "PLATFORM_IDENTITY", "value": "cognito" },
+        { "name": "PLATFORM_COGNITO_USER_POOL_ID", "value": "ca-central-1_Example1" }, { "name": "PLATFORM_COGNITO_CLIENT_ID", "value": "exampleclientid0000000000" },
+        { "name": "PLATFORM_SES_REGION", "value": "ca-central-1" }, { "name": "PLATFORM_FILES", "value": "s3" }
+      ],
+      "secrets": [
+        { "name": "DATABASE_URL", "secret": "DATABASE_OWNER_URL" }, { "name": "APP_DATABASE_URL" }, { "name": "PLATFORM_STRIPE_SECRET_KEY" },
+        { "name": "PLATFORM_STRIPE_WEBHOOK_SECRET" }, { "name": "PLATFORM_BOLDSIGN_API_KEY" }, { "name": "PLATFORM_ZOOM_CLIENT_ID" },
+        { "name": "PLATFORM_ZOOM_CLIENT_SECRET" }, { "name": "PLATFORM_ZOOM_WEBHOOK_SECRET_TOKEN" }, { "name": "PLATFORM_SECRET_BOX_KEYS" },
+        { "name": "PLATFORM_SECRET_BOX_KEY_VERSION" }, { "name": "PLATFORM_GOOGLE_CLIENT_SECRET", "imported": true }, { "name": "PLATFORM_FILES_LINK_KEY" }
+      ]
+    }]
+  }
+}
