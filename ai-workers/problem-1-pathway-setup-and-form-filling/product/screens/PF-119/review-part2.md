@@ -108,3 +108,33 @@ at 1440 and 1024, no page error. Copy stopped. Journey score unchanged: 9/10.
 **Verdict: Approve** (no open Important).
 
 Reviewer: Approve 8095dd7cb2d074e2a27928c2a0e1985f3b6efa53
+
+---
+
+# Round 3 (diff only, the merge of origin/main): `8095dd7cb2..6ec483ee6c`
+
+Head: `6ec483ee6ccb6c5229d35f31a268b8b11f571d71`. Asked for by the tech lead (Lead 31, as relayed by the coordinator:
+#5204 conflicted with main). **Round-limit note (REVIEW.md §6):** I found no written `Lead allows round 3:` line in
+`product/qa/reviews/claude-screens-pf119-page.pr-comments.md` or on the PR's comments; the tech lead records it there
+before this verdict counts. Read only what the merge changed for this PR.
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this diff).
+
+* **Conflict resolution, `tests/check_console_routes_browser.ts:36`:** main's `BUILT` shape (`{ mark, h1? }`, PF-114
+  part 2's Banner) is kept, with Integrations added as `{ mark: "[data-int-refresh]" }`; no `h1`, so C1 checks the
+  heading starts with "Integrations", as before. The axe sample `PLATFORM_SECTIONS.find((s) => holds(s.key) &&
+  !BUILT[s.path])` still means "not built" with the object shape (an entry is a truthy object or undefined), and now
+  lands on Staff (Banner is built). Both sides' edits are kept; nothing was dropped (`git show 6ec483ee6c --cc`).
+* **What main brought in:** 31 studio files. In `web/src/modules/system/` only `banner-contract.ts` and
+  `banner-page.tsx`; `placeholders/sections.tsx`, `frame.tsx` (system), `session.ts`, `contract.ts`,
+  `components/ui/controls.tsx` and part 1's `api/src/platform/integrations/` are unchanged. `modules/platform/frame.tsx`
+  and `platform-banner.tsx` are the firm side's frame, not the console frame this page uses. Nothing main brought in
+  touches the Integrations page, its contract or its check.
+* **Rerun on my own isolated copy (pf119r, :4486) at this head:** `check_console_routes_browser.ts` **11/11 PASS**
+  (Owner's menu Staff, Integrations, Banner, Security settings, Maintenance; 5 of 5 open their pages; axe 0 on the
+  Staff placeholder; Support sees Integrations, not Staff); `check_pf119_integrations_browser.ts` **15/15 PASS**. Copy
+  stopped.
+
+**Verdict: Approve** (no open Important; the Lead's round-3 line to be recorded, above).
+
+Reviewer: Approve 6ec483ee6ccb6c5229d35f31a268b8b11f571d71
