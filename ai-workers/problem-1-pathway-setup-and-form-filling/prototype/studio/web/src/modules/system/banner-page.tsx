@@ -9,6 +9,7 @@ import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BannerBar } from "@/modules/platform/platform-banner";
 import { Button, Dialog, Field, Input, Notice, Pill, Textarea } from "@/components/ui/controls";
+import { FoldOut } from "@/components/fold-out";
 import { momentWords } from "./contract";
 import { fromLocalBox } from "./privacy/contract";
 import { SystemFrame, useSystemStaff } from "./frame";
@@ -152,8 +153,8 @@ function Composer({ open, banner, kept, list, onClose, onDone, onShow, returnFoc
           {box("end", "End")}
         </div>
         {inWay ? <Button type="button" variant="link" className="self-start px-0" onClick={() => onShow(inWay, base ? null : d)} data-banner-show-it>Show it</Button> : null}
-        <details open={advanced} onToggle={(e) => setAdvanced((e.target as HTMLDetailsElement).open)} className="rounded-lg border border-border p-3" data-banner-advanced>
-          <summary className="cursor-pointer text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">Advanced</summary>
+        <FoldOut open={advanced} onToggle={(e) => setAdvanced((e.target as HTMLDetailsElement).open)} className="rounded-lg border border-border p-3" data-banner-advanced
+          summary="Advanced" summaryClassName="text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
           <div className="mt-3 flex flex-col gap-3">
             <fieldset className="flex flex-col gap-1.5">
               <legend className="text-xs font-medium text-text">Severity</legend>
@@ -164,7 +165,7 @@ function Composer({ open, banner, kept, list, onClose, onDone, onShow, returnFoc
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-[var(--color-primary)]" checked={d.dismissible} onChange={(e) => put("dismissible", e.target.checked)} data-field="dismissible" />Firm users can dismiss it</label>
             {base?.dismissible && !d.dismissible ? <p className="text-xs text-text-muted" data-banner-comes-back>{COPY.comesBack}</p> : null}
           </div>
-        </details>
+        </FoldOut>
         <Field label={COPY.reasonLabel} error={errors.reason}><Input value={d.reason} onChange={(e) => put("reason", e.target.value)} data-field="reason" /></Field>
         <div><p className="mb-1 text-xs font-medium text-text-muted">Preview</p>
           <BannerBar banner={{ messageEn: d.messageEn.trim() || "English message", messageFr: d.messageFr.trim() || "Message en français", severity: d.severity, dismissible: d.dismissible }} preview /></div>
