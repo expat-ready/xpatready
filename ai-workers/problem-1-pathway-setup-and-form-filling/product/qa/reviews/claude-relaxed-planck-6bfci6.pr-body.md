@@ -1,6 +1,6 @@
 **qa capability R1.66 (and QA-860 retest)** on main 4b96ed1bce, for Lead 31 (desk). Report: `qa/reports/2026-12-05-capability-R1.66.md`.
 
-**R1.66 Virus scan: Partial (unchanged), both clauses now confirmed locally** (clause 2 was `not`). On the stand-in scanner: a clean file is CLEAN and served (200). The EICAR test file is QUARANTINED, answers 410 "Removed: unsafe file", and the case page reads "Removed — infected file" beside it (screenshot in the report folder). All PF-F3 code parts are merged, the GuardDuty adapter (#5053) included. Missing:
+**R1.66 Virus scan: Partial (unchanged), both clauses now confirmed locally** (clause 2 was `not`). On the stand-in scanner: a clean file is CLEAN and served (200). The EICAR test file is QUARANTINED, answers 410 "Removed: unsafe file", and the case page reads "Removed — infected file" beside it. All PF-F3 code parts are merged, the GuardDuty adapter (#5053) included. Missing:
 1. journey j_66 and its green GitHub walks run (P-339);
 2. the live AWS half, as #5053 named it: GuardDutyScan deployed to staging, with a clean file CLEAN and EICAR QUARANTINED read through the app.
 
