@@ -32,6 +32,12 @@ export const lookOf = (i: IntegrationItem): StateLook => STATE_LOOK[i.state ?? "
 /** A fact's name in words; a name the page does not know is shown as the answer sends it. */
 const FACT_NAMES: Record<string, string> = { adapter: "Adapter", region: "Region", productionAccess: "Production access", lastRun: "Last AI run", waiting: "Jobs waiting", failed: "Jobs failed", mode: "Mode" };
 export const factName = (k: string) => FACT_NAMES[k] ?? k;
+/** The facts in the page's own order (the names above first, then any other as sent): the store's JSON keeps no order
+ *  (review r1 Nit 1). */
+export const orderedFacts = (facts: Record<string, string>): [string, string][] => {
+  const rank = (k: string) => { const i = Object.keys(FACT_NAMES).indexOf(k); return i < 0 ? Number.MAX_SAFE_INTEGER : i; };
+  return Object.entries(facts).sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b));
+};
 
 export const INTEGRATIONS_COPY = {
   title: "Integrations",

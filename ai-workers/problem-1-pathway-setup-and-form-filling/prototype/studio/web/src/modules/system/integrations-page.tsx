@@ -12,7 +12,7 @@ import { SystemFrame, takeArrival, useSystemStaff } from "./frame";
 import { systemApi, SystemApiError, useSystemToken } from "./session";
 import { momentWords } from "./contract";
 import { NOT_YOURS } from "./placeholders/sections";
-import { factName, INTEGRATIONS_COPY as C, INTEGRATIONS_KEY, IntegrationsList, lookOf, type IntegrationItem, type StateLook } from "./integrations-contract";
+import { factName, orderedFacts, INTEGRATIONS_COPY as C, INTEGRATIONS_KEY, IntegrationsList, lookOf, type IntegrationItem, type StateLook } from "./integrations-contract";
 
 const ICONS: Record<StateLook["icon"], typeof CircleCheck> = { check: CircleCheck, x: CircleX, flask: FlaskConical, minus: CircleMinus, clock: Clock };
 
@@ -28,7 +28,7 @@ function StateMark({ i }: { i: IntegrationItem }) {
 }
 
 function Row({ i }: { i: IntegrationItem }) {
-  const facts = Object.entries(i.facts);
+  const facts = orderedFacts(i.facts);
   const id = `int-${i.service}`;
   return (
     <li aria-labelledby={id} className="grid gap-3 border-b border-border px-4 py-3 last:border-b-0 lg:grid-cols-[minmax(12rem,1fr)_minmax(14rem,1.2fr)_minmax(16rem,1.6fr)]"
@@ -70,14 +70,15 @@ function IntegrationsBody() {
   const refresh = async () => {
     setSaid(null);
     const r = await q.refetch();
-    setSaid(r.isError ? C.refreshFailed : C.refreshed(momentWords(new Date(r.dataUpdatedAt || Date.now()).toISOString())));
+    // A failed read is said once, in the notice above the list (review r1 Nit 2).
+    setSaid(r.isError ? null : C.refreshed(momentWords(new Date(r.dataUpdatedAt || Date.now()).toISOString())));
   };
   const head = (withRefresh: boolean) => (
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
         <h1 id="int-title" ref={heading} tabIndex={-1} className="text-2xl font-semibold outline-none">{C.title}</h1>
         <p className="mt-1 max-w-3xl text-sm text-text-muted">{C.lead}</p>
-        <p role="status" className="mt-1 text-sm text-text-muted" data-int-said>{said ?? (q.data ? C.readAt(momentWords(new Date(q.dataUpdatedAt).toISOString())) : "")}</p>
+        <p role="status" className="mt-1 text-sm text-text-muted" data-int-said>{said ?? (q.data && !q.isError ? C.readAt(momentWords(new Date(q.dataUpdatedAt).toISOString())) : "")}</p>
       </div>
       {withRefresh ? <Button variant="outline" busy={q.isFetching} onClick={() => void refresh()} className="max-sm:min-h-11" data-int-refresh>
         <RefreshCw aria-hidden="true" className="size-4" />{C.refresh}</Button> : null}

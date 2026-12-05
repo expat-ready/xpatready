@@ -121,7 +121,8 @@ try {
   const notWorkingWithoutTodo = await p.locator('[data-int-row]:not([data-int-state="WORKING"])').evaluateAll((els) => els.filter((e) => !e.querySelector("[data-int-todo]")).length);
   ok("PF-119 I1 fail: a Working row shows no what-to-do line, and no row that is not Working lacks one", todoOnWorking === 0 && notWorkingWithoutTodo === 0, { todoOnWorking, notWorkingWithoutTodo });
   const facts = await row(p, "email").locator("[data-int-facts]").innerText();
-  ok("PF-119 I1 pass: the facts show in words (adapter, region, production access, last checked)", /Adapter\s+Amazon SES/.test(facts) && /Region\s+ca-central-1/.test(facts) && /Production access\s+Yes/.test(facts) && /Last checked/.test(facts), facts);
+  ok("PF-119 I1 pass: the facts show in words and in the page's order (adapter, region, production access, last checked)", /Adapter\s+Amazon SES/.test(facts) && /Region\s+ca-central-1/.test(facts) && /Production access\s+Yes/.test(facts) && /Last checked/.test(facts)
+    && facts.indexOf("Adapter") < facts.indexOf("Region") && facts.indexOf("Region") < facts.indexOf("Production access"), facts);
   await p.screenshot({ path: join(SHOTS, "part2-01-owner-1440.png"), fullPage: true });
 
   // ------------------------------------------------------------------------------------- I2 read-only
@@ -150,11 +151,14 @@ try {
   await p.goto(`${BASE}${I}`); await p.locator("[data-int-list]").waitFor({ timeout: 15_000 });
   let reached = false;
   for (let n = 0; n < 40 && !reached; n++) { await p.keyboard.press("Tab"); reached = await p.evaluate(() => document.activeElement?.hasAttribute("data-int-refresh") ?? false); }
+  // The store changes after the page read it (review r1 Nit 3), so only Enter's re-read can show Working.
+  put("files", "WORKING", { adapter: "Amazon S3", region: "ca-central-1" }, { errorAt: "now() - interval '1 minute'", error: ERROR });
   const g0 = sent.filter((r) => r.url === `/api${I}`).length;
+  const stillOld = (await p.locator('[data-int-row="files"]').getAttribute("data-int-state")) === "NOT_WORKING";
   if (reached) await p.keyboard.press("Enter");
-  const keyed = reached && await p.locator('[data-int-row="files"][data-int-state="NOT_WORKING"]').waitFor({ timeout: 10_000 }).then(() => true, () => false);
+  const keyed = reached && stillOld && await p.locator('[data-int-row="files"][data-int-state="WORKING"]').waitFor({ timeout: 10_000 }).then(() => true, () => false);
   const g1 = sent.filter((r) => r.url === `/api${I}`).length;
-  ok("PF-119 I5 pass: keyboard only: Tab reaches Refresh and Enter reads the list again", reached && keyed && g1 === g0 + 1, { reached, keyed, g0, g1 });
+  ok("PF-119 I5 pass: keyboard only: Tab reaches Refresh and Enter reads the list again", reached && keyed && g1 === g0 + 1, { reached, stillOld, keyed, g0, g1 });
   const ax1440 = await axe(p);
   await p.setViewportSize({ width: 1024, height: 768 }); await p.waitForTimeout(200);
   const ax1024 = await axe(p);
