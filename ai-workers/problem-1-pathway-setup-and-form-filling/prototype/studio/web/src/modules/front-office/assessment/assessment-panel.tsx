@@ -45,7 +45,7 @@ function PanelBody({ personId, prospectId, name }: { personId: string; prospectI
   // AS-2cs: whether this person may be given a copy, the firm's review setting and the copies made (the server's words).
   const standing = useQuery({ queryKey: ["fo", "assessment", personId, "shares"], retry: false, queryFn: async () => Standing.parse(await staffApi(`${base(personId)}/shares`)) });
   const mayShare = can(me, SHARE_KEY);
-  const [sheet, setSheet] = React.useState<{ kind: "run"; opening: Opening } | { kind: "override" | "review"; run: Run } | { kind: "share"; runId: string } | null>(null);
+  const [sheet, setSheet] = React.useState<{ kind: "run"; opening: Opening } | { kind: "override" | "review"; run: Run } | { kind: "share"; run: Run } | null>(null);
   const opener = React.useRef<HTMLElement | null>(null);
   const open = (e: React.MouseEvent<HTMLElement>, s: NonNullable<typeof sheet>) => { opener.current = e.currentTarget; setSheet(s); };
   const back = () => (opener.current?.isConnected ? opener.current : document.querySelector<HTMLElement>("[data-assess-open]"));
@@ -73,15 +73,16 @@ function PanelBody({ personId, prospectId, name }: { personId: string; prospectI
                   onAnswer={(e, m) => open(e, { kind: "run", opening: { programs: r.program ? [r.program.combination_id] : [], focus: m } })}
                   onOverride={can(me, ASSESS_KEY.override) ? (e) => open(e, { kind: "override", run: r }) : undefined}
                   onReview={can(me, ASSESS_KEY.review) ? (e) => open(e, { kind: "review", run: r }) : undefined}
-                  onShare={mayShare && standing.data?.can_share ? (e) => open(e, { kind: "share", runId: r.id }) : undefined} />)}
+                  onShare={mayShare && standing.data?.can_share ? (e) => open(e, { kind: "share", run: r }) : undefined} />)}
         {standing.data && (standing.data.items.length || standing.data.can_share) ? <ShareDocuments personId={personId} items={standing.data.items} who={who} /> : null}
         {runs.length ? <HistoryList runs={runs} who={who} more={history.hasNextPage ? () => history.fetchNextPage() : undefined} loadingMore={history.isFetchingNextPage} /> : null}
       </div>
       {mayRun && sheet?.kind === "run" ? <RunSheet personId={personId} prospectId={prospectId} name={name} opening={sheet.opening} ranBefore={ranBefore}
         onOpenChange={(o) => { if (!o) setSheet(null); }} returnFocus={back} /> : null}
       {sheet?.kind === "share" && standing.data ? (() => {
-        const r = current.find((x) => x.id === sheet.runId);
-        return r ? <ShareDialog personId={personId} name={name} run={r} standing={standing.data} mayReview={can(me, ASSESS_KEY.review)} who={who} onClose={() => setSheet(null)} returnFocus={back} /> : null;
+        // Breaker M2: the live run while it is current (a review shows at once); else the run as opened, said "no longer current".
+        const live = current.find((x) => x.id === sheet.run.id);
+        return <ShareDialog personId={personId} name={name} run={live ?? sheet.run} gone={!live || !!live.erased} standing={standing.data} mayReview={can(me, ASSESS_KEY.review)} who={who} onClose={() => setSheet(null)} returnFocus={back} />;
       })() : null}
       {sheet && (sheet.kind === "override" || sheet.kind === "review") ? <ActionSheet personId={personId} kind={sheet.kind} run={sheet.run} onClose={() => setSheet(null)} returnFocus={back} /> : null}
     </section>

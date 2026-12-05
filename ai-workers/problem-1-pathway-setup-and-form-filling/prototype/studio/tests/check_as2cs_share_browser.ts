@@ -139,6 +139,8 @@ try {
   await dialog(r).getByLabel("Review note (optional)").fill("Checked the answers with the client (Sample).");
   await dialog(r).locator("[data-share-review]").click();
   await dialog(r).locator("[data-share-reviewed]").waitFor({ timeout: 15_000 });
+  await frame.waitFor({ timeout: 30_000 }); await confirm.waitFor({ state: "visible" });
+  for (const until = Date.now() + 15_000; !(await confirm.isEnabled()) && Date.now() < until;) await r.waitForTimeout(100);   // the preview is read again (breaker M1: Share waits for it)
   ok("AS-2cs S2 pass (AG-3-34): Mark reviewed in the dialog records the review with its note; \"Reviewed by … on …\" is shown and Share is enabled",
     /^Reviewed by .+ on .+: Checked the answers/.test(await dialog(r).locator("[data-share-reviewed]").innerText()) && await confirm.isEnabled()
     && sql(`select note from fo_assessment_review where assessment_id = '${E.aid}'`).startsWith("Checked the answers"));
@@ -222,6 +224,28 @@ try {
     !!uStored && uPreview === uStored && has(uStored, "the firm's setting allows sharing before review"), { preview: uPreview.slice(-300), stored: uStored.slice(-300) });
   await writeSetting(db, { firmId: A, key: REVIEW_BEFORE_SHARING.key, value: true, by: "seed:AS-2cs-test", workspaceId: WS, reason: "AS-2cs test: setting back on" });
 
+  // ------------------------------------------------------------------------------------- breaker M1, M2
+  const M = await assessed("eligible"); await engage(M.lid); await api("POST", `/front-office/people/${M.pid}/assessment/${M.aid}/review`, {});
+  await r.route(/\/share\/preview$/, (rt) => rt.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ title: "Server error", detail: "The preview could not be made (test)." }) }));
+  await openLead(r, M.lid); await panel(r).locator("[data-share-open]").click(); await dialog(r).waitFor();
+  await dialog(r).getByText("The preview could not be made (test).").waitFor({ timeout: 15_000 }).catch(() => undefined);
+  const m1Disabled = await dialog(r).locator("[data-share-confirm]").isDisabled();
+  await dialog(r).locator("[data-share-confirm]").click({ force: true }).catch(() => undefined); await r.waitForTimeout(500);
+  ok("AS-2cs breaker M1 fail: a preview that failed holds Share (disabled, a forced click stores nothing)", m1Disabled && copies(M.aid) === 0, { m1Disabled, copies: copies(M.aid) });
+  await r.unroute(/\/share\/preview$/);
+  await dialog(r).getByRole("button", { name: "Try again" }).click(); await dialog(r).locator("[data-share-preview]").waitFor({ timeout: 30_000 });
+  ok("AS-2cs breaker M1 pass: Try again loads the preview and Share is enabled", await dialog(r).locator("[data-share-confirm]").isEnabled());
+  const again = await api("POST", `/front-office/people/${M.pid}/assessment/run`, { release_ids: [REL], reason: "A newer run by another consultant (Sample)." });
+  // The page learns of the newer run when Share reads the run again (challenge M2), or when the history reloads.
+  await dialog(r).locator("[data-share-confirm]").click();
+  await dialog(r).getByText("This run is no longer the current one.").waitFor({ timeout: 20_000 }).catch(() => undefined);
+  ok("AS-2cs breaker M2 fail: a newer run while the dialog is open → the dialog stays, says \"This run is no longer the current one.\", Share held, nothing stored",
+    again.status === 201 && await dialog(r).isVisible() && (await dialog(r).getByText("This run is no longer the current one.").count()) === 1 && await dialog(r).locator("[data-share-confirm]").isDisabled() && copies(M.aid) === 0,
+    { again: again.status, copies: copies(M.aid) });
+  await dialog(r).getByRole("button", { name: "Cancel" }).click(); await dialog(r).waitFor({ state: "detached" });
+  const mNew = String(again.body?.assessments?.[0]?.id ?? "");
+  ok("AS-2cs breaker M2 pass: the current card's Share with client opens on the newer run", (await panel(r).locator("[data-share-open]").count()) === 1 && !!mNew && mNew !== M.aid);
+
   // ------------------------------------------------------------------------------------- S7: the routes' own refusals
   const eItem = (await api("GET", `/front-office/people/${E.pid}/assessment/shares`)).body?.items?.[0];
   const cross = await api("GET", `/front-office/people/${U.pid}/assessment/shares/${eItem?.id}/file`);
@@ -253,7 +277,9 @@ try {
   for (const w of [375, 1024, 1440]) {
     const p = await pageAs(tok.R, w); await openLead(p, E.lid);
     const pageWide = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    await panel(p).locator("[data-share-open]").click(); await dialog(p).waitFor(); await dialog(p).locator("[data-share-preview]").waitFor({ timeout: 30_000 });
+    await panel(p).locator("[data-share-open]").click(); await dialog(p).waitFor(); await dialog(p).locator("[data-share-preview-open]").waitFor({ timeout: 30_000 });
+    // Breaker m8: below 640 px no PDF frame (a phone draws none), only the link; above it, the frame.
+    ok(`AS-2cs ${w} px: the PDF frame ${w < 640 ? "is not drawn (the link is)" : "is drawn"}`, (await dialog(p).locator("[data-share-preview]").isVisible()) === (w >= 640));
     const dialogWide = await dialog(p).evaluate((d) => d.scrollWidth - d.clientWidth);
     ok(`AS-2cs ${w} px: no sideways scroll on the page or in the dialog`, pageWide <= 0 && dialogWide <= 0, { pageWide, dialogWide });
     await axe(p, `the dialog at ${w} px`); await shot(p, `dialog-${w}`);
