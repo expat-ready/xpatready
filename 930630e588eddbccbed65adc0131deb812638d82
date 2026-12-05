@@ -1,0 +1,95 @@
+all_scopes: false
+checking_base_sha: 954cd93aa041082a6a46e85f172ea807ffdfe05d
+previous_check_retries: []
+previous_failed_batches: []
+pull_requests:
+  - number: 5200
+    scopes:
+      - mig-answers
+      - mig-case-notes
+      - mig-case-search
+      - mig-cases
+      - mig-client-money
+      - mig-evidence
+      - mig-filings
+      - mig-forms
+      - mig-front-office-activity
+      - mig-front-office-booking
+      - mig-front-office-compliance
+      - mig-front-office-consult
+      - mig-front-office-duplicates
+      - mig-front-office-retainers
+      - mig-front-office-sales
+      - mig-front-office-signing
+      - mig-front-office-video
+      - mig-governance
+      - mig-library
+      - mig-library-score-grids
+      - mig-pathways
+      - mig-platform
+      - mig-platform-automation
+      - mig-platform-client-identity
+      - mig-platform-custom
+      - mig-platform-entitlements
+      - mig-platform-files
+      - mig-platform-firm-export
+      - mig-platform-import
+      - mig-platform-messages
+      - mig-platform-offices
+      - mig-platform-permissions
+      - mig-platform-register
+      - mig-platform-support
+      - mig-platform-support-session
+      - mig-platform-system
+      - mig-platform-tasks
+      - mig-platform-web-address
+      - mig-proposals
+      - mig-review
+      - mig-submission
+      - mig-testing
+      - platform
+queue_base_sha: 954cd93aa041082a6a46e85f172ea807ffdfe05d
+scopes:
+  - mig-answers
+  - mig-case-notes
+  - mig-case-search
+  - mig-cases
+  - mig-client-money
+  - mig-evidence
+  - mig-filings
+  - mig-forms
+  - mig-front-office-activity
+  - mig-front-office-booking
+  - mig-front-office-compliance
+  - mig-front-office-consult
+  - mig-front-office-duplicates
+  - mig-front-office-retainers
+  - mig-front-office-sales
+  - mig-front-office-signing
+  - mig-front-office-video
+  - mig-governance
+  - mig-library
+  - mig-library-score-grids
+  - mig-pathways
+  - mig-platform
+  - mig-platform-automation
+  - mig-platform-client-identity
+  - mig-platform-custom
+  - mig-platform-entitlements
+  - mig-platform-files
+  - mig-platform-firm-export
+  - mig-platform-import
+  - mig-platform-messages
+  - mig-platform-offices
+  - mig-platform-permissions
+  - mig-platform-register
+  - mig-platform-support
+  - mig-platform-support-session
+  - mig-platform-system
+  - mig-platform-tasks
+  - mig-platform-web-address
+  - mig-proposals
+  - mig-review
+  - mig-submission
+  - mig-testing
+  - platform
