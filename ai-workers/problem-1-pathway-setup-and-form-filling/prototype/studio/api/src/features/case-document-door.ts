@@ -51,4 +51,4 @@ export class LinkDocumentsController {
   }
 }
 
-export default { controllers: [LinkUploadsController, LinkDocumentsController], } satisfies Feature;
+export default { controllers: [LinkUploadsController, LinkDocumentsController] } satisfies Feature;

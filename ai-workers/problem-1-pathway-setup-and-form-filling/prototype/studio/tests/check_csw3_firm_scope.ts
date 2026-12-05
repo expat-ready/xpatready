@@ -789,8 +789,9 @@ async function documents(c: Ctx) {
   // case-document-reads: the "Read by" list and the file check, as each firm's owner.
   const reads = await Promise.all([staff(tA, "GET", `/runtime/documents/${dA.docId}/reads`), staff(tB, "GET", `/runtime/documents/${dB.docId}/reads`)]);
   const checks = await Promise.all([staff(tA, "POST", `/runtime/documents/${dA.docId}/check-unchanged`), staff(tB, "POST", `/runtime/documents/${dB.docId}/check-unchanged`)]);
-  ok("CS-W3 part 4 pass (documents, reads): each firm's owner reads its own document's \"Read by\" list (the document named back) and its file check answers for it, never 404 or a server error (case-document-reads)",
-    reads[0].status === 200 && reads[0].body?.document?.id === dA.docId && reads[1].status === 200 && reads[1].body?.document?.id === dB.docId && checks.every((r) => r.status !== 404 && r.status < 500),
+  ok("CS-W3 part 4 pass (documents, reads): each firm's owner reads its own document's \"Read by\" list (the document named back) and its file check answers for it with the stored file's sha256 (case-document-reads)",
+    reads[0].status === 200 && reads[0].body?.document?.id === dA.docId && reads[1].status === 200 && reads[1].body?.document?.id === dB.docId
+      && checks.every((r, i) => r.status === 200 && r.body?.sha256 === sql(`select sha256 from case_document where id = '${[dA, dB][i].docId}'`)),
     { reads: reads.map((r) => [r.status, text(r).slice(0, 120)]), checks: checks.map((r) => [r.status, text(r).slice(0, 120)]) });
   const xReads = await Promise.all([staff(tA, "GET", `/runtime/documents/${dB.docId}/reads`), staff(tB, "GET", `/runtime/documents/${dA.docId}/reads`), staff(tA, "POST", `/runtime/documents/${dB.docId}/check-unchanged`), staff(tB, "POST", `/runtime/documents/${dA.docId}/check-unchanged`)]);
   ok("CS-W3 part 4 fail (documents, reads): the other firm's document is 404 on both routes, both ways, and never named", xReads.every((r) => r.status === 404) && !text(xReads[0]).includes(dB.docId) && !text(xReads[1]).includes(dA.docId), xReads.map((r) => r.status));
@@ -862,7 +863,8 @@ async function documents(c: Ctx) {
 // (check_csx1_export.ts "CS-W3 census"); asked of the tech lead (Lead 18) on #4936.
 // CS-W3 parts 2 and 3 take files off ALLOW (it only shrinks). PROVEN: a file whose case-table queries run only inside a
 // request behind the door (no start-up, timer or queue entry: NO_ENTRY below), with its area's journey passing with the
-// walls on (section 5; part 2, no edit to the file). SETS_FIRM: a file with a run outside a request that now sets its
+// walls on (section 5; part 2, no edit to the file); or also in a job that another file runs in the job's own firm
+// (withFirm: core, clients, documents/reupload-ask). SETS_FIRM: a file with a run outside a request that now sets its
 // case's firm itself (part 3); it must name withFirm.
 const PROVEN: Record<string, string> = {
   runtime: "DW5 cases, DW1-DW4", team: "DW5 cases", "case-stages": "DW5 cases", "earlier-facts": "DW5 cases", "employer-link": "DW5 cases", assessments: "DW5 cases",
