@@ -80,9 +80,9 @@ function BusinessTab({ a }: { a: Analytics }) {
         <section key={g.title} aria-labelledby={`biz-${g.rows[0].metric}`} className="flex flex-col gap-1.5" data-biz-group={g.title}>
           <h2 id={`biz-${g.rows[0].metric}`} className="text-base font-semibold">{g.title}</h2>
           <p className="text-sm text-text-muted">{g.note}</p>
-          <Table label={g.title} head={["Number", thisHead, lastHead]} headClass={[undefined, "text-right", "text-right"]}>
-            {g.rows.map((r) => <tr key={r.metric} data-biz-row={r.metric}>
-              <th scope="row" className="px-3 py-2 text-left font-normal [overflow-wrap:anywhere]">{r.label}</th>
+          <Table label={g.title} head={["Number", thisHead, lastHead]} headClass={["w-1/2", "w-1/4 text-right", "w-1/4 text-right"]}>
+            {g.rows.map((r, i) => <tr key={r.metric} data-biz-row={r.metric}>
+              <th scope="row" className={cn("px-3 py-2 text-left align-top font-normal [overflow-wrap:anywhere]", i < g.rows.length - 1 && "border-b border-border")}>{r.label}</th>
               <td className="whitespace-nowrap text-right tabular-nums" data-biz-this>{cell(r.metric, "thisMonth")}</td>
               <td className="whitespace-nowrap text-right tabular-nums text-text-muted" data-biz-last>{cell(r.metric, "lastMonth")}</td>
             </tr>)}
@@ -99,10 +99,10 @@ function UsageTab({ a }: { a: Analytics }) {
       <h2 id="biz-usage" className="text-base font-semibold">Feature use</h2>
       <p className="text-sm text-text-muted">{COPY.usageNote}</p>
       {!a.usage.length ? <p className="rounded-xl border border-dashed border-border px-4 py-8 text-center text-sm text-text-muted" data-biz-usage-empty>{COPY.usageEmpty}</p>
-        : <Table label="Feature use" head={["Rank", "Feature", "Firms in the last 30 days"]} headClass={[undefined, undefined, "text-right"]}>
+        : <Table label="Feature use" head={["Rank", "Feature", "Firms in the last 30 days"]} headClass={["w-20", undefined, "w-1/4 text-right"]}>
           {a.usage.map((u, i) => <tr key={u.feature} data-biz-usage-row={u.feature}>
             <td className="tabular-nums">{i + 1}</td>
-            <th scope="row" className="px-3 py-2 text-left font-normal [overflow-wrap:anywhere]"><code>{u.feature}</code></th>
+            <th scope="row" className={cn("px-3 py-2 text-left align-top font-normal [overflow-wrap:anywhere]", i < a.usage.length - 1 && "border-b border-border")}><code>{u.feature}</code></th>
             <td className="text-right tabular-nums" data-biz-usage-firms>{count(u.firms)}</td>
           </tr>)}
         </Table>}

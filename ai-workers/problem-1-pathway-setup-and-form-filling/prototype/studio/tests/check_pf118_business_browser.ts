@@ -153,7 +153,7 @@ try {
   ok("PF-118 B4 fail: a firm's token is refused (401/403) and sees no number", !!firm && [401, 403].includes(fr.status) && !fr.text.includes("firms.active"), { status: fr.status });
 
   // ---------------------------------------------------------------------------------------------- B5 the Demo badge
-  const pf = await open(c, `/system/firms?q=${encodeURIComponent(sql(`select name from platform_firm where id = '${DEMO}'`))}`);
+  const pf = await open(c, `/system/firms?q=${encodeURIComponent(sql(`select operating_name from platform_firm where id = '${DEMO}'`))}`);
   await pf.locator(`[data-firm-row="${DEMO}"]`).waitFor({ timeout: 20_000 });
   const badge = await pf.locator(`[data-firm-row="${DEMO}"] [data-firm-demo]`).innerText().catch(() => "");
   await pf.goto(`${BASE}/system/firms`); await pf.locator("[data-firm-row]").first().waitFor({ timeout: 20_000 });
