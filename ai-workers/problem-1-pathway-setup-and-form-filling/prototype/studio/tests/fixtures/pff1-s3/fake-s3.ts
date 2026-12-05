@@ -11,6 +11,9 @@
 // lock headers on a bucket without it, or a locked put without a checksum, is refused (400 InvalidRequest); each put gets
 // a version id; GET and HEAD return the lock mode, keep-until date and version; DELETE of a version is refused (403)
 // while a COMPLIANCE lock holds on the injected clock, and a DELETE without a version (a delete marker) is not answered.
+// PF-F3 follow-up (GuardDuty): GetObjectTagging (GET <key>?tagging) answers the object's tag set as S3's `Tagging` XML
+// (`TagSet` of `Tag` with `Key` and `Value`; the shape is the installed SDK's own schema, GetObjectTaggingOutput, read
+// 5 Dec 2026), NoSuchKey for an absent key; `tag(key, tags)` sets an object's tags as GuardDuty would (tests only).
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -46,7 +49,7 @@ async function bytesOf(body: unknown): Promise<Uint8Array> {
 }
 
 export function fakeS3(o: FakeS3Options) {
-  const objects = new Map<string, Stored>(), seen: SeenRequest[] = [];
+  const objects = new Map<string, Stored>(), seen: SeenRequest[] = [], tagSets = new Map<string, { key: string; value: string }[]>();
   /** An SSE-KMS object's ETag is not the MD5 of its bytes (break m5): each such put gets its own. */
   let kmsPuts = 0, versions = 0;
   const now = o.now ?? (() => Date.now()), pageSize = o.pageSize ?? 1000, host = `${o.bucket}.s3.${o.region}.amazonaws.com`;
@@ -78,6 +81,13 @@ export function fakeS3(o: FakeS3Options) {
     const queued = failNext.findIndex((f) => f.method === req.method);
     if (queued >= 0) return error(failNext.splice(queued, 1)[0]!.error, `/${key}`, req.method === "HEAD");
 
+    if (req.method === "GET" && query.tagging !== undefined) {
+      const s = objects.get(key);
+      if (!s) return error("NoSuchKey", `/${key}`);
+      const tags = (tagSets.get(key) ?? []).map((t) => `<Tag><Key>${xml(t.key)}</Key><Value>${xml(t.value)}</Value></Tag>`).join("");
+      const text = `<?xml version="1.0" encoding="UTF-8"?>\n<Tagging xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><TagSet>${tags}</TagSet></Tagging>`;
+      return { statusCode: 200, headers: { "content-type": "application/xml", ...(s.versionId ? { "x-amz-version-id": s.versionId } : {}) }, body: Readable.from([Buffer.from(text)]) };
+    }
     if (req.method === "GET" && query["list-type"] === "2") {
       const prefix = query.prefix ?? "", start = Number(query["continuation-token"] ?? "0"), max = Math.min(Number(query["max-keys"] ?? pageSize), pageSize);
       const keys = [...objects.keys()].filter((k) => k.startsWith(prefix)).sort(), page = keys.slice(start, start + max), more = start + max < keys.length;
@@ -146,6 +156,8 @@ export function fakeS3(o: FakeS3Options) {
       const u = new URL(url), r = await answer({ method: "GET", hostname: u.hostname, path: u.pathname, query: Object.fromEntries(u.searchParams), headers: { host: u.hostname } });
       return { status: r.statusCode, bytes: r.statusCode === 200 ? await bytesOf(r.body) : new Uint8Array(), headers: r.headers };
     },
+    /** PF-F3 follow-up: sets the tags of the object under a full key (GuardDuty's tag after its scan); [] removes them. */
+    tag: (key: string, tags: { key: string; value: string }[]) => { tagSets.set(key, tags.map((t) => ({ ...t }))); },
     /** Puts raw bytes under a full key without the adapter (another writer, or an unencrypted put). */
     async rawPut(key: string, bytes: Uint8Array, headers: Record<string, string>): Promise<number> {
       return (await answer({ method: "PUT", hostname: host, path: `/${key}`, headers: { host, ...headers }, body: bytes })).statusCode;

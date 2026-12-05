@@ -36,8 +36,21 @@
 //    ERROR in this outage (a new upload, files left from an earlier one) is never counted or told. Once per outage; a firm
 //    whose notice cannot be written is tried again on the next sweep (P-607); the alert is not raised twice. Nothing waiting
 //    when the 10 minutes pass: nobody is told and the outage is forgotten. The memory is this process's, as StuckCheck's
-//    (Lead B ruling 3, 15 Nov); the scan job is bound on the local store only (one process) until the GuardDuty adapter
-//    lands.
+//    (Lead B ruling 3, 15 Nov). On S3 (GuardDuty, rule 7) the deployment runs two API tasks, each with its own memory: each
+//    sees the answers its own jobs got, so an outage can be seen by both and alerted once by each (the alert adapter's
+//    repeat window, and each Owner's notice list, may show it twice); a shared memory is a later row (named in the PR).
+// 7. PF-F3 follow-up (GuardDuty; Lead 23's ruling, 5 Dec): a scanner that scans by itself answers PENDING until it has
+//    finished the file. PENDING changes no state (the file stays SCANNING, or SCAN_PENDING if an earlier try failed; never
+//    served) and queues one more look PENDING_RECHECK_MS later, under its own key `pff3-scan:<file id>:p<n>`, at most
+//    PENDING_CHECKS times; past that, rule 4's hourly re-queue of a file still SCANNING takes over. A PENDING for a file
+//    stored SCANNER_DOWN_MS ago or more counts as the scanner down (rule 6), from the time the file was stored, so "no tag
+//    after 10 minutes" raises part 5's alert and notices; a younger PENDING neither starts nor ends an outage. A file counts
+//    so once (this process remembers it until it gets an answer), so one stuck file among others scanned clean does not
+//    start a new outage, and a new alert, at every look.
+//    An ERROR marked `final` (GuardDuty skipped, could not read, or failed the file: asking again changes nothing) moves the
+//    file to SCAN_PENDING at once (held, never served), queues no retry, raises one `job_stuck` alert (rule
+//    PF-F3.scan_unscannable, the file's id and firm; the alert adapter's repeat window keeps a second sighting quiet) and is
+//    not the scanner down (the file's fault, as `not_found`).
 import type { Prisma, PrismaClient } from "@prisma/client";
 import type { JobPort } from "../../../../../ports/jobs.ts";
 import { NOTIFICATION_KIND, type NotificationItem, type NotificationKind, type NotificationPort } from "../../../../../ports/notifications.ts";
@@ -66,6 +79,13 @@ export const SCANNER_DOWN_MS = 10 * 60_000;
  *  answers again by then). */
 export const SCANNER_QUIET_MS = Math.max(...SCAN_RETRY_DELAYS_MS) + 60_000;
 
+/** Sample (no source): how long after a PENDING answer the file is looked at again (rule 7). */
+export const PENDING_RECHECK_MS = 60_000;
+/** Rule 7: the most looks after PENDING answers, one a minute for the first hour; rule 4's hourly re-queue does the rest. */
+export const PENDING_CHECKS = 60;
+/** Rule 7's alert rule for a file the scanner will not scan. */
+export const UNSCANNABLE_RULE = "PF-F3.scan_unscannable";
+
 /** Sample (no source): a file still SCANNING this long after it was stored is queued again (rule 4). */
 export const SCAN_STALE_MS = 60 * 60_000;
 
@@ -83,6 +103,11 @@ type Outage = { since: number; last: number; firms: Set<string>; alerted: boolea
 
 export class ScanJob {
   #down: Outage | null = null;
+  /** Rule 7: the files whose late PENDING has already counted as the scanner down (forgotten once the file is answered). */
+  #late = new Set<string>();
+  /** Rule 7: a late PENDING has just counted: the scanner-down check runs as soon as the scan is done, outside the firm's
+   *  scope (a CLEAN for another file before the next sweep would otherwise end the outage unseen). */
+  #checkSoon = false;
   constructor(private readonly d: ScanJobDeps) {}
 
   /** Rule 6: since when the scanner has not answered (null: it answers), for tests and the state words. */
@@ -97,9 +122,9 @@ export class ScanJob {
   /** Registers the sweep and the per-file scan on PF-14's runner (before it starts). */
   async register(jobs: Pick<JobPort, "handle" | "recurring">) {
     await jobs.handle(SCAN_QUEUE, async (job) => {
-      const fileId = String(job.payload.fileId ?? ""), attempt = Number(job.payload.attempt ?? 1);
-      if (!job.firmId || !UUID.test(fileId) || !Number.isInteger(attempt) || attempt < 1) throw new Error("platform.files.scan: a firm job naming a file id and an attempt");
-      await this.scanOne(job.firmId, fileId, attempt);
+      const fileId = String(job.payload.fileId ?? ""), attempt = Number(job.payload.attempt ?? 1), check = Number(job.payload.check ?? 0);
+      if (!job.firmId || !UUID.test(fileId) || !Number.isInteger(attempt) || attempt < 1 || !Number.isInteger(check) || check < 0) throw new Error("platform.files.scan: a firm job naming a file id and an attempt");
+      await this.scanOne(job.firmId, fileId, attempt, check);
     });
     await jobs.handle(SCAN_SWEEP_QUEUE, async () => { await this.sweep(); });
     await jobs.recurring(SCAN_SWEEP_QUEUE, SCAN_SWEEP_CRON, "UTC");
@@ -165,23 +190,41 @@ export class ScanJob {
 
   /** Rule 6: an answer from the scanner (CLEAN or INFECTED) ends the outage; an ERROR other than a missing file starts one
    *  (or adds to the live one) and names its firm. */
-  #heard(verdict: ScanVerdict, firmId: string) {
-    if (verdict.verdict !== "ERROR") { this.#down = null; return; }
-    if (verdict.reason === "not_found") return;
-    const now = this.d.now(), down = this.#live() ?? (this.#down = { since: now, last: now, firms: new Set(), alerted: false, told: new Set() });
-    down.last = now; down.firms.add(firmId.toLowerCase());
+  #heard(verdict: ScanVerdict, firmId: string, fileId: string, storedAt: number) {
+    const now = this.d.now();
+    if (verdict.verdict !== "PENDING") this.#late.delete(fileId);
+    if (verdict.verdict === "CLEAN" || verdict.verdict === "INFECTED") { this.#down = null; return; }
+    // Rule 7: a PENDING younger than SCANNER_DOWN_MS says nothing about the scanner; an older one is the scanner down since
+    // the file was stored. A final ERROR is the file's fault, like a file gone.
+    if (verdict.verdict === "PENDING" && (now - storedAt < SCANNER_DOWN_MS || this.#late.has(fileId))) return;
+    if (verdict.verdict === "PENDING") { this.#late.add(fileId); this.#checkSoon = true; }
+    if (verdict.verdict === "ERROR" && (verdict.reason === "not_found" || verdict.final)) return;
+    const since = verdict.verdict === "PENDING" ? storedAt : now;
+    const down = this.#live() ?? (this.#down = { since, last: now, firms: new Set(), alerted: false, told: new Set() });
+    down.since = Math.min(down.since, since); down.last = now; down.firms.add(firmId.toLowerCase());
   }
 
   /** Rules 2 and 3: one file's scan, as its firm. */
-  async scanOne(firmId: string, fileId: string, attempt = 1): Promise<ScanOutcome> {
+  async scanOne(firmId: string, fileId: string, attempt = 1, check = 0): Promise<ScanOutcome> {
+    const out = await this.#scanOne(firmId, fileId, attempt, check);
+    if (this.#checkSoon) {
+      this.#checkSoon = false;
+      try { await this.checkScannerDown(); } catch (e) { logPort.error("scanner_down_check_failed", e, {}); }
+    }
+    return out;
+  }
+
+  async #scanOne(firmId: string, fileId: string, attempt: number, check: number): Promise<ScanOutcome> {
     return withFirm(firmId, async () => {
-      const row = await this.d.db.platFile.findFirst({ where: { id: fileId, firmId }, select: { id: true, firmId: true, key: true, door: true, sha256: true, sizeBytes: true, mediaType: true, scanState: true } });
+      const row = await this.d.db.platFile.findFirst({ where: { id: fileId, firmId }, select: { id: true, firmId: true, key: true, door: true, sha256: true, sizeBytes: true, mediaType: true, scanState: true, createdAt: true } });
       if (!row) return { state: "GONE", changed: false };
       if (!(WAITING as readonly string[]).includes(row.scanState)) return { state: row.scanState as "CLEAN" | "QUARANTINED", changed: false };
       let verdict: ScanVerdict;
       try { verdict = await this.d.scan.scan(row.firmId, row.key); } catch (e) { logPort.error("scan_failed", e, { firmId }); verdict = { verdict: "ERROR", reason: "scan_threw" }; }
       if (verdict.verdict === "INFECTED" && !SignatureName.safeParse(verdict.name).success) verdict = { verdict: "INFECTED", name: "Unnamed signature" };
-      this.#heard(verdict, firmId);   // rule 6
+      this.#heard(verdict, firmId, row.id, row.createdAt.getTime());   // rules 6 and 7
+      if (verdict.verdict === "PENDING") return this.#recheck(row.id, firmId, attempt, check, row.scanState as "SCANNING" | "SCAN_PENDING");
+      if (verdict.verdict === "ERROR" && verdict.final) return this.#held(row.id, firmId, verdict.reason);
       if (verdict.verdict === "ERROR") return this.#pending(row.id, firmId, attempt, verdict.reason);
       const file: ScannedFile = { id: row.id, firmId: row.firmId, key: row.key, door: row.door as ScannedFile["door"], sha256: row.sha256, sizeBytes: row.sizeBytes, mediaType: row.mediaType };
       const at = new Date(this.d.now());
@@ -214,6 +257,22 @@ export class ScanJob {
     if (!this.d.notifications) return;
     const owners = await tx.platformStaff.findMany({ where: firmScope(firmId, { status: "ACTIVE" as const, grants: { some: { firmId, role: "OWNER" as const, endedAt: null } } }), select: { id: true }, orderBy: { id: "asc" } });
     for (const o of owners) await this.d.notifications.notify(tx, { staffId: o.id }, kind, item);
+  }
+
+  /** Rule 7: still scanning: no state change, one more look a minute later (while looks are left). */
+  async #recheck(fileId: string, firmId: string, attempt: number, check: number, state: "SCANNING" | "SCAN_PENDING"): Promise<ScanOutcome> {
+    let retryQueued = false;
+    if (check < PENDING_CHECKS) retryQueued = (await this.d.jobs.schedule(SCAN_QUEUE, new Date(this.d.now() + PENDING_RECHECK_MS), { fileId, attempt, check: check + 1 }, { firmId, key: scanJobKey(fileId, `p${check + 1}`) })).queued;
+    return { state, changed: false, retryQueued };
+  }
+
+  /** Rule 7: a file the scanner will not scan: held at once, no retry, one alert. */
+  async #held(fileId: string, firmId: string, reason: string): Promise<ScanOutcome> {
+    const n = await this.d.db.platFile.updateMany({ where: { id: fileId, firmId, scanState: "SCANNING" }, data: { scanState: "SCAN_PENDING" } });
+    logPort.warn("scan_unscannable", { firmId, reason });
+    try { await (this.d.alerts ?? currentAlerts)().raise("job_stuck", { rule: UNSCANNABLE_RULE, queue: SCAN_QUEUE, firmId, entity: "plat_file", entityKey: fileId.toLowerCase() }); }
+    catch (e) { logPort.error("scan_unscannable_alert_failed", e, { firmId }); }
+    return { state: "SCAN_PENDING", changed: n.count === 1, retryQueued: false };
   }
 
   /** Rule 3: the next try first (while one is left), then SCAN_PENDING. */

@@ -10,7 +10,7 @@
 //   G8 the app hands every module the gated store: the LocalFiles provider (choose.ts and the retainers feature), and every
 //      feature that builds a service by hand with boundFiles() wraps it in gatedFiles()
 //   G9 with the scan job: the local stand-in scans through the gate (getForScan) and a CLEAN file is then served; an EICAR
-//      file ends 410; the stand-in is bound only on the local store
+//      file ends 410; the stand-in is bound only on the local store (on S3, GuardDuty: check_pff3_guardduty.ts GD8)
 //   G10 FilesPort's contract holds for ScanGatedFiles
 //   G11 an upload's bytes with no row yet (the rail stores before it writes the row) count as still being checked (break B1, B2, B5 on #4610)
 //   G12 a message attachment is read through the gate before anything is queued (break B3)
@@ -179,10 +179,12 @@ try {
   const spy = { handle: async () => undefined, recurring: async () => undefined };
   const onLocal = await factory(walled, store, new UploadDoors(), { now: () => 0 }, spy);
   process.env.PLATFORM_FILES = "s3";
-  const onS3 = await factory(walled, store, new UploadDoors(), { now: () => 0 }, spy);
+  // PF-F3 follow-up: on S3 the scanner is GuardDuty (check_pff3_guardduty.ts GD8); here, with no S3 settings, the binding stops.
+  let onS3: unknown = null, s3Stop = "";
+  try { onS3 = await factory(walled, store, new UploadDoors(), { now: () => 0 }, spy); } catch (e) { s3Stop = String(e); }
   delete process.env.PLATFORM_FILES;
-  ok("PF-F3 G9 pass: the stand-in scan job is bound on the local store", onLocal instanceof ScanJob);
-  ok("PF-F3 G9 fail: on S3 nothing is bound (the stand-in never runs on a deployment)", onS3 === null);
+  ok("PF-F3 G9 pass: the stand-in scan job is bound on the local store", onLocal instanceof ScanJob && (onLocal as unknown as { d?: { scan?: unknown } }).d?.scan instanceof EicarOnlyScan);
+  ok("PF-F3 G9 fail: on S3 the stand-in is never bound (here, without the S3 settings, the binding stops naming the bucket setting)", onS3 === null && /PLATFORM_FILES_BUCKET/.test(s3Stop), s3Stop);
 
   // ---------------------------------------------------------------------------------------------- G11: bytes, no row yet
   // Break B1/B2/B5 on #4610: the rail stores bytes before it writes the row, and keeps them for a retry when the door
