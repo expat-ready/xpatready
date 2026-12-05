@@ -78,3 +78,7 @@ outside a request must set its firm, and the file goes on SETS_FIRM.
     the Lead.
   * The PR body cannot be edited after opening, so put later results in a comment.
 * **Tell the reviewer not to push** to the branch; one round-2 reviewer pushed its notes itself and moved the head.
+
+## Left for the next lane
+* **#5109 Nit 6:** add an F1 line for `AtRiskMarks.sweep()` (an audit port that fails for one firm: that firm is skipped and the sweep throws). In both F1 tests, also capture the log and check the `*_sweep_firm_skipped` line.
+* **Merge main into #5109** once #5097 has merged. It was still open at hand-over time.
