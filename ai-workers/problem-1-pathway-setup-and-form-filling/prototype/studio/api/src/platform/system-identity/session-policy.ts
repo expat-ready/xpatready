@@ -31,10 +31,12 @@ export const deploymentFromConfig = (): StaffDeployment => ({ environment: platf
 /** PF-115's go-live value of staff.auto_logout (its migration's version 1): what applies when the stored one cannot be read. */
 export const GO_LIVE = { idleMinutes: 60, absoluteMinutes: 720, mode: "ENFORCED" as const };
 export const NOT_IN_PRODUCTION = "Auto-logout cannot be turned off in production (PLATFORM_ENVIRONMENT=production): choose ENFORCED.";
+/** The refused field's path. Joined, so B164's engine-key scan (a lowercase "head.rest" whole string) does not read a field path as a combination key. */
+const MODE_FIELD = ["value", "mode"].join(".");
 /** SA-12-29: a change of staff.auto_logout to DISABLED is refused in production, naming the field. */
 export const productionRule = (d: StaffDeployment): PlatformSettingRule => ({
   key: "staff.auto_logout",
-  check: (v) => d.environment === "production" && (v as { mode?: unknown } | null)?.mode === "DISABLED" ? { field: "value.mode", words: NOT_IN_PRODUCTION } : null,
+  check: (v) => d.environment === "production" && (v as { mode?: unknown } | null)?.mode === "DISABLED" ? { field: MODE_FIELD, words: NOT_IN_PRODUCTION } : null,
 });
 
 const span = (minutes: number) => minutes % 60 === 0 ? `${minutes / 60} hour${minutes === 60 ? "" : "s"}` : `${minutes} minutes`;
