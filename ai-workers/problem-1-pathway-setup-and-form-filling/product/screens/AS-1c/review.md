@@ -165,3 +165,47 @@ Important 1 is fixed and proven; no open Important. Nit 3 is optional.
 Verdict: Approve 6c0539312390b6623ec37023a7b67b6baa9339ba
 
 Builder on Nit 3: kept for the follow-up (AS-1x or CS-106c, whichever first shows scores on the case check). There, build PASS_MARK_HOW from OUTCOME_WORDS.NOT_ELIGIBLE and show "No points score" only when `scores` is absent. A code push now would owe a third review round for a wording nit.
+
+## Round 3 (diff-only, 101e243cfb..10e77c0352)
+
+Reviewed: `git diff 101e243cfb284fe846ba4faf846d81a8d61de4de..10e77c0352beeb5845096e411288a3b3143c70c7` only (two
+commits, a0d8828589 and 10e77c0352), a push after the round 2 Approve (REVIEW.md §6). Reason for the push: CI job `fast`
+failed on 101e243cfb because `tests/check_b148_words.ts` (C6.9, case-check words; P-236, three outcomes only) found
+"not eligible" at `web/src/runtime/eligibility-fails.ts:1` and `:13`.
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing.**
+
+What was checked:
+* **Import path.** `web/src/runtime/eligibility-fails.ts:5` imports `OUTCOME_WORDS` from
+  `"../../../contracts/case-check-words"`, the same relative path `web/src/runtime/eligibility.tsx:20` already uses;
+  the file exists and exports `OUTCOME_WORDS.NOT_ELIGIBLE = "Does not qualify"` (`contracts/case-check-words.ts:16`).
+  `tests/check_as1c_express_entry_cited.ts:8` imports this module under tsx and passes, so the path resolves outside Vite too.
+* **Shown sentence.** `PASS_MARK_HOW` (`eligibility-fails.ts:15`) now renders "...a total below the pass mark gives
+  “Does not qualify”; while a fact is missing its total is “so far” and never gives it." It is shown at
+  `eligibility.tsx:234` (`data-pass-mark`). This is a root-cause fix: the word now comes from the one source, not a
+  second hand-written copy. It also closes the first half of round 2 Nit 3; the "No points score" half sits outside
+  this diff and stays with the follow-up the builder named.
+* **No other pre-P-236 words.** The diff adds only "Does not qualify" and the interpolation; the header comment now
+  says the outcome's name comes from the contracts file. `scores.ts` still says "Not eligible" in its doc comment, but
+  only the new lines are in scope and they add no outcome name.
+* **Tests reading PASS_MARK_HOW.** `grep tests/` finds no test reading `PASS_MARK_HOW`; its only reader is
+  `eligibility.tsx:22/234`. `failsWords` is unchanged.
+* **Comment accuracy (`engine/eligibility/scores.ts:152-153`).** Correct against the code: `gapToPass` is null unless
+  the grid is FIXED_PASS_MARK and complete (`scores.ts:132`), so a DRAW_RANKING grid never enters `belowPassMark`
+  (`:158`) and its total never sets the outcome; `waits` takes `missing` from every grid (`:157`), so a DRAW_RANKING
+  fact still missing turns LIKELY_ELIGIBLE into POSSIBLY_ELIGIBLE (`:159`, BR-7). Comment-only; no behaviour change.
+
+Checks run at 10e77c0352 (from `prototype/studio`):
+* `npx tsx tests/check_b148_words.ts`: exit 0 (13/13 passed)
+* `npx tsx tests/check_as1c_express_entry_cited.ts`: exit 0 (14 passed, 0 failed)
+* `npx tsx tests/check_as1s_scores.ts`: exit 0 (34 passed, 0 failed)
+
+Journey score: not rerun for this round; the diff changes one fold-out sentence's word and a code comment, and the
+round 1/2 journey score stands.
+
+**Process note (REVIEW.md §6, not a code finding).** Two rounds were already used, so this push-after-Approve review is
+round 3: it counts only with the tech lead's written `Lead allows round 3:` line on the PR, or else a fresh reviewer's
+`Fresh reviewer: <verdict> <full head SHA>` line. The builder should not label `review: approved` for 10e77c0352 on this
+section alone without one of those.
+
+Verdict: Approve 10e77c0352beeb5845096e411288a3b3143c70c7
