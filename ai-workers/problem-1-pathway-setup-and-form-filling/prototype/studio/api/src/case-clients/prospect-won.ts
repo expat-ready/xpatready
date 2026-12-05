@@ -88,11 +88,13 @@ async function makeClient(tx: Tx, deps: ProspectWonDeps, firmId: string, deliver
         summary: `The prospect was won again as ${kind === "PERSON" ? "a person" : "a company"}; client ${code(held.clientNumber)} follows it.`, detail: { clientId: held.id, prospectId: p.prospect_id, kind },
         before: { displayName: held.displayName, displayKind: held.displayKind, foPersonId: held.foPersonId, foCompanyId: held.foCompanyId }, after: { displayName, displayKind, foPersonId, foCompanyId } });
     }
+    // CS-106c: a client made before the lead's result was kept takes it once, from this win (the column's trigger refuses a change).
+    if (held.leadAssessment === null && p.assessment) await tx.caseClient.update({ where: { id: held.id }, data: { leadAssessment: p.assessment } });
     return { prospectId: p.prospect_id, clientId: held.id, clientNumber: code(held.clientNumber), made: false };
   }
   const subject = await subjectOf(tx, deps, firmId, p);
   const [{ n }] = await tx.$queryRaw<{ n: number }[]>`select case_client_next_number(${deps.workspaceId}::uuid, ${p.firm_key}) as n`;
-  const client = await tx.caseClient.create({ data: { ...where, firmId, clientNumber: Number(n), ...subject, fileOwner: p.owner_staff_id, createdBy: PROSPECT_WON_ACTOR } });
+  const client = await tx.caseClient.create({ data: { ...where, firmId, clientNumber: Number(n), ...subject, fileOwner: p.owner_staff_id, ...(p.assessment ? { leadAssessment: p.assessment } : {}), createdBy: PROSPECT_WON_ACTOR } });   // CS-106c: the lead's result, kept once
   const clientNumber = code(client.clientNumber);
   // The line sits on the prospect (the audit port takes area entities only until AUD-1 moves the case side onto it).
   await deps.audit.record(tx, { firmId, actor: PROSPECT_WON_ACTOR, action: EVENT.CLIENT_CREATED, entity: "fo_prospect", entityKey: p.prospect_id,

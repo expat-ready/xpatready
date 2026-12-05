@@ -20,9 +20,10 @@ import { restingOn, restingWords } from "./eligibility-unconfirmed";
 import { CASE_CHECK, CASE_CHECK_SHORT, OUTCOME_WORDS, outcomeWord } from "../../../contracts/case-check-words";
 import { FoldOut } from "@/components/fold-out";
 import { failsWords, PASS_MARK_HOW } from "./eligibility-fails";
+import { FromLeadBlock, ScoreTable, type FromLead, type GridScore } from "./eligibility-scores";
 
 type Gate = { key: string; label: string; state: "met" | "not_met" | "not_answered"; facts: string[]; values: Record<string, unknown>; missing: string[]; whenNotMet?: "not_eligible" | "needs_review"; unconfirmed?: string[]; restsOn?: string[] };
-type Result = { programKey: string; programLabel: string; outcome: string; score: number | null; maxScore?: number | null; failedGates: string[]; missingInputs: string[]; reviewGates?: string[]; gates: Gate[]; judgement: string[]; belowPassMark?: string[]; scores?: { grid: string; words: string; passMark: number | null }[] };
+type Result = { programKey: string; programLabel: string; outcome: string; score: number | null; maxScore?: number | null; failedGates: string[]; missingInputs: string[]; reviewGates?: string[]; gates: Gate[]; judgement: string[]; belowPassMark?: string[]; scores?: (GridScore & { words: string })[] };
 type Override = { id: string; programKey: string; fromOutcome: string; label: string; reason: string; by: string; name?: string; duty?: string; at: string; outOfDate?: boolean };
 export type Assessment = {
   id: string; person: string; releaseId: string; packVersion: number; rulesAsOfByProgram: Record<string, string>; disclaimerText: string;
@@ -30,8 +31,11 @@ export type Assessment = {
   out_of_date: boolean; changed: { fact: string; about: string; was: unknown; now: unknown }[]; release_changed: boolean; not_travelling?: boolean;
   overrides: Override[]; reviewedBy: string | null; reviewedAt: string | null; reviewNote: string | null; reviewStamp?: { name?: string; stamp?: "Reviewed" | "Seen"; duty?: string };
 };
-type List = { stand_in: string; stand_in_words: string; has_rules?: boolean; assessments: Assessment[] };
+type List = { stand_in: string; stand_in_words: string; has_rules?: boolean; assessments: Assessment[]; from_lead?: FromLead | null };
 
+/** SI-1's words (CS-106c: they name the scores now shown; engine/eligibility/assess.ts STAND_IN says the same). */
+const STAND_IN_TODAY = "our own checks on this application's rules, three outcomes, and the points of each score grid its release carries (each factor, the total, and the gap to a pass mark), with the lead's result beside them";
+const STAND_IN_LATER = "the team's AG-03 Qualifier fills this page and adds cut-offs and advice";
 /** Simulated case people (api/src/core.ts RUNTIME_ACTORS), for "Run by". */
 const NAMES: Record<string, string> = { "user-O": "Case officer", "user-R": "Representative", "user-T": "Second representative", "user-S": "Solo representative" };
 const STAFF = new Set(Object.keys(NAMES));
@@ -108,7 +112,7 @@ export function EligibilityCard({ caseId, people }: { caseId: string; people: Ca
     <section aria-labelledby="eligibility" className="rounded-xl border border-border bg-surface-raised">
       <header className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
         <h2 id="eligibility" className="text-base font-semibold">{CASE_CHECK} (staff only)</h2>
-        <StandIn id="SI-1" today="our own checks on this application's rules, three outcomes and no score" later="the team's AG-03 Qualifier fills this page and adds scores, cut-offs and advice" />
+        <StandIn id="SI-1" today={STAND_IN_TODAY} later={STAND_IN_LATER} />
         <span className="flex-1" />
         <Link to={`/cases/${caseId}/eligibility`} className="text-[13px] font-medium text-text-link hover:underline">Open {CASE_CHECK_SHORT}</Link>
       </header>
@@ -163,7 +167,7 @@ export function EligibilityPage() {
     <div className="mx-auto max-w-7xl space-y-5">
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
-          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold [overflow-wrap:anywhere]">{CASE_CHECK} · {caseWords(c)}<StandIn id="SI-1" today="our own checks on this application's rules, three outcomes and no score" later="the team's AG-03 Qualifier fills this page and adds scores, cut-offs and advice" /></h1>
+          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold [overflow-wrap:anywhere]">{CASE_CHECK} · {caseWords(c)}<StandIn id="SI-1" today={STAND_IN_TODAY} later={STAND_IN_LATER} /></h1>
           <p className="mt-1 text-sm text-text-muted">{(q.data?.assessments ?? []).find((a) => a.results[0])?.results[0].programLabel ?? "This application"} · release {c.pin.release_version}{latest ? ` · rules as at ${day(Object.values(latest.rulesAsOfByProgram)[0])}` : ""} · staff only: the client never sees a verdict</p>
         </div>
         {person && q.data?.has_rules !== false ? <RunButton caseId={c.id} person={person} first={!runs.length} onAgain={() => setDrawer("run")} onError={setRunError} /> : null}
@@ -194,6 +198,7 @@ export function EligibilityPage() {
               {q.data?.has_rules === false && !latest ? <Notice title="No eligibility rules yet">This application's release has no eligibility rules yet. An author adds them and a reviewer releases them.</Notice>
                 : !latest ? <p className="text-sm">No case check yet for {person!.label}. It reads the answers on file against this application's rules; nothing is sent anywhere.</p>
                 : <Result caseId={c.id} caseSubject={c.people.find((p) => p.role === "case")?.subject_id ?? ""} asked={new Set((view.data?.sections ?? []).flatMap((s) => s.questions.map((x) => `${x.subjectId}|${x.fact}`)))} a={latest} r={result!} runs={runs.length} open={setDrawer} />}
+              {q.data?.from_lead && q.data.from_lead.person === person!.subject_id ? <FromLeadBlock lead={q.data.from_lead} /> : null}
             </div>
           </section>
         </div>
@@ -233,7 +238,7 @@ function Result({ caseId, caseSubject, asked, a, r, runs, open }: { caseId: stri
           <li>When the result rests on answers not yet confirmed, it says so.</li>
           {r.scores?.some((g) => g.passMark !== null) ? <li data-pass-mark>{PASS_MARK_HOW}</li> : null}
           {r.judgement.length ? <li>The lines under Officer's judgement never change the result.</li> : null}
-          <li data-score>{r.score === null || r.score === undefined ? "No points score on this application." : `Score: ${r.score}${r.maxScore ? ` of ${r.maxScore}` : ""}.`}</li>
+          <li data-score>{r.scores?.length ? "The points below come from this release's score grids; a line still waiting for an answer shows “—” and adds nothing." : r.score === null || r.score === undefined ? "No points score on this application." : `Score: ${r.score}${r.maxScore ? ` of ${r.maxScore}` : ""}.`}</li>
         </ul>
       </FoldOut>
       {resting.length ? (
@@ -272,6 +277,7 @@ function Result({ caseId, caseSubject, asked, a, r, runs, open }: { caseId: stri
           ))}
         </ul>
       </div>
+      {r.scores?.length ? <div><h3 className="mb-1 text-sm font-semibold">Points</h3><ScoreTable scores={r.scores} /></div> : null}
       {r.judgement.length ? (
         <div>
           <h3 className="text-sm font-semibold">Officer's judgement, not checked by rules</h3>

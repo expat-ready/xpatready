@@ -5,15 +5,22 @@
 // Staff of the case's firm only (Runtime.reach "officer"): a client gets 403, another firm's case 404. Rules only: no
 // model call, no spend ledger row (US$0). Answer values never go into audit text (STANDARDS §5). Registered in
 // features/eligibility.ts (P-214).
-import { Body, Controller, Get, Headers, HttpCode, HttpException, HttpStatus, Inject, Injectable, Param, Post, Query } from "@nestjs/common";
+// CS-106c (R1.106; contract v0.1 §3.2; AG-3-20, AG-3-37; BR-12, BR-14): a run stores and returns AS-1's scores (the
+// release's grids, engine/eligibility/scores.ts; the principal's run reads the spouse on the case for "with spouse"), and
+// the case shows the lead's frozen result beside its own runs ("From the lead", case_client.lead_assessment, kept once
+// by FO-8's listener): read-only (a write is 405), shown on the principal's page, a lead override shown as the lead's
+// and never copied onto a case run, whose outcome stays the engine's own.
+import { All, Body, Controller, Get, Headers, HttpCode, HttpException, HttpStatus, Inject, Injectable, Param, Post, Query } from "@nestjs/common";
 import type { Assessment as Row, AssessmentOverride, AssessmentReview } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { AssessmentListQuery, AssessmentOverrideBody, AssessmentReviewBody, AssessmentRunBody } from "../../contracts/eligibility.ts";
 import { CASE_CHECK_SHORT, outcomeWord } from "../../contracts/case-check-words.ts";
 import { problemFromZod } from "../../contracts/programs.ts";
 import { checkValue, knownOf } from "../../engine/runtime/case.ts";
-import { assess, DISCLAIMER_LOCALE, inputsOf, nowOf, outOfDate, STAND_IN, withUnconfirmedNow, type Input, type ProgramResult } from "../../engine/eligibility/assess.ts";
+import { assess, DISCLAIMER_LOCALE, FAIL_BEATS_MISSING, inputsOf, nowOf, outOfDate, STAND_IN, withUnconfirmedNow, type Input, type ProgramResult } from "../../engine/eligibility/assess.ts";
 import type { SnapshotEligibility } from "../../engine/eligibility/gates.ts";
+import type { GridScore } from "../../engine/eligibility/scores.ts";
+import { WonAssessment } from "../../ports/events/sales.ts";
 import { actorOf, Audit, CaseRead, Db, fail, type Actor } from "./core.ts";
 import { Runtime, type Reached } from "./runtime.ts";
 import { firmOfActor } from "./firms.ts";
@@ -29,6 +36,15 @@ const fieldError = (field: string, message: string): never => { throw new HttpEx
 const refused = (detail: string): never => { throw new HttpException({ type: "https://expatready.local/problems/not-possible", title: "Not possible now", status: 409, detail }, HttpStatus.CONFLICT); };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const short = (id: string) => id.slice(0, 8);
+
+/** CS-106c: the lead's result as the case shows it (contract §3.2): the front office's own words, frozen at the win. */
+export type FromLead = {
+  frozen_at: string; prospect_id: string; person: string;
+  results: { name: string; version: number; release_id: string; assessed_at: string; outcome: string; outcome_words: string; scores: WonAssessment["results"][number]["scores"];
+    missing_facts: WonAssessment["results"][number]["missing_facts"]; disclaimer: string; overrides: WonAssessment["results"][number]["overrides"] }[];
+};
+/** The scores a run shows: its program's grids, in the release's order; none when the release carries no grid. */
+export const scoresOfRun = (results: { scores?: GridScore[] }[]): GridScore[] => results.flatMap((r) => r.scores ?? []);
 
 @Injectable()
 export class Assessments {
@@ -55,6 +71,32 @@ export class Assessments {
     return p!;
   }
 
+  /** CS-106c: the spouse or partner on the case, for the principal's run only; null otherwise. */
+  private spouseOf(c: Reached, person: string) {
+    if (c.participants.find((x) => x.subjectId === person)?.role !== "principal") return null;
+    return c.participants.find((x) => x.role === "spouse_or_partner")?.subjectId ?? null;
+  }
+
+  /** CS-106c (contract §3.2): the lead's result kept with the case's client at the win, for the principal; null for a
+   *  direct opening, a lead never assessed, or another person. A stored value that no longer reads as the contract's
+   *  shape is not shown (null), never guessed. */
+  private async fromLead(c: Reached, person?: string): Promise<FromLead | null> {
+    const principal = c.participants.find((x) => x.role === "principal")?.subjectId;
+    if (!principal || (person !== undefined && person !== principal)) return null;
+    const client = await this.db.caseClient.findFirst({ where: { id: c.clientId, workspaceId: c.workspaceId }, select: { leadAssessment: true } });
+    const won = WonAssessment.safeParse(client?.leadAssessment ?? null);
+    if (!won.success) return null;
+    const a = won.data;
+    return { frozen_at: a.frozen_at, prospect_id: a.prospect_id, person: principal,
+      results: a.results.map((r) => ({ name: r.name, version: r.version, release_id: r.release_id, assessed_at: r.assessed_at, outcome: r.outcome, outcome_words: outcomeWord(r.outcome), scores: r.scores, missing_facts: r.missing_facts, disclaimer: r.disclaimer, overrides: r.overrides })) };
+  }
+
+  /** GET the lead's result alone (read-only; every write on this path is 405). */
+  async lead(actor: Actor, caseId: string) {
+    const c = await this.r.reach(actor, caseId, "officer");
+    return { from_lead: await this.fromLead(c) };
+  }
+
   /** POST: one run for one person (BR-7, BR-8, BR-10, BR-14). */
   async run(actor: Actor, caseId: string, body: unknown) {
     const c = await this.r.reach(actor, caseId, "officer");
@@ -66,7 +108,8 @@ export class Assessments {
     const { s, known, answerId } = await this.knownNow(c);
     const e = s.eligibility as SnapshotEligibility | undefined;
     if (!e?.gates?.length) refused("This application's release has no eligibility rules yet. An author adds them and a reviewer releases them.");
-    const result = assess(s, known, person)!;
+    // CS-106c (AG-3-4): the principal's grids read the spouse on the case for "with spouse" (one spouse or partner at most).
+    const result = assess(s, known, person, FAIL_BEATS_MISSING, this.spouseOf(c, person))!;
     const id = randomUUID();
     // Review M2 on fd26c492 (STANDARDS idempotent creates): the count of earlier runs and the insert happen under one
     // lock per person, so two clicks at once never write two first runs with no reason (the second needs a reason).
@@ -99,7 +142,7 @@ export class Assessments {
     const rows = await this.db.assessment.findMany({ where: { caseId: c.id, configReleaseId: { in: c.pins.map((p) => p.configReleaseId) }, ...(person ? { subjectId: person } : {}) }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], include: { overrides: { orderBy: { createdAt: "asc" } }, review: true } });
     const { known } = await this.knownNow(c);
     const gates = (this.r.snapshotOf(c).eligibility as SnapshotEligibility | undefined)?.gates?.length ?? 0;
-    return { stand_in: STAND_IN.id, stand_in_words: STAND_IN.words, has_rules: gates > 0, assessments: rows.map((x) => this.view(x, x.overrides, x.review, this.fresh(x, known, c))) };
+    return { stand_in: STAND_IN.id, stand_in_words: STAND_IN.words, has_rules: gates > 0, assessments: rows.map((x) => this.view(x, x.overrides, x.review, this.fresh(x, known, c))), from_lead: await this.fromLead(c, person) };
   }
 
   /** GET one run, for staff of the case's firm. A client is told 403 whatever the id, as on every eligibility route
@@ -185,7 +228,7 @@ export class Assessments {
   private view(x: Row, overrides: AssessmentOverride[], review: AssessmentReview | null, env: Envelope & ReturnType<typeof outOfDate>) {
     const stamp = (review?.stamp ?? {}) as { duty?: string; licence?: unknown; stamp?: string };
     return {
-      id: x.id, caseId: x.caseId, ...env, person: x.subjectId,
+      id: x.id, caseId: x.caseId, ...env, person: x.subjectId, scores: scoresOfRun(env.results ?? []),
       overrides: overrides.map((o) => ({ id: o.id, programKey: o.programKey, fromOutcome: o.fromOutcome, label: o.label, reason: o.reason, by: o.createdBy, at: o.createdAt.toISOString(), ...(o.stamp as object) })),
       reviewedBy: review?.reviewedBy ?? null, reviewedAt: review?.reviewedAt.toISOString() ?? null, reviewNote: review?.note ?? null, ...(review ? { reviewStamp: stamp } : {}),
     };
@@ -201,4 +244,7 @@ export class AssessmentsController {
   @Get("assessments/:aid") one(@Headers("x-actor") a: H, @Param("aid") aid: string) { return this.x.one(actorOf(a), aid); }
   @Post("assessments/:aid/override") override(@Headers("x-actor") a: H, @Param("aid") aid: string, @Body() b: unknown) { return this.x.override(actorOf(a), aid, b); }
   @Post("assessments/:aid/review") @HttpCode(200) review(@Headers("x-actor") a: H, @Param("aid") aid: string, @Body() b: unknown) { return this.x.review(actorOf(a), aid, b); }
+  @Get("cases/:id/lead-assessment") lead(@Headers("x-actor") a: H, @Param("id") id: string) { return this.x.lead(actorOf(a), id); }
+  /** CS-106c: the lead's result is the front office's, frozen at the win: no write here (405), whoever asks. */
+  @All("cases/:id/lead-assessment") readOnly(): never { throw new HttpException({ type: "https://expatready.local/problems/method-not-allowed", title: "Read-only", status: 405, detail: "The lead's result is kept as it was at the win and cannot be changed here. Run the case check to get the case's own result." }, HttpStatus.METHOD_NOT_ALLOWED); }
 }
