@@ -1,7 +1,7 @@
 // M4 (A19 (j), master plan 08-monitoring.md): the smoke walk run after every demo update (.github/workflows/demo-update.yml).
 // A person's journey by screens, read-only: the copy's health (GET /api/health, M1), then by role — the Configuration
 // author's Immigration programs; the Case officer's Cases, the finished-story case and its forms (Prepare application);
-// Client A's questionnaire on that case; DEMO-LINK: the Release 1 screens (the staff Home's list, Leads and the Bookings
+// Client A's questionnaire on that case; DEMO-LINK: the Release 1 screens (the staff Home, Leads and the Bookings
 // calendar, which show the firm sign-in card to a visitor not signed in, and the Sample firm's public booking page with its
 // Sample consultation type, "Free consultation (Sample)", seeded by api/src/front-office/booking-seed.ts). It presses no button (no priced button, no write, live AI untouched) and only
 // opens pages. Each screen fails on: a script error on the page, a server error (5xx) from /api, an error notice
@@ -106,11 +106,11 @@ async function walk() {
 
     // 2. Configuration author: Immigration programs.
     await screen(page, "Immigration programs (/), as the Configuration author", AUTHOR, "/", (p) => p.getByRole("heading", { level: 1, name: "Immigration programs" }));
-    // DEMO-LINK: the Release 1 screens, reached from the Studio's menu ("Release 1 screens" → /home). Staff pages show the
+    // DEMO-LINK, BK-384: the staff Home, reached from the Studio's menu ("Staff home" → /home; its left menu lists the
+    // Release 1 screens once someone is signed in, the "Release 1 screens" box is gone). Staff pages show the
     // firm sign-in card to a visitor not signed in (the walk signs in to nothing: no write); either heading is the page working.
     const staffPage = (h1) => (p) => p.getByRole("heading", { level: 1 }).filter({ hasText: new RegExp(`^(${h1}|Sign in to your firm)$`) });
-    await screen(page, "Release 1 screens (/home)", AUTHOR, "/home", (p) => p.getByRole("heading", { level: 2, name: "Release 1 screens" }),
-      async (p) => { if (!(await p.locator('[data-release-one-menu] a[href="/front-office/leads"]').count())) throw new Broke("Release 1 screens (/home)", "the list has no link to Leads"); });
+    await screen(page, "Staff home (/home)", AUTHOR, "/home", staffPage("Home"));
     await screen(page, "Leads (/front-office/leads)", AUTHOR, "/front-office/leads", staffPage("Leads"));
     await screen(page, "Bookings calendar (/front-office/bookings)", AUTHOR, "/front-office/bookings", staffPage("Bookings"));
     await screen(page, `Public booking page (${BOOK})`, AUTHOR, BOOK, (p) => p.locator("[data-type-card]").filter({ hasText: SAMPLE_TYPE }), undefined, null, `the Sample consultation type "${SAMPLE_TYPE}" is not on the page`);
