@@ -1,0 +1,501 @@
+[
+{
+"id": "sign-in",
+"base": "http://localhost:4482",
+"path": "/sign-in",
+"actor": "user-A",
+"label": "Sign-in page (simulated people)"
+},
+{
+"id": "start",
+"base": "http://localhost:4482",
+"path": "/start",
+"actor": "user-A",
+"label": "Starting points"
+},
+{
+"id": "home",
+"base": "http://localhost:4482",
+"path": "/home",
+"actor": "user-R",
+"label": "Firm home (Release 1 screens)",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "tasks",
+"base": "http://localhost:4482",
+"path": "/tasks",
+"actor": "user-R",
+"label": "My tasks",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "account",
+"base": "http://localhost:4482",
+"path": "/account",
+"actor": "user-R",
+"label": "My account",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "account-availability",
+"base": "http://localhost:4482",
+"path": "/account/availability",
+"actor": "user-R",
+"label": "Availability",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "account-notifications",
+"base": "http://localhost:4482",
+"path": "/account/notifications",
+"actor": "user-R",
+"label": "Notifications",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "account-licence",
+"base": "http://localhost:4482",
+"path": "/account/licence",
+"actor": "user-R",
+"label": "My licence",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "clients",
+"base": "http://localhost:4482",
+"path": "/clients",
+"actor": "user-R",
+"label": "Clients list",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "client-record",
+"base": "http://localhost:4482",
+"path": "/clients/ea648a05-2152-4bd7-a417-008dba78fb59",
+"actor": "user-R",
+"label": "A client's record",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "fo-leads",
+"base": "http://localhost:4482",
+"path": "/front-office/leads",
+"actor": "user-R",
+"label": "Leads",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "fo-pipeline",
+"base": "http://localhost:4482",
+"path": "/front-office/pipeline",
+"actor": "user-R",
+"label": "Prospects pipeline",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "fo-bookings",
+"base": "http://localhost:4482",
+"path": "/front-office/bookings",
+"actor": "user-R",
+"label": "Bookings calendar",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "fo-duplicates",
+"base": "http://localhost:4482",
+"path": "/front-office/duplicates",
+"actor": "user-R",
+"label": "Possible duplicates",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "fo-set-booking-types",
+"base": "http://localhost:4482",
+"path": "/front-office/settings/booking-types",
+"actor": "user-R",
+"label": "Booking types settings",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "fo-set-retainers",
+"base": "http://localhost:4482",
+"path": "/front-office/settings/retainer-templates",
+"actor": "user-R",
+"label": "Retainer templates",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "fo-set-timings",
+"base": "http://localhost:4482",
+"path": "/front-office/settings/timings",
+"actor": "user-R",
+"label": "Timings",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "fo-set-web-form",
+"base": "http://localhost:4482",
+"path": "/front-office/settings/web-form",
+"actor": "user-R",
+"label": "Web form settings",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "money-invoices",
+"base": "http://localhost:4482",
+"path": "/money/invoices",
+"actor": "user-R",
+"label": "Invoices",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "money-payments",
+"base": "http://localhost:4482",
+"path": "/money/payments",
+"actor": "user-R",
+"label": "Payments",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "money-trust",
+"base": "http://localhost:4482",
+"path": "/money/trust",
+"actor": "user-R",
+"label": "Trust account",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "money-to-move",
+"base": "http://localhost:4482",
+"path": "/money/to-move",
+"actor": "user-R",
+"label": "Money to move",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "money-exports",
+"base": "http://localhost:4482",
+"path": "/money/exports",
+"actor": "user-R",
+"label": "Exports",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "money-getting-paid",
+"base": "http://localhost:4482",
+"path": "/money/settings/getting-paid",
+"actor": "user-R",
+"label": "Getting paid settings",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "pf-team",
+"base": "http://localhost:4482",
+"path": "/platform/team",
+"actor": "user-R",
+"label": "Team",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "pf-licences",
+"base": "http://localhost:4482",
+"path": "/platform/licences",
+"actor": "user-R",
+"label": "Licences",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "pf-security",
+"base": "http://localhost:4482",
+"path": "/platform/security",
+"actor": "user-R",
+"label": "Firm security",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "pf-terms",
+"base": "http://localhost:4482",
+"path": "/platform/terms",
+"actor": "user-R",
+"label": "Terms",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "pf-complaints",
+"base": "http://localhost:4482",
+"path": "/platform/complaints",
+"actor": "user-R",
+"label": "Complaints",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "pf-firm-profile",
+"base": "http://localhost:4482",
+"path": "/platform/firm-profile",
+"actor": "user-R",
+"label": "Firm profile",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "pf-offices",
+"base": "http://localhost:4482",
+"path": "/platform/offices",
+"actor": "user-R",
+"label": "Offices",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "pf-branding",
+"base": "http://localhost:4482",
+"path": "/platform/branding",
+"actor": "user-R",
+"label": "Branding",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "pf-custom-fields",
+"base": "http://localhost:4482",
+"path": "/platform/custom-fields",
+"actor": "user-R",
+"label": "Custom fields",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "pf-templates",
+"base": "http://localhost:4482",
+"path": "/platform/templates",
+"actor": "user-R",
+"label": "Message templates",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "pf-template",
+"base": "http://localhost:4482",
+"path": "/platform/templates/sales.lead.follow_up",
+"actor": "user-R",
+"label": "A message template",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "pf-import",
+"base": "http://localhost:4482",
+"path": "/platform/import",
+"actor": "user-R",
+"label": "Import",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "pf-reports",
+"base": "http://localhost:4482",
+"path": "/platform/reports",
+"actor": "user-R",
+"label": "Reports",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "pf-support",
+"base": "http://localhost:4482",
+"path": "/platform/support",
+"actor": "user-R",
+"label": "Support",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "pf-activity-log",
+"base": "http://localhost:4482",
+"path": "/platform/activity-log",
+"actor": "user-R",
+"label": "Firm activity log",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "pf-advanced",
+"base": "http://localhost:4482",
+"path": "/platform/advanced",
+"actor": "user-R",
+"label": "Advanced",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "billing",
+"base": "http://localhost:4482",
+"path": "/settings/billing",
+"actor": "user-R",
+"label": "Billing",
+"token": "<scratch>/tokR.4482"
+},
+{
+"id": "pricing",
+"base": "http://localhost:4482",
+"path": "/pricing",
+"actor": "user-R",
+"label": "Pricing (public)"
+},
+{
+"id": "sign-up",
+"base": "http://localhost:4482",
+"path": "/sign-up",
+"actor": "user-R",
+"label": "Sign up (public)"
+},
+{
+"id": "book",
+"base": "http://localhost:4482",
+"path": "/book/sample-firm",
+"actor": "user-R",
+"label": "Public booking page"
+},
+{
+"id": "book-type",
+"base": "http://localhost:4482",
+"path": "/book/sample-firm/sample-free-consultation",
+"actor": "user-R",
+"label": "Public booking, one type"
+},
+{
+"id": "legal-terms",
+"base": "http://localhost:4482",
+"path": "/legal/terms",
+"actor": "user-R",
+"label": "Legal terms (public)"
+},
+{
+"id": "staff-signin-card",
+"base": "http://localhost:4482",
+"path": "/platform/team",
+"actor": "user-R",
+"label": "Firm page with no session (sign-in card)"
+},
+{
+"id": "cases-client-portal",
+"base": "http://localhost:4482",
+"path": "/cases/clients/user-P",
+"actor": "user-P",
+"label": "Client portal home (Client A)"
+},
+{
+"id": "client-link--new",
+"base": "http://localhost:4482",
+"path": "/link",
+"actor": "user-P",
+"label": "Client link page"
+},
+{
+"id": "console-home",
+"base": "http://localhost:4482",
+"path": "/system",
+"actor": "user-A",
+"token": "<scratch>/tokOps.4482",
+"tokenKey": "xr-system-session",
+"label": "Console /system"
+},
+{
+"id": "console-firms",
+"base": "http://localhost:4482",
+"path": "/system/firms",
+"actor": "user-A",
+"token": "<scratch>/tokOps.4482",
+"tokenKey": "xr-system-session",
+"label": "Console /system/firms"
+},
+{
+"id": "console-staff",
+"base": "http://localhost:4482",
+"path": "/system/staff",
+"actor": "user-A",
+"token": "<scratch>/tokOps.4482",
+"tokenKey": "xr-system-session",
+"label": "Console /system/staff"
+},
+{
+"id": "console-support",
+"base": "http://localhost:4482",
+"path": "/system/support",
+"actor": "user-A",
+"token": "<scratch>/tokOps.4482",
+"tokenKey": "xr-system-session",
+"label": "Console /system/support"
+},
+{
+"id": "console-banner",
+"base": "http://localhost:4482",
+"path": "/system/banner",
+"actor": "user-A",
+"token": "<scratch>/tokOps.4482",
+"tokenKey": "xr-system-session",
+"label": "Console /system/banner"
+},
+{
+"id": "console-security",
+"base": "http://localhost:4482",
+"path": "/system/security",
+"actor": "user-A",
+"token": "<scratch>/tokOps.4482",
+"tokenKey": "xr-system-session",
+"label": "Console /system/security"
+},
+{
+"id": "console-maintenance",
+"base": "http://localhost:4482",
+"path": "/system/maintenance",
+"actor": "user-A",
+"token": "<scratch>/tokOps.4482",
+"tokenKey": "xr-system-session",
+"label": "Console /system/maintenance"
+},
+{
+"id": "console-privacy-requests",
+"base": "http://localhost:4482",
+"path": "/system/privacy/requests",
+"actor": "user-A",
+"token": "<scratch>/tokOps.4482",
+"tokenKey": "xr-system-session",
+"label": "Console /system/privacy/requests"
+},
+{
+"id": "console-privacy-breaches",
+"base": "http://localhost:4482",
+"path": "/system/privacy/breaches",
+"actor": "user-A",
+"token": "<scratch>/tokOps.4482",
+"tokenKey": "xr-system-session",
+"label": "Console /system/privacy/breaches"
+},
+{
+"id": "console-privacy-holds",
+"base": "http://localhost:4482",
+"path": "/system/privacy/holds",
+"actor": "user-A",
+"token": "<scratch>/tokOps.4482",
+"tokenKey": "xr-system-session",
+"label": "Console /system/privacy/holds"
+},
+{
+"id": "console-integrations",
+"base": "http://localhost:4482",
+"path": "/system/integrations",
+"actor": "user-A",
+"token": "<scratch>/tokOps.4482",
+"tokenKey": "xr-system-session",
+"label": "Console /system/integrations"
+},
+{
+"id": "console-analytics",
+"base": "http://localhost:4482",
+"path": "/system/analytics",
+"actor": "user-A",
+"token": "<scratch>/tokOps.4482",
+"tokenKey": "xr-system-session",
+"label": "Console /system/analytics"
+},
+{
+"id": "console-templates",
+"base": "http://localhost:4482",
+"path": "/system/templates",
+"actor": "user-A",
+"token": "<scratch>/tokOps.4482",
+"tokenKey": "xr-system-session",
+"label": "Console /system/templates"
+}
+]

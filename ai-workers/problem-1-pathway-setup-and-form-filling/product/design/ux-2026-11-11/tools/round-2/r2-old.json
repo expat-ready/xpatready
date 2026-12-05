@@ -1,0 +1,463 @@
+[
+{
+"id": "programs",
+"base": "http://localhost:4480",
+"path": "/",
+"label": "/ (the six, Configuration author)"
+},
+{
+"id": "activity",
+"base": "http://localhost:4480",
+"path": "/activity",
+"label": "/activity (the six, Configuration author)"
+},
+{
+"id": "ai",
+"base": "http://localhost:4480",
+"path": "/ai",
+"label": "/ai (the six, Configuration author)"
+},
+{
+"id": "ai-batch",
+"base": "http://localhost:4480",
+"path": "/ai/8b8d79d2-60db-4538-80b2-74da5a25e88d",
+"label": "/ai/:id (the six, Configuration author)"
+},
+{
+"id": "pathway-documents",
+"base": "http://localhost:4480",
+"path": "/c/69e70fff-3af1-4321-9b91-e097afa75dbf/documents",
+"label": "/c/:id/documents (the six, Configuration author)"
+},
+{
+"id": "pathway-forms",
+"base": "http://localhost:4480",
+"path": "/c/69e70fff-3af1-4321-9b91-e097afa75dbf/forms",
+"label": "/c/:id/forms (the six, Configuration author)"
+},
+{
+"id": "pathway-ai-job",
+"base": "http://localhost:4480",
+"path": "/c/69e70fff-3af1-4321-9b91-e097afa75dbf/jobs/ba46221d-6c03-4040-81b1-80a611f56a62",
+"label": "/c/:id/jobs/:id (the six, Configuration author)"
+},
+{
+"id": "pathway-overview",
+"base": "http://localhost:4480",
+"path": "/c/69e70fff-3af1-4321-9b91-e097afa75dbf/overview",
+"label": "/c/:id/overview (the six, Configuration author)"
+},
+{
+"id": "pathway-preview",
+"base": "http://localhost:4480",
+"path": "/c/69e70fff-3af1-4321-9b91-e097afa75dbf/preview",
+"label": "/c/:id/preview (the six, Configuration author)"
+},
+{
+"id": "pathway-questionnaires",
+"base": "http://localhost:4480",
+"path": "/c/69e70fff-3af1-4321-9b91-e097afa75dbf/questionnaires",
+"label": "/c/:id/questionnaires (the six, Configuration author)"
+},
+{
+"id": "pathway-review",
+"base": "http://localhost:4480",
+"path": "/c/69e70fff-3af1-4321-9b91-e097afa75dbf/review",
+"label": "/c/:id/review (the six, Configuration author)"
+},
+{
+"id": "pathway-sources",
+"base": "http://localhost:4480",
+"path": "/c/69e70fff-3af1-4321-9b91-e097afa75dbf/sources",
+"label": "/c/:id/sources (the six, Configuration author)"
+},
+{
+"id": "pathway-tests",
+"base": "http://localhost:4480",
+"path": "/c/69e70fff-3af1-4321-9b91-e097afa75dbf/tests",
+"label": "/c/:id/tests (the six, Configuration author)"
+},
+{
+"id": "lib-checks",
+"base": "http://localhost:4480",
+"path": "/library/checks",
+"label": "/library/checks (the six, Configuration author)"
+},
+{
+"id": "lib-documents",
+"base": "http://localhost:4480",
+"path": "/library/documents",
+"label": "/library/documents (the six, Configuration author)"
+},
+{
+"id": "lib-fields",
+"base": "http://localhost:4480",
+"path": "/library/fields",
+"label": "/library/fields (the six, Configuration author)"
+},
+{
+"id": "lib-forms",
+"base": "http://localhost:4480",
+"path": "/library/forms",
+"label": "/library/forms (the six, Configuration author)"
+},
+{
+"id": "lib-rules",
+"base": "http://localhost:4480",
+"path": "/library/rules",
+"label": "/library/rules (the six, Configuration author)"
+},
+{
+"id": "lib-sections",
+"base": "http://localhost:4480",
+"path": "/library/sections",
+"label": "/library/sections (the six, Configuration author)"
+},
+{
+"id": "release",
+"base": "http://localhost:4480",
+"path": "/release",
+"label": "/release (the six, Configuration author)"
+},
+{
+"id": "releases",
+"base": "http://localhost:4480",
+"path": "/releases",
+"label": "/releases (the six, Configuration author)"
+},
+{
+"id": "to-review",
+"base": "http://localhost:4480",
+"path": "/review",
+"label": "/review (the six, Configuration author)"
+},
+{
+"id": "to-review-proposals",
+"base": "http://localhost:4480",
+"path": "/review/proposals?group=combination%3Aa799c623-010d-4e48-981b-da18b66f2c2d",
+"label": "/review/proposals (the six, Configuration author)"
+},
+{
+"id": "structure",
+"base": "http://localhost:4480",
+"path": "/structure",
+"label": "/structure (the six, Configuration author)"
+},
+{
+"id": "cases",
+"base": "http://localhost:4481",
+"path": "/cases",
+"actor": "user-O",
+"label": "Cases list (case officer)"
+},
+{
+"id": "case-page--officer",
+"base": "http://localhost:4481",
+"path": "/cases/346fb99d-4150-4028-8b8c-27382da2ba1c",
+"actor": "user-O",
+"label": "Case page (case officer), finished story family case",
+"tabs": true
+},
+{
+"id": "case-page--representative",
+"base": "http://localhost:4481",
+"path": "/cases/346fb99d-4150-4028-8b8c-27382da2ba1c",
+"actor": "user-R",
+"label": "Case page (representative)"
+},
+{
+"id": "case-eligibility",
+"base": "http://localhost:4481",
+"path": "/cases/346fb99d-4150-4028-8b8c-27382da2ba1c/eligibility",
+"actor": "user-O",
+"label": "Eligibility (case officer)"
+},
+{
+"id": "case-check",
+"base": "http://localhost:4481",
+"path": "/cases/346fb99d-4150-4028-8b8c-27382da2ba1c/review",
+"actor": "user-O",
+"label": "Case check before it leaves (case officer)"
+},
+{
+"id": "representative-review",
+"base": "http://localhost:4481",
+"path": "/cases/346fb99d-4150-4028-8b8c-27382da2ba1c/representative-review",
+"actor": "user-R",
+"label": "Representative's review"
+},
+{
+"id": "client-questionnaire",
+"base": "http://localhost:4481",
+"path": "/cases/346fb99d-4150-4028-8b8c-27382da2ba1c/questionnaire",
+"actor": "user-P",
+"label": "Client questionnaire (Client A)"
+},
+{
+"id": "client-questionnaire--as-staff",
+"base": "http://localhost:4481",
+"path": "/cases/346fb99d-4150-4028-8b8c-27382da2ba1c/questionnaire",
+"actor": "user-O",
+"label": "Client questionnaire opened by staff"
+},
+{
+"id": "client-link",
+"base": "http://localhost:4481",
+"path": "/link",
+"actor": "user-P",
+"label": "Client link page"
+},
+{
+"id": "demo-inbox",
+"base": "http://localhost:4481",
+"path": "/inbox",
+"actor": "user-P",
+"label": "Demo inbox (scaffolding)"
+},
+{
+"id": "programs--story",
+"base": "http://localhost:4481",
+"path": "/",
+"actor": "user-A",
+"label": "Programs after the finished story"
+},
+{
+"id": "release--story",
+"base": "http://localhost:4481",
+"path": "/release",
+"actor": "user-B",
+"label": "Release page as Approver (finished story)"
+},
+{
+"id": "releases--story",
+"base": "http://localhost:4481",
+"path": "/releases",
+"actor": "user-A",
+"label": "Releases (finished story)"
+},
+{
+"id": "field-page",
+"base": "http://localhost:4481",
+"path": "/library/fields/person.date_of_birth",
+"label": "A shared field's page (Date of birth)"
+},
+{
+"id": "open-case-dialog",
+"base": "http://localhost:4482",
+"path": "/cases",
+"actor": "user-O",
+"label": "Open a case dialog",
+"steps": "await page.getByRole('button',{name:'Open a case'}).click(); await page.waitForTimeout(500);"
+},
+{
+"id": "open-case-dialog--error",
+"base": "http://localhost:4482",
+"path": "/cases",
+"actor": "user-O",
+"label": "Open a case dialog, empty submit",
+"steps": "await page.getByRole('button',{name:'Open a case'}).click(); await page.waitForTimeout(400); await page.getByRole('button',{name:'Open case'}).click(); await page.waitForTimeout(500);"
+},
+{
+"id": "add-person-dialog",
+"base": "http://localhost:4482",
+"path": "/cases/3b7b9dad-3e96-451c-9100-cfbb17dabc0d",
+"actor": "user-O",
+"label": "Add spouse or partner dialog",
+"steps": "await page.getByRole('button',{name:'Add spouse or partner (travelling)'}).click(); await page.waitForTimeout(500);"
+},
+{
+"id": "case-page--new-case",
+"base": "http://localhost:4482",
+"path": "/cases/3b7b9dad-3e96-451c-9100-cfbb17dabc0d",
+"actor": "user-O",
+"label": "Case page, a new family case mid-way (case officer)"
+},
+{
+"id": "client-question-page",
+"base": "http://localhost:4482",
+"path": "/cases/3b7b9dad-3e96-451c-9100-cfbb17dabc0d/questionnaire?part=1",
+"actor": "user-P",
+"label": "Client questionnaire, one part (part 1)"
+},
+{
+"id": "client-question-page--long",
+"base": "http://localhost:4482",
+"path": "/cases/3b7b9dad-3e96-451c-9100-cfbb17dabc0d/questionnaire?part=15",
+"actor": "user-P",
+"label": "Client questionnaire, Personal details part (57 inputs)"
+},
+{
+"id": "client-question-page--error",
+"base": "http://localhost:4482",
+"path": "/cases/3b7b9dad-3e96-451c-9100-cfbb17dabc0d/questionnaire?part=19",
+"actor": "user-P",
+"label": "Client questionnaire, a part with an answer missing after Save",
+"steps": "await page.getByRole('button',{name:'Save and continue'}).click(); await page.waitForTimeout(1200);"
+},
+{
+"id": "client-task-list--new",
+"base": "http://localhost:4482",
+"path": "/cases/3b7b9dad-3e96-451c-9100-cfbb17dabc0d/questionnaire",
+"actor": "user-P",
+"label": "Client questionnaire task list, mid-way"
+},
+{
+"id": "answer-sheet",
+"base": "http://localhost:4481",
+"path": "/cases/346fb99d-4150-4028-8b8c-27382da2ba1c/sheet/64cd8ff0-a8bf-4e04-bf16-8eb523c89f69",
+"actor": "user-O",
+"label": "Online answer sheet (portal order)"
+},
+{
+"id": "to-review--approver",
+"base": "http://localhost:4480",
+"path": "/review",
+"actor": "user-B",
+"label": "To review as the Approver"
+},
+{
+"id": "dialog-correct-number",
+"base": "http://localhost:4481",
+"path": "/cases/346fb99d-4150-4028-8b8c-27382da2ba1c",
+"actor": "user-O",
+"label": "Case page \u203a Correct a number\u2026 dialog",
+"widths": [
+1440,
+375
+],
+"steps": "const b=page.getByRole(\"button\",{name:new RegExp(\"^Correct a number\")}).first(); await b.scrollIntoViewIfNeeded(); await b.click({timeout:8000}); await page.waitForTimeout(700);"
+},
+{
+"id": "dialog-send-link",
+"base": "http://localhost:4481",
+"path": "/cases/346fb99d-4150-4028-8b8c-27382da2ba1c",
+"actor": "user-O",
+"label": "Case page \u203a Send\u2026 (a person's own link) dialog",
+"widths": [
+1440,
+375
+],
+"steps": "const b=page.getByRole(\"button\",{name:new RegExp(\"^Send\u2026$\")}).first(); await b.scrollIntoViewIfNeeded(); await b.click({timeout:8000}); await page.waitForTimeout(700);"
+},
+{
+"id": "dialog-keep-private",
+"base": "http://localhost:4481",
+"path": "/cases/346fb99d-4150-4028-8b8c-27382da2ba1c",
+"actor": "user-O",
+"label": "Case page \u203a Keep private\u2026 dialog",
+"widths": [
+1440,
+375
+],
+"steps": "const b=page.getByRole(\"button\",{name:new RegExp(\"^Keep private\")}).first(); await b.scrollIntoViewIfNeeded(); await b.click({timeout:8000}); await page.waitForTimeout(700);"
+},
+{
+"id": "dialog-case-team",
+"base": "http://localhost:4481",
+"path": "/cases/346fb99d-4150-4028-8b8c-27382da2ba1c",
+"actor": "user-O",
+"label": "Case page \u203a Case team dialog",
+"widths": [
+1440,
+375
+],
+"steps": "const b=page.getByRole(\"button\",{name:new RegExp(\"^Case team$\")}).first(); await b.scrollIntoViewIfNeeded(); await b.click({timeout:8000}); await page.waitForTimeout(700);"
+},
+{
+"id": "dialog-client-send-to-adult",
+"base": "http://localhost:4481",
+"path": "/cases/346fb99d-4150-4028-8b8c-27382da2ba1c/questionnaire",
+"actor": "user-P",
+"label": "Client \u203a Send to an adult\u2026 dialog",
+"widths": [
+1440,
+375
+],
+"steps": "const b=page.getByRole(\"button\",{name:new RegExp(\"^Send to \")}).first(); await b.scrollIntoViewIfNeeded(); await b.click({timeout:8000}); await page.waitForTimeout(700);"
+},
+{
+"id": "dialog-field-merge",
+"base": "http://localhost:4481",
+"path": "/library/fields/person.date_of_birth",
+"actor": "user-A",
+"label": "Field page \u203a Merge into\u2026 dialog",
+"widths": [
+1440,
+375
+],
+"steps": "const b=page.getByRole(\"button\",{name:new RegExp(\"^Merge into\")}).first(); await b.scrollIntoViewIfNeeded(); await b.click({timeout:8000}); await page.waitForTimeout(700);"
+},
+{
+"id": "dialog-field-must-verify",
+"base": "http://localhost:4481",
+"path": "/library/fields/person.date_of_birth",
+"actor": "user-A",
+"label": "Field page \u203a Propose: must verify before filing\u2026 dialog",
+"widths": [
+1440,
+375
+],
+"steps": "const b=page.getByRole(\"button\",{name:new RegExp(\"^Propose: must verify\")}).first(); await b.scrollIntoViewIfNeeded(); await b.click({timeout:8000}); await page.waitForTimeout(700);"
+},
+{
+"id": "add-person-dialog",
+"base": "http://localhost:4481",
+"path": "/cases/346fb99d-4150-4028-8b8c-27382da2ba1c",
+"actor": "user-O",
+"label": "Add spouse or partner dialog (on the finished story case)",
+"widths": [
+1440,
+375
+],
+"steps": "const b=page.getByRole(\"button\",{name:/^Add spouse or partner/}).first(); await b.click({timeout:8000}); await page.waitForTimeout(700);"
+},
+{
+"id": "review-edition",
+"base": "http://localhost:4481",
+"path": "/review/edition/d8f9b443-a5e9-4c0b-ad1d-364a3b0d6452",
+"actor": "user-A",
+"label": "New edition review (AI's impact across combinations)",
+"tabs": true
+},
+{
+"id": "representative-review-round1",
+"base": "http://localhost:4481",
+"path": "/cases/346fb99d-4150-4028-8b8c-27382da2ba1c/representative-review/96328a97-0e23-4fd6-8f99-9851f7bc8f57?filing=8b9e4137-85eb-4605-b77a-5199376f3d64",
+"actor": "user-R",
+"label": "Representative's review, an earlier round"
+},
+{
+"id": "pathway-preview--studio",
+"base": "http://localhost:4480",
+"path": "/c/69e70fff-3af1-4321-9b91-e097afa75dbf/preview?view=studio",
+"label": "Pathway preview, studio view"
+},
+{
+"id": "pathway-overview--approver",
+"base": "http://localhost:4480",
+"path": "/c/69e70fff-3af1-4321-9b91-e097afa75dbf/overview",
+"actor": "user-B",
+"label": "Pathway Overview as the Approver (read-only for the author's steps)"
+},
+{
+"id": "cases--not-found",
+"base": "http://localhost:4481",
+"path": "/cases/no-such-case",
+"actor": "user-O",
+"label": "A case address that does not exist"
+},
+{
+"id": "case-page--client-blocked",
+"base": "http://localhost:4481",
+"path": "/cases/346fb99d-4150-4028-8b8c-27382da2ba1c",
+"actor": "user-P",
+"label": "The case page opened by the client (permission state)"
+},
+{
+"id": "studio--as-case-staff",
+"base": "http://localhost:4481",
+"path": "/",
+"actor": "user-O",
+"label": "The Studio opened by a case officer (permission notice)"
+}
+]

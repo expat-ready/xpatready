@@ -1,0 +1,4 @@
+[
+{"id":"client-question-page--long","base":"http://localhost:4482","path":"/cases/3b7b9dad-3e96-451c-9100-cfbb17dabc0d/questionnaire?part=7","actor":"user-P","label":"Client questionnaire, the longest part today (part 7, Personal details, 39 answer boxes)"},
+{"id":"case-page--signed-in","base":"http://localhost:4481","path":"/cases/346fb99d-4150-4028-8b8c-27382da2ba1c","actor":"user-R","token":"<scratch>/tokR.4481","label":"Case page as the representative, also signed in as firm staff (notes, government steps)"}
+]
