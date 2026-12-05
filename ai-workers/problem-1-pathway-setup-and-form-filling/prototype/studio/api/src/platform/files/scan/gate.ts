@@ -11,7 +11,8 @@
 //    have no row either, so they are not gated until their rows move onto the rail (CS-D1, CS-D1b, PF-10b; Lead 19 on
 //    #4583's follow-up: R1.66 reaches Works only once CS-D1 lands).
 // 3. `getForScan` reads the bytes without the gate: the scan job's stand-in scanner only (ScanPort reads the file to scan
-//    it). `scanState` answers the row's state for the firm's key, or null for a file with no row (another firm's key reads
+//    it). PF-F3 follow-up: `tagsForScan` reads the object's tags the same way, for the GuardDuty adapter only (never bytes).
+//    `scanState` answers the row's state for the firm's key, or null for a file with no row (another firm's key reads
 //    as no row: PF-12's wall).
 // 2b. Break B1/B2/B5 on #4610: the rail stores the bytes before it writes the row (and keeps them for a retry when the
 //    door fails with a 5xx), so a file in an upload door's folder with bytes and no row is an upload whose row is not
@@ -73,6 +74,15 @@ export class ScanGatedFiles implements FilesPort, ScanGate {
   }
 
   getForScan(firmId: string, key: string): Promise<StoredFile | null> { return this.store.get(firmId, key); }
+  /** PF-F3 follow-up (GuardDuty): whether the store keeps object tags (S3Files: yes; the local folder: no). */
+  get readsTags(): boolean { return typeof (this.store as { tagsOf?: unknown }).tagsOf === "function"; }
+  /** PF-F3 follow-up (GuardDuty): the object's tags without the gate (GuardDuty's scan tag), for the scan job's GuardDuty
+   *  adapter only, as getForScan is for the stand-in; tags are never a file's bytes. A store without tags refuses. */
+  tagsForScan(firmId: string, key: string): Promise<{ key: string; value: string }[] | null> {
+    const tagsOf = (this.store as { tagsOf?: (f: string, k: string) => Promise<{ key: string; value: string }[] | null> }).tagsOf;
+    if (typeof tagsOf !== "function") return Promise.reject(new Error("files: this store keeps no object tags"));
+    return tagsOf.call(this.store, firmId, key);
+  }
   put(firmId: string, key: string, bytes: Uint8Array, contentType: string) { return this.store.put(firmId, key, bytes, contentType); }
   exists(firmId: string, key: string) { return this.store.exists(firmId, key); }
   delete(firmId: string, key: string) { return this.store.delete(firmId, key); }
