@@ -75,6 +75,7 @@ const SENDERS: Record<string, Entry> = {
   "front-office/booking/runtime-ports.ts": { counts: {}, route: "builds BOOKING_PORTS from the MailPort it is given (MESSAGES_MAIL)" },
   "front-office/booking/consultation-agreement/controller.ts": { counts: { anySend: 1 }, route: "builds CONSULTATION_AGREEMENT_PORTS from the MailPort it is given (MESSAGES_MAIL; FO-3c). Its one .send( is Express's res.send of the signed copy's bytes (FO-3c part 2 download), never mail" },
   "platform/firms/runtime-ports.ts": { counts: {}, route: "builds SIGNUP_PORTS (and the local identity stand-in) from the MailPort it is given: the app gives MESSAGES_MAIL (S2); its fakeMail() default is for unit tests that give none (STANDIN_DEFAULTS)" },
+  "platform/integrations/adapters.ts": { counts: { anySend: 2 }, route: "the Integrations status page's read-only probes (PF-119 part 1, SA-8-26): SESv2Client.send(GetAccountCommand) reads the email account's sending state and S3Client.send(HeadBucketCommand) checks the files bucket; neither sends a message" },
   "platform/identity/session/mail.ts": { counts: {}, route: "MAIL_PORT's token and LocalMail, the tests' stand-in (S1 fails on `new LocalMail(` in app code)" },
   "platform/firms/signup-identity.ts": { counts: { mailSend: 1, anySend: 1 }, route: "sign-up verification code: the local identity stand-in sends it through the MailPort it is given, as a platform account email (PF-5v part 2, QA-481); the app gives MESSAGES_MAIL (S2). Cognito sends its own in production" },
 };

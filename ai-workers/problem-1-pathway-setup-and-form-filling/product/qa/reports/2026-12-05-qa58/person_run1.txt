@@ -1,0 +1,10 @@
+PASS  R1.58 qa H1 (FO-7m, 400 px): Money › Monthly check opens from the menu and says in words what it compares (bank, trust balances) — "Invoices\nPayments\nTrust\nGetting paid\nTo move\nMonthly check\nExports\nMonthly check\n\nOnce a month, type the bank's trust balance. ExpatReady shows what it should be, part by part, and saves the result. E"
+PASS  R1.58 qa H2 fail (FO-7m, 400 px): bank 270.00 vs 250.00: the note is asked on the page, and Save without it saves nothing — "Invoices\nPayments\nTrust\nGetting paid\nTo move\nMonthly check\nExports\nMonthly check\n\nOnce a month, type the bank's trust balance. ExpatReady shows what it should be, part by part, and saves the result. Each currency is checked on its own.\n\nCAD\nUSD\nB
+FAIL  R1.58 qa H3/H4 (FO-7m, 400 px): a double click on Save writes one check; "Check saved" and Saved checks shows it with its note — {"added":1}
+FAIL  R1.58 qa H3 (FO-7m, 400 px): reload keeps the saved check; Back then Forward writes nothing more; no sideways scroll — {"kept":false,"sideways":false,"added":1}
+PASS  R1.58 qa H1 (FO-7m, 1024 px): Money › Monthly check opens from the menu and says in words what it compares (bank, trust balances) — "Monthly check\n\nOnce a month, type the bank's trust balance. ExpatReady shows what it should be, part by part, and saves the result. Each currency is checked on its own.\n\nCAD\nUSD\nBank's trust balance ("
+PASS  R1.58 qa H2 fail (FO-7m, 1024 px): bank 270.00 vs 250.00: the note is asked on the page, and Save without it saves nothing — "Monthly check\n\nOnce a month, type the bank's trust balance. ExpatReady shows what it should be, part by part, and saves the result. Each currency is checked on its own.\n\nCAD\nUSD\nBank's trust balance (CAD)\n\nAs the bank statement shows it, for example 1
+PASS  R1.58 qa H3/H4 (FO-7m, 1024 px): a double click on Save writes one check; "Check saved" and Saved checks shows it with its note — {"added":1}
+PASS  R1.58 qa H3 (FO-7m, 1024 px): reload keeps the saved check; Back then Forward writes nothing more; no sideways scroll — {"kept":true,"sideways":false,"added":1}
+
+6/8 passed
