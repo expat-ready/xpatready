@@ -301,7 +301,9 @@ jobs:
     needs: walks-plan
     if: ${{ needs.walks-plan.outputs.matrix != '' && needs.walks-plan.outputs.matrix != '[]' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    # Copilot on #5092: 20 walks one after another, each capped at 15 min by `timeout` below (a slow or hung walk ends as
+    # FAIL (no result), the next one still walks): 20 x 15 + ~15 set-up = 315; GitHub's limit is 360.
+    timeout-minutes: 330
     permissions: { contents: read }
     strategy:
       fail-fast: false   # every batch reports; one red never hides another
@@ -325,16 +327,17 @@ jobs:
       - name: Playwright's own Chromium
         run: cd "$S" && ./node_modules/.bin/playwright install chromium
       - name: walk batch ${{ matrix.b.batch }} (${{ matrix.b.rows }}), JOURNEY_STRICT=1; any FAIL fails this job
-        env: { NAMES: "${{ matrix.b.names }}", WALK_SHA: "${{ github.sha }}" }
+        env: { NAMES: "${{ matrix.b.names }}", BATCH: "${{ matrix.b.batch }}", WALK_SHA: "${{ github.sha }}" }
         run: |
           st=0; mkdir -p "$RUNNER_TEMP/walks" "$RUNNER_TEMP/results"
-          echo "batch ${{ matrix.b.batch }} at $WALK_SHA" > "$RUNNER_TEMP/results/batch-${{ matrix.b.batch }}.txt"   # always uploaded, so a re-run replaces attempt 1's results
+          [[ "$BATCH" =~ ^[1-9][0-9]{0,2}$ ]] || { echo "::error title=nightly walks::not a batch number: $BATCH"; exit 1; }
+          echo "batch $BATCH at $WALK_SHA" > "$RUNNER_TEMP/results/batch-$BATCH.txt"   # always uploaded, so a re-run replaces attempt 1's results
           for n in $NAMES; do
             [[ "$n" =~ ^j_[1-9][0-9]{0,2}$ ]] || { echo "::error title=nightly walks::not a journey id: $n"; st=1; continue; }
             if [ ! -f "$S/tests/journeys/$n.ts" ]; then echo "::error title=nightly walks::FAIL $n: no journey (P-405)"; st=1; continue; fi
             out="$RUNNER_TEMP/walks/$n"
             rm -f "$S"/var/isolated-logs/*-api.log   # only this walk's server log goes beside its recording
-            node "$S/tests/journeys/walk.mjs" "$n" "$out" || true
+            timeout --kill-after=60s 15m node "$S/tests/journeys/walk.mjs" "$n" "$out" || true   # a hung walk: no walk.json, FAIL (no result)
             cp "$S"/var/isolated-logs/*-api.log "$out/" 2>/dev/null || true
             if [ -f "$out/walk.json" ]; then mkdir -p "$RUNNER_TEMP/results/$n" && cp "$out/walk.json" "$RUNNER_TEMP/results/$n/"; fi
             v=$(node "$S/tools/walk-plan.mjs" verdict --walk "$out/walk.json" --name "$n") || { st=1; echo "::error title=nightly walks::$v"; }
@@ -392,7 +395,7 @@ jobs:
           node "$S/tools/walk-plan.mjs" nightly-report --plan "$RUNNER_TEMP/plan/plan.json" --results "$RUNNER_TEMP/results" --run-id "$RUN_ID" --sha "$GITHUB_SHA" --previous "$prev" > "$RUNNER_TEMP/out/walks-nightly.json"
           node -e '
             const r = require(process.argv[1]);
-            const lines = [`### Nightly walks: ${r.pass} PASS, ${r.fail} FAIL of ${r.rows.length} Works rows (run ${r.run_id}, ${r.sha.slice(0, 9)})`, "", "| Row | Journey | Verdict | Red nights |", "|---|---|---|---|",
+            const lines = [`### Nightly walks: ${r.pass} PASS, ${r.fail} FAIL, ${r.no_journey_yet.length} no journey yet, of ${r.rows.length} Works rows (run ${r.run_id}, ${r.sha.slice(0, 9)})`, "", "| Row | Journey | Verdict | Red nights |", "|---|---|---|---|",
               ...r.rows.map((x) => `| ${x.row} | ${x.journey} | ${x.verdict} | ${x.red_nights} |`)];
             if (r.red_twice.length) lines.push("", `**Red 2 nights running: ${r.red_twice.join(" ")}.** qa writes the qa/BUGS.md row (nightly red path); only qa changes Status (P-314).`);
             console.log(lines.join("\n"));' "$RUNNER_TEMP/out/walks-nightly.json" >> "$GITHUB_STEP_SUMMARY"
