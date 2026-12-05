@@ -43,3 +43,24 @@ Diff read: `git diff 916d24c31e 112152a03d`. It changes two lines in two test fi
 No new findings. 0 Important, 0 Nit, 1 Pre-existing open.
 
 Verdict: Approve at `112152a03d814265ea040c6414f96d4ec6b8c34f`. The diff changes only these two test lines and fixes both Nits. No open Important.
+
+## Round 6 (diff cdc76b7..47ecc8e, merge of origin/main)
+Diff read: `git diff cdc76b74c8 47ecc8ea08`. `cdc76b74c8` after the last Approve changes records only. The diff touches 2 files and adds 238 lines: `tests/journeys/j_114.ts` (R1.114, the platform banner's gate A walk, run by screens) and its `qa/reviews/claude-ecstatic-allen-szy1tc.pr-body.md`. Static read. Builder evidence at `47ecc8ea08`, not rerun: pf5s2 billing exit 1 at 40 presses and 55/55 at 80, pf6 staff 93/93, pf18s help 30/30, fo3v video 35/35, pf6a frame 52/52.
+
+**Summary: 0 Important, 0 Nit, 1 Pre-existing (finding 3, unchanged).**
+
+- **This PR's files:** the merge does not touch `front-office/video/*`, `front-office/routes.tsx`, `platform/account-sections.ts`, `platform/routes.tsx`, `frame.tsx` or `check_fo3v_video_browser.ts`.
+- **The round 5 keyboard walks are unchanged.** `check_pf5s2_billing_browser.ts:267` and `check_pf6_staff_browser.ts:235` still allow 80 presses at `47ecc8ea08`.
+- **No new walk can be broken by the Video link.** `j_114.ts` has no `keyboard` call (grep count 0). It drives the banner through the API and checks pages, so the Video entry cannot exhaust a Tab budget there.
+
+### Root-cause call (P-502): the press budget, not the skip link
+The DW5 failure in both queue batches (runs 47546609955 and 47547228149) comes from the test. The app's tab order is correct.
+1. **What failed is an assumption in the test.** DW5 hard-coded room for roughly the menu length at the time. The app's tab order is right: one link stop per My account entry (`frame.tsx:72`), and the walk hits no trap. The Video entry is required scope. Two independent additions (Video here, Automatic messages on main) together pushed the walk past 40. The builder's reproduction (exit 1 at 40, 55/55 at 80, same build) shows nothing else changed. Fixing the test's assumption fixes the cause of the red queue. It does not hide a symptom.
+2. **A skip link would not have prevented this failure.** A walk that starts at the top of the page would still tab through the menu unless it activated the skip link. So the skip link fixes the walks only together with rewriting them to start from it, and that is a change to the test pattern, not to this PR.
+3. **The skip link is a real gap, but a separate one and arguably not a WCAG failure.** The frame's menus are labelled `nav` landmarks with a `main` landmark (`frame.tsx:82-88`). That is a sufficient technique for 2.4.1 (ARIA11), but it does not help sighted keyboard users. Adding the link to the shared PlatformFrame changes the first Tab stop on every frame page. It would move every top-of-page keyboard walk in the suite, including some with exact-order assertions (`check_pf6a_frame_browser.ts` and others), and it needs its own axe and visual pass. That is a PF-6a frame item of its own (one small item = one PR, `WAY-OF-WORKING.md`), not part of a Video menu entry. Putting it in this PR would widen a test-only queue fix into a frame-wide behaviour change.
+4. **Recommendation:** merge with the 80 budget. Open one PF-6a row: add a first-focusable "Skip to main content" link that targets `<main tabIndex=-1>`, and in the same PR move the full-frame walks to start from it (press Tab, then Enter on the skip link, then walk the page), so the budgets stop depending on menu length. Until that row lands, the next new menu entry may push a 40- or 60-press walk over again. The suites at risk are listed in round 5 (c).
+
+### Journey score
+No change to the Video journey in this diff, so 9/10 stands (`review-fo3v-part1b-2.md`).
+
+Verdict: Approve at `47ecc8ea085a943080e0b6907bbcfef3d9e05378`. The merge adds one API-driven journey and its record, with no keyboard walk, and touches neither this PR's files nor the round 5 walks. The queue failure's root cause is the Tab budget in the test, already fixed at 80. The missing skip link stays Pre-existing (finding 3), for a separate PF-6a row. No open Important.

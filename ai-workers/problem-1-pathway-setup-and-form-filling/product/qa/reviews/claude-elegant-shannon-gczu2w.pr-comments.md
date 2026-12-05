@@ -41,3 +41,14 @@ Lead: requeue (the PR is already ready; tick Mergify's requeue box once ci is gr
 
 ## Question for the tech lead
 Round 5's Pre-existing finding: the staff page frame has no "Skip to main content" link (WCAG 2.4.1), so every full-page keyboard walk grows as My account grows. Recommendation: a small frame row, after 7 Dec.
+
+## Line 10 (Lead 31 brief, batch failures: post as is: the label guard's line; replaces line 8)
+Reviewer: Approve 47ecc8ea085a943080e0b6907bbcfef3d9e05378
+
+Round 6 (merge only, diff cdc76b74c..47ecc8ea0, plus the root-cause call, Opus): Approve, 0 Important (`product/screens/fo-3-booking/review-fo3v-part1b-5.md`, Round 6). Batch failures covered: 47546609955 and 47547228149, both shard 24, `check_pf5s2_billing_browser.ts` DW5. Reproduced at 47ecc8ea085a943080e0b6907bbcfef3d9e05378 with main merged in, on a fresh isolated copy: 40 presses exit 1, 80 presses 55/55. Root cause: the walk's Tab budget assumed a menu length, and the PR's Video link is required scope. Suites exit 0: billing 55/55, staff 93/93, help 30/30, fo3v video browser 35/35, pf6a frame 52/52. The commit after 47ecc8ea085a943080e0b6907bbcfef3d9e05378 is records only.
+
+## Line 11
+Lead: requeue once ci is green on the new head (the PR is already ready).
+
+## Question for the tech lead
+A new PF-6a frame row: a "Skip to main content" link as the first Tab stop, with the full-frame keyboard walks moved to start from it, so their budgets stop depending on menu length. Recommendation: yes, after 7 Dec.
