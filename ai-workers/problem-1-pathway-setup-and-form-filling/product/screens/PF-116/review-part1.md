@@ -91,3 +91,25 @@ Reviewed: `7dcdcff0c64f7f740852b0a2cffd4f95e5e6da38`. Under REVIEW.md §2, I ski
 * n4 (round-1 question): sign-out leaves the session row open. The builder plans a follow-up row; it needs a backlog row.
 
 Reviewer: Approve 7dcdcff0c64f7f740852b0a2cffd4f95e5e6da38
+
+## Re-review after the stack merge (5 Dec)
+
+Diff only: `git diff 7dcdcff0c6..d7237cccf4` (REVIEW.md §6; a push after Approve counts as a round, P-293). Reviewed: `d7237cccf4fe6b3f665d294a92e7801b908df9fb`.
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+**1. Merge of the stack base (`3634befc7d`, parents `f66d3311c4` and `9b0fae21c3` = origin/claude/nifty-lovelace-ido9hz, PR #4933).**
+* No conflict was resolved by hand: `git show --remerge-diff 3634befc7d` is empty.
+* `git diff origin/main HEAD --stat` (main at `5a8e2fd526`) holds PF-114 part 2's files (still in #4933), PF-116's own files, and records/qa files that main has moved on since (product docs only, nothing in studio). `git merge-tree` of HEAD with origin/main is clean.
+* No clash in meaning with main's new code. Since 7dcdcff, main changed nothing in `system-identity/` (guard, service, local, keys, session-policy), `platform-settings/service.ts`, `identity/port.ts` or `platform-system.prisma`: `git diff 7dcdcff0c6 HEAD` on those paths is empty. The only schema change that came in is AUD-1c's `20261204190000_audit__aud1c_chain_check` plus `audit.prisma`. It adds a single table, `aud_chain_check`, and touches neither `plat_system_staff` nor `platform_session_firm()` nor any PF-116 object. `prisma migrate diff` on the fully migrated database is still empty (see Runs).
+
+**2. Migration restamp to `20261205090000_shared__pf116_staff_session`.**
+* `migration.sql` is a 100% rename: its content is unchanged.
+* `rollback.sql` changes only the stamp, in its psql line and in the `_prisma_migrations` delete.
+* The new stamp is also in the test's `NEW` (`check_pf116_staff_timeout.ts:20`), `api/src/platform/MODULE.rows/PF-116.md`, and the PR body file (`qa/reviews/claude-runtime-pf116-timeout.pr-body.md:13`).
+* `git grep 20261204120000` on HEAD finds only `screens/FO-15a/review.md:176`, an unrelated FO-15b folder. No PF-116 file still names the old stamp.
+* The new stamp sorts after main's newest migration (`20261204190000`), and no other folder shares its 14 digits.
+
+**Runs.** `check_pf116_staff_timeout.ts` on the head: 34 passed, 0 failed. This includes "the migration has its own stamp, after every one before it (newest before: 20261204190000_audit__aud1c_chain_check)", migrate, roll back and migrate again, and an empty `prisma migrate diff`. The builder reports the other suites green on this head; I did not re-run them.
+
+Reviewer: Approve d7237cccf4fe6b3f665d294a92e7801b908df9fb
