@@ -14,7 +14,8 @@
 //      Sample firms side by side; DW7 the demo reset per Sample firm, never another firm's rows (it runs last: it empties
 //      the copy's workspace). The census holds the area files on PROVEN and the part 3 files on SETS_FIRM.
 //   6. part 4 (Lead 26 on #5094): the ALLOW files move to PROVEN area by area, each area with its tables also walled
-//      (tests/fixtures/csw3/csw3-part4-walls.sql): first the queue and notes (case-queue, case-notes/*), then the deadline reminders (case-deadlines/*, features/case-milestones, features/case-at-risk).
+//      (tests/fixtures/csw3/csw3-part4-walls.sql): first the queue and notes (case-queue, case-notes/*), then the deadline reminders (case-deadlines/*, features/case-milestones, features/case-at-risk),
+//      then trust money and money reports (client-money/trust/service, visibility-adapter, reads/parties, reports/*).
 // Needs Visitor visa released on the copy (it runs tests/runtime/setup_visitor_visa.ts when missing). No model call, US$0.
 //   zsh studio/tools/isolated.sh rt_csw3 4496 start PLATFORM_IDENTITY=local && tsx studio/tests/check_csw3_firm_scope.ts 4496 xr_studio_rt_csw3
 import { execFileSync } from "node:child_process";
@@ -622,6 +623,105 @@ async function reset(c: Ctx) {
 // list reads runtime_case through case-access.ts caseScope and caseScopeWhere (firm = the session's firm) and its steps
 // and marks with firm_id = that firm; firm B's list holds none of firm A's marks (check_pf121_switches.ts S5); asked of the tech
 // lead on #4743.
+// CS-W3 part 4, trust money and money reports (Lead 26's order, 5 Dec IST): client-money/trust/service (a trust deposit
+// on a case: the case is checked against the caller's visibility and its client's front-office link),
+// client-money/visibility-adapter (MoneyVisibilityPort: the cases in scope, and their linked parties through caseLinks),
+// client-money/reads/parties (the party search: a client found through their case's link) and client-money/reports/metrics
+// (the dashboard figures; a person filter reads the person's cases) run only in staff requests behind the door, so they
+// move to PROVEN (metrics' start-up registration moved to features/client-money-metrics.ts); client-money/reports/exports
+// runs as a job and sets the job's firm itself (withFirm), so it moves to SETS_FIRM. Their case tables (runtime_case,
+// case_client, case_team_member) are walled already. Each pass line reads back a value only a walled read can give.
+async function money(c: Ctx) {
+  const tokenOf = async (actorId: string, firmKey: string) => (await call("POST", "/platform/session/local", { firmKey, actorId, secondStep: true }, null)).body?.token as string | undefined;
+  const [tA, tB] = [await tokenOf("user-R", "sample-firm"), await tokenOf("user-S", "sample-solo")];
+  const staff = (t: string | undefined, method: string, path: string, body?: unknown) => call(method, path, body, null, t);
+  const R = "set session_replication_role = replica;", run = Date.now().toString(36);
+  const firmOf = (k: string) => sql(`select firm_id::text from runtime_case where id = '${k}'`), [fA, fB] = [firmOf(c.k1.id), firmOf(c.k2.id)];
+  const staffOf = (actor: string) => sql(`select id::text from platform_staff where actor_id = '${actor}'`);
+  // Setup, as the owner: trust answered Yes for both firms; a front-office person per firm (no prospect: found only through
+  // the case link), linked to that firm's test case's client, with user-O the file owner of k1's client; one issued invoice
+  // on each case on a quiet past day, for the dashboard's person filter.
+  sql(`${R} insert into money_payment_settings (firm_id, trust_answer, trust_answered_by, trust_answered_at, updated_by, updated_at) values ('${fA}', 'YES', 'seed', now(), 'seed:CS-W3', now()), ('${fB}', 'YES', 'seed', now(), 'seed:CS-W3', now())
+    on conflict (firm_id) do update set trust_answer = 'YES', trust_answered_by = 'seed', trust_answered_at = now()`);
+  const names = { A: `Csw3money${run} Alpha`, B: `Csw3money${run} Bravo` };
+  const person = (firm: string, given: string) => sql(`${R} insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values (gen_random_uuid(), '${firm}', '${given}', 'Sample', 'csw3.money.${given.slice(-5).toLowerCase()}.${run}@example.org', 'seed:CS-W3', now()) returning id::text`);
+  const [PA, PB] = [person(fA, names.A.split(" ")[0] + "a"), person(fB, names.B.split(" ")[0] + "b")];
+  const [nameA, nameB] = [`${names.A.split(" ")[0]}a Sample`, `${names.B.split(" ")[0]}b Sample`];
+  const link = (k: string, p: string, owner = "") => sql(`${R} update case_client set fo_person_id = '${p}'${owner ? `, file_owner = '${owner}'` : ""} where id = (select client_id from runtime_case where id = '${k}')`);
+  link(c.k1.id, PA, staffOf("user-O")); link(c.k2.id, PB);
+  const DAY = "2026-06-15";
+  const invoice = (firm: string, p: string, k: string, minor: number) => {
+    const id = sql(`${R} insert into money_invoice (firm_id, person_id, case_id, number, currency, due_date, issued_at, issued_by, created_by, updated_at) values ('${firm}', '${p}', '${k}', 'CSW3-${run}-${minor}', 'CAD', '${DAY}', '${DAY}T12:00:00Z', 'seed', 'seed:CS-W3', now()) returning id::text`);
+    sql(`${R} insert into money_invoice_line (firm_id, invoice_id, position, kind, description, quantity, unit_amount_minor, amount_minor, tax_rate_ppm, tax_minor, currency) values ('${firm}', '${id}', 1, 'FEE', 'Sample', 1, ${minor}, ${minor}, 0, 0, 'CAD')`);
+  };
+  invoice(fA, PA, c.k1.id, 123456); invoice(fB, PB, c.k2.id, 77700);
+  ok("CS-W3 part 4 (setup, money): both test firms answer trust Yes, and each test case's client is linked to its own firm's front-office person",
+    !!tA && !!tB && sql(`select count(*) from case_client cc join runtime_case k on k.client_id = cc.id where (k.id = '${c.k1.id}' and cc.fo_person_id = '${PA}') or (k.id = '${c.k2.id}' and cc.fo_person_id = '${PB}')`) === "2", { tA: !!tA, tB: !!tB });
+
+  // client-money/trust/service and client-money/visibility-adapter: a deposit on the firm's own case (the case must be in
+  // the caller's visibility, read on runtime_case under the wall, and its client linked to the payer, read on case_client).
+  const entries = (k: string) => Number(sql(`select count(*) from money_trust_entry where case_id = '${k}'`));
+  const dep = (t: string | undefined, p: string, k: string, key: string) => staff(t, "POST", "/front-office/money/trust/deposits", { personId: p, caseId: k, method: "E_TRANSFER", amountMinor: 25000, currency: "CAD", reference: `CSW3-${key}`, idempotencyKey: `csw3p4-money-${key}-${run}` });
+  const [dA, dB] = [await dep(tA, PA, c.k1.id, "a"), await dep(tB, PB, c.k2.id, "b")];
+  ok("CS-W3 part 4 pass (trust deposit): with the walls on, each firm's owner records a trust deposit on its own case for that case's client, and the entry carries the case (client-money/trust/service, visibility-adapter)",
+    dA.status === 201 && dB.status === 201 && entries(c.k1.id) === 1 && entries(c.k2.id) === 1 && sql(`select firm_id::text from money_trust_entry where id = '${dA.body?.entryId}'`) === fA,
+    { dA: dA.status, dB: dB.status, a: dA.body, nA: entries(c.k1.id), nB: entries(c.k2.id) });
+  const xs = [await dep(tA, PA, c.k2.id, "xa"), await dep(tB, PB, c.k1.id, "xb")];
+  ok("CS-W3 part 4 fail (trust deposit): a deposit naming the other firm's case is 404 both ways and writes nothing",
+    xs.every((r) => r.status === 404) && entries(c.k1.id) === 1 && entries(c.k2.id) === 1, xs.map((r) => [r.status, r.body?.detail]));
+
+  // client-money/reads/parties (and caseLinks in the adapter): the person has no prospect, so only the case link finds them.
+  const search = (t: string | undefined, q: string) => staff(t, "GET", `/front-office/money/parties?q=${encodeURIComponent(q)}`);
+  const ids = (r: Res) => ((r.body?.items ?? []) as { id: string }[]).map((x) => x.id);
+  const [sA, sB] = [await search(tA, nameA), await search(tB, nameB)];
+  ok("CS-W3 part 4 pass (party search): with the walls on, each firm finds its own case's client by name, found only through the case's link (client-money/reads/parties)",
+    sA.status === 200 && sB.status === 200 && ids(sA).includes(PA) && ids(sB).includes(PB), { sA: sA.status, a: ids(sA), sB: sB.status, b: ids(sB) });
+  const [xA, xB] = [await search(tA, nameB), await search(tB, nameA)];
+  ok("CS-W3 part 4 fail (party search): neither firm finds the other firm's client", xA.status === 200 && xB.status === 200 && !ids(xA).includes(PB) && !ids(xB).includes(PA), { xA: ids(xA), xB: ids(xB) });
+
+  // client-money/reports/metrics: "Fees billed" narrowed to one person reads that person's cases (runtime_case, case_client's
+  // file owner, case_team_member) under the walls, in the caller's firm.
+  const billed = async (t: string | undefined, actor: string) => {
+    const r = await staff(t, "POST", "/platform/reports/query", { metrics: ["reports.money.fees_billed"], filters: { staffId: staffOf(actor), from: DAY, to: DAY } });
+    const m = ((r.body?.metrics ?? []) as { key: string; status: string; reading?: { figures?: { currency: string; amount: string }[] } | null }[]).find((x) => x.key === "reports.money.fees_billed");
+    return { status: r.status, ok: m?.status, cad: m?.reading?.figures?.find((x) => x.currency === "CAD")?.amount ?? null };
+  };
+  const [mO, mS] = [await billed(tA, "user-O"), await billed(tB, "user-S")];
+  ok("CS-W3 part 4 pass (dashboard): with the walls on, \"Fees billed\" for the day narrowed to the file owner counts the invoice on their case, in each firm (client-money/reports/metrics)",
+    mO.status === 200 && mO.ok === "OK" && mO.cad === "1234.56" && mS.status === 200 && mS.ok === "OK" && mS.cad === "777.00", { mO, mS });
+  // Breaker Minor 2: each refusal is a read that answered (status OK), not an unavailable or withheld figure.
+  const [mT, mXA, mXB] = [await billed(tA, "user-T"), await billed(tA, "user-S"), await billed(tB, "user-O")];
+  ok("CS-W3 part 4 fail (dashboard): narrowed to a person with no part in that case the figure answers and holds none of it, and narrowed to the other firm's staff each firm's figure answers and holds nothing of the other firm's",
+    [mT, mXA, mXB].every((m) => m.status === 200 && m.ok === "OK") && mT.cad !== "1234.56" && mXA.cad === null && mXB.cad === null, { mT, mXA, mXB });
+
+  // client-money/reports/exports: the trust ledger export, built by the export job in its firm (withFirm), names the case.
+  const caseNo = (k: string) => sql(`select case_number from runtime_case where id = '${k}'`), [noA, noB] = [caseNo(c.k1.id), caseNo(c.k2.id)];
+  const today = sql("select (now() at time zone 'UTC')::date::text"), yesterday = sql("select ((now() at time zone 'UTC')::date - 1)::text");
+  const exportOf = async (t: string | undefined) => {
+    const made = await staff(t, "POST", "/front-office/money/exports", { from: yesterday, to: today, kinds: ["TRUST_LEDGER"] });
+    const id = made.body?.id as string | undefined;
+    let state = "";
+    await until(async () => { state = (await staff(t, "GET", `/front-office/money/exports/${id}`)).body?.state ?? ""; return state === "READY" || state === "FAILED"; }, 60_000);
+    const file = state === "READY" ? await staff(t, "GET", `/front-office/money/exports/${id}/trust_ledger.csv`) : null;
+    return { made: made.status, id, state, csv: typeof file?.body === "string" ? file.body : "" };
+  };
+  const [eA, eB] = [await exportOf(tA), await exportOf(tB)];
+  // Case numbers count per firm (both test cases can be C-2026-00001), so the case number is checked on the deposit's own
+  // row, and the other firm's rows by the deposits' references.
+  const rowOf = (csv: string, ref: string) => csv.split(/\r?\n/).find((l) => l.includes(ref)) ?? "";
+  ok("CS-W3 part 4 pass (export): with the walls on, each firm's trust ledger export is built by the job in its own firm and names its own case's number on the deposit's row (client-money/reports/exports)",
+    eA.made === 202 && eA.state === "READY" && !!noA && rowOf(eA.csv, "CSW3-a").includes(noA) && eB.state === "READY" && !!noB && rowOf(eB.csv, "CSW3-b").includes(noB),
+    { eA: { ...eA, csv: eA.csv.slice(0, 300) }, eB: { ...eB, csv: eB.csv.slice(0, 300) }, noA, noB });
+  ok("CS-W3 part 4 fail (export): neither firm's export holds the other firm's deposit, and the other firm's export id is 404",
+    !!eA.csv && !!eB.csv && !eA.csv.includes("CSW3-b") && !eB.csv.includes("CSW3-a") && (await staff(tB, "GET", `/front-office/money/exports/${eA.id}`)).status === 404, { a: rowOf(eA.csv, "CSW3-b"), b: rowOf(eB.csv, "CSW3-a") });
+  // What each pass line above would get with no firm set: the case reads they rest on (the case link, a person's cases)
+  // read nothing as xr_app, so the deposit would be 404, the party unfound, the figure empty and the export's case blank.
+  ok("CS-W3 part 4 fail (money): the same case reads with no firm set find nothing (the case link of firm A's case, and user-O's cases as file owner)",
+    sql(`select count(*) from runtime_case k join case_client cc on cc.id = k.client_id and cc.firm_id = k.firm_id where k.firm_id = '${fA}' and cc.fo_person_id = '${PA}'`, "xr_app") === "0"
+    && sql(`select count(*) from runtime_case k join case_client cc on cc.id = k.client_id where cc.file_owner = '${staffOf("user-O")}'`, "xr_app") === "0"
+    && sql(`select count(*) from runtime_case k join case_client cc on cc.id = k.client_id and cc.firm_id = k.firm_id where k.firm_id = '${fA}' and cc.fo_person_id = '${PA}'`) === "1");
+}
+
 // And case-export/exporter (CS-X1, R1.34 PF-26 part 4, #4936): one person's case-side export runs in the export job's one
 // transaction in the asking firm's scope; it reads case_client and runtime_case with firm_id = that firm, then every case
 // table it reads (stages, decisions, milestones, participants, filing changes, filings and their applicants, person records
@@ -641,11 +741,13 @@ const PROVEN: Record<string, string> = {
   "case-checklist": "DW5 evidence-links", "case-documents": "DW5 evidence-links", "case-document-flags": "DW5 evidence-links (checklist)", "document-review-counts": "DW5 evidence-links", "case-prepare": "DW5 evidence-links, W1", "person-link": "DW2, DW9, W1",
   "case-queue": "part 4 queue (Unassigned cases, Take it)", "case-notes/service": "part 4 notes", "case-notes/timeline": "part 4 timelines", "case-notes/person-timeline": "part 4 timelines",
   "features/case-milestones": "part 4 deadlines (steps recorded, listed, cancelled)", "features/case-at-risk": "part 4 deadlines (the At-risk list; its sweep registration moved to features/case-at-risk-jobs.ts)",
+  "client-money/trust/service": "part 4 money (a trust deposit on the firm's own case)", "client-money/visibility-adapter": "part 4 money (the cases in scope and their linked parties)",
+  "client-money/reads/parties": "part 4 money (the party search through a case's link)", "client-money/reports/metrics": "part 4 money (Fees billed narrowed to a person; its start-up registration moved to features/client-money-metrics.ts)",
   "case-close": "W1 (withdraw)", "finished-story": "no query of its own: it calls the app over HTTP as a simulated person (the door sets the firm); the census matches an API answer's filings",
 };
-const SETS_FIRM: Record<string, string> = { "case-deadlines/reminders": "part 4 (the reminders sweep: each case armed in its own firm, each event in its case's firm)", "case-deadlines/at-risk": "part 4 (the at-risk sweep: each firm marked in its own scope)", demo: "DW7 (the reset per Sample firm)", "fill-case": "DW6 (the form-copy queue in its case's firm)", "sample-case": "DW7, W1 (the Sample case as the Sample firm)" };
+const SETS_FIRM: Record<string, string> = { "case-deadlines/reminders": "part 4 (the reminders sweep: each case armed in its own firm, each event in its case's firm)", "case-deadlines/at-risk": "part 4 (the at-risk sweep: each firm marked in its own scope)", "client-money/reports/exports": "part 4 money (the export job builds each export in its job's firm)", demo: "DW7 (the reset per Sample firm)", "fill-case": "DW6 (the form-copy queue in its case's firm)", "sample-case": "DW7, W1 (the Sample case as the Sample firm)" };
 const NO_ENTRY = /onModuleInit|onApplicationBootstrap|setInterval\(|asJob\(|registerJob|void this\.\w+\(/;
-const ALLOW = `case-export/exporter documents/client-link-door documents/reupload-ask features/case-document-door case-access case-tasks-host case-reports client-money/reports/metrics client-money/reports/exports case-document-reads documents/keep-period search/party-search client-money/visibility-adapter client-money/reads/parties client-money/trust/service case-clients/prospect-won case-clients/client-link case-clients/live 
+const ALLOW = `case-export/exporter documents/client-link-door documents/reupload-ask features/case-document-door case-access case-tasks-host case-reports case-document-reads documents/keep-period search/party-search case-clients/prospect-won case-clients/client-link case-clients/live 
  case-count form-library health routes-data sample-validated studio where-used`.split(/\s+/).map((f) => `api/src/${f}.ts`);
 const path = (f: string) => `api/src/${f}.ts`;
 const proven = Object.keys(PROVEN).map(path), setsFirm = Object.keys(SETS_FIRM).map(path);
@@ -653,8 +755,8 @@ function census() {
   const listed = () => execFileSync("bash", [join(STUDIO, "tests", "fixtures", "csw3", "csw3-spike.sh"), "census"], { encoding: "utf8" }).split("\n").slice(2).filter(Boolean).map((l) => l.split("\t")[0]);
   const known = [...ALLOW, ...proven, ...setsFirm], now = listed(), extra = now.filter((f) => !known.includes(f)), stale = known.filter((f) => !now.includes(f));
   ok("CS-W3 census pass: every case-side file that queries a case table is on ALLOW, PROVEN or SETS_FIRM, and each listed file still queries one (67 files at PF-121 part 1, 69 with CS-D1 part 3's re-upload ask and CS-X1)", extra.length === 0 && stale.length === 0 && now.length === 69, { extra, stale, n: now.length });
-  ok("CS-W3 census pass (parts 2 to 4): ALLOW only shrinks: 69 at part 1's last count (CS-D1 part 3 and CS-X1 added two on main), 33 after parts 2 and 3, 29 after part 4's queue and notes, 25 after its deadline reminders (39 PROVEN, 5 SETS_FIRM); no file is on two lists",
-    ALLOW.length === 25 && proven.length === 39 && setsFirm.length === 5 && new Set(known).size === known.length, { allow: ALLOW.length, proven: proven.length, setsFirm: setsFirm.length });
+  ok("CS-W3 census pass (parts 2 to 4): ALLOW only shrinks: 69 at part 1's last count (CS-D1 part 3 and CS-X1 added two on main), 33 after parts 2 and 3, 29 after part 4's queue and notes, 25 after its deadline reminders, 20 after its trust money and money reports (43 PROVEN, 6 SETS_FIRM); no file is on two lists",
+    ALLOW.length === 20 && proven.length === 43 && setsFirm.length === 6 && new Set(known).size === known.length, { allow: ALLOW.length, proven: proven.length, setsFirm: setsFirm.length });
   const read = (f: string) => readFileSync(join(STUDIO, f), "utf8");
   const entered = proven.filter((f) => NO_ENTRY.test(read(f))), unset = setsFirm.filter((f) => !/\bwithFirm\(/.test(read(f)));
   ok("CS-W3 census pass (part 2): no PROVEN file has a start-up, timer or queue entry, and every SETS_FIRM file sets its firm (withFirm)", entered.length === 0 && unset.length === 0, { entered, unset });
@@ -677,6 +779,7 @@ function census() {
   await areas(c);
   await queueAndNotes(c);
   await deadlines(c);
+  await money(c);
   await background(c);
   await journeyW1(c);
   await reset(c);
