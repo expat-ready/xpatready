@@ -27,13 +27,14 @@ CONST_SED="s/${CONST_KEY}[[:space:]]*[:=][[:space:]]*[A-Z][A-Z0-9]*_[A-Z0-9_]*([
 # secret comes from and is never the secret itself: it is replaced by "=env" before the scan, like S1's constants. A
 # real value elsewhere on the line still refuses. Test: check-push-guard-fixtures.sh (S2 rows).
 ENV_SED="s/${CONST_KEY}[[:space:]]*[:=][[:space:]]*process\\.env\\.[A-Z][A-Z0-9]*_[A-Z0-9_]*(!|[[:space:]]*\\?\\?[[:space:]]*\"\")?([[:space:]]*([,});]|\$))/\\1=env\\3/g"
-# S3 (P-912, founder 4 Dec "Allow those 3 lines"; FO-3s2, R1.43): in exactly these files, exactly this literal on an added
+# S3 (P-912, founder 4 Dec "Allow those 3 lines"; FO-3s2, R1.43; P-918, founder 5 Dec "Yes, that line in that file only": FO-6v p2, R1.54): in exactly these files, exactly this literal on an added
 # line is replaced by "P912_ALLOWED" before the secrets scan, nothing broader. The rest of the line is still scanned, so a
 # real secret beside it refuses; the same literal at any other path, or any other secret-shaped text in these files,
 # refuses. Without python3 nothing is masked (fail closed: the lines refuse). Test: check-push-guard-fixtures.sh (S3 rows).
 #   path <TAB> literal
 S3_MASK='ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_fo3s2_google_adapter.ts	sample-client-secret-fo3s2-0123456789
-ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/oauth/oauth.ts	client.clientSecret.reveal()'
+ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/oauth/oauth.ts	client.clientSecret.reveal()
+ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/front-office/signing/choose.ts	webhookSecret: boldsign.webhookSecret'
 s3_mask() {
   command -v python3 >/dev/null 2>&1 || { cat; return; }
   python3 -I -c 'import sys
