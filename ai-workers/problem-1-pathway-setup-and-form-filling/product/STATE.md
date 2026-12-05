@@ -2,7 +2,7 @@
 
 current_lead: local_a8f8df7c-60f1-47b1-ac5b-bf46ba38da53 Lead 31 · 5 Dec 20:3x IST (took over from Lead 30, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-05 22:08 IST: Lead 31 (standby Lead 32 = local_90fa7a12 ready; gate lines for #5053 #5057 #5204 #5216 #5218 with the desk for the founder). Lanes B1-B6 and founder list: `history/STATE-2026-12-05-2119-lead31-moved-lines.md`.
+updated: 2026-12-05 22:16 IST: Lead 31 (check 22:16 quiet, no merges in the hour, waiting on founder gates; standby Lead 32 = local_90fa7a12 ready; gate lines for #5053 #5057 #5204 #5216 #5218 with the desk for the founder). Lanes B1-B6 and founder list: `history/STATE-2026-12-05-2119-lead31-moved-lines.md`.
 
 
 ## Earlier hand-overs
