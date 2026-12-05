@@ -12,7 +12,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { STAGE_SECRETS } from "../lib/service.ts";
 import { loaderSettings } from "../lib/service-checks.ts";
-import { LogScan, judge, needles, scanLayer, withhold, type LayerVerdict, type OneOff, type Readings, type SecretValue, type Stage, type Statement } from "../lib/secrets-proof.ts";
+import { LogScan, READABLE_LAYERS, judge, needles, scanLayer, withhold, type LayerVerdict, type OneOff, type Readings, type SecretValue, type Stage, type Statement } from "../lib/secrets-proof.ts";
 
 const STUDIO = join(import.meta.dirname, "..", "..", "..");
 export type Aws = (args: string[]) => Promise<unknown>;
@@ -113,6 +113,8 @@ export async function liveCheck(stage: Stage, d: Deps): Promise<number> {
     const [repoUri, digest] = String(studio.image).split("@"), repo = repoUri!.split("/").slice(1).join("/");
     const manifest = JSON.parse(((await d.aws(["ecr", "batch-get-image", "--repository-name", repo, "--image-ids", `imageDigest=${digest}`,
       "--accepted-media-types", "application/vnd.docker.distribution.manifest.v2+json", "application/vnd.oci.image.manifest.v1+json"])) as J).images[0].imageManifest);
+    for (const l of manifest.layers ?? []) if (!READABLE_LAYERS[String(l.mediaType)]) // before any download: a zstd layer would pass unread
+      throw new ReadingFailed(`ecr layer ${l.digest} is ${l.mediaType ? String(l.mediaType).replace(/[^A-Za-z0-9.+/_-]/g, "?") : "of no media type"}, which this check cannot decompress (it reads plain tar and gzip)`);
     const url = async (dg: string) => String(((await d.aws(["ecr", "get-download-url-for-layer", "--repository-name", repo, "--layer-digest", dg])) as J).downloadUrl);
     const cfgChunks: Buffer[] = []; let cfgSize = 0; // the config blob is small: held, but only up to CONFIG_MAX
     const cfg = await scanLayer(String(manifest.config.digest), { async *[Symbol.asyncIterator]() { for await (const c of await d.fetch(await url(manifest.config.digest))) {
@@ -125,6 +127,7 @@ export async function liveCheck(stage: Stage, d: Deps): Promise<number> {
       const v = await scanLayer(String(l.digest), await d.fetch(await url(l.digest)), ns);
       if (v.sha256 !== l.digest) throw new ReadingFailed(`ecr layer ${l.digest} did not match its digest`); // first: a download damaged in transit
       if (v.unzipFailed) throw new ReadingFailed(`ecr layer ${l.digest} could not be unzipped`);
+      if (READABLE_LAYERS[String(l.mediaType)] === "gzip" && !v.gzip) throw new ReadingFailed(`ecr layer ${l.digest} is typed gzip but is not gzip: it was not read`);
       layers.push({ digest: v.digest, size: v.size, hits: v.hits });
       read(`layer ${i + 1} of ${manifest.layers.length} scanned (${(v.size / 1048576).toFixed(1)} MB)`);
     }
