@@ -30,8 +30,8 @@ export function sampleSeedDecision(env: NodeJS.ProcessEnv = process.env, opts: {
   return { run: true, why: `PLATFORM_SAMPLE_SEED=on (${environment})` };
 }
 
-/** PF-3's seed, then AUD-5's Sample setting values, then QA-871's Demo firm (Sample), (6 years for closed client files, Sample), then DEMO-LINK's Sample
- *  consultation type (a failure there is said in the log and never stops the start-up). */
+/** PF-3's seed, then AUD-5's Sample setting values (6 years for closed client files, Sample), then QA-871's Demo firm (Sample),
+ *  then DEMO-LINK's Sample consultation type (a failure there is said in the log and never stops the start-up). */
 const seedFirmsAndValues = async (db: PrismaClient): Promise<SeedResult> => {
   const r = await seedSampleFirms(db); await seedSampleSettings(db);
   await seedDemoFirm(db);   // QA-871: the platform-only Demo firm (Sample) on the Internal (Sample) plan
