@@ -2,7 +2,7 @@
 // R1.118; SA-9-1, -1a, -4, -5a, -7, -8, -9, -9a, -13, -21, -23, -25: the snapshot, its run table and the usage events.
 // Counts only: no column names a person, an email or a money amount (SA-9-21, SA-9-25). Rules Prisma cannot say (the
 // metric list, one row per metric per day, insert-only snapshot, the firm wall on usage) are in migration
-// 20261205183000_shared__pf118_analytics.
+// 20261205213000_shared__pf118_analytics.
 
 /// One number of one night (SA-9-21): the metric's code, the day it counts for (America/Toronto), its count, and the time the job
 /// counted it (the page's "numbers as of"). One row per metric per day; written once, never changed.
