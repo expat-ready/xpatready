@@ -251,3 +251,22 @@ The builder ran this on a fresh isolated copy (120/120, exit 0). I did not re-ru
 Journey score: unchanged from round 2 (9.5 / 10). This diff is test-only.
 
 **Verdict: Approve** for d2635b6059. There is no open Important.
+
+## Diff review of merge 7c538bf76b (5 Dec, frame.tsx conflict)
+
+0 Important, 0 Nit, 0 Pre-existing.
+
+Scope: this reviews only the merge resolution (P-916, P-293). Head `7c538bf76b` merges origin/main (`cfe07e9a34`) into the branch (`1e1534bdbd`; last code Approve was at d2635b6059, and 1e1534bdbd is records only). There was one conflict, in `prototype/studio/web/src/modules/platform/frame.tsx`.
+
+Checked by reading:
+* **Only the conflict hunk was resolved by hand:** `git show --cc 7c538bf76b` shows one combined hunk, in `frame.tsx` at `:128-129`. Every other file in the merge matches one parent exactly, so nothing else was changed by hand.
+* **Against the branch parent (`^1`):** the diff is exactly main's BK-384 change. That is the `DEMO_MENU`/`WORK_MENU` import, the Work/My account/Demo `AccountMenu`, `intro` removed from `PlatformFrame`'s props, and `{intro}` removed after `<Place>`. Main's intent is kept.
+* **Against the main parent (`^2`):** the diff is exactly this PR's change. That is the `PlatformBanner` import (`frame.tsx:24`) and `<><PlatformBanner /><TrialBanner me={who} /></>` under the same `who && pending.checked && !pending.terms` guard (`frame.tsx:128`). This PR's intent is kept: the banner shows before the trial banner, only once the user is signed in and has accepted the terms.
+* **No caller still passes `intro`:** `git grep` in `web/src` at 7c538bf76b finds no `intro=`. The only `DEMO-LINK` hits are App.tsx's "Staff home" link, `MODULE.rows/DEMO-LINK.md` and `release-one-menu.ts`, which are all main's. Removing the prop leaves no broken caller. The builder reports web typecheck exit 0.
+* **No conflict markers** are left in `prototype/`. The one `<<<<<<<` match is MRZ filler text in `tests/check_c65_mrz_reader.ts:93`, not a conflict marker.
+
+The builder is running the suites on fresh copies separately. I did not run them here, and I did not run the app on :4400.
+
+Journey score: unchanged from round 2 (9.5 / 10). The resolution does not change the banner path.
+
+**Verdict: Approve** for 7c538bf76b. There is no open Important.
