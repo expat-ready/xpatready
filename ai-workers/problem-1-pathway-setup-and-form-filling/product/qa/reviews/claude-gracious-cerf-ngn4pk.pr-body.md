@@ -28,7 +28,7 @@ Report: `qa/reports/2026-12-05-capability-R1.121.md`.
 **Checks and results** (each command and its exit code; isolated copy `qa121` on :4471):
 * `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf121_switches.ts`: 37/37, exit 0.
 * `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf121_switches_browser.ts 4471 xr_studio_qa121`, three runs: 34/35 (exit 1), 35/35 (exit 0), 35/35 (exit 0). Run 1 failed W5 because its wait accepts an intermediate debounced search; the cause is in the test, not the product (report, S3).
-* `tsx --tsconfig studio/api/tsconfig.json studio/tests/qa/check_qa_r1_121_walk.ts 4471 xr_studio_qa121`, run twice: 44/46 each time. The 2 FAIL are QA-869 and QA-870, and they fail on purpose until those are fixed. Exit 0: `summary()` does not set the exit code, as in the other qa checks.
+* `tsx --tsconfig studio/api/tsconfig.json studio/tests/qa/check_qa_r1_121_walk.ts 4471 xr_studio_qa121`, on main 46024cb2f, run twice: 44/44, exit 0 each time, plus 2 HELD lines for the open Minor bugs QA-869 and QA-870 (the HELD convention of `j_91`: never green, never a FAIL). Any other FAIL exits 1 (`process.exitCode = summary() ? 1 : 0`, B160). No fixed waits (LR-151): each wait is on a condition.
 * `python3 product/tools/clauses.py check`: 302 clauses, 0 problems, exit 0.
 * CI on the merged PRs: #4743 ci run 47121927864 success; #4928 ci run 47470464502 success.
 

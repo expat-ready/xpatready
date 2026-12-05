@@ -69,6 +69,13 @@ await sweep();
 const marks = (id: string) => Number(sql(`select count(*) from case_at_risk where case_id = '${id}'`));
 ok("QA121 setup: the case due 3 days ago is marked (one mark), the one due tomorrow is not", marks(RISKY.id) === 1 && marks(LATE.id) === 0);
 
+/** A check of an open, known Minor bug (QA-869, QA-870): while the bug stands it prints a HELD line (never green, never a
+ *  FAIL: the suite stays red only for new faults, P-334 (6)); once it passes it prints PASS and asks for a retest and close. */
+const held = (qa: string, name: string, c: unknown, detail?: unknown) => {
+  if (c) { ok(`${name} (${qa} looks fixed: retest and close it)`, true); return; }
+  console.log(`HELD  ${name} — open ${qa} (Minor), see qa/BUGS.md${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 260)}` : ""}`);
+};
+
 const browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1", slowMo: process.env.HEADED === "1" ? 250 : 0 }));
 const errs: string[] = [];
 const tab = async (token: string, actor: string, width = 1440, scale = 1) => {
@@ -101,7 +108,7 @@ try {
   await officer.goto(`${BASE}/platform/advanced`); await officer.locator("[data-firm-switch]").first().waitFor({ timeout: 30_000 });
   const a0 = audit("case.at_risk_marks");
   await control(officer, "at-risk-marks").click({ force: true });
-  await officer.waitForTimeout(500);
+  await officer.waitForLoadState("networkidle");   // a read-only click sends nothing: the page is idle once any request it made has answered
   ok("QA121 2 a Case Officer sees both read-only with who can change them; a click changes nothing", await officer.locator("[data-firm-switch-read-only]").count() === 2 && (await state(officer, "at-risk-marks")) === "true" && audit("case.at_risk_marks") === a0);
   const coPut = await api(TO, "PUT", "/platform/firm-switches/at-risk-marks", { on: false });
   ok("QA121 2 a Case Officer's PUT by API is 403 Problem Details in plain words; no line; still on", coPut.status === 403 && typeof coPut.body?.detail === "string" && audit("case.at_risk_marks") === a0 && (await sw(TR))["at-risk-marks"] === true, coPut.text.slice(0, 200));
@@ -121,7 +128,7 @@ try {
 
   // ---- 4 double click: one change, not two (or two that cancel, each audited)
   const d0 = audit("case.escalation");
-  await control(owner, "escalation").dblclick(); await owner.waitForTimeout(1500);
+  await control(owner, "escalation").dblclick(); await owner.getByText(/^Escalation turned (on|off)$/).first().waitFor({ timeout: 10_000 }); await owner.waitForLoadState("networkidle");
   const afterDbl = (await sw(TR)).escalation, dLines = audit("case.escalation") - d0;
   ok("QA121 4 a double click makes one change (Off) and one line", afterDbl === false && dLines === 1, { afterDbl, dLines });
   await api(TR, "PUT", "/platform/firm-switches/escalation", { on: true });
@@ -131,7 +138,7 @@ try {
   for (const t of [t1, t2]) { await t.goto(`${BASE}/platform/advanced`); await t.locator("[data-firm-switch]").first().waitFor({ timeout: 30_000 }); }
   const s0 = audit("case.at_risk_marks");
   await control(t2, "at-risk-marks").click(); await t2.waitForFunction(() => document.querySelector('[data-firm-switch="at-risk-marks"] [data-firm-switch-control]')?.getAttribute("aria-checked") === "false");
-  await control(t1, "at-risk-marks").click(); await t1.waitForTimeout(1200);
+  await control(t1, "at-risk-marks").click(); await t1.waitForFunction(() => !document.querySelector('[data-firm-switch="at-risk-marks"] [data-firm-switch-control]')?.hasAttribute("aria-busy"), null, { timeout: 10_000 }); await t1.waitForLoadState("networkidle");
   ok("QA121 5 two tabs: the stale tab's flip leaves it off (what it showed it was asking for) with no second line, and shows Off", (await sw(TR))["at-risk-marks"] === false && audit("case.at_risk_marks") === s0 + 1 && (await state(t1, "at-risk-marks")) === "false", { lines: audit("case.at_risk_marks") - s0, shown: await state(t1, "at-risk-marks") });
   await t1.reload(); await t1.locator("[data-firm-switch]").first().waitFor();
   ok("QA121 5 after a reload the page shows the stored value (Off)", (await state(t1, "at-risk-marks")) === "false");
@@ -139,7 +146,7 @@ try {
   // ---- 6 with At-risk marks off: the list's filter and marks are gone, the API refuses, the address with ?filter says so,
   //        a deadline missed now makes no mark; the case page keeps the old mark in its history
   const list = await tab(TR, "user-R");
-  await list.goto(`${BASE}/cases`); await list.locator("[data-case-row]").first().waitFor({ timeout: 60_000 }); await list.waitForTimeout(800);
+  await list.goto(`${BASE}/cases`); await list.locator("[data-case-row]").first().waitFor({ timeout: 60_000 }); await list.waitForLoadState("networkidle");   // the at-risk list's answer (409 while off) is in
   ok("QA121 6 off: no At-risk filter and no row marked on the case list", await list.locator("[data-case-filter]").count() === 0 && await list.locator("[data-at-risk-mark]").count() === 0);
   const refused = await api(TR, "GET", "/runtime/at-risk");
   ok("QA121 6 off: the API refuses the at-risk list (409 FEATURE_OFF) naming where to turn it on", refused.status === 409 && refused.body?.code === "FEATURE_OFF" && /Settings › Advanced/.test(refused.body?.detail ?? ""), refused.text.slice(0, 250));
@@ -150,7 +157,7 @@ try {
   const two = new FakeClock(new Date(Date.now() + 2 * 86_400_000));
   await sweep(two as never);
   ok("QA121 6 off: a deadline missed after the switch went off (sweep two days on) makes no mark", marks(LATE.id) === 0);
-  await list.goto(`${BASE}/cases/${RISKY.id}`); await list.locator("[data-gov-step]").first().waitFor({ timeout: 60_000 }); await list.waitForTimeout(1000);
+  await list.goto(`${BASE}/cases/${RISKY.id}`); await list.locator("[data-gov-step]").first().waitFor({ timeout: 60_000 }); await list.waitForLoadState("networkidle");   // the case's at-risk read is in
   const hist = await list.locator("[data-gov-at-risk-event]").count(), header = await list.locator("[data-case-at-risk]").count();
   const one = await api(TR, "GET", `/runtime/cases/${RISKY.id}/at-risk`);
   ok("QA121 6 off: the case page keeps the old mark's history line (AG-16-37), and the API still returns the mark", hist === 1 && one.status === 200 && one.body?.marks?.length === 1 && one.body?.marking === false, { hist, header, body: one.text.slice(0, 200) });
@@ -174,9 +181,9 @@ try {
   ok("QA121 7 under the filter, the client's full name finds the at-risk case", await list.locator("[data-at-risk-row]").count() === 1);
 
   // ---- 7b the Activity log shows the switch changes with who made them (the Advanced page's note says so)
-  const log = await tab(TR, "user-R"); await log.goto(`${BASE}/platform/activity-log`); await log.waitForTimeout(3000);
+  const log = await tab(TR, "user-R"); await log.goto(`${BASE}/platform/activity-log`); await log.locator("main table tbody tr").first().waitFor({ timeout: 30_000 });
   const logText = await log.locator("main").innerText();
-  ok("QA121 7b (QA UX) the Activity log names the switch change in words (At-risk marks, on/off), never the raw key case.at_risk_marks or true → false", /At-risk marks|Escalation/.test(logText) && !/case\.at_risk_marks|case\.escalation/.test(logText), logText.match(/[^\n]*case\.(at_risk_marks|escalation)[^\n]*/)?.[0]);
+  held("QA-870", "QA121 7b the Activity log names the switch change in words (At-risk marks, on/off), never the raw key case.at_risk_marks or true → false", /At-risk marks|Escalation/.test(logText) && !/case\.at_risk_marks|case\.escalation/.test(logText), logText.match(/[^\n]*case\.(at_risk_marks|escalation)[^\n]*/)?.[0]);
   await shot(log, "07b-activity-log");
   // ---- 8 API probes: bad bodies, unknown names, a firm in the body, two changes at once
   const bad = [
@@ -194,7 +201,7 @@ try {
   const both = await Promise.all([api(TR, "PUT", "/platform/firm-switches/at-risk-marks", { on: false }), api(TA, "PUT", "/platform/firm-switches/at-risk-marks", { on: false })]);
   const cLines = audit("case.at_risk_marks") - c0;
   const unchangedLines = audit("case.at_risk_marks") - c0 - 1;
-  ok("QA121 8 (QA bug) two 'off' at once (Owner and Admin): stored off, one 'changed' line, only one answer says changed:true and no 'saved unchanged' line (a repeat in sequence writes none)", both.every((r) => r.status < 300) && (await sw(TR))["at-risk-marks"] === false && both.filter((r) => r.body?.changed === true).length === 1 && unchangedLines === 0, { statuses: both.map((r) => r.status), cLines, changed: both.map((r) => r.body?.changed) });
+  held("QA-869", "QA121 8 two 'off' at once (Owner and Admin): stored off, one 'changed' line, only one answer says changed:true and no 'saved unchanged' line (a repeat in sequence writes none)", both.every((r) => r.status < 300) && (await sw(TR))["at-risk-marks"] === false && both.filter((r) => r.body?.changed === true).length === 1 && unchangedLines === 0, { statuses: both.map((r) => r.status), cLines, changed: both.map((r) => r.body?.changed) });
   await api(TR, "PUT", "/platform/firm-switches/at-risk-marks", { on: true });
   const other = await signIn("user-S", "sample-solo");
   const so = await sw(other);
@@ -219,7 +226,7 @@ try {
   await api(TR, "PUT", "/platform/firm-switches/at-risk-marks", { on: true });
   // ---- 10 Escalation off: anything visible? (AG-11 routing not on main: expected nothing)
   await api(TR, "PUT", "/platform/firm-switches/escalation", { on: false });
-  const home = await tab(TO, "user-O"); await home.goto(`${BASE}/`); await home.waitForTimeout(2000);
+  const home = await tab(TO, "user-O"); await home.goto(`${BASE}/`); await home.waitForLoadState("networkidle");
   console.log(`INFO  Escalation off: Home text mentions escalat*: ${/escalat/i.test(await home.locator("body").innerText())}`);
   const stillMarks = await sweep();
   ok("QA121 10 Escalation off: At-risk marks still work independently (list 200)", (await api(TR, "GET", "/runtime/at-risk")).status === 200 && stillMarks >= 0);
@@ -228,4 +235,4 @@ try {
 } finally {
   await browser.close(); await db.$disconnect();
 }
-summary();
+process.exitCode = summary() ? 1 : 0;
