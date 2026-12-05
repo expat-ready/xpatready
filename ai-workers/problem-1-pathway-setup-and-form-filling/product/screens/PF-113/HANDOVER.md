@@ -16,3 +16,19 @@ Local note: Postgres 127.0.0.1:54329 often stops after a container restart: `bas
 
 * `.mergify.yml` edit reverted (#4709: a shared migration needs no slot); main merged clean; `migration-slots.py check` PASS; suite 26/26 at 6361d0191; pr-body-check PASS. After this: Claude Code Review (org budget; the Lead comments `@claude review`), then the queue; no founder merge.
 * The hand-over comment on #4657 was refused for this session (permission denied on the comment call); this section stands in for it. Next: part 2 (banner/indicator) concept after merge.
+
+## Part 2 build: hand-over (screens lane, 4 Dec, before the 11:30 IST account switch)
+
+**Where it is.** PR expat-ready/xpatready#4873 (branch `claude/sharp-wright-8a7h6f`, draft). The app code head is c53b0d7b77; everything after it is records only.
+
+**Reviews.** Reviewer (Opus, fresh context): Changes on 17badbb600 → Approve 0d608f2563 (posted by Lead 15) → round 3 allowed by Lead 15 (diff since b52ea6506f) → **Approve f276a810cf27a5472b719e33a8add47e112402f2** (`review.md`, round 3). Breaker: 2 Important in round 1, 1 in round 2 (R2-I1, the hung check), all fixed; round 3: 0 Important, R3-m1 Minor (`break-report.md`).
+
+**Checks.** `tests/check_pf113_maintenance_browser.ts` 26/26, `check_pf113_maintenance_web.ts` 13/13, `check_pf113_maintenance.ts` 40/40 (isolated copies, live AI off). ci and studio-lint green on every head. `run-suites.sh --changed` did not complete (it selected every browser suite; 50-minute limit).
+
+**Lead 15's answers (#4873).** j_113: qa writes it; no "Completes:" line here, R1.113 completes with qa's j_113 PR after #4886 and this merge. contract.ts outside the Touch list: accepted. Docs sources: noted, no change. Minors m3, m5, R3-m1: follow-ups.
+
+**Next step.** Someone with write access posts `Reviewer: Approve f276a810cf27a5472b719e33a8add47e112402f2` on #4873 (comments are refused for this session), marks it ready and lets the queue take it. Then qa writes j_113.
+
+## Merge of main: hand-over (screens lane, 4 Dec, new account canary)
+
+origin/main merged (e8c42476c6328200abbde7ea8c7430286f3d8db5); the console-routes conflicts resolved and the one test the merge broke fixed; all four suites pass on isolated copies (13/13, 40/40, 26/26, 11/11); reviewer round 4 Approve on e8c42476c6 (2 Nits, follow-ups). PR comments are refused for this session: the lines to post (the Lead's round 4 line, then the Reviewer line, then the hand-over) are in `qa/reviews/claude-sharp-wright-8a7h6f.pr-comments.md`. Not marked ready: that waits for the founder's ruling.

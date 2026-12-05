@@ -1,0 +1,23 @@
+NOTICE:  database "xr_studio_qa195" does not exist, skipping
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.
+isolated qa195 on http://localhost:4473 (xr_studio_qa195), stops itself in 30 min
+PASS  R1.95 break setup: Sample firm, Owner, Case Manager, Case Officer signed in
+PASS  R1.95 B1: a 400-character label is refused 422 with the words on `label` — [422,"{\"type\":\"https://expatready.local/problems/invalid\",\"title\":\"Check the details\",\"status\":422,\"detail\":\"One field needs a change: label: 1 to 80 characters. Noth"]
+PASS  R1.95 B2: a non-English label is added (201) and stored exactly as typed — [201,"Partenaire référent 推荐人 mx8rci4w0f60"]
+PASS  R1.95 B3: the same label in other case and spacing is refused 422 "is already a field here" — [422,"{\"type\":\"https://expatready.local/problems/invalid\",\"title\":\"Check the details\",\"status\":422,\"detail\":\"One field needs a change: “PARTENAIRE RÉFÉRENT 推荐人 mx8rci"]
+PASS  R1.95 B4: two adds of one label at once leave one field; the other is refused in words (409 or 422) — [[422,201],"1"]
+PASS  R1.95 B5: a change on a stale version is refused 409 STALE_VERSION with words, the first change kept — [200,409,"{\"type\":\"https://expatready.local/problems/stale-version\",\"title\":\"Not possible now\",\"status\":409,\"detail\":\"Someone changed this field after"]
+PASS  R1.95 B6: the Case Manager archiving a field by the API is refused 403 and the field stays — 403
+PASS  R1.95 B7: the same save request twice (double click) makes one view — [201,201]
+PASS  R1.95 B8: the Case Officer neither sees, renames nor deletes the Case Manager's view (404/403), it stays — [404,404]
+PASS  R1.95 B9: a 300-character view name is refused with words — [422,"{\"type\":\"https://expatready.local/problems/invalid\",\"title\":\"Check the details\",\"status\":422,\"detail\":\"One field needs a change: name: 1 to "]
+PASS  R1.95 B10: a filter on a field that does not exist is refused 400 INVALID_FILTER naming the part — [400,"{\"type\":\"https://expatready.local/problems/invalid-filter\",\"title\":\"Check the filter\",\"status\":400,\"detail\":\"The filter cannot be saved: cf."]
+PASS  R1.95 S /platform/custom-fields at 400 px: Custom fields shown, no sideways scroll — {"overflow":0}
+PASS  R1.95 S /front-office/pipeline at 400 px: Views shown, no sideways scroll — {"overflow":0}
+PASS  R1.95 S /platform/custom-fields at 1024 px: Custom fields shown, no sideways scroll — {"overflow":0}
+PASS  R1.95 S /front-office/pipeline at 1024 px: Views shown, no sideways scroll — {"overflow":0}
+
+15/15 passed
+stopped qa195 (database and files removed; log in var/isolated-logs/qa195-api.log)
