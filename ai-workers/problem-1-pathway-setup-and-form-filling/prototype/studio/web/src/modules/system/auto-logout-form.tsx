@@ -11,8 +11,8 @@ import { Button, Field, Input } from "@/components/ui/controls";
 import { systemApi, SystemApiError, useSystemToken } from "./session";
 import { StepUpCancelled, type useStepUp } from "./confirm-its-you";
 import { rereadSession } from "./session-watch";
-import { AUTO_LOGOUT_KEY, reasonProblem, refusalOf, sameValue, SECURITY_COPY as S, spanWords, valueWords, type Setting } from "./security-settings-contract";
-import { AUTO_LOGOUT_COPY as C, autoLogoutFields, draftOf, draftProblems, draftValue, SessionRead, type Draft, type DraftErrors } from "./auto-logout-contract";
+import { AUTO_LOGOUT_KEY, reasonProblem, refusalOf, sameValue, SECURITY_COPY as S, valueWords, type Setting } from "./security-settings-contract";
+import { AUTO_LOGOUT_COPY as C, autoLogoutFields, span, draftOf, draftProblems, draftValue, SessionRead, type Draft, type DraftErrors } from "./auto-logout-contract";
 
 type Errors = DraftErrors & { other?: string; retry?: boolean; summary?: string[] };
 
@@ -20,7 +20,7 @@ export function AutoLogoutForm({ s, run, reload, said }: { s: Setting; run: Retu
   const token = useSystemToken();
   // Part 1's session read says whether this deployment may turn auto-logout off (offAllowed: never in production).
   const sq = useQuery({ queryKey: ["sys", "session", "read", token], enabled: !!token, retry: false, queryFn: async () => SessionRead.parse(await systemApi("/session", { background: true })) });
-  const offAllowed = sq.data?.offAllowed ?? false;   // Save waits for the answer (review nit); a failed read keeps the mode hidden and sends ENFORCED, the safe one
+  const offAllowed = sq.data?.offAllowed ?? false;   // Save waits for the answer (review nit); a failed read keeps the mode hidden and the stored mode
   const [draft, setDraft] = React.useState<Draft>(() => draftOf(s.value));
   const [based, setBased] = React.useState<number | null>(null), [stale, setStale] = React.useState(false);
   const [errors, setErrors] = React.useState<Errors>({}), [busy, setBusy] = React.useState(false);
@@ -28,7 +28,8 @@ export function AutoLogoutForm({ s, run, reload, said }: { s: Setting; run: Retu
   // A newer stored value (a save, a revert) shows in the form while nothing is being edited here.
   const [seen, setSeen] = React.useState(s.version);
   if (seen !== s.version) { setSeen(s.version); if (based === null) setDraft((d) => ({ ...draftOf(s.value), reason: d.reason })); }
-  const valueNow = (d: Draft) => ({ ...draftValue(d), mode: offAllowed ? d.mode : "ENFORCED" as const });
+  // Breaker m3: without the session read's answer the stored mode is kept as it is (the server refuses DISABLED in production).
+  const valueNow = (d: Draft) => ({ ...draftValue(d), mode: !sq.data || offAllowed ? d.mode : "ENFORCED" as const });
   const edited = !draftProblems(draft) && !sameValue(valueNow(draft), s.value);
   const set = (k: keyof Draft, v: string) => {
     if (k !== "reason" && based === null) setBased(s.version);
@@ -68,7 +69,7 @@ export function AutoLogoutForm({ s, run, reload, said }: { s: Setting; run: Retu
       {errors.summary ? <div ref={summary} tabIndex={-1} role="alert" className="rounded-lg border border-danger/40 bg-danger/5 p-2 text-sm text-text-danger outline-none" data-summary>{errors.summary.filter(Boolean).map((w, i) => <p key={i}>{w}</p>)}</div> : null}
       <Field label={C.idle} hint={C.idleHint} error={errors.idle}>
         <Input inputMode="numeric" value={draft.idle} onChange={(e) => set("idle", e.target.value)} className="max-w-32" data-field="idle" /></Field>
-      <Field label={C.absolute} hint={<>{C.absoluteHint}{Number.isInteger(absMinutes) && absMinutes > 0 ? <span data-absolute-span> That is {spanWords(absMinutes)}.</span> : null}</>} error={errors.absolute}>
+      <Field label={C.absolute} hint={<>{C.absoluteHint}{Number.isInteger(absMinutes) && absMinutes > 0 ? <span data-absolute-span> That is {span(absMinutes)}.</span> : null}</>} error={errors.absolute}>
         <Input inputMode="numeric" value={draft.absolute} onChange={(e) => set("absolute", e.target.value)} className="max-w-32" data-field="absolute" /></Field>
       {offAllowed ? <fieldset className="flex flex-col gap-1.5" data-field="mode" aria-describedby={errors.mode ? "al-mode-error" : undefined}>
         <legend className="mb-1 text-xs font-medium text-text">{C.mode}</legend>

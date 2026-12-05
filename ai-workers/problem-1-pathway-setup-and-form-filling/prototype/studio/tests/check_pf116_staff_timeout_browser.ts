@@ -118,7 +118,8 @@ try {
   const wText = await warning(p1).innerText().catch(() => "");
   ok("PF-116 W pass (SR-1): 2 minutes before the idle end the warning shows: an alertdialog, the idle span in words, a countdown, Stay focused",
     (await warning(p1).getAttribute("role").catch(() => null)) === "alertdialog" && wText.includes(A.warnTitle) && wText.includes("after 1 hour without activity") && /Signing out in [01]:\d\d\./.test(wText) && (await focused(p1, "data-stay")), wText);
-  ok("PF-116 W pass (m1): the countdown is spoken in words once, not every second", /^Signing out in 1 minute \d+ seconds?\.$/.test(await p1.locator("[data-spoken]").innerText()));
+  const spokenAtOpen = await p1.waitForFunction(() => document.querySelector("[data-spoken]")?.textContent ?? "", undefined, { timeout: 5_000 }).then((h) => h.jsonValue());
+  ok("PF-116 W pass (m1, breaker m7): the time left is spoken in words at open (the live region filled after it is in the page), not every second", /^Signing out in 1 minute \d+ seconds?\.$/.test(spokenAtOpen), spokenAtOpen);
   const cd1 = await p1.locator("[data-countdown]").innerText(); await p1.clock.runFor(3_000); const cd2 = await p1.locator("[data-countdown]").innerText();
   ok("PF-116 W pass: the countdown ticks", cd1 !== cd2, { cd1, cd2 });
   await p1.screenshot({ path: join(SHOTS, "part2-01-warning-1440.png") });
@@ -153,6 +154,18 @@ try {
   const w2 = await endedText(p1);
   ok("PF-116 W fail (M2): the end read failing (network) ends the session here with the idle words, never leaves the page open",
     w2 === "You were signed out after 1 hour without activity. Sign in again." && (await p1.locator("[data-security-page]").count()) === 0, w2);
+  await p1.unroute("**/api/system/session");
+
+  // Breaker M1: the network lost long before the warning still reaches the warning and the end (the last answer, aged).
+  const s2b = await signIn(p1, OWNER);
+  await p1.route("**/api/system/session", (r) => (r.request().method() === "GET" ? r.abort("internetdisconnected") : r.continue()));
+  idleAgo(s2b.sid, 61 * 60_000);
+  await p1.clock.runFor(58 * 60_000 + 5_000);
+  const warnedOffline = (await warning(p1).count()) === 1;
+  await p1.clock.runFor(3 * 60_000);
+  const w2b = await endedText(p1);
+  ok("PF-116 W fail (breaker M1): with every session read failing from the start, the warning still shows on time and the session still ends with the idle words",
+    warnedOffline && w2b === "You were signed out after 1 hour without activity. Sign in again." && (await p1.locator("[data-security-page]").count()) === 0, { warnedOffline, w2b });
   await p1.unroute("**/api/system/session");
 
   // Stay after the server already ended it (a laptop slept past the end)
@@ -204,7 +217,7 @@ try {
   const form = p2.locator("[data-auto-logout-form]"), f = (n: string) => form.locator(`[data-field="${n}"]`);
   ok("PF-116 F pass (SR-6): the Owner's form shows the current policy, the mode off production, a reason and Save",
     (await f("idle").inputValue()) === "60" && (await f("absolute").inputValue()) === "720" && (await f("mode").count()) === 1 && (await form.locator("[data-save]").count()) === 1
-    && (await form.innerText()).includes("That is 12 h."));
+    && (await form.innerText()).includes("That is 12 hours."));
   // Keyboard only: Tab from the idle field through the form to Save.
   await f("idle").focus(); await p2.keyboard.press("Control+A"); await p2.keyboard.type("4");
   await f("reason").focus(); await p2.keyboard.type("Sample: shorter idle for the check");
