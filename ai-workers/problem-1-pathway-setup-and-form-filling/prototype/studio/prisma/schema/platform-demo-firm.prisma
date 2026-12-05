@@ -1,7 +1,7 @@
 // platform-demo-firm.prisma — the Demo firm marker (PF-118 part 1, R1.118; SA-2-40, SA-9-23). Owner: Lead B (platform).
 // A firm marked here is a demo firm: left out of every Business number (PF-118 part 2). Only our staff holding
 // system/firm:edit set or clear it, with a reason, and only while the firm is on an Internal ($0) plan; a marked firm
-// cannot move to a paid plan until it is cleared (the database refuses both: migration 20261205022400_shared__pf118_demo_firm).
+// cannot move to a paid plan until it is cleared (the database refuses both: migration 20261205060700_shared__pf118_demo_firm).
 // The firm is PF-3's record: checked by PF-12's firm-first trigger, never a relation (platform.prisma is not changed).
 
 /// One row while a firm is marked Demo; clearing deletes it (its history is the firm's audit trail and our console's lines).

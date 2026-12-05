@@ -7,7 +7,7 @@
 //     main has no plan coded Internal). Already marked: 409.
 //   * Clear: the marker goes; the firm counts again from the next nightly run.
 //   * A marked firm never moves to a paid plan: refused in words by PF-16's plan change (409 DEMO_FIRM, billing/plan-change/service.ts) and, on every path that writes plan_id, by the database (trigger
-//     platform_subscription_demo_paid, migration 20261205022400_shared__pf118_demo_firm).
+//     platform_subscription_demo_paid, migration 20261205060700_shared__pf118_demo_firm).
 //   * Each: one audit line on the firm's chain (actor ourstaff:<id>, before and after; the reason stays on our console's own
 //     line, as PF-27's lock keeps the firm's trail neutral), our console's line (ALLOWED in the change's transaction, or
 //     REFUSED with its code), and the firm's platform.bypass line, in one transaction.

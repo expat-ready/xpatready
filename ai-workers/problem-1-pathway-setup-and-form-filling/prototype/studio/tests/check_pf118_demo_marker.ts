@@ -217,7 +217,7 @@ try {
 
 // ------------------------------------------------------------------------------------------------ the migration
 {
-  const M = "20261205022400_shared__pf118_demo_firm", R = `xr_studio_pf118m_${process.pid}`;
+  const M = "20261205060700_shared__pf118_demo_firm", R = `xr_studio_pf118m_${process.pid}`;
   const rsql = (f: string) => execFileSync(join(BIN, "psql"), [urlOf(R), "-X", "-v", "ON_ERROR_STOP=1", "-q", "-1", "-f", f], { stdio: ["ignore", "ignore", "pipe"] });
   try {
     execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", R]); execFileSync(join(BIN, "createdb"), [...PG, R]);

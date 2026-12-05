@@ -1,5 +1,5 @@
 -- PF-118 part 1 rollback (not a migration). In one transaction, after the code using it is rolled back:
---   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f prisma/migrations/20261205022400_shared__pf118_demo_firm/rollback.sql
+--   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f prisma/migrations/20261205060700_shared__pf118_demo_firm/rollback.sql
 -- Every Demo marker is dropped with its table (part 2's numbers then count every firm: roll part 2 back first).
 DROP TRIGGER "platform_subscription_demo_paid" ON "platform_subscription";
 DROP TRIGGER "platform_plan_demo_kept_free" ON "platform_plan";
@@ -24,4 +24,4 @@ BEGIN
   FOREACH t IN ARRAY gated LOOP EXECUTE format('ALTER TABLE %I ENABLE TRIGGER "0_pf12_firm_first"', t); END LOOP;
   FOREACH t IN ARRAY lifted LOOP EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t); END LOOP;
 END $$;
-DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261205022400_shared__pf118_demo_firm';
+DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261205060700_shared__pf118_demo_firm';
