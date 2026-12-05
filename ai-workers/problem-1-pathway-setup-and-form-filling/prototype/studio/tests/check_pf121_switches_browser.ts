@@ -16,7 +16,7 @@
 //      reads them, another firm's Owner gets 404.
 // Sample rows only; US$0, no model call; live AI off. Screenshots (deviceScaleFactor 1) in product/screens/PF-121/screenshots/.
 // Run from prototype/:
-//   zsh studio/tools/isolated.sh pf121b 4652 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf121_switches_browser.ts 4652 xr_studio_pf121b
+//   zsh studio/tools/isolated.sh pf121b 4652 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_pf121_switches_browser.ts 4652 xr_studio_pf121b
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
