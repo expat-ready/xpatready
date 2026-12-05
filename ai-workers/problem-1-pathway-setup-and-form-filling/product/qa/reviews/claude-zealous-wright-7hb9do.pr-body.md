@@ -26,13 +26,13 @@ First line: no migration, no API change. One shared line changed: the export's a
 * `check_pf11_firm_export` passes twice on fresh isolated copies; pr-suites and ci green; reviewer and breaker (money, personal data).
 * Stop after 3 tries on any one step.
 
-Mutation: trust entries dropped from MONEY_TABLES -> tests/check_pf11_firm_export.ts fails (exit 1; DW10 pass "holds its trust entries" and the schema check red)
+Mutation: trust entries dropped from MONEY_TABLES -> tests/check_pf11_firm_export.ts fails (exit 1; 3 red: DW10 pass "holds its trust entries", the schema check, and the minor-column line)
 Mutation: evidence listed whatever its scan answer (the QUARANTINED and not-CLEAN branches never taken) -> tests/check_pf11_firm_export.ts fails (exit 1; the build is FAILED through the scan gate, no zip)
 Mutation: payments' retry key not held back (MONEY_HELD not applied to payments) -> tests/check_pf11_firm_export.ts fails (exit 1; DW10 fail "a retry key is not in the zip" red)
 Mutation: counts() without the module totals (main's version) -> tests/check_pf11_firm_export.ts fails (exit 1; DW10 audit line red: no module:client-money)
 Mutation (survives, said): the evidence read without its `firmId` filter -> tests/check_pf11_firm_export.ts passes (81/81): PF-12's walls (row-level security in the export's `withFirm` transaction) still hide every other firm's row; the filter is defence in depth. The walls themselves are proven by DW10's "run as firm B for firm A reads none of A's rows".
 
-**Checks (this copy, 5 Dec).** `check_pf11_firm_export` 82/82 (was 71 on main; +11 DW10). `graph.mjs --check` exit 0; `count-any` 413 = base 413; `tsc` (see below). Isolated runs and suites: below, filled in when run.
+**Checks (this copy, 5 Dec).** `check_pf11_firm_export` 82/82 (was 71 on main; +11 DW10). `graph.mjs --check` exit 0; `count-any` 413 = base 413; `tsc --noEmit` exit 0. On two fresh isolated copies at dbe51aa0's code, each started and stopped in one command: 82/82 twice, exit 0 (and 81/81 twice at b53ec6c). `run-suites.sh --changed` selected the whole set (a shared file), so the lane ran its own file's suites and the PR's GitHub check runs the rest.
 
 **Duplicate check:** searched BACKLOG (PF-11, PF-26 part 4: one person's money export, `client-money/person-export.ts`, not the firm's), open PRs and branches (`origin/claude/runtime-pf11-*`, none naming a client-money exporter), main's code (`FirmExport` registrations: `platform`, `front-office` only), qa/BUGS.md; none.
 
@@ -56,8 +56,14 @@ Mutation (survives, said): the evidence read without its `firmId` filter -> test
 * m3, every row is read into memory before the 25 MB cap (1M payments ≈ 4 GB, 27 s, then refused): part 1's design, so it is question 3.
 * Held: cross-firm keys, formula cells, credentials, currencies, roles, the audit line and schema coverage.
 
+**Round 2 (dbe51aa0): reviewer Approve** (`screens/PF-11/review-part2b-round2.md`: 0 Important, 3 Nit). **Breaker: no Blocker or Major** (`break-report-part2b-round2.md`: 2 Minor). B1 and m2 were re-run and are fixed.
+* Reviewer Nits 1 and 3 (the Mutation line's reds, the question order): fixed in this body.
+* Reviewer Nit 2 / breaker n2: with more than about 12 left-out evidence files per reason, the README sentence is cut at 2,000 characters inside an id (the count stays). It is not fixed in this PR (a third code round). Follow-up: cap the ids per sentence by length, with "…".
+* Breaker n1: a file that turns QUARANTINED between listing and packaging still fails that one build; the next try is READY. It is not reachable today (the scan job never moves a CLEAN file) and is the same platform cause as question 1.
+* Commits after dbe51aa0 add only records: this body, the review and break reports, and the comments file.
+
 **Questions for the tech lead:**
 1. Pre-existing (reviewer): `platform/firm-export/service.ts` fails the whole build when the scan gate refuses any listed file (the front office's signing documents too). Recommendation: a small platform row that treats a refused file like a missing one, named in the README. This PR avoids it for client money by listing only clean files.
+2. The README's per-file sha256 is copied from the record and never checked against the bytes (`package.ts`, all modules). Recommendation: check it in the same platform row.
 3. (break m3) The export reads every section into memory before the 25 MB cap refuses it. A firm with millions of rows could exhaust the job's memory. Recommendation: a platform row that counts rows first, or streams sections and stops at the cap.
 4. On the deployed store no virus scanner is bound yet (`features/platform-files.ts`), so every uploaded file stays SCANNING. Payment evidence files are then always named in the README and never included, until PF-F3's scanner is live. This is said, not hidden.
-2. The README's per-file sha256 is copied from the record and never checked against the bytes (`package.ts`, all modules). Recommendation: check it in the same platform row.
