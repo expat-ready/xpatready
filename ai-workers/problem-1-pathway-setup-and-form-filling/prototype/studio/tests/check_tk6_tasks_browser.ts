@@ -176,7 +176,8 @@ try {
   const focusAfterBulk = await pr.evaluate(() => { const a = document.activeElement; return a?.hasAttribute("data-task-open") ? "row" : a?.tagName === "H1" ? "h1" : a?.tagName ?? "none"; });   // break r2 M2
   const racedHolder = sql(`select assignee_staff_id from plat_task where id = '${raced.id}'`);
   await tasksAt(pr, "?who=by&on=firm"); const firmRows = await pr.locator(`[data-task-row="${given.id}"]`).count();
-  await tasksAt(pr, "?who=by&on=case"); const caseRows = await pr.locator("[data-task-row]").count();
+  // On = Cases lists none of this check's firm tasks (another suite's case tasks on a shared copy may be listed).
+  await tasksAt(pr, "?who=by&on=case"); const caseRows = await pr.locator(`[data-task-row="${given.id}"]`).count();
   await pr.goto(`${BASE}/tasks?priority=FOO&status=BAR&on=nowhere`); await pr.locator(SETTLED).first().waitFor({ timeout: 60_000 });
   const badAddress = await pr.getByText(COPY_LOAD_FAILED).count() + await pr.locator("[data-tasks-matching]").count();   // review r2 nit: no "match these filters" either
   ok("TK6-11 review r1 I1/I5, break r1 B1/M1/M2/m2: a tick the filter hid is dropped (no bar, \"1 selected\", only the shown task done); a task taken meanwhile is caught and stays with its taker; On = Firm lists the firm task and On = Cases none of them; focus after Take it stays in the list; an unknown filter in the address is ignored; fail: the hidden Low task stays open",

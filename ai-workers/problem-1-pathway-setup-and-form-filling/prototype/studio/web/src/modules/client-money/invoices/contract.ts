@@ -44,6 +44,8 @@ export const Detail = z.object({
   trustPaidMinor: z.number().int().optional(),
   /** FO-7s3b part 1b: while trust shows, what Pay from trust could take now from the Bill-to's own money. */
   trustAvailableMinor: z.number().int().optional(),
+  /** FO-7s3b part 3 (AG-6-68 r4): other payers holding money on the invoice's case in its currency (a deliberate pick only). */
+  trustOthers: z.array(z.object({ personId: z.string().nullable(), companyId: z.string().nullable(), billTo: BillTo, availableMinor: z.number().int() })).optional(),
   /** FO-7s3b part 1d: the route's today (the firm's day in its zone, YYYY-MM-DD; Lead 6): the issue dialog's "Due on receipt" and past-date hint. */
   today: z.string().optional(),
 });

@@ -26,7 +26,8 @@
 # body is everything after the Title line, less one blank line; the header lines above it are dropped. Not found:
 # title = the newest commit's subject, body = the whole file. Title cut to 256 characters.
 # Body = the lane's own words, as written. A draft: no full check and no paid review starts until
-# someone marks it ready. Nothing of the branch is run: its file is read as data, through git at $SHA.
+# someone marks it ready. P-915 (founder, 5 Dec): when every file of such a branch is a record (under product/, never
+# product/tools/, a .md, image, .txt or .html) or a qa path of rule 2, the PR opens ready instead of as a draft. Nothing of the branch is run: its file is read as data, through git at $SHA.
 # After the PR is opened (qa or draft) the tip is read once more: a push that landed between rule 4's read and the
 # create call would ride in unjudged, so the PR just opened is closed, with a marker line in its body; rule 3 does not
 # count a PR carrying that marker as "someone closed it", so the later push's run can open its own.
@@ -47,6 +48,7 @@ case "$BRANCH" in claude/*) ;; *) skip "branch $BRANCH is not claude/**";; esac
 git cat-file -e "$SHA^{commit}" 2>/dev/null || skip "commit $SHA is no longer on the branch (force-pushed or deleted)"
 subject=$(git log -1 --format=%s "$SHA") || { echo "qa-pr-opener: commit $SHA not readable"; exit 1; }
 notqa=""   # why this is not a qa PR; then only the builder rule (a draft from the branch's body file) can open one
+notrec="" # why the branch is not records or qa only (P-915: such a builder branch opens ready, not as a draft)
 case "$subject" in qa:*[![:space:]]*) ;; *) notqa="newest commit subject does not start with 'qa:' and a summary ($subject)";; esac
 
 git rev-parse -q --verify "origin/$BASE^{commit}" >/dev/null || { echo "qa-pr-opener: origin/$BASE not fetched"; exit 1; }
@@ -55,11 +57,19 @@ git diff --raw --no-renames -z "origin/$BASE...$SHA" > "$TMP/qa-pr-diff" || { ec
 # --raw -z: ":<old mode> <new mode> <old sha> <new sha> <status>" NUL "<path>" NUL, per file
 while IFS= read -r -d '' meta && IFS= read -r -d '' f; do
   read -r om nm _ <<< "${meta#:}"
-  [ -z "$notqa" ] || break
-  case "$om $nm" in *120000*|*160000*) notqa="a symlink or submodule: $f";; esac
+  [ -z "$notqa" ] || [ -z "$notrec" ] || break
+  case "$om $nm" in *120000*|*160000*) [ -n "$notqa" ] || notqa="a symlink or submodule: $f"; [ -n "$notrec" ] || notrec="a symlink or submodule: $f";; esac
   case "$f" in
     "$P/product/qa/"*|"$P/product/state/"*|"$P/prototype/studio/tests/"*) ;;
     *) [ -n "$notqa" ] || notqa="touches a path outside qa records and tests: $f";;
+  esac
+  # P-915: records (records-only.sh's definition: under product/, never product/tools/, a .md, image, .txt or .html)
+  # or the qa paths above. Anything else (app code, tools, workflows, settings) keeps the builder PR a draft.
+  case "$f" in
+    "$P/product/qa/"*|"$P/product/state/"*|"$P/prototype/studio/tests/"*) ;;
+    "$P/product/tools/"*) [ -n "$notrec" ] || notrec="a tools file: $f";;
+    "$P/product/"*.md|"$P/product/"*.png|"$P/product/"*.jpg|"$P/product/"*.jpeg|"$P/product/"*.gif|"$P/product/"*.webp|"$P/product/"*.svg|"$P/product/"*.txt|"$P/product/"*.html) ;;
+    *) [ -n "$notrec" ] || notrec="app code or a pipeline file: $f";;
   esac
 done < "$TMP/qa-pr-diff"
 
@@ -87,6 +97,9 @@ if [ -n "$notqa" ]; then   # the builder rule
   grep -q '[^[:space:]]' "$TMP/qa-pr-bfile" || skip "$notqa; and not a builder draft: $bfile is empty"
   [ -n "$title" ] || skip "not a builder draft: no title (no 'Title:' line in $bfile and an empty commit subject)"
   draft=true
+  # P-915 (founder, 5 Dec, "Yes, records and qa only"): a branch of records and qa paths only opens ready, so its checks
+  # run and, green with Claude Approvals, it joins the records or verdicts queue by itself; app code stays a draft.
+  [ -n "$notrec" ] || draft=false
 fi
 
 owner=${REPO%%/*}
@@ -124,6 +137,7 @@ else
   } > "$TMP/qa-pr-body"
 fi
 note=""; [ "$draft" = true ] && note=" A draft, for a builder lane's branch."
+[ "$draft" = false ] && [ -n "$notqa" ] && note=" Opened ready: records and qa paths only (P-915)."
 printf '\n<!-- Opened by qa-pr-opener.yml from %s (body: %s). No label, no approval (P-277).%s -->\n' "$SHA" "$src" "$note" >> "$TMP/qa-pr-body"
 
 ref=$(jq -rn --arg b "$BRANCH" '$b | split("/") | map(@uri) | join("/")')
