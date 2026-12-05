@@ -103,3 +103,5 @@ Context share: about 70% of this session.
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 https://claude.ai/code/session_018BSQJrRrTPgteEBQFkJVgB
+
+Batch failures covered: merge-queue batch #5035, run https://github.com/expat-ready/xpatready/actions/runs/47464236135 (shard (1), job 145498162744): check_fo7s5_statements_browser.ts "FO-7s5 K: Escape closes the panel and focus returns to \"Send statement…\"". Root cause: Radix FocusScope 1.1.12 returns focus in a setTimeout after the panel unmounts, and the check read document.activeElement the moment the panel detached. Fix: the check waits (5 s) for focus to land on the opener, as check_aud4s_activity_log_browser.ts does.
