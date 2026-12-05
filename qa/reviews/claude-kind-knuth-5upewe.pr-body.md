@@ -28,15 +28,29 @@ A journey check walks j_105 W4's screen half as a leaving firm's Owner (request,
 * **EX4:** axe (WCAG 2.2 A/AA) clean and no sideways scroll at 1024 and 1440 on the index, Export (Owner and Admin) and Plan and billing on hold.
 * Also: no page error, no request leaves the app (no Stripe call); the panel's words name no regulator, years or duty (checked on the real text and on a stand-in that must fail).
 
-Mutation: export-page.tsx request button shown without agent/firm-data-export:request -> EX2 "an Admin sees the history ... but no request button" fails (exit 1)
-Mutation: download-panel.tsx panel line without the deletion date -> EX3 "shows Download your data with the deletion date" fails (exit 1)
-Mutation: export-page.tsx status region not told when the row turns Ready -> EX1 "the same region then says it is ready" fails (exit 1)
+Mutation: export-page.tsx request button shown to a holder of agent/firm-data-export:list -> EX2 "an Admin sees the history ... but no request button" fails (exit 1)
+Mutation: download-panel.tsx panel line without the deletion date -> EX3 "shows Download your data with the deletion date" and the two Export-page date checks fail (exit 1)
+Mutation: export-page.tsx status region not told when the row turns Ready -> EX1 stops loudly on the wait for "Your download is ready" (TimeoutError, exit 1)
 Mutation: account-sections.ts Security & your data keyed on agent/firm-data-export:list only -> C1 "shown with any of the export keys or agent/audit:read" fails (exit 1)
+Mutation: export-page.tsx a lost answer says "Nothing was requested" -> C5 fail (break M2) fails (exit 1)
+Mutation: export-page.tsx the By cell back to overflow-wrap:anywhere -> EX4 (review I1) "the By column is readable" fails at 1024 and 1440 (exit 1)
 
 ## Checks and results
-* `tests/check_pf11s_export_browser.ts` on a fresh isolated copy (`isolated.sh pf11s 4471 start AI_LIVE=off PLATFORM_IDENTITY=local`): run 1 22/22 (before the challenge's fixes), run 2 24/24 exit 0.
-* `tsc --noEmit` (web) exit 0.
-* Further runs, the suites and the reviewer's verdict: below as they land.
+* `tests/check_pf11s_export_browser.ts` on fresh isolated copies (`isolated.sh pf11s 4471 start AI_LIVE=off PLATFORM_IDENTITY=local`): 22/22 (before the challenge), 24/24 twice at 84f194f0d4 (by hand, and by `run-suites.sh --only`), 32/32 at the round-1 fixes (exit 0).
+* `run-suites.sh --only` (the suites of the touched files; `--changed` picked 368 because `account-sections.ts` is in every page's shell, so the PR's own run does the rest) at 84f194f0d4: check_pf11s 24/24, check_aud4s 63/63, check_pf6a 52/52, check_pf5s2 55/55, check_pf5t 35/35, check_pf13 40/40, check_pf1_module_routes 28/28, check_demo_link 10/10, check_b148_words 13/13; exit 0.
+* `tsc --noEmit` (web) exit 0. Six mutations above, each on its own fresh copy, each caught.
+* Review round 1 at 84f194f0d47ae06e1e3ec4921101c7839430c940: reviewer **Changes** (2 Important, 2 Nit, 1 Pre-existing; journey score 8.5/10), breaker **Changes** (2 Major, 6 Minor). Answers:
+  * Reviewer I1 / breaker M1 (the "By" column one letter wide): fixed in 8272b35298 (no `w-full` on Details, a 7rem minimum, `break-word`); EX4 now checks each first word is on one line at 1024 and 1440.
+  * Reviewer I2 / breaker m3 (focus falls to the body during a download): fixed in 8272b35298 (the Download button is never `disabled`; `aria-disabled` and "Downloading…"); EX1 samples focus every 10 ms and never sees BODY.
+  * Breaker M2 (a lost answer said "Nothing was requested"; a later press reused the old operationId): fixed in 8272b35298 (a lost answer says it cannot tell; the kept operationId is dropped once the list shows its row; a repeat answer says that row's own state); a C5 fail test aborts the answer after the server made the row.
+  * Breaker m4 (session change during a download said nothing): fixed, the page says nothing was saved.
+  * Reviewer Nit / breaker m5 (the Admin's Export page had no deletion line): fixed (read with `agent/subscription:pay` alone, as C4); EX3 checks it.
+  * Breaker m7 (the index intro above the no-access words): fixed; EX2 checks it.
+  * Reviewer Nit (the size after the requester sentence): fixed in `rowNote`.
+  * Breaker m6 (Billing / Finance gets no panel on hold): `GET /api/platform/billing` refuses that role (403), so the page cannot know the date; named below for the tech lead, not invented.
+  * Pre-existing / breaker m8 (the browser's time zone): known, shared with PF-5s, below.
+  * Not tested by the breaker: set to cancel without a hold (the stand-in cannot set it); covered by the pure `panelLine(null)` check only.
+* Round 2 (the diff since 84f194f0d4): below when it lands.
 
 ## On the demo
 Once merged, at http://localhost:4400 sign in as the sample firm's Owner: My account › Security & your data › Export › Request a download; wait for Ready; Download. As an Admin the same page shows the history only.
@@ -44,6 +58,7 @@ Once merged, at http://localhost:4400 sign in as the sample firm's Owner: My acc
 ## Notes for the tech lead
 * **Source gap (challenge m9):** SA-2-38 wants the deletion date on the cancellation confirmation too, but while a firm is only set to cancel the billing record has no deletion date; the panel then says only how to download (not invented). Recommendation: PF-5 adds the planned deletion date to `GET /api/platform/billing` once cancel-at-period-end is set.
 * **Known, shared with PF-5s (challenge m10):** the deletion day is drawn in the browser's time zone, as PF-5s's own "kept until" line on the same page; one fix for both belongs to PF-5s.
+* **Billing / Finance on hold (breaker m6):** that role can open Plan and billing but `GET /api/platform/billing` answers 403, so it never sees the deletion date. Recommendation: PF-5 lets that role read `hold` (date only), then the panel shows it with the owner-only words.
 * Pre-existing, not this PR: `module-cards.py` reports `api/src/MODULE.cases.md` at 41 lines (over 40) on main.
 
 Card unchanged: web-only screen files under modules/platform; module-cards.py finds no module touched.
@@ -52,7 +67,7 @@ Docs read: none (no new library API; react-query `refetchInterval`, Playwright d
 Cost: US$0 (live AI off, no Stripe call, no paid run). Context share: under a quarter of this session.
 
 ## Questions
-None open. Reviewer and breaker run next.
+None open; the three notes above are for the tech lead's next shaping pass.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
