@@ -1,0 +1,1 @@
+Entry points: CS-W3 part 4 (R1.3): `features/case-at-risk-jobs.ts` registers `AtRiskJobs` (the at-risk sweep at start), moved out of `features/case-at-risk.ts`, which keeps `FirmSwitchesController`, `CaseAtRiskController` and `FirmSwitches`

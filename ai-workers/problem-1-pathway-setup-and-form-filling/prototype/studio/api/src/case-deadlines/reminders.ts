@@ -24,9 +24,10 @@ import type { JobPort, JobRun } from "../../../ports/jobs.ts";
 import { NOTIFICATION_KIND, type NotificationPort } from "../../../ports/notifications.ts";
 import { deadlineDay } from "../case-stages.ts";
 import { calendarDate, type FirmCalendar } from "../platform/calendar/working-days.ts";
-import { firmScope } from "../platform/firm-scope.ts";
+import { asBypass, firmScope, touchEachFirm, withFirm } from "../platform/firm-scope.ts";
 import { logPort } from "../platform/observability/log.ts";
 import { readSpec } from "../routes-data.ts";
+import { REMINDER_SWEEP_USE } from "./deadlines.bypass.ts";
 import { MILESTONE_JOB, milestoneRemindersOf } from "./milestones.ts";
 import { REMINDER_JOB, remindersOf, stillToCome } from "./plan.ts";
 
@@ -143,22 +144,40 @@ export class CaseDeadlines {
     const events = await this.p.db.moduleEvent.findMany({ where: { type: { in: SWEEP_EVENTS }, seq: { gt: this.seen } }, orderBy: { seq: "asc" }, select: { seq: true, type: true, payload: true } });
     for (const e of events) {
       try {
-        if (e.type === EVENT.CASE_CLOSED) await this.onCaseClosed(e.payload as CaseClosedPayload);
-        else if (e.type === EVENT.CASE_REOPENED) await this.onCaseReopened(e.payload as CaseReopenedPayload);
-        else if (e.type === EVENT.CASE_MILESTONE_RECORDED) await this.onMilestoneRecorded(e.payload as CaseMilestonePayload);
-        else await this.onMilestoneCancelled(e.payload as CaseMilestonePayload);
+        // CS-W3 part 4: each event is handled in its own case's firm (the database's narrow lookup, as the form-copy
+        // queue's), never with no firm (the walls would read no case) nor on the sweep's bypass; a case with no firm is skipped.
+        const firm = await this.firmOfCase((e.payload as { caseId?: unknown } | null)?.caseId);
+        if (firm) await withFirm(firm, async () => {
+          if (e.type === EVENT.CASE_CLOSED) await this.onCaseClosed(e.payload as CaseClosedPayload);
+          else if (e.type === EVENT.CASE_REOPENED) await this.onCaseReopened(e.payload as CaseReopenedPayload);
+          else if (e.type === EVENT.CASE_MILESTONE_RECORDED) await this.onMilestoneRecorded(e.payload as CaseMilestonePayload);
+          else await this.onMilestoneCancelled(e.payload as CaseMilestonePayload);
+        });
       }
       catch (err) { logPort.error("case_deadlines_consume_failed", err, { type: e.type, seq: String(e.seq) }); }
       this.seen = e.seq;
     }
     const since = new Date(this.p.clock.now().getTime() - 2 * 86_400_000).toISOString().slice(0, 10);   // the clock port's day (P-607)
-    const open = await this.p.db.$queryRaw<{ id: string }[]>`select c.id::text from runtime_case c join case_stage s on s.case_id = c.id and s.state = 'CURRENT'
-      join route r on r.workspace_id = s.workspace_id and r.key = s.route_key where c.status = 'OPEN' and c.firm_id is not null and r.basis = 'CITED'
-      union select c.id::text from runtime_case c join case_milestone m on m.case_id = c.id
-      where c.status = 'OPEN' and c.firm_id is not null and m.cancelled_at is null and m.due_on is not null and m.due_on >= ${since}::date`;
-    for (const { id } of open) {
-      try { await this.arm(id); } catch (err) { logPort.error("case_deadlines_arm_failed", err, { caseId: id }); }
+    // CS-W3 part 4: every firm's open cases are listed on the sweep's one bypass use (case and firm ids only, each firm's
+    // platform.bypass line written first); each case is then armed as its own firm. A firm whose line failed is skipped.
+    const open = await asBypass(REMINDER_SWEEP_USE, async () => {
+      const rows = await this.p.db.$queryRaw<{ id: string; firm_id: string }[]>`select c.id::text, c.firm_id::text from runtime_case c join case_stage s on s.case_id = c.id and s.state = 'CURRENT'
+        join route r on r.workspace_id = s.workspace_id and r.key = s.route_key where c.status = 'OPEN' and c.firm_id is not null and r.basis = 'CITED'
+        union select c.id::text, c.firm_id::text from runtime_case c join case_milestone m on m.case_id = c.id
+        where c.status = 'OPEN' and c.firm_id is not null and m.cancelled_at is null and m.due_on is not null and m.due_on >= ${since}::date`;
+      const { failed } = await touchEachFirm(this.p.db, rows.map((r) => r.firm_id));
+      return rows.filter((r) => !failed.has(r.firm_id.toLowerCase()));
+    });
+    for (const { id, firm_id } of open) {
+      try { await withFirm(firm_id, () => this.arm(id)); } catch (err) { logPort.error("case_deadlines_arm_failed", err, { caseId: id }); }
     }
+  }
+
+  /** A case's firm through the database's narrow lookup (CS-W3 part 1's case_lookup.case_firm_of_case); null when none. */
+  private async firmOfCase(caseId: unknown): Promise<string | null> {
+    if (typeof caseId !== "string" || !UUID.test(caseId)) return null;
+    const [row] = await this.p.db.$queryRaw<{ firm: string | null }[]>`select case_lookup.case_firm_of_case(${caseId}::uuid)::text as firm`;
+    return row?.firm ?? null;
   }
 
   /** The reminder job (AG-13-14, AG-13-15). Returns how many people were told (0: stale, or another firm's case). */
@@ -166,11 +185,15 @@ export class CaseDeadlines {
     const p = ReminderPayload.safeParse(job.payload);
     if (!p.success || !job.firmId || !UUID.test(job.firmId)) return 0;
     const firmId = firmScope(job.firmId).firmId;
-    const c = await this.read(p.data.caseId, firmId);   // another firm's case is not read (DW10)
+    return withFirm(firmId, () => this.remind(p.data, job.key, firmId));   // CS-W3 part 4: in the job's firm, whatever port ran it
+  }
+
+  private async remind(p: z.infer<typeof ReminderPayload>, key: string, firmId: string): Promise<number> {
+    const c = await this.read(p.caseId, firmId);   // another firm's case is not read (DW10)
     const l = c?.status === "OPEN" ? await this.live(c) : null;
     // Stale unless the case's state today plans this very job: same stage, date, round, and run time in today's calendar.
-    const want = l ? remindersOf(c!.id, l.stageId, l.due, l.round, l.cal).find((r) => r.offset === p.data.offset) : null;
-    if (!c || !l || !want || want.key !== job.key || l.today > want.day) return 0;
+    const want = l ? remindersOf(c!.id, l.stageId, l.due, l.round, l.cal).find((r) => r.offset === p.offset) : null;
+    if (!c || !l || !want || want.key !== key || l.today > want.day) return 0;
     const staff = await this.recipients(c.id, firmId);
     await this.p.db.$transaction(async (tx) => {
       for (const id of staff) await this.p.notifications.notify(tx, { staffId: id }, NOTIFICATION_KIND.CASE_STAGE_DEADLINE, { kind: "case-stage", id: l.stageId });
@@ -183,12 +206,16 @@ export class CaseDeadlines {
     const p = MilestoneReminderPayload.safeParse(job.payload);
     if (!p.success || !job.firmId || !UUID.test(job.firmId)) return 0;
     const firmId = firmScope(job.firmId).firmId;
-    const c = await this.read(p.data.caseId, firmId);   // another firm's case is not read
+    return withFirm(firmId, () => this.remindStep(p.data, job.key, firmId));   // CS-W3 part 4: in the job's firm
+  }
+
+  private async remindStep(p: z.infer<typeof MilestoneReminderPayload>, key: string, firmId: string): Promise<number> {
+    const c = await this.read(p.caseId, firmId);   // another firm's case is not read
     if (!c || c.status !== "OPEN" || c.firmId !== firmId) return 0;
-    const s = await this.steps(c, p.data.milestoneId), m = s.steps[0];
+    const s = await this.steps(c, p.milestoneId), m = s.steps[0];
     // Stale unless today's state plans this very job: the step open, the same due date, round and run time.
-    const want = m ? milestoneRemindersOf(m.id, m.due, s.round, s.cal).find((r) => r.offset === p.data.offset) : null;
-    if (!m || !want || want.key !== job.key || s.today > want.day) return 0;
+    const want = m ? milestoneRemindersOf(m.id, m.due, s.round, s.cal).find((r) => r.offset === p.offset) : null;
+    if (!m || !want || want.key !== key || s.today > want.day) return 0;
     const staff = await this.recipients(c.id, firmId);
     await this.p.db.$transaction(async (tx) => {
       for (const id of staff) await this.p.notifications.notify(tx, { staffId: id }, NOTIFICATION_KIND.CASE_MILESTONE_DEADLINE, { kind: "case-milestone", id: m.id });

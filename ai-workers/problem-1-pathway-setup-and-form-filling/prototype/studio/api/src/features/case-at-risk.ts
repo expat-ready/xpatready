@@ -3,20 +3,17 @@
 // at-risk.ts). The switches sit behind PF-4's guard (a staff session): anyone of the firm reads them, Owner and Admin
 // change them (agent/firm-capability:manage); the firm is always the session's, never the request's. The sweep needs no
 // other port, so it registers when the app starts. The clock is the system's (P-607).
-import { Body, Controller, Get, Inject, Injectable, Param, Put, Req, type OnModuleInit } from "@nestjs/common";
+import { Body, Controller, Get, Inject, Injectable, Param, Put, Req } from "@nestjs/common";
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
-import { systemClock } from "../../../ports/clock.ts";
-import type { JobPort } from "../../../ports/jobs.ts";
 import { caseScope, caseScopeWhere } from "../case-access.ts";
 import { isoDay } from "../case-deadlines/milestones.ts";
-import { AtRiskMarks, FIRM_CAPABILITY_KEY, FIRM_SWITCHES, isFirmSwitch, on, requireOn, type FirmSwitch } from "../case-deadlines/at-risk.ts";
+import { FIRM_CAPABILITY_KEY, FIRM_SWITCHES, isFirmSwitch, on, requireOn, type FirmSwitch } from "../case-deadlines/at-risk.ts";
 import { CaseRead, Db } from "../core.ts";
 import type { Feature } from "../features.ts";
 import { FIELD_ERROR_STATUS, fieldsOf } from "../platform/http/input.ts";
 import { platformAuditWorkspaceId } from "../platform/identity/audit.ts";
 import { AnyStaff, forbidden, PermissionKeys, problem, staffOf, type StaffContext } from "../platform/identity/keys.ts";
-import { PlatformJobs } from "../platform/jobs/platform-jobs.ts";
 import { readSetting, writeSetting } from "../platform/settings.ts";
 
 type R = { platform?: StaffContext };
@@ -90,17 +87,6 @@ export class CaseAtRiskController {
   list(@Req() r: R) { return this.sw.atRisk(staffOf(r)); }
 }
 
-const registered = new WeakSet<JobPort>();
-
-@Injectable()
-export class AtRiskJobs implements OnModuleInit {
-  constructor(@Inject(Db) private readonly db: PrismaClient, @Inject(PlatformJobs) private readonly jobs: JobPort) {}
-  async onModuleInit() {
-    if (registered.has(this.jobs)) return;
-    registered.add(this.jobs);
-    try { await new AtRiskMarks({ db: this.db, jobs: this.jobs, clock: systemClock }).register({ sweep: true }); }
-    catch (e) { registered.delete(this.jobs); throw e; }
-  }
-}
-
-export default { controllers: [FirmSwitchesController, CaseAtRiskController], providers: [FirmSwitches, AtRiskJobs] } satisfies Feature;
+// CS-W3 part 4: the sweep's start-up registration is features/case-at-risk-jobs.ts, so this file's case reads run only in
+// requests (the census holds it on PROVEN); the sweep itself is case-deadlines/at-risk.ts, each firm in its own scope.
+export default { controllers: [FirmSwitchesController, CaseAtRiskController], providers: [FirmSwitches] } satisfies Feature;

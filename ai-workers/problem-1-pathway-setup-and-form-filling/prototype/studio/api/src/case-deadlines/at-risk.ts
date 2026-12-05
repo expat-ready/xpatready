@@ -21,7 +21,8 @@ import { CaseAtRiskPayload, EVENT } from "../../../ports/events.ts";
 import type { JobPort } from "../../../ports/jobs.ts";
 import { deadlineDay } from "../case-stages.ts";
 import { calendarDate, localDate, nextDate, zonedInstant } from "../platform/calendar/working-days.ts";
-import { firmScope, withFirm } from "../platform/firm-scope.ts";
+import { asBypass, firmScope, touchEachFirm, withFirm } from "../platform/firm-scope.ts";
+import { AT_RISK_SWEEP_USE } from "./deadlines.bypass.ts";
 import { problem } from "../platform/identity/keys.ts";
 import { logPort } from "../platform/observability/log.ts";
 import { readSetting, registerSetting } from "../platform/settings.ts";
@@ -90,11 +91,17 @@ export class AtRiskMarks {
   async sweep(): Promise<number> {
     // The latest today of any zone (UTC+14): no firm's today is later; each firm's own today decides below.
     const limit = localDate(LATEST_ZONE, this.p.clock.now());
-    const rows = await this.p.db.$queryRaw<Candidate[]>`select m.id::text, m.case_id::text, m.firm_id::text, c.firm_key, m.due_on::text as due
-      from case_milestone m join runtime_case c on c.id = m.case_id
-      where c.status = 'OPEN' and m.cancelled_at is null and m.due_on is not null and m.due_on < ${limit}::date
-        and not exists (select 1 from case_at_risk a where a.milestone_id = m.id)
-      order by m.firm_id, m.due_on, m.id`;
+    // CS-W3 part 4: every firm's candidates are listed on the sweep's one bypass use (each firm's platform.bypass line
+    // written first; a firm whose line failed is skipped); each firm's marks are then made in its own firm (below).
+    const rows = await asBypass(AT_RISK_SWEEP_USE, async () => {
+      const all = await this.p.db.$queryRaw<Candidate[]>`select m.id::text, m.case_id::text, m.firm_id::text, c.firm_key, m.due_on::text as due
+        from case_milestone m join runtime_case c on c.id = m.case_id
+        where c.status = 'OPEN' and m.cancelled_at is null and m.due_on is not null and m.due_on < ${limit}::date
+          and not exists (select 1 from case_at_risk a where a.milestone_id = m.id)
+        order by m.firm_id, m.due_on, m.id`;
+      const { failed } = await touchEachFirm(this.p.db, all.map((r) => r.firm_id));
+      return all.filter((r) => !failed.has(r.firm_id.toLowerCase()));
+    });
     const byFirm = new Map<string, Candidate[]>();
     for (const r of rows) byFirm.set(r.firm_id, [...(byFirm.get(r.firm_id) ?? []), r]);
     let made = 0;
