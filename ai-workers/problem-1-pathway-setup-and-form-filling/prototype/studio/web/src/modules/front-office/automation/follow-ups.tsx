@@ -13,7 +13,10 @@ import { can, type Me } from "../sales/contract";
 import { staffApi, StaffApiError } from "../sales/session";
 import { Added, FOLLOW_UPS, KEYS, RecordAutomation, runWords, stepTone, stepWords, type FollowUpKey, type Run } from "./contract";
 
+// Review r1 N3: the automation read names no firm zone (a server change, not this row), so the times are this computer's
+// and the section says which zone they are in, never implying the firm's.
 const WHEN = new Intl.DateTimeFormat("en-CA", { dateStyle: "medium", timeStyle: "short" });
+const ZONE = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return ""; } })();
 const when = (iso: string) => WHEN.format(new Date(iso));
 const words = (e: unknown) => e instanceof StaffApiError && e.status < 500 ? e.message : "Not added. Please try again.";
 
@@ -66,6 +69,7 @@ export function FollowUpsSection({ kind, id, open, me }: { kind: "lead" | "prosp
             {q.data.enrolledIn.length ? <>
               <p className="mt-3 text-xs font-medium text-text-muted">Enrolled in</p>
               <ul className="mt-1 flex flex-col gap-2" data-enrolled-in>{q.data.enrolledIn.map((r) => <RunItem key={r.id} r={r} />)}</ul>
+              <p className="mt-1 text-xs text-text-muted" data-follow-ups-zone>Times in your computer's time zone{ZONE ? ` (${ZONE})` : ""}.</p>
             </> : <p className="mt-2 text-sm text-text-muted" data-enrolled-none>Not in any follow-up.{mayAdd ? " Use Add to follow-up to start one." : ""}</p>}
             {!open ? <p className="mt-2 text-xs text-text-muted" data-follow-up-why-not>{kind === "lead" ? "This lead is not open, so it cannot be added to a follow-up." : "This prospect is not in an open stage, so it cannot be added to a follow-up."}</p>
               : !can(me, KEYS.sequence) ? <p className="mt-2 text-xs text-text-muted" data-follow-up-why-not>Adding to a follow-up needs a role that works leads. Ask your firm's Owner or Admin.</p> : null}

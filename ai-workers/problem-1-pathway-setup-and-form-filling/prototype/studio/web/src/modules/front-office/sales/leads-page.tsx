@@ -69,8 +69,13 @@ function LeadsBody() {
   const canTake = can(me, KEY.edit) && !owners.oneUser;
   // FO-12s (R1.36, BR-5; AG-2-90 rule 1): Message many on the list's own server filter. The search box and custom-field
   // filters are not part of that filter, so while they are in use the button is off and says why (challenge M1).
-  const [messaging, setMessaging] = React.useState(false), mmButton = React.useRef<HTMLButtonElement>(null);
-  const mmBlocked = q.trim() || saved.qs ? "Message many uses the view, source, owner and dates. Clear the search and custom-field filters to use it." : null;
+  // Review r1 I1: Message many sends to the list the person sees, so it is off whenever the page shows no list it can
+  // send to (a view it cannot apply, sources that failed to load, the list not ready yet). Review r1 I2: a fresh dialog
+  // on each open (key), so a preview never outlives a Cancel.
+  const [messaging, setMessaging] = React.useState(false), [mmRound, setMmRound] = React.useState(0), mmButton = React.useRef<HTMLButtonElement>(null);
+  const mmBlocked = saved.nothing || blocked ? "Message many sends to the list shown here, and no list is shown: change the view or the sources first."
+    : q.trim() || saved.qs ? "Message many uses the view, source, owner and dates. Clear the search and custom-field filters to use it."
+      : !ready || !saved.ready ? "Message many is on once the list has loaded." : null;
   const mmFilter = { view, ...(sources.length ? { source: sources } : {}), ...(narrow.owner ? { owner: narrow.owner } : {}), ...(narrow.from ? { from: narrow.from } : {}), ...(narrow.to ? { to: narrow.to } : {}) };
   const needle = q.trim().toLowerCase();
   const shown = (rows.data ?? []).filter((l) => !needle || l.name.toLowerCase().includes(needle) || l.number.toLowerCase().includes(needle));
@@ -83,7 +88,7 @@ function LeadsBody() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-2xl font-semibold text-text">Leads</h1>
           <div className="flex flex-wrap items-center gap-2">
-            {can(me, AUTOMATION_KEYS.bulk) ? <Button ref={mmButton} variant="outline" data-mm-open disabled={!!mmBlocked || !!badRange} aria-describedby={mmBlocked ? "mm-blocked" : undefined} onClick={() => setMessaging(true)}>Message many</Button> : null}
+            {can(me, AUTOMATION_KEYS.bulk) ? <Button ref={mmButton} variant="outline" data-mm-open disabled={!!mmBlocked || !!badRange} aria-describedby={mmBlocked ? "mm-blocked" : undefined} onClick={() => { setMmRound((n) => n + 1); setMessaging(true); }}>Message many</Button> : null}
             {can(me, KEY.create) ? <Button ref={addButton} data-add-lead-open onClick={() => panel(true)}>Add a lead</Button> : null}
           </div>
         </div>
@@ -146,7 +151,7 @@ function LeadsBody() {
                 </Table>
               )}
       <AddLeadPanel key={addKey} open={adding} onOpenChange={panel} />
-      {can(me, AUTOMATION_KEYS.bulk) ? <MessageManyDialog open={messaging} onOpenChange={setMessaging} filter={mmFilter} returnFocus={() => mmButton.current} /> : null}
+      {can(me, AUTOMATION_KEYS.bulk) ? <MessageManyDialog key={mmRound} open={messaging} onOpenChange={setMessaging} filter={mmFilter} returnFocus={() => mmButton.current} /> : null}
     </div>
   );
 }

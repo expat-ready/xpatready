@@ -14,7 +14,9 @@ import { Cancelled, MM_PAGE, MM_PATH, recipientWords, Results, SEND_STATE, SendL
 
 const WHEN = new Intl.DateTimeFormat("en-CA", { dateStyle: "medium", timeStyle: "short" });
 const when = (iso: string) => WHEN.format(new Date(iso));
-const failWords = (e: unknown, what: string) => e instanceof StaffApiError && e.status < 500 ? e.message : `Could not load ${what}. Please try again.`;
+const NO_KEY = "Message many is for the people your firm lets send it (Owner, Admin and Case Manager). Ask your firm's Owner or Admin.";
+const refused = (e: unknown) => e instanceof StaffApiError && e.status === 403;
+const failWords = (e: unknown, what: string) => refused(e) ? NO_KEY : e instanceof StaffApiError && e.status < 500 ? e.message : `Could not load ${what}. Please try again.`;
 
 function Total({ k, label, n }: { k: string; label: string; n: number }) {
   return <div className="rounded-lg border border-border bg-surface px-3 py-2" data-mm-total={k}><p className="text-xs text-text-muted">{label}</p><p className="text-xl font-semibold" data-mm-count>{n}</p></div>;
@@ -33,7 +35,7 @@ function ResultsBody({ id }: { id: string }) {
     const gone = q.error instanceof StaffApiError && q.error.status === 404;
     return <section className="mx-auto max-w-xl rounded-xl border border-border bg-surface-raised p-6"><h1 className="text-lg font-semibold">{gone ? "Send not found" : "Could not load the send"}</h1>
       <p className="mt-1 text-sm text-text-muted">{gone ? "There is no such Message many send, or it is not one you may see." : failWords(q.error, "the send")}</p>
-      {gone ? <Link to={MM_PAGE} className="mt-3 inline-block text-sm text-text-link hover:underline">Back to Message many</Link> : <Button className="mt-3" variant="secondary" size="sm" onClick={() => void q.refetch()}>Try again</Button>}</section>;
+      {gone || refused(q.error) ? <Link to={MM_PAGE} className="mt-3 inline-block text-sm text-text-link hover:underline">Back to Message many</Link> : <Button className="mt-3" variant="secondary" size="sm" onClick={() => void q.refetch()}>Try again</Button>}</section>;
   }
   const s = q.data, t = s.totals;
   return (
@@ -73,7 +75,7 @@ function ListBody() {
     <div className="mx-auto flex max-w-5xl flex-col gap-4">
       <header><h1 className="text-2xl font-semibold">Message many</h1><p className="mt-1 text-sm text-text-muted">Emails sent once to a list of leads. Start one from Leads with Message many.</p></header>
       {q.isPending ? <div role="status" aria-label="Loading the sends"><Skeleton className="h-32" /></div>
-        : q.isError ? <Notice tone="danger" title={failWords(q.error, "the sends")} action={<Button variant="secondary" size="sm" onClick={() => void q.refetch()}>Try again</Button>} />
+        : q.isError ? <Notice tone={refused(q.error) ? "info" : "danger"} title={failWords(q.error, "the sends")} action={refused(q.error) ? undefined : <Button variant="secondary" size="sm" onClick={() => void q.refetch()}>Try again</Button>} />
           : !q.data.length ? <p className="rounded-xl border border-dashed border-border bg-surface-raised px-4 py-8 text-center text-sm text-text-muted" data-mm-none>No sends yet. Use Message many on Leads to send one.</p>
             : <Table label="Sends" head={["Subject", "State", "Started", "Sent", "Skipped"]}>
               {q.data.map((s) => <tr key={s.id} data-mm-send-row><td><Link to={`${MM_PAGE}/${s.id}`} className="text-text-link hover:underline [overflow-wrap:anywhere]">{s.subject}</Link></td><td>{SEND_STATE[s.state] ?? s.state}</td><td>{when(s.startedAt)}</td><td>{s.sent}</td><td>{s.skipped}</td></tr>)}

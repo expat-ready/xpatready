@@ -147,8 +147,15 @@ try {
   ok("FO-12s BR-5 fail: with the search box in use, Message many is off and says why", (await mmButton.isDisabled()) && /Clear the search and custom-field filters/.test(blocked), blocked);
   await cm.getByPlaceholder("Search by name or number").fill("");
   ok("FO-12s BR-5 pass: the Case Manager has Message many on Leads, on once the search is cleared", (await mmButton.count()) === 1 && !(await mmButton.isDisabled()));
+  // Review r1 I2: a preview never outlives a Cancel: reopened, the dialog is fresh and Send is off.
   await mmButton.click();
   const mm = cm.getByRole("dialog", { name: "Message many" });
+  await mm.getByLabel("Subject").fill(`Old ${run} (Sample)`); await mm.getByLabel("Message").fill("Old words. (Sample)");
+  await mm.getByRole("button", { name: "Preview" }).click(); await seen(mm.locator("[data-mm-line]"));
+  await mm.getByRole("button", { name: "Cancel" }).click(); await mm.waitFor({ state: "hidden" });
+  await mmButton.click();
+  ok("FO-12s BR-6 fail (review r1 I2): after Cancel and reopen there is no preview, the words are empty and Send is off",
+    (await mm.locator("[data-mm-line]").count()) === 0 && (await mm.getByLabel("Subject").inputValue()) === "" && (await mm.locator("[data-mm-send]").isDisabled()));
   ok("FO-12s BR-7: WhatsApp is not offered and the dialog says why", /WhatsApp is not connected for your firm, so only email is offered\./.test(await mm.locator("[data-mm-whatsapp]").innerText().catch(() => "")));
   await mm.getByLabel("Message").fill("Hello {{ first_name }}, news from {{ firm_name }}. (Sample)");
   await mm.getByRole("button", { name: "Preview" }).click();
@@ -188,12 +195,30 @@ try {
   ok("FO-12s BR-8: Sales › Message many lists the send", await seen(cm.locator("[data-mm-send-row]", { hasText: run })));
   await cm.goto(`${BASE}/front-office/message-many/00000000-0000-4000-8000-000000000000`);
   ok("FO-12s BR-8 fail: a send that is not the reader's reads not found", await seen(cm.getByRole("heading", { name: "Send not found" })));
+  // Review r1 I1: a saved view the page cannot apply shows no leads, so Message many is off and says why.
+  const colleague = ((await api("GET", "/front-office/leads/assignees", CM)).body?.assignees ?? []).find((a: { staffId: string; displayName: string }) => a.displayName)?.staffId as string | undefined;
+  const view = await api("POST", "/platform/saved-views", CM, { requestId: crypto.randomUUID(), list: "fo.sales.leads", name: `Owner view ${run}`, filter: { view: "mine", owner: colleague } });
+  await cm.goto(`${BASE}/front-office/leads?saved=${view.body?.id}&view=mine&owner=${colleague}`);
+  const nothing = await seen(cm.locator("[data-view-nothing]"), 20_000);
+  const offWords = await cm.locator("[data-mm-blocked]").innerText().catch(() => "");
+  ok("FO-12s BR-5 fail (review r1 I1): with a saved view that shows no leads, Message many is off and says no list is shown",
+    view.status < 300 && nothing && (await cm.getByRole("button", { name: "Message many" }).isDisabled()) && /no list is shown/.test(offWords), { view: view.status, nothing, offWords });
   const co = await tab(CO);
+  await co.goto(`${BASE}/front-office/message-many`);
+  ok("FO-12s BR-8 fail (review r1 N1): the Case Officer opening Message many directly reads who may send it, with no Try again",
+    await seen(co.getByText("Message many is for the people your firm lets send it")) && (await co.getByRole("button", { name: "Try again" }).count()) === 0);
   await co.goto(`${BASE}/front-office/leads?view=all`);
   await seen(co.getByRole("heading", { name: "Leads" }), 30_000); await co.waitForTimeout(500);
   const coPreview = await api("POST", "/front-office/message-many/preview", CO, { listKind: "fo.sales.leads", filter: {}, channel: "EMAIL", templateKey: "fo.message_many", subject: "x", body: "y" });
   ok("FO-12s BR-5 fail: the Case Officer has no Message many button or menu entry and the server refuses (403)",
     (await co.getByRole("button", { name: "Message many" }).count()) === 0 && (await co.getByRole("link", { name: "Message many" }).count()) === 0 && coPreview.status === 403, coPreview.status);
+
+  // Review r1 N2: the prospect page has the same section; Engage Yara's lead and read it there.
+  const engaged = await api("POST", `/front-office/leads/${yes.id}/engage`, CM);
+  if (engaged.body?.id) {
+    await cm.goto(`${BASE}/front-office/prospects/${engaged.body.id}`);
+    ok("FO-12s BR-4: a prospect page has the Follow-ups section with Add to follow-up", await seen(followUps(cm).locator("[data-follow-ups-ready]"), 30_000) && (await followUps(cm).getByRole("button", { name: "Add to follow-up" }).count()) === 1);
+  } else ok("FO-12s BR-4: Yara's lead could be engaged for the prospect page", false, engaged.status);
 
   // ---------------------------------------------------------------------------------------------- BR-9 assignment
   const owner = await tab(OWNER);
