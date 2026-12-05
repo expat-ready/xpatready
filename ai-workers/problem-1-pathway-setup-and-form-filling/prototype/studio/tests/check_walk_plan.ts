@@ -4,13 +4,16 @@
 // changing one journey walks that one, never "journeys: at most 20"), and walks.yml's shape. No server; US$0.
 // ENF-733 (P-733, W10-W13): a merge to main walks the merged PR's named journeys (title or Completes) on main's head,
 // and walk-report.yml, main's code with the only write token, posts the run id and the PASS/FAIL counts on that PR.
+// QA-J1 (P-919, W15-W16): nightly.yml walks every Works row's journey in batches of 20; a FAIL step fails the job; a Works
+// row with no journey is a FAIL entry (P-405).
 // Run from prototype/:
 //   tsx studio/tests/check_walk_plan.ts
 import { spawnSync } from "node:child_process";
 import { readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { walkPlan, CAP, APP, importsOf } from "../tools/walk-plan.mjs";
+import { walkPlan, CAP, APP, importsOf, worksRows } from "../tools/walk-plan.mjs";
+import { journeyOf } from "../tools/item-proof.mjs";
 
 const ROOT = join(import.meta.dirname, "..", "..", "..", "..", "..");
 const J = "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys";
@@ -19,7 +22,7 @@ let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 600)}` : ""}`); };
 
 const st = spawnSync("node", [TOOL, "selftest"], { encoding: "utf8" });
-ok("W1 walk-plan.mjs selftest (T1-T9: imports followed, Completes read, machinery walks the fixtures only, no PR cap, dispatch cap and input checks; T10-T19: the push plan and the comment) exits 0", st.status === 0 && /T1-T19 hold/.test(st.stdout), st.stdout + st.stderr);
+ok("W1 walk-plan.mjs selftest (T1-T9: imports followed, Completes read, machinery walks the fixtures only, no PR cap, dispatch cap and input checks; T10-T19: the push plan and the comment; T20-T24: nightly plan, verdict, report) exits 0", st.status === 0 && /T1-T24 hold/.test(st.stdout), st.stdout + st.stderr);
 
 const real = readdirSync(join(ROOT, J)).filter((f) => /^j_[1-9]\d*\.ts$/.test(f));
 const p = walkPlan({ event: "pull_request", jdir: J, changed: [`${J}/j_6.ts`], body: "Done when: x\n", root: ROOT });
@@ -107,6 +110,35 @@ const jf = walkPlan({ event: "push", jdir: J, title: "qa: journey for the next i
 ok("W14 a push to main under tests/journeys starts walks.yml (push: branches [main], no paths or paths-ignore) and its plan walks the changed j_76 on main (\"journey file\"); a dispatch takes a request and names its run by it",
   /\n  push:\s*\n\s*branches: \[main\]/.test(pushOn) && !/paths/.test(code.slice(code.indexOf("\n  push:"), code.indexOf("\npermissions:")))
   && ids(jf) === "j_76" && jf.matrix[0].via === "journey file" && /request:\s*\n\s*description:/.test(code) && /run-name: "\$\{\{ inputs\.request && format\('walks · \{0\}', inputs\.request\) \|\| '' \}\}"/.test(code), { pushOn, jf });
+
+// QA-J1: nightly. W15 the plan on this tree from main's qa/CAPABILITIES.md; W16 nightly.yml's walks jobs; W17 the verdict CLI.
+const CAPS = join(ROOT, "ai-workers", "problem-1-pathway-setup-and-form-filling", "product", "qa", "CAPABILITIES.md");
+const capsText = readFileSync(CAPS, "utf8"), works = worksRows(capsText);
+const ny = walkPlan({ event: "nightly", jdir: J, caps: capsText, sha: "a".repeat(40), root: ROOT });
+const nNames = ny.matrix.flatMap((b: { names: string }) => b.names.split(" ")), nRows = ny.entries.flatMap((e: { items: string }) => e.items.split(" "));
+const noJ = ny.entries.filter((e: { journey: boolean }) => !e.journey), expectJ = (r: string) => journeyOf(r).replace(/^tests\/journeys\/|\.ts$/g, "");
+ok(`W15 nightly on this tree: every Works row (${works.length}) is in the plan once, on its journey (R1.40 -> j_38), batches of at most 20 (${ny.matrix.map((b: { names: string }) => b.names.split(" ").length).join(", ")}), no cap, no fixtures; the ${noJ.length} Works rows with no j_<n>.ts are FAIL entries named in the reason`,
+  works.length > CAP && JSON.stringify([...nRows].sort()) === JSON.stringify([...works].sort()) && nNames.length === new Set(nNames).size && ny.matrix.every((b: { names: string }) => b.names.split(" ").length <= CAP)
+  && ny.matrix.length === Math.ceil(nNames.length / CAP) && !nNames.some((n: string) => n.startsWith("j_0")) && ny.entries.every((e: { name: string; items: string; journey: boolean }) => e.items.split(" ").every((r) => expectJ(r) === e.name) && e.journey === real.includes(`${e.name}.ts`))
+  && (works.includes("R1.40") ? ny.entries.some((e: { name: string; items: string }) => e.name === "j_38" && e.items.split(" ").includes("R1.40")) : true)
+  && noJ.every((e: { items: string }) => ny.reason.includes(e.items)) && (noJ.length === 0 || /no journey/.test(ny.reason)), { reason: ny.reason, matrix: ny.matrix });
+const n = readFileSync(join(ROOT, ".github", "workflows", "nightly.yml"), "utf8"), nc = n.replace(/^\s*#.*$/gm, "");
+const job = (name: string) => { const i = nc.indexOf(`\n  ${name}:`); const j = nc.slice(i + 1).search(/\n  [a-z][a-z-]*:\n/); return i < 0 ? "" : nc.slice(i, j < 0 ? undefined : i + 1 + j); };
+const wp = job("walks-plan"), wk = job("walks"), wr = job("walks-report");
+ok("W16 nightly.yml: walks-plan runs the self-test then --event nightly on qa/CAPABILITIES.md (full nightly only); walks takes the batches as its matrix (fail-fast off), JOURNEY_STRICT=1, no continue-on-error, a FAIL verdict or a missing journey sets st=1 and the step exits $st; walks-report writes walks-nightly.json from last night's artifact and fails on red 2 nights; read-only tokens",
+  /needs: plan\s*\n\s*if: \$\{\{ needs\.plan\.outputs\.caps == '\[\]' \}\}/.test(wp) && /walk-plan\.mjs" selftest\n[\s\S]*walk-plan\.mjs" --event nightly --journeys "\$S\/tests\/journeys" --capabilities "\$P\/qa\/CAPABILITIES\.md"/.test(wp)
+  && /needs: walks-plan/.test(wk) && /b: \$\{\{ fromJSON\(needs\.walks-plan\.outputs\.matrix\) \}\}/.test(wk) && /fail-fast: false/.test(wk) && /JOURNEY_STRICT: "1"/.test(wk) && !/continue-on-error/.test(wk)
+  && /walk-plan\.mjs" verdict --walk "\$out\/walk\.json" --name "\$n"\) \|\| \{ st=1;/.test(wk) && /no journey \(P-405\)"; st=1; continue; fi/.test(wk) && /\n\s*exit "\$st"\n/.test(wk)
+  && /needs: \[walks-plan, walks\]/.test(wr) && /if: \$\{\{ always\(\) && needs\.walks-plan\.result == 'success' \}\}/.test(wr) && /nightly-report --plan[\s\S]*--previous "\$prev"/.test(wr) && /name: walks-nightly, path:/.test(wr) && /-n walks-nightly/.test(wr)
+  && /\[ ! -f "\$RUNNER_TEMP\/red" \]/.test(wr) && ![wp, wk, wr].some((x) => /:\s*write\b/.test(x)), { wp: wp.slice(0, 300), wk: wk.slice(0, 300), wr: wr.slice(0, 300) });
+const tv = mkdtempSync(join(tmpdir(), "walk-verdict-"));
+try {
+  writeFileSync(join(tv, "pass.json"), JSON.stringify({ exit: 0, pass: 4, fail: 0, held: 0 })); writeFileSync(join(tv, "failstep.json"), JSON.stringify({ exit: 0, pass: 4, fail: 1, held: 0 }));
+  const v = (f: string) => spawnSync("node", [TOOL, "verdict", "--walk", join(tv, f), "--name", "j_6"], { encoding: "utf8" });
+  const [a, b, c] = [v("pass.json"), v("failstep.json"), v("missing.json")];
+  ok("W17 the walks job's verdict: PASS exits 0; a FAIL step (even with exit 0) exits 1, so the job fails; no walk.json exits 1 (no result)",
+    a.status === 0 && /^PASS  j_6: PASS/.test(a.stdout) && b.status === 1 && /^FAIL  j_6: FAIL \(exit 0, 4 PASS, 1 FAIL/.test(b.stdout) && c.status === 1 && /no result/.test(c.stdout), [a.stdout, b.stdout, c.stdout]);
+} finally { rmSync(tv, { recursive: true, force: true }); }
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

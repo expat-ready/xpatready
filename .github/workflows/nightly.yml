@@ -23,6 +23,14 @@
 # qa/CAPABILITIES.md, all milestones, each on its scoring data (qa/REGRESSION-DATA.md, else the data the row's evidence
 # names, else the six; studio/tools/works-set.mjs), held packs skipped (qa/REGRESSION-HELD.md), pooled onto at most 5
 # machines that each run gate B's 3 job slots (works-set.mjs --groups 5, then --pool), a red row retried once.
+# QA-J1 (founder P-919 "Nightly walk now"; journey scorecard §C-4): the full nightly also walks the journey of every R1 row
+# qa marks Works in qa/CAPABILITIES.md (walk-plan.mjs --event nightly; R1.40 -> j_38 as item-proof.mjs journeyOf), no cap,
+# in batches of 20 (one machine a batch, walks one after another, each on its own copy, JOURNEY_STRICT=1). Unlike a walk on
+# push, a FAIL step fails its batch job, and a Works row with no j_<n>.ts is a FAIL ("no journey", P-405), never skipped.
+# walks-report writes walks-nightly.json (row, journey, verdict, run id, sha, red nights) as the artifact "walks-nightly"
+# (kept 90 days): this workflow holds no write token, so qa reads the artifact; the run summary lists every row red two
+# nights running (counted from the previous run's artifact), and qa writes the qa/BUGS.md row (the nightly red path,
+# Lead 21: no GitHub issue). Only qa changes Status (P-314). Test: studio/tests/check_walk_plan.ts (W15, W16).
 name: nightly
 # D3 (P-506): a re-test started for a PR comment passes `request`, shown in the run's name, so the reply
 # links exactly that run (#1658 review m1); the schedule and a hand-started run keep the name "nightly". Display only.
@@ -256,3 +264,140 @@ jobs:
         run: |
           echo "### Works packs on $(git rev-parse --short HEAD): $CAPS" >> "$GITHUB_STEP_SUMMARY"
           node "$S/tools/works-set.mjs" --pool "$CAPS"
+  walks-plan:
+    # QA-J1: every Works row's journey, in batches of 20 (walk-plan.mjs --event nightly; its self-test first).
+    needs: plan
+    if: ${{ needs.plan.outputs.caps == '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { contents: read }
+    outputs:
+      matrix: ${{ steps.p.outputs.matrix }}
+    env:
+      P: ai-workers/problem-1-pathway-setup-and-form-filling/product
+      S: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version-file: .nvmrc }
+      - id: p
+        name: every Works row's journey (qa/CAPABILITIES.md), batches of 20; a Works row with no journey is a FAIL entry
+        run: |
+          set -o pipefail
+          node "$S/tools/walk-plan.mjs" selftest
+          node "$S/tools/walk-plan.mjs" --event nightly --journeys "$S/tests/journeys" --capabilities "$P/qa/CAPABILITIES.md" --sha "$GITHUB_SHA" > "$RUNNER_TEMP/plan.json"
+          m=$(node -p 'JSON.stringify(require(process.argv[1]).matrix)' "$RUNNER_TEMP/plan.json")
+          warn=$(node -p 'require(process.argv[1]).warn' "$RUNNER_TEMP/plan.json")
+          [ -z "$warn" ] || echo "::warning title=nightly walks::$warn"
+          echo "matrix=$m" >> "$GITHUB_OUTPUT"
+          { echo "### Nightly walks at ${GITHUB_SHA:0:9}"; node -p 'require(process.argv[1]).reason' "$RUNNER_TEMP/plan.json"; } >> "$GITHUB_STEP_SUMMARY"
+      - name: keep the plan for walks-report
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: walks-nightly-plan, path: "${{ runner.temp }}/plan.json", retention-days: 14 }
+  walks:
+    # QA-J1: one machine a batch of up to 20 journeys, walked one after another (walk.mjs: own copy and port each, live AI
+    # off, US$0). A FAIL step, a crash or a missing journey fails the job (unlike walks.yml on push); every journey walks.
+    needs: walks-plan
+    if: ${{ needs.walks-plan.outputs.matrix != '' && needs.walks-plan.outputs.matrix != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    permissions: { contents: read }
+    strategy:
+      fail-fast: false   # every batch reports; one red never hides another
+      matrix:
+        b: ${{ fromJSON(needs.walks-plan.outputs.matrix) }}
+    name: walks batch ${{ matrix.b.batch }}
+    env:
+      P: ai-workers/problem-1-pathway-setup-and-form-filling/product
+      S: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
+      JOURNEY_STRICT: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/package-lock.json
+      - name: set up like a cloud session (cloud-setup.sh, as the packs job; it also builds the web app the walk needs)
+        run: bash "$P/tools/cloud-setup.sh"
+      - name: Playwright's own Chromium
+        run: cd "$S" && ./node_modules/.bin/playwright install chromium
+      - name: walk batch ${{ matrix.b.batch }} (${{ matrix.b.rows }}), JOURNEY_STRICT=1; any FAIL fails this job
+        env: { NAMES: "${{ matrix.b.names }}", WALK_SHA: "${{ github.sha }}" }
+        run: |
+          st=0; mkdir -p "$RUNNER_TEMP/walks" "$RUNNER_TEMP/results"
+          for n in $NAMES; do
+            [[ "$n" =~ ^j_[1-9][0-9]{0,2}$ ]] || { echo "::error title=nightly walks::not a journey id: $n"; st=1; continue; }
+            if [ ! -f "$S/tests/journeys/$n.ts" ]; then echo "::error title=nightly walks::FAIL $n: no journey (P-405)"; st=1; continue; fi
+            out="$RUNNER_TEMP/walks/$n"
+            node "$S/tests/journeys/walk.mjs" "$n" "$out" || true
+            cp "$S"/var/isolated-logs/*-api.log "$out/" 2>/dev/null || true
+            if [ -f "$out/walk.json" ]; then mkdir -p "$RUNNER_TEMP/results/$n" && cp "$out/walk.json" "$RUNNER_TEMP/results/$n/"; fi
+            v=$(node "$S/tools/walk-plan.mjs" verdict --walk "$out/walk.json" --name "$n") || { st=1; echo "::error title=nightly walks::$v"; }
+            echo "$v" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          exit "$st"
+      - name: upload the recordings, whatever the verdict
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: nightly-walks-${{ matrix.b.batch }}-${{ github.sha }}
+          path: ${{ runner.temp }}/walks
+          if-no-files-found: warn
+          overwrite: true   # "Re-run failed jobs" uploads under the same name
+          retention-days: 14
+      - name: keep the walk.json files for walks-report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: walks-nightly-results-${{ matrix.b.batch }}
+          path: ${{ runner.temp }}/results
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+  walks-report:
+    # QA-J1: walks-nightly.json (row, journey, verdict, run id, sha, red nights) as an artifact (no write token here: qa
+    # reads it); red two nights running (last night's artifact) is listed for qa's qa/BUGS.md row and fails this job.
+    needs: [walks-plan, walks]
+    if: ${{ always() && needs.walks-plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: read, actions: read }   # actions: read for last night's walks-nightly artifact
+    env:
+      S: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version-file: .nvmrc }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { name: walks-nightly-plan, path: "${{ runner.temp }}/plan" }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        continue-on-error: true   # no batch walked a journey (every one missing): every row is FAIL (no result/no journey)
+        with: { pattern: "walks-nightly-results-*", path: "${{ runner.temp }}/results", merge-multiple: true }
+      - name: walks-nightly.json, red nights from the previous run's artifact
+        env: { GH_TOKEN: "${{ github.token }}", RUN_ID: "${{ github.run_id }}" }
+        run: |
+          set -o pipefail
+          prev=""; mkdir -p "$RUNNER_TEMP/results"
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/nightly.yml/runs?branch=main&status=completed&per_page=10" --jq ".workflow_runs[] | select(.id != $RUN_ID) | .id" || true); do
+            if gh run download "$id" -R "$GITHUB_REPOSITORY" -n walks-nightly -D "$RUNNER_TEMP/prev" 2>/dev/null; then prev="$RUNNER_TEMP/prev/walks-nightly.json"; echo "previous night: run $id"; break; fi
+          done
+          mkdir -p "$RUNNER_TEMP/out"
+          node "$S/tools/walk-plan.mjs" nightly-report --plan "$RUNNER_TEMP/plan/plan.json" --results "$RUNNER_TEMP/results" --run-id "$RUN_ID" --sha "$GITHUB_SHA" --previous "$prev" > "$RUNNER_TEMP/out/walks-nightly.json"
+          node -e '
+            const r = require(process.argv[1]);
+            const lines = [`### Nightly walks: ${r.pass} PASS, ${r.fail} FAIL of ${r.rows.length} Works rows (run ${r.run_id}, ${r.sha.slice(0, 9)})`, "", "| Row | Journey | Verdict | Red nights |", "|---|---|---|---|",
+              ...r.rows.map((x) => `| ${x.row} | ${x.journey} | ${x.verdict} | ${x.red_nights} |`)];
+            if (r.red_twice.length) lines.push("", `**Red 2 nights running: ${r.red_twice.join(" ")}.** qa writes the qa/BUGS.md row (nightly red path); only qa changes Status (P-314).`);
+            console.log(lines.join("\n"));' "$RUNNER_TEMP/out/walks-nightly.json" >> "$GITHUB_STEP_SUMMARY"
+          red=$(node -p 'require(process.argv[1]).red_twice.join(" ")' "$RUNNER_TEMP/out/walks-nightly.json")
+          [ -z "$red" ] || { echo "::error title=nightly walks::red 2 nights running: $red (qa: a qa/BUGS.md row each)"; echo "red=1" > "$RUNNER_TEMP/red"; }
+      - name: keep walks-nightly.json (qa reads it here)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: walks-nightly, path: "${{ runner.temp }}/out/walks-nightly.json", if-no-files-found: error, retention-days: 90 }
+      - name: red 2 nights running fails this job
+        run: '[ ! -f "$RUNNER_TEMP/red" ]'
