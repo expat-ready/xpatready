@@ -7,7 +7,7 @@
 // or key reaches the registry.
 // Each change writes one line in our staff's trail (plat_system_audit) with the old and new values: ALLOWED inside the
 // change's transaction, or REFUSED with its code once the transaction is undone (as PF-4s's staff.ts). Never both.
-import { HttpException, Inject, Injectable } from "@nestjs/common";
+import { HttpException, Inject, Injectable, Optional } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { Db } from "../../core.ts";
@@ -47,6 +47,11 @@ const SEEN = z.number({ error: "The version you saw (expectedVersion)." }).int("
 const ChangeBody = z.strictObject({ value: z.unknown(), expectedVersion: SEEN, reason: REASON });
 const RevertBody = z.strictObject({ version: z.number({ error: "A version number." }).int("A version number.").min(1, "A version number.").max(2_147_483_647, "No such version."), expectedVersion: SEEN, reason: REASON });   // breaker m2: a database integer
 
+/** A rule of the deployment on a key's value, beyond its schema (PF-116: no DISABLED auto-logout in production, SA-12-29):
+ *  the field and its words, or null. Provided by the feature that owns the rule (features/platform-staff-timeout.ts). */
+export const PLATFORM_SETTING_RULES = Symbol("PlatformSettingRules");
+export type PlatformSettingRule = { key: PlatformSettingKey; check(value: unknown): { field: string; words: string } | null };
+
 export type SettingVersionView = { version: number; value: unknown; changedBy: string; changedByName: string; at: string; reason: string; revertOf: number | null };
 type Tx = Prisma.TransactionClient;
 type Row = { version: number; value: Prisma.JsonValue; changedBy: string; changedByName: string; at: Date; reason: string; revertOf: number | null };
@@ -70,7 +75,14 @@ function stale(current: { version: number; value: unknown }, seen: number) {
 
 @Injectable()
 export class PlatformSettingService {
-  constructor(@Inject(Db) private readonly db: Db, @Inject(SystemIdentity) private readonly identity: Pick<SystemIdentity, "audit">) {}
+  constructor(@Inject(Db) private readonly db: Db, @Inject(SystemIdentity) private readonly identity: Pick<SystemIdentity, "audit">,
+    @Optional() @Inject(PLATFORM_SETTING_RULES) private readonly rules: PlatformSettingRule[] = []) {}
+
+  /** The deployment's rules on this key's value (PF-116), or null. */
+  private ruleOf(key: string, value: unknown) {
+    for (const r of this.rules ?? []) if (r.key === key) { const out = r.check(value); if (out) return out; }
+    return null;
+  }
 
   /** SA-12-19: a setting's current value (its newest version), checked again by its schema. An unknown key, or a key with
    *  no version, is an error, never a silent default. */
@@ -108,6 +120,7 @@ export class PlatformSettingService {
           else put(i.path.map(String).join("."), i.message);
         }
         if (b.data.value === undefined) fields.value = "Give the new value.";
+        else if (v?.success) { const r = this.ruleOf(key, b.data.value); if (r) fields[r.field] = r.words; }
       }
       if (!line.reason && !fields.reason) fields.reason = `This needs a written reason (up to ${REASON_MAX} characters).`;
       if (Object.keys(fields).length) refuseFields(fields);
@@ -134,6 +147,8 @@ export class PlatformSettingService {
       const checked = PLATFORM_SETTINGS[key as PlatformSettingKey].schema.safeParse(to!.value);
       if (!checked.success) problem(409, "Cannot revert to this version", `Version ${n} no longer passes this setting's rules. Nothing was saved.`, { code: "VERSION_NOT_VALID" });
       const value = checked.data;
+      const rule = this.ruleOf(key, value);
+      if (rule) problem(409, "Cannot revert to this version", `Version ${n} is not allowed here: ${rule.words} Nothing was saved.`, { code: "VERSION_NOT_ALLOWED", field: rule.field });
       if (same(value, current.value)) problem(409, "Nothing to change", `Version ${n}'s value is already the setting's value. Nothing was saved.`, { code: "SAME_VALUE" });
       return { value, revertOf: n };
     });

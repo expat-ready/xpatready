@@ -9,6 +9,7 @@ no priced button.
 "walk j_114", 14 PASS 0 FAIL on main 30f609db4 (main's head at 18:5x UTC): the runtime lane's `j_114` for Lead 31
 (#5225, #5236), which reached main while this PR was open. Both clauses confirmed, independently, by this qa walk.
 Open: QA-873 (UX, Minor, another qa run's depth report `2026-12-05-capability-R1.114-depth.md`).
+The CAPABILITIES row and clauses were set to Works first by that depth run (on main); this PR keeps them as main has them and adds this walk as further evidence.
 
 ## The qa walk (`studio/tests/qa/check_qa_r114_window.ts`, by screens, real clock; written as j_114, moved to tests/qa when main's j_114 merged first)
 j_114 **15/15 twice** on two fresh copies (`2026-12-05-capability-R1.114/j114-run1.txt`, `j114-run2.txt`).
