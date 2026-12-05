@@ -23,3 +23,6 @@ Lead 31 asked qa to comment `/run walks j_112` on #5057 so walks runs on main's 
 
 ## Questions for the Lead
 1. Is walks run 47570737621 (push on main 954cd93aa, j_112 27/27) acceptable as R1.112's Works run, or should the row wait for your `/run walks j_112` comment-run id?
+
+## Desk check, 6 Dec (Lead 31's ruling)
+The Desk accepted run 47570737621 *if it is a walks run of j_112 on main's head and green*. It is a green walks run of j_112 (push, main 954cd93aa), but **main's head has since moved** to 25c548b45 (#5258 records, #5259 qa, #5200 PF-118 part 2, 30 files, none in booking or video). Walks runs on main after it: 47574365097 (5d675274a) j_112 success, job 145844333414; 47574374348 (8033de9c0) and 47577487036 (25c548b45) walked nothing (all journeys skipped). So no j_112 run exists on the head, and the Desk's fallback is the `/run walks j_112` comment on #5057. A lane cannot post it: the hook refused it on the first try (P-911, "gate line(s) the Lead posts, not a lane"); per P-892 it was not retried in another form. The line is in `qa/reviews/claude-wizardly-dijkstra-6z4i8q.pr-comments.md`. R1.112 stays Works on 47570737621 (green, no red since; newest green j_112 on main: 47574365097) until that run's id is posted; a red run sends it to REGRESSION-HELD.
