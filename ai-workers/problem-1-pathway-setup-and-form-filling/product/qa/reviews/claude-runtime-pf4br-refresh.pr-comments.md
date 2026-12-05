@@ -17,3 +17,8 @@ This cloud lane cannot comment on the PR (GraphQL 403; gh api not used). Post ea
 
 - `Reviewer: Approve <the branch head: the commit that adds this entry>`. The reviewer approved aa452e746d3c2e9852856bfcc62d7722975d8938 (merge of main after #4895, no conflicts) with 0 Important and 0 Nit; screens/PF-4br-1/review.md has the round 5 section. The commit that adds this entry is records-only (review.md, the pr-body and this file) and is the final head. Its full SHA is in the lane's PR comment.
 - `Lead allows round 5:` (if review-rounds needs it): a diff-only round on the merge of main after the stacked base #4895 merged.
+
+## 5 Dec, after queue draft #5131 failed check_forms_qa53, for Lead 26
+
+- `Lead allows round 6:` the PR's two new @StaffSignIn doors added to check_forms_qa53's reviewed DOORS list (dd27a004c1, tests only) plus a clean merge of main (c5d39597e3) and records; the lane's 2 rounds for this brief are used (P-916), so it did not start a reviewer.
+- `Reviewer: Approve <the branch head: the records commit after dd27a004c1>`, once the Lead has read the diff, or a reviewer round if the Lead wants one. Full SHA in the lane's PR comment.
