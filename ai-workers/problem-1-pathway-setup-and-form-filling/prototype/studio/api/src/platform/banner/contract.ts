@@ -46,7 +46,8 @@ export const BANNER_ROUTES = Object.freeze({
 const ODD = /(?![\u200D\u00AD])[\p{Cc}\p{Cf}\p{Cs}]/u;
 // At least one visible letter, digit, punctuation mark or symbol: a message of only joiners or soft hyphens shows an
 // empty box (breaker round 2, Minor; Lead 17 on #4929).
-const VISIBLE = /[\p{L}\p{N}\p{P}\p{S}]/u;
+// The Hangul fillers and the blank braille pattern are letters or symbols that draw nothing (round 3 review, Nit 1).
+const VISIBLE = /(?![\u115F\u1160\u3164\uFFA0\u2800])[\p{L}\p{N}\p{P}\p{S}]/u;
 const message = (lang: string) => z.string({ error: `Write the ${lang} message.` }).trim().min(1, `Write the ${lang} message.`)
   .refine((s) => [...s].length <= MESSAGE_MAX, `At most ${MESSAGE_MAX} characters.`).refine((s) => !ODD.test(s), "Write it as ordinary text.")
   .refine((s) => VISIBLE.test(s), `Write the ${lang} message.`);
