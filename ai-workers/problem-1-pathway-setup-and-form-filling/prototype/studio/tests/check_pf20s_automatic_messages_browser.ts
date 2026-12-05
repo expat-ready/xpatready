@@ -111,6 +111,10 @@ try {
     await pressed(owner, "fo.new_lead") === "Send automatically" && await pressed(owner, "fo.no_show") === "Off" && await pressed(owner, "fo.going_cold") === "Off");
   ok("PF-20s J1 pass: the Owner has the menu entry", await owner.locator('nav[aria-label="My account"] [data-account-section="/platform/automatic-messages"]').count() === 1);
   await fits(owner, "Automatic messages (Owner)", "list");
+  await owner.setViewportSize({ width: 375, height: 900 }); await owner.waitForTimeout(200);
+  const choiceH = await owner.locator("[data-auto-choice]").evaluateAll((els) => Math.min(...els.map((e) => e.getBoundingClientRect().height)));
+  ok("PF-20s J5 (UXL-09, P-795): at 375 px every choice button is at least 44 px tall", choiceH >= 44, choiceH);
+  await owner.setViewportSize({ width: 1440, height: 900 });
 
   const officer = await tab(TO, "user-O");
   await open(officer); await officer.locator('nav[aria-label="My account"] [data-account-section="/home"]').waitFor({ timeout: 30_000 });
@@ -229,6 +233,9 @@ try {
   ok("PF-20s J4 pass: 3 days for message 2 is saved by keyboard (\"Saved.\"; the server stores 4320 minutes)",
     (await sec.locator("[data-timings-said]").innerText()) === "Saved." && (await one("fo.no_show")).steps[1].delayMinutes === 3 * 1440);
   await fits(owner, "Timings (Owner)", "timings");
+  await owner.setViewportSize({ width: 375, height: 900 }); await owner.waitForTimeout(200);
+  const saveH = await sec.locator("[data-timings-save]").evaluate((el) => el.getBoundingClientRect().height);
+  ok("PF-20s J5 (UXL-09, P-795): at 375 px the Save button is at least 44 px tall", saveH >= 44, saveH);
   await open(owner);
   ok("PF-20s J4 pass: back on Automatic messages, the row's sentence follows: \"Sent 1 hour after the start, then 3 days after the start.\"",
     (await row(owner, "fo.no_show").locator("[data-auto-timing]").innerText()) === "Sent 1 hour after the start, then 3 days after the start. Change timings");

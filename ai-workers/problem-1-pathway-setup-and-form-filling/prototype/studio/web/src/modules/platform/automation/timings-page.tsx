@@ -62,7 +62,7 @@ function MessageTimings({ r }: { r: Recipe }) {
           </fieldset>
         ))}
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" busy={busy} data-timings-save>Save {r.label} timings</Button>
+          <Button type="submit" busy={busy} className="max-sm:min-h-11" data-timings-save>Save {r.label} timings</Button>
           {said ? <p role="status" className="text-sm text-text-ok" data-timings-said>{said}</p> : null}
         </div>
       </form>
