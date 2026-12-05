@@ -144,3 +144,45 @@ the sweep re-queue a SCAN_PENDING file that has no waiting job. Add an N3-style 
 or not_found answer.
 
 Verdict: Changes 93bbe88c41e3029dc3c8ed584d2edd3411f50d28
+
+## Round 3 (6b5068aa20ce94fb4b1d2e70ed8828ce8d2d4215; code as of afcbf64; only the studio diff since 93bbe88)
+Tested on the clean working tree (HEAD 6b53e560, which only adds records; the studio code is the same).
+- Suites: check_pff3_guardduty 58/0, scan 51/0, scanner_down 27/0, gate 57/0, quarantine_notice 23/0, state 21/0.
+- Scratch scripts, not committed: `attack3.ts` and `attack3b.ts`. I also re-ran `attack.ts` and `inline2.ts`.
+
+**M3 fixed.**
+- N3 again, now through the real hourly job (`{attempt:1, chain:"h…"}`). An S3 failure at an hourly chain's look
+  queues `h2026120506.2`, the retry's PENDING moves on to `h2026120506.2p18`, and the file goes back to SCANNING.
+- Once tagged `NO_THREATS_FOUND`, it is CLEAN within 5 hours of sweeps, `onClean` runs once and no job is left waiting.
+- N3b: if all four tries on an hourly chain fail, the file stays SCAN_PENDING after `h….4`. That is rule 3 as written, not a finding.
+- X3 and X4 (M1) still end CLEAN. M2 still holds on the real PgBossJobs runner: one alert (count 2), A told 1/1, B told 1/1, and no audit failure.
+
+**m5 fixed.** N1: a late file, then FAILED (held), then another file CLEAN gives no outage, no alert and no notice.
+The control, N1b, is unchanged. **m6 fixed** (`#pending` now carries `check` and `chain` on write_failed; checked by reading the code).
+
+**m7 Minor (new, opened by the chain): a file GuardDuty never tags is looked at about once a minute for ever, not once an hour.**
+- Each hourly chain starts with `check = 0` and its own keys, so it gets its own 60 looks.
+- Before this diff, the hourly job's look met the used key `1p1`, so it was one look an hour.
+- N7a (stored now, never tagged): looks per hour 61, 71, 61, 61, 61, 61. At most 2 jobs wait at once, at most 2 looks in one minute.
+- N7b (stored 2 h earlier, the runner was off: the ":1 race"): the sweep queues `:1`, and the next minute's sweep, finding
+  `:1` used, starts that hour's chain as well. Hour 1 has 131 looks, at most 3 in one minute, then 62, 61, 61, …
+- Nothing unsafe and nothing stuck. Each look is one GetObjectTagging, about US$0.0006 per file per day.
+  Rule 7's text ("at most PENDING_CHECKS looks in all; past that, rule 4's hourly re-queue takes over",
+  `scan-job.ts:47`) no longer describes it. The tech lead can choose to give an hourly chain one look plus its retries,
+  or keep the line as it is.
+
+**Held in round 3**
+- **Two hourly chains in one hour:** N8 (two sweeps in one hour) queues only `h<hour>`, because the key is one per file
+  per hour, and `:1` wins over the chain when it was never queued.
+- **The hour boundary:** a chain keeps its own hour across the boundary. Its keys (`hNN.2p18`) never meet the next hour's
+  (`hNN+1.1p1`), and both end at 60 looks.
+- **Chain keys in pg-boss:**
+  - The longest key is 63 characters, within `JobKey`'s 200.
+  - The key becomes a v5 UUID job id (`job-key.ts`), so `.` and the digits never reach pg-boss as text.
+- **Malformed chain:** `scanOne` refuses `"x"`, `"h123"`, `"h2026120511.2"`, a trailing space, `"H…"` and `""`. The handler
+  refuses `"../x"` (the job fails, the file is untouched).
+- **Never CLEAN without `NO_THREATS_FOUND`:** the CLEAN path is unchanged.
+
+No Major remains. m7 is a cost and wording point, not a blocker.
+
+Verdict: Approve 6b5068aa20ce94fb4b1d2e70ed8828ce8d2d4215
