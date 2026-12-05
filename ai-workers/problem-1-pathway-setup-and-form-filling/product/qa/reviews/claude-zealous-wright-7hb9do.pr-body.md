@@ -1,0 +1,44 @@
+**What and why.** R1.22's narrowed Done when (P-916) includes "the Owner downloads full data". Until now the firm's full data download held only the platform's and the front office's sections: client money (invoices, payments, trust entries) was not in it. This PR is **PF-11 part 2b** (Lead 31, 5 Dec): client money's sections in the whole-firm export.
+
+First line: no migration, no change to a shared contract, no API change. It adds one exporter and one feature file, which register on the existing `FirmExportPort` (PF-11 part 1).
+
+**What a person can now do.** A firm's Owner, in Trial, Active or Payment hold, asks for the firm's data download (`POST /api/platform/firm-export`) and gets one zip. It now also holds `client-money/*.csv`: payment settings, card payment accounts, numbering, tax treatments, invoices and their lines, credit notes, write-offs, payment plans and instalments, payments, refunds, receipts, trust requests, the trust ledger, money held to a client's credit, moves between operating and trust (batches and lines), and the monthly trust checks. A payment's evidence file comes under `client-money/files/`. Amounts are whole minor units beside their own currency and are never converted or added across currencies (AG-16-22). A text cell starting with `=` is neutralised, as for every section.
+
+**Held back, with why** (`MONEY_HELD`, and the secret-name rule): an invoice's or a trust request's pay-link token hash (a credential), and a payment's or refund's retry key (`idempotency_key`: plumbing, no firm content). No table is left out (`MONEY_LEFT_OUT` is empty, and the schema check fails a new `money_` table until it is placed). A payment's evidence file with no upload record (`plat_file`) cannot be fingerprinted. It is named in the README, not added unchecked.
+
+**Ruling recorded.** `product/screens/PF-11/challenge-part2.md`: PF-11 part 2's front-office half was done by #3686. The release after a closed locked account (the brief's part 3, `check_pf11_release.ts`, DW8) moves to R1.22-later beside PF-27's close. Option B (release on lock alone) was refused, because SA-2-37 says "closed".
+
+**Plan (as built).**
+* `studio/api/src/client-money/export/sections.ts` (new): `MONEY_TABLES` (all 19 `money_` models through part 1's `tableSection`), `MONEY_HELD`, `MONEY_LEFT_OUT`, `clientMoneySections` (sections plus evidence files, their sha256 from `plat_file`, the same firm).
+* `studio/api/src/features/client-money-firm-export.ts` (new): registers module `client-money` on `PgFirmExport`. No edit to client money's services.
+* `studio/tests/check_pf11_firm_export.ts`: DW10 (10 lines).
+* `studio/api/src/client-money/MODULE.rows/PF-11-2b.md`: the card's row file.
+
+**Done when** (each line has a named test, a pass and a fail):
+* A held firm's Owner asks (201) and downloads (200), and the zip holds its invoices, invoice lines, payments and trust entries. Tested by `check_pf11_firm_export` DW10 pass (R1.22, P-916).
+* The zip holds no other firm's rows: every money section has `firm_id` with firm A only, and firm B's invoice, payment, deposit, amounts and reference are absent. The exporter run as firm B for firm A reads nothing. Tested by DW10 fail (DW6 on every money table) and DW10 fail (walls).
+* Schema check: every model in `client-money*.prisma` is a section or left out on purpose with a reason. Tested by DW10 fail (schema check).
+* The pay-link hash and the retry key are not in the zip. Tested by DW10 fail.
+* Evidence file present with its bytes; one with no upload record is named in the README, not added. Tested by DW10 pass.
+* Amounts are minor columns naming their currency, written whole; CAD and USD stay apart; `=` is neutralised. Tested by DW10 pass (AG-16-22).
+* The ready audit line counts client money's sections and holds no amount, reference or person. Tested by DW10 pass (DW7).
+* `check_pf11_firm_export` passes twice on fresh isolated copies; pr-suites and ci green; reviewer and breaker (money, personal data).
+* Stop after 3 tries on any one step.
+
+Mutation: trust entries dropped from MONEY_TABLES -> tests/check_pf11_firm_export.ts fails (exit 1; 3 red: DW10 pass "holds its trust entries", the schema check, and the minor-column line)
+Mutation: payments' retry key not held back (MONEY_HELD not applied to payments) -> tests/check_pf11_firm_export.ts fails (exit 1; DW10 fail "a retry key is not in the zip" red)
+Mutation (survives, said): the evidence read without its `firmId` filter -> tests/check_pf11_firm_export.ts passes (81/81): PF-12's walls (row-level security in the export's `withFirm` transaction) still hide every other firm's row; the filter is defence in depth. The walls themselves are proven by DW10's "run as firm B for firm A reads none of A's rows".
+
+**Checks (this copy, 5 Dec).** `check_pf11_firm_export` 81/81 (was 71 on main; +10 DW10). `graph.mjs --check` exit 0; `count-any` 413 = base 413; `tsc` (see below). Isolated runs and suites: below, filled in when run.
+
+**Duplicate check:** searched BACKLOG (PF-11, PF-26 part 4: one person's money export, `client-money/person-export.ts`, not the firm's), open PRs and branches (`origin/claude/runtime-pf11-*`, none naming a client-money exporter), main's code (`FirmExport` registrations: `platform`, `front-office` only), qa/BUGS.md; none.
+
+**Docs read:** none (no new library API; the Prisma calls follow part 1's and part 2's code).
+
+**Card:** `api/src/client-money/MODULE.rows/PF-11-2b.md` (entry point, tables read, tests). Features card unchanged: one feature file, the existing pattern.
+
+**On the demo:** no screen yet (PF-11s). On :4400, the Owner's `POST /api/platform/firm-export` with an `operationId`, then `GET /api/platform/firm-export/:id/download`: the zip now has `client-money/`.
+
+**Cost:** US$0; live AI off.
+
+**Questions for the tech lead:** none.
