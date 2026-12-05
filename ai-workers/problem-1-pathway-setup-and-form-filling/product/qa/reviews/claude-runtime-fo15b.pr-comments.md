@@ -79,3 +79,14 @@ Not posted by the lane: `tools/lane-rest-guard.py` (P-911) refuses gate lines ("
 ```
 Hand-over: origin/main (7b671f0aec) merged into claude/runtime-fo15b at 5920736c631c3e3d654ab55b6da8e67550546c7d with Lead 23's ruling on comment 10: the PF-28 exceptions are the union (FO-15b's assessment review line plus PF-4pw's six portal lines) and EXCEPTIONS_CEILING = 32; nothing else was hand-edited (the merge differs from git's own automatic merge only in those two files). On that head: check_pf28_inputs 51/51 on an isolated copy (:4487, exceptions 32; the reviewer's own re-run on :4488 51/51), check_fo15b_assessment_api 40/40. Reviewer: Approve on 5920736c63 (diff-only, the resolution; comment 12, for the Lead to post: the lane guard refuses gate lines). The one commit after it holds only records (this file, review.md's resolution section). Next step: the new 24-part pr-suites on this push; green → the Lead posts comment 12 and re-reads the head; a part failing (not a timeout) → a Question for the tech lead with the run link. Head: the records commit this line rides on (git log -1 origin/claude/runtime-fo15b).
 ```
+
+**Comment 14 (Lead 23's allowed round: the migration re-stamp only, diff bd4552b06c..0f94703684; 0 Important, 0 Nit, 0 Pre-existing). Supersedes comment 12 for the head**
+```
+Reviewer: Approve 0f94703684e79b080c00748a254d8d95a4745248
+```
+For the Lead to post (the lane guard refuses gate lines).
+
+**Comment 15 (Hand-over)**
+```
+Hand-over: FO-15b's migration re-stamped 20261204120000 → 20261205021806_shared__fo15b_assessment_erasure (after main's newest, 20261204190000_audit__aud1c_chain_check) at 0f94703684e79b080c00748a254d8d95a4745248: a pure folder rename (migration.sql 100% identical), the old stamp replaced in rollback.sql (path comment and _prisma_migrations DELETE), the suite's NEW constant, one eraser.ts comment and the PR body; nothing else. migration-slots.py check origin/main..0f94703684: PASS (on the old head bd4552b06c: REFUSED, the "fast" failure of #4948, #4949, #4964); check_fo15b_assessment_api 40/40 (builder's and reviewer's runs). Reviewer: Approve 0f94703684 (comment 14, for the Lead to post). The one commit after it holds only records (this file, review.md's re-stamp section). Next step: the Lead posts comment 14; pr-suites (24 parts) runs on this push. Head: the records commit this line rides on (git log -1 origin/claude/runtime-fo15b).
+```

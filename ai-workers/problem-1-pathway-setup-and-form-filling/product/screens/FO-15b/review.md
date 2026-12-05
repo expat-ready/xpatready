@@ -196,3 +196,20 @@ What I checked:
 Journey score unchanged (about 9 of 10). The resolution changes no behaviour.
 
 **Verdict: Approve** (no open Important) for 5920736c631c3e3d654ab55b6da8e67550546c7d.
+
+## Migration re-stamp (bd4552b06c..0f94703684, Lead 23's round)
+
+Diff-only review of `git diff -M bd4552b06c2cc1efa4fedc61f6d807d9dbff8a35..0f94703684e79b080c00748a254d8d95a4745248`, a round Lead 23 allowed for the rename only. HEAD of `claude/runtime-fo15b` is 0f94703684 (not moved); one commit in the range.
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing.**
+
+What I checked:
+* **migration.sql unchanged:** git reports `similarity index 100%` for the move from `20261204120000_shared__fo15b_assessment_erasure/` to `20261205021806_shared__fo15b_assessment_erasure/`, so it is a pure rename with no SQL change. Area `shared` and the slug are unchanged.
+* **Stamp valid:** 20261205021806 is a real UTC time (5 Dec, 02:18:06), after main's newest `20261204190000_audit__aud1c_chain_check` (checked with `git ls-tree origin/main` after a fresh fetch). It is 27 s before the commit time (02:18:33Z), so it is well within two days.
+* **References follow:** `rollback.sql:2` (psql path) and `:16` (`_prisma_migrations` DELETE), `tests/check_fo15b_assessment_api.ts:19` (`NEW`, the migration the suite applies), `api/src/front-office/erase/eraser.ts:63` (comment only) and the PR body record (2 lines) now name the new stamp. `git grep 20261204120000 0f94703684 -- …/prototype` finds nothing. Across the whole tree, the only hits left are older records under `product/screens/`, which is allowed as history.
+* **Nothing else changed:** 5 files, 6 lines in and 6 out. Each changed line swaps only the stamp.
+* **Re-run by me:** `migration-slots.py check origin/main..0f94703684` returns **PASS** (1 new migration against 20261204190000). `check_fo15b_assessment_api.ts` from `prototype/` returns **40 passed, 0 failed** on its own scratch database on :54329 (never :4400). Both match the builder's evidence.
+
+Journey score unchanged (about 9 of 10). The re-stamp changes no behaviour.
+
+**Verdict: Approve** (no open Important) for 0f94703684e79b080c00748a254d8d95a4745248.
