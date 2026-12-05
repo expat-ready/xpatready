@@ -89,6 +89,8 @@ try {
   const anchor = new AuditChainAnchor(db, f.port, () => alerts, now, async (ms) => { waits.push(ms); });
   const all844 = async () => (await store.list("audit-chain/")).sort();
   const later = (ms: number) => { clock = new Date(clock.getTime() + ms); };
+  /** The alerts raised since a mark (a mismatch is raised every run, so counts are per run). */
+  const mark = () => alerts.raised.length, since = (m: number, key?: string) => alerts.raised.slice(m).filter((x) => key === undefined || x.detail.entityKey === key);
 
   // ------------------------------------------------------------------------------- A1: the first run anchors each chain's head once
   const r1 = await anchor.run();
@@ -141,56 +143,53 @@ try {
   const checker = new AuditChainChecker(db, () => fakeAlerts());
   const full = await checker.run("full");
   ok("QA-844 A4 (why): the checker alone finds firm A's rewritten chain whole (fresh hashes, every link right)", !full.broken.includes(FIRM_A), full);
+  const m4 = mark();
   const r4 = await anchor.run();
-  const a4 = alerts.raised.filter((x) => x.detail.entityKey === FIRM_A);
+  const a4 = since(m4, FIRM_A);
   ok("QA-844 A4 fail: the anchor run finds firm A no longer matches its anchored head (seq 8): one audit_chain_break, rule SA-11-5, entity audit_anchor, its firm, the range from seq 8",
     r4.mismatched.join() === FIRM_A && r4.alerted.join() === FIRM_A && a4.length === 1 && a4[0]!.kind === "audit_chain_break" && a4[0]!.detail.rule === "SA-11-5"
     && a4[0]!.detail.entity === "audit_anchor" && a4[0]!.detail.firmId === FIRM_A && a4[0]!.detail.fromSeq === 8 && a4[0]!.detail.toSeq === 8 && st(FIRM_A)?.mismatchSeq === 8, { r4, a4 });
   ok("QA-844 A4 fail: the alert carries no line content (ids and seq numbers only)", !JSON.stringify(a4).includes("Rewritten") && !JSON.stringify(a4).includes(SUMMARY));
   write(FIRM_A, 2);
+  const m5 = mark();
   const r5 = await anchor.run(); await anchor.run();
-  ok("QA-844 A4 pass: two more runs raise nothing more, and the rewritten chain is never anchored again even after it advances (a rewrite is never blessed)",
-    alerts.raised.filter((x) => x.detail.entityKey === FIRM_A).length === 1 && r5.mismatched.includes(FIRM_A) && !r5.anchored.includes(FIRM_A) && (await store.list(`audit-chain/${FIRM_A}/`)).length === 2, r5);
-  ok("QA-844 A4 pass: firm A's mismatch never marks firm B or platform", !r5.mismatched.includes(FIRM_B) && !r5.mismatched.includes("platform") && alerts.raised.length === 1);
-  sql(`update aud_chain_anchor set mismatch_seq = null, mismatch_at = null where chain_key = '${FIRM_A}'`);
-  await anchor.run();
-  ok("QA-844 A4 fail (breaker M1): the state row cleared by hand does not switch the check off: the next run finds A still mismatched and alerts again", alerts.raised.filter((x) => x.detail.entityKey === FIRM_A).length === 2 && st(FIRM_A)?.mismatchSeq === 8);
-  later(ANCHOR_REALERT_MS + 60_000);
-  await anchor.run();
-  ok("QA-844 A4 fail (breaker M1): a mismatch that lasts is raised again after a day (a poked claim delays it by a day at most)", alerts.raised.filter((x) => x.detail.entityKey === FIRM_A).length === 3);
-  sql(`update aud_chain_anchor set mismatch_seq = 8, mismatch_at = now() + interval '10 years' where chain_key = '${FIRM_A}'`);
-  await anchor.run();
-  ok("QA-844 A4 fail (breaker M1): a claim stamped in the future is no claim: raised again", alerts.raised.filter((x) => x.detail.entityKey === FIRM_A).length === 4);
+  ok("QA-844 A4 pass (Lead 26's ruling (a)): two more runs raise one audit_chain_break each (every run it lasts, no de-duplication in the database), and the rewritten chain is never anchored again even after it advances",
+    since(m5, FIRM_A).length === 2 && since(m5, FIRM_A).every((x) => x.kind === "audit_chain_break") && r5.mismatched.includes(FIRM_A) && !r5.anchored.includes(FIRM_A) && (await store.list(`audit-chain/${FIRM_A}/`)).length === 2, r5);
+  ok("QA-844 A4 pass: firm A's mismatch never marks firm B or platform", !r5.mismatched.includes(FIRM_B) && !r5.mismatched.includes("platform") && since(m5).every((x) => x.detail.entityKey === FIRM_A));
+  sql(`update aud_chain_anchor set mismatch_seq = 8, mismatch_at = now() where chain_key = '${FIRM_A}'`);
+  const m6 = mark(); await anchor.run();
+  ok("QA-844 A4 fail (breaker M1, N1): the state row poked to look alerted does not stop the next run's alert", since(m6, FIRM_A).length === 1);
 
   // ------------------------------------------------------------------------------- A5: a cut end below the anchor; a rewrite of only the anchored line's past
   asOwnerNoTriggers(`delete from audit_event where chain_key = '${FIRM_B}' and seq >= 3`);
   write(FIRM_B, 3);   // seq 3..5 again, new lines: the anchored seq 4 now holds another line
-  await anchor.run();
-  const b5 = alerts.raised.filter((x) => x.detail.entityKey === FIRM_B);
+  const mb = mark(); await anchor.run();
+  const b5 = since(mb, FIRM_B);
   ok("QA-844 A5 fail: firm B's end cut and refilled under the old numbers: the line at its anchored seq 4 is another, one alert from seq 4", b5.length === 1 && b5[0]!.detail.fromSeq === 4 && b5[0]!.detail.toSeq === 5, b5);
   const pSeq = st("platform")?.anchoredSeq;
+  sql(`create table qa844_kept as select * from audit_event where chain_key = 'platform' and seq = ${pSeq}`);   // put back in A13
   asOwnerNoTriggers(`delete from audit_event where chain_key = 'platform' and seq = ${pSeq}`);
-  await anchor.run();
-  const p5 = alerts.raised.filter((x) => x.detail.entityKey === "platform");
+  const mp = mark(); await anchor.run();
+  const p5 = since(mp, "platform");
   ok("QA-844 A5 fail: the platform chain's anchored line removed: one alert, no firm named", p5.length === 1 && p5[0]!.detail.firmId === undefined && p5[0]!.detail.fromSeq === pSeq, { p5, pSeq });
 
   const K = "00000000-0000-4000-8000-0000000a840b", L = "00000000-0000-4000-8000-0000000a840c";
   write(K, 3); write(L, 3); await anchor.run();
   asOwnerNoTriggers(`delete from audit_event where chain_key = '${K}'; delete from aud_chain_anchor where chain_key = '${K}'; delete from aud_chain_check where chain_key = '${K}'`);
-  const rK = await anchor.run();
+  const mK = mark(); const rK = await anchor.run();
   ok("QA-844 A5 fail (breaker B1): every line of firm K deleted, with its state rows: K is still checked (the archive's index names it) and alerts once",
-    rK.mismatched.includes(K) && alerts.raised.filter((x) => x.detail.entityKey === K).length === 1, rK);
+    rK.mismatched.includes(K) && since(mK, K).length === 1, rK);
   asOwnerNoTriggers(`update audit_event set chain_key = upper(chain_key) where chain_key = '${L}'`);
-  const rL = await anchor.run();
-  ok("QA-844 A5 fail (breaker B1): firm L's lines respelled to another chain key: L's anchored line is gone, one alert", rL.mismatched.includes(L) && alerts.raised.filter((x) => x.detail.entityKey === L).length === 1, rL);
+  const mL = mark(); const rL = await anchor.run();
+  ok("QA-844 A5 fail (breaker B1): firm L's lines respelled to another chain key: L's anchored line is gone, one alert", rL.mismatched.includes(L) && since(mL, L).length === 1, rL);
   const Z = "00000000-0000-4000-8000-0000000a840d";
   write(Z, 3); await anchor.run();
   rewriteFrom(Z, 1); write(Z, 2);
   f.s.listEmpty = true;
-  const rZ = await anchor.run();
+  const mZ = mark(); const rZ = await anchor.run();
   f.s.listEmpty = false;
   ok("QA-844 A5 fail (breaker M2): an archive that lists nothing for one run is a mismatch, never a fresh start: one alert, and the rewritten chain is not anchored",
-    rZ.mismatched.includes(Z) && !rZ.anchored.includes(Z) && (await store.list(`audit-chain/${Z}/`)).length === 1 && alerts.raised.filter((x) => x.detail.entityKey === Z).length === 1, rZ);
+    rZ.mismatched.includes(Z) && !rZ.anchored.includes(Z) && (await store.list(`audit-chain/${Z}/`)).length === 1 && since(mZ, Z).length === 1, rZ);
   sql(`delete from aud_chain_anchor where chain_key = '${Z}'`); f.s.listEmpty = true;
   const rZ2 = await anchor.run(); f.s.listEmpty = false;
   ok("QA-844 A5 fail (breaker M2): with Z's state row deleted and the archive listing nothing at all (its index too), Z is not anchored afresh: the short index is a failure, alerted on 'platform', and Z fails too",
@@ -200,13 +199,13 @@ try {
   const Y = "00000000-0000-4000-8000-0000000a840e";
   write(Y, 3); await anchor.run();
   sql(`update aud_chain_anchor set anchored_seq = 1 where chain_key = '${Y}'`); rewriteFrom(Y, 2);
-  await anchor.run();
-  ok("QA-844 A5 fail (breaker M2): a lowered last-anchored seq still lists the newer anchor (seq 3): the rewrite is caught", alerts.raised.filter((x) => x.detail.entityKey === Y).length === 1 && st(Y)?.mismatchSeq === 3);
+  const mY = mark(); await anchor.run();
+  ok("QA-844 A5 fail (breaker M2): a lowered last-anchored seq still lists the newer anchor (seq 3): the rewrite is caught", since(mY, Y).length === 1 && st(Y)?.mismatchSeq === 3);
   const N = "00000000-0000-4000-8000-0000000a840f";
   write(N, 1); await anchor.run();
   await store.put(`audit-chain/${N}/z/head-0000000000000000009.json`, Buffer.from("{}"), new Date("2040-01-01"));
-  await anchor.run();
-  ok("QA-844 A5 fail (breaker m1): a nested key under the chain's folder is no anchor of it: a mismatch, never a hidden head", alerts.raised.filter((x) => x.detail.entityKey === N).length === 1);
+  const mN = mark(); await anchor.run();
+  ok("QA-844 A5 fail (breaker m1): a nested key under the chain's folder is no anchor of it: a mismatch, never a hidden head", since(mN, N).length === 1);
   const O = "00000000-0000-4000-8000-0000000a8410";
   write(O, 1);
   await store.put(`audit-chain/${O}/head-9999999999999999999.json`, Buffer.from("{}"), new Date("2040-01-01"));
@@ -252,9 +251,9 @@ try {
   const shaky: AlertPort = { raise: async (k, d) => { if (down) throw new Error("alerts down"); return alerts.raise(k, d); } };
   const a7 = new AuditChainAnchor(db, f.port, () => shaky, now, async () => {});
   const thrown = await a7.run().then(() => "", (e: Error) => e.message);
-  ok("QA-844 A7 fail: the alert adapter down: the run throws (so pg-boss retries it) and the claim is undone", thrown === "alerts down" && st(D)?.mismatchSeq === null, { thrown, s: st(D) });
-  down = false; await a7.run();
-  ok("QA-844 A7 pass: the retry raises it once", alerts.raised.filter((x) => x.detail.entityKey === D).length === 1 && st(D)?.mismatchSeq === 2);
+  ok("QA-844 A7 fail: the alert adapter down: the run throws (so pg-boss retries it), and the mismatch is logged as an error", thrown === "alerts down" && events("audit_chain_anchor_mismatch").some((e) => e.chainKey === D), { thrown, s: st(D) });
+  down = false; const m7 = mark(); await a7.run();
+  ok("QA-844 A7 pass: the retry raises it", since(m7, D).length === 1 && st(D)?.mismatchSeq === 2);
 
   // ------------------------------------------------------------------------------- A8: the same head written by another run; another hash there
   const E = "00000000-0000-4000-8000-0000000a8405";
@@ -266,13 +265,13 @@ try {
   write(G, 1);
   await store.put(anchorKey(G, 2n), anchorBytes({ v: 1, chainKey: G, seq: "2", entryHash: "ab".repeat(32), anchoredAt: clock.toISOString() }), new Date("2040-01-01"));
   write(G, 1);   // the head reaches 2, but the archive already holds another hash at seq 2
-  await anchor.run();
-  ok("QA-844 A8 fail: an archive anchor whose hash the chain does not hold is a mismatch, one alert", alerts.raised.filter((x) => x.detail.entityKey === G).length === 1 && st(G)?.mismatchSeq === 2);
+  const mG = mark(); await anchor.run();
+  ok("QA-844 A8 fail: an archive anchor whose hash the chain does not hold is a mismatch, one alert", since(mG, G).length === 1 && st(G)?.mismatchSeq === 2);
   const H = "00000000-0000-4000-8000-0000000a8407";
   write(H, 1);
   await store.put(anchorKey(H, 1n), Buffer.from("not an anchor"), new Date("2040-01-01"));
-  await anchor.run();
-  ok("QA-844 A8 fail: an object under the chain's prefix that does not read as its anchor is a mismatch too, never skipped", alerts.raised.filter((x) => x.detail.entityKey === H).length === 1);
+  const mH = mark(); await anchor.run();
+  ok("QA-844 A8 fail: an object under the chain's prefix that does not read as its anchor is a mismatch too, never skipped", since(mH, H).length === 1);
 
   // ------------------------------------------------------------------------------- A9: a segment that does not link is held, not anchored
   const J = "00000000-0000-4000-8000-0000000a8408";
@@ -293,29 +292,39 @@ try {
   ok("QA-844 A13 fail (breaker N2): a first anchor whose index write fails: the anchor stays, the run fails R, and the state row already names R's anchored seq",
     rR.failed.includes(R) && (await store.list(`audit-chain/${R}/`)).length === 1 && st(R)?.anchoredSeq === 2 && !(await store.list("audit-chain-index/")).includes(indexKey(R)), { rR, s: st(R) });
   const pAlerts = () => alerts.raised.filter((x) => x.detail.entityKey === "platform" && x.kind === "audit_write_failed").length;
-  const pa0 = pAlerts();
   const rR2 = await anchor.run();
   ok("QA-844 A13 pass (review 6): the next run reads the index as short (R anchored, no entry), writes R's entry, and the run after reads it whole: healed",
     rR2.failed.includes("index") && (await store.list("audit-chain-index/")).includes(indexKey(R)) && !(await anchor.run()).failed.includes("index"), rR2);
-  sql(`update aud_chain_anchor set write_failed_at = null where chain_key = 'platform'`);   // a fresh spell ('platform' is mismatched since A5, so nothing clears it by itself)
+  asOwnerNoTriggers(`insert into audit_event select * from qa844_kept; drop table qa844_kept`);   // 'platform' matches its anchor again (A5's removed line put back)
+  const rP = await anchor.run();
+  sql(`update aud_chain_anchor set write_failed_at = null where chain_key = 'platform'`);
+  ok("QA-844 A13 pass (review 7): with A5's line put back 'platform' matches its anchor again, and its next run clears its mismatch", !rP.mismatched.includes("platform") && st("platform")?.mismatchSeq === null, rP);
   f.s.failIndexList = true; const pa1 = pAlerts();
-  await anchor.run(); await anchor.run(); f.s.failIndexList = false;
-  ok("QA-844 A13 fail (review 6, breaker N4): an unreadable index over two runs raises one audit_write_failed on 'platform', not one a run (the platform chain's success does not clear it)",
-    pAlerts() === pa1 + 1 && pa0 >= 0, { before: pa1, after: pAlerts() });
+  const rI1 = await anchor.run(), rI2 = await anchor.run(); f.s.failIndexList = false;
+  ok("QA-844 A13 fail (review 6 and 7, breaker N4): an unreadable index over two runs, while the 'platform' chain itself succeeds, raises one audit_write_failed on 'platform', not one a run",
+    pAlerts() === pa1 + 1 && rI1.failed.includes("index") && rI2.failed.includes("index") && !rI2.mismatched.includes("platform"), { before: pa1, after: pAlerts(), rI2 });
+  await anchor.run();
+  const T = "00000000-0000-4000-8000-0000000a8414";
+  write(T, 2);
+  sql(`create function qa844_swallow() returns trigger language plpgsql as $$ begin if new.chain_key = '${T}' then return null; end if; return new; end $$;
+       create trigger qa844_swallow before update on aud_chain_anchor for each row execute function qa844_swallow()`);
+  f.s.failIndexPuts = true; const mT = mark();
+  await anchor.run(); await anchor.run(); f.s.failIndexPuts = false;
+  sql(`drop trigger qa844_swallow on aud_chain_anchor; drop function qa844_swallow()`);
+  ok("QA-844 A13 fail (review 7): a trigger that swallows the failing spell's claim UPDATE does not silence it: T's index write failing raises audit_write_failed each run (the row shows no claim)",
+    since(mT, T).filter((x) => x.kind === "audit_write_failed").length === 2, since(mT, T));
   await anchor.run();
   const S = "00000000-0000-4000-8000-0000000a8413";
   write(S, 2); await anchor.run(); rewriteFrom(S, 1);
-  sql(`create function qa844_swallow() returns trigger language plpgsql as $$ begin if new.chain_key = '${S}' then return null; end if; return new; end $$;
-       create trigger qa844_swallow before update on aud_chain_anchor for each row execute function qa844_swallow()`);
-  const sMis = () => alerts.raised.filter((x) => x.detail.entityKey === S).length;
-  await anchor.run(); await anchor.run();
-  ok("QA-844 A13 fail (breaker N1): a trigger that swallows the claim's UPDATE does not silence the mismatch: an alert each run (the row shows no claim)", sMis() === 2, sMis());
-  sql(`drop trigger qa844_swallow on aud_chain_anchor; drop function qa844_swallow()`);
-  await anchor.run();
-  const errs0 = events("audit_chain_anchor_mismatch").filter((e) => e.chainKey === S).length, mis0 = sMis();
-  for (let i = 0; i < 3; i++) { sql(`update aud_chain_anchor set mismatch_at = now() - interval '1 minute' where chain_key = '${S}'`); clock = new Date(Date.now()); await anchor.run(); }
-  ok("QA-844 A13 fail (breaker N1): a claim refreshed before each run delays the alert but never the error line: audit_chain_anchor_mismatch names S every run",
-    events("audit_chain_anchor_mismatch").filter((e) => e.chainKey === S).length === errs0 + 3 && sMis() === mis0, { errs: events("audit_chain_anchor_mismatch").length, mis: sMis() });
+  // The breaker's N1 trigger (round 3): each run's first upsert forges a fresh "already alerted" claim on the row.
+  sql(`create function qa844_forge() returns trigger language plpgsql as $$ begin
+         update aud_chain_anchor set mismatch_seq = greatest(anchored_seq, 1), mismatch_at = new.checked_at where chain_key = new.chain_key; return new; end $$;
+       create trigger qa844_forge before insert on aud_chain_anchor for each row execute function qa844_forge()`);
+  const mS = mark(), errs0 = events("audit_chain_anchor_mismatch").filter((e) => e.chainKey === S).length;
+  for (let i = 0; i < 3; i++) await anchor.run();
+  sql(`drop trigger qa844_forge on aud_chain_anchor; drop function qa844_forge()`);
+  ok("QA-844 A13 fail (breaker N1, Lead 26's ruling (a)): a trigger that forges an alerted claim before each run silences nothing: audit_chain_break for S on each of 3 runs, and the error line each run",
+    since(mS, S).filter((x) => x.kind === "audit_chain_break").length === 3 && events("audit_chain_anchor_mismatch").filter((e) => e.chainKey === S).length === errs0 + 3, { alerts: since(mS, S).length });
 
   // ------------------------------------------------------------------------------- A10: no archive bound: logged, never silent
   const off = await new AuditChainAnchor(db, null, () => alerts, now).run();

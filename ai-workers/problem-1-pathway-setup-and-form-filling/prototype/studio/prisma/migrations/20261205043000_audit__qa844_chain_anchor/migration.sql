@@ -2,9 +2,10 @@
 -- Additive: one new table, aud_chain_anchor, one row per anchored chain (chain_key: a firm id or 'platform'; a Sample
 -- demo chain is never anchored). The anchors themselves are in the write-once archive (AUD-2c's Object Lock bucket),
 -- which the job reads each run; this row only keeps the last anchored seq it saw (where the next listing starts, never
--- trusted for the check), the anchored seq of a mismatch and when it was alerted (one alert, again each day it lasts;
--- cleared when the chain matches again) and when a failing spell of archive steps was alerted (the same, cleared by the
--- next run whose archive steps succeed).
+-- trusted for the check), the anchored seq of the mismatch the last run saw and when (information only: a mismatch is
+-- alerted on every run it lasts, never de-duplicated here; cleared when the chain matches again) and when a failing
+-- spell of archive steps was alerted (one alert, again each day it lasts; cleared by the next run whose archive steps
+-- succeed).
 -- It names a chain and seq numbers only, never a line's content. No existing table, row or function changes.
 -- Our own table: forced row-level security with no policy, no grant for xr_data (the app role cannot read or change
 -- it); the job writes it on its named bypass use (job:platform.audit.chain_anchor,
