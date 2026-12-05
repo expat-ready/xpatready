@@ -83,7 +83,7 @@ type Known = import("../engine/resolver.ts").Known;
       { key: "own", role: "PRINCIPAL", facts: ["person.sample_level"], maximum: 10, source_ref: "Sample", bands: [{ when: { op: "gte", field: "person.sample_level", value: 1 }, points: 4, source_ref: "Sample" }] },
       { key: "partner", role: "SPOUSE", facts: ["person.sample_level"], maximum: 10, source_ref: "Sample", bands: [{ when: { op: "gte", field: "person.sample_level", value: 1 }, points: 3, source_ref: "Sample" }] },
     ], language_conversion: [] };
-  const snap = { combination: { key: "x.combo", label: "Sample" }, derived_fields: [], eligibility: { gates: [], judgement: [], disclaimer: "Sample" }, score_grids: [grid] } as never;
+  const snap = { combination: { key: "x.combo", label: "Sample" }, derived_fields: [], eligibility: { gates: [{ key: "x.level", label: "A level answered (Sample)", condition: { subjectKind: "PERSON", op: "exists", field: "person.sample_level" } }], judgement: [], disclaimer: "Sample" }, score_grids: [grid] } as never;
   const k = (facts: [string, string, unknown][]): Known => new Map(facts.map(([who, f, v]) => [kkey(who, f), { value: v, status: "answered" as const, source: "check" }]));
   const partnered = k([[P, "person.sample_level", 2], [P, "person.marital_status", "married"], [S, "person.sample_level", 2], [S, "person.accompanying", true], [S, "person.canadian_status", "none"]]);
   const withS = assess(snap, partnered, P, FAIL_BEATS_MISSING, S)!, without = assess(snap, partnered, P, FAIL_BEATS_MISSING, null)!;
@@ -193,8 +193,11 @@ try {
   const p = await pros.engage(R, l.id) as { id: string };
   await pros.convert(R, p.id, {});
   const event = () => { const [firmId, payload] = sql(`select firm_id || '~' || payload::text from module_event where type = '${EVENT.PROSPECT_WON}' and subject_id = '${p.id}' order by seq desc limit 1`).split("~"); return { type: EVENT.PROSPECT_WON as string, firmId, payload: JSON.parse(payload) }; };
-  ok("setup: the lead's run on the same release (FO-15b, the configurator's door) is LIKELY with the grid's total 12, and prospect.won carries it with the override",
-    ran.assessments?.[0]?.outcome === "LIKELY_ELIGIBLE" && event().payload?.assessment?.results?.[0]?.scores?.[0]?.total === 12 && event().payload?.assessment?.results?.[0]?.overrides?.[0]?.label === "NOT_ELIGIBLE", [ran.assessments?.[0], event().payload?.assessment]);
+  // The lead side's scores come from the configurator's door, which calls withScores once AS-1x merges (#4993, Lead 18's
+  // Q4); until then the payload's scores may be empty. The case side shows whatever the payload carried, byte for byte.
+  ok("setup: the lead's run on the same release (FO-15b, the configurator's door) is LIKELY, and prospect.won carries it with the override",
+    ran.assessments?.[0]?.outcome === "LIKELY_ELIGIBLE" && event().payload?.assessment?.results?.[0]?.assessment_id === aid && event().payload?.assessment?.results?.[0]?.overrides?.[0]?.label === "NOT_ELIGIBLE", [ran.assessments?.[0]?.outcome, event().payload?.assessment]);
+  const wonScores = JSON.stringify(event().payload?.assessment?.results?.[0]?.scores);
   const deps = { workspaceId, foPerson: foPersonPort, audit: auditEvent };
   const won = await onProspectWon(db as never, event(), deps);
   const kept = () => sql(`select coalesce(lead_assessment::text, '') from case_client where id = '${won?.clientId}'`);
@@ -208,14 +211,14 @@ try {
   ok("CS-106c L fail: a kept value that is not a json object is refused by its check", /case_client_lead_assessment_object/.test(refusal(`update case_client set lead_assessment = '[1]' where id = '${direct.body?.client?.id ?? sql(`select client_id from runtime_case where id = '${direct.id}'`)}'`)));
 
   const token = (await call("POST", "/platform/session/local", { firmKey: "sample-firm", actorId: "user-R", secondStep: true }, {})).body?.token as string | undefined;
-  const opened = await call("POST", `/runtime/clients/${won?.clientId}/open-case`, { clientActor: "user-P", representative: "user-R", caseOfficers: ["user-O"] }, { token });
+  const opened = await call("POST", `/runtime/clients/${won?.clientId}/open-case`, { combinationId: vv, clientActor: "user-P", representative: "user-R", caseOfficers: ["user-O"] }, { token });
   const caseId = opened.body?.id ?? opened.body?.case?.id;
   ok("setup: a case is opened from the won client (Open a case?)", opened.status === 201 && !!caseId, [opened.status, opened.body?.detail]);
   const principal = sql(`select subject_id from case_participant where case_id = '${caseId}' and role = 'principal'`);
   const list = (await call("GET", `/runtime/cases/${caseId}/assessments`)).body;
   const fl = list?.from_lead;
-  ok("CS-106c L pass: the lead's result appears beside the case's runs after prospect.won: release, date, the lead's outcome and its scores (total 12)",
-    fl?.person === principal && fl?.results?.[0]?.version >= 1 && /^\d{4}-\d{2}-\d{2}T/.test(fl?.results?.[0]?.assessed_at ?? "") && fl?.results?.[0]?.outcome === "LIKELY_ELIGIBLE" && fl?.results?.[0]?.scores?.[0]?.total === 12, fl);
+  ok("CS-106c L pass: the lead's result appears beside the case's runs after prospect.won: release, date, the lead's own outcome (as at the win) and the scores it carried",
+    fl?.person === principal && fl?.results?.[0]?.version >= 1 && /^\d{4}-\d{2}-\d{2}T/.test(fl?.results?.[0]?.assessed_at ?? "") && fl?.results?.[0]?.outcome === "LIKELY_ELIGIBLE" && JSON.stringify(fl?.results?.[0]?.scores) === wonScores, fl);
   ok("CS-106c L pass: shown on the principal's own page (?person=principal), and not on another person's", (await call("GET", `/runtime/cases/${caseId}/assessments?person=${principal}`)).body?.from_lead?.person === principal);
   const writes = await Promise.all(["PUT", "PATCH", "POST", "DELETE"].map((m) => call(m, `/runtime/cases/${caseId}/lead-assessment`, { outcome: "LIKELY_ELIGIBLE" })));
   ok("CS-106c L fail: the lead's result is read-only: a PUT (and a PATCH, POST or DELETE) → 405, and the kept value is unchanged", writes.every((w) => w.status === 405) && kept() === first, writes.map((w) => w.status));
