@@ -2,7 +2,7 @@
 
 current_lead: local_a090f61b-f85a-4a20-bd7f-28d0e56f9bce Lead 25 · 5 Dec 09:08 IST (took over from Lead 24, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-05 09:08 IST: Lead 24 → Lead 25 hand-over (P-446).
+updated: 2026-12-05 09:42 IST: Lead 24 → Lead 25 hand-over (P-446).
 
 
 ## Earlier hand-overs
