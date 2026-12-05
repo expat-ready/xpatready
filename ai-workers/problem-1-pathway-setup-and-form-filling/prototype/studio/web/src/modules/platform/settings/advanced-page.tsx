@@ -9,7 +9,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Notice } from "@/components/ui/controls";
 import { useToast } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { PlatformFrame } from "../frame";
+import { Link } from "react-router-dom";
+import { PlatformFrame, usePlatformStaff } from "../frame";
 import { staffApi, StaffApiError, useStaffToken } from "../session";
 
 type Switch = { name: string; label: string; on: boolean; words: string; canChange: boolean };
@@ -39,7 +40,7 @@ function SwitchRow({ s, busy, onFlip, problem }: { s: Switch; busy: boolean; onF
 }
 
 function AdvancedBody() {
-  const token = useStaffToken(), qc = useQueryClient(), toast = useToast();
+  const token = useStaffToken(), qc = useQueryClient(), toast = useToast(), me = usePlatformStaff();
   const q = useQuery({ queryKey: KEY(token), enabled: !!token, retry: false, queryFn: () => staffApi<{ switches: Switch[] }>("/platform/firm-switches") });
   const [busy, setBusy] = React.useState<string | null>(null);
   const [problem, setProblem] = React.useState<{ name: string; text: string } | null>(null);
@@ -69,6 +70,7 @@ function AdvancedBody() {
       {q.data.switches.map((s) => <SwitchRow key={s.name} s={s} busy={busy === s.name} onFlip={(x) => void flip(x)} problem={problem?.name === s.name ? problem.text : null} />)}
     </ul>
     <p className="text-sm text-text-muted" data-firm-switches-note>A change takes effect at once and applies only to deadlines missed after it: marks already made stay in each case's history. Every change is recorded in the Activity log with who made it.</p>
+    {me?.keys.includes("agent/template:configure") ? <p className="text-sm" data-advanced-timings><Link to="/platform/advanced/timings" className="text-text-link underline underline-offset-4">Timings</Link>: when each automatic message goes.</p> : null}
   </>);
 }
 

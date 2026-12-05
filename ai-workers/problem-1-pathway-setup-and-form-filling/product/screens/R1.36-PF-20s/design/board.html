@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>PF-20s board: Automatic messages and Timings</title>
+<style>
+body{font:14px/1.45 system-ui,sans-serif;background:#f4f5f7;color:#1d2433;margin:0;padding:24px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:15px;margin:0;padding:12px 20px;border-bottom:1px solid #e3e6eb}
+.muted{color:#5b6475}.card{background:#fff;border:1px solid #e3e6eb;border-radius:10px;margin:16px 0;max-width:980px}
+.row{display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between;padding:16px 20px;border-top:1px solid #eef0f3}
+.row:first-of-type{border-top:0}.row h3{font-size:15px;margin:0}.seg{display:inline-flex;border:1px solid #c5cbd5;border-radius:8px;overflow:hidden;height:36px}
+.seg span{padding:8px 12px;border-left:1px solid #c5cbd5}.seg span:first-child{border-left:0}.seg .on{background:#1d4ed8;color:#fff}
+.seg .dis{color:#9aa1ad;background:#f4f5f7}a{color:#1d4ed8}.note{font-size:12px}
+.dialog{border:1px solid #c5cbd5;border-radius:10px;background:#fff;padding:20px;max-width:420px;box-shadow:0 8px 24px #0002}
+.btn{display:inline-block;padding:8px 14px;border-radius:8px;border:1px solid #c5cbd5}.btn.primary{background:#b91c1c;color:#fff;border-color:#b91c1c}
+label{display:block;margin:8px 0 2px}input,select{height:32px;padding:0 8px;border:1px solid #c5cbd5;border-radius:6px}
+</style></head><body>
+<p class="muted">Board 1 · Settings › Automatic messages (1440 px; at 375 px the three options stack under the text)</p>
+<h1>Automatic messages</h1><p class="muted">Messages your firm sends by itself. Choose for each one whether it is sent.</p>
+<section class="card"><h2>Leads and prospects</h2>
+ <div class="row"><div><h3>New lead: thanks email</h3><p class="muted">When a lead arrives by the web form, the lead gets the firm's thanks email at once (a receipt, never an offer).</p>
+  <p>Sent at once. <a href="#">Change timings</a></p><p class="muted note">0 people in it now</p></div>
+  <div><div class="seg" role="radiogroup"><span class="on">Send automatically</span><span class="dis">Ask me first</span><span>Off</span></div>
+  <p class="muted note">Approving waiting messages comes next. Until then, choose Send automatically or Off.</p></div></div>
+ <div class="row"><div><h3>No-show recovery</h3><p class="muted">When the host marks a consultation No-show, the person is offered a new time, then reminded two days later.</p>
+  <p>Sent 1 hour after the start, then 2 days after the start. <a href="#">Change timings</a></p><p class="muted note">2 people in it now</p></div>
+  <div class="seg"><span>Send automatically</span><span class="dis">Ask me first</span><span class="on">Off</span></div></div>
+ <div class="row"><div><h3>Going-cold follow-up</h3><p class="muted">When an open lead or active prospect shows Going cold, the person gets a check-in, then one more a week later.</p>
+  <p>Sent at once, then 3 days and 7 days after the start. <a href="#">Change timings</a></p><p class="muted note">Set per message</p></div>
+  <div class="seg"><span>Send automatically</span><span class="dis">Ask me first</span><span>Off</span></div></div>
+</section>
+<p class="muted">Board 2 · Off with people in it (Cancel has focus; Switch off right-most)</p>
+<div class="dialog" role="dialog"><h3 style="margin-top:0">Switch off Post-consult follow-up?</h3><p>2 people are in it now. Their waiting messages will not be sent.</p>
+<p style="text-align:right"><span class="btn">Cancel</span> <span class="btn primary">Switch off</span></p></div>
+<p class="muted">Board 3 · Settings › Advanced › Timings</p>
+<h1>Timings</h1><p class="muted">When each automatic message goes. Booking reminders and limits are set in <a href="#">Bookings › Settings › Timings</a>.</p>
+<section class="card"><h2>No-show recovery</h2><div style="padding:12px 20px">
+ <label for="a">Message 1: after the start</label><input id="a" value="1" size="4"> <select><option>hours</option></select>
+ <label for="b">Message 2: after the start</label><input id="b" value="2" size="4"> <select><option>days</option></select>
+ <p><span class="btn" style="background:#1d4ed8;color:#fff">Save</span></p></div></section>
+</body></html>
