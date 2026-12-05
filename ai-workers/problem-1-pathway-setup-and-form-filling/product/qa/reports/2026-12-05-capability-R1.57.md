@@ -28,7 +28,7 @@ Clauses 2 and 3 are proven by the app's own booking and decline code. The rail o
 ## Also passed (both runs)
 W1 fail (case officer 403) · W2 full amount only (a part amount gets 422) · W2 a trust request gets no pay link (404) · W3 the no-login door creates nothing · W3 the pay page has one "Pay … by card" button and no amount field · W7 firm B with no account gets offline details, no card · W8 another firm's staff get 404; a settled link gets the same not-found as an unknown one · W1 Getting paid › Card payments words (FO-7s2 part 1) · W2 Copy pay link by screen.
 
-Screenshots (1440 px): `2026-12-05-capability-R1.57/` w1-card-payments, w2-invoice-pay-link, w3-pay-page, w9-money-payments.
+Screenshots (1440 px): taken in the qa copy only (qa PNGs are git-ignored); j_57 writes the same four (w1, w2, w3, w9) to `product/screens/J-57/screenshots/` on every run.
 
 ## Not tested in this round
 Stripe test mode itself (no key here; it is #5086's job). Headless 400/1024 px, 200% zoom and axe on the pay page: FO-7s2 part 2's own check covers 375 px, keyboard and axe (merged #5084; not rerun here). c8 coverage and the full suites: not rerun. This was a single-capability re-score, and suites run on main's CI.

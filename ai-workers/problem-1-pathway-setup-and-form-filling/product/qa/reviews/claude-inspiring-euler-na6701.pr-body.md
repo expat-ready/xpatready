@@ -9,7 +9,7 @@ qa: capability R1.57 — Partial on 25531258a: only part 5 (test-mode proof, R1.
 - FO-7s2 the client's public pay page: on main (#5084).
 - Clauses: 2 (operating, never trust) and 3 (failed card unpaid with its reason) confirmed. Clause 1 (test mode) is not, pending #5086.
 
-Bugs: none new. Records only: CAPABILITIES R1.57, clauses.tsv, report `qa/reports/2026-12-05-capability-R1.57.md` and its four screenshots.
+Bugs: none new. Records only: CAPABILITIES R1.57, clauses.tsv, report `qa/reports/2026-12-05-capability-R1.57.md`.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
