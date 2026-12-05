@@ -57,3 +57,52 @@ The builder says the guarded tests fail on main with CI's exact words and pass w
 Reviewer: Approve 55e031c981ad4a6b904cc1e382271376d3bc7626
 
 **Verdict: Approve**
+
+---
+
+# Round 2 (diff only)
+
+Head `b3772c468da1dc58a149d397935afb431409c678`. I read only `git diff 55e031c98 b3772c468 -- …/prototype/studio` (2 files: `web/src/runtime/readiness.tsx`, `tests/check_c76_ready_browser.ts`), with the code around it as context. I started no isolated copies (the builder's 10-run batch holds all 4 slots). Live AI off, US$0.
+
+**0 Important, 2 Nit, 0 Pre-existing**
+
+Round 1 raised no Important, so none had to be fixed. This push answers the c76 failures in the builder's 10-run proof (8/10). Not a risky PR (REVIEW.md §5). It is a fix PR, and it fixes the root cause (see below).
+
+## What I checked
+
+### The diagnosis (plausible, and the evidence fits it)
+* Before, `OpenLine.pass` awaited `invalidateQueries` and then called `onPassed`, which queued `focusLater(heading)`, a `requestAnimationFrame` (`readiness.tsx:60`). As round 1 showed, the query resolves before React draws (notifyManager uses `setTimeout(0)`), so that frame was queued before the draw. Under CPU load frames come late. The test can see the old line detached, press the next "Pass with a reason…" and have focus in the new textarea (OpenLine's `[passing]` effect, `:237`) before that frame runs. The frame then moves focus to the `h3`, and `keyboard.type` types into a heading that takes no text.
+* The evidence fits: a POST `…/warnings/:code/pass` with status 400 means an empty reason (`api/src/readiness.ts:134`). OpenLine shows the field error and the line stays open, which is what the log shows. The other possible cause of the same symptom, typing before the focus reached the field, is covered by the new test wait. So both are handled.
+
+### The fix: `readiness.tsx:135-140, 195` (correct)
+* **Hook order:** the `useRef` and `useLayoutEffect` sit at `:135-139`, before the early `if (!r) return` at `:150`, so every render calls the same hooks. When `r` is undefined, `drawn` is `[]`, a pending key is cleared, and `heading.current` is null (the early branch's `h3` has no ref), so `?.focus()` does nothing. Before, the old rAF also focused nothing in that case, so nothing is lost.
+* **Both orders work.** If the draw already removed the line, `drawn` no longer holds the key and `passed` focuses at once (`:140`). If the cache is ahead of the draw, `passedKey` is set and the layout effect of the commit that removes the line focuses the heading (`:138`). A layout effect runs inside that commit, before paint and before any later input task. So `drawn` always matches the DOM, and there is none of the "committed, passive effect not yet run" gap round 1 had to reason about for c92. Keeping `drawn` in an effect, not in the render, is right too: a render React throws away (concurrent mode) never updates it.
+* **A line that never leaves after a 200:** in practice this cannot happen. A 200 means the keys are stored (`api/src/readiness.ts:146-151`), and the next read leaves them out of `warns`. If the refetch fails, `q.isError` swaps the whole list for the error notice (`:99`), so `FilingReadiness` unmounts and its refs go with it. On Retry it mounts fresh with `passedKey = null`, so no stale flag survives. (`refetchOnWindowFocus` is off, `lib/api.ts:52`.)
+* **A passed key that comes back:** the flag is cleared on the first draw without the key, so a later return of the same key does nothing.
+* **Refusal path:** a non-field error calls `onRefused` and never `passed`, so `passedKey` is not touched. A field error (400 on reason) does not call `passed` either.
+* **The other `focusLater(heading)` calls** (refused `:129`, ready `:146`, review `:173`) all aim at the same heading. Where one meets a pending `passedKey`, the heading is focused twice, which does no harm. The new code does not change them (see Questions).
+* **Stale closure:** `onPassed` is captured when the line was drawn, but `passed` reads only refs and `setRefusal`. Safe. If the filing itself leaves the list, `heading.current` is null and React 18 ignores a set-state on an unmounted component.
+* **Cost of `useLayoutEffect` on every commit:** it runs only when `FilingReadiness` commits (data refresh, refusal, marking). Typing a reason re-renders only `OpenLine`, whose state is local. The work is a map over a handful of lines, with no DOM reads, so it forces no layout. The app is a Vite SPA, so there is no SSR warning. StrictMode's double mount is harmless because the flag is null at mount.
+* **WCAG 2.4.3 (focus order):** better than before. Focus moves at the draw that removes the line, never a frame later.
+
+### The test wait: `check_c76_ready_browser.ts:152-154` (hides nothing)
+* It waits until the textarea is `document.activeElement` (rAF poll, 10 s) and logs a `WAIT` line on timeout (LR-151, a wait that runs out says so). The `ok(...)` lines after the loop (`:160-166`) still assert every pass, its stored reason and what the screen shows. A lost reason still fails the run.
+* It does not mask the old bug: focus *did* reach the textarea before the old rAF took it away, so on the old code this wait would pass and the run would still fail.
+
+## Findings
+
+1. **Nit: a tiny window remains for a very fast click** (bug class: focus moved without checking it was lost). `readiness.tsx:138`. `passed()` runs in the microtask after the cache update, and the commit comes one `setTimeout(0)` task later. An input event handled in between (a click on another line's "Pass with a reason…" while line A's form still shows busy) could open B's textarea, and the commit removing A would then focus the heading. A person cannot hit this, and the test cannot either, because it waits for A to be detached, which happens only after the layout effect. Fix (optional, and it would also cover any future stale flag): move focus only if it was lost, for example `const a = document.activeElement; if (!a || a === document.body || !a.isConnected) heading.current?.focus();` in both places.
+2. **Nit: no test makes the race happen every time** (bug class: proof by repeat runs only). Round 1's c92 and pf19b3 fixes came with a guard that forces the race on main. This fix rests on the 10-run batch, and on main it failed in 2 of 10 runs. Fix (optional): in c76, on that page only, delay `requestAnimationFrame` (for example wrap it in a 150 ms `setTimeout`). The old code would then lose the reason every time, and the new code would not be affected, because its layout effect uses no frame. Note that the test's own wait also polls by rAF, so it only gets slower.
+
+## Questions (left-out work, P-582)
+* The same pattern, a `focusLater(heading)` rAF queued after `await refresh()` and before the draw, is still used by `refused` (`:129`), `ready` (`:146`) and the review's `onDone` (`:173`). After a 409 the lines stay open, so a fast keyboard user who opens "Pass with a reason…" within that frame could lose focus the same way. It is untouched code (REVIEW.md §6: not raised as a finding). The Lead may want an X-row to move these to the same layout-effect hand-off, or to a shared `useFocusAfterDraw` helper used by c92's `out-of-date.tsx` as well.
+
+## Journey test
+As in round 1: this is a diff-only round on focus timing, the caller forbade starting copies, and the builder's ports are busy with the 10-run batch. I ran no journey test, so this round adds no journey score. Keyboard focus was checked by reading the code (above).
+
+## Proof not re-run by me
+The 10-run batch at `b3772c468` (c76, c92, pf19b3, each 10/10) is the builder's to attach to the PR. My Approve covers the code. It assumes that batch comes back green. If c76 fails again, its log decides whether to reopen this.
+
+Reviewer: Approve b3772c468da1dc58a149d397935afb431409c678
+
+**Verdict: Approve**
