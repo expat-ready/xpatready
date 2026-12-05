@@ -56,3 +56,41 @@ A real screen reader; an intended user's unaided walk (D17/D20 stay with the fou
 **Verdict: Block** (REVIEW.md: Changes) — fix I1 with its test, then round 2 on the diff only.
 
 Reviewer: Changes badaa7dd0f95a805922bc971647e1a0d1768e054
+
+## Round 2 (diff only, P-277): commit `be96116d383f8c2d0133b745c85e8e04d0342102`
+
+Reviewer: independent context, 5 Dec. Read only `git diff badaa7dd0f..be96116d38 -- …/prototype` (commits `244b911c19`, `be96116d38`; 4 files).
+Copy: `isolated.sh rev2_as2cs 4575` (PLATFORM_IDENTITY=local, live AI off, US$0), stopped after use (database and files removed). Never :4400.
+`check_as2cs_share_browser.ts 4575 xr_studio_rev2_as2cs`: **45/45** (log `/tmp/claude-0/s/968491552314/scratchpad/rev2-check.log`).
+
+**Summary: 0 Important, 1 Nit, 0 Pre-existing.**
+
+### Earlier findings
+| Finding | State | Evidence |
+|---|---|---|
+| Round 1 I1 (preview not the stored copy) = breaker M3 | **Fixed, root cause** | `share.ts:159-160,200`: the footer line now follows the firm setting, not `forShare`; setting off → both print "not reviewed (the firm's setting allows sharing before review)"; setting on → only the preview can be unreviewed (Share refused, REVIEW_FIRST). Test `check…:219-225` compares the preview's PDF text with the stored file's text; fails on the old code (builder's log). Passes here. |
+| Round 1 Nit 2 (B1 cross-firm / hidden-lead steps) | Left, reason accepted | Breaker verified by hand: 404 on all routes (break-report "What held"). Still a test gap for the next touch of the file. |
+| Round 1 Nit 3 (two filled buttons, BIC-11) | Fixed | `assessment-panel.tsx:130` `variant="outline"`. |
+| Breaker M1 (Share before or without a loaded preview) | **Fixed, root cause** | `share-dialog.tsx:77` `blocked = held \|\| gone \|\| !preview.isSuccess` on both the button and `doShare`; a new basis after Mark reviewed gives a new query key, so Share waits for the re-read preview (S2 waits for it, `check…:142-143`). Fail test `check…:232-236` (500 preview → disabled, forced click stores 0); Try again → enabled. |
+| Breaker M2 (dialog closes silently when its run stops being current) | **Fixed, root cause** | `assessment-panel.tsx:83-85` keeps the run as opened in `sheet` and passes `gone` when it leaves `current` or is erased; the dialog stays, says "This run is no longer the current one.", holds Share. Test `check…:239-247`. Erased case shares the same path (`live.erased`); not tested separately, the server's ERASED refusal remains behind it. |
+| Breaker m4 (setting changed mid-dialog) | Fixed | `share-dialog.tsx:70-73` reloads standing and history on any refusal, so `held` and the body words follow the server. No test (Minor; acceptable). |
+| Breaker m6 (focus after Mark reviewed) | Fixed | effect on `reviewed` (`share-dialog.tsx:41`) focuses the new line once it is drawn; `role="status"`. Keyboard steps at 1024/1440 still pass. |
+| Breaker m7 (long name clipped) | Fixed | description wrapped in `[overflow-wrap:anywhere]` (`share-dialog.tsx:84`). Not re-probed with the 120-letter name. |
+| Breaker m8 / round 1 M4 question (PDF frame at 375 px) | Fixed | iframe `hidden … sm:block` (`share-dialog.tsx:110`); check asserts not drawn at 375, drawn at 1024 and 1440. |
+| Breaker m3, m9, m10 | Left, reasons for the tech lead | m3 lost-prospect line (challenge m3); m9 server-side repeat-share guard and the override race after the re-read (already a round 1 question); m10 merged-away id answering is `Assessments.person`'s behaviour (FO-15b). None is in this diff. |
+
+### New finding (inside the diff)
+1. **Nit: two notices that disagree in the "no longer current" state** (bug class: contradictory state message). When the run leaves `current`,
+   Share's re-read finds no fresh run and sets `moved` (`share-dialog.tsx:60,64`), then the history reload sets `gone`: both notices show, the new
+   "Close this and choose Share with client on the current card" (l.89) and the old "Read the new preview below, then choose Share again" (l.90),
+   while Share is held. The test counts only the first notice (`check…:243`). Fix: render the `moved` notice only when `!gone`, and add that to the M2 step.
+
+### Journey score (reviewer role, diff only)
+Round 1's 8/10 moves to **9/10**: Correct data ½ → 1 (I1 fixed and proved). Plain words (template, Pre-existing 4) and Speed (not timed) stay ½.
+
+### Questions for the tech lead (left-out work, unchanged)
+M5 (AG-3-38 vs sharing after Engage), M6 (routes outside the Touch list; challenge "Agreement" still empty), m3, m9, m10, and round 1 Nit 2's two test steps.
+
+**Verdict: Approve** — no open Important.
+
+Reviewer: Approve be96116d383f8c2d0133b745c85e8e04d0342102

@@ -21,9 +21,9 @@ The share itself is unchanged in behaviour (its body moved into `make()` and `st
 **Plan:** concept → challenge → routes → dialog, documents list → browser check → mutation → reviewer and breaker → fixes.
 
 **Checks** (isolated copies, never :4400; live AI off; US$0):
-* `tests/check_as2cs_share_browser.ts`: **37/37, exit 0**, twice, each on a fresh isolated copy (`isolated.sh screens_as2cs 4563 start`, then `run-suites.sh --only check_as2cs_share_browser.ts`, its own fresh copy). The first run was 36/37: the test's sign-in script threw inside the blob: PDF pages (test only).
+* `tests/check_as2cs_share_browser.ts`: **45/45, exit 0** on the approved head be96116d38, twice, each on a fresh isolated copy (`isolated.sh screens_as2cs 4563 start`, then `run-suites.sh --only`, its own fresh copy); the round-2 reviewer's own copy 45/45 too. Round 1's head badaa7dd0f: 37/37 twice (the first run 36/37: the test's sign-in script threw inside the blob: PDF pages, test only).
 * **j_107 W5 by screen**: the check's S3 walks W5 for the Ontario stream's two profiles by clicks (engage, review in the dialog, preview, Share, Open): the copy names the verdict ("Likely eligible", "Not eligible" with its failed rule "Not met"), the reviewer, each rule's official page and the disclaimer; nothing sent. `j_107` (isolated j107 :4477): **23/23, exit 0**.
-* Related suites, `run-suites.sh --only`: `check_as2c_client_copy` 39/39, `check_fo15b_assessment_api` 40/40 (exit 0); `check_fo15s_assessment_browser` 56/56 run directly on a fresh copy (its usage line has `--tsconfig`, which run-suites cannot read: Question 3).
+* Related suites, `run-suites.sh --only` on be96116d38: `check_as2c_client_copy` 39/39, `check_fo15b_assessment_api` 40/40 (exit 0); `check_fo15s_assessment_browser` 56/56 run directly on a fresh copy (its usage line has `--tsconfig`, which run-suites cannot read: Question 3).
 * `typecheck.mjs`: PASS (no new errors, 15 known). eslint on the changed files: clean. `graph.mjs --check`: exit 0. `count-any.mjs`: 413 → 413.
 
 **Done when** (the row's lines, each a pass and a fail in `check_as2cs_share_browser.ts`):
@@ -33,9 +33,10 @@ The share itself is unchanged in behaviour (its body moved into `make()` and `st
 * On a neutral lead no button and the line: S1 fail | pass after Engage.
 * A role without the share key sees no button: S5 fail (Case Officer: no button, no line, no preview request) | pass (the Owner's button, S1).
 * Routes: S7 another person's copy under this person's path 404, a neutral lead's preview 409 ENGAGE_FIRST, a Case Officer's preview 403 | the person's own file is the PDF.
-* Keyboard-only, axe-core, 375/1024/1440: keyboard walks at 1024 and 1440 (Enter opens, Tab to Mark reviewed, Tab to Share, focus back to the card's button); axe-core (WCAG 2.2 AA) clean on every state; no sideways scroll on the page or in the dialog at 375, 1024, 1440.
+* Breaker M1: a preview answering 500 holds Share (disabled, a forced click stores nothing) | Try again loads it and Share is enabled. Breaker M2: a newer run while the dialog is open → it stays open, "This run is no longer the current one.", Share held | the current card's button opens on the newer run. Review I1: with the setting off, the preview's text is the stored copy's text.
+* Keyboard-only, axe-core, 375/1024/1440: keyboard walks at 1024 and 1440 (Enter opens, Tab to Mark reviewed, Tab to Share, focus back to the card's button); axe-core (WCAG 2.2 AA) clean on every state; no sideways scroll on the page or in the dialog at 375, 1024, 1440; no PDF frame below 640 px (the link instead).
 
-Mutation: the engage rule taken out of `make()` in `assessment/share.ts` -> check_as2cs_share_browser fails S7 (a neutral lead's preview answers 200: 36 passed, 1 failed, exit 1); restored -> 37/37.
+Mutation: the engage rule taken out of `make()` in `assessment/share.ts` -> check_as2cs_share_browser fails S7 (a neutral lead's preview answers 200: 36 passed, 1 failed, exit 1); restored -> 37/37. Also the round-1 code (badaa7dd0f's share.ts, share-dialog.tsx, assessment-panel.tsx) under the new check fails review I1 and breaker M1 (exit 1); M2's step was not reached there (the old dialog had closed after M1's forced share).
 
 Completes: R1.107
 
@@ -68,10 +69,14 @@ What could break: the Assessment panel does one more read per person (`GET share
 1. AG-3-38 says the indicative result "SHALL NOT be shown to a lead or prospect"; AS-2c (merged) allows a copy after Engage, i.e. to a prospect (challenge M5). Recommend: put it to the founder; the rule lives only in the server's `can_share`, so the answer changes one function.
 2. Record the three routes outside the Touch list (challenge M6), or say if you want them split into their own row.
 3. FO-15s's check (#5263) has `tsx --tsconfig …` in its usage line, which `run-suites.sh` refuses ("its usage line names isolated.sh but not as …"), so CI may not run it. Recommend: the FO-15s lane drops `--tsconfig` (this PR's check runs fine without it).
-4. A lost prospect's lead shows "Engage the lead to share an assessment" (challenge m3); recommend a follow-up for its own line.
+4. A lost prospect's lead shows "Engage the lead to share an assessment" (challenge m3, breaker m5); recommend a follow-up for its own line.
+5. Server-side follow-ups from the breaker (m9, m10), recommend one row: the share route has no repeat guard (3 concurrent POSTs store 3 copies) and an override landing between the dialog's re-read and the POST is stored unseen (an expected-basis field on the share closes both); a merged-away person's id still answers the reads and the share (FO-15b's `Assessments.person`).
+6. Test follow-ups: the other-firm and hidden-lead cases of challenge B1 as checks (the breaker verified both by hand: 404); round 2's Nit (the "changed since the preview" and "no longer current" notices can show together).
 
 **Review rounds**
 * Challenge (concept): Build after these changes. B1 met by design (every route through `Assessments.person`; tested in S7); M1 fixed (preview audited); M2 fixed (the run is read again before Share; S4); M3 fixed (bytes with the token, object URLs); M4 fixed (Word: a link, no frame); m1 (note), m2 (one click), m6 (loading, error, Try again), m8 (button variants) fixed; M5, M6, m3 are Questions 1, 2, 4; m4 answered in the list's wording; m7 met (Mark reviewed is offered whenever the run is unreviewed and the reader may review).
+* Round 1 on badaa7dd0f: reviewer **Changes** (1 Important: with the setting off the preview's footer differed from the stored copy; 2 Nit; 1 Pre-existing in AS-2c's template wording), journey score 8/10 (`review.md`, `journey-test-reviewer-2026-12-05.md`). Breaker: 0 Blocker, 3 Major (M1 Share before a loaded preview, M2 silent close when the run stops being current, M3 = I1), 7 Minor (`break-report.md`). Fixed in 244b911c19 (I1, outline button) and be96116d38 (M1, M2, m4, m6, m7, m8), each Major with a fail test; m3, m9, m10 and Nit 2 are Questions 4-6.
+* Round 2 on be96116d38 (diff only): reviewer **Approve**, 0 Important, 1 Nit (two notices together, left for a follow-up so the approved code head does not change), journey score 9/10. Commits after be96116d38 are records only (this file, the comments file, `review.md`).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
