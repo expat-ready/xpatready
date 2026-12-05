@@ -1,10 +1,13 @@
-Stage: DESIGN (concept and challenge, records only). No app code yet.
+Stage: CHECK (built; reviewer and breaker round 1 on 0a879b8c5).
 
-**What and why.** Item R1.36 ("Simple automation, message many with consent"), backlog row PF-20s (the Automatic messages page and Advanced → Timings). qa (3 Dec) found R1.36 is engine only: nothing a person can reach. PF-20 (#3646, #4641), FO-12b/c (#4964) and PF-19s (#3179, the Templates screens) are on main, so this row can start. Per the brief (Lead 26, 5 Dec) and P-223 (4) there is no board: this draft PR carries the concept and an independent challenge for the tech lead to approve before the build.
+**What and why.** Item R1.36 ("Simple automation, message many with consent"), backlog row PF-20s part 1 (the Automatic messages page and Advanced → Timings). qa (3 Dec) found R1.36 engine only: nothing a person could reach. PF-20 (#3646, #4641), FO-12b/c (#4964) and PF-19s (#3179) are on main. The concept and an independent challenge were approved by Lead 26 on this PR at 3c99ec0a9d (P-223 (4)): Ask me first shown but not selectable; the row split into PF-20 part 2 (runtime: list, approve, skip held messages) and PF-20s part 2 (Ask me first live, Approvals waiting, going-cold and Message many timings); three wiring edits allowed.
 
-**Files in this stage:** `product/screens/R1.36-PF-20s/concept.md`, `design/board.html`, `challenge.md`.
+**What changes** (web only; no server, schema or contract change: FO-12b's routes as they are)
+* New `web/src/modules/platform/automation/`: `contract.ts` (shapes; the row's choice derived from the stored state; the timing sentence; wait drafts and their checks), `automatic-messages-page.tsx` (My account › Automatic messages), `timings-page.tsx` (Advanced › Timings).
+* One line each: `platform/routes.tsx` (two routes), `platform/account-sections.ts` (menu entry, `agent/template:configure`), `platform/settings/advanced-page.tsx` (a Timings link for holders of that key).
+* `tests/check_pf20s_automatic_messages_browser.ts` (J1–J6); `web/src/MODULE.rows/PF-20s.md`; `qa/built/PF-20s.md`; `screens/R1.36-PF-20s/` (concept, board, challenge, build notes).
 
-**Plan** (after approval): `web/src/modules/platform/automation/` (contract, Automatic messages page, Timings page) on FO-12b's existing routes; three one-line wiring edits (routes, menu, a link on Advanced: concept §2, Question 3); `tests/check_pf20s_automatic_messages_browser.ts` J1–J6; walk at 1440; reviewer (Opus) and breaker; at most two rounds.
+**Plan** (as built): concept → challenge → Lead's approval → contract → the two pages → wiring → browser check → mutations → reviewer (Opus) and breaker → fixes with fail tests → second fresh-copy run → gate lines staged.
 
 **Done when**
 * the concept's journeys (J1–J6) pass keyboard-only, with axe-core clean at 375/1024/1440 (`tests/check_pf20s_automatic_messages_browser.ts`);
@@ -15,19 +18,22 @@ Stop after 3 tries on the same test, then ask the tech lead.
 
 Duplicate check: searched BACKLOG.md and history/BACKLOG-done-*.md, open and closed PRs (`PF-20s`), remote branches (`pf20`, `automat`), `web/src/modules/platform/` on main 089c78936; none (only the backlog row; PF-19s is done, #3179).
 
-Docs read: none (no new library API; concept stage)
+Docs read: none (no new library API: React, React Router, TanStack Query and the team's Dialog as already used in the Advanced and Templates pages)
 
-Mutation: none yet (concept stage; the build adds them)
+Mutation: the Off dialog skipped (`if (r.running > 0 && r.on)` → `if (false)`) -> check_pf20s_automatic_messages_browser stops at J2 "the dialog first" (22 passed, exit 1)
+Mutation: the wait-order check removed in `waitProblems` -> check_pf20s_automatic_messages_browser stops at J4 "30 minutes for message 2 … refused" (33 passed, exit 1)
+Mutation: Send automatically no longer sets steps AUTO (`filter((x) => x.mode !== "AUTO")` → `filter(() => false)`) -> check_pf20s_automatic_messages_browser stops at J3 fail-path "sets that step AUTO" (15 passed, exit 1)
 
-Explainer: none (concept stage)
+Explainer: none (a settings screen; the page's own lines explain each choice)
 
-**Questions** (for the tech lead; recommendation first; full text in concept §7)
-1. "Ask me first" and "approvals waiting" have no backend (PF-20 part 2 not built). Recommend: ship Send automatically and Off live, Ask me first shown but not selectable; new rows PF-20 part 2 (runtime: list, approve, skip) and PF-20s part 2.
-2. Going cold and Message many's limit have no settings route. Recommend: a small runtime row; PF-20s part 2 adds them to Timings.
-3. Three one-line wiring edits outside the row's folder. Recommend: allowed.
+**Checks** (each exit 0 unless said; on isolated copy :4671, live AI off; `run-suites.sh --changed` chose 349 suites because `account-sections.ts` is read by the shell, so only the touched files' suites ran here, the PR's check runs the rest): `check_pf20s_automatic_messages_browser.ts` 44/44 · `check_pf121_switches_browser.ts` 35/35 (Advanced) · `check_pf1_module_routes.ts` 28/28 · `tsc -p web` · eslint on the changed files · `graph.mjs --check` exit 0 · `count-any.mjs` 413 = base · `module-cards.py pr`: fails only on main's own `api/src/MODULE.cases.md` (41 lines, Pre-existing).
 
-On the demo: nothing yet (concept stage).
-Cost: US$0. Live AI off.
+**Reviews:** round 1 running on 0a879b8c5 (reviewer and breaker).
+
+**Questions:** none open (Questions 1–3 answered by Lead 26 on this PR).
+
+On the demo: My account › Automatic messages (Owner or Admin): switch No-show recovery to Send automatically, then Off; Change timings opens Advanced › Timings for that message.
+Cost: US$0. Live AI and live sending off.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
