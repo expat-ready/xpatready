@@ -149,6 +149,9 @@ let i = 1;
 for (const w of toPass.filter((x) => x !== firstWarn)) {
   i++;
   await press(lineOf(w).getByRole("button", { name: /^Pass with a reason/ }));
+  // QA-flaky: type only once the focus is in this line's reason field (LR-151); typed before, the reason was lost.
+  await lineOf(w).getByRole("textbox", { name: "Why is this passed?" }).evaluate((el) => new Promise<void>((done, fail) => { const t0 = Date.now(); const tick = () => (el === document.activeElement ? done() : Date.now() - t0 > 10_000 ? fail(new Error("not focused in 10 s")) : requestAnimationFrame(tick)); tick(); }))
+    .catch((e: Error) => console.log(`WAIT  warning ${w.code}: the focus did not reach its reason field: ${e.message.split("\n")[0]}`));
   await p.keyboard.type(`Sample: checked with the client by phone (${i})`);
   await press(lineOf(w).getByRole("button", { name: "Pass", exact: true }));
   await lineOf(w).waitFor({ state: "detached", timeout: 15_000 }).catch(() => null);

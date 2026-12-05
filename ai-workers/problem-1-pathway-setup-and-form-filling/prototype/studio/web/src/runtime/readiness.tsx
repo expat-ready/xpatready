@@ -128,6 +128,16 @@ function FilingReadiness({ caseId, f, r, g, actor, nameOf, review }: { caseId: s
     setRefusal({ title, detail: (e as Error).message, lines: [...(p.blocks ?? []), ...(p.warns ?? [])].map((l) => l.words), key: openKeyOf(now) });
     focusLater(() => heading.current);
   };
+  // QA-flaky check_c76_ready_browser: after a warning is passed the focus goes to the filing's heading once the passed line
+  // is gone from the drawn list (a layout effect: at that draw, never later), not in a next frame queued before the draw,
+  // which could fire after the person had opened the next line's reason field and take the focus out of it (the typed
+  // reason was lost and an empty one sent, 2 of 10 runs under load on 5 Dec). `drawn`: the open lines on the screen.
+  const drawn = React.useRef<string[]>([]), passedKey = React.useRef<string | null>(null);
+  React.useLayoutEffect(() => {
+    drawn.current = [...(r?.blocks ?? []), ...(r?.warns ?? [])].map((l) => `${l.code}|${l.key}`);
+    if (passedKey.current !== null && !drawn.current.includes(passedKey.current)) { passedKey.current = null; heading.current?.focus(); }
+  });
+  const passed = (key: string) => { setRefusal(null); if (drawn.current.includes(key)) passedKey.current = key; else heading.current?.focus(); };
   async function ready() {
     setMarking(true); setRefusal(null);
     try {
@@ -182,7 +192,7 @@ function FilingReadiness({ caseId, f, r, g, actor, nameOf, review }: { caseId: s
         return (
           <div key={o} data-owes={o}>
             <h4 className="text-[13px] font-semibold">{words} <span className="font-normal text-text-muted">· {plural(mine.length, "line")}</span></h4>
-            <ul className="mt-1 space-y-2">{mine.map((l) => <OpenLine key={`${l.code}|${l.key}`} caseId={caseId} f={f} l={l} canPass={open} onRefused={refused} onPassed={() => { setRefusal(null); focusLater(() => heading.current); }} />)}</ul>
+            <ul className="mt-1 space-y-2">{mine.map((l) => <OpenLine key={`${l.code}|${l.key}`} caseId={caseId} f={f} l={l} canPass={open} onRefused={refused} onPassed={() => passed(`${l.code}|${l.key}`)} />)}</ul>
           </div>
         );
       }) : null}
