@@ -1,0 +1,38 @@
+NOTICE:  database "xr_studio_fo7m_scratch_7981" does not exist, skipping
+PASS  FO-7m DW7 fail: firm B with trust unanswered and nothing held: parts, save and history all answer 404, nothing saved
+PASS  FO-7m DW7 pass: firm B answered No but holds CAD 600.00: the check answers (AG-6-59 rule 6) with case balances 600.00
+PASS  FO-7m DW1 pass: at 30 Nov the parts are case balances 169.50, waiting 0, fees not yet covered 5.22 (AG-6-74 rule 3; firm A's stand-in fee source), cut at the end of 30 Nov in the firm's zone (America/Toronto: 05:00 UTC on 1 Dec)
+PASS  FO-7m DW1 pass: typed 164.28 → saved: expected 164.28 (169.50 + 0 − 5.22 − 0), difference 0, no note needed, by the person, one audit line
+PASS  FO-7m DW1 fail: typed 164.29 → a difference of 0.01 with no note is refused (422 NOTE_NEEDED, "Add a short note about the difference"), nothing saved
+PASS  FO-7m DW2 fail: a CAD 20.00 difference without a note (blank is none) asks for a note (422 NOTE_NEEDED, field note), nothing saved
+PASS  FO-7m DW2 fail: the database refuses it too: an insert with a difference and no note is refused by the save trigger
+PASS  FO-7m DW2 pass: with a note the CAD 20.00 difference is saved, shown, never blocked (AG-6 Rule 7)
+PASS  FO-7m DW3 pass: a deposit at 23:59 on the statement date (firm's zone) is counted: 30 Nov shows 169.50 + 7.00
+PASS  FO-7m DW3 fail: one at 00:01 the next day is not counted on 30 Nov, only from 1 Dec (179.50); a check for 19 Nov, before any entry, shows 0
+PASS  FO-7m DW3 pass: a move whose bank transfer date is on the statement date counts as moved: 30 Nov waits 20.00 of the 50.00 (trust → operating, added)
+PASS  FO-7m DW3 fail: a move dated the next day leaves its amount waiting on 30 Nov; on 1 Dec nothing waits
+PASS  FO-7m DW3 pass/fail: a batch undone the day after still counts as moved on 30 Nov (20.00 waiting), and as undone on 1 Dec (30.00 waiting)
+PASS  FO-7m round 3 pass/fail (LR-138): the history read gives the firm's today in its zone (Toronto, then Pacific/Kiritimati), the date the screen's latest statement date is counted from
+PASS  FO-7m DW3 pass: at the last ended day, the waiting part agrees with the To move list now (money_to_move), the one rule read twice
+PASS  FO-7m DW3 fail: a statement date after today, or today (the day has not ended: break m5), is refused (422 naming statementDate), nothing saved
+PASS  FO-7m DW3 fail: the database refuses a cut-off still to come (the statement date has not ended)
+PASS  FO-7m DW5 pass: a firm with CAD and USD trust gets two checks, each with only its own currency's parts (USD 42.00, never added to CAD)
+PASS  FO-7m DW5 fail: a request with no currency is refused (422 naming currency): a check is always of one currency
+PASS  FO-7m break M1 fail: a typed figure above CAD 20,000,000.00 is refused (422 naming bankBalanceMinor); a difference the database cannot hold (above 21,474,836.47) is a 422 TOO_LARGE in words, never a 500; nothing saved
+PASS  FO-7m break m1 fail: a note holding a null character is refused on the note field (422), never a 404
+PASS  FO-7m DW6 pass: the caller's case balances and waiting (9,999.99 each) are replaced by the database's (at 30 Nov: 126.50, 20.00, fees 5.22; expected 141.28, difference −141.27)
+PASS  FO-7m DW6 fail: a saved check refuses UPDATE, DELETE and TRUNCATE (insert-only)
+PASS  FO-7m DW6 fail: a cut-off that is not the end of the statement date is refused by the database
+PASS  FO-7m DW8 pass: firm B saves its own check (CAD 600.00, difference 0) and reads only it
+PASS  FO-7m DW8 fail: firm A never reads firm B's check (its history has none of B's ids; B's has none of A's)
+PASS  FO-7m DW8 fail: under PF-12's wall, firm B's session sees none of firm A's rows in the table itself
+PASS  FO-7m DW8 fail: without agent/payment:record (a Case Officer) every route answers 403
+PASS  FO-7m DW8 pass/fail: page size 500 → 422; size 1 pages newest statement date first, the cursor gives the next without a repeat
+PASS  FO-7m step (5) pass: the history exports as CSV: a header and one line per saved CAD check, amounts as plain decimals, the oldest first
+PASS  FO-7m step (5) fail: a note that starts like a formula is made inert in the CSV, and firm B's check is not in firm A's file
+PASS  FO-7m DW4 pass: on 25 Nov the credit note's 40.00 owed back to trust is taken away (operating → trust) and the wrong-account 30.00 is added (trust → operating): waiting −10.00, case balances +140.00 (200.00 − 100.00 + 40.00, and 30.00 − 30.00)
+PASS  FO-7m DW4 fail: the wrong-account move dated 27 Nov leaves its 30.00 waiting on 26 Nov and clears it from 28 Nov; on 21 Nov, before the credit note, nothing is owed back
+PASS  FO-7m DW4 fail: on 20 Nov, before the wrong-account correction (21 Nov) and the move (21 Nov), only the invoice's 100.00 waits; the 30.00 is not yet waiting
+PASS  FO-7m DW4 pass: with all three sources open or moved, the last ended day's waiting still equals the To move list now, item kinds and directions together
+
+35 passed, 0 failed
