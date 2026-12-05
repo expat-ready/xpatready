@@ -169,10 +169,12 @@ export function nightlyPlan({ d, all, caps, sha = "", size = CAP, yet = NO_JOURN
   return { matrix, entries, reason, warn, sha: String(sha || "") };
 }
 
-/** One walk.json's verdict, as walkComment judges it: PASS only with exit 0, no FAIL step and a PASS count. */
+/** One walk.json's verdict: PASS only with exit 0, no FAIL step, no HELD step (P-405: a HELD line is never green; Copilot on
+ *  #5092) and a PASS count. */
 export function walkVerdict(w) {
   if (!w || typeof w !== "object") return "FAIL (no result)";
-  return w.exit === 0 && w.fail === 0 && Number.isInteger(w.pass) ? "PASS" : "FAIL";
+  if (!(w.exit === 0 && w.fail === 0 && Number.isInteger(w.pass))) return "FAIL";
+  return w.held === 0 || w.held === undefined ? "PASS" : "FAIL (held)";
 }
 
 /** walks-nightly.json from a nightly plan, the walks' walk.json files and last night's file (red_nights counts nights). */
@@ -409,8 +411,8 @@ export function selftest() {
       && ny2.entries.find((e) => e.name === "j_49")?.journey === false && !ny2.entries.find((e) => e.name === "j_49")?.yet && /R1\.49 \(j_49\)/.test(ny2.reason), ny2);
     const rep2 = nightlyReport({ plan: { entries: [{ name: "j_47", items: "R1.47", journey: false, yet: true }] }, results: root, runId: "1", sha: "s", previous: { rows: [{ row: "R1.47", red_nights: 1 }] }, date: "d" });
     t("T26b the report: a \"no journey yet\" row is neither FAIL nor red (red nights 0), listed in no_journey_yet", rep2.rows[0].verdict === "no journey yet" && rep2.rows[0].red_nights === 0 && rep2.fail === 0 && rep2.no_journey_yet.join() === "R1.47" && !rep2.red_twice.length, rep2);
-    t("T23 a walk's verdict: exit 0 and no FAIL step is PASS; a FAIL step with exit 0 is FAIL; a non-zero exit is FAIL; no walk.json is FAIL (no result)",
-      walkVerdict({ exit: 0, pass: 3, fail: 0 }) === "PASS" && walkVerdict({ exit: 0, pass: 3, fail: 1 }) === "FAIL" && walkVerdict({ exit: 1, pass: 3, fail: 0 }) === "FAIL" && walkVerdict(null) === "FAIL (no result)", "");
+    t("T23 a walk's verdict: exit 0, no FAIL and no HELD step is PASS; a HELD step is FAIL (held) (P-405); a FAIL step with exit 0 is FAIL; a non-zero exit is FAIL; no walk.json is FAIL (no result)",
+      walkVerdict({ exit: 0, pass: 3, fail: 0, held: 0 }) === "PASS" && walkVerdict({ exit: 0, pass: 3, fail: 0, held: 1 }) === "FAIL (held)" && walkVerdict({ exit: 0, pass: 3, fail: 0, held: "1" }) === "FAIL (held)" && walkVerdict({ exit: 0, pass: 3, fail: 1 }) === "FAIL" && walkVerdict({ exit: 1, pass: 3, fail: 0 }) === "FAIL" && walkVerdict(null) === "FAIL (no result)", "");
     const nres = join(root, "nres"), small = nightlyPlan({ d: J, all: readdirSync(join(root, J)).map((f) => f.replace(/\.ts$/, "")).filter((f) => ID.test(f)), yet: [], caps: [capsRow(2, "Works"), capsRow(38, "Works"), capsRow(40, "Works"), capsRow(47, "Works"), capsRow(3, "Works")].join("\n") });
     put("nres/j_2/walk.json", JSON.stringify({ exit: 0, pass: 5, fail: 0 })); put("nres/j_38/walk.json", JSON.stringify({ exit: 0, pass: 5, fail: 2 }));
     const prevNight = { rows: [{ row: "R1.2", red_nights: 3 }, { row: "R1.38", red_nights: 1 }, { row: "R1.40", red_nights: 0 }, { row: "R1.47", red_nights: 1 }, { row: "R1.3", red_nights: "x" }] };

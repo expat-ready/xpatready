@@ -152,7 +152,7 @@ ok("W16 nightly.yml: walks-plan runs the self-test then --event nightly on qa/CA
   // review round 1: every upload of a fixed name overwrites (a re-run uploads again); results always upload (marker file);
   // the previous night is the newest scheduled run, picked by walk-plan.mjs previous-night (no loop over older runs).
   && /name: walks-nightly-plan, path: [^\n]*overwrite: true/.test(wp) && /name: walks-nightly, path: [^\n]*overwrite: true/.test(wr) && /name: walks-nightly-results-[\s\S]*?overwrite: true/.test(wk)
-  && /batch-\$\{\{ matrix\.b\.batch \}\}\.txt/.test(wk) && /walks-nightly-results-[\s\S]*?if-no-files-found: error/.test(wk)
+  && /batch-(\$\{\{ matrix\.b\.batch \}\}|\$BATCH)\.txt/.test(wk) && /walks-nightly-results-[\s\S]*?if-no-files-found: error/.test(wk)
   && /runs\?branch=main&event=schedule&status=completed/.test(wr) && /walk-plan\.mjs" previous-night --runs/.test(wr) && !/for id in/.test(wr) && ![wp, wk, wr].some((x) => /:\s*write\b/.test(x)), { wp: wp.slice(0, 300), wk: wk.slice(0, 300), wr: wr.slice(0, 300) });
 const tv = mkdtempSync(join(tmpdir(), "walk-verdict-"));
 try {
