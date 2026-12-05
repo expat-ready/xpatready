@@ -1,6 +1,8 @@
-# Journey scorecard method and raw counts (5 Dec, main 5a8e2fd52)
+# Journey scorecard method and raw counts (5 Dec, main 5a8e2fd52, revision 2)
 
-Signal script (pattern counts per journey file):
+Re-run: extract main's journeys and qa files into a folder, then run sig.py → score.py → gen_table.py, and depth.py → gen_depth.py (catch.py holds the hand-written tester lines). The walk results came from walk-result-* artifacts of walks.yml runs since 1 Dec.
+
+## sig.py
 ```python
 import re,glob,os,json,sys
 D=sys.argv[1]
@@ -38,7 +40,7 @@ json.dump(out,open(sys.argv[2],'w'),indent=0)
 for s in out: print(s['j'],s['lines'],'alias' if s['alias'] else '', 'rows',','.join(s['rows'][:6]),'| br',s['browser'],'ui',s['ui'],'fetch',s['fetch'],'role',s['role'],'err',s['err'],'rec',s['recov'],'data',s['data'],'dbw',s['dbwrite'],'axe',s['axe'],'kbd',s['kbd'],'vp',s['sizes'],'fake',s['fake'],'held',s['held'],'strict',s['strict'])
 ```
 
-Scoring script:
+## score.py
 ```python
 import json,re,sys
 S=sys.argv[1]
@@ -53,7 +55,11 @@ import glob
 D=S+'/m/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys/'
 for f in glob.glob(D+'j_*.ts'):
     n=int(re.findall(r'j_(\d+)',f)[0]); t=open(f).read()
-    widths[n]=(sorted(set(int(x) for x in re.findall(r'width: ?(\d{3,4})',t))),'scrollWidth' in t,'setViewportSize' in t)
+    ws=set(int(x) for x in re.findall(r'width: ?(\d{3,4})',t))
+    for arr in re.findall(r'\[([\d ,]+)\]',t):
+        nums=[int(x) for x in re.findall(r'\d+',arr)]
+        if any(x in (1024,1440) for x in nums) and all(300<=x<=1920 for x in nums): ws|=set(nums)
+    widths[n]=(sorted(ws),'scrollWidth' in t,'setViewportSize' in t)
 crit=['row','screens','roles','errors','recovery','data','a11y','sizes','real','stable']
 names={'row':'row named','screens':'walks real screens','roles':'role refusals','errors':'error messages','recovery':'recovery','data':'data underneath','a11y':'accessibility','sizes':'screen sizes','real':'real path, no fakes','stable':'walked green lately'}
 fixes={'screens':'walk the row\'s screens by clicks and reading, API only for the data check',
@@ -100,12 +106,171 @@ for r in sorted(rows,key=lambda r:r['score'])[:14]: print(r['j'],r['score'],r['z
 print('dist',Counter(r['score'] for r in rows))
 ```
 
-Walk results since 1 Dec (walk.json from walk-result-* artifacts): ts journey exit pass fail held seconds
+## gen_table.py
+```python
+import json,sys
+S=sys.argv[1]
+r=json.load(open(S+'/scores.json'))
+st={}
+for l in open(S+'/r1.tsv'):
+    c=l.rstrip('\n').split('\t'); st[c[0]]=c
+ab=['row','screens','roles','errors','recovery','data','a11y','sizes','real','stable']
+def f(v): return '–' if v is None else ('1' if v==1 else ('½' if v==0.5 else '**0**'))
+noscreen={4,9,13,59,65,91,96,106,107}
+print('| Journey | R1 row (plain name) · status | Rw Sc Ro Er Rc Da Ax Sz Re St | Score | Pass | Main gaps | Fix in one line |')
+print('|---|---|---|---|---|---|---|')
+for x in sorted(r,key=lambda x:x['j']):
+    first=x['rows'].split(',')[0]
+    nm=st.get(first,['','?','','?'])
+    name=nm[1].split(' ',1)[1][:48] if ' ' in nm[1] else nm[1]
+    stat=nm[3].split(' ')[0].replace('Not','Not built')
+    rows=x['rows'] + (' (alias of j_30)' if x['alias'] else '')
+    p='yes' if x['score']>=8 and not x['zeros'] else 'no'
+    gaps=', '.join(x['gaps'][:3]) or '—'
+    fix=x['fix']
+    if x['j'] in noscreen and fix.startswith('add reload'): fix='send the same request twice and restart the API mid-step; check one record and a clear refusal'
+    print(f"| j_{x['j']} | {rows} {name} · {stat} | {' '.join(f(x['sc'][k]) for k in ab)} | {x['score']:g} | {p} | {gaps} | {fix} |")
+```
+
+## depth.py
+```python
+import re,glob,json,sys
+D=sys.argv[1]; S=sys.argv[2]
+sc={x['j']:x for x in json.load(open(S+'/scores.json'))}
+P={'Owner':r'\bOwner\b','Admin':r'\bAdmin(istrator)?\b','Case Manager':r'Case Manager','Case Officer/agent':r'Case Officer|\bagent\b|RCIC|licensed','Billing':r'Billing and finance|\bBilling\b','client':r'[Cc]lient [A-Z]\b|secure link|applicant|portal|case client','public visitor':r'booker|visitor|public page|prospect','platform staff':r'Platform Owner|our console|our staff','second firm':r'firm B|second firm|other firm|another firm'}
+U={'wrong input':r'\b4(00|22)\b|invalid|required|too long|must ','no permission':r'\b40[13]\b|forbidden|refus|not allowed|no right','network error':r'setOffline|route\([^)]*\)[^;]*(abort|status: ?5\d\d)','session expiry':r'session.{0,40}(expir|ended|revoked)|Sign out everywhere|signed out|token.{0,20}expir','retry after failure':r'retry|try again|again after|re-?send|second try','reload/back':r'reload\(|goBack|goForward','double submit / two tabs':r'dblclick|double|two tabs|second tab|at once|concurren|Promise\.all\(\[.*(post|click)','long / non-English text':r'é|ñ|ü|中|अ|ا|10[ _]?000|\.repeat\(\d{3,}','audit trail':r'audit','phone width':r'width: ?(3[2-9]\d|4[01]\d)\b|\[ ?(3[2-9]\d|400)\s*,\s*\d|,\s*(3[2-9]\d|400)\s*\]'}
+out={}
+for f in glob.glob(D+'/j_*.ts'):
+    n=int(re.findall(r'j_(\d+)',f)[0]); t=open(f).read()
+    if re.search(r'import "\./j_30\.ts"',t): t=open(D+'/j_30.ts').read()
+    t='\n'.join(l for l in t.split('\n') if not l.strip().startswith('//'))
+    t=re.sub(r'PrismaClient|waitForTimeout|setTimeout|timeout:\s*\d+|--ttl|\bttl\b','',t)
+    t=re.sub(r'.*xr-(staff|system)-session.*','',t)
+    per=[k for k,p in P.items() if re.search(p,t)]
+    un={k:bool(re.search(p,t,re.I)) for k,p in U.items()}
+    out[n]=dict(personas=per,unhappy=un)
+import os
+for n in out: out[n]['inject']=bool(re.search(r'setItem\("xr-staff-session"',open(D+'/j_%d.ts'%n).read()))
+json.dump(out,open(S+'/depth.json','w'))
+from collections import Counter
+print('journeys covering each:',{k:sum(1 for v in out.values() if v['unhappy'][k]) for k in U})
+print('persona count dist',Counter(len(v['personas']) for v in out.values()))
+print('persona coverage',{k:sum(1 for v in out.values() if k in v['personas']) for k in P})
+```
+
+## gen_depth.py
+```python
+import json,re,sys
+S=sys.argv[1]
+d={int(k):v for k,v in json.load(open(S+'/depth.json')).items()}
+sc={x['j']:x for x in json.load(open(S+'/scores.json'))}
+exec(open(S+'/catch.py').read())
+C[64]="an upload resumed after the browser is closed and reopened, a 200 MB phone scan at 400 px, and a resume by a different staff member"
+C[35]="a Windows-1252 CSV saved from Excel, 2,000 rows with blank lines, and undoing a wrong import"
+name={}
+for l in open(S+'/r1.tsv'):
+    c=l.rstrip('\n').split('\t'); name[c[0]]=c[1].split(' ',1)[1] if ' ' in c[1] else c[1]
+noscreen={4,9,13,59,65,91,96,106,107}
+U=['wrong input','network error','session expiry','retry after failure','reload/back','double submit / two tabs','long / non-English text']
+print('| Journey · row | Roles walked | Signs in by screen? | Unhappy paths covered (of 8) | Audit read | Phone · axe | What an experienced human tester would catch that this journey misses |')
+print('|---|---|---|---|---|---|---|')
+for n in sorted(d):
+    v=d[n]; s=sc[n]; u=v['unhappy']
+    cov=[k for k in U if u[k]]+(['no permission'] if (s['sc']['roles'] or 0)>=0.5 else [])
+    per=', '.join(v['personas']) or '—'
+    nm=name.get(s['rows'].split(',')[0],'')
+    signin='no screen (API)' if n in noscreen else ('no: session injected' if v['inject'] else 'yes')
+    ax=s['sc']['a11y']; ph=any(w<=420 for w in s['widths'])
+    pa='–' if ax is None else (('phone ✓' if ph else 'phone ✗')+' · '+('axe ✓' if ax else 'axe ✗'))
+    print(f"| j_{n} · {s['rows']} {nm[:40]} | {per} | {signin} | {len(cov)}: {', '.join(cov) or '—'} | {'yes' if u['audit trail'] else 'no'} | {pa} | {C[n][0].upper()+C[n][1:]}. |")
+```
+
+## catch.py
+```python
+C={
+4:"a staff member of firm B pastes firm A's case id into every list, search and export URL, and a background job (reminder, export) runs for one firm while another firm's data is in the same batch",
+5:"a lost phone with two-step on (recovery path), a passkey added on a second laptop, and a leaver's open browser tab still working after the Owner deactivates them",
+6:"a Case Officer's bookmarked 'all cases' link after their role is narrowed, and buttons that show but fail with 403 instead of being hidden",
+8:"the Owner's own edits appearing in the log, and a time shown in the firm's zone versus UTC on the export",
+9:"a reminder due during a deploy or restart actually reaching the client's inbox once, not twice, and a failed job visible to someone",
+10:"pasting a name with an emoji, a 5,000-character note and a French address into real forms, and the message pointing at the right field",
+13:"an error a firm user actually sees (500 page) having the request id staff can quote to support, and no personal value in the alert",
+19:"the same email signing up twice, an expired confirm link, and the trial end date shown to the Owner matching what billing charges",
+20:"the seat limit hit while inviting the 6th staff member, the message naming the plan, and an upgrade unlocking it without reload",
+21:"a firm in Quebec (GST+QST) and one in Ontario (HST) on the same day, and an invoice PDF a firm's accountant can read",
+23:"a 4 MB logo, a transparent PNG on a dark header, and the firm's colour failing contrast on buttons",
+24:"a firm changing its web address while clients hold old links, and a look-alike address refused",
+26:"the form submitted by a fast bot, twice by a person on slow mobile data, and in French",
+27:"a lead with no source (typed by staff) and a source that later changes; reports splitting by source correctly",
+28:"consent withdrawn for marketing but kept for case updates, and the next bulk email skipping only the right people",
+29:"two people with the same name and date of birth, a typo in the email, and merging the wrong pair then undoing",
+30:"a board with 500 leads on a laptop and a phone, filters kept after Back, and drag-and-drop by keyboard",
+31:"the same as j_30 (alias): its own row's Won rules get no walk of their own",
+32:"two managers assigning the same lead at once, and the new owner getting a notification",
+33:"a number typed as (416) 555-0101, +44, and with an extension; click-to-call on a phone",
+35:"a spreadsheet from Excel with accents (é), blank rows, 2,000 contacts, and duplicates of existing people",
+37:"two visitors booking the last slot within a second, on phones, and the loser told clearly",
+38:"a booking across a daylight-saving change, and the invite opened in Outlook and Google showing the same time",
+39:"a week view on a phone, an all-day time off overlapping a booking, and a time zone change of the staff member",
+41:"end time before start, a time off over an existing booking, and the public page updating without cache delay",
+42:"the cancel link clicked twice, after the slot passed, and forwarded to someone else",
+45:"a merge field with no value (client has no middle name) and the preview matching the sent email",
+46:"pasting from Word with smart quotes and bullets, and a 20,000-character template",
+48:"a hard bounce shown to staff on the lead page, and the visitor not told 'we sent it' when nothing was sent",
+49:"unsubscribe from a phone mail app, re-subscribe, and a staff member overriding it by mistake",
+50:"100 unread notifications, mark-all-read, and a notification about a record the user can no longer see",
+53:"an unlicensed staff member trying to send, a template marking 0 of 26 items, and editing after send",
+54:"a client signing on a phone, a declined signature, and the evidence file opened by a regulator",
+55:"re-issue after the client already signed the old one, and offline signing uploaded as a photo",
+56:"a client in another province than the firm, government fees passed through without tax, and a credit note",
+58:"a payment split between trust and operating, a bank deposit that does not match, and a month-end reconciliation",
+59:"a line of 0.005 cents, 33.33% discounts, and mixed currencies refused on screen, not only in the API",
+60:"the deposit amount changed after signature and the client paying from a phone",
+61:"the single-use link opened twice, on two devices, and after expiry; a card declined then retried",
+64:"a 200 MB scan from a phone on a train, switching tabs mid-upload, and the same file uploaded twice",
+65:"a file opened by a staff member of another firm through a copied link, and a deleted version still restorable",
+67:"a .exe renamed to .pdf, a HEIC photo from an iPhone, and a password-protected PDF",
+68:"a 300-page PDF preview on a phone, rotated scans, and zoom by keyboard",
+69:"the same as j_68 plus staff marking a page unreadable and the client seeing why",
+70:"a passport expiring in 5 months on a 6-month rule, a translation missing its certificate, and dates written 05/06/2026",
+72:"a case with 6 applicants (spouse, children), a representative change mid-case, and a child turning 22",
+74:"a deadline on a statutory holiday, a weekend, and the reminder reaching the right person after reassignment",
+75:"a colleague leaving with 40 open tasks, and tasks due 'today' for staff in two time zones",
+76:"an empty note, a 10,000-character note, and the timeline order when two notes land in the same second",
+77:"a UCI typed with spaces, a decision recorded then corrected, and a closed case reopened",
+79:"a new, empty firm (no NaN or zeros by mistake), a Case Officer without money rights, and an export opened in Excel",
+85:"a request past 30 days, a legal hold placed after deletion started, and the requester's identity check",
+86:"a breach affecting two firms, a notice sent in French, and the timeline a regulator would ask for",
+87:"the same as j_86 for the firm notices, plus a firm Owner who never opens the notice",
+88:"an Owner searching 50,000 audit lines, filtering by person, and exporting with the firm's time zone",
+89:"the pricing page on a phone, yearly/monthly toggle, and a price shown with tax rules for a Quebec visitor",
+90:"sign-up with a mistyped email, a used email, and a trial ending while the Owner is signed in",
+91:"a declined card, a downgrade below current seats, cancel and re-subscribe, all by screens (today it is wiring only)",
+92:"a firm with offices in two time zones, and staff seeing times in their own office's zone",
+93:"our support staff opening a firm's data without a reason, and the firm seeing that access in its log",
+95:"a custom field deleted while a saved view filters on it, and a field named in French",
+96:"a refund larger than the payment, a write-off reversed, and a payment plan missed",
+98:"the same company engaged twice, a contact who leaves the company, and an LMIA date in the past",
+100:"terms changed after acceptance, acceptance on a phone, and a staff member who never accepted being blocked politely",
+102:"a search for 'Garcia' finding 'García', a partial email, and a person from another firm never shown",
+104:"a consultation booked before the agreement is signed, and the agreement signed after the meeting",
+105:"a leaving firm's data download, the keep period ending on a holiday, and a hold stopping deletion",
+106:"a CRS score with a spouse, French test scores and a job offer, checked against IRCC's own calculator",
+107:"a provincial stream changing its rule mid-year, and a client copy read on a phone",
+108:"a conflict found with a former client, the check overridden with a reason, and the audit of who decided",
+109:"a complaint against the Owner (who reviews it?), and a complaint closed then reopened",
+110:"an ID photo that is blurry, an expired passport, and a name spelled differently from the case",
+111:"a statement across a year end, a client with two currencies, and an export an accountant can import",
+113:"a user mid-form when maintenance starts, the banner in French, and the API answering 503 with retry time",
+}
+```
+
+## Walk results since 1 Dec (walk.json): journey exit pass/fail
 ```
 j_75 0 12/0 x3; j_6 0 63/0 (one earlier failed job); j_95 24/0; j_64 27/0 x2; j_58 25/0 x2; j_113 11/0 x2; j_111 2 green jobs
 ```
 
-Raw signal JSON:
+## Raw signals (sig.json)
 ```json
 [
 {
@@ -2194,3 +2359,7 @@ Raw signal JSON:
 "title": "// J-113 (map row 113, R1.113: platform-wide maintenance mode with a bilingual message), qa's gate A walk by screens,"
 }
 ]```
+
+## Depth signals (depth.json)
+```json
+{"28": {"personas": ["public visitor"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": true, "long / non-English text": false, "audit trail": true, "phone width": false}, "inject": false}, "79": {"personas": ["Owner", "Case Manager", "Case Officer/agent"], "unhappy": {"wrong input": false, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": true, "long / non-English text": false, "audit trail": true, "phone width": true}, "inject": false}, "108": {"personas": ["Owner", "Admin", "Case Manager", "Case Officer/agent", "public visitor"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": true, "double submit / two tabs": false, "long / non-English text": true, "audit trail": true, "phone width": false}, "inject": true}, "69": {"personas": ["Owner", "Case Officer/agent", "second firm"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": true}, "inject": false}, "38": {"personas": ["public visitor"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": true, "long / non-English text": false, "audit trail": true, "phone width": false}, "inject": true}, "49": {"personas": ["Owner", "public visitor"], "unhappy": {"wrong input": false, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": false}, "inject": true}, "59": {"personas": ["second firm"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": true, "audit trail": true, "phone width": false}, "inject": false}, "19": {"personas": ["Owner", "second firm"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": true, "audit trail": true, "phone width": false}, "inject": false}, "48": {"personas": ["Owner", "client", "public visitor", "second firm"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": false}, "inject": true}, "6": {"personas": ["Owner", "Case Manager", "Case Officer/agent", "Billing", "public visitor", "second firm"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": true}, "inject": true}, "58": {"personas": ["Owner", "client", "public visitor", "second firm"], "unhappy": {"wrong input": true, "no permission": true, "network error": true, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": true, "audit trail": false, "phone width": true}, "inject": true}, "29": {"personas": ["Owner", "Case Officer/agent", "public visitor"], "unhappy": {"wrong input": false, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": false}, "inject": true}, "109": {"personas": ["Owner", "Case Manager"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": true, "long / non-English text": false, "audit trail": true, "phone width": false}, "inject": true}, "68": {"personas": ["second firm"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": true}, "inject": false}, "39": {"personas": ["Owner", "Case Officer/agent", "Billing", "client", "public visitor"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": true}, "inject": false}, "9": {"personas": ["public visitor"], "unhappy": {"wrong input": false, "no permission": false, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": false, "phone width": false}, "inject": false}, "32": {"personas": ["Owner", "Case Manager", "Case Officer/agent"], "unhappy": {"wrong input": false, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": true, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": false}, "inject": true}, "102": {"personas": ["public visitor", "second firm"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": true}, "inject": false}, "90": {"personas": ["Owner", "client", "platform staff", "second firm"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": true, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": false, "phone width": true}, "inject": false}, "77": {"personas": ["Owner", "second firm"], "unhappy": {"wrong input": false, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": true, "long / non-English text": false, "audit trail": true, "phone width": false}, "inject": true}, "26": {"personas": ["Owner", "public visitor"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": false}, "inject": false}, "67": {"personas": ["client", "public visitor"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": false}, "inject": false}, "106": {"personas": ["Owner", "client"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": false, "phone width": false}, "inject": false}, "53": {"personas": ["Owner", "Case Manager", "Case Officer/agent", "public visitor"], "unhappy": {"wrong input": false, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": false, "phone width": false}, "inject": true}, "13": {"personas": ["Case Officer/agent", "public visitor"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": false, "phone width": false}, "inject": false}, "42": {"personas": ["Admin", "Case Officer/agent", "public visitor"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": false}, "inject": true}, "85": {"personas": ["Owner", "platform staff", "second firm"], "unhappy": {"wrong input": false, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": false}, "inject": false}, "76": {"personas": ["Owner", "client", "public visitor", "second firm"], "unhappy": {"wrong input": false, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": false, "phone width": false}, "inject": true}, "27": {"personas": ["Owner", "public visitor"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": false}, "inject": true}, "37": {"personas": ["public visitor"], "unhappy": {"wrong input": false, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": false}, "inject": false}, "95": {"personas": ["Owner", "Admin", "Case Manager", "Case Officer/agent", "public visitor"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": false}, "inject": true}, "107": {"personas": ["client", "public visitor"], "unhappy": {"wrong input": false, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": false, "phone width": false}, "inject": false}, "113": {"personas": ["Owner", "client", "platform staff"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": true, "retry after failure": true, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": false}, "inject": false}, "23": {"personas": ["Owner", "Admin", "Case Officer/agent", "public visitor"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": true, "audit trail": true, "phone width": true}, "inject": false}, "72": {"personas": ["client", "public visitor", "second firm"], "unhappy": {"wrong input": false, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": false}, "inject": true}, "46": {"personas": ["Owner", "Case Officer/agent", "public visitor"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": true, "double submit / two tabs": false, "long / non-English text": true, "audit trail": true, "phone width": true}, "inject": true}, "56": {"personas": ["public visitor", "second firm"], "unhappy": {"wrong input": true, "no permission": true, "network error": true, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": true, "audit trail": true, "phone width": false}, "inject": false}, "8": {"personas": ["Owner", "second firm"], "unhappy": {"wrong input": false, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": false}, "inject": false}, "33": {"personas": ["Owner", "public visitor", "second firm"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": false}, "inject": true}, "91": {"personas": [], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": false, "phone width": false}, "inject": false}, "41": {"personas": ["public visitor"], "unhappy": {"wrong input": false, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": false, "phone width": false}, "inject": true}, "10": {"personas": ["Owner", "public visitor", "platform staff"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": true, "audit trail": true, "phone width": false}, "inject": false}, "24": {"personas": ["Owner", "Admin", "client", "public visitor", "platform staff"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": true}, "inject": false}, "75": {"personas": ["Owner", "Case Manager", "Case Officer/agent", "client", "public visitor"], "unhappy": {"wrong input": false, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": true, "audit trail": false, "phone width": false}, "inject": true}, "86": {"personas": ["Owner", "Admin", "platform staff", "second firm"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": true}, "inject": false}, "104": {"personas": ["Owner", "Case Officer/agent", "Billing", "client", "public visitor"], "unhappy": {"wrong input": false, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": false}, "inject": false}, "96": {"personas": ["Owner", "Case Officer/agent", "second firm"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": true, "audit trail": true, "phone width": false}, "inject": false}, "65": {"personas": ["Owner", "second firm"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": false, "phone width": false}, "inject": false}, "20": {"personas": ["Owner", "Case Manager", "Case Officer/agent", "client", "second firm"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": true, "long / non-English text": false, "audit trail": true, "phone width": true}, "inject": false}, "110": {"personas": ["Owner", "Case Officer/agent", "client", "public visitor"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": true, "audit trail": false, "phone width": false}, "inject": true}, "45": {"personas": ["Owner", "Case Officer/agent", "public visitor"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": true, "audit trail": true, "phone width": false}, "inject": false}, "55": {"personas": ["Owner", "Case Manager", "Case Officer/agent", "client", "public visitor"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": true, "reload/back": true, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": true}, "inject": true}, "92": {"personas": ["Owner"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": true, "double submit / two tabs": true, "long / non-English text": true, "audit trail": true, "phone width": true}, "inject": true}, "100": {"personas": ["Owner"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": false}, "inject": false}, "30": {"personas": ["Owner", "Case Officer/agent", "public visitor", "second firm"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": true, "double submit / two tabs": true, "long / non-English text": false, "audit trail": true, "phone width": true}, "inject": true}, "61": {"personas": ["Owner", "Case Manager", "Case Officer/agent", "client", "public visitor"], "unhappy": {"wrong input": true, "no permission": true, "network error": true, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": false, "phone width": false}, "inject": true}, "70": {"personas": ["Owner", "client", "public visitor"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": true, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": true}, "inject": true}, "21": {"personas": ["Owner", "client"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": true, "audit trail": true, "phone width": true}, "inject": false}, "111": {"personas": ["Case Officer/agent", "Billing"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": true, "long / non-English text": true, "audit trail": true, "phone width": false}, "inject": true}, "54": {"personas": ["Owner", "Case Manager", "Case Officer/agent", "client", "public visitor"], "unhappy": {"wrong input": true, "no permission": true, "network error": true, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": false}, "inject": true}, "93": {"personas": ["Owner", "platform staff", "second firm"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": false}, "inject": true}, "31": {"personas": ["Owner", "Case Officer/agent", "public visitor", "second firm"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": true, "double submit / two tabs": true, "long / non-English text": false, "audit trail": true, "phone width": true}, "inject": false}, "60": {"personas": ["Owner", "Case Manager", "Case Officer/agent", "public visitor", "second firm"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": true, "audit trail": true, "phone width": true}, "inject": true}, "74": {"personas": ["client", "second firm"], "unhappy": {"wrong input": false, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": true, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": false}, "inject": true}, "87": {"personas": ["Owner", "platform staff", "second firm"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": true}, "inject": false}, "105": {"personas": ["Owner", "Case Officer/agent"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": true, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": true}, "inject": false}, "64": {"personas": ["Owner", "second firm"], "unhappy": {"wrong input": false, "no permission": true, "network error": true, "session expiry": true, "retry after failure": false, "reload/back": false, "double submit / two tabs": true, "long / non-English text": true, "audit trail": false, "phone width": false}, "inject": false}, "35": {"personas": ["Owner", "Case Officer/agent"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": true, "long / non-English text": true, "audit trail": false, "phone width": true}, "inject": true}, "50": {"personas": ["Owner", "Case Officer/agent", "public visitor", "second firm"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": true, "double submit / two tabs": false, "long / non-English text": false, "audit trail": false, "phone width": true}, "inject": true}, "5": {"personas": ["Owner", "Admin", "Case Officer/agent"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": true, "retry after failure": true, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": false}, "inject": false}, "88": {"personas": ["Owner", "Admin", "Case Manager", "Case Officer/agent", "Billing", "second firm"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": true, "long / non-English text": false, "audit trail": true, "phone width": true}, "inject": false}, "98": {"personas": ["Owner", "Case Manager", "Case Officer/agent", "public visitor"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": false}, "inject": true}, "89": {"personas": [], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": true, "reload/back": true, "double submit / two tabs": false, "long / non-English text": false, "audit trail": false, "phone width": true}, "inject": false}, "4": {"personas": ["Owner", "public visitor", "second firm"], "unhappy": {"wrong input": true, "no permission": true, "network error": false, "session expiry": false, "retry after failure": false, "reload/back": false, "double submit / two tabs": false, "long / non-English text": false, "audit trail": true, "phone width": false}, "inject": false}}```
