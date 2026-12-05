@@ -1,5 +1,7 @@
 # qa capability R1.115 — 5 Dec 2026 (platform settings registry, security settings)
 
+**Update 08:1x UTC: Works.** The `walks` run [47496651308](https://github.com/expat-ready/xpatready/actions/runs/47496651308) (job 145603109772) walked j_115 25/25 on GitHub's runners on 7f7be69b0, the head of #5135, whose app tree is main 1921de594's. qa moved R1.115 to Works (P-339), as Lead 26 agreed on the question below.
+
 **Run.** Cloud qa, Opus 5.5 medium (P-788), started by the desk for Lead 26. Main **1921de594** (#5031 PF-115 part 2 merged 05:50Z as 8d88953a6; #4744 part 1 merged 3 Dec). Live AI off, no priced button clicked, US$0 (P-175). Each run used its own fresh isolated copy (`isolated.sh`, never :4400), started and stopped in the same command. Per-run lines: `2026-12-05-capability-R1.115/`.
 
 **Verdict: every clause is met on main 1921de594, so R1.115 is ready for Works. The row stays Partial (it was Partial, with a part missing) until the GitHub run that the P-339 rule asks for is green.** Both parts have merged, so the row can be scored now (P-606). All three clauses are `confirmed`. The P-339 run is the `walks` j_115 run on this records PR: its app tree is main's, and only `tests/journeys/j_115.ts` and records are added. Once that run is green, the Lead's comment (staged in `qa/reviews/claude-charming-turing-7d6w51.pr-comments.md`) moves the row to Works with the run id, or qa does it in a follow-up. **No bugs found. 0 Blocker · 0 Critical · 0 Major · 0 Minor.**
