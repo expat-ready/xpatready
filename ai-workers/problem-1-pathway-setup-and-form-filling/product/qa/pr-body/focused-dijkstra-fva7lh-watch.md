@@ -30,3 +30,5 @@ Watch tick 4 Dec 15:58Z (main 3bcf2b74d): unchanged; #4888 (R1.58 FO-7m), #4873 
 Watch tick 4 Dec 21:12Z (main 9d5ef0bf3): R1.113 Works on main (#5016 merged 20:07Z; walks 47404778339 j_113 11/11). Still open: R1.121 #4928 (PF-121 part 2), R1.58 #4888 (FO-7m). No walk (P-606). Next tick ~23:43Z.
 
 Watch tick 4 Dec 23:44Z (main f60a5a08d): no change. R1.121 #4928 (last update 11:34Z) and R1.58 #4888 (last update 13:39Z) still open, both idle ~10 h: for the tech lead to look at the lanes. No walk (P-606). Next tick ~02:45Z.
+
+Watch tick 5 Dec 02:45Z (main 537215608): R1.121 #4928 and R1.58 #4888 still open, both touched 02:41Z (moving again). No walk (P-606). Next tick ~05:46Z.
