@@ -28,6 +28,7 @@ function ResultsBody({ id }: { id: string }) {
   const [asking, setAsking] = React.useState(false), cancelRef = React.useRef<HTMLButtonElement>(null), opener = React.useRef<HTMLButtonElement>(null);
   const cancel = useMutation({
     mutationFn: async () => Cancelled.parse(await staffApi(`${MM_PATH}/${encodeURIComponent(id)}/cancel`, { method: "POST", json: {} })),
+    // Break m8: once sent-or-cancelled, the Cancel button is gone: focus goes to the page's heading.
     onSettled: () => { setAsking(false); void qc.invalidateQueries({ queryKey: key }); },
   });
   if (q.isPending) return <div role="status" aria-label="Loading the send" className="mx-auto flex max-w-5xl flex-col gap-3"><Skeleton className="h-8 w-1/2" /><Skeleton className="h-24" /><Skeleton className="h-48" /></div>;
@@ -41,9 +42,10 @@ function ResultsBody({ id }: { id: string }) {
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4">
       <header>
-        <h1 className="text-2xl font-semibold [overflow-wrap:anywhere]">{s.subject}</h1>
+        <h1 tabIndex={-1} className="text-2xl font-semibold outline-none [overflow-wrap:anywhere]">{s.subject}</h1>
         <p className="mt-1 text-sm text-text-muted"><span data-mm-state>{SEND_STATE[s.state] ?? s.state}</span> · Email · started {when(s.startedAt)}{s.finishedAt ? ` · finished ${when(s.finishedAt)}` : ""}{s.cancelledAt ? ` · cancelled ${when(s.cancelledAt)}` : ""}</p>
-        <p className="mt-1 text-sm">At the preview: will send to {s.preview.willSend}, skipped {s.preview.skipped}. Consent and the frequency limit were checked again for each person when it sent.</p>
+        {/* Break M1: the counts are the server's when Send was pressed (it reads the list again then), not the preview's. */}
+        <p className="mt-1 text-sm">When Send was pressed: {s.preview.willSend} to get it, {s.preview.skipped} skipped. Consent and the frequency limit were checked again for each person when it sent.</p>
       </header>
       {s.state === "SENDING" ? <Notice tone="info" title="Still sending" action={<Button ref={opener} variant="destructive" size="sm" data-mm-cancel onClick={() => setAsking(true)}>Cancel</Button>}>This page updates every few seconds. Cancel stops the people still queued; messages already sent stay sent.</Notice> : null}
       {cancel.isSuccess ? <p role="status" className="text-sm text-text-ok" data-mm-cancelled>Cancelled: {cancel.data.cancelled} queued {cancel.data.cancelled === 1 ? "person gets" : "people get"} nothing. {cancel.data.sentCount} already sent stay sent.</p> : null}
@@ -61,7 +63,7 @@ function ResultsBody({ id }: { id: string }) {
           </tr>
         ))}
       </Table>
-      <Dialog open={asking} onOpenChange={setAsking} title="Cancel this send?" initialFocus={() => cancelRef.current as unknown as HTMLInputElement | null} returnFocus={() => opener.current}
+      <Dialog open={asking} onOpenChange={setAsking} title="Cancel this send?" initialFocus={() => cancelRef.current as unknown as HTMLInputElement | null} returnFocus={() => opener.current?.isConnected ? opener.current : document.querySelector<HTMLElement>("main h1")}
         footer={<><Button ref={cancelRef} variant="secondary" onClick={() => setAsking(false)}>Keep sending</Button><Button variant="destructive" busy={cancel.isPending} data-mm-cancel-confirm onClick={() => { if (!cancel.isPending) cancel.mutate(); }}>Cancel the send</Button></>}>
         <p className="text-sm">People still queued get nothing. Messages already sent stay sent.</p>
       </Dialog>

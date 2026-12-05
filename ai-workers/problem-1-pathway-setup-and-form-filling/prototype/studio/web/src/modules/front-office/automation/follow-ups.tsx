@@ -46,7 +46,9 @@ export function FollowUpsSection({ kind, id, open, me }: { kind: "lead" | "prosp
   const q = useQuery({ queryKey: key, retry: false, enabled: can(me, KEYS.show), queryFn: async () => RecordAutomation.parse(await staffApi(`/front-office/automation/${kind}s/${encodeURIComponent(id)}`)) });
   const [adding, setAdding] = React.useState(false), [pick, setPick] = React.useState<FollowUpKey | "">(""), [said, setSaid] = React.useState<string | null>(null);
   const opener = React.useRef<HTMLButtonElement>(null), first = React.useRef<HTMLInputElement>(null);
+  const busy = React.useRef(false);   // break m3: one Add per click, before React draws the button busy
   const add = useMutation({
+    onSettled: () => { busy.current = false; },
     mutationFn: async (recipeKey: FollowUpKey) => Added.parse(await staffApi(`/front-office/automation/${kind}s/${encodeURIComponent(id)}/follow-up`, { method: "POST", json: { recipeKey } })),
     onSuccess: (r) => { setAdding(false); setSaid(`Added to ${FOLLOW_UPS.find((f) => f.key === r.recipeKey)?.label ?? "the follow-up"}. Its messages are checked for consent when each one is due.`); void qc.invalidateQueries({ queryKey: key }); },
   });
@@ -61,7 +63,7 @@ export function FollowUpsSection({ kind, id, open, me }: { kind: "lead" | "prosp
       </div>
       {said ? <p role="status" className="mt-2 text-sm text-text-ok" data-follow-up-said>{said}</p> : null}
       {q.isPending ? <div role="status" aria-label="Loading follow-ups" className="mt-2 flex flex-col gap-2"><Skeleton className="h-5 w-2/3" /><Skeleton className="h-16" /></div>
-        : q.isError ? <p role="alert" className="mt-2 text-sm text-text-danger" data-follow-ups-ready>{q.error instanceof StaffApiError ? q.error.message : "Could not load the follow-ups."} <Button variant="link" size="sm" onClick={() => void q.refetch()}>Try again</Button></p>
+        : q.isError ? <p role="alert" className="mt-2 text-sm text-text-danger" data-follow-ups-ready>{q.error instanceof StaffApiError && q.error.status < 500 ? q.error.message : "Could not load the follow-ups."} <Button variant="link" size="sm" onClick={() => void q.refetch()}>Try again</Button></p>
           : <div data-follow-ups-ready>
             {q.data.goingCold ? <p className="mt-2 text-sm" data-going-cold>{q.data.goingCold.cold
               ? <><Pill tone="warn">Going cold</Pill> No activity for {q.data.goingCold.openDays} open days (last activity {when(q.data.goingCold.lastActivityAt)}).</>
@@ -76,7 +78,7 @@ export function FollowUpsSection({ kind, id, open, me }: { kind: "lead" | "prosp
           </div>}
       <Dialog open={adding} onOpenChange={show} title="Add to follow-up" description="Choose one follow-up. Its messages send only while your firm has it switched on, and each is checked for consent when it is due."
         initialFocus={() => first.current} returnFocus={() => opener.current}
-        footer={<><Button variant="secondary" onClick={() => show(false)}>Cancel</Button><Button busy={add.isPending} disabled={!pick} data-follow-up-add onClick={() => { if (pick && !add.isPending) add.mutate(pick); }}>Add</Button></>}>
+        footer={<><Button variant="secondary" onClick={() => show(false)}>Cancel</Button><Button busy={add.isPending} disabled={!pick} data-follow-up-add onClick={() => { if (pick && !busy.current) { busy.current = true; add.mutate(pick); } }}>Add</Button></>}>
         <fieldset>
           <legend className="sr-only">Follow-up</legend>
           <div className="flex flex-col gap-2">

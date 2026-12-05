@@ -25,7 +25,9 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Locator, type Page } from "playwright";
 import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts";
-import { auditEvent } from "../api/src/platform/audit/audit-event.ts";
+import { MARKETING_FREQUENCY } from "../api/src/front-office/automation/recipes/library.ts";
+import { auditEvent, platformAuditWorkspaceId } from "../api/src/platform/audit/audit-event.ts";
+import { writeSetting } from "../api/src/platform/settings.ts";
 import { ConsentStore } from "../api/src/platform/messages/consent/consent-store.ts";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { systemClock } from "../ports/clock.ts";
@@ -195,6 +197,36 @@ try {
   ok("FO-12s BR-8: Sales › Message many lists the send", await seen(cm.locator("[data-mm-send-row]", { hasText: run })));
   await cm.goto(`${BASE}/front-office/message-many/00000000-0000-4000-8000-000000000000`);
   ok("FO-12s BR-8 fail: a send that is not the reader's reads not found", await seen(cm.getByRole("heading", { name: "Send not found" })));
+  // Break r1 M2: the first Send's answer is lost (the server sent it); new words, a new preview and Send make a second,
+  // separate send (a new request id), and the lost answer is never called "Not sent". The firm's frequency limit is
+  // widened first (a firm setting, Sample) so the same people may get a second message.
+  await writeSetting(db, { firmId: firm.id, key: MARKETING_FREQUENCY.key, value: { messages: 50, days: 1 }, by: "seed:fo12s", workspaceId: await platformAuditWorkspaceId(db), reason: "FO-12s check: two sends to the same people" });
+  const ids: string[] = [];
+  let dropped = false;
+  await cm.route("**/api/front-office/message-many", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    ids.push(String((route.request().postDataJSON() as { requestId?: string }).requestId));
+    if (!dropped) { dropped = true; await route.fetch(); return route.abort("connectionreset"); }
+    return route.continue();
+  });
+  await cm.goto(`${BASE}/front-office/leads?view=mine&source=${encodeURIComponent(SOURCE)}`);
+  await seen(cm.locator(`[data-lead-row="${yes.number}"]`), 30_000);
+  await mmButton.click();
+  await mm.getByLabel("Subject").fill(`Lost ${run} (Sample)`); await mm.getByLabel("Message").fill("First words. (Sample)");
+  await mm.getByRole("button", { name: "Preview" }).click(); await seen(mm.locator("[data-mm-line]"));
+  await mm.locator("[data-mm-send]").click();
+  const lostWords = await mm.getByText("We could not confirm the send").innerText({ timeout: 15_000 }).catch(() => "");
+  await mm.getByLabel("Subject").fill(`Second ${run} (Sample)`);
+  await mm.getByRole("button", { name: "Preview" }).click();
+  await until(async () => mm.locator("[data-mm-send]").isEnabled(), (v) => v, 15_000);
+  await mm.locator("[data-mm-send]").click();
+  await cm.waitForURL(/\/front-office\/message-many\/[0-9a-f-]{36}$/, { timeout: 30_000 }).catch(() => undefined);
+  await cm.unroute("**/api/front-office/message-many");
+  const both = await db.autoBulkSend.findMany({ where: { firmId: firm.id, OR: [{ subject: { startsWith: `Lost ${run}` } }, { subject: { startsWith: `Second ${run}` } }] }, select: { subject: true } });
+  ok('FO-12s BR-6 fail (break r1 M2): a lost answer says "could not confirm", never "Not sent"; the next preview and Send is a second send with a new request id',
+    !!lostWords && !/Not sent/.test(lostWords) && ids.length === 2 && ids[0] !== ids[1] && both.length === 2, { lostWords, ids, both: both.map((b) => b.subject) });
+  await writeSetting(db, { firmId: firm.id, key: MARKETING_FREQUENCY.key, value: { messages: 1, days: 7 }, by: "seed:fo12s", workspaceId: await platformAuditWorkspaceId(db), reason: "FO-12s check: the Sample limit back" });
+
   // Review r1 I1: a saved view the page cannot apply shows no leads, so Message many is off and says why.
   const colleague = ((await api("GET", "/front-office/leads/assignees", CM)).body?.assignees ?? []).find((a: { staffId: string; displayName: string }) => a.displayName)?.staffId as string | undefined;
   const view = await api("POST", "/platform/saved-views", CM, { requestId: crypto.randomUUID(), list: "fo.sales.leads", name: `Owner view ${run}`, filter: { view: "mine", owner: colleague } });

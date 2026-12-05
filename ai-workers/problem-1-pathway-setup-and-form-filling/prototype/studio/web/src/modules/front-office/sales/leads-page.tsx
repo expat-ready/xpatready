@@ -76,6 +76,7 @@ function LeadsBody() {
   const mmBlocked = saved.nothing || blocked ? "Message many sends to the list shown here, and no list is shown: change the view or the sources first."
     : q.trim() || saved.qs ? "Message many uses the view, source, owner and dates. Clear the search and custom-field filters to use it."
       : !ready || !saved.ready ? "Message many is on once the list has loaded." : null;
+  const mmListWords = [`${CHIPS.find((c) => c.view === view)!.label}`, sources.length ? `from ${sources.map(words).join(" or ")}` : "", narrow.owner ? `owned by ${owners.name(narrow.owner)}` : "", narrow.from || narrow.to ? `arrived ${narrow.from ? `from ${narrow.from}` : ""}${narrow.from && narrow.to ? " " : ""}${narrow.to ? `to ${narrow.to}` : ""}` : ""].filter(Boolean).join(", ");
   const mmFilter = { view, ...(sources.length ? { source: sources } : {}), ...(narrow.owner ? { owner: narrow.owner } : {}), ...(narrow.from ? { from: narrow.from } : {}), ...(narrow.to ? { to: narrow.to } : {}) };
   const needle = q.trim().toLowerCase();
   const shown = (rows.data ?? []).filter((l) => !needle || l.name.toLowerCase().includes(needle) || l.number.toLowerCase().includes(needle));
@@ -151,7 +152,7 @@ function LeadsBody() {
                 </Table>
               )}
       <AddLeadPanel key={addKey} open={adding} onOpenChange={panel} />
-      {can(me, AUTOMATION_KEYS.bulk) ? <MessageManyDialog key={mmRound} open={messaging} onOpenChange={setMessaging} filter={mmFilter} returnFocus={() => mmButton.current} /> : null}
+      {can(me, AUTOMATION_KEYS.bulk) ? <MessageManyDialog key={mmRound} open={messaging} onOpenChange={setMessaging} filter={mmFilter} listWords={`the leads in ${mmListWords}, as this page lists them (before the search box)`} returnFocus={() => mmButton.current} /> : null}
     </div>
   );
 }

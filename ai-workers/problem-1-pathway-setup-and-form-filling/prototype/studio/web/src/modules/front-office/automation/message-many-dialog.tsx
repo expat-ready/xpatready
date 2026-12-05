@@ -15,17 +15,19 @@ import { LIST_KIND, MERGE_FIELDS, MM_PAGE, MM_PATH, OWN_WORDS_KEY, personReason,
 
 const problemWords = (e: unknown, fallback: string) => e instanceof StaffApiError && e.status < 500 ? e.message : fallback;
 
-export function MessageManyDialog({ open, onOpenChange, filter, returnFocus }: { open: boolean; onOpenChange: (o: boolean) => void; filter: MmFilter; returnFocus: () => HTMLElement | null }) {
+export function MessageManyDialog({ open, onOpenChange, filter, listWords, returnFocus }: { open: boolean; onOpenChange: (o: boolean) => void; filter: MmFilter; /** Break m2: the list it sends to, in the page's words. */ listWords: string; returnFocus: () => HTMLElement | null }) {
   const go = useNavigate(), qc = useQueryClient();
   const [subject, setSubject] = React.useState(""), [body, setBody] = React.useState("");
   const [preview, setPreview] = React.useState<{ data: Preview; words: string } | null>(null), [again, setAgain] = React.useState(false);
   const requestId = React.useRef(crypto.randomUUID()), bodyRef = React.useRef<HTMLTextAreaElement>(null), subjectRef = React.useRef<HTMLInputElement>(null);
   const input = () => ({ listKind: LIST_KIND, filter, channel: "EMAIL" as const, templateKey: OWN_WORDS_KEY, subject, body });
-  const wordsKey = JSON.stringify([subject, body, filter]);
+  // Break m6: the server trims the words, so a trailing space does not make a preview stale.
+  const wordsKey = JSON.stringify([subject.trim(), body.trim(), filter]);
   const ask = useMutation({
     // The words the preview was asked for, kept with it: typing while it loads makes it stale at once.
-    mutationFn: async () => { const words = wordsKey; return { data: Preview.parse(await staffApi(`${MM_PATH}/preview`, { method: "POST", json: input() })), words }; },
-    onSuccess: (p) => { setPreview(p); setAgain(false); },
+    mutationFn: async (words: string) => ({ data: Preview.parse(await staffApi(`${MM_PATH}/preview`, { method: "POST", json: input() })), words }),
+    // Break M2: each fresh preview is a new click to come, so a later Send never reuses an earlier send's request id.
+    onSuccess: (p) => { setPreview(p); setAgain(false); requestId.current = crypto.randomUUID(); send.reset(); },
   });
   const send = useMutation({
     mutationFn: async (p: Preview) => Sent.parse(await staffApi(MM_PATH, { method: "POST", json: { ...input(), previewKey: p.previewKey, requestId: requestId.current } })),
@@ -40,17 +42,19 @@ export function MessageManyDialog({ open, onOpenChange, filter, returnFocus }: {
     setBody(body.slice(0, at) + field + body.slice(end));
     setTimeout(() => { el?.focus(); el?.setSelectionRange(at + field.length, at + field.length); }, 0);
   };
-  const fields = ask.error instanceof StaffApiError ? ask.error.problem.fields ?? {} : {};
+  // Break m6: a field error belongs to the words it was given for; changed words clear it.
+  const fields = ask.error instanceof StaffApiError && ask.variables === wordsKey ? ask.error.problem.fields ?? {} : {};
   const fresh = preview && !stale ? preview.data : null;
   return (
     <Dialog open={open} onOpenChange={reset} wide title="Message many" description="One email, once, to the leads on your list. Nothing is sent until you preview and press Send."
       initialFocus={() => subjectRef.current} returnFocus={returnFocus}
       footer={<>
         <Button variant="secondary" onClick={() => reset(false)}>Cancel</Button>
-        <Button variant="outline" busy={ask.isPending} data-mm-preview onClick={() => { if (!ask.isPending) ask.mutate(); }}>Preview</Button>
+        <Button variant="outline" busy={ask.isPending} data-mm-preview onClick={() => { if (!ask.isPending) ask.mutate(wordsKey); }}>Preview</Button>
         <Button busy={send.isPending} disabled={!fresh || fresh.willSend === 0} data-mm-send onClick={() => { if (fresh && !send.isPending) send.mutate(fresh); }}>{fresh ? `Send to ${fresh.willSend}` : "Send"}</Button>
       </>}>
       <div className="flex flex-col gap-4">
+        <p className="text-sm" data-mm-list><span className="font-medium">To:</span> {listWords}</p>
         <div>
           <p className="text-sm font-medium">Channel</p>
           <p className="mt-1 text-sm">Email <span className="text-text-muted">· sent as marketing email, only to people who agreed to it</span></p>
@@ -64,13 +68,16 @@ export function MessageManyDialog({ open, onOpenChange, filter, returnFocus }: {
           <span className="text-xs text-text-muted">Insert:</span>
           {MERGE_FIELDS.map((m) => <Button key={m.field} type="button" size="sm" variant="outline" onClick={() => insert(m.field)}>{m.label}</Button>)}
         </div>
-        {ask.isError && !Object.keys(fields).length ? <Notice tone="danger" title={problemWords(ask.error, "Could not preview. Please try again.")} /> : null}
-        {send.isError && !stale ? <Notice tone="danger" title={problemWords(send.error, "Not sent. Please try again.")} /> : null}
+        {ask.isError && ask.variables === wordsKey && !Object.keys(fields).length ? <Notice tone="danger" title={problemWords(ask.error, "Could not preview. Please try again.")} /> : null}
+        {/* Break M2: with no answer from the server the send may have gone: say so, never "Not sent". Pressing Send
+            again repeats the same click (one request id), so it can never send twice. */}
+        {send.isError && !stale ? <Notice tone="danger" title={send.error instanceof StaffApiError && send.error.status < 500 ? send.error.message : "We could not confirm the send. It may have started: check Sales › Message many, or press Send again (it never sends twice)."} /> : null}
         {stale ? <p role="status" className="rounded-lg border border-warn/40 bg-warn/10 px-3 py-2 text-sm" data-mm-again>The message or the list changed since the preview. Preview again before you send.</p> : null}
         {preview ? (
           <section aria-labelledby="mm-preview-h" className={stale ? "opacity-60" : undefined} data-mm-preview-box>
             <h3 id="mm-preview-h" className="text-sm font-semibold">Preview</h3>
             <p role="status" className="mt-1 text-sm font-medium" data-mm-line>{preview.data.line}</p>
+            <p className="mt-1 text-xs text-text-muted" data-mm-reread>The list is read again when you press Send: anyone who joined it since is checked for consent the same way.</p>
             {preview.data.total && preview.data.willSend === 0 ? <p className="mt-1 text-sm text-text-muted" data-mm-nobody>Nobody from this list will get it: every person is skipped. See why below.</p> : null}
             {!preview.data.total ? <p className="mt-1 text-sm text-text-muted" data-mm-empty>There is nobody on this list.</p> : null}
             {preview.data.people.length ? (
