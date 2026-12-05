@@ -160,3 +160,20 @@ Carried from round 2: no product change since bebc457b5e.
 
 Reviewer: Approve c2fbb675ddbfd11a3698293a95d0314bc9a78ad2
 Verdict: Approve
+
+## Round 4 (diff-only, 5 Dec)
+Reviewed head: 77be1a5330f16a88e5a2facfad53002c5481d0ab, since 9b6d7348e5 (diff only: merge 4c1b43e9f0 of origin/main b325bc9a2b, then records commit 77be1a53). Round authority: a push after Approve counts as a round (P-293, REVIEW.md §6); the reviewer cannot see a `Lead allows round 4:` line from this lane, so it is the Lead's to confirm before the label.
+
+0 Important, 0 Nit, 0 Pre-existing
+
+**What was checked:**
+1. Merge on this PR's files: `git diff 9b6d7348e5 4c1b43e9f0 -- <PR files>` changes only `tests/check_pf19r_every_sender.ts` (+3 rows from main: `platform/client-identity/staff/service.ts`, `documents/reupload-ask.ts`, `features/case-document-door.ts`). This PR's two identity rows (`identity/session/service.ts` mailIn 2, `identity/session/first-owner.ts` mailIn 2, lines 44-45) are intact; no row duplicated or lost. Re-run by the reviewer (`run-suites.sh --only`, isolated copy, ports +14000): 21 passed, 0 failed.
+2. Interaction with main: main's code adds no `IdentityAdminPort` implementer or caller, no use of `setFirstPassword`, `passwordState`, `handOff`, `redeem`, `publicLink` or `first-owner`; the only hit is `STUDIO_PUBLIC_URL` set in main's own test `check_pf4pw_portal_access.ts:47`. Main's client portal invitation (`platform/client-identity/*`, PF-4pw) sends through `MESSAGE_PORT`, not this PR's `MAIL_PORT` path, and imports nothing from `identity/session/`. Main's two migrations (`20261204090000_shared__pf114_banner`, `20261204190000_audit__aud1c_chain_check`) touch banner and audit-chain tables only; this PR has no migration.
+3. 77be1a53 changes only `product/qa/reviews/claude-laughing-newton-e7iho8.pr-body.md` (checks line and hand-over line): records only. It also closes N5 (round 3).
+
+Earlier findings: I1, I2 stay fixed; N2-N4 unchanged, with the Lead as before.
+
+Journey score (reviewer role): 8/10, carried; no product change in this diff.
+
+Reviewer: Approve 77be1a5330f16a88e5a2facfad53002c5481d0ab
+Verdict: Approve 77be1a5330f16a88e5a2facfad53002c5481d0ab
