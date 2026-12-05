@@ -1,140 +1,134 @@
 {
- "about": "The Lead's plan for the current 07:00 -> 07:00 IST cycle (founder A243/A244). tools/cycle-timeline.py reads it. Rewritten by Lead 9 at 08:3x IST 1 Dec from design/plan-24h-2026-12-01-lead9.md (A528): by 19:00 the items whose last part is open or started; by 07:00 the rest of today's starts.",
- "cycle_start": "2026-12-01",
+ "about": "The Lead's plan for the current 07:00 -> 07:00 IST cycle (founder A243/A244). tools/cycle-timeline.py reads it. Rewritten by Lead 24 at 08:2x IST 5 Dec from the P-916 buckets (lead23-2026-12-05-0800-capacity.md, notes folder): by 19:00 buckets 1-2 (proof or queue only); by 07:00 bucket 3 and today's AWS window (bucket 4).",
+ "cycle_start": "2026-12-05",
  "proof_minutes": 60,
  "rows": [
   {
-   "r1": "R1.87",
+   "r1": "R1.6",
    "by": "19:00",
    "prs": [
-    4477
+    5034
    ],
-   "wait": "qa j_87 journey, then walk on main"
-  },
-  {
-   "r1": "R1.75",
-   "by": "19:00",
-   "prs": [
-    4470
-   ],
-   "wait": "part 2b draft"
-  },
-  {
-   "r1": "R1.60",
-   "by": "19:00",
-   "prs": [
-    3681
-   ],
-   "lane": "session_01MXNda5GX5fo2FKz1bRjPy7",
-   "parts": "a2 started 07:1x"
-  },
-  {
-   "r1": "R1.61",
-   "by": "19:00",
-   "prs": [
-    3633
-   ],
-   "wait": "qa verdict after #3633"
-  },
-  {
-   "r1": "R1.34",
-   "by": "19:00",
-   "prs": [
-    3733
-   ],
-   "wait": "full run, then part 3a"
+   "wait": "qa #5034 merge (Works on merge)"
   },
   {
    "r1": "R1.95",
    "by": "19:00",
    "prs": [
-    3860,
-    3861
-   ]
+    5034
+   ],
+   "wait": "qa #5034 merge (Works on merge)"
   },
   {
-   "r1": "R1.64",
+   "r1": "R1.60",
    "by": "19:00",
    "prs": [
-    4455
+    4989
    ],
-   "lane": "session_01MXNda7BABUD5gLqVYt264g",
-   "parts": "CS-D1 part 2, then part 3"
+   "wait": "#4989 queued, then qa"
+  },
+  {
+   "r1": "R1.75",
+   "by": "19:00",
+   "prs": [],
+   "wait": "founder: walks.yml j_75 j_95 on main"
+  },
+  {
+   "r1": "R1.121",
+   "by": "19:00",
+   "prs": [
+    4928
+   ],
+   "wait": "batch 47464241272 failed (tk7 tasks panel); lane fixes"
   },
   {
    "r1": "R1.58",
-   "by": "07:00",
+   "by": "19:00",
    "prs": [
-    4482
+    4888
    ],
-   "lane": "session_01MXNda6tYoC6ephSLeFBxea",
-   "parts": "FO-7s3a p2 (#4482), part 3, FO-7s3b, FO-7m"
+   "wait": "batch 47464236135 failed (fo7s5 Escape focus); lane fixes"
   },
   {
-   "r1": "R1.22",
-   "by": "07:00",
-   "prs": [
-    3411,
-    3650,
-    3686
-   ]
+   "r1": "R1.115",
+   "by": "19:00",
+   "prs": [],
+   "wait": "PF-115 p2 lane building"
   },
   {
-   "r1": "R1.57",
+   "r1": "R1.97",
    "by": "07:00",
-   "prs": [
-    3808,
-    3692
-   ]
+   "prs": [],
+   "wait": "QA-844 lane; AUD-2c proof in the 15:00 AWS window"
   },
   {
-   "r1": "R1.62",
+   "r1": "R1.15",
    "by": "07:00",
    "prs": [
-    3647,
-    3701,
-    3771
-   ]
+    5040
+   ],
+   "wait": "founder Ready, then live check in the 15:00 AWS window"
+  },
+  {
+   "r1": "R1.66",
+   "by": "07:00",
+   "prs": [],
+   "wait": "GuardDuty lane; 15:00 AWS window"
+  },
+  {
+   "r1": "R1.3",
+   "by": "07:00",
+   "prs": [
+    4950,
+    4948
+   ],
+   "wait": "#4948 fixing"
   },
   {
    "r1": "R1.106",
    "by": "07:00",
    "prs": [
-    3478
-   ]
+    4946,
+    4932
+   ],
+   "wait": "#4946 red (shepherd); #4932 migration rename"
   },
   {
-   "r1": "R1.113",
+   "r1": "R1.34",
    "by": "07:00",
-   "prs": [],
-   "wait": "staff console batch, lanes to start"
+   "prs": [
+    4934,
+    4937
+   ],
+   "wait": "shepherd; PF-26s lane"
   },
   {
-   "r1": "R1.114",
+   "r1": "R1.5",
    "by": "07:00",
-   "prs": [],
-   "wait": "staff console batch, lanes to start"
+   "prs": [
+    4895,
+    4961
+   ],
+   "wait": "#4895 gate lines posted by Lead 24; R1.5 shepherd lane"
   },
   {
-   "r1": "R1.116",
+   "r1": "R1.36",
    "by": "07:00",
-   "prs": [],
-   "wait": "staff console batch, lanes to start"
+   "prs": [
+    4964
+   ],
+   "wait": "migration rename, then Reviewer line"
   }
  ],
  "reserve": [
   {
-   "r1": "R1.5",
-   "why": "PF-4s part 2 and the founder's AWS real pool"
+   "r1": "R1.112",
+   "note": "FO-3v p1b lane (QA-850)"
   }
  ],
  "outside": [
   {
-   "kind": "pipeline",
-   "what": "#4439 lane rights (merged 07:5x)",
-   "prs": [
-    4439
-   ]
+   "what": "AWS window 15:00 IST: R1.66, R1.97, R1.105, R1.22, R1.15"
   }
  ]
 }
