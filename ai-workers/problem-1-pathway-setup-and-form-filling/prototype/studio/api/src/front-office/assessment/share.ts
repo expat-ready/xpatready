@@ -14,7 +14,7 @@
 //     its official page, section and date, or Sample: the rules' own words, never a fact value or an engine key); the
 //     answers still needed (the question's words); the disclaimer, never separable (AG-3-32); a provenance footer
 //     (release name and version, rules as of, date run, reviewed by and when: AG-3-27, AG-3-38).
-//   * Word to PDF through DocumentPdfPort (PF-Fp: the fake in CI and the demo, Gotenberg when configured); a PDF never
+//   * Word to PDF through DocumentPdfPort (PF-Fp; this feature binds docxTextPdf, the real converter is FO-5p part 2's); a PDF never
 //     blocks: with none, the Word file is stored (withPdf). Stored by FilesPort under the firm's
 //     assessment/<run>/client-copy-<random>.<pdf|docx> and attached to the run (fo_assessment_share, insert-only).
 //   * Nothing is sent: no message row, no mail; a person sends it through PF-19b's message path (behind its consent gate)
@@ -41,7 +41,7 @@ import { CLIENT_COPY_TEMPLATE, outcomeWords } from "./client-copy-template.ts";
 import { Assessments, FACT_KEY } from "./service.ts";
 
 export const SHARE_DOCUMENT_RENDER = "FO_ASSESSMENT_SHARE_RENDER";
-export const SHARE_DOCUMENT_PDF = "FO_ASSESSMENT_SHARE_PDF";
+export const SHARE_PDF = "FO_ASSESSMENT_SHARE_PDF";
 const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 /** Sample: at most this many rule lines in the copy (the breakdown's top lines; the rest are counted). */
 export const KEY_FACTORS_MAX = 10;

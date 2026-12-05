@@ -55,7 +55,7 @@ const { Prospects } = await import("../api/src/front-office/sales/prospects.ts")
 const { clearingConflicts } = await import("./lib/conflict-clear.ts");
 const { fakeEligibility, SAMPLE_RELEASES } = await import("../ports/fakes/eligibility.fake.ts");
 const { Assessments, ELIGIBILITY_PORT } = await import("../api/src/front-office/assessment/service.ts");
-const { AssessmentShares, REVIEW_BEFORE_SHARING, SHARE_DOCUMENT_PDF, SHARE_DOCUMENT_RENDER } = await import("../api/src/front-office/assessment/share.ts");
+const { AssessmentShares, REVIEW_BEFORE_SHARING, SHARE_PDF, SHARE_DOCUMENT_RENDER } = await import("../api/src/front-office/assessment/share.ts");
 const { clientCopyRender, docxTextPdf, textPdfLines, docxParagraphs, CLIENT_COPY_TEMPLATE } = await import("../api/src/front-office/assessment/client-copy-template.ts");
 const { LocalFiles } = await import("../api/src/front-office/files.ts");
 const feature = (await import("../api/src/features/front-office-assessment.ts")).default;
@@ -90,7 +90,7 @@ try {
   const pdfPort = docxTextPdf();
   const providers = [Db, { provide: APP_GUARD, useClass: ConfigReadGuard }, { provide: PlatformClock, useValue: { now: () => Date.now() } }, { provide: IDENTITY_PORT, useValue: local }, PlatformIdentity, PlatformGuard, { provide: APP_GUARD, useExisting: PlatformGuard },
     { provide: ELIGIBILITY_PORT, useValue: port }, Assessments,
-    { provide: SHARE_DOCUMENT_RENDER, useFactory: clientCopyRender }, { provide: SHARE_DOCUMENT_PDF, useValue: pdfPort }, { provide: LocalFiles, useValue: new LocalFiles(FILES) }, AssessmentShares];
+    { provide: SHARE_DOCUMENT_RENDER, useFactory: clientCopyRender }, { provide: SHARE_PDF, useValue: pdfPort }, { provide: LocalFiles, useValue: new LocalFiles(FILES) }, AssessmentShares];
   @Module({ controllers: [...feature.controllers, ...shareFeature.controllers] as never[], providers: providers as never[] }) class TestApp {}
   const app = await NestFactory.create(TestApp, { logger: process.env.AS2C_LOG ? ["error"] : false });
   await app.listen(0, "127.0.0.1"); apps.push(app);

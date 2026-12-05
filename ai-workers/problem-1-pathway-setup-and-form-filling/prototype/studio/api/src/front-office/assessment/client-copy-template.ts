@@ -114,7 +114,7 @@ export const textPdfLines = (pdf: Uint8Array): string[] => [...new TextDecoder()
   .map((m) => m[1].replace(/\\([0-7]{3}|.)/g, (_x, e: string) => { if (e.length === 1) return e; const n = parseInt(e, 8); return FROM_WIN_ANSI.get(n) ?? String.fromCharCode(n); }));
 
 /** The demo's and CI's Word to PDF for the client copy: the copy's paragraphs as a plain text PDF (the PF-Fp fake prints
- *  only a fingerprint, so a person walking the demo could not read the copy). Gotenberg replaces it when configured
+ *  only a fingerprint, so a person walking the demo could not read the copy). The real converter replaces it in FO-5p part 2
  *  (features/front-office-assessment-share.ts). Never throws, as the port asks. */
 export function docxTextPdf(opts: { timeoutMs?: number; delayMs?: number } = {}): DocumentPdfPort & { readonly calls: number } {
   // The port's time limit, as every adapter keeps it (DocumentPdfPort's contract, PF-Fp); delayMs is the contract's slow
