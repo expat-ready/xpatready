@@ -21,3 +21,6 @@ Once the App opens it: title as in `claude-gracious-cerf-ngn4pk.pr-body.md`; rec
 
 ## Note
 The branch holds main e9c9fd641 (merged 5 Dec after the walk on 1921de594; no PF-121 file differs). The PR is opened by the qa PR opener App from this branch (route 2); the lane does not open, label or merge it (P-911).
+
+## Line 4 (post as is): decision recorded
+Question 2 answered (the founder, 5 Dec ~13:3x IST, via the desk: "Yes, split it (Recommended)"). Escalation's effect moves to AG-11's row. R1.121 clauses are 3/3 confirmed in `qa/clauses.tsv`. The row stays Partial "3/3 clauses, awaiting j_121 run" until j_121 (its own lane) is green on main's head on GitHub (P-339). The Lead records the decision row in DECISIONS.md and AG-11's acceptance line.

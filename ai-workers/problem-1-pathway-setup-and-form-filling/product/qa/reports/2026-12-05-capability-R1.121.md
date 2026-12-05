@@ -61,6 +61,8 @@ Works also needs a recorded walk: there is no `tests/journeys/j_121.ts`, so ther
 * Escalation's effect: not built (AG-11).
 
 ## Questions for the Lead
+**Answered 5 Dec, via the desk:** (1) the founder, ~13:3x IST, word for word: "Yes, split it (Recommended)". R1.121 counts as Works with the Escalation effect moved to AG-11's row, so clause 2 is confirmed on its At-risk half (3/3); R1.121 is marked Works once j_121 exists and is green on GitHub. (2) The j_121 walk is started as the next item, in its own lane ("Journey tests for R1.121").
+
 1. **Question 2 (the BACKLOG row):** can R1.121 be Works with Escalation inert until AG-11's routing lands? Recommendation: yes, but split the row. R1.121 would be Works for "switches stored, audited, Owner/Admin only, At-risk marks on/off". Escalation's "hidden and refused when off" would move to AG-11's row as its acceptance line, so the clause is tested where the feature is.
 2. A j_121 journey (Settings › Advanced → the case list's filter → the case page) is needed for a run id on GitHub (P-339). The screens lane's PR body already proposes it. Can it be the next screens item?
 
