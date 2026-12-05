@@ -77,3 +77,18 @@ Scope: `git diff f5156d8613 9568ad6a77` (the merge of origin/main, 332 files), r
 No open Important. This is a risky PR (money paths, LR-133), and the earlier findings stay fixed.
 
 Reviewer: Approve 9568ad6a77
+
+## Round 4 (diff since 9568ad6a77, merge of main 79e20217a2)
+
+0 Important, 0 Nit, 0 Pre-existing.
+
+Diff only (P-277, P-293: round 2 onward reads only the new diff): `git diff 9568ad6a77 79e20217a2` (273 files). e7f1276dca is records only. 79e20217a2 is a clean merge of origin/main. What main's changes mean for this PR's claim (five client-money files ALLOW to PROVEN/SETS_FIRM; ALLOW 20, PROVEN 43, SETS_FIRM 6; MoneyReports start-up moved to `features/client-money-metrics.ts`):
+
+* **No file under `api/src/client-money/` changes** (`git diff --stat 9568ad6a77 79e20217a2 -- …/api/src/client-money` is empty). `trust/service`, `visibility-adapter`, `reads/parties`, `reports/metrics`, `reports/exports` and `features/client-money-metrics.ts` are all byte-identical to round 3.
+* **No new caller** of the five files: no added line anywhere in the merge imports or names them. The only added lines that mention `client-money` are the path filter in the new `.github/workflows/walks-stripe.yml` (`client-money/**`, `features/client-money-card.ts`, which sets when CI runs, not runtime code) and records rows (QA-838, R1.34).
+* **Census:** main's api changes are in `features/platform-*`, `features/front-office-assessment*`, `front-office/*`, `platform/*` and `case-notes/routes.ts`. None of these is a file the census lists. `case-notes/routes.ts` only wraps route ids in `idParam` (QA-861): no new case-table query, start-up, timer or queue entry. The census still counts 69 files and has no extras or stale entries (check_csw3_firm_scope 106/106 on a fresh copy of 79e20217a2, from the caller's evidence).
+* No new start-up, timer or queue entry in any PROVEN file, because no PROVEN file changed.
+
+Evidence from the caller, run on an isolated copy of 79e20217a2 and consistent with the diff read above: check_csw3_firm_scope 106/106, check_pfr2cm_metrics 46/46, check_pfr1_reports 72/72, migration-slots PASS, graph.mjs --check 0, count-any 413 = base.
+
+Verdict: Approve 79e20217a2

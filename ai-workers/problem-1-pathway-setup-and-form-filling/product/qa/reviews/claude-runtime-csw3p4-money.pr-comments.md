@@ -22,4 +22,16 @@ Fresh isolated copy of 9568ad6a77: `check_csw3_firm_scope` exit 0, 106/106; `che
 
 If the label guard needs the line on the final head (records only after 9568ad6a77): "Reviewer: Approve <final head>".
 
+Round 4 after a second merge of main (for Lead 32, 6 Dec IST; main 5b02ea8fa merged in 79e20217a2, clean, no conflict;
+no migration to re-stamp: `migration-slots.py check origin/main..HEAD` PASS, 0 new against main's newest 20261205213000).
+Main changes no client-money file, no census file and no caller of the five files. Diff-only reviewer on 79e20217a2 (the
+diff since 9568ad6a77): Approve, 0 Important, 0 Nit. Fresh isolated copy built from 79e20217a2, started and stopped around
+the run: `check_csw3_firm_scope` exit 0, 106/106; `check_pfr2cm_metrics` exit 0, 46/46; `check_pfr1_reports` exit 0,
+72/72; `graph.mjs --check` exit 0; count-any 413 at base, 413 now. The commit after 79e20217a2 holds records only (this
+file and the review's round 4 section).
+
+    Reviewer: Approve 79e20217a2
+
+If the label guard needs the line on the final head (records only after 79e20217a2): "Reviewer: Approve <final head>".
+
 Lead: mark ready
