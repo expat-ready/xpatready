@@ -238,13 +238,13 @@ try {
     const errors: string[] = []; page.on("pageerror", (e) => errors.push(String(e)));
     await page.goto(`http://localhost:${PORT}/`); await page.evaluate(() => localStorage.setItem("xr-actor", "user-O"));
     await page.goto(`http://localhost:${PORT}/cases/${caseId}/eligibility`);
-    await page.locator("[data-from-lead]").waitFor({ timeout: 20_000 }).catch(() => undefined);
+    await page.locator("[data-from-lead]").waitFor({ timeout: 20_000 });
     const lead = page.locator("[data-from-lead]"), leadText = (await lead.count()) ? await lead.innerText() : "";
     ok("CS-106c page pass: the case's points table shows each line and the total (12 of 20) and the gap to the pass mark", (await page.locator(`[data-grid="${KEY}"] [data-total]`).first().innerText().catch(() => "")) === "12" && /at or above it/.test(await page.locator("[data-gap]").first().innerText().catch(() => "")));
     ok("CS-106c page pass: \"From the lead (release N, date)\" beside it, read-only (no button inside it), the lead override in words (never a code)",
       /From the lead \(release \d+, \d{1,2} \w{3} \d{4}\)/.test(leadText) && /The lead's override: Does not qualify/.test(leadText) && !/NOT_ELIGIBLE/.test(leadText) && (await lead.locator("button").count()) === 0 && !errors.length, [leadText.slice(0, 300), errors]);
     await page.goto(`http://localhost:${PORT}/cases/${direct.id}/eligibility`);
-    await page.locator("[data-scores]").first().waitFor({ timeout: 20_000 }).catch(() => undefined);
+    await page.locator("[data-scores]").first().waitFor({ timeout: 20_000 });
     ok("CS-106c page fail: a case without a lead shows no \"From the lead\" block", (await page.locator("[data-scores]").count()) > 0 && (await page.locator("[data-from-lead]").count()) === 0);
   } finally { await browser.close(); }
 } finally { await db.$disconnect(); }
