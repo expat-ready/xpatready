@@ -290,8 +290,8 @@ test("scanLayer: gzip is known from its first two bytes however the download is 
   const gz = gzipSync(Buffer.concat([Buffer.alloc(300_000, "app/node_modules/"), Buffer.from(`k=${secret}\n`), Buffer.alloc(300_000, "app/node_modules/")])); // compressible: the value is coded, never raw in the gzip bytes
   assert.ok(!gz.includes(secret));
   const split = (b: Buffer, sizes: number[]) => async function* () { let at = 0; for (const n of sizes) { yield b.subarray(at, at + n); at += n; } while (at < b.length) { yield b.subarray(at, at + 4096); at += 4096; } };
-  for (const sizes of [[1], [1, 1], [4096], [0, 1, 3]]) assert.deepEqual((await scanLayer("d", split(gz, sizes)(), ns)).hits, ["PLATFORM_STRIPE_SECRET_KEY"], `chunks ${sizes}`);
-  assert.deepEqual((await scanLayer("d", split(Buffer.from([0x1f]), [1])(), ns)), { digest: "d", size: 1, hits: [], sha256: `sha256:${createHash("sha256").update(Buffer.from([0x1f])).digest("hex")}`, unzipFailed: false, gzip: false }); // a one-byte layer
+  for (const sizes of [[1], [1, 1], [1, 1, 1], [4096], [0, 1, 3]]) assert.deepEqual((await scanLayer("d", split(gz, sizes)(), ns)).hits, ["PLATFORM_STRIPE_SECRET_KEY"], `chunks ${sizes}`);
+  assert.deepEqual((await scanLayer("d", split(Buffer.from([0x1f]), [1])(), ns)), { digest: "d", size: 1, hits: [], sha256: `sha256:${createHash("sha256").update(Buffer.from([0x1f])).digest("hex")}`, unzipFailed: false, gzip: false, zstd: false }); // a one-byte layer
   const bad = Buffer.from(gz), mid = gz.length >> 1; for (let i = mid; i < mid + 40; i++) bad[i] = bad[i]! ^ 0x5a;
   const r = await scanLayer("d", split(bad, [])(), ns);
   assert.equal(r.unzipFailed, true); assert.equal(r.size, bad.length); assert.equal(r.sha256, `sha256:${createHash("sha256").update(bad).digest("hex")}`); // hashed to the end
@@ -310,12 +310,15 @@ test("live check on the fake: a layer damaged in transit exits 2 naming its dige
 });
 
 test("live check on the fake: a layer it cannot decompress (zstd, an unknown or no media type, gzip-typed bytes that are not gzip) exits 2 naming it, before any layer is downloaded", async () => {
-  const gz = gzipSync(Buffer.from("app/x\0")), plain = Buffer.from("app/y\0 plain tar"), dg = (b: Buffer) => `sha256:${createHash("sha256").update(b).digest("hex")}`;
+  const gz = gzipSync(Buffer.from("app/x\0")), plain = Buffer.from("app/y\0 plain tar"), zst = Buffer.from([0x28, 0xb5, 0x2f, 0xfd, 0x24, 0x10, 0x01, 0x00]), dg = (b: Buffer) => `sha256:${createHash("sha256").update(b).digest("hex")}`;
   const one = (b: Buffer, mediaType?: string) => ({ digest: dg(b), mediaType, chunks: async function* () { yield b; } });
   const cases: [string, Big[], boolean][] = [
     ["is application/vnd.oci.image.layer.v1.tar+zstd, which this check cannot decompress", [one(gz), one(plain, "application/vnd.oci.image.layer.v1.tar+zstd")], false],
     ["is application/x-made-up, which this check cannot decompress", [one(plain, "application/x-made-up")], false],
     ["is of no media type, which this check cannot decompress", [one(plain, "")], false],
+    ["is constructor, which this check cannot decompress", [one(plain, "constructor")], false], // review 3b nit 2: an inherited key is no type
+    ["is __proto__, which this check cannot decompress", [one(plain, "__proto__")], false],
+    [`ecr layer ${dg(zst)} is zstd-compressed, whatever its type says`, [one(zst, "application/vnd.oci.image.layer.v1.tar")], true],
     [`ecr layer ${dg(plain)} is typed gzip but is not gzip`, [one(plain, "application/vnd.docker.image.rootfs.diff.tar.gzip")], true],
   ];
   for (const [word, layers, downloads] of cases) {
