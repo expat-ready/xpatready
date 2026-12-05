@@ -17,8 +17,8 @@ Migration: one new, additive migration (`20261205143000_shared__as2c_assessment_
   * a footer: release name, version, release id and fingerprint, rules as of (the newest cited date), assessed on, reviewed by whom and when, and the day the copy was made.
   * It never holds a fact value, an engine key or another person's details.
 * **Rendering:** through `DocumentRenderPort`, using FO-5's `DocxRender` on the default template (`assessment/client-copy-template.ts`, en-CA, Sample wording, Unconfirmed: no counsel; PF-19c's firm template store replaces it). Word to PDF goes through `DocumentPdfPort`:
-  * with `DOCUMENT_PDF=gotenberg` it is PF-Fp's Gotenberg;
-  * otherwise it is the copy's own text PDF (`docxTextPdf`). PF-Fp's fake prints only a fingerprint, so neither a person walking the demo nor a check could read the copy. See Question 2.
+  * the feature binds only the copy's own text PDF (`docxTextPdf`): the real converter is wired by a later row, never here (PF-Fp's C4 in `check_pffp_pdf.ts`, eb30e0b0a9);
+  * PF-Fp's fake prints only a fingerprint, so neither a person walking the demo nor a check could read the copy. See Question 2.
   * With no PDF, the Word file is stored (`withPdf`): a PDF never blocks.
 * **Stored and attached:** FilesPort (the front office's `LocalFiles` provider: EntitledFiles behind the scan gate) stores the file under `assessment/<run>/client-copy-<random>.pdf`. An insert-only `fo_assessment_share` row (key, sha256, type, who, when) attaches it to the run. The export lists the table and includes each copy's file (`export/sections.ts`, PF-11's DW9).
 * **Nothing is sent:** no message row and no mail. A person sends the copy through PF-19b's message path, or it is shown in the portal later (PF-4p).
@@ -77,13 +77,13 @@ What could break: a new table (export and erasure now name it); one more PF-28 e
 
 **Deviations, said plainly:**
 1. **Files outside the row's Touch list:** the schema file and migration (the copy must be attached to something, and FilesPort cannot list keys), `export/sections.ts` (PF-11's DW9 needs every `fo_` table), `erase/eraser.ts` (the kept count), the PF-28 allow-list, the feature file, and j_107 (W5 made real).
-2. **The text PDF** in place of PF-Fp's fake outside Gotenberg (Question 2).
+2. **The text PDF** in place of PF-Fp's fake (Gotenberg is not wired here: PF-Fp C4) (Question 2).
 3. **PF-28:** the share takes no field, so `{}` is valid and the sweep's random ids honestly answer 404. This is the same exception as FO-15b's review. Awaiting the tech lead.
 4. **"Rules as of"** is the newest date the run's cited rules were read: a release carries no released-at date in the stored result. With no cited rule it says "not known".
 
 **Questions**
 * Question for the tech lead 1: erasing a person's client copies (delete the file through FilesPort after the commit, keep the row as a tombstone) needs the eraser's file step, which PF-21d's part 2c owns. My recommendation: a small follow-up row after PF-21d 2c. Until then they are counted as kept, in words.
-* Question for the tech lead 2: is the copy's own text PDF acceptable outside Gotenberg (demo and CI)? My recommendation: yes. PF-Fp's fake would store an unreadable fingerprint PDF, which defeats "names each stream's verdict and rule". With `DOCUMENT_PDF=gotenberg`, Gotenberg is used.
+* Question for the tech lead 2: is the copy's own text PDF acceptable until a later row wires the real converter (PF-Fp C4 names FO-5p part 2, but FO-5p is the retainer preview: the client copy needs a line there or its own row)? My recommendation: yes. PF-Fp's fake would store an unreadable fingerprint PDF, which defeats "names each stream's verdict and rule".
 * Question for the tech lead 3: the brief says breaker only for email or a client-facing page, but the row says "breaker: yes (personal data leaves the firm)". My recommendation: run the breaker on AS-2cs, where the copy is previewed and can be sent, unless you want it here too.
 
 * Question for the tech lead 4 (the round-1 reviewer's three questions; none was raised as a finding). (a) An override made after the last review is shared under that earlier review's name and date. My recommendation: "Review first" should need a review newer than the newest override; small, and I can add it here if you agree. (b) Two clicks at once make two copies. My recommendation: keep it (each copy is its own record; the dialog in AS-2cs disables the button while saving). (c) A share made while that person's erasure is running is not in the eraser's kept count. My recommendation: leave it to the follow-up row of Question 1.
@@ -106,3 +106,8 @@ What could break: a new table (export and erasure now name it); one more PF-28 e
 * Diff-only re-review of the merge (Opus): Approve, 0 Important, 1 Nit (this body's stale "Stacked on" paragraph, fixed); `screens/AS-2c/review-r3-merge.md`.
 * **CI fix after ready (b00b9e6724):** LR-138's utc-day check flagged the copy's UTC days. The copy now prints the firm's day in its zone (TIME_ZONE + localDate), with new case DW12 (a pass and a fail; mutation fails 2, restored 30/30). j_107 23/23 on a fresh copy; the related suites exit 0. Diff-only review: Approve, 0 Important (`screens/AS-2c/review-r4-utc-day.md`).
 * **Round 3 (Lead 31), 29aaf189d2:** both Copilot findings fixed. The shape CHECK ties the key's folder to the row's run, with a new DW9 fail case. A rule with no source prints the Sample label, with a new DW11 case. Each mutation fails its case. AS-2c's check is 32/32; the related suites exit 0; j_107 23/23 on a fresh copy. Diff-only review: Approve, 0 findings (`screens/AS-2c/review-r5-round3.md`).
+* **CI fixes after round 3:** two of main's checks that AS-2c had never run.
+  * **7b333cd462:** `check-port-contracts.mjs` needs every real adapter to run its port's contract. `docxTextPdf` now keeps the port's time limit and a sent count, and runs DocumentPdfPort's shared contract (5 of 5); the mutation with no time limit fails TIMEOUT.
+  * **eb30e0b0a9:** `check_pffp_pdf` C4 forbids app files from wiring Gotenberg. The feature binds only `docxTextPdf`, and the token is renamed `SHARE_PDF`.
+  * **On eb30e0b0a9:** check_as2c_client_copy 39/39, check_pffp_pdf 41/41, features_registry 27/27, port contracts exit 0, typecheck no new errors, eslint clean. j_107 is 23/23 on a fresh copy (`runtime_as2cd`, 7b333cd462; the C4 commit changes only which PDF adapter is bound, and the demo and CI bound the same one already).
+  * **Diff-only reviews:** both Approve, 0 Important (`review-r6-contract.md`, `review-r7-c4.md`).

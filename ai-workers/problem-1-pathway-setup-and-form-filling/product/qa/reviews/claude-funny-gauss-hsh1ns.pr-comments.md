@@ -32,3 +32,16 @@ Diff-only Opus review of `3008530755..29aaf189d2` (screens/AS-2c/review-r5-round
 Reviewer: Approve 29aaf189d2737b956d5afab80de965043bb6b219
 
 Commits after 29aaf189d2 are records only (this file, review-r5-round3.md, the PR body). The Lead sends the gate line (P-911).
+
+## CI fixes after round 3 (`fast` red on 29aaf189d2; then check_pffp_pdf C4)
+Two checks from main that AS-2c's code had never run:
+* **7b333cd462:** check-port-contracts.mjs: "real adapter docxTextPdf runs no contract". docxTextPdf now keeps the port's time limit and a sent count, and the AS-2c check runs DocumentPdfPort's contract (5/5; the mutation with no race fails TIMEOUT). Review r6: Approve, 0 Important, 2 Nits. (1) The time limit bounds only async work, and the conversion is synchronous. (2) A zip with no word/document.xml gives a blank PDF, not FAILED. Production input is always our own render, so both are follow-ups for AS-2cs.
+* **eb30e0b0a9:** check_pffp_pdf "C4: no app file wires Gotenberg". The share feature binds only docxTextPdf, and the token is renamed SHARE_PDF. Review r7: Approve, 0 Important, 1 Nit: "FO-5p part 2" is named as the converter's owner, as C4 itself says, but FO-5p is the retainer preview.
+* **On eb30e0b0a9:** as2c 39/39, pffp 41/41, features_registry 27/27, port contracts 0, typecheck no new errors, eslint clean; j_107 23/23 on a fresh copy at 7b333cd462. These pushes come after the Lead's round 3: two more diff-only rounds, each on a CI-red fix with a code cause (Lead 31's ruling 1).
+
+Question for the tech lead: the client copy now has no path to a real Word-to-PDF converter. It needs a line on FO-5p part 2, or its own row, to bind pdfFromEnv() to SHARE_PDF.
+
+### Gate line (post as is; replaces the earlier ones)
+Reviewer: Approve eb30e0b0a9ec03f2b1c967692e03adcb1f31271c
+
+Commits after eb30e0b0a9 are records only (this file, review-r6/r7, the PR body).
