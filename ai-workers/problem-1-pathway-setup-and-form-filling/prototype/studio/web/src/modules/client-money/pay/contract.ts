@@ -57,6 +57,7 @@ export const declinedWords = (w: string) => `${DECLINED_LEAD} ${w.trim()}${/[.!?
  *  token (the workspace keeps no token either). */
 const STARTED = "xr-pay-started", STARTED_MS = 2 * 3_600_000;
 export const markStarted = (token: string, now = Date.now()) => { try { sessionStorage.setItem(STARTED, JSON.stringify({ tail: token.slice(-8), at: now })); } catch { /* not kept: /done stays neutral */ } };
+export const clearStarted = () => { try { sessionStorage.removeItem(STARTED); } catch { /* nothing kept */ } };
 export const startedHere = (token: string, now = Date.now()) => {
   try { const m = JSON.parse(sessionStorage.getItem(STARTED) ?? "null") as { tail?: unknown; at?: unknown } | null;
     return !!m && m.tail === token.slice(-8) && typeof m.at === "number" && now - m.at >= 0 && now - m.at < STARTED_MS; } catch { return false; }

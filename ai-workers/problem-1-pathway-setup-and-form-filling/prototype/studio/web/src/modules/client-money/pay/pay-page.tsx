@@ -10,7 +10,7 @@ import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
 import { Button, Notice } from "@/components/ui/controls";
-import { CardNotOffered, CLOSED_HELP, markStarted, NO_PAYMENT_HERE, RECEIVED_CLOSED, startedHere, CONFIRMING, day, declinedWords, LINK_CLOSED, money, NOT_VALID, PAY_PATH, PAY_TOKEN, PayAnswer, payWords, problemWords, RECEIVED, safeCheckoutUrl, Session } from "./contract";
+import { CardNotOffered, clearStarted, CLOSED_HELP, markStarted, NO_PAYMENT_HERE, RECEIVED_CLOSED, startedHere, CONFIRMING, day, declinedWords, LINK_CLOSED, money, NOT_VALID, PAY_PATH, PAY_TOKEN, PayAnswer, payWords, problemWords, RECEIVED, safeCheckoutUrl, Session } from "./contract";
 
 type Problem = { status: number; detail?: string; body?: unknown };
 async function call<T>(path: string, parse: (d: unknown) => T, init?: RequestInit): Promise<T> {
@@ -75,6 +75,7 @@ function useAnswer(token: string) {
 export function PayPage({ go = (u: string) => window.location.assign(u) }: { /** test seam */ go?: (url: string) => void }) {
   const { token = "" } = useParams(), q = useAnswer(token), err = q.error as unknown as Problem | null;
   const [busy, setBusy] = React.useState(false), [refused, setRefused] = React.useState<string | null>(null), [down, setDown] = React.useState<PayAnswer["offline"]>(null);
+  React.useEffect(() => { clearStarted(); }, [token]);   // review I2: back on the pay page, nothing is waiting from the hosted page
   if (!PAY_TOKEN.test(token) || err?.status === 404) return <Frame title={NOT_VALID}><h1 className="text-xl font-semibold" data-pay-state="not-found">{NOT_VALID}</h1></Frame>;
   if (err) return <Frame title="Pay an invoice"><h1 className="text-xl font-semibold" data-pay-state="error">{problemWords(err.status, err.detail)}</h1></Frame>;
   if (!q.data) return <Frame title="Pay an invoice"><p role="status" className="text-sm text-text-muted" data-pay-state="loading">Loading the invoice…</p></Frame>;
@@ -109,8 +110,9 @@ export function PayDonePage() {
   if (!PAY_TOKEN.test(token)) return <Frame title={NOT_VALID}><h1 className="text-xl font-semibold" data-pay-state="not-found">{NOT_VALID}</h1></Frame>;
   if (q.isPending) return <Frame title="Pay an invoice"><p role="status" className="text-sm text-text-muted" data-pay-state="loading">Checking the invoice…</p></Frame>;
   // Break M1 (round 1): this address can be typed, bookmarked or forwarded, so it claims a payment only in the tab that went
-  // to the hosted page for this link (markStarted). Otherwise a link that answers nothing says only that; a declined card,
-  // or an open invoice with no payment started here, says so.
+  // to the hosted page for this link (markStarted) and came straight back. Review I2 (round 2): that tab trusts the return,
+  // even while an earlier decline still shows (a second card paid on the hosted page before its event landed); the pay
+  // page clears the mark when it loads (the cancel address, or Back), so a decline then a typed /done still says "Not paid".
   const here = startedHere(token);
   if (err?.status === 404 && here) return (
     <Frame title={RECEIVED}><h1 className="text-2xl font-semibold" data-pay-state="done">{RECEIVED}</h1>
@@ -120,6 +122,13 @@ export function PayDonePage() {
       <p className="text-sm" data-pay-closed>{CLOSED_HELP}</p></Frame>);
   if (err || !q.data) return <Frame title="Pay an invoice"><h1 className="text-xl font-semibold" data-pay-state="error">{problemWords(err?.status ?? 0, err?.detail)}</h1></Frame>;
   const a = q.data;
+  if (here) return (
+    <Frame firm={a.firm.name} title={RECEIVED}>
+      <h1 className="text-2xl font-semibold" data-pay-state="done">{RECEIVED}</h1>
+      <p className="text-sm" data-pay-confirming>{CONFIRMING} Invoice {a.invoice.number}: <strong>being confirmed</strong>.</p>
+      <Summary a={a} />
+    </Frame>
+  );
   if (a.declined) return (
     <Frame firm={a.firm.name} title={`Pay invoice ${a.invoice.number}`}>
       <h1 className="text-2xl font-semibold" data-pay-state="declined">Not paid: the card was declined</h1>
@@ -127,17 +136,10 @@ export function PayDonePage() {
       <Summary a={a} />
       <a href={`${PAY_PATH}/${token}`} className="text-text-link underline" rel="noreferrer">Back to the invoice to try again</a>
     </Frame>);
-  if (!here) return (
+  return (
     <Frame firm={a.firm.name} title={`Pay invoice ${a.invoice.number}`}>
       <h1 className="text-2xl font-semibold" data-pay-state="not-started">{NO_PAYMENT_HERE}</h1>
       <Summary a={a} />
       <a href={`${PAY_PATH}/${token}`} className="text-text-link underline" rel="noreferrer">Go to the invoice to pay</a>
     </Frame>);
-  return (
-    <Frame firm={a.firm.name} title={RECEIVED}>
-      <h1 className="text-2xl font-semibold" data-pay-state="done">{RECEIVED}</h1>
-      <p className="text-sm" data-pay-confirming>{CONFIRMING} Invoice {a.invoice.number}: <strong>being confirmed</strong>.</p>
-      <Summary a={a} />
-    </Frame>
-  );
 }

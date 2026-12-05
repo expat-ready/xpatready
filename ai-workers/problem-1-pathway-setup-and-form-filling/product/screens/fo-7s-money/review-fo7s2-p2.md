@@ -97,3 +97,51 @@ These are the check's walks plus my probes, all headless Chromium. I did not run
 * `JOURNEY_STRICT` timings.
 
 Reviewer: Changes bb8f845264ca601516c46f154879b5842428b0f8
+
+## Round 2 (diff only, P-277)
+
+Head `198ad5d2ea4f52ca0be6f1fbdd78456f197674ff`. I read only `git diff bb8f845..198ad5d`: 10 files, +214 / −19. Seven are code or test files (`pay/contract.ts`, `pay/pay-page.tsx`, `invoices/detail.tsx`, `check_fo7s2_pay_browser.ts`). The rest are the restored J-57 shots and the round 1 reports. This is the last round allowed.
+
+**Summary: 1 Important, 0 Nit, 0 Pre-existing.** I1 is fixed. N2 and N3 are left as Nits, as the PR says. The fix for breaker M1 adds one new Important (I2 below).
+
+### Earlier findings
+| # | Status | Evidence |
+|---|---|---|
+| I1 (J-57 screenshots deleted) | **Fixed** | `git diff origin/main --stat -- product/screens/J-57` is empty; the four PNGs are back (a73382a) |
+| N1 (no-referrer claim) | Fixed: comment only | `pay-page.tsx:6-8` now says what the code does. The server header is still not sent; left as a Nit, which is allowed |
+| N2, N3 | Left as Nits | Listed in the PR; not outside the rules |
+| Breaker M1 (false "Payment received") | Fixed for the cases reported: typed or forwarded `/done`, unknown link, decline then `/done`. "Amount paid by card" is gone | Check lines P4 fail ×2, P7 fail (break M1); my run |
+| Breaker m1, m6 | Fixed | `[overflow-wrap:anywhere]` at `pay-page.tsx:98,126` and `detail.tsx:87`; `declinedWords` in `contract.ts:54`; the check covers 600 characters at 375 px and the full stop |
+
+### New finding
+**I2 (Important; bug class "wrong state on a money page / order of checks"; root cause, not symptom).**
+* **Where:** `web/src/modules/client-money/pay/pay-page.tsx:123` (`if (a.declined)`) runs before the started-here check at `:130`. `declined` is `lastCardFailure` (`api/src/client-money/card/failures.ts:12-20`), which stays set until a payment row exists.
+* **Failing scenario:** a client's first card is declined, then they pay with a second card. On Stripe's hosted Checkout the client retries on Stripe's own page, which sends `payment_intent.payment_failed` for the first card. With the fake rail, they come back to the pay page and click Pay again. Stripe then sends the same tab to `success_url` (`/done`) as soon as the second card succeeds. The concept's own premise (AG-6-17, "being confirmed") is that the event that books the payment may not have arrived yet. So the page reads an answer that still has `declined`, and it shows **"Not paid: the card was declined … Nothing was charged and the invoice is still unpaid. You can try again"** plus "Back to the invoice to try again", even though the card was charged. The page reads once (`staleTime: Infinity`, no re-read), so the words stay. The client is told the opposite of the truth about money, and is invited to pay a second time. Before the event is booked, the pay page still offers "Pay CAD … by card".
+* **Repro (my copy rev2:4792, scratch `r2/race.mts`):** stub `GET /api/public/pay/<token>` with the real answer shape plus `declined: "Your card was declined."` (the answer before `checkout.session.completed` is booked). Set the mark that `markStarted` writes on the retry click, and open `/done` in that tab. Result: `data-pay-state="declined"`, "Not paid: the card was declined…". Screenshot `/tmp/claude-0/s/540728848680/scratchpad/r2/done-after-retry-375.png` (scratch only). Neither the check's P6 nor its P7 covers decline-then-success: P6 pays with no earlier decline, and P7 never pays.
+* **Fix:** in the tab that went to the hosted page, trust the return, because the processor sends the tab to `success_url` only after a payment. Order the checks as 404 → `here` ("received, being confirmed") → declined → not-started. Then the PayPage clears the mark when it loads (`cancel_url`, Back, or a decline return lands there), so the round 1 case still shows "Not paid": decline, back on the pay page, then `/done` typed. `markStarted` sets the mark again on the next click. Add a check line: decline, Pay again, `/done` with the answer still showing `declined` (route stub) → "Payment received… being confirmed".
+
+### Rerun
+* `check_fo7s2_pay_browser.ts` on my own fresh copy (`rev2`, port 4792, `AI_LIVE=off PLATFORM_IDENTITY=local`): **42/42**. The copy is stopped and its database is dropped.
+* The working tree is unchanged apart from this file.
+
+### Journey test (reviewer role, round 2)
+I re-walked journeys 2 and 5 on the new code: a typed `/done`, an unknown link, `/done` after a decline, and decline then retry then return (I2). The other journeys are unchanged from round 1.
+
+| Criterion | Score | Change from round 1 |
+|---|---|---|
+| Task completed | 1 | |
+| Next step obvious | 1 | |
+| Plain words | ½ | |
+| Feedback and state | 1 | `/done` no longer claims an unproven payment |
+| Correct data | ½ | Down from 1: after a decline and a successful retry, `/done` says "Nothing was charged" (I2) |
+| Error recovery | ½ | Down from 1: recovering from a decline ends on "try again" after the client has paid (I2) |
+| Accessibility and screen sizes | 1 | The long decline reason now wraps at 375 px |
+| Speed | ½ | |
+| Visual quality | ½ | N2 left as a Nit |
+| Trust and sources | 1 | "Amount paid by card" is removed |
+
+**Journey score: 7.5/10, below the bar** (it needs 8 or more). It goes back to 9 once I2 is fixed.
+
+Open Important: I2, `pay-page.tsx:123` (the `declined` check runs before the `here` check at `:130`). Failing scenario: decline, then pay with a second card, then return to `/done` before the payment event is booked. The page says "Not paid … Nothing was charged".
+
+Verdict: Block 198ad5d2ea4f52ca0be6f1fbdd78456f197674ff

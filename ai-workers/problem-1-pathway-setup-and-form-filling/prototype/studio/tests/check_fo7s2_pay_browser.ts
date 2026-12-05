@@ -225,6 +225,17 @@ try {
   await pay(card, T5, true);
   ok("FO-7s2 P7 fail (break M1): after the decline, /done in the same tab says \"Not paid: the card was declined\" with the reason, never \"Payment received\"",
     (await card.locator('[data-pay-state="declined"]').count()) === 1 && (await card.locator("[data-pay-declined]").innerText()).includes(fakeWords) && !/Payment received|paid by card/i.test(await card.locator("main").innerText()));
+  // Review I2 (round 2): declined, then Pay again in the same tab; the processor returns to /done before its event lands,
+  // so the door still answers the earlier decline. The tab that went to the hosted page trusts the return.
+  const retry = await tab(null, 375); await pay(retry, T5);
+  await retry.getByRole("button", { name: /by card/i }).click(); await retry.waitForURL(/\/api\/public\/fake-rail\/pay\//, { timeout: 30_000 });
+  const stale5 = (await api(null, "GET", `/public/pay/${T5}`)).body;
+  await retry.route(`**/api/public/pay/${T5}`, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(stale5) }));
+  await pay(retry, T5, true);
+  ok("FO-7s2 P7 pass (review I2): after a decline, a second card's return to /done says \"Payment received\" and \"being confirmed\" even while the earlier decline still shows, never \"Not paid\"",
+    !!stale5?.declined && (await retry.locator('[data-pay-state="done"]').innerText()) === RECEIVED && (await retry.locator("[data-pay-confirming]").count()) === 1 && !/Not paid|Nothing was charged/.test(await retry.locator("main").innerText()));
+  await retry.unroute(`**/api/public/pay/${T5}`); await pay(retry, T5); await pay(retry, T5, true);
+  ok("FO-7s2 P7 fail (review I2): back on the pay page the mark is cleared, so /done typed after that says \"Not paid: the card was declined\"", (await retry.locator('[data-pay-state="declined"]').count()) === 1);
   const longTab = await tab(null, 375), real5 = (await api(null, "GET", `/public/pay/${T5}`)).body;
   await longTab.route(`**/api/public/pay/${T5}`, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...real5, declined: "D".repeat(600) }) }));
   await pay(longTab, T5);
