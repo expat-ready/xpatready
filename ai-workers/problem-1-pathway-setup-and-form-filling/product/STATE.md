@@ -2,7 +2,7 @@
 
 current_lead: local_a8f8df7c-60f1-47b1-ac5b-bf46ba38da53 Lead 31 · 5 Dec 20:3x IST (took over from Lead 30, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-05 22:31 IST: Lead 31 (founder: desk posts gate lines all night after Lead read; Lead reads posted #5200, #5086; #5102 round 3 for Copilot fixes; #4960 gate sent). Lanes B1-B6 and founder list: `history/STATE-2026-12-05-2119-lead31-moved-lines.md`.
+updated: 2026-12-05 22:46 IST: Lead 31 (desk posts gate lines all night after Lead read; #5102 gate sent a07d13e496; #5200 fixes round, new gate owed; #4960 lane merging main; #5053 in queue; #5118 merged). Lanes B1-B6 and founder list: `history/STATE-2026-12-05-2119-lead31-moved-lines.md`.
 
 
 ## Earlier hand-overs
