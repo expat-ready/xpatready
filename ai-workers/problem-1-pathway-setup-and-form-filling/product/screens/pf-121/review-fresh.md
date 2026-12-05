@@ -63,3 +63,10 @@ Fresh reviewer: Approve 1341a74111c29329d08038aee2a2d4e7a6d4478b
 * No new finding. 0 Important; Nits 1–3 above stand.
 
 Reviewer: Approve 4adf3a2e09d0c80cdb5c664b90bbb1185e667939
+
+## Diff-only re-read: 4adf3a2e → 556e0164
+* 3de2b135 is records only (the section above, plus one line in the PR's comments file). 556e0164 changes one comment line: `tests/check_pf121_switches_browser.ts:19`, the usage line, now without `--tsconfig studio/api/tsconfig.json`. That is the form `run-suites.sh`'s guard reads (`product/tools/run-suites.sh:407`: `isolated.sh <name> <port> start [KEY=VALUE …] && (tsx|node) studio/tests/<file>`). The old form did not match, which is why pr-suites part 5 failed. No code changed.
+* The run command changed, so I ran it: `bash product/tools/run-suites.sh --only "check_pf121_switches_browser.ts"` (it runs by the usage line, plain tsx, on its own isolated copy) gave **PASS 35/35, 134 s, exit 0**.
+* No new finding. 0 Important; Nits 1–3 stand.
+
+Reviewer: Approve 556e0164dec479d331cd69d44770b541bb70c247

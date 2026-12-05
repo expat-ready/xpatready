@@ -12,3 +12,6 @@ Hand-over (4 Dec, new account, Lead 17): opening the PR from this session was re
 
 4. Reviewer: Approve 4adf3a2e09d0c80cdb5c664b90bbb1185e667939
    (diff-only re-read after the merge of origin/main, Lead 21's P-270 exception for #5005's 24-part pr-suites: a pure merge, no conflict; the PR's own lines unchanged against the new main; main's changes in imported files additive; web tsc exit 0 on the merged tree; 0 Important, Nits 1–3 stand. The commit adding this line is records-only.)
+
+5. Reviewer: Approve 556e0164dec479d331cd69d44770b541bb70c247
+   (diff-only re-read since 4adf3a2e09: 3de2b1351f records only; 556e0164de changes the pack's usage line to the guard's form, run-suites.sh line 407, the cause of pr-suites part 5's FAIL; run-suites.sh --only check_pf121_switches_browser.ts PASS 35/35 exit 0, here and by the reviewer; 0 Important, Nits 1–3 stand. The commit adding this line is records-only.)
