@@ -25,7 +25,7 @@ const DBNAME = DBNAME0, BASE = `http://127.0.0.1:${PORT}`, STUDIO = join(import.
 const SHOTS = join(STUDIO, "..", "..", "product", "screens", "CS-D6", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const HEADED = process.env.HEADED === "1";
 process.argv[2] = String(PORT); process.argv[3] = DBNAME;
-const { FAMILY, OFFICER, call, ok, openCase, rec, sql } = await import("../acceptance/lib/m3.ts");
+const { FAMILY, OFFICER, call, ok, openCase, rec, sql, untilClean } = await import("../acceptance/lib/m3.ts");
 
 // ------------------------------------------------------------------------------------------------ setup (Sample)
 const vvOf = () => sql("select id from combination where combination_key='vv.single'") || null;
@@ -63,14 +63,21 @@ try {
 
   // W1: upload on the line (the step before), then the file's details as the case officer.
   await open();
+  // CS-D1 part 3: a line's upload goes on the platform's upload rail, which takes the firm staff sign-in: the officer is
+  // signed in for the upload only (the session read at upload time), then signed out again, as this suite's W1 expects.
+  const staff = ((await (await fetch(`${BASE}/api/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey: "sample-firm", email: "user-o@sample-firm.example.com", secondStep: true }) })).json()) as { token: string }).token;
+  await page.evaluate((t) => sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })), staff);
   await row.locator("[data-upload-input]").setInputFiles({ name: "invitation-letter.pdf", mimeType: "application/pdf", buffer: PDF });
   await page.locator(`[data-line="${first!.id}"][data-state="received"]`).waitFor({ timeout: 30_000 });
+  await page.evaluate(() => sessionStorage.removeItem("xr-staff-session"));
   // The upload has finished only when its spinner is gone and focus is back on the line's ⋯ button (checklist.tsx back()):
   // a menu opened before that is closed by the focus coming back.
   await row.locator("[data-line-busy]").waitFor({ state: "detached", timeout: 30_000 });
   await page.waitForFunction((id) => document.activeElement?.closest(`[data-line="${id}"]`)?.contains(document.activeElement) && document.activeElement?.hasAttribute("data-line-menu"), first!.id, { timeout: 10_000 });
   const doc = (await lines()).find((l) => l.id === first!.id)!.documents.find((d) => d.current)!;
   ok("CS-D6 W1: the case officer uploads a PDF on the line: Received, one current file", !!doc?.id, doc);
+  // CS-D1 part 3: a file on the upload rail is read only once the virus check has passed it; the page is opened again to show it.
+  ok("CS-D6 W1: the uploaded file passes the virus check (CLEAN) before it is read", (await untilClean(doc.id)) === "CLEAN"); await open();
   await details();
   ok("CS-D6 W1: File details shows the staff sign-in inline before any staff call", await dialog.locator("[data-sign-in-card]").isVisible());
   await signIn(page, "user-o@sample-firm.example.com");
