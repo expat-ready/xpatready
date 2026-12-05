@@ -17,6 +17,7 @@ import { PersonEmail } from "./person-email";
 import { SalesFrame, useStaff } from "./sales-frame";
 import { staffApi, StaffApiError } from "./session";
 import { arrivedLabel } from "./time";
+import { ExportLine, ExportMoreMenu, PersonExportScope } from "../person-export/export-menu";
 import { IdentityCheckPanel } from "../compliance/identity/identity-panel";
 import { TasksPanel } from "@/modules/platform/tasks/tasks-panel";
 import { ConflictCheckPanel, ConvertConflictNote, useConflictList } from "../compliance/conflict/conflict-panel";
@@ -117,12 +118,16 @@ function ProspectBody({ id }: { id: string }) {
   const row = (label: string, value: React.ReactNode) => <div className="grid grid-cols-[8rem_1fr] gap-2 py-1.5 text-sm"><dt className="text-text-muted">{label}</dt><dd className="min-w-0 [overflow-wrap:anywhere]">{value}</dd></div>;
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-4">
-      <header className="flex flex-wrap items-center gap-2">
-        <h1 className="text-2xl font-semibold text-text [overflow-wrap:anywhere]">{name}</h1>
-        <Pill tone="info">Prospect</Pill>
-        <Pill tone={p.stage.kind === "WON" ? "ok" : "neutral"}><span data-stage-now>{p.stage.label}</span></Pill>
-        <span className="text-sm text-text-muted">{p.number}</span>
-      </header>
+      <PersonExportScope personId={p.person?.id ?? null} name={name} number={p.number}>{/* PF-26s (R1.34) */}
+        <header className="flex flex-wrap items-center gap-2">
+          <h1 className="text-2xl font-semibold text-text [overflow-wrap:anywhere]">{name}</h1>
+          <Pill tone="info">Prospect</Pill>
+          <Pill tone={p.stage.kind === "WON" ? "ok" : "neutral"}><span data-stage-now>{p.stage.label}</span></Pill>
+          <span className="text-sm text-text-muted">{p.number}</span>
+          <ExportMoreMenu />
+        </header>
+        <ExportLine />
+      </PersonExportScope>
       {p.warning ? <Notice tone="warn" title={p.warning} /> : null}
       <div className="grid gap-4 lg:grid-cols-[1fr_18rem]">
         <section aria-labelledby="fo-prospect" className="rounded-xl border border-border bg-surface-raised p-4">
