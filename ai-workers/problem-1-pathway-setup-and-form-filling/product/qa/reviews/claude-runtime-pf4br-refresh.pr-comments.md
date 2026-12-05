@@ -22,3 +22,7 @@ This cloud lane cannot comment on the PR (GraphQL 403; gh api not used). Post ea
 
 - `Lead allows round 6:` the PR's two new @StaffSignIn doors added to check_forms_qa53's reviewed DOORS list (dd27a004c1, tests only) plus a clean merge of main (c5d39597e3) and records; the lane's 2 rounds for this brief are used (P-916), so it did not start a reviewer.
 - `Reviewer: Approve <the branch head: the records commit after dd27a004c1>`, once the Lead has read the diff, or a reviewer round if the Lead wants one. Full SHA in the lane's PR comment.
+
+## 5 Dec, round 6 (diff-only, Lead 26 allowed), for Lead 26
+
+- `Reviewer: Approve <the branch head: the commit that adds this entry>`. The reviewer approved cdae1a2d2eacd549a597774651417cf6c372851f with 0 Important and 0 Nit (screens/PF-4br-1/review.md, round 6). Since round 5 the only code change is check_forms_qa53.ts (+4/-2): the security reviewer's DOORS list names `POST /api/platform/session/refresh` and `/end`, each 401 REFRESH_HEADER_MISSING with a reason line. The commit that adds this entry is records-only (review.md, the pr-body and this file). Its full SHA is in the lane's PR comment.

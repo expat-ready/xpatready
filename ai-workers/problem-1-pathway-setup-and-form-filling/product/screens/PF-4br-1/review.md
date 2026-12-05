@@ -274,3 +274,34 @@ Journey test (reviewer role): N/A, as before. Part 1 has no page changes.
 Could not check: CI on this head, real Cognito (the founder's staging walk), `check_pf4_identity` (no database in the cloud harness), and my own suite re-run (see above).
 
 Verdict: Approve aa452e746d3c2e9852856bfcc62d7722975d8938
+
+## Round 6 (diff-only, 5 Dec, Lead 26 allowed)
+
+Head reviewed: cdae1a2d2eacd549a597774651417cf6c372851f. Scope: `git diff aa452e746d..cdae1a2d2e -- tests/check_forms_qa53.ts` only (commits
+dd27a004c1, 5232ee1f94 records, cdae1a2d2e). The round was needed because the merge queue failed check_forms_qa53 (PF-4t platform guard
+routes, PF-4f m2 reviewed sign-in doors): this PR adds two `@StaffSignIn` doors.
+
+**0 Important, 0 Nit, 0 Pre-existing.**
+
+* **PR scope unchanged:** `git diff origin/main...HEAD --stat` still lists the same 10 code files plus the MODULE row and four records. The only
+  code change since round 5 is `check_forms_qa53.ts` (+4/−2). Main's merged changes are not part of this review.
+* **(1) Both statuses are right for this copy (401, not 503).** `StaffRefresh` is always provided: it sits in the providers list without a
+  condition (`api/src/features/platform-staff-read.ts:35`). Its required inputs are all always registered, though `SIGN_IN_BOX` may be null.
+  So in a copy started without PLATFORM_IDENTITY, `keep` is present and the 503 branches in `routes.ts:71` and `:74` are not taken.
+  `refresh()` goes through `renew()`, and `renew()` returns `missingHeader()` first (`refresh.ts:142`). `end()` returns it on its first line
+  (`refresh.ts:111`). Both answers are 401 `REFRESH_HEADER_MISSING`, before any cookie or `via` is read. The test's `ask`
+  (`check_forms_qa53.ts:280`) sends only content-type and optionally x-actor, never X-Requested-With, so all four callers get 401. The body
+  is `problem()` with `code`, which is inside PROBLEM_FIELDS, so `platformWrong` passes it.
+* **(2) Key order matches:** the second list literal at `check_forms_qa53.ts:331` is local, callback, sign-in, sign-in/code, refresh, end. That
+  is DOORS's key order at `:123-126`. The sorted comparison with `doorsOf(platformWrites)` and the mark count at `:335` (6 marks, 6 doors) both hold.
+* **(3) Reasons:** `:125` and `:126` each give the door's proof and the exact code path with its outcome (refresh: nothing issued, cookie kept;
+  end: nothing ended). Both match `refresh.ts:111/142` and the `renew()` comment ("the cookie is kept").
+* **(4) Nothing weakened:** the planted-door fail tests (`:337` hidden door by mark count, `:339` added door) and the m1 fail at `:329` are
+  unchanged and still work. An unreviewed door still maps to −1 at `:286`. Each new entry is an exact status, not a range.
+* **My run:** `run-suites.sh --only "check_forms_qa53.ts"` on cdae1a2d2e: PASS, 53 passed, 0 failed (27 s, isolated copy, ports +14000).
+
+Earlier findings: no Important open. Nit 8 (round 3) is still optional and unchanged.
+
+Journey test (reviewer role): N/A, as before. No page changes.
+
+Verdict: Approve cdae1a2d2eacd549a597774651417cf6c372851f
