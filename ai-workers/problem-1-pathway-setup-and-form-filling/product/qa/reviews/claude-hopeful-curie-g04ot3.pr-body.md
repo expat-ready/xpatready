@@ -1,0 +1,78 @@
+Title: screens: R1.107 — AS-2cs Share with client dialog (PDF preview, review state, Share) on the Assessment panel
+
+Three additive GET routes beside AS-2c's share route (`assessment/share.ts`); no migration, no shared contract file changed.
+
+Depends-On: #5263
+
+**What and why.** AS-2cs, the last part of R1.107 (pathway assessment AS-2: five provincial streams, client copy). AS-2c (merged) made the client copy as an API only; j_107's W5 says "AS-2cs, the Share dialog on the panel, walks the same copy by screens". Built to its BACKLOG row (`task-spec.py AS-2cs`) on FO-15s's panel (#5263, in flight: this branch starts from its head f17faf2b1a and is rebased on main once #5263 merges). Concept first: `product/screens/AS-2cs/concept.md` (addendum to FO-15s), challenged by an independent challenger (`challenge.md`: "Build after these changes", 1 Blocker and 6 Majors; how each was taken is under Review rounds; no board, so no founder look, P-223 (4)).
+
+**What a person can now do** (lead page and prospect page, Assessment section):
+* **Share with client** (key `agent/assessment:share`: Owner, Admin, Case Manager) on each result card. On a **neutral lead** there is no button and the panel says "Engage the lead to share an assessment". A Case Officer (no share key) sees neither, and the screen asks for no preview.
+* **The dialog** (right-side panel): the **review state**: "Reviewed by <name> on <day>", or, while the firm setting "Review before sharing" is on (P-607 (6), default on), "Review first", with Share disabled and **Mark reviewed** (with an optional note, AG-3-34) inside the dialog; with the setting off: "Not reviewed. Your firm allows sharing before review; the copy says so." **The preview** is the PDF itself, the exact copy the server would store, in a frame with "Open the preview in a new tab"; a Word copy (no PDF converter) is a download link, never a frame. **Share** stores and attaches the file (AS-2c's route): "Client copy stored on <name>'s documents. Nothing was sent.", and focus returns to the card's button.
+* **Documents: client copies (n)** on the panel, newest first: program, shared on <day> by <name>, PDF or Word, **Open** (the stored file in a new tab). A copy of an erased assessment is listed as "Erased assessment (copy kept)".
+* **"Send by email"** (PF-19s's composer) is not drawn: PF-19s has not landed (the row says so).
+
+**API (outside the row's Touch list, said plainly; challenge M6).** The row's preview and "see the file on the person's documents" have no route on main, so `assessment/share.ts` adds three reads, each through `Assessments.person` (firm, merge chain, the leads the reader may see; anything else the one 404):
+* `GET …/assessment/shares` (`:view`): `can_share` (the share's own prospect-or-client test), `review_before_sharing` (the firm setting) and the copies. The screen invents neither rule.
+* `GET …/assessment/:aid/share/preview` (`:share`): the same render as the share; nothing stored; one audit line `assessment.previewed` (ids only, challenge M1, AG-3-41); the engage rule holds, the review rule does not (a consultant reads the copy before reviewing).
+* `GET …/assessment/shares/:sid/file` (`:view`): one stored copy of the person's chain, inline, no-store, nosniff, sandboxed.
+The share itself is unchanged in behaviour (its body moved into `make()` and `standing()`, shared with the preview and the list).
+
+**Plan:** concept → challenge → routes → dialog, documents list → browser check → mutation → reviewer and breaker → fixes.
+
+**Checks** (isolated copies, never :4400; live AI off; US$0):
+* `tests/check_as2cs_share_browser.ts`: **37/37, exit 0**, twice, each on a fresh isolated copy (`isolated.sh screens_as2cs 4563 start`, then `run-suites.sh --only check_as2cs_share_browser.ts`, its own fresh copy). The first run was 36/37: the test's sign-in script threw inside the blob: PDF pages (test only).
+* **j_107 W5 by screen**: the check's S3 walks W5 for the Ontario stream's two profiles by clicks (engage, review in the dialog, preview, Share, Open): the copy names the verdict ("Likely eligible", "Not eligible" with its failed rule "Not met"), the reviewer, each rule's official page and the disclaimer; nothing sent. `j_107` (isolated j107 :4477): **23/23, exit 0**.
+* Related suites, `run-suites.sh --only`: `check_as2c_client_copy` 39/39, `check_fo15b_assessment_api` 40/40 (exit 0); `check_fo15s_assessment_browser` 56/56 run directly on a fresh copy (its usage line has `--tsconfig`, which run-suites cannot read: Question 3).
+* `typecheck.mjs`: PASS (no new errors, 15 known). eslint on the changed files: clean. `graph.mjs --check`: exit 0. `count-any.mjs`: 413 → 413.
+
+**Done when** (the row's lines, each a pass and a fail in `check_as2cs_share_browser.ts`):
+* Review: S2 fail (setting on, not reviewed: Share disabled, a forced click stores nothing) | pass (Mark reviewed in the dialog with a note → "Reviewed by … on …: <note>", Share enabled).
+* Preview: S3 fail side (the frame holds the PDF naming the verdict and the disclaimer, nothing stored, audited) | pass (after review the preview is read again).
+* Share, and see the file on the person's documents: S3 pass (one copy, the toast, the Documents list, Open shows the stored PDF; both profiles) | S4 fail (an override after the preview: nothing stored, "This assessment changed since the preview.") then pass; S6 fail (a double click stores one copy) | pass (setting off: an unreviewed run is shared).
+* On a neutral lead no button and the line: S1 fail | pass after Engage.
+* A role without the share key sees no button: S5 fail (Case Officer: no button, no line, no preview request) | pass (the Owner's button, S1).
+* Routes: S7 another person's copy under this person's path 404, a neutral lead's preview 409 ENGAGE_FIRST, a Case Officer's preview 403 | the person's own file is the PDF.
+* Keyboard-only, axe-core, 375/1024/1440: keyboard walks at 1024 and 1440 (Enter opens, Tab to Mark reviewed, Tab to Share, focus back to the card's button); axe-core (WCAG 2.2 AA) clean on every state; no sideways scroll on the page or in the dialog at 375, 1024, 1440.
+
+Mutation: the engage rule taken out of `make()` in `assessment/share.ts` -> check_as2cs_share_browser fails S7 (a neutral lead's preview answers 200: 36 passed, 1 failed, exit 1); restored -> 37/37.
+
+Completes: R1.107
+
+Stop after 3 tries on the same test, then ask the tech lead.
+
+Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md ("AS-2cs", "Share with client"), main's `web/src` (no `share` under modules/front-office/assessment), `api/src` (no read of `fo_assessment_share` but the export and the eraser), qa/BUGS.md; none.
+
+Docs read: none (no new library API: React Query useQuery/useMutation, the app's Panel, Playwright popup and route events, Prisma relation filters, Express Response headers, as already used in this app).
+
+Card: `api/src/front-office/MODULE.rows/AS-2cs.md`, `web/src/MODULE.rows/AS-2cs.md` (P-712).
+
+Checks changed: one new check (`check_as2cs_share_browser.ts`). No suite left the run.
+
+On the demo: http://localhost:4400 › Front office › Leads › a lead with an assessment › Engage › the lead page › Assessment › Share with client (needs a released assessable program: Demo › Reset to the six, then the provincial streams' loader).
+
+Cost: US$0 (live AI off). Context: about 45% of this session's window.
+
+**Explainer**
+What changed: staff can preview the client's copy of an assessment, review it, share it and open it again from the person's record, all on screen.
+Why: R1.107's client copy was an API only; AG-3-34, AG-3-38 and AG-3-41 ask for a reviewed, audited copy a consultant can share.
+What could break: the Assessment panel does one more read per person (`GET shares`); each preview writes one audit line.
+
+**Deviations, said plainly:**
+1. Files outside the Touch list: `api/src/front-office/assessment/share.ts` (three reads, above) and FO-15s's `assessment-panel.tsx` (the button, the line, the list).
+2. "Journeys on the fake": the walk runs on the real routes with a cited provincial stream (as FO-15s, the reviewer there agreed).
+3. "The person's documents": the front office has no documents tab for a lead or prospect, so the copies are listed on the Assessment panel as "Documents: client copies".
+4. Each preview is audited (challenge M1), beyond the row's text.
+
+**Questions for the tech lead** (recommendation first):
+1. AG-3-38 says the indicative result "SHALL NOT be shown to a lead or prospect"; AS-2c (merged) allows a copy after Engage, i.e. to a prospect (challenge M5). Recommend: put it to the founder; the rule lives only in the server's `can_share`, so the answer changes one function.
+2. Record the three routes outside the Touch list (challenge M6), or say if you want them split into their own row.
+3. FO-15s's check (#5263) has `tsx --tsconfig …` in its usage line, which `run-suites.sh` refuses ("its usage line names isolated.sh but not as …"), so CI may not run it. Recommend: the FO-15s lane drops `--tsconfig` (this PR's check runs fine without it).
+4. A lost prospect's lead shows "Engage the lead to share an assessment" (challenge m3); recommend a follow-up for its own line.
+
+**Review rounds**
+* Challenge (concept): Build after these changes. B1 met by design (every route through `Assessments.person`; tested in S7); M1 fixed (preview audited); M2 fixed (the run is read again before Share; S4); M3 fixed (bytes with the token, object URLs); M4 fixed (Word: a link, no frame); m1 (note), m2 (one click), m6 (loading, error, Try again), m8 (button variants) fixed; M5, M6, m3 are Questions 1, 2, 4; m4 answered in the list's wording; m7 met (Mark reviewed is offered whenever the run is unreviewed and the reader may review).
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_01Ln6TiSfR8Y14b7SPN1TXPT
