@@ -2,7 +2,7 @@
 // disqualifying rule not met, and every pass-mark grid read in full whose total is below its pass mark (Lead 17, 4 Dec),
 // with the grid's own words (its total, pass mark and gap). Pure, so the check reads it without a browser. The outcome's
 // name comes from contracts/case-check-words.ts (P-236, C6.9), never written here.
-import { OUTCOME_WORDS } from "../../../contracts/case-check-words";
+import { OUTCOME_WORDS } from "../../../contracts/case-check-words.ts";
 type Grid = { grid: string; words: string };
 export type FailsInput = { failedGates: string[]; missingInputs: string[]; belowPassMark?: string[]; scores?: Grid[] };
 
