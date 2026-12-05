@@ -51,7 +51,7 @@ export const GridFile = z.strictObject({
   pass_mark: INT.nullable(), maximum: INT.min(1), combinations: z.array(z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$/, "a combination key")).min(1).max(50).refine((x) => new Set(x).size === x.length, "a combination is named twice"),
   source_ref: SourceRef, factors: z.array(Factor).min(1).max(100), language_conversion: z.array(Conversion).max(500).default([]),
   cap_groups: z.array(CapGroup).min(1).max(20).optional(),
-}).transform((g) => ({ ...g, factors: g.factors.map(({ combine, ...f }) => (combine === "SUM" ? { ...f, combine } : f)), // AS-1x: ONE_OF is the default, never stored in the hash
+}).transform((g) => ({ ...g, factors: g.factors.map(({ combine, ...f }): typeof f & { combine?: "SUM" } => (combine === "SUM" ? { ...f, combine } : f)), // AS-1x: ONE_OF is the default, never stored in the hash (typed so readers see combine?: "SUM")
   ...(g.cap_groups ? { cap_groups: [...g.cap_groups].sort((a, b) => a.key.localeCompare(b.key)) } : {}), // breaker minor 6: one order, one hash
   // breaker m4: language rows in one order, so the file's hash is the snapshot's whatever order they came in
   language_conversion: [...g.language_conversion].sort((a, b) => a.test.localeCompare(b.test) || a.skill.localeCompare(b.skill) || a.score_min - b.score_min || a.score_max - b.score_max) }));
