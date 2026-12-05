@@ -102,6 +102,9 @@ export interface AppServiceProps {
   cfPrefixList?: string;
   /** The service's task count (xr:serviceTasks): 0, 1 (staging only) or 2, default 2. */
   serviceTasks?: string | number;
+  /** PF-4bp part 1: no-domain staging's passkey relying party (xr:passkeyRp), the host the app answers on, such as
+   *  app.staging.lab.expatready.com; refused in domain mode (the relying party is the stack's domain) and in edge mode. */
+  passkeyRp?: string;
   /** PF-23c's app log group (`/xr/<stage>/app`): both containers send stdout and stderr here (PF-8b F1). Required, so a
    *  service can never be built that logs nowhere. */
   appLogs: logs.ILogGroup;
@@ -134,6 +137,11 @@ export class AppService extends Construct {
     if (noDomain && !edge && stage === "production") throw new Error("xr:domain=none is for staging only: production needs its domain (a self-signed certificate never serves real clients)");
     if (noDomain && !edge ? !(typeof props.certArn === "string" && CERT_ARN_PATTERN.test(props.certArn)) : !edge && props.certArn !== undefined)
       throw new Error(noDomain ? "xr:domain=none needs -c xr:certArn=<the imported certificate's ACM ARN in ca-central-1> (bin/self-signed-cert.sh prints it)" : "xr:certArn is for xr:domain=none only (a domain stack issues its own certificate)");
+    // PF-4bp part 1: no-domain staging names its passkey relying party, the host its certificate is for (AWS: the RP id
+    // must be the custom domain only when the pool has one or signs in through managed login; ours has neither)
+    if (props.passkeyRp !== undefined && !(noDomain && !edge)) throw new Error(edge ? "xr:passkeyRp is not used with xr:edge=cloudfront (the app is at CloudFront's own address, which no passkey can name)" : "xr:passkeyRp is for xr:domain=none only (a domain stack's relying party is its domain)");
+    if (props.passkeyRp !== undefined && !(typeof props.passkeyRp === "string" && DOMAIN_PATTERN.test(props.passkeyRp))) throw new Error("xr:passkeyRp must be a lower-case host such as app.staging.example.com");
+    if (props.passkeyRp !== undefined && stage === "production") throw new Error("xr:passkeyRp is for staging only");
     const rawTasks = props.serviceTasks ?? MIN_TASKS, tasks = Number(rawTasks);
     if (!(typeof rawTasks === "number" || (typeof rawTasks === "string" && /^[0-9]$/.test(rawTasks))) || !(SERVICE_TASK_CHOICES as readonly number[]).includes(tasks)) throw new Error(`xr:serviceTasks must be ${SERVICE_TASK_CHOICES.join(" or ")} (default ${MIN_TASKS})`);
     if (tasks < MIN_TASKS && stage === "production") throw new Error(`xr:serviceTasks=${tasks} is for staging only: production always runs ${MIN_TASKS} tasks`);
@@ -195,12 +203,13 @@ export class AppService extends Construct {
     // passkey row builds the app side, the client's ALLOW_USER_AUTH (PF-4bs: off until then, so the client allows only
     // our API's admin password flow and refresh; see addClient below). The relying party is the stack's
     // domain, so a passkey works at every `<firm>.<domain>`. No-domain staging has no domain to name: passkeys stay off
-    // there (password plus app only).
-    const passkeys = (staff: boolean) => staff && !noDomain;
+    // there (password plus app only), unless `xr:passkeyRp` names the host it answers on (PF-4bp part 1).
+    const rp = noDomain ? props.passkeyRp : domain;
+    const passkeys = (staff: boolean) => staff && rp !== undefined;
     const pool = (name: (typeof POOLS)[number], staff: boolean) => {
       const p = new cognito.UserPool(this, `Pool-${name}`, {
         featurePlan: cognito.FeaturePlan.ESSENTIALS,
-        ...(passkeys(staff) ? { signInPolicy: { allowedFirstAuthFactors: { password: true, passkey: true } }, passkeyRelyingPartyId: domain, passkeyUserVerification: cognito.PasskeyUserVerification.REQUIRED } : {}),
+        ...(passkeys(staff) ? { signInPolicy: { allowedFirstAuthFactors: { password: true, passkey: true } }, passkeyRelyingPartyId: rp, passkeyUserVerification: cognito.PasskeyUserVerification.REQUIRED } : {}),
         userPoolName: `xr-${stage}-${name}`,
         selfSignUpEnabled: false, // staff are invited (PF-4b); our own staff added by us (PF-4s); clients invited by a firm (PF-4p)
         signInAliases: { email: true },
