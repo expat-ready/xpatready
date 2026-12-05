@@ -68,3 +68,21 @@ the lock, the presses line up behind the first one.
 **Verdict: Approve** (no open Important; N1 is optional.)
 
 Reviewer: Approve fc3b21016afca97c843041983db9306172152005
+
+## Round 2 (diff only: `git diff fc3b21016..a7fa429d0`, P-277)
+
+0 Important, 0 Nit, 0 Pre-existing (new). Only `check_runtime_r1d.ts:391-406` changed in code. I did not run an isolated copy, because the author is using ports 4432-4437. I ran a type check of this one file only.
+
+**N1 (round 1): fixed.** Each part:
+* **Always released.** `until` and `stillHeld` now sit in `try { … } finally { held.stdin.end("commit;\n") }` (`:402-406`). If `sql()` throws, the commit still goes out, `audit_event` is released, and the run fails loudly instead of hanging.
+* **No EPIPE crash.** `held.stdin.on("error", () => undefined)` (`:398`) is attached before the first write. When psql has already exited, the `end` in `finally` can no longer crash the run before the guard line prints.
+* **Lock wait limited.** `set lock_timeout = '10s'` runs before `begin` (`:399`). In autocommit a plain `SET` is session-level, so it still applies to the `lock table` inside the transaction. psql reads a pipe with `ON_ERROR_STOP=1`, so if the lock waits too long it exits (status 3). The `exit` handler then resolves `holding` to false, and the guard line FAILs with `holding:false`. That is a loud failure, not a silent pass.
+* **`pressing` default.** `Promise.resolve([])` is never awaited on a throw. If the `try` throws, the exception passes through `finally` and `main()` rejects before `await pressing` (`:407`). The default exists only so TypeScript sees the variable as definitely assigned, and it cannot hide an empty burst. `Promise.all` is synchronous, so in practice `pressing` is always assigned before anything in the `try` can throw.
+* **Typing.** The annotation `{ status: number; body: { id?: string; detail?: string } }[]` takes `call`'s `Res` (`body: any`, `api.ts:7`) without complaint. `tsc --noEmit` on this file alone, with `api/tsconfig.json` settings, gives no error on any changed line. Its only errors are at `:225` and `:227` (Buffer typing). Those lines are identical at `fc3b21016` and are outside this diff, so I do not raise them (P-277).
+* **Comment** `:394` now says "no copy can start". That matches round 1's remark and the guard line's wording.
+
+Nothing new broke. Behaviour on the normal path is unchanged: the same burst, the same counts, and the commit still comes after `stillHeld`. P1 stays as it was, left for the Lead.
+
+**Verdict: Approve** (no open Important.)
+
+Reviewer: Approve a7fa429d04dcb798b57dc5e59beceab402df699a
