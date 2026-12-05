@@ -135,3 +135,38 @@ All paths are under `ai-workers/problem-1-pathway-setup-and-form-filling/prototy
 No open Important. Every part-2 Done-when bullet is proved by a pass and a fail check at this head, the migration is additive and reversible, and the permission, lock and fail-closed paths hold. F1-F3 are optional. P1 is for a later row.
 
 Fresh reviewer: Approve 31914097f54aec35351aa212da6b60f767079cbb
+
+---
+
+# Fresh reviewer round 2 (diff only)
+
+Round 1 of this fresh review approved `31914097f5`. This round reads only what changed since then (`REVIEW.md` §6). The new head is `9f1d1345452320038393fa75e9f5f7ab43016090`. Three commits landed after the approval:
+* `68d3f27975`: records only (the PR body file and this review record).
+* `87d0657079`: a merge of origin/main.
+* `9f1d134545`: the migration's new date stamp.
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this round)
+
+## What changed, checked
+* **Our own files.** I ran `git diff --stat 31914097f5 9f1d134545 -- $(git diff --name-only origin/main...9f1d134545)`. It lists only:
+  * the two records (`claude-loving-turing-h8b6gp.pr-body.md`, this `review.md`);
+  * the stamp text in `MODULE.rows/PF-117.md:4`, `prisma/schema/platform-account-manager.prisma:3` and `rollback.sql:2,8`;
+  * the renamed migration folder.
+
+  No code file, route, test or schema model changed. The merge changed none of the files this PR changes: their two-dot diff since my review shows only the new stamp.
+* **Rename.** `git show 9f1d134545` shows `migration.sql` renamed with 100% similarity, from `20261205190000_shared__pf117_account_manager/` to `20261205223000_shared__pf117_account_manager/`. A direct `git diff` of the two blobs is empty. The old folder is gone. No tracked file still names `20261205190000`; the only hit is the untracked local cache `studio/var/suites/selection.tsv`. The rollback deletes the new `_prisma_migrations` name. The test finds the folder by pattern (`check_pf117_deactivate_handover.ts:27`), so the new name needs no change there.
+* **Order.** Main's newest migration is `20261205213000_shared__pf118_analytics`. `20261205223000` sorts after it, and `migration-slots.py check origin/main..9f1d134545` gave `PASS migration slots: 1 new migration(s) against main's newest 20261205213000 (20261205223000_shared__pf117_account_manager)`.
+* **No overlap with main's new migration.** A search of `20261205213000_shared__pf118_analytics/*.sql` for `account_manager`, `plat_support_session` and `plat_system_staff` finds nothing. It creates nothing this PR creates, and it changes none of our tables or functions.
+* **Tests at 9f1d134545.**
+  * I ran `check_pf117_deactivate_handover.ts` myself (from `prototype/`): **33 passed, 0 failed, exit 0**. That includes the stamp-order, apply/rollback/re-apply and `migrate diff` checks.
+  * I did not rerun the other suites the builder lists (pf117_invites 38, pf4s_system_signin 104, pf116_staff_timeout 34, pf15_limits 69, aud3b_support_session 27, pf12_walls 110, prisma_schema 8, pf118_snapshot 45, pf118_demo_marker 26, bypass_uses 52, features_registry 27). I take their exit-0 results from the builder: this push changes no code, only the migration's folder name and comments.
+
+## Round-1 findings
+* There was no Important finding.
+* F1-F3 (Nits) are untouched, as expected: they were optional.
+* P1 (Pre-existing) stays for a later row.
+
+## Verdict
+There is no open Important finding. The push only changes the migration's date stamp and records. The migration is byte-identical and now sorts after main's newest.
+
+Fresh reviewer: Approve 9f1d1345452320038393fa75e9f5f7ab43016090
