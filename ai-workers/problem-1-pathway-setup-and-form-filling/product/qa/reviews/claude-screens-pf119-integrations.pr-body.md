@@ -1,6 +1,6 @@
 Title: screens: R1.119 — PF-119 part 1: the Integrations status checks, store and read-only route (migration)
 
-migration: 20261205022500_shared__pf119_integrations (one new table, one key seeded; additive)
+migration: 20261205115300_shared__pf119_integrations (one new table, one key seeded; additive)
 
 **What and why.** Item R1.119 (integrations status), backlog row PF-119, part 1 of 2 (schema + runtime). SA-8-26: "A read-only Integrations status page shows each Expat Ready service's state, key facts and last error." Main has PF-23's `/api/health/ready` (database and job queue only) and no per-service status.
 
