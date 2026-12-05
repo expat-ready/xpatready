@@ -3,9 +3,7 @@
 Run: `/qa capability R1.34`, Lead 30's ask via the desk; cloud qa, Opus 5.5 medium. Main **25531258a** (the merge of #5197; includes #5039, #4937, #4934, #4936). Fresh isolated copies `qa134b` :4472 and `qa134c` :4473 (one exploratory `qa134a` :4471 before them), each started and stopped in the same command; live AI off; US$0; :4400 not touched (no demo runs in this cloud container, so the read-only demo walk was not possible).
 
 ## Verdict
-**Partial** (was Partial). All three clauses are now confirmed on the lead and prospect headers. Parts missing, each without a backlog row (QA-838, updated):
-1. **"More › Export personal data" on the client and past-client record.** PF-26s's own scope says "a lead, prospect, client or past-client record"; #5039 built leads and prospects and named the client record as a gap because "main has no client record page". Main has had a staff client page at `/clients/:id` since CS-K1s (`web/src/runtime/clients.tsx`), and it carries no export action (`ExportMoreMenu` is used only in `lead-page.tsx` and `prospect-page.tsx`). A client whose lead and prospect are closed is still reachable from those pages, but j_34 step 1 opens "Client B's record".
-2. **Journey `tests/journeys/j_34.ts` and its recorded walk** (gate A, P-700): the file does not exist; no Works without a walks run id (P-339).
+**Partial** (was Partial). All three clauses are confirmed on the lead and prospect headers. **Part missing (named by Lead 30, 5 Dec 19:5x IST): PF-26s part 2: the client-record export action.** PF-26s's scope is "a lead, prospect, client or past-client record"; #5039 built leads and prospects. Main has a staff client page at `/clients/:id` since CS-K1s (`web/src/runtime/clients.tsx`) with no export action (`ExportMoreMenu` is used only in `lead-page.tsx` and `prospect-page.tsx`). The Lead shapes that BACKLOG row and its builder lane; that builder writes `tests/journeys/j_34.ts` first (journey first, as j_57), starting from qa's `tests/qa/qa_r134_walk.ts`; Works then needs j_34's recorded walk run id (P-700, P-339). QA-838 updated.
 
 ## The parts Lead 30 asked about
 | Part | On main? | Where |
@@ -34,13 +32,13 @@ Screenshots: taken at each step (run c) but not committed (`qa/**/*.png` is igno
 * Not done: c8 coverage, graph.mjs and run-suites (one capability; no Works claim, so no GitHub run id is needed this round).
 
 ## Findings
-* **QA-838** (Gap · Major) reshaped: the two missing parts above; the exporters and the screen for leads and prospects are done.
+* **QA-838** (Gap · Major) reshaped to the one missing part above (PF-26s part 2); the exporters and the screen for leads and prospects are done.
 * Not a new row (noted, UX, API only): the 403 detail names the key `agent/data-export:request`, jargon to a person; the screen never shows it, since the action is hidden.
 * Script note: my first W5 failed once (asked before the line had loaded); fixed in the script by waiting for the line, not a product fault. A screen sign-in ends that person's earlier API session ("Sign in again — You signed in on another device"), by design; the script signs in again before the probes.
 
 ## Questions for the Lead
-1. Who takes the client and past-client record's action (a PF-26s part 2 row on `/clients/:id`), and who writes `j_34` (the screens lane with that row, or qa)? Until both merge, R1.34 cannot move to Works.
+1. Answered by Lead 30 (19:5x IST): the Lead shapes PF-26s part 2 and its builder lane; that builder writes j_34 first from `qa_r134_walk.ts`; qa writes no journey and builds nothing.
 
 ## Suggestions
-* Add `j_34` to `tests/journeys/` with the walk above as its spine, ending at the next capability's first step — *Needed for the proof*, *Capability*.
+* (For the PF-26s part 2 builder) `j_34` from `qa_r134_walk.ts`, adding the client record's step and ending at the next capability's first step — *Needed for the proof*, *Capability*.
 * Say the refusal without the key name in the 403 detail ("Your role cannot export a person's data") — *Later*, *Capability*.
