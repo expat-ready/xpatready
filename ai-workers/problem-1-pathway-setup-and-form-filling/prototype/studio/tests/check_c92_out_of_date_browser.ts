@@ -73,6 +73,10 @@ await btn1.click(); await settle(p1);
 ok("C9.2 page (M2, fail): the first tab's Undo, made from an older read, is refused and undoes nothing", current() === "SAMPLEWA" && /changed after you read it/i.test(await toastText(p1)), [current(), await toastText(p1)]);
 
 // 4. After a reload it offers SAMPLE; Undo by keyboard; nothing is Out of date; the focus stays on the panel.
+// Race guard (QA-flaky, 17 retries): from this reload, zero-delay timers run 40 ms late, as on a busy runner, so the view
+// read after Undo reaches React after the next frame. Focus moved "in the next frame" then lands on the list's heading
+// just before it vanishes ("BODY#" every time on main before the fix); moved once the panel is drawn, it lands.
+await p1.addInitScript(() => { const st = window.setTimeout; (window as unknown as { setTimeout: unknown }).setTimeout = (f: TimerHandler, d?: number, ...a: unknown[]) => st(f, (d ?? 0) < 5 ? 40 : d, ...a); });
 await p1.reload(); await p1.locator("[data-out-of-date]").waitFor(); await settle(p1);
 const btn2 = p1.locator(`[data-out-of-date-item="IMM 5257"] [data-undo="${FN}"]`);
 ok("C9.2 page: after the reload the one change left is offered back to SAMPLE", /back to SAMPLE$/.test((await btn2.innerText()).trim()), await btn2.innerText());

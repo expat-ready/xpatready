@@ -137,6 +137,10 @@ try {
   const lead51 = sql(`insert into fo_lead (firm_id, person_id, door, source, owner_staff_id, created_by, updated_at) values ('${A}', '${p51}', 'MANUAL', 'Phone (Sample)', '${O.id}', 'seed:pf19b3', now()) returning id`);
   for (let i = 0; i < 51; i++) await db.$transaction((t) => here.send(t, { firmId: A, person: { kind: "FO_PERSON", id: p51 }, channel: "EMAIL", class: "TRANSACTIONAL", address: `paged${i}.${run}@example.com`, content: { subject: "Paged (Sample)", text: "x" }, idempotencyKey: randomUUID() }));
   await p.setViewportSize({ width: 1440, height: 900 });
+  // Race guard (QA-flaky, 14 retries): from here, zero-delay timers run 40 ms late, as on a busy runner, so the data
+  // reaches React after the next frame. Focus moved "in the next frame" then finds no row ("focused": -1 every time on
+  // main before the fix); moved once the page is drawn, it lands.
+  await p.addInitScript(() => { const st = window.setTimeout; (window as unknown as { setTimeout: unknown }).setTimeout = (f: TimerHandler, d?: number, ...a: unknown[]) => st(f, (d ?? 0) < 5 ? 40 : d, ...a); });
   await p.goto(`${BASE}/front-office/leads/${lead51}`); await panel(p).locator("[data-message]").first().waitFor({ timeout: 30_000 });
   const firstPage = await panel(p).locator("[data-message]").count();
   await p.getByRole("button", { name: "Show older messages" }).focus(); await p.keyboard.press("Enter");
