@@ -123,7 +123,7 @@ export class AssessmentShares {
       rules_as_of: dates.at(-1) ?? "not known",
       run_on: day(r.createdAt),
       reviewed: reviews[0] ? `${staff.get(reviews[0].reviewer) ?? "a consultant"} on ${day(reviews[0].at)}` : "not reviewed (the firm's setting allows sharing before review)",
-      shared_on: day(new Date()),
+      shared_on: localDate(zone, new Date()),
     };
     const docx = await this.render.render(CLIENT_COPY_TEMPLATE, data);
     const made = await withPdf(docx, this.pdf);
