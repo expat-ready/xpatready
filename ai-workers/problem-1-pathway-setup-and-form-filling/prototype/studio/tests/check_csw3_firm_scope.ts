@@ -382,7 +382,7 @@ async function queueAndNotes(c: Ctx) {
 // and moves to PROVEN; case-deadlines/reminders and case-deadlines/at-risk, the two sweeps (jobs, no request), move to
 // SETS_FIRM: each lists every firm's cases on its bypass use (deadlines.bypass.ts) and then works each case or firm in its
 // own scope. The sweeps run here in this process as xr_app through PF-12's walled pool, against this copy, walls on, with
-// unscoped queries walled (wallUnscopedQueries) and each sweep on its declared use through asJob, as PlatformJobs runs it.
+// unscoped queries walled (wallUnscopedQueries) each sweep first called directly (its own asBypass), then once through asJob (PlatformJobs's path).
 async function deadlines(c: Ctx) {
   const tokenOf = async (actorId: string, firmKey: string) => (await call("POST", "/platform/session/local", { firmKey, actorId, secondStep: true }, null)).body?.token as string | undefined;
   const [tA, tB] = [await tokenOf("user-O", "sample-firm"), await tokenOf("user-S", "sample-solo")];
@@ -415,7 +415,9 @@ async function deadlines(c: Ctx) {
   // One more open step per firm written as the owner, with no outbox event: only the sweep's own list can arm these (the
   // test's recorded steps above are also armed through their events, which would hide a list that read nothing).
   const quiet = (k: string) => sql(`insert into case_milestone (id, firm_id, case_id, milestone_key, occurred_on, due_on, recorded_by) select gen_random_uuid(), firm_id, id, 'adr', current_date, current_date + 40, 'user-O' from runtime_case where id = '${k}' returning id::text`);
-  const [qA, qB] = [quiet(c.k1.id), quiet(c.k2.id)];
+  // On a new case of each firm (no step event on it at all: an event would arm every step of its case).
+  const [nA, nB] = [await c.open("user-O", "user-P", "p4dl-a"), await c.open("user-S", "user-Q", "p4dl-b")];
+  const [qA, qB] = [quiet(nA.id), quiet(nB.id)];
   const bypassLines = (use: string, firm: string) => Number(sql(`select count(*) from audit_event where action = 'platform.bypass' and detail->>'use' = '${use}' and detail->>'firmId' = '${firm}'`));
   const { PrismaClient } = await import("@prisma/client"), { PrismaPg } = await import("@prisma/adapter-pg");
   const pool = new WalledPool({ connectionString: appDatabaseUrl(urlOf(DBNAME), {}), max: 2, options: "-c TimeZone=UTC" }), db = new PrismaClient({ adapter: new PrismaPg(pool) });
@@ -425,7 +427,9 @@ async function deadlines(c: Ctx) {
     const clock = { now: () => new Date() };
     const dl = new CaseDeadlines({ db, jobs: jobs as never, notifications: { notify: async () => undefined } as never, clock: clock as never });
     const RS = "job:case_deadlines.sweep", AS = "job:case_deadlines.at_risk_sweep", [rA0, rB0] = [bypassLines(RS, fA), bypassLines(RS, fB)];
-    await asJob("case_deadlines.sweep", () => dl.sweep());   // as PlatformJobs runs a firm-less sweep: on its declared use
+    // Called directly (no job scope), so only the sweep's own asBypass can cross the walls (mutation-checked); the repeat
+    // at-risk sweep below runs through asJob, the path PlatformJobs takes (the same use around it, nested in place).
+    await dl.sweep();
     const ofStep = (mid: string) => armed.filter((a) => a.key.includes(mid));
     const midB = recB.body?.milestone?.id ?? recB.body?.id;
     const inOwn = (mid: string, f: string) => ofStep(mid).length > 0 && ofStep(mid).every((a) => a.firmId === f && a.ranAs === f);
@@ -442,7 +446,7 @@ async function deadlines(c: Ctx) {
     const [lA, lB] = [late(c.k1.id), late(c.k2.id)];
     const marks = (mid: string) => sql(`select coalesce(string_agg(firm_id::text, ','), '') from case_at_risk where milestone_id = '${mid}'`);
     const [aA0, aB0] = [bypassLines(AS, fA), bypassLines(AS, fB)];
-    const made = await asJob("case_deadlines.at_risk_sweep", () => new AtRiskMarks({ db, jobs: jobs as never, clock: clock as never }).sweep());
+    const made = await new AtRiskMarks({ db, jobs: jobs as never, clock: clock as never }).sweep();
     ok("CS-W3 part 4 pass (at-risk sweep): run as xr_app with unscoped queries walled, the sweep marks each firm's passed step at risk, in that step's own firm, and writes a platform.bypass line in each firm's trail (case-deadlines/at-risk)",
       made >= 2 && marks(lA) === fA && marks(lB) === fB && bypassLines(AS, fA) > aA0 && bypassLines(AS, fB) > aB0, { made, a: marks(lA), b: marks(lB), aA0, aA: bypassLines(AS, fA), aB0, aB: bypassLines(AS, fB) });
     const atA = await staff(tA, "GET", "/runtime/at-risk"), atB = await staff(tB, "GET", "/runtime/at-risk");
@@ -451,7 +455,7 @@ async function deadlines(c: Ctx) {
       atA.status === 200 && atB.status === 200 && text(atA).includes(c.k1.id) && text(atB).includes(c.k2.id), { atA: atA.status, atB: atB.status, a: text(atA).slice(0, 200) });
     ok("CS-W3 part 4 fail (at-risk list): neither firm's list shows the other firm's case", !text(atA).includes(c.k2.id) && !text(atB).includes(c.k1.id));
     const again = await asJob("case_deadlines.at_risk_sweep", () => new AtRiskMarks({ db, jobs: jobs as never, clock: clock as never }).sweep());
-    ok("CS-W3 part 4 fail (at-risk sweep): a second sweep marks nothing again (one mark per step, never a second firm's)", again === 0 && sql(`select count(*) from case_at_risk where milestone_id in ('${lA}', '${lB}')`) === "2", { again });
+    ok("CS-W3 part 4 fail (at-risk sweep): a second sweep, run through asJob as PlatformJobs runs it, marks nothing again (one mark per step, never a second firm's)", again === 0 && sql(`select count(*) from case_at_risk where milestone_id in ('${lA}', '${lB}')`) === "2", { again });
   } finally { await db.$disconnect(); await pool.end(); }
 }
 
