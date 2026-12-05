@@ -45,8 +45,8 @@ outside a request must set its firm, and the file goes on SETS_FIRM.
    the body; else fresh from origin/main.
 2. **Read each file's callers.** Request-only → PROVEN, no edit. A job or start-up entry: either move the registration
    into its own feature file (as `features/case-at-risk-jobs.ts`), or make the job list on a declared bypass use
-   (`<name>.bypass.ts` beside the module, `job:<queue>`, `outside: true`, `audit: "per-firm"`, `touchEachFirm`) and work
-   each firm under `withFirm` (as `case-deadlines/deadlines.bypass.ts`, the scan sweep and the trust To-move sweep). A
+   (`<name>.bypass.ts` beside the module, `outside: true`, `audit: "per-firm"`, `touchEachFirm`) and work
+   each firm under `withFirm` (as `case-deadlines/deadlines.bypass.ts` (name the use `area.what`, not `job:<queue>`, so asJob does not put the whole job on the bypass; breaker F2 on #5109), the scan sweep and the trust To-move sweep). A
    job keyed by a case finds its firm with `case_lookup.case_firm_of_case` (as `fill-case.ts` runInCaseFirm).
 3. **Wall the area's tables** in `tests/fixtures/csw3/csw3-part4-walls.sql` (scratch copies only; never a migration), and
    update the setup line's count in `queueAndNotes`.
