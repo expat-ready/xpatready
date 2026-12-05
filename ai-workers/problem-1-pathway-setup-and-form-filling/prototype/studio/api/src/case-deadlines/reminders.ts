@@ -166,12 +166,14 @@ export class CaseDeadlines {
         join route r on r.workspace_id = s.workspace_id and r.key = s.route_key where c.status = 'OPEN' and c.firm_id is not null and r.basis = 'CITED'
         union select c.id::text, c.firm_id::text from runtime_case c join case_milestone m on m.case_id = c.id
         where c.status = 'OPEN' and c.firm_id is not null and m.cancelled_at is null and m.due_on is not null and m.due_on >= ${since}::date`;
-      const { failed } = await touchEachFirm(this.p.db, rows.map((r) => r.firm_id));
-      return rows.filter((r) => !failed.has(r.firm_id.toLowerCase()));
+      const { failed, error } = await touchEachFirm(this.p.db, rows.map((r) => r.firm_id));
+      for (const f of failed) logPort.warn("case_deadlines_sweep_firm_skipped", { firmId: f, reason: "bypass_not_recorded" });   // breaker F1: skipped and logged
+      return { rows: rows.filter((r) => !failed.has(r.firm_id.toLowerCase())), error };
     });
-    for (const { id, firm_id } of open) {
+    for (const { id, firm_id } of open.rows) {
       try { await withFirm(firm_id, () => this.arm(id)); } catch (err) { logPort.error("case_deadlines_arm_failed", err, { caseId: id }); }
     }
+    if (open.error) throw open.error;   // the other firms went ahead; the run fails so the job runner retries the skipped firm (P-607)
   }
 
   /** A case's firm through the database's narrow lookup (CS-W3 part 1's case_lookup.case_firm_of_case); null when none. */

@@ -408,7 +408,7 @@ async function deadlines(c: Ctx) {
   // The two sweeps, as the API runs them: as xr_app through the walled pool, with no request and no firm.
   const { CaseDeadlines } = await import("../api/src/case-deadlines/reminders.ts");
   const { AtRiskMarks } = await import("../api/src/case-deadlines/at-risk.ts");
-  const { WalledPool, appDatabaseUrl, asJob, wallUnscopedQueries } = await import("../api/src/platform/firm-scope.ts");
+  const { WalledPool, appDatabaseUrl, asJob, onBypassAudit, wallUnscopedQueries } = await import("../api/src/platform/firm-scope.ts");
   // Review r1 I1: a query outside any firm or bypass scope is walled from here on in this process (as in the API), so a
   // sweep that lost its bypass use reads nothing and the pass lines below fail. No later section runs a walled pool here.
   wallUnscopedQueries();
@@ -426,7 +426,7 @@ async function deadlines(c: Ctx) {
     const jobs = { schedule: async (_n: string, _at: Date, _p: unknown, o: { key: string; firmId: string }) => { armed.push({ key: o.key, firmId: o.firmId, ranAs: currentFirm() }); return { queued: true }; }, cancel: async () => false };
     const clock = { now: () => new Date() };
     const dl = new CaseDeadlines({ db, jobs: jobs as never, notifications: { notify: async () => undefined } as never, clock: clock as never });
-    const RS = "job:case_deadlines.sweep", AS = "job:case_deadlines.at_risk_sweep", [rA0, rB0] = [bypassLines(RS, fA), bypassLines(RS, fB)];
+    const RS = "case_deadlines.sweep_list", AS = "case_deadlines.at_risk_list", [rA0, rB0] = [bypassLines(RS, fA), bypassLines(RS, fB)];
     // Called directly (no job scope), so only the sweep's own asBypass can cross the walls (mutation-checked); the repeat
     // at-risk sweep below runs through asJob, the path PlatformJobs takes (the same use around it, nested in place).
     await dl.sweep();
@@ -437,6 +437,14 @@ async function deadlines(c: Ctx) {
       inOwn(midA, fA) && inOwn(midB, fB) && inOwn(qA, fA) && inOwn(qB, fB), { a: ofStep(midA).slice(0, 1), b: ofStep(midB).slice(0, 1), qa: ofStep(qA).slice(0, 1), qb: ofStep(qB).slice(0, 1), n: armed.length });
     ok("CS-W3 part 4 pass (reminders sweep): the list crossed the walls on its declared use, with one more platform.bypass line in each firm's trail",
       bypassLines(RS, fA) > rA0 && bypassLines(RS, fB) > rB0, { rA0, rA: bypassLines(RS, fA), rB0, rB: bypassLines(RS, fB) });
+    // Breaker F1: firm B's platform.bypass line cannot be written. Firm A's cases are still armed, B's are not, and the run
+    // fails (so the job runner retries it), never a quiet success.
+    const was = onBypassAudit({ record: async (tx: unknown, e: { firmId?: string }) => { if (e.firmId === fB) throw new Error("Sample: audit down for firm B"); return (was as { record: (t: unknown, x: unknown) => Promise<unknown> }).record(tx, e); } } as never);
+    const n0 = armed.length; let threw: unknown = null;
+    try { await dl.sweep(); } catch (e) { threw = e; } finally { onBypassAudit(was); }
+    const later = armed.slice(n0);
+    ok("CS-W3 part 4 fail (reminders sweep, breaker F1): when firm B's bypass line cannot be written, firm B is skipped (nothing armed for its cases), firm A still is, and the run fails",
+      !!threw && later.some((a) => a.key.includes(qA) && a.firmId === fA) && !later.some((a) => a.firmId === fB), { threw: String(threw).slice(0, 120), n: later.length, b: later.filter((a) => a.firmId === fB).length });
     ok("CS-W3 part 4 fail (reminders sweep): no reminder is ever armed with no firm or in another firm's scope (what main's sweep would do under the walls: its list query as xr_app with no firm reads no case)",
       armed.every((a) => !!a.ranAs && a.ranAs === a.firmId) && sql(`select count(*) from runtime_case c join case_milestone m on m.case_id = c.id where c.status = 'OPEN' and m.due_on is not null`, "xr_app") === "0",
       armed.filter((a) => a.ranAs !== a.firmId).slice(0, 3));
@@ -455,7 +463,7 @@ async function deadlines(c: Ctx) {
       atA.status === 200 && atB.status === 200 && text(atA).includes(c.k1.id) && text(atB).includes(c.k2.id), { atA: atA.status, atB: atB.status, a: text(atA).slice(0, 200) });
     ok("CS-W3 part 4 fail (at-risk list): neither firm's list shows the other firm's case", !text(atA).includes(c.k2.id) && !text(atB).includes(c.k1.id));
     const again = await asJob("case_deadlines.at_risk_sweep", () => new AtRiskMarks({ db, jobs: jobs as never, clock: clock as never }).sweep());
-    ok("CS-W3 part 4 fail (at-risk sweep): a second sweep, run through asJob as PlatformJobs runs it, marks nothing again (one mark per step, never a second firm's)", again === 0 && sql(`select count(*) from case_at_risk where milestone_id in ('${lA}', '${lB}')`) === "2", { again });
+    ok("CS-W3 part 4 fail (at-risk sweep): a second sweep, run through asJob as PlatformJobs runs it (no use is named after its queue, so only the listing is on the bypass), marks nothing again (one mark per step, never a second firm's)", again === 0 && sql(`select count(*) from case_at_risk where milestone_id in ('${lA}', '${lB}')`) === "2", { again });
   } finally { await db.$disconnect(); await pool.end(); }
 }
 

@@ -91,6 +91,7 @@ export class AtRiskMarks {
   async sweep(): Promise<number> {
     // The latest today of any zone (UTC+14): no firm's today is later; each firm's own today decides below.
     const limit = localDate(LATEST_ZONE, this.p.clock.now());
+    let listError: unknown = null;
     // CS-W3 part 4: every firm's candidates are listed on the sweep's one bypass use (each firm's platform.bypass line
     // written first; a firm whose line failed is skipped); each firm's marks are then made in its own firm (below).
     const rows = await asBypass(AT_RISK_SWEEP_USE, async () => {
@@ -99,7 +100,9 @@ export class AtRiskMarks {
         where c.status = 'OPEN' and m.cancelled_at is null and m.due_on is not null and m.due_on < ${limit}::date
           and not exists (select 1 from case_at_risk a where a.milestone_id = m.id)
         order by m.firm_id, m.due_on, m.id`;
-      const { failed } = await touchEachFirm(this.p.db, all.map((r) => r.firm_id));
+      const { failed, error } = await touchEachFirm(this.p.db, all.map((r) => r.firm_id));
+      for (const f of failed) logPort.warn("case_at_risk_sweep_firm_skipped", { firmId: f, reason: "bypass_not_recorded" });   // breaker F1: skipped and logged
+      listError = error;
       return all.filter((r) => !failed.has(r.firm_id.toLowerCase()));
     });
     const byFirm = new Map<string, Candidate[]>();
@@ -109,6 +112,7 @@ export class AtRiskMarks {
       try { made += await withFirm(firmId, () => this.markFirm(firmId, list)); }
       catch (err) { logPort.error("case_at_risk_sweep_failed", err, { steps: list.length }); }
     }
+    if (listError) throw listError;   // the other firms were marked; the run fails so the job runner retries the skipped firm (P-607)
     return made;
   }
 
