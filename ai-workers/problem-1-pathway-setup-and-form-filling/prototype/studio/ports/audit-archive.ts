@@ -11,7 +11,8 @@
 // 2. remove(key) is refused while the clock is before the object's retainUntil (ArchiveRetained): deleting inside a keep
 //    period is refused. retainUntil can never be shortened (no call changes it).
 // 3. get(key) returns the bytes as written with their sha256 and retainUntil, or null.
-// 4. list(prefix) returns every key under a prefix, sorted.
+// 4. list(prefix, startAfter?) returns every key under a prefix, sorted; with startAfter only the keys after it (QA-844:
+//    the chain anchor reads a chain's newest anchors without paging through its whole history).
 // This folder imports only zod and its own files (case-side contract v0.1 §1 rule 3); sha256Of and the fake, which need
 // node:crypto, live in api/src/platform/audit/write-once/.
 import { z } from "zod";
@@ -32,6 +33,6 @@ export class ArchiveRetained extends Error {
 export interface AuditArchivePort {
   put(key: string, bytes: Buffer, retainUntil: Date): Promise<{ sha256: string }>;
   get(key: string): Promise<ArchivedObject | null>;
-  list(prefix: string): Promise<string[]>;
+  list(prefix: string, startAfter?: string): Promise<string[]>;
   remove(key: string): Promise<void>;
 }
