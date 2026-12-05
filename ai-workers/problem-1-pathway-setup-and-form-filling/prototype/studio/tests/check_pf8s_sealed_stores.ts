@@ -14,12 +14,12 @@ import { join } from "node:path";
 import pg from "pg";
 import { SETTINGS } from "../api/src/platform/config/settings.ts";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
-import { credentialShaped, environTripwire, registryFindings, sealedCheckFindings, sealedStoreReport, sealedStoreVerdict, secretSources, STORES } from "../api/src/platform/secret-box/stores.ts";
+import { COUNT_FN, credentialShaped, environTripwire, registryFindings, sealedCheckFindings, sealedStoreReport, sealedStoreVerdict, secretSources, STORES } from "../api/src/platform/secret-box/stores.ts";
 import { apiCode } from "../tools/sealed-store-report.ts";
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations"), SCHEMA = join(STUDIO, "prisma", "schema");
 const BIN = "/opt/homebrew/opt/postgresql@18/bin", PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
-const DB = `xr_studio_pf8s_${process.pid}`, BLIND = `xr_pf8s_blind_${process.pid}`;
+const DB = `xr_studio_pf8s_${process.pid}`, BLIND = `xr_pf8s_blind_${process.pid}`, OWNER = `xr_pf8s_owner_${process.pid}`;
 const urlOf = (db: string) => `postgresql://xr_studio@127.0.0.1:54329/${db}`;
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 400)}` : ""}`); };
@@ -138,10 +138,21 @@ try {
   const fake0 = sealedStoreVerdict({ stores: [{ ...(mb as Exclude<typeof mb, undefined> & { rows: number }), fake1: 0, rows: 1 }] }, { production: true, ring: [2] });
   ok("PF-8s pass: in production fake1 0 with sb1 on a ring version passes", fake0.length === 1 && fake0[0]!.startsWith("PASS: 1 sealed value(s)") && fake0[0]!.includes("none fake1"), fake0);
 
-  // who reads: the app role may become xr_staff_bypass and sees every firm; a reader under forced walls is blind, never zero
+  // who reads (part 3, the 5 Dec CloudShell run's S7, Lead 28): an RDS-shaped owner (no superuser, no BYPASSRLS, under
+  // FORCE row-level security) counts every firm's rows through the narrow count function; xr_staff_bypass is never used
+  sql(`create role ${OWNER} nologin; grant select on msg_mailbox to ${OWNER}; grant execute on function ${COUNT_FN}(text) to ${OWNER}`);
+  c = await reader(OWNER);
+  const own = await sealedStoreReport(c); await c.end();
+  ok(`PF-8s pass (part 3): a reader with no superuser or BYPASSRLS, under FORCE walls, counts every firm's rows (2) through ${COUNT_FN}`, JSON.stringify(own) === line, own);
+  ok(`PF-8s pass (part 3): ${COUNT_FN} is owned by xr_wall_reader, SECURITY DEFINER, STABLE, its search_path pinned; EXECUTE not for PUBLIC or xr_app`,
+    sql(`select pg_get_userbyid(p.proowner) || ',' || p.prosecdef || ',' || p.provolatile::text || ',' || array_to_string(p.proconfig, ';') || ',' || has_function_privilege('xr_app', p.oid, 'EXECUTE') || ',' || (coalesce(p.proacl::text, '') ~ '(^|[{,])=X') from pg_proc p where p.proname = '${COUNT_FN}'`)
+      === "xr_wall_reader,true,s,search_path=pg_catalog, public, pg_temp,false,false");
+  for (const st of STORES) ok(`PF-8s pass (part 3): ${COUNT_FN} knows the registered store ${st.table}.${st.column} (a new store adds its branch)`, Number(sql(`select coalesce(sum(n), 0) from ${COUNT_FN}('${st.table}.${st.column}')`)) >= 0);
+  let unknown = ""; try { sql(`select * from ${COUNT_FN}('msg_mailbox.address')`); } catch (e) { unknown = String((e as { stderr?: string }).stderr ?? e); }
+  ok(`PF-8s fail (part 3): ${COUNT_FN} refuses a store it does not know (never a silent zero, never another column)`, unknown.includes("is not a registered sealed store"), unknown);
   c = await reader("xr_app");
   const app = await sealedStoreReport(c); await c.end();
-  ok("PF-8s pass: read as xr_app (SET LOCAL ROLE xr_staff_bypass) the report counts every firm's rows (2)", JSON.stringify(app) === line, app);
+  ok("PF-8s pass (part 3): the app role (no EXECUTE) is reported blind; it no longer becomes xr_staff_bypass to count", app.stores.every((s) => "blind" in s && s.blind.includes(COUNT_FN)), app);
   sql(`create role ${BLIND} nologin; grant select on msg_mailbox to ${BLIND}`);
   c = await reader(BLIND);
   const blind = await sealedStoreReport(c); await c.end();
@@ -155,9 +166,19 @@ try {
   const other = await sealedStoreReport(c); await c.end();
   const ov = sealedStoreVerdict(other, { production: false, ring: [1, 2] }), oline = JSON.stringify(other);
   ok("PF-8s fail: an unsealed value counts as other, with its row id only, and fails", /"other":1/.test(oline) && oline.includes(otherId) && !oline.includes("plain-token") && ov.some((l) => l.startsWith("FAIL: msg_mailbox.credential holds 1 value(s) that are not sealed") && l.includes(otherId)), { oline, ov });
+  c = await reader(OWNER);
+  const viaFn = await sealedStoreReport(c); await c.end();
+  ok(`PF-8s fail (part 3): through ${COUNT_FN} the same unsealed value counts as other, with its row id only`, JSON.stringify(viaFn) === oline, { viaFn, oline });
+  // FO-3s1's calendar token store (main, 5 Dec): COUNT_FN has its branch; one fake1.v1 token counts there, read as the RDS-shaped owner
+  const calFake = `fake1.v1.${b(30)}`;
+  sql(`insert into fo_calendar_connection (firm_id, staff_id, provider, token_credential) values ('${firm}', '${staff}', 'GOOGLE', '${calFake}') returning 'ok'`);
+  c = await reader(OWNER);
+  const cal = await sealedStoreReport(c); await c.end();
+  const calLine = JSON.stringify(cal.stores.find((s) => s.store === "fo_calendar_connection.token_credential"));
+  ok(`PF-8s pass (part 3): through ${COUNT_FN} one calendar fake1.v1 token counts as fake1 1, rows 1, never the value`, /"rows":1,"sb1":\{\},"fake1":1,"other":0,"empty":0/.test(calLine ?? "") && !JSON.stringify(cal).includes(calFake.split(".")[2]!), calLine);
 
 } finally {
-  try { sql(`drop owned by ${BLIND}; drop role if exists ${BLIND}`); } catch { /* the role was never made */ }
+  for (const r of [BLIND, OWNER]) try { sql(`drop owned by ${r}; drop role if exists ${r}`); } catch { /* the role was never made */ }
   execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", DB]);
 }
 
