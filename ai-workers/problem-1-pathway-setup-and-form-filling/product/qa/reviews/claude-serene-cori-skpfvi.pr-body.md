@@ -1,6 +1,6 @@
 Title: runtime: R1.118 — PF-118 part 2: nightly Business numbers, usage events, status line; QA-871 Internal (Sample) plan (migration)
 
-migration: 20261205140000_shared__pf118_analytics (three new tables, one new plan row; additive)
+migration: 20261205183000_shared__pf118_analytics (three new tables, one new plan row; additive)
 
 **What and why.** Item R1.118 (platform analytics), backlog row PF-118, part 2 (schema + runtime: the nightly snapshot and usage events), plus QA-871 (Gap, Major: main had no Internal ($0) plan, so no firm could be marked Demo), on the Lead's call (Lead 30, 5 Dec): seed one Internal (Sample) plan in this row's migration, with its rollback.
 
