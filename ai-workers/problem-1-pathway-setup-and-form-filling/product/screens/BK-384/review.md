@@ -80,3 +80,36 @@ the 400 px and 375 px widths); an intended user's unaided walk (D17, D20 stay wi
 Journey score: **7/10** (`journey-test-reviewer-2026-12-05.md`), below 8, so not a pass.
 
 Reviewer: Changes 4cb626f138579950af02bd080ecbd8e10bd69fd7
+
+## Round 2 (diff only: `4cb626f1..7b38d947377d130049b5017f28d9682024b5bd61`)
+
+**0 Important, 1 Nit, 0 Pre-existing.** Verdict: **Ship** (Approve). Evidence: my own isolated copy on :4477 at the new head
+(stopped after). `check_bk384_names_browser.ts` 33/33 and `check_demo_link.ts` 10/10 on my copy, plus my own walk.
+
+Round-1 findings:
+* **1 (Important), fixed at the root cause.** `components/frame.tsx:106-110` and `App.tsx:86-90` now reset the tab to
+  "ExpatReady" when their effect cleans up. Walked: Home › Cases ("ExpatReady · Cases"), then Back to Home ("ExpatReady"),
+  then Leads ("ExpatReady"); Content › Elsewhere › Staff home also gives "ExpatReady". Content workspace tabs (Fields, then
+  Ctrl-click Forms, then switching between them) give "Fields · ExpatReady · Content" and "Forms · ExpatReady · Content".
+  React runs every cleanup in a commit before any new effect, so the hidden tab's reset never overwrites the shown one.
+  N4 fails without the cleanup.
+* **2 (Important), fixed.** `release-one-menu.tsx`: Content is gone from the staff menu. Public booking page and Pricing
+  are in `DEMO_MENU`, drawn as a dashed "Demo · public pages" group (side menu) and a "Demo" row (375 px). axe found 0
+  violations at 1440, 1024 and 375 px. N3 now fails on a refusal notice, and `check_demo_link` fails on a link to `/`.
+* **3 (Nit), fixed.** Work comes first. At 1024×768 the whole group ends at y=380. At 375 px each row has a visible label
+  (Work, My account, Demo), with no sideways scroll.
+* **4 (Nit), fixed.** The console's place line reads "Console › Firms"; the signed-out heading reads "Sign in to ExpatReady ·
+  Console". `check_pf17_console_browser.ts` reads `COPY.signInTitle`, so it follows the change.
+* **5 (Nit), fixed.** The Studio menu group is now "Elsewhere".
+
+New, inside this diff:
+8. **Nit: Home is no longer the first entry of the staff menu** (`modules/platform/frame.tsx:85-86`). Work now sits above
+   My account, so Home comes after the 8 Work links. `check_pf18h_home_browser.ts:274` still passes only because it reads
+   the first link inside the My account nav (bug class: test scope narrower than its claim). Fix: either move Home above
+   Work, or reword the PF-18h check to say "first entry of My account". This is the Lead's call. It came from my round-1
+   Nit 3 and does not block.
+
+Journey score after the fixes: 9/10. Next step obvious 1, feedback and state 1, error recovery 1, accessibility and
+sizes 1, visual quality 1; plain words stays ½ (Pre-existing 7, "Expat Ready" written as two words on Pricing's tab).
+
+Reviewer: Approve 7b38d947377d130049b5017f28d9682024b5bd61
