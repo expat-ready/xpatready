@@ -51,7 +51,8 @@ export class StripeBilling implements BillingPort {
     const ends = s.items.data.map((i) => i.current_period_end).filter((n) => typeof n === "number");
     return BillingSubscription.parse({
       id: s.id, customerId: idOf(s.customer), firmId: FirmId.safeParse(s.metadata?.firm_id?.toLowerCase()).data ?? null, status: s.status,
-      trialEnd: at(s.trial_end), periodEnd: ends.length ? at(Math.max(...ends)) : null, cancelAtPeriodEnd: s.cancel_at_period_end, hasCard: !!s.default_payment_method,
+      // R1.91-3: a cancel set by date (cancel_at) counts as a cancel too, as plan-change's adapter reads it (break m9).
+      trialEnd: at(s.trial_end), periodEnd: ends.length ? at(Math.max(...ends)) : null, cancelAtPeriodEnd: s.cancel_at_period_end || !!s.cancel_at, hasCard: !!s.default_payment_method,
       latestInvoice: inv?.id ? { id: inv.id, status: inv.status, taxNeedsAddress: inv.automatic_tax?.status === "requires_location_inputs" || inv.automatic_tax?.disabled_reason === "finalization_requires_location_inputs" } : null,
     });
   }
