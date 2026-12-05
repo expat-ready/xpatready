@@ -44,8 +44,10 @@ export const SubjectKind = z.enum(["FO_PERSON", "CASE_PARTY"]);
 export type SubjectKind = z.infer<typeof SubjectKind>;
 /** PF-20f n6 (AG-2-59 rules 2, 17; AG-2-31 rules 4, 5): true when the person is quiet ("Not started"), read in the
  *  engine's transaction. The module that owns the person registers it (the front office for FO_PERSON); the engine reads
- *  no person table itself, so no recipe has to know about imports (AG-2-59 §2). */
-export type QuietCheck = (tx: unknown, firmId: string, subjectId: string) => Promise<boolean>;
+ *  no person table itself, so no recipe has to know about imports (AG-2-59 §2).
+ *  `undefined` is "quiet state unknown" (a person the module cannot find): the engine sends nothing then (fail closed,
+ *  review N3), as for any answer but an explicit false. */
+export type QuietCheck = (tx: unknown, firmId: string, subjectId: string) => Promise<boolean | undefined>;
 
 export class AutomationRegistry {
   readonly #recipes = new Map<string, Recipe>();

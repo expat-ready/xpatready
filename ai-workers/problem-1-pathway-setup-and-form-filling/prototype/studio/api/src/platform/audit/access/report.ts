@@ -33,7 +33,7 @@ import { Controller, Get, Header, Inject, Injectable, Param, Query, Req, Streama
 import { Prisma } from "@prisma/client";
 import { Db } from "../../../core.ts";
 import { asBypass, touchFirm } from "../../firm-scope.ts";
-import { FIELD_ERROR_STATUS, parseInput, query } from "../../http/input.ts";
+import { FIELD_ERROR_STATUS, idParam, parseInput, query } from "../../http/input.ts";
 import { problem } from "../../identity/keys.ts";
 import { SystemKeys } from "../../system-identity/keys.ts";
 import { auditEvent } from "../audit-event.ts";
@@ -182,10 +182,11 @@ export class AccessReportController {
   constructor(@Inject(AccessReport) private readonly report: AccessReport) {}
 
   @Get(":id/access-report") @SystemKeys(AUDIT_LOG_LIST) @ReadsFirm("id")
-  page(@Param("id") id: string, @Query() q: Record<string, unknown>) { return this.report.page(id, q); }
+  page(@Param("id") id: string, @Query() q: Record<string, unknown>) { return this.report.page(idParam(id, "firm"), q); }   // QA-862 (R1.10): a malformed id is the one 404, before the query
 
   @Get(":id/access-report/export") @SystemKeys(AUDIT_LOG_LIST, AUDIT_EXPORT) @ReadsFirm("id") @Header("Cache-Control", "no-store") @Header("X-Content-Type-Options", "nosniff")
-  async export(@Req() req: { method?: string }, @Param("id") id: string, @Query() q: Record<string, unknown>) {
+  async export(@Req() req: { method?: string }, @Param("id") raw: string, @Query() q: Record<string, unknown>) {
+    const id = idParam(raw, "firm");   // QA-862 (R1.10): a malformed id is the one 404, before the method or the query
     if (req.method === "HEAD") problem(405, "Download the export", "An export is made only for a download (GET): a HEAD request would log an export nobody received.", { code: "EXPORT_HEAD_REFUSED" });
     const made = await this.report.exportCsv(id, q);
     return new StreamableFile(made.csv, { type: "text/csv; charset=utf-8", disposition: `attachment; filename="${made.name}"`, length: made.csv.length });

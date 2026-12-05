@@ -26,7 +26,7 @@ export const Page = z.object({ items: z.array(Row), pageSize: z.number().int(), 
 const Line = z.object({ id: z.string(), position: z.number().int(), kind: z.enum(["FEE", "DISBURSEMENT", "GOVERNMENT_FEE"]), description: z.string(), quantity: z.number().int(),
   unitMinor: z.number().int(), amountMinor: z.number().int(), ratePpm: z.number().int(), taxMinor: z.number().int(), currency: Currency });
 export type Line = z.infer<typeof Line>;
-export const Action = z.enum(["EDIT", "ISSUE", "SEND", "RECORD_PAYMENT", "PAY_FROM_TRUST", "CREDIT_NOTE", "DOWNLOAD_PDF"]);
+export const Action = z.enum(["EDIT", "ISSUE", "SEND", "RECORD_PAYMENT", "PAY_LINK", "PAY_FROM_TRUST", "CREDIT_NOTE", "DOWNLOAD_PDF"]);
 export type Action = z.infer<typeof Action>;
 export const Detail = z.object({
   invoice: z.object({
@@ -48,6 +48,8 @@ export const Detail = z.object({
   trustOthers: z.array(z.object({ personId: z.string().nullable(), companyId: z.string().nullable(), billTo: BillTo, availableMinor: z.number().int() })).optional(),
   /** FO-7s3b part 1d: the route's today (the firm's day in its zone, YYYY-MM-DD; Lead 6): the issue dialog's "Due on receipt" and past-date hint. */
   today: z.string().optional(),
+  /** FO-7s2 part 2 (FO-7c part 2b): the last declined card since the last payment, in the processor's words. */
+  cardFailure: z.object({ words: z.string(), code: z.string().nullable(), at: z.string() }).optional(),
 });
 export type Detail = z.infer<typeof Detail>;
 

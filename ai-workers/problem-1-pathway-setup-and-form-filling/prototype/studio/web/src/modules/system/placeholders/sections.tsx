@@ -12,7 +12,7 @@ export type PlannedSection = { path: string; label: string; key: string | null }
 export const PLATFORM_SECTIONS: PlannedSection[] = [
   { path: "/system/staff", label: "Staff", key: "system/platform-user:list" },            // R1.117 (PF-117 part 3)
   { path: "/system/analytics", label: "Analytics", key: "system/analytics:view" },        // R1.118 (PF-118 part 3)
-  { path: "/system/integrations", label: "Integrations", key: null },                     // R1.119: "the viewer key", not named yet
+  { path: "/system/integrations", label: "Integrations", key: "system/integration:view" },  // R1.119 (PF-119 part 2; SA8-D15)
   { path: "/system/templates", label: "Templates", key: "system/template:list" },         // R1.120 (PF-120 part 3)
   { path: "/system/banner", label: "Banner", key: "system/platform-config:manage" },      // R1.114 (PF-114 part 2)
   { path: "/system/security", label: "Security settings", key: "system/platform-config:view" },   // R1.115 and R1.116

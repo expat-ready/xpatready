@@ -45,7 +45,7 @@ export const SIGN_IN_BOX = Symbol("SIGN_IN_BOX");
 export type Person = { staffId: string; firmId: string; firmKey: string; active: boolean; locked: boolean };
 export type Step = "code" | "set-up";
 export type PasswordAnswer = { ok: true; step: Step; session: string; username: string; key?: string } | { ok: false; why?: "challenge" };
-export type CodeAnswer = { ok: true; username: string; token?: string; expiresIn?: number } | { ok: false; why: "code" | "old-code" | "expired" };   // old-code: a code already used, or from an earlier window (QA-833)
+export type CodeAnswer = { ok: true; username: string; token?: string; expiresIn?: number; refreshToken?: string } | { ok: false; why: "code" | "old-code" | "expired" };   // refreshToken: Cognito's (PF-4br); old-code: a code already used, or from an earlier window (QA-833)
 
 /** The provider's side of sign-in. Cognito (part 2b): AdminInitiateAuth (ADMIN_USER_PASSWORD_AUTH), then
  *  AdminRespondToAuthChallenge (SOFTWARE_TOKEN_MFA, or MFA_SETUP after AssociateSoftwareToken). */
@@ -90,10 +90,13 @@ export class LocalSignIn implements SignInPort {
   readonly via = "local" as const;
   private readonly used = new Map<string, number>();   // username → the last step accepted
   private readonly enrolled = new Set<string>();
-  constructor(private readonly key: Buffer, private readonly now: () => number) {}
+  /** `setByCallback` (PF-4bs part 4): the password a person set at the set-password callback on the stand-in, if any
+   *  (provider.ts LocalIdentityAdmin.passwordOf); the Sample password keeps working beside it. */
+  constructor(private readonly key: Buffer, private readonly now: () => number, private readonly setByCallback: (email: string) => string | undefined = () => undefined) {}
   secretOf(staffId: string) { return createHmac("sha256", this.key).update(`pf4bs totp ${staffId}`).digest().subarray(0, 20); }
-  async password(_email: string, password: string, person: Person | null): Promise<PasswordAnswer> {
-    if (!sameText(password, LOCAL_SAMPLE_PASSWORD) || !person) return { ok: false };
+  async password(email: string, password: string, person: Person | null): Promise<PasswordAnswer> {
+    const own = this.setByCallback(email);
+    if (!(sameText(password, LOCAL_SAMPLE_PASSWORD) || (own !== undefined && sameText(password, own))) || !person) return { ok: false };
     const step: Step = this.enrolled.has(person.staffId) ? "code" : "set-up";
     return { ok: true, step, session: randomBytes(24).toString("base64url"), username: person.staffId, ...(step === "set-up" ? { key: base32(this.secretOf(person.staffId)) } : {}) };
   }
@@ -164,6 +167,11 @@ const slow = (detail: string) => problem(429, "Too many tries", detail, { code: 
 /** A provider error thrown before Cognito checked the password or code: busy (a throttle), or this server's access refused. */
 const notChecked = (e: unknown) => { const c = (e as { getResponse?: () => { code?: unknown } })?.getResponse?.()?.code; return c === "SIGN_IN_PROVIDER_BUSY" || c === "SIGN_IN_NOT_SET_UP"; };
 const expired = () => unauthorized(SIGN_IN_WORDS.expired, "ATTEMPT_EXPIRED");
+/** PF-4br part 1: a signed-in answer's session, for the refresh cookie: the staff member and Cognito's refresh token (null on
+ *  the stand-in). Held beside the answer object, so it can never be serialized into the answer. */
+export type KeptSession = { staffId: string | null; refreshToken: string | null };
+export const KEPT = new WeakMap<object, KeptSession>();
+const kept = <T extends object>(answer: T, k: KeptSession): T => { KEPT.set(answer, k); return answer; };
 
 @Injectable()
 export class SignInDoor {
@@ -282,8 +290,10 @@ export class SignInDoor {
     // is the answer, and no token leaves.
     // break m2: the token's person must be the one the email named at the password door, checked before authenticate records anything.
     if (r.token) { const same = await this.samePerson(a.p, r.token); if (same !== true) { if (same) await this.refusedLine(same, "not the person the email named"); return refused(); } }
-    if (r.token) { await this.id.authenticate(r.token); return { token: r.token, tokenType: "Bearer", expiresIn: r.expiresIn ?? 3600 }; }
-    return this.id.localSessionAfterCode(r.username);
+    // PF-4br part 1: what the refresh cookie keeps goes beside the answer (KEPT), never in it; routes.ts seals it.
+    if (r.token) { await this.id.authenticate(r.token); return kept({ token: r.token, tokenType: "Bearer", expiresIn: r.expiresIn ?? 3600 }, { staffId: a.p ?? null, refreshToken: r.refreshToken ?? null }); }
+    const local = await this.id.localSessionAfterCode(r.username);
+    return kept(local, { staffId: r.username, refreshToken: null });
   }
 }
 
