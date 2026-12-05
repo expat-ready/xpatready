@@ -1,41 +1,61 @@
-Title: screens: R1.115 — PF-115 part 2: our console's Security settings (approved domains, versions, Revert) — concept and order question first
+Title: screens: R1.115 — PF-115 part 2: our console's Security settings (approved domains, versions, Revert, Confirm it's you)
 Base: main · Head: claude/screens-pf115-security · Draft
 
-**What and why.** PF-115 part 2 (R1.115, the platform settings registry's screen): the Platform Owner adds and removes our staff's approved email domains with a reason, sees each security setting's versions newest first and reverts to an earlier one; every other staff role reads the page (SA-12-17, SA-12-27, SA-12-28). Part 1 (#4744, merged) built the registry and its routes. Founder desk, 5 Dec, on Lead 23's recommendation.
+**What and why.** PF-115 part 2 (R1.115, the platform settings registry's screen; SA-12-17, SA-12-27, SA-12-28, SA-7-10). Part 1 (#4744, merged) built the registry and its routes; this PR is the console page on top. On `/system/security` the Platform Owner adds and removes our staff's approved email domains and saves them with a reason as a new version. The page lists each setting's versions newest first and can revert either setting (the approved domains, the staff auto-logout) to an earlier version. Every other staff role reads the same page. A save refused for an old sign-in opens "Confirm it's you" and keeps the form. Founder desk, 5 Dec, on Lead 23's recommendation. Lead 23's answers on this PR: build now; PF-116 part 2 (#4960) later adds only its form into this page's Auto-logout section through the shared files. The concept is approved after a fresh challenge (P-223 (4)).
 
-**Why this PR holds only a concept so far.** Two gates in `/next` stop the build: (1) the row says "part 2 after PF-116 part 2" and that PF-116 part 2 creates `security-page.tsx`; #4960 (PF-116, draft, stacked on #4933) has not built its part 2 and its concept (`screens/PF-116/concept-part2.md` §7 Q3) says PF-115 part 2 extends the page after it merges, so building first changes R1.116's order; (2) a new screen part needs an approved concept. The concept is `screens/PF-115/concept-part2.md`; its §7 holds the two questions below.
+**Plan (done).**
+1. Concept `product/screens/PF-115/concept-part2.md` → fresh challenge `challenge.md`. Round 1 found 3 Majors (step-up loses the form; revert refusals and a dead Revert; missing tests). §8 fixes them, the challenger confirmed all three Resolved in round 2, and §9 records Lead 23's approval.
+2. `web/src/modules/system/security-page.tsx` replaces the placeholder: the page shell, the Approved email domains form, and the Auto-logout section with its value in words and its versions. New `security-versions.tsx` holds the shared Versions list with "Revert to this version" and its dialog. New `security-settings-contract.ts` holds the pure parts: the server's domain and reason checks in its words, values in words, refusals in words, and 422 fields mapped to the form. New `confirm-its-you.tsx` is a `useStepUp()` hook that PF-116 can reuse.
+3. **Shared file, named for the tech lead:** in `web/src/modules/system/session.ts`, a 401 `STEP_UP_REQUIRED` no longer ends the console session. The new `systemStepUp(email, staffId)` signs the same person in again and swaps the token without dropping the page; a different staff account is refused and nothing is sent. #4960's concept plans the same change (its §2 (2)), so PF-116 reuses this one.
+4. `tests/check_pf115_registry_browser.ts` (new) and `tests/check_console_routes_browser.ts` (`/system/security` is now BUILT; its axe placeholder check moves to `/system/integrations`).
+5. `qa/built/R1.115.md`.
 
-**Plan.**
-1. Done: `product/screens/PF-115/concept-part2.md` (job, layers, SR-1 to SR-7, layout, copy, tests).
-2. After the tech lead's yes and a fresh challenge: `web/src/modules/system/security-page.tsx` (replaces the placeholder), new `security-versions.tsx`, new `security-settings-contract.ts`, `tests/check_console_routes_browser.ts` (its BUILT line), new `tests/check_pf115_registry_browser.ts`, `qa/built/PF-115.md`. No server change.
+**Checks and results** (each command and its exit code):
+- `tsx studio/tests/check_pf115_registry_browser.ts` on a fresh isolated copy, run twice: 26/26 (exit 0) both times.
+- `check_console_routes_browser.ts` 11/11, `check_pf17_console_browser.ts` 32/32, `check_pf17_support_browser.ts` 24/24, `check_pf113_maintenance_browser.ts` 31/31 (each on its own isolated copy, exit 0); `check_pf115_registry.ts` 26/26 (exit 0).
+- `run-suites.sh --changed` selected ALL: the new files have no route yet, so only the touched files' suites ran (above); the PR's GitHub check runs the rest.
+- `tsc --noEmit` (web): no error in the changed files; eslint on every touched file: exit 0.
+- `node product/tools/graph.mjs --check`: exit 0. `count-any.mjs`: 413, the same as base. `module-cards.py pr`: PASS.
+- Reviews: see the `Reviewer:` comments.
 
-**Checks and results:** none yet (concept only, no app code).
+**Before and after:** before, `/system/security` showed "Coming soon"; after, the Owner keeps the approved domains and reverts either security setting from the console, and other staff read the page.
 
-**Before and after:** before, `/system/security` shows "coming soon"; after (part 2 built), the Owner keeps the approved domains and reverts any security setting from the console.
-
-**On the demo:** nothing yet.
+**On the demo:** sign in to the console as the Platform Owner at /system/security. Add a domain, write a reason, Save, and see version 2 first. Then use "Revert to this version" on version 1.
 
 **Cost:** US$0 (live AI off).
 
-**Risk:** low (records only so far).
+**Risk:** medium (permissions, a new screen, a shared console session file): no server or schema change.
 
-**How to revert:** revert this PR.
+**How to revert:** revert this PR; the page goes back to its placeholder.
 
 **Explainer**
-What changed: a design for the Security settings page, and a question on its order with the auto-logout page.
-Why: R1.115's only missing part (SA-12-17, SA-12-27, SA-12-28).
-What could break: nothing yet; once built, PF-116 part 2 (#4960) adds its form into this page's Auto-logout section.
+What changed: ExpatReady's Platform Owner manages which email domains our staff may be invited on, and can undo any change to a security setting, from the console's Security settings page.
+Why: R1.115 (SA-12-17, SA-12-27, SA-12-28).
+What could break: a console change refused for an old sign-in now keeps the session and asks "Confirm it's you" (before, it signed the person out).
 
 **Questions** (each with my recommendation):
-- Question for the tech lead: build PF-115 part 2 now on main's placeholder, and PF-116 part 2 (#4960) adds only its form and warning into the Auto-logout section, reusing this part's `Versions` (its concept §7 Q3 flips)? Recommend yes: R1.115's only missing part; #4960's part 2 waits on its own concept; split files keep the overlap to one section. Otherwise this waits for #4960 to merge.
-- Question for the tech lead: approve `screens/PF-115/concept-part2.md` (after a fresh challenge), including Revert on both keys here (the row: "each setting's versions newest first with Revert")? Recommend yes.
+- Question for the tech lead: #4960 (PF-116 part 2) should take this PR's `session.ts` step-up and `useStepUp()` rather than its own. I recommend yes. Its concept §2 (2) describes the same change.
 
-**Done when:** `tests/check_pf115_registry_browser.ts` exits 0: the Owner adds a domain, saves with a reason, sees the new version first and reverts it; a bad or duplicate domain, a missing reason, a stale version and an old sign-in are each refused in words with nothing written; a Support member sees the page read-only and a direct change with Support's token is 403; keyboard only, axe-core clean at 1024 and 1440; the touched suites exit 0; reviewer Approve on the full head sha; breaker nothing Major. Stop after 3 tries on any step.
-Mutation: not yet (concept only; the browser check will name its mutations)
+**Done when:** `tests/check_pf115_registry_browser.ts` exits 0 on a fresh isolated copy twice. It covers:
+- **Add:** the Owner adds a domain; a bad or duplicate one is refused in words.
+- **Save:** saves with a reason and sees the new version first. Refused in words, with nothing written: no reason, `SAME_VALUE`, a stale version. A 5xx offers Retry, which then saves.
+- **Remove:** one domain removed and saved; the last one has no Remove.
+- **Revert:** reverts to version 1 with "Reverted to version 1", older versions unchanged; no Revert where the value equals the current one. The auto-logout reverts too.
+- **Step-up:** "Confirm it's you" keeps the form and saves after.
+- **Invalid value:** a stored value that fails its rules is flagged.
+- **Read-only:** Support sees the page read-only, and its direct change is 403.
+- **Accessibility:** keyboard only; axe-core clean at 1440 and 1024.
 
-Duplicate check: searched BACKLOG*.md, history/BACKLOG-done-*.md, open PRs (#4960 PF-116 plans the same page's Auto-logout section: Question 1), main's `web/src/modules/system/` (placeholder only) and qa/BUGS.md; none.
+Also: the touched suites exit 0, and ci and pr-suites are green. Reviewer and breaker Approve the full head sha. Stop after 3 tries on any step.
+Mutation: Revert shown on a version equal to the current value (canRevertTo returns true) -> tests/check_pf115_registry_browser.ts fails (exit 1, the S5 §8 M2 check)
+Mutation: a step-up refusal ends the session again (session.ts) -> tests/check_pf115_registry_browser.ts fails (exit 1, both SU checks)
+Completes: R1.115
 
-Docs read: none (no new library API).
+Duplicate check: searched BACKLOG*.md, history/BACKLOG-done-*.md, open PRs (#4960 PF-116 plans this page's Auto-logout form: Lead 23 answered on this PR), main's `web/src/modules/system/` (placeholder only) and qa/BUGS.md; none.
+
+Docs read: none (no new library API; TanStack Query's `keepPreviousData` and Playwright's `route` are already used in this app).
+
+Card unchanged: no module card's files are touched (module-cards.py: 0 modules touched).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
