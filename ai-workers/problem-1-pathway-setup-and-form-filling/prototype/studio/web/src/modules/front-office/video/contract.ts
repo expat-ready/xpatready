@@ -27,8 +27,10 @@ export const WORDS = {
   saved: "Your meeting link was saved.",
   cleared: "Your meeting link was cleared.",
   unchanged: "Nothing to save: the link is the same.",
+  nothingToClear: "You have no meeting link saved.",
+  confirmClear: "Remove your meeting link? Video bookings you host will say \"Your join link will follow.\" until you add one.",
 } as const;
 
-/** The same check the server makes first (AG-4-58 rule 2: https, at most 2,048 characters), so an obvious mistake is
- *  named on the field before a request; the server's answer is still the one that counts. "" clears the link. */
+/** A looser first check than the server's (only AG-4-58 rule 2's https and 2,048 characters), so an obvious mistake is
+ *  named on the field before a request; the server checks the rest and its answer is the one that counts. "" clears. */
 export const looksLikeLink = (s: string) => s === "" || (s.length <= 2048 && /^https:\/\/[^\s]+$/.test(s));

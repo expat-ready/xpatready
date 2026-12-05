@@ -1,16 +1,20 @@
 // FO-3v part 1b (brief design/lead-b-briefs/FO-3v.md DW7; AG-4-58 rules 2-5, AG-4-59, AG-16-73; R1.112, QA-850): My account
 // → Video walked in a browser on an isolated copy (its own database and port, never :4400), with the API and the database read
 // underneath. Each rule has a pass and a fail:
-//   V1 the Video entry shows in My account for a Case Officer with no extra keys (key null), once; the page opens on the field;
+//   V1 the Video entry shows in My account for a Case Officer with no extra keys (key null), once; with no link saved the page
+//      says "Your join link will follow." and offers no choice and no Clear;
 //   V2 a valid https link typed and saved → one saved row with that link, kept after a reload, "Use for my video bookings" says
-//      My meeting link; fail: a second Save with no change sends no PUT;
+//      My meeting link, focus back on the field (break F3); fail: a second Save with no change sends no PUT; (break F2) a tab
+//      opened before another tab cleared the link re-reads on Save and saves what it shows, never "the link is the same";
+//      (break F6) leaving with an unsaved link asks, and not once saved;
 //   V3 an invalid link is refused with "Enter a full link starting with https://" on the field (aria-invalid, described by the
 //      words), nothing saved: (a) no https (`zoom.us/j/1234`, `http://…`) and 2,049 characters are stopped on the page with no
 //      request; (b) a link the page lets through but the server refuses (`https://localhost/room`, no dotted host) shows the
 //      server's own words on the field; typing again clears the error;
 //   V4 another person cannot set mine: the Owner's page shows the Owner's own (empty) record, never the Case Officer's link; a PUT
 //      naming the Case Officer's staffId with the Owner's token → 403, the Case Officer's row unchanged; no token → 401;
-//   V5 clearing the link saves none and says Video bookings get "Your join link will follow.";
+//   V5 (break F1, F5) Clear the link asks first and then saves none at once (no Save press): the page and the server have no
+//      link and the page says Video bookings get "Your join link will follow."; fail: answering No keeps the link, no PUT;
 //   V6 keyboard only (Tab to the field, type, Enter saves), axe clean (WCAG 2.2 A/AA) on the empty, error and saved states, 375,
 //      1024 and 1440 px with no sideways scroll.
 // Sample firms only. US$0, no model call; live AI off. Screenshots (deviceScaleFactor 1) in product/screens/fo-3-booking/screenshots/.
@@ -61,10 +65,13 @@ ok("FO-3v 1b setup: the Owner (user-R) and the Case Officer (user-O) signed in; 
 // ------------------------------------------------------------------------------------------------ the browser
 const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
 const errs: string[] = [];
+const confirmAnswer = { yes: true };   // the answer every tab gives Clear's question
 const tab = async (token: string, width = 1440) => {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce" });
   await ctx.addInitScript((t) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, token);
-  const p = await ctx.newPage(); p.on("pageerror", (e) => errs.push(e.message)); return p;
+  const p = await ctx.newPage(); p.on("pageerror", (e) => errs.push(e.message));
+  p.on("dialog", (d) => void (d.type() === "confirm" ? (confirmAnswer.yes ? d.accept() : d.dismiss()) : d.dismiss()));
+  return p;
 };
 const open = async (p: Page) => { await p.goto(`${BASE}/account/video`); await p.locator("[data-video-link]").waitFor({ timeout: 60_000 }); };
 const shot = (p: Page, name: string) => p.screenshot({ path: join(SHOTS, `fo3v-video-${name}.png`), fullPage: true });
@@ -99,7 +106,7 @@ try {
       && await p.getByRole("heading", { level: 1, name: "Video" }).count() === 1 && await p.getByRole("textbox", { name: WORDS.label, exact: true }).count() === 1,
     { entry: await entry.count(), h1: await p.getByRole("heading", { level: 1, name: "Video" }).count(), field: await p.getByRole("textbox", { name: WORDS.label, exact: true }).count() });
   ok("FO-3v 1b V1: the Case Officer holds no video or booking-configure key (so the entry is not shown by a key)", !coKeys.some((k) => /video|booking-event-type:configure/.test(k)), coKeys.filter((k) => /booking/.test(k)));
-  ok("FO-3v 1b V1 fail: with no link saved the page says Video bookings get \"Your join link will follow.\" and offers no choice",
+  ok("FO-3v 1b V1: with no link saved the page says Video bookings get \"Your join link will follow.\" and offers no choice",
     (await field(p).inputValue()) === "" && await p.locator("[data-video-none]").count() === 1 && await p.locator("[data-video-choice]").count() === 0 && await p.locator("[data-video-clear]").count() === 0);
   ok("FO-3v 1b V6: axe finds no WCAG 2.2 A/AA violation on the empty state (1440)", (await axe(p)).length === 0, ids(await axe(p)));
   await shot(p, "1-empty-1440");
@@ -137,6 +144,12 @@ try {
       && (await p.locator("[data-video-choice]").innerText()) === "My meeting link" && !(await fieldError(p)).invalid, { status: r2.status(), row: linkOf(OFF) });
   ok("FO-3v 1b V6: axe finds no violation on the saved state", (await axe(p)).length === 0, ids(await axe(p)));
   await shot(p, "3-saved-1440");
+  ok("FO-3v 1b V2 (break F3): after the save the keyboard is back on the field", await field(p).evaluate((el) => el === document.activeElement));
+  await field(p).fill(`${GOOD}/draft`);
+  const leaveAsks = () => p.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+  ok("FO-3v 1b V2 (break F6): leaving with an unsaved link asks first", await leaveAsks());
+  await field(p).fill(GOOD);
+  ok("FO-3v 1b V2 (break F6) fail: with the field back to the saved link, leaving does not ask", !(await leaveAsks()));
   await p.reload(); await field(p).waitFor();
   ok("FO-3v 1b V2: after a reload the field shows the saved link", (await field(p).inputValue()) === GOOD);
   const beforeSame = sent.count;
@@ -161,6 +174,16 @@ try {
   rawSql(`delete from fo_video_pref where staff_id = '${OWN}'`);
   await po.context().close();
 
+  // ---------------------------------------------------------------------------------------------- V2 (break F2): a stale tab
+  const ps = await tab(TOFF); const sentS = puts(ps); await open(ps);
+  ok("FO-3v 1b V2 (break F2) setup: a second tab shows the saved link", (await field(ps).inputValue()) === GOOD);
+  const cleared = await api(TOFF, "PUT", "/front-office/me/video", { myMeetingLink: null });   // another tab clears it
+  const sDone = ps.waitForResponse((r) => r.url().endsWith("/api/front-office/me/video") && r.request().method() === "PUT", { timeout: 15_000 });
+  await ps.locator("[data-video-save]").click(); const sr = await sDone;
+  ok("FO-3v 1b V2 (break F2): Save on the stale tab re-reads and saves the link it shows (not \"the link is the same\"); the server holds it again",
+    cleared.status === 200 && sr.status() === 200 && sentS.count === 1 && linkOf(OFF) === GOOD, { cleared: cleared.status, put: sr.status(), row: linkOf(OFF) });
+  await ps.context().close();
+
   // ---------------------------------------------------------------------------------------------- V6: keyboard and sizes
   const pk = await tab(TOFF); await open(pk);
   await reach(pk, field(pk));
@@ -177,12 +200,18 @@ try {
 
   // ---------------------------------------------------------------------------------------------- V5
   await pk.setViewportSize({ width: 1440, height: 900 });
-  await pk.locator("[data-video-clear]").click();
+  const sentK = puts(pk);
+  confirmAnswer.yes = false;
+  await pk.locator("[data-video-clear]").click(); await pk.waitForTimeout(800);
+  ok("FO-3v 1b V5 fail (break F5): answering No to Clear's question keeps the link: no PUT, the field and the server still have it",
+    sentK.count === 0 && linkOf(OFF) === `${GOOD}/k` && (await field(pk).inputValue()) === `${GOOD}/k`, { puts: sentK.count, row: linkOf(OFF) });
+  confirmAnswer.yes = true;
   const cDone = pk.waitForResponse((r) => r.url().endsWith("/api/front-office/me/video") && r.request().method() === "PUT", { timeout: 15_000 });
-  await pk.locator("[data-video-save]").click(); const cr = await cDone;
+  await pk.locator("[data-video-clear]").click(); const cr = await cDone;
   await pk.locator("[data-video-none]").waitFor({ timeout: 10_000 });
-  ok("FO-3v 1b V5 pass: Clear the link then Save saves none; the page says Video bookings get \"Your join link will follow.\"",
-    cr.status() === 200 && linkOf(OFF) === "<none>" && (await pk.locator("[data-video-none]").innerText()).includes("Your join link will follow."));
+  ok("FO-3v 1b V5 pass (break F1): Clear the link, Yes, saves none at once (no Save press); the field is empty, Clear is gone, the page says \"Your join link will follow.\"",
+    cr.status() === 200 && linkOf(OFF) === "<none>" && (await field(pk).inputValue()) === "" && await pk.locator("[data-video-clear]").count() === 0
+      && (await pk.locator("[data-video-none]").innerText()).includes("Your join link will follow."));
   const back = (await api(TOFF, "GET", "/front-office/me/video")).body;
   ok("FO-3v 1b V5 fail: after clearing, the server lists no source and no choice (a booking would get no link)", back?.myMeetingLink === null && back?.sources?.length === 0 && back?.sourceChoice === null, back);
   await pk.context().close(); await p.context().close();
