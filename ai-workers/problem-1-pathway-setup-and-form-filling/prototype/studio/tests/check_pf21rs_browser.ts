@@ -125,7 +125,7 @@ try {
   const menu = p1.getByRole("navigation", { name: "Console" });
   ok("PF-21rs A1-1 pass (j_86 W1, j_85 W7): the Platform Owner signs in on the card and lands on Breaches with \"Record a breach\"; the side menu's Privacy group links Breaches",
     inPage && (await p1.getByRole("button", { name: "Record a breach" }).count()) === 1 && (await menu.getByRole("group", { name: "Privacy" }).getByRole("link", { name: "Breaches" }).count()) === 1
-      && (await p1.title()) === "Breaches · ExpatReady console", { inPage, title: await p1.title() });
+      && (await p1.title()) === "Breaches · ExpatReady · Console", { inPage, title: await p1.title() });
   const listed = (await api(tOwner, BREACHES)).body;
   const rowMatches = async (id: string) => {
     const b = listed.breaches.find((x: { id: string }) => x.id === id), row = p1.locator(`[data-breach-row="${id}"]`);
