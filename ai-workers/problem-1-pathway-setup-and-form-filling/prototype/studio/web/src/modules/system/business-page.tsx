@@ -69,9 +69,8 @@ const fileName = (cd: string | null) => /filename="([^"]+)"/.exec(cd ?? "")?.[1]
 
 function BusinessTab({ a }: { a: Analytics }) {
   const of = (m: string) => a.numbers.find((n) => n.metric === m);
-  const cell = (m: string, which: "thisMonth" | "lastMonth") => m === "trials.share"
-    ? share(of("trials.converted")?.[which], of("trials.ended")?.[which])
-    : which === "lastMonth" && !a.lastMonth ? COPY.noLastMonth : count(of(m)?.[which]);
+  const cell = (m: string, which: "thisMonth" | "lastMonth") => which === "lastMonth" && !a.lastMonth ? COPY.noLastMonth   // breaker M2: every row alike
+    : m === "trials.share" ? share(of("trials.converted")?.[which], of("trials.ended")?.[which]) : count(of(m)?.[which]);
   const thisHead = `This month (${monthWords(a.month)}, to date)`, lastHead = a.lastMonth ? `Last month (${monthWords(a.lastMonth.month)})` : "Last month";
   return (
     <div className="flex flex-col gap-4">

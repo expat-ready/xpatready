@@ -73,7 +73,11 @@ const THEN: Record<string, number> = { "firms.trial": 6, "firms.active": 9, "fir
   "users.monthly_active": 70, "module.assessments_run": 35, "module.prospects_created": 18, "module.cases_opened": 7, "module.documents_uploaded": 99, "module.automatic_messages_sent": 44, "usage.forms": 2 };
 const put = (day: string, rows: Record<string, number>) => sql(`insert into plat_system_analytics_snapshot (day, metric, value, as_of) select '${day}'::date, m, v, (('${day}'::date + 1)::timestamp at time zone 'America/Toronto')
   from (values ${Object.entries(rows).map(([m, v]) => `('${m}', ${v})`).join(", ")}) x(m, v) on conflict do nothing returning 1`);
-put(LAST, THEN); put(THIS, NOW);
+// Breaker M1/M2 first: an older night (two months back) is no "last month" while the month before has none.
+const OLD = sql(`select (date_trunc('month', '${LAST}'::date) - interval '1 day')::date::text`);
+put(OLD, THEN); put(THIS, NOW);
+const early = await api(tOwner, A);
+put(LAST, THEN);
 const asOf = sql(`select to_char(as_of at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') from plat_system_analytics_snapshot where day = '${THIS}' limit 1`);
 
 // Demo firm (SA-2-40): one Sample firm on the Internal ($0) plan, marked Demo through part 1's route.
@@ -95,6 +99,9 @@ const axe = async (p: Page) => (await p.waitForTimeout(300), await new AxeBuilde
 const cells = (p: Page, m: string) => Promise.all([p.locator(`[data-biz-row="${m}"] [data-biz-this]`).innerText(), p.locator(`[data-biz-row="${m}"] [data-biz-last]`).innerText()]);
 
 try {
+  // ---------------------------------------------------------------------------------------------- B7 no last month (breaker M1, M2)
+  ok("PF-118 B7 fail (breaker M1): with only a night two months back, the read gives no last month (never that older month)",
+    early.status === 200 && early.body?.day === THIS && early.body?.lastMonth === null && early.body?.numbers?.every((n: { lastMonth: number | null }) => n.lastMonth === null), { lastMonth: early.body?.lastMonth });
   // ---------------------------------------------------------------------------------------------- B1 Business
   const r = await api(tOwner, A);
   const num = (m: string) => r.body?.numbers?.find((n: { metric: string }) => n.metric === m);
@@ -112,6 +119,14 @@ try {
     && (await p.locator("[data-biz-row]").count()) === 15, { h1, shownAsOf, when, active, mau, shareCells, heads });
   ok("PF-118 B1 fail (SA-9-24): fixed in code, no filters: no field, select or date on the page", (await p.locator("main input, main select, main textarea, main form").count()) === 0);
   await p.screenshot({ path: join(SHOTS, "b1-business-1440.png"), fullPage: true });
+  // Breaker M2: with no last month every Last month cell says the same words, the share row included (the copy's own
+  // early answer, served to the page).
+  await p.route("**/api/system/analytics", (r) => r.fulfill({ json: early.body }));
+  await p.reload(); await p.locator("[data-biz-row]").first().waitFor({ timeout: 15_000 });
+  const lastCells = await p.locator("[data-biz-last]").allInnerTexts();
+  ok("PF-118 B7 fail (breaker M2): with no last month every Last month cell, Share converted included, says \"No count for last month\"",
+    lastCells.length === 15 && lastCells.every((t) => t === "No count for last month"), { lastCells });
+  await p.unroute("**/api/system/analytics");
 
   // ---------------------------------------------------------------------------------------------- B2 Usage
   await p.locator('[data-biz-tab="usage"]').click();

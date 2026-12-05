@@ -64,7 +64,9 @@ export class BusinessNumbers {
     const day = dayText(last.day), month = day.slice(0, 7);
     const now: Row[] = await this.db.platformAnalyticsSnapshot.findMany({ where: { day: last.day } });
     // Last month: the newest night before this month's first day (the month's last row covers the whole month).
-    const before = await this.db.platformAnalyticsSnapshot.findFirst({ where: { day: { lt: new Date(`${month}-01T00:00:00Z`) } }, orderBy: { day: "desc" }, select: { day: true } });
+    // Only a night in the month just before counts as "last month" (breaker M1): an older night is no last month.
+    const first = new Date(`${month}-01T00:00:00Z`), prevFirst = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() - 1, 1));   // utc-day: @db.Date values compare as UTC midnights
+    const before = await this.db.platformAnalyticsSnapshot.findFirst({ where: { day: { lt: first, gte: prevFirst } }, orderBy: { day: "desc" }, select: { day: true } });
     const then: Row[] = before ? await this.db.platformAnalyticsSnapshot.findMany({ where: { day: before.day } }) : [];
     const thenOf = new Map(then.map((r) => [r.metric, r.value]));
     const nowOf = new Map(now.map((r) => [r.metric, r.value]));
