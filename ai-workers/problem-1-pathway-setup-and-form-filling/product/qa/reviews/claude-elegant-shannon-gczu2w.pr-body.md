@@ -39,7 +39,7 @@ A host opens My account › Video, pastes their own meeting room link and saves 
   * F2 (stale tab said "the link is the same"): fixed in b19d471a7, Save re-reads the server first; test line. F3 (focus to body after Save): fixed in b19d471a7; test line. F5 (no confirmation on clearing): fixed in b19d471a7 (the question, both ways to clear). F6 (unsaved draft lost silently): fixed in b19d471a7, beforeunload; pass and fail. F7 (test header claimed "opens on the field"): fixed, header reworded (and reviewer Nit 2's "V1 fail" label).
   * F4 (lookalike, zero-width or `user@` links get "Enter a full link starting with https://"): left: these are AG-4-58 rule 2's words, the server's only refusal; the server refuses them correctly.
   * Reviewer Nit 2 (console errors not captured, no JOURNEY_STRICT): page errors are captured; console errors left (the frame logs unrelated network lines). Nit 3 (contract comment said "the same check as the server"): fixed, it says a looser first check. Pre-existing (no skip link in the frame): left for a later row.
-* Round 2: pending (the last, P-916).
+* Round 2 at b1db963ee (diff since f49dab878; the reviewer also played the breaker on the new paths): **Approve** (0 Important, 3 Nit; journey 9/10; `product/screens/fo-3-booking/review-fo3v-part1b-2.md`). Every round 1 answer confirmed (F1, F2, F3, F5, F6, F7 fixed; F4 and the console Nit left with reasons accepted). Nits left, not fixed here because a code push needs a third round (P-916: at most 2): (1) answering No to Clear's question, or Clear on a stale tab, puts back the saved link over a link the person had typed; (2) on a stale tab with nothing typed, Save writes the shown (older) link over a newer one from another tab (allowed by the brief; the person's own record); (3) the "No keeps the link" test line waits 800 ms rather than for the dialog. Proposed as one small follow-up (below).
 
 ## Walk
 At 1440 px on the isolated copy: Case Officer signs in → My account → Video → wrong link refused on the field → valid link saved → reload keeps it → (part 1, main) a Video booking's confirmation and `.ics` carry it (j_112 W1-W3, qa's walk on #5038).
@@ -54,6 +54,10 @@ Docs read: none (no new library API; React Query, Playwright and axe-core as use
 Card unchanged: `web/src/MODULE.md` already says firm-staff pages under `modules/front-office/` call `/api/front-office/*` through `staffApi`; this page does exactly that.
 
 Completes: R1.112
+
+## Questions for the tech lead
+* Round 2's three Nits (above): a follow-up row "FO-3v part 1c: Clear keeps a typed draft; a stale tab with nothing typed shows the server's link instead of saving; the No line waits for the dialog" (about 20 lines). Recommendation: after this merges, not before 7 Dec's count.
+* Platform-wide (reviewer): no screen asks before an in-app menu click while a form has unsaved changes (the router has no blocker); only reload and closing the tab ask. Recommendation: a PF row, not this PR.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
