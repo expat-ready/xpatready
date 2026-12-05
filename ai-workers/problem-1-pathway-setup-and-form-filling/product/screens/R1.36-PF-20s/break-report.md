@@ -88,3 +88,43 @@ string, then range-check. Skip the order check when the message before has its o
 * Layout: at 375, 512 (1024 at 200 %) and 1024 px there is no sideways scroll on either page. A 200-character unbroken subject
   and an Arabic subject wrap in the Timings legend. The choices stack at 375 and controls are at least 24 px (the only smaller
   targets are the inline "Change timings" links).
+
+## Round 2 (re-check at `ca02332fc7`, same copy :4671; only the fixes and the diff)
+**8 of 8 fixed. New: 1 Major, 2 Minor.** The copy is left as found (follow-ups off, steps AUTO, no-show 60/2880, going-cold
+0/4320/10080). One more Sample lead ("Brk4 Test", run ended).
+* **MA-1 Fixed.** Same two-tab steps. A now sends only `steps/2 {"delayMinutes":4320}` and B's 180 is kept (stored 180,4320).
+  A's message 1 still shows "1 hours" after the re-read (see NEW-1).
+* **MA-2 Fixed.** Lengthen both waits with message 1's PATCH failing: message 2 is saved first and stored 60,5760 stays in order.
+  The page says "Saved message 2 only; the rest is not saved.", and a retry sends only message 1. Shortening both with message
+  2 failing: stored 60,5760, in order, "Saved message 1 only".
+* **MA-3 Fixed.** Page loaded at "0 people". Add a lead through the API, then click Off: the dialog says "1 person is in it now",
+  no write is sent, and the row now reads "1 person".
+* **MA-4 Fixed.** Recipe on with both steps OFF, step 2's PATCH fails: "Partly changed: message 1 set to send automatically; the
+  rest is not changed." (stored AUTO,OFF; the row shows Set per message). A wording remnant is in NEW-2.
+* **MI-1 Fixed.** While one row is saving, every other row is `aria-disabled`. Forced clicks on other rows (on/off delayed 2.5 s,
+  and during Off's fresh read) send nothing.
+* **MI-2 Fixed.** Repeated the MIXED row with tab B Off: `/on` is now always sent and the stored state is on, AUTO,AUTO. The line
+  matches the pressed choice. The server treats an on for a recipe already on as a no-op (`engine.ts:134`).
+* **MI-3 Fixed.** `#%E0%A4%A`: all 4 sections render, and `#fo.post_consult` still focuses its section.
+* **MI-4 Fixed.** "1000000" minutes and "999999999" days give "At most 365 days." with no order words beside a refused wait.
+
+**NEW-1 Major: a stale Timings form still saves a later message before an earlier one, and says "Saved."**
+`timings-page.tsx:25-26` keep `base` and the drafts from first render and never refresh them on a re-read. `waitProblems`
+checks order against the stale draft, and `savePlan`'s in-order guarantee (`contract.ts:84-87`) assumes `base` is what is
+stored. *Steps:* tabs A and B on Timings (No-show 1 hour / 2 days). B saves 3 days / 4 days (stored 4320,5760). In A, which
+still shows 1 hour, set message 2 to 2 hours and Save. *Expected:* refused ("Must be at least the wait of message 1 (3 days)"),
+or A is told the stored waits changed. *Actual:* `PATCH steps/2 {"delayMinutes":120}`, "Saved.", stored 4320,120. "Still
+interested?" now goes before "We missed you". The row's sorted sentence hides it ("Sent 2 hours after the start, then 3 days
+after the start."). *Fix:* when a re-read brings new values, move `base` to them and reset each untouched draft (draft equals
+old base), or flag "Changed elsewhere". Check order on the merged list: stored value for untouched fields, draft for edited
+ones. Re-read before Save (`fetchQuery`, staleTime 0, as `offFresh` does).
+
+**NEW-2 Minor: doubled refusal words.** `automatic-messages-page.tsx` (MA-4 catch) joins the part sentence with `words(e)`, so
+a 5xx reads "…the rest is not changed. Not changed. Try again." *Fix:* use "Try again." after a partial change.
+
+**NEW-3 Minor: a failed fresh read before Off blanks the whole page.** `offFresh` calls `qc.fetchQuery` with the page's own query
+key, so a 500 on that GET puts the page in its load-error state: 0 rows, "Could not load the automatic messages". The intended
+row line never shows. No write is sent. *Fix:* fetch under a separate key (or call `staffApi` directly) and keep the error on the row.
+
+**Held in the diff:** savePlan's ordering is sound when `base` is what is stored (checked by hand on mixed shorten/lengthen
+cases). Off's fresh read keeps Cancel focused and Escape returns focus to Off. Skeleton loading renders. No console errors.
