@@ -77,3 +77,20 @@ model AuditChainCheck {
 
   @@map("aud_chain_check")
 }
+
+/// QA-844 (map row 97; SA-11-5): the audit-chain anchor's state, one row per anchored chain (a firm id or 'platform').
+/// The anchors are in the write-once archive, read each run; this row keeps the last anchored seq seen (where the next
+/// listing starts, never trusted for the check), the mismatch the last run saw (`mismatchSeq`, `mismatchAt`: information
+/// only, a mismatch is alerted every run; cleared when the chain matches again, and it is not anchored meanwhile) and an alerted failing
+/// spell of archive steps (`writeFailedAt`). Written only by audit/chain/anchor.ts on its bypass use as xr_staff_bypass;
+/// xr_data has no grant.
+model AuditChainAnchor {
+  chainKey      String    @id @map("chain_key")
+  anchoredSeq   BigInt    @default(0) @map("anchored_seq")
+  mismatchSeq   BigInt?   @map("mismatch_seq")
+  mismatchAt    DateTime? @map("mismatch_at") @db.Timestamptz(6)
+  writeFailedAt DateTime? @map("write_failed_at") @db.Timestamptz(6)
+  checkedAt     DateTime  @map("checked_at") @db.Timestamptz(6)
+
+  @@map("aud_chain_anchor")
+}
