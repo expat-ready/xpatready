@@ -2,7 +2,7 @@
 
 current_lead: local_a8f8df7c-60f1-47b1-ac5b-bf46ba38da53 Lead 31 · 5 Dec 20:3x IST (took over from Lead 30, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-06 01:29 IST: Lead 31. #5245 R1.114 Works. Merged #5218, #5053, #5239 (R1.119 still Partial on main; qa flips it with walks 47553845631); #5216 dequeued on conflict, lane woken; #5057 queued. Waiting on founder gate lines: #4960, #5200, #5102; #5086 merge, staging deploy, Stripe key. Detail: `history/STATE-2026-12-05-2120-lead31-moved-lines.md`.
+updated: 2026-12-06 01:45 IST: Lead 31. Works 86/110 (R1.114, R1.119). Merged #5102 R1.107, #5057 R1.112 (qa owed), R1.66 qa Partial (#5248). Founder in the morning: #5216 stale queued label (removal refused to Lead), gate lines #4960 #5200 (#5200 re-stamping), #5086 merge, staging deploy, Stripe key. Detail: `history/STATE-2026-12-05-2120-lead31-moved-lines.md`.
 
 
 ## Earlier hand-overs

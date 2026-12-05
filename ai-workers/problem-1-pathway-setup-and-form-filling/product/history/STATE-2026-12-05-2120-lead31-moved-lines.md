@@ -7,3 +7,6 @@ updated: 2026-12-06 00:01 IST: Lead 31. B8 j_119 briefed (item-proof R1.119 FAIL
 
 ## Moved 6 Dec 00:44 IST (size wall)
 updated: 2026-12-06 00:28 IST: Lead 31. #4960 out of queue, re-stamped 20261205184500, Approve 3735932f9b, head ef7fc56f72 records only, Lead read posted; gate line waits for founder. #4960 dequeued (stale migration stamp sank batches #5234 #5235), lane re-stamps. Owed tooling: migration-slots check per queued PR in ci. R1.119 gate A PASS on GitHub (walks 47553845631, #5239) → Works 85 on merge; B8 stopped (qa's j_119 lands). Waiting on founder: #5200, #5102 gate lines, #5086 merge, staging deploy, Stripe key. Detail: `history/STATE-2026-12-05-2120-lead31-moved-lines.md`.
+
+## Moved 6 Dec 01:45 IST (size wall)
+updated: 2026-12-06 01:29 IST: Lead 31. #5245 R1.114 Works. Merged #5218, #5053, #5239 (R1.119 still Partial on main; qa flips it with walks 47553845631); #5216 dequeued on conflict, lane woken; #5057 queued. Waiting on founder gate lines: #4960, #5200, #5102; #5086 merge, staging deploy, Stripe key. Detail: `history/STATE-2026-12-05-2120-lead31-moved-lines.md`.
