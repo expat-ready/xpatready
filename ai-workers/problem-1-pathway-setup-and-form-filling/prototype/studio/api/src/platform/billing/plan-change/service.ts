@@ -16,9 +16,13 @@ import { PaymentDeclined, type PlanChangePort } from "../../../../../ports/plan-
 import type { PlanBookings } from "../../entitlements/plan-booking.ts";
 import { firmScope, ownFirm } from "../../firm-scope.ts";
 import type { StaffContext } from "../../identity/keys.ts";
+import { logPort } from "../../observability/log.ts";
 
 type Tx = Prisma.TransactionClient;
-export type PlanChangeDeps = { db: PrismaClient; billing: BillingPort; plans: PlanChangePort; bookings: PlanBookings; audit: AuditPort<Tx>; clock: ClockPort; notReady?: string | null };
+/** `emails` (R1.91-3): the billing emails, sent once the change has committed (a failure is only logged: the change
+ *  stands, and the emails' sweep sends it later). */
+export type PlanChangeDeps = { db: PrismaClient; billing: BillingPort; plans: PlanChangePort; bookings: PlanBookings; audit: AuditPort<Tx>; clock: ClockPort; notReady?: string | null;
+  emails?: { sendFor(firmId: string): Promise<unknown> } | null };
 
 export const ChangeTarget = z.strictObject({ plan: z.string().trim().min(1).max(64), period: z.enum(["month", "year"]) });
 export const ChangeRequest = ChangeTarget.extend({ prorationDate: z.iso.datetime({ offset: true }), kind: z.enum(["trial", "now", "renewal", "repair"]), amountDueNowCents: z.number().int().min(0).max(100_000_000) });
@@ -131,6 +135,12 @@ export class PlanChanges {
   async change(s: StaffContext, input: z.infer<typeof ChangeRequest>) {
     const at = new Date(input.prorationDate), nowMs = this.d.clock.now().getTime();
     if (at.getTime() > nowMs + 60_000 || at.getTime() < nowMs - PREVIEW_MINUTES * 60_000) throw stale(`That preview is more than ${PREVIEW_MINUTES} minutes old.`);
+    const out = await this.commit(s, input, at);
+    await this.d.emails?.sendFor(s.firmId).catch((e) => logPort.error("billing_email_after_change_failed", e, { firmId: s.firmId }));   // R1.91-3
+    return out;
+  }
+
+  private commit(s: StaffContext, input: z.infer<typeof ChangeRequest>, at: Date) {
     return this.d.db.$transaction(async (tx) => {
       await this.lock(tx, s);
       const p = await this.plan(s, input, tx), actor = `staff:${s.staffId}`;
