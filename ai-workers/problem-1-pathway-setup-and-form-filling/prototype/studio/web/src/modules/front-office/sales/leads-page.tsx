@@ -18,6 +18,8 @@ import { staffApi, StaffApiError } from "./session";
 import { useTakeIt } from "./take-it";
 import { arrivedLabel, waitedLabel } from "./time";
 import { keepViewWords, useSavedList, ViewsMenu } from "@/modules/platform/saved-views";
+import { MessageManyDialog } from "../automation/message-many-dialog";
+import { KEYS as AUTOMATION_KEYS } from "../automation/contract";
 const LEAD_WORDS = ["view", "source", "owner", "from", "to"] as const;   // PF-22s part 5: what a saved view of Leads keeps
 type View = "unassigned" | "mine" | "all";
 const CHIPS: { view: View; label: string }[] = [{ view: "unassigned", label: "Unassigned leads" }, { view: "mine", label: "Mine" }, { view: "all", label: "All open" }];
@@ -65,6 +67,11 @@ function LeadsBody() {
   const [adding, setAdding] = React.useState(false), [addKey, setAddKey] = React.useState(0), addButton = React.useRef<HTMLButtonElement>(null);
   const panel = (o: boolean) => { if (o) setAddKey((k) => k + 1); setAdding(o); if (!o) setTimeout(() => addButton.current?.focus(), 60); };
   const canTake = can(me, KEY.edit) && !owners.oneUser;
+  // FO-12s (R1.36, BR-5; AG-2-90 rule 1): Message many on the list's own server filter. The search box and custom-field
+  // filters are not part of that filter, so while they are in use the button is off and says why (challenge M1).
+  const [messaging, setMessaging] = React.useState(false), mmButton = React.useRef<HTMLButtonElement>(null);
+  const mmBlocked = q.trim() || saved.qs ? "Message many uses the view, source, owner and dates. Clear the search and custom-field filters to use it." : null;
+  const mmFilter = { view, ...(sources.length ? { source: sources } : {}), ...(narrow.owner ? { owner: narrow.owner } : {}), ...(narrow.from ? { from: narrow.from } : {}), ...(narrow.to ? { to: narrow.to } : {}) };
   const needle = q.trim().toLowerCase();
   const shown = (rows.data ?? []).filter((l) => !needle || l.name.toLowerCase().includes(needle) || l.number.toLowerCase().includes(needle));
   // A lead with no active owner: none, or a deactivated one, shown "(Inactive) Name" (BR-4).
@@ -75,10 +82,14 @@ function LeadsBody() {
       <header>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-2xl font-semibold text-text">Leads</h1>
-          {can(me, KEY.create) ? <Button ref={addButton} data-add-lead-open onClick={() => panel(true)}>Add a lead</Button> : null}
+          <div className="flex flex-wrap items-center gap-2">
+            {can(me, AUTOMATION_KEYS.bulk) ? <Button ref={mmButton} variant="outline" data-mm-open disabled={!!mmBlocked || !!badRange} aria-describedby={mmBlocked ? "mm-blocked" : undefined} onClick={() => setMessaging(true)}>Message many</Button> : null}
+            {can(me, KEY.create) ? <Button ref={addButton} data-add-lead-open onClick={() => panel(true)}>Add a lead</Button> : null}
+          </div>
         </div>
         <p className="mt-1 text-sm text-text-muted">People who showed interest. Take one to work it, or Engage it when it is a real opportunity.</p>
         {!can(me, KEY.edit) ? <p data-why-no-take className="mt-1 text-xs text-text-muted">{READ_ONLY_REASON}</p> : null}
+        {can(me, AUTOMATION_KEYS.bulk) && mmBlocked ? <p id="mm-blocked" data-mm-blocked className="mt-1 text-xs text-text-muted">{mmBlocked}</p> : null}
       </header>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div role="group" aria-label="Which leads" className="flex flex-wrap gap-2">
@@ -135,6 +146,7 @@ function LeadsBody() {
                 </Table>
               )}
       <AddLeadPanel key={addKey} open={adding} onOpenChange={panel} />
+      {can(me, AUTOMATION_KEYS.bulk) ? <MessageManyDialog open={messaging} onOpenChange={setMessaging} filter={mmFilter} returnFocus={() => mmButton.current} /> : null}
     </div>
   );
 }

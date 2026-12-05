@@ -80,7 +80,9 @@ for (const p of [ana, cleo]) await db.$transaction((t) => consent.record(t as ne
 ok("J-36 setup: three Sample leads owned by the Case Manager, source of this run; Ana and Cleo agreed to marketing email, Ben did not",
   !!ana?.id && !!ben?.id && !!cleo?.id && (await db.msgConsent.count({ where: { firmId: firm.id, subjectId: { in: [ana.person.id, cleo.person.id] }, withdrawnAt: null } })) === 2);
 console.log(`setup (not through the product: leads by the API as the Case Manager, consent as the person gave it on a form): source "${SOURCE}"`);
-const outboxTo = (address: string) => db.msgOutbox.count({ where: { firmId: firm.id, address } });
+/** Messages that go out (queued, sent or delivered); a message the gate refused at send time is kept SUPPRESSED, never sent. */
+const outboxTo = (address: string) => db.msgOutbox.count({ where: { firmId: firm.id, address, state: { in: ["QUEUED", "SENT", "DELIVERED"] } } });
+const refusedTo = (address: string) => db.msgOutbox.count({ where: { firmId: firm.id, address, state: "SUPPRESSED" } });
 
 const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 150 : 0 }));
 const errors: string[] = [];
@@ -146,8 +148,9 @@ try {
   const benStep1 = await stepBecomes(cm, ben.id, 1, /^Skipped/);
   await shot(cm, "C1-ben-skipped");
   ok('J-36 C1 fail: Ben (no consent) reads "Skipped: no consent" for message 1', /^Skipped: no consent/.test(benStep1), benStep1);
-  const [anaOut, benOut] = [await outboxTo(ana.person.email), await outboxTo(ben.person.email)];
-  ok("J-36 C1: underneath, one outbox row for Ana (message 1 only, none before messages 2 and 3 are due) and none for Ben", anaOut === 1 && benOut === 0, { anaOut, benOut });
+  const [anaOut, benOut, benRefused] = [await outboxTo(ana.person.email), await outboxTo(ben.person.email), await refusedTo(ben.person.email)];
+  ok("J-36 C1: underneath, one message out for Ana (message 1 only, none before messages 2 and 3 are due); none for Ben, whose one row the gate kept SUPPRESSED at send time",
+    anaOut === 1 && benOut === 0 && benRefused === 1, { anaOut, benOut, benRefused });
 
   // ---------------------------------------------------------------------------------------------- C2: Message many
   await cm.goto(`${BASE}/front-office/leads?view=mine&source=${encodeURIComponent(SOURCE)}`);
@@ -179,9 +182,9 @@ try {
   await shot(cm, "C2-results"); await axe(cm, "C2 the Message many results");
   ok("J-36 C2: Send → the results page counts sent 1 and skipped 2", sent === "1" && (await total("skipped")) === "2", { sent, skipped: await total("skipped") });
   const bulk = await db.autoBulkSend.findFirst({ where: { firmId: firm.id, subject: { contains: run } }, include: { recipients: true } });
-  const cleoOut = await db.msgOutbox.count({ where: { firmId: firm.id, address: cleo.person.email } });
+  const cleoOut = await outboxTo(cleo.person.email);
   const othersOut = [await outboxTo(ana.person.email), await outboxTo(ben.person.email)];
-  ok("J-36 C2: underneath only Cleo got the message (one outbox row); Ana still has only C1's row and Ben none; 3 recipient rows, 2 skipped",
+  ok("J-36 C2: underneath only Cleo got the message (one message out); Ana still has only C1's and Ben none; 3 recipient rows, 2 skipped",
     cleoOut === 1 && othersOut[0] === 1 && othersOut[1] === 0 && bulk?.recipients.length === 3 && bulk?.recipients.filter((r) => r.eligibility !== "ELIGIBLE").length === 2, { cleoOut, othersOut, recipients: bulk?.recipients.map((r) => r.eligibility) });
   const co = await pageAs(CO);
   await co.goto(`${BASE}/front-office/leads?view=all`);
@@ -205,7 +208,8 @@ try {
   ok('J-36 C3: Ana\'s Enrolled in shows messages 2 and 3 "Cancelled: recipe switched off" and the run ended for that reason',
     anaAfter2 === "Cancelled: recipe switched off" && anaAfter3 === "Cancelled: recipe switched off" && /Ended: recipe switched off/.test(runState), { anaAfter2, anaAfter3, runState });
   const queued = await db.autoStepRun.count({ where: { firmId: firm.id, state: "QUEUED", run: { subjectId: { in: [ana.person.id, ben.person.id] } } } });
-  ok("J-36 C3: underneath no step of theirs is still queued and no outbox row was written for messages 2 and 3", queued === 0 && (await outboxTo(ana.person.email)) === 1 && (await outboxTo(ben.person.email)) === 0, { queued });
+  const after = [await outboxTo(ana.person.email), await outboxTo(ben.person.email), await refusedTo(ben.person.email)];
+  ok("J-36 C3: underneath no step of theirs is still queued and nothing more was written for messages 2 and 3", queued === 0 && after[0] === 1 && after[1] === 0 && after[2] === 1, { queued, after });
   await automaticMessages(owner);
   await owner.locator(`[data-auto-row="${RECIPE}"] [data-auto-choice="AUTO"]`).click();
   await seen(owner.locator(`[data-auto-row="${RECIPE}"] [data-auto-said]`));

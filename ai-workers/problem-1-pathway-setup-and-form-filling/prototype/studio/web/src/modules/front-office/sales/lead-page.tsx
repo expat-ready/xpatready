@@ -28,6 +28,7 @@ import { IdentityCheckPanel } from "../compliance/identity/identity-panel";
 import { CustomFieldsSection } from "../../platform/custom-fields/record-panel";
 import { PersonAgreements } from "../booking/calendar/agreement";
 import { arrivedLabel, sinceLabel } from "./time";
+import { FollowUpsSection } from "../automation/follow-ups";
 import { useTabDirty } from "@/components/workspace";
 import { ConflictNotice } from "@/lib/sync/conflict";
 import { DraftLine, useSharedDraft } from "@/lib/sync/drafts";
@@ -181,6 +182,7 @@ function LeadBody({ id }: { id: string }) {
               {attribution.map(([k, v]) => <Row key={k} label={ATTRIBUTION[k]}>{String(v)}</Row>)}
             </dl>
           </section>
+          <FollowUpsSection kind="lead" id={l.id} open={l.state === "OPEN"} me={me} />{/* FO-12s (R1.36): Enrolled in and Add to follow-up */}
           {owners.oneUser ? null : <OwnerHistory lead={l} />}
           <MessagesPanel subject={{ kind: "LEAD", id: l.id }} />
           <TasksPanel record={{ type: "fo_person", id: l.person.id, contextType: "LEAD", contextId: l.id }} />{/* PF-29f part p5 (BR-9) */}

@@ -25,6 +25,7 @@ import { FIXED_BY_A_CHECK } from "../compliance/conflict/contract";
 import { RetainerCard } from "../retainers/retainer-card";
 import { SignatureRequestsSection } from "../sign/signature-requests";
 import { ProspectActivity } from "./prospect-activity";
+import { FollowUpsSection } from "../automation/follow-ups";
 import { CustomFieldsSection } from "../../platform/custom-fields/record-panel";
 /** AG-2-47 rule 16's words, shown before Convert while no retainer is signed (the same text the server answers with). */
 const NOT_SIGNED = "Retainer not signed. Work can start. Invoices will warn you, and the case will show a warning.";
@@ -152,6 +153,7 @@ function ProspectBody({ id }: { id: string }) {
         </aside>
       </div>
       <CustomFieldsSection records={[{ kind: "fo_prospect", id: p.id, title: "Prospect fields" }, ...(p.person ? [{ kind: "fo_person", id: p.person.id, title: "Person fields" }] : p.company ? [{ kind: "fo_company", id: p.company.id, title: "Company fields" }] : [])]} />   {/* PF-22s part 4 (R1.95) */}
+      <FollowUpsSection kind="prospect" id={p.id} open={p.stage.kind === "ACTIVE"} me={me} />{/* FO-12s (R1.36): Enrolled in and Add to follow-up */}
       <ProspectActivity prospectId={p.id} name={name} me={me} />   {/* FO-4 part 2b (R1.76) */}
       <RetainerCard prospectId={p.id} name={name} working={working} />   {/* FO-5s part 1 (S2) */}
       <SignatureRequestsSection prospectId={p.id} name={name} lost={p.stage.kind === "LOST"} />   {/* FO-6ds */}

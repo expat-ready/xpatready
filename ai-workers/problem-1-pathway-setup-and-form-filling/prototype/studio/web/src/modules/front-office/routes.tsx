@@ -23,6 +23,8 @@ import { WebFormSettingsPage } from "./sales/web-form-settings-page";
 import { WebFormPage } from "./sales/web-form-page";
 import { PeopleToMergePage } from "./duplicates/people-to-merge-page";
 import { SignPage } from "./public-sign/sign-page";
+import { MessageManyListPage, MessageManyResultsPage } from "./automation/message-many-results-page";
+import { AssignmentPage } from "./automation/assignment-page";
 
 export const routes: ModuleRoute[] = [
   { path: "/front-office/web-form/:token", element: <WebFormPage /> },
@@ -35,6 +37,9 @@ export const routes: ModuleRoute[] = [
   { path: "/front-office/conflict-checks/:id", element: <ConflictConfirmPage /> },   // FO-13s part 2 PR B: a manager confirms a check with hidden matches
   { path: "/front-office/settings/retainer-templates", element: <RetainerTemplatesPage /> },   // FO-5s part 2: Settings › Retainer templates (S1)
   { path: "/front-office/settings/web-form", element: <WebFormSettingsPage /> },   // FO-4w: Settings › Web form (Owner, Admin)
+  { path: "/front-office/message-many", element: <MessageManyListPage /> },   // FO-12s (R1.36): Sales › Message many
+  { path: "/front-office/message-many/:id", element: <MessageManyResultsPage /> },   // FO-12s: one send's results
+  { path: "/front-office/settings/assignment", element: <AssignmentPage /> },   // FO-12s: Settings › Lead assignment (FO-10)
   { path: "/account/availability", element: <AvailabilityPage /> },   // FO-3st2: My account → Availability
   { path: "/account/video", element: <VideoPage /> },   // FO-3v part 1b: My account → Video (My meeting link)
   { path: "/front-office/bookings", element: <BookingsPage /> },
