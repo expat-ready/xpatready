@@ -83,3 +83,24 @@ A real screen reader; an intended user's unaided walk (D17, D20); every [M] line
 ones this screen touches are above); the team's code (`code/` absent).
 
 Reviewer: Changes 94afa879a5aa4d9d06988ad693e2fe581c1ff112
+
+## Round 2 (diff only: `git diff 94afa879a..5f1bb05e0`, REVIEW.md §6)
+
+**0 Important, 0 Nit, 0 Pre-existing** (nothing new in the diff).
+
+* **Important 1 (focus after Show more): fixed at the root cause.** `tasks-page.tsx:203-214` no longer focuses one frame after
+  the fetch. It keeps the start index in a ref and focuses row n in an effect after the rows are drawn (deps `tasks.length`,
+  `isFetchingNextPage`, `hasNextPage`); if the list came back shorter it falls back to the last row, then the heading. A failed
+  fetch leaves the ref set and moves no focus. Evidence on :4811 (restarted on 5f1bb05e0): tk6 **19/19** (my run, TK6-13 PASS,
+  after the builder's two 19/19 runs); **keyboard** probe (focus Show more, press Enter, 101 unassigned tasks, 1440 and 1024 px)
+  focus on row 101 in **6 of 6** runs, no page error.
+* **Nit 1:** fixed. The after-filing item's two links are `Link` (`tasks-page.tsx:85, 87`).
+* **Nit 3:** fixed. `BulkBar` gets `canAssign = keys.includes(KEYS.assign)`; Assign to is drawn and the people query runs only
+  with it (`:92-94`, `:109-110`, `:244`).
+* **Nit 2:** not changed. The PR body answers it: the case queue answer has no zone, so it goes to the CS-T1 follow-up
+  (question 2). Accepted (a Nit, it does not block).
+* PR body: the "focus after Show more" deviation line is removed and the round is recorded. Matches the code.
+
+Verdict: **Ship** (no open Important; this risky PR's only Important is fixed).
+
+Reviewer: Approve 5f1bb05e0e6970f1723154f0b0c949498068328a

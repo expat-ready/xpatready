@@ -1,0 +1,3 @@
+Entry points: CS-D1 part 3 (R1.64): `GET /api/link/documents` (`LinkDocumentsController`, `CaseChecklists.forLink`: the person's own lines only, consent first); both case doors' `onQuarantined` (`documents/reupload-ask.ts` `askAgain`: one re-upload email per quarantined file through MessagePort); the checklist read's `scan` and `scan_words` on each rail file.
+Tables: CS-D1 part 3: platFile (read: scan state), caseDocument (read by firm and storage key), personLink (read: the address), msgOutbox (written through MessagePort).
+Tests: CS-D1 part 3: `tests/check_csd1_part3.ts`, `tests/journeys/j_64.ts` (W7, W8 by screens).
