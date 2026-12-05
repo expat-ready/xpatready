@@ -1,6 +1,6 @@
 // platform-account-manager.prisma — a firm's account manager (PF-117 part 2, R1.117; SA-2-26, SA-7-30). Owner: Lead B (platform).
 // At most one per firm: an active ExpatReady staff member with the Platform Owner or Admin role (the database checks it:
-// migration 20261205190000_shared__pf117_account_manager). Only our staff set or reassign it, each audited. A deactivated
+// migration 20261205223000_shared__pf117_account_manager). Only our staff set or reassign it, each audited. A deactivated
 // account manager stays on the row: the firm then shows "account manager inactive" to our staff only, and its alerts go
 // to the shared team inbox until reassigned.
 // The firm is PF-3's record (PF-12's firm-first trigger) and the staff member PF-4s's: never a relation (platform.prisma
