@@ -23,7 +23,7 @@ The row's part 2 tests, each with a pass and a fail, in `tests/check_pf119_integ
 * **I3:** Refresh re-reads (one more GET) and shows the stored change; fail: it runs no check (no other row's checked time moves) and sends nothing but GETs.
 * **I4:** a Support member reads the page; fail: a Billing operations member, without the key, has no Integrations in the menu, reads the no-key words and the API answers 403.
 * **I5:** keyboard only (Tab to Refresh, Enter re-reads); axe-core WCAG 2.2 A/AA 0 at 1440 and 1024.
-Plus green `ci` and `pr-suites`, and `Reviewer: Approve <head>` staged in `qa/reviews/claude-screens-pf119-page.pr-comments.md`.
+Plus green `ci` and `pr-suites`, and `Reviewer: Approve <head>` staged in `product/qa/reviews/claude-screens-pf119-page.pr-comments.md`.
 
 Mutation: integrations-page.tsx no icon beside the state -> I1 "one row per service, each state in the API's own words with an icon" fails (exit 1)
 Mutation: integrations-page.tsx the what-to-do line hidden -> I1 "the Not working row shows ... what to do", "a row whose checks stopped ...", and "no row that is not Working lacks one" fail (exit 1)

@@ -78,3 +78,33 @@ Journey score: 9/10 (`journey-test-reviewer-2026-12-05.md`).
 **Verdict: Approve** (no open Important).
 
 Reviewer: Approve db997df22f858fc086ad93fcdaadcb1fd8bd9870
+
+---
+
+# Round 2 (diff only): `git diff db997df22f 8095dd7cb2 -- …/prototype/studio`
+
+Head: `8095dd7cb2d074e2a27928c2a0e1985f3b6efa53`. Read only that diff (3 files under studio; the other commit adds my
+round 1 records). Round 1 had no Important, so nothing blocks; each Nit checked:
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this diff).
+
+* **Nit 1 (fact order), fixed, root cause:** `integrations-contract.ts:37-40` `orderedFacts` sorts by the page's
+  names (Adapter, Region, Production access, …), then others A-Z; `integrations-page.tsx:31` uses it. The check now
+  asserts Adapter < Region < Production access (`check_pf119_integrations_browser.ts:124-125`); my run read
+  "Adapter, Region, Production access" on Email.
+* **Nit 2 (repeated message), fixed:** `integrations-page.tsx:73-74,81`: a failed Refresh leaves the status line
+  empty and is said once, in the danger notice, which is `role="alert"` (`controls.tsx:156`), so it is still announced.
+  My walk at 1440 with the API answering 500: status line "", one alert, 10 rows kept; the next Refresh: "List read
+  again at …" and no alert.
+* **Nit 3 (assertion proved less), fixed:** `check_pf119_integrations_browser.ts:154-161`: the store changes after
+  the reload, `stillOld` proves the page still shows Not working, and only Enter's re-read can show Working, with the
+  GET count kept. My run: `stillOld: true, keyed: true, g0 3, g1 4`.
+* Pre-existing 1 and 2 stay with part 1's owner (not in this diff); the PR body placeholders: being filled (records,
+  not a finding).
+
+Rerun on my own isolated copy (pf119r, :4486) at this head: `check_pf119_integrations_browser.ts` **15/15 PASS**, axe 0
+at 1440 and 1024, no page error. Copy stopped. Journey score unchanged: 9/10.
+
+**Verdict: Approve** (no open Important).
+
+Reviewer: Approve 8095dd7cb2d074e2a27928c2a0e1985f3b6efa53
