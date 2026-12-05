@@ -10,6 +10,12 @@
 // company domain (invites.ts), in the same transaction as the change; a pending invite can be cancelled. Still pool-side
 // (part 2): a fresh second step at Reset MFA and destroying the methods at deactivation; here sessions end at once
 // (sessionsEndedAt), which the guard refuses on the very next call.
+// PF-117 part 2 (SA-7-22, SA-7-30, SA-2-26): a deactivation, in its one transaction, also destroys the person's password and
+// second-step methods through the identity admin port (admin.ts: a delete that fails undoes the whole deactivation), ends
+// any support session they have open (AUD-3b's table, through plat_support_session_end_for_staff; one line on that firm's
+// trail), and, never blocked, lists the firms they manage with the staff the handover may go to; each such firm gets its
+// fallback line (alerts to the shared team inbox until reassigned). It runs on the bypass use
+// platform.system.staff-deactivate (one firm-less line, and each managed firm's own line).
 import { HttpException, Inject, Injectable, Optional } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -23,6 +29,11 @@ import { SystemIdentity, type SystemAuditLine } from "./service.ts";
 import { StaffInvites } from "./invites.ts";
 import { asBypass, touchPlatform } from "../firm-scope.ts";
 import { STAFF_INVITE_MAIL_USE } from "./staff-invite-mail.bypass.ts";
+import { touchFirm, type BypassUse } from "../firm-scope.ts";
+import { auditEvent } from "../audit/audit-event.ts";
+import { LocalStaffFactors, SYSTEM_IDENTITY_ADMIN, type SystemIdentityAdminPort } from "./admin.ts";
+import { AM_ROLES, eligibleManagers, firmsManagedBy } from "../system-console/account-manager.ts";
+import { STAFF_DEACTIVATE, STAFF_ROLES } from "../system-console/account-manager.bypass.ts";
 
 type Tx = Prisma.TransactionClient;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -51,15 +62,19 @@ const codeOf = (e: unknown) => e instanceof HttpException ? String((e.getRespons
 export class SystemStaffAccess {
   constructor(@Inject(Db) private readonly db: Db, @Inject(SystemIdentity) private readonly identity: SystemIdentity, @Inject(PlatformClock) private readonly clock: PlatformClock,
     /** PF-117: the invite link (absent: an invite, Resend or reactivation is refused 503, never sent without one). */
-    @Optional() @Inject(StaffInvites) private readonly invites?: StaffInvites) {}
+    @Optional() @Inject(StaffInvites) private readonly invites?: StaffInvites,
+    /** PF-117 part 2: destroys the sign-in methods at deactivation (absent: the local stand-in's store, admin.ts). */
+    @Optional() @Inject(SYSTEM_IDENTITY_ADMIN) admin?: SystemIdentityAdminPort) { this.admin = admin ?? new LocalStaffFactors(); }
+  private readonly admin: SystemIdentityAdminPort;
   private linkOrRefuse(): StaffInvites { return this.invites ?? problem(503, "Not set up", "Staff invites are not set up on this server.", { code: "INVITES_NOT_SET_UP" }); }
 
   /** One change: the lock, the actor again, the change, its ALLOWED line; or, when anything refuses it, one REFUSED line. */
   /** `mail`: the change writes a platform account email in its transaction (PF-117: invite, Resend, reactivation), so it
    *  runs on the bypass use platform.system.staff-invite-mail with its one firm-less line (review I1, I2). */
-  private async change<T>(actor: SystemStaffContext, line: CallLine, fn: (tx: Tx, now: Date) => Promise<Done<T>>, opts: { mail?: true } = {}): Promise<T> {
-    const inTx = (body: (tx: Tx) => Promise<Done<T>>) => opts.mail
-      ? asBypass(STAFF_INVITE_MAIL_USE, () => this.db.$transaction(async (tx) => { await touchPlatform(tx); return body(tx); }))
+  private async change<T>(actor: SystemStaffContext, line: CallLine, fn: (tx: Tx, now: Date) => Promise<Done<T>>, opts: { mail?: true; use?: BypassUse } = {}): Promise<T> {
+    const use = opts.use ?? (opts.mail ? STAFF_INVITE_MAIL_USE : null);
+    const inTx = (body: (tx: Tx) => Promise<Done<T>>) => use
+      ? asBypass(use, () => this.db.$transaction(async (tx) => { await touchPlatform(tx); return body(tx); }))
       : this.db.$transaction(body);
     try {
       const done = await inTx(async (tx) => {
@@ -155,6 +170,19 @@ export class SystemStaffAccess {
     });
   }
 
+  /** SA-7-30, SA-2-26: the firms a person manages now fall back to the team inbox (deactivated, or no longer an Owner or
+   *  Admin: breaker r1 M1): each firm's fallback line, and the handover prompt's list. */
+  private static async fallBack(tx: Tx, staffId: string, by: string, why: string) {
+    const firms = await firmsManagedBy(tx, staffId);
+    for (const f of firms) {
+      await touchFirm(tx, f.firmId);
+      await auditEvent.record(tx, { firmId: f.firmId, actor: by, action: "platform.firm.account_manager_inactive", entity: "platform_firm", entityKey: f.firmId,
+        summary: `The firm's account manager ${why}: its alerts go to the shared team inbox until it is reassigned.`, detail: { accountManager: staffId, alertsTo: "team-inbox" },
+        before: { accountManagerActive: true }, after: { accountManagerActive: false } });
+    }
+    return { firms, handover: firms.length ? { firms, eligible: await eligibleManagers(tx, staffId) } : null };
+  }
+
   /** SA-7-12: give and remove roles (never one's own; the Owner role by an Owner with a reason; the floor). */
   changeRoles(actor: SystemStaffContext, line: CallLine, id: string, input: unknown) {
     return this.change(actor, line, async (tx, now) => {
@@ -167,11 +195,17 @@ export class SystemStaffAccess {
       if (removed.includes(OWNER) && t.status === "ACTIVE") await SystemStaffAccess.lastOwner(tx, t.id);
       if (removed.length) await tx.platSystemRoleGrant.updateMany({ where: { staffId: t.id, endedAt: null, roleCode: { in: removed } }, data: { endedAt: now } });
       if (added.length) await tx.platSystemRoleGrant.createMany({ data: added.map((roleCode) => ({ staffId: t.id, roleCode, grantedAt: now })) });
-      return { result: { staffId: t.id, roles: to, changed: added.length + removed.length > 0 }, target: { staffId: t.id, before: { roles: from }, after: { roles: to } } };
-    });
+      // Breaker r1 M1: losing the last Owner or Admin role makes them an inactive account manager, as a deactivation does.
+      const am = (r: string[]) => r.some((x) => (AM_ROLES as readonly string[]).includes(x));
+      const lost = t.status === "ACTIVE" && am(from) && !am(to) ? await SystemStaffAccess.fallBack(tx, t.id, `ourstaff:${actor.staffId}`, "is no longer a Platform Owner or Admin") : null;
+      return { result: { staffId: t.id, roles: to, changed: added.length + removed.length > 0, ...(lost?.firms.length ? { accountManagerOf: lost.firms, handover: lost.handover } : {}) },
+        target: { staffId: t.id, before: { roles: from }, after: { roles: to }, ...(lost?.firms.length ? { accountManagerOf: lost.firms.map((f) => f.firmId) } : {}) } };
+    }, { use: STAFF_ROLES });
   }
 
-  /** SA-7-22: deactivated, every session ended at once (a reason; step-up; not oneself; the floor). */
+  /** SA-7-22: deactivated, every session ended at once (a reason; step-up; not oneself; the floor); the password and the
+   *  second step destroyed and any support session ended, in the same transaction; SA-7-30: never blocked for an account
+   *  manager, whose firms are listed for the handover prompt, each with its fallback line. */
   deactivate(actor: SystemStaffContext, line: CallLine, id: string, input: unknown) {
     return this.change(actor, line, async (tx, now) => {
       parseInput(ReasonBody, input);
@@ -181,8 +215,19 @@ export class SystemStaffAccess {
       if (t.status === "DEACTIVATED") problem(409, "Already deactivated", "This person is already deactivated.", { code: "ALREADY_DEACTIVATED" });
       if (t.grants.some((g) => g.roleCode === OWNER)) await SystemStaffAccess.lastOwner(tx, t.id);
       await tx.platSystemStaff.update({ where: { id: t.id }, data: { status: "DEACTIVATED", sessionsEndedAt: now } });
-      return { result: { staffId: t.id, status: "DEACTIVATED" as const }, target: { staffId: t.id, before: { status: t.status }, after: { status: "DEACTIVATED", sessionsEndedAt: now.toISOString() } } };
-    });
+      const factors = await this.admin.destroyFactors(tx, t.id);   // throws: the whole deactivation is undone (one transaction)
+      const by = `ourstaff:${actor.staffId}`;
+      const ended = await tx.$queryRaw<{ id: string; firm_id: string }[]>`select id::text as id, firm_id::text as firm_id from plat_support_session_end_for_staff(${t.id}::uuid, 'deactivated')`;
+      for (const s of ended) {
+        await touchFirm(tx, s.firm_id);
+        await auditEvent.record(tx, { firmId: s.firm_id, actor: by, action: "platform.support_session.ended", entity: "plat_support_session", entityKey: s.id,
+          summary: "ExpatReady support's session in this firm ended: the staff member was deactivated.", detail: { supportSessionId: s.id, endReason: "deactivated" }, before: { ended: false }, after: { ended: true } });
+      }
+      // SA-7-30: their firms show "account manager inactive" to our staff and route alerts to the team inbox until reassigned.
+      const { firms, handover } = await SystemStaffAccess.fallBack(tx, t.id, by, "was deactivated");
+      return { result: { staffId: t.id, status: "DEACTIVATED" as const, factorsDestroyed: factors, supportSessionsEnded: ended.length, accountManagerOf: firms, handover },
+        target: { staffId: t.id, before: { status: t.status }, after: { status: "DEACTIVATED", sessionsEndedAt: now.toISOString(), factorsDestroyed: factors, supportSessionsEnded: ended.map((s) => s.id), accountManagerOf: firms.map((f) => f.firmId) } } };
+    }, { use: STAFF_DEACTIVATE });
   }
 
   /** SA-7-23: active again as a new hire: the domain checked again, the stand-in's old password and second step gone, and a
@@ -197,8 +242,17 @@ export class SystemStaffAccess {
       await links.mustBeApproved(t.email);
       await tx.platSystemStaff.update({ where: { id: t.id }, data: { status: "ACTIVE" } });
       const cleared = await tx.platSystemStaffCredential.deleteMany({ where: { staffId: t.id } });
+      // Breaker r1 M2: a new hire manages no firm: the firms still on them are released (each its line), never silently theirs again.
+      const released = await firmsManagedBy(tx, t.id);
+      for (const f of released) {
+        await touchFirm(tx, f.firmId);
+        await tx.platformFirmAccountManager.delete({ where: { firmId: f.firmId }, select: { firmId: true } });
+        await auditEvent.record(tx, { firmId: f.firmId, actor: `ourstaff:${actor.staffId}`, action: "platform.firm.account_manager_released", entity: "platform_firm", entityKey: f.firmId,
+          summary: "The firm's former account manager was reactivated as a new hire, so the firm has no account manager; its alerts go to the shared team inbox until one is set.", detail: { accountManager: t.id, alertsTo: "team-inbox" },
+          before: { accountManager: t.id }, after: { accountManager: null } });
+      }
       const sent = await links.issue(tx, t, actor.staffId, "REACTIVATE", now);
-      return { result: { staffId: t.id, status: "Invited" as const, inviteExpiresAt: sent.expiresAt }, target: { staffId: t.id, before: { status: t.status }, after: { status: "ACTIVE", inviteId: sent.inviteId, oldMethodsCleared: cleared.count > 0 } }, after: sent.dispatch };
+      return { result: { staffId: t.id, status: "Invited" as const, inviteExpiresAt: sent.expiresAt }, target: { staffId: t.id, before: { status: t.status }, after: { status: "ACTIVE", inviteId: sent.inviteId, oldMethodsCleared: cleared.count > 0, ...(released.length ? { accountManagerReleased: released.map((f) => f.firmId) } : {}) } }, after: sent.dispatch };
     }, { mail: true });
   }
 

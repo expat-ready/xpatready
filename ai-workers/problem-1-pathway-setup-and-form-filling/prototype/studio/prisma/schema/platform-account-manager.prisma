@@ -1,0 +1,20 @@
+// platform-account-manager.prisma — a firm's account manager (PF-117 part 2, R1.117; SA-2-26, SA-7-30). Owner: Lead B (platform).
+// At most one per firm: an active ExpatReady staff member with the Platform Owner or Admin role (the database checks it:
+// migration 20261205190000_shared__pf117_account_manager). Only our staff set or reassign it, each audited. A deactivated
+// account manager stays on the row: the firm then shows "account manager inactive" to our staff only, and its alerts go
+// to the shared team inbox until reassigned.
+// The firm is PF-3's record (PF-12's firm-first trigger) and the staff member PF-4s's: never a relation (platform.prisma
+// and platform-system.prisma are not changed).
+
+/// One row per firm that has an account manager.
+model PlatformFirmAccountManager {
+  firmId     String   @id @map("firm_id") @db.Uuid
+  /// plat_system_staff.id of the account manager (PF-4s).
+  staffId    String   @map("staff_id") @db.Uuid
+  /// ourstaff:<plat_system_staff.id> of the person who set or last reassigned it.
+  assignedBy String   @map("assigned_by")
+  assignedAt DateTime @map("assigned_at") @db.Timestamptz
+
+  @@index([staffId])
+  @@map("platform_firm_account_manager")
+}
