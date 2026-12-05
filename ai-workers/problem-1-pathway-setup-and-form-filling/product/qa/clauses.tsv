@@ -274,9 +274,9 @@ R1.110	2	an expired document refused as the basis	confirmed	qa/reports/2026-11-2
 R1.110	3	shown on the client	confirmed	qa/reports/2026-11-21-r138-r110-qa12.md	d3d01485	2026-11-21
 R1.111	1	The statement's running balance equals the ledger	confirmed	qa/reports/2026-12-02-capability-R1.111-R1.75-R1.34.md	e298580f	2026-12-02
 R1.111	2	a period export sums to the same totals	confirmed	qa/reports/2026-12-02-capability-R1.111-R1.75-R1.34.md	e298580f	2026-12-02
-R1.112	1	A video booking carries the host's provider link in the confirmation and invite	confirmed	qa/reports/2026-12-05-capability-R1.107-R1.112.md	041d959a0	2026-12-05
-R1.112	2	a change keeps or replaces it	confirmed	qa/reports/2026-12-05-capability-R1.107-R1.112.md	041d959a0	2026-12-05
-R1.112	3	none for in-person types	confirmed	qa/reports/2026-12-05-capability-R1.107-R1.112.md	041d959a0	2026-12-05
+R1.112	1	A Video booking carries the host's own meeting link in the confirmation and .ics (P-916; provider links R1.112-later)	confirmed	qa/reports/2026-12-06-capability-R1.112-works.md	954cd93aa	2026-12-06
+R1.112	2	a change keeps or replaces it	confirmed	qa/reports/2026-12-06-capability-R1.112-works.md	954cd93aa	2026-12-06
+R1.112	3	none for in-person types	confirmed	qa/reports/2026-12-06-capability-R1.112-works.md	954cd93aa	2026-12-06
 R1.113	1	Our staff switch maintenance on	confirmed	qa/reports/2026-12-04-capability-R1.113.md	aa36a1bca	2026-12-04
 R1.113	2	every firm and client page answers with the EN/FR message	confirmed	qa/reports/2026-12-04-capability-R1.113.md	aa36a1bca	2026-12-04
 R1.113	3	switching off restores service	confirmed	qa/reports/2026-12-04-capability-R1.113.md	aa36a1bca	2026-12-04
