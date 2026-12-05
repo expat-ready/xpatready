@@ -106,3 +106,30 @@ cross_tenant.access line by one optional `file` field. The builder names it in t
 **Verdict: Approve** (no open Important; the risky-PR rule is met: I1 fixed).
 
 Reviewer: Approve 099a69619f32546ec357d73b91c3272e8f5e206b
+
+## Round 3 (diff only: `git diff 099a69619..85063dc50`, a push after Approve, REVIEW.md §6)
+
+Asked by the coordinator citing Lead 32 on #5279 (the breaker, then a diff-only re-review after any fix). I found no
+`Lead allows round 3:` line in the repository; this verdict counts only with that line on the PR (REVIEW.md §6), otherwise the
+tech lead names a fresh reviewer.
+
+**0 Important, 0 Nit, 0 Pre-existing.** The diff's only code is commit `85063dc50`, the breaker's two Minors. The merge of
+origin/main `7312709e44` (`67f5abf9fb`) brings qa records and `tests/qa/qa_r118_part2_walk.ts` and touches no file of this PR; the
+rest is records.
+* **M1 (breaker), fixed at the root:** `api/src/platform/analytics/routes.ts:67-69` takes "last month" only from a night on or after
+  the previous month's first day and before this month's (`gte prevFirst, lt first`), else `lastMonth` is null. `Date.UTC(y, m-1, 1)`
+  rolls January back to December correctly; the `@db.Date` comparison as UTC midnights matches `dayText`. Round 1's design note (2)
+  still holds: a failed last night falls back to an earlier night of the same month, with its own "as of".
+* **M2 (breaker), fixed at the root:** `web/src/modules/system/business-page.tsx:72-73` tests "no last month" before the share row,
+  so all 15 Last month cells say "No count for last month". The CSV agrees (header "Last month (none)", blank cells, `shareText`
+  gives "" for null).
+* **Tests:** B7 (`tests/check_pf118_business_browser.ts`) reads the API with only a night two months back (lastMonth null, every
+  number's lastMonth null) and serves that real answer to the page (15 cells alike). The builder reports 18/20 with both fixes
+  reverted, so each B7 fails without its fix.
+
+Rerun on head `85063dc5` (own fresh copy on 4496, live AI off, US$0): `check_pf118_business_browser` **20/20** with
+`JOURNEY_STRICT=1`, both B7 passing. j_118 not rerun (the builder reports 16/16; the diff does not touch the walk).
+
+**Verdict: Approve.**
+
+Reviewer: Approve 85063dc50b3f279bad8366d25fa05ee4d62f0b98
