@@ -1,0 +1,45 @@
+// platform-analytics.prisma — the nightly Business numbers and feature-usage events (PF-118 part 2). Owner: Lead B (platform).
+// R1.118; SA-9-1, -1a, -4, -5a, -7, -8, -9, -9a, -13, -21, -23, -25: the snapshot, its run table and the usage events.
+// Counts only: no column names a person, an email or a money amount (SA-9-21, SA-9-25). Rules Prisma cannot say (the
+// metric list, one row per metric per day, insert-only snapshot, the firm wall on usage) are in migration
+// 20261205183000_shared__pf118_analytics.
+
+/// One number of one night (SA-9-21): the metric's code, the day it counts for (America/Toronto), its count, and the time the job
+/// counted it (the page's "numbers as of"). One row per metric per day; written once, never changed.
+model PlatformAnalyticsSnapshot {
+  day     DateTime @db.Date
+  metric  String
+  value   Int
+  asOf    DateTime @map("as_of") @db.Timestamptz
+
+  @@id([day, metric])
+  @@map("plat_system_analytics_snapshot")
+}
+
+/// One night's run (SA-9-21, BR-13): when it ran, how many tries, and its outcome; a failed night keeps its redacted
+/// error words. The status page's "Nightly Business numbers" line reads the newest (SA-9-13, SA9-X2).
+model PlatformAnalyticsRun {
+  id         String    @id @default(uuid()) @db.Uuid
+  day        DateTime  @db.Date
+  startedAt  DateTime  @map("started_at") @db.Timestamptz
+  finishedAt DateTime? @map("finished_at") @db.Timestamptz
+  attempts   Int       @default(0)
+  ok         Boolean   @default(false)
+  /// The last try's error, redacted (integrations/redact.ts); null on a good night.
+  error      String?
+
+  @@index([startedAt])
+  @@map("plat_system_analytics_run")
+}
+
+/// A firm used a plan-gated feature on a day (SA-9-9a): firm, feature, day only; never what was done inside it. At most
+/// one row per firm, feature and day. Behind PF-12's wall.
+model PlatformFeatureUsage {
+  firmId  String   @map("firm_id") @db.Uuid
+  feature String
+  day     DateTime @db.Date
+
+  @@id([firmId, feature, day])
+  @@index([day, feature])
+  @@map("platform_feature_usage")
+}
