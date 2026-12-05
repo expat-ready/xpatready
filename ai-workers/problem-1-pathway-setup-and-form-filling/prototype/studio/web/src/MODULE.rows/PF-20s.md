@@ -1,0 +1,2 @@
+Tests: `tests/check_pf20s_automatic_messages_browser.ts`
+Entry points: PF-20s: `/platform/automatic-messages` (`modules/platform/automation/automatic-messages-page.tsx`, one row per registered automatic message with Send automatically / Ask me first (not selectable yet) / Off over FO-12b's `GET|POST|PATCH /api/front-office/automation/recipes…`) and `/platform/advanced/timings` (`timings-page.tsx`, each message's waits); menu entry "Automatic messages" (agent/template:configure)
