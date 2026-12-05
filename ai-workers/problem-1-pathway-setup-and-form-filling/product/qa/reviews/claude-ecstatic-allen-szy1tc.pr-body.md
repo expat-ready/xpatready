@@ -9,14 +9,14 @@
 
 **Checks and results** (fresh isolated copies, `node studio/tests/journeys/walk.mjs j_114`, live AI off, US$0):
 - Run 1: 13/13, exit 0.
-- Run 2: RUN2.
-- **Mutation:** with the firm read's `endAt: { gt: now }` removed from `api/src/platform/banner/service.ts` (the end time ignored; reverted afterwards, not committed), j_114 fails: MUTATION.
+- Run 2: 13/13, exit 0.
+- **Mutation:** with the firm read's `endAt: { gt: now }` removed from `api/src/platform/banner/service.ts` (the end time ignored; reverted afterwards, not committed), j_114 fails 11/13, exit 1: W3 (the bar is still on the open page and after a reload, and the firm read still answers the ended banner) and W4 (after End now the next page still shows a bar). Restored: 13/13.
 
 The walks workflow picks the file up through walk-plan.mjs: it walks the journeys a PR adds or changes, and on push every `tests/journeys/j_<n>.ts` a merge adds.
 
 Done when: j_114 passes twice on fresh isolated copies and fails if the banner's end time is ignored (Mutation line); the walks workflow picks it up; pr-suites and ci are green; the Approve line is staged in the pr-comments file; the branch is pushed with its pr-body file.
 
-Mutation: firm read ignores `endAt` (service.ts line 197 without `endAt: { gt: now }`) → j_114 W3 FAIL; restored → PASS.
+Mutation: firm read ignores `endAt` (service.ts line 197 without `endAt: { gt: now }`) → j_114 W3 and W4 FAIL (11/13, exit 1); restored → 13/13.
 
 Explainer: a test-only PR. It adds one journey file that walks R1.114 the way a person does, so the banner keeps being proven on each merge.
 
