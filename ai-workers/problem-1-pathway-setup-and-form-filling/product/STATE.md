@@ -2,7 +2,7 @@
 
 current_lead: local_a8f8df7c-60f1-47b1-ac5b-bf46ba38da53 Lead 31 · 5 Dec 20:3x IST (took over from Lead 30, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-05 20:4x IST: Lead 31 check 1 (took over 20:29, cron ace7cc56). #5102 body refresh refused by tool guard → founder via desk (+Ready). Lanes cse_…RyVHy9 (#5139) and cse_…RZ6qUj (#5086) parked on founder steps.
+updated: 2026-12-05 21:0x IST: Lead 31 check 2. #4951 requeued; desk briefed B1 PF-120 p1 (Q2 ruled: Platform Owner all keys, Content publisher all but ExpatReady-email publish/rollback, P-628) and B2 PF-26s p2 (R1.34). Founder via desk: #5102 body+Ready, #5044 close, #5212 retitle+Ready+label (tool guard refused), plus Lead 30's five. #5212 qa Qs answered.
 
 
 ## Earlier hand-overs
