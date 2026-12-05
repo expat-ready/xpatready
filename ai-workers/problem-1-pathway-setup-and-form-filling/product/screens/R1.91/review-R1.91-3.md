@@ -130,3 +130,57 @@ Scope: only what changed since round 1 (REVIEW.md §6.2). That is `billing-email
 2. Nit 2 / m4: carry `cancel_at` in `BillingSubscription` when a dashboard or API cancel by date has to be supported. This needs a row.
 
 Reviewer: Approve bfb56c834d891607850316b7b820c2276f59fa9e
+
+## Round 3 (Copilot follow-up, 0bbb15f36)
+Scope: only `git diff 8b291d5eb7e9fc196ae2725206fe047119245e9d..0bbb15f36af1d99d1eb71caab4588be8d65f18fb`. That is two files: `api/src/platform/billing/emails/billing-emails.ts` and `tests/check_pf16_billing_emails.ts`. Nothing outside this diff is raised.
+
+**0 Important, 2 Nit, 0 Pre-existing.**
+
+Process note (REVIEW.md §6): this is a push after a round-2 Approve, so it counts as round 3. I found no `Lead allows round 3:` line in `screens/R1.91/`, and I could not read the PR comments from here. This verdict counts only once the tech lead has written that line on the PR. Otherwise a fresh reviewer gives the verdict instead.
+
+### Proof run (scratch Postgres 127.0.0.1:54329, live AI off, no Stripe live calls)
+* New code: `check_pf16_billing_emails.ts` passes **42 passed, 0 failed** (1 SKIP, the keyed Stripe test-mode portal).
+* Old `billing-emails.ts` (from 8b291d5eb) with the new check file: **39 passed, 3 failed**. Exactly the three new checks fail, each for the right reason:
+  * The cancel after the end says "subscription to your plan is cancelled" three times.
+  * The held line is empty, because the old line has no `held` key.
+  * The sweep crosses into the solo firm twice (`{"crossings":2}`).
+* I restored the file afterwards. The working tree is unchanged.
+
+### The three changes
+1. **Held by the daily limit (PF-19r): correct.**
+   * Where: `billing-emails.ts:106,116,118`.
+   * `heldOf(answer)` is the same helper `mailIn` uses (`messages/send/mail.ts:111`). `MessagesMail.send` sets `held` only when the row is QUEUED and `capHolds` says the cap will hold it (`mail.ts:93`).
+   * A held recipient is subtracted from `sent`. It is counted in `detail.held` and `after.held`, and the summary says "N held by the firm's daily email limit, queued for the next day". So a held email is never called "sent", as PF-19r requires.
+   * Not retrying is right. The outbox already holds the row under the same idempotency key, and the worker sends it the next day. A retry would only find that row. Treating held as a retry would also keep the sweep crossing into the firm until the window ends.
+   * The `email_sent` line still closes the source line. That is the right closing marker, because the email is written and will go.
+2. **A cancel names its own subscription: correct, and the firm wall holds.**
+   * Where: `billing-emails.ts:166`.
+   * The new read is `platformSubscription.findFirst({ where: firmScope(firmId, { id: l.entityKey }) })`, so it is firm-scoped.
+   * It runs inside the same `facts` transaction, under the caller's `withFirm`.
+   * `entityKey` is `row.id` (`webhook.ts:170`), a `@db.Uuid` id. `webhook.ts` is the only writer of `cancel_set`, so a non-UUID key cannot reach the query.
+   * Falling back to the newest live subscription, then to "your plan", is unchanged for the other actions.
+3. **The sweep skips the renewal's own apply: correct.**
+   * Where: `billing-emails.ts:217`.
+   * `a.action <> 'plan.change.applied' or a.actor like 'staff:%'` matches `emailOf` (`:53`, `startsWith("staff:")`); `like` has no `_` here, so the two agree.
+   * `sendFor` still filters with `emailOf`, so nothing that should be sent is lost. A staff trial switch still picks the firm.
+   * The new sweep check counts `platform.bypass` lines with use `job:platform.billing.emails` for the solo firm over two sweeps and asserts none.
+
+### The 4th Copilot point (`featuresLost` computed at send time): the reasoning holds, not a finding
+* `lower(tx, from, to)` (`:177`) compares the two plans' limits in the catalogue. The from and to codes come from the booking line, so only a catalogue edit can change the answer.
+* That needs three things together: the first send after the commit fails, a staff member edits that plan's limits, and the next sweep runs within 5 minutes or a few retries.
+* Snapshotting would change the booking transaction in `entitlements/plan-booking.ts`, which is a money path, to fix a wording risk. Leaving it is the right trade.
+* If a catalogue editor ships later, revisit it there (a snapshot in the booking line's detail).
+
+### Nits
+**Nit 1: the sweep's SQL repeats `emailOf`'s rule as literals.** Bug class: duplicated rule (drift).
+* Where: `billing-emails.ts:217`.
+* `'plan.change.applied'` and `'staff:%'` are written out, while the line above uses `${SOURCE_ACTIONS[n]}`.
+* The risk: if `emailOf` starts emailing another actor, the sweep would silently stop retrying those lines. The post-commit `sendFor` would still send them once.
+* Fix: bind `${SOURCE_ACTIONS[1]}` and a shared `STAFF_ACTOR_PREFIX` constant (used by `emailOf` too) in the query.
+
+**Nit 2: when every recipient is held, the summary still starts "was sent to 0 recipient(s)".** Bug class: wording (REVIEW.md §9 rule 99/105b, never blocking).
+* Where: `billing-emails.ts:118`.
+* It is true, but it reads oddly on the firm's trail.
+* Fix: when `sent === 0 && held`, start with "was held by the firm's daily email limit for N recipient(s), queued for the next day".
+
+Reviewer: Approve 0bbb15f36af1d99d1eb71caab4588be8d65f18fb
