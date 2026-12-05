@@ -126,3 +126,15 @@ Journey test (`.claude/skills/journey-test`): **not run, no score.** The diff ad
 Note: while this review ran, uncommitted edits appeared in the shared working tree from another lane: `nightly.ts` (monthly active users over 30 Toronto days, breaker round 2 R2-3), `check_pf118_snapshot.ts` (+2 checks) and the break report. They are not in 8c9c158fdc and this verdict does not cover them. The 42/0 above is the committed suite: the edited one has 44 checks. Once they are pushed, they are a push after Approve and get a diff-only review (REVIEW.md §6).
 
 Fresh reviewer: Approve 8c9c158fdc422fb782985cb6ecc81dd114bce038
+
+## Fresh reviewer, round 2 (diff only: `git diff 8c9c158fdc 94d724f334`)
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+* **Earlier findings: both fixed.** F1 (stale UTC comments) is fixed in `nightly.ts:2`, `usage.ts:2` and `platform-analytics.prisma:7`. F2 (audit wider than its claim) is resolved by rewording `nightly.ts:131-132`: every firm is read in order to leave some out, so every firm gets its audit line. I accept that reason.
+* **Breaker R2-3 (monthly active users over 30 Toronto days): fixed, root cause.** `t.d30 = (cut AT TIME ZONE zone − 30 days) AT TIME ZONE zone` (`nightly.ts:64`) subtracts 30 days of local wall time. Across the November clock change this reaches back to 6 Oct 00:00 EDT (04:00Z). The new test (`check_pf118_snapshot.ts:174-178`) puts one sign-in at 04:30Z and one at 03:30Z and expects 1. The old bound, `now − 720 h` (05:00Z), leaves the 04:30Z sign-in out and gives 0, so this test fails without the fix. (I checked this by reasoning, not by mutating the code.)
+* **Breaker R2-1 test (run time exists on every Toronto day):** `skipped("02:17") === 3` is a fail-side check that the probe itself works, and the real constant must miss 0 days. Sound.
+* **Breaker R2-2 (rollback note):** the note is accurate. `platform_limit_change.plan_id` is `ON DELETE RESTRICT` (`20261119051500_pf15_limit_changes/migration.sql:53`), so once a limit change names the Internal plan, the whole rollback is refused and nothing is dropped. The note gives the manual way out. This is documentation, and acceptable for a Sample plan.
+* **Run on 94d724f334:** `check_pf118_snapshot.ts` **44 passed, 0 failed**, including both new checks.
+
+Fresh reviewer: Approve 94d724f334e8ee272871fc4119e15b26fd2dce9e
