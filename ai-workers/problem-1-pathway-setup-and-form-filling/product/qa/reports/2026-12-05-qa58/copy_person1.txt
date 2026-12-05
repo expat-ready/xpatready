@@ -1,0 +1,5 @@
+NOTICE:  database "xr_studio_qa58h" does not exist, skipping
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.
+isolated qa58h on http://localhost:4474 (xr_studio_qa58h), stops itself in 30 min
