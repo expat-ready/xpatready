@@ -13,7 +13,7 @@
 //   B6 trust off (sample-solo: unanswered, nothing held): no "Monthly check" in the menu, and the page says only "not available".
 // Ledger rows are seeded in SQL (a deposit at a past time, as tests/check_fo7m_monthly_check.ts does). No network, no model
 // call (US$0). Amounts are Sample. Start the copy with local sign-in:
-//   zsh studio/tools/isolated.sh fo7m 4472 start --ttl 30 PLATFORM_IDENTITY=local && tsx studio/tests/check_fo7m_monthly_check_browser.ts 4472 xr_studio_fo7m
+//   zsh studio/tools/isolated.sh fo7m 4472 start PLATFORM_IDENTITY=local && tsx studio/tests/check_fo7m_monthly_check_browser.ts 4472 xr_studio_fo7m
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { chromium, type Browser, type Locator, type Page } from "playwright";
