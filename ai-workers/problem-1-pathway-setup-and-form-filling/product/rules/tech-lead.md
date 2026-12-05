@@ -329,3 +329,13 @@ Moved word for word from RULES.md, 27 Nov (Lead 3, size limit):
 | IDX-36 | P-912 to P-915 (secret-scan allow lines, FO-12b/c rulings, PF-26u mail export, records/qa lane PRs open ready) stand in their DECISIONS rows. | prose | 5 Dec |
 | IDX-38 | P-916 to P-920 (bucket-5 cuts and follow-ups after 7 Dec; app-code drafts turn ready on exact-head Approve + Lead read; push-guard allows the BoldSign chooser line; nightly walks of every Works journey now, change-impact and persona journeys from 8 Dec; a Stripe test connected account for j_57) stand in their DECISIONS rows. | prose | 5 Dec |
 | IDX-39 | P-921 to P-927 (GuardDuty Malware Protection on the staging bucket only; round-2 UX audit now; Release 2 order R1.120, R1.98 with LMIA, R1.62 and R1.22, then the -later follow-ups; Optional 8 and Held 3 stay out; R1.121 split, Escalation to AG-11; the app is "ExpatReady" with the area beside it; Section C: qa refresh, then the founder dates C5, C17, C23, C25, C31) stand in their DECISIONS rows. | prose | 5 Dec |
+
+## IDX-40 (moved word for word from RULES.md, 5 Dec 16:0x IST, Lead 28, size wall)
+| ID | Rule | Enforced by | As of |
+|---|---|---|---|
+| P-651 | (with P-648, P-649) full tests once, in the merge queue. Part retired 29 Nov (LR-155 R15): the Namespace trial ended; P-822 adds pr-suites before the label. | prose | 17 Nov |
+| IDX-10 | Rows (IDX-6 one-time exceptions, P-617 and others; P-539 public repo, private strategy) stand: word for word in `rules/goal-and-order.md` (Lead 87, 19 Nov). | prose | 19 Nov |
+| IDX-8 | Org move rows (P-657, P-660, P-661, P-662) stand as recorded; word for word in `rules/tech-lead.md` › Org move (moved 17 Nov by Lead 77). | prose | 17 Nov |
+| P-686 | Records PRs skip the 800-line limit; tooling rows exempt; IDX-moved rules count (#2086). | script: pr-size.sh, decision-impact.sh, check-docs.sh | 17 Nov |
+| P-699 | Agents build, review, test and label; when a tool path is stuck, the Lead does the step in the signed-in browser (safety rules still apply). | prose | 18 Nov |
+| IDX-21 | 20 Nov P-757 to P-765 stand: row word for word in `rules/tech-lead.md` › IDX-21. | script: lead-watch.sh (part), check-docs.sh lock; hook: founder-click-guard | 20 Nov |
