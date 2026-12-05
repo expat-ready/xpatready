@@ -787,11 +787,13 @@ async function documents(c: Ctx) {
     !text(mineA).includes(dB.lineId ?? "none") && !text(mineB).includes(dA.lineId ?? "none") && crossUp.every((r) => r.status === 404 && !r.headers.get("location")) && sql(`select count(*) from case_document`) === docs0, crossUp.map((r) => [r.status, r.text]));
 
   // case-document-reads: the "Read by" list and the file check, as each firm's owner.
+  // The file check answers 409 "Still being checked" until the virus check is done (breaker run 1): wait for both files.
+  const scanned = await until(() => sql(`select count(*) from plat_file where id in ('${dA.fileId || u(0)}', '${dB.fileId || u(0)}') and scan_state = 'SCANNING'`) === "0", 120_000);
   const reads = await Promise.all([staff(tA, "GET", `/runtime/documents/${dA.docId}/reads`), staff(tB, "GET", `/runtime/documents/${dB.docId}/reads`)]);
   const checks = await Promise.all([staff(tA, "POST", `/runtime/documents/${dA.docId}/check-unchanged`), staff(tB, "POST", `/runtime/documents/${dB.docId}/check-unchanged`)]);
   ok("CS-W3 part 4 pass (documents, reads): each firm's owner reads its own document's \"Read by\" list (the document named back) and its file check answers for it with the stored file's sha256 (case-document-reads)",
     reads[0].status === 200 && reads[0].body?.document?.id === dA.docId && reads[1].status === 200 && reads[1].body?.document?.id === dB.docId
-      && checks.every((r, i) => r.status === 200 && r.body?.sha256 === sql(`select sha256 from case_document where id = '${[dA, dB][i].docId}'`)),
+      && scanned && checks.every((r, i) => r.status === 200 && r.body?.sha256 === sql(`select sha256 from case_document where id = '${[dA, dB][i].docId}'`)),
     { reads: reads.map((r) => [r.status, text(r).slice(0, 120)]), checks: checks.map((r) => [r.status, text(r).slice(0, 120)]) });
   const xReads = await Promise.all([staff(tA, "GET", `/runtime/documents/${dB.docId}/reads`), staff(tB, "GET", `/runtime/documents/${dA.docId}/reads`), staff(tA, "POST", `/runtime/documents/${dB.docId}/check-unchanged`), staff(tB, "POST", `/runtime/documents/${dA.docId}/check-unchanged`)]);
   ok("CS-W3 part 4 fail (documents, reads): the other firm's document is 404 on both routes, both ways, and never named", xReads.every((r) => r.status === 404) && !text(xReads[0]).includes(dB.docId) && !text(xReads[1]).includes(dA.docId), xReads.map((r) => r.status));
