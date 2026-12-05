@@ -92,3 +92,55 @@ TLS. Noted for completeness. Nothing to change in the adapter.
   variant run through a firm job with two firms waiting.
 
 Verdict: Changes b1df16213552f8ac25bb3aad2b2cc2c7afd44ed1
+
+## Round 2 (93bbe88c41e3029dc3c8ed584d2edd3411f50d28; only the diff since b1df162)
+Ran on a `git archive` copy of the head, because the shared working copy had uncommitted edits to scan-job.ts. Scratch
+`attack.ts`, `attack2.ts`, `inline.ts`, `inline2.ts` (not committed). check_pff3_guardduty 53/0; scan 51/0, scanner_down 27/0,
+gate 57/0, quarantine_notice 23/0, state 21/0.
+
+**M1 fixed.** X3 (blip mid-scan) and X4 (blip, then tagged at minute 70) both end CLEAN with `onClean` once and no job left.
+The retry's look is `2p4`, so the carried count keeps going. **M2 fixed** (real `PgBossJobs`): firm A's late look runs as a
+firm job and raises nothing. No `audit_write_failed` either. Another A file CLEAN does not end the outage. The cron sweep
+(a platform job) then raises one `PF-F3.scanner_down` (count 2) and tells A 1/1 and B 1/1, with a bypass line for each firm.
+
+**M3 Major: what is left of M1. The hourly re-queue (rule 4) hits a retry key that is already used, so the file is held for good.**
+- `scan-job.ts:152` queues the hourly look as `{ fileId, attempt: 1 }`. One S3 failure at that look goes to `#pending`, which
+  schedules `scanJobKey(id, 2)` (`:290`). That key was used by the first hour's retry, so the result is `queued: false`. The
+  file goes to SCAN_PENDING with nothing queued, and the sweep re-queues only SCANNING files.
+- Repro (attack2 N3): sweep, PENDING; one S3 failure, then `:2` and looks to the end of the first hour (back to SCANNING, as
+  GD9). Next comes the hourly look with one S3 failure: `{"state":"SCAN_PENDING","retryQueued":false}`. Tag the object
+  `NO_THREATS_FOUND` and run 5 hours of sweeps: still SCAN_PENDING, `onClean` never runs, no job waits.
+- With no error in the first hour, the hourly looks use up `:2` instead, and a later failure at an hourly look does the
+  same. GuardDuty leaving a file untagged for over an hour (its own outage) is exactly when hourly looks happen.
+- The comment at rule 7 says rule 4's hourly re-queue "always covers it", and that does not hold here. The impact is
+  M1's: a clean document is never released and nobody is told. Nothing unsafe is served.
+
+**m5 Minor: a late file that is then held as final keeps a "scanner down" outage open.** `#heard` (`:197`, `:209`) removes
+the file from `#late` but not from `down.late`. A held file stays SCAN_PENDING and gets no further look, so `#forget` never
+runs for it.
+- Repro (N1): a late PENDING, then FAILED (held: one `scan_unscannable` alert), then another file CLEAN. The sweep still
+  raises `PF-F3.scanner_down` and tells the Owner.
+- Control (N1b): the same file answered CLEAN gives no alert. GuardDuty did answer here. It lasts at most SCANNER_QUIET_MS (17 min).
+
+**m6 Minor (nit): the write-failed retry drops the carried count.** `:248` calls `#pending` without `check`, so the
+retry's looks start again at `<attempt>p1`. Real GuardDuty tags do not go back to "none" once CLEAN, so nothing extra is seen.
+
+**Held in round 2**
+- **Not held open forever:** a late file deleted from the DB (N2) holds the outage for 17 min, until `#live`'s quiet end, then it
+  is forgotten. A later look at a gone or answered file calls `#forget` (`:273`).
+- **Look budget:** with an S3 failure every 10 min (N4), 26 runs in the first hour, keys `1p1…1p5, 2p6…2p14, 3p15…3p20`.
+  The count is carried across attempts and never goes past 60. Rule 3 holds after attempt 4.
+- **No alert storm:** 20 late files from two firms × 5 rounds with sweeps (N6) gave 1 alert. Owner notices upsert per
+  firm. X5 (m2) is unchanged: 4 alerts over a 2 h outage.
+- **SCAN_PENDING → SCANNING (`:272`):**
+  - The update is conditional and runs only on a PENDING answer.
+  - A rule-3 hold or a final hold queues no job and is never swept.
+  - GuardDuty never removes its own tag.
+  - N5 could not turn a held file back to SCANNING.
+- **Never CLEAN without `NO_THREATS_FOUND`:** the CLEAN path is unchanged, and `#recheck` only ever writes SCANNING.
+
+For the builder: give the hourly chain retry keys of its own (for example the hour in the key, `h<hour>:<attempt>`). Or let
+the sweep re-queue a SCAN_PENDING file that has no waiting job. Add an N3-style test. For m5, clear `down.late` on a final
+or not_found answer.
+
+Verdict: Changes 93bbe88c41e3029dc3c8ed584d2edd3411f50d28

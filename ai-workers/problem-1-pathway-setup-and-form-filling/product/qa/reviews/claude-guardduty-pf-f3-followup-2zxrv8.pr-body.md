@@ -33,7 +33,7 @@ After deploy (the 5 Dec 15:00 IST cloud window, B195): one clean file reads CLEA
 Stop rule: stop after 3 tries on any one failing check, then a "Question for the tech lead".
 
 ## Checks and results
-* `check_pff3_guardduty.ts` 53/53 at 93bbe88c4 (exit 0); on b1df16213 the round-1 tests fail (GD9, GD10: 6 checks), and on 5358f645d GD5's break-M2 checks fail (3).
+* `check_pff3_guardduty.ts` 58/58 at afcbf64b8 (exit 0); on b1df16213 the round-1 tests fail (GD9, GD10: 6 checks), and on 5358f645d GD5's break-M2 checks fail (3).
 * Updated and green: `check_pff3_scan.ts` 51/51 and `check_pff3_gate.ts` 57/57. DW8 and G9 used to expect "nothing bound on S3"; they now expect the binding to stop without the S3 settings, and never the stand-in.
 * Unchanged and green: check_pff3_scanner_down 27/27, check_pff3_quarantine_notice 23/23, check_pff3_state 21/21, check_pff1_s3_files 74/74, check_pff1b_bind 33/33.
 * CDK: `npm test` 215/215, `npm run synth` exit 0.
@@ -50,6 +50,8 @@ Cost: US$0 (no live AI, no paid service, no AWS call).
 
 ## Review
 * Round 1 on b1df16213552f8ac25bb3aad2b2cc2c7afd44ed1. The reviewer said **Changes**. I1: a tag-read error mid-scan reused a spent look key, and a SCAN_PENDING file past its looks was never looked at again, so a clean file was held for good. There were also two nits: the Sample label, and `#late` never forgetting a file. The breaker said **Changes**. M1 was the same as I1. M2: the scanner-down check run inside a firm's scan job could not tell other firms and fired a false audit alert. The breaker also raised m1–m4. The fixes are in 5358f645d (I1, nits) and 93bbe88c4 (M2), each with tests that fail first. Files: product/screens/PF-F3-guardduty/review.md and break-report.md.
+* Round 2 on 93bbe88c41e3029dc3c8ed584d2edd3411f50d28, the last round allowed (P-916). The reviewer said **Block**: I1 was still open through rule 4's hourly re-queue, whose retry and look keys met the first chain's spent keys, so one refused read on an hourly look held a clean file for good. There were also nit 4 (a late file then held final kept the outage open) and nit 5 (the row file's old key text). The breaker said **Changes**: M3, the same hourly path; m5, the same as nit 4; m6, a failed write's retry dropping the carried look count. M1 and M2 were confirmed fixed, M2 with the real PgBossJobs runner. All are fixed in afcbf64b8: each hourly re-queue is a chain keyed under its hour (`h<yyyymmddhh>.<attempt>`, `….<attempt>p<n>`), refused when malformed; a final ERROR forgets the late file; the write-failed retry carries the count and the chain; the row text is updated. Tests GD10's chain check and GD11 fail on 93bbe88. `check_pff3_guardduty.ts` 58/58; scan 51, scanner_down 27, gate 57, quarantine_notice 23.
+* **Approve is open:** after round 2 the Block on 93bbe88 stands. Round 3 on afcbf64 needs the tech lead's `Lead allows round 3:` line, or else a fresh reviewer's whole-head review (REVIEW.md §6).
 
 ## Known limits (named, not changed here)
 * Two API tasks on S3 each keep their own outage memory (rule 6's, per process, Lead B ruling 3). An outage can be seen and alerted by both. A shared memory would be a later row.
