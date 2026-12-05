@@ -49,10 +49,10 @@ R1.13	3	an alarm reaches a person	confirmed	qa/reports/2026-11-24-qa11-r113.md	b
 R1.13	4	logs kept 90 days in Canada	confirmed	qa/reports/2026-11-24-qa11-r113.md	b1cb81d8	2026-11-25
 R1.14	1	Point-in-time restore and a ca-west-1 copy on (read from the account)	confirmed	qa/reports/2026-11-21-capability-R1.14-qa.md	2821fb78	2026-11-21
 R1.14	2	one drill restores a named moment into a fresh database within 4 h with at most 15 min lost, times recorded	confirmed	qa/reports/2026-11-21-capability-R1.14-qa.md	2821fb78	2026-11-21
-R1.15	1	Every secret read at start from the managed store only	not			
-R1.15	2	image, repository, logs and env hold none	not			
-R1.15	3	a missing secret stops start-up naming it, never its value	not			
-R1.15	4	firms' own keys stored encrypted	not			
+R1.15	1	Every secret read at start from the managed store only	not	qa/reports/2026-12-05-capability-R1.15.md	19f1c0d39f	2026-12-05
+R1.15	2	image, repository, logs and env hold none	not	qa/reports/2026-12-05-capability-R1.15.md	19f1c0d39f	2026-12-05
+R1.15	3	a missing secret stops start-up naming it, never its value	confirmed	qa/reports/2026-12-05-capability-R1.15.md	19f1c0d39f	2026-12-05
+R1.15	4	firms' own keys stored encrypted	not	qa/reports/2026-12-05-capability-R1.15.md	19f1c0d39f	2026-12-05
 R1.16	1	Every suite runs on every merge batch on GitHub's runners and a red suite blocks it	confirmed	qa/reports/2026-11-20-capability-R1.16-required.md	41482067	2026-11-20
 R1.16	2	an API error never reads green	confirmed	qa/reports/2026-11-20-capability-R1.16-required.md	41482067	2026-11-20
 R1.16	3	the container smoke and its seeded fails run on main's code	confirmed	qa/reports/2026-11-20-capability-R1.16-required.md	41482067	2026-11-20

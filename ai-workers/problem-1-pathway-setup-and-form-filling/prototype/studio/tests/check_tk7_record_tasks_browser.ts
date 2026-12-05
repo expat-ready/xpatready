@@ -115,6 +115,9 @@ try {
   const dayHint = await pl.locator("[data-add-task]").getByText(/Fri,? 22 Nov 2030/).count();
   await pl.locator("[data-add-task-save]").click();
   const added = await said(pl), row = sql(`select host_type || '|' || host_id || '|' || context_type || '|' || context_id || '|' || priority || '|' || assignee_staff_id || '|' || (due_zone is not null) from plat_task where title = '${title}'`);
+  // The panel says "Task added." at once and then reads its list again: wait for the new task there (a fixed count raced
+  // the re-read on a loaded runner, merge-queue run 47464241272: inPanel 0 with the task saved), then count it once.
+  await pl.locator("[data-record-task]", { hasText: title }).first().waitFor({ timeout: 15_000 }).catch(() => undefined);
   const inPanel = await pl.locator("[data-record-task]", { hasText: title }).count(), focusOnNew = await pl.waitForFunction((t) => document.activeElement?.textContent === t, title, { timeout: 5_000 }).then(() => true, () => false);
   const po = await tab(tO); await po.goto(`${BASE}/tasks`); await po.locator("[data-tasks-page] table").waitFor({ timeout: 60_000 });
   const inMine = await po.locator("[data-task-row]", { hasText: title }).waitFor({ timeout: 15_000 }).then(() => 1, () => 0);
