@@ -21,6 +21,8 @@ export const FirmHealth = z.object({
   plan: z.object({ code: z.string(), name: z.string() }).nullable(),
   subscription: z.object({ status: z.string(), trialEndsAt: z.string().nullable(), billingPeriod: z.string(), overdue: z.boolean() }).nullable(),
   lastStaffSignInAt: z.string().nullable(), usage: z.array(Usage), health: Health, reasons: z.array(z.string()), failedJobs: z.number().nullable(),
+  /** PF-117 part 2 (SA-2-26, SA-7-30): the firm's account manager; `note` "account manager inactive" while they are not active. */
+  accountManager: z.object({ staffId: z.string(), name: z.string(), active: z.boolean(), note: z.string().nullable() }).nullable().optional(),
 });
 export type FirmHealth = z.infer<typeof FirmHealth>;
 export const FirmsPage = z.object({ firms: z.array(FirmHealth), page: z.number(), pageSize: z.number(), total: z.number(), complete: z.boolean(), failedJobsComplete: z.boolean(), note: z.string().optional() });

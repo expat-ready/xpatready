@@ -3,7 +3,7 @@
 // `GET /api/system/firms` exactly as answered: health is part 1's (shown with its reasons, in words and a shape), failed
 // jobs are shown, not judged (BR-3), "N+" with one note when the read reached its cap (BR-4, m1), "Not known" when it
 // failed. The order and the filters are the server's; the page never re-sorts. Without the key the API's own words show
-// (BR-1). Read only: no row action (a firm's own panel is not part of R1.93, Lead 26 Q3).
+// (BR-1). PF-117 part 3: the account manager column, "account manager inactive" under a deactivated one. Read only: no row action (a firm's own panel is not part of R1.93, Lead 26 Q3).
 import * as React from "react";
 import { useSearchParams } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -69,7 +69,7 @@ function FirmsBody() {
               ? <p data-firms-past-end className="flex flex-wrap items-center justify-center gap-3 rounded-xl border border-dashed border-border px-4 py-8 text-sm text-text-muted">{COPY.pastEnd}
                 <Button variant="outline" size="sm" onClick={() => put("page", null)}>Go to page 1</Button></p>
               : !d.firms.length ? <p data-firms-empty className="rounded-xl border border-dashed border-border px-4 py-8 text-center text-sm text-text-muted">{COPY.firmsEmpty}</p> : (
-              <Table label="Firms" head={["Firm", "Health", "Plan", "Plan state", "Seats", "Cases (individual · corporate)", "Storage", "Failed jobs", "Last staff sign-in"]}>
+              <Table label="Firms" head={["Firm", "Health", "Plan", "Plan state", "Seats", "Cases (individual · corporate)", "Storage", "Failed jobs", "Last staff sign-in", "Account manager"]}>
                 {d.firms.map((f) => <tr key={f.id} data-firm-row={f.id}>
                   <td className="min-w-40 [overflow-wrap:anywhere]"><span className="font-medium">{f.name}</span>{f.webAddress ? <span className="block text-xs text-text-muted">{f.webAddress}</span> : null}</td>
                   <td className="min-w-36"><span className={cn("font-medium", TONE[f.health])}><span aria-hidden>{HEALTH_WORDS[f.health].mark} </span>{HEALTH_WORDS[f.health].word}</span>
@@ -81,6 +81,9 @@ function FirmsBody() {
                   <td className="whitespace-nowrap">{figure(of(f, "storage_mb"))}{of(f, "storage_mb")?.asOf ? <span className="block text-xs text-text-muted">as of {momentWords(of(f, "storage_mb")!.asOf!)}</span> : null}</td>
                   <td data-failed-jobs>{failedJobsText(f.failedJobs, d.failedJobsComplete)}</td>
                   <td className="whitespace-nowrap">{momentWords(f.lastStaffSignInAt)}</td>
+                  {/* PF-117 part 3 (SA-2-26, SA-7-30): our staff only; "account manager inactive" until handed over. */}
+                  <td className="min-w-32" data-account-manager>{f.accountManager ? <>{f.accountManager.name}{f.accountManager.note
+                    ? <span className="block text-xs font-medium text-text-warn" data-account-manager-inactive>{f.accountManager.note}</span> : null}</> : <span className="text-text-muted">None</span>}</td>
                 </tr>)}
               </Table>)}
             {pages > 1 && d.firms.length ? <nav aria-label="Pages" className="flex items-center gap-3 text-sm">
