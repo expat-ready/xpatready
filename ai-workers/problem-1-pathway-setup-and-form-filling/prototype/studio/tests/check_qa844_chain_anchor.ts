@@ -23,7 +23,7 @@ import { JsonLog, useLog } from "../api/src/platform/observability/log.ts";
 import anchorFeature from "../api/src/features/audit-chain-anchor.ts";
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
-const NEW = "20261205043000_audit__qa844_chain_anchor";
+const NEW = "20261205060300_audit__qa844_chain_anchor";
 const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
 const PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
 const DB = `xr_studio_qa844_anchor_${process.pid}`;
