@@ -150,9 +150,10 @@ export class UploadRail {
     const door = this.d.doors.get(meta.door);
     if (!door) throw refusal(404, "Not found");
     if (upload.sizeIsDeferred || upload.size === undefined) throw refusal(400, "Say the file's size when the upload starts (Upload-Length).");
+    // The door's own limit first (CS-D1 part 3, j_67 W5): a 30 MB file on a 20 MB door names 20 MB, never PF-F4's 25 MB.
+    if (door.maxBytes !== undefined && upload.size > door.maxBytes) throw refusal(413, tooLarge(door.maxBytes));
     const declared = checkDeclared({ size: upload.size, name: meta.filename ?? undefined, mediaType: meta.filetype ?? undefined }, door.allowedKinds);
     if (!declared.ok) throw refusal(REFUSAL_STATUS[declared.reason], declared.message);
-    if (door.maxBytes !== undefined && upload.size > door.maxBytes) throw refusal(413, tooLarge(door.maxBytes));
     const target = await door.authorize(ctx, meta);
     if (!target) throw refusal(404, "Not found");
     return { metadata: { ...meta, xr_firm: ctx.firmId.toLowerCase(), xr_door: ctx.door, xr_actor: actorWord(ctx), xr_target: JSON.stringify(target), xr_born: String(this.d.now()) } };
