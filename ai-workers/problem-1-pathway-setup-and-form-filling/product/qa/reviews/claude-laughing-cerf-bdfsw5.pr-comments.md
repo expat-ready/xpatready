@@ -12,6 +12,14 @@ Comment 1c (round 3: no "Lead allows round 3:" line, so a fresh reviewer read th
 
 Fresh reviewer: Approve e9f8088cf2577ef8c25262d441093a6661558c22
 
+Comment 1d (round 4 after the fresh reviewer, diff-only b3772c468..215a3810aa, the merge of main; superseded by round 5):
+
+Reviewer: Approve 215a3810aacf9e72f0e1520adc4b5f28b694d0df
+
+Comment 1e (round 5, diff-only 215a3810aa..eb89b4da82: the c76 focus wait that threw `__name is not defined` under tsx; needs the Lead's "Lead allows round 3:" line if review-rounds counts it past the fresh reviewer's limit). The Lead posts the line below with the FULL current head of the PR once it checks that only records changed after eb89b4da82 (this file cannot name the commit that holds it):
+
+Reviewer: Approve <full current head; code reviewed at eb89b4da82be39b59ee5c6bc26a9fbf6466a53e7, see `git log eb89b4da82..HEAD --stat`: records only>
+
 Comment 2 (Question for the tech lead, from the reviewer, left-out work P-582):
 
 Question for the tech lead: other browser checks call `settle()` straight after a save click, the same pattern that made c76 flaky (settle can run before the button shows busy, then waits only 300 ms): `check_c82_record_browser.ts:46`, `check_c116_channels_browser.ts:47`, `check_c617_stages_browser.ts:43`, `check_c95_release_update_browser.ts:47`. My recommendation: one new row for a lane to replace each with a wait for the page's answer (LR-151), checking first which of them have retried in CI.

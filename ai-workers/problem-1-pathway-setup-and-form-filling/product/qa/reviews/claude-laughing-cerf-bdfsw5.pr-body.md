@@ -53,7 +53,11 @@ Cost: US$0 (no live AI, no paid service).
 * Round 1 on 55e031c981ad4a6b904cc1e382271376d3bc7626: reviewer **Approve** (0 Important, 2 Nit, 1 Pre-existing). Nit 1: a stale `focusFrom` flag after an empty older page, harmless (the server gives a cursor only when more rows exist), left. Nit 2: the race-guard line is copied in two tests, left (a shared helper is an X-row item).
 * Round 2 on b3772c468da1dc58a149d397935afb431409c678 (diff since round 1): **Approve** (0 Important, 2 Nit). Its Nit 1, "focus moved without checking it was lost", turned out to be the real c76 cause, fixed in e9f8088cf. Its Nit 2, "no guard for c76", was taken in the same commit.
 * Round 3 on e9f8088cf2577ef8c25262d441093a6661558c22: there was no "Lead allows round 3:" line, so a **fresh reviewer** read the whole head (REVIEW.md §6): **Approve** (0 Important, 1 Nit: the heading focus waits for the slowest read while focus sits on the body, as on main; optional: call `onPassed` before the invalidate). Left.
-* Review file: `product/screens/QA-flaky-retry/review.md`. Nothing changed in app or test code after the round-3 Approve.
+* Finishing lane (desk for Lead 29, 5 Dec): merged origin/main (215a3810aa, clean; none of this PR's 6 code/test files changed). Round 4, diff-only b3772c468..215a3810aa on `check_c76_ready_browser.ts` and `readiness.tsx`: **Approve** (0 findings).
+* Then c76 on an isolated copy printed `WAIT  warning no_copy: the focus did not reach its reason field: locator.evaluate: ReferenceError: __name is not defined` (3 times, 53/53 still passed): tsx (esbuild keepNames) wrapped the page function's inner `tick` in a `__name` helper the browser lacks, so the round-3 "wait for the focus before typing" threw at once and never waited, in CI too. Fixed in eb89b4da82: `elementHandle` + `waitForFunction`, no named page function, WAIT line kept.
+* Round 5, diff-only 215a3810aa..eb89b4da82: **Approve** (0 findings; checked no `__name` is left in any page callback of the three checks with an esbuild `--keep-names` build).
+* Re-run at eb89b4da82 on fresh isolated copies, live AI off: c76 exit 0, 53/53, no WAIT line; c92 exit 0, 19/19 (at 215a3810aa, file unchanged since); pf19b3 exit 0, 24/24 (`PLATFORM_IDENTITY=local`, its usage line).
+* Review file: `product/screens/QA-flaky-retry/review.md`. After eb89b4da82 only records changed (this body, the review file, the staged comments).
 
 ## Questions for the tech lead (my recommendation in each)
 1. Left-out work (reviewer, P-582): other checks call `settle()` straight after a save click, the c76 C8.2 pattern: `check_c82_record_browser.ts:46`, `check_c116_channels_browser.ts:47`, `check_c617_stages_browser.ts:43`, `check_c95_release_update_browser.ts:47`. Recommend one row that waits for each page's answer instead, starting with those that have retried in CI.
@@ -62,3 +66,4 @@ Cost: US$0 (no live AI, no paid service).
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 https://claude.ai/code/session_01Ln6TiQFux9ZboHC4oRuaVA
+https://claude.ai/code/session_01Ln6TiPg2kq4fG5qSNaRHEh

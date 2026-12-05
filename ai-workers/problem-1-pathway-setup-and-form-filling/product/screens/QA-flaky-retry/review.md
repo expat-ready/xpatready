@@ -180,3 +180,26 @@ This is a diff-only round on focus timing and a test guard. The caller said not 
 Reviewer: Approve 215a3810aa (diff-only; code identical to e9f8088cf for the PR's files)
 
 Verdict: Approve
+
+---
+
+# Round 5 (diff-only, 215a3810aa..eb89b4da82)
+
+Head `eb89b4da82` (pushed). I read only `git diff 215a3810aa eb89b4da82 -- '*.ts' '*.tsx'`, which is one change in `check_c76_ready_browser.ts:160-163`. I did not run the app. The lane reports c76 53/53 with no WAIT lines, c92 19/19 and pf19b3 24/24 on isolated copies, with live AI off. Cost US$0.
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+## The fix (root cause)
+* **Root cause confirmed.** I transpiled the round-4 file with `esbuild --keep-names`, the same setting tsx uses. It emits `const tick = __name(() => …, "tick")` inside the `evaluate` callback. The browser has no `__name`, so the callback threw at once and the poll never ran. In round 4 I called that wait "LR-151 met" and missed this. That was my error, and this round fixes it.
+* **The wait is correct.** `reason.elementHandle({ timeout: 10_000 })` resolves the line's reason field and waits up to 10 s for it to be attached. It throws if the field never appears. `p.waitForFunction((x) => x === document.activeElement, el, { timeout: 10_000 })` passes the handle as the argument, so the browser compares the real element. Playwright does the polling (rAF), so there is no fixed pause. Either failure reaches the one `.catch`, which prints the `WAIT warning <code>` line (LR-151: a wait that runs out says so). The worst case is 20 s and then a logged WAIT line, never a silent pass. The handle is not disposed, but it dies with the page, so it does not matter for a test.
+
+## __name risk in the three checks
+* Under `esbuild --keep-names`, no `evaluate`, `evaluateAll`, `waitForFunction` or `addInitScript` callback in `check_c76_ready_browser.ts`, `check_c92_out_of_date_browser.ts` or `check_pf19b3_panel_browser.ts` contains a `__name(` call. Every `__name` the build emits is in Node-side helpers (`ok`, `post`, `settle`, `c82seen` and others).
+* Some page code still binds names: `const st = window.setTimeout` at c92:79 and pf19b3:143, and the `const d` and `const a` element lookups. These are value bindings, not function expressions, so esbuild does not wrap them. `c82seen` (c76:220) passes a string to `evaluate`, which esbuild does not transform.
+
+## Journey test
+This is a diff-only round on a test wait. The caller said not to run the app, so this round has no journey score.
+
+Reviewer: Approve eb89b4da82 (diff-only)
+
+Verdict: Approve
