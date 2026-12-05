@@ -4,3 +4,6 @@ updated: 2026-12-05 23:01 IST: Lead 31 (#4951 merged, qa R1.117 asked; queued #5
 
 ## Moved 6 Dec 00:15 IST (size wall)
 updated: 2026-12-06 00:01 IST: Lead 31. B8 j_119 briefed (item-proof R1.119 FAIL: no j_119 on main). qa R1.117 Partial (#5233: PF-117 parts 2-3 owed; both wait on #4960 PF-116 p1, brief when it merges). Works 84/110. #4951, #5204, #5225 merged; #5057 dequeued (pf5s2 DW5), lane woken; qa R1.119 asked; queued #5053 #5057 #5216; #5200, #5102 gate lines wait on founder (tool guard); #5225 j_114 merges as is, follow-up for Dismiss. Detail: `history/STATE-2026-12-05-2120-lead31-moved-lines.md`.
+
+## Moved 6 Dec 00:44 IST (size wall)
+updated: 2026-12-06 00:28 IST: Lead 31. #4960 out of queue, re-stamped 20261205184500, Approve 3735932f9b, head ef7fc56f72 records only, Lead read posted; gate line waits for founder. #4960 dequeued (stale migration stamp sank batches #5234 #5235), lane re-stamps. Owed tooling: migration-slots check per queued PR in ci. R1.119 gate A PASS on GitHub (walks 47553845631, #5239) → Works 85 on merge; B8 stopped (qa's j_119 lands). Waiting on founder: #5200, #5102 gate lines, #5086 merge, staging deploy, Stripe key. Detail: `history/STATE-2026-12-05-2120-lead31-moved-lines.md`.
