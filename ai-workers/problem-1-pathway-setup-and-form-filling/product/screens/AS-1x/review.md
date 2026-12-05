@@ -248,3 +248,54 @@ Builder on round 2's Nits (all kept for AS-1c's data PR, the next push on this c
 1. The trigger checks only factor writes: the app never edits a grid in place (it deletes and recreates it), so only a manual database edit can leave a dangling group. AS-1c's PR adds this to the migration comment, or a ruleset-side trigger if the Lead prefers.
 2. The rollback note: the order becomes drop the trigger and its functions first, then the columns. It fails safely as written today.
 3. The "G8 pass (database)" line: AS-1c's PR makes it assert `score_cap_groups_ok(cap_groups)` is true on the stored row.
+
+## Round 3 (diff-only, 2e649a5136..720706577e: merge of main + types fix)
+
+**0 Important, 0 Nit, 0 Pre-existing.**
+
+I read only `git diff 2e649a5136..720706577e` (P-277, round 2 is diff only), which holds two commits: the merge 98f9b44401
+and the types fix 720706577e.
+
+**Rounds rule (REVIEW.md §6, P-293):** this is a push after Approve, and the merge touched a file in this PR
+(`engine/eligibility/scores.ts`), so the approval does not carry over by itself. Two rounds are already used, so this is
+round 3, and it counts only with the tech lead's `Lead allows round 3:` line. I found no such line in this folder or in
+the PR records (`qa/reviews/claude-runtime-as1x.*`). Without it, the tech lead's other option is a
+`Fresh reviewer: <verdict> 720706577eb1353060098b3c2874d1605e2f58d1` line.
+
+### Runs (from /home/user/xpatready, head 720706577eb1353060098b3c2874d1605e2f58d1)
+| Command | Exit | Result |
+|---|---|---|
+| `NODE_OPTIONS=--max-old-space-size=8192 node …/product/tools/typecheck.mjs` | 0 | `PASS no new type errors (15 known, 0 fixed)`; api 15 known errors, web 0 |
+| `zsh studio/tools/isolated.sh rv_as1x 4441 start --ttl 30` | 0 | isolated stack on :4441, database `xr_studio_rv_as1x` |
+| `npx tsx --tsconfig api/tsconfig.json tests/check_as1x_grid_language.ts 4441 xr_studio_rv_as1x` | 0 | 22 passed, 0 failed (G6: a file that spells out `ONE_OF` gets the same hash as one that leaves it out; SUM changes the hash) |
+| `zsh studio/tools/isolated.sh rv_as1x 4441 stop` | 0 | stopped; database and files removed |
+| `npx tsx tests/check_as1s_scores.ts` | 0 | 34 passed, 0 failed |
+| `npx tsx tests/check_as1c_express_entry_cited.ts` | 0 | 14 passed, 0 failed |
+
+### (a) The merge resolution
+* The merge's parents are 2e649a5136 and 7304a97082 (#4946, AS-1c, merged). `git diff --stat origin/main...HEAD` shows
+  only AS-1x's 13 files. origin/main has since moved 3 commits (to 851559d8c4, #5051), and none of them touches the
+  engine, `library-score-grids.ts`, `eligibility.door.ts` or prisma.
+* Inside AS-1x's files, the merge brought only #4946's comment change on `withScores`
+  (`engine/eligibility/scores.ts:215-216`, Copilot review comment 4808184768: a DRAW_RANKING grid still waiting for a
+  fact turns Likely into Possibly).
+* `git diff origin/main HEAD -- …/scores.ts` has no hunk in `withScores` (`scores.ts:217-223`). So AS-1c's pass-mark
+  rule (`belowPassMark` gives Not eligible, a grid still waiting turns Likely into Possibly) matches main byte for byte.
+  AS-1x's grid language is all still there: `SKILLS`/`gridInput` (`:91-104`), `capGroup` on `ScoreLine` (`:24-26`),
+  SUM in `factorLine` (`:137`, `:151`), `capGroups` (`:168-190`), and `needsSpouse` in `gridScore`. Nothing is
+  duplicated or lost. The AS-1c check (14/14) and the AS-1x check (22/22, including G7 "below the 40 pass mark → Not
+  eligible naming the grid") both pass on the merged head.
+
+### (b) The types fix (720706577e, `api/src/library-score-grids.ts:54`)
+* It adds only a return-type annotation, `: typeof f & { combine?: "SUM" }`, to the arrow in the factors `.map`. The
+  expression is unchanged (`combine === "SUM" ? { ...f, combine } : f`), so the emitted JavaScript is the same. ONE_OF
+  is still left out of the stored value, so the hash is unchanged. G6 proves it: the file that spells out ONE_OF gets the
+  same hash as the one that leaves it out, and SUM changes it.
+* The annotation is sound. Both branches can be assigned to it, it does not widen `combine` to `ONE_OF`, and it
+  removes the 3 TS2339 errors (`combine` missing on the union). typecheck.mjs now reports 0 new errors.
+* It is a root-cause fix for the type error. The missing CI types job on the draft is a pipeline matter, already
+  named in the commit message (P-270), and outside this diff.
+
+No finding sits in this diff. Every earlier Important is still fixed: the merge touched none of their lines.
+
+Verdict: Approve 720706577eb1353060098b3c2874d1605e2f58d1 (counts as round 3 only with the tech lead's `Lead allows round 3:` line, REVIEW.md §6)
