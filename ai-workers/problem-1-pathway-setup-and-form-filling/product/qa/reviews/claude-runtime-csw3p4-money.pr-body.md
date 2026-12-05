@@ -18,7 +18,7 @@ No real defect found in this area: each file already passed its firm in every qu
 3. New section in `check_csw3_firm_scope.ts`, `money`, two Sample firms, walls on. Setup as the owner: trust answered Yes for both firms; a new front-office person per firm with no prospect, linked to that firm's test case's client (user-O the file owner of firm A's); one issued invoice on each case on a quiet past day. Then through the API, as each firm's owner (user-R, user-S):
    * trust deposit on the firm's own case for its client: 201, the entry carries the case and the firm. Fail: a deposit naming the other firm's case is 404 both ways and writes nothing.
    * party search by name: each firm finds its client, which only the case link can find (no prospect). Fail: neither finds the other's.
-   * "Fees billed" for the day narrowed to the file owner: 1234.56 CAD in firm A, 777.00 in firm B, read through the person's cases. Fail: narrowed to a person with no part in the case, the figure holds none of it; neither firm's holds the other's.
+   * "Fees billed" for the day narrowed to the file owner: 1234.56 CAD in firm A, 777.00 in firm B, read through the person's cases. Fail: narrowed to a person with no part in the case, or to the other firm's staff, the figure answers (status OK) and holds none of it (breaker Minor 2).
    * trust ledger export built by the job: the deposit's row names its case's number, in each firm. Fail: neither export holds the other firm's deposit; the other firm's export id is 404.
    * the same case reads as xr_app with no firm read nothing (what each pass line would get without the door's firm).
 4. Census: ALLOW 25 → 20, PROVEN 39 → 43, SETS_FIRM 5 → 6.
@@ -42,11 +42,15 @@ On 5227414a8b; each fresh copy was built from this branch, started and stopped a
 
 Docs read: none (no new library API; `Injectable()`/`Inject()` applied as functions exactly as the moved code did)
 
-Card: client-money/MODULE.md and features/MODULE.md unchanged; no new file, so no row fragment needed.
+Card: client-money/MODULE.md and features/MODULE.md unchanged (frozen lines); the existing fragment `client-money/MODULE.rows/PF-R2cm.md` now names `MoneyReports` in the feature file (breaker Minor 1).
 
 Explainer: nothing visible changes on the demo; trust money, the party search, the dashboard's money figures and the exports keep working once CS-W4 forces the walls.
 
 Cost: US$0, live AI off.
+
+## Review and break
+* Review round 1 on daed81730d: Approve, 0 Important, 1 Nit. Nit 1 (the reason given for the metrics reads' firm was ports/metrics.ts; it is the staff request's middleware): fixed in 0dcfc9b170.
+* Breaker on daed81730d: Approve, no Blocker or Major, 14 attacks held. Minor 1 (card fragment named the old file), Minor 2 (dashboard fail line did not check status OK nor try the other firm's staff), Minor 3 (summary.ts comment said allow-list): all fixed in the next commit; `check_csw3_firm_scope` after them on a fresh copy: exit 0, 106/106. Outside the claim (not fixed here): the demo reset leaves money rows pointing at deleted Sample cases.
 
 ## Questions
 None.

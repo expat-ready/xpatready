@@ -689,9 +689,10 @@ async function money(c: Ctx) {
   const [mO, mS] = [await billed(tA, "user-O"), await billed(tB, "user-S")];
   ok("CS-W3 part 4 pass (dashboard): with the walls on, \"Fees billed\" for the day narrowed to the file owner counts the invoice on their case, in each firm (client-money/reports/metrics)",
     mO.status === 200 && mO.ok === "OK" && mO.cad === "1234.56" && mS.status === 200 && mS.ok === "OK" && mS.cad === "777.00", { mO, mS });
-  const mT = await billed(tA, "user-T");
-  ok("CS-W3 part 4 fail (dashboard): narrowed to a person with no part in that case, the firm's figure for the day holds none of it, and firm B's never holds firm A's",
-    mT.status === 200 && mT.cad !== "1234.56" && mS.cad !== "1234.56" && mO.cad !== "777.00", { mT, mS, mO });
+  // Breaker Minor 2: each refusal is a read that answered (status OK), not an unavailable or withheld figure.
+  const [mT, mXA, mXB] = [await billed(tA, "user-T"), await billed(tA, "user-S"), await billed(tB, "user-O")];
+  ok("CS-W3 part 4 fail (dashboard): narrowed to a person with no part in that case the figure answers and holds none of it, and narrowed to the other firm's staff each firm's figure answers and holds nothing of the other firm's",
+    [mT, mXA, mXB].every((m) => m.status === 200 && m.ok === "OK") && mT.cad !== "1234.56" && mXA.cad === null && mXB.cad === null, { mT, mXA, mXB });
 
   // client-money/reports/exports: the trust ledger export, built by the export job in its firm (withFirm), names the case.
   const caseNo = (k: string) => sql(`select case_number from runtime_case where id = '${k}'`), [noA, noB] = [caseNo(c.k1.id), caseNo(c.k2.id)];
