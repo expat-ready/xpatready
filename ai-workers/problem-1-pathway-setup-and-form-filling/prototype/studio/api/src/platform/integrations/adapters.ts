@@ -120,7 +120,7 @@ export function integrationChecks(i: CheckInputs): IntegrationCheck[] {
     ? notSetUp("virus-scan", "Virus scanning", { adapter: "None" }, "Tell the engineer: no virus scanner is set up for Amazon S3 on this server, so uploaded files wait unscanned.")
     : standIn("virus-scan", "Virus scanning", { adapter: "Local test scan (EICAR test file only)" }));
   // PF-118 part 2 (SA-9-13, SA9-X2): the nightly Business numbers' line.
-  if (i.businessNumbers) out.push(businessNumbersCheck(i.businessNumbers));
+  if (i.businessNumbers) out.push(businessNumbersCheck(i.businessNumbers, () => new Date()));
   return out;
 }
 

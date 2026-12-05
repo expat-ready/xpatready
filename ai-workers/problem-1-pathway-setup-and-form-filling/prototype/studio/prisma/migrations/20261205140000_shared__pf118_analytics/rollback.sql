@@ -6,5 +6,5 @@
 DROP TABLE "platform_feature_usage";
 DROP TABLE "plat_system_analytics_run";
 DROP TABLE "plat_system_analytics_snapshot";
-DELETE FROM "platform_plan" WHERE "code" = 'internal';
+DELETE FROM "platform_plan" WHERE "code" = 'internal';   -- its platform_plan_limit rows go with it (ON DELETE CASCADE)
 DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261205140000_shared__pf118_analytics';

@@ -30,9 +30,14 @@ import { logPort } from "../observability/log.ts";
 import { ANALYTICS_NIGHTLY_USE } from "./analytics.bypass.ts";
 
 export const NIGHTLY_QUEUE = "platform.analytics.nightly";
-/** The run time, a code constant (SA-9-21): 02:17 UTC every night (Sample). */
+/** The business time zone for days, months and the 30-day windows, a code constant (SA-09 BR-15, SA9-D9: ExpatReady's
+ *  head office, Toronto). */
+export const BUSINESS_ZONE = "America/Toronto";
+/** The run time, a code constant (SA-9-21): 02:17 every night in the business time zone (Sample). */
 export const NIGHTLY_CRON = "17 2 * * *";
-export const NIGHTLY_ZONE = "UTC";
+export const NIGHTLY_ZONE = BUSINESS_ZONE;
+/** Breaker B8: with no finished run for this long the job has stopped, and the status line says so. */
+export const STOPPED_AFTER_MS = 26 * 3600_000;
 /** The first try and two retries (SA-9-21, BR-13). */
 export const NIGHTLY_TRIES = 3;
 /** Sample: the wait before a retry. */
@@ -50,9 +55,10 @@ type Db = Pick<PrismaClient, "$queryRaw" | "$queryRawUnsafe" | "$executeRaw" | "
 export type Count = { metric: string; value: number };
 export type RunOutcome = { written: boolean; ok: boolean; attempts: number; skipped?: true; error?: string };
 
-/** One count query for the whole snapshot; $1 is the run's time. Demo firms are left out of every line. */
+/** One count query for the whole snapshot; $1 is the cut-off, $2 the business time zone. Demo firms are left out of
+ *  every line. */
 const COUNTS = `
-WITH t AS (SELECT $1::timestamptz AS now, date_trunc('month', ($1::timestamptz - interval '1 microsecond') AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS m0),
+WITH t AS (SELECT $1::timestamptz AS now, date_trunc('month', ($1::timestamptz - interval '1 microsecond') AT TIME ZONE $2) AT TIME ZONE $2 AS m0, $2::text AS zone),
 demo AS (SELECT firm_id FROM platform_firm_demo),
 f AS (SELECT p.id, p.status FROM platform_firm p WHERE p.id NOT IN (SELECT firm_id FROM demo) AND p.status NOT IN ('PROVISIONING', 'ABANDONED', 'DELETED')),
 live AS (SELECT DISTINCT s.firm_id FROM platform_subscription s, t WHERE s.status <> 'ENDED' AND s.created_at < t.now),
@@ -77,7 +83,9 @@ UNION ALL SELECT 'module.documents_uploaded', count(*)::int FROM plat_file x, t 
 UNION ALL SELECT 'module.automatic_messages_sent', count(*)::int FROM auto_step_run x, t WHERE x.firm_id IN (SELECT id FROM f)
   AND x.state = 'SUCCESS' AND x.outbox_id IS NOT NULL AND x.done_at >= t.m0 AND x.done_at < t.now
 UNION ALL SELECT 'usage.' || u.feature, count(DISTINCT u.firm_id)::int FROM platform_feature_usage u, t WHERE u.firm_id IN (SELECT id FROM f)
-  AND u.day >= (t.now AT TIME ZONE 'UTC')::date - 30 AND u.day < (t.now AT TIME ZONE 'UTC')::date GROUP BY u.feature`;
+  AND u.day >= (t.now AT TIME ZONE t.zone)::date - 30 AND u.day < (t.now AT TIME ZONE t.zone)::date GROUP BY u.feature`;
+/** The run's cut-off (midnight in the business time zone starting the run's day) and the row's day (the day before). */
+const CUT = `SELECT date_trunc('day', $1::timestamptz AT TIME ZONE $2) AT TIME ZONE $2 AS cut, (date_trunc('day', $1::timestamptz AT TIME ZONE $2) - interval '1 day')::date::text AS day`;
 
 const dayOf = (at: Date) => at.toISOString().slice(0, 10);
 
@@ -88,42 +96,55 @@ export class NightlyNumbers {
 
   /** The numbers as of the cut-off `now` (counts only; everything before it). */
   async count(now: Date): Promise<Count[]> {
-    const rows = await this.d.db.$queryRawUnsafe<Count[]>(COUNTS, now.toISOString());
+    const rows = await this.d.db.$queryRawUnsafe<Count[]>(COUNTS, now.toISOString(), BUSINESS_ZONE);
     return rows.map((r) => ({ metric: r.metric, value: Number(r.value) }));
   }
 
   /** One night: skipped when the day already has its rows (one row per number per day); else up to three tries, the rows
-   *  written in one transaction by the try that succeeds; the run table keeps the outcome. */
+   *  and the run's outcome written in one transaction by the try that succeeds (breaker B7); two runs at once are ordered
+   *  by a lock, and the second finds the rows there (breaker B5). Never throws to the runner (breaker B8). */
   async run(): Promise<RunOutcome> {
-    // The row is the day that has just ended; its cut-off, midnight UTC starting the run's day, is its "numbers as of".
-    const startedAt = this.d.now(), cut = new Date(`${dayOf(startedAt)}T00:00:00Z`), day = dayOf(new Date(cut.getTime() - 1));
-    return asBypass(ANALYTICS_NIGHTLY_USE, async () => {
-      const have = await this.d.db.platformAnalyticsSnapshot.count({ where: { day: new Date(`${day}T00:00:00Z`) } });
-      if (have > 0) return { written: false, ok: true, attempts: 0, skipped: true as const };
-      const run = await this.d.db.platformAnalyticsRun.create({ data: { day: new Date(`${day}T00:00:00Z`), startedAt }, select: { id: true } });
-      let error = "";
-      for (let attempt = 1; attempt <= NIGHTLY_TRIES; attempt++) {
-        if (attempt > 1) await (this.d.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))))(this.d.waitMs ?? RETRY_WAIT_MS);
-        try {
-          await this.d.beforeTry?.(attempt);
-          // PF-12b: every firm counted gets its platform.bypass line first; a firm whose line cannot be written fails the try.
-          const firms = await this.d.db.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM platform_firm ORDER BY id`;
-          const { error: notRecorded } = await touchEachFirm(this.d.db, firms.map((f) => f.id));
-          if (notRecorded) throw notRecorded;
-          const counts = await this.count(cut), asOf = cut;
-          await this.d.db.$transaction(async (tx) => {
-            for (const c of counts) await tx.$executeRaw`INSERT INTO plat_system_analytics_snapshot (day, metric, value, as_of) VALUES (${day}::date, ${c.metric}, ${c.value}, ${asOf})`;
-          });
-          await this.d.db.platformAnalyticsRun.update({ where: { id: run.id }, data: { attempts: attempt, ok: true, finishedAt: this.d.now() } });
-          return { written: true, ok: true, attempts: attempt };
-        } catch (e) {
-          error = redact(e instanceof Error ? e.message : String(e)).slice(0, 500);
-          logPort.error("analytics_nightly_try_failed", e, { attempt });
-        }
+    const startedAt = this.d.now();
+    try {
+      return await asBypass(ANALYTICS_NIGHTLY_USE, () => this.night(startedAt));
+    } catch (e) {
+      logPort.error("analytics_nightly_not_started", e);
+      return { written: false, ok: false, attempts: 0, error: redact(e instanceof Error ? e.message : String(e)).slice(0, 500) };
+    }
+  }
+
+  private async night(startedAt: Date): Promise<RunOutcome> {
+    // The row is the day that has just ended; its cut-off, midnight starting the run's day (business time zone), is its
+    // "numbers as of".
+    const [{ cut, day }] = await this.d.db.$queryRawUnsafe<{ cut: Date; day: string }[]>(CUT, startedAt.toISOString(), BUSINESS_ZONE);
+    const dayDate = new Date(`${day}T00:00:00Z`);
+    if (await this.d.db.platformAnalyticsSnapshot.count({ where: { day: dayDate } }) > 0) return { written: false, ok: true, attempts: 0, skipped: true as const };
+    const run = await this.d.db.platformAnalyticsRun.create({ data: { day: dayDate, startedAt }, select: { id: true } });
+    let error = "";
+    for (let attempt = 1; attempt <= NIGHTLY_TRIES; attempt++) {
+      if (attempt > 1) await (this.d.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))))(this.d.waitMs ?? RETRY_WAIT_MS);
+      try {
+        await this.d.beforeTry?.(attempt);
+        // PF-12b: every firm counted gets its platform.bypass line first; a firm whose line cannot be written fails the try.
+        const firms = await this.d.db.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM platform_firm ORDER BY id`;
+        const { error: notRecorded } = await touchEachFirm(this.d.db, firms.map((f) => f.id));
+        if (notRecorded) throw notRecorded;
+        const counts = await this.count(cut);
+        const wrote = await this.d.db.$transaction(async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('platform.analytics.nightly'))`;
+          const there = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM plat_system_analytics_snapshot WHERE day = ${day}::date`;
+          if (there[0].n === 0) for (const c of counts) await tx.$executeRaw`INSERT INTO plat_system_analytics_snapshot (day, metric, value, as_of) VALUES (${day}::date, ${c.metric}, ${c.value}, ${cut})`;
+          await tx.platformAnalyticsRun.update({ where: { id: run.id }, data: { attempts: attempt, ok: true, finishedAt: this.d.now() } });
+          return there[0].n === 0;
+        });
+        return { written: wrote, ok: true, attempts: attempt };
+      } catch (e) {
+        error = redact(e instanceof Error ? e.message : String(e)).slice(0, 500);
+        logPort.error("analytics_nightly_try_failed", e, { attempt });
       }
-      await this.d.db.platformAnalyticsRun.update({ where: { id: run.id }, data: { attempts: NIGHTLY_TRIES, ok: false, error, finishedAt: this.d.now() } });
-      return { written: false, ok: false, attempts: NIGHTLY_TRIES, error };
-    });
+    }
+    await this.d.db.platformAnalyticsRun.update({ where: { id: run.id }, data: { attempts: NIGHTLY_TRIES, ok: false, error, finishedAt: this.d.now() } });
+    return { written: false, ok: false, attempts: NIGHTLY_TRIES, error };
   }
 
   /** The newest good night's rows and their "numbers as of" time (the page reads only this; SA-9-24). */

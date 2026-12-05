@@ -5,6 +5,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { withFirm } from "../firm-scope.ts";
 import { logPort } from "../observability/log.ts";
+import { BUSINESS_ZONE } from "./nightly.ts";
 
 /** The features whose use is counted: one code each (the Usage tab's rows). Which features are plan-gated is not known on
  *  main (no plan gates a feature yet: plans gate limits only); see the PR's question. */
@@ -16,7 +17,8 @@ export class FeatureUsage implements FeatureUsagePort {
   constructor(private readonly d: { db: Pick<PrismaClient, "$executeRaw">; now: () => Date }) {}
   async used(firmId: string, feature: string): Promise<void> {
     if (!FEATURE.test(feature)) throw new Error(`feature usage: "${feature}" is not a feature code`);
-    const day = this.d.now().toISOString().slice(0, 10);
+    // The business time zone's day (SA-09 BR-15), as the nightly numbers count it.
+    const day = new Intl.DateTimeFormat("en-CA", { timeZone: BUSINESS_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(this.d.now());
     try {
       await withFirm(firmId, () => this.d.db.$executeRaw`INSERT INTO platform_feature_usage (firm_id, feature, day) VALUES (${firmId}::uuid, ${feature}, ${day}::date) ON CONFLICT DO NOTHING`);
     } catch (e) { logPort.error("feature_usage_not_recorded", e, { firmId, feature }); }
