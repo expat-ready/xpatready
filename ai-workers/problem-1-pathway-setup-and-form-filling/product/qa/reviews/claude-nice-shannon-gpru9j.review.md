@@ -124,3 +124,27 @@ Not scored, as round 1: part 1 has no screen.
 Verdict: Approve
 
 Reviewer: Approve 24310219158e71ce29eac48c8bd9a0723c0e8548
+
+## Re-review after the main merge (head 0914b44…)
+
+Diff only (`git diff -M 2431021..0914b44` on this PR's paths), asked by the tech lead; counts as a round after Approve (P-293).
+
+**0 Important, 0 Nit, 0 Pre-existing.**
+
+What changed for this PR:
+- Migration renamed `20261205160000_shared__pf120_templates` → `20261205213010_shared__pf120_templates`: `migration.sql` 100% identical; `rollback.sql` changes only its usage comment and the `_prisma_migrations` row it deletes (both now the new name). The new stamp is after main's newest, `20261205213000_shared__pf118_analytics`, and is the last folder in `prisma/migrations/`.
+- The new name is carried consistently in `platform-templates-catalogue.prisma:5`, `tests/check_pf120_templates.ts:27` (`NEW`), `tests/check_pf4s_system_signin.ts:325` (comment) and `MODULE.rows/PF-120.md:1`. No reference to the old stamp is left in these paths.
+- The other schema and `check_pf4s_system_signin.ts` hunks in the range (`PlatSystemSession`, the analytics, staff invites and assessment-share models, StaffInvites providers, the approved domain seed) are main's (PF-116, PF-117, PF-118, AS-2c), brought in by the merge. `git diff <merge-base>..0914b44` on these paths shows only this PR's own lines.
+
+Clash check with main's merged migrations (161700 pf117_staff_invites, 174000 as2c_assessment_share, 184500 pf116_staff_session, 213000 pf118_analytics):
+- None of them touches `msg_template`, `msg_template_version`, `plat_system_role_permission` or the system roles; they only add their own tables and walls.
+- This migration's seed block works out its lifted (FORCE RLS) and gated (`0_pf12_firm_first`) table sets from `pg_class` and `pg_trigger` when it runs, not from a fixed list. So it picks up main's new forced tables (`fo_assessment_share`, `platform_feature_usage`, the staff and analytics tables) and turns each back on afterwards. Its rollback does the same.
+- On main's side, the system identity code changes are additive: the guard's `@Optional()` PF-116 session check, `sessionId?` on the staff context, and invites. PF-120's routes, keys and bypass use (`platform.console.templates`) are unchanged.
+
+Re-ran on this head: `npx tsx --tsconfig api/tsconfig.json tests/check_pf120_templates.ts` → 32 passed, 0 failed, exit 0. This covers "the migration has its own stamp, after every one before it (newest before: 20261205213000_shared__pf118_analytics)", applying, rolling back and applying again, and an empty `prisma migrate diff` after every migration in order.
+
+Journey test: not scored, as before (part 1 has no screen).
+
+Verdict: Approve
+
+Reviewer: Approve 0914b44ae4650ec0d1e3ca382457aced406b0a4f
