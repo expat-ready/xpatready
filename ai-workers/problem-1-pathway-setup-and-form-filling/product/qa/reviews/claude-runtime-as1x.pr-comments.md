@@ -18,3 +18,17 @@ Walks: j_106 4/10 and j_107 22/23, equal to the baseline. j_106 W1-W3 wait on AS
 3. Hand-over line:
 
 Hand-over: AS-1x on claude/runtime-as1x (stacked on #4946 → #4747), code head bd02bd831f1f0a27ba0325b340a6a01ffb06d509. State: Lead 18's Q1 and Q4 built (grid inputs, SUM items, cap groups, the door's scores), review round 2 Approve. Next step: the bot opens the draft and the Lead posts lines 1-2. Then the Mac's browser read of the three IRCC pages and the ECA page (Q2/Q3) lets AS-1c load the cited FSW and CRS grids on this language; that PR also takes round 2's three Nits.
+
+## Round 4, 5-6 Dec (cloud runtime lane, for Lead 32)
+
+Lead 32's brief (6 Dec): merge origin/main, re-stamp the migration, re-run the suites on a fresh copy, diff-only re-review. Done:
+- Merge of origin/main 7312709e44 (no conflict; main changed none of the PR's 13 files).
+- Migration re-stamped 20261204140000 → 20261205223000 (main's newest 20261205213000); `migration-slots.py check origin/main..HEAD` PASS.
+- Fresh isolated copy, each exit 0: check_as1x_grid_language 22/22 (G8 on the database), check_as1g 67/67, check_as2a 74/74, check_as2d1 56/56, check_as2d2 65/65, check_as1m 52/52, check_as1s 34/34, check_as1c 14/14. graph --check exit 0; count-any 413 = base. `run-suites --changed` selects every suite (a migration): CI runs the rest.
+- Review round 4 (screen-reviewer, diff-only b0339aea67..a8d7527845): Approve, 0 findings (`screens/AS-1x/review.md`). The reviewer notes rounds 3 and 4 carry no `Lead allows round 3:` line; this round was asked by Lead 32's brief.
+
+Lines to post, in order (a8d7527845 is the reviewed code head; the one commit after it adds only these records: review.md and this file, so if ready-opener needs the exact head, the Lead posts the Approve with the head shown on the PR after checking that only these two files changed):
+
+Lead allows round 3: Lead 32's brief of 6 Dec asked for the diff-only re-review after the merge of main (rounds 3-4).
+
+Reviewer: Approve a8d75278457064129550663620f522369d4b7c15

@@ -299,3 +299,49 @@ the PR records (`qa/reviews/claude-runtime-as1x.*`). Without it, the tech lead's
 No finding sits in this diff. Every earlier Important is still fixed: the merge touched none of their lines.
 
 Verdict: Approve 720706577eb1353060098b3c2874d1605e2f58d1 (counts as round 3 only with the tech lead's `Lead allows round 3:` line, REVIEW.md §6)
+
+## Round 4 (diff-only, b0339aea67..a8d7527845: merge of main + migration re-stamp)
+
+**0 Important, 0 Nit, 0 Pre-existing.**
+
+I read only `git diff b0339aea67..a8d7527845` (P-277, diff only). It holds two commits: the merge 6d437a7a91 (parents
+b0339aea67 and origin/main 7312709e44, #5264) and the re-stamp a8d7527845.
+
+**Rounds rule (REVIEW.md §6, P-293):** a push after Approve gets a diff-only review of that push and counts as a round.
+This is round 4. Round 3 already needed the tech lead's `Lead allows round 3:` line, and I still find none in this folder
+or in `qa/reviews/claude-runtime-as1x.*`. So this verdict counts only with that line, or the tech lead records it as a
+`Fresh reviewer: <verdict> <sha>` line.
+
+### Runs (from /home/user/xpatready, head a8d75278457064129550663620f522369d4b7c15)
+| Command | Exit | Result |
+|---|---|---|
+| `git diff --stat $(git merge-base b0339aea67 origin/main) origin/main -- $(git diff --name-only origin/main..HEAD)` | 0 | empty: main changed none of the PR's 13 files |
+| `git merge-base --is-ancestor origin/main HEAD` (after `git fetch origin main`) | 0 | origin/main 7312709e44 is in the head; `git diff --stat origin/main...HEAD` still shows only AS-1x's 13 files |
+| grep `score_factor\|score_ruleset\|cap_group` in the 15 migration.sql files main added since the old merge base | 1 (no match) | no migration on main touches the grid tables |
+| `python3 -I …/product/tools/migration-slots.py check origin/main..HEAD` | 0 | `PASS migration slots: 1 new migration(s) against main's newest 20261205213000 (20261205223000_library-score-grids__as1x_grid_language)` |
+| `npx tsx --tsconfig studio/api/tsconfig.json studio/tests/check_as1x_grid_language.ts` (no port, so pure lines only) | 0 | 18 passed, 0 failed (G1-G7 pure; the 4 database lines need a port and were 22/22 in the builder's isolated run) |
+
+I did not re-run the database suites (as1g, as2a, as2d1, as2d2, as1m, as1s, as1c). The merge touched no PR file and the
+re-stamp changed no SQL statement, so the builder's isolated-copy results stand as evidence for this diff.
+
+### (a) The merge
+* Main changed none of AS-1x's files since the base round 3 reviewed. The merge brought only main's own files
+  (including `.claude/approvals.yml`, which is main's change and not part of this PR's diff).
+* No collision in meaning. None of main's new migrations (20261205014100 … 20261205213000) names `score_factor`,
+  `score_ruleset` or `cap_group`. Only one folder holds the stamp 20261205223000.
+
+### (b) The re-stamp (a8d7527845)
+* Git sees the folder as a rename at 97% similarity. The old folder `20261204140000_…` is gone from the tree, and only one
+  AS-1x migration folder remains.
+* `git diff b0339aea67:…/20261204140000_…/migration.sql HEAD:…/20261205223000_…/migration.sql` changes only line 4
+  (the stamp comment: `Stamp 20261205223000, after main's newest (20261205213000, …)`). No SQL statement changed, so the
+  round 1 Important 1 fix (`score_cap_groups_ok`, the cap-group trigger) is still the same.
+* `pr-body.md:15` now names the new folder. In the PR's code, schema, sample README and check, no other place names the
+  old stamp. The old stamp stays in `break-report.md:56` and `review.md:63,210` on purpose: those are dated records of
+  earlier rounds, and records keep their facts (P-188).
+* It is a root-cause fix for the slot clash (P-600, migration order). The new stamp comes after main's newest, and the
+  slots tool passes.
+
+No finding sits in this diff. Every earlier Important is still fixed: the merge and the re-stamp touched none of their lines.
+
+Verdict: Approve a8d75278457064129550663620f522369d4b7c15 (round 4; counts only with the tech lead's `Lead allows round 3:` line or as a `Fresh reviewer:` line, REVIEW.md §6)
