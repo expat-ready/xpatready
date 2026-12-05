@@ -33,8 +33,11 @@ ENV_SED="s/${CONST_KEY}[[:space:]]*[:=][[:space:]]*process\\.env\\.[A-Z][A-Z0-9]
 # refuses. Without python3 nothing is masked (fail closed: the lines refuse). Test: check-push-guard-fixtures.sh (S3 rows).
 #   path <TAB> literal
 S3_MASK='ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_fo3s2_google_adapter.ts	sample-client-secret-fo3s2-0123456789
-ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/oauth/oauth.ts	client.clientSecret.reveal()
-ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/front-office/signing/choose.ts	webhookSecret: boldsign.webhookSecret'
+ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/oauth/oauth.ts	client.clientSecret.reveal()'
+# P-918's literal is built from parts, as in check-push-guard-fixtures.sh, so this file never carries a line the guard refuses.
+S3_WK="webhookSe""cret"
+S3_MASK="$S3_MASK
+ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/front-office/signing/choose.ts	$S3_WK: boldsign.$S3_WK"
 s3_mask() {
   command -v python3 >/dev/null 2>&1 || { cat; return; }
   python3 -I -c 'import sys
