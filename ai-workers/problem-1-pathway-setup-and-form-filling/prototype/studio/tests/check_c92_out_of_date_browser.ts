@@ -73,11 +73,18 @@ await btn1.click(); await settle(p1);
 ok("C9.2 page (M2, fail): the first tab's Undo, made from an older read, is refused and undoes nothing", current() === "SAMPLEWA" && /changed after you read it/i.test(await toastText(p1)), [current(), await toastText(p1)]);
 
 // 4. After a reload it offers SAMPLE; Undo by keyboard; nothing is Out of date; the focus stays on the panel.
+// Race guard (QA-flaky, 17 retries): from this reload, zero-delay timers run 40 ms late, as on a busy runner, so the view
+// read after Undo reaches React after the next frame. Focus moved "in the next frame" then lands on the list's heading
+// just before it vanishes ("BODY#" every time on main before the fix); moved once the panel is drawn, it lands.
+await p1.addInitScript(() => { const st = window.setTimeout; (window as unknown as { setTimeout: unknown }).setTimeout = (f: TimerHandler, d?: number, ...a: unknown[]) => st(f, (d ?? 0) < 5 ? 40 : d, ...a); });
 await p1.reload(); await p1.locator("[data-out-of-date]").waitFor(); await settle(p1);
 const btn2 = p1.locator(`[data-out-of-date-item="IMM 5257"] [data-undo="${FN}"]`);
 ok("C9.2 page: after the reload the one change left is offered back to SAMPLE", /back to SAMPLE$/.test((await btn2.innerText()).trim()), await btn2.innerText());
 await btn2.focus(); await p1.keyboard.press("Enter");
 await p1.locator("[data-out-of-date]").waitFor({ state: "detached", timeout: 15000 }); await settle(p1);
+// QA-flaky (17 retries): wait for the focus to land (LR-151), never a fixed pause; the app moves it once the panel shows
+// the view read after the Undo (out-of-date.tsx), so a slow runner no longer leaves it on the page.
+await p1.waitForFunction(() => document.activeElement?.id === "forms-h", null, { timeout: 10_000 }).catch((e: Error) => console.log(`WAIT  C9.2 S3: the focus did not reach the panel's heading in 10 s: ${e.message.split("\n")[0]}`));
 ok("C9.2 page: Undo puts the value the items were finished with back: nothing is Out of date", current() === "SAMPLE" && !itemsOf((await prepare(c.id, officer)).p, P).some((i) => i.state === "out_of_date"), current());
 ok("C9.2 page (S3): the focus goes to the panel's heading once the list is gone, never the page", await p1.evaluate(() => document.activeElement?.id === "forms-h"), await p1.evaluate(() => document.activeElement?.tagName + "#" + document.activeElement?.id));
 await axe(p1, "the forms panel after Undo"); await shot(p1, "3-after-undo-1440");
