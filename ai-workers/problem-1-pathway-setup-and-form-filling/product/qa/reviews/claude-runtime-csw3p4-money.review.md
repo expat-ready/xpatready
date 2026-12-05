@@ -1,0 +1,45 @@
+# Review, round 1: claude/runtime-csw3p4-money at daed81730d (code commit 5227414a8b)
+
+Scope: `git diff 455c14b3c9..daed81730d` only (stacked on #5109). Root `REVIEW.md` followed. This is a risky PR under REVIEW.md §5 because it touches money files, but it has no open Important.
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+## What was checked
+
+### 1. Is each PROVEN file reached only from staff requests? (R1.3, walls between firms)
+I traced every caller of each file's exports, including indirect ones (jobs, start-up hooks, the card webhook and poll, the client pay door, signing listeners):
+* `client-money/trust/service`: `TrustMoney` is used only by `TrustController` (`trust/routes.ts:16`), and every method takes a `StaffContext`. Its case reads are `caseOf` (`service.ts:373`) and `scopeOf`. The other export that queries, `partyOf`, reads only fo_person, fo_company and fo_company_contact, never a case table, and its importers (`reports/send.ts`, `trust/list.ts`, `trust/reads.ts`, `trust/move-to-case.ts`) are all staff-request services. `deposit-request.ts` names `TrustMoney.setAnswer` only in a comment, and the signing listener (`DepositOnSigning`) does not import this file.
+* `client-money/visibility-adapter`: every `PgMoneyVisibility` / `moneyScopeOf` binding (`features/client-money-{refunds,write-offs,trust,reversals,plans,reads,tax,reports,card,invoices}.ts`) feeds `scopeOf(ctx: StaffContext)` calls. The card path's job and webhook (`CardPollJobs`, `CardPayments`) call `InvoiceMoney.recordCard` and `sendCardReceipt` (`invoices/money.ts:148`, `:178`), which read no scope. `CardPay` calls `scopeOf` only in `makeLink` (staff, `card/pay.ts:96`), and its public door already runs under `withFirm` (`pay.ts:120`). The `caseLinks` fragment is placed into `reports/send.ts:153,165` and `trust/move-to-case.ts:68,93`, and both are staff-only.
+* `client-money/reads/parties`: `PartyReads` is used only by `PartyReadsController`. `labelsOf` (which reads runtime_case) is called from `reads/invoices.ts` (InvoiceReads, staff routes), from `reports/summary.ts` (MoneySummary, plus `summaryIn` from `send.ts`, staff) and from `trust/move-to-case.ts` (staff). No job reaches any of them.
+* `client-money/reports/metrics`: after the move, the app imports it only from `features/client-money-metrics.ts`. Its reads run only through `runMetrics`, called by `registry.query`, which is called only by `ReportsController.query` and `.export` (`platform/reports/routes.ts:82,108`, both `@AnyStaff`). The request middleware sets the firm (`firm-scope.ts:434/447`).
+* `client-money/reports/exports` (SETS_FIRM): `run()` wraps the whole job body in `withFirm(job.firmId)` (`exports.ts:139`). `request`, `state` and `download` are staff-only and run no case query.
+
+I found no caller outside a request that leaves the firm unset.
+
+### 2. Would each new pass line fail if the code ran with no firm?
+* The deposit line expects 201. That needs `scopeOf` (runtime_case through caseScopeWhere) and `caseOf` (runtime_case join case_client) to find the case. With no firm both read nothing, and the deposit is 404. The line also reads back the entry's firm_id.
+* The party-search line uses a person who has no prospect, so only `caseLinks` (runtime_case join case_client) can find them. With no firm the search returns no id.
+* The dashboard line needs exactly 1234.56 and 777.00. The person filter reaches the invoice only through `caseScope` and `runtime_case ... caseVisibleSql` (`metrics.ts:79-82`), so with no firm the figure is empty.
+* The export line expects the deposit's own row, carrying the case number from the job's runtime_case join. With no firm the walled entry and case reads return no row. The builder's mutation (job run under another firm) failed both export lines.
+* The closing line checks the witness directly: the same case reads as xr_app with no firm return 0, and as owner return 1.
+
+Every line reads back a value that only a walled read can give, so none of the new lines is weak.
+
+### 3. Registration move
+`MoneyReports` was moved as written: same constructor, same `onModuleInit`, same `Injectable()` and the same `Inject` tokens in order `[MetricRegistry, Db, PlatformClock]`. The feature still exports `{ providers: [MoneyReports] }`. The only other importer, `tests/check_pfr2cm_metrics.ts:35`, was updated, and nothing else refers to the class.
+
+### 4. Census
+ALLOW went from 25 to 20, PROVEN from 39 to 43 and SETS_FIRM from 5 to 6, so 20 + 43 + 6 = 69, which matches the census line. The labels match the files. With `MoneyReports` gone from `reports/metrics.ts`, the NO_ENTRY check (`onModuleInit`) passes for that file.
+
+### Suite run (reviewer)
+I ran it on a fresh isolated copy, `rv_csw3m` on :4498: `check_csw3_firm_scope.ts`, exit 0, 106/106. The money lines are 89 to 98 and all passed. The copy was stopped and removed afterwards.
+
+## Findings
+
+1. **Nit**, `api/src/features/client-money-metrics.ts:4` (and the PR body, "in the caller's firm (ports/metrics.ts `runAs`)"). Bug class: wrong rationale in a comment. The comment says that "ports/metrics.ts runs each read in the caller's firm". In fact `runMetrics` (`ports/metrics.ts:164-188`) only passes `caller.firmId` in the read context and never sets the firm itself; `runAs`/`withFirm` is used only in the CI budget helper `overBudget` (`:225-228`). The live reads get their firm from the staff request's middleware (`platform/firm-scope.ts:434/447`). Fix: write "the reporting door's staff request sets the firm (firm-scope middleware)" in the comment, and correct the PR body the same way. The PROVEN claim itself is still right.
+
+## Questions (left-out work, P-582)
+* The PROVEN status of `client-money/reports/metrics` is shown with one figure (Fees billed narrowed to a person). Its other case reads (the client naming in the overdue table through PgMoneyVisibility, and the other figures' person filter) run in the same staff request, so I raise no finding on them. If the Lead wants each read site shown, that is a later row, not this PR.
+* The PR body already names FO-7t part 1p (`trust/service`'s direct case read moving to `MoneyVisibilityPort.caseClientOf`) as later work.
+
+Reviewer: Approve daed81730d
