@@ -18,3 +18,6 @@ Question 2 (PF-121): can R1.121 be Works with Escalation inert until AG-11's rou
 
 ## Line 3: for the Lead (records PR)
 Once the App opens it: title as in `claude-gracious-cerf-ngn4pk.pr-body.md`; records only. Label `review: approved` when you judge it ready (P-911: the lane does not).
+
+## Note
+The branch holds main e9c9fd641 (merged 5 Dec after the walk on 1921de594; no PF-121 file differs). The PR is opened by the qa PR opener App from this branch (route 2); the lane does not open, label or merge it (P-911).
