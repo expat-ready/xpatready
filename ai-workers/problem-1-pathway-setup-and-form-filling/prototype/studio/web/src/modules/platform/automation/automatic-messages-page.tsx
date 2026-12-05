@@ -94,14 +94,16 @@ function Body() {
     } catch (e) {
       // Break MA-4: say what did change before the refusal, never "Not changed" after a part was saved.
       const part = set.length ? `Partly changed: ${set.map((n) => `message ${n}`).join(" and ")} set to send automatically; the rest is not changed. ` : "";
-      setNote({ key: r.key, problem: `${part}${words(e)}` });
+      // Review round 2 Nit 10 (break NEW-2): after a part was changed, a server failure ends with "Try again." only.
+      setNote({ key: r.key, problem: part ? `${part}${e instanceof StaffApiError && e.status < 500 ? e.message : "Try again."}` : words(e) });
     } finally { await reread(); setBusy(null); }
   };
   /** Review r1 I3: Off reads the people in it now, not the count the page loaded with, before it decides on the dialog. */
   const offFresh = async (r: Recipe) => {
     setBusy(r.key); setNote(null);
     let now: Recipe | undefined;
-    try { now = (await qc.fetchQuery({ queryKey: KEY(token), queryFn: () => staffApi<Recipe[]>(RECIPES_PATH), staleTime: 0 })).find((x) => x.key === r.key); }
+    // Break round 2 NEW-3: read outside the page's own query, so a failed read stays on this row, not the whole page.
+    try { const all = await staffApi<Recipe[]>(RECIPES_PATH); qc.setQueryData(KEY(token), all); now = all.find((x) => x.key === r.key); }
     catch (e) { setNote({ key: r.key, problem: words(e) }); setBusy(null); return; }
     setBusy(null);
     if (!now) { setNote({ key: r.key, problem: "There is no such automatic message." }); return; }

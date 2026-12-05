@@ -79,3 +79,48 @@ No real screen reader, no headed walk, no intended user's unaided walk (D17, D20
 **Verdict: Block.** Fix Important 1, 2 and 3, each with a failing pack case first.
 
 Reviewer: Changes 0a879b8c50fdba574eb2d9e69024259e0ffdb9ce
+
+## Round 2 (diff only, `0a879b8c50..ca02332fc7`, prototype paths)
+
+Reviewer (same as round 1), 5 Dec. Read only `git diff 0a879b8c50fdba574eb2d9e69024259e0ffdb9ce..ca02332fc7166688c31e371a4b69e6110dc131b7 -- prototype`
+and the builder's answers (PR #5118 comment 7434363492). Isolated copy :4674 (`xr_studio_rev2_pf20s`, live AI off): pack **49/49**. I also
+walked the round-1 cases in a browser on that copy and ran a pure-function probe of `savePlan` (scratchpad, not committed). Journey report:
+`journey-test-reviewer-2026-12-05-round2.md` (**8.5/10, pass, no 0**). Not a risky PR (REVIEW.md §5).
+
+**1 Important, 1 Nit, 0 Pre-existing**
+
+### Earlier Importants
+* **I1 (lost update on Timings): fixed, root cause on the client.** `timings-page.tsx:26` keeps `base`, and `contract.ts:88` `savePlan` sends only the
+  fields that differ from it. Pack `check_pf20s_automatic_messages_browser.ts:264` fails on the old code (it stored 60,5760, per the builder; the old
+  code's re-read comparison makes that certain). The server half (no step version) stays Pre-existing 7.
+* **I2 (part-failed save out of order): fixed in code, not proved by the test. See finding 9.** `savePlan` is correct: shortened waits go first to last,
+  then lengthened waits last to first. My probe found 0 out-of-order in-between states over 20,000 random sorted pairs. In a browser, the round-1 case
+  (1 h to 3 d, 2 d to 5 d, message 2's PATCH 500) now leaves the stored waits at [60, 2880], in order.
+* **I3 (Off on a stale count): fixed.** `automatic-messages-page.tsx:101` `offFresh` re-reads with `staleTime: 0` before it decides. Pack `:178-192`
+  loads the page at 0 people, adds a lead, then Off opens the dialog naming 1 person. The old code sent `/off` at once, so this case fails on it.
+* Breaker MA-4, MI-1 to MI-4 and Nits 4 and 6: fixed as the builder answered (MA-4 and MI-3 have pack cases). Nit 5 is kept with a reason; I accept it.
+
+### Findings (new, all inside the diff)
+9. **Important: the I2 test does not prove the ordering fix.** Bug class: test proves nothing. `check_pf20s_automatic_messages_browser.ts:269-274`
+   shortens message 1 (3 h to 2 h) and lengthens message 2. For that input, `savePlan` gives [0, 1], which is the same as the old position order.
+   Both orders store [120, 5760]. So if someone puts the PATCHes back in position order and keeps the "Saved message 1 only" words, the pack still
+   passes (probe: `pack case fixed: [120,5760] position-order: [120,5760]`). Only the words fail on 0a879b8c5, not the order. Fix: change the case to
+   the round-1 input. Lengthen both waits (for example 1 h to 3 d and 2 d to 5 d), fail message 2's PATCH, and assert the stored waits stay
+   [60, 2880] (old code: [4320, 2880]) with "Not saved. Try again." on message 2. Alternatively, add a unit case for `savePlan` that covers both phases.
+10. **Nit: the part-changed line repeats itself.** Bug class: copy. `automatic-messages-page.tsx:96` + `:23` render "…; the rest is not changed. Not
+    changed. Try again." (asserted at pack `:144`). Fix: when `part` is set, end with "Try again." only.
+
+### Questions (left out, for the Lead's rows)
+* Because I1 sends only touched fields, a stale page can still store an out-of-order pair. Walked on :4674: the page loads [60, 2880], another Owner
+  sets message 1 to 5 days, and this page sets message 2 to 3 days. The server stores **[7200, 4320]** and the page says "Saved." The page checks the
+  order against its stale message 1 (`timings-page.tsx:33`). Before the fix, this case undid the other Owner's change instead. The guard belongs on
+  the server (Pre-existing 7: step versions, 409; Pre-existing 8: an order rule), so this is not a new finding here. It is the runtime row's
+  acceptance case.
+
+### D1–D20 changes from round 1
+D1 4 (BR-3 met; BR-8 met except the server-side stale case) · D2 4 · D4 4 · D5 4 · D11 4 · D16 3 (finding 9) · D10 4 (Nit 10). The other scores
+are unchanged.
+
+**Verdict: Block** (round 2, one open Important: REVIEW.md §6, the tech lead decides). To fix: finding 9 (test only; the product code is right).
+
+Reviewer: Block ca02332fc7166688c31e371a4b69e6110dc131b7

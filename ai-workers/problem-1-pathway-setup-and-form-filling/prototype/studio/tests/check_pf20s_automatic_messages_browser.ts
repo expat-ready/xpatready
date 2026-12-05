@@ -56,6 +56,7 @@ const setMode = (key: string, position: number, mode: string) => api(TR, "PATCH"
 const setWait = (key: string, position: number, delayMinutes: number) => api(TR, "PATCH", `${R}/${key}/steps/${position}`, { delayMinutes });
 // A re-used copy is put back to the library's state first: the three follow-ups off, every step AUTO, the library's waits.
 for (const k of ["fo.no_show", "fo.going_cold", "fo.post_consult"]) { await api(TR, "POST", `${R}/${k}/off`, {}); for (const s of (await one(k)).steps) await setMode(k, s.position, "AUTO"); }
+  await api(TR, "POST", `${R}/fo.new_lead/on`, {}); for (const s of (await one("fo.new_lead")).steps) await setMode("fo.new_lead", s.position, "AUTO");
 await setWait("fo.no_show", 1, 60); await setWait("fo.no_show", 2, 2 * 1440); await setWait("fo.going_cold", 3, 7 * 1440);
 const START = await recipes();
 ok("PF-20s setup: the Owner reads the registered automatic messages (the front office's four), the three follow-ups off and every step AUTO",
@@ -140,8 +141,8 @@ try {
   await press(owner, choice(owner, "fo.no_show", "AUTO")); await settle(owner, "fo.no_show");
   await row(owner, "fo.no_show").locator("[data-auto-problem]").waitFor({ timeout: 15_000 });
   const partly = await row(owner, "fo.no_show").locator("[data-auto-problem]").innerText(), half = await one("fo.no_show");
-  ok("PF-20s J3 fail (break MA-4): step 2's save fails: the row says message 1 was set and the rest not, never \"Not changed\"; the message stays off",
-    partly === "Partly changed: message 1 set to send automatically; the rest is not changed. Not changed. Try again." && !half.on && half.steps.map((x) => x.mode).join() === "AUTO,ASK", { partly, half: half.steps });
+  ok("PF-20s J3 fail (break MA-4): step 2's save fails: the row says message 1 was set and the rest not, never \"Not changed\", and the words not doubled (review r2 Nit 10); the message stays off",
+    partly === "Partly changed: message 1 set to send automatically; the rest is not changed. Try again." && !half.on && half.steps.map((x) => x.mode).join() === "AUTO,ASK", { partly, half: half.steps });
   await owner.unroute("**/api/front-office/automation/recipes/fo.no_show/steps/2");
   await setMode("fo.no_show", 2, "ASK"); await api(TR, "POST", `${R}/fo.no_show/on`, {});
   await open(owner);
@@ -263,16 +264,50 @@ try {
   const both = (await one("fo.no_show")).steps.map((x) => x.delayMinutes).join();
   ok("PF-20s J4 fail (review r1 I1): after another Owner set message 1 to 3 hours and this page saved another message, changing only message 2 keeps their 3 hours",
     both === `180,${4 * 1440}` && (await one("fo.going_cold")).steps[2].delayMinutes === 8 * 1440, both);
-  // Review r1 I2 (break MA-2): a save that fails part-way keeps the messages in send order and says what was saved.
+  // Review r1 I2 (break MA-2) with round 2's finding 9: the round-1 input (both waits lengthened, message 2's save fails).
+  // Position order would store message 1 first (3 days, 2 days: out of order); the plan saves message 2 first, so its
+  // failure leaves both as they were.
+  await setWait("fo.no_show", 1, 60); await setWait("fo.no_show", 2, 2 * 1440);
   await open(owner, "/platform/advanced/timings");
-  await owner.route("**/api/front-office/automation/recipes/fo.no_show/steps/2", (rt) => rt.request().method() === "PATCH" ? rt.fulfill({ status: 500, contentType: "application/json", body: "{}" }) : rt.continue());
-  await typeIn(field("fo.no_show", 0), "2"); await typeIn(field("fo.no_show", 1), "6");
+  const fail2 = (rt: import("playwright").Route) => rt.request().method() === "PATCH" ? rt.fulfill({ status: 500, contentType: "application/json", body: "{}" }) : rt.continue();
+  await owner.route("**/api/front-office/automation/recipes/fo.no_show/steps/2", fail2);
+  const unitOf = (k: string, i: number) => secOf(k).locator("[data-timings-step]").nth(i).locator("[data-timings-unit]");
+  await typeIn(field("fo.no_show", 0), "3"); await reach(owner, unitOf("fo.no_show", 0)); await unitOf("fo.no_show", 0).selectOption("days");
+  await typeIn(field("fo.no_show", 1), "5");
+  await press(owner, secOf("fo.no_show").locator("[data-timings-save]"));
+  await secOf("fo.no_show").getByText("Not saved. Try again.").waitFor({ timeout: 15_000 });
+  const kept2 = (await one("fo.no_show")).steps.map((x) => x.delayMinutes);
+  ok("PF-20s J4 fail (review r1 I2, r2 finding 9): 3 days and 5 days with message 2's save failing: message 2 is tried first, so nothing is stored out of order (still 1 hour, 2 days) and no \"Saved\" is said",
+    kept2.join() === `60,${2 * 1440}` && await secOf("fo.no_show").locator("[data-timings-said]").count() === 0, kept2);
+  // ... and a part that did save is named: message 1 shortened to 30 minutes is saved first, message 2's longer wait fails.
+  await open(owner, "/platform/advanced/timings");
+  await typeIn(field("fo.no_show", 0), "30"); await reach(owner, unitOf("fo.no_show", 0)); await unitOf("fo.no_show", 0).selectOption("minutes");
+  await typeIn(field("fo.no_show", 1), "6");
   await press(owner, secOf("fo.no_show").locator("[data-timings-save]"));
   await secOf("fo.no_show").getByText("Not saved. Try again.").waitFor({ timeout: 15_000 });
   const after = (await one("fo.no_show")).steps.map((x) => x.delayMinutes);
-  ok("PF-20s J4 fail (review r1 I2): message 1 shortened to 2 hours is saved first, message 2's save fails: stored 2 hours then 4 days (still in send order), and the page says message 1 only was saved",
-    after.join() === `120,${4 * 1440}` && (await secOf("fo.no_show").locator("[data-timings-said]").innerText()) === "Saved message 1 only; the rest is not saved.", after);
+  ok("PF-20s J4 fail (review r1 I2): message 1 shortened to 30 minutes is saved first, message 2's save fails: stored 30 minutes then 2 days (in send order), and the page says message 1 only was saved",
+    after.join() === `30,${2 * 1440}` && (await secOf("fo.no_show").locator("[data-timings-said]").innerText()) === "Saved message 1 only; the rest is not saved.", after);
   await owner.unroute("**/api/front-office/automation/recipes/fo.no_show/steps/2");
+  // Break round 2 NEW-1: a page loaded before another Owner lengthened message 1 checks order against what is stored now.
+  await setWait("fo.no_show", 1, 60);
+  await open(owner, "/platform/advanced/timings");
+  await setWait("fo.no_show", 1, 5 * 1440);   // another Owner: message 1 to 5 days
+  await typeIn(field("fo.no_show", 1), "3");
+  await press(owner, secOf("fo.no_show").locator("[data-timings-save]"));
+  await secOf("fo.no_show").getByText("Must be at least the wait of message 1 (5 days).").waitFor({ timeout: 15_000 });
+  const stale = (await one("fo.no_show")).steps.map((x) => x.delayMinutes);
+  ok("PF-20s J4 fail (break r2 NEW-1): a page loaded before another Owner set message 1 to 5 days refuses message 2 at 3 days, shows their 5 days, and stores nothing",
+    stale.join() === `${5 * 1440},${2 * 1440}` && await field("fo.no_show", 0).inputValue() === "5" && await secOf("fo.no_show").locator("[data-timings-said]").count() === 0, stale);
+  await setWait("fo.no_show", 1, 60);
+  // Break round 2 NEW-3: the fresh read before Off fails: the row says so, the page keeps its rows, nothing is switched off.
+  await open(owner);
+  await owner.route("**/api/front-office/automation/recipes", (rt) => rt.request().method() === "GET" ? rt.fulfill({ status: 500, contentType: "application/json", body: "{}" }) : rt.continue());
+  await press(owner, choice(owner, "fo.new_lead", "OFF"));
+  await row(owner, "fo.new_lead").locator("[data-auto-problem]").waitFor({ timeout: 15_000 });
+  ok("PF-20s J2 fail (break r2 NEW-3): when the read before Off fails, only that row says so; every row stays and the message stays on",
+    await owner.locator("[data-auto-row]").count() === START.length && await owner.locator("[data-auto-error]").count() === 0 && (await one("fo.new_lead")).on);
+  await owner.unroute("**/api/front-office/automation/recipes");
   // Break MI-3: a malformed address fragment is ignored, the page still shows.
   await owner.goto(`${BASE}/platform/advanced/timings#%E0%A4%A`); await owner.locator("[data-timings-message]").first().waitFor({ timeout: 30_000 });
   ok("PF-20s J4 (break MI-3): Timings with a malformed address fragment still shows its messages", await owner.locator("[data-timings-message]").count() >= 4);
@@ -282,6 +317,7 @@ try {
 } finally {
   // Back as found (a copy can be shared by later checks): the follow-ups off, every step AUTO, the library's waits.
   for (const k of ["fo.no_show", "fo.going_cold", "fo.post_consult"]) { await api(TR, "POST", `${R}/${k}/off`, {}); for (const s of (await one(k)).steps) await setMode(k, s.position, "AUTO"); }
+  await api(TR, "POST", `${R}/fo.new_lead/on`, {}); for (const s of (await one("fo.new_lead")).steps) await setMode("fo.new_lead", s.position, "AUTO");
   await setWait("fo.no_show", 1, 60); await setWait("fo.no_show", 2, 2 * 1440); await setWait("fo.going_cold", 3, 7 * 1440);
   await browser.close();
 }

@@ -30,12 +30,25 @@ function MessageTimings({ r }: { r: Recipe }) {
   const [said, setSaid] = React.useState<string | null>(null);
   const set = (i: number, d: Partial<Draft>) => { setSaid(null); setShown([]); setDrafts((x) => x.map((v, j) => j === i ? { ...v, ...d } : v)); };
   const save = async () => {
-    const minutes = drafts.map(fromDraft), problems = waitProblems(minutes);
-    setShown(problems); setSaid(null);
-    if (problems.some(Boolean)) return;
-    setBusy(true);
-    const out: (string | null)[] = steps.map(() => null), target = minutes as number[], saved: number[] = [], now = [...base];
-    for (const i of savePlan(base, target)) {
+    setSaid(null); setShown([]); setBusy(true);
+    // Break round 2 NEW-1: read what is stored now, just before saving. A field this page did not change takes the stored
+    // value (shown in the form too), so the order check and the save plan run against what is really there.
+    let stored: number[];
+    try {
+      const all = await staffApi<Recipe[]>(RECIPES_PATH), fresh = all.find((x) => x.key === r.key);
+      if (!fresh) throw new Error("gone");
+      const byPos = new Map(fresh.steps.map((x) => [x.position, x.delayMinutes] as const));
+      stored = steps.map((x, i) => byPos.get(x.position) ?? base[i]);
+      qc.setQueryData(KEY(token), all);
+    } catch (e) { setShown(steps.map((_, i) => i === 0 ? (e instanceof StaffApiError && e.status < 500 ? e.message : "Not saved. Try again.") : null)); setBusy(false); return; }
+    const drafted = drafts.map(fromDraft), touched = drafted.map((m, i) => m !== base[i]);
+    const minutes = drafted.map((m, i) => touched[i] ? m : stored[i]);
+    setDrafts((x) => x.map((d, i) => touched[i] ? d : toDraft(stored[i])));
+    setBase(stored);
+    const problems = waitProblems(minutes);
+    if (problems.some(Boolean)) { setShown(problems); setBusy(false); return; }
+    const out: (string | null)[] = steps.map(() => null), target = minutes as number[], saved: number[] = [], now = [...stored];
+    for (const i of savePlan(stored, target)) {
       try { await staffApi(`${RECIPES_PATH}/${encodeURIComponent(r.key)}/steps/${steps[i].position}`, { method: "PATCH", json: { delayMinutes: target[i] } }); saved.push(i); now[i] = target[i]; }
       catch (e) { out[i] = e instanceof StaffApiError && e.status < 500 ? (e.field("delayMinutes") ?? e.message) : "Not saved. Try again."; break; }
     }
