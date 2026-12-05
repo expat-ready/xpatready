@@ -74,7 +74,7 @@ const call = async (method: string, path: string, body?: unknown, o: { actor?: s
 // ------------------------------------------------------------------------------------------------ P: pure
 const { assess, FAIL_BEATS_MISSING } = await import("../engine/eligibility/assess.ts");
 const { kkey } = await import("../engine/resolver.ts");
-const { scoresOfRun } = await import("../api/src/assessments.ts");
+const { leadGrids, scoresOfRun } = await import("../api/src/assessments.ts");
 type Known = import("../engine/resolver.ts").Known;
 {
   const P = "subject-p", S = "subject-s";
@@ -89,6 +89,12 @@ type Known = import("../engine/resolver.ts").Known;
   const withS = assess(snap, partnered, P, FAIL_BEATS_MISSING, S)!, without = assess(snap, partnered, P, FAIL_BEATS_MISSING, null)!;
   ok("CS-106c P pass: the principal's run with the spouse given counts the spouse's line (4 + 3 = 7, Sample)", scoresOfRun([withS])[0]?.total === 7 && scoresOfRun([withS])[0].lines[1].points === 3, scoresOfRun([withS]));
   ok("CS-106c P fail: with no spouse given the spouse's line cannot be read (total 4 so far, never an earned 0)", scoresOfRun([without])[0]?.total === 4 && scoresOfRun([without])[0].lines[1].points === null, scoresOfRun([without])[0]?.lines);
+  // Breaker I2: the payload carries {grid, total, lines} only; the case describes each grid from the lead's own release.
+  const won = [{ grid: "cs106c.pure", total: 3, lines: [{ factor: "own", points: 3, max: 10, source_ref: "Sample" }] }];
+  const described = leadGrids(won, [grid as never])[0], unknown = leadGrids(won, [])[0];
+  ok("CS-106c P pass (breaker I2): a lead's pass-mark grid is described from its release: its label, pass mark 5 and gap 2 (5 - 3), never \"ranking\"", described.selectionModel === "FIXED_PASS_MARK" && described.passMark === 5 && described.gapToPass === 2 && described.label === grid.label && described.maximum === 20, described);
+  ok("CS-106c P fail (breaker I2): a grid its release does not describe claims no model, no pass mark and no gap", unknown.selectionModel === null && unknown.passMark === null && unknown.gapToPass === null && unknown.label === null, unknown);
+  ok("CS-106c P fail (breaker I2): a line still waiting (points null) gives no gap", leadGrids([{ ...won[0], lines: [{ ...won[0].lines[0], points: null }] }], [grid as never])[0].gapToPass === null);
   ok("CS-106c P pass: a run on a release with no grid shows no scores (an empty list, never a made-up 0)", scoresOfRun([{ ...withS, scores: undefined }]).length === 0 && scoresOfRun([]).length === 0);
 }
 
@@ -222,6 +228,10 @@ try {
   ok("CS-106c L pass: shown on the principal's own page (?person=principal), and not on another person's", (await call("GET", `/runtime/cases/${caseId}/assessments?person=${principal}`)).body?.from_lead?.person === principal);
   const writes = await Promise.all(["PUT", "PATCH", "POST", "DELETE"].map((m) => call(m, `/runtime/cases/${caseId}/lead-assessment`, { outcome: "LIKELY_ELIGIBLE" })));
   ok("CS-106c L fail: the lead's result is read-only: a PUT (and a PATCH, POST or DELETE) → 405, and the kept value is unchanged", writes.every((w) => w.status === 405) && kept() === first, writes.map((w) => w.status));
+  // Breaker I1: another case of the same client (another principal, opened directly with the client given) shows nothing.
+  const other = await call("POST", "/runtime/cases", { combinationId: vv, reference: `CS106C-${Date.now().toString(36)}`, clientId: won?.clientId, clientActor: "user-P", principal: { displayName: "Someone Else Sample" } });
+  ok("CS-106c L fail (breaker I1): another case opened on the same client (another person) shows no \"From the lead\" (only the case opened from the won prospect does)",
+    other.status === 201 && (await call("GET", `/runtime/cases/${other.body?.id}/assessments`)).body?.from_lead === null && (await call("GET", `/runtime/cases/${other.body?.id}/lead-assessment`)).body?.from_lead === null, [other.status, other.body?.detail]);
   ok("CS-106c L fail: a client (not staff) cannot read it (403), another firm's staff get 404", (await call("GET", `/runtime/cases/${caseId}/lead-assessment`, undefined, { actor: "user-P" })).status === 403 && (await call("GET", `/runtime/cases/${caseId}/lead-assessment`, undefined, { actor: "user-S" })).status === 404);
   for (const [f, v] of [["person.criminal_history", false], ["person.passport_number", "SAMPLEP12"], ["person.passport_expiry_date", m3.inDays(3 * 365)]] as const) await m3.answer(caseId, principal, f, v, "user-O");
   const caseRun = await call("POST", `/runtime/cases/${caseId}/assessments`, { person: principal });

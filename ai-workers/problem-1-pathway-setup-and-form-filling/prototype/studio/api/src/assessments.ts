@@ -21,6 +21,8 @@ import { assess, DISCLAIMER_LOCALE, FAIL_BEATS_MISSING, inputsOf, nowOf, outOfDa
 import type { SnapshotEligibility } from "../../engine/eligibility/gates.ts";
 import type { GridScore } from "../../engine/eligibility/scores.ts";
 import { WonAssessment } from "../../ports/events/sales.ts";
+import { CaseOpenedPayload, EVENT } from "../../ports/events.ts";
+import type { SnapGrid } from "../../engine/score-grids.ts";
 import { actorOf, Audit, CaseRead, Db, fail, type Actor } from "./core.ts";
 import { Runtime, type Reached } from "./runtime.ts";
 import { firmOfActor } from "./firms.ts";
@@ -40,9 +42,20 @@ const short = (id: string) => id.slice(0, 8);
 /** CS-106c: the lead's result as the case shows it (contract §3.2): the front office's own words, frozen at the win. */
 export type FromLead = {
   frozen_at: string; prospect_id: string; person: string;
-  results: { name: string; version: number; release_id: string; assessed_at: string; outcome: string; outcome_words: string; scores: WonAssessment["results"][number]["scores"];
+  results: { name: string; version: number; release_id: string; assessed_at: string; outcome: string; outcome_words: string; scores: LeadGrid[];
     missing_facts: WonAssessment["results"][number]["missing_facts"]; disclaimer: string; overrides: WonAssessment["results"][number]["overrides"] }[];
 };
+/** A lead's grid as the case shows it: the payload's lines and total, described from the lead's own release (label,
+ *  selection model, pass mark, maximum), so a pass-mark grid shows its gap and a ranking grid says it ranks. Unknown
+ *  (the release not found here): no model claimed, no gap. */
+export type LeadGrid = WonAssessment["results"][number]["scores"][number] & { label: string | null; selectionModel: SnapGrid["selection_model"] | null; passMark: number | null; maximum: number | null; complete: boolean; gapToPass: number | null };
+export function leadGrids(scores: WonAssessment["results"][number]["scores"], grids: SnapGrid[]): LeadGrid[] {
+  return scores.map((g) => {
+    const d = grids.find((x) => x.key === g.grid), complete = g.lines.every((l) => l.points !== null);
+    const passMark = d?.selection_model === "FIXED_PASS_MARK" && typeof d.pass_mark === "number" ? d.pass_mark : null;
+    return { ...g, label: d?.label ?? null, selectionModel: d?.selection_model ?? null, passMark, maximum: d?.maximum ?? null, complete, gapToPass: passMark !== null && complete ? Math.max(0, passMark - g.total) : null };
+  });
+}
 /** The scores a run shows: its program's grids, in the release's order; none when the release carries no grid. */
 export const scoresOfRun = (results: { scores?: GridScore[] }[]): GridScore[] => results.flatMap((r) => r.scores ?? []);
 
@@ -77,9 +90,10 @@ export class Assessments {
     return c.participants.find((x) => x.role === "spouse_or_partner")?.subjectId ?? null;
   }
 
-  /** CS-106c (contract §3.2): the lead's result kept with the case's client at the win, for the principal; null for a
-   *  direct opening, a lead never assessed, or another person. A stored value that no longer reads as the contract's
-   *  shape is not shown (null), never guessed. */
+  /** CS-106c (contract §3.2): the lead's result kept with the case's client at the win, for the principal of the case
+   *  opened from that won prospect ("Open a case?", its `case.opened` names this case and the prospect); null for a
+   *  direct opening, any other case of the same client (another person, another program: breaker I1), a lead never
+   *  assessed, or another person. A stored value that no longer reads as the contract's shape is not shown (null). */
   private async fromLead(c: Reached, person?: string): Promise<FromLead | null> {
     const principal = c.participants.find((x) => x.role === "principal")?.subjectId;
     if (!principal || (person !== undefined && person !== principal)) return null;
@@ -87,8 +101,16 @@ export class Assessments {
     const won = WonAssessment.safeParse(client?.leadAssessment ?? null);
     if (!won.success) return null;
     const a = won.data;
+    const opened = c.firmId ? await this.db.moduleEvent.findFirst({ where: { firmId: c.firmId, type: EVENT.CASE_OPENED, subjectId: c.id }, select: { payload: true } }) : null;
+    const fromOffer = CaseOpenedPayload.safeParse(opened?.payload ?? null);
+    if (!fromOffer.success || fromOffer.data.prospect_id !== a.prospect_id || fromOffer.data.case_id !== c.id) return null;
+    // Each result's grids described from its own release (a release read by its id, never the newest).
+    const ids = [...new Set(a.results.map((r) => r.release_id))].filter((id) => UUID.test(id));
+    const releases = ids.length ? await this.db.configRelease.findMany({ where: { id: { in: ids }, workspaceId: c.workspaceId }, select: { id: true, snapshot: true } }) : [];
+    const gridsOf = (id: string) => ((releases.find((x) => x.id === id)?.snapshot as { score_grids?: SnapGrid[] } | null)?.score_grids ?? []);
     return { frozen_at: a.frozen_at, prospect_id: a.prospect_id, person: principal,
-      results: a.results.map((r) => ({ name: r.name, version: r.version, release_id: r.release_id, assessed_at: r.assessed_at, outcome: r.outcome, outcome_words: outcomeWord(r.outcome), scores: r.scores, missing_facts: r.missing_facts, disclaimer: r.disclaimer, overrides: r.overrides })) };
+      results: a.results.map((r) => ({ name: r.name, version: r.version, release_id: r.release_id, assessed_at: r.assessed_at, outcome: r.outcome, outcome_words: outcomeWord(r.outcome), scores: leadGrids(r.scores, gridsOf(r.release_id)), missing_facts: r.missing_facts, disclaimer: r.disclaimer,
+        overrides: r.overrides.map((o) => ({ ...o, label_words: outcomeWord(o.label) === o.label ? "another result (not one of the three)" : outcomeWord(o.label) })) })) };
   }
 
   /** GET the lead's result alone (read-only; every write on this path is 405). */

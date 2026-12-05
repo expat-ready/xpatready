@@ -89,7 +89,8 @@ async function makeClient(tx: Tx, deps: ProspectWonDeps, firmId: string, deliver
         before: { displayName: held.displayName, displayKind: held.displayKind, foPersonId: held.foPersonId, foCompanyId: held.foCompanyId }, after: { displayName, displayKind, foPersonId, foCompanyId } });
     }
     // CS-106c: a client made before the lead's result was kept takes it once, from this win (the column's trigger refuses a change).
-    if (held.leadAssessment === null && p.assessment) await tx.caseClient.update({ where: { id: held.id }, data: { leadAssessment: p.assessment } });
+    // Breaker N5: only while the client has no case yet, so a result made after a case opened never shows as the lead's.
+    if (held.leadAssessment === null && p.assessment && !(await tx.case.count({ where: { clientId: held.id } }))) await tx.caseClient.update({ where: { id: held.id }, data: { leadAssessment: p.assessment } });
     return { prospectId: p.prospect_id, clientId: held.id, clientNumber: code(held.clientNumber), made: false };
   }
   const subject = await subjectOf(tx, deps, firmId, p);
