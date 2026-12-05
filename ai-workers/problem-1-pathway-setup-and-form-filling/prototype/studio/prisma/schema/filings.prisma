@@ -168,6 +168,7 @@ model FilingItem {
   signStepsFirm SignStep[] @relation("SignStepItemFirm")
   signedScansFirm SignedScan[] @relation("SignedScanItemFirm")
   tasksFirm CaseTask[] @relation("CaseTaskItemFirm")
+  enteredFirm EnteredSection[] @relation("EnteredSectionItemFirm") // CS-W2 part answers
 
   @@unique([filingId, kind, itemKey, subjectId])
   @@index([caseId])
