@@ -10,3 +10,6 @@ updated: 2026-12-06 00:28 IST: Lead 31. #4960 out of queue, re-stamped 202612051
 
 ## Moved 6 Dec 01:45 IST (size wall)
 updated: 2026-12-06 01:29 IST: Lead 31. #5245 R1.114 Works. Merged #5218, #5053, #5239 (R1.119 still Partial on main; qa flips it with walks 47553845631); #5216 dequeued on conflict, lane woken; #5057 queued. Waiting on founder gate lines: #4960, #5200, #5102; #5086 merge, staging deploy, Stripe key. Detail: `history/STATE-2026-12-05-2120-lead31-moved-lines.md`.
+
+## Moved 6 Dec 03:15 IST (size wall)
+updated: 2026-12-06 03:00 IST: Lead 31. qa: R1.107, R1.112, R1.116 Partial; R1.112 ruled Works on narrowed clause (P-916, R1.112-later); B10 FO-15s, B11 PF-116 p2 briefed; #5200 re-stamp again. #5216 QA-861/862 merged (stale-label step no longer needed). #4960 R1.116 merged; qa R1.116 and B9 PF-117 part 2 briefed. Works 86/110 (R1.114, R1.119). Merged #5102 R1.107, #5057 R1.112 (qa owed), R1.66 qa Partial (#5248). Founder in the morning: gate lines #4960 #5200 (#5200 re-stamping), #5086 merge, staging deploy, Stripe key. Detail: `history/STATE-2026-12-05-2120-lead31-moved-lines.md`.

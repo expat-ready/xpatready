@@ -2,7 +2,7 @@
 
 current_lead: local_a8f8df7c-60f1-47b1-ac5b-bf46ba38da53 Lead 31 · 5 Dec 20:3x IST (took over from Lead 30, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-06 03:00 IST: Lead 31. qa: R1.107, R1.112, R1.116 Partial; R1.112 ruled Works on narrowed clause (P-916, R1.112-later); B10 FO-15s, B11 PF-116 p2 briefed; #5200 re-stamp again. #5216 QA-861/862 merged (stale-label step no longer needed). #4960 R1.116 merged; qa R1.116 and B9 PF-117 part 2 briefed. Works 86/110 (R1.114, R1.119). Merged #5102 R1.107, #5057 R1.112 (qa owed), R1.66 qa Partial (#5248). Founder in the morning: gate lines #4960 #5200 (#5200 re-stamping), #5086 merge, staging deploy, Stripe key. Detail: `history/STATE-2026-12-05-2120-lead31-moved-lines.md`.
+updated: 2026-12-06 03:15 IST: Lead 31. Works 86/110. Lanes: B9 PF-117 p2 (#5260, Qs answered), B10 FO-15s, B11 PF-116 p2, #5200 re-stamp; qa R1.112 Works on narrowed clause pending a j_112 run. Founder in the morning: #5200 gate line, #5086 merge, staging deploy, Stripe key; gate lines don't stop the queue (raise). Detail: `history/STATE-2026-12-05-2120-lead31-moved-lines.md`.
 
 
 ## Earlier hand-overs
