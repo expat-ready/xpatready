@@ -73,6 +73,15 @@ export function needles(values: SecretValue[]): { name: string; text: string }[]
  *  `base64` command, MIME and PEM print it; a value split across two log events). */
 const hits = (text: string, ns: { name: string; text: string }[]) => { const flat = text.replace(/[\r\n]/g, ""); return [...new Set(ns.filter((n) => text.includes(n.text) || flat.includes(n.text)).map((n) => n.name))]; };
 export type Needle = { name: string; text: string };
+/** The layer media types this check can read: plain tar, or gzip (Docker's and OCI's, distributable or not). Any other
+ *  (zstd, or one not named) would be scanned still compressed and pass unread, so the check refuses it (PF-8s part 3). */
+const READABLE: Readonly<Record<string, "tar" | "gzip">> = Object.freeze({
+  "application/vnd.oci.image.layer.v1.tar": "tar", "application/vnd.docker.image.rootfs.diff.tar": "tar",
+  "application/vnd.oci.image.layer.v1.tar+gzip": "gzip", "application/vnd.docker.image.rootfs.diff.tar.gzip": "gzip",
+  "application/vnd.oci.image.layer.nondistributable.v1.tar+gzip": "gzip", "application/vnd.docker.image.rootfs.foreign.diff.tar.gzip": "gzip",
+});
+/** A layer's media type → how it is read, or undefined: an own key only (never "constructor" or "__proto__", review 3b nit 2). */
+export const readableLayer = (mediaType: unknown): "tar" | "gzip" | undefined => (typeof mediaType === "string" && Object.hasOwn(READABLE, mediaType) ? READABLE[mediaType] : undefined);
 const LF = 10, CR = 13;
 const strip = (b: Buffer) => { const f = Buffer.allocUnsafe(b.length); let n = 0; for (let i = 0; i < b.length; i++) { const c = b[i]!; if (c !== LF && c !== CR) f[n++] = c; } return f.subarray(0, n); };
 /** The same search over a stream of bytes (a layer can pass V8's string limit, and is never held whole): each chunk is
@@ -93,7 +102,7 @@ export class Scanner {
  *  its first two bytes are gzip's magic (held back until two have arrived, however the download is chunked), searched;
  *  nothing of it is kept but the verdict. A gzip stream that breaks is not thrown mid-download: the rest is still hashed
  *  and `unzipFailed` says so, so the caller names a digest mismatch first, then "could not be unzipped" (review round 1). */
-export async function scanLayer(digest: string, chunks: AsyncIterable<Uint8Array>, ns: Needle[]): Promise<LayerVerdict & { sha256: string; unzipFailed: boolean }> {
+export async function scanLayer(digest: string, chunks: AsyncIterable<Uint8Array>, ns: Needle[]): Promise<LayerVerdict & { sha256: string; unzipFailed: boolean; gzip: boolean; zstd: boolean }> {
   const hash = createHash("sha256"), scan = new Scanner(ns);
   let size = 0, head = Buffer.alloc(0), mode: "unknown" | "plain" | "gzip" = "unknown", gz: ReturnType<typeof createGunzip> | undefined, broken = false;
   const feed = async (c: Buffer) => {
@@ -101,8 +110,9 @@ export async function scanLayer(digest: string, chunks: AsyncIterable<Uint8Array
     if (broken || !gz) return;
     try { if (!gz.write(c)) await once(gz, "drain"); } catch { broken = true; } // once() rejects on the stream's error
   };
+  let zstd = false; // zstd's frame magic (28 B5 2F FD) at the start: compressed bytes this check cannot read, whatever the type says
   const start = () => {
-    mode = head[0] === 0x1f && head[1] === 0x8b ? "gzip" : "plain";
+    mode = head[0] === 0x1f && head[1] === 0x8b ? "gzip" : "plain"; zstd = head[0] === 0x28 && head[1] === 0xb5 && head[2] === 0x2f && head[3] === 0xfd;
     if (mode === "gzip") { gz = createGunzip(); gz.on("data", (d: Buffer) => scan.push(d)); gz.on("error", () => { broken = true; }); } // listened from the start: never an uncaught error
     const c = head; head = Buffer.alloc(0); return c;
   };
@@ -110,11 +120,11 @@ export async function scanLayer(digest: string, chunks: AsyncIterable<Uint8Array
     if (!chunk.byteLength) continue;
     hash.update(chunk); size += chunk.byteLength;
     const c = Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
-    if (mode === "unknown") { head = Buffer.concat([head, c]); if (head.length < 2) continue; await feed(start()); } else await feed(c);
+    if (mode === "unknown") { head = Buffer.concat([head, c]); if (head.length < 4) continue; await feed(start()); } else await feed(c); // 4 bytes: gzip's and zstd's magic
   }
   if (mode === "unknown" && head.length) await feed(start()); // a one-byte layer
   if (gz && !broken) { gz.end(); try { await finished(gz); } catch { broken = true; } }
-  return { digest, size, hits: scan.hits, sha256: `sha256:${hash.digest("hex")}`, unzipFailed: broken };
+  return { digest, size, hits: scan.hits, sha256: `sha256:${hash.digest("hex")}`, unzipFailed: broken, gzip: mode === "gzip", zstd: zstd };
 }
 /** The log group page by page: per stream, a scanner over its events joined (a value split across two events or two pages
  *  of one stream is found); the events themselves are dropped once scanned. */

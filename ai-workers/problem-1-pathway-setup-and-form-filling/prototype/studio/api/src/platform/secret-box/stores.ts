@@ -4,7 +4,8 @@
 //    PF-19mc's mailbox tokens, FO-3v's Zoom tokens) adds one line here and a migration CHECK admitting only
 //    `sb1.v<n>.` or `fake1.v<n>.` values; registryFindings and sealedCheckFindings fail otherwise (tests/check_pf8s_sealed_stores.ts).
 //  * sealedStoreReport: per store, counts by format only (sb1 by key version, fake1, other, empty); a row id only for an
-//    "other" row. Run on AWS by tools/sealed-store-report.ts (PF-8s part 2's S7); sealedStoreVerdict judges it.
+//    "other" row; across firms through the narrow count function COUNT_FN, never xr_staff_bypass. Run on AWS by
+//    tools/sealed-store-report.ts (PF-8s part 2's S7); sealedStoreVerdict judges it.
 //  * secretSources: every secret-shaped setting the app's code reads, with where it comes from in the cloud.
 //  * environTripwire: deploy/RUNBOOK-secrets.md §1's known limit (a child process can read the parent's starting
 //    environment from /proc/<pid>/environ) stays closed while no child-process file reader is in the image.
@@ -156,31 +157,37 @@ export type StoreCount = { store: string; rows: number; sb1: Record<string, numb
 const ident = (s: string) => { if (!/^[a-z_][a-z0-9_]*$/.test(s)) throw new Error(`not a plain identifier: ${s}`); return `"${s}"`; };
 const SB1 = String.raw`^sb1\.v([1-9][0-9]{0,5})\.`, FAKE1 = String.raw`^fake1\.v[1-9][0-9]{0,5}\.`;
 
-/** Counts by format, per store; never a value. Reads every firm's rows: as a superuser or BYPASSRLS role, as the table's
- *  owner without FORCE, or by SET LOCAL ROLE xr_staff_bypass where the reader may; otherwise the store says it is blind
- *  (forced row-level security would show it none of the rows), never a silent zero. */
+/** The narrow count function (migration 20261205120000_shared__pf8s_sealed_store_counts): owned by xr_wall_reader, so
+ *  it sees every firm's rows; EXECUTE for the migration role only. */
+export const COUNT_FN = "platform_sealed_store_counts";
+/** Counts by format, per store; never a value. Reads every firm's rows through COUNT_FN where this reader may run it (the
+ *  database's owner on Amazon RDS: neither superuser nor BYPASSRLS, and under FORCE row-level security); else directly as a
+ *  superuser, a BYPASSRLS role, or the table's owner without FORCE. Never by becoming xr_staff_bypass (PF-8s part 3, the
+ *  5 Dec CloudShell run's S7, Lead 28). Otherwise the store says it is blind, never a silent zero. */
 export async function sealedStoreReport(db: Reader, stores: readonly SealedStore[] = STORES): Promise<{ report: "sealed-store"; stores: StoreCount[] }> {
   await db.query("begin transaction read only");
   try {
     const [me] = (await db.query(`select r.rolsuper or r.rolbypassrls as all_rows,
-      case when exists (select 1 from pg_roles where rolname = 'xr_staff_bypass') then pg_has_role(current_user, 'xr_staff_bypass', 'SET') else false end as can_bypass
+      coalesce(has_function_privilege(current_user, to_regprocedure('public.${COUNT_FN}(text)'), 'EXECUTE'), false) as can_count
       from pg_roles r where r.rolname = current_user`)).rows;
-    let allRows = Boolean(me?.all_rows);
-    if (!allRows && me?.can_bypass) { await db.query("set local role xr_staff_bypass"); allRows = true; }
-    const out: StoreCount[] = [];
+    const allRows = Boolean(me?.all_rows), canCount = Boolean(me?.can_count), out: StoreCount[] = [];
     for (const s of stores) {
       const t = ident(s.table), c = ident(s.column), id = ident(s.id), name = `${s.table}.${s.column}`;
       const [rel] = (await db.query(`select c.relrowsecurity as rls, c.relforcerowsecurity as force, pg_get_userbyid(c.relowner) = current_user as owner
         from pg_class c where c.oid = to_regclass('public.${s.table}')`)).rows;
       if (!rel) { out.push({ store: name, blind: "the table does not exist in this database" }); continue; }
-      if (rel.rls && !allRows && (rel.force || !rel.owner)) { out.push({ store: name, blind: "row-level security hides other firms' rows from this reader, and it may not become xr_staff_bypass" }); continue; }
+      const r: StoreCount = { store: name, rows: 0, sb1: {}, fake1: 0, other: 0, empty: 0, otherRows: [] };
+      const add = (k: string, n: number) => { r.rows += n; if (k.startsWith("sb1:")) r.sb1[k.slice(4)] = n; else r[k as "fake1" | "other" | "empty"] = n; };
+      if (canCount) { // the store name is a registry literal, checked as plain identifiers above
+        for (const x of (await db.query(`select kind, n, other_ids from public.${COUNT_FN}('${s.table}.${s.column}')`)).rows as { kind: string; n: number; other_ids: string[] | null }[]) {
+          add(x.kind, x.n); if (x.kind === "other") r.otherRows = (x.other_ids ?? []).map(String);
+        }
+        out.push(r); continue;
+      }
+      if (rel.rls && !allRows && (rel.force || !rel.owner)) { out.push({ store: name, blind: `row-level security hides other firms' rows from this reader, and it may not run ${COUNT_FN}` }); continue; }
       const rows = (await db.query(`select case when ${c} is null or ${c} = '' then 'empty' when ${c} ~ '${SB1}' then 'sb1:' || substring(${c} from '${SB1}')
         when ${c} ~ '${FAKE1}' then 'fake1' else 'other' end as k, count(*)::int as n from ${t} group by 1`)).rows;
-      const r: StoreCount = { store: name, rows: 0, sb1: {}, fake1: 0, other: 0, empty: 0, otherRows: [] };
-      for (const { k, n } of rows as { k: string; n: number }[]) {
-        r.rows += n;
-        if (k.startsWith("sb1:")) r.sb1[k.slice(4)] = n; else r[k as "fake1" | "other" | "empty"] = n;
-      }
+      for (const { k, n } of rows as { k: string; n: number }[]) add(k, n);
       if (r.other) r.otherRows = (await db.query(`select ${id}::text as id from ${t} where not (${c} is null or ${c} = '' or ${c} ~ '${SB1}' or ${c} ~ '${FAKE1}') order by 1 limit 20`)).rows.map((x) => String(x.id));
       out.push(r);
     }
