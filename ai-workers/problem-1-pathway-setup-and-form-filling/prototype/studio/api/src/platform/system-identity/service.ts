@@ -83,7 +83,7 @@ export class SystemIdentity implements OnModuleInit {
     if (staff.sessionsEndedAt && id.authTime * 1000 <= staff.sessionsEndedAt.getTime()) return refuse("SESSION_REVOKED", "This session was ended. Sign in again.");
     const roles = staff.grants.map((g) => g.roleCode).filter((r) => Object.hasOwn(SYSTEM_ROLES, r)).sort();
     const keys = roles.length ? (await this.db.platSystemRolePermission.findMany({ where: { roleCode: { in: roles } }, select: { permissionKey: true } })).map((k) => k.permissionKey).filter((k) => SYSTEM_KEY.test(k)) : [];
-    return { staffId: staff.id, name: staff.displayName, email: staff.email, roles, keys: [...new Set(keys)].sort(), authTime: id.authTime, via: id.via };
+    return { staffId: staff.id, name: staff.displayName, email: staff.email, roles, keys: [...new Set(keys)].sort(), authTime: id.authTime, via: id.via, ...(id.sessionId ? { sessionId: id.sessionId } : {}) };
   }
 
   /** The local stand-in's sign-in door (never in the test environment or production: the loader refuses the stand-in there). */
@@ -103,7 +103,9 @@ export class SystemIdentity implements OnModuleInit {
     // The new session starts after the moment the person's sessions were last ended.
     const authTimeMs = Math.max(this.clock.now(), (staff.sessionsEndedAt?.getTime() ?? 0) + 1);
     await this.audit({ staff: { staffId: staff.id, name: staff.displayName }, method: "POST", route: "/api/system/session/local", target: {}, outcome: "ALLOWED", code: null, reason: null, device: call.device });
-    return { token: this.port.issue(staff.id, { authTimeMs, secondStep: true }), tokenType: "Bearer", expiresIn: SYSTEM_LOCAL_TTL_SECONDS, staffId: staff.id };
+    // PF-116: each sign-in is one session row (started, last active); the token carries its id.
+    const session = await this.db.platSystemSession.create({ data: { staffId: staff.id, startedAt: new Date(authTimeMs), lastActiveAt: new Date(authTimeMs) }, select: { id: true } });
+    return { token: this.port.issue(staff.id, { authTimeMs, secondStep: true, sessionId: session.id }), tokenType: "Bearer", expiresIn: SYSTEM_LOCAL_TTL_SECONDS, staffId: staff.id };
   }
 
   /** Who am I: the person, their roles (code and display name) and the system/* keys they sum to. Never a firm. */
