@@ -157,7 +157,7 @@ export type StoreCount = { store: string; rows: number; sb1: Record<string, numb
 const ident = (s: string) => { if (!/^[a-z_][a-z0-9_]*$/.test(s)) throw new Error(`not a plain identifier: ${s}`); return `"${s}"`; };
 const SB1 = String.raw`^sb1\.v([1-9][0-9]{0,5})\.`, FAKE1 = String.raw`^fake1\.v[1-9][0-9]{0,5}\.`;
 
-/** The narrow count function (migration 20261205120000_platform-messages__pf8s_sealed_store_counts): owned by xr_wall_reader, so
+/** The narrow count function (migration 20261205120000_shared__pf8s_sealed_store_counts): owned by xr_wall_reader, so
  *  it sees every firm's rows; EXECUTE for the migration role only. */
 export const COUNT_FN = "platform_sealed_store_counts";
 /** Counts by format, per store; never a value. Reads every firm's rows through COUNT_FN where this reader may run it (the
