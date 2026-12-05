@@ -15,14 +15,17 @@ const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++
 let printed = "";   // everything this process prints, scanned for the made-up keys
 for (const s of [process.stdout, process.stderr]) { const w = s.write.bind(s); s.write = ((chunk: unknown, ...a: unknown[]) => { printed += String(chunk); return (w as (...x: unknown[]) => boolean)(chunk, ...a); }) as typeof s.write; }
 
-const { LocalIdentityAdmin, CognitoIdentityAdmin } = await import("../api/src/platform/identity/session/provider.ts");
+const { LocalIdentityAdmin, CognitoIdentityAdmin, SET_PASSWORD_CODE_MS } = await import("../api/src/platform/identity/session/provider.ts");
+const { Secret } = await import("../api/src/platform/config/secret.ts");
+const { aesGcmSecretBox } = await import("../api/src/platform/secret-box/aes-gcm.ts");
+const box = aesGcmSecretBox({ current: 1, keys: new Map([[1, new Secret("pf4bc test ring", randomBytes(32).toString("base64"))]]) });
 // Made by this run, never real: the SDK signs with them and the fake never checks a signature.
 const KEY_ID = `AKIAPF4BC${randomBytes(8).toString("hex").toUpperCase().slice(0, 11)}`, SECRET = `pf4bc-secret-${randomBytes(24).toString("base64url")}`;   // CodeQL: crypto random
 const POOL = "ca-central-1_Pf4bcPool", config = { userPoolId: POOL, clientId: "pf4bc-client", mfaRequired: true };
 const makeCognito = () => {
   let t = Date.parse("2026-11-23T06:00:00Z");
   const fake = fakeCognito(POOL);
-  const admin = new CognitoIdentityAdmin(config, { now: () => t, requestHandler: fake.requestHandler as never, credentials: { accessKeyId: KEY_ID, secretAccessKey: SECRET } });
+  const admin = new CognitoIdentityAdmin(config, { now: () => t, requestHandler: fake.requestHandler as never, credentials: { accessKeyId: KEY_ID, secretAccessKey: SECRET }, box });   // PF-4bs part 4: sealed hand-off codes
   return { admin, fake, advance: (ms: number) => { t += ms; } };
 };
 const problemOf = async (f: () => Promise<unknown>) => { try { await f(); return null; } catch (e: any) { return { status: e?.getStatus?.() as number, body: e?.getResponse?.() as Record<string, any>, text: JSON.stringify(e?.getResponse?.() ?? String(e)) }; } };
@@ -31,12 +34,12 @@ const problemOf = async (f: () => Promise<unknown>) => { try { await f(); return
 await runContract(identityAdminPortContract, "LocalIdentityAdmin", (): IdentityAdminHarness => {
   let t = Date.parse("2026-11-23T06:00:00Z");
   const admin = new LocalIdentityAdmin(() => t);
-  return { admin, advance: (ms) => { t += ms; }, enrol: (u) => admin.enrolled(u.staffId), signOuts: (u) => admin.signedOut.filter((s) => s === u.staffId).length };
+  return { admin, advance: (ms) => { t += ms; }, codeLife: 5 * 60_000, enrol: (u) => admin.enrolled(u.staffId), signOuts: (u) => admin.signedOut.filter((s) => s === u.staffId).length };
 }, ok);
 const contractFakes: ReturnType<typeof fakeCognito>[] = [];
 await runContract(identityAdminPortContract, "CognitoIdentityAdmin", (): IdentityAdminHarness => {
   const c = makeCognito(); contractFakes.push(c.fake);
-  return { admin: c.admin, advance: c.advance, enrol: (u) => c.fake.enrol(u.email), signOuts: (u) => c.fake.users.get(u.email.toLowerCase())?.signOuts ?? 0 };
+  return { admin: c.admin, advance: c.advance, codeLife: SET_PASSWORD_CODE_MS, enrol: (u) => c.fake.enrol(u.email), signOuts: (u) => c.fake.users.get(u.email.toLowerCase())?.signOuts ?? 0 };
 }, ok);
 
 // ------------------------------------------------------------------------------ AdminCreateUser always SUPPRESS
