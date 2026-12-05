@@ -313,6 +313,8 @@ ok("PF-4s DW1 pass/fail (mixed-case path, the guard's match of its own): /API/Sy
     // PF-119 part 1's migration (20261205060600_shared__pf119_integrations): SA8-D15 "The Integrations status page is read-only
     // for the Owner, Admin and Support"; SA-07 v2.17 Appendix A "Integrations status page — view, read-only": Own, Adm, Sup.
     ["system/integration:view", "Integrations status page — view, read-only (SA8-D15)", [Own, Adm, Sup]],
+    // PF-118 part 1's migration (20261205060700_shared__pf118_demo_firm; SA-2-40): the Appendix A row that edits a firm record.
+    ["system/firm:edit", "Create firms · sign-up links · edit contact, address, billing email, web address (marks a firm Demo, SA-2-40)", [Own, Adm]],
   ];
   const seeded = new Map(sql(`select permission_key || '=' || string_agg(role_code, ',' order by role_code) from plat_system_role_permission group by permission_key`).split("\n").map((l) => l.split("=") as [string, string]));
   const wrong = APPENDIX_A.filter(([key, , r]) => seeded.get(key) !== [...r].sort().join(","));
