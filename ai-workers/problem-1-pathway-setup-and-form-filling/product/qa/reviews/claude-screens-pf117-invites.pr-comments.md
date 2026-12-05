@@ -34,3 +34,9 @@ Round-3 answers (Lead allows round 3, Lead 18 on #4951; screens/PF-117/review-r3
 * Lead 18's answers taken as given, no code change: Q1 keep the Sample reading (a cancelled invite reads Setup incomplete) until the screens part; Q2 the local stand-in signs an invited person in by email alone until part 2; Q3 (I4) the reviewer's acceptance stands, an Owner adds the Sample domain on PF-115's route.
 
 Hand-over: state: PF-117 part 1 at b796a7da57; round 3 (the last allowed) said Changes on one test-only Important, now fixed with both mutations failing as they should; trigger and code unchanged since round 3. Next step: a fresh reviewer's whole-head review (REVIEW.md §6), posted as `Fresh reviewer: <verdict> b796a7da5780b2c58e6245fcad595f2ba456401b`, or the tech lead's ruling; on Approve, the label. Head: b796a7da5780b2c58e6245fcad595f2ba456401b.
+
+Fresh reviewer: Approve 1f62de7b9b7512a01e678a290521ce28c692cc7a
+Reviewer: Approve 1f62de7b9b7512a01e678a290521ce28c692cc7a
+Fresh whole-head review (REVIEW.md §6, Lead 22 on #4951; Opus, new context): 0 Important, 2 Nit, 1 Pre-existing (screens/PF-117/review-fresh.md). check_pf117_invites 38/0, check_pf4s_system_signin 104/104, check_aud3_access 67/0; a live walk on an isolated copy (:4447) as the Sample Platform Owner passed. Journey about 9/10. This commit adds only review-fresh.md and these lines (records).
+* N1 (reactivation's mail tested only with the fake), N2 (pf4s writes 'seed:' then 'staff:'): left, reason: both low risk, test-only; reactivation's real mail worked in the live walk.
+Question for the tech lead (pre-existing, on main too): an invite with no roles is accepted (staff.ts:31, no minimum of one; SA-7-5 says "one or more roles"). Recommendation: require one in part 3's Invite form and the route together.
