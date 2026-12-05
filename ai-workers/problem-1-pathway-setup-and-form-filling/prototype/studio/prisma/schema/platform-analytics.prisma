@@ -13,7 +13,7 @@ model PlatformAnalyticsSnapshot {
   asOf    DateTime @map("as_of") @db.Timestamptz
 
   @@id([day, metric])
-  @@map("platform_analytics_snapshot")
+  @@map("plat_system_analytics_snapshot")
 }
 
 /// One night's run (SA-9-21, BR-13): when it ran, how many tries, and its outcome; a failed night keeps its redacted
@@ -29,7 +29,7 @@ model PlatformAnalyticsRun {
   error      String?
 
   @@index([startedAt])
-  @@map("platform_analytics_run")
+  @@map("plat_system_analytics_run")
 }
 
 /// A firm used a plan-gated feature on a day (SA-9-9a): firm, feature, day only; never what was done inside it. At most

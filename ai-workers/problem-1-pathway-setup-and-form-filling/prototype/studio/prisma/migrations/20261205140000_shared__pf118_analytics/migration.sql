@@ -3,10 +3,10 @@
 -- Internal (Sample) plan. Additive: three new tables, their rules, and one new row in platform_plan. No existing table,
 -- column, function or row changes.
 --
--- platform_analytics_snapshot: one row per number per day (SA-9-21), written once by the nightly job, never changed or
+-- plat_system_analytics_snapshot: one row per number per day (SA-9-21), written once by the nightly job, never changed or
 --   removed (the app's roles may not); counts only, no personal-data column, no money amount (SA-9-21, SA-9-25). Global:
 --   no firm_id, closed to every session that acts for a firm (plat_system_no_firm, as PF-119's table).
--- platform_analytics_run: one row per night's run (attempts, outcome, redacted error words; SA-9-21's retries, SA-9-13's
+-- plat_system_analytics_run: one row per night's run (attempts, outcome, redacted error words; SA-9-21's retries, SA-9-13's
 --   status line). Global, as the snapshot.
 -- platform_feature_usage: firm, feature, day (SA-9-9a; at most one row per firm, feature and day; never what was done in
 --   the feature). Behind PF-12's wall: a firm's session writes and reads only its own rows; nobody changes or removes one.
@@ -18,18 +18,18 @@
 --
 -- Rollback: rollback.sql beside this file (one transaction, after the code using it is rolled back).
 
-CREATE TABLE "platform_analytics_snapshot" (
+CREATE TABLE "plat_system_analytics_snapshot" (
     "day" DATE NOT NULL,
     "metric" TEXT NOT NULL,
     "value" INTEGER NOT NULL,
     "as_of" TIMESTAMPTZ NOT NULL,
 
-    CONSTRAINT "platform_analytics_snapshot_pkey" PRIMARY KEY ("day", "metric")
+    CONSTRAINT "plat_system_analytics_snapshot_pkey" PRIMARY KEY ("day", "metric")
 );
-ALTER TABLE "platform_analytics_snapshot" ADD CONSTRAINT "platform_analytics_snapshot_counts" CHECK (
+ALTER TABLE "plat_system_analytics_snapshot" ADD CONSTRAINT "plat_system_analytics_snapshot_counts" CHECK (
   "value" >= 0 AND "metric" ~ '^(firms\.(trial|active|payment_hold|security_lock|new|cancelled)|trials\.(ended|converted)|users\.monthly_active|module\.(assessments_run|prospects_created|cases_opened|documents_uploaded|automatic_messages_sent)|usage\.[a-z][a-z0-9_]{1,39})$');
 
-CREATE TABLE "platform_analytics_run" (
+CREATE TABLE "plat_system_analytics_run" (
     "id" UUID NOT NULL,
     "day" DATE NOT NULL,
     "started_at" TIMESTAMPTZ NOT NULL,
@@ -38,10 +38,10 @@ CREATE TABLE "platform_analytics_run" (
     "ok" BOOLEAN NOT NULL DEFAULT false,
     "error" TEXT,
 
-    CONSTRAINT "platform_analytics_run_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "plat_system_analytics_run_pkey" PRIMARY KEY ("id")
 );
-CREATE INDEX "platform_analytics_run_started_at_idx" ON "platform_analytics_run"("started_at");
-ALTER TABLE "platform_analytics_run" ADD CONSTRAINT "platform_analytics_run_facts" CHECK (
+CREATE INDEX "plat_system_analytics_run_started_at_idx" ON "plat_system_analytics_run"("started_at");
+ALTER TABLE "plat_system_analytics_run" ADD CONSTRAINT "plat_system_analytics_run_facts" CHECK (
   "attempts" BETWEEN 0 AND 3 AND ("error" IS NULL OR char_length("error") <= 500) AND NOT ("ok" AND "error" IS NOT NULL));
 
 CREATE TABLE "platform_feature_usage" (
@@ -55,12 +55,12 @@ CREATE INDEX "platform_feature_usage_day_feature_idx" ON "platform_feature_usage
 ALTER TABLE "platform_feature_usage" ADD CONSTRAINT "platform_feature_usage_feature" CHECK ("feature" ~ '^[a-z][a-z0-9_]{1,39}$');
 
 -- The two global tables: closed to a firm's session; the snapshot is insert-only, the run table never loses a row.
-ALTER TABLE "platform_analytics_snapshot" ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
-CREATE POLICY "plat_system_no_firm" ON "platform_analytics_snapshot" USING (platform_session_firm() IS NULL) WITH CHECK (platform_session_firm() IS NULL);
-REVOKE UPDATE, DELETE, TRUNCATE ON "platform_analytics_snapshot" FROM xr_data;
-ALTER TABLE "platform_analytics_run" ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
-CREATE POLICY "plat_system_no_firm" ON "platform_analytics_run" USING (platform_session_firm() IS NULL) WITH CHECK (platform_session_firm() IS NULL);
-REVOKE DELETE, TRUNCATE ON "platform_analytics_run" FROM xr_data;
+ALTER TABLE "plat_system_analytics_snapshot" ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
+CREATE POLICY "plat_system_no_firm" ON "plat_system_analytics_snapshot" USING (platform_session_firm() IS NULL) WITH CHECK (platform_session_firm() IS NULL);
+REVOKE UPDATE, DELETE, TRUNCATE ON "plat_system_analytics_snapshot" FROM xr_data;
+ALTER TABLE "plat_system_analytics_run" ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
+CREATE POLICY "plat_system_no_firm" ON "plat_system_analytics_run" USING (platform_session_firm() IS NULL) WITH CHECK (platform_session_firm() IS NULL);
+REVOKE DELETE, TRUNCATE ON "plat_system_analytics_run" FROM xr_data;
 
 -- PF-12's wall on the usage events: forced, the firm's own rows only, the firm first; insert-only.
 ALTER TABLE "platform_feature_usage" ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;

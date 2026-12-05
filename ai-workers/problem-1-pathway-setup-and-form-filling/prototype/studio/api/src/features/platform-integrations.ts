@@ -8,6 +8,7 @@ import { PlatformJobs } from "../platform/jobs/platform-jobs.ts";
 import { integrationChecks, realProbes } from "../platform/integrations/adapters.ts";
 import { INTEGRATION_CHECKS, INTEGRATIONS_CRON, INTEGRATIONS_QUEUE, Integrations, type IntegrationCheck } from "../platform/integrations/checks.ts";
 import { IntegrationsController } from "../platform/integrations/routes.ts";
+import { NightlyNumbers } from "../platform/analytics/nightly.ts";
 import { signingPort } from "../front-office/signing/handlers.ts";
 import { existsSync } from "node:fs";
 import { KEY_FILE } from "../../../../p2/policy.ts";
@@ -42,7 +43,7 @@ export const INTEGRATIONS_JOB = Symbol("Integrations.job");
 export default {
   controllers: [IntegrationsController],
   providers: [
-    { provide: INTEGRATION_CHECKS, useFactory: (db: Db, jobs: PlatformJobs): IntegrationCheck[] => {
+    { provide: INTEGRATION_CHECKS, useFactory: (db: Db, jobs: PlatformJobs, nightly: NightlyNumbers): IntegrationCheck[] => {
       const config = platformConfig(), aiLive = process.env.STUDIO_AI_LIVE === "approved";
       return integrationChecks({ notReady: notReadyOf(config, aiLive),
         config, env: process.env, emailProvider: config.environment !== "local" && config.ses.region ? "ses" : "local",
@@ -50,9 +51,9 @@ export default {
         lastAiCall: () => db.draftingJob.findFirst({ where: { mode: "LIVE", finishedAt: { not: null } }, orderBy: { finishedAt: "desc" }, select: { status: true, message: true, finishedAt: true } }),
         jobsReady: async () => { const r = await jobs.ready(); return r.ok ? { ...r, ...(await jobs.counts()) } : r; }, signingProvider: () => signingPort().provider, probes: realProbes(),
         // PF-118 part 2 (SA-9-13): the nightly Business numbers' last finished run (the run table only).
-        businessNumbers: async () => { const r = await db.platformAnalyticsRun.findFirst({ where: { finishedAt: { not: null } }, orderBy: { startedAt: "desc" }, select: { startedAt: true, ok: true, error: true } }); return r ? { at: r.startedAt, ok: r.ok, error: r.error } : null; },
+        businessNumbers: () => nightly.lastRun(),
       });
-    }, inject: [Db, PlatformJobs] },
+    }, inject: [Db, PlatformJobs, NightlyNumbers] },
     { provide: Integrations, useFactory: (db: Db, clock: PlatformClock, checks: IntegrationCheck[]) => new Integrations({ db, checks, now: () => new Date(clock.now()) }), inject: [Db, PlatformClock, INTEGRATION_CHECKS] },
     { provide: INTEGRATIONS_JOB, useFactory: async (integrations: Integrations, jobs: PlatformJobs) => {
       await jobs.handle(INTEGRATIONS_QUEUE, async () => { await integrations.runAll(); });
