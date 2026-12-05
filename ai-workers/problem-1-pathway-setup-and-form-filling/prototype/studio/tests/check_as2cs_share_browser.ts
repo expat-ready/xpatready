@@ -14,7 +14,7 @@
 //      preview → 403 | the Owner's file route → the PDF.
 // Then keyboard only (open, Mark reviewed, Share, focus back), axe-core (WCAG 2.2 AA) on every state, no sideways scroll
 // at 375, 1024 and 1440 with the dialog open. Values are never written here: each comes from the stream's file. US$0.
-//   zsh studio/tools/isolated.sh screens_as2cs 4563 start PLATFORM_IDENTITY=local && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_as2cs_share_browser.ts 4563 xr_studio_screens_as2cs
+//   zsh studio/tools/isolated.sh screens_as2cs 4563 start PLATFORM_IDENTITY=local && tsx studio/tests/check_as2cs_share_browser.ts 4563 xr_studio_screens_as2cs
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
