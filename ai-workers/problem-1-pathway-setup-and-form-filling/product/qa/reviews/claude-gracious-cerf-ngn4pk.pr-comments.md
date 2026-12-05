@@ -33,3 +33,9 @@ qa re-score R1.121: **Works**.
 * QA-848 is closed by the founder's decision (#5154).
 * Still open: QA-869 and QA-870, both Minor (were QA-852 and QA-853 here).
 * For the Lead: if you want the run on main's head itself, dispatch `walks.yml` with `journeys=j_121` on main. A lane cannot dispatch it (P-911).
+
+## Line 6 (post as is): re-score (2)
+qa re-score R1.121 on main 46024cb2f: **Works** (unchanged), with Escalation's effect held for AG-11 (P-925).
+* j_121 passed 12/12 twice on main 46024cb2f's code (an isolated copy). Main changed 25 code files since #5148's merge, none of them PF-121's.
+* GitHub: walks 47509957062 (12/12, da038ba40). This PR's merge walks j_121 on main's head (LR-055).
+* A lane cannot dispatch `walks.yml` (P-911): if you want the head run before the merge, run `/run walks j_121` or dispatch it by hand.

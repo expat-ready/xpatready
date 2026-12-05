@@ -14,6 +14,17 @@ A second qa round, run in parallel with the one in `2026-12-05-capability-R1.121
 * **Clauses: 3 of 3 confirmed.** Clause 2 is judged on At-risk marks alone: the founder's decision, 5 Dec ~13:3x IST ("Yes, split it (Recommended)"; records PR #5154, P-923 to P-927), moves Escalation's effect to AG-11's row.
 * **Bugs:** QA-848 (the Escalation ambiguity) is closed by that decision. QA-869 and QA-870 (Minor) stay open; they were QA-852 and QA-853 on #5140, renumbered because main's QA-852 and QA-853 are R1.55's.
 
+## Re-score (2), 5 Dec ~11:2x UTC: **Works** (unchanged), Escalation's effect held for AG-11 (P-925)
+* **Why re-run:** main moved to **46024cb2f**, with code changes since da038ba40 (25 files under `prototype`):
+  * FO-3s1's calendar schema and migration;
+  * the client-money pay page and invoice reads;
+  * the shared `workspace.tsx` and `platform.prisma`.
+
+  None of PF-121's own files changed.
+* **Result:** j_121 on main 46024cb2f's code (an isolated copy, live AI off): **12/12 twice**, exit 0 both times. Logs: `2026-12-05-capability-R1.121-qa-depth/j121_46024cb2f_run1.txt`, `j121_46024cb2f_run2.txt`.
+* **GitHub run on main's head:** a lane cannot dispatch `walks.yml` (the P-911 hook refused it). When this qa PR merges, its push walk runs j_121 on main as it then stands: its title names R1.121 (LR-055), and walk-report posts the result on the PR. If that walk is red, the row goes to `REGRESSION-HELD.md` and is re-scored.
+* **Escalation:** its effect is AG-11's (P-925). R1.121's clause 2 is judged on At-risk marks.
+
 ## The depth round (main 1921de594), as first written
 
 Run: cloud qa lane, started by the desk for Lead 26. Main **1921de594** (tested); main's head **e9c9fd641** at record time changes no PF-121 file (`git diff --stat` over `case-deadlines/`, `features/case-at-risk.ts`, `web/src/runtime`, `web/src/modules/platform`, `platform/settings.ts`: empty). Live AI off, US$0. Isolated copy `qa121` on :4471 (fresh database each start, stopped in the same command). The shared demo :4400 does not run in this cloud copy: its read-only walk (QA-13) was not done.
