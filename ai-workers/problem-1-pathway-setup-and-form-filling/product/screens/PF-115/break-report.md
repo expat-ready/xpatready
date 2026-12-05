@@ -1,0 +1,74 @@
+# PF-115 part 2 break report: our console's Security settings (R1.115, the platform settings registry's screen)
+
+Commit `fc7f67129fa5f77f056b4aba94a13823ecec3518` (branch `claude/screens-pf115-security`). Breaker in a fresh context, 5 Dec. Isolated copy `pf115br` on :4480 (`AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local`), stopped after the run. US$0. Staff seeded as `tests/check_pf115_registry_browser.ts` seeds them: 5 Platform Owners, 1 Support member, 1 staff member with no role, plus a firm token (`sample-firm`). Playwright scripts and screenshots stayed in the session's scratchpad. Nothing was committed.
+Scope: concept-part2.md §1-§8 (§8 wins where it differs).
+
+**Verdict: Changes needed.** 0 Blockers, 1 Major, 5 Minors, 6 Nits.
+
+## Major
+
+**M1. A save after "Changed by someone else" silently wipes the other person's change (lost update). SR-3 is not met: "their list beside the one typed" and "Load their version" are missing.**
+* Steps: the Owner opens the page (version 2, `expatready.com, c2.example.com`) and adds `mine.example.com`. A second Owner saves version 3 through the API, adding `theirs.example.com`. The first Owner types a reason and presses Save.
+* Expected (SR-3, STANDARDS §3 optimistic concurrency): the stale words, the other person's list beside the typed one, and "Load their version". A second Save should not drop their domain unless the person chose that.
+* Actual: the stale words appear: "...Their version is shown now; what you typed is kept." The form still shows only `expatready.com, c2.example.com, mine.example.com`. Nothing marks `theirs.example.com` as missing, because "New" is worked out against the new current list, so `mine` is marked and the dropped one is not. There is no "Load their version" button (count 0). Pressing Save again returns 200 "Saved as version 4." with value `["expatready.com","c2.example.com","mine.example.com"]`, so `theirs.example.com` is gone without a word. Their version appears only in the Versions list further down. Screenshot `a1-stale.png` (scratchpad).
+* Cause: `security-page.tsx:104-107`. On STALE the page re-reads the settings, so `s.version` moves on and the next PUT sends the new `expectedVersion` with a `pending` list built on the old version. The copy at `security-settings-contract.ts:302` claims "Their version is shown now" while the form shows the old base.
+* Fix: on STALE, keep the change as a diff (added and removed against the version read) and either rebase it onto the new current list, showing the result with their additions marked, or show both lists and offer "Load their version" / "Keep mine on top of theirs". Until the person chooses, keep the old `expectedVersion` (or block Save). Add a browser check: after a stale answer, a second Save keeps the other person's domain or asks first.
+
+## Minor
+
+* **m1. A revert in the domains section silently discards unsaved domains.** Steps: add `pending.example.com` (marked "Not saved yet"), then "Revert to this version" on version 1 with a reason. Actual: the revert saves, `pending.example.com` vanishes, and the reason field keeps "my pending reason". `security-page.tsx:147` (`onChanged` calls `setPending(null)`). Fix: keep the pending edits rebased as in M1, or warn in the revert dialog that the unsaved list will be dropped.
+* **m2. Focus is lost when "Confirm it's you" is cancelled.** A save refused with a real 401 STEP_UP_REQUIRED (a sign-in 5 min 10 s old, not stubbed) opens the dialog. Cancel closes it with `document.activeElement` = `<body>` (WCAG 2.4.3). `confirm-its-you.tsx:243` passes no `returnFocus`. Fix: return focus to the element that sent the change (Save, or the Revert dialog's Revert).
+* **m3. After a revert, focus goes to the status line, not the new version's heading (SR-5).** A keyboard revert on Auto-logout ends with focus on `<p role="status" data-done>`. `security-versions.tsx:456` calls `said()`, and `said` focuses the status (`security-page.tsx:175`). §8 m5 moves focus to the status line only after Save, so SR-5 still applies to revert. Fix: focus `[data-version="n"]` (give it `tabIndex=-1`), or record the change in the concept.
+* **m4. Removing one entry of a duplicated stored value removes both.** A stored invalid value `["Bad.Example","dup.example.com","dup.example.com"]` (a version row written straight in the database) shows SR-7's warning to the Owner and to Support, as it should. "Remove dup.example.com" on the first row leaves only `["Bad.Example"]`. `security-page.tsx:84` filters by value, and `:123` uses `key={d}`, a duplicate React key. Fix: remove by index and key rows by index.
+* **m5. The Node check named in §6 is missing.** No test imports `domainProblem` or `reasonProblem` to prove they agree with part 1's schema. Only the browser check uses the contract, and only for its copy. The step-up check stubs the 401 (`check_pf115_registry_browser.ts:217`), and nothing checks the "different staff account" refusal. Fix: add `tests/check_pf115_contract.ts` covering the cases below, and a step-up check that the refusal holds.
+
+## Nits
+
+* n1. The client refuses reasons the server accepts. 500 letters plus 3 trailing spaces, or 500 letters plus a zero-width space, gets "At most 500 characters." on the page, while the server answers 200 for the same reason (`guard.ts` `lineText` trims and strips invisible characters first). This contradicts §8 m2's "only what the server checks". Fix: apply the same trim and strip in `reasonProblem` (`security-settings-contract.ts:327`).
+* n2. "Not saved yet" shows after adding and then removing the same domain, when the list equals the current one. Save then returns "Nothing changed". Fix: set `changed` to `!sameValue(list, current)`.
+* n3. Auto-logout reads "1 h idle · 12 h · Enforced". §8 m4 says "60 min idle · 12 h · Enforced" (`spanWords`, `security-settings-contract.ts:340`).
+* n4. SR-4 asks for "UTC, your time beside it". Only UTC is shown (`momentWords`).
+* n5. At 375 px the version values beside "Revert to this version" break inside a word ("theirs.example.co / m") because of `overflow-wrap:anywhere` next to the button. Fix: put the button on its own line below 640 px.
+* n6. Step-up hygiene on the local stand-in. The replaced token still answers 200 after the swap. On the refused different-person path, a session is still minted for the other account and then thrown away (`session.ts` `systemStepUp`). Part 1 and the stand-in handle this, so this part needs no change; noted for PF-116 part 2.
+
+## What held
+
+* **Permissions (server, part 1):** Support's PUT and revert get 403 MISSING_PERMISSION. A staff member with no role gets 403 on GET, PUT and revert. No token gets 401. A garbage token gets 401 TOKEN_REFUSED. A firm token gets 403 FIRM_SESSION_REFUSED on GET and PUT. An Owner token on a firm path gets 403. An `x-actor` header without a token gets 401.
+* **Read-only view (SR-6):** Support sees 0 inputs, 0 buttons and no Revert, plus "Only a Platform Owner changes this." twice, with axe clean. The no-role member sees the frame's "Your roles do not include the permission this page needs."
+* **Concurrency on the server:** 5 parallel PUTs with the same `expectedVersion` give one 200 and four 409 STALE_VERSION. Double-clicking Save writes 1 version, and double-clicking Revert writes 1 version. Enter in the reason field submits once.
+* **Domain checks:** `Expatready.ca`, `a.ca.`, `bücher.ch`, `a b.com`, `-x.com`, `x.c`, `localhost`, Arabic digits, a zero-width space, `<script>.com` and a 254-character name are all refused in the server's words. A 253-character name and `xn--bcher-kva.ch` pass on both sides. Outer spaces are trimmed. The 51st domain gets "At most 50 domains." 50 domains save in 70 ms.
+* **Reasons:** spaces only and emoji only are refused, 501 characters is refused, and "a" plus 499 emoji is accepted (counted as characters). An Arabic and Japanese reason saves.
+* **Step-up (§8 M1), real with no stub:** the dialog opens with the person's own email read-only and no input. The page and the session are kept and the form is kept. Cancel writes nothing. "Sign in again" saves the same change under the same person (version +1) and swaps the token. Inside an open Revert dialog, the nested step-up keeps Tab inside the top dialog. Escape returns to the Revert dialog, and the revert then completes ("Saved as version 13, with version 11's value", revertOf 11). **Another account behind the same email** (the emails swapped in the database) is refused: "That is a different staff account. Nothing was sent." No version is written and the old token is kept. The `session.ts` change keeps the session only for code STEP_UP_REQUIRED. Other 401s (SESSION_REVOKED, TOKEN_REFUSED) still end it, and no other console page on main calls a step-up route today.
+* **Versions and revert (SR-4, SR-5, §8 M2):** a version equal to the current value has no Revert. "Reverted to version M" shows. Revert works on `staff.auto_logout`. Keyboard: Remove moves focus to the next Remove, and the dialog opens on its reason field.
+* **SR-7:** an invalid stored value is flagged to the Owner (with "save or revert") and to Support (without it). A 422 marks the bad row (`value.0`) and gives a summary.
+* **Layout and accessibility:** no horizontal overflow at 1440, 1024, 720 or 640 px (200 % zoom) or at 375 px. axe WCAG 2.2 A/AA finds 0 issues at 1440 and 1024 with 50 domains, in the Revert dialog, and on Support's page. Focus rings show on every control in the Tab order.
+
+## Round 2 (fee64aa88)
+
+Commit `fee64aa88294f460e1e377be5a0600b910d1fe42`. Fresh isolated copy `pf115br` on :4480 (`AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local`), stopped after. US$0. Staff seeded as in round 1. Step-up was walked for real (sign-ins 5 min 12 s old, no stub). Scripts and screenshots stayed in the scratchpad. Nothing was committed.
+
+**Verdict: Approve.** 0 Blockers, 0 Majors, 1 Minor (m2, part of it still open), 3 Nits.
+
+### Re-run of M1 (the lost update): fixed
+* Same steps as round 1. The first Save gets the stale words and a "Their version 2:" panel listing `expatready.com, theirs.example.com`, with `theirs.example.com` marked "not in your list: saving yours would remove it". "Load their version" is shown.
+* A second Save is refused again (409, still version 2, `theirs` kept). Then a third person saves version 3: the panel moves to "Their version 3" and marks both of their domains. Typing their domains in by hand is still refused, because `based` is kept until "Load their version". That matches the copy ("Load their version, then make your change again on top of it").
+* "Load their version" shows their list, clears the panel and the error, keeps the reason and puts focus on "Add a domain". Adding `mine` and saving then gives version 4 with all four domains. axe finds 0 issues with the panel open at 1024 and 640 px (200 %), with no sideways scroll. The button can be reached with Tab.
+
+### Round-1 items
+* **m1 (fixed).** With unsaved domains, the domains Revert dialog says "Your unsaved changes to the list above are dropped when you revert." A revert on Auto-logout shows no warning and keeps the unsaved domains ("Not saved yet" still shown). Both are right.
+* **m2 (still open in part): Minor.** Cancel (or Escape) on "Confirm it's you" puts focus back correctly in two cases: after Enter in the reason field (back to the reason field), and from inside the Revert dialog (back to its reason field). It fails when Save itself sends the change. Clicking Save, or pressing Enter on a focused Save, then Cancel or Escape, leaves `document.activeElement` = `<body>` (both seen twice, on two fresh runs). Cause: `security-page.tsx:51` sets `busy`, `Button` then sets `disabled` (`controls.tsx:37`), and Chromium moves focus off the disabled button to `<body>` before the 401 arrives. So `confirm-its-you.tsx:26` saves `<body>` as the place to return to, and `returnFocus` sends focus there. Fix: save the active element before the request starts, or fall back to the `[data-save]` button when the saved element is `<body>`. No check covers this path.
+* **m3 (fixed).** After a keyboard revert, focus lands on "Version N" (`data-version-heading`) with a visible ring, for both settings. The next Tab goes to the next Revert.
+* **m4 (fixed).** A stored `["dup.example.com","Bad.Example","dup.example.com"]` with its first row removed leaves `["Bad.Example","dup.example.com"]`.
+* **m5 (fixed).** `tests/check_pf115_security_contract.ts` passes 21/21 (run with `tsx --tsconfig studio/api/tsconfig.json`). The "different staff account" refusal stays a manual check, and the PR says so.
+* **Nits:** "Not saved yet" no longer shows after adding and removing the same domain (fixed). Auto-logout reads "60 min idle · 12 h · Enforced", and "90 min idle" for 90 (fixed). Local time shows beside UTC (fixed, see below). n1 is only half fixed, see r2-n1. n5 and n6 were declined with reasons; I accept both.
+
+### New code
+* **Local time (SR-4) held.** Asia/Kolkata shows "5 Dec, 02:33 UTC (your time 5 Dec, 08:03 GMT+5:30)". New York shows "your time 4 Dec, 21:33 GMT-5", and the day is right across midnight. Kiritimati shows "GMT+14". UTC shows no second time. Support sees it too.
+* **r2-n1 (Nit).** The client still refuses a reason of 500 letters plus a zero-width space that the server accepts. Only the trim was added (`reasonProblem`, `security-settings-contract.ts:83`), not the strip of invisible characters. Trailing spaces now pass.
+* **r2-n2 (Nit): the stale panel briefly shows the wrong version.** While the reload after the 409 is in flight (GET slowed to 2 s), the panel reads "Their version 9:" with the person's own starting list and marks nothing as removed. The correct version 10 appears once the reload lands (`security-page.tsx:99` renders from `s`, which is still the old version). Nothing is lost, because Save is refused throughout. Fix: hold the panel until the reload returns a version above `based`.
+* **r2-n3 (Nit): the revert focus retry can take focus back.** `said()` keeps looking for the new heading for up to 5 s (`security-page.tsx:143`). With the reload slowed to 2.5 s, I moved to the reason field and typed, and focus then jumped to the heading. Fix: stop looking once focus has moved off `<body>` or the status line.
+
+### What held (round 2)
+* Permissions are unchanged. Support: GET 200, PUT and revert 403. A staff member with no role gets 403 on GET and PUT. No token gets 401, a garbage token gets 401 TOKEN_REFUSED. Support's page has 0 inputs, 0 buttons and 0 Revert, and axe finds 0 issues (Asia/Kolkata).
+* A real step-up save ("Sign in again") gives "Saved as version 11." with focus on the status line. The nested step-up inside Revert, then Cancel, leaves the Revert dialog open with focus inside it.
+* No page errors in any run (the only console lines are the expected 409s).
