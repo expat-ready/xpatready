@@ -43,3 +43,22 @@ I ran it on a fresh isolated copy, `rv_csw3m` on :4498: `check_csw3_firm_scope.t
 * The PR body already names FO-7t part 1p (`trust/service`'s direct case read moving to `MoneyVisibilityPort.caseClientOf`) as later work.
 
 Reviewer: Approve daed81730d
+
+## Round 2: 92b378c4df (diff only, `git diff daed81730d..92b378c4df`, P-277)
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+Commits: 0dcfc9b170 (review r1 Nit 1), 92b378c4df (breaker Minors 1-3). Seven files: two code comments, one card fragment, one test line, the PR body, and the round 1 review and break report added to the branch.
+
+### Earlier findings
+* **Round 1 Nit 1 (wrong reason in a comment): fixed (symptom and cause are the same: the text).** `api/src/features/client-money-metrics.ts:3-5` now says that the reads run inside the door's requests (`POST /api/platform/reports/query` and its export), staff routes where the session's firm is set in `platform/firm-scope.ts`. That matches the code: `setRequestFirm` (PF-4's guard) and `FirmWallsInterceptor`'s `inRequest` set the firm. `ports/metrics.ts` is no longer named. The PR body's bullet for `reports/metrics` says the same and notes the correction.
+* **Breaker Minor 1 (stale code card): fixed.** `api/src/client-money/MODULE.rows/PF-R2cm.md:1` names only `moneyMetrics` in `reports/metrics.ts`, and says `MoneyReports` in `../features/client-money-metrics.ts` registers it. A grep confirms that `MoneyReports` is declared only there. The PR body's Card line was updated to match.
+* **Breaker Minor 2 (weak dashboard fail line): fixed.** `tests/check_csw3_firm_scope.ts:692-695` now needs `status === 200 && ok === "OK"` for all three reads, so an UNAVAILABLE or WITHHELD figure no longer passes. It adds the cross-firm person filter both ways: firm A narrowed to user-S and firm B narrowed to user-O must each give `cad === null` (the `billed` helper at `:687` gives null when there is no CAD figure). This is the breaker's attack 9 turned into a test line. The two parts that only repeated the pass line are dropped. The same-firm line (`mT.cad !== "1234.56"`) is kept as before. It is enough here because the invoice is the only 1234.56 figure on that day.
+* **Breaker Minor 3 (stale comment): fixed.** `api/src/client-money/reports/summary.ts:103` now says "on CS-W3's PROVEN list since part 4". Only the comment changed.
+
+### New in the diff
+Nothing changes runtime behaviour: two comment edits, one documentation line, and one stronger test assertion. The builder reports `check_csw3_firm_scope` on a fresh copy after the fixes, exit 0, 106/106. The line count is unchanged because the fail line was replaced, not split. I did not re-run it, because the only change to the run is the assertion I read above. The PR body's "Review and break" section reports both earlier verdicts accurately. The breaker's out-of-claim note (the demo reset leaves money rows) is recorded there as not fixed here, which is right for this PR's scope.
+
+No open Important. This is a risky PR (money paths, REVIEW.md §5 / LR-133), and every earlier finding is fixed.
+
+Reviewer: Approve 92b378c4df
