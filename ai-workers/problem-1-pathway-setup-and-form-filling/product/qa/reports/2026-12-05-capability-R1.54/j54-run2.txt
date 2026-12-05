@@ -1,0 +1,27 @@
+NOTICE:  database "xr_studio_j54run2" does not exist, skipping
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.
+PASS  J-54 setup: the Sample firm and its front office are seeded — []
+PASS  J-54 setup: client A's retainer is Sent (version 2, by screens, as J-53 ends) — "SENT"
+PASS  J-54 W1 (FO-6 part 3, on main): Send made one live RETAINER signing request with one client signer and the firm signer — "37b006ba-f15b-4dd7-8b2f-a972c1fd68b1|RETAINER|SENT|FAKE|1|1"
+FAIL  J-54 W1 (part missing: FO-6v, the vendor's sandbox adapter, held P-561; fails on every isolated copy, which has no sandbox key and so prices no call, until FO-6v runs on the Mac with the sandbox key): the request is carried by the vendor's sandbox (provider BOLDSIGN) — "37b006ba-f15b-4dd7-8b2f-a972c1fd68b1|RETAINER|SENT|FAKE|1|1"
+PASS  J-54 W2 (FO-6 part 4b, the public door, #3460): client A opens their emailed link, verifies the code, consents, and the signing session opens — {"link":true,"door":200,"code":200,"gotCode":true,"verify":200,"consent":200,"session":200,"how":"signed","signed":true}
+PASS  J-54 W2 (FO-6 part 4c, the fake's stand-in signing page, #3490, on 4b #3460): client A signs; their signer row is signed and the request reads CLIENT_SIGNED — {"how":"signed","request":"37b006ba-f15b-4dd7-8b2f-a972c1fd68b1|RETAINER|CLIENT_SIGNED|FAKE|1|1"}
+PASS  J-54 W3 (FO-6 part 4c, the firm signer's link and the stand-in page, #3490): the representative signs last; the request reads SIGNED — {"link":{"status":200,"body":"{\"url\":\"http://localhost:4474/api/public/sign-fake/fake-be022a2a-19d1-47a8-86b2-e479a198726e/559e11ad-024d-45aa-af11-9bfb0ee1dccd/fOxw-6ugwtGkAJuSTrvjSsRSL1lch0"},"how":"signed"}
+PASS  J-54 W4 (FO-6 part 3, the evidence, on main; signed through 4b #3460 and 4c #3490): the sealed copy is stored with us under signing/ and hashed (fo_signing_evidence) — "signing/37b006ba-f15b-4dd7-8b2f-a972c1fd68b1/bd5de9bcdb28/sealed.pdf|5248945e76c5af3125736a0c44cec2ef6320635fd9702e6fab35ec3f028e35f0|signing/37b006ba-f15b-4dd7-8b2f-a972c1fd68b1/bd5de9bcdb28/audit.pdf|d142b1854c6b1c51faf7585191ec8b4611a02afe289fbd23c368ae493
+PASS  J-54 W4 (part missing: FO-6 part 4d, the e-signed retainer's downloads, #3536; body file "signed"): the firm downloads the signed file: a PDF whose sha256 is the stored one — {"link":200,"file":200,"type":"application/pdf","sha":"5248945e76c5af3125736a0c44cec2ef6320635fd9702e6fab35ec3f028e35f0"}
+PASS  J-54 W5 (FO-6 part 3, the evidence, on main): the provider's audit file is stored and hashed, with the consent text version every signer agreed to — {"ev":"signing/37b006ba-f15b-4dd7-8b2f-a972c1fd68b1/bd5de9bcdb28/sealed.pdf|5248945e76c5af3125736a0c44cec2ef6320635fd9702e6fab35ec3f028e35f0|signing/37b006ba-f15b-4dd7-8b2f-a972c1fd68b1/bd5de9bcdb28/audit.pdf|d142b1854c6b1c51faf7585191ec8b4611a02afe289fbd23c36
+PASS  J-54 W5 (part missing: FO-6 part 4d, #3536; body file "evidence"): the firm downloads the evidence file and its sha256 is the stored one — {"link":200,"file":200,"type":"application/pdf","sha":"d142b1854c6b1c51faf7585191ec8b4611a02afe289fbd23c368ae49356616d6"}
+PASS  J-54 W6 (FO-6d, the person's documents, on main): client A's person record lists the signed copy (its sha256) — {"status":200,"body":"{\"documents\":[{\"kind\":\"SIGNED_COPY\",\"documentKind\":\"RETAINER\",\"requestId\":\"37b006ba-f15b-4dd7-8b2f-a972c1fd68b1\",\"title\":\"Retainer agreement (version 2)\",\"signe"}
+FAIL  J-54 W6 (part missing: FO-5s, the retainer card's signed-copy button; no open PR): the prospect's page says the retainer is signed and offers the signed copy — "Retainer Loading the retainer…"
+PASS  J-54 W7 (FO-6d, on main): an uploaded PDF is sent to the prospect's two people: one OTHER request with two client signers — {"send":{"status":201,"body":"{\"id\":\"e215b032-e92f-4644-a475-490a9b92c671\",\"documentKind\":\"OTHER\",\"title\":\"Engagement addendum (Sample mx9rdfhb)\",\"documentId\":\"66b2cc6e-6183-474f-97fe-b2c379"},"row":"OTHER|SENT|2"}
+PASS  J-54 W7 (part missing: QA-786, no OTHER signer is emailed a link; no part named): each of the two people signs by their own emailed link — {"B":{"link":true,"door":200,"code":200,"gotCode":true,"verify":200,"consent":200,"session":200,"how":"signed","signed":true},"C":{"link":true,"door":200,"code":200,"gotCode":true,"verify":200,"consent":200,"session":200,"how":"signed","signed":true}}
+PASS  J-54 W7 (part missing: QA-786; FO-6d files it once signed): the sealed copy of the uploaded PDF is filed, hashed, and listed on both people — {"sealed":"a2fab13452708835be071efcc3b890c4f4f55ed509df80dd014aba36c539bfa8","B":200,"C":200}
+PASS  J-54 W7 (part missing: QA-786): an OTHER document never moves the prospect (its stage unchanged, no prospect.won) — {"sent":true,"signed":true}
+PASS  J-54 W8 fail (FO-6d, on main): a file that is not a PDF (named .pdf) is refused in words (422, "PDF"); nothing is sent — {"status":422,"body":"{\"type\":\"https://expatready.local/problems/not-pdf\",\"title\":\"Check the details\",\"status\":422,\"detail\":\"This file is not a PDF. Only a PDF can be sent for signat"}
+PASS  J-54 W8 fail (FO-6d, on main): with no session the send is refused (401); nothing is sent — 401
+PASS  J-54 W9 (FO-6ds, on main): the prospect's page offers Send for signature — "1 buttons"
+PASS  J-54: no page error during the walk — []
+
+19/21 passed

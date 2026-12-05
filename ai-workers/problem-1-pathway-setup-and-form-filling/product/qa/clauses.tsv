@@ -149,8 +149,8 @@ R1.52	3	no SMS anywhere	not
 R1.53	1	A draft shows the Code's items, each present or missing (non-blocking, P-566)	confirmed	qa/reports/2026-11-25-qa11-r153/reader-verdict.md	e397c7dc	2026-11-25
 R1.53	2	edits make versions until sent	confirmed	qa/reports/2026-11-25-qa11-r153/reader-verdict.md	e397c7dc	2026-11-25
 R1.53	3	a sent retainer cannot change. Unconfirmed: no counsel	confirmed	qa/reports/2026-11-25-qa11-r153/reader-verdict.md	e397c7dc	2026-11-25
-R1.54	1	Signing in the vendor's sandbox (no priced call) returns the signed file and its evidence, stored on the person	not			
-R1.54	2	any uploaded PDF can be sent for signature	not			
+R1.54	1	A BoldSign sandbox signing returns the signed file and evidence into the person's documents	not			
+R1.54	2	any uploaded PDF can be sent	confirmed	qa/reports/2026-12-05-capability-R1.54.md	7b671f0a	2026-12-05
 R1.55	1	Withdraw stops the link	confirmed	qa/reports/2026-12-01-capability-R1.55.md	cf59783a	2026-12-01
 R1.55	2	re-issue makes a new version	confirmed	qa/reports/2026-11-30-capability-R1.55-R1.58.md	7d129dff	2026-11-30
 R1.55	3	a decline kept with its reason	confirmed	qa/reports/2026-11-30-capability-R1.55-R1.58.md	7d129dff	2026-11-30
@@ -274,9 +274,9 @@ R1.110	2	an expired document refused as the basis	confirmed	qa/reports/2026-11-2
 R1.110	3	shown on the client	confirmed	qa/reports/2026-11-21-r138-r110-qa12.md	d3d01485	2026-11-21
 R1.111	1	The statement's running balance equals the ledger	confirmed	qa/reports/2026-12-02-capability-R1.111-R1.75-R1.34.md	e298580f	2026-12-02
 R1.111	2	a period export sums to the same totals	confirmed	qa/reports/2026-12-02-capability-R1.111-R1.75-R1.34.md	e298580f	2026-12-02
-R1.112	1	A video booking carries the host's provider link in the confirmation and invite	not			
-R1.112	2	a change keeps or replaces it	not			
-R1.112	3	none for in-person types	not			
+R1.112	1	A Video booking carries the host's own meeting link in the confirmation and the .ics	confirmed	qa/reports/2026-12-05-capability-R1.112.md	7b671f0a	2026-12-05
+R1.112	2	a change keeps it	confirmed	qa/reports/2026-12-05-capability-R1.112.md	7b671f0a	2026-12-05
+R1.112	3	in-person types get none	confirmed	qa/reports/2026-12-05-capability-R1.112.md	7b671f0a	2026-12-05
 R1.113	1	Our staff switch maintenance on	confirmed	qa/reports/2026-12-04-capability-R1.113.md	aa36a1bca	2026-12-04
 R1.113	2	every firm and client page answers with the EN/FR message	confirmed	qa/reports/2026-12-04-capability-R1.113.md	aa36a1bca	2026-12-04
 R1.113	3	switching off restores service	confirmed	qa/reports/2026-12-04-capability-R1.113.md	aa36a1bca	2026-12-04
