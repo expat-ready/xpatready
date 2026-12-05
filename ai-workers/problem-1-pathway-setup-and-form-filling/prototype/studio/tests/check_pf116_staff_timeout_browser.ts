@@ -157,16 +157,19 @@ try {
   await p1.unroute("**/api/system/session");
 
   // Breaker M1: the network lost long before the warning still reaches the warning and the end (the last answer, aged).
-  const s2b = await signIn(p1, OWNER);
-  await p1.route("**/api/system/session", (r) => (r.request().method() === "GET" ? r.abort("internetdisconnected") : r.continue()));
-  // (The server's row is left as it is: the band's own reads still reach the server; only the session reads fail.)
+  await signIn(p1, OWNER);
+  // Review I5: every read fails (the network is gone), the server's row is left as it is; no answer may be a 401.
+  const answers401: string[] = []; const on401 = (r: import("playwright").Response) => { if (r.status() === 401) answers401.push(r.url()); }; p1.on("response", on401);
+  await p1.route("**/api/**", (r) => (r.request().method() === "GET" ? r.abort("internetdisconnected") : r.continue()));
   await p1.clock.runFor(58 * 60_000 + 5_000);
-  const warnedOffline = (await warning(p1).count()) === 1;
+  // The failed reads settle in real time after the fake clock has run on: wait for the warning (fails loudly by its false).
+  const warnedOffline = await warning(p1).waitFor({ timeout: 15_000 }).then(() => true, () => false);
   await p1.clock.runFor(3 * 60_000);
   const w2b = await endedText(p1);
   ok("PF-116 W fail (breaker M1): with every session read failing from the start, the warning still shows on time and the session still ends with the idle words",
-    warnedOffline && w2b === "You were signed out after 1 hour without activity. Sign in again." && (await p1.locator("[data-security-page]").count()) === 0, { warnedOffline, w2b });
-  await p1.unroute("**/api/system/session");
+    warnedOffline && w2b === "You were signed out after 1 hour without activity. Sign in again." && (await p1.locator("[data-security-page]").count()) === 0 && answers401.length === 0, { warnedOffline, w2b, answers401 });
+  p1.off("response", on401);
+  await p1.unroute("**/api/**");
 
   // Stay after the server already ended it (a laptop slept past the end)
   const s3 = await signIn(p1, OWNER);
@@ -244,6 +247,8 @@ try {
   ok("PF-116 F fail (stale): a save on an older version is refused; their version is shown beside the typed one, nothing written by the page",
     theirs.includes("55 min idle") && (await f("idle").inputValue()) === "50" && (await setting()).version === v0 + 2);
   await form.locator("[data-al-load-theirs]").click();
+  // "Load their version" moves the focus to the idle field a frame later: type only once it is there (no race with the test).
+  await p2.waitForFunction(() => document.activeElement?.getAttribute("data-al-field") === "idle", undefined, { timeout: 5_000 });
   // Step-up: the first save answered with the server's own 401 STEP_UP_REQUIRED words; the sign-in again and the save after it are real.
   let stepOnce = true;
   await p2.route(`**/api/system/platform-settings/${AUTO}`, async (r) => { if (stepOnce && r.request().method() === "PUT") { stepOnce = false; await r.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ title: "Sign in again", code: "STEP_UP_REQUIRED", detail: "This change needs a sign-in in the last 5 minutes. Sign in again." }) }); } else await r.continue(); });

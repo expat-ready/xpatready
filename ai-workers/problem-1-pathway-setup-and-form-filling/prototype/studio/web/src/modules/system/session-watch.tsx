@@ -9,7 +9,7 @@
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Button, Notice } from "@/components/ui/controls";
-import { endSystemSession, staySignedIn, systemApi, SystemApiError } from "./session";
+import { endSystemSession, staySignedIn, systemApi, SystemApiError, systemToken } from "./session";
 import { AUTO_LOGOUT_COPY as C, END_READ_TIMEOUT_MS, idleWords, MAX_NOTICE_AT_MS, maxAgeWords, pingEveryMs, plan, READ_EVERY_MS, SessionRead, spokenWords } from "./auto-logout-contract";
 import { localWords } from "./security-settings-contract";
 import { momentWords } from "./contract";
@@ -19,11 +19,14 @@ export const SESSION_REREAD = "xr-system-session-reread";
 export const rereadSession = () => window.dispatchEvent(new Event(SESSION_REREAD));
 
 type Warn = { endsAt: number; idleMinutes: number };
-type MaxNotice = { at: string; absoluteMinutes: number; urgent: boolean };
+type MaxNotice = { at: string; absoluteMinutes: number; urgent: boolean; sessionId: string };
 /** The last ping, kept across pages (every console page mounts its own frame: round 3 challenge m2). */
 let lastPing = 0;
 /** The 12-hour end already acknowledged with "I understand" (kept across pages: review nit 2). */
-let ackedEnd: string | null = null;
+let ackedEnd: string | null = null;   // the session id whose 12-hour end was acknowledged (round 2 R2-3: never a time that can flip)
+/** The last answer and when it came (both clocks), kept across pages for this token (round 2: a page change while offline
+ *  still ages the schedule instead of starting with nothing). */
+let kept: { token: string; r: SessionRead; perf: number; wall: number } | null = null;
 type Clock = { read: () => void; stayed: () => void };
 
 export function SessionWatch() {
@@ -32,25 +35,29 @@ export function SessionWatch() {
   React.useEffect(() => { warned.current = warn !== null; }, [warn]);
 
   React.useEffect(() => {
-    let timers: number[] = [], last: SessionRead | null = null, lastAt = 0, gone = false;
+    const token = systemToken() ?? "";
+    let timers: number[] = [], gone = false;
+    let last: SessionRead | null = kept?.token === token ? kept.r : null, lastAt = kept?.token === token ? kept.perf : 0, lastWall = kept?.token === token ? kept.wall : 0;
     if (!lastPing) lastPing = performance.now();   // the sign-in's own stay
     const clear = () => { for (const t of timers) clearTimeout(t); timers = []; };
     const later = (ms: number, fn: () => void) => { timers.push(window.setTimeout(fn, Math.min(Math.max(0, ms), 2_147_000_000))); };
     const apply = (r: SessionRead) => {
-      last = r; lastAt = performance.now(); clear();
+      last = r; lastAt = performance.now(); lastWall = Date.now(); kept = { token, r, perf: lastAt, wall: lastWall }; clear();
       const p = plan(r.session), at = lastAt;
       if (p.warnInMs === null || p.idleEndInMs === null) setWarn(null);
       else if (p.warnInMs <= 0) { setWarn({ endsAt: at + p.idleEndInMs, idleMinutes: r.session.idleMinutes }); later(p.idleEndInMs + 500, () => void read("idle")); }
       else { setWarn(null); later(p.warnInMs, () => void read()); }   // re-read before warning: someone's activity may have moved it (SR-2)
       if (p.maxEndInMs === null) { setNotice(null); return; }
       // The wall clock for the words only. At 2 minutes the notice is an alert dialog too, seen above any open dialog (round 3 M2).
-      const show = () => { const left = p.maxEndInMs! - (performance.now() - at); setNotice({ at: new Date(Date.now() + left).toISOString(), absoluteMinutes: r.session.absoluteMinutes, urgent: left <= MAX_NOTICE_AT_MS[1] + 1_000 }); };
+      const show = () => { const left = p.maxEndInMs! - (performance.now() - at); setNotice({ at: new Date(Date.now() + left).toISOString(), absoluteMinutes: r.session.absoluteMinutes, urgent: left <= MAX_NOTICE_AT_MS[1] + 1_000, sessionId: r.session.id }); };
       if (p.noticeInMs.some((n) => n <= 0)) show(); else setNotice(null);
       for (const n of p.noticeInMs) if (n > 0) later(n, show);
       later(p.maxEndInMs + 500, () => void read("max"));
     };
     /** The last answer aged by the time since it came (a failed read keeps the schedule going: breaker M1, fail closed). */
-    const aged = (r: SessionRead): SessionRead => { const el = performance.now() - lastAt, minus = (v: number | null) => (v === null ? null : v - el); return { ...r, session: { ...r.session, idleEndsInMs: minus(r.session.idleEndsInMs), maxEndsInMs: minus(r.session.maxEndsInMs) } }; };
+    // The larger of the two clocks' elapsed time: performance.now() stops while a laptop sleeps, Date.now() does not (round 2
+    // R2-1); the larger is the safe one (an earlier sign-out, never a later one).
+    const aged = (r: SessionRead): SessionRead => { const el = Math.max(performance.now() - lastAt, Date.now() - lastWall), minus = (v: number | null) => (v === null ? null : v - el); return { ...r, session: { ...r.session, idleEndsInMs: minus(r.session.idleEndsInMs), maxEndsInMs: minus(r.session.maxEndsInMs) } }; };
     const read = async (atEnd: false | "idle" | "max" = false): Promise<void> => {
       const abort = new AbortController(), t = atEnd ? window.setTimeout(() => abort.abort(), END_READ_TIMEOUT_MS) : 0;
       try {
@@ -91,7 +98,7 @@ export function SessionWatch() {
   return <>
     {notice ? <MaxNoticeBand at={notice.at} absoluteMinutes={notice.absoluteMinutes} /> : null}
     {warn ? <Warning warn={warn} onStayed={() => clock.current?.stayed()} />
-      : notice?.urgent && ackedEnd !== notice.at.slice(0, 16) ? <MaxEndDialog at={notice.at} absoluteMinutes={notice.absoluteMinutes} onOk={() => { ackedEnd = notice.at.slice(0, 16); setAcked((n) => n + 1); }} /> : null}
+      : notice?.urgent && ackedEnd !== notice.sessionId ? <MaxEndDialog at={notice.at} absoluteMinutes={notice.absoluteMinutes} onOk={() => { ackedEnd = notice.sessionId; setAcked((n) => n + 1); }} /> : null}
   </>;
 }
 
@@ -131,7 +138,10 @@ function Warning({ warn, onStayed }: { warn: Warn; onStayed: () => void }) {
   const [left, setLeft] = React.useState(() => warn.endsAt - performance.now()), [busy, setBusy] = React.useState(false), [error, setError] = React.useState<string | null>(null);
   // Breaker m7: the live region is in the page empty first and filled a moment later, so the time left is announced at open.
   const [spoken, setSpoken] = React.useState("");
-  React.useEffect(() => { const t = window.setTimeout(() => setSpoken(spokenWords(warn.endsAt - performance.now())), 150); return () => clearTimeout(t); }, [warn.endsAt]);
+  // Once per opening (round 2 Nit 6 / R2-2: a re-read moves endsAt, never a new announcement).
+  const endsAt = React.useRef(warn.endsAt);
+  React.useEffect(() => { endsAt.current = warn.endsAt; }, [warn.endsAt]);
+  React.useEffect(() => { const t = window.setTimeout(() => setSpoken(spokenWords(endsAt.current - performance.now())), 150); return () => clearTimeout(t); }, []);
   const from = React.useRef<HTMLElement | null>(null), stay = React.useRef<HTMLButtonElement>(null), said30 = React.useRef(false);
   React.useLayoutEffect(() => { from.current = document.activeElement as HTMLElement | null; }, []);   // where the focus goes back
   React.useEffect(() => {

@@ -132,3 +132,79 @@ The data was checked underneath (`plat_system_session` row, the versions).
 **Verdict: Changes.** Fix Important 1 (stale view rendered before the reload; flaky check), then round 2 on the diff only.
 
 Reviewer: Changes be1df0e933bb86d8e6d680eba701c1315d7fa292
+
+## Round 2 (565fd4bc57, then fa3c8c5043)
+Diff only (REVIEW.md §6, P-277): `git diff be1df0e933..565fd4bc57`, then `565fd4bc57..fa3c8c5043`. The second commit only renames the form's markers to `data-al-*`; I checked that nothing still points at the old names (PF-115's own `data-theirs` and `data-load-theirs` in `security-page.tsx` and its check are separate). Reviewed head: `fa3c8c504399fd6fa791107c2863ee2085820c28`. This is a risky PR (sign-in and sessions, §5).
+
+**1 Important, 1 Nit, 0 Pre-existing**
+
+### Runs (isolated copy `pf116r` on :4481; :4400 and :4483 not touched; AI off, US$0)
+* Contract check: 27/27.
+* Browser check: 5 runs.
+  * Run 1 at 565fd4bc57: 36/37.
+  * Run 2 is void. The working copy moved to fa3c8c5043 in the middle of the run, so the test file and the running page did not match.
+  * Run 3, at fa3c8c5043 on the same copy: 36/37.
+  * Runs 4 and 5, at fa3c8c5043 on a newly started copy: 37/37 both times.
+  * Runs 1 and 3 failed on the same step: "W fail (breaker M1)", `{"warnedOffline":false}` (Important 5).
+* My own probes (scripts kept in the scratch folder, not committed):
+  * M1 as the check does it (only GET `/api/system/session` blocked). At 58 min the sign-in card is already up and no warning ever shows. The server, not the page, ended the session: the maintenance poll `GET /api/system/maintenance/indicator` got 401.
+  * M1 as a real network loss (every GET to `/api/**` blocked). The warning shows at 58 min, the card is not up yet, and at the end the card gives the idle words. **The fix works**; the check measures it wrongly.
+  * Network loss, then one click to another console page (Maintenance). After 2 h 1 min of fake time there is still no warning and no card, and the page stays open (see "Outside this round" below).
+
+### Round-1 findings
+* **1 (Important, stale box shown before the reload): Resolved, root cause.**
+  * `auto-logout-form.tsx:82` shows the box only when `stale && based !== null && s.version > based`, so the old cached value is never labelled as theirs.
+  * The check now polls `[data-al-theirs]` (`check_pf116_staff_timeout_browser.ts:243`). The stale step passed in all 4 valid runs.
+* **2 (Nit, mode as radios): Resolved.** It is a fieldset with the legend "Mode" and two radios (`auto-logout-form.tsx:74-78`). A check line pins it.
+* **3 (Nit, the 12-hour "I understand" lost on a page change): Resolved.**
+  * `ackedEnd` is now kept at module level (`session-watch.tsx:26`), keyed on the end minute rather than the session id. This is acceptable: a new session has a different end time.
+  * If the computed end time crosses a minute boundary between pages, the alert shows once more. That is the safe direction.
+* **4 (Nit, Save writing ENFORCED before the mode is known): Resolved.**
+  * Save is busy while the session read is pending (`auto-logout-form.tsx:90`).
+  * If that read fails, the stored mode is kept (`:32`), which also covers breaker m3.
+
+### Breaker fixes in this diff (checked, not re-raised)
+* **M1 (a failed read before the warning cancelled the idle end): fixed in code, for a page that already had one answer.**
+  * `session-watch.tsx:53,66` keeps the last answer's schedule going, aged by the time since it came. A due end with no answer ends the session (fail closed).
+  * Its check is flaky (Important 5).
+* **m2:** a failed read at the 12-hour end now gives the 12-hour words. Held.
+* **m4:** after a failed Stay, focus goes back to Stay (`:156`). On success the focus still returns to the reason field (check line passes).
+* **m6:** the absolute line uses `span` ("12 hours"). Held.
+* **m7:** the time left is spoken at open (`:134`). See Nit 6.
+* **m5:** not changed, as agreed (follow-up for the tech lead; round 1 P2).
+
+### Findings
+**5. Important: the breaker-M1 fail check is flaky, 2 failures in 4 valid runs** (bug class: test does not isolate what it claims, plus a single read where a poll is needed).
+* Where: `check_pf116_staff_timeout_browser.ts:159-168`.
+* Cause:
+  * It blocks only GET `/api/system/session`.
+  * Then it moves the server row to 61 minutes idle *before* running the clock.
+  * The unblocked maintenance poll is still live under the fake clock. When it fires inside the 58 minutes, it gets the server's 401 SESSION_IDLE and the card replaces the page before the warning time.
+  * `warnedOffline` is then a single `count()` straight after `runFor`.
+* So the step tests "the server ended it" as often as "the page's own schedule ended it". When the poll happens to be late it passes, which is a merge-gating flake on a risky PR.
+* Fix (root cause):
+  * Block every GET to `**/api/**` (a real network loss; my probe shows the code then passes).
+  * Move the row only before the end, or not at all.
+  * Wait for the warning with `waitFor({ timeout: 10_000 })` instead of one `count()`.
+  * Assert that no request returned 401, so the end is proven to be the page's.
+  * Rerun at least 3 times.
+
+**6. Nit: the time left is spoken again at every session read while the warning is up** (bug class: repeated announcement).
+* Where: `session-watch.tsx:134`. The effect is keyed on `warn.endsAt`, and every read during the 2 minutes (each minute, on focus, on visible) calls `setWarn` with a new `endsAt` (a float).
+* Result: the assertive region speaks again. §9 says "at open and at 30 s".
+* Fix: guard it with a ref, as `said30` does, or key it on the warning's opening.
+
+### Outside this round (not raised, REVIEW.md §6: needs a row, the tech lead decides)
+* `last` and `lastAt` are kept per page (`session-watch.tsx:35`), while `lastPing` and `ackedEnd` are module-level.
+* After the network drops, one client-side page change mounts a new clock with `last = null`. Its first read fails, `:66` then has nothing to age, and the console never warns or ends.
+* My probe: Maintenance page, 2 h 1 min of fake time, still open with its data.
+* This is breaker M1 surviving in a narrower form. The cause, keeping the answer per mount, is older than this diff, so I do not count it here.
+* Suggested fix: keep the last answer and its time at module level beside `lastPing`.
+* **Lead, please decide: same PR or a follow-up row (risky: sessions).**
+
+### Journey test (reviewer role, round 2 delta)
+I re-walked the failure journeys in this diff: network loss (both forms), the stale version, a failed Stay retried with the keyboard, and the 12-hour end words. Round 1's 9/10 stands. Error recovery stays at 1 for a page that already has an answer; the gap after a page change above is the tech lead's call. **Score: 9/10.**
+
+**Verdict: Block.** Important 5 is open after round 2 (REVIEW.md §6: the tech lead decides; a fix needs `Lead allows round 3:` or a fresh reviewer). Fix: Important 5, the M1 check made deterministic as above.
+
+Reviewer: Block fa3c8c504399fd6fa791107c2863ee2085820c28
