@@ -111,7 +111,7 @@ try {
   ok("PF-116 BG pass: a person's request moves the idle clock to now", row(s1.sid).last > before + 9 * 60_000);
 
   // ---------------------------------------------------------------------------------------- W the warning
-  await p1.locator('[data-auto-logout-form] [data-field="reason"]').focus();
+  await p1.locator('[data-auto-logout-form] [data-al-field="reason"]').focus();
   idleAgo(s1.sid, 58 * 60_000 + 30_000);
   await reread(p1);
   await warning(p1).waitFor({ timeout: 10_000 });
@@ -129,7 +129,7 @@ try {
   await p1.keyboard.press("Enter");
   await warning(p1).waitFor({ state: "detached", timeout: 10_000 });
   ok("PF-116 W pass (SR-1): Stay signed in by keyboard keeps the session: the row's clock is now, the dialog closed, focus back on the reason field",
-    row(s1.sid).last > beforeStay + 58 * 60_000 && (await warning(p1).count()) === 0 && (await p1.evaluate(() => document.activeElement?.getAttribute("data-field"))) === "reason");
+    row(s1.sid).last > beforeStay + 58 * 60_000 && (await warning(p1).count()) === 0 && (await p1.evaluate(() => document.activeElement?.getAttribute("data-al-field"))) === "reason");
 
   // Escape = Stay
   idleAgo(s1.sid, 58 * 60_000 + 30_000); await reread(p1); await warning(p1).waitFor({ timeout: 10_000 });
@@ -183,13 +183,13 @@ try {
   idleAgo(s4.sid, 20 * 60_000); const pBefore = row(s4.sid).last;
   await p1.mouse.move(400, 400); await p1.mouse.move(600, 300); await p1.waitForTimeout(500);
   ok("PF-116 P fail (M7): a mouse move is not activity (no stay, the row's clock stays)", stays.length === 0 && row(s4.sid).last === pBefore, { stays: stays.length });
-  await p1.locator('[data-auto-logout-form] [data-field="reason"]').focus();
+  await p1.locator('[data-auto-logout-form] [data-al-field="reason"]').focus();
   await p1.keyboard.type("a");
   await p1.waitForTimeout(800);
   ok("PF-116 P pass (M7): a key after the ping interval is the person's activity (one stay, the row's clock is now)", stays.length === 1 && row(s4.sid).last > pBefore + 19 * 60_000, { stays: stays.length });
   await p1.keyboard.type("b"); await p1.waitForTimeout(500);
   ok("PF-116 P pass: at most one ping per interval", stays.length === 1);
-  await p1.locator('[data-auto-logout-form] [data-field="reason"]').fill("");
+  await p1.locator('[data-auto-logout-form] [data-al-field="reason"]').fill("");
 
   // ---------------------------------------------------------------------------------------- M the 12-hour end
   startedAgo(s4.sid, 12 * 3_600_000 - 90_000); await reread(p1);
@@ -214,18 +214,18 @@ try {
   const c2 = await ctx(), p2 = await pageIn(c2);
   await signIn(p2, OWNER);
   const v0 = (await setting()).version;
-  const form = p2.locator("[data-auto-logout-form]"), f = (n: string) => form.locator(`[data-field="${n}"]`);
+  const form = p2.locator("[data-auto-logout-form]"), f = (n: string) => form.locator(`[data-al-field="${n}"]`);
   ok("PF-116 F pass (SR-6): the Owner's form shows the current policy, the mode off production, a reason and Save",
-    (await f("idle").inputValue()) === "60" && (await f("absolute").inputValue()) === "720" && (await f("mode").count()) === 1 && (await form.locator("[data-save]").count()) === 1
+    (await f("idle").inputValue()) === "60" && (await f("absolute").inputValue()) === "720" && (await f("mode").count()) === 1 && (await form.locator("[data-al-save]").count()) === 1
     && (await form.innerText()).includes("That is 12 hours."));
   // Keyboard only: Tab from the idle field through the form to Save.
   await f("idle").focus(); await p2.keyboard.press("Control+A"); await p2.keyboard.type("4");
   await f("reason").focus(); await p2.keyboard.type("Sample: shorter idle for the check");
-  await form.locator("[data-save]").focus(); await p2.keyboard.press("Enter");
-  const eIdle = await p2.evaluate(() => { const el = document.querySelector('[data-auto-logout-form] [data-field="idle"]'); const id = el?.getAttribute("aria-describedby"); return el?.getAttribute("aria-invalid") === "true" ? document.getElementById(id ?? "")?.textContent ?? "" : ""; });
+  await form.locator("[data-al-save]").focus(); await p2.keyboard.press("Enter");
+  const eIdle = await p2.evaluate(() => { const el = document.querySelector('[data-auto-logout-form] [data-al-field="idle"]'); const id = el?.getAttribute("aria-describedby"); return el?.getAttribute("aria-invalid") === "true" ? document.getElementById(id ?? "")?.textContent ?? "" : ""; });
   ok("PF-116 F fail (SR-6): idle 4 is refused under the field in the server's words, nothing written", eIdle === "At least 5 minutes." && (await setting()).version === v0, eIdle);
   await f("idle").fill("45");
-  await form.locator("[data-save]").focus(); await p2.keyboard.press("Enter");
+  await form.locator("[data-al-save]").focus(); await p2.keyboard.press("Enter");
   const savedOk = await p2.waitForFunction((w) => document.querySelector("[data-done]")?.textContent === w, C.saved(v0 + 1), { timeout: 15_000 }).then(() => true, () => false);
   const s5 = await setting();
   const top = await p2.locator(`[data-versions="${AUTO}"] [data-version]`).first().innerText();
@@ -233,23 +233,23 @@ try {
     savedOk && s5.version === v0 + 1 && s5.value.idleMinutes === 45 && s5.versions[0].reason === "Sample: shorter idle for the check" && top.includes("45 min idle · 12 h · Enforced") && top.includes(C.current), { savedOk, top });
   await p2.screenshot({ path: join(SHOTS, "part2-04-form-saved-1440.png"), fullPage: true });
   await f("reason").fill("Sample: no change");
-  await form.locator("[data-save]").click();
-  ok("PF-116 F fail: Save with nothing changed says so, no version", (await form.locator("[data-save-error]").innerText()).includes("Nothing changed") && (await setting()).version === v0 + 1);
+  await form.locator("[data-al-save]").click();
+  ok("PF-116 F fail: Save with nothing changed says so, no version", (await form.locator("[data-al-save-error]").innerText()).includes("Nothing changed") && (await setting()).version === v0 + 1);
   // Stale: someone else saves meanwhile.
   await f("idle").fill("50");
   await api(tOwner, `/system/platform-settings/${AUTO}`, "PUT", { value: { idleMinutes: 55, absoluteMinutes: 720, mode: "ENFORCED" }, expectedVersion: v0 + 1, reason: "Sample: someone else" });
-  await form.locator("[data-save]").click();
+  await form.locator("[data-al-save]").click();
   // Review I1: their version shows only once the reload has it (never the old cached value labelled as theirs).
-  const theirs = await p2.waitForFunction(() => document.querySelector("[data-auto-logout-form] [data-theirs]")?.textContent ?? "", undefined, { timeout: 10_000 }).then((h) => h.jsonValue());
+  const theirs = await p2.waitForFunction(() => document.querySelector("[data-auto-logout-form] [data-al-theirs]")?.textContent ?? "", undefined, { timeout: 10_000 }).then((h) => h.jsonValue());
   ok("PF-116 F fail (stale): a save on an older version is refused; their version is shown beside the typed one, nothing written by the page",
     theirs.includes("55 min idle") && (await f("idle").inputValue()) === "50" && (await setting()).version === v0 + 2);
-  await form.locator("[data-load-theirs]").click();
+  await form.locator("[data-al-load-theirs]").click();
   // Step-up: the first save answered with the server's own 401 STEP_UP_REQUIRED words; the sign-in again and the save after it are real.
   let stepOnce = true;
   await p2.route(`**/api/system/platform-settings/${AUTO}`, async (r) => { if (stepOnce && r.request().method() === "PUT") { stepOnce = false; await r.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ title: "Sign in again", code: "STEP_UP_REQUIRED", detail: "This change needs a sign-in in the last 5 minutes. Sign in again." }) }); } else await r.continue(); });
   await f("idle").fill("60"); await f("reason").fill("Sample: back to go-live");
   ok("PF-116 F pass (concept §9): the mode is two radios, Enforced chosen", (await form.locator('[data-mode="ENFORCED"]').isChecked()) && (await form.locator('[data-mode="DISABLED"]').count()) === 1);
-  await form.locator("[data-save]").click();
+  await form.locator("[data-al-save]").click();
   const step = p2.locator("[data-sign-in-again]");
   await step.waitFor({ timeout: 10_000 });
   ok("PF-116 F pass (SA-7-10): a step-up refusal opens Confirm it's you with the person's own email and keeps the session and the form",

@@ -36,7 +36,7 @@ export function AutoLogoutForm({ s, run, reload, said }: { s: Setting; run: Retu
     setDraft((d) => ({ ...d, [k]: v }));
     setErrors((e) => ({ ...e, [k]: undefined, summary: undefined, other: undefined }));
   };
-  const focus = (f: string) => requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-auto-logout-form] [data-field="${f}"]`)?.focus());
+  const focus = (f: string) => requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-auto-logout-form] [data-al-field="${f}"]`)?.focus());
   const loadTheirs = () => { setDraft((d) => ({ ...draftOf(s.value), reason: d.reason })); setBased(null); setStale(false); setErrors({}); focus("idle"); };
 
   const save = async (e: React.FormEvent) => {
@@ -66,29 +66,29 @@ export function AutoLogoutForm({ s, run, reload, said }: { s: Setting; run: Retu
   const absMinutes = Number(draft.absolute);
   return (
     <form onSubmit={save} noValidate className="flex max-w-[40rem] flex-col gap-3" data-auto-logout-form>
-      {errors.summary ? <div ref={summary} tabIndex={-1} role="alert" className="rounded-lg border border-danger/40 bg-danger/5 p-2 text-sm text-text-danger outline-none" data-summary>{errors.summary.filter(Boolean).map((w, i) => <p key={i}>{w}</p>)}</div> : null}
+      {errors.summary ? <div ref={summary} tabIndex={-1} role="alert" className="rounded-lg border border-danger/40 bg-danger/5 p-2 text-sm text-text-danger outline-none" data-al-summary>{errors.summary.filter(Boolean).map((w, i) => <p key={i}>{w}</p>)}</div> : null}
       <Field label={C.idle} hint={C.idleHint} error={errors.idle}>
-        <Input inputMode="numeric" value={draft.idle} onChange={(e) => set("idle", e.target.value)} className="max-w-32" data-field="idle" /></Field>
+        <Input inputMode="numeric" value={draft.idle} onChange={(e) => set("idle", e.target.value)} className="max-w-32" data-al-field="idle" /></Field>
       <Field label={C.absolute} hint={<>{C.absoluteHint}{Number.isInteger(absMinutes) && absMinutes > 0 ? <span data-absolute-span> That is {span(absMinutes)}.</span> : null}</>} error={errors.absolute}>
-        <Input inputMode="numeric" value={draft.absolute} onChange={(e) => set("absolute", e.target.value)} className="max-w-32" data-field="absolute" /></Field>
-      {offAllowed ? <fieldset className="flex flex-col gap-1.5" data-field="mode" aria-describedby={errors.mode ? "al-mode-error" : undefined}>
+        <Input inputMode="numeric" value={draft.absolute} onChange={(e) => set("absolute", e.target.value)} className="max-w-32" data-al-field="absolute" /></Field>
+      {offAllowed ? <fieldset className="flex flex-col gap-1.5" data-al-field="mode" aria-describedby={errors.mode ? "al-mode-error" : undefined}>
         <legend className="mb-1 text-xs font-medium text-text">{C.mode}</legend>
         {(["ENFORCED", "DISABLED"] as const).map((m) => <label key={m} className="flex items-center gap-2 text-sm">
           <input type="radio" name="auto-logout-mode" value={m} checked={draft.mode === m} onChange={() => set("mode", m)} data-mode={m} />{m === "ENFORCED" ? C.enforced : C.off}</label>)}
         {errors.mode ? <p id="al-mode-error" role="alert" className="text-xs text-text-danger">{errors.mode}</p> : null}
       </fieldset> : null}
       <Field label={S.reason} hint={S.reasonHint} error={errors.reason}>
-        <Input value={draft.reason} onChange={(e) => set("reason", e.target.value)} data-field="reason" /></Field>
-      {stale && based !== null && (s.version ?? 0) > based ? <div className="flex flex-col gap-2 rounded-lg border border-warn/50 bg-warn/10 p-3 text-sm" data-stale>
-        <p className="font-medium">{S.theirs(s.version ?? 0)} <span data-theirs>{valueWords(s.key, s.value)}</span></p>
+        <Input value={draft.reason} onChange={(e) => set("reason", e.target.value)} data-al-field="reason" /></Field>
+      {stale && based !== null && (s.version ?? 0) > based ? <div className="flex flex-col gap-2 rounded-lg border border-warn/50 bg-warn/10 p-3 text-sm" data-al-stale>
+        <p className="font-medium">{S.theirs(s.version ?? 0)} <span data-al-theirs>{valueWords(s.key, s.value)}</span></p>
         <p className="text-xs text-text-muted">{S.staleHow}</p>
-        <Button type="button" variant="outline" size="sm" className="self-start max-sm:min-h-11" onClick={loadTheirs} data-load-theirs>{S.loadTheirs}</Button>
+        <Button type="button" variant="outline" size="sm" className="self-start max-sm:min-h-11" onClick={loadTheirs} data-al-load-theirs>{S.loadTheirs}</Button>
       </div> : null}
-      {errors.other ? <div className="flex flex-wrap items-center gap-2"><p role="alert" className="text-sm text-text-danger" data-save-error>{errors.other}</p>
-        {errors.retry ? <Button type="submit" variant="outline" size="sm" busy={busy} data-retry>Retry</Button> : null}</div> : null}
+      {errors.other ? <div className="flex flex-wrap items-center gap-2"><p role="alert" className="text-sm text-text-danger" data-al-save-error>{errors.other}</p>
+        {errors.retry ? <Button type="submit" variant="outline" size="sm" busy={busy} data-al-retry>Retry</Button> : null}</div> : null}
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" busy={busy || sq.isPending} className="max-sm:min-h-11" data-save>{S.save}</Button>
-        {edited ? <span className="text-sm text-text-warn" data-not-saved>{S.notSaved}</span> : null}
+        <Button type="submit" busy={busy || sq.isPending} className="max-sm:min-h-11" data-al-save>{S.save}</Button>
+        {edited ? <span className="text-sm text-text-warn" data-al-not-saved>{S.notSaved}</span> : null}
       </div>
     </form>
   );
