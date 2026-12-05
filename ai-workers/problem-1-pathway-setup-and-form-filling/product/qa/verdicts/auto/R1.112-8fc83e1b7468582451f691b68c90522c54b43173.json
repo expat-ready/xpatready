@@ -1,0 +1,27 @@
+{
+  "item": "R1.112",
+  "name": "112 Video meeting links on bookings",
+  "pr": 5057,
+  "sha": "8fc83e1b7468582451f691b68c90522c54b43173",
+  "run_id": "47563397910",
+  "run_url": "https://github.com/expat-ready/xpatready/actions/runs/47563397910",
+  "at": "2026-12-05T20:09:16.716Z",
+  "overall": "FAIL",
+  "why": [
+    "tests/journeys/j_112.ts: fail (no J-test file on main)"
+  ],
+  "suites": [
+    {
+      "kind": "journey",
+      "name": "tests/journeys/j_112.ts",
+      "result": "fail",
+      "exit": null,
+      "note": "no J-test file on main"
+    }
+  ],
+  "video": null,
+  "trace": null,
+  "file": "product/qa/verdicts/auto/R1.112-8fc83e1b7468582451f691b68c90522c54b43173.json",
+  "repo": "expat-ready/xpatready",
+  "note": "Machine half only (P-339 pack on main's head on GitHub's runners); qa reads this, walks the journey (gate A) and alone sets Works in qa/CAPABILITIES.md."
+}
