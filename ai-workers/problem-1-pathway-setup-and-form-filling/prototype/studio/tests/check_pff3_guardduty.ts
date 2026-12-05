@@ -17,6 +17,8 @@
 //       (PF-F3.scan_unscannable, the file's id), not the scanner down; never CLEAN
 //   GD7 THREATS_FOUND through the job: QUARANTINED, named "Virus found (GuardDuty)", one file.quarantined event
 //   GD8 the feature binds GuardDutyScan on S3 (the recorded client), never the stand-in; the stand-in on the local store
+//   GD9 a refused tag read between looks: the retry's look has its own key, the file goes back to SCANNING, ends CLEAN
+//   GD10 a SCAN_PENDING file past its last look goes back to SCANNING and rule 4's hourly re-queue makes it CLEAN
 // A scratch database (every migration), PF-12's walls as xr_app, the recorded fake S3 (tests/fixtures/pff1-s3/), fake
 // jobs, alerts and clock. No network, no AWS account, no key, US$0.
 //   tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pff3_guardduty.ts
@@ -154,11 +156,11 @@ try {
   const p1 = await job.scanOne(A, p.id, 1);
   ok("PF-F3 GD3 pass: no tag yet: the file stays SCANNING (nothing changed, no onClean) and one more look is queued",
     p1.state === "SCANNING" && !p1.changed && p1.retryQueued === true && state(p.id) === "SCANNING|" && !cleaned.includes(p.id), { p1, s: state(p.id) });
-  const look = jobs.jobs.find((j) => j.key === scanJobKey(p.id, "p1"));
+  const look = jobs.jobs.find((j) => j.key === scanJobKey(p.id, "1p1"));
   ok("PF-F3 GD3 pass: the look is a minute later (Sample), under its own key, as the file's firm", !!look && look.runAt.getTime() === now() + PENDING_RECHECK_MS && PENDING_RECHECK_MS === MIN && look.firmId === A && look.payload.check === 1, look);
   ok("PF-F3 GD3 fail: PENDING is not an error: no retry key (attempt 2) is queued and the file is not SCAN_PENDING", !jobs.jobs.some((j) => j.key === scanJobKey(p.id, 2)) && !state(p.id).startsWith("SCAN_PENDING"));
   await clock.advance(MIN);
-  ok("PF-F3 GD3 pass: the look ran through the job runner, still no tag: SCANNING, and the next look is queued", state(p.id) === "SCANNING|" && jobs.jobs.some((j) => j.key === scanJobKey(p.id, "p2") && j.status === "waiting"), jobsOf(p.id));
+  ok("PF-F3 GD3 pass: the look ran through the job runner, still no tag: SCANNING, and the next look is queued", state(p.id) === "SCANNING|" && jobs.jobs.some((j) => j.key === scanJobKey(p.id, "1p2") && j.status === "waiting"), jobsOf(p.id));
   p.tag("NO_THREATS_FOUND");
   await clock.advance(MIN);
   ok("PF-F3 GD3 pass: once GuardDuty tags it NO_THREATS_FOUND the next look makes it CLEAN, the door's onClean once", state(p.id) === "CLEAN|" && cleaned.filter((c) => c === p.id).length === 1, { s: state(p.id), cleaned });
@@ -171,7 +173,26 @@ try {
   ok("PF-F3 GD4 pass: after PENDING_CHECKS looks (60, a minute each) no more is queued; the file stays SCANNING for rule 4's hourly re-queue",
     PENDING_CHECKS === 60 && queuedOf(last) === false && state(capped.id) === "SCANNING|" && !jobsOf(capped.id).length, { last, j: jobsOf(capped.id) });
   const before = await job.scanOne(A, capped.id, 1, PENDING_CHECKS - 1);
-  ok("PF-F3 GD4 fail: the 60th look itself is still queued", queuedOf(before) === true && jobs.jobs.some((j) => j.key === scanJobKey(capped.id, `p${PENDING_CHECKS}`)));
+  ok("PF-F3 GD4 fail: the 60th look itself is still queued", queuedOf(before) === true && jobs.jobs.some((j) => j.key === scanJobKey(capped.id, `1p${PENDING_CHECKS}`)));
+  clearWaiting();
+
+  // ------------------------------------------------------------------------------------------------ GD9: a failed read mid-scan
+  // Review r1 I1: PENDING, then one refused tag read (a retry, SCAN_PENDING), then PENDING again: the retry's look gets a
+  // key of its own, the file goes back to SCANNING, and once tagged it ends CLEAN.
+  const mid = await stored(A);
+  await job.sweep(); await clock.advance(1000);   // the file's first scan, as the app starts it: queued by the sweep
+  ok("PF-F3 GD9 pass: the sweep's first scan answered PENDING and queued its first look", state(mid.id) === "SCANNING|" && jobs.jobs.some((j) => j.key === scanJobKey(mid.id, "1p1") && j.status === "waiting"), jobsOf(mid.id));
+  s3.failNext("GET", "AccessDenied");
+  await clock.advance(MIN);
+  ok("PF-F3 GD9 pass: the refused read at the first look is an ERROR: SCAN_PENDING, retry 2 queued with the looks spent carried",
+    state(mid.id) === "SCAN_PENDING|" && jobs.jobs.some((j) => j.key === scanJobKey(mid.id, 2) && j.status === "waiting" && j.payload.check === 1), jobsOf(mid.id));
+  await clock.advance(MIN);
+  ok("PF-F3 GD9 pass: retry 2 answers PENDING: back to SCANNING (never served), and its look is queued under a key of its own",
+    state(mid.id) === "SCANNING|" && jobs.jobs.some((j) => j.key === scanJobKey(mid.id, "2p2") && j.status === "waiting"), jobsOf(mid.id));
+  mid.tag("NO_THREATS_FOUND");
+  await clock.advance(MIN);
+  ok("PF-F3 GD9 fail (review r1 I1): the file is not left SCAN_PENDING with nothing queued: once tagged it is CLEAN, onClean once",
+    state(mid.id) === "CLEAN|" && cleaned.filter((c) => c === mid.id).length === 1 && !jobsOf(mid.id).some((j) => j.status === "waiting"), { s: state(mid.id), j: jobsOf(mid.id) });
   clearWaiting();
 
   // ------------------------------------------------------------------------------------------------ GD5: 10 minutes untagged
@@ -235,6 +256,20 @@ try {
   ok("PF-F3 GD8 pass: the gate's tagsForScan (the scan code's own way past it) gives the S3 object's tags; the file itself stays refused by the gate",
     gatedS3.readsTags && JSON.stringify(await gatedS3.tagsForScan(A, tk.key)) === JSON.stringify(status("NO_THREATS_FOUND")) && await gatedS3.get(A, tk.key).then(() => false, (e: Error) => e.name === "FileStillChecking"));
   ok("PF-F3 GD8 fail: a store that keeps no tags (the local folder) says so and refuses tagsForScan", !gatedLocal.readsTags && await gatedLocal.tagsForScan(A, tk.key).then(() => false, () => true));
+
+  // ------------------------------------------------------------------------------------------------ GD10: after the looks
+  // Review r1 I1: a file SCAN_PENDING from an earlier failed try that spends its last look is back to SCANNING, so rule 4's
+  // hourly re-queue looks again (last: it moves the clock an hour).
+  clearWaiting();
+  const held = await stored(A);
+  sql(`update plat_file set scan_state = 'SCAN_PENDING' where id = '${held.id}'`);
+  const o10 = await job.scanOne(A, held.id, 4, PENDING_CHECKS);
+  ok("PF-F3 GD10 pass: the last look at a SCAN_PENDING file answered PENDING: no look queued, the file back to SCANNING (never served)",
+    o10.state === "SCANNING" && o10.changed && queuedOf(o10) === false && state(held.id) === "SCANNING|", { o10, s: state(held.id) });
+  held.tag("NO_THREATS_FOUND");
+  await clock.advance(61 * MIN);
+  ok("PF-F3 GD10 fail (review r1 I1): it is not left waiting for good: rule 4's hourly re-queue looks again and it is CLEAN",
+    state(held.id) === "CLEAN|" && cleaned.includes(held.id), { s: state(held.id), j: jobsOf(held.id) });
 } catch (e) {
   fail++; console.log(`FAIL  the suite stopped: ${e instanceof Error ? e.stack : String(e)}`);
 } finally {

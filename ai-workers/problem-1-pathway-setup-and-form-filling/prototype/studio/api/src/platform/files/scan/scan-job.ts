@@ -40,9 +40,11 @@
 //    sees the answers its own jobs got, so an outage can be seen by both and alerted once by each (the alert adapter's
 //    repeat window, and each Owner's notice list, may show it twice); a shared memory is a later row (named in the PR).
 // 7. PF-F3 follow-up (GuardDuty; Lead 23's ruling, 5 Dec): a scanner that scans by itself answers PENDING until it has
-//    finished the file. PENDING changes no state (the file stays SCANNING, or SCAN_PENDING if an earlier try failed; never
-//    served) and queues one more look PENDING_RECHECK_MS later, under its own key `pff3-scan:<file id>:p<n>`, at most
-//    PENDING_CHECKS times; past that, rule 4's hourly re-queue of a file still SCANNING takes over. A PENDING for a file
+//    finished the file. PENDING keeps the file waiting (never served): a file SCAN_PENDING from an earlier failed try goes
+//    back to SCANNING (the scanner answers, it is still scanning; staff see the same words), so rule 4's hourly re-queue
+//    always covers it. It queues one more look PENDING_RECHECK_MS later, under its own key `pff3-scan:<file id>:<attempt>p<n>`
+//    (the attempt in the key, and the count carried through a retry, so a retry's look never meets a key already used:
+//    review I1), at most PENDING_CHECKS looks in all; past that, rule 4's hourly re-queue takes over. A PENDING for a file
 //    stored SCANNER_DOWN_MS ago or more counts as the scanner down (rule 6), from the time the file was stored, so "no tag
 //    after 10 minutes" raises part 5's alert and notices; a younger PENDING neither starts nor ends an outage. A file counts
 //    so once (this process remembers it until it gets an answer), so one stuck file among others scanned clean does not
@@ -81,7 +83,8 @@ export const SCANNER_QUIET_MS = Math.max(...SCAN_RETRY_DELAYS_MS) + 60_000;
 
 /** Sample (no source): how long after a PENDING answer the file is looked at again (rule 7). */
 export const PENDING_RECHECK_MS = 60_000;
-/** Rule 7: the most looks after PENDING answers, one a minute for the first hour; rule 4's hourly re-queue does the rest. */
+/** Sample (no source): the most looks after PENDING answers, one a minute for the first hour; rule 4's hourly re-queue
+ *  does the rest (rule 7). */
 export const PENDING_CHECKS = 60;
 /** Rule 7's alert rule for a file the scanner will not scan. */
 export const UNSCANNABLE_RULE = "PF-F3.scan_unscannable";
@@ -217,15 +220,15 @@ export class ScanJob {
   async #scanOne(firmId: string, fileId: string, attempt: number, check: number): Promise<ScanOutcome> {
     return withFirm(firmId, async () => {
       const row = await this.d.db.platFile.findFirst({ where: { id: fileId, firmId }, select: { id: true, firmId: true, key: true, door: true, sha256: true, sizeBytes: true, mediaType: true, scanState: true, createdAt: true } });
-      if (!row) return { state: "GONE", changed: false };
-      if (!(WAITING as readonly string[]).includes(row.scanState)) return { state: row.scanState as "CLEAN" | "QUARANTINED", changed: false };
+      if (!row) { this.#late.delete(fileId); return { state: "GONE", changed: false }; }
+      if (!(WAITING as readonly string[]).includes(row.scanState)) { this.#late.delete(fileId); return { state: row.scanState as "CLEAN" | "QUARANTINED", changed: false }; }
       let verdict: ScanVerdict;
       try { verdict = await this.d.scan.scan(row.firmId, row.key); } catch (e) { logPort.error("scan_failed", e, { firmId }); verdict = { verdict: "ERROR", reason: "scan_threw" }; }
       if (verdict.verdict === "INFECTED" && !SignatureName.safeParse(verdict.name).success) verdict = { verdict: "INFECTED", name: "Unnamed signature" };
       this.#heard(verdict, firmId, row.id, row.createdAt.getTime());   // rules 6 and 7
       if (verdict.verdict === "PENDING") return this.#recheck(row.id, firmId, attempt, check, row.scanState as "SCANNING" | "SCAN_PENDING");
       if (verdict.verdict === "ERROR" && verdict.final) return this.#held(row.id, firmId, verdict.reason);
-      if (verdict.verdict === "ERROR") return this.#pending(row.id, firmId, attempt, verdict.reason);
+      if (verdict.verdict === "ERROR") return this.#pending(row.id, firmId, attempt, verdict.reason, check);
       const file: ScannedFile = { id: row.id, firmId: row.firmId, key: row.key, door: row.door as ScannedFile["door"], sha256: row.sha256, sizeBytes: row.sizeBytes, mediaType: row.mediaType };
       const at = new Date(this.d.now());
       let changed: boolean;
@@ -262,8 +265,10 @@ export class ScanJob {
   /** Rule 7: still scanning: no state change, one more look a minute later (while looks are left). */
   async #recheck(fileId: string, firmId: string, attempt: number, check: number, state: "SCANNING" | "SCAN_PENDING"): Promise<ScanOutcome> {
     let retryQueued = false;
-    if (check < PENDING_CHECKS) retryQueued = (await this.d.jobs.schedule(SCAN_QUEUE, new Date(this.d.now() + PENDING_RECHECK_MS), { fileId, attempt, check: check + 1 }, { firmId, key: scanJobKey(fileId, `p${check + 1}`) })).queued;
-    return { state, changed: false, retryQueued };
+    if (check < PENDING_CHECKS) retryQueued = (await this.d.jobs.schedule(SCAN_QUEUE, new Date(this.d.now() + PENDING_RECHECK_MS), { fileId, attempt, check: check + 1 }, { firmId, key: scanJobKey(fileId, `${attempt}p${check + 1}`) })).queued;
+    // Review I1: back to SCANNING from an earlier failed try, so rule 4's hourly re-queue covers it once the looks end.
+    const back = state === "SCAN_PENDING" ? (await this.d.db.platFile.updateMany({ where: { id: fileId, firmId, scanState: "SCAN_PENDING" }, data: { scanState: "SCANNING" } })).count === 1 : false;
+    return { state: "SCANNING", changed: back, retryQueued };
   }
 
   /** Rule 7: a file the scanner will not scan: held at once, no retry, one alert. */
@@ -276,10 +281,11 @@ export class ScanJob {
   }
 
   /** Rule 3: the next try first (while one is left), then SCAN_PENDING. */
-  async #pending(fileId: string, firmId: string, attempt: number, reason: string): Promise<ScanOutcome> {
+  async #pending(fileId: string, firmId: string, attempt: number, reason: string, check = 0): Promise<ScanOutcome> {
     const wait = SCAN_RETRY_DELAYS_MS[attempt - 1];
     let retryQueued = false;
-    if (wait !== undefined) retryQueued = (await this.d.jobs.schedule(SCAN_QUEUE, new Date(this.d.now() + wait), { fileId, attempt: attempt + 1 }, { firmId, key: scanJobKey(fileId, attempt + 1) })).queued;
+    // Rule 7: the looks already spent are carried, so a scanner that answers PENDING after a failed try keeps one budget.
+    if (wait !== undefined) retryQueued = (await this.d.jobs.schedule(SCAN_QUEUE, new Date(this.d.now() + wait), { fileId, attempt: attempt + 1, ...(check ? { check } : {}) }, { firmId, key: scanJobKey(fileId, attempt + 1) })).queued;
     const n = await this.d.db.platFile.updateMany({ where: { id: fileId, firmId, scanState: "SCANNING" }, data: { scanState: "SCAN_PENDING" } });
     logPort.warn("scan_pending", { firmId, attempt, reason, retry: wait !== undefined });
     return { state: "SCAN_PENDING", changed: n.count === 1, retryQueued };
