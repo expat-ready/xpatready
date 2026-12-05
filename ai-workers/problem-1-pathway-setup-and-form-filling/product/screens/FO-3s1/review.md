@@ -123,3 +123,25 @@ No Important. Neither Nit blocks. Both CI causes are fixed at the root, not just
 Not applicable: there is still no screen or route. **Journey score: N/A (not scored).**
 
 Verdict: Approve 84403df522affa2314f5892b9517e7769fb6440a
+
+# Round 4 (FO-1a function names, diff only)
+
+**0 Important, 1 Nit, 0 Pre-existing.** The current Lead allowed this round for one CI fix only: FO-1a's (sales schema) naming check. Reviewed commit: `7bfe267f8399e26eb1654e04e6df9426f8c7e68d`. I read only `git show 436ebdaff8` (three files). Between `84403df5` and that commit's parent, only records changed (this file and the PR-comments file). The merge of origin/main on top does not touch the migration folder, `ports/calendar.port.ts` or the FO-3s1 test. Still risky (REVIEW.md §5: schema, migration), so the bar is no open Important. On a fix PR: this fixes the **root cause**. The two functions were named for no area, and FO-1a's check stays as narrow as it was.
+
+## What I checked and ran
+* **Every reference renamed.** `migration.sql`: both `CREATE FUNCTION`s, the inner call (`public.fo_booking_calendar_id_ok(x)`, still schema-qualified, which it needs because the function pins `search_path = pg_catalog`), and all four CHECKs (`lists_check` twice, `booking_calendar_check`, `event_external_id_check`). `rollback.sql:7` drops `fo_booking_calendar_ids_ok(text[]), fo_booking_calendar_id_ok(text)`, with the right signatures, after the tables that use them. `ports/calendar.port.ts:25`: the comment. A grep of the problem-1 folder for `fo_calendar_ids?_ok` finds only `screens/FO-3s1/break-report.md:40`, a dated record, which stays as it is.
+* **Bodies and CHECKs unchanged.** Apart from the names, every changed line is byte-identical: octet range 1-1,024, `^[!-~]+$` under `COLLATE "C"`, one dimension, at most 100 items, no NULL or repeated item, `IS NOT FALSE`. `IMMUTABLE` and `SET search_path = pg_catalog` are kept.
+* **Naming convention.** `fo_booking_` is one of the area prefixes FO-1a's check accepts. The calendar rows belong to FO-3s, which is the booking area, and the tables reference `fo_booking`. FO-1a's check was not widened.
+* **Other checks that list fo_booking_ functions.** None does. `check_fo1b_booking_schema.ts` lists only tables (`fo_booking`, `fo_booking_token`, …), and its `fo_booking_*` matches are constraint names. `check_fo7mv_move_list.ts:40` lists every public function but compares before against after. Only FO-3s1's own test looks for these functions by name (finding 9).
+* **PR body.** It does not name the functions, so nothing there has gone stale.
+* **Local runs, PostgreSQL on 127.0.0.1:54329, branch head `7bfe267f`.** `npx tsx --tsconfig api/tsconfig.json tests/check_fo1a_sales_schema.ts`: **124 passed, 0 failed**. This includes "every fo_ function is this area's … no old generic name is left". `npx tsx tests/check_fo3s1_calendar_schema.ts`: **55 passed, 0 failed**. From the repository root, `python3 -I …/product/tools/migration-slots.py check origin/main..7bfe267f…`: **PASS** (1 new migration against main's newest `20261204190000`).
+
+## Findings (round 4, all inside the diff)
+9. **Nit: one assertion no longer tests what it says (the rename missed a caller).** `tests/check_fo3s1_calendar_schema.ts:212` counts what is left after the rollback with `pg_proc where proname like 'fo_calendar%'`. That pattern does not match `fo_booking_calendar_*`, so the DW6 line "drops … both functions" now counts 0 functions whatever the rollback does. It is a Nit, not an Important, because the next assertion (line 215: the migration applies again) would still fail on `CREATE FUNCTION … already exists` if the rollback left the functions behind. The promise is still proved, just by a different line. **Fix:** change the pattern to `proname in ('fo_booking_calendar_id_ok', 'fo_booking_calendar_ids_ok')`, or `like 'fo_booking_calendar%'`.
+
+No Important. Nothing outside the diff is raised (REVIEW.md §6).
+
+## Screen-review and journey
+Not applicable: there is still no screen or route. **Journey score: N/A (not scored).**
+
+Verdict: Approve 7bfe267f8399e26eb1654e04e6df9426f8c7e68d
