@@ -22,6 +22,7 @@
 import type { Prisma } from "@prisma/client";
 import type { ExportItem, ExportSubject, PersonExporter } from "../../../../ports/person-export.ts";
 import { firmScope } from "../firm-scope.ts";
+import { personMailScope } from "../messages/person-mail.ts";
 
 type Tx = Prisma.TransactionClient;
 
@@ -41,21 +42,9 @@ export const messagesExporter: PersonExporter<Tx> = {
       include: { templateVersion: { select: { version: true, template: { select: { key: true, kind: true, language: true } } } },
         events: { orderBy: [{ occurredAt: "asc" }, { id: "asc" }] } } });
 
-    // What an email or an address link can be filed to about this person alone: their records, their leads and the
-    // prospects they are the subject of. A company prospect is the company's and its other contacts' too (break round 1,
-    // B1): of what is filed there (the person is its primary contact or a contact of its company), only an email that
-    // carries one of the person's own addresses, or a link of one, is theirs; never because of who is primary contact today.
-    const ids = { in: s.records };
-    const people = await tx.foPerson.findMany({ where: firmScope(s.firmId, { id: ids }), select: { email: true, phoneE164: true } });
-    const leads = await tx.foLead.findMany({ where: firmScope(s.firmId, { personId: ids }), select: { id: true } });
-    const own = await tx.foProspect.findMany({ where: firmScope(s.firmId, { subjectPersonId: ids }), select: { id: true } });
-    const ownTo = [...s.records, ...leads.map((l) => l.id), ...own.map((p) => p.id)];
-    const ownLinks = await tx.msgAddressLink.findMany({ where: firmScope(s.firmId, { recordId: { in: ownTo } }), orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
-    // The person's own addresses: on their records (email lower case, phone in E.164) and linked to them (review m1).
-    const emailsOf = [...new Set([...people.map((p) => p.email?.toLowerCase()), ...ownLinks.map((l) => l.address)].filter((x): x is string => !!x))];
-    const phonesOf = [...new Set(people.map((p) => p.phoneE164).filter((x): x is string => !!x))];
-    const companies = (await tx.foCompanyContact.findMany({ where: firmScope(s.firmId, { personId: ids }), select: { companyId: true } })).map((c) => c.companyId);
-    const shared = (await tx.foProspect.findMany({ where: firmScope(s.firmId, { type: "CORPORATE" as const, OR: [{ primaryContactPersonId: ids }, { subjectCompanyId: { in: companies } }] }), select: { id: true } })).map((p) => p.id);
+    // Which mail is this person's: PF-21m's one rule (messages/person-mail.ts), the same the eraser counts with. Of what is
+    // filed to a shared company prospect, only an email carrying one of the person's own addresses, or a link of one.
+    const { ownTo, shared, emails: emailsOf, phones: phonesOf, ownLinks } = await personMailScope(tx, s.firmId, s.records);
     const mine = { in: emailsOf };
     const emails = await tx.msgEmail.findMany({ where: firmScope(s.firmId, { OR: [{ filedId: { in: ownTo } },
       ...(shared.length && emailsOf.length ? [{ filedId: { in: shared }, OR: [{ fromAddress: mine }, { toAddresses: { hasSome: emailsOf } }, { ccAddresses: { hasSome: emailsOf } }] }] : [])] }),
