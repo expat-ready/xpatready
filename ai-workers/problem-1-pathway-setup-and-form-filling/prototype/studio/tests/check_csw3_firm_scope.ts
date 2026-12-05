@@ -434,6 +434,12 @@ async function reset(c: Ctx) {
 // list reads runtime_case through case-access.ts caseScope and caseScopeWhere (firm = the session's firm) and its steps
 // and marks with firm_id = that firm; firm B's list holds none of firm A's marks (check_pf121_switches.ts S5); asked of the tech
 // lead on #4743.
+// And case-export/exporter (CS-X1, R1.34 PF-26 part 4, #4936): one person's case-side export runs in the export job's one
+// transaction in the asking firm's scope; it reads case_client and runtime_case with firm_id = that firm, then every case
+// table it reads (stages, decisions, milestones, participants, filing changes, filings and their applicants, person records
+// and corrections, tasks, family links) with the same firm_id as well as the case ids, and the answer tables (no firm_id)
+// through their subject's case participant in that firm; firm B's rows naming firm A's case never reach firm A's package
+// (check_csx1_export.ts "CS-W3 census"); asked of the tech lead (Lead 18) on #4936.
 // CS-W3 parts 2 and 3 take files off ALLOW (it only shrinks). PROVEN: a file whose case-table queries run only inside a
 // request behind the door (no start-up, timer or queue entry: NO_ENTRY below), with its area's journey passing with the
 // walls on (section 5; part 2, no edit to the file). SETS_FIRM: a file with a run outside a request that now sets its
@@ -449,16 +455,16 @@ const PROVEN: Record<string, string> = {
 };
 const SETS_FIRM: Record<string, string> = { demo: "DW7 (the reset per Sample firm)", "fill-case": "DW6 (the form-copy queue in its case's firm)", "sample-case": "DW7, W1 (the Sample case as the Sample firm)" };
 const NO_ENTRY = /onModuleInit|onApplicationBootstrap|setInterval\(|asJob\(|registerJob|void this\.\w+\(/;
-const ALLOW = `case-queue case-deadlines/at-risk features/case-at-risk documents/client-link-door features/case-document-door case-access case-tasks-host case-notes/person-timeline case-reports client-money/reports/metrics client-money/reports/exports case-document-reads documents/keep-period case-notes/service case-notes/timeline search/party-search client-money/visibility-adapter client-money/reads/parties client-money/trust/service case-clients/prospect-won case-clients/client-link case-clients/live case-deadlines/reminders features/case-milestones
+const ALLOW = `case-export/exporter case-queue case-deadlines/at-risk features/case-at-risk documents/client-link-door documents/reupload-ask features/case-document-door case-access case-tasks-host case-notes/person-timeline case-reports client-money/reports/metrics client-money/reports/exports case-document-reads documents/keep-period case-notes/service case-notes/timeline search/party-search client-money/visibility-adapter client-money/reads/parties client-money/trust/service case-clients/prospect-won case-clients/client-link case-clients/live case-deadlines/reminders features/case-milestones
   case-count form-library health routes-data sample-validated studio where-used`.split(/\s+/).map((f) => `api/src/${f}.ts`);
 const path = (f: string) => `api/src/${f}.ts`;
 const proven = Object.keys(PROVEN).map(path), setsFirm = Object.keys(SETS_FIRM).map(path);
 function census() {
   const listed = () => execFileSync("bash", [join(STUDIO, "tests", "fixtures", "csw3", "csw3-spike.sh"), "census"], { encoding: "utf8" }).split("\n").slice(2).filter(Boolean).map((l) => l.split("\t")[0]);
   const known = [...ALLOW, ...proven, ...setsFirm], now = listed(), extra = now.filter((f) => !known.includes(f)), stale = known.filter((f) => !now.includes(f));
-  ok("CS-W3 census pass: every case-side file that queries a case table is on ALLOW, PROVEN or SETS_FIRM, and each listed file still queries one (67 files at PF-121 part 1)", extra.length === 0 && stale.length === 0 && now.length === 67, { extra, stale, n: now.length });
-  ok("CS-W3 census pass (parts 2 and 3): ALLOW only shrinks: 67 at part 1's last count, 31 after parts 2 and 3 (33 PROVEN, 3 SETS_FIRM); no file is on two lists",
-    ALLOW.length === 31 && proven.length === 33 && setsFirm.length === 3 && new Set(known).size === known.length, { allow: ALLOW.length, proven: proven.length, setsFirm: setsFirm.length });
+  ok("CS-W3 census pass: every case-side file that queries a case table is on ALLOW, PROVEN or SETS_FIRM, and each listed file still queries one (67 files at PF-121 part 1, 69 with CS-D1 part 3's re-upload ask and CS-X1)", extra.length === 0 && stale.length === 0 && now.length === 69, { extra, stale, n: now.length });
+  ok("CS-W3 census pass (parts 2 and 3): ALLOW only shrinks: 69 at part 1's last count (CS-D1 part 3 and CS-X1 added two on main), 33 after parts 2 and 3 (33 PROVEN, 3 SETS_FIRM); no file is on two lists",
+    ALLOW.length === 33 && proven.length === 33 && setsFirm.length === 3 && new Set(known).size === known.length, { allow: ALLOW.length, proven: proven.length, setsFirm: setsFirm.length });
   const read = (f: string) => readFileSync(join(STUDIO, f), "utf8");
   const entered = proven.filter((f) => NO_ENTRY.test(read(f))), unset = setsFirm.filter((f) => !/\bwithFirm\(/.test(read(f)));
   ok("CS-W3 census pass (part 2): no PROVEN file has a start-up, timer or queue entry, and every SETS_FIRM file sets its firm (withFirm)", entered.length === 0 && unset.length === 0, { entered, unset });

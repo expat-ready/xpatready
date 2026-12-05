@@ -92,3 +92,63 @@ export const COPY = {
   changed: "This task changed. Reload to see it.", nothingChanged: "Nothing changed",
   homeHeading: "My Tasks", seeAll: "see all",
 } as const;
+
+// ------------------------------------------------------------------ part p5 (BR-9): the Tasks panel on a record and Add a task
+/** A record a task is on: a person open as a lead or prospect, a case or a client (PF-29b's host). */
+export type Record0 = { type: "fo_person" | "case" | "case_client"; id: string; contextType?: "LEAD" | "PROSPECT" | "CASE"; contextId?: string };
+export const OnRecord = z.object({ record: z.object({ label: z.string(), zone: z.string().nullable() }), items: z.array(Task), more: z.boolean(), zone: Zone });
+export type OnRecord = z.infer<typeof OnRecord>;
+export const CATEGORY_SUGGESTIONS = ["Client request", "Call"] as const;
+const MONTH_NAMES = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+/** A month typed as its name or a start of it of 3 letters or more ("nov", "novem", "november"; "sept" too), else 0. Break p5a r1 m4: "Mayonnaise" is no month. */
+const monthOf = (w: string) => (w.length >= 3 ? MONTH_NAMES.findIndex((m) => m.startsWith(w)) + 1 : 0);
+/** A time typed "17:30", "9:30" or "0930" → "HH:MM", else null (break p5a r1 m4). */
+export function parseTime(text: string): string | null {
+  const r = /^(\d{1,2})[:.h]?(\d{2})$/.exec(text.trim().toLowerCase());
+  if (!r) return null;
+  const h = +r[1]!, m = +r[2]!;
+  return h <= 23 && m <= 59 ? `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}` : null;
+}
+/** UXL-13: a due date typed as "2026-11-22", "22 Nov", "22 Nov 2026", "Nov 22" or "22/11/2026" → "2026-11-22"; a day and
+ *  month without a year is the next one on or after `today` (a date in `today`'s calendar, "YYYY-MM-DD"). Null when it is no
+ *  real date between 2000 and 2100. */
+export function parseDay(text: string, today: string): string | null {
+  const t = text.trim().toLowerCase().replace(/,/g, " ").replace(/\s+/g, " ");
+  if (!t) return null;
+  let y: number | null = null, m: number | null = null, d: number | null = null;
+  let r = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(t);
+  if (r) { y = +r[1]!; m = +r[2]!; d = +r[3]!; }
+  else if ((r = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(t))) { d = +r[1]!; m = +r[2]!; y = +r[3]!; }
+  else if ((r = /^(\d{1,2}) ([a-z]{3,})\.?(?: (\d{4}))?$/.exec(t))) { d = +r[1]!; m = monthOf(r[2]!); y = r[3] ? +r[3] : null; }
+  else if ((r = /^([a-z]{3,})\.? (\d{1,2})(?: (\d{4}))?$/.exec(t))) { m = monthOf(r[1]!); d = +r[2]!; y = r[3] ? +r[3] : null; }
+  if (!m || !d) return null;
+  const iso = (yy: number) => `${yy}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  const real = (yy: number) => { const x = new Date(Date.UTC(yy, m! - 1, d!)); return x.getUTCFullYear() === yy && x.getUTCMonth() === m! - 1 && x.getUTCDate() === d && yy >= 2000 && yy <= 2100; };
+  if (y === null) { const ty = +today.slice(0, 4); y = iso(ty) >= today ? ty : ty + 1; if (!real(y) && real(y + 1)) y += 1; }
+  return real(y) ? iso(y) : null;
+}
+/** A day as people read it: "Sun 22 Nov 2026". */
+export const dayWords = (iso: string) => new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
+/** Today's date in a zone, "YYYY-MM-DD". */
+export const todayIn = (zone: string, now = new Date()) => new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: zone }).format(now);
+/** The record panel's order (BR-9): open first (as the server sends), then done and cancelled, folded. */
+export const splitOpen = (items: readonly Task[]) => ({ open: items.filter((t) => t.status === "OPEN" || t.status === "IN_PROGRESS"), closed: items.filter((t) => t.status !== "OPEN" && t.status !== "IN_PROGRESS") });
+
+/** PF-29f p5b (BR-13; PF-29e's preview): a leaver's open tasks, the first 10 the reader may read (`hidden` counts the rest of
+ *  those 10) and who may receive them. */
+export const OpenTasks = z.object({ count: z.number().int().min(0), first: z.array(Task), hidden: z.number().int().min(0), receivers: z.array(z.object({ id: z.string(), name: z.string() })) });
+export type OpenTasks = z.infer<typeof OpenTasks>;
+/** The toast's number comes from the server (`tasksMoved`): the token is filled in when the answer arrives, also after
+ *  "Confirm it's you" re-sends the change. */
+export const MOVED_TOKEN = "{tasksMoved}";
+export const movedWords = (n: number) => (n === 0 ? "No open tasks" : n === 1 ? "1 open task" : `${n} open tasks`);
+export const handoverToast = (name: string, owner: string | null) => `${name} is deactivated. ${MOVED_TOKEN} moved to ${owner ?? "Unassigned tasks"}.`;
+/** No open task when the dialog read them: the request still says "unassign", so a task given to them meanwhile is not
+ *  left with an inactive person (break p5b M3); the toast names those only when there were some. */
+export const LATE_TOKEN = "{tasksLate}";
+export const noneToast = (name: string) => `${name} was deactivated.${LATE_TOKEN}`;
+export const hasMoved = (what: string) => what.includes(MOVED_TOKEN) || what.includes(LATE_TOKEN);
+export const fillMoved = (what: string, moved: unknown) => {
+  const n = typeof moved === "number" && Number.isInteger(moved) && moved >= 0 ? moved : 0;
+  return what.replace(MOVED_TOKEN, movedWords(n)).replace(LATE_TOKEN, n ? ` ${movedWords(n)} given to them meanwhile moved to Unassigned tasks.` : "");
+};

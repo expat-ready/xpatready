@@ -1,0 +1,5 @@
+{
+  "productionRetentionYears": 7,
+  "stagingRetentionDays": 1,
+  "proofRetentionDays": 1
+}

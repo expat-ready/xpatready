@@ -3,6 +3,10 @@
 import { QueryClient, useMutation, useQuery, useQueryClient, type UseQueryOptions } from "@tanstack/react-query";
 import * as React from "react";
 import type { SessionView } from "../../../contracts/programs";
+import { installMaintenanceWatch } from "./maintenance";
+
+// PF-113 part 2 (concept BR-11): one observer notices the guard's 503 MAINTENANCE_MODE for every call the app makes.
+if (typeof window !== "undefined") installMaintenanceWatch(window as unknown as Parameters<typeof installMaintenanceWatch>[0]);
 
 // BK-4a (concept §3, P-484): `actor` is the one "current person" of the app. Only setActor changes it; the frame's notice
 // names every change ("Now: <name> (simulated)"). A browser with no stored person acts as the Configuration author, as
@@ -43,6 +47,8 @@ export async function api<T = any>(path: string, init: RequestInit & { json?: un
   return data as T;
 }
 
+/** A call refused by maintenance mode (the guard's 503 MAINTENANCE_MODE), from any of the app's error shapes. */
+export const isMaintenanceError = (e: unknown) => { const x = e as { status?: number; problem?: { code?: unknown } } | null; return !!x && x.status === 503 && x.problem?.code === "MAINTENANCE_MODE"; };
 export const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 2_000, refetchOnWindowFocus: false } } });
 export function useApi<T = any>(key: unknown[], path: string | null, opts: Partial<UseQueryOptions<T>> = {}) {
   return useQuery<T>({ queryKey: key, queryFn: () => api<T>(path!), enabled: !!path, ...opts });
@@ -65,7 +71,8 @@ export function useAction<V = any, R = any>(fn: (v: V) => Promise<R>, opts: { su
   return useMutation<R, Error, V>({
     mutationFn: fn,
     onSuccess: (r) => { for (const k of opts.invalidate ?? [[]]) void qc.invalidateQueries({ queryKey: k }); if (opts.success) toast.push({ tone: "ok", text: typeof opts.success === "function" ? opts.success(r) : opts.success }); opts.onDone?.(r); },
-    onError: (e) => toast.push({ tone: "danger", text: e.message }),
+    // PF-113 part 2 (BR-10, challenge m1): the maintenance page says it; no toast under it or after the return.
+    onError: (e) => { if (isMaintenanceError(e)) return; toast.push({ tone: "danger", text: e.message }); },
   });
 }
 
