@@ -40,37 +40,36 @@ const EXCEPTIONS = [...CATALOGUES, ...LATER_CATALOGUES, ...OWN];
 const FIRM_ID_ELSEWHERE: Record<string, string> = {
   audit_event: "the one trail: append-only at the database (AUD-1a); written with no platform firm by the case side too; a firm reads its own lines through AUD-4's own firm filter (audit/firm-read/service.ts)",
   module_event: "the event bus: written in each change's transaction and read across firms, and by the case side with no platform firm (case-count.ts, prospect-won.ts); its wall has no owner row yet (the tech lead's)",
-  runtime_case: "case side: case requests run with no platform firm until CS-W4 walls them",
-  case_client: "case side (CS-W4)", case_decision: "case side (CS-W4)", case_milestone: "case side (CS-W4)",
-  case_party_index: "case side (CS-W4)", case_stage: "case side (CS-W4)", firm_case_counter: "case side: a firm's case numbers (CS-W4)",
-  case_client_counter: "case side: a firm's client numbers, by firm_key (CS-W4)",
-  case_note: "case side: notes on a case (CS-NT1 part 1); the firm is checked on insert by its trigger; walled with the case side (CS-W4)",
-  // CS-W2 part filings (#3811): the firm column on the nine filings tables, filled from the parent and kept once set; walled with the case side (CS-W4)
-  submission_group: "case side (CS-W2 filings; CS-W4)", filing: "case side (CS-W2 filings; CS-W4)", filing_applicant: "case side (CS-W2 filings; CS-W4)",
-  filing_item: "case side (CS-W2 filings; CS-W4)", assessment: "case side (CS-W2 filings; CS-W4)", assessment_override: "case side (CS-W2 filings; CS-W4)",
-  assessment_review: "case side (CS-W2 filings; CS-W4)", filing_change: "case side (CS-W2 filings; CS-W4)", filing_form_addition: "case side (CS-W2 filings; CS-W4)",
-  // CS-W2 part links (#3823): the firm column on the link tables, filled from the case or the link and kept once set; walled with the case side (CS-W4)
-  person_link: "case side (CS-W2 links; CS-W4)", person_link_session: "case side (CS-W2 links; CS-W4)", demo_message: "case side (CS-W2 links; CS-W4)",
-  // CS-W2 part review (#3831): the firm column on the seven review tables; walled with the case side (CS-W4)
-  review_finding: "case side (CS-W2 review; CS-W4)", filing_review: "case side (CS-W2 review; CS-W4)", readiness_pass: "case side (CS-W2 review; CS-W4)",
-  review_round: "case side (CS-W2 review; CS-W4)", review_round_filing: "case side (CS-W2 review; CS-W4)", review_round_form: "case side (CS-W2 review; CS-W4)",
-  review_check: "case side (CS-W2 review; CS-W4)",
-  // CS-W2 part submission: the firm column on the six submission tables; walled with the case side (CS-W4)
-  sign_step: "case side (CS-W2 submission; CS-W4)", signed_scan: "case side (CS-W2 submission; CS-W4)", filing_record: "case side (CS-W2 submission; CS-W4)",
-  fee_receipt_file: "case side (CS-W2 submission; CS-W4)", filing_person_record: "case side (CS-W2 submission; CS-W4)", filing_record_correction: "case side (CS-W2 submission; CS-W4)",
-  // CS-W2 part cases 3a: the firm column on four case children, filled from the case and required; walled with the case side (CS-W4)
-  case_team_member: "case side (CS-W2 cases; CS-W4)", pack_work_pin: "case side (CS-W2 cases; CS-W4)", case_participant: "case side (CS-W2 cases; CS-W4)",
-  case_task: "case side (CS-W2 cases; CS-W4)",
-  // CS-W2 part cases 3b: the firm column on the party trio (the party's set in code, the others filled from it); CS-W4
-  party: "case side (CS-W2 cases 3b; CS-W4)", party_profile: "case side (CS-W2 cases 3b; CS-W4)", party_relationship: "case side (CS-W2 cases 3b; CS-W4)",
-  // CS-D1 part 1 (R1.64): the firm column on case_document, backfilled from the person's case and required; its files are
-  // read through FilesPort under that firm (documents/store.ts); walled with the case side (CS-W4)
-  case_document: "case side (CS-D1 part 1; CS-W4)",
-  // CS-W2 part answers (R1.3): the firm column on the eight tables of answers.prisma; walled with the case side (CS-W4)
-  answer_snapshot: "case side (CS-W2 answers; CS-W4)", form_instance: "case side (CS-W2 answers; CS-W4)", entered_section: "case side (CS-W2 answers; CS-W4)",
-  validated_copy: "case side (CS-W2 answers; CS-W4)", answer_subject: "case side (CS-W2 answers; CS-W4)",
-  client_canonical_answer: "case side (CS-W2 answers; CS-W4)", client_fact_record: "case side (CS-W2 answers; CS-W4)", client_group_answer: "case side (CS-W2 answers; CS-W4)",
-  case_at_risk: "case side: a case's at-risk marks (PF-121 part 1); the firm is checked on insert by its trigger; walled with the case side (CS-W4)",
+  // CS-W4 part 1 (Lead 32 on #5094) walled the 25 case tables whose every query is in a file on CS-W3's PROVEN or SETS_FIRM
+  // list (20261205140000_shared__csw4_case_walls; tests/check_csw4_walls.ts). Each table below is still read or written by a
+  // file on CS-W3's ALLOW list (tests/check_csw3_firm_scope.ts), named after it; it leaves this list, with its forced policy,
+  // in the CS-W4 part that follows the CS-W3 part 4 area that moves its last ALLOW file (BACKLOG rows CS-W3, CS-W4).
+  runtime_case: "case side (CS-W4): ALLOW files case-access, case-count, case-reports, case-export/exporter, documents/keep-period and others",
+  case_client: "case side (CS-W4): ALLOW files case-access, case-clients/*, case-export/exporter, client-money/*, documents/keep-period, search/party-search",
+  case_decision: "case side (CS-W4): ALLOW file case-count", case_stage: "case side (CS-W4): ALLOW files case-count, case-reports, routes-data",
+  case_party_index: "case side (CS-W4): ALLOW file search/party-search",
+  case_client_counter: "case side: a firm's client numbers, by firm_key, no firm_id (CS-W4)",
+  case_note: "case side: notes on a case (CS-NT1 part 1); the firm is checked on insert by its trigger (CS-W4): ALLOW file case-export/exporter",
+  // CS-W2 part filings (#3811): the firm column on the filings tables, filled from the parent and kept once set
+  filing: "case side (CS-W2 filings; CS-W4): ALLOW files case-count, case-export/exporter, studio", filing_applicant: "case side (CS-W2 filings; CS-W4): ALLOW file case-export/exporter",
+  assessment: "case side (CS-W2 filings; CS-W4): ALLOW file studio", filing_change: "case side (CS-W2 filings; CS-W4): ALLOW file case-export/exporter",
+  // CS-W2 part links (#3823)
+  person_link: "case side (CS-W2 links; CS-W4): ALLOW files documents/client-link-door, documents/reupload-ask",
+  // CS-W2 part review (#3831)
+  review_finding: "case side (CS-W2 review; CS-W4): ALLOW file case-reports",
+  // CS-W2 part submission
+  filing_person_record: "case side (CS-W2 submission; CS-W4): ALLOW file case-export/exporter", filing_record_correction: "case side (CS-W2 submission; CS-W4): ALLOW file case-export/exporter",
+  // CS-W2 part cases 3a and 3b
+  case_team_member: "case side (CS-W2 cases; CS-W4): ALLOW files case-access, client-money/visibility-adapter", pack_work_pin: "case side (CS-W2 cases; CS-W4): ALLOW files form-library, where-used",
+  case_participant: "case side (CS-W2 cases; CS-W4): ALLOW files case-document-reads, case-export/exporter, documents/keep-period, sample-validated",
+  case_task: "case side (CS-W2 cases; CS-W4): ALLOW files case-export/exporter, case-tasks-host",
+  party: "case side (CS-W2 cases 3b; CS-W4): ALLOW files case-clients/client-link, client-money/*, search/party-search", party_relationship: "case side (CS-W2 cases 3b; CS-W4): ALLOW file case-export/exporter",
+  // CS-D1 part 1 (R1.64): its files are read through FilesPort under that firm (documents/store.ts)
+  case_document: "case side (CS-D1 part 1; CS-W4): ALLOW files case-document-reads, case-export/exporter, documents/keep-period, documents/reupload-ask",
+  // CS-W2 part answers (R1.3)
+  form_instance: "case side (CS-W2 answers; CS-W4): ALLOW files health, sample-validated",
+  client_canonical_answer: "case side (CS-W2 answers; CS-W4): ALLOW file case-export/exporter", client_fact_record: "case side (CS-W2 answers; CS-W4): ALLOW file case-export/exporter",
+  client_group_answer: "case side (CS-W2 answers; CS-W4): ALLOW file case-export/exporter",
 };
 const elsewhere = (t: string) => Object.hasOwn(FIRM_ID_ELSEWHERE, t);   // never a prototype name (break m1)
 /** The tables with a firm column: firm_id, or the case side's firm_key (break M2). */

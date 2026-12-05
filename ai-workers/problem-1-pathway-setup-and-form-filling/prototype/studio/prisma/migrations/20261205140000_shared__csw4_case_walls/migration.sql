@@ -1,0 +1,50 @@
+-- CS-W4 part 1 (R1.3 Walls between firms; contract v0.1 §8 step 7; MVP checklist C2; Lead 32, 6 Dec, on #5094's challenge):
+-- the case side's walls, switched on for the case tables CS-W3 already wraps. Policies, gates and trigger-function owners
+-- only: no table, column, key, index or default changes, no new role.
+--
+-- Which tables: a case-side table with firm_id whose every query in api/src is in a file on CS-W3's PROVEN or SETS_FIRM
+-- list (tests/check_csw3_firm_scope.ts), i.e. no file still on its ALLOW list reads or writes it (tests/check_csw4_walls.ts
+-- re-checks this on every run). The other case-side tables stay on tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE (the gate's
+-- allow file), each with its row, until CS-W3 moves their last ALLOW file; case_client_counter (firm_key only, no firm_id)
+-- stays there too.
+-- Walls: PF-12's (20261116013000_pf12_firm_walls): ENABLE + FORCE row-level security, one policy, firm_id =
+-- platform_session_firm() for reads and writes, so no firm reads and writes nothing; the "0_pf12_firm_first" gate as the
+-- first trigger (a row naming another firm is refused before any other trigger sees it, breaker R2-1); every trigger
+-- function on these tables runs as xr_wall_reader (SECURITY DEFINER, search_path pinned, pg_temp last), so the rules they
+-- check across tables hold as before. Columns already default to the session's firm (CS-W2), so the gate sees the firm.
+-- CS-W1's case_lookup_read policy on person_link_session (xr_case_lookup's reads) stays.
+-- Down: rollback.sql next to this file.
+DO $walls$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY[
+    'answer_snapshot', 'answer_subject', 'assessment_override', 'assessment_review', 'case_at_risk', 'case_milestone',
+    'demo_message', 'entered_section', 'fee_receipt_file', 'filing_form_addition', 'filing_item', 'filing_record',
+    'filing_review', 'firm_case_counter', 'party_profile', 'person_link_session', 'readiness_pass', 'review_check',
+    'review_round', 'review_round_filing', 'review_round_form', 'sign_step', 'signed_scan', 'submission_group',
+    'validated_copy'
+  ] LOOP
+    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
+    EXECUTE format('CREATE POLICY "pf12_firm" ON %I USING ("firm_id" = platform_session_firm()) WITH CHECK ("firm_id" = platform_session_firm())', t);
+    EXECUTE format('CREATE TRIGGER "0_pf12_firm_first" BEFORE INSERT OR UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION platform_firm_first(%L)', t, 'firm_id');
+  END LOOP;
+END
+$walls$;
+
+DO $readers$
+DECLARE f regprocedure;
+BEGIN
+  FOR f IN SELECT DISTINCT t.tgfoid::regprocedure FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_proc p ON p.oid = t.tgfoid
+           WHERE NOT t.tgisinternal AND c.relnamespace = 'public'::regnamespace AND c.relforcerowsecurity AND p.proname <> 'platform_firm_first'
+             AND c.relname IN ('answer_snapshot', 'answer_subject', 'assessment_override', 'assessment_review', 'case_at_risk', 'case_milestone',
+               'demo_message', 'entered_section', 'fee_receipt_file', 'filing_form_addition', 'filing_item', 'filing_record',
+               'filing_review', 'firm_case_counter', 'party_profile', 'person_link_session', 'readiness_pass', 'review_check',
+               'review_round', 'review_round_filing', 'review_round_form', 'sign_step', 'signed_scan', 'submission_group',
+               'validated_copy')
+  LOOP
+    EXECUTE format('ALTER FUNCTION %s SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp', f);
+    EXECUTE format('ALTER FUNCTION %s OWNER TO xr_wall_reader', f);
+  END LOOP;
+END
+$readers$;
