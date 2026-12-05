@@ -1,0 +1,170 @@
+// CS-W4 part 1 (Release 1 row R1.3 Walls between firms; BACKLOG row CS-W4; contract v0.1 §8 step 7; MVP checklist C2;
+// Lead 32, 6 Dec, on #5094's challenge): the case side's walls, proven. Every named test has a pass and a fail.
+//   1. the list: the tables 20261205140000_shared__csw4_case_walls forces are exactly the case tables with firm_id that no
+//      file on CS-W3's ALLOW list (tests/check_csw3_firm_scope.ts) reads or writes; every other case-side firm table is
+//      still on the gate's allow file (tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE), each with its reason. A forced table
+//      that an ALLOW file starts to read fails here (planted probe).
+//   2. the walls, twice, each time on a fresh scratch database built from every migration: one row of firm A and one of
+//      firm B on every forced table (written as the owner); then as xr_app (the API's role): with no firm, nothing is read
+//      and nothing can be written; as firm A, only A's row is read, B's row is never read by id or by firm, never updated,
+//      moved or deleted, and a row naming B is refused (42501, the wall and its first gate); the same for firm B against A;
+//      the owner then finds B's and A's rows untouched. A table with its wall taken off fails the probe (planted).
+// No server, no browser, no model call (US$0). Every value is Sample. The scratch databases are dropped at the end.
+//   tsx studio/tests/check_csw4_walls.ts
+import { execFileSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
+const WALLS = "20261205140000_shared__csw4_case_walls";
+const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
+const PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
+const urlOf = (db: string, user = "xr_studio") => `postgresql://${user}@127.0.0.1:54329/${db}`;
+const sqlIn = (db: string, q: string, user?: string) => execFileSync(join(BIN, "psql"), [urlOf(db, user), "-X", "-v", "ON_ERROR_STOP=1", "-q", "-Atc", q], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const errIn = (db: string, q: string, user?: string) => { try { sqlIn(db, q, user); return ""; } catch (e) { return String((e as { stderr?: string }).stderr ?? e); } };
+let pass = 0, fail = 0;
+const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 800)}` : ""}`); };
+const read = (f: string) => readFileSync(join(STUDIO, f), "utf8");
+const u = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const [FA, FB] = [u(4401), u(4402)];
+
+// ------------------------------------------------------------------------------------------------------- 1. the list
+/** The tables the migration forces: its one ARRAY[...] of the walls loop. */
+const FORCED = [...read(`prisma/migrations/${WALLS}/migration.sql`).split("FOREACH t IN ARRAY ARRAY[")[1].split("]")[0].matchAll(/'(\w+)'/g)].map((m) => m[1]);
+/** The gate's allow file: tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE, its keys. */
+const pf12 = read("tests/check_pf12_walls.ts");
+const ELSEWHERE = [...pf12.slice(pf12.indexOf("const FIRM_ID_ELSEWHERE"), pf12.indexOf("const elsewhere")).matchAll(/(?:^|[{,])\s*(\w+): "/gm)].map((m) => m[1]);
+/** CS-W3's ALLOW list: the case-side files not yet proven to run with the firm set. */
+const csw3 = read("tests/check_csw3_firm_scope.ts");
+const ALLOW = csw3.split("const ALLOW = `")[1].split("`")[0].split(/\s+/).filter(Boolean).map((f) => `api/src/${f}.ts`);
+/** Prisma's model for each table (@@map, else the model's own name). */
+function models(): Map<string, string> {
+  const m = new Map<string, string>(), dir = join(STUDIO, "prisma", "schema");
+  for (const f of readdirSync(dir).filter((x) => x.endsWith(".prisma")))
+    for (const b of readFileSync(join(dir, f), "utf8").matchAll(/model (\w+) \{([\s\S]*?)\n\}/g)) m.set(/@@map\("(\w+)"\)/.exec(b[2])?.[1] ?? b[1], b[1]);
+  return m;
+}
+/** Does this file's text query the table: its Prisma model (`.caseMilestone.`) or raw SQL naming it? */
+const queries = (text: string, table: string, model?: string) => (model !== undefined && new RegExp(`\\.${model[0].toLowerCase()}${model.slice(1)}\\.`).test(text))
+  || (new RegExp(`\\b${table}\\b`).test(text) && /\$(queryRaw|executeRaw)/.test(text));
+function theList() {
+  const map = models(), allowText = ALLOW.map((f) => [f, read(f)] as const);
+  const readers = (t: string, files = allowText) => files.filter(([, x]) => queries(x, t, map.get(t))).map(([f]) => f.slice(8, -3));
+  const offending = FORCED.map((t) => [t, readers(t)] as const).filter(([, r]) => r.length);
+  ok(`CS-W4 list pass: the migration forces ${FORCED.length} case tables, none read or written by a file on CS-W3's ALLOW list (${ALLOW.length} files)`, FORCED.length === 25 && offending.length === 0, offending);
+  const overlap = FORCED.filter((t) => ELSEWHERE.includes(t));
+  ok("CS-W4 list pass: no forced table is still on the gate's allow file (tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE), and the allow file keeps the other case-side tables", overlap.length === 0 && ELSEWHERE.includes("runtime_case") && ELSEWHERE.includes("case_client"), overlap);
+  const stillAllowed = ELSEWHERE.filter((t) => !["audit_event", "module_event", "case_client_counter"].includes(t)).filter((t) => readers(t).length === 0);
+  ok("CS-W4 list pass: each case table left on the allow file is still read or written by an ALLOW file (when the last one moves, it is walled next)", stillAllowed.length === 0, stillAllowed);
+  const planted = [["api/src/zz-planted.ts", "export const x = (db: any) => db.signStep.findMany({});"] as const, ...allowText];
+  ok("CS-W4 list fail: an ALLOW file that starts to read a forced table (sign_step, planted) is named", readers("sign_step", planted).includes("zz-planted"));
+}
+
+// ---------------------------------------------------------------------------------------------- 2. the walls, twice
+type Col = { name: string; type: string; udt: string; nullable: boolean; dflt: string | null; generated: boolean };
+function columns(db: string, t: string): Col[] {
+  return JSON.parse(sqlIn(db, `select coalesce(json_agg(json_build_object('name', column_name, 'type', data_type, 'udt', udt_name, 'nullable', is_nullable = 'YES', 'dflt', column_default,
+    'generated', is_generated = 'ALWAYS' or is_identity = 'YES') order by ordinal_position), '[]') from information_schema.columns where table_schema = 'public' and table_name = '${t}'`)) as Col[];
+}
+/** A Sample value for a required column, by its type (keys and triggers are off while the owner seeds). */
+function sample(c: Col, n: number): string {
+  if (c.type === "ARRAY") return "'{}'";
+  if (c.type === "USER-DEFINED") return `(enum_range(null::"${c.udt}"))[1]`;
+  if (c.udt === "uuid") return `'${u(900000 + n)}'`;
+  if (/^(int|numeric|float)/.test(c.udt)) return "1";
+  if (c.udt === "bool") return "false";
+  if (/^(timestamp|date)/.test(c.udt)) return "now()";
+  if (c.udt === "time") return "'09:00'";
+  if (/^json/.test(c.udt)) return "'{}'";
+  if (c.udt === "bytea") return "'\\x00'";
+  return `'csw4-${n}'`;
+}
+function seed(db: string) {
+  let n = 0;
+  const failed: string[] = [];
+  for (const t of FORCED) {
+    const cols = columns(db, t).filter((c) => !c.generated);
+    for (const firm of [FA, FB]) {
+      const pick = cols.filter((c) => c.name === "firm_id" || c.name === "id" || (!c.nullable && c.dflt === null));
+      const vals = pick.map((c) => c.name === "firm_id" ? `'${firm}'` : c.name === "firm_key" ? `'${firm === FA ? "csw4-a" : "csw4-b"}'` : sample(c, ++n));
+      // Triggers and keys off, the table's checks set aside and put back NOT VALID (the Sample values are not the rules' words).
+      const checks = sqlIn(db, `select coalesce(string_agg(format('alter table %I add constraint %I %s not valid;', '${t}', conname, pg_get_constraintdef(oid)), ' '), '') from pg_constraint where conrelid = '${t}'::regclass and contype = 'c'`);
+      const drops = sqlIn(db, `select coalesce(string_agg(format('alter table %I drop constraint %I;', '${t}', conname), ' '), '') from pg_constraint where conrelid = '${t}'::regclass and contype = 'c'`);
+      const e = errIn(db, `begin; alter table ${t} disable trigger user; set local session_replication_role = replica; ${drops} insert into ${t} (${pick.map((c) => `"${c.name}"`).join(", ")}) values (${vals.join(", ")}); ${checks} alter table ${t} enable trigger user; commit`);
+      if (e) failed.push(`${t}: ${e.split("\n")[0]}`);
+    }
+  }
+  return failed;
+}
+/** As xr_app, in one transaction with the firm set (or none): the last statement's answer, or the error. */
+const asApp = (db: string, firm: string | null, q: string) => {
+  const body = `begin; ${firm ? `select set_config('app.firm_id', '${firm}', true);` : ""} ${q}; commit;`;
+  try { return { out: sqlIn(db, body, "xr_app").split("\n").pop() ?? "", err: "" }; } catch (e) { return { out: "", err: String((e as { stderr?: string }).stderr ?? e) }; }
+};
+const refusedByWall = (err: string) => /row-level security policy/.test(err);
+function walls(db: string, round: number) {
+  const failed = seed(db);
+  ok(`CS-W4 round ${round} (setup): the owner wrote one row of firm A and one of firm B on each of the ${FORCED.length} forced tables`, failed.length === 0
+    && FORCED.every((t) => sqlIn(db, `select count(*) filter (where firm_id = '${FA}') || '/' || count(*) filter (where firm_id = '${FB}') from ${t}`) === "1/1"), failed);
+  const bad: Record<string, string[]> = { none: [], readOwn: [], readOther: [], update: [], move: [], delete: [], insert: [], noFirmWrite: [] };
+  for (const t of FORCED) {
+    // No firm set: nothing read, nothing written.
+    if (asApp(db, null, `select count(*) from ${t}`).out !== "0") bad.none.push(t);
+    const copy = (firm: string) => sqlIn(db, `select (to_jsonb(r) - 'id' || case when to_jsonb(r) ? 'id' then jsonb_build_object('id', '${u(990000)}') else '{}' end)::text from ${t} r where firm_id = '${firm}'`);
+    const noFirm = asApp(db, null, `insert into ${t} select * from jsonb_populate_record(null::${t}, '${copy(FA).replace(/'/g, "''")}'::jsonb)`);
+    if (!refusedByWall(noFirm.err)) bad.noFirmWrite.push(`${t}: ${noFirm.err.split("\n")[0] || "written"}`);
+    for (const [me, other] of [[FA, FB], [FB, FA]]) {
+      // Own row read (the pass: the wall is not just empty), the other firm's never read, by firm or by its id.
+      if (asApp(db, me, `select count(*) || '/' || count(*) filter (where firm_id = '${me}') from ${t}`).out !== "1/1") bad.readOwn.push(`${t} as ${me.slice(-4)}`);
+      const otherId = sqlIn(db, `select coalesce((select to_jsonb(r) ->> 'id' from ${t} r where firm_id = '${other}'), '')`);
+      if (asApp(db, me, `select count(*) from ${t} where firm_id = '${other}'${otherId ? ` or (to_jsonb(${t}) ->> 'id') = '${otherId}'` : ""}`).out !== "0") bad.readOther.push(`${t} as ${me.slice(-4)}`);
+      // The other firm's row: never updated or deleted (0 rows), its own row never moved to the other firm, a row naming it refused.
+      if (asApp(db, me, `with x as (update ${t} set firm_id = firm_id where firm_id = '${other}' returning 1) select count(*) from x`).out !== "0") bad.update.push(`${t} as ${me.slice(-4)}`);
+      if (asApp(db, me, `with x as (delete from ${t} where firm_id = '${other}' returning 1) select count(*) from x`).out !== "0") bad.delete.push(`${t} as ${me.slice(-4)}`);
+      const moved = asApp(db, me, `update ${t} set firm_id = '${other}' where firm_id = '${me}'`);
+      if (!refusedByWall(moved.err)) bad.move.push(`${t} as ${me.slice(-4)}: ${moved.err.split("\n")[0] || "moved"}`);
+      const ins = asApp(db, me, `insert into ${t} select * from jsonb_populate_record(null::${t}, '${copy(other).replace(/'/g, "''")}'::jsonb)`);
+      if (!refusedByWall(ins.err)) bad.insert.push(`${t} as ${me.slice(-4)}: ${ins.err.split("\n")[0] || "written"}`);
+    }
+  }
+  ok(`CS-W4 round ${round} fail: as xr_app with no firm set, every forced table reads nothing`, bad.none.length === 0, bad.none);
+  ok(`CS-W4 round ${round} fail: with no firm set, a row is refused on every forced table (42501)`, bad.noFirmWrite.length === 0, bad.noFirmWrite);
+  ok(`CS-W4 round ${round} pass: as firm A, and as firm B, the app reads its own row on every forced table`, bad.readOwn.length === 0, bad.readOwn);
+  ok(`CS-W4 round ${round} fail: neither firm reads the other's row on any forced table, by firm or by its id`, bad.readOther.length === 0, bad.readOther);
+  ok(`CS-W4 round ${round} fail: neither firm updates the other's row on any forced table (0 rows)`, bad.update.length === 0, bad.update);
+  ok(`CS-W4 round ${round} fail: neither firm deletes the other's row on any forced table (0 rows)`, bad.delete.length === 0, bad.delete);
+  ok(`CS-W4 round ${round} fail: neither firm moves its own row to the other firm on any forced table (42501)`, bad.move.length === 0, bad.move);
+  ok(`CS-W4 round ${round} fail: neither firm writes a row naming the other firm on any forced table (42501)`, bad.insert.length === 0, bad.insert);
+  ok(`CS-W4 round ${round} pass: the owner finds both firms' rows untouched on every forced table`,
+    FORCED.every((t) => sqlIn(db, `select count(*) filter (where firm_id = '${FA}') || '/' || count(*) filter (where firm_id = '${FB}') from ${t}`) === "1/1"));
+  // The forced walls themselves, as PF-12's guard reads them.
+  const shape = sqlIn(db, `select coalesce(string_agg(c.relname, ',' order by c.relname), '') from pg_class c where c.relname = any('{${FORCED.join(",")}}') and not (c.relrowsecurity and c.relforcerowsecurity
+    and exists (select 1 from pg_policy p where p.polrelid = c.oid and p.polname = 'pf12_firm' and pg_get_expr(p.polqual, p.polrelid) ~ 'platform_session_firm' and pg_get_expr(p.polwithcheck, p.polrelid) ~ 'platform_session_firm')
+    and (select min(t.tgname) from pg_trigger t where t.tgrelid = c.oid and not t.tgisinternal) = '0_pf12_firm_first')`);
+  ok(`CS-W4 round ${round} pass: each forced table has row-level security on and forced, the firm policy for reads and writes, and the first gate before any other trigger`, shape === "", shape);
+  if (round === 1) {
+    // Planted: the wall taken off one table; the probe names it.
+    sqlIn(db, "alter table sign_step no force row level security, disable row level security");
+    const leak = asApp(db, FA, `select count(*) from sign_step where firm_id = '${FB}'`).out;
+    ok("CS-W4 fail (planted): with sign_step's wall taken off, firm A reads firm B's row, which the probe above would name", leak === "1", leak);
+    sqlIn(db, "alter table sign_step enable row level security, force row level security");
+  }
+}
+
+function round(n: number) {
+  const DB = `xr_studio_csw4_${process.pid}_${n}`;
+  execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", DB]);
+  execFileSync(join(BIN, "createdb"), [...PG, DB]);
+  try {
+    for (const d of readdirSync(MIG).filter((x) => /^\d{14}_/.test(x)).sort()) execFileSync(join(BIN, "psql"), [urlOf(DB), "-X", "-q", "-v", "ON_ERROR_STOP=1", "-f", join(MIG, d, "migration.sql")], { stdio: ["ignore", "ignore", "pipe"] });
+    walls(DB, n);
+  } finally { execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", DB]); }
+}
+
+try {
+  theList();
+  round(1);
+  round(2);
+} catch (e) { console.error(e); fail++; }
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
