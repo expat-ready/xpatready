@@ -217,7 +217,7 @@ try {
   await card.getByRole("button", { name: payWords({ dueMinor: I5.due, currency: "CAD" }) }).click();
   await card.waitForURL(/\/api\/public\/fake-rail\/pay\//, { timeout: 30_000 });
   await card.getByRole("button", { name: "Decline (test card)" }).click();
-  await card.waitForURL(new RegExp(`/money/pay/${T5.replace(/[.]/g, "\\.")}$`), { timeout: 30_000 }); await card.locator("[data-pay-declined]").waitFor({ timeout: 30_000 });
+  await card.waitForURL((u) => u.pathname === `/money/pay/${T5}`, { timeout: 30_000 });   // exact path, no regex built from the token (CodeQL) await card.locator("[data-pay-declined]").waitFor({ timeout: 30_000 });
   const why = await card.locator("[data-pay-declined]").innerText(), fakeWords = String((await api(null, "GET", `/public/pay/${T5}`)).body?.declined ?? "");
   ok("FO-7s2 P7 pass: back on the pay page, the client reads that the card was declined, the processor's reason, and that nothing was charged; the card can be tried again",
     fakeWords.length > 0 && why.includes(fakeWords) && /Nothing was charged/.test(why) && (await card.locator("[data-pay-card]").count()) === 1, { why, fakeWords });
