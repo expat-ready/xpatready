@@ -165,7 +165,8 @@ try {
 
   // ---------------------------------------------------------------------------------------------- W5 erasure (PF-21d)
   // A DELETION request for the held person, approved, then the erasure run for it: HELD, and the person's row stays.
-  const del = await j("POST", "/api/system/register/requests", { type: "DELETION", requester: `Requester${run} Sample`, requesterEmail: `j85.${run}@example.com`, receivedOn: new Date().toISOString().slice(0, 10), firmId, subject: { kind: "PERSON", id: personId } }, ourTok);
+  const torontoToday = new Date().toLocaleDateString("en-CA", { timeZone: "America/Toronto" });   // the register's day (Toronto): a UTC day is tomorrow there from 19:00/20:00 and is refused as in the future
+  const del = await j("POST", "/api/system/register/requests", { type: "DELETION", requester: `Requester${run} Sample`, requesterEmail: `j85.${run}@example.com`, receivedOn: torontoToday, firmId, subject: { kind: "PERSON", id: personId } }, ourTok);
   const delId = typeof del.body === "object" ? del.body?.id : undefined;
   // Aligned by qa 10 on #3235's head 2e859e10f (PF-21d part 1b, stacked on part 1a #3234): approve is
   // POST /api/system/erasure/requests/:id/approve (no reason asked) and the request's erasure state
@@ -174,7 +175,6 @@ try {
   // the real "Data erasure" switch and the real hold adapter. Part 1b registers no eraser (part 2 brings the platform and
   // front-office erasers), so the hold-first rule is walked with one stand-in eraser that only counts its calls (said).
   // Imported when present, so the journey still runs on main (each step then fails naming its part).
-  const torontoToday = new Date().toLocaleDateString("en-CA", { timeZone: "America/Toronto" });
   const plus7 = new Date(Date.parse(`${torontoToday}T00:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10);
   const approved = delId ? await j("POST", `/api/system/erasure/requests/${delId}/approve`, undefined, ourTok) : { status: 0, body: null };
   const eview = delId ? await j("GET", `/api/system/erasure/requests/${delId}`, undefined, ourTok) : { status: 0, body: null };
