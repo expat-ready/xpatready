@@ -224,3 +224,54 @@ A does, the run throws), and capture the log port in both to assert the skip lin
 * Run here: `tests/check_bypass_uses.ts` 52/0; `module-cards.py pr` (above). No server or database started (no port used).
 
 Reviewer: Approve cb299a426d646fd82f2cf2465eef19179ec4e560
+
+## Merge review (2fe7ced)
+
+Scope: the conflict resolution in merge commit 2fe7ced0c30c0c4daa828a55e53453c4d3dddc4b only (parent 1 = the branch at
+the commit approved above, parent 2 = origin/main). Diff only (P-277, P-293): `git diff 2fe7ced^1 2fe7ced`, `git diff
+2fe7ced^2 2fe7ced -- studio/api/src/features/ studio/tests/check_csw3_firm_scope.ts`, `git show 2fe7ced^2:<path>`. No
+server, database or port used; nothing committed.
+
+**Summary: 0 Important, 1 Nit, 1 Pre-existing.**
+
+Checked:
+* **Nothing of main's change is lost.** Against main, `features/case-at-risk.ts` differs only in the header comment (the
+  part 1 lines now point to `case-at-risk-jobs.ts`; main's PF-121 part 2 header lines kept word for word), the import
+  lines (drop `OnModuleInit`, `systemClock`, `JobPort`, `AtRiskMarks`, `PlatformJobs`), the removed `AtRiskJobs` block and
+  the default export (`providers: [FirmSwitches]`, plus a two-line comment). `FirmSwitches.ofCase` and
+  `OneCaseAtRiskController` are byte-for-byte main's; the export keeps `controllers: [FirmSwitchesController,
+  CaseAtRiskController, OneCaseAtRiskController]`. Across `api/src/features/` only four files differ from main: this one,
+  `case-at-risk-jobs.ts` and `MODULE.rows/CS-W3-4d.md` (both the branch's) and the test.
+* **AtRiskJobs registered once.** It is defined and exported only in `features/case-at-risk-jobs.ts` (same as parent 1),
+  and its body is identical to main's `AtRiskJobs` (the `registered` WeakSet guard, `register({ sweep: true })`, the
+  delete-on-throw). `registerFeatures` (api/src/features.ts) loads each feature file once and adds each class once; no
+  other file names `AtRiskJobs` (git grep at 2fe7ced). `tests/check_pf121_switches.ts:18` imports only
+  `CaseAtRiskController, FirmSwitches, FirmSwitchesController`, so nothing imports `AtRiskJobs` from its old place.
+* **Imports.** Every name still imported in `case-at-risk.ts` is used outside the import lines (`CaseRead` at :102 and
+  :110, `isoDay` and `on` in `ofCase`, `z` in `SwitchBody`, and the rest); none of the dropped names is used.
+  `case-at-risk-jobs.ts` imports exactly what `AtRiskJobs` uses.
+* **Census.** `case-at-risk.ts` at 2fe7ced has no match for NO_ENTRY
+  (`/onModuleInit|onApplicationBootstrap|setInterval\(|asJob\(|registerJob|void this\.\w+\(/`), so it can stay on PROVEN;
+  the PROVEN/SETS_FIRM/ALLOW lists and counts are unchanged by the merge (parent 1 to merge touches only the six test
+  lines below in that file).
+* **New test lines** (`tests/check_csw3_firm_scope.ts:465-470`). The pass line needs 200 for both firms, the body to
+  carry `lA`/`lB` (the milestone ids, which the route can only return as `milestoneId` read from `case_at_risk`, one of
+  the five tables the part 4 walls force) and `atRisk === true` (which needs the walled `case_milestone` read for
+  `standing`). A route that ran without the firm would 404 on the walled `runtime_case` read or return no marks, so the
+  line fails: it is a real proof. The cross-firm line needs 404 both ways and no other-firm milestone id in the body; it
+  is backed by the pass line, so an always-404 route cannot pass both. Sound.
+
+Findings:
+1. **Nit** (stale record, `studio/api/src/features/MODULE.rows/PF-121.md:2`): the merge takes main's row, which still says
+   `features/case-at-risk.ts` registers "`FirmSwitches` and `AtRiskJobs` (the at-risk sweep at start)"; at 2fe7ced it
+   no longer does. The branch's own row was already stale in the same way before the merge, and `CS-W3-4d.md` states the
+   move, so a reader can find the truth. Fix (optional, if row files may be corrected by a later item): end the row with
+   "(`AtRiskJobs` moved to `case-at-risk-jobs.ts` by CS-W3 part 4)". Symptom only; no code effect.
+2. **Pre-existing** (lint, `tests/check_csw3_firm_scope.ts:165, :171, :480`, no-explicit-any): all four `any`s that eslint
+   reports are on main already, at main's lines 163, 169 and 305 (two on 305, the `formOf` line); `git blame` gives
+   3e1e3be601 (R1.64 CS-D1 part 2, 1 Dec) and 26beab4da1 (CS-W3 parts 2 + 3, 4 Dec), and both are ancestors of
+   2fe7ced^2. The string at :664 is inside a planted file's text, not code. None comes from this branch or this merge; the
+   baseline of 2 is out of date on main. Lint is report-only. Fix (separate item): type `Res.body` as `unknown` with a
+   narrow helper, or raise the baseline to 4.
+
+Reviewer: Approve 2fe7ced0c30c0c4daa828a55e53453c4d3dddc4b
