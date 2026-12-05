@@ -17,6 +17,7 @@ The app reads every setting once, at start, from its environment. In the cloud, 
 | `PLATFORM_STRIPE_WEBHOOK_SECRET` | yes | `whsec_…` |
 | `PLATFORM_SES_REGION` | no | SES signs with the task's IAM role: there is no SES key |
 | `PLATFORM_BOLDSIGN_API_KEY` | yes | the e-signature provider's key |
+| `PLATFORM_BOLDSIGN_WEBHOOK_SECRET` | yes | FO-6v part 2: the secret BoldSign signs its webhook calls with (BoldSign's webhook settings). Optional for now: with the API key but without it, BoldSign is not bound and e-signature stays on the stand-in, and the start-up says so by name; both set, BoldSign is bound in any environment. Not yet supplied by CDK (`cdk/lib/service.ts`, a pipeline file the founder merges): staging and production stay on the stand-in until it is. Never the API key's value (refused) |
 | `PLATFORM_ZOOM_CLIENT_ID` | no | the Zoom app |
 | `PLATFORM_ZOOM_CLIENT_SECRET`, `PLATFORM_ZOOM_WEBHOOK_SECRET_TOKEN` | yes | the Zoom app's secret and webhook token |
 | `PLATFORM_GOOGLE_CLIENT_ID` | no | R1.43 part 0: the Google OAuth web client's id (public: Google shows it on every consent page). Optional, as a pair with the secret: both unset, connecting a Google calendar is off on that server. Staging: set by CDK (`GOOGLE_CLIENT_ID` in `cdk/lib/service.ts`); production: none yet |
