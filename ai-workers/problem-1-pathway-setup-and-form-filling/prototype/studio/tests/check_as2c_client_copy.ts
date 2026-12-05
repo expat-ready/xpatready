@@ -1,5 +1,5 @@
 // AS-2c (R1.107 AS-2's client copy; BACKLOG row AS-2c; AG-3-27, AG-3-32, AG-3-34, AG-3-38, AG-3-41, AG02-D9(3), P-607 (6)):
-// "Share with client" on EligibilityPort's fake. Named cases DW0-DW11, each with a passing and a failing case. One scratch
+// "Share with client" on EligibilityPort's fake. Named cases DW0-DW12, each with a passing and a failing case. One scratch
 // database (every migration, PF-3's and FO-1a's Sample seeds); a Nest app built from FO-15b's and AS-2c's controllers
 // beside PF-4's guard and the local sign-in stand-in, with the port's fake bound (Sample releases: invented keys and
 // rules, no immigration value, AGENTS rule 4), FO-5's renderer on the default template, the copy's text PDF and a
@@ -44,7 +44,8 @@ const { LocalIdentity } = await import("../api/src/platform/identity/local.ts");
 const { IDENTITY_PORT, PlatformIdentity } = await import("../api/src/platform/identity/service.ts");
 const { PlatformGuard } = await import("../api/src/platform/identity/guard.ts");
 const { dutiesOf } = await import("../api/src/platform/identity/keys.ts");
-const { EVERYONE_SEES_ALL, writeSetting } = await import("../api/src/platform/settings.ts");
+const { EVERYONE_SEES_ALL, TIME_ZONE, writeSetting } = await import("../api/src/platform/settings.ts");
+const { localDate } = await import("../api/src/platform/calendar/working-days.ts");
 const { auditEvent, platformAuditWorkspaceId } = await import("../api/src/platform/audit/audit-event.ts");
 const { ConsentStore } = await import("../api/src/platform/messages/consent/consent-store.ts");
 const { Leads } = await import("../api/src/front-office/sales/leads.ts");
@@ -155,7 +156,7 @@ try {
   await call("POST", `${P}/assessment/${aP}/override`, R.token, { consultant_label: "NOT_ELIGIBLE", reason: "Sample reason kept inside the firm", note: NOTE });
   const over = await call("POST", `${P}/assessment/${aP}/share`, R.token, {});
   const tOver = await copyText(over.body.file_key);
-  const runDay = one(`select to_char(created_at at time zone 'UTC', 'YYYY-MM-DD') from fo_assessment where id = '${aP}'`);
+  const runDay = one(`select to_char(created_at at time zone 'America/Toronto', 'YYYY-MM-DD') from fo_assessment where id = '${aP}'`);
   ok("AS-2c DW4 pass: the copy holds the consultant's outcome with the note (not the engine's), the disclaimer, and the footer's release, version and date run",
     over.status === 201 && over.body.outcome_shown === "NOT_ELIGIBLE" && /Outcome: Not eligible/.test(tOver) && tOver.includes(NOTE) && /your consultant's assessment/.test(tOver)
     && !/Likely eligible/.test(tOver) && tOver.includes("Sample: indicative only.") && tOver.includes("Sample visit, version 1") && tOver.includes(`Assessed on ${runDay}`) && /Reviewed by .+ on \d{4}-\d{2}-\d{2}/.test(tOver)
@@ -244,6 +245,19 @@ try {
   ok("AS-2c DW11 fail (review I2): the 12th rule, the one failed, is in the copy (Not met, first), the cut drops met ones and counts them",
     tMany.includes("- Sample rule 12: Not met.") && tMany.indexOf("Sample rule 12:") < tMany.indexOf("Sample rule 1:") && !tMany.includes("Sample rule 11:") && tMany.includes("And 2 more rules"), tMany.slice(0, 400));
   ok("AS-2c DW11 fail (review N4): a needed answer whose words are only its key prints in words, never the key", !tMany.includes("sample.no_wording") && tMany.includes("One more answer"), tMany.slice(-400));
+
+  // ---------------------------------------------------------------------------------------------- DW12: the firm's day (LR-138)
+  // Two zones 25 hours apart: at any instant their days differ, so at least one differs from the UTC day.
+  const madeOn: { zone: string; ok: boolean; got: string }[] = [];
+  for (const zone of ["Pacific/Kiritimati", "Pacific/Pago_Pago"]) {
+    await writeSetting(db, { firmId: A, key: TIME_ZONE.key, value: zone, by: "seed:as2c", workspaceId: ws });
+    const before = localDate(zone, new Date()), r = await call("POST", `${P}/assessment/${aP}/share`, R.token, {}), after = localDate(zone, new Date());
+    const got = r.status === 201 ? (/Copy made on (\d{4}-\d{2}-\d{2})/.exec(await copyText(r.body.file_key))?.[1] ?? "") : `status ${r.status}`;
+    madeOn.push({ zone, ok: got === before || got === after, got });
+  }
+  await writeSetting(db, { firmId: A, key: TIME_ZONE.key, value: "America/Toronto", by: "seed:as2c", workspaceId: ws });
+  ok("AS-2c DW12 pass: the copy's \"Copy made on\" day is the firm's day in its zone (UTC+14 and UTC-11 both)", madeOn.every((x) => x.ok), madeOn);
+  ok("AS-2c DW12 fail: the two zones' days differ, so a UTC day would fail one of them", madeOn.length === 2 && madeOn[0].got !== madeOn[1].got, madeOn);
 
   // ---------------------------------------------------------------------------------------------- DW10: erasure says so
   const { KEPT_SQL, keptNote } = await import("../api/src/front-office/erase/eraser.ts");

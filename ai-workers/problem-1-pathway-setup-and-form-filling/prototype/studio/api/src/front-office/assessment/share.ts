@@ -34,7 +34,8 @@ import { auditEvent } from "../../platform/audit/audit-event.ts";
 import { firmScope } from "../../platform/firm-scope.ts";
 import { idParam, parseInput, strict } from "../../platform/http/input.ts";
 import { PermissionKeys, problem, staffOf, type StaffContext } from "../../platform/identity/keys.ts";
-import { readSetting, registerSetting } from "../../platform/settings.ts";
+import { localDate } from "../../platform/calendar/working-days.ts";
+import { readSetting, registerSetting, TIME_ZONE } from "../../platform/settings.ts";
 import { notFound, UUID, type Tx } from "../sales/common.ts";
 import { CLIENT_COPY_TEMPLATE, outcomeWords } from "./client-copy-template.ts";
 import { Assessments, FACT_KEY } from "./service.ts";
@@ -56,7 +57,6 @@ export const REVIEW_BEFORE_SHARING = registerSetting({
 });
 
 type Stored = EligibilityResult & { program: { combination_id: string; name: string; version: number } };
-const day = (d: Date) => d.toISOString().slice(0, 10);
 const STATE_WORDS = { met: "Met", not_met: "Not met", not_answered: "Not answered yet" } as const;
 
 export type ShareResult = { id: string; assessment_id: string; person_id: string; file_key: string; sha256: string; content_type: string; pdf: boolean; shared_by: string; shared_at: string; outcome_shown: EligibilityOutcome };
@@ -90,6 +90,9 @@ export class AssessmentShares {
     const override = [...r.overrides].sort((a, b) => b.at.getTime() - a.at.getTime() || b.id.localeCompare(a.id))[0];
     const shown = (override?.consultantLabel as EligibilityOutcome | undefined) ?? s.outcome;
     const person = await this.db.foPerson.findFirst({ where: firmScope(ctx.firmId, { id: p.id }), select: { givenNames: true, familyName: true } });
+    // The days the client reads are the firm's own, in its zone (LR-138): a copy made at 21:00 in Toronto says that day.
+    const zone = await readSetting<string>(this.db, ctx.firmId, TIME_ZONE.key);
+    const day = (d: Date) => localDate(zone, d);
     const firm = await this.db.platformFirm.findUnique({ where: { id: ctx.firmId }, select: { operatingName: true } });
     const staffIds = [...new Set([reviews[0]?.reviewer].filter((x): x is string => !!x && x.startsWith("staff:")).map((x) => x.slice(6)).filter((x) => UUID.test(x)))];
     const staff = new Map((staffIds.length ? await this.db.platformStaff.findMany({ where: firmScope(ctx.firmId, { id: { in: staffIds } }), select: { id: true, displayName: true } }) : []).map((x) => [`staff:${x.id}`, x.displayName]));
