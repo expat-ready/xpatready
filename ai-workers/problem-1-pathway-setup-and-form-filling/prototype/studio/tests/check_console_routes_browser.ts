@@ -24,7 +24,7 @@ type Section = { path: string; label: string; key: string | null };
 const PLATFORM_SECTIONS: Section[] = [
   { path: "/system/staff", label: "Staff", key: "system/platform-user:list" },
   { path: "/system/analytics", label: "Analytics", key: "system/analytics:view" },
-  { path: "/system/integrations", label: "Integrations", key: null },
+  { path: "/system/integrations", label: "Integrations", key: "system/integration:view" },
   { path: "/system/templates", label: "Templates", key: "system/template:list" },
   { path: "/system/banner", label: "Banner", key: "system/platform-config:manage" },
   { path: "/system/security", label: "Security settings", key: "system/platform-config:view" },
@@ -33,7 +33,7 @@ const PLATFORM_SECTIONS: Section[] = [
 // A page whose screen PR has merged replaces its placeholder: its own marker instead of the "Coming soon" words, and its
 // heading starts with the label (R1.113, PF-113 part 2: the heading also carries the ON/OFF pill).
 // PF-114 part 2: a built page whose heading is not its menu label names its heading (Banner → "Platform banner").
-const BUILT: Record<string, { mark: string; h1?: string }> = { "/system/maintenance": { mark: "[data-mm-main]" }, "/system/banner": { h1: "Platform banner", mark: "[data-banner-none], [data-banner]" }, "/system/security": { mark: "[data-security-page]" } };   // R1.115: PF-115 part 2
+const BUILT: Record<string, { mark: string; h1?: string }> = { "/system/maintenance": { mark: "[data-mm-main]" }, "/system/banner": { h1: "Platform banner", mark: "[data-banner-none], [data-banner]" }, "/system/security": { mark: "[data-security-page]" }, "/system/integrations": { mark: "[data-int-refresh]" } };   // R1.115: PF-115 part 2; R1.119: PF-119 part 2
 const COMING_SOON = "Coming soon. This page is not built yet.";
 const NOT_YOURS = "Your roles do not include the permission this page needs.";
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4440), process.argv[3] ?? "xr_studio_conroutes"];
@@ -108,7 +108,9 @@ try {
     if (await p.locator(BUILT[path ?? ""]?.mark ?? `[data-coming-soon="${path}"]`).first().waitFor({ timeout: 10_000 }).then(() => true, () => false)) opened++;
   }
   ok("C3 pass: every visible Platform entry opens its placeholder (a built page: its own page)", opened === menu.length && menu.length > 0, { opened, menu });
-  await p.goto(`${BASE}/system/integrations`); await p.locator("[data-coming-soon]").waitFor({ timeout: 10_000 }).catch(() => {});
+  // A page still a placeholder that the Owner may open (the first in menu order; PF-119 part 2 built Integrations, the earlier sample).
+  const stillPlaceholder = PLATFORM_SECTIONS.find((s) => holds(s.key) && !BUILT[s.path])?.path ?? "/system/firms";
+  await p.goto(`${BASE}${stillPlaceholder}`); await p.locator("[data-coming-soon]").waitFor({ timeout: 10_000 }).catch(() => {});
   const v = (await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations;
   ok("C4 pass: axe-core WCAG 2.2 A/AA finds nothing on a placeholder at 1440 px", v.length === 0, v.map((x) => x.id));
   await cOwner.close();
