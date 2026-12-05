@@ -29,7 +29,13 @@ Comment 3 (answer to Copilot's review 6200585855; lanes cannot reply on review t
 2. A HELD step reported as PASS: real (P-405), fixed in 0d8ae5bf3: walkVerdict gives FAIL (held); self-test T23.
 3. A 150-min batch can be cut by slow walks (walk.mjs up to 40 min): real; the fix is in nightly.yml, staged as
    product/qa/reviews/claude-determined-cerf-wcuc1u.patch (each walk `timeout 15m`, job limit 330 min; also the batch number
-   through env and the walks-report headline counting "no journey yet"). Apply with `git apply <patch>` on the branch.
+   through env and the walks-report headline counting "no journey yet"). Apply with `git apply <patch>` on the branch (two files: nightly.yml and product/tools/check-select-suites.sh).
+
+Comment 3b (`fast` red on 33fef7535: check-select-suites.sh "nightly.yml: the smoke set and check_pf8r_nightly_job.ts
+only" — check_walk_plan.ts now reads nightly.yml (W16), so a nightly.yml change rightly selects it too). This PR's own; the
+fix is in product/tools/ (the Lead's), so it is the second file of the .patch: the expectation becomes "the smoke set,
+check_pf8r_nightly_job.ts and check_walk_plan.ts". check-select-suites.sh 101/0 with it applied. After `git apply` of the
+.patch, `fast` should be green; nothing else in this PR fails it (check-queue-rules 107/0, check-gate-b 236/0).
 
 Comment 4 (open Nits, for a follow-up row): previous-night's age is
 measured at report time (a ~20 h late schedule shows red-twice a night late, never lost); pre-existing: nightly's
