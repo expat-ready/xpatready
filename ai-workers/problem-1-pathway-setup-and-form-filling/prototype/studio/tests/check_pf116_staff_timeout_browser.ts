@@ -114,7 +114,7 @@ try {
   await p1.locator('[data-auto-logout-form] [data-field="reason"]').focus();
   idleAgo(s1.sid, 58 * 60_000 + 30_000);
   await reread(p1);
-  await warning(p1).waitFor({ timeout: 10_000 }).catch(() => undefined);
+  await warning(p1).waitFor({ timeout: 10_000 });
   const wText = await warning(p1).innerText().catch(() => "");
   ok("PF-116 W pass (SR-1): 2 minutes before the idle end the warning shows: an alertdialog, the idle span in words, a countdown, Stay focused",
     (await warning(p1).getAttribute("role").catch(() => null)) === "alertdialog" && wText.includes(A.warnTitle) && wText.includes("after 1 hour without activity") && /Signing out in [01]:\d\d\./.test(wText) && (await focused(p1, "data-stay")), wText);
@@ -126,13 +126,13 @@ try {
   ok("PF-116 A pass: axe-core 0 with the warning open at 1440", axW.length === 0, axW);
   const beforeStay = row(s1.sid).last;
   await p1.keyboard.press("Enter");
-  await warning(p1).waitFor({ state: "detached", timeout: 10_000 }).catch(() => undefined);
+  await warning(p1).waitFor({ state: "detached", timeout: 10_000 });
   ok("PF-116 W pass (SR-1): Stay signed in by keyboard keeps the session: the row's clock is now, the dialog closed, focus back on the reason field",
     row(s1.sid).last > beforeStay + 58 * 60_000 && (await warning(p1).count()) === 0 && (await p1.evaluate(() => document.activeElement?.getAttribute("data-field"))) === "reason");
 
   // Escape = Stay
   idleAgo(s1.sid, 58 * 60_000 + 30_000); await reread(p1); await warning(p1).waitFor({ timeout: 10_000 });
-  await p1.keyboard.press("Escape"); await warning(p1).waitFor({ state: "detached", timeout: 10_000 }).catch(() => undefined);
+  await p1.keyboard.press("Escape"); await warning(p1).waitFor({ state: "detached", timeout: 10_000 });
   ok("PF-116 W pass (M5): Escape is Stay signed in (the row's clock moves; the dialog closes)", (await warning(p1).count()) === 0 && Date.now() - row(s1.sid).last < 60_000);
 
   // Ignored → the idle sign-out at the end
@@ -181,7 +181,7 @@ try {
   // ---------------------------------------------------------------------------------------- M the 12-hour end
   startedAgo(s4.sid, 12 * 3_600_000 - 90_000); await reread(p1);
   const maxDlg = p1.locator("[data-max-end-dialog]");
-  await maxDlg.waitFor({ timeout: 10_000 }).catch(() => undefined);
+  await maxDlg.waitFor({ timeout: 10_000 });
   const mText = await maxDlg.innerText().catch(() => "");
   ok("PF-116 M pass (SR-4, round 3 M2): 2 minutes before the 12-hour end an alertdialog says when it ends and that it cannot be extended; no Stay offered; no idle warning",
     (await maxDlg.getAttribute("role").catch(() => null)) === "alertdialog" && mText.includes(A.maxTitle) && mText.includes("UTC") && mText.includes("cannot be extended") && (await p1.locator("[data-stay]").count()) === 0 && (await warning(p1).count()) === 0, mText);
@@ -189,7 +189,7 @@ try {
   ok("PF-116 A pass: axe-core 0 with the 12-hour alert open at 1440", axM.length === 0, axM);
   await p1.screenshot({ path: join(SHOTS, "part2-03-twelve-hours-1440.png") });
   await p1.keyboard.press("Enter");
-  await maxDlg.waitFor({ state: "detached", timeout: 5_000 }).catch(() => undefined);
+  await maxDlg.waitFor({ state: "detached", timeout: 5_000 });
   ok("PF-116 M pass: after 'I understand' the band stays on the page with the end time", (await maxDlg.count()) === 0 && (await p1.locator("[data-max-notice]").count()) === 1);
   startedAgo(s4.sid, 12 * 3_600_000 + 1_000); await reread(p1);
   const w4 = await endedText(p1);
@@ -226,7 +226,7 @@ try {
   await f("idle").fill("50");
   await api(tOwner, `/system/platform-settings/${AUTO}`, "PUT", { value: { idleMinutes: 55, absoluteMinutes: 720, mode: "ENFORCED" }, expectedVersion: v0 + 1, reason: "Sample: someone else" });
   await form.locator("[data-save]").click();
-  await form.locator("[data-stale]").waitFor({ timeout: 10_000 }).catch(() => undefined);
+  await form.locator("[data-stale]").waitFor({ timeout: 10_000 });
   ok("PF-116 F fail (stale): a save on an older version is refused; their version is shown beside the typed one, nothing written by the page",
     (await form.locator("[data-theirs]").innerText().catch(() => "")).includes("55 min idle") && (await f("idle").inputValue()) === "50" && (await setting()).version === v0 + 2);
   await form.locator("[data-load-theirs]").click();
@@ -236,7 +236,7 @@ try {
   await f("idle").fill("60"); await f("reason").fill("Sample: back to go-live");
   await form.locator("[data-save]").click();
   const step = p2.locator("[data-sign-in-again]");
-  await step.waitFor({ timeout: 10_000 }).catch(() => undefined);
+  await step.waitFor({ timeout: 10_000 });
   ok("PF-116 F pass (SA-7-10): a step-up refusal opens Confirm it's you with the person's own email and keeps the session and the form",
     (await step.count()) === 1 && (await p2.locator("[data-step-up-email]").innerText()) === OWNER && (await f("reason").inputValue()) === "Sample: back to go-live" && (await card(p2).count()) === 0);
   await step.click();
@@ -250,7 +250,7 @@ try {
   const axF2 = await axe(p2);
   ok("PF-116 A pass: axe-core 0 on the Owner's Security settings at 1024", axF2.length === 0, axF2);
   const s6 = await p2.evaluate((k) => JSON.parse(atob((JSON.parse(sessionStorage.getItem(k)!) as { token: string }).token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).sid as string, SESSION_KEY);
-  idleAgo(s6, 58 * 60_000 + 30_000); await reread(p2); await warning(p2).waitFor({ timeout: 10_000 }).catch(() => undefined);
+  idleAgo(s6, 58 * 60_000 + 30_000); await reread(p2); await warning(p2).waitFor({ timeout: 10_000 });
   const axW2 = await axe(p2);
   ok("PF-116 A pass: axe-core 0 with the warning open at 1024", (await warning(p2).count()) === 1 && axW2.length === 0, axW2);
   await p2.screenshot({ path: join(SHOTS, "part2-05-warning-1024.png") });
