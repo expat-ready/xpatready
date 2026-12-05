@@ -51,10 +51,12 @@ function theList() {
   const map = models(), allowText = ALLOW.map((f) => [f, read(f)] as const);
   const readers = (t: string, files = allowText) => files.filter(([, x]) => queries(x, t, map.get(t))).map(([f]) => f.slice(8, -3));
   const offending = FORCED.map((t) => [t, readers(t)] as const).filter(([, r]) => r.length);
-  ok(`CS-W4 list pass: the migration forces ${FORCED.length} case tables, none read or written by a file on CS-W3's ALLOW list (${ALLOW.length} files)`, FORCED.length === 25 && offending.length === 0, offending);
+  ok(`CS-W4 list pass: the migration forces ${FORCED.length} case tables, none read or written by a file on CS-W3's ALLOW list (${ALLOW.length} files)`, FORCED.length === 23 && offending.length === 0, offending);
   const overlap = FORCED.filter((t) => ELSEWHERE.includes(t));
   ok("CS-W4 list pass: no forced table is still on the gate's allow file (tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE), and the allow file keeps the other case-side tables", overlap.length === 0 && ELSEWHERE.includes("runtime_case") && ELSEWHERE.includes("case_client"), overlap);
-  const stillAllowed = ELSEWHERE.filter((t) => !["audit_event", "module_event", "case_client_counter"].includes(t)).filter((t) => readers(t).length === 0);
+  // Not on ALLOW's account: the trail, the bus, a firm_key-only table, and the two link tables person-link.ts still reads
+  // with no firm set (their entries say so).
+  const stillAllowed = ELSEWHERE.filter((t) => !["audit_event", "module_event", "case_client_counter", "person_link_session", "demo_message"].includes(t)).filter((t) => readers(t).length === 0);
   ok("CS-W4 list pass: each case table left on the allow file is still read or written by an ALLOW file (when the last one moves, it is walled next)", stillAllowed.length === 0, stillAllowed);
   const planted = [["api/src/zz-planted.ts", "export const x = (db: any) => db.signStep.findMany({});"] as const, ...allowText];
   ok("CS-W4 list fail: an ALLOW file that starts to read a forced table (sign_step, planted) is named", readers("sign_step", planted).includes("zz-planted"));

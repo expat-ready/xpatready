@@ -1,5 +1,5 @@
 -- CS-W4 part 1 (R1.3 Walls between firms; contract v0.1 §8 step 7; MVP checklist C2; Lead 32, 6 Dec, on #5094's challenge):
--- the case side's walls, switched on for the case tables CS-W3 already wraps. Policies, gates and trigger-function owners
+-- the case side's walls, switched on for 23 of the case tables CS-W3 already wraps. Policies, gates and trigger-function owners
 -- only: no table, column, key, index or default changes, no new role.
 --
 -- Which tables: a case-side table with firm_id whose every query in api/src is in a file on CS-W3's PROVEN or SETS_FIRM
@@ -12,15 +12,17 @@
 -- first trigger (a row naming another firm is refused before any other trigger sees it, breaker R2-1); every trigger
 -- function on these tables runs as xr_wall_reader (SECURITY DEFINER, search_path pinned, pg_temp last), so the rules they
 -- check across tables hold as before. Columns already default to the session's firm (CS-W2), so the gate sees the firm.
--- CS-W1's case_lookup_read policy on person_link_session (xr_case_lookup's reads) stays.
+-- Not here, though no ALLOW file reads them: person_link_session and demo_message. person-link.ts (PROVEN) sends the
+-- link's code and reads the demo inbox on paths that run with no firm set: with these two walled, check_csw3_firm_scope's
+-- DW2, DW9 and W1 fail ("Send me a code" 404, the link session 401). They wait on the allow file for that fix.
 -- Down: rollback.sql next to this file.
 DO $walls$
 DECLARE t text;
 BEGIN
   FOREACH t IN ARRAY ARRAY[
     'answer_snapshot', 'answer_subject', 'assessment_override', 'assessment_review', 'case_at_risk', 'case_milestone',
-    'demo_message', 'entered_section', 'fee_receipt_file', 'filing_form_addition', 'filing_item', 'filing_record',
-    'filing_review', 'firm_case_counter', 'party_profile', 'person_link_session', 'readiness_pass', 'review_check',
+    'entered_section', 'fee_receipt_file', 'filing_form_addition', 'filing_item', 'filing_record',
+    'filing_review', 'firm_case_counter', 'party_profile', 'readiness_pass', 'review_check',
     'review_round', 'review_round_filing', 'review_round_form', 'sign_step', 'signed_scan', 'submission_group',
     'validated_copy'
   ] LOOP
@@ -38,8 +40,8 @@ BEGIN
   FOR f IN SELECT DISTINCT t.tgfoid::regprocedure FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_proc p ON p.oid = t.tgfoid
            WHERE NOT t.tgisinternal AND c.relnamespace = 'public'::regnamespace AND c.relforcerowsecurity AND p.proname <> 'platform_firm_first'
              AND c.relname IN ('answer_snapshot', 'answer_subject', 'assessment_override', 'assessment_review', 'case_at_risk', 'case_milestone',
-               'demo_message', 'entered_section', 'fee_receipt_file', 'filing_form_addition', 'filing_item', 'filing_record',
-               'filing_review', 'firm_case_counter', 'party_profile', 'person_link_session', 'readiness_pass', 'review_check',
+               'entered_section', 'fee_receipt_file', 'filing_form_addition', 'filing_item', 'filing_record',
+               'filing_review', 'firm_case_counter', 'party_profile', 'readiness_pass', 'review_check',
                'review_round', 'review_round_filing', 'review_round_form', 'sign_step', 'signed_scan', 'submission_group',
                'validated_copy')
   LOOP

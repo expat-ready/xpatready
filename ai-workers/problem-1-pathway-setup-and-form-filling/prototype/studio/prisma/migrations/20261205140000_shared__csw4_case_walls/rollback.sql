@@ -8,16 +8,15 @@ DECLARE t text;
 BEGIN
   FOREACH t IN ARRAY ARRAY[
     'answer_snapshot', 'answer_subject', 'assessment_override', 'assessment_review', 'case_at_risk', 'case_milestone',
-    'demo_message', 'entered_section', 'fee_receipt_file', 'filing_form_addition', 'filing_item', 'filing_record',
-    'filing_review', 'firm_case_counter', 'party_profile', 'person_link_session', 'readiness_pass', 'review_check',
+    'entered_section', 'fee_receipt_file', 'filing_form_addition', 'filing_item', 'filing_record',
+    'filing_review', 'firm_case_counter', 'party_profile', 'readiness_pass', 'review_check',
     'review_round', 'review_round_filing', 'review_round_form', 'sign_step', 'signed_scan', 'submission_group',
     'validated_copy'
   ] LOOP
     EXECUTE format('DROP TRIGGER "0_pf12_firm_first" ON %I', t);
     EXECUTE format('DROP POLICY "pf12_firm" ON %I', t);
     EXECUTE format('ALTER TABLE %I NO FORCE ROW LEVEL SECURITY', t);
-    -- person_link_session keeps row-level security on for CS-W1's case_lookup_read policy, as before (not forced).
-    IF t <> 'person_link_session' THEN EXECUTE format('ALTER TABLE %I DISABLE ROW LEVEL SECURITY', t); END IF;
+    EXECUTE format('ALTER TABLE %I DISABLE ROW LEVEL SECURITY', t);
   END LOOP;
 END
 $walls$;
@@ -36,7 +35,7 @@ BEGIN
     ('case_party_index_on_profile()', false, 'pg_catalog, public, pg_temp'), ('case_firm_from_key()', false, 'pg_catalog, public, pg_temp'),
     ('case_firm_fill()', false, 'pg_catalog, public, pg_temp'), ('case_milestone_refuse_change()', false, 'pg_catalog'),
     ('case_milestone_check_insert()', false, 'pg_catalog, public'), ('case_filings_firm_keep()', false, 'pg_catalog, public, pg_temp'),
-    ('case_links_firm_keep()', false, 'pg_catalog, public, pg_temp'), ('case_firm_fixed()', false, 'pg_catalog, public, pg_temp'),
+    ('case_firm_fixed()', false, 'pg_catalog, public, pg_temp'),
     ('case_review_mark_fill()', true, 'pg_catalog, public, pg_temp'), ('case_review_same_case()', false, 'pg_catalog, public, pg_temp'),
     ('case_review_case_fixed()', false, 'pg_catalog, public, pg_temp'), ('case_review_firm_keep()', false, 'pg_catalog, public, pg_temp'),
     ('case_submission_same_case()', false, 'pg_catalog, public, pg_temp'), ('case_submission_case_fixed()', false, 'pg_catalog, public, pg_temp'),

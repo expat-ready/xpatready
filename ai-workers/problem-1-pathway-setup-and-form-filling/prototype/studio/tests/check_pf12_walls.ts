@@ -40,7 +40,7 @@ const EXCEPTIONS = [...CATALOGUES, ...LATER_CATALOGUES, ...OWN];
 const FIRM_ID_ELSEWHERE: Record<string, string> = {
   audit_event: "the one trail: append-only at the database (AUD-1a); written with no platform firm by the case side too; a firm reads its own lines through AUD-4's own firm filter (audit/firm-read/service.ts)",
   module_event: "the event bus: written in each change's transaction and read across firms, and by the case side with no platform firm (case-count.ts, prospect-won.ts); its wall has no owner row yet (the tech lead's)",
-  // CS-W4 part 1 (Lead 32 on #5094) walled the 25 case tables whose every query is in a file on CS-W3's PROVEN or SETS_FIRM
+  // CS-W4 part 1 (Lead 32 on #5094) walled 23 case tables whose every query is in a file on CS-W3's PROVEN or SETS_FIRM
   // list (20261205140000_shared__csw4_case_walls; tests/check_csw4_walls.ts). Each table below is still read or written by a
   // file on CS-W3's ALLOW list (tests/check_csw3_firm_scope.ts), named after it; it leaves this list, with its forced policy,
   // in the CS-W4 part that follows the CS-W3 part 4 area that moves its last ALLOW file (BACKLOG rows CS-W3, CS-W4).
@@ -55,6 +55,8 @@ const FIRM_ID_ELSEWHERE: Record<string, string> = {
   assessment: "case side (CS-W2 filings; CS-W4): ALLOW file studio", filing_change: "case side (CS-W2 filings; CS-W4): ALLOW file case-export/exporter",
   // CS-W2 part links (#3823)
   person_link: "case side (CS-W2 links; CS-W4): ALLOW files documents/client-link-door, documents/reupload-ask",
+  person_link_session: "case side (CS-W2 links; CS-W4): no ALLOW file, but person-link.ts sends the code and opens sessions with no firm set (check_csw3_firm_scope DW2, DW9, W1 fail with it walled)",
+  demo_message: "case side (CS-W2 links; CS-W4): no ALLOW file, but person-link.ts writes the code email and reads the demo inbox with no firm set (as person_link_session)",
   // CS-W2 part review (#3831)
   review_finding: "case side (CS-W2 review; CS-W4): ALLOW file case-reports",
   // CS-W2 part submission
