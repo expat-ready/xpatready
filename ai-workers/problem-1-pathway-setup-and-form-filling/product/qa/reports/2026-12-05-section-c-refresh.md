@@ -9,7 +9,7 @@ For the founder. Asked by your decision 5 Dec ~13:3x IST, "qa refresh, then I da
 
 ## What changed since the old table (statuses were from ~16 Nov)
 * Moved to **Done**: C4, C14, C16, C27 (their rows are Works in qa's list).
-* Moved to **In progress**: from Not started C2, C8, C9, C10, C12, C13, C18, C20, C21, C28, C32, C33; from "Decided, not built" C1, C24, C29, C30. Already In progress and still so: C3, C7, C11, C19 (C19 was "Decided, not built").
+* Moved to **In progress**: from Not started C2, C8, C9, C10, C12, C13, C18, C20, C21, C28, C32, C33; from "Decided, not built" C1, C19, C24, C29, C30. Already In progress and still so: C3, C7, C11.
 * Close to done: **C30** (audit archive). Today's AWS proof refused all three delete or change attempts, and the job that writes into the archive merged today (#5054). qa only has to re-score R1.97.
 * Watch: **C8**. 20 open library alerts (1 critical, 8 high), all in the app. The critical one is a development tool. Three of the highs are in running code (engine.io, ws, react-router). A bump PR is open (#5134).
 * Still public: **C11**. The repository is public. It must turn private before any real firm's data goes in.
