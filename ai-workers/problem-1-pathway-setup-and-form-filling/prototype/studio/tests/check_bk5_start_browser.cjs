@@ -62,7 +62,7 @@ const LONG = 400000;
   await p.waitForURL(`${BASE}/start`, { timeout: 10000 });
   const ll0 = await lastLoaded();
   const line = (await p.locator("[data-where]").first().innerText()).replace(/\s+/g, " ");
-  step("BK-5: one name: the line says Demo › Starting points, the tab and the heading say Starting points, with a Demo pill", /Demo › Starting points/.test(line) && (await p.title()) === "Starting points · Product Studio" && (await p.getByRole("heading", { level: 1 }).innerText()).replace(/\s+/g, " ") === "Starting points Demo", { line, title: await p.title() });
+  step("BK-5: one name: the line says Demo › Starting points, the tab and the heading say Starting points, with a Demo pill", /Demo › Starting points/.test(line) && (await p.title()) === "Starting points · ExpatReady · Content" && (await p.getByRole("heading", { level: 1 }).innerText()).replace(/\s+/g, " ") === "Starting points Demo", { line, title: await p.title() });
   step("BR-4: an empty demo reads \"Last loaded: Nothing set up\" and that card says Last loaded", /Last loaded: Nothing set up/.test(ll0) && await door("blank").getByText("Last loaded").count() === 1, ll0);
   const filledButtons = await p.locator("[data-start-doors] .bg-primary").count();
   step("P-473: one filled button on the page, E1's door \"Start here\"", filledButtons === 1 && /bg-primary/.test(await door("configured").getByRole("button", { name: "Start here" }).getAttribute("class")), filledButtons);

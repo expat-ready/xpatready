@@ -2,7 +2,7 @@
 // firm's full data download, registered from its own feature file (features/front-office-firm-export.ts); it reads the
 // front-office tables only, firm-scoped, every column but those named like a secret, never masked; no edit to their
 // services. Leads, people, prospects, companies and contacts, attribution, stages and stage moves, calls, notes, the web
-// forms and arrivals, services and assignment rules; bookings and their set-up, video links and staff video preferences; conflict and identity checks;
+// forms and arrivals, services and assignment rules; bookings and their set-up, video links and staff video preferences; staff calendar connections (FO-3s1: the calendars ticked, the booking calendar, health; the sealed provider tokens held back) and the bookings written to them; conflict and identity checks;
 // consultation records; duplicate reviews and merges; retainers with their versions, fee rows and templates; signature
 // requests, signers, signing documents and evidence; updates sent to clients and client portal activity; a lead's assessment answers, eligibility assessments, overrides and reviews (FO-15a). Stored files: each signing document, each sealed document and its
 // audit trail, each retainer version's file, a retainer's offline-signed copy, a kept identity document copy and each
@@ -27,6 +27,7 @@ export const FO_TABLES: readonly TableSpec[] = [
   ["consultation-types", "Consultation types", "FoConsultationType"], ["availability-sets", "Availability sets", "FoAvailabilitySet"], ["availability", "Availability windows", "FoAvailability"],
   ["consultation-hosts", "Consultation hosts", "FoTypeHostSet", ["typeId", "staffId"]], ["time-off", "Time off", "FoTimeOff"], ["bookings", "Bookings", "FoBooking"],
   ["booking-video-links", "Booking video links", "FoBookingVideo"], ["video-preferences", "Staff video preferences", "FoVideoPref"],
+  ["calendar-connections", "Staff calendar connections", "FoCalendarConnection", undefined, ["token_credential"]], ["calendar-events", "Bookings written to staff calendars", "FoCalendarEvent"],
   ["consultation-records", "Consultation records", "FoConsultRecord"], ["conflict-checks", "Conflict checks", "FoConflictCheck"], ["identity-checks", "Identity checks", "FoIdentityCheck"],
   ["duplicate-reviews", "Duplicate reviews", "FoDupReview"], ["duplicate-merges", "Duplicate merges", "FoDupMerge"],
   ["retainer-templates", "Retainer templates", "FoRetainerTemplate"], ["retainers", "Retainers", "FoRetainer"], ["retainer-versions", "Retainer versions", "FoRetainerVersion"],

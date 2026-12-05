@@ -1,4 +1,4 @@
-// BK-3 (P-447 (2), Bake plan row 3, PR 1 of 4): one frame around every screen. The set-up screens (Product Studio), the
+// BK-3 (P-447 (2), Bake plan row 3, PR 1 of 4): one frame around every screen. The set-up screens (Content), the
 // case screens (Cases), the client's own pages and the demo inbox share one header, one "where am I" line and one toast
 // stack. The line names the place from the address (the words are in where.ts); a page that knows more (a case's
 // reference, a combination's levels) names it with useWhere. Every screen but an area's first page carries Back, one
@@ -11,18 +11,25 @@ import { getActor, onActorChange, setActor, useActorId, useToast } from "@/lib/a
 import { CASE_OFFICER, GROUP_WORDS, homeOf, isFirmStaff, isStudioPerson, PEOPLE, personOf, STUDIO_AUTHOR, type Group } from "@/lib/simulated-people";
 import { cn } from "@/lib/utils";
 import { backOf, whereFromAddress, type Area, type Crumb, type Where } from "./where";
-import { useTabTitle, WorkspaceStrip } from "./workspace";
+import { useTabActive, useTabTitle, WorkspaceStrip } from "./workspace";
 
 export type { Area, Crumb, Where } from "./where";
 
-/** BK-3 PR 2: leaving the case area as the Studio person ("Product Studio →", a case's release pill). The case area acts
+/** BK-384 (P-926, EXPERIENCE §1, PRODUCT §4): the one name people see, with the area's name beside it ("ExpatReady ·
+ *  Content", "ExpatReady · Cases", "ExpatReady · Console"). The proof-of-concept's own names are internal only. */
+export const APP_NAME = "ExpatReady";
+export const appName = (area: string) => `${APP_NAME} · ${area}`;
+/** The browser tab: "<page> · ExpatReady · <area>", or the app's name alone on the area's own first page ("ExpatReady · Cases"). */
+export const tabName = (page: string, area: string) => (page === area ? appName(area) : `${page} · ${appName(area)}`);
+
+/** BK-3 PR 2: leaving the case area as the Studio person ("Content →", a case's release pill). The case area acts
  *  as the case officer whenever its person is not one of the case people, so without this it switched straight back
  *  before the page changed and the Studio opened as the case officer ("This page is for the configuration people"). */
 let leavingCases = false;
 export function leaveCasesAsStudio(e?: React.MouseEvent) {
   if (e && !plainClick(e)) return; // a new tab or window: this page stays
   leavingCases = true;
-  // Break M1 (BR-1): a Studio person stays who they are (the link then says only "Product Studio"); only a case person
+  // Break M1 (BR-1): a Studio person stays who they are (the link then says only "Content"); only a case person
   // becomes the Configuration author, and the link names that.
   if (!isStudioPerson(getActor())) setActor(STUDIO_AUTHOR);
 }
@@ -56,7 +63,7 @@ function WhereLine({ area, where, staff }: { area: Area; where: Where; staff: bo
   // below 640 px it may wrap to two lines, so the line never scrolls sideways.
   const me = useActorId();
   const other = !staff ? null : area === "studio" ? { to: "/cases", label: isFirmStaff(me) ? "Cases" : `Cases (as ${personOf(CASE_OFFICER)!.name})`, title: "The firm's cases: open one on a released combination" }
-    : area === "cases" ? { to: "/", label: isStudioPerson(me) ? "Product Studio" : `Product Studio (as ${personOf(STUDIO_AUTHOR)!.name})`, title: "Set up and release the combinations firms open cases on" } : null;
+    : area === "cases" ? { to: "/", label: isStudioPerson(me) ? "Content" : `Content (as ${personOf(STUDIO_AUTHOR)!.name})`, title: "Set up and release the combinations firms open cases on" } : null;
   return (
     <div className="-mx-4 -mt-5 mb-5 flex items-center gap-x-3 border-b border-border bg-surface-raised px-4 py-1.5 text-sm text-text-muted md:-mx-6 md:px-6" data-where={area}>
       {/* The name says where Back goes ("Back: To review"); the menu is hidden below 768 px, so Back is the way out there. */}
@@ -90,23 +97,33 @@ export function Frame({ area, title, subtitle, home, badge, controls, band, menu
   const loc = useLocation();
   const [own, setOwn] = React.useState<Where | null>(null);
   const where = own ?? whereFromAddress(area, loc.pathname);
-  useTabTitle(where.crumbs.length ? where.crumbs[where.crumbs.length - 1].label : title, true);
+  const page = where.crumbs.length ? where.crumbs[where.crumbs.length - 1].label : title;
+  useTabTitle(page, true);
+  // BK-384: the case area names the browser tab as the Studio does ("<page> · ExpatReady · Cases"); only the shown
+  // workspace tab names it (PF-31). Other areas name it themselves (App.tsx, the console's frame, the public pages).
+  const shown = useTabActive();
+  // Review I1: leaving the area gives the tab back the app's name, so the next page never keeps "ExpatReady · Cases".
+  React.useEffect(() => {
+    if (area !== "cases" || !shown) return;
+    document.title = tabName(page, title);
+    return () => { document.title = APP_NAME; };
+  }, [area, shown, page, title]);
   // Below 375 px (Tailwind 4 `max-[375px]`: width < 375) the brand mark stands in for the wordmark (PF-18ns round 5, Lead 16
   // on #3302; the wordmark with Find, the bell, "?" and Sign out needs 365 px): from 320 px the top bar's
   // controls (Find, the bell, "?", Sign out) stay whole and full size; the brand gives way, never a control or its target.
   const brand = <>
-    <img src="/brand/expat-ready-notagline-dark.svg" alt="Expat Ready" className="h-6 dark:hidden max-[375px]:hidden" />
-    <img src="/brand/expat-ready-notagline.svg" alt="Expat Ready" className="hidden h-6 dark:block dark:max-[375px]:hidden" />
-    <img src="/brand/favicon-dark.svg" alt="Expat Ready" className="hidden size-6 max-[375px]:block dark:max-[375px]:hidden" data-brand-mark />
-    <img src="/brand/favicon-white.svg" alt="Expat Ready" className="hidden size-6 dark:max-[375px]:block" data-brand-mark-dark />
+    <img src="/brand/expat-ready-notagline-dark.svg" alt={APP_NAME} className="h-6 dark:hidden max-[375px]:hidden" />
+    <img src="/brand/expat-ready-notagline.svg" alt={APP_NAME} className="hidden h-6 dark:block dark:max-[375px]:hidden" />
+    <img src="/brand/favicon-dark.svg" alt={APP_NAME} className="hidden size-6 max-[375px]:block dark:max-[375px]:hidden" data-brand-mark />
+    <img src="/brand/favicon-white.svg" alt={APP_NAME} className="hidden size-6 dark:max-[375px]:block" data-brand-mark-dark />
   </>;
   return (
     <div className="flex min-h-full flex-col" data-frame={area} data-workspace={workspace || undefined}>
-      <header className="sticky top-0 z-30 flex h-14 min-w-0 items-center gap-3 border-b border-border bg-surface-raised px-4">
+      <header className="sticky top-0 z-30 flex h-14 min-w-0 items-center gap-3 border-b border-border bg-surface-raised px-4" data-app-name={appName(title)}>
         {/* Team BrandLogo convention: the "-dark" artwork is brand blue for light surfaces; the plain one is white. */}
         {home ? <Link to={home} className="flex shrink-0 items-center gap-3" aria-label={`${title} home`}>{brand}</Link> : <span className="flex shrink-0 items-center">{brand}</span>}
         <span className="hidden h-6 w-px bg-border sm:block" />
-        <div className="hidden min-w-0 shrink-0 leading-tight sm:block"><p className="truncate text-sm font-semibold">{title}</p>{subtitle ? <p className="text-[11px] text-text-muted">{subtitle}</p> : null}</div>
+        <div className="hidden min-w-0 shrink-0 leading-tight sm:block"><p className="truncate text-sm font-semibold" data-area-name>{title}</p>{subtitle ? <p className="text-[11px] text-text-muted">{subtitle}</p> : null}</div>
         {badge}
         <div className="ml-auto flex min-w-0 items-center gap-2">{controls}</div>
       </header>

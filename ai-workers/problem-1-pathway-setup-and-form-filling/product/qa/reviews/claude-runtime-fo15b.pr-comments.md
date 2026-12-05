@@ -123,3 +123,28 @@ Merge of origin/main (1921de5949) at 00b3dd9952 for #4932's conflict in tests/pf
 ```
 Hand-over: #4932 merged with origin/main at 00b3dd9952264f7233871de301078747f7e3db32 (PF-28 allow-list union, ceiling 36; no re-stamp needed); evidence in comment 20; Reviewer: Approve 00b3dd9952 (comment 19, for the Lead to post). The one commit after it holds only records (this file, review.md's section). No ready, label or merge from the lane. Next step: the Lead posts comments 19 and 20; if main gains a newer migration or another PF-28 line first, merge again (re-stamp after main's newest). Head: the records commit this line rides on (git log -1 origin/claude/runtime-fo15b).
 ```
+
+**Comment 22 (Lead 29, 16:5x IST: #4932 left the queue; batch run 47506415435 failed `fast` on migration slots). For the Lead to post: "Batch failures covered:" is a gate line the lane guard refuses**
+```
+Batch failures covered: fast (migration slot) in run 47506415435
+```
+
+**Comment 23 (evidence)**
+```
+origin/main merged at 3509237302 (clean, no conflict). Main's newest migration became 20261205060400_shared__fo3s1_calendar, so FO-15b's folder moved 20261205060043 → 20261205111713_shared__fo15b_assessment_erasure at 10cf57732d05e5cd6c875c180445f432c14928b0 (pure rename, migration.sql identical; the stamp replaced in rollback.sql, the suite's NEW constant, one eraser.ts comment and the PR body; migration.sql's header names no stamp). migration-slots.py check origin/main..HEAD: PASS, and with --batch: PASS. On 10cf57732d, each exit 0: check_fo15b_assessment_api 40/40, check_fo15a_assessment_schema 45/45, check_pf21d_fo_eraser 75/75, check_prisma_schema 8/8, check_pf28_inputs 51/51 on an isolated copy (:4487, started and stopped in the same command). Live AI off, US$0. No review round was run on the rename (not asked); the last reviewed head is 00b3dd9952 (comment 19).
+```
+
+**Comment 24 (Hand-over)**
+```
+Hand-over: #4932: origin/main merged (3509237302) and the migration re-stamped to 20261205111713 at 10cf57732d05e5cd6c875c180445f432c14928b0 after batch run 47506415435's `fast` failure; slots PASS, suites green (comment 23). Staged for the Lead: comment 22's "Batch failures covered" line (gate line). The one commit after 10cf57732d holds only this file. No ready, label or merge from the lane. Next step: the Lead posts comments 22 and 23 (and decides whether the rename needs a diff-only round, as on 0f94703684 and 1d9676c7b3); if main gains a newer migration first, re-stamp again. Head: the records commit this line rides on (git log -1 origin/claude/runtime-fo15b).
+```
+
+**Comment 25 (Lead 29, 18:2x IST: the one-line conflict note)**
+```
+Conflict with main (b12697b1cf): one hunk in api/src/front-office/erase/eraser.ts KEPT_SQL (main's PF-26u unmatched-mail count vs FO-15b's removal of FO-15a's assessment_not_yet_erasable): main's PF-26u query kept whole, assessment_not_yet_erasable dropped (FO-15b erases those tables); migration re-stamped to 20261205130010 (main's newest 20261205060800), slots PASS; on ce573868ad FO-15b 40/40, FO-15a 45/45, eraser 84/84 and 41/41, schema 8/8, PF-28 51/51 on an isolated copy, typecheck no new errors.
+```
+
+**Comment 26 (Hand-over)**
+```
+Hand-over: #4932 merged with origin/main at b12697b1cf (eraser.ts conflict resolved as in 1d9676c7b3: main's mail count whole, FO-15a's assessment_not_yet_erasable dropped) and re-stamped to 20261205130010 at ce573868adab34f62271a47629322454718a9aab; suites green (comment 25). No review round run on this merge (not asked; last reviewed head 00b3dd9952, comment 19). No ready, label or merge from the lane. Next step: the Lead posts comment 25 and re-queues; if main gains a newer migration first, re-stamp again. Head: the records commit this line rides on (git log -1 origin/claude/runtime-fo15b).
+```

@@ -13,7 +13,6 @@ import { Button, Notice } from "@/components/ui/controls";
 import { Loading } from "@/modules/front-office/sales/loading";
 import { PlatformFrame, usePlatformStaff } from "../frame";
 import { MyTasksSection } from "../tasks/home-section";
-import { ReleaseOneMenu } from "./release-one-menu";
 import { staffApi } from "../session";
 import { cameIn, COPY, countWords, itemWords, NeedsYou, type NeedsYouItem, whatOf, zoneName } from "./contract";
 
@@ -110,7 +109,7 @@ function HomeTasks() { return <MyTasksSection keys={usePlatformStaff().keys} />;
 
 export function HomePage() {
   return (
-    <PlatformFrame crumbs={[{ label: "Home" }]} intro={<ReleaseOneMenu />}>
+    <PlatformFrame crumbs={[{ label: "Home" }]}>
       <div className="mx-auto flex max-w-3xl flex-col gap-6" data-home>
         <h1 className="text-2xl font-semibold text-text">Home</h1>
         <NeedsYouSection />

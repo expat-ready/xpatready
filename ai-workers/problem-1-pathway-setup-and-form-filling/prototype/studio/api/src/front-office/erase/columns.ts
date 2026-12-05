@@ -77,6 +77,7 @@ export const ERASE_OTHER: Readonly<Record<string, readonly [EraseTreatment, stri
   "msg_email.filed_id": ["KEEP", "mail_not_yet_erasable: mail filed to the person's records, leads or own prospects, and on a shared company prospect mail from, to or cc their own addresses (PF-21m, personMailScope; nothing writes it yet; its eraser is a later row)"],
   "msg_address_link.record_id": ["KEEP", "mail_not_yet_erasable: an address linked to the person's records, leads or own prospects, or one of their own addresses linked to a shared company prospect (PF-21m)"],
   "msg_unmatched.suggestions": ["KEEP", "mail_not_yet_erasable: unmatched mail whose suggestions name the person's records, leads or own prospects (PF-21m)"],
+  "msg_email.from_address": ["KEEP", "mail_not_yet_erasable: unfiled mail from, to or cc any of the person's own addresses, one another record also uses and one in a staff member's own mailbox included (PF-26u)"],
 };
 
 /** fo_person's own columns: anonymised in place (the id stays: money rows and evidence point at it). */

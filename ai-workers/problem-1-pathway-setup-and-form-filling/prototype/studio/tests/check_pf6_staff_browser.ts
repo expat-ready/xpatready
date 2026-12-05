@@ -231,7 +231,8 @@ ok("PF-6 DW4 pass: the Case Officer's menu has no Team entry; the Owner's has", 
 // ------------------------------------------------------------------------------------------------------------- DW8
 await team(p); await p.locator("body").click({ position: { x: 5, y: 400 } });
 let reached = false;
-for (let i = 0; i < 25 && !reached; i++) { await p.keyboard.press("Tab"); reached = await p.evaluate(() => document.activeElement?.textContent?.trim() === "Invite people"); }
+// BK-384: the staff menu gained its Work and Demo groups (10 links before the page), so the walk allows 40 presses (was 25).
+for (let i = 0; i < 40 && !reached; i++) { await p.keyboard.press("Tab"); reached = await p.evaluate(() => document.activeElement?.textContent?.trim() === "Invite people"); }
 await p.keyboard.press("Enter"); await p.getByLabel("Email, person 1").waitFor();
 ok("PF-6 DW8 keyboard: Tab reaches Invite people and Enter opens the panel on its first field", reached && (await p.evaluate(() => document.activeElement?.getAttribute("type"))) === "email");
 await axe("PF-6 DW8 Invite people (1440)", p); await shot(p, "invite-people-1440");
