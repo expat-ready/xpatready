@@ -128,6 +128,19 @@ function FilingReadiness({ caseId, f, r, g, actor, nameOf, review }: { caseId: s
     setRefusal({ title, detail: (e as Error).message, lines: [...(p.blocks ?? []), ...(p.warns ?? [])].map((l) => l.words), key: openKeyOf(now) });
     focusLater(() => heading.current);
   };
+  // QA-flaky check_c76_ready_browser: after a warning is passed, the focus goes to the filing's heading only if it was lost
+  // with the passed line (on the page, or on a node no longer there), never taken from where the person is now. The pass
+  // ends when every read under the case's view key is back, which can be well after the line was drawn away: by then the
+  // person may be typing the next line's reason, and moving the focus there lost it (an empty reason sent, a warning left
+  // open: 2 then 3 of 10 runs under load on 5 Dec). `drawn`: the open lines on the screen; checked at the draw that
+  // removes the passed line (a layout effect) or at once if it is already gone.
+  const drawn = React.useRef<string[]>([]), passedKey = React.useRef<string | null>(null);
+  const focusIfLost = () => { const a = document.activeElement; if (!a || a === document.body || !a.isConnected) heading.current?.focus(); };
+  React.useLayoutEffect(() => {
+    drawn.current = [...(r?.blocks ?? []), ...(r?.warns ?? [])].map((l) => `${l.code}|${l.key}`);
+    if (passedKey.current !== null && !drawn.current.includes(passedKey.current)) { passedKey.current = null; focusIfLost(); }
+  });
+  const passed = (key: string) => { setRefusal(null); if (drawn.current.includes(key)) passedKey.current = key; else focusIfLost(); };
   async function ready() {
     setMarking(true); setRefusal(null);
     try {
@@ -182,7 +195,7 @@ function FilingReadiness({ caseId, f, r, g, actor, nameOf, review }: { caseId: s
         return (
           <div key={o} data-owes={o}>
             <h4 className="text-[13px] font-semibold">{words} <span className="font-normal text-text-muted">· {plural(mine.length, "line")}</span></h4>
-            <ul className="mt-1 space-y-2">{mine.map((l) => <OpenLine key={`${l.code}|${l.key}`} caseId={caseId} f={f} l={l} canPass={open} onRefused={refused} onPassed={() => { setRefusal(null); focusLater(() => heading.current); }} />)}</ul>
+            <ul className="mt-1 space-y-2">{mine.map((l) => <OpenLine key={`${l.code}|${l.key}`} caseId={caseId} f={f} l={l} canPass={open} onRefused={refused} onPassed={() => passed(`${l.code}|${l.key}`)} />)}</ul>
           </div>
         );
       }) : null}
