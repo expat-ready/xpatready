@@ -36,3 +36,31 @@ Reviewed commit: cf0ee285df61054d9946474a7c532c66585b46fe (diff `git diff origin
 Changes: fix findings 1 and 2 (each a few lines; a failing run first for 2, e.g. delay the reload at :190 past the end and see W3 still pass today). Nits are optional.
 
 Reviewer: Changes cf0ee285df61054d9946474a7c532c66585b46fe
+
+---
+
+# Round 2 (diff only: `git diff cf0ee285df..d240ab1c01`, REVIEW.md §6)
+
+Reviewed commit: d240ab1c0186930d4a5a629d39aad578e78f169b (local, not pushed; it goes as a follow-up PR after #5225). Only the diff was read: `j_114.ts` (+53/-18), the pr-body, and the two round 1 files the builder committed. Those two files are byte-identical to what I wrote.
+
+**0 Important, 1 Nit, 0 Pre-existing** (new in this diff; round 1 findings are referred to by number)
+
+## What I ran
+* Port 4499 checked first: nothing answering and no listener. `node studio/tests/journeys/walk.mjs j_114 <empty scratch dir>` on d240ab1c01 gave **14/14 PASS, exit 0**. The banner's end was 17:33:00Z and the walk waited 142 s. The copy stopped and 4499 was free afterwards. That is one run of mine beside the builder's two.
+* Mutation not re-run (it needs an app-code edit). The builder reports 12/14 in W3 and W4. That fits the code: `firmRead(tR)` at :161 and :186 still asserts null.
+* Port 4499: no other pack, journey, tool or workflow uses it (`grep -rn 4499`).
+
+## Round 1 findings
+1. **Fixed.** The header (:5-6) quotes CAPABILITIES R1.114 word for word, and it labels the brief's additions as the Lead's. W2 walks Dismiss through the screen, by the bar's own button (:141). The bar detaches, and the page's own read answers null after a reload. The screen count is 0, there is one `plat_banner_dismissal` row, and the other user still gets the banner. `Completes: R1.114` now stands.
+2. **Fixed.** At :152-153, W3 stops (exit 2) unless the open page showed the bar with more than 5 s left before the end. A slow runner now fails loudly instead of passing without ever seeing the bar.
+3. Nit, fixed (header W2 and the fr-CA label at :136).
+4. Nit, fixed (4499).
+5. Nit, fixed. `nextRead()` waits for the page's own `GET /api/platform/banner` response. If no read comes, the wait rejects and the walk fails loudly. The count is taken only after the read answered null and two frames were drawn. W4 now waits for the bar to detach and no longer swallows `waitForURL`.
+
+## New in this diff
+7. **Nit: the "for both users" half of W3 is now vacuous.** After the new Dismiss step, user T has dismissed banner A. So `afterEndT === null` (:161, :164) holds whether or not the end time is honoured: the server hides a dismissed banner (`FirmBanner.read`). User R's read and R's open and reloaded page still prove the claim, so nothing is unproven. Fix: drop `afterEndT` and the words "for both users" from the :163 label, or read with a third firm token that never dismissed. Bug class: assertion made vacuous by an earlier step.
+
+## Verdict
+No open Important, so Approve. Nit 7 is optional.
+
+Reviewer: Approve d240ab1c0186930d4a5a629d39aad578e78f169b

@@ -1,4 +1,6 @@
-**What.** This is round 1 of review for `tests/journeys/j_114.ts`, the gate A walk by screens of R1.114 (one platform banner, in English and French, with a start and an end). Mergify auto-queued the walk's first version (#5225, cf0ee285d) before the reviewer's round 1 came back. These are that round's fixes. Pushing them to #5225 while it was queued would have thrown out the merge batch (rule B193), so they come as their own PR. Started by the desk for Lead 31. Tests only, no app code.
+Title: runtime: R1.114 — j_114 follow-up: Dismiss walked, W3 guarded
+
+**What.** This is round 1 of review for `tests/journeys/j_114.ts`, the gate A walk by screens of R1.114 (one platform banner, in English and French, with a start and an end). Mergify auto-queued the walk's first version (#5225, cf0ee285d) before the reviewer's round 1 came back. These are that round's fixes. Pushing them to #5225 while it was queued would have thrown out the merge batch (rule B193), so they come as their own PR, as the tech lead ruled on #5225 (Lead 31, 23:1x IST): cf0ee285d merges as it is, and qa scores R1.114 from this follow-up's walk, which includes Dismiss. Started by the desk for Lead 31. Tests only, no app code.
 
 **Reviewer round 1 (Changes, cf0ee285d), each fixed:**
 - **I1, Dismiss was not walked.** CAPABILITIES R1.114 reads "firm users see it only in that window and can dismiss it". The header now quotes it word for word. W2 now has a Dismiss step: the French-browser user presses Dismiss, the bar leaves, and it stays gone after a reload (the page's own read answers no banner). One dismissal row is written on the server, and the other user still gets the banner.
@@ -31,7 +33,7 @@ On the demo: nothing changes in the app.
 
 Cost: US$0 (no model call). Review: the reviewer only, no breaker (tests only, per the brief).
 
-Questions for the tech lead: none on the app (no app fault showed up). One on the flow: #5225 was auto-queued on Claude Approvals while this lane's reviewer round was still open. I recommend that a lane's own review state counts before the auto-queue, or that a lane's PR opens as a draft until its Approve line is posted.
+Questions for the tech lead: none on the app (no app fault showed up). One on the flow (answered for #5225 itself; the rule question stays open): #5225 was auto-queued on Claude Approvals while this lane's reviewer round was still open. I recommend that a lane's own review state counts before the auto-queue, or that a lane's PR opens as a draft until its Approve line is posted.
 
 Stop after 3 tries on any one step.
 
