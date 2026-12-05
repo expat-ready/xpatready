@@ -145,3 +145,16 @@ No Important. Nothing outside the diff is raised (REVIEW.md §6).
 Not applicable: there is still no screen or route. **Journey score: N/A (not scored).**
 
 Verdict: Approve 7bfe267f8399e26eb1654e04e6df9426f8c7e68d
+
+# Round 4b (nit 9, diff only)
+
+**0 Important, 0 Nit, 0 Pre-existing.** Reviewed commit: `df10c9eb5e8334d500fca1878a84db92c0dc7b42`. I read only `git diff 7bfe267f..df10c9eb`, which has two files. The first is `tests/check_fo3s1_calendar_schema.ts:212`, one line. The second is this file, where the only change is my own Round 4 section, committed word for word. Nothing else changed. Nothing outside the diff is raised (REVIEW.md §6).
+
+* **Nit 9 is fixed.** The `pg_proc` count is now `proname in ('fo_booking_calendar_id_ok', 'fo_booking_calendar_ids_ok')`. These names match `rollback.sql:7` exactly. The table and type parts of the count did not change.
+* **Local run, PostgreSQL on 127.0.0.1:54329.** `npx tsx tests/check_fo3s1_calendar_schema.ts` gave **55 passed, 0 failed**.
+* **Mutation.** I deleted `rollback.sql:7` (the `DROP FUNCTION` line) and ran the test again: **53 passed, 2 failed**. The DW6 line "drops both tables, both functions …" goes red with `left: "2"`, so this line now catches the fault by itself. The next DW6 line fails as well. I then restored the file, the working tree is clean, and the test is back to 55/55. This matches the builder's evidence.
+
+## Screen-review and journey
+Not applicable: there is no screen or route. **Journey score: N/A (not scored).**
+
+Verdict: Approve df10c9eb5e8334d500fca1878a84db92c0dc7b42
