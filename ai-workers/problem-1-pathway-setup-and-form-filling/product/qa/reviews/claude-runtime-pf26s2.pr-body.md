@@ -8,7 +8,7 @@ First line: no API, no migration, no permission key, no shared contract. The cli
 * `tests/journeys/j_34.ts` (new; journey first, P-606): shape.md's "Journey j_34" steps by screens at 1440 px, starting on the client record: sign-in card, Clients, the client, More › Export personal data, empty Why refused, Persian Why sent, Preparing, Download, the file's six module parts and the person's own rows (the client record included), who and why on the export row, the audit lines and the Activity log screen, the Billing person refused on screen and by the API, a second key holder's download 404, and back on the client record (the next capability's first step, shape.md: "the person's record again").
 * `tests/check_pf26s_export_browser.ts`: T8, the client record (a pass and a fail).
 
-Completes:
+The parts this completes (the Completes list, Lead 31's brief):
 * R1.34 PF-26s part 2: the client-record export action ("More › Export personal data" on `/clients/:id`, client and past client)
 * R1.34 j_34: the row's journey (`tests/journeys/j_34.ts`), from qa's `qa_r134_walk.ts`, the client record first
 
