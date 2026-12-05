@@ -24,22 +24,24 @@ const refresh = () => Promise.all([queryClient.invalidateQueries({ queryKey: ["s
 
 type Run = <T>(fn: () => Promise<T>) => Promise<T>;
 
-function InviteDialog({ open, onClose, run, onDone }: { open: boolean; onClose: () => void; run: Run; onDone: (msg: string) => void }) {
-  const [name, setName] = React.useState(""), [email, setEmail] = React.useState(""), [roles, setRoles] = React.useState<string[]>([]), [country, setCountry] = React.useState(DEFAULT_COUNTRY);
+function InviteDialog({ open, onClose, run, onDone, returnFocus }: { returnFocus: () => HTMLElement | null; open: boolean; onClose: () => void; run: Run; onDone: (msg: string) => void }) {
+  const [reason, setReason] = React.useState(""), [name, setName] = React.useState(""), [email, setEmail] = React.useState(""), [roles, setRoles] = React.useState<string[]>([]), [country, setCountry] = React.useState(DEFAULT_COUNTRY);
   const [busy, setBusy] = React.useState(false), [error, setError] = React.useState<string | null>(null), [fields, setFields] = React.useState<Record<string, string>>({});
-  const publisher = roles.includes(CONTENT_PUBLISHER);
+  const publisher = roles.includes(CONTENT_PUBLISHER), owner = roles.includes("platform-owner");
   const send = async () => {
     const f: Record<string, string> = {};
     if (!name.trim()) f.displayName = "Give their full name.";
     if (!email.trim()) f.email = "Give their work email.";
     if (!roles.length) f.roles = "Choose at least one role.";
+    // Breaker r1 M2: giving the Platform Owner role needs a written reason (staff.ts, R1.10 A4); asked here, said before sending.
+    if (owner && !reason.trim()) f.reason = C.ownerReason;
     const codes = country.split(/[\s,]+/).filter(Boolean).map((c) => c.toUpperCase());
     if (publisher && (!codes.length || codes.some((c) => !/^[A-Z]{2}$/.test(c)))) f.countries = "Two-letter country codes, such as CA, or CA, US.";
     setFields(f); setError(null);
     if (Object.keys(f).length) return;
     setBusy(true);
     try {
-      await run(() => systemApi("/staff", { method: "POST", json: { displayName: name.trim(), email: email.trim(), roles, ...(publisher ? { countries: codes } : {}) } }));
+      await run(() => systemApi("/staff", { method: "POST", json: { displayName: name.trim(), email: email.trim(), roles, ...(publisher ? { countries: codes } : {}), ...(owner ? { reason: reason.trim() } : {}) } }));
       onDone(C.done.invite(email.trim().toLowerCase())); onClose();
     } catch (e) {
       if (e instanceof StepUpCancelled) return;
@@ -48,7 +50,7 @@ function InviteDialog({ open, onClose, run, onDone }: { open: boolean; onClose: 
     } finally { setBusy(false); }
   };
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }} title={C.inviteTitle} description={C.inviteLead} wide
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }} returnFocus={returnFocus} title={C.inviteTitle} description={C.inviteLead} wide
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button busy={busy} onClick={() => void send()} data-invite-send>Send invite</Button></>}>
       <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void send(); }} noValidate data-invite-form>
         <Field label="Full name" error={fields.displayName ?? null}><Input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" data-field="displayName" aria-invalid={!!fields.displayName || undefined} /></Field>
@@ -63,6 +65,7 @@ function InviteDialog({ open, onClose, run, onDone }: { open: boolean; onClose: 
         </fieldset>
         {publisher ? <Field label="Countries" hint="Content publisher works only on these. Two-letter codes, separated by commas." error={fields.countries ?? null}>
           <Input value={country} onChange={(e) => setCountry(e.target.value)} maxLength={60} className="w-48 uppercase" data-field="countries" aria-invalid={!!fields.countries || undefined} /></Field> : null}
+        {owner ? <Field label={C.reasonLabel} hint={C.ownerReasonHint} error={fields.reason ?? null}><Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} data-field="reason" aria-invalid={!!fields.reason || undefined} /></Field> : null}
         {error ? <Notice tone="danger" title="Not sent"><span role="alert" data-invite-error>{error}</span></Notice> : null}
         <button type="submit" hidden />
       </form>
@@ -70,7 +73,7 @@ function InviteDialog({ open, onClose, run, onDone }: { open: boolean; onClose: 
   );
 }
 
-function ActionDialog({ ask, onClose, run, onDone }: { ask: { action: RowAction; row: StaffRow }; onClose: () => void; run: Run; onDone: (msg: string, handover?: { name: string; staffId: string; h: Handover }) => void }) {
+function ActionDialog({ ask, onClose, run, onDone, returnFocus }: { returnFocus: () => HTMLElement | null; ask: { action: RowAction; row: StaffRow }; onClose: () => void; run: Run; onDone: (msg: string, handover?: { name: string; staffId: string; h: Handover }) => void }) {
   const [reason, setReason] = React.useState(""), [verified, setVerified] = React.useState(false), [busy, setBusy] = React.useState(false), [error, setError] = React.useState<string | null>(null);
   const { action, row } = ask;
   const needsReason = action === "deactivate" || action === "reset";
@@ -86,11 +89,11 @@ function ActionDialog({ ask, onClose, run, onDone }: { ask: { action: RowAction;
       const d = action === "deactivate" ? Deactivated.safeParse(out) : null;
       const h = d?.success && d.data.handover?.firms.length ? d.data.handover : null;
       onDone(C.done[action](row.name), h ? { name: row.name, staffId: row.staffId, h } : undefined); onClose();
-    } catch (e) { if (!(e instanceof StepUpCancelled)) setError(wordsOf(e)); }
+    } catch (e) { if (!(e instanceof StepUpCancelled)) { setError(wordsOf(e)); void refresh(); } }   // breaker r1 m4: the row may be stale
     finally { setBusy(false); }
   };
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={`${C.action[action]}: ${row.name}`} description={C.confirm[action]}
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} returnFocus={returnFocus} title={`${C.action[action]}: ${row.name}`} description={C.confirm[action]}
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button busy={busy} variant={action === "deactivate" ? "destructive" : undefined} onClick={() => void go()} data-action-confirm={action}>{C.action[action]}</Button></>}>
       <p className="text-sm [overflow-wrap:anywhere]">{row.email}</p>
       {needsReason ? <Field label={C.reasonLabel} hint={C.reasonHint} className="mt-3"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} data-field="reason" /></Field> : null}
@@ -100,7 +103,7 @@ function ActionDialog({ ask, onClose, run, onDone }: { ask: { action: RowAction;
   );
 }
 
-function HandoverDialog({ of, onClose, run, onDone }: { of: { name: string; staffId: string; h: Handover }; onClose: () => void; run: Run; onDone: (msg: string) => void }) {
+function HandoverDialog({ of, onClose, run, onDone, returnFocus }: { returnFocus: () => HTMLElement | null; of: { name: string; staffId: string; h: Handover }; onClose: () => void; run: Run; onDone: (msg: string) => void }) {
   const me = useSystemStaff();
   const [to, setTo] = React.useState(of.h.eligible[0]?.staffId ?? ""), [busy, setBusy] = React.useState(false), [error, setError] = React.useState<string | null>(null);
   const n = of.h.firms.length, may = me.keys.includes(FIRM_EDIT_KEY), choices = of.h.eligible;
@@ -113,7 +116,7 @@ function HandoverDialog({ of, onClose, run, onDone }: { of: { name: string; staf
     finally { setBusy(false); }
   };
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={C.handoverTitle} description={C.handoverLead(of.name, n)}
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} returnFocus={returnFocus} title={C.handoverTitle} description={C.handoverLead(of.name, n)}
       footer={<><Button variant="outline" onClick={onClose}>{C.handoverLater}</Button>{may && choices.length ? <Button busy={busy} onClick={() => void go()} data-handover-confirm>{C.handoverAll(n)}</Button> : null}</>}>
       <ul className="list-disc pl-5 text-sm" data-handover-firms>{of.h.firms.map((f) => <li key={f.firmId}>{f.name}</li>)}</ul>
       {!may ? <Notice tone="info" className="mt-3">{C.handoverNoKey}</Notice>
@@ -139,6 +142,9 @@ function StaffBody() {
   const [inviting, setInviting] = React.useState(false), [ask, setAsk] = React.useState<{ action: RowAction; row: StaffRow } | null>(null);
   const [handover, setHandover] = React.useState<{ name: string; staffId: string; h: Handover } | null>(null), [done, setDone] = React.useState<string | null>(null);
   const heading = React.useRef<HTMLHeadingElement>(null);
+  // Breaker r1 m3: focus goes back where the dialog was opened from (its row's button when still there, else the heading).
+  const opener = React.useRef<{ sel: string } | null>(null);
+  const back = () => (opener.current ? document.querySelector<HTMLElement>(opener.current.sel) : null) ?? heading.current;
   React.useEffect(() => { if (list.data && takeArrival()) heading.current?.focus(); }, [!!list.data]);   // eslint-disable-line react-hooks/exhaustive-deps -- the first answer after a sign-in
   const finished = (msg: string, h?: { name: string; staffId: string; h: Handover }) => { setDone(msg); void refresh(); if (h) setHandover(h); };
   const d = list.data;
@@ -150,7 +156,7 @@ function StaffBody() {
   const title = <header className="flex flex-wrap items-start justify-between gap-3"><div>
     <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold outline-none">{C.title}</h1>
     <p className="mt-1 text-sm text-text-muted">{C.lead}</p></div>
-    {me.keys.includes(STAFF_MANAGE_KEY) && refused?.status !== 403 ? <Button onClick={() => setInviting(true)} data-invite-open>{C.invite}</Button> : null}</header>;
+    {me.keys.includes(STAFF_MANAGE_KEY) && refused?.status !== 403 ? <Button onClick={() => { opener.current = { sel: "[data-invite-open]" }; setInviting(true); }} data-invite-open>{C.invite}</Button> : null}</header>;
   if (refused?.status === 403) return <div className="mx-auto flex max-w-7xl flex-col gap-4" data-staff-page>{title}<Notice tone="danger" title="Not available"><span data-staff-error>{refused.message}</span></Notice></div>;
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-4" data-staff-page>
@@ -179,15 +185,15 @@ function StaffBody() {
               <td data-staff-status>{s.status}</td>
               <td className="whitespace-nowrap">{s.lastSignInAt ? momentWords(s.lastSignInAt) : C.never}</td>
               <td>{s.countries.join(", ") || "—"}</td>
-              <td><div className="flex flex-wrap gap-1">{(s.staffId === me.staffId ? [] : actionsFor(s.status, me.keys)).map((a) =>
-                <Button key={a} variant="outline" size="sm" data-row-action={a} aria-label={`${C.action[a]}: ${s.name}`} onClick={() => setAsk({ action: a, row: s })}>{C.action[a]}</Button>)}</div></td>
+              <td><div className="flex flex-wrap gap-1">{(s.staffId === me.staffId ? [] : actionsFor(s.status, me.keys, s.roles.some((r) => r.code === "platform-owner"))).map((a) =>
+                <Button key={a} variant="outline" size="sm" data-row-action={a} aria-label={`${C.action[a]}: ${s.name}`} onClick={() => { opener.current = { sel: `[data-staff-row="${CSS.escape(s.email)}"] [data-row-action="${a}"]` }; setAsk({ action: a, row: s }); }}>{C.action[a]}</Button>)}</div></td>
             </tr>)}
           </Table>}
       {d ? <p className="text-xs text-text-muted">{d.staff.length} {d.staff.length === 1 ? "person" : "people"}</p> : null}
-      {inviting ? <InviteDialog open onClose={() => setInviting(false)} run={run} onDone={finished} /> : null}
+      {inviting ? <InviteDialog open onClose={() => setInviting(false)} run={run} onDone={finished} returnFocus={back} /> : null}
       {/* Each dialog mounts fresh per opening (keyed), so no field carries over from the last one. */}
-      {ask ? <ActionDialog key={`${ask.action}:${ask.row.staffId}`} ask={ask} onClose={() => setAsk(null)} run={run} onDone={finished} /> : null}
-      {handover ? <HandoverDialog key={handover.staffId} of={handover} onClose={() => setHandover(null)} run={run} onDone={finished} /> : null}
+      {ask ? <ActionDialog key={`${ask.action}:${ask.row.staffId}`} ask={ask} onClose={() => setAsk(null)} run={run} onDone={finished} returnFocus={back} /> : null}
+      {handover ? <HandoverDialog key={handover.staffId} of={handover} onClose={() => setHandover(null)} run={run} onDone={finished} returnFocus={back} /> : null}
       {dialog}
     </div>
   );

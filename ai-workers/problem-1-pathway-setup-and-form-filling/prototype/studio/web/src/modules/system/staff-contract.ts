@@ -46,8 +46,10 @@ export const InviteAccepted = z.object({ next: z.string().nullable().optional(),
 
 export type RowAction = "resend" | "cancel" | "deactivate" | "reactivate" | "reset" | "end";
 /** Which row actions a status offers; the keys decide who sees them (SA7-D5). The server refuses anything else in words. */
-export function actionsFor(status: StaffStatus, keys: string[]): RowAction[] {
-  const manage = keys.includes(STAFF_MANAGE_KEY), remove = keys.includes(STAFF_REMOVE_KEY);
+/** SA7-D5: the lighter removal actions are refused on a privileged target (a Platform Owner) unless the actor holds Manage
+ *  staff, so they are not offered there (breaker r1 m5). */
+export function actionsFor(status: StaffStatus, keys: string[], privileged = false): RowAction[] {
+  const manage = keys.includes(STAFF_MANAGE_KEY), remove = keys.includes(STAFF_REMOVE_KEY) && (!privileged || manage);
   const out: RowAction[] = [];
   if (status === "Deactivated") { if (manage) out.push("reactivate"); return out; }
   if (status !== "Active" && manage) out.push("resend", "cancel");
@@ -90,6 +92,8 @@ export const STAFF_COPY = {
   reasonLabel: "Reason",
   reasonHint: "Required. Kept on the audit trail.",
   reasonNeeded: "Give a reason. Nothing was sent.",
+  ownerReason: "Giving the Platform Owner role needs a written reason.",
+  ownerReasonHint: "Required for the Platform Owner role. Kept on the audit trail.",
   handoverTitle: "Hand over their firms",
   handoverLead: (name: string, n: number) => `${name} was the account manager of ${n} ${n === 1 ? "firm" : "firms"}. Until you hand them over, our staff see "account manager inactive" on them and their alerts go to the team inbox.`,
   handoverTo: "Move them to",

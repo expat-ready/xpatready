@@ -196,7 +196,8 @@ try {
   await a.locator("[data-accept-done]").waitFor({ timeout: 15_000 });
   ok("A (SA-7-5): the second step is set and the page says \"You are all set\"", (await a.locator("[data-accept-done]").innerText()).includes(AC.doneTitle));
   await a.screenshot({ path: join(SHOTS, "accept-done-1440.png") });
-  await a.reload(); await a.locator("[data-accept-error]").waitFor({ timeout: 15_000 });
+  ok("A (breaker r1 m1): the token is taken out of the address bar", !a.url().includes("token="), a.url());
+  await a.goto(fresher); await a.locator("[data-accept-error]").waitFor({ timeout: 15_000 });
   ok("A fail (SA-7-6): the used link reads the server's words", /already been used/.test(await a.locator("[data-accept-error]").innerText()));
   await a.goto(`${BASE}/system/accept-invite`); await a.locator("[data-accept-error]").waitFor({ timeout: 15_000 });
   ok("A fail: no link at all says so", (await a.locator("[data-accept-error]").innerText()) === AC.noToken);
@@ -292,6 +293,17 @@ try {
   await row(p, NEW).locator('[data-row-action="reactivate"]').click();
   await press(p, '[data-action-confirm="reactivate"]', '[data-staff-done]:has-text("reactivated")');
   ok("RA (SA-7-23): reactivation reads Invited and sends a fresh link", await statusOf(p, NEW) === "Invited" && !!(await until(async () => { const m = await mails(NEW); return m.length > mailsBefore ? m : null; }, "the reactivation mail")));
+  // Breaker r1 M2: inviting a Platform Owner asks for the reason the server requires.
+  await p.locator("[data-invite-open]").click();
+  const OWN2 = `owner2.${RUN}@expatready.com`;
+  await p.locator('[data-field="displayName"]').fill(`Second Owner ${RUN}`); await p.locator('[data-field="email"]').fill(OWN2);
+  await p.locator('[data-role="platform-owner"]').check();
+  await p.locator("[data-invite-send]").click();
+  ok("I fail (R1.10 A4; breaker r1 M2): the Platform Owner role without a reason is refused here; nothing sent", /needs a written reason/.test(await p.locator("[data-invite-form]").innerText()) && !idOf(OWN2));
+  await p.locator('[data-field="reason"]').fill("Second Owner for cover (Sample)");
+  await press(p, "[data-invite-send]", `[data-staff-row="${OWN2}"]`);
+  ok("I (R1.10 A4): with a reason the Platform Owner invite is sent", await statusOf(p, OWN2) === "Invited");
+  ok("m3 (WCAG 2.4.3): after the invite the focus is back on Invite new staff member", await p.evaluate(() => document.activeElement?.hasAttribute("data-invite-open") ?? false));
   ok("P (SA7-D5): nobody is offered an action on their own row", await row(p, OWNER).locator("[data-row-action]").count() === 0);
 
   // ── K: keyboard only, 1024 ──
@@ -330,12 +342,12 @@ try {
   const ADMIN = `admin.${RUN}@expatready.example.com`; seed(ADMIN, `Plain Admin ${RUN}`, "platform-admin");
   const ad = await fresh();
   await signIn(ad, ADMIN); await toStaff(ad);
-  const ownerActions = await row(ad, OWNER).locator("[data-row-action]").evaluateAll((els) => els.map((e) => e.getAttribute("data-row-action")));
-  ok("P (SA7-D5): an Admin sees no Invite button, and on an active person only End sessions and Deactivate", !(await ad.locator("[data-invite-open]").isVisible()) && JSON.stringify(ownerActions) === JSON.stringify(["end", "deactivate"]), ownerActions);
-  await row(ad, OWNER).locator('[data-row-action="deactivate"]').click();
-  await ad.locator('[data-field="reason"]').fill("Trying (Sample)");
-  await press(ad, '[data-action-confirm="deactivate"]', "[data-action-error]");
-  ok("P fail (SA7-D5): the Admin's deactivation of the Owner is refused in the server's words; the Owner stays active", (await ad.locator("[data-action-error]").innerText()).length > 0 && sql(`select status from plat_system_staff where email = '${OWNER}'`) === "ACTIVE");
+  const acts = async (email: string) => row(ad, email).locator("[data-row-action]").evaluateAll((els) => els.map((e) => e.getAttribute("data-row-action")));
+  const supportActions = await acts(SUPPORT), ownerActions = await acts(OWNER);
+  ok("P (SA7-D5): an Admin sees no Invite button, and on an active Support member only End sessions and Deactivate", !(await ad.locator("[data-invite-open]").isVisible()) && JSON.stringify(supportActions) === JSON.stringify(["end", "deactivate"]), supportActions);
+  ok("P (SA7-D5; breaker r1 m5): an Admin is offered nothing on the Owner's row", ownerActions.length === 0, ownerActions);
+  const adminTry = await api(await token(ADMIN), `/system/staff/${idOf(OWNER)}/deactivate`, "POST", { reason: "Trying (Sample)" });
+  ok("P fail (SA7-D5): the Admin's deactivation of the Owner is refused by the server; the Owner stays active", adminTry.status >= 400 && sql(`select status from plat_system_staff where email = '${OWNER}'`) === "ACTIVE", adminTry.status);
   await ad.context().close();
   ok("no page error in any browser", errors.length === 0, errors.slice(0, 3).join(" | "));
 } catch (e) {

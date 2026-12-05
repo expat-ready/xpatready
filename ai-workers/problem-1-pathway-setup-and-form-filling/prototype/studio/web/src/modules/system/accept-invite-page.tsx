@@ -72,7 +72,16 @@ function Steps({ token, look }: { token: string; look: InviteLook }) {
 }
 
 function Body() {
-  const [token] = React.useState(() => tokenOf(window.location.hash));
+  // Breaker r1 m1: the token is kept in memory and taken out of the address bar and history at once (as the other link pages);
+  // a newer link opened in this tab (m2) changes the fragment and is read again.
+  const [token, setToken] = React.useState(() => tokenOf(window.location.hash));
+  React.useEffect(() => {
+    const clear = () => { if (window.location.hash) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search); };
+    clear();
+    const changed = () => { const t = tokenOf(window.location.hash); if (t) { setToken(t); clear(); } };
+    window.addEventListener("hashchange", changed);
+    return () => window.removeEventListener("hashchange", changed);
+  }, []);
   const look = useQuery({ queryKey: ["invite-look", token], enabled: !!token, retry: false, staleTime: Infinity, gcTime: 0, queryFn: async () => InviteLook.parse(await inviteCall("look", { token })) });
   const err = look.error instanceof SystemApiError ? look.error : null;
   return (
@@ -84,7 +93,7 @@ function Body() {
             : <>
               <p className="mt-1 text-sm [overflow-wrap:anywhere]" data-accept-who>{C.greeting(look.data.name, look.data.email)}</p>
               <p className="mt-1 text-xs text-text-muted">{C.expires(momentWords(look.data.expiresAt))}</p>
-              <Steps token={token} look={look.data} />
+              <Steps key={token} token={token} look={look.data} />
             </>}
     </section>
   );
