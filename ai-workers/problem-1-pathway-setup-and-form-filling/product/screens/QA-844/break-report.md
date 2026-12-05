@@ -164,3 +164,45 @@ no alert. The header (`:36`) says "at most about 30 minutes". Only the jobs' own
   A quiet alert adapter, two concurrent runs, one object per head: all as in round 1.
 
 Verdict: Changes
+
+## Round 3 (76247d6bde)
+
+Diff-only (`git diff b50e2b2dbc 76247d6bde`). Run against an untouched copy of 76247d6bde (`git archive`), because the
+shared working tree's `anchor.ts` was being edited by someone else during the round. Scratch databases `xr_brk844_<pid>`
+on 127.0.0.1:54329 (all dropped), fake archive, no network. Round-2 scripts re-run unchanged (`brk844c.mts`, `brk844d.mts`);
+new script `/tmp/claude-0/s/398963870332/scratchpad/r3_brk844e.mts`. The team's test passes 60/60 at this commit.
+
+### Round-2 findings
+- **N1 Not fixed (Major, narrower).** The swallowing trigger from round 2 now gives `audit_chain_break` on every run (100 in
+  50 h). The error line `audit_chain_anchor_mismatch` is written on every mismatched run (`anchor.ts:186`), and the owner
+  cannot remove it. But the alert can still be switched off for good, with no repeated poke. `claimed()` (`:296-301`)
+  trusts the row, and the owner writes the row. One trigger is planted in advance:
+  `before insert on aud_chain_anchor … update aud_chain_anchor set mismatch_seq = anchored_seq, mismatch_at = new.checked_at
+  where chain_key = new.chain_key`. Each run's first `INSERT … ON CONFLICT DO NOTHING` (`:160`) fires it, so it stamps a
+  live claim for the right seq at the run's own time. The claim `UPDATE` then matches 0 rows, and `claimed()` returns true.
+  Healthy chains still anchor normally, so the trigger shows no other sign. K was then rewritten from seq 1 and its
+  checker row deleted. Over 200 runs (100 h): K was mismatched every run, with 200 error lines and 0 alerts. The checker
+  reported `broken: []`. The error line alone pages nobody: CloudWatch alarms are built only on `alert` events and on
+  request/job/mail lines (`deploy/cdk/lib/observability.ts:34-42`), and the run does not fail, so JobFailures stays at 0.
+  The header's "one poked inside the day delays the alert, never the error line" (`:25`) is true for one poke. A claim
+  that refreshes itself turns the delay into silence for good, which is worse than stated. (Round-2 E2, refreshing the
+  claim before every run, still gives 0 alerts in 75 h.)
+- **N2 Fixed.** After a failed index put, the row now holds seq 3 (`:177-179`). The next run reads a short index
+  (`audit_write_failed` on `platform`, one alert) and heals the index (`:182`). The run after that is clean. Deleting the
+  lines and the row inside that window still hides G. That limit is now stated in the header (`:40-41`).
+- **N3 Unchanged, stated.** One phantom row still stops every first anchor, loudly. The header now states it (`:41-43`).
+- **N4 Fixed.** `keepSpell` (`:196`) keeps the index spell on `platform`. Same setup as round 2: 1 `audit_write_failed` in 3 h (was 6).
+- **N5 Fixed.** 96 of the jobs' own lines over 48 h: `platform` was anchored to seq 87 (head 98) by the 6-hour rule
+  (`:169`). A rewrite of those lines was then raised as `audit_chain_break`, not blessed.
+
+### New findings
+None beyond N1. Probes that held:
+- `anchoredAt` comes only from the archive object, which only the app writes (with its own clock). A missing or
+  unparseable value counts as old (`:169`). A future value (skewed writer clock or forged object) only postpones the
+  jobs' own lines. Real lines still advance through `advanced()`, so this stays inside the stated bucket-write limit.
+- Healing the index while `indexed` is `"unknown"` sends one PUT per anchored chain per run. Each returns 412 /
+  `ArchiveKeyExists`, which is swallowed (`:253-255`). That is cost, not a hole.
+- `anchored_seq` is written with `GREATEST` before the index, so a lowered hint cannot move it back. On a mismatched
+  run the error line is always written before any claim logic, so the owner cannot remove it from the database.
+
+Verdict: Changes
