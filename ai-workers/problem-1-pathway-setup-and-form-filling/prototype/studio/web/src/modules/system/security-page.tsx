@@ -3,8 +3,8 @@
 // (system/platform-config:manage) adds and removes our staff's approved email domains and saves them with a reason; each
 // setting's versions newest first with "Revert to this version". Every other staff role with :view reads the same page.
 // Part 1's GET /api/system/platform-settings and PUT …/:key { value, expectedVersion, reason } as they answer; a step-up
-// refusal opens "Confirm it's you" and keeps the form. The Auto-logout section shows the policy and its versions; PF-116
-// part 2 adds its form into that section (Lead 23 on #5031).
+// refusal opens "Confirm it's you" and keeps the form. The Auto-logout section shows the policy and its versions, and
+// PF-116 part 2's form for the Owner (auto-logout-form.tsx; Lead 23 on #5031).
 import * as React from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Field, Input, Notice } from "@/components/ui/controls";
@@ -13,6 +13,8 @@ import { SystemFrame, useSystemStaff } from "./frame";
 import { systemApi, SystemApiError, useSystemToken } from "./session";
 import { StepUpCancelled, useStepUp } from "./confirm-its-you";
 import { Versions } from "./security-versions";
+import { AutoLogoutForm } from "./auto-logout-form";
+import { rereadSession } from "./session-watch";
 import { AUTO_LOGOUT_KEY, CONFIG_MANAGE_KEY, CONFIG_VIEW_KEY, domainProblem, domainsOf, sameValue, DOMAINS_KEY, fieldsOnForm, reasonProblem, refusalOf, SECURITY_COPY as C, SettingsRead, valueWords, type Setting } from "./security-settings-contract";
 
 type Errors = { domain?: string; list?: string; reason?: string; rows?: Record<number, string>; other?: string; retry?: boolean; summary?: string[] };
@@ -120,9 +122,9 @@ function AutoLogoutSection({ s, run, reload, said }: { s: Setting; run: ReturnTy
       <p className="-mt-2 text-sm text-text-muted">{C.autoLogoutLead}</p>
       <Invalid s={s} />
       <p className="text-sm font-medium" data-auto-logout-now>{valueWords(s.key, s.value)}</p>
-      {!s.canChange ? <p className="text-sm text-text-muted">{C.ownerOnly}</p> : null}
-      {/* PF-116 part 2 adds its form here (Lead 23 on #5031). */}
-      <Versions setting={s} run={run} onReload={reload} onChanged={(w, n) => { reload(); said(w, `[data-versions="${s.key}"] [data-version="${n}"] [data-version-heading]`); }} />
+      {/* PF-116 part 2 (SR-6, SR-7): the Owner's form; every other staff role reads the value above, no disabled inputs. */}
+      {!s.canChange ? <p className="text-sm text-text-muted" data-owner-only>{C.ownerOnly}</p> : <AutoLogoutForm s={s} run={run} reload={reload} said={(w) => said(w)} />}
+      <Versions setting={s} run={run} onReload={reload} onChanged={(w, n) => { reload(); rereadSession(); said(w, `[data-versions="${s.key}"] [data-version="${n}"] [data-version-heading]`); }} />
     </section>
   );
 }

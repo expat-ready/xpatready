@@ -56,6 +56,9 @@ export function endedWords(code: string | null, detail: string | null): string |
   if (code === "TOKEN_EXPIRED") return COPY.expired;
   if (code === "SESSION_REVOKED") return COPY.revoked;
   if (code === "STAFF_NOT_ACTIVE") return COPY.deactivated;
+  // PF-116 part 2 (SR-5): our staff's auto-logout says which rule ended the session, in the server's words (with its span).
+  if (code === "SESSION_IDLE") return detail || "You were signed out after a time without activity. Sign in again.";
+  if (code === "SESSION_MAX_AGE") return detail || "You were signed out because your sign-in is too old. Sign in again.";
   return detail || COPY.expired;
 }
 
