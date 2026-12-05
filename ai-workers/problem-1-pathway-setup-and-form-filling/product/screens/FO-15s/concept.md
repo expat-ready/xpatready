@@ -55,7 +55,7 @@ Bank onboarding: one clear next step. Kept: facts entered once for all chosen pr
 button. Beaten: the badge never carries a score, so no one reads a number as a promise.
 
 ## 5. Copy
-Outcome words (P-236, `contracts/case-check-words.ts`; CI's B148 sweep on #5263 caught the first draft's older words): Qualifies / Can't tell yet / Does not qualify. Missing link: "Answer: <fact wording>". Run with no
+Outcome words (P-236, `contracts/case-check-words.ts`): Qualifies / Can't tell yet / Does not qualify. Missing link: "Answer: <fact wording>". Run with no
 program: "Choose at least one program." Override reason refused: the server's words at the field. Read-only line:
 "Running an assessment needs a role that may run assessments: ask your firm's Owner or Admin."
 

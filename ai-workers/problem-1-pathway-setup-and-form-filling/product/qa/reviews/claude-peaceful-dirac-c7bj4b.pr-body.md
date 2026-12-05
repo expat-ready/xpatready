@@ -66,7 +66,7 @@ What could break: `GET prospects` does one more read per call for readers with t
 4. AG-3-36's "version-stamped and disclaimer-bearing" badge: recommend reading it as satisfied by the card behind the badge (release, date, disclaimer one click away) and recording that reading; else a row for a tooltip with the release and the disclaimer.
 5. Test follow-ups from the fresh reviewer: a run from the prospect page checks `fo_assessment.prospect_id`; record console errors (or JOURNEY_STRICT=1).
 
-**CI fix (f0a076cdf0):** the full check on f17faf2b1a failed two sweeps with a code cause: `check_b148_words.ts` (P-236: the outcome words are Qualifies / Can't tell yet / Does not qualify, from `contracts/case-check-words.ts`; the first draft used the older words) and `check_bk2_fold_outs.ts` (the Rules and History fold-outs now use `components/fold-out.tsx`). Both pass after it; eslint and types clean.
+**CI fix (f0a076cdf0):** the full check on f17faf2b1a failed two sweeps with a code cause: `check_b148_words.ts` (P-236: the outcome words are Qualifies / Can't tell yet / Does not qualify, from `contracts/case-check-words.ts`; the first draft used the older words) and `check_bk2_fold_outs.ts` (the Rules and History fold-outs now use `components/fold-out.tsx`). Both pass after it; eslint and types clean. Reviewed on its diff: **Approve f0a076cdf0**, 0 Important, 1 Nit (fixed, records only) (`review-r3.md`).
 
 **Review rounds**
 * Challenge (concept): Build after these changes, 1 Blocker + 5 Major, all fixed (`challenge.md`).
