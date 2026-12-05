@@ -145,6 +145,13 @@ await state("ready-refused-stale-tab");
 
 // Each other warning (except the representative's review) passed with a reason, by keyboard.
 const toPass = (rd?.warns ?? []).filter((w) => w.code !== "representative_review");
+// Race guard (QA-flaky, 31 retries): while the warnings are passed, every read of the case but the Prepare view comes back
+// 1.2 s late and each reason is typed at a person's pace, so a pass ends (all reads back) while the next reason is being
+// typed. Focus moved to the heading then took it out of the field (a reason lost every run on b3772c468 and before);
+// the panel now moves it only when it was lost with the passed line.
+const late = async (route: import("playwright").Route) => { await new Promise((done) => setTimeout(done, 1200)); await route.continue().catch(() => null); };
+const lateReads = new RegExp(`/api/runtime/cases/${c.id}/(?!prepare)`);
+await p.route(lateReads, late);
 let i = 1;
 for (const w of toPass.filter((x) => x !== firstWarn)) {
   i++;
@@ -152,10 +159,11 @@ for (const w of toPass.filter((x) => x !== firstWarn)) {
   // QA-flaky: type only once the focus is in this line's reason field (LR-151); typed before, the reason was lost.
   await lineOf(w).getByRole("textbox", { name: "Why is this passed?" }).evaluate((el) => new Promise<void>((done, fail) => { const t0 = Date.now(); const tick = () => (el === document.activeElement ? done() : Date.now() - t0 > 10_000 ? fail(new Error("not focused in 10 s")) : requestAnimationFrame(tick)); tick(); }))
     .catch((e: Error) => console.log(`WAIT  warning ${w.code}: the focus did not reach its reason field: ${e.message.split("\n")[0]}`));
-  await p.keyboard.type(`Sample: checked with the client by phone (${i})`);
+  await p.keyboard.type(`Sample: checked with the client by phone (${i})`, { delay: 40 });
   await press(lineOf(w).getByRole("button", { name: "Pass", exact: true }));
   await lineOf(w).waitFor({ state: "detached", timeout: 15_000 }).catch(() => null);
 }
+await p.unroute(lateReads, late);
 ({ fl, rd } = await read());
 ok("C7.6 pass: once lines are passed, the earlier refusal (which listed them) is gone from the screen", (await filing().locator("[data-not-ready]").count()) === 0);
 const stored = (sql(`select passed_by || '|' || reason from readiness_pass where filing_id = '${fid}' order by passed_at`) ?? "").split("\n").filter(Boolean);
