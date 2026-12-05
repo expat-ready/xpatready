@@ -25,10 +25,21 @@ The row's part 2 tests, each with a pass and a fail, in `tests/check_pf119_integ
 * **I5:** keyboard only (Tab to Refresh, Enter re-reads); axe-core WCAG 2.2 A/AA 0 at 1440 and 1024.
 Plus green `ci` and `pr-suites`, and `Reviewer: Approve <head>` staged in `qa/reviews/claude-screens-pf119-page.pr-comments.md`.
 
-MUTATIONS_PLACEHOLDER
+Mutation: integrations-page.tsx no icon beside the state -> I1 "one row per service, each state in the API's own words with an icon" fails (exit 1)
+Mutation: integrations-page.tsx the what-to-do line hidden -> I1 "the Not working row shows ... what to do", "a row whose checks stopped ...", and "no row that is not Working lacks one" fail (exit 1)
+Mutation: integrations-page.tsx Refresh re-reads nothing -> I3 "Refresh reads the list again" and I5 "Enter reads the list again" fail (exit 1)
+Mutation: integrations-page.tsx no key check on the page -> I4 "a Billing operations member, without system/integration:view, ... reads the no-key words" fails (exit 1)
+Mutation: integrations-page.tsx the state code instead of the API's words -> I1 (both state checks), the stale row and I3 fail (exit 1)
+(Each run at 8095dd7cb2 on its own fresh isolated copy with tests/check_pf119_integrations_browser.ts, then reverted.)
 
 ## Checks
-CHECKS_PLACEHOLDER
+* `tests/check_pf119_integrations_browser.ts` on fresh isolated copies built from the branch, started and stopped in the same command: 15/15 at db997df22f (exit 0); 15/15 at 8095dd7cb2 (exit 0, run 1); run 2 below.
+* `run-suites.sh --changed origin/main..HEAD`: the selector chose ALL browser suites ("src/modules/system/integrations-page.tsx: no route found"), so per /next §4 the touched files' suites ran with `--direct`: 23/23 PASS (exit 0), including `check_console_routes_browser.ts` 11/11 and this check 15/15. The PR's GitHub check runs the rest.
+* `node product/tools/graph.mjs --check`: exit 0 (G1 0, G2 0, G4 0, G5 0). `count-any.mjs --against origin/main`: 413 at the base, 413 now (no rise).
+* `npx eslint` on the changed files and `tsc -p web --noEmit`: clean.
+* Walk like a person at 1440 px (the check's walk, as our Platform Owner from Firms → Platform → Integrations, then Refresh, keyboard, 1024 px); screenshots `product/screens/PF-119/screenshots/part2-01-owner-1440.png`, `part2-02-owner-1024.png` (git-ignored, on the lane's copy). The next capability's first step (Templates, R1.120) is still a placeholder.
+* Review: round 1 Approve at db997df22f (0 Important, 3 Nits, 2 Pre-existing; journey score 9/10), the 3 Nits fixed in 8095dd7cb2; round 2 on the diff since. No breaker (Lead 30: no money, schema or permission change).
+* Pre-existing, part 1's (for a later row, not changed here): `checks.ts:92` the out-of-date line's words carry a raw ISO time; `adapters.ts:100` the job queue's fact says "pg-boss".
 
 ## On the demo
 At :4400 after the merge: sign in to the console (`/system`, the stand-in, ops.sample@expatready.example.com), open Platform → Integrations. On the demo every service reads "Stand-in on this copy" (or "Not checked yet" in the first 5 minutes after a restart); press Refresh to read the list again.
