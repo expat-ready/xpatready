@@ -73,3 +73,30 @@ money. It is a test of the permission walls, so the Important findings below are
 * The rest of ALLOW (29 files) moves area by area in later part 4 PRs, as ruled on #5094. Nothing more is needed from this PR.
 
 Reviewer: Changes 16b8aab0b3f275040848ee983c54afc57a3c58dc
+
+## Round 2 (last allowed, P-916): diff only, `git diff 16b8aab0b3..a70f804542`
+
+**0 Important, 0 Nit, 0 Pre-existing.** Tests only, no screen walk (as asked). Head a70f80454209da9779193a561ffe864d63059038.
+
+Scope read: `tests/check_csw3_firm_scope.ts` (+29/-6), the new `.pr-comments.md` (round 1 gate line) and this file. Nothing
+outside that diff is raised.
+
+Earlier findings:
+1. **I1 (queue client and deadline): fixed, root cause.** `tests/check_csw3_firm_scope.ts:362-370` writes a `case_milestone`
+   row (due `current_date + 30`) as the owner for `qk`, reads the expected client name and date as the owner, and the pass
+   now needs `item.client === wantClient` (with `wantClient` non-empty, so the `?? ""` fallback in `case-queue.ts:43` can no
+   longer pass it) and `item.deadline === wantDue`. `case-queue.ts:38` reads `min(due_on)` of the case's uncancelled
+   milestones, so this row is what the queue reads: the walled `case_milestone` read is now proven.
+2. **I2 (person timeline): fixed, root cause.** `:348-354` needs a line with `refId === key` and `caseId === c.k1.id` (it
+   can only come through the case timeline part) and a line with `refId === cAdd's note id` and `caseId === null`. A non-empty
+   list from the client note alone no longer passes.
+3. **N1 (clientNotesOf): fixed.** `:338-343` adds a CLIENT_VISIBLE note and `user-P`'s `GET /runtime/cases/<k1>` must list
+   it and must not list the internal note `key`. The negative is not vacuous: the positive match on the same `id` field
+   shows the ids share one shape.
+4. **N2 (census label): fixed.** `:559` now says "(parts 2 to 4)".
+
+Evidence: the builder's two logs (`r2-csw3-1.log`, `r2-csw3-2.log`) each show 84/84 with the four lines above passing. I
+ran it again myself on a fresh isolated copy (`isolated.sh rt_csw3r 4497`, never :4400), `tsx --tsconfig api/tsconfig.json
+tests/check_csw3_firm_scope.ts 4497 xr_studio_rt_csw3r`: 84/84 passed, 0 FAIL. The copy was stopped and removed afterwards.
+
+Reviewer: Approve a70f80454209da9779193a561ffe864d63059038
