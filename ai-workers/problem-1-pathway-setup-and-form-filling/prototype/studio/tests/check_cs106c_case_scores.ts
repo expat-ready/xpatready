@@ -228,6 +228,25 @@ try {
   ok("CS-106c L pass: a lead override shows as the lead's (label and reason, from the front office)", fl?.results?.[0]?.overrides?.[0]?.label === "NOT_ELIGIBLE" && /damaged/.test(fl?.results?.[0]?.overrides?.[0]?.reason ?? ""), fl?.results?.[0]?.overrides);
   ok("CS-106c L fail: the lead override is never copied onto a case run: the run's outcome is the engine's own (Qualifies), with no override on it",
     caseRun.status === 201 && caseRun.body?.results?.[0]?.outcome === "LIKELY_ELIGIBLE" && caseRun.body?.overrides?.length === 0 && sql(`select count(*) from assessment_override o join assessment a on a.id = o.assessment_id where a.case_id = '${caseId}'`) === "0", [caseRun.status, caseRun.body?.results?.[0]?.outcome, caseRun.body?.overrides]);
+
+  // The page (staff, 1440 px): the case's points table beside "From the lead (release N, date)", the lead override in words.
+  const { chromium } = await import("playwright");
+  const launchLib = (await import("../acceptance/lib/launch-options.cjs")).default;
+  const browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    const errors: string[] = []; page.on("pageerror", (e) => errors.push(String(e)));
+    await page.goto(`http://localhost:${PORT}/`); await page.evaluate(() => localStorage.setItem("xr-actor", "user-O"));
+    await page.goto(`http://localhost:${PORT}/cases/${caseId}/eligibility`);
+    await page.locator("[data-from-lead]").waitFor({ timeout: 20_000 }).catch(() => undefined);
+    const lead = page.locator("[data-from-lead]"), leadText = (await lead.count()) ? await lead.innerText() : "";
+    ok("CS-106c page pass: the case's points table shows each line and the total (12 of 20) and the gap to the pass mark", (await page.locator(`[data-grid="${KEY}"] [data-total]`).first().innerText().catch(() => "")) === "12" && /at or above it/.test(await page.locator("[data-gap]").first().innerText().catch(() => "")));
+    ok("CS-106c page pass: \"From the lead (release N, date)\" beside it, read-only (no button inside it), the lead override in words (never a code)",
+      /From the lead \(release \d+, \d{1,2} \w{3} \d{4}\)/.test(leadText) && /The lead's override: Does not qualify/.test(leadText) && !/NOT_ELIGIBLE/.test(leadText) && (await lead.locator("button").count()) === 0 && !errors.length, [leadText.slice(0, 300), errors]);
+    await page.goto(`http://localhost:${PORT}/cases/${direct.id}/eligibility`);
+    await page.locator("[data-scores]").first().waitFor({ timeout: 20_000 }).catch(() => undefined);
+    ok("CS-106c page fail: a case without a lead shows no \"From the lead\" block", (await page.locator("[data-scores]").count()) > 0 && (await page.locator("[data-from-lead]").count()) === 0);
+  } finally { await browser.close(); }
 } finally { await db.$disconnect(); }
 
 console.log(`\n${pass} passed, ${fail} failed`);

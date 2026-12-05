@@ -61,14 +61,15 @@ export function ScoreTable({ scores, caption }: { scores: GridScore[]; caption?:
 
 /** "From the lead (release N, <date>)": the front office's result at the win, beside the case's own runs. Read-only. */
 export function FromLeadBlock({ lead }: { lead: FromLead }) {
+  const first = lead.results[0];
   return (
     <section aria-labelledby="from-lead" className="space-y-3 rounded-lg border border-border bg-surface px-3 py-3" data-from-lead>
-      <h3 id="from-lead" className="text-sm font-semibold">From the lead</h3>
+      <h3 id="from-lead" className="text-sm font-semibold">From the lead{first ? ` (release ${first.version}, ${day(first.assessed_at)})` : ""}</h3>
       <p className="text-xs text-text-muted">The front office's result, kept as it was when the prospect was won. It cannot be changed here, and it is not this case's result: run the case check for that.</p>
       {lead.results.map((r) => (
         <div key={r.release_id + r.assessed_at} className="space-y-2 border-t border-border pt-2" data-lead-result>
           <p className="text-sm"><span className="font-medium">{r.name}</span> <span className="text-text-muted">(release {r.version}, {day(r.assessed_at)})</span>: {r.outcome_words || outcomeWord(r.outcome)}</p>
-          {r.overrides.map((o) => <p key={o.at + o.label} className="rounded-md border border-border px-2 py-1 text-sm [overflow-wrap:anywhere]" data-lead-override><span className="font-medium">The lead's override: {o.label}</span> — {o.reason} <span className="text-xs text-text-muted">({day(o.at)}; the front office's, not copied onto this case)</span></p>)}
+          {r.overrides.map((o) => <p key={o.at + o.label} className="rounded-md border border-border px-2 py-1 text-sm [overflow-wrap:anywhere]" data-lead-override><span className="font-medium">The lead's override: {outcomeWord(o.label)}</span> — {o.reason} <span className="text-xs text-text-muted">({day(o.at)}; the front office's, not copied onto this case)</span></p>)}
           {r.missing_facts.length ? <p className="text-xs">Missing at the time: {r.missing_facts.map((f) => `${f.role === "spouse" ? "spouse's " : ""}${factWords(f.key).toLowerCase()}`).join(", ")}</p> : null}
           <ScoreTable scores={r.scores} />
           <p className="text-xs text-text-muted">{r.disclaimer}</p>
