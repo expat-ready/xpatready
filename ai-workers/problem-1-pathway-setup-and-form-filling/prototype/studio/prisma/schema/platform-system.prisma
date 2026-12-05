@@ -40,8 +40,9 @@ model PlatSystemStaff {
   sessionsEndedAt DateTime?         @map("sessions_ended_at") @db.Timestamptz
   createdAt   DateTime              @default(now()) @map("created_at") @db.Timestamptz
 
-  grants PlatSystemRoleGrant[]
-  audits PlatSystemAudit[]
+  grants   PlatSystemRoleGrant[]
+  audits   PlatSystemAudit[]
+  sessions PlatSystemSession[]
 
   @@map("plat_system_staff")
 }
@@ -98,4 +99,25 @@ model PlatSystemAudit {
 
   @@index([staffId, at])
   @@map("plat_system_audit")
+}
+
+/// PF-116 (R1.116; SA-12-27 to SA-12-29): one sign-in of one of our own staff. The local stand-in's token carries its id
+/// (`sid`); a session without one (Cognito) is found by `external_key` (the staff id and the sign-in time). The guard
+/// refuses it once it has been idle longer than staff.auto_logout's idle minutes or is older than its absolute minutes,
+/// and then ends it for good. Never deleted (the trail of who was signed in when).
+model PlatSystemSession {
+  id           String    @id @default(uuid()) @db.Uuid
+  staffId      String    @map("staff_id") @db.Uuid
+  externalKey  String?   @unique @map("external_key")
+  startedAt    DateTime  @map("started_at") @db.Timestamptz(3)
+  /// The last request the person caused (a background read never moves it).
+  lastActiveAt DateTime  @map("last_active_at") @db.Timestamptz(3)
+  endedAt      DateTime? @map("ended_at") @db.Timestamptz(3)
+  /// SESSION_IDLE or SESSION_MAX_AGE.
+  endedCode    String?   @map("ended_code")
+
+  staff PlatSystemStaff @relation(fields: [staffId], references: [id], onDelete: Restrict)
+
+  @@index([staffId])
+  @@map("plat_system_session")
 }
