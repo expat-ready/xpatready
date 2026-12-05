@@ -1,30 +1,39 @@
-# PR comments for expat-ready/xpatready#5092 (QA-J1, branch claude/determined-cerf-wcuc1u) — Lead 26 posts these
+# PR comments for expat-ready/xpatready#5092 (QA-J1, branch claude/determined-cerf-wcuc1u) — Lead 26 pastes and posts these
 
-Comment 1 (the review line; round 3 asked for by Lead 26 for the "no journey yet" ruling):
+State (5 Dec): code head 0d8ae5bf3e64758f827d258e136542042d884743; the commit after it adds only records
+(this file, claude-determined-cerf-wcuc1u.pr-body.md and claude-determined-cerf-wcuc1u.patch). Per Lead 26: a Copilot
+finding needs a nightly.yml edit the hook refuses, so it is staged as the .patch and this lane stops here; the desk
+restarts it as a pipeline lane.
+
+Comment 1 (review lines so far; no Approve line on the current code head yet):
 
 Lead allows round 3: Lead 26, 5 Dec, for the ruling on the 14 Works rows with no journey (walk-plan.mjs and the test only).
 
 Reviewer: Approve 448cd940d4dc2448ea2bdfd6de55ef20573b984a
 
 (Rounds: 1 Changes ea731b37d (2 Important: uploads not overwriting on a re-run; "previous night" counted any run and fell
-back across gaps), both fixed in 8013f6ba7; 2 Approve 8013f6ba7ea20c12a343424840269f0deb4ccf31; 3 Approve 448cd940d, diff
-since 8013f6ba7 only, 0 Important. The head after 448cd940d adds only this file: records, no code.)
+back across gaps), fixed in 8013f6ba7; 2 Approve 8013f6ba7; 3 Approve 448cd940d (Lead 26's ruling, 0 Important).
+Round 4 started on df9b6fce4 (the `fast` fix: the test no longer reads the live qa/CAPABILITIES.md); its verdict had not
+arrived when 0d8ae5bf3 (Copilot's two in-lane fixes: walk-plan.d.mts declarations; HELD is FAIL (held)) was pushed.
+Owed: one review of 448cd940d..0d8ae5bf3 (and of the .patch once applied), needing the Lead's round-4 line or a fresh
+reviewer's whole-head review (REVIEW.md §6).)
 
-Comment 2 (checks on 448cd940d): `node studio/tools/walk-plan.mjs selftest` PASS T1-T26 (exit 0);
-`tsx studio/tests/check_walk_plan.ts` 18 passed, 0 failed (exit 0; W15 nightly pass case, W16 workflow shape, W17 a FAIL
-step fails the verdict, W18 Lead 26's ruling); `check_pf8r_nightly_job.ts` 6/6; `test-spd-2.sh` 103/103. On main: 81 Works
-rows -> 66 journeys walked in 4 batches (20, 20, 20, 6) + 14 "no journey yet". nightly.yml unchanged since 8013f6ba7
-(Lead 26: it stands). check-gate-b.mjs: 3 failures in records-PR re-check cases; gate-b is untouched here, not verified on main.
+Comment 2 (checks on 0d8ae5bf3): `walk-plan.mjs selftest` PASS T1-T26; `check_walk_plan.ts` 18/0 (also 18/0 with the
+.patch applied); `typecheck.mjs` no new type errors (15 known); `check-queue-rules.py` 107/0; `check-gate-b.mjs` 236/0;
+`select-suites.mjs` on a qa/CAPABILITIES.md change: smoke only. Claude Approvals red by its rule 2 (a person merges
+nightly.yml): expected, the founder merges.
 
-Comment 3 (open Nits, for a follow-up row; none blocks):
-1. nightly.yml walks-report headline "P PASS, F FAIL of N Works rows" no longer adds up (the 14 "no journey yet" are in the
-   table only): add `, ${r.no_journey_yet.length} no journey yet` (a .github edit: the Lead's).
-2. NO_JOURNEY_YET is frozen at run time only: pin its 14 rows in check_walk_plan.ts so adding a row needs a visible test edit.
-3. previous-night's 12-36 h age is measured at report time: a schedule ~20 h late shows "red 2 nights" a night late (never lost).
-4. `${{ matrix.b.batch }}` goes into run: directly (a number walk-plan writes); env would be tidier (.github: the Lead's).
-5. Pre-existing: nightly's `cache: npm` (CodeQL cache poisoning class, #2133), a row for nightly as a whole.
+Comment 3 (answer to Copilot's review 6200585855; lanes cannot reply on review threads, P-911):
+1. walk-plan.d.mts missing the nightly exports (types red): real, fixed in 0d8ae5bf3.
+2. A HELD step reported as PASS: real (P-405), fixed in 0d8ae5bf3: walkVerdict gives FAIL (held); self-test T23.
+3. A 150-min batch can be cut by slow walks (walk.mjs up to 40 min): real; the fix is in nightly.yml, staged as
+   product/qa/reviews/claude-determined-cerf-wcuc1u.patch (each walk `timeout 15m`, job limit 330 min; also the batch number
+   through env and the walks-report headline counting "no journey yet"). Apply with `git apply <patch>` on the branch.
 
-Hand-over (QA-J1, runtime lane, 5 Dec): PR body for the current head posted as a comment (lanes may not edit the body,
-P-911): https://github.com/expat-ready/xpatready/pull/5092#issuecomment-7432055810. Not done by this lane (Lead 26: no
-ready, label or merge): the review lines above, `review: approved`, the founder's merge, one nightly dispatch after it.
-Copilot's findings: none read yet (to answer on the PR when they arrive).
+Comment 4 (open Nits, for a follow-up row): pin NO_JOURNEY_YET's 14 rows in check_walk_plan.ts; previous-night's age is
+measured at report time (a ~20 h late schedule shows red-twice a night late, never lost); pre-existing: nightly's
+`cache: npm` (CodeQL cache-poisoning class, #2133).
+
+Hand-over: the final PR body for this head is claude-determined-cerf-wcuc1u.pr-body.md (pr-body-check PASS). Not done by this
+lane (Lead 26: no ready, label or merge): applying the .patch (a .github edit), the review lines, the founder's merge, one
+nightly dispatch after it.
