@@ -9,6 +9,7 @@ import * as React from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useTabActive } from "@/components/workspace";
 import { staffApi, StaffApiError } from "../session";
 import { capped, grouped, MATCHED_WORDS, marked, sendable, slashOpens, WORDS, type FindAnswer, type FindHit } from "./find-words";
 
@@ -43,12 +44,16 @@ export function FindBox() {
     const take = () => { if (input.current && document.activeElement !== input.current) { input.current.focus(); input.current.select(); } };
     setWide(true); setOpen(true); take(); requestAnimationFrame(take);
   }, []);
-  // "/" from anywhere on the page, unless the person is typing in a field or a dialog is open (BR-1).
+  // "/" from anywhere on the page, unless the person is typing in a field or a dialog is open (BR-1). Only the shown
+  // workspace tab's box listens (QA-860): PF-31 keeps a hidden tab's page mounted with its box out of the document, so
+  // its listener would take the key first, prevent its default and focus nothing; it is removed when the tab is hidden.
+  const shown = useTabActive();
   React.useEffect(() => {
+    if (!shown) return;
     const onKey = (e: KeyboardEvent) => { if (slashOpens(e, document)) { e.preventDefault(); focusBox(); } };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [focusBox]);
+  }, [focusBox, shown]);
 
   const reset = React.useCallback(() => { seq.current++; enterWaits.current = false; setText(""); setOpen(false); setWide(false); setState({ at: "idle" }); setActive(0); }, []);
   /** Closes the box across the header (below 768 px) and gives focus back to the Find button, never to the page (review m4). */
