@@ -140,3 +140,76 @@ Diff-only review of merge commit c5dec6a56e95c57857fefda206054a5a8b7975da (paren
 - **Semantic clashes:** none found. In `cases.tsx` and `clients.tsx`, main's additions (the TasksPanel import and its `<TasksPanel>` on the case and client pages) and the branch's additions (the PlatformBanner import and its mount at the top of the frame) touch separate lines and separate places; neither side uses the other's code. Main's MaintenanceBand goes in the system console frame through Frame's `band` prop (`system/frame.tsx`). PlatformBanner sits in the staff frames (platform, sales, cases), not in the console, so the two never stack. Routes: `/system/banner` → BannerPage and its sections.tsx entry come from part 1 on main. The maintenance route is main's. There is no duplicate.
 
 Reviewer: Approve c5dec6a56e95c57857fefda206054a5a8b7975da
+
+## Fresh reviewer (5 Dec, whole head f33ab61)
+
+A fresh reviewer, with no earlier round on this PR (REVIEW.md §6). I reviewed the whole head **f33ab6115d5f74717305b8a26d54d55a18f20342** against origin/main (`git diff origin/main...f33ab6115d`, 21 files). I formed my own view first and read the earlier rounds only after that. I used an isolated copy on :4479 (db `xr_studio_rev114`, stopped after each run), never :4400. Live AI was off. US$0.
+
+**0 Important, 2 Nit, 0 Pre-existing**
+
+This is not a risky PR under REVIEW.md §5: no money, permissions, sign-in, schema, migration or CI change. `api/src/platform/banner/contract.ts:50` only tightens one validation rule.
+
+### Evidence run
+* `check_pf114_banner_web.ts`: 13/13 (exit 0). `graph.mjs --check`: G1, G2, G4 and G5 are 0.
+* My own walk (scratchpad `rev114/probe.cjs`):
+  * The Owner publishes by keyboard only: Enter on Publish puts the focus on "English message", then Tab, Advanced by Enter, Warning by Space, Publish by Enter. The publish takes 100 ms. The page says "Banner published." and the focus goes back to Publish.
+  * A firm user sees **exactly one** bar on `/home`, `/front-office/leads`, `/cases` and `/clients`. The frames are not nested, so no page shows two bars.
+  * The bar has no axe violations at 400 and 1024 px, and there is no sideways scroll. LCP is 176 to 420 ms.
+* The 32-check server suite and the browser suite were not re-run here. The builder runs them twice on fresh copies, and I was asked not to repeat them.
+* Code read: all of `platform-banner.tsx`, `banner-page.tsx` and `banner-contract.ts`, the four mounts, the VISIBLE rule and the test diffs. Everything else in the frames I left alone.
+  * The firm bar draws React text only. It is `role="status"`, with the ▲ icon plus a hidden "Warning:" word, and `lang="fr"` on the French.
+  * The page's actions show only when the list says `canChange`. The server refuses anyway (part 1).
+  * An edit sends only what changed, plus `expectedVersion`.
+  * Each refusal gets its own words, and only a network error or a 5xx gets Retry.
+  * The tests fail when their rules are removed: the B4 count of reads at the end, the B4 next-page step, W2 and the server step for the Hangul and braille characters.
+
+### Nit (at most 3)
+1. **A firm browser whose clock runs fast keeps an ended bar for up to 5 minutes** (`web/src/modules/platform/platform-banner.tsx:66-71`). Bug class: timer not re-armed (clock skew, the case challenge M3 named).
+   * The end timer fires by the browser's clock. If the server still returns the banner at that moment, `b.id` and `b.endAt` have not changed, so the effect never sets a new timer.
+   * The bar then waits for the 5-minute poll or the next page.
+   * Probe: a browser 10 s fast and a banner ending in 40 s. Two reads, none after the server's end, and the bar was **still there at end + 8 s**.
+   * The impact is bounded by BR-8's 5-minute read, so this does not block.
+   * Fix: add `q.dataUpdatedAt` to the effect's dependencies, so a read that still returns a passed `endAt` re-arms a short retry (a few seconds).
+2. **The bar pushes the page down when it arrives** (`web/src/modules/platform/frame.tsx:115`, `front-office/sales/sales-frame.tsx:83`). Bug class: async content inserted above (layout shift).
+   * Scratchpad `rev114/cls.cjs` measures CLS (how much the page moves while it loads) on the same pages, at 1440 px:
+     * `/home` goes from 0.092 to 0.125 with a banner, and was 0.151 for another user in the first probe.
+     * `/front-office/leads` goes from 0.046 to 0.072.
+   * The shift source is the content under the bar, about 0.03 each time. That takes `/home` over STANDARDS §9's CLS 0.1 line. §9 is still a *warning budget*: the Lead decides whether it blocks, so this is not Important.
+   * Fix, either of:
+     * hold the frame's first draw of the bar's slot until the banner read is back (it is one indexed read);
+     * record it under Build discoveries for the Lead.
+
+The breaker's round 2 Minors 1-3 and the round 2 review's Nits (the flash of an ended bar on the next page, the words kept after a discard) are open follow-ups listed in the PR. They are not raised again. None of them is Important in my judgement.
+
+### D1-D20 (one line each)
+D1 5: BR-1 to BR-9 present. D2 5: one record per publish, and an edit sends only what changed. D3 5: the console's `localBox`/`momentWords` and one shared `BannerBar`. D4 N/A. D5 5. D6 4: who published and who ended, with a reason on the audit line. D7 N/A. D8 5. D9 5. D10 5. D11 4: loading is text (build discovery 1). D12 4: the content jump (Nit 2). D13 5: keyboard publish, axe clean on the bar at 400 and 1024, focus goes to `<main>` after Dismiss. D14 5. D15 4: CLS over 0.1 on `/home` with a banner. D16 4: no step for clock skew. D17 and D20: simulated only. D18 4. D19 5.
+**BIC-01 to BIC-20:** N/A (not a case-side screen; concept §4c). **Retrofit:** the page replaces the placeholder at the same route and menu key (`check_console_routes_browser.ts` BUILT map, checked by reading).
+
+### Journey test (reviewer role): 9.5 / 10, no criterion at 0, pass
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | Publish by keyboard, then the bar on four firm frames; the dismiss path is in the builder's B2 steps |
+| Next step obvious | 1 | One primary button; Advanced closed by default |
+| Plain words | 1 | The COPY table; no ids |
+| Feedback and state | 1 | "Banner published." and focus back on Publish |
+| Correct data | 1 | One current banner in `GET /system/banners` |
+| Error recovery | 1 | `refusalOf` and the B3 and B4 steps |
+| Accessibility and screen sizes | 1 | axe clean at 400 and 1024; no sideways scroll |
+| Speed | ½ | LCP ≤ 420 ms, but CLS is 0.125 to 0.151 on `/home` (Nit 2) |
+| Visual quality | 1 | Team tokens (round 1 shots) |
+| Trust and sources | 1 | Who published and who ended are shown; no AI |
+
+The most valuable fix is Nit 2 (CLS).
+
+### Questions (left-out work, for the Lead)
+* STANDARDS §9: the bar's layout shift takes `/home` over 0.1. Should it be fixed in this row or in a follow-up row?
+* There is no browser step for a fast or slow client clock (Nit 1).
+
+### Could not check
+* A visible browser (headless only), a real screen reader, or an intended user's unaided walk (D17 and D20 stay with the founder).
+* The team's banner screen: `code/` is not in this copy.
+* The source of some 403 console lines from my first probe. They are not from the banner route: the second probe of `/home` and Leads had none.
+
+**Verdict: Approve.** There is no open Important.
+
+Fresh reviewer: Approve f33ab6115d5f74717305b8a26d54d55a18f20342
