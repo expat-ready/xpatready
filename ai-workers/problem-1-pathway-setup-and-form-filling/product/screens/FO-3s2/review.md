@@ -146,3 +146,15 @@ These are already named by the builder or in round 1:
 No Important is open. R1-1 is fixed at its root cause. R1-2 (DW9) is resolved with the builder's one-line reason, under the condition stated above: DW9 is recorded in the PR body before the label, while the PR stays a draft. The breaker's M1 is fixed, with no regression found in the shared redaction or the scanner. Nit 1 is optional.
 
 Verdict: Approve a6ef677cb8c26d256a3f867bbd891142932918ab
+
+## Round 3 (diff-only, merge of main at a6092721f425920e6cf02e97b7fa2886de515a65)
+
+0 Important, 0 Nit, 1 Pre-existing.
+
+Scope (REVIEW.md, P-277 diff-only): `git diff 92bce2ac6 HEAD -- <FO-3s2's 14 files>` is empty; FO-3s2's files are byte-identical to the last pushed head. Main changed two modules FO-3s2 depends on: `api/src/platform/config/settings.ts` (FO-6v part 2: optional `PLATFORM_BOLDSIGN_WEBHOOK_SECRET`, `boldsign.webhookSecret` on `PlatformConfig`) and `api/src/platform/secret-box/stores.ts` (PF-8s part 3: `COUNT_FN` in `sealedStoreReport`). Neither touches the Google settings, `secretBox` keys, `STORES`, `registryFindings` or `sealedCheckFindings`, which are what FO-3s2 and its tests use. Main did not change redact.ts, scan-logs.ts, oauth.ts, google.adapter.ts, calendar.port.ts or calendar-port.contract.ts.
+
+Re-run on this head (US$0, no port): check_fo3s2_google_adapter 83/83, check_fo3s1_calendar_schema 57/57.
+
+1. **Pre-existing** (module-cards check, `product/tools/module-cards.py tree`/`pr`): 13 tree FAILs and `api/src/MODULE.cases.md` at 41 lines (over 40). origin/main has the same 13 FAILs and the same 41-line file. None names an FO-3s2 file or fragment, and `pr` reports 0 modules touched by FO-3s2. Not this PR's to fix.
+
+Verdict: Approve a6092721f425920e6cf02e97b7fa2886de515a65
