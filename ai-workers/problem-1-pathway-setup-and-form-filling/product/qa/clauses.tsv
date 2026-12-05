@@ -262,8 +262,8 @@ R1.105	2	deleting inside it refused	not
 R1.105	3	a leaving firm is read-only, exported, closed at 90 days, never deleted early	not			
 R1.106	1	Answers give the scores from cited official rules (page, quote, date, P-170), each score with its parts	not			
 R1.106	2	a missing answer says what is needed	not			
-R1.107	1	Each stream says eligible or not with its cited rule	confirmed	qa/reports/2026-12-03-after-merge-qaJ.md	df6bc0902	2026-12-03
-R1.107	2	a client copy can be sent	not	qa/reports/2026-12-02-capability-R1.107-R1.60-R1.3.md	e298580f5	2026-12-02
+R1.107	1	Each stream says eligible or not with its cited rule	confirmed	qa/reports/2026-12-04-capability-R1.107.md	bb33cb192	2026-12-04
+R1.107	2	a client copy can be sent	not	qa/reports/2026-12-04-capability-R1.107.md	bb33cb192	2026-12-04
 R1.108	1	Before a person becomes a client, a search over past and current clients, prospects and company contacts is recorded with who	confirmed	qa/reports/2026-11-21-capability-r108.md	56275477	2026-11-21
 R1.108	2	no client without a recorded check (fail case). Unconfirmed: no counsel	confirmed	qa/reports/2026-11-21-capability-r108.md	56275477	2026-11-21
 R1.109	1	A complaint recorded with who, about what, dates and outcome	confirmed	qa/reports/2026-11-19-gate-a-night.md	6f6efac88	2026-11-20
