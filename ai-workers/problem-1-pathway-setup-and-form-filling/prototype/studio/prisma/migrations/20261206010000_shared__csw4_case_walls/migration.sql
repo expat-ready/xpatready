@@ -3,8 +3,9 @@
 -- only: no table, column, key, index or default changes, no new role.
 --
 -- Which tables: a case-side table with firm_id whose every query in api/src is in a file on CS-W3's PROVEN or SETS_FIRM
--- list (tests/check_csw3_firm_scope.ts), i.e. no file still on its ALLOW list reads or writes it (tests/check_csw4_walls.ts
--- re-checks this on every run). The other case-side tables stay on tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE (the gate's
+-- list (tests/check_csw3_firm_scope.ts), i.e. no file still on its ALLOW list queries it by model or raw SQL, and the only
+-- relation reads (include, select) from ALLOW files are two named ones inside runs that set their firm: the CS-X1 export job
+-- and sample-validated under sample-case (tests/check_csw4_walls.ts re-checks both on every run). The other case-side tables stay on tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE (the gate's
 -- allow file), each with its row, until CS-W3 moves their last ALLOW file; case_client_counter (firm_key only, no firm_id)
 -- stays there too.
 -- Walls: PF-12's (20261116013000_pf12_firm_walls): ENABLE + FORCE row-level security, one policy, firm_id =

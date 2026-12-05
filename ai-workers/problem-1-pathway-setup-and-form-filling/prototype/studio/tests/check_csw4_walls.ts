@@ -1,7 +1,8 @@
 // CS-W4 part 1 (Release 1 row R1.3 Walls between firms; BACKLOG row CS-W4; contract v0.1 §8 step 7; MVP checklist C2;
 // Lead 32, 6 Dec, on #5094's challenge): the case side's walls, proven. Every named test has a pass and a fail.
-//   1. the list: the tables 20261206010000_shared__csw4_case_walls forces are exactly the case tables with firm_id that no
-//      file on CS-W3's ALLOW list (tests/check_csw3_firm_scope.ts) reads or writes; every other case-side firm table is
+//   1. the list: the tables 20261206010000_shared__csw4_case_walls forces are case tables with firm_id that no file on
+//      CS-W3's ALLOW list (tests/check_csw3_firm_scope.ts) queries by model or raw SQL; a relation read (include, select)
+//      from an ALLOW file is allowed only on the named list RELATION_READERS, each in a run that sets its firm; every other case-side firm table is
 //      still on the gate's allow file (tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE), each with its reason. A forced table
 //      that an ALLOW file starts to read fails here (planted probe).
 //   2. the walls, twice, each time on a fresh scratch database built from every migration: one row of firm A and one of
@@ -48,6 +49,28 @@ function models(): Map<string, string> {
 /** Does this file's text query the table: its Prisma model (`.caseMilestone.`) or raw SQL naming it? */
 const queries = (text: string, table: string, model?: string) => (model !== undefined && new RegExp(`\\.${model[0].toLowerCase()}${model.slice(1)}\\.`).test(text))
   || (new RegExp(`\\b${table}\\b`).test(text) && /\$(queryRaw|executeRaw)/.test(text));
+/** Prisma relation fields whose type is a forced table's model (`milestones CaseMilestone[]`): an `include` or `select`
+ *  of one reads the forced table without naming its model (review r1 Important 2). */
+function relationFields(map: Map<string, string>): Set<string> {
+  const forcedModels = new Set(FORCED.map((t) => map.get(t)).filter(Boolean) as string[]), out = new Set<string>(), dir = join(STUDIO, "prisma", "schema");
+  for (const f of readdirSync(dir).filter((x) => x.endsWith(".prisma")))
+    for (const b of readFileSync(join(dir, f), "utf8").matchAll(/model \w+ \{([\s\S]*?)\n\}/g))
+      for (const l of b[1].matchAll(/^\s+(\w+)\s+(\w+)(\[\])?\??\s/gm)) if (forcedModels.has(l[2])) out.add(l[1]);
+  return out;
+}
+/** ALLOW files that name a forced table's relation field as `field: true` or `field: {`, each named with why it is safe.
+ *  Any other such hit fails the list check: a new relation read from an ALLOW file must be proven or its table unwalled. */
+const RELATION_READERS: Record<string, { fields: string[]; why: string }> = {
+  "case-export/exporter": { fields: ["milestones", "record", "subject"], why: "CS-X1's export job runs in the asking firm's scope and filters every case table by that firm (check_csx1_export, its census line in check_csw3_firm_scope)" },
+  "sample-validated": { fields: ["snapshot", "subject"], why: "called only from sample-case (SETS_FIRM), inside its withFirm as the Sample firm (check_csw3_firm_scope DW7, W1)" },
+  "form-library": { fields: ["records"], why: "not a Prisma read: acceptsRow's parameter named records" },
+  studio: { fields: ["rounds"], why: "not a Prisma read: a JSON payload's rounds field" },
+};
+function relationHits(files: (readonly [string, string])[], fields: Set<string>) {
+  const hits: Record<string, string[]> = {};
+  for (const [f, x] of files) { const h = [...fields].filter((n) => new RegExp(`\\b${n}\\s*:\\s*(true|\\{)`).test(x)).sort(); if (h.length) hits[f.slice(8, -3)] = h; }
+  return hits;
+}
 function theList() {
   const map = models(), allowText = ALLOW.map((f) => [f, read(f)] as const);
   const readers = (t: string, files = allowText) => files.filter(([, x]) => queries(x, t, map.get(t))).map(([f]) => f.slice(8, -3));
@@ -61,6 +84,12 @@ function theList() {
   ok("CS-W4 list pass: each case table left on the allow file is still read or written by an ALLOW file (when the last one moves, it is walled next)", stillAllowed.length === 0, stillAllowed);
   const planted = [["api/src/zz-planted.ts", "export const x = (db: any) => db.signStep.findMany({});"] as const, ...allowText];
   ok("CS-W4 list fail: an ALLOW file that starts to read a forced table (sign_step, planted) is named", readers("sign_step", planted).includes("zz-planted"));
+  const fields = relationFields(map), hits = relationHits(allowText, fields);
+  const want = Object.fromEntries(Object.entries(RELATION_READERS).map(([f, r]) => [f, [...r.fields].sort()]));
+  ok("CS-W4 list pass (review r1 Important 2): the only ALLOW files that read a forced table through a relation (include or select) are the named ones, each in a run that sets its firm (or not a Prisma read at all)",
+    JSON.stringify(hits) === JSON.stringify(Object.fromEntries(Object.keys(hits).sort().map((k) => [k, want[k]]))) && Object.keys(hits).sort().join() === Object.keys(want).sort().join(), { hits, want });
+  const plantedRel = relationHits([["api/src/zz-planted.ts", "export const x = (db: any) => db.filing.findMany({ include: { signSteps: true } });"] as const], fields);
+  ok("CS-W4 list fail (review r1 Important 2): an ALLOW file that includes a forced table's relation (filing's signSteps, planted) is named", JSON.stringify(plantedRel) === JSON.stringify({ "zz-planted": ["signSteps"] }), plantedRel);
 }
 
 // ---------------------------------------------------------------------------------------------- 2. the walls, twice

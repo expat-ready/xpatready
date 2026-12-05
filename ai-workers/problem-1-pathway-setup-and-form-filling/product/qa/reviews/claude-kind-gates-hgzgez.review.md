@@ -1,0 +1,72 @@
+# Review: claude/kind-gates-hgzgez @ 5af0d46135c1d945c8dc13b1036951f6c45c1262 (CS-W4 part 1, R1.3 Walls between firms)
+
+Round 1, full review against origin/main, by root `REVIEW.md`. **Risky PR** (§5: database schema, migration and permissions), so each Important must be fixed, or resolved with a one-line reason, before Approve.
+Scope: the brief as the tech lead narrowed it (Lead 32): "FORCE RLS + one policy per case-side firm table that CS-W3 already wraps; tables still on ALLOW stay listed in the gate's allow file with their row; the cross-firm test as a merge-queue gate."
+Journey test: not applicable. This is a schema and permissions row, not a screen, so it has no journey score.
+
+**2 Important, 1 Nit, 1 Pre-existing**
+
+Note: while I was reviewing, the builder pushed 18fdebaff8 (PR body only) and 6518ff2af0 ("breaker M1 … no longer runnable by PUBLIC"). This verdict is for 5af0d46. 6518ff2 is for round 2 (diff only) and is not reviewed here.
+
+## What I checked, and how
+* **Suites** (`run-suites.sh --only`, `COPY_PREFIX=rev`):
+  * Code identical to 5af0d46 (HEAD was 18fdeba, which only adds the PR body): `check_csw4_walls` 27/27, `check_pf12_walls` 110/110 and `check_csc1_close` 55/55, each exit 0.
+  * On 6518ff2 (5af0d46 plus the revoke): `check_csw3_firm_scope` 96/96 and `check_csx1_export` 13/13, exit 0.
+* **Rollback is correct.** I built a scratch database from every migration on main, then took snapshots before the migration, after it, and after `rollback.sql` (run with `-1`). For every trigger function I compared the owner, SECURITY DEFINER and search_path, and the before and after-rollback snapshots are identical. For every public table I compared row-level security on/forced, the policy count and the trigger names: also identical. The 36 hard-coded entries in rollback.sql match what the migration changes. One limit: I checked this on a superuser cluster only.
+* **The first gate (`0_pf12_firm_first`) against column defaults and fill triggers:** no problem.
+  * PostgreSQL applies column defaults before BEFORE triggers run, so the gate sees CS-W2's default (the session's firm).
+  * case_at_risk has no default. Its only writer, the at-risk sweep, sets the firm inside `withFirm`.
+  * A fill trigger that changed the firm away from the session's firm would be refused by the policy's WITH CHECK anyway.
+* **Trigger functions shared with unwalled tables**, now SECURITY DEFINER as xr_wall_reader: these include case_firm_fill, case_filings_firm_keep, case_cases_firm_fixed, runtime_stage_row_current and others, on runtime_case, filing, case_task and more. I found no unwanted behaviour change.
+  * Unwalled tables have no policy, so bypassing row-level security changes what these functions see only where they read a table PF-12 already walls. In the converted set that is platform_firm, in case_milestone_check_insert and case_at_risk_check_insert. Both sit on tables that are now gated, so seeing every firm loses no check.
+  * None of the 36 functions branches on current_user, session_user or the role.
+  * Converting them is also needed: without it, a fill trigger on an unwalled child would read a newly walled parent and get nothing.
+* **The 23-table list, file by file.** I scanned api/src for every Prisma model accessor and raw table name of the 23 tables.
+  * Outside PROVEN and SETS_FIRM I found only comments and `platform/notifications/store.ts`, which reads case_milestone with `firmId`. That part of the list holds.
+  * The static check misses relation reads (Important 2).
+  * Background jobs: case-deadlines/reminders and case-deadlines/at-risk are SETS_FIRM (`withFirm`), and the case-number helper `runtime_next_case_number` is called only from runtime.ts (PROVEN).
+* **Would the probes catch a missing or open policy?**
+  * A policy opened for reads (`USING (true)`) fails 18 checks (the builder's mutation).
+  * A missing first gate, or a missing WITH CHECK, fails the shape check.
+  * The probes do not cover a path around the wall that does not go through the table itself: Important 1.
+
+## Findings
+
+**1. Important: any firm can read past the new walls by attaching a reader-owned trigger function to its own temporary table.** Bug class: SECURITY DEFINER function runnable by PUBLIC (missing authorisation check). `migration.sql:37-52` (`$readers$`; lines 48-49 make each function SECURITY DEFINER and give it to xr_wall_reader, which has BYPASSRLS).
+* **Cause:** the 36 functions keep PUBLIC EXECUTE. xr_app has TEMP on the database, and PostgreSQL checks EXECUTE only at CREATE TRIGGER, not when the trigger fires. `case_firm_fill` reads the table named in its first trigger argument, so the caller chooses which walled table it reads.
+* **Reproduced myself**, on a scratch database, as xr_app with firm A set, against one firm-B submission_group row:
+  * A direct `select … where id = …` returns 0.
+  * `create temp table p1(id uuid, gid uuid, firm_id uuid); create trigger t before insert on p1 for each row execute function public.case_firm_fill('submission_group','gid'); insert into p1(id, gid) values (…, '<firm B row id>')` then fills `firm_id = …4402`: firm B's row exists, and its firm shows.
+  * The same function was SECURITY INVOKER on main. So this is new for the 23 tables, and also for PF-12's tables (for example fo_person), because the function now reads them as the reader.
+  * The guard functions (c83_*, case_at_risk_check_insert) also work as yes/no tests of whether a walled row exists.
+* The breaker found the same thing (M1 in `claude-kind-gates-hgzgez.break-report.md`). I count it once.
+* **Fix:** in the `$readers$` loop, `REVOKE EXECUTE … FROM PUBLIC` (keep the migration role), mirrored in rollback.sql. Add a check_csw4_walls probe that xr_app cannot attach a reader function to a temporary table. 6518ff2 appears to do this; round 2 will check it.
+
+**2. Important: the suite's list check does not prove its claim ("none read or written by a file on CS-W3's ALLOW list"). It misses Prisma relation reads, and two ALLOW files do read walled tables that way.** Bug class: test proves nothing (incomplete static check). `tests/check_csw4_walls.ts:48` (`queries` matches only `.model.` accessors and raw SQL), asserted at `:54`.
+* `api/src/case-export/exporter.ts:50` includes `milestones` (case_milestone), `:55` includes `subject` (answer_subject), `:66` filters on the `subject` relation (answer_subject), and `:75` includes `record` (filing_record).
+* `api/src/sample-validated.ts:80` selects `subject` (answer_subject), and `:85` selects `snapshot` (answer_snapshot) on formInstance.
+* Both files are on CS-W3's ALLOW list, so four of the 23 walled tables (case_milestone, answer_subject, answer_snapshot, filing_record) are read by ALLOW files.
+* Runtime impact: I found no broken journey today.
+  * The exporter runs in the export job's firm scope, and `check_csx1_export` passes 13/13 walled.
+  * `copiesWithHash` (sample-validated) is called from sample-case.ts, which is SETS_FIRM. `check_csw3_firm_scope` (W1, DW7) passes 96/96.
+  * The `tools/*.ts` scripts that call it connect as the owner (a superuser locally).
+* The problem is that the rule this PR rests on (walled = no ALLOW file reads it), the CS-W4.md card, the migration header and the PR body are all false as written, and the gate would not catch a future ALLOW-file include of a walled table. That include would silently come back empty, or throw Prisma's "required relation returned null".
+* **Fix:** make `queries` also match relation fields whose type is a walled model, read from `prisma/schema` (an `include`, `select` or relation filter key naming such a field). Then do one of these:
+  * (a) Name these two files as firm-scoped readers in the suite, each with the suite that proves it (check_csx1_export; check_csw3_firm_scope W1 and DW7), and correct the claim in the migration header, CS-W4.md and the PR body.
+  * (b) Keep those four tables on the allow file.
+
+**3. Nit: the PR body still says "25" in one place.** Bug class: stale count. `qa/reviews/claude-kind-gates-hgzgez.pr-body.md:16`: "now biting on the 25" should be 23.
+
+**4. Pre-existing: PF-12's own reader-owned trigger functions (about 100 on main) also keep PUBLIC EXECUTE.** Bug class: SECURITY DEFINER function runnable by PUBLIC. It is the same channel as finding 1, but on main none of them takes a table name as an argument, so the risk is yes/no tests of whether a row exists. Found by the breaker; this diff did not cause it. It needs a later row, for example revoking PUBLIC on every xr_wall_reader-owned function, plus a check in check_pf12_walls.
+
+## Questions (work this PR leaves out, for the Lead's X-row or register)
+* **Invoker triggers on unwalled tables that read newly walled tables.** The `$readers$` loop does not convert these, because they sit on tables that are not forced:
+  * `runtime_answer_party` on client_canonical_answer reads answer_subject.
+  * `case_decision_check_insert` on case_decision reads filing_record.
+  * `case_party_index_on_answer` and `case_party_index_on_participant` call `case_party_index_refresh`, which reads answer_subject and party_profile.
+
+  With a firm set they behave correctly, and I found no writer that runs with no firm set (all writers are PROVEN files in a request). With no firm set, though, `case_party_index_refresh` takes its "NOT FOUND" branch and **deletes** the person's case_party_index row: a silent drop from party search, not an error. I recommend making them reader-owned, with PUBLIC EXECUTE revoked, in the part that walls the next tables, or adding a probe now.
+* **person_link_session and demo_message** wait on a person-link.ts fix-up. That is the builder's own question in the PR body, and I agree it is a CS-W3 fix-up row first.
+* **The other CS-W4 "Done when" lines** (the write wall on platform-wide tables, and exactly two named exceptions, ExtensionCodeTry and PersonLinkTry) are left to later parts, as the narrowed brief allows. They should be named in the BACKLOG row's hand-over.
+
+Reviewer: Changes 5af0d46135c1d945c8dc13b1036951f6c45c1262
