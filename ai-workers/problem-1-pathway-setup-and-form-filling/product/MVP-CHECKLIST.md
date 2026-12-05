@@ -215,60 +215,73 @@ A row is done only when all of these hold, in this order:
 
 ## C. Ready to launch to the first real firm (production readiness)
 
-Drawn from Google's production readiness review, the AWS Well-Architected pillars (security, reliability, operational excellence, cost, performance), OWASP ASVS level 2 and Canada's PIPEDA fair information principles; only items that apply to about 100 Canadian firms (P-562). Status: **Done** · **In progress** (work open or partly merged) · **Decided, not built** · **Not started**. Legal points are **Unconfirmed: no counsel**.
+Drawn from Google's production readiness review, the AWS Well-Architected pillars (security, reliability, operational excellence, cost, performance), OWASP ASVS level 2 and Canada's PIPEDA fair information principles; only items that apply to about 100 Canadian firms (P-562). Status: **Done** · **In progress** (work open or partly merged) · **Not started**. Legal points are **Unconfirmed: no counsel**. Owner: a lane (screens, forms, runtime, evidence, qa), the Lead, or the founder.
+
+**Refreshed by qa, 5 Dec 2026 ~14:xx IST, on main f73840e38** (founder decision 5 Dec ~13:3x IST, "qa refresh, then I date mine (Recommended)"). Each status is read from `qa/CAPABILITIES.md` R1 rows on that main (Release 1: 82 Works, 15 Partial, 13 Not built of 110), merged PRs, today's AWS evidence in `qa/evidence/` and the repository's GitHub settings. "R1.n Works" means qa's last verdict in that row; a Done here is never stronger than its row. The earlier section C (statuses as of ~16 Nov) is in git history. Summary for the founder: `qa/reports/2026-12-05-section-c-refresh.md`.
 
 ### Security
-| # | Item | Status | Decision |
-|---|---|---|---|
-| C1 | Walls between firms in the database, with a cross-firm test as a release gate (PF/FO tables, money tables) | Decided, not built (PF-12 shaped) | P-575, P-584 |
-| C2 | The same walls on the case-side tables | Not started (no row) | P-575 |
-| C3 | Two-step sign-in for every staff member; passkeys proven on a real pool | In progress (PF-4 #1744; PF-4b needs the AWS account) | P-566, P-567 |
-| C4 | Our own staff on a separate sign-in pool; their access to a firm's data logged and shown | Decided, not built (PF-4s, PF-12, AUD-1) | P-581, P-571 |
-| C5 | Outside security test (penetration test) before the first firm | Not started (founder to book) | P-551 |
-| C6 | OWASP ASVS level 2 self-check: sign-in, sessions, access control, input, files, errors | Not started | no decision yet |
-| C7 | GitHub safety settings (secret scanning, push protection, Dependabot alerts, no bypass) | In progress (steps 1-7 on; 8-11 by PRs) | P-583 |
-| C8 | Known vulnerable libraries fixed (28 Dependabot alerts, 8 high in the app) and gold-class code only | Not started (SEC-1 to shape) | P-587; SEC-1 no decision yet |
-| C9 | Secrets in a managed store; no secret in the repository | Not started (no row; PF-7's key check merged) | no decision yet |
-| C10 | Uploads scanned for viruses and checked by type before anyone opens them | Not started (rows 66, 67 have no row) | no decision yet |
-| C11 | Private repository before the first real firm's data; private backup copy | In progress (backup copy Done 12:03 IST; notice and SECURITY.md Done, #1737; switch to private at the gate) | P-589, P-590 |
+| # | Item | Status | Evidence (row, PR, qa commit) | What is left · owner | Decision |
+|---|---|---|---|---|---|
+| C1 | Walls between firms in the database, with a cross-firm test as a release gate (PF/FO tables, money tables) | In progress | R1.3 Partial (qa H, 3 Dec, main 52d3f0203): PF/FO walls built, `check_pf12_walls` 110/110 twice; R1.4 Works (fc77752e) | The database-level force and its gate (CS-W4) close R1.3 with C2; confirm the cross-firm test is a merge-queue gate · runtime lane, then qa | P-575, P-584 |
+| C2 | The same walls on the case-side tables | In progress | R1.3 Partial: CS-W2 and CS-W3 parts merged (`check_csw2_cases` 21/21, `check_csw3_firm_scope` 48/48); CS-W3 part 4 money in review (draft #5139); CS-W4 challenge (draft #5094: 33 case-side files still allowed) | CS-W2 answers and evidence parts, CS-W3 parts 2-4, CS-W4 (forced row-level security and the gate) · runtime lane; the Lead answers #5094 | P-575 |
+| C3 | Two-step sign-in for every staff member; passkeys proven on a real pool | In progress | R1.5 Partial, 4 of 5 clauses (qa J, 3 Dec, main df6bc0902; j_5 28/28); PF-4bs part 4 (set-password) merged 5 Dec #4895; PF-4br part 1 open #4961 | PF-4br (staying signed in), the set-password page, the real-pool lines on AWS (QA-643), then qa re-score · runtime lane; the founder runs the AWS step with the desk | P-566, P-567 |
+| C4 | Our own staff on a separate sign-in pool; their access to a firm's data logged and shown | Done (in the app) | R1.93 Works (ab4ec5e0, 25 Nov: own pool, console, j_93 26/26); R1.87 Works (fac7ed0f, 1 Dec: j_87 13/13) | Staff idle sign-out R1.116 (open #4960) and staff administration R1.117 (open #4951) are Not built; the real pool is proven with C3 · runtime and screens lanes | P-581, P-571 |
+| C5 | Outside security test (penetration test) before the first firm | Not started | No booking found in the records | **Founder books** (see the bookings list below) · founder | P-551 |
+| C6 | OWASP ASVS level 2 self-check: sign-in, sessions, access control, input, files, errors | Not started | No row; parts are covered row by row (R1.5, R1.6, R1.10, R1.67 Works or Partial), never as one self-check | A row for the self-check, then one qa pass against ASVS L2 · the Lead shapes, qa runs | no decision yet |
+| C7 | GitHub safety settings (secret scanning, push protection, Dependabot alerts, no bypass) | In progress | Read 5 Dec from the repository: secret scanning on, push protection on, Dependabot security updates on | "No bypass" and the remaining steps 8-11 not read by qa (rule settings not readable from this session) · the Lead confirms | P-583 |
+| C8 | Known vulnerable libraries fixed and gold-class code only | In progress | 20 open Dependabot alerts on 5 Dec (1 critical, 8 high, 9 medium, 2 low), all in the app's lock file; the critical one (cross-spawn) is a development tool; high in running code: engine.io, ws, react-router; Dependabot group bump open #5134 | Merge #5134 or fix the runtime highs, shape SEC-1 · the Lead shapes, runtime lane | P-587; SEC-1 no decision yet |
+| C9 | Secrets in a managed store; no secret in the repository | In progress | R1.15 Partial (gap line 30 Nov); PF-8s part 3 merged 5 Dec #5123 (the live secrets check streams image layers and log pages) | One CloudShell re-run of the live check (founder with the desk), firms' own keys sealed in the store, then qa re-score · founder (AWS step), runtime lane, qa | no decision yet |
+| C10 | Uploads scanned for viruses and checked by type before anyone opens them | In progress | R1.67 Works (09b3893d, type check); R1.66 Partial (qa J, 3 Dec): nothing served while scanning, QA-819 closed; AWS half passed 5 Dec (`qa/evidence/2026-12-05-R1.66-guardduty-live-proof.md`: test virus file tagged THREATS_FOUND in 75 s) | The app reads AWS's scan tag (open #5053), scanner-down alert and state words (PF-F3 parts 5-6), walk j_66, qa re-score · runtime lane, qa | no decision yet |
+| C11 | Private repository before the first real firm's data; private backup copy | In progress | Backup copy and notice Done (#1737); repository still public on 5 Dec | Switch to private at the gate, before any real firm's data · the Lead prepares, the founder approves | P-589, P-590 |
 
 ### Reliability and performance
-| # | Item | Status | Decision |
-|---|---|---|---|
-| C12 | Hosting, database, files and logs in Canada on managed services (AWS ca-central-1) | Not started (PF-8 named; AWS account not opened) | P-559, P-586 |
-| C13 | Backups with point-in-time restore, a copy in ca-west-1, targets 15 minutes of data loss and 4 hours to recover, one restore drill passed | Not started (PF-8 named) | P-586 (map row 14) |
-| C14 | Background jobs that retry and never run twice | Decided, not built (PF-14) | P-586 |
-| C15 | Speed for about 100 firms within the STANDARDS §9 budgets, checked under load | Not started | P-562 |
+| # | Item | Status | Evidence (row, PR, qa commit) | What is left · owner | Decision |
+|---|---|---|---|---|---|
+| C12 | Hosting, database, files and logs in Canada on managed services (AWS ca-central-1) | In progress | R1.1 Partial (qa J, 3 Dec): staging deployed in ca-central-1 by deploy run 47123775939, smoke 7 PASS 1 SKIP; staging re-deployed 5 Dec with the malware plan and audit archive; R1.65 Works (files in Canada) | Signed-in smoke step (waits on C3), the cloud reads committed with checksums, a production deploy · founder approves production (P-875), runtime lane, qa | P-559, P-586 |
+| C13 | Backups with point-in-time restore, a copy in ca-west-1, targets 15 minutes of data loss and 4 hours to recover, one restore drill passed | In progress | R1.14 Works (2821fb78, 21 Nov: the local drill, every night); `deploy/RUNBOOK-restore.md` says the cloud drill (PF-8rc) is "not run yet" | One cloud drill on AWS with times recorded, read and signed by the founder · runtime lane runs it with the founder | P-586 (map row 14) |
+| C14 | Background jobs that retry and never run twice | Done | R1.9 Works (d52b7274, 15 Nov: one key runs once, back-off, failed list) | — | P-586 |
+| C15 | Speed for about 100 firms within the STANDARDS §9 budgets, checked under load | Not started | No load test in the app or CI; no row | A row for one load run at about 100 firms' traffic on staging · the Lead shapes, runtime lane | P-562 |
 
 ### Operational excellence
-| # | Item | Status | Decision |
-|---|---|---|---|
-| C16 | Logs, metrics and alerts that wake a person | Not started (row 13 has no row) | no decision yet |
-| C17 | Named people for on call | Not started | P-551 |
-| C18 | Incident and breach response with named roles; a breach register; notices to firms and, where required, to the Privacy Commissioner (Unconfirmed: no counsel) | Not started (row 86 has no row) | P-551 |
-| C19 | Support route: help button and tickets, a support inbox, a named support person | Decided, not built (PF-18b, PF-17); named person not started | P-551, P-581 |
-| C20 | Deploy to the cloud with a way back to the last good version | Not started (PF-8 named) | no decision yet |
-| C21 | Outside accounts with review clocks opened (AWS, SES production access, Google, Stripe, BoldSign sandbox; Meta and Zoom pages read) | Not started (founder; start 16 Nov) | P-580, P-586 |
+| # | Item | Status | Evidence (row, PR, qa commit) | What is left · owner | Decision |
+|---|---|---|---|---|---|
+| C16 | Logs, metrics and alerts that wake a person | Done (in the app and cloud code) | R1.13 Works (b1cb81d8, 25 Nov: one logger, no personal data, an error reaches the alarm, logs 90 days in Canada; PF-23c alarms) | The alarm only wakes someone once C17 names the people · founder (C17) | no decision yet |
+| C17 | Named people for on call | Not started | None named in the records | **Founder names them** (see below) · founder | P-551 |
+| C18 | Incident and breach response with named roles; a breach register; notices to firms and, where required, to the Privacy Commissioner (Unconfirmed: no counsel) | In progress | R1.86 Works (a9269080, 25 Nov: breach recorded with assessment, firms notified with time and words) | Named roles (with C17), a written incident runbook, the Commissioner notice wording read by counsel (C23) · founder, the Lead writes the runbook | P-551 |
+| C19 | Support route: help button and tickets, a support inbox, a named support person | In progress | R1.93 Works: "?" opens a ticket that reaches our console | A support inbox and a named support person · founder | P-551, P-581 |
+| C20 | Deploy to the cloud with a way back to the last good version | In progress | PF-8c on main: `deploy.yml`, `tools/rollback.sh`, `deploy/RUNBOOK-deploy.md` (a failed smoke puts the last digest back by itself); staging deploy green (run 47123775939) | One rehearsed roll-back on staging, recorded; production deploy · runtime lane, founder approves production | no decision yet |
+| C21 | Outside accounts with review clocks opened (AWS, SES production access, Google, Stripe, BoldSign sandbox; Meta and Zoom pages read) | In progress | AWS open and in use (staging deploys, 5 Dec live proofs); Stripe test key and BoldSign sandbox wait in R1.91, R1.57 and R1.54 notes; WhatsApp (Meta) moved after 7 Dec (P-916) | SES production access, Google (calendar R1.43), Stripe test key, BoldSign sandbox: each opened or its status written · founder | P-580, P-586 |
 
 ### Cost
-| # | Item | Status | Decision |
-|---|---|---|---|
-| C22 | Running cost sized for about 100 firms, with a budget alarm on the cloud account | Not started | P-562 |
+| # | Item | Status | Evidence (row, PR, qa commit) | What is left · owner | Decision |
+|---|---|---|---|---|---|
+| C22 | Running cost sized for about 100 firms, with a budget alarm on the cloud account | Not started | No budget alarm in `deploy/cdk`; only single-item cost notes (malware scan about US$9-18 a month after the trial, Sample) | A cost sheet for about 100 firms and a budget alarm on the AWS account · the Lead sizes, runtime lane adds the alarm, founder sets the amount | P-562 |
 
 ### Privacy and legal (PIPEDA principles)
-| # | Item | Status | Decision |
+| # | Item | Status | Evidence (row, PR, qa commit) | What is left · owner | Decision |
+|---|---|---|---|---|---|
+| C23 | Counsel reads the retainer, trust handling, terms, data location and licences (Unconfirmed: no counsel) | Not started | No counsel engaged (P-541) | **Founder engages counsel** (see below) · founder | P-551 |
+| C24 | Privacy policy, terms of service and data-processing agreement written, and each firm's acceptance recorded (Unconfirmed: no counsel) | In progress | Recording Done: R1.100 Works (3abfe81c, 21 Nov: sign-up cannot finish without accepting the current versions; a new version asks again) | The real texts (the app holds versions to accept), read by counsel · founder with counsel (C23) | P-566; documents no decision yet |
+| C25 | A named privacy officer (accountability) | Not started | None named | **Founder names one** (see below) · founder | no decision yet |
+| C26 | Data in Canada, and a written statement of what leaves (Stripe, BoldSign's details, AI unless the Canada model is chosen) (Unconfirmed: no counsel) | Not started | Data in Canada is in progress under C12; no statement of what leaves found | Write the one-page statement · the Lead drafts, counsel reads (C23) | P-559, P-561 |
+| C27 | Consent per purpose and a consent gate before every message | Done | R1.28 Works (95fbf96bf, 19 Nov); R1.49 Works (56275477, 21 Nov: a send without consent refused on every path; unsubscribe) | Automatic messages (R1.36, Partial) must keep the gate when its screens land · screens lane, qa | P-574, P-584 |
+| C28 | A person's access request answered: export of their data and a data-request register | In progress | R1.85 Works (0c47ce72, 26 Nov: register with legal hold); R1.34 Partial (qa J step 4, 4 Dec, main 44ad507fb: export answers "Not available yet" until all six modules register) | PF-26s (the screen), CS-X1 (case side), the services and client-money exporters (QA-838) · runtime and screens lanes, qa | no decision yet |
+| C29 | Keep periods; a leaving firm closed at 90 days, exported to the archive before data leaves; data download (PF-11) before any real firm | In progress | R1.105 Partial (qa F, 3 Dec: j_105 19/22; PF-11 part 1 #3411, firm export downloads as a zip); R1.22 Not built ("then closes" moved after 7 Dec, P-916) | PF-11 part 2, PF-11s (Download your data screen), PF-11c part 2 (export into the write-once archive, then purge) · runtime and screens lanes, qa | P-571, P-586 |
+| C30 | Audit chain exported daily to S3 Object Lock (compliance mode, ca-central-1) | In progress (qa score owed) | R1.97 Partial (qa, 5 Dec, main 7b671f0ae: clauses 1-2 confirmed); QA-844 anchor job merged 5 Dec #5054; live lock passed 5 Dec (`qa/evidence/2026-12-05-R1.97-object-lock-live-proof.md`: 3 of 3 refused) | qa re-scores R1.97 on main; proof bucket clean-up on or after 7 Dec · qa; founder runs the clean-up with the desk | P-571 |
+| C31 | Trust ledger's outside review and the accountant's read (Unconfirmed: no counsel) | Not started | Trust ledger in the app: R1.58 Partial (monthly trust check open #4888), R1.111 Works (accountant exports) | **Founder books** the review (see below) · founder | no decision yet (map open item 4) |
+| C32 | The College's rules read for the conflict, complaints and identity checks (Unconfirmed: no counsel) | In progress | The three features Work: R1.108 conflict check (56275477), R1.109 complaints (6f6efac88), R1.110 identity check (d3d01485) | The rules read against them by counsel · founder with counsel (C23) | P-579 |
+| C33 | A narrow launch scope written for the first firm | In progress | P-916 (5 Dec) narrowed the launch-day Done when of 10 rows; `design/release-2-scope-draft-2026-12-05.md` lists what comes after 7 Dec (draft) | One page for the first firm: what it gets, what it does not, what is Sample · the Lead drafts, founder approves | P-551 |
+
+**Count (5 Dec):** Done 4 (C4, C14, C16, C27) · In progress 20 · Not started 9 (C5, C6, C15, C17, C22, C23, C25, C26, C31). Founder-only: C5, C17, C23, C25, C31, plus the founder's part of C9, C11, C12, C13, C18, C19, C21, C22, C24, C32, C33.
+
+### Founder-only bookings (dates are the founder's to set)
+| # | Booking | What it needs from the founder | Waits on |
 |---|---|---|---|
-| C23 | Counsel reads the retainer, trust handling, terms, data location and licences (Unconfirmed: no counsel) | Not started (founder engages) | P-551 |
-| C24 | Privacy policy, terms of service and data-processing agreement written, and each firm's acceptance recorded (Unconfirmed: no counsel) | Recording decided, not built (PF-5); documents not started | P-566; documents no decision yet |
-| C25 | A named privacy officer (accountability) | Not started | no decision yet |
-| C26 | Data in Canada, and a written statement of what leaves (Stripe, BoldSign's details, AI unless the Canada model is chosen) (Unconfirmed: no counsel) | Not started (statement not written; AI choice open) | P-559, P-561 |
-| C27 | Consent per purpose and a consent gate before every message | Decided, not built (PF-19a, PF-19b, FO-2) | P-574, P-584 |
-| C28 | A person's access request answered: export of their data and a data-request register | Not started (rows 34, 85 have no row) | no decision yet |
-| C29 | Keep periods; a leaving firm closed at 90 days, exported to the archive before data leaves; data download (PF-11) before any real firm | Decided, not built (AUD-2, PF-11 named) | P-571, P-586 |
-| C30 | Audit chain exported daily to S3 Object Lock (compliance mode, ca-central-1) | Decided, not built (AUD-1, AUD-2 named) | P-571 |
-| C31 | Trust ledger's outside review and the accountant's read (Unconfirmed: no counsel) | Not started (founder books) | no decision yet (map open item 4) |
-| C32 | The College's rules read for the conflict, complaints and identity checks (Unconfirmed: no counsel) | Not started | P-579 |
-| C33 | A narrow launch scope written for the first firm | Not started | P-551 |
+| C5 | Outside security test (penetration test) | Choose a testing firm, agree scope (the web app, sign-in, firm walls, file upload, our console) and a date; budget approval. Best after C1-C3 and C10 are closed, on staging. | C1, C2, C3, C10 closed; a stable staging address |
+| C17 | On-call people | Name who answers an alarm (first and backup), their hours, and how they are reached (phone, push). | Nothing; C16 alarms already exist |
+| C23 | Counsel read | Engage a Canadian lawyer; hand over the retainer, trust handling, terms, privacy policy, data-processing agreement, data location statement (C26) and College rules (C32). | C26 statement drafted by the Lead |
+| C25 | Privacy officer | Name one person accountable for privacy (can be the founder at first) and give a contact address for the privacy policy. | Nothing |
+| C31 | Trust-account review | Book an accountant familiar with regulated trust accounts to read the trust ledger and the monthly trust check. | R1.58 monthly trust check (#4888) merged |
 
 ## Sub-parts named before building (P-644 rule 1; Lead 69, 21:1x IST 16 Nov, from Build Lead A rev 16.74; form confirmed by the board session on cockpit-data.py at d66bcfd2d)
 The board counts each listed part; a PR title must name it the same way ("runtime: PF-13 part 1 — …"); a title without "part" counts as the whole id.
