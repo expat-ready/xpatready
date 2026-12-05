@@ -280,9 +280,10 @@ try {
     await ctx.close();
     const o = await page(1440, tO);
     await o.p.goto(`${BASE}/clients/${cid}`);
+    const oRecord = await o.p.locator("[data-client-page]").waitFor({ timeout: 60_000 }).then(() => true, () => false);   // review r1 Nit 2: the record shows
     await o.p.waitForLoadState("networkidle").catch(() => undefined); await o.p.waitForTimeout(1_500);
     const allowedO = await api(tO, "GET", `/front-office/people/${Lc.person}/exports/allowed`);
-    ok("T8 fail: the Case Officer (no key; the API's 403) sees no \"More\" and no line on the client record", (await more(o.p).count()) === 0 && (await line(o.p).count()) === 0 && allowedO.status === 403, { allowed: allowedO.status });
+    ok("T8 fail: the Case Officer (no key; the API's 403) sees the client record but no \"More\" and no line on it", oRecord && (await more(o.p).count()) === 0 && (await line(o.p).count()) === 0 && allowedO.status === 403, { record: oRecord, allowed: allowedO.status });
     await o.ctx.close();
   }
 

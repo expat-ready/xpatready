@@ -90,13 +90,14 @@ const signInOnScreen = async (p: Page, email: string) => {
   await card.getByRole("button", { name: "Sign in" }).click();
   await p.locator("[data-stand-in-sign-in]").waitFor({ state: "detached", timeout: 30_000 }).catch(() => undefined);
 };
+let fromList = false;   // review r1 Nit 1: W1 says the client was opened from the Clients list's own link
 const openClient = async (p: Page) => {
   await p.goto(`${BASE}/clients`);
   const search = p.getByRole("searchbox").or(p.getByLabel(/Search/i)).first();
   if (await search.count()) { await search.fill(name); await search.press("Enter"); }
   const link = p.getByRole("link", { name: new RegExp(name) }).first();
-  await link.waitFor({ timeout: 30_000 }).catch(() => undefined);
-  if (await link.count()) await link.click(); else await p.goto(`${BASE}/clients/${clientId}`);
+  fromList = await link.waitFor({ timeout: 30_000 }).then(() => true, () => false);
+  if (fromList) await link.click();
   await p.locator("[data-client-page]").waitFor({ timeout: 60_000 }).catch(() => undefined);
   await p.waitForLoadState("networkidle").catch(() => undefined);
 };
@@ -112,7 +113,7 @@ try {
   await openClient(p);
   await more(p).waitFor({ timeout: 15_000 }).catch(() => undefined);
   ok(`W1 (${WIDTH}px): the Owner signs in on the card, opens the client from Clients; its header carries "More" named for the client and its number`,
-    p.url().includes(`/clients/${clientId}`) && (await more(p).getAttribute("aria-label").catch(() => null)) === `More actions: ${name}, ${number}`, { url: p.url(), label: await more(p).getAttribute("aria-label").catch(() => null) });
+    fromList && p.url().includes(`/clients/${clientId}`) && (await more(p).getAttribute("aria-label").catch(() => null)) === `More actions: ${name}, ${number}`, { fromList, url: p.url(), label: await more(p).getAttribute("aria-label").catch(() => null) });
   await shot(p, "1-client-header");
   await more(p).click();
   await p.getByRole("menuitem", { name: "Export personal data" }).click();
@@ -178,9 +179,10 @@ try {
   const b = await bctx.newPage();
   await signInOnScreen(b, billEmail);
   await b.goto(`${BASE}/clients/${clientId}`);
+  const bRecord = await b.locator("[data-client-page]").waitFor({ timeout: 60_000 }).then(() => true, () => false);   // review r1 Nit 2: the record shows
   await b.waitForLoadState("networkidle").catch(() => undefined); await b.waitForTimeout(1_500);
   const bText = await b.locator("body").innerText();
-  ok("W5: the Billing person sees no \"More › Export personal data\" on the client's record (or no record at all)", (await b.getByRole("button", { name: /^More actions: / }).count()) === 0 && !bText.includes("Export personal data"), bText.slice(0, 200));
+  ok("W5: the Billing person sees the client's record but no \"More › Export personal data\" on it", bRecord && (await b.getByRole("button", { name: /^More actions: / }).count()) === 0 && !bText.includes("Export personal data"), bText.slice(0, 200));
   await shot(b, "6-billing-client");
   await bctx.close();
   const [tBill, tCm] = [await signIn(billEmail), await signIn(cmEmail)];

@@ -30,6 +30,15 @@ Mutation: `<ExportMoreMenu />` removed from the client header in `clients.tsx` -
 * `run-suites.sh --changed origin/main..HEAD` chose 308 suites (the export menu is in the shell around every page, so every browser suite): per the skill, only the touched files' suites ran here (above); the PR's GitHub check runs the rest.
 * `graph.mjs --check` exit 0; `count-any.mjs --against origin/main` 413 = 413 exit 0; `module-cards.py pr`: 0 modules touched; its one FAIL is pre-existing on main (`api/src/MODULE.cases.md` 41 lines, over 40, unchanged here).
 
+**Review round 1 (0b101a941d).** Reviewer: Approve, 0 Important, 2 Nits, 0 Pre-existing (`screens/PF-26s/review-part2.md`; journey score 9.5/10, `journey-test-reviewer-2026-12-05-part2.md`). Both Nits fixed in the tests only, in the next commit:
+* N1 (`j_34.ts` W1 passed even if the Clients list stopped linking to the client: `openClient` fell back to the address): fixed: no fallback; W1 asserts the list's own link was clicked (`fromList`).
+* N2 (the fail paths could pass with no page: j_34 W5 "or no record at all", T8's Case Officer block): fixed: both wait for `[data-client-page]` and assert it before counting "More" (the Billing person and the Case Officer both see the record, without "More").
+Breaker: not run (not required: no permission, key, route or schema change).
+
+**Mutation run** (this copy, fresh isolated copy pf26smut :4566 and a j_34 copy): `<ExportMoreMenu />` removed from `clients.tsx` → `check_pf26s_export_browser.ts` exit 1 (T8 pass red) and `walk.mjs j_34` exit 1 (W1 red); restored after.
+
+**After the Nit fixes:** `check_pf26s_export_browser.ts` 66/66 exit 0 twice (pf26s2f :4577, pf26s2g :4578); `walk.mjs j_34` 19 PASS 0 FAIL exit 0 twice.
+
 **Note for qa (not changed here: qa's file).** `tests/qa/qa_r134_walk.ts` on main does not parse: line 192's label "A2: a blank Why → 422 "Check the details" naming…" has unescaped double quotes (esbuild: `Expected ")" but found "Check"`). j_34 is this PR's own walk and does not import it.
 
 **Walk (P-352).** j_34 is the walk: a person's full journey by screens at 1440 px, from the client record through the download, the Activity log and back to the record. Screenshots stay on this copy (git-ignored).
