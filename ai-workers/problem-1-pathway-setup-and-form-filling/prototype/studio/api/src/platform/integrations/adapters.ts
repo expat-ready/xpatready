@@ -11,6 +11,7 @@
 //   payments       firms/runtime-ports.ts (PLATFORM_STRIPE_SECRET_KEY): Stripe balance retrieve (free, read-only)
 //   e-signing      front-office/signing/handlers.ts signingPort (BoldSign is never bound on main: the fake)
 //   virus-scan     features/platform-files.ts: the local EICAR-only scan on local files; no scanner adapter for S3 on main
+import { businessNumbersCheck, type LastRun } from "../analytics/status-check.ts";
 import { launcherReason } from "../../plain-run-text.ts";
 import type { PlatformConfig } from "../config/settings.ts";
 import type { CheckResult, IntegrationCheck } from "./checks.ts";
@@ -45,6 +46,8 @@ export type CheckInputs = {
   /** The bound signing port's provider, read when the check runs (the signing feature binds it at its own start). */
   signingProvider(): string;
   probes: Probes;
+  /** PF-118 part 2 (SA-9-13): the nightly Business numbers' last run, when the analytics feature is bound. */
+  businessNumbers?: LastRun;
 };
 
 const standIn = (service: string, label: string, facts: Record<string, string>): IntegrationCheck => ({ service, label, run: async () => ({ state: "STAND_IN", facts }) });
@@ -116,6 +119,8 @@ export function integrationChecks(i: CheckInputs): IntegrationCheck[] {
   out.push(files === "s3"
     ? notSetUp("virus-scan", "Virus scanning", { adapter: "None" }, "Tell the engineer: no virus scanner is set up for Amazon S3 on this server, so uploaded files wait unscanned.")
     : standIn("virus-scan", "Virus scanning", { adapter: "Local test scan (EICAR test file only)" }));
+  // PF-118 part 2 (SA-9-13, SA9-X2): the nightly Business numbers' line.
+  if (i.businessNumbers) out.push(businessNumbersCheck(i.businessNumbers, () => new Date()));
   return out;
 }
 
