@@ -2,7 +2,15 @@
 
 Run: cloud qa (Opus 5.5 medium), started by the desk for Lead 31 (Lead 30/31 brief, 5 Dec). Main **5ec22dd86** (holds #4929 PF-114 part 1 and #4933 PF-114 part 2, merged 15:37 UTC). Live AI off, US$0, no priced button. Three fresh isolated copies (:4471-:4474, each started and stopped in one command); never :4400.
 
-## Verdict
+## Re-score on main 30f609db4 (Lead 31, ~19:1x UTC): **Works**
+#5236 merged at 18:49 UTC; j_114 now walks Dismiss. Lead 31 named the first green j_114 walks run on main's head that includes #5236 as the P-339 run:
+* **GitHub's runners:** walks.yml run 47555957655 on 30f609db4 (the push of #5236's merge), job 145786201148, `walk j_114`: 14 PASS, 0 FAIL. Its W2 step: the French-browser user presses Dismiss, the bar leaves and stays gone after a reload, one dismissal row is on the server, and the English-browser user still gets the banner.
+* **Independent re-run here:** `node studio/tests/journeys/walk.mjs j_114` on two fresh isolated copies at 30f609db4: 14 PASS, 0 FAIL twice (exit 0).
+* **Clauses:** 1 and 2 confirmed (`qa/clauses.tsv`, 30f609db4). The CAPABILITIES row is Works, J j_114. `qa/built/PF-114.md` is removed (re-scored).
+* **Still open:** QA-873 (UX, Minor), not a clause.
+* **Duplicate:** expat-ready/xpatready#5217 is still open and writes the same row and clauses; it will conflict with this PR. Recommendation: close #5217 as superseded (its j_114 is on main).
+
+## Verdict (first round, main 5ec22dd86)
 **Both clauses hold on main's head, twice, by screens and underneath. Partial is the right status until P-339 is met.** P-339 needs the pack green on main's head on GitHub's runners, with the run id and an independent re-run. Clause 1: "Our staff publish one EN/FR banner with a start and an end". Clause 2: "firm users see it only in that window and can dismiss it". The only part missing is the GitHub run on main's head; no product part is missing. Cloud lanes cannot dispatch it (P-439).
 
 **Duplicate:** open qa PR expat-ready/xpatready#5217 (claude/brave-brahmagupta-5srfpv) was opened at 16:06 UTC, minutes after this run's duplicate check found none. It scores the same row with a new journey `j_114`. It confirms both clauses and carries `Completes: R1.114`, so its on-merge walk is the GitHub run Works needs. **This PR does not touch the CAPABILITIES row or clauses.tsv**, so the two cannot conflict. It adds independent evidence (this report, a 14-step probe) and one UX finding (QA-873) that #5217 does not have. My evidence agrees with #5217's: both clauses confirmed on 5ec22dd86, Works after a GitHub run on main's head.
