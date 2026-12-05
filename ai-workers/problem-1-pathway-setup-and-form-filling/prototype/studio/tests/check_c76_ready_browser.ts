@@ -200,7 +200,7 @@ const number = dlg.getByRole("textbox", { name: "Application number" }).first();
 // QA-flaky (31 retries): settle() can run before the button shows it is busy, so its 300 ms pause ended before the
 // server's refusal came back (the field still empty and unmarked, no alert). Wait for the dialog's answer instead (LR-151):
 // a field marked invalid or a notice, then check which.
-await p.waitForFunction(() => { const d = document.querySelector('[role="dialog"]'); return !!d && !!d.querySelector('[aria-invalid="true"], [role="alert"]'); }, null, { timeout: 15_000 }).catch(() => null);
+await p.waitForFunction(() => { const d = document.querySelector('[role="dialog"]'); return !!d && !!d.querySelector('[aria-invalid="true"], [role="alert"]'); }, null, { timeout: 15_000 }).catch((e: Error) => console.log(`WAIT  C8.2: no field marked invalid and no notice in the dialog after 15 s: ${e.message.split("\n")[0]}`));
 // LR-190: on a failure say what the dialog showed instead (the field's state, every field marked invalid with its label,
 // every alert or notice), not the dialog's text from the top, whose intro filled the 400-character detail (CI 28-29 Nov).
 // A string, so tsx adds no __name helper to the page code (the browser has none).
