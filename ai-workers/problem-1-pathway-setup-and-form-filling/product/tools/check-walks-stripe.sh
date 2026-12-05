@@ -65,5 +65,13 @@ ok "the account is never read from a secret" "$(printf '%s\n' "$job57" | grep -q
 ok "the card rail's webhook secret is made, masked and exported" "$([ "$(has 'PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET="whsec_$(openssl rand -hex 24)"; echo "::add-mask::$PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET"')" = 1 ] && printf '%s\n' "$job57" | grep -q '^ *export .*PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET' && echo 1 || echo 0)"
 s=$(line check-walks-stripe.sh); h=$(line '# j57-on-main:begin'); a=$(line '# account-check:begin'); k=$(line '# key-check:begin')
 ok "order: self-check, skip, account check, key check" "$([ -n "$s" ] && [ -n "$h" ] && [ -n "$a" ] && [ -n "$k" ] && [ "$s" -lt "$h" ] && [ "$h" -lt "$a" ] && [ "$a" -lt "$k" ] && echo 1 || echo 0)" "lines $s $h $a $k"
-ok "every step after the skip waits on it (8)" "$([ "$(printf '%s\n' "$job57" | grep -c "steps.has.outputs.walk == '1'")" -ge 8 ] && echo 1 || echo 0)"
+# Each step after the skip (id: has), one by one, has an if: that names steps.has.outputs.walk == '1' (Copilot on #5086:
+# a count would pass a new step with no guard). Prints the steps that lack it; none and at least 8 steps checked passes.
+gate=$(printf '%s\n' "$job57" | awk '
+  function done_step() { if (after && cur != "") { n++; if (!g) bad = bad " [" cur "]" } }
+  /^      - / { done_step(); cur = $0; sub(/^ *- */, "", cur); g = 0; if (seen) after = 1 }
+  /^        id: has$/ { seen = 1 }
+  /^ *(- )?if: .*steps\.has\.outputs\.walk == .1./ { g = 1 }
+  END { done_step(); print n "|" bad }')
+ok "every step after the skip has its own if: on it (${gate%%|*} steps)" "$([ "${gate%%|*}" -ge 8 ] && [ -z "${gate#*|}" ] && echo 1 || echo 0)" "no guard on:${gate#*|}"
 finish

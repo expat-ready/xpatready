@@ -41,6 +41,8 @@ on:
       - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/client-money/**
       - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/client-money-card.ts
       - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/client-money.prisma
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/client-money/**   # the pay page j_57 walks (Copilot on #5086)
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/audit/**   # the decline's audit record (Copilot on #5086)
       - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys/j_91.ts
       - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys/stripe-relay.ts
       - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys/walk.mjs
