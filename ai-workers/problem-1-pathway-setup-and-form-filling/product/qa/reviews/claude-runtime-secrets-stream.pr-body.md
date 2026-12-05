@@ -32,7 +32,7 @@ Mutation: the Scanner's carried tail dropped -> secrets-proof.test.ts fails "S4 
 
 **Reviews**
 * Round 1 (Opus, diff 0fa939dee8..8baa3dd86e, `qa/reviews/claude-runtime-secrets-stream.review.md`): Changes, 2 Important, 2 Nit, 1 Pre-existing. Fixed in 7cf0c9b578: 1 the gunzip stream's error listened from creation, the digest compared first, then "could not be unzipped", both exit 2 (tests above); 2 gzip decided once two bytes have arrived (1-byte first chunk test, mutation above); nit 3 the memory test samples per chunk, half its layers gzip; nit 4 "the Mac only" names CloudShell. Pre-existing 5 (zstd layers scanned compressed): not this row; a later row should refuse with exit 2 any layer type the check cannot decompress.
-* Round 2 (diff 8baa3dd86e..7cf0c9b578): running.
+* Round 2 (Opus, diff 8baa3dd86e..7cf0c9b578): **Approve 7cf0c9b5787d8ab3d4a7d5f69ce3dbda5c33052f**, 0 new findings; its own fuzz (300 chunkings, half damaged) found every value and every broken layer, 0 hangs. Noted: the 48 MB bound catches memory held across layers (the CloudShell failure: 160 MB) but not one whole layer held (32 MB); measured noise up to 24 MB rules out a tighter bound. Later commits on this branch are records only.
 
 **Checks:** `npm test` in deploy/cdk 233/0 · `run-suites.sh --changed origin/main..HEAD` exit 0 · `graph.mjs --check` exit 0 · `count-any.mjs` 413 = base · the CloudShell sparse route simulated (only the three folders copied): the suite 18/0 and the bin loads. Live AI off. No app code, no permission change: no breaker (brief).
 
