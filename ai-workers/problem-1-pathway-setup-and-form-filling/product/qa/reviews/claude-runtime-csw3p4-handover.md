@@ -13,9 +13,11 @@ lane to take the next areas, then stop"). The record is the PRs below; this note
     by the Lead on 2d38884259; with the ready-opener and Mergify.
   * #5109: deadline reminders (case-deadlines/reminders, case-deadlines/at-risk, features/case-milestones,
     features/case-at-risk). Stacked on #5097. Real fix: the two sweeps now list on declared bypass uses and work each
-    firm in its own scope. Its status is in its PR comments and in `claude-runtime-csw3p4-deadlines.pr-comments.md`.
-    Merge main into it once #5097 merges.
-* **Census after #5109:** ALLOW 25, PROVEN 39, SETS_FIRM 5.
+    firm in its own scope. Round 2 approved cb299a426d; the Lead posted "Reviewer: Approve 32ae293680" (only records
+    after cb299a426d). Still to do: merge main into it once #5097 merges (open at hand-over time); a conflict means
+    listing the files and telling the Lead.
+* **Census after #5109:** ALLOW 25, PROVEN 39, SETS_FIRM 5 (census total 69). The 25 left are exactly the files listed
+  below; the `ALLOW` constant in the test is the record.
 
 ## The next areas, in Lead 26's order (then the rest)
 "entries" = a start-up, timer or queue entry (the census's NO_ENTRY pattern): such a file cannot go on PROVEN. Its run
@@ -80,5 +82,8 @@ outside a request must set its firm, and the file goes on SETS_FIRM.
 * **Tell the reviewer not to push** to the branch; one round-2 reviewer pushed its notes itself and moved the head.
 
 ## Left for the next lane
-* **#5109 Nit 6:** add an F1 line for `AtRiskMarks.sweep()` (an audit port that fails for one firm: that firm is skipped and the sweep throws). In both F1 tests, also capture the log and check the `*_sweep_firm_skipped` line.
+* **#5109 Nit 6 and breaker F4 (audit volume: one bypass line per active firm every 10 minutes):** the Lead sends both to
+  follow-up rows; not part of the next area unless the Lead's brief says so. Nit 6 is: add an F1 line for
+  `AtRiskMarks.sweep()` and check the `*_sweep_firm_skipped` log line in both F1 tests.
+* **Breaker F3 (open question):** `check_pf12b_bypass_audit` checks only the frozen list, not declared uses.
 * **Merge main into #5109** once #5097 has merged. It was still open at hand-over time.
