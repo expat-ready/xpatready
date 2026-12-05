@@ -24,7 +24,7 @@
 // P6 and P7 run on the real routes and the fake rail (no network, no key; Stripe's test mode itself is j_57's part 5). Sample firm only; US$0, no Stripe
 // call, live AI off. Screenshots (deviceScaleFactor 1) in product/screens/fo-7s-money/build/. Run from prototype/:
 //   zsh studio/tools/isolated.sh fo7s2p 4764 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_fo7s2_pay_browser.ts 4764 xr_studio_fo7s2p
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -34,6 +34,7 @@ import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts
 import { declinedWords, money, NOT_VALID, payWords, RECEIVED, safeCheckoutUrl } from "../web/src/modules/client-money/pay/contract.ts";
 import { moneyVisible } from "./lib/money-visible.ts";
 import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4764), process.argv[3] ?? "xr_studio_fo7s2p"];
@@ -80,7 +81,7 @@ const tokenOf = (a: Ans) => String(a.body?.url ?? "").split("/money/pay/")[1] ??
 ok("FO-7s2 P setup: three issued invoices for Client B (CAD 1,000.00, 500.00, 200.00; the firm adds no tax); operating details set; the account not connected",
   I1.due === 100000 && I2.due === 50000 && I3.due === 20000 && sql(`select count(*) from money_payment_account where firm_id = '${A}' and status = 'ACTIVE'`) === "0", [I1, I2, I3]);
 
-const browser: Browser = await chromium.launch({ headless: process.env.HEADED !== "1", ...(existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {}) });
+const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));   // LR-183: the shared launch rule
 const errs: string[] = [];
 const tab = async (token: string | null, width = 1440) => {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce", permissions: ["clipboard-read", "clipboard-write"] });
