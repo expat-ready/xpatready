@@ -60,7 +60,7 @@ export const INSERT_ONLY_SQL: ReadonlyArray<readonly [string, string]> = [
      WHERE firm_id = $1::uuid AND kind = 'PERSON' AND (loser_id = ANY($2::uuid[]) OR survivor_id = ANY($2::uuid[])) AND loser_snapshot <> '{"erased": true}'::jsonb`],
   ["client updates", `UPDATE fo_client_update SET body = 'Erased.' WHERE firm_id = $1::uuid AND person_id = ANY($2::uuid[]) AND body <> 'Erased.'`],   // FO-14 (Lead 11's ruling on #3701)
   // FO-15b (the tech lead's answer 1 on FO-15a): the answers are deleted; a frozen assessment's result is replaced, and the
-  // words of a re-run's reason, an override and a review cleared (migration 20261204120000's exception). Overrides and
+  // words of a re-run's reason, an override and a review cleared (migration 20261205021806's exception). Overrides and
   // reviews first: their trigger finds the person through the assessment.
   ["assessment answers", `DELETE FROM fo_assessment_fact WHERE firm_id = $1::uuid AND person_id = ANY($2::uuid[])`],
   ["assessment overrides", `UPDATE fo_assessment_override o SET note = NULL, reason = 'Erased.' FROM fo_assessment a
