@@ -214,3 +214,31 @@ Finding 4 is fixed at its root cause with a test that fails without the fix; nit
 Reviewer: Approve 7da0b446bedffd15a74c33064df0ce086bbc5b02
 
 Verdict: **Approve**
+
+## Round 4 (diff-only, 5 Dec)
+
+0 Important, 0 Nit, 0 Pre-existing
+
+Read: `git diff 7da0b446be..ca79ff6968` only (P-277 diff-only re-review; P-293, a push after Approve is reviewed diff-only and counts as a round).
+
+* **The PR's own files (13, from `git diff --name-only origin/claude/laughing-newton-e7iho8...7da0b446be`):** `git diff 7da0b446be ca79ff6968` changes none of the
+  code files. Only `qa/reviews/claude-runtime-pf4br-refresh.pr-body.md` and this review changed, and both are records. The shared
+  files (`identity/session/routes.ts`, `sign-in.ts`, `fixtures/pf4bs-cognito/fake-sign-in.ts`, `features/platform-staff-read.ts`) are byte-identical,
+  and the PR's code diff against #4895's head a2cb920a4c (`git diff origin/claude/laughing-newton-e7iho8 ca79ff6968 -- '*.ts'`) is identical to its round-3
+  diff (`…...7da0b446be`). The stack holds: a2cb920a4c is an ancestor of ca79ff69.
+* **Main's new code (5a8e2fd526) and the identity work:** none of it calls or implements the staff identity port, `cognito.ts`, `refresh.ts` or
+  `cognito-sign-in.ts`. None of it reads the refresh cookie, `/session/refresh` or `/session/end`. Its only `identity/port.ts` use is the `PlatformClock`
+  import (banner, tasks, scan, audit checker), and this PR does not touch `PlatformClock`. The new session calls in tests all go to `/session/local`.
+  PF-113 part 2 (maintenance band, `web/src/lib/api.ts` 503 watch) does not change `maintenance/guard.ts`, so how a refresh behaves during maintenance
+  is what round 3 saw.
+* **Commits after 7da0b446 (`--first-parent`):** 15325f4b5a, 1cb821819c and ca79ff6968 change records only (`.md`). bae1bc7bbe and 32e06a5679 are the
+  two merges, with no conflict resolution in the PR's files.
+* **Re-run:** `run-suites.sh --only check_pf4br_refresh.ts` on ca79ff6968: PASS, 76 passed, 0 failed. The other suites quoted in the hand-over are the lane's runs; I did not re-run them.
+
+Earlier findings: none Important was open. Nit 8 (round 3) is still optional and unchanged.
+
+Journey test (reviewer role): N/A, as before. Part 1 has no page changes.
+
+Could not check: CI on this head, real Cognito (the founder's staging walk), `check_pf4_identity` (cloud harness has no database).
+
+Verdict: Approve ca79ff6968b0fc5166fd2ee7c490e89bcd3c3637
