@@ -20,6 +20,7 @@ import { PaymentAccounts, BREAK_WORDS, isBroken, stateFrom } from "../api/src/cl
 import { RailSignatureError, fakeCardRail, type CardRail } from "../api/src/client-money/card/rail.ts";
 import { StripeCardRail } from "../api/src/client-money/card/stripe-rail.ts";
 import { fakeMail } from "../ports/mail.ts";
+import { GETTING_PAID_HOME } from "../web/src/modules/client-money/settings/card-payments/contract.ts";
 import { NOTIFICATION_KIND, fakeNotifications } from "../ports/notifications.ts";
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations"), FIX = join(import.meta.dirname, "fixtures", "fo7c-stripe");
@@ -88,6 +89,11 @@ const owner = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlOf
 const clock = new (class extends PlatformClock { override now() { return Date.now(); } })();
 const local = new LocalIdentity("fo7c-check-signing-key-0123456789abcdef", () => clock.now());
 const rail = fakeCardRail({ webhookSecret: hookSecret }), mail = fakeMail(), notes = fakeNotifications();
+// FO-7s2 part 1 (fresh review of #3808, Important 1): the return and refresh addresses the service hands the rail, kept so
+// the check proves they land on Money › Getting paid (the web's own route constant); the fake rail logs only the call's name.
+const linksAsked: { refreshUrl: string; returnUrl: string }[] = [], railLink = rail.accountLink.bind(rail);
+rail.accountLink = async (input) => { linksAsked.push({ refreshUrl: input.refreshUrl, returnUrl: input.returnUrl }); return railLink(input); };
+const GP = `https://app.example.test${GETTING_PAID_HOME}`;
 let ahead = 0, lookups = 0;   // the service's clock, moved ahead for the step-up case; firm lookups made by the door
 type Res = { status: number; body: any };   // eslint-disable-line @typescript-eslint/no-explicit-any -- API answers are read loosely, as in the other checks
 let app: { close(): Promise<void> } | null = null;
@@ -105,7 +111,7 @@ try {
     const body = JSON.stringify({ ...fixture(name).event, id, account }), s = sign(body);
     return read(await fetch(`${base}/api/hooks/stripe-connect`, { method: "POST", headers: { "content-type": "application/json", ...(s ? { "stripe-signature": s } : {}) }, body }));
   };
-  ok("setup: the feature registers the two controllers and the service; with no Stripe key its service connects nothing (503)", feature.controllers.length === 2 && (feature.providers[0] as { provide: unknown }).provide === PaymentAccounts);
+  ok("setup: the feature registers the two controllers and the service (and part 2a's two: the pay link and the door); with no Stripe key its service connects nothing (503)", feature.controllers.length === 4 && (feature.providers[0] as { provide: unknown }).provide === PaymentAccounts);
 
   await seedSampleFirms(owner);
   const A = sql(`select id from platform_firm where key = 'sample-firm'`), B = sql(`select id from platform_firm where key = 'sample-solo'`);
@@ -133,6 +139,8 @@ try {
   const first = await call(tOwner, "POST", ONB), acctA = row().split(":")[3];
   ok("FO-7c DW1 pass: the Owner, just signed in → one account (PENDING, an acct_ id), a hosted sign-up link, one audit line by the Owner", first.status === 200 && first.body.status === "PENDING" && /^https:\/\//.test(first.body.url) && /^PENDING:false:false:acct_/.test(row()) && made() === 1
     && sql(`select count(*) || ':' || min(actor) from audit_event where action = 'payment_account.onboarding_started' and firm_id = '${A}'`) === `1:staff:${staff("user-R", A)}`, first.body);
+  ok("FO-7s2 part 1 pass: Stripe's return and refresh addresses are Money › Getting paid (?account=return, ?account=refresh), the page that reads them",
+    linksAsked.length === 1 && linksAsked[0].returnUrl === `${GP}?account=return` && linksAsked[0].refreshUrl === `${GP}?account=refresh`, linksAsked);
   const [again, twin] = await Promise.all([call(tOwner, "POST", ONB), call(tOwner, "POST", ONB)]);
   ok("FO-7c DW1 pass: a second call (and two at once) → the same account, a fresh link each, no second account or audit line", again.status === 200 && twin.status === 200 && row().split(":")[3] === acctA && made() === 1 && new Set([first.body.url, again.body.url, twin.body.url]).size === 3 && audits("payment_account.onboarding_started") === 1, [again.body, twin.body]);
   const v0 = await call(tOwner, "GET", VIEW);
@@ -166,6 +174,8 @@ try {
   ok("FO-7c DW2 pass: charges turned off after ACTIVE → a break (Failed): one email to each Owner and to nobody else, one home item, the alert's words on the status", broke.status === 200 && row() === `RESTRICTED:false:false:${acctA}` && to() === ownersA.join(",") && ownersA.length >= 1
     && notes.sent().length === ownersA.length && notes.sent().every((n) => n.kind === NOTIFICATION_KIND.PAYMENT_ACCOUNT_DISCONNECTED && n.item.id === A) && vBroke.body.alert?.words === BREAK_WORDS && audits("payment_account.broke") === 1, [to(), vBroke.body]);
   const sameBreak = await hook("account.updated.charges-disabled", acctA, "evt_fo7c_3"), stillOff = await hook("account.updated.charges-disabled", acctA, "evt_fo7c_4");
+  ok("FO-7s2 part 1 pass: the break email's link opens Money › Getting paid (the page with Reconnect)",
+    mail.sent.length >= 1 && mail.sent.every((m) => (m.text ?? "").endsWith(`Getting paid: ${GP}`)), mail.sent.map((m) => (m.text ?? "").split("\n").at(-1)));
   ok("FO-7c DW2 fail: the same break event again, and another event while still broken → no second email, no second audit line", sameBreak.body.duplicate === true && stillOff.status === 200 && mail.sent.length === ownersA.length && audits("payment_account.broke") === 1, to());
   rail.set(acctA, { chargesEnabled: true, payoutsEnabled: true, requirementsDue: false });
   const back = await hook("account.updated.charges-enabled", acctA, "evt_fo7c_5"), vBack = await call(tOwner, "GET", VIEW);
@@ -189,7 +199,11 @@ try {
     asApp(null, "select count(*) from money_payment_account") === "0" && asApp(B, `select count(*) from money_payment_account where stripe_account_id = '${acctA2}'`) === "0" && asApp(A, "select count(*) from money_payment_account") === "1"
     && asApp(null, `select money_firm_of_stripe_account('${acctA2}')`) === A && asApp(null, `select coalesce(money_firm_of_stripe_account('acct_1NobodysAccount')::text, 'null')`) === "null"
     && sql(`select prosecdef || ':' || pg_get_userbyid(proowner) || ':' || has_function_privilege('public', oid, 'execute') || ':' || has_function_privilege('xr_app', oid, 'execute') from pg_proc where proname = 'money_firm_of_stripe_account'`) === "true:xr_wall_reader:false:true");
-  ok("FO-7c walls fail: the door is on no bypass use (it runs as the firm it found)", ![...readdirSync(join(STUDIO, "api/src/client-money/card")).map((f) => join(STUDIO, "api/src/client-money/card", f)), join(STUDIO, "api/src/features/client-money-card.ts")].some((f) => /asBypass|BYPASS_ROLE/.test(readFileSync(f, "utf8"))));
+  // FO-7c2b: the hourly poll (card/poll.ts) is a job, not the door: it uses its own declared use (card/poll.bypass.ts), and only it.
+  const cardFiles = readdirSync(join(STUDIO, "api/src/client-money/card")), byPass = (f: string) => /asBypass|BYPASS_ROLE/.test(readFileSync(join(STUDIO, "api/src/client-money/card", f), "utf8"));
+  ok("FO-7c walls fail: the door is on no bypass use (it runs as the firm it found); in card/ only the poll's job uses one",
+    ![...cardFiles.filter((f) => !/^poll(\.bypass)?\.ts$/.test(f)).map((f) => join(STUDIO, "api/src/client-money/card", f)), join(STUDIO, "api/src/features/client-money-card.ts")].some((f) => /asBypass|BYPASS_ROLE/.test(readFileSync(f, "utf8")))
+    && cardFiles.filter(byPass).join(",") === "poll.ts", cardFiles.filter(byPass));
 
   // A break whose email cannot be sent: firm B, on the service with a failing sender (its own account, made here).
   const mute = new PaymentAccounts(nest.get(Db), { rail, audit: auditEvent, clock: { now: () => new Date() }, mail: fakeMail({ failOn: () => true }), notifications: notes, appUrl: "https://app.example.test", firmOfAccount: firmOfAccount(nest.get(Db)) });
@@ -206,11 +220,18 @@ try {
 
   // ------------------------------------------------------------------- with no Stripe key: nothing connects (the feature)
   process.env.PLATFORM_ENVIRONMENT = "local";
-  const bare = await (feature.providers[0] as { useFactory: (db: unknown) => PaymentAccounts }).useFactory(nest.get(Db));
+  const bare = await (feature.providers[0] as unknown as { useFactory: (db: unknown) => PaymentAccounts }).useFactory(nest.get(Db));
   const refusal = async (f: () => Promise<unknown>) => { try { await f(); return null; } catch (e) { const x = e as { getStatus?: () => number; getResponse?: () => unknown }; return { status: x.getStatus?.() ?? 0, body: JSON.stringify(x.getResponse?.() ?? null) }; } };
   const r1 = await refusal(() => bare.onboard({ firmId: A, staffId: staff("user-R", A), authTime: Date.now() / 1000 } as never)), r2 = await refusal(() => bare.receive(Buffer.from(eventBody), header(hookSecret)));
-  ok("FO-7c pass: a server with no Stripe key and connect secret makes no account and takes no event (503 on both)", r1?.status === 503 && r2?.status === 503 && made() === 4, [r1, r2]);
-  ok("FO-7c fail: that 503 answer names no setting (plain words; the setting names go to the server log only, once per process however many calls)", ![r1, r2].some((r) => /PLATFORM_|STRIPE_|secret|key/i.test(r?.body ?? "")) && said.filter((l) => l.includes("payment_account_not_set_up") && l.includes("PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET")).length === 1, [r1, r2]);
+  // FO-7c2b part 2 (review I1): on `local` the fake is the copy's card path: the hook verifies events (a wrong secret is
+  // 400 SIGNATURE), but connecting an account is still the 503. Elsewhere both are 503 (makeCardRail, the same settings).
+  const { makeCardRail } = await import("../api/src/features/client-money-card.ts");
+  const onTest = makeCardRail({ environment: "test", secretKey: null, connectWebhookSecret: null, appUrl: "http://127.0.0.1:1" });
+  const testAccounts = new PaymentAccounts(nest.get(Db) as never, { rail: onTest.rail, notReady: onTest.notReady, onboardNotReady: onTest.onboardNotReady, audit: auditEvent, clock: { now: () => new Date() }, appUrl: "http://127.0.0.1:1", firmOfAccount: async () => null } as never);
+  const t1 = await refusal(() => testAccounts.onboard({ firmId: A, staffId: staff("user-R", A), authTime: Date.now() / 1000 } as never)), t2 = await refusal(() => testAccounts.receive(Buffer.from(eventBody), header(hookSecret)));
+  ok("FO-7c pass: a server with no Stripe key and connect secret makes no account (503); off local it takes no event either (503), on local the hook verifies it (400 SIGNATURE for another secret)",
+    r1?.status === 503 && r2?.status === 400 && t1?.status === 503 && t2?.status === 503 && made() === 4, [r1, r2, t1, t2]);
+  ok("FO-7c fail: that 503 answer names no setting (plain words; the setting names go to the server log only, once per process however many calls)", ![r1, t1, t2].some((r) => /PLATFORM_|STRIPE_|secret|key/i.test(r?.body ?? "")) && said.filter((l) => l.includes("payment_account_not_set_up") && l.includes("PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET")).length === 2, [r1, t1, t2]);   // once per service (two here)
 
   // Breaker m1: a break whose change rolls back sends no email. Through the real outbox sender (MessagesMail, PF-19r):
   // the email is written in the change's transaction and dispatched only after it commits. Two Owners; the home item of

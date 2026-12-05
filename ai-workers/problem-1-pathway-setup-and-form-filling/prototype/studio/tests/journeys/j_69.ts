@@ -111,7 +111,7 @@ const staffCall = async (method: string, path: string, token: string | null, bod
   return { status: r?.status ?? 0, body: (await r?.json().catch(() => null)) as any };
 };
 const viewed = (doc: string) => sql(`select count(*) from audit_event where action = 'viewed' and entity = 'case document' and entity_key = '${doc}'`);
-const fileOf = (doc: string) => execFileSync("find", [join(STUDIO, "var", `isolated-${NAME}`), "-type", "f", "-path", `*/${sql(`select path from case_document where id = '${doc}'`)}`], { encoding: "utf8" }).trim().split("\n").filter(Boolean)[0] ?? "";
+const fileOf = (doc: string) => execFileSync("find", [join(STUDIO, "var", `isolated-${NAME}`), "-type", "f", "-path", `*/${sql(`select firm_id || '/' || storage_key from case_document where id = '${doc}'`)}`], { encoding: "utf8" }).trim().split("\n").filter(Boolean)[0] ?? "";
 
 const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 250 : 0 }));
 const errors: string[] = [];

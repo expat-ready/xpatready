@@ -1,0 +1,35 @@
+PASS  FO-7s3a p3 setup: Client B with an issued invoice; user-T is a Billing person; trust Yes with trust details, for the run
+PASS  FO-7s3a p3 D1 pass: Record trust deposit lists the offline methods (Bank transfer, Wire, Cheque, Cash, e-Transfer, Other) — ["Bank transfer","Wire","Cheque","Cash","e-Transfer","Other"]
+PASS  FO-7s3a p3 D1 fail: no Card and no Card terminal is offered for trust (P-567 (3))
+PASS  FO-7s3a p3 D1 pass (j_58 W1 by screens): e-Transfer CAD 1,000.00 is one TRUST payment with its DEPOSIT entry and a TRUST receipt, named on the panel — {"rLine":"R-0019 (trust receipt) recorded · Receipt emailed to Client B Sample","rec":["R-0019","TRUST","100000","E_TRANSFER"]}
+PASS  FO-7s3a p3 D2 fail: the two fast clicks wrote one deposit, not two — {"before":0,"now":1}
+PASS  FO-7s3a p3 D3 fail: the same reference again asks in the API's words and writes nothing yet
+PASS  FO-7s3a p3 D3 pass: Record anyway records it once
+PASS  FO-7s3a p3 Q1 fail: no purpose is refused on its field, focused, and nothing is written
+PASS  FO-7s3a p3 Q1 pass: CAD 1,130.00 is sent as DR-…, with the email words; the dialog offers no card or pay link — {"doneW":"CAD 1,130.00 requested · Emailed to Client B Sample with your trust account's details.","reqRow":["7c2a3df2-802d-46e3-999e-bbc6757580a9","DR-0001","113000","true"]}
+PASS  FO-7s3a p3 Q1 pass: the request's page says its number, Sent, CAD 1,130.00 and Client B — {"number":"DR-0001","status":"Sent","party":"Client B Sample"}
+PASS  FO-7s3a p3 Q2 pass: on the request the amount is prefilled with what is open (1130.00) and the currency is the request's (no choice) — {"pre":"1130.00","hasCur":0}
+PASS  FO-7s3a p3 Q2 fail: once the request turns Paid behind the panel, the panel still shows its receipt, not a blank form
+PASS  FO-7s3a p3 Q2 pass: the request is Paid, CAD 1,130.00 paid into trust, the deposit names the request
+PASS  FO-7s3a p3 Q2 fail: a paid request offers no Cancel and no second Record trust deposit (break n2)
+PASS  FO-7s3a p3 Q3 fail: Cancel with no reason is refused on the field and changes nothing
+PASS  FO-7s3a p3 Q3 pass (break m3): after the cancel, focus is on the saved notice, not lost to the page
+PASS  FO-7s3a p3 Q3 pass: with a reason the request is Cancelled, keeps its number, and offers no Record trust deposit or Cancel
+PASS  FO-7s3a p3 Q4 pass: with the trust details empty the request is saved, not sent, in the API's words, and has no number — "Add your trust payment details in the payment settings first. This request is saved but not sent: cancel it and make it again once the details are in."
+PASS  FO-7s3a p3 Q4 fail (break m2): an unsent request offers no Record trust deposit (the API would refuse it)
+PASS  FO-7s3a p3 Q3 fail (break M2): CAD 200.00 paid on it while the Cancel dialog was open: not cancelled, said in words
+PASS  FO-7s3a p3 D1 fail (break m1): the answer turned No while the deposit panel was open: the panel stays, shows the API's refusal, nothing written — "This firm no longer takes money into trust: the money already held can only be paid out or refunded. Nothing was saved."
+PASS  FO-7s3a p3 Q5 fail: answer No with money held: the trust section stays, but New trust request and Record trust deposit are gone
+PASS  FO-7s3a p3 Q6 fail: a Case Officer who cannot see Client B gets "Trust request not found", no amount
+PASS  FO-7s3a p3 P m5 fail: opened while No, then Yes elsewhere: Record reads the answer again, asks where the money arrived and writes nothing — {"noGroup":0}
+PASS  FO-7s3a p3 P m5 pass: with the pick made it records once, into OPERATING
+PASS  FO-7s3a p3 P I1 fail: Trust account picked, then the answer turned No: refused in the API's words, nothing written (never into operating) — "This firm doesn't hold client money in trust, so a payment can't be received into trust. Nothing was saved."
+PASS  FO-7s3a p3 P n2 fail: after a refusal, while the answer is read again, the pick stays and Record stays on — {"keptPick":1,"recOn":true}
+PASS  FO-7s3a p3 P N3 fail: after no answer, with the answer read failing too, there is no "Not ready" notice and Record still resends — {"notReady":0,"recOn":true}
+PASS  FO-7s3a p3 P m7 fail: the key already used after no answer is a warning that it may already be recorded, never "Not recorded"; Record is off — {"text":"This payment may already be recorded: the invoice shows it if it was. Close this panel and check the invoice before recording it again.","notRecorded":0,"recOff":true,"posts":2}
+PASS  FO-7s3a p3 K pass: at 390 px the client's Money page, the deposit panel and the request page have no sideways scroll — {"s1":false,"s2":false,"s3":false}
+PASS  FO-7s3a p3 K pass: axe-core finds 0 serious or critical (WCAG 2.2 A/AA) on the page, the dialog, the panel and the request page at 1440 and 390 px — []
+PASS  FO-7s3a p3 K fail: the same axe run finds an unlabelled field we add
+PASS  FO-7s3a p3: no page error in any tab — []
+
+33/33 passed

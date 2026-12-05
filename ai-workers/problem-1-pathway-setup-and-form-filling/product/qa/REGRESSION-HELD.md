@@ -9,3 +9,4 @@ Step hold, not a pack hold (qa lane, 6 Nov ~12:30 IST, at the tech lead's ruling
 Earlier (qa lane, 4 Nov ~19:15 IST): no pack was held. C11.3 is green on main (26/26, AT-5 reported as held, run 41833528376, after #933); C4.7, C3.6 and C11.12 were Partial, so they were not in the Works set.
 
 The hold on the release row (red on the six, run 41867612816) was removed on 5 Nov (qa lane): since #991 (B77) the set runs it on the configured checkpoint, named in `REGRESSION-DATA.md`.
+

@@ -20,7 +20,7 @@
 //        answers; at 1440 px 9 pt print on an A4 page draws at least 11 px at Fit width; at 1024 px 200% only the page
 //        area scrolls
 // Synthetic Sample documents only; US$0, no model call.
-//   zsh studio/tools/isolated.sh csd5_browser 4493 start && tsx studio/tests/check_csd5_preview_browser.ts 4493 xr_studio_csd5_browser
+//   zsh studio/tools/isolated.sh csd5_browser 4493 start PLATFORM_IDENTITY=local && tsx studio/tests/check_csd5_preview_browser.ts 4493 xr_studio_csd5_browser
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { crc32, deflateSync } from "node:zlib";
@@ -36,7 +36,7 @@ const BASE = `http://127.0.0.1:${PORT}`, STUDIO = join(import.meta.dirname, ".."
 const SHOTS = join(STUDIO, "..", "..", "product", "screens", "CS-D5", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const HEADED = process.env.HEADED === "1";
 process.argv[2] = String(PORT); process.argv[3] = DBNAME;
-const { FAMILY, OFFICER, call, ok, openCase, rec, sql } = await import("../acceptance/lib/m3.ts");
+const { FAMILY, OFFICER, call, ok, openCase, rec, sql, signInStaff, untilClean } = await import("../acceptance/lib/m3.ts");
 const { upload } = await import("../acceptance/lib/fixtures.ts");
 
 // ------------------------------------------------------------------------------------------------ Sample PDFs
@@ -104,13 +104,14 @@ const put = async (l: Line, file: Buffer, name: string) => {
 const [L1, L2, L3] = free;
 const previewed = (doc: string) => Number(sql(`select count(*) from audit_event where action='previewed' and entity='case document' and entity_key='${doc}'`) ?? "-1");
 // Named by the workspace key, never listed (a folder listing ties every acceptance pack to this check in the selector).
-const fileOf = (doc: string) => { const rel = sql(`select path from case_document where id='${doc}'`); const p = rel ? join(STUDIO, "var", `isolated-${NAME}`, "workspaces", process.env.STUDIO_WORKSPACE_KEY?.trim() || "demo", rel) : null; return p && existsSync(p) ? p : null; };
+const fileOf = (doc: string) => { const rel = sql(`select firm_id || '/' || storage_key from case_document where id='${doc}'`); const p = rel ? join(STUDIO, "var", `isolated-${NAME}`, "front-office-files", rel) : null; return p && existsSync(p) ? p : null; };   // CS-D1 part 1: FilesPort
 const stored = (doc: string) => { const p = fileOf(doc); return p ? createHash("sha256").update(readFileSync(p)).digest("hex") : null; };
 
 const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 250 : 0 }));
 try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, baseURL: BASE, colorScheme: "light", reducedMotion: "reduce" });
   await ctx.addInitScript((a) => { try { localStorage.setItem("xr-actor", a); } catch { /* private window */ } }, c.officer);
+  await signInStaff(ctx, BASE, c.officer);   // CS-D1 part 3: the line's upload rail takes the staff sign-in
   const page = await ctx.newPage();
   const dialogs: string[] = []; page.on("dialog", (d) => { dialogs.push(d.message()); void d.dismiss(); });
   const net: string[] = []; page.on("request", (r) => { const u = new URL(r.url()).pathname; if (/preview-link|document-previews|\/documents\/[^/]+\/file/.test(u)) net.push(`${r.method()} ${u}`); });
@@ -128,6 +129,8 @@ try {
   await row(L1).locator("[data-line-busy]").waitFor({ state: "detached", timeout: 30_000 });
   await page.waitForFunction((id) => document.activeElement?.closest(`[data-line="${id}"]`) && document.activeElement?.hasAttribute("data-line-menu"), L1.id, { timeout: 10_000 });
   const d1 = (await lines()).find((l) => l.id === L1.id)!.documents.find((d) => d.current)!.id, sha1 = stored(d1);
+  // CS-D1 part 3: a file on the upload rail is read only once the virus check has passed it; the page is opened again to show it.
+  ok("CS-D5 BR-1: the uploaded file passes the virus check (CLEAN) before it is opened", (await untilClean(d1)) === "CLEAN"); await go();
   const before = previewed(d1);
   await openFile(d1); await ready();
   ok("CS-D5 BR-1 pass: the stored PDF opens from its name on the line: page 1 of 3 drawn", (await page.locator("[data-preview-page]").textContent()) === "Page 1 of 3");

@@ -1,0 +1,118 @@
+// front-office-assessment.prisma — the lead's facts and frozen assessments (FO-15a; R1.106 AS-1, R1.107 AS-2). Owner: the front office.
+// One file per area (DB-SPLIT, P-600); its only lines elsewhere are FoPerson's and FoProspect's back-relations (slot
+// lines) in front-office-sales.prisma.
+//
+// AG-3-1 (an assessment is an immutable snapshot; a re-run is a new row), AG-3-2 (inputs are the person's own answers,
+// written back on edit), AG-3-25 (stamped at creation: release, content hash, disclaimer and locale, actor, time, run
+// type), AG-3-33 (an override sits beside the engine result, with a required reason), AG-3-34 (reviewed by a consultant).
+// Keyed on the front office's person (AG02-P77; contract §3.2 "the front office stores the result on the lead"); the
+// case side's `assessment` tables (C6.9) are per case and are not these. Every key is firm-first: (firm_id, …)
+// composite keys, so a row can never name another firm's person, prospect or assessment. Rules Prisma cannot say are in
+// the migration 20261204060000_shared__fo15a_assessment_record: fo_assessment is insert-only (a trigger refuses update,
+// delete and truncate), so are its overrides and reviews; a RERUN carries a reason; an override's reason is not blank;
+// text lengths; PF-12's wall. The release is named by id and content hash as EligibilityPort gives them (strings of 1-200
+// characters: the configurator's are a uuid and a sha256, the port's fake uses Sample words), not a foreign key:
+// config_release is the screens area's table and the hash pins exactly what was run.
+
+/// Whose answer a fact is: the person's own, or their spouse's (AG-3-2).
+enum FoAssessmentRole {
+  PRINCIPAL
+  SPOUSE
+}
+
+/// How an assessment was started (AG-3-25's run type): by a person, or a re-run of an earlier one (reason required).
+enum FoAssessmentRunType {
+  MANUAL
+  RERUN
+}
+
+/// The engine's three outcomes (ports/eligibility.port.ts EligibilityOutcome), as an override's from-outcome.
+enum FoAssessmentOutcome {
+  LIKELY_ELIGIBLE
+  POSSIBLY_ELIGIBLE
+  NOT_ELIGIBLE
+}
+
+/// One canonical answer of a person (or their spouse), the Qualifier's input (AG-3-2; BR-4). Edited in place: the
+/// assessment surface writes back here (the upsert is FO-15b's).
+model FoAssessmentFact {
+  id       String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  firmId   String           @map("firm_id") @db.Uuid
+  personId String           @map("person_id") @db.Uuid
+  role     FoAssessmentRole
+  key      String
+  value    Json
+  setBy    String           @map("set_by")
+  setAt    DateTime         @default(now()) @map("set_at") @db.Timestamptz
+
+  person FoPerson @relation(fields: [firmId, personId], references: [firmId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  /// One answer per person, role and key (FO-15a Done when 5).
+  @@unique([firmId, personId, role, key])
+  @@map("fo_assessment_fact")
+}
+
+/// One frozen run of the Qualifier for one release (AG-3-1, AG-3-25; BR-10). Never updated or deleted.
+model FoAssessment {
+  id               String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  firmId           String              @map("firm_id") @db.Uuid
+  personId         String              @map("person_id") @db.Uuid
+  prospectId       String?             @map("prospect_id") @db.Uuid
+  releaseId        String              @map("release_id")
+  contentHash      String              @map("content_hash") @db.VarChar(200)
+  /// Frozen: per-program outcome, reasons, missing facts, scores (EligibilityPort's result, as run).
+  result           Json
+  disclaimerText   String              @map("disclaimer_text")
+  disclaimerLocale String              @map("disclaimer_locale")
+  runType          FoAssessmentRunType @map("run_type")
+  /// Required on RERUN (the migration's check).
+  reason           String?
+  createdBy        String              @map("created_by")
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz
+
+  person    FoPerson               @relation(fields: [firmId, personId], references: [firmId, id], onDelete: Restrict, onUpdate: Restrict)
+  prospect  FoProspect?            @relation(fields: [firmId, prospectId], references: [firmId, id], onDelete: Restrict, onUpdate: Restrict)
+  overrides FoAssessmentOverride[]
+  reviews   FoAssessmentReview[]
+
+  @@unique([firmId, id])
+  @@index([firmId, personId, createdAt(sort: Desc)])
+  @@index([firmId, prospectId])
+  @@map("fo_assessment")
+}
+
+/// A consultant's override of one program's outcome, kept beside the engine result (AG-3-33; BR-12). A re-run does not
+/// carry it (FO-15b).
+model FoAssessmentOverride {
+  id              String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  firmId          String              @map("firm_id") @db.Uuid
+  assessmentId    String              @map("assessment_id") @db.Uuid
+  program         String
+  fromOutcome     FoAssessmentOutcome @map("from_outcome")
+  consultantLabel String              @map("consultant_label")
+  note            String?
+  /// Required and not blank (the migration's check).
+  reason          String
+  by              String
+  at              DateTime            @default(now()) @db.Timestamptz
+
+  assessment FoAssessment @relation(fields: [firmId, assessmentId], references: [firmId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([firmId, assessmentId])
+  @@map("fo_assessment_override")
+}
+
+/// A consultant's review of an assessment (AG-3-34): reviewer, time, note.
+model FoAssessmentReview {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  firmId       String   @map("firm_id") @db.Uuid
+  assessmentId String   @map("assessment_id") @db.Uuid
+  reviewer     String
+  at           DateTime @default(now()) @db.Timestamptz
+  note         String?
+
+  assessment FoAssessment @relation(fields: [firmId, assessmentId], references: [firmId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([firmId, assessmentId])
+  @@map("fo_assessment_review")
+}

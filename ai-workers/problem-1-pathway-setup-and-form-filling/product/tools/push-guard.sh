@@ -22,6 +22,39 @@ SECRET_RE='-----BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}|gi
 # (the scan is case-insensitive; the value test must not be). Test: check-push-guard-fixtures.sh (S1 rows).
 CONST_KEY='([Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd]|[Pp][Aa][Ss][Ss][Ww][Dd]|[Aa][Pp][Ii][_-]?[Kk][Ee][Yy]|[Ss][Ee][Cc][Rr][Ee][Tt]|[Tt][Oo][Kk][Ee][Nn])'
 CONST_SED="s/${CONST_KEY}[[:space:]]*[:=][[:space:]]*[A-Z][A-Z0-9]*_[A-Z0-9_]*([[:space:]]*([,})]|\$))/\\1=const\\2/g"
+# S2 (Lead 12, 4 Dec, R1.91's j_91.ts): a value that is wholly a read of a named environment variable,
+# process.env.UPPER_SNAKE with at least one underscore, as S1 (so a key ID such as AKIA… is never a name) (optionally followed by `!` or `?? ""`), then , } ) ; or the end of the line, names where a
+# secret comes from and is never the secret itself: it is replaced by "=env" before the scan, like S1's constants. A
+# real value elsewhere on the line still refuses. Test: check-push-guard-fixtures.sh (S2 rows).
+ENV_SED="s/${CONST_KEY}[[:space:]]*[:=][[:space:]]*process\\.env\\.[A-Z][A-Z0-9]*_[A-Z0-9_]*(!|[[:space:]]*\\?\\?[[:space:]]*\"\")?([[:space:]]*([,});]|\$))/\\1=env\\3/g"
+# S3 (P-912, founder 4 Dec "Allow those 3 lines"; FO-3s2, R1.43; P-918, founder 5 Dec "Yes, that line in that file only": FO-6v p2, R1.54): in exactly these files, exactly this literal on an added
+# line is replaced by "P912_ALLOWED" before the secrets scan, nothing broader. The rest of the line is still scanned, so a
+# real secret beside it refuses; the same literal at any other path, or any other secret-shaped text in these files,
+# refuses. Without python3 nothing is masked (fail closed: the lines refuse). Test: check-push-guard-fixtures.sh (S3 rows).
+#   path <TAB> literal
+S3_MASK='ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_fo3s2_google_adapter.ts	sample-client-secret-fo3s2-0123456789
+ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/oauth/oauth.ts	client.clientSecret.reveal()'
+# P-918's literal is built from parts, as in check-push-guard-fixtures.sh, so this file never carries a line the guard refuses.
+S3_WK="webhookSe""cret"
+S3_MASK="$S3_MASK
+ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/front-office/signing/choose.ts	$S3_WK: boldsign.$S3_WK"
+s3_mask() {
+  command -v python3 >/dev/null 2>&1 || { cat; return; }
+  python3 -I -c 'import sys
+rules={}
+for l in sys.argv[1].splitlines():
+    p,_,lit=l.partition("\t")
+    if p and lit: rules.setdefault(p,[]).append(lit)
+path=None
+for raw in sys.stdin.buffer:
+    line=raw.decode("utf-8","surrogateescape")
+    if line.startswith("diff --git "): path=None
+    elif line.startswith("+++ "):
+        p=line[4:].rstrip("\n"); path=p[2:] if p.startswith("b/") else None
+    elif line.startswith("+") and path in rules:
+        for lit in rules[path]: line=line.replace(lit,"P912_ALLOWED")
+    sys.stdout.buffer.write(line.encode("utf-8","surrogateescape"))' "$S3_MASK"
+}
 # Personal names (AGENTS.md rule 5: roles, not names). Edit this list when a name must be added.
 NAMES_RE='\b(Ranjan|Sanjay|Tanu|Vishrutha|Ayush|Vivek|Ishaan|Tanvi)\b'
 # L1 (B170a, accepted by Lead 16, 11 Nov): the XFA engine's four made-up test PDFs (no IRCC form: a "Sample Services
@@ -98,7 +131,7 @@ check_range() {
   # Added lines only: secrets and personal names.
   # Held in variables, not files, so a failed write can never read as "nothing found" (#1174 review m4).
   local hits
-  hits=$(git log -p --format='' $range 2>/dev/null | grep -nE '^\+' | grep -ivE '^\+\+\+' | LC_ALL=C sed -E "$CONST_SED" | grep -inE -e "$SECRET_RE" | head -5)
+  hits=$(git log -p --format='' $range 2>/dev/null | s3_mask | grep -nE '^\+' | grep -ivE '^\+\+\+' | LC_ALL=C sed -E -e "$CONST_SED" -e "$ENV_SED" | grep -inE -e "$SECRET_RE" | head -5)
   [ -n "$hits" ] && { printf '%s\n' "$hits" | while read -r m; do echo "GUARD: possible secret in $range: $m"; done; bad=1; }
   hits=$(git log -p --format='' $range -- . ":(exclude)$GUARD_REL" 2>/dev/null | grep -nE '^\+' | grep -inE -e "$NAMES_RE" | head -5)
   [ -n "$hits" ] && { printf '%s\n' "$hits" | while read -r m; do echo "GUARD: personal name in $range: $m"; done; bad=1; }

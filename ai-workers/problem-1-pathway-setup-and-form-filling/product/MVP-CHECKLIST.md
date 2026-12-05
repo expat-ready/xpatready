@@ -115,7 +115,7 @@ Module names follow P-575 and P-584: **Platform** (sign-in, firms, billing, mess
 | 57 | Card payment of invoiced fees into the firm's operating account | Client money | FO-7c; FO-7s2 | Shaped |
 | 58 | Trust or operating on every payment; per-client ledger; "to move" list | Client money | FO-7a, FO-7t; FO-7s3a, FO-7s3b, FO-7m | Shaped · qa R1.58 Partial (was Not built), 18 Nov, main 39c1203cd then 15c75cd52: FO-7a2 #1991 merged; Done when rewritten by the tech lead's ruling (P-694); parts missing FO-7ts parts 1-3, FO-7t, FO-7s3a, FO-7s3b, FO-7m (qa commits dd48695cd, #2117; 361a0f49f, #2131) |
 | 59 | Money arithmetic | Client money | FO-7a; FO-7b (tax rounded per line; qa #1950, Lead 66) | Shaped · qa R1.59 Partial (unchanged), 18 Nov, main 15c75cd52: FO-7b (tax rounded per line, QA-482) missing (qa commit 361a0f49f, #2131) |
-| 60 | Deposit invoice prepared on signature | Client money | FO-7b | Shaped |
+| 60 | Trust deposit request prepared on signature | Client money | FO-7b; R1.60 parts a1 #3681, a2 #4480, b #4559 (merged); FO-7s3n, FO-7s3r | Shaped · qa R1.60 Partial (was Not built), 2 Dec, main e298580f5: parts a1, a2, b merged, the API does the whole row; parts missing FO-7s3n (the bell's line), FO-7s3r (the client's trust request list with Send, Edit amount, Don't send) (qa PR #4615; P-829) |
 | 96 | Reversals, refunds, credit notes, payment plans, write-offs | Client money | FO-7b, FO-7p, FO-7r; FO-7v, FO-7s4 | Shaped |
 | 111 | Client statement and period exports for the accountant | Client money | FO-7r; FO-7s5 | Shaped |
 

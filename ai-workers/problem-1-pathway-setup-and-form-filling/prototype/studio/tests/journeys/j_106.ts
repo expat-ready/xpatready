@@ -72,8 +72,8 @@ try {
   ok("R1.106 W1 (missing: AS-1c, Express Entry's FSW gates and grids released): Express Entry (FSW) is listed as assessable",
     !!ee, { assessable: Array.isArray(list) ? list.map((r) => r.name) : list, expressEntryCombinations: eeCombination || "none" });
   const gridTables = sql(`select coalesce(string_agg(table_name, ','), '') from information_schema.tables where table_schema = 'public' and table_name in ('score_ruleset', 'score_factor', 'score_band', 'language_conversion')`);
-  const uncited = gridTables.includes("score_band") ? sql(`select (select count(*) from score_factor where coalesce(source_ref, '') = '') + (select count(*) from score_band where coalesce(source_ref, '') = '')`) : "no tables";
-  const grids = gridTables.includes("score_ruleset") ? sql(`select coalesce(string_agg(key || ':' || coalesce(source_ref, ''), ' | '), '') from score_ruleset`) : "";
+  const uncited = gridTables.includes("score_band") ? sql(`select (select count(*) from score_factor where source_ref is null or source_ref::text in ('null', '{}', '""')) + (select count(*) from score_band where source_ref is null or source_ref::text in ('null', '{}', '""'))`) : "no tables";
+  const grids = gridTables.includes("score_ruleset") ? sql(`select coalesce(string_agg(key || ':' || coalesce(source_ref::text, ''), ' | '), '') from score_ruleset`) : "";
   ok("R1.106 W1 (missing: AS-1g score grids as data, AS-1c the FSW and CRS grids): the FSW and CRS grids are stored with a source on every factor and band (IRCC page, quote, date; P-170)",
     gridTables.split(",").length === 4 && uncited === "0" && /fsw/i.test(grids) && /crs/i.test(grids) && /canada\.ca/.test(grids) && /\d{4}-\d{2}-\d{2}/.test(grids), { gridTables: gridTables || "none", uncited, grids: grids.slice(0, 300) || "none" });
 

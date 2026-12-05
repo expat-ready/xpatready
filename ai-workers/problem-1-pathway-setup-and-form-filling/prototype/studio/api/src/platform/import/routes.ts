@@ -2,13 +2,13 @@
 // reads; Owner and Admin by default, PF-3's catalogue); PF-4's guard does the rest. The firm is the session's.
 // The upload is the file itself (Content-Type text/csv), read here up to the Sample ceiling: the JSON parser of
 // /api/platform never sees it (input.ts parses application/json only), so its 256 KB limit stays as it is.
-import { Body, Controller, Get, Inject, Param, Post, Query, Req } from "@nestjs/common";
-import type { Request } from "express";
+import { Body, Controller, Get, Inject, Param, Post, Query, Req, Res } from "@nestjs/common";
+import type { Request, Response } from "express";
 import { PermissionKeys, problem, staffOf, type StaffContext } from "../identity/keys.ts";
 import { MAX_BYTES } from "./csv.ts";
 import { parseInput } from "../http/input.ts";
 import { z } from "zod";
-import { ImportService, RUN_KEY, UploadQuery, VIEW_KEY } from "./engine.ts";
+import { ImportService, RUN_KEY, UNDO_KEY, UploadQuery, VIEW_KEY } from "./engine.ts";
 
 const NoQuery = z.strictObject({});
 
@@ -46,6 +46,19 @@ export class ImportController {
   origin(@Req() r: R, @Param("kind") kind: string, @Param("id") id: string, @Query() q: unknown) { const s = staffOf(r); parseInput(NoQuery, q ?? {}); return this.svc.origin(s, kind, id); }   // PF-28: an unknown query key is 422 (break m3)
   @Get(":id") @PermissionKeys(VIEW_KEY)
   view(@Req() r: R, @Param("id") id: string) { return this.svc.view(staffOf(r), id); }
+  /** PF-10b part 2 (AG-18-21): the result report, a CSV download (formula-safe). */
+  @Get(":id/report") @PermissionKeys(VIEW_KEY)
+  async report(@Req() r: R, @Param("id") id: string, @Query() q: unknown, @Res({ passthrough: true }) res: Response) {
+    const s = staffOf(r); parseInput(NoQuery, q ?? {});
+    const out = await this.svc.report(s, id);
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="${out.filename}"`);
+    res.setHeader("Cache-Control", "no-store");
+    return out.csv;
+  }
+  /** PF-10b part 2 (AG-18-39): undo a finished import within its window (a job). */
+  @Post(":id/undo") @PermissionKeys(UNDO_KEY)
+  undo(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.svc.undo(staffOf(r), id, b); }
   @Get(":id/rows") @PermissionKeys(VIEW_KEY)
   rows(@Req() r: R, @Param("id") id: string, @Query() q: unknown) { return this.svc.rows(staffOf(r), id, q); }
   @Post(":id/dry-run") @PermissionKeys(RUN_KEY)

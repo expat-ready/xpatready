@@ -87,7 +87,12 @@ def asks(chunk, need_you):
             out.append(re.sub(r"\s+", " ", s)[:140])
     return out
 if mode == "text":
-    hits = [] if ONLY.search(text) or REFUSED.search(text) else asks(text, True)
+    # A467 (founder 29 Nov 14:1x IST: "you have to do yourself in the inbuilt browser ... why you are asking"): a quoted
+    # refusal exempts the message only when the built-in browser (or Chrome) was tried in the same turn; a refused shell or
+    # API call is the cue to do the step in the browser, never to hand it to the founder (P-752, P-763). BROWSER_TRIED=0 is
+    # set by the Stop hook part below from the transcript; --text mode keeps the old reading (unset = tried).
+    refused = REFUSED.search(text) and __import__("os").environ.get("BROWSER_TRIED", "1") == "1"
+    hits = [] if ONLY.search(text) or refused else asks(text, True)
 else:  # the lines of STATE that ask the founder for something
     hits = [h for l in text.splitlines() if re.search(r"for the founder|founder asks open|needs you|(^|[\s*(-])ask:", l, I) for h in asks(l, False)]
 for h in hits: print("ask: " + h)
@@ -113,6 +118,27 @@ if [ -z "$msg" ]; then
   [ -r "$tp" ] && msg=$(jq -rs '[.[] | select(.type == "assistant") | [.message.content[]? | select(.type == "text") | .text] | join("\n") | select(length > 0)] | last // empty' "$tp" 2>/dev/null)
 fi
 [ -n "$msg" ] || exit 0
-hits=$(printf '%s' "$msg" | judge text)
-[ -z "$hits" ] && exit 0
+# A467: was a browser tool used since the founder's (or the prompt's) last message? Read from the transcript; unknown = tried.
+bt=1; tp=${tp:-$(printf '%s' "$input" | jq -r '.transcript_path // empty' 2>/dev/null)}
+if [ -r "$tp" ]; then
+  bt=$(python3 -I - "$tp" 2>/dev/null <<'PYEOF' || echo 1
+import json, sys
+used = 0
+for ln in open(sys.argv[1], encoding="utf-8", errors="replace"):
+    try: e = json.loads(ln)
+    except ValueError: continue
+    c = (e.get("message") or {}).get("content")
+    if e.get("type") == "user" and (isinstance(c, str) or any(isinstance(b, dict) and b.get("type") == "text" for b in (c or []))):
+        used = 0   # a new turn starts at a typed (or prompted) user message, not at a tool result
+    elif e.get("type") == "assistant":
+        for b in c or []:
+            if isinstance(b, dict) and b.get("type") == "tool_use" and str(b.get("name", "")).startswith(("mcp__Claude_Browser__", "mcp__claude-in-chrome__")):
+                used = 1
+print(used)
+PYEOF
+)
+fi
+hits=$(printf '%s' "$msg" | BROWSER_TRIED="$bt" judge text)
+[ -n "$hits" ] || exit 0
+[ "$bt" = 0 ] && hits="$hits"$'\n'"(a quoted refusal counts only after the built-in browser was tried in this turn: A467, P-752)"
 jq -n --arg h "$hits" '{decision:"block",reason:("- Rule LR-176: the last message asks the founder or the Lead to do a step this session can do with its own tools (GitHub, claude.ai, the CLI, the built-in browser: open, label, comment on or re-run a PR, start a session, a setting it has rights for). Fix: do it yourself now (P-752; P-763, P-778 E-c; LR-176, founder A455), then say it is done. Only sign-in, password, 2FA or one-time code, payment, a new account or key (P-551), a permission widening (P-387), or a refused tool call quoted word for word go to them, named as the reason in the same message:\n" + $h + "\n")}'

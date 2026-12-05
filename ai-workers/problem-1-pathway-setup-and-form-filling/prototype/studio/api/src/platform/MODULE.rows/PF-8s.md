@@ -1,0 +1,2 @@
+Entry points: PF-8s part 1: `secret-box/stores.ts` `STORES` (every sealed (table, column); a new store adds one line and a sb1/fake1-only CHECK), `registryFindings`, `sealedStoreReport(db)` (counts by format, read-only, never a value; `blind` when row-level security hides rows), `sealedStoreVerdict`, `secretSources` (every secret setting the code reads, with its cloud source; `DIRECT_READS`), `environTripwire` (RUNBOOK-secrets.md §1's known limit); command `tools/sealed-store-report.ts` (`--sources` without a database).
+Tests: tests/check_pf8s_sealed_stores.ts

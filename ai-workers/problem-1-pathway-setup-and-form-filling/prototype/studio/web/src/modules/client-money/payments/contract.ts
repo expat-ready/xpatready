@@ -40,6 +40,10 @@ export const Recorded = z.object({
 });
 export type Recorded = z.infer<typeof Recorded>;
 
+/** FO-7s3a part 2 (AG-6-69): where the money arrived, in words; shown only while the trust answer is Yes. */
+export type Into = "OPERATING" | "TRUST";
+export const intoWord = (i: Into) => (i === "TRUST" ? "Trust account" : "Operating account");
+
 /** The keys: recording needs agent/payment:record (AG-6-19 §8); FO-7q reads payments with agent/invoice:show. */
 export const RECORD_KEY = "agent/payment:record";
 export const PAYMENTS_KEY = "agent/invoice:show";

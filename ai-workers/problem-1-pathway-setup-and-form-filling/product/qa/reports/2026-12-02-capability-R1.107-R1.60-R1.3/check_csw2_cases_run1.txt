@@ -1,0 +1,26 @@
+NOTICE:  database "xr_studio_csw2c_mig_10156" does not exist, skipping
+PASS  CS-W2 DW3.1 pass: after the migration every row of the four tables carries its case's firm (two of sample-firm, one of sample-solo, none empty) — ["case_team_member=2/1/0","pack_work_pin=2/1/0","case_participant=2/1/0","case_task=2/1/0"]
+PASS  CS-W2 DW3.1 fail: the firm is required at the database: emptying it is refused by each table's check (fill and guards set aside) — ["ERROR:  new row for relation \"case_team_member\" violates check constraint \"case_team_member_firm_id_present\"\nD","ERROR:  new row for relation \"pack_work_pin\" violates check constraint \"pack_work_pin_firm_id_present\"\nDETAIL:","ERROR:  new row for re
+PASS  CS-W2 DW3.1 pass: a replica-mode insert (the suites' restore-style seeds) is still filled with its case's firm (the fill fires ALWAYS) — "00000000-0000-4000-8000-000000000004"
+PASS  CS-W2 DW3.2 pass: an insert with no firm gets its case's firm, in each of the four tables — ["case_team_member=00000000-0000-4000-8000-000000000003","pack_work_pin=00000000-0000-4000-8000-000000000003","case_participant=00000000-0000-4000-8000-000000000003","case_task=00000000-0000-4000-8000-000000000003"]
+PASS  CS-W2 DW3.2 fail: an insert naming the other Sample firm is refused, in each of the four tables — ["ERROR:  case_firm_fill: a case_team_member row's firm must be its runtime_case row's firm\nCONTEXT:  ","ERROR:  case_firm_fill: a pack_work_pin row's firm must be its runtime_case row's firm\nCONTEXT:  PL/","ERROR:  case_firm_fill: a case_participant row's f
+PASS  CS-W2 DW3.2 fail: with app.firm_id set to firm B, a task on a firm A case is refused — "ERROR:  case_firm_fill: a case_task row's firm must be its runtime_case row's firm\nCONTEXT:  PL/pgSQL function case_firm"
+PASS  CS-W2 DW3.2 pass: with app.firm_id set to firm A, the same task goes in
+PASS  CS-W2 DW3.3 fail: through each of the seven composite keys, a firm A row cannot name a firm B parent (fill and guards set aside) — []
+PASS  CS-W2 DW3.3 pass: the same task with all its parents of its own firm goes in
+PASS  CS-W2 DW3.3 fail: a row's firm never changes, not even with its case moved to the other firm's case together (which the keys alone would let through), as xr_app and as owner (for the pin, the firm guard answers before the pin guard: review r1 n3) — ["ERROR:  case_cases_firm_fixed: a case_team_member row keeps its firm\nCONTEXT:  PL/pgSQL function cas","ERROR:  case_cases_firm_fixed: a case_participant row keeps its firm\nCONTEXT:  PL/pgSQL function cas","ERROR:  case_cases_firm_fixed: a case_task row kee
+PASS  CS-W2 DW3.3 pass: an update that keeps the firm still works (a team member ended, as team.ts does)
+PASS  CS-W2 DW3.3 fail: a case's firm cannot move while its team member names it (ON UPDATE RESTRICT on case_team_member's key) — "ERROR:  update or delete on table \"runtime_case\" violates RESTRICT setting of foreign key constraint \"case_team_member_case_id_firm_id_fkey\" on table \"case_team"
+PASS  CS-W2 DW3.4 pass: the migration adds exactly one function, case_cases_firm_fixed — ["case_cases_firm_fixed"]
+PASS  CS-W2 DW3.4 fail: it is not SECURITY DEFINER and pins its search_path with pg_temp last — "case_cases_firm_fixed:false:search_path=pg_catalog, public, pg_temp"
+PASS  CS-W2 DW3.4 pass: the fill and the guard are on each of the four tables and fire ALWAYS (A) — ["case_team_member:case_cases_firm_fill:A","pack_work_pin:case_cases_firm_fill:A","case_participant:case_cases_firm_fill:A","case_task:case_cases_firm_fill:A","case_team_member:case_cases_firm_fixed:A","pack_work_pin:case_cases_firm_fixed:A","case_participant:
+PASS  CS-W2 DW3.4 fail: the pin guard still refuses every other update of a pin (only the migration's fill from empty got past it) — "ERROR:  runtime_pin_frozen: a case's pin to its release never changes\nCONTEXT:  PL/pgSQL function ru"
+NOTICE:  database "xr_studio_csw2c_bad_10156" does not exist, skipping
+PASS  CS-W2 DW3.1 fail: a sample-firm task under sample-solo's stage stops the migration, naming the row and how to migrate again — "psql:/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/20261202030000_cases__csw2_cases_firm_id/migration.sql:99: ERROR:  CS-W2 cases stopped: case_task 00000000-0000-4000-8000-000000000091 (stage_id n
+PASS  CS-W2 DW3.1 pass: the stop is one transaction with the backfill: no row of the four tables was filled — "0,0,0,0"
+NOTICE:  database "xr_studio_csw2c_gone_10156" does not exist, skipping
+PASS  CS-W2 DW3.1 fail (break m1): a task whose filing and item are gone stops the migration, naming the row, not with a key's words — "psql:/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/20261202030000_cases__csw2_cases_firm_id/migration.sql:99: ERROR:  CS-W2 cases stopped: case_task 00000000-0000-4000-8000-000000000091 (no such fi
+PASS  CS-W2 W3 pass: a case opened through the API (unchanged): its team, its pin and its participants each carry the case's firm — ["case_team_member=2:0","pack_work_pin=1:0","case_participant=5:0"]
+PASS  CS-W2 W3 fail: no row of the four tables on the copy is of a firm other than its case's, or empty — ["case_team_member=0","pack_work_pin=0","case_participant=0","case_task=0"]
+
+21/21 passed

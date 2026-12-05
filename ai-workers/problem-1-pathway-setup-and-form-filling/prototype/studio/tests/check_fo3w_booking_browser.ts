@@ -1,6 +1,6 @@
 // FO-3w part 1 (brief lead-b-briefs/FO-3w.md + P-626 A1; concept screens/fo-3-booking r2 BR-1..BR-7, BR-11, §6): the
 // public booking pages in a real browser: J-P1..J-P5, J-P9, DW10 (axe, four widths, no outside host). Two servers:
-//   * the isolated copy (the real app: its build, its routes, the system clock) for a smoke booking (R1..R3);
+//   * the isolated copy (the real app: its build, its routes, the system clock) for a smoke booking (R1..R3), run last;
 //   * a server this test holds, on the copy's database: FO-3's real public controller and service, the same web build,
 //     and a clock the test sets (the journeys' dates, J-P2 and J-P5, are in the past or far ahead of today), the
 //     ArrivalPort fake (the running app's own adapter until FO-2's, runtime-ports.ts), which records the consent given,
@@ -103,18 +103,6 @@ const book = async (p: Page) => { await p.getByRole("button", { name: "Book this
 const run = Date.now().toString(36);
 
 try {
-  // ---------------------------------------------------------------------------------------- R: the real app (the copy)
-  {
-    const { p, ctx } = await visitor(TZ);
-    await p.goto(`http://localhost:${COPY}/book/maple`); await p.locator("[data-type-card]").first().waitFor({ timeout: 30_000 });
-    ok("FO-3w R1: the real app routes /book/maple (PF-1's seam) to the list, in its own frame with no Studio shell", (await p.locator("[data-type-card]").count()) === 2 && (await p.locator("header [data-firm-name]").innerText()) === "Maple Immigration" && (await p.getByText("Product Studio").count()) === 0);
-    await p.getByRole("link", { name: "Choose Free consultation" }).click(); await p.getByRole("heading", { name: "Choose a time" }).waitFor();
-    for (let i = 0; i < 3 && !(await p.locator("[data-day-times] li").count()); i++) { await p.getByRole("button", { name: "Next month" }).click(); await p.waitForTimeout(800); }
-    await p.locator("[data-day-times] li button").first().click(); await fill(p, { email: `real.${run}@example.org` }); await book(p);
-    ok("FO-3w R2: on the real app a visitor books the first free time and sees \"You are booked\"", (await p.locator('[data-public-state="booked"]').count()) === 1, await mainText(p));
-    ok("FO-3w R3: the address bar never carries the manage token", !p.url().includes("#") && !/[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}/.test(p.url()), p.url());
-    await ctx.close();
-  }
   // ------------------------------------------------------------------------------------------------------------- J-P1
   {
     await clock.to(at("2026-10-16 09:00"));
@@ -305,6 +293,22 @@ try {
       await small(v.p, "confirmation"); await shot(v.p, `booked-${width}`);
       await v.ctx.close();
     }
+  }
+  // ---------------------------------------------------------------------------------------- R: the real app (the copy)
+  // Last, after every journey on the held server: R2 books the copy's first free time by the system clock, on the same
+  // host and database, so run first it took a time the journeys assert (30 Nov 2026 12:30-15:30 Toronto: the 4-hour
+  // notice puts it on Monday 30 Nov 19:00 or 19:30, and its 10-minute gap after hides 19:30, which BR-3 asserts;
+  // 11:30-12:30 it took 16:00 or 16:30, hiding break M1's 16:30).
+  {
+    const { p, ctx } = await visitor(TZ);
+    await p.goto(`http://localhost:${COPY}/book/maple`); await p.locator("[data-type-card]").first().waitFor({ timeout: 30_000 });
+    ok("FO-3w R1: the real app routes /book/maple (PF-1's seam) to the list, in its own frame with no Studio shell", (await p.locator("[data-type-card]").count()) === 2 && (await p.locator("header [data-firm-name]").innerText()) === "Maple Immigration" && (await p.getByText("Product Studio").count()) === 0);
+    await p.getByRole("link", { name: "Choose Free consultation" }).click(); await p.getByRole("heading", { name: "Choose a time" }).waitFor();
+    for (let i = 0; i < 3 && !(await p.locator("[data-day-times] li").count()); i++) { await p.getByRole("button", { name: "Next month" }).click(); await p.waitForTimeout(800); }
+    await p.locator("[data-day-times] li button").first().click(); await fill(p, { email: `real.${run}@example.org` }); await book(p);
+    ok("FO-3w R2: on the real app a visitor books the first free time and sees \"You are booked\"", (await p.locator('[data-public-state="booked"]').count()) === 1, await mainText(p));
+    ok("FO-3w R3: the address bar never carries the manage token", !p.url().includes("#") && !/[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}/.test(p.url()), p.url());
+    await ctx.close();
   }
   ok("FO-3w DW10: the network log shows no call to any host but the app (no outside fonts, maps or trackers)", outside.length === 0, outside.slice(0, 5));
   ok("FO-3w: no page error in any step", errors.length === 0, errors.slice(0, 3));

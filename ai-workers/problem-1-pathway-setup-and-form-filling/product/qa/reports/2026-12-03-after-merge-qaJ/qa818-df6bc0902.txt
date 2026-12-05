@@ -1,0 +1,5 @@
+PASS  QA-818 setup: a Sample case with an open checklist line; the officer signed in
+PASS  QA-818 A: a case document whose file is still SCANNING is not served (409 Still being checked)
+PASS  QA-818 B: the scan quarantines the EICAR test file (plat_file QUARANTINED)
+PASS  QA-818 B: a case document whose file is QUARANTINED is not served (410 Removed: unsafe file)
+4/4 passed

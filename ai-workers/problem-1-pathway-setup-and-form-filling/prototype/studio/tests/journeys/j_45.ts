@@ -19,6 +19,10 @@
 //      the list then says "Your wording, version n+1" (AG-12-45, its publish half).
 //   W4 1440 px: the editor with a real lead's preview has no sideways scroll and no WCAG 2.2 A/AA violation (axe); no
 //      page error on any page walked.
+//   R  the front office's own templates (FO-5p, AG-12-89): the Owner chooses a real prospect from their own list and
+//      previews a retainer template with it: its values and the "Preview — not sent" mark, the fee gap listed, nothing
+//      stored; fail: the Case Officer has no such prospect and the preview answers 404. An unknown field is refused on
+//      save, named: a retainer template with {client.passport_number}, and a test email naming an address (`to`).
 //   W5 the walk ends at R1.46's first step (the next item in J3): the message is one plain text box ready to type in.
 // Re-runnable on one copy (each run reads the current version first; its lead names carry the run's id). Sample firms,
 // leads and wording only; US$0, no model call, live AI off, no live mail. Screenshots: product/screens/J-45/screenshots/.
@@ -32,7 +36,9 @@ import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Locator, type Page } from "playwright";
+import PizZip from "pizzip";
 import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed.ts";
+import { buildDocx } from "../../api/src/front-office/retainers/docx.ts";
 import { platformAuditWorkspaceId } from "../../api/src/platform/audit/audit-event.ts";
 import { FIELDS, kindOf } from "../../api/src/platform/messages/templates/registry.ts";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
@@ -212,6 +218,39 @@ try {
   ok(`J-45 W3 pass: with the unknown field removed, Publish says "Published: version ${v3 + 1}", the store holds only picker fields, and the list says "Your wording, version ${v3 + 1}" (AG-12-45, its publish half)`,
     pub.includes(`Published: version ${v3 + 1}`) && versions() === v3 + 1 && stored === withField && fieldsIn(stored).every((f) => keys.includes(f)) && whose1 === `Your wording, version ${v3 + 1}`,
     { pub, versions: [v3, versions()], whose1 });
+
+  // ---------------------------------------------------------------------------------------------- R retainer preview (FO-5p)
+  // The front office's own templates (AG-12-89): a retainer template previewed with a prospect the Owner chooses from the
+  // prospects they may open. By the API: the screen part has no approved concept yet (PR body).
+  const form = (name: string, lines: string[]) => { const f = new FormData(); f.append("name", name); f.append("file", new Blob([buildDocx(lines)]), "retainer.docx"); return f; };
+  const upload = async (t: string, f: FormData) => { const r = await fetch(`${BASE}/api/front-office/retainer-templates`, { method: "POST", headers: { authorization: `Bearer ${t}` }, body: f }); return { status: r.status, body: await r.json().catch(() => null) as any }; };   // eslint-disable-line @typescript-eslint/no-explicit-any -- answers read loosely, as above
+  const rLead = await api(TR, "POST", "/front-office/leads", { requestId: randomUUID(), givenNames: "Samira", familyName: `Okafor${run}`, email: `okafor.${run}@sample.invalid`, source: "Phone", confirmedNew: true });
+  const rLeadId = (rLead.body?.id ?? rLead.body?.lead?.id ?? "") as string;
+  if (rLeadId) sql(`update fo_lead set owner_staff_id = '${RID}' where id = '${rLeadId}'`);
+  const engaged = rLeadId ? await api(TR, "POST", `/front-office/leads/${rLeadId}/engage`) : { status: 0, body: null, text: "" };
+  const chosenList = await api(TR, "GET", "/front-office/prospects");
+  const PROSPECT = (engaged.body?.id ?? "") as string, chosen = !!PROSPECT && chosenList.text.includes(PROSPECT);
+  const rTpl = await upload(TR, form(`J-45 retainer ${run}`, ["Client: {client.name}", "Firm: {firm.name}", "{#fees}", "{label}: {amount}", "{/fees}"]));
+  const rCounts = () => sql(`select (select count(*) from fo_retainer where firm_id = '${A}') || ':' || (select count(*) from fo_retainer_version where firm_id = '${A}')`);
+  const r0 = rCounts();
+  const rPrev = await api(TR, "POST", `/front-office/retainer-templates/${rTpl.body?.id}/preview`, { prospectId: PROSPECT, fees: [{ label: "Deposit on signing", amountMinor: 150000, when: "ON_SIGNING" }] });
+  const rDoc = rPrev.body?.file ? new PizZip(Buffer.from(rPrev.body.file, "base64")) : null;
+  const rText = [...(rDoc?.file("word/document.xml")?.asText() ?? "").matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)].map((m) => m[1]).join("");   // the w:t text, read (never stripped: CodeQL)
+  const rMarked = !!rDoc && Object.keys(rDoc.files).some((f) => /^word\/header\d+\.xml$/.test(f) && (rDoc.file(f)?.asText() ?? "").includes(rPrev.body?.mark ?? "--"));
+  ok(`J-45 R1: the Owner chooses a real prospect from their own list (Samira Okafor${run}) and previews the retainer template with it: the .docx holds that prospect's name, the firm's name and the fee, marked "${rPrev.body?.mark ?? "?"}"; nothing stored (AG-12-89, FO-5p)`,
+    chosen && rTpl.status === 201 && rPrev.status === 200 && rPrev.body?.record?.id === PROSPECT && rText.includes(`Client: Samira Okafor${run}`) && rText.includes(`Firm: ${FIRM}`) && rText.includes("CAD 1,500.00") && rMarked && rPrev.body?.mark === "Preview — not sent" && rCounts() === r0,
+    { chosen, tpl: rTpl.status, prev: rPrev.status, rMarked, counts: [r0, rCounts()], text: rText.slice(0, 160) });
+  const rNoFee = await api(TR, "POST", `/front-office/retainer-templates/${rTpl.body?.id}/preview`, { prospectId: PROSPECT });
+  ok("J-45 R1: with no fee amount, the gaps beside the download list the fee as blocking Send",
+    rNoFee.status === 200 && (rNoFee.body?.gaps ?? []).some((g: { field: string; blocksSend: boolean }) => g.field === "fees" && g.blocksSend), rNoFee.body?.gaps);
+  const oT = await token(O);
+  const oList = await api(oT, "GET", "/front-office/prospects"), oPrevR = await api(oT, "POST", `/front-office/retainer-templates/${rTpl.body?.id}/preview`, { prospectId: PROSPECT });
+  ok("J-45 R1 fail: the Case Officer (own records only) has no such prospect to choose, and the preview answers 404 for its id, naming nothing of it",
+    !oList.text.includes(PROSPECT) && oPrevR.status === 404 && !oPrevR.text.includes(`Okafor${run}`), { list: oList.status, prev: oPrevR.status });
+  const rBad = await upload(TR, form(`J-45 bad ${run}`, ["Client: {client.name}", "Passport: {client.passport_number}"]));
+  const rUnknownBody = await api(TR, "POST", `/front-office/retainer-templates/${rTpl.body?.id}/preview/test-email`, { prospectId: PROSPECT, to: "client@sample.invalid" });
+  ok("J-45 R2: an unknown field is refused on save, named: a retainer template printing {client.passport_number} is refused (422, its name), and a test email naming an address is refused on that field (422 `to`)",
+    rBad.status === 422 && JSON.stringify(rBad.body).includes("{client.passport_number}") && rUnknownBody.status === 422 && JSON.stringify(rUnknownBody.body).includes("to"), { bad: [rBad.status, rBad.body?.detail], body: [rUnknownBody.status, rUnknownBody.body?.detail] });
 
   // ---------------------------------------------------------------------------------------------- W4 1440 px, axe
   await p.goto(`${BASE}${PATH}`);

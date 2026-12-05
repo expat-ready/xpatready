@@ -15,6 +15,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Input, Notice, Panel, Pill } from "@/components/ui/controls";
 import { useToast } from "@/lib/api";
 import { MessagesPanel } from "@/modules/platform/messages/messages-panel";
+import { TasksPanel } from "@/modules/platform/tasks/tasks-panel";
 import { can, KEY, Lead, Prospect, READ_ONLY_REASON, words } from "./contract";
 import { Loading } from "./loading";
 import { AssignPanel, OwnerHistory } from "./lead-owner";
@@ -22,7 +23,9 @@ import { useLock, useOwners, useReturnFocus } from "./prospect-actions";
 import { SalesFrame, useStaff } from "./sales-frame";
 import { staffApi, StaffApiError } from "./session";
 import { useTakeIt } from "./take-it";
+import { ExportLine, ExportMoreMenu, PersonExportScope } from "../person-export/export-menu";
 import { IdentityCheckPanel } from "../compliance/identity/identity-panel";
+import { CustomFieldsSection } from "../../platform/custom-fields/record-panel";
 import { PersonAgreements } from "../booking/calendar/agreement";
 import { arrivedLabel, sinceLabel } from "./time";
 import { useTabDirty } from "@/components/workspace";
@@ -142,12 +145,16 @@ function LeadBody({ id }: { id: string }) {
   const attribution = Object.entries(l.attribution ?? {}).filter(([k, v]) => k in ATTRIBUTION && typeof v === "string");
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-4">
-      <header className="flex flex-wrap items-center gap-2">
-        <h1 className="text-2xl font-semibold text-text [overflow-wrap:anywhere]">{name}</h1>
-        <Pill tone="info">{l.label}</Pill>
-        <Pill>{words(l.state)}</Pill>
-        <span className="text-sm text-text-muted">{l.number}</span>
-      </header>
+      <PersonExportScope personId={l.person.id} name={name} number={l.number} possibleMatch={l.possibleMatch?.personId ? l.possibleMatch.line : null}>{/* PF-26s (R1.34) */}
+        <header className="flex flex-wrap items-center gap-2">
+          <h1 className="text-2xl font-semibold text-text [overflow-wrap:anywhere]">{name}</h1>
+          <Pill tone="info">{l.label}</Pill>
+          <Pill>{words(l.state)}</Pill>
+          <span className="text-sm text-text-muted">{l.number}</span>
+          <ExportMoreMenu />
+        </header>
+        <ExportLine />
+      </PersonExportScope>
       {l.possibleMatch ? (
         <Notice tone="info" title={l.possibleMatch.line}>
           Someone with the same email or phone is already on file. Nothing is linked: this enquiry stays its own lead.
@@ -162,6 +169,7 @@ function LeadBody({ id }: { id: string }) {
               <Row label="Phone"><PhoneRow person={l.person} mayEdit={can(me, KEY.edit)} leadId={l.id} /></Row>
             </dl>
           </section>
+          <CustomFieldsSection records={[{ kind: "fo_person", id: l.person.id, title: "Person fields" }]} />   {/* PF-22s part 4 (R1.95) */}
           <IdentityCheckPanel personId={l.person.id} name={[l.person.givenNames, l.person.familyName].filter((x) => x && x.trim()).join(" ")} />
           <PersonAgreements personId={l.person.id} />{/* FO-3c part 2 (R1.104): the person's consultation agreements and signed copies */}
           <section aria-labelledby="fo-enquiry" className="rounded-xl border border-border bg-surface-raised p-4">
@@ -175,6 +183,7 @@ function LeadBody({ id }: { id: string }) {
           </section>
           {owners.oneUser ? null : <OwnerHistory lead={l} />}
           <MessagesPanel subject={{ kind: "LEAD", id: l.id }} />
+          <TasksPanel record={{ type: "fo_person", id: l.person.id, contextType: "LEAD", contextId: l.id }} />{/* PF-29f part p5 (BR-9) */}
         </div>
         <aside aria-label="Owner and actions" className="flex flex-col gap-3 rounded-xl border border-border bg-surface-raised p-4">
           {owners.oneUser ? null : <div>

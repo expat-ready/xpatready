@@ -160,8 +160,10 @@ try {
   const badCursor = await call(base, `/api/platform/audit?${R1}&cursor=not-a-cursor`, tR);
   ok("AUD-4 DW5 fail: a time-only cursor (the stand-in) would lose all 950 lines after page 1; a cursor this log did not give → 422 BAD_CURSOR", timeOnly === 0 && badCursor.status === 422 && badCursor.body.code === "BAD_CURSOR", [timeOnly, badCursor.status]);
 
-  // EXPLAIN on 100,000 lines of firm A (and 20,000 of B) over AUD-1a's (firm_id, at) index.
-  sql(`insert into audit_event (id, workspace_id, at, actor, action, entity, entity_key, summary, firm_id) select gen_random_uuid(), '${WS}', '2025-01-01'::timestamptz + (g || ' seconds')::interval * 300, 'system:aud4', 'check.bulk', 'platform_check', 'bulk-' || g, 'Bulk line ' || g, '${A}' from generate_series(1, 100000) g;
+  // EXPLAIN on 100,000 lines of firm A (and 20,000 of B) over AUD-1a's (firm_id, at) index. Written without blocking this
+  // process (AUD-1c: 120,000 lines sealed into their chains at one commit take seconds; a synchronous call held the
+  // in-process API past its keep-alive, and the next request met a closed socket, ECONNRESET).
+  await psqlAsync(`insert into audit_event (id, workspace_id, at, actor, action, entity, entity_key, summary, firm_id) select gen_random_uuid(), '${WS}', '2025-01-01'::timestamptz + (g || ' seconds')::interval * 300, 'system:aud4', 'check.bulk', 'platform_check', 'bulk-' || g, 'Bulk line ' || g, '${A}' from generate_series(1, 100000) g;
        insert into audit_event (id, workspace_id, at, actor, action, entity, entity_key, summary, firm_id) select gen_random_uuid(), '${WS}', '2025-01-01'::timestamptz + (g || ' seconds')::interval * 300, 'system:aud4', 'check.bulk', 'platform_check', 'bulk-' || g, 'Bulk line ' || g, '${B}' from generate_series(1, 20000) g; analyze audit_event;`);
   const plan = sql(`explain (analyze, costs off, timing off, summary off) select e.id from audit_event e where e.firm_id = '${A}' and e.at >= '2025-01-01' and e.at < '2026-01-01' order by e.at desc, e.id desc limit 51`);
   console.log(`EXPLAIN (100,000 lines of firm A):\n${plan.split("\n").map((l) => `    ${l}`).join("\n")}`);

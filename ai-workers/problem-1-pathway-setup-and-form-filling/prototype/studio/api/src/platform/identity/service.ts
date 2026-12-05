@@ -15,6 +15,7 @@ import { FIELD_ERROR_STATUS, parseInput, strict } from "../http/input.ts";
 import { z } from "zod";
 import { actorWord, auditInvitation, auditStaff } from "./audit.ts";
 import { batchRowsOf, flagOf, overSeatWords } from "./batch-invite.ts";
+import { publicLink } from "./session/links.ts";
 import { bodyNamed, licenceWarning } from "./licence-format.ts";
 import { readCatalogue } from "./catalogue.ts";
 import { CognitoIdentity } from "./cognito.ts";
@@ -28,6 +29,7 @@ import { requireStepUp } from "./session/step-up.ts";
 import { heldOf } from "../messages/send/mail.ts";
 import { HELD_DAILY_LIMIT } from "../../../../ports/messages.ts";
 import { logPort } from "../observability/log.ts";
+import { handOverOnDeactivate } from "../tasks/handover.ts";
 
 type Tx = Prisma.TransactionClient;
 export const IDENTITY_PORT = Symbol("IdentityPort");
@@ -219,6 +221,22 @@ export class PlatformIdentity implements OnModuleInit {
     return { token: this.port.issue(staff.id, { authTimeMs: authMs, secondStep: true }), tokenType: "Bearer", expiresIn: 3600, staffId: staff.id, firmKey: firm.key };
   }
 
+  /** PF-4bs part 2a: after the sign-in page's password and code (session/sign-in.ts), the local stand-in's session. The
+   *  sign-in is recorded as at the local door (older session ended, one audit line), read as the person's firm. */
+  async localSessionAfterCode(staffId: string) {
+    if (!(this.port instanceof LocalIdentity)) return problem(403, "Not available", "The local sign-in stand-in is off on this server (PLATFORM_IDENTITY is not local).", { code: "LOCAL_SIGN_IN_OFF" });
+    const firmId = UUID.test(staffId) ? (await this.db.$queryRaw<{ f: string | null }[]>`select platform_staff_firm(${staffId}::uuid, null::text)::text as f`)[0]?.f : null;
+    const firm = firmId ? await withFirm(firmId, () => this.db.platformFirm.findUnique({ where: { id: firmId }, select: { id: true, key: true, status: true } })) : null;
+    if (!firm) return unauthorized("That email and password don't match.", "SIGN_IN_REFUSED");
+    if (firm.status === "DELETED") return problem(401, "Account closed", FIRM_CLOSED, { code: "FIRM_CLOSED" });
+    if (firm.status === "SECURITY_LOCK") return problem(401, "Account locked", FIRM_LOCKED, { code: "FIRM_LOCKED" });   // PF-27: locked between the two steps
+    const authMs = await withFirm(firm.id, () => this.recordSignIn(firm.id, firm.key, staffId, "sign-in page, local stand-in", (last, revoked) => Math.max(this.clock.now(), (last ?? 0) + 1, (revoked ?? 0) + 1)));
+    if (authMs === "inactive") return unauthorized("This staff account is not active. Ask your firm's Owner or Admin.", "STAFF_NOT_ACTIVE");
+    if (authMs === "locked") return problem(401, "Account locked", FIRM_LOCKED, { code: "FIRM_LOCKED" });   // locked while the sign-in is recorded (PF-27 round 3 M1)
+    if (authMs === null) return unauthorized("That email and password don't match.", "SIGN_IN_REFUSED");
+    return { token: this.port.issue(staffId, { authTimeMs: authMs, secondStep: true }), tokenType: "Bearer", expiresIn: 3600 };
+  }
+
   async me(s: StaffContext) {
     const staff = await this.db.platformStaff.findFirst({ where: firmScope(s.firmId, { id: s.staffId }), include: { credential: { select: { id: true } } } });
     if (!staff) return notInFirm("staff member");
@@ -325,7 +343,7 @@ export class PlatformIdentity implements OnModuleInit {
     return out!;
   }
 
-  async deactivate(actor: StaffContext, id: string, body: { reason?: unknown }) {
+  async deactivate(actor: StaffContext, id: string, body: { reason?: unknown; tasks?: unknown }) {
     const reason = reasonOf(body.reason, true, "deactivation reason")!;
     let refuse = false;
     const out = await this.inFirm(actor, async (tx) => {
@@ -344,9 +362,11 @@ export class PlatformIdentity implements OnModuleInit {
       const last = (await tx.platformStaff.findFirst({ where: firmScope(actor.firmId, { id: t.id }), select: { lastSignInAt: true } }))?.lastSignInAt?.getTime() ?? 0;
       const now = new Date(Math.max(this.clock.now(), last));
       await tx.platformSessionRevocation.create({ data: { firmId: actor.firmId, staffId: t.id, revokedAt: now, reason: "deactivated" } });
+      // PF-29e: the request's `tasks` choice moves their open tasks in this transaction (a refusal rolls it all back).
+      const tasks = await handOverOnDeactivate(tx, { firmId: actor.firmId, actor: actorWord(actor.staffId), leaverId: t.id }, body.tasks);
       await auditStaff(tx, { firmId: actor.firmId, firmKey: actor.firmKey, actor: actorWord(actor.staffId), action: "platform.staff.deactivated", entityKey: t.id, summary: "a staff member was deactivated; their sessions ended at once", detail: { staffId: t.id, from: t.status, reason }, before: { status: t.status, deactivationReason: t.deactivationReason }, after: { status: "DEACTIVATED", deactivationReason: reason } });
       await tx.moduleEvent.create({ data: { firmId: actor.firmId, type: EVENT.STAFF_DEACTIVATED, subjectId: t.id, payload: StaffEventPayload.parse({ staffId: t.id }) } });   // last (m8)
-      return { staffId: t.id, status: "DEACTIVATED" as const };
+      return { staffId: t.id, status: "DEACTIVATED" as const, tasksMoved: tasks?.moved ?? 0 };
     });
     if (refuse) return this.refuseOnlyOwner(actor, id.toLowerCase(), "deactivating");
     return out!;
@@ -406,13 +426,14 @@ export class PlatformIdentity implements OnModuleInit {
   /** PF-4b: the invitation email, after the commit (a rolled-back invite sends nothing). The plain token is never in a
    *  table or a log line; it is in the email's link, which since PF-19r is the rendered message MessagePort keeps under
    *  msg/<firm>/outbox/ until it is sent (unsealed: question to the tech lead on the PF-19r PR). A failed send leaves the
-   *  invitation pending (resend sends a new link). `emailHeld`: the firm's daily cap holds it until the next day. */
+   *  invitation pending (resend sends a new link). `emailHeld`: the firm's daily cap holds it until the next day.
+   *  PF-4bs part 4: the link is absolute (session/links.ts); in production with no public address nothing is sent. */
   private async emailInvitation(actor: StaffContext, to: string, token: string, name: string | null = null): Promise<{ emailed: boolean; emailHeld?: typeof HELD_DAILY_LIMIT }> {
     if (!this.mail) return { emailed: false };
     try {
       const firm = await this.db.platformFirm.findUnique({ where: { id: actor.firmId }, select: { operatingName: true } });
       const sent = await this.mail.send({ firmId: actor.firmId, to, replyTo: SYSTEM_REPLY_TO, class: "TRANSACTIONAL", templateKey: "identity.invitation", subject: `You are invited to join ${firm?.operatingName ?? "your firm"}`.replace(/[\r\n]+/g, " ").slice(0, 200),
-        text: `${name ? `Hello ${name},\n\n` : ""}You are invited to join ${firm?.operatingName ?? "a firm"} on Expat Ready.\nOpen your invitation: /invitation#t=${token}\nIt works for 72 hours. If you did not expect this, ignore this email.` });
+        text: `${name ? `Hello ${name},\n\n` : ""}You are invited to join ${firm?.operatingName ?? "a firm"} on Expat Ready.\nOpen your invitation: ${publicLink(`/invitation#t=${token}`)}\nIt works for 72 hours. If you did not expect this, ignore this email.` });
       return heldOf(sent) ? { emailed: true, emailHeld: HELD_DAILY_LIMIT } : { emailed: true };
     } catch { return { emailed: false }; }
   }

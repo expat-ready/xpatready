@@ -1,0 +1,14 @@
+PASS  J-98 setup: the Sample firm, its Owner signed in, and a new lead (Lena, who writes for her employer) added through FO-1's route — [201,"{\"id\":\"b8151971-0ecc-4d5e-a4ca-faf78989c88f\",\"number\":\"L-00001\",\"label\":\"Lead\",\"state\":\"OPEN\",\"door\":\"MANUAL\",\"source\":\"Phone call\",\"sourceDetail\":null,\"interestedIn\":null,\"ownerStaffId\":\"c64864fa-705"]
+FAIL  J-98 W1 pass (screen; needs FO-4c, the Corporate screens (no BACKLOG row, QA-604)): on Lena's lead page the Owner engages it as Corporate, naming the company; a CORPORATE prospect of Pine Bakery mx334kz814e7 Ltd is made and its page opens — {"button":0}
+  note: stand-in: the corporate prospect made through FO-2b's route (POST /leads/:id/engage/corporate answered 201)
+PASS  J-98 W1 pass (FO-2b on main, underneath): the prospect is CORPORATE, its subject is the company, and Lena is its primary contact
+FAIL  J-98 W2 pass (screen; needs FO-4c, the Corporate screens (no BACKLOG row, QA-604)): the corporate prospect's page names Pine Bakery mx334kz814e7 Ltd and its contact Lena and offers Add contact (all three needed), and the Owner adds a second contact (Omar, HR) there — {"onPage":false,"added":false,"page":"Back Sales › Pipeline › Prospect Pine Bakery mx334kz814e7 Ltd Prospect Engaged P-00001 Prospect From lead L-00001 Value Not set Set value Engaged Nov 30, 2026, 9:48 a.m. Owner Representative (Sample) Convert to client Mark
+  note: stand-in: the second contact added through FO-2b's route (POST /companies/:id/contacts answered 201)
+PASS  J-98 W2 pass (FO-2b on main, underneath): the company's contacts read lists Omar with his role, HR — [200,"{\"company\":{\"id\":\"39c72b03-8140-41f2-9298-33d842332baa\",\"name\":\"Pine Bakery mx334kz814e7 Ltd\"},\"contacts\":[{\"id\":\"f98a3867-3853-48d1-b09b-52726a72bff5\",\"personId\":\"6a46369b-a9e0-43d7-87e7-0bf51948fa22\",\"name\":\"Lenamx334kz814e7 Samp
+FAIL  J-98 W3 pass (screen; needs FO-4c, the Corporate screens (no BACKLOG row, QA-604)): the pipeline's Corporate board lists Pine Bakery mx334kz814e7 Ltd — "Sales › Pipeline Pipeline Prospects you are working, by stage. Lost prospects are in the List, under Stage: Lost. Board List Source: all No prospects yet. Engage a lead to start one."
+PASS  J-98 W3 pass (FO-2b on main, underneath): the Corporate board read lists the company's prospect — 200
+  note: stand-in: a cleared conflict check recorded through FO-13's route (POST /conflict-checks answered 201)
+PASS  J-98 W4 pass (screen; FO-2's Convert on the prospect page, on main): the Owner converts Pine Bakery mx334kz814e7 Ltd to a client on its page (a yes/no); underneath it is Won, CONVERTED — {"button":0}
+PASS  J-98 W5 pass (gate A's next step, FO-8 on main): the won company becomes a COMPANY client of the case side, linked to the company, with Lena as its contact by id — {"won":true,"k":"COMPANY:39c72b03-8140-41f2-9298-33d842332baa:6a46369b-a9e0-43d7-87e7-0bf51948fa22"}
+
+6/9 passed

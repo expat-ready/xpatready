@@ -4,8 +4,11 @@
 // Part 4c: the firm signer's link (on the state read's controller), and on a lane copy only (PLATFORM_ENVIRONMENT=local) the
 // stand-in signing page with the fake's links pointing at it; anywhere else the page is not registered, and a start that
 // registers it fails (`assertStandInPageAllowed`, Lead 29 on #3490).
+// FO-6v part 2 (R1.54, QA-851): the adapter comes from the chooser (front-office/signing/choose.ts): BoldSign when its API
+// key and webhook secret are both set (any environment; the stand-in page is then not registered), else the fake as before.
 import type { Feature } from "../features.ts";
 import { Db } from "../core.ts";
+import { CardPay } from "../client-money/card/pay.ts";
 import type { MailPort } from "../../../ports/mail.ts";
 import { LocalFiles } from "../front-office/files.ts";
 import "../front-office/signing/email-code.ts";   // part 4a: registers the firm's email-code setting (P-564) at start
@@ -18,7 +21,7 @@ import type { NotificationPort } from "../../../ports/notifications.ts";
 import { NOTIFICATION_PORT as NOTIFY_PORT } from "../platform/notifications/store.ts";   // aliased: the push guard reads "token: <16+ characters>" as a possible secret
 import { SigningHooksController } from "../front-office/signing/hooks.ts";
 import { signingPublicBase } from "../front-office/signing/link-mail.ts";
-import { fakeSigning } from "../front-office/signing/port.ts";
+import { chooseSigning, signingChoiceOf, type BoldSignSettings } from "../front-office/signing/choose.ts";
 import { SigningController } from "../front-office/signing/routes.ts";
 import { Signing } from "../front-office/signing/service.ts";
 import { ConfigRefused, platformConfig } from "../platform/config/settings.ts";
@@ -26,20 +29,24 @@ import { PlatformClock } from "../platform/identity/port.ts";
 import { MESSAGES_MAIL } from "./platform-messages.ts";
 
 /** The feature for one environment (plan challenge m6: testable without a start). */
-export function signingFeatureFor(env: string | undefined) {
-  const local = env === "local";
+export function signingFeatureFor(env: string | undefined, boldsign: BoldSignSettings | null = null) {
+  const choice = signingChoiceOf(env, boldsign);
+  if (choice.note) console.warn(choice.note);   // setting names only, never a value
   const feature = {
-    controllers: [SigningController, SigningHooksController, SigningDoorController, ...(local ? [FakeSigningPageController] : [])],   // 4b: the public door; 4c: the stand-in page (local only)
+    controllers: [SigningController, SigningHooksController, SigningDoorController, ...(choice.adapter === "fake-page" ? [FakeSigningPageController] : [])],   // 4b: the public door; 4c: the stand-in page (local, on the fake only)
     providers: [{ provide: Signing, useFactory: (db: Db, files: LocalFiles, clock: PlatformClock, mail: MailPort, notifications?: NotificationPort) => {
       useSigningMail(mail);
       useSigningNotifications(notifications ?? null);   // FO-5d: a retainer's decline tells the prospect's owner (none bound: nobody)
       const now = () => new Date(clock.now());
-      // Part 4c: on a lane copy the fake's embedded links open the copy's own stand-in page (else signing.fake.invalid).
-      if (local) useSigningPort(fakeSigning({ now, linkBase: signingPublicBase }));
+      // Part 4c: on a lane copy the fake's embedded links open the copy's own stand-in page (else signing.fake.invalid);
+      // FO-6v part 2: BoldSign when both its secrets are set. Null keeps the process's default fake.
+      const port = chooseSigning(choice, boldsign, { now, linkBase: signingPublicBase });
+      if (port) useSigningPort(port);
       return new Signing(db, files, { now });
     }, inject: [Db, LocalFiles, PlatformClock, MESSAGES_MAIL, { token: NOTIFY_PORT, optional: true }] },
     RetainerNotificationLabels,   // FO-5d: names `retainer` items in a person's notification list
-    { provide: SigningDoor, useFactory: (db: Db, clock: PlatformClock) => new SigningDoor(db, { now: () => new Date(clock.now()) }), inject: [Db, PlatformClock] }],
+    // FO-6j: a signed link's pay step is client money's (CardPay, the client-money-card feature's provider; none bound: no pay step).
+    { provide: SigningDoor, useFactory: (db: Db, clock: PlatformClock, pay?: CardPay) => new SigningDoor(db, { now: () => new Date(clock.now()), pay: pay ?? undefined }), inject: [Db, PlatformClock, { token: CardPay, optional: true }] }],
   } satisfies Feature;
   assertStandInPageAllowed(feature.controllers, env);
   return feature;
@@ -53,4 +60,10 @@ function loadedEnvironment(): string | undefined {
   catch (e) { if (e instanceof ConfigRefused && e.environment === "unset") return undefined; throw e; }
 }
 
-export default signingFeatureFor(loadedEnvironment());
+/** FO-6v part 2: the loader's BoldSign settings (null when the configuration is not loaded: an app of this feature alone). */
+function loadedBoldSign(): BoldSignSettings | null {
+  try { return platformConfig().boldsign; }
+  catch (e) { if (e instanceof ConfigRefused && e.environment === "unset") return null; throw e; }
+}
+
+export default signingFeatureFor(loadedEnvironment(), loadedBoldSign());

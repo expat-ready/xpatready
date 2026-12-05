@@ -53,8 +53,13 @@ model CaseDocument {
   mediaType       String    @map("media_type")
   sizeBytes       Int       @map("size_bytes")
   sha256          String    @db.VarChar(64)
-  /// Relative to the working files of the workspace (var/workspaces/<ws>/).
-  path            String
+  /// Relative to the working files of the workspace (var/workspaces/<ws>/): rows stored before CS-D1 part 1 only, read
+  /// until tools/csd1-move-documents.ts has moved their file (storage_key set); a later migration drops it.
+  path            String?
+  /// CS-D1 part 1 (AG-9-16, AG-9-17): the platform firm of the document's case (backfilled from case_participant), and
+  /// its FilesPort key under that firm (FileKey's shape, a CHECK); a row has a key or a path (a CHECK).
+  firmId          String    @map("firm_id") @db.Uuid
+  storageKey      String?   @map("storage_key")
   current         Boolean   @default(true)
   uploadedBy      String    @map("uploaded_by")
   uploadedAt      DateTime  @default(now()) @map("uploaded_at") @db.Timestamptz
@@ -76,6 +81,7 @@ model CaseDocument {
   review  DocumentReview? // C6.5: its one read
 
   @@index([subjectId, documentType])
+  @@index([firmId])
   @@map("case_document")
 }
 

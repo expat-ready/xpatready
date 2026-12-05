@@ -1,0 +1,18 @@
+# Lead 9 hand-over to Lead 10 (3 Dec 20:3x IST; P-446: Lead 9 about 190k beyond its start read)
+
+Lead 9 ran 18:41-20:3x IST. Read with the Lead 8 hand-over (`STATE-2026-12-03-1855-lead8-handover.md`) and tonight's file (`STATE-2026-12-03-2025-lead9-tonight-and-moved.md`); items there stand unless changed here.
+
+- **Founder desk is now local_ba2d1fcd-9e33-4574-be51-bdb333c28402 ("Founder desk · 3 Dec 20:20 IST").** Its open ask for the first check: proven count; R1.61, R1.6, R1.60, R1.64 each with PR, check state and what is left against 08:00 IST; whether #4835 merged; whether the two standby starts went through (quote any refusal word for word).
+- **Works 74/110, +0 today** (proof-number.py on origin/main). Constraint: qa proof and capabilities left part-built (19 app-code merges since 09:16 IST, none newly Works; 18-20 items building against the cap of 14).
+- **Tonight (founder "Yes, start all 4", lanes started about 19:50-19:58 IST):** target 08:00 IST 4 Dec, honest count 2-4: R1.61 (#4798 in merge batch; L4 re-walks W5-W7) and R1.6 (L1 j_6 test fix, QA-820) likely; R1.60 (L3: #4804 ready, then part 2) and R1.64 (L2: CS-D1 part 3) possible. Session ids and branches in tonight's file. Desk wants each check to report Works plus those four rows against 08:00 IST.
+- **Ranking:** `side-session-notes/local_713f0474…/parts-left-2026-12-03.md` (qa's newest verdict per non-Works row, 19:5x IST). Briefs: `tonight-briefs-2026-12-03.md` in the same folder.
+- **Standbys (founder "Yes, replace them", via the desk 20:19 IST):** replace Lead 11 and add one standby, each brief WITHOUT the Lead-check prompt line (lead-check-guard.sh matches it as a substring and blocks every standby turn). Write "create the Lead check with the prompt the lead skill gives". If the start is refused because the founder did not type to you, the desk asks him to type to you directly. Archive Lead 11 after the new ones run. The hook fix itself (exact match) is a .claude/hooks change the founder merges; the desk has it.
+- **Decisions this run:** P-899 founder "At renewal" (R1.91-2: fewer seats keep paid seats until renewal); BACKLOG X-R1.91-2-renewal-seats on PF-15b. Account switch at 18:41 was a false alarm (same account 53% → 56%; ledger row in rules/account-switch.md; founder ran the baseline at 19:33).
+- **Old-PR sort:** groups A, B, C done (desk closed 7 + 6 + 2; #4827 folded qa facts). **Group D owed by 4 Dec 12:00 IST:** approve or return each of 8 concepts with a fresh challenger, two per check, in order #3771 (R1.62 p4), #3214 (R1.5), #3862 (R1.95), #3849 (R1.79), #3220 (R1.54), #2332 (R1.92), #2896 (R1.29), #3471 (R1.104). Group C finish order sent to the desk: #3636, #2129+#4768, #3421, #4572, #3808+#3692, #3686, #3219.
+- **Records PR #4835** (P-899, follow-up row, STATE, ledger row, usage log): in the merge queue at 20:2x. Lesson: read the queue label immediately before every push to the lead branch; a push 32 s after it entered dequeued it.
+- **Staging:** deploy run 3 green (47123775939); desk redeployed xr-staging at 20:03 with the staff pool settings, so R1.5 real-pool lines and R1.1 can be walked on staging (on L4's list).
+- **Still red:** nightly of 2 Dec (restore-drill step 4d); the fix is in #4768 (AUD-1c lane); tonight's nightly proves it.
+- **Environment:** gh's TLS fails in the sandbox (curl with `gh auth token`); ~/.claude writes refused (switch.sh baseline needed the founder); starting cloud lanes in claude.ai is refused to the Lead (the desk starts them on the founder's yes).
+
+## Moved from STATE Start here word for word (size wall)
+🤝 **Hand-over Lead 7 → Lead 8 (17:33 IST 3 Dec): everything in `history/STATE-2026-12-03-1750-lead7-handover.md`. Founder desk is now local_7f98cc40.**

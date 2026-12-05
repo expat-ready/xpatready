@@ -14,7 +14,8 @@
 # start and stop it in the same command: `zsh isolated.sh n p start && trap 'zsh isolated.sh n p stop' EXIT && <tests>`.
 # Test: product/tools/check-isolated-ttl.sh.
 set -e
-STUDIO="${0:A:h:h}"; ROOT="${STUDIO:h:h:h:h}"
+SELF="${0:A}"   # resolved before any cd (a relative call breaks once the script is in studio/; review I1 on #4580)
+STUDIO="${SELF:h:h}"; ROOT="${STUDIO:h:h:h:h}"
 NAME="$1"; PORT="$2"; ACTION="$3"; shift 3 || true
 TTL="${ISOLATED_TTL:-60}"; rest=()
 while (( $# )); do case "$1" in --ttl) TTL="${2:-}"; shift 2 || shift;; --ttl=*) TTL="${1#--ttl=}"; shift;; *) rest+=("$1"); shift;; esac; done
@@ -99,7 +100,16 @@ nohup zsh -c 'trap '"'"'kill $s 2>/dev/null; exit 0'"'"' TERM; sleep $1 & s=$!; 
   if [[ "$rec" == *"server pid $2 port $3 "* ]] || { [[ -z "$rec" ]] && ps -p $2 -o command= 2>/dev/null | grep -q "api/src/main\.ts"; }; then
     rm -f "$7"; echo "$(date) ttl reached: stopping $4 on $3"; zsh "$5" "$4" "$3" stop
   else echo "$(date) ttl reached: $4 on $3 is no longer the copy this timer was set for; nothing stopped"; fi' \
-  isolated-ttl $(( TTL * ${ISOLATED_TTL_UNIT:-60} )) "$SPID" "$PORT" "$NAME" "${0:A}" "$DB" "$TTLPID" >> "$STUDIO/var/isolated-logs/$NAME-ttl.log" 2>&1 &
+  isolated-ttl $(( TTL * ${ISOLATED_TTL_UNIT:-60} )) "$SPID" "$PORT" "$NAME" "$SELF" "$DB" "$TTLPID" >> "$STUDIO/var/isolated-logs/$NAME-ttl.log" 2>&1 &
 echo $! > "$TTLPID"
-for i in {1..60}; do curl -s -o /dev/null "localhost:$PORT/api/session" && { echo "isolated $NAME on http://localhost:$PORT ($DB), stops itself in $TTL min"; exit 0; }; sleep 0.5; done
-echo "did not start"; tail -20 "$VARDIR/api.log"; exit 1
+up=""; for i in {1..60}; do curl -s -o /dev/null "localhost:$PORT/api/session" && { up=1; break; }; sleep 0.5; done
+[[ -n "$up" ]] || { echo "did not start"; tail -20 "$VARDIR/api.log"; exit 1; }
+# QA-814: FO-1a's seed for the Sample firms (and any firm made since without one), as the demo reset should: the server's
+# Sample seed above makes the firms but not their front office. Idempotent; skipped with PLATFORM_SAMPLE_SEED=off.
+# The server's own value: the exported one (default on), and a KEY=VALUE argument wins over it, the last one counting.
+sample="${PLATFORM_SAMPLE_SEED:-on}"; for a in "$@"; do [[ "$a" == PLATFORM_SAMPLE_SEED=* ]] && sample="${a#PLATFORM_SAMPLE_SEED=}"; done
+# A studio without the seed command (product/tools/check-isolated-ttl.sh's stand-in studio) has nothing to seed.
+if [[ "$sample" != "off" && -f api/src/front-office/firm-seed.ts ]]; then
+  seeded=$(DATABASE_URL="$URL" ./node_modules/.bin/tsx --tsconfig api/tsconfig.json api/src/front-office/firm-seed.ts 2>&1) || { echo "refused: FO-1a's seed failed on $NAME, so the copy is stopped: ${seeded[1,600]}"; zsh "$SELF" "$NAME" "$PORT" stop || true; exit 1; }
+fi
+echo "isolated $NAME on http://localhost:$PORT ($DB), stops itself in $TTL min"; exit 0

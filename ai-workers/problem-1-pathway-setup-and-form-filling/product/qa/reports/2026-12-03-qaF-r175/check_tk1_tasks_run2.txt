@@ -1,0 +1,46 @@
+NOTICE:  database "xr_studio_tk1_4116" does not exist, skipping
+{"time":"2026-12-03T09:19:21.338Z","level":"info","event":"platform_bypass","use":"direct-process","method":"none"}
+PASS  TK1 pass: a firm task with a title inserts (the owner, below the walls)
+PASS  TK1 fail: CANCELLED without a reason is refused by the check (23514); a reason without CANCELLED too
+PASS  TK1 fail: an assignee of another firm is refused (23503, the same-firm trigger)
+PASS  TK1 fail: a 201-character title, a blank title, a due time without its zone, a host id on a firm task, no host id on a person task and a context without its id are each refused (23514); a zone PostgreSQL does not know is refused too (22023)
+PASS  TK1 pass and fail: one source_key per firm (a second in firm A is 23505; the same key in firm B inserts)
+PASS  TK1 fail: a task never moves firm or host, keeps its version counter, and is never deleted by the app's role
+PASS  TK1 pass: a change that moves version on by one is kept, and updated_at moves
+PASS  TK1: PF-12's wall is forced on plat_task
+PASS  TK2 pass: a Case Officer adds a task on a lead they can see, given to themself, due 17:30 in the record's zone (Vancouver), one audit line
+PASS  TK2 fail: Read-only (no agent/task:create) → 403; a record the maker cannot see → 404; a 201-character title → 422 naming the field with the screen's words
+PASS  TK2 fail (BR-19, AG-13-2): a Case Officer cannot give a new task to someone else (403); a suspended, a deactivated or another firm's person is refused (422) and nothing is written
+PASS  TK2 pass and fail: a date alone is due at the end of that day in the zone named (23:59 Toronto); 30 February is refused (422)
+PASS  TK2: the due instant is DST-safe (1 Nov 2026, 01:30 Toronto is the first, daylight one; 09:00 the next day is standard time)
+PASS  TK3 pass: a colleague with view.all who can see the lead reads the task with its details; TK3 fail: firm B's person gets 404, a malformed id 404
+PASS  TK3 pass (BR-3): its assignee still reads it as Restricted, with no name, page, type or context; TK3 fail: anyone else gets 404
+PASS  TK3 fail (BR-3): the assignee of a Restricted task cannot change it (403)
+PASS  TK4 pass: an edit naming the current version is kept (version 2, due cleared); TK4 fail: a second edit naming version 1 is 409 'This task changed' and nothing moves
+PASS  TK4 fail (BR-8): Read-only (view.all, no edit) reads it but cannot edit (403); an unknown field is 422; a malformed id is 404 before the body is read (PF-28) on edit, assign, complete, reopen and cancel
+PASS  TK5 pass: a task added with no assignee is Unassigned
+PASS  TK5 fail (BR-8): a Case Officer (no agent/task:assign) cannot Assign… (403); Read-only and Billing (no edit) cannot Take it (403)
+PASS  TK5 pass (BR-5): two Take its at once: one wins (the task is theirs, version 2); TK5 fail: the other is 409 naming the winner, and nothing else changed
+PASS  TK5 pass: the Owner reassigns to the Case Officer, then back to Unassigned; TK5 fail: reassigning to a suspended person is 422
+PASS  TK6 pass: its assignee marks it Done (who and when kept); TK6 fail: Read-only cannot (403), and a second Done is 409
+PASS  TK6 pass: reopened, it is OPEN with no completion left
+PASS  TK6 pass: cancelled with a reason; TK6 fail: a blank reason is 422 'Give a reason for cancelling'
+PASS  TK6: every change wrote one audit line, in order
+PASS  TK7 fail: firm B's Owner cannot take firm A's task (404), and firm B has only its own row
+PASS  TK7 pass: firm B's Owner adds a firm task; it is firm B's
+PASS  TK8 fail: a second host for one type is refused at start-up
+PASS  TK8 fail: a host that throws sees nothing (404, never a 500)
+PASS  TK9 pass (break M1): details of 4,500 characters are kept whole (201); the audit line counts them and holds a cut copy
+PASS  TK9 pass (break M2, review M3): reopening a task whose assignee was deactivated makes it Unassigned, and Take it then works; TK9 fail: it never stays with the deactivated person
+PASS  TK9 pass (review M1, M2): a Restricted task names no host type; its assignee may still mark it Done
+PASS  TK9 fail (review M2): Billing (view.all, no edit) cannot cancel or reopen (403); a closed task cannot be assigned (409); TK9 pass: the Owner (edit, not the assignee) marks it Done
+PASS  TK9 pass (review M2): a Case Officer (view.all with edit, no assign) takes an Unassigned task alone
+PASS  TK9 (break m5): Take it's audit line has no assignee before and the taker after
+PASS  TK9 fail (break m6): Read-only with a stale version is 403, not 409; TK9 pass (break m7): an edit of nothing and a reassign to the same person change nothing (version stays 2)
+PASS  TK9 fail (break m8): a person whose roles give no task key cannot be made assignee (422)
+PASS  TK9 fail (break m1, m2): a retired zone is 422; TK9 pass: 'america/toronto' is stored as America/Toronto, and a host's unknown zone falls back to the person's (201, never a 500)
+PASS  TK9 pass (review r2 M2): IANA's own names the firm setting accepts (Asia/Kolkata, Europe/Kyiv) are kept as named, 17:30 Kolkata is 12:00Z
+PASS  TK9 pass (break m3): a Persian title with ZWNJ is kept; TK9 fail: a line separator and a title of fillers only are 422; a firm task with a context is 422 (break m4)
+PASS  TK9 pass (review r2 M3): with view.own only, my own task reads (200); TK9 fail: a colleague's task on a record I can see is 404
+
+42 passed, 0 failed

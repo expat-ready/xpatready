@@ -52,7 +52,9 @@ const MARKERS: Array<[string, RegExp]> = [
   ["socket.io", /socket\.io|engine\.io/],
   ["esbuild", /esbuild/],
   ["chokidar", /chokidar/],
-  ["@babel", /@babel\/|babel-plugin|babelHelpers/],
+  // Lead 9 on #4455 (1 Dec): compiled libraries keep Babel's own annotation, the literal "@babel/helpers - typeof"
+  // (tus-js-client 4.3.1's lib.esm, gate entry 23); exactly that literal is not a marker. Every other @babel/ text is.
+  ["@babel", /(?<!")@babel\/|"@babel\/(?!helpers - typeof")|babel-plugin|babelHelpers/],
 ];
 const scan = (text: string) => MARKERS.filter(([, re]) => re.test(text)).map(([n]) => n);
 const cliSources = (sources: string[]) => sources.filter((s) => CLI_MODULE.test(s.replace(/\\/g, "/")));
@@ -62,6 +64,10 @@ ok("the source-map test names each CLI module in planted map sources (it can fai
   "../../node_modules/prompts/index.js", "../../node_modules/readdirp/index.js",
 ]).length === 8 && cliSources(["../../node_modules/react/index.js", "../src/main.tsx", "../../node_modules/@tiptap/core/dist/index.js"]).length === 0);
 ok("the text scanner finds each marker in a planted sample (it can fail)", scan('require("socket.io-client");esbuild;chokidar.watch();"@babel/runtime"').length === MARKERS.length);
+ok("the @babel marker ignores exactly Babel's annotation \"@babel/helpers - typeof\" (alone: no marker) and still finds any other @babel/ text beside it (it can fail)",
+  scan('function t(e){"@babel/helpers - typeof";return t}').length === 0
+  && ['"@babel/helpers - typeof";require("@babel/runtime")', '"@babel/helpers";', 'x=@babel/core', '"@babel/helpers - typeof x"', 'babelHelpers.x', 'babel-plugin-y']
+    .every((t) => scan(t).includes("@babel")));
 const out = mkdtempSync(join(tmpdir(), "pfle-web-"));
 try {
   execFileSync(join(ROOT, "node_modules/.bin/vite"), ["build", "--config", "web/vite.config.ts", "--outDir", out, "--emptyOutDir", "--sourcemap", "--logLevel", "error"], { cwd: ROOT, stdio: ["ignore", "ignore", "inherit"] });

@@ -62,5 +62,5 @@ ok "an unknown base is bad use (exit 2)" "$(y "$(run "$B" --base nope)" 2)" "$(c
 W="$ROOTD/.github/workflows/pr-rules.yml"
 grep -q 'deps-line-check.sh" --base HEAD^1' "$W"; ok "pr-rules.yml runs deps-line-check.sh against the merge commit's first parent" "$([ $? = 0 ] && echo 1 || echo 0)"
 grep -q 'fetch-depth: 2' "$W"; ok "pr-rules.yml fetches two commits, so HEAD^1 exists" "$([ $? = 0 ] && echo 1 || echo 0)"
-grep -q 'check-deps-line.sh' "$TOOLS/check-guards.sh"; ok "check-guards.sh runs this test" "$([ $? = 0 ] && echo 1 || echo 0)"
+grep -q 'check-deps-line.sh' "$TOOLS/../../../../.github/workflows/ci.yml"; ok "ci.yml runs this test (the tools' list)" "$([ $? = 0 ] && echo 1 || echo 0)"
 finish

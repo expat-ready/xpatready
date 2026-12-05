@@ -16,6 +16,7 @@
 //   pack-line <C> <exit> <log>  one pack's result line; held or fixture only is "not tested" (P-405), never a pass.
 //   comment --dir d [--saved s] [--items "R1.n ..."]  the one PR comment for every verdict in d (an item with none is named).   page --dir d  writes d/README.md, the
 //           founder's page: each proven journey with its video link, newest verdict per item, then the latest FAILs.
+//   qa-note --dir d --pr n [--url u] [--items "R1.n ..."]  the short note on each open qa PR (throughput change 2); exit 3: none.
 //   scan    <dir>   exit 1 when a key or secret value appears in what would be uploaded (text files, and the trace zips'
 //           contents through unzip); the video and screenshots are pictures of Sample data, covered by the trace's
 //           DOM snapshots of the same pages. Names the file and the kind found, never the value.
@@ -159,6 +160,20 @@ export function comment(vs, saved = "", items = []) {
   return out.join("\n") + "\n";
 }
 
+/** Throughput change 2 (proof from the merge, 30 Nov): the short note item-proof posts on each open qa PR, where the qa
+ *  lanes are subscribed, so a qa session wakes on the merge event instead of a person starting it. Items and the merged
+ *  PR's comment link only, never the PR's text; one `/run walks` line a lane can comment to walk the journeys again. */
+export function qaNote(vs, { pr, url = "", items = [] } = {}) {
+  if (!/^[1-9]\d{0,6}$/.test(String(pr ?? ""))) return null;
+  const lost = items.filter((i) => ITEM.test(i) && !vs.some((v) => v.item === i));
+  const parts = [...vs.filter((v) => ITEM.test(String(v.item))).map((v) => `${v.item} ${v.overall === "PASS" ? "PASS" : "FAIL"}`), ...lost.map((i) => `${i} no verdict`)];
+  if (!parts.length) return null;
+  const js = [...new Set([...vs.map((v) => v.item), ...lost].filter((i) => ITEM.test(String(i))).map((i) => journeyOf(i).replace(/^tests\/journeys\/|\.ts$/g, "")))];
+  const link = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(pull|issues)\/\d+#issuecomment-\d+$/.test(String(url)) ? url : `#${pr}`;
+  return [`**item-proof at the merge of #${pr} (P-728 (3); throughput change 2):** ${parts.join(", ")}. Verdict: ${link}.`, "",
+    `qa: start gate A from this merge (walk on main's head, P-339). To walk the journey${js.length === 1 ? "" : "s"} again on main, comment on #${pr}: \`/run walks ${js.join(" ")}\`.`].join("\n") + "\n";
+}
+
 /** The founder's page: each item's newest verdict; proven journeys with their video first, then the latest FAILs. */
 export function page(vs, now = new Date().toISOString()) {
   const last = new Map();
@@ -220,6 +235,7 @@ function main(argv) {
     return 0;
   }
   if (cmd === "comment") { process.stdout.write(comment(readVerdicts(opt.dir), opt.saved ?? "", (opt.items ?? "").split(/\s+/).filter((i) => ITEM.test(i)))); return 0; }
+  if (cmd === "qa-note") { const n = qaNote(readVerdicts(opt.dir), { pr: opt.pr, url: opt.url ?? "", items: (opt.items ?? "").split(/\s+/).filter((i) => ITEM.test(i)) }); if (n === null) return 3; process.stdout.write(n); return 0; }
   if (cmd === "pack-line") { console.log(JSON.stringify(packLine(pos[0], Number(pos[1]), existsSync(pos[2] ?? "") ? readFileSync(pos[2], "utf8") : ""))); return 0; }
   if (cmd === "page") { writeFileSync(join(opt.dir, "README.md"), page(readVerdicts(opt.dir))); return 0; }
   if (cmd === "scan") {
@@ -240,6 +256,6 @@ function main(argv) {
     for (const i of miss) console.log(`::warning title=Completes line::MISSING: "Completes: ${i}" (the title names ${i}; if this PR completes it, add the line so item-proof proves it at the merge)`);
     return miss.length && opt.strict === "on" ? 1 : 0;
   }
-  console.error("usage: item-proof.mjs detect|plan|verdict|comment|page|scan|gate|claim (see the header)"); return 2;
+  console.error("usage: item-proof.mjs detect|plan|verdict|comment|qa-note|page|scan|gate|claim (see the header)"); return 2;
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(main(process.argv.slice(2)));

@@ -251,6 +251,8 @@ try {
   const M = "/front-office/money/invoices", post = (path: string, body: unknown = {}, t = tA) => call(t, "POST", `${M}/${path}`, body);
   const auditN = (action: string, key: string) => sql(`select count(*) from audit_event where action = '${action}' and (entity_key = '${key}' or detail->>'invoiceId' = '${key}')`);
   const events = (type: string, subject: string) => sql(`select count(*) from module_event where type = '${type}' and subject_id = '${subject}'`);
+  // Lead 7 on #4739: the usual terms count from the firm's day (this check sets no zone: the Sample default America/Toronto).
+  const firmToday = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   const today = new Date().toISOString().slice(0, 10), plus = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
   /** An issued invoice of one FEE line for a client of firm A. */
   const issued = async (unitMinor: number, ratePpm = 130000, body: Record<string, unknown> = {}, personId = PA) => { const d = await draft({ personId, currency: "CAD" }); await line(d.body.id, fee(unitMinor, ratePpm)); return (await post(`${d.body.id}/issue`, body)).body.invoice; };
@@ -264,7 +266,7 @@ try {
   ok("FO-7b I fail: a Case Officer (no agent/invoice:issue) → 403; firm B → 404; a draft with no lines → 409 NO_LINES; nothing issued", noKey.status === 403 && wallI.status === 404 && empty.status === 409 && empty.body.code === "NO_LINES" && sql(`select count(*) from money_invoice where issued_at is not null`) === "0", [noKey.status, wallI.status, empty.body]);
   const i1 = await post(`${dI.body.id}/issue`), inv1 = i1.body.invoice;
   ok("FO-7b I pass: issue → 200, INV-0001, ISSUED, Open, due in 14 days (the firm's default), the email HELD while the operating details are empty (nothing sent), one audit line, invoice.issued written",
-    i1.status === 200 && inv1.number === "INV-0001" && inv1.status === "ISSUED" && inv1.statusWord === "Open" && inv1.dueDate === plus(today, 14) && inv1.dueMinor === 113000 && i1.body.email === "HELD" && mail.sent.length === 0
+    i1.status === 200 && inv1.number === "INV-0001" && inv1.status === "ISSUED" && inv1.statusWord === "Open" && inv1.dueDate === plus(firmToday, 14) && inv1.dueMinor === 113000 && i1.body.email === "HELD" && mail.sent.length === 0
     && auditN("invoice.issued", inv1.id) === "1" && events(MONEY_EVENT.INVOICE_ISSUED, inv1.id) === "1", i1.body);
   const again = await post(`${inv1.id}/issue`), edit = await line(inv1.id, fee(100, 0));
   ok("FO-7b I fail: issuing it again → 409 ISSUED (no second number); a line on the issued invoice → 409 \"use a credit note\"; its lines are unchanged",
@@ -457,8 +459,11 @@ try {
   const wrong = table.filter(([want, f]) => invoiceStatus({ ...F, ...f }) !== want);
   ok("FO-7b S pass: status follows payments, credits, refunds, the write-off and the due date (14 rows of facts → Draft, Open, Part paid, Paid, Overdue, Credited, Refunded, Written off)", wrong.length === 0, wrong);
   ok("FO-7b S fail (stand-in): on the due date itself an unpaid invoice is Open, not Overdue; a part credit alone is never Credited", invoiceStatus(F) !== "Overdue" && invoiceStatus({ ...F, creditedMinor: 999 }) !== "Credited");
-  const moved = new FakeClock(`${plus(today, 14)}T23:00:00Z`), reader = new InvoiceDrafts(nest.get(Db), auditEvent, undefined, moved, async () => "ALL" as const), at = async () => (await withFirm(A, () => reader.read(ctxA, both2[0].body.invoice.id))).statusWord;
-  const onDue = await withFirm(A, () => reader.read(ctxA, inv1.id)); await moved.advance({ hours: 2 }); const dayAfter = await withFirm(A, () => reader.read(ctxA, inv1.id));
+  // Lead 7 on #4739: the reads count the firm's day (this check sets no zone: America/Toronto). The clock is put at 23:30 in
+  // Toronto on INV-0001's due date (04:30 UTC the next day: already the day after in UTC) and moved one hour on, so the
+  // line fails on the UTC day (review round 2 Nit).
+  const moved = new FakeClock(`${plus(inv1.dueDate, 1)}T04:30:00Z`), reader = new InvoiceDrafts(nest.get(Db), auditEvent, undefined, moved, async () => "ALL" as const), at = async () => (await withFirm(A, () => reader.read(ctxA, both2[0].body.invoice.id))).statusWord;
+  const onDue = await withFirm(A, () => reader.read(ctxA, inv1.id)); await moved.advance({ hours: 1 }); const dayAfter = await withFirm(A, () => reader.read(ctxA, inv1.id));
   ok("FO-7b S pass (the clock moved): INV-0001, due in 14 days, is Open on its due date and Overdue the day after; FO-7b S fail (stand-in): the invoice due in 30 days is still Open that day",
     onDue.statusWord === "Open" && dayAfter.statusWord === "Overdue" && (await at()) === "Open", [onDue.statusWord, dayAfter.statusWord]);
 

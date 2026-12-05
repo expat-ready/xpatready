@@ -550,7 +550,7 @@
   },
   "api/src/main.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 41
+      "count": 39
     }
   },
   "api/src/official-pages.ts": {
@@ -3761,6 +3761,11 @@
       "count": 1
     }
   },
+  "tests/check_pf4bs_callback.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
   "tests/check_pf4c1b_batch.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 8
@@ -4532,6 +4537,11 @@
     },
     "no-useless-assignment": {
       "count": 2
+    }
+  },
+  "tests/check_tk4_task_hosts.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
     }
   },
   "tests/check_tx_end_guard.ts": {

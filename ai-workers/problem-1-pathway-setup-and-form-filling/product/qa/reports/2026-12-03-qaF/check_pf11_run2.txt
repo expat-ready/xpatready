@@ -1,0 +1,50 @@
+PASS  PF-0c DW2 FirmExportPort fakeFirmExport: a test module registers and appears in collect, after the modules before it, with its sections and files
+PASS  PF-0c DW2 FirmExportPort fakeFirmExport: a module registers once
+PASS  PF-0c DW2 FirmExportPort fakeFirmExport: a section holding a row of another firm is refused
+PASS  PF-0c DW2 FirmExportPort fakeFirmExport: a row shorter than its columns, or a number column holding text, is refused
+PASS  PF-0c DW2 FirmExportPort fakeFirmExport: passes its contract (4 of 4 cases)
+PASS  PF-0c DW2 FirmExportPort exportRegistry: a test module registers and appears in collect, after the modules before it, with its sections and files
+PASS  PF-0c DW2 FirmExportPort exportRegistry: a module registers once
+PASS  PF-0c DW2 FirmExportPort exportRegistry: a section holding a row of another firm is refused
+PASS  PF-0c DW2 FirmExportPort exportRegistry: a row shorter than its columns, or a number column holding text, is refused
+PASS  PF-0c DW2 FirmExportPort exportRegistry: passes its contract (4 of 4 cases)
+NOTICE:  database "xr_studio_pf11_scratch_6953" does not exist, skipping
+{"time":"2026-12-03T01:37:45.098Z","level":"info","event":"platform_bypass","use":"direct-process","method":"none"}
+PASS  setup: the feature registers the controller, the real port and the service
+PASS  PF-11 DW1 pass: the Owner asks (201 QUEUED); the job makes it READY; an Admin lists it (200) with who and when
+PASS  PF-11 DW4 pass (LR-138): the file name is the firm's own day, not the UTC day: 02:30 UTC on 1 Dec is 30 Nov in Toronto, 1 Dec in UTC, and the route sends the firm's day (a zone, UTC+14 or UTC-11, whose day is not the row's UTC day)
+PASS  PF-11 DW1 pass: the download is one zip with the README, every registered module's sections and the stored file
+PASS  PF-11 DW1 fail: an Admin and a Case Officer asking → 403; a Case Officer listing → 403; no session → 401; no row made
+PASS  PF-11 DW1 fail: a deactivated Owner is refused 403 by the in-transaction re-check (the same call passes once active)
+PASS  PF-11 DW1 pass (the key rows, exactly): agent/firm-data-export:list in the catalogue (NONE, GENERAL) on OWNER and ADMIN only; :request on OWNER only (PF-3's seed)
+PASS  PF-11 DW1 fail: a non-Owner holding the key by context alone is refused by the re-check
+PASS  PF-11 DW2 pass: the same operationId again → 200, the same request, one job
+PASS  PF-11 DW2 fail: a different operationId → a second request and job
+PASS  PF-11 DW2 fail: no operationId, an extra field (no format picker, AG-16-20) or a non-uuid → 422, nothing made
+PASS  PF-11 DW3 pass: allowed in TRIAL and PAYMENT_HOLD (a held Owner gets 201, not 402, through @HoldOpen; the list too)
+PASS  PF-11 DW3 pass: a held Owner downloads (200 through @HoldOpen)
+PASS  PF-11 DW3 fail: refused in PROVISIONING, SECURITY_LOCK, ABANDONED and DELETED (the list too); no row made
+PASS  PF-11 DW3 fail (the gate itself): a route without @HoldOpen answers a held firm 402 (PF-5's gate is on in this app)
+PASS  PF-11 DW4 fail: another firm's Owner, another Owner of the same firm and a malformed id → 404
+PASS  PF-11 DW4 pass: after the Sample 7 days on the fake clock the expiry job marks it EXPIRED and the download answers 410
+PASS  PF-11 DW4 pass: with no legal hold the expired zip is deleted (FilesPort.delete, after the commit)
+PASS  PF-11 DW4 fail: while a legal hold covers the firm the expired zip is kept
+PASS  PF-11 DW5 pass: =, +, - and @ text is neutralised with a leading '
+PASS  PF-11 DW5 fail: a negative amount stays a number (-1250, never '-1250), beside its own currency; no total row
+PASS  PF-11 DW5 fail: the cap is checked while adding: past it on the sections, the stored file is never read
+PASS  PF-11 DW5 fail: the build checks the firm state itself (a locked firm's queued export fails in words)
+PASS  PF-11 DW2 fail (break M1): a redelivered build finishing late changes nothing: READY at attempt 2, one ready line, its own zip deleted
+PASS  PF-11 DW5 fail: with a small cap the job stops FAILED "too large for one download" before storing anything
+PASS  PF-11 DW6 pass: every section with a firm_id holds firm A's only, and firm B's staff and email are absent
+PASS  PF-11 DW6 fail: a test exporter that reads outside its firm's scope (as firm B) fails the check
+PASS  PF-11 DW6 pass: an exporter's unfiltered read runs as the firm (withFirm inside the adapter): firm A's staff only, not none
+PASS  PF-11 DW6 fail: an exporter that writes is refused (the transaction is READ ONLY)
+PASS  PF-0c DW2 FirmExportPort PgFirmExport: a test module registers and appears in collect, after the modules before it, with its sections and files
+PASS  PF-0c DW2 FirmExportPort PgFirmExport: a module registers once
+PASS  PF-0c DW2 FirmExportPort PgFirmExport: a section holding a row of another firm is refused
+PASS  PF-0c DW2 FirmExportPort PgFirmExport: a row shorter than its columns, or a number column holding text, is refused
+PASS  PF-0c DW2 FirmExportPort PgFirmExport: passes its contract (4 of 4 cases)
+PASS  PF-11 DW7 pass: request, ready, download and expiry are one line each, with the actor, the counts and the hash
+PASS  PF-11 DW7 fail: no line holds a name, an email or a value from the export
+
+46 passed, 0 failed

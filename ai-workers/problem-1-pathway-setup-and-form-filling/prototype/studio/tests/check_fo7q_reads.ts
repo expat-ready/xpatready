@@ -45,6 +45,20 @@ ok("FO-7q DW4 fail: Written off (even with an amount left), and Credited or Refu
   eq(allowedActions(facts("Written off", ALL)), ["DOWNLOAD_PDF"]) && (["Credited", "Refunded"] as const).every((s) => eq(allowedActions(facts(s, ALL, { creditableMinor: 0 })), ["DOWNLOAD_PDF"]))
   && (["Draft", "Open", "Part paid", "Paid", "Overdue"] as const).every((s) => !allowedActions(facts(s, ALL)).some((a) => /PAY_LINK/.test(a))));
 
+// FO-7s3b part 1b (AG-6-68 r1-r3, §8): Pay from trust only on an owing invoice, with :issue, while the Bill-to holds money for it
+ok("R1.58 FO-7s3b DW4 pass: Open, Overdue and Part paid with :issue and money available offer PAY_FROM_TRUST, after RECORD_PAYMENT",
+  (["Open", "Overdue", "Part paid"] as const).every((s) => { const a = allowedActions(facts(s, ALL, { trustAvailableMinor: 1 })); return a.includes("PAY_FROM_TRUST") && a.indexOf("RECORD_PAYMENT") < a.indexOf("PAY_FROM_TRUST"); }));
+ok("R1.58 FO-7s3b DW4 fail: no PAY_FROM_TRUST with nothing available, without :issue, on a draft, or on Paid, Credited, Refunded or Written off",
+  !allowedActions(facts("Open", ALL, { trustAvailableMinor: 0 })).includes("PAY_FROM_TRUST") && !allowedActions(facts("Open", ALL)).includes("PAY_FROM_TRUST")
+  && !allowedActions(facts("Open", ALL.filter((k) => k !== "agent/invoice:issue"), { trustAvailableMinor: 1 })).includes("PAY_FROM_TRUST")
+  && (["Draft", "Paid", "Credited", "Refunded", "Written off"] as const).every((s) => !allowedActions(facts(s, ALL, { trustAvailableMinor: 1 })).includes("PAY_FROM_TRUST")));
+
+const PAYL = [...ALL, "agent/payment:online"];
+ok("FO-7s2 part 2 pass: PAY_LINK on an owing invoice (Open, Overdue, Part paid) for agent/payment:online, after RECORD_PAYMENT",
+  (["Open", "Overdue", "Part paid"] as const).every((s) => { const a = allowedActions(facts(s, PAYL)); return a.includes("PAY_LINK") && a.indexOf("RECORD_PAYMENT") < a.indexOf("PAY_LINK"); }));
+ok("FO-7s2 part 2 fail: no PAY_LINK on a deposit invoice (P-567 (3)), without agent/payment:online, or on a draft or settled invoice",
+  !allowedActions(facts("Open", PAYL, { deposit: true })).includes("PAY_LINK") && !allowedActions(facts("Open", ALL)).includes("PAY_LINK")
+  && (["Draft", "Paid", "Credited", "Refunded", "Written off"] as const).every((s) => !allowedActions(facts(s, PAYL)).includes("PAY_LINK")));
 ok("FO-7q DW4 pass (review m2, break B5): a Refunded invoice with an amount creditable offers CREDIT_NOTE, as FO-7b's credit route takes it", eq(allowedActions(facts("Refunded", ALL)), ["CREDIT_NOTE", "DOWNLOAD_PDF"]));
 
 /** DW6's scan: any field whose name says total, sum or all, outside one invoice's own figures, is a sum across currencies. */
@@ -181,7 +195,7 @@ try {
 
   // ------------------------------------------------------------------------------------------- DW4 on the detail
   const dR = await inA(() => all.detail(ctxR, S.Open)), dO = await inA(() => all.detail(ctxO, S.Open)), dPaid = await inA(() => all.detail(ctxR, S.Paid));
-  ok("FO-7q DW4 pass: an Open invoice for an Owner and Case Manager → RECORD_PAYMENT, SEND, CREDIT_NOTE, DOWNLOAD_PDF (keys read from the role grants)", eq(dR.allowedActions, ["RECORD_PAYMENT", "SEND", "CREDIT_NOTE", "DOWNLOAD_PDF"]), dR.allowedActions);
+  ok("FO-7q DW4 pass: an Open invoice for an Owner and Case Manager → RECORD_PAYMENT, PAY_LINK (FO-7s2 part 2), SEND, CREDIT_NOTE, DOWNLOAD_PDF (keys read from the role grants)", eq(dR.allowedActions, ["RECORD_PAYMENT", "PAY_LINK", "SEND", "CREDIT_NOTE", "DOWNLOAD_PDF"]), dR.allowedActions);
   ok("FO-7q DW4 fail: a Case Officer (no agent/payment:record) never gets RECORD_PAYMENT; a Paid invoice offers no RECORD_PAYMENT", !dO.allowedActions.includes("RECORD_PAYMENT") && !dPaid.allowedActions.includes("RECORD_PAYMENT"), { o: dO.allowedActions, p: dPaid.allowedActions });
   ok("FO-7q pass: the detail holds the invoice's payments and credit notes (Paid: one CASH payment with its receipt; Credited: one full credit note)",
     dPaid.payments.length === 1 && dPaid.payments[0].receiptNumber?.startsWith("R-") && !("t" in dPaid.payments[0]) && (await inA(() => all.detail(ctxR, S.Credited))).creditNotes[0]?.full === true, dPaid.payments);

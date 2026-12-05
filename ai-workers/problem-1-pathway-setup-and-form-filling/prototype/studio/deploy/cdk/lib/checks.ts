@@ -3,7 +3,8 @@
 // so a check that cannot fail is caught. PF-8rc adds the backup checks (`backupFindings`, `vaultFindings`,
 // `bypassFindings`) and a whole-stack allowance for the ca-west-1 copy vault (`REGION_ALLOW`).
 import { BYPASS_ACTIONS, COPY_REGION, KEY_DESTROY_ACTIONS, RETENTION_DAYS } from "./backup.ts";
-import { SIGN_IN_ACTIONS } from "./service.ts";
+import { SIGN_IN_ACTIONS, importedSecretName, templateStage } from "./service.ts";
+import { MALWARE_SCAN_ACTIONS, MALWARE_SCAN_SERVICE } from "./malware-scan.ts";
 type Resource = { Type: string; Properties?: Record<string, unknown> };
 export type Template = { Resources?: Record<string, Resource>; Parameters?: unknown; Outputs?: unknown; Mappings?: unknown; Conditions?: unknown; Rules?: unknown };
 export type SynthStack = { name: string; region: string; template: Template };
@@ -186,6 +187,9 @@ type Rule = { Status?: string; Prefix?: unknown; TagFilters?: unknown; ObjectSiz
 const rulesOf = (p: Record<string, unknown>) => ((p.LifecycleConfiguration as { Rules?: Rule[] } | undefined)?.Rules) ?? [];
 /** A rule over every object: no prefix, tag or size filter narrows it (break B5, B6). */
 const whole = (x: Rule) => x.Status === "Enabled" && x.Prefix === undefined && x.TagFilters === undefined && x.ObjectSizeGreaterThan === undefined && x.ObjectSizeLessThan === undefined;
+/** AUD-2c: the audit archive buckets (Object Lock on), held to lib/audit-archive.ts archiveFindings' own rules: no
+ *  35-day expiry of old versions (a locked version outlives it) and no backup (the lock is the archive's protection). */
+export const lockedBuckets = (t: Template) => new Set(resources(t, "AWS::S3::Bucket").filter(([, r]) => r.Properties?.ObjectLockEnabled === true).map(([id]) => id));
 const logTargetOf = (p: Record<string, unknown>) => (p.LoggingConfiguration as { DestinationBucketName?: { Ref?: string } } | undefined)?.DestinationBucketName?.Ref;
 /** PF-F1c: the stack's access-log bucket (estate.ts's `AccessLogsBucket`): a bucket of this stack with that id, that
  *  another bucket of it names as its log target and that logs nowhere itself. Any other log target is a data bucket and
@@ -194,6 +198,25 @@ const logTargetOf = (p: Record<string, unknown>) => (p.LoggingConfiguration as {
 export function accessLogBuckets(t: Template): Set<string> {
   const ids = new Set(resources(t, "AWS::S3::Bucket").map(([id]) => id));
   return new Set(resources(t, "AWS::S3::Bucket").map(([, r]) => logTargetOf(r.Properties ?? {})).filter((x): x is string => !!x && ids.has(x) && /^AccessLogsBucket[0-9A-F]{8}$/.test(x) && !logTargetOf(t.Resources![x].Properties ?? {})));
+}
+
+/** PF-8cf: the edge mode's CloudFront log bucket (edge.ts's `LogsBucket`): a bucket of this stack with that id that a
+ *  CloudFront distribution of this stack names as its log target and that is no S3 access-log target. It holds CloudFront's
+ *  request lines (addresses: personal data), never a firm's file; bucketFindings holds it to its own rules, and the backup
+ *  plan leaves it out (its lines expire after ACCESS_LOG_DAYS). */
+export function edgeLogBuckets(t: Template): Set<string> {
+  const s3Targets = new Set(resources(t, "AWS::S3::Bucket").map(([, r]) => logTargetOf(r.Properties ?? {})));
+  return new Set(resources(t, "AWS::CloudFront::Distribution").map(([, r]) => (r.Properties?.DistributionConfig as { Logging?: { Bucket?: { "Fn::GetAtt"?: [string, string] } } } | undefined)?.Logging?.Bucket?.["Fn::GetAtt"])
+    .filter((x): x is [string, string] => !!x && x[1] === "RegionalDomainName" && /^AppEdgeLogsBucket[0-9A-F]{8}$/.test(x[0]) && t.Resources?.[x[0]]?.Type === "AWS::S3::Bucket" && !s3Targets.has(x[0]) && !logTargetOf(t.Resources![x[0]].Properties ?? {}))
+    .map((x) => x[0]));
+}
+
+/** PF-F3g: the roles of this stack's GuardDuty malware plans that protect bucket `id` (by `Ref` to it), each plan's Role
+ *  an `Fn::GetAtt [<role>, Arn]` of an AWS::IAM::Role here trusted by GuardDuty's malware service alone. */
+export function scanRolesOf(t: Template, id: string): string[] {
+  return resources(t, "AWS::GuardDuty::MalwareProtectionPlan").filter(([, r]) => json((r.Properties?.ProtectedResource as { S3Bucket?: { BucketName?: unknown } } | undefined)?.S3Bucket?.BucketName) === json({ Ref: id }))
+    .map(([, r]) => (r.Properties?.Role as { "Fn::GetAtt"?: [string, string] } | undefined)?.["Fn::GetAtt"])
+    .map((g) => (g && g[1] === "Arn" && t.Resources?.[g[0]]?.Type === "AWS::IAM::Role" && json(t.Resources[g[0]].Properties?.AssumeRolePolicyDocument) === json({ Statement: [{ Action: "sts:AssumeRole", Effect: "Allow", Principal: { Service: MALWARE_SCAN_SERVICE } }], Version: "2012-10-17" }) ? g[0] : `not a GuardDuty role (${json(g)})`));
 }
 
 /** Every bucket blocks all public access and refuses plain HTTP by its policy. A data bucket also keeps versions, is
@@ -210,12 +233,25 @@ export function bucketFindings(t: Template): string[] {
   // break B7: the put denies cover exactly every object of the bucket, nothing narrower
   const allObjects = (s: Record<string, unknown>, id: string) => json(s.Resource) === json({ "Fn::Join": ["", [{ "Fn::GetAtt": [id, "Arn"] }, "/*"]] });
   if (logs.size > 1) out.push(`${logs.size} access-log buckets, not 1`);
+  const edgeLogs = edgeLogBuckets(t);
+  if (edgeLogs.size > 1) out.push(`${edgeLogs.size} CloudFront log buckets, not 1`);
   for (const [id, r] of resources(t, "AWS::S3::Bucket")) {
     const p = r.Properties ?? {};
     const block = (p.PublicAccessBlockConfiguration ?? {}) as Record<string, unknown>;
     for (const k of ["BlockPublicAcls", "BlockPublicPolicy", "IgnorePublicAcls", "RestrictPublicBuckets"]) if (block[k] !== true) out.push(`${id}: ${k} is not true`);
     const rules = rulesOf(p);
     if (!rules.some((x) => whole(x) && x.AbortIncompleteMultipartUpload?.DaysAfterInitiation === ABORT_UPLOAD_DAYS)) out.push(`${id}: an unfinished upload is not aborted after ${ABORT_UPLOAD_DAYS} day`);
+    // PF-8cf: the CloudFront log bucket: S3's own key, lines kept ACCESS_LOG_DAYS, not versioned, plain HTTP refused; ACLs
+    // on for CloudFront's log delivery (ObjectWriter), public ACLs still blocked above
+    if (edgeLogs.has(id)) {
+      if (json(p.BucketEncryption) !== json({ ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: "AES256" } }] })) out.push(`${id}: the CloudFront log bucket is not encrypted with S3's own key (AES256)`);
+      if (!rules.some((x) => whole(x) && x.ExpirationInDays === ACCESS_LOG_DAYS)) out.push(`${id}: CloudFront log lines are not kept ${ACCESS_LOG_DAYS} days`);
+      if (rules.some((x) => x.Status === "Enabled" && typeof x.ExpirationInDays === "number" && x.ExpirationInDays !== ACCESS_LOG_DAYS)) out.push(`${id}: CloudFront log lines expire after ${rules.map((x) => x.ExpirationInDays).join(", ")} days, not ${ACCESS_LOG_DAYS}`);
+      if (p.VersioningConfiguration !== undefined) out.push(`${id}: the CloudFront log bucket is versioned (expired lines would stay as old versions)`);
+      if (json(p.OwnershipControls) !== json({ Rules: [{ ObjectOwnership: "ObjectWriter" }] })) out.push(`${id}: the CloudFront log bucket's ownership is ${json(p.OwnershipControls)}, not ObjectWriter (CloudFront's standard logs write with ACLs)`);
+      if (!statementsFor(id).some((s) => s.Effect === "Deny" && json(s.Condition).includes('"aws:SecureTransport":"false"') && anyone(s.Principal) && (s.Action === "s3:*" || json(s.Action) === '["s3:*"]') && onObjects(s, id))) out.push(`${id}: no policy refusing plain HTTP`);
+      continue;
+    }
     if (logs.has(id)) {
       if (json(p.BucketEncryption) !== json({ ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: "AES256" } }] })) out.push(`${id}: the access-log bucket is not encrypted with S3's own key (AES256)`);
       if (!rules.some((x) => whole(x) && x.ExpirationInDays === ACCESS_LOG_DAYS)) out.push(`${id}: access log lines are not kept ${ACCESS_LOG_DAYS} days`);
@@ -229,9 +265,18 @@ export function bucketFindings(t: Template): string[] {
     // PF-F1c: requests to a data bucket are logged to an access-log bucket of this stack
     if (!logs.has(logTargetOf(p) ?? "")) out.push(`${id}: its requests are not logged to an access-log bucket of this stack`);
     // PF-F1c: a put sent with another encryption (AES256, aws:kms:dsse) or with none named is refused by the bucket itself
-    const putDeny = (cond: unknown) => statementsFor(id).some((s) => s.Effect === "Deny" && anyone(s.Principal) && (s.Action === "s3:PutObject" || json(s.Action) === '["s3:PutObject"]') && allObjects(s, id) && json(s.Condition) === json(cond));
+    // PF-F3g: on a bucket a GuardDuty malware plan of this stack protects, each deny exempts that plan's role and no one
+    // else (one ArnNotEquals on aws:PrincipalArn naming that role's own ARN); on any other bucket, no exemption at all
+    const scanRoles = scanRolesOf(t, id);
+    const exempt = scanRoles.length === 1 ? { ArnNotEquals: { "aws:PrincipalArn": { "Fn::GetAtt": [scanRoles[0], "Arn"] } } } : {};
+    if (scanRoles.length > 1) out.push(`${id}: ${scanRoles.length} malware plans name it, not at most 1`);
+    const putDeny = (cond: unknown) => statementsFor(id).some((s) => s.Effect === "Deny" && anyone(s.Principal) && (s.Action === "s3:PutObject" || json(s.Action) === '["s3:PutObject"]') && allObjects(s, id) && json(s.Condition) === json({ ...(cond as object), ...exempt }));
+    // AUD-2c: the archive adapter (audit/write-once/s3.ts) names no encryption header, so its bucket's default (its own
+    // key) applies; the two put denies would refuse every archive write (question for the tech lead in the PR)
+    if (!lockedBuckets(t).has(id)) {
     if (!putDeny({ StringNotEquals: { "s3:x-amz-server-side-encryption": "aws:kms" } })) out.push(`${id}: no policy refusing a put encrypted other than with aws:kms`);
     if (!putDeny({ Null: { "s3:x-amz-server-side-encryption": "true" } })) out.push(`${id}: no policy refusing a put that names no encryption`);
+    }
     if ((p.VersioningConfiguration as { Status?: string } | undefined)?.Status !== "Enabled") out.push(`${id}: versioning not enabled`);
     if (!json(p.BucketEncryption).includes('"aws:kms"')) out.push(`${id}: not KMS-encrypted`);
     else {
@@ -245,7 +290,7 @@ export function bucketFindings(t: Template): string[] {
         && json(s.Resource).includes(`"${id}"`) && json(s.Resource).includes('"/*"')));
     if (!tlsOnly) out.push(`${id}: no policy refusing plain HTTP`);
     // PF-8rc: old versions expire after the backups' 35 days (versioning alone would keep every version for ever)
-    if (!rules.some((r) => r.Status === "Enabled" && r.NoncurrentVersionExpiration?.NoncurrentDays === RETENTION_DAYS)) out.push(`${id}: old versions do not expire after ${RETENTION_DAYS} days`);
+    if (!lockedBuckets(t).has(id) && !rules.some((r) => r.Status === "Enabled" && r.NoncurrentVersionExpiration?.NoncurrentDays === RETENTION_DAYS)) out.push(`${id}: old versions do not expire after ${RETENTION_DAYS} days`);
   }
   return out;
 }
@@ -389,7 +434,7 @@ export function backupFindings(home: SynthStack, stacks: SynthStack[]): string[]
     if (!planId || t.Resources?.[planId]?.Type !== "AWS::Backup::BackupPlan") out.push(`${home.name}/${id}: the selection is not this stack's plan's`);
   }
   const chosen = json(sels.map(([, r]) => (r.Properties?.BackupSelection as { Resources?: unknown })?.Resources));
-  const logs = accessLogBuckets(t); // PF-F1c: S3's request log lines, kept 90 days, are not backed up
+  const logs = new Set([...accessLogBuckets(t), ...edgeLogBuckets(t), ...lockedBuckets(t)]); // PF-F1c, PF-8cf: request log lines, kept 90 days, are not backed up; AUD-2c: nor the locked archive
   for (const [id] of [...resources(t, "AWS::RDS::DBInstance"), ...resources(t, "AWS::S3::Bucket").filter(([b]) => !logs.has(b))]) if (!chosen.includes(`"${id}"`)) out.push(`${home.name}/${id}: not in the backup selection`);
   return out;
 }
@@ -407,9 +452,13 @@ export const ECS_EXEC_ACTIONS = ["ecr:BatchCheckLayerAvailability", "ecr:BatchGe
 // service's task role only, each statement exact (review M1)
 // PF-4bs: and calls the eight sign-in actions, held by service-checks.ts signInTaskFindings to the service's task role
 // and the staff pool's ARN only, exactly
-export const ECS_TASK_ACTIONS = ["ses:SendEmail", "ses:SendRawEmail", "s3:GetObject", "s3:PutObject", "s3:ListBucket", "kms:GenerateDataKey", "kms:Decrypt", ...SIGN_IN_ACTIONS];
-const SERVICE_ACTIONS: Record<string, string[]> = { "backup.amazonaws.com": ROLE_ACTIONS, "ecs-tasks.amazonaws.com": [] };
-/** The only principals that may assume a role: AWS Backup, and ECS tasks (PF-8b). */
+// AUD-2c: and writes the audit archive with its own keep-until date, through the archive key (held by audit-archive.ts
+// archiveTaskFindings to the service's task role, the archive bucket and its key only, exactly)
+export const ECS_TASK_ACTIONS = ["ses:SendEmail", "ses:SendRawEmail", "s3:GetObject", "s3:PutObject", "s3:ListBucket", "kms:GenerateDataKey", "kms:Decrypt", "s3:PutObjectRetention", "s3:GetObjectRetention", "kms:Encrypt", ...SIGN_IN_ACTIONS];
+// PF-F3g: GuardDuty's malware plan role, exactly its template's actions (held statement by statement to the documents
+// bucket and the data key by service-checks.ts malwareScanFindings)
+const SERVICE_ACTIONS: Record<string, string[]> = { "backup.amazonaws.com": ROLE_ACTIONS, "ecs-tasks.amazonaws.com": [], [MALWARE_SCAN_SERVICE]: MALWARE_SCAN_ACTIONS };
+/** The only principals that may assume a role: AWS Backup, ECS tasks (PF-8b), and GuardDuty's malware plan (PF-F3g). */
 export const TRUSTED_SERVICES = Object.keys(SERVICE_ACTIONS);
 /** AWS-managed policies a role may carry: AWS Backup's own service policies (Unconfirmed: their contents could not be
  *  read from the build lane; the vault policies' explicit deny holds whatever they contain), written plainly. */
@@ -417,7 +466,7 @@ export const MANAGED_ALLOW = ["service-role/AWSBackupServiceRolePolicyForBackup"
 export function bypassFindings(stacks: SynthStack[]): string[] {
   const out: string[] = [];
   for (const s of stacks) {
-  const R = s.template.Resources ?? {};
+  const R = s.template.Resources ?? {}, stage = templateStage(s.template); // R1.43 part 0: an imported secret only of this stack's own stage
   // which services trust a role of this stack (its trust policy's literal Service values)
   const trusted = (roleId: string) => { const a = allows(R[roleId]?.Properties?.AssumeRolePolicyDocument); return "st" in a ? [...new Set(a.st.flatMap((x) => list((x.Principal as { Service?: unknown } | undefined)?.Service)))] : []; }; // every statement (re-break)
   const tdRoles = (k: string) => new Set(Object.values(R).filter((x) => x.Type === "AWS::ECS::TaskDefinition").map((x) => (x.Properties?.[k] as { "Fn::GetAtt"?: [string] })?.["Fn::GetAtt"]?.[0] ?? ""));
@@ -458,16 +507,32 @@ export function bypassFindings(stacks: SynthStack[]): string[] {
         // only for ecr:GetAuthorizationToken, which AWS grants on nothing narrower.
         const res = Array.isArray(st.Resource) ? st.Resource : [st.Resource];
         const own = (x: unknown, inJoin = false): boolean => {
+          if (!inJoin && importedSecretName(x, stage, true)) return true; // R1.43 part 0: a secret of STAGE_SECRETS, imported by name
           const o = x as { "Fn::GetAtt"?: [string]; Ref?: string; "Fn::Join"?: [string, unknown[]] } | undefined;
           if (o?.["Fn::GetAtt"]) return !!R[o["Fn::GetAtt"][0]];
           if (typeof o?.Ref === "string") return R[o.Ref]?.Type === "AWS::SecretsManager::Secret" || (inJoin && (!!R[o.Ref] || ["AWS::Partition", "AWS::AccountId", "AWS::Region", "AWS::URLSuffix"].includes(o.Ref)));
           const j = o?.["Fn::Join"];
           // PF-F1c: a bucket of this stack's firm keys (`<bucket ARN>/*/*`), the one wildcard a resource may end with
           if (!inJoin && Array.isArray(j) && j[0] === "" && Array.isArray(j[1]) && j[1].length === 2 && j[1][1] === "/*/*") { const b = (j[1][0] as { "Fn::GetAtt"?: [string, string] })?.["Fn::GetAtt"]; return !!b && b[1] === "Arn" && R[b[0]]?.Type === "AWS::S3::Bucket"; }
+          // AUD-2c: every object of the locked archive bucket (`<archive ARN>/*`): keys of any depth
+          if (!inJoin && Array.isArray(j) && j[0] === "" && Array.isArray(j[1]) && j[1].length === 2 && j[1][1] === "/*") { const b = (j[1][0] as { "Fn::GetAtt"?: [string, string] })?.["Fn::GetAtt"]; return !!b && b[1] === "Arn" && lockedBuckets(s.template).has(b[0]); }
           return Array.isArray(j) && j[0] === "" && Array.isArray(j[1]) && j[1].every((y) => typeof y === "string" ? !/[*?]|:\d{12}:/.test(y) : own(y, true)) && j[1].some((y) => typeof y === "object" && !(y as { Ref?: string }).Ref?.startsWith("AWS::"));
         };
+        // PF-F3g: GuardDuty's template names every object of a bucket of this stack (`<bucket ARN>/*`: scan and tag) and its
+        // managed EventBridge rules (`rule/DO-NOT-DELETE-AmazonGuardDutyMalwareProtectionS3*`, this account and region);
+        // only for a role whose actions are that template's (which bucket and key: service-checks.ts malwareScanFindings)
+        // (review I2) and only for a plan's own role: every holder is the role of a plan of this stack, and `<bucket>/*`
+        // only on a bucket that role's plan protects
+        const planRoles = (b?: string) => resources(s.template, "AWS::GuardDuty::MalwareProtectionPlan").filter(([, pl]) => b === undefined || json((pl.Properties?.ProtectedResource as { S3Bucket?: { BucketName?: unknown } } | undefined)?.S3Bucket?.BucketName) === json({ Ref: b }))
+          .map(([, pl]) => (pl.Properties?.Role as { "Fn::GetAtt"?: [string, string] } | undefined)?.["Fn::GetAtt"]).filter((g) => g?.[1] === "Arn").map((g) => g![0]);
+        const scanOwn = (x: unknown) => {
+          if (ACTIONS !== MALWARE_SCAN_ACTIONS || !holders.length || !holders.every((h: string) => planRoles().includes(h))) return false;
+          const j = (x as { "Fn::Join"?: [string, unknown[]] })?.["Fn::Join"];
+          if (Array.isArray(j) && j[0] === "" && Array.isArray(j[1]) && j[1].length === 2 && j[1][1] === "/*") { const b = (j[1][0] as { "Fn::GetAtt"?: [string, string] })?.["Fn::GetAtt"]; return !!b && b[1] === "Arn" && R[b[0]]?.Type === "AWS::S3::Bucket" && holders.every((h: string) => planRoles(b[0]).includes(h)); }
+          return json(x) === json({ "Fn::Join": ["", ["arn:", { Ref: "AWS::Partition" }, `:events:${HOME}:`, { Ref: "AWS::AccountId" }, ":rule/DO-NOT-DELETE-AmazonGuardDutyMalwareProtectionS3*"]] });
+        };
         const tokenOnly = json(list(st.Action)) === json(["ecr:GetAuthorizationToken"]) && json(st.Resource) === json("*") && ACTIONS === ECS_EXEC_ACTIONS;
-        if (!tokenOnly && !res.every((x) => !!x && typeof x === "object" && own(x))) out.push(`${at}: allows on ${json(st.Resource)}, not a resource this stack defines`);
+        if (!tokenOnly && !res.every((x) => !!x && typeof x === "object" && (own(x) || scanOwn(x)))) out.push(`${at}: allows on ${json(st.Resource)}, not a resource this stack defines`);
       }
     }
     // a policy is attached only to roles of this stack: never to users, groups or a role named from outside (review M4)
@@ -496,7 +561,10 @@ export const ESTATE_TYPES = ["AWS::Backup::BackupPlan", "AWS::Backup::BackupSele
   "AWS::CertificateManager::Certificate", "AWS::Cognito::UserPool", "AWS::Cognito::UserPoolClient", "AWS::EC2::SecurityGroupEgress", "AWS::EC2::SecurityGroupIngress",
   "AWS::ECR::Repository", "AWS::ECS::Cluster", "AWS::ECS::Service", "AWS::ECS::TaskDefinition", "AWS::ElasticLoadBalancingV2::Listener",
   "AWS::ElasticLoadBalancingV2::LoadBalancer", "AWS::ElasticLoadBalancingV2::TargetGroup", "AWS::Route53::HostedZone", "AWS::Route53::RecordSet", "AWS::SES::EmailIdentity",
-  "AWS::Logs::LogGroup", "AWS::Logs::MetricFilter", "AWS::CloudWatch::Alarm", "AWS::SNS::Topic", "AWS::SNS::Subscription"]; // PF-23c: logs, alarms, the on-call topic
+  "AWS::Logs::LogGroup", "AWS::Logs::MetricFilter", "AWS::CloudWatch::Alarm", "AWS::SNS::Topic", "AWS::SNS::Subscription", // PF-23c: logs, alarms, the on-call topic
+  // PF-8cf edge mode: the distribution, its three policies, and the load balancer's listener rules (lib/service-checks.ts edgeFindings)
+  "AWS::CloudFront::Distribution", "AWS::CloudFront::CachePolicy", "AWS::CloudFront::OriginRequestPolicy", "AWS::CloudFront::ResponseHeadersPolicy", "AWS::ElasticLoadBalancingV2::ListenerRule",
+  "AWS::GuardDuty::MalwareProtectionPlan"]; // PF-F3g: the documents bucket's malware plan (lib/service-checks.ts malwareScanFindings)
 export function typeFindings(stacks: SynthStack[]): string[] {
   return stacks.flatMap((s) => Object.entries(s.template.Resources ?? {}).filter(([, r]) => !ESTATE_TYPES.includes(r.Type)).map(([id, r]) => `${s.name}/${id}: ${r.Type} is not an estate type`));
 }

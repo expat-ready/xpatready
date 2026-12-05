@@ -16,6 +16,7 @@
 import type { Prisma } from "@prisma/client";
 import type { EraseOutcome, Eraser, ErasureOrder } from "../../../../ports/erasure.ts";
 import { currentFirm } from "../../platform/firm-scope.ts";
+import { personMailScope } from "../../platform/messages/person-mail.ts";
 
 type Tx = Prisma.TransactionClient;
 export const FO_ERASER_MODULE = "front-office";
@@ -48,7 +49,7 @@ export const ERASE_SQL: ReadonlyArray<readonly [string, string]> = [
      WHERE r.firm_id = $1::uuid AND b.firm_id = $1::uuid AND b.id = r.booking_id AND b.person_id = $2::uuid AND (r.notes IS NOT NULL OR cardinality(r.recommended) > 0)`],
 ];
 
-/** Part 2b-2: the four insert-only tables, cleared only under the job's exception (the migration's fo_compliance_erasure_names opens
+/** Part 2b-2: the five insert-only tables (FO-14 adds client updates), cleared only under the job's exception (the migration's fo_compliance_erasure_names opens
  *  them while the request's claim is set); over the person and every record merged into them ($1 firm, $2 their ids). */
 export const INSERT_ONLY_SQL: ReadonlyArray<readonly [string, string]> = [
   ["notes", `UPDATE fo_note SET text = 'Erased.' WHERE firm_id = $1::uuid AND person_id = ANY($2::uuid[]) AND text <> 'Erased.'`],
@@ -58,12 +59,16 @@ export const INSERT_ONLY_SQL: ReadonlyArray<readonly [string, string]> = [
        AND num_nonnulls(a.click_id, a.landing_page, a.referrer_url, a.platform_lead_id, a.utm_source, a.utm_medium, a.utm_campaign, a.utm_term, a.utm_content) > 0`],
   ["merge records", `UPDATE fo_dup_merge SET loser_snapshot = '{"erased": true}'::jsonb, survivor_before = '{"erased": true}'::jsonb
      WHERE firm_id = $1::uuid AND kind = 'PERSON' AND (loser_id = ANY($2::uuid[]) OR survivor_id = ANY($2::uuid[])) AND loser_snapshot <> '{"erased": true}'::jsonb`],
+  ["client updates", `UPDATE fo_client_update SET body = 'Erased.' WHERE firm_id = $1::uuid AND person_id = ANY($2::uuid[]) AND body <> 'Erased.'`],   // FO-14 (Lead 11's ruling on #3701)
   ["message events", `UPDATE msg_event e SET detail = NULL FROM msg_outbox o
      WHERE e.firm_id = $1::uuid AND o.firm_id = $1::uuid AND o.id = e.outbox_id AND o.subject_kind = 'FO_PERSON' AND o.subject_id = ANY($2::uuid[]) AND e.detail IS NOT NULL`],
 ];
 
+/** The one kept class counted once with the person's mail scope, never once per record (PF-21m). */
+export const MAIL_CLASS = "mail_not_yet_erasable";
 const MONEY = ["money_credit_entry", "money_invoice", "money_move_line", "money_to_move", "money_trust_request", "money_trust_shortfall", "money_party_tax_treatment"];
-/** Each kept class: one count over this firm's and this person's rows ($1 firm, $2 person, $3 the person's email, $4 phone). */
+/** Each kept class: one count over this firm's and this person's rows ($1 firm, $2 person, $3 the person's email, $4 phone);
+ *  MAIL_CLASS alone takes the person's mail scope instead ($2 own ids, $3 shared prospects, $4 own addresses, $5 erased before). */
 export const KEPT_SQL: ReadonlyArray<readonly [string, string]> = [
   ["consent", `SELECT (SELECT count(*) FROM msg_consent WHERE firm_id = $1::uuid AND subject_kind = 'FO_PERSON' AND subject_id = $2::uuid)
      + (SELECT count(*) FROM msg_consent_withdrawal WHERE firm_id = $1::uuid AND subject_kind = 'FO_PERSON' AND subject_id = $2::uuid) AS n`],
@@ -75,24 +80,43 @@ export const KEPT_SQL: ReadonlyArray<readonly [string, string]> = [
   ["do_not_contact", `SELECT count(*) AS n FROM msg_suppression WHERE firm_id = $1::uuid AND $2::uuid IS NOT NULL AND (address = $3::text OR address = $4::text)`],
   ["client_financial", `SELECT ${MONEY.map((t) => `(SELECT count(*) FROM ${t} WHERE firm_id = $1::uuid AND person_id = $2::uuid)`).join(" + ")}
      + (SELECT count(*) FROM money_trust_entry WHERE firm_id = $1::uuid AND (person_id = $2::uuid OR payee_person_id = $2::uuid)) AS n`],
-  // Part 2b-2: the four insert-only tables are cleared under the job's exception (INSERT_ONLY_SQL); they count as kept only
+  // Part 2b-2: the five insert-only tables (FO-14 adds client updates) are cleared under the job's exception (INSERT_ONLY_SQL); they count as kept only
   // when the eraser runs outside a claimed erasure (no pf21d.erasing setting: their triggers would refuse).
   ["insert_only_records", `SELECT CASE WHEN coalesce(current_setting('pf21d.erasing', true), '') <> '' THEN 0 ELSE
        (SELECT count(*) FROM fo_note WHERE firm_id = $1::uuid AND person_id = $2::uuid AND text <> 'Erased.')
      + (SELECT count(*) FROM fo_lead_attribution a JOIN fo_lead l ON l.firm_id = a.firm_id AND l.id = a.lead_id WHERE a.firm_id = $1::uuid AND l.person_id = $2::uuid
           AND num_nonnulls(a.click_id, a.landing_page, a.referrer_url, a.platform_lead_id, a.utm_source, a.utm_medium, a.utm_campaign, a.utm_term, a.utm_content) > 0)
      + (SELECT count(*) FROM fo_dup_merge WHERE firm_id = $1::uuid AND kind = 'PERSON' AND (loser_id = $2::uuid OR survivor_id = $2::uuid) AND loser_snapshot <> '{"erased": true}'::jsonb)
+     + (SELECT count(*) FROM fo_client_update WHERE firm_id = $1::uuid AND person_id = $2::uuid AND body <> 'Erased.')
      + (SELECT count(*) FROM msg_event e JOIN msg_outbox o ON o.id = e.outbox_id WHERE e.firm_id = $1::uuid AND o.firm_id = $1::uuid AND o.subject_kind = 'FO_PERSON' AND o.subject_id = $2::uuid AND e.detail IS NOT NULL) END AS n`],
   // A message's address must stay a valid address (msg_outbox's check msg_address_ok): it says whom the message was sent to.
   ["message_addresses", `SELECT count(*) AS n FROM msg_outbox WHERE firm_id = $1::uuid AND subject_kind = 'FO_PERSON' AND subject_id = $2::uuid`],
   // Break B2: rows another module's eraser answers for (the case side's CS-X2, the platform's part 2c) are counted until that
-  // eraser is registered, so the request never reads COMPLETED while they still hold the person's words.
+  // eraser is registered, so the request never reads COMPLETED while they still hold the person's words. PF-26 part 2: a READY
+  // one-person export's file is a full copy of the data of every record it read (`records`: the person and their merged
+  // records, which an undone merge splits off again) until part 2c deletes it. An EXPIRED row is not counted: its file is
+  // deleted after the commit, and a delete that keeps failing ends on the job runner's dead-letter list for an operator
+  // (#3733 round 7 N2; who owns such a file is part 2c's).
   ["awaiting_other_eraser", `SELECT (SELECT count(*) FROM case_client WHERE firm_id = $1::uuid AND fo_person_id = $2::uuid)
      + (SELECT count(*) FROM plat_complaint WHERE firm_id = $1::uuid AND subject_id = $2::uuid) AS n`],
-  // Break m3: mail filed to the person, addresses linked to them and unmatched mail suggesting them (nothing writes these yet).
-  ["mail_not_yet_erasable", `SELECT (SELECT count(*) FROM msg_email WHERE firm_id = $1::uuid AND filed_id = $2::uuid)
-     + (SELECT count(*) FROM msg_address_link WHERE firm_id = $1::uuid AND record_id = $2::uuid)
-     + (SELECT count(*) FROM msg_unmatched WHERE firm_id = $1::uuid AND strpos(suggestions::text, $2::text) > 0) AS n`],
+  // Break m3, PF-21m: the person's mail, by the export's own rule (platform/messages/person-mail.ts, personMailScope), counted
+  // once across the person and their merged records ($2 their own ids: records, leads, own prospects; $3 the CORPORATE
+  // prospects they share; $4 their own addresses): every email and address link filed to an own id; on a shared company
+  // prospect only an email from, to or cc one of their addresses and the links of those addresses (B1: another contact's
+  // mail never holds this erasure); every unmatched row of a still-unfiled email whose suggestions name an own id (a lead
+  // or prospect too; break M2: once filed, the email is counted by where it was filed, never by an old guess; ids compared
+  // lower case, m1). $5 (review I1, break M1; round 2 I1, R2-M1: the anonymised name alone, as staff may give the record a
+  // new email afterwards): an earlier request already anonymised one of the person's records, so the
+  // addresses that matched them are gone (fo_person.email is null): then every email and link on a shared company prospect
+  // is counted, so a re-run or a new request never reads NOTHING while mail that may be theirs is held (SA-11-28).
+  [MAIL_CLASS, `SELECT (SELECT count(*) FROM msg_email WHERE firm_id = $1::uuid AND (filed_id = ANY($2::uuid[])
+         OR (filed_id = ANY($3::uuid[]) AND ($5::boolean OR from_address = ANY($4::text[]) OR to_addresses && $4::text[] OR cc_addresses && $4::text[]))))
+     + (SELECT count(*) FROM msg_address_link WHERE firm_id = $1::uuid AND (record_id = ANY($2::uuid[]) OR (record_id = ANY($3::uuid[]) AND ($5::boolean OR address = ANY($4::text[])))))
+     + (SELECT count(*) FROM msg_unmatched u JOIN msg_email e ON e.firm_id = u.firm_id AND e.id = u.email_id WHERE u.firm_id = $1::uuid AND e.filed_id IS NULL
+          AND EXISTS (SELECT 1 FROM unnest($2::uuid[]) AS own(id) WHERE strpos(lower(u.suggestions::text), own.id::text) > 0)) AS n`],
+  // FO-15a: the person's assessment answers and frozen assessments (nothing writes them yet; their clearing is a later row).
+  ["assessment_not_yet_erasable", `SELECT (SELECT count(*) FROM fo_assessment_fact WHERE firm_id = $1::uuid AND person_id = $2::uuid)
+     + (SELECT count(*) FROM fo_assessment WHERE firm_id = $1::uuid AND person_id = $2::uuid) AS n`],
   // Break B1: the activity log names the person through lines keyed on their own rows (a lead, a contact link, a booking…)
   // whose detail may hold their words, and through any line whose detail holds their email or phone.
   ["activity_log", `WITH mine AS (
@@ -120,9 +144,10 @@ const args = (q: string, all: unknown[]) => all.slice(0, Math.max(...[...q.match
 export const KEPT_WORDS: Readonly<Record<string, readonly [string, "sample" | "floor" | "other" | "later"]>> = {
   consent: ["consent proof", "sample"], signing: ["signing evidence", "sample"], retainer: ["retainer agreements", "sample"], identity_check: ["identity checks", "sample"],
   conflict_check: ["conflict checks", "sample"], do_not_contact: ["do-not-contact address", "sample"], client_financial: ["money records (7 years)", "floor"],
-  activity_log: ["activity log lines (7 years)", "floor"], awaiting_other_eraser: ["case or complaint rows", "other"], insert_only_records: ["notes, attribution, merge and message records", "later"],
+  activity_log: ["activity log lines (7 years)", "floor"], awaiting_other_eraser: ["case, complaint or export rows", "other"], insert_only_records: ["notes, attribution, merge and message records", "later"],
   message_addresses: ["message addresses (whom each was sent to)", "later"],   // review m4: as 2b-1 agreed, not a new Sample class
   mail_not_yet_erasable: ["filed mail", "later"],
+  assessment_not_yet_erasable: ["assessment records", "later"],
 };
 const GROUP_WORDS = { sample: "Sample, Unconfirmed: no counsel", floor: "kept by a floor", other: "waiting for another module's eraser", later: "not yet erasable" } as const;
 /** "Kept (Sample, Unconfirmed: no counsel): consent proof 2. Kept (kept by a floor): activity log lines (7 years) 1. Cleared: …" —
@@ -150,11 +175,26 @@ export const frontOfficeEraser: Eraser<Tx> = {
       `WITH RECURSIVE gone AS (SELECT id FROM fo_person WHERE firm_id = $1::uuid AND merged_into_id = $2::uuid
          UNION SELECT p.id FROM fo_person p JOIN gone g ON p.merged_into_id = g.id WHERE p.firm_id = $1::uuid)
        SELECT p.id::text AS id, p.email, p.phone, p.phone_e164 FROM fo_person p JOIN gone g ON g.id = p.id WHERE p.firm_id = $1::uuid`, order.firmId, order.personId)];
+    // #4534 round 1 I1: every record erased here is locked before anything is counted (ordered by id, after the person
+    // above), so an export's finish step (which holds these rows FOR SHARE) either commits first and is counted, or waits
+    // and sees the change.
+    const ids = `{${people.map((p) => p.id).join(",")}}`;
+    await tx.$queryRawUnsafe(`SELECT 1 FROM fo_person WHERE firm_id = $1::uuid AND id = ANY($2::uuid[]) ORDER BY id FOR UPDATE`, order.firmId, ids);
+    // PF-26: a READY one-person export's file holds the data of every record it read (`records`), until part 2c deletes it;
+    // counted once across the person and their merged records (#4534 round 1 I2), never once per record.
+    const [{ n: exports }] = await tx.$queryRawUnsafe<{ n: bigint | number }[]>(
+      `SELECT count(*) AS n FROM platform_person_export WHERE firm_id = $1::uuid AND state = 'READY' AND (person_id = ANY($2::uuid[]) OR records && $2::uuid[])`, order.firmId, ids);
     // Counted before the changes: the suppression is matched on the address each record still holds (a re-run finds none).
+    const mail = await personMailScope(tx, order.firmId, people.map((p) => p.id));
+    const [{ before }] = await tx.$queryRawUnsafe<{ before: boolean }[]>(
+      `SELECT EXISTS (SELECT 1 FROM fo_person WHERE firm_id = $1::uuid AND id = ANY($2::uuid[]) AND family_name ~ '^Erased person [0-9]+$') AS before`, order.firmId, ids);
     const kept: { cls: string; n: number }[] = [];
     for (const [cls, q] of KEPT_SQL) {
-      let total = 0;
-      for (const p of people) { const [{ n }] = await tx.$queryRawUnsafe<{ n: bigint | number }[]>(q, ...args(q, [order.firmId, p.id, p.email, p.phone_e164 ?? p.phone])); total += Number(n); }
+      let total = cls === "awaiting_other_eraser" ? Number(exports) : 0;
+      if (cls === MAIL_CLASS) {
+        const [{ n }] = await tx.$queryRawUnsafe<{ n: bigint | number }[]>(q, order.firmId, `{${mail.ownTo.join(",")}}`, `{${mail.shared.join(",")}}`, mail.emails, before);
+        total += Number(n);
+      } else for (const p of people) { const [{ n }] = await tx.$queryRawUnsafe<{ n: bigint | number }[]>(q, ...args(q, [order.firmId, p.id, p.email, p.phone_e164 ?? p.phone])); total += Number(n); }
       if (total > 0) kept.push({ cls, n: total });
     }
     const erased: string[] = [];

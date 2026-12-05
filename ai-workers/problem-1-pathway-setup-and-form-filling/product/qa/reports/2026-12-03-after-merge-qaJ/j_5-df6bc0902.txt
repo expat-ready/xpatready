@@ -1,0 +1,30 @@
+PASS  J-5 setup: the Sample firm and its Owner are seeded
+PASS  J-5 W1 the sign-in card: axe finds no WCAG A/AA violation
+PASS  J-5 W1 step 1: the Owner signs in on the sign-in card (keyboard Enter); their name is in the header
+PASS  J-5 W1 step 2: Team → Invite people makes one Case Officer invitation
+PASS  J-5 W1 step 3: the invitation email reaches the invitee's inbox with its link
+PASS  J-5 W1 step 4: the invitee accepts in a second browser and is signed in: they land on Home, My account shows them, the header shows their name as stored
+PASS  J-5 W2 step 1: signing in on a second device ends the first: its next click says "Signed in elsewhere" / "You signed in on another device."
+PASS  J-5 W2 Signed in elsewhere: axe finds no WCAG A/AA violation
+PASS  J-5 W2 the Person panel: axe finds no WCAG A/AA violation
+PASS  J-5 W2 step 2: the Owner's Person panel → Sign out everywhere is done (one revocation row of its own)
+PASS  J-5 W2 step 3: the second device's next click shows the sign-in card; its old token gets 401 SESSION_REVOKED
+PASS  J-5 W2 step 4: they can sign in again after Sign out everywhere
+PASS  J-5 W3 step 1: the Owner deactivates them with a reason; their status is DEACTIVATED
+PASS  J-5 DW1 pass: the deactivated person's unexpired token (200 before) gets 401 STAFF_NOT_ACTIVE at the next request, in words
+PASS  J-5 DW1: the deactivation wrote one audit line in its transaction: by the Owner, status ACTIVE → DEACTIVATED
+PASS  J-5 DW1: a revocation row ends every session they had (signed in at or before it)
+PASS  J-5 W3 step 2: their next click shows the sign-in card (the page's work is gone)
+PASS  J-5 W3 step 3: signing in again is refused on screen: "This staff account is not active. Ask your firm's Owner or Admin."
+PASS  J-5 W3 the refused sign-in: axe finds no WCAG A/AA violation
+PASS  J-5 W3 step 3 (API): the sign-in door answers 401 STAFF_NOT_ACTIVE and no token
+PASS  J-5 W4 step 1: the Owner reactivates them; status ACTIVE
+PASS  J-5 DW1: after reactivation the token from before the deactivation stays dead (401): only a new sign-in brings them back
+PASS  J-5 W4 step 2: they sign in again with the role they had (Case Officer): reactivation keeps the roles (AG-1-15)
+PASS  J-5 W4 step 3: the walk ends at R1.6's first step, the Person panel's roles, for the reactivated person
+PASS  J-5 DW2 pass: the sign-in door without the second step (missing or false) answers 401 TWO_STEP_REQUIRED in words, the text "true" 422 naming secondStep, and no token
+PASS  J-5 DW2 control: the same request with the second step gives a token that /me accepts as this person, so the refusal above is the second-step check and nothing else
+PASS  J-5 clean-up: the walk's new person is deactivated and the lent seats are given back
+PASS  J-5: no page error in the browser
+journey j_5: exit 0
+walk j_5: 28 PASS, 0 FAIL; 0 video, 3 trace, 71 step screenshots → <scratch>/walks/j_5

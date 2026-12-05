@@ -11,6 +11,7 @@ export function verdict(a: { item: string; plan: Plan; results: Result[]; sha: s
 export function readVerdicts(dir: string): Verdict[];
 export function packLine(name: string, exit: number, out: string): Result;
 export function comment(vs: Verdict[], saved?: string, items?: string[]): string;
+export function qaNote(vs: Verdict[], opts?: { pr?: string | number; url?: string; items?: string[] }): string | null;
 export function page(vs: Verdict[], now?: string): string;
 export const SECRET_SHAPES: [string, RegExp][];
 export function scanText(text: string, env?: Record<string, string | undefined>): string[];

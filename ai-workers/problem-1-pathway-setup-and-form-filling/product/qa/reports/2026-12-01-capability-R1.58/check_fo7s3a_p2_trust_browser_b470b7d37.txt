@@ -1,0 +1,36 @@
+PASS  FO-7s3a p2 setup: two invoices of CAD 2,655.50 issued for Client B; user-T is a Billing person; trust Unanswered for the run — {"role":200,"answerBefore":"YES"}
+PASS  FO-7s3a p2 Q1 pass: trust Unanswered: the Billing person sees no trust question and no trust word on Invoices, Payments or the Record payment panel (no "Received into")
+PASS  FO-7s3a p2 Q1 fail: the same scan catches a planted trust word
+PASS  FO-7s3a p2 Q1 fail: a non-Owner answering through the API is refused (403) and the answer stays Unanswered — {"status":403}
+PASS  FO-7s3a p2 Q2 pass: the Owner sees the question inline at the top of Money → Invoices, in AG-6-59 r2's words, with Yes and No, no regulator named — ["Do you hold client money in a trust account?","Yes lets you take deposits before the work. No means you bill after the work."]
+PASS  FO-7s3a p2 Q2 pass: before Yes the Owner's Money menu has no Trust
+PASS  FO-7s3a p2 Q2 pass (j_58 W0 by screens): Yes by keyboard; the database keeps YES, by the Owner, with when — "YES:staff:574cd3c0-7bfb-49a9-9848-6e56dbc3bff8:true"
+PASS  FO-7s3a p2 Q2 pass: the Trust area appears in the Money menu once Yes
+PASS  FO-7s3a p2 Q2 fail (break M2): a second Owner tab still showing the question, answered No after Yes elsewhere, changes nothing and says it was already answered — "Already answered\n\nThis was answered elsewhere just now, so nothing was changed. Your firm holds client money in a trust account. Trust is in the Money menu."
+PASS  FO-7s3a p2 Q2 fail: answered once, the question is not asked again on Invoices or Payments
+PASS  FO-7s3a p2 Q2 pass: one audit line for the answer — {"auditN":"2"}
+PASS  FO-7s3a p2 R1 pass: trust Yes: the panel asks "Received into: where did this money arrive?" with Operating account and Trust account, neither picked — {"legend":"Received into: where did this money arrive?","picks":["Operating account","Trust account"],"checked":0}
+PASS  FO-7s3a p2 R1 fail: Record with no pick says so on the field, focuses it, and writes nothing — {"focusedInto":"OPERATING"}
+PASS  FO-7s3a p2 K: the pick is made by keyboard (arrow keys in the radio group)
+PASS  FO-7s3a p2 R1 pass (j_58 W1 by screens): Trust account records CAD 1,000.00 into TRUST with its DEPOSIT entry, paid to the invoice in the same step; the panel says so — {"ent":"DEPOSIT:100000,WITHDRAWAL_TO_INVOICE:-100000","tDone":{"into":"Trust account","applied":"CAD 1,000.00","bal":"CAD 0.00","inv":"Part paid · Balance due CAD 1,655.50"}}
+PASS  FO-7s3a p2 R1 pass (j_58 W1 by screens): Operating account records CAD 250.00 into OPERATING with no trust entry; the panel says Received into: Operating account — {"into":"OPERATING","opNoEntry":"0"}
+PASS  FO-7s3a p2 R5 fail: the firm at Yes but the answer read failing: Record is off, nothing is written, and the panel says why in words with no trust word — {"errW":"This firm's payment settings could not be loaded, so this payment can't be recorded yet. Nothing was saved.","before5":"1","now":"1"}
+PASS  FO-7s3a p2 R5 pass: Try again reads the answer, the pick appears, and Record is on again
+PASS  FO-7s3a p2 R2 fail (break n1): Trust account, then Card terminal, then Wire again: nothing is picked, the person chooses again — {"backPick":0}
+PASS  FO-7s3a p2 R2 pass: a card terminal payment shows Operating account picked and Trust account not offered, with the reason in words — {"trustOff":true,"opOn":true}
+PASS  FO-7s3a p2 R2 fail: the same payment sent into trust through the API is refused in words and nothing is written — {"status":422}
+PASS  FO-7s3a p2 R3 fail: a cheque into trust is not recorded at once: the API's question is shown in its words, nothing written yet — "A cheque is not cleared when it is recorded, and money received into trust is applied to the invoice in the same step. Record anyway?"
+PASS  FO-7s3a p2 R3 pass: Record anyway records it once, into TRUST, Not yet cleared — "OPERATING,TRUST"
+PASS  FO-7s3a p2 R4 pass: CAD 1,855.50 into trust on CAD 1,655.50 due pays the invoice and the CAD 200.00 extra stays in Client B's trust balance (CAD 200.00 after: each earlier trust payment was paid out to its invoice) — {"exW":"CAD 200.00 extra\n\nIt stays in Client B Sample's trust balance.","heldB":"20000"}
+PASS  FO-7s3a p2 R4 fail: no Keep as credit (or any choice) for money held in trust
+PASS  FO-7s3a p2 D1 pass: the trust payment's page says Received into Trust account and its receipt number
+PASS  FO-7s3a p2 D1 pass: Download receipt (keyboard) saves the receipt as a PDF named by its number — {"name":"R-0015.pdf","head":"%PDF-"}
+PASS  FO-7s3a p2 D1 fail: a Case Officer who cannot see Client B gets "Payment not found", no Download receipt, and the receipt address answers 404 — {"pdf":404}
+PASS  FO-7s3a p2 D1 pass: Money → Payments now shows a Received into column (trust shows)
+PASS  FO-7s3a p2 Q3 pass: the Owner answers No with money held: saved, the API's words that the money stays (AG-6-59 r6, break M2), and the panel asks no "Received into" (the payment goes to operating) — "Saved\n\nYour firm bills after the work.\nCAD 2,920.00 is held for 13 cases. Trust screens stay visible until it is settled."
+PASS  FO-7s3a p2 K pass: at 390 px the panel with Received into, the payment's page and the question have no sideways scroll — {"s1":false,"s2":false,"s3":false}
+PASS  FO-7s3a p2 K pass: axe-core finds 0 serious or critical (WCAG 2.2 A/AA) on the question, the panel and the payment's page at 1440 and 390 px — []
+PASS  FO-7s3a p2 K fail: the same axe run finds an unlabelled field we add
+PASS  FO-7s3a p2: no page error in any tab — []
+
+34/34 passed

@@ -1,0 +1,22 @@
+PASS  J-64 setup: the Visitor visa is released; a Sample case of sample-firm with its client
+PASS  R1.64 W1: at 1440 px, offline mid-upload the panel says "Upload paused: reconnecting" and nothing is stored yet
+PASS  R1.64 W1: back online it says "Resumed, N%" with N > 0, then finishes (no refusal)
+PASS  R1.64 W1: the document is listed on the panel; the stored sha256 is the original's (database and the file kept)
+PASS  R1.64 W2: one plat_file row (SCANNING or already CLEAN, the original's sha256) and one new document version
+PASS  R1.64 W2: a repeated finish (an empty PATCH at the end, then HEAD) answers the same file id; no second row, no second version
+PASS  R1.64 W3: sample-solo's Owner gets 404 on HEAD and PATCH of W1's upload id
+PASS  R1.64 W4: a .pdf-named file whose bytes are not an allowed kind shows PF-F4's words on screen; no plat_file row, no document, no stored file
+PASS  R1.64 W4: the refusal is said once (the alert; the status line is empty)
+PASS  R1.64 W5: on a Pixel 7 the same cut says "Upload paused: reconnecting", then "Resumed, N%" (N > 0), and the file is stored once with the original's sha256
+PASS  R1.64 W5: the Other documents block fits the phone: nothing of it past the right edge
+PASS  R1.64 W5: the current file is marked "current"; the earlier one is folded behind "1 earlier version" with when it was replaced
+PASS  R1.64 W6: at 1024 px, keyboard only: Enter on Add, the sign-in typed and sent with Enter, focus back on Add; Enter uploads; focus back on Add after it
+PASS  R1.64 W6: axe finds no WCAG A/AA violation on the Documents panel at 1024 px
+PASS  R1.64 W6 fail: a Read-only staff member is told in words ("Your role cannot add documents to cases. Nothing was stored."), never "no longer on the server"
+PASS  R1.64 W7 fail: another firm's staff member asking to upload to this case's checklist line → 404, nothing staged
+PASS  R1.64 W7: the officer's upload for a checklist line, cut after the first half, resumes from the server's offset and finishes; stored once (the repeated finish answers the same file id); the line is Received
+PASS  R1.64 W8 fail: the partner's own link asking for the principal's checklist line → 404, nothing staged
+PASS  R1.64 W8: the partner's upload through their own link for their own line, cut after the first half, resumes and finishes under the link's route; stored once; the line is Received, uploaded by the person
+PASS  J-64: no page error in any walk
+journey j_64: exit 0
+walk j_64: 20 PASS, 0 FAIL; 0 video, 4 trace, 11 step screenshots → <scratch>/walks/j_64

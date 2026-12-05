@@ -9,9 +9,9 @@
 #            type check, no app set-up, no suite.
 #   tooling  every changed path is pipeline or tooling (TOOLING below: .github/, .githooks/, .mergify.yml, .claude/
 #            (skills, agents, settings), AGENTS.md, CLAUDE.md, product/tools/) or a record, and change-kind.sh says
-#            records, so no product suite depends on it. The push guard, Mergify scopes, the records rules, and
-#            tooling-checks.sh (lint of each changed file, the tests that cover it, check-queue-rules.py for
-#            .mergify.yml); no type check, no app set-up, no suite, in a PR or in a batch.
+#            records, so no product suite depends on it. The push guard and the tools' read-only list (the tooling
+#            route's own lint-and-test step went with the switch, 3 Dec 2026); no type check, no app set-up, no
+#            suite, in a PR or in a batch.
 #   full     anything else, unchanged: product code (prototype/studio/ and everything select-suites.mjs finds it
 #            depends on) and the tools that decide how the suites run (ci.yml, pr-suites.yml, run-suites.sh,
 #            select-suites.mjs, cloud-setup.sh, change-kind.sh, ...: change-kind.sh says code) take today's route, the
@@ -82,7 +82,7 @@ self_test() {
   done
   [ "$bad" = 0 ] && echo "PASS  .mergify.yml's pipeline queue names every tooling path"
   # ci.yml keeps the backstops (review of #3908, minor 1): code is always full, a full run by hand is full, notes is docs;
-  # the tooling route runs tooling-checks.sh and keeps the tools' read-only list; only full runs the type check and the
+  # the tooling route keeps the tools' read-only list; only full runs the type check and the
   # app set-up.
   local ci=.github/workflows/ci.yml c
   c=$(python3 -I - "$ci" <<'PY'
@@ -96,14 +96,13 @@ if "route == 'full'" not in j["types"]["if"]: out.append("types: runs on a route
 f = {st.get("name", ""): st for st in j["fast"]["steps"]}
 cond = lambda pre: next((st.get("if") for n, st in f.items() if n.startswith(pre)), "missing")
 if cond("set up like a cloud session") != "env.ROUTE == 'full'": out.append("fast: the app set-up is not full-only")
-if cond("tooling route, lint") != "env.ROUTE == 'tooling'": out.append("fast: tooling-checks.sh is not on the tooling route")
 if cond("graph, official PDFs") is not None: out.append("fast: the tools' read-only list does not run on every route of job fast")
 if cond("every route a pack's set-up calls has a screen") is not None: out.append("fast: route-has-screen does not run on every route of job fast")
 if cond("every port's fake and real adapters") is not None: out.append("fast: the port contracts do not run on every route of job fast")
 names = list(f)
 ni = next((i for i, n in enumerate(names) if n.startswith("tooling route, the packages")), -1)
-ti = next((i for i, n in enumerate(names) if n.startswith("tooling route, lint")), -1)
-if ni < 0 or ti < 0 or ni > ti: out.append("fast: the tooling route's npm ci does not come before tooling-checks.sh")
+ti = next((i for i, n in enumerate(names) if n.startswith("graph, official PDFs")), -1)
+if ni < 0 or ti < 0 or ni > ti: out.append("fast: the tooling route's npm ci does not come before the tools' read-only list")
 print("\n".join(out))
 PY
 )

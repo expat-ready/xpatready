@@ -1,0 +1,93 @@
+# Lab re-proof list (P-868 (1), 30 Nov): one line per Proven row of lab-register-2026-11-27.md (not DROP, MERGED-INTO
+# or DEFERRED). The command is copied from the row's Status evidence, never invented; a row whose evidence has no
+# runnable command is "manual" with its reason. Columns, tab-separated:
+#   id    dir (root = repository, work = ai-workers/problem-1-pathway-setup-and-form-filling, prototype, studio = prototype/studio)
+#   pass  (exit 0 | out=<text>: exit 0 and stdout, trimmed, equal to <text> | manual)
+#   command (bash; studio/node_modules/.bin is on PATH)    note (what is not re-run, or why manual)
+# Run: python3 product/tools/lab-proofs.py run  (nightly: .github/workflows/lab-proofs.yml). Counted by lab-progress.py.
+id	dir	pass	command	note
+LR-001	work	out=2	grep -c 'Who does what' product/design/software-factory-2026-11-27.html	the Done-when's count, 2
+LR-010	-	manual	-	evidence is "merges flow on main", a reading of GitHub; no command
+LR-011	-	manual	-	evidence is a person reading settings.json and RULES; no command
+LR-012	-	manual	-	evidence is a file read (backup-refresh.sh exists, lead-watch step 6 lines); no command runs it
+LR-013	-	manual	-	evidence is "files on main" and "decision-impact exit 0" with no exact command
+LR-014	-	manual	-	evidence is merge commits on main (git log --grep exits 0 with or without a match); history is not rewritten
+LR-015	-	manual	-	evidence is GitHub run ids (pr-suites on #4013); every PR's own run re-proves it
+LR-016	-	manual	-	evidence is merge commits on main (git log --grep exits 0 with or without a match)
+LR-017	-	manual	-	evidence is GitHub run ids (walks.yml on merge)
+LR-019	-	manual	-	evidence is a person reading queue-gate.sh; no command
+LR-020	-	manual	-	"no change needed"; nothing to run
+LR-021	-	manual	-	evidence is a merge commit on main (git log --grep exits 0 with or without a match)
+LR-032	work	exit 0	bash product/tools/check-tools-fresh.sh	
+LR-033	work	exit 0	bash product/tools/check-records-pr.sh	
+LR-034	work	exit 0	bash product/tools/check-start-read.sh && bash product/tools/check-docs.sh	
+LR-036	work	exit 0	bash product/tools/check-comment-words.sh	machine part only; the run-list reading (skipped comment jobs) is not re-run
+LR-037	work	exit 0	bash product/tools/check-mergify-scopes.sh	
+LR-039	-	manual	-	evidence is guards run ids; guards itself runs on every PR
+LR-040	work	exit 0	bash product/tools/check-act-age.sh	machine part only; the by-hand 73 h act-age.py case names no event file, not re-run
+LR-041	work	exit 0	bash product/tools/check-queue-gate.sh	machine part only; the live Approve on #4013 is not re-run
+LR-042	work	exit 0	bash product/tools/check-clauses.sh	
+LR-044	work	exit 0	bash product/tools/orphan-checks.sh && bash product/tools/check-orphan-checks.sh	the part timings (guards under 40 min) are not re-run
+LR-045	prototype	exit 0	python3 -I studio/tools/safety/migration-check.py --self-test	
+LR-047	work	exit 0	bash product/tools/check-ready-approve.sh	
+LR-051	work	exit 0	python3 -I product/tools/refusal-triple.py && bash product/tools/check-refusal-triple.sh	
+LR-052	work	exit 0	bash product/tools/check-session-start-size.sh	the by-hand wc -c of session-start.sh's output is not re-run (its stdin was the session's own)
+LR-053	work	exit 0	bash product/tools/check-context-line.sh	
+LR-056	work	exit 0	bash product/tools/check-queue-gate.sh	
+LR-058	-	manual	-	evidence is GitHub's open high alert count (API read by a person)
+LR-059	work	exit 0	bash product/tools/check-workflow-security.sh	the by-hand uses: grep names no exact command, not re-run
+LR-062	-	manual	-	evidence is a repository settings read (GET /repos/...: push protection) that needs admin rights
+LR-069	-	manual	-	runs only in the claude.ai cloud environment (cloud-setup.sh, then an isolated copy)
+LR-079	work	exit 0	bash product/tools/check-stale-paths.sh && bash product/tools/check-docs.sh	
+LR-080	work	exit 0	bash product/tools/check-docs.sh	the "none left in product/tools" reading names no command
+LR-082	-	manual	-	evidence is a one-time GitHub API reading of open PRs; the row says nothing enforces it
+LR-083	-	manual	-	evidence is by-hand timings and a CI run id (the hook stayed unwired, LR-181)
+LR-090	work	exit 0	bash product/tools/check-glossary.sh	
+LR-092	root	out=README.md	ls commercial	the Done-when: README.md only
+LR-093	-	manual	-	evidence is "git ls-remote tag and check-guards.sh line 23", read by a person; no exact command
+LR-094	studio	exit 0	npx tsx tests/check_repo_paths.ts	
+LR-095	work	exit 0	bash product/tools/check-push-guard-images.sh	
+LR-097	-	manual	-	evidence is a document's content (dora-baseline, cto-review skill line)
+LR-103	work	exit 0	python3 -I product/tools/model-rule-check.py && bash product/tools/check-g4-rules.sh	the effort grep is "0 hits outside tests" (its exit is 0 with hits in tests), not re-run
+LR-107	-	manual	-	evidence is one line of a skill file, read by a person
+LR-119	work	exit 0	bash product/tools/stays-public.sh --self-test	the planted git mv break in a throwaway worktree is not re-run
+LR-121	work	exit 0	bash product/tools/check-g4-rules.sh && bash product/tools/check-review-converges.sh	the two checks the evidence names (in guards)
+LR-123	-	manual	-	evidence is a scheduled task's firing; the row's second part is not built
+LR-125	studio	exit 0	node_modules/.bin/tsx tests/check_lr125_strict_browser.ts	
+LR-127	work	exit 0	bash product/tools/check-watch-done.sh	the live watch-done.py --pr 4248 read is not re-run
+LR-128	work	exit 0	bash product/tools/check-usage-by.sh	the rule half is a document line
+LR-132	work	exit 0	bash product/tools/check-code-review-verdict.sh	the live --pr 4078 read (exit 1 by design, GitHub) is not re-run
+LR-133	-	manual	-	evidence is one PR's review history (#4008)
+LR-134	-	manual	-	evidence is the PR template and pr-rules runs on two PRs
+LR-135	-	manual	-	evidence is a person reading the reviewer agent file
+LR-136	-	manual	-	evidence is a by-hand reviewer test-set run (about 2 M tokens); not a nightly job
+LR-138	work	exit 0	python3 -I product/tools/repeat-findings.py --self-test && bash product/tools/check-pr-rules-closed.sh && python3 -I product/tools/utc-day-check.py --self-test	
+LR-141	-	manual	-	evidence is pr-rules refusing and passing #3973 (GitHub runs)
+LR-143	work	exit 0	bash product/tools/check-switch.sh	
+LR-147	work	exit 0	bash product/tools/check-lane-death.sh	
+LR-151	work	exit 0	bash product/tools/flaky-guard.sh --self-test && bash product/tools/check-flaky.sh	
+LR-154	-	manual	-	evidence is three GitHub run ids (docs, tooling, full routes)
+LR-156	work	exit 0	bash product/tools/check-lead-age.sh	
+LR-160	work	exit 0	bash product/tools/check-lane-read.sh	
+LR-162	work	exit 0	bash product/tools/check-push-guard-images.sh	
+LR-164	work	exit 0	python3 product/screens/B119/check-queue-rules.py	
+LR-165	-	manual	-	evidence is a code-scanning alerts API read and a dismissal
+LR-166	work	exit 0	bash product/tools/check-copy-gate.sh	
+LR-167	work	exit 0	bash product/tools/check-check-stamp.sh	
+LR-168	work	exit 0	bash product/tools/check-check-stamp-push.sh	the lead-gap scheduled run and its commit status are not re-run
+LR-169	work	exit 0	bash product/tools/check-queue-gate.sh && bash product/tools/check-label-guard.sh	
+LR-170	work	exit 0	bash product/tools/check-founder-click-guard.sh	
+LR-171	work	exit 0	bash product/tools/check-lane-start-watch.sh	
+LR-172	work	exit 0	python3 -I product/screens/B119/check-queue-rules.py	
+LR-173	work	exit 0	bash product/tools/check-register-rows.sh	the by-hand register-rows.py check --file <register> names a batch file, not re-run
+LR-175	work	exit 0	bash product/tools/check-lead-watch-lite.sh	the Mac's live lead-watch.sh lite and gap runs are not re-run
+LR-176	work	exit 0	bash product/tools/check-founder-click-guard.sh	
+LR-179	studio	exit 0	node_modules/.bin/tsx tests/check_launch_options.ts && node_modules/.bin/tsx tests/check_journey_recording.ts	
+LR-180	work	exit 0	XR_NET_TESTS=1 bash product/tools/check-python-helpers.sh	needs PyPI (network)
+LR-181	work	exit 0	bash product/tools/check-edit-lint.sh && python3 product/tools/edit-lint-timing.py 40 2 && bash product/tools/check-edit-lint-timing.sh	
+LR-182	work	exit 0	python3 product/screens/B119/check-queue-rules.py	the live hold of records PR #4338 is not re-run
+LR-185	studio	exit 0	npx eslint tests/check_lr110_keep_alive.ts tests/check_lr125_strict_browser.ts --pass-on-unpruned-suppressions && tsx tests/check_lr110_keep_alive.ts && tsx tests/check_lr125_strict_browser.ts	tsx from studio/node_modules/.bin on PATH
+LR-189	work	exit 0	bash product/tools/check-queue-gate.sh	the worktree run on 216740184^1 is not re-run
+LR-191	work	exit 0	bash product/tools/check-queue-gate.sh	
+LR-192	work	exit 0	bash product/tools/check-queue-gate.sh	
+LR-193	work	exit 0	bash product/tools/check-queue-gate.sh	

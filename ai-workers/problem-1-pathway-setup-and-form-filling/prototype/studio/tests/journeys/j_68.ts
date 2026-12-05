@@ -94,7 +94,7 @@ ok("J-68 setup: the Visitor visa is released; a case of the Sample firm with a d
   !!VV && !!caseA && !!line && up?.status === 201 && !!doc?.id && doc.sha256 === sha(BYTES), { VV, caseA, line: line?.id, upload: up?.status });
 const docId = doc?.id ?? "00000000-0000-0000-0000-000000000000";
 const count = (action: string) => Number(sql(`select count(*) from audit_event where action = '${action}' and entity = 'case document' and entity_key = '${docId}'`));
-const fileOf = () => execFileSync("find", [join(STUDIO, "var", `isolated-${NAME}`), "-type", "f", "-path", `*/${sql(`select path from case_document where id = '${docId}'`)}`], { encoding: "utf8" }).trim().split("\n").filter(Boolean)[0] ?? "";
+const fileOf = () => execFileSync("find", [join(STUDIO, "var", `isolated-${NAME}`), "-type", "f", "-path", `*/${sql(`select firm_id || '/' || storage_key from case_document where id = '${docId}'`)}`], { encoding: "utf8" }).trim().split("\n").filter(Boolean)[0] ?? "";
 
 const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 250 : 0 }));
 const errors: string[] = [];

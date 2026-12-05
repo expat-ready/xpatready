@@ -17,12 +17,16 @@ import { PlatformInbox, PlatformInboxController } from "../platform/messages/dem
 import { MessagesPublicController } from "../platform/messages/public-routes.ts";
 import { appChannels, emailAdapter } from "../platform/messages/send/channels.ts";
 import { MessagesMail } from "../platform/messages/send/mail.ts";
+import { gatedFiles } from "../platform/files/scan/gate.ts";
 import { Messages } from "../platform/messages/send/messages.ts";
 import { currentAlerts } from "../platform/observability/alerts.ts";
 import { PlatformJobs } from "../platform/jobs/platform-jobs.ts";
 
 export const MESSAGE_PORT = Symbol.for("platform.MessagePort");
 export const MESSAGES_MAIL = Symbol.for("platform.MessagesMail");
+// PF-F3 part 2a: the providers below hand the store out behind the scan gate. The email adapter's own copy reads only the
+// attachments Messages.send let through, and send reads each attachment through the gate first (break B3 on #4610), so
+// an upload not yet CLEAN is refused before it is queued.
 const files = boundFiles();
 const config = platformConfig(), tokens = new UnsubscribeTokens(config.secretBox);
 /** Where the unsubscribe link points (the same address PF-5's sign-up links use). */
@@ -31,9 +35,9 @@ const email = emailAdapter(config, { files, tokens, publicBase });
 export default {
   controllers: [PlatformInboxController, MessagesPublicController, StaffMessagesController],
   providers: [
-    { provide: MESSAGE_PORT, useFactory: (db: Db, jobs: PlatformJobs) => new Messages({ db, consent: consentStore, files, jobs, alerts: currentAlerts, channels: appChannels(email), log: (l) => console.warn(l) }), inject: [Db, PlatformJobs] },
-    { provide: MESSAGES_MAIL, useFactory: (db: Db, messages: Messages) => new MessagesMail({ db, messages, files, log: (l) => console.warn(l) }), inject: [Db, MESSAGE_PORT] },
-    { provide: PlatformInbox, useFactory: (db: Db) => new PlatformInbox(db, files, undefined, { tokens, publicBase }), inject: [Db] },
+    { provide: MESSAGE_PORT, useFactory: (db: Db, jobs: PlatformJobs) => new Messages({ db, consent: consentStore, files: gatedFiles(db, files), jobs, alerts: currentAlerts, channels: appChannels(email), log: (l) => console.warn(l) }), inject: [Db, PlatformJobs] },
+    { provide: MESSAGES_MAIL, useFactory: (db: Db, messages: Messages) => new MessagesMail({ db, messages, files: gatedFiles(db, files), log: (l) => console.warn(l) }), inject: [Db, MESSAGE_PORT] },
+    { provide: PlatformInbox, useFactory: (db: Db) => new PlatformInbox(db, gatedFiles(db, files), undefined, { tokens, publicBase }), inject: [Db] },
     { provide: Unsubscribe, useFactory: (db: Db) => new Unsubscribe({ db, consent: consentStore, tokens }), inject: [Db] },
     { provide: SesNotices, useFactory: (db: Db) => {
       const n = new SesNotices({ db, consent: consentStore, requireTopics: config.environment !== "local" });

@@ -1,0 +1,51 @@
+NOTICE:  database "xr_studio_csw3_mig_14465" does not exist, skipping
+PASS  CS-W3 DW2 (setup): as xr_app with no firm set, person_link, person_link_session and runtime_case read nothing (forced walls)
+PASS  CS-W3 DW2 pass: the link token's and the session token's hashes each give the firm of the link's case, with no firm set
+PASS  CS-W3 DW2 fail: an unknown, empty, null, wildcard or injected hash gives nothing, and a link hash is no session hash (and back)
+PASS  CS-W3 DW2 fail: the app cannot read the tables through the lookup's policy (a SELECT on person_link_session as xr_app is still empty)
+PASS  CS-W3 DW3 pass: a case's firm, and a client's firm when their cases are in one firm
+PASS  CS-W3 DW3 fail: an unknown case or client gives nothing
+PASS  CS-W3 DW3 fail (ruling 1): a client whose cases are in two firms gets cardinality_violation (21000), never one firm or a list
+PASS  CS-W3 DW8 pass: xr_case_lookup owns exactly the five lookup functions (CS-W1's one and these four), all in case_lookup
+PASS  CS-W3 DW8 pass: each is SECURITY DEFINER with search_path pinned, pg_temp last (pg_proc.proconfig)
+PASS  CS-W3 DW8 pass: it cannot log in, is no superuser, passes no wall and owns no table
+PASS  CS-W3 DW8 fail: it holds no INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES or table-wide SELECT anywhere
+PASS  CS-W3 DW8 pass: its only column SELECTs are the ones the lookups read, person_link.id among them
+PASS  CS-W3 DW8 pass: one role-only policy on each table the lookups read, for xr_case_lookup's reads only
+PASS  CS-W3 DW8 fail: no CREATE on public; PUBLIC holds no EXECUTE on any of the five; xr_data's members do
+PASS  CS-W3 DW8 fail: the app's SET ROLE xr_case_lookup is refused, and signing in as it is refused
+PASS  CS-W3 DW1 pass (door): a staff request is tagged with that person's firm
+PASS  CS-W3 DW1 fail (door): a person with the case duty but no firm is refused the case list (403 NO_FIRM), never an empty 200; a case route is left untagged and answers as today (404 once walled)
+PASS  CS-W3 DW3 pass (door): a client with a case in the path gets that case's firm; without one, the firm of their cases
+PASS  CS-W3 DW3 fail (door, ruling 1): a client whose cases are in two firms gets 409 on a route with no case in its path
+PASS  CS-W3 DW3 fail (door, bk3 BR-1): on the case list a client is never looked up, tagged or refused by the door (never 409 or NO_FIRM), even with cases in two firms: the handler's own 403 answers
+PASS  CS-W3 DW1 fail (door): a firm id the caller typed (a header, a body field) is never read: the tag is the person's own firm
+PASS  CS-W3 door: an unknown person, a configuration route and a demo route are left as they are (no tag, no refusal)
+PASS  CS-W3 DW2 pass (door): a session route is tagged from its session only (a body token is never read there); a token door from the token's own hash
+PASS  CS-W3 DW2 fail (door, breaker m1): on open, code/send and code a stray or unknown session header never picks the firm; the body token does
+PASS  CS-W3 DW2 fail (door): a malformed token is never looked up and leaves the request untagged (the route's own 404 or 401 as today)
+PASS  CS-W3 DW9 fail (door): a request already carrying another firm is refused (404) and keeps its firm, never overwritten
+PASS  CS-W3 DW9 pass (door): the same firm already set passes and stays
+PASS  CS-W3 census pass: every case-side file that queries a case table is on the allow-list (47 at part 1, 48 with CS-S1 part 2, 49 with CS-NT1 part 1, 50 with CS-MV1, 51 with CS-D7, 52 with FO-7q part 3, 53 with CS-D6 part 1, 54 with FO-7t part 1, 55 with CS-D6 part 2, 56 with CS-R1 part 1, 57 with PF-R2cm, 58 with CS-NT1 part 3, 59 with CS-NT1 part 4, 60 with FO-7r part 3, 61 with CS-NT1t, 62 with CS-T1's task hosts, 64 with CS-D1 part 2's link door and route)
+PASS  CS-W3 census fail: a new case-side file with an unscoped case query, not on the list, fails the census
+PASS  CS-W3 (setup): a case of each Sample firm opens before the walls
+PASS  CS-W3 (setup): the walls are on (7 case-side tables forced), and as xr_app with no firm set the cases read nothing
+PASS  CS-W3 DW1 pass: with the walls on, the firm's officer lists and reads the firm's case, and the solo representative theirs
+PASS  CS-W3 DW1 fail: the other firm's case is 404 ("No such case.") and never in the list
+PASS  CS-W3 DW1 fail: a person with no firm gets the door's 403 (NO_FIRM) on the case list, never an empty 200
+PASS  CS-W3 DW1 pass: with the walls on, the officer opens a case (the first write, party, goes through: the spike's cause 1 is gone)
+PASS  CS-W3 DW3 pass: the client reaches their own case with the walls on, and a route with no case in its path passes the door for their one firm (the handler's own answer, as today)
+PASS  CS-W3 DW3 fail: another person's case is still 404
+PASS  CS-W3 DW9 pass: with the walls on, "Send to …" and "Send me a code" work for the link's own case (PF-19r reads the case after the door set its firm)
+PASS  CS-W3 DW2 pass: the link session reads its own person's questions with the walls on
+PASS  CS-W3 DW2 fail: the session never reaches another firm's case (404), an unknown token is 404 and an unknown session 401, as today
+PASS  CS-W3 DW4 pass: 100 interleaved requests of the two firms each read their own firm's case (a swapped firm would read 404 under the walls)
+PASS  CS-W3 DW4 fail: interleaved requests for the other firm's case are each 404, never one that slipped through
+PASS  CS-W3 DW10 pass: with the walls on, the audit line of adding a person (a case route) carries its case id (core.ts caseIdOf reads the case as the door's firm)
+PASS  CS-W3 DW10 fail: the same read with no firm set finds no case (what caseIdOf would get without the door, so the line would lose its case id)
+PASS  CS-W3 DW3 fail (ruling 1): a client whose cases are in two firms gets 409 on a route with no case in its path, never an empty or mixed 200
+PASS  CS-W3 DW3 fail (bk3 BR-1): a client with cases in two firms asking the case list for their own, another client's or no one's cases gets 403 each time, never 409, never a list
+PASS  CS-W3 DW3 fail (bk3 BR-1): the refusal is word for word the same whether or not the cases asked for exist or are the client's (no hint)
+PASS  CS-W3 DW3 pass (ruling 1): that client still opens each of their cases by its own address
+
+48/48 passed

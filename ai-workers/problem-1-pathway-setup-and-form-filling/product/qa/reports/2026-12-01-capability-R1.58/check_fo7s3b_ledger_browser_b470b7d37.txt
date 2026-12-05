@@ -1,0 +1,28 @@
+PASS  FO-7s3b setup: user-T is a Billing person; trust Unanswered; three Sample clients and Client M of a real case — {"role":200,"opened":201}
+PASS  FO-7s3b DW8 pass: trust Unanswered: the Money menu has no Trust and /money/trust says only "not available", no trust word — {"offItems":["Invoices","Payments","Exports"],"offText":"Money\nMoney\n\nNot available\n\nThis page is not available for your firm."}
+PASS  FO-7s3b DW8 pass: trust Unanswered: Client B's Money view shows the summary and no trust section, no trust word — "Money\n›\nClient\nClientB1yjpe Sample — Money\nSend statement…\n\nEach currency is shown on its own and never added to another.\n\nSummary\n\nNo issued invoices for this client yet."
+PASS  FO-7s3b DW8 fail: the same scan catches a planted trust word
+PASS  FO-7s3b setup (break M1's data): Client M holds CAD 500.00 before a case and CAD −200.00 on a case after a reversal — {"m1":201,"mchq":[201,null],"mref":[201,null],"mrev":[201,null],"caseBal":"-20000"}
+PASS  FO-7s3b setup (trust on): Yes recorded; Client B holds CAD 1,140.00 and USD 75.00; Client R is at −CAD 200.00 after a reversal (FO-7t, FO-7v routes) — {"yes":200,"d1":201,"d2":201,"chq":201,"ref":[201,null],"rev":[201,null],"R":"-20000"}
+PASS  FO-7s3b W1: trust on: the Billing person's Money menu offers Trust — ["Invoices","Payments","Trust","Exports"]
+PASS  FO-7s3b W1 (j_58 W5's screen): Money › Trust lists Client R at −CAD 200.00, red, labelled "Trust shortfall after a reversal" — "ClientR1yjpe Sample\t−CAD 200.00\nTrust shortfall after a reversal\n\tYour firm needs to put CAD 200.00 of its own money into trust for this client. Unconfirmed: no counsel."
+PASS  FO-7s3b W1 fail: Client B (CAD 1,130.00 held, not below zero) is not on the shortfall list
+PASS  FO-7s3b DW7 pass (Money › Trust): every negative trust figure is red and labelled — [{"text":"−CAD 200.00","red":true,"labelled":true},{"text":"−CAD 200.00","red":true,"labelled":true},{"text":"−CAD 200.00","red":true,"labelled":true}]
+PASS  FO-7s3b W1: Client R's ledger shows the reversal newest, its balance −CAD 200.00 red with "Trust shortfall after a reversal" — "Dec 1, 2026\tCorrection\nBefore a case\n\t—\tClientR1yjpe Sample\tCAD 200.00 out\t−CAD 200.00\nTrust shortfall after a reversal"
+PASS  FO-7s3b W1: the trust section says the shortfall in words (Unconfirmed: no counsel)
+PASS  FO-7s3b DW7 pass (Client R's Money view): every negative trust figure is red and labelled — [{"text":"−CAD 200.00","red":true,"labelled":true},{"text":"−CAD 200.00","red":true,"labelled":true},{"text":"−CAD 200.00","red":true,"labelled":true}]
+PASS  FO-7s3b DW7 fail: a bare negative figure (no label) is caught by the same test
+PASS  FO-7s3b DW3 / break M2: one ledger per currency, each newest first: CAD's first row is the CAD 10.00 deposit, USD's the USD 25.00 one, and no row sits in the other currency's table — [{"table":"Trust ledger in CAD","fig":"CAD 10.00","bal":"CAD 1,140.00"},{"table":"Trust ledger in CAD","fig":"CAD 1,130.00","bal":"CAD 1,130.00"},{"table":"Trust ledger in USD","fig":"USD 25.00","bal":"USD 75.00"},{"table":"Trust ledger in USD","fig":"USD 50.0
+PASS  FO-7s3b DW3 pass: Client B's newest CAD and USD running balances equal the database's sums and "Trust held" per currency, shown apart — {"ledger":[{"table":"Trust ledger in CAD","fig":"CAD 10.00","bal":"CAD 1,140.00"},{"table":"Trust ledger in CAD","fig":"CAD 1,130.00","bal":"CAD 1,130.00"},{"table":"Trust ledger in USD","fig":"USD 25.00","bal":"USD 75.00"},{"table":"Trust ledger in USD","fig"
+PASS  FO-7s3b DW3 fail: the two currencies are never added (no CAD 1,215.00 anywhere) and a wrong balance is caught
+PASS  FO-7s3b DW3: the summary has one column per currency and Unbilled reads "Not tracked yet", never 0 — ["Billed\tCAD 0.00\tUSD 0.00","Paid\tCAD 0.00\tUSD 0.00","Paid from trust\tCAD 0.00\tUSD 0.00","Credited\tCAD 0.00\tUSD 0.00","Written off\tCAD 0.00\tUSD 0.00","Refunded\tCAD 0.00\tUSD 0.00","Owed\tCAD 0.00\tUSD 0.00","Oldest overdue\t—\t—","Trust held\tCAD 1,
+PASS  FO-7s3b break M1 pass: Client M's short case shows on its own, red, labelled "Trust shortfall after a reversal", and "Trust held" counts no case — {"mHeld":["Trust held: CAD 300.00 (CAD 500.00 before a case)"],"short":["C-2026-00004: −CAD 200.00 (Trust shortfall after a reversal). Your firm needs to put CAD 200.00 of its own money into trust for this client. Unconfirmed: no counsel."]}
+PASS  FO-7s3b break M1 fail: every negative figure on Client M's page is red and labelled (the case is never counted as holding money) — [{"text":"−CAD 200.00","red":true,"labelled":true}]
+PASS  FO-7s3b DW9 pass: the Billing person opening Client H (not theirs to see) gets "Client not found" with no figure — "Money\n›\nClient\n\nClient not found\n\nThere is no client at this address, or it is not one you can see. Back to invoices"
+PASS  FO-7s3b DW9 fail: the Owner, who can see Client H, gets the Money view
+PASS  FO-7s3b DW9 pass (shortfall list): a Case Officer who cannot see Client R finds no row and no figure for them on Money › Trust
+PASS  FO-7s3b K: no sideways scroll at 375, 1024 and 1440 px on Money › Trust and the Money view — []
+PASS  FO-7s3b K: axe-core finds 0 serious or critical issues (WCAG 2.2 A/AA) on both pages — []
+PASS  FO-7s3b K: no page error in the browser — []
+
+26/26 passed

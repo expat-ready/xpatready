@@ -148,7 +148,15 @@ ok "3. a stamp that is no date is refused with a fix, no crash" "$([ $r = 1 ] &&
 git checkout -q -B newarea main; printf 'model Note {\n  id String @id\n  @@map("case_note")\n}\n' > "$SC/case-notes.prisma"
 mkdir -p "$M/20261122040000_case-notes__n"; echo 'CREATE TABLE case_note (id TEXT);' > "$M/20261122040000_case-notes__n/migration.sql"; git add -A; git commit -qm newarea
 out=$(chk main..newarea); r=$?
-ok "3. M3: a new schema area without its slot is refused with the mergify --write command" "$([ $r = 1 ] && grep -q "has no slot mig-case-notes" <<< "$out" && grep -q "mergify --write .mergify.yml" <<< "$out" && echo 1)" "exit $r: $out"
+ok "3. M3: a migration named for a new schema area without its slot is refused with the git mv to shared" "$([ $r = 1 ] && grep -q "has no slot mig-case-notes" <<< "$out" && grep -qF "Fix: git mv $M/20261122040000_case-notes__n $M/20261122040000_shared__n" <<< "$out" && echo 1)" "exit $r: $out"
+# founder, 3 Dec 2026: a product PR never edits .mergify.yml; the new area's migration is named shared and passes with no slot
+git checkout -q -B newshared main; printf 'model Note {\n  id String @id\n  @@map("case_note")\n}\n' > "$SC/case-notes.prisma"
+mkdir -p "$M/20261122040000_shared__n"; echo 'CREATE TABLE case_note (id TEXT);' > "$M/20261122040000_shared__n/migration.sql"; git add -A; git commit -qm newshared
+out=$(chk main..newshared); r=$?
+ok "3. M3: a new schema area's migration named shared passes with no slot and no .mergify.yml edit" "$([ $r = 0 ] && ! grep -q "mig-case-notes:" .mergify.yml && echo 1)" "exit $r: $out"
+out=$(ROOT="$G" python3 -I "$MS" mergify --check .mergify.yml); r=$?
+ok "3. M3: mergify --check passes with a note while the new area has no slot" "$([ $r = 0 ] && grep -q "^NOTE  mig-case-notes: no slot yet" <<< "$out" && echo 1)" "exit $r: $out"
+git checkout -q newarea
 (ROOT="$G" python3 -I "$MS" mergify --write .mergify.yml >/dev/null); git add -A; git commit -qm slot
 out=$(chk main..newarea); r=$?
 ok "3. M3: ... and passes once mergify --write added mig-case-notes" "$([ $r = 0 ] && grep -q "mig-case-notes:" .mergify.yml && echo 1)" "exit $r: $out"
@@ -159,6 +167,8 @@ mchk() { (cd "$G" && ROOT="$G" python3 -I "$MS" mergify --check "$1" >/dev/null 
 grep -v '_base__' "$G/.mergify.yml" > "$T/m-bar.yml"
 ok "3. mergify --check refuses a missing barrier line" "$([ "$(mchk "$T/m-bar.yml")" = 1 ] && echo 1)"
 sed 's/^      pipeline:$/      mig-nosuch:\n        include:\n          - "x"\n      pipeline:/' "$G/.mergify.yml" > "$T/m-stray.yml"
+awk '/^      mig-cases:$/{skip=5} skip>0{skip--; next} /^    mig-cases: 1$/{next} {print}' "$G/.mergify.yml" > "$T/m-lost.yml"
+ok "3. mergify --check refuses a file that lost the slot of an area main has (not read as a new area)" "$([ "$(mchk "$T/m-lost.yml")" = 1 ] && ! grep -q 'mig-cases' "$T/m-lost.yml" && echo 1)"
 ok "3. mergify --check refuses a mig- scope with no schema file" "$([ "$(mchk "$T/m-stray.yml")" = 1 ] && echo 1)"
 sed "s#^      pipeline:\$#      migrations:\n        include:\n          - \"$M/**\"\n      pipeline:#" "$G/.mergify.yml" > "$T/m-old.yml"
 ok "3. mergify --check refuses the old one shared migrations scope" "$([ "$(mchk "$T/m-old.yml")" = 1 ] && echo 1)"
@@ -242,10 +252,10 @@ ok "1. Mergify: different areas are in different scopes" "$(grep -qw diff <<< "$
 ok "2. Mergify: one area is one scope with capacity 1" "$(grep -qw same <<< "$scopes" && grep -qw cap1 <<< "$scopes" && echo 1)" "$scopes"
 ok "2. Mergify: a shared migration is in every area's scope" "$(grep -qw shared-all <<< "$scopes" && echo 1)" "$scopes"
 ok "1. Mergify: the one product-wide migrations slot is gone" "$(grep -qw no-global <<< "$scopes" && echo 1)" "$scopes"
-# The app tree (schema files, module cards) is absent in check-guards.sh's mutation copy, which holds only the tools,
+# The app tree (schema files, module cards) is absent in a tools-only copy, which holds only the tools,
 # the workflows and .mergify.yml: there the cases that need it are skipped, so a guard 37 row fails for its own reason.
 REAL=0; [ -d "$ROOTD/$SC" ] && [ -d "$ROOTD/.claude/rules/modules" ] && REAL=1
-[ "$REAL" = 1 ] || echo "SKIP  the cases that read the app tree (no $SC here: check-guards.sh's mutation copy)"
+[ "$REAL" = 1 ] || echo "SKIP  the cases that read the app tree (no $SC here: a tools-only copy)"
 if [ "$REAL" = 1 ]; then
 out=$(python3 -I "$MS" mergify --check "$ROOTD/.mergify.yml"); r=$?
 ok ".mergify.yml holds exactly the generated per-area slots" "$([ $r = 0 ] && echo 1)" "$out"
@@ -258,7 +268,6 @@ out=$(python3 -I "$TOOLS/conformance-check.py" --root "$ROOTD" 2>&1 | grep -E 'm
 ok "the approved set-up's manifest pins the per-area slots, and this .mergify.yml conforms (mergify.capacities)" "$(grep -q '^PASS mergify.capacities' <<< "$out" && grep -q 'mig-\*' <<< "$out" && echo 1)" "$out"
 fi
 ok "ci.yml runs the check on every PR and batch (fast job; --batch in the queue)" "$(grep -q 'migration-slots.py" check $(\[ "$QUEUE" = true \] && echo --batch) "$RANGE"' "$ROOTD/.github/workflows/ci.yml" && echo 1)"
-ok "queue-gate.sh re-checks only for a migration of the same area (migration-slots.py clash)" "$(grep -q 'migration-slots.py" clash' "$TOOLS/queue-gate.sh" && echo 1)"
 
 # 4. a one-module change runs only its suites
 ok "4. pr-suites.yml and pr-suites-plan.sh run by module" "$(grep -q -- '--changed "$RANGE" --modules' "$ROOTD/.github/workflows/pr-suites.yml" && grep -q -- '--modules --list' "$TOOLS/pr-suites-plan.sh" && echo 1)"

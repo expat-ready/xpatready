@@ -1,0 +1,41 @@
+NOTICE:  database "xr_studio_qaf58p" does not exist, skipping
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.
+isolated qaf58p on http://localhost:4478 (xr_studio_qaf58p), stops itself in 30 min
+PASS  R1.58 FO-7s3b-1c setup (breaker M1, m1): Client K holds CAD 300.00 on a case and CAD 500.00 before one — {"CASEK":"82f7aa07-d586-4cb4-8af7-6ecf63ec5539","PK":"78464159-fb12-4e90-b7ba-0f40c7a733ed","dk2":201,"dk3":201}
+PASS  R1.58 FO-7s3b-1c setup: trust Yes; the Billing person holds agent/refund:create and the Case Officer doesn't; Client B CAD 1,130.00, Client U a CAD 400.00 cheque, Client M CAD 300.00 on a case and CAD 500.00 before one — {"role":200,"yes":200,"keysT":["agent/billing-report:view","agent/billing:export","agent/case:show","agent/case:view.all","agent/case:view.own","agent/client:show","agent/client:view.all","agent/client:view.own","agent/expense:create","agent/expense:edit","age
+PASS  R1.58 FO-7s3b-1c R1 pass: Client B's Money page offers "Refund to client…" under the CAD ledger
+PASS  R1.58 FO-7s3b-1c R1 fail: no button for Client Z (holds nothing) or for the Case Officer (no agent/refund:create; the route answers 403) — {"zNone":0,"oNone":0,"o":403}
+PASS  R1.58 FO-7s3b-1c R2 setup: the panel says "Held for Client B before a case: CAD 1,130.00" — "Held for ClientB47j9c Sample before a case: CAD 1,130.00"
+PASS  R1.58 FO-7s3b-1c R3 pass: an empty panel names each field (amount, method, reference, reason) with focus on the first (review I1), and a date after today is refused; nothing is written — {"focus3":true,"errs3":4,"said3":"Money leaves trust only to an invoice or back to the client. A refund can't be undone here. Unconfirmed: no counsel.\n\nHeld\nBefore a case: CAD 1,130.00\nAmount (CAD)\n\nEnter an amount, for example 100.00.\n\nMethod\nChoose 
+PASS  R1.58 FO-7s3b-1c R4 fail: CAD 1,130.01 is refused on the panel ("up to CAD 1,130.00") and nothing is written — "0 0"
+PASS  R1.58 FO-7s3b-1c R2 pass: "Refunded CAD 100.00 from trust to Client B. Still held before a case: CAD 1,030.00."; one REFUND_TO_CLIENT with its reason, reference, method and today's date — {"t2":"Refunded CAD 100.00 from trust to ClientB47j9c Sample. Still held before a case: CAD 1,030.00.","r":"1 10000","kind":"REFUND_TO_CLIENT","reason":"Case withdrawn (Sample)","ref":"S3BC-47j9c-b1","method":"E_TRANSFER","on":"2026-12-03"}
+PASS  R1.58 FO-7s3b-1c R2 pass: the ledger says "Refunded to client" and its entries sum to the balance (CAD 1,030.00) — {"bal":"103000"}
+PASS  R1.58 FO-7s3b-1c R4 pass (two browsers, CAD 400.00 each from CAD 500.00): one succeeds, the other sees "Only CAD 100.00 is available."; the database holds one refund — {"end4":["ok","Only CAD 100.00 is available."],"r":"1 40000"}
+PASS  R1.58 FO-7s3b-1c R4 pass: the loser's panel now says CAD 100.00 is held (the server's figure)
+PASS  R1.58 FO-7s3b-1c R5 fail: the same reference (any case or spacing) asks "… already recorded for this client. Record anyway?" with focus on it; nothing is written yet — {"ask5":"A trust refund with reference s3bc-47j9c-E1 is already recorded for this client. Record anyway?","before5":"1 5000","focus5":true}
+PASS  R1.58 FO-7s3b-1c R5 pass: "Record anyway" records it once more (two refunds, CAD 110.00) — "2 11000"
+PASS  R1.58 FO-7s3b-1c R6 fail: "CAD 10.00 of this is a cheque not yet cleared. Refund anyway?"; nothing is written — "CAD 10.00 of this is a cheque not yet cleared. Refund anyway?"
+PASS  R1.58 FO-7s3b-1c R6 pass: a new amount is asked about again ("Refund anyway" for CAD 10.00 never refunds CAD 50.00) — {"end6":"asked","r":"0 0"}
+PASS  R1.58 FO-7s3b-1c R6 pass: "Refund anyway" for CAD 50.00 refunds it once — "1 5000"
+PASS  R1.58 FO-7s3b-1c R7 fail: "Someone else" says "Refunding to someone other than the payer" and needs a name and a reason, with focus on the name (review I1); nothing is written — {"focus7":true,"said7":"Money leaves trust only to an invoice or back to the client. A refund can't be undone here. Unconfirmed: no counsel.\n\nHeld\nBefore a case: CAD 500.00\nAmount (CAD)\n\nUp to CAD 500.00.\n\nMethod\nChoose how it was sent back\nBank tran
+PASS  R1.58 FO-7s3b-1c R7 pass: recorded to Pine Bakery with its reason, and the toast names Pine Bakery — {"pay7":"Pine Bakery (Sample)|The employer paid the deposit (Sample)","t7":"Refunded CAD 20.00 from trust to Pine Bakery (Sample). Still held before a case: CAD 480.00."}
+PASS  R1.58 FO-7s3b-1c R8 pass: Client M's places are the case (CAD 300.00) and before a case (CAD 500.00); the case's CAD 300.00 is refunded from the case — {"opts8":["Choose where the money is held","Before a case: CAD 500.00","C-2026-00002: CAD 300.00"],"where8":"8d1bfb47-3b9d-4429-9f24-c2b6a807e8bb","CASEM":"8d1bfb47-3b9d-4429-9f24-c2b6a807e8bb","CASELABEL":"C-2026-00002"}
+PASS  R1.58 FO-7s3b-1c R8 fail: then only "Before a case: CAD 500.00" is offered, and CAD 500.01 is refused (the case's money is never counted twice); nothing more is written — {"opts8b":["Before a case: CAD 500.00"],"said8":"Money leaves trust only to an invoice or back to the client. A refund can't be undone here. Unconfirmed: no counsel.\n\nHeld\nBefore a case: CAD 500.00\nAmount (CAD)\n\nEnter an amount up to CAD 500.00.\n\nMe"}
+PASS  R1.58 FO-7s3b-1c R11 pass (breaker M1): the case chosen stays chosen after another session empties it: still the case, "up to CAD 0.00", and nothing is refunded from the money before a case — {"gone":201,"sel11":"C-2026-00003: CAD 0.00","before11":"0","CASELABELK":"C-2026-00003"}
+PASS  R1.58 FO-7s3b-1c R12 pass (breaker m1): switching to "Before a case" shows its own CAD 500.00, and CAD 400.00 from it is refunded there — {"facts12":"Held for ClientK47j9c Sample before a case: CAD 500.00","t12":"Refunded CAD 400.00 from trust to ClientK47j9c Sample. Still held before a case: CAD 100.00."}
+PASS  R1.58 FO-7s3b-1c R13 pass (breaker m2): the client's own name under "Someone else" (any case or spacing) is refused on the panel, and nothing is written — {"r13":"1 10000","after":"1 10000"}
+PASS  R1.58 FO-7s3b-1c R14 fail: POST …/trust/refunds with the client's own name as the payee (any case, spacing or width; NFKC) is refused 422 on payee, and nothing is written — {"status":422,"text":"{\"type\":\"https://expatready.local/problems/validation\",\"title\":\"Some details need fixing\",\"status\":422,\"detail\":\"This is the client: leave the payee out to refund ClientB47j9c Sample, or name someone else. Nothing was saved.\
+PASS  R1.58 FO-7s3b-1c R14 pass: another name close to the client's is recorded as the payee — {"status":201,"text":"{\"entryId\":\"56cf64a7-b51c-4843-85c4-179d1a5589fb\",\"amountMinor\":500,\"currency\":\"CAD\",\"balanceMinor\":102500}"}
+PASS  R1.58 FO-7s3b-1c R9 pass: the refund reached the server and its answer was lost: the panel says it could not confirm, and the refund is in the database — {"said9":"No answer yet\n\nWe could not confirm whether this refund was recorded. Check the ledger on this page before you try again: the same reference is asked about first.\n\nMoney leaves trust only to an invoice or back to the client. A refund can't be und
+PASS  R1.58 FO-7s3b-1c R9 fail: it never says "Not refunded" when it may have been
+PASS  R1.58 FO-7s3b-1c R10 pass (P-603): on the client's Money page the only way out of trust is "Refund to client…" — {"outs":[],"ways":["Refund to client…"]}
+PASS  R1.58 FO-7s3b-1c R10 fail: a planted "Transfer to operating" button is caught by the same scan
+PASS  R1.58 FO-7s3b-1c K pass: Tab reaches "Refund to client…", Enter opens the panel with focus inside, Escape closes it and focus returns — {"reached":true,"inside":true,"back":true}
+PASS  R1.58 FO-7s3b-1c K: no sideways scroll at 375, 1024 and 1440 px with the panel open (page and panel) — []
+PASS  R1.58 FO-7s3b-1c K: axe-core finds 0 serious or critical issues (WCAG 2.2 A/AA) with the panel open — []
+PASS  R1.58 FO-7s3b-1c K: no page error in the browser — []
+
+33/33 passed
+stopped qaf58p (database and files removed; log in var/isolated-logs/qaf58p-api.log)

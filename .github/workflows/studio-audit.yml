@@ -3,7 +3,6 @@
 # stands is installed without its scripts (it must be in step with package.json), then audited, the PR's beside the base's;
 # the count goes to the summary (npm-audit-report.py). Main has findings, so nothing here fails a PR: every step after checkout
 # is continue-on-error, no Mergify condition and no ruleset names it. Read-only token, no secrets, package scripts off (--ignore-scripts). US$0.
-# Test: product/tools/check-npm-audit-report.sh.
 name: studio-audit
 on:
   pull_request:

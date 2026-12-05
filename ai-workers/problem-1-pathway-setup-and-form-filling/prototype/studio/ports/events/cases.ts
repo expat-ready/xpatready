@@ -14,6 +14,9 @@ export const CASE_EVENT = {
   CASE_MILESTONE_RECORDED: "case.milestone_recorded",
   /** A recorded government step was cancelled (a wrong due date is cancelled and recorded again; CS-DL3 part 1). Ids only. */
   CASE_MILESTONE_CANCELLED: "case.milestone_cancelled",
+  /** A case was marked at-risk: one of its government steps' due dates passed while the firm's At-risk marks switch was
+   *  on (PF-121 part 1; AG-16-32). Once per step. Ids only. */
+  CASE_AT_RISK_MARKED: "case.at_risk_marked",
   /** The case side made a client from a won prospect (FO-8; P-560; case-side contract v0.1 §4). Written last in the
    *  transaction that makes the client; module_event.subject_id is the client id. */
   CLIENT_CREATED: "client.created",
@@ -45,6 +48,9 @@ export type CaseReopenedPayload = z.infer<typeof CaseReopenedPayload>;
  *  note, the reference or a reason: a consumer reads the step). */
 export const CaseMilestonePayload = z.strictObject({ caseId: Uuid, milestoneId: Uuid });
 export type CaseMilestonePayload = z.infer<typeof CaseMilestonePayload>;
+/** `case.at_risk_marked` (PF-121 part 1): the case, the step whose due date passed and the mark (case_at_risk.id). */
+export const CaseAtRiskPayload = z.strictObject({ caseId: Uuid, milestoneId: Uuid, markId: Uuid });
+export type CaseAtRiskPayload = z.infer<typeof CaseAtRiskPayload>;
 
 // FO-8 (P-560; case-side contract v0.1 §4, front-office contracts §2.6): what the case side writes back, ids and codes only
 // (never a name: a consumer reads the client or the case). The firm is also the outbox row's firm_id.

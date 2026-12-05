@@ -12,7 +12,8 @@
 #     (item-proof.mjs scan; Sample data only); a hit uploads nothing and fails the verdict. A PASS uploads the video, a
 #     FAIL the trace and step screenshots (there is no retry, so "the first retry" is the run that failed), as
 #     proof-<item>-<sha>, kept 90 days.
-#   * report: one comment on the merged PR, and product/qa/verdicts/auto/<item>-<sha>.json plus the founder's page
+#   * report: one comment on the merged PR (and a short note on each open "qa:" PR, where the qa lanes are subscribed:
+#     throughput change 2, so qa starts from the merge event), and product/qa/verdicts/auto/<item>-<sha>.json plus the founder's page
 #     README.md (each proven journey with its video) committed to the branch auto-verdicts, never main: main takes
 #     changes only through the merge queue. It never edits qa/CAPABILITIES.md and never marks Works: qa reads the
 #     verdict and walks the journey once (gate A, P-339, P-348c).
@@ -229,4 +230,33 @@ jobs:
           cat comment.md >> "$GITHUB_STEP_SUMMARY"
           node -e 'process.stdout.write(JSON.stringify({body:require("fs").readFileSync("comment.md","utf8")}))' > payload.json
           curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/issues/$PR/comments" --data @payload.json > /dev/null
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/issues/$PR/comments" --data @payload.json > posted.json
+      # Throughput change 2 (30 Nov, lab lane L2): qa started from a person reading the merged PR. The qa lanes are
+      # subscribed to their own open "qa:" PRs (subscribe_pr_activity), so the same verdict, as a short note (items, the
+      # comment's link, a /run walks line; nothing of the PR's text), goes on each of them and wakes them on the merge.
+      # At most 10 PRs; a failure here never fails the report.
+      - name: the same verdict, short, on each open qa PR (where the qa lanes are subscribed)
+        if: always()
+        continue-on-error: true
+        env: { GH_TOKEN: "${{ github.token }}", ITEMS: "${{ join(fromJSON(needs.detect.outputs.items), ' ') }}" }
+        run: |
+          set -o pipefail
+          ls verdicts/*.json >/dev/null 2>&1 || mkdir -p verdicts
+          url=$(node -p 'try { require("./posted.json").html_url ?? "" } catch { "" }')
+          node "main/$T/item-proof.mjs" qa-note --dir verdicts --pr "$PR" --url "$url" --items "$ITEMS" > qa-note.md || { echo "no qa note (no PR number or item)"; exit 0; }
+          node -e 'process.stdout.write(JSON.stringify({body:require("fs").readFileSync("qa-note.md","utf8")}))' > qa-payload.json
+          # Every page of open PRs (review m2: one page of 100 missed the oldest past 100); the merged PR itself is closed,
+          # so never listed. Oldest first, so a long-running qa PR is never the one cut at 10.
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&sort=created&direction=asc&per_page=100" \
+            --jq '.[] | select((.title // "") | test("^\\s*qa\\s*:"; "i")) | .number' > qa-all.txt
+          head -10 qa-all.txt > qa-prs.txt   # not in the pipe: under pipefail a cut pipe would fail the step
+          [ -s qa-prs.txt ] || { echo "no open qa PR: nobody to tell" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; }
+          while read -r QA; do
+            [[ "$QA" =~ ^[1-9][0-9]{0,6}$ ]] || continue
+            if curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/issues/$QA/comments" --data @qa-payload.json > /dev/null; then
+              echo "told qa PR #$QA" | tee -a "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::warning title=qa note::could not post on qa PR #$QA"
+            fi
+          done < qa-prs.txt

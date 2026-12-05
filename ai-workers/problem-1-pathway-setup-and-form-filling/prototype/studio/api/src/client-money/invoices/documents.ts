@@ -37,7 +37,7 @@ export function invoiceData(v: InvoiceView, h: Letterhead & { issuedOn: string; 
     operatingDetails: h.operatingDetails ?? "Ask us how to pay." };
 }
 
-const METHOD: Record<string, string> = { BANK_TRANSFER: "bank transfer", WIRE: "wire", CHEQUE: "cheque", CASH: "cash", E_TRANSFER: "Interac e-Transfer", CARD_TERMINAL: "card terminal", OTHER: "another method" };
+const METHOD: Record<string, string> = { BANK_TRANSFER: "bank transfer", WIRE: "wire", CHEQUE: "cheque", CASH: "cash", E_TRANSFER: "Interac e-Transfer", CARD_TERMINAL: "card terminal", CARD: "card", OTHER: "another method" };
 export function receiptData(v: InvoiceView, p: { receiptNumber: string; issuedOn: string; amountMinor: number; method: string; receivedOn: string; reference: string | null; cleared: boolean; balanceMinor: number; extraMinor: number; shortfallMinor?: number; keptInTrust: boolean }, h: Letterhead): RenderData {
   const shortfall = p.shortfallMinor ? `${v.currency} ${MONEY(p.shortfallMinor)} of this payment made up the client's trust balance, which was below zero.\n` : "";
   return { ...head(h), number: p.receiptNumber, issuedOn: p.issuedOn, invoiceNumber: v.number ?? "", currency: v.currency, total: MONEY(v.totalMinor), tax: MONEY(v.taxMinor), amount: MONEY(p.amountMinor), method: METHOD[p.method] ?? p.method,

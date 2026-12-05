@@ -4,13 +4,16 @@
 // changing one journey walks that one, never "journeys: at most 20"), and walks.yml's shape. No server; US$0.
 // ENF-733 (P-733, W10-W13): a merge to main walks the merged PR's named journeys (title or Completes) on main's head,
 // and walk-report.yml, main's code with the only write token, posts the run id and the PASS/FAIL counts on that PR.
+// QA-J1 (P-919, W15-W16): nightly.yml walks every Works row's journey in batches of 20; a FAIL step fails the job; a Works
+// row with no journey is a FAIL entry (P-405).
 // Run from prototype/:
 //   tsx studio/tests/check_walk_plan.ts
 import { spawnSync } from "node:child_process";
 import { readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { walkPlan, CAP, APP, importsOf } from "../tools/walk-plan.mjs";
+import { walkPlan, CAP, APP, importsOf, worksRows, NO_JOURNEY_YET } from "../tools/walk-plan.mjs";
+import { journeyOf } from "../tools/item-proof.mjs";
 
 const ROOT = join(import.meta.dirname, "..", "..", "..", "..", "..");
 const J = "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys";
@@ -19,7 +22,7 @@ let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 600)}` : ""}`); };
 
 const st = spawnSync("node", [TOOL, "selftest"], { encoding: "utf8" });
-ok("W1 walk-plan.mjs selftest (T1-T9: imports followed, Completes read, machinery walks the fixtures only, no PR cap, dispatch cap and input checks; T10-T18: the push plan and the comment) exits 0", st.status === 0 && /T1-T18 hold/.test(st.stdout), st.stdout + st.stderr);
+ok("W1 walk-plan.mjs selftest (T1-T9: imports followed, Completes read, machinery walks the fixtures only, no PR cap, dispatch cap and input checks; T10-T19: the push plan and the comment; T20-T26: nightly plan, verdict, report, previous night, no journey yet) exits 0", st.status === 0 && /T1-T26 hold/.test(st.stdout), st.stdout + st.stderr);
 
 const real = readdirSync(join(ROOT, J)).filter((f) => /^j_[1-9]\d*\.ts$/.test(f));
 const p = walkPlan({ event: "pull_request", jdir: J, changed: [`${J}/j_6.ts`], body: "Done when: x\n", root: ROOT });
@@ -98,6 +101,74 @@ try {
     out.status === 3 && out.stdout === "" && c.status === 0 && c.stdout.startsWith("## Walks on merge (ENF-733, P-733): 1 PASS, 1 FAIL of 2 journeys\n") && c.stdout.includes("run [45444030492](https://github.com/o/r/actions/runs/45444030492)")
     && c.stdout.includes("| j_29 | R1.29 (title) | PASS | 25 | 0 | 0 | 0 | 120 |") && c.stdout.includes("| j_38 | R1.40 (Completes) | FAIL (no result) |"), { out: out.status, c: c.stdout + c.stderr });
 } finally { rmSync(tmp, { recursive: true, force: true }); }
+
+// Throughput change 2 (30 Nov): a merge that changes tests/journeys walks those journeys. walks.yml's push trigger is main
+// with no paths filter (a filter would have to list tests/journeys), and the push plan walks a changed journey file even
+// when the PR names no item; comment-run.yml's "/run walks" dispatches with a request, named in the run's title.
+const pushOn = (() => { const i = code.indexOf("\n  push:"); return code.slice(i, code.indexOf("\n", code.indexOf("branches:", i)) + 1); })();
+const jf = walkPlan({ event: "push", jdir: J, title: "qa: journey for the next item", changed: [`${J}/j_76.ts`], pr: "4400", sha: "d".repeat(40), root: ROOT });
+ok("W14 a push to main under tests/journeys starts walks.yml (push: branches [main], no paths or paths-ignore) and its plan walks the changed j_76 on main (\"journey file\"); a dispatch takes a request and names its run by it",
+  /\n  push:\s*\n\s*branches: \[main\]/.test(pushOn) && !/paths/.test(code.slice(code.indexOf("\n  push:"), code.indexOf("\npermissions:")))
+  && ids(jf) === "j_76" && jf.matrix[0].via === "journey file" && /request:\s*\n\s*description:/.test(code) && /run-name: "\$\{\{ inputs\.request && format\('walks · \{0\}', inputs\.request\) \|\| '' \}\}"/.test(code), { pushOn, jf });
+
+// QA-J1: nightly. W15 the plan on a table built from this tree's journeys; W16 nightly.yml's walks jobs; W17 the verdict CLI.
+// The live qa/CAPABILITIES.md is not read here: a suite that reads it turns every qa verdict PR into "code" (change-kind.sh,
+// records queue; check-queue-rules.py). The table is built instead from this tree's journeys: a Works row for every j_<n>.ts
+// (j_38 also for R1.40, item-proof's SHARED_JOURNEY), every NO_JOURNEY_YET row, a Partial row and a Not built row.
+const capRow = (r: string, st: string) => `| ${r} | ${r} row | Module | ${st} | x | y | z | e |`;
+const fromJ = real.map((f) => `R1.${f.slice(2, -3)}`).filter((r) => r !== "R1.40" || real.includes("j_38.ts"));
+const capsText = ["| # | Map row | Module | Status | Tested on | Case side | Done when | Evidence |", "|---|---|---|---|---|---|---|---|",
+  ...fromJ.map((r) => capRow(r, "Works")), capRow("R1.40", "Works"), ...NO_JOURNEY_YET.map((r) => capRow(r, "Works")), capRow("R1.198", "Partial"), capRow("R1.197", "Not built")].join("\n");
+const works = worksRows(capsText);
+const ny = walkPlan({ event: "nightly", jdir: J, caps: capsText, sha: "a".repeat(40), root: ROOT });
+const nNames = ny.matrix.flatMap((b: { names: string }) => b.names.split(" ")), nRows = ny.entries.flatMap((e: { items: string }) => e.items.split(" "));
+type NE = { name: string; items: string; journey: boolean; yet?: boolean };
+const noJ = (ny.entries as NE[]).filter((e) => !e.journey), expectJ = (r: string) => journeyOf(r).replace(/^tests\/journeys\/|\.ts$/g, "");
+const walked = (ny.entries as NE[]).filter((e) => !e.yet);
+ok(`W15 nightly on this tree's journeys (a table of ${works.length} Works rows built from them, not the live file): every Works row (${works.length}) is in the plan once, on its journey (R1.40 -> j_38); the walked entries go in batches of at most 20 (${ny.matrix.map((b: { names: string }) => b.names.split(" ").length).join(", ")}), no cap, no fixtures; a Works row with no j_<n>.ts not on Lead 26's list is a FAIL entry in the matrix`,
+  works.length > CAP && JSON.stringify([...nRows].sort()) === JSON.stringify([...works].sort()) && nNames.length === new Set(nNames).size && ny.matrix.every((b: { names: string }) => b.names.split(" ").length <= CAP)
+  && !nRows.includes("R1.198") && !nRows.includes("R1.197") && JSON.stringify(nNames) === JSON.stringify(walked.map((e) => e.name)) && ny.matrix.length === Math.ceil(walked.length / CAP) && !nNames.some((x: string) => x.startsWith("j_0"))
+  && (ny.entries as NE[]).every((e) => e.items.split(" ").every((r) => expectJ(r) === e.name) && e.journey === real.includes(`${e.name}.ts`))
+  && (works.includes("R1.40") ? (ny.entries as NE[]).some((e) => e.name === "j_38" && e.items.split(" ").includes("R1.40")) : true)
+  && noJ.filter((e) => !e.yet).every((e) => nNames.includes(e.name) && ny.reason.includes(`${e.items} (${e.name})`)), { reason: ny.reason, matrix: ny.matrix });
+// Lead 26's ruling (5 Dec): the Works rows with no journey that day are listed as "no journey yet", not walked, not failing;
+// a row that becomes Works later with no journey is still a FAIL. W18 on this tree plus a made-up newly Works row.
+const yetNow = noJ.filter((e) => e.yet).flatMap((e) => e.items.split(" "));
+const fresh = [...Array(200).keys()].map((i) => `R1.${i + 1}`).find((r) => !works.includes(r) && !NO_JOURNEY_YET.includes(r) && !real.includes(`${expectJ(r)}.ts`) && !(ny.entries as NE[]).some((e) => e.name === expectJ(r))) ?? "R1.199";
+const ny3 = walkPlan({ event: "nightly", jdir: J, caps: `${capsText}\n| ${fresh} | made-up | M | Works | x | y | z | e |`, root: ROOT });
+const fe = (ny3.entries as NE[]).find((e) => e.items.split(" ").includes(fresh));
+// The list as Lead 26 ruled it (5 Dec): pinned here, so adding a row needs a visible test edit (round 3 Nit 2); a row whose
+// journey has landed may leave the list (it walks either way). Round 4 Important: W18 must fail if the list is emptied or
+// not wired into the plan, so every listed row with no journey file must be in yetNow and the set must not be empty.
+const RULED = ["R1.2", "R1.11", "R1.12", "R1.14", "R1.16", "R1.47", "R1.63", "R1.73", "R1.80", "R1.82", "R1.83", "R1.84", "R1.99", "R1.101"];
+const listedNoFile = NO_JOURNEY_YET.filter((r) => !real.includes(`${expectJ(r)}.ts`));
+ok(`W18a NO_JOURNEY_YET is Lead 26's list or a subset of it (${NO_JOURNEY_YET.length} of ${RULED.length}), and the ${listedNoFile.length} listed rows with no journey file are all marked "no journey yet" by the plan's default wiring`,
+  NO_JOURNEY_YET.every((r) => RULED.includes(r)) && listedNoFile.length > 0 && listedNoFile.every((r) => yetNow.includes(r)) && listedNoFile.every((r) => !nNames.includes(expectJ(r))), { NO_JOURNEY_YET, listedNoFile, yetNow });
+ok(`W18 Lead 26's ruling on this tree: the ${yetNow.length} listed Works rows with no journey (${yetNow.join(" ")}) are named "no journey yet" in the reason, not walked, not a FAIL; a row that becomes Works with no journey (${fresh}, made up) is still a FAIL entry in the matrix`,
+  yetNow.every((r) => NO_JOURNEY_YET.includes(r)) && noJ.filter((e) => e.yet).every((e) => !nNames.includes(e.name)) && (yetNow.length === 0 || ny.reason.includes(`no journey yet: ${yetNow.join(" ")}`))
+  && !!fe && fe.journey === false && !fe.yet && ny3.matrix.flatMap((b: { names: string }) => b.names.split(" ")).includes(fe.name) && ny3.reason.includes(`${fresh} (${fe.name})`) && Object.isFrozen(NO_JOURNEY_YET), { yetNow, fresh, fe, reason: ny3.reason });
+const n = readFileSync(join(ROOT, ".github", "workflows", "nightly.yml"), "utf8"), nc = n.replace(/^\s*#.*$/gm, "");
+const job = (name: string) => { const i = nc.indexOf(`\n  ${name}:`); const j = nc.slice(i + 1).search(/\n  [a-z][a-z-]*:\n/); return i < 0 ? "" : nc.slice(i, j < 0 ? undefined : i + 1 + j); };
+const wp = job("walks-plan"), wk = job("walks"), wr = job("walks-report");
+ok("W16 nightly.yml: walks-plan runs the self-test then --event nightly on qa/CAPABILITIES.md (full nightly only); walks takes the batches as its matrix (fail-fast off), JOURNEY_STRICT=1, no continue-on-error, a FAIL verdict or a missing journey sets st=1 and the step exits $st; walks-report writes walks-nightly.json from last night's artifact and fails on red 2 nights; uploads overwrite on a re-run; the previous night is the newest scheduled run only; read-only tokens",
+  /needs: plan\s*\n\s*if: \$\{\{ needs\.plan\.outputs\.caps == '\[\]' \}\}/.test(wp) && /walk-plan\.mjs" selftest\n[\s\S]*walk-plan\.mjs" --event nightly --journeys "\$S\/tests\/journeys" --capabilities "\$P\/qa\/CAPABILITIES\.md"/.test(wp)
+  && /needs: walks-plan/.test(wk) && /b: \$\{\{ fromJSON\(needs\.walks-plan\.outputs\.matrix\) \}\}/.test(wk) && /fail-fast: false/.test(wk) && /JOURNEY_STRICT: "1"/.test(wk) && !/continue-on-error/.test(wk)
+  && /walk-plan\.mjs" verdict --walk "\$out\/walk\.json" --name "\$n"\) \|\| \{ st=1;/.test(wk) && /no journey \(P-405\)"; st=1; continue; fi/.test(wk) && /\n\s*exit "\$st"\n/.test(wk)
+  && /needs: \[walks-plan, walks\]/.test(wr) && /if: \$\{\{ always\(\) && needs\.walks-plan\.result == 'success' \}\}/.test(wr) && /nightly-report --plan[\s\S]*--previous "\$prev"/.test(wr) && /name: walks-nightly, path:/.test(wr) && /-n walks-nightly/.test(wr)
+  && /\[ ! -f "\$RUNNER_TEMP\/red" \]/.test(wr)
+  // review round 1: every upload of a fixed name overwrites (a re-run uploads again); results always upload (marker file);
+  // the previous night is the newest scheduled run, picked by walk-plan.mjs previous-night (no loop over older runs).
+  && /name: walks-nightly-plan, path: [^\n]*overwrite: true/.test(wp) && /name: walks-nightly, path: [^\n]*overwrite: true/.test(wr) && /name: walks-nightly-results-[\s\S]*?overwrite: true/.test(wk)
+  && /batch-(\$\{\{ matrix\.b\.batch \}\}|\$BATCH)\.txt/.test(wk) && /walks-nightly-results-[\s\S]*?if-no-files-found: error/.test(wk)
+  && /runs\?branch=main&event=schedule&status=completed/.test(wr) && /walk-plan\.mjs" previous-night --runs/.test(wr) && !/for id in/.test(wr) && ![wp, wk, wr].some((x) => /:\s*write\b/.test(x)), { wp: wp.slice(0, 300), wk: wk.slice(0, 300), wr: wr.slice(0, 300) });
+const tv = mkdtempSync(join(tmpdir(), "walk-verdict-"));
+try {
+  writeFileSync(join(tv, "pass.json"), JSON.stringify({ exit: 0, pass: 4, fail: 0, held: 0 })); writeFileSync(join(tv, "failstep.json"), JSON.stringify({ exit: 0, pass: 4, fail: 1, held: 0 }));
+  const v = (f: string) => spawnSync("node", [TOOL, "verdict", "--walk", join(tv, f), "--name", "j_6"], { encoding: "utf8" });
+  const [a, b, c] = [v("pass.json"), v("failstep.json"), v("missing.json")];
+  ok("W17 the walks job's verdict: PASS exits 0; a FAIL step (even with exit 0) exits 1, so the job fails; no walk.json exits 1 (no result)",
+    a.status === 0 && /^PASS  j_6: PASS/.test(a.stdout) && b.status === 1 && /^FAIL  j_6: FAIL \(exit 0, 4 PASS, 1 FAIL/.test(b.stdout) && c.status === 1 && /no result/.test(c.stdout), [a.stdout, b.stdout, c.stdout]);
+} finally { rmSync(tv, { recursive: true, force: true }); }
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

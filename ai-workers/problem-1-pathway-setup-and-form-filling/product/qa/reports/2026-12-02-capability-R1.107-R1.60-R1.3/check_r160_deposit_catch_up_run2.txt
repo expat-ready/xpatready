@@ -1,0 +1,72 @@
+NOTICE:  database "xr_studio_r160b_8880" does not exist, skipping
+PASS  R1.60 b setup: the Sample firms have their pipelines
+PASS  R1.60 b setup: both firms' trust answers are UNANSWERED
+[fo-signing] no MailPort set: the signing link was not emailed
+[fo-signing] no MailPort set: the signing link was not emailed
+[fo-signing] no MailPort set: the signing link was not emailed
+[fo-signing] no MailPort set: the signing link was not emailed
+PASS  R1.60 case 13 setup: Ada's, Bo's and Cy's retainers are signed on paper while trust is UNANSWERED, and prepare nothing (part a1, B1)
+PASS  R1.60 case 13 pass (R13, R4): the Owner answers Yes through the route; Ada's signed retainer gets one PREPARED request, CAD 1,000.00 + CAD 130.00 estimated tax, no DR- number
+PASS  R1.60 case 13 pass (R16): one trust_money.request_prepared line, by the Owner who answered, after the answer's own line in the same transaction
+PASS  R1.60 case 13 pass (R6, G1): one Needs you item to the file owner (the retainer's representative), on the request
+PASS  R1.60 case 13 fail (R13 "unpaid"): Bo's deposit row, already on an invoice, gets no request (it is billed once, by Bill this)
+PASS  R1.60 case 13 fail (B1): Cy's retainer, whose first row is not On signing, and Hal's, sent but never signed, get none
+PASS  R1.60 case 13 pass (R1): no invoice was written by the answer
+PASS  R1.60 case 13 fail (B4): answering Yes again prepares none (no request, no audit line, no item, nothing said)
+PASS  R1.60 case 13 fail (B4, R11): after Don't send, No and Yes again, Ada's version still holds its one cancelled request and none is prepared
+PASS  R1.60 case 13 fail: only the Owner answers (a Case Manager is refused 403), so only the Owner's answer prepares
+[fo-signing] no MailPort set: the signing link was not emailed
+[fo-signing] no MailPort set: the signing link was not emailed
+PASS  R1.60 case 13 setup (firm B): Eve's and Ike's retainers are signed on paper while trust is NO, and prepare nothing
+PASS  R1.60 case 13 fail (planted): without part b's catch-up, Yes leaves Eve with no request (the old "a person makes it")
+{"time":"2026-12-02T06:42:03.930Z","level":"error","event":"trust_catch_up_held","retainerVersionId":"e02a683a-a46c-4e11-8168-99c8d9691eca","fault":"PARTY_MERGED","error":{"errorName":"HttpException","status":409,"frames":["at problem (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/identity/keys.ts:63:9)","at liveParty (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/client-money/live-party.ts:42:3)","at process.processTicksAndRejections (node:internal/process/task_queues:103:5)","at async prepareSignedBeforeYes (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/client-money/trust/deposit-request.ts:44:7)","at async write.timeout (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/client-money/trust/service.ts:118:81)","at async Proxy._transactionWithCallback (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:859:18)","at async TrustMoney.write (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/client-money/trust/service.ts:384:18)","at async /home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/node_modules/@nestjs/core/router/router-execution-context.js:63:48"]}}
+PASS  R1.60 case 13 pass (firm B, No → Yes): Eve's retainer, signed while trust was No, gets one PREPARED request (firm B not registered for tax: 0 estimated tax)
+PASS  R1.60 case 13 fail (break b M1, FO-9b part 2m): Ike's retainer, whose client was merged away, gets no request: it is held (one trust_money.request_held line naming PARTY_MERGED), and the answer says so
+PASS  R1.60 case 13 fail (walls): firm B's Yes prepared nothing at firm A, and firm A's none at firm B
+{"time":"2026-12-02T06:42:04.063Z","level":"error","event":"trust_catch_up_held","retainerVersionId":"f4416185-a7a3-4fcd-b7ee-30ec7984e467","fault":"Error","error":{"errorName":"Error","frames":["at Object.notify (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_r160_deposit_catch_up.ts:208:111)","at prepareDepositOnSigning (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/client-money/trust/on-signed.ts:120:52)","at process.processTicksAndRejections (node:internal/process/task_queues:103:5)","at async prepareSignedBeforeYes (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/client-money/trust/deposit-request.ts:45:20)","at async Proxy._transactionWithCallback (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:859:18)","at async <anonymous> (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_r160_deposit_catch_up.ts:209:15)"]}}
+PASS  R1.60 case 13 fail: a retainer whose request cannot be written is held (one trust_money.request_held line), and the next one is still prepared
+[fo-signing] no MailPort set: the signing link was not emailed
+PASS  R1.60 case 13 pass (race): a paper signature while the Owner's Yes is being written waits for it, then prepares Fay's request (never missed by both)
+{"time":"2026-12-02T06:42:06.017Z","level":"error","event":"trust_catch_up_held","retainerVersionId":"e02a683a-a46c-4e11-8168-99c8d9691eca","fault":"PARTY_MERGED","error":{"errorName":"HttpException","status":409,"frames":["at problem (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/identity/keys.ts:63:9)","at liveParty (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/client-money/live-party.ts:42:3)","at process.processTicksAndRejections (node:internal/process/task_queues:103:5)","at async prepareSignedBeforeYes (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/client-money/trust/deposit-request.ts:44:7)","at async write.timeout (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/client-money/trust/service.ts:118:81)","at async Proxy._transactionWithCallback (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:859:18)","at async TrustMoney.write (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/client-money/trust/service.ts:384:18)","at async /home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/node_modules/@nestjs/core/router/router-execution-context.js:63:48"]}}
+PASS  R1.60 case 13 setup (race, the other order; review b Nit 1: a hand-held share lock, not a signing, so it shows the lock order only): the Owner's Yes waits for a transaction holding the answer's share lock
+PASS  PF-0c DW2 SignedRetainersPort fakeSignedRetainers: a signed retainer with an On signing first row is listed once, with its version, deposit row and amount
+PASS  PF-0c DW2 SignedRetainersPort fakeSignedRetainers: a signed retainer with no deposit row, and one not signed, are not listed
+PASS  PF-0c DW2 SignedRetainersPort fakeSignedRetainers: another firm, and a string that is not an id, list none of this firm's
+PASS  PF-0c DW2 SignedRetainersPort fakeSignedRetainers: passes its contract (3 of 3 cases)
+PASS  PF-0c DW2 SignedRetainersPort pgSignedRetainers: a signed retainer with an On signing first row is listed once, with its version, deposit row and amount
+PASS  PF-0c DW2 SignedRetainersPort pgSignedRetainers: a signed retainer with no deposit row, and one not signed, are not listed
+PASS  PF-0c DW2 SignedRetainersPort pgSignedRetainers: another firm, and a string that is not an id, list none of this firm's
+PASS  PF-0c DW2 SignedRetainersPort pgSignedRetainers: passes its contract (3 of 3 cases)
+PASS  R1.60 b G3 fail: an adapter that lists every retainer, signed or not, fails the contract
+PASS  R1.60 b I-1 pass: the signed-retainer read is one statement for all of firm A's signed retainers, fee rows included
+PASS  R1.60 b I-1 pass (B4): a Yes over 300 signed retainers that already hold requests prepares none in one statement (no savepoint, no read per retainer)
+PASS  R1.60 b I-1 fail (planted, review b r2 I-1): reads through a model are counted too (two findMany calls count 2)
+PASS  R1.60 b M2 pass: an Owner's Yes whose catch-up takes 5.5 s is saved (its transaction's own 60 s limit, not Prisma's 5 s)
+[fo-signing] no MailPort set: the signing link was not emailed
+{"time":"2026-12-02T06:42:14.033Z","level":"error","event":"retainer_signed_listener_failed","listener":"client-money.deposit-request","error":{"errorName":"PrismaClientKnownRequestError","code":"P2010","frames":["at vn.handleRequestError (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/node_modules/@prisma/client/src/runtime/RequestHandler.ts:238:13)","at vn.handleAndLogRequestError (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/node_modules/@prisma/client/src/runtime/RequestHandler.ts:184:12)","at vn.request (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/node_modules/@prisma/client/src/runtime/RequestHandler.ts:153:12)","at process.processTicksAndRejections (node:internal/process/task_queues:103:5)","at async a (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:1012:24)","at async prepareDepositOnSigning (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/client-money/trust/on-signed.ts:87:3)","at async <anonymous> (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/client-money-trust.ts:64:84)","at async retainerSigned (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/front-office/retainers/signed-hooks.ts:33:11)"]}}
+PASS  R1.60 b r2 I-2 pass: a paper signature made while a long Yes holds the trust answer (6.5 s) is saved: Signed on paper
+PASS  R1.60 b r2 I-2 fail: its deposit request is not prepared but held: one retainer.signed_listener_held line, no request (a person makes it)
+PASS  R1.60 b m1 fail (review b r2 Nit 3): a Bill this of the deposit row committing under the retainer's lock during the catch-up wins: billed, no request
+PASS  R1.60 case 12 pass: Eve's PREPARED request (nothing received) answers false
+PASS  R1.60 case 12 setup: Eve's request is sent (DR- number) and a cheque of CAD 1,000.00 is recorded on it
+PASS  R1.60 case 12 pass (R12): after a trust deposit on it, depositReceived answers true (in any letter case)
+PASS  R1.60 case 12 fail (R12): the same version asked as firm A answers false; a version with no request, false
+PASS  PF-0c DW2 ClientMoneyDepositPort fakeDepositReceived: a version whose deposit request received money answers true, in any letter case
+PASS  PF-0c DW2 ClientMoneyDepositPort fakeDepositReceived: a PREPARED request (nothing received) answers false
+PASS  PF-0c DW2 ClientMoneyDepositPort fakeDepositReceived: another firm's version, an unknown id, and a string that is not an id answer false, never throw
+PASS  PF-0c DW2 ClientMoneyDepositPort fakeDepositReceived: passes its contract (3 of 3 cases)
+PASS  PF-0c DW2 ClientMoneyDepositPort ClientMoney: a version whose deposit request received money answers true, in any letter case
+PASS  PF-0c DW2 ClientMoneyDepositPort ClientMoney: a PREPARED request (nothing received) answers false
+PASS  PF-0c DW2 ClientMoneyDepositPort ClientMoney: another firm's version, an unknown id, and a string that is not an id answer false, never throw
+PASS  PF-0c DW2 ClientMoneyDepositPort ClientMoney: passes its contract (3 of 3 cases)
+PASS  R1.60 case 12 fail (planted): an adapter that answers true for any request fails the contract's PREPARED case
+PASS  R1.60 case 12 fail (R12, P-634): once the deposit is reversed (recorded by mistake), depositReceived answers false again
+[fo-signing] no MailPort set: the signing link was not emailed
+PASS  R1.60 case 14 pass (R14): the signed amendment with an On signing row of CAD 500.00 prepares one PREPARED request keyed by the amendment's version (500.00 + 65.00 estimated tax)
+PASS  R1.60 case 14 pass (R14): the retainer's first request (its version 1) is unchanged
+PASS  R1.60 case 14 fail (B4): the same amendment version told again prepares none
+PASS  R1.60 case 14 fail (B1): an amendment whose first row is not On signing prepares none
+PASS  R1.60 b pass (R1): no invoice row beyond the two hand-made ones (Bo's and Kim's Bill this stand-ins)
+PASS  R1.60 b pass: nothing was held by the signing listener but Jo's (the long Yes)
+
+56 passed, 0 failed

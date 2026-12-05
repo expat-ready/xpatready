@@ -17,7 +17,7 @@ import { z } from "zod";
 import { firmScope } from "../../platform/firm-scope.ts";
 import { parseInput } from "../../platform/http/input.ts";
 import type { StaffContext } from "../../platform/identity/keys.ts";
-import { dayOf } from "../invoices/facts.ts";
+import { firmDay } from "../invoices/facts.ts";
 import { trustShows } from "../reads/common.ts";
 import { failClosed, type MoneyScope, type ScopeOf } from "../reads/visibility.ts";
 import { labelsOf } from "../reads/parties.ts";
@@ -73,7 +73,7 @@ export class MoneySummary {
   /** GET /api/front-office/money/parties/:kind/:id/summary. */
   async summary(ctx: StaffContext, kindRaw: string, id: string, query: unknown = {}): Promise<Summary> {
     parseInput(NoQuery, query ?? {});   // break m1: an unknown query field is 422 naming it, as the statement's
-    const kind = kindOf(kindRaw), f = firmScope(ctx.firmId).firmId, scope = await this.scopeOf(ctx), today = dayOf(this.clock.now());
+    const kind = kindOf(kindRaw), f = firmScope(ctx.firmId).firmId, scope = await this.scopeOf(ctx), today = await firmDay(this.db, f, this.clock.now());   // Lead 7 (review I1, round 2): overdue days on the firm's day
     return this.db.$transaction(async (tx) => {
       await sortMemory(tx);
       const party = await partyFor(tx, f, kind, id, scope);

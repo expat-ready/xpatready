@@ -135,7 +135,7 @@ try {
   const po = await tab(TOWNER); await list(po);
   const menu = await po.locator('nav[aria-label="Money"] [data-money-menu]').allInnerTexts();
   ok("FO-7s1 L1: the Money area's menu offers Invoices (and FO-7s3a's Payments), and the list shows this run's CAD and USD invoices with their numbers and status words",
-    JSON.stringify(menu) === JSON.stringify(["Invoices", "Payments"]) && (await po.locator(`[data-invoice-row="${cadNo}"]`).count()) === 1 && (await po.locator(`[data-invoice-row="${usdNo}"]`).count()) === 1
+    JSON.stringify(menu) === JSON.stringify(["Invoices", "Payments", "Getting paid", "Exports"])   /* FO-7s2 part 1: Getting paid (the invoice list key); FO-7s5: Exports, the Owner holds agent/billing:export */ && (await po.locator(`[data-invoice-row="${cadNo}"]`).count()) === 1 && (await po.locator(`[data-invoice-row="${usdNo}"]`).count()) === 1
     && (await po.locator(`[data-invoice-row="${cadNo}"]`).getByText("Open").count()) === 1, { menu });
   const billCad = await po.locator(`[data-invoice-row="${cadNo}"] [data-bill-to]`).innerText(), billUsd = await po.locator(`[data-invoice-row="${usdNo}"] [data-bill-to]`).innerText();
   ok("FO-7s1 N1 pass: Bill to shows the stored names from FO-7q part 3 (#3306): \"Client b Sample\" and \"Client u Sample\"; no case on either (—)",
@@ -150,8 +150,12 @@ try {
   await po.evaluate((w) => { const s = document.createElement("span"); s.setAttribute("data-figure", ""); s.textContent = w; document.querySelector("main")?.appendChild(s); }, sumWord);
   ok("FO-7s1 DW7 fail: the same scan catches a planted figure that adds the CAD and USD invoices", (await figures(po)).some((t) => t === sumWord));
   await po.reload(); await list(po);
-  const listText = await po.locator("main").innerText();
-  ok("FO-7s1 DW9 pass: trust not answered: no trust word on the list", !TRUST.test(listText));
+  // FO-7s3a part 2: the Owner's trust question (concept-trust.md (f), Q3) is the one declared exception, Owner only, while
+  // Unanswered: the scan reads the page without that section, and checks the section holds only AG-6-59 r2's two lines.
+  const qText = (await po.locator("[data-trust-question]").count()) ? await po.locator("[data-trust-question] h2, [data-trust-question] p").allInnerTexts() : [];
+  const listText = await po.locator("main").evaluate((m) => { const c = m.cloneNode(true) as HTMLElement; c.querySelector("[data-trust-question]")?.remove(); document.body.appendChild(c); const t = c.innerText; c.remove(); return t; });
+  ok("FO-7s1 DW9 pass: trust not answered: no trust word on the list but the Owner's own trust question, in AG-6-59 r2's words only", !TRUST.test(listText)
+    && JSON.stringify(qText) === JSON.stringify(["Do you hold client money in a trust account?", "Yes lets you take deposits before the work. No means you bill after the work."]), qText);
   ok("FO-7s1 DW9 fail: the same scan catches a planted trust word", TRUST.test(`${listText} Paid from trust`));
   await shot(po, "list-1440"); axeAll.push(...(await serious(po)).map((x) => `list-1440: ${x}`));
   await po.locator("[data-filter-status]").selectOption("PAID");
@@ -176,8 +180,8 @@ try {
   // ---------------------------------------------------------------------------------------------- DW3, DW1, DW6 on the detail
   await detail(po, cad);
   const acts = await po.locator("[data-action]").evaluateAll((els) => els.map((e) => e.getAttribute("data-action")));
-  ok("FO-7s1 DW3 pass: the issued invoice offers \"Use a credit note\", Download PDF and (FO-7s3a) Record payment…, says it can't be edited, and has no edit control",
-    JSON.stringify(acts) === JSON.stringify(["RECORD_PAYMENT", "CREDIT_NOTE", "DOWNLOAD_PDF"]) && (await po.getByRole("button", { name: "Use a credit note" }).count()) === 1
+  ok("FO-7s1 DW3 pass: the issued invoice offers \"Use a credit note\", Download PDF, (FO-7s3a) Record payment… and (FO-7s2 part 2) Copy pay link, says it can't be edited, and has no edit control",
+    JSON.stringify(acts) === JSON.stringify(["RECORD_PAYMENT", "COPY_PAY_LINK", "CREDIT_NOTE", "DOWNLOAD_PDF"]) && (await po.getByRole("button", { name: "Use a credit note" }).count()) === 1
     && (await po.locator("[data-frozen]").innerText()) === "Issued invoices can't be edited — use a credit note." && (await po.getByRole("button", { name: /^edit/i }).count()) === 0 && (await po.locator("main input").count()) === 0, { acts });
   ok("FO-7s1 N1: the detail's header names who it is for (\"Bill to: Client b Sample\") and shows no case for an invoice with none",
     (await po.locator("[data-bill-to]").innerText()) === "Client b Sample" && (await po.locator("[data-case]").count()) === 0);
@@ -217,13 +221,13 @@ try {
     readsOk === "CAD 5.50" && (await po.locator("[data-credit-reason]").getAttribute("aria-invalid")) === "true" && sql(`select count(*) from money_credit_note where invoice_id = '${cad}'`) === "1", { readsOk });
   await po.keyboard.press("Escape"); await po.locator('[role="dialog"]').waitFor({ state: "detached" }).catch(() => undefined);
   await detail(po, draft);
-  ok("FO-7s1 DW3 fail: a draft offers no credit note, no PDF and no number (\"Draft\")", (await po.locator("[data-action]").count()) === 0 && (await po.locator("[data-invoice-number]").innerText()) === "Draft");
+  ok("FO-7s1 DW3 fail: a draft offers no credit note, no PDF and no number (\"Draft\")", (await po.locator('[data-action]:not([data-action="ISSUE"])').count()) === 0 && (await po.locator("[data-invoice-number]").innerText()) === "Draft");   // FO-7s3b part 1d: a draft's only action is "Issue invoice…"
   const pc = await tab(TOFF); await detail(pc, cad);
   ok("FO-7s1 DW6 pass: the Case Officer (no agent/invoice:void) sees the invoice with Download PDF only: no \"Use a credit note\", no Record payment",
     JSON.stringify(await pc.locator("[data-action]").evaluateAll((els) => els.map((e) => e.getAttribute("data-action")))) === JSON.stringify(["DOWNLOAD_PDF"]) && (await pc.getByRole("button", { name: /credit note|record payment/i }).count()) === 0);
-  await pc.route(`**/api${M}/${cad}/detail`, async (route) => { const r = await route.fetch(); const j = await r.json(); j.allowedActions = [...j.allowedActions, "PAY_FROM_TRUST", "WRITE_OFF"]; await route.fulfill({ response: r, json: j }); });
+  await pc.route(`**/api${M}/${cad}/detail`, async (route) => { const r = await route.fetch(); const j = await r.json(); j.allowedActions = [...j.allowedActions, "WRITE_OFF", "MERGE_INVOICES"]; await route.fulfill({ response: r, json: j }); });
   await detail(pc, cad);
-  ok("FO-7s1 DW6 fail: actions FO-7q does not name (PAY_FROM_TRUST, WRITE_OFF injected into the answer) are never shown", (await pc.locator("[data-action]").count()) === 1 && (await pc.getByRole("button", { name: /trust|write off/i }).count()) === 0);
+  ok("FO-7s1 DW6 fail: actions FO-7q does not name (WRITE_OFF, MERGE_INVOICES injected into the answer) are never shown", (await pc.locator("[data-action]").count()) === 1 && (await pc.getByRole("button", { name: /write off|merge/i }).count()) === 0);
   await pc.unroute(`**/api${M}/${cad}/detail`);
   await detail(po, "00000000-0000-4000-8000-000000000000");
   ok("FO-7s1 L1 fail: an unknown invoice is a plain not found, never CAD 0", (await po.locator("[data-invoice-missing]").count()) === 1 && !/CAD 0/.test(await po.locator("main").innerText()));

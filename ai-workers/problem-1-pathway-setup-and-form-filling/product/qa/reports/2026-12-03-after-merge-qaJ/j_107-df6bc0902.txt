@@ -1,0 +1,25 @@
+PASS  setup: Demo › Reset to the six loads the Sample programs; the Sample firms are seeded
+PASS  setup: ab (Alberta: Opportunity Stream (AAIP)) loaded and released through the routes
+PASS  setup: bc (British Columbia: Skills Immigration, Skilled Worker (BC PNP)) loaded and released through the routes
+PASS  setup: mb (Manitoba: Skilled Worker Overseas (MPNP)) loaded and released through the routes
+PASS  setup: on (Ontario: Workforce Priority (OINP)) loaded and released through the routes
+PASS  setup: sk (Saskatchewan: Occupation In-Demand (SINP)) loaded and released through the routes
+PASS  R1.107 W1 Ontario (AS-2d1): the stream is listed by the door as assessment only
+PASS  R1.107 W2 Ontario: the eligible profile is Likely eligible, every rule met, each with its official page, quote and date (or Sample)
+PASS  R1.107 W3 Ontario: the "not" profile is Not eligible, naming its failed rule with that rule's quote
+PASS  R1.107 W1 British Columbia (AS-2d1): the stream is listed by the door as assessment only
+PASS  R1.107 W2 British Columbia: the eligible profile is Likely eligible, every rule met, each with its official page, quote and date (or Sample)
+PASS  R1.107 W3 British Columbia: the "not" profile is Not eligible, naming its failed rule with that rule's quote
+PASS  R1.107 W1 Saskatchewan (AS-2d1): the stream is listed by the door as assessment only
+PASS  R1.107 W2 Saskatchewan: the eligible profile is Likely eligible, every rule met, each with its official page, quote and date (or Sample)
+PASS  R1.107 W3 Saskatchewan: the "not" profile is Not eligible, naming its failed rule with that rule's quote
+PASS  R1.107 W1 Alberta (AS-2d2): the stream is listed by the door as assessment only
+PASS  R1.107 W2 Alberta: the eligible profile is Likely eligible, every rule met, each with its official page, quote and date (or Sample)
+PASS  R1.107 W3 Alberta: the "not" profile is Not eligible, naming its failed rule with that rule's quote
+PASS  R1.107 W1 Manitoba (AS-2d2): the stream is listed by the door as assessment only
+PASS  R1.107 W2 Manitoba: the eligible profile is Likely eligible, every rule met, each with its official page, quote and date (or Sample)
+PASS  R1.107 W3 Manitoba: the "not" profile is Not eligible, naming its failed rule with that rule's quote
+PASS  R1.107 W4: Open a case on a provincial release is refused, in the words "Assessment only: no forms"
+FAIL  R1.107 W5 (missing: FO-15a, FO-15b the lead's stored assessment; AS-2c, AS-2cs the client copy): a reviewed assessment on a prospect gives a client copy with the disclaimer, sent only by a person
+journey j_107: exit 1
+walk j_107: 22 PASS, 1 FAIL; 0 video, 1 trace, 23 step screenshots → <scratch>/walks/j_107

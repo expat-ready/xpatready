@@ -1,0 +1,74 @@
+NOTICE:  database "xr_studio_r160a1_5233" does not exist, skipping
+PASS  R1.60 a1 setup: the Sample firms have their pipelines
+PASS  R1.60 a1 setup: firm A's trust answer is YES; firm B's is UNANSWERED
+PASS  R1.60 a1 setup: the trust feature registers DepositOnSigning (the listener is armed at start)
+{"time":"2026-12-02T06:41:23.803Z","level":"info","event":"platform_bypass","use":"front-office.signing.webhook","method":"none"}
+{"time":"2026-12-02T06:41:23.857Z","level":"info","event":"platform_bypass","use":"front-office.signing.webhook","method":"none"}
+{"time":"2026-12-02T06:41:23.889Z","level":"info","event":"platform_bypass","use":"front-office.signing.webhook","method":"none"}
+PASS  R1.60 case 1 setup: the e-signature completed (retainer SIGNED, prospect won)
+PASS  R1.60 case 1 pass (R3, R4): one request for the deposit row CAD 1,000.00 with CAD 130.00 estimated tax (Ontario 13 %, Sample), on the client, no case
+PASS  R1.60 case 1 pass (B5, R6): it is PREPARED (prepared_at set, not sent, not cancelled) and has no DR- number
+PASS  R1.60 case 1 pass (B6): the request read says Prepared, with its estimated tax and its retainer version
+PASS  R1.60 case 1 pass (R6, G1): one Needs you item to the representative (the file owner before a case), on the request
+PASS  R1.60 case 1 pass (R6): nothing was emailed for the request (Ask me first: a person sends it)
+PASS  R1.60 case 1 pass (R1, case 15): no money_invoice row was written
+PASS  R1.60 case 1 pass (R16): one trust.request_prepared audit line, by the signing webhook, in the completion's transaction (its now() falls after the firm's signature line and before the completion's line)
+PASS  R1.60 case 1 pass (contracts §0.5): both callers run the listeners before their event row (signing.completed, retainer.signed_offline stay last)
+PASS  R1.60 case 1 fail (planted): an invoice row written beside the request is seen by the check
+PASS  R1.60 O5 pass: the e-signature's request names the signing request's version id, the retainer's version 1
+{"time":"2026-12-02T06:41:24.338Z","level":"info","event":"platform_bypass","use":"front-office.signing.webhook","method":"none"}
+PASS  R1.60 case 2 pass (B4, R8): the same signing.completed delivered again → still one request, one audit line, one item
+PASS  R1.60 case 2 pass (R8): the listeners called again for the same version → a quiet no-op (no row, no audit line, no held line)
+PASS  R1.60 case 2 fail (planted): with the unique guard removed, the second call does not pass quietly (the guard holds B4)
+PASS  R1.60 case 3 pass (B2): Signed offline prepares one request, by the person who recorded the paper
+PASS  R1.60 O5 pass: Signed offline keys it by the filed version's id (version 1)
+PASS  R1.60 case 3 fail: an e-signature of the same version after the paper one → still one request (B4)
+PASS  R1.60 case 4 pass (B1): trust UNANSWERED (firm B) → nothing is due
+PASS  R1.60 case 4 fail: a retainer signed at firm B (trust UNANSWERED) prepares nothing, and nothing is held
+PASS  R1.60 case 4 pass: firm A with trust NO: a signed retainer with a deposit row prepares nothing (the row stays for Bill this)
+PASS  R1.60 case 5 pass (B1): a first row that is not On signing prepares nothing (an On signing row further down is not the deposit row)
+PASS  R1.60 case 5 fail: an On signing row with no amount prepares nothing; 0 is not due either
+PASS  R1.60 case 6 pass (B3): a consultation agreement is never due
+PASS  R1.60 case 6 fail: a consultation agreement signed with an On signing row prepares nothing
+PASS  R1.60 case 7 setup: with no trust details, #3033's staff request is stored unsent (no number)
+PASS  R1.60 case 7 pass (B6): it reads Waiting, never Prepared, and carries no estimated tax
+PASS  R1.60 case 7 pass: the PREPARED set (prepared_at set) holds the signing ones and not the staff one
+PASS  R1.60 case 7 fail (planted): PREPARED read as "number is null and sent_at is null" would take the staff request in
+ERROR:  money_trust_request: the number and the times are the database's
+CONTEXT:  PL/pgSQL function money_trust_request_write() line 35 at RAISE
+PASS  R1.60 a1 DB pass: prepared_at is the database's clock and never changes after (a typed time is refused on update)
+ERROR:  new row for relation "money_trust_request" violates check constraint "money_trust_request_prepared_check"
+DETAIL:  Failing row contains (ea8fc2c2-7968-4e94-8215-c112e51b2a45, 466de251-eba4-45a6-b900-6df149db0767, null, 771c1a92-37e3-4d91-a668-78a2a408898f, null, null, 100, CAD, x, test, 2026-12-02 01:41:25.776329-05, null, null, null, null, null, 2026-12-02 01:41:25.776329-05, null, null, 2026-12-02 01:41:25.776329-05, 0).
+ERROR:  new row for relation "money_trust_request" violates check constraint "money_trust_request_estimated_tax_check"
+DETAIL:  Failing row contains (decd1ae6-b0bb-4f3e-8ef9-dcdab8e5c671, 466de251-eba4-45a6-b900-6df149db0767, null, 771c1a92-37e3-4d91-a668-78a2a408898f, null, null, 100000, CAD, Deposit on signing: Deposit on signing, system:signing-webhook, 2026-12-02 01:41:23.901869-05, null, null, null, null, null, 2026-12-02 01:41:23.901869-05, 9b8e764e-8cec-471e-babe-e0cadb4b43f6, null, 2026-12-02 01:41:23.901869-05, -1).
+ERROR:  new row for relation "money_trust_request" violates check constraint "money_trust_request_estimated_tax_check"
+DETAIL:  Failing row contains (493401ba-ce8e-488c-9851-2aa7d4472f0a, 466de251-eba4-45a6-b900-6df149db0767, null, 771c1a92-37e3-4d91-a668-78a2a408898f, null, null, 20000, CAD, Retainer top-up (Sample), staff:a4cf9e14-834e-4429-955b-e98e3fb8358f, 2026-12-02 01:41:25.65442-05, null, null, null, null, null, 2026-12-02 01:41:25.662-05, null, null, null, 5).
+PASS  R1.60 a1 DB fail: a prepared request with no retainer version, or a negative estimated tax, is refused
+ERROR:  money_trust_request: a deposit request of a signed retainer is never deleted; cancel it with a reason
+CONTEXT:  PL/pgSQL function money_trust_request_write() line 10 at RAISE
+PASS  R1.60 B4 fail (break a1 m5): the database never deletes a prepared request, so its version stays held (B4)
+PASS  R1.60 B4 pass: #3033's unsent request may still be deleted, and FO-7ts's version rules are unchanged (an unsent request's version may change)
+PASS  R1.60 R4 fail (break a1 m4): a deposit row whose amount with tax is past one request prepares nothing, with one not-prepared line naming why
+PASS  R1.60 R4 pass: a large row whose amount with tax still fits is prepared (19,000,000.00 + 2,470,000.00)
+{"time":"2026-12-02T06:41:26.135Z","level":"info","event":"platform_bypass","use":"front-office.signing.webhook","method":"none"}
+{"time":"2026-12-02T06:41:26.171Z","level":"info","event":"platform_bypass","use":"front-office.signing.webhook","method":"none"}
+{"time":"2026-12-02T06:41:26.184Z","level":"info","event":"platform_bypass","use":"front-office.signing.webhook","method":"none"}
+{"time":"2026-12-02T06:41:26.242Z","level":"error","event":"retainer_signed_listener_failed","listener":"r160.planted-fault","error":{"errorName":"Error","frames":["at <anonymous> (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_r160_deposit_prepare.ts:252:75)","at retainerSigned (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/front-office/retainers/signed-hooks.ts:33:17)","at process.processTicksAndRejections (node:internal/process/task_queues:103:5)","at async <anonymous> (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/front-office/signing/service.ts:359:7)","at async Proxy._transactionWithCallback (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:859:18)","at async Signing.tx (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/front-office/signing/service.ts:236:18)","at async Signing.applyRetainer (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/front-office/signing/service.ts:268:17)","at async <anonymous> (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/firm-scope.ts:84:82)"]}}
+PASS  R1.60 a1 pass: a listener's fault never undoes the signature: SIGNED, signing.completed written, the deposit request still prepared, one held line
+{"time":"2026-12-02T06:41:26.332Z","level":"error","event":"retainer_signed_listener_failed","listener":"client-money.deposit-request","error":{"errorName":"ZodError","frames":["at retainerSigned (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/front-office/retainers/signed-hooks.ts:33:49)","at process.processTicksAndRejections (node:internal/process/task_queues:103:5)","at async Proxy._transactionWithCallback (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:859:18)","at async <anonymous> (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_r160_deposit_prepare.ts:262:3)"]}}
+PASS  R1.60 a1 pass (review m3): a call the port's schema refuses is held in its savepoint (one held line), and the transaction still commits
+PASS  R1.60 R4 pass: a firm not registered for tax prepares the deposit row with 0 estimated tax
+PASS  R1.60 R4 fail: the registered firm's request (case 1) carried 13 %, not 0
+PASS  R1.60 case 1b pass (R4): prices include tax → one PREPARED request whose total due is the row, CAD 1,000.00 in all (884.96 + 115.04 estimated tax inside it, Sample 13 %)
+PASS  R1.60 case 1b pass (R16): the audit line says the tax is inside the price
+PASS  R1.60 case 1b fail (planted): tax added on top (CAD 1,130.00, counted twice) is not the stored total
+PASS  R1.60 case 1b pass: taxInside rounds half to even, integers only (1,000.00 → 115.04; 0 rate → 0; 1 cent → 0)
+PASS  R1.60 case 1b fail: a rate past 100 % or a negative price is refused
+PASS  R1.60 case 15 pass (R1): after every case, no money_invoice row exists beyond the ones before
+PASS  R1.60 case 15 pass (R1): the listener's code names no invoice table or service
+PASS  R1.60 a1 M1 fail: before the rollback both columns are there
+PASS  R1.60 a1 M1 pass: rollback.sql drops both columns and puts back fo7ts's function as a definer owned by xr_wall_reader
+PASS  R1.60 a1 M1 pass: after the rollback #3033's request still saves (the old function), and the prepared request's row is kept
+PASS  R1.60 a1 M1 pass: the migration applies again after its rollback (expand once more)
+
+52 passed, 0 failed

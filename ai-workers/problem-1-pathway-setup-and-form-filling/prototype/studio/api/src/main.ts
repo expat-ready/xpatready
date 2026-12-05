@@ -247,19 +247,15 @@ async function main() {
   (await import("./platform/http/input.ts")).inputBodyLimit(app);   // PF-28 (R1.10): the platform and front-office doors' JSON limit (Sample 256 KB), after FO-2's 32 KB and before the app-wide 5 MB; /api/hooks keeps its raw body
   (await import("./platform/billing/routes.ts")).stripeRawBody(app);   // PF-5 part 2: Stripe signs the raw bytes, so its door reads them before the JSON parser (asked of the tech lead on the PR)
   (await import("./client-money/card/routes.ts")).connectRawBody(app);   // FO-7c part 1: the connected-accounts door reads its raw bytes too (Lead 2's ruling on #2938)
+  (await import("./front-office/signing/hooks.ts")).signingRawBody(app);   // FO-6v part 2 (R1.54): BoldSign signs the raw bytes, so the signing webhook door reads them before the JSON parser
   app.useBodyParser("json", { limit: "5mb" });
   // PF-0bp: Nest turns the parser's SyntaxError into a 400 that quotes the bad text (routes-resolver mapExternalException);
   // pass on only its type, so ProblemErrors answers BODY_NOT_JSON and nothing of the body is repeated.
   app.use((err: { type?: string } | undefined, _req: unknown, _res: unknown, next: (e?: unknown) => void) => next(err?.type === "entity.parse.failed" ? { type: "entity.parse.failed", status: 400, expose: true } : err));
   app.useGlobalFilters(new ProblemErrors());
   const web = join(STUDIO, "web", "dist");
-  if (existsSync(web)) {
-    // dotfiles "allow": lane copies live under .claude/worktrees/, and a hidden folder in the path made every page a 404.
-    app.useStaticAssets(web, { index: false, dotfiles: "allow" });
-    const index = join(web, "index.html");
-    // C6.16 (challenge m1): the adult's link page sends no referrer (its token lives in the fragment, never sent anyway).
-    app.getHttpAdapter().getInstance().get(/^\/(?!api\/).*/, (req: any, res: any) => { if (req.path === "/link") res.setHeader("Referrer-Policy", "no-referrer"); res.sendFile(index, { dotfiles: "allow" }); });
-  }
+  // PF-8cf part 2: the web app's files with their cache headers; C6.16 and FO-6cs's no-referrer pages (web-static.ts).
+  if (existsSync(web)) (await import("./platform/http/web-static.ts")).serveWeb(app, web);
   (await import("./platform/http/keep-alive.ts")).keepAlive(app.getHttpServer());   // LR-110: an idle connection is closed by the client first, never mid-request by this server (ECONNRESET, nightly 28 Nov)
   await app.listen(port, "127.0.0.1");
   console.log(`Product Studio on http://localhost:${port}`);

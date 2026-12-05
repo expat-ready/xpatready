@@ -321,9 +321,9 @@ try {
   // running user-T on the same copy at the same time loses its session (one session per person).
   const ctxB = await context(), pb = await page(ctxB), typed = `${O2.name} typed by R ${run}`;
   const formSignIn = async (email: string) => {
-    await pb.locator("[data-sign-in-card] input").first().fill("sample-firm");
-    await pb.locator('[data-sign-in-card] input[type="email"]').fill(email);
-    await pb.locator('[data-sign-in-card] button[type="submit"]').click();
+    await pb.locator("[data-stand-in-sign-in] input").first().fill("sample-firm");   // PF-4bs 3a: the stand-in is its own section below the password form
+    await pb.locator('[data-stand-in-sign-in] input[type="email"]').fill(email);
+    await pb.locator('[data-stand-in-sign-in] button[type="submit"]').click();
     await pb.locator("[data-staff-name]").waitFor({ timeout: 20_000 });
   };
   const kept = () => pb.evaluate((v) => Object.values(sessionStorage).some((x) => x.includes(v)), typed);

@@ -4,17 +4,26 @@
 // and FO-7t's ledger, newest first with the server's running balance: Date, Entry, Reference, Payer, Amount, Balance; a
 // withdrawal names its invoice (a link waits on the invoice's id in the ledger's answer: contract gap); a balance below zero (only after a reversal) is red with "Trust shortfall after a reversal".
 // Out of the caller's view, another firm's or unknown: one plain "not found", never "CAD 0 held" (C5). Not here yet: Pay from
-// trust and Refund to client (FO-7s3b part 1b), Send statement (FO-7s5), the case's own view /money/cases/:id (part 1b).
+// trust (on the invoice, FO-7s3b part 1b); Refund to client is part 1c (refund-to-client.tsx), Send statement (FO-7s5), the case's own view /money/cases/:id (part 1b).
+// FO-7tm: "Move to a case" (move-to-case.tsx) under each currency's ledger heading while money is held before a case.
+// FO-7s3r part 2 (R1.60 j_60 W4): "Trust requests" under Trust, before the ledgers: FO-7s3r part 1's list, newest first, with
+// Send, Edit amount and Don't send on a Prepared one for a holder of agent/payment:record (others read the row).
 import * as React from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { Button, Notice, Table } from "@/components/ui/controls";
+import { SendStatement } from "../statements/send-statement";   // FO-7s5
 import { Loading } from "@/modules/front-office/sales/loading";
 import { PlatformFrame, usePlatformStaff } from "@/modules/platform/frame";
 import { staffApi, StaffApiError, useStaffToken } from "@/modules/platform/session";
 import { MONEY_AREA, MoneyMenuSmall } from "../area";
 import { money } from "../invoices/contract";
 import { entryWords, heldWords, kindWord, LedgerPage, SHORTFALL_LABEL, shortfallWords, Summary, type Figures } from "./contract";
+import { MOVE_KEY, MoveToCase } from "./move-to-case";
+import { REFUND_KEY, RefundToClient } from "./refund-to-client";   // FO-7s3b part 1c
+import { TrustMoneyIn } from "./requests/actions";
+import { REQUEST_KEY, requestListPath, requestPath, RequestList, statusWords } from "./requests/contract";   // FO-7s3r part 2
+import { PreparedActions, useActionAnswer } from "./requests/prepared-actions";
 
 const NOT_TRACKED = "Not tracked yet";
 /** A negative trust figure is never bare (BR-3, DW7): red, with its label. */
@@ -67,6 +76,45 @@ function Ledger({ param, id, currency, cases }: { param: string; id: string; cur
   );
 }
 
+/** FO-7s3r part 2: the client's trust requests (`GET …/trust/requests?party=`, newest first, 50 a page). A deposit request
+ *  is the one prepared from a signed retainer (it names its retainer version); its words and figures are the server's. */
+function TrustRequests({ party, name }: { party: { kind: "person" | "company"; id: string }; name: string }) {
+  const token = useStaffToken(), me = usePlatformStaff(), acts = me.keys.includes(REQUEST_KEY);
+  const q = useInfiniteQuery({
+    queryKey: ["fo", "money", "trust", "requests", token, party.kind, party.id], enabled: !!token, retry: false, initialPageParam: null as string | null,
+    queryFn: async ({ pageParam }) => RequestList.parse(await staffApi(requestListPath(party, pageParam))), getNextPageParam: (last) => last.next,
+  });
+  const failed = q.isError ? <Notice tone="danger" title={q.data ? "Could not load more requests" : "Could not load the trust requests"}><span data-requests-error>{q.error instanceof StaffApiError ? q.error.message : "Please try again."}</span></Notice> : null;
+  const rows = q.data?.pages.flatMap((p) => p.items) ?? [], answer = useActionAnswer(q.dataUpdatedAt);
+  return (
+    <div className="flex flex-col gap-3" data-trust-requests>
+      <h3 className="text-base font-semibold">Trust requests</h3>
+      {answer.line}
+      {!q.data ? failed ?? <Loading label="Loading the trust requests" rows={2} /> : !rows.length ? <p data-requests-empty className="text-sm text-text-muted">No trust requests for this client yet.</p> : (
+        <Table label="Trust requests" head={["Request", "Status", "Amount", "Estimated tax", "Total due", "Paid", ...(acts ? ["Actions"] : [])]} headClass={[undefined, undefined, "hidden md:table-cell", "hidden md:table-cell", undefined, "hidden lg:table-cell", undefined]}>
+          {rows.map((r) => {
+            const kind = r.retainerVersionId ? "Deposit request" : "Trust request";
+            return (
+              <tr key={r.id} data-request-row={r.status}>
+                <td><Link to={requestPath(r.id)} className="text-text-link underline underline-offset-2" data-request-link>{r.number ? `${r.number} · ${kind}` : `${kind} (not sent)`}</Link>
+                  <span className="block text-xs text-text-muted [overflow-wrap:anywhere]">{r.purpose} · {at(r.createdAt)}</span></td>
+                <td data-request-status>{statusWords(r.status)}</td>
+                <td className="hidden whitespace-nowrap tabular-nums md:table-cell">{money(r.amountMinor, r.currency)}</td>
+                <td className="hidden whitespace-nowrap tabular-nums md:table-cell">{r.estimatedTaxMinor === null ? "—" : money(r.estimatedTaxMinor, r.currency)}</td>
+                <td className="whitespace-nowrap font-medium tabular-nums" data-request-total>{money(r.totalMinor, r.currency)}{r.estimatedTaxMinor ? <span className="block text-xs font-normal text-text-muted">incl. estimated tax</span> : null}</td>
+                <td className="hidden whitespace-nowrap tabular-nums lg:table-cell">{money(r.paidMinor, r.currency)}</td>
+                {acts ? <td>{r.status === "Prepared" ? <PreparedActions r={r} name={name} compact onDone={answer.onDone} /> : null}</td> : null}
+              </tr>
+            );
+          })}
+        </Table>
+      )}
+      {q.data ? failed : null}
+      {q.hasNextPage ? <div><Button variant="outline" busy={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()} data-requests-more>Show more</Button></div> : null}
+    </div>
+  );
+}
+
 function Body() {
   const { kind = "", id = "" } = useParams(), token = useStaffToken(), me = usePlatformStaff(), param = kindWord(kind);
   const q = useQuery({ queryKey: ["fo", "money", "summary", token, kind, id], enabled: !!token && !!param, retry: false,
@@ -83,10 +131,13 @@ function Body() {
   const short = s.trustShows ? cols.filter((f) => (f.trustMinor ?? 0) < 0) : [];
   // break M1: a case (or the money before a case) below zero is shown on its own, red and labelled, even when the client's
   // total in that currency is above zero; it is never counted as holding money.
+  /** FO-7tm: what can move to a case in a currency: held before a case, never more than held in all (the server's rule too). */
+  const movable = (f: Figures) => Math.min(s.cases.find((c) => !c.caseId && c.currency === f.currency)?.trustMinor ?? 0, f.trustMinor ?? 0);
   const shortCases = s.trustShows ? s.cases.filter((c) => (c.trustMinor ?? 0) < 0 && !short.some((f) => f.currency === c.currency)) : [];
   return (
     <div className="flex flex-col gap-8" data-party-money>
       <header className="flex flex-col gap-2"><MoneyMenuSmall keys={me.keys} /><h1 className="text-2xl font-semibold [overflow-wrap:anywhere]">{s.party.name ?? "Client"} — Money</h1>
+        <SendStatement kind={kind} id={id} name={s.party.name} keys={me.keys} />
         <p className="text-sm text-text-muted">Each currency is shown on its own and never added to another.</p></header>
       <section aria-labelledby="summary" className="flex flex-col gap-3">
         <h2 id="summary" className="text-lg font-semibold">Summary</h2>
@@ -99,6 +150,8 @@ function Body() {
       {s.trustShows ? (
         <section aria-labelledby="trust" className="flex flex-col gap-3" data-trust-section>
           <h2 id="trust" className="text-lg font-semibold">Trust</h2>
+          {/* FO-7s3a part 3: New trust request and Record trust deposit, while the firm takes new trust money (answer Yes) */}
+          <TrustMoneyIn personId={param === "personId" ? id : null} companyId={param === "companyId" ? id : null} name={s.party.name ?? "Client"} />
           {held.length ? <ul className="flex flex-col gap-1 text-sm" data-trust-held>{held.map((h) => <li key={h}>{h}</li>)}</ul> : null}
           {short.map((f) => (
             <Notice key={f.currency} tone="danger" title={SHORTFALL_LABEL}>
@@ -112,10 +165,16 @@ function Body() {
               ))}</ul>
             </Notice>
           ) : null}
+          <TrustRequests party={{ kind: param === "personId" ? "person" : "company", id }} name={s.party.name ?? "the client"} />
           {!cols.length ? <p data-ledger-empty className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-text-muted">No trust entries for this client yet.</p> : null}
           {cols.map((f) => (
             <div key={f.currency} className="flex flex-col gap-3">
               <h3 className="text-base font-semibold">Trust ledger — {f.currency}</h3>
+              {/* FO-7tm: money before a case can move to one of the client's cases (never more than held before a case or in all) */}
+              {param === "personId" && me.keys.includes(MOVE_KEY) && movable(f) > 0 ? <MoveToCase personId={id} currency={f.currency} availableMinor={movable(f)} /> : null}
+              {/* FO-7s3b part 1c: the second way out of trust (P-603), from what this client holds on a case or before one */}
+              {me.keys.includes(REFUND_KEY) && (f.trustMinor ?? 0) > 0 ? <RefundToClient party={param === "personId" ? { personId: id } : { companyId: id }} name={s.party.name ?? "Client"} currency={f.currency} today={s.today}
+                places={s.cases.filter((c) => c.currency === f.currency).map((c) => ({ caseId: c.caseId, caseLabel: c.caseLabel, heldMinor: c.trustMinor ?? 0 }))} /> : null}
               <Ledger param={param} id={id} currency={f.currency} cases={cases} />
             </div>
           ))}

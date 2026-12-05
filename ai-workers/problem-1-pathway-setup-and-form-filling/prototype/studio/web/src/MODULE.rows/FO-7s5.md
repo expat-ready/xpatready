@@ -1,0 +1,2 @@
+Tests: `tests/check_fo7s5_statements_browser.ts`
+Entry points: FO-7s5: "Send statement…" (`SendStatement`, `modules/client-money/statements/send-statement.tsx`) on `/money/parties/:kind/:id`, for agent/invoice:issue; Money › Exports `/money/exports` (`ExportsPage`, `modules/client-money/exports/page.tsx`), for agent/billing:export; one line each in `modules/client-money/routes.tsx`, `modules/client-money/area.tsx` and `modules/client-money/trust/party.tsx`

@@ -1,0 +1,349 @@
+<title>Expat Ready Factory Review</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column (about 70ch); the big diagram and tables scroll inside their own boxes. Colour = where a step runs. */
+:root{
+  --bg:#f5f6f8; --surface:#ffffff; --fg:#1b1f27; --muted:#5b6270; --line:#d9dde4;
+  --gh:#2f5fb3; --gh-t:rgba(47,95,179,.10);
+  --cl:#7449b8; --cl-t:rgba(116,73,184,.10);
+  --mac:#1d7a57; --mac-t:rgba(29,122,87,.10);
+  --mfy:#a2660a; --mfy-t:rgba(162,102,10,.11);
+  --none:#8a909b; --none-t:rgba(138,144,155,.06);
+  --good:#1d7a57; --warn:#a2660a; --bad:#b4372f;
+  --f-display:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#12151b; --surface:#1a1e26; --fg:#e6e8ec; --muted:#9aa1ad; --line:#2d333e;
+  --gh:#7ea4ee; --gh-t:rgba(126,164,238,.13); --cl:#b597ec; --cl-t:rgba(181,151,236,.13);
+  --mac:#5cc79c; --mac-t:rgba(92,199,156,.12); --mfy:#e2a640; --mfy-t:rgba(226,166,64,.13);
+  --none:#8d94a0; --none-t:rgba(141,148,160,.06); --good:#5cc79c; --warn:#e2a640; --bad:#f07d73; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#12151b; --surface:#1a1e26; --fg:#e6e8ec; --muted:#9aa1ad; --line:#2d333e;
+  --gh:#7ea4ee; --gh-t:rgba(126,164,238,.13); --cl:#b597ec; --cl-t:rgba(181,151,236,.13);
+  --mac:#5cc79c; --mac-t:rgba(92,199,156,.12); --mfy:#e2a640; --mfy-t:rgba(226,166,64,.13);
+  --none:#8d94a0; --none-t:rgba(141,148,160,.06); --good:#5cc79c; --warn:#e2a640; --bad:#f07d73; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.55}
+.wrap{max-width:860px;margin:0 auto;padding-block:28px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:36px}
+section{display:grid;gap:12px;min-width:0}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0;line-height:1.15}
+h1{font-size:2rem;font-weight:600}
+h2{font-size:1.35rem;font-weight:600}
+h3{font-size:1.02rem;font-weight:600}
+p{margin:0;max-width:68ch}
+.eyebrow{font-family:var(--f-mono);font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.lede{color:var(--muted);font-size:1.02rem}
+.verdict{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:14px 16px;display:grid;gap:6px}
+.verdict strong{font-family:var(--f-display);font-size:1.08rem}
+.key{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:.84rem;color:var(--muted)}
+.key span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:14px;height:14px;border-radius:3px;border:1.5px solid;display:inline-block}
+.sw.gh{border-color:var(--gh);background:var(--gh-t)}.sw.cl{border-color:var(--cl);background:var(--cl-t)}
+.sw.mac{border-color:var(--mac);background:var(--mac-t)}.sw.mfy{border-color:var(--mfy);background:var(--mfy-t)}
+.sw.none{border-color:var(--none);border-style:dashed;background:var(--none-t)}
+.scroll{overflow-x:auto;min-width:0;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+figure{margin:0;display:grid;gap:8px;min-width:0}
+figcaption{font-size:.86rem;color:var(--muted);max-width:68ch}
+svg{display:block;max-width:100%;height:auto;color:var(--fg)}
+.diagram{max-width:560px;margin:0 auto;padding:10px}
+svg text{font-family:var(--f-body);fill:currentColor}
+svg .t{font-size:13px;font-weight:600}
+svg .d{font-size:11px;fill:var(--muted)}
+svg .s{font-size:10.5px}
+svg .pill{font-family:var(--f-mono);font-size:9px;font-weight:500;letter-spacing:.06em}
+svg .gh{stroke:var(--gh);fill:var(--gh-t)} svg .cl{stroke:var(--cl);fill:var(--cl-t)}
+svg .mac{stroke:var(--mac);fill:var(--mac-t)} svg .mfy{stroke:var(--mfy);fill:var(--mfy-t)}
+svg .none{stroke:var(--none);fill:var(--none-t);stroke-dasharray:5 4}
+svg .pf-gh{fill:var(--gh)} svg .pf-cl{fill:var(--cl)} svg .pf-mac{fill:var(--mac)} svg .pf-mfy{fill:var(--mfy)}
+svg .po-gh{stroke:var(--gh);fill:none} svg .po-cl{stroke:var(--cl);fill:none} svg .po-mac{stroke:var(--mac);fill:none}
+svg .ink-bg{fill:var(--surface)}
+svg .tx-gh{fill:var(--gh)} svg .tx-cl{fill:var(--cl)} svg .tx-mac{fill:var(--mac)}
+svg .flow{stroke:currentColor;stroke-width:1.4;fill:none}
+svg .red{stroke:var(--bad);stroke-width:1.4;fill:none;stroke-dasharray:4 3}
+svg .tie{stroke:var(--none);stroke-width:1;stroke-dasharray:2 3}
+svg .redtx{fill:var(--bad);font-size:10.5px}
+table{border-collapse:collapse;width:100%;font-size:.86rem}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{font-family:var(--f-mono);font-size:.7rem;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:500}
+tr.grp td{font-family:var(--f-display);font-weight:600;background:var(--bg);font-size:.9rem}
+td code,p code,li code{font-family:var(--f-mono);font-size:.82em}
+.run{font-family:var(--f-mono);font-size:.78rem;white-space:nowrap}
+.run.gh{color:var(--gh)}.run.mac{color:var(--mac)}
+.tag{display:inline-block;font-family:var(--f-mono);font-size:.7rem;padding:1px 7px;border-radius:999px;border:1px solid;white-space:nowrap}
+.tag.ok{color:var(--good)}.tag.ch{color:var(--warn)}.tag.no{color:var(--bad)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.two>div{min-width:0;display:grid;gap:8px;align-content:start}
+ul{margin:0;padding-left:1.1em;display:grid;gap:6px}
+.num{font-variant-numeric:tabular-nums;font-weight:600}
+.bar{display:flex;height:22px;border-radius:4px;overflow:hidden;border:1px solid var(--line)}
+.bar i{display:block;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.8rem;color:var(--muted)}
+.legend b{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.callout{border-left:3px solid var(--bad);padding:4px 0 4px 14px;display:grid;gap:6px}
+.places{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.place{border:1.5px solid;border-radius:8px;padding:10px 12px;display:grid;gap:4px;font-size:.84rem;min-width:0}
+.place h3{font-size:.95rem}
+.place.gh{border-color:var(--gh);background:var(--gh-t)}.place.cl{border-color:var(--cl);background:var(--cl-t)}
+.place.mac{border-color:var(--mac);background:var(--mac-t)}.place.mfy{border-color:var(--mfy);background:var(--mfy-t)}
+.place.none{border-color:var(--none);border-style:dashed;background:var(--none-t)}
+footer{font-size:.78rem;color:var(--muted);display:grid;gap:6px;border-top:1px solid var(--line);padding-top:14px}
+footer a{color:inherit}
+a:focus-visible{outline:2px solid var(--gh);outline-offset:2px}
+@media (max-width:640px){.two,.places{grid-template-columns:1fr}h1{font-size:1.6rem}}
+</style>
+
+<div class="wrap">
+
+<header style="display:grid;gap:10px">
+  <div class="eyebrow">Pathway Configurator · factory review · 30 Nov 2026, 07:57 IST</div>
+  <h1>How one change becomes "Works"</h1>
+  <p class="lede">The whole path a change takes, where each step runs, and an honest check of the 27 Nov factory model against what GitHub shows for the last 48 hours.</p>
+  <div class="verdict">
+    <strong>Verdict: the machine works; product is not flowing through it.</strong>
+    <p>The merge queue is fast and reliable (2 red batches out of 138). But in the last 48 hours only 2 of 201 merges were product, and Release 1 is still at 67 of 110 capabilities proven, the same as on 27 Nov. The constraint is getting product work started and finished, not the checks.</p>
+  </div>
+</header>
+
+<section aria-labelledby="h-life">
+  <h2 id="h-life">The life of one change</h2>
+  <div class="key" aria-label="Key">
+    <span><i class="sw gh"></i>GitHub Actions</span>
+    <span><i class="sw cl"></i>Claude cloud session</span>
+    <span><i class="sw mac"></i>The Mac (Lead, demo, Mac runners)</span>
+    <span><i class="sw mfy"></i>Mergify</span>
+    <span><i class="sw none"></i>Not built or not switched on</span>
+    <span>AUTO = runs by itself · HAND = a person or the Lead starts it</span>
+  </div>
+  <figure>
+    <div class="scroll">
+    <svg class="diagram" viewBox="0 0 460 800" role="img" aria-label="Twelve steps from backlog row to Works. Steps 1, 2, 11 and 12 are by hand on the Mac or need the Lead; steps 3 to 10 run by themselves across Claude cloud, GitHub, Mergify and the Mac runner. Approvals, Steward, staging on AWS and automatic qa are not running.">
+      <defs>
+        <marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="currentColor"/></marker>
+        <marker id="ahr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="var(--bad)"/></marker>
+      </defs>
+
+      <!-- main column: x 30..300, boxes 50 high, 14 gap -->
+      <g stroke-width="1.5">
+        <rect class="mac" x="30" y="20"  width="270" height="50" rx="6"/>
+        <rect class="mac" x="30" y="84"  width="270" height="50" rx="6"/>
+        <rect class="cl"  x="30" y="148" width="270" height="50" rx="6"/>
+        <rect class="gh"  x="30" y="212" width="270" height="50" rx="6"/>
+        <rect class="cl"  x="30" y="276" width="270" height="50" rx="6"/>
+        <rect class="mac" x="30" y="340" width="270" height="50" rx="6"/>
+        <rect class="mfy" x="30" y="404" width="270" height="50" rx="6"/>
+        <rect class="gh"  x="30" y="468" width="270" height="50" rx="6"/>
+        <rect class="mfy" x="30" y="532" width="270" height="50" rx="6"/>
+        <rect class="mac" x="30" y="596" width="270" height="50" rx="6"/>
+        <rect class="cl"  x="30" y="660" width="270" height="50" rx="6"/>
+        <rect class="mac" x="30" y="724" width="270" height="50" rx="6"/>
+      </g>
+
+      <!-- arrows between steps -->
+      <g class="flow" marker-end="url(#ah)">
+        <line x1="165" y1="70"  x2="165" y2="83"/><line x1="165" y1="134" x2="165" y2="147"/>
+        <line x1="165" y1="198" x2="165" y2="211"/><line x1="165" y1="262" x2="165" y2="275"/>
+        <line x1="165" y1="326" x2="165" y2="339"/><line x1="165" y1="390" x2="165" y2="403"/>
+        <line x1="165" y1="454" x2="165" y2="467"/><line x1="165" y1="518" x2="165" y2="531"/>
+        <line x1="165" y1="582" x2="165" y2="595"/><line x1="165" y1="646" x2="165" y2="659"/>
+        <line x1="165" y1="710" x2="165" y2="723"/>
+      </g>
+
+      <!-- pills: filled = AUTO, outline = HAND -->
+      <g>
+        <rect class="po-mac" x="246" y="27"  width="46" height="15" rx="7.5"/><text class="pill tx-mac" x="269" y="38" text-anchor="middle">HAND</text>
+        <rect class="po-mac" x="246" y="91"  width="46" height="15" rx="7.5"/><text class="pill tx-mac" x="269" y="102" text-anchor="middle">HAND</text>
+        <rect class="pf-cl"  x="246" y="155" width="46" height="15" rx="7.5"/><text class="pill" x="269" y="166" text-anchor="middle" style="fill:var(--surface)">AUTO</text>
+        <rect class="pf-gh"  x="246" y="219" width="46" height="15" rx="7.5"/><text class="pill" x="269" y="230" text-anchor="middle" style="fill:var(--surface)">AUTO</text>
+        <rect class="pf-cl"  x="246" y="283" width="46" height="15" rx="7.5"/><text class="pill" x="269" y="294" text-anchor="middle" style="fill:var(--surface)">AUTO</text>
+        <rect class="pf-mac" x="246" y="347" width="46" height="15" rx="7.5"/><text class="pill" x="269" y="358" text-anchor="middle" style="fill:var(--surface)">AUTO</text>
+        <rect class="pf-mfy" x="246" y="411" width="46" height="15" rx="7.5"/><text class="pill" x="269" y="422" text-anchor="middle" style="fill:var(--surface)">AUTO</text>
+        <rect class="pf-gh"  x="246" y="475" width="46" height="15" rx="7.5"/><text class="pill" x="269" y="486" text-anchor="middle" style="fill:var(--surface)">AUTO</text>
+        <rect class="pf-mfy" x="246" y="539" width="46" height="15" rx="7.5"/><text class="pill" x="269" y="550" text-anchor="middle" style="fill:var(--surface)">AUTO</text>
+        <rect class="pf-mac" x="246" y="603" width="46" height="15" rx="7.5"/><text class="pill" x="269" y="614" text-anchor="middle" style="fill:var(--surface)">AUTO</text>
+        <rect class="po-cl"  x="246" y="667" width="46" height="15" rx="7.5"/><text class="pill tx-cl" x="269" y="678" text-anchor="middle">HAND</text>
+        <rect class="po-mac" x="246" y="731" width="46" height="15" rx="7.5"/><text class="pill tx-mac" x="269" y="742" text-anchor="middle">HAND</text>
+      </g>
+
+      <!-- step text -->
+      <g>
+        <text class="t" x="42" y="40">1 · Lead shapes the row</text><text class="d" x="42" y="58">Done-when test, decisions, duplicate check</text>
+        <text class="t" x="42" y="104">2 · Brief and lane start</text><text class="d" x="42" y="122">Lead starts it in claude.ai; a hook checks it</text>
+        <text class="t" x="42" y="168">3 · Builder builds, draft PR</text><text class="d" x="42" y="186">One row, one branch, every step pushed</text>
+        <text class="t" x="42" y="232">4 · PR checks</text><text class="d" x="42" y="250">ci by route, pr-suites, pr-rules · ~2 min</text>
+        <text class="t" x="42" y="296">5 · Reviewer agent</text><text class="d" x="42" y="314">"Reviewer: Approve &lt;sha&gt;", at most 2 rounds</text>
+        <text class="t" x="42" y="360">6 · Label "review: approved"</text><text class="d" x="42" y="378">queue-gate on the Mac runner adds it</text>
+        <text class="t" x="42" y="424">7 · Queue and batch</text><text class="d" x="42" y="442">4 queues; batches of 2 (pipeline 4)</text>
+        <text class="t" x="42" y="488">8 · Batch test run</text><text class="d" x="42" y="506">up to 24 parts · 7 min median · 2 of 138 red</text>
+        <text class="t" x="42" y="552">9 · Merged to main</text><text class="d" x="42" y="570">only on a green run</text>
+        <text class="t" x="42" y="616">10 · Demo :4400 updates</text><text class="d" x="42" y="634">Mac runner; 7 of 7 runs green overnight</text>
+        <text class="t" x="42" y="680">11 · qa proves it on main</text><text class="d" x="42" y="698">a qa session, started by the Lead</text>
+        <text class="t" x="42" y="744">12 · "Works" recorded</text><text class="d" x="42" y="762">Lead updates the capability list</text>
+      </g>
+
+      <!-- red loop: failed batch back to builder -->
+      <path class="red" d="M30,493 H14 V173 H28" marker-end="url(#ahr)"/>
+      <text class="redtx" transform="translate(10,340) rotate(-90)" text-anchor="middle">red batch: back to the builder</text>
+
+      <!-- side boxes x 316..452 -->
+      <g stroke-width="1.3">
+        <rect class="mac"  x="316" y="276" width="136" height="50" rx="6"/>
+        <rect class="none" x="316" y="340" width="136" height="50" rx="6"/>
+        <rect class="cl"   x="316" y="404" width="136" height="50" rx="6"/>
+        <rect class="none" x="316" y="468" width="136" height="50" rx="6"/>
+        <rect class="none" x="316" y="532" width="136" height="50" rx="6"/>
+        <rect class="gh"   x="316" y="596" width="136" height="50" rx="6"/>
+        <rect class="none" x="316" y="660" width="136" height="50" rx="6"/>
+      </g>
+      <g class="tie">
+        <line x1="300" y1="301" x2="316" y2="301"/><line x1="300" y1="365" x2="316" y2="365"/>
+        <line x1="300" y1="429" x2="316" y2="429"/><line x1="300" y1="493" x2="316" y2="493"/>
+        <line x1="300" y1="557" x2="316" y2="557"/><line x1="300" y1="621" x2="316" y2="621"/>
+        <line x1="300" y1="685" x2="316" y2="685"/>
+      </g>
+      <g>
+        <text class="s" x="324" y="296" font-weight="600">Lead reads risky diffs</text><text class="s d" x="324" y="312">money, schema · HAND</text>
+        <text class="s" x="324" y="360" font-weight="600">Claude Approvals</text><text class="s d" x="324" y="376">observe only, blocks nothing</text>
+        <text class="s" x="324" y="424" font-weight="600">Claude Code Review</text><text class="s d" x="324" y="440">by hand · 11 runs so far</text>
+        <text class="s" x="324" y="488" font-weight="600">PR Steward</text><text class="s d" x="324" y="504">Manual, has never acted</text>
+        <text class="s" x="324" y="552" font-weight="600">Staging deploy (AWS)</text><text class="s d" x="324" y="568">not built yet</text>
+        <text class="s" x="324" y="616" font-weight="600">item-proof + walks</text><text class="s d" x="324" y="632">GitHub, on merge · AUTO</text>
+        <text class="s" x="324" y="680" font-weight="600">qa on every merge</text><text class="s d" x="324" y="696">built, not proven</text>
+      </g>
+    </svg>
+    </div>
+    <figcaption>Steps 3 to 10 run by themselves. The hand steps are at both ends: starting work (1, 2) and proving it (11, 12). Every new push to a PR strips the label (30 removals across 36 PRs sampled), so step 5 repeats. Dashed boxes are in the 27 Nov plan but not running.</figcaption>
+  </figure>
+</section>
+
+<section aria-labelledby="h-where">
+  <h2 id="h-where">Where things run today</h2>
+  <div class="places">
+    <div class="place gh"><h3>GitHub Actions</h3><span>33 of 35 workflows, on GitHub's Linux machines (free, public repository). About 150 runs an hour overnight.</span></div>
+    <div class="place mac"><h3>The Mac</h3><span>The Lead and two standbys, the demo at :4400, 18 local hook scripts, and 2 Mac runners: <code>demo-update</code> (xr-mac-light) and <code>queue-gate</code> (xr-mac).</span></div>
+    <div class="place cl"><h3>Claude cloud sessions</h3><span>Builders, qa and lab lanes, one per row, started in claude.ai. Paused overnight for the account switch.</span></div>
+    <div class="place mfy"><h3>Mergify</h3><span>The only thing that merges: 4 queues (verdicts, product, pipeline, records), up to 12 batch runs at once.</span></div>
+    <div class="place cl"><h3>Claude GitHub app</h3><span>Approvals in observe mode; Code Review on request (US$5.79 average); Steward set to Manual.</span></div>
+    <div class="place none"><h3>AWS</h3><span>Not yet. The account exists and CI only builds the cloud setup as code (<code>deploy-synth</code>). No pipeline deploys anything there.</span></div>
+  </div>
+</section>
+
+<section aria-labelledby="h-wf">
+  <h2 id="h-wf">The 35 GitHub workflows, by purpose</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Purpose</th><th>Workflows</th><th>Trigger</th><th>Runner</th></tr></thead>
+    <tbody>
+      <tr class="grp"><td colspan="4">Product checks: do the app and its tests still pass?</td></tr>
+      <tr><td>Required to merge</td><td><code>ci</code> (picks a route: docs, tooling or full), <code>pr-suites</code></td><td>PR, batch</td><td><span class="run gh">GitHub</span></td></tr>
+      <tr><td>Area checks</td><td><code>skeleton</code>, <code>xfa-engine</code>, <code>module-cards</code>, <code>walks</code></td><td>PR when paths match</td><td><span class="run gh">GitHub</span></td></tr>
+      <tr><td>Report only</td><td><code>safety</code>, <code>studio-lint</code>, <code>studio-audit</code>, <code>red-on-old</code>, <code>deploy-synth</code></td><td>PR</td><td><span class="run gh">GitHub</span></td></tr>
+      <tr><td>On merge</td><td><code>item-proof</code>, <code>walk-report</code></td><td>push to main</td><td><span class="run gh">GitHub</span></td></tr>
+      <tr class="grp"><td colspan="4">Records and tooling fast route</td></tr>
+      <tr><td>Skip the app tests</td><td><code>records-label</code>, <code>trace</code>, <code>cockpit-tests</code>, <code>cycle-timeline</code>, <code>lead-tools-tests</code>, <code>enf-803</code>, <code>lab-proofs-check</code>, <code>workflow-lint</code></td><td>PR when paths match</td><td><span class="run gh">GitHub</span></td></tr>
+      <tr class="grp"><td colspan="4">Guards: refuse a wrong step</td></tr>
+      <tr><td>On the PR</td><td><code>pr-rules</code>, <code>review-rounds</code>, <code>lead-read</code>, <code>label-guard</code>, <code>guards</code>, <code>comment-run</code></td><td>PR, comment, every 10 min</td><td><span class="run gh">GitHub</span></td></tr>
+      <tr class="grp"><td colspan="4">Labels and the queue</td></tr>
+      <tr><td>Admit to Mergify</td><td><code>queue-gate</code> (adds the label), <code>product-brake</code> (holds lab PRs while product waits over 45 min)</td><td>PR, comment, every 30 min</td><td><span class="run mac">Mac</span> · <span class="run gh">GitHub</span></td></tr>
+      <tr class="grp"><td colspan="4">Nightly and scheduled</td></tr>
+      <tr><td>Full re-test</td><td><code>nightly</code> (01:53 IST), <code>lab-proofs</code>, <code>guards</code> and <code>xfa-engine</code> nightly, <code>test-graph</code> (weekly)</td><td>clock</td><td><span class="run gh">GitHub</span></td></tr>
+      <tr><td>Deploy to demo</td><td><code>demo-update</code></td><td>push to main</td><td><span class="run mac">Mac</span></td></tr>
+      <tr class="grp"><td colspan="4">Reports and alarms</td></tr>
+      <tr><td>Health</td><td><code>pipeline-heartbeat</code> (30 min), <code>lead-gap</code> (10 min), <code>measures</code> (07:07 IST, DORA five)</td><td>clock</td><td><span class="run gh">GitHub</span></td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section aria-labelledby="h-then">
+  <h2 id="h-then">The 27 Nov factory model against today</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Step in the 27 Nov page</th><th>Today, with evidence</th><th>Verdict</th></tr></thead>
+    <tbody>
+      <tr><td>Lead shapes the row</td><td>Still by hand; the lane-start hook refuses an incomplete brief</td><td><span class="tag ok">working</span></td></tr>
+      <tr><td>Allowed to start (work-in-progress cap)</td><td>A cap of 12 lane PRs exists, yet 65 PRs are open: 40 drafts, half older than 4.6 days</td><td><span class="tag ch">partly</span></td></tr>
+      <tr><td>Built, under 800 lines</td><td><code>pr-rules</code> enforces size and the Done-when line</td><td><span class="tag ok">working</span></td></tr>
+      <tr><td>Reviewed, at most 2 rounds</td><td><code>review-rounds</code> refuses a third round</td><td><span class="tag ok">working</span></td></tr>
+      <tr><td>Labelled automatically</td><td><code>queue-gate</code> labels; the guard stripped it 30 times across 36 PRs</td><td><span class="tag ok">working</span></td></tr>
+      <tr><td>Queued and merged in batches</td><td>138 batches in 48 h, 2 red (1.4%), 7.3 min median</td><td><span class="tag ok">working</span></td></tr>
+      <tr><td>Demo moves</td><td><code>demo-update</code> 7 of 7 green overnight</td><td><span class="tag ok">working</span></td></tr>
+      <tr><td>Proven by qa</td><td>Proof and walks now run on merge by themselves; the qa session is still started by hand</td><td><span class="tag ch">changed</span></td></tr>
+      <tr><td>Records and tooling get their own route</td><td>Records PRs: 4 min from label to merge (median, 8 PRs)</td><td><span class="tag ok">working</span></td></tr>
+      <tr><td>Approval replaces the label</td><td>Approvals runs in observe mode; the switch is draft #3851</td><td><span class="tag no">not built</span></td></tr>
+      <tr><td>Code Review on risky PRs</td><td>Manual: 11 reviews in total, none on the last 10 PRs</td><td><span class="tag ch">changed</span></td></tr>
+      <tr><td>Steward repairs red PRs</td><td>Set to Manual; it has never acted</td><td><span class="tag no">not built</span></td></tr>
+      <tr><td>qa task on every merge</td><td>Built (lab row LR-101), not proven</td><td><span class="tag no">not built</span></td></tr>
+      <tr><td>Rules only where no tool enforces them</td><td>Still 158 rules, 97 of them only in writing</td><td><span class="tag no">not built</span></td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section aria-labelledby="h-health">
+  <h2 id="h-health">What works, what does not</h2>
+  <div class="two">
+    <div>
+      <h3 style="color:var(--good)">Works well</h3>
+      <ul>
+        <li>Queue: <span class="num">1.4%</span> red batches (target under 10%); median batch <span class="num">7.3 min</span>, slowest 10% <span class="num">33 min</span>.</li>
+        <li>PR checks: median <span class="num">1.9 min</span>; only <span class="num">24 of 594</span> PR runs red in 48 h.</li>
+        <li>Records fast route: <span class="num">4 min</span> from label to merge.</li>
+        <li>Throughput: <span class="num">201</span> merges in 48 h, about <span class="num">4 an hour</span>.</li>
+      </ul>
+    </div>
+    <div>
+      <h3 style="color:var(--bad)">Does not work</h3>
+      <ul>
+        <li>Product: <span class="num">2</span> of 201 merges (#3829, #3831). Works stuck at <span class="num">67 / 110</span> since 27 Nov.</li>
+        <li><span class="num">22</span> product PRs open, 21 as drafts; median age <span class="num">4.9 days</span>.</li>
+        <li><code>pipeline-heartbeat</code> red on <span class="num">190 of 190</span> runs for 48 h: an alarm nobody acts on.</li>
+        <li><code>nightly</code> starts 5 to 6 h after its 01:53 IST slot; 5 runs stuck queued since 29 Nov 08:53 IST.</li>
+        <li>Pipeline PRs: label to merge median <span class="num">41 min</span>, worst <span class="num">186 min</span>.</li>
+      </ul>
+    </div>
+  </div>
+  <figure>
+    <div class="bar" role="img" aria-label="Merges in 48 hours: 122 lab, pipeline or tooling; 75 records; 2 product; 2 other product-titled lab rows">
+      <i style="width:60.7%;background:var(--cl)"></i><i style="width:37.3%;background:var(--mfy)"></i><i style="width:2%;background:var(--bad)"></i>
+    </div>
+    <div class="legend"><span><b style="background:var(--cl)"></b>lab, pipeline, tooling 122</span><span><b style="background:var(--mfy)"></b>records 75</span><span><b style="background:var(--bad)"></b>product-titled 4, of which real product 2</span></div>
+    <figcaption>Merges to main, 28 Nov 07:57 to 30 Nov 07:57 IST. Product was paused by decision on 29 Nov (P-864) for the lab.</figcaption>
+  </figure>
+  <figure>
+    <div class="bar" role="img" aria-label="Rule enforcement: 9 machine, 36 partly, 16 script run by hand, 97 written only, of 158">
+      <i style="width:5.7%;background:var(--good)"></i><i style="width:22.8%;background:var(--gh)"></i><i style="width:10.1%;background:var(--mfy)"></i><i style="width:61.4%;background:var(--none)"></i>
+    </div>
+    <div class="legend"><span><b style="background:var(--good)"></b>machine 9</span><span><b style="background:var(--gh)"></b>partly 36</span><span><b style="background:var(--mfy)"></b>script by hand 16</span><span><b style="background:var(--none)"></b>written only 97</span></div>
+    <figcaption>The 158 rules in RULES.md. Six in ten depend on someone remembering them. Lab register: 114 of 150 rows built, 57 proven by machine.</figcaption>
+  </figure>
+  <div class="callout">
+    <h3>The biggest bottleneck: starting and finishing product work</h3>
+    <p>The checks and queue have spare capacity. What is short is product work entering the line and leaving it as "Works". Lanes start only when the Lead starts them, product was paused for the lab, and 21 product drafts sit unfinished. By Little's Law, 22 open product PRs at today's 1 product merge a day is about 22 days of waiting.</p>
+  </div>
+</section>
+
+<section aria-labelledby="h-sched">
+  <h2 id="h-sched">Scheduling dependent work through one queue</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Framework</th><th>Do we apply it?</th><th>The one change that helps most</th></tr></thead>
+    <tbody>
+      <tr><td><b>Theory of Constraints</b> (drum-buffer-rope)</td><td><span class="tag ch">partly</span> The Lead's check names the constraint; <code>product-brake</code> holds lab PRs when product waits. Nothing paces new starts.</td><td>Make qa's proven capabilities per day the drum: start a product lane only as fast as qa proves.</td></tr>
+      <tr><td><b>Kanban WIP limits</b> and <b>Little's Law</b> (time = WIP ÷ throughput)</td><td><span class="tag ch">partly</span> Caps exist (12 lane PRs; 8 building, 12 built). Drafts escape them: 65 open PRs.</td><td>Count drafts in the cap and size it to about two days of qa throughput.</td></tr>
+      <tr><td><b>Critical path</b> on a dependency graph</td><td><span class="tag ch">partly</span> Rows list "waits on" and "touches"; waves group them. No computed critical path; stacked #3829 took 72 h.</td><td>Build the graph from BACKLOG and start the longest chain first.</td></tr>
+      <tr><td><b>Merge-queue batching and bisection</b> (Mergify, GitHub merge queue)</td><td><span class="tag ok">yes</span> Batches of 2 to 4; a red batch is split twice before PRs are sent back; 1.4% red.</td><td>None now. Revisit batch size when product volume returns.</td></tr>
+      <tr><td><b>Stop starting, start finishing</b></td><td><span class="tag no">written, not enforced</span> P-231 orders by nearness to Works; P-870 (today) flags lab drift. 21 product drafts aged while the lab merged 122 PRs.</td><td>No new lane while a product PR older than 48 h is unfinished.</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<footer>
+  <strong>Sources</strong>
+  <span>Repository files: <code>product/design/software-factory-2026-11-27.html</code>, <code>design/plan-audit-2026-11-30.md</code>, <code>design/lab-before-after-2026-11-27.md</code>, <code>WAY-OF-WORKING.md</code> (Roles, The loop, Where checks run), <code>RULES.md</code> and <code>tools/lab-progress.py</code> (rule counts), <code>.github/workflows/*.yml</code>, <code>.mergify.yml</code>, <code>.claude/settings.json</code>, <code>.claude/approvals.yml</code>, <code>qa/CAPABILITIES.md</code>, <code>DECISIONS.md</code> P-864, P-870.</span>
+  <span>GitHub API, read 30 Nov 07:57 IST: closed PRs merged 28 Nov 07:57 to 30 Nov 07:57 IST (201); label events of 36 of them; ci runs created since 28 Nov 08:00 IST (600 of 701, 138 batch runs); all runs 30 Nov 01:28 to 07:53 IST (1,000, for failures by workflow); pipeline-heartbeat runs (200); 65 open PRs. Red batches: <a href="https://github.com/expat-ready/xpatready/actions/runs/46218429484">46218429484</a>, <a href="https://github.com/expat-ready/xpatready/actions/runs/46179245646">46179245646</a>. Nightly: <a href="https://github.com/expat-ready/xpatready/actions/runs/46338366188">46338366188</a>. Code Review numbers: Claude Ship page as read by the Lead, 30 Nov.</span>
+</footer>
+
+</div>

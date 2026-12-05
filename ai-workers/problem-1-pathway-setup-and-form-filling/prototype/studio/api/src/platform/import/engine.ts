@@ -4,28 +4,37 @@
 // record → the RUN, only for the dry run's code and after the Owner's attestation for personal data, is a PF-14 job: each
 // row in its own transaction, re-checked, its natural key locked, its RUN row keyed (batch, RUN, row) so a job started
 // again writes no row twice. One audit line per step, counts only. The firm is the session's; PF-12's walls hold every table.
+// Part 2 (AG-18-17, -21, -22, -39, -40, -41): the result report (a formula-safe CSV of every row), a PF-18n notification
+// when a run or an undo ends, and the UNDO within the window as a job: per record the run created or merged, in its own
+// transaction, the target's "worked on since" test, then remove or restore; an UNDO row (batch, UNDO, row) so a stopped
+// undo resumes without touching a record twice; a record worked on since is kept and listed (UNDO SKIP with its reason).
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import type { AuditPort } from "../../../../ports/audit.ts";
 import type { FilesPort } from "../../../../ports/files.ts";
 import type { JobPort } from "../../../../ports/jobs.ts";
+import { NOTIFICATION_KIND, type NotificationPort } from "../../../../ports/notifications.ts";
 import { ENGINE_RULE, ImportTargetUnavailable, MAX_REASONS, Mapping, Reason, mappingFaults, suggestMapping, type ImportContext, type ImportTarget, type ImportTargets } from "../../../../ports/import-target.ts";
 import { FIELD_ERROR_STATUS, idParam, parseInput, query } from "../http/input.ts";
 import { actorWord } from "../identity/audit.ts";
 import { problem, type StaffContext } from "../identity/keys.ts";
-import { CsvRefused, readCsv, type Csv } from "./csv.ts";
+import { withFirm } from "../firm-scope.ts";
+import { CsvRefused, readCsv, safeCell, type Csv } from "./csv.ts";
 
 type Tx = Prisma.TransactionClient;
 export const RUN_KEY = "agent/import:run";
 export const VIEW_KEY = "agent/import:view-report";
+export const UNDO_KEY = "agent/import:undo";
 /** The job that writes a batch's rows (PF-14's runner; one key per start, so a stopped job can be queued again). */
 export const RUN_JOB = "platform.import.run";
+/** The job that undoes a batch (AG-18-39: asynchronous, audited; the batch is UNDOING meanwhile). */
+export const UNDO_JOB = "platform.import.undo";
 /** The attestation's wording (AG-18-49; Sample wording, Unconfirmed: no counsel). A new wording is a new version. */
 export const ATTESTATION = { version: "2026-11-25.1", unconfirmed: "Unconfirmed: no counsel",
   words: "I confirm, as an Owner of this firm, that the firm may lawfully transfer the personal data in the files we import, and that the people in them were told how the firm uses their data." } as const;
 /** The importer's declaration for a consent column (AG-18-45; Sample wording). */
 export const DECLARATION = "I declare that each person marked \"yes\" in the consent column agreed to receive that kind of message from our firm, and that we can show how.";
-/** How long a finished batch can be undone (AG-18-39, Sample 14 days; undo itself is PF-10b part 2). */
+/** How long a finished batch can be undone (AG-18-39, Sample 14 days). */
 export const UNDO_DAYS = 14;
 const PAGE = 50;
 
@@ -35,10 +44,21 @@ export const RULE_WORDS: Record<string, string> = {
   cell_count: "has a different number of cells from the header", not_email: "is not an email address", not_phone: "is not a phone number",
   not_language: "is not a language code (for example en or fr)", not_allowed_value: "is not one of the allowed values", too_long: "is too long",
   no_contact: "needs an email or a phone", write_failed: "could not be saved (nothing of it was imported)", name_needed: "needs a given or family name", needs_email: "needs an email (consent is for email)", not_text: "has characters that cannot be saved",
+  // The undo's reasons for keeping a record (AG-18-41), the target's own names.
+  gone: "was already removed", merged_since: "was merged with another record since the import", edited_since: "was edited since the import",
+  linked_since: "has work linked to it since the import (a lead, call, note, booking, case or payment)", messaged_since: "was sent a message since the import",
+  consent_changed: "had its consent changed since the import", undo_failed: "could not be undone (left as it is)",
 };
-export const reasonWords = (t: ImportTarget<unknown> | undefined, r: Reason) => `${t?.fields.find((f) => f.key === r.field)?.label ?? r.field}: ${RULE_WORDS[r.rule] ?? r.rule.replace(/_/g, " ")}`;
+/** A reason's field in words: the target's label, "Record" for the undo's own reasons (about the whole record), else the name. */
+const FIELD_WORDS: Record<string, string> = { record: "Record" };
+export const reasonWords = (t: ImportTarget<unknown> | undefined, r: Reason) => `${t?.fields.find((f) => f.key === r.field)?.label ?? FIELD_WORDS[r.field] ?? r.field}: ${RULE_WORDS[r.rule] ?? r.rule.replace(/_/g, " ")}`;
 
-export type ImportDeps = { db: PrismaClient; audit: AuditPort<Tx>; files: FilesPort; targets: ImportTargets<Tx>; jobs: JobPort; now?: () => Date };
+export type ImportDeps = { db: PrismaClient; audit: AuditPort<Tx>; files: FilesPort; targets: ImportTargets<Tx>; jobs: JobPort; notifications: NotificationPort<Tx>; now?: () => Date };
+/** The outcome words of the result report (AG-18-21) and of the undo's rows. */
+export const OUTCOME_WORDS = { CREATE: "Created", MERGE: "Merged", SKIP: "Skipped", ERROR: "Not imported" } as const;
+export const UNDO_WORDS = { CREATE: "Removed", MERGE: "Put back as before", SKIP: "Kept", ERROR: "Not undone" } as const;
+const TRANSIENT = ["P1001", "P1002", "P1008", "P1017", "P2024"];
+const dateWords = (d: Date) => new Intl.DateTimeFormat("en-CA", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(d);
 
 const sha256 = async (s: string | Uint8Array) => Buffer.from(await crypto.subtle.digest("SHA-256", new Uint8Array(typeof s === "string" ? new TextEncoder().encode(s) : s))).toString("hex");
 const canonical = (m: Mapping) => JSON.stringify({ columns: Object.fromEntries(Object.entries(m.columns).sort(([a], [b]) => (a < b ? -1 : 1))), declared: m.declared });
@@ -46,12 +66,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SourceName = z.string().trim().min(1, "This is required.").max(200, "At most 200 characters.").refine((v) => /[\p{L}\p{N}]/u.test(v) && !/[\p{Cc}\p{Cf}\u2028\u2029]/u.test(v), "Name the source in ordinary words (letters or digits, one line).");
 const DryRunBody = z.strictObject({ columns: Mapping.shape.columns, declared: z.boolean().default(false), saveMapping: z.boolean().default(true) });
 const RunBody = z.strictObject({ dryRunHash: z.string().regex(/^[0-9a-f]{64}$/, "This is not a dry run's code.") });
+const UndoBody = z.strictObject({ confirm: z.literal(true, { message: "Confirm that you want to undo this import." }) });
 const AttestBody = z.strictObject({ version: z.literal(ATTESTATION.version, { message: "The attestation's wording has changed: read it again." }), confirm: z.literal(true, { message: "Tick the box to confirm." }) });
 
 const fail = (status: number, code: string, detail: string, extra: Record<string, unknown> = {}): never => problem(status, status === 409 ? "Not now" : "Not imported", detail, { code, ...extra });
 /** PF-28: the query strings, each key named (an unknown one is refused 422, naming it). */
 export const UploadQuery = query("target", "source", "name");
-export const RowsQuery = query("outcome", "page");
+export const RowsQuery = query("outcome", "page", "phase");
 export const ListQuery = query("page");
 
 export class ImportService {
@@ -234,8 +255,19 @@ export class ImportService {
     const state = n.ERROR === 0 ? "COMPLETED" : n.CREATE + n.MERGE > 0 ? "PARTIAL" : "FAILED";
     await this.d.db.$transaction(async (tx) => {
       const moved = await tx.platImportBatch.updateMany({ where: { firmId, id: batchId, state: "RUNNING" }, data: { state, createdCount: n.CREATE, mergedCount: n.MERGE, skippedCount: n.SKIP, errorCount: n.ERROR, finishedAt: at, undoDeadline: state === "FAILED" ? null : new Date(at.getTime() + UNDO_DAYS * 86_400_000) } });
-      if (moved.count === 1) await this.d.audit.record(tx, { firmId, actor: ctx.actor, action: "platform.import.finished", entity: "plat_import_batch", entityKey: batchId, summary: `Import into ${t.label} finished: ${n.CREATE} created, ${n.MERGE} merged, ${n.SKIP} skipped, ${n.ERROR} with errors.`, detail: { batchId, target: t.key, ...n }, before: { state: "RUNNING" }, after: { state } });
+      if (moved.count !== 1) return;
+      await this.d.audit.record(tx, { firmId, actor: ctx.actor, action: "platform.import.finished", entity: "plat_import_batch", entityKey: batchId, summary: `Import into ${t.label} finished: ${n.CREATE} created, ${n.MERGE} merged, ${n.SKIP} skipped, ${n.ERROR} with errors.`, detail: { batchId, target: t.key, ...n }, before: { state: "RUNNING" }, after: { state } });
+      // AG-18-22: the importer is told it ended (completed, partly or failed); in the same transaction, so never twice.
+      await withFirm(firmId, () => this.d.notifications.notify(tx, { staffId: b.importerStaffId }, NOTIFICATION_KIND.IMPORT_FINISHED, { kind: "import", id: batchId }));
     });
+  }
+  /** What a row imports (the target's check of its mapped cells), or null when it no longer passes the check. */
+  private valuesOf(t: ImportTarget<Tx>, header: string[], cells: string[], m: Mapping): Record<string, string> | null {
+    if (cells.length !== header.length) return null;
+    const mapped: Record<string, string> = {};
+    header.forEach((h, k) => { const f = m.columns[h]; const v = cells[k].trim(); if (f && v !== "") mapped[f] = v; });
+    const c = t.check(mapped);
+    return "values" in c ? c.values : null;
   }
   /** A row's natural key, added to `seen`, or null (a row that fails its check or has no key). */
   private keyOf(t: ImportTarget<Tx>, header: string[], cells: string[], m: Mapping, seen: Set<string>): string | null {
@@ -252,9 +284,10 @@ export class ImportService {
   async view(s: StaffContext, id: string) {
     const b = await this.batch(this.d.db, s, id), t = this.d.targets.get(b.targetKey);
     const phase = ["DRAFT", "DRY_RUN_READY"].includes(b.state) ? "DRY_RUN" : "RUN";
-    const groups = await this.d.db.platImportRow.groupBy({ by: ["outcome"], where: { firmId: s.firmId, batchId: b.id, phase }, _count: { _all: true } });
-    const totals = { CREATE: 0, MERGE: 0, SKIP: 0, ERROR: 0 };
-    for (const g of groups) totals[g.outcome] = g._count._all;
+    const groups = await this.d.db.platImportRow.groupBy({ by: ["phase", "outcome"], where: { firmId: s.firmId, batchId: b.id, phase: { in: [phase, "UNDO"] } }, _count: { _all: true } });
+    const totals = { CREATE: 0, MERGE: 0, SKIP: 0, ERROR: 0 }, undone = { CREATE: 0, MERGE: 0, SKIP: 0, ERROR: 0 };
+    for (const g of groups) (g.phase === "UNDO" ? undone : totals)[g.outcome] = g._count._all;
+    const undoing = b.state === "UNDOING" || b.state === "UNDONE";
     const f = await this.d.files.get(s.firmId, b.fileKey);
     let header: string[] = [], sample: string[][] = [], rows = 0;
     if (f) try { const c = readCsv(f.bytes); header = c.header; sample = c.rows.slice(0, 3); rows = c.rows.length; } catch { /* stored files were read once; nothing to show */ }
@@ -263,22 +296,116 @@ export class ImportService {
       mapping: b.mapping, dryRunHash: b.dryRunHash, phase, totals, attestationNeeded: !!t?.personalData && !b.attestationId && phase === "DRY_RUN",
       counts: { created: b.createdCount, merged: b.mergedCount, skipped: b.skippedCount, errors: b.errorCount },
       importerStaffId: b.importerStaffId, createdAt: b.createdAt.toISOString(), finishedAt: b.finishedAt?.toISOString() ?? null, undoDeadline: b.undoDeadline?.toISOString() ?? null,
+      canUndo: (b.state === "COMPLETED" || b.state === "PARTIAL") && !!b.undoDeadline && b.undoDeadline > this.now(),
+      undo: undoing ? { removed: undone.CREATE, restored: undone.MERGE, kept: undone.SKIP, errors: undone.ERROR } : null,
     };
   }
   /** GET /imports/:id/rows: one page of the preview's or the run's rows, each reason in words (never a cell's value). */
   async rows(s: StaffContext, id: string, raw: unknown) {
     const bid = idParam(id, "import"), q = parseInput(RowsQuery, raw ?? {});
     const b = await this.batch(this.d.db, s, bid), t = this.d.targets.get(b.targetKey);
-    const phase = ["DRAFT", "DRY_RUN_READY"].includes(b.state) ? "DRY_RUN" : "RUN";
+    const phase = q.phase === "UNDO" && (b.state === "UNDOING" || b.state === "UNDONE") ? "UNDO" : ["DRAFT", "DRY_RUN_READY"].includes(b.state) ? "DRY_RUN" : "RUN";
     const outcome = q.outcome && ["CREATE", "MERGE", "SKIP", "ERROR"].includes(q.outcome) ? (q.outcome as "CREATE") : undefined;
     const page = Math.max(1, Math.min(10_000, Number.parseInt(q.page ?? "1", 10) || 1));
-    const where = { firmId: s.firmId, batchId: b.id, phase: phase as "RUN", ...(outcome ? { outcome } : {}) };
+    const where = { firmId: s.firmId, batchId: b.id, phase: phase as "RUN" | "UNDO" | "DRY_RUN", ...(outcome ? { outcome } : {}) };
     const [total, list] = await Promise.all([this.d.db.platImportRow.count({ where }), this.d.db.platImportRow.findMany({ where, orderBy: { rowNumber: "asc" }, skip: (page - 1) * PAGE, take: PAGE })]);
     return { phase, page, pageSize: PAGE, total, rows: list.map((r) => ({ row: r.rowNumber, outcome: r.outcome, reasons: (r.reasons as Reason[]).map((x) => ({ ...x, words: reasonWords(t, x) })), recordKind: r.recordKind, recordId: r.recordId })) };
   }
 
-
-
+  /** GET /imports/:id/report: the result report (AG-18-21): one line per row of the file — its outcome, whether it
+   *  differs from the preview (AG-18-17), the record it made or matched, its reasons in words, the undo's outcome once
+   *  undone — then the row's own cells. Every cell through safeCell (a leading =, +, -, @ is never a formula), UTF-8 with
+   *  a byte-order mark for spreadsheets, English (en-CA; the importer's locale is not known yet). One audit line. */
+  async report(s: StaffContext, id: string): Promise<{ filename: string; csv: string }> {
+    const b = await this.batch(this.d.db, s, idParam(id, "import")), t = this.d.targets.get(b.targetKey);
+    if (["DRAFT", "DRY_RUN_READY", "RUNNING"].includes(b.state)) fail(409, "NOT_FINISHED", "The result report is ready when the import has finished.");
+    const csv = await this.file(s, b);
+    const rows = await this.d.db.platImportRow.findMany({ where: { firmId: s.firmId, batchId: b.id }, orderBy: { rowNumber: "asc" } });
+    const of = (phase: string) => new Map(rows.filter((r) => r.phase === phase).map((r) => [r.rowNumber, r]));
+    const run = of("RUN"), dry = of("DRY_RUN"), undo = of("UNDO");
+    const words = (r: { reasons: unknown }) => (r.reasons as Reason[]).map((x) => reasonWords(t, x)).join("; ");
+    const lines = [["Row", "Outcome", "Different from the preview", "Record", "Reasons", "Undo", ...csv.header]];
+    for (let i = 0; i < csv.rows.length; i++) {
+      const n = i + 1, r = run.get(n), d = dry.get(n), u = undo.get(n);
+      lines.push([String(n), r ? OUTCOME_WORDS[r.outcome] : "Not written", r && d && d.outcome !== r.outcome ? `Yes (preview: ${OUTCOME_WORDS[d.outcome]})` : "",
+        r?.recordId ? `${r.recordKind}/${r.recordId}` : "", r ? words(r) : "", u ? `${UNDO_WORDS[u.outcome]}${u.outcome === "SKIP" || u.outcome === "ERROR" ? `: ${words(u)}` : ""}` : "", ...csv.rows[i]]);
+    }
+    await this.d.db.$transaction((tx) => this.d.audit.record(tx, { firmId: s.firmId, actor: actorWord(s.staffId), action: "platform.import.report_downloaded", entity: "plat_import_batch", entityKey: b.id, summary: `The result report of an import (${csv.rows.length} rows) was downloaded.`, detail: { batchId: b.id, rows: csv.rows.length }, before: null, after: null }));
+    return { filename: `import-${b.id.slice(0, 8)}-result.csv`, csv: `\ufeff${lines.map((l) => l.map(safeCell).join(",")).join("\r\n")}\r\n` };
+  }
+  /** POST /imports/:id/undo (agent/import:undo; AG-18-39): only a COMPLETED or PARTIAL batch, within its window, and not
+   *  while a later batch merged into one of its records (AG-18-41: undo that one first). Moves it to UNDOING and queues
+   *  the job; an UNDOING batch whose job stopped is queued again (it goes on from the first record not yet undone). */
+  async undo(s: StaffContext, id: string, raw: unknown) {
+    const bid = idParam(id, "import");
+    parseInput(UndoBody, raw ?? {});
+    const b = await this.batch(this.d.db, s, bid), t = this.target(b.targetKey);
+    if (b.state === "UNDONE") fail(409, "ALREADY_UNDONE", "This import has already been undone.");
+    if (b.state !== "UNDOING") {
+      if (b.state === "FAILED") fail(409, "NOTHING_TO_UNDO", "This import added nothing, so there is nothing to undo.");
+      if (b.state !== "COMPLETED" && b.state !== "PARTIAL") fail(409, "NOT_FINISHED", "Only a finished import can be undone.");
+      if (!b.undoDeadline || b.undoDeadline <= this.now()) fail(409, "UNDO_WINDOW_PASSED", `This import can no longer be undone: the ${UNDO_DAYS} days to undo it ended on ${b.undoDeadline ? dateWords(b.undoDeadline) : "its finish"}.`);
+      // A later batch: another batch's merge into one of these records, written after this batch's own rows (both times
+      // the database's), and not undone.
+      const own = await this.d.db.platImportRow.findMany({ where: { firmId: s.firmId, batchId: b.id, phase: "RUN", outcome: { in: ["CREATE", "MERGE"] } }, select: { recordId: true, writtenAt: true } });
+      const mine = own.map((r) => r.recordId!).filter(Boolean), last = own.reduce((m, r) => (r.writtenAt > m ? r.writtenAt : m), new Date(0));
+      const later = mine.length ? await this.d.db.platImportRow.findFirst({ where: { firmId: s.firmId, phase: "RUN", outcome: "MERGE", recordKind: t.recordKind, recordId: { in: mine }, batchId: { not: b.id }, writtenAt: { gt: last }, batch: { state: { not: "UNDONE" } } }, include: { batch: { select: { sourceName: true, createdAt: true } } } }) : null;
+      // An import into the same kind of record still running may yet merge into these records (break F4): wait for it.
+      const running = await this.d.db.platImportBatch.findFirst({ where: { firmId: s.firmId, targetKey: b.targetKey, state: "RUNNING", id: { not: b.id } }, select: { id: true } });
+      if (running) fail(409, "IMPORT_RUNNING", `Another import into ${t.label.toLowerCase()} is running: undo this one when it has finished.`, { runningImportId: running.id });
+      if (later) fail(409, "LATER_IMPORT", `A later import (from ${later.batch.sourceName.slice(0, 80)}, ${dateWords(later.batch.createdAt)}) added to records of this one: undo that import first.`, { laterImportId: later.batchId });
+      await this.d.db.$transaction(async (tx) => {
+        const n = await tx.platImportBatch.updateMany({ where: { firmId: s.firmId, id: b.id, state: { in: ["COMPLETED", "PARTIAL"] } }, data: { state: "UNDOING" } });
+        if (n.count !== 1) fail(409, "ALREADY_UNDONE", "This import is already being undone.");
+        await this.d.audit.record(tx, { firmId: s.firmId, actor: actorWord(s.staffId), action: "platform.import.undo_started", entity: "plat_import_batch", entityKey: b.id, summary: `Undo of an import into ${t.label} started.`, detail: { batchId: b.id, target: t.key }, before: { state: b.state }, after: { state: "UNDOING" } });
+      });
+    }
+    const done = await this.d.db.platImportRow.count({ where: { firmId: s.firmId, batchId: b.id, phase: "UNDO" } });
+    await this.d.jobs.enqueue(UNDO_JOB, { batchId: b.id, staffId: s.staffId }, { firmId: s.firmId, key: `import:${b.id}:undo:${done}:${Math.floor(this.now().getTime() / 60_000)}` });
+    return this.view(s, b.id);
+  }
+  /** The undo job: each record the run created or merged and not yet undone, in its own transaction (its record locked):
+   *  kept with the target's reason if worked on since the batch finished (AG-18-41), else removed (created) or put back
+   *  to its before-image (merged; AG-18-40). A record that cannot be undone is an UNDO ERROR and the job goes on; only a
+   *  passing database fault stops it, to be queued again. Then UNDONE, one audit line, the person who undid it told. */
+  async undoWork(firmId: string, batchId: string, staffId: string): Promise<void> {
+    const b = await this.d.db.platImportBatch.findFirst({ where: { firmId, id: batchId } });
+    if (!b || b.state !== "UNDOING") return;
+    const t = this.target(b.targetKey), actor = actorWord(staffId);
+    const ctx: ImportContext = { firmId, actor, batchId, sourceName: b.sourceName, declared: false };
+    const done = new Set((await this.d.db.platImportRow.findMany({ where: { firmId, batchId, phase: "UNDO" }, select: { rowNumber: true } })).map((r) => r.rowNumber));
+    // What each row imported, read again from the stored file (review I1: the target compares the record with it and a
+    // restore empties only the fields the merge filled, whatever happened to the record's other fields meanwhile).
+    const csv = await this.file({ firmId } as StaffContext, b), mapping = Mapping.parse(b.mapping);
+    const todo = await this.d.db.platImportRow.findMany({ where: { firmId, batchId, phase: "RUN", outcome: { in: ["CREATE", "MERGE"] } }, orderBy: { rowNumber: "asc" } });
+    for (const r of todo) {
+      if (done.has(r.rowNumber) || !r.recordId || !r.recordKind) continue;
+      const row = { firmId, batchId, phase: "UNDO" as const, rowNumber: r.rowNumber, recordKind: r.recordKind, recordId: r.recordId };
+      try {
+        await this.d.db.$transaction(async (tx) => {
+          await tx.$executeRaw`select pg_advisory_xact_lock(hashtextextended(${`import-undo:${firmId}:${r.recordKind}:${r.recordId}`}, 0))`;
+          const values = this.valuesOf(t, csv.header, csv.rows[r.rowNumber - 1] ?? [], mapping), before = r.outcome === "MERGE" ? (r.beforeImage ?? {}) as Record<string, string | null> : null;
+          // Since the row's own write (break F2: work done while the batch still ran is work since; both times the database's).
+          const why = values === null ? "undo_failed" : await t.workedOnSince(tx, firmId, r.recordId!, { since: r.writtenAt, batchId, created: r.outcome === "CREATE", values, before });
+          if (why !== null) { await tx.platImportRow.create({ data: { ...row, outcome: why === "undo_failed" ? "ERROR" : "SKIP", reasons: [Reason.parse({ field: "record", rule: why })] } }); return; }
+          if (r.outcome === "CREATE") await t.remove(tx, ctx, r.recordId!);
+          else await t.restore(tx, ctx, r.recordId!, before!, values!);
+          await tx.platImportRow.create({ data: { ...row, outcome: r.outcome } });
+        });
+      } catch (e) {
+        if (e instanceof ImportTargetUnavailable || TRANSIENT.includes(String((e as { code?: string }).code))) throw e;
+        if ((await this.d.db.platImportBatch.findFirst({ where: { firmId, id: batchId }, select: { state: true } }))?.state !== "UNDOING") return;   // another job finished it
+        await this.d.db.platImportRow.create({ data: { ...row, outcome: "ERROR", reasons: [{ field: "record", rule: "undo_failed" }] } }).catch((e2: unknown) => { if ((e2 as { code?: string }).code !== "P2002") throw e2; });   // another job wrote it first
+      }
+    }
+    const n = tally((await this.d.db.platImportRow.findMany({ where: { firmId, batchId, phase: "UNDO" }, select: { outcome: true } })).map((r) => r.outcome));
+    await this.d.db.$transaction(async (tx) => {
+      const moved = await tx.platImportBatch.updateMany({ where: { firmId, id: batchId, state: "UNDOING" }, data: { state: "UNDONE" } });
+      if (moved.count !== 1) return;
+      await this.d.audit.record(tx, { firmId, actor, action: "platform.import.undone", entity: "plat_import_batch", entityKey: batchId, summary: `Import into ${t.label} undone: ${n.CREATE} removed, ${n.MERGE} put back, ${n.SKIP} kept (worked on since), ${n.ERROR} not undone.`, detail: { batchId, target: t.key, removed: n.CREATE, restored: n.MERGE, kept: n.SKIP, errors: n.ERROR }, before: { state: "UNDOING" }, after: { state: "UNDONE" } });
+      await withFirm(firmId, () => this.d.notifications.notify(tx, { staffId }, NOTIFICATION_KIND.IMPORT_FINISHED, { kind: "import", id: batchId }));
+    });
+  }
 
   /** GET /imports: the firm's batches, newest first (AG-18-56). */
   async list(s: StaffContext, raw: unknown) {

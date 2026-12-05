@@ -1,0 +1,62 @@
+NOTICE:  database "xr_studio_pff3g_6090" does not exist, skipping
+PASS  PF-F3 G1 pass: a SCANNING upload is refused with 409 "Still being checked" in words
+PASS  PF-F3 G1 pass: a SCAN_PENDING upload (the scanner errored) is refused with 409 too: never served by default
+PASS  PF-F3 G1 fail: once CLEAN the same upload is served, its bytes unchanged
+PASS  PF-F3 G2 pass: a QUARANTINED upload is refused with 410 "Removed: unsafe file" in words, no bytes
+PASS  PF-F3 G2 fail: the quarantined bytes are still kept in the store (for the record), only never served
+PASS  PF-F3 G3 pass: a file the platform wrote (no plat_file row) is served as before
+PASS  PF-F3 G3 fail: an absent key with no row reads as absent (null), not a refusal
+PASS  PF-F3 G4 pass: firm B reading firm A's SCANNING upload gets null (absent), not 409: B never learns it exists
+PASS  PF-F3 G4 fail: firm A itself is refused (409) for the same key
+PASS  PF-F3 G4 pass: scanState of another firm's key is null (PF-12's wall)
+PASS  PF-F3 G5 pass: when the scan state cannot be read, get throws and the store is never read
+PASS  PF-F3 G5 fail: a malformed firm id is refused before any read (no state, no bytes)
+PASS  PF-F3 G6 pass: getForScan reads a file still being checked (the scanner reads it to scan it)
+PASS  PF-F3 G6 fail: a plain get of the same file is refused
+PASS  PF-F3 G7 pass: an S3 link to an upload still being checked answers 409 in words, with no URL
+PASS  PF-F3 G7 pass: an S3 link to a quarantined upload answers 410 in words, with no URL
+PASS  PF-F3 G7 pass: an S3 link to a CLEAN upload opens (a URL)
+PASS  PF-F3 G7 fail: the same link without the gate would have opened (200): the gate is what refuses it
+PASS  PF-F3 G8 pass: the app's LocalFiles provider hands out the store behind the gate
+PASS  PF-F3 G8 pass: the retainers' provider (EntitledFiles, plan limits) is behind the gate too
+PASS  PF-F3 G8 pass: gatedFiles never wraps twice
+PASS  PF-F3 G8 pass: every feature that builds a service with boundFiles() hands it over through gatedFiles()
+PASS  PF-F3 G8 fail: the scan finds a feature written as before (files: boundFiles(), with no gate)
+PASS  PF-F3 G8 pass: the messages' providers each take the gated store
+PASS  PF-F3 G9 fail: before its scan the upload is refused (409)
+{"time":"2026-12-03T01:40:13.275Z","level":"warn","event":"file_quarantined","firmId":"d243d2b3-d5ae-4542-90c5-fcd119460728"}
+PASS  PF-F3 G9 pass: the stand-in scans through the gate (getForScan): the file becomes CLEAN, not an error
+PASS  PF-F3 G9 pass: once CLEAN the upload is served through the gate
+PASS  PF-F3 G9 pass: the EICAR upload ends QUARANTINED and is refused with 410
+{"time":"2026-12-03T01:40:13.281Z","level":"warn","event":"scan_pending","firmId":"d243d2b3-d5ae-4542-90c5-fcd119460728","attempt":4,"reason":"read_failed","retry":false}
+PASS  PF-F3 G9 fail: a scanner reading through the gated get could never scan (the gate refuses it): SCAN_PENDING, never CLEAN
+PASS  PF-F3 G9 pass: the stand-in says what it is (not a virus scanner)
+PASS  PF-F3 G9 pass: the stand-in scan job is bound on the local store
+PASS  PF-F3 G9 fail: on S3 nothing is bound (the stand-in never runs on a deployment)
+PASS  PF-F3 G11 pass: an upload's bytes with no row yet (the door failed, or the finish is still running) are refused with 409, not served
+PASS  PF-F3 G11 pass: its scan state reads SCANNING, so an S3 link opens no URL for it either
+PASS  PF-F3 G11 pass: another firm still reads that key as absent (null), and an absent upload key reads as absent
+PASS  PF-F3 G11 fail: a file the platform wrote, outside every upload door's folder, is still served with no row
+PASS  PF-F3 G11 pass: a door's folder is known from its registration, before any upload works out a key
+PASS  PF-F3 G12 pass: an attachment still being checked is refused before the message is queued
+PASS  PF-F3 G12 pass: a quarantined attachment is refused
+PASS  PF-F3 G12 pass: an upload's bytes with no row yet are refused as an attachment too
+PASS  PF-F3 G12 fail: a CLEAN upload and a file the platform wrote are accepted as attachments
+PASS  PF-F3 G12 fail: through the store without the gate, the quarantined attachment would pass (the gate is what refuses it)
+PASS  PF-F3 G13 pass: nothing outside files/scan/ calls getForScan
+PASS  PF-F3 G13 fail: the scan finds a caller written outside (the pattern matches a call)
+PASS  PF-0c DW2 FilesPort ScanGatedFiles: a stored file reads back with its bytes, type and sha256 (lower-case hex), and exists
+PASS  PF-0c DW2 FilesPort ScanGatedFiles: another firm's key reads as absent (get null, exists false)
+PASS  PF-0c DW2 FilesPort ScanGatedFiles: a key is write-once: the same bytes and type again are a retry, other bytes or another type are refused (FileKeyTaken)
+PASS  PF-0c DW2 FilesPort ScanGatedFiles: the same key in another firm is that firm's own file
+PASS  PF-0c DW2 FilesPort ScanGatedFiles: changing the bytes after put, or the bytes get returned, never changes the stored file
+PASS  PF-0c DW2 FilesPort ScanGatedFiles: a key with a `..` segment, upper case or a leading slash, or a firm id that is not a uuid, is refused
+PASS  PF-0c DW2 FilesPort ScanGatedFiles: PF-Fd DW1: a stored file is deleted (deleted true), then get is null and exists false; deleting it again answers deleted false
+PASS  PF-0c DW2 FilesPort ScanGatedFiles: PF-Fd DW2: another firm deleting the firm's key answers deleted false and the file still reads back unchanged
+PASS  PF-0c DW2 FilesPort ScanGatedFiles: PF-Fd DW3: a deleted key is retired: put of it is refused (FileKeyTaken) with other bytes and with the very same bytes and type; another key still saves
+PASS  PF-0c DW2 FilesPort ScanGatedFiles: PF-Fd DW4: delete refuses a key with a `..` segment, upper case or a leading slash, and a firm id that is not a uuid
+PASS  PF-0c DW2 FilesPort ScanGatedFiles: PF-15 usedBytes: the firm's live bytes; a retry adds nothing, a deleted (retired) key and another firm's files never count
+PASS  PF-0c DW2 FilesPort ScanGatedFiles: passes its contract (11 of 11 cases)
+PASS  PF-F3 G10 pass: FilesPort's contract holds for ScanGatedFiles
+
+PF-F3 part 2a: 57 passed, 0 failed

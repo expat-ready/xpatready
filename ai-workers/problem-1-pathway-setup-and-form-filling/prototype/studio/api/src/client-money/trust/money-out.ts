@@ -72,6 +72,32 @@ async function held(tx: Tx, firmId: string, p: PartyRef, currency: string, caseI
   return { available: Math.max(0, Math.min(Number(r.on_case), Number(r.whole))), uncleared: Number(r.uncleared) };
 }
 
+/** FO-7s3b part 1b: what Pay from trust could take now, read the way applyTrust reads it with no pick: the invoice's own
+ *  party's money on the invoice's case (no case: before a case), in the invoice's currency, never more than the party's
+ *  whole balance (AG-6-68 r1, r2). For the invoice detail read only (no lock): the withdrawal reads it again under the lock
+ *  and refuses with "Only CAD X is available." when it changed (r7). */
+export async function trustAvailable(tx: Tx, firmId: string, inv: { personId: string | null; companyId: string | null; currency: string; caseId: string | null }): Promise<number> {
+  if (!inv.personId && !inv.companyId) return 0;
+  return (await held(tx, firmId, { personId: inv.personId, companyId: inv.companyId }, inv.currency, inv.caseId)).available;
+}
+
+/** FO-7s3b part 3 (AG-6-68 r4; P-603): the other payers whose money could pay this invoice as a deliberate pick: on the
+ *  invoice's own case (never before a case: the database refuses a pick that is not on one and the same case), in the
+ *  invoice's currency only, each at the lower of what it holds on that case and its whole balance (as `held`). Not the
+ *  Bill-to itself. For the invoice detail read only (no lock): applyTrust reads it again under both locks (r7). */
+export async function trustOthers(tx: Tx, firmId: string, inv: { personId: string | null; companyId: string | null; currency: string; caseId: string | null }) {
+  if (!inv.caseId || (!inv.personId && !inv.companyId)) return [];
+  const own = (inv.personId ?? inv.companyId)!;
+  const rows = await tx.$queryRaw<{ person_id: string | null; company_id: string | null; on_case: string; whole: string }[]>`
+    select e.person_id::text, e.company_id::text, sum(e.amount_minor)::text as on_case,
+      coalesce((select w.balance_after_minor from money_trust_entry w where w.firm_id = ${firmId}::uuid and coalesce(w.person_id, w.company_id) = coalesce(e.person_id, e.company_id)
+        and w.currency = ${inv.currency}::"MoneyCurrency" order by w.seq desc limit 1), 0)::text as whole
+    from money_trust_entry e where e.firm_id = ${firmId}::uuid and e.case_id = ${inv.caseId}::uuid and e.currency = ${inv.currency}::"MoneyCurrency"
+      and coalesce(e.person_id, e.company_id) <> ${own}::uuid
+    group by e.person_id, e.company_id order by e.person_id nulls last, e.company_id`;
+  return rows.map((r) => ({ personId: r.person_id, companyId: r.company_id, availableMinor: Math.max(0, Math.min(Number(r.on_case), Number(r.whole))) })).filter((r) => r.availableMinor > 0);
+}
+
 export type ApplyArgs = { firmId: string; by: string; today: string; invoiceId: string; amountMinor: number; unclearedAcknowledged?: boolean; duplicateOf?: string; atIssue?: boolean;
   pick?: { caseId?: string | null; personId?: string; companyId?: string; reason: string }; payer?: PartyRef; seen?: SeenParties };
 export type Applied = { entryId: string; invoiceId: string; amountMinor: number; currency: string; after: Facts };

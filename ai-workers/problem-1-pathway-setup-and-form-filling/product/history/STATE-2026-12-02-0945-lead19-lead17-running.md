@@ -1,0 +1,7 @@
+## Lead 17 running (ended 09:25 IST, gap takeover) (from 07:58 IST 2 Dec)
+* Check 41d3966d `17,47 * * * *`. Standbys: Lead 19 local_527a752e (takeover standby) and Lead 18 local_1fa67fc1 (notify only; started 08:16 on the founder's typed "go: start 2 standbys" after the 08:02 refusal).
+* A562 ladder: `design/ladder-a562-2026-12-02.md` (desk reads at :07). Gate assumption: #4581 labelled + allow line by 09:00 IST.
+* Lanes started 08:09-08:14 in claude.ai on the founder's "go": R1.105 session_01MXNda7JFpEnawUdXaeDNET · R1.5 session_01MXNda6AYSdwRGVtVC2B9sy · R1.15 session_01MXNda9465GKe3JAStsay3g · R1.97 session_01MXNda63MLgg2j5GgVxaqAr · R1.66 session_01MXNda9FZtVtz7vhaw7A9U6 · R1.3 session_01MXNda4gYRi6RJVz2qQ5qmW; CloudFront row (A565) sent to R1.1 lane session_01MXNda6RiziKTpc7k4mqDPk.
+* Founder 08:2x "go: start 2 standbys, the auto-labeller lane, and the lanes for ladder rows 14-19, 22 and 23": R1.54 opened (P-889) and lane session_01MXNda4k9E4WkjDqDGiKLra; auto-labeller A567 lane session_01MXNda8Bt7JXC9tAK2fokPV (first try session_01MXNda8oB8wFstoEpgHypjP stopped: brief had a /next line). R1.15 lane stopped 08:20 (no AWS credential in cloud, unshaped). All runtime lanes told never to push to claude/runtime-qa814-seed (#4580). lab-cap.py fails closed in the Lead's sandbox (gh TLS x509 -26276); WIP counted by hand: 29 open product PRs, most old drafts with no live lane, well under 24 live.
+* Owed: R1.98 qa lane cse_01MXNda6uY5KyjFYTG7E2zuh waits on Lead Q1/Q2; queue in A561 order once the gate works.
+

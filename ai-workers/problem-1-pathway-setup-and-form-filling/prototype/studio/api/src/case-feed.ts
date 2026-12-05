@@ -39,6 +39,7 @@ export const CONFIG_ENTITIES: ReadonlySet<string> = new Set([
   "placement step" /* placing a form's parts into sections, form-part-placements.ts (#936) */,
   "worked-out value" /* B102 (A6): a fact worked out from library dates instead of asked, worked-out.ts */,
   "pathway", "program", "category", "sub-category" /* structure levels, structure.ts and studio.ts */,
+  "score grid" /* AS-1g: an imported score grid proposed, approved or withdrawn, library-score-grids.ts (platform-wide data) */,
 ]);
 /** The audit entities written by the platform (PF-3 onwards: a firm's settings, later its staff and plan). A platform line
  *  names a firm, never a case, so no firm's case feed reads it (firmMayRead: not a case line, not a configuration line;

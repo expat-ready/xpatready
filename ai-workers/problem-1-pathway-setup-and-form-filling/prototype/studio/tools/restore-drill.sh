@@ -13,29 +13,33 @@
 #        diff --from-config-datasource --to-schema prisma/schema --exit-code` (Prisma 7's spelling of --from-url /
 #        --to-schema-datamodel) gives the restored copy the source's very difference, and the two schemas read from the
 #        catalogue are the same (no drift from the restore; main's own small difference from prisma/schema is named in words); for the tables below the same row count and the same SHA-256 of the sorted
-#        primary keys; the app starts against the restored database and tools/skeleton-smoke.sh passes; the audit chain
-#        (AUD-1c's verifier, a SKIP in words until it is on main).
+#        primary keys; the app starts against the restored database and tools/skeleton-smoke.sh passes; the audit chain:
+#        AUD-1c's verifier (tools/audit-chain-verify.ts, in the image) checks every chain of the restored copy whole,
+#        PASS when every firm's, the platform's and each demo chain verify, FAIL naming the firm or chain and the seq.
 #     5. prints the measured restore time (dump start to the last check) and writes the evidence file (default
 #        var/restore-drill/restore-drill-evidence.json): time, main's sha, each check's result, the table counts.
 #        No row data and no personal data, in the file or in this log: only names of tables, counts and yes/no.
 #   Fail cases (tests/check_pf8r_restore.ts): --corrupt <table> deletes that table's rows in the RESTORED copy after the
 #   restore (simulated corruption); --extra-migration checks the restored database against a copy of prisma/migrations
 #   holding one migration that was never applied to it; --drop-index <index> and --drop-policy <table>.<policy> drop
-#   them in the RESTORED copy after the restore (a lost index or firm wall), which the drift check must catch.
+#   them in the RESTORED copy after the restore (a lost index or firm wall), which the drift check must catch;
+#   --tamper-audit changes one sealed audit line's summary in the RESTORED copy (as the owner, triggers off), which the
+#   audit chain check must catch, naming that firm (or chain) and seq.
 # Needs docker (compose v2) and the image studio-skeleton:test (`docker compose -f deploy/compose.test.yml build`).
 # bash 3.2 compatible (the Mac). Never calls a model; live AI off; US$0. Exit 0 only when every check passed.
 set -uo pipefail
 STUDIO="$(cd "$(dirname "$0")/.." && pwd)"
 COMPOSE="$STUDIO/deploy/compose.test.yml"
 IMAGE="studio-skeleton:test"
-EVIDENCE="$STUDIO/var/restore-drill/restore-drill-evidence.json"; CORRUPT=""; EXTRA=0; DROP_INDEX=""; DROP_POLICY=""
+EVIDENCE="$STUDIO/var/restore-drill/restore-drill-evidence.json"; CORRUPT=""; EXTRA=0; DROP_INDEX=""; DROP_POLICY=""; TAMPER=0
 while [ $# -gt 0 ]; do case "$1" in
   --evidence) EVIDENCE="${2:?--evidence wants a file}"; shift 2;;
   --corrupt) CORRUPT="${2:?--corrupt wants a table}"; shift 2;;
   --extra-migration) EXTRA=1; shift;;
   --drop-index) DROP_INDEX="${2:?--drop-index wants an index}"; shift 2;;
   --drop-policy) DROP_POLICY="${2:?--drop-policy wants <table>.<policy>}"; shift 2;;
-  *) echo "restore-drill.sh: unknown argument $1 (--evidence <file>, --corrupt <table>, --extra-migration)" >&2; exit 2;;
+  --tamper-audit) TAMPER=1; shift;;
+  *) echo "restore-drill.sh: unknown argument $1 (--evidence <file>, --corrupt <table>, --extra-migration, --drop-index <index>, --drop-policy <table>.<policy>, --tamper-audit)" >&2; exit 2;;
 esac; done
 case "$CORRUPT" in ""|[a-z]*) ;; *) echo "--corrupt wants a table name" >&2; exit 2;; esac
 for v in "$CORRUPT" "$DROP_INDEX" "${DROP_POLICY//./}"; do printf '%s' "$v" | grep -q '[^a-z0-9_]' && { echo "a table, index or policy name is a-z, 0-9, _ (a policy: <table>.<policy>)" >&2; exit 2; }; done
@@ -140,6 +144,13 @@ if [ -n "$DROP_INDEX" ]; then q "$DST" "drop index public.$DROP_INDEX" >/dev/nul
   echo "NOTE  drop: index $DROP_INDEX dropped in the restored copy after the restore (a lost index)"; fi
 if [ -n "$DROP_POLICY" ]; then q "$DST" "drop policy ${DROP_POLICY#*.} on public.${DROP_POLICY%%.*}" >/dev/null || abort "drop" "could not drop policy $DROP_POLICY"
   echo "NOTE  drop: policy ${DROP_POLICY#*.} on ${DROP_POLICY%%.*} dropped in the restored copy after the restore (a lost firm wall)"; fi
+if [ "$TAMPER" = 1 ]; then
+  # One sealed line, a firm's chain first (else 'platform', else any), its summary changed as the owner with the triggers
+  # off: what an edit of the record past the app looks like. The source and the dump are untouched.
+  at=$(q "$DST" "select chain_key || ' ' || seq from audit_event where seq is not null order by (chain_key ~ '^[0-9a-f]{8}-') desc, (chain_key = 'platform') desc, chain_key, seq limit 1") || abort "tamper" "could not read the audit chain"
+  [ -n "$at" ] || abort "tamper" "the restored copy has no sealed audit line to change"
+  q "$DST" "set session_replication_role = replica; update audit_event set summary = summary || ' (changed)' where chain_key = '${at% *}' and seq = ${at#* }" >/dev/null || abort "tamper" "could not change the audit line"
+  echo "NOTE  tamper: one audit line's summary changed in the restored copy after the restore (chain ${at% *}, seq ${at#* })"; fi
 
 # 4a. migrations: nothing pending or failed, then no drift.
 MIG=()
@@ -211,10 +222,12 @@ if SKELETON_PORT="$DST_PORT" dc "$DST" up -d --no-build --no-deps --wait --wait-
   else fail "app and smoke" "skeleton-smoke.sh failed against the restored copy: $(grep '^FAIL' "$TMP/smoke.out" | head -3 | paste -sd ';' -)"; fi
 else fail "app and smoke" "the app did not start against the restored database: $(dc "$DST" logs --tail 5 app 2>/dev/null | tr '\n' ' ' | head -c 300)"; fi
 
-# 4d. the audit chain, end to end (AUD-1c). AUD-1c's builder turns this into the real check (one step, named in its PR).
-if [ -f "$STUDIO/api/src/platform/audit/chain/verify.ts" ]; then
-  fail "audit chain" "AUD-1c's verifier is on main but this drill does not run it yet: AUD-1c's row wires it here"
-else skip "audit chain" "AUD-1c's chain verifier is not on main (api/src/platform/audit/chain/verify.ts); the step runs once it is"; fi
+# 4d. the audit chain, end to end (AUD-1c, R1.97): AUD-1c's verifier, run in the image against the restored copy, checks
+# every chain whole (the hashes recomputed in SQL by the trigger's own canonical form) and that no line is outside one.
+prisma "$DST" "$IMAGE" ./node_modules/.bin/tsx --tsconfig api/tsconfig.json tools/audit-chain-verify.ts > "$TMP/chain.out" 2>&1; cx=$?
+said=$(grep -E '^(PASS|FAIL) ' "$TMP/chain.out" | tail -1 | cut -c6- | cut -c1-400)
+if [ "$cx" = 0 ] && grep -q '^PASS ' "$TMP/chain.out"; then pass "audit chain" "AUD-1c's verifier on the restored copy: $said"
+else fail "audit chain" "AUD-1c's verifier on the restored copy (exit $cx): ${said:-$(tail -2 "$TMP/chain.out" | tr '\n' ' ' | cut -c1-300)}"; fi
 
 # 5. the time and the evidence.
 SECS=$(( $(date +%s) - T0 ))

@@ -113,7 +113,9 @@ check() { local max=$1 kb=$2; shift 2; for f in "$@"; do [ -f "$f" ] || continue
     # that says "owed" claims nothing yet. KNOWN_STALE: the cells stale when this check landed; the tech lead fixes them
     # in RULES.md (the proposed patch is on the E7 PR), then deletes the ID here: P-690 (plan-watch.py, never built);
     # IDX-23 on the Lead's branch (resource-claim-guard.sh arrives with #2590). Test: check-rule-register.sh.
-    KNOWN_STALE=" P-690 IDX-23 "
+    # The switch (founder, 3 Dec 2026): the enforcers of IDX-17, LR-138, P-385, P-440, P-591, P-610, P-611a, P-637, P-685,
+    # P-686 and P-734 went with the custom gate (tag history/lab-2026-12); their cells are fixed when RULES.md is rewritten.
+    KNOWN_STALE=" P-690 IDX-23 IDX-17 LR-138 P-385 P-440 P-591 P-610 P-611a P-637 P-685 P-686 P-734 "
     git -C "$ROOT" ls-files -z --cached --others --exclude-standard 2>/dev/null | python3 -I -c '
 import re, sys
 files = [f for f in sys.stdin.buffer.read().decode("utf-8", "replace").split("\0") if f]
@@ -203,6 +205,8 @@ PY
       # Retired files (P-188, P-189) live in git history; old decision rows and records may still name them.
       case "$ref" in WORKFLOW.md|LANES.md|CHARTER.md|LEAD.md|RETRO.md|WAVE-1.md|SCREENS.md|REQUESTS.md|PLAN.md|WAY-OF-WORKING-draft.md|TEAM.md) continue;; esac
       case "$ref" in */NN*|*NN-*|*"<"*|concept.md|challenge.md|build-notes.md|review.md|break-report.md|lead-check.md|plan.md|journey-test.md|concept-draft.md) continue;; esac
+      # A575: the desk skill is the founder's text word for word; these two names are files on the Mac beside the desk.
+      case "${f#$ROOT/}:$ref" in .claude/skills/desk/SKILL.md:account-switch-2026-12-02.md|.claude/skills/desk/SKILL.md:founder-desk-inbox.md) continue;; esac
       [ -f "$PH/$ref" ] || [ -f "$ROOT/$ref" ] || [ -f "$(dirname "$f")/$ref" ] || [ -f "$PH/domain/$ref" ] || [ -f "$PH/../$ref" ] && continue
       # A moved record (PS-1b) is looked up where the records are; with none here (CI, builders) it is taken as moved.
       m=${ref#product/}

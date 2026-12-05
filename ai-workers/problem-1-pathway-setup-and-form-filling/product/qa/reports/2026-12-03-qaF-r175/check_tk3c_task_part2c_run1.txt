@@ -1,0 +1,30 @@
+NOTICE:  database "xr_studio_tk3c_4587" does not exist, skipping
+{"time":"2026-12-03T09:19:30.044Z","level":"info","event":"platform_bypass","use":"direct-process","method":"none"}
+PASS  C1 pass (N4): a zone in any letter case is the listed one, kept as IANA spells it ("utc" → UTC, "asia/kolkata" → Asia/Kolkata, 17:30 = 12:00Z)
+PASS  C1 fail (break m1): a retired zone (US/Pacific-New) is 422 on the field
+PASS  C1 fail (N2): a firm zone PostgreSQL does not list (US/Pacific-New), for a person in no office, is 422 naming the due date, never a 500
+PASS  C1 pass (N2, review r2's ask): with Asia/Kolkata as the firm zone, a due date with no zone is kept in Asia/Kolkata
+PASS  C2 pass (merge chain to 64): after 10 merges the lead's owner still reads the task, named after the survivor (was 5 steps)
+PASS  C2 fail (merge chain): past 64 merges the survivor is not reached, so its assignee reads it as Restricted
+PASS  C2 fail (merged-away person): a new task on a person merged into another is 422 naming the record; C2 pass: on the survivor it is made (201)
+PASS  C2 pass (blank padding): Hangul filler, blank braille and no-break padding is trimmed by the service (201, stored "Call the client" and "Calls")
+PASS  C2 fail (the table's padding rule): a padded title or category is refused by the table (23514)
+PASS  C2 fail (the service's word rule): a title or category of only emoji or punctuation is 422 on the field
+PASS  C2 pass (the table, any locale): Cyrillic, Devanagari, an Arabic-Indic digit and CJK titles are kept
+PASS  C2 fail (part 2c review r1 I1): a title with no letter or digit once symbols are taken out (circled one, an iteration mark alone) is 422 on the field from the service, never a 500; the table keeps no word check, so a part-1 row like it stays changeable
+PASS  C2 pass and fail (whole characters): a family emoji that fits is kept whole; one that would pass 150 is dropped whole (no part of its sequence, no ZWJ left), with "…"
+PASS  C2 pass and fail (savepoint): a host whose query fails inside a transaction sees nothing (its tasks Restricted), the firm host still answers, and the transaction goes on (no 500)
+PASS  C6 pass (option 1): a part-1 row with padding is completed (200, title and category trimmed), assigned (200) and edited (200); a bulk batch holding one passes (200)
+PASS  C6 fail: a refused change heals nothing (a stale edit 409, Take it on a task someone has 409: both rows keep their padding, version 1); a new padded row is still refused by the table (23514)
+PASS  C3 pass: the same key and body again answers the first task (201 then 200, the same id, one row)
+PASS  C3 fail: the same key with another body, or from another person, is 422 IDEMPOTENCY_KEY_REUSED; a key with a space is 400; nothing made
+PASS  C3 pass (optional key): without a key, two creates make two tasks
+PASS  C3 pass (break m1): the same key and body after the record was merged away answers the first task (200, same id), not 422
+PASS  C4 pass (P-806 (1)): the case officer's My Tasks ends with the case's after-filing item: read-only, No due date, "Open the filing" to the case page
+PASS  C4 pass (an officer with view.all): the Owner, officer of a third case, sees that case's item
+PASS  C4 fail: another case's item, a closed case's item (break m4), another officer's list, the Owner's (who sees every case and is on this one's team as representative, not officer), and a window filter that leaves No due date out show none of them
+PASS  C4 fail (P-806 (1)): completing the item through the task routes is 409 "Complete on the filing page.", and it stays open; another case's item is 404
+PASS  C5 pass: a task given to someone else, on create and on Assign, tells them once (TASK_ASSIGNED, item the task)
+PASS  C5 pass (labeller): the assignee's notification list names the task by its title
+PASS  C5 fail: a task I give myself tells no one
+27 passed, 0 failed

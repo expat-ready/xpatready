@@ -1,0 +1,25 @@
+PASS  J-60 setup: the Sample firms, their payment settings, firm A's Owner, a read-only colleague and firm B's Owner signed in, a retainer template in each firm
+PASS  J-60 setup: firm A's Owner answers the trust question Yes (PUT …/trust/answer, #3033); firm B's stays Unanswered
+PASS  J-60 W1 setup: Ada's retainer (first row Deposit on signing CAD 1,000.00) is sent, version 1
+PASS  J-60 W1 setup (screen, R1.55): the Owner records Ada's retainer as signed on paper on its page; the page reads Signed on paper
+PASS  J-60 W1 pass (part a1 (#3681), R3-R6, B5): exactly one trust deposit request for Ada's signed version: CAD 1,000.00 with CAD 130.00 estimated tax apart (Ontario 13 %, Sample), on Ada, PREPARED (prepared, not sent, not cancelled), no DR- number
+PASS  J-60 W1b pass (part a1 (#3681), B6): the request read says Prepared, with its estimated tax, no number, and the signed version (version 1 of Ada's retainer)
+PASS  J-60 W1c pass (part a1 (#3681), R1, R15): no invoice is written by the signature (a deposit is money to hold, not an earned fee)
+PASS  J-60 W2 pass (part a1 (#3681), B4; the replay itself is check_r160 case 2): a second paper signature is refused (409) and Ada still has exactly one request, with one request_prepared audit line (trust_money.request_prepared on #3681)
+PASS  J-60 W3 pass (part a1 (#3681), R6, G1): one Needs you notification (deposit-request-prepared, group NEEDS_YOU) for the file owner, Ada's representative
+PASS  J-60 W3b pass (screen; needs the Needs you label for item kind trust-request, named as a gap on #3681, no BACKLOG row yet): the Owner's bell lists the prepared deposit request for Adamx7nrnepf199 Sample, and opening it shows the request
+FAIL  J-60 W4 pass (screen; needs FO-7s3a part 2, the trust request list, which no R1.60 part lists: a BACKLOG row from the Lead): Ada's Money page shows the deposit request, Prepared, CAD 1,130.00 with the estimated tax, and offers Send, Edit amount and Don't send
+PASS  J-60 W5 fail (part a2 (#4480), R7, B7): with the trust details empty, Send is refused with "Add your trust payment details" and the request stays PREPARED with no number (route: POST …/trust/requests/:id/send)
+PASS  J-60 W6 fail (part a2 (#4480), R9): a colleague without agent/payment:record is refused Send, Edit amount and Don't send (403 each) and the request stays PREPARED; firm B reads firm A's request as not found (404)
+PASS  J-60 W7 pass (part a2 (#4480), R10): Edit amount while PREPARED stores CAD 1,200.00 + CAD 156.00 with one before-and-after audit line (route: PATCH …/trust/requests/:id)
+PASS  J-60 W8 pass (part a2 (#4480), B5, B9): with the details filled, Send takes a DR- number; Ada's email holds the number, CAD 1,356.00 with the estimated tax and the trust details, and offers no card
+PASS  J-60 W8b fail (part a2 (#4480), R10): once sent, Edit amount is refused (409) and the figures stay
+PASS  J-60 W9 fail (part a1 (#3681) with #3033's cancel route; the rules give R11 to part a2 (#4480)): Don't send with an empty reason is refused (400/422) and the request stays PREPARED
+PASS  J-60 W9 pass (part a1 (#3681) with #3033's cancel route; the rules give R11 to part a2 (#4480)): Don't send with a reason cancels Ben's PREPARED request: Cancelled, the reason kept, still no number
+PASS  J-60 W10 fail (part a1 (#3681), B1): a retainer whose first row is not "On signing" is signed on paper and prepares nothing
+PASS  J-60 W11 fail (part a1 (#3681), B1): at firm B, trust Unanswered, Dee's retainer with a deposit row is signed on paper and prepares nothing
+PASS  J-60 W11 pass (part b (no PR yet; Completes: R1.60), R13): firm B's Owner answers Yes, and one PREPARED request is prepared for Dee's signed, unrequested deposit row
+PASS  J-60 W11 fail (part b (no PR yet; Completes: R1.60), B4): answering Yes again prepares no second request
+PASS  J-60 W12 pass (gate A's next step, R1.58 on main; reached only after part a2 (#4480)'s Send): the client's e-Transfer is recorded against the sent request (POST …/trust/deposits, 201) and the request reads Paid for the amount with its estimated tax (CAD 1,356.00), with no "more than requested" note (#3681's read compares the amount alone: its named gap for part a2)
+journey j_60: exit 1
+walk j_60: 22 PASS, 1 FAIL; 0 video, 1 trace, 20 step screenshots → <scratch>/walks/j_60

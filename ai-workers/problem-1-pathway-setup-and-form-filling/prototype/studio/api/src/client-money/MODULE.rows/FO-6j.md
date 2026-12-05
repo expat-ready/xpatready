@@ -1,0 +1,3 @@
+Entry points: FO-6j: `card/pay.ts` `CardPay.signedStep` (what a signed signing link offers: the invoice bound to its signer, USED once settled, REPLACED once staff made a newer pay link; else the person's oldest issued invoice with something due that no link holds, never a deposit; nothing for a firm that takes no payment; writes nothing) and `CardPay.signedLink` (FO-7c part 2a's pay link with the signing link's derived token, binding `money_invoice.signing_signer_id` once; one audit line by `system:signing-door`).
+Tables: moneyInvoice (FO-6j: signing_signer_id, one invoice per signing link)
+Tests: tests/check_fo6j_sign_then_pay.ts

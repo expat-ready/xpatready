@@ -1,0 +1,2 @@
+Entry points: `trust/notification-labels.ts` `TrustRequestNotificationLabels` (FO-7s3n part 1, R1.60 j_60 W3b): the labeller for notification item kind `trust-request`, registered on PF-18n's `NotificationLabels` at start-up (features/client-money-trust.ts); "Deposit request for <client>" (", DR-n" once sent), link `/money/trust/requests/<id>`, only for a reader the request read (`TrustReads.request`: key agent/invoice:show, firm, C5) would answer.
+Tests: tests/check_fo7s3n_trust_request_label.ts

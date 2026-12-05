@@ -1,5 +1,9 @@
 // audit.prisma — the one audit trail. Owner: the release Lead (audit module).
 // One file per area (DB-SPLIT, studio/DEVELOPING.md): the S1 rows edit it in series (AUD-1a, then AUD-1c part 1), never two at once.
+// AUD-1c part 1 (SA-11-4, AG-13-42): every line is hash-chained at its transaction's commit by the constraint trigger
+// aud_event_seal (chain_key, seq, prev_hash, entry_hash; null until then: unsealed). The four fields are @ignore: the
+// client never reads or writes them (the triggers set them whatever a writer passes, and a reader's JSON never meets a
+// bigint or the hash bytes); the verifier reads them in SQL.
 // AUD-1a (SA-11-1, SA-11-2, SA-11-3, AG-13-41): insert-only at the database. The migration's triggers fill actor_type
 // from the actor word when a writer leaves it out (aud_event_fill), and refuse every UPDATE and TRUNCATE and every DELETE
 // outside the demo reset's Sample lines (aud_event_no_change). A correction is a new reversing line, never an edit.
@@ -39,9 +43,54 @@ model AuditEvent {
   correlationId    String?        @map("correlation_id")
   /// AUD-1a (AUD-3b): the support session a line was written under; null otherwise.
   supportSessionId String?        @map("support_session_id") @db.Uuid
+  /// AUD-1c: the line's chain (the firm id; 'platform'; 'sample:<workspace id>' for the demo workspace's Sample lines).
+  chainKey         String?        @map("chain_key") @ignore
+  /// AUD-1c: the line's place in its chain, 1 up, no gap (sealed at commit, under a per-chain lock).
+  seq              BigInt?        @ignore
+  /// AUD-1c: the chain head's entry_hash when the line went in (32 zero bytes for a chain's first line).
+  prevHash         Bytes?         @map("prev_hash") @ignore
+  /// AUD-1c: SHA-256(prev_hash || canonical line), api/src/platform/audit/canonical.ts and aud_event_canonical.
+  entryHash        Bytes?         @map("entry_hash") @ignore
 
   @@index([workspaceId, at])
   @@index([combinationId, at])
   @@index([firmId, at])
+  @@unique([chainKey, seq])
   @@map("audit_event")
+}
+
+/// AUD-1c part 2 (map row 97; SA-11-4, SA-11 BR-2): the audit-chain checker's state, one row per chain it has checked.
+/// Written only by the checker (audit/chain/checker.ts) on its bypass use as xr_staff_bypass; no firm column (it names
+/// a chain, never its content); xr_data has no grant. `lastSeq` and `lastHash` are where the next 30-minute check starts;
+/// a break keeps its range and `alertedFrom` (the first failing seq already alerted), so one break alerts once.
+model AuditChainCheck {
+  chainKey    String    @id @map("chain_key")
+  lastSeq     BigInt    @default(0) @map("last_seq")
+  lastHash    Bytes     @map("last_hash")
+  intact      Boolean   @default(true)
+  fromSeq     BigInt?   @map("from_seq")
+  toSeq       BigInt?   @map("to_seq")
+  reason      String?
+  alertedFrom BigInt?   @map("alerted_from")
+  checkedAt   DateTime  @map("checked_at") @db.Timestamptz(6)
+  fullAt      DateTime? @map("full_at") @db.Timestamptz(6)
+
+  @@map("aud_chain_check")
+}
+
+/// QA-844 (map row 97; SA-11-5): the audit-chain anchor's state, one row per anchored chain (a firm id or 'platform').
+/// The anchors are in the write-once archive, read each run; this row keeps the last anchored seq seen (where the next
+/// listing starts, never trusted for the check), the mismatch the last run saw (`mismatchSeq`, `mismatchAt`: information
+/// only, a mismatch is alerted every run; cleared when the chain matches again, and it is not anchored meanwhile) and an alerted failing
+/// spell of archive steps (`writeFailedAt`). Written only by audit/chain/anchor.ts on its bypass use as xr_staff_bypass;
+/// xr_data has no grant.
+model AuditChainAnchor {
+  chainKey      String    @id @map("chain_key")
+  anchoredSeq   BigInt    @default(0) @map("anchored_seq")
+  mismatchSeq   BigInt?   @map("mismatch_seq")
+  mismatchAt    DateTime? @map("mismatch_at") @db.Timestamptz(6)
+  writeFailedAt DateTime? @map("write_failed_at") @db.Timestamptz(6)
+  checkedAt     DateTime  @map("checked_at") @db.Timestamptz(6)
+
+  @@map("aud_chain_anchor")
 }

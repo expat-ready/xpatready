@@ -1,0 +1,53 @@
+# qa PR opener, part 2 of 2 (lab rows QA-PR / LAB-QAPR-2; founder A512, A536 / P-888, A541): a cloud qa lane's gh writes
+# are refused, so its proof waited on a branch until the Lead opened the PR by hand (R1.55, #4423). When qa-pr-trigger
+# finishes for a push to claude/**, this opens the PR if the newest commit subject starts with "qa:", the branch touches
+# only qa records, state records or studio tests, and it has no PR yet. Rules: product/tools/qa-pr-opener.sh (tested by
+# check-qa-pr-opener.sh). It never labels and never approves (P-277).
+# Why workflow_run: GitHub runs the DEFAULT BRANCH's copy of this file, so no branch can change this job or its script
+# (write-token.py: a push workflow runs the branch's own copy). The branch is read only as data, through git at the
+# pushed commit. The KEY is only as safe as where it is stored: a repository secret reaches every workflow a writer
+# pushes on any branch (write-token.py W6 flags any that names it). So the job names environment qa-pr-opener: with the
+# key moved there and that environment's deployment branches set to main only, branch-run workflows cannot read it,
+# while this job (a workflow_run runs on main) still can.
+# Token: the "expat-ready qa PR opener" App (founder A541; installed on this repository only), asked for pull-requests:
+# write and contents: read; GitHub masks it in logs and the action revokes it when the job ends. Its PR, unlike one
+# opened with GITHUB_TOKEN, starts the PR's checks, and it needs no "Actions may create PRs" setting. GITHUB_TOKEN here is
+# contents: read only. Nobody cancels a run (P-371); GitHub replaces a waiting run with a newer push's, which judges the
+# newer commit.
+name: qa-pr-opener
+on:
+  workflow_run:
+    workflows: [qa-pr-trigger]
+    types: [completed]
+    branches: ["claude/**"]
+permissions: {}
+concurrency:   # keyed on the run's event and repository too, so a pull_request or fork run never displaces a push's
+  group: qa-pr-opener-${{ github.event.workflow_run.event }}-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+jobs:
+  open:
+    if: >-
+      ${{ github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.head_repository.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10   # a full-history fetch of every branch (trees and commits; blobs on demand)
+    environment: qa-pr-opener   # holds QA_PR_APP_PRIVATE_KEY, deployment branches: main only (founder's settings step)
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { fetch-depth: 0, filter: "blob:none", persist-credentials: false }   # main; every branch fetched as data
+      - id: app
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ vars.QA_PR_APP_ID }}
+          private-key: ${{ secrets.QA_PR_APP_PRIVATE_KEY }}
+          permission-pull-requests: write
+          permission-contents: read
+      - name: Open the qa PR when the rules hold
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          BASE: ${{ github.event.repository.default_branch }}
+        run: bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/qa-pr-opener.sh

@@ -7,7 +7,10 @@
 // If-Match: <etag> (412 when it differs, 404 when absent); GetObject; HeadObject; ListObjectsV2 by prefix with pages;
 // a bucket policy that refuses a put without KMS encryption under the configured key (PF-F1c's policy; 403); a
 // presigned GET whose X-Amz-Date + X-Amz-Expires has passed on the injected clock is refused (403). It does NOT check
-// request signatures.
+// request signatures. AUD-2 part 2 (`objectLock: true`, off by default): a versioned bucket with Object Lock: a put with
+// lock headers on a bucket without it, or a locked put without a checksum, is refused (400 InvalidRequest); each put gets
+// a version id; GET and HEAD return the lock mode, keep-until date and version; DELETE of a version is refused (403)
+// while a COMPLIANCE lock holds on the injected clock, and a DELETE without a version (a delete marker) is not answered.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -20,7 +23,7 @@ const fill = (t: string, v: Record<string, string | number>) => t.replace(/\{\{(
 const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 export type SeenRequest = { method: string; host: string; path: string; key: string; query: Record<string, string>; headers: Record<string, string>; bodyBytes: number };
-type Stored = { bytes: Uint8Array; contentType: string; meta: Record<string, string>; etag: string; sse: string | null; kmsKeyId: string | null; lastModified: Date };
+type Stored = { bytes: Uint8Array; contentType: string; meta: Record<string, string>; etag: string; sse: string | null; kmsKeyId: string | null; lastModified: Date; versionId?: string; lockMode?: string; retainUntil?: string };
 type HttpRequest = { method: string; hostname: string; path: string; query?: Record<string, string | string[] | null>; headers: Record<string, string>; body?: unknown };
 type HttpResponse = { statusCode: number; headers: Record<string, string>; body?: Readable };
 export type FakeS3Options = {
@@ -30,6 +33,8 @@ export type FakeS3Options = {
   now?: () => number;
   /** ListObjectsV2's page size (S3's is 1000), small so the adapter's paging is exercised. */
   pageSize?: number;
+  /** AUD-2 part 2: a versioned bucket with Object Lock on (default off: PF-F1's bucket). */
+  objectLock?: boolean;
 };
 
 async function bytesOf(body: unknown): Promise<Uint8Array> {
@@ -43,7 +48,7 @@ async function bytesOf(body: unknown): Promise<Uint8Array> {
 export function fakeS3(o: FakeS3Options) {
   const objects = new Map<string, Stored>(), seen: SeenRequest[] = [];
   /** An SSE-KMS object's ETag is not the MD5 of its bytes (break m5): each such put gets its own. */
-  let kmsPuts = 0;
+  let kmsPuts = 0, versions = 0;
   const now = o.now ?? (() => Date.now()), pageSize = o.pageSize ?? 1000, host = `${o.bucket}.s3.${o.region}.amazonaws.com`;
   /** One-shot failures the test queues: the next request whose method matches is answered with this error instead. */
   const failNext: { method: string; error: keyof typeof ERRORS & string }[] = [];
@@ -58,6 +63,8 @@ export function fakeS3(o: FakeS3Options) {
     "content-type": s.contentType, "content-length": String(s.bytes.byteLength), etag: `"${s.etag}"`, "last-modified": s.lastModified.toUTCString(),
     ...(s.sse ? { "x-amz-server-side-encryption": s.sse, "x-amz-server-side-encryption-aws-kms-key-id": s.kmsKeyId ?? "" } : {}),
     ...Object.fromEntries(Object.entries(s.meta).map(([k, v]) => [`x-amz-meta-${k}`, v])),
+    ...(s.versionId ? { "x-amz-version-id": s.versionId } : {}),
+    ...(s.lockMode ? { "x-amz-object-lock-mode": s.lockMode, "x-amz-object-lock-retain-until-date": s.retainUntil ?? "" } : {}),
   });
 
   async function answer(req: HttpRequest): Promise<HttpResponse> {
@@ -72,15 +79,22 @@ export function fakeS3(o: FakeS3Options) {
     if (queued >= 0) return error(failNext.splice(queued, 1)[0]!.error, `/${key}`, req.method === "HEAD");
 
     if (req.method === "GET" && query["list-type"] === "2") {
-      const prefix = query.prefix ?? "", start = Number(query["continuation-token"] ?? "0"), max = Math.min(Number(query["max-keys"] ?? pageSize), pageSize);
-      const keys = [...objects.keys()].filter((k) => k.startsWith(prefix)).sort(), page = keys.slice(start, start + max), more = start + max < keys.length;
+      // The token is the last key of the page before (as S3's is opaque, it is never a position); StartAfter, as S3
+      // reads it, applies to the first page only (a token wins over it).
+      const prefix = query.prefix ?? "", token = query["continuation-token"], max = Math.min(Number(query["max-keys"] ?? pageSize), pageSize);
+      const after = token !== undefined ? Buffer.from(token, "base64url").toString("utf8") : query["start-after"];
+      const keys = [...objects.keys()].filter((k) => k.startsWith(prefix) && (after === undefined || k > after)).sort(), page = keys.slice(0, max), more = max < keys.length;
       const contents = page.map((k) => { const s = objects.get(k)!; return fill(CONTENTS_XML, { Key: xml(k), LastModified: s.lastModified.toISOString(), ETag: s.etag, Size: s.bytes.byteLength }); }).join("");
-      const text = fill(LIST_XML, { Bucket: o.bucket, Prefix: xml(prefix), KeyCount: page.length, MaxKeys: max, IsTruncated: String(more), NextContinuationToken: more ? `<NextContinuationToken>${start + max}</NextContinuationToken>` : "", Contents: contents });
+      const text = fill(LIST_XML, { Bucket: o.bucket, Prefix: xml(prefix), KeyCount: page.length, MaxKeys: max, IsTruncated: String(more), NextContinuationToken: more ? `<NextContinuationToken>${Buffer.from(page.at(-1)!).toString("base64url")}</NextContinuationToken>` : "", Contents: contents });
       return { statusCode: 200, headers: { "content-type": "application/xml" }, body: Readable.from([Buffer.from(text)]) };
     }
     if (req.method === "PUT") {
       const sse = headers["x-amz-server-side-encryption"] ?? null, kmsKeyId = headers["x-amz-server-side-encryption-aws-kms-key-id"] ?? null;
       if (o.requireKmsKeyId !== null && (sse !== "aws:kms" || kmsKeyId !== o.requireKmsKeyId)) return error("AccessDenied", `/${key}`);
+      const lockMode = headers["x-amz-object-lock-mode"], retainUntil = headers["x-amz-object-lock-retain-until-date"];
+      if ((lockMode !== undefined || retainUntil !== undefined) && !o.objectLock) return error("InvalidRequest", `/${key}`);   // "Bucket is missing Object Lock Configuration"
+      if (o.objectLock && lockMode !== undefined && !Object.keys(headers).some((h) => h === "content-md5" || h.startsWith("x-amz-checksum-"))) return error("InvalidRequest", `/${key}`);
+      if (lockMode !== undefined && (!["COMPLIANCE", "GOVERNANCE"].includes(lockMode) || Number.isNaN(Date.parse(retainUntil ?? "")))) return error("InvalidRequest", `/${key}`);
       const had = objects.get(key);
       if (headers["if-none-match"] === "*" && had) return error("PreconditionFailed", `/${key}`);
       if (headers["if-match"] !== undefined) {
@@ -90,9 +104,10 @@ export function fakeS3(o: FakeS3Options) {
       const want = headers["x-amz-checksum-sha256"];
       if (want !== undefined && want !== createHash("sha256").update(body).digest("base64")) return error("InternalError", `/${key}`);   // S3 answers 400 BadDigest; any refusal serves here
       const meta = Object.fromEntries(Object.entries(headers).filter(([k]) => k.startsWith("x-amz-meta-")).map(([k, v]) => [k.slice("x-amz-meta-".length), v]));
-      const s: Stored = { bytes: body, contentType: headers["content-type"] ?? "binary/octet-stream", meta, etag: createHash("md5").update(body).update(sse === "aws:kms" ? `kms-${++kmsPuts}` : "").digest("hex"), sse, kmsKeyId, lastModified: new Date(now()) };
+      const s: Stored = { bytes: body, contentType: headers["content-type"] ?? "binary/octet-stream", meta, etag: createHash("md5").update(body).update(sse === "aws:kms" ? `kms-${++kmsPuts}` : "").digest("hex"), sse, kmsKeyId, lastModified: new Date(now()),
+        ...(o.objectLock ? { versionId: `v${++versions}` } : {}), ...(lockMode !== undefined ? { lockMode, retainUntil } : {}) };
       objects.set(key, s);
-      return { statusCode: 200, headers: { etag: `"${s.etag}"`, ...(sse ? { "x-amz-server-side-encryption": sse, "x-amz-server-side-encryption-aws-kms-key-id": kmsKeyId ?? "" } : {}) } };
+      return { statusCode: 200, headers: { etag: `"${s.etag}"`, ...(s.versionId ? { "x-amz-version-id": s.versionId } : {}), ...(sse ? { "x-amz-server-side-encryption": sse, "x-amz-server-side-encryption-aws-kms-key-id": kmsKeyId ?? "" } : {}) } };
     }
     if (req.method === "GET" || req.method === "HEAD") {
       const head = req.method === "HEAD";
@@ -104,6 +119,13 @@ export function fakeS3(o: FakeS3Options) {
       if (!s) return error("NoSuchKey", `/${key}`, head);
       const override = Object.fromEntries([["response-content-disposition", "content-disposition"], ["response-cache-control", "cache-control"]].filter(([q]) => query[q!] !== undefined).map(([q, h]) => [h!, query[q!]!]));
       return { statusCode: 200, headers: { ...objectHeaders(s), ...override }, body: head ? undefined : Readable.from([Buffer.from(s.bytes)]) };
+    }
+    if (req.method === "DELETE" && o.objectLock && query.versionId) {
+      const s = objects.get(key);
+      if (!s || s.versionId !== query.versionId) return { statusCode: 204, headers: {} };
+      if (s.lockMode === "COMPLIANCE" && now() < Date.parse(s.retainUntil ?? "")) return error("AccessDenied", `/${key}`);
+      objects.delete(key);
+      return { statusCode: 204, headers: { "x-amz-version-id": s.versionId } };
     }
     throw new Error(`fake S3: ${req.method} ${req.path} is not a call this fake answers`);
   }

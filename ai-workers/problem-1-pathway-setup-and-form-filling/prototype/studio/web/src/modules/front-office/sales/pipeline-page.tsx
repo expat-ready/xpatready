@@ -24,6 +24,8 @@ import { SalesFrame, useStaff } from "./sales-frame";
 import { DayInput, dayParam, rangeError, SourceFilter, useAddressSources } from "./source-filter";
 import { staffApi, StaffApiError } from "./session";
 import { arrivedLabel } from "./time";
+import { useSavedList, ViewsMenu } from "@/modules/platform/saved-views";
+const LIST_WORDS = ["stage", "owner", "from", "to", "source"] as const;   // PF-22s part 5: what a saved view of the Pipeline keeps
 const PAGE = 200;
 const sourceQs = (sources: string[]) => sources.map((x) => `source=${encodeURIComponent(x)}`).join("&");
 const useBoard = (sources: string[] = [], enabled = true) => useQuery({ enabled, queryKey: ["fo", "prospects", "board", ...(sources.length ? [sources] : [])],
@@ -48,11 +50,13 @@ function BoardView() {
   const me = useStaff(), owners = useOwners(), move = useMove();
   const [params, setParams] = useSearchParams();
   const src = useAddressSources(params);
-  const board = useBoard(src.sources, src.ready);
-  const filters = <div className="flex flex-wrap items-center gap-3" data-board-filters><ProspectSources src={src} params={params} setParams={setParams} /></div>;
+  // PF-22s review r1 (Lead M3, BR-13): a view that shows this person nothing shows nothing on the Board too, never every card.
+  const saved = useSavedList("fo.pipeline.individual", "fo_prospect", ["source"], params, "prospects", src.ready ? { source: src.sources } : undefined);
+  const board = useBoard(src.sources, src.ready && saved.ready && !saved.nothing);   // review r2 R2-1: never before the view is known
+  const filters = <div className="flex flex-wrap items-center gap-3" data-board-filters><ViewsMenu list="fo.pipeline.individual" kind="fo_prospect" keys={["source"]} noun="prospects" board describe={(_k, v) => words(v)} /><ProspectSources src={src} params={params} setParams={setParams} /></div>;
   // The value on a card comes from the list (the board route carries names and totals only).
   const vq = src.sources.length ? `&${sourceQs(src.sources)}` : "";   // the same sources as the board (never an unfiltered list)
-  const rows = useQuery({ enabled: src.ready, queryKey: ["fo", "prospects", "list", vq], queryFn: async () => ProspectRows.parse(await staffApi(`/front-office/prospects?type=INDIVIDUAL${vq}`)) });
+  const rows = useQuery({ enabled: src.ready && saved.ready && !saved.nothing, queryKey: ["fo", "prospects", "list", vq], queryFn: async () => ProspectRows.parse(await staffApi(`/front-office/prospects?type=INDIVIDUAL${vq}`)) });
   const [more, setMore] = React.useState<Record<string, number>>({});
   const go = useNavigate();
   // The card being dragged, and the column the pointer is over (for the outline). Only a person who may move
@@ -64,6 +68,7 @@ function BoardView() {
     onDrop: (e: React.DragEvent) => { e.preventDefault(); setOver(null); if (drag && drag.from !== id) drop(); setDrag(null); },
   });
   if (src.blocked) return <>{filters}<SourcesBlocked sources={src.sources} /></>;
+  if (saved.nothing) return <>{filters}<p data-empty data-view-nothing role="status" className="rounded-xl border border-dashed border-border bg-surface-raised px-4 py-8 text-center text-sm text-text-muted">{saved.nothing}</p></>;
   if (board.isPending) return <>{filters}<Loading label="Loading the board" /></>;
   if (board.isError) return <>{filters}<Failed error={board.error} retry={() => board.refetch()} what="the board" /></>;
   const stages = board.data.stages.filter((s) => s.kind !== "LOST");
@@ -128,15 +133,17 @@ function ListView() {
   const src = useAddressSources(params);
   const f = { stage: params.get("stage") ?? "", owner: params.get("owner") ?? "", from: dayParam(params, "from"), to: dayParam(params, "to") };   // sent and compared; the fields show the address as typed (review round 3)
   const set = (k: keyof typeof f, v: string) => { const p = new URLSearchParams(params); if (v) p.set(k, v); else p.delete(k); setParams(p, { replace: true }); };
-  const qs = (Object.keys(f) as (keyof typeof f)[]).filter((k) => f[k]).map((k) => `&${k}=${encodeURIComponent(f[k])}`).join("") + (src.sources.length ? `&${sourceQs(src.sources)}` : "");
+  const saved = useSavedList("fo.pipeline.individual", "fo_prospect", LIST_WORDS, params, "prospects", src.ready ? { ...f, source: src.sources } : undefined);   // PF-22s part 5: custom-field words; a view that shows nothing
+  const qs = (Object.keys(f) as (keyof typeof f)[]).filter((k) => f[k]).map((k) => `&${k}=${encodeURIComponent(f[k])}`).join("") + (src.sources.length ? `&${sourceQs(src.sources)}` : "") + saved.qs;
   // QA-572: a from day after the to day is said at the field and never sent; no list stands under it (break M1).
   const badRange = rangeError(f.from, f.to);
-  const rows = useQuery({ enabled: src.ready && !badRange, queryKey: ["fo", "prospects", "list", qs], queryFn: async () => ProspectRows.parse(await staffApi(`/front-office/prospects?type=INDIVIDUAL${qs}`)) });
+  const rows = useQuery({ enabled: src.ready && !badRange && saved.ready && !saved.nothing, queryKey: ["fo", "prospects", "list", qs], queryFn: async () => ProspectRows.parse(await staffApi(`/front-office/prospects?type=INDIVIDUAL${qs}`)) });
   const stages = board.data?.stages ?? [];
   const lost = f.stage === "LOST";
   return (
     <>
       <div className="flex flex-wrap items-end gap-3" data-filters>
+        <ViewsMenu list="fo.pipeline.individual" kind="fo_prospect" keys={LIST_WORDS} noun="prospects" base={{ view: "list" }} describe={(k, v) => (k === "stage" ? stages.find((s) => s.key === v)?.label : k === "owner" ? owners.name(v) : k === "source" ? words(v) : undefined)} />
         <Field label="Stage"><Select value={f.stage} onChange={(e) => set("stage", e.target.value)}><option value="">Every stage but Lost</option>{stages.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}</Select></Field>
         {!owners.oneUser && owners.choices.length ? <Field label="Owner"><Select value={f.owner} onChange={(e) => set("owner", e.target.value)}><option value="">Everyone</option>{owners.choices.map((o) => <option key={o.staffId} value={o.staffId}>{o.displayName}</option>)}</Select></Field> : null}
         <Field label="Engaged from" error={badRange} calm><DayInput value={params.get("from") ?? ""} max={f.to || undefined} onDay={(v) => set("from", v)} /></Field>
@@ -146,6 +153,7 @@ function ListView() {
       </div>
       {board.isError ? <Failed error={board.error} retry={() => board.refetch()} what="the stages (the Stage filter and Move to… need them)" /> : null}
       {src.blocked ? <SourcesBlocked sources={src.sources} />
+        : saved.nothing ? <p data-empty data-view-nothing role="status" className="rounded-xl border border-dashed border-border bg-surface-raised px-4 py-8 text-center text-sm text-text-muted">{saved.nothing}</p>
         : badRange ? <p data-empty role="status" className="rounded-xl border border-dashed border-border bg-surface-raised px-4 py-8 text-center text-sm text-text-muted">Change the dates to see the prospects: the from date must be on or before the to date.</p>
         : rows.isPending ? <Loading label="Loading prospects" />
         : rows.isError ? <Failed error={rows.error} retry={() => rows.refetch()} what="the prospects" />

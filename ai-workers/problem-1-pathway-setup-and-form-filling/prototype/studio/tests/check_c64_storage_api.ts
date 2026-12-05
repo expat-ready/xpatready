@@ -94,9 +94,9 @@ await main("C6.4 storage", "request, upload, Not applicable, kept lines; QA-149"
   ok("C6.4 fail: another client cannot upload on this case (404)", u.status === 404, u.status);
   u = await up(pass.id, [{ name: "../dir/passport<1>.pdf", bytes: pdf("1") }], CLIENT);
   const d1 = u.body?.document as Doc | undefined;
-  const path = sql(`select path from case_document where id='${d1?.id}'`) ?? "";
-  // The copy's working files are under studio/var (isolated-<name>, its name prefixed per lane): found by the row's path.
-  const abs = execFileSync("find", [join(studio, "var"), "-path", `*/workspaces/demo/${path}`], { encoding: "utf8" }).trim().split("\n")[0];
+  // CS-D1 part 1: the file is in FilesPort under the case's firm (LocalFiles: <root>/<firm id>/<key>), found by the row's key.
+  const path = sql(`select storage_key from case_document where id='${d1?.id}'`) ?? "", firm = sql(`select firm_id from case_document where id='${d1?.id}'`) ?? "";
+  const abs = execFileSync("find", [join(studio, "var"), "-path", `*/front-office-files/${firm}/${path}`], { encoding: "utf8" }).trim().split("\n")[0];
   ok("C6.4 pass: the case's client uploads the requested file: Received, stored as the person's, its name cleaned", u.status === 201 && u.body?.state === "received" && sql(`select subject_id from case_document where id='${d1?.id}'`) === A && sql(`select file_name from case_document where id='${d1?.id}'`) === "passport1.pdf", u.body);
   ok("C6.4 pass (data): the file on disk has the stored checksum and is named by the row id", !!abs && existsSync(abs) && path.endsWith(`${d1?.id}.pdf`) && createHash("sha256").update(readFileSync(abs)).digest("hex") === d1?.sha256, abs);
   u = await up(pass.id, [{ name: "passport-new.png", bytes: PNG }]);
@@ -109,7 +109,7 @@ await main("C6.4 storage", "request, upload, Not applicable, kept lines; QA-149"
   for (let fill = MAX - exact.length, i = 0; i < 20 && exact.length !== MAX; i++) { exact = new Uint8Array(textPdf(["Sample synthetic document exact", "x".repeat(fill)])); fill += MAX - exact.length; }
   u = await up(pass.id.toUpperCase(), [{ name: "Паспорт-护照-\u202Egpj.pdf", bytes: exact }]);
   ok("C6.4 pass: a file of exactly 20 MB is taken, on the line id in capitals, its name kept as typed (UTF-8) without the right-to-left control", u.status === 201 && u.body?.document?.size_bytes === MAX && sql(`select file_name from case_document where id='${u.body?.document?.id}'`) === "Паспорт-护照-gpj.pdf", u.status === 201 ? sql(`select file_name from case_document where id='${u.body?.document?.id}'`) : u.body);
-  const onDisk = Number(execFileSync("find", [join(studio, "var"), "-path", `*/workspaces/demo/people/${A}/documents/*`, "-type", "f"], { encoding: "utf8" }).trim().split("\n").filter(Boolean).length);
+  const onDisk = Number(execFileSync("find", [join(studio, "var"), "-path", `*/front-office-files/${firm}/case-files/${A}/*`, "-type", "f", "!", "-name", "*.meta"], { encoding: "utf8" }).trim().split("\n").filter(Boolean).length);
   ok("C6.4 pass (data): refused uploads leave no file: files on disk = document rows", onDisk === Number(sql(`select count(*) from case_document where subject_id='${A}'`)), onDisk);
   r = await call("POST", `/runtime/checklist-lines/${pass.id}/request`, {}, OFFICER);
   ok("C6.4 fail: a received line cannot be requested again (409, still Received)", r.status === 409 && line(await list(), A, /passport/i)!.state === "received", r.status);

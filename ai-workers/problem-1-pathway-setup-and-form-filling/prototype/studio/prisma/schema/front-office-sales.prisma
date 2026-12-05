@@ -198,6 +198,8 @@ model FoPerson {
   primaryContactOf FoProspect[]       @relation("ProspectPrimaryContact")
   calls            FoCall[]
   notes            FoNote[]
+  assessmentFacts  FoAssessmentFact[] // slot: front-office-assessment (FO-15a)
+  assessments      FoAssessment[]     // slot: front-office-assessment (FO-15a)
   mergedInto       FoPerson?          @relation("PersonMergedInto", fields: [firmId, mergedIntoId], references: [firmId, id], onDelete: Restrict, onUpdate: Restrict)
   mergedFrom       FoPerson[]         @relation("PersonMergedInto")
 
@@ -409,6 +411,7 @@ model FoProspect {
   lostReason     FoReason?     @relation(fields: [firmId, lostReasonId, lostReasonKind], references: [firmId, id, kind], onDelete: Restrict, onUpdate: Restrict)
   calls          FoCall[]      @relation("CallProspect")
   notes          FoNote[]
+  assessments    FoAssessment[] // slot: front-office-assessment (FO-15a)
   moves          FoStageMove[]
 
   @@unique([firmId, id])

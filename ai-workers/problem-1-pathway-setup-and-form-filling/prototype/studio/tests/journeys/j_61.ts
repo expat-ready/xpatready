@@ -62,7 +62,7 @@ const linksIn = (mails: Mail[], re: RegExp) => [...new Set(mails.flatMap((m) => 
 const SIGN_LINK = /https?:\/\/[^\s)>"]+\/sign\/[^\s)>"]+/g, PAY_LINK = /https?:\/\/[^\s)>"]+\/pay\/[^\s)>"]+/g;
 const tokenOf = (link: string) => link.match(/\/sign\/([^/?#\s]+)/)?.[1] ?? "";
 const words = async (pg: Page) => (await pg.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ");
-const REFUSED = /(already (been )?used|no longer works|no longer valid|does not work|has been signed|was signed|already signed|already paid|expired|ended)/i;
+const REFUSED = /(already (been )?used|has been used|no longer works|no longer valid|does not work|has been signed|was signed|already signed|already paid|expired|ended)/i;
 
 // ------------------------------------------------------------------------------------------------ setup (Sample)
 await seedSampleFirms(db);
@@ -228,7 +228,9 @@ try {
 
   // ---------------------------------------------------------------------------------------------- W6 it works once: the used link, same browser
   const signedNow = requestOf(ra.id).split("|")[3] ?? "";   // the client signer's signed_at, "" when none (or no request)
-  const mailsBefore = (await inbox(A.email)).length;
+  // Only signing codes count (FO-7c2b part 2 review): W5's card receipt arrives through the outbox at its own time.
+  const codeMails = async () => (await inbox(A.email)).filter((m) => /code/i.test(m.subject) && /\b\d{6}\b/.test(m.body)).length;
+  const mailsBefore = await codeMails();
   if (LINK) { await client.page.goto(LINK); await client.page.waitForLoadState("networkidle").catch(() => undefined); }
   const w6 = await words(client.page);
   const st6 = await door("GET", `/api/public/sign/${TOKEN}`), code6 = await door("POST", `/api/public/sign/${TOKEN}/code`, {}), sess6 = await door("GET", `/api/public/sign/${TOKEN}/session`);
@@ -236,7 +238,7 @@ try {
   ok("J-61 W6 (parts missing: FO-6's door, G2's joining row, FO-7c): the used link, opened again in the same browser, is refused in words (used / signed and paid), with no Sign, no Pay and no card form",
     signedNow !== "" && paid && REFUSED.test(w6) && formsLeft === 0, { page: w6.slice(0, 200), formsLeft, signed: signedNow !== "", paid });
   ok("J-61 W6 (part missing: FO-6's door): on the API the used link gives its ended state in words, sends no new code and opens no signing session; no personal data",
-    signedNow !== "" && st6.status < 500 && REFUSED.test(st6.text) && !st6.text.includes(A.given) && !st6.text.includes(A.email) && code6.status >= 400 && sess6.status >= 400 && (await inbox(A.email)).length === mailsBefore,
+    signedNow !== "" && st6.status < 500 && REFUSED.test(st6.text) && !st6.text.includes(A.given) && !st6.text.includes(A.email) && code6.status >= 400 && sess6.status >= 400 && (await codeMails()) === mailsBefore,
     { state: brief(st6), code: code6.status, session: sess6.status });
 
   // ---------------------------------------------------------------------------------------------- W7 forwarded after use: a fresh browser
@@ -248,15 +250,17 @@ try {
     signedNow !== "" && paid && REFUSED.test(w7) && !w7.includes(A.given) && (await fwd.page.getByRole("button", { name: /^(sign|pay)/i }).count()) === 0 && (await fwd.page.locator("input[autocomplete='cc-number']").count()) === 0,
     { page: w7.slice(0, 200) });
   ok("J-61 W7 (part missing: FO-6's door): on the API the forwarded used link is refused the same way: no code is sent, consent is refused",
-    signedNow !== "" && REFUSED.test(st7.text) && code7.status >= 400 && cons7.status >= 400 && (await inbox(A.email)).length === mailsBefore, { state: brief(st7), code: code7.status, consent: cons7.status });
+    signedNow !== "" && REFUSED.test(st7.text) && code7.status >= 400 && cons7.status >= 400 && (await codeMails()) === mailsBefore, { state: brief(st7), code: code7.status, consent: cons7.status });
   await fwd.ctx.close();
 
   // ---------------------------------------------------------------------------------------------- W8 and expires
   // Stand-in (said): a signing request for client B's retainer written by SQL with its time already past (sent 15 days ago,
-  // expired 1 day ago, Sample), as FO-6 would leave it on day 15; its token's sha256 by this journey's reading of FO-6.
+  // expired 1 day ago, Sample), as FO-6 would leave it on day 15. Its token has the door's shape (TOKEN_SHAPE in
+  // front-office/signing/door.ts: the firm id's 32 hex digits, a dot, 43 base64url characters), else the door answers its one
+  // "This link does not work." before reading the expiry; the signer row keeps the whole token's sha256, as service.ts writes it.
   await conflictCheck(B); await prepare(B, "1800", false);
   const [rb] = await retOf(B.id);
-  const T_EXP = randomBytes(24).toString("base64url"), sha = createHash("sha256").update(T_EXP).digest("hex");
+  const T_EXP = `${firmId.replace(/-/g, "")}.${randomBytes(32).toString("base64url")}`, sha = createHash("sha256").update(T_EXP).digest("hex");
   let expWritten = false;
   try {
     const vId = rb.versions.find((v) => v.n === rb.currentVersion)!.id;

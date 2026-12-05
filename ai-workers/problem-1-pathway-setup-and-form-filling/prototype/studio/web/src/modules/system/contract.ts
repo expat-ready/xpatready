@@ -157,3 +157,51 @@ const FIELD_LABELS: Record<string, string> = { status: "Status", firm: "Firm", p
 export function refusalWords(detail: string, fields?: Record<string, string>): string {
   return `${detail}${fields ? ` ${Object.entries(fields).map(([k, v]) => `${FIELD_LABELS[k] ?? k}: ${v}`).join("; ")}` : ""}`;
 }
+
+// ------------------------------------------------------------------------------------------------ PF-113 part 2
+// Maintenance mode in our console (concept screens/PF-113/concept-part2.md BR-1 to BR-7, §5): part 1's
+// GET/POST /api/system/maintenance (key system/maintenance-mode:toggle, the Platform Owner only, Sample) and part 2's
+// GET /api/system/maintenance/indicator (any signed-in staff member).
+export const MAINTENANCE_KEY = "system/maintenance-mode:toggle";
+export const MaintenanceIndicator = z.object({ on: z.boolean(), estimatedEnd: z.string().nullable(), known: z.boolean() });
+export type MaintenanceIndicator = z.infer<typeof MaintenanceIndicator>;
+export const MaintenanceRead = z.object({
+  state: z.object({ on: z.boolean(), messageEn: z.string().nullable(), messageFr: z.string().nullable(), estimatedEnd: z.string().nullable(), reason: z.string().nullable(),
+    changedBy: z.string().nullable(), changedByName: z.string().nullable(), changedAt: z.string().nullable() }),
+  history: z.array(z.object({ seq: z.string(), on: z.boolean(), messageEn: z.string().nullable(), messageFr: z.string().nullable(), estimatedEnd: z.string().nullable(), reason: z.string(), actor: z.string(), actorName: z.string().nullable(), at: z.string() })),
+});
+export type MaintenanceRead = z.infer<typeof MaintenanceRead>;
+/** Sample: part 1's limit, each language. */
+export const MAINTENANCE_MESSAGE_MAX = 500;
+/** Who, in words: the staff member's name; a seed or system change as ours; never an id (EXPERIENCE §5, challenge M1). */
+export const maintenanceWho = (actor: string | null, name: string | null) => name ?? (actor && !actor.startsWith("staff:") ? "ExpatReady (automatic)" : "ExpatReady staff (no longer listed)");
+export const MAINTENANCE_COPY = {
+  title: "Maintenance mode",
+  lead: "Closes every firm and client page with a message in English and French. Our console and the health checks stay open.",
+  bandOn: "Maintenance is ON",
+  bandWhat: "firms and clients see the maintenance page",
+  bandEnd: (w: string) => `estimated end ${w}`,
+  bandNoEnd: "no end time given",
+  bandFailed: "Could not check maintenance just now; last known: ON",
+  open: "Open Maintenance",
+  offNow: "Off: firms and clients work as usual.",
+  inForce: "In force now",
+  historyEmpty: "No changes yet. Turning maintenance on closes every firm and client page; our console stays open.",
+  turnOn: "Turn on maintenance", turnOff: "Turn off maintenance", change: "Change message or end",
+  enHint: "Firms and clients see these words, English first, then French.",
+  endHint: "Optional. Shown to firms and clients, and tells their pages when to check again. Picked in your own time zone; the UTC time is shown beside it.",
+  reasonHint: "Kept on the audit line and in the Platform Owners' email.",
+  offLead: "Turn maintenance off? Firms and clients get their pages back within about 30 seconds.",
+  same: "Nothing changed: these are already the messages and end in force.",
+  changedMeanwhile: (who: string, when: string) => `Changed by ${who} at ${when}; review before saving.`,
+  turnedOn: "Maintenance is on. Firms and clients see the maintenance page within 5 seconds.",
+  turnedOff: "Maintenance is off. Firms and clients get their pages back within about 30 seconds.",
+  changed: "The message or end is changed.",
+  loadFailed: "Could not load maintenance mode. Please try again.",
+  saveFailed: "Could not save. Please try again.",
+  preview: "What firms and clients will see",
+} as const;
+/** An ISO moment from a <input type="datetime-local"> value read in the browser's own zone, or null when blank or unreadable. */
+export const localInputToIso = (v: string): string | null => { if (!v.trim()) return null; const t = new Date(v).getTime(); return Number.isFinite(t) ? new Date(t).toISOString() : null; };
+/** The <input type="datetime-local"> value of an ISO moment, in the browser's own zone. */
+export const isoToLocalInput = (iso: string | null): string => { if (!iso) return ""; const d = new Date(iso), p = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };

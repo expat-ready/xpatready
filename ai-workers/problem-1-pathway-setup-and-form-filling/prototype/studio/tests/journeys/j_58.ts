@@ -22,8 +22,9 @@
 //       through POST /runtime/cases after Demo › Load the configured checkpoint, since #3442 shows an invoice on a case
 //       only when its case is a runtime_case the reader sees.
 //   W4 (earned money is on "to move" until moved; never below zero through a move, fail case): money applied to an
-//       issued invoice is listed on To move; a batch of more than is open is refused (409 MOVE_REFUSED), the exact batch
-//       takes it off the list, and the trust balance does not move.
+//       issued invoice is listed on To move; a batch of more than is open is refused (409 MOVE_REFUSED); on the To move
+//       page (FO-7s3b part 2) "I moved these" takes it off the list, "Undo this batch…" with a reason puts it back, and
+//       the trust balance does not move.
 //   W5 (a reversal of a hand-recorded payment, below zero, red on the shortfall list): a cheque deposited by hand, its
 //       money refunded, then reversed as Returned through the API: accepted, the balance goes below zero, the shortfall
 //       list names the client, and the trust screen shows them in red.
@@ -187,14 +188,19 @@ try {
     refusedWrite(entryQ("WITHDRAWAL_TO_INVOICE", -(b2 + 1), PA, { inv: INV1 }), /Only CAD 1,000\.00 is available/) && balance(PA) === b2);
 
   // ----------------------------------------------------------------- W3: never below zero through a transfer
-  const CASE = randomUUID();   // a case id (money_trust_entry.case_id has no foreign key; the move route checks the case: not built)
-  const b3 = balance(PA), n3 = entries(PA);
-  const w3over = await api(TA, "POST", `${M}/trust/moves-to-case`, { personId: PA, caseId: CASE, currency: "CAD", amountMinor: b3 + 1 });
-  const over3 = refusedWords(w3over, /available|pre-case|before a case|more than/i) && entries(PA) === n3;
-  const w3ok = await api(TA, "POST", `${M}/trust/moves-to-case`, { personId: PA, caseId: CASE, currency: "CAD", amountMinor: 40000 });
-  ok("R1.58 W3 fail (part missing: the move-to-case route, \"a new FO-7t part\" (unnamed; route name guessed: POST /trust/moves-to-case)): moving 0.01 more pre-case money to a case than the client holds is refused, nothing written; moving 400.00 writes the pair and leaves the balance as it was",
-    over3 && (w3ok.status === 201 || w3ok.status === 200) && sql(`select string_agg(amount_minor || '@' || (case_id is not null), ',' order by seq) from money_trust_entry where person_id = '${PA}' and kind = 'MOVE_TO_CASE'`) === "-40000@false,40000@true" && balance(PA) === b3,
-    { over: w3over.status, within: w3ok.status, detail: w3ok.body?.detail ?? null });
+  // FO-7tm (#4373; W3 aligned by the builder on Lead 3's ruling, comment 7268163448): the move goes to a real case of the
+  // same client (client C's CASE2: the route refuses another client's case, and an unseen one is 404), with the row's
+  // idempotency key and reason; client C first holds 500.00 more before a case.
+  const b3 = balance(PA);
+  const d3 = await deposit(PC, 50000);
+  const pre3 = () => Number(sql(`select coalesce(sum(amount_minor), 0) from money_trust_entry where firm_id = '${A}' and person_id = '${PC}' and currency = 'CAD' and case_id is null`));
+  const p3 = pre3(), w3 = balance(PC), n3c = entries(PC);
+  const w3over = await api(TA, "POST", `${M}/trust/moves-to-case`, { personId: PC, caseId: CASE2, currency: "CAD", amountMinor: p3 + 1, reason: `Retainer signed for this case (Sample ${run})`, idempotencyKey: key() });
+  const over3 = refusedWords(w3over, /available|pre-case|before a case|more than/i) && entries(PC) === n3c;
+  const w3ok = await api(TA, "POST", `${M}/trust/moves-to-case`, { personId: PC, caseId: CASE2, currency: "CAD", amountMinor: 40000, reason: `Retainer signed for this case (Sample ${run})`, idempotencyKey: key() });
+  ok("R1.58 W3 fail (FO-7tm, #4373: POST /trust/moves-to-case): moving 0.01 more pre-case money to the client's own case than the client holds before a case is refused in words, nothing written; moving 400.00 writes the pair and leaves the client's trust balance as it was",
+    d3.viaApi && over3 && (w3ok.status === 201 || w3ok.status === 200) && sql(`select string_agg(amount_minor || '@' || coalesce(case_id::text, 'none'), ',' order by seq) from money_trust_entry where person_id = '${PC}' and kind = 'MOVE_TO_CASE'`) === `-40000@none,40000@${CASE2}` && balance(PC) === w3 && pre3() === p3 - 40000,
+    { over: w3over.status, overDetail: w3over.body?.detail ?? null, within: w3ok.status, detail: w3ok.body?.detail ?? null });
   const mv = randomUUID();
   ok("R1.58 W3 fail underneath (FO-7ts part 2, on main): written straight to the ledger, a move to a case of 0.01 more than the client's pre-case money is refused by the database",
     refusedWrite(`begin; ${entryQ("MOVE_TO_CASE", -(b3 + 1), PA, { id: mv })}; ${entryQ("MOVE_TO_CASE", b3 + 1, PA, { kase: randomUUID(), from: mv })}; commit;`, /pre-case|available|below zero|balance/i) && balance(PA) === b3);
@@ -233,18 +239,45 @@ try {
   const open = () => sql(`select coalesce((select open_minor::text from money_to_move where source_entry_id = '${W}' and direction = 'TRUST_TO_OPERATING'), '0')`);
   ok("R1.58 W4 underneath (FO-7mv, on main): the earned 300.00 is on the database's To move list (money_to_move, trust → operating) before any move", open() === "30000", { open: open() });
   const list = await api(TA, "GET", `${M}/trust/to-move`);
-  ok("R1.58 W4 (part missing: FO-7t part 3, GET /trust/to-move): the To move list read through the API names the earned 300.00 line (trust → operating, CAD)",
+  ok("R1.58 W4 (FO-7t part 3, on main: GET /trust/to-move): the To move list read through the API names the earned 300.00 line (trust → operating, CAD)",
     list.status === 200 && words(list).includes(W) && /30000/.test(words(list)), { status: list.status });
   const today = new Date().toISOString().slice(0, 10), batches = () => sql(`select count(*) from money_move_batch where firm_id = '${A}'`);
   const nb = batches(), b4b = balance(PA);
   const over4 = await api(TA, "POST", `${M}/trust/to-move/batches`, { currency: "CAD", direction: "TRUST_TO_OPERATING", transferDate: today, lines: [{ sourceEntryId: W, amountMinor: 30001 }] });
-  ok("R1.58 W4 fail (part missing: FO-7t part 3, POST /trust/to-move/batches): a batch moving 300.01 of the 300.00 line is refused (409 MOVE_REFUSED, the database's words); no batch is written and the line stays open",
+  ok("R1.58 W4 fail (FO-7t part 3, on main: POST /trust/to-move/batches): a batch moving 300.01 of the 300.00 line is refused (409 MOVE_REFUSED, the database's words); no batch is written and the line stays open",
     over4.status === 409 && /MOVE_REFUSED/.test(words(over4)) && batches() === nb && open() === "30000", { status: over4.status, body: over4.body?.code ?? over4.body?.detail ?? null });
-  const exact = await api(TA, "POST", `${M}/trust/to-move/batches`, { currency: "CAD", direction: "TRUST_TO_OPERATING", transferDate: today, lines: [{ sourceEntryId: W, amountMinor: 30000 }] });
+  // FO-7s3b part 2: "I moved these" and "Undo this batch…" on the To move page (/money/to-move), as a person does it. The
+  // browser carries the API session TA (no second sign-in: one session per person would end TA for W5).
+  const screen = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 150 : 0 }));
+  let seen4 = "", listed4 = false, recorded4 = false, undone4 = false, back4 = false, again4 = false;
+  try {
+    const ctx = await screen.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+    await ctx.route(/stripe\.com/, (r) => r.abort());
+    await ctx.addInitScript((t) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, TA);
+    const p = await ctx.newPage(), row = p.locator(`[data-move-line="${W}"]`);
+    const refreshed = () => p.waitForResponse((r) => r.url().includes("/trust/to-move") && r.request().method() === "GET", { timeout: 30_000 }).catch(() => null);
+    await p.goto(`${BASE}/money/to-move`); listed4 = await row.waitFor({ timeout: 60_000 }).then(() => true, () => false);
+    seen4 = await row.innerText().catch(() => "");
+    if (seen4) {
+      await row.locator("input[type=checkbox]").check(); await p.locator("[data-tomove-date]").fill(today);
+      let r = refreshed(); await p.locator("[data-tomove-save]").click(); await r;
+      recorded4 = await p.locator('[data-tomove-recorded="CAD"]').first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
+      recorded4 = recorded4 && (await row.waitFor({ state: "detached", timeout: 30_000 }).then(() => true, () => false)) && batches() === String(Number(nb) + 1);   // exactly one batch (review N2)
+      await p.locator('[data-tomove-recorded="CAD"] [data-tomove-undo]').first().click(); await p.locator("[data-undo-reason]").fill(`The bank sent the transfer back (Sample ${run})`);
+      r = refreshed(); await p.locator("[data-undo-save]").click(); await r;
+      undone4 = await row.waitFor({ timeout: 30_000 }).then(() => true, () => false);
+      back4 = undone4 && open() === "30000";
+      await row.locator("input[type=checkbox]").check(); r = refreshed(); await p.locator("[data-tomove-save]").click(); await r;
+      again4 = (await row.waitFor({ state: "detached", timeout: 30_000 }).then(() => true, () => false)) && open() === "0";
+    }
+    await ctx.close();
+  } finally { await screen.close(); }
   const after = await api(TA, "GET", `${M}/trust/to-move`);
-  ok("R1.58 W4 (part missing: FO-7t part 3): \"I moved these\" for the 300.00 line records one batch, the line leaves the list (database and API), and the client's trust balance does not move",
-    (exact.status === 201 || exact.status === 200) && batches() === String(Number(nb) + 1) && open() === "0" && after.status === 200 && !words(after).includes(W) && balance(PA) === b4b,
-    { status: exact.status, open: open(), listed: after.status });
+  ok("R1.58 W4 (FO-7s3b part 2: the To move page): the earned 300.00 line reads \"Move CAD 300.00 from trust to operating\"; \"I moved these\" with today's bank transfer date records one batch and the line leaves the page",
+    listed4 && seen4.includes("Move CAD 300.00 from trust to operating") && recorded4, { listed4, seen: seen4.slice(0, 120), recorded4 });
+  ok("R1.58 W4 (FO-7s3b part 2): \"Undo this batch…\" with a reason puts the line back on the list (page and database); recorded again, it leaves the list (database and API) and the client's trust balance does not move",
+    back4 && again4 && sql(`select count(*) from money_move_batch where firm_id = '${A}' and undoes_batch_id in (select batch_id from money_move_line where source_entry_id = '${W}')`) === "1" && after.status === 200 && !words(after).includes(W) && balance(PA) === b4b,
+    { back4, again4, open: open(), listed: after.status });
 
   // ------------------------------------------------- W5: a reversal of a hand-recorded payment, below zero, red
   await deposit(PR, 30000);

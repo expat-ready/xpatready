@@ -108,7 +108,7 @@ await main("CS-D1t", "the case upload doors use the one file-type check (R1.67)"
   // What a refusal must leave as it was: the person's rows, their files on disk, the case's "uploaded" audit lines and the line.
   const stored = async () => ({
     rows: sql(`select count(*) from case_document where subject_id='${A}'`),
-    files: execFileSync("find", [join(studio, "var"), "-path", `*/workspaces/demo/people/${A}/documents/*`, "-type", "f"], { encoding: "utf8" }).trim().split("\n").filter(Boolean).length,
+    files: execFileSync("find", [join(studio, "var"), "-path", `*/front-office-files/*/case-*/${A}/*`, "-type", "f", "!", "-name", "*.meta"], { encoding: "utf8" }).trim().split("\n").filter(Boolean).length,
     audit: sql(`select count(*) from audit_event where action='uploaded' and entity='case document' and summary like '%case ${c.id.slice(0, 8)}%'`),
     line: (await lineOf()).state,
   });
@@ -135,12 +135,12 @@ await main("CS-D1t", "the case upload doors use the one file-type check (R1.67)"
       const after = await stored(), id = u.body?.document?.id;
       ok(`${D} pass: a real ${p.ext.toUpperCase()} is stored (201): one more row, file and audit line, the type from its bytes, its name kept`,
         u.status === 201 && Number(after.rows) === Number(before.rows) + 1 && after.files === before.files + 1 && Number(after.audit) === Number(before.audit) + 1
-        && sql(`select media_type || '|' || file_name || '|' || (path like '%.${p.ext}') from case_document where id='${id}'`) === `${p.media}|${p.name}|true`, { status: u.status, detail: u.body?.detail, before, after });
+        && sql(`select media_type || '|' || file_name || '|' || (storage_key like '%.${p.ext}') from case_document where id='${id}'`) === `${p.media}|${p.name}|true`, { status: u.status, detail: u.body?.detail, before, after });
     }
     // The bytes decide: a JPEG called .png, sent as image/png, is stored as a JPEG under a corrected name.
     u = await door.send({ name: "../scans/passport<1>.pdf.png", bytes: JPG, type: "image/png" });
     ok(`${D} pass: a JPEG named .png (and declared image/png) is stored as image/jpeg, its name corrected to .jpg and cleaned`,
-      u.status === 201 && sql(`select media_type || '|' || file_name || '|' || (path like '%.jpg') from case_document where id='${u.body?.document?.id}'`) === "image/jpeg|passport1.jpg|true", { status: u.status, row: sql(`select media_type || '|' || file_name || '|' || path from case_document where id='${u.body?.document?.id}'`) });
+      u.status === 201 && sql(`select media_type || '|' || file_name || '|' || (storage_key like '%.jpg') from case_document where id='${u.body?.document?.id}'`) === "image/jpeg|passport1.jpg|true", { status: u.status, row: sql(`select media_type || '|' || file_name || '|' || path from case_document where id='${u.body?.document?.id}'`) });
     // A PDF with active content is stored, and its audit line carries PF-F4's flag; an ordinary PDF's does not.
     u = await door.send({ name: "form.pdf", bytes: SCRIPTED });
     const flagged = auditOf(u.body?.document?.id);

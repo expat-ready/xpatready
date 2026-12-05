@@ -1,0 +1,161 @@
+NOTICE:  database "xr_studio_pff3_9794" does not exist, skipping
+PASS  PF-0c DW2 ScanPort fakeScan: a clean stored file is CLEAN
+PASS  PF-0c DW2 ScanPort fakeScan: the EICAR test file is INFECTED, with a name
+PASS  PF-0c DW2 ScanPort fakeScan: an absent file, or another firm's, is ERROR (never CLEAN), and no scan throws
+PASS  PF-0c DW2 ScanPort fakeScan: a malformed firm id or key is refused
+PASS  PF-0c DW2 ScanPort fakeScan: passes its contract (4 of 4 cases)
+PASS  PF-0c DW2 ScanPort EicarOnlyScan: a clean stored file is CLEAN
+PASS  PF-0c DW2 ScanPort EicarOnlyScan: the EICAR test file is INFECTED, with a name
+PASS  PF-0c DW2 ScanPort EicarOnlyScan: an absent file, or another firm's, is ERROR (never CLEAN), and no scan throws
+PASS  PF-0c DW2 ScanPort EicarOnlyScan: a malformed firm id or key is refused
+PASS  PF-0c DW2 ScanPort EicarOnlyScan: passes its contract (4 of 4 cases)
+PASS  PF-F3 DW6 pass: ScanPort's contract holds for the fake and the stand-in (4 cases each)
+PASS  PF-F3 DW6 fail: a scanner that answers CLEAN to everything breaks the contract (EICAR, an absent file, a bad key)
+PASS  PF-F3 DW6 pass: EICAR is found anywhere in a file; an ordinary PDF holds none
+PASS  PF-F3 DW8 pass: the scan and the sweep are registered on PF-14's runner, the sweep every minute in UTC
+PASS  PF-F3 DW8 pass: the feature binds the scan job on the local store
+PASS  PF-F3 DW8 fail: on S3 (no scanner bound yet) nothing is registered, so no file is ever marked CLEAN by a stand-in
+PASS  PF-F2's start: a stored file reads SCANNING
+PASS  PF-F3 DW2 pass: a clean file becomes CLEAN with its scan time
+PASS  PF-F3 DW2 pass: the door's onClean ran once, in the transaction that made it CLEAN (it read CLEAN)
+PASS  PF-F3 DW2 fail: a clean file writes no file.quarantined event
+{"time":"2026-12-03T01:41:01.700Z","level":"warn","event":"file_quarantined","firmId":"ab054d65-f80a-4acd-9f21-b67d0f85abb9"}
+PASS  PF-F3 DW1 pass: the EICAR file becomes QUARANTINED with the scanner's name and its scan time
+PASS  PF-F3 DW1 pass: one file.quarantined event, ids and the door only
+PASS  PF-F3 DW1 fail: the door's onClean never runs for a quarantined file
+PASS  PF-F3 DW1 pass: the quarantined file is kept (its bytes and its row), never deleted
+PASS  PF-F3 DW4 pass: the job run twice at once and once more: one state change, one onClean
+{"time":"2026-12-03T01:41:01.796Z","level":"warn","event":"file_quarantined","firmId":"ab054d65-f80a-4acd-9f21-b67d0f85abb9"}
+PASS  PF-F3 DW4 pass: an infected file scanned three times: one event
+PASS  PF-F3 DW4 fail: a finished file is not scanned again and does not move (CLEAN stays CLEAN, no second onClean)
+{"time":"2026-12-03T01:41:01.840Z","level":"warn","event":"scan_pending","firmId":"ab054d65-f80a-4acd-9f21-b67d0f85abb9","attempt":1,"reason":"scanner_down","retry":true}
+PASS  PF-F3 DW3 pass: a scanner error gives SCAN_PENDING (no scan time), and a retry is queued
+PASS  PF-F3 DW3 pass: the retry is due after 1 minute (Sample)
+{"time":"2026-12-03T01:41:01.864Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:01.870Z","level":"warn","event":"scan_pending","firmId":"ab054d65-f80a-4acd-9f21-b67d0f85abb9","attempt":2,"reason":"scanner_down","retry":true}
+PASS  PF-F3 DW3 pass: the second try failed too: the third is due 4 minutes later; still SCAN_PENDING
+{"time":"2026-12-03T01:41:01.884Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:01.885Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:01.886Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:01.887Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:01.889Z","level":"warn","event":"scan_pending","firmId":"ab054d65-f80a-4acd-9f21-b67d0f85abb9","attempt":3,"reason":"scanner_down","retry":true}
+PASS  PF-F3 DW3 pass: the fourth try is due 16 minutes later
+{"time":"2026-12-03T01:41:01.890Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:01.891Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:01.892Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:01.892Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:01.893Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:01.894Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:01.895Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:01.895Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:01.896Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:01.897Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:01.898Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:01.898Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:01.899Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:01.900Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:01.900Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:01.901Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:01.903Z","level":"warn","event":"scan_pending","firmId":"ab054d65-f80a-4acd-9f21-b67d0f85abb9","attempt":4,"reason":"scanner_down","retry":false}
+PASS  PF-F3 DW3 pass: after the third retry no fifth try is queued and the file stays SCAN_PENDING for staff
+PASS  PF-F3 DW3 fail: never CLEAN by default: four errors, no CLEAN, no onClean
+{"time":"2026-12-03T01:41:01.933Z","level":"warn","event":"scan_pending","firmId":"ab054d65-f80a-4acd-9f21-b67d0f85abb9","attempt":1,"reason":"scanner_down","retry":true}
+{"time":"2026-12-03T01:41:01.933Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+PASS  PF-F3 DW3 pass: a scanner back on the retry gives CLEAN from SCAN_PENDING, with onClean once
+{"time":"2026-12-03T01:41:01.971Z","level":"error","event":"scan_failed","firmId":"ab054d65-f80a-4acd-9f21-b67d0f85abb9","error":{"errorName":"Error","frames":["at Object.scan (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_pff3_scan.ts:167:79)","at <anonymous> (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/files/scan/scan-job.ts:96:41)","at process.processTicksAndRejections (node:internal/process/task_queues:103:5)","at async <anonymous> (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/firm-scope.ts:84:82)","at async <anonymous> (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_pff3_scan.ts:168:14)"]}}
+{"time":"2026-12-03T01:41:01.972Z","level":"warn","event":"scan_pending","firmId":"ab054d65-f80a-4acd-9f21-b67d0f85abb9","attempt":4,"reason":"scan_threw","retry":false}
+PASS  PF-F3 DW3 pass: a scanner that throws is an error too (SCAN_PENDING), and the last try queues no retry
+{"time":"2026-12-03T01:41:01.987Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.028Z","level":"error","event":"scan_write_failed","firmId":"ab054d65-f80a-4acd-9f21-b67d0f85abb9","error":{"errorName":"Error","frames":["at Object.onClean (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_pff3_scan.ts:87:42)","at process.processTicksAndRejections (node:internal/process/task_queues:103:5)","at async <anonymous> (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/files/scan/scan-job.ts:107:42)","at async Proxy._transactionWithCallback (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:859:18)","at async <anonymous> (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/files/scan/scan-job.ts:102:23)","at async <anonymous> (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/firm-scope.ts:84:82)","at async <anonymous> (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/files/scan/scan-job.ts:59:7)","at async Object.runDue (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/ports/jobs.ts:96:15)"]}}
+{"time":"2026-12-03T01:41:02.029Z","level":"warn","event":"scan_pending","firmId":"ab054d65-f80a-4acd-9f21-b67d0f85abb9","attempt":1,"reason":"write_failed","retry":true}
+PASS  PF-F3 DW7 pass: an onClean that throws rolls the CLEAN back; the file is SCAN_PENDING, the job did not die, and a retry is queued
+PASS  PF-F3 DW7 fail: while the door fails the file is never CLEAN
+{"time":"2026-12-03T01:41:02.070Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+PASS  PF-F3 DW7 pass: once the door works, the queued retry makes it CLEAN with onClean once
+{"time":"2026-12-03T01:41:02.103Z","level":"warn","event":"file_quarantined","firmId":"ab054d65-f80a-4acd-9f21-b67d0f85abb9"}
+PASS  PF-F3 DW1 pass: a scanner's name that is not a plain signature name is kept as "Unnamed signature"; the file is still QUARANTINED
+PASS  PF-F3 DW1 fail: the odd name itself is never stored
+{"time":"2026-12-03T01:41:02.148Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+PASS  PF-F3 DW5 pass: the sweep queues one scan per SCANNING file, each as its own firm
+PASS  PF-F3 DW5 pass: one platform.bypass line for each firm the sweep listed
+PASS  PF-F3 DW5 pass: no finished file is queued (CLEAN, QUARANTINED and SCAN_PENDING files are not the sweep's)
+{"time":"2026-12-03T01:41:02.172Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+PASS  PF-F3 DW5 fail: a second sweep before the scans ran queues nothing again
+PASS  PF-F3 DW5 fail: firm B's job for firm A's file finds nothing and changes nothing
+{"time":"2026-12-03T01:41:02.217Z","level":"warn","event":"file_quarantined","firmId":"27a7326d-b5dd-48c7-ab1c-a374fb6ba7c4"}
+PASS  PF-F3 DW5 pass: the queued scans run: A's and B's clean files CLEAN, B's EICAR file QUARANTINED
+{"time":"2026-12-03T01:41:02.295Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+PASS  PF-F3 DW5 pass: with nothing SCANNING the sweep lists no firm and writes no line
+PASS  PF-F3 DW5 fail: a scan job with no firm is refused (it never runs across the walls)
+{"time":"2026-12-03T01:41:02.310Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+PASS  PF-F3 DW9 fail: within its first hour a file whose job died is not queued again (its key is used): it is still SCANNING
+{"time":"2026-12-03T01:41:02.337Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.343Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.349Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.355Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.360Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.370Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.375Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.380Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.385Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.390Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.395Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.400Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.410Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.414Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.419Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.427Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.431Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.436Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.443Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.448Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.454Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.459Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.464Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.469Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.477Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.482Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.487Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.491Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.496Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.500Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.505Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.510Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.514Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.518Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.523Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.528Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.532Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.537Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.541Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.546Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.551Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.557Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.562Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.566Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.570Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.575Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.579Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.584Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.588Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.593Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.597Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.601Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.606Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.611Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.615Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.619Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.624Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.629Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.634Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.638Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.645Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.650Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.654Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.658Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+{"time":"2026-12-03T01:41:02.662Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+PASS  PF-F3 DW9 pass: an hour on, the minute's sweep queues it again under that hour's key and the scan makes it CLEAN
+{"time":"2026-12-03T01:41:02.711Z","level":"info","event":"platform_bypass","use":"job:platform.files.scan_sweep","method":"none"}
+PASS  PF-F3 DW9 pass: a fresh upload is still queued by its first key beside stale ones
+
+PF-F3 part 1: 51 passed, 0 failed

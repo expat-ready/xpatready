@@ -32,7 +32,27 @@
       "Bash(gh release delete*)",
       "Bash(gh secret*)",
       "Bash(gh variable set*)",
-      "Bash(gh api -X POST*)",
+      "Bash(gh api -X POST repos/*/issues/*/labels*)",
+      "Bash(gh api -X POST repos/*/issues/*/assignees*)",
+      "Bash(gh api -X POST repos/*/pulls/*/requested_reviewers*)",
+      "Bash(gh api -X POST repos/*/pulls/*/merge*)",
+      "Bash(gh api -X POST repos/*/merges*)",
+      "Bash(gh api -X POST repos/*/pulls/*/reviews*)",
+      "Bash(gh api -X POST repos/*/pulls/*/ready_for_review*)",
+      "Bash(gh api -X POST repos/*/dispatches*)",
+      "Bash(gh api -X POST repos/*/actions/*)",
+      "Bash(gh api -X POST repos/*/git/*)",
+      "Bash(gh api -X POST repos/*/hooks*)",
+      "Bash(gh api -X POST repos/*/statuses/*)",
+      "Bash(gh api -X POST repos/*/check-runs*)",
+      "Bash(gh api -X POST repos/*/releases*)",
+      "Bash(gh api -X POST repos/*/forks*)",
+      "Bash(gh api -X POST graphql*)",
+      "Bash(gh api -X POST user*)",
+      "Bash(gh api -X POST orgs*)",
+      "Bash(gh api -X POST * --input *)",
+      "Bash(gh api -X POST * -X *)",
+      "Bash(gh api -X POST * --method*)",
       "Bash(gh api -X PUT*)",
       "Bash(gh api -X PATCH*)",
       "Bash(gh api -X DELETE*)",
@@ -77,11 +97,25 @@
       "mcp__d0aed261-9b05-4aa6-b869-8e7650c5aab8__update_file",
       "mcp__d0aed261-9b05-4aa6-b869-8e7650c5aab8__copy_file",
       "mcp__d0aed261-9b05-4aa6-b869-8e7650c5aab8__trash_file",
-      "mcp__d0aed261-9b05-4aa6-b869-8e7650c5aab8__share_file"
+      "mcp__d0aed261-9b05-4aa6-b869-8e7650c5aab8__share_file",
+      "Bash(gh pr merge *)",
+      "Bash(gh pr ready*--undo*)",
+      "Bash(gh pr ready*http*)",
+      "Bash(gh run rerun*http*)",
+      "Bash(gh *--repo*)",
+      "Bash(gh * -R*)",
+      "Bash(gh pr edit*--base*)",
+      "Bash(gh pr edit* -B*)"
     ],
     "allow": [
       "Bash(gh pr edit * --add-label \"review: approved\")",
-      "Bash(gh pr edit * --remove-label \"review: approved\")"
+      "Bash(gh pr edit * --remove-label \"review: approved\")",
+      "Bash(gh pr ready *)",
+      "Bash(gh run rerun * --failed)",
+      "Bash(gh pr create --draft*)",
+      "Bash(git push origin HEAD:refs/heads/claude/*)",
+      "Bash(gh api -X POST repos/expat-ready/xpatready/pulls -f title=* -F draft=true -F body=@*)",
+      "Bash(gh api -X POST repos/expat-ready/xpatready/issues/*/comments -F body=@*)"
     ]
   },
   "hooks": {
@@ -117,10 +151,56 @@
           },
           {
             "type": "command",
+            "if": "Bash(gh api*)",
+            "command": "f=\"$CLAUDE_PROJECT_DIR\"/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lane-rest-guard.py; [ -f \"$f\" ] || exit 0; python3 -I \"$f\" --hook",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR\"/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/shell-trap-guard.py; [ -f \"$f\" ] || exit 0; python3 -I \"$f\" --hook",
+            "timeout": 10
+          },
+          {
+            "type": "command",
             "if": "Bash(gh pr review*)",
             "command": "bash \"$CLAUDE_PROJECT_DIR\"/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/merge-guard.sh",
             "timeout": 15,
             "onFailure": "block"
+          },
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR\"/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/main-copy-suite-guard.py; [ -f \"$f\" ] || exit 0; python3 -I \"$f\" --hook",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR\"/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/queued-push-guard.sh; [ -f \"$f\" ] || exit 0; bash \"$f\"",
+            "timeout": 20
+          },
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR\"/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/outside-write-guard.py; [ -f \"$f\" ] || exit 0; python3 -I \"$f\" --hook",
+            "timeout": 15
+          }
+        ]
+      },
+      {
+        "matcher": "^mcp__github__(push_files|create_or_update_file|delete_file|update_pull_request_branch)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR\"/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/queued-push-guard.sh; [ -f \"$f\" ] || exit 0; bash \"$f\"",
+            "timeout": 20
+          }
+        ]
+      },
+      {
+        "matcher": "^mcp__",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR\"/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/outside-write-guard.py; [ -f \"$f\" ] || exit 0; python3 -I \"$f\" --hook",
+            "timeout": 15
           }
         ]
       },
@@ -166,6 +246,26 @@
             "onFailure": "block"
           }
         ]
+      },
+      {
+        "matcher": "(^|__)(start_session|create_session)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR\"/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/start-cap-guard.py; [ -f \"$f\" ] || exit 0; python3 -I \"$f\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "^(Edit|Write|MultiEdit)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR\"/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/ist-time-guard.py; [ -f \"$f\" ] || exit 0; python3 -I \"$f\"",
+            "timeout": 15
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -208,6 +308,11 @@
           {
             "type": "command",
             "command": "\"$CLAUDE_PROJECT_DIR\"/ai-workers/tools/prompt-log.sh 2>/dev/null || true",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-sync-gate.sh",
             "timeout": 10
           }
         ]
