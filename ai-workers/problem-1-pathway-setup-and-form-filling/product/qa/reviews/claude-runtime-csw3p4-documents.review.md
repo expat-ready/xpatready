@@ -78,3 +78,35 @@ The results were the same.
   is needed for the walls. ALLOW still holds 15 files for the later part-4 areas.
 
 Verdict: Approve 574f744c7b
+
+## Round 2 (diff 574f744c7b..b83fa99baa)
+
+0 Important, 1 Nit, 0 Pre-existing.
+
+Scope: `git diff 574f744c7b b83fa99baa` only (two code files, plus this review and the break report). Static read; I rely
+on the builder's fresh isolated run on b83fa99baa (check_csw3_firm_scope exit 0, 119/119).
+
+Round 1 findings:
+* **Finding 1 (weak assertion): fixed, root cause.** `tests/check_csw3_firm_scope.ts:795-796` now requires
+  `status === 200` and `body.sha256` equal to the stored `case_document.sha256` for each firm's document. That value comes
+  only from the walled read (`api/src/case-document-reads.ts:94`). The scan wait (`:791`, `until`, 120 s, the file's
+  `plat_file` rows have left `SCANNING`) fixes the 409 the breaker hit. `scanned` is in the pass line, so a timeout fails
+  the check and cannot pass it. If the scan ends in `SCAN_PENDING` or `QUARANTINED`, the check still answers 409 and the line
+  fails with the status in its detail. If `fileId` is empty, the `u(0)` fallback makes the wait pass at once, but the
+  200/sha256 check then fails. The result is the same either way: the check fails visibly and never passes falsely.
+* **Finding 2 (stale rule text): fixed.** `:868-869` names the case: a job run in the job's own firm (withFirm: core,
+  clients, documents/reupload-ask).
+* **Finding 3 (stray comma): fixed.** `api/src/features/case-document-door.ts:54`.
+
+New in the diff:
+4. **Nit (weak assertion, residual): the pass line does not check `unchanged`.**
+   `tests/check_csw3_firm_scope.ts:796`. `checkUnchanged` returns the stored `sha256` even when the re-hash differs or the
+   file is unreadable (`found_sha256` null, `unchanged` false, still 200). So the line proves the walled read reached the
+   right document, which is what CS-W3 (firm walls) asks. It does not prove the file read through the walls. Fix: also
+   assert `r.body?.unchanged === true`. This does not block.
+
+The breaker's Minor (features/case-upload-doors.ts is on no census list) is outside this diff and outside the claim.
+The builder's reason matches case-at-risk-jobs.ts and client-money-metrics.ts, both of which run no case query of
+their own. No finding.
+
+Verdict: Approve b83fa99baa
