@@ -1,0 +1,32 @@
+diff --git a/.github/workflows/walks-stripe.yml b/.github/workflows/walks-stripe.yml
+index 1b5ac3a13d..b2e4ca32cb 100644
+--- a/.github/workflows/walks-stripe.yml
++++ b/.github/workflows/walks-stripe.yml
+@@ -41,6 +41,8 @@ on:
+       - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/client-money/**
+       - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/client-money-card.ts
+       - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/client-money.prisma
++      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/client-money/**   # the pay page j_57 walks (Copilot on #5086)
++      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/audit/**   # the decline's audit record (Copilot on #5086)
+       - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys/j_91.ts
+       - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys/stripe-relay.ts
+       - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys/walk.mjs
+diff --git a/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-walks-stripe.sh b/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-walks-stripe.sh
+index 35268e7e77..784ffa9ca9 100755
+--- a/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-walks-stripe.sh
++++ b/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-walks-stripe.sh
+@@ -65,5 +65,13 @@ ok "the account is never read from a secret" "$(printf '%s\n' "$job57" | grep -q
+ ok "the card rail's webhook secret is made, masked and exported" "$([ "$(has 'PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET="whsec_$(openssl rand -hex 24)"; echo "::add-mask::$PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET"')" = 1 ] && printf '%s\n' "$job57" | grep -q '^ *export .*PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET' && echo 1 || echo 0)"
+ s=$(line check-walks-stripe.sh); h=$(line '# j57-on-main:begin'); a=$(line '# account-check:begin'); k=$(line '# key-check:begin')
+ ok "order: self-check, skip, account check, key check" "$([ -n "$s" ] && [ -n "$h" ] && [ -n "$a" ] && [ -n "$k" ] && [ "$s" -lt "$h" ] && [ "$h" -lt "$a" ] && [ "$a" -lt "$k" ] && echo 1 || echo 0)" "lines $s $h $a $k"
+-ok "every step after the skip waits on it (8)" "$([ "$(printf '%s\n' "$job57" | grep -c "steps.has.outputs.walk == '1'")" -ge 8 ] && echo 1 || echo 0)"
++# Each step after the skip (id: has), one by one, has an if: that names steps.has.outputs.walk == '1' (Copilot on #5086:
++# a count would pass a new step with no guard). Prints the steps that lack it; none and at least 8 steps checked passes.
++gate=$(printf '%s\n' "$job57" | awk '
++  function done_step() { if (after && cur != "") { n++; if (!g) bad = bad " [" cur "]" } }
++  /^      - / { done_step(); cur = $0; sub(/^ *- */, "", cur); g = 0; if (seen) after = 1 }
++  /^        id: has$/ { seen = 1 }
++  /^ *(- )?if: .*steps\.has\.outputs\.walk == .1./ { g = 1 }
++  END { done_step(); print n "|" bad }')
++ok "every step after the skip has its own if: on it (${gate%%|*} steps)" "$([ "${gate%%|*}" -ge 8 ] && [ -z "${gate#*|}" ] && echo 1 || echo 0)" "no guard on:${gate#*|}"
+ finish
