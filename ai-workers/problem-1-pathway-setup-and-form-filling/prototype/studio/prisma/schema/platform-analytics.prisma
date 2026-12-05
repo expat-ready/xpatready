@@ -4,7 +4,7 @@
 // metric list, one row per metric per day, insert-only snapshot, the firm wall on usage) are in migration
 // 20261205140000_shared__pf118_analytics.
 
-/// One number of one night (SA-9-21): the metric's code, the day it counts for (UTC), its count, and the time the job
+/// One number of one night (SA-9-21): the metric's code, the day it counts for (America/Toronto), its count, and the time the job
 /// counted it (the page's "numbers as of"). One row per metric per day; written once, never changed.
 model PlatformAnalyticsSnapshot {
   day     DateTime @db.Date

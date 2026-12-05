@@ -1,5 +1,5 @@
 // PF-118 part 2 (SA-9-9a, SA-9-8): the feature-usage port. A plan-gated feature's entry point calls `used(firm, feature)`;
-// one row per firm, feature and day (UTC) is kept (a second use that day writes nothing); never what was done inside the
+// one row per firm, feature and day (America/Toronto) is kept (a second use that day writes nothing); never what was done inside the
 // feature. It runs as the firm (PF-12's wall: a firm writes only its own row). A failure to record never stops the
 // feature (it is logged): usage numbers are a count, not a record a person relies on.
 import type { PrismaClient } from "@prisma/client";

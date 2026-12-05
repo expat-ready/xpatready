@@ -116,6 +116,10 @@ try {
   const again = await nightly.run();
   ok("PF-118 SA-9-21 fail: a second run the same night writes no row", again.skipped === true && sql(`select count(*) || ':' || (select count(*) from plat_system_analytics_run) from plat_system_analytics_snapshot`) === before, { again, before });
   ok("PF-118 SA-9-21: the run time is a code constant, nightly", /^\d+ \d+ \* \* \*$/.test(NIGHTLY_CRON) && NIGHTLY_TRIES === 3);
+  // Review R2-1 / breaker round 2 R2-1: a local time that the spring-forward day skips (02:xx in Toronto) never fires that day.
+  const [cm, ch] = NIGHTLY_CRON.split(" ").map(Number); const hhmm = `${String(ch).padStart(2, "0")}:${String(cm).padStart(2, "0")}`;
+  const skipped = (t: string) => Number(sql(`select count(*) from generate_series('2026-01-01'::date, '2028-12-31'::date, '1 day') d where to_char(((d::date + time '${t}') at time zone 'America/Toronto') at time zone 'America/Toronto', 'HH24:MI') <> '${t}'`));
+  ok("PF-118 breaker R2-1 fail: the run time exists on every Toronto day, the spring-forward days of 2026-2028 included (02:17 would skip 3)", skipped(hhmm) === 0 && skipped("02:17") === 3, { at: hhmm, missing: skipped(hhmm), at0217: skipped("02:17") });
   const reg: string[] = [];
   await nightly.register({ handle: async (q: string) => { reg.push(`handle ${q}`); }, recurring: async (q: string, cron: string, zone: string) => { reg.push(`recurring ${q} ${cron} ${zone}`); } } as never);
   ok("PF-118 SA-9-21 (review nit): the job is registered on PF-14's runner, nightly at the constant, in the business time zone (America/Toronto)", reg.join("|") === `handle platform.analytics.nightly|recurring platform.analytics.nightly ${NIGHTLY_CRON} America/Toronto`, reg);
@@ -167,6 +171,11 @@ try {
   ok("PF-118 breaker B8 fail: with no finished night for 27 hours the line reads Not working (the job has stopped)", stopped.state === "NOT_WORKING" && /has stopped/.test(stopped.lastError?.words ?? ""), stopped);
   now = NIGHT1 + 33 * DAY;
   ok("PF-118 SA-9-8 fail: a use older than 30 days is not counted", night(new Date(now).toISOString().slice(0, 10))["usage.case_search"] === undefined);
+  // Breaker round 2 R2-3: the 30 days are Toronto days. The 4 Nov row (cut-off 5 Nov 00:00 EST) reaches back to 6 Oct
+  // 00:00 EDT (04:00Z), an hour more than 720 hours: a sign-in at 00:30 on 6 Oct counts, one at 23:30 on 5 Oct does not.
+  staff(A, "r2-3-in", "2026-10-06T04:30:00Z"); staff(A, "r2-3-out", "2026-10-06T03:30:00Z");
+  now = Date.parse("2026-11-05T08:17:00Z"); await nightly.run();
+  ok("PF-118 breaker R2-3 fail: monthly active users counts 30 Toronto days across the clock change (00:30 on day 30 in, 23:30 the evening before out)", night("2026-11-04")["users.monthly_active"] === 1, night("2026-11-04"));
 
   // ------------------------------------------------------------------------------------------------ columns, money, walls
   const cols = sql(`select string_agg(column_name, ',' order by ordinal_position) from information_schema.columns where table_name = 'plat_system_analytics_snapshot'`);

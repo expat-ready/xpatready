@@ -88,3 +88,62 @@ The review (`claude-serene-cori-skpfvi.review.md`) already holds Findings 1–3:
 
 ## Verdict
 **Changes needed.** B1 blocks the merge at 80defb43ed: the walls guard fails in CI. B2 departs from the requirement (BR-15, America/Toronto) without raising it. B4 leaves QA-871's demo firm unable to open a case or store a file. B5 and B7 make the status line say Not working on good nights. The rest are Minor.
+
+## Round 2 (diff 80defb43ed..29fed960a0)
+**Setup.** `git archive` of 29fed960a0 into my scratch area, with a private Prisma client generated from its schema. Probe: `/tmp/claude-0/s/609462570468/scratchpad/r2/probe2.mts`, run with `npx tsx --tsconfig api/tsconfig.json <probe>` from the extracted studio. It uses fresh databases `xr_studio_brk118r2_<pid>` on 127.0.0.1:54329, every migration applied, dropped afterwards. Port 4400 was not used. US$0, no model call. PR suite `check_pf118_snapshot.ts`: 42 passed, 0 failed. `check_pf15_limits.ts`: 69/0.
+
+### Findings
+**R2-1. Major: the nightly job never runs on the spring-forward day, so that night's row is lost and the status line wrongly reads "stopped".**
+- Cause: the B2 fix runs `17 2 * * *` in America/Toronto (`nightly.ts:37-38`). On the second Sunday of March, 02:00–02:59 does not exist in Toronto. pg-boss decides each pass with cron-parser's `prev()` (`node_modules/pg-boss/dist/timekeeper.js:659-663`), and `prev()` never returns that day's slot.
+- Repro: `/tmp/claude-0/s/609462570468/scratchpad/r2/cron4.mjs` calls pg-boss's own `Timekeeper.prototype.readOccurrences` every 30 s from 2027-03-13 to 03-16 UTC. It fires only `2027-03-13T07:17Z` and `2027-03-15T06:17Z`; 14 March never fires. 8 March 2026 behaves the same way.
+- Effects:
+  1. The row for 13 March 2027 is never written. Each run writes only the day before, and no run fills a missed day (`nightly.ts:119-121`).
+  2. `businessNumbersCheck` reads Not working ("the nightly job has stopped") from 2027-03-14T09:17Z until about 03-15T06:19Z (probe step 5, "spring-forward").
+- The fall-back day is fine: the run fires once (2026-11-01T07:17Z), and the 25 h gap still reads Working.
+- Fix: a run time outside 02:00–02:59 local time, and/or a run that fills every missing day up to yesterday.
+
+**R2-2. Minor: one PF-15 limit change on the Internal plan makes the rollback impossible for good.**
+- `rollback.sql:1-5` says the plan delete is refused only while a subscription or a Demo marker uses the plan.
+- PF-15's `PlanLimitChanges.change` (`limit-changes.ts:53`) accepts any plan code, inactive ones included. Its `platform_limit_change` row references the plan with ON DELETE RESTRICT, and a trigger refuses to remove that row ("a limit change is a record, never changed or removed").
+- Repro (probe step 8): insert one limit-change row for `internal`. `rollback.sql` is then refused at line 9 (`violates RESTRICT`), and the row cannot be deleted. The refusal is whole and the tables stay, which is safe, but the rollback note gives no way out.
+- Fix: name this case in the note, or have the change route refuse inactive plans.
+
+**R2-3. Minor: "monthly active users" uses a 720-hour window, not 30 Toronto days.**
+- Where: `nightly.ts:78` computes `t.now - interval '30 days'` in the pool's UTC session.
+- Repro: cut-off 2026-11-02T05:00Z (00:00 EST). 30 Toronto days back is 2026-10-03T04:00Z, but the code starts at 05:00Z. A sign-in at 2026-10-03T04:30Z (00:30 Toronto, inside the 30 days) is left out.
+- This breaks BR-15 ("the 30-day windows use one fixed business timezone") by one hour on the nights near a clock change. The usage window (`:86`) already counts Toronto dates correctly.
+
+### Round-1 fixes: what held
+- **B1:** `check_pf12_walls.ts` gives 105 passed. Every guard line passes, including "every firm table's policy … names the session's firm". The 5 failures are the same API-start module-resolution noise as in round 1 (scratch copy). `plat_system_*` is the existing PF-4s/PF-119 family.
+- **B2/B3, Toronto (probe step 2):**
+  - Runs at 07:17Z on 1 Nov, 2 Nov, 1 Dec and 2 Dec give days 10-31, 11-01, 11-30 and 12-01. Their `as_of` is Toronto midnight: 04:00Z in EDT, 05:00Z in EST.
+  - A first subscription at 30 Nov 22:00 Toronto (12-01T03:00Z) is new on the 30 Nov row. One at 1 Dec 00:30 Toronto is new on the 1 Dec row only. 31 Oct 23:30 EDT goes to October, 1 Nov 00:30 EDT to November.
+  - Cancellations: one at 23:59:59 on 30 Nov goes to November, one at 00:00:00 on 1 Dec to December.
+  - `FeatureUsage.used` at 12-01T03:00Z stores day 2026-11-30.
+- **B4:** a firm on Internal gets `platform_entitlement_limit` 600 / 120 / 102400 with `has_row=true`. The plan stays inactive, $0, with no Stripe price. Its limit rows go with the plan (FK CASCADE; the PR's rollback test).
+- **B5, the lock (probe step 4):**
+  - Five runs at once: one writes 14 rows; all five return ok, attempts 1; five run rows read `1:true`.
+  - A run held 3 s in its count while another finishes: the slow one finds the rows and returns `written:false, ok:true`.
+  - A foreign session holding the advisory lock for 7 s: try 1 fails with P2028 (Prisma's 5 s transaction timeout) and writes nothing; try 2 writes. With the real 60 s wait this always recovers.
+- **B6 (probe step 7):**
+  - A subscription row touched with no event is not counted.
+  - Two ENDED events count the firm once.
+  - A firm that cancels and re-subscribes counts as active, not cancelled.
+  - An April event is not counted in May.
+  - A Demo firm's ENDED event is not counted.
+  - Billing's `webhook.ts:174` is the only writer of the event, with `payload.new`. Nothing prunes `module_event`.
+- **B7:** the rows and the run's ok are written in one transaction (`nightly.ts:133-139`). A failed try leaves neither (lock repro above).
+- **B8:**
+  - At 26 h − 1 min the line reads Working; at 26 h + 1 min, Not working.
+  - With no run ever: Working until 26 h after the server started, then Not working.
+  - `run()` wraps everything, `asBypass` refusals included, and returns instead of throwing.
+- **B9, privileges after the REVOKE:**
+  - `xr_app` and `xr_data` hold SELECT only on both tables. `xr_app` is a NOINHERIT member of `xr_staff_bypass`.
+  - A session for no firm is refused on INSERT, UPDATE and DELETE (permission denied).
+  - The bypass role holds INSERT on the snapshot and INSERT/UPDATE on the run table, with no UPDATE or DELETE on the snapshot.
+  - With the real `Db` (xr_app), the nightly job writes through `asBypass`.
+  - `latest()` and `lastRun()` read as xr_app for no firm. They read null inside a firm (closed, as designed).
+- **B10:** the builder's reason is accepted. No entry point calls the port yet, and the codes are constants (Question 2).
+
+### Round 2 verdict
+**Changes needed: one Major.** R2-1 is a fault the Toronto fix introduced, and it happens every March. Every round-1 Blocker and Major (B1–B4) and B5–B9 hold. R2-2 and R2-3 are Minor.

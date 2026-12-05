@@ -95,3 +95,34 @@ Read only `git diff f4a57e68b9004d7174dce2b30afd12ce5836341c..29fed960a02d52760f
 Round-1 Questions 1 (QA-871's probe needs a firm on the Internal plan: a pending Lead decision, not a finding against this diff), 2 (no plan-gated entry point calls `FeatureUsage.used`) and 3 (whether "cancelled" means the move to ENDED or the cancel being set) are still open.
 
 Reviewer: Approve 29fed960a02d52760fd40f2725b11f742bd6395f
+
+## Fresh reviewer (whole head 8c9c158fdc…; asked at 58cb590864…, the head moved by one comment-only commit)
+
+Reviewed the whole of `git diff origin/main...8c9c158fdc422fb782985cb6ecc81dd114bce038` (REVIEW.md §6 fresh reviewer: no earlier round on this PR; the earlier rounds were not used as a starting point). `git diff 58cb590864 8c9c158fdc` is two reordered doc-comment lines in `sample-seed.ts`. This PR is risky (REVIEW.md §5: schema and migration, grants).
+
+**0 Important, 2 Nit, 0 Pre-existing**
+
+### What was checked
+* **Migration** (`20261205140000_shared__pf118_analytics/migration.sql`): additive only. The grants hold because `xr_staff_bypass` inherits `xr_data` (pf12 walls migration:107) and only gets SELECT/INSERT on the snapshot and SELECT/INSERT/UPDATE on the run table, so the snapshot stays insert-only. The usage table is forced RLS with `pf12_firm` and firm-first, with UPDATE/DELETE revoked. The metric check matches `METRICS`. The Internal (Sample) plan is `active = false`, and every plan reader that offers a plan filters `active: true` (`signup.ts:134,170,234,272,293,328`, `plan-change/service.ts:60,77`, `stripe-setup.ts:157`). The limits are copied from Firm. Nothing walks `firm_id` tables generically: `demo.ts` sweepOrphans reads `workspace_id` only, so the usage table's lack of DELETE breaks no clean-up.
+* **Rollback** is one transaction. It is refused in one piece while a firm is on the Internal plan, and it removes the plan and the tables (tested, `check_pf118_snapshot.ts:186-195`).
+* **The count query** (`nightly.ts:62-87`): the cut-off and month are in Toronto; demo, PROVISIONING, ABANDONED and DELETED firms are left out of every line, `firsts` included through `f`. Cancellation reads billing's real event: `webhook.ts:174` writes `payload.new`, which the query reads. The usage window is 30 days up to the row's day. The lock is taken, then the rows are checked again; the rows and the run's outcome are written in one transaction.
+* **Status line:** `since` is set once, when the provider factory runs (server start). The job is registered with `recurring(name, cron, zone)` (`ports/jobs.ts:56`).
+* **QA-871 seed:** `seedDemoFirm` is idempotent by key, does nothing without the plan, and is run only by the gated Sample seed.
+
+### Runs (this head, scratch databases; isolated copy on :4493, never :4400)
+`check_pf118_snapshot.ts` 42/0 · `check_pf118_demo_marker.ts` 26/0 · `check_pf15_limits.ts` 69/0 · `check_pf12_walls.ts` 110/0 · `check_bypass_uses.ts` 52/0 · `check_pf119_integrations.ts` 35/0 · `check_pf3_platform_schema.ts` 75/0 · `check_pf12b_bypass_audit.ts` 70/0 · qa's `tests/qa/qa_r118_demo_marker_probe.ts` on `isolated.sh frv118 4493` **5/0**, including the QA-871 line. Afterwards the copy held `sample-demo|ACTIVE|internal|ACTIVE` alongside the two case-side firms, and the copy was stopped and dropped.
+
+Journey test (`.claude/skills/journey-test`): **not run, no score.** The diff adds no screen (the Business and Usage pages are part 3). The API walk above stands in for it.
+
+### Findings
+**F1. Nit (stale comment: time zone).** `api/src/platform/analytics/usage.ts:2` says the usage day is "(UTC)" and `nightly.ts:2` says "(NIGHTLY_CRON, UTC)". The code uses `BUSINESS_ZONE` (America/Toronto) for both (`usage.ts:21`, `nightly.ts:39-40`). The PR body's "month of the run's day, UTC" has the same drift. Fix: say "America/Toronto (BUSINESS_ZONE)" in all three places.
+
+**F2. Nit (audit noise: wider than its claim).** `nightly.ts:130-131` writes a `platform.bypass` line for every row of `platform_firm`, including demo, deleted, abandoned and set-up firms, every night. Its comment (and `analytics.bypass.ts`) says "each firm counted". The extra lines are harmless (more audit, never less). Fix: either select the same set as the query's `f` CTE, or reword the comment to "every firm read".
+
+### Questions (P-582; left out, for the tech lead)
+1. `seedDemoFirm` is proved only by qa's probe on an isolated copy. No builder suite calls it, so a regression in the seed would only show in qa's run. Consider a seed check in a later row.
+2. As already raised: no entry point calls `FeatureUsage.used` yet (PR Question 2), and the Payment hold double-count is a later row (the earlier P1).
+
+Note: while this review ran, uncommitted edits appeared in the shared working tree from another lane: `nightly.ts` (monthly active users over 30 Toronto days, breaker round 2 R2-3), `check_pf118_snapshot.ts` (+2 checks) and the break report. They are not in 8c9c158fdc and this verdict does not cover them. The 42/0 above is the committed suite: the edited one has 44 checks. Once they are pushed, they are a push after Approve and get a diff-only review (REVIEW.md §6).
+
+Fresh reviewer: Approve 8c9c158fdc422fb782985cb6ecc81dd114bce038

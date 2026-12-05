@@ -1,5 +1,5 @@
 // PF-118 part 2 (R1.118; SA-9-1, -1a, -4, -5a, -7, -8, -9, -13, -21, -23, -25): the one nightly job that counts the Business
-// numbers and writes one snapshot row per number per day. On PF-14's runner at a code constant (NIGHTLY_CRON, UTC). A
+// numbers and writes one snapshot row per number per day. On PF-14's runner at a code constant (NIGHTLY_CRON, America/Toronto). A
 // night is tried at most three times (the first try and two retries, SA-9-21 / BR-13), inside the job so the count is
 // exact; after the third failure no row is written, the run table keeps the failure with its time and redacted words, and
 // the page keeps reading the last good night (`latest`), with that night's "numbers as of" time. Counts only: no person,
@@ -17,7 +17,8 @@
 //    re-subscribes in one month is never both cancelled and active (SA-09 v2.5's edge case);
 //  * trial conversion: trials whose trial end fell in the month, and of those the firms now on an Active subscription; the
 //    share is converted ÷ ended (worked out on the page, never stored as a money figure);
-//  * monthly active users: distinct firm staff whose last sign-in is within the 30 days before the cut-off (a count only);
+//  * monthly active users: distinct firm staff whose last sign-in is within the 30 business-zone days before the cut-off
+//    (a count only; 30 Toronto days, not 720 hours, breaker round 2 R2-3);
 //  * module counts in the month: assessments run (fo_assessment), prospects created (fo_prospect: a lead is fo_lead and
 //    is not counted), cases opened (runtime_case), documents uploaded (plat_file), automatic messages sent (an
 //    automation step that sent a message: auto_step_run Success with an outbox row);
@@ -59,7 +60,8 @@ export type RunOutcome = { written: boolean; ok: boolean; attempts: number; skip
 /** One count query for the whole snapshot; $1 is the cut-off, $2 the business time zone. Demo firms are left out of
  *  every line. */
 const COUNTS = `
-WITH t AS (SELECT $1::timestamptz AS now, date_trunc('month', ($1::timestamptz - interval '1 microsecond') AT TIME ZONE $2) AT TIME ZONE $2 AS m0, $2::text AS zone),
+WITH t AS (SELECT $1::timestamptz AS now, date_trunc('month', ($1::timestamptz - interval '1 microsecond') AT TIME ZONE $2) AT TIME ZONE $2 AS m0,
+  ($1::timestamptz AT TIME ZONE $2 - interval '30 days') AT TIME ZONE $2 AS d30, $2::text AS zone),
 demo AS (SELECT firm_id FROM platform_firm_demo),
 f AS (SELECT p.id, p.status FROM platform_firm p WHERE p.id NOT IN (SELECT firm_id FROM demo) AND p.status NOT IN ('PROVISIONING', 'ABANDONED', 'DELETED')),
 live AS (SELECT DISTINCT s.firm_id FROM platform_subscription s, t WHERE s.status <> 'ENDED' AND s.created_at < t.now),
@@ -76,7 +78,7 @@ UNION ALL SELECT 'trials.ended', count(*)::int FROM f WHERE f.id IN (SELECT firm
 UNION ALL SELECT 'trials.converted', count(*)::int FROM f WHERE f.id IN (SELECT firm_id FROM trials)
   AND EXISTS (SELECT 1 FROM platform_subscription s WHERE s.firm_id = f.id AND s.status = 'ACTIVE')
 UNION ALL SELECT 'users.monthly_active', count(DISTINCT st.id)::int FROM platform_staff st, t WHERE st.firm_id IN (SELECT id FROM f)
-  AND st.last_sign_in_at >= t.now - interval '30 days' AND st.last_sign_in_at < t.now
+  AND st.last_sign_in_at >= t.d30 AND st.last_sign_in_at < t.now
 UNION ALL SELECT 'module.assessments_run', count(*)::int FROM fo_assessment x, t WHERE x.firm_id IN (SELECT id FROM f) AND x.created_at >= t.m0 AND x.created_at < t.now
 UNION ALL SELECT 'module.prospects_created', count(*)::int FROM fo_prospect x, t WHERE x.firm_id IN (SELECT id FROM f) AND x.created_at >= t.m0 AND x.created_at < t.now
 UNION ALL SELECT 'module.cases_opened', count(*)::int FROM runtime_case x, t WHERE x.firm_id IN (SELECT id FROM f) AND x.created_at >= t.m0 AND x.created_at < t.now
@@ -126,7 +128,8 @@ export class NightlyNumbers {
       if (attempt > 1) await (this.d.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))))(this.d.waitMs ?? RETRY_WAIT_MS);
       try {
         await this.d.beforeTry?.(attempt);
-        // PF-12b: every firm counted gets its platform.bypass line first; a firm whose line cannot be written fails the try.
+        // PF-12b: the count reads every firm's rows (demo and set-up firms are read to be left out), so every firm gets its
+        // platform.bypass line first; a firm whose line cannot be written fails the try (fresh review F2).
         const firms = await this.d.db.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM platform_firm ORDER BY id`;
         const { error: notRecorded } = await touchEachFirm(this.d.db, firms.map((f) => f.id));
         if (notRecorded) throw notRecorded;
