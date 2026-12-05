@@ -32,6 +32,7 @@ import { PrismaClient } from "@prisma/client";
 import { chromium, type Browser, type Page } from "playwright";
 import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts";
 import { money, NOT_VALID, payWords, RECEIVED, safeCheckoutUrl } from "../web/src/modules/client-money/pay/contract.ts";
+import { moneyVisible } from "./lib/money-visible.ts";
 import { client, recorder } from "./runtime/api.ts";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
@@ -63,18 +64,21 @@ const A = sql(`select id from platform_firm where key = 'sample-firm'`), run = D
 if (sql(`select count(*) from money_payment_settings where firm_id = '${A}'`) === "0") sql(`insert into money_payment_settings (firm_id, updated_by, updated_at) values ('${A}', 'seed:FO-7s2', now())`);
 sql(`update money_payment_settings set operating_details = 'Interac e-Transfer to billing@sample-firm.example (Sample)' where firm_id = '${A}'`);
 const TOWNER = await signIn("user-R"), TOFF = await signIn("user-O");
-const PB = sql(`insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values (gen_random_uuid(), '${A}', 'Client B', 'Sample', 'fo7s2p.${run}@example.org', 'seed:FO-7s2', now()) returning id`);
-const invoice = async (unit: number) => {
-  const d = await api(TOWNER, "POST", `${M}/invoices`, { personId: PB, currency: "CAD" });
-  await api(TOWNER, "POST", `${M}/invoices/${d.body?.id}/lines`, { kind: "FEE", description: `Work permit application ${run}`, unitMinor: unit, ratePpm: 130000 });
+// a client the staff can see (C5: a won prospect with the client as subject, the firm's "everyone sees all"), as j_57 seeds it
+const PB = moneyVisible(rawSql, A, "person", sql(`insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values (gen_random_uuid(), '${A}', 'Client B', 'Sample', 'fo7s2p.${run}@example.org', 'seed:FO-7s2', now()) returning id`));
+const invoice = async (unit: number, deposit = false) => {
+  // a deposit ("On signing", FO-7w1) is fixed when the draft is made (money_invoice_source_fixed): that draft is written by SQL
+  const d = deposit ? { body: { id: sql(`insert into money_invoice (firm_id, person_id, currency, deposit, created_by, updated_at) values ('${A}', '${PB}', 'CAD', true, 'seed:FO-7s2', now()) returning id`) } }
+    : await api(TOWNER, "POST", `${M}/invoices`, { personId: PB, currency: "CAD" });
+  await api(TOWNER, "POST", `${M}/invoices/${d.body?.id}/lines`, { kind: "FEE", description: `Work permit application ${run}`, unitMinor: unit });
   await api(TOWNER, "POST", `${M}/invoices/${d.body?.id}/issue`);
   const v = (await api(TOWNER, "GET", `${M}/invoices/${d.body?.id}/detail`)).body?.invoice;
   return { id: d.body?.id as string, number: v?.number as string, due: v?.dueMinor as number };
 };
 const I1 = await invoice(100000), I2 = await invoice(50000), I3 = await invoice(20000);
 const tokenOf = (a: Ans) => String(a.body?.url ?? "").split("/money/pay/")[1] ?? "";
-ok("FO-7s2 P setup: three issued invoices for Client B (CAD 1,130.00, 565.00, 226.00); operating details set; the account not connected",
-  I1.due === 113000 && I2.due === 56500 && I3.due === 22600 && sql(`select count(*) from money_payment_account where firm_id = '${A}' and status = 'ACTIVE'`) === "0", [I1, I2, I3]);
+ok("FO-7s2 P setup: three issued invoices for Client B (CAD 1,000.00, 500.00, 200.00; the firm adds no tax); operating details set; the account not connected",
+  I1.due === 100000 && I2.due === 50000 && I3.due === 20000 && sql(`select count(*) from money_payment_account where firm_id = '${A}' and status = 'ACTIVE'`) === "0", [I1, I2, I3]);
 
 const browser: Browser = await chromium.launch({ headless: process.env.HEADED !== "1", ...(existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {}) });
 const errs: string[] = [];
@@ -99,7 +103,7 @@ try {
   await so.goto(`${BASE}/money/invoices/${I1.id}`); await so.locator("[data-invoice-number]").waitFor({ timeout: 60_000 });
   await so.locator('[data-action="COPY_PAY_LINK"]').click(); await so.locator("[data-pay-link-url]").waitFor({ timeout: 20_000 });
   const url1 = await so.locator("[data-pay-link-url]").inputValue(), T1old = url1.split("/money/pay/")[1] ?? "", said1 = await so.locator("[data-pay-link-said]").innerText();
-  ok("FO-7s2 P1 pass: Copy pay link makes the link for the full amount due (CAD 1,130.00) and says any earlier link no longer works",
+  ok("FO-7s2 P1 pass: Copy pay link makes the link for the full amount due (CAD 1,000.00) and says any earlier link no longer works",
     /\/money\/pay\/[0-9a-f]{32}\.[A-Za-z0-9_-]{43}$/.test(url1) && said1.includes(money(I1.due, "CAD")) && /earlier link .* no longer works/.test(said1), { url1, said1 });
   await shot(so, "copy-pay-link-1440");
   await so.locator('[data-action="COPY_PAY_LINK"]').click(); await so.waitForFunction((u) => (document.querySelector("[data-pay-link-url]") as HTMLInputElement | null)?.value !== u, url1);
@@ -167,7 +171,7 @@ try {
 
   // ---------------------------------------------------------------------------------------------- P4: the return page (real API)
   const before4 = sql(`select count(*) from money_payment where invoice_id = '${I2.id}'`);
-  const d = await tab(null, 375); await pay(d, T2, true);
+  const d = await tab(null, 375); await pay(d, T2, true); await d.locator("[data-pay-confirming], [data-pay-confirmed]").first().waitFor({ timeout: 30_000 });
   const page4 = await d.locator("main").innerText();
   ok("FO-7s2 P4 pass: the return page says \"Payment received — your receipt is on its way\" and the invoice is being confirmed", (await d.locator('[data-pay-state="done"]').innerText()) === RECEIVED && /being confirmed/.test(page4), page4.slice(0, 200));
   ok("FO-7s2 P4 fail: the redirect paid nothing (no payment, the invoice still open) and the page offers no pay button",
@@ -219,9 +223,10 @@ try {
   ok("FO-7s2 P7 fail: a paid invoice shows no declined-card line and no Copy pay link", (await so.locator("[data-card-failure]").count()) === 0 && (await so.locator('[data-action="COPY_PAY_LINK"]').count()) === 0);
 
   // ---------------------------------------------------------------------------------------------- P8: never trust (P-567 (3))
-  const I6 = await invoice(25000); sql(`update money_invoice set deposit = true where id = '${I6.id}'`);
+  const I6 = await invoice(25000, true);
   await so.goto(`${BASE}/money/invoices/${I6.id}`); await so.locator("[data-invoice-number]").waitFor({ timeout: 60_000 });
   const dep = await api(TOWNER, "POST", `${M}/invoices/${I6.id}/pay-link`);
+  ok("FO-7s2 P8 setup: the deposit invoice is issued and owing", !!I6.number && I6.due === 25000, I6);
   ok("FO-7s2 P8 fail: a deposit invoice offers no Copy pay link, and the API refuses one (409 DEPOSIT), nothing stored",
     (await so.locator('[data-action="COPY_PAY_LINK"]').count()) === 0 && dep.status === 409 && dep.body?.code === "DEPOSIT" && sql(`select coalesce(pay_link_token_hash, 'none') from money_invoice where id = '${I6.id}'`) === "none", dep.status);
   await so.goto(`${BASE}/money/invoices/${I5.id}`); await so.locator("[data-invoice-number]").waitFor({ timeout: 60_000 });
