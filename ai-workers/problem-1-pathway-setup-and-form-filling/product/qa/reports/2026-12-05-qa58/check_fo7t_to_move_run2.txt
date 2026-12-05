@@ -1,0 +1,85 @@
+NOTICE:  database "xr_studio_fo7t3_scratch_10272" does not exist, skipping
+PASS  FO-7t DW1 fail: firm B UNANSWERED with nothing held: the To move list, I moved these and Undo answer 404 (no trust route answers), nothing written
+PASS  FO-7t DW1 pass (the same route, trust on): with YES the list answers 200, empty, with no totals
+PASS  FO-7t DW11 pass (AG-6-73 test): INV 169.50 and INV 960.50 paid from trust → CAD 1,130.00 trust → operating, two lines, each its withdrawal's open amount
+PASS  FO-7t DW11 fail → pass (AG-6-73 test): a return of 960.50 before moving → the list says 169.50, one line; the returned withdrawal is no longer listed
+PASS  FO-7t DW11 pass: ?currency=USD reads only USD lines (none here); a currency that is not one → 422
+PASS  FO-7t DW12 fail (AG-6-73 §12): a CAD line in a USD batch → 422 on lines (one batch per currency), nothing written
+PASS  FO-7t DW12 fail: no transfer date, or one in the future → 422, nothing written
+PASS  FO-7t DW12 fail (break M1): a transfer date before 2000 (the database's own bound, money_move_batch_date_check) → 422 on transferDate, never a 500, nothing written
+PASS  FO-7t DW12 fail (keys): a Case Officer without agent/payment:record → 403
+PASS  FO-7t DW12 fail: a move over the open amount (169.51 of 169.50) → 409 MOVE_REFUSED with the database's words; the route holds no cap of its own (its input check passed, the database refused)
+PASS  FO-7t DW12 pass: two people ticking the same line at once → one batch (201), the other 409 MOVE_REFUSED; the line moved once
+PASS  FO-7t DW12 pass: the batch answers its id, the transfer date, the total and its lines; the moved amount leaves the list
+PASS  FO-7t DW12 pass: part of a line (CAD 4.00 of 10.00) → 201; CAD 6.00 stays on the list
+PASS  FO-7t DW12 fail: no line → 422, nothing written
+PASS  FO-7t DW12 fail: 101 lines → 422 (at most 100 a batch, so its audit line names every line), nothing written
+PASS  FO-7t DW12 fail: a line naming no trust entry of the firm → 404, nothing written
+PASS  FO-7t DW13 fail (PF-28: the id before the body; batch 45469373950): a malformed batch id with an empty body → 404, never 422, nothing written
+PASS  FO-7t DW13 fail (AG-6-73 rule 6): an undo without a reason → 422, nothing written
+PASS  FO-7t DW13 pass: an undo with a reason → 201 naming the batch it undoes; its lines go back to the list (169.50 open again)
+PASS  FO-7t DW13 fail (break M1): an undo dated before 2000 → 422 on transferDate, never a 500, nothing written
+PASS  FO-7t DW13 fail: a second undo of the same batch → 409 MOVE_REFUSED (already undone), nothing written
+PASS  FO-7t DW13 fail: an undo of an undo → 409 with the database's words
+PASS  FO-7t DW12 pass (Lead 96, R3-m1): 100 rounds of a two-line batch (P1's and P2's pick lines) against a pick by P2 on Q's invoice → all 200 answer 201, no deadlock (40P01), no 500
+PASS  FO-7t DW10 fail: firm B reads none of firm A's lines, and undoing or moving firm A's batch or line → 404
+PASS  FO-7t DW10 fail (C5, fails closed): a Case Officer with agent/payment:record who sees no case and no client → an empty list, and moving a line it cannot see → 404, nothing written
+PASS  FO-7t DW10 fail (review M2, C5 on the undo): the same Case Officer undoing a batch whose line is on a case it cannot see → 404, nothing written, the batch still moved
+PASS  FO-7t DW10 pass (C5): a Case Manager who sees the cases reads the same lines as the Owner
+PASS  FO-7t DW10 pass (audit): one trust_money.moved line per batch and one trust_money.move_undone per undo; every refusal above wrote none
+PASS  FO-7t DW18 pass: trust.moved once per batch and once per undo, from TRUST_EVENT
+PASS  FO-7t DW18 fail (AG-6-33 §10): its payload carries ids, the amount and its currency only — no name, reason or reference
+{"time":"2026-12-05T12:36:10.231Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+{"time":"2026-12-05T12:36:10.246Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+{"time":"2026-12-05T12:36:10.251Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+{"time":"2026-12-05T12:36:10.253Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+{"time":"2026-12-05T12:36:10.256Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+{"time":"2026-12-05T12:36:10.258Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+{"time":"2026-12-05T12:36:10.261Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+{"time":"2026-12-05T12:36:10.264Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+{"time":"2026-12-05T12:36:10.266Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+{"time":"2026-12-05T12:36:10.270Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+{"time":"2026-12-05T12:36:10.274Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+{"time":"2026-12-05T12:36:10.277Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+{"time":"2026-12-05T12:36:10.279Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+{"time":"2026-12-05T12:36:10.281Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+{"time":"2026-12-05T12:36:10.283Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+{"time":"2026-12-05T12:36:10.286Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+{"time":"2026-12-05T12:36:10.288Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+{"time":"2026-12-05T12:36:10.290Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+{"time":"2026-12-05T12:36:10.292Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+{"time":"2026-12-05T12:36:10.294Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+{"time":"2026-12-05T12:36:10.296Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+{"time":"2026-12-05T12:36:10.298Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+{"time":"2026-12-05T12:36:10.300Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+{"time":"2026-12-05T12:36:10.302Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+{"time":"2026-12-05T12:36:10.304Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+PASS  FO-7t DW14 fail: lines just under 25 days old (the daily sweep ran each day) → no item for anyone
+{"time":"2026-12-05T12:36:10.320Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+PASS  FO-7t DW14 pass (AG-6-73 rule 5): lines over 25 days old → one item for each holder of agent/payment:record (user-R, user-T), the item the firm, kind trust-to-move-waiting
+PASS  FO-7t DW14 fail: none for a person without agent/payment:record (user-O), none for firm B (nothing waiting there)
+{"time":"2026-12-05T12:36:10.386Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+{"time":"2026-12-05T12:36:10.410Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+{"time":"2026-12-05T12:36:10.435Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+PASS  FO-7t DW14 pass (fires once): the sweep run again (two more days, and once by hand) → still one item each, and the reminder ran once (no second notify)
+PASS  FO-7t DW14 setup: every open line moved, 100 lines a batch → the list is empty
+{"time":"2026-12-05T12:36:10.990Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+PASS  FO-7t DW14 pass: after moving, the sweep finds nothing waiting and tells nobody again
+PASS  FO-7t DW14 setup (break M2): the first item's key names the oldest waiting line (W1), and one clean-up batch holds it
+{"time":"2026-12-05T12:36:11.108Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+{"time":"2026-12-05T12:36:11.171Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+{"time":"2026-12-05T12:36:11.217Z","level":"info","event":"platform_bypass","use":"job:client_money.trust_to_move_sweep","method":"none"}
+PASS  FO-7t DW14 pass (break M2): a batch undone puts old lines back on the list → the item is sent once more (unread again), and the sweep run again sends nothing more
+PASS  FO-7t ruling (b) fail: moving CAD 300.00 paid from a cheque not yet cleared → 409 UNCLEARED naming the amount, acknowledge "unclearedAcknowledged"; nothing written
+PASS  FO-7t ruling (b) pass: with CAD 100.00 of cleared money on the case, moving CAD 100.00 → 201 without asking (cleared money counted first)
+PASS  FO-7t ruling (b) fail (mixed money): CAD 50.00 more, with the cleared money used up → 409 UNCLEARED, nothing written
+PASS  FO-7t ruling (b) pass: the same move acknowledged → 201 (a warning, never a block); its audit line records the acknowledgement
+PASS  FO-7t ruling (b) fail: a refund of money a cheque not yet cleared still covers → 409 UNCLEARED (Lead 25's question on refunds), nothing written
+PASS  FO-7t ruling (b) pass: the refund acknowledged → 201; a refund of cleared money only (Client a's e-Transfer) → 201 without asking
+PASS  FO-7t R4-1 pass: after the cheque is reversed as Returned, a refund of the client's cleared money → 201 without asking (a reversed cheque is never "not yet cleared")
+PASS  FO-7t R4-1 pass: moving the CAD 400.00 paid from the cleared e-Transfer → 201 without asking, with no acknowledgement recorded
+PASS  FO-7t R4-1 pass: a cheque corrected in part counts for what is left: the CAD 100.00 cleared refunds without asking
+PASS  FO-7t R4-1 fail: one cent more is still from the cheque (CAD 300.00 of it may bounce) → 409 UNCLEARED, nothing written
+PASS  FO-7t R4-1 fail (break m1): moving what a reversed cheque paid → 409 UNCLEARED naming the CAD 500.00 shortfall a reversal left, never "CAD 0.00"
+
+49 passed, 0 failed

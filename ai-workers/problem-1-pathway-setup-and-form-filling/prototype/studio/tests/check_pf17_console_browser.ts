@@ -106,7 +106,7 @@ try {
   await p1.getByRole("row").nth(1).waitFor({ timeout: 10_000 }).catch(() => undefined);
   const focusAfter = await p1.evaluate(() => (document.activeElement?.tagName ?? "") + "|" + (document.activeElement?.textContent ?? ""));
   ok("PF-17 B1 pass (round 2, review #9): after sign-in the focus is on the page's heading and the tab is titled for the page",
-    focusAfter === "H1|Firms" && (await p1.title()) === "Firms · ExpatReady console", { focusAfter, title: await p1.title() });
+    focusAfter === "H1|Firms" && (await p1.title()) === "Firms · ExpatReady · Console", { focusAfter, title: await p1.title() });
   await p1.screenshot({ path: join(SHOTS, "01-firms-1440.png"), fullPage: true });
 
   // ---------------------------------------------------------------------------------------- B2 rows equal the API

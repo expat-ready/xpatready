@@ -1,0 +1,18 @@
+PASS  FO-7m B6 fail: sample-solo, trust unanswered and nothing held: the page says only "not available" and no "Monthly check" anywhere, menu included — "sample-solo\n\nFind a person, company or file\n/\n\n?\nSolo representative (Sample)\nSign out\n\nMoney\n\nInvoices\nPayments\nGetting paid\nExports\nMoney\nMoney\n\nNot available\n\nThis page is not available for your firm."
+PASS  FO-7m B6 pass: sample-firm, trust Yes, the Owner: Money shows "Monthly check" in its menu
+PASS  FO-7m B1 fail: before Save there is no saved check ("No check saved in CAD yet.")
+PASS  FO-7m B1 pass: on 30 Nov the parts show case balances CAD 169.50, waiting CAD 0.00 and fees CAD 0.00, each with its source in words
+PASS  FO-7m B1 pass: typed 169.50 → expected CAD 169.50, difference CAD 0.00, no note field
+PASS  FO-7m B5 pass: axe-core finds 0 serious or critical issues on the form at 1440 px — []
+PASS  FO-7m B1 pass: Save → "Check saved" and the check in Saved checks (CAD): 30 Nov, bank and expected CAD 169.50, difference CAD 0.00, who saved it — "30 Nov 2026\tCAD 169.50\tCAD 169.50\tCAD 0.00\t—\tRepresentative (Sample)\nDec 5, 2026"
+PASS  FO-7m B2 fail: 189.50 shows a difference of CAD 20.00 and the note field; Save without a note says "Add a short note about the difference." and saves nothing — "CAD 20.00"
+PASS  FO-7m B2 pass: with a note it saves (nothing blocked), and Saved checks shows CAD 20.00 with the note
+PASS  FO-7m B3 fail→pass (break M2): the page showed CAD 0.00, the figures changed meanwhile; Save is refused in words on the page, the figures reload (CAD 174.50) and the note field opens; nothing saved — ["CAD 0.00","Add a short note about the difference. The bank figure differs from the expected balance by CAD -5.00. Nothing was saved."]
+PASS  FO-7m B7 fail→pass: after the refusal the bank figure is corrected to 174.50 (difference CAD 0.00): the note field closes and no note is asked — ["CAD 0.00",0]
+PASS  FO-7m B7 pass/fail: a note typed while there was a difference is not stored once the difference is CAD 0.00 (saved with no note) — "<none>|0"
+PASS  FO-7m B8 fail→pass: with the firm in Pacific/Kiritimati and the browser in UTC−12, the latest statement date is the firm's yesterday (max and accepted), never the browser's — ["2026-12-06","2026-12-05","2026-12-05"]
+PASS  FO-7m B4 pass: keyboard only, a check for 31 Oct (CAD 0.00, before any entry) is typed and saved by Tab and Enter
+PASS  FO-7m B4 pass/fail: ArrowRight moves to the USD tab (selected and focused, its own empty history), ArrowLeft back to CAD
+PASS  FO-7m B5 pass: no sideways scroll at 375, 1024 and 1440 px — []
+
+16/16 passed
