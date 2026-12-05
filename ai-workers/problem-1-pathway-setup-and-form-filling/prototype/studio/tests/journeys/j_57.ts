@@ -30,11 +30,12 @@
 // on that page; only what proves Stripe itself stays failing on part 5: W1's account read from Stripe, and W4's test mode.
 //   ... && J57_RAIL=fake tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_57.ts j57 4457
 import "reflect-metadata";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { chromium, type Page } from "playwright";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed.ts";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { moneyVisible } from "../lib/money-visible.ts";
@@ -155,7 +156,7 @@ try {
   ok("R1.57 W7 (FO-7c part 2a, AG-6-49): firm B, with no connected account, offers no card: its offline details, or its contact line when none are saved", pubB.status === 200 && pubB.body?.card?.offered === false && (!!pubB.body?.offline?.details || /^Please contact /.test(pubB.body?.offline?.contact ?? "")), pubB.body);
 
   // ---------------------------------------------------------------------------------------- W3-W6, W9: by screens
-  const browser = await chromium.launch({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 150 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+  const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 150 : 0 }));   // LR-183: the one launch rule
   try {
     // The staff side: Getting paid › Card payments (FO-7s2 part 1) and the invoice's Copy pay link (FO-7s2 part 2).
     const staffCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
