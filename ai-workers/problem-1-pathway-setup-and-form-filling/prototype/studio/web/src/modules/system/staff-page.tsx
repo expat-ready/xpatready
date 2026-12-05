@@ -33,12 +33,13 @@ function InviteDialog({ open, onClose, run, onDone }: { open: boolean; onClose: 
     if (!name.trim()) f.displayName = "Give their full name.";
     if (!email.trim()) f.email = "Give their work email.";
     if (!roles.length) f.roles = "Choose at least one role.";
-    if (publisher && !/^[A-Za-z]{2}$/.test(country.trim())) f.countries = "A two-letter country code, such as CA.";
+    const codes = country.split(/[\s,]+/).filter(Boolean).map((c) => c.toUpperCase());
+    if (publisher && (!codes.length || codes.some((c) => !/^[A-Z]{2}$/.test(c)))) f.countries = "Two-letter country codes, such as CA, or CA, US.";
     setFields(f); setError(null);
     if (Object.keys(f).length) return;
     setBusy(true);
     try {
-      await run(() => systemApi("/staff", { method: "POST", json: { displayName: name.trim(), email: email.trim(), roles, ...(publisher ? { countries: [country.trim().toUpperCase()] } : {}) } }));
+      await run(() => systemApi("/staff", { method: "POST", json: { displayName: name.trim(), email: email.trim(), roles, ...(publisher ? { countries: codes } : {}) } }));
       onDone(C.done.invite(email.trim().toLowerCase())); onClose();
     } catch (e) {
       if (e instanceof StepUpCancelled) return;
@@ -60,8 +61,8 @@ function InviteDialog({ open, onClose, run, onDone }: { open: boolean; onClose: 
             <span><span className="font-medium">{r.name}</span><span className="block text-text-muted">{r.job}</span></span></label>)}
           {fields.roles ? <p id="invite-roles-error" className="text-sm text-text-danger">{fields.roles}</p> : null}
         </fieldset>
-        {publisher ? <Field label="Country" hint="Content publisher works only on their countries." error={fields.countries ?? null}>
-          <Input value={country} onChange={(e) => setCountry(e.target.value)} maxLength={2} className="w-24 uppercase" data-field="countries" aria-invalid={!!fields.countries || undefined} /></Field> : null}
+        {publisher ? <Field label="Countries" hint="Content publisher works only on these. Two-letter codes, separated by commas." error={fields.countries ?? null}>
+          <Input value={country} onChange={(e) => setCountry(e.target.value)} maxLength={60} className="w-48 uppercase" data-field="countries" aria-invalid={!!fields.countries || undefined} /></Field> : null}
         {error ? <Notice tone="danger" title="Not sent"><span role="alert" data-invite-error>{error}</span></Notice> : null}
         <button type="submit" hidden />
       </form>

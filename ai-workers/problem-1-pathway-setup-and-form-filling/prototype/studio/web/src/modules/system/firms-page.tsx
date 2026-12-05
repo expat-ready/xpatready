@@ -3,7 +3,7 @@
 // `GET /api/system/firms` exactly as answered: health is part 1's (shown with its reasons, in words and a shape), failed
 // jobs are shown, not judged (BR-3), "N+" with one note when the read reached its cap (BR-4, m1), "Not known" when it
 // failed. The order and the filters are the server's; the page never re-sorts. Without the key the API's own words show
-// (BR-1). PF-117 part 3: the account manager column, "account manager inactive" under a deactivated one. Read only: no row action (a firm's own panel is not part of R1.93, Lead 26 Q3).
+// (BR-1). PF-117 part 3: the account manager column, "account manager inactive" under a deactivated one, and Change (the one row action: set or reassign it). Otherwise read only: no other row action (a firm's own panel is not part of R1.93, Lead 26 Q3).
 import * as React from "react";
 import { useSearchParams } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";

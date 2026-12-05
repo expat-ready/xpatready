@@ -307,17 +307,36 @@ try {
   await k.locator("[data-staff-done]").waitFor({ timeout: 15_000 });
   ok("K (WCAG 2.1.1): an invite sent with the keyboard only", sql(`select count(*) from plat_system_staff where email = '${KEY}'`) === "1");
   await k.screenshot({ path: join(SHOTS, "staff-1024.png"), fullPage: true });
+  const keyLink = linkIn(await until(async () => (await mails(KEY))[0], "the keyboard invite's mail"))!;
+  await row(k, KEY).locator('[data-row-action="cancel"]').click();
+  await press(k, '[data-action-confirm="cancel"]', '[data-staff-done]:has-text("was cancelled")');
+  ok("C (SA-7-6): Cancel invite: the row reads Setup incomplete and the link is refused (410)", await statusOf(k, KEY) === "Setup incomplete"
+    && (await api(null, "/system/invites/look", "POST", { token: tokenOfLink(keyLink) })).status === 410);
   await k.context().close();
 
-  // ── P: Support reads, no actions ──
+  // ── P: who sees which actions (SA7-D5) ──
   const s = await fresh();
   await signIn(s, SUPPORT);
-  const hasStaff = await s.getByRole("navigation", { name: "Console" }).getByRole("link", { name: "Staff" }).count();
-  if (hasStaff) { await toStaff(s); ok("P (SA7-D5): Support sees the list with no Invite button and no row actions", !(await s.locator("[data-invite-open]").isVisible()) && await s.locator("[data-row-action]").count() === 0); }
-  else ok("P (SA7-D5): Support without the list key has no Staff link", true);
+  ok("P (SA7-D5, BR-1): Support, without the list key, has no Staff link", await s.getByRole("navigation", { name: "Console" }).getByRole("link", { name: "Staff" }).count() === 0);
+  await s.goto(`${BASE}/system/staff`);
+  const notYours = await s.locator('[data-not-yours="/system/staff"]').innerText({ timeout: 15_000 });
+  ok("P (BR-1): Support typing /system/staff reads the no-key words, with no list, Invite or action", /permission this page needs/.test(notYours) && await s.locator("[data-invite-open], [data-row-action], [data-staff-row]").count() === 0, notYours);
   ok("P (SA-7-4): Support's direct invite is refused (403)", (await api(await token(SUPPORT), "/system/staff", "POST", { email: `x.${RUN}@expatready.com`, displayName: "X", roles: ["platform-support"] })).status === 403);
-  ok("AM (SA-2-26): Support has no Change on Firms", await (async () => { await s.goto(`${BASE}/system/firms`); await s.waitForTimeout(1500); return await s.locator("[data-account-manager-change]").count() === 0; })());
+  await s.goto(`${BASE}/system/firms`);
+  await s.locator("[data-firm-row], [data-firms-error]").first().waitFor({ timeout: 20_000 });
+  ok("AM (SA-2-26): Support has no Change on Firms", await s.locator("[data-account-manager-change]").count() === 0);
   await s.context().close();
+  // An Admin (remove, not manage): no Invite; on an active person only End sessions and Deactivate; the Owner's row refused.
+  const ADMIN = `admin.${RUN}@expatready.example.com`; seed(ADMIN, `Plain Admin ${RUN}`, "platform-admin");
+  const ad = await fresh();
+  await signIn(ad, ADMIN); await toStaff(ad);
+  const ownerActions = await row(ad, OWNER).locator("[data-row-action]").evaluateAll((els) => els.map((e) => e.getAttribute("data-row-action")));
+  ok("P (SA7-D5): an Admin sees no Invite button, and on an active person only End sessions and Deactivate", !(await ad.locator("[data-invite-open]").isVisible()) && JSON.stringify(ownerActions) === JSON.stringify(["end", "deactivate"]), ownerActions);
+  await row(ad, OWNER).locator('[data-row-action="deactivate"]').click();
+  await ad.locator('[data-field="reason"]').fill("Trying (Sample)");
+  await press(ad, '[data-action-confirm="deactivate"]', "[data-action-error]");
+  ok("P fail (SA7-D5): the Admin's deactivation of the Owner is refused in the server's words; the Owner stays active", (await ad.locator("[data-action-error]").innerText()).length > 0 && sql(`select status from plat_system_staff where email = '${OWNER}'`) === "ACTIVE");
+  await ad.context().close();
   ok("no page error in any browser", errors.length === 0, errors.slice(0, 3).join(" | "));
 } catch (e) {
   ok("the walk ran to the end", false, String(e).slice(0, 400));
