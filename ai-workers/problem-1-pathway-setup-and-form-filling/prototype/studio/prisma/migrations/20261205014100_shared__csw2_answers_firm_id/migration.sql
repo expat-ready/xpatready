@@ -137,7 +137,7 @@ BEGIN
       UNION ALL SELECT 'validated_copy', id FROM validated_copy WHERE firm_id IS NULL) e
     LIMIT 20) q;
   IF bad IS NOT NULL THEN
-    RAISE EXCEPTION 'CS-W2 answers stopped: % (fix the rows, then: npx prisma migrate resolve --rolled-back 20261204110000_answers__csw2_answers_firm_id, and migrate again)', bad
+    RAISE EXCEPTION 'CS-W2 answers stopped: % (fix the rows, then: npx prisma migrate resolve --rolled-back 20261205014100_shared__csw2_answers_firm_id, and migrate again)', bad
       USING ERRCODE = '23514';
   END IF;
   SET CONSTRAINTS ALL IMMEDIATE;   -- the backfill's deferred checks run now; ALTER TABLE refuses pending trigger events

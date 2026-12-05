@@ -1,7 +1,7 @@
 // CS-W2 part answers (Release 1 row R1.3; BACKLOG CS-W2; brief design/briefs/CS-W2.md part 4; contract v0.1 §8 steps 2,
 // 2a, conditions 1 and 3; P-575, P-588 (4)): the platform firm on the eight tables of answers.prisma. Each named case has a
 // pass and a fail.
-//   1. a scratch database: every migration before 20261204110000_answers__csw2_answers_firm_id, two Sample firms, a case of
+//   1. a scratch database: every migration before 20261205014100_shared__csw2_answers_firm_id, two Sample firms, a case of
 //      each (party, subject, stage, filing, item, two snapshots, a form copy, its validated copy, a portal section, an
 //      answer and the answer superseding it, a group row, a "none apply"), and a party with no firm with one subject and
 //      one answer; then the migration and every later one. DW4.1 (backfill, required on the case side, empty under a
@@ -19,7 +19,7 @@ import { answer, generateCopy, needVisitorVisa, openCase, sql as copySql } from 
 import { recorder } from "./runtime/api.ts";
 
 const { ok, summary } = recorder();
-const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations"), NEW = "20261204110000_answers__csw2_answers_firm_id";
+const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations"), NEW = "20261205014100_shared__csw2_answers_firm_id";
 const BIN = "/opt/homebrew/opt/postgresql@18/bin", HOST = "127.0.0.1:54329", pg = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
 const u = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const SHA = "0".repeat(64);

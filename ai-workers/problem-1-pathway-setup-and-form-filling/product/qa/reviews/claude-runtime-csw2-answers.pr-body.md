@@ -1,4 +1,4 @@
-migration: `20261204110000_answers__csw2_answers_firm_id` (one folder, area file `answers.prisma`; back-relation lines on `cases.prisma` and `filings.prisma`, which Prisma requires). No shared contract, no API change.
+migration: `20261205014100_shared__csw2_answers_firm_id` (one folder, area file `answers.prisma`; back-relation lines on `cases.prisma` and `filings.prisma`, which Prisma requires). No shared contract, no API change.
 
 **What and why.** Walls between firms (R1.3) is Partial: qa's last score (3 Dec, `qa/reports/2026-12-03-capability-R1.64-R1.66-R1.3-R1.75-qaH.md`) names the missing parts, among them **CS-W2 `answers`** (answer_snapshot, entered_section, form_instance with no `firm_id`) and **CS-W2 `evidence`**. This PR is **CS-W2 part answers** (brief `design/briefs/CS-W2.md` part 4): the platform firm on all eight tables of `answers.prisma`, so a firm's answers, frozen snapshots, form copies, validated copies and portal ticks carry its firm at the database, and a row cannot point at another firm's parent. Part `evidence` follows in its own PR (one part, one PR, P-610).
 
