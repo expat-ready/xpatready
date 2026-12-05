@@ -55,3 +55,16 @@ In every run: "setup: the second confirmation is stopped (SUPPRESSED) and is fil
 ```
 Hand-over: pr-suites part 7's QA-808 failure does not reproduce: main, this head and head+main (3 runs) each pass 13/13 on isolated copies; this PR touches no message, booking or merge file. No code change; Reviewer: Approve 2ec928702e73559c199182dbfcdaa8b5a03075b1 still names the last code commit (the commits after it are records only). Next step: re-run part 7 alone; if it is red again, the run link goes to qa for QA-808's wait. Head: the records commit this line rides on (git log -1 origin/claude/runtime-fo15b).
 ```
+
+**Comment 10 (Lead 23's ask, 5 Dec: merge origin/main for the 24-part pr-suites): stopped on a conflict; nothing merged**
+```
+Question for the tech lead: merging origin/main (a4d2ec285c) into claude/runtime-fo15b conflicts in 2 files, both PF-28's exception list:
+- prototype/studio/tests/pf28-allow-list.json: this PR adds "POST /api/front-office/people/:personId/assessment/:aid/review missing" (FO-15b); main's PF-4pw (#4572) adds six portal-access lines (invite, resend, reinvite, unsuspend, revoke, sessions/end) at the same place.
+- prototype/studio/tests/check_pf28_inputs.ts: EXCEPTIONS_CEILING: this PR 25 → 26, main 25 → 31.
+Per /next §5.2 I listed the files, changed nothing (merge aborted, branch unchanged at its last pushed head) and ask. I recommend the union: keep all seven lines (main's six, then FO-15b's one) and EXCEPTIONS_CEILING = 32 with a comment "FO-15b: … review missing joins the exceptions (31 → 32)" before main's PF-4pw note; then the PF-28 sweep on an isolated copy must read 32 exceptions. That merge commit is no longer a pure merge of main (it edits a PR file), so it needs a diff-only review of the resolution; Lead's line for it, please: "resolve as union, 32" (or another ruling).
+```
+
+**Comment 11 (Hand-over)**
+```
+Hand-over: the merge of origin/main (a4d2ec285c) for the 24-part pr-suites stopped on a conflict in the PF-28 exception list (pf28-allow-list.json, check_pf28_inputs.ts: FO-15b's review line vs PF-4pw's six portal lines; ceilings 26 vs 31). Nothing merged, no code changed; the branch is at its last pushed head plus this records commit. Next step: the Lead rules on the resolution (recommended: union, ceiling 32); then merge, PF-28 sweep on an isolated copy, a diff-only review of the resolution, push, and the new pr-suites run. Head: the records commit this line rides on (git log -1 origin/claude/runtime-fo15b).
+```
