@@ -111,6 +111,10 @@ export const KEPT_SQL: ReadonlyArray<readonly [string, string]> = [
   // (#3733 round 7 N2; who owns such a file is part 2c's).
   ["awaiting_other_eraser", `SELECT (SELECT count(*) FROM case_client WHERE firm_id = $1::uuid AND fo_person_id = $2::uuid)
      + (SELECT count(*) FROM plat_complaint WHERE firm_id = $1::uuid AND subject_id = $2::uuid) AS n`],
+  // AS-2c: the client copies made of the person's assessments (an insert-only row and its file under the firm's
+  // assessment/<run>/ key). Their clearing (the file deleted, the row kept as a tombstone) is a later row: counted as kept.
+  ["assessment_copies_not_yet_erasable", `SELECT count(*) AS n FROM fo_assessment_share s JOIN fo_assessment a ON a.firm_id = s.firm_id AND a.id = s.assessment_id
+     WHERE s.firm_id = $1::uuid AND a.person_id = $2::uuid`],
   // Break m3, PF-21m: the person's mail, by the export's own rule (platform/messages/person-mail.ts, personMailScope), counted
   // once across the person and their merged records ($2 their own ids: records, leads, own prospects; $3 the CORPORATE
   // prospects they share; $4 their own addresses): every email and address link filed to an own id; on a shared company
@@ -165,6 +169,7 @@ export const KEPT_WORDS: Readonly<Record<string, readonly [string, "sample" | "f
   activity_log: ["activity log lines (7 years)", "floor"], awaiting_other_eraser: ["case, complaint or export rows", "other"], insert_only_records: ["notes, attribution, merge and message records", "later"],
   message_addresses: ["message addresses (whom each was sent to)", "later"],   // review m4: as 2b-1 agreed, not a new Sample class
   mail_not_yet_erasable: ["filed mail", "later"],
+  assessment_copies_not_yet_erasable: ["assessment client copies", "later"],   // AS-2c
 };
 const GROUP_WORDS = { sample: "Sample, Unconfirmed: no counsel", floor: "kept by a floor", other: "waiting for another module's eraser", later: "not yet erasable" } as const;
 /** "Kept (Sample, Unconfirmed: no counsel): consent proof 2. Kept (kept by a floor): activity log lines (7 years) 1. Cleared: …" —

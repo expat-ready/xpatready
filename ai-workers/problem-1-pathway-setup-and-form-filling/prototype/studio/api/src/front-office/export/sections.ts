@@ -36,6 +36,7 @@ export const FO_TABLES: readonly TableSpec[] = [
   ["client-updates", "Updates sent to clients", "FoClientUpdate"], ["portal-activity", "Client portal activity", "FoPortalActivityEvent"],
   ["assessment-facts", "Assessment answers", "FoAssessmentFact"], ["assessments", "Eligibility assessments", "FoAssessment"],
   ["assessment-overrides", "Assessment overrides", "FoAssessmentOverride"], ["assessment-reviews", "Assessment reviews", "FoAssessmentReview"],
+  ["assessment-client-copies", "Assessment client copies", "FoAssessmentShare"],   // AS-2c
 ];
 
 /** A stored file's name in the zip: the section, the row id, then the last part of its stored key (keeps its extension). */
@@ -57,5 +58,6 @@ export async function frontOfficeSections(firmId: string, tx: Tx): Promise<Modul
   for (const c of await tx.foIdentityCheck.findMany({ where: { firmId, copyFileKey: { not: null } }, orderBy: { id: "asc" }, select: { id: true, copyFileKey: true, copySha256: true } }))
     if (c.copyFileKey && c.copySha256) files.push({ key: c.copyFileKey, name: fileName("identity-document-copy", c.id, c.copyFileKey), sha256: c.copySha256 });
   for (const t of await tx.foRetainerTemplate.findMany({ where, orderBy: { id: "asc" }, select: { id: true, fileKey: true, fileSha256: true } })) files.push({ key: t.fileKey, name: fileName("retainer-template", t.id, t.fileKey), sha256: t.fileSha256 });
-  return { module: FRONT_OFFICE_MODULE, sections, files, words: "Each signed document is listed with its sealed copy and its audit trail; a retainer signed offline has its signed copy; a kept identity document copy is included. Each retainer template's current file is included, not its earlier files. Booking links, a signer's one-time code and session, and the signing provider's raw notices are not included." };
+  for (const a of await tx.foAssessmentShare.findMany({ where, orderBy: { id: "asc" }, select: { id: true, fileKey: true, sha256: true } })) files.push({ key: a.fileKey, name: fileName("assessment-client-copy", a.id, a.fileKey), sha256: a.sha256 });   // AS-2c
+  return { module: FRONT_OFFICE_MODULE, sections, files, words: "Each signed document is listed with its sealed copy and its audit trail; a retainer signed offline has its signed copy; a kept identity document copy is included; each client copy of an assessment is included. Each retainer template's current file is included, not its earlier files. Booking links, a signer's one-time code and session, and the signing provider's raw notices are not included." };
 }

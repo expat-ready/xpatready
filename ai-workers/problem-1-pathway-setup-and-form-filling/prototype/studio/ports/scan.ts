@@ -13,8 +13,12 @@ import { FirmId } from "./audit.ts";
 import { FileKey } from "./files.ts";
 
 /** What a scan found. `name` is the scanner's name for what it found (kept as plat_file.signature_name); `reason` is an
- *  id-shaped word for the log (never a file's content). */
-export type ScanVerdict = { verdict: "CLEAN" } | { verdict: "INFECTED"; name: string } | { verdict: "ERROR"; reason: string };
+ *  id-shaped word for the log (never a file's content).
+ *  PF-F3 follow-up (GuardDuty, Lead 23's ruling 5 Dec): PENDING is a scanner that scans by itself (GuardDuty scans each
+ *  object as it lands) and has not finished this file yet: still scanning, not an error, never served. An ERROR with
+ *  `final: true` is an answer the scanner will not change by being asked again (GuardDuty skipped the file, could not read
+ *  it, or failed it): the file is held and an alert raised at once, with no retries. */
+export type ScanVerdict = { verdict: "CLEAN" } | { verdict: "INFECTED"; name: string } | { verdict: "PENDING" } | { verdict: "ERROR"; reason: string; final?: boolean };
 
 /** A signature name as kept: letters, digits and . _ : / ( ) - and spaces, 1 to 200 characters. */
 export const SignatureName = z.string().regex(/^[A-Za-z0-9 ._:/()-]{1,200}$/, "a scanner's signature name");
@@ -22,7 +26,7 @@ export const SignatureName = z.string().regex(/^[A-Za-z0-9 ._:/()-]{1,200}$/, "a
 export interface ScanPort {
   /** Scans the firm's stored file `key`. CLEAN only when the scanner read every byte and found nothing; INFECTED with the
    *  scanner's name; ERROR for anything else (the file absent or another firm's, the scanner down or slow). Never throws
-   *  for a scan that failed: it answers ERROR. A malformed firm id or key is refused (a ZodError), before any read. */
+   *  for a scan that failed: it answers ERROR. PENDING only from a scanner that scans by itself (never CLEAN while it waits). A malformed firm id or key is refused (a ZodError), before any read. */
   scan(firmId: string, key: string): Promise<ScanVerdict>;
 }
 
