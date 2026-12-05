@@ -9,23 +9,33 @@
 // hash, and the next run raises it.
 //
 // Each run, for each firm's chain and 'platform' (a Sample demo chain restarts at each demo reset, P-571 (1), and is
-// never anchored; committed lines in no chain are the checker's 'unsealed'):
-//  1. The chain's latest anchor is read from the archive itself (never from our own table, which a rewrite could
-//     change too): `audit-chain/<chain>/head-<seq, 19 digits>.json`, the highest seq.
+// never anchored; committed lines in no chain are the checker's 'unsealed'). The chains are those with lines, those our
+// state table names, and those the archive's index names (`audit-chain-index/<chain>.json`, written once with a chain's
+// first anchor): a chain whose every line was deleted, or respelled, is still checked against its anchor (breaker B1).
+//  1. The chain's latest anchor is read from the archive itself: `audit-chain/<chain>/head-<seq, 19 digits>.json`, the
+//     highest seq. Our table's last anchored seq is only where the listing starts (list's startAfter, so a run never
+//     pages through the chain's whole history): a lowered seq still lists the newer anchors, and a raised one, or an
+//     archive that lists no anchor at or after it, or none at all for an indexed chain, is a mismatch (breaker M2).
 //  2. Check: the line at the anchored seq exists, its stored entry_hash is the anchored hash, and its content still
 //     gives that hash (recomputed in the database with the trigger's canonical form). Otherwise the chain no longer
-//     matches its anchored head: AlertPort's audit_chain_break once (rule SA-11-5, entity audit_anchor, the anchored seq
-//     and the chain's head as the range; seq numbers only, never a line's content), and the chain is never anchored
-//     again until a person clears its state (a rewrite is never blessed by a new anchor; as the checker, it never heals).
-//  3. Advance: when the chain's head is past the anchored seq, the lines from the anchor to the head are verified,
-//     linked from the anchored hash (verify.ts); intact, the head is written once (put, kept ARCHIVE_YEARS, the
-//     closure copy's keep period), and nothing is written when the head did not move. A segment that does not link is
-//     not anchored (the checker raises its break).
+//     matches its anchored head: AlertPort's audit_chain_break (rule SA-11-5, entity audit_anchor, the anchored seq and
+//     the chain's head as the range; seq numbers only, never a line's content), once, and again each day it lasts
+//     (our table's claim is a speed bump, not a switch: a poked claim delays the next alert by a day at most, breaker
+//     M1). The check runs every run whatever the table says; the chain is not anchored while it fails (a rewrite is
+//     never blessed), and anchoring resumes only when the chain is restored to match.
+//  3. Advance: when lines other than the audit jobs' own platform.bypass lines (this job's, the checker's) were written
+//     after the anchored seq, the lines from the anchor to the head are verified, linked from the anchored hash
+//     (verify.ts); intact, the head is written once (put, kept ARCHIVE_YEARS, the closure copy's keep period). Nothing
+//     is written when the head did not move, or moved only by those jobs' own lines (so 'platform' is not anchored
+//     every run by the run itself). A segment that does not link is held (the checker raises its break).
 //  4. A write (or the archive's list or read) that fails is tried 3 times in the run; still failing, AlertPort's
-//     audit_write_failed once for that failing spell (rule SA-11-5, entity audit_anchor), cleared at the next write
-//     that succeeds, and the error is logged each run: never a silent pass. The next run (30 minutes) tries again.
-//     A key already written (another run, the same head) is read back: the same seq and hash is a success, a different
-//     one is a mismatch (2).
+//     audit_write_failed (rule SA-11-5, entity audit_anchor), once for the failing spell and again each day it lasts,
+//     cleared by the next run whose archive steps all succeed, and the error is logged each run: never a silent pass.
+//     A key already written (another run, the same head) is read back: the same seq and hash is a success, a
+//     different one is a mismatch (2).
+// Not covered (SA-11-5's limit, stated): lines written after the last anchor (at most about 30 minutes) can be
+// rewritten before the next run anchors them; and a newer anchor forged by someone who may write to the bucket hides the
+// older ones from this check (only the app's task role may PutObject, AUD-2c).
 // The archive unset (PLATFORM_AUDIT_ARCHIVE_BUCKET, local copies and CI's server) logs audit_chain_anchor_off each run.
 // Reading every firm's lines crosses the firm walls: the job runs on its declared bypass use (anchor.bypass.ts, audit
 // "platform") and writes its one firm-less platform.bypass line first.
@@ -44,22 +54,35 @@ export const CHAIN_ANCHOR_QUEUE = "platform.audit.chain_anchor", CHAIN_ANCHOR_CR
 /** Tries per archive step in one run, and the waits between them. */
 export const ANCHOR_TRIES = 3;
 export const ANCHOR_WAITS_MS = [500, 2000] as const;
-export const ANCHOR_PREFIX = "audit-chain";
+export const ANCHOR_PREFIX = "audit-chain", ANCHOR_INDEX = "audit-chain-index";
+/** An alert still true is raised again after a day (Sample: no source names a repeat). */
+export const ANCHOR_REALERT_MS = 24 * 3600_000;
+/** The audit jobs' own platform.bypass lines on 'platform', which alone never count as an advance. */
+export const OWN_JOB_USES = ["job:platform.audit.chain_anchor", "job:platform.audit.chain_check", "job:platform.audit.chain_full"] as const;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const HEAD_KEY = /\/head-(\d{19})\.json$/;
+const CHAIN = /^(platform|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+const MAX_SEQ = 9223372036854775807n;
 
-/** The archive key of one chain's anchor at a seq. */
+/** The archive key of one chain's anchor at a seq, and of the chain's index entry. */
 export const anchorKey = (chainKey: string, seq: bigint) => `${ANCHOR_PREFIX}/${chainKey}/head-${seq.toString().padStart(19, "0")}.json`;
+export const indexKey = (chainKey: string) => `${ANCHOR_INDEX}/${chainKey}.json`;
+/** The seq an anchor key of this chain names, or null for any other key (another folder, a nested one, another width). */
+function seqOfKey(chainKey: string, key: string): bigint | null {
+  const p = `${ANCHOR_PREFIX}/${chainKey}/head-`;
+  if (!key.startsWith(p) || !/^\d{19}\.json$/.test(key.slice(p.length))) return null;
+  const n = BigInt(key.slice(p.length, p.length + 19));
+  return n >= 1n && n <= MAX_SEQ ? n : null;
+}
 
 /** What an anchor object holds: the chain, the seq and its entry_hash (hex). No line content. */
 export type Anchor = { v: 1; chainKey: string; seq: string; entryHash: string; anchoredAt: string };
 export const anchorBytes = (a: Anchor) => Buffer.from(JSON.stringify({ v: 1, chainKey: a.chainKey, seq: a.seq, entryHash: a.entryHash, anchoredAt: a.anchoredAt }));
 
-function parseAnchor(chainKey: string, key: string, bytes: Buffer): Anchor | null {
+function parseAnchor(chainKey: string, seq: bigint, bytes: Buffer): Anchor | null {
   try {
-    const o = JSON.parse(bytes.toString("utf8")) as Anchor, m = HEAD_KEY.exec(key);
-    return o?.v === 1 && o.chainKey === chainKey && typeof o.seq === "string" && /^\d{1,19}$/.test(o.seq) && m && BigInt(m[1]!) === BigInt(o.seq)
+    const o = JSON.parse(bytes.toString("utf8")) as Anchor;
+    return o?.v === 1 && o.chainKey === chainKey && typeof o.seq === "string" && /^\d{1,19}$/.test(o.seq) && BigInt(o.seq) === seq
       && typeof o.entryHash === "string" && /^[0-9a-f]{64}$/.test(o.entryHash) ? o : null;
   } catch { return null; }
 }
@@ -70,15 +93,16 @@ export type AnchorRunResult = {
   chains: number;
   /** Chains whose head was written this run. */
   anchored: string[];
-  /** Chains that no longer match their anchored head (this run or before), and those alerted by this run. */
+  /** Chains that do not match their anchored head, and those alerted by this run. */
   mismatched: string[];
-  /** Chains whose archive step failed after its tries, and those alerted by this run. */
+  /** Chains whose archive step failed after its tries ("index" when the index could not be read), and those alerted. */
   failed: string[];
   alerted: string[];
   /** Chains not anchored because the lines since the anchor do not link (the checker's break). */
   held: string[];
 };
 
+type State = { anchoredSeq: bigint; mismatchSeq: bigint | null; mismatchAt: Date | null; failedAt: Date | null };
 class Mismatch extends Error { constructor(readonly fromSeq: bigint) { super("audit anchor: the chain does not match its anchored head"); } }
 
 export class AuditChainAnchor {
@@ -95,17 +119,28 @@ export class AuditChainAnchor {
     const out: AnchorRunResult = { on: this.archive !== null, chains: 0, anchored: [], mismatched: [], failed: [], alerted: [], held: [] };
     if (!this.archive) { log().write("warn", "audit_chain_anchor_off", { reason: "PLATFORM_AUDIT_ARCHIVE_BUCKET unset: no write-once archive bound" }); return out; }
     await this.db.$transaction(async (tx) => { await touchPlatform(tx); });   // the run's one firm-less line (it reads every firm's chain)
-    const keys = (await this.db.$queryRaw<{ k: string }[]>`
-      SELECT DISTINCT "chain_key" AS k FROM "audit_event" WHERE "chain_key" IS NOT NULL ORDER BY 1`).map((r) => r.k)
-      .filter((k) => k === "platform" || UUID.test(k));
+    const lines = (await this.db.$queryRaw<{ k: string }[]>`SELECT DISTINCT "chain_key" AS k FROM "audit_event" WHERE "chain_key" IS NOT NULL`).map((r) => r.k);
+    const rows = await this.db.$queryRaw<{ k: string; seq: bigint }[]>`SELECT "chain_key" AS k, "anchored_seq" AS seq FROM "aud_chain_anchor"`;
+    const kept = rows.map((r) => r.k);
+    let indexed = new Set<string>(), alertError: unknown = null;
+    try {
+      indexed = new Set((await this.tries("index", () => this.archive!.list(`${ANCHOR_INDEX}/`))).map((k) => /^audit-chain-index\/([a-z0-9-]+)\.json$/.exec(k)?.[1] ?? "").filter((k) => CHAIN.test(k)));
+      // An index that lacks a chain our table saw anchored is not trusted (a short or empty listing): no chain starts afresh this run.
+      const missing = rows.find((r) => BigInt(r.seq) > 0n && !indexed.has(r.k));
+      if (missing) throw new Error(`audit anchor: the archive's index lists no entry for a chain anchored before`);
+    } catch (e) {   // without the index a chain with no lines left could go unseen: alerted on 'platform', the others still run
+      out.failed.push("index");
+      log().write("error", "audit_chain_anchor_failed", { chainKey: "index", tries: ANCHOR_TRIES, error: e });
+      try { if (await this.alertFailed("platform")) out.alerted.push("platform"); } catch (a) { alertError ??= a; }
+    }
+    const keys = [...new Set([...lines, ...kept, ...indexed])].filter((k) => CHAIN.test(k)).sort();
     out.chains = keys.length;
-    let alertError: unknown = null;
     for (const key of keys) {
       try {
-        await this.chain(key, out);
+        await this.chain(key, out.failed.includes("index") ? "unknown" : indexed.has(key), out);
       } catch (e) {
         alertError ??= e;
-        log().write("error", "audit_chain_anchor_alert_failed", { error: e });
+        log().write("error", "audit_chain_anchor_chain_failed", { chainKey: key, error: e });
       }
     }
     log().write("info", "audit_chain_anchor", { chains: out.chains, anchored: out.anchored.length, mismatched: out.mismatched.length, failed: out.failed.length, held: out.held.length });
@@ -113,25 +148,27 @@ export class AuditChainAnchor {
     return out;
   }
 
-  private async chain(key: string, out: AnchorRunResult) {
+  /** One chain. `indexed`: the archive's index names it, so an empty listing is a mismatch ("unknown": the index could not be read). */
+  private async chain(key: string, indexed: boolean | "unknown", out: AnchorRunResult) {
     await this.db.$executeRaw`INSERT INTO "aud_chain_anchor" ("chain_key", "checked_at") VALUES (${key}, ${this.now()}) ON CONFLICT ("chain_key") DO NOTHING`;
-    const [st] = await this.db.$queryRaw<{ mismatchSeq: bigint | null }[]>`SELECT "mismatch_seq" AS "mismatchSeq" FROM "aud_chain_anchor" WHERE "chain_key" = ${key}`;
-    if (st?.mismatchSeq != null) { out.mismatched.push(key); return; }   // known and alerted; never anchored again until cleared
-    let latest: Anchor | null, written: Anchor | null = null;
+    const [st] = await this.db.$queryRaw<State[]>`SELECT "anchored_seq" AS "anchoredSeq", "mismatch_seq" AS "mismatchSeq", "mismatch_at" AS "mismatchAt", "write_failed_at" AS "failedAt" FROM "aud_chain_anchor" WHERE "chain_key" = ${key}`;
+    const hint = st ? BigInt(st.anchoredSeq) : 0n;
+    let latest: Anchor | null = null, written: Anchor | null = null;
     try {
-      latest = await this.tries(key, () => this.latest(key));
+      latest = await this.tries(key, () => this.latest(key, hint, indexed));
       if (latest && !(await this.matches(key, latest))) throw new Mismatch(BigInt(latest.seq));
+      if (st?.mismatchSeq != null) await this.db.$executeRaw`UPDATE "aud_chain_anchor" SET "mismatch_seq" = NULL, "mismatch_at" = NULL WHERE "chain_key" = ${key}`;   // restored: it matches again
       const from = latest ? { seq: BigInt(latest.seq), hash: Buffer.from(latest.entryHash, "hex") } : { seq: 0n, hash: GENESIS_HASH };
-      const head = await this.headSeq(key);
-      if (head > from.seq) {
+      if (await this.advanced(key, from.seq)) {
         const v = await verifyChain(this.db, key, from);
-        if (!v.intact) { out.held.push(key); log().write("warn", "audit_chain_anchor_held", { chainKey: key, fromSeq: String(v.fromSeq) }); }
-        else if (v.lastSeq > from.seq) {
+        if (!v.intact) { out.held.push(key); log().write("warn", "audit_chain_anchor_held", { chainKey: key, fromSeq: String(v.fromSeq) }); return; }
+        if (v.lastSeq > from.seq) {
           const a: Anchor = { v: 1, chainKey: key, seq: v.lastSeq.toString(), entryHash: v.lastHash.toString("hex"), anchoredAt: this.now().toISOString() };
           await this.tries(key, () => this.write(key, a));
           written = a;
         }
       }
+      if ((latest || written) && indexed === false) await this.tries(key, () => this.putOnce(indexKey(key), Buffer.from(JSON.stringify({ v: 1, chainKey: key }))));
     } catch (e) {
       if (e instanceof Mismatch) {
         out.mismatched.push(key);
@@ -159,15 +196,23 @@ export class AuditChainAnchor {
     }
   }
 
-  /** The chain's latest anchor in the archive (the highest seq), or null. An object that does not read as an anchor is a mismatch. */
-  private async latest(key: string): Promise<Anchor | null> {
-    const keys = (await this.archive!.list(`${ANCHOR_PREFIX}/${key}/`)).filter((k) => HEAD_KEY.test(k)).sort();
-    const last = keys.at(-1);
-    if (!last) return null;
-    const o = await this.archive!.get(last);
-    if (!o) throw new Error(`audit anchor: ${last} was listed but could not be read`);
-    const a = parseAnchor(key, last, o.bytes);
-    if (!a) throw new Mismatch(BigInt(HEAD_KEY.exec(last)![1]!));
+  /** The chain's latest anchor in the archive (the highest seq at or after the hint), or null when it has none. */
+  private async latest(key: string, hint: bigint, indexed: boolean | "unknown"): Promise<Anchor | null> {
+    const prefix = `${ANCHOR_PREFIX}/${key}/`;
+    const listed = hint > 0n ? await this.archive!.list(prefix, anchorKey(key, hint - 1n)) : await this.archive!.list(prefix);
+    const bad = listed.find((k) => seqOfKey(key, k) === null);
+    if (bad !== undefined) throw new Mismatch(hint > 0n ? hint : 1n);   // an object under the chain's folder that is no anchor of it
+    const seqs = listed.map((k) => seqOfKey(key, k)!).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    const top = seqs.at(-1);
+    if (top === undefined) {
+      if (hint > 0n || indexed === true) throw new Mismatch(hint > 0n ? hint : 1n);   // anchored before, but the archive lists none (from there)
+      if (indexed === "unknown") throw new Error("audit anchor: the archive's index could not be read, so a first anchor is not written");
+      return null;
+    }
+    const o = await this.archive!.get(anchorKey(key, top));
+    if (!o) throw new Error(`audit anchor: ${anchorKey(key, top)} was listed but could not be read`);
+    const a = parseAnchor(key, top, o.bytes);
+    if (!a) throw new Mismatch(top);
     return a;
   }
 
@@ -179,45 +224,61 @@ export class AuditChainAnchor {
     return !!r && r.ok === true && Buffer.from(r.entry_hash).toString("hex") === a.entryHash;
   }
 
+  /** A line after `seq` that is not one of the audit jobs' own platform.bypass lines. */
+  private async advanced(key: string, seq: bigint): Promise<boolean> {
+    const [r] = await this.db.$queryRaw<{ n: boolean }[]>`SELECT EXISTS (SELECT 1 FROM "audit_event" WHERE "chain_key" = ${key} AND "seq" > ${seq}
+      AND NOT ("action" = 'platform.bypass' AND "firm_id" IS NULL AND "entity_key" = ANY(${[...OWN_JOB_USES]}::text[]))) AS n`;
+    return r?.n === true;
+  }
+
   private async headSeq(key: string): Promise<bigint> {
     const [r] = await this.db.$queryRaw<{ s: bigint | null }[]>`SELECT max("seq") AS s FROM "audit_event" WHERE "chain_key" = ${key}`;
     return BigInt(r?.s ?? 0n);
   }
 
+  /** Writes a key once; a key already there is left as it is (the index entry). */
+  private async putOnce(k: string, bytes: Buffer) {
+    try { await this.archive!.put(k, bytes, addYears(this.now(), ARCHIVE_YEARS)); } catch (e) { if (!(e instanceof ArchiveKeyExists)) throw e; }
+  }
+
   /** Writes the anchor once. A key already written is read back: the same seq and hash is done; another is a mismatch. */
   private async write(key: string, a: Anchor) {
-    const k = anchorKey(key, BigInt(a.seq));
+    const seq = BigInt(a.seq), k = anchorKey(key, seq);
     try {
       await this.archive!.put(k, anchorBytes(a), addYears(this.now(), ARCHIVE_YEARS));
     } catch (e) {
       if (!(e instanceof ArchiveKeyExists)) throw e;
-      const o = await this.archive!.get(k), there = o ? parseAnchor(key, k, o.bytes) : null;
-      if (!there || there.entryHash !== a.entryHash) throw new Mismatch(BigInt(a.seq));
+      const o = await this.archive!.get(k), there = o ? parseAnchor(key, seq, o.bytes) : null;
+      if (!there || there.entryHash !== a.entryHash) throw new Mismatch(seq);
     }
   }
 
   private detail(key: string) { return { rule: "SA-11-5", ...(UUID.test(key) ? { firmId: key } : {}), entity: "audit_anchor", entityKey: key }; }
 
-  /** One alert per mismatch: the run whose UPDATE claims it raises it. */
+  /** One alert per mismatch, and again each day it lasts (or when the stored time is not a past one). */
   private async alertMismatch(key: string, fromSeq: bigint): Promise<boolean> {
-    const won = await this.db.$executeRaw`UPDATE "aud_chain_anchor" SET "mismatch_seq" = ${fromSeq}, "checked_at" = ${this.now()} WHERE "chain_key" = ${key} AND "mismatch_seq" IS NULL`;
+    const at = this.now(), stale = new Date(at.getTime() - ANCHOR_REALERT_MS);
+    const won = await this.db.$executeRaw`UPDATE "aud_chain_anchor" SET "mismatch_seq" = ${fromSeq}, "mismatch_at" = ${at}, "checked_at" = ${at}
+      WHERE "chain_key" = ${key} AND ("mismatch_seq" IS DISTINCT FROM ${fromSeq} OR "mismatch_at" IS NULL OR "mismatch_at" <= ${stale} OR "mismatch_at" > ${at})`;
     if (won !== 1) return false;
     const head = await this.headSeq(key);
-    return this.raise(key, () => this.alerts().raise("audit_chain_break", { ...this.detail(key), fromSeq: safe(fromSeq), toSeq: safe(head > fromSeq ? head : fromSeq) }),
-      () => this.db.$executeRaw`UPDATE "aud_chain_anchor" SET "mismatch_seq" = NULL WHERE "chain_key" = ${key} AND "mismatch_seq" = ${fromSeq}`);
+    return this.raise(() => this.alerts().raise("audit_chain_break", { ...this.detail(key), fromSeq: safe(fromSeq), toSeq: safe(head > fromSeq ? head : fromSeq) }),
+      () => this.db.$executeRaw`UPDATE "aud_chain_anchor" SET "mismatch_seq" = NULL, "mismatch_at" = NULL WHERE "chain_key" = ${key} AND "mismatch_at" = ${at}`);
   }
 
-  /** One alert per failing spell: cleared by the next write that succeeds. */
+  /** One alert per failing spell, and again each day it lasts; cleared by the next run whose archive steps succeed. */
   private async alertFailed(key: string): Promise<boolean> {
-    const at = this.now();
-    const won = await this.db.$executeRaw`UPDATE "aud_chain_anchor" SET "write_failed_at" = ${at}, "checked_at" = ${at} WHERE "chain_key" = ${key} AND "write_failed_at" IS NULL`;
+    const at = this.now(), stale = new Date(at.getTime() - ANCHOR_REALERT_MS);
+    await this.db.$executeRaw`INSERT INTO "aud_chain_anchor" ("chain_key", "checked_at") VALUES (${key}, ${at}) ON CONFLICT ("chain_key") DO NOTHING`;
+    const won = await this.db.$executeRaw`UPDATE "aud_chain_anchor" SET "write_failed_at" = ${at}, "checked_at" = ${at}
+      WHERE "chain_key" = ${key} AND ("write_failed_at" IS NULL OR "write_failed_at" <= ${stale} OR "write_failed_at" > ${at})`;
     if (won !== 1) return false;
-    return this.raise(key, () => this.alerts().raise("audit_write_failed", { ...this.detail(key), count: ANCHOR_TRIES }),
+    return this.raise(() => this.alerts().raise("audit_write_failed", { ...this.detail(key), count: ANCHOR_TRIES }),
       () => this.db.$executeRaw`UPDATE "aud_chain_anchor" SET "write_failed_at" = NULL WHERE "chain_key" = ${key} AND "write_failed_at" = ${at}`);
   }
 
   /** Raises; a throw or a repeat-window answer undoes the claim (so a later run raises it), and a throw is passed on. */
-  private async raise(_key: string, go: () => Promise<{ raised: boolean }>, unclaim: () => Promise<number>): Promise<boolean> {
+  private async raise(go: () => Promise<{ raised: boolean }>, unclaim: () => Promise<number>): Promise<boolean> {
     let raised: boolean;
     try { raised = (await go()).raised; } catch (e) { await unclaim(); throw e; }
     if (!raised) await unclaim();

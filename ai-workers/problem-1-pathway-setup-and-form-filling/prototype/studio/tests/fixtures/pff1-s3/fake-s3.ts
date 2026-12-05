@@ -80,7 +80,7 @@ export function fakeS3(o: FakeS3Options) {
 
     if (req.method === "GET" && query["list-type"] === "2") {
       const prefix = query.prefix ?? "", start = Number(query["continuation-token"] ?? "0"), max = Math.min(Number(query["max-keys"] ?? pageSize), pageSize);
-      const keys = [...objects.keys()].filter((k) => k.startsWith(prefix)).sort(), page = keys.slice(start, start + max), more = start + max < keys.length;
+      const after = query["start-after"], keys = [...objects.keys()].filter((k) => k.startsWith(prefix) && (after === undefined || k > after)).sort(), page = keys.slice(start, start + max), more = start + max < keys.length;
       const contents = page.map((k) => { const s = objects.get(k)!; return fill(CONTENTS_XML, { Key: xml(k), LastModified: s.lastModified.toISOString(), ETag: s.etag, Size: s.bytes.byteLength }); }).join("");
       const text = fill(LIST_XML, { Bucket: o.bucket, Prefix: xml(prefix), KeyCount: page.length, MaxKeys: max, IsTruncated: String(more), NextContinuationToken: more ? `<NextContinuationToken>${start + max}</NextContinuationToken>` : "", Contents: contents });
       return { statusCode: 200, headers: { "content-type": "application/xml" }, body: Readable.from([Buffer.from(text)]) };
