@@ -212,6 +212,31 @@ try {
   ok("CS-NT1 DW3 pass: firm B adds a note on its own case, with firm B's firm id", own.status === 201 && sql(`select firm_id from case_note where note_key = '${own.body.note.id}'`) === FB, own.body);
   const odd = await Promise.all([call(BASE, "GET", N("not-a-uuid"), { token: T.OWNER }), call(BASE, "GET", N(c1, "/not-a-uuid/versions"), { token: T.OWNER }), put(c1, randomUUID(), "pin", T.OWNER, { pinned: true, version: 1 })]);
   ok("CS-NT1 DW3 fail: a malformed case or note id, or a note that does not exist → 404, never a 500", odd.every((x) => x.status === 404), odd.map((x) => x.status));
+  // QA-861 (R1.10, #2619's ruling): on a case client too, a malformed client or note id is the one 404, before the body
+  // (a bad body here would answer 400 if the body were read first). A valid client id is unchanged (201, then 200s).
+  const CL = randomUUID(), CN = (c: string, rest = "") => `/api/runtime/clients/${c}/notes${rest}`;
+  sql(`set session_replication_role = replica; insert into case_client (id, workspace_id, firm_key, firm_id, client_number, display_name, display_kind, fo_person_id, created_by) values ('${CL}', '${W}', 'sample-firm', '${FA}', 9861, 'Sample QA861', 'PERSON', '${randomUUID()}', 'seed:qa861')`);
+  const junk = { nope: 1 };
+  const clientOdd = await Promise.all([
+    call(BASE, "GET", CN("not-a-uuid"), { token: T.OWNER }),
+    call(BASE, "GET", CN("not-a-uuid", `/${randomUUID()}/versions`), { token: T.OWNER }),
+    call(BASE, "POST", CN("not-a-uuid"), { token: T.OWNER, body: junk }),
+    ...["text", "pin", "visibility"].map((w) => call(BASE, "PUT", CN("not-a-uuid", `/${randomUUID()}/${w}`), { token: T.OWNER, body: junk })),
+  ]);
+  ok("QA-861 fail: a malformed client id on each of the six client notes routes → 404 NOT_FOUND, never 400 on the body", clientOdd.length === 6 && clientOdd.every((x) => x.status === 404 && x.body.code === "NOT_FOUND"), clientOdd.map((x) => [x.status, x.body.code]));
+  const noteOdd = await Promise.all([
+    call(BASE, "GET", CN(CL, "/not-a-uuid/versions"), { token: T.OWNER }),
+    ...["text", "pin", "visibility"].map((w) => call(BASE, "PUT", CN(CL, `/not-a-uuid/${w}`), { token: T.OWNER, body: junk })),
+  ]);
+  ok("QA-861 fail: a malformed note id on a real client → 404 NOT_FOUND on the four note routes, never 400 on the body", noteOdd.every((x) => x.status === 404 && x.body.code === "NOT_FOUND"), noteOdd.map((x) => [x.status, x.body.code]));
+  const cAdd = await call(BASE, "POST", CN(CL), { token: T.OWNER, body: { text: "QA-861 client note" } });
+  const cKey = cAdd.body?.note?.id as string;
+  const cList = await call(BASE, "GET", CN(CL), { token: T.OWNER }), cHist = await call(BASE, "GET", CN(CL, `/${cKey}/versions`), { token: T.OWNER });
+  const cEdit = await call(BASE, "PUT", CN(CL, `/${cKey}/text`), { token: T.OWNER, body: { text: "QA-861 client note, edited", version: 1 } });
+  const cBadBody = await call(BASE, "POST", CN(CL), { token: T.OWNER, body: junk });
+  ok("QA-861 pass: with a valid client id the routes are unchanged (add 201, list and versions 200, edit 200; a bad body still its field error)",
+    cAdd.status === 201 && cList.status === 200 && cList.body.notes.some((x: { id: string }) => x.id === cKey) && cHist.status === 200 && cEdit.status === 200 && cBadBody.status !== 404 && cBadBody.status >= 400 && cBadBody.status < 500,
+    [cAdd.status, cList.status, cHist.status, cEdit.status, cBadBody.status]);
 
   // ------------------------------------------------------------------------- DW4: only the author, an Owner or an Admin edits
   const c4 = newCase();
