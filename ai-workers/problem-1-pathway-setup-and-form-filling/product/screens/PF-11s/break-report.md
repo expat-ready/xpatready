@@ -70,3 +70,29 @@ Scope: concept "Choices" C1–C6, "States" and EX1–EX4.
   could not set it on this copy without changing code. Only the pure `panelLine(null)` covers that case.
 
 Verdict: Changes 84f194f0d47ae06e1e3ec4921101c7839430c940
+
+## Round 2
+5 Dec 2026 · faeab1460b (diff since 84f194f0d4) · fresh `pf11s_brk` on :4479, stopped after · US$0 · scratchpad probes.
+**Held (re-tried).** M1: "You", "Representative (Sample)" and a 33-character email-style name each sit on one line at
+1024 and 1440. M2: a lost answer makes no claim; the row shows; once it is Ready, the next press is 201 (a new row), said
+as Queued. m3: double click and 15 Enter presses on a slowed Download gave 1 fetch, 1 file and 1 audit line; focus stays on
+the button (`aria-disabled`, never `disabled`); a forced click on another row's Download while busy is ignored. m4: the
+note says no file was saved and takes focus; Sign out mid-download saves nothing. m5 and m7: fixed as stated.
+m6 and m8 are deferred in the PR body, so I did not re-test them. No page errors.
+
+### Minor
+9. **A repeat answer is not announced if its words match the words already shown.** What I did: lost the answer while the
+   list also failed, waited until the row was Ready, then pressed again. Actual: 200, no row made (correct), but the region
+   already read "Your download is ready…". `setStatus("")` and the timed value were batched into no change, so focus
+   stays on BODY, and the region tells the person to press Download while no list is shown
+   (`export-page.tsx:85`, `:71`). This needs a lost POST and a failed list together.
+10. **The lost-answer note says "pressing again asks only once"** (`contract.ts` `requestUnknown`). That stops being true
+    once the list shows the row and `op.current` is dropped (`export-page.tsx:63`): a later press makes a second download.
+    The behaviour is fine; the words should match it.
+11. **The fix sets a minimum width on the table.** `min-w-[14rem]` on Details and `break-word` on By
+    (`export-page.tsx:27`, `:29`) cause this. At 200 % zoom (512 px), with only "You" rows, the table region scrolls 64 px
+    and Download ends at 547/512 px. Round 1 measured no scroll there. At 1024 px, a 50-character name with no spaces or
+    hyphens widens By to 386 px, and every Download button sits past the edge (1149/1024 px; r2-o2-1024-1.png). The page
+    itself does not scroll, and Tab scrolls the button into view. EX4's new check reads only each name's first word.
+
+Verdict: Approve faeab1460bba49a46ef2f22a8095acb1d4e17680

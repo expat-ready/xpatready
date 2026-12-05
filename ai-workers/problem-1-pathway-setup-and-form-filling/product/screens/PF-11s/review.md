@@ -59,3 +59,46 @@ real screen reader; an intended user's unaided walk (D17, D20 stay with the foun
 
 Reviewer: Changes 84f194f0d47ae06e1e3ec4921101c7839430c940
 Verdict: Changes 84f194f0d47ae06e1e3ec4921101c7839430c940
+
+## Round 2
+
+Reviewer (same as round 1) · 5 Dec 2026 · diff only, `git diff 84f194f0d4..faeab1460b` (P-277, REVIEW.md §6), plus
+break-report.md and the PR body's "Checks and results". Ran `check_pf11s_export_browser.ts` on isolated `pf11s_rev` :4483
+(AI_LIVE=off, PLATFORM_IDENTITY=local) at faeab1460b: **32/32 PASS, exit 0**; copy stopped after.
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+### Round-1 Important and the breaker's Majors
+* **Finding 1 (By column one letter wide) / breaker M1: fixed.** `export-page.tsx:21` drops `w-full` from Details; `:27`
+  gives the By cell `min-w-[7rem]` and `overflow-wrap:break-word`. Fail test: EX4 measures each first word's line count
+  and the cell width; measured 112 px (1024) and 142 px (1440) for the Owner, 137/178 px for the Admin, one line each.
+  The PR names the mutation (back to `anywhere`) and that EX4 then fails.
+* **Finding 2 (focus to the body during a download) / breaker m3: fixed.** `:31` no longer passes `busy`, so the button is
+  never `disabled`; `aria-busy` and "Downloading…" show the state, and `download()` still guards a second press with
+  `if (busy) return`. Fail test: EX1 samples `activeElement` every 10 ms from the press until the note; trail measured
+  `["BUTTON","DIV"]`, never BODY.
+* **Breaker M2 (lost answer said "Nothing was requested"; the next press reused the old operationId): fixed.**
+  `export-page.tsx:62` drops the kept operationId once the list shows its row; `:87-88` says `WORDS.requestUnknown` on a
+  lost answer and keeps `requestError` only when the server answered; `:85` reads the POST answer's state. Fail test (C5):
+  the route lets the server make the row then resets the connection; the note is the "can't tell" sentence, and the next
+  press made a new row (rows +2), said as Queued.
+* Round-1 Nits 3 and 4 and breaker m4, m5, m7: fixed, each checked (EX3 Admin line, `rowNote` size order, EX2 index).
+  Breaker m6 (Billing / Finance gets 403 on billing) is named for the tech lead in the PR, with the reason: accepted.
+  Finding 5 / breaker m8 stays Pre-existing, as in round 1.
+
+### New in this diff
+1. **Nit — a repeat answer's fallback sentence reads oddly and is not walked** (wording; untested branch).
+   `export-page.tsx:85` falls back to `` `That download is ${label.toLowerCase()}; see the history.` `` for a 200 on a
+   DOWNLOADED or EXPIRED row, giving "That download is downloaded" / "is expired". The C5 test reaches only the Queued
+   branch. Fix: one sentence per state in `WORDS` (for example "That download was already made; see the history."), and
+   a pure check of it in the test. Not blocking.
+
+No other new finding: the ExportRow parse of the POST answer (`:82`) matches the API (EX1 passes through it); the Admin's
+billing read (`:74`) follows C4 and the key the server already grants; the session-changed note (`:105`) saves nothing.
+
+Journey score: 8.5/10 in round 1 (`journey-test-reviewer-2026-12-05.md`); the two dimensions it lowered (D12 visual,
+D13 accessibility) are fixed and measured above, so **9/10** for this head (not re-walked end to end; D17 and D20 still
+simulated only).
+
+Reviewer: Approve faeab1460bba49a46ef2f22a8095acb1d4e17680
+Verdict: Approve faeab1460bba49a46ef2f22a8095acb1d4e17680

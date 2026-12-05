@@ -50,7 +50,11 @@ Mutation: export-page.tsx the By cell back to overflow-wrap:anywhere -> EX4 (rev
   * Breaker m6 (Billing / Finance gets no panel on hold): `GET /api/platform/billing` refuses that role (403), so the page cannot know the date; named below for the tech lead, not invented.
   * Pre-existing / breaker m8 (the browser's time zone): known, shared with PF-5s, below.
   * Not tested by the breaker: set to cancel without a hold (the stand-in cannot set it); covered by the pure `panelLine(null)` check only.
-* Round 2 (the diff since 84f194f0d4): below when it lands.
+* Review round 2 at faeab1460bba49a46ef2f22a8095acb1d4e17680 (the diff since 84f194f0d4): reviewer **Approve** (0 Important, 1 Nit; journey score 9/10; check 32/32 on its own copy), breaker **Approve** (no Blocker or Major; 3 new Minors). Not changed here, so the reviewed code stays the head's code; for one later minor-fix PR (screens, P-224 "one PR per area per day"):
+  * Reviewer Nit: a repeat answer on a Downloaded or Expired row reads "That download is downloaded" (`export-page.tsx:85`).
+  * Breaker m9: a repeat answer whose words equal the status already shown is not announced and focus falls to the body (needs a lost POST and a failed list together).
+  * Breaker m10: the lost-answer note's "pressing again asks only once" stops being true once the list shows the row.
+  * Breaker m11: at 200 % zoom (512 px), or with a 50-character name with no spaces, the history table scrolls inside its box and Download sits past its right edge (the page itself never scrolls sideways; the region is focusable and Tab brings the button into view).
 
 ## On the demo
 Once merged, at http://localhost:4400 sign in as the sample firm's Owner: My account › Security & your data › Export › Request a download; wait for Ready; Download. As an Admin the same page shows the history only.
