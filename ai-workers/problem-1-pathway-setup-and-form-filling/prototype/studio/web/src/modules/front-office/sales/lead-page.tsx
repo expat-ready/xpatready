@@ -23,6 +23,7 @@ import { useLock, useOwners, useReturnFocus } from "./prospect-actions";
 import { SalesFrame, useStaff } from "./sales-frame";
 import { staffApi, StaffApiError } from "./session";
 import { useTakeIt } from "./take-it";
+import { ExportLine, ExportMoreMenu, PersonExportScope } from "../person-export/export-menu";
 import { IdentityCheckPanel } from "../compliance/identity/identity-panel";
 import { CustomFieldsSection } from "../../platform/custom-fields/record-panel";
 import { PersonAgreements } from "../booking/calendar/agreement";
@@ -144,12 +145,16 @@ function LeadBody({ id }: { id: string }) {
   const attribution = Object.entries(l.attribution ?? {}).filter(([k, v]) => k in ATTRIBUTION && typeof v === "string");
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-4">
-      <header className="flex flex-wrap items-center gap-2">
-        <h1 className="text-2xl font-semibold text-text [overflow-wrap:anywhere]">{name}</h1>
-        <Pill tone="info">{l.label}</Pill>
-        <Pill>{words(l.state)}</Pill>
-        <span className="text-sm text-text-muted">{l.number}</span>
-      </header>
+      <PersonExportScope personId={l.person.id} name={name} number={l.number} possibleMatch={l.possibleMatch?.personId ? l.possibleMatch.line : null}>{/* PF-26s (R1.34) */}
+        <header className="flex flex-wrap items-center gap-2">
+          <h1 className="text-2xl font-semibold text-text [overflow-wrap:anywhere]">{name}</h1>
+          <Pill tone="info">{l.label}</Pill>
+          <Pill>{words(l.state)}</Pill>
+          <span className="text-sm text-text-muted">{l.number}</span>
+          <ExportMoreMenu />
+        </header>
+        <ExportLine />
+      </PersonExportScope>
       {l.possibleMatch ? (
         <Notice tone="info" title={l.possibleMatch.line}>
           Someone with the same email or phone is already on file. Nothing is linked: this enquiry stays its own lead.
