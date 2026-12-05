@@ -1,4 +1,4 @@
-Stage: CHECK (two review rounds used; every finding fixed at 3a4e7fe0d; waiting on the tech lead: fresh reviewer or round 3).
+Stage: CHECK (round 3, allowed by the tech lead: reviewer approves 3a4e7fe0d; breaker 0 Major; gate lines staged for the tech lead).
 
 **What and why.** Item R1.36 ("Simple automation, message many with consent"), backlog row PF-20s part 1 (the Automatic messages page and Advanced → Timings). qa (3 Dec) found R1.36 engine only: nothing a person could reach. PF-20 (#3646, #4641), FO-12b/c (#4964) and PF-19s (#3179) are on main. The concept and an independent challenge were approved by Lead 26 on this PR at 3c99ec0a9d (P-223 (4)): Ask me first shown but not selectable; the row split into PF-20 part 2 (runtime: list, approve, skip held messages) and PF-20s part 2 (Ask me first live, Approvals waiting, going-cold and Message many timings); three wiring edits allowed.
 
@@ -32,7 +32,9 @@ Explainer: none (a settings screen; the page's own lines explain each choice)
 
 Mutation: the save plan back to position order (`savePlan` returns `idx`) -> check_pf20s_automatic_messages_browser fails "J4 fail (review r1 I2, r2 finding 9)" (stored 4320,2880; 51/52, exit 1)
 
-**Questions:** for the tech lead: a fresh reviewer (recommended) or `Lead allows round 3:` (comment 7434493974). Questions 1–3 of the concept were answered by Lead 26.
+**Round 3** (diff only ca02332fc..3a4e7fe0d, allowed in comment 7434719383): reviewer approves, 0 Important, 2 Nit; breaker 0 Blocker, 0 Major, 2 Minor (one the same as Nit 11). Left for PF-20s part 2: a refused Save moves focus off the button (R3-1), a failed re-read is shown on message 1's field (Nit 11 = R3-2), no line saying a wait was changed elsewhere (Nit 12). The server-side order guard goes to PF-20 part 2 (tech lead).
+
+**Questions:** none open. Questions 1–3 of the concept were answered by Lead 26.
 
 On the demo: My account › Automatic messages (Owner or Admin): switch No-show recovery to Send automatically, then Off; Change timings opens Advanced › Timings for that message.
 Cost: US$0. Live AI and live sending off.

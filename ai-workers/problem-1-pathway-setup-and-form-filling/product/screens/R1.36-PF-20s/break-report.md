@@ -128,3 +128,46 @@ row line never shows. No write is sent. *Fix:* fetch under a separate key (or ca
 
 **Held in the diff:** savePlan's ordering is sound when `base` is what is stored (checked by hand on mixed shorten/lengthen
 cases). Off's fresh read keeps Cancel focused and Escape returns focus to Off. Skeleton loading renders. No console errors.
+
+## Round 3 (diff only, ca02332fc..3a4e7fe0d)
+Breaker, 5 Dec, isolated copy :4677 (`xr_studio_screens_pf20s_brk`; never :4400 or :4671), live AI off, Playwright (Chrome) +
+fetch from the session scratchpad. Scope: the diff in `timings-page.tsx`, `automatic-messages-page.tsx` and the browser test.
+The copy is left as found (follow-ups off, New lead on, every step AUTO, no-show 60/2880). **3 of 3 fixed. New: 0 Blocker ·
+0 Major · 2 Minor.**
+* **NEW-1 Fixed.** Round 2's steps: tab A loaded at 1 hour / 2 days, B stores 3 days / 4 days, A sets message 2 to 2 hours and
+  saves. A refuses it with "Must be at least the wait of message 1 (3 days).", message 1's field now shows "3 days", nothing is
+  sent and 4320,5760 stays stored. A field changed and changed back (message 1: 3, then 1 hour) counts as untouched: with B's
+  message 1 at 3 hours, A sends only `steps/2 {"delayMinutes":4320}` and 180,4320 is stored. Lengthening both with message 1's
+  PATCH failing gives "Saved message 2 only; the rest is not saved." and keeps 60,5760. Then B sets message 2 to 10 days, and A's
+  retry sends only message 1 (stored 4320,14400). A's message 2 field follows to "10 days". With nothing touched and B's message 1
+  at 3 hours, A's Save says "Nothing changed.", sends nothing and shows "3 hours". When a refused field is set to the value B
+  stored, A's Save says "Nothing changed." with nothing sent, which is correct.
+* **NEW-2 Fixed.** A 5xx on step 2 reads "Partly changed: message 1 set to send automatically; the rest is not changed. Try
+  again." A 422 ends with the server's own words. Stored AUTO,ASK, the recipe stays off, and focus stays on Send automatically.
+* **NEW-3 Fixed.** With the GET before Off forced to 500, all 4 rows stay, there is no page-level error, and New lead's row says
+  "Not changed. Try again.". No write is sent, the recipe stays on and focus stays on Off. Once the GET recovers, Off (0 people)
+  sends one `/off` and the row says "Switched off.".
+
+**R3-1 Minor: a refused Timings save now drops keyboard focus to the page body.** `timings-page.tsx:33` sets `busy` before the
+re-read and the checks. `Button` turns `disabled` while busy (`components/ui/controls.tsx:37`), so the focused Save button loses
+focus even when the save is then refused at `:49`. Before this diff a refusal returned before `setBusy`, and focus stayed on Save.
+*Steps:* Timings, clear No-show message 2, Tab to "Save No-show recovery timings" and press Enter. *Expected:* focus stays on Save,
+or moves to the refused field. *Actual:* the alert "Enter a whole number, 0 or more." shows, and `document.activeElement` is
+BODY. The same happens with the stale-order refusal in NEW-1. Pressing Enter inside the field keeps focus, because the input is
+not disabled. *Fix:* run the checks that need no server before `setBusy`, or after a refusal move focus to the first refused field.
+
+**R3-2 Minor: a failed re-read blames message 1.** `timings-page.tsx:43` always puts the re-read error under message 1, and
+marks that field `aria-invalid`. *Steps:* change only message 2 to 3 days, with the GET of recipes forced to 500, then Save.
+*Actual:* message 1's field says "Not saved. Try again." and nothing is sent. Message 2, the one changed, shows no words. The
+retry after the GET recovers saves correctly. *Fix:* show the re-read problem next to the Save button (the `data-timings-said`
+line, or a section notice), not on one field.
+
+**Residual, not findings (reduce to the known server gap, PF-20 part 2):** (a) If the stored waits change between the re-read
+and the PATCHes, an out-of-order state is still stored. B set message 1 to 5 days inside A's PATCH of message 2 (3 days): stored
+7200,4320, and A says "Saved." (b) Two Owners saved at the same moment, A message 1 = 2 days and B message 2 = 1 day. Each is
+in order against the stored 60,2880, so both say "Saved." and 2880,1440 is stored. Only a server-side order rule closes these.
+(c) Two `requestSubmit()` calls in the same tick send two re-reads and two identical PATCHes. Pressing Enter twice on Save sends
+one, so a real person cannot cause it.
+
+**Held in the diff:** the new browser-test cases match the UI behaviour seen here. `qc.setQueryData` after the re-read leaves
+the other sections' drafts alone. There were no page errors in any run.
