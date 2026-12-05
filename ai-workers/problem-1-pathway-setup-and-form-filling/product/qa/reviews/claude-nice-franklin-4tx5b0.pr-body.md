@@ -26,10 +26,22 @@ First line: no migration and no screen. One new optional secret setting (`PLATFO
 Mutation: `signingRawBody` mounts nothing (the JSON parser's object reaches the door) -> tests/check_fo6v_bind.ts fails (exit 1; 18 passed, 7 failed: E3's signed events refused 400)
 Mutation: the adapter keeps BoldSign's event name as sent (`providerType: j.event.eventType`) -> tests/check_fo6v_bind.ts fails (exit 1; 18 passed, 7 failed: E3 409 CHANGED, the receipt's database check)
 
+Mutation: over the rate limit, a correctly signed call is refused too (the `verifyWebhook` exception removed in `hooks.ts`) -> tests/check_fo6v_bind.ts fails (exit 1; 29 passed, 1 failed: E7 pass, 429)
+
+**Review round 1 (a76f916).** Reviewer: Changes, 1 Important, 2 Nits (`screens/FO-6v/review-part2.md`). Breaker: Changes, 0 Blocker, 1 Major, 4 Minors (`screens/FO-6v/break-report-part2.md`). Each answered:
+* Reviewer I1 (`check_pf24_secrets.ts` crashed: its generated environment had no value for the new secret): fixed in fbf41300; 84/84.
+* Reviewer nit 2 (`chooseSigning`'s `!` on the secrets): fixed: a BoldSign choice without both secrets throws, naming the settings. C1's new fail line.
+* Reviewer nit 3 (nothing tests the `main.ts` mount): fixed: C3 checks main.ts mounts `signingRawBody` once, before the JSON parser.
+* Breaker M1 (the per-address limit came before the signature; behind the load balancer every caller shares one address, so a flood of junk kept BoldSign's events out): fixed in `hooks.ts`: over the limit, a call is still taken when its signature verifies; only unverified calls get 429. E7 (pass and fail; the mutation above).
+* Breaker m1 (a signed body with no Content-Type was refused): fixed: the raw mount reads any body (`type: () => true`). E6.
+* Breaker m2 (BoldSign off is quiet when the secret is removed later; BOLDSIGN requests' webhooks then 404): left as designed for this part: a start-up line names it; question 1 makes the setting required once the deploy supplies it, which closes it.
+* Breaker m3 (an older FAKE request opened or cancelled while BoldSign is bound calls the vendor with a fake id; answered LINK_LOST, graceful): left: no FAKE request exists where BoldSign will be bound (staging and production have run no signing), and the vendor answers not found; a provider check in the door is a small follow-up if the Lead wants it.
+* Breaker m4 (the chooser does not cover FO-3c's consultation agreement, which keeps its own fake): fixed in words: `choose.ts` says it binds the retainer's and any document's port, and that FO-3c keeps its own fake until its own row. R1.54's clauses (retainer, any uploaded PDF) are both on the chosen port.
+
 **Checks and results** (own scratch databases, live AI off, US$0, never :4400):
-* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_fo6v_bind.ts`: first full run 18/23 (E3 red: the receipts' event name check, the finding above), then 25/25, exit 0.
+* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_fo6v_bind.ts`: first full run 18/23 (E3 red: the receipts' event name check, the finding above), then 25/25; after round 1: 30/30, exit 0.
 * `check_fo6v_adapter.ts` after moving the stand-in: 54/54, exit 0 (as on main).
-* `run-suites.sh --changed origin/main..HEAD` selected every suite (`main.ts` is shared), so it was stopped. The touched files' 15 suites run with `--only` (signing, the config loader, the secrets checks): results posted as a PR comment when they finish.
+* `run-suites.sh --changed origin/main..HEAD` selected every suite (`main.ts` is shared), so it was stopped. The touched files' 15 suites run with `--only`: all pass (table in the PR's first comment); `check_pf24_secrets` 84/84 after fbf41300; `check_pf4_identity` 120/120 by its own usage line (a runner gap, below). After round 1: `check_fo6_signing_api` 71/71, `check_fo6_fake_page` 18/18, `check_fo6d_any_document` 42/42, `check_fo6_4d_signed_downloads` 25/25, `check_pf24_secrets` 84/84.
 * `graph.mjs --check`: exit 0; `count-any.mjs --against origin/main`: 413 = 413, exit 0.
 
 **Questions for the tech lead.**

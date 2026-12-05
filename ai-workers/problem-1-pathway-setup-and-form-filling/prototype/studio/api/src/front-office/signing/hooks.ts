@@ -25,9 +25,10 @@ function limited(key: string, now = Date.now()): boolean {
   return false;
 }
 
-/** FO-6v part 2: the webhook door reads its raw bytes (mounted in main.ts before the JSON parser). 1 MB: a webhook carries
- *  the document's properties, never its file (Sample limit). */
-export function signingRawBody(app: { use: (...a: unknown[]) => unknown }) { app.use("/api/hooks/signing", express.raw({ type: "*/*", limit: "1mb" })); }
+/** FO-6v part 2: the webhook door reads its raw bytes (mounted in main.ts before the JSON parser), whatever its
+ *  Content-Type, or none (break m1: a signed body with no Content-Type was refused). 1 MB: a webhook carries the
+ *  document's properties, never its file (Sample limit). */
+export function signingRawBody(app: { use: (...a: unknown[]) => unknown }) { app.use("/api/hooks/signing", express.raw({ type: () => true, limit: "1mb" })); }
 
 /** The raw bytes the provider signed (see the header). */
 export function hookBytes(body: unknown): Uint8Array | null {
@@ -47,7 +48,6 @@ export class SigningHooksController {
   // The body is read off the request (as Stripe's doors do): it is the provider's signed bytes, never a field form.
   async receive(@Param("provider") provider: string, @Req() req: { ip?: string; headers: Record<string, string | string[] | undefined>; body?: unknown }) {
     const body = req.body;
-    if (limited(req.ip ?? "unknown")) problem(429, "Too many requests", "Too many requests. Please wait a minute and try again.", { code: "TOO_MANY_REQUESTS" });
     // PF-28 (a bad id is 404): a provider this copy does not run is not found, before the body is read.
     if (typeof provider !== "string" || provider.toUpperCase() !== signingPort().provider) problem(404, "Not found", "No such signing provider here.", { code: "NOT_FOUND" });
     // PF-28: the body is a JSON object or raw bytes, nothing else; its fields are the provider's, checked by the adapter
@@ -59,6 +59,11 @@ export class SigningHooksController {
     const bytes = hookBytes(parseInput(HookBody, body));
     if (!bytes?.length) problem(400, "Not signed", "This call is not the signing provider's own.", { code: "SIGNATURE" });
     const headers = Object.fromEntries(Object.entries(req.headers).map(([k, v]) => [k.toLowerCase(), Array.isArray(v) ? undefined : v]));
+    // FO-6v part 2, break M1: behind the load balancer every caller can share one address (no trust proxy), so a flood of
+    // junk must not lock the provider out. Over the limit, a call is still taken when its signature verifies (one HMAC on
+    // at most 1 MB); only unverified calls get 429.
+    if (limited(req.ip ?? "unknown") && !(await signingPort().verifyWebhook({ headers, body: bytes! })))
+      problem(429, "Too many requests", "Too many requests. Please wait a minute and try again.", { code: "TOO_MANY_REQUESTS" });
     return this.signing.receive(provider, { headers, body: bytes! });
   }
 }

@@ -15,7 +15,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { execFileSync } from "node:child_process";
 import { createHmac, randomUUID } from "node:crypto";
-import { readdirSync, rmSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fakeMail } from "../ports/mail.ts";
 import { sha256Hex } from "../ports/files.ts";
@@ -91,6 +91,14 @@ const refusal = (env: Record<string, string>) => { try { loadPlatformConfig(env)
       && /PLATFORM_BOLDSIGN_WEBHOOK_SECRET is not set/.test(kl.note ?? "") && !(kl.note ?? "").includes(KEY), { kl, kt });
   ok("FO-6v2 C1 pass: nothing set → the stand-in as before (local: the fake with its stand-in page; elsewhere: the process's default), no note",
     signingChoiceOf("local", null).adapter === "fake-page" && signingChoiceOf("test", null).adapter === "fake" && signingChoiceOf(undefined, { apiKey: null, webhookSecret: null }).note === null);
+  let thrown = "";
+  try { chooseSigning({ adapter: "boldsign", note: null }, keyOnly, o); } catch (e) { thrown = String((e as Error).message); }
+  ok("FO-6v2 C1 fail (review nit 2): a BoldSign choice with a secret missing throws, naming the settings, never a value",
+    /PLATFORM_BOLDSIGN_WEBHOOK_SECRET/.test(thrown) && !thrown.includes(KEY), thrown);
+  // Review nit 3: the server's own start-up (main.ts) mounts the raw body for this door, before the app's JSON parser.
+  const main = readFileSync(join(STUDIO, "api", "src", "main.ts"), "utf8"), mount = main.indexOf(".signingRawBody(app)"), parser = main.indexOf('app.useBodyParser("json"');
+  ok("FO-6v2 C3 pass (review nit 3): main.ts mounts signingRawBody once, before the app's JSON parser",
+    mount > 0 && parser > mount && main.indexOf(".signingRawBody(app)", mount + 1) === -1, { mount, parser });
   process.env.PLATFORM_ENVIRONMENT ??= "local";   // the feature imports the platform's mail feature, which reads the settings at load
   const { signingFeatureFor } = await import("../api/src/features/front-office-signing.ts");
   const { FakeSigningPageController } = await import("../api/src/front-office/signing/fake-page.ts");
@@ -144,7 +152,7 @@ try {
   await app.listen(0, "127.0.0.1");
   const base = `http://127.0.0.1:${(app.getHttpServer().address() as { port: number }).port}`;
   const post = async (c: SigningHookCall, provider = "boldsign") => {
-    const r = await fetch(`${base}/api/hooks/signing/${provider}`, { method: "POST", headers: c.headers, body: Buffer.from(c.body) });
+    const r = await fetch(`${base}/api/hooks/signing/${provider}`, { method: "POST", headers: c.headers as Record<string, string>, body: Buffer.from(c.body) });
     return { status: r.status, body: await r.json().catch(() => null) as Record<string, unknown> | null };
   };
   /** The same event as BoldSign might format it (indented, other spacing), signed on those bytes, as the vendor signs. */
@@ -216,6 +224,21 @@ try {
     againClient.status === 200 && againClient.body?.duplicate === true && againClient.body?.applied === false && count("audit_event", `entity_key = '${q}' and action = 'signing.signed'`) === 2, againClient);
   const fakeDoor = await post(c2, "fake");
   ok("FO-6v2 E4 fail: with BoldSign bound, the fake's door is not found (404), nothing stored", fakeDoor.status === 404 && count("fo_signing_hook_receipt", `request_id = '${q}'`) === receipts1, fakeDoor);
+
+  // E6 (break m1): a correctly signed call with no Content-Type is read raw and taken.
+  const ping = v.other(doc), bare = Object.fromEntries(Object.entries(ping.headers).filter(([k]) => k !== "content-type"));
+  const noType = await post({ headers: bare, body: ping.body });
+  ok("FO-6v2 E6 pass (break m1): a signed call with no Content-Type → 200 received (stored once as an other event)",
+    noType.status === 200 && noType.body?.received === true && count("fo_signing_hook_receipt", `request_id = '${q}' and event_type = 'sent'`) === 1, noType);
+  // E7 (break M1): a flood of unsigned calls from one address (behind the load balancer, every caller's) meets 429, yet
+  // BoldSign's genuinely signed call from that address is still taken.
+  const junk: number[] = [];
+  for (let i = 0; i < 130; i++) junk.push((await post({ headers: { "content-type": "application/json", "x-boldsign-signature": "t=1,s0=00" }, body: new TextEncoder().encode(`{"n":${i}}`) })).status);
+  const genuine = await post(v.other(doc));
+  ok("FO-6v2 E7 fail (break M1): 130 unsigned calls from one address → 429 once over the limit (400 before), nothing stored",
+    junk.includes(429) && junk.every((x) => x === 400 || x === 429) && junk.slice(junk.indexOf(429)).every((x) => x === 429), { first429: junk.indexOf(429) });
+  ok("FO-6v2 E7 pass (break M1): over the limit, BoldSign's correctly signed call from the same address → 200, stored",
+    genuine.status === 200 && genuine.body?.received === true && count("fo_signing_hook_receipt", `request_id = '${q}' and event_type = 'sent'`) === 2, genuine);
 
   // E5: nothing logged holds the key, the webhook secret or a signature.
   obs.restore();
