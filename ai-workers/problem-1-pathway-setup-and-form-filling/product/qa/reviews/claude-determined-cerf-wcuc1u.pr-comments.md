@@ -1,7 +1,11 @@
 # PR comments for expat-ready/xpatready#5092 (QA-J1, branch claude/determined-cerf-wcuc1u) — Lead 26 pastes and posts these
 
-State (5 Dec): code head 7b26a0cd13a333b7023168424e418220bc16149d (the tech lead's commit applying the lane's .patch).
-The commit after it adds only this file: records, no code. Lead 26: no ready, label or merge by the lane; the founder merges.
+State (5 Dec): code head 7b26a0cd13a333b7023168424e418220bc16149d (the tech lead's commit applying the lane's first .patch).
+The commits after it add only records. NEW: `fast` red on 48a0fc195 (ci-and-lists.mjs, P-376 (3)): nightly.yml:342
+`mkdir -p … && cp …` in the walks loop can hide a red. This lane's own line; the fix (one command per line) is a .github edit,
+so it is the new claude-determined-cerf-wcuc1u.patch (replacing the applied one): `git apply` it. ci-and-lists.mjs: 1 hidden
+red now, none with the patch; yaml parses. After it is applied, the Approve line below needs one diff-only re-review of
+that 3-line change (or the Lead's judgement that a line split needs none). Lead 26: no ready, label or merge by the lane; the founder merges.
 
 Comment 1 (the review line; round 5 asked for by Lead 26 on #5092, 5 Dec 11:0x IST: "re-run your review diff-only on 7b26a0cd13 (one round)"):
 
