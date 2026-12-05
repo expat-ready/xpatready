@@ -5,7 +5,7 @@
 // facts (the plan, the dates, the amount Stripe charged); no refund promise (SA-4-49: none on a downgrade or a cancel).
 // The plan names and limits are the catalogue's (Sample values on this copy).
 
-export const BILLING_EMAIL_VERSION = 1;
+export const BILLING_EMAIL_VERSION = 1;   // not yet sent anywhere: the round-1 wording fix stays version 1
 
 /** The four emails of SA-05 Appendix B.3 a plan change or a cancel sends (B.3's names). */
 export const BILLING_EMAIL = {
@@ -41,7 +41,10 @@ export function billingEmailWords(key: BillingEmailKey, f: BillingEmailFacts, bi
   const sign = "\n\nExpatReady";
   switch (key) {
     case BILLING_EMAIL.PLAN_CHANGED: {
-      const p = period(f.period), charged = f.chargedCents && f.chargedCents > 0 && f.currency ? ` ${money(f.chargedCents, f.currency)} was charged now for the rest of the current billing period.` : "";
+      // Review Important 1: a change of billing period starts a new period today (Stripe charges the new period less a
+      // credit for the unused time); a change within the same period charges the difference for the rest of it.
+      const amount = f.chargedCents && f.chargedCents > 0 && f.currency ? money(f.chargedCents, f.currency) : null, p = period(f.period);
+      const charged = !amount ? "" : p ? ` A new ${p} billing period starts today: ${amount} was charged now, after a credit for the unused time of your previous billing period.` : ` ${amount} was charged now for the rest of the current billing period.`;
       const first = f.fromPlan && f.fromPlan !== f.plan ? `${f.firmName}'s ExpatReady plan changed from ${f.fromPlan} to ${f.plan}${p ? `, billed ${p}` : ""}.` : `${f.firmName}'s ExpatReady plan is now ${f.plan}${p ? `, billed ${p}` : ""}.`;
       return { subject: `Your ExpatReady plan has changed to ${f.plan}`, text: `${first}${charged}\n\n${where}${sign}` };
     }

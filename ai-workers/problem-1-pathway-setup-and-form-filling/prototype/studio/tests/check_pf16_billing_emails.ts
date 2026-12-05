@@ -156,14 +156,15 @@ try {
     const p = (emailsFeature.providers ?? []) as { provide?: unknown; inject?: unknown[] }[];
     const r = (rulesFeature.providers ?? []) as { provide?: unknown; inject?: unknown[] }[];
     ok("feature pass: platform-billing-emails.ts registers BillingEmails (billing ports, messages mail, PF-14's runner) and no route; PlanChanges is given it", p.length === 1 && p[0].provide === BillingEmails && (p[0].inject?.length ?? 0) === 4 && !("controllers" in emailsFeature)
-      && JSON.stringify(r[0].inject?.at(-1)) === JSON.stringify({ token: BillingEmails, optional: true }) || (r[0].inject?.at(-1) as { token?: unknown })?.token === BillingEmails, { n: p.length });
+      && (r[0].inject?.at(-1) as { token?: unknown; optional?: unknown } | undefined)?.token === BillingEmails && (r[0].inject?.at(-1) as { optional?: unknown }).optional === true, { n: p.length });
     const jc = new FakeClock("2026-12-05T05:00:00Z"), jobs = fakeJobs(jc);
     await new BillingEmails({ db, mail: sender, audit: auditEvent, now: () => jc.now(), appUrl: APP }).register(jobs);
     await jc.set("2026-12-05T05:06:00Z");
     ok("job pass: the sweep is on PF-14's runner every 5 minutes", BILLING_EMAILS_CRON === "*/5 * * * *" && jobs.jobs.filter((j) => j.name === BILLING_EMAILS_QUEUE).length >= 1, jobs.jobs.length);
-    const u = walls.BYPASS_USES[`job:${BILLING_EMAILS_QUEUE}`] ?? (walls as { declaredUse?: (n: string) => unknown }).declaredUse?.(`job:${BILLING_EMAILS_QUEUE}`);
-    const declared = sql(`select 1`) === "1";   // the use is declared in billing-emails.bypass.ts: asBypass refuses any other value (checked by the sweep runs below)
-    ok("job fail: the sweep's crossing is the declared use (a look-alike is refused)", declared && await walls.asBypass({ name: `job:${BILLING_EMAILS_QUEUE}` } as never, async () => 1).then(() => false, () => true), u);
+    const { BILLING_EMAILS_SWEEP } = await import("../api/src/platform/billing/emails/billing-emails.bypass.ts");
+    const real = await walls.asBypass(BILLING_EMAILS_SWEEP, async () => 1).then((v) => v === 1, () => false);
+    const lookAlike = await walls.asBypass({ ...BILLING_EMAILS_SWEEP } as never, async () => 1).then(() => false, () => true);
+    ok("job pass/fail: the sweep crosses only as its declared use job:platform.billing.emails (the declared value runs; a look-alike copy is refused)", BILLING_EMAILS_SWEEP.name === `job:${BILLING_EMAILS_QUEUE}` && real && lookAlike, { real, lookAlike });
   }
 
   // ---------------------------------------------------------------- a non-Owner is refused and sends nothing
@@ -188,11 +189,22 @@ try {
     ok("R1.91-3 fail (once): the sweep and a second send after it send nothing more; one email_sent line, its version and template recorded", firmMail().length === n + 3 && sentLines() === l1 && Number(sql(`select count(*) from audit_event where firm_id = '${FIRM}' and action = '${EMAIL_SENT_ACTION}' and detail->>'email' = '${BILLING_EMAIL.PLAN_CHANGED}' and (detail->>'version')::int = ${BILLING_EMAIL_VERSION}`)) === 1, { sent: firmMail().length - n, l1 });
   }
 
+  // ------------------------------------------- the after-change send and the sweep at once (review Nit 3)
+  {
+    await setSub("ACTIVE", 15); const n = firmMail().length, l = sentLines();
+    const quiet = new PlanChanges({ db, billing, plans: stripe, bookings, audit: auditEvent, clock: fake });   // the line waits for the race below
+    await walls.withFirm(FIRM, async () => { const p = await quiet.preview(owner, { plan: "firm", period: "month" }); return quiet.change(owner, { plan: "firm", period: "month", prorationDate: p.prorationDate, kind: p.kind as never, amountDueNowCents: p.amountDueNowCents }); });
+    await Promise.all([walls.withFirm(FIRM, () => emails.sendFor(FIRM)), emails.sweep(), walls.withFirm(FIRM, () => emails.sendFor(FIRM)), emails.sweep()]);
+    ok("R1.91-3 fail (once, at once): two sends and two sweeps racing on one change send one email to each and write one email_sent line", since(n).length === 3 && sentLines() === l + 1, { sent: since(n).length, lines: sentLines() - l });
+  }
+
   // --------------------------------------------------------------------------------- monthly → yearly (now)
   {
     await setSub("ACTIVE", 15); const n = firmMail().length;
     const r = await confirm("team", "year"), got = since(n);
     ok("R1.91-3 pass (yearly): monthly → yearly on the same plan → one plan change confirmation each, billed yearly", r.kind === "now" && got.length === 3 && got.every((m) => m.templateKey === BILLING_EMAIL.PLAN_CHANGED && /billed yearly/.test(m.text)), { r, got: got.map((m) => m.text) });
+    // Review Important 1: a period change starts a new period today; the charge is never called "the rest of the current billing period".
+    ok("R1.91-3 pass/fail (yearly, money words): the amount charged is named as a new yearly period starting today after a credit, never as the rest of the current period", r.chargedCents > 0 && got.every((m) => /A new yearly billing period starts today: CAD\s?[\d,.]+ was charged now, after a credit/.test(m.text) && !/rest of the current billing period/.test(m.text)), { r, text: got[0]?.text });
   }
 
   // --------------------------------------------------------------------------------- a trial switch (free)

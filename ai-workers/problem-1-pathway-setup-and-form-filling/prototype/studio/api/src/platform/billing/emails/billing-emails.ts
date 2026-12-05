@@ -78,7 +78,8 @@ export class BillingEmails {
     const lines = await c.auditEvent.findMany({ where: { firmId, action: { in: [...SOURCE_ACTIONS] }, at: { gte: since } }, select: { id: true, action: true, actor: true, at: true, detail: true }, orderBy: { at: "asc" } });
     const want = lines.filter((l) => emailOf(l));
     if (!want.length) return [];
-    const done = new Set((await c.auditEvent.findMany({ where: { firmId, action: EMAIL_SENT_ACTION, entityKey: { in: want.map((l) => sentKey(l.id)) } }, select: { entityKey: true } })).map((x) => x.entityKey));
+    // An email_sent line is written after its source line, so it is in the window too (review Important 2: the (firm_id, at) index).
+    const done = new Set((await c.auditEvent.findMany({ where: { firmId, at: { gte: since }, action: EMAIL_SENT_ACTION, entityKey: { in: want.map((l) => sentKey(l.id)) } }, select: { entityKey: true } })).map((x) => x.entityKey));
     return want.filter((l) => !done.has(sentKey(l.id)));
   }
 
@@ -164,9 +165,11 @@ export class BillingEmails {
   async sweep(): Promise<{ emailed: number; failed: number }> {
     const since = new Date(this.d.now().getTime() - SEND_WINDOW_DAYS * 86_400_000);
     const { firms, unrecorded } = await asBypass(BILLING_EMAILS_SWEEP, async () => {
-      const rows = await this.d.db.$queryRaw<{ firm_id: string }[]>`select distinct a.firm_id::text as firm_id from audit_event a where a.firm_id is not null and a.at >= ${since}
+      // Review Important 2 (STANDARDS "read paths indexed"): firm by firm from platform_firm, each firm's lines read on the
+      // (firm_id, at) index within the window only; the trail itself is never scanned.
+      const rows = await this.d.db.$queryRaw<{ firm_id: string }[]>`select f.id::text as firm_id from platform_firm f where exists (select 1 from audit_event a where a.firm_id = f.id and a.at >= ${since}
         and a.action in (${SOURCE_ACTIONS[0]}, ${SOURCE_ACTIONS[1]}, ${SOURCE_ACTIONS[2]}, ${SOURCE_ACTIONS[3]}, ${SOURCE_ACTIONS[4]})
-        and not exists (select 1 from audit_event m where m.firm_id = a.firm_id and m.action = ${EMAIL_SENT_ACTION} and m.entity_key = 'billing-email:' || a.id::text) order by 1`;
+        and not exists (select 1 from audit_event m where m.firm_id = f.id and m.at >= ${since} and m.action = ${EMAIL_SENT_ACTION} and m.entity_key = 'billing-email:' || a.id::text)) order by 1`;
       const { failed: lost } = await touchEachFirm(this.d.db, rows.map((r) => r.firm_id));
       return { firms: rows.map((r) => r.firm_id).filter((f) => !lost.has(f.toLowerCase())), unrecorded: lost.size };
     });

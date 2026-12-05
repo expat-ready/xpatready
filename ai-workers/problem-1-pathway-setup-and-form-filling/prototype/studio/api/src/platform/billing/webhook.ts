@@ -162,7 +162,9 @@ export class BillingEvents {
       // R1.91-3 (SA-4-31, P-916): a cancel set in Stripe's portal (at the period's end) or undone there leaves one line each
       // time it turns, read back from the last such line; the cancel's line is the billing email's outbox (emails/).
       const cancelling = snap.cancelAtPeriodEnd && next !== "ENDED";
-      const lastCancel = await tx.auditEvent.findFirst({ where: { firmId, action: { in: [CANCEL_SET_ACTION, CANCEL_UNDONE_ACTION] }, entityKey: row.id }, orderBy: { at: "desc" }, select: { action: true } });
+      // Review Nit 1: the newest by the chain's seq (sealed at commit, under the per-firm lock above), not `at` (a
+      // transaction's start: one that waited on the lock starts earlier than the line it waited for).
+      const lastCancel = (await tx.$queryRaw<{ action: string }[]>`select action from audit_event where firm_id = ${firmId}::uuid and entity_key = ${row.id} and action in (${CANCEL_SET_ACTION}, ${CANCEL_UNDONE_ACTION}) order by seq desc nulls first, at desc limit 1`)[0] ?? null;
       if (cancelling !== (lastCancel?.action === CANCEL_SET_ACTION) && (cancelling || (lastCancel && next !== "ENDED"))) {
         const cancelAt = snap.periodEnd?.toISOString() ?? null;
         await this.ports.audit.record(tx, { firmId, actor: ACTOR, action: cancelling ? CANCEL_SET_ACTION : CANCEL_UNDONE_ACTION, entity: "platform_subscription", entityKey: row.id,
