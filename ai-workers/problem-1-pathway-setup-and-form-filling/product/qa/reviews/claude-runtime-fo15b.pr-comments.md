@@ -90,3 +90,21 @@ For the Lead to post (the lane guard refuses gate lines).
 ```
 Hand-over: FO-15b's migration re-stamped 20261204120000 → 20261205021806_shared__fo15b_assessment_erasure (after main's newest, 20261204190000_audit__aud1c_chain_check) at 0f94703684e79b080c00748a254d8d95a4745248: a pure folder rename (migration.sql 100% identical), the old stamp replaced in rollback.sql (path comment and _prisma_migrations DELETE), the suite's NEW constant, one eraser.ts comment and the PR body; nothing else. migration-slots.py check origin/main..0f94703684: PASS (on the old head bd4552b06c: REFUSED, the "fast" failure of #4948, #4949, #4964); check_fo15b_assessment_api 40/40 (builder's and reviewer's runs). Reviewer: Approve 0f94703684 (comment 14, for the Lead to post). The one commit after it holds only records (this file, review.md's re-stamp section). Next step: the Lead posts comment 14; pr-suites (24 parts) runs on this push. Head: the records commit this line rides on (git log -1 origin/claude/runtime-fo15b).
 ```
+
+**Comment 16 (Lead 26: #4932 left the queue at 05:52 UTC, "conflict with base branch"; diff-only review of the merge and re-stamp, 3298bd3a22..1d9676c7b3; 0 Important, 0 Nit, 0 Pre-existing). Supersedes comment 14 for the head. For the Lead to post (gate line)**
+```
+Reviewer: Approve 1d9676c7b335349fee372dc3a3c96e3159df3f63
+```
+
+**Comment 17 (evidence)**
+```
+Merge of origin/main (be8b6bc39a) and migration re-stamp (1d9676c7b3) for #4932's "conflict with base branch":
+- Conflict: one hunk in api/src/front-office/erase/eraser.ts KEPT_SQL. Resolved as main's PF-21m MAIL_CLASS query whole, with FO-15a's assessment_not_yet_erasable dropped (FO-15b erases those tables in INSERT_ONLY_SQL and counts them in insert_only_records). The merged eraser differs from main by exactly FO-15b's own eraser change; every other file is git's clean automatic merge.
+- Re-stamp: main's newest migration became 20261205060000_cases__csw3_reset_other_firms, so FO-15b's folder moved 20261205021806 → 20261205060043_shared__fo15b_assessment_erasure (pure rename; references in rollback.sql, the suite's NEW constant, one eraser comment, the PR body). migration-slots.py check origin/main..1d9676c7b3: PASS.
+- On 1d9676c7b3, each exit 0: check_fo15b_assessment_api 40/40, check_fo15a_assessment_schema 45/45, check_pf21d_fo_eraser 75/75, check_pf21d_erasure 41/41, check_prisma_schema 8/8, check_fo2w_won_event 19/19, check_fo9b_merge 88/88, check_pf28_inputs 51/51 on a fresh isolated copy (:4487, started and stopped in the same command); typecheck.mjs no new errors (15 known). Reviewer re-ran slots, pf21d_fo_eraser 75/75 and fo15b 40/40. Live AI off, US$0.
+```
+
+**Comment 18 (Hand-over)**
+```
+Hand-over: #4932 merged with origin/main at be8b6bc39a (one eraser.ts conflict: main's PF-21m mail class kept, FO-15a's assessment_not_yet_erasable dropped as FO-15b replaces it) and the migration re-stamped to 20261205060043 at 1d9676c7b335349fee372dc3a3c96e3159df3f63; suites green (comment 17); Reviewer: Approve 1d9676c7b3 (comment 16, for the Lead to post). The one commit after it holds only records (this file, review.md's section). No ready, label or merge from the lane. Next step: the Lead posts comments 16 and 17 and re-queues; if main gains a newer migration first, the folder is re-stamped again. Head: the records commit this line rides on (git log -1 origin/claude/runtime-fo15b).
+```

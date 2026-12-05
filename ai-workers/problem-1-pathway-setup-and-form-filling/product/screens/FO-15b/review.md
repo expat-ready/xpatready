@@ -213,3 +213,33 @@ What I checked:
 Journey score unchanged (about 9 of 10). The re-stamp changes no behaviour.
 
 **Verdict: Approve** (no open Important) for 0f94703684e79b080c00748a254d8d95a4745248.
+
+## Merge with PF-21m + re-stamp (3298bd3a22..1d9676c7b3)
+
+Diff-only review of `git diff 3298bd3a22..1d9676c7b335349fee372dc3a3c96e3159df3f63`: the merge be8b6bc39a (parents 3298bd3a22, the branch, and 8c255f616c, origin/main) and the re-stamp 1d9676c7b3. HEAD of `claude/runtime-fo15b` is 1d9676c7b3, so it has not moved. Between the last approved head 0f94703684 and 3298bd3a22 only records changed (`pr-comments.md`, `review.md`).
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing.**
+
+What I checked:
+* **Merge, the one conflict (`api/src/front-office/erase/eraser.ts` KEPT_SQL):** `git show --cc be8b6bc39a` shows the hand-made resolution only in that block. Main's PF-21m `[MAIL_CLASS, …]` query is taken whole, with its `$2` own ids, `$3` shared prospects, `$4` own addresses and `$5` erased-before parameters. FO-15a's `assessment_not_yet_erasable` class is dropped.
+  * `MAIL_CLASS = "mail_not_yet_erasable"` (`eraser.ts:78`), its parameter branch (`eraser.ts:206`) and `KEPT_WORDS.mail_not_yet_erasable` are all kept.
+  * Dropping `assessment_not_yet_erasable` is right. FO-15b erases the assessment tables in INSERT_ONLY_SQL and counts them in `insert_only_records`, and FO-15b had already removed the class from KEPT_WORDS. No code or test under `prototype/studio` still names the class.
+* **Nothing from PF-21m lost:** `git diff be8b6bc39a^2 be8b6bc39a -- eraser.ts` gives the same +/- lines as FO-15b's own eraser delta before the merge (`git diff 7b671f0aec 3298bd3a22 -- eraser.ts`). I compared the two line by line with `diff`: they are identical. So the merged file is main's file plus exactly FO-15b's changes: the four assessment INSERT_ONLY rows, the two `insert_only_records` terms, the three activity-log UNION lines, the two comment edits and the two removals.
+* **Every other file:** `git merge-tree --write-tree be8b6bc39a^1 be8b6bc39a^2` reports a conflict only in `eraser.ts`, and `columns.ts` merges automatically. `git diff <merge-tree tree> be8b6bc39a` differs only in `eraser.ts`, by the 10 conflict-marker lines. Every other file is the clean automatic merge. Against main, the merge adds only FO-15b's own files and records (20 files).
+* **Re-stamp 1d9676c7b3:** git reports `similarity index 100%` for `migration.sql`, so it is a pure rename. The stamp is replaced in four places:
+  * `rollback.sql`: the psql path and the `_prisma_migrations` DELETE;
+  * the `NEW` constant in `tests/check_fo15b_assessment_api.ts:19`;
+  * one comment in `eraser.ts:64`;
+  * two lines of the PR body.
+
+  The commit has 5 files, 6 lines in and 6 out, and nothing else. 20261205060043 is a valid UTC time and equals the commit time (06:00:43Z). After `git fetch`, main's newest migration is `20261205060000_cases__csw3_reset_other_firms`. No file under `prototype/` names `20261205021806` any more. It is left only in older records under `product/` (allowed as history).
+* **Re-run by me** from `prototype/`, on the suites' own scratch databases on :54329 (never :4400):
+  * `migration-slots.py check origin/main..HEAD`: **PASS** (1 new migration against 20261205060000);
+  * `check_pf21d_fo_eraser.ts`: **75 passed, 0 failed**, including the PF-21m mail passes;
+  * `check_fo15b_assessment_api.ts`: **40 passed, 0 failed**, including DW14 (the daily job completes with no assessment class kept).
+
+  All three match the builder's evidence.
+
+Journey score unchanged (about 9 of 10). The merge and the re-stamp change no behaviour.
+
+**Verdict: Approve** (no open Important) for 1d9676c7b335349fee372dc3a3c96e3159df3f63.
