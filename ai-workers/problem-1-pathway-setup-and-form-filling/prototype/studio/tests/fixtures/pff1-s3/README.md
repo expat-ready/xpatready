@@ -28,3 +28,9 @@ Off by default, so PF-F1's bucket answers exactly as before. On, it is a version
 
 **Not verified against a real bucket** (the staging account's keys were refused from the cloud lane on 2 Dec, `InvalidAccessKeyId`): the exact status and code of a locked delete (403 here), of a lock header on a bucket without Object Lock and of a locked put without a checksum (400 here); that If-None-Match: * on a versioned bucket answers 412 while a current version exists. AUD-2c runs `auditArchivePortContract` against the real 1-day test bucket and replaces any answer here that differs.
 
+
+## PF-F3 follow-up: GetObjectTagging (GuardDuty's scan tag)
+
+`GET <key>?tagging` answers the object's tags as S3's `Tagging` document (`TagSet` of `Tag`, each `Key` and `Value`), written from the installed `@aws-sdk/client-s3` 3.1161.0's own schema (`dist-es/schemas/schemas_0.js`: `GetObjectTaggingOutput$` with `TagSet` of `Tag$` [`Key`, `Value`], `VersionId` from the `x-amz-version-id` header; `GetObjectTaggingCommand.d.ts`: "you must have permission to perform the `s3:GetObjectTagging` action. By default, the GET action returns information about current version of an object"), read 5 Dec 2026, and read back by the SDK's own deserialiser in `tests/check_pff3_guardduty.ts`. An absent key is 404 `NoSuchKey`. `tag(key, tags)` stands in for GuardDuty tagging an object after its scan.
+
+**Not verified against a real bucket:** the tag GuardDuty writes on a real object (key `GuardDutyMalwareScanStatus`, values from AWS's GuardDuty user guide, read by Lead 23 on 5 Dec 2026) and the answer to a missing key for a role with `s3:GetObjectTagging` and `s3:ListBucket` (404 here). The 5 Dec cloud window checks one clean file and the EICAR file.
