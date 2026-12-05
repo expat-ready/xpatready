@@ -123,3 +123,20 @@ D1 5 (BR-2 and BR-5 are now met), D5 5, D11 4 (unchanged, N3 recorded), D12 5, D
 **Verdict: Approve.** There is no open Important. The two Nits are optional.
 
 Reviewer: Approve da5f5b3ad6da6d5cf9fdadcb311c17342075d8ca
+
+## Merge review (5 Dec)
+
+Diff-only review of merge commit c5dec6a56e95c57857fefda206054a5a8b7975da (parents: the branch head cab9502e69, approved at da5f5b3 for code; origin/main e0b7453aa1). Static reading and `git` only; no browser suite was run (Postgres is being reinstalled).
+
+**0 Important, 0 Nit, 0 Pre-existing.**
+
+- **Main's side** (`git diff cab9502e69 c5dec6a56e`): only main's own work (PF-113 part 2 maintenance band and page, PF-29f tasks panels, client-money changes and others). No PF-114 file changes on this side except the conflicted test, covered below.
+- **The branch's side** (`git diff origin/main c5dec6a56e`, 21 files): PF-114 part 2's own files (platform-banner.tsx, banner-page.tsx, banner-contract.ts, the PlatformBanner mounts in platform/frame.tsx, sales-frame.tsx, runtime/cases.tsx and runtime/clients.tsx, its two new checks, its records) plus the intended part-1 change: `api/src/platform/banner/contract.ts:50` VISIBLE now leaves out the Hangul fillers and the blank braille pattern, and its step in `tests/check_pf114_banner.ts:260-262`. Nothing else.
+- **Part 1 migration:** `prisma/migrations/20261204090000_shared__pf114_banner` is the same as on main (no `prisma/` diff against origin/main).
+- **Conflict resolution** (`tests/check_console_routes_browser.ts:36`): BUILT is now `{ mark, h1? }`. Maintenance keeps `[data-mm-main]` and the "heading starts with the label" rule (no `h1`), as on main. Banner uses `[data-banner-none], [data-banner]` with `h1: "Platform banner"`, which matches `banner-contract.ts:31` and `banner-page.tsx:220/234/36`.
+  - C1 holder branch (`:84-86`): uses `built.mark`. The heading must equal `built.h1` when one is set, otherwise start with the label. Correct for both pages.
+  - Non-holder line (`:92`): `h1 === (built?.h1 ?? s.label)`. The banner page's no-key view shows `data-not-yours="/system/banner"` with COPY.notYours, which is the same text as NOT_YOURS, under the "Platform banner" heading (`banner-page.tsx:221`). Maintenance still expects its label, as on main. Correct.
+  - C3 loop (`:108`): `BUILT[path]?.mark ?? [data-coming-soon=…]`. Correct for both pages and for the unbuilt ones.
+- **Semantic clashes:** none found. In `cases.tsx` and `clients.tsx`, main's additions (the TasksPanel import and its `<TasksPanel>` on the case and client pages) and the branch's additions (the PlatformBanner import and its mount at the top of the frame) touch separate lines and separate places; neither side uses the other's code. Main's MaintenanceBand goes in the system console frame through Frame's `band` prop (`system/frame.tsx`). PlatformBanner sits in the staff frames (platform, sales, cases), not in the console, so the two never stack. Routes: `/system/banner` → BannerPage and its sections.tsx entry come from part 1 on main. The maintenance route is main's. There is no duplicate.
+
+Reviewer: Approve c5dec6a56e95c57857fefda206054a5a8b7975da
