@@ -24,8 +24,9 @@
 //     journey (its rows together). A Works row with no j_<n>.ts is an entry too, "no journey", that fails (P-405), never
 //     skipped. No cap on the plan: the entries go in batches of 20, one nightly job a batch. No fixtures (walks.yml's
 //     own self-test proves the machinery). `verdict` judges one walk.json (exit 0 and no FAIL step, else FAIL: a FAIL
-//     step fails the nightly job, unlike push); `nightly-report` writes qa/walks-nightly.json's rows (row, journey,
-//     verdict, run id, sha) and counts the nights each row has been red from the previous night's file.
+//     step fails the nightly job, unlike push); `nightly-report` writes walks-nightly.json (nightly.yml uploads it as the
+//     artifact "walks-nightly"; nothing is written to qa/): rows (row, journey, verdict, run id, sha) and the nights each
+//     row has been red, counted from the previous scheduled night's file (`previous-night` picks that run: see below).
 //   * The fixtures j_0_fails and j_0_throws join every non-empty pull_request and dispatch matrix (the workflow's own
 //     self-test). Zero journeys and no machinery change: an empty matrix with a reason; walks.yml then skips the walk
 //     job and the check passes.
@@ -38,6 +39,9 @@
 //   node <studio>/tools/walk-plan.mjs verdict --walk <walk.json> [--name j_6]   prints PASS or FAIL; exit 0 PASS, 1 FAIL.
 //   node <studio>/tools/walk-plan.mjs nightly-report --plan <plan.json> --results <dir> --run-id <id> --sha <s>
 //        [--previous <last night's walks-nightly.json>]   → stdout walks-nightly.json (<dir>/<journey>/walk.json read).
+//   node <studio>/tools/walk-plan.mjs previous-night --runs <runs.json> --run-id <this run> [--now <ISO>]
+//   → stdout the id of the newest scheduled, completed nightly run other than this one, started 12-36 h before now
+//     (else nothing): only the night before counts, never a hand-started run or an older night across a gap.
 //   node <studio>/tools/walk-plan.mjs comment --plan <plan.json> --results <dir> --run-id <id> --run-url <u> --sha <s>
 //        [--attempt <n>]
 //   → stdout the merged PR's comment (walk-report.yml): per journey PASS (exit 0 and no FAIL step) or FAIL with its
@@ -188,6 +192,17 @@ export function nightlyReport({ plan, results, runId, sha, previous = null, date
   rows.sort((a, b) => Number(a.row.slice(3)) - Number(b.row.slice(3)));
   const red_twice = rows.filter((r) => r.red_nights >= 2).map((r) => r.row);
   return { run_id: String(runId), sha: String(sha), date, pass: rows.filter((r) => r.verdict === "PASS").length, fail: rows.filter((r) => r.verdict !== "PASS").length, red_twice, rows };
+}
+
+/** The night before's run id from nightly.yml's runs list (GitHub's /runs JSON), or "": scheduled runs only (a hand-started
+ *  full nightly is no night), the newest one only (no fall-back across a gap), started 12-36 h before `now`. */
+export function previousNight({ runs, runId, now = new Date().toISOString() }) {
+  const t = Date.parse(now), list = (Array.isArray(runs?.workflow_runs) ? runs.workflow_runs : [])
+    .filter((r) => r && r.event === "schedule" && r.status === "completed" && /^[1-9]\d{0,14}$/.test(String(r.id)) && String(r.id) !== String(runId) && Number.isFinite(Date.parse(r.created_at)) && Date.parse(r.created_at) < t)
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  if (!list.length) return "";
+  const age = (t - Date.parse(list[0].created_at)) / 3_600_000;
+  return age >= 12 && age <= 36 ? String(list[0].id) : "";
 }
 
 /** The plan. Throws Error(reason) on a refusal. */
@@ -389,14 +404,19 @@ export function selftest() {
     t("T24 nightly-report: one row per Works row (row, journey, verdict, run id, sha); PASS resets red nights; red last night and red tonight is 2 (red_twice, a qa bug); a row's first red is 1; no journey and no walk.json are FAILs; a malformed previous count is 0",
       v["R1.2"] === "j_2 PASS 0" && v["R1.38"] === "j_38 FAIL 2" && v["R1.40"] === "j_38 FAIL 1" && v["R1.47"] === "j_47 FAIL (no journey) 2" && v["R1.3"] === "j_3 FAIL (no result) 1"
       && rep.rows.every((r) => r.run_id === "77" && r.sha === "f".repeat(40)) && rep.red_twice.join(" ") === "R1.38 R1.47" && rep.pass === 1 && rep.fail === 4, rep);
+    const run = (id, event, at, status = "completed") => ({ id, event, status, created_at: at });
+    const now = "2026-12-06T21:00:00Z", runs = { workflow_runs: [run(9, "schedule", "2026-12-06T20:40:00Z"), run(8, "workflow_dispatch", "2026-12-06T18:00:00Z"), run(7, "schedule", "2026-12-05T20:40:00Z"), run(6, "schedule", "2026-12-04T20:40:00Z")] };
+    const pn = [previousNight({ runs, runId: 9, now }), previousNight({ runs: { workflow_runs: runs.workflow_runs.filter((r) => r.id !== 7) }, runId: 9, now }), previousNight({ runs: { workflow_runs: [run(8, "workflow_dispatch", "2026-12-05T20:00:00Z")] }, runId: 9, now }), previousNight({ runs: { workflow_runs: [run(7, "schedule", "2026-12-05T20:40:00Z", "in_progress")] }, runId: 9, now }), previousNight({ runs: null, runId: 9, now })];
+    t("T25 previous-night: the newest scheduled, completed run other than this one, 12-36 h old (run 7); a hand-started run never counts; no fall-back across a gap to an older night (run 6 is 48 h old: none); unfinished or no runs: none",
+      pn.join(",") === "7,,,," , pn);
   } finally { rmSync(root, { recursive: true, force: true }); }
   return out;
 }
 
 function main(argv) {
   const [cmd] = argv, opt = {};
-  for (let i = ["selftest", "comment", "verdict", "nightly-report"].includes(cmd) ? 1 : 0; i < argv.length; i++) if (argv[i].startsWith("--")) opt[argv[i].slice(2)] = argv[++i] ?? "";
-  if (cmd === "selftest") { const f = selftest(); for (const l of f) console.log(`FAIL  walk-plan ${l}`); console.log(f.length ? `walk-plan self-test: ${f.length} failed` : "PASS  walk-plan self-test: T1-T24 hold (with T1b, T5b, T5c, T9b, T12b, T19b)"); return f.length ? 1 : 0; }
+  for (let i = ["selftest", "comment", "verdict", "nightly-report", "previous-night"].includes(cmd) ? 1 : 0; i < argv.length; i++) if (argv[i].startsWith("--")) opt[argv[i].slice(2)] = argv[++i] ?? "";
+  if (cmd === "selftest") { const f = selftest(); for (const l of f) console.log(`FAIL  walk-plan ${l}`); console.log(f.length ? `walk-plan self-test: ${f.length} failed` : "PASS  walk-plan self-test: T1-T25 hold (with T1b, T5b, T5c, T9b, T12b, T19b)"); return f.length ? 1 : 0; }
   const file = (k) => (opt[k] && existsSync(opt[k]) ? readFileSync(opt[k], "utf8") : "");
   if (cmd === "comment") {
     let plan = null; try { plan = JSON.parse(file("plan")); } catch { plan = null; }
@@ -409,6 +429,12 @@ function main(argv) {
     const v = walkVerdict(w), name = ID.test(String(opt.name ?? "")) ? `${opt.name}: ` : "";
     console.log(`${v === "PASS" ? "PASS" : "FAIL"}  ${name}${v}${w ? ` (exit ${w.exit}, ${w.pass} PASS, ${w.fail} FAIL, ${w.held} HELD)` : ""}`);
     return v === "PASS" ? 0 : 1;
+  }
+  if (cmd === "previous-night") {
+    let runs = null; try { runs = JSON.parse(file("runs")); } catch { runs = null; }
+    const id = previousNight({ runs, runId: opt["run-id"] ?? "", now: opt.now || new Date().toISOString() });
+    if (id) console.log(id);
+    return 0;
   }
   if (cmd === "nightly-report") {
     let plan = null, previous = null;

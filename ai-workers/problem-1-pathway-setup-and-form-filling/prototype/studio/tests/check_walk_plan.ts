@@ -22,7 +22,7 @@ let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 600)}` : ""}`); };
 
 const st = spawnSync("node", [TOOL, "selftest"], { encoding: "utf8" });
-ok("W1 walk-plan.mjs selftest (T1-T9: imports followed, Completes read, machinery walks the fixtures only, no PR cap, dispatch cap and input checks; T10-T19: the push plan and the comment; T20-T24: nightly plan, verdict, report) exits 0", st.status === 0 && /T1-T24 hold/.test(st.stdout), st.stdout + st.stderr);
+ok("W1 walk-plan.mjs selftest (T1-T9: imports followed, Completes read, machinery walks the fixtures only, no PR cap, dispatch cap and input checks; T10-T19: the push plan and the comment; T20-T25: nightly plan, verdict, report, previous night) exits 0", st.status === 0 && /T1-T25 hold/.test(st.stdout), st.stdout + st.stderr);
 
 const real = readdirSync(join(ROOT, J)).filter((f) => /^j_[1-9]\d*\.ts$/.test(f));
 const p = walkPlan({ event: "pull_request", jdir: J, changed: [`${J}/j_6.ts`], body: "Done when: x\n", root: ROOT });
@@ -125,12 +125,17 @@ ok(`W15 nightly on this tree: every Works row (${works.length}) is in the plan o
 const n = readFileSync(join(ROOT, ".github", "workflows", "nightly.yml"), "utf8"), nc = n.replace(/^\s*#.*$/gm, "");
 const job = (name: string) => { const i = nc.indexOf(`\n  ${name}:`); const j = nc.slice(i + 1).search(/\n  [a-z][a-z-]*:\n/); return i < 0 ? "" : nc.slice(i, j < 0 ? undefined : i + 1 + j); };
 const wp = job("walks-plan"), wk = job("walks"), wr = job("walks-report");
-ok("W16 nightly.yml: walks-plan runs the self-test then --event nightly on qa/CAPABILITIES.md (full nightly only); walks takes the batches as its matrix (fail-fast off), JOURNEY_STRICT=1, no continue-on-error, a FAIL verdict or a missing journey sets st=1 and the step exits $st; walks-report writes walks-nightly.json from last night's artifact and fails on red 2 nights; read-only tokens",
+ok("W16 nightly.yml: walks-plan runs the self-test then --event nightly on qa/CAPABILITIES.md (full nightly only); walks takes the batches as its matrix (fail-fast off), JOURNEY_STRICT=1, no continue-on-error, a FAIL verdict or a missing journey sets st=1 and the step exits $st; walks-report writes walks-nightly.json from last night's artifact and fails on red 2 nights; uploads overwrite on a re-run; the previous night is the newest scheduled run only; read-only tokens",
   /needs: plan\s*\n\s*if: \$\{\{ needs\.plan\.outputs\.caps == '\[\]' \}\}/.test(wp) && /walk-plan\.mjs" selftest\n[\s\S]*walk-plan\.mjs" --event nightly --journeys "\$S\/tests\/journeys" --capabilities "\$P\/qa\/CAPABILITIES\.md"/.test(wp)
   && /needs: walks-plan/.test(wk) && /b: \$\{\{ fromJSON\(needs\.walks-plan\.outputs\.matrix\) \}\}/.test(wk) && /fail-fast: false/.test(wk) && /JOURNEY_STRICT: "1"/.test(wk) && !/continue-on-error/.test(wk)
   && /walk-plan\.mjs" verdict --walk "\$out\/walk\.json" --name "\$n"\) \|\| \{ st=1;/.test(wk) && /no journey \(P-405\)"; st=1; continue; fi/.test(wk) && /\n\s*exit "\$st"\n/.test(wk)
   && /needs: \[walks-plan, walks\]/.test(wr) && /if: \$\{\{ always\(\) && needs\.walks-plan\.result == 'success' \}\}/.test(wr) && /nightly-report --plan[\s\S]*--previous "\$prev"/.test(wr) && /name: walks-nightly, path:/.test(wr) && /-n walks-nightly/.test(wr)
-  && /\[ ! -f "\$RUNNER_TEMP\/red" \]/.test(wr) && ![wp, wk, wr].some((x) => /:\s*write\b/.test(x)), { wp: wp.slice(0, 300), wk: wk.slice(0, 300), wr: wr.slice(0, 300) });
+  && /\[ ! -f "\$RUNNER_TEMP\/red" \]/.test(wr)
+  // review round 1: every upload of a fixed name overwrites (a re-run uploads again); results always upload (marker file);
+  // the previous night is the newest scheduled run, picked by walk-plan.mjs previous-night (no loop over older runs).
+  && /name: walks-nightly-plan, path: [^\n]*overwrite: true/.test(wp) && /name: walks-nightly, path: [^\n]*overwrite: true/.test(wr) && /name: walks-nightly-results-[\s\S]*?overwrite: true/.test(wk)
+  && /batch-\$\{\{ matrix\.b\.batch \}\}\.txt/.test(wk) && /walks-nightly-results-[\s\S]*?if-no-files-found: error/.test(wk)
+  && /runs\?branch=main&event=schedule&status=completed/.test(wr) && /walk-plan\.mjs" previous-night --runs/.test(wr) && !/for id in/.test(wr) && ![wp, wk, wr].some((x) => /:\s*write\b/.test(x)), { wp: wp.slice(0, 300), wk: wk.slice(0, 300), wr: wr.slice(0, 300) });
 const tv = mkdtempSync(join(tmpdir(), "walk-verdict-"));
 try {
   writeFileSync(join(tv, "pass.json"), JSON.stringify({ exit: 0, pass: 4, fail: 0, held: 0 })); writeFileSync(join(tv, "failstep.json"), JSON.stringify({ exit: 0, pass: 4, fail: 1, held: 0 }));

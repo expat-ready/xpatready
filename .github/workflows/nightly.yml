@@ -29,7 +29,7 @@
 # push, a FAIL step fails its batch job, and a Works row with no j_<n>.ts is a FAIL ("no journey", P-405), never skipped.
 # walks-report writes walks-nightly.json (row, journey, verdict, run id, sha, red nights) as the artifact "walks-nightly"
 # (kept 90 days): this workflow holds no write token, so qa reads the artifact; the run summary lists every row red two
-# nights running (counted from the previous run's artifact), and qa writes the qa/BUGS.md row (the nightly red path,
+# nights running (counted from the previous scheduled night's artifact; walk-plan.mjs previous-night), and qa writes the qa/BUGS.md row (the nightly red path,
 # Lead 21: no GitHub issue). Only qa changes Status (P-314). Test: studio/tests/check_walk_plan.ts (W15, W16).
 name: nightly
 # D3 (P-506): a re-test started for a PR comment passes `request`, shown in the run's name, so the reply
@@ -294,7 +294,7 @@ jobs:
           { echo "### Nightly walks at ${GITHUB_SHA:0:9}"; node -p 'require(process.argv[1]).reason' "$RUNNER_TEMP/plan.json"; } >> "$GITHUB_STEP_SUMMARY"
       - name: keep the plan for walks-report
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with: { name: walks-nightly-plan, path: "${{ runner.temp }}/plan.json", retention-days: 14 }
+        with: { name: walks-nightly-plan, path: "${{ runner.temp }}/plan.json", overwrite: true, retention-days: 14 }
   walks:
     # QA-J1: one machine a batch of up to 20 journeys, walked one after another (walk.mjs: own copy and port each, live AI
     # off, US$0). A FAIL step, a crash or a missing journey fails the job (unlike walks.yml on push); every journey walks.
@@ -328,10 +328,12 @@ jobs:
         env: { NAMES: "${{ matrix.b.names }}", WALK_SHA: "${{ github.sha }}" }
         run: |
           st=0; mkdir -p "$RUNNER_TEMP/walks" "$RUNNER_TEMP/results"
+          echo "batch ${{ matrix.b.batch }} at $WALK_SHA" > "$RUNNER_TEMP/results/batch-${{ matrix.b.batch }}.txt"   # always uploaded, so a re-run replaces attempt 1's results
           for n in $NAMES; do
             [[ "$n" =~ ^j_[1-9][0-9]{0,2}$ ]] || { echo "::error title=nightly walks::not a journey id: $n"; st=1; continue; }
             if [ ! -f "$S/tests/journeys/$n.ts" ]; then echo "::error title=nightly walks::FAIL $n: no journey (P-405)"; st=1; continue; fi
             out="$RUNNER_TEMP/walks/$n"
+            rm -f "$S"/var/isolated-logs/*-api.log   # only this walk's server log goes beside its recording
             node "$S/tests/journeys/walk.mjs" "$n" "$out" || true
             cp "$S"/var/isolated-logs/*-api.log "$out/" 2>/dev/null || true
             if [ -f "$out/walk.json" ]; then mkdir -p "$RUNNER_TEMP/results/$n" && cp "$out/walk.json" "$RUNNER_TEMP/results/$n/"; fi
@@ -354,7 +356,7 @@ jobs:
         with:
           name: walks-nightly-results-${{ matrix.b.batch }}
           path: ${{ runner.temp }}/results
-          if-no-files-found: ignore
+          if-no-files-found: error
           overwrite: true
           retention-days: 14
   walks-report:
@@ -382,9 +384,10 @@ jobs:
         run: |
           set -o pipefail
           prev=""; mkdir -p "$RUNNER_TEMP/results"
-          for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/nightly.yml/runs?branch=main&status=completed&per_page=10" --jq ".workflow_runs[] | select(.id != $RUN_ID) | .id" || true); do
-            if gh run download "$id" -R "$GITHUB_REPOSITORY" -n walks-nightly -D "$RUNNER_TEMP/prev" 2>/dev/null; then prev="$RUNNER_TEMP/prev/walks-nightly.json"; echo "previous night: run $id"; break; fi
-          done
+          # The night before only: the newest scheduled run (12-36 h old), never a hand-started one, no fall-back across a gap.
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/nightly.yml/runs?branch=main&event=schedule&status=completed&per_page=5" > "$RUNNER_TEMP/runs.json" || echo '{}' > "$RUNNER_TEMP/runs.json"
+          id=$(node "$S/tools/walk-plan.mjs" previous-night --runs "$RUNNER_TEMP/runs.json" --run-id "$RUN_ID")
+          if [ -n "$id" ] && gh run download "$id" -R "$GITHUB_REPOSITORY" -n walks-nightly -D "$RUNNER_TEMP/prev" 2>/dev/null; then prev="$RUNNER_TEMP/prev/walks-nightly.json"; echo "previous night: run $id"; else echo "no previous night's walks-nightly (run ${id:-none}): red nights start at 1"; fi
           mkdir -p "$RUNNER_TEMP/out"
           node "$S/tools/walk-plan.mjs" nightly-report --plan "$RUNNER_TEMP/plan/plan.json" --results "$RUNNER_TEMP/results" --run-id "$RUN_ID" --sha "$GITHUB_SHA" --previous "$prev" > "$RUNNER_TEMP/out/walks-nightly.json"
           node -e '
@@ -398,6 +401,6 @@ jobs:
       - name: keep walks-nightly.json (qa reads it here)
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with: { name: walks-nightly, path: "${{ runner.temp }}/out/walks-nightly.json", if-no-files-found: error, retention-days: 90 }
+        with: { name: walks-nightly, path: "${{ runner.temp }}/out/walks-nightly.json", if-no-files-found: error, overwrite: true, retention-days: 90 }
       - name: red 2 nights running fails this job
         run: '[ ! -f "$RUNNER_TEMP/red" ]'
