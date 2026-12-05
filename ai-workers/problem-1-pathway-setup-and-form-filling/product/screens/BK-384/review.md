@@ -113,3 +113,24 @@ Journey score after the fixes: 9/10. Next step obvious 1, feedback and state 1, 
 sizes 1, visual quality 1; plain words stays ½ (Pre-existing 7, "Expat Ready" written as two words on Pricing's tab).
 
 Reviewer: Approve 7b38d947377d130049b5017f28d9682024b5bd61
+
+## Round 2b (diff-only, CodeQL): `2f75bec3..ac142c6a78272b185d56dade256fb7c303622dc8`
+
+The Lead asked for this on #5163. Between 7b38d94 and 2f75bec only records changed (review.md, pr-comments.md,
+pr-body.md). This diff is one file: `tests/check_demo_link.ts:50-54`. It drops the `<!--…-->` replace from `strip()`,
+which CodeQL alert 165 flagged ("Incomplete multi-character sanitization"), and rewords the comment above it.
+
+**0 Important, 0 Nit, 0 Pre-existing.**
+* **Nothing lost.** `git show ac142c6:…/web/index.html` has no `<!--`. `git grep "<!--"` over `web/src` and
+  `web/index.html` at ac142c6 finds none.
+* **Fails closed.** A phrase inside an HTML comment is now counted as on screen, never silently passed. I probed the new
+  `strip` with node:
+  * `<!-- Product Studio -->` is caught.
+  * `<title>Pathway Configurator</title>` is caught.
+  * `<p>Release 1 screens</p>` is caught.
+  * `// Product Studio` is still ignored.
+* **The test passes.** `check_demo_link.ts` on ac142c6: 10/10, including its own fail line.
+* **No dependants.** No other suite imports this `strip()`. The other `strip` names in `tests/` are their own local
+  functions.
+
+Reviewer: Approve ac142c6a78272b185d56dade256fb7c303622dc8
