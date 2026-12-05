@@ -33,8 +33,10 @@ Mutation: the accept-invite route removed from routes.tsx -> tests/qa/qa_r117_qa
 
 ## Checks
 * `tests/check_pf117_staff_browser.ts`: 52/52 (exit 0) on an isolated copy built from the branch.
-* `tests/journeys/j_117.ts`: 15/15 on a fresh isolated copy (`j117c`, started and stopped in the same command).
-* `tests/qa/qa_r117_qa875.ts`: 2/2.
+* `tests/journeys/j_117.ts`: 15/15 twice on fresh isolated copies built from the branch (`j117c` and `j117d`, each started and stopped in the same command): exit 0, exit 0.
+* `tests/qa/qa_r117_qa875.ts`: 2/2 (exit 0); it was 0/2 on main.
+* Neighbour suites by `run-suites.sh --only` (each its own isolated copy): check_console_routes_browser 11/11, check_pf17_console_browser 32/32, check_pf1_module_routes 28/28, check_bk384_names_browser 33/33, check_pf117_staff_browser 52/52; all exit 0. `--changed` selects every suite (web/ is shared): the PR's own check runs the rest.
+* Mutations: each run on its own copy in a separate worktree, all three caught (exit 1: 50/52, 28/29, 0/2).
 * `graph.mjs --check` exit 0; `count-any.mjs --against origin/main` 413 = 413 (no new `any`); `tsc` and `eslint` on the changed files clean.
 
 ## On the demo
