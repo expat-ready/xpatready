@@ -109,6 +109,9 @@ model Case {
   tasksFirm               CaseTask[]           @relation("CaseTaskCaseFirm")
   decisionsFirm           CaseDecision[]       @relation("CaseDecisionCaseFirm")
   milestonesFirm          CaseMilestone[]      @relation("CaseMilestoneCaseFirm")
+  enteredFirm             EnteredSection[]     @relation("EnteredSectionCaseFirm") // CS-W2 part answers
+  snapshotsFirm           AnswerSnapshot[]     @relation("AnswerSnapshotCaseFirm")
+  formsFirm               FormInstance[]       @relation("FormInstanceCaseFirm")
 
   @@unique([id, firmId])
   @@unique([workspaceId, firmId, idempotencyKey])
@@ -344,6 +347,7 @@ model Party {
   profilesFirm PartyProfile[]      @relation("PartyProfilePartyFirm") // CS-W2 part cases 3b
   fromFirm     PartyRelationship[] @relation("PartyRelFromFirm")
   toFirm       PartyRelationship[] @relation("PartyRelToFirm")
+  subjectsFirm AnswerSubject[]     @relation("AnswerSubjectPartyFirm") // CS-W2 part answers
 
   @@unique([id, firmId])
   @@index([workspaceId])
