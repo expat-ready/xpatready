@@ -12,6 +12,7 @@ import { TrustRequestPage } from "./trust/requests/detail";
 import { ExportsPage } from "./exports/page";
 import { ToMovePage } from "./to-move/page";
 import { MonthlyCheckPage } from "./monthly-check/page";
+import { PayDonePage, PayPage } from "./pay/pay-page";
 
 export const routes: ModuleRoute[] = [
   { path: "/money/invoices", element: <InvoiceListPage /> },
@@ -25,4 +26,6 @@ export const routes: ModuleRoute[] = [
   { path: "/money/exports", element: <ExportsPage /> },   // FO-7s5
   { path: "/money/to-move", element: <ToMovePage /> },   // FO-7s3b part 2
   { path: "/money/monthly-check", element: <MonthlyCheckPage /> },   // FO-7m
+  { path: "/money/pay/:token", element: <PayPage /> },   // FO-7s2 part 2: the client's pay page (public, no login)
+  { path: "/money/pay/:token/done", element: <PayDonePage /> },   // FO-7s2 part 2: Stripe's return page
 ];
