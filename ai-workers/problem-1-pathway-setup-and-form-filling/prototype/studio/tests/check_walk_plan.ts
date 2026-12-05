@@ -137,6 +137,13 @@ const yetNow = noJ.filter((e) => e.yet).flatMap((e) => e.items.split(" "));
 const fresh = [...Array(200).keys()].map((i) => `R1.${i + 1}`).find((r) => !works.includes(r) && !NO_JOURNEY_YET.includes(r) && !real.includes(`${expectJ(r)}.ts`) && !(ny.entries as NE[]).some((e) => e.name === expectJ(r))) ?? "R1.199";
 const ny3 = walkPlan({ event: "nightly", jdir: J, caps: `${capsText}\n| ${fresh} | made-up | M | Works | x | y | z | e |`, root: ROOT });
 const fe = (ny3.entries as NE[]).find((e) => e.items.split(" ").includes(fresh));
+// The list as Lead 26 ruled it (5 Dec): pinned here, so adding a row needs a visible test edit (round 3 Nit 2); a row whose
+// journey has landed may leave the list (it walks either way). Round 4 Important: W18 must fail if the list is emptied or
+// not wired into the plan, so every listed row with no journey file must be in yetNow and the set must not be empty.
+const RULED = ["R1.2", "R1.11", "R1.12", "R1.14", "R1.16", "R1.47", "R1.63", "R1.73", "R1.80", "R1.82", "R1.83", "R1.84", "R1.99", "R1.101"];
+const listedNoFile = NO_JOURNEY_YET.filter((r) => !real.includes(`${expectJ(r)}.ts`));
+ok(`W18a NO_JOURNEY_YET is Lead 26's list or a subset of it (${NO_JOURNEY_YET.length} of ${RULED.length}), and the ${listedNoFile.length} listed rows with no journey file are all marked "no journey yet" by the plan's default wiring`,
+  NO_JOURNEY_YET.every((r) => RULED.includes(r)) && listedNoFile.length > 0 && listedNoFile.every((r) => yetNow.includes(r)) && listedNoFile.every((r) => !nNames.includes(expectJ(r))), { NO_JOURNEY_YET, listedNoFile, yetNow });
 ok(`W18 Lead 26's ruling on this tree: the ${yetNow.length} listed Works rows with no journey (${yetNow.join(" ")}) are named "no journey yet" in the reason, not walked, not a FAIL; a row that becomes Works with no journey (${fresh}, made up) is still a FAIL entry in the matrix`,
   yetNow.every((r) => NO_JOURNEY_YET.includes(r)) && noJ.filter((e) => e.yet).every((e) => !nNames.includes(e.name)) && (yetNow.length === 0 || ny.reason.includes(`no journey yet: ${yetNow.join(" ")}`))
   && !!fe && fe.journey === false && !fe.yet && ny3.matrix.flatMap((b: { names: string }) => b.names.split(" ")).includes(fe.name) && ny3.reason.includes(`${fresh} (${fe.name})`) && Object.isFrozen(NO_JOURNEY_YET), { yetNow, fresh, fe, reason: ny3.reason });
