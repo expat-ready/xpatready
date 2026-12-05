@@ -216,6 +216,8 @@ try {
   ok("AS-2c DW9 fail: a copy's row cannot be changed or removed (insert-only)", /written once/.test(frozen) && /written once/.test(gone), [frozen, gone]);
   const badKey = tried(`insert into fo_assessment_share (firm_id, assessment_id, file_key, sha256, content_type, shared_by) values ('${A}', '${aP}', 'elsewhere/x.pdf', repeat('a', 64), 'application/pdf', 'staff:test')`);
   ok("AS-2c DW9 fail: a row naming a key outside the run's assessment folder is refused (the shape check)", /fo_assessment_share_shape/.test(badKey), badKey);
+  const otherRun = tried(`insert into fo_assessment_share (firm_id, assessment_id, file_key, sha256, content_type, shared_by) values ('${A}', '${aP}', 'assessment/${aNeutral}/client-copy-aaaaaaaaaaaa.pdf', repeat('a', 64), 'application/pdf', 'staff:test')`);
+  ok("AS-2c DW9 fail (Copilot, Lead 31): a row whose key is in another run's folder of the same firm is refused (the shape check)", /fo_assessment_share_shape/.test(otherRun), otherRun);
   ok("AS-2c DW9 pass: the shared time is the database's; the export lists the table and its files", one(`select count(*) from fo_assessment_share where shared_at > now() - interval '1 hour'`) === String(rowsN)
     && (await import("../api/src/front-office/export/sections.ts")).FO_TABLES.some((t) => t[2] === "FoAssessmentShare"));
 
@@ -245,6 +247,17 @@ try {
   ok("AS-2c DW11 fail (review I2): the 12th rule, the one failed, is in the copy (Not met, first), the cut drops met ones and counts them",
     tMany.includes("- Sample rule 12: Not met.") && tMany.indexOf("Sample rule 12:") < tMany.indexOf("Sample rule 1:") && !tMany.includes("Sample rule 11:") && tMany.includes("And 2 more rules"), tMany.slice(0, 400));
   ok("AS-2c DW11 fail (review N4): a needed answer whose words are only its key prints in words, never the key", !tMany.includes("sample.no_wording") && tMany.includes("One more answer"), tMany.slice(-400));
+
+  // A rule saved with no source (RuleLine.source null) is labelled Sample, never "not given" (AGENTS rule 4; Copilot, Lead 31).
+  const unsourced = one(`insert into fo_assessment (firm_id, person_id, release_id, content_hash, result, disclaimer_text, disclaimer_locale, run_type, reason, created_by) values ('${A}', '${P}', '${VISIT}', '${"2".repeat(64)}',
+    '{"outcome": "LIKELY_ELIGIBLE", "reasons": [], "missing_facts": [], "scores": [], "disclaimer": "Sample: indicative only.", "rules": [{"role": "principal", "ref": "sample.unsourced", "words": "Sample unsourced rule", "state": "met", "source": null}],
+      "rules_version": {"release_id": "${VISIT}", "content_hash": "${"2".repeat(64)}"}, "program": {"combination_id": "sample-combination-visit", "name": "Sample visit", "version": 1}}',
+    'Sample: indicative only.', 'en-CA', 'RERUN', 'Sample unsourced rule', 'staff:test') returning id`);
+  await call("POST", `${P}/assessment/${unsourced}/review`, R.token, {});
+  const uShare = await call("POST", `${P}/assessment/${unsourced}/share`, R.token, {});
+  const tUnsourced = uShare.status === 201 ? await copyText(uShare.body.file_key) : `status ${uShare.status}`;
+  ok("AS-2c DW11 fail (Copilot, Lead 31): a rule with no source prints the Sample label, never \"not given\"",
+    /Sample unsourced rule: Met\. Source: Sample \(not an official value\)/.test(tUnsourced) && !/not given/.test(tUnsourced), tUnsourced.slice(0, 400));
 
   // ---------------------------------------------------------------------------------------------- DW12: the firm's day (LR-138)
   // Two zones 25 hours apart: at any instant their days differ, so at least one differs from the UTC day.

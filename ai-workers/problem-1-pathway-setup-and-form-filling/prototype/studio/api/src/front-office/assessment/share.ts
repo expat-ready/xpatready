@@ -112,7 +112,8 @@ export class AssessmentShares {
       has_note: !!override?.note,
       factors: rules.map((x) => ({
         words: x.words, state: STATE_WORDS[x.state],
-        source: !x.source ? "Source: not given" : "sample" in x.source ? "Source: Sample (not an official value)" : `Source: ${x.source.section}, ${x.source.url} (read ${x.source.date})`,
+        // A rule saved with no source is not an official value: it is labelled Sample (AGENTS rule 4; Copilot on #5102, Lead 31).
+        source: !x.source || "sample" in x.source ? "Source: Sample (not an official value)" : `Source: ${x.source.section}, ${x.source.url} (read ${x.source.date})`,
       })),
       more_factors: s.rules.length > rules.length ? `And ${s.rules.length - rules.length} more rules, listed in your file at the firm.` : "",
       // Review N4: a question with no wording falls back to its fact key in the engine; a key is never printed.

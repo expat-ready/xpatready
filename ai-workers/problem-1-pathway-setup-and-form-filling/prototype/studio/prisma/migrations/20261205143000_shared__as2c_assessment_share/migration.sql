@@ -33,10 +33,11 @@ CREATE UNIQUE INDEX "fo_assessment_share_firm_id_file_key_key" ON "fo_assessment
 -- AddForeignKey
 ALTER TABLE "fo_assessment_share" ADD CONSTRAINT "fo_assessment_share_firm_id_assessment_id_fkey" FOREIGN KEY ("firm_id", "assessment_id") REFERENCES "fo_assessment"("firm_id", "id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
--- Rules Prisma cannot say: the key is the firm's assessment folder; the hash is lower-case hex; the type is one of the two
+-- Rules Prisma cannot say: the key is this run's own assessment folder (Copilot on #5102, Lead 31); the hash is lower-case hex; the type is one of the two
 -- the share writes; who shared it has words (FO-15a's W).
 ALTER TABLE "fo_assessment_share" ADD CONSTRAINT "fo_assessment_share_shape" CHECK (
-  "file_key" ~ '^assessment/[0-9a-f-]{36}/client-copy-[0-9a-f]{12}\.(pdf|docx)$' AND "sha256" ~ '^[0-9a-f]{64}$'
+  "file_key" ~ '^assessment/[0-9a-f-]{36}/client-copy-[0-9a-f]{12}\.(pdf|docx)$' AND split_part("file_key", '/', 2) = "assessment_id"::text
+  AND "sha256" ~ '^[0-9a-f]{64}$'
   AND "content_type" IN ('application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
   AND "shared_by" ~ '[^[:space:][:cntrl:]\u00ad\u00a0\u034f\u115f\u1160\u1680\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\u3164\ufe00-\ufe0f\ufeff\uffa0\U000e0000-\U000e007f]' AND char_length("shared_by") <= 200);
 
