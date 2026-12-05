@@ -22,3 +22,13 @@ Diff-only review of `3008530755..b00b9e6724` (Opus, screens/AS-2c/review-r4-utc-
 Reviewer: Approve b00b9e672418331b5fc9ed0733b35d4f85a1f0e6
 
 Commits after b00b9e6724 are records only (this file, review-r4-utc-day.md, the PR body). Copilot's two medium findings (comment 7441661479) still wait on the Lead: fix in this PR (recommended) or carry them to AS-2cs.
+
+## Round 3 (Lead 31 allowed it on #5102, comment 7441794724): the utc-day fix and both Copilot findings
+Fixed at 29aaf189d2: (A) the shape CHECK also requires `split_part("file_key", '/', 2) = "assessment_id"::text` (the key must be in its own run's folder; new DW9 fail case with another run's folder); (B) a rule with no source prints "Source: Sample (not an official value)", never "Source: not given" (AGENTS rule 4; new DW11 case with `"source": null`). Mutations: the folder condition removed → the new DW9 case fails; "not given" restored → the new DW11 case fails.
+On 29aaf189d2: check_as2c_client_copy 32/32; fo15a 45/0, fo15b 40/0, pf11 71/0, pf12 110/0, pf21d 84/0 (run-suites.sh --only, exit 0); j_107 23/23 on a fresh isolated copy (`runtime_as2cc` :4483); migration-slots PASS; check-migration-additive 59/0; utc-day-check ok.
+Diff-only Opus review of `3008530755..29aaf189d2` (screens/AS-2c/review-r5-round3.md): Approve, 0 Important, 0 Nit, 0 Pre-existing. Note: a copy that applied this migration's earlier text needs a fresh database (checksum); main and the demo never had it.
+
+### Gate line (post as is; replaces the earlier ones)
+Reviewer: Approve 29aaf189d2737b956d5afab80de965043bb6b219
+
+Commits after 29aaf189d2 are records only (this file, review-r5-round3.md, the PR body). The Lead sends the gate line (P-911).
