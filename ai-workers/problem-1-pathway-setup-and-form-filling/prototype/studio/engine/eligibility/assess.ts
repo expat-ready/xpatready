@@ -38,6 +38,8 @@ export type ProgramResult = {
   gates: GateResult[]; judgement: string[];
   /** AS-1s: one entry per grid the release carries (engine/eligibility/scores.ts); absent when it carries none. */
   scores?: GridScore[];
+  /** AS-1c (Lead 17, 4 Dec): the FIXED_PASS_MARK grids read in full whose total is below the pass mark (Not eligible). */
+  belowPassMark?: string[];
 };
 /** One fact a run read: whose (`case` or the person's subject id), its value (null when unanswered) and the answer id
  *  (kept for tracing only; out of date compares values, BR-13). */

@@ -318,3 +318,13 @@ Moved word for word from RULES.md, 27 Nov (Lead 3, size limit):
 * P-909: even schedule to 108: about 11 rows a day (end of 4 Dec 78-80, 5 Dec 89, 6 Dec 99, 7 Dec 108); rows, moves and lanes in `design/plan-even-108-2026-12-04.md`; the merge pipeline is the constraint; chain parts start stacked (P-905, P-906).
 * P-910: Google test user stays the founder's one test user ("test user 1" in briefs, never committed); his sign-in and Allow at the live proof.
 * P-911: cloud lanes may use the REST API only to open their own draft PR into main from `claude/*` and to comment on it (founder "Yes, allow REST", via the desk 16:5x IST); labels, ready and merge stay with the Lead; `tools/lane-rest-guard.py` refuses gate lines (Lead read, Lead allows round N, Reviewer: Approve) from lane comments. In force 4 Dec 18:10 IST (#4955, founder merge); lanes started before 18:10 keep the comments-file route. Lane briefs drop "never gh api" for these two shapes.
+
+## IDX-37 (moved word for word from RULES.md, 5 Dec 06:5x IST, Lead 22, size wall)
+| ID | Rule | Enforced by | As of |
+|---|---|---|---|
+| IDX-32 | P-887 to P-891 (desk inbox, standby hand-over, R1.54 fake signer, AWS-address staging, R1.1 CloudFront): `rules/tech-lead.md`. | prose | 2 Dec |
+| IDX-33 | P-892 to P-898: `rules/tech-lead.md` › IDX-33. | prose | 3 Dec |
+| IDX-34 | P-899 to P-907: `rules/tech-lead.md` › IDX-34. | prose | 4 Dec |
+| IDX-35 | P-908 to P-911: `rules/tech-lead.md` › IDX-35. | prose | 4 Dec |
+| IDX-36 | P-912 to P-915 (secret-scan allow lines, FO-12b/c rulings, PF-26u mail export, records/qa lane PRs open ready) stand in their DECISIONS rows. | prose | 5 Dec |
+| IDX-38 | P-916 to P-920 (bucket-5 cuts and follow-ups after 7 Dec; app-code drafts turn ready on exact-head Approve + Lead read; push-guard allows the BoldSign chooser line; nightly walks of every Works journey now, change-impact and persona journeys from 8 Dec; a Stripe test connected account for j_57) stand in their DECISIONS rows. | prose | 5 Dec |
