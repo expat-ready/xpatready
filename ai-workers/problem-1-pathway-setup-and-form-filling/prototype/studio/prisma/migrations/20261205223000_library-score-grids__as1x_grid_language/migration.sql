@@ -1,7 +1,7 @@
 -- migration · AS-1x (R1.106; Lead 18's answer Q1 on #4946, 4 Dec: the grid language Express Entry needs, before AS-1c's
 -- data). Schema: prisma/schema/library-score-grids.prisma. Additive only: two columns on score_factor and one on
 -- score_ruleset; every existing row keeps its meaning (combine 'ONE_OF', no cap group), so no stored grid, hash or
--- release changes. Stamp 20261204140000, after main's newest (20261204060000, P-600; area library-score-grids, SPD-2).
+-- release changes. Stamp 20261205223000, after main's newest (20261205213000, P-600; area library-score-grids, SPD-2).
 --   * score_factor.combine: 'ONE_OF' (the one band the facts match, as before) or 'SUM' (every matching band adds its
 --     points, capped at the factor's maximum).
 --   * score_factor.cap_group: the key of a cap group of its ruleset, or null.
