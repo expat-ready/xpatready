@@ -12,6 +12,7 @@ import * as React from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Dialog, Notice } from "@/components/ui/controls";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { PlatformFrame } from "../frame";
@@ -23,7 +24,7 @@ const words = (e: unknown) => e instanceof StaffApiError && e.status < 500 ? e.m
 const people = (n: number) => `${n} ${n === 1 ? "person is" : "people are"}`;
 const enc = encodeURIComponent;
 
-function Choices({ r, busy, onPick }: { r: Recipe; busy: boolean; onPick: (c: Exclude<Choice, "MIXED">) => void }) {
+function Choices({ r, busy, locked, onPick }: { r: Recipe; busy: boolean; locked: boolean; onPick: (c: Exclude<Choice, "MIXED">) => void }) {
   const now = choiceOf(r), id = `auto-msg-${r.key.replace(/\./g, "-")}`;
   return (
     <div role="group" aria-labelledby={`${id}-h`} className="flex flex-col gap-1 sm:inline-flex sm:flex-row sm:gap-0 sm:rounded-lg sm:border sm:border-border-strong" data-auto-choices>
@@ -31,9 +32,9 @@ function Choices({ r, busy, onPick }: { r: Recipe; busy: boolean; onPick: (c: Ex
         const pressed = now === c.value, notYet = c.value === "ASK";
         return (
           <button key={c.value} type="button" aria-pressed={pressed}
-            aria-disabled={busy || (notYet && !pressed) || undefined} aria-describedby={notYet ? "auto-msg-ask-note" : undefined} aria-busy={busy || undefined}
+            aria-disabled={locked || (notYet && !pressed) || undefined} aria-describedby={notYet ? "auto-msg-ask-note" : undefined} aria-busy={busy || undefined}
             data-auto-choice={c.value}
-            onClick={() => { if (busy || pressed || notYet) return; onPick(c.value); }}
+            onClick={() => { if (locked || pressed || notYet) return; onPick(c.value); }}
             className={cn("min-h-11 rounded-lg border border-border-strong px-3 text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40 sm:min-h-9 sm:rounded-none sm:border-0",
               i > 0 && "sm:border-l sm:border-border-strong", i === 0 && "sm:rounded-l-lg", i === CHOICES.length - 1 && "sm:rounded-r-lg",
               pressed ? "bg-primary text-primary-foreground" : "bg-surface text-text hover:bg-text/5",
@@ -46,7 +47,7 @@ function Choices({ r, busy, onPick }: { r: Recipe; busy: boolean; onPick: (c: Ex
   );
 }
 
-function Row({ r, busy, problem, said, onPick }: { r: Recipe; busy: boolean; problem: string | null; said: string | null; onPick: (r: Recipe, c: Exclude<Choice, "MIXED">) => void }) {
+function Row({ r, busy, locked, problem, said, onPick }: { r: Recipe; busy: boolean; /** Break MI-1: one change at a time on the page. */ locked: boolean; problem: string | null; said: string | null; onPick: (r: Recipe, c: Exclude<Choice, "MIXED">) => void }) {
   const id = `auto-msg-${r.key.replace(/\./g, "-")}`;
   return (
     <li className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 px-5 py-4" data-auto-row={r.key}>
@@ -60,7 +61,7 @@ function Row({ r, busy, problem, said, onPick }: { r: Recipe; busy: boolean; pro
         {said ? <p role="status" className="mt-1 text-sm text-text-ok" data-auto-said>{said}</p> : null}
         {problem ? <p role="alert" className="mt-1 text-sm text-text-danger" data-auto-problem>{problem}</p> : null}
       </div>
-      {r.registered ? <Choices r={r} busy={busy} onPick={(c) => onPick(r, c)} /> : null}
+      {r.registered ? <Choices r={r} busy={busy} locked={locked} onPick={(c) => onPick(r, c)} /> : null}
     </li>
   );
 }
@@ -84,14 +85,31 @@ function Body() {
   };
   const sendAutomatically = async (r: Recipe) => {
     setBusy(r.key); setNote(null);
+    const set: number[] = [];
     try {
-      for (const s of r.steps.filter((x) => x.mode !== "AUTO")) await staffApi(`${RECIPES_PATH}/${enc(r.key)}/steps/${s.position}`, { method: "PATCH", json: { mode: "AUTO" } });
-      if (!r.on) await staffApi<SwitchResult>(`${RECIPES_PATH}/${enc(r.key)}/on`, { method: "POST", json: {} });
+      for (const s of r.steps.filter((x) => x.mode !== "AUTO")) { await staffApi(`${RECIPES_PATH}/${enc(r.key)}/steps/${s.position}`, { method: "PATCH", json: { mode: "AUTO" } }); set.push(s.position); }
+      // Always asked (break MI-2): the page's `on` may be old; switching on what is on changes nothing on the server.
+      await staffApi<SwitchResult>(`${RECIPES_PATH}/${enc(r.key)}/on`, { method: "POST", json: {} });
       setNote({ key: r.key, said: "Saved: sent automatically." }); toast.push({ tone: "ok", text: `${r.label}: sent automatically` });
-    } catch (e) { setNote({ key: r.key, problem: words(e) }); } finally { await reread(); setBusy(null); }
+    } catch (e) {
+      // Break MA-4: say what did change before the refusal, never "Not changed" after a part was saved.
+      const part = set.length ? `Partly changed: ${set.map((n) => `message ${n}`).join(" and ")} set to send automatically; the rest is not changed. ` : "";
+      setNote({ key: r.key, problem: `${part}${words(e)}` });
+    } finally { await reread(); setBusy(null); }
+  };
+  /** Review r1 I3: Off reads the people in it now, not the count the page loaded with, before it decides on the dialog. */
+  const offFresh = async (r: Recipe) => {
+    setBusy(r.key); setNote(null);
+    let now: Recipe | undefined;
+    try { now = (await qc.fetchQuery({ queryKey: KEY(token), queryFn: () => staffApi<Recipe[]>(RECIPES_PATH), staleTime: 0 })).find((x) => x.key === r.key); }
+    catch (e) { setNote({ key: r.key, problem: words(e) }); setBusy(null); return; }
+    setBusy(null);
+    if (!now) { setNote({ key: r.key, problem: "There is no such automatic message." }); return; }
+    if (now.on && now.running > 0) { lastAsked.current = now.key; setAsking(now); } else void switchOff(now);
   };
   const pick = (r: Recipe, c: Exclude<Choice, "MIXED">) => {
-    if (c === "OFF") { if (r.running > 0 && r.on) { lastAsked.current = r.key; setAsking(r); } else void switchOff(r); }
+    if (busy !== null) return;
+    if (c === "OFF") void offFresh(r);
     else if (c === "AUTO") void sendAutomatically(r);
   };
 
@@ -103,16 +121,16 @@ function Body() {
   );
   const wrap = (body: React.ReactNode) => <div className="mx-auto flex max-w-4xl flex-col gap-5">{header}{body}</div>;
   if (q.isError) return wrap(<Notice tone="danger" title="Could not load the automatic messages" action={<Button variant="secondary" size="sm" onClick={() => void q.refetch()}>Try again</Button>}><span data-auto-error>{words(q.error)}</span></Notice>);
-  if (!q.data) return wrap(<p role="status" className="text-sm text-text-muted" data-loading>Loading the automatic messages…</p>);
+  if (!q.data) return wrap(<div role="status" aria-label="Loading the automatic messages" className="flex flex-col gap-3" data-loading>{[0, 1, 2].map((i) => <Skeleton key={i} className="h-28 rounded-xl" />)}</div>);
   if (!q.data.length) return wrap(<p className="rounded-xl border border-border bg-surface-raised px-5 py-6 text-sm text-text-muted" data-auto-empty>No automatic messages yet. They appear here when a part of the product offers one.</p>);
   const modules = [...new Set(q.data.map((r) => r.module))];
   return wrap(<>
-    <p id="auto-msg-ask-note" className="text-sm text-text-muted" data-auto-ask-note>Ask me first: {ASK_NOT_YET}</p>
+    <p id="auto-msg-ask-note" className="text-sm text-text-muted" data-auto-ask-note><span className="font-medium text-text">Ask me first</span> — {ASK_NOT_YET}</p>
     {modules.map((m) => (
       <section key={m} aria-labelledby={`auto-mod-${m}`} className="rounded-xl border border-border bg-surface-raised" data-auto-module={m}>
         <h2 id={`auto-mod-${m}`} className="border-b border-border px-5 py-3 text-sm font-semibold">{moduleLabel(m)}</h2>
         <ul className="divide-y divide-border">
-          {q.data.filter((r) => r.module === m).map((r) => <Row key={r.key} r={r} busy={busy === r.key}
+          {q.data.filter((r) => r.module === m).map((r) => <Row key={r.key} r={r} busy={busy === r.key} locked={busy !== null}
             problem={note?.key === r.key ? note.problem ?? null : null} said={note?.key === r.key ? note.said ?? null : null} onPick={pick} />)}
         </ul>
       </section>

@@ -13,7 +13,8 @@ import { Button, Field, Input, Notice, Select } from "@/components/ui/controls";
 import { useToast } from "@/lib/api";
 import { PlatformFrame } from "../frame";
 import { staffApi, StaffApiError, useStaffToken } from "../session";
-import { BOOKING_TIMINGS_PATH, fromDraft, PAGE_PATH, RECIPES_PATH, toDraft, UNITS, waitProblems, type Recipe, type Unit } from "./contract";
+import { Skeleton } from "@/components/ui/skeleton";
+import { BOOKING_TIMINGS_PATH, fromDraft, PAGE_PATH, RECIPES_PATH, savePlan, toDraft, UNITS, waitProblems, type Recipe, type Unit } from "./contract";
 
 const KEY = (t: string | null) => ["pf", "automatic-messages", t];
 type Draft = { amount: string; unit: Unit };
@@ -22,6 +23,8 @@ function MessageTimings({ r }: { r: Recipe }) {
   const qc = useQueryClient(), token = useStaffToken(), toast = useToast();
   const steps = React.useMemo(() => [...r.steps].sort((a, b) => a.position - b.position), [r.steps]);
   const [drafts, setDrafts] = React.useState<Draft[]>(() => steps.map((s) => toDraft(s.delayMinutes)));
+  /** What the form started with (review r1 I1): only a field changed from it is sent. */
+  const [base, setBase] = React.useState<number[]>(() => steps.map((s) => s.delayMinutes));
   const [shown, setShown] = React.useState<(string | null)[]>([]);
   const [busy, setBusy] = React.useState(false);
   const [said, setSaid] = React.useState<string | null>(null);
@@ -31,16 +34,16 @@ function MessageTimings({ r }: { r: Recipe }) {
     setShown(problems); setSaid(null);
     if (problems.some(Boolean)) return;
     setBusy(true);
-    const out: (string | null)[] = steps.map(() => null);
-    let changed = 0;
-    for (const [i, s] of steps.entries()) {
-      if (minutes[i] === s.delayMinutes) continue;
-      try { await staffApi(`${RECIPES_PATH}/${encodeURIComponent(r.key)}/steps/${s.position}`, { method: "PATCH", json: { delayMinutes: minutes[i] } }); changed++; }
+    const out: (string | null)[] = steps.map(() => null), target = minutes as number[], saved: number[] = [], now = [...base];
+    for (const i of savePlan(base, target)) {
+      try { await staffApi(`${RECIPES_PATH}/${encodeURIComponent(r.key)}/steps/${steps[i].position}`, { method: "PATCH", json: { delayMinutes: target[i] } }); saved.push(i); now[i] = target[i]; }
       catch (e) { out[i] = e instanceof StaffApiError && e.status < 500 ? (e.field("delayMinutes") ?? e.message) : "Not saved. Try again."; break; }
     }
-    setShown(out); setBusy(false);
+    setBase(now); setShown(out); setBusy(false);
     await qc.invalidateQueries({ queryKey: KEY(token) });
-    if (!out.some(Boolean)) { const w = changed ? "Saved." : "Nothing changed."; setSaid(w); if (changed) toast.push({ tone: "ok", text: `${r.label}: timings saved` }); }
+    const names = (xs: number[]) => xs.sort((a, b) => a - b).map((i) => `message ${i + 1}`).join(" and ");
+    if (out.some(Boolean)) setSaid(saved.length ? `Saved ${names(saved)} only; the rest is not saved.` : null);
+    else { setSaid(saved.length ? "Saved." : "Nothing changed."); if (saved.length) toast.push({ tone: "ok", text: `${r.label}: timings saved` }); }
   };
   return (
     <section id={`timings-${r.key}`} aria-labelledby={`timings-${r.key}-h`} tabIndex={-1} className="rounded-xl border border-border bg-surface-raised outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40" data-timings-message={r.key}>
@@ -76,7 +79,9 @@ function Body() {
   const ready = !!q.data;
   React.useEffect(() => {   // "Change timings" lands on its message
     if (!ready || !loc.hash) return;
-    const el = document.getElementById(`timings-${decodeURIComponent(loc.hash.slice(1))}`);
+    let key: string;
+    try { key = decodeURIComponent(loc.hash.slice(1)); } catch { return; }   // break MI-3: a malformed address is ignored
+    const el = document.getElementById(`timings-${key}`);
     if (el) { el.scrollIntoView({ block: "start" }); el.focus({ preventScroll: true }); }
   }, [ready, loc.hash]);
   const header = (
@@ -89,7 +94,7 @@ function Body() {
   );
   const wrap = (body: React.ReactNode) => <div className="mx-auto flex max-w-3xl flex-col gap-5">{header}{body}</div>;
   if (q.isError) return wrap(<Notice tone="danger" title="Could not load the timings" action={<Button variant="secondary" size="sm" onClick={() => void q.refetch()}>Try again</Button>}><span data-timings-error>{q.error instanceof StaffApiError && q.error.status < 500 ? q.error.message : "Please reload the page."}</span></Notice>);
-  if (!q.data) return wrap(<p role="status" className="text-sm text-text-muted" data-loading>Loading the timings…</p>);
+  if (!q.data) return wrap(<div role="status" aria-label="Loading the timings" className="flex flex-col gap-3" data-loading>{[0, 1].map((i) => <Skeleton key={i} className="h-40 rounded-xl" />)}</div>);
   const live = q.data.filter((r) => r.registered);
   if (!live.length) return wrap(<p className="rounded-xl border border-border bg-surface-raised px-5 py-6 text-sm text-text-muted" data-timings-empty>No automatic messages yet, so there are no timings to set.</p>);
   return wrap(<>{live.map((r) => <MessageTimings key={r.key} r={r} />)}</>);

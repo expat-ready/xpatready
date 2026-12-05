@@ -66,7 +66,7 @@ export function toDraft(minutes: number): { amount: string; unit: Unit } {
 /** The draft in minutes, or null when it is not a whole number of at least 0. */
 export function fromDraft(d: { amount: string; unit: Unit }): number | null {
   const t = d.amount.trim();
-  if (!/^\d{1,6}$/.test(t)) return null;
+  if (!/^\d{1,9}$/.test(t)) return null;   // break MI-4: a long whole number reaches the 365-day rule's words
   return Number(t) * UNITS.find((u) => u.value === d.unit)!.per;
 }
 /** Concept BR-8 and challenge M4: each wait is a whole number, at most 365 days, and at least the wait of the message before it. */
@@ -75,7 +75,17 @@ export function waitProblems(minutes: (number | null)[]): (string | null)[] {
     if (m === null) return "Enter a whole number, 0 or more.";
     if (m > MAX_MINUTES) return "At most 365 days.";
     const before = i > 0 ? minutes[i - 1] : null;
-    if (before !== null && before !== undefined && m < before) return `Must be at least the wait of message ${i} (${waitWords(before)}).`;
+    // break MI-4: no order words beside a refused wait
+    if (before !== null && before !== undefined && before <= MAX_MINUTES && m < before) return `Must be at least the wait of message ${i} (${waitWords(before)}).`;
     return null;
   });
+}
+
+/** Review r1 I1, I2: which steps to save and in what order. Only a step whose wait differs from what the form started with
+ *  (`base`) is sent, so a value another person saved meanwhile is never overwritten by an untouched field. Shortened waits go
+ *  first to last, then lengthened ones last to first: with `base` and `target` both in send order, every stored state in
+ *  between stays in send order too, so a save that fails part-way never leaves a message ahead of the one before it. */
+export function savePlan(base: number[], target: number[]): number[] {
+  const idx = target.map((_, i) => i).filter((i) => target[i] !== base[i]);
+  return [...idx.filter((i) => target[i] < base[i]), ...idx.filter((i) => target[i] > base[i]).reverse()];
 }

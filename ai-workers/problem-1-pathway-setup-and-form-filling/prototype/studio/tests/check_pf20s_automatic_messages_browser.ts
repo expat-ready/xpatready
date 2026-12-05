@@ -56,7 +56,7 @@ const setMode = (key: string, position: number, mode: string) => api(TR, "PATCH"
 const setWait = (key: string, position: number, delayMinutes: number) => api(TR, "PATCH", `${R}/${key}/steps/${position}`, { delayMinutes });
 // A re-used copy is put back to the library's state first: the three follow-ups off, every step AUTO, the library's waits.
 for (const k of ["fo.no_show", "fo.going_cold", "fo.post_consult"]) { await api(TR, "POST", `${R}/${k}/off`, {}); for (const s of (await one(k)).steps) await setMode(k, s.position, "AUTO"); }
-await setWait("fo.no_show", 1, 60); await setWait("fo.no_show", 2, 2 * 1440);
+await setWait("fo.no_show", 1, 60); await setWait("fo.no_show", 2, 2 * 1440); await setWait("fo.going_cold", 3, 7 * 1440);
 const START = await recipes();
 ok("PF-20s setup: the Owner reads the registered automatic messages (the front office's four), the three follow-ups off and every step AUTO",
   START.length >= 4 && ["fo.new_lead", "fo.no_show", "fo.going_cold", "fo.post_consult"].every((k) => START.some((r) => r.key === k))
@@ -133,6 +133,16 @@ try {
   const pc = await one("fo.post_consult");
   ok("PF-20s J3 pass (BR-4): Send automatically by keyboard switches post-consult on with every step AUTO, and the row shows it pressed",
     pc.on && pc.steps.every((s) => s.mode === "AUTO") && await pressed(owner, "fo.post_consult") === "Send automatically", pc);
+  // Break MA-4: a Send automatically that fails part-way says what it changed (no-show off, both steps ASK, step 2's save fails).
+  await setMode("fo.no_show", 1, "ASK"); await setMode("fo.no_show", 2, "ASK");
+  await open(owner);
+  await owner.route("**/api/front-office/automation/recipes/fo.no_show/steps/2", (rt) => rt.request().method() === "PATCH" ? rt.fulfill({ status: 500, contentType: "application/json", body: "{}" }) : rt.continue());
+  await press(owner, choice(owner, "fo.no_show", "AUTO")); await settle(owner, "fo.no_show");
+  await row(owner, "fo.no_show").locator("[data-auto-problem]").waitFor({ timeout: 15_000 });
+  const partly = await row(owner, "fo.no_show").locator("[data-auto-problem]").innerText(), half = await one("fo.no_show");
+  ok("PF-20s J3 fail (break MA-4): step 2's save fails: the row says message 1 was set and the rest not, never \"Not changed\"; the message stays off",
+    partly === "Partly changed: message 1 set to send automatically; the rest is not changed. Not changed. Try again." && !half.on && half.steps.map((x) => x.mode).join() === "AUTO,ASK", { partly, half: half.steps });
+  await owner.unroute("**/api/front-office/automation/recipes/fo.no_show/steps/2");
   await setMode("fo.no_show", 2, "ASK"); await api(TR, "POST", `${R}/fo.no_show/on`, {});
   await open(owner);
   ok("PF-20s J3 fail-path (BR-2): no-show on with one step ASK (set through the API) shows nothing pressed and \"Set per message\"",
@@ -165,20 +175,21 @@ try {
   ok("PF-20s J5 (challenge M2): arrow keys on the choices send no request; no-show stays on, Send automatically", writes.length === 0 && (await one("fo.no_show")).on && await pressed(owner, "fo.no_show") === "Send automatically", writes);
 
   // ---------------------------------------------------------------------------------------------- J2 Off with a person in it
+  await open(owner);
+  ok("PF-20s J2 setup: the page is open with no one in No-show recovery", (await row(owner, "fo.no_show").locator("[data-auto-running]").innerText()).startsWith("0 people in it now"));
   const lead = await api(TR, "POST", "/front-office/leads", { requestId: randomUUID(), source: "Phone call", givenNames: `Pf20s${run}`, familyName: "Sample", email: `pf20s.${run}@example.org`, confirmedNew: true });
   const added = await api(TR, "POST", `/front-office/automation/leads/${lead.body?.id}/follow-up`, { recipeKey: "fo.no_show" });
   const runs = async () => ((await api(TR, "GET", `/front-office/automation/leads/${lead.body?.id}`)).body?.enrolledIn ?? []) as { recipeKey: string; state: string; exitReason: string | null; steps: { state: string; reason: string | null }[] }[];
   const before = (await runs()).find((x) => x.recipeKey === "fo.no_show");
   ok("PF-20s J2 setup: a Sample lead with an email is added to No-show recovery: one run, two queued messages",
     lead.status === 201 && added.status === 201 && before?.state === "RUNNING" && before.steps.length === 2 && before.steps.every((s) => s.state === "QUEUED"), { lead: lead.text.slice(0, 200), added: added.text.slice(0, 200), before });
-  await open(owner);
-  ok("PF-20s J2 pass: the row says \"1 person in it now\"", (await row(owner, "fo.no_show").locator("[data-auto-running]").innerText()).startsWith("1 person in it now"));
+  ok("PF-20s J2 (review r1 I3): the open page still says 0 people (it was loaded before the lead was added)", (await row(owner, "fo.no_show").locator("[data-auto-running]").innerText()).startsWith("0 people in it now"));
   writes.length = 0;
   await press(owner, choice(owner, "fo.no_show", "OFF"));
   const dlg = owner.getByRole("dialog");
   await dlg.waitFor({ timeout: 10_000 });
   const cancelFocused = await owner.locator("[data-auto-off-cancel]").evaluate((el) => el === document.activeElement);
-  ok("PF-20s J2 pass (BR-3): Off opens the dialog first, naming the person, what happens to their messages and that switching on again does not restart them; Cancel has the focus; nothing was sent yet",
+  ok("PF-20s J2 pass (BR-3, review r1 I3): Off reads the people in it now, so the page loaded with 0 still opens the dialog first, naming the person, what happens to their messages and that switching on again does not restart them; Cancel has the focus; nothing was sent yet",
     (await dlg.locator("h2").innerText()) === "Switch off No-show recovery?" && (await owner.locator("[data-auto-off-words]").innerText()) === "1 person is in it now. Their waiting messages will not be sent. Switching on again does not restart them."
       && cancelFocused && writes.length === 0, { cancelFocused, writes });
   await axe(owner, "the Off dialog (open)", "[role=dialog]");
@@ -187,7 +198,7 @@ try {
   const kept = (await runs()).find((x) => x.recipeKey === "fo.no_show");
   ok("PF-20s J2 fail: Cancel changes nothing: no request, the message stays on, the run and its two queued messages stay, and the focus is back on Off",
     writes.length === 0 && (await one("fo.no_show")).on && kept?.state === "RUNNING" && kept.steps.every((s) => s.state === "QUEUED")
-      && await choice(owner, "fo.no_show", "OFF").evaluate((el) => el === document.activeElement), { writes, kept });
+      && await choice(owner, "fo.no_show", "OFF").evaluate((el) => el === document.activeElement) && (await row(owner, "fo.no_show").locator("[data-auto-running]").innerText()).startsWith("1 person in it now"), { writes, kept });
   await owner.keyboard.press("Enter");   // Off again, from the focus Cancel returned
   await dlg.waitFor({ timeout: 10_000 });
   await press(owner, owner.locator("[data-auto-off-confirm]"));
@@ -239,13 +250,39 @@ try {
   await open(owner);
   ok("PF-20s J4 pass: back on Automatic messages, the row's sentence follows: \"Sent 1 hour after the start, then 3 days after the start.\"",
     (await row(owner, "fo.no_show").locator("[data-auto-timing]").innerText()) === "Sent 1 hour after the start, then 3 days after the start. Change timings");
+  // Review r1 I1 (break MA-1): another Owner's change is never undone by a field this page did not touch.
+  await open(owner, "/platform/advanced/timings");
+  const secOf = (k: string) => owner.locator(`[data-timings-message="${k}"]`);
+  const field = (k: string, i: number) => secOf(k).locator("[data-timings-step]").nth(i).locator("[data-timings-amount]");
+  const typeIn = async (loc: Locator, text: string) => { await reach(owner, loc); await owner.keyboard.press("ControlOrMeta+a"); await owner.keyboard.type(text); };
+  await setWait("fo.no_show", 1, 180);   // another Owner, in another tab: message 1 to 3 hours
+  await typeIn(field("fo.going_cold", 2), "8"); await press(owner, secOf("fo.going_cold").locator("[data-timings-save]"));
+  await secOf("fo.going_cold").locator("[data-timings-said]").waitFor({ timeout: 15_000 });   // this save re-reads the page's data
+  await typeIn(field("fo.no_show", 1), "4"); await press(owner, secOf("fo.no_show").locator("[data-timings-save]"));
+  await secOf("fo.no_show").locator("[data-timings-said]").waitFor({ timeout: 15_000 });
+  const both = (await one("fo.no_show")).steps.map((x) => x.delayMinutes).join();
+  ok("PF-20s J4 fail (review r1 I1): after another Owner set message 1 to 3 hours and this page saved another message, changing only message 2 keeps their 3 hours",
+    both === `180,${4 * 1440}` && (await one("fo.going_cold")).steps[2].delayMinutes === 8 * 1440, both);
+  // Review r1 I2 (break MA-2): a save that fails part-way keeps the messages in send order and says what was saved.
+  await open(owner, "/platform/advanced/timings");
+  await owner.route("**/api/front-office/automation/recipes/fo.no_show/steps/2", (rt) => rt.request().method() === "PATCH" ? rt.fulfill({ status: 500, contentType: "application/json", body: "{}" }) : rt.continue());
+  await typeIn(field("fo.no_show", 0), "2"); await typeIn(field("fo.no_show", 1), "6");
+  await press(owner, secOf("fo.no_show").locator("[data-timings-save]"));
+  await secOf("fo.no_show").getByText("Not saved. Try again.").waitFor({ timeout: 15_000 });
+  const after = (await one("fo.no_show")).steps.map((x) => x.delayMinutes);
+  ok("PF-20s J4 fail (review r1 I2): message 1 shortened to 2 hours is saved first, message 2's save fails: stored 2 hours then 4 days (still in send order), and the page says message 1 only was saved",
+    after.join() === `120,${4 * 1440}` && (await secOf("fo.no_show").locator("[data-timings-said]").innerText()) === "Saved message 1 only; the rest is not saved.", after);
+  await owner.unroute("**/api/front-office/automation/recipes/fo.no_show/steps/2");
+  // Break MI-3: a malformed address fragment is ignored, the page still shows.
+  await owner.goto(`${BASE}/platform/advanced/timings#%E0%A4%A`); await owner.locator("[data-timings-message]").first().waitFor({ timeout: 30_000 });
+  ok("PF-20s J4 (break MI-3): Timings with a malformed address fragment still shows its messages", await owner.locator("[data-timings-message]").count() >= 4);
   ok("PF-20s J5: no page error in the walk", errs.length === 0, errs);
 } catch (e) {
   failed++; console.error("FAIL  the walk stopped:", e);
 } finally {
   // Back as found (a copy can be shared by later checks): the follow-ups off, every step AUTO, the library's waits.
   for (const k of ["fo.no_show", "fo.going_cold", "fo.post_consult"]) { await api(TR, "POST", `${R}/${k}/off`, {}); for (const s of (await one(k)).steps) await setMode(k, s.position, "AUTO"); }
-  await setWait("fo.no_show", 2, 2 * 1440);
+  await setWait("fo.no_show", 1, 60); await setWait("fo.no_show", 2, 2 * 1440); await setWait("fo.going_cold", 3, 7 * 1440);
   await browser.close();
 }
 const f = summary();
