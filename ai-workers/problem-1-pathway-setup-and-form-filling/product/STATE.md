@@ -2,7 +2,7 @@
 
 current_lead: local_a8f8df7c-60f1-47b1-ac5b-bf46ba38da53 Lead 31 · 5 Dec 20:3x IST (took over from Lead 30, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-06 03:44 IST: Lead 31. R1.112 Works (#5258). Works 87/110. Lanes: B9 PF-117 p2 (#5260, Qs answered), B10 FO-15s, B11 PF-116 p2, #5200 re-stamp; qa R1.112 Works on narrowed clause pending a j_112 run. Founder in the morning: #5200 gate line, #5086 merge, staging deploy, Stripe key; gate lines don't stop the queue (raise). Detail: `history/STATE-2026-12-05-2120-lead31-moved-lines.md`.
+updated: 2026-12-06 03:59 IST: Lead 31 (quiet). R1.112 Works (#5258). Works 87/110. Lanes: B9 PF-117 p2 (#5260, Qs answered), B10 FO-15s, B11 PF-116 p2, #5200 re-stamp; qa R1.112 Works on narrowed clause pending a j_112 run. Founder in the morning: #5200 gate line, #5086 merge, staging deploy, Stripe key; gate lines don't stop the queue (raise). Detail: `history/STATE-2026-12-05-2120-lead31-moved-lines.md`.
 
 
 ## Earlier hand-overs
