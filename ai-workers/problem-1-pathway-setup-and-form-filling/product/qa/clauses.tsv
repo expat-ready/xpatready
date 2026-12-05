@@ -300,6 +300,6 @@ R1.119	2	nothing on the page changes a setting	not
 R1.120	1	Our staff draft and publish a template	not			
 R1.120	2	firms get a 7-day notice with 'Keep my current wording'	not			
 R1.120	3	a test send reaches the sender only	not			
-R1.121	1	A firm Owner or Admin turns Escalation and at-risk marks on or off	not			
-R1.121	2	with a switch off the feature is hidden and refused by the API	not			
-R1.121	3	other roles cannot change it	not			
+R1.121	1	A firm Owner or Admin turns Escalation and at-risk marks on or off	confirmed	qa/reports/2026-12-05-capability-R1.121.md	00a36d721	2026-12-05
+R1.121	2	with a switch off the feature is hidden and refused by the API	not	qa/reports/2026-12-05-capability-R1.121.md	00a36d721	2026-12-05
+R1.121	3	other roles cannot change it	confirmed	qa/reports/2026-12-05-capability-R1.121.md	00a36d721	2026-12-05
