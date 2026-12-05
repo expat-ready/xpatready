@@ -391,14 +391,19 @@ async function main() {
   // QA-flaky r1d (Lead 30, 5 Dec): the cap counts copies waiting or running, and a copy is made in about 0.3 s, so on a
   // slow runner the first copy was finished before the sixth press counted, and all six were rightly accepted. The burst
   // is held still instead: a second session holds the audit table in SHARE mode, so an accepted press commits its copy
-  // and then waits at its "queued" audit line, before its job is queued; no copy can finish until all six have counted.
+  // and then waits at its "queued" audit line, before its job is queued; no copy can start until all six have counted.
   const held = spawn("/opt/homebrew/opt/postgresql@18/bin/psql", [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-Atq", "-v", "ON_ERROR_STOP=1"], { stdio: ["pipe", "pipe", "inherit"] });
-  const holding = await new Promise<boolean>((resolve) => { held.stdout.on("data", (d: Buffer) => { if (/held/.test(String(d))) resolve(true); }); held.on("exit", () => resolve(false)); held.stdin.write("begin; lock table audit_event in share mode; select 'held';\n"); });
+  // Review N1: the session is always released (finally), a closed pipe never crashes the run, and taking the lock waits
+  // at most 10 s (psql then exits and holding is false).
+  held.stdin.on("error", () => undefined);
+  const holding = await new Promise<boolean>((resolve) => { held.stdout.on("data", (d: Buffer) => { if (/held/.test(String(d))) resolve(true); }); held.on("exit", () => resolve(false)); held.stdin.write("set lock_timeout = '10s'; begin; lock table audit_event in share mode; select 'held';\n"); });
   const refused = { n: 0 };
-  const pressing = Promise.all([0, 1, 2, 3, 4, 5].map((i) => call("POST", `/runtime/cases/${caseId}/forms/IMM%205257/${P}/generate`, { idempotencyKey: `gen-${run}-burst-${i}` }, OFFICER).then((x) => { if (x.status !== 202) refused.n++; return x; })));
-  const counted = await until(async () => refused.n + Number(sql(`select count(*) from form_instance where case_id='${caseId}' and idempotency_key like 'gen-${run}-burst-%'`)) >= 6, 30_000);
-  const stillHeld = Number(sql(`select count(*) from form_instance where case_id='${caseId}' and idempotency_key like 'gen-${run}-burst-%' and status <> 'QUEUED'`)) === 0;
-  held.stdin.end("commit;\n");
+  let counted = false, stillHeld = false, pressing: Promise<{ status: number; body: { id?: string; detail?: string } }[]> = Promise.resolve([]);
+  try {
+    pressing = Promise.all([0, 1, 2, 3, 4, 5].map((i) => call("POST", `/runtime/cases/${caseId}/forms/IMM%205257/${P}/generate`, { idempotencyKey: `gen-${run}-burst-${i}` }, OFFICER).then((x) => { if (x.status !== 202) refused.n++; return x; })));
+    counted = await until(async () => refused.n + Number(sql(`select count(*) from form_instance where case_id='${caseId}' and idempotency_key like 'gen-${run}-burst-%'`)) >= 6, 30_000);
+    stillHeld = Number(sql(`select count(*) from form_instance where case_id='${caseId}' and idempotency_key like 'gen-${run}-burst-%' and status <> 'QUEUED'`)) === 0;
+  } finally { held.stdin.end("commit;\n"); }
   const burst: { status: number; body: { id?: string; detail?: string } }[] = await pressing;
   const accepted = burst.filter((x) => x.status === 202);
   ok("break m6 / QA-flaky r1d guard: the burst was held still (no copy started before all six presses counted)", holding && counted && stillHeld, { holding, counted, stillHeld });
