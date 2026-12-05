@@ -1,2 +1,3 @@
 # Staged PR comment lines, branch claude/amazing-ramanujan-4f6vr3 (FO-12s, R1.36)
 * Concept r2 + fresh challenge (Build after these changes; B1, B2, M1-M5 taken) posted; Question for the tech lead: approve the concept (P-223 (4)) and answer Questions 1-3 in concept §7.
+* For the Lead (P-911, lanes cannot): the PR opener bot opened #5119 as READY with the commit title "records: FO-12s draft PR body…". Please convert #5119 to draft, set its title to "screens: R1.36 — FO-12s concept: follow-ups, Message many, Enrolled in, lead assignment (concept for approval)" and its body from claude-amazing-ramanujan-4f6vr3.pr-body.md.
