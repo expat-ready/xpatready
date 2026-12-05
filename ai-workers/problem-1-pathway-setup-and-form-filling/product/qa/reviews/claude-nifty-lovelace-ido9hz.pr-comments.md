@@ -52,3 +52,11 @@ Diff-only check of the merge hunk (`git diff origin/main -- tests/check_console_
 
 Reviewer: Approve 1d6bd7e220e3bd872e1ca2665b0d99e8402d323e
 (staged for the Lead, merge only; the commit after it adds this record only.)
+
+## Finishing lane (5 Dec, for Lead 29): fast and ci red
+Read the failed log first (P-502): `fast`'s static sweeps on the test merge failed one, check_bk2_fold_outs.ts (BK-2: "no raw <details> or <summary> outside the shared fold-out", banner-page.tsx:155-156, the composer's Advanced section). `ci` only aggregates `fast`. Fix in 0a27cfd883: Advanced uses the shared `FoldOut` (same open/onToggle, classes, data-banner-advanced; the fold arrow now shows like every other fold-out). origin/main merged before it (no conflict).
+Suites on fresh isolated copies (`run-suites.sh --only`, exit 0): check_bk2_fold_outs 16/16, check_pf114_banner 32/0, check_pf114_banner_browser 24/24, check_pf114_banner_web 13/13, check_console_routes_browser 11/11; `static-sweeps.mjs --base origin/main`: 18/18 PASS. Diff-only review of 0a27cfd883 (P-916; `screens/PF-114/review-part2.md` "Diff review of 0a27cfd883"): 0 Important, 0 Nit.
+
+Reviewer: Approve 0a27cfd883b7593686292c852cbbb5b07c8ea8cc
+
+(Commits after 0a27cfd883b7593686292c852cbbb5b07c8ea8cc on this branch are records only: this file and the review file.)

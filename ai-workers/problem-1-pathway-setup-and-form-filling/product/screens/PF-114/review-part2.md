@@ -213,3 +213,22 @@ The most valuable fix is Nit 2 (CLS).
 **Verdict: Approve.** There is no open Important.
 
 Fresh reviewer: Approve f33ab6115d5f74717305b8a26d54d55a18f20342
+
+## Diff review of 0a27cfd883 (5 Dec, BK-2 fix)
+
+0 Important, 0 Nit, 0 Pre-existing.
+
+Scope: `git show 0a27cfd883` only (diff-only review after Approve at c5dec6a56e; the other commits since then are merges of origin/main and are not reviewed here, P-293). One file: `web/src/modules/system/banner-page.tsx`, 4 lines in and 3 out. Root cause fixed, not the symptom: the raw `<details>`/`<summary>` that the BK-2 (one shared fold-out with an arrow) sweep `tests/check_bk2_fold_outs.ts` flagged at `banner-page.tsx:155-156` is now the shared `FoldOut` from `web/src/components/fold-out.tsx`.
+
+Checked by reading:
+* **Controlled open:** `open={advanced}` and the same `onToggle` handler are passed through `...rest` to the `<details>` (`fold-out.tsx`, `FoldOut`). This is the same behaviour as before.
+* **Hooks:** `data-banner-advanced` and `className="rounded-lg border border-border p-3"` still land on the `<details>`. The browser test selector `[data-banner-advanced] summary` (`tests/check_pf114_banner_browser.ts:103`) still matches.
+* **Summary:** `cursor-pointer` now comes from `FoldOut`. The `outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50` focus ring stays on the `<summary>` through `summaryClassName`. Keyboard focus is still visible.
+* **Arrow:** `FoldArrow` is placed before "Advanced" and is `aria-hidden`, so the summary's accessible name is still "Advanced". `details[data-fold]` now takes the shared CSS: the marker is hidden and the arrow turns 90 degrees while open (`web/src/styles/index.css:31-33`). The native triangle is replaced by the app's one arrow, as BK-2 asks.
+* **Nothing else changed:** the fieldset, checkbox and comes-back note inside are untouched, and the import is the only other line.
+
+Builder runs on fresh isolated copies (all exit 0), not re-run here: check_bk2_fold_outs 16/16, check_pf114_banner 32/0, check_pf114_banner_browser 24/24, check_pf114_banner_web 13/13, check_console_routes_browser 11/11, static-sweeps.mjs 18/18 PASS. The app was not run on :4400.
+
+Journey score: unchanged from round 2 (9.5 / 10). This diff does not touch the journey path apart from the arrow on Advanced.
+
+**Verdict: Approve** for 0a27cfd883. There is no open Important.
