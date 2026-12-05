@@ -10,7 +10,7 @@ import { Button, Notice, Pill, Table } from "@/components/ui/controls";
 import { PlatformFrame, usePlatformStaff } from "../../frame";
 import { endSession, staffApi, StaffApiError, staffToken, useStaffToken } from "../../session";
 import { Billing, KEY as BILLING_KEY } from "../billing-contract";
-import { AUDIT_READ, canDownload, EXPORT_KEY, ExportList, ExportRow, fileName, movedWords, panelLine, PATHS, rowNote, size, STATE, when, WORDS } from "./contract";
+import { AUDIT_READ, canDownload, EXPORT_KEY, ExportList, ExportRow, fileName, movedWords, panelLine, PATHS, rowNote, STATE, when, WORDS } from "./contract";
 
 const POLL_MS = 3_000;   // Sample (concept C3)
 const words = (e: unknown, fallback: string) => (e instanceof StaffApiError ? e.message : fallback);
@@ -18,18 +18,18 @@ const words = (e: unknown, fallback: string) => (e instanceof StaffApiError ? e.
 function History({ rows, staffId, onDownload, busy }: { rows: ExportRow[]; staffId: string; onDownload: (r: ExportRow) => void; busy: string | null }) {
   if (rows.length === 0) return <p className="text-sm text-text-muted" data-export-empty>{WORDS.empty}</p>;
   return (
-    <Table label="Data downloads, newest first" head={["Requested", "By", "Status", "Details", ""]} headClass={[undefined, "hidden sm:table-cell", undefined, "w-full", undefined]}>
+    <Table label="Data downloads, newest first" head={["Requested", "By", "Status", "Details", ""]} headClass={["whitespace-nowrap", "hidden sm:table-cell", undefined, undefined, undefined]}>
       {rows.map((r) => {
         const mine = r.requestedBy === staffId, s = STATE[r.state];
         return (
           <tr key={r.id} data-export-row={r.id} data-export-state={r.state}>
             <td className="whitespace-nowrap"><time dateTime={r.createdAt}>{when(r.createdAt)}</time></td>
-            <td className="hidden sm:table-cell [overflow-wrap:anywhere]">{mine ? "You" : r.requestedByName ?? "Someone in your firm"}</td>
+            <td className="hidden min-w-[7rem] sm:table-cell [overflow-wrap:break-word]" data-export-by>{mine ? "You" : r.requestedByName ?? "Someone in your firm"}</td>
             <td><Pill tone={s.tone}><span data-export-status>{s.label}</span></Pill></td>
-            <td className="text-sm [overflow-wrap:anywhere]" data-export-note>{rowNote(r, mine)}{r.sizeBytes !== null && r.state !== "EXPIRED" ? ` ${size(r.sizeBytes)}.` : ""}</td>
+            <td className="min-w-[14rem] text-sm [overflow-wrap:break-word]" data-export-note>{rowNote(r, mine)}</td>
             <td className="whitespace-nowrap">{canDownload(r, staffId)
-              ? <Button size="sm" variant={r.state === "READY" ? "default" : "outline"} onClick={() => onDownload(r)} busy={busy === r.id} aria-disabled={busy ? true : undefined} data-export-download={r.id}>
-                  Download<span className="sr-only"> the data requested {when(r.createdAt)}</span></Button>
+              ? <Button size="sm" variant={r.state === "READY" ? "default" : "outline"} onClick={() => onDownload(r)} aria-disabled={busy ? true : undefined} aria-busy={busy === r.id || undefined} data-export-download={r.id}>
+                  {busy === r.id ? "Downloading…" : "Download"}<span className="sr-only"> the data requested {when(r.createdAt)}</span></Button>
               : null}</td>
           </tr>
         );
@@ -59,6 +59,8 @@ function ExportBody() {
     if (!q.data) return;
     const was = seen.current, now = new Map(q.data.items.map((r) => [r.id, r.state] as const));
     seen.current = now;
+    // Break M2: once the list shows the row of a kept operationId, that request is settled; the next press is a new one.
+    if (op.current && q.data.items.some((r) => r.operationId === op.current)) op.current = null;
     if (!was) { if (q.data.items.some((r) => r.state === "QUEUED" && r.requestedBy === me.staffId)) setStatus(WORDS.queued); return; }
     for (const r of q.data.items) {
       if (r.requestedBy !== me.staffId) continue;
@@ -69,7 +71,7 @@ function ExportBody() {
   React.useEffect(() => { if (focusStatus.current && status) { focusStatus.current = false; statusBox.current?.focus(); } }, [status]);
   // Challenge M2 (SA-2-38 names the data-download screen too): the deletion date, read from the billing record.
   const canBilling = me.keys.includes(BILLING_KEY.view);
-  const bill = useQuery({ queryKey: ["pf", "billing", token], enabled: !!token && canBilling && canRequest, retry: false, queryFn: async () => Billing.parse(await staffApi("/platform/billing")) });
+  const bill = useQuery({ queryKey: ["pf", "billing", token], enabled: !!token && canBilling, retry: false, queryFn: async () => Billing.parse(await staffApi("/platform/billing")) });
   const leaving = bill.data && (bill.data.hold || bill.data.cancelAtPeriodEnd) ? panelLine(bill.data.hold?.deletionDate ?? null) : null;
 
   const request = async () => {
@@ -77,12 +79,13 @@ function ExportBody() {
     setAsking(true); setNote(null);
     op.current ??= globalThis.crypto.randomUUID();
     try {
-      await staffApi("/platform/firm-export", { method: "POST", json: { operationId: op.current } });
+      const row = ExportRow.parse(await staffApi("/platform/firm-export", { method: "POST", json: { operationId: op.current } }));
       op.current = null;
-      focusStatus.current = true; setStatus(""); window.setTimeout(() => setStatus(WORDS.queued), 0);   // said once, in the status region, focus there (challenge m4)
+      // Said once, in the status region, focus there (challenge m4); a repeat answer (200) says the row's own state (break M2).
+      focusStatus.current = true; setStatus(""); window.setTimeout(() => setStatus(row.state === "QUEUED" ? WORDS.queued : movedWords(row) ?? `That download is ${STATE[row.state].label.toLowerCase()}; see the history.`), 0);
     } catch (e) {
-      if (e instanceof StaffApiError) op.current = null;   // the server answered: the next press is a new request
-      setNote({ tone: "danger", text: words(e, WORDS.requestError) });
+      if (e instanceof StaffApiError) { op.current = null; setNote({ tone: "danger", text: words(e, WORDS.requestError) }); }   // the server answered: nothing was made
+      else setNote({ tone: "danger", text: WORDS.requestUnknown });   // break M2: no answer, so no claim either way; the next press is the same request
     } finally { setAsking(false); void qc.invalidateQueries({ queryKey: key }); }
   };
 
@@ -99,7 +102,7 @@ function ExportBody() {
         return;
       }
       const blob = await res.blob();
-      if (staffToken() !== sent) return;   // the session ended while the file came: nothing is saved for the next person
+      if (staffToken() !== sent) { setNote({ tone: "danger", text: WORDS.sessionChanged }); return; }   // nothing is saved for the next person (break m4: said)
       const url = URL.createObjectURL(blob), a = document.createElement("a"), name = fileName(res.headers.get("content-disposition"));
       a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10_000);
       setNote({ tone: "ok", text: `Download saved: ${name}. It is recorded in the Activity log.` });
@@ -152,6 +155,8 @@ function HubBody() {
   if (me.keys.includes(AUDIT_READ)) entries.push({ to: PATHS.activity, title: "Activity log", text: "Who changed what in your firm. Read-only." });
   if (entries.length === 0) return <Notice tone="info" title={WORDS.noAccess}><span data-your-data-no-access>{WORDS.noAccessAsk}</span></Notice>;
   return (
+    <>
+    <p className="mb-4 text-sm text-text-muted" data-your-data-intro>{WORDS.hubIntro}</p>
     <ul className="grid gap-3 sm:grid-cols-2" data-your-data>
       {entries.map((e) => (
         <li key={e.to}>
@@ -162,6 +167,7 @@ function HubBody() {
         </li>
       ))}
     </ul>
+    </>
   );
 }
 
@@ -169,7 +175,6 @@ export function YourDataPage() {
   return (
     <PlatformFrame crumbs={[{ label: WORDS.hubTitle }]}>
       <h1 className="mb-1 text-xl font-semibold">{WORDS.hubTitle}</h1>
-      <p className="mb-4 text-sm text-text-muted">{WORDS.hubIntro}</p>
       <HubBody />
     </PlatformFrame>
   );

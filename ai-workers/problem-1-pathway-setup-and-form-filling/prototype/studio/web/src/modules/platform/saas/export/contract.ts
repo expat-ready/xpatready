@@ -43,6 +43,8 @@ export const WORDS = {
   expiredHint: "Request a new download.",
   listError: "Could not load your firm's downloads. Please try again.",
   requestError: "We couldn't request the download. Nothing was requested. Try again.",
+  requestUnknown: "We lost the answer, so we can't tell whether the download was requested. Check the history below; pressing again asks only once.",
+  sessionChanged: "The download stopped because the person signed in changed. Nothing was saved.",
   downloadError: "We couldn't download the file. Try again.",
   panelTitle: "Download your data",
   panelKeep: "Download it now and keep your own copy for as long as your professional rules require.",
@@ -67,7 +69,8 @@ export function rowNote(r: ExportRow, mine: boolean): string {
   if (r.state === "EXPIRED") return `No longer available. ${WORDS.expiredHint}`;
   const until = r.expiresAt ? `Available until ${day(r.expiresAt)}.` : "";
   const done = r.state === "DOWNLOADED" && r.downloadedAt ? `Downloaded ${when(r.downloadedAt)}. ` : "";
-  return `${done}${until}${mine ? "" : ` ${WORDS.requesterOnly}`}`.trim();
+  const bytes = r.sizeBytes !== null ? ` ${size(r.sizeBytes)}.` : "";
+  return `${done}${until}${bytes}${mine ? "" : ` ${WORDS.requesterOnly}`}`.trim();
 }
 
 /** Whether the download button shows: the requester's own row, READY or DOWNLOADED and not expired (service.ts). */

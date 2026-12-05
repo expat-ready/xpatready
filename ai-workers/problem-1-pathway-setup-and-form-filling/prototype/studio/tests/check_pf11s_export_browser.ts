@@ -85,6 +85,10 @@ const sizes = async (name: string, p: Page, url: string, ready: string) => {
     const wide = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     const v = (await new AxeBuilder({ page: p }).withTags(TAGS).analyze()).violations;
     ok(`PF-11s EX4: ${name} at ${width} px: axe clean (WCAG 2.2 A/AA), no sideways scroll`, v.length === 0 && wide <= 1, { wide, axe: v.map((x) => `${x.id}: ${x.nodes[0]?.target}`) });
+    // Review I1, break M1: the "By" cell keeps a word on one line (its text's first word is one line high).
+    const by = await p.locator("[data-export-by]").evaluateAll((els) => els.map((e) => { const r = document.createRange(), t = e.firstChild; if (!t?.textContent) return { w: e.getBoundingClientRect().width, lines: 1 };
+      const word = t.textContent.split(" ")[0]; r.setStart(t, 0); r.setEnd(t, word.length); return { w: Math.round(e.getBoundingClientRect().width), lines: r.getClientRects().length }; }));
+    if (by.length) ok(`PF-11s EX4 (review I1): ${name} at ${width} px: the "By" column is readable (each first word on one line, at least 80 px wide)`, by.every((b) => b.lines === 1 && b.w >= 80), by);
   }
 };
 
@@ -125,14 +129,34 @@ try {
   ok("PF-11s EX1 (C3): the Ready row reads Ready, You, and until when it is available", (await top.locator("[data-export-status]").innerText()) === STATE.READY.label && /You/.test(await top.innerText()) && /Available until \d{1,2} \w{3} \d{4}/.test(await top.locator("[data-export-note]").innerText()), await top.innerText());
   await shot(p, "ex1-ready-1440");
   const dl = p.waitForEvent("download", { timeout: 60_000 });
-  await press(p, top.locator("[data-export-download]"));
+  await reach(p, top.locator("[data-export-download]"));
+  await p.evaluate(() => { const w = window as unknown as { __focus: string[] }; w.__focus = []; const t = window.setInterval(() => { w.__focus.push(document.activeElement?.tagName ?? "NONE"); if (document.querySelector("[data-export-note-top]")) window.clearInterval(t); }, 10); });
+  await p.keyboard.press("Enter");
   const file = await dl, path = await file.path();
   const bytes = readFileSync(path);
   await p.locator('[data-export-row] [data-export-status]:text-is("Downloaded")').first().waitFor({ timeout: 30_000 });
   ok("PF-11s EX1 (C6): Download saves the firm's zip under the server's name; the row then reads Downloaded; one downloaded line in the Activity log",
     /^firm-data-\d{4}-\d{2}-\d{2}\.zip$/.test(file.suggestedFilename()) && bytes.subarray(0, 2).toString() === "PK" && (await p.locator("[data-export-row]").first().locator("[data-export-status]").innerText()) === STATE.DOWNLOADED.label
       && /^Download saved: firm-data-/.test(await text(p, "[data-export-note-top]") ?? "") && audits(A, "platform.firm_export.downloaded") === got0 + 1, { name: file.suggestedFilename(), bytes: bytes.length });
+  const focusTrail = await p.evaluate(() => (window as unknown as { __focus: string[] }).__focus);
+  ok("PF-11s EX1 (review I2, break m3): focus never falls to the page body while the download runs (it stays on the button, then moves to the note)", focusTrail.length > 0 && !focusTrail.includes("BODY"), [...new Set(focusTrail)]);
   await shot(p, "ex1-downloaded-1440");
+
+  // Break M2: the server makes the row but the answer is lost; the page claims nothing either way, the row shows, and the
+  // next press once that row is settled is a new request (a new row), said as Queued.
+  await p.route("**/api/platform/firm-export", async (rt) => { if (rt.request().method() !== "POST") return rt.fallback(); await rt.fetch(); return rt.abort("connectionreset"); });
+  const rowsLost = await p.locator("[data-export-row]").count();
+  await press(p, request);
+  await p.locator("[data-export-note-top]").waitFor({ timeout: 30_000 });
+  const lostNote = await text(p, "[data-export-note-top]");
+  await p.unroute("**/api/platform/firm-export");
+  await p.waitForFunction((n) => document.querySelectorAll("[data-export-row]").length === n, rowsLost + 1, { timeout: 30_000 });
+  await p.locator('[data-export-row]:first-child[data-export-state="READY"]').waitFor({ timeout: 90_000 });
+  await press(p, request);
+  await p.waitForFunction((n) => document.querySelectorAll("[data-export-row]").length === n, rowsLost + 2, { timeout: 30_000 });
+  ok("PF-11s C5 fail (break M2): a lost answer says it cannot tell (never \"Nothing was requested\"); once the made row shows, the next press is a new request (a new row), said as Queued",
+    lostNote === WORDS.requestUnknown && await p.locator("[data-export-row]").count() === rowsLost + 2 && (await text(p, "[data-export-status-line]") === WORDS.queued || await text(p, "[data-export-status-line]") === WORDS.ready), { lostNote, status: await text(p, "[data-export-status-line]") });
+  await p.locator('[data-export-row]:first-child[data-export-state="READY"]').waitFor({ timeout: 90_000 });
   await sizes("Security & your data", p, "/platform/your-data", "[data-your-data]");
   await sizes("Export (Owner, a downloaded row)", p, "/platform/your-data/export", "[data-export-row]");
 
@@ -142,12 +166,15 @@ try {
   const adminRow = a.locator("[data-export-row]").first();
   ok("PF-11s EX2 fail (C2): an Admin sees the history (the Owner's Downloaded row) but no request button and no Download, and is told in words who can",
     await a.locator("[data-export-request]").count() === 0 && await a.locator("[data-export-download]").count() === 0 && await text(a, "[data-export-owner-only]") === WORDS.ownerOnly
-      && (await adminRow.locator("[data-export-status]").innerText()) === STATE.DOWNLOADED.label && (await adminRow.innerText()).includes(WORDS.requesterOnly), await adminRow.innerText());
+      && (await a.locator('[data-export-row][data-export-state="DOWNLOADED"]').count()) >= 1 && (await adminRow.innerText()).includes(WORDS.requesterOnly), await adminRow.innerText());
   const sneak = await fetch(`${BASE}/api/platform/firm-export`, { method: "POST", headers: { authorization: `Bearer ${tAdminA}`, "content-type": "application/json" }, body: JSON.stringify({ operationId: globalThis.crypto.randomUUID() }) });
   ok("PF-11s EX2 fail: underneath, the Admin's request is refused (403), as the page says", sneak.status === 403, sneak.status);
   await shot(a, "ex2-admin-1440");
   await sizes("Export (Admin)", a, "/platform/your-data/export", "[data-export-row]");
   const tOfficerA = await signIn("sample-firm", OFFICER_A), o = await tab(tOfficerA);
+  await o.goto(`${BASE}/platform/your-data/export`); await settledExport(o);
+  await o.goto(`${BASE}/platform/your-data`); await o.locator("[data-your-data-no-access]").waitFor({ timeout: 30_000 });
+  ok("PF-11s EX2 fail (break m7): a Case Officer at the index sees the no-access words without the index's intro", await o.locator("[data-your-data-intro], [data-your-data-link]").count() === 0);
   await o.goto(`${BASE}/platform/your-data/export`); await settledExport(o);
   ok("PF-11s EX2 fail (C2): a Case Officer has no Security & your data entry and, by address, sees only the no-access words",
     await o.locator('nav[aria-label="My account"] [data-account-section="/platform/your-data"]').count() === 0 && await text(o, "[data-export-no-access]") === WORDS.noAccessAsk && await o.locator("[data-export-row], [data-export-request]").count() === 0);
@@ -183,6 +210,8 @@ try {
   await ha.goto(`${BASE}/settings/billing`); await ha.locator("[data-download-your-data]").waitFor({ timeout: 30_000 });
   ok("PF-11s EX3 fail (C4): the held firm's Admin sees the date and is told in words that only the Owner can download; no link",
     await text(ha, "[data-download-owner-only]") === WORDS.ownerOnly && await ha.locator("[data-download-link]").count() === 0 && await text(ha, "[data-download-line]") === line);
+  await ha.goto(`${BASE}/platform/your-data/export`); await settledExport(ha); await ha.locator("[data-export-leaving]").waitFor({ timeout: 30_000 });
+  ok("PF-11s EX3 (C4, break m5): on hold, the Admin's Export page also shows the deletion line", await text(ha, "[data-export-leaving]") === line);
   sql(`update platform_firm set status = '${keptStatusL}' where id = '${L}'`);
   const tOwnerA2 = await signIn("sample-firm", OWNER_A), na = await tab(tOwnerA2);
   await na.goto(`${BASE}/settings/billing`); await na.locator("[data-billing-summary]").waitFor({ timeout: 30_000 });
