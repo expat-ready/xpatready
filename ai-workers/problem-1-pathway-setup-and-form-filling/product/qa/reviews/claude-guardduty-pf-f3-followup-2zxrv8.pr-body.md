@@ -11,7 +11,7 @@ Lead 23's answers (5 Dec, read from AWS docs on the Mac; docs.aws.amazon.com is 
 * `api/src/platform/files/scan/guardduty-scan.ts` (new) `GuardDutyScan`: reads the tag and never the bytes. NO_THREATS_FOUND is CLEAN, and nothing else ever is. THREATS_FOUND is INFECTED, named "Virus found (GuardDuty)". UNSUPPORTED, ACCESS_DENIED and FAILED are a final ERROR. No tag yet is PENDING. Any other value, the tag twice, an absent object, another firm's key or an S3 refusal is ERROR, never thrown.
 * `S3Files.tagsOf` (`s3-files.ts`): GetObjectTagging on `<firm>/<key>`, built in the one place keys are built. A missing key gives null; any other refusal throws with its name and status only.
 * `ScanGatedFiles.tagsForScan` and `readsTags` (`scan/gate.ts`): the scan code's way to the tags, as `getForScan` is for the stand-in. It never gives bytes, and a store without tags refuses.
-* `ScanJob` rule 7 (`scan-job.ts`). PENDING changes no state (never served) and queues one more look a minute later under `pff3-scan:<id>:p<n>`, at most 60 times. After that, rule 4's hourly re-queue of a file still SCANNING takes over. A PENDING for a file stored 10 or more minutes ago counts as the scanner down (part 5's alert and Owner notices), from when the file was stored. It counts once per file, and the check runs right after that look, outside the firm's scope. A final ERROR moves the file to SCAN_PENDING at once, queues no retry, raises one `job_stuck` alert (rule `PF-F3.scan_unscannable`, the file id and firm), and is not the scanner down.
+* `ScanJob` rule 7 (`scan-job.ts`). PENDING changes no state (never served) and queues one more look a minute later under `pff3-scan:<id>:p<n>`, at most 60 times. After that, rule 4's hourly re-queue of a file still SCANNING takes over. A PENDING on a file held SCAN_PENDING by an earlier failed try moves it back to SCANNING, so the hourly re-queue always covers it. Each look's key carries its attempt (`<attempt>p<n>`), and a retry carries the looks already spent (review I1). A PENDING for a file stored 10 or more minutes ago counts as the scanner down (part 5's alert and Owner notices), from when the file was stored, once per file. While such a late file is unanswered, another file's answer does not end the outage, so the next sweep (a platform job) raises it and tells every waiting firm (break M2). A final ERROR moves the file to SCAN_PENDING at once, queues no retry, raises one `job_stuck` alert (rule `PF-F3.scan_unscannable`, the file id and firm), and is not the scanner down.
 * `features/platform-files.ts`: on S3 the feature binds GuardDutyScan over `gatedFiles(db, boundFiles())`, never the stand-in. On the local store it binds the stand-in as before.
 * `deploy/cdk`: the task role's documents grant becomes `s3:GetObject`, `s3:GetObjectTagging`, `s3:PutObject` on `<bucket>/*/*`. `service-checks.ts` wants exactly that, and `checks.ts`'s allow list gains GetObjectTagging only, so PutObjectTagging and GetObjectVersionTagging are still refused. `edge.test.ts`'s "nothing else moves" hashes take out only that one action.
 * The recorded fake S3 answers `GET <key>?tagging` in the shape of the SDK's own schema. Its README says what is not verified against a real bucket.
@@ -22,16 +22,18 @@ App, `tests/check_pff3_guardduty.ts`:
 * GD2 each tag value; odd values, duplicates, absent or other firm's object, S3 refusals (SDK retries included); one GET ?tagging, no byte read; malformed ids refused before any request.
 * GD3 PENDING through the job runner: SCANNING, a look a minute later, then CLEAN once tagged, onClean once.
 * GD4 looks stop after 60.
-* GD5 untagged 10 min: one scanner-down alert and one notice per Owner, at that look, even when another file is scanned clean meanwhile; no second alert on later looks; younger PENDING is not down.
+* GD5 untagged 10 min, with stuck files in two firms and each look in its firm's scope: the look itself raises nothing; another file scanned clean does not end the outage; the next sweep raises one scanner-down alert and tells each Owner of both firms; no second alert on later looks; a younger PENDING is not down.
 * GD6 UNSUPPORTED, ACCESS_DENIED, FAILED: held at once, one alert each, no retry, not the scanner down.
 * GD7 THREATS_FOUND: QUARANTINED "Virus found (GuardDuty)", one event, no onClean.
 * GD8 the feature binds GuardDutyScan on S3 (recorded client), the stand-in locally; tagsForScan gives tags while the gate still refuses the file; a store without tags refuses.
+* GD9 a refused tag read between looks (the scan started by the sweep): retry 2 carries the looks spent, its look has its own key, the file goes back to SCANNING and ends CLEAN once tagged (review I1).
+* GD10 a SCAN_PENDING file past its last look goes back to SCANNING, and the hourly re-queue makes it CLEAN once tagged (review I1).
 CDK, `deploy/cdk/test/files-bucket.test.ts`: the pass case is the grant on the documents firm keys in both homes, with no finding. The fail cases are PutObjectTagging, GetObjectTagging on the exports bucket or on `*`, GetObjectVersionTagging, and the tag read removed; each is caught, and a PutObjectTagging statement is refused by the allow list.
 After deploy (the 5 Dec 15:00 IST cloud window, B195): one clean file reads CLEAN and the EICAR file QUARANTINED on the staging account. That is not run here: no AWS call, no account, no key.
 Stop rule: stop after 3 tries on any one failing check, then a "Question for the tech lead".
 
 ## Checks and results
-* `check_pff3_guardduty.ts` 43/43 at b1df16213 (exit 0).
+* `check_pff3_guardduty.ts` 53/53 at 93bbe88c4 (exit 0); on b1df16213 the round-1 tests fail (GD9, GD10: 6 checks), and on 5358f645d GD5's break-M2 checks fail (3).
 * Updated and green: `check_pff3_scan.ts` 51/51 and `check_pff3_gate.ts` 57/57. DW8 and G9 used to expect "nothing bound on S3"; they now expect the binding to stop without the S3 settings, and never the stand-in.
 * Unchanged and green: check_pff3_scanner_down 27/27, check_pff3_quarantine_notice 23/23, check_pff3_state 21/21, check_pff1_s3_files 74/74, check_pff1b_bind 33/33.
 * CDK: `npm test` 215/215, `npm run synth` exit 0.
@@ -46,6 +48,9 @@ Card unchanged: this part's items are in its row file `api/src/platform/MODULE.r
 On the demo: nothing changes. The demo runs on the local store, with the stand-in scanner as before.
 Cost: US$0 (no live AI, no paid service, no AWS call).
 
+## Review
+* Round 1 on b1df16213552f8ac25bb3aad2b2cc2c7afd44ed1. The reviewer said **Changes**. I1: a tag-read error mid-scan reused a spent look key, and a SCAN_PENDING file past its looks was never looked at again, so a clean file was held for good. There were also two nits: the Sample label, and `#late` never forgetting a file. The breaker said **Changes**. M1 was the same as I1. M2: the scanner-down check run inside a firm's scan job could not tell other firms and fired a false audit alert. The breaker also raised m1–m4. The fixes are in 5358f645d (I1, nits) and 93bbe88c4 (M2), each with tests that fail first. Files: product/screens/PF-F3-guardduty/review.md and break-report.md.
+
 ## Known limits (named, not changed here)
 * Two API tasks on S3 each keep their own outage memory (rule 6's, per process, Lead B ruling 3). An outage can be seen and alerted by both. A shared memory would be a later row.
 * A file deleted (tombstoned, PF-Fd) while still SCANNING: GuardDuty scans the empty tombstone and may tag it NO_THREATS_FOUND, so the row reads CLEAN. The bytes are gone and `get` answers absent, so nothing unsafe is served.
@@ -55,6 +60,8 @@ Cost: US$0 (no live AI, no paid service, no AWS call).
 1. Staff words for a held file (UNSUPPORTED, ACCESS_DENIED, FAILED). It reads SCAN_PENDING, "Checking for viruses…", like a file still waiting. A word such as "Could not be checked" needs either a stored reason or a fifth state, which is a migration. Recommend a follow-up row with its own migration. The alert already tells the engineer.
 2. Recommend a follow-up in `deploy/cdk` that denies `s3:PutObjectTagging` and `s3:DeleteObjectTagging` on the documents bucket to every principal but GuardDuty's role, so no one else can write NO_THREATS_FOUND.
 3. The threat's own name (GuardDuty findings / EventBridge) is a later follow-up, as you said.
+4. Break m2: in one long GuardDuty outage, each file that turns late after the previous alert's outage has ended raises its own alert. Your ruling says "once per file"; part 5's rule says "once per outage". Recommend keeping it as built, since each alert names a new stuck file, unless you rule otherwise.
+5. Break m1, the tombstone: `tagsOf` reads the current version, so a still-scanning upload that is later deleted would read the empty tombstone's tag (CLEAN; nothing unsafe is served, the bytes are gone). No code path deletes a file with a row today. Recommend that the row adding such a delete makes `tagsOf` treat a retired object as absent. The fake S3 also keeps tags across a new put, which real S3 does not; that is harmless while keys are written once.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
