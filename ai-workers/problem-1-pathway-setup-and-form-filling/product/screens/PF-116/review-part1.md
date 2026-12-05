@@ -200,3 +200,42 @@ Still open from earlier rounds: sign-out and revocation leave the session row op
 To fix before Approve: I1 (test-first, as above). N1 is optional.
 
 Reviewer: Changes d2a74e467b8437c2c00f94eebfe3babf069b0ea4
+
+## Round 2 on da5cb1d
+
+Diff only: `git diff d2a74e467b..da5cb1dc5f` (REVIEW.md §6; P-277, P-916). Reviewed: `da5cb1dc5f8fd35779695a6d294f8564dfa9949f`. Under §2, I skipped the record file in the diff (`review-part1.md`).
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+### Round-1 findings
+* **I1 (the test failed once any later migration landed): fixed, root cause.**
+  * `check_pf116_staff_timeout.ts:263` no longer has `all.at(-1) === NEW`; the unique-stamp test stays.
+  * `:280` applies every migration after `NEW` to `EMPTY` before the schema diff. That is the same cure as `check_pf21d_fo_eraser.ts:290`.
+  * The later migrations run while the stand-in `_prisma_migrations` table still exists, and that table is dropped afterwards (`:281`), so a later migration that writes to it would also work.
+  * **Proof (mine, stronger than the builder's `SELECT 1` dummy).** In a scratch worktree at da5cb1d I added a later migration that changes the schema, `20261231000000_shared__zz_later` (`CREATE TABLE "zz_later" …`). I also added the matching model to `platform-system.prisma`. The suite gave 34 passed, 0 failed, so the unique-stamp test and the `prisma migrate diff` test both hold with later migrations in the folder. The worktree is removed.
+* **N1 (stale comments): fixed.** `local.ts:12-13` and `session-policy.ts:109` now say the stay token runs to the sign-in time plus 24 h 5 min (`STAY_TTL_SECONDS`).
+
+Nothing else changed in the diff, so I raise nothing new (§6).
+
+### The breaker's round on d2a74e4 (`break-report-part1.md`): neither is Important for part 1, both fine as follow-ups
+* **m5: the fallback can be looser than an unreadable stored value.** Not Important.
+  * **A stored value can only fail the schema in two ways,** because every write goes through the schema (PUT and revert, `platform-settings/service.ts:110-150`): a direct database write that skips the service, or a later code change that tightens the schema.
+  * **The fallback is a known value.** It is the requirement's go-live value, 60/720 `ENFORCED` (SA-12-28). It is never `DISABLED`, and production still forces `ENFORCED`.
+  * **The broken value is visible.** It shows as `valid: false` and is logged, so the Owner can repair it, and the M2 test shows the repair saves.
+  * **Follow-up.** Use the newest version that passes, or the stricter value of each field. Also reword the comment "the strict one" at `session-policy.ts:53` to "the go-live one". That line is outside this round's diff, so it is not a finding here (§6).
+* **n5: one full error log per call while the value is broken.** Nit level, not Important.
+  * The log only shows a real fault, and it stops when the Owner repairs the value.
+  * **Follow-up.** Log once per broken version, or rate-limit the log, in the same follow-up row as m5.
+
+**Questions (for the Lead, P-582):**
+* **One follow-up row:** m5 + n5 (the unreadable-policy fallback and its log).
+* **Still open from earlier rounds:**
+  * n4 / challenge m5: sign-out and `end-sessions` leave the row open.
+  * Breaker m3: on Cognito, the idle clock starts when the session is first seen.
+  * m4: the list does not flag a stored `DISABLED` in production; that belongs to part 2.
+
+**After the reviewed SHA.** HEAD has since moved to `2f2c41850e`. It adds only the breaker's records (`break-report-part1.md`, 55 lines) and touches no studio file.
+
+**Journey test:** not scored (N/A, server only; part 2 carries the scored journey).
+
+Reviewer: Approve da5cb1dc5f8fd35779695a6d294f8564dfa9949f
