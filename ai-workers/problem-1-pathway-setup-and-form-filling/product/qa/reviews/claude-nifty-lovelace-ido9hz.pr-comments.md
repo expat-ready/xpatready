@@ -44,3 +44,11 @@ Fresh reviewer (REVIEW.md §6, after the two-round limit), whole head f33ab61: A
 Fresh reviewer: Approve f33ab6115d5f74717305b8a26d54d55a18f20342
 
 For the Lead (this lane cannot, P-911): the live PR body is the early draft's; the full body is `claude-nifty-lovelace-ido9hz.pr-body.md` (pr-body-check PASS). Then ready and label on this head (records-only commits after f33ab61). Question for the tech lead: fix the layout shift (Nit 2) in this row or add it to the follow-up row? Recommendation: the follow-up row, with the round-2 Minors.
+
+## Merge of main (5 Dec 13:3x IST, Lead 26)
+#4933 conflicted with main in `tests/check_console_routes_browser.ts` (PF-115 part 2 added `/system/security` to the `BUILT` map as a string; this branch had turned the map into `{ mark, h1? }` for `/system/banner`). Merged origin/main in 1d6bd7e220e3bd872e1ca2665b0d99e8402d323e keeping both sides' routes: one `BUILT` map of `{ mark, h1? }` with `/system/maintenance`, `/system/banner` and `/system/security` (`{ mark: "[data-security-page]" }`); main's switch of C4's placeholder page to `/system/integrations` kept. `migration-slots.py check origin/main..HEAD` PASS (0 new migrations).
+One fresh isolated copy of 1d6bd7e220e3bd872e1ca2665b0d99e8402d323e (`isolated.sh runtime_banner3 4476`, started and stopped in one command): check_console_routes_browser 11/11, check_pf114_banner_browser 24/24, check_pf114_banner_web 13/13, check_pf114_banner 32 passed 0 failed; exit 0.
+Diff-only check of the merge hunk (`git diff origin/main -- tests/check_console_routes_browser.ts`): against main the file differs only by this branch's own change (the `{ mark, h1? }` map with the banner entry and its readers); main's security entry and integrations line are kept; no other file conflicted. 0 Important, 0 Nit.
+
+Reviewer: Approve 1d6bd7e220e3bd872e1ca2665b0d99e8402d323e
+(staged for the Lead, merge only; the commit after it adds this record only.)
