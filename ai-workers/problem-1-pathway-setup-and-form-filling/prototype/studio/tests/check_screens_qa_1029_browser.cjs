@@ -47,14 +47,14 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
       const still = await p.evaluate(() => { const a = document.querySelector("nav a"); return getComputedStyle(a).boxShadow; });
       step(`QA-70 (${w}): a menu link that is not focused shows no ring`, still === "none", still);
       // QA-80: the page's own title, one name per person in the header, the demo label kept at 1024
-      step(`QA-80 (${w}): the browser tab names the page`, (await p.title()) === "Program structure · Product Studio", await p.title());
+      step(`QA-80 (${w}): the browser tab names the page`, (await p.title()) === "Program structure · ExpatReady · Content", await p.title());
       const header = await p.locator("header").innerText();
       step(`QA-80 (${w}): the header names the person once, with no staff role, and keeps "Prototype · demo workspace"`, /Configuration author/.test(header) && !/Super Admin/.test(header) && /Prototype · demo workspace/.test(header), header);
       await p.screenshot({ path: path.join(SHOTS, `header-${w}.png`) });
     }
     await p.setViewportSize({ width: 1440, height: 900 });
-    await go("/library/fields"); step("QA-80: another page has its own title", (await p.title()) === "Fields · Product Studio", await p.title());
-    await go("/release"); step("QA-80 retest (X4): Review and release, reached from the draft bar, names itself in the tab", (await p.title()) === "Review and release · Product Studio", await p.title());
+    await go("/library/fields"); step("QA-80: another page has its own title", (await p.title()) === "Fields · ExpatReady · Content", await p.title());
+    await go("/release"); step("QA-80 retest (X4): Review and release, reached from the draft bar, names itself in the tab", (await p.title()) === "Review and release · ExpatReady · Content", await p.title());
 
     // QA-79: Overview counts in words and the release line (on the sample's released combination)
     await go(`/c/${released}`);
