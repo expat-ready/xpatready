@@ -79,10 +79,13 @@ export function fakeS3(o: FakeS3Options) {
     if (queued >= 0) return error(failNext.splice(queued, 1)[0]!.error, `/${key}`, req.method === "HEAD");
 
     if (req.method === "GET" && query["list-type"] === "2") {
-      const prefix = query.prefix ?? "", start = Number(query["continuation-token"] ?? "0"), max = Math.min(Number(query["max-keys"] ?? pageSize), pageSize);
-      const after = query["start-after"], keys = [...objects.keys()].filter((k) => k.startsWith(prefix) && (after === undefined || k > after)).sort(), page = keys.slice(start, start + max), more = start + max < keys.length;
+      // The token is the last key of the page before (as S3's is opaque, it is never a position); StartAfter, as S3
+      // reads it, applies to the first page only (a token wins over it).
+      const prefix = query.prefix ?? "", token = query["continuation-token"], max = Math.min(Number(query["max-keys"] ?? pageSize), pageSize);
+      const after = token !== undefined ? Buffer.from(token, "base64url").toString("utf8") : query["start-after"];
+      const keys = [...objects.keys()].filter((k) => k.startsWith(prefix) && (after === undefined || k > after)).sort(), page = keys.slice(0, max), more = max < keys.length;
       const contents = page.map((k) => { const s = objects.get(k)!; return fill(CONTENTS_XML, { Key: xml(k), LastModified: s.lastModified.toISOString(), ETag: s.etag, Size: s.bytes.byteLength }); }).join("");
-      const text = fill(LIST_XML, { Bucket: o.bucket, Prefix: xml(prefix), KeyCount: page.length, MaxKeys: max, IsTruncated: String(more), NextContinuationToken: more ? `<NextContinuationToken>${start + max}</NextContinuationToken>` : "", Contents: contents });
+      const text = fill(LIST_XML, { Bucket: o.bucket, Prefix: xml(prefix), KeyCount: page.length, MaxKeys: max, IsTruncated: String(more), NextContinuationToken: more ? `<NextContinuationToken>${Buffer.from(page.at(-1)!).toString("base64url")}</NextContinuationToken>` : "", Contents: contents });
       return { statusCode: 200, headers: { "content-type": "application/xml" }, body: Readable.from([Buffer.from(text)]) };
     }
     if (req.method === "PUT") {

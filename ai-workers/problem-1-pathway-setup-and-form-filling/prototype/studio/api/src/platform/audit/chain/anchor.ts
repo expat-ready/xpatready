@@ -19,23 +19,28 @@
 //  2. Check: the line at the anchored seq exists, its stored entry_hash is the anchored hash, and its content still
 //     gives that hash (recomputed in the database with the trigger's canonical form). Otherwise the chain no longer
 //     matches its anchored head: AlertPort's audit_chain_break (rule SA-11-5, entity audit_anchor, the anchored seq and
-//     the chain's head as the range; seq numbers only, never a line's content), once, and again each day it lasts
-//     (our table's claim is a speed bump, not a switch: a poked claim delays the next alert by a day at most, breaker
-//     M1). The check runs every run whatever the table says; the chain is not anchored while it fails (a rewrite is
-//     never blessed), and anchoring resumes only when the chain is restored to match.
+//     the chain's head as the range; seq numbers only, never a line's content), once, and again each day it lasts; and
+//     an error line audit_chain_anchor_mismatch every run it lasts. Our table's claim only spaces the alerts: a claim
+//     the row does not show after the UPDATE (a trigger, a gone row) is no claim and the alert goes out (breaker N1);
+//     one poked inside the day delays the alert, never the error line. The check runs every run whatever the table
+//     says; the chain is not anchored while it fails (a rewrite is never blessed), and anchoring resumes only when the
+//     chain is restored to match.
 //  3. Advance: when lines other than the audit jobs' own platform.bypass lines (this job's, the checker's) were written
-//     after the anchored seq, the lines from the anchor to the head are verified, linked from the anchored hash
+//     after the anchored seq, or any line once the last anchor is 6 hours old (OWN_LINES_ANCHOR_MS), the lines from the anchor to the head are verified, linked from the anchored hash
 //     (verify.ts); intact, the head is written once (put, kept ARCHIVE_YEARS, the closure copy's keep period). Nothing
 //     is written when the head did not move, or moved only by those jobs' own lines (so 'platform' is not anchored
-//     every run by the run itself). A segment that does not link is held (the checker raises its break).
+//     every run by the run itself; its own lines are anchored at most 6 hours late). A segment that does not link is held (the checker raises its break).
 //  4. A write (or the archive's list or read) that fails is tried 3 times in the run; still failing, AlertPort's
 //     audit_write_failed (rule SA-11-5, entity audit_anchor), once for the failing spell and again each day it lasts,
 //     cleared by the next run whose archive steps all succeed, and the error is logged each run: never a silent pass.
 //     A key already written (another run, the same head) is read back: the same seq and hash is a success, a
 //     different one is a mismatch (2).
-// Not covered (SA-11-5's limit, stated): lines written after the last anchor (at most about 30 minutes) can be
-// rewritten before the next run anchors them; and a newer anchor forged by someone who may write to the bucket hides the
-// older ones from this check (only the app's task role may PutObject, AUD-2c).
+// Not covered (SA-11-5's limit, stated): lines written after the last anchor (about 30 minutes; the audit jobs' own
+// lines up to 6 hours) can be rewritten before a run anchors them; a newer anchor forged by someone who may write to the
+// bucket hides the older ones from this check (only the app's task role may PutObject, AUD-2c); a database owner who
+// deletes a new chain's lines and its state row between its first anchor and a failed index write; and a state row
+// planted for an unknown chain makes the index read as short, so no chain gets its first anchor (loud: audit_write_failed
+// on 'platform' each day and an error line each run, never silent).
 // The archive unset (PLATFORM_AUDIT_ARCHIVE_BUCKET, local copies and CI's server) logs audit_chain_anchor_off each run.
 // Reading every firm's lines crosses the firm walls: the job runs on its declared bypass use (anchor.bypass.ts, audit
 // "platform") and writes its one firm-less platform.bypass line first.
@@ -57,7 +62,9 @@ export const ANCHOR_WAITS_MS = [500, 2000] as const;
 export const ANCHOR_PREFIX = "audit-chain", ANCHOR_INDEX = "audit-chain-index";
 /** An alert still true is raised again after a day (Sample: no source names a repeat). */
 export const ANCHOR_REALERT_MS = 24 * 3600_000;
-/** The audit jobs' own platform.bypass lines on 'platform', which alone never count as an advance. */
+/** The audit jobs' own platform.bypass lines on 'platform', which alone count as an advance only once the last anchor
+ *  is OWN_LINES_ANCHOR_MS old (Sample: 6 hours, so 'platform' is anchored at most 4 times a day for them, breaker N5). */
+export const OWN_LINES_ANCHOR_MS = 6 * 3600_000;
 export const OWN_JOB_USES = ["job:platform.audit.chain_anchor", "job:platform.audit.chain_check", "job:platform.audit.chain_full"] as const;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -159,19 +166,24 @@ export class AuditChainAnchor {
       if (latest && !(await this.matches(key, latest))) throw new Mismatch(BigInt(latest.seq));
       if (st?.mismatchSeq != null) await this.db.$executeRaw`UPDATE "aud_chain_anchor" SET "mismatch_seq" = NULL, "mismatch_at" = NULL WHERE "chain_key" = ${key}`;   // restored: it matches again
       const from = latest ? { seq: BigInt(latest.seq), hash: Buffer.from(latest.entryHash, "hex") } : { seq: 0n, hash: GENESIS_HASH };
-      if (await this.advanced(key, from.seq)) {
+      const old = !latest || this.now().getTime() - Date.parse(latest.anchoredAt) >= OWN_LINES_ANCHOR_MS || Number.isNaN(Date.parse(latest.anchoredAt));
+      if (old ? (await this.headSeq(key)) > from.seq : await this.advanced(key, from.seq)) {
         const v = await verifyChain(this.db, key, from);
         if (!v.intact) { out.held.push(key); log().write("warn", "audit_chain_anchor_held", { chainKey: key, fromSeq: String(v.fromSeq) }); return; }
         if (v.lastSeq > from.seq) {
           const a: Anchor = { v: 1, chainKey: key, seq: v.lastSeq.toString(), entryHash: v.lastHash.toString("hex"), anchoredAt: this.now().toISOString() };
           await this.tries(key, () => this.write(key, a));
           written = a;
+          // Recorded at once, before the index entry: an index write that fails next leaves this row naming an anchored
+          // chain the index lacks, which the next run reads as a short index and heals (breaker N2).
+          await this.db.$executeRaw`UPDATE "aud_chain_anchor" SET "anchored_seq" = GREATEST("anchored_seq", ${v.lastSeq}) WHERE "chain_key" = ${key}`;
         }
       }
-      if ((latest || written) && indexed === false) await this.tries(key, () => this.putOnce(indexKey(key), Buffer.from(JSON.stringify({ v: 1, chainKey: key }))));
+      if ((latest || written) && indexed !== true) await this.tries(key, () => this.putOnce(indexKey(key), Buffer.from(JSON.stringify({ v: 1, chainKey: key }))));
     } catch (e) {
       if (e instanceof Mismatch) {
         out.mismatched.push(key);
+        log().write("error", "audit_chain_anchor_mismatch", { chainKey: key, fromSeq: String(e.fromSeq) });   // every run it lasts, as a failure is
         if (await this.alertMismatch(key, e.fromSeq)) out.alerted.push(key);
         return;
       }
@@ -181,7 +193,8 @@ export class AuditChainAnchor {
       return;
     }
     if (written) out.anchored.push(key);
-    await this.db.$executeRaw`UPDATE "aud_chain_anchor" SET "write_failed_at" = NULL, "checked_at" = ${this.now()},
+    const keepSpell = key === "platform" && out.failed.includes("index");   // the unreadable index's spell lives on 'platform' (review 6, breaker N4)
+    await this.db.$executeRaw`UPDATE "aud_chain_anchor" SET "write_failed_at" = CASE WHEN ${keepSpell} THEN "write_failed_at" ELSE NULL END, "checked_at" = ${this.now()},
       "anchored_seq" = GREATEST("anchored_seq", ${BigInt(written?.seq ?? latest?.seq ?? "0")}) WHERE "chain_key" = ${key}`;
   }
 
@@ -260,7 +273,9 @@ export class AuditChainAnchor {
     const at = this.now(), stale = new Date(at.getTime() - ANCHOR_REALERT_MS);
     const won = await this.db.$executeRaw`UPDATE "aud_chain_anchor" SET "mismatch_seq" = ${fromSeq}, "mismatch_at" = ${at}, "checked_at" = ${at}
       WHERE "chain_key" = ${key} AND ("mismatch_seq" IS DISTINCT FROM ${fromSeq} OR "mismatch_at" IS NULL OR "mismatch_at" <= ${stale} OR "mismatch_at" > ${at})`;
-    if (won !== 1) return false;
+    // Not won: raised only if the row really holds a live claim for this mismatch; a claim the row does not show (an
+    // UPDATE a trigger swallowed, a row gone) is no claim, so the alert goes out anyway (breaker N1).
+    if (won !== 1 && await this.claimed(key, fromSeq, stale, at)) return false;
     const head = await this.headSeq(key);
     return this.raise(() => this.alerts().raise("audit_chain_break", { ...this.detail(key), fromSeq: safe(fromSeq), toSeq: safe(head > fromSeq ? head : fromSeq) }),
       () => this.db.$executeRaw`UPDATE "aud_chain_anchor" SET "mismatch_seq" = NULL, "mismatch_at" = NULL WHERE "chain_key" = ${key} AND "mismatch_at" = ${at}`);
@@ -272,9 +287,17 @@ export class AuditChainAnchor {
     await this.db.$executeRaw`INSERT INTO "aud_chain_anchor" ("chain_key", "checked_at") VALUES (${key}, ${at}) ON CONFLICT ("chain_key") DO NOTHING`;
     const won = await this.db.$executeRaw`UPDATE "aud_chain_anchor" SET "write_failed_at" = ${at}, "checked_at" = ${at}
       WHERE "chain_key" = ${key} AND ("write_failed_at" IS NULL OR "write_failed_at" <= ${stale} OR "write_failed_at" > ${at})`;
-    if (won !== 1) return false;
+    if (won !== 1 && await this.claimed(key, null, stale, at)) return false;
     return this.raise(() => this.alerts().raise("audit_write_failed", { ...this.detail(key), count: ANCHOR_TRIES }),
       () => this.db.$executeRaw`UPDATE "aud_chain_anchor" SET "write_failed_at" = NULL WHERE "chain_key" = ${key} AND "write_failed_at" = ${at}`);
+  }
+
+  /** The row holds a live claim (a mismatch at `fromSeq`, or a failing spell when null) stamped inside the last day. */
+  private async claimed(key: string, fromSeq: bigint | null, stale: Date, at: Date): Promise<boolean> {
+    const [r] = await this.db.$queryRaw<{ ok: boolean }[]>`SELECT (CASE WHEN ${fromSeq}::bigint IS NULL THEN "write_failed_at" ELSE "mismatch_at" END) > ${stale}
+      AND (CASE WHEN ${fromSeq}::bigint IS NULL THEN "write_failed_at" ELSE "mismatch_at" END) <= ${at}
+      AND (${fromSeq}::bigint IS NULL OR "mismatch_seq" = ${fromSeq}::bigint) AS ok FROM "aud_chain_anchor" WHERE "chain_key" = ${key}`;
+    return r?.ok === true;
   }
 
   /** Raises; a throw or a repeat-window answer undoes the claim (so a later run raises it), and a throw is passed on. */
