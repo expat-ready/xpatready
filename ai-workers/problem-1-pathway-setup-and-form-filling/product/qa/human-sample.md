@@ -11,6 +11,7 @@ Walk each on the demo like a person; is everything aligned with what the row pro
 |---|---|---|---|
 | R1.24 24 Each firm's own web address | http://localhost:4400/ (no journey path on main: start here) | `<firm>.expatready.com` opens that firm's public pages only; a taken, reserved or malformed address refused in words; another firm's address never shows this firm's data | yes / no |
 | R1.109 109 Complaints record | http://localhost:4400/ (no journey path on main: start here) | A complaint recorded with who, about what, dates and outcome; never deleted; the list filters by state | yes / no |
+superseded: by the 2026-12-05 15:24 IST ask (R1.50, R1.55) — Lead 28, 5 Dec: over 10 days old, it was only on lead/2026-11-25-lead8-front-door and never reached main, and a new weekly sample is answered; R1.24 and R1.109 stay as they are on CAPABILITIES.
 
 ## Ask 2026-11-29 07:18 IST
 
