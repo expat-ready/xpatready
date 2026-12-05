@@ -232,6 +232,8 @@ export class Prospects {
     const [{ version }, signed] = await Promise.all([this.versionOf(this.db, ctx.firmId, p.id), signedRetainer(this.db, ctx.firmId, p.id)]);
     return {
       id: p.id, number: p.number, type: p.type, leadId: p.leadId, leadNumber: p.lead.number, ownerStaffId: p.ownerStaffId, version,
+      // PF-29f part p5 (BR-9): the person its tasks are on (the subject, or a company's primary contact), for the Tasks panel.
+      contactPersonId: p.subjectPersonId ?? p.primaryContactPersonId,
       stage: { id: p.stageId, key: p.stage.key, label: p.stage.label, kind: p.stage.kind },
       // QA-779: the person's email and version (PF-31, sent as If-Match), for the page's Email field (PATCH people/:id).
       person: p.subjectPerson ? { id: p.subjectPerson.id, name: nameOf(p.subjectPerson), email: p.subjectPerson.email, version: p.subjectPerson.updatedAt.toISOString() } : null, company: p.subjectCompany ? { id: p.subjectCompany.id, name: p.subjectCompany.operatingName } : null,

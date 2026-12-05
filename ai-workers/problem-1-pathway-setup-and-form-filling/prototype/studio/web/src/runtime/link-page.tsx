@@ -14,8 +14,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ProposedStandIn } from "./privacy";
 import { byPerson, QuestionnaireIoContext, shown, Sqr, type QuestionnaireIo, type View } from "./questionnaire";
 import { Frame } from "@/components/frame"; // BK-3: one frame, the demo inbox included
-import { LINK_RULES, LINK_WORDS, type LinkOpened, type LinkSession } from "../../../contracts/person-link";
+import { LINK_RULES, LINK_WORDS, type LinkDocumentLine as LinkLine, type LinkDocuments, type LinkOpened, type LinkSession } from "../../../contracts/person-link";
 import type { ViewQuestion } from "../../../contracts/runtime";
+import { resumableUpload, type ResumableUploadHandle, type UploadState } from "@/lib/resumable-upload"; // CS-D1 part 3
 
 const TOKEN = "xr-link-token", SESSION = "xr-link-session", SENT = "xr-link-code-sent";
 type Stored = Pick<LinkSession, "session" | "case_id" | "subject_id">;
@@ -155,6 +156,7 @@ function LinkQuestionnaire({ stored, onEnded }: { stored: Stored; onEnded: (word
   return (
     <QuestionnaireIoContext.Provider value={io}>
       <Sqr view={byPerson(own)} order={(fresh) => byPerson(ownView(fresh as unknown as LinkView)).sections} />
+      {params.get("part") === null ? <LinkDocuments stored={stored} onEnded={onEnded} /> : null}
       {params.get("part") === null && shared.length ? (
         <section aria-labelledby="shared" className="mx-auto mt-6 max-w-xl">
           <h2 id="shared" className="text-base font-semibold">About the application</h2>
@@ -167,6 +169,62 @@ function LinkQuestionnaire({ stored, onEnded }: { stored: Stored; onEnded: (word
         </section>
       ) : null}
     </QuestionnaireIoContext.Provider>
+  );
+}
+
+/** CS-D1 part 3 (R1.64; AG-9-1, AG-9-3, AG-9-55): the person's own documents (GET /api/link/documents) and their uploads on
+ *  the platform's upload rail through their own link (door CLIENT_LINK, /api/link/files/uploads, the link's session as the
+ *  bearer): a dropped connection pauses and resumes in CS-D2's words, a refusal is the server's own words, a stored file
+ *  reads "Uploaded ✓" (the virus check's result is the firm's to read; a removed file asks for it again). Phone first. */
+const LINK_UPLOADS = "/api/link/files/uploads";
+function LinkDocuments({ stored, onEnded }: { stored: Stored; onEnded: (words: string | null) => void }) {
+  const q = useQuery({ queryKey: ["link", "documents", stored.session], queryFn: () => linkApi<LinkDocuments>("/documents", {}, stored.session), retry: false });
+  React.useEffect(() => { if (q.error instanceof ApiError && q.error.status === 401) onEnded(q.error.message); }, [q.error, onEnded]);
+  if (q.isLoading) return <Shell><Skeleton className="mt-6 h-24 w-full" /></Shell>;
+  if (q.isError) return <Shell><Notice tone="danger" className="mt-6" title="Your documents could not be loaded">{(q.error as Error).message}</Notice></Shell>;
+  const lines = q.data!.lines;
+  if (!lines.length) return null;
+  return (
+    <section aria-labelledby="my-documents" className="mx-auto mt-6 max-w-xl" data-link-documents>
+      <h2 id="my-documents" className="text-base font-semibold">Your documents</h2>
+      <p className="text-[13px] text-text-muted">PDF, JPEG or PNG, up to 20 MB each. If your connection drops, the upload carries on when it is back.</p>
+      <ul className="mt-2 divide-y divide-border rounded-xl border border-border bg-surface-raised">
+        {lines.map((l) => <LinkDocumentLine key={l.id} l={l} session={stored.session} />)}
+      </ul>
+    </section>
+  );
+}
+function LinkDocumentLine({ l, session }: { l: LinkLine; session: string }) {
+  const qc = useQueryClient();
+  const input = React.useRef<HTMLInputElement>(null), member = React.useRef<string | null>(null), handle = React.useRef<ResumableUploadHandle | null>(null);
+  const buttons = React.useRef(new Map<string, HTMLButtonElement>());
+  const [up, setUp] = React.useState<UploadState | null>(null);
+  React.useEffect(() => () => handle.current?.abort(), []);
+  const busy = up?.phase === "uploading" || up?.phase === "paused" || up?.phase === "resumed";
+  // WCAG 2.4.3: focus goes back to the button that started the upload when it ends (aria-disabled while busy, never disabled).
+  const back = () => requestAnimationFrame(() => buttons.current.get(member.current ?? "")?.focus());
+  const start = (f: File) => {
+    handle.current = resumableUpload(f, { door: "CLIENT_LINK", endpoint: LINK_UPLOADS, token: () => session, meta: { lineId: l.id, version: String(l.version), ...(member.current ? { member: member.current } : {}) }, onState: setUp });
+    handle.current.done.then(() => qc.invalidateQueries({ queryKey: ["link", "documents"] }), () => undefined).finally(back);   // the words say why
+  };
+  const choices = l.members.length ? l.members.map((m) => ({ key: m.key, words: `Upload ${m.name}…` })) : [{ key: "", words: l.files.length ? "Upload a new file…" : "Upload a file…" }];
+  return (
+    <li className="px-4 py-3 text-sm" data-link-line={l.id}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3"><p className="font-medium [overflow-wrap:anywhere]">{l.label}</p><Pill><span data-link-line-state>{l.state_words}</span></Pill></div>
+      {l.files.map((f) => <p key={f.id} className={f.removed ? "mt-1 text-[13px] font-medium text-text-danger [overflow-wrap:anywhere]" : "mt-1 text-[13px] text-text-muted [overflow-wrap:anywhere]"} data-link-file={f.removed ? "removed" : "kept"}>{f.file_name} · {f.words}</p>)}
+      {l.takes_file ? <>
+        <input ref={input} type="file" className="sr-only" tabIndex={-1} aria-hidden accept="application/pdf,image/jpeg,image/png" data-link-upload-input
+          onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) start(f); }} />
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {choices.map((c) => <Button key={c.key} size="sm" variant="secondary" className="h-auto min-h-11 max-w-full whitespace-normal py-1 text-left" aria-disabled={busy || undefined} data-link-upload={c.key || "file"}
+            ref={(e) => { if (e) buttons.current.set(c.key, e); else buttons.current.delete(c.key); }}
+            onClick={() => { if (busy) return; member.current = c.key || null; input.current?.click(); }}>{c.words}</Button>)}
+          {/* One message at a time: the status while it runs, the alert once refused. */}
+          <span role="status" className="text-xs text-text-muted" data-upload-words={up?.phase ?? ""}>{!up || up.phase === "failed" ? "" : up.phase === "done" ? "Uploaded ✓" : up.words}</span>
+        </div>
+        {up?.phase === "failed" ? <p role="alert" className="mt-1 text-xs text-text-danger" data-upload-refused>{up.words}</p> : null}
+      </> : null}
+    </li>
   );
 }
 

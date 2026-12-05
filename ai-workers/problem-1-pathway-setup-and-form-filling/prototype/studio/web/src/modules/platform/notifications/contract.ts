@@ -37,6 +37,7 @@ const WHAT: Record<string, string> = {
   "deposit-request-prepared": "A deposit request is waiting for you",   // FO-7s3n (R1.60 j_60 W3b); the request and its client are the row's label
   "import-finished": "Your import finished",   // PF-10b part 2 (AG-18-22); the import is the row's label, its page says how it ended
   "file-quarantined": "A file was removed as unsafe",   // PF-F3 part 4 (SA-8-36): the virus check quarantined a stored file; kept for the record, never served
+  "files-scanner-down": "New files are waiting: the virus check is not answering",   // PF-F3 part 5 (SA-8-36): the scanner has not answered for 10 minutes; the firm's files wait, none is served
 };
 /** What happened, from the kind; a kind this screen does not know yet reads "Something needs you" (never a blank row). */
 export const whatOf = (kind: string) => WHAT[kind] ?? "Something needs you";
