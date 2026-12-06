@@ -3,6 +3,9 @@
 // the team inbox (Sample; no account manager on main) and every Owner; back under, cleared. Hard 14 days after first over
 // (PgEntitlements). EntitledFiles, the FilesPort uploads get, refuses a new key with 409 while hard (nothing is deleted or
 // locked). A daily job (12:15 Toronto, outside 01:00-03:00 in every Canadian zone) measures every firm.
+// PF-117 part 2 (SA-2-26, SA-7-30): the team's email goes to the firm's active account manager when it has one (read in the
+// firm's own transaction through platform_firm_account_manager_inbox); else to the shared team inbox, and when the firm's
+// account manager is deactivated (not yet reassigned) that fallback is one line on the firm's trail.
 import { Injectable } from "@nestjs/common";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import type { AuditPort } from "../../../../ports/audit.ts";
@@ -60,14 +63,18 @@ export class StorageWatch {
       } else await tx.platformStorageOver.update({ where: { firmId: id }, data: { usedBytes: BigInt(usedBytes), limitMb, updatedAt: now } });
       if (alertedAt !== null || !this.d.mail) return { r: { over, usedBytes, limitMb, mark, alerted: false }, alert: null };
       const firm = await tx.platformFirm.findFirst({ where: { id }, select: { key: true } });
+      const [am] = await tx.$queryRaw<{ staffId: string; email: string | null; active: boolean }[]>`select staff_id::text as "staffId", email, active from platform_firm_account_manager_inbox(${id}::uuid)`;
       const owners = await tx.platformStaff.findMany({ where: firmScope(id, { status: "ACTIVE" as const, grants: { some: { firmId: id, role: "OWNER" as const, endedAt: null } } }), select: { id: true, email: true }, orderBy: { id: "asc" } });
-      return { r: { over, usedBytes, limitMb, mark, alerted: false }, alert: { firstOverAt, firmKey: firm?.key ?? id, owners, planName: plan.planName, facts } };
+      return { r: { over, usedBytes, limitMb, mark, alerted: false }, alert: { firstOverAt, firmKey: firm?.key ?? id, owners, planName: plan.planName, facts, manager: am ?? null } };
     }, { timeout: 30_000 });
     if (!out.alert) return out.r;
-    await this.alert(id, out.alert.firstOverAt, out.alert.firmKey, out.alert.owners, out.r.usedBytes, out.r.limitMb!, out.alert.planName);
+    const m = out.alert.manager, team = m?.active && m.email ? { to: m.email, key: `am:${m.staffId}`, alertsTo: "account-manager" as const } : { to: this.d.teamInbox ?? TEAM_INBOX_SAMPLE, key: "team", alertsTo: "team-inbox" as const };
+    await this.alert(id, out.alert.firstOverAt, out.alert.firmKey, out.alert.owners, out.r.usedBytes, out.r.limitMb!, out.alert.planName, team);
     const done = await this.d.db.$transaction(async (tx) => {
       const n = await tx.platformStorageOver.updateMany({ where: firmScope(id, { firstOverAt: out.alert!.firstOverAt, alertedAt: null }), data: { alertedAt: new Date(this.d.now()) } });
-      if (n.count) await audit.record(tx, { firmId: id, actor: "system:platform.entitlements", action: "storage.alerted", entity: "platform_storage_over", entityKey: id, summary: "The team inbox and the firm's Owners were told the firm is over its storage limit.", detail: out.alert!.facts, before: { alertedAt: null }, after: { alertedAt: new Date(this.d.now()).toISOString() } });
+      if (n.count) await audit.record(tx, { firmId: id, actor: "system:platform.entitlements", action: "storage.alerted", entity: "platform_storage_over", entityKey: id, summary: team.alertsTo === "account-manager" ? "The firm's account manager and its Owners were told the firm is over its storage limit." : "The team inbox and the firm's Owners were told the firm is over its storage limit.", detail: { ...out.alert!.facts, alertsTo: team.alertsTo }, before: { alertedAt: null }, after: { alertedAt: new Date(this.d.now()).toISOString() } });
+      // SA-7-30: an inactive account manager's alert went to the team inbox instead: that fallback is audited.
+      if (n.count && m && !m.active) await audit.record(tx, { firmId: id, actor: "system:platform.entitlements", action: "platform.firm.account_manager_alert_fallback", entity: "platform_firm", entityKey: id, summary: "The firm's account manager is inactive, so its storage alert went to the shared team inbox.", detail: { alert: "storage_over", alertsTo: "team-inbox", accountManager: m.staffId }, before: null, after: null });
       return n.count > 0;
     });
     return { ...out.r, alerted: done };
@@ -76,9 +83,9 @@ export class StorageWatch {
   /** The day-one emails (SA-3-40): the team inbox, and the "Storage over limit" email to each Owner (SA-05 Appendix B.4;
    *  Sample words). One key per episode and recipient. The team inbox (ours, no firm person): transactional, as PF-18b's
    *  support inbox; each Owner's: a service email naming them (PF-19r). */
-  private async alert(firmId: string, firstOverAt: Date, firmKey: string, owners: { id: string; email: string }[], usedBytes: number, limitMb: number, planName: string | null) {
+  private async alert(firmId: string, firstOverAt: Date, firmKey: string, owners: { id: string; email: string }[], usedBytes: number, limitMb: number, planName: string | null, team: { to: string; key: string }) {
     const mail = this.d.mail!, episode = firstOverAt.toISOString(), hardAt = `${new Date(firstOverAt.getTime() + STORAGE_HARD_AFTER_DAYS * DAY_MS).toISOString().slice(0, 16).replace("T", " ")} UTC`;
-    await mail.send({ firmId, to: this.d.teamInbox ?? TEAM_INBOX_SAMPLE, replyTo: SYSTEM_REPLY_TO, class: "TRANSACTIONAL", templateKey: "platform.storage_over_team", idempotencyKey: `storage-over:${episode}:team`,
+    await mail.send({ firmId, to: team.to, replyTo: SYSTEM_REPLY_TO, class: "TRANSACTIONAL", templateKey: "platform.storage_over_team", idempotencyKey: `storage-over:${episode}:${team.key}`,
       subject: `Firm over its storage limit: ${firmKey}`,
       text: `Firm ${firmKey} uses ${mbOf(usedBytes)} MB of storage; its plan (${planName ?? "none"}) allows ${limitMb} MB. From ${hardAt} its new uploads are refused until it is back under or on a larger plan (SA-3-40). Nothing is deleted.` });
     for (const o of owners) await mail.send({ firmId, to: o.email, replyTo: SYSTEM_REPLY_TO, class: "SERVICE", person: { kind: "STAFF", id: o.id }, templateKey: "platform.storage_over_limit", idempotencyKey: `storage-over:${episode}:owner:${o.id}`,
