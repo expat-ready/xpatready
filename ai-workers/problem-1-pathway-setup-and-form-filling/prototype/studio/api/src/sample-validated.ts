@@ -19,6 +19,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import type { Db } from "./core.ts";
+import { currentFirm, withFirm } from "./platform/firm-scope.ts";
 
 // core.ts's STUDIO and ROOT, worked out here so this file loads without core.ts's NestJS decorators: the acceptance
 // pack reads it through gate B's tsx, which runs without the API's tsconfig (#1156 shard 1: "Parameter decorators only
@@ -77,6 +78,12 @@ export const savedReadBacks = (file: string = VALIDATED_FILE): SavedFile | null 
 
 /** The case's IMM 5257 copies with their family facts hash, for the person who records the read-backs and for the loader. */
 export async function copiesWithHash(db: Db, caseId: string) {
+  // CS-W4: the case's people are behind the walls; the demo loader calls this with no firm set, so it reads as the
+  // case's own firm (a request already runs as it).
+  const firmId = currentFirm() ? null : (await db.case.findUnique({ where: { id: caseId }, select: { firmId: true } }))?.firmId;
+  return firmId ? withFirm(firmId, () => copiesInFirm(db, caseId)) : copiesInFirm(db, caseId);
+}
+async function copiesInFirm(db: Db, caseId: string) {
   const people = await db.caseParticipant.findMany({ where: { caseId }, select: { subjectId: true, subject: { select: { label: true } } } });
   const nameOf = (about: string) => about === "case" ? "case" : people.find((p) => p.subjectId === about)?.subject.label ?? about;
   // C6.17 (BR-7): copies of the case's current stage only (its combination's releases).
