@@ -124,7 +124,7 @@ function MyCalendar() {
         )}
       <Dialog open={confirm} onOpenChange={setConfirm} title={WORDS.confirmTitle(providerWord)} description={WORDS.confirmBody} returnFocus={() => disconnectBtn.current}
         footer={<><Button variant="outline" onClick={() => setConfirm(false)} data-calendar-keep>{WORDS.keep}</Button><Button busy={busy === "disconnect"} onClick={() => void disconnect()} data-calendar-confirm-disconnect>{WORDS.disconnect}</Button></>}>
-        <p className="text-sm">{WORDS.confirmBody}</p>
+        {null}
       </Dialog>
     </div>
   );

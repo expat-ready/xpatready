@@ -49,6 +49,13 @@ const wall = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, dat
 
 /** A form body (application/x-www-form-urlencoded), at most 4 KB. */
 async function formOf(req: Rq): Promise<URLSearchParams> {
+  // Express's own urlencoded parser may have read the stream already: its fields, as text only.
+  const parsed = (req as { body?: unknown }).body;
+  if (parsed && typeof parsed === "object" && !Buffer.isBuffer(parsed)) {
+    const out = new URLSearchParams();
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) if (typeof v === "string" && v.length <= 4096) out.set(k, v);
+    return out;
+  }
   let s = "";
   for await (const c of req) { s += typeof c === "string" ? c : c.toString("utf8"); if (s.length > 4096) return new URLSearchParams(); }
   return new URLSearchParams(s);
