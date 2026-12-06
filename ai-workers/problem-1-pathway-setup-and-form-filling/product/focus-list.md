@@ -110,3 +110,4 @@ Seeded 19 Nov from the two nearest-to-done lists: Lead B's lane order of 19 Nov 
 | R1.43 | FO-3s6 | Lead 42 | FO-3s6 build (concept approved by Lead 41 22:3x; cloud lane session_0193mKov2PsZXQTkacEH5Zei) |
 | R1.52 | PF-19ms | Lead 42 | PF-19ms screens (concept pushed; waits on the Lead's concept approval and its four questions) |
 | R1.36 | FO-12s, FO-12s-f1 | Lead 42 | FO-12s-f1 (clause 2, one PR; Lead 42 on #5481) |
+| R1.3 | QA-896, CS-W4 | Lead 42 | QA-896 and CS-W4 part 2 (desk 2 cloud lane) |
