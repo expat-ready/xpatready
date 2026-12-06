@@ -28,17 +28,27 @@ Done when: `tests/check_pf19mi_inbound.ts` passes a pass and a fail for each of 
 * Firm A's sync never files into firm B: **I8 pass** (an address on a prospect in both firms files to A's own) / **I8 fail** (B's prospect's address in A's mail → Unmatched with no suggestion, B holds no email; B's run on A's mailbox id → not connected; B's Admin lists none of A's and cannot link one).
 * The job and the registry: **I9 pass/fail** (one run per firm per slot, the next 5 minutes on; a second owner of a kind refused).
 
-Mutation: sync.ts the personal-mailbox skip removed -> I5 fail "an unknown sender in a personal mailbox is never stored" fails (to run before review)
-Mutation: mail-match.ts decide files the first of several candidates -> I3 pass "Unmatched with both suggested" fails (to run before review)
-Mutation: unmatched.ts seen() lets the resolve key see personal mailboxes -> I5 fail "an Admin ... does not see it" fails (to run before review)
+Mutation: sync.ts the personal-mailbox skip removed -> I5 fail "an unknown sender in a personal mailbox is never stored" fails (exit 1)
+Mutation: mail-match.ts decide files the first of several candidates -> I3 pass and I3 fail fail (exit 1)
+Mutation: unmatched.ts seen() lets the Unmatched key see every mailbox -> the I5 checks fail (the check stops, exit 1)
+Mutation: sync.ts the per-message PROVIDER_ERROR catch removed -> R1 I1 pass fails (exit 1)
+Mutation: sync.ts runJob's re-queue not in finally -> I9 fail and R1 I2 pass fail (exit 1)
+Mutation: unmatched.ts the staff-address test on learning removed -> B1 M2 pass fails (exit 1)
+Mutation: sync.ts learned candidates not passed through open() -> B1 M3 fail fails (exit 1)
+Mutation: sync.ts subject stored without dropping NUL -> B1 M1 pass fails (exit 1)
+Mutation (survived, said): matcher.ts firmScope dropped from the person and prospect reads -> every check still passes, because `Db` runs as `xr_app` under PF-12's walls, which still keep firm B's rows out; I8 runs through those walls, so it proves the wall, not the code filter.
 
 ## Checks
-* `tsx studio/tests/check_pf19mi_inbound.ts`: 28 passed, 0 failed (exit 0) on c1b3f6e80d.
-* `typecheck.mjs` (CI's own step, 12 GB heap): PASS, no new type errors (api 15 known, web 0).
-* `run-suites.sh --changed origin/main..HEAD`: 93 suites chosen, running (result added before review).
+* `tsx studio/tests/check_pf19mi_inbound.ts`: 41 passed, 0 failed (exit 0) at e3e57de220 (28 of 28 at c1b3f6e80d, 35 of 35 after review round 1).
+* `typecheck.mjs` (CI's own step, 12 GB heap): PASS at c1b3f6e80d (api 15 known, web 0); at e3e57de220 no error in any changed file (run in a second worktree whose `p2/` and `contracts/` lacked their packages: those 8 errors are that copy's, not this change's).
+* `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base.
+* `run-suites.sh --changed origin/main..HEAD`: chose 93 suites (most "reads every file in api/src" guards); stopped part-way when the code changed after review round 1, so not run here to the end: the PR's GitHub check runs them.
+* Not run: a walk at 1440 px and an isolated copy's pack (no route, no screen, not wired: Question 1).
 
 ## Review findings, each answered once
-Round 1 (Opus reviewer and Opus breaker on c1b3f6e80d): running.
+* **Reviewer round 1 on c1b3f6e80d: Changes, 3 Important, 3 Nit.** I1 (a per-message PROVIDER_ERROR, e.g. more than 500 recipients, stalled the mailbox for good): fixed in 071596dae1, the message is passed by and the mailbox says `message_unreadable`; fail test R1 I1. I2 (the job's next run was queued only after a clean run; one throwing mailbox stopped the others): fixed in 071596dae1, re-queue in `finally`, a per-mailbox catch; fail test R1 I2. I3 (an unreadable From stored as the mailbox's own address): fixed in 071596dae1, kept as "" (unknown sender); fail test R1 I3. Nit 1 (a body file left when the insert fails): fixed, deleted. Nit 2 (the two-runs-at-once case checked nothing): fixed, both results asserted. Nit 3 (a non-ASCII address learned → 500): fixed, linked but not learned; test R1 nit 3.
+* **Breaker round 1 on c1b3f6e80d: fail, 3 Major.** M1 (a NUL in a header failed the insert and stalled the mailbox): fixed in e3e57de220, NUL dropped, `mailAddress` refuses control characters; fail test B1 M1. M2 (a colleague's address, once learned, filed their personal mail into a client record): fixed in e3e57de220, staff addresses are never matched or learned; fail test B1 M2. M3 (a learned address kept filing to a closed record): fixed in e3e57de220, `MailMatcher.open()`; fail test B1 M3. Its Minors are in Questions 4 to 8.
+* Round 2 (reviewer on the diff since c1b3f6e80d, breaker on e3e57de220): running.
 
 ## Deviations (said, not silent)
 * Learned addresses are read by the sync itself (rule `learned-address`), not by the front office's matcher as the brief's row text puts it ("the front office registers … learned links"): `msg_address_link` is a messages table (P-584: nothing outside `api/src/platform/messages/` writes the `msg_` tables) and a learned link can name any module's record (a case later), so one reader for every kind keeps it in one place.
@@ -50,6 +60,12 @@ Round 1 (Opus reviewer and Opus breaker on c1b3f6e80d): running.
 1. **Question for the tech lead: wiring.** The touch list names no feature file, so `MailboxSync` and `UnmatchedInbox` are not yet bound in the app: no feature registers `MailboxSync.start(jobs, sync)`, the front office matcher, or a first `queue(jobs, firmId)` per firm (the job is per firm; a firm's first run needs either a call at connect in `connections.ts` or one sweep over firms, which is a bypass use in `firm-scope.ts`). Recommendation: part 2 (or PF-19ms, which adds the Unmatched routes) adds `api/src/features/platform-mailbox-sync.ts` and one `queue` call at the end of `connectIn`, so no bypass use is needed.
 2. **Question for the tech lead: left-out work (P-582).** Not in this part, by the brief's Done when: the PF-18n notification to the record's owner (AG-10-11, needs a new `NOTIFICATION_KIND` in `ports/notifications.ts`, outside the touch list) and the timeline entry (the row says "each module's timeline reads it": a read in each record screen, PF-19ms). Attachments: `MailboxMessage` carries none yet (PF-19mc's port), so nothing to store. Recommendation: the notification goes with the wiring row of Question 1; the timeline read with PF-19ms.
 3. The case side's matcher (subject reference, linked case people) is not built: "replies filed" needs only the thread rule (brief (a), open item 4).
+4. Breaker minor: a guessed In-Reply-To files an outsider's email onto the record (AG-10-10 rule 1 "even from a new address" says so; Message-IDs are seen by every recipient). Recommendation: a follow-up row that requires the sender to be on the parent email's From/To/Cc for the thread rule, or keeps rule 1 as written and only marks such filings; a product question.
+5. Breaker minor: when the provider thread and In-Reply-To point at two different records, the newest filed email wins; recommendation: Unmatched with both ("duplicate beats a miss"), in part 2.
+6. Breaker minor: at most 20 suggestions (msg_unmatched's own check, PF-19m) against AG-10-10 "nothing is hidden"; recommendation: keep 20 and show "and N more" in PF-19ms.
+7. Reviewer and breaker: one email in a firm and a personal mailbox makes two rows, both filed (AG-10-62 rule 5's message-ID dedupe is for Group addresses); recommendation: part of the Group-addresses row.
+8. Breaker minor: MailboxMessage (PF-19mc's port) carries no References header, so only In-Reply-To and the provider thread tie a reply; recommendation: add `references` to the port in part 2 (it sends with them anyway).
+9. Reviewer: should a learned address stop when its record closes? Built: yes (break M3, AG-10-10 edge case "an address linked to a closed case only → Unmatched").
 
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (only rows PF-19mi, PF-19mc, PF-19ms, PF-19m), open PRs (39 open at 15:20 IST: none on mailbox, mail-match, PF-19mi or R1.52), origin/main's code at de676f742 (no `ports/mail-match.ts`, no `api/src/platform/messages/mailbox/sync/`, no `api/src/front-office/mail-match/`; `msgUnmatched`/`msgAddressLink` written nowhere but the PF-19mc disconnect purge) and qa/BUGS.md (none); none. Checked again before push (15:45 IST): open PRs and origin/main as above; none.
 Docs read: none (no new library API: Prisma `findMany`/`createMany({ skipDuplicates })`/`$transaction` and zod as across `api/src`; MailboxPort, FilesPort, JobPort as their ports say).
