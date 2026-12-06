@@ -16,6 +16,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import Stripe from "stripe";
+import { z } from "zod";
 import { PaymentAccounts, BREAK_WORDS, CHECK_GONE_WORDS, isBroken, stateFrom } from "../api/src/client-money/card/account.ts";
 import { RailSignatureError, fakeCardRail, type CardRail } from "../api/src/client-money/card/rail.ts";
 import { StripeCardRail } from "../api/src/client-money/card/stripe-rail.ts";
@@ -69,10 +70,12 @@ ok("FO-7c rail pass: the fake signs as Stripe's library checks (its header passe
   ok("FO-7c QA-885 pass: the Stripe adapter creates the Checkout session with the card as its only payment method (allowed_payment_method_types = [card], no other method field)",
     sent.length === 1 && JSON.stringify(methods) === JSON.stringify(["allowed_payment_method_types[0]=card"]), { methods, b: b.slice(0, 300) });
   const others = [{ allowed_payment_method_types: ["card", "link"] }, { payment_method_types: ["us_bank_account"] }, { paymentMethodTypes: ["acss_debit"] }, { payment_method_configuration: "pmc_1Sample" }];
-  const refused = async (r: CardRail, extra: Record<string, unknown>) => { try { await r.createHostedPayment({ ...ask, idempotencyKey: `qa885-${Object.keys(extra)[0]}`, ...extra } as typeof ask); return false; } catch { return true; } };
+  const refused = async (r: CardRail, extra: Record<string, unknown>) => { try { await r.createHostedPayment({ ...ask, idempotencyKey: `qa885-${Object.keys(extra)[0]}`, ...extra } as typeof ask); return false; } catch (e) { return e instanceof z.ZodError; } };
   const before = sent.length, verdicts: boolean[] = [];
   for (const [, rail] of [["the fake rail", fakeCardRail({ webhookSecret: hookSecret })] as const, ["the Stripe adapter", real] as const]) for (const o of others) verdicts.push(await refused(rail, o));
-  ok("FO-7c QA-885 fail: a caller passing any other method (Link beside the card, a bank debit, a method configuration) is refused by both rails and nothing reaches Stripe",
+  // Review N1: this line guards the rails' strict input (HostedPaymentInput is a z.strictObject, already so on main); the pass
+  // line above is the one that fails without QA-885's fix.
+  ok("FO-7c QA-885 fail (guard): a caller passing any other method (Link beside the card, a bank debit, a method configuration) is refused by both rails' strict input (a ZodError) and nothing reaches Stripe",
     verdicts.every(Boolean) && sent.length === before, { verdicts, sent: sent.length - before }); }
 ok("FO-7c fixtures: each file says it is not recorded from Stripe and names the type file and date it was built from", readdirSync(FIX).length === 4 && readdirSync(FIX).every((f) => /NOT recorded from Stripe.*Events\.d\.ts.*22 Nov 2026/.test((JSON.parse(readFileSync(join(FIX, f), "utf8")) as { source: string }).source)));
 
