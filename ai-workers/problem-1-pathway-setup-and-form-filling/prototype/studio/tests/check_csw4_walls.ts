@@ -92,11 +92,13 @@ function theList() {
   // Not on ALLOW's account: the trail, the bus, a firm_key-only table, and the two link tables person-link.ts still reads
   // with no firm set (their entries say so). NEXT: tables no ALLOW file reads any more, to wall in a later CS-W4 part
   // (person_link since #5284, row CS-W4-pl; review_finding and case_team_member since CS-W3 part 4 clients and access,
-  // asked on #5286; and the 16 below since CS-W3 part 4 export and Studio, merged into #5286 on 6 Dec). A table that
-  // newly loses its last ALLOW reader still fails here.
+  // asked on #5286; and the 16 below since CS-W3 part 4 export and Studio, merged into #5286 on 6 Dec; and the four
+  // CS-W2 part evidence tables, firm tables since that part, which no ALLOW file reads: Lead 40 on #5429, CS-W4's sweep
+  // forces their walls). A table that newly loses its last ALLOW reader still fails here.
   const NEXT = ["person_link", "review_finding", "case_team_member", "case_decision", "case_stage", "case_note", "filing", "filing_applicant",
     "assessment", "filing_change", "filing_person_record", "filing_record_correction", "case_participant", "case_task", "party_relationship",
-    "case_document", "client_canonical_answer", "client_fact_record", "client_group_answer"];
+    "case_document", "client_canonical_answer", "client_fact_record", "client_group_answer",
+    "checklist_line", "document_review", "read_value", "answer_check"];
   const stillAllowed = ELSEWHERE.filter((t) => !["audit_event", "module_event", "case_client_counter", "person_link_session", "demo_message", ...NEXT].includes(t)).filter((t) => readers(t).length === 0);
   ok("CS-W4 list pass: each case table left on the allow file is still read or written by an ALLOW file (when the last one moves, it is walled next)", stillAllowed.length === 0, stillAllowed);
   const planted = [["api/src/zz-planted.ts", "export const x = (db: any) => db.signStep.findMany({});"] as const, ...allowText];
