@@ -33,6 +33,9 @@ Mutation: leads-page.tsx Message many dialog not remounted per open (review I2) 
 Mutation: message-many-dialog.tsx request id kept after a new preview (break M2) -> check_fo12s BR-6 fail "a lost answer ... a second send with a new request id" fails (exit 1, 49/50)
 Mutation: message-many-dialog.tsx Preview not locked after an unconfirmed Send (break r2 M1) -> check_fo12s BR-6 fail "after a lost answer the words and Preview are locked" fails (exit 1, 52/53)
 Mutation: leads-page.tsx a failed leads list not blocking Message many (break r2 m2) -> check_fo12s BR-5 fail "with the leads list failed, Message many is off" fails (exit 1, 52/53)
+Mutation: message-many-dialog.tsx closing allowed while a Send is in flight (break r3 M1) -> check_fo12s BR-6 fail "a Send in flight keeps the dialog open through Escape and Cancel" fails (exit 1, 55/56)
+Mutation: message-many-dialog.tsx the kept request id not reused on reopen (review r3 R3-1) -> check_fo12s BR-6 pass "reopened with the same words, Send repeats the unconfirmed click's request id" fails (exit 1, 54/56)
+Mutation: message-many-dialog.tsx a 5xx counted as a confirmed answer (review r3 N1) -> check_fo12s BR-6 fail "a 503 with a body and then a 429 keep the words and Preview locked" fails (exit 1, 55/56)
 Mutation survived (equivalent, recorded): assignment-page.tsx local "Tick at least one person." check removed -> BR-9 fail still passes, because the server refuses round robin with nobody ticked in the same words and saves nothing; the local check only saves a round trip.
 
 ## Checks and results
