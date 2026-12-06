@@ -2,7 +2,7 @@ qa: capability R1.106 — Partial, all parts merged, both clauses not on screens
 
 **qa capability R1.106 re-walk for Works (Lead 41), cloud qa lane, Opus 5.5 medium (P-930). Live AI off, US$0.** Records and qa's own checks only. No app code.
 
-Duplicate check: fresh fetch at 21:57 IST, origin/main b8eb29a41. Main moved to 8983bc27e (#5466, records only) and was merged in at 22:05 IST. No open PR is an R1.106 re-walk: the 9 open qa or records PRs were read (#5466, #5429, #5420, #5219, #5217, #5176, #5044, #5038, #4987). QA-899 to QA-902 were free: the highest on main is QA-893, the highest in open PRs QA-898.
+Duplicate check: fresh fetch at 21:57 IST, origin/main b8eb29a41. Main moved to 8983bc27e (#5466, records only), merged in at 22:05 IST, and again at the push (main's newest five, records and R1.36 qa). No open PR is an R1.106 re-walk: the 9 open qa or records PRs were read (#5466, #5429, #5420, #5219, #5217, #5176, #5044, #5038, #4987). QA-899 to QA-902 were free: the highest on main is QA-893, the highest in open PRs QA-898.
 
 ## Verdict
 **Partial.** All four parts are on main (#4993 AS-1x, #5296 AS-1c parts 2-4, #5263 FO-15s, #5303 CS-106c), so the row is scored. Both clauses are **not**, on screens. Underneath, both hold.
@@ -24,10 +24,13 @@ Duplicate check: fresh fetch at 21:57 IST, origin/main b8eb29a41. Main moved to 
 * `product/qa/reports/2026-12-06-capability-R1.106.md`: the report.
 * `prototype/studio/tests/qa/r1106_screens_walk.ts` (new; fails today) and `r1106_fo15b_probe.ts` (FSW name, run steps, one lint fix). Both are added to the `tests/qa/README.md` index.
 
-## Questions for the tech lead
-1. Who spot-checks `fsw.age` "36 | 11" and `crs.age` "18 years of age | 90" against canada.ca, since it is unreachable from this cloud session?
-2. Should qa rewrite j_106 W5 (now a source grep) to walk a case's assessment?
-3. For Works: run walks on main's head with `journeys="j_106"`, or rule that cf2845d62's run counts.
+## Lead 41's rulings (relayed by the Founder desk)
+* (a) The Lead does the canada.ca spot-check. The report lists the page, section, stored quote and date for FSW age 36 = 11 and CRS age 18 = 90 (with a spouse) / 99 (without).
+* (b) j_106 W5 is kept as it is: CS-106c's row still requires both things it asserts (scores stored, "From the lead" shown).
+* (c) Works needs a GitHub walks.yml run on main's head; the local passes are evidence only. The row stays Partial in any case, on QA-899 to QA-902.
+
+## Push
+The push was refused with 403 from 22:0x to 22:4x IST, while cloud sessions had no working GitHub access. It was pushed after the canary push proved access (22:5x IST). Main was merged in then (one conflict in `tests/qa/README.md`'s index, both sides kept).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
