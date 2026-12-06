@@ -1,0 +1,90 @@
+// platform-templates-catalogue.prisma — ExpatReady's own templates: the catalogue, drafts and version notes (PF-120). Owner: Lead B (platform, contracts §9).
+// PF-120 part 1 (R1.120; SA-5-48, -49, -50, -4, -21, -22, -24, -25, -61): ExpatReady's own templates, our console's side.
+// The catalogue says what each ExpatReady template is; drafts hold wording not yet published (never a firm's to see or a
+// send's to use); a published version stays PF-19a's write-once msg_template_version (no firm), and its note (author,
+// publisher, change note, rollback) is held beside it here, never by editing it. No firm_id anywhere: global only.
+// Migration 20261205213010_shared__pf120_templates (rules, walls, the six system/template keys).
+
+/// What an ExpatReady template is (SA-5-48): an automatic message, a library starter, or an ExpatReady-owned email
+/// (Appendix B: firms read it, never edit, reset or switch it off, SA-5-50).
+enum PlatTemplateKind {
+  AUTOMATIC
+  LIBRARY
+  EXPATREADY_EMAIL
+}
+
+/// SA-5-49: ready-made templates are Must or Good to have only.
+enum PlatTemplatePriority {
+  MUST
+  GOOD
+}
+
+/// One catalogue entry per ExpatReady template key (SA-5-48). Write-once (trigger): Retire comes with SA-5-95.
+/// fields: each fill-in field the template may use and the channels it is allowed in ({ "firm_name": ["EMAIL"] }).
+/// must_keep: the fields every version of an ExpatReady email keeps (SA-5-25); empty for the other kinds (check).
+/// firing_class: set exactly for automatic messages (check). feature_only: the feature a firm needs to be offered it
+/// (SA-5-49); priority_feature: the feature the priority depends on, if any.
+model PlatTemplateCatalogue {
+  key             String               @id
+  name            String
+  kind            PlatTemplateKind
+  owningModule    String               @map("owning_module")
+  recipient       String
+  priority        PlatTemplatePriority
+  priorityFeature String?              @map("priority_feature")
+  release         String
+  channels        MsgChannel[]
+  defaultPurpose  MsgClass             @map("default_purpose")
+  firingClass     Int?                 @map("firing_class")
+  featureOnly     String?              @map("feature_only")
+  fields          Json
+  mustKeep        String[]             @default([]) @map("must_keep")
+  createdBy       String               @map("created_by")
+  createdByName   String               @map("created_by_name")
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz
+
+  drafts PlatTemplateDraft[]
+  notes  PlatTemplateVersionNote[]
+
+  @@map("plat_template_catalogue")
+}
+
+/// The one draft of a template in a channel and language (SA-5-21: editing makes a draft). Closed to every firm's session
+/// (SA-5-4); a publish turns it into a version and removes it. base_version: the published version it was drafted on.
+model PlatTemplateDraft {
+  id          String     @id @default(uuid()) @db.Uuid
+  key         String
+  channel     MsgChannel
+  language    String
+  subject     String?
+  body        String
+  baseVersion Int        @map("base_version")
+  author      String
+  authorName  String     @map("author_name")
+  updatedAt   DateTime   @default(now()) @map("updated_at") @db.Timestamptz
+
+  entry PlatTemplateCatalogue @relation(fields: [key], references: [key], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([key, channel, language])
+  @@map("plat_template_draft")
+}
+
+/// What a published platform version keeps beside it (SA-5-24): author, publisher, time, change note, and for a rollback
+/// the version it brings back. Insert-only (trigger). For an ExpatReady email the publisher holds the Platform Owner role
+/// at the time (trigger, SA-5-24/-25).
+model PlatTemplateVersionNote {
+  versionId     String   @id @map("version_id") @db.Uuid
+  key           String
+  author        String
+  authorName    String   @map("author_name")
+  publisher     String
+  publisherName String   @map("publisher_name")
+  note          String
+  rollbackOf    Int?     @map("rollback_of")
+  at            DateTime @default(now()) @db.Timestamptz
+
+  version MsgTemplateVersion    @relation(fields: [versionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  entry   PlatTemplateCatalogue @relation(fields: [key], references: [key], onDelete: Restrict, onUpdate: Restrict)
+
+  @@map("plat_template_version_note")
+}
