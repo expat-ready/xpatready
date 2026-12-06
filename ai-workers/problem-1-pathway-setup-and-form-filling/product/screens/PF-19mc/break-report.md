@@ -148,3 +148,38 @@ Commit 2a1f4655764908f672899343ea4a83b75bc8cf27. While I worked, the shared work
 - **Main and FAILED mailboxes:** a FAILED firm mailbox can become main (`N7a`). The code means "live" as "not DISCONNECTED" everywhere, as in the one-live-address index. I note this and do not count it as a finding.
 
 Verdict: Approve 2a1f4655764908f672899343ea4a83b75bc8cf27
+
+## Round 3
+
+Commit 8f34415adf5b60025f3acde9c956e65f938cd93c, diff from 2a1f465 (`*.ts` only). I ran an exact copy (`git archive` into the scratchpad); the check passes there: 76 passed, 0 failed. New probes: `p7.ts` (the real routes, a cookie jar per browser that keeps each cookie by name, scratch database `xr_studio_brk19mc_<pid>`, dropped afterwards) and `p6.mjs` (the grep's pattern on its own). No outside calls, US$0.
+
+### Round-2 findings
+- **n5 (two consents from one browser): fixed.** Start FIRM, then PERSONAL, and finish both in order: both connected, and the browser is left with no cookies. Five tabs, cancel the 2nd, then finish the 5th, 3rd and 4th: cancelled, then connected three times. Only the unused 1st tab's cookie is left. Each callback clears only its own cookie (`routes.ts:66`).
+- **n1 (one account pushes everyone out): fixed as filed.** A TRIAL firm's Owner sent 10,000 starts (25.4 s, against 24.6 s in round 2, so the per-person scan costs nothing measurable). The victim Owner's pending FIRM consent then connects. One residual remains, and I do not count it as a new finding: 501 accounts in one firm, 20 starts each, still push the victim's consent out (`link-not-valid`), because the 10,000 total still drops the oldest entry platform-wide (`connections.ts:61`). A fresh start then connects. This needs about 500 staff accounts and hurts only availability.
+- **n2 (two disconnects at once): the 500 is gone.** Main m@ and b@ both answer 201. But the firm then has no main while c@ is live (`CONNECTED:firm:false`), because `next` (b@) is still chosen without a lock and the guarded update now changes 0 rows (`connections.ts:268-269`). It is now the same "live firm mailbox, no main" result as n3. **Minor, still open.**
+- **n3, n4:** outside this diff. n3 unchanged: a connect still in flight while main is disconnected leaves the firm with no main.
+
+### New findings
+**n6 Minor: the wider Amendment-A grep misses common hand-rolled states and PKCE.** (Amendment A: no second PKCE or OAuth-state code outside `api/src/platform/oauth/`.)
+- Did: ran the C10 pattern (`tests/check_pf19mc_connect.ts:222`) on 10 small second implementations.
+- Missed: `const state = randomUUID()`; `searchParams.set("state", crypto.randomUUID())`; a nonce from `randomBytes` on one line and `set("state", nonce)` on the next; an HMAC seal over two lines; `getRandomValues`; `createHash("sha256").update(v)` with the verifier named `v`; `makeOauthState = () => …` and `pkce = () => …` (arrow functions, not `function`); a used-nonce `Set` class that does not say `implements UsedNonces`.
+- Caught: only the planted shapes, plus a false positive (`useState(randomBytes(4))` next to `state`).
+- The pattern works line by line on words, so it guards against copying the exact helper, not against a second implementation. The suite stays green either way.
+
+### What held (round 3)
+- **Login CSRF (M1) still closed:**
+  - the Agent's link in a browser with no cookie, or in one holding two cookies from that browser's own starts: `other-browser`, no row;
+  - the two cookies' values swapped between their names: both `other-browser`;
+  - the right value under the old name `xr_mailbox_browser`, under the name plus one character, or under the name in another letter case: `other-browser`;
+  - the same name twice: `other-browser`, and the state is used up.
+- **Hostile states:**
+  - no state, or two `state` parameters: no Set-Cookie, `link-not-valid`;
+  - a state with `;`, `Domain=` and CR/LF: the cookie name is a hash, so the Set-Cookie line stays clean (`xr_mailbox_browser_gXFmuBr9V05e=; Path=/api/public/mailbox/callback; Max-Age=0; HttpOnly; SameSite=Lax`);
+  - a 6,000-character state: 303, `link-not-valid`.
+- **Per-person cap:** the Agent's 25 starts drop only the Agent's oldest (C10 in the suite). Another person's pending consent survives.
+- **C7 race test:**
+  - the holder now waits for a lock waiter, not a timer;
+  - mutated the disconnect to REPEATABLE READ: C7 fails (`purged: 1`), 75 passed, 1 failed, in 12 s, so the 15 s cap is never reached;
+  - the source was restored, and the diff against the commit is empty.
+
+Verdict: Approve 8f34415adf5b60025f3acde9c956e65f938cd93c

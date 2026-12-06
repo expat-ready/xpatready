@@ -80,6 +80,8 @@ Stop rule: stop after 3 tries on any one step, then a "Question for the tech lea
 - Breaker m5 and m6: as round 1 (the size cap in #4985's helper; nothing to audit before a firm can be trusted).
 - The reviewer's round-2 note for the screens' row: the future screen calls `POST mailboxes/connect` same-origin, so the browser keeps the cookie.
 
+**Break round 3** (diff only, on 8f34415ad): Approve. n1 and n5 fixed; n2's 500 is gone, and what is left is the same rare no-main case as n3 (above). New, Minor, not changed: n6, the Amendment-A grep is a tripwire for plain copies (PKCE names, an S256 challenge, a used-nonce store, an HMAC or random state on one line); a determined rewrite across lines or with other names gets past it. Recommendation: a lint rule for the oauth helper's imports, in a follow-up row, if the tech lead wants a hard guarantee.
+
 **Questions for the tech lead** (each with my recommendation):
 1. **Question for the tech lead: merge order.** This PR waits on #4985 (the OAuth helper). Recommendation: merge #4985 first; this branch then merges main, and its diff shrinks to its own 10 files. Amendment A asks the row that lands second to add the grep test "no second PKCE or state implementation". It is in this PR now (C10, round 1's review asked for it).
 2. **Question for the tech lead: the Microsoft Graph adapter.** The brief asks for it. The evidence against building it in this row:
