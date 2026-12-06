@@ -24,7 +24,7 @@ export function MessageManyDialog({ open, onOpenChange, filter, listWords, retur
   // Break r3 m2: once a Send's answer is lost, the doubt stays for this opening of the dialog, whatever a later answer
   // says (a gateway's 4xx is not the server's), until a send is confirmed.
   const [doubt, setDoubt] = React.useState(false), sendingRef = React.useRef<HTMLParagraphElement>(null);
-  const previewRef = React.useRef<HTMLButtonElement>(null), closeRef = React.useRef<HTMLButtonElement>(null);
+  const previewRef = React.useRef<HTMLButtonElement>(null), closeRef = React.useRef<HTMLButtonElement>(null), [refused, setRefused] = React.useState(0);
   const confirmed = (e: unknown) => e instanceof StaffApiError && e.status < 500;
   const requestId = React.useRef<string>(crypto.randomUUID()), bodyRef = React.useRef<HTMLTextAreaElement>(null), subjectRef = React.useRef<HTMLInputElement>(null);
   const input = () => ({ listKind: LIST_KIND, filter, channel: "EMAIL" as const, templateKey: OWN_WORDS_KEY, subject, body });
@@ -47,7 +47,8 @@ export function MessageManyDialog({ open, onOpenChange, filter, listWords, retur
       else if (e instanceof StaffApiError && e.problem.code === "PREVIEW_AGAIN") {
         setAgain(true);
         // BR-3: the next step is Preview; in doubt Preview is locked, so Close and check (challenge m1).
-        if (!doubt) { requestId.current = crypto.randomUUID(); setTimeout(() => previewRef.current?.focus(), 0); } else setTimeout(() => closeRef.current?.focus(), 0);
+        if (!doubt) requestId.current = crypto.randomUUID();
+        setRefused((n) => n + 1);
       }
     },
   });
@@ -55,6 +56,8 @@ export function MessageManyDialog({ open, onOpenChange, filter, listWords, retur
   const stale = !!preview && (preview.words !== wordsKey || again);
   // BR-3: the server refused with the words as previewed, so the list changed (words changed locally keep today's line).
   const listChanged = again && !!preview && preview.words === wordsKey;
+  // Once the refusal has rendered (Preview enabled again, or still locked in doubt), focus goes to the next step.
+  React.useEffect(() => { if (refused && !send.isPending) { (doubt ? closeRef : previewRef).current?.focus(); setRefused(0); } }, [refused, send.isPending, doubt]);
   // Break r2 M1: a Send not yet answered, or whose answer was lost, may have started. Until it is confirmed the words and
   // Preview are locked: the only ways on are Send again (the same request id, so never a second send) or Close, which
   // opens Sales › Message many to show whether it went. A new preview would forget that click and could send twice.
@@ -64,7 +67,7 @@ export function MessageManyDialog({ open, onOpenChange, filter, listWords, retur
   const reset = (o: boolean) => {
     if (!o && send.isPending) { sendingRef.current?.focus(); return; }
     if (!o && unsure) { onOpenChange(false); go(MM_PAGE, { state: { unconfirmed: true } }); return; }
-    if (o) { setSubject(""); setBody(""); setPreview(null); setAgain(false); ask.reset(); send.reset(); requestId.current = crypto.randomUUID(); } onOpenChange(o); };
+    if (o) { setSubject(""); setBody(""); setPreview(null); setAgain(false); setRefused(0); ask.reset(); send.reset(); requestId.current = crypto.randomUUID(); } onOpenChange(o); };
   const insert = (field: string) => {
     const el = bodyRef.current, at = el ? el.selectionStart ?? body.length : body.length, end = el ? el.selectionEnd ?? at : at;
     setBody(body.slice(0, at) + field + body.slice(end));
@@ -103,9 +106,10 @@ export function MessageManyDialog({ open, onOpenChange, filter, listWords, retur
         {send.isPending ? <p ref={sendingRef} tabIndex={-1} role="status" className="text-sm font-medium outline-none" data-mm-sending>Sending. This closes by itself once your firm's server confirms it.</p> : null}
         {send.isError && (!stale || doubt) ? <Notice tone="danger" title={confirmed(send.error) && !doubt ? (send.error as StaffApiError).message : "We could not confirm the send. It may have started: press Send again (it never sends twice), or Close and check to see Sales › Message many. The words and the preview stay as they are until then."} /> : null}
         {stale && !doubt ? <p role="status" className="rounded-lg border border-warn/40 bg-warn/10 px-3 py-2 text-sm" data-mm-again data-mm-list-changed={listChanged || undefined}>{listChanged ? "The list changed since your preview. Preview again to see who gets it now." : "The message or the list changed since the preview. Preview again before you send."}</p> : null}
+        {/* FO-12s-f1: an out-of-date preview is said in words, not faded (faded muted text fails WCAG contrast, axe). */}
         {preview ? (
-          <section aria-labelledby="mm-preview-h" className={stale ? "opacity-60" : undefined} data-mm-preview-box>
-            <h3 id="mm-preview-h" className="text-sm font-semibold">Preview</h3>
+          <section aria-labelledby="mm-preview-h" className={stale ? "border-l-2 border-warn pl-3" : undefined} data-mm-preview-box data-mm-stale={stale || undefined}>
+            <h3 id="mm-preview-h" className="text-sm font-semibold">{stale ? "Preview, out of date" : "Preview"}</h3>
             <p role="status" className="mt-1 text-sm font-medium" data-mm-line>{preview.data.line}</p>
             <p className="mt-1 text-xs text-text-muted" data-mm-reread>Send goes only to the people named here as getting it. If anyone joins or leaves the list first, you will be asked to preview again. Anyone who stops being reachable before sending (consent, quiet, frequency limit) is skipped and counted on the results page.</p>
             {preview.data.total && preview.data.willSend === 0 ? <p className="mt-1 text-sm text-text-muted" data-mm-nobody>Nobody from this list will get it: every person is skipped. See why below.</p> : null}
