@@ -16,3 +16,10 @@ No app code changed, so no app suite reruns. tests/qa/check_r122_hold_banner.ts 
 P-270: this merge is allowed because of the conflict (Lead 37). The cloud lane did not label, mark ready or merge (P-911).
 
 Comment 3 (Question for the tech lead): P-916 moves R1.22's "then closes" to R1.22-later. Does R1.105 clause 3's "closed at 90 days" follow it?
+
+---
+Round 2 (Lead 38, 6 Dec ~13:1x IST: the PR conflicted again; P-270). Comment 4 (the review line; diff-only re-review of merge c00678fbed, a fresh reviewer):
+
+Fresh reviewer: Approve c00678fbed
+
+(0 Important, 0 Nit. Merge of origin/main ce37915ba..+3. One conflict, in qa/BUGS.md: main's QA-887 (R1.117) kept and QA-886 placed after it. Nothing from main lost: against main, only QA-886, the R1.22 and R1.105 rows, their clauses and the PR's own files differ. QA-886 still unused on main. `clauses.py check` 0 problems (303 clauses). No conflict markers. No PF-11 part merged, so no re-walk.)
