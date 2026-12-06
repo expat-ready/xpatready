@@ -68,3 +68,11 @@ Lines to post, in order (they replace round 6's Approve of 487e0eb16a):
 Lead allows round 3: round 7 merges main (CS-106c) and fixes CS-106c's scores comparison, which AS-1x makes non-empty; diff-only review, 0 Important.
 
 Reviewer: Approve fbc64c20b241f57ad09a4d22b5b7ee6600ab4e1a
+
+## 6 Dec, runtime lane (Lead 38, P-933): merge of main with QA-887, round 8
+
+What changed: f5a4509931 merges origin/main (ad77fe8202, holding #5389 QA-887), no conflicts; it changes none of the PR's 16 files (staff.ts, check_pf117_deactivate_handover.ts, BUGS.md and QA-887's review files only). On f5a4509931: migration-slots check and --batch PASS (20261206062600 after main's newest 20261205230000); check_as1x_grid_language 22/22 and check_cs106c_case_scores 46/46 on isolated copies (started and stopped in the run); check_b164 68/68, check_as1s_scores 34/34, check_as1c_express_entry_cited 14/14, check_b148_words 13/13, typecheck.mjs PASS. Merge-only diff-only review round 8 (fresh screen-reviewer): Approve, 0 findings (screens/AS-1x/review.md).
+
+Lines to post, in order:
+
+Reviewer: Approve f5a4509931ead1bf3ad191d218f5142d5e60f913 (records only after it: review.md round 8, this file, claude-runtime-as1x.handover.md)
