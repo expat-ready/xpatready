@@ -76,3 +76,28 @@ full review stands. Graph: not re-run, since no page, route or capability claim 
 A real screen reader; an intended user's unaided walk (D17/D20 stay with the founder); timings under JOURNEY_STRICT.
 
 Verdict: Approve d25795711074596be53fdfe103d67c9869ca53b9
+
+## Round 2 (diff only, P-277)
+
+Diff `d25795711074596be53fdfe103d67c9869ca53b9..34c38351e26591f798740e00301ddded3c079b6b` under `prototype/` (3 files, +9/−8).
+No Important was open after round 1. Not risky under REVIEW.md §5. **Fix type: root cause** (same as round 1).
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+* **`web/src/lib/api.ts` reverted (b54911671).** `git diff origin/main..34c38351e -- web/src/lib/api.ts` is empty, so this
+  branch no longer touches the file that open #5518 also edits. At runtime `api()` still passes the whole problem body
+  as `problem` (`api.ts:46`), so `type` still reaches the client. Only the declared type is narrower.
+* **`document-preview.tsx:28-32`: Nit 1 taken.** `stillChecking` now matches only on
+  `(e.problem as { type?: string }).type === STILL_CHECKING_TYPE`. The title fallback that read display words is gone.
+  The local cast only widens a type, which is safe. The new comment is accurate: `main.ts:185,206` keeps `extra.type`
+  for a body with `detail`, and the M1 409 goes through line 208 with type `.../409` and title "Conflict", so it does
+  not match. `ApiError` is still imported and used (lines 16, 49). `npx tsc --noEmit -p web/tsconfig.json` passes on a
+  clean checkout of 34c38351e (rc 0).
+* **`tests/check_csd5_preview_browser.ts:5-8`: Nit 2 taken.** The header now says the gate answers 409/410 on this route.
+  It says the gate's own two answers are injected only to make the mid-scan race certain, and that j_66 W1 walks the
+  real one. This matches the comment at line 172 and the injected body.
+* Round 1's Pre-existing findings 3 and 4 are unchanged and out of this diff. Their questions still stand.
+* Journeys were not re-run on this round, as asked. The builder runs j_66 on this head. The round 1 journey score
+  (9/10, pass) stands: the behaviour is unchanged on this route, because every gate answer here carries `type`.
+
+Verdict: Approve 34c38351e26591f798740e00301ddded3c079b6b
