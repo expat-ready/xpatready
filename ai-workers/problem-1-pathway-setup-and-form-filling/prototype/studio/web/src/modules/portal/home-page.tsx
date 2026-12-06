@@ -6,12 +6,12 @@
 // moves it to the browser's zone; "last update" is the person's newest delivered update (FO-14 as merged; Lead 36 on #5333 Q2).
 // Not built (concept §6b): links to other modules' pages, per-case "last update", French.
 import * as React from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useParams } from "react-router-dom";
 import { z } from "zod";
 import { Button } from "@/components/ui/controls";
 import { Loading } from "@/modules/front-office/sales/loading";
-import { type Problem } from "./contract";
+import { KEEPS_SESSION, type Problem } from "./contract";
 import { COPY } from "./copy";
 import { PageHeading } from "./frame";
 import { portalApi } from "./session";
@@ -41,13 +41,16 @@ export const HOME = {
   general: "General",
   showAll: "Show all", showLess: "Show less",
   caseTitle: "Your case",
+  stageLabel: "Stage", stageNotShown: "Not shown yet",
   back: "Your cases",
   caseNumber: "Case number",
   opened: "Opened", closedOn: "Closed",
   caseUpdates: "Updates on this case",
   noCaseUpdates: "No updates on this case yet.",
   notFoundTitle: "We can't find that case",
+  caseErrorTitle: "Your case",
   notFoundBody: "Check the link, or go to your cases.",
+  pageNotFoundTitle: "We can't find that page",
   goToCases: "Go to your cases",
 } as const;
 
@@ -72,13 +75,21 @@ export function usePortalStream({ firmKey, token }: SignedIn, caseId?: string, e
     queryFn: async () => PortalStream.parse(await portalApi(`/stream${caseId ? `?caseId=${encodeURIComponent(caseId)}` : ""}`, { token })) });
 }
 
-/** A read that failed: "We couldn't load this. Try again." and the button (concept §4 States). */
-export function ReadFailed({ problem, retry, what }: { problem: unknown; retry: () => void; what: string }) {
+/** A read that failed: "We couldn't load this. Try again." and the button (concept §4 States). A paused account or a portal the
+ *  firm switched off (KEEPS_SESSION: the token is kept) is a session state, not a failed read (BR-6; review b3 I1): the gate's
+ *  /me is read again, so the gate draws "Your access is paused" (or "Not available") in place of the page, whichever page the
+ *  client moved to inside the portal. Every other session code has already ended the session (session.ts), so the gate redraws. */
+export function ReadFailed({ problem, retry, what, headingId }: { problem: unknown; retry: () => void; what: string; /** Takes focus on Try again, so the
+  keyboard keeps its place when the button goes (breaker b3 Minor 3). */ headingId: string }) {
   const p = problem as Problem | undefined;
+  const qc = useQueryClient(), { firmKey = "" } = useParams();
+  const sessionState = KEEPS_SESSION.has(p?.code ?? "");
+  React.useEffect(() => { if (sessionState) void qc.invalidateQueries({ queryKey: ["portal", firmKey, "me"] }); }, [sessionState, qc, firmKey]);
+  if (sessionState) return <Loading label={COPY.loading} rows={1} />;
   return (
     <div className="flex flex-col items-start gap-2 rounded-lg border border-border bg-surface-raised p-4" data-portal-read-error={what}>
       <p className="text-base">{p?.status === 0 ? COPY.noAnswer : COPY.loadFailed}</p>
-      <Button type="button" variant="secondary" className="min-h-11" onClick={retry} data-portal-retry>{COPY.tryAgain}</Button>
+      <Button type="button" variant="secondary" className="min-h-11" onClick={() => { document.getElementById(headingId)?.focus(); retry(); }} data-portal-retry>{COPY.tryAgain}</Button>
     </div>
   );
 }
@@ -137,9 +148,9 @@ export function HomePage(s: SignedIn) {
     <div className="flex flex-col gap-8" data-portal-home>
       <PageHeading>{COPY.welcome(me.name)}</PageHeading>
       <section aria-labelledby="portal-cases" className="flex flex-col gap-3" data-portal-cases={cases.isPending ? "loading" : cases.isError ? "error" : cases.data.length ? "cases" : "empty"}>
-        <h2 id="portal-cases" className="text-lg font-semibold">{HOME.yourCases}</h2>
+        <h2 id="portal-cases" tabIndex={-1} className="text-lg font-semibold outline-none">{HOME.yourCases}</h2>
         {cases.isPending ? <Loading label={COPY.loading} rows={2} />
-          : cases.isError ? <ReadFailed problem={cases.error} retry={() => void cases.refetch()} what="cases" />
+          : cases.isError ? <ReadFailed problem={cases.error} retry={() => void cases.refetch()} what="cases" headingId="portal-cases" />
           : !cases.data.length ? <p className="text-base" data-portal-no-cases>{HOME.noCases}</p>
           : <>
               {open.length ? <ul className="flex flex-col gap-3">{open.map((c) => <CaseCard key={c.caseId} c={c} firmKey={firmKey} />)}</ul> : null}
@@ -150,9 +161,9 @@ export function HomePage(s: SignedIn) {
             </>}
       </section>
       <section aria-labelledby="portal-updates" className="flex flex-col gap-3" data-portal-stream={stream.isPending ? "loading" : stream.isError ? "error" : stream.data.updates.length ? "updates" : "empty"}>
-        <h2 id="portal-updates" dir="auto" className="text-lg font-semibold [overflow-wrap:anywhere]">{HOME.updatesFrom(firm)}</h2>
+        <h2 id="portal-updates" tabIndex={-1} dir="auto" className="text-lg font-semibold outline-none [overflow-wrap:anywhere]">{HOME.updatesFrom(firm)}</h2>
         {stream.isPending ? <Loading label={COPY.loading} rows={2} />
-          : stream.isError ? <ReadFailed problem={stream.error} retry={() => void stream.refetch()} what="stream" />
+          : stream.isError ? <ReadFailed problem={stream.error} retry={() => void stream.refetch()} what="stream" headingId="portal-updates" />
           : <>
               {last ? <p className="text-base font-medium" data-portal-last-update={last.date}>{HOME.lastUpdate(dayWords(last.date))}</p> : null}
               {stream.data.updates.length ? <UpdateList updates={stream.data.updates} showCase /> : <p className="text-base" data-portal-no-updates>{HOME.noUpdates(firm)}</p>}

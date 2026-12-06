@@ -3,7 +3,7 @@
 // mount bare (PF-1's seam, modules.tsx). (b3): Home (cases and "Last update") in place of (b2)'s landing, and cases/:id.
 import type { ModuleRoute } from "@/modules";
 import { ActivatePage } from "./activate-page";
-import { CasePage } from "./case-page";
+import { CasePage, NotFound } from "./case-page";
 import { HOME, HomePage } from "./home-page";
 import { ForgotPasswordPage, SignInPage } from "./sign-in-page";
 import { PortalGate } from "./states";
@@ -14,4 +14,7 @@ export const routes: ModuleRoute[] = [
   { path: "/portal/:firmKey/forgot-password", element: <ForgotPasswordPage /> },
   { path: "/portal/:firmKey/cases/:id", element: <PortalGate title={HOME.caseTitle}>{(s) => <CasePage {...s} />}</PortalGate> },
   { path: "/portal/:firmKey", element: <PortalGate title={HOME.title}>{(s) => <HomePage {...s} />}</PortalGate> },
+  // Any other address under a firm's portal (/cases, /cases/, /cases/x/y, /nope) is the portal's own Not found, never the
+  // Studio's shell (breaker b3 Minor 1; BR-2: the planes never mix).
+  { path: "/portal/:firmKey/*", element: <PortalGate title={HOME.pageNotFoundTitle}>{(s) => <NotFound firmKey={s.firmKey} firm={s.me.firm.name} title={HOME.pageNotFoundTitle} />}</PortalGate> },
 ];

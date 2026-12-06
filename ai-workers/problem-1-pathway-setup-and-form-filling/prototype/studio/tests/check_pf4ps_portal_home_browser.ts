@@ -177,6 +177,7 @@ try {
   }
   ok("PF-4ps b3 BR-1 fail: Client B's id, another firm's, a random UUID and \"abc\" each draw \"We can't find that case\" (API 404 each)", drawn.every((d) => d.h1 === "We can't find that case" && d.status === 404), drawn);
   ok("PF-4ps b3 BR-1 fail: the four pages are identical (heading, words, tab title): nothing from the address", drawn.every((d) => d.words === drawn[0].words && d.title === drawn[0].title) && !drawn.some((d) => d.words.includes("abc")), drawn);
+  ok("PF-4ps b3 Not found (review b3 N1, WCAG 2.4.2): the tab says \"We can't find that case · <firm>\", as the heading", drawn[0].title === `We can't find that case · ${FIRM}`, drawn[0].title);
   await sizes(a, "Not found", "not-found");
   await a.locator("h1").focus(); await a.keyboard.press("Tab");
   ok("PF-4ps b3 keyboard: Not found: Tab reaches \"Go to your cases\" and Enter goes Home", await a.evaluate(() => (document.activeElement as HTMLElement).dataset.portalGoCases !== undefined) && (await a.keyboard.press("Enter"), await heading(a, "Welcome, Client A (Sample)")));
@@ -244,7 +245,8 @@ try {
   await d.unroute("**/api/portal/cases");
   await d.locator('[data-portal-read-error="cases"] [data-portal-retry]').click();
   await d.locator("[data-portal-no-cases]").waitFor({ timeout: 15_000 });
-  ok("PF-4ps b3 error pass: Try again reads again and draws the cases' answer", (await d.locator('[data-portal-read-error="cases"]').count()) === 0);
+  ok("PF-4ps b3 error pass: Try again reads again and draws the cases' answer; the keyboard's place is the section heading, not <body> (breaker b3 Minor 3)",
+    (await d.locator('[data-portal-read-error="cases"]').count()) === 0 && await d.evaluate(() => document.activeElement?.id) === "portal-cases");
 
   // Client B: their own case opens; Client A's case is the same not-found page
   const b = await tab(aB.token);
@@ -252,6 +254,29 @@ try {
   ok("PF-4ps b3 BR-1 pass: Client B opens their own case by its address", await heading(b, "Sample work permit") && (await b.locator("[data-case-number]").textContent()) === bCase.number);
   await b.goto(`${home}/cases/${aCases[0].id}`);
   ok("PF-4ps b3 BR-1 fail: Client A's case on Client B's tab is \"We can't find that case\", the same words as on A's tab", await heading(b, "We can't find that case") && (await b.locator("main").innerText()) === drawn[0].words);
+
+  // breaker b3 Minor 1: any other address under the firm's portal is the portal's own Not found, never the Studio's shell
+  const odd: { path: string; h1: string; staff: boolean }[] = [];
+  for (const path of ["/cases", "/cases/", "/cases/x/y", "/nope"]) {
+    await b.goto(`${home}${path}`); await heading(b, "We can't find that page");
+    odd.push({ path, h1: await b.locator("h1").innerText(), staff: (await b.locator("body").innerText()).includes("Acting as") });
+  }
+  ok("PF-4ps b3 BR-2 fail (breaker b3 Minor 1): /cases, /cases/, /cases/x/y and /nope under the portal draw \"We can't find that page\" in the portal's frame, never the Studio's shell",
+    odd.every((o) => o.h1 === "We can't find that page" && !o.staff) && (await b.locator("[data-portal-frame]").count()) === 1 && (await b.title()) === `We can't find that page · ${FIRM}`, odd);
+  await b.locator("[data-portal-go-cases]").click();
+  ok("PF-4ps b3 BR-2 pass (breaker b3 Minor 1): its \"Go to your cases\" goes Home", await heading(b, "Welcome, Client B (Sample)"));
+
+  // review b3 I1 (BR-6): a pause met by moving inside the portal, with no reload, draws "Your access is paused"
+  await b.goto(home); await settledHome(b);
+  const susB = await api(TR, "POST", `/platform/clients/${PB.id}/portal/suspend`, { reason: "Sample: paperwork check" });
+  await b.locator(`[data-portal-case="${bCase.number}"]`).click();
+  ok("PF-4ps b3 BR-6 fail (review b3 I1): after Suspend, an in-app card click shows \"Your access is paused\", never \"We couldn't load this\"",
+    susB.status === 200 && await heading(b, "Your access is paused") && (await b.locator("[data-portal-read-error]").count()) === 0 && (await b.locator("[data-portal-state=paused]").count()) === 1, susB.body);
+  await a.goto(`${home}/cases/${aCases[0].id}`); await heading(a, "Sample work permit");
+  const susA = await api(TR, "POST", `/platform/clients/${PA.id}/portal/suspend`, { reason: "Sample: paperwork check" });
+  await a.locator("[data-portal-back]").click();
+  ok("PF-4ps b3 BR-6 fail (review b3 I1): after Suspend, the in-app \"Your cases\" link shows \"Your access is paused\"",
+    susA.status === 200 && await heading(a, "Your access is paused") && (await a.locator("[data-portal-read-error]").count()) === 0, susA.body);
 } finally {
   ok("PF-4ps b3: no page error in any walk", errs.length === 0, errs);
   await browser.close();
