@@ -4,7 +4,9 @@ import { QueryClient, useMutation, useQuery, useQueryClient, type UseQueryOption
 import * as React from "react";
 import type { SessionView } from "../../../contracts/programs";
 import { installMaintenanceWatch } from "./maintenance";
-// QA-896 (R1.3): a signed-in staff member's session travels beside the simulated person on case calls (below).
+// QA-896 (R1.3): a signed-in staff member's session travels beside the simulated person on case calls (below). An import
+// cycle (session.ts imports queryClient from here): safe because each side uses the other's export only inside a function,
+// never while the module loads; keep it that way.
 import { staffToken } from "../modules/platform/session";
 
 // PF-113 part 2 (concept BR-11): one observer notices the guard's 503 MAINTENANCE_MODE for every call the app makes.

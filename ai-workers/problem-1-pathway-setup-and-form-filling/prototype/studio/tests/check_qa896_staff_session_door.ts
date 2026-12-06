@@ -58,8 +58,9 @@ async function decisions() {
   ok("QA-896 pass (door): an over-long header is never sent to the identity port", (await outcome(huge)).status === 0 && asked.length === 0, asked.length);
   const noSignIn = req(aCase, { "x-actor": "user-O", "x-staff-session": "session-B" });
   ok("QA-896 pass (door): a server with no staff sign-in never reads the header", (await outcome(noSignIn, look({ ofStaffSession: undefined }))).status === 0 && tag(noSignIn) === A);
+  asked.length = 0;
   const noFirmCase = await outcome(req(`/api/runtime/cases/${u(99)}`, { "x-actor": "user-P", "x-staff-session": "session-B" }));
-  ok("QA-896 pass (door): a case of no firm answers as today (the route's own 404), no session lookup needed", noFirmCase.status === 0, noFirmCase);
+  ok("QA-896 pass (door): a case of no firm answers as today (the route's own 404), no session lookup needed", noFirmCase.status === 0 && asked.length === 0, { noFirmCase, asked: asked.length });
 }
 
 // ------------------------------------------------------------------------------- 2. the isolated copy, through the API
@@ -94,6 +95,10 @@ async function throughApi() {
   ok("QA-896 pass (API): B's session + B's own simulated person reads B's case (200)", ownB.status === 200 && JSON.stringify(ownB.body).includes(`Q896-B-${run}`), ownB.status);
   const bOnA = await api("GET", `/runtime/cases/${cA}`, { "x-actor": "user-S", "x-staff-session": tB });
   ok("QA-896 fail (API): B's session + B's own person on A's case: refused, nothing of A's case", bOnA.status >= 400 && !JSON.stringify(bOnA.body).includes("Sample Client A"), bOnA.status);
+  // Breaker m1: a simulated client under B's session gets the same answer for A's real case as for a made-up id.
+  const clientOnA = await api("GET", `/runtime/cases/${cA}`, { "x-actor": "user-Q", "x-staff-session": tB });
+  const clientOnNone = await api("GET", `/runtime/cases/${crypto.randomUUID()}`, { "x-actor": "user-Q", "x-staff-session": tB });
+  ok("QA-896 fail (API, breaker m1): A's real case and a made-up id answer alike (404, same body), so no id is confirmed", clientOnA.status === 404 && JSON.stringify(clientOnA.body) === JSON.stringify(clientOnNone.body), { a: clientOnA.body, none: clientOnNone.body });
   const madeUp = await api("GET", `/runtime/cases/${cA}`, { "x-actor": "user-O", "x-staff-session": "not-a-session" });
   ok("QA-896 pass (API): a made-up session reads as none (the simulated person's door, Q2)", madeUp.status === 200, madeUp.status);
 }

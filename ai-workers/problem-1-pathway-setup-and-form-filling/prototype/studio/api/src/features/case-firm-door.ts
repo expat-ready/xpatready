@@ -119,8 +119,10 @@ export async function staffSessionAgrees(req: DoorReq, firm: string, look: DoorL
   if (!look.ofStaffSession || !token || token.length > STAFF_TOKEN_MAX || !RUNTIME.test(pathOf(req))) return;
   const signedIn = await look.ofStaffSession(token);
   if (!signedIn || signedIn.toLowerCase() === firm.toLowerCase()) return;
-  if (CASE_IN_PATH.test(pathOf(req))) notInFirm("case");
-  throw new HttpException({ type: "https://expatready.local/problems/simulated-person-other-firm", title: "Not your firm", status: 403, code: "SIMULATED_PERSON_OTHER_FIRM", detail: "The simulated person chosen in this browser works for another firm than the one you are signed in to. Choose a person of your own firm." }, HttpStatus.FORBIDDEN);
+  // Breaker m1: the route's own words for a case not found (runtime.ts fail("No such case.", 404)), so a case of another
+  // firm answers exactly as a made-up id does.
+  if (CASE_IN_PATH.test(pathOf(req))) throw new HttpException("No such case.", HttpStatus.NOT_FOUND);
+  throw new HttpException({ type: "https://expatready.local/problems/simulated-person-other-firm", title: "Not your firm", status: 403, code: "SIMULATED_PERSON_OTHER_FIRM", detail: "The simulated person chosen in this browser works for another firm than the one you are signed in to. Choose a person of your own firm in “Acting as” at the top of the page." }, HttpStatus.FORBIDDEN);
 }
 
 /** The lookups through the database's narrow functions (migration 20261121100000_csw3_case_door; CS-W1's for staff). */
