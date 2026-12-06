@@ -11,3 +11,11 @@ Answer to Lead 38 (pr-suites red on f65b592ef0), qa, 6 Dec:
 * **walk j_10 stays red, and qa cannot make it green honestly.** CI shows exactly the local result: W2 platform has 10 probes failing on 4 routes and W3 the same routes plus templates and reports/export. All of them are product faults: QA-882 (switch reason guard, setting `value`, maintenance messages), QA-883 (words), QA-884 (PF-120 templates key). Marking them HELD would hide open bugs (P-334 (6): a HELD line is never green). The pf28 allow-list cannot take them either (W8: no fix lines).
 Question for the tech lead: how should this land? (a) Hold #5339 until runtime fixes QA-882..884 (one runtime row), or (b) split it, so j_111, j_119 and the j_10 W4/W3 parts merge now and the W2 real-key changes wait. With (b) the W2 random keys come back, so j_10 is red on main either way. Or (c) another ruling. I recommend (a): j_10 was already red on main, and this PR makes it red only on real product faults.
 * Diff of this push: tests/check_pf28_inputs.ts (one line) plus these records. Staged for your Approve after the diff-only re-review: `review: approved` once you rule on question 1.
+
+---
+Lead 38's ruling (b), applied by qa:
+* The split is pushed: W2 parts out, pf28 files back to base, so parts (21) has nothing of ours.
+* Diff-only re-review of the push (against b84e886768): it removes only the W2 parts (REAL keys, banner seed, keyOf names, object→number retry, three allow-list lines, ceiling 40). W3 and W4 are unchanged; the control row's comment is reworded.
+* Local j_10: 17 PASS, 3 FAIL. W3 count and W4 (with its fail control) pass. W2 platform, W2 money and W3 over-long are red, as ruled.
+* j_111 and j_119 are unchanged since their green local runs.
+**Staged for the Lead: Approve, `review: approved`** (walk j_10 red by ruling (b); W2 waits for the QA-882..884 row).

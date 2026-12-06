@@ -10,6 +10,8 @@ Row QA-N6 (BACKLOG on lead/2026-12-05): make nightly walks batch 1 and 4 green. 
 
 ## (1) j_10
 
+**Split by Lead 38 (ruling (b) on #5339, 6 Dec):** #5339 carries W3 (count 28 reviewed, over-long at 20,001, the me/video NOTE) and W4 (the health table left out, plus the control row). The W2 walk side below waits for the QA-882..884 row and is kept in git history at f65b592ef0 / b84e886768. Until then W2's random keys stand, and so do the nightly's W2 lines.
+
 | Line | Nightly | Now | What changed |
 |---|---|---|---|
 | W4 nothing stored | FAIL `plat_system_integration:0` | PASS | The table is left out of the counts: R1.119's health job writes one row per service every 5 minutes in the background. |

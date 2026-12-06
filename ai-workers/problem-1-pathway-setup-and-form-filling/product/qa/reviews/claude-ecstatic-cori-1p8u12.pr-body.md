@@ -1,20 +1,20 @@
-**qa: explore nightly QA-N6: batch 4 walks fixed (j_111, j_119); j_10's walk side fixed, 4 product bugs left (QA-881..884)**
+**qa: explore nightly QA-N6, split per Lead 38's ruling (b): j_111 and j_119 walk fixes, j_10 W3 and W4; bugs QA-881..884**
 
-Row QA-N6 (Lead 35/36, nightly 47594909044). Tests and records only: no app code changes.
+Row QA-N6 (nightly 47594909044). Tests and records only: no app code, and no pf28 allow-list or check_pf28_inputs change.
 
-**Batch 4: green locally.**
-* j_111 is 18/18. W4 typed the UTC day; the Invoices list filters by the firm's day (Toronto), so the list was empty on every run near 02:00 UTC. The walk now types the day the list itself shows. The underlying day mismatch between Money screens is logged as **QA-881**.
-* j_119 is 26/26. The failing part was the `business-numbers` line (PF-118 part 2), which has no adapter fact. The walk now checks each row against the facts the API gives it; that one line is the only exception, and the full JSON is printed.
+* **j_111 (18/18 locally):** W4 typed the UTC day, but the Invoices list filters by the firm's day (Toronto), so it was empty on every nightly run near 02:00 UTC. The walk now types the day the list itself shows (`issuedOn`). The underlying day mismatch between Money screens is logged as **QA-881**.
+* **j_119 (26/26):** W2 prints a per-service diff. The failing part was the `business-numbers` line (PF-118 part 2), which has no adapter fact. Each row is now held to the facts the API gives it; that one line is the only exception.
+* **j_10 W4 (PASS):**
+  * `plat_system_integration` is left out of the counts (the R1.119 health job writes it in the background).
+  * New **W4 fail** line: a control row stored after the sweep is caught (`["plat_banner:1"]`).
+* **j_10 W3:**
+  * The run-time schema count is 19 → 28, each reviewed and the reasons written beside the constant (PASS).
+  * Over-long text is now 20,001 characters (Message many and a follow-up step's body hold exactly 20,000).
+  * me/video's body/query crossing becomes a NOTE.
+* **Waits for the QA-882..884 row (ruling (b)):** the W2 walk side, kept at f65b592ef0 / b84e886768. It holds the real path keys, the object probe falling back to a number, and three by-design `missing` lines with the ceiling at 40.
+* **walk j_10 stays red as ruled:** W2 platform (72 probes) and money (7) on random keys; W3 over-long on those keys plus the product faults QA-882, QA-883, QA-884. Local run: 17 PASS, 3 FAIL.
 
-**Batch 1 (j_10): 18/20.**
-* W4 leaves out `plat_system_integration`, which the health job writes in the background. A new W4 fail line stores a control row after the sweep and checks it is caught (`["plat_banner:2"]`).
-* W3's run-time schema count is 19 → 28, each reviewed in its code; the reasons are written beside the constant.
-* W2 now uses real path keys: firm and platform switches, a setting, a step position, the money party kind, a well-shaped signing link, a seeded banner and a PF-120 catalogue key.
-* Also in W2: an object probe falls back to a number; over-long text is now 20,001 characters; me/video's body/query mix-up becomes a NOTE.
-* Three by-design `missing` lines are added to `tests/pf28-allow-list.json`, **awaiting the tech lead**.
-* What stays red is product, on 6 routes: **QA-882** (fields named only after a first check), **QA-883** (words), **QA-884** (PF-120 templates read the body before the key).
-
-Not done: the dispatch on main (cloud lane). Report: `product/qa/reports/2026-12-06-explore-nightly-QA-N6.md`.
+Report: `product/qa/reports/2026-12-06-explore-nightly-QA-N6.md`.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
