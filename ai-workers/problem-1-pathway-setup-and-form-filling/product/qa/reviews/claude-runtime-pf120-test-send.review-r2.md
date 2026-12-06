@@ -72,3 +72,20 @@ No browser walk: there is no screen (3b builds it).
 **Journey score: 7.5 of 8 applicable (scaled 9.4/10), no 0: pass.** Not tested: the 3b screen, a real mail adapter.
 
 Reviewer: Approve b99ac9f5866a06eeeb0e305f3a4c029441a33fbd
+
+## Round 3 (delta): b99ac9f..3633d971aa8c1fa30c93182b6c6e3d3c52d42e80, `*.ts` only
+A push after Approve: diff-only review of that push (P-293), nothing outside it raised.
+**0 Important, 0 Nit, 0 Pre-existing.**
+* Nit 1 fixed: `test-send.ts:88` compares `filled.length` (UTF-16 units) with 200, as `messages.ts:126` and
+  `ports/mail.ts:27` count; `:91-92` builds the subject grapheme by grapheme (`Intl.Segmenter`) and stops before 200
+  units, so no half character, no split accent or ZWJ family, never over 200. Checked by hand: 89 emoji + " " +
+  "Sample lead_first_name" = 178+1+22 = 201 → 422; "[Test] " (7) + a×192 = 199, the next grapheme "e"+U+0301 is 2
+  units → cut there, `[Test] a×192` as the case asserts.
+* Nit 2 fixed: T8 publishes version 2 (`expectedVersion: 1`) and asserts `sent === 2` and its subject.
+* Test-only `Body` type gains `sentTo`/`sent`/`subject`: no runtime effect.
+* Ran: `check_pf120_templates` on 3633d97: **38 passed, 0 failed**. Mutation: `filled.length` → `[...filled].length` at
+  `test-send.ts:88` → the new T8 case FAILs (37 passed, 1 failed); restored with `git checkout --`, `git status` clean.
+  Not run by me: `typecheck.mjs`, `check_pf19r_every_sender` (builder: no new type errors, 23/0).
+* I2 condition stands: label only when `ci` is green on this head.
+
+Reviewer: Approve 3633d971aa8c1fa30c93182b6c6e3d3c52d42e80

@@ -19,10 +19,11 @@ Duplicate check: read origin/main 2a48711c3 at 15:46 IST and again 2d653ea7e at 
 
 Done when: `tests/check_pf120_templates.ts` passes with T8's pass and fail cases. The cases: a test reaches only the caller's own address as a platform account email with one platform send job, "[Test]" and Sample values, and one ALLOWED line that holds neither the wording nor the address. A body naming another address is 422 and nothing is sent to it. Support (no key) gets 403. An unknown key gets 404 before the body. A draft with an unknown field is refused 422 UNKNOWN_FIELD in the publish's words. Nothing saved gets 409 NOTHING_TO_SEND with one REFUSED line. A WhatsApp test goes by email, labelled. No firm's outbox row is written. `run-suites.sh --changed` exits 0. Stop after 3 tries on the same test and ask the tech lead.
 
-**Checks (local, this head)**
-* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf120_templates.ts`: exit 0, 37 PASS (5 T8 checks), 0 FAIL (after round 1's fixes).
-* `tsx … studio/tests/check_pf19r_every_sender.ts`: 23 passed, 0 failed (test-send.ts classified; S2: its mail is MESSAGES_MAIL's Symbol.for key).
-* `run-suites.sh --changed origin/main..HEAD`: **not finished at the hand-over** (started 16:20 IST on 7dc51e75c; it selects every runtime R1 suite and was still running at 16:26). The next session re-runs it on the new head; no result is claimed here. Also `check_bypass_uses`: 52 pass, 0 fail (reviewer, round 1).
+**Checks (local, head 3633d97, Mac worktree after the account switch, 6 Dec 22:0x IST)**
+* `check_pf120_templates.ts`: 38 passed, 0 failed (6 T8 checks). The round-2 case fails on the old `test-send.ts` (37 passed, 1 failed); the reviewer's by-hand mutation (`[...filled].length` back) fails it too.
+* `check_pf19r_every_sender.ts`: 23 passed, 0 failed. `check_bypass_uses.ts`: 52 passed, 0 failed (on b99ac9f; no bypass change since).
+* `typecheck.mjs`: no new type errors (15 known). On b99ac9f it found 6 new TS2339 errors in the test's `Body` type; fixed in 3633d97.
+* `run-suites.sh --changed origin/main..HEAD` (176 suites): **not run locally**. This Mac sandbox refuses tsx's CLI socket (`listen EPERM … tsx-501/*.pipe`) and every isolated copy starts its server through it; the suites above ran with `node --import tsx`. CI's `ci` check runs the same selection when the PR is ready; no result is claimed here.
 * `module-cards.py pr`: the api-features card (see the Card line). `MODULE.cases.md: 41 lines, over 40` fails on main too (Pre-existing, not touched here).
 
 Card unchanged: api/src/features/MODULE.md — platform-global-templates.ts only adds PlatformTemplateTests to its existing providers; the row's entry point and tests are in api/src/platform/MODULE.rows/PF-120-3a.md.
@@ -39,6 +40,13 @@ Cost: US$0 (no model call, live AI off). Context: about 45% of 400k at this push
 * Reviewer n1 (403 without its REFUSED line checked): fixed in T8.
 * Breaker m1 (subject cut mid-character): fixed, cut by whole characters. Breaker m2 (a filled subject over 200 cut silently): fixed, 422 on the subject field.
 * Breaker's question: a Content publisher may test an ExpatReady-owned email (only to their own inbox), though only a Platform Owner publishes it. Recommend yes, as built; Lead to confirm (question 2).
+
+**Review round 2 (b99ac9f): Reviewer Approve, Breaker Approve**, with nits answered in 3633d97:
+* Reviewer Nit 1 and breaker m1 (the subject limit counted whole characters, the real send counts string length: 89 emoji plus a field went as a test and the real send then refused it): fixed, `filled.length` as `messages.ts`; fail case in T8.
+* Breaker m2 (the "[Test] " cut could split a letter from its accent): fixed, cut by grapheme (`Intl.Segmenter`), stopping at 200; fail case in T8.
+* Reviewer Nit 2 (only version 1 ever published): T8 publishes version 2 and checks a test sends 2.
+* Breaker: every attempt to smuggle an address (case variants, extra keys, arrays, raw JSON, form bodies, a `?to=` query) refused; roles and error order held; no firm outbox row in over 50 attacks.
+* Round 3 (delta since b99ac9f): **Reviewer: Approve 3633d971aa8c1fa30c93182b6c6e3d3c52d42e80**, on the condition that `ci` is green on the head before the label. Reports: `review-r2.md` (with round 3), `break-r2.md`.
 
 **Questions for the tech lead**
 2. Content publisher testing an ExpatReady email: **answered by Lead 39 (16:30 IST): yes**, own sign-in address only, never a typed one; a preview, nothing published; the audit line records who sent which template version (it does: staff, template, channel, language, `sent` draft or version). As built.
