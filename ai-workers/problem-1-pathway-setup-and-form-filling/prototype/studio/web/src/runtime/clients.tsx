@@ -27,6 +27,7 @@ import type { Me } from "@/modules/front-office/sales/contract";
 import { ClientOfferView } from "../../../contracts/runtime";
 import { IdentityCheckPanel } from "@/modules/front-office/compliance/identity/identity-panel";
 import { ClientNotesPanel, Timeline } from "./case-notes"; // CS-NT1t, CS-NT1n
+import { FoldOut } from "@/components/fold-out";
 
 const SHOW = "agent/case:show", CREATE = "agent/case:create";
 /** The simulated client login that answers the questionnaire (the opening asks for one; the case dialog's default). */
@@ -180,7 +181,7 @@ function ClientPage() {
       </div>
       {offer.isLoading ? <Skeleton className="h-32 w-full max-w-2xl" />
         : offer.isError ? <Notice tone="danger" title="Whether a case is waiting to be opened could not be checked" action={<Button size="sm" variant="secondary" busy={offer.isFetching} onClick={() => void offer.refetch()}>Try again</Button>}>{offer.error instanceof Error ? offer.error.message : "Try again."}</Notice>
-        : o?.offer ? <OfferCard clientId={c.id} viewer={c.viewer_actor_id} offer={o.offer} canOpen={me.keys.includes(CREATE)} reread={() => { void offer.refetch(); void client.refetch(); }} refreshCases={() => void client.refetch()} />
+        : o?.offer ? <OfferCard clientId={c.id} clientName={c.display_name} viewer={c.viewer_actor_id} offer={o.offer} canOpen={me.keys.includes(CREATE)} reread={() => { void offer.refetch(); void client.refetch(); }} refreshCases={() => void client.refetch()} />
         : o && (o.reason === "WITHDRAWN" || o.reason === "CHANGED") ? <Notice tone="warn" title="No case to open from this client now" className="max-w-2xl"><span data-offer-gone={o.reason}>{o.detail}</span></Notice>
         : null}
       {c.fo_person_id ? <div className="max-w-2xl"><IdentityCheckPanel personId={c.fo_person_id} name={c.display_name} me={me} readOnly /></div> : null}
@@ -201,9 +202,15 @@ function ClientPage() {
 
 type Offer = NonNullable<ClientOfferView["offer"]>;
 
+/** The opening's limits on a principal applicant's name (contracts/runtime.ts NewCase.principal: trimmed, 2 to 120). */
+const PRINCIPAL_MIN = 2, PRINCIPAL_MAX = 120;
+
 /** "Open a case?": what the opening pre-fills, read-only, and one button. The server pre-fills from the same offer (the
- *  body names only the questionnaire login, which the offer cannot know); a second click sends nothing. */
-function OfferCard({ clientId, viewer, offer, canOpen, reread, refreshCases }: { clientId: string; viewer: string | null; offer: Offer; canOpen: boolean; reread: () => void; refreshCases: () => void }) {
+ *  body names only the questionnaire login, which the offer cannot know); a second click sends nothing.
+ *  FO-8-f3 (Lead 34, #5309 q4): when the client's name is outside the principal's limits the offer pre-fills no principal,
+ *  so the card asks for one (a field with "Why we ask") and Open sends it; the API is unchanged (it takes the body's
+ *  principal only when the offer has none, FO-8-f1). */
+function OfferCard({ clientId, clientName, viewer, offer, canOpen, reread, refreshCases }: { clientId: string; clientName: string; viewer: string | null; offer: Offer; canOpen: boolean; reread: () => void; refreshCases: () => void }) {
   const nav = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
@@ -216,13 +223,27 @@ function OfferCard({ clientId, viewer, offer, canOpen, reread, refreshCases }: {
   // Breaker m1: the refusal takes the focus, so a keyboard user is not left on <body> when the button turns off.
   React.useEffect(() => { if (refusal) alertRef.current?.focus(); }, [refusal]);
   const login = personOf(QUESTIONNAIRE_LOGIN)?.name ?? "the Sample client";
-  const blocked = !offer.combination ? "The prospect named no program a case can open on, so this case cannot be opened from here."
-    : !offer.principalName ? "The client's name is too short or too long for a principal applicant, so this case cannot be opened from here." : null;
+  const blocked = !offer.combination ? "The prospect named no program a case can open on, so this case cannot be opened from here." : null;
+  // FO-8-f3: the field shows only where the button does (a reader without the create key sees "Not set", as before).
+  const askName = !offer.principalName && canOpen && !blocked;
+  const [principal, setPrincipal] = React.useState("");
+  const [nameError, setNameError] = React.useState<string | null>(null);
+  const nameRef = React.useRef<HTMLInputElement>(null);
+  const nameId = React.useId();
+  const trimmedClient = clientName.trim();
+  const why = `The client's name, "${trimmedClient}", is ${trimmedClient.length < PRINCIPAL_MIN ? `shorter than ${PRINCIPAL_MIN} characters` : `longer than ${PRINCIPAL_MAX} characters`}, and a principal applicant's name needs ${PRINCIPAL_MIN} to ${PRINCIPAL_MAX}. So the case cannot take the client's name as it is: type the principal applicant's name, and the case opens with it. The client's name is not changed.`;
   async function open() {
     if (sending.current || done) return;
+    const name = principal.trim();
+    if (askName && (name.length < PRINCIPAL_MIN || name.length > PRINCIPAL_MAX)) {
+      // Checked here first, so a click never ends in the server's 400; the server checks the same limits again.
+      setNameError(name.length < PRINCIPAL_MIN ? `Type the principal applicant's name: at least ${PRINCIPAL_MIN} characters.` : `Keep the principal applicant's name to ${PRINCIPAL_MAX} characters.`);
+      nameRef.current?.focus();
+      return;
+    }
     sending.current = true; setBusy(true); setRefusal(null);
     try {
-      const made = await staffApi<{ id: string; case_number: string }>(`/runtime/clients/${encodeURIComponent(clientId)}/open-case`, { method: "POST", json: { clientActor: QUESTIONNAIRE_LOGIN } });
+      const made = await staffApi<{ id: string; case_number: string }>(`/runtime/clients/${encodeURIComponent(clientId)}/open-case`, { method: "POST", json: { clientActor: QUESTIONNAIRE_LOGIN, ...(askName ? { principal: { displayName: name } } : {}) } });
       for (const queryKey of [["runtime"], ["pf", "clients"], ["pf", "client"], ["pf", "client-offer"]]) void qc.invalidateQueries({ queryKey });
       toast.push({ tone: "ok", text: `Case ${made.case_number} opened` });
       actAs(viewer);
@@ -242,7 +263,19 @@ function OfferCard({ clientId, viewer, offer, canOpen, reread, refreshCases }: {
       <p className="text-sm text-text-muted">This client was won{offer.prospectNumber ? <> from prospect <span className="tabular-nums">{offer.prospectNumber}</span></> : null} by {WON_VIA[offer.wonVia] ?? "a win"}. The case opens with these details.</p>
       <dl className="mt-3 grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
         <dt className="text-text-muted">Program</dt><dd data-offer-program>{offer.combination?.label ?? <span className="text-text-muted">Not chosen on the prospect</span>}</dd>
-        <dt className="text-text-muted">Principal applicant</dt><dd className="[overflow-wrap:anywhere]" data-offer-principal>{offer.principalName ?? <span className="text-text-muted">Not set</span>}</dd>
+        {askName ? <>
+          <dt className="text-text-muted sm:pt-2"><label htmlFor={nameId}>Principal applicant</label></dt>
+          <dd className="min-w-0 space-y-1.5" data-offer-principal-ask>
+            <Input ref={nameRef} id={nameId} value={principal} maxLength={PRINCIPAL_MAX} autoComplete="off" disabled={busy || done} className="max-w-sm"
+              aria-invalid={nameError ? true : undefined} aria-describedby={`${nameId}-hint${nameError ? ` ${nameId}-error` : ""}`}
+              onChange={(e) => { setPrincipal(e.target.value); setNameError(null); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void open(); } }} data-offer-principal-input />
+            <p id={`${nameId}-hint`} className="text-xs text-text-muted">Type the principal applicant's name, {PRINCIPAL_MIN} to {PRINCIPAL_MAX} characters.</p>
+            {nameError ? <p id={`${nameId}-error`} role="alert" className="text-xs text-text-danger" data-offer-principal-error>{nameError}</p> : null}
+            <FoldOut summary="Why we ask" className="text-xs text-text-muted" summaryClassName="inline-flex min-h-6 items-center rounded-sm text-text-link outline-none focus-visible:ring-2 focus-visible:ring-primary" data-offer-principal-why>
+              <p className="mt-1 [overflow-wrap:anywhere]">{why}</p>
+            </FoldOut>
+          </dd>
+        </> : <><dt className="text-text-muted">Principal applicant</dt><dd className="[overflow-wrap:anywhere]" data-offer-principal>{offer.principalName ?? <span className="text-text-muted">Not set</span>}</dd></>}
         <dt className="text-text-muted">Representative of record</dt><dd data-offer-representative>{offer.representative?.name ?? <span className="text-text-muted">Your firm's representative of record (the retainer names none)</span>}</dd>
         {/* Demo chrome, not for porting (review m2): the prototype's simulated client login the opening asks for. */}
         <dt className="text-text-muted">Client questionnaire login</dt><dd className="text-text-muted" data-demo-chrome>{login} <Pill>Simulated</Pill></dd>
