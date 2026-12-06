@@ -6,9 +6,9 @@
 //   QA-882 (c) POST /api/system/maintenance: a message's length is checked whether or not `on` is true.
 //   QA-883 (a) maintenance `estimatedEnd`, (b) tasks/bulk `action` (and the rest named with it), (c) reports/export `metric`: plain words.
 //   QA-884     PUT/POST /api/system/templates/:key/{draft,publish,rollback}: an unknown key is 404 before the body.
-// Run from prototype/: zsh studio/tools/isolated.sh qa882 4482 start --ttl 30 AI_LIVE=off PLATFORM_IDENTITY=local
-//   PLATFORM_SYSTEM_IDENTITY=local && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_qa882_884_fields.ts 4482 xr_studio_qa882
-//   (never :4400). Scratch rows: one Sample operator holding every system role, as j_10 makes.
+// Run from prototype/ (never :4400; the one-line form run-suites.sh reads, LR-110):
+//   zsh studio/tools/isolated.sh qa882 4482 start AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local && tsx studio/tests/check_qa882_884_fields.ts 4482 xr_studio_qa882
+// Scratch rows: one Sample operator holding every system role, as j_10 makes.
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
