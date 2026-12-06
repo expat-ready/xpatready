@@ -68,6 +68,7 @@ Cost: US$0, live AI off.
   * Nit 2 (fixed): the dynamic-SQL line now matches any `EXECUTE` in a reader-owned function's body (less `execute function|procedure`), so `EXECUTE q` is caught too.
   * `check_csw4_walls` after both: 37/37, twice (two fresh databases each).
 * Fresh reviewer, re-check of `09ec912d7a..d21663ace7`: **Approve d21663ace7**, 0 Important, 0 Nit. Its note for the register: relation reads (`include`/`select`) of walled tables from case-side files on no list are not checked (every hit today checked by hand: name clashes only).
+* CI red on 6c786ad0b9 (pr-suites part 9) fixed in ea1502b575: the reader holds CREATE on public only while it takes its functions (RDS-shaped role, `check_pf8b_f5_pg18_grants` 14/14); `check_csc1s_view`'s replica fixture writes its walled rows with its case's firm (26/0). Diff-only re-review: **Approve ea1502b575**, 0 Important, 0 Nit.
 * Breaker Minors left open, with reasons: m1 (`case_answers_firm_fill`'s "another firm's parent refused" never switches on as the reader; the client answer tables are unwalled, as on main), m2 (a delete of firm B's runtime_case, still unwalled, cascades into B's walled rows), m3 (pattern; fixed by Nit 2).
 * Staged gate lines for the Lead: `claude-kind-gates-hgzgez.pr-comments.md`.
 * Reviewer round 1 on 5af0d46135: Changes, 2 Important, 1 Nit, 1 Pre-existing (`claude-kind-gates-hgzgez.review.md`).

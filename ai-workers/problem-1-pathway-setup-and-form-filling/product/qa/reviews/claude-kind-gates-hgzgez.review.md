@@ -188,3 +188,22 @@ Scope: `git diff 09ec912d7a..d21663ace7`. The code change is `tests/check_csw4_w
 Fresh reviewer: Approve d21663ace7f297a477d3563c5c60bef5ba0b2d82
 
 **Verdict: Approve** (no open Important. On this risky PR, Important 1 is fixed and verified above.)
+
+## Diff-only re-review, ea1502b575
+
+Scope: `git diff 6c786ad0b9 ea1502b575` only (2 files, +8 −4). Previous head 6c786ad0b9 was approved; this push counts as a round (P-293). Nothing outside the diff is raised.
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+1. `prototype/studio/prisma/migrations/20261206010000_shared__csw4_case_walls/migration.sql:40,62`: `GRANT CREATE ON SCHEMA public TO xr_wall_reader` before the `$readers$` block and `REVOKE CREATE ON SCHEMA public FROM xr_wall_reader` after it. This fixes the root cause of the CI failure, not just the symptom. PostgreSQL lets a non-superuser hand a function to a new owner only when that owner holds CREATE on the function's schema. On RDS the migration role is not a superuser, so `ALTER FUNCTION runtime_snapshot_frozen() OWNER TO xr_wall_reader` failed. This is the same grant-around pattern as about 40 earlier migrations, among them FO-15b `20261205130010` (lines 45/49) and AS-2c `20261205174000` (lines 66/70).
+   * **Can the revoke take away a CREATE the reader already had?** No. PF-8b F4 (`20261121230000_pf8b_f4_reader_create`, line 14) takes CREATE away from the reader for good, and says that every later hand-over grants it first and revokes it after. So on RDS the reader holds no CREATE before line 40, and the end state is the same as before the migration. On a superuser cluster the reader has no CREATE grant of its own (its rights come through role membership, which REVOKE does not touch). So the REVOKE only removes the grant made at line 40.
+   * **Does rollback.sql need the same change?** No. It only hands functions from `xr_wall_reader` back to `current_user` (the migration role). The new owner needs CREATE on public, and the migration role has it. The FO-15b and FO-9b rollbacks wrap the grant only where they give a function *to* the reader, which this rollback never does. The checksum is not a concern either: the migration is not on main yet.
+2. `prototype/studio/tests/check_csc1s_view.ts:95,103,110-111`: the replica-mode fixture now writes `firm_id` straight into `party`, `submission_group` and `filing_record`. In replica mode the fill triggers do not fire. The values match what the app writes:
+   * `submission_group` and `filing_record` take the case's firm, as `case_filings_firm_fill` (`20261126090000_shared__csw2_firm_id:202`) and `case_submission_firm_fill` (`20261201155900_shared__csw2_submission_firm_id:160`) would set it, both through `case_firm_fill('runtime_case', 'case_id')`.
+   * `party` takes the case's firm. That is the firm of the session that creates the case's person.
+   * `answer_subject` takes its firm from the party through its ALWAYS trigger.
+   No check was weakened and no assertion changed. Each row is filled the way the skipped trigger would fill it, so a wall failure would still show.
+
+Local re-run at ea1502b575 (fresh copies, `COPY_PREFIX=rv1`, `run-suites.sh --only "check_pf8b_f5_pg18_grants.ts check_csc1s_view.ts"`): check_pf8b_f5_pg18_grants 14/14 passed, check_csc1s_view 26 passed, 0 failed.
+
+Verdict: Approve

@@ -22,3 +22,10 @@ final head: "Reviewer: Approve <final head>" ("only records after").
 
 Migration: the Lead's read of the diff is owed before the label (P-601): `Lead read the diff: <full sha>`.
 Lead: mark ready (the lane does not, P-911).
+
+## After CI red on 6c786ad0b9 (pr-suites part 9), fix ea1502b5754d88f991cce982f9f94f79e736543d
+    CI red on 6c786ad0b9, two causes, fixed in ea1502b575: (1) check_pf8b_f5_pg18_grants (RDS-shaped non-superuser): "permission denied for schema public" handing the trigger functions to xr_wall_reader; the migration now grants it CREATE on public around the hand-over and revokes it after, as FO-15b and AS-2c do. (2) check_csc1s_view: its replica-mode fixture wrote submission_group, filing_record and the subject's party with no firm (now walled); it writes the case's firm, as the skipped fill triggers would. Local: pf8b_f5_pg18_grants 14/14, csc1s_view 26/0, csc1_close 55/0, pf12_walls 110/0, csw4_walls 37/0.
+    Diff-only re-review of 6c786ad0b9..ea1502b575: Approve, 0 Important, 0 Nit.
+    Reviewer: Approve ea1502b5754d88f991cce982f9f94f79e736543d
+
+The commit after ea1502b575 holds records only; the migration changed (two lines), so the Lead's read of the diff is owed again: `Lead read the diff: <full sha>`.
