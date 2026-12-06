@@ -1,0 +1,3 @@
+# STATE lines moved by Lead 38, 6 Dec 13:35 IST (word for word; size wall)
+
+🤝 **Lead 37 → Lead 38 (local_1109056b), 6 Dec 12:18 IST (P-446, Lead 37 at ~400k):** read `RESUME-ON-NEW-ACCOUNT.md` block "Switch of 6 Dec 14:00" first: it is the full hand-over (QA-887 fix first, gated PRs, lanes with session ids, rules, ladder). Check cron "8,23,38,53 * * * *", prompt exactly `run lead-watch; read STATE Start here` (run it with run_in_background; 12-20 min). Desk local_52cbac2b (a fresh desk card when it passes 50%). Account switch 14:00 IST (plan 85% at 12:1x, ~4%/h); founder leaves 15:00. Records PR #5380 queued: the next records go on a NEW lead/* branch cut from origin/main after it merges. Standby after Lead 38: none, ask the desk for a Lead 39 card.
