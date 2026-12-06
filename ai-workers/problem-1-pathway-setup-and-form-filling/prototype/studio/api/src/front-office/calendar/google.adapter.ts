@@ -87,7 +87,7 @@ export class GoogleCalendarAdapter implements CalendarPort {
     if (!t.refreshToken) throw new CalendarRefused("PROVIDER_ERROR", "Google gave no lasting access: start again.");
     if (!tokensFit(t.accessToken, t.refreshToken)) throw new CalendarRefused("PROVIDER_ERROR", "Google's token answer was not readable.");
     const missing = GOOGLE_CALENDAR_SCOPES.filter((s) => !t.scopes.includes(s));
-    if (missing.length) throw new CalendarRefused("PROVIDER_ERROR", "Calendar access was not fully allowed: start again and tick every box.");
+    if (missing.length) throw new CalendarRefused("PROVIDER_ERROR", "Calendar access was not fully allowed: start again and allow every permission Google asks for.");
     return {
       provider: "GOOGLE", firm_id: claims.firmId, staff_id: claims.staffId,
       tokens: { access_token: t.accessToken, refresh_token: t.refreshToken, expires_at: new Date(this.now() + t.expiresInS * 1000).toISOString() },
