@@ -210,3 +210,15 @@ Reran from `prototype/` (node v24.21.0, Postgres 127.0.0.1:54329 up):
 The earlier rounds' Questions still stand. This round adds no new finding.
 
 Reviewer: Approve 07faf2c63d53c73ab99cd60b3daf47c5a7df38a2
+
+## Round (merge-only, main for QA-887)
+
+0 Important, 0 Nit, 0 Pre-existing. Diff-only (P-277); asked for by Lead 38 under P-933. Reviewed `e3bfafd7f72a69788a6f8408223793ed6e94451b` against the last approved head `6d45691d4a64dab848c7f950afbeaf8186faae61` (code approved at `07faf2c6`).
+
+- **A true merge.** The parents are `6d45691d` and main `ad77fe82`. The merge base is `7e0b8df1`.
+- **No hand edits in the merge.** `git diff 6d45691d e3bfafd7` is byte-identical to `git diff <base> ad77fe82`, which is exactly what main brought in: 65 files, +236/−51. `git diff ad77fe82 e3bfafd7` is byte-identical to `git diff <base> 6d45691d`, which is this PR's own 16 files. The PR's branch and main changed no file in common, so the merge had nothing to resolve.
+- **This PR's files are unchanged.** `api/src/platform/messages/mailbox/*`, `ports/mailbox.ts`, `ports/contracts/mailbox-port.contract.ts` and `tests/check_pf19mc_connect.ts` show no diff from `6d45691d`.
+- **What main brought into studio.** Only two files: `api/src/platform/system-identity/staff.ts` and `tests/check_pf117_deactivate_handover.ts`. That is the QA-887 fix from #5389. The rest of main's changes are records.
+- I did not rerun any suite (the brief said not to). The lead's results on this head stand: pf19mc 83/0 twice, pf117 34/0, pf18n 34/0, pf18np 11/0, features_registry 27/0, fo3s2 83/0, qa182 8/8, qa53 53/0, pf28 51/51.
+
+Verdict: Approve e3bfafd7f72a69788a6f8408223793ed6e94451b

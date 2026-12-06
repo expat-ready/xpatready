@@ -18,3 +18,7 @@ Note for the Lead: any commit after bea6493feda26b68bbb12afd5313af539d312eab is 
 6 Dec: pr-suites on 177f38cb5: parts 2 and 5 failed on this PR (PF-28 mailbox inputs, QA-53 open callback, FO-3s2 grep on a gmail.ts comment); fixed in 07faf2c63d53c73ab99cd60b3daf47c5a7df38a2: check_pf19mc_connect 83/0 twice, check_pf28_inputs 51/51, check_forms_qa53 53/0, check_fo3s2_google_adapter 83/0, check_qa182 8/8. parts 15 (PF-117) is main's QA-887 (Lead 37). Diff-only review: Approve, 0 findings.
 Reviewer: Approve 07faf2c63d53c73ab99cd60b3daf47c5a7df38a2
 Note for the Lead: any commit after 07faf2c63d53c73ab99cd60b3daf47c5a7df38a2 is records only.
+6 Dec: merged origin/main (ad77fe820, with #5389's QA-887 fix) at e3bfafd7f72a69788a6f8408223793ed6e94451b, a pure merge, as Lead 38 asked (P-933). On the merged code: check_pf19mc_connect 83/0 twice, check_pf117_deactivate_handover 34/0, pf18n 34/0, pf18np 11/0, features_registry 27/0, fo3s2 83/0, qa182 8/8, qa53 53/0, pf28 51/51. Merge-only diff review: Approve, 0 findings (no hand edits; this PR's files byte-identical to 6d45691d4).
+Reviewer: Approve e3bfafd7f72a69788a6f8408223793ed6e94451b
+Note for the Lead: any commit after e3bfafd7f72a69788a6f8408223793ed6e94451b is records only.
+Hand-over: PF-19mc at e3bfafd7f72a69788a6f8408223793ed6e94451b (code approved at 07faf2c63, merge approved), pushed, ready #5300; next step: the Lead posts the gate line for e3bfafd7f; pr-suites and ci run on it; the lane answers any red check or Copilot comment.
