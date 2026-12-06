@@ -35,4 +35,7 @@ export interface AuditArchivePort {
   get(key: string): Promise<ArchivedObject | null>;
   list(prefix: string, startAfter?: string): Promise<string[]>;
   remove(key: string): Promise<void>;
+  /** AUD-2s (R1.97): the longest keep period this archive accepts, in days (staging's PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS);
+   *  a put whose keep-until date lies past now + keepDays is refused. Unset or null: no cap (production). */
+  readonly keepDays?: number | null;
 }

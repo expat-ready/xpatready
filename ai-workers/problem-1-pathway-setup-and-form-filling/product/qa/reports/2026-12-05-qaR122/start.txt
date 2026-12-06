@@ -1,0 +1,6 @@
+NOTICE:  database "xr_studio_qa122" does not exist, skipping
+web bundle does not match web/, contracts/, engine/ (missing, unstamped or built from other code; QA-181): rebuilding
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.
+isolated qa122 on http://localhost:4475 (xr_studio_qa122), stops itself in 30 min

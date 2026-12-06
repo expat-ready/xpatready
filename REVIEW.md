@@ -68,7 +68,7 @@ now missed and stays missed on a rerun of that case. The scorer reads free text,
 answers before it is recorded, as the first run was.
 
 ## 9. Judgement rules: the reviewer's checklist (LR-155)
-No code fully checks these 18 rules (audit 27 Nov, `design/memory-enforcement-audit-2026-11-27.md` §3, status J; some have a partial helper there),
+No code fully checks these 18 rules (audit 27 Nov, `history/lab-2026-12-06/memory-enforcement-audit-2026-11-27.md` §3, status J; some have a partial helper there),
 so the reviewer does, on every PR a rule touches, records and founder-facing text included (this reaches past §2's skip). A breach is an
 **Important** finding naming the rule ID and the line; every finding under 99 or 105b (wording) is a Nit, never blocking (§3). Audit row, then its sources.
 * The 18 rules, one line each with their sources: `ai-workers/problem-1-pathway-setup-and-form-filling/product/rules/review-judgement-rules.md` (moved word for word, 29 Nov; read it for every review).

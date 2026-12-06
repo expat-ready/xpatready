@@ -77,7 +77,7 @@ export function ProspectActivity({ prospectId, name, me }: { prospectId: string;
           <label htmlFor="fo-new-note" className="text-xs font-medium">Add a note</label>
           <Textarea ref={noteBox} id="fo-new-note" dir="auto" rows={2} value={text} aria-invalid={noteError || tooLong ? true : undefined} aria-describedby="fo-new-note-hint" onChange={(e) => { setText(e.target.value); setNoteError(null); }} data-prospect-note-text />
           <p role="status" className="sr-only" data-prospect-said>{said}</p>
-          <p id="fo-new-note-hint" role={noteError || tooLong ? "alert" : undefined} className={noteError || tooLong ? "text-xs text-text-danger" : "text-xs text-text-muted"}>
+          <p id="fo-new-note-hint" role={noteError || tooLong ? "alert" : undefined} className={`[overflow-wrap:anywhere] ${noteError || tooLong ? "text-xs text-text-danger" : "text-xs text-text-muted"}`}>
             {tooLong ? `Keep the note to 5,000 characters (${len(text).toLocaleString("en-GB")} now).` : noteError ?? `Notes are for your team. ${name} never sees them.`}</p>
           <div className="flex justify-end"><Button size="sm" className="min-h-11 max-sm:w-full sm:min-h-8" busy={note.isPending} disabled={tooLong} onClick={addNote} data-prospect-note-add>{note.isPending ? "Adding…" : "Add note"}</Button></div>
         </div>
