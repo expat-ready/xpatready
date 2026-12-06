@@ -37,7 +37,7 @@ Title: runtime: R1.52 — PF-19mc connect a Gmail mailbox: OAuth with PKCE, Conn
 - `node ../../product/tools/graph.mjs --check`: G1 0 · G2 0 · G4 0 · G5 0 (G3 and G6 at main's counts).
 - `node tools/count-any.mjs --against origin/main`: 413 → 413.
 - eslint on my files: exit 0. `tsc -p api/tsconfig.check.json`: no error in my files.
-- `run-suites.sh --changed origin/main..HEAD`: running at this push (it selects the suites #4985's `redact.ts` reaches); result in the next push.
+- `run-suites.sh --changed origin/main..HEAD`: it selects almost every suite (#4985's `redact.ts` and the shared `ports/notifications.ts` reach them all), and stopped at my 1,500 s limit (exit 124) before printing results. As the skill says for a selection this wide, I ran the suites of the files I touched; the PR's own check runs the rest when it is ready. At 2a1f46557: `check_pf18n_notifications` exit 0, 34/0; `check_pf18np_port` exit 0, 11/0; `check_pf18n2_lead_notices` exit 0, 32/0; `check_features_registry` exit 0, 27/0; `check_pf12_walls` exit 0, 110/0; `check_pf4_identity` on its isolated copy (pf4 :4541, started and stopped in the same command) exit 0, 120/120.
 - `module-cards.py pr`: fails only on the lines below (Card unchanged) and on `api/src/MODULE.cases.md`, which has 41 lines on main already (`c894b27c4`), not this PR.
 
 Card unchanged: api-features: `features/platform-mailbox.ts` is one more feature file under the card's existing rule; no entry point, invariant, table or test of the card changes. web-shell: one label line for a new notification kind; nothing on the card changes. PF-19mc's entry points and test are in `api/src/platform/MODULE.rows/PF-19mc.md`.
