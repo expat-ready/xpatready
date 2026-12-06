@@ -172,3 +172,18 @@ Round 1's Questions 1 to 5 still stand. Two more:
 7. **m5 (no cap on the token answer's size)** needs its follow-up row on #4985's helper, as the PR body proposes.
 
 Reviewer: Approve 2a1f4655764908f672899343ea4a83b75bc8cf27
+
+## Round (diff-only, QA-182 fix)
+0 Important, 0 Nit, 0 Pre-existing.
+
+Scope: `git diff c837dfd6f2c3bfac92db48beb3bd7113d73c6fe1 bea6493feda26b68bbb12afd5313af539d312eab` (REVIEW.md, P-277 diff only). One file, one line: `api/src/platform/messages/mailbox/gmail.ts:127`. The missing-scope refusal now reads "Email access was not fully allowed: start again and allow every permission Google asks for." instead of "...tick every box."
+
+- Accurate: the refusal fires when Google returns fewer scopes than `MAILBOX_SCOPES.GOOGLE`, which happens when the person unticks a permission on Google's consent page. "Allow every permission Google asks for" tells them what to do, in plain words, without the word box (QA-182 sweep, P-63: no shown message says box).
+- Consistent: it matches FO-3s2's calendar adapter word for word, apart from Email/Calendar (`api/src/front-office/calendar/google.adapter.ts:90`).
+- No test asserts the old text: a search of `prototype/studio` (excluding node_modules and dist) finds "tick every box" nowhere. "not fully allowed" appears only in the two adapters.
+- Nothing else changed: the diff stat shows 1 file, 1 insertion and 1 deletion.
+- Reran from `studio/`: `tests/check_qa182_no_box_words.ts` 8/8 passed; `tests/check_pf19mc_connect.ts` 80 passed, 0 failed.
+
+The earlier rounds' Questions still stand. This round adds no new finding.
+
+Reviewer: Approve bea6493feda26b68bbb12afd5313af539d312eab

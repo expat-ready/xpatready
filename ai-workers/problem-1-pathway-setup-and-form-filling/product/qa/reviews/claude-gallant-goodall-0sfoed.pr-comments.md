@@ -12,3 +12,6 @@ Hand-over: PF-19mc approved at 9661f18cd4acb48342a060a3ba36564448cdd316, pushed,
 Reviewer: Approve 3e0934b13f3f2df4deb95a9a2109695f70a28ebc
 Note for the Lead: any commit after 3e0934b13f3f2df4deb95a9a2109695f70a28ebc is records only (this file, the PR body, screens/PF-19mc/review-fresh.md).
 Hand-over: PF-19mc approved at 3e0934b13f3f2df4deb95a9a2109695f70a28ebc, merged with main after #4985, pushed, draft #5300; next step: the Lead posts the gate line, reads (OAuth tokens: read-first path), and marks it ready; pr-suites and ci run then.
+6 Dec: `fast` on c837dfd6f failed the QA-182 sweep (gmail.ts:127 said "tick every box"); fixed in bea6493feda26b68bbb12afd5313af539d312eab ("allow every permission Google asks for", FO-3s2's wording): check_qa182_no_box_words 8/8 (CI before: 7/8, exit 1), check_pf19mc_connect 80/0 twice on fresh copies. Diff-only review of that one line: Approve, 0 findings.
+Reviewer: Approve bea6493feda26b68bbb12afd5313af539d312eab
+Note for the Lead: any commit after bea6493feda26b68bbb12afd5313af539d312eab is records only.
