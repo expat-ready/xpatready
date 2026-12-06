@@ -20,3 +20,13 @@ Every commit after 16171e4f58 is records only: `product/screens/R1.106-fix/fresh
 ## Facts for the record
 * Done when walk: 34/34 twice at code head 1e9ab2bfd0 (fresh copies walk1065 :4515, walk1066 :4516); the fresh reviewer also got 34/34 at 16171e4f58; main 22/34.
 * The PR body's Checks section is from the first push: `gh api -X PATCH` on the body is refused in this lane (P-911). The hand-over comment carries the current checks.
+
+## Round after Ready: ci part "types" red (run 47693429696), Lead 43 via the desk
+The type error was TS2835 on `web/src/modules/front-office/assessment/contract.ts` line 6. This PR's new test `tests/check_r1106_grid_words.ts` imports that web file, so the api project's check (nodenext) now reads it, and nodenext needs the file extension. Fix, one line: `"../../../../../contracts/case-check-words"` → `"../../../../../contracts/case-check-words.ts"`. The `.ts` form is the one the api side and the tests use; both tsconfigs allow it (`allowImportingTsExtensions`), and vite resolves it. No other change.
+* `node product/tools/typecheck.mjs`: exit 0, "PASS no new type errors (15 known, 0 fixed)" (api 15 known, web 0).
+* `tests/check_r1106_grid_words.ts` 31/31; `tests/qa/r1106_screens_walk.ts` 34/34 on a fresh isolated copy of this commit (walk1067 :4517, exit 0).
+
+## Line 3 (staged for the Lead: post with the PR's head sha, alone on its line; the head is the commit that adds this section)
+Reviewer: Approve <the PR's head: the commit that adds this section>
+
+The diff since the gate line's head db5eaa5441 is that one import line and this file. The lane's PR comment after the push names the exact sha.

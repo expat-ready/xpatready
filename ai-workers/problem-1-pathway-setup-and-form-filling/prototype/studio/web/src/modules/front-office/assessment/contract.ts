@@ -3,7 +3,7 @@
 // every rule (who may run, override or review; the roll-up; "out of date"). Immigration values are never written here:
 // every word, point and source comes from the release the server ran (AGENTS rule 4, P-170).
 import { z } from "zod";
-import { OUTCOME_WORDS as CASE_WORDS } from "../../../../../contracts/case-check-words";
+import { OUTCOME_WORDS as CASE_WORDS } from "../../../../../contracts/case-check-words.ts";
 
 export const ASSESS_KEY = { view: "agent/assessment:view", run: "agent/assessment:run", override: "agent/assessment:override", review: "agent/assessment:review" } as const;
 export const base = (personId: string) => `/front-office/people/${encodeURIComponent(personId)}/assessment`;
