@@ -1,6 +1,6 @@
 # The pipeline: one strategy (3 Dec 2026)
 
-One page the founder can hold the whole system by. Rule: **built-in and proven first; custom only where nothing exists, and then small.** Evidence and detail: `lab-audit-2026-12-03.md`, `pipeline-builtins-map-2026-12-03.md`, `lab-cleanup-checklist-2026-12-03.md` (the working list), `records-files-inventory-2026-12-03.md`.
+One page the founder can hold the whole system by. Rule: **built-in and proven first; custom only where nothing exists, and then small.** Evidence and detail: `../history/lab-2026-12-06/lab-audit-2026-12-03.md`, `pipeline-builtins-map-2026-12-03.md`, `lab-cleanup-checklist-2026-12-03.md` (the working list), `records-files-inventory-2026-12-03.md`.
 
 ## 1. The line, start to finish
 

@@ -68,3 +68,5 @@ macOS Keychain, with no file anywhere (option (a)). The founder pastes a key int
 
 Names used, the same as the cloud secret's last segment:
 - `PLATFORM_BOLDSIGN_API_KEY`: the BoldSign sandbox key "expatready-staging", for FO-6v's Mac check.
+
+**SES sender identity (PF-4bv, 6 Dec, Lead 35):** one address verified in SES `ca-central-1` (VerificationStatus Success, read from the founder's CloudShell): the founder's own address on the expatready.com domain (named by role only; the address itself is not written here). It lets the staging Cognito pool send invitation and code emails. No secret.

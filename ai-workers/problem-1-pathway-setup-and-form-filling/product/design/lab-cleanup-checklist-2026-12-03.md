@@ -1,6 +1,6 @@
 # Lab clean-up checklist (living; started 3 Dec 2026, 05:45 IST)
 
-One list for the whole pipeline clean-up, so nothing is forgotten. Owner: the pipeline line (Founder desk 3 until 3 Dec 08:55 IST; Pipeline line 2 from 09:17 IST) with the founder, one step at a time, a founder Go per step. New findings are added as rows, never as side notes. Evidence and reasoning: `lab-audit-2026-12-03.md` (same folder). Status: Open / Doing / Done (with PR) / Founder (waits on him).
+One list for the whole pipeline clean-up, so nothing is forgotten. Owner: the pipeline line (Founder desk 3 until 3 Dec 08:55 IST; Pipeline line 2 from 09:17 IST) with the founder, one step at a time, a founder Go per step. New findings are added as rows, never as side notes. Evidence and reasoning: `../history/lab-2026-12-06/lab-audit-2026-12-03.md`. Status: Open / Doing / Done (with PR) / Founder (waits on him).
 
 ## Baseline (3 Dec, measured; this is what "before" means when we close)
 

@@ -396,3 +396,25 @@ The other three files' hits are cleared because the check no longer flags them, 
 Important touched this file. Every earlier Important stays fixed.
 
 Verdict: Approve b94f574b3fe83b867d50b865884cf8445eb4d623 (round 5; counts only with the tech lead's `Lead allows round 3:` line or as a `Fresh reviewer:` line, REVIEW.md §6)
+
+## Round 6 (diff-only, a59ec44fda..487e0eb16a: migration re-stamp)
+
+0 Important, 0 Nit, 0 Pre-existing.
+
+Read only `git diff -M a59ec44fda..487e0eb16a` (one commit, P-277/P-293: a push after Approve).
+
+| Check | Result |
+|---|---|
+| `git diff -M a59ec44fda..487e0eb16a` | Rename at 97% similarity of `prisma/migrations/20261205223000_library-score-grids__as1x_grid_language/migration.sql` to `20261206062600_…`. Only line 4, the stamp comment, changes ("Stamp 20261206062600, after main's newest (20261205230000 …)"). No SQL statement changes. The PR body's Storage line names the new folder. |
+| `python3 -I …/product/tools/migration-slots.py check origin/main..HEAD` | exit 0, `PASS migration slots: 1 new migration(s) against main's newest 20261205230000 (20261206062600_library-score-grids__as1x_grid_language)` |
+| `… check --batch origin/main..HEAD` | exit 0, same PASS line |
+| main's newest (`git ls-tree origin/main …/migrations`) | `20261205223000_shared__pf117_account_manager` and `20261205230000_cases__cs106c_lead_assessment`. The new stamp sorts after both, and the old stamp clashed with the first, so this fixes the root cause of the ci "migration slots" refusal. |
+| `git diff --name-only origin/main...HEAD` | 14 files, all AS-1x's, with one migration folder (`20261206062600_…`) |
+| `grep -rn 20261205223000_library` (excluding .git) | One hit only: this file's round-4 evidence table (history, as allowed). No live file names the old folder. |
+| `npx tsx tests/check_b164_no_engine_keys.ts` | 68 passed, 0 failed |
+
+The migration's SQL is byte-for-byte the same as the content approved at a59ec44fda. A stamp change cannot change the
+schema, so the builder's isolated-copy run of check_as1x_grid_language (22/22, migrations applied from scratch) is
+enough. I did not re-run it. Every earlier Important stays fixed. No new finding.
+
+Verdict: Approve 487e0eb16acf8a1a14724d27e8400ad80ce7fc0e (round 6, a diff-only push after Approve; counts only with the tech lead's `Lead allows round 3:` line or as a `Fresh reviewer:` line, REVIEW.md §6)
