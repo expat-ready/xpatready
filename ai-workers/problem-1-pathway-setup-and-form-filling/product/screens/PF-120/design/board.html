@@ -38,11 +38,13 @@ button{font:inherit;border-radius:8px;padding:7px 12px;border:1px solid #c3ccd8;
 <div class="notice bad" role="alert">Not published: fix the marked fields.</div>
 <label>Subject</label><input value="We need a document from you">
 <label>Body</label><textarea class="err" rows="5">Hello {{ client_nmae }}, please upload {{ document_name }} by {{ due_date }}.</textarea>
-<div class="errt">client_nmae is not a field of this template.</div>
+<div class="errt">{{ client_nmae }} is not a field of this template.</div>
 <div class="fields"><span class="muted">Insert a field:</span> <button>client_name</button><button>document_name</button><button>due_date</button><button>firm_name</button></div>
+<p class="muted"><b>Unsaved changes</b> · Publish and Send me a test save first.</p>
+<div class="ver"><b class="muted">Preview (Sample)</b><br><b>We need a document from you</b><br>Hello Sample client_name, please upload Sample document_name by Sample due_date.</div>
 <p class="muted">Draft, not sent to anyone. Saved 14:02 by Content publisher (Sample).</p>
 <label>Change note</label><input value="Clearer first line">
-<button>Save draft</button><button class="p">Publish</button><button title="Sends this wording, filled with Sample details, only to you (publisher@expatready.example).">Send me a test</button>
+<button>Save draft</button><button class="p">Publish</button><button title="Sends this wording, filled with Sample details, only to you (content.sample@expatready.example.com).">Send me a test</button>
 </div><div class="right"><h2>Versions · Email · English</h2>
 <div class="ver"><span class="badge pub">Published</span> <b>Version 2</b><div class="muted">Author Content publisher · published by Content publisher · 3 Dec 10:14<br>"Shorter subject"</div></div>
 <div class="ver"><span class="badge sup">Superseded</span> <b>Version 1</b><div class="muted">Author Platform Owner · 1 Dec 09:00<br>"First wording"</div><button>Roll back to version 1</button></div>
@@ -53,7 +55,7 @@ button{font:inherit;border-radius:8px;padding:7px 12px;border:1px solid #c3ccd8;
 <div class="frame"><nav><a class="on">Templates</a></nav>
 <main><h1>Document requested</h1>
 <div class="notice ok" role="status">Version 3 is published. Version 2 is superseded. Firms that use this template get the new version.</div>
-<div class="notice info" role="status">Sent to you at publisher@expatready.example. Open the demo inbox to read it.</div>
+<div class="notice info" role="status">Sent to you at content.sample@expatready.example.com.</div>
 <h2>Roll back to version 1 (dialog)</h2>
 <label>Why? (kept with the version)</label><input placeholder="Required">
 <button>Cancel</button><button class="p">Roll back</button>
