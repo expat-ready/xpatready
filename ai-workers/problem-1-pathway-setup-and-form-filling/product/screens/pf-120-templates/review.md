@@ -202,3 +202,88 @@ Every BR-1 to BR-9 element in "What gets built" is present and behaves as writte
 * "Completes: R1.120" is the tech lead's call.
 
 Verdict: Changes d04768665e254e89cf7ea96ac165a54431c38673
+
+## Fresh reviewer 2 (whole head 5cc2540851)
+
+The tech lead asked for a second fresh reviewer on the whole head, REVIEW.md §6. I had no earlier round on this PR. I read `git diff origin/main...5cc2540851` (11 files: `templates-page.tsx`, the new `template-page.tsx` and `templates-contract.ts`, one route line, two checks, the card fragment, `qa/built/R1.120.md` and records). I judged it against concept.md, brief 3b, challenge.md (Build discoveries) and layout.html. I worked in a detached worktree, on my own copy (`isolated.sh pf120fr2 4819`, live AI off, US$0). The copy is now stopped and the worktree removed.
+
+**Summary: 0 Important, 3 Nit, 1 Pre-existing.**
+
+### What I ran
+* `tsx studio/tests/check_pf120_templates_browser.ts 4819 xr_studio_pf120fr2`: **exit 0, 40/40**. It covers B1 to B7b, N and K. axe found 0 issues at 1024 and 1440, and there was no page error.
+* I ran my own Playwright probes (in my scratchpad), signed in as the Owner.
+  * Open a template: 214 ms.
+  * French with no English version published: the screen gives the NO_ENGLISH_BODY words on the Message field and in the summary.
+  * A 10,050-character message: "at most 10000 characters" shows on the field, and nothing is saved.
+  * French, Japanese and Arabic text, and a 180-character name: no sideways scroll on the list or the workspace at 1440, 1024, 400 or 512@2x (200 %).
+  * The search filters on Enter (`?q=` in the address).
+  * Finding 2 below comes from one of these probes.
+* `graph.mjs --check`: G1 0, G2 0, G4 0, G5 0.
+
+### Earlier Importants, checked on this head
+* The fresh reviewer's I1 (Load the latest left a colleague's newer draft marked out of date) is fixed at its root cause. `latest()` now takes the draft's own `baseVersion` unless typing is kept (`template-page.tsx:137`), and B7b proves it.
+* Round 1 and 2's I1 (no unseen re-base) is fixed. `save()` refuses when the newest version differs from the one seen (`:150`), and B6c proves it.
+* Round 1 and 2's I2 (focus) is fixed: `land()` and `focusSoon()` at `:73-80`, proved by K.
+* The earlier Nit 2 ("version 0") is fixed (`templates-contract.ts:124,126`). The earlier Nit 3 (the test's name) is fixed (`check_pf120_templates_browser.ts:264`).
+
+### Code read (screen-review step 5)
+* The server decides every rule. The screen only hides buttons using `/api/system/me` keys (`mayOn`, `templates-contract.ts:66-70`), and B5 shows a forced POST gets 403.
+* The list makes one GET and filters in the browser. No call is made per row.
+* Every text is rendered through React, so nothing comes from user HTML. The preview shows fields as chips, using the server's field pattern.
+* Send is disabled while a send runs, and the server makes a new idempotency key for each request (`test-send.ts:95`).
+* A refusal shows on its field and in a summary, and the typing stays.
+* The tests fail when their rule is removed: every B case has a pass and a fail.
+* No schema change, no migration, no api/ change, so this is not a risky PR (§5).
+
+### Findings
+1. **Nit: at 1024 px the versions table still cuts "Roll back to N" off, and now breaks words in the middle of a letter run** ("Rollba ck of 1", "secon d"). See screenshot `ka-1024` in my scratchpad: the button's right edge is at 1053 px and its box ends at 1000. The cause is `template-page.tsx:242-249` (`[overflow-wrap:anywhere]` on the Change note cell, a 5-column dense table in half the width). This is the earlier fresh review's Nit 4, still open. Bug class: clipped action. Fix: let the cell break only at words (`break-words`), or put "Published by · when" under the version number at `lg` width.
+2. **Nit: your own Roll back does not mark your unsaved typing as out of date.** Probe: version 2 is published, I type in the message, then roll back to 1 (version 3). Afterwards there is no out-of-date notice and Publish is offered. "Save and publish" would publish text written on version 2 over the rollback, with no Compare. The cause is `template-page.tsx:284`: it sets `seen.version` to the new version, so `behind` (`:99`) turns false. A saved draft in the same case does read as out of date, through `baseVersion`. Bug class: inconsistent stale-state rule. It is low risk, because it is the person's own act in the same tab and the text is on screen. Fix: keep `seen.version` as it was when `edits[pane]` is dirty, or turn off Roll back while there are unsaved changes.
+3. **Nit: the proof numbers are stale.** `qa/built/R1.120.md` and the PR body say "32/32 on b791066aff", and run-suites says `RESULT_PENDING`. The head gives 40/40. Bug class: stale evidence. Fix: put the head's numbers and the run-suites exit code in both before labelling.
+4. **Pre-existing: `PUT /api/system/templates/:key/draft` takes no token or version.** This includes the narrow race between the screen's read and its save (`:143-155`). It is known, a runtime row, and not this PR's.
+
+### Concept fit, D1–D20, BIC
+BR-1 to BR-9 are present and behave as written. The words follow §5, and no requirement ids show on screen. Three things differ from the concept, and I accept all three because they are recorded in challenge.md: the facets are drop-down lists, the crumb reads "A template", and an out-of-date draft offers only Compare and move. Everything on the "Not built" line is absent, as it should be.
+
+**D (1–5):** D1 5 · D2 4 (the screen's checks hold; the server's token is Pre-existing 4) · D3 5 · D4 N/A · D5 4 · D6 4 · D7 N/A · D8 4 · D9 4 · D10 5 · D11 4 (Nit 2) · D12 4 · D13 4 (axe 0; Nit 1) · D14 4 · D15 5 (one GET; 214 ms) · D16 5 · D17 and D20 simulated only · D18 4 · D19 N/A.
+
+**BIC (in spirit; concept §4c: N/A as a whole):** BIC-11 Met · BIC-13 Met · BIC-18 Met · BIC-19 Met · BIC-20 Partly (Nit 1).
+
+### Journey test (reviewer; the one score for this check)
+Journeys, as a Content publisher unless named:
+* J1 main path: filter, open, draft, refusal on the field, fix, publish, Save and publish, test to my own inbox, roll back.
+* J2 an ExpatReady email, as a Content publisher and as the Owner.
+* J3 no key, and an unknown key.
+* J4 a second tab publishes.
+* J5 a colleague publishes while I type.
+* J6 a colleague's draft, then Load the latest.
+* J7 French before English.
+* J8 long, non-English text at 400, 1024 and 200 %.
+* J9 my own roll back with unsaved typing.
+
+J1 to J8 pass, through the check's B and K cases plus my probes. In J9 the typing is not marked (Nit 2). For the data underneath, I read the API after each step: one draft, the versions and notes as entered, and one ALLOWED line per test (B2).
+
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | 40/40; J1 to J8 |
+| Next step obvious | 1 | one filled action per state; Compare and move or Load the latest in each notice |
+| Plain words | 1 | §5 words; NO_ENGLISH_BODY and the length limit in words |
+| Feedback and state | 1 | "Firms get version N" kept apart from the draft line (Nit 2 aside) |
+| Correct data | 1 | API reads after each step; no unseen re-base (B6c, B7, B7b) |
+| Error recovery | 1 | typing kept on a refusal; leaving asks first |
+| Accessibility and screen sizes | ½ | axe 0 and no sideways scroll, but at 1024 the row's action is cut off (Nit 1) |
+| Speed | 1 | open in 214 ms; no wait over 1 s |
+| Visual quality | ½ | team look; words broken mid-word in the versions table (Nit 1) |
+| Trust and sources | 1 | draft and published kept apart; tests to my own address only; no AI |
+
+**9 / 10: pass** (8 or more, no 0). The most valuable fix is Nit 1.
+
+### Could not check
+* A real screen reader, and an intended user's unaided walk (D17, D20).
+* `JOURNEY_STRICT=1` LCP and CLS. The browser logs "Failed to load resource 422" for the refusals the screen expects, which a strict console rule would count.
+* `run-suites.sh`, which I was told not to run (Nit 3).
+
+### Questions (left-out work)
+* Pre-existing 4 needs a runtime row: a draft token on PUT draft.
+* "Completes: R1.120" is the tech lead's call.
+
+Fresh reviewer: Approve 5cc2540851cd1602a36c381ff1263d7bbcc2da2e
