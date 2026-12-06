@@ -83,6 +83,7 @@ const { BILLING_EMAILS_CRON, BILLING_EMAILS_QUEUE, BillingEmails, EMAIL_NOT_SENT
 const { BILLING_EMAIL, BILLING_EMAIL_VERSION, billingEmailWords } = await import("../api/src/platform/billing/emails/words.ts");
 const { CANCEL_SET_ACTION, CANCEL_UNDONE_ACTION } = await import("../api/src/platform/billing/emails/actions.ts");
 const walls = await import("../api/src/platform/firm-scope.ts");
+const { requestScope } = await import("../api/src/platform/observability/log.ts");
 const emailsFeature = (await import("../api/src/features/platform-billing-emails.ts")).default;
 const rulesFeature = (await import("../api/src/features/platform-billing-rules.ts")).default;
 
@@ -212,6 +213,48 @@ try {
     await setSub("TRIAL", 10, { trialEnd: new Date(clock.now() + 10 * DAY).toISOString() }); const n = firmMail().length;
     const r = await confirm("firm"), got = since(n);
     ok("R1.91-3 pass (trial): a trial switch → one plan change confirmation each, with no amount charged", r.kind === "trial" && got.length === 3 && got.every((m) => m.templateKey === BILLING_EMAIL.PLAN_CHANGED && !/charged/.test(m.text)), { r, got: got.map((m) => m.text) });
+  }
+
+  // ------------------------- R1.91-5 (j_91 W9 on main, run 47614267808): the at-once send inside the Owner's request
+  // The routes above run with no request scope (this test app has no hook.ts middleware), so AuditPort's request rule
+  // (audit-event.ts: in a signed-in request a line names that request's own actor) never applied here; on the running app
+  // it refused the email_sent line and only the sweep wrote it, minutes later. Here the request scope hook.ts sets.
+  {
+    const ownerWord = `staff:${OWNER_ID}`;
+    const asOwnersRequest = <T>(fn: () => Promise<T>) => requestScope.run({ correlationId: "pf16e-r191-5", firmId: () => FIRM, audit: () => ({ actor: ownerWord, actorType: "FIRM_STAFF" as const }) }, () => walls.withFirm(FIRM, fn));
+    // Fail: the cause, kept as a check: the system's own word in the Owner's request is refused by AuditPort.
+    const refused = await asOwnersRequest(() => db.$transaction((tx) => auditEvent.record(tx, { firmId: FIRM, actor: "system:platform.billing.emails", action: EMAIL_SENT_ACTION, entity: "platform_subscription", entityKey: "billing-email:pf16e-r191-5-probe",
+      summary: "probe (never written)", detail: {}, before: null, after: null }))).then(() => "written", (e: Error) => e.message);
+    ok("R1.91-5 fail (the cause of j_91 W9): in a signed-in request AuditPort refuses a line whose actor is the system's word, not the request's own", /this request is staff:/.test(refused) && sentLines() === Number(sql(`select count(*) from audit_event where firm_id = '${FIRM}' and action = '${EMAIL_SENT_ACTION}' and entity_key <> 'billing-email:pf16e-r191-5-probe'`)), refused);
+    // Pass: a trial switch confirmed in the Owner's request records its email_sent line at once, naming the Owner.
+    await setSub("TRIAL", 10, { trialEnd: new Date(clock.now() + 10 * DAY).toISOString() }); const n = firmMail().length, l = sentLines();
+    const r = await asOwnersRequest(async () => { const pv = await changes.preview(owner, { plan: "firm", period: "month" }); return changes.change(owner, { plan: "firm", period: "month", prorationDate: pv.prorationDate, kind: pv.kind as never, amountDueNowCents: pv.amountDueNowCents }); });
+    const line = sql(`select actor || '|' || (detail->>'source') from audit_event where firm_id = '${FIRM}' and action = '${EMAIL_SENT_ACTION}' order by at desc, seq desc nulls first limit 1`);
+    ok("R1.91-5 pass (j_91 W9): a trial switch in the Owner's signed-in request → its email to each, and its one email_sent line at once (no sweep), naming the Owner's request", r.kind === "trial" && since(n).length === 3 && sentLines() === l + 1 && line === `${ownerWord}|plan.change.applied`, { r, sent: since(n).length, lines: sentLines() - l, line });
+    await emails.sweep(); await asOwnersRequest(() => emails.sendFor(FIRM));
+    ok("R1.91-5 fail (once): the sweep and a second send in a request after it send nothing more and write no second line", since(n).length === 3 && sentLines() === l + 1, { sent: since(n).length, lines: sentLines() - l });
+    // Fail (review Nit 1, break m1): a line the Owner did not write (here another staff member's change, as a webhook's
+    // cancel would be) is not sent or closed by the Owner's request: it waits for the sweep, which names the system.
+    {
+      await setSub("TRIAL", 10, { trialEnd: new Date(clock.now() + 10 * DAY).toISOString() });
+      const quietOther = new PlanChanges({ db, billing, plans: stripe, bookings, audit: auditEvent, clock: fake });
+      const other = { firmId: FIRM, staffId: ADMIN_ID } as never;
+      await walls.withFirm(FIRM, async () => { const pv = await quietOther.preview(other, { plan: "firm", period: "month" }).catch(() => null); if (pv) await quietOther.change(other, { plan: "firm", period: "month", prorationDate: pv.prorationDate, kind: pv.kind as never, amountDueNowCents: pv.amountDueNowCents }).catch(() => null); });
+      const src = sql(`select id from audit_event where firm_id = '${FIRM}' and actor = 'staff:${ADMIN_ID}' and action in ('plan.change.applied', 'platform.plan.changed') order by at desc, seq desc nulls first limit 1`);
+      const n2 = firmMail().length;
+      await asOwnersRequest(() => emails.sendFor(FIRM));
+      const afterOwner = sql(`select count(*) from audit_event where firm_id = '${FIRM}' and entity_key = 'billing-email:${src}'`);
+      await emails.sweep();
+      const afterSweep = sql(`select actor from audit_event where firm_id = '${FIRM}' and entity_key = 'billing-email:${src}'`);
+      ok("R1.91-5 fail (another person's line): the Owner's request leaves a line it did not write (no email, no line); the sweep sends it, in the system's word", !!src && afterOwner === "0" && since(n2).length === 3 && afterSweep === "system:platform.billing.emails", { src: !!src, afterOwner, sent: since(n2).length, afterSweep });
+    }
+    // The sweep (a job, no request) still writes the system's word: a line from the quiet change below.
+    await setSub("TRIAL", 10, { trialEnd: new Date(clock.now() + 10 * DAY).toISOString() });
+    const quiet = new PlanChanges({ db, billing, plans: stripe, bookings, audit: auditEvent, clock: fake });
+    await walls.withFirm(FIRM, async () => { const pv = await quiet.preview(owner, { plan: "firm", period: "month" }); return quiet.change(owner, { plan: "firm", period: "month", prorationDate: pv.prorationDate, kind: pv.kind as never, amountDueNowCents: pv.amountDueNowCents }); });
+    await emails.sweep();
+    const swept = sql(`select actor from audit_event where firm_id = '${FIRM}' and action = '${EMAIL_SENT_ACTION}' order by at desc, seq desc nulls first limit 1`);
+    ok("R1.91-5 pass (the sweep's word): a line the sweep sends, outside any request, is still recorded as system:platform.billing.emails", swept === "system:platform.billing.emails", swept);
   }
 
   // ------------------------------------------------------------------------------ a lower plan booked (SA-4-76)
