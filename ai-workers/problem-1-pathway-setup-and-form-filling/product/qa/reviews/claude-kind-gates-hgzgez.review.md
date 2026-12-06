@@ -168,3 +168,23 @@ While I reviewed, the branch moved to 89158b958f and then ecf6b7915b. Both commi
 Fresh reviewer: Changes 09ec912d7a7e696a8519f7c5e1c39a5c41b35c57
 
 **Verdict: Changes.** To fix: Important 1. This is a risky PR, so it must be fixed, or resolved with a one-line reason the reviewer accepts, before Approve.
+
+## Fresh reviewer, re-check: claude/kind-gates-hgzgez @ d21663ace7f297a477d3563c5c60bef5ba0b2d82 (diff only, since 09ec912d7a)
+
+Scope: `git diff 09ec912d7a..d21663ace7`. The code change is `tests/check_csw4_walls.ts` alone; the rest is the PR body, challenge.md and the records.
+
+**0 Important, 0 Nit, 0 Pre-existing** (nothing new raised)
+
+* **Important 1: fixed, at the root cause for model and raw-SQL reads.**
+  * What the new check does: `theList` now reads every case-side file in `api/src` that git tracks, leaving out `platform/` and `front-office/`. Every file that queries a forced table by model or raw SQL must be on CS-W3's PROVEN or SETS_FIRM list (44 files), or be a named `HELPERS` entry.
+  * The one helper: `case-deadlines/milestones`. Every file that imports it must be on its callers list and itself PROVEN or SETS_FIRM.
+  * Planted fail: an unlisted `zz-planted-job.ts` that reads `caseMilestone` is named.
+  * The challenge.md and PR-body wording now match what is checked.
+  * Limit, not blocking: relation reads (`include`/`select`) from unlisted case-side files are not covered. I checked my earlier scan of those files by hand (checklist, programs, workspace, finder, lifecycle, health-verdict, field-draft-items, sources, impact). Every hit was a name clash: a JSON field, a local object, or another model's relation (`configRelease.snapshot`, `combination.forms`). None is a Prisma read of a forced table, so nothing escapes today. It is noted under Questions.
+* **Nit 2: fixed.** Both dynamic-SQL lines now match `\mexecute\M` after removing `execute function|procedure`, so `EXECUTE <variable>` is caught. The planted `fo_dup_live_party` line still names exactly that function.
+* **Suite:** `COPY_PREFIX=fr2 run-suites.sh --only "check_csw4_walls.ts"` on d21663ace7 exited 0 with 37 passed, 0 failed. That includes both new list lines and both wall rounds, each on a fresh scratch database.
+* **Question (left out, for the Lead's register):** extend the case-side reader check to forced relation fields in unlisted case-side files, with a name-clash list as `RELATION_READERS` has for ALLOW.
+
+Fresh reviewer: Approve d21663ace7f297a477d3563c5c60bef5ba0b2d82
+
+**Verdict: Approve** (no open Important. On this risky PR, Important 1 is fixed and verified above.)
