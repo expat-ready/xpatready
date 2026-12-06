@@ -197,6 +197,12 @@ try {
   ok("PF-4ps ST6 fail: another client's case, another firm's, a random, a malformed and a 600-character id → the same 404 as GET /api/portal/cases/:id", refused.every((r) => r.status === 404 && r.text === case404.text) && case404.status === 404 && !refused.some((r) => /C-2026|private/.test(r.text)), refused.map((r) => [r.status, r.body]));
   const extra = await stream(tA, "?personId=" + PB), twice = await stream(tA, `?caseId=${A1}&caseId=${A1}`);
   ok("PF-4ps ST6 fail: an unknown query field → 422 naming it; a repeated caseId → 422 naming caseId (PF-28)", extra.status === 422 && extra.body.fields?.personId && twice.status === 422 && twice.body.fields?.caseId, [extra.body, twice.body]);
+  // Breaker Major 1 (Lead 37: (a)): the case filter is FO-14's own query, its cap of 20 per case, so a quiet case keeps its
+  // updates however many general ones come after.
+  for (let n = 0; n < 21; n++) await sent(PB, { text: `General update ${n + 1} for Client B.` });
+  const bAll = await stream(tB), bCase = await stream(tB, `?caseId=${B1}`);
+  ok("PF-4ps ST6 fail (breaker Major 1): after 21 general updates the unfiltered stream holds the newest 20, the case's update not among them", bAll.body.updates.length === 20 && !bAll.body.updates.some((u: { caseId: string | null }) => u.caseId === B1), bAll.body.updates.length);
+  ok("PF-4ps ST6 pass (breaker Major 1): ?caseId= a quiet own case still reads its update after 21 general ones; lastUpdate stays the person's", bCase.status === 200 && bCase.body.updates.length === 1 && bCase.body.updates[0].text === "Client B private words." && bCase.body.updates[0].caseNumber === "C-2026-00077" && bCase.body.lastUpdate === bAll.body.lastUpdate, bCase.body);
 
   // ST7
   const noTok = await stream(""), staffTok = await stream(staff);

@@ -80,17 +80,21 @@ export class Engagement {
     return { repeated: done.repeated, answer: { id: done.id, state: done.state, reason: done.reason, lastUpdate: (await this.delivered(firm, personId.toLowerCase(), 1, done.createdAt))[0]?.at ?? null } };
   }
 
-  /** For the client portal's read (a later part): last update, the newest 20 sent updates and the newest 20 events. */
-  async streamFor(firmId: string, personId: string) {
+  /** For the client portal's read (PF-4ps (b1)): last update (the person's), the newest 20 sent updates (with caseId, the
+   *  newest 20 of that case: the cap applies per case, breaker Major 1 on #5372) and the newest 20 events. The caller says
+   *  the case is the person's own; a case id that is not a UUID reads no update. */
+  async streamFor(firmId: string, personId: string, caseId?: string) {
     if (typeof personId !== "string" || !UUID.test(personId)) return { lastUpdate: null, updates: [], activity: [] };
-    const pid = personId.toLowerCase(), updates = await this.delivered(firmId, pid, ENGAGEMENT_EVENTS);
-    return { lastUpdate: updates[0]?.at ?? null, updates, activity: await withFirm(firmId, () => this.activity.recent(firmId, pid, ENGAGEMENT_EVENTS)) };
+    if (caseId !== undefined && (typeof caseId !== "string" || !UUID.test(caseId))) return { lastUpdate: null, updates: [], activity: [] };
+    const pid = personId.toLowerCase(), cid = caseId?.toLowerCase() ?? null, updates = await this.delivered(firmId, pid, ENGAGEMENT_EVENTS, undefined, cid);
+    const lastUpdate = cid ? (await this.delivered(firmId, pid, 1))[0]?.at ?? null : updates[0]?.at ?? null;
+    return { lastUpdate, updates, activity: await withFirm(firmId, () => this.activity.recent(firmId, pid, ENGAGEMENT_EVENTS)) };
   }
 
   /** Reads PF-19's outbox state: an ACCEPTED update counts once its msg_outbox row is SENT or DELIVERED. */
-  private delivered(firmId: string, personId: string, take: number, before = new Date("9999-01-01")) {
+  private delivered(firmId: string, personId: string, take: number, before = new Date("9999-01-01"), caseId: string | null = null) {
     return withFirm(firmId, async () => this.db.$queryRaw<{ at: Date; text: string; caseId: string | null }[]>`SELECT u.created_at AS at, u.body AS text, u.case_id::text AS "caseId"
       FROM fo_client_update u JOIN msg_outbox o ON o.firm_id = u.firm_id AND o.id = u.outbox_id WHERE u.firm_id = ${firmId}::uuid AND u.state = 'ACCEPTED' AND o.state IN ('SENT', 'DELIVERED')
-      AND u.created_at < ${before} AND u.person_id = ANY(${await treeOf(this.db, firmId, personId)}::uuid[]) ORDER BY u.created_at DESC, u.id DESC LIMIT ${take}`);
+      AND u.created_at < ${before} AND (${caseId}::uuid IS NULL OR u.case_id = ${caseId}::uuid) AND u.person_id = ANY(${await treeOf(this.db, firmId, personId)}::uuid[]) ORDER BY u.created_at DESC, u.id DESC LIMIT ${take}`);
   }
 }

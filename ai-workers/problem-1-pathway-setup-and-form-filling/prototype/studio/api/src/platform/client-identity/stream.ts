@@ -11,8 +11,9 @@
 // * Each update's `date` is YYYY-MM-DD in the firm's time zone (platform.time_zone).
 // * `?caseId=<one of the client's own cases>` keeps that case's updates; any other value (another client's case,
 //   another firm's, an unknown or malformed id) is the same 404 as GET /api/portal/cases/:id. Any other query field is
-//   a 422 naming it (PF-28's one input rule). The filter keeps the case's updates among the person's 20 newest (streamFor's
-//   cap), so a case whose updates are all older reads none (review Nit 1; per-case reads are a later row).
+//   a 422 naming it (PF-28's one input rule). The filter is FO-14's own query (streamFor's caseId), so the cap of 20 is
+//   per case: a quiet case keeps its updates however many general ones follow (breaker Major 1; Lead 37 on #5372: (a)).
+//   lastUpdate stays the person's.
 import { Controller, Get, Header, Inject, Injectable, Query, Req } from "@nestjs/common";
 import { z } from "zod";
 import { Db } from "../../core.ts";
@@ -24,7 +25,7 @@ import { UUID } from "./service.ts";
 
 /** What the portal needs of the front office's stream (Engagement.streamFor's shape, FO-14). */
 export type PortalStreamSource = {
-  streamFor(firmId: string, personId: string): Promise<{ lastUpdate: Date | null; updates: { at: Date; text: string; caseId: string | null }[] }>;
+  streamFor(firmId: string, personId: string, caseId?: string): Promise<{ lastUpdate: Date | null; updates: { at: Date; text: string; caseId: string | null }[] }>;
 };
 export const PORTAL_STREAM = Symbol.for("platform.PortalStreamSource");
 
@@ -45,7 +46,7 @@ export class ClientStream {
     const [own, zone, stream] = await Promise.all([
       this.ownCases(c),
       withFirm(c.firmId, () => readSetting<string>(this.db, c.firmId, TIME_ZONE.key)),
-      this.source.streamFor(c.firmId, c.personId),
+      this.source.streamFor(c.firmId, c.personId, filter ?? undefined),
     ]);
     if (filter !== null && !own.has(filter)) return notInFirm("case");
     const day = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" });
@@ -53,7 +54,7 @@ export class ClientStream {
       const id = u.caseId?.toLowerCase() ?? null, number = id ? own.get(id) : undefined;
       return { at: u.at.toISOString(), date: day.format(u.at), text: u.text, caseId: number ? id : null, caseNumber: number ?? null };
     });
-    return { lastUpdate: stream.lastUpdate?.toISOString() ?? null, updates: filter === null ? updates : updates.filter((u) => u.caseId === filter) };
+    return { lastUpdate: stream.lastUpdate?.toISOString() ?? null, updates };
   }
 
   /** The client's own cases (id → number): those whose case-side client names the account's person. */
