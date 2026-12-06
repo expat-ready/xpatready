@@ -300,7 +300,8 @@ try {
   o = await tokenOf(OWNER);
   const lost = await call(base, "GET", `/api/system/firms/${F3}`, { token: o });
   const lostInbox = sql(`select coalesce(email, 'none') || '/' || active::text from platform_firm_account_manager_inbox('${F3}')`);
-  sql(`insert into plat_system_role_grant (id, staff_id, role_code) values (gen_random_uuid(), '${OWNER2}', 'platform-owner')`);
+  // QA-887: dated by this check's app clock, as the app's own grants are (the database's now() is the real time).
+  sql(`insert into plat_system_role_grant (id, staff_id, role_code, granted_at) values (gen_random_uuid(), '${OWNER2}', 'platform-owner', to_timestamp(${clock.now() / 1000}))`);
   o = await tokenOf(OWNER);
   const regained = await call(base, "GET", `/api/system/firms/${F3}`, { token: o });
   ok("PF-117 fail/pass (SA-2-26, review r1): an account manager whose Owner role ended shows \"account manager inactive\" and gets no alert email; with the role back, active again",
@@ -322,6 +323,16 @@ try {
   o = await tokenOf(OWNER);
   const plainRoles = await call(base, "PUT", `/api/system/staff/${SUPPORT}/roles`, { token: o, body: { roles: ["platform-support", "platform-content-publisher"] } });
   ok("PF-117 pass (breaker r1 M1): a role change of someone who manages no firm answers as before (no handover)", plainRoles.status === 200 && !("handover" in plainRoles.body), plainRoles.body);
+  // QA-887: a grant dated a second after both the app's and the database's clocks (clock skew) still ends: 200, ended at its
+  // own start (never before it), one ALLOWED line; before the fix this was a 500 (plat_system_role_grant_ends_later).
+  const SKEW = await person("Skew", ["platform-support"]);
+  sql(`insert into plat_system_role_grant (id, staff_id, role_code, granted_at) values (gen_random_uuid(), '${SKEW}', 'platform-content-publisher', greatest(now(), to_timestamp(${clock.now() / 1000})) + interval '1 second')`);
+  o = await tokenOf(OWNER);
+  const skewed = await call(base, "PUT", `/api/system/staff/${SKEW}/roles`, { token: o, body: { roles: ["platform-support"] } });
+  ok("PF-117 fail (QA-887): a role removed from a grant dated a second in the future (clock skew) is 200, ended at its own start, one ALLOWED line; never a 500",
+    skewed.status === 200 && sql(`select count(*) from plat_system_role_grant where staff_id = '${SKEW}' and role_code = 'platform-content-publisher' and ended_at is not null and ended_at = granted_at`) === "1"
+    && sql(`select count(*) from plat_system_role_grant where staff_id = '${SKEW}' and ended_at is null`) === "1"
+    && Number(sql(`select count(*) from plat_system_audit where route = '/api/system/staff/:id/roles' and outcome = 'ALLOWED' and target->>'staffId' = '${SKEW}'`)) === 1, skewed.body);
   // Breaker r1 M2: a reactivated account manager is a new hire: their firms are released (each its line), never theirs again.
   o = await tokenOf(OWNER);
   const off2 = await call(base, "POST", `/api/system/staff/${OWNER2}/deactivate`, { token: o, body: { reason: "Sample: left" } });

@@ -2,7 +2,7 @@
 
 current_lead: local_0e7a9375-72c9-41be-8d7f-b064599ba6e1 Lead 37 · 6 Dec 09:34 IST (took over from Lead 36 local_51c9d6b7, P-446: context ~330k; Opus 5.5 medium, P-788)
 
-updated: 2026-12-06 11:18 IST: Lead 37 check (#5281 read, #5300, recut).62 lanes, #5281, #5286).57 qa, #5360).
+updated: 2026-12-06 11:49 IST: Lead 37 check (Works gap, keyed walks, #5281 re-cut).62 lanes, #5281, #5286).57 qa, #5360).
 
 
 ## Earlier hand-overs
@@ -28,7 +28,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 🗂 Lead 34 → Lead 35 🤝 line (queue, #5286/#5313 asks, R1.15, R1.97, records PR #5317, owed): word for word in `history/STATE-2026-12-06-0725-lead34-moved-lines.md`.
 🗂 Lead 35 → Lead 36 🤝 line (queue, waiting items, founder's standing lane-sweep ask, plan switch ~11:45, new rows, owed): word for word in `history/STATE-2026-12-06-0830-lead36-moved-lines.md`.
 🗂 Lead 36 → Lead 37 🤝 line (lanes LAB-GO/EV-98/SHAPE-5/qa R1.34/qa R1.117 ids, gate lines, open PRs, owed) and Lead 37's 09:43 ▶️ line: word for word in `history/STATE-2026-12-06-1000-lead37-moved-lines.md`.
-▶️ **Lead 37 (local_0e7a9375):** checks 09:58-11:2x IST word for word in `history/STATE-2026-12-06-1120-lead37-moved-lines.md`. **Now (11:18 IST):** plan 82% (~2%/h, no hold); in flight: R1.62 PF-4ps (c) session_01Ln6TiQ1HPAeHzRKhi3FyPo (~300k: hand-over at 350k), (b1) session_01Ln6TiSWLBudUcQeJf3wtJW; #5281 ready (Lead read fc21a83a80); #5286 queued; #5300 conflict answered (brief (a) R1.52 on merge); #5360 founder's Ready = merge; qa R1.57 Partial on main. Standby Lead 38 local_1109056b; desk local_52cbac2b.
+▶️ **Lead 37 (local_0e7a9375):** checks 09:58-11:2x IST word for word in `history/STATE-2026-12-06-1120-lead37-moved-lines.md`. **Now (11:18 IST):** plan 82% (~2%/h, no hold); in flight: R1.62 PF-4ps (c) session_01Ln6TiQ1HPAeHzRKhi3FyPo (~300k: hand-over at 350k), (b1) session_01Ln6TiSWLBudUcQeJf3wtJW; #5281 ready (Lead read fc21a83a80); #5286 queued; #5300 conflict answered (brief (a) R1.52 on merge); #5360 founder's Ready = merge; qa R1.57 Partial on main. Standby Lead 38 local_1109056b; desk local_52cbac2b. · **11:49 IST:** 🔴 Works flat 89 since 10:07; no Partial has all parts merged (gap = open PRs, not qa); realistic today +5-7, not 13 (desk told founder). Keyed walks on main: j_91 20/22 (W9 email audit line, W10 portal host) → lane R1.91-5 session_01Ln6TiRmPXScxrnvdJQxdt1; j_57 17/27 (QA-885, card Checkout has no payment_method_types) → brief QA-885-brief-lead37.txt. #5281 Claude Approvals blocked (stale merge base): re-cut on a new branch, no force-push. #5271 pr-suites red. #5300 and #5372 gated. Plan 83%.
 🗂 Lead 35's ▶️ lines (07:44-08:18 checks, gate lines, rulings, briefs): word for word in `history/STATE-2026-12-06-0850-lead35-moved-lines.md`.
 🗂 Lead 34's ▶️ line (06:44-08:2x checks, answers, briefs, rows): word for word in `history/STATE-2026-12-06-0725-lead34-moved-lines.md`.
 🗂 Lead 33's ▶️ line (all checks 05:26-06:4x, lane session ids, rulings): word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md`.
