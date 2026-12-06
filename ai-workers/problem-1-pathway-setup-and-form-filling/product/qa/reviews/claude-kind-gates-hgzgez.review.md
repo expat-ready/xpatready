@@ -402,3 +402,33 @@ Findings:
 No Important finding is open under LR-133 (an Important must be fixed or answered before a risky PR merges).
 
 Verdict: Approve
+
+## Diff-only re-review, 1c86b2a5fa..33c0ea2740 (merge-queue fixes: finished story, C7.3 tick)
+
+Scope: `git diff 1c86b2a5fa 33c0ea2740 -- prototype/studio`, limited to this PR's own changes. `git show --cc c5d0ef6ffb` (the merge of origin/main) has no combined hunks, so main's files came in unchanged. The PR's own changes are `git diff c5d0ef6ffb 33c0ea2740`: 9 lines added and 1 removed, in `api/src/sample-validated.ts` (3ce20ebadc) and `api/src/case-prepare.ts` (33c0ea2740).
+
+Summary: 0 Important, 1 Nit, 0 Pre-existing.
+
+Checked:
+* **Finished story (sample-validated.ts:80-86).** `copiesWithHash` now reads the case's `firmId` from `runtime_case` only when `currentFirm()` is unset. `runtime_case` is not among the csw4 migration's 23 forced tables, so this read works with no firm. The function then runs its reads (case_participant, subject, form_instance) inside `withFirm(firmId)`. The callers:
+  * `features/checkpoint/200-finished-story.ts:16` → `storyValidatedFile` → `matchStoryValidated(copiesWithHash)` (`:170`). It runs with no firm, so it now reads as the case's firm. This was the TypeError on `p.subject`.
+  * `sample-case.ts:114` → `replaySavedReadBacks` (`:142`). This caller is on SETS_FIRM and already runs as the Sample firm. With the firm set, the new branch is skipped, so its behaviour is unchanged.
+  * Only the reads are wrapped. The upload door call (`forms.validated`) inside `replaySavedReadBacks` still runs in the caller's context, so the firm never widens past the lookup.
+  * An empty-firm request cannot reach this through an HTTP route. `copiesWithHash` has no route caller; it is used only by the two demo loaders and check_qa285.
+  * The fix belongs here rather than in the caller. Here it covers both callers with a single lookup, and a call that already has a firm is left alone.
+* **CS-W3 census (Walls between firms, census of case-table queries).** The census at `tests/check_csw3_firm_scope.ts:1075-1081` checks four things: list membership, counts (ALLOW 9 / PROVEN 51 / SETS_FIRM 9), that PROVEN files have no start-up, timer or queue entry, and that SETS_FIRM files contain `withFirm(`. Nothing forbids a file on ALLOW from calling `withFirm`. The builder reports the census at 141/141.
+* **check_qa285 still passes.** Its `fakeDb().case.findUnique` returns no `firmId`, so the new branch falls through to the unscoped read. Local run at 33c0ea2740 (`TSX_TSCONFIG_PATH=api/tsconfig.json`): 15/15 passed.
+* **C7.3 tick (case-prepare.ts:876).** `mayReach(actor, "officer")` now runs before the `filing_item` read. It is a pure function with no database access, and `Runtime.reach` (`runtime.ts:181`) calls the same function again later, so the words and statuses come from one place. Outcomes for the three callers (`sheet`, and the tick on and off at `:792,819,848`):
+  * **Configuration author (no firm):** 403 "… works on configuration, not on cases." Before this fix it was 404, because the wall hid the item. That 404 was the C7.3-20/24 failure.
+  * **Client:** 403 "Only the case officer can do this.", the same words `reach` gave on main. A client request may carry no firm, which could otherwise have turned this into a 404 under the walls; it no longer can.
+  * **Officer of another firm:** passes `mayReach`. The walled read in the request's own firm finds no item, so the answer is 404 "No such item." No 403 leaks, and the outcome is unchanged from 1c86b2a5fa.
+  * **Officer of the case's firm:** unchanged.
+  * **Item that does not exist:** a non-officer now gets 403 instead of 404. This tells them nothing about any item, and it matches reach's own order (duty first, then the row).
+* **Runs.** I reran only check_qa285. The builder reports check_c102_paper_readback 8/0, check_c102_finished_story_refusals 20/0, check_csw3_firm_scope 141/141, check_csw4_walls 37/0, the C7.3 packs 15/15, 15/15 and 19/19, and the C10.2 pack 14/14. check_pf117_deactivate_handover fails the same way on origin/main, so that failure does not come from this PR.
+
+Findings:
+1. **Nit: the walls check still says sample-validated runs only as the Sample firm (stale justification).** `tests/check_csw4_walls.ts:68` still says `sample-validated` is "called only from sample-case (SETS_FIRM), inside its withFirm as the Sample firm". The migration header (`20261206010000_shared__csw4_case_walls/migration.sql:7`) says the same. That wrong premise is how the finished-story path (`200-finished-story.ts:16`, with no firm) slipped through, and the new comment at `sample-validated.ts:81-82` now contradicts it. sample-validated also names `withFirm` itself, so it now behaves like a SETS_FIRM file sitting on ALLOW. Fix: reword the `:68` reason to "sets the case's firm itself when none is set (copiesWithHash); callers sample-case and checkpoint 200-finished-story". When CS-W3 part 4 next takes files off ALLOW, move sample-validated from ALLOW to SETS_FIRM (the counts become 8 and 10). Fixing that comment fixes the root cause; the code change fixes the symptom. This does not block.
+
+No Important finding is open under LR-133 (an Important must be fixed or answered before a risky PR merges).
+
+Verdict: Approve

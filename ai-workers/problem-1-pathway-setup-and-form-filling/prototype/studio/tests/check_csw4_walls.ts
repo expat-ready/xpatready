@@ -65,7 +65,7 @@ function relationFields(map: Map<string, string>): Set<string> {
  *  Any other such hit fails the list check: a new relation read from an ALLOW file must be proven or its table unwalled. */
 const RELATION_READERS: Record<string, { fields: string[]; why: string }> = {
   "case-export/exporter": { fields: ["milestones", "record", "subject"], why: "CS-X1's export job runs in the asking firm's scope and filters every case table by that firm (check_csx1_export, its census line in check_csw3_firm_scope)" },
-  "sample-validated": { fields: ["snapshot", "subject"], why: "called only from sample-case (SETS_FIRM), inside its withFirm as the Sample firm (check_csw3_firm_scope DW7, W1)" },
+  "sample-validated": { fields: ["snapshot", "subject"], why: "its reads run in a firm: from sample-case (SETS_FIRM) inside its withFirm as the Sample firm (check_csw3_firm_scope DW7, W1), and from the finished story's loader, which sets no firm, inside copiesWithHash's own withFirm as the case's firm (#5286 merge-queue fix)" },
   "form-library": { fields: ["records"], why: "not a Prisma read: acceptsRow's parameter named records" },
   studio: { fields: ["rounds"], why: "not a Prisma read: a JSON payload's rounds field" },
 };
