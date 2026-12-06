@@ -27,24 +27,24 @@ export function SignInPage() {
   const [refused, setRefused] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const emailField = React.useRef<HTMLInputElement>(null), passwordField = React.useRef<HTMLInputElement>(null);
-  const emailId = React.useId();
+  const emailId = React.useId(), sending = React.useRef(false);
   if (token) return <Navigate to={`/portal/${encodeURIComponent(firmKey)}`} replace />;
 
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (busy) return;
+    if (busy || sending.current) return;   // two submits in one task send once (breaker N1)
     const who = email.trim();
     const missing = { email: who ? undefined : COPY.emailNeeded, password: password ? undefined : COPY.passwordNeeded };
     setErrors(missing); setRefused(null);
     if (missing.email) { emailField.current?.focus(); return; }
     if (missing.password) { passwordField.current?.focus(); return; }
-    setBusy(true);
+    setBusy(true); sending.current = true;
     try {
       const s = Session.parse(await portalApi("/session/sign-in", { method: "POST", json: { firmKey, email: who, password } }));
       setPortalSession({ token: s.token, expiresIn: s.expiresIn, firmKey: s.firmKey });
       navigate(`/portal/${encodeURIComponent(s.firmKey)}`, { replace: true });
     } catch (x) {
-      setBusy(false); setPassword("");   // BR-3: the password never stays after a refusal
+      setBusy(false); sending.current = false; setPassword("");   // BR-3: the password never stays after a refusal
       setRefused(!isProblem(x) ? COPY.odd : x.status === 0 ? COPY.noAnswer : x.detail ?? COPY.loadFailed);
       requestAnimationFrame(() => passwordField.current?.focus());
     }

@@ -34,7 +34,7 @@ export function ActivatePage() {
   const [error, setError] = React.useState<string | null>(null);
   const [deadMidway, setDeadMidway] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
-  const field = React.useRef<HTMLInputElement>(null);
+  const field = React.useRef<HTMLInputElement>(null), sending = React.useRef(false);
   const firmName = link.data?.firm.name ?? null;
   const drawn = useFrameBrand(firmKey, link.data ? firmName ?? "" : undefined);
   const problem = link.error as unknown as Problem | null;
@@ -42,19 +42,19 @@ export function ActivatePage() {
 
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (busy) return;
+    if (busy || sending.current) return;   // two submits in one task send once (breaker N1)
     setError(null);
     // BR-4: the page checks the length only; the server decides the rest and its words go on the field.
     const local = password.length < PASSWORD_MIN ? COPY.tooShort : password.length > PASSWORD_MAX ? COPY.tooLong : null;
     setFieldError(local);
     if (local) { field.current?.focus(); return; }
-    setBusy(true);
+    setBusy(true); sending.current = true;
     try {
       const s = Session.parse(await portalApi(`${path}/activate`, { method: "POST", json: { password } }));
       setPortalSession({ token: s.token, expiresIn: s.expiresIn, firmKey: s.firmKey });
       navigate(`/portal/${encodeURIComponent(s.firmKey)}`, { replace: true });
     } catch (x) {
-      setBusy(false);
+      setBusy(false); sending.current = false;
       if (!isProblem(x)) { setError(COPY.odd); return; }
       if (x.status === 404) { setDeadMidway(true); return; }
       if (x.fields?.password) { setFieldError(x.fields.password); field.current?.focus(); return; }

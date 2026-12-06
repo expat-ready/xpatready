@@ -168,6 +168,12 @@ await signIn(s, `nobody.${run}@example.test`, "not the password at all");
 const unknown = await s.locator("[data-portal-error]").textContent({ timeout: 15_000 });
 ok("PF-4ps b2 BR-3 fail: a wrong password and an unknown email show the same server words", !!wrong && wrong === unknown && /That didn't work/.test(wrong), { wrong, unknown });
 ok("PF-4ps b2 BR-3 pass: after a refusal the email is kept and the password cleared", keptEmail === PA.email && clearedPw === "");
+// breaker N1: two submits in one task send one request
+const sCalls = watch(s);
+await s.locator("[data-portal-email]").fill(PA.email); await s.locator("[data-password-field]").fill("not the password at all");
+await s.evaluate(() => { const f = document.querySelector("form")!; f.requestSubmit(); f.requestSubmit(); });
+await s.locator("[data-portal-error]").waitFor({ timeout: 15_000 });
+ok("PF-4ps b2 BR-3 fail (breaker N1): two submits in one task send one sign-in request", sCalls.filter((x) => x.path.endsWith("/session/sign-in")).length === 1, sCalls);
 await settled(s);
 ok("PF-4ps b2 BR-8 pass: Sign in draws the firm's colour from its own address", await s.locator("header").evaluate((h) => getComputedStyle(h).borderBottomColor) === RGB && (await s.locator("[data-brand-colour]").getAttribute("data-brand-colour")) === COLOUR);
 for (const w of [375, 1024, 1440]) { await s.setViewportSize({ width: w, height: 900 }); const v = await axe(s); ok(`PF-4ps b2 axe: Sign in at ${w} px: no violation, no sideways scroll`, v.length === 0 && !(await sideways(s)), v); await shot(s, `sign-in-${w}`); }
@@ -230,6 +236,11 @@ await c.goto(portalUrl(""));
 ok("PF-4ps b2 BR-6 fail (review b2 Nit 3): a session that expired while the page was closed → Sign in with \"Please sign in again.\"", await heading(c, "Sign in to your portal") && (await c.locator("[data-portal-ended]").textContent()) === "Please sign in again.");
 await c.locator("[data-portal-email]").fill(PA.email); await c.locator("[data-password-field]").fill(pw12); await c.locator("[data-portal-submit]").click();
 await heading(c, "Welcome, Client A (Sample)");
+// breaker N3: opening another firm's address ends this firm's session on the server too, not only in the tab
+const before3 = JSON.parse(await c.evaluate(() => sessionStorage.getItem("xr-portal-session") ?? "{}")).token as string;
+await c.goto(`${BASE}/portal/sample-solo/sign-in`); await heading(c, "Sign in to your portal"); await c.waitForTimeout(800);
+ok("PF-4ps b2 BR-2 fail (breaker N3): another firm's address drops the session here and ends it on the server (401)", !!before3 && await c.evaluate(() => sessionStorage.getItem("xr-portal-session")) === null && (await api(before3, "GET", "/portal/me")).status === 401);
+await signIn(c, PA.email, pw12); await heading(c, "Welcome, Client A (Sample)");
 const rev = await act(PA.id, "revoke", {});
 await c.reload();
 ok("PF-4ps b2 BR-6 fail: after Revoke the next load shows the server's closed words, no portal", rev.status === 200 && await heading(c, "This portal account is closed") && /closed. Contact your firm/.test(await c.locator("[data-portal-state-words]").textContent() ?? "") && (await c.locator("[data-portal-sign-out]").count()) === 0, rev.body);

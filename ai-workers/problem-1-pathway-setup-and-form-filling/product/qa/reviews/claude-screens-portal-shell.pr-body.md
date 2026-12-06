@@ -20,7 +20,7 @@ What could break: nothing existing. The pages mount through PF-1's seam (`module
 1. Duplicate check (below). 2. The module (done). 3. `tests/check_pf4ps_portal_browser.ts`, with a pass and a fail per rule (done). 4. Mutations (done). 5. An Opus reviewer and a breaker on the exact head (new screens, a public door). 6. `Reviewer: Approve <head>`, then ready (ready-opener), then the label.
 
 ## Done when; stop after 3 tries on the same test
-Done when: `tests/check_pf4ps_portal_browser.ts` passes BR-2 to BR-6 and BR-8 as concept §6 lists them, with keyboard through every page and axe-core on Set up, Sign in and Paused at 375, 1024 and 1440; a fresh Opus reviewer's Approve on the head and the breaker's pass; ci green; under 800 changed lines (715).
+Done when: `tests/check_pf4ps_portal_browser.ts` passes BR-2 to BR-6 and BR-8 as concept §6 lists them, with keyboard through every page and axe-core on Set up, Sign in and Paused at 375, 1024 and 1440; a fresh Opus reviewer's Approve on the head and the breaker's pass; ci green; under 800 changed lines of code and tests (see Size).
 * **BR-2** pass: the session is kept under `xr-portal-session` only; every call of the portal walk goes to `/api/portal` or `/api/public`, none with `x-actor`; sign-out empties `["portal"]` (answers before > 0, after 0). Fail: a staff session on `/portal/<firm>` sees the portal's Sign in; a portal session on `/clients` sees "Sign in to your firm"; a client token on `/api/platform/me` and `/api/front-office` gets 401; a staff token on `/api/portal/me` gets 401; the signed-out token gets 401.
 * **BR-3** fail: a wrong password and an unknown email show the same server words. Pass: the email is kept and the password cleared.
 * **BR-4** fail: 11 characters are stopped at the field and nothing is sent; the email as the password shows the server's field words. Pass: Show (aria-pressed); 12 characters are sent and set up the portal.
@@ -32,15 +32,32 @@ Done when: `tests/check_pf4ps_portal_browser.ts` passes BR-2 to BR-6 and BR-8 as
 Mutation: session.ts key "xr-portal-session" -> "xr-staff-session" -> BR-2 pass (5 of 6) fails (exit 1)
 Mutation: sign-in-page.tsx the password kept after a refusal -> BR-3 pass "the email is kept and the password cleared" fails (exit 1)
 Mutation: activate-page.tsx navigate with replace: false -> BR-5 pass "Back does not return to the link" fails (exit 1)
+Mutation: session.ts sign-out always "SIGNED_OUT" -> BR-2 fail (review b2 I1) fails (exit 1)
+Mutation: frame.tsx without the 3 s brand cap -> BR-8 fail and pass (review b2 I2) fail (exit 1)
 
 ## Checks
-* `tsx studio/tests/check_pf4ps_portal_browser.ts 4461 xr_studio_pf4ps` on an isolated copy (`PLATFORM_IDENTITY=local`, `AI_LIVE=off`; never :4400): **48 passed, 0 failed (exit 0)**.
+* `tsx studio/tests/check_pf4ps_portal_browser.ts 4461 xr_studio_pf4ps` on an isolated copy (`PLATFORM_IDENTITY=local`, `AI_LIVE=off`; never :4400): **54 passed, 0 failed (exit 0)** at round 1's fixes (48 of 48 at fda15b018).
 * Each mutation above: run and caught (exit 1 each), then reverted; the clean run is green after.
 * `tsx studio/tests/check_pf1_module_routes.ts`: 28/28 (exit 0): the new routes fit PF-1's seam.
 * `tsc -p web/tsconfig.json --noEmit`: no errors. `eslint` on the new files: clean. `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base.
 * `run-suites.sh --changed origin/main..HEAD` picked all 375 suites, because new web files map to no known route. I stopped it, as `/next` §4 allows, and ran only the suites of the files I touched (above); the PR's checks run the rest.
 * `module-cards.py tree` fails on lines already failing on main (`MODULE.rows/FO-15s.md`, `components/MODULE.rows/PF-113.md`, `MODULE.cases.md` at 41 lines), none of them this PR's; this PR changes the web-shell card.
 * Walk at 1440, 1024 and 375 (screenshots in `product/screens/R1.62/screenshots/pf4ps-b2-*.png`, git-ignored, kept on this copy): Set up → the landing → Sign out → Sign in → Paused → Sign in again.
+
+## Review rounds
+* **Round 1 on fda15b018:** Opus reviewer Block, with 2 Important, 3 Nit and 1 Pre-existing; journey score 9/10 (the review and my answers are in the PR comment). Breaker Pass: no Blocker or Major; its Important I1-I3 are the reviewer's 1, 2 and the Nit 3; also 3 Nits. Each is fixed with a check:
+  * Sign-out says "all your devices" only after the server ended them.
+  * The branding read waits at most 3 s; a late answer changes nothing.
+  * An expired stored session says "Please sign in again.".
+  * The email field uses the password field's sizes.
+  * The error state's heading and body differ.
+  * Two submits in one task send once (breaker N1).
+  * Firm keys are compared exactly, as the server does (N2).
+  * Another firm's address ends the old session on the server too (N3).
+* Pre-existing, not fixed here: an all-space password gets the server's generic words (`api/src/platform/http/input.ts:44`), for a PF-4pa/PF-28 row.
+
+## Size
+Code and tests: 779 changed lines. This body file (read by the PR opener): the rest. The review and break reports are PR comments, not files, because `screens/R1.62/` is outside the (b2) touch list.
 
 ## Not built (said, not silent)
 * Home (cases, "Updates from <firm>", "Last update") and the Case page are (b3)'s. Until then the signed-in index is a landing that greets the client by name; (b3) replaces it behind the same `PortalGate`.
@@ -54,7 +71,7 @@ Not the item's last PR: no Completes line ((b3) adds it).
 Duplicate check: searched on origin/main (de676f7 at start, 2a48711c3 before the push): BACKLOG*.md and history/BACKLOG-done-*.md (PF-4ps rows only, PF-4ps-ck present), main's code (no `web/src/modules/portal/`, no `check_pf4ps_portal_browser.ts`, no `xr-portal-session`), open PRs (#5371, part (c), and #5376 and #3771 touch none of these files), qa/BUGS.md (none); none.
 Docs read: none (no new library API: React Router's `useParams`, `useNavigate(…, { replace })` and `Navigate`, TanStack Query's `useQuery`/`removeQueries`/`getQueryCache().subscribe`, zod, Playwright and @axe-core/playwright, all as used elsewhere in `web/src` and `tests/`).
 Card changed: `web/src/MODULE.md` gains the portal plane's invariant (BR-2). Its Tests line is frozen and this part has no row fragment in its touch list, so the suite is named here: `tests/check_pf4ps_portal_browser.ts`.
-Cost: US$0 (no model call; live AI off). Context share: about 45% of this session.
+Cost: US$0 (no model call; live AI off). Context share: about 60% of this session.
 On the demo: after merge, invite a client from the staff panel ((c), #5371) or by API, then open the email's link from `/inbox` at :4400: `/portal/sample-firm/activate/<token>` → Set up your portal → the landing → Sign out → `/portal/sample-firm/sign-in`.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

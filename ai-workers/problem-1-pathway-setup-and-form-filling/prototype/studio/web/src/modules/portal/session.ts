@@ -50,7 +50,9 @@ export function endPortalSession(code: string, detail?: string) { setPortalSessi
 /** The token for this firm's pages: a session of another firm is ended, never sent (BR-2: a firm-key change drops all). */
 export function portalTokenFor(firmKey: string): string | null {
   const s = read();
-  if (s && s.firmKey.toLowerCase() !== firmKey.toLowerCase()) { queueMicrotask(() => { if (read()?.token === s.token) setPortalSession(null); }); return null; }
+  // Firm keys are compared as the server stores them (exact; breaker N2). Leaving the firm also ends the session on the
+  // server, not only in this tab (breaker N3).
+  if (s && s.firmKey !== firmKey) { queueMicrotask(() => { if (read()?.token !== s.token) return; setPortalSession(null); void portalApi("/session/end", { method: "POST", token: s.token }).catch(() => undefined); }); return null; }
   return s?.token ?? null;
 }
 function useChanges() {
