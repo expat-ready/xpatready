@@ -90,7 +90,10 @@ export class CalendarConnections {
     const rows = await db.foCalendarConnection.findMany({ where: firmScope(firmId, { staffId: { in: [...new Set(staffIds)] }, status: { in: ["CONNECTED", "DEGRADED"] as ("CONNECTED" | "DEGRADED")[] }, staff: { status: "ACTIVE" as const } }) });
     if (!rows.length) return out;
     // A read covers the asked range and a day either side (gaps), never more than 62 days (BusyQuery).
-    const qFrom = new Date(from.getTime() - DAY), qTo = new Date(Math.min(to.getTime() + DAY, qFrom.getTime() + 62 * DAY));
+    // Break M2 (round 1): snapped out to whole UTC hours, so a page whose range starts "now" reads the same key (the 60 s
+    // cache works for the default public page too; a wider read is never wrong).
+    const HOUR = 3_600_000, qFromMs = Math.floor((from.getTime() - DAY) / HOUR) * HOUR;
+    const qFrom = new Date(qFromMs), qTo = new Date(Math.min(Math.ceil((to.getTime() + DAY) / HOUR) * HOUR, qFromMs + 62 * DAY));
     const own = await this.ownTimes(db, firmId, rows.map((r) => r.staffId), qFrom, qTo, opts.ignoreBookingId);
     await Promise.all(rows.map(async (row) => {
       const blocks = await this.blocksOf(row, qFrom, qTo, !!opts.fresh);
@@ -160,8 +163,12 @@ export class CalendarConnections {
       try { calendars = await withLimit(this.d.calendar.listCalendars(this.conn(row)), this.d.busyTimeLimitMs ?? BUSY_TIME_LIMIT_MS); }
       catch (e) { unavailable = true; await this.markAfter(row, e); }
     }
+    // Break M4 (round 1): a ticked or booking calendar the account no longer lists is not shown as chosen, so Save never
+    // sends an id the person cannot see or untick (the stored row keeps it until they save).
+    const listed = calendars ? new Set(calendars.map((c) => c.id)) : null;
     return { connected: true, provider: row.provider, status: row.status === "FAILED" ? "NEEDS_RECONNECTING" : "CONNECTED", calendars: row.status === "FAILED" ? null : calendars,
-      busyCalendarIds: row.busyCalendarIds, bookingCalendarId: row.bookingCalendarId, calendarsUnavailable: unavailable };
+      busyCalendarIds: listed ? row.busyCalendarIds.filter((c) => listed.has(c)) : row.busyCalendarIds,
+      bookingCalendarId: listed && row.bookingCalendarId && !listed.has(row.bookingCalendarId) ? null : row.bookingCalendarId, calendarsUnavailable: unavailable };
   }
 
   /** The callback's grant, for the person the signed state named. A reconnect keeps the person's ticks and booking
@@ -180,7 +187,8 @@ export class CalendarConnections {
       const keep = before && before.provider === grant.provider;
       const ids = new Set(calendars.map((c) => c.id));
       const busy = keep ? before.busyCalendarIds.filter((c) => ids.size === 0 || ids.has(c)) : main ? [main.id] : [];
-      const booking = keep && before.bookingCalendarId && (ids.size === 0 || ids.has(before.bookingCalendarId)) ? before.bookingCalendarId : main && main.can_write ? main.id : (calendars.find((c) => c.can_write)?.id ?? null);
+      // Break m4 (round 1): a kept booking calendar must still be listed and writable.
+      const booking = keep && before.bookingCalendarId && (ids.size === 0 || calendars.some((c) => c.id === before.bookingCalendarId && c.can_write)) ? before.bookingCalendarId : main && main.can_write ? main.id : (calendars.find((c) => c.can_write)?.id ?? null);
       const data = { provider: grant.provider, tokenCredential: sealed, grantedScopes: grant.granted_scopes, busyCalendarIds: busy, bookingCalendarId: booking, status: "CONNECTED" as const, lastCheckedAt: now, brokenNotifiedAt: null, connectedAt: now };
       if (before && !keep) await tx.foCalendarEvent.deleteMany({ where: firmScope(firmId, { connectionId: before.id }) });   // another provider: the old events are not in this calendar
       if (before) await tx.foCalendarConnection.updateMany({ where: firmScope(firmId, { id: before.id }), data });
@@ -212,8 +220,24 @@ export class CalendarConnections {
         before: { busyCalendars: row.busyCalendarIds.length, bookingCalendarSet: row.bookingCalendarId !== null }, after: { busyCalendars: busy.length, bookingCalendarSet: pick.bookingCalendarId !== null } });
     });
     this.forget(firmId, staffId);
+    // Review I3 (round 1): the events already written leave the old booking calendar before the re-write, so a booking
+    // is never in two calendars (the event row does not name its calendar; it was always the booking calendar).
+    if (pick.bookingCalendarId !== row.bookingCalendarId && row.bookingCalendarId) await this.takeEventsOff(row, row.bookingCalendarId);
     if (pick.bookingCalendarId !== row.bookingCalendarId && this.d.resync) { try { await this.d.resync(firmId, staffId); } catch (e) { this.warn(`resync after choose failed: ${e instanceof Error ? e.name : "error"}`); } }
     return null;
+  }
+
+  /** After the booking calendar changed: each event written to the old one is deleted there (an event already gone is
+   *  fine) and its row goes back to PENDING with no provider id, so the re-write inserts it in the new calendar. Outside
+   *  any transaction; a failed delete is warned and the row is still reset (the person can remove that one event). */
+  private async takeEventsOff(row: ConnectionRow, oldCalendarId: string): Promise<void> {
+    const db = this.d.db, firmId = row.firmId;
+    const evs = await db.foCalendarEvent.findMany({ where: firmScope(firmId, { connectionId: row.id, externalEventId: { not: null } }), select: { id: true, externalEventId: true } });
+    for (const ev of evs) {
+      try { await this.d.calendar.deleteEvent(this.conn(row), oldCalendarId, ev.externalEventId!); }
+      catch (e) { if (!(e instanceof CalendarRefused && e.code === "NOT_FOUND")) { await this.markAfter(row, e); this.warn(`calendar event not removed from the old booking calendar: ${e instanceof Error ? e.name : "error"}`); } }
+      await db.foCalendarEvent.updateMany({ where: firmScope(firmId, { id: ev.id }), data: { externalEventId: null, state: "PENDING" } });
+    }
   }
 
   /** Drops the person's tokens: the connection and its event rows (AG-4-40 rule 4; FO-3s4 (4) for a deactivated person).

@@ -45,12 +45,15 @@ export class CalendarSync {
     }
   }
 
-  /** After a (re)connect or a new booking calendar: every future active booking of the host is written again. */
+  /** After a (re)connect or a new booking calendar: every future active booking of the host is written again, and
+   *  (review I1, round 1) every event of the host whose booking was cancelled or moved to another host while nothing
+   *  could be written (a FAILED connection) is deleted now, so a change made during the break is not lost. */
   async resyncHost(firmId: string, staffId: string): Promise<number> {
-    const now = this.d.clock.now();
-    const rows = await this.d.db.foBooking.findMany({ where: firmScope(firmId, { staffId, status: { in: ["SCHEDULED", "RESCHEDULED"] as ("SCHEDULED" | "RESCHEDULED")[] }, endsAt: { gt: now } }), select: { id: true, firmId: true, staffId: true, status: true, sequence: true, startsAt: true, endsAt: true } });
-    for (const b of rows) await this.queue(b, [staffId], now.getTime());
-    return rows.length;
+    const now = this.d.clock.now(), sel = { id: true, firmId: true, staffId: true, status: true, sequence: true, startsAt: true, endsAt: true } as const;
+    const rows = await this.d.db.foBooking.findMany({ where: firmScope(firmId, { staffId, status: { in: ["SCHEDULED", "RESCHEDULED"] as ("SCHEDULED" | "RESCHEDULED")[] }, endsAt: { gt: now } }), select: sel });
+    const left = await this.d.db.foBooking.findMany({ where: firmScope(firmId, { calendarEvents: { some: { hostStaffId: staffId } }, OR: [{ status: "CANCELLED" as const }, { staffId: { not: staffId } }] }), select: sel });
+    for (const b of [...rows, ...left]) await this.queue(b, [staffId], now.getTime());
+    return rows.length + left.length;
   }
 
   async run(job: JobRun): Promise<void> {

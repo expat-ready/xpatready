@@ -28,7 +28,8 @@ function MyCalendar() {
   const [busy, setBusy] = React.useState<"save" | "connect" | "disconnect" | null>(null);
   const [confirm, setConfirm] = React.useState(false);
   const disconnectBtn = React.useRef<HTMLButtonElement>(null);
-  const back = params.get("calendar");
+  // Break m1 (round 1): only the three words the callback sends are read (an own key: "__proto__" is nothing).
+  const backWord = params.get("calendar"), back = backWord && Object.hasOwn(WORDS.back, backWord) ? backWord : null;
 
   if (q.isError) return <Notice tone="danger" title="Could not load your calendar settings" action={<Button variant="outline" onClick={() => void q.refetch()}>Try again</Button>}>{q.error instanceof StaffApiError ? q.error.message : "Please try again."}</Notice>;
   if (!q.data) return <p role="status" className="text-sm text-text-muted" data-loading>{WORDS.loading}</p>;
@@ -67,7 +68,7 @@ function MyCalendar() {
 
   return (
     <div className="flex max-w-2xl flex-col gap-6">
-      {back && WORDS.back[back] ? (
+      {back ? (
         <Notice tone={back === "connected" ? "ok" : "warn"} action={<Button variant="outline" onClick={() => { params.delete("calendar"); setParams(params, { replace: true }); }}>Dismiss</Button>}>
           <span role="status" data-calendar-back={back}>{WORDS.back[back]}</span>
         </Notice>
@@ -124,7 +125,6 @@ function MyCalendar() {
         )}
       <Dialog open={confirm} onOpenChange={setConfirm} title={WORDS.confirmTitle(providerWord)} description={WORDS.confirmBody} returnFocus={() => disconnectBtn.current}
         footer={<><Button variant="outline" onClick={() => setConfirm(false)} data-calendar-keep>{WORDS.keep}</Button><Button busy={busy === "disconnect"} onClick={() => void disconnect()} data-calendar-confirm-disconnect>{WORDS.disconnect}</Button></>}>
-        {null}
       </Dialog>
     </div>
   );

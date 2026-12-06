@@ -9,8 +9,11 @@
 //   GET    /api/public/calendar/callback?code&state[&error]  where the provider sends the browser back (no staff token
 //          travels with it): the adapter's signed state names the firm and person; the grant is stored as that firm
 //          (withFirm), then 303 to /account/calendar?calendar=connected|not-connected|failed. An abandoned or refused
-//          consent stores nothing.
+//          consent stores nothing. Break M1 (round 1): the state is tied to the browser that started the sign-in: connect
+//          sets a 10-minute HttpOnly cookie holding it (path /api/public/calendar, SameSite=Lax), and the callback refuses
+//          a state its cookie does not match, so a person who opens someone else's consent link attaches nothing to them.
 // Nest's decorators in @ form: api/tsconfig.json compiles them for src/front-office/** (PF-4t).
+import { timingSafeEqual } from "node:crypto";
 import { Body, Controller, Delete, Get, HttpCode, HttpException, Inject, Injectable, Param, Post, Query, Req, Res } from "@nestjs/common";
 import { z } from "zod";
 import type { CalendarPort, CalendarProvider } from "../../../../ports/calendar.port.ts";
@@ -25,7 +28,21 @@ export const CALENDAR_SOURCE = Symbol.for("front-office.CalendarSource");
 /** The server's calendar binding: the port, the connections over it, and the providers whose button is shown. */
 export type CalendarSource = { port: CalendarPort | null; connections: CalendarConnections | null; providers: CalendarProvider[]; notReady: string | null };
 
-type R = { platform?: StaffContext };
+type R = { platform?: StaffContext; headers?: Record<string, string | string[] | undefined>; secure?: boolean };
+type Rs = { redirect(status: number, url: string): unknown; setHeader(k: string, v: string | string[]): unknown };
+export const SIGNIN_COOKIE = "xr_calendar_signin";
+const COOKIE_PATH = "/api/public/calendar", COOKIE_MAX_AGE = 600;
+const httpsOf = (r: R) => r.secure === true || String(r.headers?.["x-forwarded-proto"] ?? "").split(",")[0].trim() === "https";
+const cookie = (value: string, maxAge: number, https: boolean) => `${SIGNIN_COOKIE}=${encodeURIComponent(value)}; Path=${COOKIE_PATH}; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${https ? "; Secure" : ""}`;
+/** The sign-in cookie's value from a Cookie header, or "". */
+export function signinCookieOf(header: unknown): string {
+  for (const part of String(Array.isArray(header) ? header.join(";") : (header ?? "")).split(";")) {
+    const i = part.indexOf("=");
+    if (i > 0 && part.slice(0, i).trim() === SIGNIN_COOKIE) { try { return decodeURIComponent(part.slice(i + 1).trim()); } catch { return ""; } }
+  }
+  return "";
+}
+const sameText = (a: string, b: string) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && x.length > 0 && timingSafeEqual(x, y); };
 const WHO = "everyone's own calendar connection, no key (AG-4-59 rule 2, AG-4-40: every plan); the service reads and writes only the caller's row";
 const problem = (status: number, slug: string, title: string, detail: string, extra: Record<string, unknown> = {}) =>
   new HttpException({ type: `https://expatready.local/problems/${slug}`, title, status, detail, ...extra }, status);
@@ -78,12 +95,14 @@ export class MyCalendar {
     return this.view(ctx, {});
   }
 
-  /** The provider's return: never throws; the answer is where the browser goes next. */
-  async callback(q: Record<string, unknown>): Promise<string> {
+  /** The provider's return: never throws; the answer is where the browser goes next. `bound` is the state the sign-in
+   *  cookie holds (the browser that started it). */
+  async callback(q: Record<string, unknown>, bound = ""): Promise<string> {
     const back = (w: "connected" | "not-connected" | "failed") => `/account/calendar?calendar=${w}`;
     const { port, connections } = this.s;
     const code = typeof q.code === "string" ? q.code : "", state = typeof q.state === "string" ? q.state : "";
     if (!port || !connections || q.error !== undefined || !code || !state || code.length > 2048 || state.length > 4096) return back("not-connected");
+    if (!sameText(state, bound)) return back("failed");   // not the browser that started this sign-in: nothing stored
     try {
       const grant = await port.exchange(code, state);
       const firmId = firmScope(grant.firm_id).firmId;
@@ -100,17 +119,23 @@ export class MyCalendarController {
   constructor(@Inject(MyCalendar) private readonly c: MyCalendar) {}
   @Get() @AnyStaff(WHO) read(@Req() r: R, @Query() q: Record<string, unknown>) { return this.c.view(staffOf(r), q); }
   @Post() @HttpCode(200) @AnyStaff(WHO) choose(@Req() r: R, @Body() body: unknown) { return this.c.choose(staffOf(r), body); }
-  @Post("connect/:provider") @HttpCode(200) @AnyStaff(WHO) connect(@Req() r: R, @Param("provider") p: string, @Body() body: unknown) { return this.c.connectUrl(staffOf(r), p, body); }
+  @Post("connect/:provider") @HttpCode(200) @AnyStaff(WHO) async connect(@Req() r: R, @Param("provider") p: string, @Body() body: unknown, @Res({ passthrough: true }) res: Rs) {
+    const out = await this.c.connectUrl(staffOf(r), p, body);
+    let state = "";
+    try { state = new URL(out.url).searchParams.get("state") ?? ""; } catch { state = ""; }
+    if (state) res.setHeader("Set-Cookie", cookie(state, COOKIE_MAX_AGE, httpsOf(r)));
+    return out;
+  }
   @Delete() @AnyStaff(WHO) disconnect(@Req() r: R, @Query() q: Record<string, unknown>) { return this.c.disconnect(staffOf(r), q); }
 }
 
-type Rs = { redirect(status: number, url: string): unknown; setHeader(k: string, v: string): unknown };
 @Controller("api/public/calendar")
 export class CalendarCallbackController {
   constructor(@Inject(MyCalendar) private readonly c: MyCalendar) {}
   @OpenRead("the calendar provider's return after a person's consent: the adapter's signed state names the person (FO-3s5, AG-4-40)")
-  @Get("callback") async callback(@Query() q: Record<string, unknown>, @Res() res: Rs) {
-    const to = await this.c.callback(q);
+  @Get("callback") async callback(@Req() r: R, @Query() q: Record<string, unknown>, @Res() res: Rs) {
+    const to = await this.c.callback(q, signinCookieOf(r.headers?.cookie));
+    res.setHeader("Set-Cookie", cookie("", 0, httpsOf(r)));   // one use
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Referrer-Policy", "no-referrer");
     return res.redirect(303, to);

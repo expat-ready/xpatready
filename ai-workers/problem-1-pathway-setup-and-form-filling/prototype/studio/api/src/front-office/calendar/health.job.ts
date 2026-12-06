@@ -11,7 +11,7 @@
 // each connection is checked as its own firm.
 import type { PrismaClient } from "@prisma/client";
 import type { AuditPort } from "../../../../ports/audit.ts";
-import type { CalendarHealth as Health } from "../../../../ports/calendar.port.ts";
+import { healthAfter, type CalendarHealth as Health } from "../../../../ports/calendar.port.ts";
 import type { ClockPort } from "../../../../ports/clock.ts";
 import type { JobPort } from "../../../../ports/jobs.ts";
 import type { MailPort } from "../../../../ports/mail.ts";
@@ -62,13 +62,24 @@ export class CalendarHealthCheck {
     const row = await db.foCalendarConnection.findFirst({ where: firmScope(firmId, { id: connectionId }), include: { staff: { select: { status: true, email: true } } } });
     if (!row) return null;
     if (row.staff.status !== "ACTIVE") { await this.d.connections.disconnect(db, firmId, row.staffId, ACTOR, "deactivated"); return "DROPPED"; }
-    let h: Health;
-    try { h = await this.d.connections.d.calendar.health(this.d.connections.conn(row)); }
-    catch { h = "FAILED"; }   // tokens that no longer open (a retired key) are a broken connection too
+    let h: Health, conn;
+    try { conn = this.d.connections.conn(row); } catch { conn = null; }   // tokens that no longer open (a retired key) are a broken connection too
+    if (!conn) h = "FAILED";
+    else {
+      // Review N2 (round 1): only a refusal is a break (healthAfter: REVOKED → FAILED, TIMEOUT → DEGRADED); any other
+      // error (a network blip) keeps the status it had, so it never sends the break email.
+      try { h = await this.d.connections.d.calendar.health(conn); }
+      catch (e) { h = healthAfter(e, row.status); }
+    }
     const now = this.d.clock.now();
     if (h !== "FAILED" || row.brokenNotifiedAt) {
-      await db.foCalendarConnection.updateMany({ where: firmScope(firmId, { id: row.id }), data: { status: h, lastCheckedAt: now } });
+      // Review I2 (round 1): anything but FAILED ends the break, so the next break is new and told again (AG-16-16 rule 3).
+      await db.foCalendarConnection.updateMany({ where: firmScope(firmId, { id: row.id }), data: { status: h, lastCheckedAt: now, ...(h !== "FAILED" ? { brokenNotifiedAt: null } : {}) } });
       if (h !== row.status) this.d.connections.forget(firmId, row.staffId);
+      // Break m3 (round 1): back from a break without a reconnect, the bookings missed meanwhile are written now.
+      if (row.status === "FAILED" && h !== "FAILED" && this.d.connections.d.resync) {
+        try { await this.d.connections.d.resync(firmId, row.staffId); } catch (e) { (this.d.warn ?? console.warn)(`resync after recovery failed: ${e instanceof Error ? e.name : "error"}`); }
+      }
       return h;
     }
     // A new break: one email and one home item, marked in the same transaction (AG-16-16 rules 2-4, AG-4-43).

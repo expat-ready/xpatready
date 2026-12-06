@@ -71,7 +71,10 @@ try {
   const arrival = fakeArrival(), jobs = fakeJobs(clock), audit = fakeAudit(), mail = fakeMail({ clock }), notes = fakeNotifications({ now: () => clock.now() });
   const fake = fakeCalendar({ provider: "GOOGLE" }), box = fakeSecretBox();
   const warns: string[] = [];
-  const port: CalendarPort & { throwOnUpsert?: boolean } = Object.assign(Object.create(fake) as CalendarPort, {
+  const port: CalendarPort & { throwOnUpsert?: boolean; throwOnBusy?: boolean; throwOnHealth?: boolean } = Object.assign(Object.create(fake) as CalendarPort, {
+    // Review N1/N2 (round 1): a call that throws an error that is not the calendar's refusal (a network blip)
+    async busy(...a: Parameters<CalendarPort["busy"]>) { if (port.throwOnBusy) throw new Error("socket hang up"); return fake.busy(...a); },
+    async health(...a: Parameters<CalendarPort["health"]>) { if (port.throwOnHealth) throw new Error("socket hang up"); return fake.health(...a); },
     async upsertEvent(this: { throwOnUpsert?: boolean }, conn: Parameters<CalendarPort["upsertEvent"]>[0], cal: string, ev: Parameters<CalendarPort["upsertEvent"]>[2]) {
       if (port.throwOnUpsert) throw new CalendarRefused("PROVIDER_ERROR", "The calendar refused the write.");
       return fake.upsertEvent(conn, cal, ev);
@@ -125,7 +128,7 @@ try {
   ok("FO-3s4 (1) pass: a public booking at a free time beside it is saved", typeof (okPub as { manageToken?: string }).manageToken === "string", bodyOf(okPub));
   let warned: unknown = null; try { await staffBook("2026-10-27 11:00", "staffwarn"); } catch (e) { warned = e; }
   const wb = bodyOf(warned) as { code?: string; warnings?: { code: string; label: string }[] };
-  ok("FO-3s4 (1): a staff booking at that busy time is warned (409 WARNINGS with CALENDAR_BUSY, \"Busy on Sample host's calendar\"), nothing saved", status(warned) === 409 && wb.code === "WARNINGS" && !!wb.warnings?.some((w) => w.code === "CALENDAR_BUSY" && w.label === "Busy on Sample host's calendar"), wb);
+  ok("FO-3s4 (1): a staff booking at that busy time is warned (409 WARNINGS with CALENDAR_BUSY, \"Busy on Sample host's own calendar\"), nothing saved", status(warned) === 409 && wb.code === "WARNINGS" && !!wb.warnings?.some((w) => w.code === "CALENDAR_BUSY" && w.label === "Busy on Sample host's own calendar"), wb);
   const over = await staffBook("2026-10-27 11:00", "staffwarn", { bookAnyway: true, acceptedWarnings: ["CALENDAR_BUSY"] });
   const line = audit.entries.find((e) => e.entityKey === over.id && e.action === "booking.scheduled");
   ok("FO-3s4 (1): staff may override: saved, and the override is recorded on the booking's audit line (bookedAnyway, CALENDAR_BUSY)", !!over.id && line?.detail?.bookedAnyway === true && (line?.detail?.warnings as string[] | undefined)?.includes("CALENDAR_BUSY"), line?.detail);
@@ -144,6 +147,12 @@ try {
   connections.forget(A.id, H.id);
   const back = await slots();
   ok("FO-3s4 (1) fail: once the calendar answers again its busy block blocks (15:00 gone) and the connection is CONNECTED", !has(back, "2026-10-27 15:00") && (await db.foCalendarConnection.findFirstOrThrow({ where: { id: conn.id } })).status === "CONNECTED");
+  port.throwOnBusy = true;
+  connections.forget(A.id, H.id);
+  const thrown = await slots();
+  port.throwOnBusy = false;
+  ok("FO-3s4 (1) review N1: a calendar that throws on busy still offers Expat Ready's slots (15:00 offered again, the same as with no block); the status is kept",
+    has(thrown, "2026-10-27 15:00") && thrown.map((s) => s.startsAt).join() === free.map((s) => s.startsAt).join() && (await db.foCalendarConnection.findFirstOrThrow({ where: { id: conn.id } })).status === "CONNECTED");
   fake.setBusy("primary", []);
   connections.forget(A.id, H.id);
 
@@ -192,6 +201,7 @@ try {
   // ----------------------------------------------- (3) a revoked token: one email, one home item, no writes, reconnect
   const pastB = await staffBook("2026-10-27 09:00", "past");
   const fut = [await staffBook("2026-10-29 09:00", "f1", {}, T), await staffBook("2026-10-29 10:00", "f2", {}, T), await staffBook("2026-10-29 11:00", "f3", {}, T)];
+  const goneB = await staffBook("2026-10-29 14:00", "gone", {}, T);
   await jobs.runDue();
   fake.revoke();
   const mails0 = mail.sent.length;
@@ -203,6 +213,7 @@ try {
   ok("FO-3s4 (3) fail: the next check sends no second email and makes no second item", brokeMails().length === 1 && items().length === 1);
   const callsBefore = fake.calls.length;
   await svc.staffReschedule(ctx(H), fut[0].id, { startsAt: iso("2026-10-29 13:00") });
+  await svc.staffCancel(ctx(H), goneB.id);   // review I1: cancelled while nothing can be written
   connections.forget(A.id, H.id);
   await slots();
   await jobs.runDue();
@@ -216,6 +227,91 @@ try {
   ok("FO-3s4 (3): on reconnect the 3 future bookings are written again (and status CONNECTED, the break mark cleared)", fut.every((b) => written.has(b.id)) && (await db.foCalendarConnection.findFirstOrThrow({ where: { firmId: A.id, staffId: H.id } })).brokenNotifiedAt === null, [...written]);
   ok("FO-3s4 (3) fail: the past booking is not written again", !written.has(pastB.id));
   ok("FO-3s4 (3): the moved booking's event now carries its new time", eventsOf(fut[0].id).length === 1 && eventsOf(fut[0].id)[0].start === iso("2026-10-29 13:00"));
+  ok("FO-3s4 (3) review I1: a booking cancelled during the break has its event deleted on reconnect (and its row)", eventsOf(goneB.id).length === 0 && (await db.foCalendarEvent.count({ where: { bookingId: goneB.id } })) === 0, eventsOf(goneB.id));
+  ok("FO-3s4 (3) review I1 fail: a booking left alone keeps its one event", eventsOf(fut[1].id).length === 1);
+  const tick = () => clock.set(new Date(clock.now().getTime() + 60_000));
+
+  // ------------------------------------------- review I2 (round 1): a recovery without reconnect, then a new break
+  // (one home item per connection: a repeat marks it unread again with the new time, PF-18n's contract)
+  const m0 = brokeMails().length, item0 = items()[0].item;
+  const itemNow = () => items().find((n) => n.staffId === H.id && n.item.id === item0.id);
+  await tick(); fake.revoke(); await health.run();
+  notes.markRead(H.id, item0);
+  const syncBefore = syncRuns().length;
+  await tick(); fake.restore(); await health.run();
+  const recovered = await db.foCalendarConnection.findFirstOrThrow({ where: { firmId: A.id, staffId: H.id } });
+  ok("FO-3s4 (3) break m3: a recovery found by the check (no reconnect) queues the host's future bookings to be written again", syncRuns().length > syncBefore, { before: syncBefore, after: syncRuns().length });
+  await tick(); fake.revoke(); await health.run();
+  ok("FO-3s4 (3) review I2: a break, a recovery found by the check (CONNECTED, the break mark cleared), then a new break → a new email and the home item unread again (AG-16-16 rule 3)",
+    recovered.status === "CONNECTED" && recovered.brokenNotifiedAt === null && brokeMails().length === m0 + 2 && itemNow()?.read === false && itemNow()?.at.getTime() === clock.now().getTime(), { mails: brokeMails().length - m0, item: itemNow(), recovered: recovered.status });
+  notes.markRead(H.id, item0);
+  await tick(); await health.run();
+  ok("FO-3s4 (3) review I2 fail: the same break checked again sends nothing more and leaves the item read", brokeMails().length === m0 + 2 && itemNow()?.read === true);
+  await tick(); fake.restore(); await health.run();
+  const syncAgain = syncRuns().length;
+  await tick(); await health.run();
+  ok("FO-3s4 (3) break m3 fail: a check of a connection already CONNECTED queues nothing", syncRuns().length === syncAgain);
+  await tick(); port.throwOnHealth = true; await health.run(); port.throwOnHealth = false;
+  ok("FO-3s4 (3) review N2: a health check that throws a network error keeps CONNECTED and sends no email", (await db.foCalendarConnection.findFirstOrThrow({ where: { firmId: A.id, staffId: H.id } })).status === "CONNECTED" && brokeMails().length === m0 + 2);
+
+  // ----------------------------- review I3 (round 1): a new booking calendar moves the events, never two copies
+  fake.setCalendars([{ id: "primary", name: "Sample calendar", primary: true, can_write: true }, { id: "family", name: "Family", primary: false, can_write: true }]);
+  const before3 = eventsOf(fut[1].id);
+  await tick();
+  const r3 = await connections.choose(A.id, H.id, { busyCalendarIds: ["primary"], bookingCalendarId: "family" }, `staff:${H.id}`);
+  await jobs.runDue();
+  const ev31 = eventsOf(fut[1].id);
+  ok("FO-3s4 (2) review I3: a new booking calendar moves each future booking's event: one event, in Family, none left in the main calendar",
+    r3 === null && before3.length === 1 && before3[0].calendarId === "primary" && ev31.length === 1 && ev31[0].calendarId === "family" && fut.every((b) => eventsOf(b.id).every((e) => e.calendarId === "family")), { before3, ev31 });
+  const callsI3 = fake.calls.length;
+  await tick();
+  await connections.choose(A.id, H.id, { busyCalendarIds: ["primary", "family"], bookingCalendarId: "family" }, `staff:${H.id}`);
+  await jobs.runDue();
+  ok("FO-3s4 (2) review I3 fail: changing only the busy ticks deletes and re-writes nothing", fake.calls.slice(callsI3).filter((c) => ["deleteEvent", "upsertEvent"].includes(c.method)).length === 0, fake.calls.slice(callsI3).map((c) => c.method));
+  await tick();
+  await connections.choose(A.id, H.id, { busyCalendarIds: ["primary"], bookingCalendarId: null }, `staff:${H.id}`);
+  await jobs.runDue();
+  ok("FO-3s4 (2) review I3: \"Do not add my bookings\" takes every event out of the calendar", fut.every((b) => eventsOf(b.id).length === 0), fut.map((b) => eventsOf(b.id).length));
+  await tick();
+  await connections.choose(A.id, H.id, { busyCalendarIds: ["primary"], bookingCalendarId: "primary" }, `staff:${H.id}`);
+  await jobs.runDue();
+  ok("FO-3s4 (2) review I3: back to the main calendar, each future booking is written there once", fut.every((b) => eventsOf(b.id).length === 1 && eventsOf(b.id)[0].calendarId === "primary"));
+
+  // ------------------------------------------- break M2 (round 1): a range that starts "now" still hits the 60 s cache
+  const busyCalls = () => fake.calls.filter((c) => c.method === "busy").length;
+  connections.forget(A.id, H.id);
+  const c0 = busyCalls(), t0 = clock.now().getTime(), WEEK = 7 * 86_400_000;
+  await connections.busyFor(db, A.id, [H.id], new Date(t0), new Date(t0 + WEEK));
+  await clock.set(new Date(t0 + 30_000));
+  await connections.busyFor(db, A.id, [H.id], new Date(t0 + 30_000), new Date(t0 + 30_000 + WEEK));
+  ok("FO-3s4 (1) break M2: two reads 30 s apart, each starting \"now\", make one calendar call (the cached answer)", busyCalls() === c0 + 1, busyCalls() - c0);
+  await clock.set(new Date(t0 + 91_000));
+  await connections.busyFor(db, A.id, [H.id], new Date(t0 + 91_000), new Date(t0 + 91_000 + WEEK));
+  ok("FO-3s4 (1) break M2 fail: after 60 s the calendar is read again", busyCalls() === c0 + 2, busyCalls() - c0);
+
+  // ------------------------- break M4 and m4 (round 1): a calendar the account no longer lists, or can no longer write
+  await tick();
+  await connections.choose(A.id, H.id, { busyCalendarIds: ["primary", "family"], bookingCalendarId: "primary" }, `staff:${H.id}`);
+  fake.setCalendars([{ id: "primary", name: "Sample calendar", primary: true, can_write: true }]);
+  const st4 = await connections.status(A.id, H.id);
+  const save4 = await connections.choose(A.id, H.id, { busyCalendarIds: st4.busyCalendarIds, bookingCalendarId: st4.bookingCalendarId }, `staff:${H.id}`);
+  ok("FO-3s4 break M4: a ticked calendar the account no longer lists is not shown as ticked, so Save goes through", st4.busyCalendarIds.join() === "primary" && save4 === null, { st4: st4.busyCalendarIds, save4 });
+  ok("FO-3s4 break M4 fail: a listed tick stays shown", (await connections.status(A.id, H.id)).busyCalendarIds.includes("primary"));
+  fake.setCalendars([{ id: "primary", name: "Sample calendar", primary: true, can_write: true }, { id: "family", name: "Family", primary: false, can_write: true }]);
+  await tick();
+  await connections.choose(A.id, H.id, { busyCalendarIds: ["primary"], bookingCalendarId: "family" }, `staff:${H.id}`);
+  fake.setCalendars([{ id: "primary", name: "Sample calendar", primary: true, can_write: true }, { id: "family", name: "Family", primary: false, can_write: false }]);
+  await tick(); await connect(H); await jobs.runDue();
+  ok("FO-3s4 break m4: a reconnect keeps the booking calendar only while it is writable (Family became read only → the main calendar)", (await db.foCalendarConnection.findFirstOrThrow({ where: { firmId: A.id, staffId: H.id } })).bookingCalendarId === "primary");
+  fake.setCalendars([{ id: "primary", name: "Sample calendar", primary: true, can_write: true }, { id: "family", name: "Family", primary: false, can_write: true }]);
+  await tick();
+  await connections.choose(A.id, H.id, { busyCalendarIds: ["primary"], bookingCalendarId: "family" }, `staff:${H.id}`);
+  await tick(); await connect(H); await jobs.runDue();
+  ok("FO-3s4 break m4 fail: a writable booking calendar is kept on reconnect", (await db.foCalendarConnection.findFirstOrThrow({ where: { firmId: A.id, staffId: H.id } })).bookingCalendarId === "family");
+  await tick();
+  await connections.choose(A.id, H.id, { busyCalendarIds: ["primary"], bookingCalendarId: "primary" }, `staff:${H.id}`);
+  await jobs.runDue();
+  fake.setCalendars([{ id: "primary", name: "Sample calendar", primary: true, can_write: true }]);
 
   // -------------------------------------------------------------------------- PF-12: firm A's job never reads firm B's
   await connect(BH, B);

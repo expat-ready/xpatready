@@ -134,6 +134,32 @@ try {
   ok("FO-3s5: Microsoft (R1.43-later) is the one not-found; a forged or unknown sign-in return stores nothing and says it did not work",
     unknownProvider.status === 404 && /calendar=failed/.test(forged.headers.get("location") ?? "") && sql(`select count(*) from fo_calendar_connection`) === "1", { ms: unknownProvider.status, back: forged.headers.get("location") });
 
+  // Break M1 (round 1): a sign-in finished in another browser (no sign-in cookie, or another one) attaches nothing
+  const startO = await fetch(`${BASE}/api/front-office/me/calendar/connect/google`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${TO}` }, body: "{}" });
+  const urlO = String(((await startO.json()) as { url?: string }).url ?? ""), stO = new URL(urlO).searchParams.get("state") ?? "";
+  const setCookie = startO.headers.get("set-cookie") ?? "", cookieO = setCookie.split(";")[0];
+  const allowO = async (cookie?: string) => {
+    const a = await fetch(`${BASE}/api/public/fake-calendar/consent/allow?state=${encodeURIComponent(stO)}`, { method: "POST", redirect: "manual" });
+    return fetch(new URL(a.headers.get("location") ?? "/", BASE), { redirect: "manual", headers: cookie ? { cookie } : {} });
+  };
+  const noCookie = await allowO(), otherCookie = await allowO("xr_calendar_signin=fake-state-1");
+  ok("FO-3s5 break M1: the sign-in sets a 10-minute HttpOnly, SameSite=Lax cookie for the callback only; finishing it without that browser's cookie (none, or another state's) says it did not work and stores nothing",
+    /HttpOnly/.test(setCookie) && /SameSite=Lax/.test(setCookie) && /Path=\/api\/public\/calendar/.test(setCookie) && /Max-Age=600/.test(setCookie)
+    && /calendar=failed/.test(noCookie.headers.get("location") ?? "") && /calendar=failed/.test(otherCookie.headers.get("location") ?? "") && (await api(TO, "GET", "/front-office/me/calendar")).body?.connected === false,
+    { setCookie, none: noCookie.headers.get("location"), other: otherCookie.headers.get("location") });
+  const withCookie = await allowO(cookieO);
+  ok("FO-3s5 break M1 pass: the same sign-in finished in the browser that started it connects (and the cookie is cleared)",
+    /calendar=connected/.test(withCookie.headers.get("location") ?? "") && (await api(TO, "GET", "/front-office/me/calendar")).body?.connected === true && /Max-Age=0/.test(withCookie.headers.get("set-cookie") ?? ""), withCookie.headers.get("location"));
+  await api(TO, "DELETE", "/front-office/me/calendar");
+  const badDay = await fetch(`${BASE}/api/public/fake-calendar/calendar/busy`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "calendar=family&date=2026-02-31&from=09:00&to=09:30" });
+  const badTime = await fetch(`${BASE}/api/public/fake-calendar/calendar/busy`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "calendar=family&date=2026-12-08&from=25:00&to=99:99" });
+  ok("FO-3s5 break m6: the test calendar refuses 31 February and 25:00 (422)", badDay.status === 422 && badTime.status === 422, { badDay: badDay.status, badTime: badTime.status });
+  await p.goto(`${BASE}/account/calendar?calendar=__proto__`); await p.locator("[data-calendar-state]").first().waitFor({ timeout: 20_000 }).catch(() => undefined);
+  ok("FO-3s5 break m1: an address with ?calendar=__proto__ shows the section, with no banner", (await p.locator('[data-calendar-state="connected"]').count()) === 1 && (await p.locator("[data-calendar-back]").count()) === 0);
+  await p.goto(`${BASE}/account/calendar?calendar=connected`); await p.locator("[data-calendar-back]").first().waitFor({ timeout: 20_000 }).catch(() => undefined);
+  ok("FO-3s5 break m1 fail: ?calendar=connected shows its banner", (await p.locator('[data-calendar-back="connected"]').count()) === 1);
+  await p.goto(`${BASE}/account/calendar`);
+
   // Widths
   for (const w of [375, 1024, 1440]) {
     await p.setViewportSize({ width: w, height: 900 }); await p.reload(); await p.locator('[data-calendar-state="connected"]').waitFor();
@@ -150,7 +176,8 @@ try {
   const vd = await axe(p, true); await shot(p, "05-confirm-disconnect-1440");
   ok("FO-3s5 D1: Disconnect asks \"Disconnect Google?\" with \"Your slots will use your Expat Ready hours.\" and Keep; no WCAG 2.2 A/AA violation",
     toDisc && (await dialog.getByText("Disconnect Google?", { exact: true }).count()) === 1 && (await dialog.getByText("Your slots will use your Expat Ready hours.", { exact: true }).count()) === 1
-    && (await dialog.getByRole("button", { name: "Keep" }).count()) === 1 && vd.length === 0, ids(vd));
+    && (await dialog.getByRole("button", { name: "Keep" }).count()) === 1 && vd.length === 0
+    && (await dialog.locator(".overflow-y-auto").count()) === 0, ids(vd));   // break m5: no empty band
   await p.keyboard.press("Escape"); await dialog.waitFor({ state: "hidden" });
   const back1 = await p.waitForFunction(() => document.activeElement?.hasAttribute("data-calendar-disconnect") ?? false, undefined, { timeout: 2_000 }).then(() => true, async () => { console.log("focus on:", await p.evaluate(() => document.activeElement?.outerHTML.slice(0, 120))); return false; });
   await p.keyboard.press("Enter"); await dialog.waitFor();

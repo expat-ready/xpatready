@@ -912,7 +912,7 @@ export class BookingService {
     if (s > now + type.windowDays * DAY) out.push({ code: "BEYOND_WINDOW", label: "Beyond the booking window" });
     // FO-3s4 (AG-4-27 rule 4): a busy time on the host's own calendar (read fresh before the transaction); its title is never known.
     const padded = { from: new Date(s - type.gapBeforeMinutes * MIN), to: new Date(e + type.gapAfterMinutes * MIN) };
-    if ((cal?.get(staffId) ?? []).some((r) => r.from < padded.to && padded.from < r.to)) out.push({ code: "CALENDAR_BUSY", label: `Busy on ${host.displayName}'s calendar` });
+    if ((cal?.get(staffId) ?? []).some((r) => r.from < padded.to && padded.from < r.to)) out.push({ code: "CALENDAR_BUSY", label: `Busy on ${host.displayName}'s own calendar` });
     const clash = await tx.$queryRaw<{ id: string; person_id: string | null; starts_at: Date; ends_at: Date }[]>`SELECT id::text, person_id::text, starts_at, ends_at FROM fo_booking
       WHERE firm_id = ${firmScope(firmId).firmId}::uuid AND staff_id = ${staffId}::uuid AND status IN ('SCHEDULED', 'RESCHEDULED')
         AND block_range && tstzrange(${new Date(s - type.gapBeforeMinutes * MIN)}::timestamptz, ${new Date(e + type.gapAfterMinutes * MIN)}::timestamptz)

@@ -1,5 +1,5 @@
 // FO-3s5 (R1.43): the server's calendar binding, made once. On PLATFORM_ENVIRONMENT=local the copy binds CalendarPort's
-// fake (ports/fakes/calendar.fake.ts) with two Sample calendars, its consent page the copy's own stand-in
+// fake (ports/fakes/calendar.fake.ts) with three Sample calendars (one read only), its consent page the copy's own stand-in
 // (fake-calendar-page.ts), and the tokens sealed by the server's box (AES-GCM when the key ring is set, else the fake
 // box, local only). In test and production the Google adapter (FO-3s2) is bound here once it is on main; until then the
 // calendar is off there: My account → Calendar says it is not available and booking uses Expat Ready's hours only.
@@ -20,7 +20,7 @@ export function makeCalendarBinding(s: { environment: string | undefined; ring: 
   if (s.environment !== "local") return { port: null, box: null, fake: null, providers: [], notReady: NOT_BOUND };
   const fake = fakeCalendar();
   fake.setCalendars([
-    { id: "primary", name: "My calendar (main, Sample)", primary: true, can_write: true },
+    { id: "primary", name: "My calendar (Sample)", primary: true, can_write: true },
     { id: "family", name: "Family (Sample)", primary: false, can_write: true },
     { id: "holidays", name: "Holidays (Sample, read only)", primary: false, can_write: false },
   ]);
