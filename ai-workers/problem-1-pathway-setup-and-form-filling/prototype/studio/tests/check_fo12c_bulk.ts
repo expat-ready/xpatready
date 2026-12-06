@@ -191,7 +191,7 @@ try {
   const forged = await refusal(() => mm.send(R, { ...pIn("Forged news"), previewKey: e0.previewKey, willSendIds: [...e0.willSendIds, skippedId], skippedAs: Object.fromEntries(Object.entries(e0.skippedAs).filter(([k]) => k !== skippedId)) as Record<string, "SKIPPED_NO_CONSENT">, requestId: randomUUID() }));
   const stranger = await refusal(() => mm.send(R, { ...pIn("Forged news"), ...e0, willSendIds: [...e0.willSendIds, randomUUID()], requestId: randomUUID() }));
   const half = SendShape.safeParse({ ...pIn("Forged news"), previewKey: e0.previewKey, willSendIds: e0.willSendIds, requestId: randomUUID() });   // the route's shape (parseInput → 422)
-  ok("FO-12s-f1 P fail: a forged willSendIds (a skipped person moved in, or a stranger added) → 409 PREVIEW_AGAIN; willSendIds without skippedAs → 422; nothing written",
+  ok("FO-12s-f1 P fail: a changed willSendIds with the preview's key (a skipped person moved in, or a stranger added) → 409 PREVIEW_AGAIN; willSendIds without skippedAs → 422; nothing written",
     !!skippedId && forged?.status === 409 && forged.body.code === "PREVIEW_AGAIN" && stranger?.status === 409 && !half.success && count("auto_bulk_send", `subject = 'Forged news'`) === 0, { forged, stranger, half: half.success });
   // The same click retried after the list changed → its own first send (repeated); a new click to the changed list → 409.
   const pR = await mm.preview(R, pIn("Retry news")), clickId = randomUUID();

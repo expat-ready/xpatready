@@ -321,9 +321,13 @@ try {
   const before1 = Number(/^Will send to (\d+)/.exec((await mm.locator("[data-mm-line]").innerText()).trim())?.[1] ?? "-1");
   const jo = await addLead("Jo"); await consentFor(jo.person.id);   // joins the list after the preview
   await until(async () => mm.locator("[data-mm-send]").isEnabled(), (v) => v, 15_000);
+  await cm.setViewportSize({ width: 375, height: 900 });   // break r1 minor 2: the reason must be in view on a phone
   await mm.locator("[data-mm-send]").focus(); await cm.keyboard.press("Enter");
   const changedLine = await mm.locator("[data-mm-list-changed]").innerText({ timeout: 15_000 }).catch(() => "");
   await until(() => focused("data-mm-preview"), (v) => v, 5_000);
+  const inView = await until(() => mm.locator("[data-mm-list-changed]").evaluate((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; }), (v) => v, 3_000);
+  await cm.setViewportSize({ width: 1440, height: 900 });
+  ok("FO-12s-f1 BR-3 (break r1 minor 2): at 375 px the list-changed line is scrolled into view when focus moves to Preview", inView);
   const joinedState = { focusPreview: await focused("data-mm-preview"), sendOff: await mm.locator("[data-mm-send]").isDisabled(), sends: await db.autoBulkSend.count({ where: { firmId: firm.id, subject: { startsWith: `Joined ${run}` } } }) };
   ok("FO-12s-f1 BR-3 pass (QA-895): a lead joins after the preview → Send says the list changed, focus on Preview, Send off, nothing sent",
     changedLine.trim() === "The list changed since your preview. Preview again to see who gets it now." && joinedState.focusPreview && joinedState.sendOff && joinedState.sends === 0, { changedLine, joinedState });

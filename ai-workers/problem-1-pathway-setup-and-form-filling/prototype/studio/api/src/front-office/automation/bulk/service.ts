@@ -6,7 +6,10 @@
 //     people (`willSendIds`, `skippedAs`); changed words or filter, or anyone who joined or left the list since → 409
 //     PREVIEW_AGAIN (AG-2-90 §12: the person previews again). The recipients are only the people the preview showed as
 //     getting it who can still get it: lower is allowed and counted, never higher (AG-2-91 rule 7). A Send without the
-//     echo is held to the list and eligibility as read now (any change → 409).
+//     echo is held to the list and eligibility as read now (any change → 409). The key is a plain hash, not signed: it
+//     catches an out-of-date or changed echo, not a sender who recomputes it on purpose (review and break r1); such a
+//     sender holds bulk-send and could preview again, and consent, quiet and the limit are still checked at the click
+//     and by the worker.
 //   * Send (rules 4, 5): one transaction writes the send (SENDING, the preview's counts) and one recipient row per person
 //     with eligibility as read now, then queues one JobPort job per batch of BATCH people (Sample 100) and answers at
 //     once: the request never waits for the messages (a 2,000-person send is 20 jobs). Each batch job, as its firm: the
@@ -71,7 +74,7 @@ export const PreviewShape = z.strictObject({
   body: z.string().trim().min(1, "Write the message.").max(20_000).refine(bodyChars, "The message has hidden characters: type it again."),
 });
 /** The click: the preview it follows and the click's own uuid (`requestId`, made once per click: a repeat answers the first send). */
-// FO-12s-f1: the preview's people echoed back, checked by the key (a forged or changed echo → 409 PREVIEW_AGAIN).
+// FO-12s-f1: the preview's people echoed back, checked by the key (a changed echo → 409 PREVIEW_AGAIN).
 const SKIP_VALUES = ["SKIPPED_NO_CONSENT", "SKIPPED_OPTED_OUT", "SKIPPED_QUIET", "SKIPPED_NO_CHANNEL", "SKIPPED_FREQUENCY_LIMIT"] as const satisfies readonly Exclude<Eligibility, "ELIGIBLE">[];
 export const SendShape = PreviewShape.extend({
   previewKey: z.string().regex(/^[0-9a-f]{64}$/), requestId: z.string().uuid(),
