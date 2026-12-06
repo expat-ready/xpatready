@@ -14,6 +14,7 @@ import { Loading } from "@/modules/front-office/sales/loading";
 import { PlatformFrame, usePlatformStaff } from "../frame";
 import { MyTasksSection } from "../tasks/home-section";
 import { staffApi } from "../session";
+import { HOLD_COPY, isHoldError } from "../trial-banner";   // PF-5s-p3: a held firm's Home loads
 import { cameIn, COPY, countWords, itemWords, NeedsYou, type NeedsYouItem, whatOf, zoneName } from "./contract";
 
 const KEY = ["pf", "home", "needs-you"] as const;
@@ -87,6 +88,7 @@ function NeedsYouSection() {
     <section aria-labelledby="needs-you-h" className="rounded-xl border border-border bg-surface-raised p-4" data-needs-you>
       <h2 id="needs-you-h" ref={heading} tabIndex={-1} className="text-base font-semibold outline-none">Needs you</h2>
       {q.isPending ? <div className="mt-3"><Loading label={COPY.loading} /></div>
+        : q.isError && isHoldError(q.error) ? <p className="mt-2 text-sm text-text-muted" data-needs-you-paused>{HOLD_COPY.paused}</p>
         : q.isError ? <Notice tone="danger" title={COPY.loadFailed} className="mt-3" action={<Button variant="link" size="sm" onClick={() => void q.refetch()}>Try again</Button>} />
           : !d!.items.length ? <div className="mt-2" data-needs-you-empty><p className="text-sm text-text">{COPY.empty}</p><p className="text-sm text-text-muted">{COPY.emptyHint}</p></div>
             : <>
