@@ -9,6 +9,7 @@ import type { CallLine } from "../../system-identity/staff.ts";
 import { NoFirmData } from "../../audit/access/declare.ts";
 import { FirmGlobalTemplates } from "./firm.ts";
 import { PlatformTemplates, TEMPLATE_KEY } from "./service.ts";
+import { PlatformTemplateTests } from "./test-send.ts";
 
 type S = { systemStaff?: SystemStaffContext; systemLine?: CallLine };
 const lineOf = (r: S): CallLine => { if (!r.systemLine) throw new Error("PF-120: a change route without its guard line"); return r.systemLine; };
@@ -16,7 +17,7 @@ const OURS = "ExpatReady's own templates, no firm's data";
 
 @Controller("api/system/templates")
 export class PlatformTemplatesController {
-  constructor(@Inject(PlatformTemplates) private readonly t: PlatformTemplates) {}
+  constructor(@Inject(PlatformTemplates) private readonly t: PlatformTemplates, @Inject(PlatformTemplateTests) private readonly tests: PlatformTemplateTests) {}
 
   @Get() @SystemKeys(TEMPLATE_KEY.list) @NoFirmData(OURS)
   list() { return this.t.list(); }
@@ -35,6 +36,10 @@ export class PlatformTemplatesController {
 
   @Post(":key/rollback") @HttpCode(200) @SystemKeys(TEMPLATE_KEY.publish) @SystemChange() @NoFirmData(OURS)
   rollback(@Req() r: S, @Param("key") key: string, @Body() b: unknown) { return this.t.rollback(systemStaffOf(r), lineOf(r), key, b); }
+
+  /** PF-120 part 3a (SA-5-78): "Send me a test", to the caller's own email only (test-send.ts). */
+  @Post(":key/test-send") @HttpCode(200) @SystemKeys(TEMPLATE_KEY.testSend) @SystemChange() @NoFirmData(OURS)
+  testSend(@Req() r: S, @Param("key") key: string, @Body() b: unknown) { return this.tests.send(systemStaffOf(r), lineOf(r), key, b); }
 }
 
 type F = { platform?: StaffContext };
