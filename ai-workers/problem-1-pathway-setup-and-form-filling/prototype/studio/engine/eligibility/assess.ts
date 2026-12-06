@@ -18,7 +18,8 @@ import { present, valueHolder } from "../resolver.ts";
  *  missing, and the missing facts are listed too. Our addition to AG-03's AG-3-13 for the team (AG-3-13 gives Not
  *  eligible only "when all gate inputs are present"). Gates are joined by AND, so no missing answer can undo a failed one. */
 export const FAIL_BEATS_MISSING = true;
-export const STAND_IN = { id: "SI-1", words: "Today: our own checks on this application's rules, three outcomes and no score. Later: the team's AG-03 Qualifier fills this page and adds scores, cut-offs and advice." } as const;
+// CS-106c: the words name the scores now shown (each grid's factors, total and gap to a pass mark) and the lead's result.
+export const STAND_IN = { id: "SI-1", words: "Today: our own checks on this application's rules, three outcomes, and the points of each score grid its release carries (each factor, the total, and the gap to a pass mark), with the lead's result beside them. Later: the team's AG-03 Qualifier fills this page and adds cut-offs and advice." } as const;
 export const DISCLAIMER_LOCALE = "en-CA";
 
 export type Outcome = "LIKELY_ELIGIBLE" | "ELIGIBLE_BELOW_CUTOFF" | "POSSIBLY_ELIGIBLE" | "NOT_ELIGIBLE";
@@ -38,6 +39,8 @@ export type ProgramResult = {
   gates: GateResult[]; judgement: string[];
   /** AS-1s: one entry per grid the release carries (engine/eligibility/scores.ts); absent when it carries none. */
   scores?: GridScore[];
+  /** AS-1c (Lead 17, 4 Dec): the FIXED_PASS_MARK grids read in full whose total is below the pass mark (Not eligible). */
+  belowPassMark?: string[];
 };
 /** One fact a run read: whose (`case` or the person's subject id), its value (null when unanswered) and the answer id
  *  (kept for tracing only; out of date compares values, BR-13). */

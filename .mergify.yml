@@ -9,7 +9,7 @@
 # Founder 1 Nov night (reverses P-210's limit of one): the repository is public, so batches run free on GitHub's
 # machines, not the one Mac; up to 6 batches are checked at once, each assuming the ones ahead of it pass.
 merge_queue:
-  max_parallel_checks: 12   # Lead 13, 28 Nov 16:4x IST (pipeline fix, P-214: 0 of 20 batches failed, under 10%: 12; GitHub
+  max_parallel_checks: 6   # Lead 26, 5 Dec 14:3x IST (P-214 queue rule): 7 of 21 batches failed in 6 h (35% over the last 20: a red suite on main, check_pf22s_views_browser, plus flaky browser suites), so fewer speculative batches are thrown away; undo: 12 once under 10% for 20 batches.
   # Enterprise Cloud runners since 18 Nov). Before: 4, by Lead 4, 22 Nov 15:47 IST (pipeline fix, P-214): 12 to 4. At 15:44 IST 10 batches ran at once, each with
   # 17-27 jobs waiting for a machine: 113 jobs running, 163 workflow runs queued, nothing merged since 14:35 IST. Fewer
   # batches at a time let the front batches finish instead of all starving. 12 was CI-SPEED-1 (founder A253, 21 Nov),
@@ -453,7 +453,7 @@ scopes:
 # records never block code and merge only through their own queue, listed last (B119, P-376 (1), 6 Nov); a qa verdict
 # on qa/CAPABILITIES.md with a "qa:" title goes first (P-664, 17 Nov); the order verdicts, product, pipeline, records
 # (P-861, 28 Nov). No allow_checks_interruption anywhere: nothing restarts a running batch.
-# The switch (founder, 3 Dec 2026; product/design/lab-audit-2026-12-03.md): the merge gate is built-ins. A PR joins a
+# The switch (founder, 3 Dec 2026; product/history/lab-2026-12-06/lab-audit-2026-12-03.md): the merge gate is built-ins. A PR joins a
 # queue when it is not a draft, its head is a branch of this repository (head-repo-full-name: a fork's PR never queues
 # by itself; a member takes it through review), and four checks are green: "ci", "pr-suites" (the suites the change
 # can affect, P-822: the old queue gate asked for it before the label; its job reports on every PR that is not a draft

@@ -1,0 +1,1 @@
+Hand-over (qa, 6 Dec): #5038 merged main fb52067a4 (conflict), now records-only additions (5 Dec R1.112/R1.54 evidence, QA-851 closed by FO-6v part 2). Next for whoever takes it: the Lead marks it ready and labels it (pr-comments file); nothing else is owed. R1.112 is Works on main; R1.54 continues in #5288.

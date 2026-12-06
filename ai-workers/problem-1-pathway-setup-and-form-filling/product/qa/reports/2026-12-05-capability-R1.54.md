@@ -41,3 +41,7 @@ The vendor's sandbox (above). A headed walk (cloud copy, no display). The shared
 QA-851 confirmed: R1.54 stays **Partial, parts missing: FO-6v part 2** (bind BoldSign through the chooser, the webhook secret setting and the raw webhook body). The Lead writes the runtime row and starts a lane.
 
 **Hand-over:** R1.54 is recorded as Partial, parts missing FO-6v part 2. Next: when part 2 merges, the Lead runs the Mac W1 command above (sandbox, free), and qa re-scores clause 1 with that output plus j_54 twice.
+
+## Re-check, 6 Dec (Lead 38's ask on #5038; main fb52067a4)
+* **FO-6v part 2 merged** (a76f916bb, 5b34d5f4a): BoldSign is chosen when the key and the webhook secret are set. **QA-851 is closed**: `check_fo6v_bind.ts` 12/12 twice here (chooser, settings, raw body, stand-in page). Its database half stops in the cloud copy on the Mac-only `/opt/homebrew` dropdb path; the merge's CI covers it.
+* FO-6jb (#5316) has merged: j_54 runs on the BoldSign sandbox when the key is present. **R1.54 is now scored by #5288** (the Mac's BoldSign walks, QA-878..880). This PR leaves the R1.54 row and clauses as main has them, to avoid a duplicate verdict.

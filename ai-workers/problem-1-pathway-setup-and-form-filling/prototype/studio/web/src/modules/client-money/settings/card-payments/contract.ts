@@ -8,6 +8,10 @@ export const CONNECT_KEY = "agent/payment-rail:connect";
 export const GETTING_PAID_HOME = "/money/settings/getting-paid";
 export const ACCOUNT_PATH = "/front-office/money/payment-account";
 export const ONBOARDING_PATH = `${ACCOUNT_PATH}/onboarding`;
+/** FO-7c part 5: read the account from Stripe now (back from Stripe, or "Check again"); answers what ACCOUNT_PATH answers. */
+export const CHECK_PATH = `${ACCOUNT_PATH}/check`;
+/** FO-7c part 5: "Check again" is offered while Stripe may still change the state (PENDING, RESTRICTED). */
+export const checkable = (s: Status) => s === "PENDING" || s === "RESTRICTED";
 
 export const Status = z.enum(["NOT_CONNECTED", "PENDING", "ACTIVE", "RESTRICTED", "DISCONNECTED"]);
 export type Status = z.infer<typeof Status>;
@@ -38,10 +42,11 @@ export function said(a: Pick<Account, "status" | "chargesEnabled" | "alert">): S
 
 /** The words for a back-link from Stripe (`?account=return|refresh`, FO-7c's return and refresh addresses), read once when the
  *  page opens (the page then drops the query, so a reload never brings it back: break m1, review m3). "Use the button below"
- *  only while a step is offered; "checking" only while the account is still being checked. */
+ *  only while a step is offered; "checking" only while the account is still being checked (FO-7c part 5: the page has
+ *  already read the account from Stripe once on the return, so this shows only when Stripe still says Pending). */
 export function backWords(param: string | null, s: Pick<Said, "step"> & { status: Status }): string | null {
   if (param === "refresh" && s.step) return "That Stripe set-up link has expired. Use the button below to get a new one.";
-  if (param === "return" && s.status === "PENDING") return "Back from Stripe. Stripe now checks your details; reload this page in a few minutes to see the result.";
+  if (param === "return" && s.status === "PENDING") return "Back from Stripe. Stripe now checks your details; use Check again in a few minutes to see the result.";
   return null;
 }
 

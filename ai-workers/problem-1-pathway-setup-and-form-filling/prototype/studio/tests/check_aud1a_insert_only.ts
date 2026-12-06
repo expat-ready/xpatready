@@ -194,7 +194,7 @@ try {
   // P-571 (1) protects the lines that exist: each is still there after the reset, by id. The reset itself is a bypass use
   // (PF-12b): it adds one platform.bypass line per Sample firm it touches, and nothing else, to the platform-audit lines.
   const platIds = sql(COPY, `select coalesce(string_agg(id::text, ','), '') from audit_event where workspace_id = '${P_WS}'`);
-  const sampleFirms = n(COPY, "select count(*) from platform_firm");
+  const sampleFirms = n(COPY, "select count(*) from platform_firm where key <> 'sample-demo'");   // the reset reseeds samples/firms.json's firms; the Demo firm (Sample) is platform-only (QA-871, #5200)
   // DW3b's ghost: a line under a workspace id that no longer exists, and one of an existing non-demo workspace.
   const ghost = randomUUID(), other = sql(COPY, `insert into workspace (id, key, label) values (gen_random_uuid(), 'aud1a-other', 'Another workspace') returning id`);
   sql(COPY, line(ghost, "user-A")); sql(COPY, line(other, "user-A"));

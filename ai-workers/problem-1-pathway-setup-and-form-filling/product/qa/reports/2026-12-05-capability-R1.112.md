@@ -53,3 +53,6 @@ A headed walk (cloud copy, no display: the same journey runs headless at three w
 2. j_112 on GitHub: it can run on main only after #5038 merges. The Lead then dispatches walks j_112 on main, and qa records the run id at the re-score once part 1b merges.
 
 **Hand-over:** R1.112 is recorded as Partial, parts missing FO-3v part 1b. Next: when part 1b merges, change j_112 W0 to set the link on My account → Video, walk twice, and add the walks run id.
+
+## Superseded, 6 Dec (main fb52067a4)
+FO-3v part 1b merged (#5057) before this PR landed, and R1.112 is **Works** on main: walks run 47570737621, j_112 27/27 (`qa/reports/2026-12-06-capability-R1.112-works.md`). QA-850 was never filed on main; part 1b fixed it. j_112, the R1.112 row and its clauses are main's. This report stays as the 5 Dec evidence (25/25 ×4 before part 1b).

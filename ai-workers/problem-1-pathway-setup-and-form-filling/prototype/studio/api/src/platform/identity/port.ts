@@ -20,8 +20,12 @@ export type VerifiedIdentity = {
   authTime: number;
   /** Whether the second step of sign-in was done (local: the token says so; Cognito: the pool requires it for everyone). */
   secondStep: boolean;
+  /** PF-116: our own staff's session row (the local stand-in's `sid`); absent elsewhere (Cognito: found by sign-in time). */
+  sessionId?: string;
 };
 
+/** PF-4br (break m1): the provider's signing keys could not be fetched: the token was not checked, not refused. */
+export const KEYS_UNAVAILABLE = "KEYS_UNAVAILABLE";
 /** A token the port refuses: always 401, with a reason a person can act on. */
 export class IdentityRefused extends Error {
   constructor(readonly detail: string, readonly code = "TOKEN_REFUSED") { super(detail); }

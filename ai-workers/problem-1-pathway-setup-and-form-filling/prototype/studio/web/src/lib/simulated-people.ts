@@ -25,7 +25,7 @@ export const PEOPLE: readonly Person[] = [
 export const FIRST_FOUR = ["user-A", "user-B", "user-O", "user-R"] as const;
 /** Who arrives in the case area by "Cases (as Case officer) →" and BR-8's button. */
 export const CASE_OFFICER = "user-O";
-/** Who leaves the case area by "Product Studio (as Configuration author) →" and the release pill. */
+/** Who leaves the case area by "Content (as Configuration author) →" and the release pill. */
 export const STUDIO_AUTHOR = "user-A";
 
 export const personOf = (id: string) => PEOPLE.find((p) => p.id === id);

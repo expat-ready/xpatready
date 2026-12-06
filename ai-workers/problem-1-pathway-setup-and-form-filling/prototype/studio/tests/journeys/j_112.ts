@@ -3,7 +3,7 @@
 // b5-minimal-done-when.md): "A Video booking carries the host's own meeting link in the confirmation and the .ics; a
 // change keeps it; in-person types get none". Zoom, Meet and Teams are R1.112-later. On an isolated copy (own database
 // and port, never :4400), the real clock.
-//   W0 (set-up, API: My account → Video's panel is FO-3v part 1b (DW7), not built): the host saves their own "My meeting
+//   W0 (set-up, by screens since FO-3v part 1b #5057 merged, 5 Dec re-score): the host saves their own "My meeting
 //      link" (PUT /api/front-office/me/video); a non-https link is refused in words, nothing saved.
 //   W1 (clause 1): a booker books the Video type on the firm's public page: the confirmation page shows "Your join
 //      link: <the host's link>"; the confirmation email in the demo inbox names it; its invite.ics and the page's "Add to
@@ -36,7 +36,7 @@ const [NAME, PORT] = [process.argv[2] ?? "j112", Number(process.argv[3] ?? 4471)
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..", "..");
 const WIDTH = Number(process.env.WIDTH ?? 1440), HEADED = process.env.HEADED === "1";
-const SHOTS = join(STUDIO, "..", "..", "product", "qa", "reports", "2026-12-05-capability-R1.112", `shots-${WIDTH}`); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = join(STUDIO, "..", "..", "product", "qa", "reports", "2026-12-05-capability-R1.107-R1.112", `j112-shots-${WIDTH}`); mkdirSync(SHOTS, { recursive: true });
 const { ok, summary } = recorder();
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://xr_studio@127.0.0.1:54329/xr_studio_${NAME}`, options: "-c TimeZone=UTC" }) });
 const ZONE = "America/Toronto", MIN = 60_000;
@@ -121,15 +121,32 @@ async function downloadIcs(p: Page): Promise<string> {
 
 try {
   // ------------------------------------------------------------------------------------------ W0: the host's own link
-  const signIn = await api(null, "/platform/session/local", "POST", { firmKey: key, email: hostEmail, secondStep: true });
-  const tHost = signIn.body?.token as string;
-  ok("J-112 W0 set-up: the host signs in (local stand-in)", signIn.status === 200 && !!tHost, { status: signIn.status, code: signIn.body?.code });
-  const bad = await api(tHost, "/front-office/me/video", "PUT", { myMeetingLink: "http://meet.example/plain" });
-  const empty = await api(tHost, "/front-office/me/video");
+  // By screens since FO-3v part 1b (#5057): the host signs in on /account/video and saves the link on My account → Video.
+  const ph = await newPage();
+  await ph.goto(`${BASE}/account/video`);
+  await ph.getByLabel("Firm key").fill(key); await ph.getByLabel("Work email").fill(hostEmail); await ph.getByRole("button", { name: "Sign in" }).click();
+  await ph.locator("[data-video-form], [data-loading]").first().waitFor({ timeout: 30_000 }).catch(() => undefined);
+  if (!(await ph.locator("[data-video-form]").count())) await ph.goto(`${BASE}/account/video`);
+  await ph.locator("[data-video-form]").waitFor({ timeout: 30_000 }).catch(() => undefined);
+  const tHost = await ph.evaluate(() => JSON.parse(sessionStorage.getItem("xr-staff-session") ?? "{}").token as string | undefined);
+  const noneWords = await ph.locator("[data-video-none]").innerText().catch(() => "");
+  await shot(ph, "W0-video-empty"); await axe(ph, "W0 My account › Video (empty)");
+  ok("J-112 W0 set-up: the host signs in on screen and My account › Video opens, saying there is no link yet", !!tHost && /no video link yet/.test(noneWords), { tHost: !!tHost, noneWords });
+  const field = ph.getByLabel("My meeting link");
+  await field.fill("http://meet.example/plain"); await ph.locator("[data-video-save]").click();
+  const fieldErr = await ph.getByText("Enter a full link starting with https://").first().innerText({ timeout: 10_000 }).catch(() => "");
+  const empty = await api(tHost ?? null, "/front-office/me/video");
+  await shot(ph, "W0-video-refused");
   ok('J-112 W0 fail: a non-https link is refused on its field in words ("Enter a full link starting with https://"), nothing saved',
-    bad.status === 422 && /https:\/\//.test(String(bad.body?.fields?.myMeetingLink ?? "")) && empty.body?.myMeetingLink === null, { bad, empty: empty.body });
-  const saved = await api(tHost, "/front-office/me/video", "PUT", { myMeetingLink: LINK });
-  ok("J-112 W0 pass: the host saves their own My meeting link; it is their video source", saved.status === 200 && saved.body?.myMeetingLink === LINK && saved.body?.sourceChoice === "MY_LINK", saved);
+    fieldErr.length > 0 && empty.body?.myMeetingLink === null, { fieldErr, empty: empty.body });
+  await field.fill(LINK); await ph.locator("[data-video-save]").click();
+  await ph.getByText("Your meeting link was saved.").first().waitFor({ timeout: 15_000 }).catch(() => undefined);
+  const choice = await ph.locator("[data-video-choice]").innerText({ timeout: 10_000 }).catch(() => "");
+  const saved = await api(tHost ?? null, "/front-office/me/video");
+  await shot(ph, "W0-video-saved"); await axe(ph, "W0 My account › Video (saved)");
+  ok("J-112 W0 pass: the host saves their own My meeting link on screen; it is their video source (screen and record)",
+    saved.status === 200 && saved.body?.myMeetingLink === LINK && saved.body?.sourceChoice === "MY_LINK" && choice.length > 0, { choice, saved: saved.body });
+  await ph.context().close();
 
   // ------------------------------------------------------------------------------------------ W1: a Video booking
   const t1 = at(26, "10:00"), t2 = at(26, "14:00");

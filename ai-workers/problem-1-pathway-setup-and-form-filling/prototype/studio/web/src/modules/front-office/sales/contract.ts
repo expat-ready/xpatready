@@ -1,7 +1,7 @@
 // FO-4 part 1: the shapes the sales screens read, mirroring FO-2 part 1's answers (api/src/front-office/sales/leads.ts,
 // public.ts) and PF-4's `GET /api/platform/me`. Parsed at the edge, so a changed answer fails loudly, not on a screen.
 import { z } from "zod";
-export type Problem = { status?: number; title?: string; detail?: string; code?: string; /** FO-7s3b part 1b: the entry a DUPLICATE ask names (Pay from trust's confirm). */ duplicateOf?: string; /** FO-7s3b part 1b: what a NOT_AVAILABLE refusal read under the lock. */ availableMinor?: number; fields?: Record<string, string>; ownerStaffId?: string; matches?: unknown[]; issues?: string[]; agreementWarning?: { code: string; words: string } };
+export type Problem = { status?: number; title?: string; detail?: string; code?: string; /** FO-7s3b part 1b: the entry a DUPLICATE ask names (Pay from trust's confirm). */ duplicateOf?: string; /** FO-7s3b part 1b: what a NOT_AVAILABLE refusal read under the lock. */ availableMinor?: number; fields?: Record<string, string>; ownerStaffId?: string; matches?: unknown[]; /** FO-4c: a Corporate Engage's 409 COMPANY_MATCH offers. */ offers?: unknown[]; issues?: string[]; agreementWarning?: { code: string; words: string } };
 /** A refused answer as Problem Details, or a plain one when the body is not (a proxy page, an empty 502). */
 export function problemOf(data: unknown, status: number): Problem {
   if (data && typeof data === "object" && !Array.isArray(data)) {
@@ -10,7 +10,7 @@ export function problemOf(data: unknown, status: number): Problem {
     // FO-3c-warn review m4: the consult record's no-record answer carries the agreement warning ({ code, words }).
     const w = d.agreementWarning as { code?: unknown; words?: unknown } | null | undefined;
     const agreementWarning = w && typeof w.code === "string" && typeof w.words === "string" ? { code: w.code, words: w.words } : undefined;
-    return { agreementWarning, status, title: typeof d.title === "string" ? d.title : undefined, detail: typeof d.detail === "string" ? d.detail : undefined, code: typeof d.code === "string" ? d.code : undefined, duplicateOf: typeof d.duplicateOf === "string" ? d.duplicateOf : undefined, availableMinor: typeof d.availableMinor === "number" && Number.isInteger(d.availableMinor) ? d.availableMinor : undefined, fields, ownerStaffId: typeof d.ownerStaffId === "string" ? d.ownerStaffId : undefined, matches: Array.isArray(d.matches) ? d.matches : undefined, issues: Array.isArray(d.issues) ? d.issues.filter((i): i is string => typeof i === "string") : undefined };   // FO-3st1 part 2: "<field>: <words>" (review M3)
+    return { agreementWarning, status, title: typeof d.title === "string" ? d.title : undefined, detail: typeof d.detail === "string" ? d.detail : undefined, code: typeof d.code === "string" ? d.code : undefined, duplicateOf: typeof d.duplicateOf === "string" ? d.duplicateOf : undefined, availableMinor: typeof d.availableMinor === "number" && Number.isInteger(d.availableMinor) ? d.availableMinor : undefined, fields, ownerStaffId: typeof d.ownerStaffId === "string" ? d.ownerStaffId : undefined, matches: Array.isArray(d.matches) ? d.matches : undefined, offers: Array.isArray(d.offers) ? d.offers : undefined, issues: Array.isArray(d.issues) ? d.issues.filter((i): i is string => typeof i === "string") : undefined };   // FO-3st1 part 2: "<field>: <words>" (review M3)
   }
   return { status, detail: status >= 500 ? "Something went wrong on our side. Please try again." : `The request was refused (${status}).` };
 }
@@ -87,3 +87,16 @@ export const Assignees = z.object({ oneUser: z.boolean(), assignees: z.array(z.o
 export const money = (cents: number, currency: string) => { const d = cents % 100 === 0 ? 0 : 2; return new Intl.NumberFormat("en-CA", { style: "currency", currency, currencyDisplay: "code", minimumFractionDigits: d, maximumFractionDigits: d }).format(cents / 100); };
 /** FO-2pv: what the Value panel offers (prospect-edit.ts `currencies`). */
 export const ValueCurrencies = z.object({ default: z.string(), currencies: z.array(z.string()) });
+// FO-4c (concept fo-4-sales addendum-fo-4c; AG-2-75, -77, -79; FO-2b's corporate routes, corporate/service.ts): a
+// company's live contacts (`GET companies/:id/contacts`, also the answer of `POST companies/:id/contacts`) and the
+// company match a Corporate Engage is refused with (409 COMPANY_MATCH `offers`; an offer the viewer may not see has no id).
+export const CONTACT_ROLES = ["PRIMARY", "SIGNATORY", "HR", "BILLING", "OTHER"] as const;
+/** A contact's role in plain words (EXPERIENCE §5); "HR" is the firm's own word for it. */
+export const ROLE_WORDS: Record<string, string> = { PRIMARY: "Primary contact", SIGNATORY: "Signatory", HR: "HR", BILLING: "Billing", OTHER: "Other" };
+export const CompanyContacts = z.object({
+  company: z.object({ id: z.string(), name: z.string() }),
+  contacts: z.array(z.object({ id: z.string(), personId: z.string(), name: z.string(), role: z.string() })),
+});
+export type CompanyContacts = z.infer<typeof CompanyContacts>;
+export const CompanyOffers = z.array(z.object({ companyId: z.string().nullable(), name: z.string(), openProspects: z.array(z.object({ id: z.string(), number: z.string() })) }));
+export type CompanyOffers = z.infer<typeof CompanyOffers>;

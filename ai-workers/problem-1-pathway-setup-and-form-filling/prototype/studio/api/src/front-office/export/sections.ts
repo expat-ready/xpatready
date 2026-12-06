@@ -2,7 +2,7 @@
 // firm's full data download, registered from its own feature file (features/front-office-firm-export.ts); it reads the
 // front-office tables only, firm-scoped, every column but those named like a secret, never masked; no edit to their
 // services. Leads, people, prospects, companies and contacts, attribution, stages and stage moves, calls, notes, the web
-// forms and arrivals, services and assignment rules; bookings and their set-up, video links and staff video preferences; conflict and identity checks;
+// forms and arrivals, services and assignment rules; bookings and their set-up, video links and staff video preferences; staff calendar connections (FO-3s1: the calendars ticked, the booking calendar, health; the sealed provider tokens held back) and the bookings written to them; conflict and identity checks;
 // consultation records; duplicate reviews and merges; retainers with their versions, fee rows and templates; signature
 // requests, signers, signing documents and evidence; updates sent to clients and client portal activity; a lead's assessment answers, eligibility assessments, overrides and reviews (FO-15a). Stored files: each signing document, each sealed document and its
 // audit trail, each retainer version's file, a retainer's offline-signed copy, a kept identity document copy and each
@@ -27,6 +27,7 @@ export const FO_TABLES: readonly TableSpec[] = [
   ["consultation-types", "Consultation types", "FoConsultationType"], ["availability-sets", "Availability sets", "FoAvailabilitySet"], ["availability", "Availability windows", "FoAvailability"],
   ["consultation-hosts", "Consultation hosts", "FoTypeHostSet", ["typeId", "staffId"]], ["time-off", "Time off", "FoTimeOff"], ["bookings", "Bookings", "FoBooking"],
   ["booking-video-links", "Booking video links", "FoBookingVideo"], ["video-preferences", "Staff video preferences", "FoVideoPref"],
+  ["calendar-connections", "Staff calendar connections", "FoCalendarConnection", undefined, ["token_credential"]], ["calendar-events", "Bookings written to staff calendars", "FoCalendarEvent"],
   ["consultation-records", "Consultation records", "FoConsultRecord"], ["conflict-checks", "Conflict checks", "FoConflictCheck"], ["identity-checks", "Identity checks", "FoIdentityCheck"],
   ["duplicate-reviews", "Duplicate reviews", "FoDupReview"], ["duplicate-merges", "Duplicate merges", "FoDupMerge"],
   ["retainer-templates", "Retainer templates", "FoRetainerTemplate"], ["retainers", "Retainers", "FoRetainer"], ["retainer-versions", "Retainer versions", "FoRetainerVersion"],
@@ -35,6 +36,7 @@ export const FO_TABLES: readonly TableSpec[] = [
   ["client-updates", "Updates sent to clients", "FoClientUpdate"], ["portal-activity", "Client portal activity", "FoPortalActivityEvent"],
   ["assessment-facts", "Assessment answers", "FoAssessmentFact"], ["assessments", "Eligibility assessments", "FoAssessment"],
   ["assessment-overrides", "Assessment overrides", "FoAssessmentOverride"], ["assessment-reviews", "Assessment reviews", "FoAssessmentReview"],
+  ["assessment-client-copies", "Assessment client copies", "FoAssessmentShare"],   // AS-2c
 ];
 
 /** A stored file's name in the zip: the section, the row id, then the last part of its stored key (keeps its extension). */
@@ -56,5 +58,6 @@ export async function frontOfficeSections(firmId: string, tx: Tx): Promise<Modul
   for (const c of await tx.foIdentityCheck.findMany({ where: { firmId, copyFileKey: { not: null } }, orderBy: { id: "asc" }, select: { id: true, copyFileKey: true, copySha256: true } }))
     if (c.copyFileKey && c.copySha256) files.push({ key: c.copyFileKey, name: fileName("identity-document-copy", c.id, c.copyFileKey), sha256: c.copySha256 });
   for (const t of await tx.foRetainerTemplate.findMany({ where, orderBy: { id: "asc" }, select: { id: true, fileKey: true, fileSha256: true } })) files.push({ key: t.fileKey, name: fileName("retainer-template", t.id, t.fileKey), sha256: t.fileSha256 });
-  return { module: FRONT_OFFICE_MODULE, sections, files, words: "Each signed document is listed with its sealed copy and its audit trail; a retainer signed offline has its signed copy; a kept identity document copy is included. Each retainer template's current file is included, not its earlier files. Booking links, a signer's one-time code and session, and the signing provider's raw notices are not included." };
+  for (const a of await tx.foAssessmentShare.findMany({ where, orderBy: { id: "asc" }, select: { id: true, fileKey: true, sha256: true } })) files.push({ key: a.fileKey, name: fileName("assessment-client-copy", a.id, a.fileKey), sha256: a.sha256 });   // AS-2c
+  return { module: FRONT_OFFICE_MODULE, sections, files, words: "Each signed document is listed with its sealed copy and its audit trail; a retainer signed offline has its signed copy; a kept identity document copy is included; each client copy of an assessment is included. Each retainer template's current file is included, not its earlier files. Booking links, a signer's one-time code and session, and the signing provider's raw notices are not included." };
 }

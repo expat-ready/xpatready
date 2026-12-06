@@ -106,7 +106,10 @@ try {
   ok("J-85 W1 (PF-21b part 3, on main): the register table exists with type, requester, received, target date, status", table("plat_data_request") && ["type", "received", "target", "status"].every((c) => reqCols.includes(c)), reqCols || "no table");
   ok("J-85 W1 (PF-21b part 3, on main): a request's type is ACCESS | CORRECTION | DELETION and its status PENDING | IN_PROGRESS | COMPLETED | OVERDUE | HELD",
     enumValues("plat_data_request", "type") === "ACCESS,CORRECTION,DELETION" && ["PENDING", "IN_PROGRESS", "COMPLETED", "OVERDUE", "HELD"].every((s) => enumValues("plat_data_request", "status").split(",").includes(s)), { type: enumValues("plat_data_request", "type"), status: enumValues("plat_data_request", "status") });
-  const logged = await j("POST", "/api/system/register/requests", { type: "ACCESS", requester: `Requester${run} Sample`, requesterEmail: `j85.${run}@example.com`, receivedOn: "2026-11-02" }, ourTok);
+  // Received 3 days before today on ExpatReady's day (Toronto, as the register counts it): inside the 30-day target,
+  // so the request is logged PENDING and can move In progress. A fixed date went OVERDUE once 30 days had passed.
+  const recentDay = (() => { const [y, m, d] = new Date().toLocaleDateString("en-CA", { timeZone: "America/Toronto" }).split("-").map(Number); return new Date(Date.UTC(y, m - 1, d - 3)).toISOString().slice(0, 10); })();
+  const logged = await j("POST", "/api/system/register/requests", { type: "ACCESS", requester: `Requester${run} Sample`, requesterEmail: `j85.${run}@example.com`, receivedOn: recentDay }, ourTok);
   const dbReq = table("plat_data_request") ? sql(`select count(*) || '|' || coalesce(max((target_date - received_on)::text), '') from plat_data_request where requester_email = 'j85.${run}@example.com'`) : "no table";
   ok("J-85 W1 (PF-4s part 1, on main; our Owner by SQL, no invite yet): our Platform Owner signs in to the console (a system session token)", !!ourTok, { ourStaff: ourEmail || "no plat_system_staff" });
   ok("J-85 W1 (PF-21b part 3, on main): the request is logged, stored once with its target date received + 30 days", (logged.status === 200 || logged.status === 201) && dbReq === "1|30", { status: logged.status, dbReq });
@@ -162,7 +165,8 @@ try {
 
   // ---------------------------------------------------------------------------------------------- W5 erasure (PF-21d)
   // A DELETION request for the held person, approved, then the erasure run for it: HELD, and the person's row stays.
-  const del = await j("POST", "/api/system/register/requests", { type: "DELETION", requester: `Requester${run} Sample`, requesterEmail: `j85.${run}@example.com`, receivedOn: new Date().toISOString().slice(0, 10), firmId, subject: { kind: "PERSON", id: personId } }, ourTok);
+  const torontoToday = new Date().toLocaleDateString("en-CA", { timeZone: "America/Toronto" });   // the register's day (Toronto): a UTC day is tomorrow there from 19:00/20:00 and is refused as in the future
+  const del = await j("POST", "/api/system/register/requests", { type: "DELETION", requester: `Requester${run} Sample`, requesterEmail: `j85.${run}@example.com`, receivedOn: torontoToday, firmId, subject: { kind: "PERSON", id: personId } }, ourTok);
   const delId = typeof del.body === "object" ? del.body?.id : undefined;
   // Aligned by qa 10 on #3235's head 2e859e10f (PF-21d part 1b, stacked on part 1a #3234): approve is
   // POST /api/system/erasure/requests/:id/approve (no reason asked) and the request's erasure state
@@ -171,7 +175,6 @@ try {
   // the real "Data erasure" switch and the real hold adapter. Part 1b registers no eraser (part 2 brings the platform and
   // front-office erasers), so the hold-first rule is walked with one stand-in eraser that only counts its calls (said).
   // Imported when present, so the journey still runs on main (each step then fails naming its part).
-  const torontoToday = new Date().toLocaleDateString("en-CA", { timeZone: "America/Toronto" });
   const plus7 = new Date(Date.parse(`${torontoToday}T00:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10);
   const approved = delId ? await j("POST", `/api/system/erasure/requests/${delId}/approve`, undefined, ourTok) : { status: 0, body: null };
   const eview = delId ? await j("GET", `/api/system/erasure/requests/${delId}`, undefined, ourTok) : { status: 0, body: null };

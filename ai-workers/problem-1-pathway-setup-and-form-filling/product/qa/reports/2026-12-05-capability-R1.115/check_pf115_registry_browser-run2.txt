@@ -1,0 +1,33 @@
+PASS  PF-115 S0 pass: the Owner's Security settings page opens with both sections, the domains form and the versions
+PASS  PF-115 S0 pass: the menu offers Security settings (Platform group) and the heading says so
+PASS  PF-115 S1 fail (SR-1): 'Not A Domain' and a domain already listed are refused under the field in the server's words, nothing added — {"e1":"Each domain is a lower-case domain name, such as expatready.com.","e2":"Each domain once."}
+PASS  PF-115 S1 pass (SR-1): a new domain is listed, marked New and 'Not saved yet', nothing written yet
+PASS  PF-115 S3 fail (SR-3): Save without a reason is refused under the reason field, no version written — "This needs a written reason (up to 500 characters)."
+PASS  PF-115 S3 pass (SR-3, SR-4): with a reason it saves as the next version, listed first and Current, the focus on the status line; the registry holds the new list — {"saved1":true,"version":2,"topV":"2"}
+PASS  PF-115 S3 fail (409 SAME_VALUE): a list equal to the current one says 'Nothing changed' and writes no version — "Nothing changed: that is already the value."
+PASS  PF-115 S3 fail (a 5xx): 'Could not save', Retry offered, the list and the reason kept, no version — {"e500":"Could not save. Nothing was lost; try again.","kept":true}
+PASS  PF-115 S3 pass (Retry): the same change saves on Retry
+PASS  PF-115 S3 fail (409 STALE_VERSION): someone else's save meanwhile → the stale words, the typed domain kept, nothing written by the page — {"other":200,"st":"Changed by someone else since you opened this page. Their version is shown now; what you typed is kept.","version":4}
+PASS  PF-115 S3 fail (review I-1, breaker M1): after the stale words their list shows beside mine with their domain marked; a second Save is refused again and never removes their change — {"flaggedTheirs":1,"version":4}
+PASS  PF-115 S3 pass (SR-3): 'Load their version' shows their list, my unsaved domain dropped, nothing written
+PASS  PF-115 S2 pass (SR-2): one domain removed and saved; the registry no longer holds it
+PASS  PF-115 S5 pass (breaker m1): with an unsaved list, the revert dialog says those changes are dropped
+PASS  PF-115 S5 fail (SR-5): Revert without a reason is refused under the field, no version written — "This needs a written reason (up to 500 characters)."
+PASS  PF-115 S5 pass (SR-5): Revert to version 1 writes the next version with version 1's value and 'Reverted to version 1'; every earlier version unchanged — {"rv":true,"version":6,"kept1":true}
+PASS  PF-115 S5 pass (SR-5, review N-1): after the revert the focus is on the new version's heading
+PASS  PF-115 S5 fail (§8 M2): a version holding the current value (version 1 now) offers no Revert; an older different one does
+PASS  PF-115 S2 fail (SR-2): the last domain has no Remove and the page says 'Keep at least one approved domain.'
+PASS  PF-115 S5 pass (Question 2): the auto-logout reverts the same way: the new version holds version 1's 60 min, 12 h, Enforced — {"put":200,"autoNow":"45 min idle · 12 h · Enforced","ra":true,"value":{"mode":"ENFORCED","idleMinutes":60,"absoluteMinutes":720}}
+PASS  PF-115 A pass: keyboard only, the Owner adds a domain (Enter), writes a reason and saves — {"k1":true,"k2":true,"k3":true}
+PASS  PF-115 A pass: axe-core WCAG 2.2 A/AA finds nothing on the Owner's page at 1440 and 1024 and with the revert dialog open — {"ax1440":[],"ax1024":[],"axeDialog":[]}
+PASS  PF-115 SU fail (SA-7-10): a save refused for an old sign-in (401 STEP_UP_REQUIRED) gets 'Confirm it's you' with the person's own email (read-only), nothing written, the session kept — {"asked":true,"saidWhy":true,"email":"owner.pf115b@expatready.example.com","nothingYet":true}
+PASS  PF-115 SU pass (§8 M1): after signing in again the same change is saved with the typed domain and reason — true
+PASS  PF-115 S7 fail (SR-7): a stored value failing its rules is flagged to the Owner with 'save a correct one or revert' — "This stored value does not pass its rules; save a correct one or revert."
+PASS  PF-115 S7 pass (SR-7): reverting to the last good version clears the flag — true
+PASS  PF-115 S4 pass (SR-4, review I-2): a reader outside UTC sees each version's time in UTC with their own time beside it — " (your time 5 Dec, 13:09 GMT+5:30)"
+PASS  PF-115 S4 fail (SR-4): a reader on UTC gets no second time
+PASS  PF-115 S6 pass (SR-6, SR-7): Support sees the values and versions as text, no input, no Revert, 'Only a Platform Owner changes this.', and the flag without 'save or revert' — {"ro":true,"supFlag":"This stored value does not pass its rules."}
+PASS  PF-115 S6 fail (SA-12-27): Support's direct change and revert are 403 in words; nothing written — {"put":403,"rev":403}
+PASS  PF-115 A pass: axe-core finds nothing on Support's read-only page at 1440 and 1024 — {"axS":[],"axS1024":[]}
+PASS  PF-115 no page errors in the browser — []
+32/32 passed

@@ -298,6 +298,7 @@ model MsgTemplateVersion {
   firm     MsgFirm?    @relation(fields: [firmId], references: [firmId], onDelete: Restrict, onUpdate: Restrict)
   template MsgTemplate @relation(fields: [templateId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   outbox   MsgOutbox[]
+  note     PlatTemplateVersionNote? // platform-templates-catalogue.prisma (PF-120)
 
   /// A firm's versions; the platform's by a partial index in the migration (no firm).
   @@unique([firmId, templateId, version])

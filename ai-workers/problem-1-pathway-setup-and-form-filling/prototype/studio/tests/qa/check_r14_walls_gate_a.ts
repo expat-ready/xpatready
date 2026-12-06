@@ -80,9 +80,12 @@ ok("R1.4 2 (fail case): as xr_app with no firm, platform_staff reads no row (the
 const viaHeader = await call("GET", `/api/front-office/leads/${bId}`, tA, undefined, { "x-firm-id": firmB, "x-firm-key": "sample-solo" });
 const viaQuery = await call("GET", `/api/front-office/leads/${bId}?firmId=${firmB}&firmKey=sample-solo`, tA);
 ok("R1.4 3: an X-Firm-Id / X-Firm-Key header or a ?firmId= naming firm B never reaches firm B's lead (404)", viaHeader.status === 404 && viaQuery.status === 404, { header: viaHeader.status, query: viaQuery.status });
+// A field error on the body is 422 on the platform and front-office doors (Lead B rev 17.21, api/src/platform/http/input.ts
+// FIELD_ERROR_STATUS), so "refused" is 400 or 422 with no lead stored in firm B (qa, 5 Dec, nightly 47493440539).
+const bLeadsBefore = owner(`select count(*) from fo_lead where firm_id = '${firmB}'`);
 const viaBody = await addLead(tA!, `Bod${run}`, { firmId: firmB });
 const bodyFirm = viaBody.body?.id ? owner(`select firm_id from fo_lead where id = '${viaBody.body.id}'`) : "";
-ok("R1.4 3: a body firmId naming firm B is refused or ignored, never lands in firm B", viaBody.status === 400 || (viaBody.status === 201 && bodyFirm === firmA), { status: viaBody.status, firm: bodyFirm === firmA ? "A" : bodyFirm === firmB ? "B" : bodyFirm });
+ok("R1.4 3: a body firmId naming firm B is refused or ignored, never lands in firm B", ((viaBody.status === 400 || viaBody.status === 422) && owner(`select count(*) from fo_lead where firm_id = '${firmB}'`) === bLeadsBefore) || (viaBody.status === 201 && bodyFirm === firmA), { status: viaBody.status, firm: bodyFirm === firmA ? "A" : bodyFirm === firmB ? "B" : bodyFirm });
 const hdrAdd = await addLead(tA!, `Hdr${run}`, {}, { "x-firm-id": firmB });
 ok("R1.4 3: a lead added with an X-Firm-Id header naming firm B lands in the signed-in person's firm A", hdrAdd.status === 201 && owner(`select firm_id from fo_lead where id = '${hdrAdd.body?.id}'`) === firmA, hdrAdd.status);
 
