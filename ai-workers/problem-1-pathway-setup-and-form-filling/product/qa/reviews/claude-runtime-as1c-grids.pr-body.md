@@ -32,6 +32,8 @@ Done when: tests/journeys/j_106.ts W1-W4 pass on a fresh isolated copy twice, an
 **Checks and results (cloud runtime lane, Linux, US$0, live AI off; isolated copies only, never :4400).**
 * check_as1c_express_entry_cited: 25/25 on an isolated copy (:4437; 22 pure: part 1's R1-R7 and C1-C5; then C6 on the database), exit 0, before and after round 1's fixes.
 * j_106 on two fresh copies (:4476): 10/11 both times, exit 1. Run twice before round 1's fixes and twice after.
+* After Copilot's findings (6d79b1ced6): check_as1c 26/26 on a fresh copy (:4437; the new C6 fail case: an older stored grid stops the load with the door's refusal, never skipped), 22/22 pure; j_106 10/11 twice on fresh copies (W0-W4 pass; W5 is CS-106c's); typecheck no new errors; count-any 413; generator --check 0.
+* Copilot's review on #5296, answered: stale grid fixed (hash, not key); the 10-year window, the primary occupation, the Canadian credential and the job-offer funds exemption now quoted (fourth read, 6 Dec, in `sources-2026-12-05.md`); the work gate reads a yes/no minimum-experience fact (paid; 1 year continuous or 1,560 hours; part-time adding up; 30 hours a week at most), years stay a score input; grid-only facts and the taxonomy are Questions 6 and 7.
   * W0, W1 (both lines), W2, W3 and W4 pass.
   * W5 waits on CS-106c, another row (baseline 4/10).
 * Regression, each exit 0:
@@ -58,6 +60,8 @@ Done when: tests/journeys/j_106.ts W1-W4 pass on a fresh isolated copy twice, an
 
 4. (the reviewer's) A raw IELTS result below CLB 4's lowest score has no conversion row, so the line waits and the outcome stays Possibly eligible. **Recommendation:** fold it into Question 3's follow-up ("below the table" is a known answer, 0 points).
 5. (the reviewer's) The French factor asks for a separate English CLB fact even when the first-language facts hold it (AG-3-4: never ask twice). **Recommendation:** a grid input for a named language's lowest CLB, in the same follow-up row.
+6. (Copilot's) Grid-only score inputs (education level, the high-wage tier, the years, the CRS yes/no inputs) are not provisioned as library facts: the only door, "Add the fact this rule needs" (rule-facts), needs a gate that reads the fact, so `requiredFacts()` lists them with no label, type or choices. **Recommendation:** a small follow-up row, "the grid import proposes the facts its factors read" (one LibraryChange per missing fact, the same second person), then the release check asserts their wording, type and choices.
+7. (Copilot's) Taxonomy: this setup makes "Express Entry" a program under Permanent residence with the Federal Skilled Worker Program as its category; TAXONOMY.md case 8 has "Express Entry" as one category under Economic immigration (Profile → Permanent residence application as route sub-categories) and stream differences as conditions. **Recommendation:** a follow-up row moves it to `individual.economic.express_entry.pr_application` with FSW as conditions (j_106 W1 and check_as1c C6 follow the key from the file), or the tech lead records that the program-level node stands for Release 1.
 
 R1.106 stays open: W5 needs CS-106c, so this PR carries no "Completes:" line.
 
