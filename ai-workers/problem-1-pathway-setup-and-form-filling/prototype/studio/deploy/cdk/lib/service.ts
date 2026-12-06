@@ -219,10 +219,22 @@ export class AppService extends Construct {
       // passkey settings stay for that row). The clients' pool is PF-4p's: unchanged. No hosted UI: no OAuth flows.
       p.addClient("App", { generateSecret: false, preventUserExistenceErrors: true, disableOAuth: true,
         ...(staff ? { authFlows: { adminUserPassword: true }, authSessionValidity: Duration.minutes(CHALLENGE_MINUTES) } : { authFlows: { userSrp: true } }) });
+      // PF-4bp part 2 (concept screens/PF-4bp r2.1 §5, question 1; P-934, Lead 39 on #5293): passkey sign-in is Cognito's
+      // choice-based flow (USER_AUTH, PREFERRED_CHALLENGE WEB_AUTHN). On the public App client it would let anyone sign in at
+      // Cognito around our door (limits, one session, audit), so it lives on a second client, `Passkey`, with a client
+      // secret: only our server, holding the secret, can compute SECRET_HASH ("Add a SECRET_HASH parameter if your app client
+      // has a client secret", SDK 3.1161.0 AdminInitiateAuthRequest.AuthParameters). Flows exactly USER_AUTH and refresh, no
+      // existence errors, the same 15-minute challenge, no OAuth. Only where the pool takes passkeys (a domain). Its secret
+      // is xr/<stage>/PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET, supplied at deploy (deploy/RUNBOOK-secrets.md); until then the
+      // loader reads the placeholder as unset and only the passkey door answers 503 (concept m4).
+      if (passkeys(staff)) p.addClient("Passkey", { userPoolClientName: `xr-${stage}-${name}-passkey`, generateSecret: true, preventUserExistenceErrors: true, disableOAuth: true,
+        authFlows: { user: true }, authSessionValidity: Duration.minutes(CHALLENGE_MINUTES) });
       return p;
     };
     const pools = { staff: pool("staff", true), "own-staff": pool("own-staff", true), clients: pool("clients", false) };
     const staffClient = pools.staff.node.findChild("App") as cognito.UserPoolClient;
+    const passkeyClient = passkeys(true) ? pools.staff.node.findChild("Passkey") as cognito.UserPoolClient : null;
+    if (passkeyClient) appSecrets.PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET = secret("PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET");
 
     // --- the service's task: settings explicit, secrets by reference
     this.task = new ecs.FargateTaskDefinition(this, "Task", { cpu: 1024, memoryLimitMiB: 2048, runtimePlatform: { cpuArchitecture: ecs.CpuArchitecture.X86_64, operatingSystemFamily: ecs.OperatingSystemFamily.LINUX } }); // Sample sizes
@@ -234,6 +246,7 @@ export class AppService extends Construct {
         PLATFORM_IDENTITY: "cognito",
         PLATFORM_COGNITO_USER_POOL_ID: pools.staff.userPoolId,
         PLATFORM_COGNITO_CLIENT_ID: staffClient.userPoolClientId,
+        ...(passkeyClient ? { PLATFORM_COGNITO_PASSKEY_CLIENT_ID: passkeyClient.userPoolClientId } : {}), // PF-4bp part 2: public, a plain setting
         PLATFORM_SES_REGION: region,
         ...(GOOGLE_CLIENT_ID[stage] ? { PLATFORM_GOOGLE_CLIENT_ID: GOOGLE_CLIENT_ID[stage]! } : {}), // R1.43 part 0: public, a plain setting
         // PF-F1c: the cloud FilesPort (api/src/platform/files/choose.ts): the documents bucket, the data key, this region
