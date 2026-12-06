@@ -218,17 +218,29 @@ try {
     const same = await call(tOwner, "POST", CHECK);
     ok("FO-7c part 5 fail: Stripe still reports the account Pending → the same state: no change, no audit line, the alert kept (re-onboarding after a break)", same.status === 200 && same.body.status === "PENDING" && same.body.alert?.code === "PAYMENT_ACCOUNT_DISCONNECTED" && reads() === r0 + 1 && lines() === 0 && row() === `PENDING:false:false:${acctA2}`, same.body);
     rail.set(acctA2, { chargesEnabled: true, payoutsEnabled: true, requirementsDue: false, detailsSubmitted: true });
-    // Breaker Minor 1: five checks at once share one rail read; each answers its result.
-    const m0 = mail.sent.length, rUp = reads(), ups = await Promise.all([1, 2, 3, 4, 5].map(() => call(tOwner, "POST", CHECK))), up = ups[0], readsUp = reads() - rUp, again2 = await call(tOwner, "POST", CHECK);
+    // Breaker Minor 1: five checks at once share one rail read; each answers its result. Fresh review FI1: the rail's read
+    // is held until all five calls have entered the service's check(), so the five overlap for certain (no timing luck).
+    const svc5 = nest.get(PaymentAccounts), check5 = svc5.check.bind(svc5), read5 = rail.readAccount.bind(rail);
+    let entered = 0, release: () => void = () => undefined; const allIn = new Promise<void>((r) => { release = r; });
+    svc5.check = (actor) => { if (++entered === 5) release(); return check5(actor); };
+    rail.readAccount = async (a) => { await allIn; return read5(a); };
+    const m0 = mail.sent.length, rUp = reads(), ups = await Promise.all([1, 2, 3, 4, 5].map(() => call(tOwner, "POST", CHECK))), up = ups[0], readsUp = reads() - rUp;
+    svc5.check = check5; rail.readAccount = read5;
+    const again2 = await call(tOwner, "POST", CHECK);
     const line = sql(`select actor || '|' || action || '|' || (detail->>'status_before') || '|' || (detail->>'status_after') from audit_event where firm_id = '${A}' and detail->>'check' = 'owner' order by at`);
     ok("FO-7c part 5 pass: Stripe reports charges enabled → the Owner's check moves PENDING → ACTIVE (five at once: one rail read, each answering GET's shape, alert cleared), one status_changed line by the Owner with before and after, no email",
-      ups.every((u) => u.status === 200 && JSON.stringify(u.body) === JSON.stringify({ status: "ACTIVE", chargesEnabled: true, payoutsEnabled: true, alert: null })) && readsUp === 1 && row() === `ACTIVE:true:true:${acctA2}` && line === `staff:${staff("user-R", A)}|payment_account.status_changed|PENDING|ACTIVE` && mail.sent.length === m0, [ups.map((u) => u.status), readsUp, line]);
+      ups.every((u) => u.status === 200 && JSON.stringify(u.body) === JSON.stringify({ status: "ACTIVE", chargesEnabled: true, payoutsEnabled: true, alert: null })) && readsUp === 1 && row() === `ACTIVE:true:true:${acctA2}` && line === `staff:${staff("user-R", A)}|payment_account.status_changed|PENDING|ACTIVE` && mail.sent.length === m0, [ups.map((u) => u.status), readsUp, entered, line]);
     ok("FO-7c part 5 pass (idempotent): the same check again → the same answer, no second line", again2.status === 200 && again2.body.status === "ACTIVE" && lines() === 1, again2.body);
     sql(`update money_payment_account set stripe_account_id = 'acct_1GoneFo7c5' where firm_id = '${A}'`);
     const gone5 = await call(tOwner, "POST", CHECK);
     ok("FO-7c part 5 fail: an account the rail cannot read (RailAccountGone) → 502 PAYMENT_ACCOUNT_NOT_READABLE in the page's read-failed words, no change, no line, no account id said",
       gone5.status === 502 && gone5.body?.code === "PAYMENT_ACCOUNT_NOT_READABLE" && gone5.body?.detail === CHECK_GONE_WORDS && row() === "ACTIVE:true:true:acct_1GoneFo7c5" && lines() === 1 && !JSON.stringify(gone5.body).includes("acct_"), gone5.body);
     sql(`update money_payment_account set stripe_account_id = '${acctA2}' where firm_id = '${A}'`);
+    // Fresh review FN2: any other failure of the read (the processor down) is the same 502, nothing changed, no line.
+    rail.readAccount = async () => { throw new Error("forced: the processor is down"); };
+    const down5 = await call(tOwner, "POST", CHECK); rail.readAccount = read5;
+    ok("FO-7c part 5 fail (fresh review FN2): a read that fails another way (the processor down) → the same 502 PAYMENT_ACCOUNT_NOT_READABLE in the page's words, no change, no line, logged",
+      down5.status === 502 && down5.body?.code === "PAYMENT_ACCOUNT_NOT_READABLE" && down5.body?.detail === CHECK_GONE_WORDS && row() === `ACTIVE:true:true:${acctA2}` && lines() === 1 && said.some((l) => l.includes("payment_account_check_failed")), down5.body);
     rail.set(acctA2, { chargesEnabled: false, payoutsEnabled: false });
     const itemsA = () => notes.sent().filter((x) => x.item.id === A && x.kind === NOTIFICATION_KIND.PAYMENT_ACCOUNT_DISCONNECTED);
     for (const x of itemsA()) notes.markRead(x.staffId, x.item);   // review N2: the break must make each Owner's item unread again
