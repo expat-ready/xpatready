@@ -24,7 +24,7 @@ Mutation: `allowed_payment_method_types: ["card"]` removed from stripe-rail.ts -
 * `check_fo7c_card_payments`: 57/57, exit 0 (was 55 on main; +2 lines).
 * Unkeyed j_57 on a fresh isolated copy (`isolated.sh runtime_qa885 18457`, started and stopped in one command): 27/29, with the 2 keyed-only lines failing as on main.
 * `graph.mjs --check` exit 0; `count-any` 413 = base 413.
-* `run-suites.sh --changed origin/main..HEAD`: result in the comments file.
+* `run-suites.sh --changed origin/main..HEAD`: 42 of 89 chosen suites passed before the lane's 20-minute timeout; the PR's GitHub check runs the rest.
 
 **Duplicate check:** searched qa/BUGS.md (QA-885 is the only row on the card Checkout page), the 51 open PRs' files (none touches stripe-rail.ts, j_57.ts or check_fo7c_card_payments.ts; checked 6 Dec, before the push), and main's code (`createHostedPayment` has one caller, `pay.ts:189`); none.
 

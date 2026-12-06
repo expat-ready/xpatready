@@ -7,5 +7,5 @@ Comments to post on QA-885's draft PR (R1.57, card payment of invoiced fees), in
    * `check_fo7c_card_payments` passed 57/57, exit 0. With the fix's line removed it fails at 56/57 (the QA-885 pass line goes red).
    * Unkeyed j_57 (`J57_RAIL=fake`) on a fresh isolated copy (`isolated.sh runtime_qa885 18457`, started and stopped in one command) passed 27/29. The 2 failing lines are the documented keyed-only ones.
    * `graph.mjs --check` exit 0; `count-any` 413, the same as the base.
-   * `run-suites.sh --changed origin/main..HEAD` (89 suites): RESULT_PENDING
+   * `run-suites.sh --changed origin/main..HEAD` chose 89 suites, most because they read every file in api/src or reach j_57.ts through walk-plan.mjs. 42 finished and passed. The run then hit the lane's 20-minute timeout (exit 124), before the other 47 ran. The PR's GitHub check runs the whole selection (/next §4).
    * The keyed proof (j_57 on Stripe test mode) comes from walks-stripe on main after the merge.
