@@ -360,3 +360,26 @@ No Important finding is open under LR-133 (an Important must be fixed or answere
 Verdict: Approve
 
 Nit 1 fixed in 31fa45adc9: `git diff 467135c5ea 31fa45adc9 -- prototype/studio` is one line, `tests/check_pf12_walls.ts:70`. The `person_link` reason now says "no ALLOW file since #5284; person-link.ts (PROVEN) reads it; walling waits on the tech lead's person-link question", which matches the code. No other studio change. Approve 31fa45adc9.
+
+## Diff-only re-review, 29b508b599..2ea2797c6a (merge of main, runtime.ts conflict)
+
+Scope: the merge 2ea2797c6a (origin/main d590cf4877, which brings #5289 QA-877 feature usage, CS-106c lead assessment, FO-8-f2 and others). It has one hand-resolved conflict, in `prototype/studio/api/src/runtime.ts`, at the end of case opening.
+
+Summary: 0 Important, 0 Nit, 0 Pre-existing.
+
+Checked:
+* **The combined hunk is the only one, and it is right.** `git show --cc 2ea2797c6a` shows one combined hunk, `api/src/runtime.ts:429-434`. Main's `await featureUsed(platformFirm, PLAN_GATED.caseOpen);` is kept, and after it comes this PR's `return { ...(await inFirm(() => this.get(actor, id!))), created: true };` with its CS-W4 comment. Main's old bare `this.get` return is gone. The usage line still runs once, after the transaction and the audit line, and only on a new case (a replay returns earlier, at `:325-330`). That is QA-877's intent. If a later read-back fails, the case already exists, so counting it is correct.
+* **No main change is reverted.** `git diff origin/main 2ea2797c6a --stat` lists 21 files. All of them are this PR's: the records, the CS-W4 challenge and row, `person-link.ts`, `runtime.ts`, the csw4 migration and rollback, and the test files. Inside `runtime.ts`, `git diff 29b508b599 2ea2797c6a -- api/src/runtime.ts` shows exactly main's additions: the `offerOf` import, the `featureUsed` import, FO-8-f2's open-offer 409 at `:387-393`, and the usage line.
+* **featureUsed works outside inFirm.** `platform/analytics/usage.ts:39` wraps its own insert in `withFirm(firmId, …)`. It writes only `platform_feature_usage`. That table is walled by PF-118's own migration (`20261205213000_shared__pf118_analytics/migration.sql:70-71`), not by this PR, and it is not one of the 23 FORCED tables in `20261206010000_shared__csw4_case_walls/migration.sql:27-32`. The firm it is given is `platformFirm`, the same firm that `inFirm` uses. When a simulated staff member already has a firm set (`asFirm`), `:323` refuses any firm other than `platformFirm`, so the nested `withFirm` sets the same firm. Unbound, or with no firm, it records nothing and never throws (`:24-27`).
+* **Main's new code reaches none of the 23 walled tables.** I grepped `git diff 29b508b599 2ea2797c6a -- prototype/studio/api prototype/studio/prisma` for all 23 table names and their Prisma model names (`answerSnapshot` … `validatedCopy`). Neither added nor removed lines match. I read through the main-side code:
+  * CS-106c `assessments.ts` (`fromLead`, `lead`, `gridInputs`, `staleOf`) reads `case_client`, `module_event` and `config_release`.
+  * The CS-106c migration (`20261205230000`, ordered before this PR's `20261206010000`) adds a column and a trigger on `case_client`. That table is not forced here, so the csw4 migration's trigger-owner loop (`:46-52`, `c.relname IN (…23…)`) does not pick up its new trigger function.
+  * FO-8-f2's `offerOf` (`case-clients/prospect-won.ts:170`) reads `module_event`, `case`, `fo_retainer_version`, `config_release` and `platform_staff`. It runs inside the opening transaction, which already runs in the firm.
+  * `case-clients/live.ts`, `client-link.bypass.ts`, `case-reports`, `case-tasks` and `client-money/card` touch none of the 23.
+* **Suite runs.** I did not rerun them. The builder reports check_qa877_feature_usage, check_csk1_client, check_csw4_walls, check_csw3_firm_scope, check_pf12_walls, check_csw2_cases_3b, check_csd1_doors and check_cs106c_case_scores green locally on 2ea2797c6a.
+
+Findings: none.
+
+No Important finding is open under LR-133 (an Important must be fixed or answered before a risky PR merges).
+
+Verdict: Approve

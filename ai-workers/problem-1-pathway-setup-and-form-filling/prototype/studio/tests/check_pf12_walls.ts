@@ -71,11 +71,11 @@ const FIRM_ID_ELSEWHERE: Record<string, string> = {
   person_link_session: "case side (CS-W2 links; CS-W4): no ALLOW file, but person-link.ts sends the code and opens sessions with no firm set (check_csw3_firm_scope DW2, DW9, W1 fail with it walled)",
   demo_message: "case side (CS-W2 links; CS-W4): no ALLOW file, but person-link.ts writes the code email and reads the demo inbox with no firm set (as person_link_session)",
   // CS-W2 part review (#3831)
-  review_finding: "case side (CS-W2 review; CS-W4): ALLOW file case-reports",
+  review_finding: "case side (CS-W2 review; CS-W4): no ALLOW file since CS-W3 part 4 (clients and access); walled in a later CS-W4 part",
   // CS-W2 part submission
   filing_person_record: "case side (CS-W2 submission; CS-W4): ALLOW file case-export/exporter", filing_record_correction: "case side (CS-W2 submission; CS-W4): ALLOW file case-export/exporter",
   // CS-W2 part cases 3a and 3b
-  case_team_member: "case side (CS-W2 cases; CS-W4): ALLOW files case-access, client-money/visibility-adapter", pack_work_pin: "case side (CS-W2 cases; CS-W4): ALLOW files form-library, where-used",
+  case_team_member: "case side (CS-W2 cases; CS-W4): no ALLOW file since CS-W3 part 4 (clients and access); walled in a later CS-W4 part", pack_work_pin: "case side (CS-W2 cases; CS-W4): ALLOW files form-library, where-used",
   case_participant: "case side (CS-W2 cases; CS-W4): ALLOW files case-document-reads, case-export/exporter, documents/keep-period, sample-validated",
   case_task: "case side (CS-W2 cases; CS-W4): ALLOW files case-export/exporter, case-tasks-host",
   party: "case side (CS-W2 cases 3b; CS-W4): ALLOW files case-clients/client-link, client-money/*, search/party-search", party_relationship: "case side (CS-W2 cases 3b; CS-W4): ALLOW file case-export/exporter",
