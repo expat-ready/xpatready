@@ -119,3 +119,52 @@ Every band's points and the column it takes match the quoted row:
 
 Reviewer: Changes 9b27373750ca2672402d2db3f891132e6401b3ad
 Verdict: Changes 9b27373750ca2672402d2db3f891132e6401b3ad
+
+## Round 2 (diff-only, 9b27373750..ed88cc4205)
+
+0 Important, 1 Nit, 0 Pre-existing
+
+Scope: only `git diff 9b27373750..ed88cc4205`, per root `REVIEW.md` §6.
+
+**What was run (head ed88cc42055e6e732187c3f54f2cde3f2fd647b9):**
+* check_as1c, the pure part: 22/22. With C6 on a fresh isolated copy (:4437): 25/25. The copy was stopped and removed.
+* Fresh mutations on the generator, restored afterwards:
+  * Certificate CLB 7+ moved to 8+: caught.
+  * FSW "2-3 years" widened to 2-4: caught.
+  * Skill-transferability education CLB 7 lowered to 6: caught.
+  * Spouse-language CLB 4 raised to 5: **not caught** (Nit 2.1).
+* My round-1 mutations (certificate CLB 5 to 6, age 37 to 38) and a CRS maximum of 1200 are now fail cases in the test.
+
+**Round-1 findings:**
+1. **Important 1: fixed, at the root cause.**
+   * The third read (6 Dec) quotes the column headers that state the conditions. Each quote is in `sources-2026-12-05.md`
+     under its page, and C1 matches every one:
+     * CLB 7 (one or more under 9) and CLB 9;
+     * education or foreign work plus 1 year, or 2 years or more, of Canadian work;
+     * certificate CLB 5 (one or more under 7) and CLB 7;
+     * the spouse's "CLB 4 level or higher in all 4 …".
+   * The bands now cite "header / row", dated 2026-12-06.
+   * Labels over the limit are cited by their exact opening words and " …", flagged as in round 1.
+   * C2 now checks every number a band's condition compares (`check_as1c…ts:173`).
+2. **Important 2: fixed.**
+   * The CRS grid's quote is now the three stated maxima: 570, 100 and 600, all present in the third-read bullet.
+   * C2 accepts a grid maximum only when it is a number in its quote or the sum of its "Maximum N points"
+     (`check_as1c…ts:157-159`).
+   * The generator comment and the sources file now agree with the shipped file.
+3. **Nit 3: fixed** (`sources-2026-12-05.md:23`).
+4. **Nit 4: fixed** (port 4437 in `setup_express_entry.ts:11,47` and the test header).
+5. **My two questions:** now Questions 4 and 5 in the PR body.
+
+**New in this diff:**
+* **2.1 Nit: the condition check accepts a number found anywhere in the quote, including the points cell** (bug class: test
+  proves less than claimed).
+  * Example: the spouse-language band's quote holds "… in all 4 … / … language level | 5".
+  * So moving its condition from CLB 4 to CLB 5 stays green, because "5" is its points cell.
+  * `has()` also accepts the words "one" to "ten" anywhere. This band, for example, reads "either English or French"
+    and "one or more under".
+  * The data is right (checked against the quotes). This is a narrower guard than C2's comment says.
+  * Fix (optional): match a condition's numbers against the header part and the row's label cell only, not the points
+    cells.
+
+Reviewer: Approve ed88cc42055e6e732187c3f54f2cde3f2fd647b9
+Verdict: Approve ed88cc42055e6e732187c3f54f2cde3f2fd647b9
