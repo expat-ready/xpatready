@@ -59,11 +59,11 @@ export const isSample = (text: string) => /^\s*sample\b/i.test(text);
 /** A point in a grid: a missing one is "—", never 0 (BR-4, AG-3-20). */
 export const points = (n: number | null) => (n === null ? "—" : n.toLocaleString("en-CA"));
 /** A grid's total (QA-902, BR-4): "—" while every line waits for a fact (never an earned 0); "N so far" while some do;
- *  the total once complete. A run stored before `complete` is read from its lines (a null point: waiting). */
+ *  the total once complete. A run stored before `complete` cannot tell a waiting line from a spouse's line not counted
+ *  (both have no points; breaker minor 3, review nit 3): "—" when no line has points, else its total as stored. */
 export const totalWords = (g: Grid) => {
-  const waiting = g.complete === undefined ? g.lines.some((l) => l.points === null) : !g.complete;
-  if (!waiting) return points(g.total);
-  return g.lines.every((l) => l.points === null) ? "—" : `${points(g.total)} so far`;
+  if (g.lines.every((l) => l.points === null)) return "—";
+  return g.complete === false ? `${points(g.total)} so far` : points(g.total);
 };
 /** A day in words (the run's time, in the browser's zone). */
 export const day = (iso: string) => new Intl.DateTimeFormat("en-CA", { dateStyle: "medium" }).format(new Date(iso));

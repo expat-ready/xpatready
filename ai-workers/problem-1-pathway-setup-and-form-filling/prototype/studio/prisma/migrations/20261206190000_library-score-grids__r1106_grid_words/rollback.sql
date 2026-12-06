@@ -4,4 +4,5 @@
 ALTER TABLE "score_factor" DROP CONSTRAINT "score_factor_label_ok", DROP COLUMN "label";
 ALTER TABLE "score_ruleset" DROP CONSTRAINT "score_ruleset_fact_words_ok", DROP COLUMN "fact_words";
 DROP FUNCTION score_fact_words_ok(jsonb);
+DROP FUNCTION score_words_ok(text, int);
 DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261206190000_library-score-grids__r1106_grid_words';

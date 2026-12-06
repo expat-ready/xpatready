@@ -5,15 +5,22 @@
 -- (20261206094900); area library-score-grids.
 --   * score_factor.label: the factor's name in words (1 to 200 characters), shown on its score line, or null.
 --   * score_ruleset.fact_words: {fact key: words} for the facts the grid reads, or null. The import checks each key is
---     read by the grid (api/src/library-score-grids.ts gridProblems); the database keeps the shape.
+--     read by the grid (api/src/library-score-grids.ts gridProblems); the database keeps the shape and refuses words that
+--     are only blank or invisible characters (score_words_ok; which facts a grid reads is the import's check: the
+--     tables are written only through the second person's approval, on the bypass use).
 -- The write wall is unchanged: new columns on tables xr_data already cannot write.
 -- Rollback (as the migration's owner): ALTER TABLE "score_factor" DROP COLUMN "label"; ALTER TABLE "score_ruleset"
---   DROP COLUMN "fact_words"; DROP FUNCTION score_fact_words_ok(jsonb); delete this folder's row from _prisma_migrations.
+--   DROP COLUMN "fact_words"; DROP FUNCTION score_fact_words_ok(jsonb), score_words_ok(text, int); delete this folder's row from _prisma_migrations.
 --   A grid imported with either set then reads back without them (its hash no longer matches: import it again).
 
 -- AlterTable
 ALTER TABLE "score_factor" ADD COLUMN "label" TEXT;
-ALTER TABLE "score_factor" ADD CONSTRAINT "score_factor_label_ok" CHECK ("label" IS NULL OR char_length(btrim("label")) BETWEEN 1 AND 200);
+-- Breaker minor 4: words, never only blank or invisible characters (spaces, no-break and zero-width spaces, joiners).
+CREATE FUNCTION score_words_ok(w text, max_len int) RETURNS boolean LANGUAGE sql IMMUTABLE AS $fn$
+  SELECT w IS NOT NULL AND char_length(w) BETWEEN 1 AND max_len
+    AND regexp_replace(w, '[[:space:][:cntrl:]\u00A0\u00AD\u034F\u115F\u1160\u17B4\u17B5\u180B-\u180F\u2000-\u200F\u2028-\u202F\u205F-\u206F\u2800\u3000\u3164\uFE00-\uFE0F\uFEFF\uFFA0]', '', 'g') <> ''
+$fn$;
+ALTER TABLE "score_factor" ADD CONSTRAINT "score_factor_label_ok" CHECK ("label" IS NULL OR score_words_ok("label", 200));
 
 -- AlterTable
 ALTER TABLE "score_ruleset" ADD COLUMN "fact_words" JSONB;
@@ -25,7 +32,7 @@ BEGIN
   IF jsonb_typeof(w) <> 'object' THEN RETURN false; END IF;
   FOR k, v IN SELECT * FROM jsonb_each(w) LOOP
     n := n + 1;
-    IF k !~ '^[a-z][a-z0-9_.]{0,119}$' OR jsonb_typeof(v) <> 'string' OR char_length(btrim(v #>> '{}')) NOT BETWEEN 1 AND 500 THEN RETURN false; END IF;
+    IF k !~ '^[a-z][a-z0-9_.]{0,119}$' OR jsonb_typeof(v) <> 'string' OR NOT score_words_ok(v #>> '{}', 500) THEN RETURN false; END IF;
   END LOOP;
   RETURN n BETWEEN 1 AND 200;
 EXCEPTION WHEN others THEN RETURN false;

@@ -171,7 +171,7 @@ function ScoreGrid({ g }: { g: Grid }) {
   for (const l of cited) { const k = l.source && "url" in l.source ? l.source.url : ""; pages.set(k, [...(pages.get(k) ?? []), l]); }
   return (
     <div data-score-grid={g.grid} className="flex flex-col gap-1">
-      <p className="text-xs font-medium">Score: {name}</p>
+      <p className="text-xs font-medium [overflow-wrap:anywhere]">Score: {name}</p>
       <Table dense label={`Score breakdown: ${name}`} head={["Factor", "Points", "Maximum"]}>
         {g.lines.map((l) => <tr key={l.factor} data-score-line={l.factor}><td className="[overflow-wrap:anywhere]">{l.words ?? l.factor}</td><td>{points(l.points)}</td><td>{l.max === null ? "—" : points(l.max)}</td></tr>)}
         <tr data-score-total><td className="font-semibold">Total</td><td className="font-semibold">{totalWords(g)}</td><td /></tr>

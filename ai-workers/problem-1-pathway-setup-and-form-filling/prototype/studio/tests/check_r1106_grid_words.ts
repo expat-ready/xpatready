@@ -97,6 +97,7 @@ for (const name of ["express-entry-fsw.json", "express-entry-crs.json"]) {
   ok("W4 pass: complete reads the total, 0 included", totalWords({ grid: "g", total: 0, complete: true, lines: [line(0), line(0)] }) === "0");
   ok("W4 fail: a run stored before `complete` with every point missing still reads \"—\"", totalWords({ grid: "g", total: 0, lines: [line(null)] }) === "—");
   ok("W4 pass: a run stored before `complete` with every point read reads the total", totalWords({ grid: "g", total: 7, lines: [line(7)] }) === "7");
+  ok("W4 pass (breaker minor 3): a run stored before `complete` with a spouse line not counted reads its total, not \"so far\"", totalWords({ grid: "g", total: 7, lines: [line(7), line(null)] }) === "7");
 }
 
 console.log(`${pass}/${pass + fail} passed`);
