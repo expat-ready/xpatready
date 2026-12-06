@@ -1,0 +1,118 @@
+// PF-4bp part 2 (R1.5 passkeys, QA-643; concept product/screens/PF-4bp/concept.md r2.1 §5 and §7): PasskeyPort's contract on
+// both adapters (P-606 (8)): LocalPasskeys (the stand-in, its own WebAuthn check over node:crypto) and CognitoPasskeys (the
+// staff pool's Passkey client, on the recorded fake Cognito, tests/fixtures/pf4bp-passkey). Each behaviour has a pass and a
+// fail; the row's fail is "a passkey from another relying party is refused". Then the parts around the port: the loader's
+// two optional settings (the stack's placeholder secret reads as unset), the Cognito adapter not set up (503, no call),
+// SECRET_HASH, and the WebAuthn check's own refusals. No database, no network, no model call, US$0.
+//   tsx studio/tests/check_pf4bp_passkey_port.ts
+import { createHmac, randomUUID } from "node:crypto";
+import { ConfigRefused, loadPlatformConfig } from "../api/src/platform/config/settings.ts";
+import { Secret } from "../api/src/platform/config/secret.ts";
+import { CognitoPasskeys } from "../api/src/platform/identity/session/cognito-passkey.ts";
+import { LocalPasskeys } from "../api/src/platform/identity/session/passkey.ts";
+import { cborDecode, verifyRegistration, WebAuthnRefused } from "../api/src/platform/identity/session/webauthn.ts";
+import { runContract } from "../ports/contracts/contract.ts";
+import { passkeyPortContract, type PasskeyHarness } from "../ports/contracts/passkey-port.contract.ts";
+import { cbor, softAuthenticator } from "./fixtures/pf4bp-passkey/authenticator.ts";
+import { fakeCognitoPasskey } from "./fixtures/pf4bp-passkey/fake-cognito-passkey.ts";
+
+let pass = 0, fail = 0;
+const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 500)}` : ""}`); };
+let printed = "";   // everything this process prints, scanned for credential material
+for (const s of [process.stdout, process.stderr]) { const w = s.write.bind(s); s.write = ((chunk: unknown, ...a: unknown[]) => { printed += String(chunk); return (w as (...x: unknown[]) => boolean)(chunk, ...a); }) as typeof s.write; }
+
+const POOL = "ca-central-1_Pf4bpExample", CLIENT = "pf4bppasskeyclient0000000", MADE_UP_KEY = "pf4bp-made-up-client-key-00000000000000000000000000";
+const FAKE_KEY = "a-made-up-key-0000000000000";
+const RP = "staging.lab.expatready.com", ORIGIN = "https://app.staging.lab.expatready.com";
+const KEYS = { accessKeyId: "AKIDEXAMPLEPF4BP", secretAccessKey: "made-up-secret-key-for-recorded-answers" };
+const person = (staffId = randomUUID()) => ({ staffId, firmId: randomUUID(), firmKey: "sample-firm", active: true, locked: false });
+
+async function main() {
+  // ------------------------------------------------------------------ the contract, on both adapters
+  const localOrigin = "http://localhost:4471";
+  const local = (): PasskeyHarness => {
+    const port = new LocalPasskeys(localOrigin, () => Date.now());
+    return { port, rpId: "localhost", authenticator: () => softAuthenticator(localOrigin),
+      async fresh() { const p = person(); return { email: `${p.staffId.slice(0, 8)}@example.test`, person: p, owner: { staffId: p.staffId, token: "local-token" } }; } };
+  };
+  const cognito = (): PasskeyHarness => {
+    const fake = fakeCognitoPasskey(POOL, CLIENT, MADE_UP_KEY, RP);
+    const port = new CognitoPasskeys({ userPoolId: POOL, passkeyClientId: CLIENT, passkeyClientSecret: new Secret("PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET", MADE_UP_KEY) }, { requestHandler: fake.requestHandler as never, credentials: KEYS });
+    return { port, rpId: RP, authenticator: () => softAuthenticator(ORIGIN),
+      async fresh() { const p = person(), email = `${p.staffId.slice(0, 8)}@example.test`, u = fake.add(email); return { email, person: p, owner: { staffId: p.staffId, token: u.token } }; } };
+  };
+  await runContract(passkeyPortContract, "LocalPasskeys", local, ok);
+  await runContract(passkeyPortContract, "CognitoPasskeys", cognito, ok);
+
+  // ------------------------------------------------------------------ Cognito: the calls themselves
+  {
+    const fake = fakeCognitoPasskey(POOL, CLIENT, MADE_UP_KEY, RP), sec = new Secret("PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET", MADE_UP_KEY);
+    const port = new CognitoPasskeys({ userPoolId: POOL, passkeyClientId: CLIENT, passkeyClientSecret: sec }, { requestHandler: fake.requestHandler as never, credentials: KEYS });
+    const u = fake.add("pass@example.test"), a = softAuthenticator(ORIGIN), p = person();
+    const { options } = await port.registerStart({ staffId: p.staffId, token: u.token });
+    await port.registerFinish({ staffId: p.staffId, token: u.token }, a.create(options));
+    const s = await port.start("pass@example.test", p);
+    const init = fake.seen.find((x) => x.op === "AdminInitiateAuth")!.body;
+    ok("PF-4bp pass: sign-in asks the Passkey client for USER_AUTH with PREFERRED_CHALLENGE WEB_AUTHN and a right SECRET_HASH (never a password)",
+      s.ok && init.ClientId === CLIENT && init.AuthFlow === "USER_AUTH" && init.AuthParameters?.PREFERRED_CHALLENGE === "WEB_AUTHN" && init.AuthParameters?.PASSWORD === undefined
+      && init.AuthParameters?.SECRET_HASH === createHmac("sha256", MADE_UP_KEY).update(`pass@example.test${CLIENT}`).digest("base64"), init);
+    if (s.ok) {
+      const f = await port.finish(s, a.get(s.options)), resp = fake.seen.filter((x) => x.op === "AdminRespondToAuthChallenge").pop()!.body;
+      ok("PF-4bp pass: the answer is ChallengeName WEB_AUTHN with USERNAME (the pool's, not the email), CREDENTIAL as JSON text and SECRET_HASH; tokens come back",
+        f.ok && !!f.token && !!f.refreshToken && resp.ChallengeName === "WEB_AUTHN" && resp.ChallengeResponses?.USERNAME === u.sub && typeof resp.ChallengeResponses?.CREDENTIAL === "string"
+        && resp.ChallengeResponses?.SECRET_HASH === createHmac("sha256", MADE_UP_KEY).update(`${u.sub}${CLIENT}`).digest("base64"), { f, resp: { ...resp, ChallengeResponses: { ...resp.ChallengeResponses, CREDENTIAL: "…" } } });
+    }
+    // a wrong secret: Cognito refuses the hash, and the port answers { ok: false } (the door's decoy), never an error
+    const wrong = new CognitoPasskeys({ userPoolId: POOL, passkeyClientId: CLIENT, passkeyClientSecret: new Secret("X", "another-made-up-secret-00000000000") }, { requestHandler: fake.requestHandler as never, credentials: KEYS });
+    ok("PF-4bp fail: a wrong client secret's SECRET_HASH is refused by the pool, and start answers not ok", !(await wrong.start("pass@example.test", p)).ok);
+    // a person with no passkey gets another challenge from the pool: never answered, never a password
+    fake.add("nokey@example.test");
+    const before = fake.seen.length, n = await port.start("nokey@example.test", person());
+    ok("PF-4bp fail: a person with no passkey (the pool offers PASSWORD) is not ok, and nothing answers that challenge", !n.ok && fake.seen.slice(before).every((x) => x.op === "AdminInitiateAuth"), fake.seen.slice(before).map((x) => x.op));
+  }
+  {
+    const off = new CognitoPasskeys({ userPoolId: POOL, passkeyClientId: CLIENT, passkeyClientSecret: null });
+    let status = 0, code = "";
+    try { await off.start("a@example.test", person()); } catch (e) { const r = (e as { getStatus?: () => number; getResponse?: () => { code?: string } }); status = r.getStatus?.() ?? 0; code = r.getResponse?.()?.code ?? ""; }
+    ok("PF-4bp: with the Passkey client's secret not supplied (the placeholder) passkeys are not ready and every step answers 503 PASSKEYS_NOT_SET_UP", !off.ready && status === 503 && code === "PASSKEYS_NOT_SET_UP", { status, code });
+  }
+
+  // ------------------------------------------------------------------ the loader's two settings
+  {
+    const base = { PLATFORM_ENVIRONMENT: "local", PLATFORM_COGNITO_CLIENT_ID: "appclient000" };
+    const c1 = loadPlatformConfig({ ...base, PLATFORM_COGNITO_PASSKEY_CLIENT_ID: "passkeyclient000", PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET: FAKE_KEY });
+    ok("PF-4bp pass: the loader reads the Passkey client id and its secret (held as a Secret)", c1.cognito.passkeyClientId === "passkeyclient000" && c1.cognito.passkeyClientSecret?.reveal() === FAKE_KEY && String(c1.cognito.passkeyClientSecret) !== FAKE_KEY);
+    const c2 = loadPlatformConfig({ ...base, PLATFORM_COGNITO_PASSKEY_CLIENT_ID: "passkeyclient000", PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET: JSON.stringify({ placeholder: "supplied at deploy", random: "abcdefghijklmnop" }) });
+    ok("PF-4bp pass: the stack's placeholder secret (not supplied yet) reads as unset, so the server still starts with passkeys off", c2.cognito.passkeyClientSecret === null && c2.cognito.passkeyClientId === "passkeyclient000");
+    const refused = (env: Record<string, string>) => { try { loadPlatformConfig({ ...base, ...env }); return ""; } catch (e) { return e instanceof ConfigRefused ? e.message : String(e); } };
+    const m1 = refused({ PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET: FAKE_KEY });
+    ok("PF-4bp fail: a secret with no Passkey client id stops the start-up, naming the id", m1.includes("PLATFORM_COGNITO_PASSKEY_CLIENT_ID"), m1);
+    const m2 = refused({ PLATFORM_COGNITO_PASSKEY_CLIENT_ID: "appclient000" });
+    ok("PF-4bp fail: the Passkey client id set to the public App client's is refused", m2.includes("never PLATFORM_COGNITO_CLIENT_ID"), m2);
+    const m3 = refused({ PLATFORM_COGNITO_PASSKEY_CLIENT_ID: "passkeyclient000", PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET: JSON.stringify({ username: "x", password: "y" }) });
+    ok("PF-4bp fail: any other JSON in the secret (the console's Key/value form) is refused, never read as the secret", m3.includes("PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET is set but not valid") && !m3.includes("password"), m3);
+  }
+
+  // ------------------------------------------------------------------ the WebAuthn check's own refusals (local stand-in)
+  {
+    const why = (f: () => unknown) => { try { f(); return "accepted"; } catch (e) { return e instanceof WebAuthnRefused ? e.why : `threw ${String(e)}`; } };
+    ok("PF-4bp fail: CBOR it does not take (a float, a tag, an indefinite length, cut short, trailing bytes, a key twice) is refused, never thrown otherwise",
+      [Buffer.from([0xf9, 0, 0]), Buffer.from([0xc0, 0]), Buffer.from([0x5f]), Buffer.from([0x58, 4, 1]), Buffer.concat([cbor(1), Buffer.from([0])]), Buffer.from([0xa2, 1, 1, 1, 2])].every((b) => why(() => cborDecode(b)) !== "accepted" && !why(() => cborDecode(b)).startsWith("threw")));
+    const a = softAuthenticator("http://localhost:4471"), opts = { challenge: "c2FtcGxlLWNoYWxsZW5nZS0wMDAwMDAwMDAwMDA", rp: { id: "localhost" }, user: { id: "dXNlcg" } };
+    const good = a.create(opts), e = { rpId: "localhost", origin: "http://localhost:4471", challenge: opts.challenge };
+    ok("PF-4bp pass: a registration made for our relying party, origin and challenge is accepted", why(() => verifyRegistration(good, e)) === "accepted");
+    const cases: [string, unknown, string][] = [
+      ["another origin", a.create(opts, { origin: "http://localhost:9999" }), "origin not ours"],
+      ["another challenge", good, "challenge not ours"],
+      ["id and rawId differ", { ...good, rawId: "AAAAAAAAAAAAAAAAAAAAAA" }, "credential id and rawId differ"],
+      ["attestation other than none", (() => { const g = JSON.parse(JSON.stringify(good)); g.response.attestationObject = cbor(new Map<string, unknown>([["fmt", "packed"], ["attStmt", new Map()], ["authData", Buffer.alloc(37)]])).toString("base64url"); return g; })(), "attestation not none"],
+      ["not an object", "credential", "credential not an object"],
+    ];
+    for (const [what, cred, want] of cases) { const got = why(() => verifyRegistration(cred, what === "another challenge" ? { ...e, challenge: "b3RoZXItY2hhbGxlbmdlLTAwMDAwMDAwMDAwMA" } : e)); ok(`PF-4bp fail: a registration with ${what} is refused (${want})`, got === want, got); }
+  }
+
+  ok("PF-4bp: nothing printed holds a client secret, a session or a credential", !printed.includes(MADE_UP_KEY) && !printed.includes("attestationObject") && !printed.includes("CREDENTIAL_REQUEST_OPTIONS"));
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+}
+main().catch((e) => { console.error(e); process.exit(1); });
