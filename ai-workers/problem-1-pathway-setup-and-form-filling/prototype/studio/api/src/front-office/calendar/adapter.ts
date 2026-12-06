@@ -36,9 +36,13 @@ export function signinKeyOf(ring: SecretBoxKeys | null, environment: string | un
   return environment === "local" ? randomBytes(32) : null;
 }
 
-/** The https origin off local, or null (FO-3s6 BR-2: publicOrigin refuses an unset, unusable or http address there). */
+/** A loopback host (review r1 Nit 1): never a server's public address, so never Google's redirect off local. */
+const LOOPBACK = /^(localhost|.*\.localhost|127(\.\d{1,3}){3}|\[::1\]|0\.0\.0\.0|\[::\])$/i;
+
+/** The https origin off local, or null (FO-3s6 BR-2: publicOrigin refuses an unset, unusable or http address there; a
+ *  loopback host is refused here). */
 function httpsOrigin(env: NodeJS.ProcessEnv, environment: string): string | null {
-  try { const o = publicOrigin(env, environment); return o.startsWith("https://") ? o : null; } catch { return null; }
+  try { const o = publicOrigin(env, environment); return o.startsWith("https://") && !LOOPBACK.test(new URL(o).hostname) ? o : null; } catch { return null; }
 }
 
 /** The binding for one server's settings (testable without a start). `google` and `publicEnv` (STUDIO_PUBLIC_URL's source,
