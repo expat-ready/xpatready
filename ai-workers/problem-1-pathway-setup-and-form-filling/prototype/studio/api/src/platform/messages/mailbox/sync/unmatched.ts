@@ -12,6 +12,7 @@ import { z } from "zod";
 import type { AuditPort } from "../../../../../../ports/audit.ts";
 import { mailAddress, MailRecord, type MailMatchRegistry } from "../../../../../../ports/mail-match.ts";
 import { MailboxAddress } from "../../../../../../ports/mailbox.ts";
+import { firmAddresses } from "./sync.ts";
 import type { Db } from "../../../../core.ts";
 import { firmScope, withFirm } from "../../../firm-scope.ts";
 import { problem, type StaffContext } from "../../../identity/keys.ts";
@@ -55,10 +56,10 @@ export class UnmatchedInbox {
       if (u.state !== "OPEN") problem(409, "Already resolved", "This email was already linked or dismissed.", { code: "RESOLVED" });
       const owner = this.d.match.ownerOf(record.kind);
       if (!owner || !(await owner.exists(ctx.firmId, record))) problem(404, "Not found", "No such record in your firm.", { code: "RECORD_NOT_FOUND" });
-      const own = new Set((await this.d.db.msgMailbox.findMany({ where: firmScope(ctx.firmId, {}), select: { address: true } })).map((x) => x.address));
+      const own = await firmAddresses(this.d.db, ctx.firmId);
       const address = mailAddress(u!.email.fromAddress);
       // Only an address msg_address_link can hold (plain ASCII, review r1 nit 3); any other is not learned, never a 500.
-      const learn = learnAddress && !!address && MailboxAddress.safeParse(address).success && !own.has(address);
+      const learn = learnAddress && !!address && MailboxAddress.safeParse(address).success && !own.has(address) && !own.has(`staff:${address}`);
       const actor = `staff:${ctx.staffId}`, at = this.now();
       await this.d.db.$transaction(async (tx) => {
         const n = await tx.msgUnmatched.updateMany({ where: firmScope(ctx.firmId, { id: u!.id, state: "OPEN" as const }), data: { state: "LINKED", resolvedBy: actor, resolvedAt: at } });

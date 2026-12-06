@@ -20,7 +20,7 @@ import type { Prisma } from "@prisma/client";
 import type { AuditPort } from "../../../../../../ports/audit.ts";
 import type { FilesPort } from "../../../../../../ports/files.ts";
 import type { JobPort, JobRun } from "../../../../../../ports/jobs.ts";
-import { decide, mailAddress, MailRecord, type MailCandidate, type MailDecision, type MailMatchRegistry } from "../../../../../../ports/mail-match.ts";
+import { decide, mailAddress, MailRecord, type MailCandidate, type MailDecision, type MailMatcher, type MailMatchRegistry } from "../../../../../../ports/mail-match.ts";
 import { MailboxRefused, mailboxTokensFromPlain, mailboxTokensToPlain, type MailboxConn, type MailboxMessage, type MailboxPort } from "../../../../../../ports/mailbox.ts";
 import { SecretRefused, type SecretBoxPort, type SecretOwner } from "../../../../../../ports/secret-box.ts";
 import type { Db } from "../../../../core.ts";
@@ -35,6 +35,17 @@ export const SYNC_EVERY_MS = 5 * 60_000;
 /** At most this many pages of changes (100 ids each) per mailbox per run; the rest waits for the next run (Sample). */
 export const MAX_PAGES = 5;
 const ownerOf = (firmId: string, mailboxId: string): SecretOwner => ({ firmId, personId: mailboxId, purpose: "mailbox" });
+/** PostgreSQL text holds no NUL character: one in a header is dropped, so one hostile email cannot stall a mailbox (break r1 M1). */
+const noNul = (s: string | null): string | null => (s === null ? null : s.replace(/\u0000/g, ""));
+/** The firm's own addresses, read in the caller's firm: every connected mailbox's (kept as is) and every staff member's
+ *  (kept as `staff:<address>`, so the caller can tell them apart). Neither is ever matched to a record or learned. */
+export async function firmAddresses(db: Db, firmId: string): Promise<Set<string>> {
+  const [boxes, staff] = await Promise.all([
+    db.msgMailbox.findMany({ where: firmScope(firmId, { status: { not: "DISCONNECTED" as const } }), select: { address: true } }),
+    db.platformStaff.findMany({ where: firmScope(firmId, {}), select: { email: true } }),
+  ]);
+  return new Set([...boxes.map((x) => x.address), ...staff.map((x) => mailAddress(x.email)).filter((a): a is string => !!a).map((a) => `staff:${a}`)]);
+}
 
 export type SyncDeps = {
   db: Db;
@@ -107,7 +118,7 @@ export class MailboxSync {
         throw e;
       }
       // The firm's own addresses: never matched to a record, and they tell which way an email went.
-      const own = new Set((await this.d.db.msgMailbox.findMany({ where: firmScope(firmId, { status: { not: "DISCONNECTED" as const } }), select: { address: true } })).map((x) => x.address));
+      const own = await firmAddresses(this.d.db, firmId);
       let cursor = m.syncCursor ?? null;
       try {
         if (!cursor) cursor = (await port.probe(conn)).cursor;
@@ -146,7 +157,8 @@ export class MailboxSync {
     // An unreadable From is kept as "" (an unknown sender), never as the mailbox's own address (review r1 I3).
     const from = mailAddress(msg.from) ?? "", to = msg.to.map(mailAddress).filter((a): a is string => !!a), cc = msg.cc.map(mailAddress).filter((a): a is string => !!a);
     const direction = from !== "" && from === m.address ? "OUTBOUND" as const : "INBOUND" as const;
-    const outside = [...new Set([from, ...to, ...cc])].filter((a) => a && !own.has(a));
+    // Staff addresses are the firm's own too (break r1 M2): a colleague's address never files mail to a record.
+    const outside = [...new Set([from, ...to, ...cc])].filter((a) => a && !own.has(a) && !own.has(`staff:${a}`));
     const decision = await this.decideFor(firmId, m.id, msg, outside);
     const personal = m.ownerStaffId !== null;
     // AG-10-69 rule 4: an unknown sender in a personal mailbox is never brought in or stored.
@@ -158,8 +170,8 @@ export class MailboxSync {
     try {
       await db.$transaction(async (tx) => {
         await tx.msgEmail.create({ data: {
-          id: emailId, firmId, mailboxId: m.id, direction, providerMessageId: msg.provider_message_id, rfcMessageId: msg.rfc_message_id, inReplyTo: msg.in_reply_to,
-          references: msg.in_reply_to ? [msg.in_reply_to] : [], threadKey: msg.thread_key, fromAddress: from, toAddresses: to, ccAddresses: cc, subject: msg.subject,
+          id: emailId, firmId, mailboxId: m.id, direction, providerMessageId: msg.provider_message_id, rfcMessageId: noNul(msg.rfc_message_id), inReplyTo: noNul(msg.in_reply_to),
+          references: msg.in_reply_to ? [noNul(msg.in_reply_to)!] : [], threadKey: msg.thread_key, fromAddress: from, toAddresses: to, ccAddresses: cc, subject: noNul(msg.subject),
           sentAt: new Date(msg.sent_at), bodyFileKey,
           ...(filed ? { filedKind: filed.record.kind, filedId: filed.record.id, filedBy: "RULE" as const, filedRule: filed.rule, filedAt: at } : {}),
         } });
@@ -190,7 +202,10 @@ export class MailboxSync {
     const candidates: MailCandidate[] = [];
     for (const matcher of this.d.match.matchers()) candidates.push(...(await matcher.match({ firmId, addresses: outside, subject: msg.subject })).filter((c) => matcher.kinds.includes(c.record.kind)));
     const learned = await db.msgAddressLink.findMany({ where: firmScope(firmId, { address: { in: outside } }), orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { recordKind: true, recordId: true } });
-    candidates.push(...learned.map((l) => ({ record: { kind: l.recordKind, id: l.recordId }, rule: "learned-address" })));
+    // A learned address files only to a record still open (break r1 M3), asked of the module that owns its kind.
+    const byOwner = new Map<MailMatcher, MailRecord[]>();
+    for (const l of learned) { const o = this.d.match.ownerOf(l.recordKind); if (o) byOwner.set(o, [...(byOwner.get(o) ?? []), { kind: l.recordKind, id: l.recordId }]); }
+    for (const [o, rs] of byOwner) candidates.push(...(await o.open(firmId, rs)).map((record) => ({ record, rule: "learned-address" })));
     return decide(candidates);
   }
 }

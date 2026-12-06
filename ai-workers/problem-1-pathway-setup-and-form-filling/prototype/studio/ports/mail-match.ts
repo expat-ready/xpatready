@@ -44,6 +44,9 @@ export interface MailMatcher {
   match(q: MailMatchQuery): Promise<MailCandidate[]>;
   /** Whether the record is one of the firm's own (a link from Unmatched names only a real record of the firm). */
   exists(firmId: string, record: MailRecord): Promise<boolean>;
+  /** Which of these records of its own kinds are still open, so an address learned for one files to it only while it is
+   *  (AG-10-10 rule 3 "exactly one open case"; edge case "an address linked to a closed case only → Unmatched"). */
+  open(firmId: string, records: readonly MailRecord[]): Promise<MailRecord[]>;
 }
 
 export interface MailMatchPort {
@@ -68,6 +71,7 @@ export function decide(candidates: readonly MailCandidate[]): MailDecision {
 export function mailAddress(v: string): string | null {
   const inner = /<([^<>\s]+)>\s*$/.exec(v)?.[1] ?? v;
   const a = inner.normalize("NFC").trim().toLowerCase();
+  if (/[\u0000-\u001f\u007f]/.test(a)) return null;
   return /^[^\s@<>()",;]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(a) && a.length <= 320 ? a : null;
 }
 
@@ -93,5 +97,6 @@ export function fakeMailMatcher(kinds: readonly string[], book: Record<string, M
     kinds,
     async match(q) { return q.addresses.flatMap((a) => (book[a] ?? []).map((record) => ({ record, rule }))); },
     async exists(_f, r) { return Object.values(book).some((rs) => rs.some((x) => x.kind === r.kind && x.id === r.id)); },
+    async open(_f, rs) { return rs.filter((r) => Object.values(book).some((xs) => xs.some((x) => x.kind === r.kind && x.id === r.id))); },
   };
 }

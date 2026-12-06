@@ -10,8 +10,8 @@ import { firmScope, withFirm } from "../../platform/firm-scope.ts";
 
 export const FO_LEAD = "fo-lead", FO_PROSPECT = "fo-prospect";
 const OPEN_LEAD = ["OPEN"] as const;
-/** At most this many addresses are compared for one email (a long Cc list is cut, never widened). */
-const MAX_ADDRESSES = 50;
+/** At most this many addresses are compared for one email (MailboxMessage allows 500 To and 500 Cc: all of them). */
+const MAX_ADDRESSES = 1000;
 
 export class FrontOfficeMailMatcher implements MailMatcher {
   readonly kinds = [FO_LEAD, FO_PROSPECT] as const;
@@ -32,6 +32,20 @@ export class FrontOfficeMailMatcher implements MailMatcher {
         ...leads.map((l): MailCandidate => ({ record: { kind: FO_LEAD, id: l.id }, rule: "lead-address" })),
         ...prospects.map((p): MailCandidate => ({ record: { kind: FO_PROSPECT, id: p.id }, rule: "prospect-address" })),
       ];
+    });
+  }
+
+  /** The records still open: a lead OPEN, a prospect in an ACTIVE stage (the same test as `match`). */
+  async open(firmId: string, records: readonly MailRecord[]): Promise<MailRecord[]> {
+    const ids = (k: string) => records.filter((r) => r.kind === k).map((r) => r.id);
+    if (!records.length) return [];
+    return withFirm(firmId, async () => {
+      const [leads, prospects] = await Promise.all([
+        ids(FO_LEAD).length ? this.db.foLead.findMany({ where: firmScope(firmId, { id: { in: ids(FO_LEAD) }, state: { in: [...OPEN_LEAD] } }), select: { id: true } }) : [],
+        ids(FO_PROSPECT).length ? this.db.foProspect.findMany({ where: firmScope(firmId, { id: { in: ids(FO_PROSPECT) }, stage: { kind: "ACTIVE" as const } }), select: { id: true } }) : [],
+      ]);
+      const live = new Set([...leads.map((l) => `${FO_LEAD}:${l.id}`), ...prospects.map((p) => `${FO_PROSPECT}:${p.id}`)]);
+      return records.filter((r) => live.has(`${r.kind}:${r.id}`));
     });
   }
 

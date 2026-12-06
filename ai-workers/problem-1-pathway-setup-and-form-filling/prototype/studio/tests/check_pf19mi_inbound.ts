@@ -259,6 +259,40 @@ try {
     ok("PF-19mi R1 I2 fail: each throwing mailbox is one sync_failed result, the others still run (two mailboxes in firm A)", res.length === 2 && res.every((x) => x.error === "sync_failed"), res);
   }
 
+  // ------------------------------------------------------------------------------------------- B1: break round 1
+  {
+    // M1: a NUL character in a header (PostgreSQL text cannot hold one) no longer stalls the mailbox.
+    const nul = fake.deliver({ rfc_message_id: "<nul@sample.example>", in_reply_to: null, from: "client-a@sample.example", to: ["info@firm-a.example"], cc: [], subject: "Hello\u0000there", sent_at: "2026-12-06T11:00:00.000Z", text: "x" });
+    const behind = mail("client-a@sample.example", "info@firm-a.example");
+    const rn = await sync.syncMailbox(A.id, INFO_A);
+    const eNul = await row(INFO_A, nul);
+    ok("PF-19mi B1 M1 pass: an email with a NUL in its subject is stored (NUL dropped) and the email behind it files", rn.error === null && eNul?.filedId === PROS_A.id && !eNul.subject?.includes("\u0000") && (await row(INFO_A, behind.id))?.filedId === PROS_A.id, { rn });
+    ok("PF-19mi B1 M1 fail: a NUL inside an address is not an address", (await import("../ports/mail-match.ts")).mailAddress("a\u0000b@sample.example") === null);
+    // M2: a colleague's address is never learned and never files their personal mail to a record.
+    const fromColleague = mail("a-agent2@staff.example", "info@firm-a.example");
+    await sync.syncMailbox(A.id, INFO_A);
+    const eCol = await row(INFO_A, fromColleague.id);
+    const lc = await inbox.link(adminCtx, eCol!.unmatched!.id, { record: { kind: FO_PROSPECT, id: PROS_A.id }, learnAddress: true });
+    const privateMail = mail("a-agent2@staff.example", "agent@firm-a.example");
+    await sync.syncMailbox(A.id, MINE_A);
+    ok("PF-19mi B1 M2 pass: linking a colleague's email files it but does not learn the staff address", lc.linked && !lc.learned && (await db.msgAddressLink.count({ where: { address: "a-agent2@staff.example" } })) === 0, lc);
+    ok("PF-19mi B1 M2 fail: the colleague's next private email to a personal mailbox is not filed to the record (not stored)", (await row(MINE_A, privateMail.id)) === null);
+    // M3: an address learned for a record files to it only while that record is open.
+    const pRel = await person(A.id, "rel-lead@sample.example"), LEAD_REL = await lead(A.id, pRel.id);
+    const first = mail("relative1@sample.example", "info@firm-a.example");
+    await sync.syncMailbox(A.id, INFO_A);
+    await inbox.link(adminCtx, (await row(INFO_A, first.id))!.unmatched!.id, { record: { kind: FO_LEAD, id: LEAD_REL.id }, learnAddress: true });
+    const whileOpen = mail("relative1@sample.example", "info@firm-a.example");
+    await sync.syncMailbox(A.id, INFO_A);
+    const reason = await db.foReason.findFirst({ where: { firmId: A.id, kind: "LEAD_CLOSE" } });
+    await db.foLead.update({ where: { id: LEAD_REL.id }, data: { state: "CLOSED", closeReasonId: reason!.id, closeReasonKind: "LEAD_CLOSE", closedAt: new Date(), closedBy: "seed:pf19mi" } });
+    const afterClose = mail("relative1@sample.example", "info@firm-a.example");
+    await sync.syncMailbox(A.id, INFO_A);
+    ok("PF-19mi B1 M3 pass: while the lead is open, the learned address files to it", (await row(INFO_A, whileOpen.id))?.filedId === LEAD_REL.id);
+    const eAfter = await row(INFO_A, afterClose.id);
+    ok("PF-19mi B1 M3 fail: once the lead is closed, the learned address no longer files: Unmatched", !eAfter?.filedId && eAfter?.unmatched?.state === "OPEN", eAfter);
+  }
+
   // ------------------------------------------------------------------------------------------- I7: no content in logs
   logPort.info("pf19mi_check_marker", { step: "logs" });
   const out = said.join(""), auditText = JSON.stringify(audit.entries);
