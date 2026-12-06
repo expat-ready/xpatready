@@ -127,3 +127,36 @@ What holds:
 Verdict after round 2 (REVIEW.md §6: an open Important is a Block, and the tech lead decides): I1 is open. The fix is one line at each goto, or the Lead accepts the revoke-first reason.
 
 Reviewer: Block 150526ae524800d340771e22ed31249f8e42c0ad
+
+## Re-review 2 (150526ae..294b80ac)
+Diff only: `git diff 150526ae524800d340771e22ed31249f8e42c0ad 294b80acabaea99d60ee94a65aece77191282f8d`. The code changes are in `j_54.ts` (+10/-2), `boldsign-relay.ts` (+6/-2) and `check_boldsign_relay.ts` (+7). The review-fresh.md change in the diff is the section above.
+
+**Round count (REVIEW.md §6):** this is the fresh reviewer's third round (Approve at 01b0d036, Block at 150526ae, now this one). I found no `Lead allows round 3:` line under `product/screens/FO-6jb/` at 294b80ac. I could not read the PR's comments, because `gh` was refused. The verdict below counts only with the Lead's line, or as the Lead decides.
+
+**0 Important, 1 Nit, 0 Pre-existing.**
+
+* **I1 is fixed at the cause.**
+  * j_54's main `try` now has a `catch` (`j_54.ts:386-389`). It sends any thrown error, as name and message (no stack), through `ok()` and so through `hideLinks`. record.ts's crash line never sees the raw text.
+  * BoldSign's `goto` (`j_54.ts:251-252`) answers `BoldSign's page did not load (<host>): <error name>` instead of throwing.
+  * The stand-in's `goto` (line 255) still throws, but the new catch now handles it.
+  * `finally` still runs `cleanUp()`. The exit code stays non-zero, because the FAIL step makes `summary()` return 1.
+  * Check lines 94-95 and 101 cover the fix. Line 101 is a source-shape check, so it proves the code is written that way, not that it ran.
+* **N1 is fixed for one escape level only (see N2).** `unescapeLinks` reads `\/` and `&` in a link escaped once (check line 97).
+* **Runs at 294b80ac:**
+  * `check_boldsign_relay.ts`: 24/24.
+  * j_54 on the stand-in, fresh copy rr_j54 at :4478, run once: 21/21, exit 0, and `holdsSigningLink` flags 0 lines in the log. The copy is stopped.
+
+**N2. Nit: a link escaped twice still keeps its token, and the detail stops being JSON.** Bug class: escape-unaware rewrite.
+* `boldsign-relay.ts:33` rewrites `&` inside JSON text without checking whether its backslash is itself escaped.
+* Take a detail whose body is the raw text of a .NET-style answer, `{"url":"https://app-ca.boldsign.com/document/sign?documentId=a&s=TOKEN…"}`. In JSON it reads `\\u0026`, and the rewrite turns that into `\&`. Run with a scratch copy of this head's file, the result was:
+  * the URL is cut at the `\`, so `&s=TOKEN0123456789abcdef` is still in the line;
+  * `JSON.parse` fails with "Bad escaped character in JSON at position 63". Any literal `&` text in a detail fails the same way.
+* In j_54 that failure lands in the new catch, so the walk would stop with a misleading "the walk stopped on an error" FAIL. Nothing raw is printed, though, because the SyntaxError message holds no snippet.
+* Not reachable today: every body in j_54 comes from the copy, written by Node's JSON.stringify, which escapes neither character.
+* Fix (optional): hide links per string value instead of on JSON text, for example `JSON.parse(JSON.stringify(detail), (_k, v) => typeof v === "string" ? hideLinks(v) : v)`, or only unescape a backslash that is not itself escaped.
+
+**Questions:** both of my Questions above (walk.mjs scanning its own output before upload; the trace on the BoldSign rail) go to the Lead as a later row, as the builder says.
+
+**Journey score:** 8/10, unchanged (stand-in rail 21/21; the BoldSign rail is not scored).
+
+Reviewer: Approve 294b80acabaea99d60ee94a65aece77191282f8d

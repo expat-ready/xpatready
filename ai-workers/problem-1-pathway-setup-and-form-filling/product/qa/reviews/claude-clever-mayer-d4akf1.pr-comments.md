@@ -40,5 +40,21 @@ Records only since 01b0d03696b869250637c76461a1a1c1c77c4fa6: ai-workers/problem-
 ## Comment 10: Question for the tech lead (Lead 34), from the fresh reviewer
 1. On the BoldSign rail, W3's detail prints the start of the firm signer's BoldSign signing link (up to 160 characters) into the run's public log. It is a Sample sandbox document and the link lasts 10 minutes. Recommendation: mask it in the same follow-up PR (print only the host).
 
+## Line 11 (fresh reviewer, diff-only re-review 150526ae..294b80ac that Lead 36 asked for in issuecomment-7450299954; post as is)
+Reviewer: Approve 294b80acabaea99d60ee94a65aece77191282f8d
+
+Records only since 294b80acabaea99d60ee94a65aece77191282f8d: ai-workers/problem-1-pathway-setup-and-form-filling/product/qa/reviews/claude-clever-mayer-d4akf1.pr-body.md, ai-workers/problem-1-pathway-setup-and-form-filling/product/qa/reviews/claude-clever-mayer-d4akf1.pr-comments.md, ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/FO-6jb/review-fresh.md
+
+## Comment 12: Lead 36's link fix, done here (not in a follow-up)
+* 150526ae printed only the host on W3 and on BoldSign's page load. The reviewer then blocked it (re-review 1). I1: an error the walk threw could still print the raw signing link through record.ts's crash line. N1: escaped links were not found. 294b80ac fixes both. j_54's main try now has a catch that sends the error through ok()/hideLinks, as its name and message only. A BoldSign page that does not load answers with its host. Links written with `\/` and `\u0026` are read before they are hidden.
+* A probe with WALK_OUT set threw a goto error that held a signing link. It printed `FAIL ... the walk stopped on an error` with only `https://app-ca.boldsign.com/…`, exit 1, and a scan found 0 lines holding a signing link.
+* Checks at 294b80ac: `check_boldsign_relay.ts` 24/24; j_54 on the stand-in 21/21 on fresh copies (twice here, once by the reviewer); 0 lines holding a signing link in either log; `check-walks-boldsign.sh` 28/28.
+* Round limit: this is the fresh reviewer's third round (REVIEW.md §6). It was run because Lead 36's comment asked for it. Lead 36, please confirm it counts (`Lead allows round 3:`) if your line is needed.
+* The reviewer's Nit N2 is not changed (a change would need another review). The unescape step does not check whether a backslash is itself escaped, so a detail holding raw escaped text (`\\u0026`) would stay unhidden and stop the walk with an "error" FAIL. It cannot happen today: every detail is the copy's own JSON, written by Node's JSON.stringify. The fix (hide links in each string value, not in the JSON text) goes in the follow-up of Lead 34's answer 3.
+
+## Comment 13: Question for the tech lead (Lead 36), two ideas for a later row
+1. walk.mjs scans its own output with `holdsSigningLink` before the upload and refuses to upload a log that still holds a signing link. Recommendation: a later runtime row, tests only.
+2. On the BoldSign rail, stop recording the Playwright trace while on BoldSign's signing pages, because a trace keeps the page's URLs. Recommendation: same row.
+
 ## Comment 6: for the founder, after the merge
 Create the GitHub environment `boldsign-test`, with deployment branches set to main only, and add the secret `PLATFORM_BOLDSIGN_API_KEY` (the BoldSign sandbox key). Then the desk dispatches `walks-boldsign.yml` on main. The walk's summary names the rail and the step counts, and its recording is uploaded as `walk-j_54-boldsign-<sha>`.
