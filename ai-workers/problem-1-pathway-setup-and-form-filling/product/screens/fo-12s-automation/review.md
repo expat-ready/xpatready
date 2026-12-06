@@ -166,3 +166,33 @@ The suites and the probe stand in for the walk on this diff. Error recovery move
 Fresh reviewer: Approve d7ffbed1455fc69cb2ca0ec579977d5910de1b0f
 
 Verdict: Approve d7ffbed1455fc69cb2ca0ec579977d5910de1b0f
+
+# FO-12s review, round 5 (diff only, Lead 34's decision)
+
+Head reviewed: `58cad649b31e35c25c9904643917193de7f52931`. Read only `git diff d7ffbed145 58cad649b3 -- …/prototype` (commit 88fe15427: `message-many-dialog.tsx`, `check_fo12s_automation_browser.ts`) and the PR body rows "Lead 34's answer" and "Owned by FO-12s-f1". Not a risky PR.
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing.** Lead 34 gave R4-M1, R4-m1 and Question 1 / P1 to runtime row FO-12s-f1 (Partial, P-305), so they are not counted here. Review R4-N1 (a stale kept id) is gone, because the kept id is gone.
+
+## What I ran (my own isolated copy `fr5fo12` on :4743, stopped after; never :4400)
+* `check_fo12s_automation_browser.ts` with `JOURNEY_STRICT=1`: **55/55**, exit 0. One line fewer than round 4: the line that reopened with the kept id is gone.
+* `j_36.ts`: **27/27**, exit 0.
+
+## Checks
+* **The removal is clean.** `KEPT`, `kept`, `keep` and `idFor` are deleted, and no use remains. A grep of `web/src` and the suite finds no `xr-fo-mm-unconfirmed`, `idFor` or kept-id call. A fresh preview gets a new random id again (`message-many-dialog.tsx:34`). A `PREVIEW_AGAIN` keeps the id while in doubt (`:40`).
+* **The lock still holds; the diff does not touch it.**
+  * While the Send is pending, Cancel, Escape and the X only focus the Sending line.
+  * After an unconfirmed answer, `doubt` keeps the words and Preview locked until a send is confirmed, a later 4xx included.
+  * Send again repeats the same request id.
+  * "Close and check" opens the list with the not-confirmed notice.
+* **The tests still prove it.**
+  * The Escape-to-list line now asserts one POST and one send underneath (`ids.length === 1`, `lost === 1`), plus the notice and focus on the heading.
+  * The 503-then-429 line now asserts three POSTs with one request id (`new Set(gateIds).size === 1`) and one send. If the lock or the id reuse is removed, this line fails.
+  * The "later send with new words" line was re-indexed to two ids, and it is correct.
+* The list notice ("If it is listed here, it went out: do not send it again") is now the only guard across a new opening. That matches Lead 34's decision.
+
+## Process
+* REVIEW.md §6 counts this as the fresh reviewer's third round, a push after Approve. The PR body records Lead 34's decision but has no literal `Lead allows round 3:` line. Add one if `review-rounds.py` needs it.
+
+Fresh reviewer: Approve 58cad649b31e35c25c9904643917193de7f52931
+
+Verdict: Approve 58cad649b31e35c25c9904643917193de7f52931
