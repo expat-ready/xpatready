@@ -11,5 +11,7 @@ import { OFFICE_CLOCK } from "../platform/settings/offices/clock.ts";
 import { MESSAGES_MAIL } from "./platform-messages.ts";
 import type { NotificationPort } from "../../../ports/notifications.ts";
 import { NOTIFICATION_PORT as NOTES } from "../platform/notifications/store.ts";   // FO-3v part 1: the host's "Add a video link" item
+import type { CalendarConnections } from "../front-office/calendar/connections.ts";
+import { CALENDAR_CONNECTIONS } from "./front-office-calendar.ts";   // FO-3s4: the hosts' own calendars (null when no adapter is bound)
 
-export default { controllers: [BookingPublicController, BookingFeedController, BookingStaffController], providers: [Booking, BookingFeed, { provide: BOOKING_PORTS, useFactory: (mail: MailPort, offices: OfficeClockPort, notes?: NotificationPort<never>) => ({ ...runtimeBookingPorts(mail, offices), notifications: notes }), inject: [MESSAGES_MAIL, OFFICE_CLOCK, { token: NOTES, optional: true }] }] } satisfies Feature;
+export default { controllers: [BookingPublicController, BookingFeedController, BookingStaffController], providers: [Booking, BookingFeed, { provide: BOOKING_PORTS, useFactory: (mail: MailPort, offices: OfficeClockPort, notes?: NotificationPort<never>, calendar?: CalendarConnections | null) => ({ ...runtimeBookingPorts(mail, offices), notifications: notes, ...(calendar ? { calendar } : {}) }), inject: [MESSAGES_MAIL, OFFICE_CLOCK, { token: NOTES, optional: true }, { token: CALENDAR_CONNECTIONS, optional: true }] }] } satisfies Feature;

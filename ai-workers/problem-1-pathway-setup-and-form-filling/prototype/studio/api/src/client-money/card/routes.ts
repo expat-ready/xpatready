@@ -1,5 +1,5 @@
 // FO-7c part 1 routes (R1.57). Staff: /api/front-office/money/payment-account (PF-4's guard, default deny), both
-// `agent/payment-rail:connect`: Owner-only, never on a custom role (AG-16-14); the firm is the session's, never the
+// `agent/payment-rail:connect` (FO-7c part 5's POST …/check too): Owner-only, never on a custom role (AG-16-14); the firm is the session's, never the
 // request's, so another firm's account is never reachable. Public: POST /api/hooks/stripe-connect, the processor's
 // connected-account events, signed (card/account.ts checks the signature before anything else).
 // FO-7c part 2a: POST /api/front-office/money/invoices/:id/pay-link (`agent/payment:online`, AG-6-14 §8; no body: the
@@ -26,6 +26,10 @@ export class PaymentAccountController {
 
   @Post("onboarding") @HttpCode(200) @PermissionKeys("agent/payment-rail:connect")
   onboard(@Req() r: R) { return this.accounts.onboard(staffOf(r)); }
+
+  /** FO-7c part 5: read the account from Stripe now (the Owner's return from hosted onboarding, or "Check again"). No body. */
+  @Post("check") @HttpCode(200) @PermissionKeys("agent/payment-rail:connect")
+  check(@Body() body: unknown, @Req() r: R & { headers?: Record<string, string | string[] | undefined> }) { notJson(r.headers); parseInput(strict({}), body ?? {}); return this.accounts.check(staffOf(r)); }
 
   @Get() @PermissionKeys("agent/payment-rail:connect")
   view(@Req() r: R) { return this.accounts.view(staffOf(r)); }

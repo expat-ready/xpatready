@@ -23,7 +23,7 @@ import { NOTIFICATION_KIND, type NotificationPort } from "../../../ports/notific
 import { caseScope, caseVisibleSql, type CaseScope } from "../case-access.ts";
 import { CLOSED_CLIENT_FILES } from "../platform/keep-period/service.ts";
 import { localDate, readFirmCalendar } from "../platform/calendar/working-days.ts";
-import { asBypass, firmScope, touchEachFirm } from "../platform/firm-scope.ts";
+import { asBypass, firmScope, touchEachFirm, withFirm } from "../platform/firm-scope.ts";
 import { problem, type StaffContext } from "../platform/identity/keys.ts";
 import { logPort } from "../platform/observability/log.ts";
 import { KEEP_PERIOD_WEEKLY_BYPASS } from "./keep-period.bypass.ts";
@@ -137,13 +137,19 @@ export class KeepPeriodReminders {
     return queued;
   }
 
-  /** One firm's reminder (in its own firm scope): each active holder of the dispose key, once per case on the list that
+  /** One firm's reminder (in its own firm scope, withFirm): each active holder of the dispose key, once per case on the list that
    *  they can see. Returns how many notifications were asked for (0: no period set, nothing past, a stale week). */
   async remind(job: Pick<JobRun, "payload" | "firmId">): Promise<number> {
     const p = RemindPayload.safeParse(job.payload);
     if (!p.success || !job.firmId || !UUID.test(job.firmId)) return 0;
     if (p.data.week !== isoWeek(this.p.clock.now())) return 0;   // a run delayed into the next week: that week's job tells
+    // CS-W3 part 4 (R1.3): the firm's work runs in its own firm scope wherever it is called from (PlatformJobs already
+    // runs a firm job as its firm; a direct call, as a test's or a later caller's, would otherwise read no case).
     const firmId = firmScope(job.firmId).firmId;
+    return withFirm(firmId, () => this.remindFirm(firmId));
+  }
+
+  private async remindFirm(firmId: string): Promise<number> {
     const y = (await this.p.keepPeriods.forFirm(firmId)).closedClientFilesYears;
     if (y === null) return 0;
     const cal = await readFirmCalendar(this.p.db, firmId), today = localDate(cal.zone, this.p.clock.now());
