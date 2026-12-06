@@ -263,8 +263,8 @@ R1.105	2	deleting inside it refused	not	qa/reports/2026-12-07-capability-R1.105.
 R1.105	3	a leaving firm is read-only, exported, closed at 90 days, never deleted early	not	qa/reports/2026-12-07-capability-R1.105.md	bf5a63b10	2026-12-07
 R1.106	1	Answers give the scores from cited official rules (page, quote, date, P-170), each score with its parts	not	qa/reports/2026-12-05-capability-R1.106-rewalk.md	5b02ea8fa7	2026-12-05
 R1.106	2	a missing answer says what is needed	not	qa/reports/2026-12-05-capability-R1.106-rewalk.md	5b02ea8fa7	2026-12-05
-R1.107	1	Each stream says eligible or not with its cited rule	confirmed	qa/reports/2026-12-06-capability-R1.107-share.md	02534afd6	2026-12-06
-R1.107	2	a client copy can be sent	not	qa/reports/2026-12-06-capability-R1.107-share.md	02534afd6	2026-12-06
+R1.107	1	Each stream says eligible or not with its cited rule	confirmed	qa/reports/2026-12-07-capability-R1.107-narrowed.md	bf5a63b10	2026-12-07
+R1.107	2	the reviewed client copy is stored and attached under the person's Documents (Lead 43's narrowing for 7 Dec, #5494 comment 7462524100; Send by email R1.107-later, after PF-19s)	confirmed	qa/reports/2026-12-07-capability-R1.107-narrowed.md	bf5a63b10	2026-12-07
 R1.108	1	Before a person becomes a client, a search over past and current clients, prospects and company contacts is recorded with who	confirmed	qa/reports/2026-11-21-capability-r108.md	56275477	2026-11-21
 R1.108	2	no client without a recorded check (fail case). Unconfirmed: no counsel	confirmed	qa/reports/2026-11-21-capability-r108.md	56275477	2026-11-21
 R1.109	1	A complaint recorded with who, about what, dates and outcome	confirmed	qa/reports/2026-11-19-gate-a-night.md	6f6efac88	2026-11-20
