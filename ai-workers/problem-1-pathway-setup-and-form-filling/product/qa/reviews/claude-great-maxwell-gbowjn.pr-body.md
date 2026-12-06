@@ -21,13 +21,19 @@ What could break: (1) `/clients/:id` makes one more read (the access state) for 
 * BR-9 keys: Billing and finance sees no panel (403 on the read); Read only sees the state and no action; a Case Officer sees Invite or Resend only, and **no action** once the client is active.
 * B1: the demo inbox shows the invitation with "Open your link" to its activation path; an empty address offers none.
 * m3: 7 invitations show 5 and "Show all 7"; no staff id on the panel.
+* Round 2: I1 a double click on Resend and three clicks in one task each send one invitation ("I1 pass", "I1 fail"); M1 a 201st character cannot be typed, a server failure keeps the Suspend panel open with the typed reason and the server's words, a 200-character reason suspends ("M1 fail" ×2, "M1 pass"); m1 focus stays in the panel after an action; the history's "Show all" carries the fold arrow (`check_bk2_fold_outs.ts`).
 * 375, 1024 and 1440 px without sideways scroll; axe-core (WCAG 2.2 AA) clean on every state, the Suspend panel and both dialogs; no page error.
 * Passes on a fresh isolated copy started and stopped in the same command; under 800 changed lines.
 
 Mutation (planned, not yet run): panel.tsx `allowedActions` without the key filter (every state's actions drawn for everyone) -> "BR-9 pass: Read only sees … no action" and "a Case Officer … sees Invite only" fail
 Mutation (planned, not yet run): link-page.tsx `PORTAL_LINK` match removed (link always null) -> "B1 pass: the demo inbox lists the portal invitation with Open your link" fails
 
-## Checks and results (on e72e34a34)
+## Checks and results (round 2, on ff89d9c098)
+* `tests/check_pf4ps_access_panel_browser.ts` on a fresh isolated copy (`isolated.sh screens_pf4ps 4581 start --ttl 30 PLATFORM_IDENTITY=local`, stopped by trap; the copy rebuilt the web bundle from this commit): 42/42, exit 0.
+* `run-suites.sh --only check_bk2_fold_outs.ts`: 16/16, exit 0 (round 1's only red part). `tsc --noEmit -p web/tsconfig.json` exit 0. `graph.mjs --check` exit 0. `count-any.mjs --against origin/main` 413 at base 413.
+* Round 2 answers to round 1: I1 fixed in ff89d9c098 (a synchronous in-flight `useRef` in `send`, used by Invite/Resend/Restore/Re-invite, both confirm buttons and Suspend's Enter; cleared in `onSettled`). M1 (panel side) fixed in ff89d9c098 (`REASON_MAX = 200`; any refusal but a 409 keeps the panel or dialog open with the reason). The server's 300 vs the audit line's 200 is PF-4pw's merged code: Question for the tech lead below. Breaker minors: m1 fixed (focus to the panel heading); m2 fixed with I1; m4 fixed (no `required` attribute, the server's words show); m5 fixed (single-line field); m8 partly (`data-portal-access="error"`; Try again stays, a follow-up may hide it on 404); m3 server grammar = reviewer P1, PF-4pw's code, not here; m6 (keys not re-read mid-session) the server refuses (BR-9 holds), re-reading keys is the session module's, not this panel's; m7 the inbox is demo-only and drops the host (link stays on this copy), matching by subject is a follow-up; m9 and reviewer N1 copy: the record passes no email into the panel, so "Invitation sent." without the address is kept and "Stopped" is plainer than "Voided" (concept §5 drift, recorded here); m10 not checked with a screen reader (the shared `Notice` is used everywhere); m11 44 px at 375 is the client pages' line (UXL-09), the staff panel uses the shared small button. Reviewer N2 (times in the browser's zone): the client record has no firm zone to pass; follow-up with the record's zone. N3 fixed in ff89d9c098 (doc comment moved).
+
+## Checks and results (round 1, on e72e34a34)
 * `tests/check_pf4ps_access_panel_browser.ts` on a fresh isolated copy (`isolated.sh screens_pf4ps 4581 start --ttl 30 PLATFORM_IDENTITY=local`, stopped by trap), live AI off: 36/36, exit 0.
 * `tsc --noEmit -p web/tsconfig.json` exit 0. `graph.mjs --check` exit 0. `count-any.mjs --against origin/main` 413 at base 413.
 * `run-suites.sh --changed` selects about 140 suites, most only because they name another file called `contract.ts`; per `/next` §4 the suites that read the touched files were run with `--only`: running at push time (24 suites + check_csk1s_clients_browser.ts); result added on the PR.
@@ -35,10 +41,10 @@ Mutation (planned, not yet run): link-page.tsx `PORTAL_LINK` match removed (link
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (PF-4ps, "Portal access", client-access), the open PRs (records PRs too: only #3771, the concept draft this row replaces, and #5359, an evidence PR that touches none of these files), main's code (`web/src/modules/platform/client-access`: none; `platform-inbox` in web: none) and qa/BUGS.md; none.
 Docs read: none (no new library API)
 Card unchanged: the cards are untouched; their row files `web/src/MODULE.rows/PF-4ps-c.md` and `web/src/runtime/MODULE.rows/PF-4ps-c.md` name the entry points and the test.
-Reviewer and breaker: round 1 running on e72e34a34 (Opus reviewer and breaker); verdict lines follow as PR comments
+Reviewer and breaker: round 1 on e72e34a34: Changes (I1, M1). Round 2 diff-only on ff89d9c098: running; verdict line follows as a PR comment
 
 On the demo: on :4400 after the merge, open a client from Clients (`/clients`), see Portal access, Invite (the client must be a case's principal applicant with an email), then open `/inbox?address=<that email>`: the invitation with "Open your link".
 Cost: US$0. Context share: about 45%.
 
 ## Questions (also as 'Question for the tech lead' PR comments)
-None.
+* Question for the tech lead: PF-4pw's reason rule allows 300 characters (`api/src/platform/client-identity/staff/service.ts:45`) but the audit detail keeps 200 (`ports/audit.ts:18`), so 201-300 gives a 500 by the API. Recommendation: a runtime follow-up row that caps the rule at 200 (the panel already offers 200 here).
