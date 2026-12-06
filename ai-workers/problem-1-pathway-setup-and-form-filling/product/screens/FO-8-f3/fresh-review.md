@@ -81,3 +81,23 @@ words, and nothing is sent. (3) A normal-name client gets no field and opens. (4
 Not tested: a real screen reader, and an intended user walking it unaided (D17 and D20 stay with the founder).
 
 Fresh reviewer: Changes bc6991e3da4faf845f837d62037db97cfc2c927c
+
+## Round 2 (diff only, REVIEW.md §6)
+`git diff bc6991e3da..b1c9e623ca -- ai-workers/problem-1-pathway-setup-and-form-filling/prototype/` (clients.tsx and the check; the
+fresh-review.md in that commit is this record).
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing new in this diff** (Pre-existing 2 and 3 go to the tech lead as questions).
+
+* **Finding 1: fixed with option (a), root cause.** `clients.tsx:264-269`: the `e.field("principal.displayName")` branch
+  and its comment are removed. Every refusal now goes to `setRefusal` under the button, which takes the focus (alert, existing
+  effect). The new comment says plainly why: the card checks the name itself first, and the route's 400 carries `errors[]`.
+  The `:243` comment now says the field takes the focus only for the card's own refusal, which matches the code.
+* **The check:** the `fields` stub and its "review n2" line are removed. The remaining stub uses the route's real
+  `errors[]` shape (`check…:141-147`, renamed "fresh review 1"). It asserts the words are under the button, with no field
+  error and no `aria-invalid`. The removed `unroute` was only needed for the removed first stub. `stub400` is still used.
+* Nothing else changed. The card's own checks on the name (empty, 1 character, emoji, hidden character, 121 characters), the
+  422 reread, and the P1, F1 and A1 lines are untouched.
+* **My run on b1c9e623** (clean worktree, isolated copy fr2_fo8f3 :4677, never :4400): **19/19, exit 0**. The builder
+  reports 19/19 on two fresh copies. The count drops from 20 to 19 by the one removed line.
+
+Fresh reviewer: Approve b1c9e623ca4d63b5d12a89e169158a998b1c537d
