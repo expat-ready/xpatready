@@ -2,7 +2,8 @@
 // page. Its status in words and one next step: none (or the last one withdrawn or expired) → Prepare retainer; Draft →
 // Continue the draft; Sent or Viewed → waiting for the client; any other → Open the retainer. Prepare opens a right panel:
 // the firm's active retainer template and the representative (only eligible people, the preparer pre-selected when
-// eligible); the draft is made with the client's details and opens on its own page.
+// eligible); the draft is made with the client's details and opens on its own page. FO-6ds addendum r154 S2 (R1.54 W6, row
+// FO-5s): Signed by everyone electronically → "Signed by <client> and <representative> on <date>." with Signed copy · Evidence.
 import * as React from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -12,6 +13,7 @@ import { useStaff } from "../sales/sales-frame";
 import { staffApi, StaffApiError } from "../sales/session";
 import { CLOSED, R_KEY, Representatives, Retainer, RetainerRows, STATUS, Templates } from "./contract";
 import { DeclinedLine } from "./declined";
+import { SignedFiles } from "./firm-sign";
 
 export function RetainerCard({ prospectId, name, working }: { prospectId: string; name: string; working: boolean }) {
   const me = useStaff(), nav = useNavigate();
@@ -54,6 +56,7 @@ export function RetainerCard({ prospectId, name, working }: { prospectId: string
               {live.status === "SENT" || live.status === "VIEWED" ? <span data-waiting>Waiting for {name} to sign.</span> : null}
               {live.status === "DECLINED" && can(me, R_KEY.show) ? <DeclinedLine retainerId={live.id} /> : null}
               {live.status === "DRAFT" && live.currentVersion > 1 && live.sentBefore ? <span data-not-sent className="text-text-warn">Version {live.currentVersion} is not sent yet: {name} cannot sign until it is.</span> : null}
+              {live.status === "SIGNED" ? <SignedFiles retainerId={live.id} client={name} line /> : null}
               <Link to={`/front-office/retainers/${live.id}`} className="font-medium text-text-link hover:underline">{live.status === "DRAFT" && can(me, R_KEY.draft) ? "Continue the draft" : "Open the retainer"}</Link>
             </div>
           ) : (

@@ -1,6 +1,8 @@
 // FO-6ds (R1.54; concept screens/FO-6ds/concept.md §6, approved by Lead 18 on #3220; AG-5-61; J-54 W9): "Send for
 // signature" and the "Signature requests" list on the prospect page, in a real browser against FO-6d's real routes (no fake
-// API): BR-1 to BR-10 and M4, each a pass and a fail; keyboard only; axe-core (WCAG 2.2 AA) on the page and the open panel;
+// API): BR-1 to BR-10 and M4, each a pass and a fail (addendum r154, Lead 39 on #3220: BR-10's "Recorded … no one is
+// emailed" checks are C-1's "Sent" words now that the door emails each signer, and BR-5's firm-signer checks are D-0's
+// hidden select; the API still takes a firm signer, checked here by API); keyboard only; axe-core (WCAG 2.2 AA) on the page and the open panel;
 // no sideways scroll at 375, 1024 and 1440 px, Send at least 44 px tall at 375; screenshots. BR-8's signed request is
 // written underneath (its sealed copy put in the copy's own files), as FO-6 part 4's door and the provider's webhook would:
 // the fake adapter's envelopes live in the server's process. Seeds the Sample firms itself. Sample values; US$0, no model
@@ -109,7 +111,7 @@ const open = async (p: Page, prospectId: string) => {
   await p.goto(`${BASE}/front-office/prospects/${prospectId}`); await section(p).locator("[data-empty], [data-request], [data-load-error]").first().waitFor({ timeout: 30_000 });
 };
 const panelOf = (p: Page) => p.getByRole("dialog", { name: "Send for signature" });
-const openPanel = async (p: Page) => { await section(p).getByRole("button", { name: "Send for signature" }).click(); const d = panelOf(p); await d.getByText("No firm signer").waitFor({ state: "attached" }); await d.getByRole("checkbox").first().waitFor(); return d; };
+const openPanel = async (p: Page) => { await section(p).getByRole("button", { name: "Send for signature" }).click(); const d = panelOf(p); await d.getByRole("checkbox").first().waitFor(); return d; };
 const pick = (d: Locator, name: string, bytes: Buffer) => d.getByLabel("File").setInputFiles({ name, mimeType: "application/pdf", buffer: bytes });
 const fieldError = async (d: Locator, label: string) => (await d.getByLabel(label).getAttribute("aria-invalid")) === "true" ? (await d.locator("[role=alert]").allInnerTexts()).join(" | ") : "";
 
@@ -124,8 +126,8 @@ try {
   const cbB = d.getByRole("checkbox", { name: new RegExp(`ClientB${run}`) }), cbC = d.getByRole("checkbox", { name: new RegExp(`ClientC${run}`) });
   ok("R1.54 FO-6ds BR-4 pass: on a Corporate prospect its people are listed; Client B (the one with an email) is pre-ticked", await cbB.isEnabled() && await cbB.isChecked());
   ok("R1.54 FO-6ds BR-4 fail: Client C (no email) shows disabled with \"No email: add an email first\"", await cbC.isDisabled() && (await d.locator("label", { hasText: `ClientC${run}` }).innerText()).includes("No email: add an email first"));
-  ok("R1.54 FO-6ds BR-5 pass: the firm signer is optional and none by default", await d.getByLabel("Firm signer (optional)").inputValue() === "");
-  ok("R1.54 FO-6ds BR-10 pass: the panel says no one is emailed until the client signing page is live", (await d.innerText()).includes("no one is emailed until the client signing page is live"));
+  ok("R1.54 FO-6ds addendum r154 D-0 pass: the panel offers no firm-signer select (no request with one can be finished today)", await d.getByLabel(/Firm signer/).count() === 0 && !(await d.innerText()).includes("No firm signer"));
+  ok("R1.54 FO-6ds addendum r154 C-1 fail: the panel no longer says no one is emailed", !/no one is emailed|recorded/i.test(await d.innerText()), (await d.innerText()).slice(0, 300));
   await axe(r, "the open Send for signature panel");
 
   // ------------------------------------------------------------------------------------------------ BR-2, BR-3, BR-7 fails
@@ -157,34 +159,33 @@ try {
   const forcedC = await apiSend(tok.R, B, [PC], `Forced ${run}`);
   ok("R1.54 FO-6ds BR-4 fail: a forced send to Client C (no email) → 422 SIGNER_NO_EMAIL; nothing sent", forcedC.status === 422 && forcedC.body?.code === "SIGNER_NO_EMAIL" && requests(B) === n0, forcedC.text.slice(0, 200));
 
-  // ------------------------------------------------------------------------------------------------ BR-5 fail: firm signer made inactive meanwhile
-  await cbB.check(); await d.getByLabel("Firm signer (optional)").selectOption(T.id);
-  ok("R1.54 FO-6ds BR-5: a chosen firm signer says \"Signs after the clients.\"", (await d.innerText()).includes("Signs after the clients."));
+  // ------------------------------------------------------------------------------------------------ BR-5 (API only since D-0): an inactive firm signer is refused
+  await cbB.check();
   sql(`update platform_staff set status = 'SUSPENDED' where id = '${T.id}'`);
-  await d.getByRole("button", { name: "Send", exact: true }).click(); await until(async () => !!(await fieldError(d, "Firm signer (optional)")), 10_000);
-  ok("R1.54 FO-6ds BR-5 fail: a firm person made inactive meanwhile → \"The firm signer must be an active person of your firm.\" on the select; nothing sent",
-    (await fieldError(d, "Firm signer (optional)")).includes("The firm signer must be an active person of your firm.") && requests(B) === n0, await fieldError(d, "Firm signer (optional)"));
-  ok("R1.54 FO-6ds review MJ-1 fail: after FIRM_SIGNER_NOT_IN_FIRM the select reloads and the person no longer offered is cleared (shows and sends \"No firm signer\")",
-    await d.getByLabel("Firm signer (optional)").inputValue() === "" && await d.getByLabel("Firm signer (optional)").locator(`option[value="${T.id}"]`).count() === 0);
+  const fT = new FormData(); fT.append("title", `Firm signer ${run}`); fT.append("prospectId", B); fT.append("signerPersonIds", PB); fT.append("firmSignerStaffId", T.id);
+  fT.append("file", new Blob([new Uint8Array(pdf("firm"))], { type: "application/pdf" }), "firm.pdf");
+  const forcedT = await call(tok.R, "POST", "/front-office/signature-requests", fT);
+  ok("R1.54 FO-6ds BR-5 fail (API, the select hidden by D-0): a firm person made inactive → 422 \"The firm signer must be an active person of your firm.\"; nothing sent",
+    forcedT.status === 422 && forcedT.text.includes("The firm signer must be an active person of your firm.") && requests(B) === n0, forcedT.text.slice(0, 200));
 
   // ------------------------------------------------------------------------------------------------ BR-6, BR-2/3 pass, BR-5 pass, BR-9, BR-10
   const stage0 = stageOf(B);
-  await d.getByRole("button", { name: "Send", exact: true }).dblclick();   // T still suspended: the cleared select sends no firm signer
+  await d.getByRole("button", { name: "Send", exact: true }).dblclick();   // D-0: the screen sends no firm signer
   await d.waitFor({ state: "detached", timeout: 15_000 });
   sql(`update platform_staff set status = 'ACTIVE' where id = '${T.id}'`);
-  const toast = await r.getByText(/^Recorded for signature:/).innerText({ timeout: 10_000 });
+  const toast = await r.getByText(/^Sent for signature:/).innerText({ timeout: 10_000 });
   await section(r).locator("[data-request]").first().waitFor();
   ok("R1.54 FO-6ds BR-6 pass/fail: a double click on Send makes exactly one request", requests(B) === n0 + 1, requests(B) - n0);
   const row = section(r).locator("[data-request]").first();
-  ok("R1.54 FO-6ds BR-2/BR-3 pass: an ordinary PDF records a row \"0 of 1 signed\" for Client B", (await row.innerText()).includes(`Employment offer - Sample Worker ${run}`) && (await row.locator("[data-count]").innerText()) === "0 of 1 signed");
-  ok("R1.54 FO-6ds BR-5 pass (and review MJ-1 recovery): the send after the firm signer was cleared has 0 firm signers (db)", sql(`select count(*) from fo_signer s join fo_signature_request q on q.id = s.request_id join fo_signing_document d on d.id = q.document_id where d.prospect_id = '${B}' and s.role = 'FIRM'`) === "0");
+  ok("R1.54 FO-6ds BR-2/BR-3 pass: an ordinary PDF makes a row \"0 of 1 signed\" for Client B", (await row.innerText()).includes(`Employment offer - Sample Worker ${run}`) && (await row.locator("[data-count]").innerText()) === "0 of 1 signed");
+  ok("R1.54 FO-6ds addendum r154 D-0 pass: a send from the screen has 0 firm signers (db)", sql(`select count(*) from fo_signer s join fo_signature_request q on q.id = s.request_id join fo_signing_document d on d.id = q.document_id where d.prospect_id = '${B}' and s.role = 'FIRM'`) === "0");
   ok("R1.54 FO-6ds focus: after Send the focus is on the new row", await r.evaluate(() => document.activeElement?.hasAttribute("data-request") ?? false));
   ok("R1.54 FO-6ds BR-9: the prospect's stage is unchanged after the send (db)", stageOf(B) === stage0);
   const words = `${toast}\n${await section(r).innerText()}`;
-  ok("R1.54 FO-6ds BR-10 pass: toast \"Recorded for signature: <title>. No one is emailed yet.\", the pill \"Recorded\", its tip says no one is emailed",
-    toast === `Recorded for signature: Employment offer - Sample Worker ${run}. No one is emailed yet.` && await row.locator("[data-status]").innerText() === "Recorded" && (await row.locator("[data-tip]").innerText()).includes("No one is emailed"), toast);
-  ok("R1.54 FO-6ds BR-10 fail (correction (a)): no pill, toast or row reads \"Sent\" or claims an email went out", !/\bSent\b/.test(words) && !/\b(?:was|were|been)\s+emailed\b|\bemailed to\b|\bemail (?:was )?sent\b/i.test(words), words.slice(0, 300));
-  await shot(r, "section-recorded-1440");
+  ok("R1.54 FO-6ds addendum r154 C-1 pass: toast \"Sent for signature: <title>.\", the pill \"Sent\", its tip \"Waiting for the signers to open the emailed link.\", the row \"Sent <date>\"",
+    toast === `Sent for signature: Employment offer - Sample Worker ${run}.` && await row.locator("[data-status]").innerText() === "Sent" && (await row.locator("[data-tip]").innerText()) === "Waiting for the signers to open the emailed link." && /\bSent [A-Z][a-z]{2} \d{1,2}, \d{4}/.test(await row.innerText()), toast);
+  ok("R1.54 FO-6ds addendum r154 C-1 fail: no toast, pill or row says \"Recorded\" or that no one is emailed", !/no one is emailed|Recorded/i.test(words), words.slice(0, 300));
+  await shot(r, "section-sent-1440");
 
   // ------------------------------------------------------------------------------------------------ M4: no answer, and a 500
   const n1 = requests(B);
@@ -203,14 +204,14 @@ try {
   await r.keyboard.press("Escape");
   await r.route("**/api/front-office/signature-requests", async (rt) => { if (rt.request().method() !== "POST") return rt.fallback(); await new Promise((w) => setTimeout(w, 1500)); await rt.fulfill({ status: 500, contentType: "application/problem+json", body: JSON.stringify({ title: "Server error", status: 500 }) }); }, { times: 1 });
   p2 = await openPanel(r); await pick(p2, "Closed early.pdf", pdf("m4c")); await p2.getByRole("button", { name: "Send", exact: true }).click();
-  await p2.getByRole("button", { name: "Recording…" }).waitFor(); await r.keyboard.press("Escape"); await p2.waitFor({ state: "detached" });
+  await p2.getByRole("button", { name: "Sending…" }).waitFor(); await r.keyboard.press("Escape"); await p2.waitFor({ state: "detached" });
   const late = await r.getByText("Could not send. Nothing was sent; please try again.").waitFor({ timeout: 10_000 }).then(() => true, () => false);
   ok("R1.54 FO-6ds break M4 fail: a send that fails after the panel was closed is still said (toast \"Could not send. Nothing was sent…\"); no row", late && requests(B) === n1 + 1);
 
   // ------------------------------------------------------------------------------------------------ BR-4 pass on an Individual; keyboard only
   const k = await pageAs(tok.R); await open(k, IA);
   for (let i = 0; i < 80 && !(await k.evaluate(() => document.activeElement?.textContent === "Send for signature")); i++) await k.keyboard.press("Tab");
-  await k.keyboard.press("Enter"); const kd = panelOf(k); await kd.getByText("No firm signer").waitFor({ state: "attached" });
+  await k.keyboard.press("Enter"); const kd = panelOf(k); await kd.getByRole("checkbox").first().waitFor();
   const cbA = kd.getByRole("checkbox", { name: new RegExp(`ClientA${run}`) }); await cbA.waitFor();
   ok("R1.54 FO-6ds BR-4 pass: an Individual prospect's one person with an email is pre-ticked", await cbA.isChecked());
   ok("R1.54 FO-6ds keyboard: the panel opens on the File field", await k.evaluate(() => (document.activeElement as HTMLInputElement | null)?.type === "file"));
@@ -243,7 +244,7 @@ try {
   const later = await pageAs(tok.R, 1440, 15); await open(later, S);   // the browser's clock 15 days on: the open request is past its 14-day expiry
   const lo = later.locator("[data-request]", { hasText: `Older open ${run}` }), ls = later.locator("[data-request]", { hasText: `Signed letter ${run}` });
   ok("R1.54 FO-6ds BR-8 fail: a live request past its expiry reads \"Expired on <date>\" beside its pill (status kept); a signed one and today's never do",
-    (await lo.locator("[data-expired]").innerText()).startsWith("Expired on ") && await lo.locator("[data-status]").innerText() === "Recorded" && await ls.locator("[data-expired]").count() === 0 && await section(r).locator("[data-expired]").count() === 0);
+    (await lo.locator("[data-expired]").innerText()).startsWith("Expired on ") && await lo.locator("[data-status]").innerText() === "Sent" && await ls.locator("[data-expired]").count() === 0 && await section(r).locator("[data-expired]").count() === 0);
   await shot(later, "section-expired-1440"); await later.context().close();
   ok("R1.54 FO-6ds BR-9: the prospect's stage is unchanged after a signed request (db)", stageOf(S) === stageS && older.status === 201);
   await shot(r, "section-states-1440");

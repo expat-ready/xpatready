@@ -1,9 +1,9 @@
-# Brief: FO-6ds addendum r154, part 1 — "Sign for the firm" on the retainer page, "Signed copy" and "Evidence" on the retainer card, honest "Sent" words (R1.54 W3, W6; QA-888; FO-5s) · DRAFT for Lead 39
+# Brief: FO-6ds addendum r154, part 1 — "Sign for the firm" on the retainer page, "Signed copy" and "Evidence" on the retainer card, honest "Sent" words (R1.54 W3, W6; QA-888; FO-5s) · approved by Lead 39 on #3220, confirmed by Lead 42
 
-Drafted 6 Dec 2026 ~16:0x IST by a Track T cloud lane (P-931: concepts and briefs tonight, code after the colliding PRs merge), from `screens/FO-6ds/concept-addendum-r154-draft.md` and its fresh challenge `screens/FO-6ds/challenge-addendum-r154.md`, checked against main 2a48711c3. **Draft until Lead 39 approves the addendum (P-223 (4)) and answers its Q1-Q3.** Part 2 (S4: a firm signer on an uploaded document, a new API route) is written only if Q1 is answered (a).
+Drafted 6 Dec 2026 ~16:0x IST by a Track T cloud lane (P-931: concepts and briefs tonight, code after the colliding PRs merge), from `screens/FO-6ds/concept-addendum-r154-draft.md` and its fresh challenge `screens/FO-6ds/challenge-addendum-r154.md`, checked against main 2a48711c3. **Approved by Lead 39 on #3220; confirmed by Lead 42** (Lead 39's answers, 6 Dec 10:41 UTC: Q1 (a), Q2 split yes, Q3 FO-5s closes in the same PR; Lead 42, 6 Dec 23:3x IST: build part 1). Part 2 (S4: a firm signer on an uploaded document, a new API route) is written only if Q1 is answered (a).
 
 ```text
-FO-6ds r154 part 1 · Sign for the firm, Signed copy, Sent words · DRAFT for Lead 39
+FO-6ds r154 part 1 · Sign for the firm, Signed copy, Sent words · approved (Lead 39 on #3220; Lead 42)
 /next screens FO-6ds
 Item: R1.54
 Model: Opus 5.5, effort: medium
