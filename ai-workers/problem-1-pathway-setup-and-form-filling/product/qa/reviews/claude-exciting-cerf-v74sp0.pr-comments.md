@@ -5,6 +5,16 @@ Post each line as its own comment, in this order, if not already posted.
 
 0. **First, for the desk:** #5293 was opened from this branch's first body file, before the fresh reviewer's I1. Replace its title and body with `claude-exciting-cerf-v74sp0.pr-body.md` at the head: the title is its `Title:` line, the body everything after it. The old title names a relying party `app.staging.lab.expatready.com` and an `xr:passkeyRp` setting, which are reverted. This lane's PR edit was refused.
 
+## Answer to Lead 33's comment on #5293 (6 Dec 00:56 UTC: "no gate line yet ... a diff-only re-review on the new head first")
+
+That re-review was already done before the comment.
+* After b6861fe4ad, a fresh reviewer reviewed the whole head 41675d2cfb and found I1 (staging is in domain mode, passkeys live).
+* 085cddb8d1 reverts the `xr:passkeyRp` code. Under deploy/cdk, `lib/` and `README.md` equal origin/main; only `test/passkey-rp.test.ts`, a pin test, remains.
+* The fresh reviewer's round 2, diff-only `41675d2cfb..085cddb8d1`, approved it with 0 Important (`screens/PF-4bp/review-fresh.md`). Line 5 below stages that verdict; b6861fe4ad is not to be posted.
+* Everything after 085cddb8d1 is records only: this file and the review file.
+
+Question for the tech lead: post line 5 on the head as it stands, or run a records-only round first? Recommend posting it (REVIEW.md §6). This lane's PR comment was refused, so the answer is here.
+
 ## For the desk: the founder's early look (one question, recommendation first)
 
 1. **Question for the founder (PF-4bp, R1.5 passkeys; the board is `product/screens/PF-4bp/design/board.html`, concept §4 and §9):**
