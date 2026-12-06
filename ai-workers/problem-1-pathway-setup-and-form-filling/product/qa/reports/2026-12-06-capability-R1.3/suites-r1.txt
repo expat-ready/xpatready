@@ -1,0 +1,9 @@
+| Suite | Result | Time | Last line |
+|---|---|---|---|
+| check_csw2_answers.ts | PASS | 52 s | 26/26 passed |
+| check_csw2_cases.ts | PASS | 54 s | 21/21 passed |
+| check_csw2_cases_3b.ts | PASS | 56 s | 27/27 passed |
+| check_csw3_firm_scope.ts | PASS | 110 s | 160/160 passed |
+| check_pf117_deactivate_handover.ts | PASS | 27 s | 34 passed, 0 failed |
+| check_pf12_walls.ts | PASS | 41 s | 110 passed, 0 failed |
+commit de676f74 · only the chosen suites ran (--changed ) · logs in /tmp/claude-0/s/629184776749/scratchpad/suites/run1 · copies named qa_*, ports +16000
