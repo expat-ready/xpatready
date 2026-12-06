@@ -8,7 +8,7 @@
 //   3. submitted, signed and released by a different person (loadStream).
 // Every value comes from the files, which cite IRCC's pages read on 5 Dec 2026 (product/screens/AS-1c/sources-2026-12-05.md)
 // or say Sample. No model call (US$0). Run from prototype/:
-//   zsh studio/tools/isolated.sh runtime_as1c 4441 start && tsx --tsconfig studio/api/tsconfig.json studio/tests/runtime/setup_express_entry.ts 4441 xr_studio_runtime_as1c
+//   zsh studio/tools/isolated.sh runtime_as1c 4437 start && tsx --tsconfig studio/api/tsconfig.json studio/tests/runtime/setup_express_entry.ts 4437 xr_studio_runtime_as1c
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -44,7 +44,7 @@ export async function loadExpressEntry(call: Call, sql: (q: string) => string, f
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const PORT = Number(process.argv[2] ?? 4441), DB = process.argv[3] ?? "xr_studio_runtime_as1c";
+  const PORT = Number(process.argv[2] ?? 4437), DB = process.argv[3] ?? "xr_studio_runtime_as1c";
   if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
   const { call, sql } = client(PORT, DB);
   const r = await loadExpressEntry(call, sql);

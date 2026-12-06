@@ -1,0 +1,121 @@
+# AS-1c parts 2-4: review round 1 (diff `origin/claude/runtime-as1x..9b27373750`)
+
+2 Important, 2 Nit, 0 Pre-existing
+
+Reviewer: a fresh reviewer context (did not build this). Scope: only `git diff origin/claude/runtime-as1x..HEAD` (stacked on
+#4993, AS-1x), per root `REVIEW.md`. Not a risky PR: no money, permissions, schema, migration or CI. Data PR. The main
+job, per the BACKLOG row: check the citations.
+
+## What was run (cloud copy, 6 Dec 2026, head 9b27373750ca2672402d2db3f891132e6401b3ad)
+* `check_as1c_express_entry_cited.ts`, the pure part: 22/22. With C6 on an isolated copy (:4437, runtime range): 25/25.
+* `j_106.ts` on a fresh isolated copy (:4438, `PLATFORM_IDENTITY=local`): 10/11. Setup, W0-W4 pass. W5 fails because it
+  waits on CS-106c (the case stores the scores), as the PR says. Both copies were stopped and removed.
+* Mutations, run on the generator and restored with `git checkout`:
+  * One point more in the CRS file: caught by C1+C2 and C5.
+  * Age 40's two columns swapped in the generator: caught by C1 (the quote changes).
+  * CRS age band "37" moved to read age 38: **not caught**.
+  * Certificate-of-qualification threshold moved from CLB 5 to 6: **not caught** (Important 1).
+* Engine and app code: none in the diff (`git diff --stat` on `engine/`, `api/src/`: empty), so P-319 (no program key in
+  engine code) holds. AGENTS rule 5 (no personal names): none found in the added lines.
+* Journey score: **not scored.** The diff changes no screen and no route. Its user-facing effect is the release that
+  j_106's W1-W4 already walk (10/11 above). The score belongs to the screen rows that show it (FO-15s, CS-106c).
+
+## Citations, checked row by row against `sources-2026-12-05.md`
+Every band's points and the column it takes match the quoted row:
+* **FSW:**
+  * Language per ability: 6/5/4 at CLB 9+/8/7. Second language: 4 at CLB 5+ in all four abilities.
+  * Education, from the ECA page: 25, 23, 23 (professional), 22, 21, 19, 15, 5.
+  * Experience: 9, 11, 13, 15. Age: 12 for 18-35, then `47 − a` for 36-46 (11 down to 1), and 0 at 47+.
+  * Arranged employment: 10 on a yes.
+  * Adaptability: the principal's 5/10/5/5 and the spouse's 5/5/5, sharing one cap group of 10. The excess comes off the
+    spouse's line, as C3 shows.
+  * Gates: CLB 7, 1 year, TEER 0-3, ECA, funds, admissible.
+* **CRS:**
+  * Age: both columns, all 20 rows. Education: 0/28/84/91/112/119/126/140 and 0/30/90/98/120/128/135/150. The
+    professional degree sits on the master's row in the core, the spouse and the transferability tables.
+  * First language: 0/6/8/16/22/29/32 and 0/6/9/17/23/31/34. Second language: 0/1/3/6, capped at 24, or 22 with a spouse.
+  * Canadian work: 0/35/46/56/63/70 and 0/40/53/64/72/80. High-wage: 20/40/70.
+  * Spouse: education 0/2/6/7/8/9/10/10, language 0/1/3/5, Canadian work 0/5/7/8/9/10.
+  * Skill transferability: three SUM factors of at most 50 each, under a cap of 100. Additional points: 15, 25/50, 15/30
+    and 600, under a cap of 600.
+  * The core maxima add up: 110+150+160+150 = 570, and 100+140+150+140+40 = 570.
+* **IELTS rows:** CLB 4-10 in the page's column order (Speaking, Listening, Reading, Writing). Each upper bound is the next
+  level's lowest score minus 0.5, which the sources file says is worked out.
+* **Truncated labels (" …"):** acceptable as an interim measure. The sources file says so, and so do the generator header
+  and PR Question 1. Each truncated label is still matched against the sources file, and its numbers are whole cells.
+  Lead 18's browser read stays open (Question 1).
+
+**C3 recomputed by hand from the sources rows (profile PB, married, spouse counted):**
+* FSW:
+  * Language 5×4 = 20, second language 4, bachelor's 21, 2 years 11, age 33 gives 12, arranged employment 0.
+  * Adaptability: principal 10 (past work) plus spouse 5 (CLB 7 ≥ 4) = 15, capped at 10.
+  * Total: 20+4+21+11+12+10 = **78**.
+* CRS, with-spouse column:
+  * Core: age 80, education 112, first language 22×4 = 88, second language 1×4 = 4 (cap 22), Canadian work 35,
+    high-wage 0.
+  * Spouse: education 7, language 3×4 = 12, Canadian work 0.
+  * Transferability: education 13 (CLB 8) + 13 (1 year in Canada) = 26; foreign work 13 + 13 = 26.
+  * Total: 80+112+88+4+35+7+12+26+26 = **390**.
+* PA (70 / 469) and PC (32 / 711, with the additional 615 capped at 600) also check by hand. All three match the test.
+
+## Findings
+1. **Important: band conditions are not cited, and no test checks them** (bug class: uncited value, test proves nothing).
+   * **The gap in the data.** Skill transferability's column conditions come from table column headers. The 5 Dec read
+     did not quote those headers. The conditions are:
+     * CLB 7-8 versus 9+;
+     * 1 versus 2+ years of Canadian work;
+     * the certificate of qualification's CLB 5-6 versus 7+.
+   * **Where they appear.** `sources-2026-12-05.md:47` gives them only as a paraphrase in brackets ("with CLB 7+/9+, and
+     with 1 or 2+ years …"). Line 49 gives the certificate's CLB 5/7 not at all. They are quoted nowhere: only the
+     condensed 4 Dec text has them.
+   * **Same for the spouse.** The adaptability "CLB 4 in all 4 abilities" condition is, by the sources file's own words,
+     "Sample wording".
+   * **Where they are used.** All of these are thresholds the bands compare on:
+     * `express-entry-grids.py:228-237`, `:243-246` and `:253-254`;
+     * `:128`.
+     Each band still carries a cited `source_ref` whose quote holds only the points.
+   * **The test gap.** C2 (`check_as1c_express_entry_cited.ts:158`) checks the points against the quote, never the
+     condition. Moving the certificate threshold to CLB 6, or the CRS age-37 band onto age 38, leaves 22/22 green. The
+     values are right today (I checked each against the 4 Dec text). The gap is that the PR's "every value cited word for
+     word" claim (AGENTS rule 4, P-170) is not true for these numbers, and nothing guards them when Question 1's read
+     regenerates the files.
+   * **Fix:**
+     * Read the column headers (each under 125 characters) into `sources-2026-12-05.md` and cite them in those bands with
+       the file's " / " form. If they cannot be read now, label those bands' conditions Sample in the sources file and the
+       PR body.
+     * Add a C2 line: every number in a band's `when` appears in its quote. Use the label for ranges such as "2-3 years"
+       or "CLB 5 or 6", with the worked-out upper bounds, like the IELTS rule, listed once.
+2. **Important: the CRS maximum of 1270 is shipped as cited, but the page does not state it** (bug class: Sample value
+   presented as cited).
+   * **The facts.**
+     * `express-entry-grids.py:274` says "worked out here: Sample". Line 275 nevertheless gives the grid
+       `source_ref` quote "Comprehensive Ranking System (CRS) criteria" (the page title), with no number in it.
+     * The engine shows the figure to users: "ranking total N of 1270" (`scores.ts`, `words`). The JSON file says nowhere
+       that 1270 is worked out.
+     * C5's `CRSF.maximum === 570 + 100 + 600` (`check_as1c…ts:276`) compares against a literal, not the quotes.
+     * C2 checks a grid's pass mark against its quote but not its maximum (`:144-145`).
+   * **Fix:** quote the parts. The 4 Dec read has "Without a spouse or common-law partner: Maximum 570 points total"
+     (`sources-2026-12-04.md`, §2). Copy it into the 5 Dec file under its date and cite it with "Maximum of 100 points"
+     and "Additional points | Maximum 600 points" as the grid's " / " quote. Then make C2 check that the grid maximum
+     equals the sum of the numbers quoted. Alternatively, label the grid's source Sample. Either way the shipped file and
+     the generator comment must agree.
+3. **Nit: `sources-2026-12-05.md:20` contradicts the grid** (bug class: stale wording). The file says "the grid's 0 is
+   Sample" for "Below CLB level 7". The grid has no band there (the generator at `:86` and the PR body say a band not met
+   earns 0). Fix: "no band (a band not met earns 0); the language gate holds the rule".
+4. **Nit: the run lines use ports outside the runtime range** (bug class: wrong port). `setup_express_entry.ts:11,47` and
+   `check_as1c_express_entry_cited.ts:21` use 4441, which is in the screens range. `WAY-OF-WORKING.md:18` gives runtime
+   4430-4439. Fix: use a 443x port.
+
+## Questions for the tech lead (left-out work, P-582)
+* **Raw language scores below CLB 4.** The IELTS rows start at CLB 4, so a raw IELTS score under CLB 4's minimum (for
+  example reading 3.0) has no conversion row. Its line reads "missing" with the fact named, even though the fact was
+  answered, and the outcome stays Possibly eligible. CRS's "Less than CLB 4 | 0" band can then be reached only with a CLB
+  number. This is close to Question 3 (a factor that does not apply) and could go in the same follow-up row.
+* **The French factor asks a fact twice.** It reads its own `person.english_lowest_clb`, even when the first-language
+  facts are already English CLBs (AG-3-4: never ask twice). A `grid.lowest_clb.<english prefix>` input would remove that.
+  This is a design question, not a finding.
+* **Question 1** (the fetch-tool read versus Lead 18's browser read) and **Question 2** (the high-wage job offer) in the
+  PR body: I agree with both recommendations.
+
+Reviewer: Changes 9b27373750ca2672402d2db3f891132e6401b3ad
+Verdict: Changes 9b27373750ca2672402d2db3f891132e6401b3ad

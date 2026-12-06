@@ -27,6 +27,8 @@ def src(url, section, quote, date=DATE):
 
 
 READ1 = "2026-12-04"   # the short quotes of the first read (screens/AS-1c/sources-2026-12-04.md), the same page version
+READ3 = "2026-12-06"   # the third read: column headers, the CRS maxima, adaptability's conditions (review round 1)
+# A quote joined from a column header and a row ("header / row") carries the day of its later read.
 
 
 def eq(f, v): return {"op": "eq", "field": f, "value": v}
@@ -125,7 +127,7 @@ def fsw_grid():
                                                                           band(eq(ae, True), 5, ad("Arranged employment in Canada", 5)), band(eq(rel, True), 5, ad("Relatives in Canada", 5))]})
     f.append({"key": "fsw.adaptability", "role": "SPOUSE", "facts": [f"grid.lowest_clb.{FL}", st, wk], "maximum": 10, "combine": "SUM", "cap_group": "fsw.adaptability",
               "source_ref": src(FSW, sa, "Adaptability | Maximum 10 points"),
-              "bands": [band(gte(f"grid.lowest_clb.{FL}", 4), 5, ad("Your spouse or partner’s language level", 5)), band(eq(st, True), 5, ad("Your spouse or partner’s past studies in Canada", 5)),
+              "bands": [band(gte(f"grid.lowest_clb.{FL}", 4), 5, src(FSW, sa, "Your spouse or common-law partner has a language level in either English or French at CLB 4 level or higher in all 4 … / Your spouse or partner’s language level | 5", READ3)), band(eq(st, True), 5, ad("Your spouse or partner’s past studies in Canada", 5)),
                         band(eq(wk, True), 5, ad("Your spouse or common-law partner’s past work in Canada", 5))]})
     return {"key": "express_entry.fsw", "label": "Federal Skilled Worker selection factors", "selection_model": "FIXED_PASS_MARK",
             "pass_mark": 67, "maximum": 100, "combinations": [COMBO],
@@ -222,36 +224,44 @@ def crs_grid():
     ps1, ps2 = [ONE, TWO, BACH], [MULTI, MAST, PROF, DOC]   # "one year or longer"; two or more / master's / doctoral rows
     sec = "C. Skill Transferability factors › Education"
     st_ref = src(CRS, "C. Skill Transferability factors", "Education | Points (Maximum 50 points)")
+    H7 = "Points for CLB 7 or more on all first official language abilities, with one or more under CLB 9 (Maximum 25 points)"
+    H9 = "Points for CLB 9 or more on all four first official language abilities (Maximum 50 points)"
+    HC1 = "Points for education + 1 year of Canadian work experience (Maximum 25 points)"
+    HC2 = "Points for education + 2 years or more of Canadian work experience (Maximum 50 points)"
+    hd = lambda h, row: src(CRS, sec, f"{h} / {row}", READ3)   # the column header states the band's condition
     lang_q = "Post-secondary program credential of one year or longer | 13 | 25"
     q2m = "Two or more post-secondary program credentials AND at least one of these credentials was issued on completion of a … | 25 | 50"
     qma = "A university-level credential at the master’s level or at the level of an entry-to-practice professional degree … | 25 | 50"
-    edu = [band(AND(isin(EDU, ps1), rng(clb, 7, 9)), 13, src(CRS, sec, lang_q)), band(AND(isin(EDU, ps1), gte(clb, 9)), 25, src(CRS, sec, lang_q)),
-           band(AND(isin(EDU, [DOC]), rng(clb, 7, 9)), 25, src(CRS, sec, "A university-level credential at the doctoral level | 25 | 50")),
-           band(AND(isin(EDU, [DOC]), gte(clb, 9)), 50, src(CRS, sec, "A university-level credential at the doctoral level | 25 | 50")),
-           band(AND(isin(EDU, [MULTI]), rng(clb, 7, 9)), 25, src(CRS, sec, q2m)), band(AND(isin(EDU, [MULTI]), gte(clb, 9)), 50, src(CRS, sec, q2m)),
-           band(AND(isin(EDU, [MAST, PROF]), rng(clb, 7, 9)), 25, src(CRS, sec, qma)), band(AND(isin(EDU, [MAST, PROF]), gte(clb, 9)), 50, src(CRS, sec, qma)),
-           band(AND(isin(EDU, ps1), rng(CWE, 1, 2)), 13, src(CRS, sec, lang_q)), band(AND(isin(EDU, ps1), gte(CWE, 2)), 25, src(CRS, sec, lang_q)),
-           band(AND(isin(EDU, [DOC]), rng(CWE, 1, 2)), 25, src(CRS, sec, "A university-level credential at the doctoral level | 25 | 50")),
-           band(AND(isin(EDU, [DOC]), gte(CWE, 2)), 50, src(CRS, sec, "A university-level credential at the doctoral level | 25 | 50")),
-           band(AND(isin(EDU, [MULTI]), rng(CWE, 1, 2)), 25, src(CRS, sec, q2m)), band(AND(isin(EDU, [MULTI]), gte(CWE, 2)), 50, src(CRS, sec, q2m)),
-           band(AND(isin(EDU, [MAST, PROF]), rng(CWE, 1, 2)), 25, src(CRS, sec, qma)), band(AND(isin(EDU, [MAST, PROF]), gte(CWE, 2)), 50, src(CRS, sec, qma))]
+    qd = "A university-level credential at the doctoral level | 25 | 50"
+    edu = []
+    for codes, row in [(ps1, lang_q), ([DOC], qd), ([MULTI], q2m), ([MAST, PROF], qma)]:
+        lo, hi = (int(x) for x in row.split(" | ")[-2:])
+        edu += [band(AND(isin(EDU, codes), rng(clb, 7, 9)), lo, hd(H7, row)), band(AND(isin(EDU, codes), gte(clb, 9)), hi, hd(H9, row)),
+                band(AND(isin(EDU, codes), rng(CWE, 1, 2)), lo, hd(HC1, row)), band(AND(isin(EDU, codes), gte(CWE, 2)), hi, hd(HC2, row))]
     f.append({"key": "crs.transferability_education", "role": "PRINCIPAL", "facts": [EDU, clb, CWE], "maximum": 50, "combine": "SUM",
               "cap_group": "crs.skill_transferability", "source_ref": st_ref, "bands": edu})
     sec_l = "C. Skill Transferability factors › Foreign work experience – With good official language proficiency (Canadian Language Benchmark Level [CLB] 7 or higher)"
     sec_c = "C. Skill Transferability factors › Foreign work experience – With Canadian work experience"
     q12, q3 = "1 or 2 years of foreign work experience | 13 | 25", "3 years or more of foreign work experience | 25 | 50"
-    fwe = [band(AND(rng(FWE, 1, 3), rng(clb, 7, 9)), 13, src(CRS, sec_l, q12)), band(AND(rng(FWE, 1, 3), gte(clb, 9)), 25, src(CRS, sec_l, q12)),
-           band(AND(gte(FWE, 3), rng(clb, 7, 9)), 25, src(CRS, sec_l, q3)), band(AND(gte(FWE, 3), gte(clb, 9)), 50, src(CRS, sec_l, q3)),
-           band(AND(rng(FWE, 1, 3), rng(CWE, 1, 2)), 13, src(CRS, sec_c, q12)), band(AND(rng(FWE, 1, 3), gte(CWE, 2)), 25, src(CRS, sec_c, q12)),
-           band(AND(gte(FWE, 3), rng(CWE, 1, 2)), 25, src(CRS, sec_c, q3)), band(AND(gte(FWE, 3), gte(CWE, 2)), 50, src(CRS, sec_c, q3))]
+    F7 = "Points for foreign work experience + CLB 7 or more on all first official language abilities, one or more under 9 …"
+    F9 = "Points for foreign work experience + CLB 9 or more on all four first official language abilities (Maximum 50 points)"
+    FC1 = "Points for foreign work experience + 1 year of Canadian work experience (Maximum 25 points)"
+    FC2 = "Points for foreign work experience + 2 years or more of Canadian work experience (Maximum 50 points)"
+    hl = lambda h, row: src(CRS, sec_l, f"{h} / {row}", READ3)
+    hc = lambda h, row: src(CRS, sec_c, f"{h} / {row}", READ3)
+    fwe = []
+    for when, row in [(rng(FWE, 1, 3), q12), (gte(FWE, 3), q3)]:
+        lo, hi = (int(x) for x in row.split(" | ")[-2:])
+        fwe += [band(AND(when, rng(clb, 7, 9)), lo, hl(F7, row)), band(AND(when, gte(clb, 9)), hi, hl(F9, row)),
+                band(AND(when, rng(CWE, 1, 2)), lo, hc(FC1, row)), band(AND(when, gte(CWE, 2)), hi, hc(FC2, row))]
     f.append({"key": "crs.transferability_foreign_work", "role": "PRINCIPAL", "facts": [FWE, clb, CWE], "maximum": 50, "combine": "SUM",
               "cap_group": "crs.skill_transferability", "source_ref": src(CRS, "C. Skill Transferability factors", "Foreign work experience | Points (Maximum 50 points)"), "bands": fwe})
     cq = "person.certificate_of_qualification"
     sec = "C. Skill Transferability factors › Certificate of qualification (for people in trade occupations)"
     f.append({"key": "crs.transferability_certificate", "role": "PRINCIPAL", "facts": [cq, clb], "maximum": 50, "cap_group": "crs.skill_transferability",
               "source_ref": src(CRS, "C. Skill Transferability factors", "Certificate of qualification (for people in trade occupations) | Points (Maximum 50 points)"),
-              "bands": [band(AND(eq(cq, True), rng(clb, 5, 7)), 25, src(CRS, sec, "With a certificate of qualification | 25 | 50")),
-                        band(AND(eq(cq, True), gte(clb, 7)), 50, src(CRS, sec, "With a certificate of qualification | 25 | 50"))]})
+              "bands": [band(AND(eq(cq, True), rng(clb, 5, 7)), 25, src(CRS, sec, "Points for certificate of qualification + CLB 5 or more on all first official language abilities, one or more under 7 … / With a certificate of qualification | 25 | 50", READ3)),
+                        band(AND(eq(cq, True), gte(clb, 7)), 50, src(CRS, sec, "Points for certificate of qualification + CLB 7 or more on all four first official language abilities … / With a certificate of qualification | 25 | 50", READ3))]})
     # D. Additional points, "Maximum 600 points".
     sec = "D. Additional points › Breakdown of additional points"
     sib, fr, en, cs, pn = "person.sibling_in_canada", "person.french_nclc_7_all_four", "person.english_lowest_clb", "person.canadian_study_years", "person.provincial_nomination"
@@ -270,9 +280,10 @@ def crs_grid():
               "source_ref": src(CRS, "D. Additional points", "Provincial or territorial nomination | 600"),
               "bands": [band(eq(pn, True), 600, src(CRS, sec, "Provincial or territorial nomination | 600"))]})
     return {"key": "express_entry.crs", "label": "Comprehensive Ranking System", "selection_model": "DRAW_RANKING", "pass_mark": None,
-            # The page states no overall maximum: 1270 is the sum of its stated maxima (core 570 or 530 with the spouse's
-            # 40, skill transferability 100, additional 600), worked out here: Sample.
-            "maximum": 1270, "combinations": [COMBO], "source_ref": src(CRS, "Comprehensive Ranking System (CRS) criteria", "Comprehensive Ranking System (CRS) criteria"),
+            # The page states no overall maximum: 1270 is the sum of the three maxima its quote states (core 570, or 530
+            # with the spouse's 40; skill transferability 100; additional 600). check_as1c C2 adds them up.
+            "maximum": 1270, "combinations": [COMBO],
+            "source_ref": src(CRS, "Comprehensive Ranking System (CRS) criteria", "Without a spouse or common-law partner: Maximum 570 points total / For skill transferability factors: Maximum of 100 points / Additional points | Maximum 600 points", READ3),
             "cap_groups": [
                 {"key": "crs.second_language", "maximum": 24, "with_spouse_maximum": 22,
                  "source_ref": src(CRS, "A. Core/human capital factors › Official languages proficiency - second official language",

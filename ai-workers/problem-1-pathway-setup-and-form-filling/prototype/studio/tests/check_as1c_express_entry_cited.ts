@@ -3,13 +3,16 @@
 // AS-1c"): the pass-mark rule of engine/eligibility/scores.ts withScores, R1-R7, on Sample fixture grids.
 // Parts 2-4 (Lead 32's brief, 6 Dec; Lead 18's AS-1x grid language): Express Entry's FSW gates and the FSW and CRS grids,
 // cited from IRCC's pages read on 5 Dec 2026 (product/screens/AS-1c/sources-2026-12-05.md; the 4 Dec short quotes in
-// it keep their date), on one combination released as assessment only. Each line a pass and a fail:
+// it keep their date; a third read on 6 Dec gave the column headers and maxima), on one combination released as
+// assessment only. Each line a pass and a fail:
 //   C1 every grid, factor, band, cap group, language row and gate is cited (or labelled Sample), its quote word for word
 //      in the sources file under its own page, its date the day of a read; a changed word or another page is caught;
 //   C2 every value is in its own quote: a band's points are a cell of the quoted row (or, with no points table on the
 //      page, the heading's "(maximum N points)" a yes earns), a cap group's maxima are in its quote, a language
 //      row's CLB and lowest score are its row's cells, a gate's number is in its quote, the pass mark in the grid's;
-//      one point more is caught;
+//      every number a band's condition compares is in its quote too (a range's open upper end n as n − 1, "1 or 2
+//      years" as lt 3; a number in words: "one or two years"), and a grid's maximum is a number of its quote or the sum
+//      of its "Maximum N points" (CRS: 570 + 100 + 600); one point more, a threshold moved or a band on another row is caught;
 //   C3 three worked profiles, each computed by hand from the cited tables (the page and row named beside each number),
 //      give the expected FSW and CRS totals through the eligibility door; one answer changed changes the total;
 //   C4 a profile missing education → Possibly eligible, education named, its lines missing (never an earned 0);
@@ -18,7 +21,7 @@
 //      listAssessable() returns the combination as assessment only; each stored grid's hash and the release's are the
 //      file's (stable across two imports: a second load imports nothing new and releases nothing new).
 //   tsx --tsconfig studio/api/tsconfig.json studio/tests/check_as1c_express_entry_cited.ts
-//   zsh studio/tools/isolated.sh runtime_as1c 4441 start && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_as1c_express_entry_cited.ts 4441 xr_studio_runtime_as1c
+//   zsh studio/tools/isolated.sh runtime_as1c 4437 start && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_as1c_express_entry_cited.ts 4437 xr_studio_runtime_as1c
 import "reflect-metadata";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -122,7 +125,7 @@ const run = (f: Record<string, unknown>, grids: SnapGrid[] = [fixed]) => assess(
 // ================================================================ parts 2-4: Express Entry, cited (C1-C6)
 const STUDIO = join(import.meta.dirname, "..");
 const SOURCES = readFileSync(join(STUDIO, "..", "..", "product", "screens", "AS-1c", "sources-2026-12-05.md"), "utf8");
-const READS = new Set(["2026-12-04", "2026-12-05"]);
+const READS = new Set(["2026-12-04", "2026-12-05", "2026-12-06"]);
 /** The sources file's block for one page (from its "## Page" heading to the next). */
 const blockOf = (url: string) => SOURCES.split(/\n## /).find((b) => b.startsWith("Page ") && b.split("\n")[0].endsWith(url)) ?? "";
 type Ref = "Sample" | { url: string; section: string; quote: string; date: string } | undefined;
@@ -138,11 +141,22 @@ const quoteProblem = (where: string, r: Ref): string | null => {
 };
 const cells = (r: Ref) => (r && typeof r === "object" ? r.quote.split(" / ").flatMap((q) => q.split(" | ")) : []);
 type GridShape = ReturnType<typeof gridFile>;
+const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+const has = (text: string, n: number) => new RegExp(`(^|[^0-9.])${n}(?![0-9]|\\.[0-9])`).test(text) || (n >= 0 && n <= 10 && new RegExp(`\\b${WORDS[n]}\\b`, "i").test(text));
+/** Review round 1, Important 1: each number a condition compares, as its quote states it (an "lt n" range end as n − 1). */
+const conditionNumbers = (when: unknown): { n: number; op: string }[] => {
+  const o = when as { op?: string; value?: unknown; args?: unknown[] };
+  if (o?.op === "and") return (o.args ?? []).flatMap(conditionNumbers);
+  return typeof o?.value === "number" ? [{ n: o.value, op: String(o.op) }] : [];
+};
 /** C1 and C2 for one grid file: every problem, in words. */
 function gridCitations(g: GridShape): string[] {
   const out: string[] = [], c = (w: string, r: Ref) => { const p = quoteProblem(w, r); if (p) out.push(p); };
   c(`grid ${g.key}`, g.source_ref);
   if (g.pass_mark !== null && g.source_ref !== "Sample" && !g.source_ref.quote.includes(`${g.pass_mark} points`)) out.push(`grid ${g.key}: the pass mark ${g.pass_mark} is not in its quote`);
+  // Review round 1, Important 2: the grid's maximum is stated, or the sum of the maxima its quote states.
+  const maxima = g.source_ref === "Sample" ? [] : [...g.source_ref.quote.matchAll(/Maximum (?:of )?(\d+) points/g)].map((m) => Number(m[1]));
+  if (g.source_ref !== "Sample" && !has(g.source_ref.quote, g.maximum) && maxima.reduce((a, b) => a + b, 0) !== g.maximum) out.push(`grid ${g.key}: its maximum ${g.maximum} is neither in its quote nor the sum of the maxima it states`);
   for (const cg of g.cap_groups ?? []) {
     c(`cap group ${cg.key}`, cg.source_ref);
     for (const m of [cg.maximum, cg.with_spouse_maximum].filter((x) => x !== undefined)) if (cg.source_ref !== "Sample" && !new RegExp(`\\b${m}\\b`).test(cg.source_ref.quote)) out.push(`cap group ${cg.key}: ${m} is not in its quote`);
@@ -156,6 +170,7 @@ function gridCitations(g: GridShape): string[] {
       c(`${name} band ${i + 1}`, b.source_ref);
       // A row's cell, or (no points table on the page, a yes earns the factor) the heading's "(maximum N points)".
       if (b.source_ref !== "Sample" && !cells(b.source_ref).includes(String(b.points)) && !cells(b.source_ref).some((x) => x.includes(`(maximum ${b.points} points)`))) out.push(`${name} band ${i + 1}: ${b.points} is not a cell of its quoted row`);
+      if (b.source_ref !== "Sample" && b.source_ref) for (const { n, op } of conditionNumbers(b.when)) if (!has(b.source_ref.quote, n) && !(op === "lt" && has(b.source_ref.quote, n - 1))) out.push(`${name} band ${i + 1}: its condition's ${n} is not in its quote`);
     });
   }
   const COL = { SPEAKING: 1, LISTENING: 2, READING: 3, WRITING: 4 } as const;
@@ -191,9 +206,14 @@ function gateCitations(gates: typeof EE.gates): string[] {
   const bare = clone(CRSF); delete bare.factors[1].bands[0].source_ref;
   const lang = clone(FSWF); lang.language_conversion[0].score_min += 0.5;
   const gate = JSON.parse(JSON.stringify(EE.gates)) as typeof EE.gates; (gate[1].condition as { value: number }).value = 2;
+  // Review round 1's two mutations: the certificate's CLB 5 moved to 6; CRS age 37's band moved onto 38; and the maximum.
+  const cert = clone(CRSF), cf = cert.factors.find((f: { key: string }) => f.key === "crs.transferability_certificate"); cf.bands[0].when.args[1].value = 6;
+  const age = clone(CRSF), a37 = age.factors[0].bands.find((b: { source_ref: { quote: string } }) => b.source_ref.quote.startsWith("37 years")); a37.when.args[0].value = 38;
+  const top = clone(CRSF); top.maximum = 1200;
   const caught = [gridCitations(onePoint).some((x) => /is not a cell/.test(x)), gridCitations(word).some((x) => /not in the sources file/.test(x)), gridCitations(page).some((x) => /not in the sources file/.test(x)),
-    gridCitations(bare).some((x) => /neither cited nor Sample/.test(x)), gridCitations(lang).some((x) => /lowest score/.test(x)), gateCitations(gate).some((x) => /2 is not in its quote/.test(x))];
-  ok("C1+C2 fail: one point more on a band, a changed word, another page, a row with no source, a language row's score and a gate's number are each caught", caught.every(Boolean), caught);
+    gridCitations(bare).some((x) => /neither cited nor Sample/.test(x)), gridCitations(lang).some((x) => /lowest score/.test(x)), gateCitations(gate).some((x) => /2 is not in its quote/.test(x)),
+    gridCitations(cert).some((x) => /condition's 6 is not in its quote/.test(x)), gridCitations(age).some((x) => /condition's 38 is not in its quote/.test(x)), gridCitations(top).some((x) => /maximum 1200/.test(x))];
+  ok("C1+C2 fail: one point more on a band, a changed word, another page, a row with no source, a language row's score, a gate's number, a condition's threshold moved (CLB 5 to 6), a band moved to another row (age 37 to 38) and a maximum not stated are each caught", caught.every(Boolean), caught);
 }
 
 // ---------------------------------------------------------------- C3, C4: worked profiles through the eligibility door
