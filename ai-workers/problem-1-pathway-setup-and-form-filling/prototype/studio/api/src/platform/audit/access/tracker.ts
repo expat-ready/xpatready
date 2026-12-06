@@ -28,3 +28,15 @@ export function noteFirmsRead(firmIds: readonly string[]): void {
   named.set(s, set);
 }
 export const firmsReadInRequest = (): string[] => { const s = requestScope.getStore(); return s ? [...(named.get(s) ?? [])] : []; };
+
+// PF-118 part 3 (SA-9-17: each download audited with who, when and which file): the file a read across firms sent, noted
+// by the service once it has made it, so lines.ts names it (`detail.file`) on the platform's cross_tenant.access line. A
+// plain file name only (letters, digits, dot, hyphen, underscore; at most 120): anything else is not noted. Read only on a
+// route declared @ReadsAcrossFirms; a note made in any other request is never read.
+const FILE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
+const files = new WeakMap<object, string>();
+export function noteFileSent(name: string): void {
+  const s = requestScope.getStore();
+  if (s && typeof name === "string" && FILE.test(name)) files.set(s, name);
+}
+export const fileSentInRequest = (): string | null => { const s = requestScope.getStore(); return s ? files.get(s) ?? null : null; };
