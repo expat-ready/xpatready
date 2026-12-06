@@ -26,7 +26,7 @@
 #   trigger: P-85). Gate B on the batch (GATE_B_ONCE, gate-b.mjs): every row a batch PR names runs with its steps, Works
 #   and held rows too (P-488), and job "packs" runs each member's packs by diff minus the rows its PR names. Records, PR
 #   or batch: job "fast" alone; no part.
-# The switch (founder, 3 Dec 2026; design/lab-audit-2026-12-03.md): the merge gate is this workflow's job "ci", the
+# The switch (founder, 3 Dec 2026; history/lab-2026-12-06/lab-audit-2026-12-03.md): the merge gate is this workflow's job "ci", the
 #   check "pr-rules" (slimmed to its three protections) and the check "Claude Approvals" (.claude/approvals.yml),
 #   queued by Mergify. Gone from this file: the tooling route's own lint-and-test step and the self-tests of the removed
 #   gate tools. check-mergify-scopes.sh stays (job fast and the docs route): it also runs the queue-routing test. The records rules (check-docs.sh, decision-impact.sh) stay, on a pull request

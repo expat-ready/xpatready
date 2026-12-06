@@ -1,4 +1,4 @@
-# PR rules, slimmed at the switch (founder, 3 Dec 2026; design/lab-audit-2026-12-03.md): the three real protections of
+# PR rules, slimmed at the switch (founder, 3 Dec 2026; history/lab-2026-12-06/lab-audit-2026-12-03.md): the three real protections of
 # this check stay, and every wording, size, model, explainer, mutation and register rule is gone (tag history/lab-2026-12
 # has them):
 #   * no personal name in the PR title or body (AGENTS rule 5; the push guard's NAMES_RE runs on them too);

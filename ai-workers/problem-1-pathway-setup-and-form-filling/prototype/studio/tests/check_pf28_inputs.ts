@@ -237,6 +237,10 @@ REAL[":partyKind"] = "person";
 // PF-121 part 1 (#4743): a firm switch's name (escalation, at-risk-marks): the switch door looks the name up (else the one
 // not-found), then reads the body, so a body probe here is a field error; the probes never send a valid body, so no switch changes.
 REAL[":switchName"] = "at-risk-marks";
+// FO-3s5: My account › Calendar's connect door names a provider by its word (google; microsoft is hidden until its adapter
+// lands, P-916): the door reads the body first, then looks the provider up, so a body probe here is a field error, and an
+// empty body (nothing required) answers the provider's sign-in address and stores nothing (the row counts judge it).
+REAL[":provider"] = "google";
 const keyOf = (path: string, p: string) => (p === ":kind" && path.startsWith("/api/front-office/money/parties/") ? ":partyKind" : p === ":token" && path.startsWith("/api/public/forms/") ? ":formToken" : p === ":token" && path.startsWith("/api/public/bookings/") ? ":linkToken" : p === ":token" && path.startsWith("/api/public/signup/") ? ":inviteToken" : p === ":token" && path.startsWith("/api/public/sign/") ? ":signToken" : p);
 const isKey = (path: string, p: string) => keyOf(path, p) in REAL || (path.startsWith("/api/public/") && p !== ":id");
 const fill = (path: string, bad?: string) => path.replace(/:[A-Za-z_]+/g, (m) => (m === bad ? "not-a-uuid" : REAL[keyOf(path, m)] || randomUUID()));

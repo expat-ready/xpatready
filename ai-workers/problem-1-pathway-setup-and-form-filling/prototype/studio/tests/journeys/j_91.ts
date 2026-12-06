@@ -5,7 +5,8 @@
 // cancel → invoices, each email) and carries `Completes: R1.91`.
 // Where the key is (founder 4 Dec, no secret in a workflow a PR controls, write-token.py W6): only walks-stripe.yml, on
 // main (a merge, or a dispatch on main), in the GitHub environment stripe-test (deployment branches: main only), sets
-// J91_KEYED=1 and the key. Anywhere else (walks.yml on a PR or a merge, a lane) every step below is HELD, exit 0.
+// J91_KEYED=1 and the key. Anywhere else (walks.yml on a PR or a merge, a lane) W11 (the fail line, no Stripe call) runs
+// and W1–W10 are HELD by name; the exit is W11's.
 //   W1 (the key): a Stripe test-mode secret key is given (PLATFORM_STRIPE_TEST_SECRET_KEY of environment stripe-test,
 //       sk_test_ only, never printed). None, or not a test key: FAIL in words, nothing called, exit 1.
 //   W2 (the copy is set up for Stripe): an unsigned body → 400 "Not signed" (not 503 "Billing is not set up here"); a probe
@@ -19,16 +20,39 @@
 //       Stripe's own customer.subscription.created event, signed with the copy's per-run secret; the copy stores it once
 //       (webhook_receipt) and handles it ("no firm matched": the customer is no firm's yet, part 4 makes the firm's own).
 //   W5 (the route's guards on a real event): the same event again → stored once ("duplicate"); a wrong signature → 400.
+// Part 4 (R1.91-4, P-916; planned in a cloud lane with no key, built on a Mac lane with the test key, Lead 36):
+//   W6 (the firm's own subscription): a firm signed up by the public door (its Stripe customer, metadata firm_id, made by
+//       the sign-up itself) gets a trialing subscription on its plan's W3 price, made through the API (not Checkout's
+//       hosted page); the relay delivers customer.subscription.created and webhook.ts links it to the firm
+//       (stripe_subscription_id set, status TRIAL). US$0, no card.
+//   W7 (plan change, by screens at 1440 px): the Owner signs in, opens Plan and billing › Change plan, picks another plan;
+//       What happens shows US$0 due now before Confirm; the trial switch applies at once; Stripe read back on the new price.
+//   W8 (yearly): the same panel, Monthly → Yearly; US$0 due now; Stripe read back on the yearly price.
+//   W9 (each email once): one platform.billing.email_sent line per change line; W7's line is still sent once after
+//       W8's change ran the send again.
+//   W10 (the portal): with the business address saved, "Manage plan and billing" → POST billing/portal → the tab lands
+//       on a billing.stripe.com session page and on no other outside host; nothing clicked inside it.
+//   W11 (fail line): the sample firm's Case Officer: POST billing/portal → 403, and Plan and billing shows no portal
+//       button (the Owner's page showed one in W10).
 // Fails on the fake (P-606): with no key the walk stops at W1; the receipt is looked up by the event id Stripe gave.
+// The sign-up in W6 also opens a no-card trial Checkout Session (signup.ts startTrial) that nobody completes: US$0, and
+// Stripe expires it by itself after 24 hours; the walk leaves it (review round 1, Nit 3).
 // Clean-up, once, at the end or on SIGTERM/SIGINT (then a non-zero exit): the subscription cancelled and the customer
 // deleted in the test account; the relay stopped. A hard kill (SIGKILL) can still leave one test-mode customer (US$0).
 // Sample data only; US$0 (Stripe test mode charges nothing), no model call, no live mail. The key is never printed.
 // Run from prototype/ with a test key in the environment (walks-stripe.yml sets these three):
 //   export J91_KEYED=1 PLATFORM_STRIPE_SECRET_KEY=sk_test_… PLATFORM_STRIPE_WEBHOOK_SECRET=whsec_$(openssl rand -hex 24)
-//   zsh studio/tools/isolated.sh j91 4691 start --ttl 30 && trap 'zsh studio/tools/isolated.sh j91 4691 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_91.ts j91 4691
+//   zsh studio/tools/isolated.sh j91 4691 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh j91 4691 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_91.ts j91 4691
+import "reflect-metadata";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@prisma/client";
 import { spawn } from "node:child_process";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { chromium, type Browser, type Page } from "playwright";
 import Stripe from "stripe";
+import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 import { client, recorder } from "../runtime/api.ts";
 import { keyProblem, lookupKey } from "../../api/src/platform/billing/stripe-setup.ts";
 import { StripeRelay } from "./stripe-relay.ts";
@@ -40,11 +64,51 @@ const { sql } = client(PORT, DBNAME);
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const run = `j91-${Date.now().toString(36)}`;
 
+const SHOTS = join(STUDIO, "..", "..", "product", "screens", "J-91", "screenshots");
+const shot = (p: Page, name: string) => { mkdirSync(SHOTS, { recursive: true }); return p.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true }); };
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- answers read loosely, as the other journeys
+const j = async (method: string, path: string, body?: unknown, token?: string): Promise<{ status: number; body: any }> => {
+  const r = await fetch(`${BASE}${path}`, { method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const t = await r.text(); let b: unknown = t; try { b = JSON.parse(t); } catch { /* text */ } return { status: r.status, body: b };
+};
+const one = (q: string) => sql(q).split("\n")[0].trim();
+const ctxOf = (b: Browser) => b.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce" });
+/** Signs in by screens (the local sign-in card, PLATFORM_IDENTITY=local) and opens Plan and billing. */
+const billingAs = async (p: Page, firmKey: string, email: string) => {
+  await p.goto(`${BASE}/account`);
+  await p.getByLabel("Firm key").fill(firmKey); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.locator("[data-account], [data-terms-page]").first().waitFor({ timeout: 20_000 });
+  // Settled before any count (review round 1, Nits 1 and 2): the summary (a person who may pay) or the no-view notice.
+  await p.goto(`${BASE}/settings/billing`); await p.locator("[data-billing-summary], [data-billing-no-view]").first().waitFor({ timeout: 30_000 });
+};
+/** W11 (the fail line; needs no Stripe key, so it runs keyed or not): on the sample firm (seeded here), the Owner's Plan
+ *  and billing offers "Manage plan and billing" (the pass, P-606), and the Case Officer (no agent/subscription:cancel)
+ *  gets 403 from POST billing/portal and sees no portal button. */
+async function roleLine(b: Browser, snap: (p: Page, name: string) => Promise<unknown>) {
+  const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://xr_studio@127.0.0.1:54329/${DBNAME}`, options: "-c TimeZone=UTC" }) });
+  await seedSampleFirms(db); await db.$disconnect();
+  const owner = one(`select email from platform_staff where actor_id = 'user-R'`), officer = one(`select email from platform_staff where actor_id = 'user-O'`);
+  const po = await (await ctxOf(b)).newPage(); await billingAs(po, "sample-firm", owner);
+  await po.locator("[data-stripe='portal']").waitFor({ timeout: 20_000 });
+  const ownerButtons = await po.locator("[data-stripe='portal']").count();
+  await snap(po, "w11-billing-owner-1440");
+  ok("R1.91 W11 pass (P-606): the sample firm's Owner sees 'Manage plan and billing' on Plan and billing", ownerButtons === 1, { ownerButtons });
+  const tOfficer = (await j("POST", "/api/platform/session/local", { firmKey: "sample-firm", email: officer, secondStep: true })).body?.token as string | undefined;
+  const refused = await j("POST", "/api/platform/billing/portal", {}, tOfficer);
+  const pc = await (await ctxOf(b)).newPage(); await billingAs(pc, "sample-firm", officer);
+  const officerPage = (await pc.locator("[data-billing-no-view]").count()) ? "no-view" : "summary";
+  const officerButtons = await pc.locator("[data-stripe='portal']").count();
+  await snap(pc, "w11-billing-case-officer-1440");
+  ok("R1.91 W11 fail: a Case Officer: POST billing/portal → 403, and Plan and billing shows no portal button", !!tOfficer && refused.status === 403 && officerButtons === 0, { signedIn: !!tOfficer, status: refused.status, code: refused.body?.code, officerButtons, officerPage });
+}
+
 // Keyed only in walks-stripe.yml (J91_KEYED=1, on main, environment stripe-test; founder 4 Dec, no secret in a workflow a
-// PR controls). Anywhere else (walks.yml on a PR or a merge, a lane): every keyed step is HELD by name, exit 0, nothing called.
+// PR controls). Anywhere else (walks.yml on a PR or a merge, a lane): W11 runs (no Stripe call); W1–W10 are HELD by name.
 if (process.env.J91_KEYED !== "1") {
-  console.log("HELD  R1.91 W1–W5: j_91 calls Stripe test mode only in walks-stripe.yml on main (environment stripe-test); not keyed here (J91_KEYED unset), nothing called");
-  process.exit(0);
+  const b = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 150 : 0 }));
+  try { await roleLine(b, shot); } catch (e) { ok("R1.91 W11: the fail line ran to its end", false, { error: (e as Error).message }); } finally { await b.close(); }
+  console.log("HELD  R1.91 W1–W10: j_91 calls Stripe test mode only in walks-stripe.yml on main (environment stripe-test); not keyed here (J91_KEYED unset), nothing called");
+  process.exit(summary() ? 1 : 0);
 }
 // W1: the key, before anything else; never printed.
 const key = process.env.PLATFORM_STRIPE_SECRET_KEY, hookSecret = process.env.PLATFORM_STRIPE_WEBHOOK_SECRET ?? "";
@@ -55,11 +119,17 @@ if (!ok("R1.91 W1: a Stripe test-mode secret key is given (PLATFORM_STRIPE_SECRE
 }
 const stripe = new Stripe(key!, { maxNetworkRetries: 2, timeout: 20_000 });
 let customer: Stripe.Customer | null = null, sub: Stripe.Subscription | null = null, relay: StripeRelay | null = null;
+/** W6–W11: the signed-up firm's customer and subscription (cleaned up too), its relay and the browser. */
+let firmCustomer: string | null = null, firmSub: Stripe.Subscription | null = null, firmRelay: StripeRelay | null = null, browser: Browser | null = null;
 /** The clean-up, once (the end, or a signal): relay stopped, subscription cancelled, customer deleted; at most 60 s. */
 let cleaning: Promise<void> | null = null, setupChild: ReturnType<typeof spawn> | null = null;
 const cleanUp = () => cleaning ??= Promise.race([(async () => {
   setupChild?.kill("SIGTERM");   // a set-up run still going is stopped (it is idempotent: the next run finds what it made)
   await relay?.stop(5_000).catch(() => undefined);
+  await firmRelay?.stop(5_000).catch(() => undefined);
+  await browser?.close().catch(() => undefined);
+  if (firmSub) await stripe.subscriptions.cancel(firmSub.id).catch((e: Error) => console.log(`  clean-up: the firm's subscription not cancelled: ${e.message}`));
+  if (firmCustomer) await stripe.customers.del(firmCustomer).catch((e: Error) => console.log(`  clean-up: the firm's customer not deleted: ${e.message}`));
   if (sub) await stripe.subscriptions.cancel(sub.id).catch((e: Error) => console.log(`  clean-up: subscription not cancelled: ${e.message}`));
   if (customer) await stripe.customers.del(customer.id).catch((e: Error) => console.log(`  clean-up: customer not deleted: ${e.message}`));
 })(), new Promise<void>((r) => setTimeout(() => { console.log("  clean-up: not finished within 60 s"); r(); }, 60_000).unref())]);
@@ -145,6 +215,96 @@ try {
     const forged = await fetch(`${BASE}/api/hooks/stripe`, { method: "POST", headers: { "content-type": "application/json", "stripe-signature": stripe.webhooks.generateTestHeaderString({ payload, secret: `whsec_${"0".repeat(48)}` }) }, body: payload });
     ok("R1.91 W5: the event signed with another secret → 400", forged.status === 400, { status: forged.status });
   }
+
+  // W6: a firm of our own, signed up by the public door (R1.90 walks its screens), so the sign-up makes its Stripe
+  // customer (metadata firm_id) on the copy's real adapter; then its trialing subscription through the API.
+  const email = `owner.j91.${run}@example.com`;
+  const pub = await j("GET", "/api/public/plans");
+  await wait(3300);   // the sign-up form's stamp (a form sent too fast is refused, as a bot's)
+  const up = await j("POST", "/api/public/signup", { email, password: `Sample-${run}-Horse-91!`, firmName: `Sample Billing Firm ${run}`, countryCode: "CA", planCode: "team", acceptedTerms: (pub.body.terms ?? []).map((t: { id: string }) => t.id), formStamp: pub.body.formStamp });
+  let mail: { subject: string; body: string } | undefined;
+  for (let i = 0; i < 75 && !mail; i++) { await wait(200); mail = ((await j("GET", `/api/demo/platform-inbox?address=${encodeURIComponent(email)}`)).body.messages ?? []).find((m: { subject: string }) => m.subject === "Your ExpatReady verification code"); }
+  const m = mail?.body.match(/sign-up\/verify#token=([A-Za-z0-9_-]{43})&code=(\d{6})/);
+  const made = m ? await j("POST", "/api/public/signup/verify", { token: m[1], code: m[2] }) : { status: 0, body: {} };
+  const firmKey: string = made.body.firmKey ?? "";
+  if (!firmKey) throw new Error(`no firm from the sign-up door (signup ${up.status}, verify ${made.status}): W6–W11 need it`);
+  const F = `(select id from platform_firm where key = '${firmKey}')`, firmId = one(`select id from platform_firm where key = '${firmKey}'`);
+  for (let i = 0; i < 40 && !firmCustomer; i++) { firmCustomer = one(`select coalesce(stripe_customer_id, '') from platform_subscription where firm_id = ${F}`) || null; if (!firmCustomer) await wait(500); }
+  const fc = firmCustomer ? await stripe.customers.retrieve(firmCustomer) : null;
+  ok("R1.91 W6: the sign-up made the firm's Stripe test customer (metadata firm_id) and stored it on the firm's subscription, not linked yet",
+    !!fc && !fc.deleted && fc.metadata?.firm_id === firmId && one(`select coalesce(stripe_subscription_id, '') from platform_subscription where firm_id = ${F}`) === "", { customer: !!fc, firmIdMatches: !!fc && !fc.deleted && fc.metadata?.firm_id === firmId });
+  const team = rows.find((r) => r.code === "team" && /^price_/.test(r.pm));
+  if (!firmCustomer || !team) throw new Error(`W6 cannot go on: ${firmCustomer ? "no monthly team price from W3" : "no customer from the sign-up"}`);
+  firmRelay = new StripeRelay({ stripe, webhookUrl: `${BASE}/api/hooks/stripe`, signingKey: hookSecret, sinceSeconds: Math.floor(Date.now() / 1000) - 5, log: (l) => console.log(`  ${l}`),
+    only: (e) => (e.data.object as { customer?: string }).customer === firmCustomer, types: ["customer.subscription.created", "customer.subscription.updated"] });
+  firmSub = await stripe.subscriptions.create({ customer: firmCustomer, items: [{ price: team.pm }], trial_period_days: 14, trial_settings: { end_behavior: { missing_payment_method: "cancel" } }, metadata: { firm_id: firmId, xr_walk: run } });
+  const created = await firmRelay.waitFor("customer.subscription.created", () => true, 90_000).catch((e: Error) => e);
+  let link = "";
+  for (let i = 0; i < 40; i++) { link = one(`select coalesce(stripe_subscription_id, '') || '|' || status from platform_subscription where firm_id = ${F} and status <> 'ENDED'`); if (link.startsWith(firmSub.id)) break; await wait(500); }
+  ok("R1.91 W6: the relay delivers the firm's customer.subscription.created and the copy links it to the firm (stripe_subscription_id set, status TRIAL; trialing, no card, US$0)",
+    !(created instanceof Error) && firmSub.status === "trialing" && link === `${firmSub.id}|TRIAL`, { delivered: !(created instanceof Error), stripe: firmSub.status, ours: link.replace(/^sub_\w+/, "sub_…") });
+
+  // W7: the Owner changes the plan by screens at 1440 px.
+  const target = priced.find((r) => r.code !== "team" && /^price_/.test(r.pm) && /^price_/.test(r.py));
+  if (!target) throw new Error("W7 needs a second plan with both prices from W3");
+  browser = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 150 : 0 }));
+  const ctx = await ctxOf(browser);
+  const p = await ctx.newPage(); const errors: string[] = [], away: string[] = [];
+  p.on("pageerror", (e) => errors.push(String(e)));
+  p.on("framenavigated", (fr) => { if (fr === p.mainFrame()) { const h = new URL(fr.url()).hostname; if (h && h !== "localhost" && h !== "127.0.0.1") away.push(h); } });
+  await p.goto(`${BASE}/account`);
+  await p.getByLabel("Firm key").fill(firmKey); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.locator("[data-account], [data-terms-page]").first().waitFor({ timeout: 20_000 });
+  const tok = await p.evaluate(() => JSON.parse(sessionStorage.getItem("xr-staff-session") ?? "{}").token as string);
+  const change = async (plan: string, period: "month" | "year", label: string) => {
+    await p.goto(`${BASE}/settings/billing`); await p.locator("[data-billing-summary]").waitFor({ timeout: 30_000 });
+    await p.locator("[data-change-plan]").click();
+    const dlg = p.getByRole("dialog");
+    await dlg.locator(`[data-period='${period}']`).click();
+    await dlg.locator(`[data-plan='${plan}']`).click();
+    await dlg.locator("[data-due-now]").waitFor({ timeout: 30_000 });
+    const what = (await dlg.locator("[data-what-happens]").innerText()).replace(/\s+/g, " "), due = (await dlg.locator("[data-due-now]").innerText()).trim();
+    await shot(p, `${label}-preview-1440`);
+    await dlg.locator("[data-change-confirm]").click();
+    await p.locator("[data-change-note], [data-change-error]").first().waitFor({ timeout: 45_000 });
+    const note = (await p.locator("[data-change-note]").count()) ? (await p.locator("[data-change-note]").innerText()).trim() : `(no note) ${(await p.locator("[data-change-error]").count()) ? await p.locator("[data-change-error]").innerText() : ""}`;
+    await shot(p, `${label}-done-1440`);
+    const s = await stripe.subscriptions.retrieve(firmSub!.id);
+    return { what, due, note, price: s.items.data[0]?.price.id, status: s.status, trialEnd: s.trial_end };
+  };
+  const trialEnd = firmSub.trial_end;
+  const w7 = await change(target.code, "month", "w7-change-plan");
+  ok(`R1.91 W7: Change plan (team → ${target.code}, monthly): What happens shows US$0 due now before Confirm; the trial switch applies at once`, /^\$?0[.,]00\b|\$0\.00/.test(w7.due) && /You're on/.test(w7.note), { due: w7.due, note: w7.note, what: w7.what.slice(0, 200) });
+  ok("R1.91 W7: Stripe's subscription read back on the new plan's monthly price, still trialing, the trial end unchanged", w7.price === target.pm && w7.status === "trialing" && w7.trialEnd === trialEnd, { price: w7.price === target.pm, status: w7.status, trialEndSame: w7.trialEnd === trialEnd });
+  ok("R1.91 W7: our side follows: the firm's subscription is on the new plan", one(`select p.code from platform_subscription s join platform_plan p on p.id = s.plan_id where s.firm_id = ${F} and s.status <> 'ENDED'`) === target.code);
+
+  // W8: monthly → yearly on the same plan.
+  const w8 = await change(target.code, "year", "w8-yearly");
+  ok(`R1.91 W8: Monthly → Yearly on ${target.code}: US$0 due now in the trial; Stripe read back on the yearly price, still trialing`, /\$0\.00|^0[.,]00/.test(w8.due) && /yearly/.test(w8.note) && w8.price === target.py && w8.status === "trialing", { due: w8.due, note: w8.note, price: w8.price === target.py, status: w8.status });
+
+  // W9: one email_sent line per change line, none twice (W8's change ran the send again over W7's line).
+  const SOURCES = "'platform.plan.changed', 'plan.change.applied', 'plan.change.booked', 'platform.plan.period_booked'";
+  let sends = "";
+  for (let i = 0; i < 30; i++) {
+    sends = one(`select coalesce(string_agg((select count(*) from audit_event m where m.firm_id = a.firm_id and m.action = 'platform.billing.email_sent' and m.entity_key = 'billing-email:' || a.id::text)::text, ',' order by a.at), '') from audit_event a where a.firm_id = ${F} and a.action in (${SOURCES}) and (a.action <> 'plan.change.applied' or a.actor like 'staff:%')`);
+    if (sends === "1,1") break; await wait(500);
+  }
+  ok("R1.91 W9: each of the two changes has exactly one platform.billing.email_sent line (W7's still one after W8's send ran again)", sends === "1,1", { perChangeLine: sends });
+
+  // W10: the portal, Owner only, with the business address saved (the page asks for it first otherwise).
+  const addr = await j("PUT", "/api/platform/billing/address", { street_number: "100", street_name: "Sample Street", city: "Toronto", province_state: "ON", postal_code: "M5V 2T6" }, tok);
+  await p.goto(`${BASE}/settings/billing`); await p.locator("[data-billing-summary]").waitFor({ timeout: 30_000 });
+  const ownerButtons = await p.locator("[data-stripe='portal']").count();
+  await shot(p, "w10-billing-owner-1440");
+  await Promise.all([p.waitForURL(/^https:\/\/billing\.stripe\.com\//, { timeout: 45_000 }), p.locator("[data-stripe='portal']").click()]);
+  const landed = new URL(p.url());
+  await p.waitForLoadState("domcontentloaded");
+  await shot(p, "w10-stripe-portal-1440");
+  ok("R1.91 W10: Manage plan and billing → a Stripe customer portal session on billing.stripe.com (test mode); no other outside host on the way; nothing clicked inside",
+    addr.status === 200 && ownerButtons === 1 && landed.hostname === "billing.stripe.com" && /^\/p\/session\//.test(landed.pathname) && away.every((h) => h === "billing.stripe.com"), { address: addr.status, ownerButtons, host: landed.hostname, path: landed.pathname.slice(0, 12), away: [...new Set(away)] });
+
+  await roleLine(browser, shot);
+  ok("R1.91 W7–W11: no page error in the walk", errors.length === 0, errors.slice(0, 3));
 } catch (e) {
   ok("R1.91: the walk ran to its end", false, { error: (e as Error).message });
 } finally {

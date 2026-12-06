@@ -5,7 +5,7 @@ import { Db } from "../core.ts";
 import { PlatformClock } from "../platform/identity/port.ts";
 import { PlatformJobs } from "../platform/jobs/platform-jobs.ts";
 import { NightlyNumbers } from "../platform/analytics/nightly.ts";
-import { FeatureUsage } from "../platform/analytics/usage.ts";
+import { bindFeatureUsage, FeatureUsage } from "../platform/analytics/usage.ts";
 
 /** The nightly job's registration (before the runner starts). */
 export const ANALYTICS_NIGHTLY = Symbol("Analytics.nightly");
@@ -13,7 +13,8 @@ export const ANALYTICS_NIGHTLY = Symbol("Analytics.nightly");
 export default {
   providers: [
     { provide: NightlyNumbers, useFactory: (db: Db, clock: PlatformClock) => new NightlyNumbers({ db, now: () => new Date(clock.now()) }), inject: [Db, PlatformClock] },
-    { provide: FeatureUsage, useFactory: (db: Db, clock: PlatformClock) => new FeatureUsage({ db, now: () => new Date(clock.now()) }), inject: [Db, PlatformClock] },
+    // QA-877: the plan-gated entry points record through it (featureUsed).
+    { provide: FeatureUsage, useFactory: (db: Db, clock: PlatformClock) => { const u = new FeatureUsage({ db, now: () => new Date(clock.now()) }); bindFeatureUsage(u); return u; }, inject: [Db, PlatformClock] },
     { provide: ANALYTICS_NIGHTLY, useFactory: async (n: NightlyNumbers, jobs: PlatformJobs) => { await n.register(jobs); return true; }, inject: [NightlyNumbers, PlatformJobs] },
   ],
 } satisfies Feature;
