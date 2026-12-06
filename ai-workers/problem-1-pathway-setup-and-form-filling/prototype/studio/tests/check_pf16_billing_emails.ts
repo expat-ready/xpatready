@@ -233,6 +233,21 @@ try {
     ok("R1.91-5 pass (j_91 W9): a trial switch in the Owner's signed-in request → its email to each, and its one email_sent line at once (no sweep), naming the Owner's request", r.kind === "trial" && since(n).length === 3 && sentLines() === l + 1 && line === `${ownerWord}|plan.change.applied`, { r, sent: since(n).length, lines: sentLines() - l, line });
     await emails.sweep(); await asOwnersRequest(() => emails.sendFor(FIRM));
     ok("R1.91-5 fail (once): the sweep and a second send in a request after it send nothing more and write no second line", since(n).length === 3 && sentLines() === l + 1, { sent: since(n).length, lines: sentLines() - l });
+    // Fail (review Nit 1, break m1): a line the Owner did not write (here another staff member's change, as a webhook's
+    // cancel would be) is not sent or closed by the Owner's request: it waits for the sweep, which names the system.
+    {
+      await setSub("TRIAL", 10, { trialEnd: new Date(clock.now() + 10 * DAY).toISOString() });
+      const quietOther = new PlanChanges({ db, billing, plans: stripe, bookings, audit: auditEvent, clock: fake });
+      const other = { firmId: FIRM, staffId: ADMIN_ID } as never;
+      await walls.withFirm(FIRM, async () => { const pv = await quietOther.preview(other, { plan: "firm", period: "month" }).catch(() => null); if (pv) await quietOther.change(other, { plan: "firm", period: "month", prorationDate: pv.prorationDate, kind: pv.kind as never, amountDueNowCents: pv.amountDueNowCents }).catch(() => null); });
+      const src = sql(`select id from audit_event where firm_id = '${FIRM}' and actor = 'staff:${ADMIN_ID}' and action in ('plan.change.applied', 'platform.plan.changed') order by at desc, seq desc nulls first limit 1`);
+      const n2 = firmMail().length;
+      await asOwnersRequest(() => emails.sendFor(FIRM));
+      const afterOwner = sql(`select count(*) from audit_event where firm_id = '${FIRM}' and entity_key = 'billing-email:${src}'`);
+      await emails.sweep();
+      const afterSweep = sql(`select actor from audit_event where firm_id = '${FIRM}' and entity_key = 'billing-email:${src}'`);
+      ok("R1.91-5 fail (another person's line): the Owner's request leaves a line it did not write (no email, no line); the sweep sends it, in the system's word", !!src && afterOwner === "0" && since(n2).length === 3 && afterSweep === "system:platform.billing.emails", { src: !!src, afterOwner, sent: since(n2).length, afterSweep });
+    }
     // The sweep (a job, no request) still writes the system's word: a line from the quiet change below.
     await setSub("TRIAL", 10, { trialEnd: new Date(clock.now() + 10 * DAY).toISOString() });
     const quiet = new PlanChanges({ db, billing, plans: stripe, bookings, audit: auditEvent, clock: fake });

@@ -40,9 +40,11 @@ const ACTOR = "system:platform.billing.emails";
 /** R1.91-5 (j_91 W9 on main, run 47614267808: no email_sent line after either plan change): AuditPort refuses, in a
  *  signed-in request, any line whose actor is not that request's own (audit-event.ts, AUD-1b), so the send PlanChanges
  *  runs at once inside the Owner's request had its line refused (the email itself already sent) and only the sweep, up to
- *  5 minutes later, recorded it. In a request the line names the person whose change sent it; a job (the sweep) or no
- *  context keeps the system's word. */
-const actorNow = () => auditContext()?.actor ?? ACTOR;
+ *  5 minutes later, recorded it. In a request the line names that request's person, and sendFor there handles only the
+ *  source lines that person wrote (review Nit 1, break m1): a line someone or something else wrote (a webhook's cancel,
+ *  another person's change) waits for the sweep, which records it in the system's word. */
+const requestActor = () => auditContext()?.actor;
+const actorNow = () => requestActor() ?? ACTOR;
 /** The audit lines that send an email (the action, and for plan.change.applied only a person's own move: a trial switch). */
 export const SOURCE_ACTIONS = ["platform.plan.changed", "plan.change.applied", "plan.change.booked", "platform.plan.period_booked", CANCEL_SET_ACTION] as const;
 export const sentKey = (lineId: string) => `billing-email:${lineId.toLowerCase()}`;
@@ -76,7 +78,8 @@ export class BillingEmails {
   async sendFor(firmId: string): Promise<{ emailed: number; waiting: number }> {
     const id = firmScope(firmId).firmId;
     if (!this.d.mail) return { emailed: 0, waiting: 0 };   // no mail wired: nothing is recorded as sent
-    const lines = await this.pending(this.d.db, id);
+    const who = requestActor();
+    const lines = (await this.pending(this.d.db, id)).filter((l) => !who || l.actor === who);   // R1.91-5: in a request, its own person's lines only
     let emailed = 0, waiting = 0;
     for (const l of lines) {
       try { if (await this.sendLine(id, l)) emailed++; } catch (e) { waiting++; logPort.error("billing_email_failed", e, { firmId: id }); }
