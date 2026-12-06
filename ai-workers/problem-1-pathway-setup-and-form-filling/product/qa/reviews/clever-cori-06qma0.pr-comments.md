@@ -10,3 +10,6 @@
   No app code, so no app suite applies.
 * Reviewer: Approve (diff-only, records only) on the head after this commit.
 * Lead allows: `review: approved` once ci is green on that head; mark ready for review.
+* 6 Dec, second merge of main (allowed for QA-887, Lead 38, P-933; #5389 merged), merge f5bb5a8d35, clean, with no conflict. Merge-only, diff-only re-review: the merge brings in only main's files (#5389's staff.ts, check_pf117_deactivate_handover.ts, QA-887's records). This PR's diff against main is unchanged: 12 files, all under product/qa/, no app code.
+* Reviewer: Approve (fresh, merge-only diff-only, records only) on the head after this commit.
+* Lead allows: mark ready for review, then `review: approved` once ci is green on that head.
