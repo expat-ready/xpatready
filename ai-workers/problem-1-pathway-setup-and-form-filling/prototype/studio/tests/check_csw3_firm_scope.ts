@@ -605,8 +605,29 @@ async function clientsAndAccess(c: Ctx) {
     ok("CS-W3 part 4 fail (clients, link jobs): when firm B's platform.bypass line cannot be written, firm B's link job is not queued, firm A's still is, B's skip is logged and the run fails",
       more.some((q) => q.firmId === fA) && !more.some((q) => q.firmId === fB) && logged.includes("case_clients_link_firm_skipped") && logged.includes("won_prospect_poll_failed"), { more, logged });
 
-    // Review r1 I1: the catch-up's command (tsx api/src/case-clients/prospect-won.ts) runs as the poll does: on its declared
-    // use, each firm's platform.bypass line written, each prospect made a client in its own firm.
+    // Review r2 R2-1: the command's own way of running each prospect (commandEach), in this process with the walled pool and
+    // this process's audit port, so the copy's API poll cannot answer for it: two prospects in firm A and one in firm B give
+    // exactly one catch-up line per firm, and each prospect is made a client in its own firm.
+    const { asBypass } = await import("../api/src/platform/firm-scope.ts");
+    const { catchUpProspectsWon, commandEach, CATCH_UP_USE } = await import("../api/src/case-clients/prospect-won.ts");
+    const { auditEvent } = await import("../api/src/platform/audit/audit-event.ts");
+    const [pA2, pA3, pB2] = [won(fA, "Uma"), won(fA, "Vic"), won(fB, "Xia")], cmdLines: string[] = [], cmdBase = onBypassAudit(null);
+    onBypassAudit({ record: async (tx: unknown, e: { firmId?: string; detail?: { use?: string } }) => { if (e.detail?.use === CATCH_UP_USE) cmdLines.push(String(e.firmId)); return (cmdBase as { record: (t: unknown, x: unknown) => Promise<unknown> }).record(tx, e); } } as never);
+    foIn.length = 0;
+    let cmd: { results: { prospectId: string }[]; failed: unknown[] } = { results: [], failed: [] };
+    try { cmd = await asBypass(CATCH_UP_USE, () => catchUpProspectsWon(db as never, { workspaceId: W, foPerson: foStub as never, audit: auditEvent as never }, commandEach(db as never))); } finally { onBypassAudit(cmdBase); }
+    const cmdMine = (p: string) => cmd.results.some((x) => x.prospectId === p);
+    ok("CS-W3 part 4 pass (clients, the command's each): run as the command runs it, the catch-up writes exactly one catch-up line per firm (firm A's two prospects, one line) and makes each prospect a client in its own firm, the person asked for in that firm (case-clients/prospect-won commandEach, review r2 R2-1)",
+      cmdLines.filter((f) => f === fA).length === 1 && cmdLines.filter((f) => f === fB).length === 1 && [pA2, pA3, pB2].every(cmdMine)
+      && madeOf(pA2) === `${fA}|true` && madeOf(pA3) === `${fA}|true` && madeOf(pB2) === `${fB}|true` && foIn.length === 3 && foIn.every((x) => x.ranAs === x.firmId), { cmdLines, cmd, foIn });
+    const outside: string[] = [], outBase = onBypassAudit(null);
+    onBypassAudit({ record: async (tx: unknown, e: { firmId?: string }) => { outside.push(String(e.firmId)); return (outBase as { record: (t: unknown, x: unknown) => Promise<unknown> }).record(tx, e); } } as never);
+    let noLine: string | undefined;
+    try { noLine = await commandEach(db as never)(fA, async () => currentFirm()); } finally { onBypassAudit(outBase); }
+    ok("CS-W3 part 4 fail (clients, the command's each): outside the bypass use it writes no line and still runs the work only as the named firm", noLine === fA && outside.length === 0, { noLine, outside });
+
+    // Review r1 I1: the catch-up's command (tsx api/src/case-clients/prospect-won.ts) as a separate process: its own
+    // platform_bypass crossing in its log, and firm A's prospect tried in firm A.
     const pC = won(fA, "Zane"), cA1 = lines(CU, fA), wsKey = sql(`select key from workspace where id = '${W}'`);
     let cli = "";
     try { cli = execFileSync(join(STUDIO, "node_modules", ".bin", "tsx"), ["--tsconfig", join(STUDIO, "api", "tsconfig.json"), join(STUDIO, "api", "src", "case-clients", "prospect-won.ts")], { encoding: "utf8", env: { ...process.env, DATABASE_URL: urlOf(DBNAME), STUDIO_WORKSPACE_KEY: wsKey }, stdio: ["ignore", "pipe", "pipe"] }); } catch (e) { cli = String((e as { stdout?: string }).stdout ?? e); }
@@ -799,7 +820,7 @@ const PROVEN: Record<string, string> = {
   "case-queue": "part 4 queue (Unassigned cases, Take it)", "case-notes/service": "part 4 notes", "case-notes/timeline": "part 4 timelines", "case-notes/person-timeline": "part 4 timelines",
   "features/case-milestones": "part 4 deadlines (steps recorded, listed, cancelled)", "features/case-at-risk": "part 4 deadlines (the At-risk list; its sweep registration moved to features/case-at-risk-jobs.ts)",
   "case-access": "part 4 access (the one caseScope rule: request routes, and jobs inside their own firm)", "case-reports": "part 4 access (the reporting door's request; its registration is features/case-reports.ts)", "case-tasks-host": "part 4 access (a request's task reads; its registration is features/case-tasks.ts)",
-"case-clients/client-link": "part 4 clients (the per-firm link job, run by PlatformJobs in the job's firm)",
+  "case-clients/client-link": "part 4 clients (the per-firm link job, run by PlatformJobs in the job's firm)",
   "case-close": "W1 (withdraw)", "finished-story": "no query of its own: it calls the app over HTTP as a simulated person (the door sets the firm); the census matches an API answer's filings",
 };
 const SETS_FIRM: Record<string, string> = { "case-deadlines/reminders": "part 4 (the reminders sweep: each case armed in its own firm, each event in its case's firm)", "case-deadlines/at-risk": "part 4 (the at-risk sweep: each firm marked in its own scope)", "case-clients/live": "part 4 clients (the poll: the waiting clients listed on case_clients.link_waiting, each prospect made a client as its own firm)", "case-clients/prospect-won": "part 4 clients (its command, tsx api/src/case-clients/prospect-won.ts: the list on cases.prospect-won.catch-up, each prospect made a client as its own firm, withFirm; review r1 I1)", demo: "DW7 (the reset per Sample firm)", "fill-case": "DW6 (the form-copy queue in its case's firm)", "sample-case": "DW7, W1 (the Sample case as the Sample firm)" };

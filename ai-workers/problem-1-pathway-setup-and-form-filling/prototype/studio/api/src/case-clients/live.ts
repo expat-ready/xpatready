@@ -17,11 +17,11 @@ import { asBypass, touchEachFirm, touchFirms, withFirm } from "../platform/firm-
 import { LINK_WAITING_USE } from "./client-link.bypass.ts";
 import { PlatformJobs } from "../platform/jobs/platform-jobs.ts";
 import { linkFirmClients, LINK_JOB, linkJobKey } from "./client-link.ts";
-import { catchUpProspectsWon, type WonCatchUp } from "./prospect-won.ts";
+import { CATCH_UP_USE, catchUpProspectsWon, type WonCatchUp } from "./prospect-won.ts";
 import { logPort } from "../platform/observability/log.ts";
 import { dbRuleOf } from "../platform/observability/redact.ts";
 
-export const CATCH_UP_USE = "cases.prospect-won.catch-up";
+export { CATCH_UP_USE };   // review r2 R2-2: one name, prospect-won.ts's (its command uses it too)
 /** Sample: how often the outbox is read (ms). */
 export const pollMs = () => Math.min(3_600_000, Math.max(200, Number(process.env.PROSPECT_WON_POLL_MS) || 10_000));   // breaker F7
 /** Sample: how often, at most, the clients waiting for their link are listed across firms (ms; CS-W3 part 4). Each listing

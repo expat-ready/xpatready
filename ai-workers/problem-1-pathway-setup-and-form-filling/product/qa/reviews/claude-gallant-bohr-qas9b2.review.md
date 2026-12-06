@@ -41,3 +41,56 @@ R1.3 "Walls between firms", row CS-W3 part 4: the "clients" and "access" groups.
 During this review I mistakenly ran `git checkout d8c08afeb3` in the shared working copy. That detached HEAD, and the builder's records commit `b2279f5c9b` (PR body draft) was then made on the detached HEAD. I restored the working copy with `git switch claude/gallant-bohr-qas9b2 && git merge --ff-only b2279f5c9b`. The branch now ends at b2279f5c9b, 1 ahead of origin, with a clean tree. No other ref or file was changed, and the code reviewed here is unchanged by that commit.
 
 Verdict: Changes d8c08afeb3
+
+## Round 2 (diff since d8c08afeb3, head 85dec7e69e)
+
+Read only `git diff d8c08afeb3..85dec7e69e`: `live.ts`, `prospect-won.ts`, `check_csw3_firm_scope.ts`, plus the records files. Callers were read only to judge the new lines: `firm-scope.ts` asBypass, withFirm, touchFirms and WalledPool, and `live.ts` touchedEach and the poll. I did not run the check this round. This round's verdict is on the code and the test as written; the builder's own run was 116/116 twice, and 113/116 with the mutation.
+
+**1 Important, 2 Nit, 0 Pre-existing**
+
+### Round 1 findings
+* **I1 (census misses a start-up path): the code is fixed; the proof is not (see R2-1).**
+  * `prospect-won.ts:236-244` now does what the poll does, except for the poll's backoff, which a one-shot command does not need:
+    * `asBypass("cases.prospect-won.catch-up", …)`. The use is on BYPASS_USES (`firm-scope.ts:149`) with `outside: true`, so it is allowed when there is no scope.
+    * Each firm's platform.bypass line is written once by `touchFirms` before that firm's first prospect.
+    * Each prospect runs in `withFirm`, and withFirm drops the bypass.
+    * The audit port is the same one the poll uses (`auditEvent`).
+  * The file moved from PROVEN to SETS_FIRM. The counts are 43 and 7.
+  * NO_ENTRY now matches `process\.argv\[1\]|import\.meta\.url ===`. The new census fail line (`:823`) tests both main-block shapes. It also asserts that runtime.ts itself does not match, so the line cannot pass on a regex that matches everything.
+* **N1 (one claimed outcome had no assertion): fixed.** `:601-606` wraps `logPort.warn`/`error`, restores them in a `finally`, and asserts `case_clients_link_firm_skipped` and `won_prospect_poll_failed`. live.ts calls `logPort.warn`/`error` as property lookups, so the wrap does catch them.
+
+### Findings
+R2-1. **Important. The command's pass line does not prove the command's own per-firm line or its withFirm (bug class: a claim the tests do not prove; the assertion can pass on another writer's output).** At `tests/check_csw3_firm_scope.ts:616-618`:
+* `lines(CU, fA) >= cA1 + 1` can be met by the copy's own API poll. It runs every 10 s against the same database, and it tries the new prospect `pC` too. `:617` says as much, and the builder's note says the race was seen once.
+* The `failed` entry's `firmId: fA` comes from the outbox event, not from `currentFirm()`. `FoPersonNotFound` happens whether or not the command uses `withFirm`, because no fo_prospect row exists at all.
+* Two mutations would therefore still pass whenever the API poll tries `pC` during the few seconds tsx takes to start:
+  * remove `touchFirms` from `each` at `prospect-won.ts:239-243`, or
+  * make `each` just `fn()` while keeping the asBypass.
+* Only the asBypass is proven for sure, by the `platform_bypass` log line.
+* This matters more because the command uses the owner connection, not the WalledPool. There, `withFirm` sets only the in-process firm. The audit firm gate and the port read it, but the database does not. So currentFirm is the only place the firm can be seen.
+
+**Fix (root cause):** move the command's `each` into an exported function in `prospect-won.ts`, for example `commandEach(db)`, and use it in the main block. Then add an in-process pass line, as the link_waiting lines do:
+* run `asBypass(CATCH_UP_USE, () => catchUpProspectsWon(db, {…foStub}, commandEach(db)))` with the `onBypassAudit` recorder;
+* assert that this process recorded exactly one catch-up line per firm;
+* assert that `foStub` saw `ranAs === firmId`.
+
+Keep the subprocess line for the asBypass log line and the exit code. A mutation that drops `touchFirms` or `withFirm` from `commandEach` should then fail every time.
+
+R2-2. **Nit. The use name is copied as a literal (bug class: two copies of one constant).** At `prospect-won.ts:244`, `"cases.prospect-won.catch-up"` duplicates `CATCH_UP_USE` (`live.ts:24`). A rename of one would fail at run time (BypassRefused), not at compile time. **Fix:** declare `CATCH_UP_USE` in `prospect-won.ts`, which loads no core, and re-export it from live.ts.
+
+R2-3. **Nit. Indentation (bug class: formatting).** `tests/check_csw3_firm_scope.ts:802` lost its two leading spaces when the prospect-won entry was removed.
+
+### Judgements asked for
+* **Breaker m3 (floor of 60 000 ms):** fine. It keeps the line volume down even when the environment variable is set badly.
+* **Breaker m2 (time stamped before the listing), kept: the reasoning holds.**
+  * In the failure that matters (firm B's line cannot be written), `touchEachFirm` has already written the lines for the other firms. Retrying on every poll would write those lines again every 10 s, which is the volume the throttle exists to stop.
+  * If `findMany` itself fails, no line is written, so retrying each poll would be cheap. The comment overstates that case slightly ("a listing … that fails"), but the conclusion is the same. As round 1 found, a link delay of up to 10 minutes has no user-facing cost, and the default interval bounds it. No change needed.
+* **The onBypassAudit recorder for the link_waiting lines (`:577-580`, `:588`, `:594`):** correct. `mineOf` counts this process's lines exactly. The trail checks are loosened to `>=` only where the API poll can also write.
+* **Breaker m1 (144 lines a day per stuck firm):** left for the tech lead, as stated. Not raised here.
+
+### Question (not a finding; outside the diff)
+* The command still connects as the owner (`prospect-won.ts:228`), as the other commands do. Under CS-W4, with FORCE ROW LEVEL SECURITY on case_client and an RDS owner without BYPASSRLS, its case_client reads and writes would need `firmInTransaction`, as firm-created's `asEachFirm` does. Worth adding to the CS-W4 brief.
+
+Reviewer: Block 85dec7e69ed24292dd3d69d42081863d44f6c48d (R2-1 is open after round 2, REVIEW.md §6 step 3; the tech lead decides. The fix is small, a test-only change plus one exported helper.)
+
+Verdict: Block 85dec7e69e
