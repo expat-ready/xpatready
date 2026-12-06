@@ -205,6 +205,11 @@ export async function openCaseFromOffer<A>(door: OpenDoor<A>, ctx: { staffId: st
   const b = (body && typeof body === "object" && !Array.isArray(body) ? body : {}) as Record<string, unknown>;
   const { clientId: _c, idempotencyKey: _k, ...given } = b;
   const name = principalNameOf(client.displayName);   // the opening's own limits (2 to 120): a name outside them is asked for
+  // FO-8-f1: the principal of an opening from the offer is the offer's own (the won prospect's person). A body principal
+  // naming someone else is refused before anything is read or written; one is asked for only when the offer has none.
+  const askedFor = (given.principal as { displayName?: unknown } | undefined)?.displayName;
+  if (name && given.principal !== undefined && askedFor !== name)
+    door.problem(422, "Not the offer's principal", `A case opened from this offer is for ${name}, the person the prospect was won for. Leave the principal out, or open a case for the client instead. Nothing was opened.`, { code: "PRINCIPAL_NOT_OFFERED" });
   const request = { ...given, clientId: client.id, combinationId: given.combinationId ?? offer.combinationId ?? undefined,
     principal: given.principal ?? (name ? { displayName: name } : undefined), representative: given.representative ?? offer.representativeActorId ?? undefined };
   return door.createCase(actor, request, async (tx, opened) => {

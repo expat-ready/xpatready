@@ -226,6 +226,14 @@ try {
   ok("FO-8 DW3 fail (CS-V1): the body is read through its strict schema: a client id, an unknown field or a wrong type is 400 naming the field; nothing opened",
     extra.every((r) => r.status === 400) && /clientId/.test(JSON.stringify(extra[0].body)) && /surprise/.test(JSON.stringify(extra[1].body)) && /clientActor/.test(JSON.stringify(extra[2].body)) && casesOf(anaClient) === 0, extra.map((r) => [r.status, r.body?.detail ?? r.body]));
   const numbers = () => sql(`select coalesce(string_agg(next_value::text, ',' order by year), '') from firm_case_counter where firm_key = 'sample-firm'`);
+  // FO-8-f1 (Lead 33, 6 Dec): the principal of an opening from the offer is the offer's own; the body cannot name another.
+  const num0 = numbers(), others = await Promise.all([{ displayName: "Someone Else" }, { displayName: "ana sample" }, { displayName: "Ana Sample Jr" }].map((principal) => openCase(anaClient, TR, { clientActor: "user-P", representative: "user-R", caseOfficers: ["user-O"], principal })));
+  ok("FO-8-f1 fail: a body principal that differs from the offer's (another name, another letter case, a longer name) → 422 PRINCIPAL_NOT_OFFERED naming the offer's person; nothing opened, no case.opened, no case number spent",
+    others.every((r) => r.status === 422 && r.body?.code === "PRINCIPAL_NOT_OFFERED" && /Ana Sample/.test(String(r.body?.detail))) && casesOf(anaClient) === 0 && opened(ana.id) === 0 && numbers() === num0, others.map((r) => [r.status, r.body?.code, r.body?.detail]));
+  const pia = await wonPerson("Pia", R, { interestedIn: service }), piaClient = (await onProspectWon(db, event(pia.id), deps))!.clientId;
+  const piaCase = await openCase(piaClient, TR, { clientActor: "user-P", representative: "user-R", caseOfficers: ["user-O"], principal: { displayName: "  Pia Sample " } });
+  ok("FO-8-f1 pass: a body principal that is the offer's own (spaces round it trimmed, as the opening reads it) opens the case with that principal",
+    piaCase.status === 201 && casesOf(piaClient) === 1 && sql(`select label from answer_subject s join case_participant p on p.subject_id = s.id where p.case_id = '${piaCase.body?.id}' and p.role = 'principal'`) === "Pia Sample", [piaCase.status, piaCase.body?.detail ?? piaCase.body]);
   const one = await openCase(anaClient);
   const co1 = sql(`select payload::text from module_event where type = '${EVENT.CASE_OPENED}' and subject_id = '${one.body?.id}'`);
   ok("FO-8 DW3 pass: the call opens one case for the client, pre-filled (the combination the lead was interested in, the principal the client's name), with no payment asked; case.opened and its audit line written once",
