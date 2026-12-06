@@ -79,7 +79,9 @@ export const NewCase = z.object({
     .refine((x) => !LIKE_CASE_NUMBER.test(x), "Your own reference cannot look like a case number (C-2026-00042): the case number is given when the case opens.").nullish(),
   /** The simulated client login that answers the questionnaire. */
   clientActor: text("Name the client who answers the questionnaire.", 1, 40),
-  principal: z.object({ displayName: text("Give the principal applicant a display name.", 2, 120) }, { message: "Name the principal applicant." }),
+  /** CT-1s (Lead 34, #5309 q5): strict, so an unknown key under principal is refused with 400 naming it, never dropped.
+   *  An `error` function, not `message`: an object's `message` would replace the key's name with "Name the principal applicant." */
+  principal: z.strictObject({ displayName: text("Give the principal applicant a display name.", 2, 120) }, { error: (i) => (i.code === "unrecognized_keys" ? `Not a field of the principal applicant: ${i.keys.join(", ")}.` : "Name the principal applicant.") }),
   /** C6.11 (BR-20): the representative of record, a licensed user of the opener's firm. Left out: the firm's only
    *  representative (a firm with more than one must choose). */
   representative: z.string({ message: "Choose the representative of record." }).trim().regex(/^user-[A-Za-z0-9]{1,8}$/, "Choose the representative of record.").optional(),

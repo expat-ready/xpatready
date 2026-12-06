@@ -34,11 +34,14 @@ async function main() {
   ok("RT-1 fail: a combination with no release cannot have a case (409)", r.status === 409 && /no released version/.test(r.body?.detail), r.body?.detail);
   r = await call("POST", "/runtime/cases", { combinationId: vv, reference: `R1A-${run}`, clientActor: AUTHOR, principal: { displayName: "Sample Applicant A" } }, OFFICER);
   ok("RT-1 fail: the client login must be a client (400)", r.status === 400, r.body?.detail);
+  // CT-1s (Lead 34, #5309 q5): NewCase.principal is strict; an unknown key under it is refused by name, never dropped.
+  r = await call("POST", "/runtime/cases", { combinationId: vv, reference: `R1A-CT1S-${run}`, clientActor: CLIENT, principal: { displayName: "Sample Applicant A", nickname: "Sample" } }, OFFICER);
+  ok("CT-1s fail: an unknown key under principal is refused (400) naming the key on the principal field, and no case is stored", r.status === 400 && (r.body?.errors ?? []).some((e: { field: string; message: string }) => e.field === "principal" && /nickname/.test(e.message)) && sql(`select count(*) from runtime_case where reference='R1A-CT1S-${run}'`) === "0", r.body);
   const key = `r1a-case-${run}`;
   r = await call("POST", "/runtime/cases", { combinationId: vv, reference: `R1A-${run}`, clientActor: CLIENT, principal: { displayName: "Sample Applicant A" }, idempotencyKey: key }, OFFICER);
   const caseId: string = r.body?.id;
   const latest = sql(`select version || '|' || sha256 from config_release where combination_id='${vv}' order by version desc limit 1`).split("|");
-  ok("RT-1 pass: the officer opens a case on the released visitor visa, pinned to its latest release", r.status === 201 && r.body.created === true && r.body.pin.release_version === Number(latest[0]) && r.body.pin.sha256 === latest[1], r.body?.pin);
+  ok("RT-1 pass (CT-1s pass: a principal with only its known key still opens): the officer opens a case on the released visitor visa, pinned to its latest release", r.status === 201 && r.body.created === true && r.body.pin.release_version === Number(latest[0]) && r.body.pin.sha256 === latest[1], r.body?.pin);
   const again = await call("POST", "/runtime/cases", { combinationId: vv, reference: `R1A-${run}`, clientActor: CLIENT, principal: { displayName: "Sample Applicant A" }, idempotencyKey: key }, OFFICER);
   ok("RT-1 pass: the same idempotency key twice gives the same case, not a second one", again.body?.id === caseId && again.body.created === false && sql(`select count(*) from runtime_case where idempotency_key='${key}'`) === "1");
   const people = () => call("GET", `/runtime/cases/${caseId}`, undefined, OFFICER).then((x) => x.body.people as { subject_id: string; role: string }[]);

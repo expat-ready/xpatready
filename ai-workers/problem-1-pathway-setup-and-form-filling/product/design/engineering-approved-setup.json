@@ -86,7 +86,7 @@
    "version": "1.12.0",
    "date": "2026-12-03",
    "change": "The switch: every queue's conditions are base main, no draft, a head in this repository, and the checks ci, pr-rules, pr-suites and Claude Approvals green; no label (review: approved, records) and no queue-fresh, product-brake, guards or completes-ready condition; records are told by their files. The heartbeat section is removed with its workflow (pipeline-heartbeat.yml).",
-   "approval": "founder 3 Dec 2026: the switch to the built-in gate (design/lab-audit-2026-12-03.md, lab-cleanup-checklist-2026-12-03.md rows A3, A7, C3-C5; PR #4684)"
+   "approval": "founder 3 Dec 2026: the switch to the built-in gate (history/lab-2026-12-06/lab-audit-2026-12-03.md, lab-cleanup-checklist-2026-12-03.md rows A3, A7, C3-C5; PR #4684)"
   }
  ],
  "settings": {

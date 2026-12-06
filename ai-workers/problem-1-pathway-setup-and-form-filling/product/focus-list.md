@@ -70,7 +70,7 @@ Seeded 19 Nov from the two nearest-to-done lists: Lead B's lane order of 19 Nov 
 | R1.111 | FO-7s5 | Lead 14 | FO-7s5 (Send statement and Exports screens) |
 | R1.106 | AS-1g, AS-1s, AS-1c, FO-15a, FO-15b, FO-15s, CS-106c | Lead 14 | AS-1g (#3478 draft), AS-1s, AS-1c, FO-15a, FO-15b, FO-15s, CS-106c |
 | R1.107 | AS-2 | Lead 15 | AS-2 parts (five provincial streams, client copy) |
-| R1.1 | R1.1 | Lead 15 | next open part on AWS's own address (A556, A557) |
+| R1.1 | R1.1, PF-4bv, PF-8cs, PF-8cf, PF-8e | Lead 15 (rows added by Lead 36, 6 Dec) | next open part on AWS's own address (A556, A557); PF-8cs smoke signed-in step |
 | R1.113 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
 | R1.114 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
 | R1.115 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
@@ -85,3 +85,11 @@ Seeded 19 Nov from the two nearest-to-done lists: Lead B's lane order of 19 Nov 
 | R1.66 | R1.66 | Lead 15 | next open part on AWS's own address (A556, A557) |
 | R1.105 | R1.105 | Lead 15 | next open part on AWS's own address (A556, A557) |
 | R1.97 | AUD-1c | Lead 15 | AUD-1c part 1 (#2129), then the daily export to S3 Object Lock |
+
+## Added by Lead 36, 6 Dec 08:4x IST (the seven rows that had no lane, Lead 35's B1-B7)
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.91 | R1.91-4 | Lead 36 | R1.91-4: j_91 plan change, yearly, hosted portal (Mac lane, Stripe test key; P-916) |
+| R1.22 | PF-11x, PF-5s-p3 | Lead 36 | PF-11x, PF-5s part 3 |
+| R1.62 | PF-4pa, PF-4pm, PF-4pw | Lead 36 | PF-4pa, PF-4pm, PF-4pw |
+| R1.98 | FO-4c, CS-98r, CS-98a | Lead 36 | FO-4c; CS-98r and CS-98a after 7 Dec (P-916, cited ESDC values) |

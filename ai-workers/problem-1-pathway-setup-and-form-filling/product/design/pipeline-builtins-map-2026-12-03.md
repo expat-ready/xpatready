@@ -1,6 +1,6 @@
 # Every pipeline and quality need, mapped to a built-in (3 Dec 2026, about 06:05 IST)
 
-Rule (founder 3 Dec): use what already exists and is proven; write custom code only where nothing exists. Four researchers read the official pages on 3 Dec (GitHub, Claude Code, the standard quality tools) and our own app. "Checked" = official page opened that day; "to confirm" = well-known official feature not re-opened. Sources at the end. Companion files: `lab-audit-2026-12-03.md`, `lab-cleanup-checklist-2026-12-03.md`.
+Rule (founder 3 Dec): use what already exists and is proven; write custom code only where nothing exists. Four researchers read the official pages on 3 Dec (GitHub, Claude Code, the standard quality tools) and our own app. "Checked" = official page opened that day; "to confirm" = well-known official feature not re-opened. Sources at the end. Companion files: `../history/lab-2026-12-06/lab-audit-2026-12-03.md`, `lab-cleanup-checklist-2026-12-03.md`.
 
 ## 1. The picture in one table
 
