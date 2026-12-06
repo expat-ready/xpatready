@@ -68,13 +68,16 @@ export class SystemApiError extends Error {
   constructor(readonly status: number, readonly problem: Problem) { super(problem.detail ?? problem.title ?? `${status}`); }
 }
 /** One call to /api/system with our token only. A 401 ends the session here (the card shows again). */
-export async function systemApi<T>(path: string, init: { method?: string; json?: unknown; headers?: Record<string, string> } = {}): Promise<T> {
+/** PF-116 part 2: `background: true` marks the console's own reads (x-xr-background: 1, a GET only: part 1 counts no change as
+ *  background), so an open tab's polling never counts as the person's activity; `signal` lets a caller give up on a read. */
+export async function systemApi<T>(path: string, init: { method?: string; json?: unknown; headers?: Record<string, string>; background?: boolean; signal?: AbortSignal } = {}): Promise<T> {
   const token = systemToken();
   // PF-21rs A1 (challenge m3): a create's own header (Idempotency-Key); never the authorization, which is this session's.
   const headers: Record<string, string> = { ...Object.fromEntries(Object.entries(init.headers ?? {}).filter(([k]) => k.toLowerCase() !== "authorization")), accept: "application/json" };
   if (token) headers.authorization = `Bearer ${token}`;
   if (init.json !== undefined) headers["content-type"] = "application/json";
-  const res = await fetch(`/api/system${path}`, { method: init.method ?? "GET", headers, body: init.json === undefined ? undefined : JSON.stringify(init.json) });
+  if (init.background && (init.method ?? "GET") === "GET") headers["x-xr-background"] = "1";
+  const res = await fetch(`/api/system${path}`, { method: init.method ?? "GET", headers, body: init.json === undefined ? undefined : JSON.stringify(init.json), signal: init.signal });
   const text = await res.text();
   const data: unknown = text ? (() => { try { return JSON.parse(text); } catch { return text; } })() : null;
   if (!res.ok) {
@@ -95,8 +98,25 @@ export function useSystemMe() {
 /** PF-4s's local stand-in sign-in (the server refuses it unless PLATFORM_SYSTEM_IDENTITY=local, local only). */
 export async function systemSignIn(email: string) {
   const r = await systemApi<{ token: string; expiresIn: number }>("/session/local", { method: "POST", json: { email, secondStep: true } });
-  setSystemToken(r.token, r.expiresIn);
+  const kept = await stayToken(r.token);
+  setSystemToken(kept?.token ?? r.token, kept?.expiresIn ?? r.expiresIn);
 }
+
+/** PF-116 part 2 (concept §8 B1, §9): the door's token lasts an hour (PF-4s); part 1's "stay" gives one for the same session
+ *  that runs past the longest absolute end, so the policy, not the token, ends a working session. Asked once, right after a
+ *  sign-in, before the token is kept (so no second swap); null when the server gives none (Cognito). A failed call refuses
+ *  the sign-in in words (round 3 challenge m5), never keeps the one-hour token silently. */
+async function stayToken(token: string): Promise<{ token: string; expiresIn: number } | null> {
+  type Stay = { token?: unknown; expiresIn?: unknown };
+  const b = await fetch("/api/system/session/stay", { method: "POST", headers: { accept: "application/json", authorization: `Bearer ${token}` } })
+    .then(async (res) => (res.ok ? await res.json() as Stay : null), () => null);
+  if (!b) throw new Error("Could not sign in. Please try again.");
+  return typeof b.token === "string" && typeof b.expiresIn === "number" ? { token: b.token, expiresIn: b.expiresIn } : null;
+}
+
+/** PF-116 part 2 (SR-1, M7): "Stay signed in" and the input ping. The person's own request, so the server resets the idle
+ *  clock; the token is never swapped (B1). A 401 ends the session through systemApi (the card says why). */
+export const staySignedIn = () => systemApi<unknown>("/session/stay", { method: "POST" });
 
 /** PF-115 part 2 (concept §8 M1, "Confirm it's you"): signs the same staff member in again on the stand-in and swaps the token
  *  without dropping the page (no query is removed; who is signed in is carried to the new token). A different person's
@@ -107,8 +127,10 @@ export async function systemStepUp(email: string, staffId: string) {
   const me = SystemMe.safeParse(res.ok ? await res.json() : null);
   if (!me.success) throw new Error("Could not sign in again. Please try again.");
   if (me.data.staffId !== staffId) throw new Error("That is a different staff account. Nothing was sent.");
-  queryClient.setQueryData(["sys", "me", r.token], me.data);
-  memory = { token: r.token, expiresAt: Date.now() + r.expiresIn * 1000 };
+  const kept = await stayToken(r.token);   // PF-116 part 2: the stepped-up session's long token, else it ends at one hour
+  const token = kept?.token ?? r.token, expiresIn = kept?.expiresIn ?? r.expiresIn;
+  queryClient.setQueryData(["sys", "me", token], me.data);
+  memory = { token, expiresAt: Date.now() + expiresIn * 1000 };
   try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(memory)); } catch { memoryOnly = true; }
   changed();
 }
