@@ -75,8 +75,10 @@ export const fieldsFor = (t: Pick<Template, "fields" | "mustKeep" | "kind">, cha
 /** The preview's parts: plain text, and `{{ field }}` as a field (known in this channel or not). Never a filled value. */
 export function previewParts(text: string, allowed: string[]): { text?: string; field?: string; known?: boolean }[] {
   const out: { text?: string; field?: string; known?: boolean }[] = [];
-  const re = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g; let at = 0, m: RegExpExecArray | null;
-  while ((m = re.exec(text))) { if (m.index > at) out.push({ text: text.slice(at, m.index) }); out.push({ field: m[1], known: allowed.includes(m[1]) }); at = m.index + m[0].length; }
+  // Breaker r1 m5: the server's own reading of a field mark (registry.ts FIELD_RE), so `{{ client-name }}` shows as a field
+  // it would refuse, never as plain text.
+  const re = /\{\{([^{}]*)\}\}/g; let at = 0, m: RegExpExecArray | null;
+  while ((m = re.exec(text))) { const f = m[1].trim(); if (m.index > at) out.push({ text: text.slice(at, m.index) }); out.push({ field: f, known: allowed.includes(f) }); at = m.index + m[0].length; }
   if (at < text.length) out.push({ text: text.slice(at) });
   return out;
 }
@@ -121,6 +123,8 @@ export const TEMPLATES_COPY = {
   compareLead: (base: number, cur: number, rollbackOf: number | null) => `Your draft was written on version ${base}. Version ${cur} is published now${rollbackOf ? ` (a rollback of version ${rollbackOf})` : ""}. Read it before you move your draft onto it.`,
   moveTo: (n: number) => `Move my draft onto version ${n}`,
   outdated: (base: number, cur: number) => `This draft was written on version ${base}; version ${cur} is published now. Compare it before you save or publish it.`,
+  draftChanged: (who: string) => `${who} saved this draft after you opened it. Load the latest shows their draft in place of your unsaved typing. Nothing was saved.`,
+  draftGone: "The draft you opened was published or removed after you opened it. Load the latest shows what firms get now. Nothing was saved.",
   moved: (n: number) => `Your draft now sits on version ${n}. Firms still get version ${n}.`,
   previewNote: "Fields are shown as fields; the test shows the real layout with Sample details.",
 } as const;

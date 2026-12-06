@@ -17,6 +17,8 @@
 //       published over the colleague's version); Compare and move shows that version, then the publish passes;
 //   B5  an ExpatReady email: a Content publisher sees the read-only words, no Publish and no Roll back, and a forced POST is
 //       403 PLATFORM_OWNER_ONLY; the Platform Owner publishes it from the page;
+//   B7  (breaker r1 M2, m3) "Save and publish" never replaces another person's draft saved after the page opened (stops in
+//       words; Load the latest shows theirs); the test dialog with nothing to send says so and Send is disabled;
 //   N   a Support member (no list key) reads the no-key words; an unknown key reads "We can't find this template.";
 //   K   keyboard only (open a template, switch channel with the arrow keys, edit and save a draft); axe-core WCAG 2.2 A/AA 0 at
 //       1440 and 1024 (list, workspace, publish dialog, roll back dialog, test dialog, compare dialog).
@@ -289,6 +291,31 @@ try {
   ok("B5 pass: the Platform Owner publishes the ExpatReady email from the page (\"applies to every send at once, with no notice\")", oursWords.includes(C.publishOurs) && ownerPub && (await en(K3)).versions[0]?.version === 1, oursWords.slice(0, 200));
   await po.context().close();
 
+  // ── B7 (breaker r1 M2): another person's draft saved after this person opened the page is never replaced unseen ──
+  await openTemplate(p, K2);
+  await p.locator("[data-test-open]").click();
+  const nothingWords = await p.locator("[data-test-nothing]").innerText({ timeout: 5_000 }).catch(() => "");
+  ok("B7 (breaker r1 m3): with nothing saved and nothing published, the test dialog says so and Send is disabled", /Nothing to send yet/.test(nothingWords) && await p.locator("[data-test-send]").isDisabled(), nothingWords);
+  await p.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+  const theirs = "Hello {{ client_name }}, the Owner's wording.";
+  const ownerDraft = await api(tOwner, `${T}/${K2}/draft`, "PUT", { channel: "EMAIL", language: "en", subject: "Your invoice", body: theirs });
+  await subject(p).fill("My subject");
+  await body(p).fill("Hello {{ client_name }}, my typing.");
+  await p.locator("[data-publish-open]").click();
+  await p.locator('[data-field="note"]').fill("Mine");
+  await p.locator("[data-publish-confirm]").click();
+  const changed = await p.locator('[data-template-trouble="DRAFT_CHANGED"]').innerText({ timeout: 15_000 }).catch(() => "");
+  const k2 = await en(K2);
+  ok("B7 fail: \"Save and publish\" over a draft another person saved after this page opened stops with \"saved this draft after you opened it\"; their draft is kept, nothing published",
+    ownerDraft.status === 200 && /saved this draft after you opened it/.test(changed) && k2.draft?.body === theirs && k2.versions.length === 0, { changed, k2 });
+  await p.locator("[data-load-latest]").click();
+  await body(p).filter({ hasText: "the Owner's wording" }).waitFor({ timeout: 10_000 });
+  await p.locator("[data-publish-open]").click();
+  await p.locator('[data-field="note"]').fill("Read the Owner's draft");
+  await p.locator("[data-publish-confirm]").click();
+  const pubK2 = await done(p, /Version 1 published/);
+  ok("B7 pass: Load the latest shows the other person's draft; publishing it then passes as version 1 with their words", pubK2 && (await en(K2)).versions[0]?.body === theirs);
+
   // ── N: no key, unknown key ──
   const ps = await fresh();
   await signIn(ps, SUPPORT);
@@ -317,19 +344,21 @@ try {
   await pk.getByRole("dialog").waitFor({ timeout: 10_000 });
   await pk.keyboard.press("Escape");
   await pk.getByRole("dialog").waitFor({ state: "detached", timeout: 10_000 });
-  const focusBack = await pk.evaluate(() => !!document.activeElement?.matches("[data-test-open]"));
-  ok("K pass (review r1 I2, WCAG 2.4.3): Escape on a dialog gives focus back to the button that opened it", toTest && focusBack, { toTest, focusBack });
+  const focusBack = await pk.waitForFunction(() => !!document.activeElement?.matches("[data-test-open]"), undefined, { timeout: 2_000 }).then(() => true, () => false);
+  const focusedNow = await pk.evaluate(() => document.activeElement?.outerHTML.slice(0, 160) ?? "none");
+  ok("K pass (review r1 I2, WCAG 2.4.3): Escape on a dialog gives focus back to the button that opened it", toTest && focusBack, { toTest, focusBack, focusedNow });
   const toTab = await focusOn('[data-channel-tab="EMAIL"]');
   await pk.keyboard.press("ArrowRight");
   const onWa = await pk.locator('[data-channel-tab="WHATSAPP"][aria-selected="true"]').waitFor({ timeout: 5_000 }).then(() => true, () => false);
   const toBody = await focusOn('[data-field="body"]');
   await pk.keyboard.type("Hello {{ client_name }}, your booking is confirmed.");
   const toSave = await focusOn("[data-save-draft]");
+  const atSave = await pk.evaluate(() => document.activeElement?.outerHTML.slice(0, 160) ?? "none");
   await pk.keyboard.press("Enter");
   const kSaved = await done(pk, new RegExp(C.saved.slice(0, 20)));
   const wa = (await open1(K1)).drafts.find((d) => d.channel === "WHATSAPP" && d.language === "en");
   ok("K pass: keyboard only: Tab to a template and Enter, the arrow key moves to the WhatsApp tab, type the message, Tab to Save draft and Enter: the WhatsApp draft is saved",
-    toLink && toTab && onWa && toBody && toSave && kSaved && wa?.body === "Hello {{ client_name }}, your booking is confirmed.", { toLink, toTab, onWa, toBody, toSave, kSaved });
+    toLink && toTab && onWa && toBody && toSave && kSaved && wa?.body === "Hello {{ client_name }}, your booking is confirmed.", { toLink, toTab, onWa, toBody, toSave, kSaved, atSave });
   await axe(pk, "the workspace at 1024");
   await shot(pk, "workspace-1024");
   await pk.context().close();

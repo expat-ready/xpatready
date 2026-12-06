@@ -66,6 +66,8 @@ function TemplateBody() {
   const opener = React.useRef<string | null>(null);
   const back = () => (opener.current ? document.querySelector<HTMLElement>(opener.current) : null) ?? heading.current;
   const open = (d: NonNullable<typeof dialog>, from: string) => { opener.current = from; setDialog(d); };
+  // The dialog unmounts as it closes, so its own focus return can lose the race: the page gives focus back itself.
+  const shut = () => { setDialog(null); setTimeout(() => { if (!document.querySelector("[role=dialog]")) back()?.focus(); }, 0); };
   React.useEffect(() => { if (t && takeArrival()) heading.current?.focus(); }, [!!t]);   // eslint-disable-line react-hooks/exhaustive-deps -- the first answer after a sign-in
 
   const versions = t ? t.versions.filter((v) => v.channel === channel && v.language === language) : [];
@@ -87,6 +89,13 @@ function TemplateBody() {
   const outdated = (!!draft && draft.baseVersion !== cur) || behind;
   const writtenOn = behind ? saw.version : (draft?.baseVersion ?? cur);
   const email = channel === "EMAIL";
+  // Breaker r1 m1: typing not yet saved in any pane asks before the tab is closed or reloaded.
+  const unsavedAnywhere = dirty || Object.keys(edits).some((k) => k !== pane);
+  React.useEffect(() => {
+    if (!unsavedAnywhere) return;
+    const ask = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    window.addEventListener("beforeunload", ask); return () => window.removeEventListener("beforeunload", ask);
+  }, [unsavedAnywhere]);
 
   if (!mayRead) return <div className="mx-auto flex max-w-7xl flex-col gap-4" data-template-page><h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold outline-none">{C.title}</h1>
     <Notice tone="warn"><span data-not-yours="/system/templates/:key">{NOT_YOURS}</span></Notice></div>;
@@ -106,15 +115,27 @@ function TemplateBody() {
   /** Load the latest: the template read again. Typing on screen is kept (review r1 n3); a draft or typed text written on an
    *  older version stays out of date until Compare and move (review r1 I1), so the newest version is never published over
    *  unseen. */
-  const latest = async () => {
+  const latest = async (dropTyping = false) => {
     const r = await q.refetch(); const n = r.data;
     const v = n?.versions.filter((x) => x.channel === channel && x.language === language)[0]?.version ?? 0, d = n?.drafts.find((x) => x.channel === channel && x.language === language);
-    setSeen((s) => ({ ...s, [pane]: { version: d || edits[pane] ? (s[pane]?.version ?? v) : v, draft: d?.draft ?? null } }));
+    // Breaker r1 M2: after another person's draft, Load the latest shows their draft in place of the typing (said in the notice).
+    if (dropTyping) setEdits((e) => { const c = { ...e }; delete c[pane]; return c; });
+    setSeen((s) => ({ ...s, [pane]: { version: d || (edits[pane] && !dropTyping) ? (s[pane]?.version ?? v) : v, draft: d?.draft ?? null } }));
     setErrors({}); setSummary(null); setTrouble(null);
   };
-  /** Saves the text on screen as the draft; answers its token. */
+  /** Saves the text on screen as the draft; answers its token, or null when another person's draft would be replaced
+   *  unseen (breaker r1 M2: the draft on the server is read first and must be the one this person read; the API's save takes
+   *  no token, so this is the screen's check: a runtime row for the server's own, review r1 Pre-existing). */
   const save = async (w: Words) => {
+    const now = (await q.refetch()).data?.drafts.find((x) => x.channel === channel && x.language === language);
+    if ((now?.draft ?? null) !== saw.draft) {
+      setTrouble({ code: "DRAFT_CHANGED", title: "The draft changed", words: now ? C.draftChanged(now.author) : C.draftGone });
+      return null;
+    }
     const r = DraftSaved.parse(await systemApi(`/templates/${encodeURIComponent(key)}/draft`, { method: "PUT", json: { channel, language, ...(email ? { subject: w.subject } : {}), body: w.body } }));
+    // Read again before the typing is cleared, so no render shows "no draft, nothing typed" on a newer version (which would
+    // let what the person saw follow it unseen).
+    await q.refetch();
     setSeen((s) => ({ ...s, [pane]: { version: s[pane]?.version ?? cur, draft: r.draft } })); setEdits((e) => { const c = { ...e }; delete c[pane]; return c; });
     return r;
   };
@@ -125,7 +146,7 @@ function TemplateBody() {
   const saveDraft = async () => {
     setSaving(true); setErrors({}); setSummary(null); setTrouble(null); setDone(null);
     // A save on a newer version than the one seen leaves the out-of-date notice to say so (review r1 I1), not "saved".
-    try { const r = await save(shown); if (r.baseVersion === saw.version) setDone(C.saved); await refresh(); } catch (e) { failed(e, "Not saved"); } finally { setSaving(false); }
+    try { const r = await save(shown); if (r && r.baseVersion === saw.version) setDone(C.saved); if (r) await refresh(); } catch (e) { failed(e, "Not saved"); } finally { setSaving(false); }
   };
   const insert = (f: string) => {
     const el = bodyRef.current, at = el ? el.selectionStart : shown.body.length, end = el ? el.selectionEnd : at, mark = `{{ ${f} }}`;
@@ -159,7 +180,7 @@ function TemplateBody() {
       {done ? <Notice tone="ok"><span data-template-done>{done}</span></Notice> : null}
       {trouble ? <Notice tone={trouble.code === "ERROR" ? "danger" : "warn"} title={trouble.title} action={trouble.code === "DRAFT_OUTDATED"
           ? <Button variant="outline" size="sm" onClick={() => void latest().then(() => open({ kind: "compare" }, "[data-compare-open]"))} data-compare-open>Compare and move</Button>
-          : STALE_CODES.has(trouble.code) ? <Button variant="outline" size="sm" onClick={() => void latest()} data-load-latest>Load the latest</Button> : null}>
+          : STALE_CODES.has(trouble.code) ? <Button variant="outline" size="sm" onClick={() => void latest(trouble.code === "DRAFT_CHANGED")} data-load-latest>Load the latest</Button> : null}>
         <span data-template-trouble={trouble.code}>{trouble.words}</span></Notice> : null}
 
       <div role="tablist" aria-label="Channel" className="flex gap-1 border-b border-border" onKeyDown={onTabKey}>
@@ -192,7 +213,7 @@ function TemplateBody() {
             <div className="rounded-lg border border-border bg-surface-raised p-4" data-preview>
               <h2 className="text-sm font-semibold">Preview</h2><p className="text-xs text-text-muted">{C.previewNote}</p>
               {email ? <p className="mt-3 font-medium [overflow-wrap:anywhere]" data-preview-subject><Preview text={shown.subject} allowed={allowed.map((f) => f.field)} /></p> : null}
-              <p className="mt-2 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]" data-preview-body><Preview text={shown.body} allowed={allowed.map((f) => f.field)} /></p>
+              <p className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap text-sm [overflow-wrap:anywhere]" tabIndex={0} aria-label="Preview of the message" data-preview-body><Preview text={shown.body} allowed={allowed.map((f) => f.field)} /></p>
             </div>
             <div>
               <h2 className="mb-2 text-sm font-semibold">Versions · {CHANNEL_WORDS[channel]} · {LANGUAGE_WORDS[language]}</h2>
@@ -213,40 +234,47 @@ function TemplateBody() {
       </div>
       <p><Link to="/system/templates" className="text-sm text-text-link underline">← Templates</Link></p>
 
-      {dialog?.kind === "publish" ? <PublishDialog returnFocus={back} ours={t.kind === "EXPATREADY_EMAIL"} next={cur + 1} dirty={dirty} onClose={() => setDialog(null)} run={async (note) => {
+      {dialog?.kind === "publish" ? <PublishDialog returnFocus={back} ours={t.kind === "EXPATREADY_EMAIL"} next={cur + 1} dirty={dirty} onClose={() => shut()} run={async (note) => {
         let tokenNow = saw.draft;
         if (dirty) {
           try {
-            const r = await save(shown); tokenNow = r.draft;
+            const r = await save(shown);
+            if (!r) { shut(); return null; }
+            tokenNow = r.draft;
             // Review r1 I1: the save landed on a newer version than the one seen: stop before publishing over it unseen.
-            if (r.baseVersion !== saw.version) { setDialog(null); await refresh(); return null; }
-          } catch (e) { setDialog(null); failed(e, "Not saved"); await refresh(); return null; }
+            if (r.baseVersion !== saw.version) { shut(); await refresh(); return null; }
+          } catch (e) { shut(); failed(e, "Not saved"); await refresh(); return null; }
         }
         try {
           const r = Published.parse(await systemApi(`/templates/${encodeURIComponent(key)}/publish`, { method: "POST", json: { channel, language, note, expectedVersion: saw.version, draft: tokenNow ?? "" } }));
-          setSeen((s) => ({ ...s, [pane]: { version: r.version, draft: null } })); setErrors({}); setSummary(null); setTrouble(null); setDone(C.published(r.version)); setDialog(null); await refresh(); return null;
+          setSeen((s) => ({ ...s, [pane]: { version: r.version, draft: null } })); setErrors({}); setSummary(null); setTrouble(null); setDone(C.published(r.version)); shut(); await refresh(); return null;
         } catch (e) {
           const f = e instanceof SystemApiError ? e.problem.fields : undefined;
           if (f?.note) return String(f.note);
-          setDialog(null); failed(e, "Not published: check the wording."); await refresh(); return null;
+          shut(); failed(e, "Not published: check the wording."); await refresh(); return null;
         }
       }} /> : null}
-      {dialog?.kind === "rollback" ? <RollbackDialog returnFocus={back} v={dialog.v} next={cur + 1} cur={cur} email={email} onClose={() => setDialog(null)} run={async (reason) => {
+      {dialog?.kind === "rollback" ? <RollbackDialog returnFocus={back} v={dialog.v} next={cur + 1} cur={cur} email={email} onClose={() => shut()} run={async (reason) => {
         try {
           const r = Published.parse(await systemApi(`/templates/${encodeURIComponent(key)}/rollback`, { method: "POST", json: { channel, language, version: dialog.v.version, expectedVersion: saw.version, reason } }));
-          setSeen((s) => ({ ...s, [pane]: { version: r.version, draft: s[pane]?.draft ?? null } })); setTrouble(null); setDone(C.rolledBack(r.version, dialog.v.version)); setDialog(null); await refresh(); return null;
+          setSeen((s) => ({ ...s, [pane]: { version: r.version, draft: s[pane]?.draft ?? null } })); setTrouble(null); setDone(C.rolledBack(r.version, dialog.v.version)); shut(); await refresh(); return null;
         } catch (e) {
           const f = e instanceof SystemApiError ? e.problem.fields : undefined;
           if (f?.reason) return String(f.reason);
-          const tr = troubleOf(e); if (tr) { setDialog(null); setTrouble(tr); await refresh(); return null; }
+          const tr = troubleOf(e); if (tr) { shut(); setTrouble(tr); await refresh(); return null; }
           return wordsOf(e);
         }
       }} /> : null}
-      {dialog?.kind === "test" ? <TestDialog returnFocus={back} to={me.email} what={draft ? `the saved draft${draft.baseVersion ? ` (on version ${draft.baseVersion})` : ""}` : cur ? `version ${cur}` : "nothing yet: save a draft first"} dirty={dirty} whatsapp={!email}
-        onClose={() => setDialog(null)} onSent={(s) => { setDone(C.testQueued(s.sentTo)); setDialog(null); }}
+      {dialog?.kind === "test" ? <TestDialog returnFocus={back} nothing={!draft && !cur} to={me.email} what={draft ? `the saved draft${draft.baseVersion ? ` (on version ${draft.baseVersion})` : ""}` : cur ? `version ${cur}` : "the saved draft"} dirty={dirty} whatsapp={!email}
+        onClose={() => shut()} onSent={(s) => { setDone(C.testQueued(s.sentTo)); shut(); }}
         send={() => systemApi(`/templates/${encodeURIComponent(key)}/test-send`, { method: "POST", json: { channel, language } }).then((x) => TestSent.parse(x))} /> : null}
-      {dialog?.kind === "compare" && (draft || dirty) ? <CompareDialog returnFocus={back} draft={shown} published={versions[0]} base={writtenOn} cur={cur} email={email} onClose={() => setDialog(null)} run={async () => {
-        try { await save(shown); setSeen((s) => ({ ...s, [pane]: { version: cur, draft: s[pane]?.draft ?? null } })); setTrouble(null); setDone(C.moved(cur)); setDialog(null); await refresh(); return null; }
+      {dialog?.kind === "compare" && (draft || dirty) ? <CompareDialog returnFocus={back} draft={shown} published={versions[0]} base={writtenOn} cur={cur} email={email} onClose={() => shut()} run={async () => {
+        try {
+          const r = await save(shown);
+          if (!r) { shut(); return null; }
+          // Breaker r1 M1: a version published while the comparison was open leaves the draft out of date (no "now sits on").
+          setSeen((s) => ({ ...s, [pane]: { version: cur, draft: s[pane]?.draft ?? null } })); setTrouble(null); setDone(r.baseVersion === cur ? C.moved(cur) : null); shut(); await refresh(); return null;
+        }
         catch (e) { return wordsOf(e); }
       }} /> : null}
     </div>
@@ -287,7 +315,7 @@ function RollbackDialog({ v, next, cur, email, onClose, run, returnFocus }: Back
   </Dialog>;
 }
 
-function TestDialog({ to, what, dirty, whatsapp, onClose, onSent, send, returnFocus }: Back & { to: string; what: string; dirty: boolean; whatsapp: boolean; onClose: () => void; onSent: (s: TestSent) => void; send: () => Promise<TestSent> }) {
+function TestDialog({ to, what, dirty, whatsapp, onClose, onSent, send, returnFocus, nothing }: Back & { nothing: boolean; to: string; what: string; dirty: boolean; whatsapp: boolean; onClose: () => void; onSent: (s: TestSent) => void; send: () => Promise<TestSent> }) {
   const [busy, setBusy] = React.useState(false), [error, setError] = React.useState<string | null>(null);
   const go = async () => {
     if (busy) return;
@@ -297,10 +325,11 @@ function TestDialog({ to, what, dirty, whatsapp, onClose, onSent, send, returnFo
     finally { setBusy(false); }
   };
   return <Dialog open returnFocus={returnFocus} onOpenChange={(o) => { if (!o) onClose(); }} title={C.testTitle} description={C.testLead(what)}
-    footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button busy={busy} disabled={busy || dirty} onClick={() => void go()} data-test-send>Send</Button></>}>
+    footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button busy={busy} disabled={busy || dirty || nothing} onClick={() => void go()} data-test-send>Send</Button></>}>
     <p className="text-sm [overflow-wrap:anywhere]" data-test-to>{C.testTo(to)}</p>
     {whatsapp ? <p className="mt-2 text-sm text-text-muted">{C.testWhatsApp}</p> : null}
-    {dirty ? <Notice tone="warn" className="mt-3"><span data-test-unsaved>{C.testUnsaved}</span></Notice> : null}
+    {dirty ? <Notice tone="warn" className="mt-3"><span data-test-unsaved>{C.testUnsaved}</span></Notice>
+      : nothing ? <Notice tone="warn" className="mt-3"><span data-test-nothing>{CODE_WORDS.NOTHING_TO_SEND}</span></Notice> : null}
     {error ? <Notice tone="danger" title="Not sent" className="mt-3"><span data-test-error>{error}</span></Notice> : null}
   </Dialog>;
 }
