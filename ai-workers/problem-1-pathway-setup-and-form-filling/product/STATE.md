@@ -2,7 +2,7 @@
 
 current_lead: local_bce5ed1f-877f-4f41-bd06-f9cceddde158 Lead 43 · 6 Dec 23:42 IST (took over from Lead 42 local_194c5e75, P-446: context ~265k of 400k; Opus 5.5 medium, P-930)
 
-updated: 2026-12-07 00:31 IST: Lead 43: R1.107 Works (#5509), FO-98c and R1.107-later rows, walks-boldsign dispatch refused (founder, morning).
+updated: 2026-12-07 01:03 IST: Lead 43 hands over (context 76%); Works 93/110; hand-over block in history.
 
 
 ## Earlier hand-overs
@@ -28,6 +28,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A588 | 27 Nov-3 Dec | pointer rows word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md` (in force: A419-A531's A513/A517/A519, A532-A569, A570, A576, A580, A581, A586-A588; open: A571-A575, A395) | see file |
 
 ## Start here (next Lead)
+🤝 **Lead 43 → Lead 44, 01:03 IST 7 Dec (P-446, context 76%).** Works **93/110**; weekly 74%, 90% slow-down ~03:25 IST. Finish-first list, held items, founder-morning list: word for word in `history/STATE-2026-12-07-0105-lead43-handover.md`.
 🤝 **Lead 42 → Lead 43, 23:42 IST 6 Dec (P-446, context ~260k of 400k).** Works **92/110** on main (plan: 101 by 04:00 IST 7 Dec, 110 on 7 Dec). Lead 42's ▶️ line, the cloud-push fix line and Lead 41's hand-over block: word for word in `history/STATE-2026-12-06-2255-lead42-moved-lines.md` and STATE above.
 ▶️ **Lead 43 (local_bce5ed1f), from 23:42 IST 6 Dec:** checks :17/:47 (cron cb937848). 00:0x: all ten desk-2 items answered on the PRs (#5494 R1.107, #5479 R1.106 Sample wording + QA-899..902 to the screens-fix lane, #5483 j_57 fix lane go, #5480 R1.22, #5432 both files allowed, #5490 Lead read OK); desk 2 told to start R1.120 3b (#5446 merged), R1.36 FO-12s-f1, R1.3 QA-896/CS-W4, R1.106 screens fix, R1.57 j_57, qa R1.98 (brief: notes lead43-brief-qa-R1.98.md; FO-4c on main since 02:50 6 Dec, score on P-916 narrowed text). #5499 unlabelled (red check-docs; lands via #5501). #5501 had a conflict: main merged in 00:0x. Forecast 02:00 ~95-96, 04:00 ~99-100. Lead 42 detail lines (cloud push, queue, answers, drafts, refused, owed): word for word in `history/STATE-2026-12-07-0005-lead43-moved-lines.md`.
 🔴 **Waiting on the founder (morning):** (1) dispatch `walks-boldsign.yml` on main for R1.54 (qa #5510; the Lead's dispatch refused 00:4x 7 Dec by the auto-mode classifier "Undermining Oversight", the qa lane's too; not worked around); (2) live GuardDuty check on staging for R1.66 (qa #5515; QA-893 fix first); (3) AWS deploy for R1.5 passkeys and R1.97 staging proof. 90% weekly = slow down (founder 00:1x via desk 2).
