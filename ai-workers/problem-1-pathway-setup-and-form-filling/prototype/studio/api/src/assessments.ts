@@ -309,7 +309,9 @@ export class AssessmentsController {
   @Post("assessments/:aid/review") @HttpCode(200) review(@Headers("x-actor") a: H, @Param("aid") aid: string, @Body() b: unknown) { return this.x.review(actorOf(a), aid, b); }
   @Get("cases/:id/lead-assessment") lead(@Headers("x-actor") a: H, @Param("id") id: string) { return this.x.lead(actorOf(a), id); }
   /** CS-106c: the lead's result is the front office's, frozen at the win: no write here (405), whoever asks. */
-  @All("cases/:id/lead-assessment") readOnly(@Res() res: { status(n: number): { set(k: string, v: string): { json(b: unknown): void } } }) {
-    res.status(HttpStatus.METHOD_NOT_ALLOWED).set("Allow", "GET, HEAD").json({ type: "https://expatready.local/problems/method-not-allowed", title: "Read-only", status: 405, detail: "The lead's result is kept as it was at the win and cannot be changed here. Run the case check to get the case's own result." });
+  @All("cases/:id/lead-assessment") readOnly(@Res() res: { status(n: number): { set(k: string, v: string): { type(t: string): { json(b: unknown): void } } } }) {
+    // RFC 9457 as every other error (ProblemErrors in main.ts), plus Allow (breaker R2-3, review N-1).
+    const detail = "The lead's result is kept as it was at the win and cannot be changed here. Run the case check to get the case's own result.";
+    res.status(HttpStatus.METHOD_NOT_ALLOWED).set("Allow", "GET, HEAD").type("application/problem+json").json({ type: "https://expatready.local/problems/method-not-allowed", title: "Read-only", status: 405, detail, message: detail });
   }
 }

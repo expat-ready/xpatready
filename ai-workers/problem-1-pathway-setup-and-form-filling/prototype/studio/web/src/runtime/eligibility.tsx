@@ -197,7 +197,7 @@ export function EligibilityPage() {
               {runError ? <Notice tone="danger" title="Nothing was run">{runError}</Notice> : null}
               {q.data?.has_rules === false && !latest ? <Notice title="No eligibility rules yet">This application's release has no eligibility rules yet. An author adds them and a reviewer releases them.</Notice>
                 : !latest ? <p className="text-sm">No case check yet for {person!.label}. It reads the answers on file against this application's rules; nothing is sent anywhere.</p>
-                : <Result caseId={c.id} caseSubject={c.people.find((p) => p.role === "case")?.subject_id ?? ""} asked={new Set((view.data?.sections ?? []).flatMap((s) => s.questions.map((x) => `${x.subjectId}|${x.fact}`)))} a={latest} r={result!} runs={runs.length} open={setDrawer} />}
+                : <Result caseId={c.id} caseSubject={c.people.find((p) => p.role === "case")?.subject_id ?? ""} asked={new Set((view.data?.sections ?? []).flatMap((s) => s.questions.map((x) => `${x.subjectId}|${x.fact}`)))} a={latest} r={result!} runs={runs.length} open={setDrawer} people={c.people} />}
               {q.data?.from_lead && q.data.from_lead.person === person!.subject_id ? <FromLeadBlock lead={q.data.from_lead} /> : null}
             </div>
           </section>
@@ -217,14 +217,16 @@ function RunButton({ caseId, person, first, onAgain, onError }: { caseId: string
   return <Button busy={run.isPending} onClick={() => { if (!run.isPending) run.mutate(undefined, { onError: (e) => onError(e.message) }); }}>Run {CASE_CHECK_SHORT}</Button>;
 }
 
-function Result({ caseId, caseSubject, asked, a, r, runs, open }: { caseId: string; caseSubject: string; asked: Set<string>; a: Assessment; r: Result; runs: number; open: (d: "override" | "review" | "history") => void }) {
+function Result({ caseId, caseSubject, asked, a, r, runs, open, people = [] }: { caseId: string; caseSubject: string; asked: Set<string>; a: Assessment; r: Result; runs: number; open: (d: "override" | "review" | "history") => void; people?: CasePerson[] }) {
+  // Breaker R2-2: a fact read for another person (the spouse, for "with spouse") names them: "Sample Spouse D's date of birth".
+  const whose = (about: string) => (about === a.person || about === caseSubject || about === "case" ? "" : `${people.find((p) => p.subject_id === about)?.label ?? "Another person"}'s `);
   const o = outcomeWords(r), labels = new Map(r.gates.map((g) => [g.key, g.label])), resting = restingOn(r);
   const stamp = a.reviewStamp?.stamp === "Seen" ? "Seen by" : "Reviewed by";
   return (
     <>
       {a.out_of_date ? (
         <div role="status" className="rounded-lg border border-warn bg-warn/15 px-3 py-2 text-sm text-text-warn">
-          <p className="font-medium">Out of date: {[...a.changed.map((x) => `${factWords(x.fact)} changed from ${shown(x.was)} to ${shown(x.now)}`), ...(a.not_travelling ? ["this person no longer travels on this application"] : []), ...(a.spouse_changed ? ["the spouse or partner on the case changed (their points count in this check)"] : []), ...(a.release_changed ? ["the case now uses another release"] : [])].join("; ")}, after this check.</p>
+          <p className="font-medium">Out of date: {[...a.changed.map((x) => `${whose(x.about)}${factWords(x.fact)} changed from ${shown(x.was)} to ${shown(x.now)}`), ...(a.not_travelling ? ["this person no longer travels on this application"] : []), ...(a.spouse_changed ? ["the spouse or partner on the case changed (their points count in this check)"] : []), ...(a.release_changed ? ["the case now uses another release"] : [])].join("; ")}, after this check.</p>
           <p>Run again to see today's result. This result stays readable.</p>
         </div>
       ) : null}
