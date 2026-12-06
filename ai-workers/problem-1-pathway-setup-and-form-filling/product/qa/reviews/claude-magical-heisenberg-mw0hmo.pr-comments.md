@@ -9,3 +9,9 @@ Reviewer: Approve <the PR's full head SHA>
 3. Questions for the tech lead: already posted on the PR (issuecomment-7450329495); the body's Questions 1-3 hold the full list (README words in platform-sections.ts held by #5220; SECRET_FIELD's `hash` drops validated_copy.facts_hash; older schema gaps letting another firm's ids onto a firm's case rows, for CS-W4's keys part).
 
 Results on 423f939e8 / a68dec7fe: check_pf11x_case_firm_export.ts 18/18; run-suites --changed 65 chosen, 64 PASS, 1 quarantined (check_screen01_api.ts), exit 0; graph.mjs --check exit 0; count-any 413 at base 413. Then: ready, label `review: approved`.
+
+4. Merge of main (QA-887 fix, Lead 38, P-933), 6 Dec 12:2x IST: merge commit fc33af45885fcdfb2da4d8f03498aa25d6aa5744, clean, no conflict; it changes none of the PR's 10 files. Merge-only, diff-only re-review (Opus reviewer): **Approve fc33af458**, 0 Important, 0 Nit (main's tableSection unchanged; the new `case_client.lead_assessment` column is exported by the clients section, not secret-like; no new case table). After the merge: check_pf11x 18/18, check_pf11_firm_export 82/82. This replaces item 2's line: check that `git diff fc33af45885fcdfb2da4d8f03498aa25d6aa5744..<PR head> --stat` shows only files under qa/reviews/ (this file and the hand-over), then post:
+
+Reviewer: Approve <the PR's full head SHA>
+
+Then ready and `review: approved`.
