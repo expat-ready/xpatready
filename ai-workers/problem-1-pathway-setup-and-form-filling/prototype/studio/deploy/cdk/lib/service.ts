@@ -231,6 +231,9 @@ export class AppService extends Construct {
       portMappings: [{ containerPort: CONTAINER_PORT }],
       environment: {
         PLATFORM_ENVIRONMENT: platformEnv, // rev 16.5: explicit, never defaulted
+        // STUDIO_WORKSPACE_KEY is not set here, so the task's workspace is named "demo" (api/src/core.ts WORKSPACE_KEY). The name
+        // opens no demo control: off local every /api/demo/* route answers 404 by PLATFORM_ENVIRONMENT (api/src/demo-off.ts,
+        // DEMO-OFF, Lead 43 on #5518). Setting it to another name later changes which content may release (P-240), not that.
         PLATFORM_IDENTITY: "cognito",
         PLATFORM_COGNITO_USER_POOL_ID: pools.staff.userPoolId,
         PLATFORM_COGNITO_CLIENT_ID: staffClient.userPoolClientId,
