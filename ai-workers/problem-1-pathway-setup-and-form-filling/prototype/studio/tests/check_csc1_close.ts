@@ -135,14 +135,14 @@ try {
     sql(`set session_replication_role = replica;
       insert into runtime_case (id, workspace_id, combination_id, client_actor_id, created_by, case_number, firm_key) values ('${id}', '${W}', '${cmb.id}', 'user-P', 'user-O', 'C-2026-${String(++n).padStart(5, "0")}', '${firmKey}');
       insert into case_stage (id, workspace_id, case_id, firm_key, ord, stage_key, staff_name, client_name, combination_id, state, application_subject_id, started_from) values ('${stage}', '${W}', '${id}', '${firmKey}', 1, 'only', 'Application', 'Application', '${cmb.id}', 'CURRENT', '${randomUUID()}', 'BEGIN');
-      insert into submission_group (id, workspace_id, case_id, kind, stage_id) values ('${group}', '${W}', '${id}', 'FAMILY', '${stage}');
+      insert into submission_group (id, workspace_id, case_id, kind, stage_id, firm_id) select '${group}', '${W}', '${id}', 'FAMILY', '${stage}', firm_id from runtime_case where id = '${id}';
       ${filings.map((f) => `insert into filing (id, workspace_id, case_id, submission_group_id, subject_id, combination_key, mode, stage_id) values ('${f}', '${W}', '${id}', '${group}', '${randomUUID()}', '${cmb.key}', 'files_own', '${stage}');`).join("\n")}`);
     for (const f of filings.slice(0, o.submitted ?? 0)) submit(id, f);
     return { id, stage, filings, group };
   };
   /** C8.2's record of a submission (the row "Record the submission" writes). */
-  const submit = (caseId: string, filing: string) => sql(`set session_replication_role = replica; insert into filing_record (id, workspace_id, case_id, filing_id, submission_group_id, our_reference, submitted_on, application_number, prepared_by, recorded_by, filed_facts)
-      select gen_random_uuid(), workspace_id, case_id, id, submission_group_id, 'SAMPLE-REF', current_date, 'V3000' || substr(md5(id::text), 1, 5), 'user-O', 'user-O', '[]' from filing where id = '${filing}'`);
+  const submit = (caseId: string, filing: string) => sql(`set session_replication_role = replica; insert into filing_record (id, workspace_id, case_id, filing_id, submission_group_id, our_reference, submitted_on, application_number, prepared_by, recorded_by, filed_facts, firm_id)
+      select gen_random_uuid(), f.workspace_id, f.case_id, f.id, f.submission_group_id, 'SAMPLE-REF', current_date, 'V3000' || substr(md5(f.id::text), 1, 5), 'user-O', 'user-O', '[]', c.firm_id from filing f join runtime_case c on c.id = f.case_id where f.id = '${filing}'`);   // CS-W4: its case's firm, as the fill trigger the replica role skips would set (filing_record is walled)
   const P = (id: string, what: string) => `/api/runtime/cases/${id}/${what}`;
   const decide = (c: { id: string; filings: string[] }, token: string, over: Record<string, unknown> = {}) => call(BASE, "POST", P(c.id, "decisions"), { token, body: { filingId: c.filings[0], outcome: "APPROVED", decidedOn: "2027-03-03", note: "Sample decision", ...over } });
   const rows = (caseId: string, kind = "DECISION") => sql(`select count(*) from case_decision where case_id = '${caseId}' and kind = '${kind}'`);

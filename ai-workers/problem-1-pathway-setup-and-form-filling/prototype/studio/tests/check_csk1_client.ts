@@ -14,7 +14,8 @@
 //   zsh studio/tools/isolated.sh csk1_client 4641 start && tsx studio/tests/check_csk1_client.ts 4641 xr_studio_csk1_client
 import "reflect-metadata";
 import { Module } from "@nestjs/common";
-import { APP_GUARD, NestFactory } from "@nestjs/core";
+import { APP_GUARD, APP_INTERCEPTOR, NestFactory } from "@nestjs/core";
+import { from, lastValueFrom } from "rxjs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -224,10 +225,11 @@ try {
 for (const k of ["PLATFORM_IDENTITY", "PLATFORM_ENVIRONMENT", "PLATFORM_SAMPLE_SEED", "PLATFORM_LOCAL_SECRET"]) delete process.env[k];
 const copySql = (q: string) => sqlOn(COPY, q);
 type Res = { status: number; body: any }; // eslint-disable-line @typescript-eslint/no-explicit-any -- responses read loosely, as in the other checks
-const call = async (base: string, method: string, path: string, o: { token?: string; actor?: string; body?: unknown } = {}): Promise<Res> => {
+const call = async (base: string, method: string, path: string, o: { token?: string; actor?: string; body?: unknown; door?: boolean } = {}): Promise<Res> => {
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (o.token) headers.authorization = `Bearer ${o.token}`;
   if (o.actor) headers["x-actor"] = o.actor;
+  if (o.door) headers["x-test-door"] = "1";
   const r = await fetch(`${base}${path}`, { method, headers, body: o.body === undefined ? undefined : JSON.stringify(o.body) });
   const t = await r.text(); let j: unknown = t; try { j = JSON.parse(t); } catch { /* text */ }
   return { status: r.status, body: j };
@@ -253,13 +255,27 @@ const { foPersonPort } = await import("../api/src/front-office/people/fo-person-
 const { linkClient } = await import("../api/src/clients.ts");
 const { linkFirmClients } = await import("../api/src/case-clients/client-link.ts");
 const { actorOf } = await import("../api/src/core.ts");
+const { firmIdOfActor } = await import("../api/src/firms.ts");
+const { withFirm } = await import("../api/src/platform/firm-scope.ts");
+/** CS-W4 part 1 (Lead 35): the in-process app mounts routes by hand, without the real case door (features/case-firm-door.ts).
+ *  This test-only stand-in does the door's job for an x-actor request that asks for it (header x-test-door): the handler runs
+ *  in the actor's own staff firm (firmIdOfActor), never a firm the caller typed. Requests without the header run with no firm. */
+class XActorDoor {
+  constructor(private readonly db: InstanceType<typeof Db>) {}
+  async intercept(ctx: { switchToHttp(): { getRequest(): { headers: Record<string, string | undefined> } } }, next: { handle(): import("rxjs").Observable<unknown> }) {
+    const h = ctx.switchToHttp().getRequest().headers;
+    const firm = h["x-test-door"] && h["x-actor"] && !h.authorization ? await firmIdOfActor(this.db, actorOf(h["x-actor"])) : null;
+    return firm ? from(withFirm(firm, () => lastValueFrom(next.handle()))) : next.handle();
+  }
+}
 type EntitlementPort = import("../ports/entitlement.ts").EntitlementPort;
 
 const clock = new (class extends PlatformClock { override now() { return Date.now(); } })();
 const local = new LocalIdentity("csk1-check-signing-key-0123456789abcdef", () => clock.now());
 // Programs' only use in Runtime is the startable check (S4): the copy's own server opens a case on Visitor visa below.
 const providers = [Db, Workspace, Audit, { provide: Programs, useValue: { startableMissing: async () => [] } }, Runtime, { provide: FO_PERSON_PORT, useValue: foPersonPort }, { provide: APP_GUARD, useClass: ConfigReadGuard },
-  { provide: PlatformClock, useValue: clock }, { provide: IDENTITY_PORT, useValue: local }, PlatformIdentity, PlatformGuard, { provide: APP_GUARD, useExisting: PlatformGuard }, ...feature.providers];
+  { provide: PlatformClock, useValue: clock }, { provide: IDENTITY_PORT, useValue: local }, PlatformIdentity, PlatformGuard, { provide: APP_GUARD, useExisting: PlatformGuard }, ...feature.providers,
+  { provide: APP_INTERCEPTOR, useFactory: (db: InstanceType<typeof Db>) => new XActorDoor(db), inject: [Db] }];
 @Module({ controllers: [RuntimeController, PlatformIdentityController, ...feature.controllers] as never[], providers: providers as never[] }) class TestApp {}
 const nest = await NestFactory.create(TestApp, { logger: false, abortOnError: false });
 await nest.listen(0, "127.0.0.1");
@@ -350,7 +366,11 @@ try {
     && odd[2].body?.total === (aAll.body?.total ?? -1) && odd[2].body?.total > 0, odd.map((r) => [r.status, r.body?.total]));
   const bad = await Promise.all(["not-an-id", randomUUID(), "%27%20or%201=1"].map((x) => call(BASE, "GET", `/api/runtime/clients/${x}`, { token: TA })));
   ok("CS-K1 DW5 fail: a malformed or unknown id → 404 for firm A too", bad.every((r) => r.status === 404), bad.map((r) => r.status));
-  const caseRead = await call(BASE, "GET", `/api/runtime/cases/${again.body?.id}`, { actor: "user-O" });
+  // CS-W4 part 1: the case's people are walled, so the read runs in the actor's firm, as the real door gives it (XActorDoor).
+  const caseRead = await call(BASE, "GET", `/api/runtime/cases/${again.body?.id}`, { actor: "user-O", door: true });
+  const noFirm = await call(BASE, "GET", `/api/runtime/cases/${again.body?.id}`, { actor: "user-O" });
+  ok("CS-K1 fail (CS-W4): the same read with no firm set is refused in words (409, the case's people unreadable), never a bare 500 or the people",
+    noFirm.status === 409 && /not all recorded under the case's firm/.test(JSON.stringify(noFirm.body)) && !JSON.stringify(noFirm.body).includes("Sample Client K"), [noFirm.status, noFirm.body]);
   ok("CS-K1 pass: the case read gains client_record { id, number, display_name, display_kind }; client stays the login",
     caseRead.status === 200 && JSON.stringify(Object.keys(caseRead.body?.client_record ?? {})) === JSON.stringify(["id", "number", "display_name", "display_kind"]) && caseRead.body?.client === "user-P" && caseRead.body?.client_record?.id === aId, [caseRead.status, caseRead.body?.client_record]);
 
