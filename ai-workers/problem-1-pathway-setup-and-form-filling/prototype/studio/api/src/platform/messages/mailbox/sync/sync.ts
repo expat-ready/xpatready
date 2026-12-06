@@ -34,14 +34,24 @@ export const SYNC_JOB = "messages.mailbox.sync";
 export const SYNC_EVERY_MS = 5 * 60_000;
 /** At most this many pages of changes (100 ids each) per mailbox per run; the rest waits for the next run (Sample). */
 export const MAX_PAGES = 5;
+/** A message the provider refuses while the mailbox itself still answers is tried on this many runs before it is passed
+ *  by as unreadable (Sample; review r2 N1: a throttle or an outage must never lose mail). */
+export const UNREADABLE_TRIES = 3;
 const ownerOf = (firmId: string, mailboxId: string): SecretOwner => ({ firmId, personId: mailboxId, purpose: "mailbox" });
 /** PostgreSQL text holds no NUL character: one in a header is dropped, so one hostile email cannot stall a mailbox (break r1 M1). */
+/** Whether `a` is one of the firm's own: a mailbox address, or a staff address with or without a "+tag" (break r2 m3). */
+export function isFirmAddress(own: Set<string>, a: string): boolean {
+  if (own.has(a) || own.has(`staff:${a}`)) return true;
+  const plus = /^([^+@]+)\+[^@]*(@.+)$/.exec(a);
+  return !!plus && own.has(`staff:${plus[1]}${plus[2]}`);
+}
 const noNul = (s: string | null): string | null => (s === null ? null : s.replace(/\u0000/g, ""));
-/** The firm's own addresses, read in the caller's firm: every connected mailbox's (kept as is) and every staff member's
- *  (kept as `staff:<address>`, so the caller can tell them apart). Neither is ever matched to a record or learned. */
+/** The firm's own addresses, read in the caller's firm: every mailbox it ever connected (kept as is; a disconnected one
+ *  too, break r2 m4) and every staff member's (kept as `staff:<address>`, so the caller can tell them apart). Neither is
+ *  ever matched to a record or learned. Test one with `isFirmAddress`. */
 export async function firmAddresses(db: Db, firmId: string): Promise<Set<string>> {
   const [boxes, staff] = await Promise.all([
-    db.msgMailbox.findMany({ where: firmScope(firmId, { status: { not: "DISCONNECTED" as const } }), select: { address: true } }),
+    db.msgMailbox.findMany({ where: firmScope(firmId, {}), select: { address: true } }),
     db.platformStaff.findMany({ where: firmScope(firmId, {}), select: { email: true } }),
   ]);
   return new Set([...boxes.map((x) => x.address), ...staff.map((x) => mailAddress(x.email)).filter((a): a is string => !!a).map((a) => `staff:${a}`)]);
@@ -63,6 +73,8 @@ export type SyncDeps = {
 export type SyncResult = { fetched: number; duplicate: number; filed: number; unmatched: number; skipped: number; unreadable: number; error: string | null };
 
 export class MailboxSync {
+  /** Runs on which a message was refused while its mailbox answered, by `<mailbox>:<message id>` (this process only). */
+  private readonly refusals = new Map<string, number>();
   constructor(private readonly d: SyncDeps) {}
   private log(): LogPort { return this.d.log ?? logPort; }
   private now() { return (this.d.now ?? (() => new Date()))(); }
@@ -129,9 +141,10 @@ export class MailboxSync {
           await this.d.db.msgMailbox.updateMany({ where: firmScope(firmId, { id: m.id, status: "CONNECTED" as const }), data: { syncCursor: cursor, lastCheckedAt: this.now() } });
           if (ch.message_ids.length < 100) break;
         }
-        // A message the provider could not hand over in a readable form is passed by (the cursor moves on), and said on
-        // the mailbox as a code, so a person sees it (review r1 I1).
+        // A message passed by as unreadable is said on the mailbox as a code, so a person sees it (review r1 I1); a later
+        // clean run clears that code again (review r2 nit 2), never another one.
         if (r.unreadable) await this.d.db.msgMailbox.updateMany({ where: firmScope(firmId, { id: m.id, status: "CONNECTED" as const }), data: { lastErrorCode: "message_unreadable" } });
+        else await this.d.db.msgMailbox.updateMany({ where: firmScope(firmId, { id: m.id, status: "CONNECTED" as const, lastErrorCode: "message_unreadable" }), data: { lastErrorCode: null } });
       } catch (e) {
         // The provider's words never reach a log: its code only. The cursor stays where the last whole page left it.
         r.error = e instanceof MailboxRefused ? e.code.toLowerCase() : "sync_failed";
@@ -145,20 +158,32 @@ export class MailboxSync {
     const db = this.d.db;
     if (await db.msgEmail.count({ where: firmScope(firmId, { mailboxId: m.id, providerMessageId: id }) })) { r.duplicate++; return; }
     let msg: MailboxMessage;
-    try { msg = await this.d.port!.fetchMessage(conn, id); }
+    // NUL dropped once, before any query reads the message (break r2 M1: the thread lookup read In-Reply-To raw).
+    try { const raw = await this.d.port!.fetchMessage(conn, id); msg = { ...raw, subject: noNul(raw.subject), in_reply_to: noNul(raw.in_reply_to), rfc_message_id: noNul(raw.rfc_message_id) }; }
     catch (e) {
       if (e instanceof MailboxRefused && e.code === "NOT_FOUND") { r.skipped++; return; }
-      // One unreadable message (too many recipients, a subject past the limit: PROVIDER_ERROR from the adapter) must not
-      // stall the mailbox (review r1 I1): it is counted and passed by. A refused token or a timeout still stops the run.
-      if (e instanceof MailboxRefused && e.code === "PROVIDER_ERROR") { r.unreadable++; return; }
+      // PROVIDER_ERROR is both "this message cannot be read" (too many recipients, a subject past the limit) and a
+      // throttle or an outage (review r2 N1). It stops the run, so the cursor stays and the next run asks again; only a
+      // message refused on UNREADABLE_TRIES runs while the mailbox itself answers (a probe succeeds) is passed by, so one
+      // bad message cannot stall the mailbox for good (review r1 I1) and an outage never loses mail.
+      if (e instanceof MailboxRefused && e.code === "PROVIDER_ERROR") {
+        const key = `${m.id}:${id}`;
+        const answers = await this.d.port!.probe(conn).then(() => true, () => false);
+        if (answers) {
+          const n = (this.refusals.get(key) ?? 0) + 1;
+          if (n >= UNREADABLE_TRIES) { this.refusals.delete(key); r.unreadable++; return; }
+          this.refusals.set(key, n);
+        }
+      }
       throw e;
     }
     r.fetched++;
+    this.refusals.delete(`${m.id}:${id}`);
     // An unreadable From is kept as "" (an unknown sender), never as the mailbox's own address (review r1 I3).
     const from = mailAddress(msg.from) ?? "", to = msg.to.map(mailAddress).filter((a): a is string => !!a), cc = msg.cc.map(mailAddress).filter((a): a is string => !!a);
     const direction = from !== "" && from === m.address ? "OUTBOUND" as const : "INBOUND" as const;
     // Staff addresses are the firm's own too (break r1 M2): a colleague's address never files mail to a record.
-    const outside = [...new Set([from, ...to, ...cc])].filter((a) => a && !own.has(a) && !own.has(`staff:${a}`));
+    const outside = [...new Set([from, ...to, ...cc])].filter((a) => a && !isFirmAddress(own, a));
     const decision = await this.decideFor(firmId, m.id, msg, outside);
     const personal = m.ownerStaffId !== null;
     // AG-10-69 rule 4: an unknown sender in a personal mailbox is never brought in or stored.
@@ -170,8 +195,8 @@ export class MailboxSync {
     try {
       await db.$transaction(async (tx) => {
         await tx.msgEmail.create({ data: {
-          id: emailId, firmId, mailboxId: m.id, direction, providerMessageId: msg.provider_message_id, rfcMessageId: noNul(msg.rfc_message_id), inReplyTo: noNul(msg.in_reply_to),
-          references: msg.in_reply_to ? [noNul(msg.in_reply_to)!] : [], threadKey: msg.thread_key, fromAddress: from, toAddresses: to, ccAddresses: cc, subject: noNul(msg.subject),
+          id: emailId, firmId, mailboxId: m.id, direction, providerMessageId: msg.provider_message_id, rfcMessageId: msg.rfc_message_id, inReplyTo: msg.in_reply_to,
+          references: msg.in_reply_to ? [msg.in_reply_to] : [], threadKey: msg.thread_key, fromAddress: from, toAddresses: to, ccAddresses: cc, subject: msg.subject,
           sentAt: new Date(msg.sent_at), bodyFileKey,
           ...(filed ? { filedKind: filed.record.kind, filedId: filed.record.id, filedBy: "RULE" as const, filedRule: filed.rule, filedAt: at } : {}),
         } });

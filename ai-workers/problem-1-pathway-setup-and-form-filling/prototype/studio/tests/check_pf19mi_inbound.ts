@@ -224,16 +224,36 @@ try {
 
   // ------------------------------------------------------------------------------------------- R1: review round 1
   {
-    // I1: one message the provider cannot hand over readably (PROVIDER_ERROR) is passed by; the next one still files.
+    // I1 (review r1) and N1 (review r2): a PROVIDER_ERROR on one message stops the run and keeps the cursor. During an
+    // outage (the mailbox does not answer a probe) it never counts, so nothing is lost; a message refused on 3 runs
+    // while the mailbox answers is passed by, and the next one files.
     const poison = mail("client-a@sample.example", "info@firm-a.example"), after1 = mail("client-a@sample.example", "info@firm-a.example");
     const { MailboxRefused } = await import("../ports/mailbox.ts");
-    const flaky = { ...fake, provider: fake.provider, async fetchMessage(c: Parameters<typeof fake.fetchMessage>[0], id: string) { if (id === poison.id) throw new MailboxRefused("PROVIDER_ERROR", "unreadable"); return fake.fetchMessage(c, id); } };
+    let down = true, poisonOn = true;
+    const flaky = { ...fake, provider: fake.provider,
+      async probe(c: Parameters<typeof fake.probe>[0]) { if (down) throw new MailboxRefused("PROVIDER_ERROR", "503"); return fake.probe(c); },
+      async fetchMessage(c: Parameters<typeof fake.fetchMessage>[0], id: string) { if (down || (poisonOn && id === poison.id)) throw new MailboxRefused("PROVIDER_ERROR", "unreadable"); return fake.fetchMessage(c, id); } };
     const syncP = new MailboxSync({ db: new Db(), port: flaky as never, box: () => box, audit: audit as never, match: registry, files });
-    const rr = await syncP.syncMailbox(A.id, INFO_A), rr2 = await syncP.syncMailbox(A.id, INFO_A);
+    const outage: string[] = [];
+    for (let i = 0; i < 4; i++) outage.push(String((await syncP.syncMailbox(A.id, INFO_A)).error));
+    down = false; poisonOn = false;
+    const healed = await syncP.syncMailbox(A.id, INFO_A);
+    ok("PF-19mi R2 N1 fail: a 4-run outage (503 on every message, the mailbox not answering) loses nothing: the cursor stays, and once it ends both emails file",
+      outage.every((x) => x === "provider_error") && healed.error === null && (await row(INFO_A, poison.id))?.filedId === PROS_A.id && (await row(INFO_A, after1.id))?.filedId === PROS_A.id, { outage, healed });
+    const poison2 = mail("client-a@sample.example", "info@firm-a.example"), after2 = mail("client-a@sample.example", "info@firm-a.example");
+    poisonOn = true;
+    const flaky2 = { ...flaky, async fetchMessage(c: Parameters<typeof fake.fetchMessage>[0], id: string) { if (id === poison2.id) throw new MailboxRefused("PROVIDER_ERROR", "unreadable"); return fake.fetchMessage(c, id); } };
+    const syncQ = new MailboxSync({ db: new Db(), port: flaky2 as never, box: () => box, audit: audit as never, match: registry, files });
+    const tries = [await syncQ.syncMailbox(A.id, INFO_A), await syncQ.syncMailbox(A.id, INFO_A)];
+    const stuck = await row(INFO_A, after2.id);
+    const third = await syncQ.syncMailbox(A.id, INFO_A);
     const mbx = await db.msgMailbox.findUnique({ where: { id: INFO_A } });
-    ok("PF-19mi R1 I1 pass: an unreadable message is passed by, the next one files, the cursor moves on, and the mailbox says message_unreadable",
-      rr.unreadable === 1 && rr.error === null && (await row(INFO_A, after1.id))?.filedId === PROS_A.id && rr2.unreadable === 0 && mbx?.lastErrorCode === "message_unreadable", { rr, rr2, code: mbx?.lastErrorCode });
-    ok("PF-19mi R1 I1 fail: the unreadable message is not stored", (await row(INFO_A, poison.id)) === null);
+    ok("PF-19mi R1 I1 pass: a message refused on 3 runs while the mailbox answers is passed by, the next one files, and the mailbox says message_unreadable",
+      tries.every((t) => t.error === "provider_error") && stuck === null && third.error === null && third.unreadable === 1 && (await row(INFO_A, after2.id))?.filedId === PROS_A.id && mbx?.lastErrorCode === "message_unreadable", { tries, third, code: mbx?.lastErrorCode });
+    ok("PF-19mi R1 I1 fail: the unreadable message is not stored", (await row(INFO_A, poison2.id)) === null);
+    const clean = mail("client-a@sample.example", "info@firm-a.example");
+    await syncQ.syncMailbox(A.id, INFO_A);
+    ok("PF-19mi R2 nit 2: the next clean run clears message_unreadable", (await db.msgMailbox.findUnique({ where: { id: INFO_A } }))?.lastErrorCode === null && (await row(INFO_A, clean.id))?.filedId === PROS_A.id);
     await db.msgMailbox.update({ where: { id: INFO_A }, data: { lastErrorCode: null } });
     // I3: an unreadable From is kept as "" (unknown sender), never the mailbox's own address.
     const odd = mail("undisclosed-recipients:;", "info@firm-a.example");
@@ -247,15 +267,18 @@ try {
     const eUni = await row(INFO_A, uni.id);
     const lu = await inbox.link(adminCtx, eUni!.unmatched!.id, { record: { kind: FO_PROSPECT, id: PROS_A.id }, learnAddress: true });
     ok("PF-19mi R1 nit 3 pass/fail: a non-ASCII sender is linked (filed) but not learned, no error", lu.linked && !lu.learned && (await row(INFO_A, uni.id))?.filedId === PROS_A.id, lu);
-    // I2: a run that throws still queues the firm's next run; one throwing mailbox does not stop the others.
+    // I2: a run that throws still queues the firm's next run (review r2 nit 1: syncFirm itself throws here); one throwing
+    // mailbox does not stop the others.
     const clock3 = new FakeClock(new Date("2026-12-07T10:00:00Z")), jobs3 = fakeJobs(clock3);
-    const broken = new MailboxSync({ db: new Db(), port: fake, box: () => { throw new Error("box down"); }, audit: audit as never, match: registry, files, now: () => clock3.now() });
+    const dbDown = { msgMailbox: { findMany: async () => { throw new Error("database down"); } } };
+    const broken = new MailboxSync({ db: dbDown as never, port: fake, box: () => box, audit: audit as never, match: registry, files, now: () => clock3.now() });
     await MailboxSync.start(jobs3, broken);
     await broken.queue(jobs3, A.id);
     await jobs3.runDue();
     const keys = jobs3.jobs.map((j) => j.key), slot = Math.floor(clock3.now().getTime() / SYNC_EVERY_MS);
-    const res = await broken.syncFirm(A.id);
-    ok("PF-19mi R1 I2 pass: a run whose mailboxes all throw still queues the next slot", keys.includes(`${SYNC_JOB}:${A.id}:${slot + 1}`) && jobs3.jobs.filter((j) => j.status === "failed").length === 0, keys);
+    ok("PF-19mi R1 I2 pass: a run that throws (the firm's mailboxes cannot be read) still queues the next slot", keys.includes(`${SYNC_JOB}:${A.id}:${slot + 1}`) && jobs3.jobs.some((j) => j.status === "failed"), keys);
+    const boxDown = new MailboxSync({ db: new Db(), port: fake, box: () => { throw new Error("box down"); }, audit: audit as never, match: registry, files });
+    const res = await boxDown.syncFirm(A.id);
     ok("PF-19mi R1 I2 fail: each throwing mailbox is one sync_failed result, the others still run (two mailboxes in firm A)", res.length === 2 && res.every((x) => x.error === "sync_failed"), res);
   }
 
@@ -267,6 +290,10 @@ try {
     const rn = await sync.syncMailbox(A.id, INFO_A);
     const eNul = await row(INFO_A, nul);
     ok("PF-19mi B1 M1 pass: an email with a NUL in its subject is stored (NUL dropped) and the email behind it files", rn.error === null && eNul?.filedId === PROS_A.id && !eNul.subject?.includes("\u0000") && (await row(INFO_A, behind.id))?.filedId === PROS_A.id, { rn });
+    const nulReply = fake.deliver({ rfc_message_id: "<nr@sample.example>", in_reply_to: "<x\u0000y@evil.example>", from: "client-a@sample.example", to: ["info@firm-a.example"], cc: [], subject: "Re", sent_at: "2026-12-06T11:01:00.000Z", text: "x" });
+    const behind2 = mail("client-a@sample.example", "info@firm-a.example");
+    const rn2 = await sync.syncMailbox(A.id, INFO_A);
+    ok("PF-19mi B2 M1 pass/fail: a NUL in In-Reply-To no longer stalls the mailbox: it files (NUL dropped) and the email behind it too", rn2.error === null && (await row(INFO_A, nulReply))?.filedId === PROS_A.id && (await row(INFO_A, behind2.id))?.filedId === PROS_A.id, rn2);
     ok("PF-19mi B1 M1 fail: a NUL inside an address is not an address", (await import("../ports/mail-match.ts")).mailAddress("a\u0000b@sample.example") === null);
     // M2: a colleague's address is never learned and never files their personal mail to a record.
     const fromColleague = mail("a-agent2@staff.example", "info@firm-a.example");
@@ -277,6 +304,12 @@ try {
     await sync.syncMailbox(A.id, MINE_A);
     ok("PF-19mi B1 M2 pass: linking a colleague's email files it but does not learn the staff address", lc.linked && !lc.learned && (await db.msgAddressLink.count({ where: { address: "a-agent2@staff.example" } })) === 0, lc);
     ok("PF-19mi B1 M2 fail: the colleague's next private email to a personal mailbox is not filed to the record (not stored)", (await row(MINE_A, privateMail.id)) === null);
+    // break r2 m3: a staff "+tag" address is not learned either.
+    const plusCol = mail("a-agent2+x@staff.example", "info@firm-a.example");
+    await sync.syncMailbox(A.id, INFO_A);
+    const ePlus = await row(INFO_A, plusCol.id);
+    const lp = await inbox.link(adminCtx, ePlus!.unmatched!.id, { record: { kind: FO_PROSPECT, id: PROS_A.id }, learnAddress: true });
+    ok("PF-19mi B2 m3 pass/fail: a staff address with a +tag is linked but never learned", lp.linked && !lp.learned, lp);
     // M3: an address learned for a record files to it only while that record is open.
     const pRel = await person(A.id, "rel-lead@sample.example"), LEAD_REL = await lead(A.id, pRel.id);
     const first = mail("relative1@sample.example", "info@firm-a.example");
