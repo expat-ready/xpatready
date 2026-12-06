@@ -68,3 +68,45 @@ BIC sources and origin shown: Partly (#1) · plain words: Met · missing never s
 A real screen reader; 200 % browser zoom (I used 512 px at 2x scaling instead); commit `0948022127`; the Codex and CI runs.
 
 Reviewer: Changes b36ee2e320222e5d15cd993fa137f0a76bcf1afd
+
+---
+
+# Round 2 (diff only)
+
+Reviewer (did not build it) · commit `1b48308d3ce98e625a62687f01434e9c69e0c4a5` · 6 Dec 2026 · diff `b36ee2e320..1b48308d3c` (R1.22 records and the main merge left out; the merge touches none of this PR's files).
+**Risky PR** (a migration, REVIEW.md §5). Round 2 of 2: after this, Approve or Block (§6).
+
+**1 Important, 1 Nit, 0 Pre-existing.** Verdict: **Block** (one Important open after round 2; the tech lead decides, REVIEW.md §6).
+
+## Round 1 findings, checked once
+* **#1 (no quote on score lines): fixed, root cause.** `ScoreLine.source` carries the grid row's whole source (the band met, else the factor's: `engine/eligibility/scores.ts:62,71,80`), the door maps it to the port's `RuleSource` (`api/src/configurator/eligibility.door.ts:75-77`), and the panel prints section, date read and the quote under each page (`assessment-panel.tsx:340-351`). On rev106b:4493 (my own probe, prospect page, fold-outs opened): 36 source lines, 36 `[data-score-quote]`, e.g. "Age (Sample wording): A. Core/human capital factors (read 2026-12-05) “Age | 100 | 110”". W3 now proves a waiting line carries its factor's source whole, an earned line its band's own quote, and a Sample factor says Sample (`tests/check_r1106_grid_words.ts:203-210`).
+  The rest of my fix (tighten qa's walk S2, `tests/qa/r1106_screens_walk.ts:71`) is not in the diff: that check still passes on the word "Sources". Accepted, because W3 proves the port and the screen was checked by hand here. Under Questions for qa.
+* **#2 (the generator): fixed, root cause.** `tools/express-entry-grids.py:231-300` writes the labels and fact_words. `--check` exits 0, and `check_as1c_express_entry_cited.ts` is 22/22 (C5 passes again). An unknown factor or fact raises KeyError instead of writing a file without words, so it fails loudly.
+* **#3 (Nit, old-run fallback): fixed.** `contract.ts:78-83`: "—" only when no line has points, "so far" only when `complete === false`. The new W4 case covers it.
+* **#4 (Nit, repeated addresses): fixed.** One "Source: <address>" heading per page (2 headings for 36 lines), with section, date and quote under it. No sideways scroll at 400 or 1440 px (`r2-sources-400.png`, `r2-sources-1440.png`).
+* Breaker minor 2 (an unbroken grid name): `[overflow-wrap:anywhere]` on the grid name (`assessment-panel.tsx:330`). Breaker minor 4: see Nit 7.
+* 82bb5dfef4: `prospect.won` keeps its strict four-field score line (`front-office/assessment/service.ts:141-144`; `ports/events/sales.ts:115`). This is right: the new `source` would otherwise break the strict event.
+
+## New findings (in this diff)
+6. **Important: a citation address the import accepts can make every assessment of its program fail.** Bug class: validator mismatch between layers.
+   `eligibility.door.ts:77` `portSource` copies the grid's source into the port's `RuleSource`, which needs `z.string().url()` (`ports/eligibility.port.ts:95`). The grid import and the database only check `^https://[^\s/]+\.[^\s]+$` (`api/src/library-score-grids.ts:43`; the `score_source_ref_ok` migration). Run against `RuleSource`: `https://x.y:99999/` and `https://[x.y/` pass the grid check, but `RuleSource` refuses them (scratchpad probe). `EligibilityResult.parse` (`eligibility.door.ts:145`) then throws for every assessment against a release carrying that grid. Before this diff the line carried only the `source_ref` string, so a typo in a cited address could not stop assessments. The same narrowing cuts a section of 201 to 300 characters (the grid allows 300) to 200 without saying so (`:77`, `.slice(0, 200)`). No current file hits either case (longest section 154).
+   **Fix:** in `portSource`, `RuleSource.safeParse` the mapped source and leave `source` off when it fails (the line keeps its `source_ref` words). Also, or instead, make the import's url check `new URL()`-valid, and let `section` in RuleSource reach 300. Add a W3 case with a grid url the port refuses: the assessment still answers.
+7. **Nit: the new database word check misses characters the import refuses.** Bug class: copied list drifted.
+   `migration.sql:19-21` `score_words_ok` accepts a lone combining mark (U+0301) and U+061C as a label (`select score_words_ok(U&'\0301',200)` → t; U+061C → t). The import's `HIDDEN` (`library-score-grids.ts:37`) refuses both, and the older `score_source_ref_ok` lists `̀-ͯ` and `؜`. Only the bypass role can write here, so this is defence in depth. **Fix:** add `̀-ͯ؜` to the bracket list.
+
+## What held (round 2)
+* The migration is still unmerged (not on main), so editing it is safe. `score_words_ok` is IMMUTABLE sql, used by both checks. The rollback drops the constraints first, then both functions. Zero-width, no-break and U+180E are refused (checked in Postgres).
+* `totalWords` with `complete: true` still reads the total, and an all-"—" grid reads "—" (W4).
+* Tests: `check_r1106_grid_words` 30/30; `check_as1c_express_entry_cited` 22/22; generator `--check` exit 0; qa's `r1106_screens_walk` 34/34 on rev106b:4493 (copy stopped, database removed).
+
+## Journey score (reviewer, round 2)
+**9/10, pass.** See `journey-test-reviewer-2026-12-06.md`, round 2. Trust 1 (quotes on score lines), recovery 1 (#3), visual 1 (#4); plain words stays ½ (Sample wording).
+
+## Questions (left-out work, P-582)
+* qa: tighten walk S2 (`r1106_screens_walk.ts:71`) to read `[data-score-source]` and require an address, a date and a quote.
+* Breaker minor 5 (fact_words cannot word a worked-out fact's inputs) is not addressed in this diff. It needs a row.
+
+## Not checked
+A real screen reader; true 200 % zoom; an assessment against a grid with a bad address end to end (#6 is shown from the schemas and the parse call, not from a live run); the Codex and CI runs.
+
+Reviewer: Block 1b48308d3ce98e625a62687f01434e9c69e0c4a5

@@ -15,10 +15,11 @@
 
 -- AlterTable
 ALTER TABLE "score_factor" ADD COLUMN "label" TEXT;
--- Breaker minor 4: words, never only blank or invisible characters (spaces, no-break and zero-width spaces, joiners).
+-- Breaker minor 4, review r2 #7: words, never only blank, invisible or lone combining characters (spaces, no-break and
+-- zero-width spaces, joiners, U+0300-U+036F, U+061C), as the import's HIDDEN refuses them.
 CREATE FUNCTION score_words_ok(w text, max_len int) RETURNS boolean LANGUAGE sql IMMUTABLE AS $fn$
   SELECT w IS NOT NULL AND char_length(w) BETWEEN 1 AND max_len
-    AND regexp_replace(w, '[[:space:][:cntrl:]\u00A0\u00AD\u034F\u115F\u1160\u17B4\u17B5\u180B-\u180F\u2000-\u200F\u2028-\u202F\u205F-\u206F\u2800\u3000\u3164\uFE00-\uFE0F\uFEFF\uFFA0]', '', 'g') <> ''
+    AND regexp_replace(w, '[[:space:][:cntrl:]\u00A0\u00AD\u0300-\u036F\u061C\u034F\u115F\u1160\u17B4\u17B5\u180B-\u180F\u2000-\u200F\u2028-\u202F\u205F-\u206F\u2800\u3000\u3164\uFE00-\uFE0F\uFEFF\uFFA0]', '', 'g') <> ''
 $fn$;
 ALTER TABLE "score_factor" ADD CONSTRAINT "score_factor_label_ok" CHECK ("label" IS NULL OR score_words_ok("label", 200));
 

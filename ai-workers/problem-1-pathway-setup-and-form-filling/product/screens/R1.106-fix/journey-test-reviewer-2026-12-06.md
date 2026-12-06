@@ -41,3 +41,8 @@ To raise it: put the quote on score lines (trust); fix the old-run fallback (rec
 
 ## Not tested
 A real screen reader, true 200 % browser zoom, an intended user's unaided walk (D17 and D20 stay with the founder), two tabs running at once.
+
+## Round 2 (commit `1b48308d3c`, rev106b on port 4493, 6 Dec 2026)
+qa's walk is 34/34. My own probe on the prospect page, with the fold-outs opened at 1440 and 400 px: 36 score sources, each with section, date read and a quote, under 2 page headings. No sideways scroll. Shots: `/tmp/claude-0/s/496127694391/scratchpad/rev2/r2-sources-{400,1440}.png`.
+Changed scores: trust and sources 1 (quote shown), error recovery 1 (old-run fallback fixed, W4), visual quality 1 (one address per page). Plain words stays ½.
+**Score: 9/10, pass.** review.md #6 (a bad grid address can stop assessments) was not on any journey: it needs a malformed citation, which no shipped grid has.

@@ -82,6 +82,11 @@ for (const name of ["express-entry-fsw.json", "express-entry-crs.json"]) {
   const ageLine = grid?.lines.find((l) => l.factor === "r1106.age");
   ok("W3 pass (QA-900): a waiting line carries its factor's source whole: page, section, quote and date", JSON.stringify(ageLine?.source) === JSON.stringify(CITED), ageLine);
   ok("W3 pass (QA-900): a Sample factor's line says Sample", JSON.stringify(grid?.lines.find((l) => l.factor === "r1106.education")?.source) === JSON.stringify({ sample: true }), grid?.lines);
+  // Review r2 #6: an address the grid import allows but the port's URL check refuses never stops an assessment.
+  const odd = { ...g, factors: g.factors.map((f) => (f.key === "r1106.age" ? { ...f, source_ref: { ...CITED, url: "https://x.y:99999/" }, bands: f.bands.map((x) => ({ ...x, source_ref: "Sample" as const })) } : f)) } as SnapGrid;
+  const oddRow = { ...row, snapshot: { ...snapshot, score_grids: [odd] } };
+  const oddRun = await new ConfiguratorEligibility({ released: async () => [oddRow], byId: async () => oddRow }).assess({ release_id: row.id, persons: [{ role: "principal", known: {} }] }).catch((e: unknown) => String(e));
+  ok("W3 fail (review r2 #6): a citation the port refuses is left off the line, the assessment still runs", typeof oddRun !== "string" && oddRun.scores[0]?.lines.find((l) => l.factor === "r1106.age")?.source === undefined && !!oddRun.scores[0]?.lines.find((l) => l.factor === "r1106.age")?.source_ref, oddRun);
   const all = await door.assess({ release_id: row.id, persons: [{ role: "principal", known: { [EDU]: "degree", [AGE]: "young" } }] });
   ok("W3 pass: every fact answered, complete is true and the total earned", all.scores[0]?.complete === true && all.scores[0].total === 100, all.scores[0]);
   const earned = all.scores[0]?.lines.find((l) => l.factor === "r1106.age")?.source;
