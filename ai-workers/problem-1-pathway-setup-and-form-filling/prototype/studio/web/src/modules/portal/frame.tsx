@@ -5,7 +5,7 @@
 import * as React from "react";
 import { Button, Input } from "@/components/ui/controls";
 import { Loading } from "@/modules/front-office/sales/loading";
-import { BrandImage, brandStyle, samePath, useDrawnBrand, useFavicon, usePublicBrand, type PublicBrand } from "@/modules/front-office/booking-public/brand";
+import { BRAND_WAIT_MS, BrandImage, brandStyle, samePath, useDrawnBrand, useFavicon, usePublicBrand, type PublicBrand } from "@/modules/front-office/booking-public/brand";
 import { COPY } from "./copy";
 
 export type FrameBrand = { brand: PublicBrand | null; waiting: boolean };
@@ -15,7 +15,17 @@ export type FrameBrand = { brand: PublicBrand | null; waiting: boolean };
 export function useFrameBrand(firmKey: string, firmName?: string | null): FrameBrand {
   const known = typeof firmName === "string" ? firmName : undefined;
   const decided = useDrawnBrand(firmKey, known), open = usePublicBrand(firmKey);
-  return known !== undefined ? decided : { brand: open.brand, waiting: !open.settled };
+  // The brand is decoration: a page never waits on it longer than the booking pages do (BRAND_WAIT_MS; review b2 I2). Past
+  // that it draws without a brand and keeps it so, so colours never change in front of the client.
+  const [lateFor, setLateFor] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    if (open.settled) return;
+    const t = setTimeout(() => setLateFor(firmKey), BRAND_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [firmKey, open.settled]);
+  if (known !== undefined) return decided;
+  if (lateFor === firmKey) return { brand: null, waiting: false };   // too late: no brand for this firm, even when it arrives
+  return { brand: open.brand, waiting: !open.settled };
 }
 
 /** The page's one h1; it takes focus when the page or its state changes, so a screen reader starts there. */

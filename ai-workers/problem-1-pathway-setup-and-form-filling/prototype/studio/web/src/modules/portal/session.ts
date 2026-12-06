@@ -19,7 +19,13 @@ let ended: Ended | null = null;
 function read(): Stored | null {
   let s: Stored | null = memory;
   if (!memoryOnly) try { const kept = sessionStorage.getItem(KEY); if (kept !== null) s = JSON.parse(kept) as Stored | null; } catch { /* storage refused */ }
-  return s && typeof s.token === "string" && typeof s.firmKey === "string" && typeof s.expiresAt === "number" && s.expiresAt > Date.now() ? s : null;
+  const fits = s && typeof s.token === "string" && typeof s.firmKey === "string" && typeof s.expiresAt === "number";
+  if (fits && s!.expiresAt <= Date.now()) {   // expired while the page was closed: forget it and say so (review b2 Nit 3)
+    memory = null; try { sessionStorage.removeItem(KEY); } catch { /* storage refused */ }
+    ended = { code: "TOKEN_EXPIRED" };
+    return null;
+  }
+  return fits ? s : null;
 }
 const listeners = new Set<() => void>();
 const changed = () => { for (const l of listeners) l(); };
@@ -87,6 +93,8 @@ export async function portalApi<T>(path: string, init: { method?: string; json?:
 
 /** Sign out: the server ends every session of the account (PF-4p part 1), then this tab forgets it. */
 export async function signOutPortal(token: string | null) {
-  try { if (token) await portalApi("/session/end", { method: "POST", token }); } catch { /* ended here either way */ }
-  endPortalSession("SIGNED_OUT");
+  let everywhere = false;
+  try { if (token) { await portalApi("/session/end", { method: "POST", token }); everywhere = true; } } catch { /* ended here either way */ }
+  // "On all your devices" only when the server ended them (review b2 I1); else this tab only, said as such.
+  endPortalSession(everywhere ? "SIGNED_OUT" : "SIGNED_OUT_HERE");
 }

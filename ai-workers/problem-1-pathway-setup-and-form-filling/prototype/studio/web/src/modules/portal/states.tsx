@@ -33,7 +33,7 @@ function Refused({ problem, retry, signOut }: { problem: Problem; retry: () => v
   const code = problem.code ?? "";
   if (TITLES[code]) return <StateBody state={code === "CLIENT_PAUSED" ? "paused" : code === "FIRM_NOT_AVAILABLE" ? "not-available" : "closed"} title={TITLES[code]} words={problem.detail ?? FALLBACK[code] ?? COPY.loadFailed}
     action={signOut && KEEPS_SESSION.has(code) ? <Button type="button" variant="secondary" className="min-h-11 self-start" onClick={signOut} data-portal-sign-out>{COPY.signOut}</Button> : undefined} />;
-  return <StateBody state="error" title={COPY.loadFailed} words={problem.status === 0 ? COPY.noAnswer : COPY.loadFailed}
+  return <StateBody state="error" title={COPY.errorTitle} words={problem.status === 0 ? COPY.noAnswer : COPY.errorBody}
     action={<Button type="button" className="min-h-11 self-start" onClick={retry} data-portal-retry>{COPY.tryAgain}</Button>} />;
 }
 

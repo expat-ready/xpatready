@@ -180,6 +180,16 @@ await s.keyboard.press("Enter");
 ok("PF-4ps b2 keyboard: Enter on \"Forgot your password?\" opens the page: contact the firm", await heading(s, "Forgot your password?") && /Contact Sample/.test(await s.locator("main").textContent() ?? ""));
 for (const w of [375, 1440]) { await s.setViewportSize({ width: w, height: 900 }); const v = await axe(s); ok(`PF-4ps b2 axe: Forgot password at ${w} px: no violation`, v.length === 0 && !(await sideways(s)), v); }
 await s.setViewportSize({ width: 1440, height: 900 });
+// review b2 I2: the brand is decoration: a held branding read never keeps Sign in from showing past the 3 s wait
+const slow = await tab();
+await slow.route("**/api/public/firms/sample-firm/branding", async (r) => { await new Promise((x) => setTimeout(x, 8_000)); await r.continue().catch(() => undefined); });
+const t0 = Date.now();
+await slow.goto(portalUrl("/sign-in"));
+const shown = await heading(slow, "Sign in to your portal", 6_000), ms = Date.now() - t0;
+ok("PF-4ps b2 BR-8 fail (review b2 I2): with the branding read held 8 s, Sign in draws its form within the 3 s wait, without a brand", shown && ms < 6_000 && (await slow.locator("[data-portal-email]").count()) === 1 && (await slow.locator("[data-brand-state]").getAttribute("data-brand-state")) === "none", { ms });
+await slow.waitForTimeout(6_000);
+ok("PF-4ps b2 BR-8 pass (review b2 I2): the late brand changes nothing once drawn without it", (await slow.locator("[data-brand-state]").getAttribute("data-brand-state")) === "none");
+await slow.context().close();
 const u = await tab();
 await u.goto(`${BASE}/portal/no-such-firm-${run}/sign-in`); await heading(u, "Sign in to your portal"); await settled(u);
 ok("PF-4ps b2 BR-8 fail: an unknown firm's Sign in draws no brand (no colour, no logo, no firm name)", (await u.locator("[data-brand-state]").getAttribute("data-brand-state")) === "none" && (await u.locator("[data-brand-logo]").count()) === 0 && (await u.locator("[data-firm-name]").textContent()) === "");
@@ -203,6 +213,21 @@ ok("PF-4ps b2 BR-6 pass: signing in again reaches the portal", await heading(c, 
 const endS = await act(PA.id, "sessions/end", {});
 await c.reload();
 ok("PF-4ps b2 BR-6 fail: after End sessions the next load shows \"Please sign in again.\"", endS.status === 200 && await heading(c, "Sign in to your portal") && (await c.locator("[data-portal-ended]").textContent()) === "Please sign in again.", endS.body);
+await c.locator("[data-portal-email]").fill(PA.email); await c.locator("[data-password-field]").fill(pw12); await c.locator("[data-portal-submit]").click();
+await heading(c, "Welcome, Client A (Sample)");
+// review b2 I1: a sign-out the server did not confirm never claims "all your devices"
+await c.route("**/api/portal/session/end", (r) => r.abort());
+await c.locator("[data-portal-sign-out]").click();
+await heading(c, "Sign in to your portal");
+const here = await c.locator("[data-portal-ended]").textContent();
+ok("PF-4ps b2 BR-2 fail (review b2 I1): Sign out with the server unreachable says \"signed out on this device\", never \"all your devices\", and forgets the session here",
+  /signed out on this device/.test(here ?? "") && !/all your devices/.test(here ?? "") && await c.evaluate(() => sessionStorage.getItem("xr-portal-session")) === null, here);
+await c.unroute("**/api/portal/session/end");
+// review b2 Nit 3: a session that expired while the page was closed says why on reload
+const stored = { token: "x".repeat(40), firmKey: "sample-firm", expiresAt: Date.now() - 1000 };
+await c.evaluate((v) => sessionStorage.setItem("xr-portal-session", v), JSON.stringify(stored));
+await c.goto(portalUrl(""));
+ok("PF-4ps b2 BR-6 fail (review b2 Nit 3): a session that expired while the page was closed → Sign in with \"Please sign in again.\"", await heading(c, "Sign in to your portal") && (await c.locator("[data-portal-ended]").textContent()) === "Please sign in again.");
 await c.locator("[data-portal-email]").fill(PA.email); await c.locator("[data-password-field]").fill(pw12); await c.locator("[data-portal-submit]").click();
 await heading(c, "Welcome, Client A (Sample)");
 const rev = await act(PA.id, "revoke", {});

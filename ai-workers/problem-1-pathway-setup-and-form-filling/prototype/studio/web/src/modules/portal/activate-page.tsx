@@ -65,7 +65,7 @@ export function ActivatePage() {
   return (
     <PortalFrame title={dead ? COPY.linkDeadTitle : COPY.setUpTitle} firmName={firmName} drawn={link.isPending ? { brand: null, waiting: true } : drawn}>
       {dead ? <StateBody state="link-dead" title={COPY.linkDeadTitle} words={COPY.linkDead} />
-        : link.isError ? <StateBody state="error" title={COPY.loadFailed} words={problem?.status === 0 ? COPY.noAnswer : COPY.loadFailed}
+        : link.isError ? <StateBody state="error" title={COPY.errorTitle} words={problem?.status === 0 ? COPY.noAnswer : COPY.errorBody}
             action={<Button type="button" className="min-h-11 self-start" onClick={() => void link.refetch()} data-portal-retry>{COPY.tryAgain}</Button>} />
         : link.data ? (
           <section className="flex flex-col gap-4" data-portal-page="set-up">
