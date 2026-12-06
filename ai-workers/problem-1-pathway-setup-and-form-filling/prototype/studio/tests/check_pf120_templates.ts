@@ -39,7 +39,7 @@ const sql = (q: string, user = "xr_studio") => sqlOn(DB, q, user);
 const refusedBySql = (q: string, like: RegExp, user = "xr_studio") => { try { sql(q, user); return false; } catch (e) { return like.test(String((e as { stderr?: unknown }).stderr ?? e)); } };
 
 type Version = { channel: string; language: string; version: number; state: string; subject: string | null; body: string; note: string | null; rollbackOf: number | null; publisher: string | null; author: string | null };
-type Body = { code?: string; detail?: string; token?: string; draft?: string; version?: number; state?: string; superseded?: number | null; rollbackOf?: number; readOnly?: boolean; canEdit?: boolean;
+type Body = { code?: string; detail?: string; sentTo?: string; sent?: "draft" | number; subject?: string; token?: string; draft?: string; version?: number; state?: string; superseded?: number | null; rollbackOf?: number; readOnly?: boolean; canEdit?: boolean;
   fields?: Record<string, string | undefined>; templates?: { key: string; readOnly?: boolean; published?: { version: number }[]; drafts?: unknown[] }[];
   versions?: Version[]; drafts?: { state: string; body: string }[]; wording?: { version: number; subject: string | null; body: string }[] };
 type Res = { status: number; body: Body };
@@ -367,6 +367,25 @@ try {
     pub8.status === 200 && fromVersion.status === 200 && fromVersion.body.sent === 1 && fromVersion.body.subject === "[Test] Published Sample lead_first_name"
     && frNoEn.status === 422 && frNoEn.body.code === "NO_ENGLISH_BODY" && long8.status === 422 && /at most 200/.test(long8.body.fields?.subject ?? "") && outbox(`address = '${pubEmail}'`) === mine0 + 3,
     { pub8: pub8.body, fromVersion: fromVersion.body, frNoEn: frNoEn.body, long8: long8.body });
+
+  // Review r2 Nit 1, breaker r2 m1: the limit counts as the real send counts (string length), so 89 emoji (178, saved at 199) and a
+  // Sample field fill past 200 and are refused, though they are fewer than 200 characters to the eye.
+  const emojiDraft = await call(base, "PUT", `${TT}/draft`, { token: pubT, body: { channel: "EMAIL", language: "en", subject: `${"\u{1F600}".repeat(89)} {{ lead_first_name }}`, body: "Hi" } });
+  const emoji8 = await call(base, "POST", `${TT}/test-send`, { token: pubT, body: { channel: "EMAIL", language: "en" } });
+  // Breaker r2 m2: the cut for "[Test] " keeps an accent with its letter (e + combining acute is one character).
+  const accentDraft = await call(base, "PUT", `${TT}/draft`, { token: pubT, body: { channel: "EMAIL", language: "en", subject: `${"a".repeat(192)}e\u0301b`, body: "Hi" } });
+  const accent8 = await call(base, "POST", `${TT}/test-send`, { token: pubT, body: { channel: "EMAIL", language: "en" } });
+  // Review r2 Nit 2: with two published versions a test sends the newest (2), not the first.
+  await call(base, "PUT", `${TT}/draft`, { token: pubT, body: { channel: "EMAIL", language: "en", subject: "Second {{ lead_first_name }}", body: "Hi {{ lead_first_name }}, v2." } });
+  const tok8b = (await call(base, "GET", TT, { token: pubT })).body as { drafts?: { channel: string; language: string; draft: string }[] };
+  const pub8b = await call(base, "POST", `${TT}/publish`, { token: pubT, body: { channel: "EMAIL", language: "en", note: "Sample", expectedVersion: 1, draft: tok8b.drafts?.find((d) => d.channel === "EMAIL" && d.language === "en")?.draft } });
+  const fromV2 = await call(base, "POST", `${TT}/test-send`, { token: pubT, body: { channel: "EMAIL", language: "en" } });
+  ok("PF-120 T8 fail/pass: a filled subject over 200 as the real send counts it (emoji) is refused 422; the cut for \"[Test]\" never splits a letter from its accent and stays within 200; with versions 1 and 2 published a test sends version 2",
+    emojiDraft.status === 200 && accentDraft.status === 200 && emoji8.status === 422 && /is 201 characters/.test(emoji8.body.fields?.subject ?? "") && /at most 200/.test(emoji8.body.fields?.subject ?? "")
+    && accent8.status === 200 && accent8.body.subject === `[Test] ${"a".repeat(192)}` && (accent8.body.subject?.length ?? 999) <= 200
+    && pub8b.status === 200 && fromV2.status === 200 && fromV2.body.sent === 2 && fromV2.body.subject === "[Test] Second Sample lead_first_name"
+    && outbox(`address = '${pubEmail}'`) === mine0 + 5,
+    { emojiDraft: emojiDraft.status, accentDraft: accentDraft.status, emoji8: emoji8.body, accent8: [accent8.status, accent8.body.subject?.length, accent8.body.subject?.slice(-4)], pub8b: pub8b.body, fromV2: fromV2.body });
 
   // ------------------------------------------------------------------------------------------- who may
   const sup = await Promise.all([["GET", T], ["POST", `${E}/publish`]].map(([m, p]) => call(base, m, p, { token: supportT, body: m === "GET" ? undefined : { channel: "EMAIL", language: "en", note: "x", expectedVersion: 4 } })));

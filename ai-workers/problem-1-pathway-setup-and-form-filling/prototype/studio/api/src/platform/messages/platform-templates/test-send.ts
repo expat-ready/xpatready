@@ -33,6 +33,7 @@ export const TEMPLATE_TEST_MAIL = Symbol.for("platform.MessagesMail");
 /** The mail port's subject limit (ports/mail.ts). */
 const SUBJECT_MAX = 200;
 export const TEST_MARK = "[Test]";
+const GRAPHEMES = new Intl.Segmenter("en", { granularity: "grapheme" });   // whole characters as a reader sees them
 
 type Tx = Prisma.TransactionClient;
 export const TestSendBody = z.strictObject({ channel: z.enum(CHANNELS, { error: "EMAIL or WHATSAPP." }), language: z.enum(LANGUAGES, { error: "en or fr." }) },
@@ -83,9 +84,12 @@ export class PlatformTemplateTests {
         const values = sampleValues(fields), where = channel === "EMAIL" ? "" : "WhatsApp: ";
         // Breaker r1 m2: the real send refuses a filled subject over the limit, so the test says so rather than cut it.
         const filled = channel === "EMAIL" ? fill(words.subject ?? "", values) : e.name;
-        if (channel === "EMAIL" && [...filled].length > SUBJECT_MAX) fieldsProblem({ subject: `With Sample details the subject is ${[...filled].length} characters; at most ${SUBJECT_MAX}.` });
-        // Breaker r1 m1: the mark may push it over; cut by whole characters, never half of one.
-        const subject = [...`${TEST_MARK} ${where}${filled}`.trim()].slice(0, SUBJECT_MAX).join("");
+        // Review r2 Nit 1, breaker r2 m1: counted as the real send counts it (messages.ts, ports/mail.ts: string length).
+        if (channel === "EMAIL" && filled.length > SUBJECT_MAX) fieldsProblem({ subject: `With Sample details the subject is ${filled.length} characters; at most ${SUBJECT_MAX}.` });
+        // Breaker r1 m1, r2 m2: the mark may push it over; cut by whole characters as a reader sees them (an accent or a
+        // family emoji stays whole), stopping at the real send's limit.
+        let subject = "";
+        for (const { segment } of GRAPHEMES.segment(`${TEST_MARK} ${where}${filled}`.trim())) { if (subject.length + segment.length > SUBJECT_MAX) break; subject += segment; }
         const body = fill(words.body, values);
         const text = `This is a test of "${e.name}" (${words.sent === "draft" ? "the saved draft" : `version ${words.sent}`}, ${b.language === ENGLISH ? "English" : "French"}), filled with Sample details. It was sent only to you.\n\n${channel === "EMAIL" ? body : `WhatsApp text:\n\n${body}`}\n`;
         const message = { platformAccount: true, to: s!.email, replyTo: "no-reply@expatready.com", subject, text, class: "TRANSACTIONAL", templateKey: "platform.template.test", idempotencyKey: `template-test:${randomUUID()}` } as const;
