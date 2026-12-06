@@ -74,7 +74,7 @@ function MyCalendar() {
   };
 
   return (
-    <div id="cal-root" tabIndex={-1} className="flex max-w-2xl flex-col gap-6 outline-none">
+    <div id="cal-root" tabIndex={-1} className="flex max-w-2xl flex-col gap-6 rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
       {back ? (
         <Notice tone={back === "connected" ? "ok" : "warn"} action={<Button variant="outline" onClick={dismissBack}>Dismiss</Button>}>
           <span role="status" data-calendar-back={back}>{WORDS.back[back]}</span>
