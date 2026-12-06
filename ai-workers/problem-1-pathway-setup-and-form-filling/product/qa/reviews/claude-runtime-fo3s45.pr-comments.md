@@ -28,3 +28,7 @@ Question for the tech lead: the fresh reviewer's two Nits on 163e7a88e6 are left
 (1) sync.job.ts re-reads the booking calendar and updates the event row in two statements; a choose() committing in the milliseconds between them can still leave one orphan event. Fix: one short transaction that locks the connection row first.
 (2) The I3 guard compares tokenCredential, which a token refresh during the call also changes, so a correct status write can be skipped (it heals on the next read; no false email). Fix: guard on connectedAt.
 My recommendation: one small runtime row after FO-3s2 merges, when a real adapter's refresh makes (2) reachable.
+
+Comment 7 (CI `fast` red on 99e84e63f8: check_pf19r_every_sender S1 did not list the calendar break email; fixed in 6923d6ae32 by adding the one table entry, 23/23; reviewer round on the diff 99e84e63f8..6923d6ae32: Approve, 0 findings, screens/FO-3s5/review-r3-sender.md; later commits records only):
+
+Reviewer: Approve 6923d6ae32b54fa4ac7e44dca9576ce63519ec2f
