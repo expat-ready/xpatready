@@ -124,3 +124,81 @@ Re-ran J1 to J8 through the check (38/38) and P1 to P5:
 **Verdict: Block** (round 2 limit; the tech lead decides). To fix: I1 (stop before the PUT when the newest version is not the one the text was written on) and I2 (focus after the 409 and other refresh paths).
 
 Verdict: Block f0771f0a85f9ae55791742406c68e41a2578fa9b
+
+## Fresh reviewer (whole head d04768665e)
+
+Reviewer: a fresh context with no earlier round on this PR (REVIEW §6), 6 Dec. Reviewed the whole change, `git diff origin/main...d04768665e` (code, test, card, qa/built note, challenge Build discoveries), against concept.md, build-brief 3b, challenge.md, layout.html, the PR body and comments. Earlier rounds read as context only. I ran a detached worktree at d04768665e and my own isolated copy `pf120fr` on :4817 (never :4400; live AI off, US$0). Both were stopped and removed afterwards.
+* `tsx studio/tests/check_pf120_templates_browser.ts 4817 xr_studio_pf120fr`: **exit 0, 39/39**.
+* My own Playwright probe (scratch, not committed): P1 to P6 below. `graph.mjs --check`: G1 0, G2 0, G4 0, G5 0.
+* Not a risky PR: no money, sign-in, schema or CI change. The server decides every key.
+
+**1 Important, 3 Nit, 1 Pre-existing.** Verdict: Changes.
+
+### Earlier Importants at this head
+* **r2 I1 (save before the check): fixed at the root on the screen side.** `save()` reads the template again and stops before the PUT when the newest version is not the one the text was written on (`template-page.tsx:139-146`). Probe P1: a colleague publishes version 2, then I type and press Save draft. **Nothing is saved** (the server has no draft), the out-of-date notice shows, Publish is hidden, and focus goes to Compare and move. B6c asserts `!draft`. The remaining read-then-write window is Pre-existing 6 (below).
+* **r2 I2 (focus after the 409): fixed.** B6 asserts focus after the Publish 409. Probe P4 (a rollback lands while Compare is open, then Move) puts focus on Compare and move. Probe P5 (Roll back STALE) puts focus on its opener. Never on BODY.
+
+### Findings
+1. **Important: after Load the latest, a colleague's current draft is called out of date, labelled "Your draft", and Move saves it again under my name.**
+   * **Bug class:** stale client state (wrong attribution).
+   * **Probe P2:**
+     1. Version 1 is published and my draft is on version 1. I open the page.
+     2. A colleague publishes my draft as version 2, then saves their own draft on version 2.
+     3. I press Publish and get 409 "Version 2 is now published (you saw version 1)". I press Load the latest.
+     4. The draft line says "…by Platform Owner (Sample), on version 2". The notice says "This draft was written on version 1; version 2 is published now". Compare says "Your draft was written on version 1". Publish is hidden.
+     5. The only way on is Move. By code (`:290-292`, then `service.ts saveDraft` sets `author: actor(me)`), Move PUTs the colleague's text unchanged and re-stamps it as mine.
+   * **Same contradicting state as r2 I1's P1.** This one comes from Load the latest. It is new code in this PR, not a re-raise of an earlier finding.
+   * **Cause:** `latest()` keeps the old seen version whenever a draft exists (`template-page.tsx:133`: `d || (...) ? (s[pane]?.version ?? v) : v`). `behind` (`:98`) then marks a draft written on the newest version as behind, and `writtenOn` (`:100`) says version 1.
+   * **Fix:** when no typing is kept, take the draft's own base: `version: edits[pane] && !dropTyping ? (s[pane]?.version ?? v) : (d ? d.baseVersion : v)`. Your own old draft stays out of date through `draft.baseVersion !== cur` (`:99`), so B6's case still holds.
+   * **Test:** add a B7 fail case for P2. After Load the latest: no out-of-date notice, Publish offered, the draft's author unchanged.
+2. **Nit: "written on version 0".** Probe P3: nothing is published, a colleague publishes version 1 while I type, and I press Save draft. The page says "This draft was written on version 0" (`C.outdated`, `C.compareLead`, `templates-contract.ts:123,125`). Bug class: words for a missing value. Fix: when `base === 0`, say "before anything was published".
+3. **Nit: B6c's check name says "Save and publish saves the draft and stops"** (`check_pf120_templates_browser.ts:262`). Since 4a3478fc91, nothing is saved, and the assertion checks `!draft`. Bug class: test name contradicts its check. Fix: "saves nothing and stops".
+4. **Nit: at 1024 px the versions table cuts "Roll back to 1" in half** (my 1024 screenshot of the workspace). It scrolls inside its box, which is allowed, but the row's only action is half hidden at a common width. Bug class: clipped action. Fix: let the Change note column wrap narrower, or stack "Published by · when".
+5. **Pre-existing: `PUT /api/system/templates/:key/draft` takes no token or version** (round 1's 6, unchanged). The screen's checks are read-then-write. Logged for a runtime row.
+
+### Concept fit, D1–D20, BIC (concise)
+Every BR-1 to BR-9 element in "What gets built" is present and behaves as written, except BR-4's out-of-date state in finding 1. Words follow §5. No requirement ids on screen. Facets as selects and the crumb "A template" are recorded Build discoveries, which I accept.
+
+**D scores (1–5):** D1 4 (1) · D2 4 (screen-side checks hold; 5 is server) · D3 5 · D4 N/A · D5 4 · D6 4 · D7 N/A · D8 4 · D9 4 · D10 5 · D11 4 (1) · D12 4 · D13 5 (axe clean at 1024 and 1440; no sideways scroll at 400, 1024 and 512@2x; focus returned) · D14 4 · D15 4 (one list GET) · D16 4 (a pass and a fail per case, none for 1) · D17 and D20 simulated only · D18 4 · D19 N/A.
+
+**BIC (in spirit; concept §4c: N/A as a whole):** BIC-11 Met · BIC-13 Met (B1) · BIC-18 Met · BIC-19 Met (list-1440) · BIC-20 Met (P4, P5, K).
+
+### Journey test (reviewer; the one score for this check)
+**Journeys**, as a Content publisher unless named:
+* J1 main path: filter, open, draft, refusal, fix, publish, Save and publish, test to own inbox, Roll back. Ran as B1 to B4; pass.
+* J2 an ExpatReady email, as a Content publisher and then as the Owner (B5); pass.
+* J3 no key, and an unknown key (N); pass.
+* J4 a second tab publishes, then Load the latest (B6); pass.
+* J5 a colleague publishes while I type: Save draft and Save and publish (P1, B6c); pass.
+* J6 a colleague's draft lands on a newer version, then Load the latest (P2); **fails** (finding 1).
+* J7 Compare is open while a rollback lands (P4); pass.
+* J8 widths 400, 1024 and 512@2x (P6); pass.
+
+**Data underneath:** I read the API after each probe step. P1 left no draft; P4 left version 3 and no draft.
+
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | 39/39; J1 to J5 |
+| Next step obvious | 1 | one filled action per state |
+| Plain words | 1 | §5 words (Nit 2 aside) |
+| Feedback and state | ½ | P2: the draft line and the notice contradict each other |
+| Correct data | ½ | P2: Move re-stamps a colleague's draft as mine |
+| Error recovery | 1 | typing kept; leaving asks first |
+| Accessibility and screen sizes | 1 | axe 0; no sideways scroll; focus never on BODY |
+| Speed | 1 | no wait over 1 s seen |
+| Visual quality | 1 | team look (list-1440, ws-1024; Nit 4) |
+| Trust and sources | 1 | "Firms get version N" kept apart from the draft; no AI |
+
+**9 / 10.** That is a pass, but finding 1 is open. Most valuable fix: finding 1.
+
+### Could not check
+* A real screen reader, and an intended user's unaided walk (D17, D20).
+* `JOURNEY_STRICT=1` LCP and CLS.
+* `run-suites.sh`, which I was told not to run. The PR body still reads "RESULT_PENDING" and cites b791066aff's 32/32, so before labelling, the builder should put the head's results in the body.
+* Probe screenshots stayed in my scratchpad.
+
+### Questions (left-out work)
+* Pre-existing 5 needs a runtime row: a server-side draft token on the PUT.
+* "Completes: R1.120" is the tech lead's call.
+
+Verdict: Changes d04768665e254e89cf7ea96ac165a54431c38673

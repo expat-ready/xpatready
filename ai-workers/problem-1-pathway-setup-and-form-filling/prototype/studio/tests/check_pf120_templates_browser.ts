@@ -20,6 +20,8 @@
 //       403 PLATFORM_OWNER_ONLY; the Platform Owner publishes it from the page;
 //   B7  (breaker r1 M2, m3) "Save and publish" never replaces another person's draft saved after the page opened (stops in
 //       words; Load the latest shows theirs); the test dialog with nothing to send says so and Send is disabled;
+//   B7b (fresh review I1) after Load the latest, a colleague's newer draft reads as theirs on the newest version, not as
+//       "your draft" out of date;
 //   N   a Support member (no list key) reads the no-key words; an unknown key reads "We can't find this template.";
 //   K   keyboard only (open a template, switch channel with the arrow keys, edit and save a draft); axe-core WCAG 2.2 A/AA 0 at
 //       1440 and 1024 (list, workspace, publish dialog, roll back dialog, test dialog, compare dialog).
@@ -259,7 +261,7 @@ try {
   await p.locator('[data-field="note"]').fill("Should not publish unseen");
   await p.locator("[data-publish-confirm]").click();
   const outdated6 = await p.locator("[data-draft-outdated]").innerText({ timeout: 15_000 }).catch(() => "");
-  ok("B6c fail: a colleague's version 6 published while this person typed: \"Save and publish\" saves the draft and stops; the page says the draft is out of date (written on 5, version 6 published); no Publish; nothing published over version 6",
+  ok("B6c fail: a colleague's version 6 published while this person typed: \"Save and publish\" saves nothing and stops; the page says the draft is out of date (written on 5, version 6 published); no Publish; nothing published over version 6",
     pub6.status === 200 && outdated6 === C.outdated(5, 6) && (await p.locator("[data-publish-open]").count()) === 0 && (await en(K1)).versions[0].version === 6
     && !(await en(K1)).draft, { pub6: pub6.body, outdated6 });   // breaker r2 M1: nothing saved under version 6, so a reload cannot hide it
   let asked = "";
@@ -324,6 +326,25 @@ try {
   await p.locator("[data-publish-confirm]").click();
   const pubK2 = await done(p, /Version 1 published/);
   ok("B7 pass: Load the latest shows the other person's draft; publishing it then passes as version 1 with their words", pubK2 && (await en(K2)).versions[0]?.body === theirs);
+
+  // ── B7b (fresh review I1): a colleague publishes this person's draft, then saves their own on the new version ──
+  await body(p).fill("Hello {{ client_name }}, my second draft.");
+  await p.locator("[data-save-draft]").click();
+  await done(p, new RegExp(C.saved.slice(0, 20)));
+  const mine = (await api(tOwner, `${T}/${K2}`)).body?.drafts?.[0]?.draft;
+  const pubMine = await api(tOwner, `${T}/${K2}/publish`, "POST", { channel: "EMAIL", language: "en", note: "Published by the Owner", expectedVersion: 1, draft: mine });
+  const colleague = "Hello {{ client_name }}, the Owner's next draft.";
+  await api(tOwner, `${T}/${K2}/draft`, "PUT", { channel: "EMAIL", language: "en", subject: "Your invoice", body: colleague });
+  await p.locator("[data-publish-open]").click();
+  await p.locator('[data-field="note"]').fill("Mine again");
+  await p.locator("[data-publish-confirm]").click();
+  await p.locator('[data-template-trouble="STALE_VERSION"]').waitFor({ timeout: 15_000 });
+  await p.locator("[data-load-latest]").click();
+  await body(p).filter({ hasText: "the Owner's next draft" }).waitFor({ timeout: 10_000 });
+  const settled = await p.locator("[data-draft-outdated]").waitFor({ state: "detached", timeout: 5_000 }).then(() => true, () => false);
+  const outdatedB7b = await p.locator("[data-draft-outdated]").count(), draftLine = await p.locator("[data-draft-line]").innerText();
+  ok("B7b (fresh review I1): after Load the latest, a colleague's draft on the newest version is shown as theirs on that version: no \"out of date\", no \"Your draft\" comparison, Publish offered; nothing published by the stale click",
+    pubMine.status === 200 && settled && outdatedB7b === 0 && /on version 2/.test(draftLine) && await p.locator("[data-publish-open]").isVisible() && (await en(K2)).versions.length === 2, { pubMine: pubMine.body, outdatedB7b, draftLine });
 
   // ── N: no key, unknown key ──
   const ps = await fresh();

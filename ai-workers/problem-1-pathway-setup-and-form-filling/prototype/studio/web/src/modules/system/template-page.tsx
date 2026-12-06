@@ -11,6 +11,7 @@
 import * as React from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { FoldOut } from "@/components/fold-out";
 import { Button, Dialog, Field, Input, Notice, Pill, Table, Textarea } from "@/components/ui/controls";
 import { queryClient } from "@/lib/api";
 import { momentWords } from "./contract";
@@ -130,7 +131,10 @@ function TemplateBody() {
     const v = n?.versions.filter((x) => x.channel === channel && x.language === language)[0]?.version ?? 0, d = n?.drafts.find((x) => x.channel === channel && x.language === language);
     // Breaker r1 M2: after another person's draft, Load the latest shows their draft in place of the typing (said in the notice).
     if (dropTyping) setEdits((e) => { const c = { ...e }; delete c[pane]; return c; });
-    setSeen((s) => ({ ...s, [pane]: { version: d || (edits[pane] && !dropTyping) ? (s[pane]?.version ?? v) : v, draft: d?.draft ?? null } }));
+    // Fresh review I1: a draft now on screen is read as written on its own base version (a colleague's newer draft is not
+    // "your draft on version N-1"); only typing kept on screen stays on the version the person saw. A person's own older
+    // draft still reads out of date through its base version.
+    setSeen((s) => ({ ...s, [pane]: { version: edits[pane] && !dropTyping ? (s[pane]?.version ?? v) : (d ? d.baseVersion : v), draft: d?.draft ?? null } }));
     setErrors({}); setSummary(null); setTrouble(null);
   };
   /** Saves the text on screen as the draft; answers its token, or null when another person's draft would be replaced
@@ -191,7 +195,7 @@ function TemplateBody() {
           {canPublish ? <Button onClick={() => open({ kind: "publish" }, "[data-publish-open]")} data-publish-open>Publish</Button> : null}
         </div>
       </header>
-      <details className="rounded-lg border border-border bg-surface-raised px-4 py-2 text-sm" data-facts><summary className="cursor-pointer font-medium">Catalogue facts</summary><p className="mt-2 text-text-muted">{factLine.join(" · ")}</p></details>
+      <FoldOut className="rounded-lg border border-border bg-surface-raised px-4 py-2 text-sm" summaryClassName="font-medium" summary="Catalogue facts" data-facts><p className="mt-2 text-text-muted">{factLine.join(" · ")}</p></FoldOut>
       {may.readOnlyOwner ? <Notice tone="info" title="Read only for you"><span data-read-only>{C.readOnly}</span></Notice> : null}
       {done ? <Notice tone="ok"><span data-template-done>{done}</span></Notice> : null}
       {trouble ? <Notice tone={trouble.code === "ERROR" ? "danger" : "warn"} title={trouble.title} action={trouble.code === "DRAFT_OUTDATED"
@@ -235,11 +239,11 @@ function TemplateBody() {
               <h2 className="mb-2 text-sm font-semibold">Versions · {CHANNEL_WORDS[channel]} · {LANGUAGE_WORDS[language]}</h2>
               {!versions.length && !draft ? <p className="text-sm text-text-muted" data-no-versions>No versions yet.</p>
                 : <Table label="Versions" dense head={["Version", "State", "Published by · when", "Change note", ""]}>
-                  {draft ? <tr data-version-row="draft"><td>Draft</td><td><Pill tone="info">Draft</Pill></td><td>{draft.author} · {momentWords(draft.updatedAt)}</td><td>—</td><td /></tr> : null}
+                  {draft ? <tr data-version-row="draft"><td>Draft</td><td><Pill tone="info">Draft</Pill></td><td>{draft.author}<span className="block text-xs text-text-muted">{momentWords(draft.updatedAt)}</span></td><td>—</td><td /></tr> : null}
                   {versions.map((v) => <tr key={v.version} data-version-row={v.version}>
                     <td>{v.version}</td>
                     <td data-version-state><Pill tone={v.state === "Published" ? "ok" : "neutral"}>{v.state}</Pill></td>
-                    <td>{v.publisher ?? "—"} · {momentWords(v.publishedAt)}</td>
+                    <td>{v.publisher ?? "—"}<span className="block text-xs text-text-muted">{momentWords(v.publishedAt)}</span></td>
                     <td className="[overflow-wrap:anywhere]">{v.rollbackOf ? `Rollback of ${v.rollbackOf}: ` : ""}{v.note ?? "—"}</td>
                     <td>{v.state !== "Published" && may.rollback ? <Button size="sm" variant="outline" onClick={() => open({ kind: "rollback", v }, `[data-rollback-open="${v.version}"]`)} data-rollback-open={v.version}>Roll back to {v.version}</Button> : null}</td>
                   </tr>)}
