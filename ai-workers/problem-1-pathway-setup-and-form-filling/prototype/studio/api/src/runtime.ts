@@ -24,7 +24,7 @@ import { firmByKey, firmOfActor, firmIdOfActor, STAND_IN } from "./firms.ts";
 import { clientCode, clientLineOf, clientOfFirm, newClient } from "./clients.ts";
 import { FO_PERSON_PORT, type FoPersonPort } from "../../ports/fo-person.ts";
 import { currentFirm, withFirm } from "./platform/firm-scope.ts";
-import { openCaseFromOffer } from "./case-clients/prospect-won.ts"; // FO-8
+import { offerOf, openCaseFromOffer } from "./case-clients/prospect-won.ts"; // FO-8; FO-8-f2: offerOf
 import { auditEvent } from "./platform/audit/audit-event.ts";
 import { PermissionKeys, problem, staffOf, type StaffContext } from "./platform/identity/keys.ts";
 import { ConfigRefused, platformConfig } from "./platform/config/settings.ts";   // QA-621: the loaded configuration's environment
@@ -372,7 +372,13 @@ export class Runtime {
         // CS-K1 part 2: born with its front-office party, in this transaction (a rollback removes both). A simulated opener
         // names no staff member, so the front office's line is the opening's own door (review m1, breaker F5).
         const made = b.clientId !== undefined ? null : await newClient(tx, { workspaceId, firmKey: firm!.key, combinationId: b.combinationId, displayName: b.principal.displayName, createdBy: actor.id }, this.foPerson, by.startsWith("staff:") ? by : "system:runtime.case-opening");
-        const clientId = made?.id ?? (await clientOfFirm(tx, { workspaceId, firmKey: firm!.key, id: b.clientId }))?.id ?? fail("No such client.", HttpStatus.NOT_FOUND);
+        const given = made ? null : (await clientOfFirm(tx, { workspaceId, firmKey: firm!.key, id: b.clientId })) ?? fail("No such client.", HttpStatus.NOT_FOUND);
+        // FO-8-f2 (Lead 34, #5309 q3): while a client's "Open a case?" offer is OPEN, its case opens from the offer only
+        // (openCaseFromOffer, the one caller that passes inTx), so the principal is the won prospect's and case.opened is
+        // written. Read after the firm's opening lock above, so it is the offer's state at this commit; nothing is written.
+        if (given && !inTx && (await offerOf(tx, given))?.state === "OPEN")
+          problem(409, "Open it from the offer", `This client came from a won prospect and its "Open a case?" offer is still open, so open the case from the offer (POST /api/runtime/clients/${given.id}/open-case). Nothing was opened.`, { code: "OFFER_OPEN", openCase: `/api/runtime/clients/${given.id}/open-case` });
+        const clientId = made?.id ?? given!.id;
         madeClient = made ? { id: made.id, code: clientCode(made.clientNumber) } : null;
         const party = await tx.party.create({ data: { workspaceId, firmId: firmId!, profile: { create: { workspaceId, displayName: b.principal.displayName } } } });
         // A24-1 (P-492, CS-7, AG-7-3): the firm's next case number for this year, taken in this transaction: an opening
