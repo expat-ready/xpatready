@@ -166,7 +166,7 @@ function gridCitations(g: GridShape): string[] {
     c(name, f.source_ref);
     const top = f.combine === "SUM" ? f.maximum : Math.max(...f.bands.map((b: { points: number }) => b.points));
     if (f.source_ref !== "Sample" && !cells(f.source_ref).some((x) => new RegExp(`\\b${f.maximum}\\b`).test(x)) && top !== f.maximum) out.push(`${name}: its maximum ${f.maximum} is neither in its quote nor its highest band`);
-    f.bands.forEach((b: { points: number; source_ref: Ref }, i: number) => {
+    f.bands.forEach((b: { points: number; when: unknown; source_ref: Ref }, i: number) => {
       c(`${name} band ${i + 1}`, b.source_ref);
       // A row's cell, or (no points table on the page, a yes earns the factor) the heading's "(maximum N points)".
       if (b.source_ref !== "Sample" && !cells(b.source_ref).includes(String(b.points)) && !cells(b.source_ref).some((x) => x.includes(`(maximum ${b.points} points)`))) out.push(`${name} band ${i + 1}: ${b.points} is not a cell of its quoted row`);
