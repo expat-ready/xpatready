@@ -1,0 +1,5 @@
+PASS  R1.36 QA-895 setup: the preview names 2 people, both will get it — {"status":200,"line":"Will send to 2, skipped 0."}
+PASS  R1.36 QA-895 (fails until FO-12s-f1): a Send after the list changed since the preview is refused 409 PREVIEW_AGAIN and Mo, never previewed, gets nothing — {"status":409,"code":"PREVIEW_AGAIN","moMail":0}
+FAIL  R1.36 QA-894 (fails until fixed): a lead idle for 40 days does not read "No activity for 7 open days" (the real count, or "7 or more") — "Going cold No activity for 7 open days (last activity Oct 27, 2026, 9:01 p.m.)."
+
+2/3 passed
