@@ -24,6 +24,7 @@ Done when: `tests/check_pf4br_web_refresh.ts` passes with a pass and a fail per 
 ## Checks
 * `tsx studio/tests/check_pf4br_web_refresh.ts` (isolated copy, Sample key ring in its usage line): 40/40 at the fresh-break fix (32/32 at 9e7d52efb). W1 memory only, W2 new tab, W3 refresh before expiry only after use, W4 the 28-day idle limit ("Please sign in again", axe clean, keyboard only back in), W5 Sign out, W6 two people in one browser, W7 a page's own fetch while dormant, W8 refresh outage, W9 Sales' Sign out, W10-W12 two people: A's dormant and live sign-out and A's revocation leave C's session, cookie and mark, and a tab on the card takes up C's sign-in: a pass and a fail each.
 * At 3020f9e on fresh isolated copies, twice: check_pf4br_web_refresh 40/40, check_pf4br_refresh 76/76, j_5 28/28 (exit 0 each); once: check_pf4bs_signin_page_browser 32/32, check_pf6_staff_browser 93/93, check_pf6a_frame_browser 52/52, check_pf31_multitab_browser 76/76, check_pf6f_callback_browser 11/11, check_fo4_sales_browser 47/47.
+* Queue fix (test only): W7 waited on the wrong attribute and swallowed its timeout, so on a slow runner the clock moved before the Activity log had loaded (queue draft #5552: failed twice). Fixed wait: check_pf4br_web_refresh 40/40 twice on fresh copies.
 * `deploy/cdk`: `npm test` 242/242 (two new: the firm staff client's refresh life pinned, pass; 28 days, Cognito's 30-day default, a day short, days as the unit or none, fail on both domain and no-domain stacks; `edge.test.ts`'s hash takes out only that pinned value).
 * `run-suites.sh --only` on fresh isolated copies at ed20e29/788780/c7ed02a: check_pf4br_refresh 76/76, check_pf4bs_signin_page_browser 32/32, check_pf6_staff_browser 93/93, check_pf6a_frame_browser 52/52, check_pf31_multitab_browser 76/76, check_pf6f_callback_browser 11/11, check_fo4_sales_browser 47/47, check_pf18ns_bell_browser 28/28, check_pf5t_terms_browser 35/35, check_csd6_reads_browser 19/19, check_aud4s_activity_log_browser 63/63, check_csk1s_clients_browser 33/33, check_csc1s_decision_browser 52/52 (all exit 0). `j_5` 28/28.
 * `--changed` selects ALL (a shared web session file): the PR's check runs the rest.
@@ -41,6 +42,7 @@ Mutation: sales-frame.tsx setStaffToken(null) (before review r2) -> W9 fail and 
 Mutation: session.ts signOutStaff takes any remembered session's cookie as its own (fresh break M1, m1) -> W10 fail, W10 C still in, W11 fail, W11 pass fail (exit 1)
 Mutation: session.ts an ending tab clears the mark whoever's it is (fresh break m2) -> W12 fail and W12 pass fail (exit 1)
 Mutation: session.ts no storage listener (fresh break m3) -> W10 pass fails (exit 1)
+Mutation: check_pf4br_web_refresh.ts W7's old wait (the `disabled` attribute, timeout swallowed) with the Activity log answering 3 s late -> W7 TimeoutError at the Export click, as in queue runs #5550 and #5552 (exit 1); the new wait (aria-disabled, no swallow) with the same delay -> 40/40
 
 ## Review findings, each answered once
 * Round 1 reviewer (c4a1ec3) I1, a tab could become another person at its refresh: fixed in c7ed02a (W6). Breaker B1: the same.
@@ -68,6 +70,7 @@ Question for the tech lead: the brief says "pins CDK RefreshTokenValidity to 28 
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (only the PF-4br row), open PRs (none names PF-4br or a staff refresh; Lead 43 at 00:2x IST, again here), main's code at b386eedbb (`refresh` in web: none; `RefreshTokenValidity` in deploy: none) and qa/BUGS.md; none.
 Docs read: aws-cdk-lib@2.278.0 UserPoolClientOptions.refreshTokenValidity and refreshTokenRotationGracePeriod (node_modules/aws-cdk-lib/aws-cognito/lib/user-pool-client.d.ts; docs.aws.amazon.com is not reachable from this cloud session)
 Docs read: @aws-sdk/client-cognito-identity-provider@3.1161.0 RefreshTokenValidity, RefreshTokenRotationType, GetTokensFromRefreshTokenRequest (dist-types/models/models_0.d.ts)
+Retry fix: check_pf4br_web_refresh.ts
 Cost: US$0 (no model call; live AI off). Context share: about 40% of this session.
 On the demo: at :4400 sign in on the sign-in card with a password and code, then open a second tab on /home: it opens signed in.
 

@@ -269,7 +269,10 @@ try {
   const p7 = watch(await c7.newPage()); await p7.goto(`${BASE}/platform/activity-log`); await card(p7);
   await signInOnCard(p7, R, null);
   await p7.locator("[data-audit-export]").waitFor({ timeout: 20_000 });
-  await p7.waitForFunction(() => !document.querySelector("[data-audit-export]")?.hasAttribute("disabled"), undefined, { timeout: 20_000 }).catch(() => {});
+  // The list must have loaded (Export CSV enabled: the button says so with aria-disabled, not disabled) before the clock is
+  // moved: a list still loading when the token runs out unused waits for the person's next use, and a test click on a
+  // disabled button is never sent (the CI retry of batch #5550 and the queue run of #5552 timed out here).
+  await p7.waitForFunction(() => { const b = document.querySelector("[data-audit-export]"); return !!b && b.getAttribute("aria-disabled") !== "true"; }, undefined, { timeout: 30_000 });
   await p7.clock.fastForward(59 * 60_000 + 10_000); await p7.clock.fastForward(2 * 60_000);   // the token has run out, unused
   let release!: () => void; const held = new Promise<void>((r) => { release = r; });
   await p7.route("**/api/platform/session/refresh", async (r) => { await held; await r.continue(); });
