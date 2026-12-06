@@ -36,6 +36,8 @@ const [FA, FB] = [u(4401), u(4402)];
 const FORCED = [...read(`prisma/migrations/${WALLS}/migration.sql`).split("FOREACH t IN ARRAY ARRAY[")[1].split("]")[0].matchAll(/'(\w+)'/g)].map((m) => m[1]);
 /** The gate's allow file: tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE, its keys. */
 const pf12 = read("tests/check_pf12_walls.ts");
+/** PF-12's allow-list of firm-fill functions that stay SECURITY INVOKER (tests/check_pf12_walls.ts FIRM_FILL_INVOKER), its keys. */
+const FILL_INVOKER = [...pf12.slice(pf12.indexOf("const FIRM_FILL_INVOKER"), pf12.indexOf("const OWN_DEFINER")).matchAll(/(?:^|[{,])\s*(\w+): "/gm)].map((m) => m[1]);
 const ELSEWHERE = [...pf12.slice(pf12.indexOf("const FIRM_ID_ELSEWHERE"), pf12.indexOf("const elsewhere")).matchAll(/(?:^|[{,])\s*(\w+): "/gm)].map((m) => m[1]);
 /** CS-W3's ALLOW list: the case-side files not yet proven to run with the firm set. */
 const csw3 = read("tests/check_csw3_firm_scope.ts");
@@ -208,9 +210,9 @@ function walls(db: string, round: number) {
     where not t.tgisinternal and c.relname = any('{${FORCED.join(",")}}') and p.proname <> 'platform_firm_first' and p.prosecdef and (has_function_privilege('xr_app', p.oid, 'EXECUTE') or has_function_privilege('xr_staff_bypass', p.oid, 'EXECUTE'))`);
   const tried = attach("case_firm_fill");
   const invoker = sqlIn(db, `select coalesce(string_agg(distinct p.proname, ',' order by p.proname), '') from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_proc p on p.oid = t.tgfoid
-    where not t.tgisinternal and c.relname = any('{${FORCED.join(",")}}') and p.proname ~ '^case_(cases_|answers_)?firm_' and (p.prosecdef or p.proowner = 'xr_wall_reader'::regrole)`);
+    where not t.tgisinternal and c.relname = any('{${FORCED.join(",")}}') and p.proname = any('{${FILL_INVOKER.join(",")}}') and (p.prosecdef or p.proowner = 'xr_wall_reader'::regrole)`);
   ok(`CS-W4 round ${round} fail (breaker M1): no reader-run trigger function of a forced table is runnable by xr_app or xr_staff_bypass; CS-W2's firm functions still run as the caller; and as firm A, case_firm_fill attached to a temporary table never reads firm B's row`,
-    open === "" && invoker === "" && !tried.out.includes(FB) && !tried.err.includes(FB), { open, invoker, tried });
+    open === "" && FILL_INVOKER.length === 14 && invoker === "" && !tried.out.includes(FB) && !tried.err.includes(FB), { open, invoker, fills: FILL_INVOKER.length, tried });
   // Breaker run 2 M2: no function the wall reader owns that builds SQL at run time (EXECUTE ... format) is runnable by the
   // app's roles (fo_dup_live_party read any walled row's column through a temporary table named like its table).
   const dynamic = sqlIn(db, `select coalesce(string_agg(p.proname, ',' order by p.proname), '') from pg_proc p where p.proowner = 'xr_wall_reader'::regrole and regexp_replace(p.prosrc, 'execute\\s+(function|procedure)', '', 'gi') ~* '\\mexecute\\M'
