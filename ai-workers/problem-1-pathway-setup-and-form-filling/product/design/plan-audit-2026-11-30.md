@@ -11,7 +11,7 @@ Read-only audit for the tech lead. Evidence comes only from origin/main at **f00
 * **The future-pipeline diagram with Claude's roles in it** is **"The target factory" in `P/design/factory-v3-plan-2026-11-26.html`**. Its key has three colours: "Claude provides" (Code Review, PR Steward, Claude Approvals), "GitHub or Mergify provides" (main locked, Mergify queue) and "Ours" (Lead shapes the row, cloud builders, reviewer and breaker, qa proof). The founder approved it in **P-845**, and **P-849** changed it: no machine user, and Claude Approvals is the approver.
 * The companion strip is the 11-stage table in `P/design/claude-ship-vs-our-pipeline-2026-11-26.html`, "Shape row 1 … Checks, switch 11". It shows which of our stages Claude Ship covers.
 * `P/design/claude-ship-best-practice-2026-11-27.md` is the corrected rollout order: Code Review first, then Steward on Manual, then Approvals in observe mode, then the switch.
-* `P/design/engineering-machinery-2026-11-28.html` is the newest diagram, but it shows the **measured current** machinery. Its only future part is "A6 observe week → A10 switch". Its "What we are missing" list is used in section 3 below.
+* `P/history/lab-2026-12-06/engineering-machinery-2026-11-28.html` is the newest diagram, but it shows the **measured current** machinery. Its only future part is "A6 observe week → A10 switch". Its "What we are missing" list is used in section 3 below.
 * `P/design/control-room-2026-11-26.html` is the report format (A386/A401, "version 5"). It is not a pipeline design, but its watchers are included below.
 * `v3-agent-first-framework-2026-11-26.md` is a pointer to a private blueprint for a fresh v3 build (Claude Doc). It is not audited here, because it is not on main.
 
@@ -24,7 +24,7 @@ Status key:
 * **Not built**: nothing on main yet.
 * **Dropped**: removed by a decision, which is named.
 
-"Lab row" gives the LR id and its gate from `P/design/lab-register-2026-11-27.md`. "Enforced?" comes from RULES.md's "Enforced by" column, or names the check that holds the element.
+"Lab row" gives the LR id and its gate from `P/history/lab-2026-12-06/lab-register-2026-11-27.md`. "Enforced?" comes from RULES.md's "Enforced by" column, or names the check that holds the element.
 
 ### A. The target factory (factory-v3 diagram, 9 boxes)
 

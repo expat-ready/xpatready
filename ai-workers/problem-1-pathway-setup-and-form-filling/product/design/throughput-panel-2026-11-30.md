@@ -1,6 +1,6 @@
 # Throughput panel: can Release 1 reach 82 Works by 3 Dec 08:00 IST? (30 Nov 2026, ~09:00 IST)
 
-Founder ask A496 (typed ~08:5x IST 30 Nov to Lead 2): "is it a technical problem, a resource problem ... there must be some solution ... I wanted to complete everything by the third of December ... set up your team relevant expert who can solve this." Three read-only expert agents (Opus 5.5) reviewed the repository and GitHub independently: flow and constraints, CI/review/merge pipeline, agent orchestration and qa. Lead 2 combined them. Evidence files: `design/factory-explainer-2026-11-30-findings.md`, `design/plan-15-works-24h-2026-11-30.md`, `design/lane-plan-48h-2026-11-30.md`.
+Founder ask A496 (typed ~08:5x IST 30 Nov to Lead 2): "is it a technical problem, a resource problem ... there must be some solution ... I wanted to complete everything by the third of December ... set up your team relevant expert who can solve this." Three read-only expert agents (Opus 5.5) reviewed the repository and GitHub independently: flow and constraints, CI/review/merge pipeline, agent orchestration and qa. Lead 2 combined them. Evidence files: `history/lab-2026-12-06/factory-explainer-2026-11-30-findings.md`, `design/plan-15-works-24h-2026-11-30.md`, `design/lane-plan-48h-2026-11-30.md`.
 
 ## Answer
 **A process problem, not technical and not resources.** All three experts agree.

@@ -97,7 +97,7 @@ Verdict: Block
 ## Round 2 (aed88ed40)
 
 Diff only: `git diff d40ab537d aed88ed40` (14 files). The local tree was clean at aed88ed40cd9945a6b194bb8b1a648e842928888. Note: the PR head on GitHub
-is now **5ee15be36**, one line later in `design/lab-register-2026-11-27.md`. This verdict is for aed88ed40 only.
+is now **5ee15be36**, one line later in `history/lab-2026-12-06/lab-register-2026-11-27.md`. This verdict is for aed88ed40 only.
 
 ### What I ran
 * `check-weakening.sh` 11/0 · `check-queue-gate.sh` 278/0 · `check-lead-read-gate.sh` 140/0 · `check-records-queue.sh` 16/0 ·
