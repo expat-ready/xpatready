@@ -62,6 +62,8 @@ async function newPage(tok: string, width = 1440): Promise<Page> {
 const visit = async (p: Page, path: string, ready: string) => { await p.goto(`${BASE}${path}`); await p.locator(ready).first().waitFor({ timeout: 30_000 }); await p.waitForLoadState("networkidle"); };
 const bannerText = async (p: Page) => (await p.locator("[data-hold-banner]").count()) ? (await p.locator("[data-hold-banner]").innerText()).replace(/\s+/g, " ") : null;
 const HOME = ["/home", "[data-home]"] as const, TASKS = ["/tasks", "[data-tasks-page]"] as const;
+/** Waits for Needs you's paused line; a timeout is a recorded FAIL in the check that reads it (never swallowed). */
+const pausedShows = (p: Page) => p.locator("[data-needs-you-paused]").waitFor({ timeout: 15_000 }).then(() => true, () => false);
 const DUTY = /\b(must|required by law|legal(ly)?|obliged|obligation|regulat)/i;
 
 try {
@@ -76,11 +78,11 @@ try {
   const pO = await newPage(tO);
   await visit(pO, ...HOME);
   const homeO = await bannerText(pO);
-  await pO.locator("[data-needs-you-paused]").waitFor({ timeout: 30_000 });
+  const pausedO = await pausedShows(pO);
   const failedText = await pO.getByText("Could not load what needs you.").count();
   const heading = await pO.getByRole("heading", { level: 1, name: "Home" }).count();
   ok("PF-5s-p3 H2 pass: sample-solo's Owner on Home on hold: the banner with the billing link, Home loads, no \"Could not load what needs you.\"",
-    !!homeO?.includes("subscription is on hold") && (await pO.locator("[data-hold-banner-link]").count()) === 1 && heading === 1 && failedText === 0 && (await pO.locator("[data-needs-you-paused]").count()) === 1, { homeO, failedText, heading });
+    !!homeO?.includes("subscription is on hold") && (await pO.locator("[data-hold-banner-link]").count()) === 1 && heading === 1 && failedText === 0 && pausedO, { homeO, failedText, heading, pausedO });
   await pO.screenshot({ path: join(SHOTS, "home-hold-owner-1440.png"), fullPage: true });
   await visit(pO, ...TASKS);
   const tasksO = await bannerText(pO);
@@ -90,21 +92,21 @@ try {
   const pC = await newPage(tC);
   await visit(pC, ...HOME);
   const homeC = await bannerText(pC);
-  await pC.locator("[data-needs-you-paused]").waitFor({ timeout: 30_000 });
+  const pausedC = await pausedShows(pC);
   await visit(pC, ...TASKS);
   const tasksC = await bannerText(pC);
-  ok("PF-5s-p3 H2 pass: a Case Officer (no billing key) sees the banner on Home and Tasks, told who can pay, no billing link",
-    !!homeC?.includes("Owner or an Admin") && !!tasksC?.includes("subscription is on hold") && (await pC.locator("[data-hold-banner-link]").count()) === 0, { homeC, tasksC });
+  ok("PF-5s-p3 H2 pass: a Case Officer (no billing key) sees the banner on Home and Tasks, told who can pay, no billing link; Home's Needs you says paused",
+    pausedC && !!homeC?.includes("Owner or an Admin") && !!tasksC?.includes("subscription is on hold") && (await pC.locator("[data-hold-banner-link]").count()) === 0, { homeC, tasksC });
   await pC.screenshot({ path: join(SHOTS, "tasks-hold-case-officer-1440.png"), fullPage: true });
   ok("PF-5s-p3 H2: the banner's words name no legal duty (SA-2-38)", ![homeO, homeC].some((t) => !t || DUTY.test(t)), { homeO, homeC });
 
   // ------------------------------------------------------------------------------------------------ H4: sizes and axe
   for (const width of [1024, 1440]) {
     const p = await newPage(tC, width);
-    await visit(p, ...HOME); await p.locator("[data-needs-you-paused]").waitFor({ timeout: 30_000 });
+    await visit(p, ...HOME); const paused = await pausedShows(p);
     const wide = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     const axe = await new AxeBuilder({ page: p }).withTags(TAGS).analyze();
-    ok(`PF-5s-p3 H4: Home on hold at ${width} px: the banner shows, no sideways scroll, axe clean (no violation)`, (await p.locator("[data-hold-banner]").count()) === 1 && wide <= 1 && axe.violations.length === 0, { wide, axe: axe.violations.map((x) => `${x.id}: ${x.nodes[0]?.target?.join(" ")}`) });
+    ok(`PF-5s-p3 H4: Home on hold at ${width} px: the banner and the paused line show, no sideways scroll, axe clean (no violation)`, paused && (await p.locator("[data-hold-banner]").count()) === 1 && wide <= 1 && axe.violations.length === 0, { wide, axe: axe.violations.map((x) => `${x.id}: ${x.nodes[0]?.target?.join(" ")}`) });
     await p.context().close();
   }
 
