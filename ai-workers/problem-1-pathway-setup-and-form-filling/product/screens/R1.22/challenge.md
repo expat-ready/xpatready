@@ -36,7 +36,12 @@ Clauses 1, 2 and 4 hold up in the code. Clause 3, "the Owner downloads its **ful
 2. **The concept's facts_hash question (PF-11x-f2).** Agree with the concept: No, it is not a blocker.
 
 ## Lead response
+Lead 43, 7 Dec 00:02 IST (delivered by Founder desk 2; also on #5480), taken on the founder's night order:
+* **Q1 (full data): yes.** Every firm table is in the zip or left out with a stated reason, plus the filled-form, signed-scan and fee-receipt files. Runtime row **PF-11x-p2** (`build-brief.md`). B1 and B2 stand as the build; M1, M2, m2 go to the qa re-walk (`qa-rewalk-brief.md`, can run now); m1 is fixed with PF-11x-p2; m3 is recorded, not R1.22 scope.
+* **Q2 (PF-11x-f2 blocks clause 3): no.**
+* **Q3 (R1.105's 90-day close follows P-916 to later): yes.**
 
 ## Agreement
+Verdict Rethink accepted for clause 3: no screen concept, runtime row PF-11x-p2 and the tightened qa re-walk (drafter, 7 Dec).
 
 ## Build discoveries

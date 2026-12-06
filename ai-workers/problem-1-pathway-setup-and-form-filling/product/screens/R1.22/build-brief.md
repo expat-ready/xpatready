@@ -1,10 +1,10 @@
 # Build brief — R1.22 clause 3: the firm's full download holds every firm table and the case side's files
 
-/next runtime PF-11x part 2 (proposed; the Lead names the row)
+/next runtime PF-11x-p2
 Item: R1.22
 Model: Opus 5.5, effort: medium (P-930). Live AI off, US$0. Own isolated copies and databases, never :4400.
 
-**Held for founder question 1** in `screens/R1.22/concept.md` (what "full data" means). Start only on a yes; on "R1.22-later" this brief goes to the follow-up rows unchanged. Not app code tonight (P-931).
+**Founder question 1 answered yes** (Lead 43, 7 Dec 00:02 IST, on #5480): every firm table or a stated reason, plus the form, scan and receipt files; row PF-11x-p2.
 
 **Why:** the 6 Dec challenge (`screens/R1.22/challenge.md` B1, B2) found the zip's own README saying signed scans, fee receipts and filled forms are listed by sha256 only, and review rounds, portal links and import history are "not in this download yet" (`api/src/case-export/firm-sections.ts:92`, `api/src/platform/firm-export/platform-sections.ts:59`); the platform exporter has 15 tables and no all-tables check.
 
