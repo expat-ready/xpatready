@@ -33,9 +33,23 @@ Build discovery (outside the brief's "header comment only" for `my-calendar-page
 
 stop after 3 tries on the same failing test, then ask the tech lead.
 
-**Mutation** (each applied alone, then reverted; check_fo3s6 19/19 again after each): see the list under Checks.
+**Mutation** (each applied alone on 5d48b3cc0d in a scratch worktree, then reverted; check_fo3s6 back to 19/19, 0 FAIL):
+* The callback's `SCOPES_MISSING` → `partial` mapping removed: 1 FAIL.
+* The fake box used off local instead of the ring's: 2 FAIL.
+* The redirect built from the localhost `appUrl`: 2 FAIL.
+* The https-origin guard removed: 5 FAIL.
+* The client secret no longer required: 1 FAIL.
+* `test` treated like `local` (the fake bound): 13 FAIL.
+* Equivalent: the `startsWith("https://")` check in `httpsOrigin` (publicOrigin already refuses http off local) and `!s.ring` (with no ring, `signinKey` is null off local, so the guard still holds).
 
-**Checks.** See the result lines below; they are filled from the runs on the head.
+**Checks.** Related suites by their usage lines (`run-suites.sh --only`, 10 suites) on e98ba10662. The code is the same as the head; later commits change records only.
+* PASS: check_fo3s6_google_binding 19/19, check_fo3s5_calendar_browser 24/24, check_fo3s2_google_adapter 83/83, check_fo3s4_calendar_sync 70/70, check_fo3s1_calendar_schema 57, check_fo3_booking 133, check_fo3sr_routes 29/29, check_fo3st1_calendar_browser 32/32, check_pf1_module_routes 28/28.
+* check_pf28_inputs: FAIL here on two lines outside this diff.
+  * `plat_system_integration 0→11` during the probes: PF-119's integration checks store, merged 4 Dec.
+  * DW2 on `POST /api/platform/complaints/:id/handler`.
+  * Neither shares a file with this PR; the PR's ci runs it on GitHub's runners.
+* typecheck.mjs: PASS (15 known, 0 new). eslint on the changed files: clean. graph.mjs --check: G1 0, G2 0, G4 0, G5 0. count-any: 413 at base, 413 now.
+* Walk at 1440 px: the fo3s5 browser check (Not connected → partial notice → Dismiss → Connect Google → Allow → Connected …), exit 0. Screenshots stay on the copy under `product/screens/FO-3s5/screenshots/` (01b-partial-1440).
 
 **Explainer.** On staging (and later production), once the server has Google's client, its key ring and its public https address, a staff member can connect their real Google calendar under My account › Calendar. Google's own page asks them to allow access, and they come back connected. If they untick one of the permissions, the page tells them plainly to connect again and leave every box ticked, and nothing is stored. A server missing any of those settings keeps saying the calendar is not available. It never sends Google a wrong return address.
 
