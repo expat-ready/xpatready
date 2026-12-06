@@ -1,0 +1,30 @@
+{
+  "item": "R1.117",
+  "name": "117 Our staff administration: invite (company domains), deactivate, reactivate, reset two-step, account-manager handover",
+  "pr": 5379,
+  "sha": "2d653ea7ed33c5c695a48f217dbfd8682ebf86ec",
+  "run_id": "47638906538",
+  "run_url": "https://github.com/expat-ready/xpatready/actions/runs/47638906538",
+  "at": "2026-12-06T10:34:36.691Z",
+  "overall": "PASS",
+  "why": [],
+  "suites": [
+    {
+      "kind": "journey",
+      "name": "tests/journeys/j_117.ts",
+      "result": "pass",
+      "exit": 0
+    },
+    {
+      "kind": "scan",
+      "name": "no key or secret value in the recording",
+      "result": "pass",
+      "exit": 0
+    }
+  ],
+  "video": "https://github.com/expat-ready/xpatready/actions/runs/47638906538/artifacts/15983725225",
+  "trace": null,
+  "file": "product/qa/verdicts/auto/R1.117-2d653ea7ed33c5c695a48f217dbfd8682ebf86ec.json",
+  "repo": "expat-ready/xpatready",
+  "note": "Machine half only (P-339 pack on main's head on GitHub's runners); qa reads this, walks the journey (gate A) and alone sets Works in qa/CAPABILITIES.md."
+}
