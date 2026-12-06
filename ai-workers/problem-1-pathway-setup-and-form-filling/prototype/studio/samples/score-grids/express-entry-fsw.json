@@ -1,0 +1,1293 @@
+{
+ "key": "express_entry.fsw",
+ "label": "Federal Skilled Worker selection factors",
+ "selection_model": "FIXED_PASS_MARK",
+ "pass_mark": 67,
+ "maximum": 100,
+ "combinations": [
+  "retail.permanent_residence.express_entry.federal_skilled_worker_program"
+ ],
+ "source_ref": {
+  "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+  "section": "Selection factors",
+  "quote": "We'll assess your selection factors and assign an overall score out of 100. / If you score 67 points or higher, you may qualify for the Federal Skilled Worker Program.",
+  "date": "2026-12-04"
+ },
+ "cap_groups": [
+  {
+   "key": "fsw.adaptability",
+   "maximum": 10,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+    "section": "Selection factors › Adaptability (maximum 10 points)",
+    "quote": "Adaptability | Maximum 10 points",
+    "date": "2026-12-05"
+   }
+  }
+ ],
+ "factors": [
+  {
+   "key": "fsw.first_language.reading",
+   "role": "PRINCIPAL",
+   "facts": [
+    "person.first_language.reading"
+   ],
+   "maximum": 6,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+    "section": "Selection factors › Language skills (maximum 28 points) › First official language (maximum 24 points)",
+    "quote": "First official language (maximum 24 points)",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "gte",
+      "field": "person.first_language.reading",
+      "value": 9
+     },
+     "points": 6,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Language skills (maximum 28 points) › First official language (maximum 24 points)",
+      "quote": "CLB level 9 or higher | 6 | 6 | 6 | 6",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.first_language.reading",
+      "value": 8
+     },
+     "points": 5,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Language skills (maximum 28 points) › First official language (maximum 24 points)",
+      "quote": "CLB level 8 | 5 | 5 | 5 | 5",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.first_language.reading",
+      "value": 7
+     },
+     "points": 4,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Language skills (maximum 28 points) › First official language (maximum 24 points)",
+      "quote": "CLB level 7 | 4 | 4 | 4 | 4",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  },
+  {
+   "key": "fsw.first_language.writing",
+   "role": "PRINCIPAL",
+   "facts": [
+    "person.first_language.writing"
+   ],
+   "maximum": 6,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+    "section": "Selection factors › Language skills (maximum 28 points) › First official language (maximum 24 points)",
+    "quote": "First official language (maximum 24 points)",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "gte",
+      "field": "person.first_language.writing",
+      "value": 9
+     },
+     "points": 6,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Language skills (maximum 28 points) › First official language (maximum 24 points)",
+      "quote": "CLB level 9 or higher | 6 | 6 | 6 | 6",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.first_language.writing",
+      "value": 8
+     },
+     "points": 5,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Language skills (maximum 28 points) › First official language (maximum 24 points)",
+      "quote": "CLB level 8 | 5 | 5 | 5 | 5",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.first_language.writing",
+      "value": 7
+     },
+     "points": 4,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Language skills (maximum 28 points) › First official language (maximum 24 points)",
+      "quote": "CLB level 7 | 4 | 4 | 4 | 4",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  },
+  {
+   "key": "fsw.first_language.listening",
+   "role": "PRINCIPAL",
+   "facts": [
+    "person.first_language.listening"
+   ],
+   "maximum": 6,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+    "section": "Selection factors › Language skills (maximum 28 points) › First official language (maximum 24 points)",
+    "quote": "First official language (maximum 24 points)",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "gte",
+      "field": "person.first_language.listening",
+      "value": 9
+     },
+     "points": 6,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Language skills (maximum 28 points) › First official language (maximum 24 points)",
+      "quote": "CLB level 9 or higher | 6 | 6 | 6 | 6",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.first_language.listening",
+      "value": 8
+     },
+     "points": 5,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Language skills (maximum 28 points) › First official language (maximum 24 points)",
+      "quote": "CLB level 8 | 5 | 5 | 5 | 5",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.first_language.listening",
+      "value": 7
+     },
+     "points": 4,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Language skills (maximum 28 points) › First official language (maximum 24 points)",
+      "quote": "CLB level 7 | 4 | 4 | 4 | 4",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  },
+  {
+   "key": "fsw.first_language.speaking",
+   "role": "PRINCIPAL",
+   "facts": [
+    "person.first_language.speaking"
+   ],
+   "maximum": 6,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+    "section": "Selection factors › Language skills (maximum 28 points) › First official language (maximum 24 points)",
+    "quote": "First official language (maximum 24 points)",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "gte",
+      "field": "person.first_language.speaking",
+      "value": 9
+     },
+     "points": 6,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Language skills (maximum 28 points) › First official language (maximum 24 points)",
+      "quote": "CLB level 9 or higher | 6 | 6 | 6 | 6",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.first_language.speaking",
+      "value": 8
+     },
+     "points": 5,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Language skills (maximum 28 points) › First official language (maximum 24 points)",
+      "quote": "CLB level 8 | 5 | 5 | 5 | 5",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.first_language.speaking",
+      "value": 7
+     },
+     "points": 4,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Language skills (maximum 28 points) › First official language (maximum 24 points)",
+      "quote": "CLB level 7 | 4 | 4 | 4 | 4",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  },
+  {
+   "key": "fsw.second_language",
+   "role": "PRINCIPAL",
+   "facts": [
+    "grid.lowest_clb.person.second_language"
+   ],
+   "maximum": 4,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+    "section": "Selection factors › Language skills (maximum 28 points) › Second official language (maximum 4 points)",
+    "quote": "Second official language (maximum 4 points)",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "gte",
+      "field": "grid.lowest_clb.person.second_language",
+      "value": 5
+     },
+     "points": 4,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Language skills (maximum 28 points) › Second official language (maximum 4 points)",
+      "quote": "At least CLB 5 in all of the 4 abilities | 4",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "lte",
+      "field": "grid.lowest_clb.person.second_language",
+      "value": 4
+     },
+     "points": 0,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Language skills (maximum 28 points) › Second official language (maximum 4 points)",
+      "quote": "CLB 4 or less in any of the 4 abilities | 0",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  },
+  {
+   "key": "fsw.education",
+   "role": "PRINCIPAL",
+   "facts": [
+    "person.education_level"
+   ],
+   "maximum": 25,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+    "section": "Selection factors › Education (maximum 25 points)",
+    "quote": "Education (maximum 25 points)",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.education_level",
+      "value": "doctoral"
+     },
+     "points": 25,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/education-assessed.html",
+      "section": "How many points you'll get based on your report › Federal Skilled Workers Program selection factor points",
+      "quote": "University degree at the Doctoral (PhD) level | 25",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.education_level",
+      "value": "masters"
+     },
+     "points": 23,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/education-assessed.html",
+      "section": "How many points you'll get based on your report › Federal Skilled Workers Program selection factor points",
+      "quote": "University degree at the Master's level | 23",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.education_level",
+      "value": "professional"
+     },
+     "points": 23,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/education-assessed.html",
+      "section": "How many points you'll get based on your report › Federal Skilled Workers Program selection factor points",
+      "quote": "Professional degree needed to practice in a licensed profession | 23",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.education_level",
+      "value": "two_or_more"
+     },
+     "points": 22,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/education-assessed.html",
+      "section": "How many points you'll get based on your report › Federal Skilled Workers Program selection factor points",
+      "quote": "Two or more certificates, diplomas, or degrees | 22",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.education_level",
+      "value": "bachelors"
+     },
+     "points": 21,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/education-assessed.html",
+      "section": "How many points you'll get based on your report › Federal Skilled Workers Program selection factor points",
+      "quote": "Bachelor’s degree or other programs (three or more years) at a university, college, trade or technical school, or other institute | 21",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.education_level",
+      "value": "two_year"
+     },
+     "points": 19,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/education-assessed.html",
+      "section": "How many points you'll get based on your report › Federal Skilled Workers Program selection factor points",
+      "quote": "Two-year degree, diploma or certificate from a program at a university, college, trade or technical school, or other institute | 19",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.education_level",
+      "value": "one_year"
+     },
+     "points": 15,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/education-assessed.html",
+      "section": "How many points you'll get based on your report › Federal Skilled Workers Program selection factor points",
+      "quote": "One-year degree, diploma or certificate from a program at a university, college, trade or technical school, or other institute | 15",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.education_level",
+      "value": "secondary"
+     },
+     "points": 5,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/education-assessed.html",
+      "section": "How many points you'll get based on your report › Federal Skilled Workers Program selection factor points",
+      "quote": "Secondary school (high school diploma) | 5",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  },
+  {
+   "key": "fsw.experience",
+   "role": "PRINCIPAL",
+   "facts": [
+    "person.skilled_work_years"
+   ],
+   "maximum": 15,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+    "section": "Selection factors › Skilled work experience (maximum 15 points)",
+    "quote": "Experience | Maximum 15 points",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.skilled_work_years",
+        "value": 1
+       },
+       {
+        "op": "lt",
+        "field": "person.skilled_work_years",
+        "value": 2
+       }
+      ]
+     },
+     "points": 9,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Skilled work experience (maximum 15 points)",
+      "quote": "1 year | 9",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.skilled_work_years",
+        "value": 2
+       },
+       {
+        "op": "lt",
+        "field": "person.skilled_work_years",
+        "value": 4
+       }
+      ]
+     },
+     "points": 11,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Skilled work experience (maximum 15 points)",
+      "quote": "2-3 years | 11",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.skilled_work_years",
+        "value": 4
+       },
+       {
+        "op": "lt",
+        "field": "person.skilled_work_years",
+        "value": 6
+       }
+      ]
+     },
+     "points": 13,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Skilled work experience (maximum 15 points)",
+      "quote": "4-5 years | 13",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "gte",
+      "field": "person.skilled_work_years",
+      "value": 6
+     },
+     "points": 15,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Skilled work experience (maximum 15 points)",
+      "quote": "6 or more years | 15",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  },
+  {
+   "key": "fsw.age",
+   "role": "PRINCIPAL",
+   "facts": [
+    "person.age_years"
+   ],
+   "maximum": 12,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+    "section": "Selection factors › Age (maximum 12 points)",
+    "quote": "Age | Points",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "lt",
+      "field": "person.age_years",
+      "value": 18
+     },
+     "points": 0,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Age (maximum 12 points)",
+      "quote": "Under 18 | 0",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.age_years",
+        "value": 18
+       },
+       {
+        "op": "lt",
+        "field": "person.age_years",
+        "value": 36
+       }
+      ]
+     },
+     "points": 12,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Age (maximum 12 points)",
+      "quote": "18-35 | 12",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.age_years",
+      "value": 36
+     },
+     "points": 11,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Age (maximum 12 points)",
+      "quote": "36 | 11",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.age_years",
+      "value": 37
+     },
+     "points": 10,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Age (maximum 12 points)",
+      "quote": "37 | 10",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.age_years",
+      "value": 38
+     },
+     "points": 9,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Age (maximum 12 points)",
+      "quote": "38 | 9",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.age_years",
+      "value": 39
+     },
+     "points": 8,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Age (maximum 12 points)",
+      "quote": "39 | 8",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.age_years",
+      "value": 40
+     },
+     "points": 7,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Age (maximum 12 points)",
+      "quote": "40 | 7",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.age_years",
+      "value": 41
+     },
+     "points": 6,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Age (maximum 12 points)",
+      "quote": "41 | 6",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.age_years",
+      "value": 42
+     },
+     "points": 5,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Age (maximum 12 points)",
+      "quote": "42 | 5",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.age_years",
+      "value": 43
+     },
+     "points": 4,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Age (maximum 12 points)",
+      "quote": "43 | 4",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.age_years",
+      "value": 44
+     },
+     "points": 3,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Age (maximum 12 points)",
+      "quote": "44 | 3",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.age_years",
+      "value": 45
+     },
+     "points": 2,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Age (maximum 12 points)",
+      "quote": "45 | 2",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.age_years",
+      "value": 46
+     },
+     "points": 1,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Age (maximum 12 points)",
+      "quote": "46 | 1",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "gte",
+      "field": "person.age_years",
+      "value": 47
+     },
+     "points": 0,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Age (maximum 12 points)",
+      "quote": "47 and older | 0",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  },
+  {
+   "key": "fsw.arranged_employment",
+   "role": "PRINCIPAL",
+   "facts": [
+    "person.arranged_employment"
+   ],
+   "maximum": 10,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+    "section": "Selection factors › Arranged employment in Canada (maximum 10 points)",
+    "quote": "Arranged employment in Canada (maximum 10 points)",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.arranged_employment",
+      "value": true
+     },
+     "points": 10,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Arranged employment in Canada (maximum 10 points)",
+      "quote": "Arranged employment in Canada (maximum 10 points)",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  },
+  {
+   "key": "fsw.adaptability",
+   "role": "PRINCIPAL",
+   "facts": [
+    "person.studied_in_canada_2_years",
+    "person.worked_in_canada_1_year",
+    "person.arranged_employment",
+    "person.relative_in_canada"
+   ],
+   "maximum": 10,
+   "combine": "SUM",
+   "cap_group": "fsw.adaptability",
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+    "section": "Selection factors › Adaptability (maximum 10 points)",
+    "quote": "Adaptability | Maximum 10 points",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.studied_in_canada_2_years",
+      "value": true
+     },
+     "points": 5,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Adaptability (maximum 10 points)",
+      "quote": "Your past studies in Canada | 5",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.worked_in_canada_1_year",
+      "value": true
+     },
+     "points": 10,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Adaptability (maximum 10 points)",
+      "quote": "Your past work in Canada | 10",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.arranged_employment",
+      "value": true
+     },
+     "points": 5,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Adaptability (maximum 10 points)",
+      "quote": "Arranged employment in Canada | 5",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.relative_in_canada",
+      "value": true
+     },
+     "points": 5,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Adaptability (maximum 10 points)",
+      "quote": "Relatives in Canada | 5",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  },
+  {
+   "key": "fsw.adaptability",
+   "role": "SPOUSE",
+   "facts": [
+    "grid.lowest_clb.person.first_language",
+    "person.studied_in_canada_2_years",
+    "person.worked_in_canada_1_year"
+   ],
+   "maximum": 10,
+   "combine": "SUM",
+   "cap_group": "fsw.adaptability",
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+    "section": "Selection factors › Adaptability (maximum 10 points)",
+    "quote": "Adaptability | Maximum 10 points",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "gte",
+      "field": "grid.lowest_clb.person.first_language",
+      "value": 4
+     },
+     "points": 5,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Adaptability (maximum 10 points)",
+      "quote": "Your spouse or common-law partner has a language level in either English or French at CLB 4 level or higher in all 4 … / Your spouse or partner’s language level | 5",
+      "date": "2026-12-06"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.studied_in_canada_2_years",
+      "value": true
+     },
+     "points": 5,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Adaptability (maximum 10 points)",
+      "quote": "Your spouse or partner’s past studies in Canada | 5",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.worked_in_canada_1_year",
+      "value": true
+     },
+     "points": 5,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+      "section": "Selection factors › Adaptability (maximum 10 points)",
+      "quote": "Your spouse or common-law partner’s past work in Canada | 5",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  }
+ ],
+ "language_conversion": [
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "SPEAKING",
+   "score_min": 4.0,
+   "score_max": 4.5,
+   "clb": 4,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "4 | 4.0 | 4.5 | 3.5 | 4.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "SPEAKING",
+   "score_min": 5.0,
+   "score_max": 5.0,
+   "clb": 5,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "5 | 5.0 | 5.0 | 4.0 | 5.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "SPEAKING",
+   "score_min": 5.5,
+   "score_max": 5.5,
+   "clb": 6,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "6 | 5.5 | 5.5 | 5.0 | 5.5",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "SPEAKING",
+   "score_min": 6.0,
+   "score_max": 6.0,
+   "clb": 7,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "7 | 6.0 | 6.0 | 6.0 | 6.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "SPEAKING",
+   "score_min": 6.5,
+   "score_max": 6.5,
+   "clb": 8,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "8 | 6.5 | 7.5 | 6.5 | 6.5",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "SPEAKING",
+   "score_min": 7.0,
+   "score_max": 7.0,
+   "clb": 9,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "9 | 7.0 | 8.0 | 7.0 | 7.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "SPEAKING",
+   "score_min": 7.5,
+   "score_max": 9.0,
+   "clb": 10,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "10 and above | 7.5-9.0 | 8.5-9.0 | 8.0-9.0 | 7.5-9.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "LISTENING",
+   "score_min": 4.5,
+   "score_max": 4.5,
+   "clb": 4,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "4 | 4.0 | 4.5 | 3.5 | 4.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "LISTENING",
+   "score_min": 5.0,
+   "score_max": 5.0,
+   "clb": 5,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "5 | 5.0 | 5.0 | 4.0 | 5.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "LISTENING",
+   "score_min": 5.5,
+   "score_max": 5.5,
+   "clb": 6,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "6 | 5.5 | 5.5 | 5.0 | 5.5",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "LISTENING",
+   "score_min": 6.0,
+   "score_max": 7.0,
+   "clb": 7,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "7 | 6.0 | 6.0 | 6.0 | 6.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "LISTENING",
+   "score_min": 7.5,
+   "score_max": 7.5,
+   "clb": 8,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "8 | 6.5 | 7.5 | 6.5 | 6.5",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "LISTENING",
+   "score_min": 8.0,
+   "score_max": 8.0,
+   "clb": 9,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "9 | 7.0 | 8.0 | 7.0 | 7.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "LISTENING",
+   "score_min": 8.5,
+   "score_max": 9.0,
+   "clb": 10,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "10 and above | 7.5-9.0 | 8.5-9.0 | 8.0-9.0 | 7.5-9.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "READING",
+   "score_min": 3.5,
+   "score_max": 3.5,
+   "clb": 4,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "4 | 4.0 | 4.5 | 3.5 | 4.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "READING",
+   "score_min": 4.0,
+   "score_max": 4.5,
+   "clb": 5,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "5 | 5.0 | 5.0 | 4.0 | 5.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "READING",
+   "score_min": 5.0,
+   "score_max": 5.5,
+   "clb": 6,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "6 | 5.5 | 5.5 | 5.0 | 5.5",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "READING",
+   "score_min": 6.0,
+   "score_max": 6.0,
+   "clb": 7,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "7 | 6.0 | 6.0 | 6.0 | 6.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "READING",
+   "score_min": 6.5,
+   "score_max": 6.5,
+   "clb": 8,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "8 | 6.5 | 7.5 | 6.5 | 6.5",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "READING",
+   "score_min": 7.0,
+   "score_max": 7.5,
+   "clb": 9,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "9 | 7.0 | 8.0 | 7.0 | 7.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "READING",
+   "score_min": 8.0,
+   "score_max": 9.0,
+   "clb": 10,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "10 and above | 7.5-9.0 | 8.5-9.0 | 8.0-9.0 | 7.5-9.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "WRITING",
+   "score_min": 4.0,
+   "score_max": 4.5,
+   "clb": 4,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "4 | 4.0 | 4.5 | 3.5 | 4.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "WRITING",
+   "score_min": 5.0,
+   "score_max": 5.0,
+   "clb": 5,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "5 | 5.0 | 5.0 | 4.0 | 5.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "WRITING",
+   "score_min": 5.5,
+   "score_max": 5.5,
+   "clb": 6,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "6 | 5.5 | 5.5 | 5.0 | 5.5",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "WRITING",
+   "score_min": 6.0,
+   "score_max": 6.0,
+   "clb": 7,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "7 | 6.0 | 6.0 | 6.0 | 6.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "WRITING",
+   "score_min": 6.5,
+   "score_max": 6.5,
+   "clb": 8,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "8 | 6.5 | 7.5 | 6.5 | 6.5",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "WRITING",
+   "score_min": 7.0,
+   "score_max": 7.0,
+   "clb": 9,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "9 | 7.0 | 8.0 | 7.0 | 7.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "WRITING",
+   "score_min": 7.5,
+   "score_max": 9.0,
+   "clb": 10,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "10 and above | 7.5-9.0 | 8.5-9.0 | 8.0-9.0 | 7.5-9.0",
+    "date": "2026-12-05"
+   }
+  }
+ ]
+}

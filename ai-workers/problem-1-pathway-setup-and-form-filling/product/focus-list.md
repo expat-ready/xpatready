@@ -55,7 +55,7 @@ Seeded 19 Nov from the two nearest-to-done lists: Lead B's lane order of 19 Nov 
 | R1.3 | CS-W2, CS-W3 | Lead B (Track B) | CS-W2 parts, CS-W3 parts 2-3, CS-W4 |
 | R1.29 | FO-9b, FO-9s | Lead B (Track B) | FO-9b parts 1-2, FO-9s parts 2-3 |
 | R1.93 | PF-17 | Lead B (Track B) | PF-17 parts 1-4 |
-| R1.54, R1.61 | FO-6, J-61 | Lead B (Track B) | FO-6 parts 3+, FO-6d, J-61 |
+| R1.54, R1.61 | FO-6, FO-6ds, FO-5s, J-61 | Lead B (Track B) | FO-6 parts 3+, FO-6d, FO-6ds addendum r154 (Lead 39 on #3220), FO-5s, J-61 |
 | R1.55 | FO-5d | Lead B (Track B) | FO-5d part 1 |
 | R1.105 | PF-5 | Lead B (Track B) | PF-5 part 4; AUD-2 and PF-11c blocked (AUD-5 done, #2197) |
 | R1.85 | PF-21b, PF-21d | Lead B (Track B) | PF-21b parts 2-3, PF-21d, PF-21rs |
@@ -78,7 +78,7 @@ Seeded 19 Nov from the two nearest-to-done lists: Lead B's lane order of 19 Nov 
 | R1.117 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
 | R1.118 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
 | R1.119 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
-| R1.120 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
+| R1.120 | S1, PF-120 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
 | R1.121 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
 | R1.5 | R1.5 | Lead 15 | next open part on AWS's own address (A556, A557) |
 | R1.15 | R1.15 | Lead 15 | next open part on AWS's own address (A556, A557) |
