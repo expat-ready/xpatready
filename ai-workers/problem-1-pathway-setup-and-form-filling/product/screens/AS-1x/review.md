@@ -431,3 +431,15 @@ Evidence, from the AS-1c branch, which holds this head:
 - check_cs106c 46/46 on a fresh copy; check_as1x 22/22; check_as1c 26/26.
 - j_106 11/11 twice; migration-slots: PASS (20261206062600).
 - Earlier on the same code: as1s 34, as1g 67, as1m 52, j_107 23; typecheck shows no new errors.
+
+## Round 8 (merge-only, 0417505050..f5a4509931: merge of main with QA-887)
+
+0 Important, 0 Nit, 0 Pre-existing.
+
+Diff-only (P-277, round 2 is diff only; Lead 38 / P-933). f5a4509931 is a two-parent merge (0417505050 + origin/main ad77fe8202).
+- The merge's 5 files (QA-887's `staff.ts`, `check_pf117_deactivate_handover.ts` and its qa/reviews pr-body and pr-comments for claude-happy-johnson-2hpm77) do not overlap the PR's 16 files (`git diff --name-only origin/main...HEAD`). `git diff --name-only ad77fe8202 f5a4509931` lists exactly those 16 PR files, so the merge takes main as it is, with no hand edits.
+- No conflict markers in the merge diff or in any PR or merged file.
+- `migration-slots.py check origin/main..HEAD` and `check --batch origin/main..HEAD` both PASS: 1 new migration (20261206062600_library-score-grids__as1x_grid_language) after main's newest, 20261205230000.
+- The builder's checks on f5a4509931 (as1x 22/22, cs106c 46/46, b164 68/68, as1s 34/34, as1c_express_entry_cited 14/14, b148_words 13/13, typecheck PASS) are accepted. The merged code does not touch any AS-1x path, so I did not re-run them.
+
+**Verdict: Approve** (f5a4509931)
