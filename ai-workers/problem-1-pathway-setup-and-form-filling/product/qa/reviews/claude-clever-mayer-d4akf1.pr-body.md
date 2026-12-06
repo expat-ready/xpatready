@@ -1,0 +1,61 @@
+Title: runtime: R1.54 FO-6jb — j_54 walks BoldSign's sandbox with the key, the stand-in without; walks-boldsign.yml (dispatch, main only)
+
+**Pipeline file: `.github/workflows/walks-boldsign.yml` is new. The founder merges this PR** (a workflow that names a secret). The runtime lane's stop check (P-314) flags lanes editing `.github/` and `product/tools/`; Lead 33's brief asked for these two files, so they stay, named here as that exception. No migration, no route, no shared contract change; no app code changes.
+
+**What and why.** FO-6jb (Lead 33, 6 Dec, from QA-879 and Lead 33's ruling 2 in qa's R1.54 report): j_54 could sign only on the copy's stand-in page, so with BoldSign bound W2-W7 failed by construction, and W1 failed on every copy without the key. Now j_54 picks its rail from its environment and names it on every line:
+* **stand-in** (no `PLATFORM_BOLDSIGN_API_KEY`: every lane, walks.yml): W1 checks the request is carried by the stand-in (provider FAKE); no vendor call.
+* **BoldSign sandbox** (the key and `PLATFORM_BOLDSIGN_WEBHOOK_SECRET`, as the new workflow sets them): the copy binds BoldSign (choose.ts); W1 checks provider BOLDSIGN with a real BoldSign document id; each signer signs on BoldSign's own sandbox page; `tests/journeys/boldsign-relay.ts` carries BoldSign's own events to the copy's webhook on Lead 32's three conditions (the files come from BoldSign's real API through the app's adapter; only the events BoldSign reports are carried, read from `/v1/document/properties`; the live webhook is a staging item); the clean-up withdraws any envelope of the walk still in progress. A key without the webhook secret stops the walk in words (exit 2).
+
+**Plan (as built).**
+* `tests/journeys/j_54.ts`: the rail (key → BoldSign, else stand-in), every step label prefixed `[rail: …]`, a start line and an end line naming the rail; W1 per rail; `finish()` per rail (BoldSign: the link must be `https://*.boldsign.com`, `signBoldSignPage` clicks the vendor's disclosure, signature box, typed signature, Finish and confirm, then the relay until the copy records it); the browser blocks BoldSign's hosts only on the stand-in rail; W7's PDF now has a real Letter page (BoldSign places the box on page 1; QA-879: "its sample PDF has no page"); W6 split: the card says Signed (now waited for: it read "Loading the retainer…" when read at once) is a step; the card's signed-copy button (FO-5s) is HELD with P-916's reason when missing (qa report: R1.54-later, "not scored"); `finally` revokes open envelopes (30 s bound). `--ttl 45` (the BoldSign rail is slower).
+* `tests/journeys/boldsign-relay.ts` (new) and `tests/check_boldsign_relay.ts` (new, 11 checks, recorded vendor).
+* `.github/workflows/walks-boldsign.yml` (new): `workflow_dispatch` only, job `j_54`, `if: github.ref == 'refs/heads/main'`, `environment: boldsign-test`, `permissions: contents: read`, no cache, checkout without credentials; the self-check first; the key in the walk step's own `env:` only, its shape checked before any call (PF-24's loader regex), never `GITHUB_ENV`; a per-run `whsec_` webhook secret made, masked and exported in that step; `walk.mjs j_54`; log, upload (`walk-j_54-boldsign-<sha>`, 30 days) and summary `if: always()`.
+* `product/tools/check-walks-boldsign.sh` (new): the secret-workflow checklist as tests (27): key-check block run with 2 passes and 6 fails; dispatch only; main only; environment; read-only token; no cache; no persisted credentials; self-check first; the key named once, in the walk step only; no `GITHUB_ENV` outside comments; no later step names the key; webhook secret made/masked/exported; paths exist; clean-up steps `always()`; j_54's `finally` revokes.
+
+**Done when** (Lead 33's brief; the test for each):
+* j_54 passes on the stand-in twice on fresh copies → `isolated.sh runtime_j54b 4461 start --ttl 45 PLATFORM_IDENTITY=local && … j_54.ts`: **21/21, exit 0, twice** (1 HELD: W6's card button, P-916). On main it was 19/21 (W1 and W6 red).
+* the workflow's shape passes the secret-workflow checklist (no GITHUB_ENV, paths, clean-up) → `bash product/tools/check-walks-boldsign.sh`: **27 passed, 0 failed, exit 0**; `check-workflow-security.sh`: 24/24; `write-token.py`: 21 workflows, 0 findings.
+* the relay carries only what BoldSign reports, once, in the format the adapter accepts → `tests/check_boldsign_relay.ts`: **11/11, exit 0**.
+* gate staged; pushed. After the merge: the founder adds the `boldsign-test` environment (deployment branches: main only) with the secret `PLATFORM_BOLDSIGN_API_KEY` (the sandbox key), and the desk dispatches `walks-boldsign.yml` on main.
+* Stop after 3 tries on any one step.
+
+Mutation: the workflow writes the key to GITHUB_ENV -> check-walks-boldsign.sh fails ("GITHUB_ENV is never written or named")
+Mutation: a push trigger added -> check-walks-boldsign.sh fails ("the trigger is workflow_dispatch only")
+Mutation: the job's main-only if removed -> check-walks-boldsign.sh fails ("the job runs on main only")
+Mutation: environment stripe-test instead of boldsign-test -> check-walks-boldsign.sh fails
+Mutation: the server-log step without if: always() -> check-walks-boldsign.sh fails (clean-up line)
+Mutation: the key check loosened to 1 character -> check-walks-boldsign.sh fails ("fails: 15 characters")
+Mutation: the key also in the job's env -> check-walks-boldsign.sh fails (named once; walk step only)
+Mutation: walk.mjs j_91 instead of j_54 -> check-walks-boldsign.sh fails
+Mutation: the relay's once-only check dropped -> tests/check_boldsign_relay.ts fails (9/11)
+Mutation: Signed sent for every signer, not only those BoldSign reports Completed -> tests/check_boldsign_relay.ts fails (9/11)
+Mutation: the clean-up revokes an ended envelope -> tests/check_boldsign_relay.ts fails (10/11)
+Mutation: the signature without the "<t>." prefix -> tests/check_boldsign_relay.ts fails (9/11: the adapter refuses it)
+Mutation: j_54 W1 asks for BOLDSIGN on the stand-in (main's line) -> j_54 fails (19/21 on main, W1 red)
+
+**Checks and results** (this copy, scratch databases, live AI off, US$0, no vendor call): see the lines above; `graph.mjs --check` exit 0; `count-any.mjs --against origin/main` 413 = 413; `run-suites.sh --changed origin/main..HEAD`: result in the comments file.
+
+**Not proven here (said plainly).** The BoldSign rail was not run: a cloud lane holds no sandbox key. `signBoldSignPage`'s clicks were written with no live BoldSign page to read (by role and words, with fallbacks); the first dispatch proves them, or its failing line names the last click seen and the recording shows the page. Vendor calls on that rail: about 25 a walk (qa's count), so dispatch only, never on merge.
+
+**On the demo:** nothing changes on :4400 (tests and a workflow only).
+
+**Cost:** US$0 (BoldSign's sandbox prices nothing; GitHub's runners are free for this public repository; live AI off).
+
+**Questions for the tech lead.**
+1. The FO-6jb row is not in main's BACKLOG.md (searched BACKLOG*.md and history); built from your brief and QA-879. Recommendation: add the row with this PR's Done when when you next update the records.
+2. W6's card button (FO-5s) is now HELD with P-916's reason instead of FAIL, so j_54 can pass. Recommendation: keep it HELD until FO-5s is built; it turns PASS by itself then.
+3. If the first dispatch stops inside BoldSign's page, may the runtime lane fix the clicks from the recording in one small follow-up PR (no app code)? Recommendation: yes.
+
+Duplicate check: searched BACKLOG.md, BACKLOG-requirements*.md, history/BACKLOG-done-*.md, qa/BUGS.md (QA-879 is the source), open PRs ("FO-6jb", "boldsign", "j_54": #5288 and #5038 are qa records, no build), origin/main's code (no BoldSign rail in any journey, no walks-boldsign workflow); none.
+
+Docs read: none (no new library API: Playwright locators and routes as already used in j_54; BoldSign's properties, revoke and webhook signature format as adapters/boldsign.ts already uses them).
+
+Source: QA-879, qa report 2026-12-06-capability-r154-boldsign.md (Lead 32's relay conditions; Lead 33's rulings), P-916, P-561, P-920 (walks-stripe's pattern). Decisions: none new.
+
+Not completing R1.54: this PR is the journey and its workflow; R1.54's status is qa's after the first dispatch.
+
+Context share: about 35% of this session.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_01Ln6TiPvMDbd55ynPpPHNYs
