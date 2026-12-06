@@ -116,7 +116,7 @@ try {
   await tabTo(page, "summary:Why we ask"); await page.keyboard.press("Enter");
   const whyOpen = await page.locator("[data-offer-principal-why]").evaluate((d) => (d as HTMLDetailsElement).open);
   const whyText = await page.locator("[data-offer-principal-why] p").innerText();
-  ok("FO-8-f3 A1 pass: \"Why we ask\" is reached by Tab and opens by Enter, in plain words naming the client's name and the 2 to 120 limit", whyOpen && /The client's name, "Q", is shorter than 2 characters/.test(whyText) && /2 to 120/.test(whyText), whyText);
+  ok("FO-8-f3 A1 pass: \"Why we ask\" is reached by Tab and opens by Enter, in plain words naming the client's name and the 2 to 120 limit", whyOpen && /The client's name, "Q", is shorter than the 2 to 120 characters a principal applicant's name needs\./.test(whyText), whyText);
   await shot(page, "p1-why");
 
   // An empty Open is refused on the card: no request, the words as an alert, the focus back in the field.
@@ -132,9 +132,33 @@ try {
   await err.waitFor({ timeout: 10_000 });
   ok("FO-8-f3 P1 fail: a 1-character principal typed is refused on the card too (Enter in the field), nothing sent", bodies.length === 0 && casesOf(q.id) === 0);
 
+  // Round 2 (break m1, m2, m4): the card applies the server's own rules, so none of these reaches its 400.
+  const cardSays = async (value: string) => { await field.fill(value); await field.press("Enter"); await err.waitFor({ timeout: 10_000 }); return err.innerText(); };
+  const emoji = await cardSays("😀"), hidden = await cardSays("Quinn​Sample"), long = await cardSays("Q".repeat(121));
+  ok("FO-8-f3 P1 fail (break m1, m2, m4): one emoji (1 character, 2 code units), a hidden zero-width space and 121 characters are each refused on the card in its own words; nothing is sent",
+    bodies.length === 0 && casesOf(q.id) === 0 && /at least 2 characters/.test(emoji) && /control or invisible characters/.test(hidden) && /to 120 characters/.test(long), [emoji, hidden, long, bodies.length]);
+  // A refusal of the typed name by the server (any rule the card does not know) shows on the field, the focus in it (review n2).
+  await page.route(`**/api/runtime/clients/${q.id}/open-case`, (r) => r.fulfill({ status: 400, contentType: "application/problem+json", body: JSON.stringify({ type: "https://expatready.local/problems/validation", title: "Some details need fixing", status: 400, detail: "Sample server words about the name.", errors: [{ field: "principal.displayName", message: "Sample server words about the name." }] }) }));
+  const srv = await cardSays("Server Refuses");
+  ok("FO-8-f3 P1 fail (review n2): the server's 400 on the typed name shows under the field as an alert, the focus back in it, and no refusal under the button",
+    srv === "Sample server words about the name." && (await focused(page)) === "input" && (await page.locator("[data-offer-refusal]").count()) === 0 && casesOf(q.id) === 0, [srv, await focused(page)]);
+  // A 422 PRINCIPAL_NOT_OFFERED (the client renamed meanwhile) reads the offer again (review n1); typing clears that refusal (break m3).
+  let offerReads = 0; const countReads = (r: { method(): string; url(): string }) => { if (r.method() === "GET" && r.url().endsWith(`/clients/${q.id}/offer`)) offerReads++; };
+  page.on("request", countReads);
+  await page.unroute(`**/api/runtime/clients/${q.id}/open-case`);
+  await page.route(`**/api/runtime/clients/${q.id}/open-case`, (r) => r.fulfill({ status: 422, contentType: "application/problem+json", body: JSON.stringify({ status: 422, title: "Not the offer's principal", detail: "A case opened from this offer is for Someone, the person the prospect was won for.", code: "PRINCIPAL_NOT_OFFERED" }) }));
+  await field.fill("Renamed Meanwhile"); await field.press("Enter");
+  const notOffered = page.locator('[data-offer-refusal="PRINCIPAL_NOT_OFFERED"]'); await notOffered.waitFor({ timeout: 10_000 });
+  await page.waitForTimeout(500);
+  const readsAfter422 = offerReads;
+  await page.unroute(`**/api/runtime/clients/${q.id}/open-case`); page.off("request", countReads);
+  await field.fill("");
+  ok("FO-8-f3 P1 (review n1, break m3): a 422 PRINCIPAL_NOT_OFFERED reads the offer again, and typing in the field clears that refusal", readsAfter422 >= 1 && (await notOffered.count()) === 0 && casesOf(q.id) === 0, readsAfter422);
+  bodies.length = 0;   // the stubbed requests above were not openings
+
   // The typed name, by keyboard: Enter in the field opens the case with it.
   const typed = `Quinn Sample ${run}`;
-  await field.press("Backspace"); await page.keyboard.type(`  ${typed}  `);
+  await field.focus(); await page.keyboard.type(`  ${typed}  `);
   ok("FO-8-f3 P1: typing clears the error", (await err.count()) === 0);
   await page.keyboard.press("Enter");
   await page.waitForURL(/\/cases\/[0-9a-f-]{36}$/, { timeout: 60_000 });

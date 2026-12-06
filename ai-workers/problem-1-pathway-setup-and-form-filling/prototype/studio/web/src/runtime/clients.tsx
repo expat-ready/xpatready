@@ -24,7 +24,7 @@ import { PlatformBanner } from "@/modules/platform/platform-banner";   // PF-114
 import { SignInCard } from "@/modules/platform/frame";
 import { SignedInElsewhere } from "@/modules/platform/signed-in-elsewhere";
 import type { Me } from "@/modules/front-office/sales/contract";
-import { ClientOfferView } from "../../../contracts/runtime";
+import { ClientOfferView, INVISIBLE, LONE } from "../../../contracts/runtime";
 import { IdentityCheckPanel } from "@/modules/front-office/compliance/identity/identity-panel";
 import { ClientNotesPanel, Timeline } from "./case-notes"; // CS-NT1t, CS-NT1n
 import { FoldOut } from "@/components/fold-out";
@@ -202,12 +202,22 @@ function ClientPage() {
 
 type Offer = NonNullable<ClientOfferView["offer"]>;
 
-/** The opening's limits on a principal applicant's name (contracts/runtime.ts NewCase.principal: trimmed, 2 to 120). */
+/** The opening's limits on a principal applicant's name (contracts/runtime.ts NewCase.principal: trimmed, 2 to 120, no
+ *  control or invisible characters). The card counts characters (code points), never fewer than the server's own count,
+ *  so a name the card lets through is not refused for its length (break report m2: one emoji or rare character). */
 const PRINCIPAL_MIN = 2, PRINCIPAL_MAX = 120;
+function principalProblem(name: string): string | null {
+  const n = Array.from(name).length;
+  if (n < PRINCIPAL_MIN) return `Type the principal applicant's name: at least ${PRINCIPAL_MIN} characters.`;
+  if (name.length > PRINCIPAL_MAX) return `Keep the principal applicant's name to ${PRINCIPAL_MAX} characters.`;
+  if (INVISIBLE.test(name) || /[\t\n\r]/.test(name) || LONE.test(name)) return "Remove the control or invisible characters from the name (they can come with a pasted name).";
+  return null;
+}
 
 /** "Open a case?": what the opening pre-fills, read-only, and one button. The server pre-fills from the same offer (the
  *  body names only the questionnaire login, which the offer cannot know); a second click sends nothing.
- *  FO-8-f3 (Lead 34, #5309 q4): when the client's name is outside the principal's limits the offer pre-fills no principal,
+ *  FO-8-f3 (Lead 34, #5309 q4): when the client's name is under the principal's 2 characters (the server cuts a longer
+ *  one to 120 and pre-fills it, `principalNameOf`), the offer pre-fills no principal,
  *  so the card asks for one (a field with "Why we ask") and Open sends it; the API is unchanged (it takes the body's
  *  principal only when the offer has none, FO-8-f1). */
 function OfferCard({ clientId, clientName, viewer, offer, canOpen, reread, refreshCases }: { clientId: string; clientName: string; viewer: string | null; offer: Offer; canOpen: boolean; reread: () => void; refreshCases: () => void }) {
@@ -231,13 +241,14 @@ function OfferCard({ clientId, clientName, viewer, offer, canOpen, reread, refre
   const nameRef = React.useRef<HTMLInputElement>(null);
   const nameId = React.useId();
   const trimmedClient = clientName.trim();
-  const why = `The client's name, "${trimmedClient}", is ${trimmedClient.length < PRINCIPAL_MIN ? `shorter than ${PRINCIPAL_MIN} characters` : `longer than ${PRINCIPAL_MAX} characters`}, and a principal applicant's name needs ${PRINCIPAL_MIN} to ${PRINCIPAL_MAX}. So the case cannot take the client's name as it is: type the principal applicant's name, and the case opens with it. The client's name is not changed.`;
+  const why = `The client's name, "${trimmedClient}", is shorter than the ${PRINCIPAL_MIN} to ${PRINCIPAL_MAX} characters a principal applicant's name needs. So the case cannot take the client's name as it is: type the principal applicant's name, and the case opens with it. The client's name is not changed.`;
   async function open() {
     if (sending.current || done) return;
     const name = principal.trim();
-    if (askName && (name.length < PRINCIPAL_MIN || name.length > PRINCIPAL_MAX)) {
-      // Checked here first, so a click never ends in the server's 400; the server checks the same limits again.
-      setNameError(name.length < PRINCIPAL_MIN ? `Type the principal applicant's name: at least ${PRINCIPAL_MIN} characters.` : `Keep the principal applicant's name to ${PRINCIPAL_MAX} characters.`);
+    const problem = askName ? principalProblem(name) : null;
+    if (problem) {
+      // Checked here first, with the server's own rules, so a click does not end in its 400; the server checks again.
+      setRefusal(null); setNameError(problem);
       nameRef.current?.focus();
       return;
     }
@@ -251,8 +262,14 @@ function OfferCard({ clientId, clientName, viewer, offer, canOpen, reread, refre
       return;   // leaving the page: the button stays off, so nothing more is sent
     } catch (e) {
       const code = e instanceof StaffApiError ? e.problem.code ?? null : null;
+      // A refusal of the typed name itself shows on the field (BIC-13), the focus back in it (review n2, break m1).
+      // The typed name is the only thing a person enters here, so a 400 while the field shows is about it (the runtime's
+      // validation answer lists its fields in `errors[]`, which the staff client does not keep).
+      const onName = askName && e instanceof StaffApiError && e.status === 400 ? e.field("principal.displayName") ?? (e.message || null) : null;
+      if (onName) { setNameError(onName); sending.current = false; setBusy(false); requestAnimationFrame(() => nameRef.current?.focus()); return; }
       setRefusal({ code, text: e instanceof Error && e.message ? e.message : "The case could not be opened. Try again." });
-      if (code === "OFFER_CHANGED") reread();
+      // The client was renamed meanwhile, so the offer now pre-fills a principal: read it again (review n1).
+      if (code === "OFFER_CHANGED" || code === "PRINCIPAL_NOT_OFFERED") reread();
       else if (code === "OFFER_USED") refreshCases();
     }
     sending.current = false; setBusy(false);
@@ -266,9 +283,9 @@ function OfferCard({ clientId, clientName, viewer, offer, canOpen, reread, refre
         {askName ? <>
           <dt className="text-text-muted sm:pt-2"><label htmlFor={nameId}>Principal applicant</label></dt>
           <dd className="min-w-0 space-y-1.5" data-offer-principal-ask>
-            <Input ref={nameRef} id={nameId} value={principal} maxLength={PRINCIPAL_MAX} autoComplete="off" disabled={busy || done} className="max-w-sm"
+            <Input ref={nameRef} id={nameId} value={principal} autoComplete="off" disabled={busy || done} className="max-w-sm"
               aria-invalid={nameError ? true : undefined} aria-describedby={`${nameId}-hint${nameError ? ` ${nameId}-error` : ""}`}
-              onChange={(e) => { setPrincipal(e.target.value); setNameError(null); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void open(); } }} data-offer-principal-input />
+              onChange={(e) => { setPrincipal(e.target.value); setNameError(null); setRefusal((r) => (done ? r : null)); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void open(); } }} data-offer-principal-input />
             <p id={`${nameId}-hint`} className="text-xs text-text-muted">Type the principal applicant's name, {PRINCIPAL_MIN} to {PRINCIPAL_MAX} characters.</p>
             {nameError ? <p id={`${nameId}-error`} role="alert" className="text-xs text-text-danger" data-offer-principal-error>{nameError}</p> : null}
             <FoldOut summary="Why we ask" className="text-xs text-text-muted" summaryClassName="inline-flex min-h-6 items-center rounded-sm text-text-link outline-none focus-visible:ring-2 focus-visible:ring-primary" data-offer-principal-why>
