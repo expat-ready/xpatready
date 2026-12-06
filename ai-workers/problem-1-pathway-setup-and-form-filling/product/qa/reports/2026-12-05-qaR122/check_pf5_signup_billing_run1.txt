@@ -1,0 +1,593 @@
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+NOTICE:  database "xr_studio_pf5_5722" does not exist, skipping
+PASS  PF-5 the migration's stamp is later than every migration before it and its own (rows rev 16.7; newest before it: 20261115170000_fo3sa_booking_overlap_confirmed)
+PASS  PF-5 fail: before PF-5's migration the schema differs on its tables
+PASS  PF-5 pass: right after its own migration, migrate diff names none of its tables (measured before any later one)
+PASS  PF-5 part 3: its migration's stamp is later than every one before it and unique (newest before it: 20261121230000_pf8b_f4_reader_create)
+PASS  PF-5 part 3 fail: before its migration the subscription has no billing period
+PASS  PF-5 part 3 pass: right after its own migration, migrate diff names no billing-period line
+PASS  PF-5 part 3 pass/fail: the backfill sets YEARLY from a Yearly sign-up's audit line, a Monthly sign-up's line keeps MONTHLY, and a subscription with no line of its own firm (another firm's line naming it) keeps MONTHLY
+PASS  PF-5 pass: three Sample terms versions, one of each kind
+PASS  PF-5 fail: a terms version is never changed or removed
+PASS  PF-5 fail: one live pending sign-up per email (a second is refused)
+PASS  PF-5 fail: a pending sign-up changes only its used_at, once; a live one is never removed
+PASS  PF-5 fail: a pending sign-up lives at most 24 hours, names existing terms and keeps the email in lower case
+PASS  PF-5 pass: no password column anywhere in the pending sign-up
+PASS  PF-0c DW2 BillingPort fakeBilling: prices answer only the ids asked, with amount, currency and interval
+PASS  PF-0c DW2 BillingPort fakeBilling: a firm has one customer (the same firm twice gives the same id)
+PASS  PF-0c DW2 BillingPort fakeBilling: the trial's Checkout asks for no card and pauses at trial end, once per firm and price
+PASS  PF-0c DW2 BillingPort fakeBilling: a signed event is read (firm, customer, subscription); unsigned or changed bytes are refused
+PASS  PF-0c DW2 BillingPort fakeBilling: the subscription as Stripe has it: trialing, no card, the trial's end
+PASS  PF-0c DW2 BillingPort fakeBilling: a malformed input is refused before any call
+PASS  PF-0c DW2 BillingPort fakeBilling: passes its contract (6 of 6 cases)
+PASS  PF-0c DW2 BillingPort StripeBilling: prices answer only the ids asked, with amount, currency and interval
+PASS  PF-0c DW2 BillingPort StripeBilling: a firm has one customer (the same firm twice gives the same id)
+PASS  PF-0c DW2 BillingPort StripeBilling: the trial's Checkout asks for no card and pauses at trial end, once per firm and price
+PASS  PF-0c DW2 BillingPort StripeBilling: a signed event is read (firm, customer, subscription); unsigned or changed bytes are refused
+PASS  PF-0c DW2 BillingPort StripeBilling: the subscription as Stripe has it: trialing, no card, the trial's end
+PASS  PF-0c DW2 BillingPort StripeBilling: a malformed input is refused before any call
+PASS  PF-0c DW2 BillingPort StripeBilling: passes its contract (6 of 6 cases)
+PASS  PF-5 (Lead B, fact 3): the trial's Checkout turns Stripe Tax on and saves the address to the customer
+PASS  PF-5 part 2 fail (Devin on #1959): tax switched off for want of the address (disabled_reason) also reads as "address needed"
+PASS  PF-5 part 2 pass/fail (rows rev 13): the Customer Portal has plan switching off, card, invoices and cancel at period end on
+PASS  PF-5 pass: GET plans reads Stripe's prices through BillingPort, marked "+ applicable taxes", with the current terms
+PASS  R1.89 QA-741 pass: a plan with no Stripe price id shows the plan table's monthly and yearly cents and currency (solo, the Sample seed)
+PASS  R1.89 QA-741 fail: a plan with no Stripe price id and no cents in the table shows no price (never an invented one)
+PASS  R1.89 QA-741 fail: cents for one period only → that period's price and none for the other
+PASS  R1.89 QA-741 pass: with a key, a plan that carries a Stripe price id shows Stripe's price, not the table's cents (team: 4900 from Stripe, 9900 in the table)
+PASS  R1.89 QA-741 pass: with no Stripe key the price ids are not read (no call to the billing port) and every plan shows the table's cents
+{"time":"2026-12-05T23:22:51.075Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+PASS  PF-5 fail: a sign-up without accepting every current terms version is refused at the field, nothing stored
+{"time":"2026-12-05T23:22:51.090Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+{"time":"2026-12-05T23:22:51.096Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+PASS  PF-5 fail: the honeypot or a too-fast fill is answered like any other sign-up, nothing stored or sent
+{"time":"2026-12-05T23:22:51.123Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+{"time":"2026-12-05T23:22:51.161Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+PASS  PF-5 pass/fail (break M2): a second sign-up for the same email while a link is live → still one live pending sign-up, the newest (the first link ends, so nobody holds another person's address), each with its one email
+{"time":"2026-12-05T23:22:51.195Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+PASS  PF-5 fail: the replaced sign-up's link → 404
+PASS  PF-5 fail: the password is never stored (not in the pending row, an audit line or an email)
+PASS  PF-5 fail: an unverified sign-up creates no firm
+{"time":"2026-12-05T23:22:51.228Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+PASS  PF-5 fail: a wrong code is refused (422 CODE_WRONG, PF-28 part 2c) and makes no firm
+{"time":"2026-12-05T23:22:51.244Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+PASS  PF-5 fail: a forced audit failure rolls the whole sign-up back (no firm, no Owner, the link still unused)
+{"time":"2026-12-05T23:22:51.301Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+{"time":"2026-12-05T23:22:51.301Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+PASS  PF-5 pass/fail: a double submit of the verification makes one firm (PROVISIONING) and one Owner; the other is the 404
+PASS  PF-5 pass: an acceptance row per current terms version records kind, version, time and who (the Owner)
+PASS  PF-5 pass (A46's weak point, tested): the trial starts through Checkout with no card (if_required), pause at trial end, the plan's 14 days and price, on the firm's own customer
+PASS  PF-5 part 3 pass: a sign-up with the default (Monthly) stores MONTHLY on its subscription
+{"time":"2026-12-05T23:22:51.410Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+{"time":"2026-12-05T23:22:51.419Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+PASS  PF-5 part 3 pass: a sign-up choosing Yearly stores YEARLY, and its trial Checkout uses the plan's yearly Stripe price
+PASS  PF-5 part 3 fail: the periods never swap: the Yearly firm is not MONTHLY and is never sent the monthly price; the Monthly firm was sent the monthly price
+{"time":"2026-12-05T23:22:51.498Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+PASS  PF-5 part 3 fail: a period that is not Monthly or Yearly is refused at the field, and nothing is stored
+PASS  PF-5 pass: each change has its audit line in its transaction (PF-12b: the sign-up use's platform.bypass line too), and firm.created is in the outbox once (written last)
+{"time":"2026-12-05T23:22:51.526Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+PASS  PF-5 fail: a verification link used twice → 404
+{"time":"2026-12-05T23:22:51.532Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+PASS  PF-5 pass/fail: a sign-up for an email that already has an account → the same answer, an email saying "You already have an account. Sign in.", nothing stored
+PASS  PF-5v part 2 (review M1 of #2456): the "already have an account" email is our platform account email (no firm: never the firm's sender or its daily cap) and links to the firm sign-in card
+{"time":"2026-12-05T23:22:51.551Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+PASS  PF-5 fail (break m3): at most 3 sign-up emails to one address an hour (the 4th sends nothing, same answer)
+{"time":"2026-12-05T23:22:51.553Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+PASS  PF-5 fail (break m4): a mail failure never changes the answer (no 500 that tells a known email apart)
+{"time":"2026-12-05T23:22:51.574Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+{"time":"2026-12-05T23:22:51.578Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+PASS  PF-5 fail: an expired or unknown verification link → the same 404
+PASS  PF-5 pass/fail (Lead B (3)): the sweep removes expired pending sign-ups (used or not) and keeps the live ones
+{"time":"2026-12-05T23:22:51.607Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+PASS  PF-5 pass: a new email signs up and gets its one verification email
+PASS  PF-5 fail: Stripe unreachable → the plans still show, saying so; the plan priced in Stripe shows no price (the table's cents never stand in for it, QA-741), the plans with no price id keep the table's
+{"time":"2026-12-05T23:22:51.629Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+{"time":"2026-12-05T23:22:51.641Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+PASS  PF-5 fail: Stripe unreachable after the commit → the firm stays setting up (PROVISIONING), no checkout, a plain next step
+{"time":"2026-12-05T23:22:51.677Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+{"time":"2026-12-05T23:22:51.685Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+{"time":"2026-12-05T23:22:51.693Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+{"time":"2026-12-05T23:22:51.701Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+{"time":"2026-12-05T23:22:51.709Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+{"time":"2026-12-05T23:22:51.718Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+{"time":"2026-12-05T23:22:51.725Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+{"time":"2026-12-05T23:22:51.732Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+{"time":"2026-12-05T23:22:51.740Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+{"time":"2026-12-05T23:22:51.746Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+{"time":"2026-12-05T23:22:51.755Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+{"time":"2026-12-05T23:22:51.756Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+PASS  PF-5 pass/fail: the door's per-IP limit answers 429 after 10 tries in 10 minutes; another address is not held
+{"time":"2026-12-05T23:22:51.764Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+{"time":"2026-12-05T23:22:51.766Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+PASS  PF-5 fail (break M3): a form older than 2 hours or stamped by another server asks for a reload (never a silent drop)
+{"time":"2026-12-05T23:22:51.768Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+{"time":"2026-12-05T23:22:51.769Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+PASS  PF-5 fail (break m1, m8): a password of spaces is refused, and each field error names its field
+{"time":"2026-12-05T23:22:51.771Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+{"time":"2026-12-05T23:22:51.778Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+{"time":"2026-12-05T23:22:51.781Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+{"time":"2026-12-05T23:22:51.785Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+{"time":"2026-12-05T23:22:51.788Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+{"time":"2026-12-05T23:22:51.791Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+{"time":"2026-12-05T23:22:51.795Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+PASS  PF-5 fail (break m5): 5 wrong codes end the link (the right code after them → 404)
+{"time":"2026-12-05T23:22:51.799Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+{"time":"2026-12-05T23:22:51.817Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+PASS  PF-5 fail (break m7): a plan switched off before the verification → 409, no firm
+PASS  PF-5 fail (break m6): no NULL terms, no date in the future, no TRUNCATE; the end time is the database's now
+{"time":"2026-12-05T23:22:51.897Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+{"time":"2026-12-05T23:22:51.898Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+{"time":"2026-12-05T23:22:51.904Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+PASS  PF-5 fail: three sign-ups for one email at once → one live pending sign-up
+PASS  PF-5 pass/fail (Lead B (3)): the hourly platform.signup.purge job through JobPort removes an expired sign-up
+{"time":"2026-12-05T23:22:51.969Z","level":"info","event":"platform_bypass","use":"platform.firms.signup","method":"none"}
+PASS  PF-5 fail (review Major 1): a server without the identity provider's sign-up or Stripe answers 503, never a "check your email" that sends nothing; local runs the stand-ins
+PASS  R1.89 QA-741 (review m2): the running app reads Stripe's price ids only with a key: no key → stripePrices false (the table's cents), a key → true (no Stripe call made here)
+PASS  PF-5 fail: the verification is POST only (opening the email's link changes nothing)
+PASS  PF-5 part 2 pass (QA-481): the sign-up stores the trial end, the plan's 14 days from the verification
+{"time":"2026-12-05T23:22:51.992Z","level":"info","event":"platform_bypass","use":"platform.billing.stripe-webhook","method":"none"}
+{"time":"2026-12-05T23:22:51.993Z","level":"info","event":"platform_bypass","use":"platform.billing.stripe-webhook","method":"none"}
+{"time":"2026-12-05T23:22:51.993Z","level":"info","event":"platform_bypass","use":"platform.billing.stripe-webhook","method":"none"}
+PASS  PF-28 fail (PF-5 part 2, review r15-1): a correctly signed body that is not an event envelope → 422 from the schema after the signature, nothing stored
+PASS  PF-5 part 2 fail: an unsigned or changed webhook → 400, nothing stored
+{"time":"2026-12-05T23:22:52.011Z","level":"info","event":"platform_bypass","use":"platform.billing.stripe-webhook","method":"none"}
+PASS  PF-5 part 2 pass (A46's weak point): the trial's Checkout completing → Stripe's trial end stored, the firm in TRIAL, no card
+PASS  PF-12b pass (PF-5 part 2): a handled Stripe event writes one platform.bypass line to the matched firm's trail
+PASS  PF-12b fail (PF-5 part 2): a refused event writes no platform.bypass line anywhere
+{"time":"2026-12-05T23:22:52.099Z","level":"info","event":"platform_bypass","use":"platform.billing.stripe-webhook","method":"none"}
+PASS  PF-5 part 2 fail: the same event twice → answered, handled once
+{"time":"2026-12-05T23:22:52.133Z","level":"info","event":"platform_bypass","use":"platform.billing.stripe-webhook","method":"none"}
+{"time":"2026-12-05T23:22:52.155Z","level":"info","event":"platform_bypass","use":"platform.billing.stripe-webhook","method":"none"}
+{"time":"2026-12-05T23:22:52.170Z","level":"info","event":"platform_bypass","use":"platform.billing.stripe-webhook","method":"none"}
+{"time":"2026-12-05T23:22:52.196Z","level":"info","event":"platform_bypass","use":"platform.billing.stripe-webhook","method":"none"}
+PASS  PF-5 part 2 pass/fail: paid-before-created and created-before-paid both end Active (a later trialing event never moves it back)
+{"time":"2026-12-05T23:22:52.310Z","level":"info","event":"platform_bypass","use":"platform.billing.stripe-webhook","method":"none"}
+{"time":"2026-12-05T23:22:52.345Z","level":"info","event":"platform_bypass","use":"platform.billing.stripe-webhook","method":"none"}
+PASS  PF-5 part 2 pass/fail: overdue is an indicator (firm stays Active); paid within grace → Active with the billing date unchanged
+{"time":"2026-12-05T23:22:52.477Z","level":"info","event":"platform_bypass","use":"platform.billing.stripe-webhook","method":"none"}
+PASS  PF-5 part 2 pass: a trial ending with no card (Stripe pauses) → Payment hold that day, firm.payment_hold and the change in the outbox
+{"time":"2026-12-05T23:22:52.541Z","level":"info","event":"platform_bypass","use":"platform.billing.stripe-webhook","method":"none"}
+{"time":"2026-12-05T23:22:52.572Z","level":"info","event":"platform_bypass","use":"platform.billing.stripe-webhook","method":"none"}
+PASS  PF-5 part 2 pass/fail: a card added to the held subscription resumes it; the hold ends only on a paid invoice (not uncollectible) and starts a new period
+{"time":"2026-12-05T23:22:52.649Z","level":"info","event":"platform_bypass","use":"platform.billing.stripe-webhook","method":"none"}
+{"time":"2026-12-05T23:22:52.677Z","level":"info","event":"platform_bypass","use":"platform.billing.stripe-webhook","method":"none"}
+PASS  PF-5 part 2 fail: a refused move (DELETED → ACTIVE, ENDED → ACTIVE) changes nothing and is audited
+{"time":"2026-12-05T23:22:52.737Z","level":"info","event":"platform_bypass","use":"platform.billing.stripe-webhook","method":"none"}
+PASS  PF-5 part 2 pass/fail (Lead B, PF-5 DWn): an invoice whose tax needs the address → held "business address needed", the draft kept from finalizing; a taxed one is not
+{"time":"2026-12-05T23:22:52.790Z","level":"info","event":"platform_bypass","use":"platform.billing.stripe-webhook","method":"none"}
+[billing] event handling failed (the sweep retries): Error
+{"time":"2026-12-05T23:22:52.842Z","level":"info","event":"platform_bypass","use":"job:platform.billing.webhook_sweep","method":"none"}
+PASS  PF-12b pass/fail (PF-5 part 2): the sweep writes one platform.bypass line to the firm whose event it handled, none to another firm
+PASS  PF-5 part 2 pass/fail: a forced audit failure rolls the change and its event back (the receipt stays unhandled); the sweep handles it once
+PASS  PF-5 part 2 pass: GET billing shows plan, status, trial end, seats used of the limit and the card; a held firm its reason and deletion date (90 days)
+PASS  PF-5 part 2 pass/fail: PUT billing/address saves the business address and puts it on the Stripe customer; a bad postal code is refused at the field
+PASS  PF-5 part 2 pass/fail: GET billing/invoices lists our invoices with Stripe's hosted links, never a draft
+{"time":"2026-12-05T23:22:52.959Z","level":"info","event":"platform_bypass","use":"platform.billing.stripe-webhook","method":"none"}
+PASS  PF-12b3 pass (PF-5 part 2, the door): an event for a customer we do not know writes one firm-less platform.bypass line, keyed by the event id
+{"time":"2026-12-05T23:22:53.001Z","level":"info","event":"platform_bypass","use":"job:platform.billing.webhook_sweep","method":"none"}
+PASS  PF-12b3 pass (PF-5 part 2, the sweep): a swept event for a customer we do not know writes one firm-less platform.bypass line, keyed by the event id
+PASS  PF-12b3 fail (PF-5 part 2): a matched event writes no firm-less line (only those two events did)
+{"time":"2026-12-05T23:22:53.067Z","level":"info","event":"platform_bypass","use":"platform.billing.stripe-webhook","method":"none"}
+[billing] event handling failed (the sweep retries): Error
+{"time":"2026-12-05T23:22:53.077Z","level":"info","event":"platform_bypass","use":"platform.billing.stripe-webhook","method":"none"}
+PASS  PF-5 part 2 fail (break M1): Stripe's redelivery of an event not yet handled is handled (never dropped as a repeat)
+[billing] sweep: receipt b54185f5-bacc-4db5-b57c-a60ac571fb32 failed (Error), try 1
+[billing] sweep: receipt 50d8a420-9378-4485-9a94-b28326d8ffc8 failed (Error), try 1
+[billing] sweep: receipt 1533997b-aa06-4a42-8b9e-f3afadd4094e failed (Error), try 1
+[billing] sweep: receipt 332c099c-18ae-4861-bfbc-06a3ea643b5d failed (Error), try 1
+[billing] sweep: receipt a47cd128-8a3c-4710-8494-ff9510fe8c8c failed (Error), try 1
+[billing] sweep: receipt b1d17c8b-37cf-446f-804f-d1652062eecf failed (Error), try 1
+[billing] sweep: receipt be0e079f-5253-4b18-a3d2-2f7389574e48 failed (Error), try 1
+[billing] sweep: receipt f21c472b-2ab1-4934-904f-514d5dfafc30 failed (Error), try 1
+[billing] sweep: receipt 84447254-eeb1-4a9e-8a2d-cf3a87975330 failed (Error), try 1
+[billing] sweep: receipt 7ae24a7f-4336-4c32-b80b-f847b72fb7ab failed (Error), try 1
+[billing] sweep: receipt 45434321-7910-4e87-81bf-664900fb0b10 failed (Error), try 1
+[billing] sweep: receipt afcf45b7-8c10-4a0a-917b-08b119b8cdd1 failed (Error), try 1
+[billing] sweep: receipt c8604f4e-25bb-406d-96b5-1d13cdd4c8b0 failed (Error), try 1
+[billing] sweep: receipt 3a5ff70e-3633-4fa3-90cb-d24c5e30a192 failed (Error), try 1
+[billing] sweep: receipt cca0362c-735e-42ec-8e10-2288fd81b097 failed (Error), try 1
+[billing] sweep: receipt db4a12a5-b277-401f-a3f2-15187f9442e3 failed (Error), try 1
+[billing] sweep: receipt 1a72ad98-03fc-40b8-85e7-7fa8446e4f01 failed (Error), try 1
+[billing] sweep: receipt 644ae36b-0585-4d99-bb7b-60222373bbf2 failed (Error), try 1
+[billing] sweep: receipt 0cf02ba0-aef6-4733-a7d6-0cb656a6cd55 failed (Error), try 1
+[billing] sweep: receipt 9cc414ec-a072-4e29-b4f5-34e486c7e014 failed (Error), try 1
+[billing] sweep: receipt c0218ae3-9e15-49d4-826a-9c6ed2d0c061 failed (Error), try 1
+[billing] sweep: receipt 9cc63d09-a531-444f-8652-df33bdddb28c failed (Error), try 1
+[billing] sweep: receipt a2a07aa4-d255-46b2-9302-85053a1700e5 failed (Error), try 1
+[billing] sweep: receipt 4febf692-46c0-4d37-8e0c-9c385fd2b24c failed (Error), try 1
+[billing] sweep: receipt 7d82c292-fa8c-4e66-987e-bfa1d1a6d950 failed (Error), try 1
+[billing] sweep: receipt 6267bdc3-d0a8-47e2-b042-029eeb319b8f failed (Error), try 1
+[billing] sweep: receipt 5d096116-27a8-4b29-9392-b91a89028168 failed (Error), try 1
+[billing] sweep: receipt 6e11eafc-9dee-42d2-b4e2-9d7a653a6c77 failed (Error), try 1
+[billing] sweep: receipt bd01934a-321e-462a-83da-aec8ea857538 failed (Error), try 1
+[billing] sweep: receipt f7e3baf7-9c5f-4aab-b8a3-9b8c7cb71267 failed (Error), try 1
+[billing] sweep: receipt a3874a52-7001-4005-a956-cc54c80f7de9 failed (Error), try 1
+[billing] sweep: receipt 37129b97-bd78-46ef-ab77-5d5897273456 failed (Error), try 1
+[billing] sweep: receipt 0f5d3f3a-cee1-4d42-a45e-1c95e2b0e6c9 failed (Error), try 1
+[billing] sweep: receipt 04609e88-a381-4d7d-b143-800b0aca3eec failed (Error), try 1
+[billing] sweep: receipt c129d031-00a8-4057-9d44-c2a5744af8d5 failed (Error), try 1
+[billing] sweep: receipt 0ff97d24-c99b-4374-83aa-fcad13fcd311 failed (Error), try 1
+[billing] sweep: receipt 4342811e-7e19-4fdf-b971-533b7f3a9b63 failed (Error), try 1
+[billing] sweep: receipt cc90b5cf-5060-47e2-aeee-cccd1d9137d6 failed (Error), try 1
+[billing] sweep: receipt 5cb3f160-0b17-40dd-9b7b-acc56b88a13b failed (Error), try 1
+[billing] sweep: receipt f538665f-3abe-4bcd-8dcf-a7d8b94c35dd failed (Error), try 1
+[billing] sweep: receipt 1d126846-e45a-4070-9e43-79897485d75e failed (Error), try 1
+[billing] sweep: receipt cc518665-89de-4c2e-be72-0bc716d69ded failed (Error), try 1
+[billing] sweep: receipt 032b13ab-6f48-4c1f-9366-6b42ce9c30de failed (Error), try 1
+[billing] sweep: receipt 8a1cd711-b6cd-4ca8-8c17-fa4210b67014 failed (Error), try 1
+[billing] sweep: receipt ef08f357-8dc6-4093-88db-ba0d75c2a6bc failed (Error), try 1
+[billing] sweep: receipt e6e66684-4417-4faf-b735-94557925f4ef failed (Error), try 1
+[billing] sweep: receipt 88fe1929-b849-4f31-89df-7d09bc2a89b8 failed (Error), try 1
+[billing] sweep: receipt c3d18bc4-2cab-4e31-8c09-8ad5dc41228a failed (Error), try 1
+[billing] sweep: receipt 4be589ab-e740-423a-90e1-1e2cfc0ca442 failed (Error), try 1
+[billing] sweep: receipt f4108274-f4b6-4a37-a78e-740ecd971fd8 failed (Error), try 1
+[billing] sweep: receipt b54185f5-bacc-4db5-b57c-a60ac571fb32 failed (Error), try 2
+[billing] sweep: receipt 50d8a420-9378-4485-9a94-b28326d8ffc8 failed (Error), try 2
+[billing] sweep: receipt 1533997b-aa06-4a42-8b9e-f3afadd4094e failed (Error), try 2
+[billing] sweep: receipt 332c099c-18ae-4861-bfbc-06a3ea643b5d failed (Error), try 2
+[billing] sweep: receipt a47cd128-8a3c-4710-8494-ff9510fe8c8c failed (Error), try 2
+[billing] sweep: receipt b1d17c8b-37cf-446f-804f-d1652062eecf failed (Error), try 2
+[billing] sweep: receipt be0e079f-5253-4b18-a3d2-2f7389574e48 failed (Error), try 2
+[billing] sweep: receipt f21c472b-2ab1-4934-904f-514d5dfafc30 failed (Error), try 2
+[billing] sweep: receipt 84447254-eeb1-4a9e-8a2d-cf3a87975330 failed (Error), try 2
+[billing] sweep: receipt 7ae24a7f-4336-4c32-b80b-f847b72fb7ab failed (Error), try 2
+[billing] sweep: receipt 45434321-7910-4e87-81bf-664900fb0b10 failed (Error), try 2
+[billing] sweep: receipt afcf45b7-8c10-4a0a-917b-08b119b8cdd1 failed (Error), try 2
+[billing] sweep: receipt c8604f4e-25bb-406d-96b5-1d13cdd4c8b0 failed (Error), try 2
+[billing] sweep: receipt 3a5ff70e-3633-4fa3-90cb-d24c5e30a192 failed (Error), try 2
+[billing] sweep: receipt cca0362c-735e-42ec-8e10-2288fd81b097 failed (Error), try 2
+[billing] sweep: receipt db4a12a5-b277-401f-a3f2-15187f9442e3 failed (Error), try 2
+[billing] sweep: receipt 1a72ad98-03fc-40b8-85e7-7fa8446e4f01 failed (Error), try 2
+[billing] sweep: receipt 644ae36b-0585-4d99-bb7b-60222373bbf2 failed (Error), try 2
+[billing] sweep: receipt 0cf02ba0-aef6-4733-a7d6-0cb656a6cd55 failed (Error), try 2
+[billing] sweep: receipt 9cc414ec-a072-4e29-b4f5-34e486c7e014 failed (Error), try 2
+[billing] sweep: receipt c0218ae3-9e15-49d4-826a-9c6ed2d0c061 failed (Error), try 2
+[billing] sweep: receipt 9cc63d09-a531-444f-8652-df33bdddb28c failed (Error), try 2
+[billing] sweep: receipt a2a07aa4-d255-46b2-9302-85053a1700e5 failed (Error), try 2
+[billing] sweep: receipt 4febf692-46c0-4d37-8e0c-9c385fd2b24c failed (Error), try 2
+[billing] sweep: receipt 7d82c292-fa8c-4e66-987e-bfa1d1a6d950 failed (Error), try 2
+[billing] sweep: receipt 6267bdc3-d0a8-47e2-b042-029eeb319b8f failed (Error), try 2
+[billing] sweep: receipt 5d096116-27a8-4b29-9392-b91a89028168 failed (Error), try 2
+[billing] sweep: receipt 6e11eafc-9dee-42d2-b4e2-9d7a653a6c77 failed (Error), try 2
+[billing] sweep: receipt bd01934a-321e-462a-83da-aec8ea857538 failed (Error), try 2
+[billing] sweep: receipt f7e3baf7-9c5f-4aab-b8a3-9b8c7cb71267 failed (Error), try 2
+[billing] sweep: receipt a3874a52-7001-4005-a956-cc54c80f7de9 failed (Error), try 2
+[billing] sweep: receipt 37129b97-bd78-46ef-ab77-5d5897273456 failed (Error), try 2
+[billing] sweep: receipt 0f5d3f3a-cee1-4d42-a45e-1c95e2b0e6c9 failed (Error), try 2
+[billing] sweep: receipt 04609e88-a381-4d7d-b143-800b0aca3eec failed (Error), try 2
+[billing] sweep: receipt c129d031-00a8-4057-9d44-c2a5744af8d5 failed (Error), try 2
+[billing] sweep: receipt 0ff97d24-c99b-4374-83aa-fcad13fcd311 failed (Error), try 2
+[billing] sweep: receipt 4342811e-7e19-4fdf-b971-533b7f3a9b63 failed (Error), try 2
+[billing] sweep: receipt cc90b5cf-5060-47e2-aeee-cccd1d9137d6 failed (Error), try 2
+[billing] sweep: receipt 5cb3f160-0b17-40dd-9b7b-acc56b88a13b failed (Error), try 2
+[billing] sweep: receipt f538665f-3abe-4bcd-8dcf-a7d8b94c35dd failed (Error), try 2
+[billing] sweep: receipt 1d126846-e45a-4070-9e43-79897485d75e failed (Error), try 2
+[billing] sweep: receipt cc518665-89de-4c2e-be72-0bc716d69ded failed (Error), try 2
+[billing] sweep: receipt 032b13ab-6f48-4c1f-9366-6b42ce9c30de failed (Error), try 2
+[billing] sweep: receipt 8a1cd711-b6cd-4ca8-8c17-fa4210b67014 failed (Error), try 2
+[billing] sweep: receipt ef08f357-8dc6-4093-88db-ba0d75c2a6bc failed (Error), try 2
+[billing] sweep: receipt e6e66684-4417-4faf-b735-94557925f4ef failed (Error), try 2
+[billing] sweep: receipt 88fe1929-b849-4f31-89df-7d09bc2a89b8 failed (Error), try 2
+[billing] sweep: receipt c3d18bc4-2cab-4e31-8c09-8ad5dc41228a failed (Error), try 2
+[billing] sweep: receipt 4be589ab-e740-423a-90e1-1e2cfc0ca442 failed (Error), try 2
+[billing] sweep: receipt f4108274-f4b6-4a37-a78e-740ecd971fd8 failed (Error), try 2
+[billing] sweep: receipt b54185f5-bacc-4db5-b57c-a60ac571fb32 failed (Error), try 3
+[billing] sweep: receipt 50d8a420-9378-4485-9a94-b28326d8ffc8 failed (Error), try 3
+[billing] sweep: receipt 1533997b-aa06-4a42-8b9e-f3afadd4094e failed (Error), try 3
+[billing] sweep: receipt 332c099c-18ae-4861-bfbc-06a3ea643b5d failed (Error), try 3
+[billing] sweep: receipt a47cd128-8a3c-4710-8494-ff9510fe8c8c failed (Error), try 3
+[billing] sweep: receipt b1d17c8b-37cf-446f-804f-d1652062eecf failed (Error), try 3
+[billing] sweep: receipt be0e079f-5253-4b18-a3d2-2f7389574e48 failed (Error), try 3
+[billing] sweep: receipt f21c472b-2ab1-4934-904f-514d5dfafc30 failed (Error), try 3
+[billing] sweep: receipt 84447254-eeb1-4a9e-8a2d-cf3a87975330 failed (Error), try 3
+[billing] sweep: receipt 7ae24a7f-4336-4c32-b80b-f847b72fb7ab failed (Error), try 3
+[billing] sweep: receipt 45434321-7910-4e87-81bf-664900fb0b10 failed (Error), try 3
+[billing] sweep: receipt afcf45b7-8c10-4a0a-917b-08b119b8cdd1 failed (Error), try 3
+[billing] sweep: receipt c8604f4e-25bb-406d-96b5-1d13cdd4c8b0 failed (Error), try 3
+[billing] sweep: receipt 3a5ff70e-3633-4fa3-90cb-d24c5e30a192 failed (Error), try 3
+[billing] sweep: receipt cca0362c-735e-42ec-8e10-2288fd81b097 failed (Error), try 3
+[billing] sweep: receipt db4a12a5-b277-401f-a3f2-15187f9442e3 failed (Error), try 3
+[billing] sweep: receipt 1a72ad98-03fc-40b8-85e7-7fa8446e4f01 failed (Error), try 3
+[billing] sweep: receipt 644ae36b-0585-4d99-bb7b-60222373bbf2 failed (Error), try 3
+[billing] sweep: receipt 0cf02ba0-aef6-4733-a7d6-0cb656a6cd55 failed (Error), try 3
+[billing] sweep: receipt 9cc414ec-a072-4e29-b4f5-34e486c7e014 failed (Error), try 3
+[billing] sweep: receipt c0218ae3-9e15-49d4-826a-9c6ed2d0c061 failed (Error), try 3
+[billing] sweep: receipt 9cc63d09-a531-444f-8652-df33bdddb28c failed (Error), try 3
+[billing] sweep: receipt a2a07aa4-d255-46b2-9302-85053a1700e5 failed (Error), try 3
+[billing] sweep: receipt 4febf692-46c0-4d37-8e0c-9c385fd2b24c failed (Error), try 3
+[billing] sweep: receipt 7d82c292-fa8c-4e66-987e-bfa1d1a6d950 failed (Error), try 3
+[billing] sweep: receipt 6267bdc3-d0a8-47e2-b042-029eeb319b8f failed (Error), try 3
+[billing] sweep: receipt 5d096116-27a8-4b29-9392-b91a89028168 failed (Error), try 3
+[billing] sweep: receipt 6e11eafc-9dee-42d2-b4e2-9d7a653a6c77 failed (Error), try 3
+[billing] sweep: receipt bd01934a-321e-462a-83da-aec8ea857538 failed (Error), try 3
+[billing] sweep: receipt f7e3baf7-9c5f-4aab-b8a3-9b8c7cb71267 failed (Error), try 3
+[billing] sweep: receipt a3874a52-7001-4005-a956-cc54c80f7de9 failed (Error), try 3
+[billing] sweep: receipt 37129b97-bd78-46ef-ab77-5d5897273456 failed (Error), try 3
+[billing] sweep: receipt 0f5d3f3a-cee1-4d42-a45e-1c95e2b0e6c9 failed (Error), try 3
+[billing] sweep: receipt 04609e88-a381-4d7d-b143-800b0aca3eec failed (Error), try 3
+[billing] sweep: receipt c129d031-00a8-4057-9d44-c2a5744af8d5 failed (Error), try 3
+[billing] sweep: receipt 0ff97d24-c99b-4374-83aa-fcad13fcd311 failed (Error), try 3
+[billing] sweep: receipt 4342811e-7e19-4fdf-b971-533b7f3a9b63 failed (Error), try 3
+[billing] sweep: receipt cc90b5cf-5060-47e2-aeee-cccd1d9137d6 failed (Error), try 3
+[billing] sweep: receipt 5cb3f160-0b17-40dd-9b7b-acc56b88a13b failed (Error), try 3
+[billing] sweep: receipt f538665f-3abe-4bcd-8dcf-a7d8b94c35dd failed (Error), try 3
+[billing] sweep: receipt 1d126846-e45a-4070-9e43-79897485d75e failed (Error), try 3
+[billing] sweep: receipt cc518665-89de-4c2e-be72-0bc716d69ded failed (Error), try 3
+[billing] sweep: receipt 032b13ab-6f48-4c1f-9366-6b42ce9c30de failed (Error), try 3
+[billing] sweep: receipt 8a1cd711-b6cd-4ca8-8c17-fa4210b67014 failed (Error), try 3
+[billing] sweep: receipt ef08f357-8dc6-4093-88db-ba0d75c2a6bc failed (Error), try 3
+[billing] sweep: receipt e6e66684-4417-4faf-b735-94557925f4ef failed (Error), try 3
+[billing] sweep: receipt 88fe1929-b849-4f31-89df-7d09bc2a89b8 failed (Error), try 3
+[billing] sweep: receipt c3d18bc4-2cab-4e31-8c09-8ad5dc41228a failed (Error), try 3
+[billing] sweep: receipt 4be589ab-e740-423a-90e1-1e2cfc0ca442 failed (Error), try 3
+[billing] sweep: receipt f4108274-f4b6-4a37-a78e-740ecd971fd8 failed (Error), try 3
+[billing] sweep: receipt b54185f5-bacc-4db5-b57c-a60ac571fb32 failed (Error), try 4
+[billing] sweep: receipt 50d8a420-9378-4485-9a94-b28326d8ffc8 failed (Error), try 4
+[billing] sweep: receipt 1533997b-aa06-4a42-8b9e-f3afadd4094e failed (Error), try 4
+[billing] sweep: receipt 332c099c-18ae-4861-bfbc-06a3ea643b5d failed (Error), try 4
+[billing] sweep: receipt a47cd128-8a3c-4710-8494-ff9510fe8c8c failed (Error), try 4
+[billing] sweep: receipt b1d17c8b-37cf-446f-804f-d1652062eecf failed (Error), try 4
+[billing] sweep: receipt be0e079f-5253-4b18-a3d2-2f7389574e48 failed (Error), try 4
+[billing] sweep: receipt f21c472b-2ab1-4934-904f-514d5dfafc30 failed (Error), try 4
+[billing] sweep: receipt 84447254-eeb1-4a9e-8a2d-cf3a87975330 failed (Error), try 4
+[billing] sweep: receipt 7ae24a7f-4336-4c32-b80b-f847b72fb7ab failed (Error), try 4
+[billing] sweep: receipt 45434321-7910-4e87-81bf-664900fb0b10 failed (Error), try 4
+[billing] sweep: receipt afcf45b7-8c10-4a0a-917b-08b119b8cdd1 failed (Error), try 4
+[billing] sweep: receipt c8604f4e-25bb-406d-96b5-1d13cdd4c8b0 failed (Error), try 4
+[billing] sweep: receipt 3a5ff70e-3633-4fa3-90cb-d24c5e30a192 failed (Error), try 4
+[billing] sweep: receipt cca0362c-735e-42ec-8e10-2288fd81b097 failed (Error), try 4
+[billing] sweep: receipt db4a12a5-b277-401f-a3f2-15187f9442e3 failed (Error), try 4
+[billing] sweep: receipt 1a72ad98-03fc-40b8-85e7-7fa8446e4f01 failed (Error), try 4
+[billing] sweep: receipt 644ae36b-0585-4d99-bb7b-60222373bbf2 failed (Error), try 4
+[billing] sweep: receipt 0cf02ba0-aef6-4733-a7d6-0cb656a6cd55 failed (Error), try 4
+[billing] sweep: receipt 9cc414ec-a072-4e29-b4f5-34e486c7e014 failed (Error), try 4
+[billing] sweep: receipt c0218ae3-9e15-49d4-826a-9c6ed2d0c061 failed (Error), try 4
+[billing] sweep: receipt 9cc63d09-a531-444f-8652-df33bdddb28c failed (Error), try 4
+[billing] sweep: receipt a2a07aa4-d255-46b2-9302-85053a1700e5 failed (Error), try 4
+[billing] sweep: receipt 4febf692-46c0-4d37-8e0c-9c385fd2b24c failed (Error), try 4
+[billing] sweep: receipt 7d82c292-fa8c-4e66-987e-bfa1d1a6d950 failed (Error), try 4
+[billing] sweep: receipt 6267bdc3-d0a8-47e2-b042-029eeb319b8f failed (Error), try 4
+[billing] sweep: receipt 5d096116-27a8-4b29-9392-b91a89028168 failed (Error), try 4
+[billing] sweep: receipt 6e11eafc-9dee-42d2-b4e2-9d7a653a6c77 failed (Error), try 4
+[billing] sweep: receipt bd01934a-321e-462a-83da-aec8ea857538 failed (Error), try 4
+[billing] sweep: receipt f7e3baf7-9c5f-4aab-b8a3-9b8c7cb71267 failed (Error), try 4
+[billing] sweep: receipt a3874a52-7001-4005-a956-cc54c80f7de9 failed (Error), try 4
+[billing] sweep: receipt 37129b97-bd78-46ef-ab77-5d5897273456 failed (Error), try 4
+[billing] sweep: receipt 0f5d3f3a-cee1-4d42-a45e-1c95e2b0e6c9 failed (Error), try 4
+[billing] sweep: receipt 04609e88-a381-4d7d-b143-800b0aca3eec failed (Error), try 4
+[billing] sweep: receipt c129d031-00a8-4057-9d44-c2a5744af8d5 failed (Error), try 4
+[billing] sweep: receipt 0ff97d24-c99b-4374-83aa-fcad13fcd311 failed (Error), try 4
+[billing] sweep: receipt 4342811e-7e19-4fdf-b971-533b7f3a9b63 failed (Error), try 4
+[billing] sweep: receipt cc90b5cf-5060-47e2-aeee-cccd1d9137d6 failed (Error), try 4
+[billing] sweep: receipt 5cb3f160-0b17-40dd-9b7b-acc56b88a13b failed (Error), try 4
+[billing] sweep: receipt f538665f-3abe-4bcd-8dcf-a7d8b94c35dd failed (Error), try 4
+[billing] sweep: receipt 1d126846-e45a-4070-9e43-79897485d75e failed (Error), try 4
+[billing] sweep: receipt cc518665-89de-4c2e-be72-0bc716d69ded failed (Error), try 4
+[billing] sweep: receipt 032b13ab-6f48-4c1f-9366-6b42ce9c30de failed (Error), try 4
+[billing] sweep: receipt 8a1cd711-b6cd-4ca8-8c17-fa4210b67014 failed (Error), try 4
+[billing] sweep: receipt ef08f357-8dc6-4093-88db-ba0d75c2a6bc failed (Error), try 4
+[billing] sweep: receipt e6e66684-4417-4faf-b735-94557925f4ef failed (Error), try 4
+[billing] sweep: receipt 88fe1929-b849-4f31-89df-7d09bc2a89b8 failed (Error), try 4
+[billing] sweep: receipt c3d18bc4-2cab-4e31-8c09-8ad5dc41228a failed (Error), try 4
+[billing] sweep: receipt 4be589ab-e740-423a-90e1-1e2cfc0ca442 failed (Error), try 4
+[billing] sweep: receipt f4108274-f4b6-4a37-a78e-740ecd971fd8 failed (Error), try 4
+[billing] sweep: receipt b54185f5-bacc-4db5-b57c-a60ac571fb32 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.234Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"b54185f5-bacc-4db5-b57c-a60ac571fb32","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973234,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt 50d8a420-9378-4485-9a94-b28326d8ffc8 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.235Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"50d8a420-9378-4485-9a94-b28326d8ffc8","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973235,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt 1533997b-aa06-4a42-8b9e-f3afadd4094e failed (Error), try 5
+{"time":"2026-12-05T23:22:53.236Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"1533997b-aa06-4a42-8b9e-f3afadd4094e","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973236,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt 332c099c-18ae-4861-bfbc-06a3ea643b5d failed (Error), try 5
+{"time":"2026-12-05T23:22:53.236Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"332c099c-18ae-4861-bfbc-06a3ea643b5d","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973236,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt a47cd128-8a3c-4710-8494-ff9510fe8c8c failed (Error), try 5
+{"time":"2026-12-05T23:22:53.237Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"a47cd128-8a3c-4710-8494-ff9510fe8c8c","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973237,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt b1d17c8b-37cf-446f-804f-d1652062eecf failed (Error), try 5
+{"time":"2026-12-05T23:22:53.238Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"b1d17c8b-37cf-446f-804f-d1652062eecf","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973238,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt be0e079f-5253-4b18-a3d2-2f7389574e48 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.239Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"be0e079f-5253-4b18-a3d2-2f7389574e48","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973239,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt f21c472b-2ab1-4934-904f-514d5dfafc30 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.239Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"f21c472b-2ab1-4934-904f-514d5dfafc30","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973239,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt 84447254-eeb1-4a9e-8a2d-cf3a87975330 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.240Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"84447254-eeb1-4a9e-8a2d-cf3a87975330","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973240,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt 7ae24a7f-4336-4c32-b80b-f847b72fb7ab failed (Error), try 5
+{"time":"2026-12-05T23:22:53.241Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"7ae24a7f-4336-4c32-b80b-f847b72fb7ab","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973241,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt 45434321-7910-4e87-81bf-664900fb0b10 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.242Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"45434321-7910-4e87-81bf-664900fb0b10","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973242,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt afcf45b7-8c10-4a0a-917b-08b119b8cdd1 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.242Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"afcf45b7-8c10-4a0a-917b-08b119b8cdd1","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973242,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt c8604f4e-25bb-406d-96b5-1d13cdd4c8b0 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.243Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"c8604f4e-25bb-406d-96b5-1d13cdd4c8b0","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973243,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt 3a5ff70e-3633-4fa3-90cb-d24c5e30a192 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.243Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"3a5ff70e-3633-4fa3-90cb-d24c5e30a192","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973243,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt cca0362c-735e-42ec-8e10-2288fd81b097 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.244Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"cca0362c-735e-42ec-8e10-2288fd81b097","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973244,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt db4a12a5-b277-401f-a3f2-15187f9442e3 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.245Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"db4a12a5-b277-401f-a3f2-15187f9442e3","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973245,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt 1a72ad98-03fc-40b8-85e7-7fa8446e4f01 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.245Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"1a72ad98-03fc-40b8-85e7-7fa8446e4f01","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973245,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt 644ae36b-0585-4d99-bb7b-60222373bbf2 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.246Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"644ae36b-0585-4d99-bb7b-60222373bbf2","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973246,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt 0cf02ba0-aef6-4733-a7d6-0cb656a6cd55 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.246Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"0cf02ba0-aef6-4733-a7d6-0cb656a6cd55","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973246,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt 9cc414ec-a072-4e29-b4f5-34e486c7e014 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.247Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"9cc414ec-a072-4e29-b4f5-34e486c7e014","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973247,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt c0218ae3-9e15-49d4-826a-9c6ed2d0c061 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.248Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"c0218ae3-9e15-49d4-826a-9c6ed2d0c061","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973248,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt 9cc63d09-a531-444f-8652-df33bdddb28c failed (Error), try 5
+{"time":"2026-12-05T23:22:53.248Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"9cc63d09-a531-444f-8652-df33bdddb28c","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973248,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt a2a07aa4-d255-46b2-9302-85053a1700e5 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.249Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"a2a07aa4-d255-46b2-9302-85053a1700e5","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973249,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt 4febf692-46c0-4d37-8e0c-9c385fd2b24c failed (Error), try 5
+{"time":"2026-12-05T23:22:53.249Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"4febf692-46c0-4d37-8e0c-9c385fd2b24c","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973249,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt 7d82c292-fa8c-4e66-987e-bfa1d1a6d950 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.250Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"7d82c292-fa8c-4e66-987e-bfa1d1a6d950","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973250,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt 6267bdc3-d0a8-47e2-b042-029eeb319b8f failed (Error), try 5
+{"time":"2026-12-05T23:22:53.251Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"6267bdc3-d0a8-47e2-b042-029eeb319b8f","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973251,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt 5d096116-27a8-4b29-9392-b91a89028168 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.251Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"5d096116-27a8-4b29-9392-b91a89028168","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973251,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt 6e11eafc-9dee-42d2-b4e2-9d7a653a6c77 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.252Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"6e11eafc-9dee-42d2-b4e2-9d7a653a6c77","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973252,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt bd01934a-321e-462a-83da-aec8ea857538 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.252Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"bd01934a-321e-462a-83da-aec8ea857538","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973252,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt f7e3baf7-9c5f-4aab-b8a3-9b8c7cb71267 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.253Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"f7e3baf7-9c5f-4aab-b8a3-9b8c7cb71267","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973253,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt a3874a52-7001-4005-a956-cc54c80f7de9 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.254Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"a3874a52-7001-4005-a956-cc54c80f7de9","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973254,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt 37129b97-bd78-46ef-ab77-5d5897273456 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.254Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"37129b97-bd78-46ef-ab77-5d5897273456","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973254,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt 0f5d3f3a-cee1-4d42-a45e-1c95e2b0e6c9 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.255Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"0f5d3f3a-cee1-4d42-a45e-1c95e2b0e6c9","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973255,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt 04609e88-a381-4d7d-b143-800b0aca3eec failed (Error), try 5
+{"time":"2026-12-05T23:22:53.255Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"04609e88-a381-4d7d-b143-800b0aca3eec","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973255,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt c129d031-00a8-4057-9d44-c2a5744af8d5 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.256Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"c129d031-00a8-4057-9d44-c2a5744af8d5","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973256,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt 0ff97d24-c99b-4374-83aa-fcad13fcd311 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.256Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"0ff97d24-c99b-4374-83aa-fcad13fcd311","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973256,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt 4342811e-7e19-4fdf-b971-533b7f3a9b63 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.257Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"4342811e-7e19-4fdf-b971-533b7f3a9b63","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973257,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt cc90b5cf-5060-47e2-aeee-cccd1d9137d6 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.258Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"cc90b5cf-5060-47e2-aeee-cccd1d9137d6","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973258,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt 5cb3f160-0b17-40dd-9b7b-acc56b88a13b failed (Error), try 5
+{"time":"2026-12-05T23:22:53.258Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"5cb3f160-0b17-40dd-9b7b-acc56b88a13b","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973258,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt f538665f-3abe-4bcd-8dcf-a7d8b94c35dd failed (Error), try 5
+{"time":"2026-12-05T23:22:53.259Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"f538665f-3abe-4bcd-8dcf-a7d8b94c35dd","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973259,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt 1d126846-e45a-4070-9e43-79897485d75e failed (Error), try 5
+{"time":"2026-12-05T23:22:53.261Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"1d126846-e45a-4070-9e43-79897485d75e","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973261,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt cc518665-89de-4c2e-be72-0bc716d69ded failed (Error), try 5
+{"time":"2026-12-05T23:22:53.262Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"cc518665-89de-4c2e-be72-0bc716d69ded","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973262,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt 032b13ab-6f48-4c1f-9366-6b42ce9c30de failed (Error), try 5
+{"time":"2026-12-05T23:22:53.263Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"032b13ab-6f48-4c1f-9366-6b42ce9c30de","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973263,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt 8a1cd711-b6cd-4ca8-8c17-fa4210b67014 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.263Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"8a1cd711-b6cd-4ca8-8c17-fa4210b67014","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973263,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt ef08f357-8dc6-4093-88db-ba0d75c2a6bc failed (Error), try 5
+{"time":"2026-12-05T23:22:53.264Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"ef08f357-8dc6-4093-88db-ba0d75c2a6bc","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973264,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt e6e66684-4417-4faf-b735-94557925f4ef failed (Error), try 5
+{"time":"2026-12-05T23:22:53.264Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"e6e66684-4417-4faf-b735-94557925f4ef","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973264,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt 88fe1929-b849-4f31-89df-7d09bc2a89b8 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.265Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"88fe1929-b849-4f31-89df-7d09bc2a89b8","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973265,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt c3d18bc4-2cab-4e31-8c09-8ad5dc41228a failed (Error), try 5
+{"time":"2026-12-05T23:22:53.266Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"c3d18bc4-2cab-4e31-8c09-8ad5dc41228a","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973266,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt 4be589ab-e740-423a-90e1-1e2cfc0ca442 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.266Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"4be589ab-e740-423a-90e1-1e2cfc0ca442","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973266,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt f4108274-f4b6-4a37-a78e-740ecd971fd8 failed (Error), try 5
+{"time":"2026-12-05T23:22:53.267Z","level":"error","event":"alert","alert":"job_stuck","rule":"PF-5.webhook","entity":"webhook_receipt","entityKey":"f4108274-f4b6-4a37-a78e-740ecd971fd8","queue":"platform.billing.webhook_sweep","AlertKind":"job_stuck","Alerts":1,"_aws":{"Timestamp":1796512973267,"CloudWatchMetrics":[{"Namespace":"ExpatReady/Studio","Dimensions":[["AlertKind"]],"Metrics":[{"Name":"Alerts","Unit":"Count"}]}]}}
+[billing] sweep: receipt afcf45b7-8c10-4a0a-917b-08b119b8cdd1 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.294Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":52}
+[billing] sweep: receipt 644ae36b-0585-4d99-bb7b-60222373bbf2 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.295Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":49}
+[billing] sweep: receipt a3874a52-7001-4005-a956-cc54c80f7de9 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.296Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":42}
+[billing] sweep: receipt 37129b97-bd78-46ef-ab77-5d5897273456 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.297Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":43}
+[billing] sweep: receipt 0f5d3f3a-cee1-4d42-a45e-1c95e2b0e6c9 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.297Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":42}
+[billing] sweep: receipt 04609e88-a381-4d7d-b143-800b0aca3eec failed (Error), try 6
+{"time":"2026-12-05T23:22:53.298Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":43}
+[billing] sweep: receipt c129d031-00a8-4057-9d44-c2a5744af8d5 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.299Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":43}
+[billing] sweep: receipt 0ff97d24-c99b-4374-83aa-fcad13fcd311 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.299Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":43}
+[billing] sweep: receipt 4342811e-7e19-4fdf-b971-533b7f3a9b63 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.300Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":43}
+[billing] sweep: receipt cc90b5cf-5060-47e2-aeee-cccd1d9137d6 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.300Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":42}
+[billing] sweep: receipt 5cb3f160-0b17-40dd-9b7b-acc56b88a13b failed (Error), try 6
+{"time":"2026-12-05T23:22:53.301Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":43}
+[billing] sweep: receipt f538665f-3abe-4bcd-8dcf-a7d8b94c35dd failed (Error), try 6
+{"time":"2026-12-05T23:22:53.302Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":43}
+[billing] sweep: receipt 1d126846-e45a-4070-9e43-79897485d75e failed (Error), try 6
+{"time":"2026-12-05T23:22:53.302Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":41}
+[billing] sweep: receipt cc518665-89de-4c2e-be72-0bc716d69ded failed (Error), try 6
+{"time":"2026-12-05T23:22:53.303Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":41}
+[billing] sweep: receipt 032b13ab-6f48-4c1f-9366-6b42ce9c30de failed (Error), try 6
+{"time":"2026-12-05T23:22:53.304Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":42}
+[billing] sweep: receipt 8a1cd711-b6cd-4ca8-8c17-fa4210b67014 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.304Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":41}
+[billing] sweep: receipt ef08f357-8dc6-4093-88db-ba0d75c2a6bc failed (Error), try 6
+{"time":"2026-12-05T23:22:53.305Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":41}
+[billing] sweep: receipt e6e66684-4417-4faf-b735-94557925f4ef failed (Error), try 6
+{"time":"2026-12-05T23:22:53.306Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":42}
+[billing] sweep: receipt 88fe1929-b849-4f31-89df-7d09bc2a89b8 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.306Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":41}
+[billing] sweep: receipt c3d18bc4-2cab-4e31-8c09-8ad5dc41228a failed (Error), try 6
+{"time":"2026-12-05T23:22:53.307Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":41}
+[billing] sweep: receipt 4be589ab-e740-423a-90e1-1e2cfc0ca442 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.307Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":41}
+[billing] sweep: receipt f4108274-f4b6-4a37-a78e-740ecd971fd8 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.308Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":41}
+[billing] sweep: receipt b54185f5-bacc-4db5-b57c-a60ac571fb32 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.308Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":74}
+[billing] sweep: receipt 50d8a420-9378-4485-9a94-b28326d8ffc8 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.309Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":74}
+[billing] sweep: receipt 1533997b-aa06-4a42-8b9e-f3afadd4094e failed (Error), try 6
+{"time":"2026-12-05T23:22:53.310Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":74}
+[billing] sweep: receipt 332c099c-18ae-4861-bfbc-06a3ea643b5d failed (Error), try 6
+{"time":"2026-12-05T23:22:53.310Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":74}
+[billing] sweep: receipt a47cd128-8a3c-4710-8494-ff9510fe8c8c failed (Error), try 6
+{"time":"2026-12-05T23:22:53.311Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":74}
+[billing] sweep: receipt b1d17c8b-37cf-446f-804f-d1652062eecf failed (Error), try 6
+{"time":"2026-12-05T23:22:53.312Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":73}
+[billing] sweep: receipt be0e079f-5253-4b18-a3d2-2f7389574e48 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.312Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":73}
+[billing] sweep: receipt f21c472b-2ab1-4934-904f-514d5dfafc30 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.313Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":74}
+[billing] sweep: receipt 84447254-eeb1-4a9e-8a2d-cf3a87975330 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.313Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":73}
+[billing] sweep: receipt 7ae24a7f-4336-4c32-b80b-f847b72fb7ab failed (Error), try 6
+{"time":"2026-12-05T23:22:53.314Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":73}
+[billing] sweep: receipt 45434321-7910-4e87-81bf-664900fb0b10 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.315Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":73}
+[billing] sweep: receipt c8604f4e-25bb-406d-96b5-1d13cdd4c8b0 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.315Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":72}
+[billing] sweep: receipt 3a5ff70e-3633-4fa3-90cb-d24c5e30a192 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.316Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":73}
+[billing] sweep: receipt cca0362c-735e-42ec-8e10-2288fd81b097 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.316Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":72}
+[billing] sweep: receipt db4a12a5-b277-401f-a3f2-15187f9442e3 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.318Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":73}
+[billing] sweep: receipt 1a72ad98-03fc-40b8-85e7-7fa8446e4f01 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.318Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":73}
+[billing] sweep: receipt 0cf02ba0-aef6-4733-a7d6-0cb656a6cd55 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.319Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":73}
+[billing] sweep: receipt 9cc414ec-a072-4e29-b4f5-34e486c7e014 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.320Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":73}
+[billing] sweep: receipt c0218ae3-9e15-49d4-826a-9c6ed2d0c061 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.320Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":72}
+[billing] sweep: receipt 9cc63d09-a531-444f-8652-df33bdddb28c failed (Error), try 6
+{"time":"2026-12-05T23:22:53.321Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":73}
+[billing] sweep: receipt a2a07aa4-d255-46b2-9302-85053a1700e5 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.322Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":73}
+[billing] sweep: receipt 4febf692-46c0-4d37-8e0c-9c385fd2b24c failed (Error), try 6
+{"time":"2026-12-05T23:22:53.322Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":73}
+[billing] sweep: receipt 7d82c292-fa8c-4e66-987e-bfa1d1a6d950 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.323Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":73}
+[billing] sweep: receipt 6267bdc3-d0a8-47e2-b042-029eeb319b8f failed (Error), try 6
+{"time":"2026-12-05T23:22:53.324Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":73}
+[billing] sweep: receipt 5d096116-27a8-4b29-9392-b91a89028168 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.324Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":73}
+[billing] sweep: receipt 6e11eafc-9dee-42d2-b4e2-9d7a653a6c77 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.325Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":73}
+[billing] sweep: receipt bd01934a-321e-462a-83da-aec8ea857538 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.325Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":73}
+[billing] sweep: receipt f7e3baf7-9c5f-4aab-b8a3-9b8c7cb71267 failed (Error), try 6
+{"time":"2026-12-05T23:22:53.326Z","level":"info","event":"alert_repeat","alert":"job_stuck","rule":"PF-5.webhook","sinceMs":73}
+PASS  PF-5 part 2 fail (break M1, R2): failing receipts keep being retried within Stripe's 3 days (an outage never drops a payment), then are set aside
+{"time":"2026-12-05T23:22:53.349Z","level":"info","event":"platform_bypass","use":"platform.billing.stripe-webhook","method":"none"}
+PASS  PF-5 part 2 fail (break R2): Stripe's redelivery of a set-aside event is handled again
+{"time":"2026-12-05T23:22:53.365Z","level":"info","event":"platform_bypass","use":"platform.billing.stripe-webhook","method":"none"}
+PASS  PF-5 part 2 fail (review M2): an event naming a firm with another customer's subscription moves neither firm
+PASS  PF-5 part 2 fail (break M2): an event about another subscription of the same customer never takes over the firm's own
+{"time":"2026-12-05T23:22:53.436Z","level":"info","event":"platform_bypass","use":"platform.billing.stripe-webhook","method":"none"}
+{"time":"2026-12-05T23:22:53.452Z","level":"info","event":"platform_bypass","use":"platform.billing.stripe-webhook","method":"none"}
+PASS  PF-5 part 2 pass/fail (break M3): saving the address releases the held draft, and its payment ends the "business address needed" hold
+PASS  PF-5 part 2 fail (break m5, m6, m4): a server without Stripe answers 503 on the card Checkout (never a made-up link); a postal code Canada never uses is refused
+{"time":"2026-12-05T23:22:53.644Z","level":"info","event":"platform_bypass","use":"platform.billing.stripe-webhook","method":"POST"}
+{"time":"2026-12-05T23:22:53.649Z","level":"info","event":"platform_bypass","use":"platform.billing.stripe-webhook","method":"POST"}
+PASS  PF-5 part 2 pass/fail: POST /api/hooks/stripe checks the signature on the raw bytes (200 signed, 400 unsigned)
+PASS  PF-5 part 2 fail (review r10, PF-5t): a held firm's Owner with new terms is never locked out: 428 on billing, accepts the terms, then billing 200
+PASS  PF-5 part 2 fail (Lead B, PF-15c break): a held firm's staff opening a case (POST clients/:id/open-case) get 402 and no case row is written
+PASS  PF-5 part 2 pass (Lead B, PF-15c break): an active firm's same call is not refused by the hold (it reaches the case opening)
+PASS  PF-5 part 2 pass/fail: a held firm's staff get 402 on other routes and 200 on billing (address too) and their own identity; Active again → 200
+PASS  PF-5 part 2 fail: a Case Officer gets 403 on billing and the portal
+
+107 passed, 0 failed

@@ -30,9 +30,11 @@ import { staffApi, StaffApiError } from "./session";
 import { useTakeIt } from "./take-it";
 import { ExportLine, ExportMoreMenu, PersonExportScope } from "../person-export/export-menu";
 import { IdentityCheckPanel } from "../compliance/identity/identity-panel";
+import { AssessmentPanel } from "../assessment/assessment-panel";
 import { CustomFieldsSection } from "../../platform/custom-fields/record-panel";
 import { PersonAgreements } from "../booking/calendar/agreement";
 import { arrivedLabel, sinceLabel } from "./time";
+import { FollowUpsSection } from "../automation/follow-ups";
 import { useTabDirty } from "@/components/workspace";
 import { ConflictNotice } from "@/lib/sync/conflict";
 import { DraftLine, useSharedDraft } from "@/lib/sync/drafts";
@@ -193,6 +195,7 @@ function LeadBody({ id }: { id: string }) {
           </section>
           <CustomFieldsSection records={[{ kind: "fo_person", id: l.person.id, title: "Person fields" }]} />   {/* PF-22s part 4 (R1.95) */}
           <IdentityCheckPanel personId={l.person.id} name={[l.person.givenNames, l.person.familyName].filter((x) => x && x.trim()).join(" ")} />
+          <AssessmentPanel personId={l.person.id} name={name} />{/* FO-15s (R1.106, R1.107) */}
           <PersonAgreements personId={l.person.id} />{/* FO-3c part 2 (R1.104): the person's consultation agreements and signed copies */}
           <section aria-labelledby="fo-enquiry" className="rounded-xl border border-border bg-surface-raised p-4">
             <h2 id="fo-enquiry" className="text-sm font-semibold">Enquiry</h2>
@@ -203,6 +206,7 @@ function LeadBody({ id }: { id: string }) {
               {attribution.map(([k, v]) => <Row key={k} label={ATTRIBUTION[k]}>{String(v)}</Row>)}
             </dl>
           </section>
+          <FollowUpsSection kind="lead" id={l.id} open={l.state === "OPEN"} me={me} />{/* FO-12s (R1.36): Enrolled in and Add to follow-up */}
           {owners.oneUser ? null : <OwnerHistory lead={l} />}
           <MessagesPanel subject={{ kind: "LEAD", id: l.id }} />
           <TasksPanel record={{ type: "fo_person", id: l.person.id, contextType: "LEAD", contextId: l.id }} />{/* PF-29f part p5 (BR-9) */}
