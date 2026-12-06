@@ -89,7 +89,7 @@ ok("FO-3s1 DW3 fail: nor its summary, place, attendees or description", extraSni
   ].map(async (f) => { try { await f(); return false; } catch { return true; } }));
   ok("FO-3s1 fail (break m7): a reversed, unreadable or over-62-day range, or a calendar id with a space, is refused (never read as free)", badBusy.every(Boolean), badBusy);
   const ev = { booking_id: randomUUID(), title: "Consultation (Sample)", start: "2026-12-08T15:00:00Z", end: "2026-12-08T15:30:00Z", time_zone: "America/Toronto", sequence: 0, open_url: "https://app.example/b/1", meet: false };
-  const evBad = { blank: { title: "  " }, lineBreak: { title: "Consultation\n+1 416 555 0199" }, zone: { time_zone: "Mars/Olympus" }, seq: { sequence: 2 ** 40 }, userinfo: { open_url: "https://user:pw@app.example/b/1" }, js: { open_url: "javascript:alert(1)" }, locationBreak: { location: "Room 1\r\nX-Header: y" } };
+  const evBad = { blank: { title: "  " }, lineBreak: { title: "Consultation\n+1 416 555 0199" }, zone: { time_zone: "Mars/Olympus" }, seq: { sequence: 2 ** 40 }, userinfo: { open_url: "https://user:pw@app.example/b/1" }, userinfoCase: { open_url: "HTTPS://user:pw@app.example/b/1" }, nel: { title: "a\u0085b" }, nul: { title: "a\u0000b" }, esc: { title: "\u001b" }, offset: { time_zone: "+05:00" }, lowerZone: { time_zone: "america/toronto" }, js: { open_url: "javascript:alert(1)" }, locationBreak: { location: "Room 1\r\nX-Header: y" } };
   const evIn = Object.entries(evBad).filter(([, o]) => CalendarEventInput.safeParse({ ...ev, ...o }).success).map(([k]) => k);
   ok("FO-3s1 fail (break m8): a blank or two-line title, an unknown zone, a sequence over 32 bits, a link with a password or not http(s), a two-line place are refused", evIn.length === 0, evIn);
   ok("FO-3s1 pass (break m8): the event as a booking writes it, with a place, is accepted", CalendarEventInput.safeParse({ ...ev, location: "Sample office, 100 King St W" }).success);
@@ -182,10 +182,11 @@ try {
     && refusedBySql(`update fo_calendar_event set sequence = -1 where id = '${EA}'`, /fo_calendar_event_counts_check/)
     && refusedBySql(`update fo_calendar_event set attempts = -1 where id = '${EA}'`, /fo_calendar_event_counts_check/));
   ok("FO-3s1 pass: WRITTEN with its id and the next SEQUENCE", (sql(`update fo_calendar_event set state = 'WRITTEN', external_event_id = 'samplegoogleid0123', sequence = 1, attempts = 1 where id = '${EA}'`), sql(`select state from fo_calendar_event where id = '${EA}'`) === "WRITTEN"));
-  ok("FO-3s1 fail (review nit 1): the connection, the booking or the host cannot be removed while its event is kept",
-    refusedBySql(`delete from fo_calendar_connection where id = '${CA}'`, /fo_calendar_event_firm_id_connection_id_host_staff_id_fkey/)
-    && refusedBySql(`delete from fo_booking where id = '${BA}'`, /fo_calendar_event_firm_id_booking_id_fkey|fo_booking/)
-    && refusedBySql(`delete from platform_staff where id = '${SA}'`, /fo_calendar_event_firm_id_host_staff_id_fkey|fkey/));
+  ok("FO-3s1 fail (review nit 1): the connection cannot be removed while its event is kept", refusedBySql(`delete from fo_calendar_connection where id = '${CA}'`, /fo_calendar_event_firm_id_connection_id_host_staff_id_fkey/));
+  ok("FO-3s1 fail (review nit 1): nor the booking, nor the host (the database refuses; another rule may answer first)", refusedBySql(`delete from fo_booking where id = '${BA}'`, /ERROR/) && refusedBySql(`delete from platform_staff where id = '${SA}'`, /ERROR/));
+  // Round 2 nit 6: which key refuses first is the database's choice, so the event's own keys are read by name.
+  const eventKeys = sql(`select string_agg(conname || ':' || confdeltype::text, ',' order by conname) from pg_constraint where conrelid = 'fo_calendar_event'::regclass and contype = 'f'`);
+  ok("FO-3s1 pass (round 2 nit 6): the event's three keys (booking, host, the host's connection) each refuse a delete (RESTRICT)", eventKeys === "fo_calendar_event_firm_id_booking_id_fkey:r,fo_calendar_event_firm_id_connection_id_host_staff_id_fkey:r,fo_calendar_event_firm_id_host_staff_id_fkey:r", eventKeys);
   const BA2 = booking(A, SA);
   ok("FO-3s1 fail (break m2): a second booking's event with the same provider id on the same connection is refused", refusedBySql(event(A, BA2, SA, CA, `, 'WRITTEN', 'samplegoogleid0123'`), /fo_calendar_event_connection_id_external_event_id_key/));
   ok("FO-3s1 pass (break m2): another provider id for the second booking is stored", !!sql(event(A, BA2, SA, CA, `, 'WRITTEN', 'samplegoogleid0456'`)));

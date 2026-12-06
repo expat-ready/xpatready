@@ -2,7 +2,7 @@
 // withdrawals, messages and templates, complaints), each table whole for the firm, every column but those named like a
 // secret (ports/audit.ts SECRET_FIELD), columns from the datamodel so an empty table keeps its header; never masked
 // (AG-16-20). Contract gaps, each named in its row: custom fields (PF-22), Needs-you history (PF-20), import reports (PF-10,
-// import-report viewers only), client money (FO-7*), the case side and client files (CS-X1). The front office: part 2,
+// import-report viewers only), the case side and client files (CS-X1). Client money: part 2b, api/src/client-money/export/. The front office: part 2,
 // api/src/front-office/export/sections.ts.
 import { Prisma } from "@prisma/client";
 import { SECRET_FIELD } from "../../../../ports/audit.ts";
@@ -56,5 +56,5 @@ export async function tableSection(tx: Tx, firmId: string, [key, title, model, o
 export async function platformSections(firmId: string, tx: Tx): Promise<ModuleExportInput> {
   const sections: ExportSection[] = [];
   for (const t of TABLES) sections.push(await tableSection(tx, firmId, t));
-  return { module: "platform", sections, files: [], words: "Client files and their closed dates come with the case side's sections; this download does not hold them yet (SA-2-33). Data import history (import batches, their rows and mappings) and client money (invoices, payments, trust entries) are not in this download yet either; they are added in a later version." };
+  return { module: "platform", sections, files: [], words: "Client files and their closed dates come with the case side's sections; this download does not hold them yet (SA-2-33). Data import history (import batches, their rows and mappings) is not in this download yet either; it is added in a later version. Client money (invoices, payments, trust entries) is under client-money/." };
 }

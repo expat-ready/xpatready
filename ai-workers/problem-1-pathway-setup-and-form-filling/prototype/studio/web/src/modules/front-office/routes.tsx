@@ -6,6 +6,7 @@
 import type { ModuleRoute } from "@/modules";
 import { AvailabilityPage } from "./booking/availability/availability-page";
 import { VideoPage } from "./video/video-page";
+import { MyCalendarPage } from "./booking/my-calendar/my-calendar-page";
 import { BookingsPage } from "./booking/calendar/calendar-page";
 import { TimingsPage } from "./booking/settings/timings-page";
 import { BookingTypesPage } from "./booking/settings/types-page";
@@ -37,6 +38,7 @@ export const routes: ModuleRoute[] = [
   { path: "/front-office/settings/web-form", element: <WebFormSettingsPage /> },   // FO-4w: Settings › Web form (Owner, Admin)
   { path: "/account/availability", element: <AvailabilityPage /> },   // FO-3st2: My account → Availability
   { path: "/account/video", element: <VideoPage /> },   // FO-3v part 1b: My account → Video (My meeting link)
+  { path: "/account/calendar", element: <MyCalendarPage /> },   // FO-3s5: My account → Calendar (connect, choose, disconnect)
   { path: "/front-office/bookings", element: <BookingsPage /> },
   { path: "/front-office/bookings/:id", element: <BookingsPage /> },
   { path: "/front-office/settings/booking-types", element: <BookingTypesPage /> },   // FO-3st3 part 3a: Settings → Booking types

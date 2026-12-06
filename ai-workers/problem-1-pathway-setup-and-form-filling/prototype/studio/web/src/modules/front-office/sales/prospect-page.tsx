@@ -4,6 +4,8 @@
 // only for a Convert with no signed retainer, with a reason; the server also refuses once the client is no longer
 // empty). Each button follows its permission key and the stage. Log a call, notes and the timeline: part 2b
 // (prospect-activity.tsx).
+// FO-4c (addendum-fo-4c S2): a Corporate prospect shows its company and contacts with Add contact (company-contacts.tsx),
+// and "Move to…" offers its own pipeline's stages (the board of the prospect's type).
 import * as React from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -25,6 +27,7 @@ import { FIXED_BY_A_CHECK } from "../compliance/conflict/contract";
 import { RetainerCard } from "../retainers/retainer-card";
 import { SignatureRequestsSection } from "../sign/signature-requests";
 import { ProspectActivity } from "./prospect-activity";
+import { CompanyContactsSection } from "./company-contacts";
 import { CustomFieldsSection } from "../../platform/custom-fields/record-panel";
 /** AG-2-47 rule 16's words, shown before Convert while no retainer is signed (the same text the server answers with). */
 const NOT_SIGNED = "Retainer not signed. Work can start. Invoices will warn you, and the case will show a warning.";
@@ -41,7 +44,8 @@ function ProspectBody({ id }: { id: string }) {
   const one = useQuery({ queryKey: key, retry: false, queryFn: async () => Prospect.parse(await staffApi(`/front-office/prospects/${encodeURIComponent(id)}`)) });
   const verdict = useConflictList(id).data?.clearance, conflictRefused = verdict?.ok === false;   // FO-13s: "Work can start" never shows under a conflict refusal (challenge m5)
   const noteCode = verdict && !verdict.ok ? verdict.code : null;
-  const board = useQuery({ queryKey: ["fo", "prospects", "board"], queryFn: async () => Board.parse(await staffApi("/front-office/pipelines/INDIVIDUAL/board")) });
+  const type = one.data?.type === "CORPORATE" ? "CORPORATE" : "INDIVIDUAL";   // the stages "Move to…" offers are its own pipeline's
+  const board = useQuery({ enabled: !!one.data, queryKey: ["fo", "prospects", "board", ...(type === "CORPORATE" ? ["CORPORATE"] : [])], queryFn: async () => Board.parse(await staffApi(`/front-office/pipelines/${type}/board`)) });
   const [open, setOpen] = React.useState<Act | null>(null);
   const [reasonId, setReasonId] = React.useState(""), [text, setText] = React.useState(""), [error, setError] = React.useState<{ field: string | null; text: string; code?: string } | null>(null);
   const reasons = useQuery({ enabled: open === "lost", queryKey: ["fo", "lost-reasons"], queryFn: async () => LostReasons.parse(await staffApi("/front-office/prospects/lost-reasons")) });
@@ -101,7 +105,7 @@ function ProspectBody({ id }: { id: string }) {
   const working = p.stage.kind === "ACTIVE" || p.stage.kind === "NURTURE";
   const mayLose = can(me, KEY.lose) && working, mayConvert = can(me, KEY.convert) && working;
   const mayUndo = can(me, KEY.convert) && p.stage.kind === "WON" && p.wonVia === "CONVERTED" && !p.retainerSigned;
-  const mayMove = can(me, KEY.edit) && p.stage.kind === "ACTIVE" && p.type === "INDIVIDUAL";   // the stages read here are the Individual board's (Corporate: FO-4c)
+  const mayMove = can(me, KEY.edit) && p.stage.kind === "ACTIVE";
   const submit = (a: Act) => (e?: React.FormEvent) => {
     e?.preventDefault();
     if (a === "lost" && !reasonId) return setError({ field: "reasonId", text: "Choose why it was lost." });
@@ -151,6 +155,7 @@ function ProspectBody({ id }: { id: string }) {
           {!mayMove && !mayConvert && !mayLose && !mayUndo ? <p data-no-actions className="text-xs text-text-muted">{p.stage.kind === "LOST" ? "A lost prospect does not move. To work with this person again, engage the lead again." : p.stage.kind === "WON" ? (p.wonVia === "CONVERTED" && !p.retainerSigned ? "Undoing a Convert needs a role that may convert prospects." : "This prospect is a client. A signed retainer cannot be undone here.") : "You can read this prospect. Changing it needs a role that works prospects: ask your firm's Owner or Admin."}</p> : null}
         </aside>
       </div>
+      {p.type === "CORPORATE" && p.company ? <CompanyContactsSection companyId={p.company.id} mayEdit={can(me, KEY.edit)} /> : null}   {/* FO-4c */}
       <CustomFieldsSection records={[{ kind: "fo_prospect", id: p.id, title: "Prospect fields" }, ...(p.person ? [{ kind: "fo_person", id: p.person.id, title: "Person fields" }] : p.company ? [{ kind: "fo_company", id: p.company.id, title: "Company fields" }] : [])]} />   {/* PF-22s part 4 (R1.95) */}
       <ProspectActivity prospectId={p.id} name={name} me={me} />   {/* FO-4 part 2b (R1.76) */}
       <RetainerCard prospectId={p.id} name={name} working={working} />   {/* FO-5s part 1 (S2) */}
@@ -202,6 +207,8 @@ function ProspectBody({ id }: { id: string }) {
 }
 export function ProspectPage() {
   const { id = "" } = useParams();
-  const back = { to: "/front-office/pipeline", label: "Pipeline" };
+  // FO-4c (review Nit 3): Back and the crumb open the prospect's own pipeline (its type is in the cached read once loaded).
+  const corporate = useQuery({ queryKey: ["fo", "prospects", "one", id], enabled: false, queryFn: (): Promise<Prospect> => Promise.reject(new Error("read by the body")) }).data?.type === "CORPORATE";   // watches the body's read, never fetches
+  const back = { to: corporate ? "/front-office/pipeline?type=CORPORATE" : "/front-office/pipeline", label: "Pipeline" };
   return <SalesFrame crumbs={[{ label: "Pipeline", to: back.to }, { label: "Prospect" }]} back={back}><ProspectBody id={id} /></SalesFrame>;
 }

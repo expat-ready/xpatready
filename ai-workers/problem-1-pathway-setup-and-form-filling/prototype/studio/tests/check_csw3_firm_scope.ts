@@ -14,11 +14,14 @@
 //      Sample firms side by side; DW7 the demo reset per Sample firm, never another firm's rows (it runs last: it empties
 //      the copy's workspace). The census holds the area files on PROVEN and the part 3 files on SETS_FIRM.
 //   6. part 4 (Lead 26 on #5094): the ALLOW files move to PROVEN area by area, each area with its tables also walled
-//      (tests/fixtures/csw3/csw3-part4-walls.sql): first the queue and notes (case-queue, case-notes/*), then the deadline reminders (case-deadlines/*, features/case-milestones, features/case-at-risk).
+//      (tests/fixtures/csw3/csw3-part4-walls.sql): first the queue and notes (case-queue, case-notes/*), then the deadline reminders (case-deadlines/*, features/case-milestones, features/case-at-risk),
+//      then trust money and money reports (client-money/trust/service, visibility-adapter, reads/parties, reports/*).
+//      then documents (documents/client-link-door, reupload-ask, keep-period, features/case-document-door, case-document-reads).
+//      then clients and access (case-clients/*, case-access, case-tasks-host, case-reports; tests/fixtures/csw3/csw3-part4-access-walls.sql).
 // Needs Visitor visa released on the copy (it runs tests/runtime/setup_visitor_visa.ts when missing). No model call, US$0.
 //   zsh studio/tools/isolated.sh rt_csw3 4496 start PLATFORM_IDENTITY=local && tsx studio/tests/check_csw3_firm_scope.ts 4496 xr_studio_rt_csw3
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HttpException } from "@nestjs/common";
@@ -473,6 +476,183 @@ async function deadlines(c: Ctx) {
   } finally { await db.$disconnect(); await pool.end(); }
 }
 
+// CS-W3 part 4, clients and access (Lead 33, 6 Dec IST; the pattern of #5139 and #5284). Access: case-access (the one
+// caseScope rule, called only by request routes and by jobs inside their firm), case-reports (its reads run in the
+// reporting door's request; its start-up registration moved to features/case-reports.ts) and case-tasks-host (its hosts
+// read when a request reads the tasks; its registration moved to features/case-tasks.ts) move to PROVEN. Clients:
+// case-clients/prospect-won (each prospect made a client in its own firm, the list on the poll's bypass use) and
+// case-clients/client-link (the link job, run by PlatformJobs in the job's firm) move to PROVEN; case-clients/live (the
+// poll: a start-up and a timer entry) moves to SETS_FIRM. Its list of clients waiting for their link ran in no firm, so
+// with case_client walled it read nothing and queued no link job: it is now on its own declared use
+// (client-link.bypass.ts), with each firm's platform.bypass line. case_task and review_finding are walled here as well.
+async function clientsAndAccess(c: Ctx) {
+  execFileSync(join(BIN, "psql"), [urlOf(DBNAME), "-X", "-q", "-v", "ON_ERROR_STOP=1", "-f", join(STUDIO, "tests", "fixtures", "csw3", "csw3-part4-access-walls.sql")], { stdio: ["ignore", "ignore", "pipe"] });
+  const AW = ["case_task", "review_finding"];
+  const tokenOf = async (actorId: string, firmKey: string) => (await call("POST", "/platform/session/local", { firmKey, actorId, secondStep: true }, null)).body?.token as string | undefined;
+  const [tA, tB, oA] = [await tokenOf("user-O", "sample-firm"), await tokenOf("user-S", "sample-solo"), await tokenOf("user-R", "sample-firm")];
+  const staff = (t: string | undefined, method: string, path: string, body?: unknown) => call(method, path, body, null, t);
+  const firmOf = (k: string) => sql(`select firm_id::text from runtime_case where id = '${k}'`), [fA, fB] = [firmOf(c.k1.id), firmOf(c.k2.id)];
+  // One open review finding and one after-filing item per firm, written as the owner (a restore), on each case's current stage.
+  const seed = (k: string, P: string, who: string) => {
+    sql(`insert into review_finding (id, firm_id, workspace_id, case_id, subject_id, severity, source, quote, created_by, stage_id)
+      select gen_random_uuid(), c.firm_id, c.workspace_id, c.id, '${P}', 'MINOR', 'manual', 'Sample: CS-W3 part 4 finding', '${who}', s.id from runtime_case c join case_stage s on s.case_id = c.id and s.state = 'CURRENT' where c.id = '${k}'`);
+    return sql(`insert into case_task (id, firm_id, workspace_id, case_id, kind, words, created_by, stage_id)
+      select gen_random_uuid(), c.firm_id, c.workspace_id, c.id, 'after_filing_change', 'Sample: CS-W3 part 4 after-filing item', '${who}', s.id from runtime_case c join case_stage s on s.case_id = c.id and s.state = 'CURRENT' where c.id = '${k}' returning id::text`);
+  };
+  const [itA, itB] = [seed(c.k1.id, c.k1.P, "user-O"), seed(c.k2.id, c.k2.P, "user-S")];
+  ok("CS-W3 part 4 (setup, clients and access): case_task and review_finding are walled too (2 more tables forced), and as xr_app with no firm set they read nothing while the owner reads each firm's row",
+    sql(`select count(*) from pg_class where relname = any('{${AW.join(",")}}') and relrowsecurity and relforcerowsecurity`) === "2"
+    && AW.every((t) => sql(`select count(*) from ${t}`, "xr_app") === "0") && !!itA && !!itB && sql(`select count(*) from review_finding where case_id in ('${c.k1.id}', '${c.k2.id}')`) !== "0");
+
+  // case-reports (and case-access's caseScope under it): each firm's owner reads its figures through the one reporting door.
+  const want = (f: string) => sql(`select (select count(*) from runtime_case where firm_id = '${f}' and status = 'OPEN') || '|' || (select count(*) from review_finding x join runtime_case c on c.id = x.case_id where c.firm_id = '${f}' and c.status = 'OPEN' and x.state = 'open')`);
+  const figures = async (t: string | undefined) => {
+    const r = await staff(t, "POST", "/platform/reports/query", { metrics: ["reports.cases.case_load", "reports.cases.open_review_findings"], filters: {} });
+    const m = (k: string) => (r.body?.metrics ?? []).find((x: { key: string }) => x.key === k)?.reading;
+    const load = (m("reports.cases.case_load")?.rows ?? []).reduce((n: number, x: { cases: number }) => n + Number(x.cases), 0);
+    return { status: r.status, got: `${load}|${m("reports.cases.open_review_findings")?.value ?? "none"}` };
+  };
+  const [rA, rB] = [await figures(oA), await figures(tB)], [wA, wB] = [want(fA), want(fB)];
+  ok("CS-W3 part 4 pass (reports): with the walls on, each firm's owner reads its open cases by stage and its open review findings, each equal to the owner's own count of that firm's rows and above zero (case-reports, case-access)",
+    rA.status === 200 && rB.status === 200 && rA.got === wA && rB.got === wB && wA.split("|").every((n) => Number(n) > 0) && wB.split("|").every((n) => Number(n) > 0), { rA, wA, rB, wB });
+  const both = sql(`select (select count(*) from runtime_case where firm_id in ('${fA}', '${fB}') and status = 'OPEN') || '|' || (select count(*) from review_finding x join runtime_case c on c.id = x.case_id where c.firm_id in ('${fA}', '${fB}') and c.status = 'OPEN' and x.state = 'open')`);
+  ok("CS-W3 part 4 fail (reports): neither firm's figures hold the other's (neither equals both firms' counts together)", rA.got !== both && rB.got !== both, { rA: rA.got, rB: rB.got, both });
+
+  // case-tasks-host: the hosts as a request's task reads call them (the badge, a task on a case and on a client, My Tasks).
+  const unassigned = await c.open("user-O", "user-P", "p4acc");
+  sql(`delete from case_team_member where case_id = '${unassigned.id}' and role = 'OFFICER'`);   // the owner's write (an unassigned case)
+  const wantUnassigned = sql(`select count(*) from runtime_case c where c.firm_id = '${fA}' and c.status = 'OPEN' and not exists (select 1 from case_team_member t where t.case_id = c.id and t.ended_at is null and t.role = 'OFFICER')`);
+  const [bA, bB] = [await staff(oA, "GET", "/platform/tasks/badge"), await staff(tB, "GET", "/platform/tasks/badge")];
+  ok("CS-W3 part 4 pass (task hosts, badge): with the walls on, firm A's owner's badge counts its own unassigned cases, equal to the owner's count of firm A's and above zero (case-tasks-host unassignedCases)",
+    unassigned.status === 201 && bA.status === 200 && String(bA.body?.cases) === wantUnassigned && Number(wantUnassigned) > 0, { open: unassigned.status, bA: bA.body, wantUnassigned });
+  ok("CS-W3 part 4 fail (task hosts, badge): firm B's owner's badge never counts firm A's unassigned case", bB.status === 200 && typeof bB.body?.cases === "number" && String(bB.body.cases) === sql(`select count(*) from runtime_case c where c.firm_id = '${fB}' and c.status = 'OPEN' and not exists (select 1 from case_team_member t where t.case_id = c.id and t.ended_at is null and t.role = 'OFFICER')`), bB.body);
+  const clientOf = (k: string) => sql(`select client_id::text from runtime_case where id = '${k}'`), [clA, clB] = [clientOf(c.k1.id), clientOf(c.k2.id)];
+  const label = (k: string) => sql(`select c.case_number || ' · ' || cl.display_name from runtime_case c join case_client cl on cl.id = c.client_id where c.id = '${k}'`);
+  const onCase = await staff(oA, "POST", "/platform/tasks", { host: { type: "case", id: c.k1.id }, title: "Sample: CS-W3 part 4 task" });
+  const onClient = await staff(oA, "POST", "/platform/tasks", { host: { type: "case_client", id: clA }, title: "Sample: CS-W3 part 4 client task" });
+  ok("CS-W3 part 4 pass (task hosts): with the walls on, a task on firm A's own case and on its own client is named from the walled rows (\"<case number> · <client>\", the client's name) and linked to them (case-tasks-host cases, clients)",
+    onCase.status === 201 && onCase.body?.host?.label === label(c.k1.id) && onCase.body?.host?.url === `/cases/${c.k1.id}` && onClient.status === 201 && String(onClient.body?.host?.label ?? "").startsWith(sql(`select display_name from case_client where id = '${clA}'`)) && onClient.body?.host?.url === `/clients/${clA}`,
+    { onCase: [onCase.status, onCase.body?.host], onClient: [onClient.status, onClient.body?.host], want: label(c.k1.id) });
+  const xCase = await staff(oA, "POST", "/platform/tasks", { host: { type: "case", id: c.k2.id }, title: "Sample: must not land" });
+  const xClient = await staff(oA, "POST", "/platform/tasks", { host: { type: "case_client", id: clB }, title: "Sample: must not land" });
+  ok("CS-W3 part 4 fail (task hosts): a task on firm B's case or client, asked by firm A, is refused (404) and names nothing of B's", xCase.status === 404 && xClient.status === 404 && !JSON.stringify([xCase.body, xClient.body]).includes(label(c.k2.id)), { xCase: xCase.status, xClient: xClient.status });
+  const items = async (t: string | undefined) => { const r = await staff(t, "GET", "/platform/tasks/mine"); return { status: r.status, ids: ((r.body?.items ?? []) as { id: string; source?: string }[]).filter((i) => i.source === "case_filing").map((i) => i.id) }; };
+  const [mA, mB] = [await items(tA), await items(tB)];
+  ok("CS-W3 part 4 pass (task hosts, after-filing items): with the walls on, each firm's case officer's My Tasks lists the after-filing item of its own case (case-tasks-host afterFiling, case_task walled)",
+    mA.status === 200 && mB.status === 200 && mA.ids.includes(itA) && mB.ids.includes(itB), { mA, mB, itA, itB });
+  ok("CS-W3 part 4 fail (task hosts, after-filing items): neither officer's list holds the other firm's item", !mA.ids.includes(itB) && !mB.ids.includes(itA), { mA, mB });
+
+  // Clients: the poll (case-clients/live) and the catch-up (prospect-won) as the API runs them, in this process as xr_app
+  // through the walled pool with unscoped queries walled (deadlines() called wallUnscopedQueries), no request, no firm.
+  const { WalledPool, appDatabaseUrl, onBypassAudit } = await import("../api/src/platform/firm-scope.ts");
+  const { ProspectWonPoll } = await import("../api/src/case-clients/live.ts");
+  const { LINK_JOB, linkFirmClients } = await import("../api/src/case-clients/client-link.ts");
+  const { foPersonPort } = await import("../api/src/front-office/people/fo-person-port.ts");
+  const { PrismaClient } = await import("@prisma/client"), { PrismaPg } = await import("@prisma/adapter-pg");
+  const pool = new WalledPool({ connectionString: appDatabaseUrl(urlOf(DBNAME), {}), max: 2, options: "-c TimeZone=UTC" }), db = new PrismaClient({ adapter: new PrismaPg(pool) });
+  const lines = (use: string, f: string) => Number(sql(`select count(*) from audit_event where action = 'platform.bypass' and detail->>'use' = '${use}' and detail->>'firmId' = '${f}'`));
+  try {
+    const W = sql(`select workspace_id from runtime_case where id = '${c.k1.id}'`);
+    // A won prospect in each firm (its outbox event written as the owner, as front-office/prospects writes it).
+    const won = (f: string, given: string) => {
+      const p = randomUUID(), key = sql(`select key from platform_firm where id = '${f}'`);
+      const payload = JSON.stringify({ firm_id: f, firm_key: key, prospect_id: p, lead_id: randomUUID(), won_via: "CONVERTED", retainer_id: null, representative_staff_id: null, representative_actor_id: null, owner_staff_id: null, interested_in: null,
+        answers: { "person.given_names": given, "person.family_name": "Sample", "person.email": null, "person.phone_number": null, "person.current_residence_country": null }, consent_ids: [], sealed_retainer_sha256: null, type: "INDIVIDUAL", fromStageKey: "new", retainerSigned: false, subject: { subject: "PERSON", personId: randomUUID() } });
+      sql(`insert into module_event (id, firm_id, type, subject_id, payload) values (gen_random_uuid(), '${f}', 'prospect.won', '${p}', '${payload}'::jsonb)`);
+      return p;
+    };
+    const [pA, pB] = [won(fA, "Wren"), won(fB, "Yara")];
+    // A client waiting for its link in each firm (a restore's row: triggers off, so only the pending flag stands for it).
+    const waitOn = (cl: string) => sql(`set session_replication_role = replica; update case_client set fo_person_id = null, fo_company_id = null, fo_link_pending = true where id = '${cl}'`);
+    waitOn(clA); waitOn(clB);
+    const queued: { name: string; key: string; firmId: string; ranAs: string | undefined; bypass: string | undefined }[] = [];
+    const { currentBypass } = await import("../api/src/platform/firm-scope.ts");
+    const jobs = { runner: { started: true }, handle: async () => undefined, enqueue: async (name: string, _p: unknown, o: { key: string; firmId: string }) => { queued.push({ name, key: o.key, firmId: o.firmId, ranAs: currentFirm(), bypass: currentBypass() }); return { queued: true }; } };
+    const LW = "case_clients.link_waiting", CU = "cases.prospect-won.catch-up", [lA0, lB0, cA0, cB0] = [lines(LW, fA), lines(LW, fB), lines(CU, fA), lines(CU, fB)];
+    ok("CS-W3 part 4 (setup, clients): as the app with no firm, the clients waiting for their link read nothing (so only a bypass use can list them)",
+      Number(sql(`select count(*) from case_client where fo_link_pending`)) >= 2 && sql(`select count(*) from case_client where fo_link_pending`, "xr_app") === "0");
+    // The front office's port stands in for the catch-up (these Sample prospects have no fo_prospect row): it records the
+    // firm each client's person is asked for in; the link job below runs the real port.
+    const foIn: { firmId: string; ranAs: string | undefined }[] = [];
+    const foStub = { ensureForClient: async (_tx: unknown, a: { firmId: string }) => { foIn.push({ firmId: a.firmId, ranAs: currentFirm() }); return { foPersonId: randomUUID() }; }, ensureCompanyForClient: async () => { throw new Error("Sample: no company here"); } };
+    const poll = new ProspectWonPoll(db as never, { id: async () => W } as never, foStub as never, jobs as never);
+    // This process's own link_waiting lines (the copy's API runs its own poll, which writes lines of its own to the trail).
+    const mine: string[] = [], base = onBypassAudit(null);
+    onBypassAudit({ record: async (tx: unknown, e: { firmId?: string; detail?: { use?: string } }) => { if (e.detail?.use === LW) mine.push(String(e.firmId)); return (base as { record: (t: unknown, x: unknown) => Promise<unknown> }).record(tx, e); } } as never);
+    const mineOf = (f: string) => mine.filter((x) => x === f).length;
+    await poll.tick();
+    const madeOf = (p: string) => sql(`select coalesce(string_agg(firm_id::text || '|' || (fo_person_id is not null)::text, ','), 'none') from case_client where prospect_id::text = '${p}'`);
+    ok("CS-W3 part 4 pass (clients, catch-up): with the walls on, one poll lists the won prospects on its bypass use and makes each a linked client in its own firm (the person asked for in that firm), with a platform.bypass line in each firm's trail (case-clients/live, prospect-won)",
+      madeOf(pA) === `${fA}|true` && madeOf(pB) === `${fB}|true` && lines(CU, fA) > cA0 && lines(CU, fB) > cB0 && (poll.last?.failed ?? []).length === 0
+      && foIn.length === 2 && foIn.every((x) => x.ranAs === x.firmId), { a: madeOf(pA), b: madeOf(pB), failed: poll.last?.failed, foIn });
+    const keyed = (f: string, cl: string) => queued.find((q) => q.name === LINK_JOB && q.firmId === f && q.key.endsWith(`:${cl}`) && q.key.includes(f.toLowerCase()));
+    ok("CS-W3 part 4 pass (clients, link jobs): the same poll lists the waiting clients on case_clients.link_waiting and queues each firm's link job with that firm, keyed on its waiting client, with a platform.bypass line in each firm's trail (case-clients/live)",
+      !!keyed(fA, clA) && !!keyed(fB, clB) && mineOf(fA) === 1 && mineOf(fB) === 1 && lines(LW, fA) >= lA0 + 1 && lines(LW, fB) >= lB0 + 1, { queued, mine, lA: lines(LW, fA) - lA0, lB: lines(LW, fB) - lB0 });
+    ok("CS-W3 part 4 fail (clients, link jobs): no job is queued on the bypass or in a firm other than its own, and none names the other firm's client",
+      queued.every((q) => q.bypass === undefined && q.ranAs === undefined) && !queued.some((q) => (q.firmId === fA && q.key.endsWith(clB)) || (q.firmId === fB && q.key.endsWith(clA))), queued);
+    const n = queued.length;
+    try { await poll.tick(); } finally { onBypassAudit(base); }
+    ok("CS-W3 part 4 fail (clients, link jobs): a second poll within the check's wait lists nothing again (no job, no new line): the list runs at most once each CASE_CLIENT_LINK_CHECK_MS, not every poll",
+      queued.length === n && mineOf(fA) === 1 && mineOf(fB) === 1, { more: queued.slice(n), mine });
+    // Breaker F1's shape: firm B's line cannot be written, so B is skipped (no job), A is still queued, and the run fails (logged).
+    const poll2 = new ProspectWonPoll(db as never, { id: async () => W } as never, foStub as never, jobs as never);
+    const was = onBypassAudit({ record: async (tx: unknown, e: { firmId?: string }) => { if (e.firmId === fB) throw new Error("Sample: audit down for firm B"); return (was as { record: (t: unknown, x: unknown) => Promise<unknown> }).record(tx, e); } } as never);
+    const m = queued.length, { logPort } = await import("../api/src/platform/observability/log.ts");
+    const logged: string[] = [], [wasError, wasWarn] = [logPort.error, logPort.warn];
+    logPort.error = (event: string, ...rest: unknown[]) => { logged.push(event); return (wasError as (...a: unknown[]) => void)(event, ...rest); };
+    logPort.warn = (event: string, ...rest: unknown[]) => { logged.push(event); return (wasWarn as (...a: unknown[]) => void)(event, ...rest); };
+    try { await poll2.tick(); } finally { onBypassAudit(was); logPort.error = wasError; logPort.warn = wasWarn; }
+    const more = queued.slice(m);
+    // Review r1 N1: the run fails after the skip (live.ts throws; the poll logs won_prospect_poll_failed), and B's skip is logged.
+    ok("CS-W3 part 4 fail (clients, link jobs): when firm B's platform.bypass line cannot be written, firm B's link job is not queued, firm A's still is, B's skip is logged and the run fails",
+      more.some((q) => q.firmId === fA) && !more.some((q) => q.firmId === fB) && logged.includes("case_clients_link_firm_skipped") && logged.includes("won_prospect_poll_failed"), { more, logged });
+
+    // Review r2 R2-1: the command's own way of running each prospect (commandEach), in this process with the walled pool and
+    // this process's audit port, so the copy's API poll cannot answer for it: two prospects in firm A and one in firm B give
+    // exactly one catch-up line per firm, and each prospect is made a client in its own firm.
+    const { asBypass } = await import("../api/src/platform/firm-scope.ts");
+    const { catchUpProspectsWon, commandEach, CATCH_UP_USE } = await import("../api/src/case-clients/prospect-won.ts");
+    const { auditEvent } = await import("../api/src/platform/audit/audit-event.ts");
+    const [pA2, pA3, pB2] = [won(fA, "Uma"), won(fA, "Vic"), won(fB, "Xia")], cmdLines: string[] = [], cmdBase = onBypassAudit(null);
+    onBypassAudit({ record: async (tx: unknown, e: { firmId?: string; detail?: { use?: string } }) => { if (e.detail?.use === CATCH_UP_USE) cmdLines.push(String(e.firmId)); return (cmdBase as { record: (t: unknown, x: unknown) => Promise<unknown> }).record(tx, e); } } as never);
+    foIn.length = 0;
+    let cmd: { results: { prospectId: string }[]; failed: unknown[] } = { results: [], failed: [] };
+    try { cmd = await asBypass(CATCH_UP_USE, () => catchUpProspectsWon(db as never, { workspaceId: W, foPerson: foStub as never, audit: auditEvent as never }, commandEach(db as never))); } finally { onBypassAudit(cmdBase); }
+    const cmdMine = (p: string) => cmd.results.some((x) => x.prospectId === p);
+    ok("CS-W3 part 4 pass (clients, the command's each): run as the command runs it, the catch-up writes exactly one catch-up line per firm (firm A's two prospects, one line) and makes each prospect a client in its own firm, the person asked for in that firm (case-clients/prospect-won commandEach, review r2 R2-1)",
+      cmdLines.filter((f) => f === fA).length === 1 && cmdLines.filter((f) => f === fB).length === 1 && [pA2, pA3, pB2].every(cmdMine)
+      && madeOf(pA2) === `${fA}|true` && madeOf(pA3) === `${fA}|true` && madeOf(pB2) === `${fB}|true` && foIn.length === 3 && foIn.every((x) => x.ranAs === x.firmId), { cmdLines, cmd, foIn });
+    const outside: string[] = [], outBase = onBypassAudit(null);
+    onBypassAudit({ record: async (tx: unknown, e: { firmId?: string }) => { outside.push(String(e.firmId)); return (outBase as { record: (t: unknown, x: unknown) => Promise<unknown> }).record(tx, e); } } as never);
+    let noLine: string | undefined;
+    try { noLine = await commandEach(db as never)(fA, async () => currentFirm()); } finally { onBypassAudit(outBase); }
+    ok("CS-W3 part 4 fail (clients, the command's each): outside the bypass use it writes no line and still runs the work only as the named firm", noLine === fA && outside.length === 0, { noLine, outside });
+
+    // Review r1 I1: the catch-up's command (tsx api/src/case-clients/prospect-won.ts) as a separate process: its own
+    // platform_bypass crossing in its log, and firm A's prospect tried in firm A.
+    const pC = won(fA, "Zane"), cA1 = lines(CU, fA), wsKey = sql(`select key from workspace where id = '${W}'`);
+    let cli = "";
+    try { cli = execFileSync(join(STUDIO, "node_modules", ".bin", "tsx"), ["--tsconfig", join(STUDIO, "api", "tsconfig.json"), join(STUDIO, "api", "src", "case-clients", "prospect-won.ts")], { encoding: "utf8", env: { ...process.env, DATABASE_URL: urlOf(DBNAME), STUDIO_WORKSPACE_KEY: wsKey }, stdio: ["ignore", "pipe", "pipe"] }); } catch (e) { cli = String((e as { stdout?: string }).stdout ?? e); }
+    // It runs the real FoPersonPort, which finds no fo_prospect row for this Sample event: the prospect is tried in firm A
+    // (the port reads firm A's own prospects, firm-scoped) and named as failed in firm A; no client is made anywhere.
+    const out = (() => { try { return JSON.parse(cli.trim().split("\n").at(-1) ?? "{}") as { results?: unknown[]; failed?: { prospectId: string; firmId: string; error: string }[] }; } catch { return {}; } })();
+    ok("CS-W3 part 4 pass (clients, the catch-up's command): the command lists on its declared use, writes a catch-up line to firm A's trail, and tries firm A's won prospect in firm A (case-clients/prospect-won, review r1 I1)",
+      // at least one: the copy's own API poll may also try it meanwhile; the command's own crossing is in its log (platform_bypass)
+      lines(CU, fA) >= cA1 + 1 && /"event":"platform_bypass","use":"cases\.prospect-won\.catch-up"/.test(cli) && (out.failed ?? []).some((f) => f.prospectId === pC && f.firmId === fA && /FoPersonNotFound/.test(f.error)) && madeOf(pC) === "none", { lines: lines(CU, fA) - cA1, out, made: madeOf(pC) });
+
+    // The link job (case-clients/client-link) as PlatformJobs runs it: in the job's firm.
+    const pending = (cl: string) => sql(`select fo_link_pending::text || '|' || (fo_person_id is not null)::text from case_client where id = '${cl}'`);
+    const runA = await withFirm(fA, () => linkFirmClients(db as never, foPersonPort as never, fA));
+    ok("CS-W3 part 4 pass (clients, link job): with the walls on, firm A's link job, in firm A, links firm A's waiting client (case-clients/client-link)",
+      runA.linked >= 1 && runA.failed.length === 0 && pending(clA) === "false|true", { runA, a: pending(clA) });
+    const crossed = await withFirm(fA, () => linkFirmClients(db as never, foPersonPort as never, fB));
+    ok("CS-W3 part 4 fail (clients, link job): a job in firm A naming firm B links nothing (the walls hide B's clients), and firm B's client still waits",
+      crossed.linked === 0 && crossed.failed.length === 0 && pending(clB) === "true|false", { crossed, b: pending(clB) });
+    const runB = await withFirm(fB, () => linkFirmClients(db as never, foPersonPort as never, fB));
+    ok("CS-W3 part 4 pass (clients, link job): firm B's own job, in firm B, then links its client", runB.linked >= 1 && pending(clB) === "false|true", { runB, b: pending(clB) });
+  } finally { await db.$disconnect(); await pool.end(); }
+}
+
 async function background(c: Ctx) {
   // DW6: a form copy asked for on firm A's case is generated by the in-process queue in that case's firm. Two firms' copies
   // are asked for at once, so the queue's drain starts in one request's scope and runs the other's job too.
@@ -622,6 +802,239 @@ async function reset(c: Ctx) {
 // list reads runtime_case through case-access.ts caseScope and caseScopeWhere (firm = the session's firm) and its steps
 // and marks with firm_id = that firm; firm B's list holds none of firm A's marks (check_pf121_switches.ts S5); asked of the tech
 // lead on #4743.
+// CS-W3 part 4, trust money and money reports (Lead 26's order, 5 Dec IST): client-money/trust/service (a trust deposit
+// on a case: the case is checked against the caller's visibility and its client's front-office link),
+// client-money/visibility-adapter (MoneyVisibilityPort: the cases in scope, and their linked parties through caseLinks),
+// client-money/reads/parties (the party search: a client found through their case's link) and client-money/reports/metrics
+// (the dashboard figures; a person filter reads the person's cases) run only in staff requests behind the door, so they
+// move to PROVEN (metrics' start-up registration moved to features/client-money-metrics.ts); client-money/reports/exports
+// runs as a job and sets the job's firm itself (withFirm), so it moves to SETS_FIRM. Their case tables (runtime_case,
+// case_client, case_team_member) are walled already. Each pass line reads back a value only a walled read can give.
+async function money(c: Ctx) {
+  const tokenOf = async (actorId: string, firmKey: string) => (await call("POST", "/platform/session/local", { firmKey, actorId, secondStep: true }, null)).body?.token as string | undefined;
+  const [tA, tB] = [await tokenOf("user-R", "sample-firm"), await tokenOf("user-S", "sample-solo")];
+  const staff = (t: string | undefined, method: string, path: string, body?: unknown) => call(method, path, body, null, t);
+  const R = "set session_replication_role = replica;", run = Date.now().toString(36);
+  const firmOf = (k: string) => sql(`select firm_id::text from runtime_case where id = '${k}'`), [fA, fB] = [firmOf(c.k1.id), firmOf(c.k2.id)];
+  const staffOf = (actor: string) => sql(`select id::text from platform_staff where actor_id = '${actor}'`);
+  // Setup, as the owner: trust answered Yes for both firms; a front-office person per firm (no prospect: found only through
+  // the case link), linked to that firm's test case's client, with user-O the file owner of k1's client; one issued invoice
+  // on each case on a quiet past day, for the dashboard's person filter.
+  sql(`${R} insert into money_payment_settings (firm_id, trust_answer, trust_answered_by, trust_answered_at, updated_by, updated_at) values ('${fA}', 'YES', 'seed', now(), 'seed:CS-W3', now()), ('${fB}', 'YES', 'seed', now(), 'seed:CS-W3', now())
+    on conflict (firm_id) do update set trust_answer = 'YES', trust_answered_by = 'seed', trust_answered_at = now()`);
+  const names = { A: `Csw3money${run} Alpha`, B: `Csw3money${run} Bravo` };
+  const person = (firm: string, given: string) => sql(`${R} insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values (gen_random_uuid(), '${firm}', '${given}', 'Sample', 'csw3.money.${given.slice(-5).toLowerCase()}.${run}@example.org', 'seed:CS-W3', now()) returning id::text`);
+  const [PA, PB] = [person(fA, names.A.split(" ")[0] + "a"), person(fB, names.B.split(" ")[0] + "b")];
+  const [nameA, nameB] = [`${names.A.split(" ")[0]}a Sample`, `${names.B.split(" ")[0]}b Sample`];
+  const link = (k: string, p: string, owner = "") => sql(`${R} update case_client set fo_person_id = '${p}'${owner ? `, file_owner = '${owner}'` : ""} where id = (select client_id from runtime_case where id = '${k}')`);
+  link(c.k1.id, PA, staffOf("user-O")); link(c.k2.id, PB);
+  const DAY = "2026-06-15";
+  const invoice = (firm: string, p: string, k: string, minor: number) => {
+    const id = sql(`${R} insert into money_invoice (firm_id, person_id, case_id, number, currency, due_date, issued_at, issued_by, created_by, updated_at) values ('${firm}', '${p}', '${k}', 'CSW3-${run}-${minor}', 'CAD', '${DAY}', '${DAY}T12:00:00Z', 'seed', 'seed:CS-W3', now()) returning id::text`);
+    sql(`${R} insert into money_invoice_line (firm_id, invoice_id, position, kind, description, quantity, unit_amount_minor, amount_minor, tax_rate_ppm, tax_minor, currency) values ('${firm}', '${id}', 1, 'FEE', 'Sample', 1, ${minor}, ${minor}, 0, 0, 'CAD')`);
+  };
+  invoice(fA, PA, c.k1.id, 123456); invoice(fB, PB, c.k2.id, 77700);
+  ok("CS-W3 part 4 (setup, money): both test firms answer trust Yes, and each test case's client is linked to its own firm's front-office person",
+    !!tA && !!tB && sql(`select count(*) from case_client cc join runtime_case k on k.client_id = cc.id where (k.id = '${c.k1.id}' and cc.fo_person_id = '${PA}') or (k.id = '${c.k2.id}' and cc.fo_person_id = '${PB}')`) === "2", { tA: !!tA, tB: !!tB });
+
+  // client-money/trust/service and client-money/visibility-adapter: a deposit on the firm's own case (the case must be in
+  // the caller's visibility, read on runtime_case under the wall, and its client linked to the payer, read on case_client).
+  const entries = (k: string) => Number(sql(`select count(*) from money_trust_entry where case_id = '${k}'`));
+  const dep = (t: string | undefined, p: string, k: string, key: string) => staff(t, "POST", "/front-office/money/trust/deposits", { personId: p, caseId: k, method: "E_TRANSFER", amountMinor: 25000, currency: "CAD", reference: `CSW3-${key}`, idempotencyKey: `csw3p4-money-${key}-${run}` });
+  const [dA, dB] = [await dep(tA, PA, c.k1.id, "a"), await dep(tB, PB, c.k2.id, "b")];
+  ok("CS-W3 part 4 pass (trust deposit): with the walls on, each firm's owner records a trust deposit on its own case for that case's client, and the entry carries the case (client-money/trust/service, visibility-adapter)",
+    dA.status === 201 && dB.status === 201 && entries(c.k1.id) === 1 && entries(c.k2.id) === 1 && sql(`select firm_id::text from money_trust_entry where id = '${dA.body?.entryId}'`) === fA,
+    { dA: dA.status, dB: dB.status, a: dA.body, nA: entries(c.k1.id), nB: entries(c.k2.id) });
+  const xs = [await dep(tA, PA, c.k2.id, "xa"), await dep(tB, PB, c.k1.id, "xb")];
+  ok("CS-W3 part 4 fail (trust deposit): a deposit naming the other firm's case is 404 both ways and writes nothing",
+    xs.every((r) => r.status === 404) && entries(c.k1.id) === 1 && entries(c.k2.id) === 1, xs.map((r) => [r.status, r.body?.detail]));
+
+  // client-money/reads/parties (and caseLinks in the adapter): the person has no prospect, so only the case link finds them.
+  const search = (t: string | undefined, q: string) => staff(t, "GET", `/front-office/money/parties?q=${encodeURIComponent(q)}`);
+  const ids = (r: Res) => ((r.body?.items ?? []) as { id: string }[]).map((x) => x.id);
+  const [sA, sB] = [await search(tA, nameA), await search(tB, nameB)];
+  ok("CS-W3 part 4 pass (party search): with the walls on, each firm finds its own case's client by name, found only through the case's link (client-money/reads/parties)",
+    sA.status === 200 && sB.status === 200 && ids(sA).includes(PA) && ids(sB).includes(PB), { sA: sA.status, a: ids(sA), sB: sB.status, b: ids(sB) });
+  const [xA, xB] = [await search(tA, nameB), await search(tB, nameA)];
+  ok("CS-W3 part 4 fail (party search): neither firm finds the other firm's client", xA.status === 200 && xB.status === 200 && !ids(xA).includes(PB) && !ids(xB).includes(PA), { xA: ids(xA), xB: ids(xB) });
+
+  // client-money/reports/metrics: "Fees billed" narrowed to one person reads that person's cases (runtime_case, case_client's
+  // file owner, case_team_member) under the walls, in the caller's firm.
+  const billed = async (t: string | undefined, actor: string) => {
+    const r = await staff(t, "POST", "/platform/reports/query", { metrics: ["reports.money.fees_billed"], filters: { staffId: staffOf(actor), from: DAY, to: DAY } });
+    const m = ((r.body?.metrics ?? []) as { key: string; status: string; reading?: { figures?: { currency: string; amount: string }[] } | null }[]).find((x) => x.key === "reports.money.fees_billed");
+    return { status: r.status, ok: m?.status, cad: m?.reading?.figures?.find((x) => x.currency === "CAD")?.amount ?? null };
+  };
+  const [mO, mS] = [await billed(tA, "user-O"), await billed(tB, "user-S")];
+  ok("CS-W3 part 4 pass (dashboard): with the walls on, \"Fees billed\" for the day narrowed to the file owner counts the invoice on their case, in each firm (client-money/reports/metrics)",
+    mO.status === 200 && mO.ok === "OK" && mO.cad === "1234.56" && mS.status === 200 && mS.ok === "OK" && mS.cad === "777.00", { mO, mS });
+  // Breaker Minor 2: each refusal is a read that answered (status OK), not an unavailable or withheld figure.
+  const [mT, mXA, mXB] = [await billed(tA, "user-T"), await billed(tA, "user-S"), await billed(tB, "user-O")];
+  ok("CS-W3 part 4 fail (dashboard): narrowed to a person with no part in that case the figure answers and holds none of it, and narrowed to the other firm's staff each firm's figure answers and holds nothing of the other firm's",
+    [mT, mXA, mXB].every((m) => m.status === 200 && m.ok === "OK") && mT.cad !== "1234.56" && mXA.cad === null && mXB.cad === null, { mT, mXA, mXB });
+
+  // client-money/reports/exports: the trust ledger export, built by the export job in its firm (withFirm), names the case.
+  const caseNo = (k: string) => sql(`select case_number from runtime_case where id = '${k}'`), [noA, noB] = [caseNo(c.k1.id), caseNo(c.k2.id)];
+  const today = sql("select (now() at time zone 'UTC')::date::text"), yesterday = sql("select ((now() at time zone 'UTC')::date - 1)::text");
+  const exportOf = async (t: string | undefined) => {
+    const made = await staff(t, "POST", "/front-office/money/exports", { from: yesterday, to: today, kinds: ["TRUST_LEDGER"] });
+    const id = made.body?.id as string | undefined;
+    let state = "";
+    await until(async () => { state = (await staff(t, "GET", `/front-office/money/exports/${id}`)).body?.state ?? ""; return state === "READY" || state === "FAILED"; }, 60_000);
+    const file = state === "READY" ? await staff(t, "GET", `/front-office/money/exports/${id}/trust_ledger.csv`) : null;
+    return { made: made.status, id, state, csv: typeof file?.body === "string" ? file.body : "" };
+  };
+  const [eA, eB] = [await exportOf(tA), await exportOf(tB)];
+  // Case numbers count per firm (both test cases can be C-2026-00001), so the case number is checked on the deposit's own
+  // row, and the other firm's rows by the deposits' references.
+  const rowOf = (csv: string, ref: string) => csv.split(/\r?\n/).find((l) => l.includes(ref)) ?? "";
+  ok("CS-W3 part 4 pass (export): with the walls on, each firm's trust ledger export is built by the job in its own firm and names its own case's number on the deposit's row (client-money/reports/exports)",
+    eA.made === 202 && eA.state === "READY" && !!noA && rowOf(eA.csv, "CSW3-a").includes(noA) && eB.state === "READY" && !!noB && rowOf(eB.csv, "CSW3-b").includes(noB),
+    { eA: { ...eA, csv: eA.csv.slice(0, 300) }, eB: { ...eB, csv: eB.csv.slice(0, 300) }, noA, noB });
+  ok("CS-W3 part 4 fail (export): neither firm's export holds the other firm's deposit, and the other firm's export id is 404",
+    !!eA.csv && !!eB.csv && !eA.csv.includes("CSW3-b") && !eB.csv.includes("CSW3-a") && (await staff(tB, "GET", `/front-office/money/exports/${eA.id}`)).status === 404, { a: rowOf(eA.csv, "CSW3-b"), b: rowOf(eB.csv, "CSW3-a") });
+  // What each pass line above would get with no firm set: the case reads they rest on (the case link, a person's cases)
+  // read nothing as xr_app, so the deposit would be 404, the party unfound, the figure empty and the export's case blank.
+  ok("CS-W3 part 4 fail (money): the same case reads with no firm set find nothing (the case link of firm A's case, and user-O's cases as file owner)",
+    sql(`select count(*) from runtime_case k join case_client cc on cc.id = k.client_id and cc.firm_id = k.firm_id where k.firm_id = '${fA}' and cc.fo_person_id = '${PA}'`, "xr_app") === "0"
+    && sql(`select count(*) from runtime_case k join case_client cc on cc.id = k.client_id where cc.file_owner = '${staffOf("user-O")}'`, "xr_app") === "0"
+    && sql(`select count(*) from runtime_case k join case_client cc on cc.id = k.client_id and cc.firm_id = k.firm_id where k.firm_id = '${fA}' and cc.fo_person_id = '${PA}'`) === "1");
+}
+
+// CS-W3 part 4, documents (Lead 32, 6 Dec IST): documents/client-link-door and features/case-document-door (the person's
+// own link uploads through the rail's CLIENT_LINK door; the doors' start-up registration moved to features/case-upload-
+// doors.ts), case-document-reads (a document's "Read by" list and file check, staff routes), documents/reupload-ask (run
+// by the scan job in the job's firm) and documents/keep-period (the list, a staff route; the weekly run on its declared
+// bypass use; each firm's reminder in its own firm, withFirm). With case_document, person_link and person_link_session
+// also walled (csw3-part4-documents-walls.sql), each firm's own document answers and the other firm's never does.
+async function documents(c: Ctx) {
+  execFileSync(join(BIN, "psql"), [urlOf(DBNAME), "-X", "-q", "-v", "ON_ERROR_STOP=1", "-f", join(STUDIO, "tests", "fixtures", "csw3", "csw3-part4-documents-walls.sql")], { stdio: ["ignore", "ignore", "pipe"] });
+  ok("CS-W3 part 4 (setup, documents): the document walls are on (3 more tables forced), and as xr_app with no firm set they read nothing",
+    sql(`select count(*) from pg_class where relname in ('case_document', 'person_link', 'person_link_session') and relrowsecurity and relforcerowsecurity`) === "3"
+    && sql(`select (select count(*) from case_document) + (select count(*) from person_link) + (select count(*) from person_link_session)`, "xr_app") === "0");
+  const tokenOf = async (actorId: string, firmKey: string) => (await call("POST", "/platform/session/local", { firmKey, actorId, secondStep: true }, null)).body?.token as string | undefined;
+  const [tA, tB] = [await tokenOf("user-R", "sample-firm"), await tokenOf("user-S", "sample-solo")];
+  const staff = (t: string | undefined, method: string, path: string, body?: unknown) => call(method, path, body, null, t);
+  const firmOf = (k: string) => sql(`select firm_id::text from runtime_case where id = '${k}'`), [fA, fB] = [firmOf(c.k1.id), firmOf(c.k2.id)];
+  const run = Date.now().toString(36);
+  const tus = async (session: string, method: string, path: string, headers: Record<string, string> = {}, body?: Uint8Array) => {
+    const r = await fetch(`${BASE}${path}`, { method, headers: { authorization: `Bearer ${session}`, "tus-resumable": "1.0.0", ...headers }, ...(body ? { body: Buffer.from(body) } : {}) });
+    return { status: r.status, headers: r.headers, text: (await r.text()).trim() };
+  };
+  const b64 = (s: string) => Buffer.from(s).toString("base64");
+  const UPLOADS = "/api/link/files/uploads";
+  const { textPdf } = await import("../acceptance/lib/fixtures.ts");
+
+  // Setup through the API with the walls on: per firm a new case, its partner, the partner's link opened with its code
+  // (person_link and its session written and read as the door's firm), then one upload through the link for an open line.
+  const viaLink = async (officer: string, client: string, tag: string) => {
+    const k = await c.open(officer, client, tag);
+    const S = (await call("POST", `/runtime/cases/${k.id}/people`, { role: "spouse_or_partner", displayName: "Sample Partner" }, officer)).body?.subject_id as string;
+    for (const [s, d] of [[k.P, yearsAgo(40)], [S, yearsAgo(38)]]) await call("PUT", `/runtime/cases/${k.id}/answers/${s}/person.date_of_birth`, { value: d, expectedId: null }, officer);
+    const address = `partner.docs.${tag}.${run}@example.com`;
+    const sent = await call("POST", `/runtime/cases/${k.id}/people/${S}/link`, { address }, client);
+    await until(async () => !!tokenIn(await inbox(address)));
+    const t = tokenIn(await inbox(address));
+    await call("POST", "/link/code/send", { token: t }, null);
+    await until(async () => !!codeIn(await inbox(address)));
+    const session = (await call("POST", "/link/code", { token: t, code: codeIn(await inbox(address)) }, null)).body?.session as string;
+    const consent = session ? await call("POST", "/link/consent", undefined, null, session) : { status: 0 };
+    const people = (await call("GET", `/runtime/cases/${k.id}/checklist`, undefined, officer)).body?.people ?? [];
+    type Line = { id: string; state: string; set?: unknown; never_waivable?: boolean };
+    const lines = ((people.find((p: { subject: string }) => p.subject === S)?.lines ?? []) as Line[]).filter((l) => !l.set && !l.never_waivable && ["not_requested", "requested", "rejected"].includes(l.state));
+    const bytes = new Uint8Array(textPdf(["SYNTHETIC SPECIMEN - MADE-UP TEST DOCUMENT - NOT VALID", `CS-W3 part 4 documents ${tag} ${run}`]));
+    const meta = Object.entries({ door: "CLIENT_LINK", lineId: lines[0]?.id ?? "", filename: "document.pdf", filetype: "application/pdf" }).map(([key, v]) => `${key} ${b64(v)}`).join(",");
+    const made = session ? await tus(session, "POST", UPLOADS, { "upload-length": String(bytes.length), "upload-metadata": meta }) : { status: 0, headers: new Headers(), text: "" };
+    const uploadId = (made.headers.get("location") ?? "").split("/").pop() ?? "";
+    const done = made.status === 201 ? await tus(session, "PATCH", `${UPLOADS}/${uploadId}`, { "upload-offset": "0", "content-type": "application/offset+octet-stream" }, bytes) : null;
+    const doc = lines[0] ? sql(`select coalesce(max(id::text) || '|' || max(storage_key) || '|' || max(firm_id::text), '') from case_document where checklist_line_id = '${lines[0].id}'`).split("|") : [];
+    return { k, S, address, session, lineId: lines[0]?.id, sent: sent.status, consent: consent.status, made: made.status, madeText: made.text, done: done?.status, fileId: done?.headers.get("upload-file-id") ?? "", docId: doc[0] ?? "", key: doc[1] ?? "", docFirm: doc[2] ?? "" };
+  };
+  const [dA, dB] = [await viaLink("user-O", "user-P", "da"), await viaLink("user-S", "user-Q", "db")];
+  const shape = (d: typeof dA) => ({ sent: d.sent, consent: d.consent, made: d.made, text: d.madeText, done: d.done, line: !!d.lineId, doc: d.docId, firm: d.docFirm });
+  ok("CS-W3 part 4 pass (documents, client link): with the walls on, each firm's person sends, opens and consents to their own link, and uploads a file for their own line through the CLIENT_LINK door: one case_document on the line, in the case's own firm (documents/client-link-door, features/case-document-door)",
+    dA.made === 201 && dA.done === 204 && !!dA.docId && dA.docFirm === fA && dB.made === 201 && dB.done === 204 && !!dB.docId && dB.docFirm === fB, { a: shape(dA), b: shape(dB) });
+  const mineA = await call("GET", "/link/documents", undefined, null, dA.session), mineB = await call("GET", "/link/documents", undefined, null, dB.session);
+  const text = (r: Res) => JSON.stringify(r.body ?? "");
+  ok("CS-W3 part 4 pass (documents, client link): each person's link lists their own line with the walls on (GET /api/link/documents, features/case-document-door)",
+    mineA.status === 200 && text(mineA).includes(dA.lineId ?? "none") && mineB.status === 200 && text(mineB).includes(dB.lineId ?? "none"), { a: mineA.status, b: mineB.status, body: text(mineA).slice(0, 200) });
+  const crossMeta = (lineId: string) => Object.entries({ door: "CLIENT_LINK", lineId, filename: "document.pdf", filetype: "application/pdf" }).map(([key, v]) => `${key} ${b64(v)}`).join(",");
+  const docs0 = sql(`select count(*) from case_document`);
+  const crossUp = await Promise.all([tus(dA.session, "POST", UPLOADS, { "upload-length": "1000", "upload-metadata": crossMeta(dB.lineId ?? "") }), tus(dB.session, "POST", UPLOADS, { "upload-length": "1000", "upload-metadata": crossMeta(dA.lineId ?? "") })]);
+  ok("CS-W3 part 4 fail (documents, client link): neither firm's link lists the other's line, and an upload naming the other firm's line is 404 both ways and stores nothing",
+    !text(mineA).includes(dB.lineId ?? "none") && !text(mineB).includes(dA.lineId ?? "none") && crossUp.every((r) => r.status === 404 && !r.headers.get("location")) && sql(`select count(*) from case_document`) === docs0, crossUp.map((r) => [r.status, r.text]));
+
+  // case-document-reads: the "Read by" list and the file check, as each firm's owner.
+  // The file check answers 409 "Still being checked" until the virus check is done (breaker run 1): wait for both files.
+  const scanned = await until(() => sql(`select count(*) from plat_file where id in ('${dA.fileId || u(0)}', '${dB.fileId || u(0)}') and scan_state = 'SCANNING'`) === "0", 120_000);
+  const reads = await Promise.all([staff(tA, "GET", `/runtime/documents/${dA.docId}/reads`), staff(tB, "GET", `/runtime/documents/${dB.docId}/reads`)]);
+  const checks = await Promise.all([staff(tA, "POST", `/runtime/documents/${dA.docId}/check-unchanged`), staff(tB, "POST", `/runtime/documents/${dB.docId}/check-unchanged`)]);
+  ok("CS-W3 part 4 pass (documents, reads): each firm's owner reads its own document's \"Read by\" list (the document named back) and its file check answers for it with the stored file's sha256 (case-document-reads)",
+    reads[0].status === 200 && reads[0].body?.document?.id === dA.docId && reads[1].status === 200 && reads[1].body?.document?.id === dB.docId
+      && scanned && checks.every((r, i) => r.status === 200 && r.body?.sha256 === sql(`select sha256 from case_document where id = '${[dA, dB][i].docId}'`)),
+    { reads: reads.map((r) => [r.status, text(r).slice(0, 120)]), checks: checks.map((r) => [r.status, text(r).slice(0, 120)]) });
+  const xReads = await Promise.all([staff(tA, "GET", `/runtime/documents/${dB.docId}/reads`), staff(tB, "GET", `/runtime/documents/${dA.docId}/reads`), staff(tA, "POST", `/runtime/documents/${dB.docId}/check-unchanged`), staff(tB, "POST", `/runtime/documents/${dA.docId}/check-unchanged`)]);
+  ok("CS-W3 part 4 fail (documents, reads): the other firm's document is 404 on both routes, both ways, and never named", xReads.every((r) => r.status === 404) && !text(xReads[0]).includes(dB.docId) && !text(xReads[1]).includes(dA.docId), xReads.map((r) => r.status));
+
+  // documents/reupload-ask, as the scan job runs it: as xr_app through the walled pool, in the job's firm (PlatformJobs
+  // runs a firm job withFirm), inside the transaction that quarantines the file.
+  const { WalledPool, appDatabaseUrl, asJob } = await import("../api/src/platform/firm-scope.ts");
+  const { askAgain } = await import("../api/src/documents/reupload-ask.ts");
+  const { KeepPeriodReminders, KEEP_WEEKLY_JOB, isoWeek } = await import("../api/src/documents/keep-period.ts");
+  const { KeepPeriods } = await import("../api/src/platform/keep-period/service.ts");
+  const { PrismaClient } = await import("@prisma/client"), { PrismaPg } = await import("@prisma/adapter-pg");
+  const pool = new WalledPool({ connectionString: appDatabaseUrl(urlOf(DBNAME), {}), max: 2, options: "-c TimeZone=UTC" }), db = new PrismaClient({ adapter: new PrismaPg(pool) });
+  try {
+    const sent: { firmId: string; to: string; person: string; ranAs: string | undefined }[] = [];
+    const msg = { send: async (_tx: unknown, m: { firmId: string; address: string; person: { id: string } }) => { sent.push({ firmId: m.firmId, to: m.address, person: m.person.id, ranAs: currentFirm() }); return { state: "QUEUED" }; } };
+    const ask = (firm: string | null, e: { firmId: string; key: string; fileId: string }) => {
+      const go = () => db.$transaction((tx) => askAgain(tx as never, e as never, msg as never, async () => "Sample document", async () => true));
+      return (firm ? withFirm(firm, go) : go()).catch((x: unknown) => `threw: ${String(x).slice(0, 80)}`);
+    };
+    const [aA, aB] = [await ask(fA, { firmId: fA, key: dA.key, fileId: dA.fileId }), await ask(fB, { firmId: fB, key: dB.key, fileId: dB.fileId })];
+    ok("CS-W3 part 4 pass (documents, re-upload ask): run as xr_app in the scan job's firm, each firm's quarantined document asks its own person again, at their own link's address, in that firm (documents/reupload-ask)",
+      aA === "asked" && aB === "asked" && sent.length === 2 && sent[0].firmId === fA && sent[0].to === dA.address && sent[0].person === dA.S && sent[0].ranAs === fA && sent[1].firmId === fB && sent[1].to === dB.address && sent[1].ranAs === fB, { aA, aB, sent });
+    const n0 = sent.length;
+    const wrong = [await ask(fB, { firmId: fB, key: dA.key, fileId: dA.fileId }), await ask(fB, { firmId: fA, key: dA.key, fileId: dA.fileId }), await ask(null, { firmId: fA, key: dA.key, fileId: dA.fileId })];
+    ok("CS-W3 part 4 fail (documents, re-upload ask): firm A's document asked for in firm B's job (either firm named in the event) or with no firm finds no document and asks no one",
+      wrong.every((w) => w !== "asked") && sent.length === n0, { wrong, sent: sent.slice(n0) });
+
+    // documents/keep-period: each firm keeps closed client files for 1 year (AUD-5's setting, through the API); the
+    // upload cases closed 3 years ago (as the owner, as check_csd6_reads_keep.ts does).
+    const setYears = await Promise.all([staff(tA, "PUT", "/platform/keep-periods/closed-client-files", { years: 1, reason: "Sample (CS-W3 part 4 documents)" }), staff(tB, "PUT", "/platform/keep-periods/closed-client-files", { years: 1, reason: "Sample (CS-W3 part 4 documents)" })]);
+    sql(`update runtime_case set status = 'CLOSED', close_outcome = 'CLOSED_BY_STAFF', closed_reason = 'Sample (CS-W3 part 4 documents)', closed_at = now() - interval '3 years' where id in ('${dA.k.id}', '${dB.k.id}')`);
+    type Past = { case_id: string; document_ids: string[] };
+    const listA = await staff(tA, "GET", "/runtime/documents/past-keep-period"), listB = await staff(tB, "GET", "/runtime/documents/past-keep-period");
+    const past = (r: Res) => (r.body?.cases ?? []) as Past[], on = (r: Res, k: string) => past(r).find((x) => x.case_id === k);
+    ok("CS-W3 part 4 pass (documents, keep period): with the walls on, each firm's owner lists its own closed case past the keep period, holding the uploaded document (documents/keep-period)",
+      setYears.every((r) => r.status < 300) && listA.status === 200 && on(listA, dA.k.id)?.document_ids.includes(dA.docId) === true && listB.status === 200 && on(listB, dB.k.id)?.document_ids.includes(dB.docId) === true,
+      { set: setYears.map((r) => r.status), a: [listA.status, text(listA).slice(0, 200)], b: [listB.status, text(listB).slice(0, 200)] });
+    ok("CS-W3 part 4 fail (documents, keep period): neither firm's list holds the other firm's case or document", !on(listA, dB.k.id) && !on(listB, dA.k.id) && !text(listA).includes(dB.docId) && !text(listB).includes(dA.docId));
+
+    // The weekly run, as PlatformJobs runs it (asJob: its declared use), then each firm's reminder called directly with no
+    // job scope, so only remind()'s own withFirm gives it its firm (the walled pool reads nothing outside a scope).
+    const queued: { key: string; firmId: string }[] = [], told: { staffId: string; caseId: string; ranAs: string | undefined }[] = [];
+    const jobs = { handle: async () => undefined, recurring: async () => undefined, schedule: async (_n: string, _at: Date, _p: unknown, o: { key: string; firmId: string }) => { queued.push(o); return { queued: true }; } };
+    const notifications = { notify: async (_tx: unknown, to: { staffId: string }, _kind: string, about: { id: string }) => { told.push({ staffId: to.staffId, caseId: about.id, ranAs: currentFirm() }); } };
+    const r = new KeepPeriodReminders({ db, jobs: jobs as never, notifications: notifications as never, clock: { now: () => new Date() } as never, keepPeriods: new KeepPeriods(db as never) });
+    const W = "job:case_documents.keep_period_weekly", lines = (f: string) => Number(sql(`select count(*) from audit_event where action = 'platform.bypass' and detail->>'use' = '${W}' and detail->>'firmId' = '${f}'`));
+    const [wA0, wB0] = [lines(fA), lines(fB)];
+    await asJob(KEEP_WEEKLY_JOB, () => r.weekly());
+    const keyOf = (f: string) => queued.find((q) => q.firmId === f && q.key.startsWith(`keep-period:${f}:`));
+    ok("CS-W3 part 4 pass (documents, keep period weekly): run as xr_app on its declared use, the weekly run queues each firm's reminder, keyed and carrying that firm, with a platform.bypass line in each firm's trail",
+      !!keyOf(fA) && !!keyOf(fB) && lines(fA) > wA0 && lines(fB) > wB0, { queued: queued.slice(0, 4), wA0, wA: lines(fA), wB0, wB: lines(fB) });
+    const week = isoWeek(new Date());
+    const [nA, nB] = [await r.remind({ payload: { week }, firmId: fA }).catch((e: unknown) => String(e)), await r.remind({ payload: { week }, firmId: fB }).catch((e: unknown) => String(e))];
+    const aboutA = told.filter((t) => t.caseId === dA.k.id), aboutB = told.filter((t) => t.caseId === dB.k.id);
+    ok("CS-W3 part 4 pass (documents, keep period reminder): called with no job scope, each firm's reminder tells its own owner about its own past case, in its own firm (remind's withFirm)",
+      typeof nA === "number" && typeof nB === "number" && aboutA.length > 0 && aboutA.every((t) => t.ranAs === fA) && aboutB.length > 0 && aboutB.every((t) => t.ranAs === fB), { nA, nB, aboutA, aboutB });
+    const ownerA = sql(`select id::text from platform_staff where actor_id = 'user-R'`), ownerB = sql(`select id::text from platform_staff where actor_id = 'user-S'`);
+    ok("CS-W3 part 4 fail (documents, keep period reminder): no reminder names the other firm's case to a firm's staff, and the closed cases read with no firm read nothing (what remind would get without its firm)",
+      !told.some((t) => (t.staffId === ownerA && t.caseId === dB.k.id) || (t.staffId === ownerB && t.caseId === dA.k.id)) && told.every((t) => t.ranAs === fA || t.ranAs === fB)
+      && aboutA.some((t) => t.staffId === ownerA) && aboutB.some((t) => t.staffId === ownerB) && sql(`select count(*) from runtime_case where id in ('${dA.k.id}', '${dB.k.id}')`, "xr_app") === "0", { told: told.slice(0, 6), ownerA, ownerB });
+  } finally { await db.$disconnect(); await pool.end(); }
+}
+
 // And case-export/exporter (CS-X1, R1.34 PF-26 part 4, #4936): one person's case-side export runs in the export job's one
 // transaction in the asking firm's scope; it reads case_client and runtime_case with firm_id = that firm, then every case
 // table it reads (stages, decisions, milestones, participants, filing changes, filings and their applicants, person records
@@ -630,7 +1043,8 @@ async function reset(c: Ctx) {
 // (check_csx1_export.ts "CS-W3 census"); asked of the tech lead (Lead 18) on #4936.
 // CS-W3 parts 2 and 3 take files off ALLOW (it only shrinks). PROVEN: a file whose case-table queries run only inside a
 // request behind the door (no start-up, timer or queue entry: NO_ENTRY below), with its area's journey passing with the
-// walls on (section 5; part 2, no edit to the file). SETS_FIRM: a file with a run outside a request that now sets its
+// walls on (section 5; part 2, no edit to the file); or also in a job that another file runs in the job's own firm
+// (withFirm: core, clients, documents/reupload-ask). SETS_FIRM: a file with a run outside a request that now sets its
 // case's firm itself (part 3); it must name withFirm.
 const PROVEN: Record<string, string> = {
   runtime: "DW5 cases, DW1-DW4", team: "DW5 cases", "case-stages": "DW5 cases", "earlier-facts": "DW5 cases", "employer-link": "DW5 cases", assessments: "DW5 cases",
@@ -641,11 +1055,18 @@ const PROVEN: Record<string, string> = {
   "case-checklist": "DW5 evidence-links", "case-documents": "DW5 evidence-links", "case-document-flags": "DW5 evidence-links (checklist)", "document-review-counts": "DW5 evidence-links", "case-prepare": "DW5 evidence-links, W1", "person-link": "DW2, DW9, W1",
   "case-queue": "part 4 queue (Unassigned cases, Take it)", "case-notes/service": "part 4 notes", "case-notes/timeline": "part 4 timelines", "case-notes/person-timeline": "part 4 timelines",
   "features/case-milestones": "part 4 deadlines (steps recorded, listed, cancelled)", "features/case-at-risk": "part 4 deadlines (the At-risk list; its sweep registration moved to features/case-at-risk-jobs.ts)",
+  "client-money/trust/service": "part 4 money (a trust deposit on the firm's own case)", "client-money/visibility-adapter": "part 4 money (the cases in scope and their linked parties)",
+  "client-money/reads/parties": "part 4 money (the party search through a case's link)", "client-money/reports/metrics": "part 4 money (Fees billed narrowed to a person; its start-up registration moved to features/client-money-metrics.ts)",
+  "documents/client-link-door": "part 4 documents (a person's upload through their own link, the CLIENT_LINK door)", "features/case-document-door": "part 4 documents (the link's upload route and its own documents; the doors' start-up registration moved to features/case-upload-doors.ts)",
+  "documents/reupload-ask": "part 4 documents (the re-upload ask, run by the scan job in the job's firm: PlatformJobs runs a firm job withFirm)", "case-document-reads": "part 4 documents (a document's Read by list and file check)",
+  "case-access": "part 4 access (the one caseScope rule: request routes, and jobs inside their own firm)", "case-reports": "part 4 access (the reporting door's request; its registration is features/case-reports.ts)", "case-tasks-host": "part 4 access (a request's task reads; its registration is features/case-tasks.ts)",
+  "case-clients/client-link": "part 4 clients (the per-firm link job, run by PlatformJobs in the job's firm)",
   "case-close": "W1 (withdraw)", "finished-story": "no query of its own: it calls the app over HTTP as a simulated person (the door sets the firm); the census matches an API answer's filings",
 };
-const SETS_FIRM: Record<string, string> = { "case-deadlines/reminders": "part 4 (the reminders sweep: each case armed in its own firm, each event in its case's firm)", "case-deadlines/at-risk": "part 4 (the at-risk sweep: each firm marked in its own scope)", demo: "DW7 (the reset per Sample firm)", "fill-case": "DW6 (the form-copy queue in its case's firm)", "sample-case": "DW7, W1 (the Sample case as the Sample firm)" };
-const NO_ENTRY = /onModuleInit|onApplicationBootstrap|setInterval\(|asJob\(|registerJob|void this\.\w+\(/;
-const ALLOW = `case-export/exporter documents/client-link-door documents/reupload-ask features/case-document-door case-access case-tasks-host case-reports client-money/reports/metrics client-money/reports/exports case-document-reads documents/keep-period search/party-search client-money/visibility-adapter client-money/reads/parties client-money/trust/service case-clients/prospect-won case-clients/client-link case-clients/live 
+const SETS_FIRM: Record<string, string> = { "case-deadlines/reminders": "part 4 (the reminders sweep: each case armed in its own firm, each event in its case's firm)", "case-deadlines/at-risk": "part 4 (the at-risk sweep: each firm marked in its own scope)", "case-clients/live": "part 4 clients (the poll: the waiting clients listed on case_clients.link_waiting, each prospect made a client as its own firm)", "case-clients/prospect-won": "part 4 clients (its command, tsx api/src/case-clients/prospect-won.ts: the list on cases.prospect-won.catch-up, each prospect made a client as its own firm, withFirm; review r1 I1)", "client-money/reports/exports": "part 4 money (the export job builds each export in its job's firm)", "documents/keep-period": "part 4 documents (the weekly run on its declared use; each firm's reminder in its own firm, withFirm)", demo: "DW7 (the reset per Sample firm)", "fill-case": "DW6 (the form-copy queue in its case's firm)", "sample-case": "DW7, W1 (the Sample case as the Sample firm)" };
+// CS-W3 part 4 (review r1 I1 on clients and access): a command-line main block is an entry outside a request too.
+const NO_ENTRY = /onModuleInit|onApplicationBootstrap|setInterval\(|asJob\(|registerJob|void this\.\w+\(|process\.argv\[1\]|import\.meta\.url ===/;
+const ALLOW = `case-export/exporter search/party-search 
  case-count form-library health routes-data sample-validated studio where-used`.split(/\s+/).map((f) => `api/src/${f}.ts`);
 const path = (f: string) => `api/src/${f}.ts`;
 const proven = Object.keys(PROVEN).map(path), setsFirm = Object.keys(SETS_FIRM).map(path);
@@ -653,13 +1074,15 @@ function census() {
   const listed = () => execFileSync("bash", [join(STUDIO, "tests", "fixtures", "csw3", "csw3-spike.sh"), "census"], { encoding: "utf8" }).split("\n").slice(2).filter(Boolean).map((l) => l.split("\t")[0]);
   const known = [...ALLOW, ...proven, ...setsFirm], now = listed(), extra = now.filter((f) => !known.includes(f)), stale = known.filter((f) => !now.includes(f));
   ok("CS-W3 census pass: every case-side file that queries a case table is on ALLOW, PROVEN or SETS_FIRM, and each listed file still queries one (67 files at PF-121 part 1, 69 with CS-D1 part 3's re-upload ask and CS-X1)", extra.length === 0 && stale.length === 0 && now.length === 69, { extra, stale, n: now.length });
-  ok("CS-W3 census pass (parts 2 to 4): ALLOW only shrinks: 69 at part 1's last count (CS-D1 part 3 and CS-X1 added two on main), 33 after parts 2 and 3, 29 after part 4's queue and notes, 25 after its deadline reminders (39 PROVEN, 5 SETS_FIRM); no file is on two lists",
-    ALLOW.length === 25 && proven.length === 39 && setsFirm.length === 5 && new Set(known).size === known.length, { allow: ALLOW.length, proven: proven.length, setsFirm: setsFirm.length });
+  ok("CS-W3 census pass (parts 2 to 4): ALLOW only shrinks: 69 at part 1's last count (CS-D1 part 3 and CS-X1 added two on main), 33 after parts 2 and 3, 29 after part 4's queue and notes, 25 after its deadline reminders, 20 after its trust money and money reports, 15 after its documents, 9 after clients and access (51 PROVEN, 9 SETS_FIRM); no file is on two lists",
+    ALLOW.length === 9 && proven.length === 51 && setsFirm.length === 9 && new Set(known).size === known.length, { allow: ALLOW.length, proven: proven.length, setsFirm: setsFirm.length });
   const read = (f: string) => readFileSync(join(STUDIO, f), "utf8");
   const entered = proven.filter((f) => NO_ENTRY.test(read(f))), unset = setsFirm.filter((f) => !/\bwithFirm\(/.test(read(f)));
   ok("CS-W3 census pass (part 2): no PROVEN file has a start-up, timer or queue entry, and every SETS_FIRM file sets its firm (withFirm)", entered.length === 0 && unset.length === 0, { entered, unset });
   ok("CS-W3 census fail (part 2): a start-up entry or a detached run added to a PROVEN file would be caught (the same test on a changed copy of runtime.ts)",
     ["  onModuleInit() { void this.db.case.findMany({}); }", "  private kick() { void this.sweep(); }"].every((line) => NO_ENTRY.test(read(path("runtime")) + "\n" + line)));
+  ok("CS-W3 census fail (part 4, review r1 I1): a command-line main block added to a PROVEN file would be caught (the same test on a changed copy of runtime.ts)",
+    ["if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) { }", "if (import.meta.url === `file://${process.argv[1]}`) { }"].every((line) => NO_ENTRY.test(read(path("runtime")) + "\n" + line)) && !NO_ENTRY.test(read(path("runtime"))));
   const planted = join(STUDIO, "api", "src", `zz-csw3-planted-${process.pid}.ts`);
   writeFileSync(planted, "// a throwaway file the census must catch\nexport const x = (db: any) => db.case.findMany({});\n");
   try {
@@ -677,6 +1100,9 @@ function census() {
   await areas(c);
   await queueAndNotes(c);
   await deadlines(c);
+  await money(c);
+  await documents(c);
+  await clientsAndAccess(c);
   await background(c);
   await journeyW1(c);
   await reset(c);
