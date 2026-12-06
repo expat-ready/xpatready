@@ -18,9 +18,9 @@ Shared contract changed: `ports/calendar.port.ts` `CalendarRefusedCode` gains `S
 Build discovery (outside the brief's "header comment only" for `my-calendar-page.tsx`): Done when 5 asks that "Dismiss returns focus". On main, Dismiss unmounted the notice and the focus fell to the page body. Dismiss now puts the focus on Connect or Reconnect, or else on the section heading (`tabIndex={-1}` on the three `h2#cal-state`). That is 8 lines in the same file. Card unchanged: the module card's frozen lines are untouched; the row files carry the additions.
 
 **Done when** (each with its test):
-1. `tests/check_fo3s6_google_binding.ts` 19/19 (exit 0), case 1:
+1. `tests/check_fo3s6_google_binding.ts` 27/27 (exit 0) on 3f6c27a75a, case 1:
    * env test + pair + ring + `https://staging.sample.example` → a `GoogleCalendarAdapter` with providers `[GOOGLE]`; Google's consent URL carries `redirect_uri=https://staging.sample.example/api/public/calendar/callback` exactly.
-   * Fails, each → NOT_BOUND: `STUDIO_PUBLIC_URL` unset, http, http localhost, not an address; pair without ring; id without secret; no environment.
+   * Fails, each → NOT_BOUND: `STUDIO_PUBLIC_URL` unset, http, http localhost, https localhost, 127.0.0.1, [::1], 0, a wildcard, a user part, an IP, not an address; pair without ring; id without secret; no environment.
 2. Same test, case 2: production with no pair (unset, or none handed over) → NOT_BOUND. Production with all three → Google. Every binding off local has `fake === null`. Local still binds the fake.
 3. Same test, case 3, through `CalendarCallbackController`, the bound adapter and a scratch database:
    * A recorded Google token reply without `calendar.events` → 303 `/account/calendar?calendar=partial`, with 0 `fo_calendar_connection` rows.
@@ -33,7 +33,7 @@ Build discovery (outside the brief's "header comment only" for `my-calendar-page
 
 stop after 3 tries on the same failing test, then ask the tech lead.
 
-**Mutation** (each applied alone on 5d48b3cc0d in a scratch worktree, then reverted; check_fo3s6 back to 19/19, 0 FAIL):
+**Mutation** (each applied alone on 5d48b3cc0d in a scratch worktree, then reverted; check_fo3s6 back to 0 FAIL after each; on 3f6c27a75a also the loopback guard removed: 3 FAIL, the user-part check removed: 1 FAIL):
 * The callback's `SCOPES_MISSING` → `partial` mapping removed: 1 FAIL.
 * The fake box used off local instead of the ring's: 2 FAIL.
 * The redirect built from the localhost `appUrl`: 2 FAIL.
@@ -43,7 +43,7 @@ stop after 3 tries on the same failing test, then ask the tech lead.
 * Equivalent: the `startsWith("https://")` check in `httpsOrigin` (publicOrigin already refuses http off local) and `!s.ring` (with no ring, `signinKey` is null off local, so the guard still holds).
 
 **Checks.** Related suites by their usage lines (`run-suites.sh --only`, 10 suites) on e98ba10662. The code is the same as the head; later commits change records only.
-* PASS: check_fo3s6_google_binding 19/19, check_fo3s5_calendar_browser 24/24, check_fo3s2_google_adapter 83/83, check_fo3s4_calendar_sync 70/70, check_fo3s1_calendar_schema 57, check_fo3_booking 133, check_fo3sr_routes 29/29, check_fo3st1_calendar_browser 32/32, check_pf1_module_routes 28/28.
+* PASS: check_fo3s6_google_binding 19/19 (27/27 after the round-1 fixes, with check_fo3s5 browser 24/24 again on a fresh copy, typecheck 0 new, eslint clean), check_fo3s5_calendar_browser 24/24, check_fo3s2_google_adapter 83/83, check_fo3s4_calendar_sync 70/70, check_fo3s1_calendar_schema 57, check_fo3_booking 133, check_fo3sr_routes 29/29, check_fo3st1_calendar_browser 32/32, check_pf1_module_routes 28/28.
 * check_pf28_inputs: FAIL here on two lines outside this diff.
   * `plat_system_integration 0→11` during the probes: PF-119's integration checks store, merged 4 Dec.
   * DW2 on `POST /api/platform/complaints/:id/handler`.
@@ -60,6 +60,17 @@ Duplicate check: read origin/main ae9a36f0da; searched BACKLOG.md (FO-3s*, R1.43
 Docs read: none (no new library API; the Google adapter, oauth helper, Nest, Prisma and Playwright as already used here).
 
 Not mine: FO-3s1/2/4/5 (merged); FO-3s45-n; PF-19gg (shared Google grant on disconnect); FO-3s3 Microsoft (R1.43-later, P-916); production's Google client (founder step, P-580).
+
+**Review rounds** (my own Opus reviewer and breaker, REVIEW.md §6):
+* **Reviewer round 1** on 5d48b3cc0d: Approve, 0 Important, 3 Nits, 2 Pre-existing. Journey score 9.5/10; the half point is the staging walk, which waits on the founder's steps.
+  * Nit 1: an https loopback `STUDIO_PUBLIC_URL` still bound Google. Fixed in e4d94abf65, with 3 fail cases.
+  * Nit 2: no test covers `calendarBinding()` or the health-job wiring. Left: it fails safe (the page says "not available"), and Done when 7's staging walk covers it.
+  * Nit 3: with the calendar not available, Dismiss had nothing to focus. Fixed in 3f6c27a75a.
+  * Pre-existing, for the Lead as rows: (1) a grant refused at the exchange (missing scope, no refresh token) is not revoked at Google; (2) the Gmail redirect still falls back to localhost off local (PF-19mc, challenge B1).
+* **Breaker round 1** on 5d48b3cc0d: Approve, no Blocker or Major, 3 Minor.
+  * m1: an IP, wildcard, loopback or user-part `STUDIO_PUBLIC_URL` bound Google. Fixed in 3f6c27a75a: only a public DNS name binds. 4 more fail cases; the stack's real address kinds still pass.
+  * m2: as Nit 3, fixed.
+  * m3: NOT_BOUND gives no reason. Left: the brief says "NOT_BOUND as now". A named reason would be a small follow-up if the Lead wants one.
 
 **Questions**
 * Question for the tech lead (the Q2 pipeline PR, not opened yet): `deploy/cdk/lib/service.ts` has three modes, not one line.
