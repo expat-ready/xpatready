@@ -190,7 +190,7 @@ function walls(db: string, round: number) {
   ok(`CS-W4 round ${round} fail: with no firm set, a row is refused on every forced table (42501)`, bad.noFirmWrite.length === 0, bad.noFirmWrite);
   ok(`CS-W4 round ${round} pass: as firm A, and as firm B, the app reads its own row on every forced table`, bad.readOwn.length === 0, bad.readOwn);
   ok(`CS-W4 round ${round} fail: neither firm reads the other's row on any forced table, by firm or by its id`, bad.readOther.length === 0, bad.readOther);
-  ok(`CS-W4 round ${round} fail: neither firm updates the other's row on any forced table (0 rows)`, bad.update.length === 0, bad.update);
+  ok(`CS-W4 round ${round} fail: neither firm updates the other's row on any forced table by a direct statement (0 rows; a cascade from an unwalled parent is not covered here, breaker run 4 m5)`, bad.update.length === 0, bad.update);
   ok(`CS-W4 round ${round} fail: neither firm deletes the other's row on any forced table (0 rows)`, bad.delete.length === 0, bad.delete);
   ok(`CS-W4 round ${round} fail: neither firm moves its own row to the other firm on any forced table (42501)`, bad.move.length === 0, bad.move);
   ok(`CS-W4 round ${round} fail: neither firm writes a row naming the other firm on any forced table (42501)`, bad.insert.length === 0, bad.insert);

@@ -139,7 +139,7 @@ function unguarded(db: string): string[] {
   const trg = sql(db, `select distinct c.relname || ' trigger function ' || f.proname from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_proc f on f.oid = t.tgfoid
     where not t.tgisinternal and c.relnamespace = 'public'::regnamespace
       and f.proname <> 'platform_firm_first' and (not f.prosecdef or pg_get_userbyid(f.proowner) <> 'xr_wall_reader' or not coalesce(f.proconfig::text, '') ~ 'search_path=pg_catalog, public, pg_temp')
-      and not (f.pronamespace = 'public'::regnamespace and coalesce(f.proconfig::text, '') ~ 'search_path=pg_catalog, public, pg_temp' and ((not f.prosecdef and f.proname = any('{${Object.keys(FIRM_FILL_INVOKER).join(",")}}'))
+      and not (f.pronamespace = 'public'::regnamespace and 'search_path=pg_catalog, public, pg_temp' = any(coalesce(f.proconfig, '{}')) and ((not f.prosecdef and f.proname = any('{${Object.keys(FIRM_FILL_INVOKER).join(",")}}'))
         or (f.prosecdef and f.proname = any('{${Object.keys(OWN_DEFINER).join(",")}}'))))`).split("\n").filter(Boolean);   // CS-W4: the named allow-lists above
   const gate = sql(db, `select c.relname || ' has no first gate' from pg_class c where c.relnamespace = 'public'::regnamespace and c.relforcerowsecurity
     and not exists (select 1 from pg_trigger t where t.tgrelid = c.oid and t.tgname = '0_pf12_firm_first' and t.tgname = (select min(u.tgname) from pg_trigger u where u.tgrelid = c.oid and not u.tgisinternal))`).split("\n").filter(Boolean);
