@@ -19,10 +19,19 @@ Done when: `check_runtime_r1a.ts` "CT-1s fail: an unknown key under principal is
 Mutation: contracts/runtime.ts principal back to z.object (no .strict) -> check_runtime_r1a.ts "CT-1s fail: an unknown key under principal is refused (400) naming the key" fails (exit 1)
 
 ## Checks
-* In progress: the NewCase callers' suites are running on this lane's isolated copy; results follow in the next push.
+* `check_runtime_r1a.ts` (isolated copy `runtime_ct1s`, after `setup_visitor_visa.ts`, R1c and R1d as run-suites orders them): 100/100 passed (exit 0), CT-1s fail and RT-1 pass included.
+* `check_runtime_r1d.ts`: 97/97 passed (exit 0).
+* `check_runtime_r1c.cjs`: 140/141; the one fail is its speed budget (case page first view 1053 ms and 1115 ms against 1 s, load 1.5 to 2.5 on this 4-core cloud container). No case-page code is touched; CI's runners decide it.
+* `run-suites.sh --only "check_c617_stages.ts check_fo8_prospect_won.ts"`: exit 0 (32/32, 48/48; FO-8's Open a case? from a won offer still opens).
+* `check_c611_team.ts` (its own fresh copy, by its usage line): 69/70. The one fail is pre-existing and outside this change: "never under the keys IMM 5475's designated individual reads" on `representativeContact` (`engine/runtime/team.ts`, a pure function this PR does not touch; it returns `person.address_*` and `person.phone_*` keys). `run-suites.sh` does not run this suite, so CI never saw it; see Questions.
+* Mutation above: run (`principal` back to `z.object` with its `message`) on a fresh copy, R1a exit 1 with only the CT-1s check failing (the case opened, the key dropped); reverted.
+* `--changed origin/main..HEAD` chose 784 suites (shared contract): stopped here, as `/next` §4 says; the PR's checks run them.
+* A grep of every `principal: {` sender (web, api, tests, journeys, .cjs/.mjs/.py) finds only `{ displayName }`.
+* `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base.
+* No walk at 1440 px: no screen changes (the Open a case screen sends only the name).
 
 ## Questions
-None.
+Question for the tech lead: `tests/runtime/check_c611_team.ts` fails one check on main's `representativeContact` (IMM 5475's designated-individual keys `person.address_*`, `person.phone_*` returned) and no suite runner runs that file. Recommendation: a `qa/BUGS.md` row for the owner of `engine/runtime/team.ts` (last changed in #4782), and the suite added to run-suites; not in this row's scope, so untouched here.
 
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (no CT-1s row on main d5cccb8e7; the row is Lead 34's from #5309 q5), open PRs, main's code (`principal: z.object` only in `NewCase`; `OpenCaseFromOffer` is strict at its top level only) and qa/BUGS.md; none.
 Docs read: none (no new library API: `z.strictObject` and an object's `error` function as `api/src/official-pages.ts:16` already uses them, zod@4.6.7; the `message`-hides-the-key behaviour checked with a probe, not from memory).
