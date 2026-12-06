@@ -36,8 +36,8 @@ export const ERASE_COLUMNS: Readonly<Record<string, readonly [EraseTreatment, st
   "fo_retainer.signer_person_id": ["KEEP", "retainer: the agreement names who signed it (Sample, P-819)"],
   "fo_retainer.company_id": ["NOT-PERSON", "names a company"],
   "fo_signer.person_id": ["KEEP", "signing: signing evidence names who signed (Sample, P-819)"],
-  "fo_assessment.person_id": ["KEEP", "assessment_not_yet_erasable: the person's frozen assessments (FO-15a, insert-only); nothing writes them yet and their clearing is a later row, so they are counted as kept"],
-  "fo_assessment_fact.person_id": ["KEEP", "assessment_not_yet_erasable: the person's answers for an assessment (FO-15a); nothing writes them yet and their clearing is a later row, so they are counted as kept"],
+  "fo_assessment.person_id": ["ERASE", "the person's frozen assessments (FO-15a, insert-only): result becomes {\"erased\": true}, a re-run's reason and the overrides' and reviews' words 'Erased.' or null, under the job's narrow exception (FO-15b; the tech lead's answer 1 on FO-15a)"],
+  "fo_assessment_fact.person_id": ["ERASE", "the person's answers for an assessment (FO-15a): deleted (FO-15b)"],
   "msg_outbox.subject_id": ["KEEP", "message_addresses: a message's address must stay a valid address (msg_address_ok); it says whom the message was sent to; named as not yet erasable; its events' detail is cleared"],
   "plat_complaint.subject_id": ["ELSEWHERE", "the platform's eraser (part 2c); until it is registered the front office counts these rows as KEPT (awaiting_other_eraser)"],
   "platform_client_account.person_id": ["ELSEWHERE", "a client's portal account (PF-4p): the platform's side answers for it; part 1 writes no account, and PF-4p part 2 (invite, the first writer) adds its erase treatment and its count in the eraser's KEPT note"],
@@ -74,9 +74,10 @@ export const ERASE_OTHER: Readonly<Record<string, readonly [EraseTreatment, stri
   "msg_event.outbox_id": ["ERASE", "events of messages sent to the person: detail cleared under part 2b-2's exception"],
   "msg_suppression.address": ["KEEP", "do_not_contact: the address stays suppressed (Sample, P-819)"],
   "audit_event.entity_key": ["KEEP", "activity_log: AUD-5's floor (7 years), never touched: lines keyed on the person or their rows, or whose detail holds their email or phone"],
-  "msg_email.filed_id": ["KEEP", "mail_not_yet_erasable: mail filed to the person (nothing writes it yet; its eraser is a later row)"],
-  "msg_address_link.record_id": ["KEEP", "mail_not_yet_erasable: an address linked to the person"],
-  "msg_unmatched.suggestions": ["KEEP", "mail_not_yet_erasable: unmatched mail suggesting the person"],
+  "msg_email.filed_id": ["KEEP", "mail_not_yet_erasable: mail filed to the person's records, leads or own prospects, and on a shared company prospect mail from, to or cc their own addresses (PF-21m, personMailScope; nothing writes it yet; its eraser is a later row)"],
+  "msg_address_link.record_id": ["KEEP", "mail_not_yet_erasable: an address linked to the person's records, leads or own prospects, or one of their own addresses linked to a shared company prospect (PF-21m)"],
+  "msg_unmatched.suggestions": ["KEEP", "mail_not_yet_erasable: unmatched mail whose suggestions name the person's records, leads or own prospects (PF-21m)"],
+  "msg_email.from_address": ["KEEP", "mail_not_yet_erasable: unfiled mail from, to or cc any of the person's own addresses, one another record also uses and one in a staff member's own mailbox included (PF-26u)"],
 };
 
 /** fo_person's own columns: anonymised in place (the id stays: money rows and evidence point at it). */

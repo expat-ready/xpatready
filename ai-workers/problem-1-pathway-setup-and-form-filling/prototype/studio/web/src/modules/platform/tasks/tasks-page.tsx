@@ -14,6 +14,7 @@ import { PlatformFrame, usePlatformStaff } from "../frame";
 import { staffApi, StaffApiError } from "../session";
 import { actionsFor, CaseQueue, Task, COPY, countOf, dueWords, isCaseItem, KEYS, Page, PRIORITIES, PRIORITY_WORDS, STATUS_WORDS, tabsFor, zoneName, type CaseItem, type Tab } from "./contract";
 import { change, OnCell, peopleQuery, refusal, TaskPanel } from "./task-panel";
+import { AddTaskDialog } from "./add-task-dialog";
 
 const TAB_WORDS: Record<Tab, string> = { mine: COPY.mine, unassigned: COPY.unassigned, cases: COPY.cases };
 const BIG = "min-h-11 lg:min-h-8";   // S7, UXL-09: 44 px targets at phone width
@@ -121,7 +122,17 @@ function CasesTab({ keys }: { keys: readonly string[] }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["pf", "tasks", "cases"], queryFn: async () => CaseQueue.parse(await staffApi("/platform/cases/unassigned")) });
   const [busy, setBusy] = React.useState<string | null>(null), [said, setSaid] = React.useState<{ tone: "ok" | "warn"; words: string } | null>(null);
+  // Copilot on #4799: the taken case leaves the list, so the cursor goes to the next case's Take it (else the notice).
+  const focusAt = React.useRef<number | null>(null), saidRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    const i = focusAt.current;
+    if (i === null || q.isFetching) return;
+    focusAt.current = null;
+    const takes = [...document.querySelectorAll<HTMLElement>("[data-case-row] [data-case-take]")];
+    (takes[Math.min(i, takes.length - 1)] ?? saidRef.current)?.focus();
+  }, [q.isFetching, q.data]);
   const take = async (id: string, n: string) => {
+    focusAt.current = q.data?.items.findIndex((c) => c.id === id) ?? 0;
     setBusy(id); setSaid(null);
     try { await staffApi(`/platform/cases/${encodeURIComponent(id)}/take`, { method: "POST" }); setSaid({ tone: "ok", words: `You are now the case officer on ${n}.` }); }
     catch (e) { setSaid({ tone: "warn", words: refusal(e) }); }
@@ -132,15 +143,17 @@ function CasesTab({ keys }: { keys: readonly string[] }) {
   const canTake = keys.includes(KEYS.caseEdit);
   return (
     <div className="flex flex-col gap-3">
-      {said ? <Notice tone={said.tone} title={said.tone === "ok" ? "Done" : COPY.nothingChanged}><span data-case-said>{said.words}</span></Notice> : null}
+      {said ? <div ref={saidRef} tabIndex={-1} className="outline-none"><Notice tone={said.tone} title={said.tone === "ok" ? "Case taken" : COPY.nothingChanged}><span data-case-said>{said.words}</span></Notice></div> : null}
       {!q.data.items.length ? <p className="text-sm text-text-muted" data-cases-empty>{COPY.emptyCases}</p> : (
-        <Table head={["Case", "Client", "Next deadline", "Opened", ""]} label="Unassigned cases">
+        <Table head={["Case", "Client", "Next deadline", "Opened", ""]} label="Unassigned cases" headClass={[undefined, WIDE, WIDE, WIDE, undefined]}>
           {q.data.items.map((c) => (
             <tr key={c.id} data-case-row={c.id}>
-              <td><a href={`/cases/${c.id}`} className="whitespace-nowrap font-medium tabular-nums text-text-link underline-offset-2 hover:underline">{c.caseNumber}</a></td>
-              <td className="[overflow-wrap:anywhere]">{c.client || "—"}</td>
-              <td className="whitespace-nowrap">{c.deadline ? new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(c.deadline)) : "None set"}</td>
-              <td className="whitespace-nowrap">{new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" }).format(new Date(c.openedAt))}</td>
+              {/* p5 (tk7 data): below 1024 px the client and dates fold under the case number, so Take it stays on screen. */}
+              <td><Link to={`/cases/${c.id}`} className="inline-flex min-h-6 items-center whitespace-nowrap font-medium tabular-nums text-text-link underline-offset-2 hover:underline">{c.caseNumber}</Link>
+                <span className="mt-0.5 block text-xs text-text-muted [overflow-wrap:anywhere] lg:hidden">{c.client || "—"} · {c.deadline ? `Deadline ${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(c.deadline))}` : "No deadline set"}</span></td>
+              <td className={cn(WIDE, "[overflow-wrap:anywhere]")}>{c.client || "—"}</td>
+              <td className={cn(WIDE, "whitespace-nowrap")}>{c.deadline ? new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(c.deadline)) : "None set"}</td>
+              <td className={cn(WIDE, "whitespace-nowrap")}>{new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" }).format(new Date(c.openedAt))}</td>
               <td className="text-right">{canTake ? <Button size="sm" variant="outline" className={BIG} busy={busy === c.id} onClick={() => void take(c.id, c.caseNumber)} aria-label={`${COPY.take}: case ${c.caseNumber}`} data-case-take>{COPY.take}</Button> : null}</td>
             </tr>))}
         </Table>)}
@@ -162,6 +175,7 @@ function TasksBody() {
   // Review r1 nit 7: every tab counts its whole list (no filter), the active one too.
   const counts = { mine: useCount("mine", true), unassigned: useCount("unassigned", tabs.includes("unassigned")) };
   const casesCount = useQuery({ queryKey: ["pf", "tasks", "cases"], enabled: tabs.includes("cases"), queryFn: async () => CaseQueue.parse(await staffApi("/platform/cases/unassigned")) });
+  const [editing, setEditing] = React.useState<Task | null>(null);
   const [open, setOpen] = React.useState<Task | null>(null), opener = React.useRef<HTMLElement | null>(null);
   const [said, setSaid] = React.useState<{ tone: "ok" | "warn"; words: string } | null>(null), [busy, setBusy] = React.useState<string | null>(null);
   // Ticked tasks with the version ticked (review r1 I1, break r1 B1/M1): only rows still listed count, and a changed one is caught before bulk.
@@ -260,8 +274,12 @@ function TasksBody() {
         </>}
       </div>
       <TaskPanel key={`${open?.id ?? "none"}:${open?.version ?? 0}`} task={open}
-        onReload={async () => { if (!open) return; try { setOpen(Task.parse(await staffApi(`/platform/tasks/${encodeURIComponent(open.id)}`))); } catch { setOpen(null); } refresh(); }} me={me.staffId} keys={keys} zone={zone} onClose={() => setOpen(null)} returnFocus={() => opener.current?.isConnected ? opener.current : document.querySelector<HTMLElement>("[data-tasks-page] h1")}
+        onEdit={(t) => { setOpen(null); setEditing(t); }}
+        onReload={async () => { if (!open) return; try { setOpen(Task.parse(await staffApi(`/platform/tasks/${encodeURIComponent(open.id)}`))); } catch (e) { if (e instanceof StaffApiError && e.status === 404) setOpen(null); else throw e; } finally { refresh(); } }} me={me.staffId} keys={keys} zone={zone} onClose={() => setOpen(null)} returnFocus={() => opener.current?.isConnected ? opener.current : document.querySelector<HTMLElement>("[data-tasks-page] h1")}
         onChanged={(w) => { if (w) { setSaid({ tone: "ok", words: w }); if (open) focusAfter.current = { id: open.id, index: tasks.findIndex((x) => x.id === open.id) }; } refresh(); }} />
+      {editing ? <AddTaskDialog open task={editing} zone={editing.dueZone ?? zone} me={me.staffId} keys={keys} onClose={() => setEditing(null)}
+        returnFocus={() => document.querySelector<HTMLElement>(`[data-task-row="${CSS.escape(editing.id)}"] [data-task-open]`) ?? h1.current}
+        onSaved={(t, w) => { setEditing(null); setSaid({ tone: "ok", words: w }); focusAfter.current = { id: t.id, index: tasks.findIndex((x) => x.id === t.id) }; refresh(); }} /> : null}
     </div>
   );
 }

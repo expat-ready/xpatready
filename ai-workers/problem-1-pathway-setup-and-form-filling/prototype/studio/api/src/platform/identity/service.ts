@@ -15,12 +15,14 @@ import { FIELD_ERROR_STATUS, parseInput, strict } from "../http/input.ts";
 import { z } from "zod";
 import { actorWord, auditInvitation, auditStaff } from "./audit.ts";
 import { batchRowsOf, flagOf, overSeatWords } from "./batch-invite.ts";
+import { publicLink } from "./session/links.ts";
 import { bodyNamed, licenceWarning } from "./licence-format.ts";
 import { readCatalogue } from "./catalogue.ts";
 import { CognitoIdentity } from "./cognito.ts";
 import { FIRM_KEY, dutiesOf, forbidden, problem, unauthorized, type StaffContext } from "./keys.ts";
 import { LocalIdentity } from "./local.ts";
 import { PgEntitlements, seatLimitOf, seatsUsed } from "../entitlements/limits.ts";
+import { featureUsed, PLAN_GATED } from "../analytics/usage.ts";   // QA-877
 import { writeMoneyKeysGranted } from "./money-line.ts";
 import { IdentityRefused, PlatformClock, identityConfig, type IdentityPort, type VerifiedIdentity } from "./port.ts";
 import { MAIL_PORT, SYSTEM_REPLY_TO } from "./session/mail.ts";
@@ -425,13 +427,14 @@ export class PlatformIdentity implements OnModuleInit {
   /** PF-4b: the invitation email, after the commit (a rolled-back invite sends nothing). The plain token is never in a
    *  table or a log line; it is in the email's link, which since PF-19r is the rendered message MessagePort keeps under
    *  msg/<firm>/outbox/ until it is sent (unsealed: question to the tech lead on the PF-19r PR). A failed send leaves the
-   *  invitation pending (resend sends a new link). `emailHeld`: the firm's daily cap holds it until the next day. */
+   *  invitation pending (resend sends a new link). `emailHeld`: the firm's daily cap holds it until the next day.
+   *  PF-4bs part 4: the link is absolute (session/links.ts); in production with no public address nothing is sent. */
   private async emailInvitation(actor: StaffContext, to: string, token: string, name: string | null = null): Promise<{ emailed: boolean; emailHeld?: typeof HELD_DAILY_LIMIT }> {
     if (!this.mail) return { emailed: false };
     try {
       const firm = await this.db.platformFirm.findUnique({ where: { id: actor.firmId }, select: { operatingName: true } });
       const sent = await this.mail.send({ firmId: actor.firmId, to, replyTo: SYSTEM_REPLY_TO, class: "TRANSACTIONAL", templateKey: "identity.invitation", subject: `You are invited to join ${firm?.operatingName ?? "your firm"}`.replace(/[\r\n]+/g, " ").slice(0, 200),
-        text: `${name ? `Hello ${name},\n\n` : ""}You are invited to join ${firm?.operatingName ?? "a firm"} on Expat Ready.\nOpen your invitation: /invitation#t=${token}\nIt works for 72 hours. If you did not expect this, ignore this email.` });
+        text: `${name ? `Hello ${name},\n\n` : ""}You are invited to join ${firm?.operatingName ?? "a firm"} on Expat Ready.\nOpen your invitation: ${publicLink(`/invitation#t=${token}`)}\nIt works for 72 hours. If you did not expect this, ignore this email.` });
       return heldOf(sent) ? { emailed: true, emailHeld: HELD_DAILY_LIMIT } : { emailed: true };
     } catch { return { emailed: false }; }
   }
@@ -459,6 +462,7 @@ export class PlatformIdentity implements OnModuleInit {
       return { id: row.id, email, roles, status: "PENDING" as const, expiresAt: row.expires_at, token: row.token };
     });
     const { token, ...answer } = out;
+    await featureUsed(actor.firmId, PLAN_GATED.staffInvite);   // QA-877 (SA-9-9a): one usage line
     return { ...answer, ...(await this.emailInvitation(actor, email, token)) };
   }
 
@@ -489,6 +493,7 @@ export class PlatformIdentity implements OnModuleInit {
       }
       return { made, seatsLimit: room.limit, seatsUsed: room.used + made.length };
     });
+    if (out.made.length) await featureUsed(actor.firmId, PLAN_GATED.staffInvite);   // QA-877 (SA-9-9a): one usage line
     const invited = [];
     for (const { token, name, ...m } of out.made) invited.push({ ...m, ...(await this.emailInvitation(actor, m.email, token, name)) });
     const flagged = rows.filter((r) => r.flags.length).map((r) => ({ row: r.row, email: r.email, reason: r.flags[0].code, detail: r.flags[0].detail, flags: r.flags }));

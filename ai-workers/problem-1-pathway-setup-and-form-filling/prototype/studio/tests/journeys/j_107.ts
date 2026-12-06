@@ -11,7 +11,9 @@
 //       official page, section, quote and date (or labelled Sample).
 //   W3: for each stream, the "not" profile gives NOT_ELIGIBLE naming its failed rule, with that rule's quote (BR-6, AG-3-13).
 //   W4: Open a case on a provincial release is refused in words: "Assessment only: no forms" (P-650 (2)).
-//   W5 (FO-15a, FO-15b, AS-2c, AS-2cs): a reviewed assessment on a prospect gives a client copy with the disclaimer.
+//   W5 (FO-15a, FO-15b, AS-2c): for each stream, an engaged lead's reviewed assessment (eligible and not) gives a client
+//       copy naming the verdict and each rule with its page and date, and the disclaimer; nothing is sent (AS-2cs, the
+//       Share dialog on the panel, walks the same copy by screens).
 // Immigration values are never written here: each comes from the stream's file, cited (AGENTS rule 4, P-170).
 // Configuration by Demo › Reset to the six, then each provincial stream's file through the routes (AS-2d1's loader). US$0, live AI off. Run from prototype/:
 //   zsh studio/tools/isolated.sh j107 4477 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh j107 4477 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_107.ts j107 4477
@@ -22,6 +24,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ConfiguratorEligibility, prismaReleases } from "../../api/src/configurator/eligibility.door.ts";
+import { asPrinted, textPdfLines } from "../../api/src/front-office/assessment/client-copy-template.ts";
+import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed.ts";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import type { AssessableRelease, AssessInput, RuleLine } from "../../ports/eligibility.port.ts";
 import { client, recorder } from "../runtime/api.ts";
@@ -51,7 +55,7 @@ const cited = (r: RuleLine) => !!r.source && ("sample" in r.source || (/^https:\
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://xr_studio@127.0.0.1:54329/${DBNAME}`, options: "-c TimeZone=UTC" }) });
 try {
   const six = await j("POST", "/api/demo/reset-to-six", { confirm: "RESET" }, { "x-actor": "user-A" });
-  await seedSampleFirms(db);
+  await seedSampleFirms(db); await seedSampleFirmsFrontOffice(db);
   ok("setup: Demo › Reset to the six loads the Sample programs; the Sample firms are seeded", six.status === 200 || six.status === 201, { status: six.status });
   // AS-2d1, AS-2d2: each provincial stream's file loaded and released through the routes (tests/runtime/setup_provincial_streams.ts).
   const { call, sql: rsql } = client(PORT, DBNAME);
@@ -84,10 +88,47 @@ try {
   ok("R1.107 W4: Open a case on a provincial release is refused, in the words \"Assessment only: no forms\"", open.status === 409 && JSON.stringify(open.body).includes("Assessment only: no forms"), { status: open.status, body: open.body });
 
   // ------------------------------------------------------------------------------------------ W5: the client copy
+  // On the firm's lead, by its Owner (FO-15b's routes; AS-2c's share): for each stream, a lead per profile is engaged (a
+  // prospect), its answers are the stream file's profile, the stream is run, reviewed and shared; the copy (read back from
+  // the copy's own file folder) names the verdict in plain words and each rule with its official page and date, and the
+  // disclaimer. Nothing is sent (no message row).
   const share = existsSync(join(STUDIO, "api", "src", "front-office", "assessment", "share.ts"));
-  const tables = sql(`select coalesce(string_agg(table_name, ','), '') from information_schema.tables where table_schema = 'public' and table_name in ('fo_assessment', 'fo_assessment_fact')`);
-  ok("R1.107 W5 (missing: FO-15a, FO-15b the lead's stored assessment; AS-2c, AS-2cs the client copy): a reviewed assessment on a prospect gives a client copy with the disclaimer, sent only by a person",
-    share && tables.split(",").length === 2, { share, tables: tables || "none" });
+  const tables = sql(`select coalesce(string_agg(table_name, ','), '') from information_schema.tables where table_schema = 'public' and table_name in ('fo_assessment', 'fo_assessment_fact', 'fo_assessment_share')`);
+  const ownerEmail = sql(`select email from platform_staff where actor_id = 'user-R'`), firm = sql(`select firm_id from platform_staff where actor_id = 'user-R'`);
+  const token = (await j("POST", "/api/platform/session/local", { firmKey: "sample-firm", email: ownerEmail, secondStep: true })).body?.token as string | undefined;
+  const auth = token ? { authorization: `Bearer ${token}` } : {};
+  const FILES = join(STUDIO, "var", `isolated-${NAME}`, "front-office-files", firm);
+  const words = { LIKELY_ELIGIBLE: "Outcome: Likely eligible", NOT_ELIGIBLE: "Outcome: Not eligible" } as const;
+  const msgBefore = Number(sql(`select count(*) from msg_outbox`));
+  const copies: { stream: string; profile: string; ok: boolean; why: unknown }[] = [];
+  for (const s of share && tables.split(",").length === 3 ? STREAMS : []) {
+    const f = fileOf(s.file), rel = f ? list.find((r) => keyOf.get(r.release_id) === f.combination_key) : undefined;
+    if (!f || !rel) { copies.push({ stream: s.province, profile: "-", ok: false, why: "no release" }); continue; }
+    for (const [profile, expect] of [["eligible", "LIKELY_ELIGIBLE"], ["not", "NOT_ELIGIBLE"]] as const) {
+      const lead = await j("POST", "/api/front-office/leads", { requestId: globalThis.crypto.randomUUID(), givenNames: "Client", familyName: `${s.file.toUpperCase()} ${profile} (Sample)`, email: `client.${s.file}.${profile}.${Date.now()}@example.com`, source: "Phone call (Sample)" }, auth);
+      const person = String(lead.body?.person?.id ?? lead.body?.personId ?? "");
+      const engaged = await j("POST", `/api/front-office/leads/${lead.body?.id}/engage`, {}, auth);
+      const facts = f.profiles[profile].flatMap((p) => Object.entries(p.known).map(([key, value]) => ({ role: p.role, key, value })));
+      const put = await j("PUT", `/api/front-office/people/${person}/assessment/facts`, { facts }, auth);
+      const run = await j("POST", `/api/front-office/people/${person}/assessment/run`, { release_ids: [rel.release_id] }, auth);
+      const a = run.body?.assessments?.[0];
+      const review = await j("POST", `/api/front-office/people/${person}/assessment/${a?.id}/review`, {}, auth);
+      const shared = await j("POST", `/api/front-office/people/${person}/assessment/${a?.id}/share`, {}, auth);
+      const key = String(shared.body?.file_key ?? ""), path = join(FILES, key);
+      const text = key && existsSync(path) ? textPdfLines(readFileSync(path)).join(" ") : "";
+      const rules: RuleLine[] = a?.rules ?? [];
+      // A line longer than the page is broken across lines (a long official URL too): compared with spaces taken out.
+      const flat = text.replace(/\s+/g, ""), has = (t: string) => flat.includes(asPrinted(t).replace(/\s+/g, ""));
+      const named = rules.slice(0, 10).every((r) => has(r.words) && (!r.source || ("sample" in r.source ? has("Source: Sample") : has(r.source.url) && has(`(read ${r.source.date})`))));
+      const failedNamed = expect === "NOT_ELIGIBLE" ? rules.some((r) => r.ref === f.profiles.not_fails && r.state === "not_met") && text.includes("Not met") : true;
+      const good = lead.status === 201 && engaged.status < 300 && put.status === 200 && run.status === 201 && review.status === 201 && shared.status === 201 && a?.outcome === expect
+        && has(words[expect]) && named && failedNamed && has(String(a?.disclaimer?.text ?? "").slice(0, 60));
+      copies.push({ stream: s.province, profile, ok: good, why: good ? undefined : { lead: lead.status, engaged: engaged.status, put: put.status, run: run.status, outcome: a?.outcome, review: review.status, shared: [shared.status, shared.body?.code], text: text.slice(0, 300) } });
+    }
+  }
+  const sent = Number(sql(`select count(*) from msg_outbox`)) - msgBefore;
+  ok("R1.107 W5 (FO-15a, FO-15b, AS-2c): for each stream, a reviewed assessment on a prospect gives a client copy naming the verdict and each rule with its official page and date (or Sample), and the disclaimer; nothing is sent",
+    share && tables.split(",").length === 3 && copies.length === STREAMS.length * 2 && copies.every((c) => c.ok) && sent === 0, { share, tables: tables || "none", sent, failed: copies.filter((c) => !c.ok) });
 } finally {
   await db.$disconnect();
 }

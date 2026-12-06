@@ -19,18 +19,23 @@ import { useFirm } from "./team";
 import { restingOn, restingWords } from "./eligibility-unconfirmed";
 import { CASE_CHECK, CASE_CHECK_SHORT, OUTCOME_WORDS, outcomeWord } from "../../../contracts/case-check-words";
 import { FoldOut } from "@/components/fold-out";
+import { failsWords, PASS_MARK_HOW } from "./eligibility-fails";
+import { FromLeadBlock, ScoreTable, type FromLead, type GridScore } from "./eligibility-scores";
 
 type Gate = { key: string; label: string; state: "met" | "not_met" | "not_answered"; facts: string[]; values: Record<string, unknown>; missing: string[]; whenNotMet?: "not_eligible" | "needs_review"; unconfirmed?: string[]; restsOn?: string[] };
-type Result = { programKey: string; programLabel: string; outcome: string; score: number | null; maxScore?: number | null; failedGates: string[]; missingInputs: string[]; reviewGates?: string[]; gates: Gate[]; judgement: string[] };
+type Result = { programKey: string; programLabel: string; outcome: string; score: number | null; maxScore?: number | null; failedGates: string[]; missingInputs: string[]; reviewGates?: string[]; gates: Gate[]; judgement: string[]; belowPassMark?: string[]; scores?: (GridScore & { words: string })[] };
 type Override = { id: string; programKey: string; fromOutcome: string; label: string; reason: string; by: string; name?: string; duty?: string; at: string; outOfDate?: boolean };
 export type Assessment = {
   id: string; person: string; releaseId: string; packVersion: number; rulesAsOfByProgram: Record<string, string>; disclaimerText: string;
   createdBy: string; createdAt: string; runType: "MANUAL" | "RERUN"; reason: string | null; results: Result[]; inputs?: { fact: string; about: string }[];
-  out_of_date: boolean; changed: { fact: string; about: string; was: unknown; now: unknown }[]; release_changed: boolean; not_travelling?: boolean;
+  out_of_date: boolean; changed: { fact: string; about: string; was: unknown; now: unknown }[]; release_changed: boolean; not_travelling?: boolean; spouse_changed?: boolean;
   overrides: Override[]; reviewedBy: string | null; reviewedAt: string | null; reviewNote: string | null; reviewStamp?: { name?: string; stamp?: "Reviewed" | "Seen"; duty?: string };
 };
-type List = { stand_in: string; stand_in_words: string; has_rules?: boolean; assessments: Assessment[] };
+type List = { stand_in: string; stand_in_words: string; has_rules?: boolean; assessments: Assessment[]; from_lead?: FromLead | null };
 
+/** SI-1's words (CS-106c: they name the scores now shown; engine/eligibility/assess.ts STAND_IN says the same). */
+const STAND_IN_TODAY = "our own checks on this application's rules, three outcomes, and the points of each score grid its release carries (each factor, the total, and the gap to a pass mark), with the lead's result beside them";
+const STAND_IN_LATER = "the team's AG-03 Qualifier fills this page and adds cut-offs and advice";
 /** Simulated case people (api/src/core.ts RUNTIME_ACTORS), for "Run by". */
 const NAMES: Record<string, string> = { "user-O": "Case officer", "user-R": "Representative", "user-T": "Second representative", "user-S": "Solo representative" };
 const STAFF = new Set(Object.keys(NAMES));
@@ -107,7 +112,7 @@ export function EligibilityCard({ caseId, people }: { caseId: string; people: Ca
     <section aria-labelledby="eligibility" className="rounded-xl border border-border bg-surface-raised">
       <header className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
         <h2 id="eligibility" className="text-base font-semibold">{CASE_CHECK} (staff only)</h2>
-        <StandIn id="SI-1" today="our own checks on this application's rules, three outcomes and no score" later="the team's AG-03 Qualifier fills this page and adds scores, cut-offs and advice" />
+        <StandIn id="SI-1" today={STAND_IN_TODAY} later={STAND_IN_LATER} />
         <span className="flex-1" />
         <Link to={`/cases/${caseId}/eligibility`} className="text-[13px] font-medium text-text-link hover:underline">Open {CASE_CHECK_SHORT}</Link>
       </header>
@@ -162,7 +167,7 @@ export function EligibilityPage() {
     <div className="mx-auto max-w-7xl space-y-5">
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
-          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold [overflow-wrap:anywhere]">{CASE_CHECK} · {caseWords(c)}<StandIn id="SI-1" today="our own checks on this application's rules, three outcomes and no score" later="the team's AG-03 Qualifier fills this page and adds scores, cut-offs and advice" /></h1>
+          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold [overflow-wrap:anywhere]">{CASE_CHECK} · {caseWords(c)}<StandIn id="SI-1" today={STAND_IN_TODAY} later={STAND_IN_LATER} /></h1>
           <p className="mt-1 text-sm text-text-muted">{(q.data?.assessments ?? []).find((a) => a.results[0])?.results[0].programLabel ?? "This application"} · release {c.pin.release_version}{latest ? ` · rules as at ${day(Object.values(latest.rulesAsOfByProgram)[0])}` : ""} · staff only: the client never sees a verdict</p>
         </div>
         {person && q.data?.has_rules !== false ? <RunButton caseId={c.id} person={person} first={!runs.length} onAgain={() => setDrawer("run")} onError={setRunError} /> : null}
@@ -192,7 +197,8 @@ export function EligibilityPage() {
               {runError ? <Notice tone="danger" title="Nothing was run">{runError}</Notice> : null}
               {q.data?.has_rules === false && !latest ? <Notice title="No eligibility rules yet">This application's release has no eligibility rules yet. An author adds them and a reviewer releases them.</Notice>
                 : !latest ? <p className="text-sm">No case check yet for {person!.label}. It reads the answers on file against this application's rules; nothing is sent anywhere.</p>
-                : <Result caseId={c.id} caseSubject={c.people.find((p) => p.role === "case")?.subject_id ?? ""} asked={new Set((view.data?.sections ?? []).flatMap((s) => s.questions.map((x) => `${x.subjectId}|${x.fact}`)))} a={latest} r={result!} runs={runs.length} open={setDrawer} />}
+                : <Result caseId={c.id} caseSubject={c.people.find((p) => p.role === "case")?.subject_id ?? ""} asked={new Set((view.data?.sections ?? []).flatMap((s) => s.questions.map((x) => `${x.subjectId}|${x.fact}`)))} a={latest} r={result!} runs={runs.length} open={setDrawer} people={c.people} />}
+              {q.data?.from_lead && q.data.from_lead.person === person!.subject_id ? <FromLeadBlock lead={q.data.from_lead} /> : null}
             </div>
           </section>
         </div>
@@ -211,14 +217,16 @@ function RunButton({ caseId, person, first, onAgain, onError }: { caseId: string
   return <Button busy={run.isPending} onClick={() => { if (!run.isPending) run.mutate(undefined, { onError: (e) => onError(e.message) }); }}>Run {CASE_CHECK_SHORT}</Button>;
 }
 
-function Result({ caseId, caseSubject, asked, a, r, runs, open }: { caseId: string; caseSubject: string; asked: Set<string>; a: Assessment; r: Result; runs: number; open: (d: "override" | "review" | "history") => void }) {
+function Result({ caseId, caseSubject, asked, a, r, runs, open, people = [] }: { caseId: string; caseSubject: string; asked: Set<string>; a: Assessment; r: Result; runs: number; open: (d: "override" | "review" | "history") => void; people?: CasePerson[] }) {
+  // Breaker R2-2: a fact read for another person (the spouse, for "with spouse") names them: "Sample Spouse D's date of birth".
+  const whose = (about: string) => (about === a.person || about === caseSubject || about === "case" ? "" : `${people.find((p) => p.subject_id === about)?.label ?? "Another person"}'s `);
   const o = outcomeWords(r), labels = new Map(r.gates.map((g) => [g.key, g.label])), resting = restingOn(r);
   const stamp = a.reviewStamp?.stamp === "Seen" ? "Seen by" : "Reviewed by";
   return (
     <>
       {a.out_of_date ? (
         <div role="status" className="rounded-lg border border-warn bg-warn/15 px-3 py-2 text-sm text-text-warn">
-          <p className="font-medium">Out of date: {[...a.changed.map((x) => `${factWords(x.fact)} changed from ${shown(x.was)} to ${shown(x.now)}`), ...(a.not_travelling ? ["this person no longer travels on this application"] : []), ...(a.release_changed ? ["the case now uses another release"] : [])].join("; ")}, after this check.</p>
+          <p className="font-medium">Out of date: {[...a.changed.map((x) => `${whose(x.about)}${factWords(x.fact)} changed from ${shown(x.was)} to ${shown(x.now)}`), ...(a.not_travelling ? ["this person no longer travels on this application"] : []), ...(a.spouse_changed ? ["the spouse or partner on the case changed (their points count in this check)"] : []), ...(a.release_changed ? ["the case now uses another release"] : [])].join("; ")}, after this check.</p>
           <p>Run again to see today's result. This result stays readable.</p>
         </div>
       ) : null}
@@ -230,8 +238,9 @@ function Result({ caseId, caseSubject, asked, a, r, runs, open }: { caseId: stri
           <li>Every rule must be met. When a rule that disqualifies is not met, the result is “{OUTCOME_WORDS.NOT_ELIGIBLE}”, even if facts are still missing.</li>
           <li>A fact not answered, or a rule for the representative's review that is not met, gives “{OUTCOME_WORDS.POSSIBLY_ELIGIBLE}”. A rule for the representative's review never gives “{OUTCOME_WORDS.NOT_ELIGIBLE}” on its own.</li>
           <li>When the result rests on answers not yet confirmed, it says so.</li>
+          {r.scores?.some((g) => g.passMark !== null) ? <li data-pass-mark>{PASS_MARK_HOW}</li> : null}
           {r.judgement.length ? <li>The lines under Officer's judgement never change the result.</li> : null}
-          <li data-score>{r.score === null || r.score === undefined ? "No points score on this application." : `Score: ${r.score}${r.maxScore ? ` of ${r.maxScore}` : ""}.`}</li>
+          <li data-score>{r.scores?.length ? "The points below come from this release's score grids; a line still waiting for an answer shows “—” and adds nothing." : r.score === null || r.score === undefined ? "No points score on this application." : `Score: ${r.score}${r.maxScore ? ` of ${r.maxScore}` : ""}.`}</li>
         </ul>
       </FoldOut>
       {resting.length ? (
@@ -241,7 +250,7 @@ function Result({ caseId, caseSubject, asked, a, r, runs, open }: { caseId: stri
           {" "}Confirm {resting.length === 1 ? "it" : "them"} in the Agent view; this line goes once every deciding answer is confirmed.
         </p>
       ) : null}
-      {r.outcome === "NOT_ELIGIBLE" ? <p className="text-sm">Fails: {r.failedGates.map((k) => labels.get(k) ?? k).join("; ")}{r.missingInputs.length ? `; also needs: ${r.missingInputs.map(factWords).join(", ")}` : ""}. The representative reviews this, and IRCC decides.</p> : null}
+      {r.outcome === "NOT_ELIGIBLE" ? <p className="text-sm" data-fails>{failsWords(r, (k) => labels.get(k) ?? k, factWords)}</p> : null}
       {r.reviewGates?.length ? <p className="text-sm">For the representative's review, a rule not met: {r.reviewGates.map((k) => labels.get(k) ?? k).join("; ")}. A rule like this never gives “{OUTCOME_WORDS.NOT_ELIGIBLE}” on its own; the representative reviews it, and IRCC decides.</p> : null}
       {a.overrides.map((x) => <p key={x.id} className="rounded-lg border border-border bg-surface px-3 py-2 text-sm [overflow-wrap:anywhere]"><span className="font-medium">Officer's override: {x.label}</span> — {x.reason} <span className="text-xs text-text-muted">({x.name ?? nameOf(x.by)}, {when(x.at)}; the result above is the rules' own)</span></p>)}
       <div>
@@ -270,6 +279,7 @@ function Result({ caseId, caseSubject, asked, a, r, runs, open }: { caseId: stri
           ))}
         </ul>
       </div>
+      {r.scores?.length ? <div><h3 className="mb-1 text-sm font-semibold">Points</h3><ScoreTable scores={r.scores} /></div> : null}
       {r.judgement.length ? (
         <div>
           <h3 className="text-sm font-semibold">Officer's judgement, not checked by rules</h3>

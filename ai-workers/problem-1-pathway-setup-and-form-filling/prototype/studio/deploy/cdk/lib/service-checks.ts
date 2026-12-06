@@ -3,8 +3,9 @@
 import type { Template } from "./checks.ts";
 import { CERT_ARN_PATTERN, CHALLENGE_MINUTES, NO_DOMAIN, SIGN_IN_ACTIONS, importedSecretName, templateStage } from "./service.ts";
 import { DISTRIBUTION_ID, EDGE, HSTS_SECONDS, LB_IDLE_SECONDS, ORIGIN_HEADER, ORIGIN_KEEPALIVE_SECONDS, ORIGIN_READ_SECONDS, PREFIX_LIST_PATTERN, VIEWER_TLS_HEADER, VIEWER_TLS_OK } from "./edge.ts";
-import { edgeLogBuckets, scanRolesOf } from "./checks.ts";
+import { edgeLogBuckets, lockedBuckets, scanRolesOf } from "./checks.ts";
 import { MALWARE_SCAN_SERVICE, MANAGED_RULE, VALIDATION_OBJECT } from "./malware-scan.ts";
+import { ARCHIVE_WRITE_ONLY_ROLE } from "./audit-archive.ts";
 export { SIGN_IN_ACTIONS };
 
 type Res = { Type: string; Properties?: Record<string, unknown> };
@@ -20,7 +21,7 @@ const env = (c: Container) => new Map((c.Environment ?? []).map((e) => [e.Name, 
 const secretName = (t: Template, v: unknown) => { const id = refId(v); const r = id ? t.Resources?.[id] : undefined; return r?.Type === "AWS::SecretsManager::Secret" ? String(r.Properties?.Name ?? `(generated ${id})`) : importedSecretName(v, templateStage(t)); }; // R1.43 part 0: or one of its own stage's STAGE_SECRETS, imported by name
 // A value that looks like a credential, wherever it sits in a plain value; a dynamic reference ({{resolve:…}}, what
 // unsafeUnwrap() writes) puts the secret's value into the resource in plain text, so it counts too (break M-1).
-const CREDENTIAL = /(?:^|[^A-Za-z])(sk|rk)_(test|live)_|whsec_|postgres(ql)?:\/\/[^\s/]*:[^\s/@]+@|-----BEGIN|AKIA[0-9A-Z]{16}|GOCSPX-|\{\{resolve:(secretsmanager|ssm-secure):/;
+export const CREDENTIAL = /(?:^|[^A-Za-z])(sk|rk)_(test|live)_|whsec_|postgres(ql)?:\/\/[^\s/]*:[^\s/@]+@|-----BEGIN|AKIA[0-9A-Z]{16}|GOCSPX-|\{\{resolve:(secretsmanager|ssm-secure):/;
 /** Does an IAM Action value allow reading a secret's value (exact, secretsmanager:*, a Get* glob, or *)? (break M-2) */
 const covers = (action: unknown, ...wanted: string[]) => arr(Array.isArray(action) ? action : [action]).some((a) => typeof a === "string"
   && wanted.some((w) => new RegExp(`^${a.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".")}$`, "i").test(w))); // IAM globs (re-break n2)
@@ -404,17 +405,23 @@ export function filesTaskFindings(t: Template, region = "ca-central-1"): string[
   const taskRoles = new Set(all(t, "AWS::ECS::TaskDefinition").map(([, td]) => refId(td.Properties?.TaskRoleArn)).filter((x): x is string => !!x));
   const norm = (st: Record<string, unknown>) => json({ ...st, Action: [...arr(Array.isArray(st.Action) ? st.Action : [st.Action]).map(String)].sort() });
   const want = [
-    { Action: ["s3:GetObject", "s3:PutObject"], Effect: "Allow", Resource: { "Fn::Join": ["", [{ "Fn::GetAtt": [bucketId, "Arn"] }, "/*/*"]] } },
+    // PF-F3 follow-up (GuardDuty): reading an object's tags joins the firm-key grant; PutObjectTagging never does
+    { Action: ["s3:GetObject", "s3:GetObjectTagging", "s3:PutObject"], Effect: "Allow", Resource: { "Fn::Join": ["", [{ "Fn::GetAtt": [bucketId, "Arn"] }, "/*/*"]] } },
     { Action: "s3:ListBucket", Effect: "Allow", Resource: { "Fn::GetAtt": [bucketId, "Arn"] } },
     { Action: ["kms:GenerateDataKey", "kms:Decrypt"], Condition: { StringEquals: { "kms:ViaService": `s3.${region}.amazonaws.com` } }, Effect: "Allow", Resource: { "Fn::GetAtt": [keyId, "Arn"] } },
   ].map(norm);
   const reaching: [string, string, unknown][] = [];   // [where, role, document]
   for (const [id, p] of [...all(t, "AWS::IAM::Policy"), ...all(t, "AWS::IAM::ManagedPolicy")]) for (const r of arr(p.Properties?.Roles)) { const rid = refId(r); if (rid && taskRoles.has(rid)) reaching.push([id, rid, g(p.Properties, "PolicyDocument")]); }
   for (const rid of taskRoles) for (const ip of arr(g(t.Resources?.[rid], "Properties", "Policies"))) reaching.push([`${rid} inline`, rid, g(ip, "PolicyDocument")]);
+  const archive = new Set([...lockedBuckets(t)].flatMap((b) => [b, refId(g(arr(g(t.Resources?.[b]?.Properties, "BucketEncryption", "ServerSideEncryptionConfiguration"))[0], "ServerSideEncryptionByDefault", "KMSMasterKeyID")) ?? ""]).filter(Boolean));
+  const named = (v: unknown): string[] => Array.isArray(v) ? v.flatMap(named) : v && typeof v === "object" ? Object.entries(v).flatMap(([k, x]) => (k === "Fn::GetAtt" || k === "Ref") ? [String(arr(x)[0])] : named(x)) : [];
+  const archiveOnly = (st: Record<string, unknown>) => { const n = named(st.Resource); return n.length > 0 && n.every((x) => archive.has(x)) && !arr(st.Resource).includes("*"); };
   const got: string[] = [];
   for (const [where, rid, doc] of reaching) for (const st of arr(g(doc, "Statement")) as Record<string, unknown>[]) {
     const acts = arr(Array.isArray(st.Action) ? st.Action : [st.Action]).map(String);
     if (!acts.some((a) => /^(s3|kms|\*)/i.test(a))) continue;
+    // AUD-2c: a statement naming only the locked archive bucket or its key is judged by audit-archive.ts archiveTaskFindings
+    if (archiveOnly(st)) continue;
     if (rid !== role) { out.push(`${where}: task role ${rid} is granted ${json(st.Action)}: only the service's task role may use the files bucket or the data key`); continue; }
     got.push(norm(st));
     if (!want.includes(norm(st))) out.push(`${where}: the task role's grant ${json(st).slice(0, 160)} is not one of the files grants`);
@@ -736,6 +743,11 @@ export function malwareScanFindings(t: Template, region = "ca-central-1"): strin
       if (json(c.ArnNotEquals) !== exempt || extra.length !== 1) out.push(`${pid}/${st.Sid}: exempts ${json(extra.map((k) => ({ [k]: c[k] })))}, not exactly ArnNotEquals aws:PrincipalArn ${role}`);
       continue;
     }
+    // AUD-2c: the locked archive's one deny on writers other than the service's task role, exactly as audit-archive.ts
+    // writes it (and archiveTaskFindings holds it there); any other shape, Sid, bucket or role still fails below
+    const taskRole = refId(taskDefinitions(t).service?.[1].Properties?.TaskRoleArn);
+    if (st.Sid === "OnlyTheTaskRoleWrites" && taskRole && lockedBuckets(t).has(refId(bp.Properties?.Bucket) ?? "") && json(st.Action) === json(ARCHIVE_WRITE_ONLY_ROLE)
+      && json(c) === json({ ArnNotEquals: { "aws:PrincipalArn": { "Fn::GetAtt": [taskRole, "Arn"] } } })) continue;
     if (st.Effect === "Deny" && principalKey.test(json(c))) out.push(`${pid}: ${json(st.Sid ?? st.Action)} names a principal condition ${json(c).slice(0, 160)} (only the documents bucket's two put denies may, for ${role})`);
   }
   return out;

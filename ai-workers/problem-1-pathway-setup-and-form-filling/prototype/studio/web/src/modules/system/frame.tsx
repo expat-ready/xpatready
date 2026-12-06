@@ -1,4 +1,4 @@
-// PF-17 part 4 PR B (R1.93; concept r2 §4a, §4b): our console's frame. The app's one Frame titled "ExpatReady console",
+// PF-17 part 4 PR B (R1.93; concept r2 §4a, §4b): our console's frame. The app's one Frame titled "Console" (BK-384: "ExpatReady · Console"),
 // its own place line, a side menu by keys (none drawn when the person may open no page), the name and Sign out set apart
 // at the end. No firm "?", no trial banner, no workspace tabs (PF-31 stays off: these pages are not a firm's). Until
 // someone is signed in it shows the console's sign-in card: PF-4s's local stand-in, by work email (scaffolding until our
@@ -6,11 +6,12 @@
 // has no server session to end).
 import * as React from "react";
 import { NavLink } from "react-router-dom";
-import { Frame, useWhere, type Crumb } from "@/components/frame";
+import { Frame, tabName, useWhere, type Crumb } from "@/components/frame";
 import { Button, Field, Input, Notice } from "@/components/ui/controls";
 import { cn } from "@/lib/utils";
-import { COPY, endedWords, FIRM_READ_KEY, SUPPORT_LIST_KEY, type SystemMe } from "./contract";
-import { endSystemSession, SystemApiError, systemSignIn, useSystemMe, useSystemSessionEnd, useSystemToken } from "./session";
+import { useQuery } from "@tanstack/react-query";
+import { COPY, endedWords, FIRM_READ_KEY, MAINTENANCE_COPY as MC, MAINTENANCE_KEY, MaintenanceIndicator, momentWords, SUPPORT_LIST_KEY, type SystemMe } from "./contract";
+import { endSystemSession, systemApi, SystemApiError, systemSignIn, useSystemMe, useSystemSessionEnd, useSystemToken } from "./session";
 import { PRIVACY_SECTIONS } from "./privacy/contract";
 import { PLATFORM_SECTIONS } from "./placeholders/sections";
 
@@ -54,6 +55,27 @@ function SignInCard({ because }: { because: string | null }) {
 // Console routes (Lead 14, 4 Dec): the "Platform" group holds every page planned for R1.113 to R1.120 (placeholders/sections.tsx).
 const GROUPS: { label: string | null; sections: { path: string; label: string; key: string | null }[] }[] = [{ label: null, sections: SECTIONS }, { label: "Privacy", sections: PRIVACY_SECTIONS },
   { label: "Platform", sections: PLATFORM_SECTIONS }];
+// PF-113 part 2 (concept §4, UXL-08): Maintenance is the Platform group's last entry.
+
+/** PF-113 part 2 (BR-1; SA-12-22): the band under the header on every console page while maintenance is on. Read on each
+ *  page, every 30 s (Sample) and at once after a change (the page drops this query); a failed read or `known: false`
+ *  keeps the last answer and never invents ON (no answer yet: no band). */
+export const INDICATOR_EVERY_MS = 30_000;
+function MaintenanceBand({ me }: { me: SystemMe }) {
+  const token = useSystemToken();
+  const q = useQuery({ queryKey: ["sys", "maintenance", "indicator", token], enabled: !!token, retry: false, refetchInterval: INDICATOR_EVERY_MS, refetchOnMount: "always",
+    // `known: false` counts as a failed read, so the last known answer stays (react-query keeps it on an error).
+    queryFn: async () => { const v = MaintenanceIndicator.parse(await systemApi("/maintenance/indicator")); if (!v.known) throw new Error("not known yet"); return v; } });
+  const v = q.data;
+  if (!v?.on) return null;
+  const failed = q.isError;
+  return (
+    <div role="status" className="flex flex-wrap items-center justify-between gap-2 border-b border-l-4 border-border border-l-warn bg-warn/15 px-4 py-2 text-sm text-text" data-maintenance-band>
+      <span><span aria-hidden="true" className="text-text-warn">▲ </span><b className="text-text-warn">{MC.bandOn}</b> · {MC.bandWhat} · {v.estimatedEnd ? MC.bandEnd(momentWords(v.estimatedEnd)) : MC.bandNoEnd}{failed ? <span className="block text-xs text-text-muted" data-band-failed>{MC.bandFailed}</span> : null}</span>
+      {me.keys.includes(MAINTENANCE_KEY) ? <NavLink to="/system/maintenance" className="text-text-link underline">{MC.open}</NavLink> : null}
+    </div>
+  );
+}
 const allowed = (me: SystemMe) => GROUPS.map((g) => ({ ...g, sections: g.sections.filter((s) => s.key === null || me.keys.includes(s.key)) })).filter((g) => g.sections.length);
 
 function Menu({ me }: { me: SystemMe }) {
@@ -67,7 +89,7 @@ function Menu({ me }: { me: SystemMe }) {
 }
 
 function Place({ crumbs }: { crumbs: Crumb[] }) {
-  useWhere([{ label: "ExpatReady console", to: "/system/firms" }, ...crumbs], null);
+  useWhere([{ label: "Console", to: "/system/firms" }, ...crumbs], null);
   return null;
 }
 
@@ -76,13 +98,13 @@ export function SystemFrame({ crumbs = [], children }: { crumbs?: Crumb[]; child
   const token = useSystemToken(), end = useSystemSessionEnd(), me = useSystemMe();
   const who = token ? me.data : undefined;
   const page = crumbs.length ? crumbs[crumbs.length - 1].label : "Console";
-  React.useEffect(() => { const was = document.title; document.title = `${page} · ExpatReady console`; return () => { document.title = was; }; }, [page]);
+  React.useEffect(() => { const was = document.title; document.title = tabName(page, "Console"); return () => { document.title = was; }; }, [page]);
   const mine = who ? allowed(who).flatMap((g) => g.sections) : [];
   return (
-    <Frame area="outside" title="ExpatReady console" home="/system/firms"
+    <Frame area="outside" title="Console" home="/system/firms"
       controls={who ? <><span className="hidden max-w-48 truncate text-sm text-text-muted sm:inline" data-system-who>{who.name}</span>
         <Button variant="outline" size="sm" onClick={() => endSystemSession(null)}>Sign out</Button></> : null}
-      menu={who ? <Menu me={who} /> : null}>
+      menu={who ? <Menu me={who} /> : null} band={who ? <MaintenanceBand me={who} /> : null}>
       <Place crumbs={crumbs} />
       {!token ? <SignInCard because={endedWords(end.code, end.detail)} />
         // A 401 has ended the session already (the card above, with its reason); anything else keeps it and says so (review #4).

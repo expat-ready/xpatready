@@ -27,7 +27,7 @@ These paths decide how the pipeline judges a pull request, so no automatic fix m
 * The pipeline tools: `P/tools/` (guards, queue gate, label guard, the quarantine list) and `S/tools/`.
 * Any other read-first path in `P/tools/lead-read-paths.txt` (for example `S/prisma.config.ts` and the permission
   machinery under `S/api/src/platform/identity/`).
-* The records, in P: `STATE.md`, `RULES.md`, `DECISIONS.md`, `BACKLOG.md`, `design/lab-register-*.md`,
+* The records, in P: `STATE.md`, `RULES.md`, `DECISIONS.md`, `BACKLOG.md`,
   `qa/CAPABILITIES.md`, `qa/BUGS.md`.
 * Never skip, disable, quarantine or weaken a test or a check to turn it green.
 

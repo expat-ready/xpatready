@@ -3,6 +3,8 @@
 **Run.** Cloud qa (new account), Opus 5.5 medium (P-788), for Lead 18. Asked: re-score R1.107 now that #4746 (AS-2d2) and #4874 (FO-15a) are merged. Tested on main **bb33cb192**; main's head is now **d08be584a**, whose only change since is the push guard (`tools/push-guard.sh` and its fixtures, no app code), so the result stands for d08be584a. Fresh isolated copies only (never :4400), live AI off, US$0. Per-run lines: `2026-12-04-capability-R1.107/`.
 
 ## Verdict
+> **Superseded (note added 6 Dec when main was merged in on a conflict, P-270):** main now holds a newer score, `qa/reports/2026-12-05-capability-R1.107-R1.112.md` on 041d959a0. FO-15b (#4932) and AS-2c (#5102) have merged since, and j_107 is 23/23 through the API. R1.107 is still Partial, waiting on FO-15s and AS-2cs. This report stays as the 4 Dec record, and the `qa/CAPABILITIES.md` row and `qa/clauses.tsv` rows keep main's newer score.
+
 **Partial (unchanged). Parts missing: FO-15b (the lead's stored assessment API; PR #4932 open, not merged), AS-2c (the client copy API; no PR), AS-2cs (the Share with client dialog; no PR). No verdict (P-606).**
 FO-15a (#4874, merge 6409d48d8) and AS-2d2 (#4746, merge 7304b90d9) are on main. Neither moves the row: the one failing step, W5 (a client copy can be sent), needs FO-15b, AS-2c and AS-2cs. The FO-15a tables are there but nothing writes to them yet.
 

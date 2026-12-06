@@ -27,9 +27,9 @@ const taskStatements = (t: Template) => (taskPolicy(t).Properties!.PolicyDocumen
 for (const s of homes) {
   test(`PF-F1c pass (${s.name}): every data bucket refuses a put not encrypted with aws:kms, logs to the access-log bucket and aborts unfinished uploads after ${ABORT_UPLOAD_DAYS} day; the log lines are kept ${ACCESS_LOG_DAYS} days`, () => {
     assert.deepEqual(bucketFindings(s.template), []);
-    assert.equal(dataBuckets(s.template).length, 3);
+    assert.equal(dataBuckets(s.template).length, 4); // AUD-2c: and the audit archive, logged under archive/
     const [logId, log] = of(s.template, "AWS::S3::Bucket").find(([id]) => accessLogBuckets(s.template).has(id))!;
-    for (const [id, b] of dataBuckets(s.template)) assert.deepEqual(b.Properties!.LoggingConfiguration, { DestinationBucketName: { Ref: logId }, LogFilePrefix: `${id.replace(/Bucket.*$/, "").toLowerCase()}/` }, id);
+    for (const [id, b] of dataBuckets(s.template)) assert.deepEqual(b.Properties!.LoggingConfiguration, { DestinationBucketName: { Ref: logId }, LogFilePrefix: id.startsWith("AuditArchive") ? "archive/" : `${id.replace(/Bucket.*$/, "").toLowerCase()}/` }, id);
     assert.ok(JSON.stringify(log.Properties!.LifecycleConfiguration).includes(`"ExpirationInDays":${ACCESS_LOG_DAYS}`));
   });
   test(`PF-F1c pass (${s.name}): the task uses the cloud FilesPort on the documents bucket, with only its files grants; every estate guard still passes`, () => {
@@ -66,10 +66,10 @@ test("PF-F1c gap 2 fail: a data bucket logging nowhere or to a bucket outside th
   for (const [, b] of dataBuckets(nowhere)) delete b.Properties!.LoggingConfiguration;
   assert.equal(accessLogBuckets(nowhere).size, 0);
   // with no bucket logging to it, the old log bucket is held to a data bucket's rules too: 4 findings
-  assert.equal(bucketFindings(nowhere).filter((l) => l.includes("not logged to an access-log bucket")).length, 4);
+  assert.equal(bucketFindings(nowhere).filter((l) => l.includes("not logged to an access-log bucket")).length, 5); // AUD-2c: and the archive
   const away = clone(t0);
   for (const [, b] of dataBuckets(away)) b.Properties!.LoggingConfiguration = { DestinationBucketName: "someone-elses-logs" };
-  assert.equal(bucketFindings(away).filter((l) => l.includes("not logged to an access-log bucket")).length, 4);
+  assert.equal(bucketFindings(away).filter((l) => l.includes("not logged to an access-log bucket")).length, 5); // AUD-2c: and the archive
   for (const [days, want] of [[30, "expire before 90 days"], [400, "not kept 90 days"], [undefined, "not kept 90 days"]] as const) {
     const t = clone(t0);
     (t.Resources![logId].Properties!.LifecycleConfiguration as { Rules: Record<string, unknown>[] }).Rules[0].ExpirationInDays = days;
@@ -111,11 +111,11 @@ test("PF-F1c fail (break B3, B5, B6, B7): a data bucket logged into cannot pose 
   for (const filter of [{ Prefix: "unused/" }, { TagFilters: [{ Key: "k", Value: "v" }] }]) {
     const t = clone(t0);
     for (const [, b] of dataBuckets(t)) for (const r of (b.Properties!.LifecycleConfiguration as { Rules: Record<string, unknown>[] }).Rules) if (r.AbortIncompleteMultipartUpload) Object.assign(r, filter);
-    assert.equal(bucketFindings(t).filter((l) => l.includes("unfinished upload is not aborted")).length, 3, JSON.stringify(filter));
+    assert.equal(bucketFindings(t).filter((l) => l.includes("unfinished upload is not aborted")).length, 4, JSON.stringify(filter)); // AUD-2c: and the archive
   }
   // B7: the denies joined to a narrower resource
   const deny = clone(t0);
-  for (const st of statements(deny)) if (st.Sid) (st.Resource as { "Fn::Join": [string, unknown[]] })["Fn::Join"][1].push("/nothing");
+  for (const st of statements(deny)) if (String(st.Sid).startsWith("DenyPut")) (st.Resource as { "Fn::Join": [string, unknown[]] })["Fn::Join"][1].push("/nothing");
   assert.equal(bucketFindings(deny).filter((l) => l.includes("encrypted other than with aws:kms")).length, 3);
 });
 
@@ -123,7 +123,7 @@ test("PF-F1c gap 3 fail: no abort rule, an abort after 7 days, or a disabled rul
   for (const edit of [(r: Record<string, unknown>) => { delete r.AbortIncompleteMultipartUpload; }, (r: Record<string, unknown>) => { if (r.AbortIncompleteMultipartUpload) r.AbortIncompleteMultipartUpload = { DaysAfterInitiation: 7 }; }, (r: Record<string, unknown>) => { if (r.AbortIncompleteMultipartUpload) r.Status = "Disabled"; }]) {
     const t = clone(homes[0].template);
     for (const [, b] of of(t, "AWS::S3::Bucket")) for (const r of (b.Properties!.LifecycleConfiguration as { Rules: Record<string, unknown>[] }).Rules) edit(r);
-    assert.equal(bucketFindings(t).filter((l) => l.includes(`unfinished upload is not aborted after ${ABORT_UPLOAD_DAYS} day`)).length, 4, edit.toString());
+    assert.equal(bucketFindings(t).filter((l) => l.includes(`unfinished upload is not aborted after ${ABORT_UPLOAD_DAYS} day`)).length, 5, edit.toString()); // AUD-2c: and the archive
   }
 });
 
@@ -166,6 +166,34 @@ test("PF-F1c gap 4 fail: the task role on every key, deleting, another bucket, t
   }
   const extra = swap(homes[0].name, (t) => { taskStatements(t).push({ Action: "s3:DeleteObject", Effect: "Allow", Resource: { "Fn::Join": ["", [{ "Fn::GetAtt": [exportsId, "Arn"] }, "/*/*"]] } }); });
   assert.ok(bypassFindings(extra).some((l) => l.includes("allows s3:DeleteObject, not on the allow list")));
+});
+
+test("PF-F3 follow-up (GuardDuty) pass: the task role reads object tags (s3:GetObjectTagging) on the documents bucket's firm keys only, in both homes, and the guards find nothing", () => {
+  for (const h of homes) {
+    const t = h.template, docs = dataBuckets(t).find(([id]) => id.startsWith("DocumentsBucket"))![0];
+    const tagging = taskStatements(t).filter((st) => JSON.stringify(st.Action).includes("\"s3:GetObjectTagging\""));
+    assert.equal(tagging.length, 1, h.name);
+    assert.deepEqual([...(tagging[0]!.Action as string[])].sort(), ["s3:GetObject", "s3:GetObjectTagging", "s3:PutObject"], h.name);
+    assert.deepEqual(tagging[0]!.Resource, { "Fn::Join": ["", [{ "Fn::GetAtt": [docs, "Arn"] }, "/*/*"]] }, h.name);
+    assert.deepEqual(filesTaskFindings(t), [], h.name);
+  }
+  assert.deepEqual(bypassFindings(all).filter((l) => /Tagging/.test(l)), []);
+});
+
+test("PF-F3 follow-up (GuardDuty) fail: tag writing (PutObjectTagging), tag reading on another bucket or every key, or the tag read gone, is caught", () => {
+  const t0 = homes[0].template;
+  const exportsId = dataBuckets(t0).find(([id]) => id.startsWith("ExportsBucket"))![0];
+  const objects = (t: Template) => taskStatements(t).find((st) => JSON.stringify(st.Action).includes("s3:GetObject"))!;
+  const cases: [string, (t: Template) => void][] = [
+    ["PutObjectTagging added", (t) => { objects(t).Action = [...(objects(t).Action as string[]), "s3:PutObjectTagging"]; }],
+    ["GetObjectTagging on the exports bucket", (t) => { taskStatements(t).push({ Action: "s3:GetObjectTagging", Effect: "Allow", Resource: { "Fn::Join": ["", [{ "Fn::GetAtt": [exportsId, "Arn"] }, "/*/*"]] } }); }],
+    ["GetObjectTagging on every key", (t) => { taskStatements(t).push({ Action: "s3:GetObjectTagging", Effect: "Allow", Resource: "*" }); }],
+    ["GetObjectVersionTagging added", (t) => { objects(t).Action = [...(objects(t).Action as string[]), "s3:GetObjectVersionTagging"]; }],
+    ["the tag read gone", (t) => { objects(t).Action = (objects(t).Action as string[]).filter((a) => a !== "s3:GetObjectTagging"); }],
+  ];
+  for (const [name, edit] of cases) { const t = clone(t0); edit(t); assert.ok(filesTaskFindings(t).length > 0, `${name}: ${filesTaskFindings(t).join("; ")}`); }
+  const write = swap(homes[0].name, (t) => { taskStatements(t).push({ Action: "s3:PutObjectTagging", Effect: "Allow", Resource: { "Fn::Join": ["", [{ "Fn::GetAtt": [exportsId, "Arn"] }, "/*/*"]] } }); });
+  assert.ok(bypassFindings(write).some((l) => l.includes("allows s3:PutObjectTagging, not on the allow list")), bypassFindings(write).join("; "));
 });
 
 test("PF-F1c fail (review M1): the files grants on another task role (the migration's), as an inline policy on the service's role, as s3:* or kms:*, or in a second policy, are caught; actions sorted (cdk.json's minimizePolicies) are not a finding (review m2)", () => {

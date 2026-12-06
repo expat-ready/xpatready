@@ -71,6 +71,10 @@ const { SYSTEM_IDENTITY_PORT, SystemIdentity, systemIdentityPortFromConfig } = a
 const { SystemGuard, SystemPlaneWall, assertSystemRoutesDeclared } = await import("../api/src/platform/system-identity/guard.ts");
 const { SystemIdentityController, SystemStaffController } = await import("../api/src/platform/system-identity/routes.ts");
 const { SystemStaffAccess } = await import("../api/src/platform/system-identity/staff.ts");
+// PF-117 part 1: an invite and a reactivation send a link on an approved domain (a fake mail; the registry's domains).
+const { STAFF_INVITE_CONFIG, STAFF_INVITE_MAIL, StaffInvites } = await import("../api/src/platform/system-identity/invites.ts");
+const { PlatformSettingService } = await import("../api/src/platform/platform-settings/service.ts");
+const { fakeMail } = await import("../ports/mail.ts");
 const { lineText } = await import("../api/src/platform/system-identity/guard.ts");
 const { AnySystemStaff, SystemKeys, SystemReason, SYSTEM_ACCESS, SYSTEM_ROLES } = await import("../api/src/platform/system-identity/keys.ts");
 const feature = (await import("../api/src/features/platform-system-identity.ts")).default;
@@ -110,7 +114,8 @@ const issued = (staffId: string, secondStep: boolean) => systemLocal.issue(staff
 
 async function makeApp(o: { systemPort?: unknown; extra?: unknown[]; identity?: unknown } = {}) {
   const providers = [Db, { provide: APP_GUARD, useClass: ConfigReadGuard }, { provide: PlatformClock, useValue: clock }, { provide: IDENTITY_PORT, useValue: firmLocal }, PlatformIdentity, PlatformGuard, { provide: APP_GUARD, useExisting: PlatformGuard },
-    { provide: SYSTEM_IDENTITY_PORT, useValue: o.systemPort ?? systemLocal }, o.identity ? { provide: SystemIdentity, useClass: o.identity } : SystemIdentity, SystemStaffAccess, SystemPlaneWall, SystemGuard, { provide: APP_GUARD, useExisting: SystemGuard }];
+    { provide: SYSTEM_IDENTITY_PORT, useValue: o.systemPort ?? systemLocal }, o.identity ? { provide: SystemIdentity, useClass: o.identity } : SystemIdentity, SystemStaffAccess, SystemPlaneWall,
+    StaffInvites, PlatformSettingService, { provide: STAFF_INVITE_MAIL, useValue: fakeMail() }, { provide: STAFF_INVITE_CONFIG, useValue: { ttlHours: 72, appUrl: "http://studio.example", scrypt: { N: 1024, r: 8, p: 1, keyLen: 64, saltLen: 16 } } }, SystemGuard, { provide: APP_GUARD, useExisting: SystemGuard }];
   @Module({ controllers: [ProbeController, FirmProbeController, PlatformIdentityController, SystemIdentityController, SystemStaffController, TestSystemController, ...(o.extra ?? [])] as never[], providers: providers as never[] }) class TestApp {}
   const app = await NestFactory.create(TestApp, { logger: false });
   app.use(requestMiddleware());   // PF-23's request scope (main.ts observe): the request id an audit line carries
@@ -121,6 +126,8 @@ async function makeApp(o: { systemPort?: unknown; extra?: unknown[]; identity?: 
 const apps: { close(): Promise<void> }[] = [];
 try {
   await seedSampleFirms(db);
+  // PF-117: this check's staff work at expatready.example (Sample), so that domain is approved (a version of PF-115's setting).
+  sql(`insert into plat_setting_version (id, key, version, value, changed_by, changed_by_name, reason) values (gen_random_uuid(), 'staff.approved_email_domains', 2, '["expatready.com", "expatready.example"]', 'seed:pf4s-check', 'pf4s check', 'the check''s Sample domain')`.replace("seed:pf4s-check", "staff:pf4s-check"));
   const firmStaff = (await db.platformStaff.findFirstOrThrow({ where: { actorId: "user-R" } })).id;
   const firmId = (await db.platformFirm.findUniqueOrThrow({ where: { key: "sample-firm" } })).id;
   // Our own staff for this check (Sample names; the first real Platform Owner is part 2's invite).
@@ -310,6 +317,20 @@ ok("PF-4s DW1 pass/fail (mixed-case path, the guard's match of its own): /API/Sy
     // at most view them"): manage for the Platform Owner, view for every staff role (Sample: Appendix A names no key).
     ["system/platform-config:manage", "(Sample, no Appendix A row) Change or revert a platform security setting", [Own]],
     ["system/platform-config:view", "(Sample, no Appendix A row) View the platform security settings", [Own, Adm, Sup, Bil, "platform-content-publisher", Aud]],
+    // PF-119 part 1's migration (20261205115300_shared__pf119_integrations): SA8-D15 "The Integrations status page is read-only
+    // for the Owner, Admin and Support"; SA-07 v2.17 Appendix A "Integrations status page — view, read-only": Own, Adm, Sup.
+    ["system/integration:view", "Integrations status page — view, read-only (SA8-D15)", [Own, Adm, Sup]],
+    // PF-118 part 1's migration (20261205060700_shared__pf118_demo_firm; SA-2-40): the Appendix A row that edits a firm record.
+    ["system/firm:edit", "Create firms · sign-up links · edit contact, address, billing email, web address (marks a firm Demo, SA-2-40)", [Own, Adm]],
+    // PF-120 part 1's migration (20261205213010_shared__pf120_templates): the team's names; holders by the Lead's ruling on
+    // Question 2 (P-628, reversible): the Platform Owner and the Content publisher (an ExpatReady email's publish and rollback
+    // stay the Platform Owner's, checked by the service). Sample: Appendix A names no key.
+    ["system/template:list", "(Sample, no Appendix A row) List ExpatReady's templates", [Own, "platform-content-publisher"]],
+    ["system/template:read", "(Sample, no Appendix A row) Open an ExpatReady template and its versions", [Own, "platform-content-publisher"]],
+    ["system/template:create", "(Sample, no Appendix A row) Add a template to the catalogue", [Own, "platform-content-publisher"]],
+    ["system/template:edit", "(Sample, no Appendix A row) Draft an ExpatReady template", [Own, "platform-content-publisher"]],
+    ["system/template:publish", "(Sample, no Appendix A row) Publish or roll back an ExpatReady template", [Own, "platform-content-publisher"]],
+    ["system/template:test-send", "(Sample, no Appendix A row) Send me a test of an ExpatReady template", [Own, "platform-content-publisher"]],
   ];
   const seeded = new Map(sql(`select permission_key || '=' || string_agg(role_code, ',' order by role_code) from plat_system_role_permission group by permission_key`).split("\n").map((l) => l.split("=") as [string, string]));
   const wrong = APPENDIX_A.filter(([key, , r]) => seeded.get(key) !== [...r].sort().join(","));

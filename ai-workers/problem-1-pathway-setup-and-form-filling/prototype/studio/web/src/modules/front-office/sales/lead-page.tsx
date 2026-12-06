@@ -3,7 +3,10 @@
 // may see (BR-2, worded by FO-2); the right rail holds Take it. The timeline, Log a call, Add a note, Engage, Close and
 // Reopen come with FO-2 part 2. A lead the viewer may not see reads as not found, like another firm's (AG-2-94 rule 16).
 // FO-4 part 2a (BR-7, AG-2-75): Engage (Individual), a right panel saying what it does; every Engage makes a prospect,
-// and a second one says so. Corporate Engage is FO-4c's.
+// and a second one says so.
+// FO-4c (AG-2-75 rules 1, 4, 5; AG-2-79; concept addendum-fo-4c S1): the same panel offers Engage as Individual or
+// Corporate. Corporate needs the company's name; a name on file is answered with the company match (CompanyMatch: use
+// one, or New company), nothing linked until the person chooses. The enquirer becomes the company's contact and stays a Lead.
 // FO-3st1 part 2 (BR-16, AG-4-50): arriving with ?engage=1 (the consult record's "Engage and prepare retainer") opens the
 // Engage panel once, for a person who may engage (else a message says why not); the parameter is then dropped, so a
 // reload does not open it again.
@@ -12,16 +15,20 @@
 import * as React from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, Input, Notice, Panel, Pill } from "@/components/ui/controls";
+import { z } from "zod";
+import { Button, Field, Input, Notice, Panel, Pill } from "@/components/ui/controls";
 import { useToast } from "@/lib/api";
 import { MessagesPanel } from "@/modules/platform/messages/messages-panel";
-import { can, KEY, Lead, Prospect, READ_ONLY_REASON, words } from "./contract";
+import { TasksPanel } from "@/modules/platform/tasks/tasks-panel";
+import { can, CompanyOffers, KEY, Lead, Prospect, READ_ONLY_REASON, words } from "./contract";
+import { CompanyMatch } from "../duplicates/duplicate-hint";
 import { Loading } from "./loading";
 import { AssignPanel, OwnerHistory } from "./lead-owner";
 import { useLock, useOwners, useReturnFocus } from "./prospect-actions";
 import { SalesFrame, useStaff } from "./sales-frame";
 import { staffApi, StaffApiError } from "./session";
 import { useTakeIt } from "./take-it";
+import { ExportLine, ExportMoreMenu, PersonExportScope } from "../person-export/export-menu";
 import { IdentityCheckPanel } from "../compliance/identity/identity-panel";
 import { CustomFieldsSection } from "../../platform/custom-fields/record-panel";
 import { PersonAgreements } from "../booking/calendar/agreement";
@@ -29,6 +36,9 @@ import { arrivedLabel, sinceLabel } from "./time";
 import { useTabDirty } from "@/components/workspace";
 import { ConflictNotice } from "@/lib/sync/conflict";
 import { DraftLine, useSharedDraft } from "@/lib/sync/drafts";
+/** What a Corporate Engage answers (FO-2b's corporate read): enough to say it and open the prospect. */
+const Engaged = z.object({ id: z.string(), number: z.string(), stage: z.object({ label: z.string() }), message: z.string().optional() });
+type EngageAs = { kind: "INDIVIDUAL" } | { kind: "CORPORATE"; companyId?: string; newCompany?: true };
 const ATTRIBUTION: Record<string, string> = { utmSource: "Campaign source", utmMedium: "Medium", utmCampaign: "Campaign", utmTerm: "Term", utmContent: "Content", clickId: "Click id", clickIdKind: "Click id kind", landingPage: "Landing page", referrerUrl: "Referring page" };
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return <div className="grid grid-cols-[8rem_1fr] gap-2 py-1.5 text-sm"><dt className="text-text-muted">{label}</dt><dd className="min-w-0 [overflow-wrap:anywhere]">{children}</dd></div>;
@@ -107,12 +117,26 @@ function LeadBody({ id }: { id: string }) {
   // R1.32 (AG-2-13c, X-4): Assign or Reassign for people who may assign; a one-user firm sees no owner, Take it or Assign.
   const owners = useOwners(), [assigning, setAssigning] = React.useState(false);
   const assignPanel = (o: boolean) => setAssigning(o);   // focus returns to Assign/Reassign as the panel closes (Panel returnFocus)
-  const panel = (o: boolean) => { if (o) { focus.mark(); engage.reset(); } else focus.back(); setEngaging(o); };
+  const [kind, setKind] = React.useState<"INDIVIDUAL" | "CORPORATE">("INDIVIDUAL"), [company, setCompany] = React.useState("");
+  const [offers, setOffers] = React.useState<CompanyOffers | null>(null), [companyError, setCompanyError] = React.useState<string | null>(null);
+  const panel = (o: boolean) => { if (o) { focus.mark(); engage.reset(); setKind("INDIVIDUAL"); setCompany(""); setOffers(null); setCompanyError(null); } else focus.back(); setEngaging(o); };
   const engage = useMutation({
-    mutationFn: async () => Prospect.parse(await staffApi(`/front-office/leads/${id}/engage`, { method: "POST" })),
+    mutationFn: async (as: EngageAs) => as.kind === "INDIVIDUAL" ? Prospect.parse(await staffApi(`/front-office/leads/${id}/engage`, { method: "POST" }))
+      : Engaged.parse(await staffApi(`/front-office/leads/${id}/engage/corporate`, { method: "POST", json: as.companyId ? { companyId: as.companyId, companyName: company.trim() } : { companyName: company.trim(), ...(as.newCompany ? { newCompany: true } : {}) } })),
     onSuccess: (p) => { toast.push({ tone: "ok", text: p.message ?? `Prospect ${p.number} started in ${p.stage.label}.` }); void qc.invalidateQueries({ queryKey: ["fo"] }); go(`/front-office/prospects/${p.id}`); },
+    onError: (e) => {
+      // AG-2-79 rule 7: a name on file is offered, never linked; the person chooses in the panel (one box).
+      if (e instanceof StaffApiError && e.problem.code === "COMPANY_MATCH") { const o = CompanyOffers.safeParse(e.problem.offers); if (o.success) { setOffers(o.data); engage.reset(); return; } }
+      // A refusal on the name in the panel's own words (break m3); a pick that can no longer be used says so and asks again.
+      if (e instanceof StaffApiError && e.field("companyId")) { setCompanyError("That company can no longer be chosen. Engage again to see the companies on file, or choose New company."); setOffers(null); engage.reset(); return; }
+      if (e instanceof StaffApiError && e.field("companyName")) { const m = e.field("companyName")!; setCompanyError(/required/i.test(m) ? "Enter the company's name, with at least one letter or number." : `${m.charAt(0).toUpperCase()}${m.slice(1)}`); setOffers(null); engage.reset(); }
+    },
     onSettled: () => lock.free(),
   });
+  const send = (as: EngageAs) => {
+    if (as.kind === "CORPORATE" && !company.trim()) { setCompanyError("Enter the company's name."); setTimeout(() => document.querySelector<HTMLElement>("[data-engage-company] [aria-invalid=true]")?.focus(), 0); return; }
+    if (lock.take()) engage.mutate(as);
+  };
   const lead = useQuery({ queryKey: ["fo", "leads", "one", id], retry: false, queryFn: async () => Lead.parse(await staffApi(`/front-office/leads/${encodeURIComponent(id)}`)) });
   const [params, setParams] = useSearchParams(), here = useLocation(), askEngage = params.get("engage") === "1";
   React.useEffect(() => {
@@ -143,12 +167,16 @@ function LeadBody({ id }: { id: string }) {
   const attribution = Object.entries(l.attribution ?? {}).filter(([k, v]) => k in ATTRIBUTION && typeof v === "string");
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-4">
-      <header className="flex flex-wrap items-center gap-2">
-        <h1 className="text-2xl font-semibold text-text [overflow-wrap:anywhere]">{name}</h1>
-        <Pill tone="info">{l.label}</Pill>
-        <Pill>{words(l.state)}</Pill>
-        <span className="text-sm text-text-muted">{l.number}</span>
-      </header>
+      <PersonExportScope personId={l.person.id} name={name} number={l.number} possibleMatch={l.possibleMatch?.personId ? l.possibleMatch.line : null}>{/* PF-26s (R1.34) */}
+        <header className="flex flex-wrap items-center gap-2">
+          <h1 className="text-2xl font-semibold text-text [overflow-wrap:anywhere]">{name}</h1>
+          <Pill tone="info">{l.label}</Pill>
+          <Pill>{words(l.state)}</Pill>
+          <span className="text-sm text-text-muted">{l.number}</span>
+          <ExportMoreMenu />
+        </header>
+        <ExportLine />
+      </PersonExportScope>
       {l.possibleMatch ? (
         <Notice tone="info" title={l.possibleMatch.line}>
           Someone with the same email or phone is already on file. Nothing is linked: this enquiry stays its own lead.
@@ -177,6 +205,7 @@ function LeadBody({ id }: { id: string }) {
           </section>
           {owners.oneUser ? null : <OwnerHistory lead={l} />}
           <MessagesPanel subject={{ kind: "LEAD", id: l.id }} />
+          <TasksPanel record={{ type: "fo_person", id: l.person.id, contextType: "LEAD", contextId: l.id }} />{/* PF-29f part p5 (BR-9) */}
         </div>
         <aside aria-label="Owner and actions" className="flex flex-col gap-3 rounded-xl border border-border bg-surface-raised p-4">
           {owners.oneUser ? null : <div>
@@ -192,10 +221,28 @@ function LeadBody({ id }: { id: string }) {
       {/* Kept mounted while open, so a refusal (someone closed the lead meanwhile) is read in the panel (break 6). */}
       {can(me, KEY.assign) && !owners.oneUser ? <AssignPanel lead={l} open={assigning} onOpenChange={assignPanel} /> : null}
       <Panel open={engaging} onOpenChange={panel} title="Engage" description={`${name}, ${l.number}`}
-        footer={<><Button variant="ghost" onClick={() => panel(false)}>Cancel</Button><Button busy={engage.isPending} onClick={() => { if (lock.take()) engage.mutate(); }}>Engage as Individual</Button></>}>
-        {engage.isError ? <Notice tone="danger" className="mb-3" title={engage.error instanceof StaffApiError ? engage.error.message : "Could not engage the lead. Please try again."} /> : null}
-        <p className="text-sm">Starts a prospect on the Individual pipeline in Engaged. {ownerActive ? `${l.owner} stays its owner` : "You become its owner"}. Nothing is sent to {name}.</p>
-        {l.state === "ENGAGED" ? <p className="mt-2 text-sm text-text-muted" data-engaged-already>This lead is already engaged: this starts another prospect for it.</p> : null}
+        footer={<><Button variant="ghost" onClick={() => panel(false)}>Cancel</Button><Button busy={engage.isPending} disabled={!!offers} title={offers ? "Choose above: use the company on file, or New company." : undefined} onClick={() => send({ kind })}>{kind === "CORPORATE" ? "Engage as Corporate" : "Engage as Individual"}</Button></>}>
+        <form noValidate className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (!offers) send({ kind }); }}>
+          {engage.isError ? <Notice tone="danger" title={engage.error instanceof StaffApiError ? engage.error.message : "Could not engage the lead. Please try again."} /> : null}
+          <fieldset data-engage-kind disabled={engage.isPending} className="flex flex-col gap-1.5">
+            <legend className="text-sm font-medium">Engage as</legend>
+            {(["INDIVIDUAL", "CORPORATE"] as const).map((k) => (
+              <label key={k} className="flex items-start gap-2 text-sm">
+                <input type="radio" name="fo-engage-kind" className="mt-1" checked={kind === k} onChange={() => { setKind(k); setOffers(null); setCompanyError(null); engage.reset(); }} />
+                <span><span className="font-medium">{k === "CORPORATE" ? "Corporate" : "Individual"}</span><span className="block text-xs text-text-muted">{k === "CORPORATE" ? `For an employer: the employer is the prospect, ${name} its contact.` : `${name} is the prospect.`}</span></span>
+              </label>
+            ))}
+          </fieldset>
+          {kind === "CORPORATE" ? (
+            <div data-engage-company><Field label="Company name" error={companyError} hint={companyError ? undefined : "The employer's operating name. A company already on file is offered, never linked by itself."}>
+              <Input autoComplete="off" maxLength={200} value={company} disabled={engage.isPending} onChange={(e) => { setCompany(e.target.value); setOffers(null); setCompanyError(null); }} />
+            </Field></div>
+          ) : null}
+          {kind === "CORPORATE" && offers ? <CompanyMatch offers={offers} busy={engage.isPending} onPick={(companyId) => send(companyId ? { kind: "CORPORATE", companyId } : { kind: "CORPORATE", newCompany: true })} /> : null}
+          <p className="text-sm">{kind === "CORPORATE" ? `Starts a prospect on the Corporate pipeline in Engaged, with the company as its subject. ${name} is added as the company's contact (its primary contact when it has none) and stays a Lead.` : "Starts a prospect on the Individual pipeline in Engaged."} {ownerActive ? `${l.owner} stays its owner` : "You become its owner"}. Nothing is sent to {name}.</p>
+          {l.state === "ENGAGED" ? <p className="text-sm text-text-muted" data-engaged-already>This lead is already engaged: this starts another prospect for it.</p> : null}
+          <button type="submit" hidden aria-hidden tabIndex={-1} />
+        </form>
       </Panel>
     </div>
   );

@@ -1,7 +1,7 @@
 // FO-7c part 1 (R1.57; brief briefs/track-b/FO-7c-1.md, FO-7c.md's named cases): the firm's payment account on the fake
 // rail. DW1 (step-up and key), DW2 (the lifecycle on the fixture events), DW3 (the webhook door), the walls (part 1's
 // share of DW4: the firm found under the walls, another firm's account never read), DW10 (no secret in an answer, a log
-// or a column) and the rail's event check on the fake and on the Stripe adapter alike. DW5-DW9, DW11 and DW4's pay link
+// or a column) and the rail's event check; FO-7c part 5's account read on the Owner's return (POST …/check) on the fake and on the Stripe adapter alike. DW5-DW9, DW11 and DW4's pay link
 // are parts 2 and 3. The fixtures under tests/fixtures/fo7c-stripe/ are NOT recorded from Stripe (each file says why).
 // A scratch database (every migration), a Nest app of PF-4's guard, PF-12's walls and this row's classes with the local
 // sign-in stand-in; the API connects as xr_app. Fake rail, fake mail, fake notifications: no network, no key, US$0.
@@ -16,7 +16,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import Stripe from "stripe";
-import { PaymentAccounts, BREAK_WORDS, isBroken, stateFrom } from "../api/src/client-money/card/account.ts";
+import { PaymentAccounts, BREAK_WORDS, CHECK_GONE_WORDS, isBroken, stateFrom } from "../api/src/client-money/card/account.ts";
 import { RailSignatureError, fakeCardRail, type CardRail } from "../api/src/client-money/card/rail.ts";
 import { StripeCardRail } from "../api/src/client-money/card/stripe-rail.ts";
 import { fakeMail } from "../ports/mail.ts";
@@ -204,6 +204,62 @@ try {
   ok("FO-7c walls fail: the door is on no bypass use (it runs as the firm it found); in card/ only the poll's job uses one",
     ![...cardFiles.filter((f) => !/^poll(\.bypass)?\.ts$/.test(f)).map((f) => join(STUDIO, "api/src/client-money/card", f)), join(STUDIO, "api/src/features/client-money-card.ts")].some((f) => /asBypass|BYPASS_ROLE/.test(readFileSync(f, "utf8")))
     && cardFiles.filter(byPass).join(",") === "poll.ts", cardFiles.filter(byPass));
+
+  // --------------------------------------------- FO-7c part 5: the account read on the Owner's return ("Check again")
+  // The rail's read applied by the same rule as an account event (move): firm A's new account acctA2 is PENDING here.
+  {
+    const CHECK = "/front-office/money/payment-account/check", reads = () => rail.calls().filter((c) => c.name === "readAccount").length;
+    const lines = () => Number(sql(`select count(*) from audit_event where firm_id = '${A}' and action like 'payment_account.%' and detail->>'check' = 'owner'`));
+    const r0 = reads(), offi = await call(tOfficer, "POST", CHECK), nobody = await call(undefined, "POST", CHECK), other = await call(tB, "POST", CHECK);
+    ok("FO-7c part 5 fail: a case officer (no agent/payment-rail:connect) → 403, not signed in → 401; another firm's Owner checks only their own firm (NOT_CONNECTED, nothing read); firm A unchanged",
+      offi.status === 403 && nobody.status === 401 && other.status === 200 && other.body.status === "NOT_CONNECTED" && reads() === r0 && row(B) === "none" && row() === `PENDING:false:false:${acctA2}`, [offi.status, nobody.status, other.body]);
+    const body = await call(tOwner, "POST", CHECK, { account: acctA }), form = await read(await fetch(`${base}/api${CHECK}`, { method: "POST", headers: { authorization: `Bearer ${tOwner}`, "content-type": "text/plain" }, body: "x" }));
+    ok("FO-7c part 5 fail: the check takes no body: an account named in it → 422, another type → 415; nothing read", body.status === 422 && form.status === 415 && reads() === r0, [body.status, form.status]);
+    const same = await call(tOwner, "POST", CHECK);
+    ok("FO-7c part 5 fail: Stripe still reports the account Pending → the same state: no change, no audit line, the alert kept (re-onboarding after a break)", same.status === 200 && same.body.status === "PENDING" && same.body.alert?.code === "PAYMENT_ACCOUNT_DISCONNECTED" && reads() === r0 + 1 && lines() === 0 && row() === `PENDING:false:false:${acctA2}`, same.body);
+    rail.set(acctA2, { chargesEnabled: true, payoutsEnabled: true, requirementsDue: false, detailsSubmitted: true });
+    // Breaker Minor 1: five checks at once share one rail read; each answers its result. Fresh review FI1: the rail's read
+    // is held until all five calls have entered the service's check(), so the five overlap for certain (no timing luck).
+    const svc5 = nest.get(PaymentAccounts), check5 = svc5.check.bind(svc5), read5 = rail.readAccount.bind(rail);
+    let entered = 0, release: () => void = () => undefined; const allIn = new Promise<void>((r) => { release = r; });
+    svc5.check = (actor) => { if (++entered === 5) release(); return check5(actor); };
+    rail.readAccount = async (a) => { await allIn; return read5(a); };
+    const m0 = mail.sent.length, rUp = reads(), ups = await Promise.all([1, 2, 3, 4, 5].map(() => call(tOwner, "POST", CHECK))), up = ups[0], readsUp = reads() - rUp;
+    svc5.check = check5; rail.readAccount = read5;
+    const again2 = await call(tOwner, "POST", CHECK);
+    const line = sql(`select actor || '|' || action || '|' || (detail->>'status_before') || '|' || (detail->>'status_after') from audit_event where firm_id = '${A}' and detail->>'check' = 'owner' order by at`);
+    ok("FO-7c part 5 pass: Stripe reports charges enabled → the Owner's check moves PENDING → ACTIVE (five at once: one rail read, each answering GET's shape, alert cleared), one status_changed line by the Owner with before and after, no email",
+      ups.every((u) => u.status === 200 && JSON.stringify(u.body) === JSON.stringify({ status: "ACTIVE", chargesEnabled: true, payoutsEnabled: true, alert: null })) && readsUp === 1 && row() === `ACTIVE:true:true:${acctA2}` && line === `staff:${staff("user-R", A)}|payment_account.status_changed|PENDING|ACTIVE` && mail.sent.length === m0, [ups.map((u) => u.status), readsUp, entered, line]);
+    ok("FO-7c part 5 pass (idempotent): the same check again → the same answer, no second line", again2.status === 200 && again2.body.status === "ACTIVE" && lines() === 1, again2.body);
+    sql(`update money_payment_account set stripe_account_id = 'acct_1GoneFo7c5' where firm_id = '${A}'`);
+    const gone5 = await call(tOwner, "POST", CHECK);
+    ok("FO-7c part 5 fail: an account the rail cannot read (RailAccountGone) → 502 PAYMENT_ACCOUNT_NOT_READABLE in the page's read-failed words, no change, no line, no account id said",
+      gone5.status === 502 && gone5.body?.code === "PAYMENT_ACCOUNT_NOT_READABLE" && gone5.body?.detail === CHECK_GONE_WORDS && row() === "ACTIVE:true:true:acct_1GoneFo7c5" && lines() === 1 && !JSON.stringify(gone5.body).includes("acct_"), gone5.body);
+    sql(`update money_payment_account set stripe_account_id = '${acctA2}' where firm_id = '${A}'`);
+    // Fresh review FN2: any other failure of the read (the processor down) is the same 502, nothing changed, no line.
+    rail.readAccount = async () => { throw new Error("forced: the processor is down"); };
+    const down5 = await call(tOwner, "POST", CHECK); rail.readAccount = read5;
+    ok("FO-7c part 5 fail (fresh review FN2): a read that fails another way (the processor down) → the same 502 PAYMENT_ACCOUNT_NOT_READABLE in the page's words, no change, no line, logged",
+      down5.status === 502 && down5.body?.code === "PAYMENT_ACCOUNT_NOT_READABLE" && down5.body?.detail === CHECK_GONE_WORDS && row() === `ACTIVE:true:true:${acctA2}` && lines() === 1 && said.some((l) => l.includes("payment_account_check_failed")), down5.body);
+    rail.set(acctA2, { chargesEnabled: false, payoutsEnabled: false });
+    const itemsA = () => notes.sent().filter((x) => x.item.id === A && x.kind === NOTIFICATION_KIND.PAYMENT_ACCOUNT_DISCONNECTED);
+    for (const x of itemsA()) notes.markRead(x.staffId, x.item);   // review N2: the break must make each Owner's item unread again
+    const down = await call(tOwner, "POST", CHECK), down2 = await call(tOwner, "POST", CHECK);
+    ok("FO-7c part 5 pass: charges off after ACTIVE, found by the check → the same break as an event: RESTRICTED, one payment_account.broke line, one email to each Owner, their home item, the alert; a second check sends nothing more",
+      down.status === 200 && down.body.alert?.words === BREAK_WORDS && row() === `RESTRICTED:false:false:${acctA2}` && mail.sent.length === m0 + ownersA.length && itemsA().length === ownersA.length && itemsA().every((x) => !x.read)
+      && Number(sql(`select count(*) from audit_event where firm_id = '${A}' and action = 'payment_account.broke' and detail->>'check' = 'owner'`)) === 1 && down2.status === 200 && mail.sent.length === m0 + ownersA.length && lines() === 2, [down.body, mail.sent.length, m0, ownersA.length, itemsA(), lines()]);
+    // Review N3: a second break found by a check (back to Active, then off again) is a new break: one more email to each Owner.
+    rail.set(acctA2, { chargesEnabled: true, payoutsEnabled: true, requirementsDue: false }); const fixed = await call(tOwner, "POST", CHECK);
+    rail.set(acctA2, { chargesEnabled: false, payoutsEnabled: false }); const down3 = await call(tOwner, "POST", CHECK);
+    ok("FO-7c part 5 pass (review N3): Active again, then charges off again, both found by checks → a second break: one more email to each Owner (each check's email has its own key)",
+      fixed.body?.status === "ACTIVE" && fixed.body?.alert === null && down3.body?.alert?.words === BREAK_WORDS && mail.sent.length === m0 + 2 * ownersA.length && lines() === 4, [fixed.body, down3.body, mail.sent.length, lines()]);
+    sql(`update money_payment_account set status = 'DISCONNECTED', charges_enabled = false, payouts_enabled = false where firm_id = '${A}'`);
+    rail.set(acctA2, { chargesEnabled: true, payoutsEnabled: true, requirementsDue: false });
+    const r1 = reads(), dis = await call(tOwner, "POST", CHECK);
+    ok("FO-7c part 5 fail: a disconnected account is not read nor revived by a check (only a new sign-up reconnects it)", dis.status === 200 && dis.body.status === "DISCONNECTED" && reads() === r1 && row() === `DISCONNECTED:false:false:${acctA2}`, dis.body);
+    // Back to where part 1's cases below expect firm A (PENDING on acctA2, charges off at the rail).
+    sql(`update money_payment_account set status = 'PENDING', charges_enabled = false, payouts_enabled = false where firm_id = '${A}'`); rail.set(acctA2, { chargesEnabled: false, payoutsEnabled: false, requirementsDue: true });
+  }
 
   // A break whose email cannot be sent: firm B, on the service with a failing sender (its own account, made here).
   const mute = new PaymentAccounts(nest.get(Db), { rail, audit: auditEvent, clock: { now: () => new Date() }, mail: fakeMail({ failOn: () => true }), notifications: notes, appUrl: "https://app.example.test", firmOfAccount: firmOfAccount(nest.get(Db)) });

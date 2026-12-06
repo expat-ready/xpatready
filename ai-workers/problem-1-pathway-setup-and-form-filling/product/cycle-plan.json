@@ -1,140 +1,157 @@
 {
- "about": "The Lead's plan for the current 07:00 -> 07:00 IST cycle (founder A243/A244). tools/cycle-timeline.py reads it. Rewritten by Lead 9 at 08:3x IST 1 Dec from design/plan-24h-2026-12-01-lead9.md (A528): by 19:00 the items whose last part is open or started; by 07:00 the rest of today's starts.",
- "cycle_start": "2026-12-01",
+ "about": "The Lead's plan for the current 07:00 -> 07:00 IST cycle (founder A243/A244). tools/cycle-timeline.py reads it. Written by Lead 34 at 07:3x IST 6 Dec from the open PRs after main's S4 red (fixed by #5307): by 19:00 rows whose PRs are queued or one merge from qa; by 07:00 rows still building or waiting on an outside step.",
+ "cycle_start": "2026-12-06",
  "proof_minutes": 60,
  "rows": [
   {
-   "r1": "R1.87",
+   "r1": "R1.117",
    "by": "19:00",
    "prs": [
-    4477
+    5260
    ],
-   "wait": "qa j_87 journey, then walk on main"
+   "wait": "#5260 requeued after S4; qa on merge"
   },
   {
-   "r1": "R1.75",
+   "r1": "R1.118",
    "by": "19:00",
    "prs": [
-    4470
+    5279,
+    5289
    ],
-   "wait": "part 2b draft"
-  },
-  {
-   "r1": "R1.60",
-   "by": "19:00",
-   "prs": [
-    3681
-   ],
-   "lane": "session_01MXNda5GX5fo2FKz1bRjPy7",
-   "parts": "a2 started 07:1x"
-  },
-  {
-   "r1": "R1.61",
-   "by": "19:00",
-   "prs": [
-    3633
-   ],
-   "wait": "qa verdict after #3633"
+   "wait": "#5279 and #5289 in the queue; qa on merge"
   },
   {
    "r1": "R1.34",
    "by": "19:00",
    "prs": [
-    3733
+    5215
    ],
-   "wait": "full run, then part 3a"
+   "wait": "#5215 requeued after S4; qa on merge"
   },
   {
-   "r1": "R1.95",
+   "r1": "R1.3",
    "by": "19:00",
    "prs": [
-    3860,
-    3861
-   ]
-  },
-  {
-   "r1": "R1.64",
-   "by": "19:00",
-   "prs": [
-    4455
+    5139,
+    5284,
+    5314
    ],
-   "lane": "session_01MXNda7BABUD5gLqVYt264g",
-   "parts": "CS-D1 part 2, then part 3"
-  },
-  {
-   "r1": "R1.58",
-   "by": "07:00",
-   "prs": [
-    4482
-   ],
-   "lane": "session_01MXNda6tYoC6ephSLeFBxea",
-   "parts": "FO-7s3a p2 (#4482), part 3, FO-7s3b, FO-7m"
-  },
-  {
-   "r1": "R1.22",
-   "by": "07:00",
-   "prs": [
-    3411,
-    3650,
-    3686
-   ]
-  },
-  {
-   "r1": "R1.57",
-   "by": "07:00",
-   "prs": [
-    3808,
-    3692
-   ]
-  },
-  {
-   "r1": "R1.62",
-   "by": "07:00",
-   "prs": [
-    3647,
-    3701,
-    3771
-   ]
-  },
-  {
-   "r1": "R1.106",
-   "by": "07:00",
-   "prs": [
-    3478
-   ]
-  },
-  {
-   "r1": "R1.113",
-   "by": "07:00",
-   "prs": [],
-   "wait": "staff console batch, lanes to start"
-  },
-  {
-   "r1": "R1.114",
-   "by": "07:00",
-   "prs": [],
-   "wait": "staff console batch, lanes to start"
+   "wait": "#5139 requeued; #5284 after it; qa on merge"
   },
   {
    "r1": "R1.116",
+   "by": "19:00",
+   "prs": [
+    5271,
+    5301
+   ],
+   "wait": "#5301 (QA-876) merges, then #5271 merges main; qa re-walk"
+  },
+  {
+   "r1": "R1.106",
+   "by": "19:00",
+   "prs": [
+    5303,
+    5296,
+    5263
+   ],
+   "wait": "#5303 and #5296 merging main; #5263 needs the founder's re-run of run 47584690102"
+  },
+  {
+   "r1": "R1.107",
+   "by": "19:00",
+   "prs": [
+    5263
+   ],
+   "wait": "founder re-run of #5263's run, then qa re-walk"
+  },
+  {
+   "r1": "R1.57",
+   "by": "19:00",
+   "prs": [
+    5299
+   ],
+   "wait": "#5299 merges, then the desk dispatches walks-stripe j_57"
+  },
+  {
+   "r1": "R1.15",
+   "by": "19:00",
+   "prs": [],
+   "wait": "founder's CloudShell R1.15 run, then qa"
+  },
+  {
+   "r1": "R1.5",
+   "by": "19:00",
+   "prs": [],
+   "wait": "qa proof on main"
+  },
+  {
+   "r1": "R1.97",
+   "by": "19:00",
+   "prs": [],
+   "wait": "founder's R1.97 bucket read lines, then qa"
+  },
+  {
+   "r1": "R1.54",
+   "by": "07:00",
+   "prs": [
+    5288
+   ],
+   "wait": "FO-6jb lane B4 workflow (founder merges, adds boldsign-test secret), green GitHub run"
+  },
+  {
+   "r1": "R1.66",
+   "by": "07:00",
+   "prs": [
+    5272
+   ],
+   "wait": "#5272 lane finishing"
+  },
+  {
+   "r1": "R1.105",
+   "by": "07:00",
+   "prs": [
+    5275
+   ],
+   "wait": "#5275 lane finishing; re-walk after PF-11 and QA-877"
+  },
+  {
+   "r1": "R1.43",
+   "by": "07:00",
+   "prs": [
+    4985,
+    5300
+   ],
+   "wait": "#4985 merging main, then #5300 (PF-19mc)"
+  },
+  {
+   "r1": "R1.36",
    "by": "07:00",
    "prs": [],
-   "wait": "staff console batch, lanes to start"
+   "wait": "FO-12s lane: PR with dialog lock only; FO-12s-f1 server row next"
   }
  ],
  "reserve": [
   {
-   "r1": "R1.5",
-   "why": "PF-4s part 2 and the founder's AWS real pool"
+   "r1": "R1.22",
+   "note": "#5275 with R1.105; not built parts"
+  },
+  {
+   "r1": "R1.91",
+   "note": "billing follow-ups"
+  },
+  {
+   "r1": "R1.98",
+   "note": "LMIA case-side gap"
+  },
+  {
+   "r1": "R1.1",
+   "note": "deploy proof"
   }
  ],
  "outside": [
   {
-   "kind": "pipeline",
-   "what": "#4439 lane rights (merged 07:5x)",
-   "prs": [
-    4439
-   ]
+   "what": "Founder: re-run run 47584690102 (#5263), Ready on #5309, CloudShell R1.15 run and R1.97 read, BoldSign workflow merge + boldsign-test secret (R1.54)"
   }
  ]
 }

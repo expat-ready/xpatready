@@ -8,6 +8,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { FoPipeline, FoStageKind, Prisma, PrismaClient } from "@prisma/client";
 import type { AuditValues } from "../../../../ports/audit.ts";
+import { wonAssessmentOf } from "../assessment/service.ts";
 import { EVENT, LeadEventPayload, ProspectEventPayload, ProspectMovePayload, ProspectWonPayload, type EventName } from "../../../../ports/events.ts";
 import { wonDuplicates } from "../duplicates/service.ts";
 import { logPort } from "../../platform/observability/log.ts";
@@ -119,6 +120,12 @@ async function wonPayload(tx: Tx, ctx: StaffContext, p: Locked, via: WonVia, sig
   await tx.$executeRaw`savepoint fo9a_won_duplicates`;
   try { duplicates = await wonDuplicates(tx, ctx.firmId, subject); await tx.$executeRaw`release savepoint fo9a_won_duplicates`; }
   catch (e) { await tx.$executeRaw`rollback to savepoint fo9a_won_duplicates`; logPort.error("fo9a_won_duplicates_failed", e); }
+  // FO-15b (breaker I3): the lead's assessment, under a savepoint as the duplicates above: never a gate, so a failed read
+  // never rolls the win back; the event then carries no `assessment` (absent = not known) and the failure is logged.
+  let assessment: Awaited<ReturnType<typeof wonAssessmentOf>> | undefined;
+  await tx.$executeRaw`savepoint fo15b_won_assessment`;
+  try { assessment = await wonAssessmentOf(tx, ctx.firmId, personId, p.id); await tx.$executeRaw`release savepoint fo15b_won_assessment`; }
+  catch (e) { await tx.$executeRaw`rollback to savepoint fo15b_won_assessment`; logPort.error("fo15b_won_assessment_failed", e); }
   const rep = retainer?.representativeStaffId ? await tx.platformStaff.findFirst({ where: firmScope(ctx.firmId, { id: retainer.representativeStaffId }), select: { id: true, actorId: true } }) : null;
   return ProspectWonPayload.parse({
     firm_id: ctx.firmId, firm_key: ctx.firmKey, prospect_id: p.id, lead_id: p.lead_id, won_via: via,
@@ -127,6 +134,7 @@ async function wonPayload(tx: Tx, ctx: StaffContext, p: Locked, via: WonVia, sig
     answers: { "person.given_names": person.givenNames, "person.family_name": person.familyName, "person.email": person.email, "person.phone_number": person.phoneE164 ?? person.phone, "person.current_residence_country": null },
     consent_ids: consents.map((c) => c.id), sealed_retainer_sha256: null,
     type: p.type, fromStageKey: p.key, retainerSigned: signed, subject, duplicates,
+    assessment,   // FO-15b (contract §2.6): the lead's current result and its rules_version
   });
 }
 
@@ -232,6 +240,8 @@ export class Prospects {
     const [{ version }, signed] = await Promise.all([this.versionOf(this.db, ctx.firmId, p.id), signedRetainer(this.db, ctx.firmId, p.id)]);
     return {
       id: p.id, number: p.number, type: p.type, leadId: p.leadId, leadNumber: p.lead.number, ownerStaffId: p.ownerStaffId, version,
+      // PF-29f part p5 (BR-9): the person its tasks are on (the subject, or a company's primary contact), for the Tasks panel.
+      contactPersonId: p.subjectPersonId ?? p.primaryContactPersonId,
       stage: { id: p.stageId, key: p.stage.key, label: p.stage.label, kind: p.stage.kind },
       // QA-779: the person's email and version (PF-31, sent as If-Match), for the page's Email field (PATCH people/:id).
       person: p.subjectPerson ? { id: p.subjectPerson.id, name: nameOf(p.subjectPerson), email: p.subjectPerson.email, version: p.subjectPerson.updatedAt.toISOString() } : null, company: p.subjectCompany ? { id: p.subjectCompany.id, name: p.subjectCompany.operatingName } : null,
