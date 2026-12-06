@@ -124,7 +124,10 @@ async function payOnStripe(p: Page, card: string) {
   const number = await need(p, "card number", STRIPE.number, 45_000);
   // Adaptive pricing preselects USD beside CA$ (Lead 42's trace): pay in the invoice's own currency, CAD.
   const cadChoice = p.locator('[data-testid="currency-cad"], #currency-cad, [id$="currency-cad"]').first();
+  // The app books the PaymentIntent's own amount and currency (card/stripe-rail.ts), so a USD payment would not match the
+  // CAD invoice: say so in the log when USD shows and the CAD choice is not found (review round 1, currency question).
   if (await cadChoice.isVisible().catch(() => false)) { await cadChoice.click().catch(() => undefined); console.log("NOTE  QA-885: Checkout offered adaptive pricing; the walk chose CAD"); }
+  else if (await p.getByText(/US\$/).first().isVisible().catch(() => false)) console.log("NOTE  QA-885: Checkout shows US$ but no CAD choice was found; the payment may be booked in USD (W5 then fails on the amount)");
   const email = await stripeField(p, STRIPE.email, 3_000);   // shown only when Checkout asks for it
   if (email && (await email.isEditable().catch(() => false))) await email.fill(`j57.${run}@example.org`);
   await number.fill(card);
