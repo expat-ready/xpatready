@@ -207,6 +207,8 @@ function ProspectBody({ id }: { id: string }) {
 }
 export function ProspectPage() {
   const { id = "" } = useParams();
-  const back = { to: "/front-office/pipeline", label: "Pipeline" };   // the Pipeline keeps its own Individual/Corporate switch in its address
+  // FO-4c (review Nit 3): Back and the crumb open the prospect's own pipeline (its type is in the cached read once loaded).
+  const corporate = useQuery({ queryKey: ["fo", "prospects", "one", id], enabled: false, queryFn: (): Promise<Prospect> => Promise.reject(new Error("read by the body")) }).data?.type === "CORPORATE";   // watches the body's read, never fetches
+  const back = { to: corporate ? "/front-office/pipeline?type=CORPORATE" : "/front-office/pipeline", label: "Pipeline" };
   return <SalesFrame crumbs={[{ label: "Pipeline", to: back.to }, { label: "Prospect" }]} back={back}><ProspectBody id={id} /></SalesFrame>;
 }

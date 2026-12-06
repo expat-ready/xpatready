@@ -62,7 +62,7 @@ function BoardView() {
   // PF-22s review r1 (Lead M3, BR-13): a view that shows this person nothing shows nothing on the Board too, never every card.
   const saved = useSavedList(listName(type), "fo_prospect", ["source"], params, "prospects", src.ready ? { source: src.sources } : undefined);
   const board = useBoard(type, src.sources, src.ready && saved.ready && !saved.nothing);   // review r2 R2-1: never before the view is known
-  const filters = <div className="flex flex-wrap items-center gap-3" data-board-filters><ViewsMenu list={listName(type)} kind="fo_prospect" keys={["source"]} noun="prospects" board describe={(_k, v) => words(v)} /><ProspectSources src={src} params={params} setParams={setParams} /></div>;
+  const filters = <div className="flex flex-wrap items-center gap-3" data-board-filters><ViewsMenu list={listName(type)} kind="fo_prospect" keys={["source"]} noun="prospects" base={type === "CORPORATE" ? { type } : undefined} board describe={(_k, v) => words(v)} /><ProspectSources src={src} params={params} setParams={setParams} /></div>;
   // The value on a card comes from the list (the board route carries names and totals only).
   const vq = src.sources.length ? `&${sourceQs(src.sources)}` : "";   // the same sources as the board (never an unfiltered list)
   const rows = useQuery({ enabled: src.ready && saved.ready && !saved.nothing, queryKey: ["fo", "prospects", "list", type, vq], queryFn: async () => ProspectRows.parse(await staffApi(`/front-office/prospects?type=${type}${vq}`)) });

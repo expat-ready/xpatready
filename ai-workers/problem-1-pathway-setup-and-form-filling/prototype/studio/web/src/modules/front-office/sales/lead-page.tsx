@@ -132,7 +132,7 @@ function LeadBody({ id }: { id: string }) {
     onSettled: () => lock.free(),
   });
   const send = (as: EngageAs) => {
-    if (as.kind === "CORPORATE" && !company.trim()) { setCompanyError("Enter the company's name."); setTimeout(() => document.getElementById("fo-engage-company")?.focus(), 0); return; }
+    if (as.kind === "CORPORATE" && !company.trim()) { setCompanyError("Enter the company's name."); setTimeout(() => document.querySelector<HTMLElement>("[data-engage-company] [aria-invalid=true]")?.focus(), 0); return; }
     if (lock.take()) engage.mutate(as);
   };
   const lead = useQuery({ queryKey: ["fo", "leads", "one", id], retry: false, queryFn: async () => Lead.parse(await staffApi(`/front-office/leads/${encodeURIComponent(id)}`)) });
@@ -232,9 +232,9 @@ function LeadBody({ id }: { id: string }) {
             ))}
           </fieldset>
           {kind === "CORPORATE" ? (
-            <Field label="Company name" error={companyError} hint={companyError ? undefined : "The employer's operating name. A company already on file is offered, never linked by itself."}>
-              <Input id="fo-engage-company" autoComplete="off" maxLength={200} value={company} disabled={engage.isPending} onChange={(e) => { setCompany(e.target.value); setOffers(null); setCompanyError(null); }} />
-            </Field>
+            <div data-engage-company><Field label="Company name" error={companyError} hint={companyError ? undefined : "The employer's operating name. A company already on file is offered, never linked by itself."}>
+              <Input autoComplete="off" maxLength={200} value={company} disabled={engage.isPending} onChange={(e) => { setCompany(e.target.value); setOffers(null); setCompanyError(null); }} />
+            </Field></div>
           ) : null}
           {kind === "CORPORATE" && offers ? <CompanyMatch offers={offers} busy={engage.isPending} onPick={(companyId) => send(companyId ? { kind: "CORPORATE", companyId } : { kind: "CORPORATE", newCompany: true })} /> : null}
           <p className="text-sm">{kind === "CORPORATE" ? `Starts a prospect on the Corporate pipeline in Engaged, with the company as its subject. ${name} is added as the company's contact (its primary contact when it has none) and stays a Lead.` : "Starts a prospect on the Individual pipeline in Engaged."} {ownerActive ? `${l.owner} stays its owner` : "You become its owner"}. Nothing is sent to {name}.</p>

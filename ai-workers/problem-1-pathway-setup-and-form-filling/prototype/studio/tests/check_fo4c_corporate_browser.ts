@@ -9,6 +9,8 @@
 //       already on file is offered ("Use this person"), and the pick links that person with the role;
 //   C5  the Pipeline switch: the Corporate board lists the company and the Individual board does not; the address keeps
 //       `type=CORPORATE` across Board and List, and the List reads the Corporate prospects;
+//   C5b a saved view on the Corporate Board stays on the Corporate pipeline when saved and when applied (review r1
+//       Important); the Individual board's Views menu does not list it; Back on a Corporate prospect opens the Corporate board;
 //   C6  axe clean (WCAG 2.2 AA) with the Engage panel and the Add contact panel open; no sideways scroll at 375 px.
 // Sample rows only; US$0, no model call. Usage, from prototype/:
 //   zsh studio/tools/isolated.sh screens_fo4c 4543 start PLATFORM_IDENTITY=local && tsx studio/tests/check_fo4c_corporate_browser.ts 4543 xr_studio_screens_fo4c
@@ -75,8 +77,8 @@ try {
   ok("C6 axe: the Engage panel, Corporate chosen, is clean (WCAG 2.2 AA)", (await axe(p)).length === 0, await axe(p));
   await dialog(p).getByRole("button", { name: "Engage as Corporate" }).click();
   await p.waitForTimeout(600);
-  ok("C1 fail: Engage as Corporate with no company name says so at the field and makes no prospect",
-    (await dialog(p).getByText("Enter the company's name.").count()) === 1 && prospectsOf(l1.id) === "0", prospectsOf(l1.id));
+  ok("C1 fail: Engage as Corporate with no company name says so at the field, focus goes to it, and no prospect is made",
+    (await dialog(p).getByText("Enter the company's name.").count()) === 1 && prospectsOf(l1.id) === "0" && await dialog(p).getByLabel("Company name").evaluate((e) => e === document.activeElement), prospectsOf(l1.id));
   await dialog(p).getByLabel("Company name").fill(CO1);
   await dialog(p).getByRole("button", { name: "Engage as Corporate" }).click();
   await p.waitForURL(/\/front-office\/prospects\//, { timeout: 15_000 });
@@ -149,6 +151,32 @@ try {
   await p.locator("[data-prospect-row]").first().waitFor({ timeout: 10_000 });
   ok("C5 pass: the List keeps the Corporate pipeline and lists the company's prospects",
     p.url().includes("type=CORPORATE") && p.url().includes("view=list") && (await p.locator("[data-prospect-row]").filter({ hasText: CO1 }).count()) === 2);
+  // C5b: a saved view on the Corporate Board (sources only, so it stays on the Board).
+  const views = async () => { await p.locator("[data-views-open]").first().click(); await p.locator("[data-views-pop]").waitFor(); await p.waitForFunction(() => !document.querySelector("[data-views-pop]")?.textContent?.includes("Loading your views")); };
+  const VIEW = `Phone employers ${run}`;
+  await p.goto(`${BASE}/front-office/pipeline?type=CORPORATE&source=Phone+call`);
+  await p.locator("[data-board]").getByText(CO1).first().waitFor({ timeout: 15_000 });
+  await views(); await p.locator("[data-save-view-open]").click();
+  await p.locator("[data-view-name]").fill(VIEW); await p.locator("[data-save-view]").click(); await p.locator("[data-view-said]").waitFor({ timeout: 10_000 });
+  await p.waitForTimeout(800);
+  ok("C5b pass: saving a view on the Corporate Board stays on the Corporate board (type=CORPORATE kept, the company still listed, no \"not available\")",
+    p.url().includes("type=CORPORATE") && p.url().includes("saved=") && (await p.locator("[data-board]").getByText(CO1).count()) >= 1 && !(await p.locator("main").innerText()).includes("not available"), p.url());
+  await p.goto(`${BASE}/front-office/pipeline`);
+  await p.locator("[data-board]").waitFor({ timeout: 15_000 });
+  await views();
+  ok("C5b fail: the Individual board's Views menu does not list the Corporate view", (await p.locator(`[data-view-row="${VIEW}"]`).count()) === 0);
+  await p.keyboard.press("Escape");
+  await p.goto(`${BASE}/front-office/pipeline?type=CORPORATE`);
+  await p.locator("[data-board]").waitFor({ timeout: 15_000 });
+  await views(); await p.locator(`[data-view-row="${VIEW}"] [data-apply-view]`).first().click();
+  await p.locator("[data-views-open]", { hasText: VIEW }).waitFor({ timeout: 10_000 });
+  await p.locator("[data-board]").getByText(CO1).first().waitFor({ timeout: 15_000 });
+  ok("C5b pass: applying the Corporate view keeps the Corporate board", p.url().includes("type=CORPORATE") && p.url().includes("source=Phone") && (await p.locator("[data-board]").getByText(CO1).count()) >= 1, p.url());
+  await p.goto(`${BASE}/front-office/prospects/${P1}`);
+  await p.locator("[data-company-contacts]").waitFor({ timeout: 15_000 });
+  await p.locator("[data-where-back]").click();
+  await p.locator("[data-pipeline-switch]").waitFor({ timeout: 15_000 });
+  ok("C5b pass: Back on a Corporate prospect opens the Corporate board", p.url().includes("type=CORPORATE"), p.url());
   const narrow = await page(375);
   await narrow.goto(`${BASE}/front-office/pipeline?type=CORPORATE`);
   await narrow.locator("[data-pipeline-switch]").waitFor({ timeout: 30_000 });
