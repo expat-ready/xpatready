@@ -10,9 +10,10 @@ import { BUSINESS_ZONE } from "./nightly.ts";
 /** The features whose use is counted: one code each (the Usage tab's rows). */
 export const FEATURE = /^[a-z][a-z0-9_]{1,39}$/;
 
-/** QA-877: the plan-gated features on main, each the entry point that checks the firm's plan through EntitlementPort
- *  (plans gate limits only, no feature flag yet): inviting staff (seats), opening a case (active cases), uploading a new
- *  file (storage). Each entry point calls `featureUsed` once after its work is done. */
+/** QA-877: the plan-gated features on main (plans gate limits only, no feature flag yet), each counted at its new use:
+ *  a new invitation (seats), a new case (active cases), a new file through the upload rail (storage). Resending an
+ *  invitation or reactivating someone also checks seats but is not a new use. Each entry point calls `featureUsed`
+ *  once after its work is committed. */
 export const PLAN_GATED = { staffInvite: "staff_invite", caseOpen: "case_open", documentUpload: "document_upload" } as const;
 export type PlanGatedFeature = typeof PLAN_GATED[keyof typeof PLAN_GATED];
 

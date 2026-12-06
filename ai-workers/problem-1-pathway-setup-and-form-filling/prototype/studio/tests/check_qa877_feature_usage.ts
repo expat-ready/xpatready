@@ -1,5 +1,5 @@
 // QA-877 (R1.118; PF-118 part 2; SA-9-8, SA-9-9a, SA-9-23): each plan-gated feature's entry point records one usage line
-// through FeatureUsage.used, and a demo firm's use records none. Plan-gated on main = the entry points that check the
+// through FeatureUsage.used, and a demo firm's use adds nothing to any Usage number (its events are kept; SA-9-23). Plan-gated on main = the entry points that check the
 // firm's plan through EntitlementPort: inviting staff (seats; the single and the batch invite), opening a case (active
 // cases) and a file stored through the upload rail (storage; the nightly "documents uploaded" count's own rows, plat_file).
 // Everything goes through the isolated copy's own server, so the start-up binding (features/platform-analytics.ts) is
@@ -45,8 +45,13 @@ try {
   // The check's own room: both plans take 100 people while it runs (each invitation takes a seat), put back at the end.
   const SEATS = sql(`select seats_limit from platform_plan where id = '${OLD_PLAN}'`), SEATS_INTERNAL = sql(`select seats_limit from platform_plan where id = '${INTERNAL}'`);
   sql(`update platform_plan set seats_limit = 100 where id in ('${OLD_PLAN}', '${INTERNAL}')`);
+  const DEMO_BEFORE = sql(`select count(*) from platform_firm_demo where firm_id = '${FIRM}'`) !== "0";
+  if (DEMO_BEFORE) { console.error("STOP  sample-firm is already marked Demo on this copy (a fresh copy has no marker)"); process.exit(2); }
+  const LIMIT = sql(`select coalesce(limit_value::text, 'null') from platform_plan_limit where plan_id = '${OLD_PLAN}' and metric = 'ACTIVE_INDIVIDUAL_CASES'`);
+  if (!LIMIT) { console.error("STOP  sample-firm's plan has no active individual cases limit row"); process.exit(2); }
   restore = () => { try {
-    sql(`delete from platform_firm_demo where firm_id = '${FIRM}'`); sql(`update platform_subscription set plan_id = '${OLD_PLAN}' where id = '${SUB}'`);
+    sql(`delete from platform_firm_demo where firm_id = '${FIRM}'`);   // only the check's own marker (none before, checked above)
+    sql(`update platform_plan_limit set limit_value = ${LIMIT} where plan_id = '${OLD_PLAN}' and metric = 'ACTIVE_INDIVIDUAL_CASES'`); sql(`update platform_subscription set plan_id = '${OLD_PLAN}' where id = '${SUB}'`);
     sql(`update platform_plan set seats_limit = ${SEATS} where id = '${OLD_PLAN}'`); sql(`update platform_plan set seats_limit = ${SEATS_INTERNAL} where id = '${INTERNAL}'`);
   } catch { /* the copy is stopped anyway */ } };
   const signIn = async (actor: string) => {
@@ -125,7 +130,6 @@ try {
   ok("QA-877 U1 fail (document_upload): the same finish sent again (empty PATCH at the end, HEAD) adds no line", up.finish === 204 && again.patch < 300 && again.head === 200 && count() === 0, { up: up.finish, again, lines: lines() });
   const refusedUpload = await upload(caseId, true);
   ok("QA-877 U1 fail (document_upload): a finish PF-F4 refuses (no PDF behind the .pdf name) stores nothing and adds no line", refusedUpload.create === 201 && refusedUpload.finish >= 400 && refusedUpload.finish < 500 && count() === 0, { refusedUpload: refusedUpload.finish, lines: lines() });
-  const LIMIT = sql(`select coalesce(limit_value::text, 'null') from platform_plan_limit where plan_id = '${OLD_PLAN}' and metric = 'ACTIVE_INDIVIDUAL_CASES'`);
   sql(`update platform_plan_limit set limit_value = 0 where plan_id = '${OLD_PLAN}' and metric = 'ACTIVE_INDIVIDUAL_CASES'`);
   const overLimit = await openCase();
   sql(`update platform_plan_limit set limit_value = ${LIMIT} where plan_id = '${OLD_PLAN}' and metric = 'ACTIVE_INDIVIDUAL_CASES'`);

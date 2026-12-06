@@ -38,6 +38,14 @@ Card unchanged: api-platform's frozen lines; this row's items are in `api/src/pl
 **Questions**
 1. Question for the tech lead: "plan-gated" read as the three entry points that check the plan's limits (above). The qa report's recommendation was the five SA-9-9 modules; two of them (assessments run, automatic messages sent) are not plan-gated on main, and the requirements mark the plan-gated feature list FOUNDER-CONFIRM (SA-09 open item 5). Recommendation: keep these three now; add a feature's line when PF-17's or SA-12's feature list lands, one line each.
 
+2. Question for the tech lead: resending an invitation and reactivating someone also check seats, but they are not a new use, so they record nothing (the code comment says so). Recommendation: keep that.
+3. Question for the tech lead: Demo › Sample case opens a case through `createCase`, so it records `case_open` for that firm (the demo button is closed in production, QA-621). Recommendation: leave as is and note it.
+
+**Review (REVIEW.md):**
+* Round 1 on 81cb835a57: Changes. I1 (no fail side for case_open and document_upload placement) fixed in 3235872fe7: replay, plan refusal, repeated finish and refused finish lines, after clearing the day's rows; mutation run caught a usage call on the replay path. N2 (hard-coded zone) fixed in 3235872fe7. N3 (run lines) filled.
+* Round 2 on 3235872fe7: Approve, N4 (limit put back outside restore) fixed in the head below.
+* Then `check_pf118_snapshot.ts` failed on SA-9-23 (the write-time demo skip); fixed in e70e6ad560. A fresh reviewer read the whole head (REVIEW.md §6): Changes, I1 (records still said "a demo firm writes none") fixed in the PR body, the bug row, the module row and the check's header; N1 (limit and demo marker put back only in `restore()`, only the check's own marker) fixed; N2 (an unbound port records nothing) noted in the module row.
+
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 https://claude.ai/code/session_01Ln6TiT3F3YjG2jexbeT9XY
