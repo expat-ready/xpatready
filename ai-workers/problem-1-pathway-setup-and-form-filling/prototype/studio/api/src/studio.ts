@@ -43,6 +43,7 @@ import { firmMayRead } from "./case-feed.ts";
 import { placementRefusal } from "../../engine/field-scope.ts"; // C3.16: a field asked once for the household or employer stays single and unconditioned
 import { fillTrialsOf, releaseFillTrials } from "./fill-trials.ts"; // BK-11: each form's fill trial in the release
 import { firmIdByKey } from "./firms.ts"; // CS-W1 part 2b: the activity feed finds a firm's cases by its platform id
+import { withFirm } from "./platform/firm-scope.ts"; // CS-W3 part 4: the activity feed reads the firm's cases in that firm
 /** G2 (C5.5, BR-8; shared with G1 BR-8): a refusal carries every blocking problem in `errors[]`, each in words; `detail`
  *  (and `message`, read by older callers) keeps the sentence the screens and checks already show. */
 /** G2 BR-9: the keys a release rests on, frozen in its summary (only when the gate judged it). */
@@ -1267,7 +1268,10 @@ export class Studio {
     const rows = await this.db.auditEvent.findMany({ where: { workspaceId }, orderBy: { at: "desc" }, take: firmId ? limit * 5 : limit });
     let kept = rows;
     if (firmId) {
-      const own = new Set((await this.db.case.findMany({ where: { workspaceId, firmId }, select: { id: true } })).map((c) => c.id.slice(0, 8)));
+      // CS-W3 part 4: GET /api/activity is not a case route (the case firm door scopes /api/runtime and /api/link only),
+      // so the firm's cases are read in that firm here; with no firm set the case walls would read none, and the firm's
+      // staff would lose every case line.
+      const own = new Set((await withFirm(firmId, () => this.db.case.findMany({ where: { workspaceId, firmId }, select: { id: true } }))).map((c) => c.id.slice(0, 8)));
       kept = rows.filter((e) => firmMayRead(e, own)).slice(0, limit);   // case-feed.ts: any line naming a case is a case line
     }
     // C8.2 (breaker M1 on #553): government identifiers never travel in the feed; the audit row keeps them (AG-7-95).
