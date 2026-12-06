@@ -61,6 +61,13 @@ What changed: staff can preview the client's copy of an assessment, review it, s
 Why: R1.107's client copy was an API only; AG-3-34, AG-3-38 and AG-3-41 ask for a reviewed, audited copy a consultant can share.
 What could break: the Assessment panel does one more read per person (`GET shares`); each preview writes one audit line.
 
+**Size (P-610; Lead 36's ask):** code and tests of AS-2cs are **687 changed lines**, under 800: `share.ts` 140, `share-dialog.tsx` 120, `documents.tsx` 41, `share/contract.ts` 29, `assessment-panel.tsx` 34, `check_as2cs_share_browser.ts` 323 (`git diff --numstat b631c448ca..HEAD`, FO-15s's head to this head); plus 4 lines of module card rows and 618 lines of records (concept, challenge, reviews, break report, this body), outside the count. GitHub shows about 2,830 because #5263 (FO-15s, 1,535 lines against main) is stacked under this PR until it merges; after the merge of main the PR shows only AS-2cs's 1,309. Nothing to split.
+
+**Decisions** (recorded here; builders never edit DECISIONS.md, the tech lead records them):
+* **Client copy words after P-236 (Lead ruling, Lead 35 on #5282, 6 Dec; P-294):** the client copy keeps its plain template words ("Likely eligible", "Possibly eligible", "Not eligible", `client-copy-template.ts`); P-236's case-check words are for staff screens. The dialog names no outcome word itself (round 3's fix), so the client's word is read only in the PDF preview.
+* **Who may see the result:** AG02-D9(3) (Lead 33, above).
+* **The firm setting in the preview's re-check (fresh reviewer's question):** a follow-up in AS-2s-f2 (Lead 35), not this PR.
+
 **Deviations, said plainly:**
 1. Touch list additions, recorded above (Lead 33 (b)).
 2. "Journeys on the fake": the walk runs on the real routes with a cited provincial stream (as FO-15s, the reviewer there agreed).
@@ -76,7 +83,7 @@ What could break: the Assessment panel does one more read per person (`GET share
 6. Test follow-ups (B1's other-firm and hidden-lead checks, round 2's Nit): with the follow-up rows.
 
 **Review rounds** (newest first)
-* Fresh reviewer, whole head b580a3714b (REVIEW.md §6): **Changes**, 2 Important (no loading or error state for the client copies read; a failed fetch on Open was a page error), both fixed in 22436dc85a with fail steps; journey score 8.5/10 (`review-fresh.md`). A diff-only round on the fix waits on the tech lead's round line.
+* Fresh reviewer, whole head b580a3714b (REVIEW.md §6): **Changes**, 2 Important (no loading or error state for the client copies read; a failed fetch on Open was a page error), both fixed in 22436dc85a with fail steps; journey score 8.5/10 (`review-fresh.md`). Round 4 (diff only, b580a3714b..22436dc85a plus records) allowed by Lead 35 on #5282 ("Lead allows round 4", and "Lead allows round 3" recorded for round 3).
 * Round 3, diff only, on a4f900c049 (the merge of #5263's head b631c448ca, and the AG02-D9(3) test): **Changes**, 1 Important (after FO-15s's P-236 words came in, the dialog's line named the staff word, not the client copy's), fixed in b580a3714b: the line names no outcome; a check step fails on the old dialog.
 * #5263's head b631c448ca merged in (a4f900c049, no rebase, no force push): `check_fo15s_assessment_browser` now runs under `run-suites.sh` (56/56), Lead 33's (c).
 * Challenge (concept): Build after these changes. B1 met by design (every route through `Assessments.person`; tested in S7); M1 fixed (preview audited); M2 fixed (the run is read again before Share; S4); M3 fixed (bytes with the token, object URLs); M4 fixed (Word: a link, no frame); m1 (note), m2 (one click), m6 (loading, error, Try again), m8 (button variants) fixed; M5, M6, m3 are Questions 1, 2, 4; m4 answered in the list's wording; m7 met (Mark reviewed is offered whenever the run is unreviewed and the reader may review).
