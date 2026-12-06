@@ -32,7 +32,7 @@ Title: runtime: R1.52 — PF-19mc connect a Gmail mailbox: OAuth with PKCE, Conn
 - twice on fresh copies (each run builds its own scratch database with every migration); pr-suites and ci green on GitHub; gate line staged; pushed.
 
 **Checks and results** (6 Dec, a cloud copy, live AI off, fake providers, US$0):
-- `tsx tests/check_pf19mc_connect.ts` at round 1's head: run 1 exit 0, 56 passed, 0 failed; run 2 on a fresh copy, exit 0, 56 passed, 0 failed. After round 1's fixes (2a1f46557): exit 0, 74 passed, 0 failed.
+- `tsx tests/check_pf19mc_connect.ts` at round 1's head: run 1 exit 0, 56 passed, 0 failed; run 2 on a fresh copy, exit 0, 56 passed, 0 failed. After round 1's fixes (2a1f46557): exit 0, 74 passed, 0 failed. After round 2's (final code): exit 0, 76 passed, 0 failed, twice on fresh copies.
 - `node tools/check-port-contracts.mjs`: exit 0, MailboxPort ×2, 0 problems.
 - `node ../../product/tools/graph.mjs --check`: G1 0 · G2 0 · G4 0 · G5 0 (G3 and G6 at main's counts).
 - `node tools/count-any.mjs --against origin/main`: 413 → 413.
@@ -69,6 +69,16 @@ Stop rule: stop after 3 tries on any one step, then a "Question for the tech lea
 - Breaker m2: fixed. Disconnecting the main firm mailbox moves main to the oldest live firm mailbox (C10). m3: fixed, the granted scopes are an allow-list (Drive is refused and revoked, C10). m4 / reviewer nit 7: fixed, no refresh token or an unreadable answer revokes what was given (C10). Reviewer nit 6: fixed, the callback catches an unexpected error, logs it through `logPort`, revokes and lands on `check-failed`.
 - Breaker m5 (answer size), not changed: the token calls' body reading is #4985's shared helper, so a cap belongs there, for both of its users. Proposed as a follow-up on #4985's helper.
 - Breaker m6 / reviewer nit 7 (no audit line for a cancel, a bad link or a refused code), not changed: before the exchange succeeds, nothing names a firm that can be trusted, so there is no firm's trail to write to. The header and this body now say so.
+
+**Review round 2** (on 2a1f46557: reviewer Approve, 0 Important, 3 Nits; breaker Approve, 5 Minors). Answered after it:
+- Reviewer R2-1, the C7 race on a timer: fixed in b63c623cd. The holder commits once it sees the disconnect waiting on its lock.
+- Reviewer R2-2 / breaker n2, the next-main update: the update skips a mailbox disconnected at the same moment (b63c623cd), so the 500 is gone. The rare race of two firm mailboxes disconnected at once can leave the firm with no main until the next firm connect, which takes main (n2, n3). Not changed: moving the main address by hand is part of the Connections screen's row.
+- Reviewer R2-3, a thin grep: fixed in b63c623cd. It also catches a hand-rolled HMAC or random state, with planted cases.
+- Breaker n1, one account pushing out every pending consent: fixed. At most 20 pending consents per person; their own oldest goes first (C10 pass and fail).
+- Breaker n5, two consents from one browser: fixed. Each consent has its own cookie, named by its state; the callback clears only its own (C10).
+- Breaker n4 (revoked, then timeout, then revoked tells twice), not changed: each move into "revoked" follows a different failure in between, so a second notice is a fair one. One notice per unbroken refusal holds (C6, C10).
+- Breaker m5 and m6: as round 1 (the size cap in #4985's helper; nothing to audit before a firm can be trusted).
+- The reviewer's round-2 note for the screens' row: the future screen calls `POST mailboxes/connect` same-origin, so the browser keeps the cookie.
 
 **Questions for the tech lead** (each with my recommendation):
 1. **Question for the tech lead: merge order.** This PR waits on #4985 (the OAuth helper). Recommendation: merge #4985 first; this branch then merges main, and its diff shrinks to its own 10 files. Amendment A asks the row that lands second to add the grep test "no second PKCE or state implementation". It is in this PR now (C10, round 1's review asked for it).

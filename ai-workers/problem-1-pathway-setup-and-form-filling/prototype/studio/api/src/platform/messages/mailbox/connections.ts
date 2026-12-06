@@ -41,19 +41,25 @@ export const FIRM_MAILBOX_KEY = "agent/integration-mail-receive:manage";
 const PURPOSE = "mailbox";
 /** A firm that is serving: trial or paid (as web-address/service.ts's SERVING_STATUSES; break r1 M2). */
 const SERVING = ["TRIAL", "ACTIVE"] as const;
-/** The cookie that ties a consent to the browser that started it; sent only to the callback (its Path). */
+/** The cookie that ties a consent to the browser that started it; sent only to the callback (its Path). One cookie per
+ *  consent, named by its state (break r2 n5: two consents started in one browser both finish). */
 export const BROWSER_COOKIE = "xr_mailbox_browser";
-const BIND_TTL_MS = 10 * 60_000, BIND_MAX = 10_000;
+export const browserCookieName = (state: string) => `${BROWSER_COOKIE}_${createHash("sha256").update(state, "utf8").digest("base64url").slice(0, 12)}`;
+/** At most this many pending consents per person (break r2 n1: one account cannot push the rest out), and in all. */
+const BIND_TTL_MS = 10 * 60_000, BIND_MAX = 10_000, BIND_PER_PERSON = 20;
 const hashOf = (key: string) => createHash("sha256").update(key, "utf8").digest();
 
 /** The browser key's hash by state, until the state would expire (the helper's 10 minutes). Per process, like the
  *  helper's used nonces (one API process, P-562); each entry is taken once, so a used or unknown state finds none. */
 class BrowserBinds {
-  private readonly m = new Map<string, { h: Buffer; x: number }>();
-  put(state: string, key: string, now: number) {
+  private readonly m = new Map<string, { h: Buffer; x: number; who: string }>();
+  put(state: string, key: string, who: string, now: number) {
     for (const [k, v] of this.m) if (v.x <= now) this.m.delete(k);
+    // A person's own oldest consent goes first; the whole map is full only past BIND_MAX people's worth.
+    const mine = [...this.m].filter(([, v]) => v.who === who).map(([k]) => k);
+    for (const k of mine.slice(0, Math.max(0, mine.length - BIND_PER_PERSON + 1))) this.m.delete(k);
     while (this.m.size >= BIND_MAX) this.m.delete(this.m.keys().next().value!);
-    this.m.set(state, { h: hashOf(key), x: now + BIND_TTL_MS });
+    this.m.set(state, { h: hashOf(key), x: now + BIND_TTL_MS, who });
   }
   /** "missing": no live entry for the state; "other": the browser's key is absent or different; "same". */
   take(state: string, key: string | undefined, now: number): "missing" | "other" | "same" {
@@ -115,7 +121,7 @@ export class MailboxConnections {
     const state = new URL(url).searchParams.get("state");
     if (!state) problem(502, "Not available", "The email provider's page could not be prepared. Try again.", { code: "PROVIDER_ERROR" });
     const browserKey = randomBytes(32).toString("base64url");
-    this.binds.put(state!, browserKey, this.now().getTime());
+    this.binds.put(state!, browserKey, ctx.staffId, this.now().getTime());
     return { url, browserKey };
   }
 

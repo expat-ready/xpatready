@@ -408,7 +408,7 @@ try {
   // for the firm's address in their own browser (which holds no cookie for that state, or one from their own start).
   const sc = lastStart!.setCookie, startText = lastStart!.text;
   ok("PF-19mc C10 pass: the start sets the browser cookie HttpOnly, SameSite=Lax, only for the callback's path, 10 minutes; the answer body holds no key",
-    /^xr_mailbox_browser=[A-Za-z0-9_-]{43};/.test(sc) && /; HttpOnly/.test(sc) && /; SameSite=Lax/.test(sc) && /; Path=\/api\/public\/mailbox\/callback/.test(sc) && /; Max-Age=600/.test(sc) && !startText.includes(sc.split(";")[0]!.split("=")[1]!), sc);
+    /^xr_mailbox_browser_[A-Za-z0-9_-]{12}=[A-Za-z0-9_-]{43};/.test(sc) && /; HttpOnly/.test(sc) && /; SameSite=Lax/.test(sc) && /; Path=\/api\/public\/mailbox\/callback/.test(sc) && /; Max-Age=600/.test(sc) && !startText.includes(sc.split(";")[0]!.split("=")[1]!), sc);
   const csrfUrl = await startUrl(AGENT, "PERSONAL"), csrf = f.consent(csrfUrl, "partners@firm-a.example");
   const ownerOwnUrl = await startUrl(OWNER, "PERSONAL"), ownerCookie = browserOf.get(new URL(ownerOwnUrl).searchParams.get("state") ?? "")!;
   const nCsrf = issued.length, viaOwner = await back(csrf, ownerCookie);
@@ -420,7 +420,18 @@ try {
     outcome(thenAgent.location).reason === "link-not-valid" && stored() === 0
       && outcome((await back(f.consent(await startUrl(AGENT, "PERSONAL"), "partners@firm-a.example"), "")).location).reason === "other-browser", thenAgent.location);
   const sameBrowser = await back(f.consent(await startUrl(AGENT, "PERSONAL"), "agent2@firm-a.example"));
-  ok("PF-19mc C10 pass: the same browser that started it finishes it: connected, and the callback clears the cookie", outcome(sameBrowser.location).mailbox === "connected" && /xr_mailbox_browser=;.*Max-Age=0/.test(sameBrowser.setCookie), sameBrowser);
+  ok("PF-19mc C10 pass: the same browser that started it finishes it: connected, and the callback clears the cookie", outcome(sameBrowser.location).mailbox === "connected" && /xr_mailbox_browser_[A-Za-z0-9_-]{12}=;.*Max-Age=0/.test(sameBrowser.setCookie), sameBrowser);
+  // Two consents started in one browser both finish (break r2 n5): each has its own cookie; the browser sends both.
+  const twoA = await startUrl(AGENT, "PERSONAL"), twoB = await startUrl(AGENT, "PERSONAL");
+  const jar = [browserOf.get(new URL(twoA).searchParams.get("state")!)!, browserOf.get(new URL(twoB).searchParams.get("state")!)!].join("; ");
+  const rB = await back(f.consent(twoB, "two-b@firm-a.example"), jar), rA = await back(f.consent(twoA, "two-a@firm-a.example"), jar);
+  ok("PF-19mc C10 pass: two consents started in one browser, finished in reverse order, both connect", outcome(rA.location).mailbox === "connected" && outcome(rB.location).mailbox === "connected", { rA: rA.location, rB: rB.location });
+  // One person cannot push everyone's pending consents out (break r2 n1): 25 starts by the Agent keep the Owner's.
+  const ownerPending = await startUrl(OWNER, "PERSONAL"), agentFirst = await startUrl(AGENT, "PERSONAL");
+  for (let i = 0; i < 24; i++) await startUrl(AGENT, "PERSONAL");
+  const kept = await back(f.consent(ownerPending, "owner-kept@firm-a.example")), dropped = await back(f.consent(agentFirst, "agent-old@firm-a.example"));
+  ok("PF-19mc C10 fail: 25 starts by one person push out only that person's oldest (link-not-valid), never another person's pending consent (it still connects)",
+    outcome(kept.location).mailbox === "connected" && outcome(dropped.location).reason === "link-not-valid", { kept: kept.location, dropped: dropped.location });
 
   // A trial firm can connect (break M2); a locked one cannot.
   sql(`update platform_firm set status = 'TRIAL' where id = '${B.id}'`);

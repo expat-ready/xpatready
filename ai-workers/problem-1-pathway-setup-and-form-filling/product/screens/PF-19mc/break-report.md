@@ -90,3 +90,61 @@ How I tested: `tests/check_pf19mc_connect.ts` passes as shipped (56 passed, 0 fa
 - **Token leakage:** none in the database dump, responses, logs or audit (suite C8). Probe audit details hold ids and reason words only.
 
 Verdict: Changes f8fd23a617d45907c757eb14cacea51d1e41d537
+
+## Round 2
+
+Commit 2a1f4655764908f672899343ea4a83b75bc8cf27. While I worked, the shared working tree moved on: HEAD 40aeda9d plus an uncommitted change to `connections.ts:263`. So every result below comes from an exact copy of 2a1f465, taken with `git archive` into the scratchpad. The check passes there: 74 passed, 0 failed. I re-ran the round-1 probes. New probes: `p4.ts` (routes with a cookie jar per browser, scratch database `xr_studio_brk19mc_<pid>`, dropped afterwards) and `p5.ts` (adapter against a 127.0.0.1 stand-in). No outside calls, US$0.
+
+### Round-1 findings
+- **M1 (login CSRF): fixed.** The Agent's link finished in a browser with no cookie, or with that browser's own cookie from its own start: `other-browser`, no row, the provider not asked. Firm B's person finishing firm A's link: `other-browser`. (`p4` R1-M1)
+- **M2 (TRIAL firm): fixed.** A TRIAL Owner connects FIRM: connected, main. PAYMENT_HOLD at the callback: `not-allowed`, the same as `SERVING_STATUSES` in web-address. (`p4` R1-M2, N-status)
+- **M3 (Gmail revoke false): fixed.** A working grant: `true`, 2 calls. Refresh revoke hangs: `false` after 1.5 s, and the access token is still sent. Access revoke hangs: `true`. Neither throws. The contract now checks the `true`. (`p1`, `p5` hangRT/hangAT)
+- **M4 (no notification after a timeout): fixed.** TIMEOUT, then refused: `revoked` and 1 notification. (`p4` R1-M4)
+- **m1 (double notification): fixed.** Three checks at once from CONNECTED: 1 notification. Four checks at once on a mailbox already FAILED (revoked): 0 notifications. (`p4` R1-m1, N6b)
+- **m2 (main after disconnect): fixed for the plain case.** The oldest live firm mailbox becomes main, and a personal mailbox never does. Two races remain (n2 and n3 below). (`p4` N7a)
+- **m3 (scope deny-list): fixed.** Now an allow-list. Sign-in scopes (`openid email profile` and the userinfo scopes) are accepted. `gmail.metadata`, `drive`, `labels` and an upper-case `OPENID` are refused and revoked. (`p1`, `p5`)
+- **m4 (tokens left live): fixed.** No refresh token: the access token is revoked. An unreadable grant: revoked. (`p1` nort, longat: stillLive [])
+- **m5 (answer size, long waits): not fixed, still Minor.** A 200 MB token answer is still read whole (process at 918 MB, `oauth.ts:119`). The 15 s per-call limits are unchanged.
+- **m6 (no audit line for cancel or refused code): kept as designed.** Still 0 lines. The file header now says these are not audited, because the firm named in that state cannot be trusted yet (`connections.ts:24-26`). The code and its header now agree. I accept this.
+
+### New findings
+**n1 Minor: anyone with a staff account can push every pending consent out of the browser map.**
+- Did: a victim Owner started FIRM. Then the Owner of a TRIAL firm (any firm's staff will do) sent 10,000 `POST /mailboxes/connect` requests (24.6 s on 127.0.0.1; every one answered 201). Then the victim's own browser finished.
+- Expected: connected. A limit per person or per firm, so one account cannot push out other firms' entries.
+- Actual: `link-not-valid`. The cap evicts the oldest entry first, for the whole platform (`connections.ts:55`), and nothing limits starts per person.
+- Only availability is hurt: nothing is stored or leaked.
+
+**n2 Minor: two disconnects at once, of the main mailbox and the one that would take main, end in a 500. The main mailbox's tokens are revoked, but it stays CONNECTED and main.**
+- Did: held b@'s disconnect transaction open (a slow audit write), then disconnected main m@.
+- Actual: m@ answered 500. Its update set `is_main` on the now-DISCONNECTED b@, and the database refused it with check 23514. This happened after `revoke` at Google had already succeeded. m@ stays `CONNECTED:main` with a dead grant: its next check gives FAILED (revoked) plus a notification. A retry of the disconnect works.
+- Where: `connections.ts:262-263`. `next` is read without a lock, and the update does not re-check `status`.
+- The uncommitted change in the working tree adds that status check. The 500 would then become "no main", which is n3.
+
+**n3 Minor: a connect still in flight while main is disconnected leaves a live firm mailbox and no main.**
+- Did: held the connect transaction of new@ open, then disconnected main m@ (201).
+- Actual: new@ is `CONNECTED:firm:false`, and the firm has no main. The connect counted the old main (`connections.ts:174`). The disconnect could not see new@, which was not yet committed.
+
+**n4 Minor: one break that is never fixed can notify twice.**
+- Did: checks gave revoked, then timeout, then revoked again.
+- Actual: 2 notifications to the one Owner. The conditional update only looks at the row's current error code, so a timeout in between resets it (`connections.ts:230-231`). AG-16-16 says once per break.
+
+**n5 Minor: two consents started from one browser cannot both finish.**
+- One cookie name and path: a second start overwrites the first start's key (`routes.ts:48`), and every callback clears the cookie (`routes.ts:64`).
+- Start FIRM, then PERSONAL, then finish both: both `other-browser`. Finish the second first: it connects, then the first is `other-browser`.
+- The word "another browser" is wrong for the person, who used one browser.
+
+### What held (round 2)
+- **Cookie checks:**
+  - no cookie, a wrong 43-character key, a key from another start, two cookies (even with the same right value), a padded value: all `other-browser`;
+  - the right cookie with other cookies around it and odd spacing: connected;
+  - the start answer body holds no key.
+- **Each entry is used once:** after any `other-browser` or cancel, the state is `link-not-valid`, even from the true browser. So no replay with a code after a cancel. Cancel with the right cookie: `cancelled`.
+- **The cookie itself:** HttpOnly, SameSite=Lax, path set to the callback only, Max-Age=600, Secure when the app URL is https. The comparison is `timingSafeEqual` over SHA-256 values of fixed length, and the map key is the state only.
+- **The callback's catch-all:**
+  - The audit write failed inside the connect transaction: `check-failed`, no row, both tokens revoked.
+  - Nothing runs after the commit that could throw, so a stored row cannot be hidden.
+  - `logPort.error` writes only the error's class, code and frames, never its message. No leak.
+  - When the audit write of an address-in-use refusal fails, the page says `check-failed` instead of `address-in-use`. This is acceptable.
+- **Main and FAILED mailboxes:** a FAILED firm mailbox can become main (`N7a`). The code means "live" as "not DISCONNECTED" everywhere, as in the one-live-address index. I note this and do not count it as a finding.
+
+Verdict: Approve 2a1f4655764908f672899343ea4a83b75bc8cf27
