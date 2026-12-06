@@ -46,6 +46,7 @@ import { openingStages } from "../../engine/runtime/stages.ts";
 import { routeOf, routesOf, writeOpeningStages } from "./routes-data.ts";
 import { groupOfCombination, PgCaseCount } from "./case-count.ts"; // CS-C1b
 import type { EntitlementPort } from "../../ports/entitlement.ts"; // CS-C1b
+import { featureUsed, PLAN_GATED } from "./platform/analytics/usage.ts";   // QA-877
 /** C6.17 (P-78): the channel of an answer written from a stage record (the officer entered it on "Done before we started"). */
 export const STAGE_RECORD = "stage_record";
 import { ASKED_RELATIONS, cellAsked, isListRelation, listWords, relativeKey, relativeOf, SUBJECT_OR_RELATIVE, type Relation } from "../../engine/runtime/relatives.ts";
@@ -411,6 +412,7 @@ export class Runtime {
     // CS-K1 (Lead 61, comment 6900282370 on #1867): a directly opened case's new client writes an audit line, no client.created.
     const mc = madeClient as { id: string; code: string } | null;   // set inside the transaction (TS cannot see it)
     if (mc) await this.audit.log(workspaceId, by, "added", "case client", mc.id, `${actor.name} opened case ${short(id!)} for a new client, ${mc.code}`);
+    await featureUsed(platformFirm, PLAN_GATED.caseOpen);   // QA-877 (SA-9-9a): one usage line, a new case only
     return { ...(await this.get(actor, id!)), created: true };
   }
 

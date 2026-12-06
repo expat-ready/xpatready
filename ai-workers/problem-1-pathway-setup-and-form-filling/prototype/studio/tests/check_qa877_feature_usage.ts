@@ -1,0 +1,123 @@
+// QA-877 (R1.118; PF-118 part 2; SA-9-8, SA-9-9a, SA-9-23): each plan-gated feature's entry point records one usage line
+// through FeatureUsage.used, and a demo firm's use records none. Plan-gated on main = the entry points that check the
+// firm's plan through EntitlementPort: inviting staff (seats; the single and the batch invite), opening a case (active
+// cases) and a file stored through the upload rail (storage; the nightly "documents uploaded" count's own rows, plat_file).
+// Everything goes through the isolated copy's own server, so the start-up binding (features/platform-analytics.ts) is
+// proved with the entry points. A pass and a fail each:
+//   U1 one use of each feature writes its line (firm, feature, today in the business time zone); a second use the same
+//      day writes no second line; a refused use (a refused invitation) writes none.
+//   U2 the same firm marked Demo (Internal (Sample) plan, PF-118 part 1): one use of each feature writes no line; the
+//      marker cleared, the next use writes it again.
+//   U3 the line holds no personal data and no money amount: its columns are firm, feature and day only.
+// Sample firms, a SYNTHETIC PDF; no browser, no model call (US$0). Puts sample-firm's plan back at the end.
+//   zsh studio/tools/isolated.sh qa877 4587 start PLATFORM_IDENTITY=local && tsx studio/tests/check_qa877_feature_usage.ts 4587 xr_studio_qa877
+import "reflect-metadata";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@prisma/client";
+import { textPdf } from "../acceptance/lib/fixtures.ts";
+import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
+import { client, recorder } from "./runtime/api.ts";
+
+const PORT = Number(process.argv[2] ?? 4587), DBNAME = process.argv[3] ?? "xr_studio_qa877";
+if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
+const BASE = `http://127.0.0.1:${PORT}`;
+const { ok, summary } = recorder();
+const { call, sql: rawSql } = client(PORT, DBNAME);
+const sql = (q: string) => rawSql(q).split("\n")[0]?.trim() ?? "";
+const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://xr_studio@127.0.0.1:54329/${DBNAME}`, options: "-c TimeZone=UTC" }) });
+const run = Date.now().toString(36);
+const OFFICER = "user-O", REP = "user-R", CLIENT = "user-P";
+const UPLOADS = "/api/platform/files/uploads";
+const FEATURES = ["case_open", "document_upload", "staff_invite"] as const;
+
+let restore = (): void => undefined;
+try {
+  // -------------------------------------------------------------------------------------------- setup (Sample)
+  await seedSampleFirms(db);
+  const vv = () => sql(`select c.id from combination c where c.combination_key = 'vv.single' and exists (select 1 from config_release r where r.combination_id = c.id and r.status = 'RELEASED')`);
+  if (!vv()) await call("POST", "/demo/load", { sample: "configured" }, "user-A");
+  const VV = vv();
+  const FIRM = sql(`select id from platform_firm where key = 'sample-firm'`).toLowerCase();
+  const SUB = sql(`select id from platform_subscription where firm_id = '${FIRM}' and status <> 'ENDED' order by created_at desc limit 1`);
+  const OLD_PLAN = sql(`select plan_id from platform_subscription where id = '${SUB}'`), INTERNAL = sql(`select id from platform_plan where code = 'internal'`);
+  // The check's own room: both plans take 100 people while it runs (each invitation takes a seat), put back at the end.
+  const SEATS = sql(`select seats_limit from platform_plan where id = '${OLD_PLAN}'`), SEATS_INTERNAL = sql(`select seats_limit from platform_plan where id = '${INTERNAL}'`);
+  sql(`update platform_plan set seats_limit = 100 where id in ('${OLD_PLAN}', '${INTERNAL}')`);
+  restore = () => { try {
+    sql(`delete from platform_firm_demo where firm_id = '${FIRM}'`); sql(`update platform_subscription set plan_id = '${OLD_PLAN}' where id = '${SUB}'`);
+    sql(`update platform_plan set seats_limit = ${SEATS} where id = '${OLD_PLAN}'`); sql(`update platform_plan set seats_limit = ${SEATS_INTERNAL} where id = '${INTERNAL}'`);
+  } catch { /* the copy is stopped anyway */ } };
+  const signIn = async (actor: string) => {
+    const email = sql(`select email from platform_staff where actor_id = '${actor}'`);
+    const r = await fetch(`${BASE}/api/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey: "sample-firm", email, secondStep: true }) });
+    return ((await r.json().catch(() => ({}))) as { token?: string }).token ?? "";
+  };
+  const tOwner = await signIn(REP), tOfficer = await signIn(OFFICER);
+  if (!tOwner || !tOfficer) { console.error("STOP  local sign-in refused (start the copy with PLATFORM_IDENTITY=local)"); process.exit(2); }
+  ok("QA-877 setup: the Visitor visa is released; sample-firm has a live subscription; the Internal (Sample) plan exists", !!VV && !!FIRM && !!SUB && !!INTERNAL, { VV, FIRM, SUB, INTERNAL });
+
+  // ------------------------------------------------------------------------------------------- the three uses
+  let n = 0;
+  const auth = (token: string) => ({ "content-type": "application/json", authorization: `Bearer ${token}` });
+  const post = async (path: string, body: unknown) => { const r = await fetch(`${BASE}/api${path}`, { method: "POST", headers: auth(tOwner), body: JSON.stringify(body) }); return { status: r.status, body: await r.json().catch(() => null) as { invited?: unknown[] } | null }; };
+  const invite = () => post("/platform/staff/invitations", { email: `qa877.person${++n}.${run}@example.com`, roles: ["CASE_OFFICER"] });
+  const batch = () => post("/platform/staff/invitations/batch", { rows: [{ email: `qa877.batch${++n}.${run}@example.com`, roles: ["CASE_OFFICER"] }] });
+  const openCase = () => call("POST", "/runtime/cases", { combinationId: VV, reference: `QA877-${run}-${++n}`, clientActor: CLIENT, principal: { displayName: `Sample Client QA877 ${run}` }, representative: REP, caseOfficers: [OFFICER] }, OFFICER);
+  const upload = async (caseId: string) => {
+    const person = (await call("GET", `/runtime/cases/${caseId}/checklist`, undefined, OFFICER)).body?.people?.[0]?.subject as string;
+    const bytes = new Uint8Array(textPdf(["SYNTHETIC SPECIMEN - MADE-UP TEST DOCUMENT - NOT VALID", "Letter of invitation (Sample)", `QA-877 ${run} ${++n}`]));
+    const b64 = (s: string) => Buffer.from(s).toString("base64");
+    const meta = Object.entries({ door: "STAFF", caseId, subjectId: person, documentType: "letter_of_invitation", filename: "invitation.pdf", filetype: "application/pdf" }).map(([k, v]) => `${k} ${b64(v)}`).join(",");
+    const tusHead = { authorization: `Bearer ${tOfficer}`, "tus-resumable": "1.0.0" };
+    const c = await fetch(`${BASE}${UPLOADS}`, { method: "POST", headers: { ...tusHead, "upload-length": String(bytes.length), "upload-metadata": meta } });
+    const id = (c.headers.get("location") ?? "").split("/").pop() ?? "";
+    const p = c.status === 201 ? await fetch(`${BASE}${UPLOADS}/${id}`, { method: "PATCH", headers: { ...tusHead, "upload-offset": "0", "content-type": "application/offset+octet-stream" }, body: Buffer.from(bytes) }) : null;
+    return { create: c.status, finish: p?.status ?? 0, file: p?.headers.get("upload-file-id") ?? "" };
+  };
+  /** Each use once, through the server: the single invite, a case opening, an upload into that case. */
+  const useEach = async () => {
+    const i = await invite(), c = await openCase(), caseId = c.body?.id as string, u = caseId ? await upload(caseId) : null;
+    return { invite: i.status, open: c.status, upload: u };
+  };
+  const lines = () => sql(`select coalesce(string_agg(feature || '@' || day::text, ',' order by feature), '') from platform_feature_usage where firm_id = '${FIRM}'`);
+  const count = () => Number(sql(`select count(*) from platform_feature_usage where firm_id = '${FIRM}'`));
+  const clear = () => sql(`delete from platform_feature_usage where firm_id = '${FIRM}'`);   // the check's own setup (the owner's connection; the app's role cannot delete)
+  const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+
+  // ------------------------------------------------------------------------- U1: one use of each adds its line
+  clear();
+  const r1 = await useEach();
+  const expected = FEATURES.map((f) => `${f}@${today()}`).join(",");
+  ok("QA-877 U1 pass: one invitation (201), one case opening (201) and one upload through the rail (201, 204) each add their usage line: staff_invite, case_open and document_upload, today (business time zone)",
+    r1.invite === 201 && r1.open === 201 && r1.upload?.create === 201 && r1.upload?.finish === 204 && lines() === expected, { r1, lines: lines(), expected });
+  const r1b = await useEach();
+  ok("QA-877 U1 fail: a second use of each the same day adds no second line (one per firm, feature and day; SA-9-9a)", r1b.invite === 201 && r1b.open === 201 && r1b.upload?.finish === 204 && count() === 3 && lines() === expected, { r1b, lines: lines() });
+  clear();
+  const b1 = await batch();
+  ok("QA-877 U1 pass: the batch invite (PF-4c, the same seat check) adds staff_invite", b1.status === 200 && (b1.body?.invited ?? []).length === 1 && lines() === `staff_invite@${today()}`, { status: b1.status, lines: lines() });
+  clear();
+  const refusedInvite = await post("/platform/staff/invitations", { email: "not-an-email", roles: ["CASE_OFFICER"] });
+  const refusedBatch = await post("/platform/staff/invitations/batch", { rows: [{ email: "not-an-email", roles: ["CASE_OFFICER"] }] });
+  ok("QA-877 U1 fail: a refused invitation (4xx) and a batch whose every row is flagged add no line", refusedInvite.status >= 400 && refusedInvite.status < 500 && refusedBatch.status === 200 && (refusedBatch.body?.invited ?? []).length === 0 && count() === 0,
+    { invite: refusedInvite.status, batch: refusedBatch.status, invited: refusedBatch.body?.invited, lines: lines() });
+
+  // ------------------------------------------------------------------------- U2: a demo firm's use adds none
+  sql(`update platform_subscription set plan_id = '${INTERNAL}' where id = '${SUB}'`);
+  sql(`insert into platform_firm_demo (firm_id, reason, set_by, set_at) values ('${FIRM}', 'QA-877 check (Sample)', 'ourstaff:00000000-0000-4000-8000-000000000877', now())`);
+  clear();
+  const r2 = await useEach(), b2 = await batch();
+  ok("QA-877 U2 pass: sample-firm marked Demo: an invitation, a batch invite, a case opening and an upload all succeed and add no usage line (SA-9-23)",
+    r2.invite === 201 && r2.open === 201 && r2.upload?.finish === 204 && b2.status === 200 && count() === 0, { r2, batch: b2.status, lines: lines() });
+  sql(`delete from platform_firm_demo where firm_id = '${FIRM}'`);
+  const r3 = await useEach();
+  ok("QA-877 U2 fail: the marker cleared, the next use of each adds its line again (the marker is read at each use)", r3.invite === 201 && r3.open === 201 && r3.upload?.finish === 204 && lines() === expected, { r3, lines: lines() });
+
+  // ------------------------------------------------------------------------- U3: counts only
+  const cols = sql(`select string_agg(column_name, ',' order by column_name) from information_schema.columns where table_name = 'platform_feature_usage'`);
+  ok("QA-877 U3 pass: a usage line is firm, feature and day only: no person, email, document, case or money column (SA-9-9a, SA-9-25)", cols === "day,feature,firm_id", cols);
+  ok("QA-877 U3 fail: no feature code outside the three plan-gated features was written by these uses", sql(`select count(*) from platform_feature_usage where feature not in ('case_open', 'document_upload', 'staff_invite')`) === "0");
+} finally {
+  restore();
+  await db.$disconnect();
+}
+process.exit(summary() ? 1 : 0);

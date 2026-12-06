@@ -7,9 +7,24 @@ import { withFirm } from "../firm-scope.ts";
 import { logPort } from "../observability/log.ts";
 import { BUSINESS_ZONE } from "./nightly.ts";
 
-/** The features whose use is counted: one code each (the Usage tab's rows). Which features are plan-gated is not known on
- *  main (no plan gates a feature yet: plans gate limits only); see the PR's question. */
+/** The features whose use is counted: one code each (the Usage tab's rows). */
 export const FEATURE = /^[a-z][a-z0-9_]{1,39}$/;
+
+/** QA-877: the plan-gated features on main, each the entry point that checks the firm's plan through EntitlementPort
+ *  (plans gate limits only, no feature flag yet): inviting staff (seats), opening a case (active cases), uploading a new
+ *  file (storage). Each entry point calls `featureUsed` once after its work is done. */
+export const PLAN_GATED = { staffInvite: "staff_invite", caseOpen: "case_open", documentUpload: "document_upload" } as const;
+export type PlanGatedFeature = typeof PLAN_GATED[keyof typeof PLAN_GATED];
+
+let bound: FeatureUsagePort | null = null;
+/** Binds the port the entry points record through (features/platform-analytics.ts at start-up; a suite binds its own).
+ *  Returns the one before. Unbound, a use records nothing. */
+export function bindFeatureUsage(next: FeatureUsagePort | null): FeatureUsagePort | null { const was = bound; bound = next; return was; }
+/** The one line a plan-gated entry point adds. Never throws: a failure to record never stops the feature. */
+export async function featureUsed(firmId: string | null | undefined, feature: PlanGatedFeature): Promise<void> {
+  if (!bound || !firmId) return;
+  try { await bound.used(firmId, feature); } catch (e) { logPort.error("feature_usage_not_recorded", e, { firmId, feature }); }
+}
 
 export interface FeatureUsagePort { used(firmId: string, feature: string): Promise<void> }
 
@@ -19,8 +34,11 @@ export class FeatureUsage implements FeatureUsagePort {
     if (!FEATURE.test(feature)) throw new Error(`feature usage: "${feature}" is not a feature code`);
     // The business time zone's day (SA-09 BR-15), as the nightly numbers count it.
     const day = new Intl.DateTimeFormat("en-CA", { timeZone: BUSINESS_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(this.d.now());
+    // SA-9-23 (QA-877): a demo firm's use writes nothing (the firm reads its own marker row under PF-12's wall).
     try {
-      await withFirm(firmId, () => this.d.db.$executeRaw`INSERT INTO platform_feature_usage (firm_id, feature, day) VALUES (${firmId}::uuid, ${feature}, ${day}::date) ON CONFLICT DO NOTHING`);
+      await withFirm(firmId, () => this.d.db.$executeRaw`INSERT INTO platform_feature_usage (firm_id, feature, day)
+        SELECT ${firmId}::uuid, ${feature}, ${day}::date WHERE NOT EXISTS (SELECT 1 FROM platform_firm_demo WHERE firm_id = ${firmId}::uuid)
+        ON CONFLICT DO NOTHING`);
     } catch (e) { logPort.error("feature_usage_not_recorded", e, { firmId, feature }); }
   }
 }
