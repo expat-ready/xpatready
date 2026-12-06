@@ -61,9 +61,14 @@ function unbase32(s: string): Buffer {
   return Buffer.from(out);
 }
 const step = () => Math.floor(Date.now() / 30_000);
-let lastStep = 0;
-/** The next code the stand-in has not accepted yet (it refuses a replay of an accepted step). */
-const nextCode = (secret: Buffer) => { lastStep = Math.max(step(), lastStep + 1); return totp(secret, lastStep); };
+const lastStep = new Map<string, number>();
+/** The next code the stand-in has not accepted yet for this person (it refuses a replay of an accepted step and takes one
+ *  step ahead at most): waits for the next 30-second step when the one ahead is used. */
+async function nextCode(secret: Buffer): Promise<string> {
+  const k = secret.toString("hex");
+  while ((lastStep.get(k) ?? 0) >= step() + 1) await new Promise((r) => setTimeout(r, 1_000));
+  const at = Math.max(step(), (lastStep.get(k) ?? 0) + 1); lastStep.set(k, at); return totp(secret, at);
+}
 
 async function apiSignIn(email: string): Promise<string> {
   const r = await fetch(`${BASE}/api/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey: "sample-firm", email, secondStep: true }) });
@@ -112,10 +117,13 @@ async function signInOnCard(p: Page, email: string, secret: Buffer | null): Prom
   await p.getByRole("button", { name: "Next", exact: true }).click();
   await p.locator('[data-step="set-up"], [data-step="code"]').first().waitFor({ timeout: 15_000 });
   const s = secret ?? unbase32((await p.locator("[data-set-up-key] [aria-hidden]").innerText()).replace(/\s/g, ""));
-  const answer = p.waitForResponse((r) => r.url().endsWith("/api/platform/session/sign-in/code") && r.status() === 200, { timeout: 15_000 });
-  await p.locator("[data-code-field]").fill(nextCode(s));
+  const code = await nextCode(s);
+  const answer = p.waitForResponse((r) => r.url().endsWith("/api/platform/session/sign-in/code"), { timeout: 15_000 });
+  await p.locator("[data-code-field]").fill(code);
   await p.locator("[data-password-sign-in] form button[type=submit]").click();
-  const token = ((await (await answer).json()) as { token: string }).token;
+  const got = await answer, body = await got.json() as { token?: string; detail?: string };
+  if (got.status() !== 200 || !body.token) throw new Error(`STOP  the code step answered ${got.status()} for ${email}: ${body.detail}`);
+  const token = body.token;
   return { token, secret: s };
 }
 
@@ -202,7 +210,7 @@ try {
   await t5.getByLabel("Email", { exact: true }).focus();
   await t5.keyboard.type(who); await t5.keyboard.press("Tab"); await t5.keyboard.type(LOCAL_SAMPLE_PASSWORD); await t5.keyboard.press("Enter");
   await t5.locator('[data-step="code"]').waitFor({ timeout: 15_000 });
-  await t5.keyboard.type(nextCode(first.secret)); await t5.keyboard.press("Enter");
+  await t5.keyboard.type(await nextCode(first.secret)); await t5.keyboard.press("Enter");
   ok("PF-4br 2 W4: keyboard only, the person signs in again from \"Please sign in again\", and a new cookie is set",
     (await signedInAs(t5, who)) && (await cookieOf(ctx)) !== null && (await t5.locator("[data-sign-in-again]").count()) === 0, { err: await t5.locator("[data-sign-in-error]").allInnerTexts(), cookie: !!(await cookieOf(ctx)), again: await t5.locator("[data-sign-in-again]").count() });
 
@@ -216,8 +224,75 @@ try {
   const replay = await fetch(`${BASE}/api/platform/session/refresh`, { method: "POST", headers: { cookie: `${COOKIE}=${old5}`, "x-requested-with": "XMLHttpRequest" } });
   ok("PF-4br 2 W5 fail: the old cookie value replayed after Sign out is 401 SIGN_IN_AGAIN, nothing issued",
     replay.status === 401 && ((await replay.json()) as { code?: string; token?: string }).code === "SIGN_IN_AGAIN");
-  ok("PF-4br 2: no page error in any browser", errors.length === 0, errors);
   await ctx.close();
+
+  // ------------------------------------------------------------------- W6 (review r1 I1): two people in one browser
+  // One browser holds one refresh cookie: the last person to sign in on the sign-in page. A tab of the first person must
+  // never turn into the second at its next refresh (their token, their name, their audit lines).
+  const other = `pf4br2-${run}-y@example.com`;
+  await newStaff(await apiSignIn(R), other);
+  const c6 = await newContext(); await c6.clock.install();
+  const a6 = watch(await c6.newPage()); await a6.goto(`${BASE}/account`); await card(a6);
+  await signInOnCard(a6, who, first.secret); await signedInAs(a6, who);
+  const subOf = (t: string) => { try { return (JSON.parse(Buffer.from(t.split(".")[1], "base64url").toString()) as { sub?: string }).sub ?? ""; } catch { return ""; } };
+  const xSub = subOf(bearers(a6).at(-1) ?? "");
+  // Tab B opens without the "signed in here" mark (as a tab opened before the first sign-in would), so it shows the card;
+  // the second person signs in there, and the browser's cookie becomes theirs.
+  const b6 = watch(await c6.newPage()); await b6.addInitScript(() => localStorage.removeItem("xr-staff-signed-in"));
+  await b6.goto(`${BASE}/account`); await card(b6); await signInOnCard(b6, other, null);
+  ok("PF-4br 2 W6 pass: the second person signs in in tab B (the browser's refresh cookie is now theirs)", await signedInAs(b6, other));
+  const n6 = bearers(a6).length;
+  await a6.clock.fastForward(59 * 60_000 + 10_000); await a6.keyboard.press("Shift");
+  await a6.waitForResponse((r) => r.url().endsWith("/api/platform/session/refresh"), { timeout: 10_000 }).catch(() => null);
+  await a6.waitForTimeout(800);
+  await a6.locator("[data-account-section]").nth(1).click().catch(() => {}); await a6.waitForTimeout(800);
+  const later6 = bearers(a6).slice(n6), y6 = (await a6.locator("[data-staff-name]").allInnerTexts()).join(" ");
+  ok("PF-4br 2 W6 fail (review r1 I1): tab A never becomes the second person at its refresh: no call with their token, and it says \"Please sign in again\"",
+    !!xSub && later6.every((t) => subOf(t) === xSub) && (await a6.getByText("Please sign in again").count()) === 1 && !y6.includes(other.split("@")[0]), { calls: later6.map(subOf), y6 });
+  ok("PF-4br 2 W6: tab B (the second person) keeps the browser's mark and stays signed in", (await storage(b6)).includes('"xr-staff-signed-in":"1"') && (await signedInAs(b6, other, 5_000)));
+  await c6.close();
+
+  // ------------------------------------------------------------------- W7 (review r1 I2): a page's own fetch while dormant
+  // The Activity log's Export CSV sends its own fetch (not staffApi). With the token run out unused, the click starts the
+  // refresh but the export goes first, with no token (the refresh is held back here, so the order is certain): its 401 must
+  // not end the session, since the cookie is still good.
+  const c7 = await newContext(); await c7.clock.install();
+  const p7 = watch(await c7.newPage()); await p7.goto(`${BASE}/platform/activity-log`); await card(p7);
+  await signInOnCard(p7, R, null);
+  await p7.locator("[data-audit-export]").waitFor({ timeout: 20_000 });
+  await p7.waitForFunction(() => !document.querySelector("[data-audit-export]")?.hasAttribute("disabled"), undefined, { timeout: 20_000 }).catch(() => {});
+  await p7.clock.fastForward(59 * 60_000 + 10_000); await p7.clock.fastForward(2 * 60_000);   // the token has run out, unused
+  let release!: () => void; const held = new Promise<void>((r) => { release = r; });
+  await p7.route("**/api/platform/session/refresh", async (r) => { await held; await r.continue(); });
+  await p7.locator("[data-audit-export]").click();
+  const ex7 = p7.waitForResponse((r) => r.url().includes("/api/platform/audit/export"), { timeout: 10_000 });
+  await p7.locator("[data-audit-export-confirm]").click();
+  const r7 = await ex7, sent7 = seen.filter((x) => x.page === p7 && x.path === "/api/platform/audit/export").at(-1);
+  release(); await p7.waitForResponse((r) => r.url().endsWith("/api/platform/session/refresh"), { timeout: 10_000 }).catch(() => null);
+  await p7.waitForTimeout(800);
+  ok("PF-4br 2 W7 fail (review r1 I2): the export sent while the token had run out goes with no token and is 401, and that 401 does not sign the person out",
+    r7.status() === 401 && !sent7?.auth && (await p7.locator("[data-sign-in-card]").count()) === 0 && (await p7.locator("[data-staff-name]").count()) === 1 && (await storage(p7)).includes('"xr-staff-signed-in":"1"'), { status: r7.status(), auth: !!sent7?.auth, card: await p7.locator("[data-sign-in-card]").count() });
+  await p7.unroute("**/api/platform/session/refresh");
+  const again7 = p7.waitForResponse((r) => r.url().includes("/api/platform/audit/export"), { timeout: 10_000 });
+  await p7.locator("[data-audit-export]").click(); await p7.locator("[data-audit-export-confirm]").click();
+  ok("PF-4br 2 W7 pass: the next Export CSV goes with the refreshed token and answers 200", (await again7).status() === 200);
+
+  // ------------------------------------------------------------------- W8 (break r1 M2): the refresh cannot be answered
+  // A short outage (the refresh answers 503) while the token runs out: no call goes without a token, the session is not
+  // ended here and the mark stays; once the server answers again, the person's next key brings the session back.
+  await p7.route("**/api/platform/session/refresh", (r) => r.fulfill({ status: 503, contentType: "application/problem+json", body: JSON.stringify({ status: 503, title: "Try again", code: "SIGN_IN_PROVIDER_BUSY" }) }));
+  await p7.clock.fastForward(61 * 60_000);
+  const n8 = seen.length;
+  await p7.locator("[data-account-section]").nth(1).click(); await p7.waitForTimeout(1_200);
+  const bare8 = seen.slice(n8).filter((x) => x.page === p7 && !x.auth && !x.path.startsWith("/api/platform/session/"));
+  ok("PF-4br 2 W8 fail (break r1 M2): with the refresh answering 503, no staff call is sent without a token and the session is not ended here (no sign-in card, the mark kept)",
+    bare8.length === 0 && (await p7.locator("[data-sign-in-card]").count()) === 0 && (await storage(p7)).includes('"xr-staff-signed-in":"1"'), { bare: bare8.map((x) => x.path), card: await p7.locator("[data-sign-in-card]").count() });
+  await p7.unroute("**/api/platform/session/refresh");
+  const back8 = p7.waitForResponse((r) => r.url().endsWith("/api/platform/session/refresh"), { timeout: 10_000 }).then((r) => r.status(), () => 0);
+  await p7.keyboard.press("Shift");
+  ok("PF-4br 2 W8 pass: once the server answers again, the next key refreshes (200) and the person is still signed in", (await back8) === 200 && (await p7.locator("[data-staff-name]").count()) === 1);
+  await c7.close();
+  ok("PF-4br 2: no page error in any browser", errors.length === 0, errors);
 } finally {
   sql(`update platform_plan set seats_limit = ${plan[1]} where id = '${plan[0]}'`);
   await browser.close(); await db.$disconnect();

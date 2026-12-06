@@ -70,11 +70,20 @@ function schedule() {
   timer = setTimeout(() => { if (memory === s && usedAt > s.issuedAt) void refreshStaffToken(); }, Math.min(Math.max(s.expiresAt - REFRESH_LEAD_MS - Date.now(), 0), 2_147_000_000));
 }
 /** A new session (or none). `remembered`: it came from the sign-in page's code step, which set the refresh cookie. */
+/** A remembered session whose access token has run out with no use since: nothing a page sends now carries a token. */
+const dormant = () => !!memory?.remembered && !live(memory);
+/** A new session (or none). `remembered`: it came from the sign-in page's code step, which set the refresh cookie.
+ *  Review r1 I2: "none" for a dormant session refreshes it instead (a page's own fetch sent while it was dormant went with
+ *  no token, so its 401 says nothing about the session; the refresh ends it if the cookie is refused). */
 export function setStaffToken(token: string | null, expiresInSeconds = 3600, opts: { remembered?: boolean } = {}) {
+  if (!token && dormant()) { void refreshStaffToken(); return; }
+  put(token, expiresInSeconds, opts);
+}
+function put(token: string | null, expiresInSeconds = 3600, opts: { remembered?: boolean; keepMark?: boolean } = {}) {
   const now = Date.now();
   memory = token ? { token, expiresAt: now + expiresInSeconds * 1000, issuedAt: now, handle: token, remembered: !!opts.remembered } : null;
   if (token) ended = null;   // a new sign-in clears the last end reason
-  mark(!!memory?.remembered);
+  if (!opts.keepMark) mark(!!memory?.remembered);
   try {   // only a stand-in session is kept for the tab; a remembered one lives in memory alone (AG1-D20 (6))
     if (memory && !memory.remembered) sessionStorage.setItem(KEY, JSON.stringify({ token: memory.token, expiresAt: memory.expiresAt }));
     else sessionStorage.removeItem(KEY);
@@ -85,7 +94,17 @@ export function setStaffToken(token: string | null, expiresInSeconds = 3600, opt
   changed();
 }
 /** Ends the session here and says why (null: no reason to show, e.g. the person signed out or chose to sign in again). */
-export function endSession(because: string | null) { ended = because; setStaffToken(null); }
+export function endSession(because: string | null) {
+  // Review r1 I2: a reason (a refused call) while dormant refreshes instead, as setStaffToken(null); a sign-out (null) ends it.
+  if (because !== null && dormant()) { void refreshStaffToken(); return; }
+  drop(because);
+}
+function drop(because: string | null, keepMark = false) { ended = because; put(null, 3600, { keepMark }); }
+/** The person a token names (issuer and subject), or the token itself when it is not a JWT. */
+function personOf(t: string): string {
+  try { const p = JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))) as { iss?: unknown; sub?: unknown }; if (typeof p.sub === "string" && p.sub) return `${String(p.iss ?? "")}|${p.sub}`; } catch { /* not a JWT */ }
+  return t;
+}
 /** Forgets the end reason (the "Sign in again here" button opens the sign-in card). */
 export function clearSessionEnd() { if (ended !== null) { ended = null; changed(); } }
 /** Asks for a fresh access token with the refresh cookie (one at a time). True: a token is in memory now. A refusal (401)
@@ -100,6 +119,9 @@ export function refreshStaffToken(): Promise<boolean> {
       if (memory !== before) return !!memory;   // signed out or in again meanwhile: that wins
       const body = data as { token?: unknown; expiresIn?: unknown } | null;
       if (res.ok && typeof body?.token === "string") {
+        // Review r1 I1: the browser holds one refresh cookie, the last person to sign in on the sign-in page. A tab of
+        // someone else never turns into them: its session ends here ("Please sign in again"), the other person's mark kept.
+        if (before && personOf(body.token) !== personOf(before.token)) { drop("SIGN_IN_AGAIN", true); return false; }
         const now = Date.now(), expiresIn = typeof body.expiresIn === "number" ? body.expiresIn : 3600;
         // The same session: its handle, and every page's answers, stay (a new person always comes through setStaffToken).
         memory = { token: body.token, expiresAt: now + expiresIn * 1000, issuedAt: now, handle: before?.handle ?? body.token, remembered: true };
@@ -107,9 +129,9 @@ export function refreshStaffToken(): Promise<boolean> {
         mark(true); schedule(); changed();
         return true;
       }
-      if (res.status === 401) { const code = problemOf(data, 401).code; endSession(before || code === "SIGN_IN_AGAIN" ? "SIGN_IN_AGAIN" : null); return false; }
-      return !!read();
-    } catch { return !!read(); }
+      if (res.status === 401) { const code = problemOf(data, 401).code; drop(before || code === "SIGN_IN_AGAIN" ? "SIGN_IN_AGAIN" : null); return false; }
+      return live(memory);   // break M2: a server that cannot answer leaves a run-out session dormant, not usable
+    } catch { return live(memory); }
     finally { inflight = null; }
   })();
   return inflight;
@@ -134,8 +156,7 @@ export const staffToken = () => { const s = read(); return s && live(s) ? s.toke
 export function staffScope(): string | null {
   const t = read()?.token;
   if (!t) return null;
-  let who = t;   // not a JWT: the token itself (a new session is then a new owner)
-  try { const p = JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))) as { iss?: unknown; sub?: unknown }; if (typeof p.sub === "string" && p.sub) who = `${String(p.iss ?? "")}|${p.sub}`; } catch { /* not a JWT */ }
+  const who = personOf(t);   // not a JWT: the token itself (a new session is then a new owner)
   let a = 0x811c9dc5, b = 0x01000193;
   for (let i = 0; i < who.length; i++) { const c = who.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193); b = Math.imul(b ^ c, 0x5bd1e995) ^ (b >>> 15); }
   return (a >>> 0).toString(36) + (b >>> 0).toString(36);
@@ -195,7 +216,9 @@ export async function staffApi<T>(path: string, init: { method?: string; json?: 
   const s = memory;
   if (s?.remembered && !live(s)) {
     if (usedAt <= s.issuedAt) throw new StaffApiError(401, { title: "Not sent", detail: "Waiting for you to come back to this page.", code: "SESSION_DORMANT" });
-    await refreshStaffToken();
+    // Break M2: a refresh the server could not answer (503, no network) leaves the token run out: nothing is sent without
+    // it (a call with no token would only be refused); the page says to try again.
+    if (!await refreshStaffToken() && dormant()) throw new StaffApiError(503, { title: "Try again", detail: "Signing in could not be checked just now. Try again in a minute.", code: "SIGN_IN_PROVIDER_BUSY" });
   }
   return send<T>(path, init, true);
 }
