@@ -19,7 +19,12 @@ Approve, 0 Important, 2 comment-only Nits carried; the builder's two fresh copie
 
     Fresh reviewer: Approve 24ce35c738a0c752589a5e761c2fb59e7b6a8665
 
-The commits after 24ce35c738 hold records only. Before the merge, the commits after 0919faeaf0 held records only (the PR body, this file, the round 2 review section). If the label guard needs the line on
+The merge queue's batch failed shard 6 on PF-117's suite (red on plain main too: its fake clock was fixed at 6 Dec 06:00 UTC). Test-only fix
+(07430ffdb4, be33d5e5f2), a fifth round: an independent reviewer approved both; 33/33 four times:
+
+    Reviewer: Approve be33d5e5f20dbf1df141c461e6faefc269d7e26d
+
+The commits after be33d5e5f2 hold records only. Before the merge, the commits after 0919faeaf0 held records only (the PR body, this file, the round 2 review section). If the label guard needs the line on
 the final head: "Reviewer: Approve <final head>".
 
 Questions for the tech lead (one PR comment, after the gate lines):
