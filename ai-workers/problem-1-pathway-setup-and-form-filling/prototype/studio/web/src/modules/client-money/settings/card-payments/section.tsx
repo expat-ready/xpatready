@@ -19,6 +19,8 @@ const WAIT_ID = "card-payments";   // the change kept across "Confirm it's you" 
 let cancelled = false;
 /** Break round 2 m8: after a Cancel while a slow sign-in still runs, the remount puts focus back on the button. */
 let refocusAt = 0;
+/** A refused check in words: a server with no Stripe settings says so (breaker Nit 2); anything else the read-failed words. */
+const checkWords = (e: unknown) => e instanceof StaffApiError && e.problem.code === "PAYMENT_ACCOUNT_NOT_SET_UP" ? refusalWords(e.status, e.problem.code) : READ_FAILED;
 
 export function CardPaymentsSection({ go = (u: string) => window.location.assign(u) }: { /** test seam: where the browser goes */ go?: (url: string) => void }) {
   const me = usePlatformStaff(), token = useStaffToken(), owner = me.keys.includes(CONNECT_KEY);
@@ -35,15 +37,19 @@ export function CardPaymentsSection({ go = (u: string) => window.location.assign
   const q = useQuery({ queryKey: key, enabled: !!token && owner, retry: false, queryFn: async () => {
     if (checkFirst.current) {
       checkFirst.current = false;
-      try { return Account.parse(await staffApi(CHECK_PATH, { method: "POST", json: {} })); } catch { setCheckError(READ_FAILED); }
+      try { return Account.parse(await staffApi(CHECK_PATH, { method: "POST", json: {} })); } catch (e) { setCheckError(checkWords(e)); }
     }
     return Account.parse(await staffApi(ACCOUNT_PATH));
   } });
-  /** "Check again": one read from Stripe at a time; its answer replaces the shown status. */
+  /** "Check again": one read from Stripe at a time; its answer replaces the shown status, a line says it was checked (the
+   *  same state changes nothing else: breaker Minor 2), and focus goes to the status words, which the button may have left
+   *  (review N1, breaker Minor 3). */
+  const [checked, setChecked] = React.useState(false), statusWords = React.useRef<HTMLParagraphElement>(null);
   const checkAgain = async () => {
     if (checking) return;
-    setChecking(true); setCheckError(null);
-    try { qc.setQueryData(key, Account.parse(await staffApi(CHECK_PATH, { method: "POST", json: {} }))); } catch { setCheckError(READ_FAILED); } finally { setChecking(false); }
+    setChecking(true); setCheckError(null); setChecked(false);
+    try { qc.setQueryData(key, Account.parse(await staffApi(CHECK_PATH, { method: "POST", json: {} }))); setChecked(true); } catch (e) { setCheckError(checkWords(e)); }
+    finally { setChecking(false); requestAnimationFrame(() => statusWords.current?.focus()); }
   };
 
   const connect = async () => {
@@ -80,7 +86,8 @@ export function CardPaymentsSection({ go = (u: string) => window.location.assign
       {head}<p className="text-sm text-text-muted" data-card-words>Only the Owner manages card payments.</p>
     </section>
   );
-  const a = q.data, s = a ? said(a) : null, back = a && s ? backWords(backParam, { step: s.step, status: a.status }) : null;
+  // Breaker Nit 1: a failed check on the return shows its words alone, never with "Stripe now checks your details".
+  const a = q.data, s = a ? said(a) : null, back = a && s && !checkError ? backWords(backParam, { step: s.step, status: a.status }) : null;
   return (
     <section aria-labelledby="card-payments" className="flex flex-col gap-3 rounded-xl border border-border p-4" data-card-payments={a?.status ?? (q.isError ? "error" : "loading")}>
       {head}
@@ -89,13 +96,14 @@ export function CardPaymentsSection({ go = (u: string) => window.location.assign
         : !a || !s ? <p role="status" className="text-sm text-text-muted">Loading card payments…</p>
           : (
             <>
-              <p className={s.tone === "danger" ? "text-sm font-medium text-danger" : "text-sm"} role={s.broken ? "alert" : undefined} data-card-words>{s.words}</p>
+              <p ref={statusWords} tabIndex={-1} className={`outline-none ${s.tone === "danger" ? "text-sm font-medium text-danger" : "text-sm"}`} role={s.broken ? "alert" : undefined} data-card-words>{s.words}</p>
               {s.broken && a.status !== "PENDING" ? <p className="text-sm text-text-muted">Until you reconnect, clients see your payment details instead of a card button.</p> : null}
               {s.step || checkable(a.status) ? <div className="flex flex-wrap gap-2">
                 {s.step ? <Button ref={button} busy={busy} onClick={() => void connect()} data-card-step>{s.step}</Button> : null}
                 {checkable(a.status) ? <Button variant="outline" busy={checking} onClick={() => void checkAgain()} data-card-check>Check again</Button> : null}
               </div> : null}
               {checkError ? <p role="alert" className="text-sm text-danger" data-card-check-error>{checkError}</p> : null}
+              <p role="status" className="text-sm text-text-muted" data-card-checked>{checked && !checkError ? `Checked with Stripe just now. ${s.words}` : ""}</p>
             </>
           )}
       {error ? <div ref={refused} tabIndex={-1} className="outline-none"><Notice tone="danger" title="Not connected"><span data-card-refused>{error}</span></Notice></div> : null}

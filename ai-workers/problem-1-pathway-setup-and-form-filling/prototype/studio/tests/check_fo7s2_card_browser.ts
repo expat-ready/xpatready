@@ -207,13 +207,28 @@ try {
   await pc.getByText("Clients can pay invoices by card. Money goes to your own Stripe account.").waitFor({ timeout: 20_000 }).catch(() => undefined);
   ok("FO-7c part 5 pass: Pending offers Check again (opening the page alone reads nothing from Stripe); pressing it reads the account and shows Active",
     offered === 1 && noReturnCheck === "PENDING" && (await pc.locator("[data-card-words]").innerText()) === "Clients can pay invoices by card. Money goes to your own Stripe account." && sql(`select status::text from money_payment_account where firm_id = '${A}'`) === "ACTIVE", { offered, noReturnCheck });
+  const focused = await pc.evaluate(() => document.activeElement?.hasAttribute("data-card-words") ?? false), announced = await pc.locator("[data-card-checked]").innerText();
+  ok("FO-7c part 5 pass (review N1, breaker Minor 3): after Check again, focus is on the status words (the button left with Pending) and a status line says it was checked",
+    focused && announced === "Checked with Stripe just now. Clients can pay invoices by card. Money goes to your own Stripe account.", { focused, announced });
+  setState("PENDING", false); await open(pc);
+  await pc.route("**/api/front-office/money/payment-account/check", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "PENDING", chargesEnabled: false, payoutsEnabled: false, alert: null }) }));
+  await pc.locator("[data-card-check]").click(); await pc.locator("[data-card-checked]", { hasText: "Checked" }).waitFor({ timeout: 10_000 }).catch(() => undefined);
+  ok("FO-7c part 5 pass (breaker Minor 2): Stripe still Pending → Check again still says it checked (\"Checked with Stripe just now. Stripe is checking your details.\") and stays offered",
+    (await pc.locator("[data-card-checked]").innerText()) === "Checked with Stripe just now. Stripe is checking your details." && (await pc.locator("[data-card-check]").count()) === 1);
+  await pc.unroute("**/api/front-office/money/payment-account/check");
   setState("PENDING", false);
   await pc.route("**/api/front-office/money/payment-account/check", (r) => r.fulfill({ status: 502, contentType: "application/problem+json", body: JSON.stringify({ status: 502, code: "PAYMENT_ACCOUNT_NOT_READABLE", title: "Not read", detail: "upstream acct_x" }) }));
   await open(pc, "?account=return");
   await pc.locator("[data-card-check-error]").waitFor({ timeout: 10_000 }).catch(() => undefined);
   const failText = await pc.locator("[data-card-payments]").innerText();
   ok("FO-7c part 5 fail: a check Stripe cannot answer (the account cannot be read) shows the page's read-failed words, keeps the stored status (Pending) and Check again, never the server's text",
-    (await pc.locator("[data-card-check-error]").innerText()) === READ_FAILED && (await pc.locator("[data-card-words]").innerText()) === "Stripe is checking your details." && (await pc.locator("[data-card-check]").count()) === 1 && !/acct_|Not read/.test(failText), failText);
+    (await pc.locator("[data-card-check-error]").innerText()) === READ_FAILED && (await pc.locator("[data-card-words]").innerText()) === "Stripe is checking your details." && (await pc.locator("[data-card-check]").count()) === 1 && !/acct_|Not read/.test(failText)
+    && (await pc.locator("[data-card-back]").count()) === 0 && (await pc.locator("[data-card-checked]").innerText()) === "", failText);   // breaker Nit 1: no "Stripe now checks" beside it
+  await pc.unroute("**/api/front-office/money/payment-account/check");
+  setState("PENDING", false);
+  await pc.route("**/api/front-office/money/payment-account/check", (r) => r.fulfill({ status: 503, contentType: "application/problem+json", body: JSON.stringify({ status: 503, code: "PAYMENT_ACCOUNT_NOT_SET_UP", title: "Card payments are not set up here", detail: "x" }) }));
+  await open(pc); await pc.locator("[data-card-check]").click(); await pc.locator("[data-card-check-error]").waitFor({ timeout: 10_000 }).catch(() => undefined);
+  ok("FO-7c part 5 fail (breaker Nit 2): a server with no Stripe settings says so on Check again, not \"try again in a minute\"", (await pc.locator("[data-card-check-error]").innerText()) === "Card payments are not set up on this server yet. Nothing was changed.");
   await pc.unroute("**/api/front-office/money/payment-account/check");
   setState("NOT_CONNECTED", false); await open(pc);
   ok("FO-7c part 5 fail: with no account, no Check again (Connect with Stripe only)", (await pc.locator("[data-card-check]").count()) === 0 && (await pc.locator("[data-card-step]").innerText()) === "Connect with Stripe");

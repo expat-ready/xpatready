@@ -194,24 +194,46 @@ export class PaymentAccounts {
    *  the rail's read applied by `move`, the same rule, audit line and break mail as an account event (the line's actor is
    *  the Owner, its detail `{ check: "owner" }`). The same state again changes nothing (no line). No account, or one
    *  removed (DISCONNECTED: only a new sign-up reconnects it), is not read. A gone account (RailAccountGone) changes
-   *  nothing and answers 502 with the page's read-failed words. Answers what GET answers. */
+   *  nothing and answers 502 with the page's read-failed words (any other failure of the read too). Answers what GET
+ *  answers. Checks of one firm arriving together share one read (in this process). */
   async check(actor: StaffContext) {
     this.ready();
     const firmId = actor.firmId.toLowerCase();
+    // Breaker round 1 Minor 1: checks of one firm that arrive together share one rail read (and one database connection
+    // waiting on the firm's lock); each answers what that read gave, or its refusal.
+    let run = this.checking.get(firmId);
+    if (!run) {
+      run = this.checkOnce(actor, firmId).finally(() => this.checking.delete(firmId));
+      this.checking.set(firmId, run);
+    }
+    await run;
+    return this.view(actor);
+  }
+  private readonly checking = new Map<string, Promise<void>>();
+
+  private async checkOnce(actor: StaffContext, firmId: string): Promise<void> {
     if (this.ports.mail) await mailReady(this.ports.mail, firmId);   // before the firm's lock (PF-19r), as handle()
     const after: (() => Promise<void>)[] = [];
-    const outcome = await this.db.$transaction(async (tx) => {
-      await this.lock(tx, firmId);
-      const row = await tx.moneyPaymentAccount.findFirst({ where: firmScope(firmId) });
-      if (!row?.stripeAccountId || row.status === "NOT_CONNECTED" || row.status === "DISCONNECTED") return "nothing to read";
-      return this.move(tx, firmId, row, "read", { actor: staffActor(actor), detail: { check: "owner" }, mailKey: `check:${firmId}:${this.ports.clock.now().getTime()}` }, after);
-    }, { timeout: 30_000 });
+    let outcome: string;
+    try {
+      outcome = await this.db.$transaction(async (tx) => {
+        await this.lock(tx, firmId);
+        const row = await tx.moneyPaymentAccount.findFirst({ where: firmScope(firmId) });
+        if (!row?.stripeAccountId || row.status === "NOT_CONNECTED" || row.status === "DISCONNECTED") return "nothing to read";
+        return this.move(tx, firmId, row, "read", { actor: staffActor(actor), detail: { check: "owner" }, mailKey: `check:${firmId}:${this.ports.clock.now().getTime()}` }, after);
+      }, { timeout: 30_000 });
+    } catch (e) {
+      // Breaker round 1 Nit 3: any other failure of the read (the processor down, a timeout) is the same plain 502; nothing
+      // was changed (the transaction rolled back), and the log keeps the error, never the answer.
+      if (e instanceof HttpException) throw e;
+      logPort.error("payment_account_check_failed", e, { firmId });
+      throw problem(502, "PAYMENT_ACCOUNT_NOT_READABLE", "Not read", CHECK_GONE_WORDS);
+    }
     for (const d of after) await d();
     if (outcome === GONE) {
       logPort.warn("payment_account_check_gone", { firmId });
       throw problem(502, "PAYMENT_ACCOUNT_NOT_READABLE", "Not read", CHECK_GONE_WORDS);
     }
-    return this.view(actor);
   }
 
   /** AG-16-16 rules 2-4: one email and one home item per break, to the Owner only; nothing when it is fixed. The email's

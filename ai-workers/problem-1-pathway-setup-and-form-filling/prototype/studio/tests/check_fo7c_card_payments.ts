@@ -218,10 +218,11 @@ try {
     const same = await call(tOwner, "POST", CHECK);
     ok("FO-7c part 5 fail: Stripe still reports the account Pending → the same state: no change, no audit line, the alert kept (re-onboarding after a break)", same.status === 200 && same.body.status === "PENDING" && same.body.alert?.code === "PAYMENT_ACCOUNT_DISCONNECTED" && reads() === r0 + 1 && lines() === 0 && row() === `PENDING:false:false:${acctA2}`, same.body);
     rail.set(acctA2, { chargesEnabled: true, payoutsEnabled: true, requirementsDue: false, detailsSubmitted: true });
-    const m0 = mail.sent.length, up = await call(tOwner, "POST", CHECK), again2 = await call(tOwner, "POST", CHECK);
+    // Breaker Minor 1: five checks at once share one rail read; each answers its result.
+    const m0 = mail.sent.length, rUp = reads(), ups = await Promise.all([1, 2, 3, 4, 5].map(() => call(tOwner, "POST", CHECK))), up = ups[0], readsUp = reads() - rUp, again2 = await call(tOwner, "POST", CHECK);
     const line = sql(`select actor || '|' || action || '|' || (detail->>'status_before') || '|' || (detail->>'status_after') from audit_event where firm_id = '${A}' and detail->>'check' = 'owner' order by at`);
-    ok("FO-7c part 5 pass: Stripe reports charges enabled → the Owner's check moves PENDING → ACTIVE (the answer is GET's shape, alert cleared), one status_changed line by the Owner with before and after, no email",
-      up.status === 200 && JSON.stringify(up.body) === JSON.stringify({ status: "ACTIVE", chargesEnabled: true, payoutsEnabled: true, alert: null }) && row() === `ACTIVE:true:true:${acctA2}` && line === `staff:${staff("user-R", A)}|payment_account.status_changed|PENDING|ACTIVE` && mail.sent.length === m0, [up.body, line]);
+    ok("FO-7c part 5 pass: Stripe reports charges enabled → the Owner's check moves PENDING → ACTIVE (five at once: one rail read, each answering GET's shape, alert cleared), one status_changed line by the Owner with before and after, no email",
+      ups.every((u) => u.status === 200 && JSON.stringify(u.body) === JSON.stringify({ status: "ACTIVE", chargesEnabled: true, payoutsEnabled: true, alert: null })) && readsUp === 1 && row() === `ACTIVE:true:true:${acctA2}` && line === `staff:${staff("user-R", A)}|payment_account.status_changed|PENDING|ACTIVE` && mail.sent.length === m0, [ups.map((u) => u.status), readsUp, line]);
     ok("FO-7c part 5 pass (idempotent): the same check again → the same answer, no second line", again2.status === 200 && again2.body.status === "ACTIVE" && lines() === 1, again2.body);
     sql(`update money_payment_account set stripe_account_id = 'acct_1GoneFo7c5' where firm_id = '${A}'`);
     const gone5 = await call(tOwner, "POST", CHECK);
@@ -229,10 +230,17 @@ try {
       gone5.status === 502 && gone5.body?.code === "PAYMENT_ACCOUNT_NOT_READABLE" && gone5.body?.detail === CHECK_GONE_WORDS && row() === "ACTIVE:true:true:acct_1GoneFo7c5" && lines() === 1 && !JSON.stringify(gone5.body).includes("acct_"), gone5.body);
     sql(`update money_payment_account set stripe_account_id = '${acctA2}' where firm_id = '${A}'`);
     rail.set(acctA2, { chargesEnabled: false, payoutsEnabled: false });
-    const n0 = notes.sent().length, down = await call(tOwner, "POST", CHECK), down2 = await call(tOwner, "POST", CHECK);
+    const itemsA = () => notes.sent().filter((x) => x.item.id === A && x.kind === NOTIFICATION_KIND.PAYMENT_ACCOUNT_DISCONNECTED);
+    for (const x of itemsA()) notes.markRead(x.staffId, x.item);   // review N2: the break must make each Owner's item unread again
+    const down = await call(tOwner, "POST", CHECK), down2 = await call(tOwner, "POST", CHECK);
     ok("FO-7c part 5 pass: charges off after ACTIVE, found by the check → the same break as an event: RESTRICTED, one payment_account.broke line, one email to each Owner, their home item, the alert; a second check sends nothing more",
-      down.status === 200 && down.body.alert?.words === BREAK_WORDS && row() === `RESTRICTED:false:false:${acctA2}` && mail.sent.length === m0 + ownersA.length && notes.sent().length >= n0 && notes.sent().length >= ownersA.length
-      && Number(sql(`select count(*) from audit_event where firm_id = '${A}' and action = 'payment_account.broke' and detail->>'check' = 'owner'`)) === 1 && down2.status === 200 && mail.sent.length === m0 + ownersA.length && lines() === 2, [down.body, mail.sent.length, m0, ownersA.length, notes.sent().length, n0, lines()]);
+      down.status === 200 && down.body.alert?.words === BREAK_WORDS && row() === `RESTRICTED:false:false:${acctA2}` && mail.sent.length === m0 + ownersA.length && itemsA().length === ownersA.length && itemsA().every((x) => !x.read)
+      && Number(sql(`select count(*) from audit_event where firm_id = '${A}' and action = 'payment_account.broke' and detail->>'check' = 'owner'`)) === 1 && down2.status === 200 && mail.sent.length === m0 + ownersA.length && lines() === 2, [down.body, mail.sent.length, m0, ownersA.length, itemsA(), lines()]);
+    // Review N3: a second break found by a check (back to Active, then off again) is a new break: one more email to each Owner.
+    rail.set(acctA2, { chargesEnabled: true, payoutsEnabled: true, requirementsDue: false }); const fixed = await call(tOwner, "POST", CHECK);
+    rail.set(acctA2, { chargesEnabled: false, payoutsEnabled: false }); const down3 = await call(tOwner, "POST", CHECK);
+    ok("FO-7c part 5 pass (review N3): Active again, then charges off again, both found by checks → a second break: one more email to each Owner (each check's email has its own key)",
+      fixed.body?.status === "ACTIVE" && fixed.body?.alert === null && down3.body?.alert?.words === BREAK_WORDS && mail.sent.length === m0 + 2 * ownersA.length && lines() === 4, [fixed.body, down3.body, mail.sent.length, lines()]);
     sql(`update money_payment_account set status = 'DISCONNECTED', charges_enabled = false, payouts_enabled = false where firm_id = '${A}'`);
     rail.set(acctA2, { chargesEnabled: true, payoutsEnabled: true, requirementsDue: false });
     const r1 = reads(), dis = await call(tOwner, "POST", CHECK);
