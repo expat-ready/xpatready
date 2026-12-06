@@ -29,7 +29,7 @@ import { auditEvent } from "../../platform/audit/audit-event.ts";
 import { firmScope } from "../../platform/firm-scope.ts";
 import { problem, type StaffContext } from "../../platform/identity/keys.ts";
 import { notFound, sees, visibilityOf, UUID, type Tx } from "../sales/common.ts";
-import { badgeOf, currentRuns, type BadgeRun } from "./badge.ts";
+import { badgeOf, currentRuns, type Badge, type BadgeRun } from "./badge.ts";
 
 export const ELIGIBILITY_PORT = "FO_ELIGIBILITY_PORT";
 /** The disclaimer's locale: English (en-CA) first (BR-17's other locales wait on their wording). */
@@ -99,6 +99,30 @@ const badgeRuns = (rows: Row[]): BadgeRun[] => rows.filter((r) => (r.result as {
   const s = r.result as unknown as Stored, o = [...r.overrides].sort((a, b) => b.at.getTime() - a.at.getTime() || b.id.localeCompare(a.id))[0];
   return { program: s.program.combination_id, createdAt: r.createdAt, outcome: s.outcome, override: (o?.consultantLabel as EligibilityOutcome | undefined) ?? null, missing: s.missing_facts };
 });
+
+/** FO-15s (BR-9, challenge B1; breaker M2): the badge word of many people in one read (the board and the List, never a
+ *  request per card): each person with every record merged into them (as `chainOf`); per person and program only the
+ *  newest live run, with its newest override's label and its missing fact keys (DISTINCT ON, so no cap drops a person
+ *  and no full result is loaded); then `badgeOf` per person, the same rule as `GET badge`. The caller has already decided
+ *  who may see the people; this adds only the word (AG-3-36: no number, no next action). */
+export async function badgesOf(db: Db | Tx, firmId: string, personIds: string[]): Promise<Map<string, Badge["badge"]>> {
+  const out = new Map<string, Badge["badge"]>(personIds.map((id) => [id, "NOT_ASSESSED"]));
+  if (!personIds.length) return out;
+  const rows = await db.$queryRaw<{ root: string; program: string; created_at: Date; outcome: EligibilityOutcome; override: EligibilityOutcome | null; missing: { role: string; key: string }[] | null }[]>`
+    WITH RECURSIVE gone AS (SELECT id, merged_into_id AS root, 1 AS depth FROM fo_person WHERE firm_id = ${firmId}::uuid AND merged_into_id = ANY(${personIds}::uuid[])
+      UNION SELECT p.id, g.root, g.depth + 1 FROM fo_person p JOIN gone g ON p.merged_into_id = g.id WHERE p.firm_id = ${firmId}::uuid AND g.depth < 50),
+    who AS (SELECT x::uuid AS id, x::uuid AS root FROM unnest(${personIds}::text[]) AS x UNION SELECT id, root FROM gone)
+    SELECT DISTINCT ON (w.root, a.result->'program'->>'combination_id') w.root::text AS root, a.result->'program'->>'combination_id' AS program, a.created_at,
+      a.result->>'outcome' AS outcome, a.result->'missing_facts' AS missing,
+      (SELECT o.consultant_label FROM fo_assessment_override o WHERE o.firm_id = a.firm_id AND o.assessment_id = a.id ORDER BY o.at DESC, o.id DESC LIMIT 1) AS override
+    FROM fo_assessment a JOIN who w ON w.id = a.person_id
+    WHERE a.firm_id = ${firmId}::uuid AND coalesce(a.result->>'erased', '') <> 'true'
+    ORDER BY w.root, a.result->'program'->>'combination_id', a.created_at DESC, a.id DESC`;
+  const by = new Map<string, BadgeRun[]>();
+  for (const r of rows) { const list = by.get(r.root) ?? []; if (!list.length) by.set(r.root, list); list.push({ program: r.program, createdAt: r.created_at, outcome: r.outcome, override: r.override, missing: r.missing ?? [] }); }
+  for (const [id, rs] of by) out.set(id, badgeOf(rs).badge);
+  return out;
+}
 
 /** `prospect.won`'s assessment part (contract §2.6; CS-106c's `lead_assessment`): the current run of each program of the
  *  person (and their merged records), with its scores and overrides, frozen as it stands at the win; null when none. */
@@ -316,6 +340,8 @@ export class Assessments {
     const current = new Set(currentRuns(all.filter((r) => (r.result as { erased?: unknown })?.erased !== true).map((r) => ({ id: r.id, program: (r.result as unknown as Stored).program.combination_id, createdAt: r.createdAt }))).map((r) => r.id));
     return {
       person_id: p.id, badge: badgeOf(badgeRuns(all)), current_id: all[0]?.id ?? null,
+      // FO-15s (challenge M1): the current run of each program, whole, whatever page it is on, so the cards agree with the badge.
+      current: all.filter((r) => current.has(r.id)).map((r) => ({ ...view(r, newest), current: true })),
       items: items.map((i) => ({ ...i, current: current.has(i.id) })), next_before: page.length > limit ? items.at(-1)!.id : null,
     };
   }
