@@ -1,4 +1,4 @@
-// PF-11 part 1: the firm's full data download, on PgFirmExport with the platform's sections (part 2: case side, client money);
+// PF-11 part 1: the firm's full data download, on PgFirmExport with the platform's sections (the front office and client money register their own; the case side's firm sections are still to come);
 // the bound file store (not the plan-limited one) behind PF-F3's scan gate (gatedFiles); PF-14's jobs; audit; PF-21b's holds.
 import type { Feature } from "../features.ts";
 import { Db } from "../core.ts";

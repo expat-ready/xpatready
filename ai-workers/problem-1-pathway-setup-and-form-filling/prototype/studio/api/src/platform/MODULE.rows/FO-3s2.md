@@ -1,0 +1,2 @@
+Entry points: platform/oauth/oauth.ts (the one OAuth helper, Amendment A: pkcePair S256, oauthState sealed by SecretBoxPort for the person and purpose, single use, 10 minutes; consentUrl, exchangeCode, refreshTokens, revokeToken through fetch with a time limit); observability/redact.ts gains the token fields and Google's token shapes
+Tests: tests/check_fo3s2_google_adapter.ts, tests/check_pf23_observability.ts
