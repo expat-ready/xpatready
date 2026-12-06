@@ -86,9 +86,10 @@ wallUnscopedQueries();
 const apps: { close(): Promise<void> }[] = [];
 try {
   // ------------------------------------------------------------------------------------------- the test app
-  // The fake clock starts at the real time (whole seconds): the seeded role grants take the database's now(), and a grant ended
-  // before it began breaks plat_system_role_grant_ends_later (a fixed start of 6 Dec 06:00 UTC failed every run after it).
-  const clock = new (class extends PlatformClock { t = Math.ceil(Date.now() / 1000) * 1000; override now() { return this.t; } })();
+  // The fake clock starts 10 minutes after the real time (whole seconds): the seeded role grants take the database's now(), and
+  // a grant ended before it began breaks plat_system_role_grant_ends_later (a fixed start of 6 Dec 06:00 UTC failed every run
+  // after it). The margin keeps a slow run's real time from overtaking the clock, which moves only when the test moves it.
+  const clock = new (class extends PlatformClock { t = Math.ceil(Date.now() / 1000) * 1000 + 10 * 60_000; override now() { return this.t; } })();
   const mail = fakeMail({ clock: { now: () => new Date(clock.now()) } } as never);
   const firmLocal = new LocalIdentity("pf117b-firm-standin-key-0123456789abcd", () => clock.now());
   const systemLocal = new SystemLocalIdentity("pf117b-system-standin-key-0123456789", () => clock.now());
