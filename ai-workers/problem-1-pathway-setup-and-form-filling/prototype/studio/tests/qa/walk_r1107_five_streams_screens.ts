@@ -8,7 +8,8 @@
 //      stream's "not" lead) the neutral lead shows "Engage the lead to share an assessment" and no button; Engage (rail →
 //      Engage as Individual); back on the lead, Share with client → the dialog: the PDF preview, Mark reviewed (the firm's
 //      review setting is on by default), Share → the toast, one stored copy, the copy listed under Documents; and
-//   S4 "Send by email" in the dialog (AS-2cs's PF-19s piece): FAILs while it is not drawn, naming it.
+//   S4 "Send by email" is out of clause 2 since Lead 43's narrowing (7 Dec, #5494 comment 7462524100: "stored and attached
+//      under Documents"; Send by email is R1.107-later, after PF-19s): reported as a note, never a PASS or FAIL.
 // Values come from samples/provincial-streams/*.json (AGENTS rule 4), never written here. Isolated copy only; US$0.
 //   zsh studio/tools/isolated.sh qa107s 4476 start --ttl 30 PLATFORM_IDENTITY=local AI_LIVE=off && tsx --tsconfig studio/api/tsconfig.json studio/tests/qa/walk_r1107_five_streams_screens.ts 4476 xr_studio_qa107s
 import "reflect-metadata";
@@ -31,7 +32,7 @@ const PORT = Number(process.argv[2] ?? 4476), DBNAME = process.argv[3] ?? "xr_st
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..", "..");
 const WIDTH = Number(process.env.WIDTH ?? 1440);
-const SHOTS = join(STUDIO, "..", "..", "product", "qa", "reports", "2026-12-06-capability-R1.107-share", `shots-${WIDTH}`); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = join(STUDIO, "..", "..", "product", "qa", "reports", process.env.QA_REPORT ?? "2026-12-06-capability-R1.107-share", `shots-${WIDTH}`); mkdirSync(SHOTS, { recursive: true });
 const { ok, summary } = recorder();
 const { call, sql: rawSql } = client(PORT, DBNAME);
 const sql = (q: string) => rawSql(q).split("\n")[0].trim();
@@ -143,7 +144,7 @@ try {
       { failed: ftext.slice(0, 300), card: (await cn.innerText()).slice(0, 400) });
     if (name === streams[0].name) { await axe(`${prefix}, Does not qualify`); await p.screenshot({ path: join(SHOTS, `S2-${name}-not.png`), fullPage: true }); await share(N, prefix, "not", false); }
   }
-  ok("R1.107 S4 (clause 2, sent): the Share dialog offers \"Send by email\" — missing: AS-2cs's Send by email (waits on PF-19s's composer; not drawn)", emailSeen, { emailSeen });
+  console.log(`NOTE  R1.107 S4 (R1.107-later, not scored): the Share dialog ${emailSeen ? "offers" : "does not offer"} "Send by email" (Lead 43, #5494 comment 7462524100)`);
   ok("R1.107: no page error in the browser", errors.length === 0, errors);
 } finally { await browser.close(); await db.$disconnect(); }
 process.exit(summary() ? 1 : 0);
