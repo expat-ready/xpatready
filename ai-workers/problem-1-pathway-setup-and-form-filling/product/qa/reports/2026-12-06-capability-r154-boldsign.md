@@ -1,6 +1,6 @@
 # qa capability R1.54: BoldSign sandbox walk on the Mac (6 Dec, Lead 32's ask)
 
-**Verdict (walk 1 of 2, scored against P-916's narrowed Done when): the BoldSign sandbox signing returns the signed file and its evidence into the person's documents, and an uploaded PDF can be sent. Both pass on walk 1.** One Major Gap: the representative's countersignature has no screen (QA-878). Walk 2: see the end. Main 7312709e4, Opus 5.5 medium, live AI off, US$0, no priced call.
+**Verdict (walk 1 of 2, scored against P-916's narrowed Done when): the BoldSign sandbox signing returns the signed file and its evidence into the person's documents, and an uploaded PDF can be sent. Both pass on walk 1.** Also found: the representative's countersignature has no screen (QA-878, Major). Lead 33 ruled it FO-6ds's, outside R1.54's Done when, so it does not hold the verdict. Walk 2: see the end. Main 7312709e4, Opus 5.5 medium, live AI off, US$0, no priced call.
 
 ## Set-up
 * `lane-preflight.sh`: room to start a lane. The free read `GET https://api-ca.boldsign.com/v1/document/list` returned **200** with the Keychain sandbox key (never printed).
@@ -49,6 +49,7 @@ Decline in the vendor frame; an expired link; 400 px and 200% zoom on the door p
 ## Walk 2
 Pending: a fresh copy `r154b` on :4472, started by the founder at about 06:20 IST so the two walks stay under 50 vendor calls in any hour.
 
-## Questions for the Lead
-1. Add the BACKLOG row for QA-879 (j_54's BoldSign mode)?
-2. QA-878 (no countersign screen): is it part of R1.54 or of FO-6's screens row? It is scored here as a Major Gap on W3.
+## Lead 33's rulings (6 Dec)
+1. QA-878 belongs to FO-6ds (screens), not R1.54. It is Open and does not hold R1.54's verdict.
+2. Lead 33 adds the BACKLOG row "j_54 BoldSign mode" (the sandbox when the key is present, the stand-in otherwise), sourced from QA-879.
+3. QA-880 is a UX Minor for FO-6cs's door words: "has been signed" only once every signer has signed.
