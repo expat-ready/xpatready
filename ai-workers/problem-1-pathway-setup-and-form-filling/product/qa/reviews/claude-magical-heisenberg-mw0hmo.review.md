@@ -50,3 +50,31 @@ Firm B gets rows in about 12 tables. `case_task`, `case_decision`, `party_profil
 * The PR body already raises the platform README sentence ("client files are not in the download yet") held by #5220. Agreed it is out of scope here.
 
 Reviewer: Changes 7db9932c8509a46862ca0141d023af6583675604
+
+## Round 2 (diff only: `git diff 7db9932c8..423f939e8 -- prototype`)
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+Evidence: at 423f939e8, `tests/check_pf11x_case_firm_export.ts` ran against postgres :54329: **18 passed, 0 failed**. That includes the new r1 I1 check, the break r1 minor check and the widened coverage check. No screen in this diff, so no journey score.
+
+**Round 1 finding 1 (Important): fixed (root cause).**
+* `firm-sections.ts:53-55` adds `checklist`, `document-reads`, `document-read-values` and `answer-checks` as sections. `VIA_CASE` (`:58`) sends these four through `throughCase` (`:72-75`).
+* **Is the proxy correct and safe?** `tableSection` (`platform-sections.ts:40-52`) makes one call on the delegate: `findMany({ where, orderBy })`. It makes no other call. The proxy keeps `orderBy` and replaces only `where`, with `{ case: { firmId } }`.
+* All four models (`evidence.prisma`) name their relation to `Case` `case`, so the relation filter holds for each. A row whose case has a null `firm_id`, or another firm's case, is not matched.
+* If `tableSection` ever calls a delegate method other than `findMany`, the proxy returns no such method. The export then fails with an error (fails closed); it does not drop rows silently.
+* **Fixture:** every `caseOf` now plants all four tables carrying its marker, including firm B's `PlantedB` case (`check_…:72-76`). This also closes most of round 1 Nit 2.
+* **Wall checks:** "no entry holds PlantedB" passes on the zip and on the run with no firm scope. That run also requires exactly 5 rows (firm A's 5 cases) in each case-linked section, since those sections have no `firm_id` column for `checkModuleExport` to test.
+* **Coverage:** `check_…:123` now counts models with `firmId` or `caseId` in the eight area files (`case-at-risk` and `case-search` added). `missed` is empty, so a future case table with no firm column fails the check. `CaseAtRisk` (in `cases`) and `AnswerSnapshot` (in `forms`) are exported.
+* **Left out:** `CasePartyIndex` is left out with the reason "derived search index". It is firm-scoped and built from rows that are exported, so that reason is sound. This answers round 1's question on it.
+* **README words:** they no longer claim at-risk flags are missing (they are now exported). They still name review rounds and findings, and portal links, as not yet included.
+
+**Round 1 finding 3 (Nit): resolved.** `AnswerSnapshot` is now exported (`form-inputs`), so the left-out reason that overstated answers.csv is gone.
+
+**Break r1 minor (file names keep their extension): fixed.**
+* `fileName` (`firm-sections.ts:79-83`) takes the name's extension, or the storage key's when the name has none. It strips leading `._-`, cuts the stem at 140 characters, then adds the extension (at most 10 letters or digits).
+* Results: an empty name gives `document-<uuid>.pdf`. `паспорт.pdf` gives `document-<uuid>.pdf`, since its underscores are stripped as leading characters. The test accepts both shapes, and documents.csv keeps the real name.
+* The id keeps names unique, and the extension pattern allows only letters and digits, so no path characters can come back in.
+
+Nothing raised outside the diff.
+
+Reviewer: Approve 423f939e83081d7393bb4af2339e6bc9a423a145
