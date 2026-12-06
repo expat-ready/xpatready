@@ -49,3 +49,13 @@ Lines to post, in order:
 Lead allows round 3: round 4 answers Copilot's review on #5296 (stale-grid hash check, three citations from a fourth read, the work gate's yes/no fact); diff-only review, 0 Important.
 
 Reviewer: Approve e6b4c5d5527d1aa656eb36d9773a53ae26103cf4
+
+## Round 4, restaged after a merge of main (6 Dec 01:3x UTC, Lead 34 on #5296)
+
+Lead 34 asked for a merge of main: main had broken pr-suites part 7 through tests/qa/qa_r118_part2_walk.ts, and its fix is #5307 at 80e9147a9e. 2c666c6a528eb1e48ae1429f12c9d8ea3a9e9dfd is that merge and nothing else. Compared with e6b4c5d552, the branch's own files are unchanged (`git diff e6b4c5d552 2c666c6a528eb1e48ae1429f12c9d8ea3a9e9dfd` over the branch's files is empty). migration-slots: PASS. After the merge, check_as1c pure gives 22/22 and check_launch_options 30/30. Only records follow 2c666c6a528eb1e48ae1429f12c9d8ea3a9e9dfd (this file).
+
+Lines to post, in order:
+
+Lead allows round 3: round 4 answers Copilot's review on #5296 (stale-grid hash check, three citations from a fourth read, the work gate's yes/no fact); diff-only review, 0 Important; then a pure merge of main (Lead 34).
+
+Reviewer: Approve 2c666c6a528eb1e48ae1429f12c9d8ea3a9e9dfd
