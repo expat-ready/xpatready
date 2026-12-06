@@ -219,14 +219,16 @@ try {
     // reads code, not comments; the fail case proves it finds a planted copy.
     const SRC = join(STUDIO, "api", "src");
     const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(join(d, e.name)) : e.name.endsWith(".ts") ? [join(d, e.name)] : []);
-    const SECOND = /code_challenge|code_verifier|\bchallenge\b[^\n]*createHash|createHash[^\n]*\bchallenge\b|implements\s+UsedNonces|function\s+\w*(pkce|oauthState)\w*/i;
+    const SECOND = /code_challenge|code_verifier|\bchallenge\b[^\n]*createHash|createHash[^\n]*\bchallenge\b|implements\s+UsedNonces|function\s+\w*(pkce|oauthState)\w*|randomBytes\([^)]*\)[^\n]*\bstate\b|\bstate\b[^\n]*(randomBytes|createHmac)|createHmac\([^\n]*\bstate\b/i;
     const offenders = (files: { path: string; text: string }[]) => files.filter((x) => !x.path.includes(`${join("platform", "oauth")}/`))
       .filter((x) => x.text.split("\n").some((l) => !/^\s*(\/\/|\*|\/\*)/.test(l) && SECOND.test(l.replace(/\/\/.*$/, "")))).map((x) => x.path.slice(SRC.length + 1));
     const all = walk(SRC).map((x) => ({ path: x, text: readFileSync(x, "utf8") }));
     const found = offenders(all);
     ok("PF-19mc C10 pass: no second PKCE or state implementation outside api/src/platform/oauth/ (Amendment A grep test)", all.length > 100 && found.length === 0 && all.some((x) => x.path.endsWith(join("platform", "oauth", "oauth.ts"))), found);
-    const planted = offenders([{ path: join(SRC, "front-office", "x.ts"), text: "const challenge = createHash(\"sha256\").update(v).digest(\"base64url\");" }, { path: join(SRC, "platform", "y.ts"), text: "  // code_challenge in a comment only" }]);
-    ok("PF-19mc C10 fail: the grep finds a planted S256 copy outside oauth/, and not a comment", planted.length === 1 && planted[0] === join("front-office", "x.ts"), planted);
+    const planted = offenders([{ path: join(SRC, "front-office", "x.ts"), text: "const challenge = createHash(\"sha256\").update(v).digest(\"base64url\");" }, { path: join(SRC, "platform", "y.ts"), text: "  // code_challenge in a comment only" },
+      { path: join(SRC, "front-office", "z.ts"), text: "const state = createHmac(\"sha256\", key).update(nonce).digest(\"hex\");" }, { path: join(SRC, "platform", "w.ts"), text: "const state = randomBytes(16).toString(\"hex\");" }]);
+    ok("PF-19mc C10 fail: the grep finds a planted S256 copy and hand-rolled HMAC and random states outside oauth/, and not a comment",
+      JSON.stringify(planted) === JSON.stringify([join("front-office", "x.ts"), join("front-office", "z.ts"), join("platform", "w.ts")]), planted);
   }
   ok("PF-19mc C1: the PKCE pair is S256 of its verifier (the stand-in checks the same)", (() => { const p = pkcePair(); return p.challenge === createHash("sha256").update(p.verifier).digest("base64url") && p.verifier.length >= 43; })());
 
@@ -360,9 +362,12 @@ try {
   // PF-19m migration leaves this to the writer): it holds the mailbox row until it commits; the purge, at READ COMMITTED,
   // must still take it. (A REPEATABLE READ purge leaves it behind: tried by hand, in the PR body.)
   const E_RACE = "0c0c0c0c-0000-4000-8000-0000000019a4";
-  const held = new Promise<void>((done) => execFile(join(BIN, "psql"), [DB_URL, "-X", "-v", "ON_ERROR_STOP=1", "-q", "-c", `begin; ${email(E_RACE, false)}; select pg_sleep(1.5); commit;`], () => done()));
-  for (let i = 0; i < 50 && sql(`select count(*) from pg_stat_activity where wait_event = 'PgSleep' and query like '%${E_RACE}%'`) === "0"; i++) await new Promise((r) => setTimeout(r, 50));
-  const raceHeld = sql(`select count(*) from pg_stat_activity where wait_event = 'PgSleep' and query like '%${E_RACE}%'`) === "1";
+  // The holder commits once it sees the disconnect waiting on its lock (not on a timer: review r2 R2-1), at most ~15 s.
+  const waitForWaiter = `do $w$ declare i int := 0; begin loop exit when i >= 300 or exists (select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and pid <> pg_backend_pid()); perform pg_sleep(0.05); i := i + 1; end loop; end $w$`;
+  const held = new Promise<void>((done) => execFile(join(BIN, "psql"), [DB_URL, "-X", "-v", "ON_ERROR_STOP=1", "-q", "-c", `begin; ${email(E_RACE, false)}; ${waitForWaiter}; commit;`], { env: { ...process.env, PGAPPNAME: "pf19mc_race" } }, () => done()));
+  const holding = () => sql(`select count(*) from pg_stat_activity where application_name = 'pf19mc_race' and backend_xid is not null`) === "1";
+  for (let i = 0; i < 200 && !holding(); i++) await new Promise((r) => setTimeout(r, 25));
+  const raceHeld = holding();
   const off = await call("POST", `/api/platform/mailboxes/${MB1}/disconnect`, OWNER);
   await held;
   const after7 = sql(`select status, credential is null, is_main from msg_mailbox where id = '${MB1}'`).split("|");

@@ -260,7 +260,7 @@ export class MailboxConnections {
       if (!n.count) problem(409, "Disconnected", "This mailbox is already disconnected.", { code: "DISCONNECTED" });
       // The firm's main address moves to its oldest live firm mailbox, if any (AG-10-62 rule 2; break r1 m2): unset, then set.
       const next = m.isMain ? await tx.msgMailbox.findFirst({ where: firmScope(ctx.firmId, { ownerStaffId: null, status: { not: "DISCONNECTED" as const } }), orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true } }) : null;
-      if (next) await tx.msgMailbox.updateMany({ where: firmScope(ctx.firmId, { id: next.id }), data: { isMain: true } });
+      if (next) await tx.msgMailbox.updateMany({ where: firmScope(ctx.firmId, { id: next.id, status: { not: "DISCONNECTED" as const } }), data: { isMain: true } });
       const gone = await tx.msgEmail.deleteMany({ where: firmScope(ctx.firmId, { mailboxId: m.id, filedId: null, wasFiled: false }) });
       await this.d.audit.record(tx, { firmId: ctx.firmId, actor, action: "mailbox.disconnected", entity: "msg_mailbox", entityKey: m.id,
         summary: `A ${m.ownerStaffId ? "personal" : "firm"} mailbox was disconnected; ${gone.count} email${gone.count === 1 ? "" : "s"} not filed to a record ${gone.count === 1 ? "was" : "were"} removed, filed email kept.`,
