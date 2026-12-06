@@ -1,0 +1,30 @@
+{
+  "item": "R1.116",
+  "name": "116 Staff session timeout: auto sign-out for our staff (60 min idle / 12 h)",
+  "pr": 5421,
+  "sha": "1882d8eadb26c24c0f0bd9d891615361311360f3",
+  "run_id": "47670476700",
+  "run_url": "https://github.com/expat-ready/xpatready/actions/runs/47670476700",
+  "at": "2026-12-06T16:05:38.655Z",
+  "overall": "PASS",
+  "why": [],
+  "suites": [
+    {
+      "kind": "journey",
+      "name": "tests/journeys/j_116.ts",
+      "result": "pass",
+      "exit": 0
+    },
+    {
+      "kind": "scan",
+      "name": "no key or secret value in the recording",
+      "result": "pass",
+      "exit": 0
+    }
+  ],
+  "video": "https://github.com/expat-ready/xpatready/actions/runs/47670476700/artifacts/15996403948",
+  "trace": null,
+  "file": "product/qa/verdicts/auto/R1.116-1882d8eadb26c24c0f0bd9d891615361311360f3.json",
+  "repo": "expat-ready/xpatready",
+  "note": "Machine half only (P-339 pack on main's head on GitHub's runners); qa reads this, walks the journey (gate A) and alone sets Works in qa/CAPABILITIES.md."
+}
