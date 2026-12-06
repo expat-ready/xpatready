@@ -159,5 +159,10 @@ export function auditArchiveOf(env: ArchiveEnv = process.env, s3: Pick<S3AuditAr
   if (!CANADA_REGIONS.includes(region)) throw new Error("configuration: PLATFORM_AUDIT_ARCHIVE_REGION must be a region in Canada, ca-central-1 or ca-west-1 (P-559)");
   const keep = set(env, "PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS");
   if (keep !== null && !(/^[1-9][0-9]{0,2}$/.test(keep) && Number(keep) <= KEEP_DAYS_MAX)) throw new Error(`configuration: PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS must be a whole number of days, 1 to ${KEEP_DAYS_MAX} (staging's cap; unset in production)`);
+  // breaker m1: the cap is checked against PLATFORM_ENVIRONMENT too, not only by CDK, so a task changed outside CDK
+  // (a console edit, a run-task override) cannot lock staging's test lines for years or cap production's 7 years
+  const environment = set(env, "PLATFORM_ENVIRONMENT");
+  if (environment === "test" && keep === null) throw new Error("configuration: PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS is required when PLATFORM_ENVIRONMENT=test (staging never locks test lines for years)");
+  if (environment === "production" && keep !== null) throw new Error("configuration: PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS must be unset when PLATFORM_ENVIRONMENT=production (production keeps ARCHIVE_YEARS)");
   return new S3AuditArchive({ bucket, region, keepDays: keep === null ? null : Number(keep), ...s3 });
 }

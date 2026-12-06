@@ -130,6 +130,14 @@ await runContract(auditArchivePortContract, "S3AuditArchive", () => s3Harness(),
   const capped = auditArchiveOf({ PLATFORM_AUDIT_ARCHIVE_BUCKET: "xr-staging-archive", PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS: "1" }, { credentials: CREDENTIALS });
   const uncapped = auditArchiveOf({ PLATFORM_AUDIT_ARCHIVE_BUCKET: "xr-production-archive", PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS: " " }, { credentials: CREDENTIALS });
   ok("AUD-2s setting pass: PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS=1 (staging) caps the archive at 1 day; unset or blank (production) leaves no cap", capped?.keepDays === 1 && uncapped?.keepDays === null);
+  const B = { PLATFORM_AUDIT_ARCHIVE_BUCKET: "xr-staging-archive" };
+  const stagingOk = auditArchiveOf({ ...B, PLATFORM_ENVIRONMENT: "test", PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS: "1" }, { credentials: CREDENTIALS });
+  const prodOk = auditArchiveOf({ ...B, PLATFORM_ENVIRONMENT: "production" }, { credentials: CREDENTIALS });
+  ok("AUD-2s environment pass (breaker m1): PLATFORM_ENVIRONMENT=test with the cap, and production without one, start", stagingOk?.keepDays === 1 && prodOk?.keepDays === null);
+  const stagingUncapped = await errorOf(async () => auditArchiveOf({ ...B, PLATFORM_ENVIRONMENT: "test" }, { credentials: CREDENTIALS }));
+  const prodCapped = await errorOf(async () => auditArchiveOf({ ...B, PLATFORM_ENVIRONMENT: "production", PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS: "1" }, { credentials: CREDENTIALS }));
+  ok("AUD-2s environment fail (breaker m1): test without the cap (a 7-year lock on test lines), or production with one, stops the start-up by the setting's name",
+    /KEEP_DAYS is required when PLATFORM_ENVIRONMENT=test/.test(String(stagingUncapped)) && /KEEP_DAYS must be unset when PLATFORM_ENVIRONMENT=production/.test(String(prodCapped)), { stagingUncapped: String(stagingUncapped), prodCapped: String(prodCapped) });
   const badKeep = await Promise.all(["0", "1.5", "abc", "367", "-1"].map((v) => errorOf(async () => auditArchiveOf({ PLATFORM_AUDIT_ARCHIVE_BUCKET: "xr-staging-archive", PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS: v }, { credentials: CREDENTIALS }))));
   ok("AUD-2s setting fail: a cap of 0, 1.5, abc, 367 or -1 stops the start-up by the setting's name, never its value", badKeep.every((e) => /PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS/.test(String(e)) && !/abc|367|1\.5/.test(String(e).replace(/1 to 366/, ""))), badKeep.map(String));
   ok("setting pass: no bucket set → no archive (null): PF-11c then closes no firm and raises firm_closure_blocked", auditArchiveOf({}) === null && auditArchiveOf({ PLATFORM_AUDIT_ARCHIVE_BUCKET: "  " }) === null);

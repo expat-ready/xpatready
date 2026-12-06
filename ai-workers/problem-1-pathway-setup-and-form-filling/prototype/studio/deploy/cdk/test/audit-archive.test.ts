@@ -81,7 +81,6 @@ test("AUD-2c DW3 pass: in each stage only the service's task role reaches the ar
   }
   // AUD-2s (R1.97): staging caps every keep-until date at stagingRetentionDays (1 day); production has no cap (ARCHIVE_YEARS)
   assert.equal(env(staging).get("PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS"), String(ARCHIVE_CONFIG.stagingRetentionDays));
-  assert.equal(env(staging).get("PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS"), "1");
   assert.equal(env(prod).has("PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS"), false);
   for (const s of [home("staging"), home("production")]) { assert.deepEqual(filesTaskFindings(s.template), []); assert.deepEqual(bucketFindings(s.template), []); assert.deepEqual(backupFindings(s, all), []); }
   assert.deepEqual(bypassFindings(all), []); assert.deepEqual(resourcePolicyFindings(all), []); assert.deepEqual(typeFindings(all), []);
@@ -123,6 +122,16 @@ test("AUD-2s DW3 cap fail: staging wired without the cap (a 7-year lock on test 
   has(editEnv(prod, (e) => { e.push({ Name: "PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS", Value: "1" }); }), "production keeps ARCHIVE_YEARS");
   has(editEnv(staging, drop("PLATFORM_AUDIT_ARCHIVE_BUCKET")), "PLATFORM_AUDIT_ARCHIVE_BUCKET is null");
   has(editEnv(prod, (e) => { e.find((x) => x.Name === "PLATFORM_AUDIT_ARCHIVE_REGION")!.Value = "us-east-1"; }), "PLATFORM_AUDIT_ARCHIVE_REGION");
+  has(editEnv(staging, (e) => { e.push({ Name: "PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS", Value: "2555" }); }), "named twice");
+  // review round 1, I2: a second container sharing the task role (with the bucket, without the cap), first or second
+  for (const first of [false, true]) {
+    const t = clone(staging), defs = taskDefinitions(t).service![1].Properties!.ContainerDefinitions as { Name: string; Environment: { Name: string; Value: unknown }[] }[];
+    const side = { ...clone(defs[0]), Name: "side", Environment: defs[0].Environment.filter((x) => x.Name !== "PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS") };
+    if (first) defs.unshift(side); else defs.push(side);
+    const f = archiveCapFindings(t); has(f, "containers, not 1"); has(f, "side: the archive is kept 1 days but PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS is null");
+  }
+  { const t = clone(staging); (taskDefinitions(t).service![1].Properties!.ContainerDefinitions as { Secrets?: { Name: string; ValueFrom: unknown }[] }[])[0].Secrets!.push({ Name: "PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS", ValueFrom: "x" }); has(archiveCapFindings(t), "given as a secret"); }
+  { const t = clone(staging); (taskDefinitions(t).migration![1].Properties!.ContainerDefinitions as { Environment: { Name: string; Value: unknown }[] }[])[0].Environment.push({ Name: "PLATFORM_AUDIT_ARCHIVE_BUCKET", Value: "x" }); has(archiveCapFindings(t), "only the service's container may"); }
 });
 
 // ---- DW4: public access blocked, plain HTTP refused, versioning on, bucket and key retained, the key's destruction denied

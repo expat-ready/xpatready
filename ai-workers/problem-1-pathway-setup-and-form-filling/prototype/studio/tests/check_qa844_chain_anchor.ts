@@ -365,6 +365,16 @@ try {
     ok("QA-844 A12 fail: on the app's walled pool a run outside its job's use is refused", outside !== "", outside);
     ok("QA-844 A12 pass: on the app's walled pool the job, on its declared use, reads every anchored chain as the bypass role", inside.chains >= 8, inside);
   } finally { await walled.$disconnect(); }
+
+  // ------------------------------------------------------- AUD-2s (R1.97): the anchor on staging's capped archive (KEEP_DAYS=1)
+  {
+    sql(`delete from aud_chain_anchor`);   // a fresh archive: every chain starts afresh
+    const capped = Object.assign(fakeAuditArchive(now), { keepDays: 1 }), at = clock.getTime();
+    const rc = await new AuditChainAnchor(db, capped, () => fakeAlerts(), now, async () => {}).run();
+    const objs = await Promise.all([...(await capped.list("audit-chain/")), ...(await capped.list("audit-chain-index/"))].map((k) => capped.get(k)));
+    ok("AUD-2s pass: on an archive capped at 1 day the real anchor writes every head and index entry kept exactly now + 1 day (never ARCHIVE_YEARS)",
+      rc.anchored.length >= 3 && objs.length >= 6 && objs.every((o) => o !== null && o.retainUntil.getTime() === at + 86_400_000), { anchored: rc.anchored.length, until: objs.map((o) => o?.retainUntil) });
+  }
 } catch (e) {
   fail++; console.log(`FAIL  the check stopped: ${(e as Error).stack ?? e}`);
 } finally {
