@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>R1.36 c2 — Message many preview states (Sample data)</title>
+<style>
+body{font:14px/1.45 system-ui,sans-serif;background:#f4f5f7;color:#1c2430;margin:24px}
+h1{font-size:18px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:20px}
+.card{background:#fff;border:1px solid #d9dde3;border-radius:10px;padding:16px}.k{font-size:12px;color:#5b6573;text-transform:uppercase;letter-spacing:.04em}
+.line{font-weight:600;margin:6px 0}.muted{color:#5b6573;font-size:12px}.warn{background:#fff6e5;border:1px solid #f0c36d;border-radius:8px;padding:8px 10px;margin:8px 0}
+ul{list-style:none;padding:0;margin:8px 0;border:1px solid #d9dde3;border-radius:8px}li{display:flex;justify-content:space-between;padding:6px 10px;border-top:1px solid #eef0f3}li:first-child{border-top:0}
+.tag{font-size:11px;border:1px solid #1c2430;border-radius:4px;padding:0 4px;margin-left:6px}.dim{opacity:.6}
+.btns{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}.b{border:1px solid #9aa3ae;border-radius:6px;padding:4px 10px;background:#fff}.p{background:#1f5fbf;color:#fff;border-color:#1f5fbf}.off{opacity:.45}
+.info{background:#eaf2ff;border:1px solid #9cbcf0;border-radius:8px;padding:8px 10px}
+</style></head><body>
+<h1>Message many — what the preview promises (R1.36 clause 2; Sample people)</h1>
+<div class="grid">
+<section class="card"><div class="k">A · Fresh preview</div>
+<p class="line">Will send to 2, skipped 1: no consent 1.</p>
+<p class="muted">Send goes only to the people named here as getting it. If anyone joins or leaves the list first, you will be asked to preview again. Anyone whose consent ends before sending is skipped and counted on the results page.</p>
+<ul><li><span>Client B <span class="muted">L-0012</span></span><span>Will get it</span></li><li><span>Lena <span class="muted">L-0014</span></span><span>Will get it</span></li><li><span>Client C <span class="muted">L-0015</span></span><span>No consent</span></li></ul>
+<div class="btns"><span class="b">Cancel</span><span class="b">Preview</span><span class="b p">Send to 2</span></div></section>
+
+<section class="card"><div class="k">B · Send refused: the list changed (409)</div>
+<p class="warn" role="status">The list changed since your preview. Preview again to see who gets it now.</p>
+<div class="dim"><p class="line">Will send to 2, skipped 1: no consent 1.</p><ul><li><span>Client B</span><span>Will get it</span></li><li><span>Lena</span><span>Will get it</span></li><li><span>Client C</span><span>No consent</span></li></ul></div>
+<div class="btns"><span class="b">Cancel</span><span class="b" style="outline:2px solid #1f5fbf">Preview ← focus</span><span class="b p off">Send</span></div></section>
+
+<section class="card"><div class="k">C · New preview, with what changed</div>
+<p class="line">Will send to 3, skipped 1: no consent 1.</p>
+<p>Since your last preview: 1 joined, 0 left.</p>
+<ul><li><span>Client B</span><span>Will get it</span></li><li><span>Lena</span><span>Will get it</span></li><li><span>Client C</span><span>No consent</span></li><li><span>Client D <span class="tag">New</span></span><span>Will get it</span></li></ul>
+<p class="muted">(If someone left: a "Left the list" group names them, no reason.)</p>
+<div class="btns"><span class="b">Cancel</span><span class="b">Preview</span><span class="b p">Send to 3</span></div></section>
+
+<section class="card"><div class="k">D · Results after Send again (repeated)</div>
+<h2 style="font-size:16px;margin:4px 0">October arrivals update</h2><p class="muted">Sending · Email · started 21:40</p>
+<p class="info">This send had already started at 21:40, so nothing was sent twice.</p>
+<p>Sent 2 · Skipped 1 · Opened 0 · Replied 0 · Cancelled 0</p></section>
+</div></body></html>
