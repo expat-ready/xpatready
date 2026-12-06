@@ -6,7 +6,7 @@
 // Where the key is (founder 4 Dec, no secret in a workflow a PR controls, write-token.py W6): only walks-stripe.yml, on
 // main (a merge, or a dispatch on main), in the GitHub environment stripe-test (deployment branches: main only), sets
 // J91_KEYED=1 and the key. Anywhere else (walks.yml on a PR or a merge, a lane) W11 (the fail line, no Stripe call) runs
-// and W1–W10 are HELD by name; the exit is W11's.
+// and W1–W10 are HELD by name (W10's rule alone is checked on recorded landings); the exit is W11's and that rule's.
 //   W1 (the key): a Stripe test-mode secret key is given (PLATFORM_STRIPE_TEST_SECRET_KEY of environment stripe-test,
 //       sk_test_ only, never printed). None, or not a test key: FAIL in words, nothing called, exit 1.
 //   W2 (the copy is set up for Stripe): an unsigned body → 400 "Not signed" (not 503 "Billing is not set up here"); a probe
@@ -31,7 +31,8 @@
 //   W9 (each email once): one platform.billing.email_sent line per change line; W7's line is still sent once after
 //       W8's change ran the send again.
 //   W10 (the portal): with the business address saved, "Manage plan and billing" → POST billing/portal → the tab lands
-//       on a billing.stripe.com session page and on no other outside host; nothing clicked inside it.
+//       on a billing.stripe.com session page (/p/session, or under it) and on no other outside host; nothing clicked
+//       inside it. The rule is portalLanding below; its pass and fail cases also run with no key (R1.91-5).
 //   W11 (fail line): the sample firm's Case Officer: POST billing/portal → 403, and Plan and billing shows no portal
 //       button (the Owner's page showed one in W10).
 // Fails on the fake (P-606): with no key the walk stops at W1; the receipt is looked up by the event id Stripe gave.
@@ -81,6 +82,23 @@ const billingAs = async (p: Page, firmKey: string, email: string) => {
   // Settled before any count (review round 1, Nits 1 and 2): the summary (a person who may pay) or the no-view notice.
   await p.goto(`${BASE}/settings/billing`); await p.locator("[data-billing-summary], [data-billing-no-view]").first().waitFor({ timeout: 30_000 });
 };
+/** W10's rule (R1.91-5; run 47614267808 on main: the tab settled on billing.stripe.com/p/session, with no segment after
+ *  it, and the old /^\/p\/session\// refused it): the business address saved, one portal button, the tab on exactly
+ *  billing.stripe.com at /p/session or under it, and every outside host the tab passed through exactly billing.stripe.com
+ *  (any other host fails, a Stripe look-alike or another Stripe host included). */
+const PORTAL_HOST = "billing.stripe.com";
+function portalLanding(v: { address: number; ownerButtons: number; host: string; path: string; away: string[] }): boolean {
+  return v.address === 200 && v.ownerButtons === 1 && v.host === PORTAL_HOST && /^\/p\/session(\/|$)/.test(v.path) && v.away.every((h) => h === PORTAL_HOST);
+}
+/** W10's rule on recorded landings, no Stripe call: the landing main saw passes; each other host, path or count fails. */
+function portalRuleCases() {
+  const seen = { address: 200, ownerButtons: 1, host: "billing.stripe.com", path: "/p/session", away: ["billing.stripe.com"] };   // run 47614267808
+  const passes = [seen, { ...seen, path: "/p/session/test_YWNjdF8x" }, { ...seen, away: [] }];
+  const fails = [{ ...seen, away: ["billing.stripe.com", "checkout.stripe.com"] }, { ...seen, away: ["evil.example"] }, { ...seen, away: ["billing.stripe.com.evil.example"] },
+    { ...seen, host: "checkout.stripe.com" }, { ...seen, path: "/p/login" }, { ...seen, path: "/p/sessions" }, { ...seen, ownerButtons: 0 }, { ...seen, address: 400 }];
+  const wrong = [...passes.filter((c) => !portalLanding(c)).map((c) => ({ shouldPass: c })), ...fails.filter((c) => portalLanding(c)).map((c) => ({ shouldFail: c }))];
+  ok(`R1.91 W10 rule (no Stripe call): the landing main saw (billing.stripe.com/p/session) and ${passes.length - 1} like it pass; ${fails.length} others (another outside host, another Stripe host, another path, no button, no address) fail`, wrong.length === 0, wrong);
+}
 /** W11 (the fail line; needs no Stripe key, so it runs keyed or not): on the sample firm (seeded here), the Owner's Plan
  *  and billing offers "Manage plan and billing" (the pass, P-606), and the Case Officer (no agent/subscription:cancel)
  *  gets 403 from POST billing/portal and sees no portal button. */
@@ -106,6 +124,7 @@ async function roleLine(b: Browser, snap: (p: Page, name: string) => Promise<unk
 // PR controls). Anywhere else (walks.yml on a PR or a merge, a lane): W11 runs (no Stripe call); W1–W10 are HELD by name.
 if (process.env.J91_KEYED !== "1") {
   const b = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 150 : 0 }));
+  portalRuleCases();
   try { await roleLine(b, shot); } catch (e) { ok("R1.91 W11: the fail line ran to its end", false, { error: (e as Error).message }); } finally { await b.close(); }
   console.log("HELD  R1.91 W1–W10: j_91 calls Stripe test mode only in walks-stripe.yml on main (environment stripe-test); not keyed here (J91_KEYED unset), nothing called");
   process.exit(summary() ? 1 : 0);
@@ -301,7 +320,7 @@ try {
   await p.waitForLoadState("domcontentloaded");
   await shot(p, "w10-stripe-portal-1440");
   ok("R1.91 W10: Manage plan and billing → a Stripe customer portal session on billing.stripe.com (test mode); no other outside host on the way; nothing clicked inside",
-    addr.status === 200 && ownerButtons === 1 && landed.hostname === "billing.stripe.com" && /^\/p\/session\//.test(landed.pathname) && away.every((h) => h === "billing.stripe.com"), { address: addr.status, ownerButtons, host: landed.hostname, path: landed.pathname.slice(0, 12), away: [...new Set(away)] });
+    portalLanding({ address: addr.status, ownerButtons, host: landed.hostname, path: landed.pathname, away }), { address: addr.status, ownerButtons, host: landed.hostname, path: landed.pathname.slice(0, 12), away: [...new Set(away)] });
 
   await roleLine(browser, shot);
   ok("R1.91 W7–W11: no page error in the walk", errors.length === 0, errors.slice(0, 3));

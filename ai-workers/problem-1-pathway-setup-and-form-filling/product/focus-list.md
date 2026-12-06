@@ -80,11 +80,11 @@ Seeded 19 Nov from the two nearest-to-done lists: Lead B's lane order of 19 Nov 
 | R1.119 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
 | R1.120 | S1, PF-120 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
 | R1.121 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
-| R1.5 | R1.5 | Lead 15 | next open part on AWS's own address (A556, A557) |
+| R1.5 | R1.5, PF-4br, PF-4bp | Lead 43 | PF-4br part 2 (web refresh), PF-4bp PR 1 (pool + API) then PR 2 (page); real-pool proof after the founder's AWS deploy (A556, A557) |
 | R1.15 | R1.15 | Lead 15 | next open part on AWS's own address (A556, A557) |
 | R1.66 | R1.66 | Lead 15 | next open part on AWS's own address (A556, A557) |
 | R1.105 | R1.105 | Lead 15 | next open part on AWS's own address (A556, A557) |
-| R1.97 | AUD-1c | Lead 15 | AUD-1c part 1 (#2129), then the daily export to S3 Object Lock |
+| R1.97 | AUD-1c, AUD-2s | Lead 43 | AUD-2s (staging archive wiring); live staging proof after the founder's AWS deploy |
 
 ## Added by Lead 36, 6 Dec 08:4x IST (the seven rows that had no lane, Lead 35's B1-B7)
 | Item | Rows a brief may name | Lead | Parts left |
@@ -113,3 +113,4 @@ Seeded 19 Nov from the two nearest-to-done lists: Lead B's lane order of 19 Nov 
 | R1.106 | QA-899, QA-900, QA-901, QA-902 | Lead 42 | screens fix: factor and grid labels in words, each score line with its source (page, quote, date), missing answers in words, no "0" total under all-blank lines (qa #5479) |
 | R1.57 | QA-885 | Lead 42 | j_57 W4: Stripe Checkout fields inside iframes; frame-aware selectors (Lead 42 on #5483) |
 | R1.107 | - | Lead 42 | qa re-walk after #5282 merged (item-proof PASS) |
+| R1.3 | QA-896, CS-W4 | Lead 42 | QA-896 and CS-W4 part 2 (desk 2 cloud lane) |
