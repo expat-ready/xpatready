@@ -1,0 +1,5724 @@
+{
+ "key": "express_entry.crs",
+ "label": "Comprehensive Ranking System",
+ "selection_model": "DRAW_RANKING",
+ "pass_mark": null,
+ "maximum": 1270,
+ "combinations": [
+  "retail.permanent_residence.express_entry.federal_skilled_worker_program"
+ ],
+ "source_ref": {
+  "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+  "section": "Comprehensive Ranking System (CRS) criteria",
+  "quote": "Without a spouse or common-law partner: Maximum 570 points total / For skill transferability factors: Maximum of 100 points / Additional points | Maximum 600 points",
+  "date": "2026-12-06"
+ },
+ "cap_groups": [
+  {
+   "key": "crs.second_language",
+   "maximum": 24,
+   "with_spouse_maximum": 22,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+    "section": "A. Core/human capital factors › Official languages proficiency - second official language",
+    "quote": "Canadian Language Benchmark (CLB) level per ability | With a spouse or common-law partner (Maximum 22 points) | Without a spouse or common-law partner (Maximum 24 points)",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "key": "crs.skill_transferability",
+   "maximum": 100,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+    "section": "C. Skill Transferability factors",
+    "quote": "Maximum of 100 points",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "key": "crs.additional",
+   "maximum": 600,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+    "section": "D. Additional points › Breakdown of additional points",
+    "quote": "Additional points | Maximum 600 points",
+    "date": "2026-12-05"
+   }
+  }
+ ],
+ "factors": [
+  {
+   "key": "crs.age",
+   "role": "PRINCIPAL",
+   "facts": [
+    "person.age_years",
+    "grid.with_spouse"
+   ],
+   "maximum": 110,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+    "section": "A. Core/human capital factors",
+    "quote": "Age | 100 | 110",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "lte",
+        "field": "person.age_years",
+        "value": 17
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 0,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "17 years of age or less | 0 | 0",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "lte",
+        "field": "person.age_years",
+        "value": 17
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 0,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "17 years of age or less | 0 | 0",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 18
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 90,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "18 years of age | 90 | 99",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 18
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 99,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "18 years of age | 90 | 99",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 19
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 95,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "19 years of age | 95 | 105",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 19
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 105,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "19 years of age | 95 | 105",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.age_years",
+        "value": 20
+       },
+       {
+        "op": "lt",
+        "field": "person.age_years",
+        "value": 30
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 100,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "20 to 29 years of age | 100 | 110",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.age_years",
+        "value": 20
+       },
+       {
+        "op": "lt",
+        "field": "person.age_years",
+        "value": 30
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 110,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "20 to 29 years of age | 100 | 110",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 30
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 95,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "30 years of age | 95 | 105",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 30
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 105,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "30 years of age | 95 | 105",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 31
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 90,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "31 years of age | 90 | 99",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 31
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 99,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "31 years of age | 90 | 99",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 32
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 85,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "32 years of age | 85 | 94",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 32
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 94,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "32 years of age | 85 | 94",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 33
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 80,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "33 years of age | 80 | 88",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 33
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 88,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "33 years of age | 80 | 88",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 34
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 75,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "34 years of age | 75 | 83",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 34
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 83,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "34 years of age | 75 | 83",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 35
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 70,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "35 years of age | 70 | 77",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 35
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 77,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "35 years of age | 70 | 77",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 36
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 65,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "36 years of age | 65 | 72",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 36
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 72,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "36 years of age | 65 | 72",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 37
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 60,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "37 years of age | 60 | 66",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 37
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 66,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "37 years of age | 60 | 66",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 38
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 55,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "38 years of age | 55 | 61",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 38
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 61,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "38 years of age | 55 | 61",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 39
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 50,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "39 years of age | 50 | 55",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 39
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 55,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "39 years of age | 50 | 55",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 40
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 45,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "40 years of age | 45 | 50",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 40
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 50,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "40 years of age | 45 | 50",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 41
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 35,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "41 years of age | 35 | 39",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 41
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 39,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "41 years of age | 35 | 39",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 42
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 25,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "42 years of age | 25 | 28",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 42
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 28,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "42 years of age | 25 | 28",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 43
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 15,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "43 years of age | 15 | 17",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 43
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 17,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "43 years of age | 15 | 17",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 44
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 5,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "44 years of age | 5 | 6",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.age_years",
+        "value": 44
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 6,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "44 years of age | 5 | 6",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.age_years",
+        "value": 45
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 0,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "45 years of age or more | 0 | 0",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.age_years",
+        "value": 45
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 0,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Age",
+      "quote": "45 years of age or more | 0 | 0",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  },
+  {
+   "key": "crs.education",
+   "role": "PRINCIPAL",
+   "facts": [
+    "person.education_level",
+    "grid.with_spouse"
+   ],
+   "maximum": 150,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+    "section": "A. Core/human capital factors",
+    "quote": "Level of education | 140 | 150",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.education_level",
+        "value": "less_than_secondary"
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 0,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Level of education",
+      "quote": "Less than secondary school (high school) | 0 | 0",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.education_level",
+        "value": "less_than_secondary"
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 0,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Level of education",
+      "quote": "Less than secondary school (high school) | 0 | 0",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.education_level",
+        "value": "secondary"
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 28,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Level of education",
+      "quote": "Secondary diploma (high school graduation) | 28 | 30",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.education_level",
+        "value": "secondary"
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 30,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Level of education",
+      "quote": "Secondary diploma (high school graduation) | 28 | 30",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.education_level",
+        "value": "one_year"
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 84,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Level of education",
+      "quote": "One-year degree, diploma or certificate from a university, college, trade or technical school, or other institute | 84 | 90",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.education_level",
+        "value": "one_year"
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 90,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Level of education",
+      "quote": "One-year degree, diploma or certificate from a university, college, trade or technical school, or other institute | 84 | 90",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.education_level",
+        "value": "two_year"
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 91,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Level of education",
+      "quote": "Two-year program at a university, college, trade or technical school, or other institute | 91 | 98",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.education_level",
+        "value": "two_year"
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 98,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Level of education",
+      "quote": "Two-year program at a university, college, trade or technical school, or other institute | 91 | 98",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.education_level",
+        "value": "bachelors"
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 112,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Level of education",
+      "quote": "Bachelor's degree OR  a three or more year program at a university, college, trade or technical school, or other institute | 112 | 120",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.education_level",
+        "value": "bachelors"
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 120,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Level of education",
+      "quote": "Bachelor's degree OR  a three or more year program at a university, college, trade or technical school, or other institute | 112 | 120",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.education_level",
+        "value": "two_or_more"
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 119,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Level of education",
+      "quote": "Two or more certificates, diplomas, or degrees. One must be for a program of three or more years | 119 | 128",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.education_level",
+        "value": "two_or_more"
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 128,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Level of education",
+      "quote": "Two or more certificates, diplomas, or degrees. One must be for a program of three or more years | 119 | 128",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.education_level",
+        "value": "masters"
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 126,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Level of education",
+      "quote": "Master's degree, OR professional degree needed to practice in a licensed profession … | 126 | 135",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.education_level",
+        "value": "masters"
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 135,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Level of education",
+      "quote": "Master's degree, OR professional degree needed to practice in a licensed profession … | 126 | 135",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.education_level",
+        "value": "professional"
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 126,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Level of education",
+      "quote": "Master's degree, OR professional degree needed to practice in a licensed profession … | 126 | 135",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.education_level",
+        "value": "professional"
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 135,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Level of education",
+      "quote": "Master's degree, OR professional degree needed to practice in a licensed profession … | 126 | 135",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.education_level",
+        "value": "doctoral"
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 140,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Level of education",
+      "quote": "Doctoral level university degree (Ph.D.) | 140 | 150",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.education_level",
+        "value": "doctoral"
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 150,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Level of education",
+      "quote": "Doctoral level university degree (Ph.D.) | 140 | 150",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  },
+  {
+   "key": "crs.first_language.reading",
+   "role": "PRINCIPAL",
+   "facts": [
+    "person.first_language.reading",
+    "grid.with_spouse"
+   ],
+   "maximum": 34,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+    "section": "A. Core/human capital factors",
+    "quote": "Official languages proficiency | 150 | 160",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "lt",
+        "field": "person.first_language.reading",
+        "value": 4
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 0,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "Less than CLB 4 | 0 | 0",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "lt",
+        "field": "person.first_language.reading",
+        "value": 4
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 0,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "Less than CLB 4 | 0 | 0",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.first_language.reading",
+        "value": 4
+       },
+       {
+        "op": "lt",
+        "field": "person.first_language.reading",
+        "value": 6
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 6,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 4 or 5 | 6 | 6",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.first_language.reading",
+        "value": 4
+       },
+       {
+        "op": "lt",
+        "field": "person.first_language.reading",
+        "value": 6
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 6,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 4 or 5 | 6 | 6",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.first_language.reading",
+        "value": 6
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 8,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 6 | 8 | 9",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.first_language.reading",
+        "value": 6
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 9,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 6 | 8 | 9",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.first_language.reading",
+        "value": 7
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 16,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 7 | 16 | 17",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.first_language.reading",
+        "value": 7
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 17,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 7 | 16 | 17",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.first_language.reading",
+        "value": 8
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 22,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 8 | 22 | 23",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.first_language.reading",
+        "value": 8
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 23,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 8 | 22 | 23",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.first_language.reading",
+        "value": 9
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 29,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 9 | 29 | 31",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.first_language.reading",
+        "value": 9
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 31,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 9 | 29 | 31",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.first_language.reading",
+        "value": 10
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 32,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 10 or more | 32 | 34",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.first_language.reading",
+        "value": 10
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 34,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 10 or more | 32 | 34",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  },
+  {
+   "key": "crs.first_language.writing",
+   "role": "PRINCIPAL",
+   "facts": [
+    "person.first_language.writing",
+    "grid.with_spouse"
+   ],
+   "maximum": 34,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+    "section": "A. Core/human capital factors",
+    "quote": "Official languages proficiency | 150 | 160",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "lt",
+        "field": "person.first_language.writing",
+        "value": 4
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 0,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "Less than CLB 4 | 0 | 0",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "lt",
+        "field": "person.first_language.writing",
+        "value": 4
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 0,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "Less than CLB 4 | 0 | 0",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.first_language.writing",
+        "value": 4
+       },
+       {
+        "op": "lt",
+        "field": "person.first_language.writing",
+        "value": 6
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 6,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 4 or 5 | 6 | 6",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.first_language.writing",
+        "value": 4
+       },
+       {
+        "op": "lt",
+        "field": "person.first_language.writing",
+        "value": 6
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 6,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 4 or 5 | 6 | 6",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.first_language.writing",
+        "value": 6
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 8,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 6 | 8 | 9",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.first_language.writing",
+        "value": 6
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 9,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 6 | 8 | 9",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.first_language.writing",
+        "value": 7
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 16,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 7 | 16 | 17",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.first_language.writing",
+        "value": 7
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 17,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 7 | 16 | 17",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.first_language.writing",
+        "value": 8
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 22,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 8 | 22 | 23",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.first_language.writing",
+        "value": 8
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 23,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 8 | 22 | 23",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.first_language.writing",
+        "value": 9
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 29,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 9 | 29 | 31",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.first_language.writing",
+        "value": 9
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 31,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 9 | 29 | 31",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.first_language.writing",
+        "value": 10
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 32,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 10 or more | 32 | 34",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.first_language.writing",
+        "value": 10
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 34,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 10 or more | 32 | 34",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  },
+  {
+   "key": "crs.first_language.listening",
+   "role": "PRINCIPAL",
+   "facts": [
+    "person.first_language.listening",
+    "grid.with_spouse"
+   ],
+   "maximum": 34,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+    "section": "A. Core/human capital factors",
+    "quote": "Official languages proficiency | 150 | 160",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "lt",
+        "field": "person.first_language.listening",
+        "value": 4
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 0,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "Less than CLB 4 | 0 | 0",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "lt",
+        "field": "person.first_language.listening",
+        "value": 4
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 0,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "Less than CLB 4 | 0 | 0",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.first_language.listening",
+        "value": 4
+       },
+       {
+        "op": "lt",
+        "field": "person.first_language.listening",
+        "value": 6
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 6,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 4 or 5 | 6 | 6",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.first_language.listening",
+        "value": 4
+       },
+       {
+        "op": "lt",
+        "field": "person.first_language.listening",
+        "value": 6
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 6,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 4 or 5 | 6 | 6",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.first_language.listening",
+        "value": 6
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 8,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 6 | 8 | 9",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.first_language.listening",
+        "value": 6
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 9,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 6 | 8 | 9",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.first_language.listening",
+        "value": 7
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 16,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 7 | 16 | 17",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.first_language.listening",
+        "value": 7
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 17,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 7 | 16 | 17",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.first_language.listening",
+        "value": 8
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 22,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 8 | 22 | 23",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.first_language.listening",
+        "value": 8
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 23,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 8 | 22 | 23",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.first_language.listening",
+        "value": 9
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 29,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 9 | 29 | 31",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.first_language.listening",
+        "value": 9
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 31,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 9 | 29 | 31",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.first_language.listening",
+        "value": 10
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 32,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 10 or more | 32 | 34",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.first_language.listening",
+        "value": 10
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 34,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 10 or more | 32 | 34",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  },
+  {
+   "key": "crs.first_language.speaking",
+   "role": "PRINCIPAL",
+   "facts": [
+    "person.first_language.speaking",
+    "grid.with_spouse"
+   ],
+   "maximum": 34,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+    "section": "A. Core/human capital factors",
+    "quote": "Official languages proficiency | 150 | 160",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "lt",
+        "field": "person.first_language.speaking",
+        "value": 4
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 0,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "Less than CLB 4 | 0 | 0",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "lt",
+        "field": "person.first_language.speaking",
+        "value": 4
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 0,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "Less than CLB 4 | 0 | 0",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.first_language.speaking",
+        "value": 4
+       },
+       {
+        "op": "lt",
+        "field": "person.first_language.speaking",
+        "value": 6
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 6,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 4 or 5 | 6 | 6",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.first_language.speaking",
+        "value": 4
+       },
+       {
+        "op": "lt",
+        "field": "person.first_language.speaking",
+        "value": 6
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 6,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 4 or 5 | 6 | 6",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.first_language.speaking",
+        "value": 6
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 8,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 6 | 8 | 9",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.first_language.speaking",
+        "value": 6
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 9,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 6 | 8 | 9",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.first_language.speaking",
+        "value": 7
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 16,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 7 | 16 | 17",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.first_language.speaking",
+        "value": 7
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 17,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 7 | 16 | 17",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.first_language.speaking",
+        "value": 8
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 22,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 8 | 22 | 23",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.first_language.speaking",
+        "value": 8
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 23,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 8 | 22 | 23",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.first_language.speaking",
+        "value": 9
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 29,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 9 | 29 | 31",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.first_language.speaking",
+        "value": 9
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 31,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 9 | 29 | 31",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.first_language.speaking",
+        "value": 10
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 32,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 10 or more | 32 | 34",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.first_language.speaking",
+        "value": 10
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 34,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - first official language",
+      "quote": "CLB 10 or more | 32 | 34",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  },
+  {
+   "key": "crs.second_language.reading",
+   "role": "PRINCIPAL",
+   "facts": [
+    "person.second_language.reading"
+   ],
+   "maximum": 6,
+   "cap_group": "crs.second_language",
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+    "section": "A. Core/human capital factors",
+    "quote": "Official languages proficiency | 150 | 160",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "lte",
+      "field": "person.second_language.reading",
+      "value": 4
+     },
+     "points": 0,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - second official language",
+      "quote": "CLB 4 or less | 0 | 0",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.second_language.reading",
+        "value": 5
+       },
+       {
+        "op": "lt",
+        "field": "person.second_language.reading",
+        "value": 7
+       }
+      ]
+     },
+     "points": 1,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - second official language",
+      "quote": "CLB 5 or 6 | 1 | 1",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.second_language.reading",
+        "value": 7
+       },
+       {
+        "op": "lt",
+        "field": "person.second_language.reading",
+        "value": 9
+       }
+      ]
+     },
+     "points": 3,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - second official language",
+      "quote": "CLB 7 or 8 | 3 | 3",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "gte",
+      "field": "person.second_language.reading",
+      "value": 9
+     },
+     "points": 6,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - second official language",
+      "quote": "CLB 9 or more | 6 | 6",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  },
+  {
+   "key": "crs.second_language.writing",
+   "role": "PRINCIPAL",
+   "facts": [
+    "person.second_language.writing"
+   ],
+   "maximum": 6,
+   "cap_group": "crs.second_language",
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+    "section": "A. Core/human capital factors",
+    "quote": "Official languages proficiency | 150 | 160",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "lte",
+      "field": "person.second_language.writing",
+      "value": 4
+     },
+     "points": 0,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - second official language",
+      "quote": "CLB 4 or less | 0 | 0",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.second_language.writing",
+        "value": 5
+       },
+       {
+        "op": "lt",
+        "field": "person.second_language.writing",
+        "value": 7
+       }
+      ]
+     },
+     "points": 1,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - second official language",
+      "quote": "CLB 5 or 6 | 1 | 1",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.second_language.writing",
+        "value": 7
+       },
+       {
+        "op": "lt",
+        "field": "person.second_language.writing",
+        "value": 9
+       }
+      ]
+     },
+     "points": 3,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - second official language",
+      "quote": "CLB 7 or 8 | 3 | 3",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "gte",
+      "field": "person.second_language.writing",
+      "value": 9
+     },
+     "points": 6,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - second official language",
+      "quote": "CLB 9 or more | 6 | 6",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  },
+  {
+   "key": "crs.second_language.listening",
+   "role": "PRINCIPAL",
+   "facts": [
+    "person.second_language.listening"
+   ],
+   "maximum": 6,
+   "cap_group": "crs.second_language",
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+    "section": "A. Core/human capital factors",
+    "quote": "Official languages proficiency | 150 | 160",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "lte",
+      "field": "person.second_language.listening",
+      "value": 4
+     },
+     "points": 0,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - second official language",
+      "quote": "CLB 4 or less | 0 | 0",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.second_language.listening",
+        "value": 5
+       },
+       {
+        "op": "lt",
+        "field": "person.second_language.listening",
+        "value": 7
+       }
+      ]
+     },
+     "points": 1,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - second official language",
+      "quote": "CLB 5 or 6 | 1 | 1",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.second_language.listening",
+        "value": 7
+       },
+       {
+        "op": "lt",
+        "field": "person.second_language.listening",
+        "value": 9
+       }
+      ]
+     },
+     "points": 3,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - second official language",
+      "quote": "CLB 7 or 8 | 3 | 3",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "gte",
+      "field": "person.second_language.listening",
+      "value": 9
+     },
+     "points": 6,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - second official language",
+      "quote": "CLB 9 or more | 6 | 6",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  },
+  {
+   "key": "crs.second_language.speaking",
+   "role": "PRINCIPAL",
+   "facts": [
+    "person.second_language.speaking"
+   ],
+   "maximum": 6,
+   "cap_group": "crs.second_language",
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+    "section": "A. Core/human capital factors",
+    "quote": "Official languages proficiency | 150 | 160",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "lte",
+      "field": "person.second_language.speaking",
+      "value": 4
+     },
+     "points": 0,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - second official language",
+      "quote": "CLB 4 or less | 0 | 0",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.second_language.speaking",
+        "value": 5
+       },
+       {
+        "op": "lt",
+        "field": "person.second_language.speaking",
+        "value": 7
+       }
+      ]
+     },
+     "points": 1,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - second official language",
+      "quote": "CLB 5 or 6 | 1 | 1",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.second_language.speaking",
+        "value": 7
+       },
+       {
+        "op": "lt",
+        "field": "person.second_language.speaking",
+        "value": 9
+       }
+      ]
+     },
+     "points": 3,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - second official language",
+      "quote": "CLB 7 or 8 | 3 | 3",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "gte",
+      "field": "person.second_language.speaking",
+      "value": 9
+     },
+     "points": 6,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Official languages proficiency - second official language",
+      "quote": "CLB 9 or more | 6 | 6",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  },
+  {
+   "key": "crs.canadian_work_experience",
+   "role": "PRINCIPAL",
+   "facts": [
+    "person.canadian_work_years",
+    "grid.with_spouse"
+   ],
+   "maximum": 80,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+    "section": "A. Core/human capital factors",
+    "quote": "Labour Market Integration factor (New: November 3, 2026) | 140 | 150",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "lt",
+        "field": "person.canadian_work_years",
+        "value": 1
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 0,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Labour Market Integration factor › Canadian work experience",
+      "quote": "None or less than a year | 0 | 0",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "lt",
+        "field": "person.canadian_work_years",
+        "value": 1
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 0,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Labour Market Integration factor › Canadian work experience",
+      "quote": "None or less than a year | 0 | 0",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.canadian_work_years",
+        "value": 1
+       },
+       {
+        "op": "lt",
+        "field": "person.canadian_work_years",
+        "value": 2
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 35,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Labour Market Integration factor › Canadian work experience",
+      "quote": "1 year | 35 | 40",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.canadian_work_years",
+        "value": 1
+       },
+       {
+        "op": "lt",
+        "field": "person.canadian_work_years",
+        "value": 2
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 40,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Labour Market Integration factor › Canadian work experience",
+      "quote": "1 year | 35 | 40",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.canadian_work_years",
+        "value": 2
+       },
+       {
+        "op": "lt",
+        "field": "person.canadian_work_years",
+        "value": 3
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 46,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Labour Market Integration factor › Canadian work experience",
+      "quote": "2 years | 46 | 53",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.canadian_work_years",
+        "value": 2
+       },
+       {
+        "op": "lt",
+        "field": "person.canadian_work_years",
+        "value": 3
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 53,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Labour Market Integration factor › Canadian work experience",
+      "quote": "2 years | 46 | 53",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.canadian_work_years",
+        "value": 3
+       },
+       {
+        "op": "lt",
+        "field": "person.canadian_work_years",
+        "value": 4
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 56,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Labour Market Integration factor › Canadian work experience",
+      "quote": "3 years | 56 | 64",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.canadian_work_years",
+        "value": 3
+       },
+       {
+        "op": "lt",
+        "field": "person.canadian_work_years",
+        "value": 4
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 64,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Labour Market Integration factor › Canadian work experience",
+      "quote": "3 years | 56 | 64",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.canadian_work_years",
+        "value": 4
+       },
+       {
+        "op": "lt",
+        "field": "person.canadian_work_years",
+        "value": 5
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 63,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Labour Market Integration factor › Canadian work experience",
+      "quote": "4 years | 63 | 72",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.canadian_work_years",
+        "value": 4
+       },
+       {
+        "op": "lt",
+        "field": "person.canadian_work_years",
+        "value": 5
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 72,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Labour Market Integration factor › Canadian work experience",
+      "quote": "4 years | 63 | 72",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.canadian_work_years",
+        "value": 5
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": true
+       }
+      ]
+     },
+     "points": 70,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Labour Market Integration factor › Canadian work experience",
+      "quote": "5 years or more | 70 | 80",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.canadian_work_years",
+        "value": 5
+       },
+       {
+        "op": "eq",
+        "field": "grid.with_spouse",
+        "value": false
+       }
+      ]
+     },
+     "points": 80,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Labour Market Integration factor › Canadian work experience",
+      "quote": "5 years or more | 70 | 80",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  },
+  {
+   "key": "crs.high_wage_experience",
+   "role": "PRINCIPAL",
+   "facts": [
+    "person.high_wage_experience_tier"
+   ],
+   "maximum": 70,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+    "section": "A. Core/human capital factors › Labour Market Integration factor › Qualifying high-wage Canadian work experience",
+    "quote": "Qualifying high-wage Canadian work experience",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.high_wage_experience_tier",
+      "value": "x1_3"
+     },
+     "points": 20,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Labour Market Integration factor › Qualifying high-wage Canadian work experience",
+      "quote": "If not eligible for the 40 points, at least 12 months combined … | 20 | 20",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.high_wage_experience_tier",
+      "value": "x1_5"
+     },
+     "points": 40,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Labour Market Integration factor › Qualifying high-wage Canadian work experience",
+      "quote": "If not eligible for the 70 points, at least 12 months combined … | 40 | 40",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.high_wage_experience_tier",
+      "value": "x2"
+     },
+     "points": 70,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "A. Core/human capital factors › Labour Market Integration factor › Qualifying high-wage Canadian work experience",
+      "quote": "At least 12 months in one or more high-wage occupations with median wages at least twice the median wage | 70 | 70",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  },
+  {
+   "key": "crs.spouse_education",
+   "role": "SPOUSE",
+   "facts": [
+    "person.education_level"
+   ],
+   "maximum": 10,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+    "section": "B. Spouse or common-law partner factors (if applicable)",
+    "quote": "Level of education | 10",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.education_level",
+      "value": "less_than_secondary"
+     },
+     "points": 0,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "B. Spouse or common-law partner factors › Spouse's or common-law partner's level of education",
+      "quote": "Less than secondary school (high school) | 0 | n/a",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.education_level",
+      "value": "secondary"
+     },
+     "points": 2,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "B. Spouse or common-law partner factors › Spouse's or common-law partner's level of education",
+      "quote": "Secondary school (high school graduation) | 2 | n/a",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.education_level",
+      "value": "one_year"
+     },
+     "points": 6,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "B. Spouse or common-law partner factors › Spouse's or common-law partner's level of education",
+      "quote": "One-year program at a university, college, trade or technical school, or other institute | 6 | n/a",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.education_level",
+      "value": "two_year"
+     },
+     "points": 7,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "B. Spouse or common-law partner factors › Spouse's or common-law partner's level of education",
+      "quote": "Two-year program at a university, college, trade or technical in school, or other institute | 7 | n/a",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.education_level",
+      "value": "bachelors"
+     },
+     "points": 8,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "B. Spouse or common-law partner factors › Spouse's or common-law partner's level of education",
+      "quote": "Bachelor's degree OR  a three or more year program at a university, college, trade or technical school, or other institute | 8 | n/a",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.education_level",
+      "value": "two_or_more"
+     },
+     "points": 9,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "B. Spouse or common-law partner factors › Spouse's or common-law partner's level of education",
+      "quote": "Two or more certificates, diplomas, or degrees. One must be for a program of three or more years | 9 | n/a",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.education_level",
+      "value": "masters"
+     },
+     "points": 10,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "B. Spouse or common-law partner factors › Spouse's or common-law partner's level of education",
+      "quote": "Master's degree, or professional degree needed to practice in a licensed profession … | 10 | n/a",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.education_level",
+      "value": "professional"
+     },
+     "points": 10,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "B. Spouse or common-law partner factors › Spouse's or common-law partner's level of education",
+      "quote": "Master's degree, or professional degree needed to practice in a licensed profession … | 10 | n/a",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.education_level",
+      "value": "doctoral"
+     },
+     "points": 10,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "B. Spouse or common-law partner factors › Spouse's or common-law partner's level of education",
+      "quote": "Doctoral level university degree (PhD) | 10 | n/a",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  },
+  {
+   "key": "crs.spouse_first_language.reading",
+   "role": "SPOUSE",
+   "facts": [
+    "person.first_language.reading"
+   ],
+   "maximum": 5,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+    "section": "B. Spouse or common-law partner factors (if applicable)",
+    "quote": "Official language proficiency | 20",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "lte",
+      "field": "person.first_language.reading",
+      "value": 4
+     },
+     "points": 0,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "B. Spouse or common-law partner factors › Spouse's or common-law partner's official languages proficiency - first official language",
+      "quote": "CLB 4 or less | 0 | n/a",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.first_language.reading",
+        "value": 5
+       },
+       {
+        "op": "lt",
+        "field": "person.first_language.reading",
+        "value": 7
+       }
+      ]
+     },
+     "points": 1,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "B. Spouse or common-law partner factors › Spouse's or common-law partner's official languages proficiency - first official language",
+      "quote": "CLB 5 or 6 | 1 | n/a",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.first_language.reading",
+        "value": 7
+       },
+       {
+        "op": "lt",
+        "field": "person.first_language.reading",
+        "value": 9
+       }
+      ]
+     },
+     "points": 3,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "B. Spouse or common-law partner factors › Spouse's or common-law partner's official languages proficiency - first official language",
+      "quote": "CLB 7 or 8 | 3 | n/a",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "gte",
+      "field": "person.first_language.reading",
+      "value": 9
+     },
+     "points": 5,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "B. Spouse or common-law partner factors › Spouse's or common-law partner's official languages proficiency - first official language",
+      "quote": "CLB 9 or more | 5 | n/a",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  },
+  {
+   "key": "crs.spouse_first_language.writing",
+   "role": "SPOUSE",
+   "facts": [
+    "person.first_language.writing"
+   ],
+   "maximum": 5,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+    "section": "B. Spouse or common-law partner factors (if applicable)",
+    "quote": "Official language proficiency | 20",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "lte",
+      "field": "person.first_language.writing",
+      "value": 4
+     },
+     "points": 0,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "B. Spouse or common-law partner factors › Spouse's or common-law partner's official languages proficiency - first official language",
+      "quote": "CLB 4 or less | 0 | n/a",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.first_language.writing",
+        "value": 5
+       },
+       {
+        "op": "lt",
+        "field": "person.first_language.writing",
+        "value": 7
+       }
+      ]
+     },
+     "points": 1,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "B. Spouse or common-law partner factors › Spouse's or common-law partner's official languages proficiency - first official language",
+      "quote": "CLB 5 or 6 | 1 | n/a",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.first_language.writing",
+        "value": 7
+       },
+       {
+        "op": "lt",
+        "field": "person.first_language.writing",
+        "value": 9
+       }
+      ]
+     },
+     "points": 3,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "B. Spouse or common-law partner factors › Spouse's or common-law partner's official languages proficiency - first official language",
+      "quote": "CLB 7 or 8 | 3 | n/a",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "gte",
+      "field": "person.first_language.writing",
+      "value": 9
+     },
+     "points": 5,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "B. Spouse or common-law partner factors › Spouse's or common-law partner's official languages proficiency - first official language",
+      "quote": "CLB 9 or more | 5 | n/a",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  },
+  {
+   "key": "crs.spouse_first_language.listening",
+   "role": "SPOUSE",
+   "facts": [
+    "person.first_language.listening"
+   ],
+   "maximum": 5,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+    "section": "B. Spouse or common-law partner factors (if applicable)",
+    "quote": "Official language proficiency | 20",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "lte",
+      "field": "person.first_language.listening",
+      "value": 4
+     },
+     "points": 0,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "B. Spouse or common-law partner factors › Spouse's or common-law partner's official languages proficiency - first official language",
+      "quote": "CLB 4 or less | 0 | n/a",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.first_language.listening",
+        "value": 5
+       },
+       {
+        "op": "lt",
+        "field": "person.first_language.listening",
+        "value": 7
+       }
+      ]
+     },
+     "points": 1,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "B. Spouse or common-law partner factors › Spouse's or common-law partner's official languages proficiency - first official language",
+      "quote": "CLB 5 or 6 | 1 | n/a",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.first_language.listening",
+        "value": 7
+       },
+       {
+        "op": "lt",
+        "field": "person.first_language.listening",
+        "value": 9
+       }
+      ]
+     },
+     "points": 3,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "B. Spouse or common-law partner factors › Spouse's or common-law partner's official languages proficiency - first official language",
+      "quote": "CLB 7 or 8 | 3 | n/a",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "gte",
+      "field": "person.first_language.listening",
+      "value": 9
+     },
+     "points": 5,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "B. Spouse or common-law partner factors › Spouse's or common-law partner's official languages proficiency - first official language",
+      "quote": "CLB 9 or more | 5 | n/a",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  },
+  {
+   "key": "crs.spouse_first_language.speaking",
+   "role": "SPOUSE",
+   "facts": [
+    "person.first_language.speaking"
+   ],
+   "maximum": 5,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+    "section": "B. Spouse or common-law partner factors (if applicable)",
+    "quote": "Official language proficiency | 20",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "lte",
+      "field": "person.first_language.speaking",
+      "value": 4
+     },
+     "points": 0,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "B. Spouse or common-law partner factors › Spouse's or common-law partner's official languages proficiency - first official language",
+      "quote": "CLB 4 or less | 0 | n/a",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.first_language.speaking",
+        "value": 5
+       },
+       {
+        "op": "lt",
+        "field": "person.first_language.speaking",
+        "value": 7
+       }
+      ]
+     },
+     "points": 1,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "B. Spouse or common-law partner factors › Spouse's or common-law partner's official languages proficiency - first official language",
+      "quote": "CLB 5 or 6 | 1 | n/a",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.first_language.speaking",
+        "value": 7
+       },
+       {
+        "op": "lt",
+        "field": "person.first_language.speaking",
+        "value": 9
+       }
+      ]
+     },
+     "points": 3,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "B. Spouse or common-law partner factors › Spouse's or common-law partner's official languages proficiency - first official language",
+      "quote": "CLB 7 or 8 | 3 | n/a",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "gte",
+      "field": "person.first_language.speaking",
+      "value": 9
+     },
+     "points": 5,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "B. Spouse or common-law partner factors › Spouse's or common-law partner's official languages proficiency - first official language",
+      "quote": "CLB 9 or more | 5 | n/a",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  },
+  {
+   "key": "crs.spouse_canadian_work_experience",
+   "role": "SPOUSE",
+   "facts": [
+    "person.canadian_work_years"
+   ],
+   "maximum": 10,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+    "section": "B. Spouse or common-law partner factors (if applicable)",
+    "quote": "Canadian work experience | 10",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "lt",
+      "field": "person.canadian_work_years",
+      "value": 1
+     },
+     "points": 0,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "B. Spouse or common-law partner factors › Spouse's Canadian work experience",
+      "quote": "None or less than a year | 0 | n/a",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.canadian_work_years",
+        "value": 1
+       },
+       {
+        "op": "lt",
+        "field": "person.canadian_work_years",
+        "value": 2
+       }
+      ]
+     },
+     "points": 5,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "B. Spouse or common-law partner factors › Spouse's Canadian work experience",
+      "quote": "1 year | 5 | n/a",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.canadian_work_years",
+        "value": 2
+       },
+       {
+        "op": "lt",
+        "field": "person.canadian_work_years",
+        "value": 3
+       }
+      ]
+     },
+     "points": 7,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "B. Spouse or common-law partner factors › Spouse's Canadian work experience",
+      "quote": "2 years | 7 | n/a",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.canadian_work_years",
+        "value": 3
+       },
+       {
+        "op": "lt",
+        "field": "person.canadian_work_years",
+        "value": 4
+       }
+      ]
+     },
+     "points": 8,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "B. Spouse or common-law partner factors › Spouse's Canadian work experience",
+      "quote": "3 years | 8 | n/a",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.canadian_work_years",
+        "value": 4
+       },
+       {
+        "op": "lt",
+        "field": "person.canadian_work_years",
+        "value": 5
+       }
+      ]
+     },
+     "points": 9,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "B. Spouse or common-law partner factors › Spouse's Canadian work experience",
+      "quote": "4 years | 9 | n/a",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "gte",
+      "field": "person.canadian_work_years",
+      "value": 5
+     },
+     "points": 10,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "B. Spouse or common-law partner factors › Spouse's Canadian work experience",
+      "quote": "5 years or more | 10 | n/a",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  },
+  {
+   "key": "crs.transferability_education",
+   "role": "PRINCIPAL",
+   "facts": [
+    "person.education_level",
+    "grid.lowest_clb.person.first_language",
+    "person.canadian_work_years"
+   ],
+   "maximum": 50,
+   "combine": "SUM",
+   "cap_group": "crs.skill_transferability",
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+    "section": "C. Skill Transferability factors",
+    "quote": "Education | Points (Maximum 50 points)",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "in",
+        "field": "person.education_level",
+        "value": [
+         "one_year",
+         "two_year",
+         "bachelors"
+        ]
+       },
+       {
+        "op": "gte",
+        "field": "grid.lowest_clb.person.first_language",
+        "value": 7
+       },
+       {
+        "op": "lt",
+        "field": "grid.lowest_clb.person.first_language",
+        "value": 9
+       }
+      ]
+     },
+     "points": 13,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "C. Skill Transferability factors › Education",
+      "quote": "Points for CLB 7 or more on all first official language abilities, with one or more under CLB 9 (Maximum 25 points) / Post-secondary program credential of one year or longer | 13 | 25",
+      "date": "2026-12-06"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "in",
+        "field": "person.education_level",
+        "value": [
+         "one_year",
+         "two_year",
+         "bachelors"
+        ]
+       },
+       {
+        "op": "gte",
+        "field": "grid.lowest_clb.person.first_language",
+        "value": 9
+       }
+      ]
+     },
+     "points": 25,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "C. Skill Transferability factors › Education",
+      "quote": "Points for CLB 9 or more on all four first official language abilities (Maximum 50 points) / Post-secondary program credential of one year or longer | 13 | 25",
+      "date": "2026-12-06"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "in",
+        "field": "person.education_level",
+        "value": [
+         "one_year",
+         "two_year",
+         "bachelors"
+        ]
+       },
+       {
+        "op": "gte",
+        "field": "person.canadian_work_years",
+        "value": 1
+       },
+       {
+        "op": "lt",
+        "field": "person.canadian_work_years",
+        "value": 2
+       }
+      ]
+     },
+     "points": 13,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "C. Skill Transferability factors › Education",
+      "quote": "Points for education + 1 year of Canadian work experience (Maximum 25 points) / Post-secondary program credential of one year or longer | 13 | 25",
+      "date": "2026-12-06"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "in",
+        "field": "person.education_level",
+        "value": [
+         "one_year",
+         "two_year",
+         "bachelors"
+        ]
+       },
+       {
+        "op": "gte",
+        "field": "person.canadian_work_years",
+        "value": 2
+       }
+      ]
+     },
+     "points": 25,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "C. Skill Transferability factors › Education",
+      "quote": "Points for education + 2 years or more of Canadian work experience (Maximum 50 points) / Post-secondary program credential of one year or longer | 13 | 25",
+      "date": "2026-12-06"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "in",
+        "field": "person.education_level",
+        "value": [
+         "doctoral"
+        ]
+       },
+       {
+        "op": "gte",
+        "field": "grid.lowest_clb.person.first_language",
+        "value": 7
+       },
+       {
+        "op": "lt",
+        "field": "grid.lowest_clb.person.first_language",
+        "value": 9
+       }
+      ]
+     },
+     "points": 25,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "C. Skill Transferability factors › Education",
+      "quote": "Points for CLB 7 or more on all first official language abilities, with one or more under CLB 9 (Maximum 25 points) / A university-level credential at the doctoral level | 25 | 50",
+      "date": "2026-12-06"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "in",
+        "field": "person.education_level",
+        "value": [
+         "doctoral"
+        ]
+       },
+       {
+        "op": "gte",
+        "field": "grid.lowest_clb.person.first_language",
+        "value": 9
+       }
+      ]
+     },
+     "points": 50,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "C. Skill Transferability factors › Education",
+      "quote": "Points for CLB 9 or more on all four first official language abilities (Maximum 50 points) / A university-level credential at the doctoral level | 25 | 50",
+      "date": "2026-12-06"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "in",
+        "field": "person.education_level",
+        "value": [
+         "doctoral"
+        ]
+       },
+       {
+        "op": "gte",
+        "field": "person.canadian_work_years",
+        "value": 1
+       },
+       {
+        "op": "lt",
+        "field": "person.canadian_work_years",
+        "value": 2
+       }
+      ]
+     },
+     "points": 25,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "C. Skill Transferability factors › Education",
+      "quote": "Points for education + 1 year of Canadian work experience (Maximum 25 points) / A university-level credential at the doctoral level | 25 | 50",
+      "date": "2026-12-06"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "in",
+        "field": "person.education_level",
+        "value": [
+         "doctoral"
+        ]
+       },
+       {
+        "op": "gte",
+        "field": "person.canadian_work_years",
+        "value": 2
+       }
+      ]
+     },
+     "points": 50,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "C. Skill Transferability factors › Education",
+      "quote": "Points for education + 2 years or more of Canadian work experience (Maximum 50 points) / A university-level credential at the doctoral level | 25 | 50",
+      "date": "2026-12-06"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "in",
+        "field": "person.education_level",
+        "value": [
+         "two_or_more"
+        ]
+       },
+       {
+        "op": "gte",
+        "field": "grid.lowest_clb.person.first_language",
+        "value": 7
+       },
+       {
+        "op": "lt",
+        "field": "grid.lowest_clb.person.first_language",
+        "value": 9
+       }
+      ]
+     },
+     "points": 25,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "C. Skill Transferability factors › Education",
+      "quote": "Points for CLB 7 or more on all first official language abilities, with one or more under CLB 9 (Maximum 25 points) / Two or more post-secondary program credentials AND at least one of these credentials was issued on completion of a … | 25 | 50",
+      "date": "2026-12-06"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "in",
+        "field": "person.education_level",
+        "value": [
+         "two_or_more"
+        ]
+       },
+       {
+        "op": "gte",
+        "field": "grid.lowest_clb.person.first_language",
+        "value": 9
+       }
+      ]
+     },
+     "points": 50,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "C. Skill Transferability factors › Education",
+      "quote": "Points for CLB 9 or more on all four first official language abilities (Maximum 50 points) / Two or more post-secondary program credentials AND at least one of these credentials was issued on completion of a … | 25 | 50",
+      "date": "2026-12-06"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "in",
+        "field": "person.education_level",
+        "value": [
+         "two_or_more"
+        ]
+       },
+       {
+        "op": "gte",
+        "field": "person.canadian_work_years",
+        "value": 1
+       },
+       {
+        "op": "lt",
+        "field": "person.canadian_work_years",
+        "value": 2
+       }
+      ]
+     },
+     "points": 25,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "C. Skill Transferability factors › Education",
+      "quote": "Points for education + 1 year of Canadian work experience (Maximum 25 points) / Two or more post-secondary program credentials AND at least one of these credentials was issued on completion of a … | 25 | 50",
+      "date": "2026-12-06"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "in",
+        "field": "person.education_level",
+        "value": [
+         "two_or_more"
+        ]
+       },
+       {
+        "op": "gte",
+        "field": "person.canadian_work_years",
+        "value": 2
+       }
+      ]
+     },
+     "points": 50,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "C. Skill Transferability factors › Education",
+      "quote": "Points for education + 2 years or more of Canadian work experience (Maximum 50 points) / Two or more post-secondary program credentials AND at least one of these credentials was issued on completion of a … | 25 | 50",
+      "date": "2026-12-06"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "in",
+        "field": "person.education_level",
+        "value": [
+         "masters",
+         "professional"
+        ]
+       },
+       {
+        "op": "gte",
+        "field": "grid.lowest_clb.person.first_language",
+        "value": 7
+       },
+       {
+        "op": "lt",
+        "field": "grid.lowest_clb.person.first_language",
+        "value": 9
+       }
+      ]
+     },
+     "points": 25,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "C. Skill Transferability factors › Education",
+      "quote": "Points for CLB 7 or more on all first official language abilities, with one or more under CLB 9 (Maximum 25 points) / A university-level credential at the master’s level or at the level of an entry-to-practice professional degree … | 25 | 50",
+      "date": "2026-12-06"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "in",
+        "field": "person.education_level",
+        "value": [
+         "masters",
+         "professional"
+        ]
+       },
+       {
+        "op": "gte",
+        "field": "grid.lowest_clb.person.first_language",
+        "value": 9
+       }
+      ]
+     },
+     "points": 50,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "C. Skill Transferability factors › Education",
+      "quote": "Points for CLB 9 or more on all four first official language abilities (Maximum 50 points) / A university-level credential at the master’s level or at the level of an entry-to-practice professional degree … | 25 | 50",
+      "date": "2026-12-06"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "in",
+        "field": "person.education_level",
+        "value": [
+         "masters",
+         "professional"
+        ]
+       },
+       {
+        "op": "gte",
+        "field": "person.canadian_work_years",
+        "value": 1
+       },
+       {
+        "op": "lt",
+        "field": "person.canadian_work_years",
+        "value": 2
+       }
+      ]
+     },
+     "points": 25,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "C. Skill Transferability factors › Education",
+      "quote": "Points for education + 1 year of Canadian work experience (Maximum 25 points) / A university-level credential at the master’s level or at the level of an entry-to-practice professional degree … | 25 | 50",
+      "date": "2026-12-06"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "in",
+        "field": "person.education_level",
+        "value": [
+         "masters",
+         "professional"
+        ]
+       },
+       {
+        "op": "gte",
+        "field": "person.canadian_work_years",
+        "value": 2
+       }
+      ]
+     },
+     "points": 50,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "C. Skill Transferability factors › Education",
+      "quote": "Points for education + 2 years or more of Canadian work experience (Maximum 50 points) / A university-level credential at the master’s level or at the level of an entry-to-practice professional degree … | 25 | 50",
+      "date": "2026-12-06"
+     }
+    }
+   ]
+  },
+  {
+   "key": "crs.transferability_foreign_work",
+   "role": "PRINCIPAL",
+   "facts": [
+    "person.foreign_work_years",
+    "grid.lowest_clb.person.first_language",
+    "person.canadian_work_years"
+   ],
+   "maximum": 50,
+   "combine": "SUM",
+   "cap_group": "crs.skill_transferability",
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+    "section": "C. Skill Transferability factors",
+    "quote": "Foreign work experience | Points (Maximum 50 points)",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.foreign_work_years",
+        "value": 1
+       },
+       {
+        "op": "lt",
+        "field": "person.foreign_work_years",
+        "value": 3
+       },
+       {
+        "op": "gte",
+        "field": "grid.lowest_clb.person.first_language",
+        "value": 7
+       },
+       {
+        "op": "lt",
+        "field": "grid.lowest_clb.person.first_language",
+        "value": 9
+       }
+      ]
+     },
+     "points": 13,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "C. Skill Transferability factors › Foreign work experience – With good official language proficiency (Canadian Language Benchmark Level [CLB] 7 or higher)",
+      "quote": "Points for foreign work experience + CLB 7 or more on all first official language abilities, one or more under 9 … / 1 or 2 years of foreign work experience | 13 | 25",
+      "date": "2026-12-06"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.foreign_work_years",
+        "value": 1
+       },
+       {
+        "op": "lt",
+        "field": "person.foreign_work_years",
+        "value": 3
+       },
+       {
+        "op": "gte",
+        "field": "grid.lowest_clb.person.first_language",
+        "value": 9
+       }
+      ]
+     },
+     "points": 25,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "C. Skill Transferability factors › Foreign work experience – With good official language proficiency (Canadian Language Benchmark Level [CLB] 7 or higher)",
+      "quote": "Points for foreign work experience + CLB 9 or more on all four first official language abilities (Maximum 50 points) / 1 or 2 years of foreign work experience | 13 | 25",
+      "date": "2026-12-06"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.foreign_work_years",
+        "value": 1
+       },
+       {
+        "op": "lt",
+        "field": "person.foreign_work_years",
+        "value": 3
+       },
+       {
+        "op": "gte",
+        "field": "person.canadian_work_years",
+        "value": 1
+       },
+       {
+        "op": "lt",
+        "field": "person.canadian_work_years",
+        "value": 2
+       }
+      ]
+     },
+     "points": 13,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "C. Skill Transferability factors › Foreign work experience – With Canadian work experience",
+      "quote": "Points for foreign work experience + 1 year of Canadian work experience (Maximum 25 points) / 1 or 2 years of foreign work experience | 13 | 25",
+      "date": "2026-12-06"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.foreign_work_years",
+        "value": 1
+       },
+       {
+        "op": "lt",
+        "field": "person.foreign_work_years",
+        "value": 3
+       },
+       {
+        "op": "gte",
+        "field": "person.canadian_work_years",
+        "value": 2
+       }
+      ]
+     },
+     "points": 25,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "C. Skill Transferability factors › Foreign work experience – With Canadian work experience",
+      "quote": "Points for foreign work experience + 2 years or more of Canadian work experience (Maximum 50 points) / 1 or 2 years of foreign work experience | 13 | 25",
+      "date": "2026-12-06"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.foreign_work_years",
+        "value": 3
+       },
+       {
+        "op": "gte",
+        "field": "grid.lowest_clb.person.first_language",
+        "value": 7
+       },
+       {
+        "op": "lt",
+        "field": "grid.lowest_clb.person.first_language",
+        "value": 9
+       }
+      ]
+     },
+     "points": 25,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "C. Skill Transferability factors › Foreign work experience – With good official language proficiency (Canadian Language Benchmark Level [CLB] 7 or higher)",
+      "quote": "Points for foreign work experience + CLB 7 or more on all first official language abilities, one or more under 9 … / 3 years or more of foreign work experience | 25 | 50",
+      "date": "2026-12-06"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.foreign_work_years",
+        "value": 3
+       },
+       {
+        "op": "gte",
+        "field": "grid.lowest_clb.person.first_language",
+        "value": 9
+       }
+      ]
+     },
+     "points": 50,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "C. Skill Transferability factors › Foreign work experience – With good official language proficiency (Canadian Language Benchmark Level [CLB] 7 or higher)",
+      "quote": "Points for foreign work experience + CLB 9 or more on all four first official language abilities (Maximum 50 points) / 3 years or more of foreign work experience | 25 | 50",
+      "date": "2026-12-06"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.foreign_work_years",
+        "value": 3
+       },
+       {
+        "op": "gte",
+        "field": "person.canadian_work_years",
+        "value": 1
+       },
+       {
+        "op": "lt",
+        "field": "person.canadian_work_years",
+        "value": 2
+       }
+      ]
+     },
+     "points": 25,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "C. Skill Transferability factors › Foreign work experience – With Canadian work experience",
+      "quote": "Points for foreign work experience + 1 year of Canadian work experience (Maximum 25 points) / 3 years or more of foreign work experience | 25 | 50",
+      "date": "2026-12-06"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.foreign_work_years",
+        "value": 3
+       },
+       {
+        "op": "gte",
+        "field": "person.canadian_work_years",
+        "value": 2
+       }
+      ]
+     },
+     "points": 50,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "C. Skill Transferability factors › Foreign work experience – With Canadian work experience",
+      "quote": "Points for foreign work experience + 2 years or more of Canadian work experience (Maximum 50 points) / 3 years or more of foreign work experience | 25 | 50",
+      "date": "2026-12-06"
+     }
+    }
+   ]
+  },
+  {
+   "key": "crs.transferability_certificate",
+   "role": "PRINCIPAL",
+   "facts": [
+    "person.certificate_of_qualification",
+    "grid.lowest_clb.person.first_language"
+   ],
+   "maximum": 50,
+   "cap_group": "crs.skill_transferability",
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+    "section": "C. Skill Transferability factors",
+    "quote": "Certificate of qualification (for people in trade occupations) | Points (Maximum 50 points)",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.certificate_of_qualification",
+        "value": true
+       },
+       {
+        "op": "gte",
+        "field": "grid.lowest_clb.person.first_language",
+        "value": 5
+       },
+       {
+        "op": "lt",
+        "field": "grid.lowest_clb.person.first_language",
+        "value": 7
+       }
+      ]
+     },
+     "points": 25,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "C. Skill Transferability factors › Certificate of qualification (for people in trade occupations)",
+      "quote": "Points for certificate of qualification + CLB 5 or more on all first official language abilities, one or more under 7 … / With a certificate of qualification | 25 | 50",
+      "date": "2026-12-06"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.certificate_of_qualification",
+        "value": true
+       },
+       {
+        "op": "gte",
+        "field": "grid.lowest_clb.person.first_language",
+        "value": 7
+       }
+      ]
+     },
+     "points": 50,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "C. Skill Transferability factors › Certificate of qualification (for people in trade occupations)",
+      "quote": "Points for certificate of qualification + CLB 7 or more on all four first official language abilities … / With a certificate of qualification | 25 | 50",
+      "date": "2026-12-06"
+     }
+    }
+   ]
+  },
+  {
+   "key": "crs.sibling_in_canada",
+   "role": "PRINCIPAL",
+   "facts": [
+    "person.sibling_in_canada"
+   ],
+   "maximum": 15,
+   "cap_group": "crs.additional",
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+    "section": "D. Additional points",
+    "quote": "Brother or sister living in Canada (18 years or older, citizen or permanent resident) | 15",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.sibling_in_canada",
+      "value": true
+     },
+     "points": 15,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "D. Additional points › Breakdown of additional points",
+      "quote": "Brother or sister living in Canada who is a citizen or permanent resident of Canada | 15",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  },
+  {
+   "key": "crs.french",
+   "role": "PRINCIPAL",
+   "facts": [
+    "person.french_nclc_7_all_four",
+    "person.english_lowest_clb"
+   ],
+   "maximum": 50,
+   "cap_group": "crs.additional",
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+    "section": "D. Additional points",
+    "quote": "French language skills | 50",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.french_nclc_7_all_four",
+        "value": true
+       },
+       {
+        "op": "lte",
+        "field": "person.english_lowest_clb",
+        "value": 4
+       }
+      ]
+     },
+     "points": 25,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "D. Additional points › Breakdown of additional points",
+      "quote": "Scored NCLC 7 or higher on all four French language skills and scored CLB 4 or lower in English … | 25",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "eq",
+        "field": "person.french_nclc_7_all_four",
+        "value": true
+       },
+       {
+        "op": "gte",
+        "field": "person.english_lowest_clb",
+        "value": 5
+       }
+      ]
+     },
+     "points": 50,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "D. Additional points › Breakdown of additional points",
+      "quote": "Scored NCLC 7 or higher on all four French language skills and scored CLB 5 or higher on all four English skills | 50",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  },
+  {
+   "key": "crs.canadian_study",
+   "role": "PRINCIPAL",
+   "facts": [
+    "person.canadian_study_years"
+   ],
+   "maximum": 30,
+   "cap_group": "crs.additional",
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+    "section": "D. Additional points",
+    "quote": "Post-secondary education in Canada | 30",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "and",
+      "args": [
+       {
+        "op": "gte",
+        "field": "person.canadian_study_years",
+        "value": 1
+       },
+       {
+        "op": "lt",
+        "field": "person.canadian_study_years",
+        "value": 3
+       }
+      ]
+     },
+     "points": 15,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "D. Additional points › Breakdown of additional points",
+      "quote": "Post-secondary education in Canada - credential of one or two years | 15",
+      "date": "2026-12-05"
+     }
+    },
+    {
+     "when": {
+      "op": "gte",
+      "field": "person.canadian_study_years",
+      "value": 3
+     },
+     "points": 30,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "D. Additional points › Breakdown of additional points",
+      "quote": "Post-secondary education in Canada - credential three years or longer | 30",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  },
+  {
+   "key": "crs.provincial_nomination",
+   "role": "PRINCIPAL",
+   "facts": [
+    "person.provincial_nomination"
+   ],
+   "maximum": 600,
+   "cap_group": "crs.additional",
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+    "section": "D. Additional points",
+    "quote": "Provincial or territorial nomination | 600",
+    "date": "2026-12-05"
+   },
+   "bands": [
+    {
+     "when": {
+      "op": "eq",
+      "field": "person.provincial_nomination",
+      "value": true
+     },
+     "points": 600,
+     "source_ref": {
+      "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html",
+      "section": "D. Additional points › Breakdown of additional points",
+      "quote": "Provincial or territorial nomination | 600",
+      "date": "2026-12-05"
+     }
+    }
+   ]
+  }
+ ],
+ "language_conversion": [
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "SPEAKING",
+   "score_min": 4.0,
+   "score_max": 4.5,
+   "clb": 4,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "4 | 4.0 | 4.5 | 3.5 | 4.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "SPEAKING",
+   "score_min": 5.0,
+   "score_max": 5.0,
+   "clb": 5,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "5 | 5.0 | 5.0 | 4.0 | 5.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "SPEAKING",
+   "score_min": 5.5,
+   "score_max": 5.5,
+   "clb": 6,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "6 | 5.5 | 5.5 | 5.0 | 5.5",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "SPEAKING",
+   "score_min": 6.0,
+   "score_max": 6.0,
+   "clb": 7,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "7 | 6.0 | 6.0 | 6.0 | 6.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "SPEAKING",
+   "score_min": 6.5,
+   "score_max": 6.5,
+   "clb": 8,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "8 | 6.5 | 7.5 | 6.5 | 6.5",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "SPEAKING",
+   "score_min": 7.0,
+   "score_max": 7.0,
+   "clb": 9,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "9 | 7.0 | 8.0 | 7.0 | 7.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "SPEAKING",
+   "score_min": 7.5,
+   "score_max": 9.0,
+   "clb": 10,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "10 and above | 7.5-9.0 | 8.5-9.0 | 8.0-9.0 | 7.5-9.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "LISTENING",
+   "score_min": 4.5,
+   "score_max": 4.5,
+   "clb": 4,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "4 | 4.0 | 4.5 | 3.5 | 4.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "LISTENING",
+   "score_min": 5.0,
+   "score_max": 5.0,
+   "clb": 5,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "5 | 5.0 | 5.0 | 4.0 | 5.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "LISTENING",
+   "score_min": 5.5,
+   "score_max": 5.5,
+   "clb": 6,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "6 | 5.5 | 5.5 | 5.0 | 5.5",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "LISTENING",
+   "score_min": 6.0,
+   "score_max": 7.0,
+   "clb": 7,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "7 | 6.0 | 6.0 | 6.0 | 6.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "LISTENING",
+   "score_min": 7.5,
+   "score_max": 7.5,
+   "clb": 8,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "8 | 6.5 | 7.5 | 6.5 | 6.5",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "LISTENING",
+   "score_min": 8.0,
+   "score_max": 8.0,
+   "clb": 9,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "9 | 7.0 | 8.0 | 7.0 | 7.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "LISTENING",
+   "score_min": 8.5,
+   "score_max": 9.0,
+   "clb": 10,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "10 and above | 7.5-9.0 | 8.5-9.0 | 8.0-9.0 | 7.5-9.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "READING",
+   "score_min": 3.5,
+   "score_max": 3.5,
+   "clb": 4,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "4 | 4.0 | 4.5 | 3.5 | 4.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "READING",
+   "score_min": 4.0,
+   "score_max": 4.5,
+   "clb": 5,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "5 | 5.0 | 5.0 | 4.0 | 5.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "READING",
+   "score_min": 5.0,
+   "score_max": 5.5,
+   "clb": 6,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "6 | 5.5 | 5.5 | 5.0 | 5.5",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "READING",
+   "score_min": 6.0,
+   "score_max": 6.0,
+   "clb": 7,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "7 | 6.0 | 6.0 | 6.0 | 6.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "READING",
+   "score_min": 6.5,
+   "score_max": 6.5,
+   "clb": 8,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "8 | 6.5 | 7.5 | 6.5 | 6.5",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "READING",
+   "score_min": 7.0,
+   "score_max": 7.5,
+   "clb": 9,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "9 | 7.0 | 8.0 | 7.0 | 7.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "READING",
+   "score_min": 8.0,
+   "score_max": 9.0,
+   "clb": 10,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "10 and above | 7.5-9.0 | 8.5-9.0 | 8.0-9.0 | 7.5-9.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "WRITING",
+   "score_min": 4.0,
+   "score_max": 4.5,
+   "clb": 4,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "4 | 4.0 | 4.5 | 3.5 | 4.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "WRITING",
+   "score_min": 5.0,
+   "score_max": 5.0,
+   "clb": 5,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "5 | 5.0 | 5.0 | 4.0 | 5.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "WRITING",
+   "score_min": 5.5,
+   "score_max": 5.5,
+   "clb": 6,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "6 | 5.5 | 5.5 | 5.0 | 5.5",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "WRITING",
+   "score_min": 6.0,
+   "score_max": 6.0,
+   "clb": 7,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "7 | 6.0 | 6.0 | 6.0 | 6.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "WRITING",
+   "score_min": 6.5,
+   "score_max": 6.5,
+   "clb": 8,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "8 | 6.5 | 7.5 | 6.5 | 6.5",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "WRITING",
+   "score_min": 7.0,
+   "score_max": 7.0,
+   "clb": 9,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "9 | 7.0 | 8.0 | 7.0 | 7.0",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "test": "IELTS_GENERAL",
+   "skill": "WRITING",
+   "score_min": 7.5,
+   "score_max": 9.0,
+   "clb": 10,
+   "source_ref": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Trades Program › IELTS: International English Language Testing System",
+    "quote": "10 and above | 7.5-9.0 | 8.5-9.0 | 8.0-9.0 | 7.5-9.0",
+    "date": "2026-12-05"
+   }
+  }
+ ]
+}
