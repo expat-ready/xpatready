@@ -41,3 +41,41 @@ Named in the PR, for the Lead to row: a staff route listing services (rule by se
 A real screen reader; an intended user's unaided walk (D17/D20 stay with the founder); the 5 s SENDING refresh and Cancel under a long send (the local adapter finishes at once).
 
 Reviewer: Changes 23491a95b922226348ed3e275e2b42ae639df25c
+
+# FO-12s review, round 2 (diff only, REVIEW.md §4 and P-277)
+
+Head reviewed: `7ecab87c79c40216c4401babc329d8e64216ace3`. Read only `git diff 23491a95b 7ecab87c79 -- …/prototype` (the merge of main's `tests/qa/qa_r118_part2_walk.ts` skipped), and the builder's answers in `product/qa/reviews/claude-eager-cannon-yddn5n.pr-body.md`. Not a risky PR (no money, permission, schema, CI or merge-rule change).
+
+**Summary: 0 Important, 2 Nit, 0 Pre-existing** (new in this round; P1 from round 1 stays logged, see below).
+
+## What I ran (own isolated copies :4706 and :4707, stopped after; never :4400)
+* `check_fo12s_automation_browser.ts 4706 xr_studio_r2fo12a` with `JOURNEY_STRICT=1`: **50/50**, exit 0 (45 before, plus the new I1, I2, N1, N2 and M2 lines).
+* `tests/journeys/j_36.ts r2fo12b 4707`: **27/27**, exit 0.
+
+## Round-1 findings: each one checked
+* **1 (I1), fixed, root cause.** `sales/leads-page.tsx:76-78`: `mmBlocked` now covers `saved.nothing`, `blocked`, `!ready` and `!saved.ready`, each with its own words. The fail line (a personal view with someone else's owner, opened from the address) passes, and the builder's mutation run shows that line fails without the fix.
+* **2 (I2), fixed, root cause.** `leads-page.tsx:92,155`: `key={mmRound}` is bumped on each open, so every opening mounts a fresh dialog (subject, body, preview and request id). This is the same pattern as `AddLeadPanel`'s `addKey`. The fail line (preview, Cancel, reopen: no preview, empty words, Send off) passes, and the mutation shows it fails without the fix.
+* **N1, fixed.** `message-many-results-page.tsx:17-19,39,80`: a 403 gives role words and no Try again, on both the list and `:id`. Those roles match the server (`bulk/routes.ts:1`). The fail line passes.
+* **N2, fixed.** There is now a prospect-page line (an engaged lead, then the Follow-ups section and Add to follow-up). It passes.
+* **N3, resolved with a reason I accept.** `follow-ups.tsx:16-19,74`: the automation read carries no firm zone, so the section now says "Times in your computer's time zone (…)" and no longer implies the firm's zone. Showing the firm's zone needs a server field, which is out of scope for a screens row.
+* **P1, accepted as out of this row's scope (the tech lead's call).** The preview key leaves out the people (`api/…/bulk/service.ts`, FO-12c), and this screens PR changes no server file. Finding 2 was what made the gap reachable for an unbounded time; with it fixed, the window shrinks to one opening of the dialog. The screens now say so in two places: "The list is read again when you press Send…" (`message-many-dialog.tsx:80`) and "When Send was pressed: …" (`message-many-results-page.tsx:48`). I agree with the builder's Question 1: a small FO-12c runtime row that adds the sorted recipient ids to `#previewKey`, with a pass and a fail test. That row should land before R1.36 is called done, but it need not hold this PR's label.
+
+## Breaker fixes in the diff (checked so they add nothing new)
+* **M2:** `message-many-dialog.tsx:30`: each fresh preview gets a new request id and `send.reset()`. A Send repeated after a lost answer keeps the same id, which is idempotent. A lost answer reads "We could not confirm the send…" and never "Not sent". The suite line (the first answer dropped by `route.abort`, then a second preview and Send) shows two different ids and two sends. The test widens the firm's frequency limit and then sets it back to the registered default (`library.ts:32`, 1 per 7 days). Correct.
+* **m3** (`follow-ups.tsx:49,81`, a ref guard cleared in `onSettled`), **m4** (5xx detail hidden), **m6** (`wordsKey` trimmed, and field errors tied to `ask.variables === wordsKey`): correct, and nothing else changes.
+* **m2 / m8:** see the two Nits below.
+
+## Findings (new in this diff)
+**N4. Nit: Cancel the send may still drop focus to the page body** (bug class: focus target not yet gone; WCAG 2.4.3; fixes the symptom only). `message-many-results-page.tsx:31,66`. `onSettled` closes the dialog and only starts the refetch. `onCloseAutoFocus` runs when the dialog closes, and at that moment the old Cancel button is still connected (the SENDING notice goes only when the refetch answers). So `returnFocus` picks the button, which is then removed, and focus falls to `<body>`. The comment on line 31 claims focus goes to the heading. There is no test, because the local adapter never stays SENDING. *Fix:* in `onSuccess`, `await qc.refetchQueries({ queryKey: key })` before `setAsking(false)`, or set a `done` ref on success so `returnFocus` picks `main h1`.
+
+**N5. Nit: the dialog's "To:" line reads awkwardly** (plain words). `leads-page.tsx:79,155` builds "the leads in Mine, … as this page lists them (before the search box)" and "the leads in Unassigned leads". The search box always turns the button off, so "(before the search box)" can never apply and only adds doubt. *Fix:* drop the parenthesis, and give each chip its own phrase (for example "your open leads", "unassigned leads", "all open leads").
+
+## Journey test (reviewer role)
+The two suites above stand in for the walk on this diff. On the round-1 rubric (`journey-test-reviewer-2026-12-05.md`), plain words and feedback and state each move from ½ to 1. Correct data stays ½ until the FO-12c key row lands (P1): the count shown can still differ from the count sent if the list changes while the dialog is open, though the screen now says so. **Score: 9.5 / 10, Pass.**
+
+## Could not check
+Cancel during a long SENDING send (the local adapter finishes at once), so N4 comes from reading the code. A real screen reader. An intended user's unaided walk (D17/D20, which stay with the founder).
+
+Reviewer: Approve 7ecab87c79c40216c4401babc329d8e64216ace3
+
+Verdict: Approve 7ecab87c79c40216c4401babc329d8e64216ace3

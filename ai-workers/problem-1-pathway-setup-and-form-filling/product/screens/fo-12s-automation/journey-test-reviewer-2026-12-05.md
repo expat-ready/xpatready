@@ -37,3 +37,6 @@ Run rows: one per enrolment. Outbox: only consenting people get a row, and the p
 **Score: 8.5 / 10. Pass (8 or more, no 0)**, but the two Important findings in `review.md` still block Approve under REVIEW.md. Fixes that would raise the low criteria, most valuable first: reset the dialog on open (finding 2); disable Message many while the list shows nothing (finding 1); plain 403 words (N1).
 
 Could not test: a real screen reader; an intended user's unaided walk (D17/D20, the founder's); Cancel during a long SENDING send.
+
+## Round 2 (head 7ecab87c79c40216c4401babc329d8e64216ace3, 6 Dec)
+On fresh isolated copies (:4706, :4707): j_36 passed 27/27 and `check_fo12s_automation_browser.ts` passed 50/50 (strict). Plain words moves to 1 (N1 fixed) and feedback and state moves to 1 (a reopened dialog is fresh; I2 fixed). Correct data stays ½: the audience under a saved view is fixed (I1), but the server's preview key still leaves out the people (P1, an FO-12c row for the tech lead). **Score: 9.5 / 10, Pass.** Details are in `review.md` Round 2.
