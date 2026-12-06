@@ -12,6 +12,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { GridFile, gridSha } from "../../api/src/library-score-grids.ts";
 import { client, type Res } from "./api.ts";
 import { loadStream, type StreamFile } from "./setup_provincial_streams.ts";
 
@@ -22,6 +23,20 @@ export const gridFile = (name: string) => JSON.parse(readFileSync(join(STUDIO, "
 type Call = (method: string, path: string, body?: unknown, actor?: string | null) => Promise<Res>;
 const words = (r: Res) => `${r.status} ${JSON.stringify(r.body?.detail ?? r.body?.message ?? r.body).slice(0, 300)}`;
 
+/** Imports each grid (author) and approves it (a second person), unless the library already holds that exact file; the
+ *  first refusal, or null. Copilot on #5296: an older stored grid is never kept as it is: it is replaced through the same
+ *  door, or the door's refusal (an approved import waiting for a release) stops the load. */
+export async function importGrids(call: Call, sql: (q: string) => string, grids: { key: string; label: string }[]): Promise<string | null> {
+  for (const g of grids) {
+    if (sql(`select coalesce(max(import_sha256), '') from score_ruleset where key='${g.key}'`) === gridSha(GridFile.parse(g))) continue;
+    const p = await call("POST", "/library/score-grids", { grid: g, reason: `AS-1c: ${g.label}, cited from IRCC's pages read on 5 Dec 2026 (or Sample)` }, "user-A");
+    if (p.status >= 300) return `importing ${g.key}: ${words(p)}`;
+    const a = await call("POST", `/library/changes/${p.body.id}/approve`, { note: "Second person: the grid's rows checked against the sources file (AS-1c)." }, "user-C");
+    if (a.status >= 300) return `approving ${g.key}: ${words(a)}`;
+  }
+  return null;
+}
+
 /** Loads and releases the combination; its id and each step's refusal, if any. */
 export async function loadExpressEntry(call: Call, sql: (q: string) => string, f: ExpressEntryFile = expressEntryFile()): Promise<{ combination: string; problems: string[] }> {
   let prog = await call("POST", "/program-nodes", { kind: "PROGRAM", parentKey: f.program.pathway, label: f.program.label, description: f.program.description }, "user-A");
@@ -29,17 +44,7 @@ export async function loadExpressEntry(call: Call, sql: (q: string) => string, f
   if (prog.status >= 300) return { combination: "", problems: [`the program: ${words(prog)}`] };
   return loadStream(call, sql, { ...f, province: f.program.label }, {
     parentKey: String(prog.body.programNodeKey),
-    beforeSubmit: async () => {
-      for (const name of f.grids) {
-        const g = gridFile(name);
-        if (sql(`select count(*) from score_ruleset where key='${g.key}'`) !== "0") continue;   // loaded before
-        const p = await call("POST", "/library/score-grids", { grid: g, reason: `AS-1c: ${g.label}, cited from IRCC's pages read on 5 Dec 2026 (or Sample)` }, "user-A");
-        if (p.status >= 300) return `importing ${name}: ${words(p)}`;
-        const a = await call("POST", `/library/changes/${p.body.id}/approve`, { note: "Second person: the grid's rows checked against the sources file (AS-1c)." }, "user-C");
-        if (a.status >= 300) return `approving ${name}: ${words(a)}`;
-      }
-      return null;
-    },
+    beforeSubmit: () => importGrids(call, sql, f.grids.map(gridFile)),
   });
 }
 

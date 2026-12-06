@@ -302,20 +302,31 @@ def combination():
     gates = [
         {"key": "fsw.language", "label": "First official language at CLB 7 or higher in all 4 abilities", "condition": AND(*lang),
          "source": src(LANG, "Federal Skilled Worker Program › First official language", "Language | Minimum level for all 4 abilities / English | CLB 7")},
-        {"key": "fsw.work_experience", "label": "At least 1 year of skilled work experience", "condition": gte(SWE, 1),
-         "source": src(FSW, "Minimum requirements › Skilled work experience", "be at least 1 year of continuous work or 1,560 hours total (30 hours per week)", READ1)},
-        {"key": "fsw.work_teer", "label": "Skilled work in TEER 0, 1, 2 or 3, in the last 10 years", "condition": eq("person.skilled_work_teer_0_to_3", True),
-         "source": src(FSW, "Minimum requirements › Skilled work experience", "in 1 of these TEER categories: 0, 1, 2, or 3", READ1)},
+        {"key": "fsw.work_experience", "label": "At least 1 year of continuous paid skilled work, or 1,560 hours total", "condition": eq("person.fsw_minimum_work_met", True),
+         "source": src(FSW, "Minimum requirements › Skilled work experience", "be paid work (you must have been paid wages or earned commission—volunteer work or unpaid internships don’t count) / "
+                       "be at least 1 year of continuous work or 1,560 hours total (30 hours per week) / "
+                       "For part-time work, you can work more or less than 15 hours/week as long as it adds up to 1,560 hours. / "
+                       "We don’t count any hours you work above 30 hours/week.", READ3)},
+        {"key": "fsw.work_teer", "label": "Skilled work in TEER 0, 1, 2 or 3, in the primary occupation, in the last 10 years", "condition": eq("person.skilled_work_teer_0_to_3", True),
+         "source": src(FSW, "Minimum requirements › Skilled work experience", "be in 1 of these TEER categories: 0, 1, 2, or 3 / "
+                       "have the same NOC as the job you want to use for your immigration application (called your primary occupation) / "
+                       "have been obtained within the last 10 years, in Canada or abroad", READ3)},
         {"key": "fsw.education", "label": "A Canadian credential, or a foreign one with an Educational Credential Assessment", "condition": eq("person.education_assessed", True),
-         "source": src(FSW, "Minimum requirements › Education", "an Educational Credential Assessment for immigration purposes", READ1)},
+         "source": src(FSW, "Minimum requirements › Education", "If you went to school in Canada, you must have a certificate, diploma or degree from a Canadian: / "
+                       "If you have foreign education, you must have: / a completed educational credential and / "
+                       "an Educational Credential Assessment for immigration purposes", READ3)},
         {"key": "fsw.funds", "label": "Enough money to settle, or a valid job offer while able to work in Canada", "condition": eq("person.settlement_funds_met", True),
-         "source": src(FSW, "Minimum requirements › Proof of funds", "You must show that you have enough money for you and your family to settle in Canada.", READ1)},
+         "source": src(FSW, "Proof of funds", "You must show that you have enough money for you and your family to settle in Canada. / "
+                       "No, you don't need proof of funds if you: / are currently able to legally work in Canada, and / "
+                       "have a valid job offer from an employer in Canada", READ3)},
         {"key": "fsw.admissible", "label": "Admissible to Canada", "condition": eq("person.admissible_to_canada", True),
          "source": src(FSW, "Minimum requirements › Admissibility", "You must be admissible to Canada.", READ1)},
     ]
     facts = [fact(f"{FL}.{sk}", f"First official language: {sk}, CLB level", f"The person's CLB level in {sk} in their first official language, from an approved test.", "number") for sk in SKILLS]
-    facts += [fact(SWE, "Years of skilled work experience", "Full years of paid skilled work (TEER 0 to 3) in the last 10 years, in Canada or abroad.", "number"),
-              fact("person.skilled_work_teer_0_to_3", "Skilled work in TEER 0 to 3", "Whether the skilled work is in TEER 0, 1, 2 or 3 and within the last 10 years.", "yes_no"),
+    facts += [fact("person.fsw_minimum_work_met", "Minimum skilled work met", "Whether the person has at least 1 year of continuous paid skilled work, or 1,560 hours total "
+                   "(part-time jobs adding up; hours above 30 a week not counted; volunteer work and unpaid internships not counted).", "yes_no"),
+              fact("person.skilled_work_teer_0_to_3", "Skilled work in TEER 0 to 3", "Whether that skilled work is in TEER 0, 1, 2 or 3, in the NOC of the primary occupation, "
+                   "and within the last 10 years, in Canada or abroad.", "yes_no"),
               fact("person.education_assessed", "Credential Canadian or assessed", "Whether the person has a Canadian credential, or a foreign one with an Educational Credential Assessment.", "yes_no"),
               fact("person.settlement_funds_met", "Settlement funds shown, or exempt", "Whether the person can show the settlement funds, or is exempt (able to work in Canada with a valid job offer).", "yes_no"),
               fact("person.admissible_to_canada", "Admissible to Canada", "Whether the person is admissible to Canada.", "yes_no")]

@@ -33,15 +33,15 @@
    "valueType": "number"
   },
   {
-   "key": "person.skilled_work_years",
-   "label": "Years of skilled work experience (Sample wording)",
-   "meaning": "Full years of paid skilled work (TEER 0 to 3) in the last 10 years, in Canada or abroad.",
-   "valueType": "number"
+   "key": "person.fsw_minimum_work_met",
+   "label": "Minimum skilled work met (Sample wording)",
+   "meaning": "Whether the person has at least 1 year of continuous paid skilled work, or 1,560 hours total (part-time jobs adding up; hours above 30 a week not counted; volunteer work and unpaid internships not counted).",
+   "valueType": "yes_no"
   },
   {
    "key": "person.skilled_work_teer_0_to_3",
    "label": "Skilled work in TEER 0 to 3 (Sample wording)",
-   "meaning": "Whether the skilled work is in TEER 0, 1, 2 or 3 and within the last 10 years.",
+   "meaning": "Whether that skilled work is in TEER 0, 1, 2 or 3, in the NOC of the primary occupation, and within the last 10 years, in Canada or abroad.",
    "valueType": "yes_no"
   },
   {
@@ -101,22 +101,22 @@
   },
   {
    "key": "fsw.work_experience",
-   "label": "At least 1 year of skilled work experience",
+   "label": "At least 1 year of continuous paid skilled work, or 1,560 hours total",
    "condition": {
-    "op": "gte",
-    "field": "person.skilled_work_years",
-    "value": 1
+    "op": "eq",
+    "field": "person.fsw_minimum_work_met",
+    "value": true
    },
    "source": {
     "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
     "section": "Minimum requirements › Skilled work experience",
-    "quote": "be at least 1 year of continuous work or 1,560 hours total (30 hours per week)",
-    "date": "2026-12-04"
+    "quote": "be paid work (you must have been paid wages or earned commission—volunteer work or unpaid internships don’t count) / be at least 1 year of continuous work or 1,560 hours total (30 hours per week) / For part-time work, you can work more or less than 15 hours/week as long as it adds up to 1,560 hours. / We don’t count any hours you work above 30 hours/week.",
+    "date": "2026-12-06"
    }
   },
   {
    "key": "fsw.work_teer",
-   "label": "Skilled work in TEER 0, 1, 2 or 3, in the last 10 years",
+   "label": "Skilled work in TEER 0, 1, 2 or 3, in the primary occupation, in the last 10 years",
    "condition": {
     "op": "eq",
     "field": "person.skilled_work_teer_0_to_3",
@@ -125,8 +125,8 @@
    "source": {
     "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
     "section": "Minimum requirements › Skilled work experience",
-    "quote": "in 1 of these TEER categories: 0, 1, 2, or 3",
-    "date": "2026-12-04"
+    "quote": "be in 1 of these TEER categories: 0, 1, 2, or 3 / have the same NOC as the job you want to use for your immigration application (called your primary occupation) / have been obtained within the last 10 years, in Canada or abroad",
+    "date": "2026-12-06"
    }
   },
   {
@@ -140,8 +140,8 @@
    "source": {
     "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
     "section": "Minimum requirements › Education",
-    "quote": "an Educational Credential Assessment for immigration purposes",
-    "date": "2026-12-04"
+    "quote": "If you went to school in Canada, you must have a certificate, diploma or degree from a Canadian: / If you have foreign education, you must have: / a completed educational credential and / an Educational Credential Assessment for immigration purposes",
+    "date": "2026-12-06"
    }
   },
   {
@@ -154,9 +154,9 @@
    },
    "source": {
     "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
-    "section": "Minimum requirements › Proof of funds",
-    "quote": "You must show that you have enough money for you and your family to settle in Canada.",
-    "date": "2026-12-04"
+    "section": "Proof of funds",
+    "quote": "You must show that you have enough money for you and your family to settle in Canada. / No, you don't need proof of funds if you: / are currently able to legally work in Canada, and / have a valid job offer from an employer in Canada",
+    "date": "2026-12-06"
    }
   },
   {

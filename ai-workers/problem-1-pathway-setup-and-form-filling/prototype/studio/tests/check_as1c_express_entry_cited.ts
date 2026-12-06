@@ -20,6 +20,7 @@
 //   C6 (with a port: an isolated copy) loaded and released through the routes (tests/runtime/setup_express_entry.ts):
 //      listAssessable() returns the combination as assessment only; each stored grid's hash and the release's are the
 //      file's (stable across two imports: a second load imports nothing new and releases nothing new).
+//      An older stored grid is not skipped: loading the file again stops with the import door's refusal (Copilot, #5296).
 //   tsx --tsconfig studio/api/tsconfig.json studio/tests/check_as1c_express_entry_cited.ts
 //   zsh studio/tools/isolated.sh runtime_as1c 4437 start && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_as1c_express_entry_cited.ts 4437 xr_studio_runtime_as1c
 import "reflect-metadata";
@@ -30,7 +31,7 @@ import { assess } from "../engine/eligibility/assess.ts";
 import { ConfiguratorEligibility, prismaReleases, type ReleaseRow } from "../api/src/configurator/eligibility.door.ts";
 import { GridFile, gridSha } from "../api/src/library-score-grids.ts";
 import { client } from "./runtime/api.ts";
-import { expressEntryFile, gridFile, loadExpressEntry } from "./runtime/setup_express_entry.ts";
+import { expressEntryFile, gridFile, importGrids, loadExpressEntry } from "./runtime/setup_express_entry.ts";
 import { failsWords } from "../web/src/runtime/eligibility-fails.ts";
 import type { SnapGrid } from "../engine/score-grids.ts";
 import type { Snapshot } from "../engine/snapshot.ts";
@@ -224,7 +225,7 @@ const EE_ROW: ReleaseRow = { id: "00000000-0000-4000-8000-0000000a51c0", combina
 const door = new ConfiguratorEligibility({ released: async () => [EE_ROW], byId: async (id) => (id === EE_ROW.id ? EE_ROW : null) });
 type Facts = Record<string, unknown>;
 const four = (prefix: string, clb: number) => Object.fromEntries(["reading", "writing", "listening", "speaking"].map((k) => [`${prefix}.${k}`, clb]));
-const GATES_MET = { "person.skilled_work_teer_0_to_3": true, "person.education_assessed": true, "person.settlement_funds_met": true, "person.admissible_to_canada": true };
+const GATES_MET = { "person.fsw_minimum_work_met": true, "person.skilled_work_teer_0_to_3": true, "person.education_assessed": true, "person.settlement_funds_met": true, "person.admissible_to_canada": true };
 const NONE = { "person.arranged_employment": false, "person.studied_in_canada_2_years": false, "person.worked_in_canada_1_year": false, "person.relative_in_canada": false, "person.high_wage_experience_tier": "none",
   "person.certificate_of_qualification": false, "person.sibling_in_canada": false, "person.french_nclc_7_all_four": false, "person.canadian_study_years": 0, "person.provincial_nomination": false };
 const run1 = (p: Facts, sp?: Facts) => door.assess({ release_id: EE_ROW.id, persons: [{ role: "principal", known: p }, ...(sp ? [{ role: "spouse" as const, known: sp }] : [])] });
@@ -318,6 +319,13 @@ if (PORT && DB) {
       !second.problems.length && second.combination === first.combination && sql(`select count(*) from config_release where status='RELEASED'`) === releases && stored === want && snapped === want, { stored, snapped, want });
     const r = await live.assess({ release_id: listed!.release_id, persons: [{ role: "principal", known: PA }] });
     ok("C6 pass: the released combination gives profile PA's hand-computed totals (FSW 70, CRS 469) through the database door", total(r, "express_entry.fsw") === 70 && total(r, "express_entry.crs") === 469, r.scores.map((g) => [g.grid, g.total]));
+    // Copilot on #5296 (stale grid): a stored grid that is not the file is never skipped. Here an older FSW grid is approved
+    // and waits for the next release; loading the file again stops with the door's refusal instead of releasing the old one.
+    const stale = { ...FSWF, label: `${FSWF.label} (an older import)` }, staleSha = gridSha(GridFile.parse(stale));
+    const put = await importGrids(call, sql, [stale]), storedNow = sql(`select import_sha256 from score_ruleset where key='express_entry.fsw'`);
+    const again = await importGrids(call, sql, [FSWF]);
+    ok("C6 fail: with an older grid stored, loading the file is refused in words (Waits for a release), never skipped as loaded before",
+      put === null && storedNow === staleSha && typeof again === "string" && /importing express_entry\.fsw: 409 .*Release/.test(again), { put, storedNow, staleSha, again });
   } finally { await db.$disconnect(); }
 }
 
