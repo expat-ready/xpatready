@@ -139,8 +139,7 @@ export class MyCalendarController {
 @Controller("api/public/calendar")
 export class CalendarCallbackController {
   constructor(@Inject(MyCalendar) private readonly c: MyCalendar) {}
-  @OpenRead("the calendar provider's return after a person's consent: the adapter's signed state names the person (FO-3s5, AG-4-40)")
-  @Get("callback") async callback(@Req() r: R, @Query() q: Record<string, unknown>, @Res() res: Rs) {
+  @OpenRead("the calendar provider's return after a person's consent: the adapter's signed state names the person (FO-3s5, AG-4-40)") @Get("callback") async callback(@Req() r: R, @Query() q: Record<string, unknown>, @Res() res: Rs) {
     const bound = signinCookieOf(r.headers?.cookie);
     const to = await this.c.callback(q, bound);
     // One use, but only by its own return (review r2 N1): a refused return (another tab's, a replay) leaves the

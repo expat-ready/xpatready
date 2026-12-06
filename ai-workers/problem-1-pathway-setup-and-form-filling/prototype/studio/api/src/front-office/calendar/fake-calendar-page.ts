@@ -68,8 +68,7 @@ export class FakeCalendarPageController {
 
   private fake(): CalendarFake | null { const s = this.source(); return s.environment === "local" && s.fake ? s.fake : null; }
 
-  @OpenRead("the copy's stand-in for a calendar provider's consent page, local only, the fake's state the key; writes nothing (FO-3s5)") @Get("consent")
-  consent(@Query("state") state: unknown, @Res({ passthrough: true }) res: Rs) {
+  @OpenRead("the copy's stand-in for a calendar provider's consent page, local only, the fake's state the key; writes nothing (FO-3s5)") @Get("consent") consent(@Query("state") state: unknown, @Res({ passthrough: true }) res: Rs) {
     if (!this.fake() || typeof state !== "string" || !STATE.test(state)) return gone(res);
     headers(res);
     const s = encodeURIComponent(state);
@@ -95,8 +94,7 @@ export class FakeCalendarPageController {
     return page("Test calendar sign-in", `<p role="status">Cancelled.</p>`);
   }
 
-  @OpenRead("the copy's test calendar: its calendars, the busy times added on it and the events the app wrote, local only; writes nothing (FO-3s5)") @Get("calendar")
-  async calendar(@Res({ passthrough: true }) res: Rs) {
+  @OpenRead("the copy's test calendar: its calendars, the busy times added on it and the events the app wrote, local only; writes nothing (FO-3s5)") @Get("calendar") async calendar(@Res({ passthrough: true }) res: Rs) {
     const f = this.fake();
     if (!f) return gone(res);
     headers(res);
