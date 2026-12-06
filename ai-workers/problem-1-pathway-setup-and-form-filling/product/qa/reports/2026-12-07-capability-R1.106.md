@@ -29,7 +29,7 @@ Asked by Lead 43 through the Founder desk. Cloud qa, Opus 5.5 medium (P-930). Ma
 * **Cause:** the grid facts (age, marital status, education, second language…) are not canonical fields, so `api/src/configurator/eligibility.door.ts:114,120` sends `value_type: null`. The sheet then renders a free-text box: `type="text"` for age, no number check (`NOT_A_NUMBER` never shows), and no choice list for marital status, which takes free text.
 * **What a person sees:** "abc" as age → Run → the run is stored (1 → 2 rows) → FSW Age reads **0**/12 and the total reads "0 so far", and "Missing answers" no longer asks for age.
 * **Expected:** a non-number is refused on its field in words and nothing runs; or it is read as missing ("—", still listed), never as an earned 0.
-* **Evidence:** A3 and A3b FAIL twice (`2026-12-07-capability-R1.106/a3-abc-card.png`). The check is `tests/qa/r1106_answers_walk.ts`; it fails today and passes when fixed.
+* **Evidence:** A3 and A3b FAIL twice (screenshots are not committed: `.gitignore` keeps qa PNGs out). The check is `tests/qa/r1106_answers_walk.ts`; it fails today and passes when fixed.
 * **Owning lane (guess):** screens (FO-15s) with configurator (AS-1c grid facts' types and allowed values).
 
 ## P-339

@@ -9,7 +9,7 @@
 * **P-339 holds:** walks [47713589715](https://github.com/expat-ready/xpatready/actions/runs/47713589715) gave j_106 PASS 11/0 on main f44d143cf (#5514's merge), and nothing in the area changed since. Works now waits only on QA-906.
 * j_106 passed 11/11 on two fresh copies.
 * Files:
-  * `qa/reports/2026-12-07-capability-R1.106.md`, plus 2 screenshots
+  * `qa/reports/2026-12-07-capability-R1.106.md`
   * `qa/CAPABILITIES.md` (the R1.106 row)
   * `qa/clauses.tsv`
   * `qa/BUGS.md` (QA-906)
