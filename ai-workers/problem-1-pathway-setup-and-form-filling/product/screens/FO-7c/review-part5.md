@@ -43,3 +43,38 @@ Full table and evidence: `journey-test-reviewer-2026-12-06.md`. The half points 
 **Verdict: Approve.** No open Important. N1-N3 are Nits and P1 is Pre-existing.
 
 Reviewer: Approve 168eca2c78c52ddac154fb32f8f25f213323df50
+
+---
+
+## Round 2 (diff only, P-277): `git diff 168eca2c78..9025fb7167 -- prototype` (c91c7a6162 adds only the PR body)
+
+0 Important, 0 Nit, 0 Pre-existing (new). Nothing raised outside the diff.
+
+### Earlier findings, each checked
+| Finding | Where in the diff | Fixed? |
+|---|---|---|
+| R1 N1 / breaker Minor 3: focus lost after Check again | `section.tsx`: status words get `ref` + `tabIndex={-1}`; `checkAgain`'s `finally` focuses them on the next frame (success and failure). Browser line in `check_fo7s2_card_browser.ts` asserts `activeElement` is `[data-card-words]`. | Yes |
+| R1 N2(a): home-item assert always true | `check_fo7c_card_payments.ts`: Owners' items marked read first, then asserted `itemsA().length === ownersA.length && every(!read)`, so the break must make each item unread again. | Yes |
+| R1 N2(b): j_57 "firm A untouched" | `j_57.ts:154` now also asserts `seeded === "PENDING"` and `checkLines() === lines1` (no firm A line from firm B's check). It checks lines, not firm A's row status, but the label now says that. | Yes |
+| R1 N3: break-mail key not pinned | New scratch line: break → check to ACTIVE → break again → `mail.sent.length === m0 + 2 * ownersA.length`, 4 lines. The builder's constant-key mutation fails it. | Yes |
+| Breaker Minor 1: no limit on concurrent checks | `account.ts:197-213`: per-firm in-process single-flight (`checking` map). Correctness read: (1) the map key is the session's firm, so firms never share; (2) a refusal (502, or a 500 from mail or `mailReady`) rejects the one shared promise, and every waiter `await`s it, so each gets the same error and no rejection is left unhandled; (3) `.finally` deletes the key once settled, and a key is set only when absent, so no later run is dropped by mistake; (4) `this.view(actor)` runs per caller after the shared run, so each caller gets its own answer. The audit line names the first caller as actor; with two Owners of one firm pressing at once, only one read happens, so one line naming one of them is right. A check that arrives while a run is finishing (mail dispatch after the commit) gets that run's read, which is fresh to within that run. Single process only, as the docblock says; the scripted-token throttle stays the round 1 Question. New test: five at once → one rail read, five 200s with GET's shape; the builder's no-sharing mutation fails it. | Yes (reasoned for one process) |
+| Breaker Minor 2: no feedback when still Pending | `section.tsx`: a `role="status"` line "Checked with Stripe just now. <status words>" after a successful check; browser line with a routed Pending answer asserts it and that Check again is still offered. | Yes |
+| Breaker Nit 1: failed return check also shows "Stripe now checks" | `back` is computed only when there is no `checkError`; browser line asserts no `[data-card-back]` and an empty checked line beside the error. | Yes |
+| Breaker Nit 2: 503 no-settings said as "try again in a minute" | `checkWords` maps `PAYMENT_ACCOUNT_NOT_SET_UP` to `refusalWords` ("Card payments are not set up on this server yet. Nothing was changed."), on the return check and on Check again; browser line covers Check again. | Yes |
+| Breaker Nit 3: other rail errors gave 500 | `account.ts:217-231`: any non-`HttpException` from the transaction is logged (`payment_account_check_failed`, firm id plus error) and answered with the same 502 read-failed words. The transaction has rolled back, so "nothing changed" holds. A database failure inside the transaction gets the same words too. That is acceptable: nothing changed and trying again is the right advice. `HttpException` is imported (`account.ts:15`). | Yes |
+| R1 P1 (Stripe read under the lock) | Not in scope; unchanged, still for a later row. The single-flight makes it smaller (one connection per firm, not one per click). | Pre-existing, open |
+
+Something I noticed, not raised as a finding: after a successful Check again, a screen reader may read the status words twice, once from focus and once from the "Checked …" live line. That is harmless repetition, not lost information.
+
+### Runs on 9025fb7167
+* `check_fo7c_card_payments.ts` (Postgres 127.0.0.1:54329): **54 passed, 0 failed**.
+* `tsc -p web/tsconfig.json --noEmit`: clean. The API compile ran through tsx in the scratch check.
+* I did not re-run the fo7s2 browser check or j_57. I read the new browser lines against `section.tsx`, and each one matches the code. The builder reports fo7s2 53/53 and j_57 fake 27/29 (the 2 Stripe-only lines, as on main and as in my round 1 run).
+
+### Journey score (journey-test, reviewer role): 9 / 10. Pass
+This carries the round 1 table (`journey-test-reviewer-2026-12-06.md`) with the N1 half points recovered. Focus now lands on the status words, and a still-Pending check says so. The leftover half point is round 1's plain-words mismatch ("in a few minutes" next to "in a minute"), which this diff did not touch. Per the round 2 rule I did not run a new walk.
+
+### Verdict
+**Verdict: Approve.** No open Important. Every round 1 Nit and every breaker finding is fixed. Minor 1 is fixed for one process, with the reason given above. P1 stays Pre-existing for a later row.
+
+Reviewer: Approve 9025fb716744bcb0c8572052f10d0da73eb35e13
