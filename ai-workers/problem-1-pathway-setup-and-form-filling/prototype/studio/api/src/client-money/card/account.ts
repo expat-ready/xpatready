@@ -167,7 +167,7 @@ export class PaymentAccounts {
    *  deauthorization), and only on a change: the row, one audit line, and on a new break the Owners told. A gone account is
    *  no change. Called under the firm's lock, in the caller's transaction. */
   private async move(tx: Tx, firmId: string, row: { id: string; stripeAccountId: string | null; status: MoneyAccountStatus; chargesEnabled: boolean; payoutsEnabled: boolean },
-    how: "read" | "deauthorized", by: { actor: string; detail: Record<string, unknown>; mailKey: string }, after: (() => Promise<void>)[]): Promise<string> {
+    how: "read" | "deauthorized", by: { actor: string; detail: Record<string, string>; mailKey: string }, after: (() => Promise<void>)[]): Promise<string> {
     const prev: AccountState = { status: row.status, chargesEnabled: row.chargesEnabled, payoutsEnabled: row.payoutsEnabled };
     let next: AccountState;
     if (how === "deauthorized") next = { status: "DISCONNECTED", chargesEnabled: false, payoutsEnabled: false };
