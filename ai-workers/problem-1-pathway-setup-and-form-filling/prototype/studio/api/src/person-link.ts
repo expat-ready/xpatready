@@ -159,8 +159,12 @@ export class PersonLinks {
    *  line, never the token or the code. A resend supersedes the person's open link and ends its sessions, except the
    *  client's Resend of a link staff sent to a new address, which sends that same link again (QA-359, P-441). */
   async send(actor: Actor, caseId: string, subjectId: string, body: unknown) {
-    const c = await this.r.reach(actor, caseId, "answer");
+    const c = await this.r.reach(actor, caseId, "answer", false);
     const b = parse(SendLink, body);
+    // CS-W4: the sending firm first (break B3: a case whose firm names another firm than its key's is refused in words), so
+    // its people are read as that firm; then the case must be whole in it (Runtime.whole).
+    const firmId = await this.sendingFirm(c);
+    this.r.whole(c);
     const p = this.personOf(c, subjectId), label = p.subject.label, now = new Date();
     const adult = this.adultOf(c, p, await this.birthOf(subjectId), now);
     if (!adult.ok) problem(409, "Not possible now", adult.why);
@@ -183,7 +187,6 @@ export class PersonLinks {
     const earlier = await replay();
     if (earlier) return earlier;
     const token = randomBytes(32).toString("base64url"), id = randomUUID(), masked = maskAddress(address!);
-    const firmId = await this.sendingFirm(c);
     let again = false, outbox: string[] = [];
     try {
       await inTx(this.db, async (tx) => {

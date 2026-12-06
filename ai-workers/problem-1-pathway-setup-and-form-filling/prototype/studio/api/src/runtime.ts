@@ -175,14 +175,22 @@ export class Runtime {
   /** The case, if this person may reach it: the officer any case of the workspace, a client only their own (others are
    *  "not found", as the team's cross-tenant rule). Configuration people hold neither duty. The pin must still match
    *  its release's hash: a changed pin or release is refused, never read. */
-  async reach(actor: Actor, caseId: string, want: "read" | "answer" | "officer") {
+  async reach(actor: Actor, caseId: string, want: "read" | "answer" | "officer", whole = true) {
     const workspaceId = await this.ws.id();
     const { officer } = mayReach(actor, want);
     const c = await this.db.case.findFirst({ where: { id: caseId, workspaceId }, include: REACHED });
     // C6.11 (BR-20): staff reach only their own firm's cases; another firm's case is "not found", as for a client.
     // CS-W1 part 2b: the firm is compared by its platform id (the case's firm_id, NOT NULL since part 2a), not by key.
     if (!c || (!officer && c.clientActorId !== actor.id) || (officer && c.firmId !== await firmIdOfActor(this.db, actor))) fail("No such case.", HttpStatus.NOT_FOUND);
+    if (whole) this.whole(c!);
     return pinned(c!);
+  }
+
+  /** CS-W4: a case whose people are not all readable in this firm (a person's records of another firm, or of none, behind
+   *  the walls) is refused in words, never a bare 500 on a missing person. */
+  whole<T extends { participants: { subject: unknown }[] }>(c: T): T {
+    if (c.participants.some((p) => !p.subject)) fail("This case's people are not all recorded under the case's firm, so it cannot be used here. Nothing was changed: ask the Lead.", HttpStatus.CONFLICT);
+    return c;
   }
 
   /** C6.16 (BR-5): the case of a link session, which /api/link/*'s guard already checked (live session, live link, the
@@ -190,7 +198,7 @@ export class Runtime {
   async reachByLink(caseId: string) {
     const c = await this.db.case.findFirst({ where: { id: caseId, workspaceId: await this.ws.id() }, include: REACHED });
     if (!c) fail("No such case.", HttpStatus.NOT_FOUND);
-    return pinned(c!);
+    return pinned(this.whole(c!));
   }
 
   /** The case's snapshot: its pinned release with the forms the case officer added to one filing joined in (C7.8 M1,
@@ -411,7 +419,8 @@ export class Runtime {
     // CS-K1 (Lead 61, comment 6900282370 on #1867): a directly opened case's new client writes an audit line, no client.created.
     const mc = madeClient as { id: string; code: string } | null;   // set inside the transaction (TS cannot see it)
     if (mc) await this.audit.log(workspaceId, by, "added", "case client", mc.id, `${actor.name} opened case ${short(id!)} for a new client, ${mc.code}`);
-    return { ...(await this.get(actor, id!)), created: true };
+    // CS-W4: read back in the firm it was written in (the people's records are behind the walls).
+    return { ...(await inFirm(() => this.get(actor, id!))), created: true };
   }
 
   async get(actor: Actor, caseId: string) {

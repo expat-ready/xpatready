@@ -10,7 +10,8 @@
 //      and nothing can be written; as firm A, only A's row is read, B's row is never read by id or by firm, never updated,
 //      moved or deleted, and a row naming B is refused (42501, the wall and its first gate); the same for firm B against A;
 //      the owner then finds B's and A's rows untouched. A table with its wall taken off fails the probe (planted). The
-//      tables' trigger functions (run as the wall reader) cannot be attached by the app to a table of its own (breaker M1).
+//      tables' older trigger functions (run as the wall reader) cannot be attached by the app to a table of its own, and
+//      CS-W2's firm functions still run as the caller (breaker M1).
 // No server, no browser, no model call (US$0). Every value is Sample. The scratch databases are dropped at the end.
 //   tsx studio/tests/check_csw4_walls.ts
 import { execFileSync } from "node:child_process";
@@ -198,16 +199,18 @@ function walls(db: string, round: number) {
     and exists (select 1 from pg_policy p where p.polrelid = c.oid and p.polname = 'pf12_firm' and pg_get_expr(p.polqual, p.polrelid) ~ 'platform_session_firm' and pg_get_expr(p.polwithcheck, p.polrelid) ~ 'platform_session_firm')
     and (select min(t.tgname) from pg_trigger t where t.tgrelid = c.oid and not t.tgisinternal) = '0_pf12_firm_first')`);
   ok(`CS-W4 round ${round} pass: each forced table has row-level security on and forced, the firm policy for reads and writes, and the first gate before any other trigger`, shape === "", shape);
-  // Breaker M1: the trigger functions run as the wall reader, so a firm must not attach one to its own temporary table
-  // (case_firm_fill reads the table its arguments name, past the walls).
+  // Breaker M1: the older trigger functions run as the wall reader, so a firm must not attach one to its own temporary
+  // table; CS-W2's firm functions run as the caller (case_firm_fill reads the table its arguments name, inside the walls).
   const bId = sqlIn(db, `select to_jsonb(r) ->> 'id' from filing_item r where firm_id = '${FB}'`);
   const attach = (fn: string) => asApp(db, FA, `create temp table p_csw4 (id uuid, firm_id uuid); create trigger t_csw4 before insert on p_csw4 for each row execute function public.${fn}('filing_item', 'id');
     insert into p_csw4 (id) values ('${bId}'); select coalesce(firm_id::text, 'none') from p_csw4`);
   const open = sqlIn(db, `select coalesce(string_agg(distinct p.proname, ',' order by p.proname), '') from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_proc p on p.oid = t.tgfoid
-    where not t.tgisinternal and c.relname = any('{${FORCED.join(",")}}') and p.proname <> 'platform_firm_first' and (has_function_privilege('xr_app', p.oid, 'EXECUTE') or has_function_privilege('xr_staff_bypass', p.oid, 'EXECUTE'))`);
+    where not t.tgisinternal and c.relname = any('{${FORCED.join(",")}}') and p.proname <> 'platform_firm_first' and p.prosecdef and (has_function_privilege('xr_app', p.oid, 'EXECUTE') or has_function_privilege('xr_staff_bypass', p.oid, 'EXECUTE'))`);
   const tried = attach("case_firm_fill");
-  ok(`CS-W4 round ${round} fail (breaker M1): as firm A, attaching a forced table's trigger function to a temporary table is refused (no EXECUTE for xr_app on any of them), so firm B's row is never read through it`,
-    open === "" && /permission denied for function/.test(tried.err) && !tried.out.includes(FB), { open, tried });
+  const invoker = sqlIn(db, `select coalesce(string_agg(distinct p.proname, ',' order by p.proname), '') from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_proc p on p.oid = t.tgfoid
+    where not t.tgisinternal and c.relname = any('{${FORCED.join(",")}}') and p.proname ~ '^case_(cases_|answers_)?firm_' and (p.prosecdef or p.proowner = 'xr_wall_reader'::regrole)`);
+  ok(`CS-W4 round ${round} fail (breaker M1): no reader-run trigger function of a forced table is runnable by xr_app or xr_staff_bypass; CS-W2's firm functions still run as the caller; and as firm A, case_firm_fill attached to a temporary table never reads firm B's row`,
+    open === "" && invoker === "" && !tried.out.includes(FB) && !tried.err.includes(FB), { open, invoker, tried });
   // Breaker run 2 M2: no function the wall reader owns that builds SQL at run time (EXECUTE ... format) is runnable by the
   // app's roles (fo_dup_live_party read any walled row's column through a temporary table named like its table).
   const dynamic = sqlIn(db, `select coalesce(string_agg(p.proname, ',' order by p.proname), '') from pg_proc p where p.proowner = 'xr_wall_reader'::regrole and regexp_replace(p.prosrc, 'execute\\s+(function|procedure)', '', 'gi') ~* '\\mexecute\\M'
@@ -218,10 +221,11 @@ function walls(db: string, round: number) {
     const again = sqlIn(db, `select coalesce(string_agg(p.proname, ','), '') from pg_proc p where p.proowner = 'xr_wall_reader'::regrole and regexp_replace(p.prosrc, 'execute\\s+(function|procedure)', '', 'gi') ~* '\\mexecute\\M' and has_function_privilege('xr_app', p.oid, 'EXECUTE')`);
     ok("CS-W4 fail (planted, breaker run 2 M2): with fo_dup_live_party open to PUBLIC again, the line above names it", again === "fo_dup_live_party", again);
     sqlIn(db, "revoke execute on function fo_dup_live_party() from public");
-    sqlIn(db, "grant execute on function case_firm_fill() to public");
+    const owner = sqlIn(db, "select proowner::regrole::text from pg_proc where oid = 'case_firm_fill()'::regprocedure");
+    sqlIn(db, "alter function case_firm_fill() security definer; alter function case_firm_fill() owner to xr_wall_reader");
     const leaked = attach("case_firm_fill");
-    ok("CS-W4 fail (planted, breaker M1): with case_firm_fill open to PUBLIC again, firm A reads firm B's firm through it (what the line above refuses)", leaked.out === FB, leaked);
-    sqlIn(db, "revoke execute on function case_firm_fill() from public");
+    ok("CS-W4 fail (planted, breaker M1): with case_firm_fill run as the reader, firm A reads firm B's firm through it (what the line above refuses)", leaked.out === FB, leaked);
+    sqlIn(db, `alter function case_firm_fill() security invoker; alter function case_firm_fill() owner to ${owner}`);
   }
   if (round === 1) {
     // Planted: the wall taken off one table; the probe names it.

@@ -32,20 +32,12 @@ BEGIN
     ('c83_filing_guard()', false, ''), ('c83_form_guard()', false, ''), ('c83_check_guard()', false, ''),
     ('c83_filing_insert_guard()', false, ''), ('c83_child_insert_guard()', false, ''), ('filing_form_addition_mark_only()', false, ''),
     ('runtime_stage_row_current()', false, ''), ('runtime_stage_row_via_filing()', false, ''),
-    ('case_party_index_on_profile()', false, 'pg_catalog, public, pg_temp'), ('case_firm_from_key()', false, 'pg_catalog, public, pg_temp'),
-    ('case_firm_fill()', false, 'pg_catalog, public, pg_temp'), ('case_milestone_refuse_change()', false, 'pg_catalog'),
-    ('case_milestone_check_insert()', false, 'pg_catalog, public'), ('case_filings_firm_keep()', false, 'pg_catalog, public, pg_temp'),
-    ('case_firm_fixed()', false, 'pg_catalog, public, pg_temp'),
-    ('case_review_mark_fill()', true, 'pg_catalog, public, pg_temp'), ('case_review_same_case()', false, 'pg_catalog, public, pg_temp'),
-    ('case_review_case_fixed()', false, 'pg_catalog, public, pg_temp'), ('case_review_firm_keep()', false, 'pg_catalog, public, pg_temp'),
-    ('case_submission_same_case()', false, 'pg_catalog, public, pg_temp'), ('case_submission_case_fixed()', false, 'pg_catalog, public, pg_temp'),
-    ('case_submission_firm_keep()', false, 'pg_catalog, public, pg_temp'), ('case_cases_firm_fixed()', false, 'pg_catalog, public, pg_temp'),
-    ('case_cases_party_firm_fill()', false, 'pg_catalog, public, pg_temp'), ('case_at_risk_refuse_change()', false, 'pg_catalog'),
-    ('case_at_risk_check_insert()', false, 'pg_catalog, public'), ('case_answers_firm_fill()', false, 'pg_catalog, public, pg_temp')
+    ('case_milestone_refuse_change()', false, 'pg_catalog'), ('case_milestone_check_insert()', false, 'pg_catalog, public'),
+    ('case_at_risk_refuse_change()', false, 'pg_catalog'), ('case_at_risk_check_insert()', false, 'pg_catalog, public')
   ) v(fn, definer, path)
   LOOP
-    -- Main's grants: PUBLIC runs each, except case_review_mark_fill (owner only).
-    IF r.fn <> 'case_review_mark_fill()' THEN EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO PUBLIC', r.fn); END IF;
+    -- Main's grants: PUBLIC runs each (CS-W2's functions were never changed here: not listed).
+    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO PUBLIC', r.fn);
     EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM %I', r.fn, current_user);
     -- A function also on a table walled before CS-W4 (PF-12's families, webhook_receipt) stays the reader's.
     CONTINUE WHEN EXISTS (SELECT 1 FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid WHERE t.tgfoid = r.fn::regprocedure AND c.relforcerowsecurity);

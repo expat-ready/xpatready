@@ -37,6 +37,19 @@ const EXCEPTIONS = [...CATALOGUES, ...LATER_CATALOGUES, ...OWN];
 /** PF-12b part 5 (QA-703): beyond the families, every table with a firm_id column is walled too, unless it is named here
  *  with why it is not under the platform firm's policy. A new firm_id table therefore fails the guard until it ships its
  *  forced policy or is added here on purpose (the next webhook_receipt cannot slip). */
+/** CS-W4 part 1 (Lead 34 on #5286): the trigger functions a walled firm table may carry that do not run as xr_wall_reader,
+ *  each with its reason. Firm-fill functions take a firm from a parent row the caller writes against: SECURITY INVOKER,
+ *  search_path pinned with pg_temp last, so with the wall on a caller never takes another firm's parent (least privilege;
+ *  CS-W1/CS-W2/CS-S1's DW checks hold them so). One owner's definer: case_review_mark_fill alone writes
+ *  case_review_fill_mark, which only its owner may touch (CS-W2 review DW5.4). Any other function is named by the guard. */
+const FIRM_FILL_INVOKER: Record<string, string> = {
+  case_firm_fill: "CS-W2: a row's firm from its case", case_firm_fixed: "CS-W2: a firm never changes", case_firm_from_key: "CS-W1: the case's firm from its key",
+  case_filings_firm_keep: "CS-W2 filings", case_party_index_on_profile: "CS-S1: the party index in the caller's firm",
+  case_review_same_case: "CS-W2 review", case_review_case_fixed: "CS-W2 review", case_review_firm_keep: "CS-W2 review",
+  case_submission_same_case: "CS-W2 submission", case_submission_case_fixed: "CS-W2 submission", case_submission_firm_keep: "CS-W2 submission",
+  case_cases_firm_fixed: "CS-W2 cases 3b", case_cases_party_firm_fill: "CS-W2 cases 3b", case_answers_firm_fill: "CS-W2 answers",
+};
+const OWN_DEFINER: Record<string, string> = { case_review_mark_fill: "CS-W2 review: writes case_review_fill_mark, owner only" };
 const FIRM_ID_ELSEWHERE: Record<string, string> = {
   audit_event: "the one trail: append-only at the database (AUD-1a); written with no platform firm by the case side too; a firm reads its own lines through AUD-4's own firm filter (audit/firm-read/service.ts)",
   module_event: "the event bus: written in each change's transaction and read across firms, and by the case side with no platform firm (case-count.ts, prospect-won.ts); its wall has no owner row yet (the tech lead's)",
@@ -125,7 +138,9 @@ function unguarded(db: string): string[] {
     .filter((l) => !walls(l.split(" ")[0], l.split("\t")[1])).map((l) => l.split("\t")[0]);
   const trg = sql(db, `select distinct c.relname || ' trigger function ' || f.proname from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_proc f on f.oid = t.tgfoid
     where not t.tgisinternal and c.relnamespace = 'public'::regnamespace
-      and f.proname <> 'platform_firm_first' and (not f.prosecdef or pg_get_userbyid(f.proowner) <> 'xr_wall_reader' or not coalesce(f.proconfig::text, '') ~ 'search_path=pg_catalog, public, pg_temp')`).split("\n").filter(Boolean);
+      and f.proname <> 'platform_firm_first' and (not f.prosecdef or pg_get_userbyid(f.proowner) <> 'xr_wall_reader' or not coalesce(f.proconfig::text, '') ~ 'search_path=pg_catalog, public, pg_temp')
+      and not (coalesce(f.proconfig::text, '') ~ 'search_path=pg_catalog, public, pg_temp' and ((not f.prosecdef and f.proname = any('{${Object.keys(FIRM_FILL_INVOKER).join(",")}}'))
+        or (f.prosecdef and f.proname = any('{${Object.keys(OWN_DEFINER).join(",")}}'))))`).split("\n").filter(Boolean);   // CS-W4: the named allow-lists above
   const gate = sql(db, `select c.relname || ' has no first gate' from pg_class c where c.relnamespace = 'public'::regnamespace and c.relforcerowsecurity
     and not exists (select 1 from pg_trigger t where t.tgrelid = c.oid and t.tgname = '0_pf12_firm_first' and t.tgname = (select min(u.tgname) from pg_trigger u where u.tgrelid = c.oid and not u.tgisinternal))`).split("\n").filter(Boolean);
   const scoped = walledScope(db);   // review m1: the family tables on EXCEPTIONS stay checked here, as before PF-12b part 5
@@ -169,7 +184,15 @@ try {
   sql(EMPTY, "alter table case_stage no force row level security, disable row level security");
   ok("PF-12b5 guard pass (break M1, M2): no view reads past the walls (both views on main are security_invoker), no materialized view, nothing outside the public schema", sideDoors(EMPTY).length === 0, sideDoors(EMPTY));
   ok("PF-12b5 pass (QA-703): webhook_receipt has its forced firm policy (platform_session_firm()) and the first gate", sql(EMPTY, `select c.relrowsecurity and c.relforcerowsecurity and exists (select 1 from pg_policy p where p.polrelid = c.oid and pg_get_expr(p.polqual, p.polrelid) ~ 'platform_session_firm') and exists (select 1 from pg_trigger t where t.tgrelid = c.oid and t.tgname = '0_pf12_firm_first') from pg_class c where c.relname = 'webhook_receipt'`) === "t");
-  ok("PF-12 guard pass: every firm table's policy for the app names the session's firm, and every trigger function on a firm table runs as xr_wall_reader", unguarded(EMPTY).length === 0, unguarded(EMPTY));
+  ok("PF-12 guard pass: every firm table's policy for the app names the session's firm, and every trigger function on a firm table runs as xr_wall_reader or is on the named allow-list (firm-fill INVOKER with search_path pinned, or the one owner's definer)", unguarded(EMPTY).length === 0, unguarded(EMPTY));
+  // CS-W4 part 1 (Lead 34): the allow-list admits only named INVOKER functions with search_path pinned, pg_temp last.
+  sql(EMPTY, `create function case_pf12_probe_inv() returns trigger language plpgsql set search_path = pg_catalog, public, pg_temp as $$ begin return new; end $$;
+    create trigger case_pf12_probe_a before insert on sign_step for each row execute function case_pf12_probe_inv();
+    alter function case_firm_fill() reset search_path;`);
+  const ungW = unguarded(EMPTY);
+  ok("PF-12 guard fail (CS-W4): an INVOKER function not on the allow-list on a walled case table, and an allow-listed one whose search_path is no longer pinned, are each named",
+    ungW.some((l) => /^sign_step trigger function case_pf12_probe_inv$/.test(l)) && ungW.some((l) => / trigger function case_firm_fill$/.test(l)), ungW);
+  sql(EMPTY, "drop trigger case_pf12_probe_a on sign_step; drop function case_pf12_probe_inv(); alter function case_firm_fill() set search_path = pg_catalog, public, pg_temp");
   sql(EMPTY, `create policy pf12_probe_open on fo_lead for select using (true);
     create function fo_pf12_probe_fn() returns trigger language plpgsql as $$ begin return new; end $$;
     create trigger fo_pf12_probe_trg before insert on fo_note for each row execute function fo_pf12_probe_fn();`);

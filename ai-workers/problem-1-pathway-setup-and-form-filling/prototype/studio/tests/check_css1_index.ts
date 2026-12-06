@@ -211,12 +211,13 @@ try {
     err(() => answer(FULL, w, XP, "person.given_names", "Nobody")) === "" && row(FULL, XP.subject) === null);
   ok("CS-S1 DW3 fail (CS-W1 part 2): a new case whose key has no platform_firm row is refused at the database",
     /null value in column "firm_id" of relation "runtime_case"/.test(err(() => newCase(FULL, w, "not-registered"))));
-  // As the API writes (PF-12: xr_app, no firm set): the definer lookup sees the case's firm past the wall on platform_firm.
+  // As the API writes (PF-12: xr_app): the definer lookup sees the case's firm past the wall on platform_firm. CS-W4 part 1:
+  // the subject is walled, so the write runs in its case's firm, as every API answer write does (firm-scope.ts).
   const appId = randomUUID();
-  const asApp = err(() => sql(FULL, `begin; update client_canonical_answer set superseded_by_id = '${appId}' where subject_id = '${S.subject}' and canonical_field_key = 'person.given_names' and superseded_by_id is null;
+  const asApp = err(() => sql(FULL, `begin; select set_config('app.firm_id', '${w.firm["sample-solo"]}', true); update client_canonical_answer set superseded_by_id = '${appId}' where subject_id = '${S.subject}' and canonical_field_key = 'person.given_names' and superseded_by_id is null;
     insert into client_canonical_answer (id, workspace_id, party_id, subject_id, canonical_field_id, canonical_field_key, value_json, status, source_json)
     values ('${appId}', '${w.W}', '${S.party}', '${S.subject}', '${w.field["person.given_names"]}', 'person.given_names', '"Solene"', 'DECLARED', '{}'); commit;`, "xr_app"));
-  ok("CS-S1 DW3 pass: as the app's role (xr_app, no firm set, platform_firm walled) an answer write keeps the row with its firm",
+  ok("CS-S1 DW3 pass: as the app's role (xr_app, in its case's firm, platform_firm walled) an answer write keeps the row with its firm",
     asApp === "" && row(FULL, S.subject)?.name_norm === "solene" && row(FULL, S.subject)?.firm_id === w.firm["sample-solo"], asApp || row(FULL, S.subject));
   ok("CS-S1 DW3 fail: xr_app still reads no platform_firm row itself (the lookup is the one narrow door)", sql(FULL, "select count(*) from platform_firm", "xr_app") === "0");
 

@@ -10,9 +10,13 @@
 -- stays there too.
 -- Walls: PF-12's (20261116013000_pf12_firm_walls): ENABLE + FORCE row-level security, one policy, firm_id =
 -- platform_session_firm() for reads and writes, so no firm reads and writes nothing; the "0_pf12_firm_first" gate as the
--- first trigger (a row naming another firm is refused before any other trigger sees it, breaker R2-1); every trigger
--- function on these tables runs as xr_wall_reader (SECURITY DEFINER, search_path pinned, pg_temp last), so the rules they
--- check across tables hold as before. Columns already default to the session's firm (CS-W2), so the gate sees the firm.
+-- first trigger (a row naming another firm is refused before any other trigger sees it, breaker R2-1); the older trigger
+-- functions on these tables (the integrity guards from before CS-W2, no search_path of their own) run as xr_wall_reader
+-- (SECURITY DEFINER, search_path pinned, pg_temp last), so the rules they check across tables hold as before. CS-W2's
+-- functions (search_path already pinned with pg_temp last) are left as they are (Lead 34 on #5286): its firm-fill functions
+-- run as the caller, so with the wall on a caller never takes another firm's parent (check_csw2_answers DW4.4,
+-- check_csw2_cases_3b DW3.4, check_css1_index DW5), and case_review_mark_fill stays its owner's definer (it alone writes
+-- case_review_fill_mark, which only that owner may touch). check_pf12_walls keeps each on its named allow-list. Columns already default to the session's firm (CS-W2), so the gate sees the firm.
 -- Not here, though no ALLOW file reads them: person_link_session and demo_message. person-link.ts (PROVEN) sends the
 -- link's code and reads the demo inbox on paths that run with no firm set: with these two walled, check_csw3_firm_scope's
 -- DW2, DW9 and W1 fail ("Send me a code" 404, the link session 401). They wait on the allow file for that fix.
@@ -43,6 +47,7 @@ DECLARE f regprocedure;
 BEGIN
   FOR f IN SELECT DISTINCT t.tgfoid::regprocedure FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_proc p ON p.oid = t.tgfoid
            WHERE NOT t.tgisinternal AND c.relnamespace = 'public'::regnamespace AND c.relforcerowsecurity AND p.proname <> 'platform_firm_first'
+             AND NOT coalesce('search_path=pg_catalog, public, pg_temp' = ANY (p.proconfig), false)   -- CS-W2's: left as written
              AND c.relname IN ('answer_snapshot', 'answer_subject', 'assessment_override', 'assessment_review', 'case_at_risk', 'case_milestone',
                'entered_section', 'fee_receipt_file', 'filing_form_addition', 'filing_item', 'filing_record',
                'filing_review', 'firm_case_counter', 'party_profile', 'readiness_pass', 'review_check',
