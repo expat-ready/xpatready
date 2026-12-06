@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_0e7a9375-72c9-41be-8d7f-b064599ba6e1 Lead 37 · 6 Dec 09:34 IST (took over from Lead 36 local_51c9d6b7, P-446: context ~330k; Opus 5.5 medium, P-788)
+current_lead: local_1109056b-62a8-4d94-bb5b-30fd84f95156 Lead 38 · 6 Dec 12:18 IST (took over from Lead 37 local_0e7a9375, P-446: context ~400k; Opus 5.5 medium, P-788)
 
-updated: 2026-12-06 12:12 IST: Lead 37 check (QA-887, Wave A, ladder, stall rule).62 lanes, #5281, #5286).57 qa, #5360).
+updated: 2026-12-06 12:18 IST: Lead 37 → Lead 38 hand-over (P-446).
 
 
 ## Earlier hand-overs
@@ -23,6 +23,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A588 | 27 Nov-3 Dec | pointer rows word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md` (in force: A419-A531's A513/A517/A519, A532-A569, A570, A576, A580, A581, A586-A588; open: A571-A575, A395) | see file |
 
 ## Start here (next Lead)
+🤝 **Lead 37 → Lead 38 (local_1109056b), 6 Dec 12:18 IST (P-446, Lead 37 at ~400k):** read `RESUME-ON-NEW-ACCOUNT.md` block "Switch of 6 Dec 14:00" first: it is the full hand-over (QA-887 fix first, gated PRs, lanes with session ids, rules, ladder). Check cron "8,23,38,53 * * * *", prompt exactly `run lead-watch; read STATE Start here` (run it with run_in_background; 12-20 min). Desk local_52cbac2b (a fresh desk card when it passes 50%). Account switch 14:00 IST (plan 85% at 12:1x, ~4%/h); founder leaves 15:00. Records PR #5380 queued: the next records go on a NEW lead/* branch cut from origin/main after it merges. Standby after Lead 38: none, ask the desk for a Lead 39 card.
 🗂 Lead 32 → Lead 33 🤝 line (briefs L1-L8, Q1-Q3, founder steps, 23-row classification): word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md`; notes side-session-notes/…/lead32-2026-12-06-0440-classify-and-briefs.md.
 🗂 Lead 33 → Lead 34 🤝 line (queue, gate lines, held, lanes, new rows at 06:43): word for word in `history/STATE-2026-12-06-0725-lead34-moved-lines.md`.
 🗂 Lead 34 → Lead 35 🤝 line (queue, #5286/#5313 asks, R1.15, R1.97, records PR #5317, owed): word for word in `history/STATE-2026-12-06-0725-lead34-moved-lines.md`.
