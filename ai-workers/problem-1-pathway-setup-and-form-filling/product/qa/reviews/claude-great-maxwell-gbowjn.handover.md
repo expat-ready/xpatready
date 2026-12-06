@@ -9,3 +9,9 @@ Next steps for the new lane:
 3. On Approve: `gh pr ready`, label `review: approved`, subscribe to PR activity; answer Copilot.
 4. When the PR is open: close draft #3771 with a comment pointing to it.
 Notes: the Suspend field shows the field's own "This is required." before the server is asked (test accepts it or the server's "Give a reason."). The bare `runtime_case` fixture uses `session_replication_role = replica` (as check_a24). Lead: Lead 37.
+
+## Breaker round 1 (e72e34a34): Changes (report `screens/R1.62/break-report-pf4ps-c.md`)
+* **M1 Major, fix first:** a reason of 201-300 characters → 500 on Suspend, Revoke, Restore, End sessions (the audit port caps text at 200, `ports/audit.ts:18`; PF-4pw's reason rule allows 300, `staff/service.ts:45`). In (c): set the panel's reason `maxLength` to 200 and add a fail check (201 characters cannot be typed; the panel keeps the reason on any server error). The server mismatch is PF-4pw's merged code: a "Question for the tech lead" for a runtime follow-up row (cap the rule at 200, or the audit line truncates), not this PR's files.
+* Minors m1-m11 in the report: answer each once in the PR (fix or reason). Worth fixing here: m1 focus after an action (return focus to the panel heading or the new main button), m4 show the server's field words (drop the textarea's `required` so the server answers), m5 single-line input for the reason, m9 copy.
+* Post `Reviewer: Changes e72e34a34fbb3e97a7ded3ff333678fcf1f7bf15` on #5371 unless the reviewer's round-1 file shows otherwise (worse of the two); the reviewer's result had not arrived at hand-over: re-launch it on the new head if `screens/R1.62/review-pf4ps-c.md` is missing.
+* Draft #3771: closing it was denied in this session; the tech lead closes it.
