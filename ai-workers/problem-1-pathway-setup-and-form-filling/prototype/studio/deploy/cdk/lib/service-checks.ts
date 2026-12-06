@@ -244,8 +244,7 @@ export function mailFindings(t: Template, domain: string): string[] {
 
 /** Three separate Cognito pools (staff, own-staff, clients), each with its own app client; both staff pools need two-step.
  *  QA-643: on a stack with a domain both staff pools also take a passkey with user verification in place of password plus
- *  app (`domain` is the stack's domain, or NO_DOMAIN: then no staff pool may offer passkeys, having no relying party; a
- *  no-domain staging stack built with `xr:passkeyRp` is checked with that host as `domain`, PF-4bp part 1). */
+ *  app (`domain` is the stack's domain, or NO_DOMAIN: then no staff pool may offer passkeys, having no relying party). */
 export function poolFindings(t: Template, stage: string, domain: string): string[] {
   const out: string[] = [];
   const pools = all(t, "AWS::Cognito::UserPool");

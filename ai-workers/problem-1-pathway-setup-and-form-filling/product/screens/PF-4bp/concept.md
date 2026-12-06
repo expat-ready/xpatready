@@ -1,4 +1,4 @@
-# PF-4bp: passkeys on Cognito ("Sign in with a passkey", adding one after sign-in) — concept r2
+# PF-4bp: passkeys on Cognito ("Sign in with a passkey", adding one after sign-in) — concept r2.1
 
 Row PF-4bp (R1.5, QA-643; Lead 32's brief, 6 Dec). New sign-in option: concept first, a fresh
 challenge (`challenge.md`: Build after changes; r2 answers M1-M4, m1-m7, each tagged), then the founder's early look. Board: `design/board.html` (self-contained).
@@ -15,8 +15,8 @@ the passkey alone (it verifies the person, so it counts as both steps). Persona:
   access token" (scope `aws.cognito.signin.user.admin`); no Admin form: our server passes the person's own bearer token.
 * F2 USER_AUTH takes `USERNAME` (required) and `PREFERRED_CHALLENGE`; the reply to challenge `WEB_AUTHN` carries `{USERNAME,
   CREDENTIAL, SECRET_HASH}`, USERNAME the pool username (m3). So email first: no email-less start. Needs `ALLOW_USER_AUTH` (§5).
-* F3 RelyingPartyId must be the custom domain only when the pool has one or uses managed login; ours has neither, so
-  staging names `app.staging.lab.expatready.com` (part 1). Unconfirmed until the staging proof: Cognito accepts that id.
+* F3 Staging is deployed with `xr:domain=lab.expatready.com`: both staff pools already have relying party `staging.lab.expatready.com`
+  (4 Dec AWS read), which covers `app.staging.lab.expatready.com`; part 1 pins it (`deploy/cdk/test/passkey-rp.test.ts`), no new setting.
 * F4 (QA-643, on main): `MULTI_FACTOR_WITH_USER_VERIFICATION`; each person's `WebAuthnMfaSettings.Enabled` on, plus "at least one other MFA method" (the app, PF-4bs).
 
 ## 3. Business rules
@@ -85,10 +85,10 @@ the passkey alone (it verifies the person, so it counts as both steps). Persona:
 * **Row's pass test:** Playwright virtual authenticator (CDP, UV on), 1440 and 375 px, axe: password + code → add a passkey → sign out → passkey → Home; QA-643 re-tested.
 
 ## 8. Capability or scaffolding; PRs
-All capability (R1.5), needed for the proof. **PRs:** 1 pool (this branch: `xr:passkeyRp`, checks); 2 API + client
+All capability (R1.5), needed for the proof. **PRs:** 1 pool (this branch: the pin test; the setting is live); 2 API + client
 (`PasskeyPort` both adapters, second client, guard, doors, contract suite on recorded answers); 3 page (button, Profile row,
-browser suite). The row says 2; question 3 asks to split. **Staging proof (after merge, founder's yes):** the in-place pool update applies (Cognito refused some passkey
-changes in the 22 Nov rollback), register and sign in on https://app.staging.lab.expatready.com, a passkey from another site refused.
+browser suite). The row says 2; question 3 asks to split. **Staging proof (after merge, founder's yes):** the second client's
+in-place add applies, register and sign in on https://app.staging.lab.expatready.com, a passkey from another site refused.
 
 ## 9. Questions
 For the founder (one, through the desk): **Where is "Add a passkey" offered?** (A, recommended) only in My account ›

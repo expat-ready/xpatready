@@ -146,8 +146,6 @@ export class EstateStack extends Stack {
       certArn: domain === NO_DOMAIN && !noDomainHere ? undefined : this.node.tryGetContext("xr:certArn"),
       edge, cfPrefixList: this.node.tryGetContext("xr:cfPrefixList"),
       serviceTasks: props.stage === "production" ? undefined : this.node.tryGetContext("xr:serviceTasks"),
-      // PF-4bp part 1: `-c xr:passkeyRp=<host>` (no-domain staging only) turns the staff pools' passkeys on for that host
-      passkeyRp: props.stage === "production" ? undefined : this.node.tryGetContext("xr:passkeyRp"),
       files: this.buckets.documents, // PF-F1c: the cloud FilesPort's bucket (PLATFORM_FILES=s3)
       archive: production ? this.archive : undefined, // AUD-2c
     });

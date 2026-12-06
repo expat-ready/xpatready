@@ -14,10 +14,9 @@ Post each line as its own comment, in this order, if not already posted.
 ## For the tech lead (Lead 32)
 
 2. Question for the tech lead (concept r2 §9, recommendation first): (1) a second staff app client `Passkey` with a client secret for USER_AUTH, so the public client id never signs anyone in around our door (its secret supplied at deploy; the guard takes both ids)? (2) our own WebAuthn check over `node:crypto` for the local stand-in (passkeys in memory, no migration, no new package), rather than a library through STANDARDS §1? (3) split the row's page PR into API then page (3 PRs in all, row text says 2)? Recommend yes to all three. The challenge's Lead response section (`screens/PF-4bp/challenge.md`) is yours to fill.
-3. Note for the tech lead: once staging is deployed with `-c xr:passkeyRp=app.staging.lab.expatready.com`, every later staging deploy must pass it again, or Cognito takes passkeys off both staff pools in place (README, no-domain mode). Recommend a guard or a fixed context in the deploy's command as part of part 2's CDK change.
+3. Question for the tech lead: part 1 became a pin test (`deploy/cdk/test/passkey-rp.test.ts`), not a new setting. Staging is in domain mode (`xr:domain=lab.expatready.com`), and both staff pools already take passkeys with relying party `staging.lab.expatready.com`, which covers app.staging.lab.expatready.com (4 Dec AWS read). An earlier draft's `xr:passkeyRp` is reverted. Recommend: part 1 counts as done with the pin.
 4. Not here (named in the PR body): the row's own Done-when (virtual-authenticator browser test, another relying party's passkey refused, QA-643 re-tested) belongs to parts 2 and 3.
 
-## Gate lines
+## Gate line (do NOT post the earlier `Reviewer: Approve b6861fe4ad…`: it approved reverted code)
 
-5. `Reviewer: Approve b6861fe4adf737d51f67a1d04dd1a392bf08b948` (part 1, round 2, diff-only; 0 Important; `screens/PF-4bp/review-part1.md`).
-6. FRESH_REVIEWER_LINE
+5. FRESH_REVIEWER_LINE
