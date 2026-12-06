@@ -1,10 +1,15 @@
-qa: R1.112 — head-run check: no j_112 walk on main's head 25c548b45; /run walks j_112 left for the Lead (lane hook P-911)
+qa: capability R1.107 — after AS-2cs: shares by screen 6/6 at 3 widths, j_107 green on head (walks 47679383385); Partial: clause 2 "can be sent" not met, Send by email not drawn
 
-Desk (Lead 31's ruling): use run 47570737621 if it is a walks run of j_112 on main's head and green, else comment `/run walks j_112` on #5057.
+Lead 32's ask, second half: re-walk R1.107 after #5282 (AS-2cs) merged. Main 02534afd6 (head); live AI off, US$0.
 
-* 47570737621 is a green j_112 walk on 954cd93aa, which is no longer main's head (25c548b45 after #5258, #5259, #5200; none in booking or video). Newest green j_112 on main: 47574365097 (5d675274a). Head's run 47577487036 skipped all journeys.
-* The lane hook refuses a lane posting `/run walks` (P-911); not retried in another form (P-892). The line is in `qa/reviews/claude-wizardly-dijkstra-6z4i8q.pr-comments.md` for the Lead.
-* R1.112 stays Works (P-916 narrowed clause; Zoom/Meet/Teams are BACKLOG R1.112-later) until the head run's id replaces 47570737621. Report appended: `ai-workers/problem-1-pathway-setup-and-form-filling/product/qa/reports/2026-12-06-capability-R1.112-works.md`.
+* **R1.107 Partial.** All named parts merged. Clause 1 confirmed by screens, five streams. Clause 2 not met: the reviewed copy is stored and listed under Documents on screen, but the dialog says "Nothing is sent".
+* **Missing: Send by email** (AS-2cs's deferred piece, waits on PF-19s's composer).
+* Walks on GitHub: [47679383385](https://github.com/expat-ready/xpatready/actions/runs/47679383385) job 146176734818 j_107 green on 02534afd6.
+* The qa walk `tests/qa/walk_r1107_five_streams_screens.ts` extended: 32/33 at 1440, 1024, 400; the one FAIL is Send by email.
+* **Question for the tech lead:** narrow clause 2 to "a reviewed client copy is stored on the person's documents" (Send by email to a later row, the founder's call), or keep R1.107 Partial until Send by email?
+* Bugs: none new.
+
+Report: `ai-workers/problem-1-pathway-setup-and-form-filling/product/qa/reports/2026-12-06-capability-R1.107-share.md`
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

@@ -55,7 +55,7 @@ Seeded 19 Nov from the two nearest-to-done lists: Lead B's lane order of 19 Nov 
 | R1.3 | CS-W2, CS-W3 | Lead B (Track B) | CS-W2 parts, CS-W3 parts 2-3, CS-W4 |
 | R1.29 | FO-9b, FO-9s | Lead B (Track B) | FO-9b parts 1-2, FO-9s parts 2-3 |
 | R1.93 | PF-17 | Lead B (Track B) | PF-17 parts 1-4 |
-| R1.54, R1.61 | FO-6, J-61 | Lead B (Track B) | FO-6 parts 3+, FO-6d, J-61 |
+| R1.54, R1.61 | FO-6, FO-6ds, FO-5s, J-61 | Lead B (Track B) | FO-6 parts 3+, FO-6d, FO-6ds addendum r154 (Lead 39 on #3220), FO-5s, J-61 |
 | R1.55 | FO-5d | Lead B (Track B) | FO-5d part 1 |
 | R1.105 | PF-5 | Lead B (Track B) | PF-5 part 4; AUD-2 and PF-11c blocked (AUD-5 done, #2197) |
 | R1.85 | PF-21b, PF-21d | Lead B (Track B) | PF-21b parts 2-3, PF-21d, PF-21rs |
@@ -78,13 +78,13 @@ Seeded 19 Nov from the two nearest-to-done lists: Lead B's lane order of 19 Nov 
 | R1.117 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
 | R1.118 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
 | R1.119 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
-| R1.120 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
+| R1.120 | S1, PF-120 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
 | R1.121 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
-| R1.5 | R1.5 | Lead 15 | next open part on AWS's own address (A556, A557) |
+| R1.5 | R1.5, PF-4br, PF-4bp | Lead 43 | PF-4br part 2 (web refresh), PF-4bp PR 1 (pool + API) then PR 2 (page); real-pool proof after the founder's AWS deploy (A556, A557) |
 | R1.15 | R1.15 | Lead 15 | next open part on AWS's own address (A556, A557) |
 | R1.66 | R1.66 | Lead 15 | next open part on AWS's own address (A556, A557) |
 | R1.105 | R1.105 | Lead 15 | next open part on AWS's own address (A556, A557) |
-| R1.97 | AUD-1c | Lead 15 | AUD-1c part 1 (#2129), then the daily export to S3 Object Lock |
+| R1.97 | AUD-1c, AUD-2s | Lead 43 | AUD-2s (staging archive wiring); live staging proof after the founder's AWS deploy |
 
 ## Added by Lead 36, 6 Dec 08:4x IST (the seven rows that had no lane, Lead 35's B1-B7)
 | Item | Rows a brief may name | Lead | Parts left |
@@ -93,3 +93,24 @@ Seeded 19 Nov from the two nearest-to-done lists: Lead B's lane order of 19 Nov 
 | R1.22 | PF-11x, PF-5s-p3 | Lead 36 | PF-11x, PF-5s part 3 |
 | R1.62 | PF-4pa, PF-4pm, PF-4pw | Lead 36 | PF-4pa, PF-4pm, PF-4pw |
 | R1.98 | FO-4c, CS-98r, CS-98a | Lead 36 | FO-4c; CS-98r and CS-98a after 7 Dec (P-916, cited ESDC values) |
+
+## Added by Lead 40, 6 Dec 20:3x IST (rows in flight on the new account; the desk's lane starts)
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.107 | AS-2cs | Lead 40 | AS-2cs Share with client (#5282: own suite red, fix on the branch) |
+| R1.62 | PF-4ps, PF-4ps-b2, PF-4ps-b3, PF-4ps-c | Lead 40 | PF-4ps (b2) #5434 founder hand-merge, (b3), (c) |
+| R1.52 | PF-19mi | Lead 40 | PF-19mi inbound sync (#5432) |
+| R1.120 | PF-120-3a, PF-120-3b | Lead 40 | PF-120 parts 3a (#5446) and 3b |
+| R1.91 | R1.91-5 | Lead 40 | R1.91-5 (#5376): W9 email audit line, W10 portal host |
+| R1.3 | CS-W2-evidence, CS-W4 | Lead 40 | CS-W2 part 7 evidence (Lead 40 ruling on #5429), CS-W4 part 2 |
+
+## Added by Lead 42, 6 Dec 22:52 IST (cloud push fixed; the desk's 22:5x cloud starts)
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.43 | FO-3s6 | Lead 42 | FO-3s6 build (concept approved by Lead 41 22:3x; cloud lane session_0193mKov2PsZXQTkacEH5Zei) |
+| R1.52 | PF-19ms | Lead 42 | PF-19ms screens (concept pushed; waits on the Lead's concept approval and its four questions) |
+| R1.36 | FO-12s, FO-12s-f1 | Lead 42 | FO-12s-f1 (clause 2, one PR; Lead 42 on #5481) |
+| R1.106 | QA-899, QA-900, QA-901, QA-902 | Lead 42 | screens fix: factor and grid labels in words, each score line with its source (page, quote, date), missing answers in words, no "0" total under all-blank lines (qa #5479) |
+| R1.57 | QA-885 | Lead 42 | j_57 W4: Stripe Checkout fields inside iframes; frame-aware selectors (Lead 42 on #5483) |
+| R1.107 | - | Lead 42 | qa re-walk after #5282 merged (item-proof PASS) |
+| R1.3 | QA-896, CS-W4 | Lead 42 | QA-896 and CS-W4 part 2 (desk 2 cloud lane) |

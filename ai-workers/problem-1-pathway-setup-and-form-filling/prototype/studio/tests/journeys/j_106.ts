@@ -22,8 +22,8 @@
 //   W5 (on the case): the case's assessment stores and returns the scores (CS-106c). FAILS today.
 // Score values are never written here: every number comes from the release's cited grids (AGENTS rule 4, P-170); this
 // walk asserts the shape and the citations, not points it would have to invent.
-// Configuration loaded by Demo › Reset to the six (Load sample; the configuration is not under test, P-33); firms by
-// seedSampleFirms. US$0, no model call, live AI off. Run from prototype/:
+// Configuration loaded by Demo › Reset to the six (Load sample; the configuration is not under test, P-33) and AS-1c's
+// Express Entry combination (tests/runtime/setup_express_entry.ts); firms by seedSampleFirms. US$0, no model call, live AI off. Run from prototype/:
 //   zsh studio/tools/isolated.sh j106 4476 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh j106 4476 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_106.ts j106 4476
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -35,7 +35,8 @@ import { ConfiguratorEligibility, prismaReleases } from "../../api/src/configura
 import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed.ts";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { EligibilityRefused, type AssessableRelease, type EligibilityResult } from "../../ports/eligibility.port.ts";
-import { recorder } from "../runtime/api.ts";
+import { client, recorder } from "../runtime/api.ts";
+import { loadExpressEntry } from "../runtime/setup_express_entry.ts";
 
 const NAME = process.argv[2] ?? "j106", PORT = Number(process.argv[3] ?? 4476), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -56,6 +57,9 @@ try {
   const six = await j("POST", "/api/demo/reset-to-six", { confirm: "RESET" }, { "x-actor": "user-A" });
   await seedSampleFirms(db); await seedSampleFirmsFrontOffice(db);
   ok("setup: Demo › Reset to the six loads the Sample programs; the Sample firms are seeded", six.status === 200 || six.status === 201, { status: six.status, sample: six.body?.sample });
+  // AS-1c: Express Entry's FSW combination, its cited gates and the FSW and CRS grids, loaded and released through the
+  // routes (tests/runtime/setup_express_entry.ts), as j_107 loads the provincial streams.
+  { const api = client(PORT, DBNAME), r = await loadExpressEntry(api.call, api.sql); ok("setup: Express Entry (FSW) loaded and released through the routes, with its grids", !r.problems.length, r.problems); }
   const workspace = sql(`select workspace_id from combination limit 1`);
   const door = new ConfiguratorEligibility(prismaReleases(db, workspace));
 

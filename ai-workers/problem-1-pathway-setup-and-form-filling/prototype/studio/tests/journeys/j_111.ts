@@ -181,13 +181,19 @@ try {
   // ----------------------------------------------------------------------------------------------------------- W4
   await p.locator('[data-money-menu="Invoices"]:visible').first().click();
   await p.locator("[data-filter-from]").waitFor({ timeout: 60_000 });
-  await p.locator("[data-filter-from]").fill(today); await p.locator("[data-filter-to]").fill(today);
+  // QA-N6: the Invoices list filters by the firm's own day (Lead 7), Exports and the statement by the UTC day (FO-7s5): the
+  // nightly runs near 02:00 UTC, still yesterday in the Sample firm's zone. The day typed is the one the list itself shows
+  // for the client's invoices (issuedOn, the firm's day), so the list and the export are compared on the same three invoices.
+  const listedDays = ((await api(TBILL, "GET", `${M}/invoices?partyKind=PERSON&partyId=${PB}&pageSize=50`)).body?.items as { issuedOn: string | null }[] | undefined ?? []).map((x) => x.issuedOn);
+  const firmDay = listedDays.length === 3 && listedDays.every((d) => d === listedDays[0]) && listedDays[0] ? listedDays[0] : today;
+  if (firmDay !== today) console.log(`NOTE  J-111 W4: the firm's day for the client's invoices is ${firmDay}, the UTC day ${today}; the list is filtered by the firm's day`);
+  await p.locator("[data-filter-from]").fill(firmDay); await p.locator("[data-filter-to]").fill(firmDay);
   const rows = p.locator("[data-invoice-row]").filter({ hasText: NAME });
   await rows.nth(2).waitFor({ timeout: 30_000 });   // the third of the client's invoices; a timeout fails the walk loudly
   await shot("w4-invoices-1440");
   const listed = await rows.count(), exportedInv = mine("INVOICES", "CAD").length + mine("INVOICES", "USD").length;
   ok("J-111 W4 (the next capability's first step): Money › Invoices, issued today, lists the client's three invoices, as many as the export's Invoices file holds",
-    listed === 3 && exportedInv === 3 && p.url().includes("/money/invoices"), { listed, exportedInv, url: p.url() });
+    listed === 3 && exportedInv === 3 && p.url().includes("/money/invoices"), { listed, exportedInv, firmDay, utcDay: today, url: p.url() });
   ok("J-111: no page error in any browser step", errors.length === 0, errors);
 } catch (e) {
   stopped++; console.log(`FAIL  J-111 walk stopped: ${(e as Error).message}`);

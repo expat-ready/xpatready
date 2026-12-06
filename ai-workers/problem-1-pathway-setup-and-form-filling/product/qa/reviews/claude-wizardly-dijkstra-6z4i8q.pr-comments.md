@@ -1,6 +1,3 @@
-## For the Lead or Desk to post on #5057 (a lane may not, P-911 hook)
-
-/run walks j_112
-
 ## Question for the tech lead
-Main's head is 25c548b45; no walks run of j_112 exists on it (47577487036 skipped all journeys). R1.112 rests on 47570737621 (954cd93aa, green; newest green j_112 on main 47574365097 on 5d675274a). Please post the line above; qa puts the head run's id in the row (a red one sends the row to REGRESSION-HELD).
+
+R1.107 clause 2 says "a client copy can be **sent**". Since AS-2cs (#5282) the reviewed copy is stored and listed under the person's Documents by screens (6 of 6 shares, five streams), but the dialog says "Nothing is sent" and Send by email is not drawn (it waits on PF-19s's composer). Narrow clause 2 to stored-and-attached for 7 Dec (Send by email to a later row, as R1.112-later; the founder's call), or keep R1.107 Partial until Send by email lands?

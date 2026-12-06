@@ -7,8 +7,8 @@ R1.1	3	the smoke passes against the cloud address	not
 R1.2	1	PF-3's tables and rules exist by migration from empty and on top of demo data	confirmed	qa/reports/2026-11-15-capability-R1-rescore.md	d52b7274	2026-11-15
 R1.2	2	each database rule refuses a bad row (a pass and a fail each)	confirmed	qa/reports/2026-11-15-capability-R1-rescore.md	d52b7274	2026-11-15
 R1.2	3	check_pf3_platform_schema.ts green on main's head on GitHub's runners	confirmed	qa/reports/2026-11-15-capability-R1-rescore.md	d52b7274	2026-11-15
-R1.3	1	With two firms, every PF/FO table (and every case-side table once it has a row) refuses a read and a write of the other firm's row at the database, even for a query with no firm filter	not	qa/reports/2026-12-05-capability-R1.3.md	e892863384	2026-12-05
-R1.3	2	the cross-firm test is a merge-queue gate	not	qa/reports/2026-12-05-capability-R1.3.md	e892863384	2026-12-05
+R1.3	1	With two firms, every PF/FO table (and every case-side table once it has a row) refuses a read and a write of the other firm's row at the database, even for a query with no firm filter	not	qa/reports/2026-12-06-capability-R1.3.md	de676f74	2026-12-06
+R1.3	2	the cross-firm test is a merge-queue gate	not	qa/reports/2026-12-06-capability-R1.3.md	de676f74	2026-12-06
 R1.4	1	A request's firm is set for its database session from the signed-in person only	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
 R1.4	2	a query with no firm set returns nothing (fail case)	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
 R1.4	3	the bypass role is used only by named platform jobs and every use writes an audit line Pack: check_pf12_walls.ts, check_pf12b_bypass_audit.ts, check_pf12b_doors.ts, check_pf4_identity.ts	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
@@ -105,9 +105,9 @@ R1.34	2	logged with who and why	confirmed	qa/reports/2026-12-06-capability-R1.34
 R1.34	3	others refused	confirmed	qa/reports/2026-12-06-capability-R1.34.md	fb0f945a	2026-12-06
 R1.35	1	Preview, column mapping, each bad row's reason	confirmed	qa/reports/2026-12-01-capability-R1.35.md	ed969dc3	2026-12-01
 R1.35	2	good rows imported once (a re-import adds no duplicate), with source and consent set	confirmed	qa/reports/2026-12-01-capability-R1.35.md	ed969dc3	2026-12-01
-R1.36	1	A recipe sends at its time only to people with the purpose's consent	not	qa/reports/2026-12-03-capability-R1.5-R1.36-R1.91.md	c2ed00c1e	2026-12-03
-R1.36	2	message-many skips and counts those without	not	qa/reports/2026-12-03-capability-R1.5-R1.36-R1.91.md	c2ed00c1e	2026-12-03
-R1.36	3	switching a recipe off stops queued sends	not	qa/reports/2026-12-03-capability-R1.5-R1.36-R1.91.md	c2ed00c1e	2026-12-03
+R1.36	1	A recipe sends at its time only to people with the purpose's consent	confirmed	qa/reports/2026-12-06-capability-R1.36.md	ba0cc0e36	2026-12-06
+R1.36	2	message-many skips and counts those without	not	qa/reports/2026-12-06-capability-R1.36.md	ba0cc0e36	2026-12-06
+R1.36	3	switching a recipe off stops queued sends	confirmed	qa/reports/2026-12-06-capability-R1.36.md	ba0cc0e36	2026-12-06
 R1.37	1	A client books a type and a free time on the firm's page	confirmed	qa/reports/2026-11-18-capability-R1-rescore-A-F.md	c66a41c96	2026-11-20
 R1.37	2	two bookings of one host and time at once give one booking and one refusal in words (database rule, two connections)	confirmed	qa/reports/2026-11-18-capability-R1-rescore-A-F.md	c66a41c96	2026-11-20
 R1.37	3	confirmation in the client's zone	confirmed	qa/reports/2026-11-18-capability-R1-rescore-A-F.md	c66a41c96	2026-11-20
@@ -149,8 +149,8 @@ R1.52	3	no SMS anywhere	not
 R1.53	1	A draft shows the Code's items, each present or missing (non-blocking, P-566)	confirmed	qa/reports/2026-11-25-qa11-r153/reader-verdict.md	e397c7dc	2026-11-25
 R1.53	2	edits make versions until sent	confirmed	qa/reports/2026-11-25-qa11-r153/reader-verdict.md	e397c7dc	2026-11-25
 R1.53	3	a sent retainer cannot change. Unconfirmed: no counsel	confirmed	qa/reports/2026-11-25-qa11-r153/reader-verdict.md	e397c7dc	2026-11-25
-R1.54	1	Signing in the vendor's sandbox (no priced call) returns the signed file and its evidence, stored on the person	not			
-R1.54	2	any uploaded PDF can be sent for signature	not			
+R1.54	1	Signing in the vendor's sandbox (no priced call) returns the signed file and its evidence, stored on the person	confirmed	qa/reports/2026-12-06-capability-r154-boldsign.md	7312709e	2026-12-06
+R1.54	2	any uploaded PDF can be sent for signature	confirmed	qa/reports/2026-12-06-capability-r154-boldsign.md	7312709e	2026-12-06
 R1.55	1	Withdraw stops the link	confirmed	qa/reports/2026-12-01-capability-R1.55.md	cf59783a	2026-12-01
 R1.55	2	re-issue makes a new version	confirmed	qa/reports/2026-11-30-capability-R1.55-R1.58.md	7d129dff	2026-11-30
 R1.55	3	a decline kept with its reason	confirmed	qa/reports/2026-11-30-capability-R1.55-R1.58.md	7d129dff	2026-11-30
@@ -174,8 +174,8 @@ R1.60	2	the same signature event again makes none	confirmed	qa/reports/2026-12-0
 R1.61	1	One link opens the document to sign, then the invoice to pay	confirmed	qa/reports/2026-12-03-after-merge-qaJ.md	3fb87f34e	2026-12-03
 R1.61	2	it works once and expires	confirmed	qa/reports/2026-12-03-after-merge-qaJ.md	3fb87f34e	2026-12-03
 R1.61	3	a used or forwarded-after-use link refused in words	confirmed	qa/reports/2026-12-03-after-merge-qaJ.md	3fb87f34e	2026-12-03
-R1.62	1	A client signs in and sees only their own cases and the progress stream with "last update"	not			
-R1.62	2	another client's case by URL refused	not			
+R1.62	1	A client signs in and sees only their own cases and the progress stream with "last update"	not	qa/reports/2026-12-06-capability-R1.62.md	17da947d	2026-12-06
+R1.62	2	another client's case by URL refused	not	qa/reports/2026-12-06-capability-R1.62.md	17da947d	2026-12-06
 R1.63	1	As C6.4	confirmed	qa/CAPABILITIES.md	fe388b64	2026-11-16
 R1.64	1	A dropped upload resumes where it stopped (tus)	confirmed	qa/reports/2026-12-05-capability-R1.64.md	aa36a1bca	2026-12-05
 R1.64	2	a finished file is stored once	confirmed	qa/reports/2026-12-05-capability-R1.64.md	aa36a1bca	2026-12-05
@@ -263,8 +263,8 @@ R1.105	2	deleting inside it refused	not	qa/reports/2026-12-05-capability-R1.22-R
 R1.105	3	a leaving firm is read-only, exported, closed at 90 days, never deleted early	not	qa/reports/2026-12-05-capability-R1.22-R1.105.md	5b02ea8fa	2026-12-05
 R1.106	1	Answers give the scores from cited official rules (page, quote, date, P-170), each score with its parts	not	qa/reports/2026-12-05-capability-R1.106-rewalk.md	5b02ea8fa7	2026-12-05
 R1.106	2	a missing answer says what is needed	not	qa/reports/2026-12-05-capability-R1.106-rewalk.md	5b02ea8fa7	2026-12-05
-R1.107	1	Each stream says eligible or not with its cited rule	confirmed	qa/reports/2026-12-05-capability-R1.107-R1.112.md	041d959a0	2026-12-05
-R1.107	2	a client copy can be sent	not	qa/reports/2026-12-05-capability-R1.107-R1.112.md	041d959a0	2026-12-05
+R1.107	1	Each stream says eligible or not with its cited rule	confirmed	qa/reports/2026-12-06-capability-R1.107-share.md	02534afd6	2026-12-06
+R1.107	2	a client copy can be sent	not	qa/reports/2026-12-06-capability-R1.107-share.md	02534afd6	2026-12-06
 R1.108	1	Before a person becomes a client, a search over past and current clients, prospects and company contacts is recorded with who	confirmed	qa/reports/2026-11-21-capability-r108.md	56275477	2026-11-21
 R1.108	2	no client without a recorded check (fail case). Unconfirmed: no counsel	confirmed	qa/reports/2026-11-21-capability-r108.md	56275477	2026-11-21
 R1.109	1	A complaint recorded with who, about what, dates and outcome	confirmed	qa/reports/2026-11-19-gate-a-night.md	6f6efac88	2026-11-20
@@ -287,15 +287,15 @@ R1.114	2	firm users see it only in that window and can dismiss it	confirmed	qa/r
 R1.115	1	Our staff change a security setting and revert it	confirmed	qa/reports/2026-12-05-capability-R1.115.md	1921de594	2026-12-05
 R1.115	2	each change versioned and audited	confirmed	qa/reports/2026-12-05-capability-R1.115.md	1921de594	2026-12-05
 R1.115	3	a firm cannot change it	confirmed	qa/reports/2026-12-05-capability-R1.115.md	1921de594	2026-12-05
-R1.116	1	Our staff are signed out after 60 minutes idle and after 12 hours	not	qa/reports/2026-12-05-capability-R1.116.md	490190005c	2026-12-05
-R1.116	2	always on	not	qa/reports/2026-12-05-capability-R1.116.md	490190005c	2026-12-05
-R1.116	3	the policy is versioned with its revisions	not	qa/reports/2026-12-05-capability-R1.116.md	490190005c	2026-12-05
-R1.117	1	An invite outside the company domains is refused	confirmed	qa/reports/2026-12-05-capability-R1.117.md	2bde24aac	2026-12-05
-R1.117	2	deactivation destroys sign-in factors and hands the firms to another account manager	not	qa/reports/2026-12-05-capability-R1.117.md	2bde24aac	2026-12-05
-R1.117	3	reset two-step forces a new set-up	not	qa/reports/2026-12-05-capability-R1.117.md	2bde24aac	2026-12-05
-R1.117	4	all audited	not	qa/reports/2026-12-05-capability-R1.117.md	2bde24aac	2026-12-05
-R1.118	1	About eight numbers counted nightly against last month (firms by status, trial conversion, monthly active users) and a feature-usage table	not	qa/reports/2026-12-06-capability-R1.118.md	25c548b456	2026-12-06
-R1.118	2	the CSV export is audited	not	qa/reports/2026-12-06-capability-R1.118.md	25c548b456	2026-12-06
+R1.116	1	Our staff are signed out after 60 minutes idle and after 12 hours	confirmed	qa/reports/2026-12-06-capability-R1.116.md	4021e1d77	2026-12-06
+R1.116	2	always on	confirmed	qa/reports/2026-12-06-capability-R1.116.md	4021e1d77	2026-12-06
+R1.116	3	the policy is versioned with its revisions	confirmed	qa/reports/2026-12-06-capability-R1.116.md	4021e1d77	2026-12-06
+R1.117	1	An invite outside the company domains is refused	confirmed	qa/reports/2026-12-06-capability-R1.117-works.md	2d653ea7e	2026-12-06
+R1.117	2	deactivation destroys sign-in factors and hands the firms to another account manager	confirmed	qa/reports/2026-12-06-capability-R1.117-works.md	2d653ea7e	2026-12-06
+R1.117	3	reset two-step forces a new set-up	confirmed	qa/reports/2026-12-06-capability-R1.117-works.md	2d653ea7e	2026-12-06
+R1.117	4	all audited	confirmed	qa/reports/2026-12-06-capability-R1.117-works.md	2d653ea7e	2026-12-06
+R1.118	1	About eight numbers counted nightly against last month (firms by status, trial conversion, monthly active users) and a feature-usage table	confirmed	qa/reports/2026-12-06-capability-R1.118-part3.md	ba0cc0e36	2026-12-06
+R1.118	2	the CSV export is audited	confirmed	qa/reports/2026-12-06-capability-R1.118-part3.md	ba0cc0e36	2026-12-06
 R1.119	1	Each outside service shows its state and last error, and each red item has a what-to-do line	confirmed	qa/reports/2026-12-05-capability-R1.119.md	9d202b4d4	2026-12-05
 R1.119	2	nothing on the page changes a setting	confirmed	qa/reports/2026-12-05-capability-R1.119.md	9d202b4d4	2026-12-05
 R1.120	1	Our staff draft and publish a template	not			
