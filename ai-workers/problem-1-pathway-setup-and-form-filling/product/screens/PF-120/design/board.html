@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>PF-120 part 3 board: Templates (Sample)</title>
+<style>
+body{font:14px/1.45 system-ui,sans-serif;margin:24px;color:#1b2430;background:#f5f7fa}
+.frame{display:flex;border:1px solid #d5dbe3;background:#fff;border-radius:12px;overflow:hidden;margin-bottom:28px;max-width:1440px}
+nav{width:180px;background:#eef2f6;padding:12px;border-right:1px solid #d5dbe3}nav a{display:block;padding:6px 8px;color:#1d4ed8;text-decoration:none;border-radius:6px}nav a.on{background:#dbe7ff;font-weight:600}
+nav h4{margin:12px 0 4px;font-size:12px;color:#5b6676;text-transform:uppercase}
+main{flex:1;padding:16px 20px}h1{font-size:20px;margin:0 0 12px}h2{font-size:15px;margin:16px 0 8px}
+.chips span{display:inline-block;border:1px solid #c3ccd8;border-radius:999px;padding:3px 10px;margin:0 6px 6px 0}.chips .on{background:#1d4ed8;color:#fff;border-color:#1d4ed8}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid #e3e8ee}th{font-size:12px;color:#5b6676}
+.badge{font-size:12px;border-radius:6px;padding:1px 6px;background:#fff4d6;color:#7a5200}.pub{background:#dcf5e3;color:#14532d}.sup{background:#eceff3;color:#4b5563}
+.cols{display:flex;gap:20px}.left{flex:3}.right{flex:2}
+label{display:block;font-weight:600;margin-top:10px}input,textarea{width:100%;box-sizing:border-box;border:1px solid #c3ccd8;border-radius:8px;padding:7px;font:inherit}
+textarea.err,input.err{border-color:#b91c1c}.errt{color:#b91c1c;font-size:13px;margin-top:3px}
+button{font:inherit;border-radius:8px;padding:7px 12px;border:1px solid #c3ccd8;background:#fff;margin:8px 6px 0 0}button.p{background:#1d4ed8;color:#fff;border-color:#1d4ed8}button[disabled]{opacity:.5}
+.fields button{padding:3px 8px;font-size:13px;margin:4px 4px 0 0}
+.notice{border-radius:8px;padding:8px 10px;margin:10px 0}.bad{background:#fde8e8;color:#7f1d1d}.ok{background:#e3f6e9;color:#14532d}.info{background:#e8effd;color:#1e3a8a}
+.ver{border:1px solid #e3e8ee;border-radius:8px;padding:8px;margin-bottom:8px}.muted{color:#5b6676;font-size:13px}
+.cap{font-size:12px;color:#5b6676;margin:-18px 0 8px}
+</style></head><body>
+<p class="muted">Board for PF-120 part 3 (R1.120). All names, emails and wording are Sample. Three frames: the list, the workspace with a refusal, the workspace after publish and a test.</p>
+
+<p class="cap">Frame 1 · /system/templates · 1440 px</p>
+<div class="frame"><nav><a>Firms</a><a>Support</a><h4>Platform</h4><a>Staff</a><a class="on" aria-current="page">Templates</a><a>Banner</a><a>Security</a></nav>
+<main><h1>Templates</h1>
+<input aria-label="Search templates" placeholder="Search by name">
+<div class="chips" style="margin-top:10px"><b class="muted">Kind</b> <span class="on">Automatic</span><span>Library</span><span>ExpatReady email</span> <b class="muted">Channel</b> <span>Email</span><span>WhatsApp</span> <b class="muted">Module</b> <span>Documents ▾</span></div>
+<table><thead><tr><th>Name</th><th>Kind</th><th>Module</th><th>Channels</th><th>Published</th><th></th></tr></thead><tbody>
+<tr><td><a href="#">Document requested</a></td><td>Automatic</td><td>Documents</td><td>Email, WhatsApp</td><td>Email en v2 · fr v1</td><td><span class="badge">Draft</span></td></tr>
+<tr><td><a href="#">Appointment reminder</a></td><td>Automatic</td><td>Appointments</td><td>Email</td><td>Email en v1</td><td></td></tr>
+</tbody></table></main></div>
+
+<p class="cap">Frame 2 · /system/templates/sample.document-requested · Publish refused</p>
+<div class="frame"><nav><a class="on">Templates</a></nav>
+<main><a href="#" class="muted">← Back to templates</a><h1>Document requested <span class="muted">· Automatic · Sample</span></h1>
+<div class="chips"><span class="on">Email · English</span><span>Email · French</span><span>WhatsApp · English</span></div>
+<div class="cols"><div class="left">
+<div class="notice bad" role="alert">Not published: fix the marked fields.</div>
+<label>Subject</label><input value="We need a document from you">
+<label>Body</label><textarea class="err" rows="5">Hello {{ client_nmae }}, please upload {{ document_name }} by {{ due_date }}.</textarea>
+<div class="errt">client_nmae is not a field of this template.</div>
+<div class="fields"><span class="muted">Insert a field:</span> <button>client_name</button><button>document_name</button><button>due_date</button><button>firm_name</button></div>
+<p class="muted">Draft, not sent to anyone. Saved 14:02 by Content publisher (Sample).</p>
+<label>Change note</label><input value="Clearer first line">
+<button>Save draft</button><button class="p">Publish</button><button title="Sends this wording, filled with Sample details, only to you (publisher@expatready.example).">Send me a test</button>
+</div><div class="right"><h2>Versions · Email · English</h2>
+<div class="ver"><span class="badge pub">Published</span> <b>Version 2</b><div class="muted">Author Content publisher · published by Content publisher · 3 Dec 10:14<br>"Shorter subject"</div></div>
+<div class="ver"><span class="badge sup">Superseded</span> <b>Version 1</b><div class="muted">Author Platform Owner · 1 Dec 09:00<br>"First wording"</div><button>Roll back to version 1</button></div>
+<details><summary>Details</summary><p class="muted">Recipient: the client · Priority: Must · Release: R1 · Purpose: Service · Firing class 2</p></details>
+</div></div></main></div>
+
+<p class="cap">Frame 3 · after the fix, Publish and Send me a test</p>
+<div class="frame"><nav><a class="on">Templates</a></nav>
+<main><h1>Document requested</h1>
+<div class="notice ok" role="status">Version 3 is published. Version 2 is superseded. Firms that use this template get the new version.</div>
+<div class="notice info" role="status">Sent to you at publisher@expatready.example. Open the demo inbox to read it.</div>
+<h2>Roll back to version 1 (dialog)</h2>
+<label>Why? (kept with the version)</label><input placeholder="Required">
+<button>Cancel</button><button class="p">Roll back</button>
+<h2>ExpatReady email, signed in as a Content publisher</h2>
+<p class="muted">Only a Platform Owner publishes an ExpatReady email.</p><button>Save draft</button><button class="p" disabled>Publish</button>
+</main></div>
+</body></html>
