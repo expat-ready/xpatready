@@ -66,6 +66,7 @@ export const mailMatchPortContract = defineContract("MailMatchPort", (make: Mail
       expect(!(await m.exists(FIRM, { kind: "fo-lead", id: "00000000-0000-4000-8000-0000000000ff" })), "an unknown lead does not");
       const open = await m.open(FIRM, [LEAD, CASE]);
       expect(open.every((r) => [LEAD, CASE].some((x) => x.kind === r.kind && x.id === r.id)), "open answers only records it was given", open);
+      expect(open.every((r) => m.kinds.includes(r.kind)), "open answers records of its own kinds only (never the case)", open);
     },
   },
   {

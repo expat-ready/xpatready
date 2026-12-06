@@ -13,9 +13,8 @@
 //      case proves the search finds a subject planted on stdout; logPort itself redacts a `subject` field);
 //   I8 firm A's sync never files into firm B (a prospect address of firm B in firm A's mail → Unmatched in A; nothing of
 //      it in B; a link from A to B's record → not found);
-//   I9 the job: one firm's run per slot, the next queued 5 minutes on; MailMatchPort's registry refuses a second owner;
-//      PF-0c: MailMatchPort's contract (ports/contracts/mail-match-port.contract.ts) run by MailMatchRegistry and fakeMailMatcher
-//      of a kind.
+//   I9 the job: one firm's run per slot, the next queued 5 minutes on; MailMatchPort's registry refuses a second owner
+//      of a kind; PF-0c: MailMatchPort's contract (ports/contracts/mail-match-port.contract.ts), run by MailMatchRegistry and fakeMailMatcher
 // A scratch database (every migration), the real AES-GCM secret box with a random key, fakeMailbox, fakeFiles,
 // fakeAudit, fakeJobs. No Google, no model call (US$0). Dropped at the end.
 //   tsx studio/tests/check_pf19mi_inbound.ts
@@ -225,7 +224,9 @@ try {
   const r2 = new MailMatchRegistry(); r2.register("front-office", fakeMailMatcher(["fo-lead"], {}));
   ok("PF-19mi I9 fail: a second module claiming a kind, or a second matcher for a module, is refused", (await throwsCode(async () => r2.register("cases", fakeMailMatcher(["fo-lead"], {})))).includes("already belongs") && (await throwsCode(async () => r2.register("front-office", fakeMailMatcher(["x"], {})))).includes("already has"));
 
-  // PF-0c (Lead 43 on #5432): MailMatchPort's shared contract, run by the real registry and by the port file's fake matcher.
+  // PF-0c (Lead 43 on #5432): MailMatchPort's shared contract. The checker counts fakeMailMatcher as the port's fake, so it
+  // gets its own call; both use the same harness (a registry and fake matchers). FrontOfficeMailMatcher is a MailMatcher, not
+  // a MailMatchPort: its whole-address and open() behaviour is proved by I2, I8 and B1 M3 above, against the database.
   await runContract(mailMatchPortContract, "MailMatchRegistry", { port: () => new MailMatchRegistry(), matcher: fakeMailMatcher }, ok);
   await runContract(mailMatchPortContract, "fakeMailMatcher", { port: () => new MailMatchRegistry(), matcher: (k, b) => fakeMailMatcher(k, b) }, ok);
 
