@@ -32,3 +32,7 @@ My recommendation: one small runtime row after FO-3s2 merges, when a real adapte
 Comment 7 (CI `fast` red on 99e84e63f8: check_pf19r_every_sender S1 did not list the calendar break email; fixed in 6923d6ae32 by adding the one table entry, 23/23; reviewer round on the diff 99e84e63f8..6923d6ae32: Approve, 0 findings, screens/FO-3s5/review-r3-sender.md; later commits records only):
 
 Reviewer: Approve 6923d6ae32b54fa4ac7e44dca9576ce63519ec2f
+
+Comment 8 (pr-suites red on 07532f35a5: check_forms_qa53, part 2, and check_pf28_inputs, part 15, both caused by this PR; fixed in 3abb6ec1cb and 5c881a3a78; reviewer round on the diff 07532f35a5..5c881a3a78: Approve, 0 Important, 3 Nits carried to the next push, screens/FO-3s5/review-r4-sweeps.md; later commits records only):
+
+Reviewer: Approve 5c881a3a7863567b8b6e829f2376aab3824aa555
