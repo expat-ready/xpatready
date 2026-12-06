@@ -312,11 +312,17 @@ export class Runtime {
     if (!firmId) fail(`${firm!.name} has no account on the platform yet, so it cannot open a case. Nothing was created.`, HttpStatus.CONFLICT);
     const { idempotencyKey: _k, ...request } = b;
     const fingerprint = createHash("sha256").update(JSON.stringify(request)).digest("hex");
+    // CS-K1 part 2 (moved before the replay, CS-W4: a replay reads the case back in the same firm): the opening runs as the opener's own platform firm (CS-W1's lookup of its key), so the front office's
+    // party is written under PF-12's walls; never a firm from the request (a staff session of another firm is refused).
+    const [{ f: platformFirm }] = await this.db.$queryRaw<{ f: string | null }[]>`SELECT case_lookup.case_firm_id_of_key(${firm!.key})::text AS f`;
+    const asFirm = currentFirm();
+    if (platformFirm && asFirm && asFirm !== platformFirm) fail(`${actor.name} (simulated) is not staff of your firm, so cannot open its case.`, HttpStatus.FORBIDDEN);
+    const inFirm = <T,>(fn: () => Promise<T>) => (platformFirm && !asFirm ? withFirm(platformFirm, fn) : fn());
     const replay = async () => {
       const again = b.idempotencyKey ? await this.db.case.findFirst({ where: { workspaceId, firmId: firmId!, idempotencyKey: b.idempotencyKey } }) : null;
       if (!again) return null;
       if (again.idempotencyFingerprint !== fingerprint) fail("This idempotency key was already used for a different case request; nothing was created. Use a new key.", HttpStatus.CONFLICT);
-      return { ...(await this.get(actor, again.id)), created: false };
+      return { ...(await inFirm(() => this.get(actor, again.id))), created: false };
     };
     const earlier = await replay();
     if (earlier) return earlier;
@@ -354,12 +360,6 @@ export class Runtime {
     const REPLAYED = "replayed";   // CS-C1b review M1: the transaction found the key's case and wrote nothing
     let stagesWritten: { stages: number; doneBefore: number } = { stages: 1, doneBefore: 0 };
     let madeClient: { id: string; code: string } | null = null;   // CS-K1: a client made by this opening (none when one was given)
-    // CS-K1 part 2: the opening runs as the opener's own platform firm (CS-W1's lookup of its key), so the front office's
-    // party is written under PF-12's walls; never a firm from the request (a staff session of another firm is refused).
-    const [{ f: platformFirm }] = await this.db.$queryRaw<{ f: string | null }[]>`SELECT case_lookup.case_firm_id_of_key(${firm!.key})::text AS f`;
-    const asFirm = currentFirm();
-    if (platformFirm && asFirm && asFirm !== platformFirm) fail(`${actor.name} (simulated) is not staff of your firm, so cannot open its case.`, HttpStatus.FORBIDDEN);
-    const inFirm = <T,>(fn: () => Promise<T>) => (platformFirm && !asFirm ? withFirm(platformFirm, fn) : fn());
     try {
       id = await inFirm(() => this.db.$transaction(async (tx) => {
         // CS-C1b (SA-3-4, SA-3-39, SA-3-47; P-588 (3); contract §7): the plan limit, checked in this transaction before

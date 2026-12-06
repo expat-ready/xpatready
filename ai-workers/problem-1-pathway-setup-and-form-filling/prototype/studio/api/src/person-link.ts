@@ -161,8 +161,9 @@ export class PersonLinks {
   async send(actor: Actor, caseId: string, subjectId: string, body: unknown) {
     const c = await this.r.reach(actor, caseId, "answer", false);
     const b = parse(SendLink, body);
-    // CS-W4: the sending firm first (break B3: a case whose firm names another firm than its key's is refused in words), so
-    // its people are read as that firm; then the case must be whole in it (Runtime.whole).
+    // CS-W4: the sending firm first (break B3: a case whose firm names another firm than its key's is refused in words); the
+    // case door already runs this request as the case's firm, which then equals the key's, so the case read above is that
+    // firm's; then the case must be whole in it (Runtime.whole).
     const firmId = await this.sendingFirm(c);
     this.r.whole(c);
     const p = this.personOf(c, subjectId), label = p.subject.label, now = new Date();

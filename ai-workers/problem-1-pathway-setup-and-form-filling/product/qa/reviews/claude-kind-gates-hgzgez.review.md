@@ -207,3 +207,42 @@ Scope: `git diff 6c786ad0b9 ea1502b575` only (2 files, +8 −4). Previous head 6
 Local re-run at ea1502b575 (fresh copies, `COPY_PREFIX=rv1`, `run-suites.sh --only "check_pf8b_f5_pg18_grants.ts check_csc1s_view.ts"`): check_pf8b_f5_pg18_grants 14/14 passed, check_csc1s_view 26 passed, 0 failed.
 
 Verdict: Approve
+
+## Round: CS-W3 fix-up (41bcca0387)
+
+Scope (Lead 34: two separate rounds): the CS-W3 fix-up only. That is the app change in `git diff 7abc301b95 41bcca0387 -- api/src/runtime.ts api/src/person-link.ts` (all in ad54a53ac7; 41bcca0387 does not touch `api/`) and the W3 expectation in `tests/check_csw2_cases_3b.ts:239-242`. The DW3.3 hunk in the same file belongs to 41bcca0387's neighbour-suite work, so it is left for the CS-W4 part 1 round. Nothing outside this diff is raised.
+
+**0 Important, 3 Nit, 0 Pre-existing**
+
+Answers to the questions in the brief:
+* **Can `whole()` leak existence or change who may do what?** No.
+  * In `reach` (`api/src/runtime.ts:185`), `whole` runs only after the 404 test (missing case, another client's case, another firm's case for staff). Another firm's actor still gets 404, never 409.
+  * In `reachByLink` (`:201`), it runs after the `!c` 404, and the `/api/link/*` guard has already tied the session to this case.
+  * The 409 names no person and no firm, and it reaches only an actor who may already reach the case.
+* **The case is read in the right firm.** On `/api/runtime/*` the case door (`features/case-firm-door.ts`) tags every request before `reach` runs: staff get their own firm (and `reach` then requires `c.firmId` to be that firm), a client gets `case_firm_of_case`, and the link routes get the case's firm through the link or session. So `c` is read in the case's own firm. A participant's subject is then missing only when its record names no firm or another firm, which is exactly the state `whole` is meant to refuse.
+* **Order of refusals in `send`** (`api/src/person-link.ts:162-167`).
+  * Old order: 400 body, then adult, address, demo workspace, replay, then FIRM_CANNOT_SEND.
+  * New order: 400 body, FIRM_CANNOT_SEND, the whole-case check, then the rest.
+  * I grepped `tests/` for `FIRM_CANNOT_SEND`, "cannot send email yet" and "not all recorded". Only `check_pf19r_case_links.ts:141,152` (DW10 and B3, both with a valid adult and address, still 409 FIRM_CANNOT_SEND) and the W3 line match. No suite depends on the old order.
+  * A replay on a B3-broken case is now refused instead of replayed. That is right: such a case sends nothing.
+* **`sendingFirm` (and so `enterFirm`) moved before `replay`/`lineOf`.** This is safe.
+  * By then `c.firmId` equals the request's firm (see above), and `sendingFirm` has checked it against the key's firm. So `enterFirm` either changes nothing or (on a direct call with no scope) returns at once. It cannot hit its another-firm 404.
+  * The later reads (`replay`, `lineOf`, the transaction, `dispatch`) run in the same firm as before.
+* **`inFirm` around `get()`** (`api/src/runtime.ts:423`): it uses the same rule as the write at `:364`. With no firm set, it runs as `platformFirm`. Otherwise it runs as `asFirm`, which `:361` has already required to equal `platformFirm` when both are set. It can never run in a firm other than the one the write used.
+* **Root cause or symptom.**
+  * (1) Opening and (3) the person-link send are root-cause fixes (read in the firm that wrote; check the firm first).
+  * (2) `whole()` deliberately guards a data state. The cause is the legacy rows themselves, and they need the Lead's repair. The fix turns the bare 500 into a refusal in words with nothing written, which is the claim made.
+* **Suites** at 41bcca0387, fresh copies, `COPY_PREFIX=rv2 run-suites.sh --only "check_pf19r_case_links.ts check_csw2_cases_3b.ts check_csw3_firm_scope.ts"`: exit 0. check_csw2_cases_3b 27/27, check_csw3_firm_scope 96/96, check_pf19r_case_links 21 passed, 0 failed.
+
+Findings:
+1. **Nit (read outside its firm, same class as the fix).** `api/src/runtime.ts:315-319`, used at `:321`, `:410` and `:413`: the opening's `replay()` still calls `this.get` outside `inFirm`.
+   * When no firm is set (a direct service call; HTTP officer requests always carry a firm from the door), a replay or a lost race now gets `whole()`'s 409 "not all recorded" for a case that is fine, instead of the case.
+   * Before this diff it was a 500, so the diff does not make it worse. But the fix's claim "opening reads back in its firm" covers only the fresh path.
+   * Fix: work out `platformFirm`/`inFirm` before the first `replay()` and run its `get` inside it.
+2. **Nit (comment says more than the code does).** `api/src/person-link.ts:163-164`: "so its people are read as that firm". But `c` was read by `reach` before `sendingFirm` enters the firm, and it is not read again. `whole(c)` is correct only because the door's firm already equals `c.firmId`. Fix: say that, or read `c` again after `sendingFirm` if a path with no firm is ever expected.
+3. **Nit (test proves less than its name).** `tests/check_csw2_cases_3b.ts:240-242`: the check says "nothing is written: no new person", but `legacyRel` counts only `party_relationship` rows from the principal. Fix: also check that the case's `case_participant` count (or the workspace's `party` count) is unchanged.
+
+Questions (left out, for the Lead):
+* W3 reverses review f-77b72dcf's pass line. Adding a person to a case whose principal has no firm was 201 and is now 409. Because `whole()` sits in `reach`, every reach-based route (case page, stages, team, documents and so on) now refuses such a case, not only adding a person. Please confirm on the demo and production data that no `party`/`answer_subject` row with a null firm is still linked to a live case, or add the repair row. Otherwise those cases stop opening. A related effect: on such a case the quarantine re-upload email (`documents/reupload-ask.ts:49-55`, through `CaseChecklists.typeName` → `reachByLink`) now logs `not-sent`. The savepoint keeps the quarantine itself, so it is not unsafe.
+
+Verdict: Approve

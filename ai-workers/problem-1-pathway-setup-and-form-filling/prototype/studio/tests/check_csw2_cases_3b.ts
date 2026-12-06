@@ -234,10 +234,11 @@ const emptyErr = ((q: string) => { try { execFileSync(join(BIN, "psql"), [`postg
   update answer_subject set firm_id = null where party_id = '${pp}';
   update party_relationship set firm_id = null where '${pp}' in (from_party_id, to_party_id); update party set firm_id = null where id = '${pp}'; set constraints all immediate; ${guards(true)} ${appendOnly("enable")} commit;`);
 const emptied = emptyErr || copySql(`select coalesce(firm_id::text, '-') from party where id = '${pp}'`);
+const peopleBefore = of(`select count(*) from case_participant where case_id = '${legacy.id}'`);
 const added = await call("POST", `/runtime/cases/${legacy.id}/people`, { role: "spouse_or_partner", displayName: "Sample Spouse Legacy" }, legacy.officer);
 const legacyRel = of(`select count(*) || ':' || count(*) filter (where x.firm_id is null and q.firm_id is null) from party_relationship x join party q on q.id = x.to_party_id where x.from_party_id = '${pp}'`);
 // CS-W4 part 1 (Lead 34): answer_subject is walled, so a principal whose records have no firm is read by no firm: the case
 // is refused in words (409, Runtime.whole), never a bare 500, and nothing is written, so never two firms.
 ok("CS-W2 W3 fail (review f-77b72dcf, CS-W4): adding a person to a case whose principal has no firm is refused in words (409), and nothing is written: no new person, no relationship, never two firms",
-  emptied === "-" && added.status === 409 && /not all recorded under the case's firm/.test(added.body?.detail ?? "") && legacyRel === "0:0", { emptied, status: added.status, legacyRel, body: added.body });
+  emptied === "-" && added.status === 409 && /not all recorded under the case's firm/.test(added.body?.detail ?? "") && legacyRel === "0:0" && of(`select count(*) from case_participant where case_id = '${legacy.id}'`) === peopleBefore, { emptied, status: added.status, legacyRel, peopleBefore, body: added.body });
 process.exit(summary() ? 1 : 0);
