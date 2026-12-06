@@ -7,6 +7,8 @@
 //     `stripe-connect`), the account read from the rail (so events in any order converge on what the processor says
 //     now), the status moved, one audit line, and on a break one email and one home item per Owner. A failure rolls the
 //     receipt back with the rest, so the processor's retry handles the event again; a handled event is never handled twice.
+//   * check (FO-7c part 5, POST /payment-account/check): the Owner back from hosted onboarding, or "Check again": the
+//     rail's read applied by the same rule as receive (move), so the status no longer waits for an account event.
 // The lifecycle (AG-16-15) on FO-7a's columns: PENDING until the rail's own read says charges are enabled; ACTIVE;
 // RESTRICTED with charges on (Degraded: shown, no email); RESTRICTED with charges off (Failed: a break); DISCONNECTED
 // (`account.application.deauthorized`: a break). Money never falls back to another account (AG-16-17).
@@ -45,6 +47,9 @@ export const RECEIPT_SERVICE = "stripe-connect";
 const ACTOR = "system:stripe-connect";
 /** AG-6-49 rule 1(e): the home item's words; the email's are Sample words. */
 export const BREAK_WORDS = "Payment account disconnected. Reconnect it to take card payments again; until then, clients see your offline payment details.";
+const GONE = "the account cannot be read: no change";
+/** FO-7c part 5: the Getting paid page's own read-failed words (web card-payments/contract.ts READ_FAILED). */
+export const CHECK_GONE_WORDS = "Card payments could not be read just now. Nothing has changed. Try again in a minute.";
 const HANDLED = new Set(["account.updated", "account.application.deauthorized"]);
 const problem = (status: number, code: string, title: string, detail: string) => new HttpException({ type: `https://expatready.local/problems/${code.toLowerCase().replace(/_/g, "-")}`, title, status, detail, code }, status);
 
@@ -154,12 +159,22 @@ export class PaymentAccounts {
   private async apply(tx: Tx, firmId: string, ev: RailEvent & { account: string }, after: (() => Promise<void>)[]): Promise<string> {
     const row = await tx.moneyPaymentAccount.findFirst({ where: firmScope(firmId, { stripeAccountId: ev.account }) });
     if (!row) return "not this firm's account now: ignored";
+    return this.move(tx, firmId, row, ev.type === "account.application.deauthorized" ? "deauthorized" : "read",
+      { actor: ACTOR, detail: { eventId: ev.id, eventType: ev.type }, mailKey: ev.id }, after);
+  }
+
+  /** The one rule that moves the stored status (FO-7c part 1; part 5 reuses it): the rail's own read through stateFrom (or a
+   *  deauthorization), and only on a change: the row, one audit line, and on a new break the Owners told. A gone account is
+   *  no change. Called under the firm's lock, in the caller's transaction. */
+  private async move(tx: Tx, firmId: string, row: { id: string; stripeAccountId: string | null; status: MoneyAccountStatus; chargesEnabled: boolean; payoutsEnabled: boolean },
+    how: "read" | "deauthorized", by: { actor: string; detail: Record<string, string>; mailKey: string }, after: (() => Promise<void>)[]): Promise<string> {
     const prev: AccountState = { status: row.status, chargesEnabled: row.chargesEnabled, payoutsEnabled: row.payoutsEnabled };
     let next: AccountState;
-    if (ev.type === "account.application.deauthorized") next = { status: "DISCONNECTED", chargesEnabled: false, payoutsEnabled: false };
+    if (how === "deauthorized") next = { status: "DISCONNECTED", chargesEnabled: false, payoutsEnabled: false };
     else {
+      if (!row.stripeAccountId) return "no account: no change";
       let snap: RailAccount;
-      try { snap = await this.ports.rail.readAccount(ev.account); } catch (e) { if (e instanceof RailAccountGone) return "the account cannot be read: no change"; throw e; }
+      try { snap = await this.ports.rail.readAccount(row.stripeAccountId); } catch (e) { if (e instanceof RailAccountGone) return GONE; throw e; }
       next = stateFrom(prev, snap);
     }
     if (next.status === prev.status && next.chargesEnabled === prev.chargesEnabled && next.payoutsEnabled === prev.payoutsEnabled) return "no change";
@@ -167,11 +182,58 @@ export class PaymentAccounts {
     // A new break only when the alert was not already showing: a half-made account removed while the firm is still
     // disconnected is the same break (AG-16-16 rule 3: never the email again for the same break; round 2 n1).
     const broke = isBroken(next) && !(await this.alertOn(tx, firmId, prev));
-    await this.ports.audit.record(tx, { firmId, actor: ACTOR, action: broke ? "payment_account.broke" : "payment_account.status_changed", entity: "money_payment_account", entityKey: firmId,
+    await this.ports.audit.record(tx, { firmId, actor: by.actor, action: broke ? "payment_account.broke" : "payment_account.status_changed", entity: "money_payment_account", entityKey: firmId,
       summary: broke ? `The firm's payment account stopped taking card payments (${next.status === "DISCONNECTED" ? "disconnected" : "charges turned off"}).` : `The firm's payment account is now ${next.status}, charges ${next.chargesEnabled ? "on" : "off"}.`,
-      detail: { eventId: ev.id, eventType: ev.type }, before: prev, after: next });
-    if (broke) await this.tellOwners(tx, firmId, ev.id, after);
+      detail: by.detail, before: prev, after: next });
+    if (broke) await this.tellOwners(tx, firmId, by.mailKey, after);
     return `${prev.status} → ${next.status}${broke ? " (break)" : ""}`;
+  }
+
+  /** FO-7c part 5 (R1.57; Stripe's guidance: check the account when the Owner comes back from hosted onboarding):
+   *  POST /payment-account/check, on the Owner's return (`?account=return`) or "Check again". The session's firm only;
+   *  the rail's read applied by `move`, the same rule, audit line and break mail as an account event (the line's actor is
+   *  the Owner, its detail `{ check: "owner" }`). The same state again changes nothing (no line). No account, or one
+   *  removed (DISCONNECTED: only a new sign-up reconnects it), is not read. A gone account (RailAccountGone) changes
+   *  nothing and answers 502 with the page's read-failed words (any other failure of the read too). Answers what GET
+ *  answers. Checks of one firm arriving together share one read (in this process). */
+  async check(actor: StaffContext) {
+    this.ready();
+    const firmId = actor.firmId.toLowerCase();
+    // Breaker round 1 Minor 1: checks of one firm that arrive together share one rail read (and one database connection
+    // waiting on the firm's lock); each answers what that read gave, or its refusal.
+    let run = this.checking.get(firmId);
+    if (!run) {
+      run = this.checkOnce(actor, firmId).finally(() => this.checking.delete(firmId));
+      this.checking.set(firmId, run);
+    }
+    await run;
+    return this.view(actor);
+  }
+  private readonly checking = new Map<string, Promise<void>>();
+
+  private async checkOnce(actor: StaffContext, firmId: string): Promise<void> {
+    if (this.ports.mail) await mailReady(this.ports.mail, firmId);   // before the firm's lock (PF-19r), as handle()
+    const after: (() => Promise<void>)[] = [];
+    let outcome: string;
+    try {
+      outcome = await this.db.$transaction(async (tx) => {
+        await this.lock(tx, firmId);
+        const row = await tx.moneyPaymentAccount.findFirst({ where: firmScope(firmId) });
+        if (!row?.stripeAccountId || row.status === "NOT_CONNECTED" || row.status === "DISCONNECTED") return "nothing to read";
+        return this.move(tx, firmId, row, "read", { actor: staffActor(actor), detail: { check: "owner" }, mailKey: `check:${firmId}:${this.ports.clock.now().getTime()}` }, after);
+      }, { timeout: 30_000 });
+    } catch (e) {
+      // Breaker round 1 Nit 3: any other failure of the read (the processor down, a timeout) is the same plain 502; nothing
+      // was changed (the transaction rolled back), and the log keeps the error, never the answer.
+      if (e instanceof HttpException) throw e;
+      logPort.error("payment_account_check_failed", e, { firmId });
+      throw problem(502, "PAYMENT_ACCOUNT_NOT_READABLE", "Not read", CHECK_GONE_WORDS);
+    }
+    for (const d of after) await d();
+    if (outcome === GONE) {
+      logPort.warn("payment_account_check_gone", { firmId });
+      throw problem(502, "PAYMENT_ACCOUNT_NOT_READABLE", "Not read", CHECK_GONE_WORDS);
+    }
   }
 
   /** AG-16-16 rules 2-4: one email and one home item per break, to the Owner only; nothing when it is fixed. The email's

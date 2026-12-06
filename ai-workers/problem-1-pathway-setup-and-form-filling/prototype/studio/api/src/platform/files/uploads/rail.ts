@@ -34,6 +34,7 @@ import type { JobPort } from "../../../../../ports/jobs.ts";
 import type { LegalHoldPort } from "../../../../../ports/legal-hold.ts";
 import { withFirm } from "../../firm-scope.ts";
 import { logPort } from "../../observability/log.ts";
+import { featureUsed, PLAN_GATED } from "../../analytics/usage.ts";   // QA-877
 import { checkDeclared, checkFile, correctedName, KINDS, type FileKind, type RefusalReason } from "../file-type.ts";
 import { holdSubjectsOf, type UploadContext, type UploadDoor, type UploadDoors, type UploadedFile, type UploadTarget } from "./doors.ts";
 
@@ -198,12 +199,14 @@ export class UploadRail {
     await this.d.files.put(firmId, key, bytes, checked.mediaType);
     const sha256 = createHash("sha256").update(bytes).digest("hex");
     try {
-      return await withFirm(firmId, () => this.d.db.$transaction(async (tx) => {
+      const done = await withFirm(firmId, () => this.d.db.$transaction(async (tx) => {
         const row = await tx.platFile.create({ data: { firmId, key, door: doorName, sha256, sizeBytes: bytes.length, mediaType: checked.mediaType }, select: { id: true } });
         const f: UploadedFile = { id: row.id, firmId, key, door: doorName, sha256, sizeBytes: bytes.length, mediaType: checked.mediaType, target, name };
         await door.onComplete?.(tx, f);
         return f;
       }));
+      await featureUsed(firmId, PLAN_GATED.documentUpload);   // QA-877 (SA-9-9a): one usage line, a newly stored file only
+      return done;
     } catch (e) {
       // Another process finished the same upload first (the unique key): its file is this one.
       const other = (e as { code?: string })?.code === "P2002" ? await this.#stored(firmId, key, doorName, target, meta.filename ?? undefined) : null;
