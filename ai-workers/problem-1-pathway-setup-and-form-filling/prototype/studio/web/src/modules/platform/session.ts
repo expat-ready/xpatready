@@ -17,7 +17,9 @@
 //     session with that reason: the sign-in card says "Please sign in again";
 //   * signing out clears the mark; a sign-out whose access token has already run out ends the session with the cookie
 //     alone (POST /api/platform/session/end).
-// The local stand-in's door (/platform/session/local) sets no cookie: its session ends with its token, as before.
+// The local stand-in's door (/platform/session/local; Sample, refused unless PLATFORM_IDENTITY=local, so never on Cognito)
+// sets no cookie: its session is kept for this tab as before (sessionStorage, with an in-memory fallback; break M3) and ends
+// with its token. The checks hand a stand-in session to a page the same way.
 // Pages get a stable session handle from `useStaffToken` (the first token of the session: a refresh changes no query key,
 // so nothing reloads every hour); every request reads the live token with `staffToken()`.
 import * as React from "react";
@@ -26,11 +28,16 @@ import { queryClient } from "@/lib/api";
 import { Me, problemOf, type Problem } from "@/modules/front-office/sales/contract";
 /** This browser signed in on the sign-in page and holds a refresh cookie (the mark is "1": never a token). */
 const MARK = "xr-staff-signed-in";
+/** The local stand-in's per-tab copy (never a remembered session's). */
+const KEY = "xr-staff-session";
 /** A token is refreshed this long before it ends. */
 export const REFRESH_LEAD_MS = 60_000;
 type Session = { token: string; expiresAt: number; issuedAt: number; handle: string; remembered: boolean };
 /** The session: in this page's memory only (AG1-D20 (6)). */
 let memory: Session | null = null;
+/** Set once a write to storage is refused (a full quota, a blocked origin): from then on the memory copy is the only one, so a
+ *  stale stored stand-in session never shadows a newer sign-in or a sign-out (break M3). */
+let memoryOnly = false;
 /** Why the last session ended: the 401's code (SIGNED_IN_ELSEWHERE, SESSION_REVOKED, TOKEN_EXPIRED, SIGN_IN_AGAIN, …), or null. */
 let ended: string | null = null;
 /** True while a new tab asks for its session (the frame says "Checking who is signed in…", not the sign-in card). */
@@ -44,7 +51,13 @@ const marked = () => { try { return localStorage.getItem(MARK) === "1"; } catch 
 const live = (s: Session | null) => !!s && s.expiresAt > Date.now();
 function read(): Session | null {
   // A remembered session past its expiry stays (dormant) until the person's next use refreshes it or the refresh is refused.
-  return memory && (live(memory) || memory.remembered) ? memory : null;
+  if (memory?.remembered) return memory;
+  let s = memory;
+  if (!memoryOnly) try {
+    const kept = sessionStorage.getItem(KEY), k = kept === null ? null : JSON.parse(kept) as { token?: unknown; expiresAt?: unknown } | null;
+    if (kept !== null) s = k && typeof k.token === "string" && typeof k.expiresAt === "number" ? (s?.token === k.token ? s : { token: k.token, expiresAt: k.expiresAt, issuedAt: 0, handle: k.token, remembered: false }) : null;
+  } catch { /* storage refused or unreadable: memory only */ }
+  return live(s) ? s : null;
 }
 const listeners = new Set<() => void>();
 function changed() { for (const l of listeners) l(); }
@@ -53,8 +66,7 @@ const STAFF_KEYS = [["fo"], ["pf"]] as const;
 function schedule() {
   if (timer) { clearTimeout(timer); timer = null; }
   const s = memory;
-  if (!s) return;
-  if (!s.remembered) { timer = setTimeout(() => { if (memory === s) endSession("TOKEN_EXPIRED"); }, Math.min(Math.max(s.expiresAt - Date.now(), 0), 2_147_000_000)); return; }
+  if (!s?.remembered) return;   // a stand-in session ends at its expiry (useStaffToken)
   timer = setTimeout(() => { if (memory === s && usedAt > s.issuedAt) void refreshStaffToken(); }, Math.min(Math.max(s.expiresAt - REFRESH_LEAD_MS - Date.now(), 0), 2_147_000_000));
 }
 /** A new session (or none). `remembered`: it came from the sign-in page's code step, which set the refresh cookie. */
@@ -63,6 +75,10 @@ export function setStaffToken(token: string | null, expiresInSeconds = 3600, opt
   memory = token ? { token, expiresAt: now + expiresInSeconds * 1000, issuedAt: now, handle: token, remembered: !!opts.remembered } : null;
   if (token) ended = null;   // a new sign-in clears the last end reason
   mark(!!memory?.remembered);
+  try {   // only a stand-in session is kept for the tab; a remembered one lives in memory alone (AG1-D20 (6))
+    if (memory && !memory.remembered) sessionStorage.setItem(KEY, JSON.stringify({ token: memory.token, expiresAt: memory.expiresAt }));
+    else sessionStorage.removeItem(KEY);
+  } catch { memoryOnly = true; /* storage refused: the stand-in session lasts in memory until the page reloads */ }
   // A new person (or none) never sees the last person's rows (break S2): every staff answer is dropped.
   for (const queryKey of STAFF_KEYS) queryClient.removeQueries({ queryKey });
   schedule();
@@ -108,7 +124,6 @@ if (typeof window !== "undefined") {
   const used = () => { usedAt = Date.now(); const s = memory; if (s?.remembered && (!live(s) || s.expiresAt - REFRESH_LEAD_MS <= usedAt)) void refreshStaffToken(); };
   for (const e of ["keydown", "pointerdown", "touchstart"] as const) window.addEventListener(e, used, { capture: true, passive: true });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") used(); });
-  try { sessionStorage.removeItem("xr-staff-session"); } catch { /* nothing kept */ }   // the old per-tab copy (before PF-4br part 2)
   restore();
 }
 /** The token, or null when signed out or expired. */
@@ -138,7 +153,14 @@ function useChanges() {
  *  A request sends `staffToken()`, never this. */
 export function useStaffToken() {
   useChanges();
-  return read()?.handle ?? null;
+  const s = read();
+  // A stand-in session ends at its expiry even when nothing is clicked (break S1): the sign-in card shows then.
+  React.useEffect(() => {
+    if (!s || s.remembered) return;
+    const t = setTimeout(() => endSession("TOKEN_EXPIRED"), Math.min(s.expiresAt - Date.now(), 2_147_000_000));
+    return () => clearTimeout(t);
+  }, [s?.token, s?.expiresAt, s?.remembered]);   // eslint-disable-line react-hooks/exhaustive-deps -- keyed on the session
+  return s?.handle ?? null;
 }
 /** True while a new tab asks for its session with the refresh cookie. */
 export function useRestoringSession() { useChanges(); return restoring; }
