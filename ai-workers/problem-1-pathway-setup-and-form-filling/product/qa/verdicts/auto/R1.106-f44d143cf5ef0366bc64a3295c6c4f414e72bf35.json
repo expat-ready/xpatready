@@ -1,0 +1,30 @@
+{
+  "item": "R1.106",
+  "name": "106 Pathway assessment AS-1: Express Entry and FSW scores",
+  "pr": 5514,
+  "sha": "f44d143cf5ef0366bc64a3295c6c4f414e72bf35",
+  "run_id": "47713589640",
+  "run_url": "https://github.com/expat-ready/xpatready/actions/runs/47713589640",
+  "at": "2026-12-06T23:05:58.533Z",
+  "overall": "PASS",
+  "why": [],
+  "suites": [
+    {
+      "kind": "journey",
+      "name": "tests/journeys/j_106.ts",
+      "result": "pass",
+      "exit": 0
+    },
+    {
+      "kind": "scan",
+      "name": "no key or secret value in the recording",
+      "result": "pass",
+      "exit": 0
+    }
+  ],
+  "video": "https://github.com/expat-ready/xpatready/actions/runs/47713589640/artifacts/16013474258",
+  "trace": null,
+  "file": "product/qa/verdicts/auto/R1.106-f44d143cf5ef0366bc64a3295c6c4f414e72bf35.json",
+  "repo": "expat-ready/xpatready",
+  "note": "Machine half only (P-339 pack on main's head on GitHub's runners); qa reads this, walks the journey (gate A) and alone sets Works in qa/CAPABILITIES.md."
+}
