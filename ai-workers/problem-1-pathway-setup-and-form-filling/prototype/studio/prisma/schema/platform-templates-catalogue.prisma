@@ -1,3 +1,4 @@
+// platform-templates-catalogue.prisma — ExpatReady's own templates: the catalogue, drafts and version notes (PF-120). Owner: Lead B (platform, contracts §9).
 // PF-120 part 1 (R1.120; SA-5-48, -49, -50, -4, -21, -22, -24, -25, -61): ExpatReady's own templates, our console's side.
 // The catalogue says what each ExpatReady template is; drafts hold wording not yet published (never a firm's to see or a
 // send's to use); a published version stays PF-19a's write-once msg_template_version (no firm), and its note (author,
