@@ -13,3 +13,5 @@
 4. Lead 37 answers lines 2-3: the second client, the local check, three PRs, and part 1 done with the pin.
 
 **Then:** part 2 (API and the second client) waits for those answers and the founder's look. A fresh lane runs `/next screens PF-4bp part 2`.
+
+**6 Dec ~15:00 IST, Lead 38's take-over lane:** QA-887 is already merged in (cbf118dd22); no second merge (no conflict with main 4021e1d77c, P-270). Checks on 8d179eb580: none red (draft: guard, pr-rules, lint, CodeQL green). CDK 239/239, synth exit 0. Diff-only round 3 approved (records only). Staged for the Lead: line 5a, `Reviewer: Approve 8d179eb580dbe7ab5f4ebe11a1abffc72496963f`. No AWS deploy needed for part 1. Still open: steps 1-4 above (the PR body, the founder's question, the Lead's answers).
