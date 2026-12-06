@@ -8,7 +8,8 @@
 //   DELETE /api/front-office/me/calendar                     disconnect: the tokens are deleted
 //   GET    /api/public/calendar/callback?code&state[&error]  where the provider sends the browser back (no staff token
 //          travels with it): the adapter's signed state names the firm and person; the grant is stored as that firm
-//          (withFirm), then 303 to /account/calendar?calendar=connected|not-connected|failed. An abandoned or refused
+//          (withFirm), then 303 to /account/calendar?calendar=connected|not-connected|failed|partial (partial: a
+//          permission unticked on the provider's page, FO-3s6). An abandoned or refused
 //          consent stores nothing. Break M1 (round 1): the state is tied to the browser that started the sign-in: connect
 //          sets a 10-minute HttpOnly cookie holding a keyed hash of it (path /api/public/calendar, SameSite=Lax), and the callback refuses
 //          a state its cookie does not match, so a person who opens someone else's consent link attaches nothing to them.
@@ -17,7 +18,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { Body, Controller, Delete, Get, HttpCode, HttpException, Inject, Injectable, Param, Post, Query, Req, Res } from "@nestjs/common";
 import { z } from "zod";
 import type { CalendarPort, CalendarProvider } from "../../../../ports/calendar.port.ts";
-import { CalendarId } from "../../../../ports/calendar.port.ts";
+import { CalendarId, CalendarRefused } from "../../../../ports/calendar.port.ts";
 import { OpenRead } from "../../core.ts";
 import { firmScope, withFirm } from "../../platform/firm-scope.ts";
 import { FIELD_ERROR_STATUS, parseInput } from "../../platform/http/input.ts";
@@ -111,7 +112,7 @@ export class MyCalendar {
    *  cookie holds (the browser that started it). */
   async callback(query: unknown, bound = ""): Promise<string> {
     const q = parseInput(CallbackQuery, query ?? {});
-    const back = (w: "connected" | "not-connected" | "failed") => `/account/calendar?calendar=${w}`;
+    const back = (w: "connected" | "not-connected" | "failed" | "partial") => `/account/calendar?calendar=${w}`;
     const { port, connections } = this.s;
     const code = typeof q.code === "string" ? q.code : "", state = typeof q.state === "string" ? q.state : "";
     if (!port || !connections || q.error !== undefined || !code || !state || code.length > 2048 || state.length > 4096) return back("not-connected");
@@ -121,7 +122,9 @@ export class MyCalendar {
       const firmId = firmScope(grant.firm_id).firmId;
       await withFirm(firmId, () => connections.connect(grant, `staff:${grant.staff_id}`));
       return back("connected");
-    } catch {
+    } catch (e) {
+      // FO-3s6 BR-4: a permission unticked on the provider's page is named (connect again, every box ticked); nothing stored.
+      if (e instanceof CalendarRefused && e.code === "SCOPES_MISSING") return back("partial");
       return back("failed");   // a forged, used or expired state, or a refused exchange: nothing stored
     }
   }

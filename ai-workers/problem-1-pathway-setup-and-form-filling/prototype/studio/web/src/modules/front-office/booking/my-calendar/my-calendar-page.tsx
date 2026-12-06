@@ -2,7 +2,7 @@
 // #c1): My account → Calendar inside PF-6's PlatformFrame. The caller's own connection only (GET/POST/DELETE
 // /api/front-office/me/calendar, no key). Not connected: "Not connected" and one Connect button per provider the server
 // offers (Microsoft hidden until its adapter lands, P-916). Connect asks the server for the provider's page and goes
-// there; the provider sends the browser back to /account/calendar?calendar=connected|not-connected|failed. Connected:
+// there; the provider sends the browser back to /account/calendar?calendar=connected|not-connected|failed|partial (FO-3s6). Connected:
 // the calendars to tick ("Check for busy times", main pre-ticked), "Add my bookings to" (main pre-set), Save, and
 // Disconnect with its confirm. Broken: "Needs reconnecting" and Reconnect. The server's refusal is shown on its field.
 import * as React from "react";
@@ -28,7 +28,7 @@ function MyCalendar() {
   const [busy, setBusy] = React.useState<"save" | "connect" | "disconnect" | null>(null);
   const [confirm, setConfirm] = React.useState(false);
   const disconnectBtn = React.useRef<HTMLButtonElement>(null);
-  // Break m1 (round 1): only the three words the callback sends are read (an own key: "__proto__" is nothing).
+  // Break m1 (round 1): only the words the callback sends (WORDS.back) are read (an own key: "__proto__" is nothing).
   const backWord = params.get("calendar"), back = backWord && Object.hasOwn(WORDS.back, backWord) ? backWord : null;
 
   if (q.isError) return <Notice tone="danger" title="Could not load your calendar settings" action={<Button variant="outline" onClick={() => void q.refetch()}>Try again</Button>}>{q.error instanceof StaffApiError ? q.error.message : "Please try again."}</Notice>;
@@ -66,10 +66,17 @@ function MyCalendar() {
     finally { setBusy(null); }
   };
 
+  // FO-3s6: Dismiss takes the notice away and puts the focus on the next action (Connect or Reconnect), else the section's
+  // heading, never on nothing (WCAG 2.4.3).
+  const dismissBack = () => {
+    params.delete("calendar"); setParams(params, { replace: true });
+    requestAnimationFrame(() => (document.querySelector<HTMLElement>("[data-calendar-connect], [data-calendar-reconnect]") ?? document.getElementById("cal-state"))?.focus());
+  };
+
   return (
     <div className="flex max-w-2xl flex-col gap-6">
       {back ? (
-        <Notice tone={back === "connected" ? "ok" : "warn"} action={<Button variant="outline" onClick={() => { params.delete("calendar"); setParams(params, { replace: true }); }}>Dismiss</Button>}>
+        <Notice tone={back === "connected" ? "ok" : "warn"} action={<Button variant="outline" onClick={dismissBack}>Dismiss</Button>}>
           <span role="status" data-calendar-back={back}>{WORDS.back[back]}</span>
         </Notice>
       ) : null}
@@ -77,14 +84,14 @@ function MyCalendar() {
       {!v.available ? <Notice tone="info"><span data-calendar-unavailable>{WORDS.notAvailable}</span></Notice>
         : !v.connected ? (
           <section aria-labelledby="cal-state" data-calendar-state="not-connected">
-            <h2 id="cal-state" className="mb-3 text-base font-semibold">{WORDS.notConnected}</h2>
+            <h2 id="cal-state" tabIndex={-1} className="mb-3 text-base font-semibold">{WORDS.notConnected}</h2>
             <div className="flex flex-wrap gap-2">
               {v.providers.map((p) => <Button key={p} busy={busy === "connect"} disabled={!!busy} onClick={() => void connect(p)} data-calendar-connect={p}>{WORDS.connect(PROVIDER_WORDS[p])}</Button>)}
             </div>
           </section>
         ) : v.status === "NEEDS_RECONNECTING" ? (
           <section aria-labelledby="cal-state" data-calendar-state="needs-reconnecting">
-            <h2 id="cal-state" className="mb-2 flex items-center gap-2 text-base font-semibold">{providerWord} <Pill tone="warn">{WORDS.needsReconnecting}</Pill></h2>
+            <h2 id="cal-state" tabIndex={-1} className="mb-2 flex items-center gap-2 text-base font-semibold">{providerWord} <Pill tone="warn">{WORDS.needsReconnecting}</Pill></h2>
             <p className="mb-3 text-sm text-text-muted">{WORDS.brokenHint}</p>
             <div className="flex flex-wrap gap-2">
               {v.provider && v.providers.includes(v.provider) ? <Button busy={busy === "connect"} disabled={!!busy} onClick={() => void connect(v.provider!)} data-calendar-reconnect>{WORDS.reconnect}</Button> : null}
@@ -93,7 +100,7 @@ function MyCalendar() {
           </section>
         ) : (
           <form onSubmit={save} noValidate aria-labelledby="cal-state" data-calendar-state="connected">
-            <h2 id="cal-state" className="mb-3 flex items-center gap-2 text-base font-semibold">{providerWord} <Pill tone="ok">{WORDS.connected}</Pill></h2>
+            <h2 id="cal-state" tabIndex={-1} className="mb-3 flex items-center gap-2 text-base font-semibold">{providerWord} <Pill tone="ok">{WORDS.connected}</Pill></h2>
             {v.calendarsUnavailable || !v.calendars ? <Notice tone="warn"><span data-calendar-list-unavailable>{WORDS.listUnavailable}</span></Notice> : (
               <>
                 <fieldset className="mb-4" aria-describedby={errors.busyCalendarIds ? "busy-hint busy-error" : "busy-hint"} data-calendar-busy>

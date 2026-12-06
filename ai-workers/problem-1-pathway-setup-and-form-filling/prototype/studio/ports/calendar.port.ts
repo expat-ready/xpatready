@@ -101,7 +101,9 @@ export type CalendarEventInput = z.infer<typeof CalendarEventInput>;
 export const CalendarEventWritten = z.strictObject({ external_event_id: CalendarId, join_url: z.url({ protocol: /^https$/ }).optional() });
 export type CalendarEventWritten = z.infer<typeof CalendarEventWritten>;
 
-export type CalendarRefusedCode = "STATE_INVALID" | "CODE_USED" | "REVOKED" | "TIMEOUT" | "NOT_FOUND" | "PROVIDER_ERROR";
+export type CalendarRefusedCode = "STATE_INVALID" | "CODE_USED" | "REVOKED" | "TIMEOUT" | "NOT_FOUND" | "PROVIDER_ERROR"
+  /** FO-3s6 (appended): the person unticked a permission on the provider's consent page; nothing is stored. */
+  | "SCOPES_MISSING";
 /** A call the provider (or the adapter) refused. The message never holds a token, a code or a provider's raw reply. */
 export class CalendarRefused extends Error {
   constructor(readonly code: CalendarRefusedCode, message: string) { super(message); this.name = "CalendarRefused"; }
