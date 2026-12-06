@@ -71,3 +71,24 @@ Lines to post, in order:
 Lead allows round 3: round 5 is a merge of #4993's B164 fix (test file only, reviewed there); this PR's own files are unchanged since e6b4c5d552.
 
 Reviewer: Approve 57d71161b249a9dd96f059199f634351f8df3b98
+
+## Round 6, 6 Dec 07:0x UTC (main moved: CS-106c and a migration clash; Lead 37)
+
+The fast job on 7de6a37409 failed migration slots: main took 20261205223000 and 20261205230000. #4993's lane re-stamped AS-1x's migration to 20261206062600 (487e0eb16a). Main's CS-106c test then failed 44/45 with AS-1x merged, because its "scores it carried" line had passed only on empty lists. The fix went to #4993 (fbc64c20b2, round 7 there, Approve, 0 Important).
+
+59811a395e582e39821de697b69a20aa553bb825 merges claude/runtime-as1x into this branch (its re-stamp, a merge of main, the CS-106c fix and records) and carries nothing else. This PR's own files are unchanged since e6b4c5d552.
+
+Evidence:
+- check_cs106c: 46/46 on a fresh copy.
+- check_as1x 22/22; check_as1c 26/26.
+- j_106: 11/11 twice on fresh copies. W5 is now green, because CS-106c is on main.
+- migration-slots: PASS. typecheck: no new errors.
+- If check_pf117_deactivate_handover is red (500 staff_domains_unreadable), that is main's QA-887 (Lead 37): no change here.
+
+Only records follow 59811a395e582e39821de697b69a20aa553bb825.
+
+Lines to post, in order:
+
+Lead allows round 3: round 6 merges #4993's re-stamp and CS-106c test fix (reviewed there as round 7); this PR's own files are unchanged since e6b4c5d552.
+
+Reviewer: Approve 59811a395e582e39821de697b69a20aa553bb825
