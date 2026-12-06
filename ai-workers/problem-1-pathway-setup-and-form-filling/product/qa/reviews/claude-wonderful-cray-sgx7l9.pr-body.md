@@ -1,6 +1,6 @@
 Title: runtime: R1.3 CS-W3 part 4 export and Studio: six files off ALLOW (25 to 19); the activity feed reads its firm's cases in that firm
 
-Started by Lead 33 (6 Dec IST): "CS-W3 ALLOW group 'export' (3 files) plus 'Studio' (6 files)". Lead 34's ruling (6 Dec, 06:44 IST onward), "go (a)": the six clean files go in this PR. `health` is (b), its own small PR. `where-used` and `form-library` are (c), a third PR after this one, and stay on ALLOW until then. Based on main. #5139 (money) and #5284 (documents) also edit `tests/check_csw3_firm_scope.ts`: whichever merges second merges main in and settles the census counts.
+Started by Lead 33 (6 Dec IST): "CS-W3 ALLOW group 'export' (3 files) plus 'Studio' (6 files)". Lead 34's ruling (6 Dec, 06:44 IST onward), "go (a)": the six clean files go in this PR. `health` is (b), its own small PR. `where-used` and `form-library` are (c), a third PR after this one, and stay on ALLOW until then. Based on main. #5139 (money) and #5284 (documents) merged meanwhile and also edit `tests/check_csw3_firm_scope.ts`, so main is merged in (77cc2753e9, the conflict only in the census file). Overall, ALLOW goes from main's 15 to 9, PROVEN to 51 and SETS_FIRM to 9.
 
 **R1.3 Walls between firms, CS-W3 part 4, fifth area: export and Studio.** App code: one start-up registration moves word for word to a feature file, and two defect fixes: `studio.ts` (the walls test found it) and `sample-validated.ts` (review round 1, I1). No schema, no migration, no permission change, no new bypass use.
 
@@ -27,9 +27,9 @@ Six ALLOW files move:
    * opening stages: a case opened with the walls on has its CURRENT stage in its own firm.
    * Sample validated copies: read in the case's firm; nothing in the other firm or with no firm. The finished story's `storyValidatedFile`, called as the checkpoint calls it (no firm set), finds the case's copy; for an unknown case, no copy.
    * activity feed: each firm's case officer sees its own case's lines and none of the other firm's.
-4. Census: ALLOW 25 → 19, PROVEN 39 → 43, SETS_FIRM 5 → 7 (studio, sample-validated). The suite's usage line adds `PLATFORM_SYSTEM_IDENTITY=local` (the console's local sign-in; run-suites passes usage-line settings to the copy).
+4. Census (this PR's share): ALLOW −6, PROVEN +4, SETS_FIRM +2 (studio, sample-validated). On main before the merge: 25 → 19 / 43 / 7; with main's money and documents parts merged in: 15 → 9, PROVEN 51, SETS_FIRM 9. The suite's usage line adds `PLATFORM_SYSTEM_IDENTITY=local` (the console's local sign-in; run-suites passes usage-line settings to the copy).
 
-Done when: on a fresh isolated copy, `check_csw3_firm_scope` passes twice with the new section (export, dashboard case figures, case count by its three callers, opening stages, Sample validated copies, activity feed: each firm's own and never the other's, walls on); `check_csr1_reports`, `check_features_registry`, `check_case_feed`, `check_csw1_part2b`, `check_csx1_export`, `check_pf17_console`, `check_pf15_cases` and `check_qa285_validated_files` pass; `check_c102_story_validated_match` and `check_forms_b99_family_hash` pass; the census holds ALLOW at 19, PROVEN at 43 and SETS_FIRM at 7.
+Done when: on a fresh isolated copy, `check_csw3_firm_scope` passes twice with the new section (export, dashboard case figures, case count by its three callers, opening stages, Sample validated copies, activity feed: each firm's own and never the other's, walls on); `check_csr1_reports`, `check_features_registry`, `check_case_feed`, `check_csw1_part2b`, `check_csx1_export`, `check_pf17_console`, `check_pf15_cases` and `check_qa285_validated_files` pass; `check_c102_story_validated_match` and `check_forms_b99_family_hash` pass; the census holds ALLOW at 9, PROVEN at 51 and SETS_FIRM at 9 (after main's money and documents parts; this PR's own share: ALLOW −6, PROVEN +4, SETS_FIRM +2).
 
 Stop after 3 tries.
 
@@ -41,7 +41,7 @@ Mutation: (1) with `storyValidatedFile`'s new `withFirm` removed (restored after
 
 ## Checks
 On 0919faeaf0 (the code head). Each fresh copy was built from the branch, then started and stopped around its run.
-* `check_csw3_firm_scope` on fresh isolated copies, twice on 0919faeaf0: run 1 exit 0, 115/115; run 2 (own copy, port 4495) exit 0, 115/115. Earlier, on a7e69f6115: 113/113; the reviewer's own copy 113/113; the breaker's copy 113/113. Baseline before the section: 96/96. Mutations above: 113/115 and 111/113.
+* `check_csw3_firm_scope` on fresh isolated copies, twice on the merge 77cc2753e9 (with main's money and documents sections): exit 0, 138/138 and exit 0, 138/138 (ports 4496 and 4495). Before the merge, twice on 0919faeaf0: 115/115, 115/115. Earlier, on a7e69f6115: 113/113; the reviewer's own copy 113/113; the breaker's copy 113/113. Baseline before the section: 96/96. Mutations above: 113/115 and 111/113.
 * `check_csr1_reports` 43/43, `check_features_registry` 27/27, `check_case_feed` 42/42, `check_csw1_part2b` 14/14, `check_csx1_export` 13/13, `check_pf17_console` 50/50, `check_pf15_cases` 53/53, `check_qa285_validated_files` 15/15 (run-suites --only, exit 0, on a7e69f6115). On 0919faeaf0, for the sample-validated change: `check_qa285_validated_files` 15/15, `check_c102_story_validated_match` 15/15, `check_forms_b99_family_hash` 8/8 (exit 0).
 * `--changed` selects nearly every suite (studio.ts is read by most of them), so only the suites of the touched files ran here; the PR's check runs the rest.
 * eslint on the changed files: no new problem (`studio.ts` 43 and `check_csw3_firm_scope.ts` 5 pre-existing, the same counts as main; the other changed files clean). `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 at base, 413 now. `pr-body-check.py`: exit 0.
