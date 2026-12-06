@@ -1,0 +1,2 @@
+Entry points: `POST /api/front-office/message-many` (FO-12s-f1, R1.36 clause 2): Send echoes the preview's people (`willSendIds`, `skippedAs`), checked by the preview key (words, filter, every person and what the preview showed); anyone joined or left since → 409 PREVIEW_AGAIN; only those shown as getting it who still can are sent
+Tests: tests/check_fo12c_bulk.ts (P lines), tests/qa/probe_r1_36_preview_people.ts (QA-895 line)
