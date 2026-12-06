@@ -24,7 +24,7 @@
 //      as PF-28's check, tests/lib/routes.ts), its keys taken from strict({..}), z.object({..}), z.strictObject({..}),
 //      query(..) and their .extend/.pick/.omit/.refine chains.
 //   W3 over-long fields, by length, never by type: every field a route declares (required and optional; body and query)
-//      is sent alone at 20,000 characters (query: 2,000): a field error naming it in plain words, never 2xx, 413 or 500.
+//      is sent alone at 20,001 characters (query: 2,000): a field error naming it in plain words, never 2xx, 413 or 500.
 //      A field the answer calls "must be a number / a list / ..." is not a string field and is not counted; a route
 //      whose fields are all of that kind is listed as having no string field, not counted as passed. Path keys that
 //      are strings (firm key, slug, token, kind) are sent at 600 characters: 404 (or 410 for a token) or a field error,
@@ -37,9 +37,12 @@
 //      Path keys with no Sample value (a booking link's token, an invitation's token) get a random value, so their
 //      body and query probes answer 404 and count as not passing: a builder who seeds a real Sample value for such a
 //      key adds it to REAL below (as ":formToken" is today).
-//   W4 nothing stored by any probe (the PF/FO tables' row counts before and after), and no probe answered 500.
+//   W4 nothing stored by any probe (the PF/FO tables' row counts before and after; the health job's plat_system_integration
+//      left out, it writes in the background, QA-N6), and no probe answered 500; fail: a control row stored after the sweep is caught.
 //   W5 the case side (/api/runtime, CS-V1, done; /api/link reads its link token first): an unknown field on its
 //      parameter-free routes answers 400 naming the field, and "not-a-uuid" in an id answers 404 (the one not-found).
+//      A catch-all (ALL) beside a route's own verbs answers 405 to a method the route does not serve (Lead 39 on #5339:
+//      CS-106c's lead-assessment is read-only); fail: each served verb there answers 2xx or 4xx, never 405 or 500.
 //   W6 QA-507: a JSON body with an unknown charset, and with an unknown Content-Encoding, answers a 4xx problem in words,
 //      never 500.
 //   W7 DW6 (if /api/hooks/stripe is served): a body that is not a Stripe event, unsigned, is refused 4xx and stores nothing.
@@ -124,6 +127,7 @@ const wordsOf = (a: Answer, k: string): string => {
 const plainWords = (a: Answer, k: string) => { const f = wordsOf(a, k); return /^[^{}<>]{3,200}$/.test(f) && !/zod|invalid_type|undefined|\[object/i.test(f) && !/Expected |Invalid option|Invalid input|received /.test(f); };
 const NOT_ALLOWED = /not allowed|not a field|not part of/i, NOT_TEXT = /must be (a |an )?(number|list|boolean|true|integer|date|object|whole|yes)/i;
 /** A field error naming k in plain words, and not the unknown-field refusal (k is a field of this route). */
+const fieldsNotAllowed = (a: Answer, k: string) => a.status === FIELD_ERROR_STATUS && named(a, k) && NOT_ALLOWED.test(wordsOf(a, k));
 const fieldError = (a: Answer, k: string) => a.status === FIELD_ERROR_STATUS && named(a, k) && plainWords(a, k) && !NOT_ALLOWED.test(wordsOf(a, k));
 
 // ------------------------------------------------------------------------- the fields a route declares, read from its code
@@ -266,8 +270,15 @@ const AREAS = ["platform", "front-office sales", "booking", "retainers", "money"
 /** The only door whose own rate limit (10 a client in 10 minutes, by design) may leave a field probe unjudged; a 429
  *  anywhere else is judged like any other answer (not as ruled). */
 const SIGN_UP = /^\/api\/public\/signup(\/|$)/;
-/** Reviewed 22 Nov (round 2 of #2937): inputs whose schema is built at run time; the line fails if the count grows. */
-const RUNTIME_SCHEMAS = 19;
+/** Reviewed 22 Nov (round 2 of #2937): inputs whose schema is built at run time; the line fails if the count grows.
+ *  Reviewed again by qa, 6 Dec (QA-N6, QA-863 d), 19 → 28, each read in its code: GET /api/front-office/leads and
+ *  /prospects (query: PF-22s custom-field filters, keys built from the firm's fields at run time); GET
+ *  /api/front-office/money/trust/requests (query: names checked against KNOWN before ListQuery, client-money/trust/list.ts);
+ *  FO-15b's six assessment inputs, GET …/assessment/facts and …/history (query), PUT …/facts, POST …/run, …/:aid/override
+ *  and …/:aid/review: strict literals in front-office/assessment/routes.ts:13-18, every string bounded (key 120, reason 4000,
+ *  prospect_id 100, consultant_label 100, note 8000, before 100), parsed in the controller, whose result the reader follows
+ *  into the service instead (a reader limit, not a run-time schema). Their required fields are probed as the header says. */
+const RUNTIME_SCHEMAS = 28;
 
 let browser: Browser | null = null;
 const errors: string[] = [];
@@ -351,10 +362,12 @@ try {
   const wording = sql(`select coalesce((select id::text from msg_consent_wording where firm_id = '${sampleFirm}' order by published_at limit 1), '')`);
   if (wording) sql(`update fo_web_form set enabled = true, consent_wording_version_id = coalesce(consent_wording_version_id, '${wording}'), allowed_sites = array_append(array_remove(allowed_sites, '${BASE}'), '${BASE}') where firm_id = '${sampleFirm}'`);
   const templateKey = sql(`select 'sales.lead.acknowledgement'`);   // a key of the template registry (platform/messages/templates/registry.ts)
-  const rows = () => sql(`select coalesce(string_agg(relname || ':' || (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I', relname), false, true, '')))[1]::text, ',' order by relname), '') from pg_stat_user_tables where (relname ~ '^(platform_|fo_|money_|msg_|plat_|auto_)' or relname in ('module_event', 'webhook_receipt')) and relname not in ('platform_session', 'plat_system_session', 'msg_firm', 'plat_system_audit')`);
+  const rows = () => sql(`select coalesce(string_agg(relname || ':' || (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I', relname), false, true, '')))[1]::text, ',' order by relname), '') from pg_stat_user_tables where (relname ~ '^(platform_|fo_|money_|msg_|plat_|auto_)' or relname in ('module_event', 'webhook_receipt')) and relname not in ('platform_session', 'plat_system_session', 'msg_firm', 'plat_system_audit', 'plat_system_integration')`);
   // The seed booking's confirmation is sent by a job (its outbox row and the email's link token come a moment later): the counts
   // are taken once they hold still (two equal reads 2 s apart, at most 30 s), so W4 compares the probes' effect alone.
   // plat_system_session (PF-116) is the signed-in staff member's own session row, written on their first request, like platform_session.
+  // plat_system_integration (R1.119, PF-119) is the health job's own row per service, written every 5 minutes in the background
+  // whatever the probes do (nightly 47594909044: "plat_system_integration:0" when its first round fell inside the sweep).
   let before = rows();
   for (let n = 0; n < 15; n++) { await new Promise((r) => setTimeout(r, 2_000)); const again = rows(); if (again === before) break; before = again; }
   // Path keys that are not record ids, with the Sample firm's real values; a key with no value here gets a random one
@@ -370,12 +383,13 @@ try {
   if (bookingToken) REAL[":bookingToken"] = bookingToken;
   REAL[":templateKey"] = templateKey;
   const fill = (path: string, bad?: string) => path.replace(/:[A-Za-z_]+/g, (m) => (m === bad ? "not-a-uuid" : REAL[keyOf(path, m)] || randomUUID()));
-  const MB = "a".repeat(1024 * 1024), LONG = "a".repeat(20_000), QLONG = "a".repeat(2_000), PLONG = "a".repeat(600);
+  // QA-N6: over-long is one past 20,000 (a message body may hold exactly 20,000: Message many, a follow-up step's body).
+  const MB = "a".repeat(1024 * 1024), LONG = "a".repeat(20_001), QLONG = "a".repeat(2_000), PLONG = "a".repeat(600);
   const declared = await declaredFields();
   // The reviewed by-design exceptions (each with its written reason, awaiting the tech lead) are not counted as failing.
   const excepted = new Set(Object.keys((JSON.parse(readFileSync(join(STUDIO, "tests", "pf28-allow-list.json"), "utf8")) as { exceptions?: { probes?: Record<string, string> } }).exceptions?.probes ?? {}));
   const failing: Record<string, string[]> = Object.fromEntries(AREAS.map((a) => [a, []])), probed: Record<string, number> = Object.fromEntries(AREAS.map((a) => [a, 0]));
-  const notTested: string[] = [], five: string[] = [], overLong: string[] = [], noString: string[] = [], unread: string[] = [], unparsed: string[] = [], limited: string[] = [], multipart: string[] = [];
+  const crossed: string[] = [], notTested: string[] = [], five: string[] = [], overLong: string[] = [], noString: string[] = [], unread: string[] = [], unparsed: string[] = [], limited: string[] = [], multipart: string[] = [];
   let overLongTried = 0;
   // B4: loopback source addresses for the public booking doors (127.0.0.10 up; 127.0.0.200 is the control's).
   let sent = 0;
@@ -430,7 +444,7 @@ try {
         if (!decl?.includes(f) && NOT_ALLOWED.test(wordsOf(t, f))) { multipart.push(`${route} ${f}`); fields.splice(fields.indexOf(f), 1); continue; }
         if (!fieldError(t, f)) bad(`wrong-type(${f})`, t);
       }
-      // W3: over-long, by length: each field alone at 20,000 characters; a field the answer calls "must be a
+      // W3: over-long, by length: each field alone at 20,001 characters; a field the answer calls "must be a
       // number / a list / ..." is not a string field and is not counted.
       let strings = 0;
       for (const f of fields) {
@@ -454,6 +468,10 @@ try {
       for (const f of qfields) {   // every key, no cap
         const l = await ask(method, `${fill(d.path)}?${f}=${QLONG}`, { token, body: d.body ? "{}" : undefined });
         if (l.status === FIELD_ERROR_STATUS && named(l, f) && NOT_TEXT.test(wordsOf(l, f))) continue;   // a number or list key, not text
+        // QA-N6: the reader gives a method's every parse to each of its inputs (PUT /api/front-office/me/video parses its body
+        // and its empty query in one method), so a body field can be listed as a query key: the route refusing it as not a
+        // field of the query, while its body declares it, is that crossing, named in a note, not counted.
+        if (d.body && declared.get(route)?.body?.includes(f) && fieldsNotAllowed(l, f)) { crossed.push(`${route} ?${f}`); continue; }
         overLongTried++;
         if (!fieldError(l, f)) { overLong.push(`${route} ?${f} → ${l.status}${wordsOf(l, f) ? ` "${wordsOf(l, f).slice(0, 60)}"` : ""}`); if (l.status >= 500) five.push(`${route} long:?${f}`); }
       }
@@ -486,11 +504,12 @@ try {
   ok(`J-10 W2 every route: each of the ${all.length} PF/FO routes was probed (none left out because no Sample token holds its keys)`, notTested.length === 0, notTested);
   if (limited.length) console.log(`NOT TESTED  J-10 W2/W3: ${limited.length} field probes reached the door's own rate limit (sign-up: 10 a client in 10 minutes, by design) and were not judged: ${limited.join(", ")}`);
   if (multipart.length) console.log(`NOTE  J-10 W2/W3: multipart file parts (required, refused in a JSON body as not a field), not probed as JSON fields: ${multipart.join(", ")}`);
+  if (crossed.length) console.log(`NOTE  J-10 W3: body fields the schema reader also listed as query keys (one method parses both), refused in the query as not a field, not counted: ${crossed.join(", ")}`);
   if (overLong.length) console.log(`  over-long, every field not as ruled: ${overLong.join(" | ")}`);
   if (unparsed.length) console.log(`  input reaching no zod parse: ${unparsed.join(" | ")}`);
   if (schemaExcused.length) console.log(`NOTE  J-10 W3 schema: by design, read after a signature over the raw text (the allow-list's line stands): ${schemaExcused.join(", ")}`);
   if (unread.length) console.log(`NOTE  J-10 W3: ${unread.length} inputs reach a zod parse whose fields this walk cannot take apart (a schema built at run time, e.g. Object.fromEntries); probed: a body's required fields (named by its missing probe), a query's required keys (named when it is sent empty): ${unread.join(", ")}`);
-  ok(`J-10 W3 run-time schemas: at most ${RUNTIME_SCHEMAS} inputs (the reviewed count, 22 Nov) reach a schema this walk cannot take apart; more means a new one came in unread`, unread.length <= RUNTIME_SCHEMAS, unread.length);
+  ok(`J-10 W3 run-time schemas: at most ${RUNTIME_SCHEMAS} inputs (the reviewed count, 6 Dec) reach a schema this walk cannot take apart; more means a new one came in unread`, unread.length <= RUNTIME_SCHEMAS, unread.length);
   ok(`J-10 W3: every string field (body, query, path key) sent at its over-long length answers a field error naming it, or 404 for a path key — ${overLongTried} fields tried; ${noString.length} routes with a body declare no string field (listed, not counted as passed: ${noString.slice(0, 15).join(", ")})`, overLongTried > 0 && overLong.length === 0, overLong.slice(0, 15));
   ok(`J-10 W3 schema: every body and query reaches a zod schema (${unparsed.length} reach none: their fields cannot be known or checked)`, unparsed.length === 0, unparsed.slice(0, 20));
   const after = rows();
@@ -509,6 +528,11 @@ try {
   }
   if (signUpToken && sql(`select count(*) from platform_signup_link where token_hash = '${createHash("sha256").update(signUpToken).digest("hex")}' and used_at is null`) !== "1") changed.push("platform_signup_link: the seed sign-up link was used");
   ok("J-10 W4: nothing stored by any probe (the PF/FO tables' row counts are unchanged)", changed.length === 0, changed);
+  // QA-N6 control: one row stored after the sweep (a Sample banner, its window far ahead) is caught by the same count, so
+  // leaving the health job's table out has not blinded W4.
+  sql(`insert into plat_banner (id, message_en, message_fr, start_at, end_at, created_by, created_by_name) values (gen_random_uuid(), 'Sample banner J-10 control', 'Bannière Sample J-10 contrôle', now() + interval '402 days', now() + interval '403 days', 'staff:${opId}', 'Sample Operator J10')`);
+  const control = rows().split(",").filter((x) => !after.split(",").includes(x));
+  ok("J-10 W4 fail: a row stored by a probe would be caught (a control row in plat_banner changes the count)", control.some((x) => x.startsWith("plat_banner:")), control);
   ok("J-10 W4: no probe answered 500", five.length === 0, five);
 
   // ------------------------------------------------------------------------------------------------ W5: the case side
@@ -524,8 +548,19 @@ try {
     const as: CallOpts = d.keys ? { token: tR } : { headers: { "x-actor": "user-O" } };
     if (!params.length && d.body && method !== "GET") { csProbes++; const a = await call(method, d.path, { ...as, body: JSON.stringify({ pf28Unknown: "x" }) }); if (!(a.status === 400 && named(a, "pf28Unknown"))) csBad.push(`${d.method} ${d.path} unknown → ${a.status}`); }
     if (!params.length && d.query && method === "GET") { csProbes++; const a = await call(method, `${d.path}?pf28Unknown=x`, { ...as }); if (!(a.status === 400 && named(a, "pf28Unknown"))) csBad.push(`${d.method} ${d.path} query-unknown → ${a.status}`); }
-    for (const prm of params.filter((x) => /id$/i.test(x))) { csProbes++; const a = await call(method, d.path.replace(/:[A-Za-z_]+/g, (m) => (m === prm ? "not-a-uuid" : randomUUID())), { ...as, body: d.body ? "{}" : undefined }); if (a.status !== 404) csBad.push(`${d.method} ${d.path} id${prm} → ${a.status}`); }
+    // Lead 39 on #5339: an ALL door beside the same path's own verbs serves none of the other methods: 405 is right there.
+    const unserved = d.method === "ALL" && cs.some((x) => x.path === d.path && x.method !== "ALL");
+    for (const prm of params.filter((x) => /id$/i.test(x))) { csProbes++; const a = await call(method, d.path.replace(/:[A-Za-z_]+/g, (m) => (m === prm ? "not-a-uuid" : randomUUID())), { ...as, body: d.body ? "{}" : undefined }); if (a.status !== 404 && !(unserved && a.status === 405)) csBad.push(`${d.method} ${d.path} id${prm} → ${a.status}`); }
   }
+  // Control (Lead 39): where an ALL door answers 405 for unserved methods, each verb the route serves still answers 2xx or 4xx
+  // (a random id: its own not-found), never 405 and never 500, so the 405 above never hides the route itself.
+  const served = cs.filter((d) => d.method !== "ALL" && cs.some((x) => x.method === "ALL" && x.path === d.path));
+  const servedBad: string[] = [];
+  for (const d of served) {
+    const a = await call(d.method, d.path.replace(/:[A-Za-z_]+/g, () => randomUUID()), { ...(d.keys ? { token: tR } : { headers: { "x-actor": "user-O" } }), body: d.body ? "{}" : undefined });
+    if (!(a.status >= 200 && a.status < 500 && a.status !== 405)) servedBad.push(`${d.method} ${d.path} → ${a.status}`);
+  }
+  ok(`J-10 W5 fail (Lead 39): beside a read-only catch-all, each served verb answers 2xx or 4xx, never 405 or 500 (${served.length} served)`, served.length > 0 && servedBad.length === 0, { served: served.map((d) => `${d.method} ${d.path}`), servedBad });
   ok(`J-10 W5 case side (${cs.length} routes, ${csProbes} probes): an unknown field answers 400 naming it; a malformed id answers 404`, cs.length > 0 && csProbes > 0 && csBad.length === 0, csBad.slice(0, 12));
 
   // ------------------------------------------------------------------------------------------------ W6: QA-507

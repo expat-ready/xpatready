@@ -263,8 +263,8 @@ R1.105	2	deleting inside it refused	not	qa/reports/2026-12-05-capability-R1.22-R
 R1.105	3	a leaving firm is read-only, exported, closed at 90 days, never deleted early	not	qa/reports/2026-12-05-capability-R1.22-R1.105.md	5b02ea8fa	2026-12-05
 R1.106	1	Answers give the scores from cited official rules (page, quote, date, P-170), each score with its parts	not	qa/reports/2026-12-05-capability-R1.106-rewalk.md	5b02ea8fa7	2026-12-05
 R1.106	2	a missing answer says what is needed	not	qa/reports/2026-12-05-capability-R1.106-rewalk.md	5b02ea8fa7	2026-12-05
-R1.107	1	Each stream says eligible or not with its cited rule	confirmed	qa/reports/2026-12-05-capability-R1.107-R1.112.md	041d959a0	2026-12-05
-R1.107	2	a client copy can be sent	not	qa/reports/2026-12-05-capability-R1.107-R1.112.md	041d959a0	2026-12-05
+R1.107	1	Each stream says eligible or not with its cited rule	confirmed	qa/reports/2026-12-06-capability-R1.107.md	b6b4fdeef	2026-12-06
+R1.107	2	a client copy can be sent	not	qa/reports/2026-12-06-capability-R1.107.md	b6b4fdeef	2026-12-06
 R1.108	1	Before a person becomes a client, a search over past and current clients, prospects and company contacts is recorded with who	confirmed	qa/reports/2026-11-21-capability-r108.md	56275477	2026-11-21
 R1.108	2	no client without a recorded check (fail case). Unconfirmed: no counsel	confirmed	qa/reports/2026-11-21-capability-r108.md	56275477	2026-11-21
 R1.109	1	A complaint recorded with who, about what, dates and outcome	confirmed	qa/reports/2026-11-19-gate-a-night.md	6f6efac88	2026-11-20
@@ -287,9 +287,9 @@ R1.114	2	firm users see it only in that window and can dismiss it	confirmed	qa/r
 R1.115	1	Our staff change a security setting and revert it	confirmed	qa/reports/2026-12-05-capability-R1.115.md	1921de594	2026-12-05
 R1.115	2	each change versioned and audited	confirmed	qa/reports/2026-12-05-capability-R1.115.md	1921de594	2026-12-05
 R1.115	3	a firm cannot change it	confirmed	qa/reports/2026-12-05-capability-R1.115.md	1921de594	2026-12-05
-R1.116	1	Our staff are signed out after 60 minutes idle and after 12 hours	not	qa/reports/2026-12-05-capability-R1.116.md	490190005c	2026-12-05
-R1.116	2	always on	not	qa/reports/2026-12-05-capability-R1.116.md	490190005c	2026-12-05
-R1.116	3	the policy is versioned with its revisions	not	qa/reports/2026-12-05-capability-R1.116.md	490190005c	2026-12-05
+R1.116	1	Our staff are signed out after 60 minutes idle and after 12 hours	confirmed	qa/reports/2026-12-06-capability-R1.116.md	4021e1d77	2026-12-06
+R1.116	2	always on	confirmed	qa/reports/2026-12-06-capability-R1.116.md	4021e1d77	2026-12-06
+R1.116	3	the policy is versioned with its revisions	confirmed	qa/reports/2026-12-06-capability-R1.116.md	4021e1d77	2026-12-06
 R1.117	1	An invite outside the company domains is refused	confirmed	qa/reports/2026-12-06-capability-R1.117-works.md	2d653ea7e	2026-12-06
 R1.117	2	deactivation destroys sign-in factors and hands the firms to another account manager	confirmed	qa/reports/2026-12-06-capability-R1.117-works.md	2d653ea7e	2026-12-06
 R1.117	3	reset two-step forces a new set-up	confirmed	qa/reports/2026-12-06-capability-R1.117-works.md	2d653ea7e	2026-12-06
