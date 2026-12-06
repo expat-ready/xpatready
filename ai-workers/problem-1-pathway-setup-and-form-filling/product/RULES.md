@@ -1,4 +1,4 @@
-# Rule register (as of **P-927**, 5 Dec 15:4x IST; earlier: `history/RULES-2026-12-05-1540-lead27.md`)
+# Rule register (as of **P-931**, 6 Dec 12:4x IST; earlier: `history/RULES-2026-12-06-1245-lead38.md`)
 
 One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each field and ID form means, word for word: `rules/register-legend.md`.
 
@@ -10,6 +10,7 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 | ID | Rule | Enforced by | As of |
 |---|---|---|---|
 | G-847 | Word for word in `rules/goal-and-order.md` › G-847 (moved 3 Dec, size wall). | prose | 3 Dec |
+| IDX-32 | P-928 (Flow Check page approved, lab to history), P-929 (stretch 15 rows by midnight), P-930 (strategy desk on Fable 5.2 medium, all else Opus 5.5 medium; amends P-788) and P-931 (Track T: tomorrow's rows prepared in parallel on the new account, concepts tonight, code after colliding PRs merge) stand word for word in DECISIONS. | prose (P-930: desk model check each sweep) | 6 Dec |
 | P-881 | Rule budget 15; no new custom script (DECISIONS) | prose (judgement: owed, #4502-#4506) | 1 Dec |
 | P-882 | Founder desk, Lead, Enforcer; 15 Works/day (DECISIONS) | prose (judgement: owed, #4488 C06) | 1 Dec |
 | P-883 | Desk, Enforcer alive; drill | prose (judgement: owed, #4488 C07/C08) | 1 Dec |
