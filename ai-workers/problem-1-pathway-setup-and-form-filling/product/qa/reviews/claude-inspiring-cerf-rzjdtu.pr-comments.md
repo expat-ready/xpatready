@@ -16,3 +16,17 @@ On 85063dc50: check_pf118_business_browser 20/20 (also the reviewer's own copy, 
 Lead 32's answers on #5279: breaker yes (done); the optional `file` field yes; QA-877 another lane.
 
 Hand-over (screens lane): this lane does not mark the PR ready, label it or post these lines (P-911). The lane stops here.
+
+---
+Update (6 Dec, for Lead 35; the lines above are already posted on #5279: Lead allows round 3 (Lead 33), Reviewer: Approve d202ce01bc, Lead read the diff d202ce01bc).
+
+Comment 4 (the review line for the new head; a pure merge of origin/main d5cccb8e74 on d202ce01bc, no conflict, no PR file changed by it):
+
+Reviewer: Approve 4ba0d96798cee7036aa5a23a34c80f55c7ef9d03
+
+(Round 3's Approve on 85063dc50 stands: `git diff 85063dc50..4ba0d96798cee7036aa5a23a34c80f55c7ef9d03` is records plus main's own files only. It brings qa's chromiumOptions fix for tests/qa/qa_r118_part2_walk.ts (07c0cd840a), the cause of check_launch_options S4's red, and FO-8-f1. The next commit adds only this file.)
+
+Comment 5 (pr-suites on d202ce01bc, run 47585925278, three parts red, none from this PR's code):
+* part 17, check_launch_options S4 "1: tests/qa/qa_r118_part2_walk.ts": qa's walk from main 7312709e44 wrote its own /opt/pw-browsers rule. Main fixed it (07c0cd840a), and the merge above brings that fix.
+* part 18, check_pf22s_views_browser keyboard (Views menu, Escape): known flaky test on main, QA-864. No file of this PR is on that page.
+* part 19, check_forms_f3a1c "D4 break m1 … race" (not retried by design, F5): it got 201 and a 409 in words, the outcome the check names. Locally on d202ce01bc's code it passed 33/33 twice on fresh isolated copies. A timing race in the forms queue; no file of this PR is on its path (selected only because ports/audit.ts is shared).
