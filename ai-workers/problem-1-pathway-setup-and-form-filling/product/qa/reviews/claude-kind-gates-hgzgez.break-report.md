@@ -74,3 +74,55 @@ as delete-proof.
   pg_policies, pg_trigger) of pre vs all+`rollback.sql`, sorted: **identical**. That includes `case_review_mark_fill`'s
   SECURITY DEFINER and its access list, the search_path values that were different (`pg_catalog` only, or `pg_catalog, public`),
   and the PF-12 functions it leaves with the reader. Pre vs all: 164 lines differ, all of them expected.
+
+## Run 2: head 0c03b79 (the M1 fix)
+
+Scratch databases `brk2_pre` (without CS-W4), `brk2_all` (every migration) and `brk2_rb` (all + `rollback.sql`) on :54329, all
+dropped afterwards. **Verdict: M1 fixed, no new Blocker. One Major remains in the same class, from a PF-12 function that the
+fix's scan misses. It is older than this PR, but it opens the 23 new walls.**
+
+**M1: fixed.** On `brk2_all`, xr_app has no EXECUTE on any of the 36 moved functions, and neither has xr_staff_bypass
+(acl `{xr_wall_reader=X, xr_studio=X}`). As firm A, `CREATE TRIGGER` and `CREATE CONSTRAINT TRIGGER` on a temporary table
+were tried with each of the 36 functions: all 72 were refused with "permission denied for function". These were also refused:
+`SET LOCAL ROLE xr_staff_bypass` then create trigger; `CREATE EVENT TRIGGER` (superuser only); a rule on a temporary table
+that calls the function (created, then refused when it fires); a wrapper function of xr_app's own (refused when called);
+`INHERITS (review_round)` (must be owner); a temporary `PARTITION OF` (refused); `LIKE … INCLUDING ALL` (copies no triggers);
+`ALTER FUNCTION … OWNER`, `GRANT EXECUTE`, and a trigger on the real table (refused). xr_app owns no table. Between
+`brk2_pre` and `brk2_all`, only these 36 functions change acl or owner.
+
+**The app still works.** As xr_app with firm A set: `case_milestone` insert succeeds (`case_firm_fill` and
+`case_milestone_check_insert` fire; firm and recorded_at are filled); update and delete are refused by
+`case_milestone_refuse_change`; an insert naming firm B's case is refused by `case_firm_fill`; with no firm, the insert is
+refused by row-level security. `firm_case_counter` insert (`case_firm_from_key`) and update succeed; a move to firm B is
+refused. `check_csw4_walls.ts`: 32 passed, 0 failed, including the new M1 probe and its planted fail.
+
+**Rollback: equivalent.** For each of the 36 functions, `has_function_privilege` for PUBLIC, xr_app and xr_staff_bypass on
+`brk2_rb` is identical to `brk2_pre`. Owner and SECURITY DEFINER are identical too. `case_review_mark_fill` is byte-identical.
+The other 35 end with an explicit acl `{xr_studio=X/xr_studio,=X/xr_studio}` where main has NULL: same effect, different text.
+None stayed with the reader.
+
+**M2 (Major, existed before this PR; it now reaches the CS-W4 tables). `fo_dup_live_party()` reads any column of any walled
+row past the wall, given the row's id.**
+This is the only SECURITY DEFINER trigger function owned by a BYPASSRLS role that xr_app can still EXECUTE and that builds
+dynamic SQL. It comes from the person merge migration `20261123010000_fo9b_person_merge`, is owned by xr_wall_reader and is
+runnable by PUBLIC. Its body: `EXECUTE format('SELECT to_jsonb(x) FROM %I x WHERE x."id" = $1', TG_TABLE_NAME)`, with
+search_path `pg_catalog, public, pg_temp`. A temporary table with the same name as a public table resolves to the public
+table, read as the reader. Then `v := (cur ->> TG_ARGV[i])::uuid` puts the chosen column's value into the cast error message.
+Repro on `brk2_all` (as xr_app, firm A; `…b1` is a firm-B `party_profile` row, Sample):
+```sql
+begin; select set_config('app.firm_id','00000000-0000-4000-8000-000000004401',true);
+select count(*) from party_profile where id='…b1';                       -- 0 (the wall holds directly)
+create temp table party_profile(id uuid, display_name text);
+create trigger t after insert on pg_temp.party_profile for each row execute function public.fo_dup_live_party('display_name');
+insert into pg_temp.party_profile values ('…b1', null);
+-- ERROR: invalid input syntax for type uuid: "Firm B Secret Client"
+```
+The same leak exists on `brk2_pre`, through PF-12's `fo_person`, reading `created_by`. Every one of the 180 forced tables
+uses uuid ids, except `plat_maintenance` (smallint), so the attacker needs the id. The new M1 probe in `check_csw4_walls.ts`
+lists only functions on the 23 forced tables, so it does not see this one. Possible remedies, for the owner to choose:
+`REVOKE EXECUTE ON FUNCTION fo_dup_live_party() FROM PUBLIC` (plus a grant to the migration role, as for the 36), and/or
+widen the probe to every reader-owned trigger function. The function and its grant are outside this PR's diff. If the remedy
+is not taken here, it needs its own backlog row.
+
+Held, as in run 1: m1 and m2 unchanged and not re-tested. No other reader-owned definer trigger function that xr_app can run
+builds dynamic SQL (pg_proc scan: 125 trigger definers, 54 non-trigger, the same counts before and after the PR).

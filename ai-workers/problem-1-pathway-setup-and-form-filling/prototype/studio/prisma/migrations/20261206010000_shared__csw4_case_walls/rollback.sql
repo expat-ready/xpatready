@@ -56,3 +56,7 @@ BEGIN
   END LOOP;
 END
 $readers$;
+
+-- fo_dup_live_party(): PUBLIC runs it again, as on main.
+GRANT EXECUTE ON FUNCTION fo_dup_live_party() TO PUBLIC;
+DO $own$ BEGIN EXECUTE format('REVOKE EXECUTE ON FUNCTION fo_dup_live_party() FROM %I', current_user); END $own$;

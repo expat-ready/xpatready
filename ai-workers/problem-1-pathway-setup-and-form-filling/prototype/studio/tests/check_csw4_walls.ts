@@ -184,7 +184,16 @@ function walls(db: string, round: number) {
   const tried = attach("case_firm_fill");
   ok(`CS-W4 round ${round} fail (breaker M1): as firm A, attaching a forced table's trigger function to a temporary table is refused (no EXECUTE for xr_app on any of them), so firm B's row is never read through it`,
     open === "" && /permission denied for function/.test(tried.err) && !tried.out.includes(FB), { open, tried });
+  // Breaker run 2 M2: no function the wall reader owns that builds SQL at run time (EXECUTE ... format) is runnable by the
+  // app's roles (fo_dup_live_party read any walled row's column through a temporary table named like its table).
+  const dynamic = sqlIn(db, `select coalesce(string_agg(p.proname, ',' order by p.proname), '') from pg_proc p where p.proowner = 'xr_wall_reader'::regrole and p.prosrc ~* 'execute\\s+(format|''|\\$)'
+    and (has_function_privilege('xr_app', p.oid, 'EXECUTE') or has_function_privilege('xr_staff_bypass', p.oid, 'EXECUTE'))`);
+  ok(`CS-W4 round ${round} fail (breaker run 2 M2): no reader-owned function that builds SQL at run time is runnable by xr_app or xr_staff_bypass (fo_dup_live_party among them)`, dynamic === "", dynamic);
   if (round === 1) {
+    sqlIn(db, "grant execute on function fo_dup_live_party() to public");
+    const again = sqlIn(db, `select coalesce(string_agg(p.proname, ','), '') from pg_proc p where p.proowner = 'xr_wall_reader'::regrole and p.prosrc ~* 'execute\\s+(format|''|\\$)' and has_function_privilege('xr_app', p.oid, 'EXECUTE')`);
+    ok("CS-W4 fail (planted, breaker run 2 M2): with fo_dup_live_party open to PUBLIC again, the line above names it", again === "fo_dup_live_party", again);
+    sqlIn(db, "revoke execute on function fo_dup_live_party() from public");
     sqlIn(db, "grant execute on function case_firm_fill() to public");
     const leaked = attach("case_firm_fill");
     ok("CS-W4 fail (planted, breaker M1): with case_firm_fill open to PUBLIC again, firm A reads firm B's firm through it (what the line above refuses)", leaked.out === FB, leaked);

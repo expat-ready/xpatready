@@ -56,3 +56,11 @@ BEGIN
   END LOOP;
 END
 $readers$;
+
+-- Breaker run 2 M2 (before this migration, but it reads past these walls): fo_dup_live_party() (FO-9b) runs as the reader
+-- and builds its query from TG_TABLE_NAME with pg_temp on its search_path, so a firm's own temporary table named like a
+-- walled table makes it read that table's row by id, and its cast error shows a chosen column. No one but its owner and
+-- the migration role may run it (a trigger fires without EXECUTE). tests/check_csw4_walls.ts checks that no reader-owned
+-- function that builds SQL at run time is runnable by the app.
+REVOKE EXECUTE ON FUNCTION fo_dup_live_party() FROM PUBLIC;
+DO $own$ BEGIN EXECUTE format('GRANT EXECUTE ON FUNCTION fo_dup_live_party() TO %I', current_user); END $own$;
