@@ -26,8 +26,8 @@ export const CATCH_UP_USE = "cases.prospect-won.catch-up";
 export const pollMs = () => Math.min(3_600_000, Math.max(200, Number(process.env.PROSPECT_WON_POLL_MS) || 10_000));   // breaker F7
 /** Sample: how often, at most, the clients waiting for their link are listed across firms (ms; CS-W3 part 4). Each listing
  *  writes one platform.bypass line per firm with a waiting client, so it runs on the first poll and then at most this
- *  often, never every poll (the deadline sweeps' ten minutes). */
-export const linkCheckMs = () => Math.min(86_400_000, Math.max(200, Number(process.env.CASE_CLIENT_LINK_CHECK_MS) || 600_000));
+ *  often, never every poll (the deadline sweeps' ten minutes; never under a minute, breaker m3). */
+export const linkCheckMs = () => Math.min(86_400_000, Math.max(60_000, Number(process.env.CASE_CLIENT_LINK_CHECK_MS) || 600_000));   // breaker m3: at least a minute
 
 /** PF-12b (QA-499, P-607): how one run takes each due prospect. The list read crossed firms on CATCH_UP_USE, so each firm
  *  with a prospect tried this run gets its platform.bypass line once a run (its own transaction), before any of its
@@ -87,6 +87,8 @@ export class ProspectWonPoll implements OnModuleInit, OnApplicationBootstrap, On
       this.last = await asBypass(CATCH_UP_USE, () => catchUpProspectsWon(this.db, deps, touchedEach(this.db, this.backoff)));
       if (this.last.failed.length) console.warn(`FO-8: ${this.last.failed.length} won prospect(s) not taken in: ${this.last.failed.map((f) => f.prospectId).join(", ")}`);
       if (!this.jobs?.runner.started || Date.now() - this.linkChecked < linkCheckMs()) return;
+      // Breaker m2 (kept on purpose): the time is kept before the listing, so a listing or a queueing that fails waits for
+      // the next check too; retried every poll, it would write each firm's line every 10 s again.
       this.linkChecked = Date.now();
       // CS-W3 part 4: case_client is walled and this poll runs in no firm, so the waiting clients of every firm are listed
       // on their own declared use (firm and client ids only), each such firm's platform.bypass line written first; a firm

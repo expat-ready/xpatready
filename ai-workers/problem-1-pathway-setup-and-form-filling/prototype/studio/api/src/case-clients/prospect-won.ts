@@ -231,7 +231,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     const ws = await db.workspace.findUnique({ where: { key }, select: { id: true } });
     if (!ws) throw new Error(`no workspace "${key}" yet: start the app once first`);
-    const r = await catchUpProspectsWon(db, { workspaceId: ws.id, foPerson: foPersonPort, audit: auditEvent });
+    // CS-W3 part 4 (clients; review r1 I1): the command runs the catch-up as the poll does (case-clients/live.ts): the list
+    // on the declared use cases.prospect-won.catch-up, each firm's platform.bypass line written once before its first
+    // prospect, then each prospect made a client as its own firm (withFirm). live.ts is not imported (it loads the API's core).
+    const { asBypass, touchFirms, withFirm } = await import("../platform/firm-scope.ts");
+    const lined = new Map<string, Promise<void>>();
+    const each = async <T,>(firmId: string, fn: () => Promise<T>): Promise<T> => {
+      if (!lined.has(firmId)) lined.set(firmId, touchFirms(db, [firmId]));
+      await lined.get(firmId);
+      return withFirm(firmId, fn);
+    };
+    const r = await asBypass("cases.prospect-won.catch-up", () => catchUpProspectsWon(db, { workspaceId: ws.id, foPerson: foPersonPort, audit: auditEvent }, each));
     console.log(JSON.stringify(r));
     if (r.failed.length) process.exitCode = 1;
   } catch (e) {

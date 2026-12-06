@@ -574,6 +574,10 @@ async function clientsAndAccess(c: Ctx) {
     const foIn: { firmId: string; ranAs: string | undefined }[] = [];
     const foStub = { ensureForClient: async (_tx: unknown, a: { firmId: string }) => { foIn.push({ firmId: a.firmId, ranAs: currentFirm() }); return { foPersonId: randomUUID() }; }, ensureCompanyForClient: async () => { throw new Error("Sample: no company here"); } };
     const poll = new ProspectWonPoll(db as never, { id: async () => W } as never, foStub as never, jobs as never);
+    // This process's own link_waiting lines (the copy's API runs its own poll, which writes lines of its own to the trail).
+    const mine: string[] = [], base = onBypassAudit(null);
+    onBypassAudit({ record: async (tx: unknown, e: { firmId?: string; detail?: { use?: string } }) => { if (e.detail?.use === LW) mine.push(String(e.firmId)); return (base as { record: (t: unknown, x: unknown) => Promise<unknown> }).record(tx, e); } } as never);
+    const mineOf = (f: string) => mine.filter((x) => x === f).length;
     await poll.tick();
     const madeOf = (p: string) => sql(`select coalesce(string_agg(firm_id::text || '|' || (fo_person_id is not null)::text, ','), 'none') from case_client where prospect_id::text = '${p}'`);
     ok("CS-W3 part 4 pass (clients, catch-up): with the walls on, one poll lists the won prospects on its bypass use and makes each a linked client in its own firm (the person asked for in that firm), with a platform.bypass line in each firm's trail (case-clients/live, prospect-won)",
@@ -581,20 +585,37 @@ async function clientsAndAccess(c: Ctx) {
       && foIn.length === 2 && foIn.every((x) => x.ranAs === x.firmId), { a: madeOf(pA), b: madeOf(pB), failed: poll.last?.failed, foIn });
     const keyed = (f: string, cl: string) => queued.find((q) => q.name === LINK_JOB && q.firmId === f && q.key.endsWith(`:${cl}`) && q.key.includes(f.toLowerCase()));
     ok("CS-W3 part 4 pass (clients, link jobs): the same poll lists the waiting clients on case_clients.link_waiting and queues each firm's link job with that firm, keyed on its waiting client, with a platform.bypass line in each firm's trail (case-clients/live)",
-      !!keyed(fA, clA) && !!keyed(fB, clB) && lines(LW, fA) === lA0 + 1 && lines(LW, fB) === lB0 + 1, { queued, lA: lines(LW, fA) - lA0, lB: lines(LW, fB) - lB0 });
+      !!keyed(fA, clA) && !!keyed(fB, clB) && mineOf(fA) === 1 && mineOf(fB) === 1 && lines(LW, fA) >= lA0 + 1 && lines(LW, fB) >= lB0 + 1, { queued, mine, lA: lines(LW, fA) - lA0, lB: lines(LW, fB) - lB0 });
     ok("CS-W3 part 4 fail (clients, link jobs): no job is queued on the bypass or in a firm other than its own, and none names the other firm's client",
       queued.every((q) => q.bypass === undefined && q.ranAs === undefined) && !queued.some((q) => (q.firmId === fA && q.key.endsWith(clB)) || (q.firmId === fB && q.key.endsWith(clA))), queued);
-    const n = queued.length; await poll.tick();
+    const n = queued.length;
+    try { await poll.tick(); } finally { onBypassAudit(base); }
     ok("CS-W3 part 4 fail (clients, link jobs): a second poll within the check's wait lists nothing again (no job, no new line): the list runs at most once each CASE_CLIENT_LINK_CHECK_MS, not every poll",
-      queued.length === n && lines(LW, fA) === lA0 + 1 && lines(LW, fB) === lB0 + 1, { more: queued.slice(n) });
+      queued.length === n && mineOf(fA) === 1 && mineOf(fB) === 1, { more: queued.slice(n), mine });
     // Breaker F1's shape: firm B's line cannot be written, so B is skipped (no job), A is still queued, and the run fails (logged).
     const poll2 = new ProspectWonPoll(db as never, { id: async () => W } as never, foStub as never, jobs as never);
     const was = onBypassAudit({ record: async (tx: unknown, e: { firmId?: string }) => { if (e.firmId === fB) throw new Error("Sample: audit down for firm B"); return (was as { record: (t: unknown, x: unknown) => Promise<unknown> }).record(tx, e); } } as never);
-    const m = queued.length;
-    try { await poll2.tick(); } finally { onBypassAudit(was); }
+    const m = queued.length, { logPort } = await import("../api/src/platform/observability/log.ts");
+    const logged: string[] = [], [wasError, wasWarn] = [logPort.error, logPort.warn];
+    logPort.error = (event: string, ...rest: unknown[]) => { logged.push(event); return (wasError as (...a: unknown[]) => void)(event, ...rest); };
+    logPort.warn = (event: string, ...rest: unknown[]) => { logged.push(event); return (wasWarn as (...a: unknown[]) => void)(event, ...rest); };
+    try { await poll2.tick(); } finally { onBypassAudit(was); logPort.error = wasError; logPort.warn = wasWarn; }
     const more = queued.slice(m);
-    ok("CS-W3 part 4 fail (clients, link jobs): when firm B's platform.bypass line cannot be written, firm B's link job is not queued and firm A's still is",
-      more.some((q) => q.firmId === fA) && !more.some((q) => q.firmId === fB), more);
+    // Review r1 N1: the run fails after the skip (live.ts throws; the poll logs won_prospect_poll_failed), and B's skip is logged.
+    ok("CS-W3 part 4 fail (clients, link jobs): when firm B's platform.bypass line cannot be written, firm B's link job is not queued, firm A's still is, B's skip is logged and the run fails",
+      more.some((q) => q.firmId === fA) && !more.some((q) => q.firmId === fB) && logged.includes("case_clients_link_firm_skipped") && logged.includes("won_prospect_poll_failed"), { more, logged });
+
+    // Review r1 I1: the catch-up's command (tsx api/src/case-clients/prospect-won.ts) runs as the poll does: on its declared
+    // use, each firm's platform.bypass line written, each prospect made a client in its own firm.
+    const pC = won(fA, "Zane"), cA1 = lines(CU, fA), wsKey = sql(`select key from workspace where id = '${W}'`);
+    let cli = "";
+    try { cli = execFileSync(join(STUDIO, "node_modules", ".bin", "tsx"), ["--tsconfig", join(STUDIO, "api", "tsconfig.json"), join(STUDIO, "api", "src", "case-clients", "prospect-won.ts")], { encoding: "utf8", env: { ...process.env, DATABASE_URL: urlOf(DBNAME), STUDIO_WORKSPACE_KEY: wsKey }, stdio: ["ignore", "pipe", "pipe"] }); } catch (e) { cli = String((e as { stdout?: string }).stdout ?? e); }
+    // It runs the real FoPersonPort, which finds no fo_prospect row for this Sample event: the prospect is tried in firm A
+    // (the port reads firm A's own prospects, firm-scoped) and named as failed in firm A; no client is made anywhere.
+    const out = (() => { try { return JSON.parse(cli.trim().split("\n").at(-1) ?? "{}") as { results?: unknown[]; failed?: { prospectId: string; firmId: string; error: string }[] }; } catch { return {}; } })();
+    ok("CS-W3 part 4 pass (clients, the catch-up's command): the command lists on its declared use, writes a catch-up line to firm A's trail, and tries firm A's won prospect in firm A (case-clients/prospect-won, review r1 I1)",
+      // at least one: the copy's own API poll may also try it meanwhile; the command's own crossing is in its log (platform_bypass)
+      lines(CU, fA) >= cA1 + 1 && /"event":"platform_bypass","use":"cases\.prospect-won\.catch-up"/.test(cli) && (out.failed ?? []).some((f) => f.prospectId === pC && f.firmId === fA && /FoPersonNotFound/.test(f.error)) && madeOf(pC) === "none", { lines: lines(CU, fA) - cA1, out, made: madeOf(pC) });
 
     // The link job (case-clients/client-link) as PlatformJobs runs it: in the job's firm.
     const pending = (cl: string) => sql(`select fo_link_pending::text || '|' || (fo_person_id is not null)::text from case_client where id = '${cl}'`);
@@ -778,11 +799,12 @@ const PROVEN: Record<string, string> = {
   "case-queue": "part 4 queue (Unassigned cases, Take it)", "case-notes/service": "part 4 notes", "case-notes/timeline": "part 4 timelines", "case-notes/person-timeline": "part 4 timelines",
   "features/case-milestones": "part 4 deadlines (steps recorded, listed, cancelled)", "features/case-at-risk": "part 4 deadlines (the At-risk list; its sweep registration moved to features/case-at-risk-jobs.ts)",
   "case-access": "part 4 access (the one caseScope rule: request routes, and jobs inside their own firm)", "case-reports": "part 4 access (the reporting door's request; its registration is features/case-reports.ts)", "case-tasks-host": "part 4 access (a request's task reads; its registration is features/case-tasks.ts)",
-  "case-clients/prospect-won": "part 4 clients (each prospect made a client in its own firm, withFirm, the list on the poll's bypass use)", "case-clients/client-link": "part 4 clients (the per-firm link job, run by PlatformJobs in the job's firm)",
+"case-clients/client-link": "part 4 clients (the per-firm link job, run by PlatformJobs in the job's firm)",
   "case-close": "W1 (withdraw)", "finished-story": "no query of its own: it calls the app over HTTP as a simulated person (the door sets the firm); the census matches an API answer's filings",
 };
-const SETS_FIRM: Record<string, string> = { "case-deadlines/reminders": "part 4 (the reminders sweep: each case armed in its own firm, each event in its case's firm)", "case-deadlines/at-risk": "part 4 (the at-risk sweep: each firm marked in its own scope)", "case-clients/live": "part 4 clients (the poll: the waiting clients listed on case_clients.link_waiting, each prospect made a client as its own firm)", demo: "DW7 (the reset per Sample firm)", "fill-case": "DW6 (the form-copy queue in its case's firm)", "sample-case": "DW7, W1 (the Sample case as the Sample firm)" };
-const NO_ENTRY = /onModuleInit|onApplicationBootstrap|setInterval\(|asJob\(|registerJob|void this\.\w+\(/;
+const SETS_FIRM: Record<string, string> = { "case-deadlines/reminders": "part 4 (the reminders sweep: each case armed in its own firm, each event in its case's firm)", "case-deadlines/at-risk": "part 4 (the at-risk sweep: each firm marked in its own scope)", "case-clients/live": "part 4 clients (the poll: the waiting clients listed on case_clients.link_waiting, each prospect made a client as its own firm)", "case-clients/prospect-won": "part 4 clients (its command, tsx api/src/case-clients/prospect-won.ts: the list on cases.prospect-won.catch-up, each prospect made a client as its own firm, withFirm; review r1 I1)", demo: "DW7 (the reset per Sample firm)", "fill-case": "DW6 (the form-copy queue in its case's firm)", "sample-case": "DW7, W1 (the Sample case as the Sample firm)" };
+// CS-W3 part 4 (review r1 I1 on clients and access): a command-line main block is an entry outside a request too.
+const NO_ENTRY = /onModuleInit|onApplicationBootstrap|setInterval\(|asJob\(|registerJob|void this\.\w+\(|process\.argv\[1\]|import\.meta\.url ===/;
 const ALLOW = `case-export/exporter documents/client-link-door documents/reupload-ask features/case-document-door client-money/reports/metrics client-money/reports/exports case-document-reads documents/keep-period search/party-search client-money/visibility-adapter client-money/reads/parties client-money/trust/service 
  case-count form-library health routes-data sample-validated studio where-used`.split(/\s+/).map((f) => `api/src/${f}.ts`);
 const path = (f: string) => `api/src/${f}.ts`;
@@ -791,13 +813,15 @@ function census() {
   const listed = () => execFileSync("bash", [join(STUDIO, "tests", "fixtures", "csw3", "csw3-spike.sh"), "census"], { encoding: "utf8" }).split("\n").slice(2).filter(Boolean).map((l) => l.split("\t")[0]);
   const known = [...ALLOW, ...proven, ...setsFirm], now = listed(), extra = now.filter((f) => !known.includes(f)), stale = known.filter((f) => !now.includes(f));
   ok("CS-W3 census pass: every case-side file that queries a case table is on ALLOW, PROVEN or SETS_FIRM, and each listed file still queries one (67 files at PF-121 part 1, 69 with CS-D1 part 3's re-upload ask and CS-X1)", extra.length === 0 && stale.length === 0 && now.length === 69, { extra, stale, n: now.length });
-  ok("CS-W3 census pass (parts 2 to 4): ALLOW only shrinks: 69 at part 1's last count (CS-D1 part 3 and CS-X1 added two on main), 33 after parts 2 and 3, 29 after part 4's queue and notes, 25 after its deadline reminders, 19 after clients and access (44 PROVEN, 6 SETS_FIRM); no file is on two lists",
-    ALLOW.length === 19 && proven.length === 44 && setsFirm.length === 6 && new Set(known).size === known.length, { allow: ALLOW.length, proven: proven.length, setsFirm: setsFirm.length });
+  ok("CS-W3 census pass (parts 2 to 4): ALLOW only shrinks: 69 at part 1's last count (CS-D1 part 3 and CS-X1 added two on main), 33 after parts 2 and 3, 29 after part 4's queue and notes, 25 after its deadline reminders, 19 after clients and access (43 PROVEN, 7 SETS_FIRM); no file is on two lists",
+    ALLOW.length === 19 && proven.length === 43 && setsFirm.length === 7 && new Set(known).size === known.length, { allow: ALLOW.length, proven: proven.length, setsFirm: setsFirm.length });
   const read = (f: string) => readFileSync(join(STUDIO, f), "utf8");
   const entered = proven.filter((f) => NO_ENTRY.test(read(f))), unset = setsFirm.filter((f) => !/\bwithFirm\(/.test(read(f)));
   ok("CS-W3 census pass (part 2): no PROVEN file has a start-up, timer or queue entry, and every SETS_FIRM file sets its firm (withFirm)", entered.length === 0 && unset.length === 0, { entered, unset });
   ok("CS-W3 census fail (part 2): a start-up entry or a detached run added to a PROVEN file would be caught (the same test on a changed copy of runtime.ts)",
     ["  onModuleInit() { void this.db.case.findMany({}); }", "  private kick() { void this.sweep(); }"].every((line) => NO_ENTRY.test(read(path("runtime")) + "\n" + line)));
+  ok("CS-W3 census fail (part 4, review r1 I1): a command-line main block added to a PROVEN file would be caught (the same test on a changed copy of runtime.ts)",
+    ["if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) { }", "if (import.meta.url === `file://${process.argv[1]}`) { }"].every((line) => NO_ENTRY.test(read(path("runtime")) + "\n" + line)) && !NO_ENTRY.test(read(path("runtime"))));
   const planted = join(STUDIO, "api", "src", `zz-csw3-planted-${process.pid}.ts`);
   writeFileSync(planted, "// a throwaway file the census must catch\nexport const x = (db: any) => db.case.findMany({});\n");
   try {
