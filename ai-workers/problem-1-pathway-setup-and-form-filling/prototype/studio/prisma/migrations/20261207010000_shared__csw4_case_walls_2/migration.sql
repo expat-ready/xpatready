@@ -1,0 +1,52 @@
+-- CS-W4 part 2 (R1.3 Walls between firms; BACKLOG row CS-W4-pl; Lead 43, 7 Dec 00:4x IST, on #5094): the case side's walls,
+-- switched on for the 19 case tables no file on CS-W3's ALLOW list reads any more (tests/check_csw4_walls.ts's NEXT list
+-- after part 1, 20261206094900_shared__csw4_case_walls) and for person-link's own two tables, person_link_session and
+-- demo_message, now that person-link.ts runs its code and session paths in the link's firm. Policies, gates and
+-- trigger-function owners only, exactly as part 1: no table, column, key, index or default changes, no new role.
+-- Stamped after CS-W2 part 7's 20261206173000_shared__csw2_evidence_firm_id (Lead 43: that one goes first).
+-- Still on the gate's allow file (tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE): the six tables the four ALLOW files read
+-- (runtime_case, case_client, case_party_index, party, pack_work_pin, form_instance; a later part), case_client_counter
+-- (firm_key only), the trail and the bus.
+-- Down: rollback.sql next to this file.
+DO $walls$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY[
+    'person_link', 'person_link_session', 'demo_message', 'review_finding', 'case_team_member', 'case_decision',
+    'case_stage', 'case_note', 'filing', 'filing_applicant', 'assessment', 'filing_change', 'filing_person_record',
+    'filing_record_correction', 'case_participant', 'case_task', 'party_relationship', 'case_document',
+    'client_canonical_answer', 'client_fact_record', 'client_group_answer'
+  ] LOOP
+    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
+    EXECUTE format('CREATE POLICY "pf12_firm" ON %I USING ("firm_id" = platform_session_firm()) WITH CHECK ("firm_id" = platform_session_firm())', t);
+    EXECUTE format('CREATE TRIGGER "0_pf12_firm_first" BEFORE INSERT OR UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION platform_firm_first(%L)', t, 'firm_id');
+  END LOOP;
+END
+$walls$;
+
+-- As part 1: the older trigger functions on these tables run as the wall reader (SECURITY DEFINER, search_path pinned,
+-- pg_temp last), runnable by no one but their owner and the migration role (a trigger fires without EXECUTE); CS-W2's
+-- (search_path already pinned with pg_temp last) are left as written. The reader holds CREATE only while it takes them.
+GRANT CREATE ON SCHEMA public TO xr_wall_reader;
+DO $readers$
+DECLARE f regprocedure;
+BEGIN
+  FOR f IN SELECT DISTINCT t.tgfoid::regprocedure FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_proc p ON p.oid = t.tgfoid
+           WHERE NOT t.tgisinternal AND c.relnamespace = 'public'::regnamespace AND c.relforcerowsecurity AND p.proname <> 'platform_firm_first'
+             AND NOT coalesce('search_path=pg_catalog, public, pg_temp' = ANY (p.proconfig), false)   -- CS-W2's: left as written
+             AND c.relname IN (
+               'person_link', 'person_link_session', 'demo_message', 'review_finding', 'case_team_member',
+               'case_decision', 'case_stage', 'case_note', 'filing', 'filing_applicant', 'assessment', 'filing_change',
+               'filing_person_record', 'filing_record_correction', 'case_participant', 'case_task',
+               'party_relationship', 'case_document', 'client_canonical_answer', 'client_fact_record',
+               'client_group_answer')
+  LOOP
+    EXECUTE format('ALTER FUNCTION %s SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp', f);
+    EXECUTE format('ALTER FUNCTION %s OWNER TO xr_wall_reader', f);
+    EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC', f);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', f, current_user);
+  END LOOP;
+END
+$readers$;
+REVOKE CREATE ON SCHEMA public FROM xr_wall_reader;

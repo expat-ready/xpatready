@@ -19,7 +19,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
-const WALLS = "20261206094900_shared__csw4_case_walls";
+/** CS-W4's walls migrations: part 1's 23 tables, then part 2's 21 (CS-W4-pl, Lead 43 on #5094). */
+const WALLS = ["20261206094900_shared__csw4_case_walls", "20261207010000_shared__csw4_case_walls_2"];
 const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
 const PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
 const urlOf = (db: string, user = "xr_studio") => `postgresql://${user}@127.0.0.1:54329/${db}`;
@@ -33,7 +34,7 @@ const [FA, FB] = [u(4401), u(4402)];
 
 // ------------------------------------------------------------------------------------------------------- 1. the list
 /** The tables the migration forces: its one ARRAY[...] of the walls loop. */
-const FORCED = [...read(`prisma/migrations/${WALLS}/migration.sql`).split("FOREACH t IN ARRAY ARRAY[")[1].split("]")[0].matchAll(/'(\w+)'/g)].map((m) => m[1]);
+const FORCED = WALLS.flatMap((w) => [...read(`prisma/migrations/${w}/migration.sql`).split("FOREACH t IN ARRAY ARRAY[")[1].split("]")[0].matchAll(/'(\w+)'/g)].map((m) => m[1]));
 /** The gate's allow file: tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE, its keys. */
 const pf12 = read("tests/check_pf12_walls.ts");
 /** PF-12's allow-list of firm-fill functions that stay SECURITY INVOKER (tests/check_pf12_walls.ts FIRM_FILL_INVOKER), its keys. */
@@ -51,7 +52,9 @@ function models(): Map<string, string> {
 }
 /** Does this file's text query the table: its Prisma model (`.caseMilestone.`) or raw SQL naming it? */
 const queries = (text: string, table: string, model?: string) => (model !== undefined && new RegExp(`\\.${model[0].toLowerCase()}${model.slice(1)}\\.`).test(text))
-  || (new RegExp(`\\b${table}\\b`).test(text) && /\$(queryRaw|executeRaw)/.test(text));
+  // CS-W4 part 2: raw SQL counts where the table stands in a SQL position (from, join, into, update, table, references), so a
+  // file that only says the word ("must verify before filing", `./filing.ts`) beside an advisory lock is not a reader.
+  || (new RegExp(`\\b(from|join|into|update|table|references)\\s+(only\\s+)?"?${table}\\b"?`, "i").test(text) && /\$(queryRaw|executeRaw)/.test(text));
 /** Prisma relation fields whose type is a forced table's model (`milestones CaseMilestone[]`): an `include` or `select`
  *  of one reads the forced table without naming its model (review r1 Important 2). */
 function relationFields(map: Map<string, string>): Set<string> {
@@ -86,7 +89,7 @@ function theList() {
   const map = models(), allowText = ALLOW.map((f) => [f, read(f)] as const);
   const readers = (t: string, files = allowText) => files.filter(([, x]) => queries(x, t, map.get(t))).map(([f]) => f.slice(8, -3));
   const offending = FORCED.map((t) => [t, readers(t)] as const).filter(([, r]) => r.length);
-  ok(`CS-W4 list pass: the migration forces ${FORCED.length} case tables, none read or written by a file on CS-W3's ALLOW list (${ALLOW.length} files)`, FORCED.length === 23 && offending.length === 0, offending);
+  ok(`CS-W4 list pass: the migration forces ${FORCED.length} case tables, none read or written by a file on CS-W3's ALLOW list (${ALLOW.length} files)`, FORCED.length === 44 && new Set(FORCED).size === 44 && offending.length === 0, offending);
   const overlap = FORCED.filter((t) => ELSEWHERE.includes(t));
   ok("CS-W4 list pass: no forced table is still on the gate's allow file (tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE), and the allow file keeps the other case-side tables", overlap.length === 0 && ELSEWHERE.includes("runtime_case") && ELSEWHERE.includes("case_client"), overlap);
   // Not on ALLOW's account: the trail, the bus, a firm_key-only table, and the two link tables person-link.ts still reads
@@ -94,10 +97,10 @@ function theList() {
   // (person_link since #5284, row CS-W4-pl; review_finding and case_team_member since CS-W3 part 4 clients and access,
   // asked on #5286; and the 16 below since CS-W3 part 4 export and Studio, merged into #5286 on 6 Dec). A table that
   // newly loses its last ALLOW reader still fails here.
-  const NEXT = ["person_link", "review_finding", "case_team_member", "case_decision", "case_stage", "case_note", "filing", "filing_applicant",
-    "assessment", "filing_change", "filing_person_record", "filing_record_correction", "case_participant", "case_task", "party_relationship",
-    "case_document", "client_canonical_answer", "client_fact_record", "client_group_answer"];
-  const stillAllowed = ELSEWHERE.filter((t) => !["audit_event", "module_event", "case_client_counter", "person_link_session", "demo_message", ...NEXT].includes(t)).filter((t) => readers(t).length === 0);
+  // CS-W4 part 2 walled the 19 (20261207010000_shared__csw4_case_walls_2). party: its last ALLOW reader was only a word
+  // match (search/party-search reads case_party_index and runtime_case); kept for the Lead's next part (asked on part 2's PR).
+  const NEXT: string[] = ["party"];
+  const stillAllowed = ELSEWHERE.filter((t) => !["audit_event", "module_event", "case_client_counter", ...NEXT].includes(t)).filter((t) => readers(t).length === 0);
   ok("CS-W4 list pass: each case table left on the allow file is still read or written by an ALLOW file (when the last one moves, it is walled next)", stillAllowed.length === 0, stillAllowed);
   const planted = [["api/src/zz-planted.ts", "export const x = (db: any) => db.signStep.findMany({});"] as const, ...allowText];
   ok("CS-W4 list fail: an ALLOW file that starts to read a forced table (sign_step, planted) is named", readers("sign_step", planted).includes("zz-planted"));
