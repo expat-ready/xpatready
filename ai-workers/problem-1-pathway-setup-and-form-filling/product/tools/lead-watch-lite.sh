@@ -2,8 +2,9 @@
 # LR-175 (founder A455; Lead 13, 28 Nov): the lite check keeps the Lead alive when the GitHub budget is short. On 28 Nov
 # at 15:25 and 15:28 IST both standbys raised the gap alarm (one push to the founder) because lean checks during the
 # token outage wrote no stamp. This check costs under 50 REST requests (github-budget.tsv, lead-watch-lite; measured by
-# github-meter.sh from the x-ratelimit headers) and gives the four things a Lead cannot go without:
-#   the lab line (lab-progress.py, git only) · merges on main since the last check (git only) · questions for the tech
+# github-meter.sh from the x-ratelimit headers) and gives the three things a Lead cannot go without (the lab line went to
+# history on 6 Dec, P-928):
+#   merges on main since the last check (git only) · questions for the tech
 #   lead in the window · reads owed ("Ready for Lead read <sha>" in the last 24 h with no "Lead read" naming that sha,
 #   on a PR not yet merged) — one read of the comments, at most 20 pages of 100, through gh.sh (the App token for reads).
 # It writes the stall guard's stamp like the full check, and "lite" beside it (last-check-mode), so
@@ -20,7 +21,7 @@ act=0; ACT() { act=$((act + 1)); echo "ACT   $1"; }
 ist() { TZ=Asia/Kolkata date -d "@$1" "+${2:-%H:%M} IST" 2>/dev/null || TZ=Asia/Kolkata date -r "$1" "+${2:-%H:%M} IST"; }
 MS="$STATE_DIR/meter-lite.$$"; trap 'rm -f "$MS"' EXIT
 bash "$TOOLS/github-meter.sh" start "$MS" 2>&1 | head -1
-echo "time  $(TZ=Asia/Kolkata date '+%d %b %H:%M IST') · mode lite (LR-175): lab, merges, questions, reads owed; the full check when the budget allows"
+echo "time  $(TZ=Asia/Kolkata date '+%d %b %H:%M IST') · mode lite (LR-175): merges, questions, reads owed; the full check when the budget allows"
 
 # The stamp first, as the full check's step 0 (atomic; the standby never reads a half-written one), with its mode.
 stamp="$STATE_DIR/last-check"; now=$(date +%s); last=""
@@ -32,9 +33,8 @@ from=${last:-$(( now - SINCE * 60 ))}   # the window: since the previous check, 
 # Questions: since the last check whose comments read was whole (a failed or capped read never moves it), so none is lost.
 cok="$STATE_DIR/lite-comments-ok"; qfrom=$from; c0=$( { tr -cd '0-9' < "$cok"; } 2>/dev/null); [ -n "$c0" ] && [ "$c0" -lt "$qfrom" ] && qfrom=$c0
 
-# Lab line and merges: git only (a fetch is not a REST request).
-git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=20 fetch -q origin 2>/dev/null || echo "note  origin not fetched: the lab line and merges are from the last fetch"
-lab=$(python3 -I "$TOOLS/lab-progress.py" 2>&1 | head -1); echo "${lab:-🔴 lab: lab-progress.py gave nothing}"
+# Merges: git only (a fetch is not a REST request).
+git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=20 fetch -q origin 2>/dev/null || echo "note  origin not fetched: merges are from the last fetch"
 merged=$(git log origin/main --first-parent --since="@$from" --format='%s' 2>/dev/null | sed -n 's/^Merge pull request #\([0-9]*\).*/#\1/p' | paste -sd ' ' -)
 echo "merges since $(ist "$from"): $(wc -w <<<"$merged" | tr -d ' ')${merged:+ ($merged)}"
 done_prs=$(git log origin/main --first-parent --since='48 hours ago' --format='%s' 2>/dev/null | sed -n 's/^Merge pull request #\([0-9]*\).*/\1/p' | sort -u)

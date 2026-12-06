@@ -1,6 +1,6 @@
 // PF-6 part 1: the My account menu, one entry per line. A later row adds its own entry here (FO-3st2's Availability,
 // PF-6 part 2's Team, Licences and Security, FO-3s5) and never edits PlatformFrame. No imports, so a test reads it in Node.
-export type AccountSection = { label: string; path: string; /** The permission key a person needs to see the entry; null: everyone. */ key: string | null;
+export type AccountSection = { label: string; path: string; /** The permission key a person needs to see the entry; null: everyone; a list (PF-11s): any one of them. */ key: string | readonly string[] | null;
   /** PF-29f p4 (BR-12): a count PlatformFrame draws beside the entry; "tasks-badge" is the unassigned work this person can reassign. */ count?: "tasks-badge" };
 
 export const ACCOUNT_SECTIONS: AccountSection[] = [
@@ -10,6 +10,7 @@ export const ACCOUNT_SECTIONS: AccountSection[] = [
   { label: "Licence", path: "/account/licence", key: null },   // PF-6 part 2b: everyone's own
   { label: "Availability", path: "/account/availability", key: null },   // FO-3st2: own hours need no key (AG-4-62 §8)
   { label: "Video", path: "/account/video", key: null },   // FO-3v part 1b: own My meeting link, no key (AG-4-58 rule 5, AG-4-59)
+  { label: "Calendar", path: "/account/calendar", key: null },   // FO-3s5: own calendar connection, no key, every plan (AG-4-59, AG-4-40)
   { label: "Notifications", path: "/account/notifications", key: "agent/notification:manage-preferences" },   // PF-18s part 3: everyone's own (all six roles hold the key)
   { label: "Team", path: "/platform/team", key: "agent/staff:manage" },   // PF-6 part 2a
   { label: "Licences", path: "/platform/licences", key: "agent/firm-credential:manage" },   // PF-6 part 2b
@@ -24,9 +25,9 @@ export const ACCOUNT_SECTIONS: AccountSection[] = [
   { label: "Automatic messages", path: "/platform/automatic-messages", key: "agent/template:configure" },   // PF-20s (R1.36): Owner and Admin (AG-16-50); after Import so PF-10s keeps Import right after Templates
   { label: "Custom fields", path: "/platform/custom-fields", key: "agent/custom-field:manage" },   // PF-22s part 4 (R1.95): Owner and Admin (P-570)
   { label: "Plan and billing", path: "/settings/billing", key: "agent/subscription-invoice:view" },   // PF-5s part 2: Owner, Admin, Billing / Finance
-  { label: "Activity log", path: "/platform/activity-log", key: "agent/audit:read" },   // AUD-4s (concept C5): Owner and Admin; PF-11s moves it under Security & your data
+  { label: "Security & your data", path: "/platform/your-data", key: ["agent/firm-data-export:list", "agent/firm-data-export:request", "agent/audit:read"] },   // PF-11s: Export and AUD-4s's Activity log (moved here, AUD-4s C5); Owner and Admin
   { label: "Help & support", path: "/platform/support", key: "agent/support-ticket:list" },   // PF-18s part 2: everyone's own tickets (AG-16-63)
 ];
 
-/** The entries this person sees: those with no key, or whose key they hold. */
-export const visibleSections = (sections: readonly AccountSection[], keys: readonly string[]) => sections.filter((s) => s.key === null || keys.includes(s.key));
+/** The entries this person sees: those with no key, or whose key (any one of a list) they hold. */
+export const visibleSections = (sections: readonly AccountSection[], keys: readonly string[]) => sections.filter((s) => s.key === null || (typeof s.key === "string" ? keys.includes(s.key) : s.key.some((k) => keys.includes(k))));

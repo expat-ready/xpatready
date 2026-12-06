@@ -1,0 +1,65 @@
+NOTICE:  database "xr_studio_pf5x_8407" does not exist, skipping
+PASS  setup: firm A has an Owner, an Admin and a staff member who is neither; firm B has staff
+PASS  P-799 pass: EXIT_NOTICE_DAYS is day 0 then days 16, 46 and 83 of the hold, inside the 90 days
+{"time":"2026-12-05T23:23:27.656Z","level":"info","event":"platform_bypass","use":"job:platform.billing.exit_notices","method":"none"}
+PASS  job pass: the sweep is on PF-14's runner, hourly 06:45-22:45 Toronto (outside 01:00-03:00 in every Canadian zone)
+PASS  job fail: its bypass use is on the named list, outside a request only, audited per firm
+PASS  feature pass: platform-billing-exit.ts registers ExitNotices (with the billing ports, the messages mail and PF-14's runner) and no route
+{"time":"2026-12-05T23:23:27.661Z","level":"info","event":"platform_bypass","use":"job:platform.billing.exit_notices","method":"none"}
+PASS  PF-5 DW24 pass: an ACTIVE firm has no clock (exitClock null) and gets no notice
+{"time":"2026-12-05T23:23:27.705Z","level":"info","event":"platform_bypass","use":"job:platform.billing.exit_notices","method":"none"}
+PASS  PF-5 DW24 fail: a SECURITY_LOCK firm with a hold event has no clock and gets no notice (run directly and by the sweep)
+{"time":"2026-12-05T23:23:27.765Z","level":"info","event":"platform_bypass","use":"job:platform.billing.exit_notices","method":"none"}
+PASS  PF-5 DW24 fail: a DELETED firm with a hold event has no clock and gets no notice (run directly and by the sweep)
+{"time":"2026-12-05T23:23:27.811Z","level":"info","event":"platform_bypass","use":"job:platform.billing.exit_notices","method":"none"}
+PASS  PF-5 DW20 pass: a hold starts → the day-0 notice goes once to the Owner, the Admin and the billing email
+PASS  PF-5 DW20 fail: never to a staff member who is neither Owner nor Admin, nor to firm B's staff
+PASS  PF-5 DW20 pass (SA-2-38): its text has the deletion date and the billing page
+PASS  PF-5 DW20 fail (SA2-D13): no "legal obligation", regulator name, number of years or section in any notice's subject or text
+PASS  PF-5 DW20 pass: a staff email is SERVICE and names its person; the billing email (no staff member) names none
+PASS  PF-5 DW20 pass: the audit line names the day, the deletion date and the job (system actor)
+{"time":"2026-12-05T23:23:27.868Z","level":"info","event":"platform_bypass","use":"job:platform.billing.exit_notices","method":"none"}
+PASS  PF-5 DW21 fail: the job run again on day 0 sends nothing new
+{"time":"2026-12-05T23:23:27.887Z","level":"info","event":"platform_bypass","use":"job:platform.billing.exit_notices","method":"none"}
+PASS  PF-5 DW21 fail: day 15 (late in the day) sends nothing
+{"time":"2026-12-05T23:23:27.906Z","level":"info","event":"platform_bypass","use":"job:platform.billing.exit_notices","method":"none"}
+{"time":"2026-12-05T23:23:27.920Z","level":"info","event":"platform_bypass","use":"job:platform.billing.exit_notices","method":"none"}
+PASS  PF-5 DW21 pass: day 16 sends the warning once, to the same people; a second run that day sends nothing
+{"time":"2026-12-05T23:23:27.951Z","level":"info","event":"platform_bypass","use":"job:platform.billing.exit_notices","method":"none"}
+{"time":"2026-12-05T23:23:27.952Z","level":"info","event":"platform_bypass","use":"job:platform.billing.exit_notices","method":"none"}
+{"time":"2026-12-05T23:23:27.952Z","level":"info","event":"platform_bypass","use":"job:platform.billing.exit_notices","method":"none"}
+PASS  PF-5 DW23 pass: paid on day 20 → no more notices (days 46 and 83 send nothing) and no clock
+{"time":"2026-12-05T23:23:27.990Z","level":"info","event":"platform_bypass","use":"job:platform.billing.exit_notices","method":"none"}
+PASS  PF-5 DW23 fail: a later hold starts a new clock: its own day 0 is sent, with its own deletion date
+{"time":"2026-12-05T23:23:28.063Z","level":"info","event":"platform_bypass","use":"job:platform.billing.exit_notices","method":"none"}
+{"time":"2026-12-05T23:23:28.087Z","level":"error","event":"exit_notice_send_failed","firmId":"b6661ae9-a426-4bd1-8230-3c8f856aaddf","error":{"errorName":"Error","frames":["at Object.send (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/ports/mail.ts:81:35)","at ExitNotices.runFirm (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/billing/exit-notices.ts:74:20)","at process.processTicksAndRejections (node:internal/process/task_queues:103:5)","at async <anonymous> (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/firm-scope.ts:84:82)","at async ExitNotices.sweep (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/billing/exit-notices.ts:119:18)","at async <anonymous> (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_pf5_exit_clock.ts:128:16)"]}}
+{"time":"2026-12-05T23:23:28.087Z","level":"error","event":"exit_notice_failed","firmId":"b6661ae9-a426-4bd1-8230-3c8f856aaddf","error":{"errorName":"Error","frames":["at ExitNotices.runFirm (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/billing/exit-notices.ts:83:22)","at process.processTicksAndRejections (node:internal/process/task_queues:103:5)","at async <anonymous> (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/firm-scope.ts:84:82)","at async ExitNotices.sweep (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/billing/exit-notices.ts:119:18)","at async <anonymous> (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_pf5_exit_clock.ts:128:16)"]}}
+PASS  PF-5 DW22 fail: a send that fails leaves no audit line (the notice counts as not sent)
+{"time":"2026-12-05T23:23:28.099Z","level":"info","event":"platform_bypass","use":"job:platform.billing.exit_notices","method":"none"}
+PASS  PF-5 DW22 pass: the next run sends the rest once (the one already sent is not sent again) and records day 0
+{"time":"2026-12-05T23:23:28.129Z","level":"info","event":"platform_bypass","use":"job:platform.billing.exit_notices","method":"none"}
+PASS  PF-5 DW22 pass: the job down on days 16-20 → day 21 sends the day-16 warning once
+{"time":"2026-12-05T23:23:28.175Z","level":"info","event":"platform_bypass","use":"job:platform.billing.exit_notices","method":"none"}
+{"time":"2026-12-05T23:23:28.193Z","level":"info","event":"platform_bypass","use":"job:platform.billing.exit_notices","method":"none"}
+PASS  PF-5 DW21 pass: day 46 sends once (twice in a day: once)
+{"time":"2026-12-05T23:23:28.216Z","level":"info","event":"platform_bypass","use":"job:platform.billing.exit_notices","method":"none"}
+{"time":"2026-12-05T23:23:28.227Z","level":"info","event":"platform_bypass","use":"job:platform.billing.exit_notices","method":"none"}
+PASS  PF-5 DW22 fail: the job down from day 47 to the deletion date → nothing is sent on or after it (day 83 is never sent late)
+PASS  PF-5 DW22 pass: down for the whole hold → only the newest due notice is sent (day 84 → day 83, never 0, 16 or 46 late)
+{"time":"2026-12-05T23:23:28.281Z","level":"info","event":"platform_bypass","use":"job:platform.billing.exit_notices","method":"none"}
+{"time":"2026-12-05T23:23:28.299Z","level":"info","event":"platform_bypass","use":"job:platform.billing.exit_notices","method":"none"}
+PASS  PF-5 DW21 pass: day 83 sends once (here the newest due after a run on day 283 of a new hold, and once only)
+PASS  PF-5 DW25 pass: exitClock's deletion date equals the billing page's hold deletion date for the same firm
+PASS  PF-5 DW25 fail: noticesSent lists exactly the notices sent for the current hold (not an earlier hold's), each with the clock's time
+{"time":"2026-12-05T23:23:28.369Z","level":"error","event":"exit_notice_refused","firmId":"6da6f370-087d-422a-aff6-a888e25efbbc","error":{"errorName":"MessageRefused","frames":["at Object.send (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_pf5_exit_clock.ts:160:77)","at ExitNotices.runFirm (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/billing/exit-notices.ts:74:20)","at process.processTicksAndRejections (node:internal/process/task_queues:103:5)","at async <anonymous> (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/firm-scope.ts:84:82)","at async <anonymous> (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_pf5_exit_clock.ts:163:15)"]}}
+PASS  review M1 pass: an address that is always refused never holds back the others: they get the warning and the notice is recorded with 1 refused
+PASS  review M1 fail: the next run sends nothing more for that notice (the refusal is final)
+PASS  review M2 pass/fail: a hold that starts on 30 Nov at 21:00 Toronto names 28 Feb 2027 on the firm's calendar (UTC would say 1 Mar)
+PASS  review m2 pass/fail: a hold for the business address says to add the address; a payment hold says to add a card or pay
+{"time":"2026-12-05T23:23:28.393Z","level":"info","event":"platform_bypass","use":"job:platform.billing.exit_notices","method":"none"}
+{"time":"2026-12-05T23:23:28.393Z","level":"info","event":"platform_bypass","use":"job:platform.billing.exit_notices","method":"none"}
+{"time":"2026-12-05T23:23:28.393Z","level":"info","event":"platform_bypass","use":"job:platform.billing.exit_notices","method":"none"}
+PASS  review m3 pass: concurrent runs write one audit line for the notice and send each recipient once
+PASS  review m4 fail (SA2-D13): no notice of the whole run, any day or firm, says "legal obligation", a regulator, a number of years or a section
+
+34 passed, 0 failed
