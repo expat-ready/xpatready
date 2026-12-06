@@ -8,7 +8,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { FoPipeline, FoStageKind, Prisma, PrismaClient } from "@prisma/client";
 import type { AuditValues } from "../../../../ports/audit.ts";
-import { wonAssessmentOf } from "../assessment/service.ts";
+import { badgesOf, wonAssessmentOf } from "../assessment/service.ts";
 import { EVENT, LeadEventPayload, ProspectEventPayload, ProspectMovePayload, ProspectWonPayload, type EventName } from "../../../../ports/events.ts";
 import { wonDuplicates } from "../duplicates/service.ts";
 import { logPort } from "../../platform/observability/log.ts";
@@ -225,8 +225,12 @@ export class Prospects {
       }),
       include: { stage: true, subjectPerson: true, subjectCompany: true, lostReason: { select: { key: true, label: true } } }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], take: 500,
     });
+    // FO-15s (BR-9, AG-3-36): the subject person's assessment badge word, for a reader with the assessment view key only
+    // (null otherwise, or for a company); worked out for every row at once, never a request per card.
+    const badges = ctx.keys.includes("agent/assessment:view") ? await badgesOf(this.db, ctx.firmId, [...new Set(rows.map((p) => p.subjectPersonId).filter((x): x is string => !!x))]) : null;
     return rows.map((p) => ({
       id: p.id, number: p.number, type: p.type, name: p.subjectCompany?.operatingName ?? (p.subjectPerson ? nameOf(p.subjectPerson) : "(no name)"), ownerStaffId: p.ownerStaffId,
+      assessmentBadge: badges && p.subjectPersonId ? badges.get(p.subjectPersonId) ?? null : null,
       stage: { key: p.stage.key, label: p.stage.label, kind: p.stage.kind }, valueCents: p.valueCents, currency: p.currency, engagedAt: p.createdAt,
       lostReason: p.lostReason ? { key: p.lostReason.key, label: p.lostReason.label } : null, wonVia: p.wonVia,
     }));
