@@ -144,11 +144,11 @@ try {
   const moved = [
     A.err(`update party set firm_id = '${F2}' where id = '${P1}'`, "xr_app"),
     A.err(`update party set firm_id = '${F1}' where id = '${PO}'`, "xr_app"),
-    A.err(`update party_profile set firm_id = '${F2}' where party_id = '${P1}'`, "xr_app"),
+    A.err(`begin; select set_config('app.firm_id', '${F1}', true); update party_profile set firm_id = '${F2}' where party_id = '${P1}'; commit;`, "xr_app"),   // CS-W4: walled, so in its firm, as the API writes; the first gate refuses (42501)
     A.err(`update party_relationship set firm_id = null where from_party_id = '${P1}'`),
   ];
   ok("CS-W2 DW3.3 fail: a party's, profile's or relationship's firm never changes once written, not even from empty, as xr_app and as owner",
-    moved.every((e) => /case_cases_firm_fixed: a \w+ row keeps its firm/.test(e)), moved.map((e) => e.slice(0, 100)));
+    moved.every((e) => /case_cases_firm_fixed: a \w+ row keeps its firm|new row violates row-level security policy for table "party_profile"/.test(e)), moved.map((e) => e.slice(0, 100)));
   A.sql(`set session_replication_role = origin; ${rel(PS, PO, "", u(850))}`);
   const repoint = [
     A.err(`update party_relationship set from_party_id = '${P1}', to_party_id = '${P2}' where id = '${u(850)}'`, "xr_app"),

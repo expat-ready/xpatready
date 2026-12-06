@@ -54,9 +54,12 @@ const newCase = (db: string, w: World, firmKey: string) => {
   return id;
 };
 /** A person (party, profile, subject) on a case in a role; role null: a relative's subject of `ofParty` (no participant). */
+const partyFirm: Record<string, boolean> = {};
 function person(db: string, w: World, caseId: string | null, role: string | null, profileName: string, ofParty?: string) {
   const party = ofParty ?? randomUUID(), subject = randomUUID();
-  sql(db, `${ofParty ? "" : `insert into party (id, workspace_id) values ('${party}', '${w.W}');
+  // CS-W4 part 1: answer_subject is walled and takes its party's firm, so the party carries its case's firm (as the app writes it).
+  const firmCol = (partyFirm[db] ??= sql(db, "select count(*) from information_schema.columns where table_name = 'party' and column_name = 'firm_id'") === "1");   // the bare copy predates CS-W2
+  sql(db, `${ofParty ? "" : `insert into party (id, workspace_id${firmCol ? ", firm_id" : ""}) values ('${party}', '${w.W}'${firmCol ? `, ${caseId ? `(select firm_id from runtime_case where id = '${caseId}')` : "null"}` : ""});
     insert into party_profile (id, workspace_id, party_id, display_name) values ('${randomUUID()}', '${w.W}', '${party}', ${q(profileName)});`}
     insert into answer_subject (id, workspace_id, party_id, subject_kind, label) values ('${subject}', '${w.W}', '${party}', '${role ?? "parent_1"}', ${q(`${profileName} (${role ?? "parent_1"})`)});
     ${caseId && role ? `insert into case_participant (id, workspace_id, case_id, subject_id, role, "order") values ('${randomUUID()}', '${w.W}', '${caseId}', '${subject}', '${role}', (select coalesce(max("order"), 0) + 1 from case_participant where case_id = '${caseId}'));` : ""}`);
@@ -225,6 +228,8 @@ try {
   {
     const c1 = new pg.Client({ connectionString: urlOf(FULL, "xr_app") }), c2 = new pg.Client({ connectionString: urlOf(FULL, "xr_app") });
     await c1.connect(); await c2.connect();
+    // CS-W4 part 1: the subjects are walled, so both writers run in case A's firm, as the API's connections do (firm-scope.ts).
+    for (const c of [c1, c2]) await c.query("select set_config('app.firm_id', $1, false)", [w.firm["sample-firm"]]);
     const nap = (ms: number) => new Promise((r) => setTimeout(r, ms));
     /** c1 opens a transaction, writes, and makes its refresh run now (holding the subject's lock); c2 writes and commits
      *  meanwhile. Returns whether c2 was still waiting while c1 was open. */

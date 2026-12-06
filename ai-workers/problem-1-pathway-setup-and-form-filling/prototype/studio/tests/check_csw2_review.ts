@@ -126,12 +126,14 @@ try {
   ok("CS-W2 DW5.3 fail: through each of the fifteen composite keys, a firm A row cannot name a firm B parent (fill and guards set aside)", keys.length === 15 && keys.every(([, r]) => r === "refused"), keys.filter(([, r]) => r !== "refused"));
   ok("CS-W2 DW5.3 pass: the same row with all its parents of its own firm goes in", A.err(`begin; alter table review_round_filing disable trigger user; ${rrf({})}; rollback;`) === "");
   const match = [A.err(`update review_finding set filing_id = '${b.FL}' where id = '${a.FD}'`), A.err(`begin; insert into review_finding (id, workspace_id, case_id, subject_id, severity, source, quote, created_by, stage_id, filing_id) values ('${u(438)}', '${W}', '${a.K}', '${a.PRI}', 'INFO', 'manual', 'S', 'x', '${a.ST}', '${ids(3).FL}'); rollback;`)];
+  // CS-W4 part 1 (Lead 34): these tables are walled, so xr_app writes in its case's firm (firm A), as the API does (firm-scope.ts).
+  const asF1 = (q: string) => A.err(`begin; select set_config('app.firm_id', '${F1}', true); ${q}; commit;`, "xr_app");
   ok("CS-W2 DW5.3 fail (the finding's filing, held by a trigger, not a key): a finding cannot name another case's filing (another firm's, or another case of its own firm), on update or insert",
     match.every((e) => /case_review_firm_match: a finding can only name a filing of its own case/.test(e)), match.map((e) => e.slice(0, 100)));
   ok("CS-W2 DW5.3 pass: a finding naming its own case's filing, or none, is allowed", A.err(`begin; update review_finding set filing_id = null where id = '${a.FD}'; update review_finding set filing_id = '${a.FL}' where id = '${a.FD}'; rollback;`) === "");
   const kept = TABLES.map((t) => A.err(`update ${t} set firm_id = null where firm_id = '${F1}'`));
   ok("CS-W2 DW5.3 fail: a firm once set cannot be emptied (which would skip the keys) in any of the seven tables, nor changed, as owner and as xr_app",
-    kept.every((e) => /case_review_firm_keep: a \w+ row keeps its firm/.test(e)) && /case_review_firm_keep/.test(A.err(`update review_check set firm_id = '${F2}', round_filing_id = '${b.RRF}' where id = '${a.RC}'`, "xr_app")), kept.map((e) => e.slice(0, 90)));
+    kept.every((e) => /case_review_firm_keep: a \w+ row keeps its firm/.test(e)) && /case_review_firm_keep|new row violates row-level security policy for table "review_check"/.test(asF1(`update review_check set firm_id = '${F2}', round_filing_id = '${b.RRF}' where id = '${a.RC}'`)), kept.map((e) => e.slice(0, 90)));
   // A case holding only a review round (no filings rows), so the RESTRICT that answers is a review key (review m1).
   A.sql(`set session_replication_role = replica; insert into runtime_case (id, workspace_id, combination_id, reference, client_actor_id, created_by, firm_key, case_number, firm_id) values ('${u(14)}', '${W}', '${CMB}', 'W2R-4', 'user-P', 'user-O', 'sample-firm', 'C-2026-00004', '${F1}');
     insert into review_round (id, workspace_id, case_id, number, kind, sent_by, firm_id) values ('${u(84)}', '${W}', '${u(14)}', 1, 'send', 'x', '${F1}')`);
@@ -140,15 +142,15 @@ try {
   // Breaker M1: a case's rows cannot name another case's rows; case 3 is of case 1's firm, so the keys pass and the trigger answers.
   const g = ids(3);
   const cross = [
-    A.err(`update review_round_filing set filing_id = '${a.FL}' where id = '${g.RRF}'`, "xr_app"),
-    A.err(`update review_round_filing set filing_review_id = '${a.RF}' where id = '${g.RRF}'`, "xr_app"),
-    A.err(`update review_round_form set item_id = '${a.IT}' where id = '${g.RRM}'`, "xr_app"),
-    A.err(`insert into review_check (id, workspace_id, case_id, round_filing_id, item_key, source, wording) values ('${u(442)}', '${W}', '${g.K}', '${a.RRF}', 'x', 'default', 'W')`, "xr_app"),
+    asF1(`update review_round_filing set filing_id = '${a.FL}' where id = '${g.RRF}'`),
+    asF1(`update review_round_filing set filing_review_id = '${a.RF}' where id = '${g.RRF}'`),
+    asF1(`update review_round_form set item_id = '${a.IT}' where id = '${g.RRM}'`),
+    asF1(`insert into review_check (id, workspace_id, case_id, round_filing_id, item_key, source, wording) values ('${u(442)}', '${W}', '${g.K}', '${a.RRF}', 'x', 'default', 'W')`),
   ];
   ok("CS-W2 DW5.3 fail (breaker M1): a round row, form or check cannot name another case's filing (of the same firm), filing review, item or round row, as xr_app",
     cross.every((e) => /case_review_same_case: a \w+ row can only name rows of its own case|case_stage_ended|c83/.test(e)) && cross.filter((e) => /case_review_same_case/.test(e)).length >= 3, cross.map((e) => e.slice(0, 110)));
   // Round 2 breaker M2: a filing item cannot move to another case or filing (its review forms were checked against it).
-  const mv = [A.err(`update filing_item set case_id = '${a.K}', filing_id = '${a.FL}' where id = '${ids(3).IT}'`, "xr_app"), A.err(`update filing_item set filing_id = '${b.FL}' where id = '${a.IT}'`, "xr_app")];
+  const mv = [asF1(`update filing_item set case_id = '${a.K}', filing_id = '${a.FL}' where id = '${ids(3).IT}'`), asF1(`update filing_item set filing_id = '${b.FL}' where id = '${a.IT}'`)];
   ok("CS-W2 DW5.3 fail (round 2 M2): a filing item keeps its case and filing, as xr_app (case 3's item cannot move to case 1 of the same firm)", mv.every((e) => /case_review_case_fixed: a filing item keeps its case and filing|case_stage_ended/.test(e)) && /case_review_case_fixed/.test(mv[0]), mv.map((e) => e.slice(0, 100)));
   // Review m2: a filing review inserted with no firm takes its filing's.
   ok("CS-W2 DW5.2 pass (review m2): a filing review inserted with no firm takes its filing's firm",
