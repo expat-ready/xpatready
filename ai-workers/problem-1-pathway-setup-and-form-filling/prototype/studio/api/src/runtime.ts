@@ -176,14 +176,25 @@ export class Runtime {
   /** The case, if this person may reach it: the officer any case of the workspace, a client only their own (others are
    *  "not found", as the team's cross-tenant rule). Configuration people hold neither duty. The pin must still match
    *  its release's hash: a changed pin or release is refused, never read. */
-  async reach(actor: Actor, caseId: string, want: "read" | "answer" | "officer") {
+  async reach(actor: Actor, caseId: string, want: "read" | "answer" | "officer", whole = true) {
     const workspaceId = await this.ws.id();
     const { officer } = mayReach(actor, want);
     const c = await this.db.case.findFirst({ where: { id: caseId, workspaceId }, include: REACHED });
     // C6.11 (BR-20): staff reach only their own firm's cases; another firm's case is "not found", as for a client.
     // CS-W1 part 2b: the firm is compared by its platform id (the case's firm_id, NOT NULL since part 2a), not by key.
     if (!c || (!officer && c.clientActorId !== actor.id) || (officer && c.firmId !== await firmIdOfActor(this.db, actor))) fail("No such case.", HttpStatus.NOT_FOUND);
+    if (whole) this.whole(c!);
     return pinned(c!);
+  }
+
+  /** CS-W4: a case whose people are not all readable in this firm (a person's records of another firm, or of none, behind
+   *  the walls) is refused in words, never a bare 500 on a missing person. A case of another firm than the one the request
+   *  runs as is not found (404), as the door's own firm check answers (CS-D1 SL3). */
+  whole<T extends { firmId: string | null; participants: { subject: unknown }[] }>(c: T): T {
+    const asFirm = currentFirm();
+    if (asFirm && c.firmId !== asFirm) fail("No such case.", HttpStatus.NOT_FOUND);
+    if (c.participants.some((p) => !p.subject)) fail("This case's people are not all recorded under the case's firm, so it cannot be used here. Nothing was changed: ask the Lead.", HttpStatus.CONFLICT);
+    return c;
   }
 
   /** C6.16 (BR-5): the case of a link session, which /api/link/*'s guard already checked (live session, live link, the
@@ -191,7 +202,7 @@ export class Runtime {
   async reachByLink(caseId: string) {
     const c = await this.db.case.findFirst({ where: { id: caseId, workspaceId: await this.ws.id() }, include: REACHED });
     if (!c) fail("No such case.", HttpStatus.NOT_FOUND);
-    return pinned(c!);
+    return pinned(this.whole(c!));
   }
 
   /** The case's snapshot: its pinned release with the forms the case officer added to one filing joined in (C7.8 M1,
@@ -305,11 +316,17 @@ export class Runtime {
     if (!firmId) fail(`${firm!.name} has no account on the platform yet, so it cannot open a case. Nothing was created.`, HttpStatus.CONFLICT);
     const { idempotencyKey: _k, ...request } = b;
     const fingerprint = createHash("sha256").update(JSON.stringify(request)).digest("hex");
+    // CS-K1 part 2 (moved before the replay, CS-W4: a replay reads the case back in the same firm): the opening runs as the opener's own platform firm (CS-W1's lookup of its key), so the front office's
+    // party is written under PF-12's walls; never a firm from the request (a staff session of another firm is refused).
+    const [{ f: platformFirm }] = await this.db.$queryRaw<{ f: string | null }[]>`SELECT case_lookup.case_firm_id_of_key(${firm!.key})::text AS f`;
+    const asFirm = currentFirm();
+    if (platformFirm && asFirm && asFirm !== platformFirm) fail(`${actor.name} (simulated) is not staff of your firm, so cannot open its case.`, HttpStatus.FORBIDDEN);
+    const inFirm = <T,>(fn: () => Promise<T>) => (platformFirm && !asFirm ? withFirm(platformFirm, fn) : fn());
     const replay = async () => {
       const again = b.idempotencyKey ? await this.db.case.findFirst({ where: { workspaceId, firmId: firmId!, idempotencyKey: b.idempotencyKey } }) : null;
       if (!again) return null;
       if (again.idempotencyFingerprint !== fingerprint) fail("This idempotency key was already used for a different case request; nothing was created. Use a new key.", HttpStatus.CONFLICT);
-      return { ...(await this.get(actor, again.id)), created: false };
+      return { ...(await inFirm(() => this.get(actor, again.id))), created: false };
     };
     const earlier = await replay();
     if (earlier) return earlier;
@@ -347,12 +364,6 @@ export class Runtime {
     const REPLAYED = "replayed";   // CS-C1b review M1: the transaction found the key's case and wrote nothing
     let stagesWritten: { stages: number; doneBefore: number } = { stages: 1, doneBefore: 0 };
     let madeClient: { id: string; code: string } | null = null;   // CS-K1: a client made by this opening (none when one was given)
-    // CS-K1 part 2: the opening runs as the opener's own platform firm (CS-W1's lookup of its key), so the front office's
-    // party is written under PF-12's walls; never a firm from the request (a staff session of another firm is refused).
-    const [{ f: platformFirm }] = await this.db.$queryRaw<{ f: string | null }[]>`SELECT case_lookup.case_firm_id_of_key(${firm!.key})::text AS f`;
-    const asFirm = currentFirm();
-    if (platformFirm && asFirm && asFirm !== platformFirm) fail(`${actor.name} (simulated) is not staff of your firm, so cannot open its case.`, HttpStatus.FORBIDDEN);
-    const inFirm = <T,>(fn: () => Promise<T>) => (platformFirm && !asFirm ? withFirm(platformFirm, fn) : fn());
     try {
       id = await inFirm(() => this.db.$transaction(async (tx) => {
         // CS-C1b (SA-3-4, SA-3-39, SA-3-47; P-588 (3); contract §7): the plan limit, checked in this transaction before
@@ -419,7 +430,8 @@ export class Runtime {
     const mc = madeClient as { id: string; code: string } | null;   // set inside the transaction (TS cannot see it)
     if (mc) await this.audit.log(workspaceId, by, "added", "case client", mc.id, `${actor.name} opened case ${short(id!)} for a new client, ${mc.code}`);
     await featureUsed(platformFirm, PLAN_GATED.caseOpen);   // QA-877 (SA-9-9a): one usage line, a new case only
-    return { ...(await this.get(actor, id!)), created: true };
+    // CS-W4: read back in the firm it was written in (the people's records are behind the walls).
+    return { ...(await inFirm(() => this.get(actor, id!))), created: true };
   }
 
   async get(actor: Actor, caseId: string) {

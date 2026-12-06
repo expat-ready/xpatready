@@ -149,8 +149,8 @@ R1.52	3	no SMS anywhere	not
 R1.53	1	A draft shows the Code's items, each present or missing (non-blocking, P-566)	confirmed	qa/reports/2026-11-25-qa11-r153/reader-verdict.md	e397c7dc	2026-11-25
 R1.53	2	edits make versions until sent	confirmed	qa/reports/2026-11-25-qa11-r153/reader-verdict.md	e397c7dc	2026-11-25
 R1.53	3	a sent retainer cannot change. Unconfirmed: no counsel	confirmed	qa/reports/2026-11-25-qa11-r153/reader-verdict.md	e397c7dc	2026-11-25
-R1.54	1	Signing in the vendor's sandbox (no priced call) returns the signed file and its evidence, stored on the person	not			
-R1.54	2	any uploaded PDF can be sent for signature	not			
+R1.54	1	Signing in the vendor's sandbox (no priced call) returns the signed file and its evidence, stored on the person	confirmed	qa/reports/2026-12-06-capability-r154-boldsign.md	7312709e	2026-12-06
+R1.54	2	any uploaded PDF can be sent for signature	confirmed	qa/reports/2026-12-06-capability-r154-boldsign.md	7312709e	2026-12-06
 R1.55	1	Withdraw stops the link	confirmed	qa/reports/2026-12-01-capability-R1.55.md	cf59783a	2026-12-01
 R1.55	2	re-issue makes a new version	confirmed	qa/reports/2026-11-30-capability-R1.55-R1.58.md	7d129dff	2026-11-30
 R1.55	3	a decline kept with its reason	confirmed	qa/reports/2026-11-30-capability-R1.55-R1.58.md	7d129dff	2026-11-30
@@ -290,12 +290,12 @@ R1.115	3	a firm cannot change it	confirmed	qa/reports/2026-12-05-capability-R1.1
 R1.116	1	Our staff are signed out after 60 minutes idle and after 12 hours	confirmed	qa/reports/2026-12-06-capability-R1.116.md	4021e1d77	2026-12-06
 R1.116	2	always on	confirmed	qa/reports/2026-12-06-capability-R1.116.md	4021e1d77	2026-12-06
 R1.116	3	the policy is versioned with its revisions	confirmed	qa/reports/2026-12-06-capability-R1.116.md	4021e1d77	2026-12-06
-R1.117	1	An invite outside the company domains is refused	confirmed	qa/reports/2026-12-05-capability-R1.117.md	2bde24aac	2026-12-05
-R1.117	2	deactivation destroys sign-in factors and hands the firms to another account manager	not	qa/reports/2026-12-05-capability-R1.117.md	2bde24aac	2026-12-05
-R1.117	3	reset two-step forces a new set-up	not	qa/reports/2026-12-05-capability-R1.117.md	2bde24aac	2026-12-05
-R1.117	4	all audited	not	qa/reports/2026-12-05-capability-R1.117.md	2bde24aac	2026-12-05
-R1.118	1	About eight numbers counted nightly against last month (firms by status, trial conversion, monthly active users) and a feature-usage table	not	qa/reports/2026-12-06-capability-R1.118.md	25c548b456	2026-12-06
-R1.118	2	the CSV export is audited	not	qa/reports/2026-12-06-capability-R1.118.md	25c548b456	2026-12-06
+R1.117	1	An invite outside the company domains is refused	confirmed	qa/reports/2026-12-06-capability-R1.117-works.md	2d653ea7e	2026-12-06
+R1.117	2	deactivation destroys sign-in factors and hands the firms to another account manager	confirmed	qa/reports/2026-12-06-capability-R1.117-works.md	2d653ea7e	2026-12-06
+R1.117	3	reset two-step forces a new set-up	confirmed	qa/reports/2026-12-06-capability-R1.117-works.md	2d653ea7e	2026-12-06
+R1.117	4	all audited	confirmed	qa/reports/2026-12-06-capability-R1.117-works.md	2d653ea7e	2026-12-06
+R1.118	1	About eight numbers counted nightly against last month (firms by status, trial conversion, monthly active users) and a feature-usage table	confirmed	qa/reports/2026-12-06-capability-R1.118-part3.md	ba0cc0e36	2026-12-06
+R1.118	2	the CSV export is audited	confirmed	qa/reports/2026-12-06-capability-R1.118-part3.md	ba0cc0e36	2026-12-06
 R1.119	1	Each outside service shows its state and last error, and each red item has a what-to-do line	confirmed	qa/reports/2026-12-05-capability-R1.119.md	9d202b4d4	2026-12-05
 R1.119	2	nothing on the page changes a setting	confirmed	qa/reports/2026-12-05-capability-R1.119.md	9d202b4d4	2026-12-05
 R1.120	1	Our staff draft and publish a template	not			

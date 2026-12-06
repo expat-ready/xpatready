@@ -40,7 +40,7 @@ import { feesOnTheirFilings, heldBy, keepRecorded, keptRowsOf, recordedOverlay, 
 import { currentValues, factWords } from "../../engine/runtime/submission-record.ts";
 import { formValues, recordedYesNo } from "../../engine/form-values.ts";
 import { CaseForms, copyNotForFiling, formPassed, formReadinessOf, inventoryOf, plainWhy } from "./fill-case.ts";
-import { Runtime, type Reached } from "./runtime.ts";
+import { mayReach, Runtime, type Reached } from "./runtime.ts";
 import { minorFromAnswers, signedState, signersOf } from "../../engine/runtime/signing.ts";
 import { signStepsOf } from "./sign-steps.ts";
 import { copyStateOf, readinessOfCase, waitingFactsKey, type PreparedForm, type ReadinessInputs } from "./readiness-inputs.ts";
@@ -873,6 +873,7 @@ export class CasePrepare {
 
   /** An item of this case that is a form filed Online now (its own channel, else its line's), reached by the officer. */
   private async onlineItem(actor: Actor, itemId: string) {
+    mayReach(actor, "officer");   // CS-W4: who may act first (403), before the walls hide the item from a person of no firm (404)
     const item = await this.db.filingItem.findUnique({ where: { id: idOf(itemId, "item") } });
     if (!item) fail("No such item.", HttpStatus.NOT_FOUND);
     const c = await this.r.reach(actor, item!.caseId, "officer");

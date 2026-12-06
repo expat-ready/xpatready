@@ -9,10 +9,13 @@
 //     after. cancelAtPeriodEnd (a trial set to cancel in the Customer Portal) is passed on so the banner never asks for a
 //     payment that will not be taken (review M2). Not in a trial (or no trial end) → { show: false }: no banner.
 //   * @HoldOpen: a held firm's frame still asks; it answers show: false (the firm's status read, break m3).
+// PF-5s-p3 (qa's R1.22 note on #5275): GET /api/platform/billing/hold, { held }, for every signed-in staff member
+// (@AnyStaff, @HoldOpen): whether their own firm is on PAYMENT_HOLD, so the frame shows the hold banner to everyone, not
+// only to Owner and Admin. The firm's status only: no plan, no amount, no date, nothing written.
 import { Controller, Get, Inject, Injectable, Req } from "@nestjs/common";
 import { Db } from "../../core.ts";
 import { firmScope } from "../firm-scope.ts";
-import { PermissionKeys, staffOf, type StaffContext } from "../identity/keys.ts";
+import { AnyStaff, PermissionKeys, staffOf, type StaffContext } from "../identity/keys.ts";
 import { BILLING_PORTS, HoldOpen } from "./routes.ts";
 import type { BillingPorts } from "./webhook.ts";
 
@@ -36,6 +39,11 @@ export class BillingBanner {
     const live = sub.stripeSubscriptionId ? await this.ports.billing.subscription(sub.stripeSubscriptionId).then((l) => ({ card: l.hasCard, cancel: l.cancelAtPeriodEnd }), () => ({ card: null, cancel: null })) : { card: false, cancel: false };
     return { show: true, daysLeft, trialEndsAt: sub.trialEndsAt.toISOString(), cardOnFile: live.card, cancelAtPeriodEnd: live.cancel, tone: daysLeft <= AMBER_DAYS ? "amber" : "neutral" };
   }
+
+  /** Whether the person's own firm is on payment hold (the firm's status, firm-scoped by the session). */
+  async held(s: StaffContext): Promise<{ held: boolean }> {
+    return { held: (await this.db.platformFirm.findUnique({ where: { id: s.firmId }, select: { status: true } }))?.status === "PAYMENT_HOLD" };
+  }
 }
 
 type R = { platform?: StaffContext };
@@ -46,4 +54,7 @@ export class BillingBannerController {
 
   @Get("banner") @HoldOpen() @PermissionKeys("agent/subscription:pay")
   banner(@Req() r: R) { return this.b.read(staffOf(r)); }
+
+  @Get("hold") @HoldOpen() @AnyStaff("every staff member of a held firm is told why most pages are paused (PF-5s-p3)")
+  hold(@Req() r: R) { return this.b.held(staffOf(r)); }
 }

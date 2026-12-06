@@ -17,6 +17,7 @@ import { IntegrationsPage } from "./integrations-page";
 import { MaintenancePage } from "./maintenance-page";
 import { SecurityPage } from "./security-page";
 import { StaffPage } from "./staff-page";
+import { AcceptInvitePage } from "./accept-invite-page";   // PF-117 part 3 (QA-875): the invite link's page
 import { TemplatesPage } from "./templates-page";
 
 export const routes: ModuleRoute[] = [
@@ -29,6 +30,7 @@ export const routes: ModuleRoute[] = [
   { path: "/system/firms", element: <FirmsPage /> },
   { path: "/system/support", element: <SupportPage /> },
   { path: "/system/staff", element: <StaffPage /> },
+  { path: "/system/accept-invite", element: <AcceptInvitePage /> },
   { path: "/system/analytics", element: <BusinessPage /> },
   { path: "/system/integrations", element: <IntegrationsPage /> },
   { path: "/system/templates", element: <TemplatesPage /> },

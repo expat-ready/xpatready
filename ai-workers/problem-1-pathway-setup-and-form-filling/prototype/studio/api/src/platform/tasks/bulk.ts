@@ -6,11 +6,12 @@
 import { HttpException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
+import { FIELD_ERROR_STATUS, fieldsOf } from "../http/input.ts";
 import { firmScope } from "../firm-scope.ts";
 import type { StaffContext } from "../identity/keys.ts";
 import type { HostView } from "./hosts.ts";
 import { FIRM_TX } from "../identity/session/firm-lock.ts";
-import { dueInstant, healed, zoneIn, type ZoneNames, KEY, OPEN_STATUSES, parse, PRIORITIES, type TaskDeps, type TaskRow, type Tasks, type TaskView } from "./service.ts";
+import { dueInstant, healed, zoneIn, type ZoneNames, KEY, OPEN_STATUSES, PRIORITIES, type TaskDeps, type TaskRow, type Tasks, type TaskView } from "./service.ts";
 
 export const BULK_MAX = 200;
 export const BULK_ACTIONS = ["reassign", "reprioritise", "reschedule", "complete", "archive"] as const;
@@ -18,20 +19,29 @@ type Action = (typeof BULK_ACTIONS)[number];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DueDate = z.strictObject({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "A date as 2026-11-25"), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "A time as 17:30").nullish() })
   .refine((d) => { const [y, m, day] = d.date.split("-").map(Number); const t = new Date(Date.UTC(y!, m! - 1, day!)); return t.getUTCFullYear() === y && t.getUTCMonth() === m! - 1 && t.getUTCDate() === day && y! >= 2000 && y! <= 2100; }, { message: "A real date between 2000 and 2100", path: ["date"] });
-/** PF-28: every field any action takes, so an unknown field is refused by name before the action is read (a body with
- *  only an unknown field would otherwise be answered "action" alone). */
-const BulkKeys = z.strictObject({ action: z.unknown(), ids: z.unknown(), assigneeStaffId: z.unknown(), priority: z.unknown(), due: z.unknown() }).partial();
+const ACTION_WORDS = "Choose what to do: reassign, reprioritise, reschedule, complete or archive.";
+const IDS = z.array(z.string().regex(UUID, "A task id")).min(1);
+/** PF-28: every field any action takes, each checked by its own type, so an unknown field, a wrong action and every other
+ *  field that needs a change are named; read together with the chosen action's own schema and refused once (QA-883 (b):
+ *  a wrong or missing action no longer hides the rest, and a field the action needs is named with them, review r1 I1). */
+const BulkKeys = z.strictObject({ action: z.custom<Action>((v) => (BULK_ACTIONS as readonly unknown[]).includes(v), ACTION_WORDS),   // custom: its words are kept (fieldsOf rewords an enum's)
+  ids: IDS, assigneeStaffId: z.string().regex(UUID, "A staff member of this firm").nullable().optional(),
+  priority: z.enum(PRIORITIES).optional(), due: DueDate.nullable().optional() });
 export const BulkBody = z.discriminatedUnion("action", [
-  z.strictObject({ action: z.literal("reassign"), ids: z.array(z.string().regex(UUID, "A task id")).min(1), assigneeStaffId: z.string().regex(UUID, "A staff member of this firm").transform((s) => s.toLowerCase()).nullable() }),
-  z.strictObject({ action: z.literal("reprioritise"), ids: z.array(z.string().regex(UUID, "A task id")).min(1), priority: z.enum(PRIORITIES) }),
+  z.strictObject({ action: z.literal("reassign"), ids: IDS, assigneeStaffId: z.string().regex(UUID, "A staff member of this firm").transform((s) => s.toLowerCase()).nullable() }),
+  z.strictObject({ action: z.literal("reprioritise"), ids: IDS, priority: z.enum(PRIORITIES) }),
   // Bulk "Due date…" keeps each task's own zone and sets the date in it (BR-2); null clears the due date.
-  z.strictObject({ action: z.literal("reschedule"), ids: z.array(z.string().regex(UUID, "A task id")).min(1), due: DueDate.nullable() }),
-  z.strictObject({ action: z.literal("complete"), ids: z.array(z.string().regex(UUID, "A task id")).min(1) }),
-  z.strictObject({ action: z.literal("archive"), ids: z.array(z.string().regex(UUID, "A task id")).min(1) }),
-]);
+  z.strictObject({ action: z.literal("reschedule"), ids: IDS, due: DueDate.nullable() }),
+  z.strictObject({ action: z.literal("complete"), ids: IDS }),
+  z.strictObject({ action: z.literal("archive"), ids: IDS }),
+], { error: ACTION_WORDS });
 
 const problem = (status: number, detail: string, ids: string[]): never => {
   throw new HttpException({ type: "https://expatready.local/problems/task-bulk-refused", title: "Nothing changed", status, detail, ids }, status);
+};
+/** The tasks' own 422 (as tasks/service.ts's parse answers), with every field named. */
+const refuse = (fields: Record<string, string>): never => {
+  throw new HttpException({ type: "https://expatready.local/problems/task-refused", title: "Task not saved", status: FIELD_ERROR_STATUS, detail: "Please check the highlighted details.", code: "INVALID", fields }, FIELD_ERROR_STATUS);
 };
 const tasksWord = (n: number) => (n === 1 ? "1 task" : `${n} tasks`);
 
@@ -44,8 +54,10 @@ export class TaskBulk {
   async run(s: StaffContext, body: unknown): Promise<{ changed: number; changedIds: string[]; items: TaskView[] }> {
     const raw = (body ?? {}) as { ids?: unknown };
     if (Array.isArray(raw.ids) && raw.ids.length > BULK_MAX) problem(400, `Choose up to ${BULK_MAX} tasks at a time.`, []);
-    parse(BulkKeys, body);
-    const b = parse(BulkBody, body);
+    // One 422 names every field: the fields' own types and the action's required fields together (review r1 I1).
+    const k = BulkKeys.safeParse(body ?? {}), u = BulkBody.safeParse(body ?? {});
+    if (!k.success || !u.success) refuse({ ...(u.success ? {} : fieldsOf(u.error)), ...(k.success ? {} : fieldsOf(k.error)) });
+    const b = u.data!;
     const ids = [...new Set(b.ids.map((i) => i.toLowerCase()))];
     // Zones are read before the transaction (#3635 round-3 N1: never a second connection inside it).
     const myZone = b.action === "reschedule" ? await this.tasks.readerZone(s) : "UTC";

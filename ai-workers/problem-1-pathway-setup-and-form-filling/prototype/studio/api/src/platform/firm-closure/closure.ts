@@ -47,6 +47,10 @@ export const ARCHIVE_YEARS = Math.max(...KEEP_PERIODS.filter((r) => r.kind === "
 /** One key per run (break M1): the firm, the hold's event seq, the run's time and a random part (two runs in one millisecond). */
 export const archiveKeyOf = (firmId: string, holdSeq: string, at: Date, run: string = randomUUID().slice(0, 8)) => `firms/${firmId.toLowerCase()}/closure-${holdSeq}-${at.toISOString().replace(/[-:.]/g, "").toLowerCase()}-${run}.jsonl`;
 export const addYears = (d: Date, years: number) => { const x = new Date(d.getTime()); x.setUTCFullYear(x.getUTCFullYear() + years); return x; };
+/** AUD-2s: the keep-until date every archive copy asks for: ARCHIVE_YEARS from now, or, on an archive capped by
+ *  PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS (staging: never a 7-year lock on test lines, Lead 61 on #1875), its cap in days. */
+export const archiveKeepUntil = (archive: Pick<AuditArchivePort, "keepDays">, now: Date): Date =>
+  typeof archive.keepDays === "number" ? new Date(now.getTime() + archive.keepDays * 86_400_000) : addYears(now, ARCHIVE_YEARS);
 
 /** PF-11's full export of the firm (review M5; row step (2)): the archive key of its `firms/<firmId>/export-<date>.zip`, written
  *  to the same write-once archive and offered for download, or null when it is not there yet. PF-11 provides it; until then
@@ -90,7 +94,7 @@ export class FirmClosure {
 
     // The archive copy first (rule 3; break M1, M2): a fresh copy every run under its own key (never one left by an earlier
     // run), read back and compared byte for byte with what was written, kept until exactly the date asked for.
-    const until = addYears(now, ARCHIVE_YEARS);
+    const until = archiveKeepUntil(archive, now);
     const key = archiveKeyOf(id, clock.holdSeq, now);
     let bundle: { bytes: Buffer; ids: string[] };
     try {
