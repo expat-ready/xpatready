@@ -1,7 +1,7 @@
 // FO-12c (R1.36 "Message many sends only to people with consent and within the frequency limit; a trial firm cannot";
 // AG-2-90 §11, AG-2-91 §11 for the parts this PR builds): Message many from the leads list. Each line passes and fails:
 // C consent (skipped and counted) · F the frequency limit across two sends · T a trial firm refused with the reason ·
-// W WhatsApp not connected · V preview again · S checked again at send time · X cancel · L 2,000 people in batches without
+// W WhatsApp not connected · V preview again · P the preview's people (FO-12s-f1) · S checked again at send time · X cancel · L 2,000 people in batches without
 // blocking requests · Y every send on each person's timeline · K the routes' key. Scratch database with every migration
 // and the Sample seeds; real MessagePort and ConsentStore with the local email adapter; fakeJobs on a fake clock. No
 // server, browser or model call; US$0. Removed at the end.
@@ -14,7 +14,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { MessageManyController } from "../api/src/front-office/automation/bulk/routes.ts";
-import { BATCH, LIST_KIND, MessageMany, PreviewShape } from "../api/src/front-office/automation/bulk/service.ts";
+import { BATCH, LIST_KIND, MessageMany, PreviewShape, SendShape } from "../api/src/front-office/automation/bulk/service.ts";
 import { MARKETING_FREQUENCY } from "../api/src/front-office/automation/recipes/library.ts";
 import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts";
 import { LocalFiles } from "../api/src/front-office/files.ts";
@@ -145,6 +145,64 @@ try {
   ok("FO-12c V fail (review finding 4): the same click posted three times (two at once) → one send, the same id each time, one message per person", d1.id === d2.id && d2.id === d3.id && count("auto_bulk_send", `subject = 'Double news'`) === 1 && d3.repeated === true, { d1, d2, d3 });
   const reused = await refusal(() => mm.send(ctxOf("user-T"), { ...input("Double news"), previewKey: pD.previewKey, requestId: rid }));
   ok("FO-12c V fail: another person's post with that requestId → 409 REQUEST_REUSED (or refused), never their send", reused !== null && reused.status !== 200, reused);
+  // ------------------------------------------------------------------------------------------- P the preview's people (FO-12s-f1, R1.36 clause 2, QA-895)
+  // A list of its own (one source), so a join or a leave is exact. Send echoes the preview's people, as the dialog does.
+  const PSRC = "FO-12s-f1 check";
+  const pLead = async (given: string) => (await leads.add(R, { requestId: randomUUID(), givenNames: given, familyName: "Sample", email: `${given.toLowerCase()}.${++n}@example.com`, source: PSRC })) as { id: string; number: string; person: { id: string } };
+  const pIn = (subject: string) => input(subject, { filter: { source: PSRC } });
+  const echo = (p: Awaited<ReturnType<MessageMany["preview"]>>) => ({ previewKey: p.previewKey, willSendIds: p.people.filter((x) => x.eligibility === "ELIGIBLE").map((x) => x.partyId), skippedAs: Object.fromEntries(p.people.filter((x) => x.eligibility !== "ELIGIBLE").map((x) => [x.partyId, x.eligibility])) as Record<string, "SKIPPED_NO_CONSENT"> });
+  const pa = await pLead("Pia"), pb = await pLead("Pax"), pc = await pLead("Pim");   // Pim: no consent
+  await consentTo(A, pa.person.id); await consentTo(A, pb.person.id);
+  const pJ = await mm.preview(R, pIn("Join news"));
+  const joiner = await pLead("Pod"); await consentTo(A, joiner.person.id);
+  const joined = await refusal(() => mm.send(R, { ...pIn("Join news"), ...echo(pJ), requestId: randomUUID() }));
+  const joinedBare = await refusal(() => mm.send(R, { ...pIn("Join news"), previewKey: pJ.previewKey, requestId: randomUUID() }));
+  ok("FO-12s-f1 P fail (QA-895, AG-2-90 rule 4): a lead joins the list after the preview → Send is refused 409 PREVIEW_AGAIN in the list's words, with or without the echo; no send is written",
+    pJ.willSend === 2 && joined?.status === 409 && joined.body.code === "PREVIEW_AGAIN" && /list changed since your preview/.test(String(joined.body.detail)) && joinedBare?.status === 409 && joinedBare.body.code === "PREVIEW_AGAIN" && count("auto_bulk_send", `subject = 'Join news'`) === 0, { pJ: pJ.line, joined, joinedBare });
+  const pLv = await mm.preview(R, pIn("Leave news"));
+  sql(`update fo_lead set source = 'Phone call' where id = '${joiner.id}'`);   // moved to another source: off this list
+  const left = await refusal(() => mm.send(R, { ...pIn("Leave news"), ...echo(pLv), requestId: randomUUID() }));
+  ok("FO-12s-f1 P fail: a lead leaves the list (its source changed) after the preview → 409 PREVIEW_AGAIN, no send written", pLv.total === 4 && left?.status === 409 && left.body.code === "PREVIEW_AGAIN" && count("auto_bulk_send", `subject = 'Leave news'`) === 0, { pLv: pLv.line, left });
+  const pSame = await mm.preview(R, pIn("Same news"));
+  const sSame = await mm.send(R, { ...pIn("Same news"), ...echo(pSame), requestId: randomUUID() });
+  ok("FO-12s-f1 P pass: the same list as the preview → 202, sent to the 2 it named", sSame.recipientCount === 2 && sSame.skippedCount === 1 && sSame.repeated === false, sSame);
+  await jobs.runDue(); weekLater();
+  // A person the preview skipped (no consent) gives consent before Send: not sent (never higher than the preview).
+  const pUp = await mm.preview(R, pIn("Consent news"));
+  await consentTo(A, pc.person.id);
+  const sUp = await mm.send(R, { ...pIn("Consent news"), ...echo(pUp), requestId: randomUUID() });
+  await jobs.runDue();
+  const rUp = await mm.results(R, sUp.id), pcRow = rUp.people.find((x) => x.partyId === pc.person.id);
+  ok("FO-12s-f1 P fail (AG-2-91 rule 7: lower, never higher): a lead the preview showed as skipped who consents before Send is not sent, and keeps the preview's reason",
+    eligOf(pUp, pc.person.id) === "SKIPPED_NO_CONSENT" && sUp.recipientCount === 2 && pcRow?.eligibility === "SKIPPED_NO_CONSENT" && pcRow.sendState === null && count("msg_outbox", `idempotency_key = 'fo.bulk:${sUp.id}:${pc.person.id}'`) === 0, { line: pUp.line, sUp, pcRow });
+  weekLater();
+  // Consent withdrawn after the preview, before Send: skipped and counted (lower is allowed).
+  const pDn = await mm.preview(R, pIn("Withdrawn news"));
+  await withdraw(A, pb.person.id);
+  const sDn = await mm.send(R, { ...pIn("Withdrawn news"), ...echo(pDn), requestId: randomUUID() });
+  await jobs.runDue();
+  const rDn = await mm.results(R, sDn.id);
+  ok("FO-12s-f1 P pass (AG-2-90 §12, AG-2-91 rule 7): consent withdrawn after the preview → 202, that lead skipped \"opted out\" and counted, the results show one fewer than the preview",
+    pDn.willSend === 3 && sDn.recipientCount === 2 && rDn.people.find((x) => x.partyId === pb.person.id)?.reason === "opted out" && rDn.totals.sent === 2 && rDn.totals.skipped === pDn.skipped + 1 && count("msg_outbox", `idempotency_key = 'fo.bulk:${sDn.id}:${pb.person.id}'`) === 0, { line: pDn.line, sDn, totals: rDn.totals });
+  weekLater();
+  // A forged echo: someone the preview skipped moved into willSendIds (or an id not on the preview added) → 409.
+  const pF = await mm.preview(R, pIn("Forged news"));
+  const e0 = echo(pF), skippedId = Object.keys(e0.skippedAs)[0];
+  const forged = await refusal(() => mm.send(R, { ...pIn("Forged news"), previewKey: e0.previewKey, willSendIds: [...e0.willSendIds, skippedId], skippedAs: Object.fromEntries(Object.entries(e0.skippedAs).filter(([k]) => k !== skippedId)) as Record<string, "SKIPPED_NO_CONSENT">, requestId: randomUUID() }));
+  const stranger = await refusal(() => mm.send(R, { ...pIn("Forged news"), ...e0, willSendIds: [...e0.willSendIds, randomUUID()], requestId: randomUUID() }));
+  const half = SendShape.safeParse({ ...pIn("Forged news"), previewKey: e0.previewKey, willSendIds: e0.willSendIds, requestId: randomUUID() });   // the route's shape (parseInput → 422)
+  ok("FO-12s-f1 P fail: a forged willSendIds (a skipped person moved in, or a stranger added) → 409 PREVIEW_AGAIN; willSendIds without skippedAs → 422; nothing written",
+    !!skippedId && forged?.status === 409 && forged.body.code === "PREVIEW_AGAIN" && stranger?.status === 409 && !half.success && count("auto_bulk_send", `subject = 'Forged news'`) === 0, { forged, stranger, half: half.success });
+  // The same click retried after the list changed → its own first send (repeated); a new click to the changed list → 409.
+  const pR = await mm.preview(R, pIn("Retry news")), clickId = randomUUID();
+  const first1 = await mm.send(R, { ...pIn("Retry news"), ...echo(pR), requestId: clickId });
+  await pLead("Pez");
+  const retry = await mm.send(R, { ...pIn("Retry news"), ...echo(pR), requestId: clickId });
+  const newClick = await refusal(() => mm.send(R, { ...pIn("Retry news"), ...echo(pR), requestId: randomUUID() }));
+  ok("FO-12s-f1 P pass (row clause 2): a retry of the same click after the list changed answers repeated: true with the first send's counts and id",
+    retry.repeated === true && retry.id === first1.id && retry.recipientCount === first1.recipientCount && retry.skippedCount === first1.skippedCount && count("auto_bulk_send", `subject = 'Retry news'`) === 1, { first1, retry });
+  ok("FO-12s-f1 P fail (row fail line): a new click to the changed list never gets the earlier send back: 409 PREVIEW_AGAIN", newClick?.status === 409 && newClick.body.code === "PREVIEW_AGAIN" && count("auto_bulk_send", `subject = 'Retry news'`) === 1, newClick);
+  await jobs.runDue(); weekLater();
   weekLater();
 
   // Break round 1, m8: direction overrides, zero-width characters and control characters never reach a message.

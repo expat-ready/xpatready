@@ -1,8 +1,12 @@
 // FO-12c (R1.36; AG-2-90 rules 1-12, AG-2-91 rules 1-9): Message many. A person with agent/communication:bulk-send
 // previews one message to their filtered lead list, then clicks Send; nothing follows it automatically.
 //   * Preview (AG-2-90 rule 4, AG-2-91 rule 7): counts and names by reason ("will send to 41, skipped 7: no consent 5,
-//     quiet 2"), and a preview key: the hash of the channel, the words and the filter. Send carries that key; changed
-//     words or filter → 409 PREVIEW_AGAIN (AG-2-90 §12: the person previews again).
+//     quiet 2"), and a preview key: the hash of the channel, the words, the filter and every person on the list with what
+//     the preview showed for them (FO-12s-f1, R1.36 clause 2, QA-895). Send carries that key and echoes the preview's
+//     people (`willSendIds`, `skippedAs`); changed words or filter, or anyone who joined or left the list since → 409
+//     PREVIEW_AGAIN (AG-2-90 §12: the person previews again). The recipients are only the people the preview showed as
+//     getting it who can still get it: lower is allowed and counted, never higher (AG-2-91 rule 7). A Send without the
+//     echo is held to the list and eligibility as read now (any change → 409).
 //   * Send (rules 4, 5): one transaction writes the send (SENDING, the preview's counts) and one recipient row per person
 //     with eligibility as read now, then queues one JobPort job per batch of BATCH people (Sample 100) and answers at
 //     once: the request never waits for the messages (a 2,000-person send is 20 jobs). Each batch job, as its firm: the
@@ -67,7 +71,13 @@ export const PreviewShape = z.strictObject({
   body: z.string().trim().min(1, "Write the message.").max(20_000).refine(bodyChars, "The message has hidden characters: type it again."),
 });
 /** The click: the preview it follows and the click's own uuid (`requestId`, made once per click: a repeat answers the first send). */
-export const SendShape = PreviewShape.extend({ previewKey: z.string().regex(/^[0-9a-f]{64}$/), requestId: z.string().uuid() });
+// FO-12s-f1: the preview's people echoed back, checked by the key (a forged or changed echo → 409 PREVIEW_AGAIN).
+const SKIP_VALUES = ["SKIPPED_NO_CONSENT", "SKIPPED_OPTED_OUT", "SKIPPED_QUIET", "SKIPPED_NO_CHANNEL", "SKIPPED_FREQUENCY_LIMIT"] as const satisfies readonly Exclude<Eligibility, "ELIGIBLE">[];
+export const SendShape = PreviewShape.extend({
+  previewKey: z.string().regex(/^[0-9a-f]{64}$/), requestId: z.string().uuid(),
+  willSendIds: z.array(z.string().uuid()).max(5_000).optional(),
+  skippedAs: z.record(z.string().uuid(), z.enum(SKIP_VALUES)).refine((r) => Object.keys(r).length <= 5_000, "Too many people.").optional(),
+}).refine((s) => (s.willSendIds === undefined) === (s.skippedAs === undefined), { message: "Send willSendIds and skippedAs together.", path: ["willSendIds"] });
 export type PreviewInput = z.output<typeof PreviewShape>;
 
 const problem = (status: number, code: string, detail: string, extra: Record<string, unknown> = {}) => new HttpException({ type: `https://expatready.local/problems/${code.toLowerCase()}`, title: detail, status, detail, code, ...extra }, status);
@@ -90,8 +100,10 @@ export class MessageMany {
     return { firmName: f.operatingName };
   }
 
-  #previewKey(i: PreviewInput): string {
-    return createHash("sha256").update(JSON.stringify([i.listKind, i.channel, i.templateKey, i.subject, i.body, Object.entries(i.filter).sort(([a], [b]) => a.localeCompare(b))])).digest("hex");
+  /** The words, the filter and every person with what the preview showed for them, sorted by id (FO-12s-f1). */
+  #previewKey(i: PreviewInput, shown: (readonly [string, Eligibility])[]): string {
+    const people = [...shown].sort(([a, x], [b, y]) => a < b ? -1 : a > b ? 1 : x < y ? -1 : x > y ? 1 : 0);
+    return createHash("sha256").update(JSON.stringify([i.listKind, i.channel, i.templateKey, i.subject, i.body, Object.entries(i.filter).sort(([a], [b]) => a.localeCompare(b)), people])).digest("hex");
   }
 
   #words(i: PreviewInput, firmName: string, p: Pick<Person, "givenNames" | "familyName" | "name">) {
@@ -122,7 +134,7 @@ export class MessageMany {
     const skipped = people.length - willSend;
     const parts = SKIPS.filter((r) => byReason[r]).map((r) => `${SKIP_WORDS[r]} ${byReason[r]}`);
     return {
-      previewKey: this.#previewKey(i), total: people.length, willSend, skipped, byReason,
+      previewKey: this.#previewKey(i, people.map((p) => [p.partyId, elig.get(p.partyId)!] as const)), total: people.length, willSend, skipped, byReason,
       line: `Will send to ${willSend}, skipped ${skipped}${parts.length ? `: ${parts.join(", ")}` : ""}.`,
       people: people.map((p) => ({ partyId: p.partyId, leadId: p.leadId, leadNumber: p.leadNumber, name: p.name, eligibility: elig.get(p.partyId)!, reason: elig.get(p.partyId) === "ELIGIBLE" ? null : SKIP_WORDS[elig.get(p.partyId) as Exclude<Eligibility, "ELIGIBLE">] })),
     };
@@ -133,8 +145,21 @@ export class MessageMany {
     await this.#guard(ctx.firmId, s.channel);   // a trial firm hears why first, whatever the key
     const again = await this.#repeat(ctx, s.requestId);   // a double click or a retried post: the first send's answer
     if (again) return again;
-    if (s.previewKey !== this.#previewKey(s)) throw problem(HttpStatus.CONFLICT, "PREVIEW_AGAIN", "The message or the list changed since the preview. Preview again before sending.");
-    const { people, elig } = await this.#read(ctx, s);
+    const { people, elig: now0 } = await this.#read(ctx, s);
+    // FO-12s-f1 (R1.36 clause 2, QA-895): the preview's people, as echoed (or, with no echo, as read now), must be the
+    // preview's (the key) and still be the list's (joined or left → refused, nothing written).
+    const shown: (readonly [string, Eligibility])[] = s.willSendIds && s.skippedAs
+      ? [...s.willSendIds.map((id) => [id, "ELIGIBLE"] as const), ...Object.entries(s.skippedAs)]
+      : people.map((p) => [p.partyId, now0.get(p.partyId)!] as const);
+    if (s.previewKey !== this.#previewKey(s, shown)) throw problem(HttpStatus.CONFLICT, "PREVIEW_AGAIN", "The message or the list changed since the preview. Preview again before sending.");
+    const before = new Map(shown);
+    if (before.size !== people.length || people.some((p) => !before.has(p.partyId))) throw problem(HttpStatus.CONFLICT, "PREVIEW_AGAIN", "The list changed since your preview. Preview again to see who gets it now.");
+    // Only those the preview showed as getting it, if they still can (AG-2-91 rule 7: lower, never higher); someone the
+    // preview skipped keeps that reason even if they could get it now.
+    const elig = new Map(people.map((p) => {
+      const was = before.get(p.partyId)!, is = now0.get(p.partyId)!;
+      return [p.partyId, was === "ELIGIBLE" || is !== "ELIGIBLE" ? is : was] as const;
+    }));
     const by = `staff:${ctx.staffId}`, now = this.#now();
     const eligible = people.filter((p) => elig.get(p.partyId) === "ELIGIBLE");
     const batches = Math.ceil(eligible.length / BATCH);
