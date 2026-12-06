@@ -2,7 +2,7 @@
 
 current_lead: local_56f9fdda-40e3-4fe9-9997-cd1cfade7b3c Lead 34 · 6 Dec 06:43 IST (took over from Lead 33, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-06 06:43 IST: Lead 33 → Lead 34 hand-over (P-446, Lead 33 at 200k beyond start read).
+updated: 2026-12-06 06:46 IST: Lead 34 took over at 06:44 (check 6f588687 "8,23,38,53 * * * *"; gap check deleted; desk told).
 
 
 ## Earlier hand-overs
