@@ -476,3 +476,44 @@ Findings:
 Important 1 is open. Under LR-133 it must be fixed or answered before this risky PR merges.
 
 Verdict: Request changes
+
+## Round 15 (diff-only: 325d335fb6 + c1e00bc796, round 14's fixes)
+
+Scope: `git diff c74c4ab2ea c1e00bc796`. Five files changed: `tests/check_csw4_walls.ts` (NEXT and RELATION_READERS), `tests/check_pf12_walls.ts` (16 reasons), `api/src/sample-validated.ts` (back to main's), the pr-body record, and round 14 in this file.
+
+Summary: 0 Important, 3 Nit, 1 Pre-existing.
+
+Checked:
+* **Important 1 is fixed: the 16 tables have no ALLOW reader.** CS-W3's ALLOW list at HEAD (`tests/check_csw3_firm_scope.ts:1222`) has 4 files: search/party-search, form-library, health and where-used. I ran the check's own matcher (Prisma model `.model.` or raw SQL naming the table) over those 4 files for every key of FIRM_ID_ELSEWHERE, in a scratch copy of its logic. Results:
+  * ALLOW readers remain for runtime_case (party-search, form-library, where-used), case_client, case_party_index and party (party-search), pack_work_pin (form-library, where-used) and form_instance (health).
+  * Every other key has no reader. These are the 16 named in the diff, the three earlier NEXT tables, and the five named exceptions (audit_event, module_event, case_client_counter, person_link_session, demo_message).
+  * So NEXT gains exactly the 16 tables that lost their last reader. No table that still has an ALLOW reader went onto NEXT, so nothing was wrongly dropped.
+  * A looser case-insensitive name search found only comment or word hits (for example "filing" in where-used, which is not a query).
+  * None of the 16 is among the migration's 23 forced tables, so nothing claims they are walled now.
+* **Reasons (check_pf12_walls.ts:62-88).** Each of the 16 now says "no ALLOW file since CS-W3 part 4 (export and Studio); walled in a later CS-W4 part". This matches the census and main's line at `check_csw3_firm_scope.ts:1229` ("4 after export and Studio"). It states a plan, not a wall.
+* **RELATION_READERS (check_csw4_walls.ts:66-68).** It keeps only form-library. case-export/exporter, sample-validated and studio are gone, and none of the three is on ALLOW at HEAD.
+* **The check still trips.** The filter (`:100`) leaves out only the named exceptions and NEXT, so a table that newly loses its last ALLOW reader still fails, as in the earlier probe.
+* **Nit 2 is fixed: sample-validated.ts is main's file.** `git diff origin/main HEAD -- api/src/sample-validated.ts` is empty (origin/main a7b27b9e07), and so is the diff against the merge base.
+  * `storyValidatedFile` (`:163-168`) reads the case's firm with case_firm_of_case and calls `copiesWithHash` inside `withFirm`.
+  * sample-case calls `replaySavedReadBacks` inside its own withFirm.
+  * check_qa285's fakeDb never relied on the fallback; on main it falls through to plain reads.
+  * No caller in api/src or tests relies on the dropped fallback. Main's census line "copiesWithHash with no firm set finds no copy" (`check_csw3_firm_scope.ts:818`) now holds again.
+* **Nit 1 is fixed.** The pr-body record names `20261206094900_shared__csw4_case_walls` and no longer names 20261206010000. I did not read the live PR body (no GitHub read in this run).
+* **Runs (local, c1e00bc796).** check_csw4_walls: 37 passed, 0 failed. I did not rerun the others. The builder reports check_pf12_walls 111/0 on 325d335fb6. The revert does not touch either walls test.
+
+Findings:
+1. **Nit: the Mac-only tools read walled tables with no firm. This PR's walls cause it; main does not have it.**
+   * `tools/record-validated-samples.ts:30-31`, `tools/finished-story-paper-copy.ts:15` and `tools/xfa-writer-trial.ts:130` call `copiesWithHash` through `new Db()`. That pool connects as xr_app (`core.ts:39`), with no firm set.
+   * `copiesWithHash` selects `snapshot` (answer_snapshot), and record-validated-samples also reads `db.validatedCopy` (validated_copy). Both tables are among this PR's 23 forced tables. With no firm, both read nothing.
+   * As a result, record-validated-samples finds no passed read-back and records nothing, and any `familyHash` it computed would come from empty facts.
+   * The other two tools use only `path` (form_instance, which is not forced), so they still work.
+   * On main the case tables are not walled, so main does not have this problem. The fallback that was dropped covered only the snapshot half, never the validatedCopy read, so the revert does not make this worse in any way that matters.
+   * Fix, when convenient: each tool reads `firmId` with its `db.case.findFirst` (runtime_case is not forced) and runs its body inside `withFirm(firmId, …)`. CI does not run these tools. This does not block.
+2. **Nit: no backlog row names the 16 tables (record gap, the same as the earlier Nit).** `check_csw4_walls.ts:93-96` cites only #5286 for them. The CS-W4-pl row (`BACKLOG.md:939`) and its "Also" cover person_link, review_finding and case_team_member, not these 16. If nobody takes the work, NEXT quietly becomes a permanent exemption for most of the case side. Fix: the tech lead adds the 16 to CS-W4-pl or to a new CS-W4 row, and the NEXT comment cites that row. This does not block.
+3. **Nit: one reason still names a file that is no longer on ALLOW.** `check_pf12_walls.ts:85` says form_instance has "ALLOW files health, sample-validated". sample-validated is on SETS_FIRM since main's export and Studio step. Fix: "ALLOW file health". This does not block.
+
+Pre-existing (not from this diff): the reasons for runtime_case (`:60`), case_client (`:61`) and party (`:81`) still name files that earlier CS-W3 part 4 steps took off ALLOW (case-access, case-count, case-reports, case-export/exporter, case-clients/*, client-money/*, documents/keep-period). Each table still has a real ALLOW reader (party-search and others), so the gate is right. Only the words are stale. Refresh them with the next CS-W4 part.
+
+No Important finding is open under LR-133 (an Important must be fixed or answered before a risky PR merges).
+
+Verdict: Approve

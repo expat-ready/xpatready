@@ -69,3 +69,13 @@ The gate line for 5079b8c54e above is void (the PR left the queue: checks failed
     Reviewer: Approve bd6b343e874540b1ce00a4b9a552e29a04e2c318
 
 The commits after bd6b343e87 hold records only. The migration and its rollback are unchanged since Lead 36's read on f15fc85878; its header's line on sample-validated ("under sample-case") is now one caller of two, left as is for the Lead.
+
+## After Lead 39 (merge main once under P-933, re-stamp the migration), final head c1e00bc7961f2a78141b70efe2e10526f89aac1e
+The gate line for bd6b343e87 above is void (main merged; the migration re-stamped).
+    Merge of origin/main cda0fbbe17 (P-933, once): one conflict, sample-validated.ts's import; main's CS-W3 part 4 export and Studio (0919faeaf0) reads the finished story's copies in the case's firm itself, so this PR's copiesWithHash fallback is dropped and the file is main's (c1e00bc796; main's check_csw3_firm_scope pins copiesWithHash with no firm reading no copy). Migration re-stamped 20261206010000 -> 20261206094900_shared__csw4_case_walls after main's newest 20261206050000 (c74c4ab2ea; migration-slots PASS); the SQL and rollback are unchanged but for the rollback's path line. Main's step took six files off ALLOW, so 16 case tables lost their last ALLOW reader (case_decision, case_stage, case_note, filing, filing_applicant, assessment, filing_change, filing_person_record, filing_record_correction, case_participant, case_task, party_relationship, case_document, client_canonical_answer, client_fact_record, client_group_answer): they join check_csw4_walls' NEXT list with their allow-file reasons, and RELATION_READERS keeps form-library only (325d335fb6). Still 23 forced tables.
+    Local on a fresh copy: check_csw3_firm_scope 160/160, check_csw4_walls 37/0, check_c102_finished_story_refusals 20/0, check_c102_paper_readback 8/0, check_c102_copy_values 19/0 (c1e00bc796); check_pf12_walls 111/0, check_csk1_client 65/65, check_csd1_doors 36/36, check_pf117_deactivate_handover 34/0, check_c102_story_validated_match 15/0 (325d335fb6, same code but sample-validated). GitHub CI green on c1e00bc796 (queued by merge protections).
+    Diff-only re-reviews: round 14 (merge + re-stamp) Request changes, 1 Important (the 16 tables), 2 Nits, all fixed; round 15 (325d335fb6 + c1e00bc796) Approve, 0 Important, 3 Nits for later (no backlog row yet names the 16 tables; the Mac-only tool record-validated-samples reads walled tables with no firm; form_instance's allow-file reason still names sample-validated).
+    Lead read the diff: requested (Lead 39) on c1e00bc796: the merge, the re-stamp and the NEXT list of 16.
+    Reviewer: Approve c1e00bc7961f2a78141b70efe2e10526f89aac1e
+
+The commit after c1e00bc796 holds records only.
