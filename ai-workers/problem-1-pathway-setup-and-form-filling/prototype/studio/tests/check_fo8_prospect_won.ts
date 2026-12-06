@@ -203,8 +203,10 @@ try {
   await new Promise((r) => setTimeout(r, 400));
   const directDuring = await call(BASE, "POST", "/api/runtime/cases", { actor: "user-O", body: { combinationId: VV, clientId: cedarClient, clientActor: "user-P", principal: { displayName: "Cia Sample" }, representative: "user-R", caseOfficers: ["user-O"] } }).then((r) => { tDirect = Date.now(); return r; });
   await changing;
-  ok("FO-8 DW2 fail (review N2, breaker R2-M2): a case opened by the direct route while the client is being updated waits for the update's commit (the firm's opening lock), so no case is ever opened on a client that then changes under it",
-    directDuring.status === 201 && tDirect >= tChanged && sql(`select display_kind from case_client where id = '${cedarClient}'`) === "PERSON" && count("audit_event", `entity_key = '${cedar.id}' and action = 'client.subject_changed'`) === 1, [directDuring.status, tDirect - tChanged]);
+  // FO-8-f2: the direct route refuses a client whose offer is OPEN. It is OPEN only after the update commits (CHANGED before
+  // it), so this 409 also shows the call read the client after the firm's opening lock was released by the update.
+  ok("FO-8 DW2 fail (review N2, breaker R2-M2; FO-8-f2): a case opened by the direct route while the client is being updated waits for the update's commit (the firm's opening lock), then reads the offer OPEN again and refuses 409 OFFER_OPEN, so no case is ever opened on a client that then changes under it",
+    directDuring.status === 409 && directDuring.body?.code === "OFFER_OPEN" && casesOf(cedarClient) === 0 && tDirect >= tChanged && sql(`select display_kind from case_client where id = '${cedarClient}'`) === "PERSON" && count("audit_event", `entity_key = '${cedar.id}' and action = 'client.subject_changed'`) === 1, [directDuring.status, tDirect - tChanged]);
   const acc = await wonPerson("q\u0301".repeat(50), R, { familyName: "q\u0301".repeat(50), interestedIn: service, email: `acc-${tag}@example.com` }), accCase = await openCase((await onProspectWon(db, event(acc.id), deps))!.clientId);
   const accName = sql(`select label from answer_subject s join case_participant p on p.subject_id = s.id where p.case_id = '${accCase.body?.id}' and p.role = 'principal'`);
   ok("FO-8 DW1 pass (breaker R2-m2): a cut name never ends on a letter that lost its accent (q + U+0301 has no composed form, so a code-point cut would end on the bare q)", accCase.status === 201 && accName.length <= 120 && accName.length >= 118 && accName.endsWith("q\u0301"), [accCase.status, accCase.body?.detail, accName.length]);
@@ -226,6 +228,29 @@ try {
   ok("FO-8 DW3 fail (CS-V1): the body is read through its strict schema: a client id, an unknown field or a wrong type is 400 naming the field; nothing opened",
     extra.every((r) => r.status === 400) && /clientId/.test(JSON.stringify(extra[0].body)) && /surprise/.test(JSON.stringify(extra[1].body)) && /clientActor/.test(JSON.stringify(extra[2].body)) && casesOf(anaClient) === 0, extra.map((r) => [r.status, r.body?.detail ?? r.body]));
   const numbers = () => sql(`select coalesce(string_agg(next_value::text, ',' order by year), '') from firm_case_counter where firm_key = 'sample-firm'`);
+  // FO-8-f1 (Lead 33, 6 Dec): the principal of an opening from the offer is the offer's own; the body cannot name another.
+  const num0 = numbers(), others = await Promise.all([{ displayName: "Someone Else" }, { displayName: "ana sample" }, { displayName: "Ana Sample Jr" }, { displayName: "\u0410na Sample" }, { displayName: "Ana\u00a0Sample" }].map((principal) => openCase(anaClient, TR, { clientActor: "user-P", representative: "user-R", caseOfficers: ["user-O"], principal })));
+  ok("FO-8-f1 fail: a body principal that differs from the offer's (another name, another letter case, a longer name, a Cyrillic look-alike letter, a no-break space inside; breaker r1: the comparison is exact, never folded) → 422 PRINCIPAL_NOT_OFFERED naming the offer's person; nothing opened, no case.opened, no case number spent",
+    others.every((r) => r.status === 422 && r.body?.code === "PRINCIPAL_NOT_OFFERED" && /Ana Sample/.test(String(r.body?.detail))) && casesOf(anaClient) === 0 && opened(ana.id) === 0 && numbers() === num0, others.map((r) => [r.status, r.body?.code, r.body?.detail]));
+  const pia = await wonPerson("Pia", R, { interestedIn: service }), piaClient = (await onProspectWon(db, event(pia.id), deps))!.clientId;
+  const piaCase = await openCase(piaClient, TR, { clientActor: "user-P", representative: "user-R", caseOfficers: ["user-O"], principal: { displayName: "  Pia Sample " } });
+  ok("FO-8-f1 pass: a body principal that is the offer's own (spaces round it trimmed, as the opening reads it) opens the case with that principal",
+    piaCase.status === 201 && casesOf(piaClient) === 1 && sql(`select label from answer_subject s join case_participant p on p.subject_id = s.id where p.case_id = '${piaCase.body?.id}' and p.role = 'principal'`) === "Pia Sample", [piaCase.status, piaCase.body?.detail ?? piaCase.body]);
+  // Review r1 (Important 1): a client whose name is outside the opening's limits has no pre-filled principal; the body's is then taken.
+  const xo = await wonPerson("Xo", R, { interestedIn: service }), xoClient = (await onProspectWon(db, event(xo.id), deps))!.clientId;
+  sql(`update case_client set display_name = 'X' where id = '${xoClient}'`);
+  const num2 = numbers(), xoBare = await openCase(xoClient);
+  ok("FO-8-f1 fail (review r1): an offer whose client's name is under 2 characters pre-fills no principal, so an opening without one → 400 naming principal; nothing opened, no case number spent",
+    xoBare.status === 400 && /principal/.test(JSON.stringify(xoBare.body)) && casesOf(xoClient) === 0 && opened(xo.id) === 0 && numbers() === num2, [xoBare.status, xoBare.body?.detail ?? xoBare.body]);
+  const xoCase = await openCase(xoClient, TR, { clientActor: "user-P", representative: "user-R", caseOfficers: ["user-O"], principal: { displayName: "Xo Sample" } });
+  ok("FO-8-f1 pass (review r1): on that offer the body's principal is taken (the offer has none to compare): the case opens with it",
+    xoCase.status === 201 && casesOf(xoClient) === 1 && sql(`select label from answer_subject s join case_participant p on p.subject_id = s.id where p.case_id = '${xoCase.body?.id}' and p.role = 'principal'`) === "Xo Sample", [xoCase.status, xoCase.body?.detail ?? xoCase.body]);
+  // FO-8-f2 (Lead 34, #5309 q3): the persona route POST /api/runtime/cases refuses a client whose offer is OPEN.
+  const viaCases = (clientId: string, actor = "user-O") => call(BASE, "POST", "/api/runtime/cases", { actor, body: { combinationId: VV, clientId, clientActor: "user-P", principal: { displayName: "Someone Else" }, representative: "user-R", caseOfficers: ["user-O"] } });
+  const num3 = numbers(), viaRoute = await viaCases(anaClient), stillOpen = await offerOf(db, { id: anaClient, firmId: A, prospectId: ana.id, displayName: "Ana Sample", displayKind: "PERSON" });
+  ok("FO-8-f2 pass: POST /api/runtime/cases with an offer client's clientId while the offer is OPEN → 409 OFFER_OPEN pointing to open-case; no case, no case.opened, no case number spent, the offer still OPEN",
+    viaRoute.status === 409 && viaRoute.body?.code === "OFFER_OPEN" && viaRoute.body?.openCase === `/api/runtime/clients/${anaClient}/open-case` && /open-case/.test(String(viaRoute.body?.detail))
+    && casesOf(anaClient) === 0 && opened(ana.id) === 0 && numbers() === num3 && stillOpen?.state === "OPEN", [viaRoute.status, viaRoute.body, stillOpen?.state]);
   const one = await openCase(anaClient);
   const co1 = sql(`select payload::text from module_event where type = '${EVENT.CASE_OPENED}' and subject_id = '${one.body?.id}'`);
   ok("FO-8 DW3 pass: the call opens one case for the client, pre-filled (the combination the lead was interested in, the principal the client's name), with no payment asked; case.opened and its audit line written once",
@@ -252,6 +277,10 @@ try {
   const direct = await call(BASE, "POST", "/api/runtime/cases", { actor: "user-O", body: { combinationId: VV, clientActor: "user-P", principal: { displayName: "Sample Direct" }, representative: "user-R", caseOfficers: ["user-O"] } });
   const noOffer = await openCase(direct.body?.client_record?.id);
   ok("FO-8 DW3 fail: a client that came from no prospect has no offer (409 OFFER_NO_OFFER)", direct.status === 201 && noOffer.status === 409 && noOffer.body?.code === "OFFER_NO_OFFER", [direct.status, noOffer.status, noOffer.body]);
+  const plainAgain = await viaCases(direct.body?.client_record?.id), usedAgain = await viaCases(anaClient);
+  ok("FO-8-f2 fail: a client with no open offer still opens on POST /api/runtime/cases (one from no prospect; one whose offer was used); no case.opened is written for it",
+    plainAgain.status === 201 && plainAgain.body?.client_record?.id === direct.body?.client_record?.id && usedAgain.status === 201 && usedAgain.body?.client_record?.id === anaClient && casesOf(anaClient) === 2 && opened(ana.id) === 1,
+    [plainAgain.status, plainAgain.body?.detail, usedAgain.status, usedAgain.body?.detail]);
 
   // ------------------------------------------------------------------------------------------ DW4: one transaction
   ok("FO-8 DW4 pass: the client row, client.created and the audit line were written in one transaction (one transaction id)",
