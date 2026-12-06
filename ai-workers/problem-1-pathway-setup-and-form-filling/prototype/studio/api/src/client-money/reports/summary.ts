@@ -100,7 +100,7 @@ export async function summaryIn(tx: Prisma.TransactionClient, f: string, party: 
       for (const r of held) at(r.caseId, r.currency).trustMinor = Number(r.amount);
       for (const r of credit) at(r.caseId, r.currency).creditMinor = Number(r.amount);
       const caseIds = [...new Set([...rows.values()].map((r) => r.caseId).filter((x): x is string => !!x))];
-      // the case numbers by FO-7q's labelsOf (the one money read of the case table, firm-scoped: CS-W3's allow-list)
+      // the case numbers by FO-7q's labelsOf (the one money read of the case table, firm-scoped: on CS-W3's PROVEN list since part 4)
       const labels = new Map(caseIds.map((c) => [c, null as string | null])), got = caseIds.length ? await labelsOf(tx, f, caseIds.map((caseId) => ({ personId: null, companyId: null, caseId }))) : [];
       got.forEach((l, i) => labels.set(caseIds[i]!, l.caseLabel));
       const cases = [...rows.values()].map((r) => ({ ...r, caseLabel: r.caseId ? labels.get(r.caseId) ?? null : null }))
