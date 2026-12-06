@@ -137,20 +137,13 @@ try {
   const emoji = await cardSays("😀"), hidden = await cardSays("Quinn​Sample"), long = await cardSays("Q".repeat(121));
   ok("FO-8-f3 P1 fail (break m1, m2, m4): one emoji (1 character, 2 code units), a hidden zero-width space and 121 characters are each refused on the card in its own words; nothing is sent",
     bodies.length === 0 && casesOf(q.id) === 0 && /at least 2 characters/.test(emoji) && /control or invisible characters/.test(hidden) && /to 120 characters/.test(long), [emoji, hidden, long, bodies.length]);
-  // A refusal that names the principal's field (Problem Details `fields`) shows on the field, the focus in it (review n2).
   const stub400 = (extra: Record<string, unknown>) => page.route(`**/api/runtime/clients/${q.id}/open-case`, (r) => r.fulfill({ status: 400, contentType: "application/problem+json", body: JSON.stringify({ type: "https://expatready.local/problems/validation", title: "Some details need fixing", status: 400, ...extra }) }));
-  await stub400({ detail: "Sample server words about the name.", fields: { "principal.displayName": "Sample server words about the name." } });
-  const srv = await cardSays("Server Refuses");
-  await page.waitForFunction(() => document.activeElement?.hasAttribute("data-offer-principal-input"), null, { timeout: 10_000 });
-  ok("FO-8-f3 P1 fail (review n2): the server's 400 naming the principal's field shows under the field as an alert, the focus back in it, and no refusal under the button",
-    srv === "Sample server words about the name." && (await focused(page)) === "input" && (await page.locator("[data-offer-refusal]").count()) === 0 && casesOf(q.id) === 0, [srv, await focused(page)]);
-  // A 400 about something else (the retainer's representative no longer licensed) is not the name's fault: it shows under the
-  // button and the field is not marked invalid (round-2 review n5).
-  await page.unroute(`**/api/runtime/clients/${q.id}/open-case`);
+  // A server 400 (the route's real shape, `errors[]`; here about the retainer's representative, no longer licensed) shows
+  // under the button in the server's words, never on the name field (round-2 review n5, fresh review 1).
   await stub400({ detail: "Sample: that person is not a licensed representative of your firm.", errors: [{ field: "representative", message: "Sample: that person is not a licensed representative of your firm." }] });
   await field.fill("Other Fault"); await field.press("Enter");
   const other = page.locator('[data-offer-refusal="ERROR"]'); await other.waitFor({ timeout: 10_000 });
-  ok("FO-8-f3 P1 fail (round-2 review n5): a 400 about the representative shows under the button, never on the name field (not marked invalid, no field error)",
+  ok("FO-8-f3 P1 fail (round-2 review n5, fresh review 1): a server 400 (errors[] shape) shows under the button, never on the name field (not marked invalid, no field error)",
     /not a licensed representative/.test(await other.innerText()) && (await err.count()) === 0 && (await field.getAttribute("aria-invalid")) === null && casesOf(q.id) === 0, await other.innerText());
   // 120 characters are counted as characters (round-2 review n6): 61 emoji (122 code units) pass the card and are sent.
   const before = bodies.length;

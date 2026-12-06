@@ -240,7 +240,7 @@ function OfferCard({ clientId, clientName, viewer, offer, canOpen, reread, refre
   const [nameError, setNameError] = React.useState<string | null>(null);
   const nameRef = React.useRef<HTMLInputElement>(null);
   const nameId = React.useId();
-  // A refusal of the name takes the focus to the field once it is enabled again (it is off while a request runs).
+  // The card's refusal of the name takes the focus to the field once it is enabled (it is off while a request runs).
   React.useEffect(() => { if (nameError && !busy) nameRef.current?.focus(); }, [nameError, busy]);
   const trimmedClient = clientName.trim();
   const why = `The client's name, "${trimmedClient}", is shorter than the ${PRINCIPAL_MIN} to ${PRINCIPAL_MAX} characters a principal applicant's name needs. So the case cannot take the client's name as it is: type the principal applicant's name, and the case opens with it. The client's name is not changed.`;
@@ -264,12 +264,9 @@ function OfferCard({ clientId, clientName, viewer, offer, canOpen, reread, refre
       return;   // leaving the page: the button stays off, so nothing more is sent
     } catch (e) {
       const code = e instanceof StaffApiError ? e.problem.code ?? null : null;
-      // A refusal of the typed name itself shows on the field (BIC-13), the focus back in it (review n2, break m1).
-      // Only a refusal that names the principal's field goes on the field; any other 400 (the representative, the case
-      // officers) is not the name's fault and shows under the button (round-2 review n5). The card applies the contract's
-      // rules for the name first, so a 400 on it is not expected.
-      const onName = askName && e instanceof StaffApiError && e.status === 400 ? e.field("principal.displayName") : null;
-      if (onName) { setNameError(onName); sending.current = false; setBusy(false); return; }   // the effect below moves the focus
+      // A refusal shows under the button in the server's words: the card applies the contract's rules for the name first
+      // (`principalProblem`), so a 400 on the name is not expected (fresh review 1: the route's 400 carries `errors[]`, never
+      // the `fields` the staff client reads).
       setRefusal({ code, text: e instanceof Error && e.message ? e.message : "The case could not be opened. Try again." });
       // The client was renamed meanwhile, so the offer now pre-fills a principal: read it again (review n1).
       if (code === "OFFER_CHANGED" || code === "PRINCIPAL_NOT_OFFERED") reread();
