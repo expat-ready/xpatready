@@ -78,3 +78,68 @@ This carries the round 1 table (`journey-test-reviewer-2026-12-06.md`) with the 
 **Verdict: Approve.** No open Important. Every round 1 Nit and every breaker finding is fixed. Minor 1 is fixed for one process, with the reason given above. P1 stays Pre-existing for a later row.
 
 Reviewer: Approve 9025fb716744bcb0c8572052f10d0da73eb35e13
+
+---
+
+## Fresh reviewer (whole head), REVIEW.md §6: `de46dead3f733d40598586677bfdbcbd93645a5c`
+
+This reviewer context had no earlier round on this PR. I read the whole diff (`git diff 7312709e44..de46dead3f -- prototype`): account.ts, routes.ts, contract.ts, section.tsx, the scratch check, the fo7s2 browser check and j_57. f6d1e92cb0 (j_57.ts:154 expects `seeded` to be "none" on the unkeyed walk) and de46dead3f (account.ts:170 types `by.detail` as `Record<string, string>`; both callers pass strings, so it is type-only) were also checked on their own.
+
+**1 Important, 2 Nit, 0 Pre-existing** (round 1's P1, the Stripe read under the firm's lock, still stands; it is not repeated here)
+
+Risky PR (money and permissions, §5): FI1 must be fixed, or resolved with a one-line reason, before Approve.
+
+### What held (correctness, money, permissions)
+* **One rule.** `apply()` and `check()` both go through `move()` (account.ts:159-190). The event path is unchanged: it reads `row.stripeAccountId`, which equals `ev.account` because the row is found by that value; same actor, detail and mail key. `stateFrom` keeps DISCONNECTED and NOT_CONNECTED, and `checkOnce` does not read them.
+* **Permissions and walls.** `@PermissionKeys("agent/payment-rail:connect")` (routes.ts:31). The firm comes from the session only. No body is accepted (`strict({})`, 422/415). Scratch line 214 shows that firm B's check reads nothing and leaves firm A's row unchanged. No step-up is needed: the check moves no money and only records what the processor already says.
+* **Money safety.** No payment, refund or trust entry is written (DW10 line). A break found by a check sends the same alert, home item and email as an event. The mail key `check:<firm>:<ms>` is serialised by the advisory lock and pinned by the review N3 line.
+* **Errors.** RailAccountGone and any other read failure give 502 with the page's own words; the transaction rolls back, so nothing changes. The log carries the firm id only (DW10 scan passes).
+* **Page.** On `?account=return` the first query is the check itself, so there is no GET/check race. A refused check falls back to GET. Check again uses `setQueryData` only after data has loaded.
+
+### Findings
+**FI1. Important: the "five at once: one rail read" line is flaky (bug class: timing assumption in a test).** `studio/tests/check_fo7c_card_payments.ts:222-225` asserts `readsUp === 1` for five concurrent POSTs. The single-flight at `api/src/client-money/card/account.ts:204` only joins checks that overlap. The five requests pass the guard and sign-in asynchronously, so a late one can arrive after the first run has settled; it then does a second read, which correctly finds "no change". On de46dead3f, 3 of 6 runs ended `53 passed, 1 failed`; both failures I captured were this line, with readsUp 2. The code behaves correctly; the test claims a guarantee the code does not make. The suite runs in the merge queue and nightly. Fix (test only): hold the rail read until all five have entered the service, then keep `=== 1`.
+
+**FN1. Nit: j_57's firm-B line measures firm A before firm B checks (bug class: test proves less than its label).** `studio/tests/journeys/j_57.ts:145` reads `seeded` before `checkB` at :146, yet the label at :154 says "still the seeded PENDING when firm B checked". On a copy reused after the fo7s2 run (firm A left DISCONNECTED), the line failed although firm B's check was right. Scratch line 214 proves the property, hence Nit. Fix: read firm A's row again after `checkB` and compare it with `seeded`.
+
+**FN2. Nit: the generic read failure → 502 path has no test (bug class: missing test).** `api/src/client-money/card/account.ts:225-231`: no case makes the rail throw anything other than RailAccountGone. Fix: one scratch line with `readAccount` throwing a plain `Error` → 502, row unchanged, no line.
+
+### Runs (never :4400; tracked screenshots restored)
+Scratch check: on f6d1e92cb0, 54/54 once; on de46dead3f, 54/54 ×3 and 53/54 ×3 (FI1). typecheck.mjs: no new type errors. fo7s2 browser check on :4436: 53/53. j_57 unkeyed on fresh :4437: 12/26 (the firm-B line passes; the rest are "needs part 5"). j_57 fake on fresh :4438: 27/29 (the Stripe-only W1 and W4 lines fail).
+
+### Questions (left-out work, §1)
+Round 1's two Questions still stand: no per-firm throttle across processes or tokens, and the keyed proof waits for walks-stripe.yml.
+
+### Journey score (journey-test, reviewer role): 9 / 10. Pass
+`journey-test-fresh-reviewer-2026-12-06.md`.
+
+### Verdict
+**Verdict: Changes.** FI1 is open.
+
+Fresh reviewer: Changes de46dead3f733d40598586677bfdbcbd93645a5c
+
+(This section was first written to the shared working tree before 9b2994b945. It was not in that commit and had been dropped from the tree, so it is written again here with the same findings.)
+
+---
+
+## Fresh reviewer round 2 (diff only, REVIEW.md §6): `git diff de46dead3f..9b2994b945` (`9b2994b9452bc98923bbf0ec24f7cefecb810eeb`)
+
+Tests only: `check_fo7c_card_payments.ts`, `j_57.ts`, plus my journey report committed as I wrote it. No app file changed.
+
+**0 Important, 1 Nit, 0 Pre-existing** (new)
+
+| Finding | Where in the diff | Fixed? |
+|---|---|---|
+| FI1: flaky five-at-once line | `check_fo7c_card_payments.ts:221-229`: `svc5.check` is wrapped to count entries, and `rail.readAccount` waits on a gate that releases at the 5th entry. Both are restored afterwards; `=== 1` is kept. Why this is deterministic: the 5th call increments the counter, then runs `check()` up to the map lookup synchronously. The first run cannot settle before the gate opens, so all five share it. I ran it **8 times: 55/55 every time**. Mutation (in a throwaway worktree): with the single-flight disabled (`let run = undefined`) this line fails. Root cause fixed: the test no longer depends on timing. | Yes |
+| FN1: j_57 measures firm A before firm B | `j_57.ts:147`: `afterB` is read after `checkB`, the line asserts `afterB === seeded`, and the label says "firm A's row as seeded after firm B's check". This holds whatever the copy's starting state (unkeyed "none", or PENDING on either rail). I read it and did not re-run j_57; the builder reports 12/26 unkeyed and 27/29 fake with this line passing. | Yes |
+| FN2: generic read failure untested | New scratch line: `readAccount` throws a plain Error → 502 `PAYMENT_ACCOUNT_NOT_READABLE` with the page's words, row unchanged, no line, `payment_account_check_failed` logged; `read5` is restored afterwards. Mutation: making the catch rethrow (`throw e`) fails this line. | Yes |
+
+**RN1. Nit: the gate has no way out, so a refused request hangs the suite instead of failing the line (bug class: test can hang).** `check_fo7c_card_payments.ts:224-225`: if any of the five requests is refused before it reaches `check()` (401, 403, 503), `entered` never reaches 5, `allIn` never resolves, and the first request waits forever. The check would then hang until CI's job timeout instead of printing a FAIL. Fix: also release on a timer (for example `setTimeout(release, 5000)`), so a broken run fails with `readsUp`/`entered` in its evidence.
+
+Runs on 9b2994b945: scratch check 8/8 runs 55/55; typecheck.mjs `PASS no new type errors (15 known, 0 fixed)`; the two mutations above each fail their line (54/55).
+
+Journey score: unchanged at 9/10 (tests-only diff; no new walk, per the round 2 rule).
+
+### Verdict
+**Verdict: Approve.** No open Important; FI1 is fixed at the root and proved by the mutation. FN1 and FN2 are fixed. RN1 is a Nit. Round 1's P1 stays Pre-existing for a later row.
+
+Fresh reviewer: Approve 9b2994b9452bc98923bbf0ec24f7cefecb810eeb
