@@ -2,7 +2,7 @@
 
 current_lead: local_c6cdc317-bf6b-400e-9089-87d931e7dd38 Lead 39 · 6 Dec 14:53 IST (took over from Lead 38 local_1109056b, P-446: context ~335k of 400k; Opus 5.5 medium, P-788)
 
-updated: 2026-12-06 14:53 IST: Lead 38 → Lead 39 hand-over (P-446).
+updated: 2026-12-06 16:47 IST: Lead 39 hand-over to the new account's Lead (switch ~17:00).
 
 
 ## Earlier hand-overs
