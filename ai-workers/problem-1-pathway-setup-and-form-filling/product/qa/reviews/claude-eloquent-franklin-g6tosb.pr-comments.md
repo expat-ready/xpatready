@@ -1,0 +1,2 @@
+# claude/eloquent-franklin-g6tosb (expat-ready/xpatready#5331, FO-4c): PR comment lines (staged for the Lead)
+* 6 Dec, CHECK round 1: Reviewer: Changes 8fb1a69c9cc759a16c4c7ad1d9347d684cbd01fe (reviewer: 1 Important, the Corporate saved view dropped type=CORPORATE; 2 Nit; 1 Pre-existing). The Important and both Nits were fixed in 1e07e94d5 with fail tests (C5b, C1 focus; check_fo4c 20/20). The breaker on 8fb1a69c9 is still running; round 2 (diff only, 8fb1a69c9..) follows.
