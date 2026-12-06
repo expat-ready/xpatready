@@ -168,3 +168,23 @@ Scope: only `git diff 9b27373750..ed88cc4205`, per root `REVIEW.md` §6.
 
 Reviewer: Approve ed88cc42055e6e732187c3f54f2cde3f2fd647b9
 Verdict: Approve ed88cc42055e6e732187c3f54f2cde3f2fd647b9
+
+## Round 3 (diff-only, 99de846631..9baf7e2458)
+
+0 Important, 0 Nit, 0 Pre-existing
+
+**Process note (REVIEW.md §6, P-293).** This is a push after round 2's Approve, so it is round 3. It counts only with the
+tech lead's written `Lead allows round 3:` line on the PR. Without that line, a fresh reviewer's
+`Fresh reviewer: <verdict> <sha>` is needed instead. No such line was in the brief or in the PR's records when I
+reviewed.
+
+**Scope.** The changes between ed88cc4205 and 99de846631 are records only (`pr-comments.md` and this file); I confirmed
+that with `git diff --stat`. This round's diff is one line, `check_as1c_express_entry_cited.ts:169`: the band's parameter
+type in the C2 loop gains `when: unknown`. That clears CI's TS2339 at line 173. It is a type-only change and does not
+change what the code does at runtime.
+
+**What I ran at 9baf7e24580df832c56d6e3a92aaf2260f73acd7:** `product/tools/typecheck.mjs` gives "PASS no new type errors
+(15 known, 0 fixed)". The api has 15 errors, all already on the known list, and web has 0.
+
+Reviewer: Approve 9baf7e24580df832c56d6e3a92aaf2260f73acd7 (round 3: counts only with the tech lead's `Lead allows round 3:` line)
+Verdict: Approve 9baf7e24580df832c56d6e3a92aaf2260f73acd7
