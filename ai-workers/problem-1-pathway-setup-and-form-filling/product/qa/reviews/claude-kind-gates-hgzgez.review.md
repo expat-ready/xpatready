@@ -112,3 +112,59 @@ The scratch database was dropped.
 Reviewer: Approve 0c03b7907b983446d39089bea885dec7afc4be1f
 
 **Verdict: Approve** (no open Important. On this risky PR, Importants 1 and 2 are both fixed and verified above.)
+
+## Fresh reviewer (whole head): claude/kind-gates-hgzgez @ 09ec912d7a7e696a8519f7c5e1c39a5c41b35c57
+
+REVIEW.md §6 fresh reviewer: no earlier round on this PR; whole head against origin/main (`git diff origin/main...09ec912d7a`). **Risky PR** (§5: migration and permissions). Journey test: not applicable. This row changes no screen, so there is no journey to walk and no journey score.
+
+**1 Important, 1 Nit, 0 Pre-existing** (round 1's Pre-existing 4, PF-12's own reader functions runnable by PUBLIC, still stands. It is referred to here, not raised again.)
+
+While I reviewed, the branch moved to 89158b958f and then ecf6b7915b. Both commits change only the PR body and the break report (`git diff --stat 09ec912 HEAD`: no code), so the suite runs below test 09ec912's code.
+
+### What I checked, and how
+* **Suites** (`COPY_PREFIX=fr run-suites.sh --only`, each on fresh copies), every run exit 0:
+  * Run 1: `check_csw4_walls` 35/35 and `check_pf12_walls` 110/110.
+  * Run 2: `check_csw4_walls` 35/35, `check_csw3_firm_scope` 96/96 and `check_csc1_close` 55/55.
+  * So the cross-firm suite passed twice, which means four fresh scratch databases.
+* **Migration, rollback and EXECUTE revokes, on my own scratch databases.** I built three, all dropped afterwards: every migration before this one (pre); every migration (all); all plus `rollback.sql -1` (rb).
+  * For every public function I took a snapshot of: owner, SECURITY DEFINER, proconfig, and `has_function_privilege` for PUBLIC, xr_app, xr_staff_bypass and xr_data. For every public table: RLS on/forced, relacl, its policies (with their USING and WITH CHECK expressions) and its triggers.
+  * **pre against rb: identical** (909 lines).
+  * **pre against all:** exactly 60 lines change.
+    * 23 are tables: forced, `pf12_firm`, `0_pf12_firm_first`.
+    * 37 are functions: the 36 trigger functions plus `fo_dup_live_party`. Each is now owned by xr_wall_reader, and PUBLIC, xr_app, xr_staff_bypass and xr_data cannot run it.
+    * No other function or table changes.
+* **Dynamic SQL in reader-owned functions.** In "all", only three xr_wall_reader-owned functions contain EXECUTE at all: `fo_dup_live_party`, `case_firm_fill` and `case_answers_firm_fill`. xr_app can run none of them. In public, no SECURITY DEFINER function owned by a BYPASSRLS role or a superuser that xr_app can run contains EXECUTE.
+* **Ownership.** The policies and gates are PF-12's own, word for word. The trigger functions are reader-owned with the search_path pinned and pg_temp last; `check_pf12_walls`'s `unguarded` also enforces this for every firm table. The migration role keeps EXECUTE, so later migrations can still CREATE TRIGGER with these functions.
+* **The probes prove what they claim:**
+  * Own row read 1/1 (the wall is not just empty), other firm's row by firm and by id, update and delete with 0 rows, move refused, insert naming the other firm refused, refused with no firm, owner finds both rows untouched, and the shape check. These run in two rounds on fresh databases.
+  * If a table had no wall, its append-only triggers would raise on the update and delete probes rather than return 0 rows, so those probes fail too.
+  * M1 checks no EXECUTE on any forced table's trigger function, and the attach really is refused. M2 checks no runnable reader-owned dynamic-SQL function. Both have planted fails that leak or name the function.
+  * Limit: the M2 line's pattern (Nit 2).
+* **The 23-table list.** I scanned every Prisma model accessor of the 23 tables, every raw-SQL file naming them, and every forced relation field outside the three CS-W3 lists.
+  * ALLOW: as round 1 and 2 found. Relation reads only in the named `RELATION_READERS`.
+  * Raw SQL: only PROVEN or SETS_FIRM files (case-work, case-queue, case-prepare, review-rounds, runtime, case-deadlines/at-risk, …).
+  * Platform: `platform/notifications/store.ts:62` reads with `firmId`.
+  * One case-side file is on no list: Important 1.
+
+### Findings
+
+**1. Important: the rule the 23 tables rest on is not what the gate checks, and one walled table already has a reader outside it.** Bug class: incomplete static check (test proves less than claimed).
+* **The claim.** The PR body ("Which tables"), `challenge.md` point 1 ("`tests/check_csw4_walls.ts` re-checks this rule on every run") and the migration header say this: a table is walled only when every query of it in `api/src` is in a PROVEN or SETS_FIRM file.
+* **What is checked.** `tests/check_csw4_walls.ts:76-78` checks only the negative: no **ALLOW** file queries it. A case-side file on none of the three lists is never looked at.
+* **Why CS-W3's census does not cover it.** The census (`tests/fixtures/csw3/csw3-spike.sh:89`, `MODELS`) has no pattern for 7 of the 23 models: caseMilestone, caseAtRisk, validatedCopy, readinessPass, reviewCheck, assessmentOverride and assessmentReview. For readiness_pass, review_check, validated_copy and the two assessment tables, its raw-SQL pattern misses them too.
+* **Evidence.** `api/src/case-deadlines/milestones.ts:45` (`db.caseMilestone.findMany`, a walled table) is on no CS-W3 list. `csw3-spike.sh census` does not list it, and `check_csw4_walls` passes.
+* **Runtime today: safe.** Its only caller is `case-stages.ts:140` (PROVEN, in a request).
+* **The risk.** A new job or helper outside the lists that reads one of these walled tables with no firm set would pass both gates. It would then silently read nothing: the failure this row's rule exists to prevent.
+* **Fix**, in `theList`, with a planted fail (an unlisted `api/src/zz-planted.ts` reading `caseMilestone` is named):
+  * For each forced table, collect every `api/src` file outside `platform/` and `front-office/` that queries it, by model, raw SQL or forced relation field.
+  * Require each file to be PROVEN, SETS_FIRM, or on a short named helper list that gives its only callers (`case-deadlines/milestones`: called only from case-stages).
+  * Alternatively, add the 7 models to the census `MODELS` and its table pattern, and list `case-deadlines/milestones` in CS-W3.
+
+**2. Nit: the M2 line's dynamic-SQL pattern misses `EXECUTE <variable>`.** Bug class: narrow pattern. `tests/check_csw4_walls.ts:189` and `:194` match `execute\s+(format|'|\$)`. A reader-owned function that builds `q := format(…)` and then runs `EXECUTE q` would not be caught. All three such functions today use `EXECUTE format`, so nothing escapes now. Fix: match `\mexecute\M` and exclude `execute function` / `execute procedure`.
+
+### Questions (left out; for the Lead's X-row or register)
+* As in round 1: the invoker triggers on unwalled tables that read newly walled tables; person-link.ts before the two link tables; the rest of the CS-W4 row. Nothing new.
+
+Fresh reviewer: Changes 09ec912d7a7e696a8519f7c5e1c39a5c41b35c57
+
+**Verdict: Changes.** To fix: Important 1. This is a risky PR, so it must be fixed, or resolved with a one-line reason the reviewer accepts, before Approve.

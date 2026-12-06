@@ -71,6 +71,17 @@ function relationHits(files: (readonly [string, string])[], fields: Set<string>)
   for (const [f, x] of files) { const h = [...fields].filter((n) => new RegExp(`\\b${n}\\s*:\\s*(true|\\{)`).test(x)).sort(); if (h.length) hits[f.slice(8, -3)] = h; }
   return hits;
 }
+/** CS-W3's PROVEN and SETS_FIRM files (the keys of the two lists). */
+const csw3Keys = (name: string) => { const at = csw3.indexOf(`const ${name}`); return [...csw3.slice(at, csw3.indexOf("};", at)).matchAll(/(?:^|[{,])\s*"?([\w/-]+)"?: "/gm)].map((m) => `api/src/${m[1]}.ts`); };
+const SCOPED = [...csw3Keys("PROVEN"), ...csw3Keys("SETS_FIRM")];
+/** Case-side helpers on no CS-W3 list that query a forced table, each with its only callers (all PROVEN or SETS_FIRM;
+ *  fresh review Important 1; each caller must itself be PROVEN or SETS_FIRM). A new reader outside the lists fails the list check until it is proven or named here. */
+const HELPERS: Record<string, { callers: string[] }> = {
+  "case-deadlines/milestones": { callers: ["case-stages", "case-deadlines/reminders", "features/case-at-risk", "features/case-milestones"] },
+};
+/** Every case-side file in api/src (not platform/ or front-office/, PF-12's) with its text. */
+const caseSide = () => execFileSync("git", ["-C", STUDIO, "ls-files", "api/src"], { encoding: "utf8" }).split("\n")
+  .filter((f) => f.endsWith(".ts") && !f.startsWith("api/src/platform/") && !f.startsWith("api/src/front-office/")).map((f) => [f, read(f)] as const);
 function theList() {
   const map = models(), allowText = ALLOW.map((f) => [f, read(f)] as const);
   const readers = (t: string, files = allowText) => files.filter(([, x]) => queries(x, t, map.get(t))).map(([f]) => f.slice(8, -3));
@@ -84,6 +95,19 @@ function theList() {
   ok("CS-W4 list pass: each case table left on the allow file is still read or written by an ALLOW file (when the last one moves, it is walled next)", stillAllowed.length === 0, stillAllowed);
   const planted = [["api/src/zz-planted.ts", "export const x = (db: any) => db.signStep.findMany({});"] as const, ...allowText];
   ok("CS-W4 list fail: an ALLOW file that starts to read a forced table (sign_step, planted) is named", readers("sign_step", planted).includes("zz-planted"));
+  // Fresh review Important 1: every case-side reader of a forced table is PROVEN, SETS_FIRM or a named helper whose only
+  // callers are those (an import of the helper from any other file fails).
+  const files = caseSide(), helperPaths = Object.keys(HELPERS).map((h) => `api/src/${h}.ts`);
+  const outside = (all: (readonly [string, string])[]) => FORCED.flatMap((t) => readers(t, all).map((f) => `${t}: ${f}`))
+    .filter((x) => { const f = `api/src/${x.split(": ")[1]}.ts`; return !SCOPED.includes(f) && !helperPaths.includes(f); });
+  const badCallers = Object.entries(HELPERS).flatMap(([h, { callers }]) => files
+    .filter(([f, x]) => f !== `api/src/${h}.ts` && x.includes(`/${h.split("/").pop()}`) && new RegExp(`from "[^"]*/${h.split("/").pop()}(\\.ts)?"`).test(x))
+    .map(([f]) => f.slice(8, -3)).filter((f) => !callers.includes(f) || !SCOPED.includes(`api/src/${f}.ts`)).map((f) => `${h} imported by ${f}`));
+  const unlisted = outside(files);
+  ok(`CS-W4 list pass (fresh review Important 1): every case-side file that queries a forced table is on CS-W3's PROVEN or SETS_FIRM list (${SCOPED.length} files) or a named helper called only from them`,
+    unlisted.length === 0 && badCallers.length === 0 && SCOPED.length > 40, { unlisted, badCallers, scoped: SCOPED.length });
+  const plantedOut = outside([...files, ["api/src/zz-planted-job.ts", "export const x = (db: any) => db.caseMilestone.findMany({});"] as const]);
+  ok("CS-W4 list fail (fresh review Important 1): an unlisted case-side file reading case_milestone (planted) is named", plantedOut.includes("case_milestone: zz-planted-job"), plantedOut);
   const fields = relationFields(map), hits = relationHits(allowText, fields);
   const want = Object.fromEntries(Object.entries(RELATION_READERS).map(([f, r]) => [f, [...r.fields].sort()]));
   ok("CS-W4 list pass (review r1 Important 2): the only ALLOW files that read a forced table through a relation (include or select) are the named ones, each in a run that sets its firm (or not a Prisma read at all)",
@@ -186,12 +210,12 @@ function walls(db: string, round: number) {
     open === "" && /permission denied for function/.test(tried.err) && !tried.out.includes(FB), { open, tried });
   // Breaker run 2 M2: no function the wall reader owns that builds SQL at run time (EXECUTE ... format) is runnable by the
   // app's roles (fo_dup_live_party read any walled row's column through a temporary table named like its table).
-  const dynamic = sqlIn(db, `select coalesce(string_agg(p.proname, ',' order by p.proname), '') from pg_proc p where p.proowner = 'xr_wall_reader'::regrole and p.prosrc ~* 'execute\\s+(format|''|\\$)'
+  const dynamic = sqlIn(db, `select coalesce(string_agg(p.proname, ',' order by p.proname), '') from pg_proc p where p.proowner = 'xr_wall_reader'::regrole and regexp_replace(p.prosrc, 'execute\\s+(function|procedure)', '', 'gi') ~* '\\mexecute\\M'
     and (has_function_privilege('xr_app', p.oid, 'EXECUTE') or has_function_privilege('xr_staff_bypass', p.oid, 'EXECUTE'))`);
   ok(`CS-W4 round ${round} fail (breaker run 2 M2): no reader-owned function that builds SQL at run time is runnable by xr_app or xr_staff_bypass (fo_dup_live_party among them)`, dynamic === "", dynamic);
   if (round === 1) {
     sqlIn(db, "grant execute on function fo_dup_live_party() to public");
-    const again = sqlIn(db, `select coalesce(string_agg(p.proname, ','), '') from pg_proc p where p.proowner = 'xr_wall_reader'::regrole and p.prosrc ~* 'execute\\s+(format|''|\\$)' and has_function_privilege('xr_app', p.oid, 'EXECUTE')`);
+    const again = sqlIn(db, `select coalesce(string_agg(p.proname, ','), '') from pg_proc p where p.proowner = 'xr_wall_reader'::regrole and regexp_replace(p.prosrc, 'execute\\s+(function|procedure)', '', 'gi') ~* '\\mexecute\\M' and has_function_privilege('xr_app', p.oid, 'EXECUTE')`);
     ok("CS-W4 fail (planted, breaker run 2 M2): with fo_dup_live_party open to PUBLIC again, the line above names it", again === "fo_dup_live_party", again);
     sqlIn(db, "revoke execute on function fo_dup_live_party() from public");
     sqlIn(db, "grant execute on function case_firm_fill() to public");

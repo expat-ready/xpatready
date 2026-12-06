@@ -15,7 +15,9 @@ CS-W3 already wraps, so no ALLOW file can break:
 1. **Rule.** A case table with `firm_id` is walled here only when every query of it in `api/src` is in a PROVEN or SETS_FIRM
    file (by Prisma model or raw SQL), and its only relation reads (`include`, `select`) from ALLOW files are two named,
    firm-scoped ones: the CS-X1 export job (runs in the asking firm's scope, `check_csx1_export`) and `sample-validated`
-   (only under sample-case's `withFirm`). `tests/check_csw4_walls.ts` re-checks this rule on every run, with planted fails.
+   (only under sample-case's `withFirm`). A helper on no CS-W3 list counts only if every file importing it is PROVEN or
+   SETS_FIRM (today one: `case-deadlines/milestones`). `tests/check_csw4_walls.ts` re-checks this rule on every run, every
+   case-side file in `api/src` included, with planted fails.
 2. **Result.** 25 tables qualify; **23 are walled** by `prisma/migrations/20261206010000_shared__csw4_case_walls`
    (PF-12's pattern: ENABLE + FORCE, one `pf12_firm` policy, the `0_pf12_firm_first` gate, trigger functions as
    `xr_wall_reader` with EXECUTE revoked from PUBLIC; `rollback.sql`).
