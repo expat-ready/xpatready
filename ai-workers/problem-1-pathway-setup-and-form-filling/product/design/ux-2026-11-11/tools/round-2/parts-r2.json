@@ -1,0 +1,1899 @@
+[
+ {
+  "part": 1,
+  "h": [
+   "Details of visit to Canada"
+  ],
+  "boxes": 17,
+  "words": 154,
+  "height": 1673,
+  "labels": [
+   "Address in Canada of the person or institution to be visited",
+   "Street number",
+   "Street name",
+   "Apartment or unit (optional)",
+   "City or town",
+   "Province, state or district (optional)",
+   "Postal code (optional)",
+   "Country",
+   "Name of a person or institution to be visited in Canada",
+   "Relationship of the person or institution to be visited to the traveller",
+   "Funds available for the stay, in Canadian dollars",
+   "Planned first day of the stay in Canada",
+   "Day",
+   "Month",
+   "Year",
+   "Planned last day of the stay in Canada",
+   "Day",
+   "Month",
+   "Year",
+   "Purpose of the visit to Canada"
+  ]
+ },
+ {
+  "part": 2,
+  "h": [
+   "Personal details"
+  ],
+  "boxes": 4,
+  "words": 112,
+  "height": 1085,
+  "labels": [
+   "Official language in which the person wants to receive service for this application",
+   "English",
+   "French",
+   "Kind of temporary resident visa requested (visitor or transit)",
+   "Visitor visa",
+   "Transit",
+   "Whether the applicant uses the services of a representative, or is appointing, updating or cancelling a representative's appointment (IMM 5484 p. 1; IMM 5476).",
+   "Yes",
+   "No",
+   "Whether the applicant authorizes IRCC and the CBSA to release information from their case file to someone other than themselves (IMM 5484 p. 1; IMM 5475).",
+   "Yes",
+   "No"
+  ]
+ },
+ {
+  "part": 3,
+  "h": [
+   "Request for a change of sex or gender identifier"
+  ],
+  "boxes": 2,
+  "words": 101,
+  "height": 812,
+  "labels": [
+   "The type of IRCC document whose sex or gender identifier the request concerns",
+   "1 Certificate of Canadian Citizenship / 2 Permanent Resident Card / 5 Temporary Resident Document / 3 document issued to a Protected Person / 4 Refugee Protection Claimant Document",
+   "Whether the case is a request to change the sex or gender identifier shown on an IRCC document",
+   "Yes",
+   "No"
+  ]
+ },
+ {
+  "part": 4,
+  "h": [
+   "Your declaration"
+  ],
+  "boxes": 1,
+  "words": 50,
+  "height": 812,
+  "labels": [
+   "Whether the person is granting or withdrawing authority for the immigration authorities to release information from their case file to a designated individual",
+   "authorize",
+   "withdraw"
+  ]
+ },
+ {
+  "part": 5,
+  "h": [
+   "National identity document"
+  ],
+  "boxes": 1,
+  "words": 43,
+  "height": 812,
+  "labels": [
+   "Whether the person holds a national identity document",
+   "Yes",
+   "No"
+  ]
+ },
+ {
+  "part": 6,
+  "h": [
+   "Signature"
+  ],
+  "boxes": 1,
+  "words": 76,
+  "height": 812,
+  "labels": [
+   "Whether the person consents to be contacted in the future by IRCC (CIC on the form), or an organization at its request, about the services they received, for research, performance measurement or evaluation; never used to decide about them (IMM 5257, consent before the signature).",
+   "Yes",
+   "No"
+  ]
+ },
+ {
+  "part": 7,
+  "h": [
+   "Personal details",
+   "Entries"
+  ],
+  "boxes": 39,
+  "words": 440,
+  "height": 4247,
+  "labels": [
+   "Date the person married or began the common-law relationship with the current spouse or partner",
+   "Day",
+   "Month",
+   "Year",
+   "Family name as shown on passport or travel document",
+   "Given name(s) as shown on passport or travel document",
+   "Current marital status",
+   "Whether the person has ever used another name (nickname, maiden name, alias)",
+   "Yes",
+   "No",
+   "Country of citizenship",
+   "Country or territory from which the person is submitting the application",
+   "Start date of the status in the applying-from country",
+   "Day",
+   "Month",
+   "Year",
+   "Immigration status in the country from which the person is applying",
+   "Description of the status in the applying-from country when it is 'other'",
+   "End date of the status in the applying-from country",
+   "Day",
+   "Month",
+   "Year",
+   "Country or territory where the person currently resides",
+   "Immigration status in the current country of residence",
+   "Date of birth",
+   "Day",
+   "Month",
+   "Year",
+   "City or town of birth",
+   "Country or territory of birth",
+   "Sex or gender marker of the person",
+   "Female",
+   "Male",
+   "Unknown",
+   "Unspecified",
+   "Unique Client Identifier assigned by IRCC",
+   "Whether the person has taken a designated English or French language test",
+   "Yes",
+   "No",
+   "Whether the person can communicate in English, French, both or neither",
+   "English",
+   "French",
+   "Both",
+   "Neither",
+   "Native language or mother tongue",
+   "Country or authority that issued the passport",
+   "Passport expiry date",
+   "Day",
+   "Month",
+   "Year",
+   "Passport issue date",
+   "Day",
+   "Month",
+   "Year",
+   "Number of the passport or travel document",
+   "Whether the person was previously married or in a common-law relationship",
+   "Yes",
+   "No",
+   "Whether the person chooses a gender identifier different from the one on their current or earlier Canadian temporary resident document or, with no Canadian document, from their passport or travel document (Guide 5256, Question 3; IRM 0002).",
+   "Yes"
+  ]
+ },
+ {
+  "part": 8,
+  "h": [
+   "US PR card"
+  ],
+  "boxes": 1,
+  "words": 47,
+  "height": 812,
+  "labels": [
+   "Whether the person is a lawful permanent resident of the United States",
+   "Yes",
+   "No"
+  ]
+ },
+ {
+  "part": 9,
+  "h": [
+   "Background information"
+  ],
+  "boxes": 9,
+  "words": 240,
+  "height": 1711,
+  "labels": [
+   "Whether the person previously applied to enter or remain in Canada",
+   "Yes",
+   "No",
+   "Whether the person ever remained beyond status, or studied or worked without authorization, in Canada",
+   "Yes",
+   "No",
+   "Whether the person was ever refused a visa or permit, denied entry or ordered to leave any country",
+   "Yes",
+   "No",
+   "Whether, within the past two years, the person or a family member has had tuberculosis of the lungs or been in close contact with a person with tuberculosis (IMM 5257, Background information, Question 1 a).",
+   "Yes",
+   "No",
+   "Whether the person has a physical or mental disorder requiring social or health services other than medication during a stay in Canada",
+   "Yes",
+   "No",
+   "Whether the person ever committed, was arrested for, charged with or convicted of a criminal offence",
+   "Yes",
+   "No",
+   "Whether the person has ever witnessed or participated in the ill treatment of prisoners or civilians, looting or desecration of religious buildings (IMM 5257, Background information, Question 6).",
+   "Yes",
+   "No",
+   "Whether the person served in a military, militia, civil defence, security organization or police force",
+   "Yes",
+   "No",
+   "Whether the person is or was a member of or associated with a group that engaged in or advocated violence for political or religious objectives",
+   "Yes",
+   "No"
+  ]
+ },
+ {
+  "part": 10,
+  "h": [
+   "Government positions",
+   "Entries"
+  ],
+  "boxes": 1,
+  "words": 124,
+  "height": 899,
+  "labels": [
+   "Whether the person has ever held any government position (for example civil servant, judge, police officer, mayor, member of parliament, hospital administrator)",
+   "Yes",
+   "No"
+  ]
+ },
+ {
+  "part": 11,
+  "h": [
+   "Membership or Association with Organizations",
+   "Entries"
+  ],
+  "boxes": 0,
+  "words": 121,
+  "height": 812,
+  "labels": []
+ },
+ {
+  "part": 12,
+  "h": [
+   "Employment",
+   "Entries",
+   "Entry 1"
+  ],
+  "boxes": 9,
+  "words": 154,
+  "height": 1497,
+  "labels": [
+   "City or town of an activity period",
+   "Country or territory of an activity period",
+   "Company, employer or facility name for an activity period",
+   "Start date of an activity or occupation period",
+   "Month",
+   "Year",
+   "Activity or occupation during a period",
+   "Province or state of an activity period",
+   "End date of an activity or occupation period",
+   "Month",
+   "Year"
+  ]
+ },
+ {
+  "part": 13,
+  "h": [
+   "Education",
+   "Entries"
+  ],
+  "boxes": 0,
+  "words": 83,
+  "height": 812,
+  "labels": []
+ },
+ {
+  "part": 14,
+  "h": [
+   "Military service",
+   "Entries"
+  ],
+  "boxes": 1,
+  "words": 131,
+  "height": 899,
+  "labels": [
+   "Whether the person has ever served in any military, militia, civil defence unit, security organization or police force, including non-obligatory national service, reserve or volunteer units",
+   "Yes",
+   "No"
+  ]
+ },
+ {
+  "part": 15,
+  "h": [
+   "Previous travel",
+   "Entries"
+  ],
+  "boxes": 0,
+  "words": 82,
+  "height": 812,
+  "labels": []
+ },
+ {
+  "part": 16,
+  "h": [
+   "Contact information"
+  ],
+  "boxes": 23,
+  "words": 156,
+  "height": 2419,
+  "labels": [
+   "Current mailing address",
+   "Street number",
+   "Street name",
+   "Apartment or unit (optional)",
+   "City or town",
+   "Province, state or district (optional)",
+   "Postal code (optional)",
+   "Country",
+   "E-mail address",
+   "Fax number including country code",
+   "Country code",
+   "Number",
+   "Alternate telephone number including country code",
+   "Country code",
+   "Number",
+   "Type of the alternate telephone number",
+   "Residence",
+   "Cellular",
+   "Business",
+   "Main telephone number including country code",
+   "Country code",
+   "Number",
+   "Type of the main telephone number (residence, cellular, business)",
+   "Residence",
+   "Cellular",
+   "Business",
+   "Current residential address",
+   "Street number",
+   "Street name",
+   "Apartment or unit (optional)",
+   "City or town",
+   "Province, state or district (optional)",
+   "Postal code (optional)",
+   "Country"
+  ]
+ },
+ {
+  "part": 17,
+  "h": [
+   "Applicant"
+  ],
+  "boxes": 1,
+  "words": 27,
+  "height": 812,
+  "labels": [
+   "The person's current occupation."
+  ]
+ },
+ {
+  "part": 18,
+  "h": [
+   "Your parent 1 (mother or father)"
+  ],
+  "boxes": 8,
+  "words": 72,
+  "height": 1079,
+  "labels": [
+   "Whether this family member will accompany the subject to Canada.",
+   "Yes",
+   "No",
+   "The address where the person currently lives.",
+   "Street number",
+   "Street name",
+   "Apartment or unit (optional)",
+   "City or town",
+   "Province, state or district (optional)",
+   "Postal code (optional)",
+   "Country"
+  ]
+ },
+ {
+  "part": 19,
+  "h": [
+   "Request for a change of sex or gender identifier"
+  ],
+  "boxes": 4,
+  "words": 86,
+  "height": 912,
+  "labels": [
+   "The sex or gender identifier currently shown on the person's IRCC document",
+   "The sex or gender identifier the person asks to have shown on the IRCC document",
+   "The person's current legal name in full (given names and family name)",
+   "City or town where the person was born"
+  ]
+ },
+ {
+  "part": 20,
+  "h": [
+   "Applicant"
+  ],
+  "boxes": 1,
+  "words": 34,
+  "height": 812,
+  "labels": [
+   "The person's current occupation."
+  ]
+ },
+ {
+  "part": 21,
+  "h": [
+   "Your parent 1 (mother or father)"
+  ],
+  "boxes": 8,
+  "words": 79,
+  "height": 1099,
+  "labels": [
+   "Whether this family member will accompany the subject to Canada.",
+   "Yes",
+   "No",
+   "The address where the person currently lives.",
+   "Street number",
+   "Street name",
+   "Apartment or unit (optional)",
+   "City or town",
+   "Province, state or district (optional)",
+   "Postal code (optional)",
+   "Country"
+  ]
+ },
+ {
+  "part": 22,
+  "h": [
+   "Personal details"
+  ],
+  "boxes": 7,
+  "words": 80,
+  "height": 997,
+  "labels": [
+   "Family name as shown on passport or travel document",
+   "Given name(s) as shown on passport or travel document",
+   "Current marital status",
+   "Date of birth",
+   "Day",
+   "Month",
+   "Year",
+   "Country or territory of birth"
+  ]
+ },
+ {
+  "part": 23,
+  "h": [
+   "Applicant"
+  ],
+  "boxes": 1,
+  "words": 34,
+  "height": 812,
+  "labels": [
+   "The person's current occupation."
+  ]
+ },
+ {
+  "part": 24,
+  "h": [
+   "Your parent 1 (mother or father)"
+  ],
+  "boxes": 8,
+  "words": 79,
+  "height": 1099,
+  "labels": [
+   "Whether this family member will accompany the subject to Canada.",
+   "Yes",
+   "No",
+   "The address where the person currently lives.",
+   "Street number",
+   "Street name",
+   "Apartment or unit (optional)",
+   "City or town",
+   "Province, state or district (optional)",
+   "Postal code (optional)",
+   "Country"
+  ]
+ },
+ {
+  "part": 25,
+  "h": [
+   "Personal details"
+  ],
+  "boxes": 7,
+  "words": 80,
+  "height": 997,
+  "labels": [
+   "Family name as shown on passport or travel document",
+   "Given name(s) as shown on passport or travel document",
+   "Current marital status",
+   "Date of birth",
+   "Day",
+   "Month",
+   "Year",
+   "Country or territory of birth"
+  ]
+ },
+ {
+  "part": 26,
+  "h": [
+   "Personal details",
+   "Entries"
+  ],
+  "boxes": 39,
+  "words": 441,
+  "height": 4267,
+  "labels": [
+   "Date the person married or began the common-law relationship with the current spouse or partner",
+   "Day",
+   "Month",
+   "Year",
+   "Family name as shown on passport or travel document",
+   "Given name(s) as shown on passport or travel document",
+   "Current marital status",
+   "Whether the person has ever used another name (nickname, maiden name, alias)",
+   "Yes",
+   "No",
+   "Country of citizenship",
+   "Country or territory from which the person is submitting the application",
+   "Start date of the status in the applying-from country",
+   "Day",
+   "Month",
+   "Year",
+   "Immigration status in the country from which the person is applying",
+   "Description of the status in the applying-from country when it is 'other'",
+   "End date of the status in the applying-from country",
+   "Day",
+   "Month",
+   "Year",
+   "Country or territory where the person currently resides",
+   "Immigration status in the current country of residence",
+   "Date of birth",
+   "Day",
+   "Month",
+   "Year",
+   "City or town of birth",
+   "Country or territory of birth",
+   "Sex or gender marker of the person",
+   "Female",
+   "Male",
+   "Unknown",
+   "Unspecified",
+   "Unique Client Identifier assigned by IRCC",
+   "Whether the person has taken a designated English or French language test",
+   "Yes",
+   "No",
+   "Whether the person can communicate in English, French, both or neither",
+   "English",
+   "French",
+   "Both",
+   "Neither",
+   "Native language or mother tongue",
+   "Country or authority that issued the passport",
+   "Passport expiry date",
+   "Day",
+   "Month",
+   "Year",
+   "Passport issue date",
+   "Day",
+   "Month",
+   "Year",
+   "Number of the passport or travel document",
+   "Whether the person was previously married or in a common-law relationship",
+   "Yes",
+   "No",
+   "Whether the person chooses a gender identifier different from the one on their current or earlier Canadian temporary resident document or, with no Canadian document, from their passport or travel document (Guide 5256, Question 3; IRM 0002).",
+   "Yes"
+  ]
+ },
+ {
+  "part": 27,
+  "h": [
+   "National identity document"
+  ],
+  "boxes": 1,
+  "words": 44,
+  "height": 812,
+  "labels": [
+   "Whether the person holds a national identity document",
+   "Yes",
+   "No"
+  ]
+ },
+ {
+  "part": 28,
+  "h": [
+   "Signature"
+  ],
+  "boxes": 1,
+  "words": 77,
+  "height": 812,
+  "labels": [
+   "Whether the person consents to be contacted in the future by IRCC (CIC on the form), or an organization at its request, about the services they received, for research, performance measurement or evaluation; never used to decide about them (IMM 5257, consent before the signature).",
+   "Yes",
+   "No"
+  ]
+ },
+ {
+  "part": 29,
+  "h": [
+   "US PR card"
+  ],
+  "boxes": 1,
+  "words": 48,
+  "height": 812,
+  "labels": [
+   "Whether the person is a lawful permanent resident of the United States",
+   "Yes",
+   "No"
+  ]
+ },
+ {
+  "part": 30,
+  "h": [
+   "Background information"
+  ],
+  "boxes": 9,
+  "words": 235,
+  "height": 1731,
+  "labels": [
+   "Whether the person previously applied to enter or remain in Canada",
+   "Yes",
+   "No",
+   "Whether the person ever remained beyond status, or studied or worked without authorization, in Canada",
+   "Yes",
+   "No",
+   "Whether the person was ever refused a visa or permit, denied entry or ordered to leave any country",
+   "Yes",
+   "No",
+   "Whether, within the past two years, the person or a family member has had tuberculosis of the lungs or been in close contact with a person with tuberculosis (IMM 5257, Background information, Question 1 a).",
+   "Yes",
+   "No",
+   "Whether the person has a physical or mental disorder requiring social or health services other than medication during a stay in Canada",
+   "Yes",
+   "No",
+   "Whether the person ever committed, was arrested for, charged with or convicted of a criminal offence",
+   "Yes",
+   "No",
+   "Whether the person has ever witnessed or participated in the ill treatment of prisoners or civilians, looting or desecration of religious buildings (IMM 5257, Background information, Question 6).",
+   "Yes",
+   "No",
+   "Whether the person served in a military, militia, civil defence, security organization or police force",
+   "Yes",
+   "No",
+   "Whether the person is or was a member of or associated with a group that engaged in or advocated violence for political or religious objectives",
+   "Yes",
+   "No"
+  ]
+ },
+ {
+  "part": 31,
+  "h": [
+   "Government positions",
+   "Entries"
+  ],
+  "boxes": 1,
+  "words": 125,
+  "height": 919,
+  "labels": [
+   "Whether the person has ever held any government position (for example civil servant, judge, police officer, mayor, member of parliament, hospital administrator)",
+   "Yes",
+   "No"
+  ]
+ },
+ {
+  "part": 32,
+  "h": [
+   "Membership or Association with Organizations",
+   "Entries"
+  ],
+  "boxes": 0,
+  "words": 122,
+  "height": 831,
+  "labels": []
+ },
+ {
+  "part": 33,
+  "h": [
+   "Employment",
+   "Entries",
+   "Entry 1"
+  ],
+  "boxes": 9,
+  "words": 155,
+  "height": 1517,
+  "labels": [
+   "City or town of an activity period",
+   "Country or territory of an activity period",
+   "Company, employer or facility name for an activity period",
+   "Start date of an activity or occupation period",
+   "Month",
+   "Year",
+   "Activity or occupation during a period",
+   "Province or state of an activity period",
+   "End date of an activity or occupation period",
+   "Month",
+   "Year"
+  ]
+ },
+ {
+  "part": 34,
+  "h": [
+   "Education",
+   "Entries"
+  ],
+  "boxes": 0,
+  "words": 84,
+  "height": 812,
+  "labels": []
+ },
+ {
+  "part": 35,
+  "h": [
+   "Military service",
+   "Entries"
+  ],
+  "boxes": 1,
+  "words": 132,
+  "height": 919,
+  "labels": [
+   "Whether the person has ever served in any military, militia, civil defence unit, security organization or police force, including non-obligatory national service, reserve or volunteer units",
+   "Yes",
+   "No"
+  ]
+ },
+ {
+  "part": 36,
+  "h": [
+   "Previous travel",
+   "Entries"
+  ],
+  "boxes": 0,
+  "words": 83,
+  "height": 812,
+  "labels": []
+ },
+ {
+  "part": 37,
+  "h": [
+   "Contact information"
+  ],
+  "boxes": 23,
+  "words": 157,
+  "height": 2439,
+  "labels": [
+   "Current mailing address",
+   "Street number",
+   "Street name",
+   "Apartment or unit (optional)",
+   "City or town",
+   "Province, state or district (optional)",
+   "Postal code (optional)",
+   "Country",
+   "E-mail address",
+   "Fax number including country code",
+   "Country code",
+   "Number",
+   "Alternate telephone number including country code",
+   "Country code",
+   "Number",
+   "Type of the alternate telephone number",
+   "Residence",
+   "Cellular",
+   "Business",
+   "Main telephone number including country code",
+   "Country code",
+   "Number",
+   "Type of the main telephone number (residence, cellular, business)",
+   "Residence",
+   "Cellular",
+   "Business",
+   "Current residential address",
+   "Street number",
+   "Street name",
+   "Apartment or unit (optional)",
+   "City or town",
+   "Province, state or district (optional)",
+   "Postal code (optional)",
+   "Country"
+  ]
+ },
+ {
+  "part": 38,
+  "h": [
+   "Applicant"
+  ],
+  "boxes": 1,
+  "words": 28,
+  "height": 812,
+  "labels": [
+   "The person's current occupation."
+  ]
+ },
+ {
+  "part": 39,
+  "h": [
+   "Your parent 1 (mother or father)"
+  ],
+  "boxes": 8,
+  "words": 79,
+  "height": 1119,
+  "labels": [
+   "Whether this family member will accompany the subject to Canada.",
+   "Yes",
+   "No",
+   "The address where the person currently lives.",
+   "Street number",
+   "Street name",
+   "Apartment or unit (optional)",
+   "City or town",
+   "Province, state or district (optional)",
+   "Postal code (optional)",
+   "Country"
+  ]
+ },
+ {
+  "part": 40,
+  "h": [
+   "Request for a change of sex or gender identifier"
+  ],
+  "boxes": 4,
+  "words": 87,
+  "height": 932,
+  "labels": [
+   "The sex or gender identifier currently shown on the person's IRCC document",
+   "The sex or gender identifier the person asks to have shown on the IRCC document",
+   "The person's current legal name in full (given names and family name)",
+   "City or town where the person was born"
+  ]
+ },
+ {
+  "part": 41,
+  "h": [
+   "Applicant"
+  ],
+  "boxes": 1,
+  "words": 33,
+  "height": 812,
+  "labels": [
+   "The person's current occupation."
+  ]
+ },
+ {
+  "part": 42,
+  "h": [
+   "Your parent 1 (mother or father)"
+  ],
+  "boxes": 8,
+  "words": 78,
+  "height": 1099,
+  "labels": [
+   "Whether this family member will accompany the subject to Canada.",
+   "Yes",
+   "No",
+   "The address where the person currently lives.",
+   "Street number",
+   "Street name",
+   "Apartment or unit (optional)",
+   "City or town",
+   "Province, state or district (optional)",
+   "Postal code (optional)",
+   "Country"
+  ]
+ },
+ {
+  "part": 43,
+  "h": [
+   "Personal details"
+  ],
+  "boxes": 7,
+  "words": 79,
+  "height": 997,
+  "labels": [
+   "Family name as shown on passport or travel document",
+   "Given name(s) as shown on passport or travel document",
+   "Current marital status",
+   "Date of birth",
+   "Day",
+   "Month",
+   "Year",
+   "Country or territory of birth"
+  ]
+ },
+ {
+  "part": 44,
+  "h": [
+   "Applicant"
+  ],
+  "boxes": 1,
+  "words": 33,
+  "height": 812,
+  "labels": [
+   "The person's current occupation."
+  ]
+ },
+ {
+  "part": 45,
+  "h": [
+   "Your parent 1 (mother or father)"
+  ],
+  "boxes": 8,
+  "words": 78,
+  "height": 1099,
+  "labels": [
+   "Whether this family member will accompany the subject to Canada.",
+   "Yes",
+   "No",
+   "The address where the person currently lives.",
+   "Street number",
+   "Street name",
+   "Apartment or unit (optional)",
+   "City or town",
+   "Province, state or district (optional)",
+   "Postal code (optional)",
+   "Country"
+  ]
+ },
+ {
+  "part": 46,
+  "h": [
+   "Personal details"
+  ],
+  "boxes": 7,
+  "words": 79,
+  "height": 997,
+  "labels": [
+   "Family name as shown on passport or travel document",
+   "Given name(s) as shown on passport or travel document",
+   "Current marital status",
+   "Date of birth",
+   "Day",
+   "Month",
+   "Year",
+   "Country or territory of birth"
+  ]
+ },
+ {
+  "part": 47,
+  "h": [
+   "Personal details",
+   "Entries"
+  ],
+  "boxes": 38,
+  "words": 451,
+  "height": 4691,
+  "labels": [
+   "Family name as shown on passport or travel document",
+   "Given name(s) as shown on passport or travel document",
+   "Current marital status",
+   "Whether the person has ever used another name (nickname, maiden name, alias)",
+   "Yes",
+   "No",
+   "Country of citizenship",
+   "Country or territory from which the person is submitting the application",
+   "Start date of the status in the applying-from country",
+   "Day",
+   "Month",
+   "Year",
+   "Immigration status in the country from which the person is applying",
+   "Description of the status in the applying-from country when it is 'other'",
+   "End date of the status in the applying-from country",
+   "Day",
+   "Month",
+   "Year",
+   "Country or territory where the person currently resides",
+   "Immigration status in the current country of residence",
+   "Date of birth",
+   "Day",
+   "Month",
+   "Year",
+   "City or town of birth",
+   "Country or territory of birth",
+   "Sex or gender marker of the person",
+   "Female",
+   "Male",
+   "Unknown",
+   "Unspecified",
+   "Unique Client Identifier assigned by IRCC",
+   "Whether the person has taken a designated English or French language test",
+   "Yes",
+   "No",
+   "Whether the person can communicate in English, French, both or neither",
+   "English",
+   "French",
+   "Both",
+   "Neither",
+   "Native language or mother tongue",
+   "Country or authority that issued the passport",
+   "Passport expiry date",
+   "Day",
+   "Month",
+   "Year",
+   "Passport issue date",
+   "Day",
+   "Month",
+   "Year",
+   "Number of the passport or travel document",
+   "Whether the person was previously married or in a common-law relationship",
+   "Yes",
+   "No",
+   "Whether the person chooses a gender identifier different from the one on their current or earlier Canadian temporary resident document or, with no Canadian document, from their passport or travel document (Guide 5256, Question 3; IRM 0002).",
+   "Yes",
+   "No",
+   "If under 18: who is this person travelling to Canada with?",
+   "Both parents",
+   "One parent"
+  ]
+ },
+ {
+  "part": 48,
+  "h": [
+   "National identity document"
+  ],
+  "boxes": 1,
+  "words": 42,
+  "height": 812,
+  "labels": [
+   "Whether the person holds a national identity document",
+   "Yes",
+   "No"
+  ]
+ },
+ {
+  "part": 49,
+  "h": [
+   "Signature"
+  ],
+  "boxes": 1,
+  "words": 75,
+  "height": 812,
+  "labels": [
+   "Whether the person consents to be contacted in the future by IRCC (CIC on the form), or an organization at its request, about the services they received, for research, performance measurement or evaluation; never used to decide about them (IMM 5257, consent before the signature).",
+   "Yes",
+   "No"
+  ]
+ },
+ {
+  "part": 50,
+  "h": [
+   "US PR card"
+  ],
+  "boxes": 1,
+  "words": 46,
+  "height": 812,
+  "labels": [
+   "Whether the person is a lawful permanent resident of the United States",
+   "Yes",
+   "No"
+  ]
+ },
+ {
+  "part": 51,
+  "h": [
+   "Background information"
+  ],
+  "boxes": 9,
+  "words": 244,
+  "height": 1727,
+  "labels": [
+   "Whether the person previously applied to enter or remain in Canada",
+   "Yes",
+   "No",
+   "Whether the person ever remained beyond status, or studied or worked without authorization, in Canada",
+   "Yes",
+   "No",
+   "Whether the person was ever refused a visa or permit, denied entry or ordered to leave any country",
+   "Yes",
+   "No",
+   "Whether, within the past two years, the person or a family member has had tuberculosis of the lungs or been in close contact with a person with tuberculosis (IMM 5257, Background information, Question 1 a).",
+   "Yes",
+   "No",
+   "Whether the person has a physical or mental disorder requiring social or health services other than medication during a stay in Canada",
+   "Yes",
+   "No",
+   "Whether the person ever committed, was arrested for, charged with or convicted of a criminal offence",
+   "Yes",
+   "No",
+   "Whether the person has ever witnessed or participated in the ill treatment of prisoners or civilians, looting or desecration of religious buildings (IMM 5257, Background information, Question 6).",
+   "Yes",
+   "No",
+   "Whether the person served in a military, militia, civil defence, security organization or police force",
+   "Yes",
+   "No",
+   "Whether the person is or was a member of or associated with a group that engaged in or advocated violence for political or religious objectives",
+   "Yes",
+   "No"
+  ]
+ },
+ {
+  "part": 52,
+  "h": [
+   "Employment",
+   "Entries",
+   "Entry 1"
+  ],
+  "boxes": 9,
+  "words": 153,
+  "height": 1497,
+  "labels": [
+   "City or town of an activity period",
+   "Country or territory of an activity period",
+   "Company, employer or facility name for an activity period",
+   "Start date of an activity or occupation period",
+   "Month",
+   "Year",
+   "Activity or occupation during a period",
+   "Province or state of an activity period",
+   "End date of an activity or occupation period",
+   "Month",
+   "Year"
+  ]
+ },
+ {
+  "part": 53,
+  "h": [
+   "Education",
+   "Entries"
+  ],
+  "boxes": 0,
+  "words": 82,
+  "height": 812,
+  "labels": []
+ },
+ {
+  "part": 54,
+  "h": [
+   "Contact information"
+  ],
+  "boxes": 23,
+  "words": 155,
+  "height": 2419,
+  "labels": [
+   "Current mailing address",
+   "Street number",
+   "Street name",
+   "Apartment or unit (optional)",
+   "City or town",
+   "Province, state or district (optional)",
+   "Postal code (optional)",
+   "Country",
+   "E-mail address",
+   "Fax number including country code",
+   "Country code",
+   "Number",
+   "Alternate telephone number including country code",
+   "Country code",
+   "Number",
+   "Type of the alternate telephone number",
+   "Residence",
+   "Cellular",
+   "Business",
+   "Main telephone number including country code",
+   "Country code",
+   "Number",
+   "Type of the main telephone number (residence, cellular, business)",
+   "Residence",
+   "Cellular",
+   "Business",
+   "Current residential address",
+   "Street number",
+   "Street name",
+   "Apartment or unit (optional)",
+   "City or town",
+   "Province, state or district (optional)",
+   "Postal code (optional)",
+   "Country"
+  ]
+ },
+ {
+  "part": 55,
+  "h": [
+   "Section B - children"
+  ],
+  "boxes": 1,
+  "words": 59,
+  "height": 812,
+  "labels": [
+   "How the child is related to the subject: natural son or daughter, stepchild or adopted child."
+  ]
+ },
+ {
+  "part": 56,
+  "h": [
+   "Applicant"
+  ],
+  "boxes": 1,
+  "words": 26,
+  "height": 812,
+  "labels": [
+   "The person's current occupation."
+  ]
+ },
+ {
+  "part": 57,
+  "h": [
+   "Your parent 1 (mother or father)"
+  ],
+  "boxes": 8,
+  "words": 77,
+  "height": 1099,
+  "labels": [
+   "Whether this family member will accompany the subject to Canada.",
+   "Yes",
+   "No",
+   "The address where the person currently lives.",
+   "Street number",
+   "Street name",
+   "Apartment or unit (optional)",
+   "City or town",
+   "Province, state or district (optional)",
+   "Postal code (optional)",
+   "Country"
+  ]
+ },
+ {
+  "part": 58,
+  "h": [
+   "Request for a change of sex or gender identifier"
+  ],
+  "boxes": 4,
+  "words": 85,
+  "height": 912,
+  "labels": [
+   "The sex or gender identifier currently shown on the person's IRCC document",
+   "The sex or gender identifier the person asks to have shown on the IRCC document",
+   "The person's current legal name in full (given names and family name)",
+   "City or town where the person was born"
+  ]
+ },
+ {
+  "part": 59,
+  "h": [
+   "Personal details",
+   "Entries"
+  ],
+  "boxes": 36,
+  "words": 419,
+  "height": 4091,
+  "labels": [
+   "Family name as shown on passport or travel document",
+   "Given name(s) as shown on passport or travel document",
+   "Current marital status",
+   "Whether the person has ever used another name (nickname, maiden name, alias)",
+   "Yes",
+   "No",
+   "Country of citizenship",
+   "Country or territory from which the person is submitting the application",
+   "Start date of the status in the applying-from country",
+   "Day",
+   "Month",
+   "Year",
+   "Immigration status in the country from which the person is applying",
+   "Description of the status in the applying-from country when it is 'other'",
+   "End date of the status in the applying-from country",
+   "Day",
+   "Month",
+   "Year",
+   "Country or territory where the person currently resides",
+   "Immigration status in the current country of residence",
+   "Date of birth",
+   "Day",
+   "Month",
+   "Year",
+   "City or town of birth",
+   "Country or territory of birth",
+   "Sex or gender marker of the person",
+   "Female",
+   "Male",
+   "Unknown",
+   "Unspecified",
+   "Unique Client Identifier assigned by IRCC",
+   "Whether the person has taken a designated English or French language test",
+   "Yes",
+   "No",
+   "Whether the person can communicate in English, French, both or neither",
+   "English",
+   "French",
+   "Both",
+   "Neither",
+   "Native language or mother tongue",
+   "Country or authority that issued the passport",
+   "Passport expiry date",
+   "Day",
+   "Month",
+   "Year",
+   "Passport issue date",
+   "Day",
+   "Month",
+   "Year",
+   "Number of the passport or travel document",
+   "Whether the person was previously married or in a common-law relationship",
+   "Yes",
+   "No",
+   "Whether the person chooses a gender identifier different from the one on their current or earlier Canadian temporary resident document or, with no Canadian document, from their passport or travel document (Guide 5256, Question 3; IRM 0002).",
+   "Yes",
+   "No"
+  ]
+ },
+ {
+  "part": 60,
+  "h": [
+   "National identity document"
+  ],
+  "boxes": 1,
+  "words": 45,
+  "height": 812,
+  "labels": [
+   "Whether the person holds a national identity document",
+   "Yes",
+   "No"
+  ]
+ },
+ {
+  "part": 61,
+  "h": [
+   "Signature"
+  ],
+  "boxes": 1,
+  "words": 78,
+  "height": 812,
+  "labels": [
+   "Whether the person consents to be contacted in the future by IRCC (CIC on the form), or an organization at its request, about the services they received, for research, performance measurement or evaluation; never used to decide about them (IMM 5257, consent before the signature).",
+   "Yes",
+   "No"
+  ]
+ },
+ {
+  "part": 62,
+  "h": [
+   "US PR card"
+  ],
+  "boxes": 1,
+  "words": 49,
+  "height": 812,
+  "labels": [
+   "Whether the person is a lawful permanent resident of the United States",
+   "Yes",
+   "No"
+  ]
+ },
+ {
+  "part": 63,
+  "h": [
+   "Background information"
+  ],
+  "boxes": 9,
+  "words": 236,
+  "height": 1711,
+  "labels": [
+   "Whether the person previously applied to enter or remain in Canada",
+   "Yes",
+   "No",
+   "Whether the person ever remained beyond status, or studied or worked without authorization, in Canada",
+   "Yes",
+   "No",
+   "Whether the person was ever refused a visa or permit, denied entry or ordered to leave any country",
+   "Yes",
+   "No",
+   "Whether, within the past two years, the person or a family member has had tuberculosis of the lungs or been in close contact with a person with tuberculosis (IMM 5257, Background information, Question 1 a).",
+   "Yes",
+   "No",
+   "Whether the person has a physical or mental disorder requiring social or health services other than medication during a stay in Canada",
+   "Yes",
+   "No",
+   "Whether the person ever committed, was arrested for, charged with or convicted of a criminal offence",
+   "Yes",
+   "No",
+   "Whether the person has ever witnessed or participated in the ill treatment of prisoners or civilians, looting or desecration of religious buildings (IMM 5257, Background information, Question 6).",
+   "Yes",
+   "No",
+   "Whether the person served in a military, militia, civil defence, security organization or police force",
+   "Yes",
+   "No",
+   "Whether the person is or was a member of or associated with a group that engaged in or advocated violence for political or religious objectives",
+   "Yes",
+   "No"
+  ]
+ },
+ {
+  "part": 64,
+  "h": [
+   "Government positions",
+   "Entries"
+  ],
+  "boxes": 1,
+  "words": 122,
+  "height": 879,
+  "labels": [
+   "Whether the person has ever held any government position (for example civil servant, judge, police officer, mayor, member of parliament, hospital administrator)",
+   "Yes",
+   "No"
+  ]
+ },
+ {
+  "part": 65,
+  "h": [
+   "Membership or Association with Organizations",
+   "Entries"
+  ],
+  "boxes": 0,
+  "words": 123,
+  "height": 812,
+  "labels": []
+ },
+ {
+  "part": 66,
+  "h": [
+   "Employment",
+   "Entries",
+   "Entry 1"
+  ],
+  "boxes": 9,
+  "words": 156,
+  "height": 1497,
+  "labels": [
+   "City or town of an activity period",
+   "Country or territory of an activity period",
+   "Company, employer or facility name for an activity period",
+   "Start date of an activity or occupation period",
+   "Month",
+   "Year",
+   "Activity or occupation during a period",
+   "Province or state of an activity period",
+   "End date of an activity or occupation period",
+   "Month",
+   "Year"
+  ]
+ },
+ {
+  "part": 67,
+  "h": [
+   "Education",
+   "Entries"
+  ],
+  "boxes": 0,
+  "words": 85,
+  "height": 812,
+  "labels": []
+ },
+ {
+  "part": 68,
+  "h": [
+   "Military service",
+   "Entries"
+  ],
+  "boxes": 1,
+  "words": 133,
+  "height": 899,
+  "labels": [
+   "Whether the person has ever served in any military, militia, civil defence unit, security organization or police force, including non-obligatory national service, reserve or volunteer units",
+   "Yes",
+   "No"
+  ]
+ },
+ {
+  "part": 69,
+  "h": [
+   "Previous travel",
+   "Entries"
+  ],
+  "boxes": 0,
+  "words": 84,
+  "height": 812,
+  "labels": []
+ },
+ {
+  "part": 70,
+  "h": [
+   "Contact information"
+  ],
+  "boxes": 23,
+  "words": 158,
+  "height": 2419,
+  "labels": [
+   "Current mailing address",
+   "Street number",
+   "Street name",
+   "Apartment or unit (optional)",
+   "City or town",
+   "Province, state or district (optional)",
+   "Postal code (optional)",
+   "Country",
+   "E-mail address",
+   "Fax number including country code",
+   "Country code",
+   "Number",
+   "Alternate telephone number including country code",
+   "Country code",
+   "Number",
+   "Type of the alternate telephone number",
+   "Residence",
+   "Cellular",
+   "Business",
+   "Main telephone number including country code",
+   "Country code",
+   "Number",
+   "Type of the main telephone number (residence, cellular, business)",
+   "Residence",
+   "Cellular",
+   "Business",
+   "Current residential address",
+   "Street number",
+   "Street name",
+   "Apartment or unit (optional)",
+   "City or town",
+   "Province, state or district (optional)",
+   "Postal code (optional)",
+   "Country"
+  ]
+ },
+ {
+  "part": 71,
+  "h": [
+   "Applicant"
+  ],
+  "boxes": 1,
+  "words": 29,
+  "height": 812,
+  "labels": [
+   "The person's current occupation."
+  ]
+ },
+ {
+  "part": 72,
+  "h": [
+   "Request for a change of sex or gender identifier"
+  ],
+  "boxes": 4,
+  "words": 88,
+  "height": 912,
+  "labels": [
+   "The sex or gender identifier currently shown on the person's IRCC document",
+   "The sex or gender identifier the person asks to have shown on the IRCC document",
+   "The person's current legal name in full (given names and family name)",
+   "City or town where the person was born"
+  ]
+ },
+ {
+  "part": 73,
+  "h": [
+   "Applicant"
+  ],
+  "boxes": 1,
+  "words": 36,
+  "height": 812,
+  "labels": [
+   "The person's current occupation."
+  ]
+ },
+ {
+  "part": 74,
+  "h": [
+   "Your parent 1 (mother or father)"
+  ],
+  "boxes": 8,
+  "words": 81,
+  "height": 1099,
+  "labels": [
+   "Whether this family member will accompany the subject to Canada.",
+   "Yes",
+   "No",
+   "The address where the person currently lives.",
+   "Street number",
+   "Street name",
+   "Apartment or unit (optional)",
+   "City or town",
+   "Province, state or district (optional)",
+   "Postal code (optional)",
+   "Country"
+  ]
+ },
+ {
+  "part": 75,
+  "h": [
+   "Personal details"
+  ],
+  "boxes": 7,
+  "words": 82,
+  "height": 997,
+  "labels": [
+   "Family name as shown on passport or travel document",
+   "Given name(s) as shown on passport or travel document",
+   "Current marital status",
+   "Date of birth",
+   "Day",
+   "Month",
+   "Year",
+   "Country or territory of birth"
+  ]
+ },
+ {
+  "part": 76,
+  "h": [
+   "Applicant"
+  ],
+  "boxes": 1,
+  "words": 36,
+  "height": 812,
+  "labels": [
+   "The person's current occupation."
+  ]
+ },
+ {
+  "part": 77,
+  "h": [
+   "Your parent 1 (mother or father)"
+  ],
+  "boxes": 8,
+  "words": 81,
+  "height": 1099,
+  "labels": [
+   "Whether this family member will accompany the subject to Canada.",
+   "Yes",
+   "No",
+   "The address where the person currently lives.",
+   "Street number",
+   "Street name",
+   "Apartment or unit (optional)",
+   "City or town",
+   "Province, state or district (optional)",
+   "Postal code (optional)",
+   "Country"
+  ]
+ },
+ {
+  "part": 78,
+  "h": [
+   "Personal details"
+  ],
+  "boxes": 7,
+  "words": 82,
+  "height": 997,
+  "labels": [
+   "Family name as shown on passport or travel document",
+   "Given name(s) as shown on passport or travel document",
+   "Current marital status",
+   "Date of birth",
+   "Day",
+   "Month",
+   "Year",
+   "Country or territory of birth"
+  ]
+ },
+ {
+  "part": 79,
+  "h": [
+   "Personal details"
+  ],
+  "boxes": 7,
+  "words": 82,
+  "height": 997,
+  "labels": [
+   "Family name as shown on passport or travel document",
+   "Given name(s) as shown on passport or travel document",
+   "Current marital status",
+   "Date of birth",
+   "Day",
+   "Month",
+   "Year",
+   "Country or territory of birth"
+  ]
+ },
+ {
+  "part": 80,
+  "h": [
+   "Personal details"
+  ],
+  "boxes": 7,
+  "words": 82,
+  "height": 997,
+  "labels": [
+   "Family name as shown on passport or travel document",
+   "Given name(s) as shown on passport or travel document",
+   "Current marital status",
+   "Date of birth",
+   "Day",
+   "Month",
+   "Year",
+   "Country or territory of birth"
+  ]
+ },
+ {
+  "part": 81,
+  "h": [
+   "Personal details"
+  ],
+  "boxes": 7,
+  "words": 82,
+  "height": 997,
+  "labels": [
+   "Family name as shown on passport or travel document",
+   "Given name(s) as shown on passport or travel document",
+   "Current marital status",
+   "Date of birth",
+   "Day",
+   "Month",
+   "Year",
+   "Country or territory of birth"
+  ]
+ },
+ {
+  "part": 82,
+  "h": [
+   "Personal details"
+  ],
+  "boxes": 7,
+  "words": 82,
+  "height": 997,
+  "labels": [
+   "Family name as shown on passport or travel document",
+   "Given name(s) as shown on passport or travel document",
+   "Current marital status",
+   "Date of birth",
+   "Day",
+   "Month",
+   "Year",
+   "Country or territory of birth"
+  ]
+ },
+ {
+  "part": 83,
+  "h": [
+   "Personal details"
+  ],
+  "boxes": 7,
+  "words": 82,
+  "height": 997,
+  "labels": [
+   "Family name as shown on passport or travel document",
+   "Given name(s) as shown on passport or travel document",
+   "Current marital status",
+   "Date of birth",
+   "Day",
+   "Month",
+   "Year",
+   "Country or territory of birth"
+  ]
+ },
+ {
+  "part": 84,
+  "h": [
+   "Personal details"
+  ],
+  "boxes": 7,
+  "words": 82,
+  "height": 997,
+  "labels": [
+   "Family name as shown on passport or travel document",
+   "Given name(s) as shown on passport or travel document",
+   "Current marital status",
+   "Date of birth",
+   "Day",
+   "Month",
+   "Year",
+   "Country or territory of birth"
+  ]
+ },
+ {
+  "part": 85,
+  "h": [
+   "Personal details"
+  ],
+  "boxes": 7,
+  "words": 82,
+  "height": 997,
+  "labels": [
+   "Family name as shown on passport or travel document",
+   "Given name(s) as shown on passport or travel document",
+   "Current marital status",
+   "Date of birth",
+   "Day",
+   "Month",
+   "Year",
+   "Country or territory of birth"
+  ]
+ },
+ {
+  "part": 86,
+  "h": [
+   "Personal details"
+  ],
+  "boxes": 7,
+  "words": 82,
+  "height": 997,
+  "labels": [
+   "Family name as shown on passport or travel document",
+   "Given name(s) as shown on passport or travel document",
+   "Current marital status",
+   "Date of birth",
+   "Day",
+   "Month",
+   "Year",
+   "Country or territory of birth"
+  ]
+ },
+ {
+  "part": 87,
+  "h": [
+   "Personal details"
+  ],
+  "boxes": 7,
+  "words": 82,
+  "height": 997,
+  "labels": [
+   "Family name as shown on passport or travel document",
+   "Given name(s) as shown on passport or travel document",
+   "Current marital status",
+   "Date of birth",
+   "Day",
+   "Month",
+   "Year",
+   "Country or territory of birth"
+  ]
+ },
+ {
+  "part": 88,
+  "h": [
+   "Personal details"
+  ],
+  "boxes": 7,
+  "words": 82,
+  "height": 997,
+  "labels": [
+   "Family name as shown on passport or travel document",
+   "Given name(s) as shown on passport or travel document",
+   "Current marital status",
+   "Date of birth",
+   "Day",
+   "Month",
+   "Year",
+   "Country or territory of birth"
+  ]
+ },
+ {
+  "part": 89,
+  "h": [
+   "Personal details"
+  ],
+  "boxes": 7,
+  "words": 82,
+  "height": 997,
+  "labels": [
+   "Family name as shown on passport or travel document",
+   "Given name(s) as shown on passport or travel document",
+   "Current marital status",
+   "Date of birth",
+   "Day",
+   "Month",
+   "Year",
+   "Country or territory of birth"
+  ]
+ },
+ {
+  "part": 90,
+  "h": [
+   "Personal details"
+  ],
+  "boxes": 7,
+  "words": 82,
+  "height": 997,
+  "labels": [
+   "Family name as shown on passport or travel document",
+   "Given name(s) as shown on passport or travel document",
+   "Current marital status",
+   "Date of birth",
+   "Day",
+   "Month",
+   "Year",
+   "Country or territory of birth"
+  ]
+ }
+]
