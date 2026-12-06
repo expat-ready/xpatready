@@ -17,6 +17,7 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import type { AuditPort } from "../../../../../ports/audit.ts";
 import type { JobPort } from "../../../../../ports/jobs.ts";
 import type { MailPort } from "../../../../../ports/mail.ts";
+import { auditContext } from "../../audit/context.ts";
 import { asBypass, firmScope, touchEachFirm, withFirm } from "../../firm-scope.ts";
 import { SYSTEM_REPLY_TO } from "../../identity/session/mail.ts";
 import { currentAlerts } from "../../observability/alerts.ts";
@@ -36,6 +37,14 @@ export const EMAIL_NOT_SENT_ACTION = "platform.billing.email_not_sent";
 const CLOSED = [EMAIL_SENT_ACTION, EMAIL_NOT_SENT_ACTION];
 export const SEND_WINDOW_DAYS = 7;
 const ACTOR = "system:platform.billing.emails";
+/** R1.91-5 (j_91 W9 on main, run 47614267808: no email_sent line after either plan change): AuditPort refuses, in a
+ *  signed-in request, any line whose actor is not that request's own (audit-event.ts, AUD-1b), so the send PlanChanges
+ *  runs at once inside the Owner's request had its line refused (the email itself already sent) and only the sweep, up to
+ *  5 minutes later, recorded it. In a request the line names that request's person, and sendFor there handles only the
+ *  source lines that person wrote (review Nit 1, break m1): a line someone or something else wrote (a webhook's cancel,
+ *  another person's change) waits for the sweep, which records it in the system's word. */
+const requestActor = () => auditContext()?.actor;
+const actorNow = () => requestActor() ?? ACTOR;
 /** The audit lines that send an email (the action, and for plan.change.applied only a person's own move: a trial switch). */
 export const SOURCE_ACTIONS = ["platform.plan.changed", "plan.change.applied", "plan.change.booked", "platform.plan.period_booked", CANCEL_SET_ACTION] as const;
 export const sentKey = (lineId: string) => `billing-email:${lineId.toLowerCase()}`;
@@ -69,7 +78,8 @@ export class BillingEmails {
   async sendFor(firmId: string): Promise<{ emailed: number; waiting: number }> {
     const id = firmScope(firmId).firmId;
     if (!this.d.mail) return { emailed: 0, waiting: 0 };   // no mail wired: nothing is recorded as sent
-    const lines = await this.pending(this.d.db, id);
+    const who = requestActor();
+    const lines = (await this.pending(this.d.db, id)).filter((l) => !who || l.actor === who);   // R1.91-5: in a request, its own person's lines only
     let emailed = 0, waiting = 0;
     for (const l of lines) {
       try { if (await this.sendLine(id, l)) emailed++; } catch (e) { waiting++; logPort.error("billing_email_failed", e, { firmId: id }); }
@@ -114,7 +124,7 @@ export class BillingEmails {
       await tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${`billing-email:${firmId}`}))`;
       if (await tx.auditEvent.count({ where: { firmId, action: { in: CLOSED }, entityKey: sentKey(l.id) } })) return false;
       const sent = read.to.length - refused - held;
-      await this.d.audit.record(tx, { firmId, actor: ACTOR, action: EMAIL_SENT_ACTION, entity: "platform_subscription", entityKey: sentKey(l.id),   // an area entity (AREA_ENTITY); the key names the source line
+      await this.d.audit.record(tx, { firmId, actor: actorNow(), action: EMAIL_SENT_ACTION, entity: "platform_subscription", entityKey: sentKey(l.id),   // an area entity (AREA_ENTITY); the key names the source line
         summary: `The billing email "${subject}" was sent to ${sent} recipient(s)${held ? `; ${held} held by the firm's daily email limit, queued for the next day` : ""}${refused ? `; ${refused} refused it (a suppressed or withdrawn address)` : ""}.`,
         detail: { email: key, version: BILLING_EMAIL_VERSION, source: l.action, recipients: read.to.length, refused, held },
         before: null, after: { email: key, sent, held, refused } });
@@ -147,7 +157,7 @@ export class BillingEmails {
     await this.d.db.$transaction(async (tx) => {
       await tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${`billing-email:${firmId}`}))`;
       if (await tx.auditEvent.count({ where: { firmId, action: { in: CLOSED }, entityKey: sentKey(l.id) } })) return;
-      await this.d.audit.record(tx, { firmId, actor: ACTOR, action: EMAIL_NOT_SENT_ACTION, entity: "platform_subscription", entityKey: sentKey(l.id),
+      await this.d.audit.record(tx, { firmId, actor: actorNow(), action: EMAIL_NOT_SENT_ACTION, entity: "platform_subscription", entityKey: sentKey(l.id),
         summary: `The billing email for "${l.action}" was not sent: ${why}.`, detail: { email: key, source: l.action, reason: why },
         before: null, after: { email: key, sent: 0 } });
     });
