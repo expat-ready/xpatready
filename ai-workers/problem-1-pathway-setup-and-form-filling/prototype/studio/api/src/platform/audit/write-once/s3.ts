@@ -5,7 +5,9 @@
 // How each rule of the port is kept:
 //  1. write once: every put is a conditional put (If-None-Match: *), so a key already written answers 412 and the
 //     adapter throws ArchiveKeyExists; it never reads back and never replaces. A keep-until date not after now is refused
-//     before any request (RangeError).
+//     before any request (RangeError). With a cap (keepDays, staging's PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS; AUD-2s, R1.97)
+//     a keep-until date past now + keepDays is refused the same way, before S3 is called: staging never locks test
+//     lines for 7 years (Lead 61 on #1875). Unset (production): no cap.
 //  2. no deletion inside the keep period: every put carries x-amz-object-lock-mode COMPLIANCE and the keep-until date,
 //     so S3 itself refuses a delete of that version until then, for every caller, the account's root included, and the
 //     date can never be shortened. remove() reads the version's keep-until date first and refuses with ArchiveRetained
@@ -25,11 +27,16 @@ import { BUCKET_NAME, CANADA_REGIONS, DEFAULT_FILES_REGION, S3_TIMEOUT_MS } from
 import { sha256Of } from "./sha256.ts";
 
 /** The settings the binding reads (unset bucket: no archive is wired; PF-11c then closes no firm and raises its alert). */
-export const ARCHIVE_SETTINGS = ["PLATFORM_AUDIT_ARCHIVE_BUCKET", "PLATFORM_AUDIT_ARCHIVE_REGION"] as const;
+export const ARCHIVE_SETTINGS = ["PLATFORM_AUDIT_ARCHIVE_BUCKET", "PLATFORM_AUDIT_ARCHIVE_REGION", "PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS"] as const;
+/** The longest cap PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS may name (a cap is a short test lock; production sets none). */
+export const KEEP_DAYS_MAX = 366;
+const DAY_MS = 86_400_000;
 
 export type S3AuditArchiveOptions = {
   bucket: string;
   region?: string;
+  /** AUD-2s: the longest keep period accepted, in whole days (1 to KEEP_DAYS_MAX). Unset: no cap (production). */
+  keepDays?: number | null;
   /** The archive's clock (remove() compares it with a version's keep-until date). Unset: the machine's. */
   now?: () => Date;
   /** Unset: the task's role (the SDK's default provider chain); no key lives in a setting (PF-24). */
@@ -53,6 +60,7 @@ const SHA256_HEX = /^[0-9a-f]{64}$/;
 export class S3AuditArchive implements AuditArchivePort {
   readonly bucket: string;
   readonly region: string;
+  readonly keepDays: number | null;
   private readonly client: S3Client;
   private readonly now: () => Date;
 
@@ -61,6 +69,9 @@ export class S3AuditArchive implements AuditArchivePort {
     this.region = o.region ?? DEFAULT_FILES_REGION;
     if (!CANADA_REGIONS.includes(this.region)) throw new Error("archive: S3 stays in Canada (P-559): ca-central-1 or ca-west-1");
     this.bucket = o.bucket;
+    const days = o.keepDays ?? null;
+    if (days !== null && !(Number.isInteger(days) && days >= 1 && days <= KEEP_DAYS_MAX)) throw new Error(`archive: keepDays must be a whole number of days, 1 to ${KEEP_DAYS_MAX}`);
+    this.keepDays = days;
     this.now = o.now ?? (() => new Date());
     this.client = new S3Client({
       region: this.region,
@@ -72,7 +83,9 @@ export class S3AuditArchive implements AuditArchivePort {
   async put(key: string, bytes: Buffer, retainUntil: Date): Promise<{ sha256: string }> {
     const k = ArchiveKey.parse(key), until = RetainUntil.parse(retainUntil);
     if (!Buffer.isBuffer(bytes)) throw new TypeError("archive: bytes must be a Buffer");
-    if (until.getTime() <= this.now().getTime()) throw new RangeError("archive: a keep-until date in the past or now is refused");
+    const now = this.now().getTime();
+    if (until.getTime() <= now) throw new RangeError("archive: a keep-until date in the past or now is refused");
+    if (this.keepDays !== null && until.getTime() > now + this.keepDays * DAY_MS) throw new RangeError(`archive: a keep-until date past the cap (PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS, ${this.keepDays} days) is refused`);
     const body = Buffer.from(bytes), sha256 = sha256Of(body);
     try {
       await this.client.send(new PutObjectCommand({
@@ -136,12 +149,20 @@ export type ArchiveEnv = Readonly<Record<string, string | undefined>>;
 const set = (env: ArchiveEnv, name: string): string | null => { const v = env[name]?.trim(); return v ? v : null; };
 
 /** The archive PLATFORM_AUDIT_ARCHIVE_BUCKET names, or null when it is unset (no archive: PF-11c closes no firm). A
- *  malformed bucket or a region outside Canada stops the start-up by the setting's name, never its value. */
+ *  malformed bucket, a region outside Canada or a malformed keep cap stops the start-up by the setting's name, never its
+ *  value. PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS (staging) caps every put's keep-until date; unset (production): none. */
 export function auditArchiveOf(env: ArchiveEnv = process.env, s3: Pick<S3AuditArchiveOptions, "requestHandler" | "credentials" | "now"> = {}): S3AuditArchive | null {
   const bucket = set(env, "PLATFORM_AUDIT_ARCHIVE_BUCKET");
   if (bucket === null) return null;
   if (!BUCKET_NAME.test(bucket)) throw new Error("configuration: PLATFORM_AUDIT_ARCHIVE_BUCKET must be a bucket name (3 to 63 lower-case letters, digits or hyphens; no dots)");
   const region = set(env, "PLATFORM_AUDIT_ARCHIVE_REGION") ?? DEFAULT_FILES_REGION;
   if (!CANADA_REGIONS.includes(region)) throw new Error("configuration: PLATFORM_AUDIT_ARCHIVE_REGION must be a region in Canada, ca-central-1 or ca-west-1 (P-559)");
-  return new S3AuditArchive({ bucket, region, ...s3 });
+  const keep = set(env, "PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS");
+  if (keep !== null && !(/^[1-9][0-9]{0,2}$/.test(keep) && Number(keep) <= KEEP_DAYS_MAX)) throw new Error(`configuration: PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS must be a whole number of days, 1 to ${KEEP_DAYS_MAX} (staging's cap; unset in production)`);
+  // breaker m1: the cap is checked against PLATFORM_ENVIRONMENT too, not only by CDK, so a task changed outside CDK
+  // (a console edit, a run-task override) cannot lock staging's test lines for years or cap production's 7 years
+  const environment = set(env, "PLATFORM_ENVIRONMENT");
+  if (environment === "test" && keep === null) throw new Error("configuration: PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS is required when PLATFORM_ENVIRONMENT=test (staging never locks test lines for years)");
+  if (environment === "production" && keep !== null) throw new Error("configuration: PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS must be unset when PLATFORM_ENVIRONMENT=production (production keeps ARCHIVE_YEARS)");
+  return new S3AuditArchive({ bucket, region, keepDays: keep === null ? null : Number(keep), ...s3 });
 }

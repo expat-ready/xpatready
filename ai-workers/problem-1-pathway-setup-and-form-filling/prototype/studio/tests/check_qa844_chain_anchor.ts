@@ -365,6 +365,60 @@ try {
     ok("QA-844 A12 fail: on the app's walled pool a run outside its job's use is refused", outside !== "", outside);
     ok("QA-844 A12 pass: on the app's walled pool the job, on its declared use, reads every anchored chain as the bypass role", inside.chains >= 8, inside);
   } finally { await walled.$disconnect(); }
+
+  // ------------------------------------------------------- AUD-2s (R1.97): the anchor on staging's capped archive (KEEP_DAYS=1)
+  {
+    const D = 86_400_000;
+    sql(`delete from aud_chain_anchor`);   // a fresh archive: every chain starts afresh
+    clock = new Date(Date.parse(sql(`select to_char(max("at") at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') from audit_event`)) + 3600_000);
+    const t0 = clock.getTime(), capped = Object.assign(fakeAuditArchive(now), { keepDays: 1 });
+    const anchorOn = (port: AuditArchivePort) => new AuditChainAnchor(db, port, () => alerts, now, async () => {});
+    const rc = await anchorOn(capped).run();
+    const objs = await Promise.all([...(await capped.list("audit-chain/")), ...(await capped.list("audit-chain-index/"))].map((k) => capped.get(k)));
+    ok("AUD-2s pass: on an archive capped at 1 day the real anchor writes every head and index entry kept exactly now + 1 day (never ARCHIVE_YEARS)",
+      rc.anchored.includes(FIRM_B) && rc.anchored.includes(FIRM_A) && objs.length >= 6 && objs.every((o) => o !== null && o.retainUntil.getTime() === t0 + D), { anchored: rc.anchored, until: objs.map((o) => o?.retainUntil) });
+    const headB = BigInt(head(FIRM_B)), gone = async (chain = FIRM_B) => { for (const k of [...(await capped.list(`audit-chain/${chain}/`)), indexKey(chain)]) await capped.remove(k); };
+    const expiredLines = () => events("audit_chain_anchor_expired").filter((o) => o.chainKey === FIRM_B);
+
+    // inside the window (1.5 days: the lock is over, the bucket's removal at keepDays + 1 days is not due): a break (firm A)
+    clock = new Date(t0 + 1.5 * D); await gone(FIRM_A);
+    let m = mark(); const e0 = events("audit_chain_anchor_expired").filter((o) => o.chainKey === FIRM_A).length;
+    const inside = await anchorOn(capped).run();
+    ok("AUD-2s fail (breaker M1, Lead 36): on the capped archive a head and index entry missing inside keepDays + 1 days is still a mismatch: audit_chain_break, nothing expired, no fresh head",
+      inside.mismatched.includes(FIRM_A) && since(m, FIRM_A).some((x) => x.kind === "audit_chain_break") && events("audit_chain_anchor_expired").filter((o) => o.chainKey === FIRM_A).length === e0 && !inside.anchored.includes(FIRM_A), { inside, alerts: since(m, FIRM_A) });
+
+    // past the window (2.5 days: removed by the lifecycle, oldest first): expired, verified from genesis, a fresh head and index entry (firm B)
+    clock = new Date(t0 + 2.5 * D); await gone();
+    m = mark(); const e1 = expiredLines().length;
+    const past = await anchorOn(capped).run();
+    const fresh = await capped.get(anchorKey(FIRM_B, headB));
+    ok("AUD-2s pass (breaker M1, Lead 36): on the capped archive a head and index entry missing past keepDays + 1 days is expired: audit_chain_anchor_expired (head and index), no audit_chain_break, a fresh head at the chain's head and its index entry, the mismatch cleared",
+      !past.mismatched.includes(FIRM_B) && past.anchored.includes(FIRM_B) && since(m, FIRM_B).length === 0 && expiredLines().slice(e1).map((o) => o.what).sort().join() === "head,index"
+      && fresh !== null && JSON.parse(fresh.bytes.toString("utf8")).entryHash === hashAt(FIRM_B, Number(headB)) && fresh.retainUntil.getTime() === clock.getTime() + D
+      && (await capped.list("audit-chain-index/")).includes(indexKey(FIRM_B)) && st(FIRM_B)?.mismatchSeq === null, { past, alerts: since(m, FIRM_B), expired: expiredLines().slice(e1) });
+
+    // round 2, breaker M1: the database's owner raises the hint past the head and back-dates that line: the older head is
+    // still listed, which the lifecycle (oldest first) cannot leave, so it is a mismatch, never expired
+    write(FIRM_B, 1);
+    asOwnerNoTriggers(`update audit_event set "at" = '${new Date(clock.getTime() - 3 * D).toISOString()}' where chain_key = '${FIRM_B}' and seq = ${headB + 1n}; update aud_chain_anchor set anchored_seq = ${headB + 1n} where chain_key = '${FIRM_B}'`);
+    m = mark(); const e3 = expiredLines().length;
+    const raised = await anchorOn(capped).run();
+    ok("AUD-2s fail (round 2, breaker M1): on the capped archive a hint raised past the head over a back-dated line, with the older head still listed, is a mismatch (audit_chain_break), never expired, and no head is written over it",
+      raised.mismatched.includes(FIRM_B) && since(m, FIRM_B).some((x) => x.kind === "audit_chain_break") && expiredLines().length === e3 && (await capped.list(`audit-chain/${FIRM_B}/`)).join() === anchorKey(FIRM_B, headB), { raised, alerts: since(m, FIRM_B) });
+
+    // round 2, breaker m1: with that break open, the chain's objects lapsing later does not clear it
+    clock = new Date(t0 + 5 * D); await gone();
+    m = mark(); const e4 = expiredLines().length;
+    const lapsed = await anchorOn(capped).run();
+    ok("AUD-2s fail (round 2, breaker m1): an open break is never cleared by the chain's objects lapsing: still audit_chain_break, no head expired (only the index entry's lapse is logged), no fresh head",
+      lapsed.mismatched.includes(FIRM_B) && since(m, FIRM_B).some((x) => x.kind === "audit_chain_break") && !expiredLines().slice(e4).some((o) => o.what === "head") && (await capped.list(`audit-chain/${FIRM_B}/`)).length === 0 && st(FIRM_B)?.mismatchSeq !== null, { lapsed, alerts: since(m, FIRM_B) });
+
+    // the same loss on an uncapped archive (production, 7 years): still a break, never expired
+    m = mark(); const e2 = expiredLines().length;
+    const uncapped = await anchorOn(fakeAuditArchive(now)).run();
+    ok("AUD-2s fail (Lead 36): on an uncapped archive (production) a missing anchor past the same 2.5 days still raises audit_chain_break, never audit_chain_anchor_expired",
+      uncapped.mismatched.includes(FIRM_B) && since(m, FIRM_B).some((x) => x.kind === "audit_chain_break") && expiredLines().length === e2, { uncapped, alerts: since(m, FIRM_B) });
+  }
 } catch (e) {
   fail++; console.log(`FAIL  the check stopped: ${(e as Error).stack ?? e}`);
 } finally {
