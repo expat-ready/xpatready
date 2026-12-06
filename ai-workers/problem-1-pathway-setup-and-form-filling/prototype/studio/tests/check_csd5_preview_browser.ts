@@ -2,9 +2,10 @@
 // preview panel, walked by screens like a person on an isolated copy (its own database and port, never :4400), on the
 // Visitor visa of acceptance pack 4. Part 1's API checks stay in tests/check_csd5_preview.ts. A pass and a fail per rule:
 //   BR-1 a stored PDF opens from its name on the line / a link refused as "Checking for viruses…" (409) or "Removed —
-//        infected file" (410) shows those words in the panel with no bytes fetched. Case files have no scan state until
-//        PF-F3 (R1.66), so main's API never answers 409/410 yet: those two answers are injected at the network layer, and
-//        the panel must never say "Checked: clean" for a file the API calls NOT_SCANNED.
+//        infected file" (410) shows those words in the panel with no bytes fetched. The scan gate (PF-F3, R1.66) answers
+//        both on this route, but a file is rarely caught mid-scan, so the gate's own two answers are injected at the
+//        network layer (QA-893; j_66 W1 walks the real one), and the panel never says "Checked: clean" for a file the
+//        link's answer calls NOT_SCANNED.
 //   BR-2 the network log holds one link request and bytes only from /document-previews/; no <iframe>, <embed>, <object>
 //   BR-3 DW6: a PDF whose /OpenAction is JavaScript renders, its marker never appears, no dialog opens, the "Contains
 //        scripts" warning shows / a plain PDF shows none
@@ -169,8 +170,11 @@ try {
   ok("CS-D5 BR-4: a person of another firm gets the download's 404 words for the link", other[0] === 404 && other[1] === "No such document.", other);
 
   // BR-1 fail (the race): the link answers 409 / 410: the requirement's words in the panel, no bytes fetched.
+  // QA-893: the answers are the scan gate's own Problem Details (gate.ts, words.ts), as the API sends them.
+  const GATE = { 409: { type: "https://expatready.local/problems/file-still-checking", status: 409, title: "Still being checked", detail: "This file is still being checked for viruses. Try again in a minute." },
+    410: { type: "https://expatready.local/problems/file-removed-unsafe", status: 410, title: "Removed: unsafe file", detail: "The virus check found this file unsafe, so it cannot be opened. It is kept for the record." } };
   for (const [status, words] of [[409, "Checking for viruses…"], [410, "Removed — infected file"]] as const) {
-    await page.route("**/preview-link", (r) => r.fulfill({ status, contentType: "application/json", body: JSON.stringify({ statusCode: status, message: words }) }));
+    await page.route("**/preview-link", (r) => r.fulfill({ status, contentType: "application/problem+json", body: JSON.stringify(GATE[status]) }));
     await openFile(d2);
     await page.locator('[data-preview-state="refused"]').waitFor({ timeout: 10_000 });
     ok(`CS-D5 BR-1 fail: a link answered ${status} shows "${words}" in the panel and no bytes are fetched`, (await panel.getByText(words).count()) === 1 && !net.some((n) => n.includes("/document-previews/")), net);
