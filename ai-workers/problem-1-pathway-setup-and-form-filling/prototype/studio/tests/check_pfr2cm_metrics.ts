@@ -22,7 +22,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { MoneyScope } from "../api/src/client-money/reads/visibility.ts";
 import { overBudget, REPORT_KEYS, type MetricAnswer, type MetricFilters, type ReportAnswer } from "../ports/metrics.ts";
-import { AGEING_BUCKETS, bucketOf, frameOf, major, moneyMetrics, MoneyReports, openSql, taxNameOf } from "../api/src/client-money/reports/metrics.ts";
+import { AGEING_BUCKETS, bucketOf, frameOf, major, moneyMetrics, openSql, taxNameOf } from "../api/src/client-money/reports/metrics.ts";
 import { DUE_SQL, FACTS_LATERAL } from "../api/src/client-money/reads/status-sql.ts";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { walledPool, wallUnscopedQueries, withFirm } from "../api/src/platform/firm-scope.ts";
@@ -32,7 +32,7 @@ import { MetricRegistry } from "../api/src/platform/reports/registry.ts";
 import { ReportsController } from "../api/src/platform/reports/routes.ts";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import type { Db } from "../api/src/core.ts";
-import feature from "../api/src/features/client-money-metrics.ts";
+import feature, { MoneyReports } from "../api/src/features/client-money-metrics.ts";
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
 const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";

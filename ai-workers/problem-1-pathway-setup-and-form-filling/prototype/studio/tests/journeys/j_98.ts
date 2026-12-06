@@ -45,7 +45,7 @@ const api = async (t: string, method: string, path: string, body?: unknown): Pro
   const text = await r.text(); let b: unknown = null; try { b = JSON.parse(text); } catch { /* not JSON */ }
   return { status: r.status, body: b, text };
 };
-const FO4C = "FO-4c, the Corporate screens (no BACKLOG row, QA-604)";
+const FO4C = "FO-4c, the Corporate screens (QA-604)";
 const note = (s: string) => console.log(`  note: stand-in: ${s}`);
 const seen = async (p: Page, ms = 1500) => { await p.waitForTimeout(ms); return (await p.locator("main").innerText().catch(() => "")).replace(/\s+/g, " "); };
 const browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
@@ -78,7 +78,8 @@ try {
   let PROSPECT = "", opened = false;
   if (await corpBtn.count()) {
     await corpBtn.click();
-    const company = owner.getByLabel(/Company/i).first();
+    // The field's label starts with "Company": the shell's search box ("Find a person, company or file") also says company (FO-4c).
+    const company = owner.getByLabel(/^Company/i).first();
     if (await company.count()) { await company.fill(COMPANY); await owner.getByRole("button", { name: /^(Engage|Create|Save)/ }).last().click(); }
     await owner.waitForURL(/\/front-office\/prospects\//, { timeout: 15_000 }).catch(() => undefined);
     PROSPECT = sql(`select coalesce((select p.id::text from fo_prospect p join fo_company c on c.id = p.subject_company_id where p.lead_id = '${LEAD}' and p.type = 'CORPORATE' and c.operating_name = '${COMPANY}' limit 1), '')`);

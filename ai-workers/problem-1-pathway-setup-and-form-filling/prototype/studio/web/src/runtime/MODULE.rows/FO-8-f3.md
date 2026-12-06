@@ -1,0 +1,1 @@
+Tests: tests/check_fo8f3_offer_principal_browser.ts (FO-8-f3: the "Open a case?" card asks for the principal's name when the client's is outside 2 to 120 characters, `clients.tsx` `OfferCard`; the open-case API unchanged).

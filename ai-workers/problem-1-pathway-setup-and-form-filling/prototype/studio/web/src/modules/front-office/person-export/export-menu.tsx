@@ -1,8 +1,9 @@
 // PF-26s (R1.34; concept-addendum.md §2, §3, §4, §8; AG-2-93; SA-11-36, SA-11-40; journey j_34): "More › Export personal
-// data" at the end of a lead's or prospect's header, and the line under the header that says where this user's latest
+// data" at the end of a lead's, prospect's or client's header, and the line under the header that says where this user's latest
 // export of the person is. The server decides who is offered it (`exports/allowed`); the screen never guesses from keys.
 // The page wraps its header and what follows in <PersonExportScope>, puts <ExportMoreMenu/> in the header row and
-// <ExportLine/> under it. Client records get the same menu when their record screen exists (§5, named gap).
+// <ExportLine/> under it. PF-26s part 2: the client record (`runtime/clients.tsx`, /clients/:id; a past client is the
+// same page) carries it too, for the client's person (`fo_person_id`; a company client has none, so no menu).
 import * as React from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Button } from "@/components/ui/controls";

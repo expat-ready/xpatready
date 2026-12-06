@@ -189,7 +189,7 @@ try {
   const none = await api(null, "GET", base);
   ok("A1: no sign-in → 401", none.status === 401, none.status);
   const blank = await api(tOwnerA, "POST", base, { reason: "   " });
-  ok("A2: a blank Why → 422 "Check the details" naming the reason field", (blank.status === 400 || blank.status === 422) && words(blank.body) && /reason/.test(JSON.stringify(blank.body)) && true, blank.body);
+  ok("A2: a blank Why → 422 “Check the details” naming the reason field", (blank.status === 400 || blank.status === 422) && words(blank.body) && /reason/.test(JSON.stringify(blank.body)) && true, blank.body);
   const long = await api(tOwnerA, "POST", base, { reason: "x".repeat(301) });
   ok("A3: a 301-character Why is refused in words (4xx, never 500)", (long.status === 400 || long.status === 422) && words(long.body), long.status);
   const ghost = await api(tOwnerA, "POST", "/front-office/people/00000000-0000-4000-8000-000000000000/exports", { reason: "qa" });

@@ -3,7 +3,10 @@
 // its open and Won stages as columns, each with its count and its totals per currency, never one sum across currencies.
 // A column shows 200 cards, then "Load more"; the board scrolls inside itself, never the page. The List is the
 // accessible route and carries the filters: stage (with Lost, found only here), owner and the day it was engaged, all kept
-// in the address. The Corporate switch is FO-4c's.
+// in the address.
+// FO-4c (AG-2-52, AG-2-53; addendum-fo-4c S3): an Individual / Corporate switch, kept in the address (`?type=CORPORATE`):
+// the board, the List, their filters and saved views (`fo.pipeline.corporate`) are that pipeline's. A switch keeps the
+// Board/List choice and the sources, and drops the stage filter (each pipeline has its own stages).
 // FO-4 part 2a-ii (P-736; AG-2-18 rule 7): a card is also moved by dragging it, with the browser's own drag-and-drop
 // (no package). A drop runs the same move as "Move to…", so the server's rules decide: a drop on Won is refused with
 // AG-2-26 rule 3's words and the card stays; a drop on "Lost" opens the loss flow and moves nothing until a reason is
@@ -29,8 +32,14 @@ import { useSavedList, ViewsMenu } from "@/modules/platform/saved-views";
 const LIST_WORDS = ["stage", "owner", "from", "to", "source"] as const;   // PF-22s part 5: what a saved view of the Pipeline keeps
 const PAGE = 200;
 const sourceQs = (sources: string[]) => sources.map((x) => `source=${encodeURIComponent(x)}`).join("&");
-const useBoard = (sources: string[] = [], enabled = true) => useQuery({ enabled, queryKey: ["fo", "prospects", "board", ...(sources.length ? [sources] : [])],
-  queryFn: async () => Board.parse(await staffApi(`/front-office/pipelines/INDIVIDUAL/board${sources.length ? `?${sourceQs(sources)}` : ""}`)) });
+type Pipe = "INDIVIDUAL" | "CORPORATE";
+/** The pipeline the address asks for (Individual unless `?type=CORPORATE`). */
+const pipeOf = (params: URLSearchParams): Pipe => ((params.get("type") ?? "").toUpperCase() === "CORPORATE" ? "CORPORATE" : "INDIVIDUAL");
+const listName = (t: Pipe) => (t === "CORPORATE" ? "fo.pipeline.corporate" : "fo.pipeline.individual");
+/** A fresh address on pipeline `t` (Individual is the plain address). */
+const base = (t: Pipe, more: Record<string, string> = {}) => new URLSearchParams({ ...(t === "CORPORATE" ? { type: "CORPORATE" } : {}), ...more });
+const useBoard = (type: Pipe, sources: string[] = [], enabled = true) => useQuery({ enabled, queryKey: ["fo", "prospects", "board", ...(type === "CORPORATE" ? ["CORPORATE"] : []), ...(sources.length ? [sources] : [])],
+  queryFn: async () => Board.parse(await staffApi(`/front-office/pipelines/${type}/board${sources.length ? `?${sourceQs(sources)}` : ""}`)) });
 /** The address with these sources (`?source=` once per source), every other filter kept. */
 const withSources = (params: URLSearchParams, sources: string[]) => { const p = new URLSearchParams(params); p.delete("source"); for (const x of sources) p.append("source", x); return p; };
 /** Leads' Source control on the prospects (R1.30): choosing toggles one source, kept in the address. */
@@ -49,15 +58,15 @@ function Failed({ error, retry, what }: { error: unknown; retry: () => void; wha
 }
 function BoardView() {
   const me = useStaff(), owners = useOwners(), move = useMove();
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useSearchParams(), type = pipeOf(params);
   const src = useAddressSources(params);
   // PF-22s review r1 (Lead M3, BR-13): a view that shows this person nothing shows nothing on the Board too, never every card.
-  const saved = useSavedList("fo.pipeline.individual", "fo_prospect", ["source"], params, "prospects", src.ready ? { source: src.sources } : undefined);
-  const board = useBoard(src.sources, src.ready && saved.ready && !saved.nothing);   // review r2 R2-1: never before the view is known
-  const filters = <div className="flex flex-wrap items-center gap-3" data-board-filters><ViewsMenu list="fo.pipeline.individual" kind="fo_prospect" keys={["source"]} noun="prospects" board describe={(_k, v) => words(v)} /><ProspectSources src={src} params={params} setParams={setParams} /></div>;
+  const saved = useSavedList(listName(type), "fo_prospect", ["source"], params, "prospects", src.ready ? { source: src.sources } : undefined);
+  const board = useBoard(type, src.sources, src.ready && saved.ready && !saved.nothing);   // review r2 R2-1: never before the view is known
+  const filters = <div className="flex flex-wrap items-center gap-3" data-board-filters><ViewsMenu list={listName(type)} kind="fo_prospect" keys={["source"]} noun="prospects" base={type === "CORPORATE" ? { type } : undefined} board describe={(_k, v) => words(v)} /><ProspectSources src={src} params={params} setParams={setParams} /></div>;
   // The value on a card comes from the list (the board route carries names and totals only).
   const vq = src.sources.length ? `&${sourceQs(src.sources)}` : "";   // the same sources as the board (never an unfiltered list)
-  const rows = useQuery({ enabled: src.ready && saved.ready && !saved.nothing, queryKey: ["fo", "prospects", "list", vq], queryFn: async () => ProspectRows.parse(await staffApi(`/front-office/prospects?type=INDIVIDUAL${vq}`)) });
+  const rows = useQuery({ enabled: src.ready && saved.ready && !saved.nothing, queryKey: ["fo", "prospects", "list", type, vq], queryFn: async () => ProspectRows.parse(await staffApi(`/front-office/prospects?type=${type}${vq}`)) });
   const [more, setMore] = React.useState<Record<string, number>>({});
   const go = useNavigate();
   // The card being dragged, and the column the pointer is over (for the outline). Only a person who may move
@@ -130,28 +139,28 @@ function BoardView() {
 }
 function ListView() {
   const me = useStaff(), owners = useOwners(), move = useMove();
-  const [params, setParams] = useSearchParams();
-  const board = useBoard();   // the stages, for the Stage filter and "Move to…"
+  const [params, setParams] = useSearchParams(), type = pipeOf(params);
+  const board = useBoard(type);   // the stages, for the Stage filter and "Move to…"
   const src = useAddressSources(params);
   const f = { stage: params.get("stage") ?? "", owner: params.get("owner") ?? "", from: dayParam(params, "from"), to: dayParam(params, "to") };   // sent and compared; the fields show the address as typed (review round 3)
   const set = (k: keyof typeof f, v: string) => { const p = new URLSearchParams(params); if (v) p.set(k, v); else p.delete(k); setParams(p, { replace: true }); };
-  const saved = useSavedList("fo.pipeline.individual", "fo_prospect", LIST_WORDS, params, "prospects", src.ready ? { ...f, source: src.sources } : undefined);   // PF-22s part 5: custom-field words; a view that shows nothing
+  const saved = useSavedList(listName(type), "fo_prospect", LIST_WORDS, params, "prospects", src.ready ? { ...f, source: src.sources } : undefined);   // PF-22s part 5: custom-field words; a view that shows nothing
   const qs = (Object.keys(f) as (keyof typeof f)[]).filter((k) => f[k]).map((k) => `&${k}=${encodeURIComponent(f[k])}`).join("") + (src.sources.length ? `&${sourceQs(src.sources)}` : "") + saved.qs;
   // QA-572: a from day after the to day is said at the field and never sent; no list stands under it (break M1).
   const badRange = rangeError(f.from, f.to);
-  const rows = useQuery({ enabled: src.ready && !badRange && saved.ready && !saved.nothing, queryKey: ["fo", "prospects", "list", qs], queryFn: async () => ProspectRows.parse(await staffApi(`/front-office/prospects?type=INDIVIDUAL${qs}`)) });
+  const rows = useQuery({ enabled: src.ready && !badRange && saved.ready && !saved.nothing, queryKey: ["fo", "prospects", "list", type, qs], queryFn: async () => ProspectRows.parse(await staffApi(`/front-office/prospects?type=${type}${qs}`)) });
   const stages = board.data?.stages ?? [];
   const lost = f.stage === "LOST";
   return (
     <>
       <div className="flex flex-wrap items-end gap-3" data-filters>
-        <ViewsMenu list="fo.pipeline.individual" kind="fo_prospect" keys={LIST_WORDS} noun="prospects" base={{ view: "list" }} describe={(k, v) => (k === "stage" ? stages.find((s) => s.key === v)?.label : k === "owner" ? owners.name(v) : k === "source" ? words(v) : undefined)} />
+        <ViewsMenu list={listName(type)} kind="fo_prospect" keys={LIST_WORDS} noun="prospects" base={{ view: "list", ...(type === "CORPORATE" ? { type } : {}) }} describe={(k, v) => (k === "stage" ? stages.find((s) => s.key === v)?.label : k === "owner" ? owners.name(v) : k === "source" ? words(v) : undefined)} />
         <Field label="Stage"><Select value={f.stage} onChange={(e) => set("stage", e.target.value)}><option value="">Every stage but Lost</option>{stages.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}</Select></Field>
         {!owners.oneUser && owners.choices.length ? <Field label="Owner"><Select value={f.owner} onChange={(e) => set("owner", e.target.value)}><option value="">Everyone</option>{owners.choices.map((o) => <option key={o.staffId} value={o.staffId}>{o.displayName}</option>)}</Select></Field> : null}
         <Field label="Engaged from" error={badRange} calm><DayInput value={params.get("from") ?? ""} max={f.to || undefined} onDay={(v) => set("from", v)} /></Field>
         <Field label="Engaged to"><DayInput value={params.get("to") ?? ""} min={f.from || undefined} onDay={(v) => set("to", v)} /></Field>
         <div className="flex min-h-9 items-center"><ProspectSources src={src} params={params} setParams={setParams} /></div>
-        {qs ? <Button variant="link" size="sm" data-clear onClick={() => setParams(new URLSearchParams({ view: "list" }), { replace: true })}>Clear filters</Button> : null}
+        {qs ? <Button variant="link" size="sm" data-clear onClick={() => setParams(base(type, { view: "list" }), { replace: true })}>Clear filters</Button> : null}
       </div>
       {board.isError ? <Failed error={board.error} retry={() => board.refetch()} what="the stages (the Stage filter and Move to… need them)" /> : null}
       {src.blocked ? <SourcesBlocked sources={src.sources} />
@@ -185,21 +194,26 @@ export function PipelinePage() {
 }
 function PipelineBody() {
   const [params, setParams] = useSearchParams();
-  const list = params.get("view") === "list";
+  const list = params.get("view") === "list", type = pipeOf(params), sources = params.getAll("source");
   const chip = (on: boolean) => cn("min-h-8 rounded-full border px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", on ? "border-primary bg-primary/10 font-medium text-text-link" : "border-border bg-surface-raised text-text hover:bg-text/5");
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-4">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold text-text">Pipeline</h1>
-          <p className="mt-1 text-sm text-text-muted">Prospects you are working, by stage. Lost prospects are in the List, under Stage: Lost.</p>
+          <p className="mt-1 text-sm text-text-muted">{type === "CORPORATE" ? "Employers you are working, by stage." : "Prospects you are working, by stage."} Lost prospects are in the List, under Stage: Lost.</p>
         </div>
-        <div role="group" aria-label="Show prospects as" className="flex gap-2">
-          <button type="button" data-view="board" aria-pressed={!list} className={chip(!list)} onClick={() => setParams(withSources(new URLSearchParams(), params.getAll("source")), { replace: true })}>Board</button>
-          <button type="button" data-view="list" aria-pressed={list} className={chip(list)} onClick={() => setParams(withSources(new URLSearchParams({ view: "list" }), params.getAll("source")), { replace: true })}>List</button>
+        <div className="flex flex-wrap gap-4">
+          <div role="group" aria-label="Pipeline" className="flex gap-2" data-pipeline-switch>
+            {(["INDIVIDUAL", "CORPORATE"] as const).map((t) => <button key={t} type="button" data-pipe={t} aria-pressed={type === t} className={chip(type === t)} onClick={() => setParams(withSources(base(t, list ? { view: "list" } : {}), sources), { replace: true })}>{t === "CORPORATE" ? "Corporate" : "Individual"}</button>)}
+          </div>
+          <div role="group" aria-label="Show prospects as" className="flex gap-2">
+            <button type="button" data-view="board" aria-pressed={!list} className={chip(!list)} onClick={() => setParams(withSources(base(type), sources), { replace: true })}>Board</button>
+            <button type="button" data-view="list" aria-pressed={list} className={chip(list)} onClick={() => setParams(withSources(base(type, { view: "list" }), sources), { replace: true })}>List</button>
+          </div>
         </div>
       </header>
-      {list ? <ListView /> : <BoardView />}
+      {list ? <ListView key={type} /> : <BoardView key={type} />}
     </div>
   );
 }
