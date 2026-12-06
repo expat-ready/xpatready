@@ -136,6 +136,14 @@ export function FirmSignCard({ r, client, repName, onChanged }: { r: Retainer; c
   );
 }
 
+/** Whether a Signed retainer's signing state is still being read for SignedFiles (the same query): the card waits for it, so
+ *  the status line and the two buttons appear together, never the buttons a moment later (no layout shift; J-54 W6). */
+export function useSignedFilesPending(retainerId: string | undefined, signed: boolean): boolean {
+  const me = useStaff(), on = signed && !!retainerId && can(me, R_KEY.download);
+  const state = useSigningState(retainerId ?? "", on, () => false);
+  return on && state.isPending;
+}
+
 /** S2: "Signed copy" and "Evidence" of a retainer signed electronically by everyone, for a person with
  *  agent/retainer:download (B-1). `line` adds "Signed by <client> and <representative> on <date>." (the card). */
 export function SignedFiles({ retainerId, client, line = false }: { retainerId: string; client: string; line?: boolean }) {

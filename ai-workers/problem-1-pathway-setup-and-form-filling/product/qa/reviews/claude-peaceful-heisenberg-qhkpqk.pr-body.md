@@ -46,7 +46,7 @@ Mutation: firm-sign.tsx the frame not closed on the firm's signature (`!firmSign
 * `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base.
 * `tsx tests/check_fo6ds_send_browser.ts 4441 xr_studio_screens_r154`: **51 passed, 0 failed (exit 0)**.
 * `tsc -p web/tsconfig.json --noEmit`: no errors. `eslint` on `retainers/` and `sign/`: clean.
-* J-54 on a fresh isolated copy (`isolated.sh j54r154 4442 start --ttl 60 PLATFORM_IDENTITY=local`, then `tsx studio/tests/journeys/j_54.ts j54r154 4442`, stand-in rail): **22 passed, 0 failed (exit 0)**. W3 passes, and so does W6, including "the prospect's card offers the signed copy" (PASS, was HELD).
+* J-54 on a fresh isolated copy (`isolated.sh j54r154 4442 start --ttl 60 PLATFORM_IDENTITY=local`, then `tsx studio/tests/journeys/j_54.ts j54r154 4442`, stand-in rail): **22 passed, 0 failed (exit 0)**. W3 passes, and so does W6, including "the prospect's card offers the signed copy" (PASS, was HELD). On the breaker-fix head (456b3cb) one run held that line: j_54 counts the buttons as soon as the card says Signed, while the buttons waited for the signing state. Fix: a Signed retainer's card stays "Loading the retainer…" until that read is done, so the line and the buttons appear together (no layout shift). After it, on two fresh copies (`isolated.sh j54g1 4445`, `j54g2 4445`): **22/22 each (exit 0)**, W3 and W6 with the card's button PASS; `check_fo6ds_r154_browser` 43/43, `check_fo5s_retainer_screens_browser` 66/66, `check_fo5sd_declined_browser` 20/20 on `r2`.
 * Each mutation above was run on the same copy after a web rebuild, caught (exit 1), then reverted and rebuilt.
 
 ## Review rounds
@@ -63,6 +63,8 @@ Mutation: firm-sign.tsx the frame not closed on the firm's signature (`!firmSign
   * **m3** ("Failed to fetch" on a lost download): our words now. Fail line added.
   * **m4** (focus lost when the frame closes): the focus moves to the card's heading, then to the success line.
   * **m5** (the new-tab link 20 px at 375): now at least 44 px.
+
+* **Round 2 on 456b3cb44a:** the reviewer re-checked the fixes: Approve 456b3cb44a44868b73938fda1afbce268d69b572 (PR comment). The J-54 race fix above came after it, so the new head gets a fresh reviewer's whole-head review (REVIEW.md §6).
 
 ## Questions for the tech lead
 * Requests sent before this PR with a firm signer stay "Client signed" until part 2 (the reviewer's note; G4 in the concept). Recommendation: part 2 next, as Lead 39 ordered.

@@ -13,7 +13,7 @@ import { useStaff } from "../sales/sales-frame";
 import { staffApi, StaffApiError } from "../sales/session";
 import { CLOSED, R_KEY, Representatives, Retainer, RetainerRows, STATUS, Templates } from "./contract";
 import { DeclinedLine } from "./declined";
-import { SignedFiles } from "./firm-sign";
+import { SignedFiles, useSignedFilesPending } from "./firm-sign";
 
 export function RetainerCard({ prospectId, name, working }: { prospectId: string; name: string; working: boolean }) {
   const me = useStaff(), nav = useNavigate();
@@ -32,8 +32,9 @@ export function RetainerCard({ prospectId, name, working }: { prospectId: string
       setError({ field, text: e instanceof StaffApiError ? (field ? e.field(field)! : e.message) : "Could not prepare the retainer. Please try again." });
     },
   });
-  if (!can(me, R_KEY.list)) return null;
   const latest = rows.data?.find((r) => r.kind === "RETAINER") ?? null;
+  const filesPending = useSignedFilesPending(latest?.id, latest?.status === "SIGNED");   // FO-6ds r154 S2: line and buttons together
+  if (!can(me, R_KEY.list)) return null;
   const live = latest && !CLOSED.includes(latest.status) ? latest : null;
   const s = live ? STATUS[live.status] : null;
   const mayPrepare = !live && working && can(me, R_KEY.draft);
@@ -47,7 +48,7 @@ export function RetainerCard({ prospectId, name, working }: { prospectId: string
   return (
     <section aria-labelledby="fo-retainer" data-retainer-card className="rounded-xl border border-border bg-surface-raised p-4">
       <h2 id="fo-retainer" className="text-sm font-semibold">Retainer</h2>
-      {rows.isPending ? <p className="mt-2 text-sm text-text-muted" data-loading>Loading the retainer…</p>
+      {rows.isPending || filesPending ? <p className="mt-2 text-sm text-text-muted" data-loading>Loading the retainer…</p>
         : rows.isError ? <p className="mt-2 text-sm text-text-muted">{rows.error instanceof StaffApiError && rows.error.status === 404 ? "You cannot see this prospect's retainers." : "Could not load the retainer."}</p>
           : live && s ? (
             <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
