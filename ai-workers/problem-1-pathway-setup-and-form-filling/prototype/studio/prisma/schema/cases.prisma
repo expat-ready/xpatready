@@ -112,6 +112,10 @@ model Case {
   enteredFirm             EnteredSection[]     @relation("EnteredSectionCaseFirm") // CS-W2 part answers
   snapshotsFirm           AnswerSnapshot[]     @relation("AnswerSnapshotCaseFirm")
   formsFirm               FormInstance[]       @relation("FormInstanceCaseFirm")
+  checklistLinesFirm      ChecklistLine[]      @relation("ChecklistLineCaseFirm") // CS-W2 part evidence
+  documentReviewsFirm     DocumentReview[]     @relation("DocumentReviewCaseFirm")
+  readValuesFirm          ReadValue[]          @relation("ReadValueCaseFirm")
+  answerChecksFirm        AnswerCheck[]        @relation("AnswerCheckCaseFirm")
 
   @@unique([id, firmId])
   @@unique([workspaceId, firmId, idempotencyKey])
@@ -324,6 +328,7 @@ model CaseStage {
   tasks       CaseTask[]
   closedCases Case[]            @relation("CaseClosedFromStage") // CS-C1a
   tasksFirm   CaseTask[]        @relation("CaseTaskStageFirm") // CS-W2 part cases
+  linesFirm   ChecklistLine[]   @relation("ChecklistLineStageFirm") // CS-W2 part evidence
 
   @@unique([caseId, ord])
   @@unique([caseId, combinationId])
