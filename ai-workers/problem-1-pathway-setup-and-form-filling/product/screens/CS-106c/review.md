@@ -49,3 +49,36 @@ BIC-03 No stale answers: **Not met** (I-3). BIC-04 Incomplete is normal: Met ("�
 No visible-browser walk by hand, no keyboard-only walk by hand, and no 200 % zoom check on the new block (640 px width checked instead). No screen reader. Intended users (D17, D20) stay with the founder. No race test of two `prospect.won` deliveries on a held client.
 
 Reviewer: Changes 4a5747130bea01a3d9dd1d948b89bd87b04860e3
+
+## Round 2 (diff only: `git diff 4a5747130b..9c04eb8e65`, head `9c04eb8e6523e43357db2adafc7be784ef2f81f2`)
+REVIEW.md §6.2 and P-277: I read only the two commits since round 1 (622c3f12a8, 9c04eb8e65) and checked each answer. Line numbers are from the head.
+
+**1 Important, 1 Nit, 0 Pre-existing** (new in this round; P-2 stays open, see below). Verdict: **Block** (one Important is open after round 2, so the tech lead decides, REVIEW.md §6.3). Journey score: 8/10, carried over from round 1 (`journey-test-reviewer-2026-12-05.md`). The diff changes no flow on the page, only wording, wrapping and the ranking/pass-mark sentence, so I did not walk the journey again.
+
+My checks: `check_cs106c_case_scores` passed 42/42 on my own fresh copy (:4491, stopped afterwards). I also ran a pure probe of `gridInputs` and `staleOf` from the head (below). I did not rerun the other suites; the builder reports them green.
+
+### Round-1 findings, answered
+| Finding | Answer | Held? |
+|---|---|---|
+| I-1 (wrong record shown) | `fromLead` (`api/src/assessments.ts:129-138`) returns the lead's result only when the case's own `case.opened` module event names this case and the lead's `prospect_id`. Only `openCaseFromOffer` writes that event (`api/src/case-clients/prospect-won.ts:221`). A direct opening with `clientId` writes none, so it gets null. The new L line covers it (a second case on the same client, another principal, gives null on both GET paths). | **Fixed (root cause).** The rule is now "the case opened from the won prospect", not "any case of the client". **No filter by combination: I accept the reason.** Each result is labelled with its program name and release, and contract §3.2 shows the lead's result on that case. Showing a lead's visitor-visa result on its own case is labelled data, not data shown for the wrong person. A small leftover is N-4. |
+| I-2 (false statement from missing data) | `leadGrids` (`:54-60`) describes each grid from the release named by the result's own `release_id` (`configRelease.findMany` by id, same workspace, never the newest). If the release is unknown, the grid gets no model, pass mark or gap. The page says "Ranking total" and the ranking sentence only for `DRAW_RANKING` (`web/src/runtime/eligibility-scores.tsx:34`), and the pass-mark sentence only for `FIXED_PASS_MARK`. P lines cover a described grid, an unknown grid and a grid with lines still waiting. | **Fixed (root cause).** No API line forges a FIXED_PASS_MARK lead grid end to end. The pure lines plus the one call site are enough while the door returns no scores (AS-1x). |
+| I-3 (stale result not flagged, BR-13) | `gridInputs` (`:65-82`) records the grids' facts. The principal's factors, the "with spouse" inputs, a derived fact's inputs, and the spouse's factors are each read for the spouse (`for`). `staleOf` (`:84-90`) reads each fact back for its own person; `fresh()` uses it (`:272-274`). P lines: the spouse's answer changes, and the principal's run reads out of date, naming the spouse's fact, its old value and its new value. | **Fixed for what it claims** (a changed answer). My probe agrees. **Not fixed when the spouse joins or leaves the case:** see I-4, which is the same class and sits in this fix's own code. |
+| N-1 (protocol detail) | `readOnly` now answers through `@Res` with `Allow: GET, HEAD` (`:304`). The L line checks the header. GET and HEAD still reach `@Get` first (same route order). | Fixed. |
+| N-2 (test proves less than its name) | New L line: a spouse is added, and `?person=<spouse>` gives `from_lead === null`. | Fixed. |
+| N-3 (missing guard) | `prospect-won.ts` fills the result only when `case.count` is 0 (+92). | Fixed. It has no suite line, which is acceptable for a Nit. |
+| P-1 | The principal's own grid facts are now in `inputs` (`gridInputs`, PRINCIPAL role). | Fixed with I-3. |
+| P-2 (no RLS on `case_client`) | Left as Pre-existing and raised to the tech lead. | Stays open as Pre-existing. It does not block. |
+
+### New in round 2
+**I-4. Important: a run not flagged out of date when a spouse joins or leaves the case (bug class: stale result not flagged, BR-13).** In `api/src/assessments.ts:65-90`, `gridInputs` records the spouse's facts only when a spouse was on the case at run time (`if (spouse)`). The run does not record who the spouse was. `fresh()` (`:272-276`) checks only whether the run's own person is still travelling. My pure probe used `gridInputs`, `staleOf` and `assess` from the head, with the suite's Sample grid:
+- (A) The principal's run is made before a spouse is added: total 4 so far, the spouse line reads "—". Then the spouse is added and answers. `assess` now gives 7, but `staleOf(...).out_of_date` is **false**.
+- (B) The run is made with the spouse (total 7), then the spouse leaves the case. `assess` now gives 4, but `out_of_date` is **false**, as long as the removed spouse's answers are still read.
+
+Case (A) is the usual order: a case opened from the offer has the principal only, and family members are added later. Staff would then see the earlier total and outcome with no "out of date" mark. This is symptom versus root cause: the fix compares answer values, but what a run reads also depends on who the spouse is. **Fix:** put the spouse used into the envelope (for example `spouse: <subjectId|null>`). In `fresh()`, compare it with `spouseOf(c, x.subjectId)` and mark the run out of date in words when they differ ("the spouse or partner on the case changed"), as the travelling check already does. Add an L or P fail line: run the principal, add a spouse, and the run reads out of date.
+
+**N-4. Nit: the lead's result follows the case's provenance, not its person (bug class: missing identity check).** `fromLead` trusts `case.opened`. But `openCaseFromOffer` accepts a `principal` in the body (`prospect-won.ts:212`). An API caller can open the offer's case for another named person, and that person's page would show the lead's result. The page itself sends only `clientActor` (`web/src/runtime/clients.tsx:225`), so this cannot happen from the page today. **Fix:** drop `principal` from the open-case body, or label the block with the lead's person. Also check that the principal is the subject FO-8 made from the prospect.
+
+### Scores changed since round 1
+D1 1 (I-1 and I-2 fixed) · D2 1 · D4 ½ (I-4) · D6 ½ (I-4) · D16 1 (N-2; the I-1 and I-3 fail lines added) · D18 1. Unchanged: the others. BIC-03 No stale answers: **Partly met.** A changed answer is now flagged; a spouse joining or leaving the case is not (I-4).
+
+Reviewer: Block 9c04eb8e6523e43357db2adafc7be784ef2f81f2

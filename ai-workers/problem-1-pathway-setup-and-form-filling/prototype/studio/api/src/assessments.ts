@@ -35,6 +35,9 @@ export type Envelope = {
   releaseId: string; packId: string | null; packVersion: number; rulesAsOfByProgram: Record<string, string>;
   disclaimerText: string; disclaimerLocale: string; createdBy: string; createdAt: string; runType: "MANUAL" | "RERUN";
   reason: string | null; source: "stand-in"; person: string; inputs: Input[]; results: ProgramResult[];
+  /** CS-106c review I-4: the spouse or partner the principal's grids read (null: none on the case); absent on runs made
+   *  before CS-106c, which are never compared on it. */
+  spouse?: string | null;
 };
 const fieldError = (field: string, message: string): never => { throw new HttpException({ type: "https://expatready.local/problems/validation", title: "Some details need fixing", status: 400, detail: message, errors: [{ field, message }] }, HttpStatus.BAD_REQUEST); };
 const refused = (detail: string): never => { throw new HttpException({ type: "https://expatready.local/problems/not-possible", title: "Not possible now", status: 409, detail }, HttpStatus.CONFLICT); };
@@ -80,6 +83,9 @@ export function gridInputs(s: Snapshot, known: Known, person: string, spouse: st
   }
   return out;
 }
+/** Review I-4: the principal's run on a release whose grids have a spouse's factor depends on who the spouse is. */
+export const spouseCounts = (s: Snapshot, c: { participants: { subjectId: string; role: string }[] }, person: string) =>
+  c.participants.find((x) => x.subjectId === person)?.role === "principal" && (s.score_grids ?? []).some((g) => (!g.combinations?.length || g.combinations.includes(s.combination.key)) && g.factors.some((f) => f.role === "SPOUSE"));
 /** BR-13 with I-3: each input read again for the person it was read for (the run's own person when not named). */
 export function staleOf(inputs: ReadInput[], known: Known, person: string, sameRelease: boolean) {
   const mine = inputs.filter((i) => !i.for), others = inputs.filter((i) => i.for);
@@ -177,7 +183,7 @@ export class Assessments {
         releaseId: release.id, packId: release.packVersionId ?? null, packVersion: release.version,
         rulesAsOfByProgram: { [s.combination.key]: release.releasedAt.toISOString().slice(0, 10) },
         disclaimerText: e!.disclaimer, disclaimerLocale: DISCLAIMER_LOCALE, createdBy: actor.id, createdAt: at.toISOString(),
-        runType: earlier ? "RERUN" : "MANUAL", reason, source: "stand-in", person, inputs: ((g) => [...g, ...gridInputs(s, known, person, spouse, answerId, g)])(inputsOf(s, known, person, answerId)), results: [result],
+        runType: earlier ? "RERUN" : "MANUAL", reason, source: "stand-in", person, ...(spouseCounts(s, c, person) ? { spouse } : {}), inputs: ((g) => [...g, ...gridInputs(s, known, person, spouse, answerId, g)])(inputsOf(s, known, person, answerId)), results: [result],
       };
       const row = await tx.assessment.create({ data: { id, workspaceId: c.workspaceId, caseId: c.id, subjectId: person, configReleaseId: release.id, resultJson: envelope as never, runType: envelope.runType, reason, createdBy: actor.id, createdAt: at } });
       return { row, envelope };
@@ -277,7 +283,9 @@ export class Assessments {
     // B124 (P-393): what each gate rests on, on the release the run read; nothing for an out-of-date run.
     const same = c.pins[0].configReleaseId === x.configReleaseId, s = same ? this.r.snapshotOf(c) : null;
     const rests = o.out_of_date || !travelling || !s ? "none" as const : { s, gates: (s.eligibility as SnapshotEligibility | undefined)?.gates ?? [] };
-    return { ...env, results: (env.results ?? []).map((r) => withUnconfirmedNow(r, known, x.subjectId, rests)), ...o, ...(travelling ? {} : { out_of_date: true, not_travelling: true }) };
+    // Review I-4: a spouse joined, left or changed since the principal's run (its grids read the spouse) → out of date.
+    const spouseChanged = env.spouse !== undefined && (this.spouseOf(c, x.subjectId) ?? null) !== env.spouse;
+    return { ...env, results: (env.results ?? []).map((r) => withUnconfirmedNow(r, known, x.subjectId, rests)), ...o, ...(spouseChanged ? { out_of_date: true, spouse_changed: true } : {}), ...(travelling ? {} : { out_of_date: true, not_travelling: true }) };
   }
 
   private view(x: Row, overrides: AssessmentOverride[], review: AssessmentReview | null, env: Envelope & ReturnType<typeof outOfDate>) {

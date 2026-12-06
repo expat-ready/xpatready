@@ -28,7 +28,7 @@ type Override = { id: string; programKey: string; fromOutcome: string; label: st
 export type Assessment = {
   id: string; person: string; releaseId: string; packVersion: number; rulesAsOfByProgram: Record<string, string>; disclaimerText: string;
   createdBy: string; createdAt: string; runType: "MANUAL" | "RERUN"; reason: string | null; results: Result[]; inputs?: { fact: string; about: string }[];
-  out_of_date: boolean; changed: { fact: string; about: string; was: unknown; now: unknown }[]; release_changed: boolean; not_travelling?: boolean;
+  out_of_date: boolean; changed: { fact: string; about: string; was: unknown; now: unknown }[]; release_changed: boolean; not_travelling?: boolean; spouse_changed?: boolean;
   overrides: Override[]; reviewedBy: string | null; reviewedAt: string | null; reviewNote: string | null; reviewStamp?: { name?: string; stamp?: "Reviewed" | "Seen"; duty?: string };
 };
 type List = { stand_in: string; stand_in_words: string; has_rules?: boolean; assessments: Assessment[]; from_lead?: FromLead | null };
@@ -224,7 +224,7 @@ function Result({ caseId, caseSubject, asked, a, r, runs, open }: { caseId: stri
     <>
       {a.out_of_date ? (
         <div role="status" className="rounded-lg border border-warn bg-warn/15 px-3 py-2 text-sm text-text-warn">
-          <p className="font-medium">Out of date: {[...a.changed.map((x) => `${factWords(x.fact)} changed from ${shown(x.was)} to ${shown(x.now)}`), ...(a.not_travelling ? ["this person no longer travels on this application"] : []), ...(a.release_changed ? ["the case now uses another release"] : [])].join("; ")}, after this check.</p>
+          <p className="font-medium">Out of date: {[...a.changed.map((x) => `${factWords(x.fact)} changed from ${shown(x.was)} to ${shown(x.now)}`), ...(a.not_travelling ? ["this person no longer travels on this application"] : []), ...(a.spouse_changed ? ["the spouse or partner on the case changed (their points count in this check)"] : []), ...(a.release_changed ? ["the case now uses another release"] : [])].join("; ")}, after this check.</p>
           <p>Run again to see today's result. This result stays readable.</p>
         </div>
       ) : null}

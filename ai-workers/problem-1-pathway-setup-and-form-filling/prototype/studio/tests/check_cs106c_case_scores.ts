@@ -74,7 +74,7 @@ const call = async (method: string, path: string, body?: unknown, o: { actor?: s
 // ------------------------------------------------------------------------------------------------ P: pure
 const { assess, FAIL_BEATS_MISSING } = await import("../engine/eligibility/assess.ts");
 const { kkey } = await import("../engine/resolver.ts");
-const { gridInputs, leadGrids, scoresOfRun, staleOf } = await import("../api/src/assessments.ts");
+const { gridInputs, leadGrids, scoresOfRun, spouseCounts, staleOf } = await import("../api/src/assessments.ts");
 type Known = import("../engine/resolver.ts").Known;
 {
   const P = "subject-p", S = "subject-s";
@@ -98,6 +98,9 @@ type Known = import("../engine/resolver.ts").Known;
   const later = new Map(partnered); later.set(kkey(S, "person.sample_level"), { value: 0, status: "answered", source: "check" });
   const st = staleOf(ins, later, P, true);
   ok("CS-106c P fail (review I-3): the spouse's answer changed → the principal's run is out of date, naming the spouse's fact, was and now", st.out_of_date && st.changed.length === 1 && st.changed[0].about === S && st.changed[0].was === 2 && st.changed[0].now === 0, st);
+  ok("CS-106c P pass (review I-4): the principal's run on a grid with a spouse's factor records the spouse; the spouse's own run, or a grid with none, does not",
+    spouseCounts(snap, { participants: [{ subjectId: P, role: "principal" }] }, P) === true && spouseCounts(snap, { participants: [{ subjectId: S, role: "spouse_or_partner" }] }, S) === false
+    && spouseCounts({ ...(snap as object), score_grids: [{ ...grid, factors: [grid.factors[0]] }] } as never, { participants: [{ subjectId: P, role: "principal" }] }, P) === false);
   // Breaker I2: the payload carries {grid, total, lines} only; the case describes each grid from the lead's own release.
   const won = [{ grid: "cs106c.pure", total: 3, lines: [{ factor: "own", points: 3, max: 10, source_ref: "Sample" }] }];
   const described = leadGrids(won, [grid as never])[0], unknown = leadGrids(won, [])[0];
@@ -160,6 +163,18 @@ const listed = (await call("GET", `/runtime/cases/${direct.id}/assessments`)).bo
 ok("CS-106c S pass: the list and the single read return the same scores", listed?.assessments?.[0]?.scores?.[0]?.total === 12 && oneRun?.scores?.[0]?.total === 12, [listed?.assessments?.[0]?.scores, oneRun?.scores]);
 r = await call("POST", `/runtime/cases/${direct.id}/assessments`, { person: DS });
 ok("CS-106c S fail: the spouse's own run has no spouse to read (only the principal's run reads the spouse): it still returns its grid, every line its own", r.status === 201 && Array.isArray(r.body?.scores) && r.body.scores[0]?.lines?.length === 2, r.body?.scores);
+// Review I-4 (BR-13): a principal's run records the spouse its grids read; when the spouse on the case is another (one
+// joined, left or changed), the run reads out of date, in words. Two runs inserted as the suite's owner role (the table is
+// insert-only: no update), copies of the full run with the recorded spouse set, read through the real list route.
+{
+  const copyRun = (spouse: string) => { const id = randomUUID(); sql(`insert into assessment (id, workspace_id, case_id, subject_id, config_release_id, result_json, run_type, reason, created_by, created_at) select '${id}', workspace_id, case_id, subject_id, config_release_id, result_json || jsonb_build_object('spouse', ${spouse}), 'RERUN', 'Test copy (CS-106c I-4)', created_by, now() + interval '1 second' from assessment where id = '${full?.id}'`); return id; };
+  const none = copyRun("null"), same = copyRun(`'${DS}'::text`);
+  const runs = (await call("GET", `/runtime/cases/${direct.id}/assessments?person=${D}`)).body?.assessments ?? [];
+  const byId = (id: string) => runs.find((a: { id: string }) => a.id === id);
+  ok("CS-106c S fail (review I-4): a run that read no spouse, on a case that now has one → out of date, \"the spouse or partner on the case changed\"", byId(none)?.out_of_date === true && byId(none)?.spouse_changed === true, byId(none) && { out: byId(none).out_of_date, sc: byId(none).spouse_changed });
+  ok("CS-106c S pass (review I-4): a run that read the spouse now on the case is not out of date for it; a run made before (no spouse recorded) is never compared on it", byId(same)?.spouse_changed !== true && byId(same)?.out_of_date === false && byId(full?.id)?.spouse_changed !== true, [byId(same)?.out_of_date, byId(same)?.changed]);
+  sql(`set session_replication_role = replica; delete from assessment where id in ('${none}', '${same}')`);
+}
 ok("CS-106c S pass: the SI-1 stand-in words name the scores now shown", /points of each score grid/.test(listed?.stand_in_words ?? "") && !/no score/.test(listed?.stand_in_words ?? ""), listed?.stand_in_words);
 ok("CS-106c L fail: a case without a lead shows no \"From the lead\" (from_lead null on the list and on its own read)", listed?.from_lead === null && (await call("GET", `/runtime/cases/${direct.id}/lead-assessment`)).body?.from_lead === null, listed?.from_lead);
 
