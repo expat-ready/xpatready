@@ -17,10 +17,11 @@ Touches `tests/journeys/j_91.ts` only (`api/src/platform/billing/stripe-setup.ts
 - Unkeyed (walks.yml on a PR or a merge, a lane): W11 runs and W1–W10 are HELD by name; the exit is W11's. Before this PR the unkeyed path ran nothing.
 
 **Checks and results** (each command and its exit code):
-- Unkeyed j_91 on fresh isolated copies, one after the other (`isolated.sh <name> <port> start --ttl 40 PLATFORM_IDENTITY=local`, then `tsx … j_91.ts`, then `stop`, which removes the database), at 9ada018675 (the file as run): `j91c :4693` → 2/2 passed, journey exit 0; `j91d :4694` → 2/2 passed, journey exit 0. Each run: W11 pass (the Owner: `ownerButtons 1`), W11 fail (the Case Officer: `status 403, MISSING_PERMISSION, officerButtons 0`), and W1–W10 HELD by name. Both copies stopped; no `xr_studio_j91*` database left.
+- Unkeyed j_91 on fresh isolated copies, one after the other (`isolated.sh <name> <port> start --ttl 40 PLATFORM_IDENTITY=local`, then `tsx … j_91.ts`, then `stop`, which removes the database), at 9ada018675: `j91c :4693` → 2/2 passed, journey exit 0; `j91d :4694` → 2/2 passed, journey exit 0. Again after the round 1 nits, at b270ab42fd: `j91c` 2/2, exit 0; `j91d` 2/2, exit 0 (the Case Officer's page settled on its no-view notice before the count). Each run: W11 pass (the Owner: `ownerButtons 1`), W11 fail (the Case Officer: `status 403, MISSING_PERMISSION, officerButtons 0`), and W1–W10 HELD by name. Both copies stopped; no `xr_studio_j91*` database left.
 - How the copy ran on this Mac: the Bash sandbox blocks tsx's local socket and `nohup`, so the walks ran in the app's Terminal panel (outside the sandbox) with Node 24.21.0 from `.tools`. The Mac was loaded (load average about 20): an earlier start took about 4 minutes to answer, past isolated.sh's 30-second wait. The runner script waits up to 10 minutes and then runs isolated.sh's own last step (FO-1a's seed). Both counted runs started inside isolated.sh's own wait, so that path was not used.
 - Keyed W1–W10: not run here (no Stripe test key on this Mac; Lead 36's ruling C). Their first run is walks-stripe.yml on main after the merge.
 - `eslint tests/journeys/j_91.ts` → exit 0
+- Reviews (Opus, static; W6–W10 read against the code they drive, since no key here): round 1 on 3c16ac2b50 → Approve, 0 Important, 3 Nits (`product/screens/R1.91/review-R1.91-4.md`). All three fixed in b270ab42fd: the billing page is settled (summary or no-view notice) before any count; the Owner's portal button is waited for instead of a fixed sleep; the sign-up's unfinished trial Checkout Session (US$0, expires by itself in 24 h) is named in the header.
 
 **Before and after:** no screen changes. The walk's screenshots are in `product/screens/J-91/screenshots/` on this copy (git-ignored).
 
@@ -38,6 +39,7 @@ Why: R1.91's last clause (P-916): plan change, yearly and Manage plan and billin
 What could break: nothing in the app. If a keyed step is wrong, the walk is red on main after the merge.
 
 **Questions** (each with your recommendation):
+- Question for the tech lead: walks-stripe.yml's trigger paths do not cover everything part 4 now drives (`web/src/modules/platform/saas/**`, `firms/signup.ts`, `entitlements/plan-booking.ts`, `identity/**`, `ports/plan-change.ts`, `ports/mail.ts`), so a selector rename would not re-run the keyed walk. The workflow is a founder-merged file. Recommendation: a backlog row to widen the paths (reviewer round 1).
 - Question for the tech lead: the keyed W6–W10 have not run anywhere before this merge (ruling C). Recommendation: dispatch walks-stripe on main right after the merge and read its verdict before marking R1.91 Proven.
 
 **Done when:** j_91 keyed clauses green on walks-stripe dispatched on main after merge (Completes: R1.91). On this branch: the unkeyed j_91 path is green twice on fresh isolated copies, with the fail line (a Case Officer gets 403 from billing/portal and sees no portal button) and its pass (the Owner sees the button). Stop after 3 tries on any one check, then ask.
