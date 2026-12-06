@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# OS-11 (OS P1, design/os-manual-enforcement-2026-11-26.md: "the Lead has run stale tools (2,900 commits behind), giving
+# OS-11 (OS P1, history/lab-2026-12-06/os-manual-enforcement-2026-11-26.md: "the Lead has run stale tools (2,900 commits behind), giving
 # false jams"): the tools a check runs must be main's. Compares this copy's product/tools/ (working tree, so uncommitted
 # edits count) with origin/main's. Prints "ok    tools: ..." (exit 0) or one "ACT   tools: ..." line naming up to 5
 # differing files and how far HEAD is behind (exit 1). Run by lead-watch.sh step 1d after its git fetch, so the Lead no
