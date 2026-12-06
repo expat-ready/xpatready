@@ -1,0 +1,30 @@
+{
+  "item": "R1.118",
+  "name": "118 Platform analytics: one Business page with an audited CSV",
+  "pr": 5279,
+  "sha": "ba0cc0e363f940161e62aeaa01cd41db9b53c3ef",
+  "run_id": "47632005706",
+  "run_url": "https://github.com/expat-ready/xpatready/actions/runs/47632005706",
+  "at": "2026-12-06T09:19:02.052Z",
+  "overall": "PASS",
+  "why": [],
+  "suites": [
+    {
+      "kind": "journey",
+      "name": "tests/journeys/j_118.ts",
+      "result": "pass",
+      "exit": 0
+    },
+    {
+      "kind": "scan",
+      "name": "no key or secret value in the recording",
+      "result": "pass",
+      "exit": 0
+    }
+  ],
+  "video": "https://github.com/expat-ready/xpatready/actions/runs/47632005706/artifacts/15980386600",
+  "trace": null,
+  "file": "product/qa/verdicts/auto/R1.118-ba0cc0e363f940161e62aeaa01cd41db9b53c3ef.json",
+  "repo": "expat-ready/xpatready",
+  "note": "Machine half only (P-339 pack on main's head on GitHub's runners); qa reads this, walks the journey (gate A) and alone sets Works in qa/CAPABILITIES.md."
+}
