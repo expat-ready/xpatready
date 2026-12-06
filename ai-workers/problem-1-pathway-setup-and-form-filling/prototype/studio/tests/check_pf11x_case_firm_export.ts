@@ -81,6 +81,8 @@ try {
   caseOf(FIRM_A, "QuarantinedA", "QUARANTINED");
   const sharedKey = caseOf(FIRM_A, "StolenKeyA", null);
   caseOf(FIRM_B, "PlantedB", "CLEAN");
+  caseOf(FIRM_A, "NamelessA", "CLEAN", "");
+  caseOf(FIRM_A, "ScriptA", "CLEAN", "паспорт.pdf");
   // A firm B CLEAN file under firm A's document key: the file wall must still hold (the scan is read in firm A only).
   seed("firm B file under A's key", `insert into plat_file (id, firm_id, key, door, sha256, size_bytes, media_type, scan_state, scanned_at) values (gen_random_uuid(), '${FIRM_B}', '${sharedKey}', 'STAFF', repeat('c', 64), 10, 'application/pdf', 'CLEAN', now())`);
 
@@ -104,6 +106,7 @@ try {
   ok("PF-11x pass: firm A's zip lists its documents (documents.csv) and attaches the clean one", A.text("case-side/documents.csv").includes("OwnCaseA.pdf") && A.names.some((n) => /^case-side\/files\/document-.*-OwnCaseA\.pdf$/.test(n)), A.names.filter((n) => n.includes("files/")));
   ok("PF-11x fail: a firm B case planted in the copy never appears in firm A's zip (no entry holds its marker)", !A.all.includes("PlantedB"), A.names.filter((n) => A.text(n).includes("PlantedB")));
   ok("PF-11x pass: firm B's own zip holds its case, never firm A's", B.text("case-side/cases.csv").includes("PlantedB ref") && !B.all.includes("OwnCaseA"));
+  ok("PF-11x pass (break r1 minor): an empty or non-Latin document name still comes out with its extension, documents.csv keeps the real name", A.names.filter((n) => /^case-side\/files\/document-[0-9a-f-]{36}(-_+)?\.pdf$/.test(n)).length === 2 && A.text("case-side/documents.csv").includes("паспорт.pdf"), A.names.filter((n) => n.includes("files/")));
   ok("PF-11x fail: a quarantined document is listed in documents.csv and never attached", A.text("case-side/documents.csv").includes("QuarantinedA.pdf") && !A.names.some((n) => n.includes("QuarantinedA")));
   ok("PF-11x fail: firm B's CLEAN file under firm A's document key is never attached to firm A's zip", A.text("case-side/documents.csv").includes("StolenKeyA.pdf") && !A.names.some((n) => n.includes("StolenKeyA")));
   ok("PF-11x fail: a server disk path is never in the zip", !A.all.includes("/srv/disk/"));
@@ -113,7 +116,7 @@ try {
   // exporting firm, so even then firm A's sections hold firm A's rows only, and firm B's marker is nowhere.
   const viaCaseKeys = new Set(CASE_TABLES.documents.filter((t) => VIA_CASE.has(t[2])).map((t) => t[0]));
   const bare = await db.$transaction((tx) => caseFirmSections(FIRM_A, tx as never));
-  ok("PF-11x fail: with no firm scope set, the exporter's own reads still return firm A's rows only", bare.sections.every((s) => { const i = s.columns.findIndex((c) => c.key === "firm_id"); return i >= 0 ? s.rows.every((r) => r[i] === FIRM_A) : viaCaseKeys.has(s.key) && s.rows.length === 3; }) && !JSON.stringify(bare).includes("PlantedB") && bare.sections.find((s) => s.key === "cases")!.rows.length === 3, bare.sections.map((s) => [s.key, s.rows.length]));
+  ok("PF-11x fail: with no firm scope set, the exporter's own reads still return firm A's rows only", bare.sections.every((s) => { const i = s.columns.findIndex((c) => c.key === "firm_id"); return i >= 0 ? s.rows.every((r) => r[i] === FIRM_A) : viaCaseKeys.has(s.key) && s.rows.length === 5; }) && !JSON.stringify(bare).includes("PlantedB") && bare.sections.find((s) => s.key === "cases")!.rows.length === 5, bare.sections.map((s) => [s.key, s.rows.length]));
   ok("PF-11x fail: with no firm scope set, firm B's CLEAN file under firm A's key is still never attached", !(bare.files ?? []).some((f) => f.name.includes("StolenKeyA")), bare.files);
   // Coverage: every firm or case-linked table of the case side's area files is exported or left out with a reason.
   const tables = new Set([...CASE_TABLES.cases, ...CASE_TABLES.forms, ...CASE_TABLES.documents].map((t) => t[2]));

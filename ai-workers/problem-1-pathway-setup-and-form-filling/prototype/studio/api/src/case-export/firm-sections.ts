@@ -74,7 +74,13 @@ const throughCase = (tx: Tx): Tx => new Proxy(tx, { get: (t, k) => {
   return { findMany: (a: { where: { firmId: string } }) => d.findMany({ ...a, where: { case: { firmId: a.where.firmId } } } as never) };
 } });
 
-const fileName = (id: string, name: string) => `document-${id}-${name.replace(/[^A-Za-z0-9._-]/g, "_")}`.slice(0, 150);
+/** A stored document's name in the zip: `document-<id>-<its name, plain letters only>`, keeping an extension; a name with
+ *  none (empty, or every letter outside A-Z) takes its stored key's (break r1 minor). documents.csv keeps the real name. */
+const fileName = (id: string, name: string, key: string) => {
+  const ext = (n: string) => /\.([A-Za-z0-9]{1,10})$/.exec(n)?.[1];
+  const e = ext(name) ?? ext(key), plain = name.replace(/\.[^.]*$/, "").replace(/[^A-Za-z0-9._-]/g, "_").replace(/^[._-]+/, "");
+  return `document-${id}${plain ? `-${plain}` : ""}`.slice(0, 140) + (e ? `.${e}` : "");
+};
 
 /** The case side's exporter for the firm's full download. */
 export async function caseFirmSections(firmId: string, tx: Tx): Promise<ModuleExportInput> {
@@ -82,6 +88,6 @@ export async function caseFirmSections(firmId: string, tx: Tx): Promise<ModuleEx
   for (const t of [...CASE_TABLES.cases, ...CASE_TABLES.forms, ...CASE_TABLES.documents]) sections.push(await tableSection(VIA_CASE.has(t[2]) ? throughCase(tx) : tx, firmId, t));
   const docs = await tx.caseDocument.findMany({ where: { firmId, storageKey: { not: null } }, orderBy: { id: "asc" }, select: { id: true, storageKey: true, fileName: true } });
   const clean = new Map((await tx.platFile.findMany({ where: { firmId, scanState: "CLEAN", key: { in: docs.map((d) => d.storageKey!) } }, select: { key: true, sha256: true } })).map((f) => [f.key, f.sha256]));
-  const files = docs.filter((d) => clean.has(d.storageKey!)).map((d) => ({ key: d.storageKey!, name: fileName(d.id, d.fileName), sha256: clean.get(d.storageKey!)! }));
+  const files = docs.filter((d) => clean.has(d.storageKey!)).map((d) => ({ key: d.storageKey!, name: fileName(d.id, d.fileName, d.storageKey!), sha256: clean.get(d.storageKey!)! }));
   return { module: CASE_FIRM_MODULE, sections, files, words: "Cases, then forms, then documents. Each case document the virus scan passed is included; one quarantined, still being scanned or never scanned is listed in documents.csv only. Signed scans, fee receipts and filled forms are listed with their sha256; their files are not in this download yet. A location on our server (path) is not included. Review rounds and findings and client portal links are not in this download yet." };
 }
