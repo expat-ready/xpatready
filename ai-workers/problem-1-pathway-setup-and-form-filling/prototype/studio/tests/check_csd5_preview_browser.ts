@@ -2,9 +2,10 @@
 // preview panel, walked by screens like a person on an isolated copy (its own database and port, never :4400), on the
 // Visitor visa of acceptance pack 4. Part 1's API checks stay in tests/check_csd5_preview.ts. A pass and a fail per rule:
 //   BR-1 a stored PDF opens from its name on the line / a link refused as "Checking for viruses…" (409) or "Removed —
-//        infected file" (410) shows those words in the panel with no bytes fetched. Case files have no scan state until
-//        PF-F3 (R1.66), so main's API never answers 409/410 yet: those two answers are injected at the network layer, and
-//        the panel must never say "Checked: clean" for a file the API calls NOT_SCANNED.
+//        infected file" (410) shows those words in the panel with no bytes fetched. The scan gate (PF-F3, R1.66) answers
+//        both on this route, but a file is rarely caught mid-scan, so the gate's own two answers are injected at the
+//        network layer (QA-893; j_66 W1 walks the real one), and the panel never says "Checked: clean" for a file the
+//        link's answer calls NOT_SCANNED.
 //   BR-2 the network log holds one link request and bytes only from /document-previews/; no <iframe>, <embed>, <object>
 //   BR-3 DW6: a PDF whose /OpenAction is JavaScript renders, its marker never appears, no dialog opens, the "Contains
 //        scripts" warning shows / a plain PDF shows none

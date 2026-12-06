@@ -25,11 +25,11 @@ type Zoom = "fit" | "100" | "200";
 
 const TYPES: Record<string, string> = { "application/pdf": "PDF", "image/png": "PNG", "image/jpeg": "JPEG" };
 const BROKEN = { kind: "refused", title: "The file could not be opened", text: "The file could not be opened. It may be damaged, or it changed since it was uploaded. Ask for it again." } as const;
-// QA-893 (R1.66): the scan gate's 409 is known by its problem type, or its title for an answer without one
-// (api/src/platform/files/scan/gate.ts FileStillChecking, words.ts STILL_CHECKING), never by its detail's words; any
-// other 409 (a file changed on disk, review M1) stays "could not open".
+// QA-893 (R1.66): the scan gate's 409 is known by its problem type (api/src/platform/files/scan/gate.ts
+// FileStillChecking; main.ts's filter keeps it), never by display words; any other 409 (a file changed on disk,
+// review M1: type .../409, title "Conflict") stays "could not open".
 const STILL_CHECKING_TYPE = "https://expatready.local/problems/file-still-checking";
-const stillChecking = (e: ApiError) => (e.problem as { type?: string }).type === STILL_CHECKING_TYPE || e.problem.title === "Still being checked";
+const stillChecking = (e: ApiError) => (e.problem as { type?: string }).type === STILL_CHECKING_TYPE;
 const DATA = "/pdfjs/";   // PDF.js's decoders, fonts, cMaps and colour profiles, copied into the build by vite.config.ts (break B1)
 const CSS_PER_PT = 96 / 72;   // "100%" as Mozilla's viewer means it: one PDF point at its printed size on screen
 /** Pixels per CSS pixel for a canvas of this CSS size: the screen's own, but at most 2^25 pixels and 16384 a side, as
