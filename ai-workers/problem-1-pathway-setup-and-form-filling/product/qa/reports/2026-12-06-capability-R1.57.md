@@ -1,6 +1,6 @@
 # qa capability R1.57 — 6 Dec 2026 (Lead 37's ask)
 
-Cloud qa, Opus 5.5 medium, for Lead 37. Main's head **a05569241** (Lead 37's read, 10:08 IST). The keyed walk ran on **a14dcd7ec** (the merge of #5299, FO-7c part 5). Nothing j_57 runs changed between a14dcd7ec and a05569241: the two files touched are `tests/qa/qa_r134_walk.ts` and `tests/runtime/check_runtime_r1a.ts`. Live AI off, no live Stripe key, test mode only, US$0. The shared demo was not touched.
+Cloud qa, Opus 5.5 medium, for Lead 37. Main's head **a05569241** (Lead 37's read, 10:08 IST). The keyed walk ran on **a14dcd7ec** (the merge of #5299, FO-7c part 5). Nothing j_57 runs changed between a14dcd7ec and a05569241. The three studio files touched there (two test files and the NewCase contract, `contracts/runtime.ts`) are outside walks-stripe's paths and outside anything j_57 calls. Live AI off, no live Stripe key, test mode only, US$0. The shared demo was not touched.
 
 ## Verdict: Partial, 2 of 3 clauses. Clause 1 still not confirmed: on Stripe's hosted page the walk cannot fill the card (QA-885)
 #5299 fixed what 5 Dec could not show: **W1 now passes on Stripe test mode**. The Owner's check reads the firm's connected account from Stripe: PENDING (seeded) → ACTIVE, charges on. The card is then offered (W3). **W4 fails on Stripe's hosted page**, so W5, W6 and W9 cannot run on the keyed rail. R1.57 stays Partial (P-339: Works needs all 3 clauses on a keyed run on main).
