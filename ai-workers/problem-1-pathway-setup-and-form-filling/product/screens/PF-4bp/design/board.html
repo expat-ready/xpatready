@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PF-4bp board: passkeys (sign-in option, Profile row, error words)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  /* Team tokens (web/src light theme): primary #0694ff, raised surface #ffffff, border, muted text, danger. Sample data only. */
+  :root { --primary:#0694ff; --primary-contrast:#ffffff; --surface:#f4f7fa; --raised:#ffffff; --border:#d5dde5; --text:#14202c; --muted:#5b6b7b; --danger:#b42318; --danger-bg:#fdecea; --ok-bg:#e8f6ee; --ok:#146c43; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--text); background:var(--surface); }
+  header { padding:16px 24px; border-bottom:1px solid var(--border); background:var(--raised); }
+  header h1 { margin:0; font-size:16px; } header p { margin:4px 0 0; color:var(--muted); }
+  main { display:grid; grid-template-columns:repeat(auto-fit, minmax(340px, 1fr)); gap:24px; padding:24px; }
+  section.frame { background:var(--raised); border:1px solid var(--border); border-radius:10px; padding:20px; }
+  .label { font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin-bottom:10px; }
+  h2 { font-size:15px; margin:0 0 12px; }
+  .field { display:flex; flex-direction:column; gap:4px; margin-bottom:10px; }
+  .field span { font-weight:600; font-size:13px; }
+  .input { border:1px solid var(--border); border-radius:6px; padding:8px 10px; background:#fff; color:var(--text); min-height:36px; }
+  .btn { display:inline-flex; align-items:center; gap:8px; border-radius:6px; padding:8px 14px; font-weight:600; border:1px solid var(--primary); cursor:default; }
+  .btn.primary { background:var(--primary); color:var(--primary-contrast); }
+  .btn.secondary { background:#fff; color:var(--primary); }
+  .btn.link { border:0; padding:0; color:var(--primary); background:none; font-weight:500; }
+  .btn.busy { opacity:.6; }
+  .or { display:flex; align-items:center; gap:8px; color:var(--muted); margin:14px 0; font-size:12px; }
+  .or::before, .or::after { content:""; flex:1; border-top:1px solid var(--border); }
+  .notice { border-radius:6px; padding:10px 12px; margin:10px 0; }
+  .notice.danger { background:var(--danger-bg); color:var(--danger); }
+  .notice.ok { background:var(--ok-bg); color:var(--ok); }
+  .notice b { display:block; }
+  .muted { color:var(--muted); }
+  dl { display:grid; grid-template-columns:150px 1fr; gap:10px 16px; margin:0; }
+  dt { color:var(--muted); } dd { margin:0; }
+  ul.keys { list-style:none; margin:0 0 10px; padding:0; }
+  ul.keys li { display:flex; justify-content:space-between; align-items:center; border:1px solid var(--border); border-radius:6px; padding:8px 10px; margin-bottom:6px; }
+  .note { font-size:12px; color:var(--muted); margin-top:12px; border-top:1px dashed var(--border); padding-top:8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>PF-4bp board r2 — passkeys on our own sign-in page (concept.md §4–§6)</h1>
+  <p>Six frames: sign-in with the passkey option; empty email; a refused passkey; Profile › Passkeys (none, one, adding). Sample data: "Firm A", staff "Client A's agent".</p>
+</header>
+<main>
+  <section class="frame" aria-label="Frame 1: sign-in card with the passkey option">
+    <div class="label">1 · Sign in (password step, browser can use passkeys)</div>
+    <h2>Sign in to Firm A</h2>
+    <p class="muted">First time here? Install an authenticator app on your phone first: you'll add ExpatReady to it after your password.</p>
+    <label class="field"><span>Email</span><div class="input">agent@firm-a.example</div></label>
+    <label class="field"><span>Password</span><div class="input">••••••••••••</div></label>
+    <span class="btn primary">Next</span>
+    <div class="or">or</div>
+    <span class="btn secondary">🔑 Sign in with a passkey</span>
+    <p class="note">BR-1: the passkey button shows only when the browser has <code>PublicKeyCredential</code>. Cognito needs the email first (F2), so the button uses the Email field above; the password is not needed.</p>
+  </section>
+
+  <section class="frame" aria-label="Frame 2: passkey chosen with no email">
+    <div class="label">2 · Passkey chosen, email empty</div>
+    <h2>Sign in to Firm A</h2>
+    <label class="field"><span>Email</span><div class="input" style="outline:2px solid var(--primary)"></div></label>
+    <label class="field"><span>Password</span><div class="input"></div></label>
+    <span class="btn primary">Next</span>
+    <div class="or">or</div>
+    <span class="btn secondary">🔑 Sign in with a passkey</span>
+    <div class="notice danger" role="alert"><b>Not signed in</b>Type your email first, then choose Sign in with a passkey.</div>
+    <p class="note">Focus moves to Email. While the browser's passkey dialog is open the button is busy and the fields are read-only.</p>
+  </section>
+
+  <section class="frame" aria-label="Frame 3: passkey refused">
+    <div class="label">3 · Refusals (one at a time, in the notice)</div>
+    <h2>Sign in to Firm A</h2>
+    <label class="field"><span>Email</span><div class="input">agent@firm-a.example</div></label>
+    <div class="notice danger" role="alert"><b>Not signed in</b>That passkey isn't one you added to ExpatReady. Use a passkey you added in My account › Profile, or sign in with your password.</div>
+    <div class="notice danger"><b>Not signed in</b>No passkey for that email on this device, or the sign-in was cancelled. Try again, or sign in with your password.</div>
+    <p class="note">BR-5 (r2, challenge M1): the start answers the same for every email (decoy options for an unknown or passkey-less one), so no words ever say whether an email has an account or a passkey. Another site's passkey, an unknown one or a failed check give the first words; no matching passkey on the device or a cancel gives the second.</p>
+  </section>
+
+  <section class="frame" aria-label="Frame 4: Profile with no passkeys">
+    <div class="label">4 · My account › Profile (no passkey yet)</div>
+    <h2>Profile</h2>
+    <dl>
+      <dt>Name</dt><dd>Client A's agent</dd>
+      <dt>Email</dt><dd>agent@firm-a.example</dd>
+      <dt>Two-step sign-in</dt><dd>On (authenticator app)<span class="muted" style="display:block">Two-step sign-in is required for everyone.</span></dd>
+      <dt>Passkeys</dt><dd><p class="muted" style="margin:0 0 8px">No passkeys yet. A passkey signs you in with your fingerprint, face or device PIN, without your password or code.</p><span class="btn secondary">Add a passkey</span></dd>
+    </dl>
+    <p class="note">BR-3: Add asks to confirm it's you first (frame 4b).</p>
+  </section>
+
+  <section class="frame" aria-label="Frame 4b: confirm it's you before adding">
+    <div class="label">4b · Add a passkey → Confirm it's you (existing step-up ask, r2 m6)</div>
+    <h2>Confirm it's you</h2>
+    <p class="muted">Adding or removing a passkey changes how you sign in. Type the 6-digit code your authenticator app shows.</p>
+    <label class="field"><span>Code</span><div class="input">123 456</div></label>
+    <span class="btn primary">Confirm</span> <span class="btn link" style="margin-left:12px">Cancel</span>
+    <p class="note">BR-3: asked only when the last confirmation is over 5 minutes old, and before the browser's passkey dialog opens. The component is today's step-up ask (staff/step-up.tsx); its words stay as they are there.</p>
+  </section>
+
+  <section class="frame" aria-label="Frame 5: Profile with one passkey">
+    <div class="label">5 · Profile › Passkeys (one added)</div>
+    <h2>Profile</h2>
+    <div class="notice ok" role="status">Passkey added.</div>
+    <dl>
+      <dt>Two-step sign-in</dt><dd>On (authenticator app or passkey)</dd>
+      <dt>Passkeys</dt><dd>
+        <ul class="keys"><li><span>iCloud Keychain<span class="muted" style="display:block">Added 5 Dec 2026</span></span><span class="btn link">Remove</span></li></ul>
+        <span class="btn secondary">Add a passkey</span></dd>
+    </dl>
+    <p class="note">BR-4: the first passkey turns passkey two-step on; removing the last asks: "You'll sign in with your password and authenticator code again." and turns it off.</p>
+  </section>
+
+  <section class="frame" aria-label="Frame 6: adding a passkey, outcomes">
+    <div class="label">6 · Adding: the browser's dialog, then one of</div>
+    <h2>Passkeys</h2>
+    <span class="btn secondary busy">Adding…</span>
+    <div class="notice danger"><b>Not added</b>Adding the passkey was cancelled or timed out. Nothing was changed.</div>
+    <div class="notice danger"><b>Not added</b>This device already has a passkey for your account.</div>
+    <div class="notice danger"><b>Passkeys unavailable</b>This browser can't use passkeys. Try a current version of Chrome, Edge, Safari or Firefox.</div>
+    <p class="note">The founder's question: offer this only here (recommended), or also as a one-time card after a password sign-in.</p>
+  </section>
+</main>
+</body>
+</html>
