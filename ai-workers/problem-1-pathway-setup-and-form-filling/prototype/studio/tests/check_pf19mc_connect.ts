@@ -58,7 +58,7 @@ const sqlCode = (q: string) => { try { execFileSync(join(BIN, "psql"), [DB_URL, 
 async function gmailStandIn(client: { id: string; secret: string }) {
   const codes = new Map<string, { challenge: string; redirect: string; address: string; used: boolean }>();
   const tokens = new Map<string, { address: string; kind: "access" | "refresh"; live: boolean }>();
-  const mail: { id: string; hid: number; address: string; from: string; subject: string; text: string }[] = [];
+  const mail: { id: string; hid: number; rec: number; address: string; from: string; subject: string; text: string }[] = [];
   let hid = 5000, n = 0;
   /** Hostile answers on demand: a wider grant, or no refresh token. */
   const grant = { extra: null as string | null, noRefresh: false };
@@ -99,13 +99,18 @@ async function gmailStandIn(client: { id: string; secret: string }) {
       const p = m[1]!;
       if (p === "profile") return json(res, 200, { emailAddress: a.address, historyId: String(hid), messagesTotal: 0, threadsTotal: 0 });
       if (p === "history") {
-        const from = Number(u.searchParams.get("startHistoryId")), mine = mail.filter((x) => x.address === a.address && x.hid > from);
-        return json(res, 200, { history: mine.map((x) => ({ id: String(x.hid), messagesAdded: [{ message: { id: x.id, threadId: x.id } }] })), historyId: String(hid) });
+        // As Gmail: records after startHistoryId, at most maxResults records a page (a record can add several messages),
+        // and a nextPageToken while more remain.
+        const from = Number(u.searchParams.get("startHistoryId")), max = Number(u.searchParams.get("maxResults") ?? 100);
+        const recs = [...new Set(mail.filter((x) => x.address === a.address && x.rec > from).map((x) => x.rec))].sort((x, y) => x - y);
+        const page = recs.slice(0, max);
+        return json(res, 200, { history: page.map((r) => ({ id: String(r), messagesAdded: mail.filter((x) => x.address === a.address && x.rec === r).map((x) => ({ message: { id: x.id, threadId: x.id } })) })),
+          historyId: String(hid), ...(recs.length > max ? { nextPageToken: `page-${page.at(-1)}` } : {}) });
       }
       if (p === "messages/send" && req.method === "POST") {
         const raw822 = Buffer.from((JSON.parse(raw) as { raw: string }).raw, "base64url").toString("utf8");
         const id = `sent${++hid}`;
-        mail.push({ id, hid, address: a.address, from: a.address, subject: /^Subject: (.*)$/m.exec(raw822)?.[1] ?? "", text: "" });
+        mail.push({ id, hid, rec: hid, address: a.address, from: a.address, subject: /^Subject: (.*)$/m.exec(raw822)?.[1] ?? "", text: "" });
         return json(res, 200, { id, threadId: id, labelIds: ["SENT"] });
       }
       const g = /^messages\/([A-Za-z0-9_-]+)$/.exec(p);
@@ -128,7 +133,13 @@ async function gmailStandIn(client: { id: string; secret: string }) {
       codes.set(code, { challenge: q.get("code_challenge") ?? "", redirect: q.get("redirect_uri") ?? "", address, used: false });
       return { code, state: q.get("state") ?? "" };
     },
-    deliver(address: string, subject: string) { const id = `m${++hid}`; mail.push({ id, hid, address, from: "client-b@sample.example", subject, text: "Sample text." }); return id; },
+    deliver(address: string, subject: string) { const id = `m${++hid}`; mail.push({ id, hid, rec: hid, address, from: "client-b@sample.example", subject, text: "Sample text." }); return id; },
+    /** n messages, `per` of them in each history record (one sync of a busy mailbox). */
+    deliverBatch(address: string, n: number, per: number) {
+      const ids: string[] = [];
+      for (let i = 0; i < n; i += per) { const group = Array.from({ length: Math.min(per, n - i) }, () => `m${++hid}`); for (const id of group) mail.push({ id, hid: Number(id.slice(1)), rec: hid, address, from: "client-b@sample.example", subject: "Batch", text: "Sample text." }); ids.push(...group); }
+      return ids;
+    },
     expire(t: string) { const x = tokens.get(t); if (x) x.live = false; },
     close: () => new Promise<void>((done) => server.close(() => done())),
   };
@@ -212,6 +223,14 @@ try {
       const plain = await refusedAll();
       ok("PF-19mc C10 fail: Google granting Drive too, or no refresh token → PROVIDER_ERROR, and no token from it left live", wide === "PROVIDER_ERROR:0" && noRefresh === "PROVIDER_ERROR:0", { wide, noRefresh });
       ok("PF-19mc C10 pass: the same exchange with the asked scopes and a refresh token connects", plain === "connected", plain);
+      // Fresh review I2: Gmail's maxResults counts records, and one record can add several messages. 120 messages in
+      // records of 3 come back over several calls, each once, and the cursor never passes an id not returned.
+      const k2 = await h.consent((await h.port.authUrl(who)).url, "busy@firm-a.example"), g2 = await h.port.exchange(k2.code, k2.state);
+      let cur = (await h.port.probe({ tokens: g2.tokens })).cursor;
+      const batch = st.deliverBatch("busy@firm-a.example", 120, 3), seen: string[] = [], sizes: number[] = [];
+      for (let i = 0; i < 10; i++) { const ch = await h.port.listChanges({ tokens: g2.tokens }, cur); if (!ch.message_ids.length) break; seen.push(...ch.message_ids); sizes.push(ch.message_ids.length); cur = ch.cursor; }
+      ok("PF-19mc C10 fail: 120 new messages in records of 3 → every id once over several calls (none lost at the 100 edge), at most 100 a call",
+        seen.length === 120 && new Set(seen).size === 120 && batch.every((x) => seen.includes(x)) && sizes.every((n) => n <= 100) && sizes.length >= 2, { seen: seen.length, sizes });
     } finally { await h.close?.(); }
   }
   {
@@ -332,6 +351,10 @@ try {
     outcome(rTaken.location).reason === "not-allowed" && Number(sql(`select count(*) from msg_mailbox where address = 'billing@firm-a.example'`)) === 0 && issued.slice(nTaken).every((t) => !f.live(t)), rTaken.location);
   const rDup = await back(f.consent(await startUrl(ADMIN, "FIRM"), "officer@firm-a.example"));
   ok("PF-19mc C5 fail: an address already connected (as personal) cannot be connected as a firm mailbox: address-in-use, still one row", outcome(rDup.location).reason === "address-in-use" && Number(sql(`select count(*) from msg_mailbox where address = 'officer@firm-a.example'`)) === 1, rDup.location);
+  // Fresh review I1: Google's revoke (and the fake's, since) ends the whole grant for that account; the refused second
+  // connect must not revoke it, or the connected officer@ mailbox would die with it.
+  const stillWorks = await call("POST", `/api/platform/mailboxes/${MB5}/check`, AGENT);
+  ok("PF-19mc C5 pass: after that refused second connect, the connected officer@ mailbox still works (its check → Connected)", stillWorks.body.status === "CONNECTED", stillWorks.body);
   const rSecond = await back(f.consent(await startUrl(ADMIN, "FIRM"), "docs@firm-a.example"));
   ok("PF-19mc C5 pass: an Admin connects a second firm mailbox: connected, not main (the first stays main)", outcome(rSecond.location).mailbox === "connected" && sql(`select is_main from msg_mailbox where address = 'docs@firm-a.example'`) === "f" && sql(`select is_main from msg_mailbox where id = '${MB1}'`) === "t");
 

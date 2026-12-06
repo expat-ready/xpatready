@@ -100,6 +100,15 @@ export const mailboxPortContract = defineContract("MailboxPort", (make: () => Pr
       expect(m.provider_message_id === id && m.subject === "Your documents" && m.to.includes("info@firm.example"), "its headers", m);
       await expectRefused(() => h.port.fetchMessage({ tokens: t }, "no-such-message-1"), "an unknown id", code("NOT_FOUND"));
     }),
+    run("listChanges: more than 100 new messages come back over several calls, each id once, none skipped", async (h) => {
+      const t = await connect(h, "info@firm.example");
+      let cursor = (await h.port.probe({ tokens: t })).cursor;
+      const sent = new Set<string>();
+      for (let i = 0; i < 120; i++) sent.add(await h.deliver("info@firm.example", `Sample ${i}`));
+      const got: string[] = [];
+      for (let i = 0; i < 10; i++) { const ch = await h.port.listChanges({ tokens: t }, cursor); expect(ch.message_ids.length <= 100, "at most 100 a call", ch.message_ids.length); got.push(...ch.message_ids); cursor = ch.cursor; if (!ch.message_ids.length) break; }
+      expect(got.length === 120 && new Set(got).size === 120 && [...sent].every((x) => got.includes(x)), "all 120, once each", { got: got.length, unique: new Set(got).size });
+    }),
     run("send: as the mailbox, the provider's id back", async (h) => {
       const t = await connect(h, "info@firm.example");
       const r = await h.port.send({ tokens: t }, { to: ["client-a@sample.example"], subject: "Hello", text: "Sample text." });

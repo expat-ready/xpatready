@@ -128,7 +128,9 @@ export interface MailboxPort {
   /** Sends as the mailbox; the provider's id of the sent message. */
   send(conn: MailboxConn, message: MailboxOutgoing): Promise<{ provider_message_id: string }>;
   /** Makes the tokens unusable at the provider, both sent each on its own: true when the provider confirmed the lasting
-   *  (refresh) token ended; false when it did not (already revoked, unreachable, a timeout). Never throws. */
+   *  (refresh) token ended; false when it did not (already revoked, unreachable, a timeout). Never throws. At Google this
+   *  ends the app's whole grant for that account, so every other connection of the same account with this app ends too:
+   *  a caller revokes only a grant nothing else of ours holds. */
   revoke(tokens: MailboxTokens): Promise<boolean>;
 }
 
@@ -243,8 +245,10 @@ export function fakeMailbox(opts: { now?: () => Date } = {}): FakeMailbox {
       return { provider_message_id: id };
     },
     async revoke(t) {
-      let lasting = false;
-      for (const k of [t.refresh_token, t.access_token]) { const x = tokens.get(k); if (x && x.live) { x.live = false; revokedList.push(k); if (k === t.refresh_token) lasting = true; } }
+      // As Google: revoking ends the app's whole grant for that account (every token issued for its address), not one pair.
+      const r = tokens.get(t.refresh_token), lasting = r?.live === true && r.kind === "refresh";
+      const address = r?.address ?? tokens.get(t.access_token)?.address;
+      for (const [k, x] of tokens) if (x.live && (k === t.refresh_token || k === t.access_token || (lasting && x.address === address))) { x.live = false; revokedList.push(k); }
       return lasting;
     },
     failNextProbe(code = "PROVIDER_ERROR") { probeFails = code; },

@@ -24,11 +24,11 @@ import type { Secret } from "../../config/secret.ts";
 import { consentUrl, exchangeCode, oauthState, OAuthRefused, pkcePair, refreshTokens, revokeToken, type FetchLike, type OAuthClient, type UsedNonces } from "../../oauth/oauth.ts";
 
 export type GmailEndpoints = { auth: string; token: string; revoke: string; api: string };
-/** Google's own addresses (sources above). Tests point these at a stand-in server. */
 /** What a grant may hold: the scopes asked for, plus Google's sign-in scopes it can add. Anything else (Drive, labels, a
  *  scope that changes mail) is refused and revoked, never stored (an allow-list; break r1 m3). */
 const ALLOWED_GRANT = new Set<string>([...MAILBOX_SCOPES.GOOGLE, "openid", "email", "profile", "https://www.googleapis.com/auth/userinfo.email", "https://www.googleapis.com/auth/userinfo.profile"]);
 
+/** Google's own addresses (sources above). Tests point these at a stand-in server. */
 export const GMAIL_ENDPOINTS: GmailEndpoints = Object.freeze({ auth: "https://accounts.google.com/o/oauth2/v2/auth", token: "https://oauth2.googleapis.com/token", revoke: "https://oauth2.googleapis.com/revoke", api: "https://gmail.googleapis.com/" });
 
 export type GmailOptions = {
@@ -178,11 +178,20 @@ export class GmailMailbox implements MailboxPort {
     const q = new URLSearchParams({ startHistoryId: cursor, historyTypes: "messageAdded", maxResults: "100" });
     const { json } = await this.call(conn, "GET", `history?${q}`);
     const history = Array.isArray(json.history) ? json.history as { id?: string; messagesAdded?: { message?: { id?: string } }[] }[] : [];
+    // maxResults counts history records, and one record can add several messages: whole records are taken while their ids
+    // fit in 100, and the cursor is the last record taken, never past an id not returned (fresh review I2). The next
+    // call starts after it.
     const ids: string[] = [];
-    for (const h of history) for (const a of h.messagesAdded ?? []) if (typeof a.message?.id === "string" && !ids.includes(a.message.id)) ids.push(a.message.id);
-    // More pages: carry on from the last record read, never past what was not read.
-    const next = typeof json.nextPageToken === "string" ? history.at(-1)?.id : json.historyId;
-    return MailboxChanges.parse({ message_ids: ids.slice(0, 100), cursor: typeof next === "string" ? next : cursor });
+    let last: string | null = null, cut = false;
+    for (const h of history) {
+      const add = (h.messagesAdded ?? []).map((a) => a.message?.id).filter((x): x is string => typeof x === "string" && !ids.includes(x));
+      if (ids.length + new Set(add).size > 100) { cut = true; break; }
+      for (const x of add) if (!ids.includes(x)) ids.push(x);
+      if (typeof h.id === "string") last = h.id;
+    }
+    if (cut && last === null) throw new MailboxRefused("PROVIDER_ERROR", "One change in the mailbox is too large to read.");
+    const next = cut || typeof json.nextPageToken === "string" ? last : json.historyId;
+    return MailboxChanges.parse({ message_ids: ids, cursor: typeof next === "string" ? next : cursor });
   }
 
   async fetchMessage(conn: MailboxConn, id: string): Promise<MailboxMessage> {

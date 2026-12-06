@@ -63,7 +63,11 @@ export class MailboxCallbackController {
   async callback(@Query() q: Record<string, unknown>, @Req() req: { headers: { cookie?: unknown } }, @Res() res: Res) {
     const state = one(q.state);
     const o = await this.m.callback({ code: one(q.code), state, error: one(q.error) }, browserKeyOf(req.headers.cookie, state));
-    res.status(303); res.setHeader("Location", landing(this.appUrl, o));
-    if (state) res.setHeader("Set-Cookie", browserCookie(this.appUrl, state, "", 0)); res.setHeader("Cache-Control", "no-store"); res.setHeader("Referrer-Policy", "no-referrer"); res.end();
+    res.status(303);
+    res.setHeader("Location", landing(this.appUrl, o));
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    if (state) res.setHeader("Set-Cookie", browserCookie(this.appUrl, state, "", 0));
+    res.end();
   }
 }

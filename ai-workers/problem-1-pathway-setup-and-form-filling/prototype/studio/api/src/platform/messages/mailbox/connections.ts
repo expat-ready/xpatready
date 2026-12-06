@@ -146,15 +146,15 @@ export class MailboxConnections {
     catch (e) {
       // Never a raw error to a browser coming back from the provider (review r1 nit 6): the grant is revoked, the reason said.
       logPort.error("mailbox_callback_failed", e);
-      await this.d.port.revoke(grant.tokens).catch(() => false);
+      await withFirm(grant.firm_id, () => this.release(grant)).catch(() => false);
       return no("check-failed", grant.kind);
     }
   }
 
   private async connectIn(g: MailboxGrant): Promise<CallbackOutcome> {
     const port = this.port(), actor = `staff:${g.staff_id}`;
-    const refuse = async (reason: CallbackOutcome["reason"], why: string): Promise<CallbackOutcome> => {
-      const revoked = await port.revoke(g.tokens).catch(() => false);
+    const refuse = async (reason: CallbackOutcome["reason"], why: string, address?: string): Promise<CallbackOutcome> => {
+      const revoked = await this.release(g, address);
       await this.d.db.$transaction(async (tx) => {
         await this.d.audit.record(tx, { firmId: g.firm_id, actor, action: "mailbox.connect_refused", entity: "msg_mailbox", entityKey: g.staff_id, summary: `A mailbox connection was not made: ${why}.`, detail: { kind: g.kind, provider: g.provider, reason, revokedAtProvider: revoked }, before: null, after: null });
       });
@@ -172,7 +172,7 @@ export class MailboxConnections {
     try { probe = await port.probe({ tokens: g.tokens }); }
     catch { return refuse("check-failed", "the mailbox could not be read"); }
     const live = await this.d.db.msgMailbox.findFirst({ where: firmScope(g.firm_id, { address: probe.address, status: { not: "DISCONNECTED" as const } }), select: { id: true } });
-    if (live) return refuse("address-in-use", "that address is already connected in this firm (one address has one role)");
+    if (live) return refuse("address-in-use", "that address is already connected in this firm (one address has one role)", probe.address);
     const id = randomUUID(), at = this.now();
     try {
       await this.d.db.$transaction(async (tx) => {
@@ -190,10 +190,24 @@ export class MailboxConnections {
       });
     } catch (e) {
       // Two connects of one address at once, or two first firm mailboxes at once: the unique indexes decide; one stays.
-      if ((e as { code?: string }).code === "P2002") return refuse("address-in-use", "that address was connected at the same moment");
+      if ((e as { code?: string }).code === "P2002") return refuse("address-in-use", "that address was connected at the same moment", probe.address);
       throw e;
     }
     return { outcome: "connected", kind: g.kind, reason: null };
+  }
+
+  /** Gives back a grant that will not be stored. Google's revoke ends the app's whole grant for that account (fresh
+   *  review I1), so it is revoked only when the account is known and no live mailbox of this firm holds it: a second
+   *  click on a connected address, or a refusal for a person whose own mailbox is that account, leaves the connected
+   *  one working. An account that cannot be named (its probe fails twice) is not revoked: its tokens are dropped unread.
+   *  The same account connected in another firm, or for the calendar, is beyond this firm's walls: a question for the
+   *  tech lead in the PR. Answers whether Google confirmed a revoke. */
+  private async release(g: MailboxGrant, known?: string): Promise<boolean> {
+    const port = this.port();
+    const address = known ?? (await port.probe({ tokens: g.tokens }).then((p) => p.address, () => null));
+    if (!address) return false;
+    const held = await this.d.db.msgMailbox.findFirst({ where: firmScope(g.firm_id, { address, status: { not: "DISCONNECTED" as const } }), select: { id: true } });
+    return held ? false : port.revoke(g.tokens).catch(() => false);
   }
 
   /** One mailbox the caller may act on: a firm one with the key, their own personal one; else 404 (an id leaks nothing). */
