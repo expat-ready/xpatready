@@ -40,9 +40,12 @@ export function FindBox() {
   const list = React.useRef<HTMLDivElement>(null);
 
   // Focus at once, so a quick typist's next keys land in the box; below 768 px the box shows only after the render, so try again then.
+  // The late try acts only while focus has not moved on (the page, the box or the Find button): on a slow frame the person may
+  // already be in another field, and that field keeps focus (QA-876).
   const focusBox = React.useCallback(() => {
     const take = () => { if (input.current && document.activeElement !== input.current) { input.current.focus(); input.current.select(); } };
-    setWide(true); setOpen(true); take(); requestAnimationFrame(take);
+    const late = () => { const a = document.activeElement; if (!a || a === document.body || a === input.current || a === opener.current) take(); };
+    setWide(true); setOpen(true); take(); requestAnimationFrame(late);
   }, []);
   // "/" from anywhere on the page, unless the person is typing in a field or a dialog is open (BR-1). Only the shown
   // workspace tab's box listens (QA-860): PF-31 keeps a hidden tab's page mounted with its box out of the document, so
