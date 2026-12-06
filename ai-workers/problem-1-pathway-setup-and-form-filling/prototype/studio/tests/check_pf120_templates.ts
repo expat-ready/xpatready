@@ -341,8 +341,8 @@ try {
   const typed = await call(base, "POST", `${TT}/test-send`, { token: pubT, body: { channel: "EMAIL", language: "en", to: "someone.else@example.com" } });
   const noKey = await call(base, "POST", `${TT}/test-send`, { token: supportT, body: { channel: "EMAIL", language: "en" } });
   const unknownKey = await call(base, "POST", `${T}/sales.pf120_check.none/test-send`, { token: pubT, body: { to: "x" } });
-  ok("PF-120 T8 fail: a body naming an address is refused 422 (nothing sent to it); no test-send key (Support) → 403; an unknown key → 404 before the body; still one email to the caller",
-    typed.status === 422 && outbox(`address = 'someone.else@example.com'`) === 0 && noKey.status === 403 && unknownKey.status === 404 && unknownKey.body.code === "NOT_FOUND"
+  ok("PF-120 T8 fail: a body naming an address is refused 422 (nothing sent to it); no test-send key (Support) → 403 with one REFUSED line; an unknown key → 404 before the body; still one email to the caller",
+    typed.status === 422 && outbox(`address = 'someone.else@example.com'`) === 0 && noKey.status === 403 && lines("REFUSED", TS, SUPPORT) === 1 && unknownKey.status === 404 && unknownKey.body.code === "NOT_FOUND"
     && outbox(`address = '${pubEmail}'`) === mine0 + 1, { typed: typed.body, noKey: [noKey.status, noKey.body.code], unknownKey: unknownKey.body });
   await call(base, "PUT", `${TT}/draft`, { token: pubT, body: { channel: "EMAIL", language: "en", subject: "Hello", body: "Hi {{ passport_number }}" } });
   const bad8 = await call(base, "POST", `${TT}/test-send`, { token: pubT, body: { channel: "EMAIL", language: "en" } });
@@ -351,6 +351,22 @@ try {
   ok("PF-120 T8 fail/pass: a draft Publish would refuse is refused for a test in the same words (422 UNKNOWN_FIELD, nothing sent); a WhatsApp template's test goes to the caller by email, labelled",
     bad8.status === 422 && bad8.body.code === "UNKNOWN_FIELD" && /\{\{ passport_number \}\} is not a field/.test(bad8.body.fields?.body ?? "")
     && wa8.status === 200 && wa8.body.subject === "[Test] WhatsApp: Sample test welcome" && outbox(`address = '${pubEmail}'`) === mine0 + 2, { bad8: bad8.body, wa8: wa8.body });
+
+  // Review r1 I1: after Publish there is no draft, so a test sends the newest published version.
+  await call(base, "PUT", `${TT}/draft`, { token: pubT, body: { channel: "EMAIL", language: "en", subject: "Published {{ lead_first_name }}", body: "Hi {{ lead_first_name }}, v1." } });
+  const tok8 = (await call(base, "GET", TT, { token: pubT })).body as { drafts?: { channel: string; language: string; draft: string }[] };
+  const pub8 = await call(base, "POST", `${TT}/publish`, { token: pubT, body: { channel: "EMAIL", language: "en", note: "Sample", expectedVersion: 0, draft: tok8.drafts?.find((d) => d.channel === "EMAIL" && d.language === "en")?.draft } });
+  const fromVersion = await call(base, "POST", `${TT}/test-send`, { token: pubT, body: { channel: "EMAIL", language: "en" } });
+  // Breaker r1 M1: French with no published English is refused for a test as Publish refuses it.
+  await call(base, "PUT", `${TT}/draft`, { token: pubT, body: { channel: "WHATSAPP", language: "fr", body: "Bonjour {{ lead_first_name }}" } });
+  const frNoEn = await call(base, "POST", `${TT}/test-send`, { token: pubT, body: { channel: "WHATSAPP", language: "fr" } });
+  // Breaker r1 m2: a subject over 200 characters once filled is refused, never cut without a word.
+  await call(base, "PUT", `${TT}/draft`, { token: pubT, body: { channel: "EMAIL", language: "en", subject: `${"a".repeat(185)} {{ lead_first_name }}`, body: "Hi" } });
+  const long8 = await call(base, "POST", `${TT}/test-send`, { token: pubT, body: { channel: "EMAIL", language: "en" } });
+  ok("PF-120 T8 pass/fail: with no draft a test sends the newest published version (its number and wording); French with no published English is refused 422 NO_ENGLISH_BODY as Publish refuses it; a filled subject over 200 characters is refused 422",
+    pub8.status === 200 && fromVersion.status === 200 && fromVersion.body.sent === 1 && fromVersion.body.subject === "[Test] Published Sample lead_first_name"
+    && frNoEn.status === 422 && frNoEn.body.code === "NO_ENGLISH_BODY" && long8.status === 422 && /at most 200/.test(long8.body.fields?.subject ?? "") && outbox(`address = '${pubEmail}'`) === mine0 + 3,
+    { pub8: pub8.body, fromVersion: fromVersion.body, frNoEn: frNoEn.body, long8: long8.body });
 
   // ------------------------------------------------------------------------------------------- who may
   const sup = await Promise.all([["GET", T], ["POST", `${E}/publish`]].map(([m, p]) => call(base, m, p, { token: supportT, body: m === "GET" ? undefined : { channel: "EMAIL", language: "en", note: "x", expectedVersion: 4 } })));

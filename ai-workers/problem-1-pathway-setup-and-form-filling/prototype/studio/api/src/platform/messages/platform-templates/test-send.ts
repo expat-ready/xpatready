@@ -3,7 +3,8 @@
 // version, to the signed-in staff member's own email only: the address is read from their staff record, never from the
 // request (a body naming one is refused by the strict body). Fields are filled with Sample values ("Sample client_name":
 // the catalogue holds field keys, no labels). The wording first passes the publish's own checks (catalogue.ts refusals),
-// so a test never shows a raw {{ field }}. Every test is a platform account email (PF-19p: no firm, transactional), so it
+// (English first for another language, as Publish), so a test never shows a raw {{ field }}; a filled subject over 200
+// characters is refused as the real send would refuse it. Every test is a platform account email (PF-19p: no firm, transactional), so it
 // carries ExpatReady's own layout (Lead 39, 6 Dec, question 2; concept §8 M1) and never writes a firm's outbox; a
 // WhatsApp template's test is that email with the WhatsApp text, labelled. The outbox row and the staff-trail line
 // (ALLOWED; never the wording or the address) are one transaction on this file's bypass use; the email is dispatched
@@ -74,10 +75,17 @@ export class PlatformTemplateTests {
         if (!this.mail) problem(503, "Not set up", "Test emails are not set up on this server. Nothing was sent.", { code: "MAIL_NOT_SET_UP" });
         const words = await this.wording(tx, key, channel, b.language);
         const fields = e.fields as Record<string, string[]>;
-        const refused = refusals({ kind: e.kind, fields, mustKeep: e.mustKeep }, channel, b.language, words.subject, words.body, true);
+        // As Publish (service.ts): a language other than English needs a published English body in this channel (review r1
+        // n2, breaker r1 M1: one rule, one check).
+        const english = b.language === ENGLISH || await this.hasEnglish(tx, key, channel);
+        const refused = refusals({ kind: e.kind, fields, mustKeep: e.mustKeep }, channel, b.language, words.subject, words.body, english);
         if (refused.length) fieldsProblem(Object.fromEntries(refused.map((r) => [r.field, r.reason])), refused[0].code);
         const values = sampleValues(fields), where = channel === "EMAIL" ? "" : "WhatsApp: ";
-        const subject = `${TEST_MARK} ${where}${channel === "EMAIL" ? fill(words.subject ?? "", values) : e.name}`.trim().slice(0, SUBJECT_MAX);
+        // Breaker r1 m2: the real send refuses a filled subject over the limit, so the test says so rather than cut it.
+        const filled = channel === "EMAIL" ? fill(words.subject ?? "", values) : e.name;
+        if (channel === "EMAIL" && [...filled].length > SUBJECT_MAX) fieldsProblem({ subject: `With Sample details the subject is ${[...filled].length} characters; at most ${SUBJECT_MAX}.` });
+        // Breaker r1 m1: the mark may push it over; cut by whole characters, never half of one.
+        const subject = [...`${TEST_MARK} ${where}${filled}`.trim()].slice(0, SUBJECT_MAX).join("");
         const body = fill(words.body, values);
         const text = `This is a test of "${e.name}" (${words.sent === "draft" ? "the saved draft" : `version ${words.sent}`}, ${b.language === ENGLISH ? "English" : "French"}), filled with Sample details. It was sent only to you.\n\n${channel === "EMAIL" ? body : `WhatsApp text:\n\n${body}`}\n`;
         const message = { platformAccount: true, to: s!.email, replyTo: "no-reply@expatready.com", subject, text, class: "TRANSACTIONAL", templateKey: "platform.template.test", idempotencyKey: `template-test:${randomUUID()}` } as const;
@@ -93,6 +101,12 @@ export class PlatformTemplateTests {
       await this.identity.audit({ ...line, target: { ...line.target, template: lineText(key, 200) }, outcome: "REFUSED", code: codeOf(e) });   // fail-closed
       throw e;
     }
+  }
+
+  /** Whether this template has a published English version in the channel (as Publish's check). */
+  private async hasEnglish(tx: Tx, key: string, channel: Channel): Promise<boolean> {
+    const t = await tx.msgTemplate.findFirst({ where: { firmId: null, owner: "PLATFORM", key, channel, language: ENGLISH }, select: { id: true } });
+    return !!t && !!(await tx.msgTemplateVersion.findFirst({ where: { firmId: null, templateId: t.id }, select: { id: true } }));
   }
 
   /** The saved draft, else the newest published version, else 409 NOTHING_TO_SEND. */

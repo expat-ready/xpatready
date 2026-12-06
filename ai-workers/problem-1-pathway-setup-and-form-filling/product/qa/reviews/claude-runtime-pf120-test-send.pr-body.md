@@ -20,19 +20,28 @@ Duplicate check: read origin/main 2a48711c3 at 15:46 IST and again 2d653ea7e at 
 Done when: `tests/check_pf120_templates.ts` passes with T8's pass and fail cases. The cases: a test reaches only the caller's own address as a platform account email with one platform send job, "[Test]" and Sample values, and one ALLOWED line that holds neither the wording nor the address. A body naming another address is 422 and nothing is sent to it. Support (no key) gets 403. An unknown key gets 404 before the body. A draft with an unknown field is refused 422 UNKNOWN_FIELD in the publish's words. Nothing saved gets 409 NOTHING_TO_SEND with one REFUSED line. A WhatsApp test goes by email, labelled. No firm's outbox row is written. `run-suites.sh --changed` exits 0. Stop after 3 tries on the same test and ask the tech lead.
 
 **Checks (local, this head)**
-* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf120_templates.ts`: exit 0, 36 PASS (4 new T8 checks), 0 FAIL.
+* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf120_templates.ts`: exit 0, 37 PASS (5 T8 checks), 0 FAIL (after round 1's fixes).
 * `tsx … studio/tests/check_pf19r_every_sender.ts`: 23 passed, 0 failed (test-send.ts classified; S2: its mail is MESSAGES_MAIL's Symbol.for key).
-* `run-suites.sh --changed origin/main..HEAD`: result below when it ends.
+* `run-suites.sh --changed origin/main..HEAD`: **not finished at the hand-over** (started 16:20 IST on 7dc51e75c; it selects every runtime R1 suite and was still running at 16:26). The next session re-runs it on the new head; no result is claimed here. Also `check_bypass_uses`: 52 pass, 0 fail (reviewer, round 1).
 * `module-cards.py pr`: the api-features card (see the Card line). `MODULE.cases.md: 41 lines, over 40` fails on main too (Pre-existing, not touched here).
 
 Card unchanged: api/src/features/MODULE.md — platform-global-templates.ts only adds PlatformTemplateTests to its existing providers; the row's entry point and tests are in api/src/platform/MODULE.rows/PF-120-3a.md.
-Mutation: a fail test per rule (T8). A by-hand mutation (the strict body made loose) is recorded below once run.
+Mutation: a fail test per rule (T8). By hand (reviewer round 1): the strict body made loose → T8 fails; restored.
 Explainer: N/A (one server route; the concept explains the screen).
 Docs read: none (no new library API: NestJS decorators, zod strictObject and Prisma calls as part 1 uses them).
 On the demo: no screen yet (part 3b). Once merged, a console user can call the route; the email shows in the demo inbox (`GET /api/demo/platform-inbox?address=<their email>`) once the send job runs.
 Cost: US$0 (no model call, live AI off). Context: about 45% of 400k at this push.
 
+**Review round 1 (278f488): Reviewer Changes, Breaker Changes.** Answered in the next commit:
+* Reviewer I1 (no test of the published-version path, the main path after Publish): fixed, T8 publishes then tests with no draft (version 1, its subject).
+* Reviewer I2 (missing run-suites and mutation evidence): the mutation line above; run-suites as said above (not claimed).
+* Breaker M1 and reviewer n2 (a French test sent where Publish refuses: `english = true`): fixed, the same English-first check as Publish (`hasEnglish`), with a fail case (422 NO_ENGLISH_BODY).
+* Reviewer n1 (403 without its REFUSED line checked): fixed in T8.
+* Breaker m1 (subject cut mid-character): fixed, cut by whole characters. Breaker m2 (a filled subject over 200 cut silently): fixed, 422 on the subject field.
+* Breaker's question: a Content publisher may test an ExpatReady-owned email (only to their own inbox), though only a Platform Owner publishes it. Recommend yes, as built; Lead to confirm (question 2).
+
 **Questions for the tech lead**
+2. Content publisher testing an ExpatReady email: recommend allowed (own inbox only), as built; confirm.
 1. Folding `test-send.ts`'s 10-line key re-check into `service.ts`'s `change()` after #5419 merges: recommend a small follow-up row (PF-120-f3), not this PR, so this PR stays clear of #5419.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
