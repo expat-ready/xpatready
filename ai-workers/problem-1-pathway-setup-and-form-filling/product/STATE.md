@@ -2,7 +2,7 @@
 
 current_lead: local_1109056b-62a8-4d94-bb5b-30fd84f95156 Lead 38 · 6 Dec 12:18 IST (took over from Lead 37 local_0e7a9375, P-446: context ~400k; Opus 5.5 medium, P-788)
 
-updated: 2026-12-06 12:18 IST: Lead 37 → Lead 38 hand-over (P-446).
+updated: 2026-12-06 12:4x IST: Lead 38 recorded A597/A598 (P-930, P-931).
 
 
 ## Earlier hand-overs
@@ -15,6 +15,8 @@ Earlier-blocks list (Lead 19 → 18 hand-over and older): word for word in `hist
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
 | # | Ask (IST) | Status |
 |---|---|---|
+| A597 | 6 Dec 12:4x IST (founder via desk) | Strategy desk always on Fable medium, everything else Opus 5.5 medium: P-930 (amends P-788). | in force; skill line owed (protected path) |
+| A598 | 6 Dec 12:4x IST (founder via desk) | Tomorrow prepared in parallel on the new account, noted for the new strategy desk, naming convention followed: P-931 (Track T, concepts and briefs tonight, code after the colliding PRs merge). | in force; list in RESUME |
 | A596 | 6 Dec 08:5x IST (founder via desk) | Approves the Release 1 Flow Check page; lab clean-up to history now (P-928); stretch 15 rows by midnight, Works ~102 (P-929). Status: clean-up lane brief sent to desk 09:0x; target in every report. |
 | A595 | 6 Dec 04:3x IST (founder via desk) | "only 23 proven capabilities remaining… complete those today in 24 hours… go full power… allocation, assignment, scheduling… check each context size… open new ones, close older ones, clean stale lanes." Lead 32 04:4x: classified (notes lead32-2026-12-06-0440-classify-and-briefs.md), L1-L6 + Q1-Q3 briefs to the desk, 18 stale sessions to archive; honest 24 h: ~7 Works without founder steps, 12-14 with them | in progress |
 | A594 | 4 Dec ~05:50 IST (founder via desk) | Switch accounts at about 95% weekly; tokens not the limit, speed and quality are; the desk does every founder browser step (ready, posting lines, opening refused PRs, labels, lane starts) without asking; gate/workflow/hook/policy merges still named to him | in force |
