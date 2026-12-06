@@ -32,10 +32,14 @@ Mutation: runtime.ts the OFFER_OPEN check disabled (`if (false && …)`) -> "FO-
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (FO-8-f2, OFFER_OPEN, "open-case" on the persona route), the open PRs and branches (fo8-f2), main's code (`createCase`, `offerOf` callers) and qa/BUGS.md; none. Note: row FO-8-f2 is not in main's BACKLOG.md yet (`task-spec.py FO-8-f2`: no row), so it was built from the Lead's brief.
 Docs read: none (no new library API)
 Card unchanged: no; MODULE.cases.md's FO-8 invariant names the new refusal.
-Reviewer: see the comments file (qa/reviews/claude-zen-feynman-hcdjhp.pr-comments.md).
+Reviewer: round 1 on 43d0f6b02, the Opus reviewer **Approve 43d0f6b021ce0ea460c321a5bfbd53826d6d60fb**, 0 Important, 3 Nits (answered in the comments file with no code change), 0 Pre-existing; its own run 50/50. No breaker (not risky: no screen, money, permission or schema). Every commit after 43d0f6b02 is records only.
 
 On the demo: nothing changes on a screen. On :4400, `POST /api/runtime/cases` (x-actor user-O) with a won client's `clientId`, before its offer is used, answers 409 `OFFER_OPEN`.
 Cost: US$0.
+
+## Questions (also as 'Question for the tech lead' PR comments)
+1. **CHANGED window (the reviewer's):** while an offer reads CHANGED, the persona route still opens that client's case (no case.opened, and the client then keeps its old type). This was already so before this change. Recommendation: a follow-up row that refuses CHANGED on that route too (409 OFFER_CHANGED).
+2. **The row:** FO-8-f2 is not in main's BACKLOG.md yet. Please add it in a records PR.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
