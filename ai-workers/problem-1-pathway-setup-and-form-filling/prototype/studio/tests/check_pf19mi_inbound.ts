@@ -13,7 +13,8 @@
 //      case proves the search finds a subject planted on stdout; logPort itself redacts a `subject` field);
 //   I8 firm A's sync never files into firm B (a prospect address of firm B in firm A's mail → Unmatched in A; nothing of
 //      it in B; a link from A to B's record → not found);
-//   I9 the job: one firm's run per slot, the next queued 5 minutes on; MailMatchPort's registry refuses a second owner
+//   I9 the job: one firm's run per slot, the next queued 5 minutes on; MailMatchPort's registry refuses a second owner;
+//      PF-0c: MailMatchPort's contract (ports/contracts/mail-match-port.contract.ts) run by MailMatchRegistry and fakeMailMatcher
 //      of a kind.
 // A scratch database (every migration), the real AES-GCM secret box with a random key, fakeMailbox, fakeFiles,
 // fakeAudit, fakeJobs. No Google, no model call (US$0). Dropped at the end.
@@ -30,6 +31,8 @@ import { fakeFiles } from "../ports/files.ts";
 import { fakeJobs } from "../ports/jobs.ts";
 import { decide, fakeMailMatcher, MailMatchRegistry } from "../ports/mail-match.ts";
 import { fakeMailbox } from "../ports/mailbox.ts";
+import { runContract } from "../ports/contracts/contract.ts";
+import { mailMatchPortContract } from "../ports/contracts/mail-match-port.contract.ts";
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
 const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin", "/usr/local/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
@@ -221,6 +224,10 @@ try {
   ok("PF-19mi I9 fail: nothing runs before the next slot; the next run comes 5 minutes on", early === null && late?.filedId === PROS_A.id && SYNC_JOB === "messages.mailbox.sync", { early: !!early, late: !!late });
   const r2 = new MailMatchRegistry(); r2.register("front-office", fakeMailMatcher(["fo-lead"], {}));
   ok("PF-19mi I9 fail: a second module claiming a kind, or a second matcher for a module, is refused", (await throwsCode(async () => r2.register("cases", fakeMailMatcher(["fo-lead"], {})))).includes("already belongs") && (await throwsCode(async () => r2.register("front-office", fakeMailMatcher(["x"], {})))).includes("already has"));
+
+  // PF-0c (Lead 43 on #5432): MailMatchPort's shared contract, run by the real registry and by the port file's fake matcher.
+  await runContract(mailMatchPortContract, "MailMatchRegistry", { port: () => new MailMatchRegistry(), matcher: fakeMailMatcher }, ok);
+  await runContract(mailMatchPortContract, "fakeMailMatcher", { port: () => new MailMatchRegistry(), matcher: (k, b) => fakeMailMatcher(k, b) }, ok);
 
   // ------------------------------------------------------------------------------------------- R1: review round 1
   {
