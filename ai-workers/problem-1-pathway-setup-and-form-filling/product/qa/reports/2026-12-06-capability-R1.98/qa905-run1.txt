@@ -1,0 +1,7 @@
+9/9 passed
+PASS  QA-905 C1 setup: j_98 left a won COMPANY client with a contact on file — {"id":"7a9683d7-b5a1-400a-8799-48ae55b28fbe","contactId":"f5fb3847-5737-41ef-8435-821559f3a54d","contacts":["Omarmxc6z7gweb30","Lenamxc6z7gweb30"]}
+FAIL  QA-905 C2 (P-916 clause 2): the won company's client page names the company and its contacts — {"company":"Pine Bakery mxc6z7gweb30 Ltd","contacts":["Omarmxc6z7gweb30","Lenamxc6z7gweb30"],"shown":[],"page":"Back Clients › Pine Bakery mxc6z7gweb30 Ltd Content Pine Bakery mxc6z7gweb30 Ltd CL-00001 · Company · File owner: Representative (Sample) Open a cas
+FAIL  QA-905 C3 (P-916 clause 2): a case can be opened from the won company (Open the case) — {"blocked":"The prospect named no program a case can open on, so this case cannot be opened from here."}
+FAIL  QA-905 C4 (P-916 clause 2): the opened case shows the employer and its contact — "no case could be opened (C3)"
+
+1/4 passed
