@@ -84,7 +84,7 @@ try {
   // keyboard takes it away and puts the focus on Connect Google (the next action)
   await p.goto(`${BASE}/account/calendar?calendar=partial`); await p.locator('[data-calendar-back="partial"]').waitFor({ timeout: 20_000 });
   const vp = await axe(p); await shot(p, "01b-partial-1440");
-  const partialShown = (await p.getByText("Not connected: Google was not allowed to do everything we need. Connect again and leave every box ticked on Google's page.").count()) === 1;
+  const partialShown = (await p.getByText("Not connected: Google was not allowed to do everything we need. Connect again and allow every permission Google asks for.").count()) === 1;
   const dismissReached = await tabTo(p, 'div:has(> div [data-calendar-back="partial"]) > button');
   await p.keyboard.press("Enter");
   await p.locator("[data-calendar-back]").waitFor({ state: "detached", timeout: 10_000 });

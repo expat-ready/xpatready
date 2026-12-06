@@ -15,7 +15,7 @@ Shared contract changed: `ports/calendar.port.ts` `CalendarRefusedCode` gains `S
 * New `tests/check_fo3s6_google_binding.ts`, and one step added to `tests/check_fo3s5_calendar_browser.ts`.
 * Module card rows: `api/src/front-office/MODULE.rows/FO-3s6.md`, `web/src/MODULE.rows/FO-3s6.md`. Also `qa/built/FO-3s6.md`.
 
-Build discovery (outside the brief's "header comment only" for `my-calendar-page.tsx`): Done when 5 asks that "Dismiss returns focus". On main, Dismiss unmounted the notice and the focus fell to the page body. Dismiss now puts the focus on Connect or Reconnect, or else on the section heading (`tabIndex={-1}` on the three `h2#cal-state`). That is 8 lines in the same file. Card unchanged: the module card's frozen lines are untouched; the row files carry the additions.
+Build discovery (outside the brief's "header comment only" for `my-calendar-page.tsx`): Done when 5 asks that "Dismiss returns focus". On main, Dismiss unmounted the notice and the focus fell to the page body. Dismiss now puts the focus on Connect or Reconnect, or else on the section heading (`tabIndex={-1}` on the three `h2#cal-state`). That is 8 lines in the same file. Build discovery 2 (CI `fast`, check_qa182_no_box_words, P-63): the concept's §5 text "leave every box ticked on Google's page" uses a word P-63 bans in any message the app shows. The notice now says "Connect again and allow every permission Google asks for." (the adapter's own wording); the meaning is unchanged. Card unchanged: the module card's frozen lines are untouched; the row files carry the additions.
 
 **Done when** (each with its test):
 1. `tests/check_fo3s6_google_binding.ts` 27/27 (exit 0) on 3f6c27a75a, case 1:

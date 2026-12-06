@@ -123,7 +123,7 @@ export class MyCalendar {
       await withFirm(firmId, () => connections.connect(grant, `staff:${grant.staff_id}`));
       return back("connected");
     } catch (e) {
-      // FO-3s6 BR-4: a permission unticked on the provider's page is named (connect again, every box ticked); nothing stored.
+      // FO-3s6 BR-4: a permission unticked on the provider's page is named (connect again, every permission allowed); nothing stored.
       if (e instanceof CalendarRefused && e.code === "SCOPES_MISSING") return back("partial");
       return back("failed");   // a forged, used or expired state, or a refused exchange: nothing stored
     }
