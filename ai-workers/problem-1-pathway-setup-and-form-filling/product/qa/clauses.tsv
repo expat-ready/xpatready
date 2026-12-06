@@ -105,9 +105,9 @@ R1.34	2	logged with who and why	confirmed	qa/reports/2026-12-06-capability-R1.34
 R1.34	3	others refused	confirmed	qa/reports/2026-12-06-capability-R1.34.md	fb0f945a	2026-12-06
 R1.35	1	Preview, column mapping, each bad row's reason	confirmed	qa/reports/2026-12-01-capability-R1.35.md	ed969dc3	2026-12-01
 R1.35	2	good rows imported once (a re-import adds no duplicate), with source and consent set	confirmed	qa/reports/2026-12-01-capability-R1.35.md	ed969dc3	2026-12-01
-R1.36	1	A recipe sends at its time only to people with the purpose's consent	not	qa/reports/2026-12-03-capability-R1.5-R1.36-R1.91.md	c2ed00c1e	2026-12-03
-R1.36	2	message-many skips and counts those without	not	qa/reports/2026-12-03-capability-R1.5-R1.36-R1.91.md	c2ed00c1e	2026-12-03
-R1.36	3	switching a recipe off stops queued sends	not	qa/reports/2026-12-03-capability-R1.5-R1.36-R1.91.md	c2ed00c1e	2026-12-03
+R1.36	1	A recipe sends at its time only to people with the purpose's consent	confirmed	qa/reports/2026-12-06-capability-R1.36.md	ba0cc0e36	2026-12-06
+R1.36	2	message-many skips and counts those without	not	qa/reports/2026-12-06-capability-R1.36.md	ba0cc0e36	2026-12-06
+R1.36	3	switching a recipe off stops queued sends	confirmed	qa/reports/2026-12-06-capability-R1.36.md	ba0cc0e36	2026-12-06
 R1.37	1	A client books a type and a free time on the firm's page	confirmed	qa/reports/2026-11-18-capability-R1-rescore-A-F.md	c66a41c96	2026-11-20
 R1.37	2	two bookings of one host and time at once give one booking and one refusal in words (database rule, two connections)	confirmed	qa/reports/2026-11-18-capability-R1-rescore-A-F.md	c66a41c96	2026-11-20
 R1.37	3	confirmation in the client's zone	confirmed	qa/reports/2026-11-18-capability-R1-rescore-A-F.md	c66a41c96	2026-11-20
