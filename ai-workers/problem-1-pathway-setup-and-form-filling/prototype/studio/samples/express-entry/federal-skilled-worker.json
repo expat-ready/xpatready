@@ -1,0 +1,189 @@
+{
+ "about": "AS-1c (R1.106): Express Entry, Federal Skilled Worker Program, assessment only. Gates quoted from IRCC's pages read on 2026-12-05 (product/screens/AS-1c/sources-2026-12-05.md); fact wording Sample. Its grids: samples/score-grids/express-entry-fsw.json, express-entry-crs.json.",
+ "program": {
+  "pathway": "retail.permanent_residence",
+  "label": "Express Entry",
+  "description": "Permanent residence through the Express Entry pool (IRCC)."
+ },
+ "label": "Federal Skilled Worker Program",
+ "combination_key": "retail.permanent_residence.express_entry.federal_skilled_worker_program",
+ "facts": [
+  {
+   "key": "person.first_language.reading",
+   "label": "First official language: reading, CLB level (Sample wording)",
+   "meaning": "The person's CLB level in reading in their first official language, from an approved test.",
+   "valueType": "number"
+  },
+  {
+   "key": "person.first_language.writing",
+   "label": "First official language: writing, CLB level (Sample wording)",
+   "meaning": "The person's CLB level in writing in their first official language, from an approved test.",
+   "valueType": "number"
+  },
+  {
+   "key": "person.first_language.listening",
+   "label": "First official language: listening, CLB level (Sample wording)",
+   "meaning": "The person's CLB level in listening in their first official language, from an approved test.",
+   "valueType": "number"
+  },
+  {
+   "key": "person.first_language.speaking",
+   "label": "First official language: speaking, CLB level (Sample wording)",
+   "meaning": "The person's CLB level in speaking in their first official language, from an approved test.",
+   "valueType": "number"
+  },
+  {
+   "key": "person.skilled_work_years",
+   "label": "Years of skilled work experience (Sample wording)",
+   "meaning": "Full years of paid skilled work (TEER 0 to 3) in the last 10 years, in Canada or abroad.",
+   "valueType": "number"
+  },
+  {
+   "key": "person.skilled_work_teer_0_to_3",
+   "label": "Skilled work in TEER 0 to 3 (Sample wording)",
+   "meaning": "Whether the skilled work is in TEER 0, 1, 2 or 3 and within the last 10 years.",
+   "valueType": "yes_no"
+  },
+  {
+   "key": "person.education_assessed",
+   "label": "Credential Canadian or assessed (Sample wording)",
+   "meaning": "Whether the person has a Canadian credential, or a foreign one with an Educational Credential Assessment.",
+   "valueType": "yes_no"
+  },
+  {
+   "key": "person.settlement_funds_met",
+   "label": "Settlement funds shown, or exempt (Sample wording)",
+   "meaning": "Whether the person can show the settlement funds, or is exempt (able to work in Canada with a valid job offer).",
+   "valueType": "yes_no"
+  },
+  {
+   "key": "person.admissible_to_canada",
+   "label": "Admissible to Canada (Sample wording)",
+   "meaning": "Whether the person is admissible to Canada.",
+   "valueType": "yes_no"
+  }
+ ],
+ "gates": [
+  {
+   "key": "fsw.language",
+   "label": "First official language at CLB 7 or higher in all 4 abilities",
+   "condition": {
+    "op": "and",
+    "args": [
+     {
+      "op": "gte",
+      "field": "person.first_language.reading",
+      "value": 7
+     },
+     {
+      "op": "gte",
+      "field": "person.first_language.writing",
+      "value": 7
+     },
+     {
+      "op": "gte",
+      "field": "person.first_language.listening",
+      "value": 7
+     },
+     {
+      "op": "gte",
+      "field": "person.first_language.speaking",
+      "value": 7
+     }
+    ]
+   },
+   "source": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/documents/language-requirements.html",
+    "section": "Federal Skilled Worker Program › First official language",
+    "quote": "Language | Minimum level for all 4 abilities / English | CLB 7",
+    "date": "2026-12-05"
+   }
+  },
+  {
+   "key": "fsw.work_experience",
+   "label": "At least 1 year of skilled work experience",
+   "condition": {
+    "op": "gte",
+    "field": "person.skilled_work_years",
+    "value": 1
+   },
+   "source": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+    "section": "Minimum requirements › Skilled work experience",
+    "quote": "be at least 1 year of continuous work or 1,560 hours total (30 hours per week)",
+    "date": "2026-12-04"
+   }
+  },
+  {
+   "key": "fsw.work_teer",
+   "label": "Skilled work in TEER 0, 1, 2 or 3, in the last 10 years",
+   "condition": {
+    "op": "eq",
+    "field": "person.skilled_work_teer_0_to_3",
+    "value": true
+   },
+   "source": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+    "section": "Minimum requirements › Skilled work experience",
+    "quote": "in 1 of these TEER categories: 0, 1, 2, or 3",
+    "date": "2026-12-04"
+   }
+  },
+  {
+   "key": "fsw.education",
+   "label": "A Canadian credential, or a foreign one with an Educational Credential Assessment",
+   "condition": {
+    "op": "eq",
+    "field": "person.education_assessed",
+    "value": true
+   },
+   "source": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+    "section": "Minimum requirements › Education",
+    "quote": "an Educational Credential Assessment for immigration purposes",
+    "date": "2026-12-04"
+   }
+  },
+  {
+   "key": "fsw.funds",
+   "label": "Enough money to settle, or a valid job offer while able to work in Canada",
+   "condition": {
+    "op": "eq",
+    "field": "person.settlement_funds_met",
+    "value": true
+   },
+   "source": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+    "section": "Minimum requirements › Proof of funds",
+    "quote": "You must show that you have enough money for you and your family to settle in Canada.",
+    "date": "2026-12-04"
+   }
+  },
+  {
+   "key": "fsw.admissible",
+   "label": "Admissible to Canada",
+   "condition": {
+    "op": "eq",
+    "field": "person.admissible_to_canada",
+    "value": true
+   },
+   "source": {
+    "url": "https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html",
+    "section": "Minimum requirements › Admissibility",
+    "quote": "You must be admissible to Canada.",
+    "date": "2026-12-04"
+   }
+  }
+ ],
+ "bound_words": [
+  {
+   "gate": "fsw.language",
+   "value": 7,
+   "quote": "English | CLB 7"
+  }
+ ],
+ "grids": [
+  "express-entry-fsw.json",
+  "express-entry-crs.json"
+ ]
+}
