@@ -137,3 +137,29 @@ Breaker, same agent, 6 Dec. Read: the builder's round-2 answers on #5512 and `gi
 - **Residual, the known Pre-existing gap (not counted).** A draft saved between the screen's read and its PUT is still replaced, with "Draft saved". The window is between `:141` and `:150`. The runtime row's server token closes it.
 
 Verdict: Approve d04768665e254e89cf7ea96ac165a54431c38673
+
+## Round 4 (M1-r2 re-check, head 5cc2540851)
+
+Breaker, same agent, 6 Dec. Read: `git diff d04768665e..5cc2540851 -- ':!*.md'` (`template-page.tsx`, `templates-contract.ts`, browser test B7b). Run: a detached worktree at 5cc2540851, own isolated copy `pf120bk4` on :4820 (never :4400), live AI off, US$0, stopped after, worktree removed. Playwright Chromium from scratch scripts; "Publisher 2" was the Platform Owner through the API. Lines are in `template-page.tsx` at head.
+
+### M1-r2 and M2 re-checked: held
+- **Save draft after a colleague's publish, then reload.** The save stops: out-of-date notice "written on version 1; version 2 is published now", no "saved", focus on Compare and move, **no draft on the server**, version 2 intact. After the reload nothing of A's text is left to publish.
+- **Save and publish, then "← Templates" and Back.** Stops the same way; nothing saved or published; the back link asks first. Back shows version 2 only.
+- **Compare and move while a rollback lands, then reload.** The move saves nothing; the dialog closes; the notice and the draft line both read version 2 against version 4 (the round-3 m9 version mismatch is gone); no Publish, before and after the reload.
+- **Another person's draft under Save and publish (M2).** Stops with "… saved this draft after you opened it … Nothing was saved."; C's draft kept; Load the latest shows it with focus in the message box. Plain Save draft over C's second draft stops the same way.
+- Also held: French pane (type on FR 1, FR 2 lands, switch away and back, Save and publish: stops, nothing published); a second tab opened after a rollback reads out of date, and the first tab's stale Publish is refused STALE with "Nothing was published".
+
+### Round-3 minors (m8 to m13)
+- **Fixed:** m8 (keyboard Save draft: focus goes to the message box on success, to Load the latest on DRAFT_CHANGED); m10 (draft line reads "on version 2. Firms get version 4."); m12 (Cancel is disabled during an in-flight Save and publish, Roll back and Move; Escape does not close them); m13 (axe 0 on Compare and the out-of-date pane at 1024 px and 512×384 scale 2, no sideways scroll); m11 on the Publish path (the STALE refusal no longer sits beside "Draft saved.").
+
+### Findings (no Major)
+- **m14 (Minor, new from the m9 fix at `:101`): the out-of-date notice and Compare say "written on version 2; version 2 is published now".** Steps: A types on version 1 (no draft). Publisher 2 publishes version 2, then saves their own draft on version 2. A presses Save draft. Result: nothing saved (right), but the notice reads "This draft was written on version 2; version 2 is published now", and Compare reads "Your draft was written on version 2. Version 2 is published now." with "Move my draft onto version 2". `writtenOn` now takes `draft.baseVersion` (the colleague's draft) ahead of `saw.version` (what A's typing was written on); round 3 said "version 1". Move then stops with DRAFT_CHANGED and nothing is lost, so this is the wording only. Screenshot `bk4/w.png` (scratchpad, not committed).
+- **m11 residual (Minor): Roll back's STALE refusal still keeps the earlier success.** After a successful Roll back, a second Roll back against a newer version shows "Version 4 published (a rollback of version 1)." above "Version 5 is now published … Nothing was published.". It is still there after Load the latest. The rollback catch (`:288`) calls `setTrouble`, not `failed`, so the `setDone(null)` added at `:163` never runs.
+- **m12 residual (Minor): Escape during an in-flight "Save and publish" asks "Discard your unsaved changes?", then publishes anyway.** Held POST /publish, pressed Escape, typed note present: the guard's confirm came up and was accepted, the dialog stayed (busy, `:322`), and on release version 2 = A's text. The person said yes to discarding, and the publish still went out. Focus sat on the page body while it waited. The guard should not ask while busy.
+- **m9 residual (Minor): a blocked Move still closes without a word.** The dialog closes and no notice says "Nothing was moved"; the out-of-date notice is now right (see above).
+
+### Not counted
+- The known Pre-existing server gap: a draft saved between the screen's read and its PUT is still replaced, with "Draft saved" (the PUT takes no token).
+- The console menu's Templates link still leaves without asking (BrowserRouter, noted in the code at `:256-257`); "← Templates" and reload ask.
+
+Verdict: Approve 5cc2540851cd1602a36c381ff1263d7bbcc2da2e
