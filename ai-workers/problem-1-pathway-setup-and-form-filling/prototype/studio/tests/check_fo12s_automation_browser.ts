@@ -227,25 +227,15 @@ try {
   const locked = { preview: await mm.locator("[data-mm-preview]").isDisabled(), subject: !(await mm.getByLabel("Subject").isEditable()), send: await mm.locator("[data-mm-send]").isEnabled(), close: await mm.locator("[data-mm-close]").innerText() };
   ok('FO-12s BR-6 fail (break r2 M1): after a lost answer the words and Preview are locked; only Send again or "Close and check" remain',
     !!lostWords && !/Not sent/.test(lostWords) && locked.preview && locked.subject && locked.send && locked.close === "Close and check", { lostWords, locked });
-  // Review r3 R3-1 and N1: Escape on the locked dialog opens Sales › Message many, which says the send was not confirmed and
-  // lists it (the server made it); reopened with the same words, Send repeats the kept request id: still one send.
+  // Review r3 N1: Escape on the locked dialog opens Sales › Message many, which says the send was not confirmed and lists it
+  // (the server made it). The same words sent again from a new opening are FO-12s-f1's (the server's word on a repeat).
   await cm.keyboard.press("Escape");
   await cm.waitForURL(/\/front-office\/message-many$/, { timeout: 15_000 }).catch(() => undefined);
   const listed = await seen(cm.locator("[data-mm-send-row]", { hasText: `Lost ${run}` }), 15_000), note = await seen(cm.locator("[data-mm-unconfirmed]"));
   const atHeading = await cm.evaluate(() => document.activeElement?.tagName === "H1");
-  ok("FO-12s BR-6 fail (review r3 N1): Escape on the locked dialog opens Sales › Message many, focus on its heading, saying the send was not confirmed and listing it",
-    /\/front-office\/message-many$/.test(cm.url()) && listed && note && atHeading, { url: cm.url(), listed, note, atHeading });
-  await cm.goto(`${BASE}/front-office/leads?view=mine&source=${encodeURIComponent(SOURCE)}`);
-  await seen(cm.locator(`[data-lead-row="${yes.number}"]`), 30_000);
-  await mmButton.click();
-  await mm.getByLabel("Subject").fill(`Lost ${run} (Sample)`); await mm.getByLabel("Message").fill("First words. (Sample)");
-  await mm.getByRole("button", { name: "Preview" }).click(); await seen(mm.locator("[data-mm-line]"));
-  await until(async () => mm.locator("[data-mm-send]").isEnabled(), (v) => v, 15_000);
-  await mm.locator("[data-mm-send]").click();
-  await cm.waitForURL(/\/front-office\/message-many\/[0-9a-f-]{36}$/, { timeout: 30_000 }).catch(() => undefined);
   const lost = await db.autoBulkSend.count({ where: { firmId: firm.id, subject: { startsWith: `Lost ${run}` } } });
-  ok("FO-12s BR-6 pass (review r3 R3-1): reopened with the same words, Send repeats the unconfirmed click's request id: one send, and its results page opens",
-    ids.length === 2 && ids[0] === ids[1] && lost === 1 && /\/message-many\/[0-9a-f-]{36}$/.test(cm.url()), { ids, lost, url: cm.url() });
+  ok("FO-12s BR-6 fail (review r3 N1): Escape on the locked dialog opens Sales › Message many, focus on its heading, saying the send was not confirmed and listing it (one send)",
+    /\/front-office\/message-many$/.test(cm.url()) && listed && note && atHeading && lost === 1 && ids.length === 1, { url: cm.url(), listed, note, atHeading, lost, ids });
   await cm.goto(`${BASE}/front-office/leads?view=mine&source=${encodeURIComponent(SOURCE)}`);
   await seen(cm.locator(`[data-lead-row="${yes.number}"]`), 30_000);
   await mmButton.click();
@@ -257,7 +247,7 @@ try {
   await cm.unroute("**/api/front-office/message-many");
   const both = await db.autoBulkSend.findMany({ where: { firmId: firm.id, OR: [{ subject: { startsWith: `Lost ${run}` } }, { subject: { startsWith: `Second ${run}` } }] }, select: { subject: true } });
   ok("FO-12s BR-6 pass: a later send with new words is a second send with a new request id",
-    ids.length === 3 && ids[2] !== ids[0] && both.length === 2, { ids, both: both.map((b) => b.subject) });
+    ids.length === 2 && ids[1] !== ids[0] && both.length === 2, { ids, both: both.map((b) => b.subject) });
   // Break r3 M1: while a slow Send is in flight the dialog does not close (Escape, Cancel); it says it is sending, then
   // opens the results once the server answers: one send.
   await cm.route("**/api/front-office/message-many", async (route) => {
@@ -282,10 +272,10 @@ try {
     heldOpen && focusOn && slow === 1 && /\/message-many\/[0-9a-f-]{36}$/.test(cm.url()), { heldOpen, focusOn, slow, url: cm.url() });
   // Review r3 N1, break r3 m2: a 503 with a problem body is not a confirmed answer: the words and Preview stay locked and the
   // server's detail is not shown; a later 4xx (a gateway's) does not unlock them; Send again then makes one send.
-  let gate = 0;
+  let gate = 0; const gateIds: string[] = [];
   await cm.route("**/api/front-office/message-many", async (route) => {
     if (route.request().method() !== "POST") return route.continue();
-    gate++;
+    gate++; gateIds.push(String((route.request().postDataJSON() as { requestId?: string }).requestId));
     if (gate === 1) return route.fulfill({ status: 503, contentType: "application/problem+json", body: JSON.stringify({ title: "Internal detail 503", detail: "Internal detail 503" }) });
     if (gate === 2) return route.fulfill({ status: 429, contentType: "application/problem+json", body: JSON.stringify({ title: "Slow down", detail: "Slow down" }) });
     return route.continue();
@@ -307,8 +297,8 @@ try {
   await cm.waitForURL(/\/front-office\/message-many\/[0-9a-f-]{36}$/, { timeout: 30_000 }).catch(() => undefined);
   await cm.unroute("**/api/front-office/message-many");
   const gated = await db.autoBulkSend.count({ where: { firmId: firm.id, subject: { startsWith: `Gate ${run}` } } });
-  ok("FO-12s BR-6 fail (review r3 N1, break r3 m2): a 503 with a body and then a 429 keep the words and Preview locked, no detail shown; then one send",
-    !!gateWords && !leak503 && lock503 && lock429 && gated === 1, { gateWords, leak503, lock503, lock429, gated });
+  ok("FO-12s BR-6 fail (review r3 N1, break r3 m2): a 503 with a body and then a 429 keep the words and Preview locked, no detail shown; Send again repeats the same request id: one send",
+    !!gateWords && !leak503 && lock503 && lock429 && gated === 1 && gateIds.length === 3 && new Set(gateIds).size === 1, { gateWords, leak503, lock503, lock429, gated, gateIds });
   await writeSetting(db, { firmId: firm.id, key: MARKETING_FREQUENCY.key, value: { messages: 1, days: 7 }, by: "seed:fo12s", workspaceId: await platformAuditWorkspaceId(db), reason: "FO-12s check: the Sample limit back" });
 
   // Review r1 I1: a saved view the page cannot apply shows no leads, so Message many is off and says why.

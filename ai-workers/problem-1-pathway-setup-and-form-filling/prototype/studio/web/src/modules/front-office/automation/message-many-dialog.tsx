@@ -13,12 +13,6 @@ import { Button, Dialog, Field, Input, Notice, Textarea } from "@/components/ui/
 import { staffApi, StaffApiError } from "../sales/session";
 import { LIST_KIND, MERGE_FIELDS, MM_PAGE, MM_PATH, OWN_WORDS_KEY, personReason, Preview, Sent, type MmFilter } from "./contract";
 
-// Review r3 R3-1: an unconfirmed Send is kept above the dialog (this tab's session storage): reopened with the same words
-// and list, the dialog reuses that click's request id, so the server answers with the send it already made, never a second.
-const KEPT = "xr-fo-mm-unconfirmed";
-const kept = (): { words: string; id: string } | null => { try { return JSON.parse(sessionStorage.getItem(KEPT) ?? "null"); } catch { return null; } };
-const keep = (v: { words: string; id: string } | null) => { try { if (v) sessionStorage.setItem(KEPT, JSON.stringify(v)); else sessionStorage.removeItem(KEPT); } catch { /* storage off: the dialog still locks */ } };
-const idFor = (words: string) => { const k = kept(); return k && k.words === words ? k.id : crypto.randomUUID(); };
 const problemWords = (e: unknown, fallback: string) => e instanceof StaffApiError && e.status < 500 ? e.message : fallback;
 
 export function MessageManyDialog({ open, onOpenChange, filter, listWords, returnFocus }: { open: boolean; onOpenChange: (o: boolean) => void; filter: MmFilter; /** Break m2: the list it sends to, in the page's words. */ listWords: string; returnFocus: () => HTMLElement | null }) {
@@ -37,13 +31,13 @@ export function MessageManyDialog({ open, onOpenChange, filter, listWords, retur
     // The words the preview was asked for, kept with it: typing while it loads makes it stale at once.
     mutationFn: async (words: string) => ({ data: Preview.parse(await staffApi(`${MM_PATH}/preview`, { method: "POST", json: input() })), words }),
     // Break M2: each fresh preview is a new click to come, so a later Send never reuses an earlier send's request id.
-    onSuccess: (p) => { setPreview(p); setAgain(false); requestId.current = idFor(p.words); send.reset(); },
+    onSuccess: (p) => { setPreview(p); setAgain(false); requestId.current = crypto.randomUUID(); send.reset(); },
   });
   const send = useMutation({
     mutationFn: async (p: Preview) => Sent.parse(await staffApi(MM_PATH, { method: "POST", json: { ...input(), previewKey: p.previewKey, requestId: requestId.current } })),
-    onSuccess: (s) => { keep(null); void qc.invalidateQueries({ queryKey: ["fo", "message-many"] }); onOpenChange(false); go(`${MM_PAGE}/${s.id}`); },
+    onSuccess: (s) => { void qc.invalidateQueries({ queryKey: ["fo", "message-many"] }); onOpenChange(false); go(`${MM_PAGE}/${s.id}`); },
     onError: (e) => {
-      if (!confirmed(e)) { setDoubt(true); keep({ words: wordsKey, id: requestId.current }); }
+      if (!confirmed(e)) setDoubt(true);
       else if (e instanceof StaffApiError && e.problem.code === "PREVIEW_AGAIN") { setAgain(true); if (!doubt) requestId.current = crypto.randomUUID(); }
     },
   });
