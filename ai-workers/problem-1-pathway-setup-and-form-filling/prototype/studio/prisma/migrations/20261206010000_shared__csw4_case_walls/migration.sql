@@ -35,6 +35,9 @@ BEGIN
 END
 $walls$;
 
+-- A new owner needs CREATE on the function's schema (a superuser migration role skips that check; RDS's does not):
+-- the reader holds it only while it takes its functions here, as FO-15b and AS-2c do (check_pf8b_f5_pg18_grants).
+GRANT CREATE ON SCHEMA public TO xr_wall_reader;
 DO $readers$
 DECLARE f regprocedure;
 BEGIN
@@ -56,6 +59,7 @@ BEGIN
   END LOOP;
 END
 $readers$;
+REVOKE CREATE ON SCHEMA public FROM xr_wall_reader;
 
 -- Breaker run 2 M2 (before this migration, but it reads past these walls): fo_dup_live_party() (FO-9b) runs as the reader
 -- and builds its query from TG_TABLE_NAME with pg_temp on its search_path, so a firm's own temporary table named like a
