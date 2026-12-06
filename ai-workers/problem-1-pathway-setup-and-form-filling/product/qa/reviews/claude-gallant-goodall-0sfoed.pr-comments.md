@@ -15,3 +15,6 @@ Hand-over: PF-19mc approved at 3e0934b13f3f2df4deb95a9a2109695f70a28ebc, merged 
 6 Dec: `fast` on c837dfd6f failed the QA-182 sweep (gmail.ts:127 said "tick every box"); fixed in bea6493feda26b68bbb12afd5313af539d312eab ("allow every permission Google asks for", FO-3s2's wording): check_qa182_no_box_words 8/8 (CI before: 7/8, exit 1), check_pf19mc_connect 80/0 twice on fresh copies. Diff-only review of that one line: Approve, 0 findings.
 Reviewer: Approve bea6493feda26b68bbb12afd5313af539d312eab
 Note for the Lead: any commit after bea6493feda26b68bbb12afd5313af539d312eab is records only.
+6 Dec: pr-suites on 177f38cb5: parts 2 and 5 failed on this PR (PF-28 mailbox inputs, QA-53 open callback, FO-3s2 grep on a gmail.ts comment); fixed in 07faf2c63d53c73ab99cd60b3daf47c5a7df38a2: check_pf19mc_connect 83/0 twice, check_pf28_inputs 51/51, check_forms_qa53 53/0, check_fo3s2_google_adapter 83/0, check_qa182 8/8. parts 15 (PF-117) is main's QA-887 (Lead 37). Diff-only review: Approve, 0 findings.
+Reviewer: Approve 07faf2c63d53c73ab99cd60b3daf47c5a7df38a2
+Note for the Lead: any commit after 07faf2c63d53c73ab99cd60b3daf47c5a7df38a2 is records only.
