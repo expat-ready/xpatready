@@ -121,7 +121,7 @@ export class MyCalendarController {
   @Post() @HttpCode(200) @AnyStaff(WHO) choose(@Req() r: R, @Body() body: unknown) { return this.c.choose(staffOf(r), body); }
   @Post("connect/:provider") @HttpCode(200) @AnyStaff(WHO) async connect(@Req() r: R, @Param("provider") p: string, @Body() body: unknown, @Res({ passthrough: true }) res: Rs) {
     const out = await this.c.connectUrl(staffOf(r), p, body);
-    let state = "";
+    let state: string;
     try { state = new URL(out.url).searchParams.get("state") ?? ""; } catch { state = ""; }
     if (state) res.setHeader("Set-Cookie", cookie(state, COOKIE_MAX_AGE, httpsOf(r)));
     return out;
