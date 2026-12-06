@@ -187,8 +187,11 @@ export class Runtime {
   }
 
   /** CS-W4: a case whose people are not all readable in this firm (a person's records of another firm, or of none, behind
-   *  the walls) is refused in words, never a bare 500 on a missing person. */
-  whole<T extends { participants: { subject: unknown }[] }>(c: T): T {
+   *  the walls) is refused in words, never a bare 500 on a missing person. A case of another firm than the one the request
+   *  runs as is not found (404), as the door's own firm check answers (CS-D1 SL3). */
+  whole<T extends { firmId: string | null; participants: { subject: unknown }[] }>(c: T): T {
+    const asFirm = currentFirm();
+    if (asFirm && c.firmId !== asFirm) fail("No such case.", HttpStatus.NOT_FOUND);
     if (c.participants.some((p) => !p.subject)) fail("This case's people are not all recorded under the case's firm, so it cannot be used here. Nothing was changed: ask the Lead.", HttpStatus.CONFLICT);
     return c;
   }
