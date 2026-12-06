@@ -16,6 +16,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { textPdf } from "../acceptance/lib/fixtures.ts";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
+import { BUSINESS_ZONE } from "../api/src/platform/analytics/nightly.ts";
 import { client, recorder } from "./runtime/api.ts";
 
 const PORT = Number(process.argv[2] ?? 4587), DBNAME = process.argv[3] ?? "xr_studio_qa877";
@@ -62,17 +63,24 @@ try {
   const post = async (path: string, body: unknown) => { const r = await fetch(`${BASE}/api${path}`, { method: "POST", headers: auth(tOwner), body: JSON.stringify(body) }); return { status: r.status, body: await r.json().catch(() => null) as { invited?: unknown[] } | null }; };
   const invite = () => post("/platform/staff/invitations", { email: `qa877.person${++n}.${run}@example.com`, roles: ["CASE_OFFICER"] });
   const batch = () => post("/platform/staff/invitations/batch", { rows: [{ email: `qa877.batch${++n}.${run}@example.com`, roles: ["CASE_OFFICER"] }] });
-  const openCase = () => call("POST", "/runtime/cases", { combinationId: VV, reference: `QA877-${run}-${++n}`, clientActor: CLIENT, principal: { displayName: `Sample Client QA877 ${run}` }, representative: REP, caseOfficers: [OFFICER] }, OFFICER);
-  const upload = async (caseId: string) => {
+  const openCase = (idempotencyKey?: string) => call("POST", "/runtime/cases", { combinationId: VV, reference: idempotencyKey ? `QA877-${idempotencyKey}` : `QA877-${run}-${++n}`, clientActor: CLIENT, principal: { displayName: `Sample Client QA877 ${run}` }, representative: REP, caseOfficers: [OFFICER], ...(idempotencyKey ? { idempotencyKey } : {}) }, OFFICER);
+  const upload = async (caseId: string, notPdf = false) => {
     const person = (await call("GET", `/runtime/cases/${caseId}/checklist`, undefined, OFFICER)).body?.people?.[0]?.subject as string;
     const bytes = new Uint8Array(textPdf(["SYNTHETIC SPECIMEN - MADE-UP TEST DOCUMENT - NOT VALID", "Letter of invitation (Sample)", `QA-877 ${run} ${++n}`]));
+    if (notPdf) bytes.set(new TextEncoder().encode("PLAIN TEXT"), 0);   // no PDF header: PF-F4 refuses it at the finish
     const b64 = (s: string) => Buffer.from(s).toString("base64");
     const meta = Object.entries({ door: "STAFF", caseId, subjectId: person, documentType: "letter_of_invitation", filename: "invitation.pdf", filetype: "application/pdf" }).map(([k, v]) => `${k} ${b64(v)}`).join(",");
     const tusHead = { authorization: `Bearer ${tOfficer}`, "tus-resumable": "1.0.0" };
     const c = await fetch(`${BASE}${UPLOADS}`, { method: "POST", headers: { ...tusHead, "upload-length": String(bytes.length), "upload-metadata": meta } });
     const id = (c.headers.get("location") ?? "").split("/").pop() ?? "";
     const p = c.status === 201 ? await fetch(`${BASE}${UPLOADS}/${id}`, { method: "PATCH", headers: { ...tusHead, "upload-offset": "0", "content-type": "application/offset+octet-stream" }, body: Buffer.from(bytes) }) : null;
-    return { create: c.status, finish: p?.status ?? 0, file: p?.headers.get("upload-file-id") ?? "" };
+    /** The same finish sent again (an empty PATCH at the end, then HEAD): the rail answers the same file (rule 4). */
+    const again = async () => {
+      const e = await fetch(`${BASE}${UPLOADS}/${id}`, { method: "PATCH", headers: { ...tusHead, "upload-offset": String(bytes.length), "content-type": "application/offset+octet-stream" }, body: Buffer.alloc(0) });
+      const h = await fetch(`${BASE}${UPLOADS}/${id}`, { method: "HEAD", headers: tusHead });
+      return { patch: e.status, head: h.status };
+    };
+    return { create: c.status, finish: p?.status ?? 0, file: p?.headers.get("upload-file-id") ?? "", again };
   };
   /** Each use once, through the server: the single invite, a case opening, an upload into that case. */
   const useEach = async () => {
@@ -82,7 +90,7 @@ try {
   const lines = () => sql(`select coalesce(string_agg(feature || '@' || day::text, ',' order by feature), '') from platform_feature_usage where firm_id = '${FIRM}'`);
   const count = () => Number(sql(`select count(*) from platform_feature_usage where firm_id = '${FIRM}'`));
   const clear = () => sql(`delete from platform_feature_usage where firm_id = '${FIRM}'`);   // the check's own setup (the owner's connection; the app's role cannot delete)
-  const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: BUSINESS_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 
   // ------------------------------------------------------------------------- U1: one use of each adds its line
   clear();
@@ -100,6 +108,22 @@ try {
   const refusedBatch = await post("/platform/staff/invitations/batch", { rows: [{ email: "not-an-email", roles: ["CASE_OFFICER"] }] });
   ok("QA-877 U1 fail: a refused invitation (4xx) and a batch whose every row is flagged add no line", refusedInvite.status >= 400 && refusedInvite.status < 500 && refusedBatch.status === 200 && (refusedBatch.body?.invited ?? []).length === 0 && count() === 0,
     { invite: refusedInvite.status, batch: refusedBatch.status, invited: refusedBatch.body?.invited, lines: lines() });
+
+  // Review r1 I1: the fail side of each entry point's own placement (the day's row does not exist, so ON CONFLICT cannot hide it).
+  const key = `qa877-${run}-replay`, first = await openCase(key), caseId = first.body?.id as string;
+  const up = await upload(caseId);
+  clear();
+  const replay = await openCase(key);
+  ok("QA-877 U1 fail (case_open): a replayed opening (the same idempotency key) answers the same case and adds no line", replay.status < 300 && replay.body?.id === caseId && replay.body?.created !== true && count() === 0, { status: replay.status, same: replay.body?.id === caseId, created: replay.body?.created, lines: lines() });
+  const again = await up.again();
+  ok("QA-877 U1 fail (document_upload): the same finish sent again (empty PATCH at the end, HEAD) adds no line", up.finish === 204 && again.patch < 300 && again.head === 200 && count() === 0, { up: up.finish, again, lines: lines() });
+  const refusedUpload = await upload(caseId, true);
+  ok("QA-877 U1 fail (document_upload): a finish PF-F4 refuses (no PDF behind the .pdf name) stores nothing and adds no line", refusedUpload.create === 201 && refusedUpload.finish >= 400 && refusedUpload.finish < 500 && count() === 0, { refusedUpload: refusedUpload.finish, lines: lines() });
+  const LIMIT = sql(`select coalesce(limit_value::text, 'null') from platform_plan_limit where plan_id = '${OLD_PLAN}' and metric = 'ACTIVE_INDIVIDUAL_CASES'`);
+  sql(`update platform_plan_limit set limit_value = 0 where plan_id = '${OLD_PLAN}' and metric = 'ACTIVE_INDIVIDUAL_CASES'`);
+  const overLimit = await openCase();
+  sql(`update platform_plan_limit set limit_value = ${LIMIT} where plan_id = '${OLD_PLAN}' and metric = 'ACTIVE_INDIVIDUAL_CASES'`);
+  ok("QA-877 U1 fail (case_open): an opening the plan refuses (409 PLAN_LIMIT_REACHED) adds no line", overLimit.status === 409 && overLimit.body?.code === "PLAN_LIMIT_REACHED" && count() === 0, { status: overLimit.status, code: overLimit.body?.code, lines: lines() });
 
   // ------------------------------------------------------------------------- U2: a demo firm's use adds none
   sql(`update platform_subscription set plan_id = '${INTERNAL}' where id = '${SUB}'`);
