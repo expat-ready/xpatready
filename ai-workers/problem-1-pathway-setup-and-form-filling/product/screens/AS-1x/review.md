@@ -345,3 +345,54 @@ re-stamp changed no SQL statement, so the builder's isolated-copy results stand 
 No finding sits in this diff. Every earlier Important is still fixed: the merge and the re-stamp touched none of their lines.
 
 Verdict: Approve a8d75278457064129550663620f522369d4b7c15 (round 4; counts only with the tech lead's `Lead allows round 3:` line or as a `Fresh reviewer:` line, REVIEW.md §6)
+
+## Round 5 (diff-only, e0f1846d96..b94f574b3f: B164 reads `grid.` inputs as non-keys)
+
+**0 Important, 1 Nit, 0 Pre-existing.**
+
+I read only `git diff e0f1846d96 b94f574b3f` (P-277, diff only). It is one commit, and it changes only
+`studio/tests/check_b164_no_engine_keys.ts`: "grid" joins `NOT_KEYS`, a two-line comment explains why, and one pass line
+is added. The ALLOW block (the allow-list) is untouched.
+
+**Rounds rule (REVIEW.md §6, P-293):** this is a push after Approve, so it gets a diff-only review and counts as a round
+(round 5). Round 3 already needed the tech lead's `Lead allows round 3:` line. I still find none in this folder or in
+`qa/reviews/`, so this verdict counts only with that line, or the tech lead records it as a `Fresh reviewer:` line.
+
+### Runs (worktree /tmp/…/as1x, head b94f574b3fe83b867d50b865884cf8445eb4d623, after `git fetch origin main`)
+| Command | Exit | Result |
+|---|---|---|
+| `npx --prefix studio tsx --tsconfig studio/api/tsconfig.json studio/tests/check_b164_no_engine_keys.ts` (from `prototype/`) | 0 | 68 passed, 0 failed |
+| `knownKeys()`'s heads, worked out with node from `samples/{programs,wave1,routes}.json` and `fee-table.json` | 0 | retail corporate individual vv sv wp sp fs lm visitors study_permits work_permits provincial_nominees pnp family_sponsorship lmia study_then_work study work: none is "grid" |
+| grep `grid.` in the four flagged files | 0 | every hit is `grid.with_spouse` or `grid.lowest_clb.` (the two inputs in `samples/score-grids/README.md:40-43`), or a property of the grid object (`grid.factors`, `grid.label`, …), which is code, not a string |
+
+### Checks asked for
+* **Does "grid" hide a real key?** No. `keyLike` (`check_b164_no_engine_keys.ts:155-163`) checks `known.has(s)` and
+  then the known-prefix set, and both run before `NOT_KEYS`. So any program, category or combination key in the
+  data that starts with "grid", and any new combination under such a head, would still be caught. The data has no such
+  head today. `NOT_KEYS` only switches off the last rule, the guess that a 2-5 letter head with one dot is a new program
+  (`ee.fsw`). "grid" is not a program code. `codesOf` (2-3 letter heads) and `keyInRe` do not read `NOT_KEYS`, so they
+  are unchanged. The comment's claim ("a structure key starting "grid" is still caught above") is true.
+* **Is P-319/P-425 (no combination key in the engine) still enforced?** Yes. The only thing that changed is that strings
+  shaped like `grid.<word>` are no longer guessed to be new-program keys. Every known key, every known head, program names
+  (`PROGRAM`), form numbers, slice words and the shrink-only allow-list compare are as before. The new pass line pins
+  that `ee.fsw` is still a key. The engine reads these inputs generically (`scores.ts:104`, `isInput = fact.startsWith("grid.")`),
+  and the grid validator refuses any other `grid.` name (`library-score-grids.ts:139`). So `grid.` is a closed language
+  namespace, not a place where a combination could hide.
+* **Is NOT_KEYS the right fix, rather than ALLOW?** Yes. ALLOW holds only P-425's three temporary guards. Each entry names
+  the M3-S/BK row that removes it, and the list is compared shrink-only with origin/main. These four hits are permanent
+  input names of the grid language, not guards that some later row will remove. Four ALLOW entries would grow a
+  shrink-only list with lines no row could ever remove. `NOT_KEYS` is the place this file uses for namespaces that are
+  not programs (it already lists `fo`, `staff`, `legal`, `audit`, `firms`, `users`). This is a root-cause fix of a false
+  positive in the check (P-600), not a hidden symptom.
+
+### Finding
+1. **Nit** (weak test, `check_b164_no_engine_keys.ts:240`). The `grid.lowest_clb.first_language` half of the new
+   pass line was already `false` before this commit. It has two dots, so the one-dot new-program rule (`:162`) never
+   matched it. Only `grid.with_spouse` makes the line fail without the fix. That covers the fix, but the name suggests
+   both halves guard it. Fix (optional): drop that half, or say in the line's text that it is a two-dot input the rule
+   never matched.
+
+The other three files' hits are cleared because the check no longer flags them, not because they changed, and no earlier
+Important touched this file. Every earlier Important stays fixed.
+
+Verdict: Approve b94f574b3fe83b867d50b865884cf8445eb4d623 (round 5; counts only with the tech lead's `Lead allows round 3:` line or as a `Fresh reviewer:` line, REVIEW.md §6)
