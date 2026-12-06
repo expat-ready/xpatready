@@ -24,6 +24,7 @@ import { SupportPage, SupportTicketPage } from "./settings/support-page";
 import { NotificationsPage } from "./settings/notifications-page";
 import { AllNotificationsPage } from "./notifications/all-page";
 import { ActivityLogPage } from "./audit/activity-log-page";
+import { ExportPage, YourDataPage } from "./saas/export/export-page";
 import { ReportsPage } from "./reports/reports-page";
 import { TemplatePage, TemplatesPage } from "./messages/templates/templates-page";
 import { ImportsPage } from "./import/imports-page";
@@ -60,6 +61,8 @@ export const routes: ModuleRoute[] = [
   { path: "/account/notifications", element: <NotificationsPage /> },   // PF-18s part 3: My account → Notifications (everyone's own)
   { path: "/account/notifications/all", element: <AllNotificationsPage /> },   // PF-18ns: My account → Notifications → All
   { path: "/platform/activity-log", element: <ActivityLogPage /> },   // AUD-4s: the firm's Activity log (agent/audit:read)
+  { path: "/platform/your-data", element: <YourDataPage /> },   // PF-11s: Security & your data (Export, Activity log)
+  { path: "/platform/your-data/export", element: <ExportPage /> },   // PF-11s: the firm's data download (AG-16-20 §3.5)
   { path: "/platform/automatic-messages", element: <AutomaticMessagesPage /> },   // PF-20s (R1.36): Automatic messages (agent/template:configure)
   { path: "/platform/advanced/timings", element: <AutomationTimingsPage /> },   // PF-20s: Advanced › Timings (AG-16-51)
   { path: "/platform/templates", element: <TemplatesPage /> },   // PF-19s (R1.46): Templates (agent/template:list)
