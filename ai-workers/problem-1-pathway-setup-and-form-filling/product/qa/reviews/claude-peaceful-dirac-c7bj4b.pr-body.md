@@ -9,14 +9,14 @@ GET /api/front-office/prospects rows gain an additive field (`assessmentBadge`) 
 * **One card per program** (its current run): outcome word, reasons, missing answers as "Answer: …" links that reopen the form on that field, the rules met / not met with the official page and read date (or Sample), score grids (factor, points, maximum, "—" for a missing point, the total), "Release N · rules as of the run on <day>, by <name>", "Out of date" when a newer release exists.
 * **The disclaimer** inside every card, labelled "Sample wording", with no close control (AG-3-27, AG-3-32).
 * **Override** (key `:override`) with a required reason (refused at the field) and optional note: the card shows the consultant's word with "engine: <word>" beside it. **Mark reviewed** (key `:review`): "Reviewed by <name> on <day>". **History**, newest first, with each run's reason; Show older.
-* **The badge** (AG-3-36): the word only (Likely / Possibly / Not eligible, Not assessed) on the panel, the board card and the pipeline List row; never a number. No view key: no badge and no request.
+* **The badge** (AG-3-36): the word only, P-236's words (Qualifies / Can't tell yet / Does not qualify, Not assessed) on the panel, the board card and the pipeline List row; never a number. No view key: no badge and no request.
 
 **API (outside the row's Touch list, said plainly):** `badgesOf` in `assessment/service.ts` (one DISTINCT ON read of the newest live run per person and program, over merge chains; the same roll-up as `GET badge`) feeds `assessmentBadge` on `GET prospects` rows, for a reader with `agent/assessment:view` only (challenge B1: STANDARDS §2 "one request per screen view, not per row"; breaker M2: no cap, 21,000 runs under 1 s). `GET history` adds `current` (each program's current run, whole, challenge M1). Both additive.
 
 **Plan:** concept → challenge → contract and badge → run sheet → panel and cards → board and List line → browser check → reviewer and breaker → fixes with fail tests → round 2.
 
 **Checks** (isolated copies, never :4400; live AI off; US$0):
-* `tests/check_fo15s_assessment_browser.ts`: **56/56, exit 0** on the approved head cea7705854, twice, each on a fresh isolated copy (`isolated.sh screens_fo15s 4561`, started fresh before each run); earlier heads 45/45 (round 1) and 55/55 (round 2) ( the first runs failed on test data only: an upper-case email, an ambiguous "Assess" locator).
+* `tests/check_fo15s_assessment_browser.ts`: **56/56, exit 0** on f0a076cdf0 (the CI fix below), twice, each on a fresh isolated copy; before it **56/56, exit 0** on the approved head cea7705854, twice, each on a fresh isolated copy (`isolated.sh screens_fo15s 4561`, started fresh before each run); earlier heads 45/45 (round 1) and 55/55 (round 2) ( the first runs failed on test data only: an upper-case email, an ambiguous "Assess" locator).
 * Related suites, `run-suites.sh --only` on 89970405a0, exit 0: `check_fo15b_assessment_api` 40/40, `check_as2c_client_copy` 39/39, `check_fo2p3_prospects` 44/44, `check_fo2b_corporate` 61/61, `check_fo2pv_prospect_value` 27/27, `check_fo4_sales_browser` 47/47, `check_fo4p2b_prospect_activity_browser` 30/30, `check_fo4sf_source_filter` 34/34, `check_pf28_inputs` 51/51, `check_qa779_person_email_browser` 15/15, `check_r130_prospect_source` 32/32. `--changed` selects ALL (509, a shared file), so per `/next` §4 only the touched files' suites ran here; the PR's check runs the rest.
 * `typecheck.mjs`: PASS (no new errors, 15 known). eslint on the changed files: clean. `graph.mjs --check`: exit 0. `count-any.mjs`: 413 → 413.
 * Journeys: `j_107` (isolated j107 :4477) **23/23, exit 0**: no step names FO-15s (W5 names FO-15a, FO-15b, AS-2c). `j_106` (isolated j106 :4476) **4/10, exit 1**, unchanged: W4 names FO-15s but fails on "Express Entry among them" (no Express Entry release until AS-1c); W1-W3 wait on AS-1c and AS-1s, W5 on CS-106c.
@@ -65,6 +65,8 @@ What could break: `GET prospects` does one more read per call for readers with t
 3. The concept's Agreement line under P-223 (4) is yours to record.
 4. AG-3-36's "version-stamped and disclaimer-bearing" badge: recommend reading it as satisfied by the card behind the badge (release, date, disclaimer one click away) and recording that reading; else a row for a tooltip with the release and the disclaimer.
 5. Test follow-ups from the fresh reviewer: a run from the prospect page checks `fo_assessment.prospect_id`; record console errors (or JOURNEY_STRICT=1).
+
+**CI fix (f0a076cdf0):** the full check on f17faf2b1a failed two sweeps with a code cause: `check_b148_words.ts` (P-236: the outcome words are Qualifies / Can't tell yet / Does not qualify, from `contracts/case-check-words.ts`; the first draft used the older words) and `check_bk2_fold_outs.ts` (the Rules and History fold-outs now use `components/fold-out.tsx`). Both pass after it; eslint and types clean. Reviewed on its diff: **Approve f0a076cdf0**, 0 Important, 1 Nit (fixed, records only) (`review-r3.md`).
 
 **Review rounds**
 * Challenge (concept): Build after these changes, 1 Blocker + 5 Major, all fixed (`challenge.md`).

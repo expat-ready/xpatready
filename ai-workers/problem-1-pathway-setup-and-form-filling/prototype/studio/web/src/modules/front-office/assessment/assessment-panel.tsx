@@ -13,6 +13,7 @@
 import * as React from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Field, Notice, Panel, Pill, Select, Table, Textarea } from "@/components/ui/controls";
+import { FoldOut } from "@/components/fold-out";
 import { useToast } from "@/lib/api";
 import { staffApi, StaffApiError } from "@/modules/platform/session";
 import { can } from "../sales/contract";
@@ -137,8 +138,7 @@ function ResultCard({ run, who, mayRun, onAnswer, onOverride, onReview, onShare 
 
 function Rules({ rules }: { rules: RuleLine[] }) {
   return (
-    <details data-rules className="text-sm">
-      <summary className="cursor-pointer text-xs font-medium">Rules ({rules.filter((r) => r.state === "met").length} of {rules.length} met)</summary>
+    <FoldOut data-rules className="text-sm" summaryClassName="text-xs font-medium" summary={<>Rules ({rules.filter((r) => r.state === "met").length} of {rules.length} met)</>}>
       <ul className="mt-2 flex flex-col gap-2">
         {rules.map((r, i) => {
           const [word, tone] = RULE_STATE[r.state];
@@ -151,7 +151,7 @@ function Rules({ rules }: { rules: RuleLine[] }) {
           );
         })}
       </ul>
-    </details>
+    </FoldOut>
   );
 }
 
@@ -171,8 +171,7 @@ function ScoreGrid({ g }: { g: Grid }) {
 
 function HistoryList({ runs, who, more, loadingMore }: { runs: Run[]; who: (a: string) => string; more?: () => void; loadingMore: boolean }) {
   return (
-    <details data-history className="text-sm">
-      <summary className="cursor-pointer text-xs font-medium">History ({runs.length}{more ? "+" : ""} runs)</summary>
+    <FoldOut data-history className="text-sm" summaryClassName="text-xs font-medium" summary={<>History ({runs.length}{more ? "+" : ""} runs)</>}>
       <ol className="mt-2 flex flex-col gap-1.5">
         {runs.map((r) => (
           <li key={r.id} data-history-run={r.run_type} className="text-xs [overflow-wrap:anywhere]">
@@ -182,7 +181,7 @@ function HistoryList({ runs, who, more, loadingMore }: { runs: Run[]; who: (a: s
         ))}
       </ol>
       {more ? <Button variant="link" size="sm" busy={loadingMore} onClick={more}>Show older</Button> : null}
-    </details>
+    </FoldOut>
   );
 }
 

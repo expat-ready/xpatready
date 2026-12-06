@@ -34,10 +34,10 @@ Persona: RCIC or case officer at a small firm. Sources: AG-3-20, -21, -27, -32, 
   "Out of date: a newer release exists" when the server says so. (AG-3-20, -21)
 * BR-5 The disclaimer is inside every card, has no close control, and cannot be hidden; Sample wording shows "Sample". (AG-3-27, -32)
 * BR-6 Override (key override only): outcome and a required reason, optional note; the card shows the consultant's word and
-  the engine's beside it ("Engine: Likely eligible"); a later run does not carry it. No key → no button. (AG-3-33)
+  the engine's beside it ("engine: Qualifies"); a later run does not carry it. No key → no button. (AG-3-33)
 * BR-7 Mark reviewed (key review only): optional note; the card shows "Reviewed by <name>, <date>". (AG-3-34)
 * BR-8 History lists every run newest first with program, outcome, run type, reason and who; "Show older" pages. (AG-3-40)
-* BR-9 Badge: the server's roll-up word only (Likely eligible, Possibly eligible, Not eligible, Not assessed) on the lead and
+* BR-9 Badge: the server's roll-up word only (Qualifies, Can't tell yet, Does not qualify, Not assessed: P-236's words) on the lead and
   prospect header, the board card and the List row; never a number or a next action. (AG-3-36)
 * BR-10 No `view` key → no panel and no badge (no request). No `run` key → results read-only with one line why.
 
@@ -55,7 +55,7 @@ Bank onboarding: one clear next step. Kept: facts entered once for all chosen pr
 button. Beaten: the badge never carries a score, so no one reads a number as a promise.
 
 ## 5. Copy
-Outcome words: Likely eligible / Possibly eligible / Not eligible. Missing link: "Answer: <fact wording>". Run with no
+Outcome words (P-236, `contracts/case-check-words.ts`): Qualifies / Can't tell yet / Does not qualify. Missing link: "Answer: <fact wording>". Run with no
 program: "Choose at least one program." Override reason refused: the server's words at the field. Read-only line:
 "Running an assessment needs a role that may run assessments: ask your firm's Owner or Admin."
 
@@ -66,7 +66,7 @@ port fake's result plus a Sample grid (labelled Sample), served by Playwright's 
 real FSW/CRS grids when AS-1c lands; Question 1).
 * J1 pass: choose two programs, fill the facts, Run → two cards, rules with page and date, disclaimer in each, no close.
   fail: Run with no program chosen → "Choose at least one program.", nothing run.
-* J2 pass: leave a fact empty → Possibly eligible, the fact named; its link focuses its field. fail: the link is absent when answered.
+* J2 pass: leave a fact empty → Can't tell yet, the fact named; its link focuses its field. fail: the link is absent when answered.
 * J3 pass: override with a reason → consultant's word and the engine's. fail: no reason → refused at the field, nothing stored.
 * J4 pass: Owner sees Override and Mark reviewed. fail: a Case Officer (run/view only) sees neither.
 * J5 pass: the board card and List row show the badge word. fail: no digit in the badge, no score on the card.
