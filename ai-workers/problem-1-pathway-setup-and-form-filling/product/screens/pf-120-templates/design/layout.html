@@ -66,7 +66,7 @@ label{display:block;font-weight:600;margin:10px 0 4px}
 <div class="scroll"><table><caption class="muted" style="text-align:left">5 of 9 templates</caption>
 <thead><tr><th>Name</th><th>Kind</th><th>Module</th><th>Channels</th><th>Published</th><th>Draft</th></tr></thead>
 <tbody>
-<tr><td><a href="#ws">Booking confirmed</a><div class="key">booking.confirmed</div></td><td>Automatic message</td><td>Bookings</td><td>Email · WhatsApp</td><td>Email v3 · WhatsApp v1</td><td><span class="tag">Draft</span></td></tr>
+<tr><td><a href="#ws">Booking confirmed</a><div class="key">booking.confirmed</div></td><td>Automatic message</td><td>Bookings</td><td>Email · WhatsApp</td><td>Email v3 · WhatsApp v1 <span class="muted">+ French v1</span></td><td><span class="tag">Draft</span></td></tr>
 <tr><td><a href="#">Invoice sent</a><div class="key">invoice.sent</div></td><td>Automatic message</td><td>Invoices</td><td>Email</td><td>Email v2</td><td></td></tr>
 <tr><td><a href="#">Booking reminder (1 day)</a><div class="key">booking.reminder_1d</div></td><td>Automatic message</td><td>Bookings</td><td>Email · WhatsApp</td><td><span class="tag warn">Not published</span></td><td><span class="tag">Draft</span></td></tr>
 <tr><td><a href="#">Payment received</a><div class="key">invoice.paid</div></td><td>Automatic message</td><td>Invoices</td><td>Email</td><td>Email v1</td><td></td></tr>
@@ -80,7 +80,8 @@ label{display:block;font-weight:600;margin:10px 0 4px}
 <div class="row"><a href="#">← Templates</a></div>
 <div class="row" style="margin-top:8px"><h1>Booking confirmed</h1><span class="tag">Automatic message</span><span class="muted">Firms get version 3</span><span style="margin-left:auto"></span><button class="btn">Send me a test</button><button class="btn p">Publish</button></div>
 <details style="margin-top:8px"><summary>Catalogue facts</summary><p class="muted">Recipient: the client · Module: Bookings · Priority: Must · Release: R1 · Purpose: Transactional · Firing class 1 · Offered to every firm</p></details>
-<div class="tabs" role="tablist"><div class="on" role="tab" aria-selected="true">Email</div><div role="tab">WhatsApp</div><span style="margin-left:auto" class="row"><button class="chip on" aria-pressed="true">English</button><button class="chip">French</button></span></div>
+<div class="tabs" role="tablist"><div class="on" role="tab" aria-selected="true">Email</div><div role="tab">WhatsApp</div></div>
+<div class="row" role="radiogroup" aria-label="Language"><span class="muted">Language</span><button class="chip on" role="radio" aria-checked="true">English</button><button class="chip" role="radio" aria-checked="false">French</button></div>
 <div class="errbox" role="alert"><b>Not published: check the wording.</b> Body: {{ case_ref }} is not a field of this template. Nothing was published.</div>
 <div class="split">
 <div>
@@ -113,32 +114,38 @@ Your {{ booking_type }} on {{ booking_date }} is confirmed. Your file: {{ case_r
 <div class="dlg" role="dialog" aria-labelledby="d1"><header><h2 id="d1">Publish version 4</h2></header>
 <section><p>Firms get this wording from now on. Firms keep their own versions.</p>
 <label for="n">Change note (what changed)</label><input id="n" placeholder="For example: added the meeting link"><p class="muted">Up to 500 characters. Kept with the version.</p></section>
-<footer><button class="btn">Cancel</button><button class="btn p">Publish</button></footer></div>
+<footer><button class="btn">Cancel</button><button class="btn p">Save and publish</button></footer><p class="muted" style="padding:0 18px 12px">With unsaved changes the button reads "Save and publish": it saves the text on screen first, then publishes it.</p></div>
 
 <div class="dlg" role="dialog" aria-labelledby="d1b"><header><h2 id="d1b">Publish version 2 · ExpatReady email</h2></header>
-<section><p>This ExpatReady email applies to every send at once, with no notice to firms (SA-5-61).</p><label for="n2">Change note</label><input id="n2"></section>
+<section><p>This ExpatReady email applies to every send at once, with no notice to firms.</p><label for="n2">Change note</label><input id="n2"></section>
 <footer><button class="btn">Cancel</button><button class="btn p">Publish</button></footer></div>
 
 <div class="dlg" role="dialog" aria-labelledby="d2"><header><h2 id="d2">Roll back to version 2</h2></header>
 <section><p>Version 2's wording is published again as version 4. Versions 2 and 3 stay as they are.</p>
 <div class="box"><b>Your booking is confirmed</b><p>Hello <span class="fld">client_name</span>, your booking on <span class="fld">booking_date</span> is confirmed.</p></div>
-<label for="r">Reason</label><input id="r" aria-invalid="true" aria-describedby="re" placeholder="For example: version 3 named the wrong deadline"><div class="err" id="re">A rollback needs a written reason (SA-5-24).</div></section>
+<label for="r">Reason</label><input id="r" aria-invalid="true" aria-describedby="re" placeholder="For example: version 3 named the wrong deadline"><div class="err" id="re">Write why you are rolling back.</div></section>
 <footer><button class="btn">Cancel</button><button class="btn p">Roll back</button></footer></div>
 
 <div class="dlg" role="dialog" aria-labelledby="d3"><header><h2 id="d3">Send me a test</h2></header>
-<section><p>Sends the saved draft (on version 3) with Sample details and the real layout, marked [Test].</p>
+<section><p>Sends the saved draft (on version 3) in ExpatReady's email layout with Sample details, marked [Test].</p>
 <label>To</label><p>content.publisher@example.com <span class="muted">(your own address; a test goes to nobody else)</span></p></section>
 <footer><button class="btn">Cancel</button><button class="btn p">Send</button></footer></div>
 
+<div class="dlg" role="dialog" aria-labelledby="d4"><header><h2 id="d4">Compare and move your draft</h2></header>
+<section><p>Your draft was written on version 2. Version 3 is published now (a rollback of version 1). Read it before you move your draft onto it.</p>
+<div class="split"><div class="box"><h3>Published now · version 3</h3><p>Hello <span class="fld">client_name</span>, your booking is confirmed.</p></div><div class="box"><h3>Your draft</h3><p>Hello <span class="fld">client_name</span>, your <span class="fld">booking_type</span> is confirmed.</p></div></div></section>
+<footer><button class="btn">Cancel</button><button class="btn p">Move my draft onto version 3</button></footer></div>
+
 <p class="board">Board 4 · States</p>
 <div class="frame"><main>
-<p class="info"><b>Test sent</b> to you at content.publisher@example.com. It is marked [Test] and went to nobody else.</p>
+<p class="info"><b>Test on its way</b> to content.publisher@example.com. It is marked [Test], uses ExpatReady's layout with Sample details, and goes to nobody else.</p>
 <p class="info">Save the draft first: the test sends what is saved.</p>
+<p class="info"><b>Not available.</b> (A role without the list key sees the console's "Not available" notice with the API's words.)</p>
 <p class="info"><b>Read only for you.</b> Only a Platform Owner publishes or rolls back an ExpatReady email. You can edit the draft; a Platform Owner publishes it.</p>
 <div class="errbox"><b>Changed since you opened it.</b> Version 4 is now published (you saw version 3). Look at it and try again. Nothing was published. <button class="btn">Load the latest</button></div>
-<div class="errbox"><b>The draft is out of date.</b> This draft was written on version 2; version 3 is published now. Nothing was published. <button class="btn">Save on version 3</button></div>
+<div class="errbox"><b>The draft is out of date.</b> This draft was written on version 2; version 3 is published now. Nothing was published. <button class="btn">Compare and move</button></div>
 <div class="errbox"><b>The draft changed.</b> Platform Owner changed this draft after you read it. Read it again before you publish. <button class="btn">Load the latest</button></div>
-<p class="info">No templates in the catalogue yet. Entries are added with their catalogue facts (SA-05 Appendix A and B).</p>
+<p class="info">No templates in the catalogue yet.</p>
 <p class="info">No templates match these filters. <a href="#">Clear filters</a></p>
 <p class="info">We can't find this template. <a href="#">Back to Templates</a></p>
 <p class="muted">Loading: a skeleton of the table (5 rows) and of the workspace. 375 px: the table scrolls inside its box; the editor sits above the preview and versions.</p>

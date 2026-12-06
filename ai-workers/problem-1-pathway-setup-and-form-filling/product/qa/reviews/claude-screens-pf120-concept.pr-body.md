@@ -5,7 +5,7 @@ screens: R1.120 PF-120 part 3 concept — the console Templates page (design onl
 **What is in this branch** (all under `product/screens/pf-120-templates/`)
 * `concept.md`: skill screen-concept steps 1–8 — job and journey, ten layers against main, business rules BR-1..BR-9 each mapped to part 1's code, layout (Library list → Workspace → three one-step dialogs), copy, contract, tests, three questions.
 * `design/layout.html`: the self-contained board (list, workspace with a refusal, Publish / Roll back / Send me a test dialogs, every state). Sample data only.
-* `challenge.md`: a fresh challenger's attack from nine sides (a separate context that did not draft the concept), with the Lead response left for the Lead.
+* `challenge.md`: a fresh challenger's attack from nine sides (a separate context that did not draft the concept), verdict **Build after these changes** (0 Blockers, 3 Majors, 10 Minors). All 13 were applied to the concept, the board and the briefs (concept §8): M1 every test in ExpatReady's own layout, M2 "Save and publish" (the server publishes the saved draft only), M3 "Compare and move" before an out-of-date draft moves. The Lead response is left for the Lead.
 * `build-brief.md`: two ready briefs, 3a (runtime: the test-send route) and 3b (screens: the page), each with Item, Starts when, Touches, quoted decisions, a Duplicate check on origin/main 2a48711c3, Done when naming the tests, "stop after 3 tries", Do it yourself and RULES.
 
 **Plan for the build (after the Lead's answers):** 3a `POST /api/system/templates/:key/test-send` (own address only, Sample values, PF-19p's platform-account send, one staff-trail line) → 3b the page at `/system/templates` and `/system/templates/:key` → PF-120-f2 (catalogue seed) so the demo shows real entries.
@@ -22,9 +22,11 @@ Docs read: none (no new library API).
 * `brief-check.sh --brief`: 3a exit 0, 3b exit 0.
 * `focus-check.py`: exit 1 on both ("OFF THE FOCUS LIST: this brief is for PF-120"). Not edited: the list is the Lead's.
 
+**Hand-over (15:50 IST, 6 Dec):** design done and pushed on `claude/screens-pf120-concept`. Next: the Lead answers questions 1–4 and writes the Lead response in `challenge.md`; then 3a starts after #5379 and #5419 merge, and 3b after 3a. No PR opened (P-931: no PR into the queue).
+
 **Questions for the tech lead** (recommendation first; also posted as PR comments if a PR is opened)
 1. Split 3a (runtime test-send route) then 3b (screens)? Recommend yes: keeps the screens lane out of `api/`; 3a waits for #5419.
-2. "Real layout" for a test: recommend PF-19p's platform layout for an ExpatReady email, the Sample-firm layout for a firm-facing template, and a WhatsApp template's test sent by email with its text labelled; Sample until the team confirms.
+2. "Real layout" for a test: recommend ExpatReady's own email layout for every test (the challenge's M1: a firm-branded test would need a firm's outbox, so it would be a real send); a WhatsApp template's test goes by email with its text labelled.
 3. Demo data: recommend the browser test seeds catalogue entries through the API, and PF-120-f2 (catalogue seed) moves to straight after 3b.
 4. Focus list: add PF-120 under R1.120 in `focus-list.md` (today `S1` only), so `focus-check.py` passes the two briefs.
 
