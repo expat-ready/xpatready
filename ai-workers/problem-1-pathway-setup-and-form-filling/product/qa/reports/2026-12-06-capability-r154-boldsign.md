@@ -1,6 +1,6 @@
 # qa capability R1.54: BoldSign sandbox walk on the Mac (6 Dec, Lead 32's ask)
 
-**Verdict (walk 1 of 2, scored against P-916's narrowed Done when): the BoldSign sandbox signing returns the signed file and its evidence into the person's documents, and an uploaded PDF can be sent. Both pass on walk 1.** Also found: the representative's countersignature has no screen (QA-878, Major). Lead 33 ruled it FO-6ds's, outside R1.54's Done when, so it does not hold the verdict. Walk 2: see the end. Main 7312709e4, Opus 5.5 medium, live AI off, US$0, no priced call.
+**Verdict, scored against P-916's narrowed Done when: PASS on both walks, on fresh copies.** The BoldSign sandbox signing returns the signed file and its evidence into the person's documents, and an uploaded PDF can be sent. Both clauses are confirmed in `clauses.tsv`. **Status stays Partial in CAPABILITIES:** Works needs a green pack on GitHub (P-339), and j_54 cannot sign on BoldSign (QA-879); the Lead rules on the move. Also found: the representative's countersignature has no screen (QA-878, Major). Lead 33 ruled it FO-6ds's, outside R1.54's Done when, so it does not hold the verdict. Main 7312709e4, Opus 5.5 medium, live AI off, US$0, no priced call.
 
 ## Set-up
 * `lane-preflight.sh`: room to start a lane. The free read `GET https://api-ca.boldsign.com/v1/document/list` returned **200** with the Keychain sandbox key (never printed).
@@ -47,7 +47,21 @@ Other vendor facts: a placed signature field is required (the Sample box on page
 Decline in the vendor frame; an expired link; 400 px and 200% zoom on the door page; axe; the live webhook (staging item); coverage and suites (this run is the vendor walk only).
 
 ## Walk 2
-Pending: a fresh copy `r154b` on :4472, started by the founder at about 06:20 IST so the two walks stay under 50 vendor calls in any hour.
+Copy `r154b` on :4472 was started by the founder at 05:32 IST. The set-up ran first (data, template, conflict check, Prepare, version 2, all with no vendor call). The BoldSign steps ran from 06:15 to 06:22 IST, so no hour held more than about 25 vendor calls.
+
+| Step | Result | Evidence |
+|---|---|---|
+| W1 | **PASS** | RETAINER, SENT, **BOLDSIGN**, 1/1, vendor document id `1b684d3e…` |
+| W2 | **PASS** | Emailed link, code, consent, BoldSign frame; A signs. Relay "Signed" applied; **CLIENT_SIGNED** |
+| W3 | **PASS by API** (QA-878) | `firm-signing-link`, then BoldSign; relay Signed and Completed applied, **prospectWon: true**; request and retainer **SIGNED** |
+| W4 | **PASS** | sealed sha256 `af4a1ef1…4a3278`; download "signed" 200 PDF, same sha256 |
+| W5 | **PASS** | audit sha256 `1a5f2355…b41ed7`, consent `sign-electronically-v1`; download "evidence" 200 PDF, same sha256 |
+| W6 | **PASS (API)** | client A's documents list the sealed sha256 |
+| W7 | **PASS** | One OTHER request, SENT, BOLDSIGN, 2 signers. B and C each sign by their own link. **SIGNED**. Sealed `2bfdda69…3768c4` is listed on B and C. Stage unchanged, 0 `prospect.won` for B. |
+| W8 | **PASS** | non-PDF 422, no session 401, 2 requests before and after |
+| W9 | **Not re-walked on r154b** | same code as walk 1 (PASS) |
+
+Walk 2 matches walk 1 step for step: no flakiness seen. Copies r154a and r154b stop themselves at their 75-minute limit (about 06:31 and 06:47 IST).
 
 ## Lead 33's rulings (6 Dec)
 1. QA-878 belongs to FO-6ds (screens), not R1.54. It is Open and does not hold R1.54's verdict.
