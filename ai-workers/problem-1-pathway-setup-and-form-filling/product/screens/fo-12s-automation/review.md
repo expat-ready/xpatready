@@ -196,3 +196,25 @@ Head reviewed: `58cad649b31e35c25c9904643917193de7f52931`. Read only `git diff d
 Fresh reviewer: Approve 58cad649b31e35c25c9904643917193de7f52931
 
 Verdict: Approve 58cad649b31e35c25c9904643917193de7f52931
+
+# FO-12s review, round 6 (merge of main, diff only)
+
+Head reviewed: `2e862839aac09df62c4a864b48c30910e5217bca`, a merge of origin/main `c94cd8adcb` into the branch at `8cf5b6209b`. Not a risky PR.
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing.**
+
+## Checks
+* **The conflict is resolved correctly.** `git show 2e862839aa -- …/sales/prospect-page.tsx` shows both imports kept: ours, `FollowUpsSection`, and main's, `CompanyContactsSection`. Both mounts sit in order: main's corporate `CompanyContactsSection` (FO-4c) before `CustomFieldsSection`, then our `FollowUpsSection`, then `ProspectActivity`. No conflict markers remain, and nothing is lost.
+* **Against main, only the PR's own change.** `git diff c94cd8adcb 2e862839aa -- …/prototype` gives the same 13 files and the same changed lines as the PR's own diff (`git diff c94cd8adcb...8cf5b6209b`, +1194/-3).
+* **Against the branch parent, exactly main's change.** `git diff 8cf5b6209b 2e862839aa -- …/prototype` gives the same changed lines as main's change since the merge base. Nothing was changed by hand.
+* **The mounts are still placed right.**
+  * `lead-page.tsx:207`: the Follow-ups section is still after the details section and before Owner history.
+  * `routes.tsx:41-43`: our three routes are present, and none of the 25 paths is a duplicate.
+* `tsc --noEmit -p web/tsconfig.json`: exit 0. I did not rerun the suites myself. The builder reports check_fo12s 55/55, j_36 27/27, check_qa860 pass and check_fo4p2b 30/30 on fresh copies of this head. The diff checks above show that this merge changes none of the PR's own code.
+
+## Process
+* REVIEW.md §6: a pure merge of main that touches none of the PR's files keeps the approval. This merge touched one PR file (a conflict). So this round was needed, and it found the resolution clean. The earlier note about the round counter's Lead line still applies.
+
+Fresh reviewer: Approve 2e862839aac09df62c4a864b48c30910e5217bca
+
+Verdict: Approve 2e862839aac09df62c4a864b48c30910e5217bca
