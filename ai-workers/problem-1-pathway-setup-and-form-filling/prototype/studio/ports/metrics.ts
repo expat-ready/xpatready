@@ -23,7 +23,7 @@ export const READ_TIMEOUT_MS = 5000;
 /** The filter bar's names (a plain const: tests/check_pf0p_ports.ts reads an export holding "from" and a quote as an import). */
 const FILTER_NAMES = ["from", "to", "staffId", "clientType"] as const;
 /** A metric key is reports.<area>.<name> (two dots: a one-dot name reads as a combination key to B164's guard, Lead 12 on #3291). */
-export const MetricKey = z.string().regex(/^reports\.[a-z][a-z_]{0,29}\.[a-z][a-z0-9_]{0,59}$/, "a metric key is reports.<area>.<name>, e.g. reports.sales.leads_added");
+export const MetricKey = z.string().regex(/^reports\.[a-z][a-z_]{0,29}\.[a-z][a-z0-9_]{0,59}$/, "Choose one of the report's metrics.");   // QA-883 (c): plain words, not the key's pattern
 export const MetricKind = z.enum(["COUNT", "MONEY", "PERCENT", "LIST"]);
 export type MetricKind = z.infer<typeof MetricKind>;
 const AGGREGATIONS: Record<MetricKind, string[]> = { COUNT: ["COUNT", "SUM"], PERCENT: ["RATIO", "AVG"], MONEY: ["SUM", "AVG", "MEDIAN"], LIST: ["LIST"] };
