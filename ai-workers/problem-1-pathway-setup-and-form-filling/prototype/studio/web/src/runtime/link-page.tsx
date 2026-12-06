@@ -228,12 +228,24 @@ function LinkDocumentLine({ l, session }: { l: LinkLine; session: string }) {
   );
 }
 
+/** PF-4ps (c) (R1.62, challenge B1): a portal invitation's activation link in a platform email, as a path on this copy. */
+const PORTAL_LINK = /https?:\/\/[^\s/]+(\/portal\/[a-z0-9-]+\/activate\/[A-Za-z0-9_-]+)/;
+type InboxItem = { id: string; subject: string; body: string; link: string | null; at: string };
+
 /** The demo inbox by address (stand-in SI-20, Demo workspace only): what an email would carry, for the walk. */
+
 export function DemoInbox() {
   const [params, setParams] = useSearchParams();
   const [address, setAddress] = React.useState(params.get("address") ?? "");
   const shownAddress = params.get("address");
   const q = useQuery({ queryKey: ["inbox", shownAddress], queryFn: () => api<{ messages: { id: string; kind: string; subject: string; body: string; link: string | null; created_at: string }[] }>(`/demo/inbox?address=${encodeURIComponent(shownAddress!)}`), enabled: !!shownAddress, retry: false, refetchInterval: 5000 });
+  // PF-4ps (c): the platform's own mail to this address too (PF-19b's local adapter), such as a portal invitation; a 404 (not the demo) lists none.
+  const pq = useQuery({ queryKey: ["inbox", "platform", shownAddress], queryFn: async () => { try { return await api<{ messages: { id: string; subject: string; body: string; sent_at: string | null }[] }>(`/demo/platform-inbox?address=${encodeURIComponent(shownAddress!)}`); } catch (e) { if (e instanceof ApiError && e.status === 404) return { messages: [] }; throw e; } }, enabled: !!shownAddress, retry: false, refetchInterval: 5000 });
+  const items: InboxItem[] = [
+    ...(q.data?.messages ?? []).map((m) => ({ id: m.id, subject: m.subject, body: m.body.replace(/\/link#t=[A-Za-z0-9_-]{43}/, "(link below)"), link: m.link, at: m.created_at })),
+    ...(pq.data?.messages ?? []).map((m) => { const hit = PORTAL_LINK.exec(m.body); return { id: m.id, subject: m.subject, body: hit ? m.body.replace(hit[0], "(link below)") : m.body, link: hit ? hit[1] : null, at: m.sent_at ?? "" }; }),
+  ].sort((a, b) => b.at.localeCompare(a.at));
+  const errors = [...new Set([q.error, pq.error].flatMap((e) => (e ? [(e as Error).message] : [])))];
   return (
     <Frame area="outside" title="Demo inbox">
     <div className="mx-auto max-w-xl">
@@ -244,13 +256,13 @@ export function DemoInbox() {
         <Button type="submit" variant="secondary">Open</Button>
       </form>
       <ul className="mt-4 space-y-3">
-        {q.isError ? <Notice tone="danger">{(q.error as Error).message}</Notice> : null}
-        {shownAddress && q.data && !q.data.messages.length ? <Notice>No messages for this address.</Notice> : null}
-        {(q.data?.messages ?? []).map((m) => (
+        {errors.map((e) => <Notice key={e} tone="danger">{e}</Notice>)}
+        {shownAddress && q.data && pq.data && !items.length ? <Notice>No messages for this address.</Notice> : null}
+        {items.map((m) => (
           <li key={m.id} className="rounded-xl border border-border bg-surface-raised p-4 text-sm">
             <p className="font-semibold">{m.subject}</p>
-            <p className="text-xs text-text-muted">{new Date(m.created_at).toLocaleString("en-GB")}</p>
-            <p className="mt-2 whitespace-pre-line">{m.body.replace(/\/link#t=[A-Za-z0-9_-]{43}/, "(link below)")}</p>
+            <p className="text-xs text-text-muted">{m.at ? new Date(m.at).toLocaleString("en-GB") : ""}</p>
+            <p className="mt-2 whitespace-pre-line">{m.body}</p>
             {m.link ? <a className="mt-2 inline-flex items-center gap-1 font-medium text-text-link underline" href={m.link}>Open your link<ArrowRight className="size-4" aria-hidden /></a> : null}
           </li>
         ))}
