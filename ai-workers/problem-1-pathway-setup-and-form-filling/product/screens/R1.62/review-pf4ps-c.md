@@ -37,3 +37,36 @@ A real screen reader (does the dynamically inserted `role=status` get announced?
 Questions (left out, for the Lead's rows): P1 needs a PF-4pw wording row.
 
 Reviewer: Changes e72e34a34fbb3e97a7ded3ff333678fcf1f7bf15
+
+## Round 2 (ff89d9c098)
+
+Reviewer, 6 Dec 2026. Diff only (P-277): `git diff e72e34a34..ff89d9c098 -- …/prototype/studio` (4 files: `panel.tsx`, `contract.ts`, `link-page.tsx`, the browser check). Copy: `isolated.sh review2_pf4ps 4595 start --ttl 30 PLATFORM_IDENTITY=local`, one start and stop per command with a trap, fresh database each run. Never :4400. US$0.
+
+**Summary: 0 Important, 2 Nit, 0 Pre-existing.** Verdict: **Approve**. I1 is closed at its root cause (no synchronous hold before `mutate`), not only at the symptom, and keeping the panel or dialog open after an error does not trap the user.
+
+### What I ran
+| Run | Result |
+|---|---|
+| `npx tsx --tsconfig api/tsconfig.json tests/check_pf4ps_access_panel_browser.ts 4595 xr_studio_review2_pf4ps` | **42/42**, exit 0 |
+| My probe (`/tmp/claude-0/s/404372328774/scratchpad/probe.ts`; I copied it into `tests/` for the run and removed it afterwards). Every portal POST was held for 800 ms, so the pending window is wide, and I counted the POSTs the page sent | **8/8**. Enter ×3 in Suspend: 1 POST, "Access paused…", no refusal. Double click on Suspend's confirm: 1 POST. Double click on End sessions' Yes: 1 POST. A 500 on Revoke keeps the dialog with the words; Escape closes it; still Active. Reopening Revoke starts clean (empty reason, no stale error). A network failure on Suspend keeps the panel; Cancel closes it. A retry after a field error suspends (the hold clears in `onSettled`). No page error |
+
+### Earlier findings
+- **I1 (double submit): fixed, root cause.** `panel.tsx:29` adds a `useRef` hold and `:47` adds `send()`. Every POST path goes through `send`: "now" actions (`:59`), Suspend confirm and form submit (`:96-97`), and the dialog confirms (`:105`). The hold clears in `onSettled` (`:32`), so success, error and field error all release it (probe 6). The builder's check covers a real double click and three clicks in one task (7→8→9 invitations). My probe covers Enter and the confirm buttons with a slow server.
+- **The keep-open branch cannot trap the user.** `panel.tsx:41`: Cancel and Escape call `close()`, which is blocked only while a request is pending. A 409 still closes and re-reads the state (BR-10, from the conflict re-read the check already ran). Opening the panel again clears the reason and the error (`start`, `:57`).
+- **N1 and N2: not changed, reasons accepted.** Both are Nits; the reasons are in the PR (the record's email is not passed in; the record has no firm time zone; follow-up).
+- **N3: fixed.** The DemoInbox JSDoc sits above the function again (a blank line is left between them; TypeScript still attaches it).
+- **P1: unchanged, as agreed (PF-4pw row).**
+- **REASON_MAX = 200** (`contract.ts:46`): this matches what the audit line keeps. The 300-character difference from PF-4pw's rule is recorded as a question for the tech lead on #5371. Not a finding.
+
+### New findings (in the diff)
+**N4. Nit. Raw browser text "Failed to fetch" shown to staff (bug class: technical error text in the UI).** `panel.tsx:41` shows `e.message` for any error. When the network fails, `staffApi` throws a plain `TypeError`, so the reason field reads "Failed to fetch" (seen in probe 5). Round 1 had the same text in the result line; this diff moves it onto the field. **Fix:** use `W`'s plain "That did not work. Try again." when `e` is not a `StaffApiError`.
+
+**N5. Nit. A server or network failure shows as an error on the reason field (bug class: error attributed to the wrong control).** `panel.tsx:41` routes every refusal except a 409 into `setFieldError`. A 500 or a network failure therefore marks "Why is access paused?" invalid, though the reason is fine. BIC-13 (keep the input) is met. Where the error appears misleads staff, and a screen reader hears "invalid" on that field. **Fix:** keep the panel open, and show non-field errors in a `Notice` at the top of the panel or dialog rather than as the field's error.
+
+### Journey test (reviewer, round 2 delta)
+I re-scored from my round-1 report against this diff. **Correct data** goes from ½ to 1 (one POST per action under a slow server). **Feedback and state** goes from ½ to 1 (one result line, no stray refusal). **Plain words** stays at ½ (P1, N1, N4). **Total 9.5 / 10, Pass.**
+
+### Could not check
+Focus after Escape closes a dialog that showed an error. My probe read `document.activeElement` straight after the dialog hid, and it was `BODY`. That is probably Radix's return-focus timing, because `back()` returns a connected opener, so I do not raise it. A real screen reader. The untracked `tests/_break2_pf4ps.ts` in the working tree is not part of the PR and not mine; I left it alone.
+
+Reviewer: Approve ff89d9c0989abcb6d108a986b86035be04c7b9ce
