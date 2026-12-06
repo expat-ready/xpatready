@@ -2,7 +2,7 @@ Title: pipeline: LAB-GO — move the lab to history (P-928)
 
 The founder merges this (pipeline and records). Brief LAB-GO, founder decision P-928 (6 Dec 08:5x IST): "delete and clean up everything related to lab which you are recommending ... make sure that we are in complete control". Approved list: the "The lab" section of the founder desk's Release 1 Flow Check page (6 Dec 08:0x IST).
 
-Size: 26 pure renames (git R100, nothing deleted) plus 81 changed lines in 27 files.
+Size: 26 pure renames (git R100, nothing deleted) plus 84 changed lines in 30 files, and this PR body.
 
 **What and why.**
 The lab register, its report line and its November pages go to history, because nothing reads them to make a decision now and the nightly re-proof workflow was removed on 3 Dec. Everything moved is in `product/history/lab-2026-12-06/` with its old name, and `git log --follow` works on it.
@@ -17,7 +17,7 @@ Callers removed:
 * `tools/github-budget.tsv`: the lite check's description no longer says "lab" (text only; the budget number is unchanged).
 * No skill, cockpit script or desk file called `lab-progress.py`, so none needed a change. No other live tool prints the "proven by machine" figure. `lead-watch.sh`'s "Proven today" is `proof-number.py`, which counts qa Works rows, not the lab figure, and stays.
 
-Live pointers changed to `history/lab-2026-12-06/<name>` (comments and text only): `.github/workflows/ci.yml` (comment), `.github/workflows/pr-rules.yml` (comment), `.mergify.yml` (comment), `REVIEW.md`, `GLOSSARY.md` (3), `rules/retired-2026-11-29.md`, `rules/tech-lead.md`, `tools/tools-on-main.sh` (comment), `design/engineering-approved-setup.json` (an approval string; conformance-check.py compares items, not this text), `screens/A438-merge-cuts/review.md`, and the dated design pages that cite moved files: claude-docs-gap-research, claude-ship-vs-our-pipeline, control-room, factory-org-templates, full-power-plan, plan-15-works-24h, plan-audit, private-split-plan, rule-sort, software-factory, stale-pointers-research, throughput-panel. `.claude/skills/steward/SKILL.md` no longer lists `design/lab-register-*.md` as a live record.
+Live pointers changed to `history/lab-2026-12-06/<name>` (comments and text only): `.github/workflows/ci.yml` (comment), `.github/workflows/pr-rules.yml` (comment), `.mergify.yml` (comment), `REVIEW.md`, `GLOSSARY.md` (3), `rules/retired-2026-11-29.md`, `rules/tech-lead.md`, `tools/tools-on-main.sh` (comment), `design/engineering-approved-setup.json` (an approval string; conformance-check.py compares items, not this text), `screens/A438-merge-cuts/review.md`, and the dated design pages that cite moved files: claude-docs-gap-research, claude-ship-vs-our-pipeline, control-room, factory-org-templates, full-power-plan, plan-15-works-24h, plan-audit, private-split-plan, rule-sort, software-factory, stale-pointers-research, throughput-panel; and the bare `lab-audit-2026-12-03.md` pointers on line 3 of `lab-cleanup-checklist-2026-12-03.md`, `pipeline-strategy-2026-12-03.md` and `pipeline-builtins-map-2026-12-03.md` (found by the reviewer). `.claude/skills/steward/SKILL.md` no longer lists `design/lab-register-*.md` as a live record.
 
 **DECISIONS.md path-only edits (Lead 37 ruling A)**
 check-docs.sh (a CI step) failed on these 5 links after the move. Only the paths changed, no row text (4 lines; one line holds two paths):
@@ -74,7 +74,7 @@ The brief expected about 30 stale drafts and 9 Dependabot PRs. Only 4 drafts are
 * `bash product/tools/check-docs.sh` on a scratch clone of this branch: "docs OK", exit 0 (exit 1 with 5 MISSING LINK lines in DECISIONS.md before ruling A).
 * lead-watch.sh's own test: none exists (`check-lead-gap.sh` and `check-lead-watch-lite.sh` were named in headers but are not on main). Instead: `bash -n` on lead-watch.sh and lead-watch-lite.sh, exit 0 for both; `LEAD_WATCH_STATE_DIR=<scratch> LITE_MAX_PAGES=1 bash lead-watch-lite.sh 30` on the scratch clone ran end to end (merges, 3 open questions, reads owed, meter, 12 requests), exit 3 = its 3 ACT lines, with no lab line and no error. The full lead-watch.sh was not run: it needs the Mac (app view, board, STATE in the private copy).
 * `git log --follow --oneline -- product/history/lab-2026-12-06/lab-progress.py`: the history is intact, back past the move.
-* `git diff 6ecf2bf2a HEAD -M --name-status`: 26 R100, 27 M, no D.
+* `git diff 6ecf2bf2a HEAD -M --name-status`: 26 R100, 30 M plus this PR body, no D.
 
 **Before and after:** nothing visible in the app.
 
