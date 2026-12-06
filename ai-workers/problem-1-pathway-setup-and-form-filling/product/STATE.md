@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_c6cdc317-bf6b-400e-9089-87d931e7dd38 Lead 39 · 6 Dec 14:53 IST (took over from Lead 38 local_1109056b, P-446: context ~335k of 400k; Opus 5.5 medium, P-788)
+current_lead: local_a907caa0-3a29-460d-8a52-9b6e1ccced6b Lead 40 · 6 Dec 19:15 IST (new account after the 6 Dec switch; founder switched 18:37 IST; Opus 5.5 medium, P-930)
 
-updated: 2026-12-06 16:47 IST: Lead 39 hand-over to the new account's Lead (switch ~17:00).
+updated: 2026-12-06 19:17 IST: Lead 40 took over on the new account (meter 53% weekly at 19:14 IST).
 
 
 ## Earlier hand-overs
