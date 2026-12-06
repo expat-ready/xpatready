@@ -10,7 +10,7 @@
 #      written or named; no later step names the key; the webhook secret is made, masked and exported in that step;
 #   4. paths: every repository file the job names exists in this checkout (walk.mjs, j_54, its relay, cloud-setup, this);
 #   5. clean-up: the server log, the upload and the summary run whatever the verdict (if: always()); j_54 withdraws any
-#      open envelope (revokeIfOpen in its finally) and walk.mjs stops the copy.
+#      open envelope (revokeIfOpen) in its finally and on SIGTERM/SIGINT, and walk.mjs stops the copy.
 # US$0, no network, no key.   bash product/tools/check-walks-boldsign.sh [workflow-file]
 set -u
 . "$(dirname "$0")/guard-test-lib.sh"
@@ -78,7 +78,8 @@ for extra in ("tests/journeys/j_54.ts", "tests/journeys/boldsign-relay.ts"):
     if not os.path.isfile(os.path.join(root, studio, extra)): missing.append(extra)
 say("paths: every repository file the job names, and j_54 with its relay, exists", not missing, repr(missing))
 j54 = open(os.path.join(root, studio, "tests/journeys/j_54.ts")).read() if os.path.isfile(os.path.join(root, studio, "tests/journeys/j_54.ts")) else ""
-say("clean-up: j_54 withdraws any open envelope in its finally (revokeIfOpen)", re.search(r"\} finally \{[\s\S]*revokeIfOpen", j54) is not None)
+say("clean-up: j_54 withdraws any open envelope (revokeIfOpen) in its finally", re.search(r"const cleanUp = [\s\S]*revokeIfOpen", j54) is not None and re.search(r"\} finally \{\s*await cleanUp\(\);", j54) is not None)
+say("clean-up: and on SIGTERM and SIGINT, before the exit (review I2, as j_91)", re.search(r'for \(const sig of \["SIGTERM", "SIGINT"\] as const\)[\s\S]{0,400}process\.once\(sig, [\s\S]{0,300}cleanUp\(\)\.then\(\(\) => process\.exit\(', j54) is not None)
 PY
 )
 [ -n "$shape" ] || { echo "the shape could not be read: nothing was checked"; exit 2; }

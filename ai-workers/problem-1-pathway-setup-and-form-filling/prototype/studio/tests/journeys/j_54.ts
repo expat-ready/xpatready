@@ -66,7 +66,7 @@ if (BOLDSIGN && !BS_HOOK) { console.error("STOP  rail BoldSign: PLATFORM_BOLDSIG
 const RAIL = BOLDSIGN ? "rail: BoldSign sandbox" : "rail: stand-in page", PROVIDER = BOLDSIGN ? "BOLDSIGN" : "FAKE";
 console.log(`J-54 ${RAIL} (${BOLDSIGN ? "PLATFORM_BOLDSIGN_API_KEY present: the copy binds BoldSign, api-ca.boldsign.com" : "no PLATFORM_BOLDSIGN_API_KEY: the copy binds the fake and its stand-in signing page"})`);
 /** Every step names the rail it ran on. */
-const ok = (name: string, c: unknown, detail?: unknown) => record(name.replace(/^J-54 /, `J-54 [${RAIL}] `), c, detail);
+const ok = (name: string, c: unknown, detail?: unknown) => record(name.replace(/^J-54:? /, `J-54 [${RAIL}] `), c, detail);
 const relay = BOLDSIGN ? new BoldSignRelay({ apiKey: BS_KEY, hookSecret: BS_HOOK, hookUrl: `http://127.0.0.1:${PORT}/api/hooks/signing/boldsign`, log: (l) => console.log(`      ${l}`) }) : null;
 const { sql: rawSql, until } = client(PORT, DBNAME);
 const sql = (q: string) => rawSql(q).split("\n")[0].trim();
@@ -141,11 +141,29 @@ if (!tok) { console.error("STOP  local sign-in refused (start the copy with PLAT
 sql(`update fo_retainer_template set active = false where firm_id = '${firmId}'`);   // re-runnable: one active template
 
 const VENDOR_BLOCK = BOLDSIGN ? /signing\.fake\.invalid/ : /boldsign\.com|signing\.fake\.invalid/;
+/** BoldSign rail clean-up (FO-6jb), once (the end, or a signal): any envelope of this walk still in progress is withdrawn
+ *  in the sandbox; at most 60 s, inside walk.mjs's 120 s between its TERM and KILL. The stand-in rail has nothing to clean. */
+let cleaning: Promise<void> | null = null;
+const cleanUp = () => cleaning ??= (async () => {
+  if (!relay) return;
+  const open = sql(`select coalesce(string_agg(provider_document_id, ','), '') from fo_signature_request where firm_id = '${firmId}' and provider = 'BOLDSIGN' and status not in ('SIGNED', 'DECLINED', 'CANCELLED', 'EXPIRED')`).split(",").filter(Boolean);
+  const ends = await Promise.race([Promise.all(open.map((d) => relay.revokeIfOpen(d).catch(() => "unknown"))), new Promise<string[]>((r) => setTimeout(() => r(["not finished within 60 s"]), 60_000).unref())]);
+  console.log(`J-54 [${RAIL}] clean-up: ${open.length} envelope(s) not signed on the copy: ${ends.join(", ") || "none"}`);
+})();
+// Review I2 (as j_91, Copilot 4 on #3636): SIGTERM (walk.mjs's 40-minute limit, a cancelled run) or SIGINT: j_54 answers
+// first, so the clean-up runs before record.ts saves the recording (its handler is replaced; process.exit below is
+// record.ts's, which saves it), then a non-zero exit. Only the listeners process.listeners() shows go (record.ts's);
+// tsx's hidden relay handler stays. A hard kill still skips it (an envelope left open expires in the sandbox, US$0).
+// The stand-in rail keeps the handlers as they were.
+if (relay) for (const sig of ["SIGTERM", "SIGINT"] as const) {
+  for (const l of process.listeners(sig)) process.off(sig, l as (...a: unknown[]) => void);
+  process.once(sig, () => { console.log(`FAIL  J-54 [${RAIL}]: stopped by ${sig}; withdrawing this walk's open envelopes first`); void cleanUp().then(() => process.exit(sig === "SIGTERM" ? 143 : 130)); });
+}
 const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 250 : 0 }));
 const errors: string[] = [];
 const fresh = async (): Promise<{ ctx: BrowserContext; page: Page }> => {
   const ctx = await browser.newContext({ viewport: { width: 1024, height: 900 }, reducedMotion: "reduce" });
-  await ctx.route(VENDOR_BLOCK, (r) => r.abort());   // stand-in rail: no vendor call, ever; BoldSign rail: BoldSign's own hosts only
+  await ctx.route(VENDOR_BLOCK, (r) => r.abort());   // stand-in rail: no vendor host, ever; BoldSign rail: only the fake's host is blocked (BoldSign's page loads its own assets)
   const page = await ctx.newPage(); page.on("pageerror", (e) => errors.push(String(e))); return { ctx, page };
 };
 const staff = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce", acceptDownloads: true });
@@ -180,19 +198,25 @@ const signedOf = (reqId: string, personId: string) => reqId ? sql(`select count(
 /** The BoldSign document id of a request (BoldSign rail), '' when none. */
 const vendorDocOf = (reqId: string) => reqId ? sql(`select coalesce((select provider_document_id from fo_signature_request where id = '${reqId}' and provider = 'BOLDSIGN'), '')`) : "";
 /** BoldSign rail: signs on BoldSign's own sandbox page, the way a person does: the vendor's e-signature disclosure, each
- *  signature box (typed signature), Finish and its confirmation; then waits for BoldSign to report the signer Completed.
- *  Written with no live page to read (FO-6jb): each click is tried by role and words, and the answer names the last
- *  thing seen, so the first dispatch says which step to change. Returns "vendor signed" or what stopped it. */
-const signBoldSignPage = async (pg: Page, docId: string, signerEmail: string): Promise<string> => {
-  const vendorSigned = async () => ((await relay!.state(docId))?.signers ?? []).some((x) => x.signerEmail === signerEmail && x.status === "Completed");
+ *  signature box (typed signature), Finish and its confirmation. BoldSign is not read until a Finish or Yes click, then at
+ *  most once every 10 s (review I1: the sandbox allows about 50 calls an hour; the relay caps its own reads), each read
+ *  relaying what BoldSign reports, until the copy records the signature (`done`).
+ *  Written with no live page to read (FO-6jb): each click is tried by role and words, and the answer names the clicks
+ *  seen, so the first dispatch says which step to change. Returns "signed" or what stopped it. */
+const signBoldSignPage = async (pg: Page, docId: string, done: () => boolean): Promise<string> => {
   const seen: string[] = [];
+  let finishedAt = 0, readAt = 0;
   const tryClick = async (what: string, l: ReturnType<Page["locator"]>) => {
     if (!(await l.first().isVisible().catch(() => false))) return false;
     await l.first().click({ timeout: 5_000 }).then(() => seen.push(what), () => undefined); return true;
   };
-  const deadline = Date.now() + 150_000;
+  const deadline = Date.now() + 180_000;
   while (Date.now() < deadline) {
-    if (await vendorSigned()) return "vendor signed";
+    if (finishedAt && Date.now() - readAt >= 10_000) {
+      readAt = Date.now();
+      try { await relay!.poll(docId); } catch (e) { return (e as Error).message; }
+      if (done()) return "signed";
+    }
     const agree = pg.getByRole("checkbox", { name: /agree|disclosure|consent/i });
     if (await agree.first().isVisible().catch(() => false) && !(await agree.first().isChecked().catch(() => true))) { await agree.first().check({ timeout: 5_000 }).then(() => seen.push("disclosure"), () => undefined); continue; }
     if (await tryClick("continue", pg.getByRole("button", { name: /^(continue|agree|accept|i agree|start)$/i }))) { await pg.waitForTimeout(1_000); continue; }
@@ -203,13 +227,13 @@ const signBoldSignPage = async (pg: Page, docId: string, signerEmail: string): P
       if (await name.isVisible().catch(() => false) && !(await name.inputValue().catch(() => "x"))) await name.fill("Sample Signer").catch(() => undefined);
       if (await tryClick("adopt", pg.getByRole("button", { name: /^(sign|insert|apply|adopt|adopt and sign|done|ok)$/i }).filter({ visible: true }))) { await pg.waitForTimeout(1_000); continue; }
     }
-    if (await tryClick("finish", pg.getByRole("button", { name: /^(finish|complete|submit)$/i }).filter({ visible: true }))) { await pg.waitForTimeout(2_000); continue; }
-    if (await tryClick("yes", pg.getByRole("button", { name: /^(yes|confirm)$/i }).filter({ visible: true }))) { await pg.waitForTimeout(2_000); continue; }
-    if (await tryClick("signature box", pg.locator('[class*="signature" i], [data-field-type*="signature" i], [aria-label*="signature" i]').filter({ visible: true }))) { await pg.waitForTimeout(1_000); continue; }
-    if (await tryClick("sign tag", pg.getByText(/^(sign|click to sign|sign here)$/i).filter({ visible: true }))) { await pg.waitForTimeout(1_000); continue; }
+    if (await tryClick("finish", pg.getByRole("button", { name: /^(finish|complete|submit)$/i }).filter({ visible: true }))) { finishedAt ||= Date.now(); readAt = Date.now(); await pg.waitForTimeout(2_000); continue; }
+    if (await tryClick("yes", pg.getByRole("button", { name: /^(yes|confirm)$/i }).filter({ visible: true }))) { finishedAt ||= Date.now(); readAt = Date.now(); await pg.waitForTimeout(2_000); continue; }
+    if (!finishedAt && await tryClick("signature box", pg.locator('[class*="signature" i], [data-field-type*="signature" i], [aria-label*="signature" i]').filter({ visible: true }))) { await pg.waitForTimeout(1_000); continue; }
+    if (!finishedAt && await tryClick("sign tag", pg.getByText(/^(sign|click to sign|sign here)$/i).filter({ visible: true }))) { await pg.waitForTimeout(1_000); continue; }
     await pg.waitForTimeout(2_000);
   }
-  return `vendor page not finished (clicked: ${seen.join(", ") || "nothing"}; page title "${await pg.title().catch(() => "")}")`;
+  return `${finishedAt ? "finished on BoldSign's page, not recorded on the copy within 3 min" : "vendor page not finished"} (clicked: ${seen.join(", ") || "nothing"}; page title "${await pg.title().catch(() => "")}"; relay reads ${relay!.calls})`;
 };
 /** Finishes a signing session link: on the copy's stand-in page (stand-in rail), or on BoldSign's sandbox page with the
  *  relay carrying BoldSign's own events to the copy's webhook (BoldSign rail). */
@@ -218,12 +242,10 @@ const finish = async (pg: Page, url: string, done: () => boolean, vendor?: { req
   const u = new URL(url, BASE);
   if (BOLDSIGN) {
     if (u.protocol !== "https:" || !(u.hostname === "boldsign.com" || u.hostname.endsWith(".boldsign.com"))) return `the session link is not BoldSign's (${u.host})`;
-    const docId = vendorDocOf(vendor?.reqId ?? ""), signerEmail = `${(vendor?.signerId ?? "").toLowerCase()}@signers.invalid`;
+    const docId = vendorDocOf(vendor?.reqId ?? "");
     if (!docId || !vendor?.signerId) return "no BoldSign document id or signer for this request";
     await pg.goto(u.toString(), { timeout: 60_000 });
-    const page = await signBoldSignPage(pg, docId, signerEmail);
-    if (page !== "vendor signed") return page;
-    return (await until(async () => { await relay!.poll(docId); return done(); }, 60_000)) ? "signed" : "vendor signed, not recorded on the copy";
+    return signBoldSignPage(pg, docId, done);
   }
   if (u.origin !== new URL(BASE).origin) return `the session link points off the copy (${u.host})`;
   await pg.goto(u.toString()); await pg.getByRole("button", { name: /^sign/i }).first().click({ timeout: 15_000 }).catch(() => undefined);
@@ -358,12 +380,7 @@ try {
 
   ok("J-54: no page error during the walk", errors.length === 0, errors.slice(0, 5));
 } finally {
-  // BoldSign rail clean-up (FO-6jb): any envelope of this walk still in progress is withdrawn in the sandbox (bounded, 30 s).
-  if (relay) {
-    const open = sql(`select coalesce(string_agg(provider_document_id, ','), '') from fo_signature_request where firm_id = '${firmId}' and provider = 'BOLDSIGN' and status not in ('SIGNED', 'DECLINED', 'CANCELLED', 'EXPIRED')`).split(",").filter(Boolean);
-    const ends = await Promise.race([Promise.all(open.map((d) => relay.revokeIfOpen(d).catch(() => "unknown"))), new Promise<string[]>((r) => setTimeout(() => r(["timed out"]), 30_000))]);
-    console.log(`J-54 [${RAIL}] clean-up: ${open.length} envelope(s) not signed on the copy: ${ends.join(", ") || "none"}`);
-  }
+  await cleanUp();
   await browser.close();
   await db.$disconnect();
 }

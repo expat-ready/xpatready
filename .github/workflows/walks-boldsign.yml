@@ -4,8 +4,9 @@
 # GitHub environment boldsign-test, which holds PLATFORM_BOLDSIGN_API_KEY and whose deployment branches are main only,
 # so a dispatch on any other ref cannot read the key. The job also refuses any ref but main itself.
 #   * Start by hand: Actions › walks-boldsign › Run workflow on main, or gh workflow run walks-boldsign.yml --ref main.
-#     Dispatch only (no push trigger, so no paths list): each walk makes about 25 sandbox calls, and BoldSign's
-#     sandbox limits calls per hour (qa report 2026-12-06), so a merge never starts one.
+#     Dispatch only (no push trigger, so no paths list): BoldSign's sandbox allows about 50 calls an hour; a walk makes
+#     about 22 through the app (qa report 2026-12-06) plus at most 20 relay reads (boldsign-relay.ts's budget), so a merge
+#     never starts one and one run waits for the other.
 #   * The key: the shape PF-24's loader accepts (config/settings.ts: 16 to 512 of A-Z a-z 0-9 + / = _ -); anything else
 #     fails the job in words before any call. It reaches the walk step's env only (never GITHUB_ENV, the log, the
 #     upload or another step; GitHub masks it). A per-run webhook secret (the relay signs BoldSign's own events with it;
@@ -13,7 +14,8 @@
 #     in that step. With both set, the copy binds BoldSign (choose.ts) and j_54 walks the BoldSign rail.
 #   * As walks-stripe.yml: the app's own copy (cloud-setup.sh, the header's isolated.sh line, never :4400), the walk
 #     recorded by walk.mjs, uploaded whatever the verdict as walk-j_54-boldsign-<sha>. No cache (CodeQL cache poisoning).
-#   * Clean-up: j_54 withdraws any envelope of the walk still in progress (boldsign-relay.ts revokeIfOpen); walk.mjs stops
+#   * Clean-up: j_54 withdraws any envelope of the walk still in progress (boldsign-relay.ts revokeIfOpen), at its end and
+#     on SIGTERM/SIGINT (walk.mjs's 40-minute limit, a cancelled run) before record.ts saves the recording; walk.mjs stops
 #     the copy (its database and files go); the runner is discarded. The marked block (key-check) and the job's shape
 #     are checked with pass and fail cases by product/tools/check-walks-boldsign.sh, which the job runs first.
 # Safety: read-only token, no input reaches the shell; US$0 (BoldSign's sandbox prices nothing; live AI off).

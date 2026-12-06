@@ -7,7 +7,7 @@
 //   tsx studio/tests/check_boldsign_relay.ts
 import { boldSignSigning } from "../api/src/front-office/signing/adapters/boldsign.ts";
 import { Secret } from "../api/src/platform/config/secret.ts";
-import { BOLDSIGN_API, BoldSignRelay } from "./journeys/boldsign-relay.ts";
+import { BOLDSIGN_API, BoldSignRelay, RelayBudgetSpent } from "./journeys/boldsign-relay.ts";
 import { recorder } from "./runtime/api.ts";
 
 const { ok, summary } = recorder();
@@ -62,6 +62,14 @@ const v5 = vendor({ status: "InProgress", signers: [] }), v6 = vendor({ status: 
 const rv5 = await relay(v5).revokeIfOpen(DOC), rv6 = await relay(v6).revokeIfOpen(DOC);
 ok("FO-6jb relay: the clean-up revokes an envelope still in progress", rv5 === "revoked" && v5.calls.includes(`POST ${BOLDSIGN_API}/v1/document/revoke`), { rv5, calls: v5.calls });
 ok("FO-6jb relay fail: the clean-up never revokes an envelope that ended (Completed)", rv6 === "ended" && !v6.calls.some((c) => c.includes("revoke")), { rv6, calls: v6.calls });
+// 7. Budget (review I1): past the budget a read throws in words and calls nothing; the clean-up is never stopped by it.
+const v7 = vendor({ status: "InProgress", signers: [{ signerEmail: A, status: "NotCompleted" }] });
+const r7 = new BoldSignRelay({ apiKey: KEY, hookSecret: HOOK, hookUrl: "http://127.0.0.1:1/h", fetchFn: v7.fetchFn, budget: 3 });
+for (let i = 0; i < 3; i++) await r7.poll(DOC);
+const spent = await r7.poll(DOC).then(() => null, (e: Error) => e);
+ok("FO-6jb relay: 3 reads within a budget of 3 are made", v7.calls.length === 3, v7.calls.length);
+ok("FO-6jb relay fail: a 4th read past the budget throws in words and calls BoldSign no more", spent instanceof RelayBudgetSpent && /budget \(3 envelope reads/.test(spent.message) && v7.calls.length === 3, { msg: spent?.message, calls: v7.calls.length });
+ok("FO-6jb relay: the clean-up still reads and revokes past the budget", (await r7.revokeIfOpen(DOC)) === "revoked" && v7.calls.length === 5, v7.calls.length);
 // 6. No secret in a log line or a delivered body.
 const all = [...logs, ...v1.posts.map((p) => p.body + JSON.stringify(p.headers))].join("\n");
 ok("FO-6jb relay: neither the API key nor the webhook secret reaches a log line or a delivered event", !all.includes(KEY) && !all.includes(HOOK) && logs.length > 0, logs.slice(0, 3));
