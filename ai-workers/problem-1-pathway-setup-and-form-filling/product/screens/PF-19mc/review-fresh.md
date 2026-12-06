@@ -91,3 +91,43 @@ I checked `review.md` (rounds 1 and 2) and `break-report.md` against the head:
 - A second API process: the nonce and binding stores are in memory, per P-562; this is the PR's Question 4.
 
 Fresh reviewer: Changes 8f34415adf5b60025f3acde9c956e65f938cd93c
+
+## Round 2: diff only (REVIEW.md §6)
+
+Scope: `git diff 8f34415adf5b60025f3acde9c956e65f938cd93c 9661f18cd4acb48342a060a3ba36564448cdd316 -- '*.ts'`. That covers `connections.ts`, `gmail.ts`, `routes.ts`, `ports/mailbox.ts`, `mailbox-port.contract.ts` and the check. The next commit, `efe60b15b`, changes only the PR body. I raised nothing outside this diff.
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+**Runs** (a throwaway worktree at `9661f18`, now removed):
+- The check: exit 0, **80 passed, 0 failed**.
+- Mutation R1, always revoke (`connections.ts`, `held ? false :` removed): **76 passed, 4 failed**. The new C5 line "officer@ still works" fails, and so do the C6 and C9 lines that follow it.
+- Mutation R2, the old `listChanges` restored from `8f34415`: **79 passed, 1 failed**. C10's 120-in-records-of-3 line fails (`seen 100, sizes [100]`). The new contract case alone would not catch it: the stand-in's `deliver` makes one record per message, so the old code passes it. C10 is the case that proves the fix.
+
+**Round-1 Important 1 (a refusal revokes the shared Google grant): fixed at the root.**
+- **Before:** every refusal called `port.revoke`.
+- **Now:** every refusal goes through `release()` (`connections.ts:207-211`). It revokes only when the grant's account can be named and no live `msg_mailbox` row of this firm holds that address:
+  - The name is the probe's address. Where no probe has run yet, `release()` probes once more.
+  - On `address-in-use` and P2002 the probe's address is passed in, so nothing extra reaches the provider.
+- The callback's catch-all uses the same rule, inside `withFirm`.
+- **The fake now matches Google.** Its revoke ends every token of that address, so a test that revokes too much can now be seen. My mutation shows the new C5 line catches the old behaviour.
+- **Trade-off (accepted):** an account that cannot be named (its probe fails twice) keeps a live but unstored grant at Google, rather than risking a working mailbox. This is the safer choice and the code says so.
+- **Still open, not this PR's:** the same account in another firm, or for the calendar, is beyond this firm's rows. That is my Question 1, now in the PR body.
+
+**Round-1 Important 2 (`listChanges` skips ids at the 100 edge): fixed at the root.**
+- Whole history records are taken only while their ids fit within 100 (`gmail.ts:184-194`).
+- The cursor is the last record taken (`cut || nextPageToken ? last : historyId`), so it never passes an id that was not returned.
+- The check's stand-in now pages the way Gmail does: `maxResults` counts records, and it sends `nextPageToken` while more remain.
+
+**Round-1 Nits 3 and 4: fixed.** `routes.ts:66-71` has one statement per line. The doc comment now sits on `GMAIL_ENDPOINTS` (`gmail.ts:31`).
+
+**New in this diff:**
+- **R2-1. Nit: one history record holding more than 100 new messages stops the sync for good. Bug class: unrecoverable edge.**
+  - **Where:** `gmail.ts:192`. The method answers PROVIDER_ERROR and leaves the cursor where it was, so every later call fails on the same record.
+  - **Why only a Nit:** this is rare for `messageAdded` records, and nothing calls `listChanges` yet.
+  - **Fix (for the sync row):** return the first 100 ids and step past that record (the repeats are stopped by the `(firm, mailbox, provider message id)` unique index), or let the port's cap grow for one record. Then add a case.
+
+**Questions:** my round-1 Questions 1 to 4 are now carried in the PR body (Questions 6 to 8). No new questions.
+
+**Journey score:** still not scored (N/A): no screen in this row (see round 1).
+
+Fresh reviewer: Approve 9661f18cd4acb48342a060a3ba36564448cdd316
