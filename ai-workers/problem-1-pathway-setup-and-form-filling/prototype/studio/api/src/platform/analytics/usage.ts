@@ -5,7 +5,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { withFirm } from "../firm-scope.ts";
 import { logPort } from "../observability/log.ts";
-import { BUSINESS_ZONE } from "./nightly.ts";
+import { BUSINESS_ZONE } from "./zone.ts";   // never nightly.ts: the link and portal doors import this file (FO-15b DW8)
 
 /** The features whose use is counted: one code each (the Usage tab's rows). */
 export const FEATURE = /^[a-z][a-z0-9_]{1,39}$/;
