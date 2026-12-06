@@ -300,3 +300,7 @@ Verdict: Approve f02707da1d037ff393276fb8deb0f893a8958ba5
   - migration-slots: PASS.
 
 Verdict: Approve 886e7a5d409fafdd25d4cc3778ec116cd24e2b36
+
+## Round 9 (merge of #4993's records, 1a5bd82601^1..1a5bd82601)
+
+0 Important, 0 Nit, 0 Pre-existing. This round merges origin/claude/runtime-as1x at 93353e1c75. That brings only #4993's three record files (AS-1x round 8 review, its hand-over and its pr-comments), +24 lines. `git show --remerge-diff` is empty, and no app, test or migration file changes. Verdict: Approve 886e7a5d409fafdd25d4cc3778ec116cd24e2b36 (only records follow).

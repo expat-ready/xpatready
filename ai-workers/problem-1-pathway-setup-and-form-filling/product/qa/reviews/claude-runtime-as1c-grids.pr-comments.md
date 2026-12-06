@@ -116,3 +116,29 @@ Lines to post, in order:
 Lead allows round 3: rounds 6-8 carry #4993's re-stamp and CS-106c test fix (reviewed there) and a merge of main for QA-887 (#5389, P-933); this PR's own files are unchanged since e6b4c5d552; diff-only review, 0 findings.
 
 Reviewer: Approve 886e7a5d409fafdd25d4cc3778ec116cd24e2b36
+
+## Round 9, 6 Dec 10:3x UTC (Lead 39: walk j_106 red on #4993 alone)
+
+**Finding: j_106 passes only with AS-1c's data, so it cannot pass on #4993 alone.**
+
+`walk j_106` on #4993's head 93353e1c75 (job 146030485364) gives 5/10:
+- W0 passes, and so does W5 (CS-106c, on main).
+- W1-W4 fail. Each one names its own gap as missing AS-1c:
+  - W1: `"assessable":[]`, `"grids":"none"`;
+  - W2 and W3: "no Express Entry release to assess (AS-1c)";
+  - W4: Express Entry is not among the lead's assessable programs.
+
+The walk is main's own file (tests/journeys/j_106.ts); #4993 does not touch it. Its W1-W4 need AS-1c's cited FSW and CRS grids and the Express Entry release, which only #5296 adds. On #5296, which holds AS-1x plus AS-1c, j_106 is 11/11 in CI and locally. Changing the walk to pass without AS-1c would hide a real gap (P-405), so no fix was made.
+
+**#5296 now holds every #4993 commit.** 1a5bd82601c58fb2fad1f78e7fc69c8370de8751 merges origin/claude/runtime-as1x at 93353e1c75. That merge is records only: claude-runtime-as1x.handover.md, its pr-comments.md and screens/AS-1x/review.md, +24 lines, with no conflict. Before it, the two branches had no difference in #4993's 13 code and test files. `git merge-base --is-ancestor 93353e1c75 1a5bd82601c58fb2fad1f78e7fc69c8370de8751` is true.
+
+**Proposal for the Lead:** merge #5296 alone, and close #4993 as included.
+1. Remove the line `Depends-On: #4993` from #5296's body. It is the only Mergify protection still blocking #5296.
+2. Post the lines below. Records follow 886e7a5d40, the head that was reviewed: round 8, and #4993's own already-reviewed records (AS-1x round 8, Approve).
+3. When #5296 merges, close #4993 with: "Included in #5296 (every commit is an ancestor of its head); AS-1x was reviewed and approved here, rounds 1-8."
+
+Lines to post on #5296, in order (these replace round 8's):
+
+Lead allows round 3: rounds 6-9 carry #4993's re-stamp, CS-106c test fix and records (reviewed there), and a merge of main for QA-887 (#5389, P-933); this PR's own files are unchanged since e6b4c5d552; diff-only review, 0 findings.
+
+Reviewer: Approve 886e7a5d409fafdd25d4cc3778ec116cd24e2b36

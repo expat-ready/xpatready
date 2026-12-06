@@ -1,5 +1,7 @@
 # Hand-over: AS-1c parts 2-4 (R1.106), branch claude/runtime-as1c-grids, PR #5296
 
+Update (6 Dec 16:1x IST, Lead 39's ask): walk j_106 is red on #4993 alone because W1-W4 need AS-1c's grids and release ("missing: AS-1c"). That is by design, so no fix was made. 1a5bd82601c58fb2fad1f78e7fc69c8370de8751 merges #4993's head 93353e1c75, records only, so #5296 now holds every #4993 commit. Proposal, staged in pr-comments round 9 and posted on both PRs: drop `Depends-On: #4993` from #5296's body, post the round 9 lines (Approve 886e7a5d40), merge #5296 alone, then close #4993 as included. Next: the Lead decides.
+
 Update (6 Dec 14:4x IST, takeover lane): nothing is red on 886e7a5d409fafdd25d4cc3778ec116cd24e2b36. Every check is green, including walk j_106 and pr-suites, and main merges without conflict, so it was not merged (P-270). Local runs: j_106 11/11, as1c 26/26, as1x 22/22, cs106c 46/46, slots PASS. Round 8 diff-only review: Approve. Lines are staged in pr-comments (round 8, replacing 6 and 7). Next: the Lead posts them, then marks #4993 (head 93353e1c75) ready; #5296 merges after it.
 
 Update (6 Dec 13:2x IST): f02707da1d037ff393276fb8deb0f893a8958ba5 merges main for QA-887's fix (#5389; Lead 38, P-933); merge-only review Approve; the round 7 lines are staged. pr-suites re-run with the fix. Next: the Lead posts the lines and marks #4993 ready.
