@@ -181,8 +181,8 @@ R1.64	1	A dropped upload resumes where it stopped (tus)	confirmed	qa/reports/202
 R1.64	2	a finished file is stored once	confirmed	qa/reports/2026-12-05-capability-R1.64.md	aa36a1bca	2026-12-05
 R1.65	1	Files stored in ca-central-1 under the firm's prefix, versioned and encrypted	confirmed	qa/reports/2026-11-24-qa11-r165/reader-verdict.md	9b5a93fc	2026-11-25
 R1.65	2	another firm's key refused	confirmed	qa/reports/2026-11-24-qa11-r165/reader-verdict.md	9b5a93fc	2026-11-25
-R1.66	1	A file is not served until its scan is clean	confirmed	qa/reports/2026-12-05-capability-R1.66.md	4b96ed1bce	2026-12-05
-R1.66	2	an infected test file is held and named	confirmed	qa/reports/2026-12-05-capability-R1.66.md	4b96ed1bce	2026-12-05
+R1.66	1	A file is not served until its scan is clean	confirmed	qa/reports/2026-12-07-capability-R1.66.md	44dc581107	2026-12-07
+R1.66	2	an infected test file is held and named	confirmed	qa/reports/2026-12-07-capability-R1.66.md	44dc581107	2026-12-07
 R1.67	1	A file whose content does not match its type is refused in words	confirmed	qa/reports/2026-11-19-r167-gate-a.md	09b3893d	2026-11-23
 R1.67	2	a damaged PDF is refused	confirmed	qa/reports/2026-11-19-r167-gate-a.md	09b3893d	2026-11-23
 R1.68	1	Staff preview an uploaded document without downloading it	confirmed	qa/reports/2026-11-25-qa10-works-r168-r169.md	e397c7dc	2026-11-25
