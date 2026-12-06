@@ -1,0 +1,276 @@
+// FO-3s4 (R1.43 two-way calendar sync; AG-4-26, AG-4-27, AG-4-41, AG-4-42, AG-4-43, AG-16-16, AG04-D12): busy times
+// block slots, bookings are written to the host's calendar, a broken connection falls back. Each line of the row's
+// "Done when" with a passing and a failing case, on CalendarPort's fake (ports/fakes/calendar.fake.ts) over a scratch
+// database (every migration): the booking service with PF-0p's fake clock, jobs, mail, audit, notifications and the
+// ArrivalPort fake, SecretBoxPort's fake box (the tokens are sealed as on a real server). No network, no model call
+// (US$0). Dropped at the end.
+//   tsx --tsconfig studio/api/tsconfig.json studio/tests/check_fo3s4_calendar_sync.ts
+import "reflect-metadata";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@prisma/client";
+import { execFileSync } from "node:child_process";
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { fakeArrival } from "../ports/arrival.ts";
+import { fakeAudit, type AuditPort } from "../ports/audit.ts";
+import { CalendarRefused, type CalendarPort } from "../ports/calendar.port.ts";
+import { FakeClock } from "../ports/clock.ts";
+import { fakeCalendar } from "../ports/fakes/calendar.fake.ts";
+import { fakeJobs } from "../ports/jobs.ts";
+import { fakeMail } from "../ports/mail.ts";
+import { fakeNotifications } from "../ports/notifications.ts";
+import { fakeSecretBox } from "../ports/secret-box.ts";
+import type { StaffContext } from "../ports/staff.ts";
+
+const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
+const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
+const PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
+const DB = `xr_studio_fo3s4_${process.pid}`, URL = `postgresql://xr_studio@127.0.0.1:54329/${DB}`;
+const TZ = "America/Toronto";
+
+let pass = 0, fail = 0;
+const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 600)}` : ""}`); };
+
+execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", DB]);
+execFileSync(join(BIN, "createdb"), [...PG, DB]);
+for (const d of readdirSync(MIG).filter((x) => /^\d{14}_/.test(x)).sort()) execFileSync(join(BIN, "psql"), [URL, "-v", "ON_ERROR_STOP=1", "-q", "-f", join(MIG, d, "migration.sql")], { stdio: ["ignore", "ignore", "pipe"] });
+process.env.DATABASE_URL = URL;
+
+const { BookingService } = await import("../api/src/front-office/booking/service.ts");
+const { wallToUtc } = await import("../api/src/front-office/booking/slots.ts");
+const { copyFirmHoursTo } = await import("../api/src/front-office/booking-seed.ts");
+const { CalendarConnections } = await import("../api/src/front-office/calendar/connections.ts");
+const { CalendarHealthCheck, BROKEN_MAIL } = await import("../api/src/front-office/calendar/health.job.ts");
+const { CALENDAR_SYNC_QUEUE } = await import("../api/src/front-office/calendar/sync.job.ts");
+
+const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: URL, options: "-c TimeZone=UTC" }) });
+const at = (s: string) => { const [d, t] = s.split(" "); const [y, m, dd] = d.split("-").map(Number); const [h, mi] = t.split(":").map(Number); return wallToUtc(y, m, dd, h * 60 + mi, TZ)!; };
+const iso = (s: string) => at(s).toISOString();
+const has = (slots: { startsAt: string }[], s: string) => slots.some((x) => x.startsAt === iso(s));
+const status = (e: unknown) => (e as { getStatus?: () => number })?.getStatus?.() ?? 0;
+const bodyOf = (e: unknown) => (e as { getResponse?: () => Record<string, unknown> })?.getResponse?.() ?? {};
+
+try {
+  // ---------------------------------------------------------------------------------------------------------- set-up
+  const firm = (key: string) => db.platformFirm.create({ data: { key, operatingName: `Sample ${key}`, countryCode: "CA", status: "ACTIVE", contactEmail: `${key}@firm.example` } });
+  const [A, B] = [await firm("fo3s4-a"), await firm("fo3s4-b")];
+  const staff = async (firmId: string, n: string) => {
+    const s = await db.platformStaff.create({ data: { firmId, email: `${n}@staff.example`, displayName: `Sample ${n}` } });
+    await db.platformRoleGrant.create({ data: { firmId, staffId: s.id, role: "OWNER", grantedBy: "seed:fo3s4" } });
+    return s;
+  };
+  const [H, H2, BH] = [await staff(A.id, "host"), await staff(A.id, "host2"), await staff(B.id, "b-host")];
+  await copyFirmHoursTo(db, A.id, [H.id, H2.id]);
+  await copyFirmHoursTo(db, B.id, [BH.id]);
+  const timing = { requireAgreement: false, modes: ["VIDEO", "PHONE"] as ("VIDEO" | "PHONE")[], minutes: 30, gapBeforeMinutes: 0, gapAfterMinutes: 0, minNoticeMinutes: 60, windowDays: 60 };
+  const T = await db.foConsultationType.create({ data: { firmId: A.id, slug: "free", name: "Free consultation", hostStaffIds: [H.id], ...timing } });
+  const T2 = await db.foConsultationType.create({ data: { firmId: A.id, slug: "two", name: "Second host consultation", hostStaffIds: [H2.id], ...timing } });
+  const TB = await db.foConsultationType.create({ data: { firmId: B.id, slug: "free", name: "Firm B consultation", hostStaffIds: [BH.id], ...timing } });
+
+  const clock = new FakeClock(at("2026-10-26 08:00"));   // Monday, EDT
+  const arrival = fakeArrival(), jobs = fakeJobs(clock), audit = fakeAudit(), mail = fakeMail({ clock }), notes = fakeNotifications({ now: () => clock.now() });
+  const fake = fakeCalendar({ provider: "GOOGLE" }), box = fakeSecretBox();
+  const warns: string[] = [];
+  const port: CalendarPort & { throwOnUpsert?: boolean } = Object.assign(Object.create(fake) as CalendarPort, {
+    async upsertEvent(this: { throwOnUpsert?: boolean }, conn: Parameters<CalendarPort["upsertEvent"]>[0], cal: string, ev: Parameters<CalendarPort["upsertEvent"]>[2]) {
+      if (port.throwOnUpsert) throw new CalendarRefused("PROVIDER_ERROR", "The calendar refused the write.");
+      return fake.upsertEvent(conn, cal, ev);
+    },
+  });
+  const connections = new CalendarConnections({ db, calendar: port, box, clock, audit: audit as AuditPort<never>, warn: (m) => warns.push(m), busyTimeLimitMs: 200 });
+  const svc = new BookingService(db, { audit: audit as AuditPort<never>, clock, jobs, mail, arrival, publicBaseUrl: "http://localhost:4431", calendar: connections, notifications: notes as never,
+    limits: { bookPerIp: 1000, bookPerFirm: 1000, slotsPerIp: 1000, tokenPerIp: 1000, minFillSeconds: 0 }, warn: (m) => warns.push(m) });
+  await svc.registerJobs();
+  const health = new CalendarHealthCheck({ db, connections, clock, audit: audit as AuditPort<never>, mail, notifications: notes as never, appUrl: "http://localhost:4431" });
+  const ctx = (s: { id: string }, f = A): StaffContext => ({ staffId: s.id, firmId: f.id, firmKey: f.key, roles: ["OWNER"], keys: ["agent/booking:create", "agent/booking:edit", "agent/booking:list"], duties: [], authTime: Date.now(), via: "local" });
+  /** Connect a person through the fake's own consent (authUrl, then exchange): the grant the callback would store. */
+  const connect = async (s: { id: string }, f = A) => {
+    const { url } = await fake.authUrl("GOOGLE", { firm_id: f.id, staff_id: s.id });
+    const state = decodeURIComponent(url.split("state=")[1]);
+    await connections.connect(await fake.exchange(`code-${Math.random()}`, state), `staff:${s.id}`);
+  };
+  const days = { from: iso("2026-10-27 08:00"), to: iso("2026-10-28 00:00"), tz: TZ };
+  const slots = async () => (await svc.publicSlots(A.key, "free", days, "10.0.0.1")).slots;
+  const person = (n: string) => arrival.addPerson(A.id, { givenNames: "Amara", familyName: `Sample ${n}`, email: `${n}@client.example`, phone: "+14165550123" });
+  const staffBook = (startsAt: string, n: string, extra: Record<string, unknown> = {}, type = T, host = H) => svc.staffCreate(ctx(host), { typeId: type.id, personId: person(n), mode: "VIDEO", startsAt: iso(startsAt), timeZone: TZ, ...extra });
+  const publicBook = async (startsAt: string, n: string) => {
+    const page = await svc.publicSlots(A.key, "free", days, "10.0.0.2");
+    return svc.publicBook(A.key, "free", { givenNames: "Amara", familyName: `Sample ${n}`, email: `${n}@client.example`, mode: "VIDEO", startsAt: iso(startsAt), timeZone: TZ, consent: false, formStamp: page.formStamp }, "10.0.0.2");
+  };
+  const syncRuns = () => jobs.jobs.filter((j) => j.name === CALENDAR_SYNC_QUEUE);
+  const eventsOf = (bookingId: string) => [...fake.events().values()].filter((e) => e.booking_id === bookingId);
+
+  // --------------------------------------------------------------------------- (1) a busy block removes exactly its slots
+  const before = await slots();
+  await connect(H);
+  const conn = await db.foCalendarConnection.findFirstOrThrow({ where: { firmId: A.id, staffId: H.id } });
+  ok("FO-3s4 set-up: the connection is stored sealed (fake1.…, never the token), main ticked and the booking calendar", /^fake1\.v1\./.test(conn.tokenCredential) && !conn.tokenCredential.includes("fake-access") && conn.busyCalendarIds.join() === "primary" && conn.bookingCalendarId === "primary" && conn.status === "CONNECTED", conn);
+  fake.setBusy("primary", [{ start: iso("2026-10-27 10:00"), end: iso("2026-10-27 10:45"), title: "Dentist (private)" }]);
+  fake.setBusy("family", [{ start: iso("2026-10-27 14:00"), end: iso("2026-10-27 15:00") }]);   // not ticked
+  const withBusy = await slots();
+  const gone = before.filter((s) => !withBusy.some((w) => w.startsAt === s.startsAt)).map((s) => s.startsAt);
+  ok("FO-3s4 (1): a busy block 10:00-10:45 removes exactly the 10:00 and 10:30 slots (9:30 and 11:00 stay)", gone.join() === [iso("2026-10-27 10:00"), iso("2026-10-27 10:30")].join() && has(withBusy, "2026-10-27 09:30") && has(withBusy, "2026-10-27 11:00"), { gone });
+  ok("FO-3s4 (1) fail: a busy block on a calendar the person did not tick blocks nothing (14:00 still offered)", has(withBusy, "2026-10-27 14:00") && has(before, "2026-10-27 14:00"));
+  ok("FO-3s4 (1): no title crossed the port into the slots answer", !JSON.stringify(withBusy).includes("Dentist"));
+
+  // ------------------------------------------- (1) busy appearing between the slot read and the booking (fresh re-read)
+  const shown = await slots();   // read (and cached) before the block appears
+  fake.setBusy("primary", [{ start: iso("2026-10-27 10:00"), end: iso("2026-10-27 10:45") }, { start: iso("2026-10-27 11:00"), end: iso("2026-10-27 11:30") }]);
+  const cached = await slots();
+  ok("FO-3s4 (1): the slot page keeps a host's busy blocks for 60 s (11:00 still shown from the cache)", has(shown, "2026-10-27 11:00") && has(cached, "2026-10-27 11:00"));
+  let pub: unknown = null; try { await publicBook("2026-10-27 11:00", "late"); } catch (e) { pub = e; }
+  ok("FO-3s4 (1): a public booking at a time that became busy is refused (409 SLOT_TAKEN, the one answer, fresh times without 11:00)", status(pub) === 409 && bodyOf(pub).code === "SLOT_TAKEN" && !has((bodyOf(pub).slots as { startsAt: string }[]) ?? [], "2026-10-27 11:00"), bodyOf(pub));
+  ok("FO-3s4 (1): nothing was saved for that public booking", (await db.foBooking.count({ where: { firmId: A.id, startsAt: at("2026-10-27 11:00") } })) === 0);
+  const okPub = await publicBook("2026-10-27 11:30", "fine").catch((e) => e);
+  ok("FO-3s4 (1) pass: a public booking at a free time beside it is saved", typeof (okPub as { manageToken?: string }).manageToken === "string", bodyOf(okPub));
+  let warned: unknown = null; try { await staffBook("2026-10-27 11:00", "staffwarn"); } catch (e) { warned = e; }
+  const wb = bodyOf(warned) as { code?: string; warnings?: { code: string; label: string }[] };
+  ok("FO-3s4 (1): a staff booking at that busy time is warned (409 WARNINGS with CALENDAR_BUSY, \"Busy on Sample host's calendar\"), nothing saved", status(warned) === 409 && wb.code === "WARNINGS" && !!wb.warnings?.some((w) => w.code === "CALENDAR_BUSY" && w.label === "Busy on Sample host's calendar"), wb);
+  const over = await staffBook("2026-10-27 11:00", "staffwarn", { bookAnyway: true, acceptedWarnings: ["CALENDAR_BUSY"] });
+  const line = audit.entries.find((e) => e.entityKey === over.id && e.action === "booking.scheduled");
+  ok("FO-3s4 (1): staff may override: saved, and the override is recorded on the booking's audit line (bookedAnyway, CALENDAR_BUSY)", !!over.id && line?.detail?.bookedAnyway === true && (line?.detail?.warnings as string[] | undefined)?.includes("CALENDAR_BUSY"), line?.detail);
+  ok("FO-3s4 (1): a calendar busy override does not exempt the booking from the no-overlap rule (overlapConfirmedByUserId stays empty)", (await db.foBooking.findUniqueOrThrow({ where: { id: over.id } })).overlapConfirmedByUserId === null);
+
+  // ----------------------------------------------------------------------------- (1) a fake that throws on busy falls back
+  fake.setBusy("primary", []);
+  const free = await (async () => { connections.forget(A.id, H.id); return slots(); })();
+  fake.stall();
+  connections.forget(A.id, H.id);
+  const stalled = await slots();
+  ok("FO-3s4 (1): a calendar that does not answer still offers Expat Ready's slots (the same as with no block)", stalled.length > 0 && stalled.map((s) => s.startsAt).join() === free.map((s) => s.startsAt).join(), { stalled: stalled.length, free: free.length });
+  ok("FO-3s4 (1): the connection is marked DEGRADED (bookings unchanged)", (await db.foCalendarConnection.findFirstOrThrow({ where: { id: conn.id } })).status === "DEGRADED");
+  fake.restore();
+  fake.setBusy("primary", [{ start: iso("2026-10-27 15:00"), end: iso("2026-10-27 15:30") }]);
+  connections.forget(A.id, H.id);
+  const back = await slots();
+  ok("FO-3s4 (1) fail: once the calendar answers again its busy block blocks (15:00 gone) and the connection is CONNECTED", !has(back, "2026-10-27 15:00") && (await db.foCalendarConnection.findFirstOrThrow({ where: { id: conn.id } })).status === "CONNECTED");
+  fake.setBusy("primary", []);
+  connections.forget(A.id, H.id);
+
+  // -------------------------------------------------------------------------------- (2) the events: 20 moves, one event
+  await jobs.runDue();
+  const b1 = await staffBook("2026-10-28 09:00", "moves");
+  await jobs.runDue();
+  ok("FO-3s4 (2): a new booking is written to the host's booking calendar (one event, WRITTEN, SEQUENCE 0)", eventsOf(b1.id).length === 1 && eventsOf(b1.id)[0].calendarId === "primary" && (await db.foCalendarEvent.findFirst({ where: { bookingId: b1.id } }))?.state === "WRITTEN", eventsOf(b1.id));
+  const times = Array.from({ length: 20 }, (_, i) => `2026-10-${29 + Math.floor(i / 8)} ${String(9 + (i % 8)).padStart(2, "0")}:00`);
+  for (const t of times) await svc.staffReschedule(ctx(H), b1.id, { startsAt: iso(t), bookAnyway: true, acceptedWarnings: ["CLOSED_DAY", "OUTSIDE_HOURS", "INSIDE_NOTICE", "BEYOND_WINDOW", "OVERLAP", "CALENDAR_BUSY"] });
+  await jobs.runDue();
+  const after20 = await db.foBooking.findUniqueOrThrow({ where: { id: b1.id } });
+  const evs = eventsOf(b1.id), row1 = await db.foCalendarEvent.findMany({ where: { bookingId: b1.id } });
+  ok("FO-3s4 (2): 20 reschedules in a row leave ONE external event, with the last SEQUENCE and the last time", evs.length === 1 && evs[0].sequence === after20.sequence && evs[0].start === after20.startsAt.toISOString() && row1.length === 1 && row1[0].sequence === after20.sequence, { evs, seq: after20.sequence });
+  ok("FO-3s4 (2) fail: the older moves' jobs wrote nothing (one insert, later writes are patches of that event)", fake.calls.filter((c) => c.method === "upsertEvent" && c.args?.booking_id === b1.id && c.args?.patch === false).length === 1);
+  await svc.staffCancel(ctx(H), b1.id);
+  await jobs.runDue();
+  ok("FO-3s4 (2): a cancel deletes the event (and its row)", eventsOf(b1.id).length === 0 && (await db.foCalendarEvent.count({ where: { bookingId: b1.id } })) === 0);
+  const b0 = await staffBook("2026-10-28 10:00", "keep");
+  await jobs.runDue();
+  ok("FO-3s4 (2) fail: a booking left alone keeps its event", eventsOf(b0.id).length === 1);
+
+  // ------------------------------------------------------------- (2) a throwing upsertEvent never loses the booking
+  port.throwOnUpsert = true;
+  const b2 = await staffBook("2026-10-28 11:00", "throws");
+  await jobs.runDue();
+  const e2 = await db.foCalendarEvent.findFirst({ where: { bookingId: b2.id } });
+  const failedJob = syncRuns().find((j) => (j.payload as { bookingId?: string }).bookingId === b2.id);
+  ok("FO-3s4 (2): a throwing upsertEvent leaves the booking saved and the event FAILED (attempt 1), the job failed for the runner to retry", (await db.foBooking.findUniqueOrThrow({ where: { id: b2.id } })).status === "SCHEDULED" && e2?.state === "FAILED" && e2.attempts === 1 && failedJob?.status === "failed", { e2, job: failedJob?.status });
+  const sync = (svc as unknown as { sync: { run: (j: unknown) => Promise<void> } }).sync;
+  const retry = (attempt: number) => sync.run({ ...failedJob!, attempt }).then(() => "ok", (e: unknown) => (e instanceof CalendarRefused ? e.code : "error"));
+  ok("FO-3s4 (2): the runner's retries keep failing while the calendar refuses: FAILED, attempts counted (2, 3)", (await retry(2)) === "PROVIDER_ERROR" && (await retry(3)) === "PROVIDER_ERROR" && (await db.foCalendarEvent.findFirstOrThrow({ where: { bookingId: b2.id } })).attempts === 3);
+  port.throwOnUpsert = false;
+  ok("FO-3s4 (2) fail: once the calendar takes it, the retry writes it (WRITTEN) and the booking row was never changed", (await retry(4)) === "ok" && (await db.foCalendarEvent.findFirstOrThrow({ where: { bookingId: b2.id } })).state === "WRITTEN" && (await db.foBooking.findUniqueOrThrow({ where: { id: b2.id } })).sequence === b2.sequence);
+
+  // --------------------------------------------- AG04-D12: no answer, phone, email or note in any event body
+  const phoneB = await svc.staffCreate(ctx(H), { typeId: T.id, personId: person("phoneperson"), mode: "PHONE", startsAt: iso("2026-10-28 13:00"), timeZone: TZ });
+  await jobs.runDue();
+  const bodies = JSON.stringify([...fake.events().values()]);
+  const leaks = ["+14165550123", "4165550123", "@client.example", "phoneperson@"].filter((x) => bodies.includes(x));
+  const ev3 = eventsOf(phoneB.id)[0];
+  ok("FO-3s4 (2): no phone, email, answer or note in any event; the title is \"<type> — <booker name>\" and the link is the staff page", leaks.length === 0 && ev3?.title === "Free consultation — Amara Sample phoneperson" && ev3.open_url === `http://localhost:4431/front-office/bookings/${phoneB.id}` && !("description" in ev3), { leaks, ev3 });
+  const planted = JSON.stringify([{ ...ev3, title: "Call +14165550123" }]);
+  ok("FO-3s4 (2) fail: the same scan finds a phone number planted in an event", ["+14165550123"].some((x) => planted.includes(x)));
+
+  // ----------------------------------------------- (3) a revoked token: one email, one home item, no writes, reconnect
+  const pastB = await staffBook("2026-10-27 09:00", "past");
+  const fut = [await staffBook("2026-10-29 09:00", "f1", {}, T), await staffBook("2026-10-29 10:00", "f2", {}, T), await staffBook("2026-10-29 11:00", "f3", {}, T)];
+  await jobs.runDue();
+  fake.revoke();
+  const mails0 = mail.sent.length;
+  const r1 = await health.run();
+  const brokeMails = () => mail.sent.filter((m) => m.subject === BROKEN_MAIL.subject);
+  const items = () => notes.sent().filter((n) => n.kind === "calendar-disconnected");
+  ok("FO-3s4 (3): a revoked token → FAILED, one email to the host (with the reconnect page) and one home item (calendar-connection)", r1.checked >= 1 && brokeMails().length === 1 && brokeMails()[0].to === "host@staff.example" && brokeMails()[0].text.includes("/account/calendar") && items().length === 1 && items()[0].staffId === H.id && items()[0].item.kind === "calendar-connection", { mails: mail.sent.length - mails0, items: items() });
+  await health.run();
+  ok("FO-3s4 (3) fail: the next check sends no second email and makes no second item", brokeMails().length === 1 && items().length === 1);
+  const callsBefore = fake.calls.length;
+  await svc.staffReschedule(ctx(H), fut[0].id, { startsAt: iso("2026-10-29 13:00") });
+  connections.forget(A.id, H.id);
+  await slots();
+  await jobs.runDue();
+  ok("FO-3s4 (3): no reads or writes while FAILED (no busy, upsert or delete call after the break)", fake.calls.slice(callsBefore).filter((c) => ["busy", "upsertEvent", "deleteEvent"].includes(c.method)).length === 0, fake.calls.slice(callsBefore).map((c) => c.method));
+  await clock.set(at("2026-10-27 12:00"));   // the "past" booking (09:00) is over
+  fake.restore();
+  const callsRe = fake.calls.length;
+  await connect(H);
+  await jobs.runDue();
+  const written = new Set(fake.calls.slice(callsRe).filter((c) => c.method === "upsertEvent").map((c) => c.args?.booking_id as string));
+  ok("FO-3s4 (3): on reconnect the 3 future bookings are written again (and status CONNECTED, the break mark cleared)", fut.every((b) => written.has(b.id)) && (await db.foCalendarConnection.findFirstOrThrow({ where: { firmId: A.id, staffId: H.id } })).brokenNotifiedAt === null, [...written]);
+  ok("FO-3s4 (3) fail: the past booking is not written again", !written.has(pastB.id));
+  ok("FO-3s4 (3): the moved booking's event now carries its new time", eventsOf(fut[0].id).length === 1 && eventsOf(fut[0].id)[0].start === iso("2026-10-29 13:00"));
+
+  // -------------------------------------------------------------------------- PF-12: firm A's job never reads firm B's
+  await connect(BH, B);
+  const bB = await svc.staffCreate(ctx(BH, B), { typeId: TB.id, personId: arrival.addPerson(B.id, { givenNames: "Bo", familyName: "Sample", email: "bo@client.example" }), mode: "VIDEO", startsAt: iso("2026-10-29 09:00"), timeZone: TZ });
+  await jobs.runDue();
+  const callsX = fake.calls.length;
+  await sync.run({ name: CALENDAR_SYNC_QUEUE, key: "x", firmId: A.id, runAt: clock.now(), attempt: 1, payload: { bookingId: bB.id, hostStaffId: BH.id, sequence: bB.sequence } });
+  ok("FO-3s4 PF-12: a job of firm A naming firm B's booking and host reads no connection and writes nothing", fake.calls.length === callsX);
+  await sync.run({ name: CALENDAR_SYNC_QUEUE, key: "y", firmId: B.id, runAt: clock.now(), attempt: 1, payload: { bookingId: bB.id, hostStaffId: BH.id, sequence: bB.sequence } });
+  ok("FO-3s4 PF-12 pass: the same job as firm B patches firm B's event", fake.calls.length === callsX + 1 && fake.calls.at(-1)?.method === "upsertEvent");
+  const bBusy = await connections.busyFor(db, A.id, [BH.id], at("2026-10-29 08:00"), at("2026-10-29 18:00"));
+  ok("FO-3s4 PF-12: firm A's busy read for firm B's person finds no connection", bBusy.size === 0);
+
+  // ----------------------------------------------------- the second host: a new host's event, the old host's deleted
+  await connect(H2);
+  const bm = await staffBook("2026-10-30 09:00", "hostmove");
+  await jobs.runDue();
+  ok("FO-3s4 (2) set-up: the booking's event is in its host's calendar", eventsOf(bm.id).length === 1);
+  await db.foConsultationType.update({ where: { id: T.id }, data: { hostStaffIds: [H.id, H2.id] } });
+  fake.setBusy("primary", [{ start: iso("2026-10-30 10:30"), end: iso("2026-10-30 11:00") }]);   // both hosts' fake calendars are one: only H's ticks it…
+  await db.foCalendarConnection.updateMany({ where: { staffId: H2.id }, data: { busyCalendarIds: [] } });   // …H2 checks none
+  await svc.staffReschedule(ctx(H), bm.id, { startsAt: iso("2026-10-30 10:30") });
+  await jobs.runDue();
+  const moved = await db.foBooking.findUniqueOrThrow({ where: { id: bm.id } });
+  const rowsM = await db.foCalendarEvent.findMany({ where: { bookingId: bm.id } });
+  ok("FO-3s4 (2) host changed: busy on the first host's calendar gives the move to the second host; the old host's event row is deleted and the new host's written",
+    moved.staffId === H2.id && rowsM.length === 1 && rowsM[0].hostStaffId === H2.id && rowsM[0].state === "WRITTEN" && fake.calls.some((c) => c.method === "deleteEvent"), { staff: moved.staffId, rowsM });
+  fake.setBusy("primary", []);
+
+  // ---------------------------------------------------------------------- (4) a deactivated person's connection drops
+  await db.platformStaff.update({ where: { id: H2.id }, data: { status: "DEACTIVATED" } });
+  await health.run();
+  ok("FO-3s4 (4): a deactivated person's connection is dropped (row and its tokens deleted), audited", (await db.foCalendarConnection.count({ where: { staffId: H2.id } })) === 0 && audit.entries.some((e) => e.action === "calendar.dropped_deactivated" && e.entityKey === H2.id));
+  ok("FO-3s4 (4) fail: an active person's connection stays", (await db.foCalendarConnection.count({ where: { staffId: H.id } })) === 1);
+
+  // ------------------------------------------------------------------------------------------------------- disconnect
+  fake.setBusy("primary", [{ start: iso("2026-10-30 14:00"), end: iso("2026-10-30 14:30") }]);
+  const dd = { from: iso("2026-10-30 08:00"), to: iso("2026-10-31 00:00"), tz: TZ };
+  connections.forget(A.id, H.id);
+  const blocked = (await svc.publicSlots(A.key, "free", dd, "10.0.0.3")).slots;
+  await connections.disconnect(db, A.id, H.id, `staff:${H.id}`);
+  const freed = (await svc.publicSlots(A.key, "free", dd, "10.0.0.3")).slots;
+  const callsD = fake.calls.length;
+  const bd = await staffBook("2026-10-30 15:00", "afterdisc");
+  await jobs.runDue();
+  ok("FO-3s4 disconnect: the busy block blocks while connected; after disconnect the slot returns, no event is written and the tokens are gone",
+    !has(blocked, "2026-10-30 14:00") && has(freed, "2026-10-30 14:00") && eventsOf(bd.id).length === 0 && fake.calls.slice(callsD).every((c) => c.method !== "upsertEvent") && (await db.foCalendarConnection.count({ where: { staffId: H.id } })) === 0);
+  ok("FO-3s4: no token or sealed value in any warning or audit line", ![...warns, JSON.stringify(audit.entries)].some((w) => /fake-access|fake-refresh|fake1\.v/.test(w)));
+  void T2;
+} catch (e) {
+  fail++;
+  console.log("FAIL  unexpected error:", e);
+} finally {
+  await db.$disconnect();
+  try { execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", DB]); } catch { /* next run drops it */ }
+}
+console.log(`\nFO-3s4 calendar sync: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
