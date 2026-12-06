@@ -56,3 +56,15 @@ Lines to post, in order:
 Lead allows round 4: round 6 is the migration re-stamp migration-slots.py asked for (main's newest is now 20261205230000), rename only; diff-only review, 0 Important.
 
 Reviewer: Approve 487e0eb16acf8a1a14724d27e8400ad80ce7fc0e (records only after it: review.md round 6, this file, claude-runtime-as1x.handover.md)
+
+## Round 7, 6 Dec 07:0x UTC (the AS-1c lane, after round 6's re-stamp 487e0eb16a)
+
+Main gained CS-106c (20261205230000), and its test tests/check_cs106c_case_scores.ts fails once AS-1x is merged with it: 44/45, the "scores it carried" line. AS-1x's door now scores the sample grid, and the line compared the enriched case-side shape with the payload; on main both lists were empty. The mergify batch tests this PR with main, so this PR carries the fix.
+
+fbc64c20b241f57ad09a4d22b5b7ee6600ab4e1a changes two things on top of 47455dc8c8: a merge of origin/main, and the test fix fbc64c20b2. The re-stamp 20261206062600 from round 6 is kept. Diff-only review: Approve, 0 Important (screens/AS-1x/review.md, Round 7). Only records follow.
+
+Lines to post, in order (they replace round 6's Approve of 487e0eb16a):
+
+Lead allows round 3: round 7 merges main (CS-106c) and fixes CS-106c's scores comparison, which AS-1x makes non-empty; diff-only review, 0 Important.
+
+Reviewer: Approve fbc64c20b241f57ad09a4d22b5b7ee6600ab4e1a
