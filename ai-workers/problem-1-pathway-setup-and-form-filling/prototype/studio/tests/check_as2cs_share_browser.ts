@@ -163,11 +163,16 @@ try {
   // Lead 40 (#5282): CI's browser is Playwright's Chrome Headless Shell, which has no PDF viewer: the tab Open opens gets
   // the stored PDF as a download and stays on about:blank. A browser with a viewer shows it at the blob: address. Either
   // way the bytes Open hands over are read, so the check is the same: the stored copy, from the person's Documents list.
+  // Every listener is set before the click, and the first one that succeeds wins (a tab Chrome closes after its download
+  // never ends the wait early).
+  const fromDownload = (d: import("playwright").Download) => d.path().then((file) => ({ url: d.url(), file: file as string | null }));
+  const onOpener = r.waitForEvent("download", { timeout: 20_000 }).then(fromDownload);
   const [popup] = await Promise.all([r.waitForEvent("popup", { timeout: 15_000 }), doc.first().locator("[data-share-document-open]").click()]);
-  const got = await Promise.race([
+  const got = await Promise.any([
     popup.waitForURL(/^blob:/, { timeout: 15_000 }).then(() => ({ url: popup.url(), file: null as string | null })),
-    ...[popup, r].map((pg) => pg.waitForEvent("download", { timeout: 15_000 }).then(async (d) => ({ url: d.url(), file: await d.path() }))),
-  ]).catch(() => ({ url: popup.url(), file: null as string | null }));
+    popup.waitForEvent("download", { timeout: 15_000 }).then(fromDownload), onOpener,
+  ]).catch(() => ({ url: popup.isClosed() ? "closed" : popup.url(), file: null as string | null }));
+  onOpener.catch(() => undefined);
   const stored = got.file ? textPdfLines(new Uint8Array(readFileSync(got.file))).join(" ").replace(/\s+/g, "")
     : got.url.startsWith("blob:") ? await blobText(popup, got.url) : "";
   ok("AS-2cs S3 pass: Open shows the stored copy: the verdict, the reviewer, each rule's official page, the disclaimer",
