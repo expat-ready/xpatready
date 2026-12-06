@@ -207,3 +207,55 @@ round-1 Important is checked fixed below.
 **Verdict: Approve**
 
 Reviewer: Approve 12aceed534adb7c32c01066f9abce82002993c62
+
+---
+
+# Round 3 (Lead 37's request): head `0553ec47b7`
+
+Lead 37 asked for a verdict on the current head. That request is the round-3 permission (REVIEW.md §6). Head reviewed:
+`0553ec47b7965cb85234c9b08ed41c8e2fa9d65b`.
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+## 1. Diff since round 2 (`12aceed534..0553ec47b7`, P-277)
+* Three commits (8c3b2c0dcc, 017561dcde, 0553ec47b7) and four files, all under `product/qa/reviews/`: `.review.md`,
+  `.break-report.md`, `.pr-body.md` and `.pr-comments.md` (new). No app, test or tool file changed.
+* The claims match the reports:
+  * Reviewer r2: Approve 12aceed534, 0 Important.
+  * Breaker r2: Approve 12aceed534. M1, M2 and m1 to m5 are closed. n1 (a reload during step 2 shows "Link not working") is a Minor kept for a follow-up.
+  * The fix commits named in the PR body and comments are right: 7142e8eaea for I1, I2 and M1; 6ffde558fd for M2, m1, m3, m4 and m5; 1b92b8990d for m2.
+  * The Nit outcomes match round 2's list.
+  * The new Question 3 (no per-firm choice in the handover prompt, and roles cannot be changed on screen) repeats round 1's open question. It asks for no new scope here.
+
+## 2. Whole change against main (`git diff origin/main...0553ec47b7`)
+* **Base.** The merge base is `68d3f27975`. Main reaches it through #5260's merge (115e88aedc).
+  * Part 2 is on main. #5260's last commits only re-stamped its migration, and part 3 names no migration.
+  * The diff has 16 files, all part 3's:
+    * the Staff, accept-invite and Firms pages, `staff-contract.ts`, the client `accountManager` field and the route;
+    * the browser check, j_117 and the one BUILT entry in `check_console_routes_browser.ts`;
+    * `MODULE.rows/PF-117.md`, `qa/built/R1.117.md`, the review records and the reviewer's journey report.
+  * Nothing is outside R1.117's scope.
+* **It applies cleanly.** `git merge-tree --write-tree origin/main 0553ec47b7` gives no conflict. No file main changed
+  since the base touches the system module or staff code.
+* **On the merged tree.** I built a throwaway worktree of that merge (scratch merge commit 33f424acd3, never pushed) and ran
+  an isolated copy `rev117c` on :4841. Settings: AI_LIVE=off, local identity, US$0. Never :4400. Each copy was stopped
+  after and its database dropped.
+  * `check_pf117_staff_browser.ts`: **61/61, exit 0**.
+  * `check_console_routes_browser.ts`: **11/11, exit 0**.
+  * `journeys/j_117.ts` on a fresh copy: **15/15, exit 0**.
+  * The copied node_modules had react-router-dom 7.18.2; main pins 7.18.7. That is a patch bump, so it does not affect this result.
+
+## Findings
+* **Nit 1 (stale test count in a record, symptom).**
+  * Where: `product/qa/built/R1.117.md:1` says `check_pf117_staff_browser.ts (52/52)`. The check has had 61 steps since round 1. This line lands on main.
+  * Also stale: `qa/reviews/claude-nice-hamilton-7dlki6.pr-body.md:38-39` (the neighbour suites' "check_pf117_staff_browser 52/52" and the mutations' "50/52") reads as current. Those runs were from before round 1.
+  * Fix: put 61/61 in R1.117.md, and label the pr-body's 52-step runs "before round 1". This does not block.
+
+## Open
+* No open Important. Still open from earlier rounds, none blocking: breaker n1 and its header-comment Nit
+  (`accept-invite-page.tsx:4`), round-1 Nit 5, and Questions 1 to 3 for the tech lead.
+* Journey score unchanged at 9/10, pass. There is no app change since round 2, and j_117 passes on the merged tree.
+
+**Verdict: Approve**
+
+Reviewer: Approve 0553ec47b7965cb85234c9b08ed41c8e2fa9d65b
