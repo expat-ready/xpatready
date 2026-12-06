@@ -12,6 +12,8 @@ import { useToast } from "@/lib/api";
 import { CompanyContacts, CONTACT_ROLES, KnownMatches, ROLE_WORDS } from "./contract";
 import { staffApi, StaffApiError } from "./session";
 
+/** `POST companies/:id/contacts` answers the new link's id with the company's contacts. */
+const AddedContact = CompanyContacts.extend({ id: z.string() });
 const EMPTY = { givenNames: "", familyName: "", email: "", phone: "", role: "" };
 type Form = typeof EMPTY;
 type Choice = { personId?: string; confirmedNew?: true };
@@ -24,19 +26,24 @@ function check(f: Form): Record<string, string> {
   return e;
 }
 
-function AddContactPanel({ companyId, company, hasPrimary, open, onOpenChange }: { companyId: string; company: string; hasPrimary: boolean; open: boolean; onOpenChange: (o: boolean) => void }) {
+function AddContactPanel({ companyId, company, hasPrimary, open, onOpenChange, returnFocus }: { companyId: string; company: string; hasPrimary: boolean; open: boolean; onOpenChange: (o: boolean) => void; returnFocus: () => HTMLElement | null }) {
   const qc = useQueryClient(), toast = useToast();
   const [f, setF] = React.useState<Form>(EMPTY);
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [matches, setMatches] = React.useState<z.infer<typeof KnownMatches> | null>(null);
   const sending = React.useRef(false);   // one Add at a time, also for two clicks in one frame
+  const matchBox = React.useRef<HTMLDivElement>(null);
+  // The keyboard lands on the choice once the box shows (break m5), after the browser has moved focus off the switched-off button.
+  React.useEffect(() => { if (!matches) return; const t = setTimeout(() => matchBox.current?.focus(), 50); return () => clearTimeout(t); }, [matches]);
   const add = useMutation({
-    mutationFn: async (c: Choice) => CompanyContacts.parse(await staffApi(`/front-office/companies/${encodeURIComponent(companyId)}/contacts`, { method: "POST", json: c.personId ? { role: f.role, personId: c.personId } : {
+    mutationFn: async (c: Choice) => AddedContact.parse(await staffApi(`/front-office/companies/${encodeURIComponent(companyId)}/contacts`, { method: "POST", json: c.personId ? { role: f.role, personId: c.personId } : {
       role: f.role, givenNames: f.givenNames.trim(), familyName: f.familyName.trim() || undefined, email: f.email.trim() || undefined, phone: f.phone.trim() || undefined, ...c,
     } })),
-    onSuccess: (out) => {
+    onSuccess: ({ id: added, ...out }) => {
       qc.setQueryData(["fo", "company-contacts", companyId], out);
-      toast.push({ tone: "ok", text: `${f.givenNames.trim() || "The contact"} added to ${company} as ${ROLE_WORDS[f.role] ?? f.role}.` });
+      // The person linked: the list's newest line for this link (a picked person keeps their own name, break m2).
+      const who = out.contacts.find((x) => x.id === added)?.name ?? (f.givenNames.trim() || "The contact");
+      toast.push({ tone: "ok", text: `${who} added to ${company} as ${ROLE_WORDS[f.role] ?? f.role}.` });
       onOpenChange(false);
     },
     onError: (e) => {
@@ -60,7 +67,7 @@ function AddContactPanel({ companyId, company, hasPrimary, open, onOpenChange }:
   };
   const err = (k: string) => errors[k] || null;
   return (
-    <Panel open={open} onOpenChange={(o) => { if (!add.isPending) onOpenChange(o); }} title="Add contact" description={`A person at ${company}, with their role.`}
+    <Panel open={open} returnFocus={returnFocus} onOpenChange={(o) => { if (!add.isPending) onOpenChange(o); }} title="Add contact" description={`A person at ${company}, with their role.`}
       confirmClose={() => !add.isPending && (Object.values(f).every((v) => !v.trim()) || window.confirm("Discard this contact? What you typed is not saved."))}
       footer={<>
         <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} disabled={add.isPending}>Cancel</Button>
@@ -81,7 +88,7 @@ function AddContactPanel({ companyId, company, hasPrimary, open, onOpenChange }:
           </Field>
         </fieldset>
         {matches ? (
-          <div data-known-person role="status" className="flex flex-col gap-2 rounded-lg border border-border p-3 text-sm">
+          <div data-known-person role="status" tabIndex={-1} ref={matchBox} className="flex flex-col gap-2 rounded-lg border border-border p-3 text-sm outline-none focus:ring-[3px] focus:ring-ring/50">
             <p className="font-medium">This person may already be on file. Nothing is saved until you choose.</p>
             {matches.map((m, i) => m.personId ? (
               <div key={m.personId} className="flex flex-wrap items-center justify-between gap-2">
@@ -102,12 +109,13 @@ function AddContactPanel({ companyId, company, hasPrimary, open, onOpenChange }:
 export function CompanyContactsSection({ companyId, mayEdit }: { companyId: string; mayEdit: boolean }) {
   const contacts = useQuery({ queryKey: ["fo", "company-contacts", companyId], queryFn: async () => CompanyContacts.parse(await staffApi(`/front-office/companies/${encodeURIComponent(companyId)}/contacts`)) });
   const [adding, setAdding] = React.useState(false), [n, setN] = React.useState(0);   // a fresh panel each time it opens
+  const opener = React.useRef<HTMLButtonElement>(null);   // focus goes back to Add contact when the panel closes (break M1, WCAG 2.4.3)
   const c = contacts.data;
   return (
     <section aria-labelledby="fo-company" data-company-contacts className="rounded-xl border border-border bg-surface-raised p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="fo-company" className="text-sm font-semibold">Company and contacts</h2>
-        {mayEdit && c ? <Button size="sm" variant="outline" data-add-contact-open onClick={() => { setN((x) => x + 1); setAdding(true); }}>Add contact</Button> : null}
+        {mayEdit && c ? <Button ref={opener} size="sm" variant="outline" data-add-contact-open onClick={() => { setN((x) => x + 1); setAdding(true); }}>Add contact</Button> : null}
       </div>
       {contacts.isPending ? <p className="mt-2 text-sm text-text-muted">Loading the contacts…</p>
         : contacts.isError ? <p role="alert" className="mt-2 text-sm text-text-danger">{contacts.error instanceof StaffApiError ? contacts.error.message : "Could not load the contacts."} <Button variant="link" size="sm" onClick={() => contacts.refetch()}>Try again</Button></p>
@@ -124,7 +132,7 @@ export function CompanyContactsSection({ companyId, mayEdit }: { companyId: stri
                 ))}
               </ul>
             ) : <p className="mt-2 text-sm text-text-muted">No contacts yet.{mayEdit ? " Add the person you deal with." : ""}</p>}
-            {mayEdit ? <AddContactPanel key={n} companyId={companyId} company={c!.company.name} hasPrimary={c!.contacts.some((x) => x.role === "PRIMARY")} open={adding} onOpenChange={setAdding} /> : null}
+            {mayEdit ? <AddContactPanel key={n} companyId={companyId} company={c!.company.name} hasPrimary={c!.contacts.some((x) => x.role === "PRIMARY")} open={adding} onOpenChange={setAdding} returnFocus={() => opener.current} /> : null}
           </>
         )}
     </section>

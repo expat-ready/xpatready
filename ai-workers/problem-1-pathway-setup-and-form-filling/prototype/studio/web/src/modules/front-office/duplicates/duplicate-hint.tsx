@@ -94,17 +94,18 @@ export function CompanyMatch({ offers, onPick, busy }: { offers: CompanyOffers; 
   return (
     <div data-company-match ref={box} tabIndex={-1} role="status" className="flex flex-col gap-2 rounded-lg border border-border border-l-4 border-l-warn bg-surface-raised p-3 text-sm outline-none focus:ring-[3px] focus:ring-ring/50">
       <p className="font-medium">A company with this name is already on file. Nothing is linked until you choose.</p>
-      {offers.map((o, i) => o.companyId ? (
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs text-text-muted">A different company? A new one is made.</span>
+        <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => onPick(null)}>New company</Button>
+      </div>
+      <div className="flex max-h-80 flex-col gap-2 overflow-y-auto">{offers.map((o, i) => o.companyId ? (
         <div key={o.companyId} data-company-offer className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-2">
           <div className="min-w-0"><div className="font-medium [overflow-wrap:anywhere]">{o.name}</div>
             <div className="text-xs text-text-muted">Same name{o.openProspects.length ? ` · open: ${o.openProspects.map((x) => x.number).join(", ")}` : ""}</div></div>
           <Button type="button" size="sm" variant="outline" disabled={busy} aria-label={`Use this company: ${o.name}`} onClick={() => onPick(o.companyId)}>Use this company</Button>
         </div>
-      ) : <p key={i} data-company-hidden className="text-xs text-text-muted">{o.name}. Ask a manager.</p>)}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs text-text-muted">A different company? A new one is made.</span>
-        <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => onPick(null)}>New company</Button>
-      </div>
+      ) : <p key={i} data-company-hidden className="text-xs text-text-muted">{o.name}. Ask a manager.</p>)}</div>
+      {offers.length >= 20 ? <p data-company-more className="text-xs text-text-muted">The first 20 companies with this name are shown. Open the company from Find if it is not here.</p> : null}
     </div>
   );
 }

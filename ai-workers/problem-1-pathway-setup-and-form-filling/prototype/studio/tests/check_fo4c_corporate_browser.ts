@@ -123,14 +123,21 @@ try {
   await p.waitForTimeout(600);
   ok("C4 fail: Add contact with no role says so at the field and saves nothing",
     (await dialog(p).getByText("Choose a role.").count()) === 1 && sql(`select count(*) from fo_company_contact where company_id = '${co(l1.id)}'`) === before);
-  // A person already on file: Dana (the second lead's person) is offered by her email.
-  await dialog(p).getByLabel("Given names").fill(`Dana${run}`); await dialog(p).getByLabel("Email").fill(`fo4c.3.${run}@example.com`);
+  // A person already on file: Dana (the second lead's person) is offered by her email, though another given name is typed.
+  await dialog(p).getByLabel("Given names").fill(`Bob${run}`); await dialog(p).getByLabel("Email").fill(`fo4c.3.${run}@example.com`);
   await dialog(p).getByLabel("Role").selectOption("SIGNATORY");
   await dialog(p).getByRole("button", { name: "Add contact" }).click();
   await dialog(p).locator("[data-known-person]").waitFor({ timeout: 10_000 });
   const offered = await dialog(p).getByRole("button", { name: "Use this person" }).count();
+  await p.waitForTimeout(300);
+  ok("C4 break m5: the keyboard lands on the known-person box when it shows", await dialog(p).locator("[data-known-person]").evaluate((e) => e === document.activeElement));
   if (offered) await dialog(p).getByRole("button", { name: "Use this person" }).click();
   await p.waitForTimeout(1200);
+  ok("C4 break m2: the toast names the person linked (Dana), not the typed given name (Bob)",
+    (await p.getByText(`Dana${run} Sample added to ${CO1} as Signatory.`).count()) === 1 && (await p.getByText(`Bob${run} added`).count()) === 0);
+  ok("C4 break M1: after the panel closes, focus is back on Add contact (WCAG 2.4.3)", await p.evaluate(() => document.activeElement?.hasAttribute("data-add-contact-open") ?? false));
+  await p.getByRole("button", { name: "Add contact" }).click(); await dialog(p).getByRole("button", { name: "Cancel" }).click(); await p.waitForTimeout(400);
+  ok("C4 break M1: Cancel also returns focus to Add contact", await p.evaluate(() => document.activeElement?.hasAttribute("data-add-contact-open") ?? false));
   const dana = sql(`select person_id from fo_lead where id = '${l2.id}'`);
   ok("C4 pass: a person on file is offered, and Use this person links that person as Signatory (no new person)",
     offered === 1 && sql(`select count(*) from fo_company_contact where company_id = '${co(l1.id)}' and person_id = '${dana}' and role = 'SIGNATORY' and valid_to is null`) === "1"

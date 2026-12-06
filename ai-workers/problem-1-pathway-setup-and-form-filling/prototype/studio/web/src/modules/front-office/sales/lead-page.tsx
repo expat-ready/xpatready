@@ -127,7 +127,9 @@ function LeadBody({ id }: { id: string }) {
     onError: (e) => {
       // AG-2-79 rule 7: a name on file is offered, never linked; the person chooses in the panel (one box).
       if (e instanceof StaffApiError && e.problem.code === "COMPANY_MATCH") { const o = CompanyOffers.safeParse(e.problem.offers); if (o.success) { setOffers(o.data); engage.reset(); return; } }
-      if (e instanceof StaffApiError && (e.field("companyName") || e.field("companyId"))) { setCompanyError(e.field("companyName") ?? e.field("companyId")); setOffers(null); engage.reset(); }
+      // A refusal on the name in the panel's own words (break m3); a pick that can no longer be used says so and asks again.
+      if (e instanceof StaffApiError && e.field("companyId")) { setCompanyError("That company can no longer be chosen. Engage again to see the companies on file, or choose New company."); setOffers(null); engage.reset(); return; }
+      if (e instanceof StaffApiError && e.field("companyName")) { const m = e.field("companyName")!; setCompanyError(/required/i.test(m) ? "Enter the company's name, with at least one letter or number." : `${m.charAt(0).toUpperCase()}${m.slice(1)}`); setOffers(null); engage.reset(); }
     },
     onSettled: () => lock.free(),
   });
