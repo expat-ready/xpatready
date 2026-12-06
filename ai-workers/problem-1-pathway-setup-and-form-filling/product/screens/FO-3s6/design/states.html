@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>FO-3s6 · My account → Calendar states (Sample)</title>
+<style>
+body{font:14px/1.45 system-ui,sans-serif;background:#f6f7f9;color:#1f2430;margin:0;padding:24px}
+h1{font-size:18px;margin:0 0 4px}p.lead{margin:0 0 20px;color:#5b6475}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:16px}
+.card{background:#fff;border:1px solid #dfe3ea;border-radius:8px;padding:16px}
+.tag{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#5b6475;margin-bottom:8px}
+.new{color:#a5530a;font-weight:600}
+h2{font-size:15px;margin:0 0 8px;display:flex;gap:8px;align-items:center}
+.pill{font-size:12px;border-radius:999px;padding:1px 8px}.ok{background:#e3f4ea;color:#1d6b3a}.warn{background:#fdf0dd;color:#8a4b06}.muted{background:#eef0f4;color:#5b6475}
+.notice{border-radius:6px;padding:10px 12px;margin-bottom:12px;display:flex;justify-content:space-between;gap:12px}
+.notice.ok{border:1px solid #b9e2c8}.notice.warn{border:1px solid #f2cf9c}
+button{font:inherit;border-radius:6px;padding:6px 12px;border:1px solid #c4cad6;background:#fff}
+button.primary{background:#1f4fd1;color:#fff;border-color:#1f4fd1}
+label{display:block;margin:4px 0}.hint{color:#5b6475;font-size:13px;margin:4px 0 10px}
+</style></head><body>
+<h1>My account → Calendar · the states on a deployed server (FO-3s6)</h1>
+<p class="lead">Sample data. The page already exists (FO-3s5, #5322); only the state marked <span class="new">NEW</span> is added. Copy is from <code>my-calendar/contract.ts</code>.</p>
+<div class="grid">
+<div class="card"><div class="tag">Not available (server without the Google client)</div><h2>Calendar</h2>
+<p class="hint">Calendar connection is not available on this server yet. Your slots use your Expat Ready hours.</p></div>
+
+<div class="card"><div class="tag">Not connected (Google bound)</div><h2>Calendar <span class="pill muted">Not connected</span></h2>
+<p class="hint">Connect your own calendar so we never offer a time you are busy.</p><button class="primary">Connect Google</button></div>
+
+<div class="card"><div class="tag">Back from Google: connected</div>
+<div class="notice ok"><span>Your calendar is connected.</span><button>Dismiss</button></div>
+<h2>Google <span class="pill ok">Connected</span></h2>
+<strong>Check for busy times</strong><p class="hint">Busy times in the calendars you tick are never offered. Only the times are read, never what the event is.</p>
+<label><input type="checkbox" checked> sample.officer@example.com (Sample)</label><label><input type="checkbox"> Family (Sample)</label><label><input type="checkbox"> Holidays in Canada (Sample, read only)</label>
+<p><strong>Add my bookings to</strong><br><select><option>sample.officer@example.com (Sample)</option><option>Do not add my bookings</option></select></p>
+<button class="primary">Save</button> <button>Disconnect</button></div>
+
+<div class="card"><div class="tag"><span class="new">NEW</span> · Back from Google: a permission unticked (calendar=partial)</div>
+<div class="notice warn"><span>Not connected: Google was not allowed to do everything we need. Connect again and leave every box ticked on Google's page.</span><button>Dismiss</button></div>
+<h2>Calendar <span class="pill muted">Not connected</span></h2><button class="primary">Connect Google</button></div>
+
+<div class="card"><div class="tag">Back from Google: cancelled / failed (unchanged)</div>
+<div class="notice warn"><span>Not connected: the sign-in was not finished. Nothing was stored.</span><button>Dismiss</button></div>
+<div class="notice warn"><span>Not connected: the sign-in did not work. Please try again.</span><button>Dismiss</button></div></div>
+
+<div class="card"><div class="tag">Needs reconnecting (refresh refused by Google)</div><h2>Google <span class="pill warn">Needs reconnecting</span></h2>
+<p class="hint">We can no longer read or write this calendar. Until you reconnect, your slots use your Expat Ready hours and new bookings are not added.</p><button class="primary">Reconnect</button></div>
+</div></body></html>

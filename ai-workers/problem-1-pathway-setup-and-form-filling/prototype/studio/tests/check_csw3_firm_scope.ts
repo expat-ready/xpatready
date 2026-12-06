@@ -17,9 +17,10 @@
 //      (tests/fixtures/csw3/csw3-part4-walls.sql): first the queue and notes (case-queue, case-notes/*), then the deadline reminders (case-deadlines/*, features/case-milestones, features/case-at-risk),
 //      then trust money and money reports (client-money/trust/service, visibility-adapter, reads/parties, reports/*).
 //      then documents (documents/client-link-door, reupload-ask, keep-period, features/case-document-door, case-document-reads).
-//      then clients and access (case-clients/*, case-access, case-tasks-host, case-reports; tests/fixtures/csw3/csw3-part4-access-walls.sql).
+//      then clients and access (case-clients/*, case-access, case-tasks-host, case-reports; tests/fixtures/csw3/csw3-part4-access-walls.sql),
+//      then export and Studio (case-export/exporter, case-count, routes-data, sample-validated, studio; tests/fixtures/csw3/csw3-part4-export-walls.sql).
 // Needs Visitor visa released on the copy (it runs tests/runtime/setup_visitor_visa.ts when missing). No model call, US$0.
-//   zsh studio/tools/isolated.sh rt_csw3 4496 start PLATFORM_IDENTITY=local && tsx studio/tests/check_csw3_firm_scope.ts 4496 xr_studio_rt_csw3
+//   zsh studio/tools/isolated.sh rt_csw3 4496 start PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local && tsx studio/tests/check_csw3_firm_scope.ts 4496 xr_studio_rt_csw3
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -689,6 +690,154 @@ async function background(c: Ctx) {
     sql(`select coalesce(case_lookup.case_firm_of_case('${u(999)}'::uuid)::text, 'none')`, "xr_app") === "none" && sql(`select case_lookup.case_firm_of_case('${c.k1.id}'::uuid)::text`, "xr_app") === sql(`select firm_id::text from runtime_case where id = '${c.k1.id}'`));
 }
 
+// CS-W3 part 4, export and Studio (Lead 34's "go (a)", 6 Dec IST): six files move off ALLOW. case-export/exporter (one
+// person's case-side export, run by PF-26's build job inside withFirm(job.firmId)), case-reports (the dashboard's case
+// figures, read only in the reports door's staff requests; its start-up registration moved to features/case-reports.ts),
+// case-count (CaseCountPort's adapter, read on its caller's transaction: the case opening, the plan change's downgrade
+// check and the system console's firm read), routes-data (a new case's opening stages, in the opening transaction),
+// sample-validated (the Sample case's validated copies, read by sample-case and fill-case in their case's firm) and studio
+// (the activity feed's "own firm's cases", GET /api/activity). With the tables they read also walled
+// (csw3-part4-export-walls.sql), each answers for the firm's own cases and never the other firm's.
+async function exportAndStudio(c: Ctx) {
+  execFileSync(join(BIN, "psql"), [urlOf(DBNAME), "-X", "-q", "-v", "ON_ERROR_STOP=1", "-f", join(STUDIO, "tests", "fixtures", "csw3", "csw3-part4-export-walls.sql")], { stdio: ["ignore", "ignore", "pipe"] });
+  const EW = ["case_participant", "case_task", "party_relationship", "filing_applicant", "filing_change", "filing_person_record", "filing_record_correction", "client_fact_record", "client_group_answer", "client_canonical_answer", "case_document", "review_finding", "form_instance", "pack_work_pin"];
+  ok("CS-W3 part 4 (setup, export and Studio): the export and Studio walls are on (14 more tables forced, case_document possibly by the documents part), and as xr_app with no firm set they read nothing",
+    sql(`select count(*) from pg_class where relname = any('{${EW.join(",")}}') and relrowsecurity and relforcerowsecurity`) === String(EW.length)
+    && EW.every((t) => sql(`select count(*) from ${t}`, "xr_app") === "0") && Number(sql("select count(*) from case_participant")) > 0);
+  const tokenOf = async (actorId: string, firmKey: string) => (await call("POST", "/platform/session/local", { firmKey, actorId, secondStep: true }, null)).body?.token as string | undefined;
+  const [tA, tB] = [await tokenOf("user-R", "sample-firm"), await tokenOf("user-S", "sample-solo")];
+  const staff = (t: string | undefined, method: string, path: string, body?: unknown) => call(method, path, body, null, t);
+  const R = "set session_replication_role = replica;", run = Date.now().toString(36);
+  const firmOf = (k: string) => sql(`select firm_id::text from runtime_case where id = '${k}'`), [fA, fB] = [firmOf(c.k1.id), firmOf(c.k2.id)];
+  const refOf = (k: string) => sql(`select reference from runtime_case where id = '${k}'`), [refA, refB] = [refOf(c.k1.id), refOf(c.k2.id)];
+
+  // case-export/exporter: a front-office person per firm, linked (as the owner) to that firm's test case's client, then one
+  // person export each through PF-26's routes; the build job runs the case side's exporter in the job's firm.
+  const person = (firm: string, tag: string) => sql(`${R} insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values (gen_random_uuid(), '${firm}', 'Csw3export${tag}', 'Sample', 'csw3.export.${tag}.${run}@example.org', 'seed:CS-W3', now()) returning id::text`);
+  const [PA, PB] = [person(fA, "a"), person(fB, "b")];
+  const linkTo = (k: string, p: string) => sql(`${R} update case_client set fo_person_id = '${p}' where id = (select client_id from runtime_case where id = '${k}')`);
+  linkTo(c.k1.id, PA); linkTo(c.k2.id, PB);
+  const exportOf = async (t: string | undefined, p: string) => {
+    const made = await staff(t, "POST", `/front-office/people/${p}/exports`, { reason: "Sample: CS-W3 part 4 export check" });
+    const id = made.body?.id as string | undefined;
+    let state = "";
+    if (id) await until(async () => { state = (await staff(t, "GET", `/front-office/people/${p}/exports/${id}`)).body?.state ?? ""; return state === "READY" || state === "FAILED"; }, 90_000);
+    const file = state === "READY" ? await staff(t, "GET", `/front-office/people/${p}/exports/${id}/download`) : null;
+    const pkg = typeof file?.body === "object" && file?.body ? file.body : null;
+    const caseSide = JSON.stringify(((pkg?.modules ?? []) as { module: string }[]).find((m) => m.module === "case-side") ?? null);
+    return { made: made.status, id, state, caseSide, error: state === "FAILED" ? sql(`select coalesce(error, '') from platform_person_export where id = '${id}'`) : "" };
+  };
+  const [eA, eB] = [await exportOf(tA, PA), await exportOf(tB, PB)];
+  ok("CS-W3 part 4 pass (person export): with the walls on, each firm's person export is built by the job in its own firm, and its case-side part holds that person's case (case-export/exporter)",
+    eA.state === "READY" && eA.caseSide.includes(refA) && eB.state === "READY" && eB.caseSide.includes(refB),
+    { eA: { ...eA, caseSide: eA.caseSide.slice(0, 300) }, eB: { ...eB, caseSide: eB.caseSide.slice(0, 300) } });
+  const [xA, xB] = [await staff(tA, "POST", `/front-office/people/${PB}/exports`, { reason: "Sample: must not start" }), await staff(tB, "POST", `/front-office/people/${PA}/exports`, { reason: "Sample: must not start" })];
+  ok("CS-W3 part 4 fail (person export): neither package holds the other firm's case, and an export of the other firm's person is 404 both ways",
+    !!eA.caseSide && !!eB.caseSide && !eA.caseSide.includes(refB) && !eB.caseSide.includes(refA) && !eA.caseSide.includes(c.k2.id) && !eB.caseSide.includes(c.k1.id) && xA.status === 404 && xB.status === 404,
+    { xA: xA.status, xB: xB.status });
+
+  // case-reports: "Open cases by stage" through the reports door, as each firm's owner (view.all), against the firm's open
+  // cases counted by the owner of the database.
+  const load = async (t: string | undefined) => {
+    const r = await staff(t, "POST", "/platform/reports/query", { metrics: ["reports.cases.case_load"] });
+    const m = ((r.body?.metrics ?? []) as { key: string; status: string; reading?: { rows?: { stage: string; cases: number }[] } | null }[]).find((x) => x.key === "reports.cases.case_load");
+    return { status: r.status, ok: m?.status, total: (m?.reading?.rows ?? []).reduce((n, x) => n + Number(x.cases), 0) };
+  };
+  const openIn = (f: string) => Number(sql(`select count(*) from runtime_case where firm_id = '${f}' and status = 'OPEN'`));
+  const [lA, lB] = [await load(tA), await load(tB)];
+  ok("CS-W3 part 4 pass (dashboard): with the walls on, each firm's \"Open cases by stage\" counts every open case of its own firm (case-reports)",
+    lA.status === 200 && lA.ok === "OK" && lA.total === openIn(fA) && lA.total > 0 && lB.status === 200 && lB.ok === "OK" && lB.total === openIn(fB) && lB.total > 0, { lA, lB, a: openIn(fA), b: openIn(fB) });
+  ok("CS-W3 part 4 fail (dashboard): neither firm's figure holds the other firm's cases, and the same read with no firm set counts nothing",
+    lA.total < openIn(fA) + openIn(fB) && lB.total < openIn(fA) + openIn(fB) && sql(`select count(*) from runtime_case c left join case_stage s on s.case_id = c.id and s.state = 'CURRENT' where c.status = 'OPEN'`, "xr_app") === "0", { lA, lB });
+
+  // case-count: CaseCountPort's adapter on its callers' transactions, in process on the app's walled pool (xr_app).
+  const { PrismaPg } = await import("@prisma/adapter-pg");
+  const { PrismaClient } = await import("@prisma/client");
+  const { walledPool } = await import("../api/src/platform/firm-scope.ts");
+  const { PgCaseCount } = await import("../api/src/case-count.ts");
+  const { PlanBookings } = await import("../api/src/platform/entitlements/plan-booking.ts");
+  const walled = new PrismaClient({ adapter: new PrismaPg(walledPool(urlOf(DBNAME))) }), owner = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlOf(DBNAME) }) });
+  try {
+    const sum = (n: { individual: number; corporate: number }) => n.individual + n.corporate;
+    const truth = async (key: string) => sum(await new PgCaseCount(owner, key).activeCounts());   // the database's owner: no wall
+    const [nA, nB] = [await truth("sample-firm"), await truth("sample-solo")];
+    const inFirm = (f: string, key: string) => withFirm(f, () => walled.$transaction(async (tx) => sum(await new PgCaseCount(walled, key).activeCounts(tx))));
+    const [wA, wB] = [await inFirm(fA, "sample-firm"), await inFirm(fB, "sample-solo")];
+    ok("CS-W3 part 4 pass (case count): with the walls on, the count on a transaction in the firm's scope (the case opening's and the downgrade check's shape) is that firm's whole active count (case-count)",
+      nA > 0 && nB > 0 && wA === nA && wB === nB, { nA, nB, wA, wB });
+    const [crossA, crossB, none] = [await inFirm(fA, "sample-solo"), await inFirm(fB, "sample-firm"), sum(await new PgCaseCount(walled, "sample-firm").activeCounts())];
+    ok("CS-W3 part 4 fail (case count): asked for the other firm's key inside a firm's scope it counts nothing, and with no firm set it counts nothing",
+      crossA === 0 && crossB === 0 && none === 0, { crossA, crossB, none });
+    // PlanBookings.conflicts (the plan change's preview and booking): a Sample plan with no room for active cases, so the
+    // conflict names the used count, read through the case side's count bound to the firm's key.
+    const plan = `csw3-${run}`;
+    sql(`${R} insert into platform_plan (id, code, name, seats_limit, active) values (gen_random_uuid(), '${plan}', 'Sample CS-W3 plan', 999, true);
+      insert into platform_plan_limit (plan_id, metric, limit_value) select id, m::platform_limit_metric, 0 from platform_plan, unnest(array['ACTIVE_INDIVIDUAL_CASES', 'ACTIVE_CORPORATE_CASES']) m where code = '${plan}'`);
+    try {
+    const bookings = new PlanBookings({ db: walled as never, now: () => Date.now(), files: { usedBytes: async () => 0 }, cases: (key) => new PgCaseCount(walled, key) });
+    const used = (f: string, key: string) => withFirm(f, () => walled.$transaction(async (tx) => (await bookings.conflicts(tx as never, f, key, plan)).conflicts
+      .filter((x: { metric: string }) => x.metric.startsWith("active_")).reduce((n: number, x: { used: number }) => n + x.used, 0)));
+    const [bA, bB, bX] = [await used(fA, "sample-firm"), await used(fB, "sample-solo"), await used(fA, "sample-solo")];
+    ok("CS-W3 part 4 pass (case count, plan change): the downgrade check in the firm's scope names the firm's own active cases as used (PlanBookings.conflicts)", bA === nA && bB === nB, { bA, bB, nA, nB });
+    ok("CS-W3 part 4 fail (case count, plan change): the same check given the other firm's key in firm A's scope names no case in use", bX === 0, { bX });
+    } finally { sql(`${R} update platform_plan set active = false where code = '${plan}'`); }   // offered to no one after this check, even if it throws (review N1)
+
+    // SystemFirms (the system console's firm read, GET /api/system/firms/:id): ExpatReady's own staff read one firm on the
+    // declared bypass use FIRM_READ (one platform.bypass line in that firm's trail per read), and the count names only
+    // that firm's key (PgCaseCount's firm_key), so each firm's figure is its own active count, never the sum of both.
+    const sysT = (await call("POST", "/system/session/local", { email: "ops.sample@expatready.example.com", secondStep: true }, null)).body?.token as string | undefined;
+    const bypassOf = (f: string) => Number(sql(`select count(*) from audit_event where action = 'platform.bypass' and detail->>'firmId' = '${f}'`));
+    const consoleOf = async (f: string) => {
+      const before = bypassOf(f), r = await call("GET", `/system/firms/${f}`, undefined, null, sysT);
+      const used = ((r.body?.usage ?? []) as { metric: string; used: number | null }[]).filter((x) => x.metric.startsWith("active_")).reduce((n, x) => n + Number(x.used ?? 0), 0);
+      return { status: r.status, used, lines: bypassOf(f) - before };
+    };
+    const [sA, sB] = [await consoleOf(fA), await consoleOf(fB)];
+    ok("CS-W3 part 4 pass (case count, system console): with the walls on, the console's figure for each firm is that firm's own active count, read on the declared FIRM_READ use with a platform.bypass line in that firm's trail (SystemFirms.one)",
+      !!sysT && sA.status === 200 && sA.used === nA && sA.lines >= 1 && sB.status === 200 && sB.used === nB && sB.lines >= 1, { sys: !!sysT, sA, sB, nA, nB });
+    const firmTokenOnConsole = await call("GET", `/system/firms/${fA}`, undefined, null, tA);
+    ok("CS-W3 part 4 fail (case count, system console): neither firm's figure is the two firms' sum, and a firm's own staff session cannot read the console (refused, no figures)",
+      sA.used !== nA + nB && sB.used !== nA + nB && firmTokenOnConsole.status >= 400 && firmTokenOnConsole.body?.usage === undefined, { sA, sB, firm: firmTokenOnConsole.status });
+    // routes-data: a case opened with the walls on has its opening stage written in its own firm.
+    const k = await c.open("user-O", "user-P", "ex-stage");
+    const stages = await call("GET", `/runtime/cases/${k.id}/stages`), stagesX = await call("GET", `/runtime/cases/${k.id}/stages`, undefined, "user-S");
+    ok("CS-W3 part 4 pass (opening stages): with the walls on, a new case's CURRENT stage is written in its firm and listed for its firm's officer (routes-data writeOpeningStages)",
+      k.status === 201 && sql(`select count(*) from case_stage where case_id = '${k.id}' and state = 'CURRENT' and firm_id = '${fA}'`) === "1" && stages.status === 200 && JSON.stringify(stages.body).includes("CURRENT"),
+      { k: k.status, stages: stages.status });
+    ok("CS-W3 part 4 fail (opening stages): the other firm's representative gets 404 for that case's stages, and with no firm set the stage reads nothing",
+      stagesX.status === 404 && sql(`select count(*) from case_stage where case_id = '${k.id}'`, "xr_app") === "0", { stagesX: stagesX.status });
+
+    // sample-validated: copiesWithHash, as sample-case and fill-case call it, in the case's firm on the walled pool (the
+    // form copies are the ones DW6 generated for k1 and k2 in background()).
+    const { copiesWithHash } = await import("../api/src/sample-validated.ts");
+    const copies = (f: string, k2: string) => withFirm(f, () => copiesWithHash(walled as never, k2));
+    const genIn = (k2: string) => Number(sql(`select count(*) from form_instance where case_id = '${k2}' and form_number = 'IMM 5257' and status = 'GENERATED'`));
+    const [vA, vB] = [await copies(fA, c.k1.id), await copies(fB, c.k2.id)];
+    ok("CS-W3 part 4 pass (Sample validated copies): in the case's firm, each case's generated copies are read with their person's name (sample-validated copiesWithHash)",
+      genIn(c.k1.id) > 0 && vA.length > 0 && vA.every((x) => x.person !== x.subjectId) && genIn(c.k2.id) > 0 && vB.length > 0, { gA: genIn(c.k1.id), vA: vA.length, gB: genIn(c.k2.id), vB: vB.length, p: vA.map((x) => x.person) });
+    const [vX, vN] = [await copies(fB, c.k1.id), await copiesWithHash(walled as never, c.k1.id)];
+    ok("CS-W3 part 4 fail (Sample validated copies): the same read in the other firm's scope, or with no firm set, finds no copy", vX.length === 0 && vN.length === 0, { vX: vX.length, vN: vN.length });
+    // Review I1: the checkpoint's finished story calls storyValidatedFile from the demo's background run, with no firm set
+    // (features/checkpoint/200-finished-story.ts). Called the same way, on the walled pool and no firm, it must still find
+    // the case's copy: then it answers about the saved read-back (no such file for a test case), never "has no copy".
+    const { storyValidatedFile } = await import("../api/src/sample-validated.ts");
+    const who = vA[0]?.person ?? "none";
+    const [story, storyGone] = [await storyValidatedFile(walled as never, c.k1.id, who), await storyValidatedFile(walled as never, u(998), who)];
+    ok("CS-W3 part 4 pass (finished story's validated file): called as the checkpoint calls it, with no firm set, it reads the case's copy in the case's own firm (sample-validated storyValidatedFile)",
+      currentFirm() === undefined && story.kind !== "found" && "words" in story && !/has no copy/.test(story.words), story);
+    ok("CS-W3 part 4 fail (finished story's validated file): for a case that does not exist it finds no firm and no copy", storyGone.kind === "none" && "words" in storyGone && /has no copy/.test(storyGone.words), storyGone);
+  } finally { await walled.$disconnect(); await owner.$disconnect(); }
+
+  // studio: the activity feed, as each firm's case officer (x-actor, the door's firm): the lines naming the firm's own case.
+  const feed = async (actor: string) => { const r = await call("GET", "/activity", undefined, actor); return { status: r.status, text: JSON.stringify(r.body ?? "") }; };
+  const [aO, aS] = [await feed("user-O"), await feed("user-S")];
+  const [s1, s2] = [c.k1.id.slice(0, 8), c.k2.id.slice(0, 8)];
+  ok("CS-W3 part 4 pass (activity feed): with the walls on, each firm's case officer sees the lines of its own firm's case (studio Studio.activity, which reads the firm's cases in that firm)",
+    aO.status === 200 && aO.text.includes(s1) && aS.status === 200 && aS.text.includes(s2), { aO: aO.status, aS: aS.status, s1, s2, o: aO.text.slice(0, 200) });
+  ok("CS-W3 part 4 fail (activity feed): neither officer sees a line of the other firm's case",
+    !aO.text.includes(s2) && !aS.text.includes(s1), { o: aO.text.includes(s2), s: aS.text.includes(s1) });
+}
+
 async function journeyW1(c: Ctx) {
   // W1: open a case, add a person, answer, a link answered by the person, readiness read and the case closed (withdrawn),
   // both Sample firms side by side, all with the walls on.
@@ -1044,7 +1193,8 @@ async function documents(c: Ctx) {
 // CS-W3 parts 2 and 3 take files off ALLOW (it only shrinks). PROVEN: a file whose case-table queries run only inside a
 // request behind the door (no start-up, timer or queue entry: NO_ENTRY below), with its area's journey passing with the
 // walls on (section 5; part 2, no edit to the file); or also in a job that another file runs in the job's own firm
-// (withFirm: core, clients, documents/reupload-ask). SETS_FIRM: a file with a run outside a request that now sets its
+// (withFirm: core, clients, documents/reupload-ask, case-export/exporter, case-export/firm-sections); or on a declared bypass use that names the one
+// firm it reads (case-count's system console caller, by the firm's key). SETS_FIRM: a file with a run outside a request that now sets its
 // case's firm itself (part 3); it must name withFirm.
 const PROVEN: Record<string, string> = {
   runtime: "DW5 cases, DW1-DW4", team: "DW5 cases", "case-stages": "DW5 cases", "earlier-facts": "DW5 cases", "employer-link": "DW5 cases", assessments: "DW5 cases",
@@ -1061,21 +1211,24 @@ const PROVEN: Record<string, string> = {
   "documents/reupload-ask": "part 4 documents (the re-upload ask, run by the scan job in the job's firm: PlatformJobs runs a firm job withFirm)", "case-document-reads": "part 4 documents (a document's Read by list and file check)",
   "case-access": "part 4 access (the one caseScope rule: request routes, and jobs inside their own firm)", "case-reports": "part 4 access (the reporting door's request; its registration is features/case-reports.ts)", "case-tasks-host": "part 4 access (a request's task reads; its registration is features/case-tasks.ts)",
   "case-clients/client-link": "part 4 clients (the per-firm link job, run by PlatformJobs in the job's firm)",
+  "case-export/exporter": "part 4 export and Studio (person export; run by PF-26's build job inside withFirm(job.firmId))",
+  "case-export/firm-sections": "PF-11x (the case side of the firm's full download; run only by PF-11's build job through PgFirmExport, inside withFirm(firmId) in a read-only transaction; every read names that firm, the four tables with no firm column through their case's firm: check_pf11x_case_firm_export.ts)",
+  "case-count": "part 4 export and Studio (case count on its callers' transactions: the case opening's and the plan change's in the firm's scope; the system console's on its declared FIRM_READ use, by the firm's key)", "routes-data": "part 4 export and Studio (opening stages, in the case-opening transaction)",
   "case-close": "W1 (withdraw)", "finished-story": "no query of its own: it calls the app over HTTP as a simulated person (the door sets the firm); the census matches an API answer's filings",
 };
-const SETS_FIRM: Record<string, string> = { "case-deadlines/reminders": "part 4 (the reminders sweep: each case armed in its own firm, each event in its case's firm)", "case-deadlines/at-risk": "part 4 (the at-risk sweep: each firm marked in its own scope)", "case-clients/live": "part 4 clients (the poll: the waiting clients listed on case_clients.link_waiting, each prospect made a client as its own firm)", "case-clients/prospect-won": "part 4 clients (its command, tsx api/src/case-clients/prospect-won.ts: the list on cases.prospect-won.catch-up, each prospect made a client as its own firm, withFirm; review r1 I1)", "client-money/reports/exports": "part 4 money (the export job builds each export in its job's firm)", "documents/keep-period": "part 4 documents (the weekly run on its declared use; each firm's reminder in its own firm, withFirm)", demo: "DW7 (the reset per Sample firm)", "fill-case": "DW6 (the form-copy queue in its case's firm)", "sample-case": "DW7, W1 (the Sample case as the Sample firm)" };
+const SETS_FIRM: Record<string, string> = { "case-deadlines/reminders": "part 4 (the reminders sweep: each case armed in its own firm, each event in its case's firm)", "case-deadlines/at-risk": "part 4 (the at-risk sweep: each firm marked in its own scope)", "case-clients/live": "part 4 clients (the poll: the waiting clients listed on case_clients.link_waiting, each prospect made a client as its own firm)", "case-clients/prospect-won": "part 4 clients (its command, tsx api/src/case-clients/prospect-won.ts: the list on cases.prospect-won.catch-up, each prospect made a client as its own firm, withFirm; review r1 I1)", "client-money/reports/exports": "part 4 money (the export job builds each export in its job's firm)", "documents/keep-period": "part 4 documents (the weekly run on its declared use; each firm's reminder in its own firm, withFirm)", demo: "DW7 (the reset per Sample firm)", "fill-case": "DW6 (the form-copy queue in its case's firm)", "sample-case": "DW7, W1 (the Sample case as the Sample firm)", studio: "part 4 export and Studio (the activity feed reads the firm's cases in that firm: GET /api/activity is not behind the case door)",
+  "sample-validated": "part 4 export and Studio (the finished story's validated file: read in its case's firm, found by case_firm_of_case, since the demo's background run carries no firm; review I1)" };
 // CS-W3 part 4 (review r1 I1 on clients and access): a command-line main block is an entry outside a request too.
 const NO_ENTRY = /onModuleInit|onApplicationBootstrap|setInterval\(|asJob\(|registerJob|void this\.\w+\(|process\.argv\[1\]|import\.meta\.url ===/;
-const ALLOW = `case-export/exporter search/party-search 
- case-count form-library health routes-data sample-validated studio where-used`.split(/\s+/).map((f) => `api/src/${f}.ts`);
+const ALLOW = `search/party-search form-library health where-used`.split(/\s+/).map((f) => `api/src/${f}.ts`);
 const path = (f: string) => `api/src/${f}.ts`;
 const proven = Object.keys(PROVEN).map(path), setsFirm = Object.keys(SETS_FIRM).map(path);
 function census() {
   const listed = () => execFileSync("bash", [join(STUDIO, "tests", "fixtures", "csw3", "csw3-spike.sh"), "census"], { encoding: "utf8" }).split("\n").slice(2).filter(Boolean).map((l) => l.split("\t")[0]);
   const known = [...ALLOW, ...proven, ...setsFirm], now = listed(), extra = now.filter((f) => !known.includes(f)), stale = known.filter((f) => !now.includes(f));
-  ok("CS-W3 census pass: every case-side file that queries a case table is on ALLOW, PROVEN or SETS_FIRM, and each listed file still queries one (67 files at PF-121 part 1, 69 with CS-D1 part 3's re-upload ask and CS-X1)", extra.length === 0 && stale.length === 0 && now.length === 69, { extra, stale, n: now.length });
-  ok("CS-W3 census pass (parts 2 to 4): ALLOW only shrinks: 69 at part 1's last count (CS-D1 part 3 and CS-X1 added two on main), 33 after parts 2 and 3, 29 after part 4's queue and notes, 25 after its deadline reminders, 20 after its trust money and money reports, 15 after its documents, 9 after clients and access (51 PROVEN, 9 SETS_FIRM); no file is on two lists",
-    ALLOW.length === 9 && proven.length === 51 && setsFirm.length === 9 && new Set(known).size === known.length, { allow: ALLOW.length, proven: proven.length, setsFirm: setsFirm.length });
+  ok("CS-W3 census pass: every case-side file that queries a case table is on ALLOW, PROVEN or SETS_FIRM, and each listed file still queries one (67 files at PF-121 part 1, 69 with CS-D1 part 3's re-upload ask and CS-X1, 70 with PF-11x's firm-sections)", extra.length === 0 && stale.length === 0 && now.length === 70, { extra, stale, n: now.length });
+  ok("CS-W3 census pass (parts 2 to 4): ALLOW only shrinks: 69 at part 1's last count (CS-D1 part 3 and CS-X1 added two on main), 33 after parts 2 and 3, 29 after part 4's queue and notes, 25 after its deadline reminders, 20 after its trust money and money reports, 15 after its documents, 9 after clients and access, 4 after export and Studio (54 PROVEN, 11 SETS_FIRM), 55 PROVEN with PF-11x's firm-sections; no file is on two lists",
+    ALLOW.length === 4 && proven.length === 55 && setsFirm.length === 11 && new Set(known).size === known.length, { allow: ALLOW.length, proven: proven.length, setsFirm: setsFirm.length });
   const read = (f: string) => readFileSync(join(STUDIO, f), "utf8");
   const entered = proven.filter((f) => NO_ENTRY.test(read(f))), unset = setsFirm.filter((f) => !/\bwithFirm\(/.test(read(f)));
   ok("CS-W3 census pass (part 2): no PROVEN file has a start-up, timer or queue entry, and every SETS_FIRM file sets its firm (withFirm)", entered.length === 0 && unset.length === 0, { entered, unset });
@@ -1104,6 +1257,7 @@ function census() {
   await documents(c);
   await clientsAndAccess(c);
   await background(c);
+  await exportAndStudio(c);
   await journeyW1(c);
   await reset(c);
   console.log(`\n${pass}/${pass + fail} passed`);

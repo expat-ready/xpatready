@@ -130,8 +130,9 @@ export class PlatformTemplates {
   /** PUT /api/system/templates/:key/draft: the template's draft in a channel and language, made or replaced (SA-5-21). */
   saveDraft(me: SystemStaffContext, line: CallLine, key: string, input: unknown) {
     return this.change(me, line, key, TEMPLATE_KEY.edit, async (tx) => {
+      const known = await this.catalogued(tx, key);   // QA-884: an unknown key is the one 404, before the body
       const b = parse(DraftBody, input);
-      const e = await this.entry(tx, key, b.channel);
+      const e = this.entry(known, b.channel);
       await this.lock(tx, key, b.channel, b.language);
       const { version } = await this.current(tx, e.key, b.channel, b.language);
       const data = { subject: b.subject?.length ? b.subject : null, body: b.body.replace(/\r\n?/g, "\n"), baseVersion: version, author: actor(me), authorName: me.name };
@@ -143,8 +144,9 @@ export class PlatformTemplates {
   /** POST /api/system/templates/:key/publish: the draft becomes the next version, used by every send from now (SA-5-61). */
   publish(me: SystemStaffContext, line: CallLine, key: string, input: unknown) {
     return this.change(me, line, key, [TEMPLATE_KEY.edit, TEMPLATE_KEY.publish], async (tx, who) => {
+      const known = await this.catalogued(tx, key);   // QA-884
       const b = parse(PublishBody, input);
-      const e = await this.entry(tx, key, b.channel);
+      const e = this.entry(known, b.channel);
       if (e.kind === "EXPATREADY_EMAIL") ownerOnly(who, "publishes");
       await this.lock(tx, key, b.channel, b.language);
       const d = await tx.platTemplateDraft.findUnique({ where: { key_channel_language: { key, channel: b.channel, language: b.language } } });
@@ -166,12 +168,13 @@ export class PlatformTemplates {
    *  with the reason (SA-5-24); N and every other version stay as they were. */
   rollback(me: SystemStaffContext, line: CallLine, key: string, input: unknown) {
     return this.change(me, line, key, TEMPLATE_KEY.publish, async (tx, who) => {
+      const known = await this.catalogued(tx, key);   // QA-884
       // One 422 names every field that needs a change, the reason among them (the guard read it onto the line).
       const p = RollbackBody.safeParse(input ?? {}), fields: Record<string, string> = p.success ? {} : fieldsOf(p.error);
       if (!line.reason) fields.reason = "A rollback needs a written reason (SA-5-24).";
       if (Object.keys(fields).length) fieldsProblem(fields, !p.success ? "INVALID" : "REASON_REQUIRED");
       const b = p.data!, reason = line.reason!;
-      const e = await this.entry(tx, key, b.channel);
+      const e = this.entry(known, b.channel);
       if (e.kind === "EXPATREADY_EMAIL") ownerOnly(who, "rolls back");
       await this.lock(tx, key, b.channel, b.language);
       const cur = await this.current(tx, key, b.channel, b.language);
@@ -186,8 +189,13 @@ export class PlatformTemplates {
     });
   }
 
-  private async entry(tx: Tx, key: string, channel: Channel) {
-    const e = await tx.platTemplateCatalogue.findUnique({ where: { key } }) ?? notFound();
+  /** QA-884 (PF-28 (b)): a key not in the catalogue is the one 404, answered before the body is read, as the firm templates
+   *  door does. */
+  private async catalogued(tx: Tx, key: string) {
+    if ([...key].length > 120 || /\p{Cc}/u.test(key)) notFound();   // longer than any catalogue key (EntryBody), or a NUL: never to the database
+    return await tx.platTemplateCatalogue.findUnique({ where: { key } }) ?? notFound();
+  }
+  private entry<E extends { channels: string[] }>(e: E, channel: Channel): E {
     if (!e.channels.includes(channel)) fieldsProblem({ channel: `This template is not sent by ${where(channel)}.` });
     return e;
   }

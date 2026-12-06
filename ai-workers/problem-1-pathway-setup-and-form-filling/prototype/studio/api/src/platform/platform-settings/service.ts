@@ -109,18 +109,20 @@ export class PlatformSettingService {
   change(actor: SystemStaffContext, line: CallLine, key: string, input: unknown) {
     return this.write(actor, line, key, async (tx, current) => {
       const b = ChangeBody.safeParse(input), fields: Record<string, string> = b.success ? {} : fieldsOf(b.error);
-      if (b.success) {
+      // QA-882 (b): the value is read whether or not the other fields pass, so one 422 names it with them (PF-28).
+      const raw = input !== null && typeof input === "object" && !Array.isArray(input) && Object.hasOwn(input, "value") ? (input as { value: unknown }).value : undefined;
+      if (raw === undefined) fields.value ??= "Give the new value.";
+      else {
         // Parsed under its own name, so each field is named from `value` (value, value.0, value.idleMinutes).
         // Review n1: each field in the schema's own words (plainIssue keeps a message set on the schema; others get the one rule's).
-        const v = isKey(key) ? z.object({ value: PLATFORM_SETTINGS[key].schema }).safeParse({ value: b.data.value }, { error: plainIssue }) : null;
+        const v = isKey(key) ? z.object({ value: PLATFORM_SETTINGS[key].schema }).safeParse({ value: raw }, { error: plainIssue }) : null;
         // Review n7: an unknown field inside the value is named on its own (value.foo), as fieldsOf names one.
         const put = (k: string, m: string) => { if (!Object.hasOwn(fields, k) && Object.keys(fields).length < 20) fields[k.slice(0, 64)] = m; };
         if (v && !v.success) for (const i of v.error.issues) {
           if (i.code === "unrecognized_keys") for (const u of i.keys) put([...i.path, u].map(String).join("."), "This field is not allowed here.");
           else put(i.path.map(String).join("."), i.message);
         }
-        if (b.data.value === undefined) fields.value = "Give the new value.";
-        else if (v?.success) { const r = this.ruleOf(key, b.data.value); if (r) fields[r.field] = r.words; }
+        else if (v?.success) { const r = this.ruleOf(key, raw); if (r) fields[r.field] = r.words; }
       }
       if (!line.reason && !fields.reason) fields.reason = `This needs a written reason (up to ${REASON_MAX} characters).`;
       if (Object.keys(fields).length) refuseFields(fields);

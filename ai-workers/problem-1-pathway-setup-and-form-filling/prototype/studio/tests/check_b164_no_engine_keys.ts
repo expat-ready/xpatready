@@ -125,7 +125,9 @@ function knownKeys(): Set<string> {
 // security settings, never a program or combination.
 // "fo" heads FO-12b's automatic message recipe keys (fo.new_lead, fo.no_show, fo.going_cold, fo.post_consult: the
 // registry's module.name form for the front office's recipes): no program or combination (no structure key starts "fo").
-const NOT_KEYS = new Set(["case", "person", "relationship", "expected", "holder", "exempt", "uci", "cited", "firm", "fees", "legal", "audit", "code", "video", "staff", "fo", "firms", "users"]);   // firms., users.: PF-118's metric codes (Lead 31 on #5200)
+const NOT_KEYS = new Set(["case", "person", "relationship", "expected", "holder", "exempt", "uci", "cited", "firm", "fees", "legal", "audit", "code", "video", "staff", "fo", "firms", "users", "grid"]);   // firms., users.: PF-118's metric codes (Lead 31 on #5200)
+// "grid" heads the score-grid language's grid inputs (grid.with_spouse, grid.lowest_clb.<prefix>; samples/score-grids/README.md,
+// AS-1x): derived inputs any grid may read, never a program or combination (a structure key starting "grid" is still caught above).
 const FILE_ENDINGS = new Set(["json", "ts", "tsx", "js", "mjs", "cjs", "pdf", "md", "txt", "csv", "html", "py", "xml", "sql", "png"]);
 /** A program by name, in a name or a string. Roles (spouse, child) are not programs; neither are the abbreviations
  *  fact-name.ts upper-cases (LMIA, TRV), which name facts of any program. */
@@ -235,6 +237,7 @@ if (baseText !== null) {
   if (hasMain || !process.env.GITHUB_ACTIONS) console.log(`NOTE  B164: ${hasMain ? "origin/main has no copy of this suite yet (this PR adds it)" : "no origin/main in this copy"}: nothing to compare with yet`);
   else ok("pass: origin/main is there to compare the allow-list with (CI fetches it)", false);
 }
+ok("pass: a grid input (grid.with_spouse, grid.lowest_clb.first_language) is not a key; a new program's two-part key (ee.fsw) still is (AS-1x)", !keyLike("grid.with_spouse", known) && !keyLike("grid.lowest_clb.first_language", known) && keyLike("ee.fsw", known));
 ok("fail: an entry added over the base is named", added(entries, [...entries, { guard: "G4", file: "engine/runtime/new.ts", kind: "key", text: "sp.outside", row: "M3-S1" }]).length === 1);
 ok("fail: an entry nothing matches is stale", judge([], entries.slice(0, 1)).stale.length === 1);
 

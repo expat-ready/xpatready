@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Templates layout (PF-120 part 3)</title>
+<!-- PF-120 part 3 layout (concept.md §4). Self-contained; team tokens as in pf-21-complaints/design/layout.html
+     (copied from web/src/styles/tokens.css). Boards: list, workspace, three dialogs, then the states. All data is Sample.
+     Not a build file. -->
+<style>
+:root{--primary:#0862c5;--surface:#f7f7f7;--raised:#fff;--text:#2d2d2d;--muted:#737373;--link:#054e9c;--border:#d9d9d9;
+--warn:#ff8500;--warn-t:#663200;--warn-bg:#fff3e0;--danger:#dc2626;--danger-t:#991b1b;--ok-t:#0f5c2e;--ring:#0862c580}
+*{box-sizing:border-box}
+body{margin:0;background:var(--surface);color:var(--text);font:14px/1.45 "Inter",ui-sans-serif,system-ui,sans-serif}
+h1{font-size:24px;margin:0}h2{font-size:18px;margin:0}h3{font-size:15px;margin:0 0 6px}
+a{color:var(--link)}:focus-visible{outline:3px solid var(--ring);outline-offset:2px}
+.board{max-width:1200px;margin:32px auto 8px;padding:0 16px;font-size:12px;color:var(--muted)}
+.frame{max-width:1200px;margin:0 auto 24px;background:var(--raised);border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.hdr{display:flex;gap:12px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--border);font-size:13px}
+.hdr b{color:var(--primary)}.hdr .me{margin-left:auto;color:var(--muted)}
+.shell{display:grid;grid-template-columns:200px 1fr}
+nav{border-right:1px solid var(--border);padding:12px;font-size:13px}nav div{padding:6px 8px;border-radius:6px}
+nav .on{background:#e8f0fb;font-weight:600}
+main{padding:20px 24px}
+.sub{color:var(--muted);margin:4px 0 16px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+input,textarea,select{font:inherit;border:1px solid var(--border);border-radius:6px;padding:7px 9px;width:100%}
+textarea{min-height:170px;font-family:ui-monospace,monospace;font-size:13px}
+.chip{border:1px solid var(--border);border-radius:16px;padding:4px 10px;font-size:13px;background:#fff}
+.chip.on{border-color:var(--primary);background:#e8f0fb}
+.btn{border:1px solid var(--border);background:#fff;border-radius:6px;padding:7px 12px;font:inherit;cursor:pointer}
+.btn.p{background:var(--primary);color:#fff;border-color:var(--primary)}
+table{width:100%;border-collapse:collapse;margin-top:12px}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--border);vertical-align:top}
+th{font-size:12px;color:var(--muted);font-weight:600}
+.key{font-family:ui-monospace,monospace;font-size:12px;color:var(--muted)}
+.tag{display:inline-block;border:1px solid var(--border);border-radius:4px;padding:1px 6px;font-size:12px}
+.warn{color:var(--warn-t);background:var(--warn-bg);border-color:var(--warn)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin:16px 0 12px}
+.tabs div{padding:8px 12px}.tabs .on{border-bottom:3px solid var(--primary);font-weight:600}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.box{border:1px solid var(--border);border-radius:8px;padding:12px}
+.fld{display:inline-block;background:#eef3fa;border:1px solid #c9d8ee;border-radius:4px;padding:0 5px;font-family:ui-monospace,monospace;font-size:12px}
+.err{color:var(--danger-t);font-size:13px;margin-top:4px}.errbox{border:1px solid var(--danger);background:#fef2f2;border-radius:6px;padding:8px 12px;margin-bottom:10px}
+.info{border:1px solid var(--border);background:#f3f6fa;border-radius:6px;padding:8px 12px;margin:8px 0}
+.dlg{max-width:560px;margin:0 auto 24px;background:#fff;border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 30px #0002}
+.dlg header,.dlg footer{padding:14px 18px;border-bottom:1px solid var(--border)}.dlg footer{border-top:1px solid var(--border);border-bottom:0;display:flex;justify-content:space-between}
+.dlg section{padding:14px 18px}
+label{display:block;font-weight:600;margin:10px 0 4px}
+.muted{color:var(--muted)}
+@media (max-width:700px){.shell{grid-template-columns:1fr}nav{display:none}.split{grid-template-columns:1fr}.scroll{overflow-x:auto}}
+</style>
+</head>
+<body>
+
+<p class="board">Board 1 · List (Library list pattern) · /system/templates?kind=AUTOMATIC · Content publisher signed in · Sample data</p>
+<div class="frame"><div class="hdr"><b>ExpatReady console</b><span>Templates</span><span class="me">Content publisher (Sample) · Sign out</span></div>
+<div class="shell"><nav><div>Firms</div><div>Support</div><div>Staff</div><div class="on" aria-current="page">Templates</div><div>Banner</div><div>Maintenance</div></nav>
+<main>
+<h1>Templates</h1>
+<p class="sub">ExpatReady's own messages: automatic messages, library starters and ExpatReady emails. Firms only ever get the published version.</p>
+<div class="row"><input style="max-width:320px" aria-label="Search by name or key" placeholder="Search by name or key"></div>
+<div class="row" style="margin-top:10px" role="group" aria-label="Kind"><span class="muted">Kind</span>
+<button class="chip">All 9</button><button class="chip on" aria-pressed="true">Automatic message 5</button><button class="chip">Library starter 2</button><button class="chip">ExpatReady email 2</button></div>
+<div class="row" style="margin-top:6px" role="group" aria-label="Module"><span class="muted">Module</span><button class="chip on">All</button><button class="chip">Bookings</button><button class="chip">Invoices</button><button class="chip">Cases</button></div>
+<div class="row" style="margin-top:6px" role="group" aria-label="Channel"><span class="muted">Channel</span><button class="chip on">All</button><button class="chip">Email</button><button class="chip">WhatsApp</button></div>
+<div class="scroll"><table><caption class="muted" style="text-align:left">5 of 9 templates</caption>
+<thead><tr><th>Name</th><th>Kind</th><th>Module</th><th>Channels</th><th>Published</th><th>Draft</th></tr></thead>
+<tbody>
+<tr><td><a href="#ws">Booking confirmed</a><div class="key">booking.confirmed</div></td><td>Automatic message</td><td>Bookings</td><td>Email · WhatsApp</td><td>Email v3 · WhatsApp v1 <span class="muted">+ French v1</span></td><td><span class="tag">Draft</span></td></tr>
+<tr><td><a href="#">Invoice sent</a><div class="key">invoice.sent</div></td><td>Automatic message</td><td>Invoices</td><td>Email</td><td>Email v2</td><td></td></tr>
+<tr><td><a href="#">Booking reminder (1 day)</a><div class="key">booking.reminder_1d</div></td><td>Automatic message</td><td>Bookings</td><td>Email · WhatsApp</td><td><span class="tag warn">Not published</span></td><td><span class="tag">Draft</span></td></tr>
+<tr><td><a href="#">Payment received</a><div class="key">invoice.paid</div></td><td>Automatic message</td><td>Invoices</td><td>Email</td><td>Email v1</td><td></td></tr>
+<tr><td><a href="#">Case opened</a><div class="key">case.opened</div></td><td>Automatic message</td><td>Cases</td><td>Email</td><td>Email v4</td><td></td></tr>
+</tbody></table></div>
+</main></div></div>
+
+<p class="board" id="ws">Board 2 · Workspace · /system/templates/booking.confirmed · Email · English · draft saved, refusal shown after Publish</p>
+<div class="frame"><div class="hdr"><b>ExpatReady console</b><span>Templates › Booking confirmed</span><span class="me">Content publisher (Sample)</span></div>
+<main>
+<div class="row"><a href="#">← Templates</a></div>
+<div class="row" style="margin-top:8px"><h1>Booking confirmed</h1><span class="tag">Automatic message</span><span class="muted">Firms get version 3</span><span style="margin-left:auto"></span><button class="btn">Send me a test</button><button class="btn p">Publish</button></div>
+<details style="margin-top:8px"><summary>Catalogue facts</summary><p class="muted">Recipient: the client · Module: Bookings · Priority: Must · Release: R1 · Purpose: Transactional · Firing class 1 · Offered to every firm</p></details>
+<div class="tabs" role="tablist"><div class="on" role="tab" aria-selected="true">Email</div><div role="tab">WhatsApp</div></div>
+<div class="row" role="radiogroup" aria-label="Language"><span class="muted">Language</span><button class="chip on" role="radio" aria-checked="true">English</button><button class="chip" role="radio" aria-checked="false">French</button></div>
+<div class="errbox" role="alert"><b>Not published: check the wording.</b> Body: {{ case_ref }} is not a field of this template. Nothing was published.</div>
+<div class="split">
+<div>
+<p class="info">Draft saved 15:42 by Content publisher (Sample), on version 3. Firms still get version 3.</p>
+<label for="s">Subject</label><input id="s" value="Your booking with {{ firm_name }} is confirmed">
+<label for="b">Message</label><textarea id="b" aria-invalid="true" aria-describedby="be">Hello {{ client_name }},
+
+Your {{ booking_type }} on {{ booking_date }} is confirmed. Your file: {{ case_ref }}.
+
+{{ firm_name }}</textarea>
+<div class="err" id="be">{{ case_ref }} is not a field of this template.</div>
+<div class="row" style="margin-top:10px"><button class="btn">Save draft</button><span class="muted">Insert a field:</span>
+<button class="chip">client_name</button><button class="chip">firm_name</button><button class="chip">booking_type</button><button class="chip">booking_date</button><button class="chip">meeting_link</button></div>
+</div>
+<div>
+<div class="box"><h3>Preview (fields shown as fields; the real layout is in the test)</h3>
+<p><b>Your booking with <span class="fld">firm_name</span> is confirmed</b></p>
+<p>Hello <span class="fld">client_name</span>,</p><p>Your <span class="fld">booking_type</span> on <span class="fld">booking_date</span> is confirmed. Your file: <span class="fld" style="border-color:var(--danger)">case_ref ✕</span>.</p></div>
+<h3 style="margin-top:16px">Versions · Email · English</h3>
+<table><thead><tr><th>Version</th><th>State</th><th>Published by · when</th><th>Change note</th><th></th></tr></thead><tbody>
+<tr><td>Draft</td><td><span class="tag">Draft</span></td><td>Content publisher · 15:42</td><td>—</td><td></td></tr>
+<tr><td>3</td><td><span class="tag">Published</span></td><td>Platform Owner · 5 Dec 18:10</td><td>Rollback of 1: "v2 named the wrong date"</td><td></td></tr>
+<tr><td>2</td><td><span class="tag">Superseded</span></td><td>Content publisher · 5 Dec 17:02</td><td>Shorter greeting</td><td><button class="btn">Roll back to 2</button></td></tr>
+<tr><td>1</td><td><span class="tag">Superseded</span></td><td>Content publisher · 5 Dec 16:30</td><td>First wording</td><td><button class="btn">Roll back to 1</button></td></tr>
+</tbody></table>
+</div></div>
+</main></div>
+
+<p class="board">Board 3 · Dialogs (one step each)</p>
+<div class="dlg" role="dialog" aria-labelledby="d1"><header><h2 id="d1">Publish version 4</h2></header>
+<section><p>Firms get this wording from now on. Firms keep their own versions.</p>
+<label for="n">Change note (what changed)</label><input id="n" placeholder="For example: added the meeting link"><p class="muted">Up to 500 characters. Kept with the version.</p></section>
+<footer><button class="btn">Cancel</button><button class="btn p">Save and publish</button></footer><p class="muted" style="padding:0 18px 12px">With unsaved changes the button reads "Save and publish": it saves the text on screen first, then publishes it.</p></div>
+
+<div class="dlg" role="dialog" aria-labelledby="d1b"><header><h2 id="d1b">Publish version 2 · ExpatReady email</h2></header>
+<section><p>This ExpatReady email applies to every send at once, with no notice to firms.</p><label for="n2">Change note</label><input id="n2"></section>
+<footer><button class="btn">Cancel</button><button class="btn p">Publish</button></footer></div>
+
+<div class="dlg" role="dialog" aria-labelledby="d2"><header><h2 id="d2">Roll back to version 2</h2></header>
+<section><p>Version 2's wording is published again as version 4. Versions 2 and 3 stay as they are.</p>
+<div class="box"><b>Your booking is confirmed</b><p>Hello <span class="fld">client_name</span>, your booking on <span class="fld">booking_date</span> is confirmed.</p></div>
+<label for="r">Reason</label><input id="r" aria-invalid="true" aria-describedby="re" placeholder="For example: version 3 named the wrong deadline"><div class="err" id="re">Write why you are rolling back.</div></section>
+<footer><button class="btn">Cancel</button><button class="btn p">Roll back</button></footer></div>
+
+<div class="dlg" role="dialog" aria-labelledby="d3"><header><h2 id="d3">Send me a test</h2></header>
+<section><p>Sends the saved draft (on version 3) in ExpatReady's email layout with Sample details, marked [Test].</p>
+<label>To</label><p>content.publisher@example.com <span class="muted">(your own address; a test goes to nobody else)</span></p></section>
+<footer><button class="btn">Cancel</button><button class="btn p">Send</button></footer></div>
+
+<div class="dlg" role="dialog" aria-labelledby="d4"><header><h2 id="d4">Compare and move your draft</h2></header>
+<section><p>Your draft was written on version 2. Version 3 is published now (a rollback of version 1). Read it before you move your draft onto it.</p>
+<div class="split"><div class="box"><h3>Published now · version 3</h3><p>Hello <span class="fld">client_name</span>, your booking is confirmed.</p></div><div class="box"><h3>Your draft</h3><p>Hello <span class="fld">client_name</span>, your <span class="fld">booking_type</span> is confirmed.</p></div></div></section>
+<footer><button class="btn">Cancel</button><button class="btn p">Move my draft onto version 3</button></footer></div>
+
+<p class="board">Board 4 · States</p>
+<div class="frame"><main>
+<p class="info"><b>Test on its way</b> to content.publisher@example.com. It is marked [Test], uses ExpatReady's layout with Sample details, and goes to nobody else.</p>
+<p class="info">Save the draft first: the test sends what is saved.</p>
+<p class="info"><b>Not available.</b> (A role without the list key sees the console's "Not available" notice with the API's words.)</p>
+<p class="info"><b>Read only for you.</b> Only a Platform Owner publishes or rolls back an ExpatReady email. You can edit the draft; a Platform Owner publishes it.</p>
+<div class="errbox"><b>Changed since you opened it.</b> Version 4 is now published (you saw version 3). Look at it and try again. Nothing was published. <button class="btn">Load the latest</button></div>
+<div class="errbox"><b>The draft is out of date.</b> This draft was written on version 2; version 3 is published now. Nothing was published. <button class="btn">Compare and move</button></div>
+<div class="errbox"><b>The draft changed.</b> Platform Owner changed this draft after you read it. Read it again before you publish. <button class="btn">Load the latest</button></div>
+<p class="info">No templates in the catalogue yet.</p>
+<p class="info">No templates match these filters. <a href="#">Clear filters</a></p>
+<p class="info">We can't find this template. <a href="#">Back to Templates</a></p>
+<p class="muted">Loading: a skeleton of the table (5 rows) and of the workspace. 375 px: the table scrolls inside its box; the editor sits above the preview and versions.</p>
+</main></div>
+</body></html>
