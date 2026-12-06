@@ -57,7 +57,10 @@ export class StripeCardRail implements CardRail {
     let s: Stripe.Checkout.Session;
     try {
       s = await this.stripe.checkout.sessions.create({
-        mode: "payment", success_url: i.successUrl, cancel_url: i.cancelUrl, metadata: i.metadata, payment_intent_data: { metadata: i.metadata },
+        // QA-885 (Lead 37): card only. R1.57 books a card payment; another method (Link, a bank debit) settles by a path it
+        // does not book, and Checkout's dynamic methods collapse the card form. stripe 23.1.0 removed payment_method_types
+        // from Checkout (CHANGELOG 23.0.0); allowed_payment_method_types is its filter, as platform billing uses.
+        mode: "payment", allowed_payment_method_types: ["card"], success_url: i.successUrl, cancel_url: i.cancelUrl, metadata: i.metadata, payment_intent_data: { metadata: i.metadata },
         ...(i.expiresAtSec ? { expires_at: i.expiresAtSec } : {}),
         line_items: [{ quantity: 1, price_data: { currency: i.currency.toLowerCase(), unit_amount: i.amountMinor, product_data: { name: i.description } } }],
       }, { stripeAccount: i.account, idempotencyKey: i.idempotencyKey });

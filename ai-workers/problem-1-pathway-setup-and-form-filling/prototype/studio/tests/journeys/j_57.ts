@@ -80,7 +80,14 @@ const cad = (m: number) => `${Math.trunc(m / 100).toLocaleString("en-CA")}.${Str
 async function payOnStripe(p: Page, card: string) {
   await p.waitForURL(/checkout\.stripe\.com/, { timeout: 30_000 });
   await p.locator("#email").fill(`j57.${run}@example.org`).catch(() => undefined);   // shown only when Checkout asks for it
-  await p.locator("#cardNumber").fill(card); await p.locator("#cardExpiry").fill("12 / 34"); await p.locator("#cardCvc").fill("123");
+  // QA-885: if Checkout still shows a method chooser with the card form folded, open "Card" first (its accordion button or
+  // its radio); with the card as the only method the form is open and this is skipped.
+  const cardNumber = p.locator("#cardNumber");
+  if (!(await cardNumber.waitFor({ state: "visible", timeout: 8_000 }).then(() => true, () => false))) {
+    const chooser = p.locator("[data-testid=card-accordion-item-button]").or(p.getByRole("radio", { name: /^card$/i })).or(p.getByRole("button", { name: /^card$/i })).first();
+    if (await chooser.count()) await chooser.click();
+  }
+  await cardNumber.fill(card); await p.locator("#cardExpiry").fill("12 / 34"); await p.locator("#cardCvc").fill("123");
   await p.locator("#billingName").fill("Client Sample");
   const postal = p.locator("#billingPostalCode"); if (await postal.count()) await postal.fill("M5X 1A9");
   await p.locator("[data-testid=hosted-payment-submit-button]").click();
