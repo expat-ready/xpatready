@@ -12,7 +12,9 @@ Depends-On: #5263
 * **Documents: client copies (n)** on the panel, newest first: program, shared on <day> by <name>, PDF or Word, **Open** (the stored file in a new tab). A copy of an erased assessment is listed as "Erased assessment (copy kept)".
 * **"Send by email"** (PF-19s's composer) is not drawn: PF-19s has not landed (the row says so).
 
-**API (outside the row's Touch list, said plainly; challenge M6).** The row's preview and "see the file on the person's documents" have no route on main, so `assessment/share.ts` adds three reads, each through `Assessments.person` (firm, merge chain, the leads the reader may see; anything else the one 404):
+**Who may see the result (AG02-D9(3), AG-03 v1.5 §3.11; Lead 33's answer (a)):** "The result is never shown to a lead or prospect (web form, booking page, automatic message). A consultant's reviewed share with the client stays open (AG02-P78)." AG-3-38 asks for the client-facing artifact, reviewed and audited. So Share is only a consultant's deliberate, reviewed share after Engage (the person is then a client): never automatic, never on a form, booking page or message. Fail tests: S1 (no button on a neutral lead) and "AG02-D9(3) fail" (no message sent by any share; without a staff sign-in the copies, a stored copy and a preview are refused, 401).
+
+**Touch list additions (Lead 33's answer (b): recorded here, not split).** Added to the row's Touch list: `api/src/front-office/assessment/share.ts` (three reads, below) and FO-15s's `web/src/modules/front-office/assessment/assessment-panel.tsx` (the button, the line, the list). Reason: the row's preview and "see the file on the person's documents" have no route on main, and the button belongs on FO-15s's cards. `assessment/share.ts` adds three reads, each through `Assessments.person` (firm, merge chain, the leads the reader may see; anything else the one 404):
 * `GET …/assessment/shares` (`:view`): `can_share` (the share's own prospect-or-client test), `review_before_sharing` (the firm setting) and the copies. The screen invents neither rule.
 * `GET …/assessment/:aid/share/preview` (`:share`): the same render as the share; nothing stored; one audit line `assessment.previewed` (ids only, challenge M1, AG-3-41); the engage rule holds, the review rule does not (a consultant reads the copy before reviewing).
 * `GET …/assessment/shares/:sid/file` (`:view`): one stored copy of the person's chain, inline, no-store, nosniff, sandboxed.
@@ -21,7 +23,7 @@ The share itself is unchanged in behaviour (its body moved into `make()` and `st
 **Plan:** concept → challenge → routes → dialog, documents list → browser check → mutation → reviewer and breaker → fixes.
 
 **Checks** (isolated copies, never :4400; live AI off; US$0):
-* `tests/check_as2cs_share_browser.ts`: **45/45, exit 0** on the approved head be96116d38, twice, each on a fresh isolated copy (`isolated.sh screens_as2cs 4563 start`, then `run-suites.sh --only`, its own fresh copy); the round-2 reviewer's own copy 45/45 too. Round 1's head badaa7dd0f: 37/37 twice (the first run 36/37: the test's sign-in script threw inside the blob: PDF pages, test only).
+* `tests/check_as2cs_share_browser.ts`: **46/46, exit 0** after Lead 33's answer (the AG02-D9(3) fail test added); **45/45, exit 0** on the approved head be96116d38, twice, each on a fresh isolated copy (`isolated.sh screens_as2cs 4563 start`, then `run-suites.sh --only`, its own fresh copy); the round-2 reviewer's own copy 45/45 too. Round 1's head badaa7dd0f: 37/37 twice (the first run 36/37: the test's sign-in script threw inside the blob: PDF pages, test only).
 * **j_107 W5 by screen**: the check's S3 walks W5 for the Ontario stream's two profiles by clicks (engage, review in the dialog, preview, Share, Open): the copy names the verdict ("Likely eligible", "Not eligible" with its failed rule "Not met"), the reviewer, each rule's official page and the disclaimer; nothing sent. `j_107` (isolated j107 :4477): **23/23, exit 0**.
 * Related suites, `run-suites.sh --only` on be96116d38: `check_as2c_client_copy` 39/39, `check_fo15b_assessment_api` 40/40 (exit 0); `check_fo15s_assessment_browser` 56/56 run directly on a fresh copy (its usage line has `--tsconfig`, which run-suites cannot read: Question 3).
 * `typecheck.mjs`: PASS (no new errors, 15 known). eslint on the changed files: clean. `graph.mjs --check`: exit 0. `count-any.mjs`: 413 → 413.
@@ -60,18 +62,18 @@ Why: R1.107's client copy was an API only; AG-3-34, AG-3-38 and AG-3-41 ask for 
 What could break: the Assessment panel does one more read per person (`GET shares`); each preview writes one audit line.
 
 **Deviations, said plainly:**
-1. Files outside the Touch list: `api/src/front-office/assessment/share.ts` (three reads, above) and FO-15s's `assessment-panel.tsx` (the button, the line, the list).
+1. Touch list additions, recorded above (Lead 33 (b)).
 2. "Journeys on the fake": the walk runs on the real routes with a cited provincial stream (as FO-15s, the reviewer there agreed).
 3. "The person's documents": the front office has no documents tab for a lead or prospect, so the copies are listed on the Assessment panel as "Documents: client copies".
 4. Each preview is audited (challenge M1), beyond the row's text.
 
-**Questions for the tech lead** (recommendation first):
-1. AG-3-38 says the indicative result "SHALL NOT be shown to a lead or prospect"; AS-2c (merged) allows a copy after Engage, i.e. to a prospect (challenge M5). Recommend: put it to the founder; the rule lives only in the server's `can_share`, so the answer changes one function.
-2. Record the three routes outside the Touch list (challenge M6), or say if you want them split into their own row.
-3. FO-15s's check (#5263) has `tsx --tsconfig …` in its usage line, which `run-suites.sh` refuses ("its usage line names isolated.sh but not as …"), so CI may not run it. Recommend: the FO-15s lane drops `--tsconfig` (this PR's check runs fine without it).
-4. A lost prospect's lead shows "Engage the lead to share an assessment" (challenge m3, breaker m5); recommend a follow-up for its own line.
-5. Server-side follow-ups from the breaker (m9, m10), recommend one row: the share route has no repeat guard (3 concurrent POSTs store 3 copies) and an override landing between the dialog's re-read and the POST is stored unseen (an expected-basis field on the share closes both); a merged-away person's id still answers the reads and the share (FO-15b's `Assessments.person`).
-6. Test follow-ups: the other-firm and hidden-lead cases of challenge B1 as checks (the breaker verified both by hand: 404); round 2's Nit (the "changed since the preview" and "no longer current" notices can show together).
+**Questions for the tech lead: answered by Lead 33 (6 Dec).**
+1. AG-3-38 and sharing after Engage: settled by the source, AG02-D9(3) (above); a fail test kept. Not a founder question (P-797).
+2. The three routes: recorded as Touch list additions (above); not split.
+3. FO-15s's usage line: fixed on #5263's head b631c448ca; re-checked after the rebase.
+4. The lost prospect's line: follow-up row AS-2cs-f1 (the Lead's), not in this PR.
+5. Repeat shares, an override just before Share, merged records: follow-up row AS-2s-f2 (the Lead's), not in this PR.
+6. Test follow-ups (B1's other-firm and hidden-lead checks, round 2's Nit): with the follow-up rows.
 
 **Review rounds**
 * Challenge (concept): Build after these changes. B1 met by design (every route through `Assessments.person`; tested in S7); M1 fixed (preview audited); M2 fixed (the run is read again before Share; S4); M3 fixed (bytes with the token, object URLs); M4 fixed (Word: a link, no frame); m1 (note), m2 (one click), m6 (loading, error, Try again), m8 (button variants) fixed; M5, M6, m3 are Questions 1, 2, 4; m4 answered in the list's wording; m7 met (Mark reviewed is offered whenever the run is unreviewed and the reader may review).

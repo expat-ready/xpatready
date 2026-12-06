@@ -257,6 +257,14 @@ try {
   ok("AS-2cs S7: a preview on a neutral lead → 409 ENGAGE_FIRST; a Case Officer's preview → 403; the neutral lead's standing says can_share false",
     neutral.status === 409 && neutral.body?.code === "ENGAGE_FIRST" && officer.status === 403 && standing.body?.can_share === false, { neutral: [neutral.status, neutral.body?.code], officer: officer.status, standing: standing.body });
 
+  // AG02-D9(3) (AG-03 v1.5 §3.11; Lead 33): the result is never shown to a lead or prospect (web form, booking page,
+  // automatic message); only a consultant's deliberate, reviewed share after Engage. Nothing was sent by any share above,
+  // and without a staff sign-in the copies, a stored copy and a preview are all refused.
+  const anon = async (path: string) => (await fetch(`${BASE}/api${path}`)).status;
+  const anonList = await anon(`/front-office/people/${E.pid}/assessment/shares`), anonFile = await anon(`/front-office/people/${E.pid}/assessment/shares/${eItem?.id}/file`), anonPreview = await anon(`/front-office/people/${E.pid}/assessment/${E.aid}/share/preview`);
+  ok("AS-2cs AG02-D9(3) fail: the person never sees the result: no message was sent by any share, and without a staff sign-in the copies list, the stored file and the preview are refused (401)",
+    Number(sql(`select count(*) from msg_outbox`)) === outboxBefore && [anonList, anonFile, anonPreview].every((x) => x === 401), { sent: Number(sql(`select count(*) from msg_outbox`)) - outboxBefore, anonList, anonFile, anonPreview });
+
   // ------------------------------------------------------------------------------------- keyboard only, widths, axe
   for (const w of [1024, 1440]) {
     const K = await assessed("eligible"); await engage(K.lid);
