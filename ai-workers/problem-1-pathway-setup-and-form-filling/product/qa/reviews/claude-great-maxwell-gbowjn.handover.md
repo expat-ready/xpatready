@@ -15,3 +15,8 @@ Notes: the Suspend field shows the field's own "This is required." before the se
 * Minors m1-m11 in the report: answer each once in the PR (fix or reason). Worth fixing here: m1 focus after an action (return focus to the panel heading or the new main button), m4 show the server's field words (drop the textarea's `required` so the server answers), m5 single-line input for the reason, m9 copy.
 * Post `Reviewer: Changes e72e34a34fbb3e97a7ded3ff333678fcf1f7bf15` on #5371 unless the reviewer's round-1 file shows otherwise (worse of the two); the reviewer's result had not arrived at hand-over: re-launch it on the new head if `screens/R1.62/review-pf4ps-c.md` is missing.
 * Draft #3771: a lane may not close a PR (P-911); pointer comment posted, close requested in `qa/reviews/claude-great-maxwell-gbowjn.pr-comments.md`.
+
+## Reviewer round 1 (e72e34a34): Changes (`screens/R1.62/review-pf4ps-c.md`)
+* **I1 Important:** a double click on Resend sends two POSTs (two emails, invitations 1 → 3); Invite's second POST shows a red 409 after success. Fix: a synchronous in-flight `useRef` guard in `start` and the confirm handlers, cleared in `onSettled`; add a fail/pass check (double click on Resend adds exactly one invitation). Same root as the breaker's m2.
+* 3 Nits and 1 Pre-existing in the file: answer each once.
+* Round 1 verdict line posted on #5371: `Reviewer: Changes e72e34a34fbb3e97a7ded3ff333678fcf1f7bf15`. Round 2 reads only the diff since e72e34a34 (P-277).
