@@ -54,7 +54,7 @@ const FIRM_ID_ELSEWHERE: Record<string, string> = {
   audit_event: "the one trail: append-only at the database (AUD-1a); written with no platform firm by the case side too; a firm reads its own lines through AUD-4's own firm filter (audit/firm-read/service.ts)",
   module_event: "the event bus: written in each change's transaction and read across firms, and by the case side with no platform firm (case-count.ts, prospect-won.ts); its wall has no owner row yet (the tech lead's)",
   // CS-W4 part 1 (Lead 32 on #5094) walled 23 case tables whose every query is in a file on CS-W3's PROVEN or SETS_FIRM
-  // list (20261206010000_shared__csw4_case_walls; tests/check_csw4_walls.ts). Each table below is still read or written by a
+  // list (20261206094900_shared__csw4_case_walls; tests/check_csw4_walls.ts). Each table below is still read or written by a
   // file on CS-W3's ALLOW list (tests/check_csw3_firm_scope.ts), named after it; it leaves this list, with its forced policy,
   // in the CS-W4 part that follows the CS-W3 part 4 area that moves its last ALLOW file (BACKLOG rows CS-W3, CS-W4).
   runtime_case: "case side (CS-W4): ALLOW files case-access, case-count, case-reports, case-export/exporter, documents/keep-period and others",

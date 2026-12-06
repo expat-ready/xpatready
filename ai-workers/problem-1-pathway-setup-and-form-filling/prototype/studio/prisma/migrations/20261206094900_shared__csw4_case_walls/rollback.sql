@@ -1,6 +1,6 @@
 -- CS-W4 part 1 rollback (not a migration: Prisma reads only migration.sql). Run in one transaction, as the migration role,
 -- after the code is rolled back:
---   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f prisma/migrations/20261206010000_shared__csw4_case_walls/rollback.sql
+--   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f prisma/migrations/20261206094900_shared__csw4_case_walls/rollback.sql
 -- Drops the policies and gates, takes the walls off, and puts each trigger function back as it was before the migration
 -- (owner the migration role, its own security and search_path), except one still used by a table walled before CS-W4.
 DO $walls$

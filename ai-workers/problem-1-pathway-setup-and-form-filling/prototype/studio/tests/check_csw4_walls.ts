@@ -1,6 +1,6 @@
 // CS-W4 part 1 (Release 1 row R1.3 Walls between firms; BACKLOG row CS-W4; contract v0.1 §8 step 7; MVP checklist C2;
 // Lead 32, 6 Dec, on #5094's challenge): the case side's walls, proven. Every named test has a pass and a fail.
-//   1. the list: the tables 20261206010000_shared__csw4_case_walls forces are case tables with firm_id that no file on
+//   1. the list: the tables 20261206094900_shared__csw4_case_walls forces are case tables with firm_id that no file on
 //      CS-W3's ALLOW list (tests/check_csw3_firm_scope.ts) queries by model or raw SQL; a relation read (include, select)
 //      from an ALLOW file is allowed only on the named list RELATION_READERS, each in a run that sets its firm; every other case-side firm table is
 //      still on the gate's allow file (tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE), each with its reason. A forced table
@@ -19,7 +19,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
-const WALLS = "20261206010000_shared__csw4_case_walls";
+const WALLS = "20261206094900_shared__csw4_case_walls";
 const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
 const PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
 const urlOf = (db: string, user = "xr_studio") => `postgresql://${user}@127.0.0.1:54329/${db}`;
