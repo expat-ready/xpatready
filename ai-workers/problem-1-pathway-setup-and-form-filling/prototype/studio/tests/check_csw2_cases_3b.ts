@@ -144,11 +144,11 @@ try {
   const moved = [
     A.err(`update party set firm_id = '${F2}' where id = '${P1}'`, "xr_app"),
     A.err(`update party set firm_id = '${F1}' where id = '${PO}'`, "xr_app"),
-    A.err(`update party_profile set firm_id = '${F2}' where party_id = '${P1}'`, "xr_app"),
+    A.err(`begin; select set_config('app.firm_id', '${F1}', true); update party_profile set firm_id = '${F2}' where party_id = '${P1}'; commit;`, "xr_app"),   // CS-W4: walled, so in its firm, as the API writes; the first gate refuses (42501)
     A.err(`update party_relationship set firm_id = null where from_party_id = '${P1}'`),
   ];
   ok("CS-W2 DW3.3 fail: a party's, profile's or relationship's firm never changes once written, not even from empty, as xr_app and as owner",
-    moved.every((e) => /case_cases_firm_fixed: a \w+ row keeps its firm/.test(e)), moved.map((e) => e.slice(0, 100)));
+    moved.every((e) => /case_cases_firm_fixed: a \w+ row keeps its firm|new row violates row-level security policy for table "party_profile"/.test(e)), moved.map((e) => e.slice(0, 100)));
   A.sql(`set session_replication_role = origin; ${rel(PS, PO, "", u(850))}`);
   const repoint = [
     A.err(`update party_relationship set from_party_id = '${P1}', to_party_id = '${P2}' where id = '${u(850)}'`, "xr_app"),
@@ -234,8 +234,11 @@ const emptyErr = ((q: string) => { try { execFileSync(join(BIN, "psql"), [`postg
   update answer_subject set firm_id = null where party_id = '${pp}';
   update party_relationship set firm_id = null where '${pp}' in (from_party_id, to_party_id); update party set firm_id = null where id = '${pp}'; set constraints all immediate; ${guards(true)} ${appendOnly("enable")} commit;`);
 const emptied = emptyErr || copySql(`select coalesce(firm_id::text, '-') from party where id = '${pp}'`);
+const peopleBefore = of(`select count(*) from case_participant where case_id = '${legacy.id}'`);
 const added = await call("POST", `/runtime/cases/${legacy.id}/people`, { role: "spouse_or_partner", displayName: "Sample Spouse Legacy" }, legacy.officer);
 const legacyRel = of(`select count(*) || ':' || count(*) filter (where x.firm_id is null and q.firm_id is null) from party_relationship x join party q on q.id = x.to_party_id where x.from_party_id = '${pp}'`);
-ok("CS-W2 W3 pass (review f-77b72dcf): adding a person to a case whose principal has no firm still works (201), and the new person and the relationship follow the principal (no firm), never two firms",
-  emptied === "-" && added.status === 201 && legacyRel === "1:1", { emptied, status: added.status, legacyRel, body: added.status === 201 ? undefined : added.body });
+// CS-W4 part 1 (Lead 34): answer_subject is walled, so a principal whose records have no firm is read by no firm: the case
+// is refused in words (409, Runtime.whole), never a bare 500, and nothing is written, so never two firms.
+ok("CS-W2 W3 fail (review f-77b72dcf, CS-W4): adding a person to a case whose principal has no firm is refused in words (409), and nothing is written: no new person, no relationship, never two firms",
+  emptied === "-" && added.status === 409 && /not all recorded under the case's firm/.test(added.body?.detail ?? "") && legacyRel === "0:0" && of(`select count(*) from case_participant where case_id = '${legacy.id}'`) === peopleBefore, { emptied, status: added.status, legacyRel, peopleBefore, body: added.body });
 process.exit(summary() ? 1 : 0);
