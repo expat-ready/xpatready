@@ -338,7 +338,76 @@ def combination():
             "grids": ["express-entry-fsw.json", "express-entry-crs.json"]}
 
 
-OUT = {HERE / "samples" / "score-grids" / "express-entry-fsw.json": fsw_grid, HERE / "samples" / "score-grids" / "express-entry-crs.json": crs_grid,
+# R1.106 QA-899, QA-901 (Lead 43's ruling on #5479, 7 Dec): each factor's name and each fact a grid reads, in words.
+# Labels, not immigration values: Sample wording, labelled so; no citation is claimed (a follow-up cites them later).
+SW = " (Sample wording)"
+FACTOR_LABELS = {
+    "fsw.first_language.reading": "First official language: reading", "fsw.first_language.writing": "First official language: writing",
+    "fsw.first_language.listening": "First official language: listening", "fsw.first_language.speaking": "First official language: speaking",
+    "fsw.second_language": "Second official language", "fsw.education": "Education", "fsw.experience": "Skilled work experience", "fsw.age": "Age",
+    "fsw.arranged_employment": "Arranged employment in Canada", ("fsw.adaptability", "PRINCIPAL"): "Adaptability",
+    ("fsw.adaptability", "SPOUSE"): "Adaptability: spouse or partner",
+    "crs.age": "Age", "crs.education": "Level of education",
+    "crs.first_language.reading": "First official language: reading", "crs.first_language.writing": "First official language: writing",
+    "crs.first_language.listening": "First official language: listening", "crs.first_language.speaking": "First official language: speaking",
+    "crs.second_language.reading": "Second official language: reading", "crs.second_language.writing": "Second official language: writing",
+    "crs.second_language.listening": "Second official language: listening", "crs.second_language.speaking": "Second official language: speaking",
+    "crs.canadian_work_experience": "Canadian work experience", "crs.high_wage_experience": "High-wage work experience",
+    "crs.spouse_education": "Spouse or partner: level of education",
+    "crs.spouse_first_language.reading": "Spouse or partner: first official language, reading",
+    "crs.spouse_first_language.writing": "Spouse or partner: first official language, writing",
+    "crs.spouse_first_language.listening": "Spouse or partner: first official language, listening",
+    "crs.spouse_first_language.speaking": "Spouse or partner: first official language, speaking",
+    "crs.spouse_canadian_work_experience": "Spouse or partner: Canadian work experience",
+    "crs.transferability_education": "Skill transferability: education", "crs.transferability_foreign_work": "Skill transferability: foreign work experience",
+    "crs.transferability_certificate": "Skill transferability: certificate of qualification", "crs.sibling_in_canada": "Brother or sister in Canada",
+    "crs.french": "French-language skills", "crs.canadian_study": "Post-secondary education in Canada", "crs.provincial_nomination": "Provincial or territorial nomination",
+}
+FACT_WORDS = {
+    **{f"person.{which}_language.{sk}": f"The person's CLB level in {sk} in their {which} official language, from an approved test"
+       for which in ("first", "second") for sk in ("reading", "writing", "listening", "speaking")},
+    "person.age_years": "The person's age in years", "person.marital_status": "The person's marital status",
+    "person.accompanying": "Whether the spouse or partner comes to Canada with the person", "person.canadian_status": "The spouse's or partner's status in Canada, if any",
+    "person.education_level": "The person's highest level of education", "person.skilled_work_years": "The person's years of skilled work experience",
+    "person.arranged_employment": "Whether the person has arranged employment in Canada",
+    "person.studied_in_canada_2_years": "Whether the person studied in Canada for at least 2 years",
+    "person.worked_in_canada_1_year": "Whether the person worked in Canada for at least 1 year", "person.relative_in_canada": "Whether the person has a relative in Canada",
+    "person.canadian_work_years": "The person's years of skilled work experience in Canada", "person.high_wage_experience_tier": "The person's high-wage work experience, by tier",
+    "person.foreign_work_years": "The person's years of skilled work experience outside Canada",
+    "person.certificate_of_qualification": "Whether the person holds a certificate of qualification in a trade",
+    "person.sibling_in_canada": "Whether the person has a brother or sister living in Canada",
+    "person.french_nclc_7_all_four": "Whether the person has NCLC 7 or higher in all four French abilities",
+    "person.english_lowest_clb": "The person's lowest CLB level across the four English abilities",
+    "person.canadian_study_years": "The person's years of post-secondary study in Canada", "person.provincial_nomination": "Whether the person has a provincial or territorial nomination",
+}
+WITH_SPOUSE = ("person.marital_status", "person.accompanying", "person.canadian_status")   # engine/eligibility/scores.ts WITH_SPOUSE
+
+
+def worded(make):
+    """A grid with each factor's label (after its role) and the words of every fact it reads (before its language rows)."""
+    def out():
+        g, read = make(), set()
+        for f in g["factors"]:
+            for x in f["facts"]:
+                if x == "grid.with_spouse": read.update(WITH_SPOUSE)
+                elif x.startswith("grid.lowest_clb."): read.update(f"{x[16:]}.{sk}" for sk in ("reading", "writing", "listening", "speaking"))
+                else: read.add(x)
+            if f["role"] == "SPOUSE": read.update(WITH_SPOUSE)
+        if any("with_spouse_maximum" in c for c in g.get("cap_groups", [])): read.update(WITH_SPOUSE)
+        factors = []
+        for f in g["factors"]:
+            label = FACTOR_LABELS.get((f["key"], f["role"])) or FACTOR_LABELS[f["key"]]
+            factors.append({k2: v2 for k, v in f.items() for k2, v2 in ([(k, v), ("label", label + SW)] if k == "role" else [(k, v)])})
+        g["factors"] = factors
+        res = {}
+        for k, v in g.items():
+            if k == "language_conversion": res["fact_words"] = {x: FACT_WORDS[x] + SW for x in sorted(read)}
+            res[k] = v
+        return res
+    return out
+
+
+OUT = {HERE / "samples" / "score-grids" / "express-entry-fsw.json": worded(fsw_grid), HERE / "samples" / "score-grids" / "express-entry-crs.json": worded(crs_grid),
        HERE / "samples" / "express-entry" / "federal-skilled-worker.json": combination}
 if __name__ == "__main__":
     bad = 0
