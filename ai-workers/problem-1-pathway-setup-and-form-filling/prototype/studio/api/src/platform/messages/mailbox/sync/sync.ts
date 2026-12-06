@@ -1,0 +1,176 @@
+// PF-19mi part 1 (R1.52, map row 52; AG-10-10, AG-10-12, AG-10-62 rule 1, AG-10-69 rule 4, SA-11-37): bringing a
+// connected mailbox's new email in and filing it. One run per firm (a JobPort job with the firm's id, every 5 minutes,
+// Sample) reads each CONNECTED mailbox of that firm from its provider cursor (MailboxPort.listChanges), at most
+// MAX_PAGES pages a run, and for each new message:
+//  * skips it when (firm, mailbox, provider message id) is already a row: fetched twice → one row (the unique index
+//    decides two runs at once);
+//  * files it by thread first: In-Reply-To names an email of this firm already filed, or the provider thread of this
+//    mailbox holds one → that record, even from a new address (AG-10-10 rule 1);
+//  * else pools the registered matchers' candidates (ports/mail-match.ts) and the firm's learned addresses
+//    (msg_address_link, "learned-address"): one record → filed; several → Unmatched with each suggested; none →
+//    Unmatched for a firm mailbox, and not brought in or stored at all for a personal one (AG-10-69 rule 4); an
+//    Unmatched entry of a personal mailbox is listed to its owner only (unmatched.ts);
+//  * stores the plain-text body through FilesPort (msg_email.body_file_key) and one msg_email row, its Unmatched entry
+//    and one audit line of ids and the rule name only, in one transaction.
+// Matching compares whole addresses (never a domain) and leaves out the firm's own connected mailboxes. Nothing here puts
+// a subject, a body, an address or a record id in a log line (SA-11-37; PF-23): the run logs counts and codes only.
+// The run works as the job's firm only (withFirm, firmScope): firm A's run never reads or files into firm B.
+import { randomUUID } from "node:crypto";
+import type { Prisma } from "@prisma/client";
+import type { AuditPort } from "../../../../../../ports/audit.ts";
+import type { FilesPort } from "../../../../../../ports/files.ts";
+import type { JobPort, JobRun } from "../../../../../../ports/jobs.ts";
+import { decide, mailAddress, MailRecord, type MailCandidate, type MailDecision, type MailMatchRegistry } from "../../../../../../ports/mail-match.ts";
+import { MailboxRefused, mailboxTokensFromPlain, mailboxTokensToPlain, type MailboxConn, type MailboxMessage, type MailboxPort } from "../../../../../../ports/mailbox.ts";
+import { SecretRefused, type SecretBoxPort, type SecretOwner } from "../../../../../../ports/secret-box.ts";
+import type { Db } from "../../../../core.ts";
+import { firmScope, withFirm } from "../../../firm-scope.ts";
+import { logPort, type LogPort } from "../../../observability/log.ts";
+
+type Tx = Prisma.TransactionClient;
+/** The firm's sync job (one per firm at a time: its key names the firm and the 5-minute slot). */
+export const SYNC_JOB = "messages.mailbox.sync";
+/** How often a firm's mailboxes are read (Sample: the row's "every 5 minutes"; no source number). */
+export const SYNC_EVERY_MS = 5 * 60_000;
+/** At most this many pages of changes (100 ids each) per mailbox per run; the rest waits for the next run (Sample). */
+export const MAX_PAGES = 5;
+const ownerOf = (firmId: string, mailboxId: string): SecretOwner => ({ firmId, personId: mailboxId, purpose: "mailbox" });
+
+export type SyncDeps = {
+  db: Db;
+  port: MailboxPort | null;
+  box: () => SecretBoxPort;
+  audit: AuditPort<Tx>;
+  match: MailMatchRegistry;
+  /** Where bodies go (AG-10-28: media live in the files store, never in this table); none → no body kept. */
+  files?: FilesPort;
+  log?: LogPort;
+  now?: () => Date;
+};
+
+/** What one mailbox's run did: counts only (the job's log line). */
+export type SyncResult = { fetched: number; duplicate: number; filed: number; unmatched: number; skipped: number; error: string | null };
+
+export class MailboxSync {
+  constructor(private readonly d: SyncDeps) {}
+  private log(): LogPort { return this.d.log ?? logPort; }
+  private now() { return (this.d.now ?? (() => new Date()))(); }
+
+  /** Every CONNECTED mailbox of the firm, oldest first. */
+  async syncFirm(firmId: string): Promise<SyncResult[]> {
+    const ids = await withFirm(firmId, () => this.d.db.msgMailbox.findMany({ where: firmScope(firmId, { status: "CONNECTED" as const }), orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true } }));
+    const out: SyncResult[] = [];
+    for (const m of ids) out.push(await this.syncMailbox(firmId, m.id));
+    return out;
+  }
+
+  /** The job: this firm's run, then the next one queued SYNC_EVERY_MS later (its key is the slot, so a repeat queues once). */
+  async runJob(run: JobRun, jobs: JobPort): Promise<void> {
+    if (!run.firmId) return;
+    const results = await this.syncFirm(run.firmId);
+    const sum = (k: keyof Omit<SyncResult, "error">) => results.reduce((n, r) => n + r[k], 0);
+    this.log().info("mailbox_sync_run", { mailboxes: results.length, fetched: sum("fetched"), filed: sum("filed"), unmatched: sum("unmatched"), duplicate: sum("duplicate"), skipped: sum("skipped"), failed: results.filter((r) => r.error).length });
+    await this.queue(jobs, run.firmId, new Date(this.now().getTime() + SYNC_EVERY_MS));
+  }
+
+  /** Queues the firm's run at `at` (keyed by the firm and the 5-minute slot). */
+  async queue(jobs: JobPort, firmId: string, at: Date = this.now()): Promise<{ queued: boolean }> {
+    const slot = Math.floor(at.getTime() / SYNC_EVERY_MS);
+    return jobs.schedule(SYNC_JOB, at, {}, { firmId, key: `${SYNC_JOB}:${firmId.toLowerCase()}:${slot}` });
+  }
+
+  /** Registers the job's worker. */
+  static async start(jobs: JobPort, sync: MailboxSync): Promise<void> { await jobs.handle(SYNC_JOB, (run) => sync.runJob(run, jobs)); }
+
+  /** One mailbox: its new messages since its cursor, each filed or put in Unmatched once. */
+  async syncMailbox(firmId: string, mailboxId: string): Promise<SyncResult> {
+    const r: SyncResult = { fetched: 0, duplicate: 0, filed: 0, unmatched: 0, skipped: 0, error: null };
+    if (!this.d.port) return { ...r, error: "not_set_up" };
+    const port = this.d.port;
+    return withFirm(firmId, async () => {
+      const m = await this.d.db.msgMailbox.findFirst({ where: firmScope(firmId, { id: mailboxId, status: "CONNECTED" as const }) });
+      if (!m || !m.credential) return { ...r, error: "not_connected" };
+      let conn: MailboxConn;
+      try {
+        conn = { tokens: mailboxTokensFromPlain(this.d.box().open(ownerOf(firmId, m.id), m.credential)),
+          onTokens: async (t) => { await this.d.db.msgMailbox.updateMany({ where: firmScope(firmId, { id: m.id, status: "CONNECTED" as const }), data: { credential: this.d.box().seal(ownerOf(firmId, m.id), mailboxTokensToPlain(t)) } }); } };
+      } catch (e) {
+        if (e instanceof SecretRefused || e instanceof MailboxRefused) return { ...r, error: "credential_unreadable" };
+        throw e;
+      }
+      // The firm's own addresses: never matched to a record, and they tell which way an email went.
+      const own = new Set((await this.d.db.msgMailbox.findMany({ where: firmScope(firmId, { status: { not: "DISCONNECTED" as const } }), select: { address: true } })).map((x) => x.address));
+      let cursor = m.syncCursor ?? null;
+      try {
+        if (!cursor) cursor = (await port.probe(conn)).cursor;
+        for (let page = 0; page < MAX_PAGES; page++) {
+          const ch = await port.listChanges(conn, cursor);
+          for (const id of ch.message_ids) await this.one(firmId, m, own, conn, id, r);
+          cursor = ch.cursor;
+          await this.d.db.msgMailbox.updateMany({ where: firmScope(firmId, { id: m.id, status: "CONNECTED" as const }), data: { syncCursor: cursor, lastCheckedAt: this.now() } });
+          if (ch.message_ids.length < 100) break;
+        }
+      } catch (e) {
+        // The provider's words never reach a log: its code only. The cursor stays where the last whole page left it.
+        r.error = e instanceof MailboxRefused ? e.code.toLowerCase() : "sync_failed";
+        this.log().warn("mailbox_sync_failed", { code: r.error });
+      }
+      return r;
+    });
+  }
+
+  private async one(firmId: string, m: { id: string; address: string; ownerStaffId: string | null }, own: Set<string>, conn: MailboxConn, id: string, r: SyncResult): Promise<void> {
+    const db = this.d.db;
+    if (await db.msgEmail.count({ where: firmScope(firmId, { mailboxId: m.id, providerMessageId: id }) })) { r.duplicate++; return; }
+    let msg: MailboxMessage;
+    try { msg = await this.d.port!.fetchMessage(conn, id); }
+    catch (e) { if (e instanceof MailboxRefused && e.code === "NOT_FOUND") { r.skipped++; return; } throw e; }
+    r.fetched++;
+    const from = mailAddress(msg.from) ?? "", to = msg.to.map(mailAddress).filter((a): a is string => !!a), cc = msg.cc.map(mailAddress).filter((a): a is string => !!a);
+    const direction = from === m.address ? "OUTBOUND" as const : "INBOUND" as const;
+    const outside = [...new Set([from, ...to, ...cc])].filter((a) => a && !own.has(a));
+    const decision = await this.decideFor(firmId, m.id, msg, outside);
+    const personal = m.ownerStaffId !== null;
+    // AG-10-69 rule 4: an unknown sender in a personal mailbox is never brought in or stored.
+    if (personal && decision.outcome === "unmatched" && decision.suggestions.length === 0) { r.skipped++; return; }
+    const emailId = randomUUID(), at = this.now();
+    let bodyFileKey: string | null = null;
+    if (this.d.files && msg.text.length) bodyFileKey = (await this.d.files.put(firmId, `mail/${m.id}/${emailId}/body.txt`, new TextEncoder().encode(msg.text), "text/plain; charset=utf-8")).key;
+    const filed = decision.outcome === "filed" ? decision : null;
+    try {
+      await db.$transaction(async (tx) => {
+        await tx.msgEmail.create({ data: {
+          id: emailId, firmId, mailboxId: m.id, direction, providerMessageId: msg.provider_message_id, rfcMessageId: msg.rfc_message_id, inReplyTo: msg.in_reply_to,
+          references: msg.in_reply_to ? [msg.in_reply_to] : [], threadKey: msg.thread_key, fromAddress: from || m.address, toAddresses: to, ccAddresses: cc, subject: msg.subject,
+          sentAt: new Date(msg.sent_at), bodyFileKey,
+          ...(filed ? { filedKind: filed.record.kind, filedId: filed.record.id, filedBy: "RULE" as const, filedRule: filed.rule, filedAt: at } : {}),
+        } });
+        if (decision.outcome === "unmatched") await tx.msgUnmatched.create({ data: { firmId, emailId, suggestions: decision.suggestions } });
+        await this.d.audit.record(tx, { firmId, actor: "system:mailbox-sync", action: filed ? "mail.filed" : "mail.unmatched", entity: "msg_email", entityKey: emailId,
+          summary: filed ? `An email was filed by rule (${filed.rule}).` : `An email could not be filed by a rule; it is in Unmatched with ${decision.outcome === "unmatched" ? decision.suggestions.length : 0} suggested.`,
+          detail: filed ? { mailboxId: m.id, rule: filed.rule, recordKind: filed.record.kind, recordId: filed.record.id } : { mailboxId: m.id, suggested: decision.outcome === "unmatched" ? decision.suggestions.length : 0 },
+          before: null, after: null });
+      });
+    } catch (e) {
+      // Two runs at once: the unique index keeps one row; the other is a duplicate.
+      if ((e as { code?: string }).code === "P2002") { r.duplicate++; return; }
+      throw e;
+    }
+    if (filed) r.filed++; else r.unmatched++;
+  }
+
+  /** Thread first, then every module's candidates and the learned addresses. */
+  private async decideFor(firmId: string, mailboxId: string, msg: MailboxMessage, outside: string[]): Promise<MailDecision> {
+    const db = this.d.db;
+    const threadOr: Prisma.MsgEmailWhereInput[] = [{ mailboxId, threadKey: msg.thread_key }];
+    if (msg.in_reply_to) threadOr.push({ rfcMessageId: msg.in_reply_to });
+    const parent = await db.msgEmail.findFirst({ where: firmScope(firmId, { filedId: { not: null }, OR: threadOr }), orderBy: [{ sentAt: "desc" }, { id: "asc" }], select: { filedKind: true, filedId: true } });
+    if (parent?.filedKind && parent.filedId) return { outcome: "filed", record: MailRecord.parse({ kind: parent.filedKind, id: parent.filedId }), rule: "thread" };
+    if (!outside.length) return { outcome: "unmatched", suggestions: [] };
+    const candidates: MailCandidate[] = [];
+    for (const matcher of this.d.match.matchers()) candidates.push(...(await matcher.match({ firmId, addresses: outside, subject: msg.subject })).filter((c) => matcher.kinds.includes(c.record.kind)));
+    const learned = await db.msgAddressLink.findMany({ where: firmScope(firmId, { address: { in: outside } }), orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { recordKind: true, recordId: true } });
+    candidates.push(...learned.map((l) => ({ record: { kind: l.recordKind, id: l.recordId }, rule: "learned-address" })));
+    return decide(candidates);
+  }
+}
