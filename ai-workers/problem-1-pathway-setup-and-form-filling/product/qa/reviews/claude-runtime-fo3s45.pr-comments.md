@@ -36,3 +36,7 @@ Reviewer: Approve 6923d6ae32b54fa4ac7e44dca9576ce63519ec2f
 Comment 8 (pr-suites red on 07532f35a5: check_forms_qa53, part 2, and check_pf28_inputs, part 15, both caused by this PR; fixed in 3abb6ec1cb and 5c881a3a78; reviewer round on the diff 07532f35a5..5c881a3a78: Approve, 0 Important, 3 Nits carried to the next push, screens/FO-3s5/review-r4-sweeps.md; later commits records only):
 
 Reviewer: Approve 5c881a3a7863567b8b6e829f2376aab3824aa555
+
+Comment 9 (Lead 37's agreed Nits N1-N3 in 61a2462693; reviewer round 5 on the diff e5622d5082..61a2462693: Approve, 0 findings, screens/FO-3s5/review-r5-nits.md; later commits records only):
+
+Reviewer: Approve 61a24626931bd6c1fa03964832145500e6cdda40
