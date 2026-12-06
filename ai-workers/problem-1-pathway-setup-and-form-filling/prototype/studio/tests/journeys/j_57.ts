@@ -85,23 +85,23 @@ type StripeField = { css: string; label?: RegExp; placeholder?: RegExp; role?: P
 type Root = Page | ReturnType<Page["frameLocator"]>;
 /** The first VISIBLE match of make(root), on the page or in any Stripe frame (review I1: a hidden copy never hides the
  *  visible one), polled until timeout; null when none. */
-async function inStripe(p: Page, make: (r: Root) => ReturnType<Page["locator"]>, timeout: number) {
+async function inStripe(p: Page, make: (r: Root) => ReturnType<Page["locator"]>, timeout: number, visibleOnly = true) {
   for (const until = Date.now() + timeout; ;) {
     const roots: Root[] = [p];
     const frames = await p.locator(STRIPE_FRAME).count();
     for (let i = 0; i < frames; i++) roots.push(p.frameLocator(STRIPE_FRAME).nth(i));
-    for (const r of roots) { const l = make(r).filter({ visible: true }).first(); if (await l.count().catch(() => 0)) return l; }
+    for (const r of roots) { const l = (visibleOnly ? make(r).filter({ visible: true }) : make(r)).first(); if (await l.count().catch(() => 0)) return l; }
     if (Date.now() > until) return null;
     await p.waitForTimeout(500);
   }
 }
-const stripeField = (p: Page, f: StripeField, timeout: number) => inStripe(p, (r) => {
+const stripeField = (p: Page, f: StripeField, timeout: number, visibleOnly = true) => inStripe(p, (r) => {
   let l = r.locator(f.css);
   if (f.label) l = l.or(r.getByLabel(f.label));
   if (f.placeholder) l = l.or(r.getByPlaceholder(f.placeholder));
   if (f.role) l = l.or(r.getByRole(f.role, { name: f.label }));
   return l;
-}, timeout);
+}, timeout, visibleOnly);
 const need = async (p: Page, what: string, f: StripeField, timeout = 30_000) => {
   const l = await stripeField(p, f, timeout);
   if (!l) throw new Error(`QA-885: Stripe Checkout's ${what} field was not found on the page or in any ${STRIPE_FRAME} within ${timeout / 1000} s`);
@@ -144,7 +144,9 @@ async function payOnStripe(p: Page, card: string) {
   }
   // Link's "Save my information for faster checkout" comes ticked and then asks for a mobile number: untick it (review I3:
   // found on the page or in any frame, by its id, label or role; said in the log when missing or still ticked).
-  const link = await stripeField(p, STRIPE.link, 3_000);
+  // Review round 2 N1: a styled checkbox draws over a native input Playwright counts as hidden; so this one is not filtered
+  // to visible (the force click and the label click below are for exactly that input).
+  const link = await stripeField(p, STRIPE.link, 3_000, false);
   if (!link) console.log("NOTE  QA-885: Link opt-in not found (nothing to untick)");
   else if (await link.isChecked().catch(() => false)) {
     await link.setChecked(false, { force: true }).catch(() => undefined);
