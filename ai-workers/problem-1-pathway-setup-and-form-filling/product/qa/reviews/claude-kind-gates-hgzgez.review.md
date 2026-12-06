@@ -70,3 +70,45 @@ Note: while I was reviewing, the builder pushed 18fdebaff8 (PR body only) and 65
 * **The other CS-W4 "Done when" lines** (the write wall on platform-wide tables, and exactly two named exceptions, ExtensionCodeTry and PersonLinkTry) are left to later parts, as the narrowed brief allows. They should be named in the BACKLOG row's hand-over.
 
 Reviewer: Changes 5af0d46135c1d945c8dc13b1036951f6c45c1262
+
+## Round 2: claude/kind-gates-hgzgez @ 0c03b7907b983446d39089bea885dec7afc4be1f (diff only, since 5af0d46135)
+
+**0 Important, 0 Nit, 0 Pre-existing** (nothing new raised; finding 4 stays as recorded in round 1).
+
+Scope: `git diff 5af0d46135..0c03b7907b`, that is migration.sql, rollback.sql, `tests/check_csw4_walls.ts` and the PR body. Journey test: still not applicable (schema and permissions, no screen).
+
+### Round-1 findings
+* **1 (Important, the breaker's M1): fixed, at the root cause.** `migration.sql:51-55`: the `$readers$` loop now revokes EXECUTE from PUBLIC on each function it moves and grants it to the migration role.
+  * Reproduced my round-1 attack on a scratch database after the migration, as xr_app. `create trigger … execute function public.case_firm_fill('submission_group','gid')` on a temporary table now fails with `permission denied for function public.case_firm_fill`. The guard functions fail the same way (`c83_filing_guard`, `case_at_risk_check_insert`).
+  * No reader-owned trigger function on the walled tables is runnable by xr_app.
+  * The suite line (`check_csw4_walls.ts:177-192`) runs in both rounds and checks two things: the attach is refused, and no trigger function on a forced table is runnable by xr_app or xr_staff_bypass. Its planted fail (`case_firm_fill` given back to PUBLIC) leaks firm B's firm, as intended.
+* **2 (Important): fixed.** `check_csw4_walls.ts:52-73, 87-92`: the check now collects every Prisma relation field whose type is a forced model and finds `field: true` or `field: {` in ALLOW files. The hits must equal `RELATION_READERS` exactly.
+  * The hits are exporter (milestones, record, subject), sample-validated (snapshot, subject), and two non-Prisma name clashes: form-library `records` and studio `rounds`. The planted `signSteps` include is named.
+  * I scanned the ALLOW files myself for every forced relation field followed by anything other than `true` or `{`, such as a variable `select`. Every hit was a type, a JSON payload key or a value, not a Prisma read.
+  * The migration header and the PR body now say that relation reads are allowed only for these named readers. The CS-W4.md card makes no such claim.
+* **3 (Nit): fixed.** The PR body now says "now biting on the 23".
+
+### Rollback restores main's grants (risky PR, LR-133)
+I built a scratch database from every migration before `20261206010000_shared__csw4_case_walls` (PG 18, 127.0.0.1:54329, xr_studio, a superuser) and took three snapshots: before the migration, after `migration.sql -1`, and after `rollback.sql -1`. For each public function each snapshot records:
+* the owner, SECURITY DEFINER and proconfig;
+* `aclexplode` of the ACL, where a NULL ACL is shown through its `acldefault`;
+* `has_function_privilege` for PUBLIC, xr_app and xr_staff_bypass.
+
+Tables (RLS on/forced, relacl), policies and triggers are in the snapshots too.
+
+Results:
+* **Before vs after rollback: identical** on every column except the raw `proacl` text. On main the ACL is NULL (the default); after rollback it is `{xr_studio=X/xr_studio,=X/xr_studio}`, the same grantees and grantors written out. The effective grants are the same.
+* `case_review_mark_fill` is owner-only on main and owner-only after rollback.
+* **After the migration:** exactly 35 functions lose PUBLIC, xr_app and xr_staff_bypass EXECUTE. The 36th, `case_review_mark_fill`, was already owner-only. Each ends as `xr_wall_reader` (owner) plus the migration role. No other function's effective grant changes.
+* Same limit as round 1: checked on a superuser cluster only.
+
+### Suites
+`COPY_PREFIX=rv2 run-suites.sh --only "check_csw4_walls.ts check_pf12_walls.ts"` on 0c03b7907b exited 0:
+* `check_csw4_walls`: 32 passed, 0 failed.
+* `check_pf12_walls`: 110 passed, 0 failed.
+
+The scratch database was dropped.
+
+Reviewer: Approve 0c03b7907b983446d39089bea885dec7afc4be1f
+
+**Verdict: Approve** (no open Important. On this risky PR, Importants 1 and 2 are both fixed and verified above.)
