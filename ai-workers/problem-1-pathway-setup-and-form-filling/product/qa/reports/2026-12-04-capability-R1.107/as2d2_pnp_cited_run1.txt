@@ -1,0 +1,68 @@
+PASS  AS-2d2: setup: the part's two stream files are there (ab, mb)
+PASS  AS-2d2: Q pass (ab): all 7 gates quote their own row of the sources file word for word (page, section, each part, read 25 Nov 2026)
+PASS  AS-2d2: Q pass (mb): all 4 gates quote their own row of the sources file word for word (page, section, each part, read 25 Nov 2026)
+PASS  AS-2d2: Q fail: a quote changed by one word is caught
+PASS  AS-2d2: Q fail: another province's page on a gate is caught (the row ties the page)
+PASS  AS-2d2: Q fail: a page off the provinces' sites is caught
+PASS  AS-2d2: Q fail: a section from another row is caught
+PASS  AS-2d2: Q fail: a gate with no date read is caught
+PASS  AS-2d2: V pass (ab): every number a gate compares is stated by its own quote, no named bound words needed
+PASS  AS-2d2: V pass (mb): every number a gate compares is stated by its own quote, no named bound words needed
+PASS  AS-2d2: V pass: Manitoba's six months is stated in words ("six consecutive months")
+PASS  AS-2d2: V fail: Alberta's experience at 13 months (no words of its quote state 13) is caught
+PASS  AS-2d2: V fail: Manitoba's TEER bound at 6 ("TEER 4 or 5" states 4 and 5 only) is caught
+PASS  AS-2d2: V fail: Manitoba's points pass mark at 67 is caught
+PASS  AS-2d2: S pass: Manitoba's points total is an answered fact labelled Sample (name and meaning), its gate quoting the 60
+PASS  AS-2d2: S pass: Alberta has no points gate (the page publishes no grid) and no points fact
+PASS  AS-2d2: S fail: the same fact without its Sample label is caught
+PASS  AS-2d2: F pass (ab): every fact a gate reads is listed, and every listed fact is read
+PASS  AS-2d2: F pass (mb): every fact a gate reads is listed, and every listed fact is read
+PASS  AS-2d2: F pass: a fact shared with AS-2d1's streams (TEER category, lowest CLB) has the same words in every file
+PASS  AS-2d2: F fail: a gate fact left off the list is caught
+PASS  AS-2d2: G: every gate of both streams has its pass and its fail
+PASS  AS-2d2: G pass (ab.work_permit): the eligible profile meets it, Likely eligible
+PASS  AS-2d2: G fail (ab.work_permit): {"person.ab_valid_work_permit":false} → Not eligible on ab.work_permit alone, with its quote
+PASS  AS-2d2: G pass (ab.not_other_province): the eligible profile meets it, Likely eligible
+PASS  AS-2d2: G fail (ab.not_other_province): {"person.ab_living_or_working_other_province":true} → Not eligible on ab.not_other_province alone, with its quote
+PASS  AS-2d2: G pass (ab.language_teer_0_3): {"person.pnp_clb_lowest":5} meets it, Likely eligible
+PASS  AS-2d2: G fail (ab.language_teer_0_3): {"person.pnp_clb_lowest":4} → Not eligible on ab.language_teer_0_3 alone, with its quote
+PASS  AS-2d2: G pass (ab.language_teer_4_5): {"person.pnp_teer_category":4,"person.pnp_clb_lowest":4} meets it, Likely eligible
+PASS  AS-2d2: G fail (ab.language_teer_4_5): {"person.pnp_teer_category":4,"person.pnp_clb_lowest":3} → Not eligible on ab.language_teer_4_5 alone, with its quote
+PASS  AS-2d2: G pass (ab.education): the eligible profile meets it, Likely eligible
+PASS  AS-2d2: G fail (ab.education): {"person.high_school_canadian_equivalent":false} → Not eligible on ab.education alone, with its quote
+PASS  AS-2d2: G pass (ab.experience): {"person.ab_months_current_occupation_alberta_18m":0,"person.months_current_occupation_canada_abroad_30m":24} meets it, Likely eligible
+PASS  AS-2d2: G fail (ab.experience): {"person.ab_months_current_occupation_alberta_18m":11,"person.months_current_occupation_canada_abroad_30m":23} → Not eligible on ab.experience alone, with its quote
+PASS  AS-2d2: G pass (ab.job_offer): the eligible profile meets it, Likely eligible
+PASS  AS-2d2: G fail (ab.job_offer): {"person.ab_job_offer_current_occupation":false} → Not eligible on ab.job_offer alone, with its quote
+PASS  AS-2d2: G pass (mb.connection): {"person.mb_support":false,"person.mb_invitation":true} meets it, Likely eligible
+PASS  AS-2d2: G fail (mb.connection): {"person.mb_support":false} → Not eligible on mb.connection alone, with its quote
+PASS  AS-2d2: G pass (mb.points): {"person.mpnp_points_total":60} meets it, Likely eligible
+PASS  AS-2d2: G fail (mb.points): {"person.mpnp_points_total":59} → Not eligible on mb.points alone, with its quote
+PASS  AS-2d2: G pass (mb.language_teer_4_5): {"person.pnp_teer_category":5,"person.pnp_clb_lowest":4} meets it, Likely eligible
+PASS  AS-2d2: G fail (mb.language_teer_4_5): {"person.pnp_teer_category":5,"person.pnp_clb_lowest":3} → Not eligible on mb.language_teer_4_5 alone, with its quote
+PASS  AS-2d2: G pass (mb.experience_worker): {"person.mb_experience":true,"person.mb_experience_as_temporary_foreign_worker":true,"person.mb_months_consecutive_full_time_mb_employer":6} meets it, Likely eligible
+PASS  AS-2d2: G fail (mb.experience_worker): {"person.mb_experience":true,"person.mb_experience_as_temporary_foreign_worker":true,"person.mb_months_consecutive_full_time_mb_employer":5} → Not eligible on mb.experience_worker alone, with its quote
+PASS  AS-2d2: R pass: no connection to Manitoba with 100 points → Not eligible on mb.connection, the points gate met ("regardless of your points total")
+PASS  AS-2d2: R pass: the gate the person fails quotes the province's own "regardless of your points total" words on the points line
+PASS  AS-2d2: R fail: a connection with 59 points → Not eligible on mb.points (a connection does not replace the points)
+PASS  AS-2d2: P (ab): the eligible worked line names every gate's section; the "not" line names the failed gate and its section
+PASS  AS-2d2: P fail (ab): the eligible worked line with "Eligible applicants" removed is caught
+PASS  AS-2d2: P fail (ab): the "not" line without its failed gate's section is caught
+PASS  AS-2d2: P pass (ab): the eligible profile is Likely eligible, every rule met, each with its page and quote
+PASS  AS-2d2: P fail (ab): the "not" profile is Not eligible on ab.experience alone, with its quote
+PASS  AS-2d2: P fail (ab): person.ab_months_current_occupation_alberta_18m left out → Possibly eligible naming it, never Not eligible
+PASS  AS-2d2: P (mb): the eligible worked line names every gate's section; the "not" line names the failed gate and its section
+PASS  AS-2d2: P fail (mb): the eligible worked line with "Overview" removed is caught
+PASS  AS-2d2: P fail (mb): the "not" line without its failed gate's section is caught
+PASS  AS-2d2: P pass (mb): the eligible profile is Likely eligible, every rule met, each with its page and quote
+PASS  AS-2d2: P fail (mb): the "not" profile is Not eligible on mb.connection alone, with its quote
+PASS  AS-2d2: P fail (mb): person.mb_support left out → Possibly eligible naming it, never Not eligible
+PASS  AS-2d2: setup: Demo › Reset to the six (the Provincial nominees program)
+PASS  AS-2d2: A pass (ab): loaded and released through the routes
+PASS  AS-2d2: A pass (mb): loaded and released through the routes
+PASS  AS-2d2: A pass: listAssessable() lists both streams, each assessment only
+PASS  AS-2d2: A pass (ab): the release is assessment only and every gate carries its page, section, quote and date
+PASS  AS-2d2: A pass (mb): the release is assessment only and every gate carries its page, section, quote and date
+PASS  AS-2d2: A fail: Open a case on the Manitoba stream → 409 "Assessment only: no forms"
+
+66/66 passed
