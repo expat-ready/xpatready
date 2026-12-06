@@ -86,6 +86,10 @@ try {
     ["STUDIO_PUBLIC_URL https localhost (review r1 Nit 1)", { environment: "test", ring: RING, appUrl: LOCAL_URL, google: GOOGLE, publicEnv: { STUDIO_PUBLIC_URL: "https://localhost:4400" } as NodeJS.ProcessEnv }],
     ["STUDIO_PUBLIC_URL https 127.0.0.1", { environment: "test", ring: RING, appUrl: LOCAL_URL, google: GOOGLE, publicEnv: { STUDIO_PUBLIC_URL: "https://127.0.0.1" } as NodeJS.ProcessEnv }],
     ["STUDIO_PUBLIC_URL https [::1]", { environment: "test", ring: RING, appUrl: LOCAL_URL, google: GOOGLE, publicEnv: { STUDIO_PUBLIC_URL: "https://[::1]:8443" } as NodeJS.ProcessEnv }],
+    ["STUDIO_PUBLIC_URL https 0 (break r1 m1)", { environment: "test", ring: RING, appUrl: LOCAL_URL, google: GOOGLE, publicEnv: { STUDIO_PUBLIC_URL: "https://0" } as NodeJS.ProcessEnv }],
+    ["STUDIO_PUBLIC_URL https wildcard host", { environment: "test", ring: RING, appUrl: LOCAL_URL, google: GOOGLE, publicEnv: { STUDIO_PUBLIC_URL: "https://*.x" } as NodeJS.ProcessEnv }],
+    ["STUDIO_PUBLIC_URL with a user part naming another host", { environment: "test", ring: RING, appUrl: LOCAL_URL, google: GOOGLE, publicEnv: { STUDIO_PUBLIC_URL: "https://staging.x%2F@evil.example" } as NodeJS.ProcessEnv }],
+    ["STUDIO_PUBLIC_URL https public IP", { environment: "test", ring: RING, appUrl: LOCAL_URL, google: GOOGLE, publicEnv: { STUDIO_PUBLIC_URL: "https://203.0.113.7" } as NodeJS.ProcessEnv }],
     ["STUDIO_PUBLIC_URL not an address", { environment: "test", ring: RING, appUrl: LOCAL_URL, google: GOOGLE, publicEnv: { STUDIO_PUBLIC_URL: "staging" } as NodeJS.ProcessEnv }],
     ["pair without the ring", { environment: "test", ring: null, appUrl: LOCAL_URL, google: GOOGLE, publicEnv: HTTPS }],
     ["client id without the secret", { environment: "test", ring: RING, appUrl: LOCAL_URL, google: { clientId: GOOGLE.clientId, clientSecret: null }, publicEnv: HTTPS }],
@@ -98,6 +102,8 @@ try {
 
   const prodOff = makeCalendarBinding({ environment: "production", ring: RING, appUrl: LOCAL_URL, google: { clientId: null, clientSecret: null }, publicEnv: HTTPS });
   const prodNone = makeCalendarBinding({ environment: "production", ring: RING, appUrl: LOCAL_URL, publicEnv: HTTPS });
+  const cloud = ["https://d111111abcdef8.cloudfront.net", "https://xr-staging-lb-123456789.ca-central-1.elb.amazonaws.com", "https://staging.expatready.com/", "https://XN--BCHER-KVA.example"].map((u) => makeCalendarBinding({ environment: "test", ring: RING, appUrl: LOCAL_URL, google: GOOGLE, publicEnv: { STUDIO_PUBLIC_URL: u } as NodeJS.ProcessEnv }));
+  ok("FO-3s6 (1) pass (break r1 m1): the stack's real address kinds bind (CloudFront, load balancer, domain, punycode)", cloud.every((b) => b.port instanceof GoogleCalendarAdapter), cloud.map((b) => b.origin));
   ok("FO-3s6 (2) fail: production with no Google pair → NOT_BOUND (unset pair, or no pair handed over)", [prodOff, prodNone].every((b) => b.port === null && b.notReady === NOT_BOUND && b.providers.length === 0));
   const prodOn = makeCalendarBinding({ environment: "production", ring: RING, appUrl: LOCAL_URL, google: GOOGLE, publicEnv: HTTPS });
   ok("FO-3s6 (2) pass: production with the pair, the ring and an https address binds Google (the pair is the founder's step, after PF-19gg)", prodOn.port instanceof GoogleCalendarAdapter && prodOn.fake === null);

@@ -67,14 +67,14 @@ function MyCalendar() {
   };
 
   // FO-3s6: Dismiss takes the notice away and puts the focus on the next action (Connect or Reconnect), else the section's
-  // heading, never on nothing (WCAG 2.4.3).
+  // heading, else the section itself (calendar not available; break r1 m2), never on nothing (WCAG 2.4.3).
   const dismissBack = () => {
     params.delete("calendar"); setParams(params, { replace: true });
-    requestAnimationFrame(() => (document.querySelector<HTMLElement>("[data-calendar-connect], [data-calendar-reconnect]") ?? document.getElementById("cal-state"))?.focus());
+    requestAnimationFrame(() => (document.querySelector<HTMLElement>("[data-calendar-connect], [data-calendar-reconnect]") ?? document.getElementById("cal-state") ?? document.getElementById("cal-root"))?.focus());
   };
 
   return (
-    <div className="flex max-w-2xl flex-col gap-6">
+    <div id="cal-root" tabIndex={-1} className="flex max-w-2xl flex-col gap-6 outline-none">
       {back ? (
         <Notice tone={back === "connected" ? "ok" : "warn"} action={<Button variant="outline" onClick={dismissBack}>Dismiss</Button>}>
           <span role="status" data-calendar-back={back}>{WORDS.back[back]}</span>
