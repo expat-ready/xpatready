@@ -41,8 +41,8 @@ Cost: US$0 (no model call, live AI off). Context: about 45% of 400k at this push
 * Breaker's question: a Content publisher may test an ExpatReady-owned email (only to their own inbox), though only a Platform Owner publishes it. Recommend yes, as built; Lead to confirm (question 2).
 
 **Questions for the tech lead**
-2. Content publisher testing an ExpatReady email: recommend allowed (own inbox only), as built; confirm.
-1. Folding `test-send.ts`'s 10-line key re-check into `service.ts`'s `change()` after #5419 merges: recommend a small follow-up row (PF-120-f3), not this PR, so this PR stays clear of #5419.
+2. Content publisher testing an ExpatReady email: **answered by Lead 39 (16:30 IST): yes**, own sign-in address only, never a typed one; a preview, nothing published; the audit line records who sent which template version (it does: staff, template, channel, language, `sent` draft or version). As built.
+1. **Answered by Lead 39 (16:2x IST): keep it here; follow-up row PF-120-f3 folds it after #5419.** Folding `test-send.ts`'s 10-line key re-check into `service.ts`'s `change()` after #5419 merges: recommend a small follow-up row (PF-120-f3), not this PR, so this PR stays clear of #5419.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
