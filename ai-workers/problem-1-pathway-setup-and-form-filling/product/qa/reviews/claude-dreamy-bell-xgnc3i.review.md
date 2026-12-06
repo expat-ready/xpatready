@@ -113,3 +113,85 @@ Journeys walked on :4642 in Chromium as a browser user would, with the staff ses
 Changes: finding 1 must be fixed (update the two stale suite lines, then show the selected suites' exit code) before Approve.
 
 Reviewer: Changes 6e6763eb1b3cc14323ee15166dda72fcb9a48e4c
+
+---
+
+# Review round 2: diff only (P-277), `git diff 6e6763eb1b..59aa186fe5`
+
+Head reviewed: 59aa186fe514ea4a9011bf1c03922095857e6c2e. Files read: `case-firm-door.ts`, `check_csnt1d_panel_browser.cjs`,
+`check_qa896_staff_session_door.ts`, `journeys/j_77.ts`, `web/src/lib/api.ts`, `web/src/runtime/cases.tsx`, the PR body.
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+Fix PR (round-1 finding 1 is a stale test expectation): the **root cause** is fixed. Both suites now state the intended
+behaviour, not the bug.
+
+## What I ran (isolated copy `rv896b` on :4652, PLATFORM_IDENTITY=local, started and stopped by me; live AI off, US$0)
+* `tests/check_qa896_staff_session_door.ts 4652 xr_studio_rv896b`: **21 passed, 0 failed, exit 0** (includes the new breaker-m1 line).
+* `tests/check_csnt1d_panel_browser.cjs 4652 xr_studio_rv896b`: **55 passed, 0 failed, exit 0**. Both "DP9 fail … sees "No such case."" lines pass (1440 and 375).
+* `tests/journeys/j_77.ts rv896b 4652`: **73/75, exit 1**. DW3 (screen) passes. The 2 failures are W7, and the cause is not in this diff:
+  the W7 fixture (`j_77.ts:288-292`, lines this PR does not change) looks up `combination_key = 'sp.outside'`, and a fresh copy
+  has no such row (it has `sp.student`, …). The `case_stage` insert hits a not-null on `combination_id`. The multi-statement `sql()`
+  runs as one transaction, so it rolls back as a whole, **including the new `filing_record … firm_id` row**. `m3.ts:21` swallows the
+  error. I replayed the fixture by hand in a rolled-back transaction to confirm this. So the `firm_id` fix may be right, but on my copy
+  W7 cannot show it. The builder reports 76/76, so their copy probably had `sp.outside` published. Not a finding (outside the diff,
+  round 2); it is a note for the tech lead below.
+* Browser walk of my own (Chromium, B's local session in sessionStorage, A's person in the picker) at 400 and 1440 px: `/cases/<A>`
+  shows "This case could not be opened · No such case." with no A reference and no sideways scroll, settled in 0.3-0.6 s. `/cases`
+  shows "Not your firm" with the server's words (breaker m3 fixed).
+
+## Round-1 findings
+1. **Important 1 (stale suite lines): fixed.** csnt1d DP9 (`check_csnt1d_panel_browser.cjs:238-242`) and J-77 DW3 (`j_77.ts:271-275`)
+   now expect "No such case." with no notes panel, no decision panel and no act. Each one still fails if the case renders. Run
+   above. The builder left the full `run-suites.sh --changed` (486) to the PR's own check when the PR is marked ready. That check
+   gates the merge, so it resolves the "suites not run" half.
+2. Nit 2: fixed (`check_qa896_staff_session_door.ts:61-63`: `asked` is reset and asserted empty).
+3. Nit 3: fixed (`web/src/lib/api.ts:7-9`: the comment names the cycle and its rule).
+4. Nit 4: fixed, with one residue (Nit R2-1 below).
+
+## Breaker minors addressed in this diff
+* **m1 (existence oracle): fixed.** `case-firm-door.ts:124` throws the route's own `HttpException("No such case.", 404)`. The new API
+  line compares A's real case with a made-up id under a simulated client plus B's session: same status, same body (passes here).
+  This is narrower than before: no other refusal path changed, and the 403 branch is unchanged apart from its words.
+* **m3 (list words): fixed.** `cases.tsx:180-181` checks `SIMULATED_PERSON_OTHER_FIRM` before the generic 403 and shows the server's
+  `detail` (through `ApiError.message`). Other 403s keep their old words.
+* m2 and m4 are listed in the PR as known limits for QA-622. Agreed: both are Q2 or by design, and closing them here would be new scope.
+
+## New findings (diff only)
+
+### R2-1. Nit: the new words name a label that is hidden below 1024 px (wording, EXPERIENCE: next step obvious)
+`case-firm-door.ts:125` says "Choose a person of your own firm in “Acting as” at the top of the page." The "Acting as" text is
+`hidden … lg:inline` (`web/src/components/frame.tsx:185`). At 400 px it is not shown (measured: not visible). The control there
+is a bare select whose accessible name is "Simulated person". Fix: name something visible at every width, e.g. "… in the person
+menu at the top of the page", or show the label at all widths. Desktop staff see it, so this is not a blocker.
+
+## Journey test (reviewer role, round 2; the one score for this check)
+Main fail path, list refusal and data underneath re-walked as above. Changes from round 1: the list refusal now says what to do
+(+½ next step, +½ error recovery), the API no longer tells apart a real case from a made-up one, and the page settles in under 1 s here.
+
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | B cannot see A's case; the list is refused under A's person |
+| Next step obvious | 1 | the list names where to choose a person (at 1024 px and wider; R2-1 below that) |
+| Plain words | ½ | "simulated person chosen in this browser" is still Studio jargon (demo chrome, Q2) |
+| Feedback and state | 1 | a clear error box on both refusals |
+| Correct data | 1 | no A reference on the page; 404 identical to a made-up id |
+| Error recovery | 1 | the refusal points to the picker |
+| Accessibility and sizes | 1 | no sideways scroll at 400 or 1440; no new controls |
+| Speed | 1 | 0.3-0.6 s to the refusal on the copy |
+| Visual quality | 1 | the existing error and notice boxes |
+| Trust and sources | 1 | no AI or immigration values touched |
+
+**Journey score: 9.5/10, pass (no 0).**
+
+## For the tech lead
+* J-77 W7 fails on a fresh copy of this head (73/75) because its fixture names the combination `sp.outside`, which a fresh copy does
+  not have. The rollback also hides whether the new `firm_id` line works. The PR's ready check runs J-77. If it goes red on W7, the
+  fix is in the fixture (look up the Study permit combination the copy actually has, or publish it first), not in the door. The
+  builder's "76/76" should say which copy it ran on.
+
+## Verdict (round 2)
+Approve. No open Important. Round-1 Important 1 is fixed at its root, and the risky-PR rule (LR-133) is met. R2-1 is a Nit and can
+follow in any later PR.
+
+Reviewer: Approve 59aa186fe514ea4a9011bf1c03922095857e6c2e
