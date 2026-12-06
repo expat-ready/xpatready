@@ -63,3 +63,35 @@ Commit e72e34a34fbb3e97a7ded3ff333678fcf1f7bf15 (branch claude/great-maxwell-gbo
   * An invalid address shows one notice.
   * Acting as Client A, Client B or the `client` persona shows the refusal once and no mail. The platform inbox by API answers 403 to `x-actor: client`.
   * The non-demo 404 is checked by reading the code only (`link-page.tsx:243`: the platform 404 lists nothing). It was not run, because isolated copies are demo workspaces.
+
+## Round 2 (ff89d9c098)
+
+Diff only (`e72e34a34..ff89d9c098`, studio): `panel.tsx`, `contract.ts`, `link-page.tsx` (comment move), the browser check. Isolated copy `break2_pf4ps` on :4597 (`isolated.sh … start --ttl 30 PLATFORM_IDENTITY=local`, trap stop; never :4400), seeded as `tests/check_pf4ps_access_panel_browser.ts`. One Playwright run at 1024 px with motion **on**; POSTs counted with `page.on("request")`; failures made with `page.route`. Throwaway script deleted, nothing committed.
+
+**Verdict: Approve.** Round 1's M1 is closed on the client side, and I2/m2 (double sends) hold on every path. No Blocker, no Major. Three new Minors, none blocking.
+
+### Minor (new)
+* **r2-m1. A server failure on a dialog can leave a stale state behind it.** A route lets Suspend reach the server (it commits) and then answers 500. The side panel stays open with "Sample gateway failure". The panel behind it still reads Active, while the database says SUSPENDED. A second Suspend gets the 409, the panel closes and the state re-reads, so it recovers. But the words shown are the ungrammatical "You cannot suspended now." (m3). The cause: the new early `return` at `panel.tsx:41` skips `state.refetch()` for every non-409 failure. A refetch kept beside the open dialog would avoid the stale state.
+* **r2-m2. A network failure shows the browser's raw words, as a reason-field error.** With the request aborted, the field reads "Failed to fetch" (`panel.tsx:41` uses `e.message` of a `TypeError`). EXPERIENCE BIC-13 asks for plain words and a way on. The same branch puts every server failure (500, 503, a lost-key 403) on the reason field: `aria-invalid="true"` and the hint replaced, though the reason itself is fine. A Notice in the dialog would say what is really wrong.
+* **r2-m3. Escape and Cancel do nothing while a request is in flight.** Suspend was held for 2 s by a route; Escape was pressed during it, and the panel stayed open with no message. `close()` is a silent no-op while pending (`panel.tsx:61`; unchanged in this PR, but more visible now that a failure keeps the dialog open). Once the request ends, Escape and Cancel work.
+
+### What held (round 2)
+* **One POST per action (I1/m2):** 1 POST each for: Suspend confirm, three `click()`s in one task; 6 Enter presses in the reason field while pending; Suspend confirm, double click; Revoke confirm focused, 5 Enter presses; Restore, three `click()`s; Re-invite, double click.
+* **Reason length (M1, m5):**
+  * Pasting 250 characters (`insertText`) leaves 200 in the field.
+  * A paste of 150 emoji is cut to 199 UTF-16 units. The server's `max` counts the same units, so no 500.
+  * The field is a single line, so Enter cannot add a line break (m5 closed).
+* **Failures keep the dialog (M1, BIC-13):**
+  * Suspend answered 500: the panel stays open, the typed reason is kept, and the server's words are shown. The client is still Active in the panel and in the database.
+  * Escape after the failure closes the panel, and focus returns to Suspend.
+  * Network failure, then Cancel: the panel closes and focus returns to Suspend.
+  * Revoke answered 503 (an HTML body): the dialog stays open with "Something went wrong on our side. Please try again."; **No** closes it and focus returns to Revoke.
+  * End sessions answered 403: the dialog stays open with the server's words, and Escape closes it.
+* **409 while a dialog is open:**
+  * Another tab suspends while my Suspend panel is open → confirm: the panel closes, the result line shows the server's words, the state re-reads to Paused, and focus goes to the heading.
+  * Another tab revokes while my Revoke dialog is open → confirm: the dialog closes, the state shows Revoked, only Re-invite is drawn, and focus goes to the heading.
+* **Focus (m1):** after a successful Suspend (motion on), Restore and Re-invite, focus lands on the "Portal access" heading, inside the panel and not the body. After Escape, Cancel or No it returns to the opener. There was no fight between the 50 ms timer and the dialog's close.
+* **Load error (m8, partly):** a GET answered 500 sets `data-portal-access="error"`.
+* **Page errors:** none during the run.
+
+Breaker: Approve ff89d9c0989abcb6d108a986b86035be04c7b9ce
