@@ -47,10 +47,12 @@ const AUTHOR = "user-A", REVIEWER = "user-C", APPROVER = "user-B";
 type Call = (method: string, path: string, body?: unknown, actor?: string | null) => Promise<Res>;
 
 /** Loads one stream; returns its combination id and each step's refusal, if any (a step a rule refuses stops the stream). */
-export async function loadStream(call: Call, sql: (q: string) => string, s: StreamFile): Promise<{ combination: string; problems: string[] }> {
+/** AS-1c: `parentKey` puts the category under another program (Express Entry's), and `beforeSubmit` adds what the
+ *  release carries besides the gates (its score grids), returning a refusal's words, if any. */
+export async function loadStream(call: Call, sql: (q: string) => string, s: StreamFile, opts: { parentKey?: string; beforeSubmit?: (combination: string) => Promise<string | null> } = {}): Promise<{ combination: string; problems: string[] }> {
   const problems: string[] = [];
   const stop = (what: string, r: Res) => { problems.push(`${s.province}: ${what}: ${r.status} ${JSON.stringify(r.body?.detail ?? r.body?.message ?? r.body?.errors ?? r.body).slice(0, 300)}`); return { combination: "", problems }; };
-  let node = await call("POST", "/program-nodes", { kind: "STREAM", parentKey: PROVINCIAL_NODE, label: s.label }, AUTHOR);
+  let node = await call("POST", "/program-nodes", { kind: "STREAM", parentKey: opts.parentKey ?? PROVINCIAL_NODE, label: s.label }, AUTHOR);
   if (node.status === 409 && node.body?.existing?.key) node = { status: 200, body: { programNodeKey: node.body.existing.key } };
   if (node.status >= 300) return stop("the sub-category", node);
   if (node.body.programNodeKey !== s.combination_key) return stop(`the sub-category's key is ${node.body.programNodeKey}, the file says ${s.combination_key}`, node);
@@ -89,6 +91,7 @@ export async function loadStream(call: Call, sql: (q: string) => string, s: Stre
     const saved = await call("PUT", `/combinations/${combo}/sources/${n.kind}/${encodeURIComponent(n.key)}`, { address: n.address, value: n.value, version: 0, cited: { url: g.source.url, page: g.source.section, quote: q, date: g.source.date } }, AUTHOR);
     if (saved.status >= 300) return stop(`the source of ${n.item} ${n.address} (${n.value})`, saved);
   }
+  if (opts.beforeSubmit) { const why = await opts.beforeSubmit(combo); if (why) { problems.push(`${s.province}: ${why}`); return { combination: combo, problems }; } }
   // 4. submit, sign every change, release by a different person.
   const sub = await call("POST", `/combinations/${combo}/submit`, { note: `AS-2d1: ${s.label}, assessment only; gates quoted from the official page (read 25 Nov 2026), fact wording Sample` }, AUTHOR);
   if (sub.status >= 300) return stop("submitting", sub);
