@@ -1,0 +1,4 @@
+# STATE lines moved by Lead 40, 6 Dec 19:45 IST (word for word; size wall)
+
+⏰ **Account switch ~17:30 IST (A600, founder 14:2x):** Lead 38 resumed as Lead; at 95% lanes push and hand over; refresh the RESUME "Switch of 6 Dec 14:00" numbers at ~17:00. Ladder: 16:00 93 · 18:00 95 · 20:00 97 · 22:00 100 · 24:00 102 (Works 89 at 14:2x).
+▶️ **Lead 39 (local_c6cdc317), from 14:55 IST 6 Dec:** #5412 merged (founder hand merge 15:06). Gate lines posted after the Lead's read: #5379 (R1.117, #5281 closed), #4993 + #5296 (R1.106, migration read), #5330 (R1.1 smoke), #5334 (hold banner), #5293 (tech answers; founder's A, Profile only, P-934), #5419 (QA-882..884), qa Works PRs #5416 (R1.118) and #5421 (R1.116). #5339: lane told to merge main and fix W5 (405 on unserved verbs is right). #5293 title/body swap refused for the Lead ([Undermining Oversight]): founder step through the desk. Switch steps: 17:00 RESUME numbers, 17:20 AS-1/AS-2.
