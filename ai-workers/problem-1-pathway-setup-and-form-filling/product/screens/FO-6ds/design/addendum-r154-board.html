@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FO-6ds addendum r154 board (Sample, draft)</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--b:#d9dde3;--t:#1b1f24;--m:#5b6470;--p:#1f4fd1;--ok:#1d7a3a;--warn:#9a5b00;--info:#1f4fd1;--d:#b42318}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,sans-serif;color:var(--t);background:var(--bg)}
+h1{font-size:18px;margin:0 0 4px}h2{font-size:15px;margin:24px 0 8px}main{max-width:1100px;margin:0 auto;padding:20px}
+.note{color:var(--m);font-size:12px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--b);border-radius:10px;padding:14px}.pill{display:inline-block;border-radius:99px;padding:1px 9px;font-size:12px;font-weight:600}
+.ok{background:#e6f4ea;color:var(--ok)}.warn{background:#fff4e0;color:var(--warn)}.info{background:#e8eefc;color:var(--info)}
+.btn{display:inline-block;min-height:36px;padding:7px 14px;border-radius:8px;border:1px solid var(--p);background:var(--p);color:#fff;font-weight:600}
+.btn[disabled]{opacity:.45}.ghost{background:none;border-color:transparent;color:var(--t)}.link{color:var(--p);text-decoration:underline;margin-right:12px}
+.frame{height:220px;border:1px dashed var(--b);border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--m);background:#fafbfc}
+.n{border-left:4px solid var(--info);background:#f3f6fe;padding:8px 10px;border-radius:6px;margin:8px 0}.n.d{border-color:var(--d);background:#fdf0ef}.n.ok{border-color:var(--ok);background:#eef8f1}
+label{display:flex;gap:8px;align-items:flex-start;margin:10px 0}
+</style></head><body><main>
+<h1>FO-6ds addendum r154: Sign for the firm, Signed copy, honest words</h1>
+<p class="note">Draft board for the tech lead, 6 Dec 2026. All names and dates are Sample. Concept: <code>../concept-addendum-r154-draft.md</code>. Legal points: Unconfirmed: no counsel.</p>
+
+<h2>S1 Retainer page · Client signed · viewer is the representative</h2>
+<div class="grid">
+<div class="card"><div><strong>Retainer for Client A (Sample)</strong> <span class="pill warn">Client signed</span></div>
+ <div class="card" style="margin-top:10px"><strong>Sign for the firm</strong>
+ <p>Client A (Sample) signed on 6 Dec 2026. You sign last, as the representative.</p>
+ <label><input type="checkbox"> I agree to sign this agreement electronically.</label>
+ <button class="btn" disabled>Sign for the firm</button> <span class="note">(enabled once ticked)</span></div></div>
+<div class="card"><strong>Sign for the firm</strong> — after the click
+ <div class="frame" style="margin-top:8px">iframe title="Signing page" (stand-in on a copy · BoldSign on the Mac)</div>
+ <p class="note"><a class="link" href="#">Open the signing page in a new tab</a> if it does not show above.</p>
+ <button class="btn ghost">Cancel</button></div>
+<div class="card"><strong>Same page · another Owner (not the representative)</strong>
+ <div class="card" style="margin-top:10px"><strong>Sign for the firm</strong><p>Waiting for Representative (Sample) to sign for the firm.</p></div>
+ <div class="n d"><strong>Refusal example (CLIENTS_FIRST):</strong> The firm signs last, after every client has signed.</div></div>
+</div>
+
+<h2>S2 Prospect page · retainer card · Signed</h2>
+<div class="grid">
+<div class="card"><strong>Retainer</strong> <span class="pill ok">Signed</span>
+ <p>Signed by Client A (Sample) and Representative (Sample) on 6 Dec 2026.</p>
+ <a class="link" href="#" title="Download the signed copy of Client A (Sample)'s retainer">Signed copy</a><a class="link" href="#" title="Who signed, when and how, from the signing provider.">Evidence</a><a class="link" href="#">Open the retainer</a></div>
+<div class="card"><strong>Retainer page · Signed</strong>
+ <div class="n ok">Signed. The signed copy is filed on Client A (Sample). <a class="link" href="#">Signed copy</a><a class="link" href="#">Evidence</a></div>
+ <p class="note">Signed on paper: no e-signed buttons; the existing paper download stays.</p></div>
+</div>
+
+<h2>S3 Signature requests section · words only</h2>
+<div class="grid"><div class="card"><strong>Employment offer - Sample Worker</strong> <span class="pill info" title="Waiting for the signers to open the emailed link.">Sent</span>
+ <p>0 of 2 signed · Client B (Sample): not opened · Representative (Sample) (firm): signs next</p><p class="note">Sent 6 Dec 2026 · Expires 20 Dec 2026</p>
+ <p class="note">Gone: "Recorded", "No one is emailed yet", the BR-10 notice.</p></div>
+<div class="card"><strong>S4 (Q1 yes) · row in Client signed, viewer is its firm signer</strong>
+ <p>1 of 2 signed · Client B (Sample): signed 6 Dec · You (firm): <a class="link" href="#">Sign for the firm</a></p>
+ <p class="note">Opens a right panel with the same consent and frame as S1.</p></div></div>
+</main></body></html>
