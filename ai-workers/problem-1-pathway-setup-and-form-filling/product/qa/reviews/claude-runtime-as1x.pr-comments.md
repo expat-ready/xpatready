@@ -44,3 +44,15 @@ Lines to post, in order:
 Lead allows round 3: round 5 fixes B164's false positive on the grid inputs (grid.with_spouse), test file only; diff-only review, 0 Important.
 
 Reviewer: Approve b94f574b3fe83b867d50b865884cf8445eb4d623
+
+## 6 Dec, runtime lane (Lead 37's ask): migration re-stamp, round 6
+
+What changed: no conflict with main, so no merge (P-270). migration-slots.py (ci step "migration slots") refused the stamp 20261205223000: main now holds 20261205223000_shared__pf117_account_manager and 20261205230000_cases__cs106c_lead_assessment. 487e0eb16a renames the folder to 20261206062600_library-score-grids__as1x_grid_language as the check names (SQL unchanged; stamp comment only). Checks on 487e0eb16a: migration-slots check and --batch PASS; check_as1x_grid_language 22/22 on an isolated copy (migrations from scratch, started and stopped in the run); check_b164_no_engine_keys 68/68; check_as1s_scores, check_as1c_express_entry_cited, check_b148_words exit 0; typecheck.mjs PASS (no new type errors). Diff-only review round 6 (fresh screen-reviewer): Approve, 0 findings (screens/AS-1x/review.md). The PR's diff is AS-1x's 14 files only.
+
+For the Lead (a lane cannot edit the PR body, P-911): sync the PR body from qa/reviews/claude-runtime-as1x.pr-body.md: its Storage line now names 20261206062600_library-score-grids__as1x_grid_language (the live body still says 20261204140000_…).
+
+Lines to post, in order:
+
+Lead allows round 4: round 6 is the migration re-stamp migration-slots.py asked for (main's newest is now 20261205230000), rename only; diff-only review, 0 Important.
+
+Reviewer: Approve 487e0eb16acf8a1a14724d27e8400ad80ce7fc0e (records only after it: review.md round 6, this file, claude-runtime-as1x.handover.md)
