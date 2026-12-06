@@ -37,9 +37,9 @@ Mutation: frame.tsx again={false} -> W4 fail fails (exit 1)
 Mutation: session.ts (before review r1) no person check, no dormant guard, a 503 refresh reported as success -> W6 fail, W7 fail, W8 fail fail (exit 1)
 Mutation: session.ts (before review r2) no "ended here" stop, no 30-second pause, the mark cleared by a page's "none" -> W6 (m4), W6 mark, W8 (m5) fail (exit 1)
 Mutation: sales-frame.tsx setStaffToken(null) (before review r2) -> W9 fail and W9 pass fail (exit 1)
-MUTM1
-MUTM2
-MUTM3
+Mutation: session.ts signOutStaff takes any remembered session's cookie as its own (fresh break M1, m1) -> W10 fail, W10 C still in, W11 fail, W11 pass fail (exit 1)
+Mutation: session.ts an ending tab clears the mark whoever's it is (fresh break m2) -> W12 fail and W12 pass fail (exit 1)
+Mutation: session.ts no storage listener (fresh break m3) -> W10 pass fails (exit 1)
 
 ## Review findings, each answered once
 * Round 1 reviewer (c4a1ec3) I1, a tab could become another person at its refresh: fixed in c7ed02a (W6). Breaker B1: the same.
@@ -50,7 +50,7 @@ MUTM3
 * Round 2 reviewer finding 5 / breaker B2, Sales' Sign out on a dormant tab refreshed instead: fixed in 9e7d52e (W9). Breaker M3, Sales' Sign out never reached the server (in round 1's build too): fixed in 9e7d52e (W9: the cookie cleared).
 * Round 2 reviewer nit, a doubled doc line: removed in 9e7d52e.
 * Breaker m4 (calls without a token after a refused refresh; the other person's mark cleared): fixed in 9e7d52e (W6). m5 (no pause in an outage): fixed in 9e7d52e (W8).
-* Fresh breaker (2311276) M1, a dormant tab's Sign out ended the other person's session through their cookie: fixed in FIXSHA (W10). m1, a live sign-out cleared the other person's cookie and mark: fixed in FIXSHA (W11). m2, a revoked tab cleared the other person's mark: fixed in FIXSHA (W12). m3, a tab on the card did not notice a sign-in in another tab: fixed in FIXSHA (W10 pass). Fresh reviewer (2311276): Approve, its one nit the test file's name (as round 1 nit, kept).
+* Fresh breaker (2311276) M1, a dormant tab's Sign out ended the other person's session through their cookie: fixed in a148d63 (W10). m1, a live sign-out cleared the other person's cookie and mark: fixed in a148d63 (W11). m2, a revoked tab cleared the other person's mark: fixed in a148d63 (W12). m3, a tab on the card did not notice a sign-in in another tab: fixed in a148d63 (W10 pass). Fresh reviewer (2311276): Approve, its one nit the test file's name (as round 1 nit, kept).
 * Breaker m1 (a new tab whose restore gets 503 shows the plain card, no retry): not changed; the mark is kept, so the next load tries again; one reload in an outage.
 * Breaker m2 (local only: a leftover cookie overrides a stand-in session handed to a tab): the restore now never runs over a session the tab holds (stand-in included); the stand-in is refused on Cognito.
 * Breaker m3 (a sign-out crossing a refresh leaves a cookie behind): not changed; the server already refuses it (the session is revoked).
