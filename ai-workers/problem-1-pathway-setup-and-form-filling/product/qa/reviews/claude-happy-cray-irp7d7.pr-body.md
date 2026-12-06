@@ -14,7 +14,7 @@
 * Filing channel: LMIA Online. Employment agreement templates EMP5711 and EMP5712.
 * A "what changed since" line for each page date.
 
-**Marked Sample:**
+**Marked Sample** (each row gives its reason, page gone / unreachable from cloud / not read, and the URL tried; accepted by Lead 37 on 6 Dec):
 * The LMIA application form numbers, and any schedules: forms page 404, and no number on the requirements or stream pages. Three tries, then stopped.
 * The fields each ad must contain: the advertising page is now a 404.
 * The per-occupation Job Bank medians: jobbank.gc.ca is not reachable from the cloud copy.
@@ -26,6 +26,8 @@
 * What counts as "national in scope".
 * When the validity clock starts.
 * The fee date rule.
+
+**Follow-up (Lead 37):** a Mac read of Job Bank and LMIA Online, as a row after R1.91's Mac lane.
 
 **Done when:** every value the two rows name is in the table with page, quote and date, or marked Sample, plus a "what changed since" line per page date. Checked by reading against CS-98r's five tables and CS-98a's columns.
 
