@@ -1,0 +1,2 @@
+Entry points: AS-2cs: `GET …/people/:personId/assessment/shares` (key `agent/assessment:view`: can_share, the review setting, the copies), `GET …/assessment/:aid/share/preview` (key `:share`: the copy rendered, nothing stored, audited `assessment.previewed`), `GET …/assessment/shares/:sid/file` (key `:view`: one stored copy of the person's chain, inline, sandboxed) in `assessment/share.ts`
+Tests: tests/check_as2cs_share_browser.ts

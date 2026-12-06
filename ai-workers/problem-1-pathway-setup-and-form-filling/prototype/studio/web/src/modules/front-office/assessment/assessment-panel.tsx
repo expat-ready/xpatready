@@ -8,8 +8,10 @@
 //   * Override with a required reason (key override, BR-6) and Mark reviewed (key review, BR-7), each in a side panel;
 //   * History, newest first, a page at a time (BR-8).
 // No `view` key: nothing is drawn and nothing is asked (BR-10).
+// AS-2cs (product/screens/AS-2cs/concept.md): Share with client on each card (key share; share/share-dialog.tsx), hidden on
+// a neutral lead with the line "Engage the lead to share an assessment"; the copies made, under "Documents".
 import * as React from "react";
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Field, Notice, Panel, Pill, Select, Table, Textarea } from "@/components/ui/controls";
 import { FoldOut } from "@/components/fold-out";
 import { useToast } from "@/lib/api";
@@ -20,6 +22,9 @@ import { useStaff } from "../sales/sales-frame";
 import { Loading } from "../sales/loading";
 import { ASSESS_KEY, base, day, History, Outcome, OUTCOME_TONE, OUTCOME_WORDS, points, ROLE_WORDS, Run, staffIdOf, type Grid, type RuleLine } from "./contract";
 import { RunSheet, type Opening } from "./run-sheet";
+import { ENGAGE_LINE, SHARE_KEY, Standing } from "./share/contract";
+import { ShareDialog } from "./share/share-dialog";
+import { ShareDocuments } from "./share/documents";
 
 export const READ_ONLY = "Running an assessment needs a role that may run assessments: ask your firm's Owner or Admin.";
 const RULE_STATE = { met: ["Met", "ok"], not_met: ["Not met", "danger"], not_answered: ["Not answered", "warn"] } as const;
@@ -38,7 +43,10 @@ function PanelBody({ personId, prospectId, name }: { personId: string; prospectI
     queryFn: async ({ pageParam }) => History.parse(await staffApi(`${base(personId)}/history?limit=50${pageParam ? `&before=${encodeURIComponent(pageParam)}` : ""}`)),
     getNextPageParam: (last) => last.next_before ?? undefined,
   });
-  const [sheet, setSheet] = React.useState<{ kind: "run"; opening: Opening } | { kind: "override" | "review"; run: Run } | null>(null);
+  // AS-2cs: whether this person may be given a copy, the firm's review setting and the copies made (the server's words).
+  const standing = useQuery({ queryKey: ["fo", "assessment", personId, "shares"], retry: false, queryFn: async () => Standing.parse(await staffApi(`${base(personId)}/shares`)) });
+  const mayShare = can(me, SHARE_KEY);
+  const [sheet, setSheet] = React.useState<{ kind: "run"; opening: Opening } | { kind: "override" | "review"; run: Run } | { kind: "share"; run: Run } | null>(null);
   const opener = React.useRef<HTMLElement | null>(null);
   const open = (e: React.MouseEvent<HTMLElement>, s: NonNullable<typeof sheet>) => { opener.current = e.currentTarget; setSheet(s); };
   const back = () => (opener.current?.isConnected ? opener.current : document.querySelector<HTMLElement>("[data-assess-open]"));
@@ -57,6 +65,7 @@ function PanelBody({ personId, prospectId, name }: { personId: string; prospectI
         {mayRun ? <Button size="sm" data-assess-open onClick={(e) => open(e, { kind: "run", opening: {} })}>Assess</Button> : null}
       </div>
       {!mayRun ? <p data-assess-read-only className="mt-1 text-xs text-text-muted">{READ_ONLY}</p> : null}
+      {mayShare && standing.data && !standing.data.can_share && current.some((r) => !r.erased) ? <p data-share-engage-line className="mt-1 text-xs text-text-muted">{ENGAGE_LINE}</p> : null}
       <div className="mt-3 flex flex-col gap-3">
         {history.isPending ? <Loading label="Loading the assessment" rows={1} />
           : history.isError ? <Notice tone="danger" title={history.error instanceof StaffApiError ? history.error.message : "Could not load the assessment."} action={<Button variant="link" size="sm" onClick={() => history.refetch()}>Try again</Button>} />
@@ -64,18 +73,28 @@ function PanelBody({ personId, prospectId, name }: { personId: string; prospectI
               : current.map((r) => <ResultCard key={r.id} run={r} who={who} mayRun={mayRun}
                   onAnswer={(e, m) => open(e, { kind: "run", opening: { programs: r.program ? [r.program.combination_id] : [], focus: m } })}
                   onOverride={can(me, ASSESS_KEY.override) ? (e) => open(e, { kind: "override", run: r }) : undefined}
-                  onReview={can(me, ASSESS_KEY.review) ? (e) => open(e, { kind: "review", run: r }) : undefined} />)}
+                  onReview={can(me, ASSESS_KEY.review) ? (e) => open(e, { kind: "review", run: r }) : undefined}
+                  onShare={mayShare && standing.data?.can_share ? (e) => open(e, { kind: "share", run: r }) : undefined} />)}
+        {/* Fresh review I1: the client copies read has its loading and error states (the button and the list depend on it). */}
+        {standing.isPending && current.length ? <Loading label="Loading the client copies" rows={1} />
+          : standing.isError ? <Notice tone="danger" title={standing.error instanceof StaffApiError ? standing.error.message : "Could not load the client copies."} action={<Button variant="link" size="sm" onClick={() => standing.refetch()} data-share-standing-retry>Try again</Button>}>Sharing with the client and the person's client copies are shown once this loads.</Notice> : null}
+        {standing.data && (standing.data.items.length || standing.data.can_share) ? <ShareDocuments personId={personId} items={standing.data.items} who={who} /> : null}
         {runs.length ? <HistoryList runs={runs} who={who} more={history.hasNextPage ? () => history.fetchNextPage() : undefined} loadingMore={history.isFetchingNextPage} /> : null}
       </div>
       {mayRun && sheet?.kind === "run" ? <RunSheet personId={personId} prospectId={prospectId} name={name} opening={sheet.opening} ranBefore={ranBefore}
         onOpenChange={(o) => { if (!o) setSheet(null); }} returnFocus={back} /> : null}
-      {sheet && sheet.kind !== "run" ? <ActionSheet personId={personId} kind={sheet.kind} run={sheet.run} onClose={() => setSheet(null)} returnFocus={back} /> : null}
+      {sheet?.kind === "share" && standing.data ? (() => {
+        // Breaker M2: the live run while it is current (a review shows at once); else the run as opened, said "no longer current".
+        const live = current.find((x) => x.id === sheet.run.id);
+        return <ShareDialog personId={personId} name={name} run={live ?? sheet.run} gone={!live || !!live.erased} standing={standing.data} mayReview={can(me, ASSESS_KEY.review)} who={who} onClose={() => setSheet(null)} returnFocus={back} />;
+      })() : null}
+      {sheet && (sheet.kind === "override" || sheet.kind === "review") ? <ActionSheet personId={personId} kind={sheet.kind} run={sheet.run} onClose={() => setSheet(null)} returnFocus={back} /> : null}
     </section>
   );
 }
 
-function ResultCard({ run, who, mayRun, onAnswer, onOverride, onReview }: { run: Run; who: (a: string) => string; mayRun: boolean;
-  onAnswer: (e: React.MouseEvent<HTMLElement>, m: { role: string; key: string }) => void; onOverride?: (e: React.MouseEvent<HTMLElement>) => void; onReview?: (e: React.MouseEvent<HTMLElement>) => void }) {
+function ResultCard({ run, who, mayRun, onAnswer, onOverride, onReview, onShare }: { run: Run; who: (a: string) => string; mayRun: boolean;
+  onAnswer: (e: React.MouseEvent<HTMLElement>, m: { role: string; key: string }) => void; onOverride?: (e: React.MouseEvent<HTMLElement>) => void; onReview?: (e: React.MouseEvent<HTMLElement>) => void; onShare?: (e: React.MouseEvent<HTMLElement>) => void }) {
   const title = run.program ? run.program.name : "Erased assessment";
   if (run.erased || !run.outcome_shown) return <article data-assessment-card className="rounded-lg border border-border p-3 text-sm text-text-muted">This run was erased: its answers and result are no longer kept.</article>;
   const overridden = run.overrides[0];
@@ -111,7 +130,8 @@ function ResultCard({ run, who, mayRun, onAnswer, onOverride, onReview }: { run:
       </div>
       {run.overrides.length ? <ul className="text-xs text-text-muted [overflow-wrap:anywhere]" data-overrides>{run.overrides.map((o) => <li key={o.id}>Changed to {OUTCOME_WORDS[o.label as Outcome] ?? o.label} by {who(o.by)} on {day(o.at)}: {o.reason}{o.note ? ` · ${o.note}` : ""}</li>)}</ul> : null}
       {run.reviews.length ? <ul className="text-xs text-text-muted [overflow-wrap:anywhere]" data-reviews>{run.reviews.map((v) => <li key={v.id}>Reviewed by {who(v.reviewer)} on {day(v.at)}{v.note ? `: ${v.note}` : ""}</li>)}</ul> : null}
-      {onOverride || onReview ? <div className="flex flex-wrap gap-2">
+      {onOverride || onReview || onShare ? <div className="flex flex-wrap gap-2">
+        {onShare ? <Button size="sm" variant="outline" data-share-open onClick={onShare}>Share with client</Button> : null}
         {onOverride ? <Button size="sm" variant="outline" data-override-open onClick={onOverride}>Override</Button> : null}
         {onReview ? <Button size="sm" variant="outline" data-review-open onClick={onReview}>Mark reviewed</Button> : null}
       </div> : null}
