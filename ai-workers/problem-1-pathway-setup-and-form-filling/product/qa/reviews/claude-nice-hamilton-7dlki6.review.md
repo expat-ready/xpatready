@@ -132,3 +132,78 @@ timezone". For a later row; not this PR.
 * The Cognito path (R1.5, held).
 
 Reviewer: Changes d340171b5553dec5531ee2cf5bad62894ab709d4
+
+---
+
+# Round 2 (diff only, P-277): `d340171b55..12aceed534`
+
+Head reviewed: `12aceed534adb7c32c01066f9abce82002993c62`. I read only `git diff d340171b5553dec5531ee2cf5bad62894ab709d4..12aceed534`
+(5 commits, 10 files) and raise nothing outside it. Still a risky PR (§5, staff permissions and a no-session door): each
+round-1 Important is checked fixed below.
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this round)
+
+## What I ran (isolated copy `rev117b` on :4831, never :4400; AI_LIVE=off; US$0; stopped after, database removed)
+* `tests/check_pf117_staff_browser.ts 4831 xr_studio_rev117b` at `12aceed534`: **61/61, exit 0**, including the new Admin,
+  Support, Cancel invite, Owner-reason, token-cleared and focus-return checks.
+* Not re-run: j_117, qa_r117_qa875, check_pf1_module_routes (builder's runs, 15/15 twice, 2/2, 28/28; the diff does not
+  touch their code paths beyond what the browser check above covers).
+
+## Round-1 Important findings
+1. **Stray `web/src/modules/_pf1_app/routes.tsx` (stray test artifact): closed.** Deleted in 7142e8eaea; nothing under
+   `_pf1_app/` is tracked at the head. Root cause fixed (the file is gone), not a symptom.
+2. **SA7-D5 ("Manage staff" is the Platform Owner's alone) checks that could not fail (test proves nothing): closed.**
+   `tests/check_pf117_staff_browser.ts:128-148`:
+   * The `if (hasStaff)` branch is gone. Support must have no Staff link (count === 0), and typing `/system/staff` must show
+     the no-key words with no list, Invite or row action.
+   * Firms now waits for a row or the error before counting Change (`:135`), not a fixed 1.5 s.
+   * A seeded Admin pass. The check asserts the exact action list on an active Support row (`["end","deactivate"]`, `:144`).
+     Removing the `manage` gate in `actionsFor` (`staff-contract.ts:56`, which would add `reset`) or the `remove` gate
+     would now fail it. It also asserts nothing is offered on the Owner's row (`:145`) and that the server refuses the
+     Admin's deactivation of the Owner (403, Owner stays ACTIVE, `:146-147`).
+
+## Round-1 Nits and Questions (for the record)
+* Nit 3 (one country only): fixed. `staff-page.tsx:37-38, 44` takes a comma or space separated list, checks
+  each code and sends them all.
+* Nit 4 (stale Firms header comment): fixed, `firms-page.tsx:6`.
+* Nit 5 (the account-manager column past the table edge at 1024): not touched. Still a Nit, does not block.
+* Question 3 (Cancel invite untested): now tested (`check_pf117_staff_browser.ts:113-118`: row reads Setup incomplete, the
+  link answers 410).
+
+## Breaker round 1
+* **M1 (stray fixture): closed** (same as Important 1).
+* **M2 (inviting a Platform Owner needs a reason the form lacked): closed.** `staff-page.tsx:37, 44, 68` shows a Reason field when
+  Platform Owner is ticked. It refuses an empty reason before sending, and sends `reason` only with that role. That
+  matches the server rule at `staff.ts:117` (the role, given or removed, needs a reason). The server's `fields.reason`
+  would also land on the field. Tested both ways: refused with nothing created, then sent with a reason
+  (`check_pf117_staff_browser.ts:95-104`).
+* **m1 (token left in the address bar and history): closed.** `accept-invite-page.tsx` removes the fragment with
+  `history.replaceState` on mount and on each new link, the same way the sibling pages do. Asserted at
+  `check_pf117_staff_browser.ts:51`.
+* **m2 (a newer link opened in the same tab is ignored): closed.** A `hashchange` listener reads the new token. A counter in
+  the query key and on `Steps` makes the same link opened again read afresh. Since the fragment is always cleared, any
+  link click changes the hash and fires the listener. Exercised by `:52` (`goto(fresher)` in the same page, the used link's
+  410 words).
+* **m3 (focus lost after the Staff dialogs close): closed.** All three dialogs pass `returnFocus` (the shared `Dialog`'s
+  `onCloseAutoFocus`, `controls.tsx:89`). Focus returns to the opener's button, found again by a selector after the list
+  is read again, or to the heading when that row's button is gone. Asserted after an invite through step-up (`:105`).
+  The row-action and handover return paths are by reading only.
+* **m4 (list stale after a refusal): closed.** `ActionDialog` now calls `refresh()` on a refusal (`staff-page.tsx:92`).
+  Not covered by a test (a two-tab race); acceptable for a minor.
+* **m5 (Admin offered doomed actions on the Owner's row): closed.** `actionsFor(status, keys, privileged)` drops `end` and
+  `deactivate` on a Platform Owner target unless the actor holds Manage staff. That is the server's own rule
+  (`staff.ts:106-107`, `PRIVILEGED_TARGET`). Asserted at `:145`.
+
+## Scorecard change
+* D16 testability 3 → 4: Important 2 is closed and Cancel invite is covered. m4 and two of the focus-return paths are still
+  untested.
+* D1 → 4 stays (Nit 3 closed; SA-7-47 per-firm override is still the open Question 1 for the tech lead).
+* Journey score unchanged at **9/10, pass**: the diff changes no journey step's outcome. Report:
+  `product/screens/PF-117/journey-test-reviewer-2026-12-05.md`.
+
+## Open
+* No open Important. Nit 5 and Questions 1, 2 and 4 from round 1 remain for the builder and tech lead; none blocks.
+
+**Verdict: Approve**
+
+Reviewer: Approve 12aceed534adb7c32c01066f9abce82002993c62
