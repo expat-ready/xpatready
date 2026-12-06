@@ -15,3 +15,9 @@ Results on 423f939e8 / a68dec7fe: check_pf11x_case_firm_export.ts 18/18; run-sui
 Reviewer: Approve <the PR's full head SHA>
 
 Then ready and `review: approved`.
+
+5. Fresh diff-only re-review (Lead 39, 6 Dec): the PR head 23b4a0c089807f4035d66cb5ef6ea24295690ced was re-reviewed against the approved merge fc33af458 (records only: pr-comments and handover; no app change; the PR still holds its 10 files): reviewer Approve, 0 Important, 0 Nit. This replaces items 2 and 4. Post this line:
+
+Reviewer: Approve 23b4a0c089807f4035d66cb5ef6ea24295690ced
+
+The only commit after 23b4a0c08 is this records commit (this item and the hand-over line), so if the label guard needs the line on the PR's very newest head, check `git diff 23b4a0c089807f4035d66cb5ef6ea24295690ced..<PR head> --stat` shows only these two qa/reviews files and post the same line with that head's full SHA. Then ready and `review: approved`.
