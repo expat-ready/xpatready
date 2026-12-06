@@ -158,3 +158,13 @@ Re-run on this head (US$0, no port): check_fo3s2_google_adapter 83/83, check_fo3
 1. **Pre-existing** (module-cards check, `product/tools/module-cards.py tree`/`pr`): 13 tree FAILs and `api/src/MODULE.cases.md` at 41 lines (over 40). origin/main has the same 13 FAILs and the same 41-line file. None names an FO-3s2 file or fragment, and `pr` reports 0 modules touched by FO-3s2. Not this PR's to fix.
 
 Verdict: Approve a6092721f425920e6cf02e97b7fa2886de515a65
+
+## Round 4 (diff-only, `git diff 5fb80483e1 ecae23ceb7`)
+
+0 Important, 0 Nit, 0 Pre-existing.
+
+Scope (REVIEW.md, P-277 diff-only): one line, `api/src/front-office/calendar/google.adapter.ts:90`, the missing-scope refusal now reads "Calendar access was not fully allowed: start again and allow every permission Google asks for." This fixes CI `fast`'s QA-182 failure (P-63: no shown message says box) at its root cause: the message itself, not the sweep. The wording is plain and accurate: Google's consent screen lists each requested access, with granular checkboxes, and asks the user to allow it; the text names the action, not the control. No test asserts the old or the new text (grep of studio/tests for "tick every box" and "not fully allowed": no hits); the remaining "every box" hits are code comments and form-field test labels, which QA-182 does not read.
+
+Re-run on this head (US$0, no port): check_qa182_no_box_words 8/8, check_fo3s2_google_adapter 83/83.
+
+Verdict: Approve ecae23ceb7e6d31a4d8d24483e04dc3c9fd3573f
