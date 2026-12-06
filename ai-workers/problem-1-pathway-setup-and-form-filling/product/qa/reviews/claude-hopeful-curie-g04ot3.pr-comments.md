@@ -81,3 +81,19 @@ touch it; main's one migration does not touch fo_assessment*. Breaker on its own
 check_fo15s 56/56, check_as2c_client_copy 39/39, check_fo15b 40/40 (run-suites, exit 0); j_107 23/23; typecheck PASS (15 known).
 Commits after it are records only (review-fresh.md, break-report.md, this file, the hand-over): post the line on the PR's head after
 `git diff b65e067b8f..HEAD --stat`.)
+
+Comment 12 (Lead 40's two suite failures on 0c7ac43799 fixed, Mac lane on the new account, 6 Dec ~22:xx IST; diff-only re-review;
+the gate line now):
+
+Reviewer: Approve dc88f9c1dcfadbad4f67fd2ed1fc24ae60642702
+
+(0 Important. CI's parts (9) log: (1) axe color-contrast on `button[data-share-confirm]`, "the dialog, reviewed", 1st try only: the
+shared Button's `transition-all` blends grey to blue for ~150 ms when the preview loads, and axe sampled the blend; Share now has
+`transition-none` (tailwind-merge drops `transition-all`, checked), so only its two AA colour pairs are ever drawn. (2) "S3 pass:
+Open shows the stored copy" got about:blank on both tries: CI installs Chrome Headless Shell (log: chromium-headless-shell v1248),
+which has no PDF viewer, so Open's PDF arrives as a download and the tab stays blank. Product unchanged; the check now reads the
+bytes Open hands over, as the tab's blob: or as the download, with every listener set before the click (`Promise.any`); the four
+assertions are unchanged and an empty read still fails. Reviewer: Round Lead 40 (9c6d70beba) and Round Lead 40b (dc88f9c1dc) in
+`screens/AS-2cs/review-fresh.md`. Not run on the Mac: this lane's sandbox refuses a browser launch (Chrome cannot create its
+socket directory), so the suite's proof is CI's pr-suites on the new head. Commits after dc88f9c1dc are records only: post the
+line on the PR's head after `git diff dc88f9c1dc..HEAD --stat`. main not merged in (no conflict, P-270).)

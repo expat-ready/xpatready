@@ -130,3 +130,35 @@ Reviewer: Approve 83509c996cad127fd7be356312163126cbdf194d
 **Verdict: Approve**: the merge brings in only main's changes, leaves every AS-2cs line unchanged, and nothing from main breaks AS-2cs.
 
 Reviewer: Approve b65e067b8fc26f61363ca5e831b3023d21fe2c0c
+
+## Round Lead 40 (diff 0c7ac43799..9c6d70beba)
+
+0 Important, 1 Nit, 0 Pre-existing. Diff only (P-277, P-293): `share/share-dialog.tsx` (+3/-1) and `tests/check_as2cs_share_browser.ts` (+11/-4), a fix PR for the two CI failures in `check_as2cs_share_browser.ts` (job parts (9)). Read only; no browser could start in this sandbox, so I did not run the suite.
+
+**Failure 1, axe color-contrast on `button[data-share-confirm]` in "the dialog, reviewed" (1st try only): fixed at the root.**
+* Cause: the shared `buttonVariants` (`web/src/components/ui/controls.tsx:12`) has `transition-all`. The default variant turns Share from `bg-surface`/`text-text-muted` while disabled to `bg-primary`/`text-primary-foreground` once the preview loads (`controls.tsx:21`). For about 150 ms the colours blend, giving white-ish text on a pale blue. axe ran inside that window on one try and not on the other, which matches a timing flake, not a wrong colour pair. The test context's `reducedMotion: "reduce"` (`check_as2cs_share_browser.ts:88`) does not help, because the button has no `motion-reduce:` rule.
+* Fix (`share-dialog.tsx:89`): `className="transition-none"`. `Button` passes `className` through `cva` and then `cn` = `twMerge(clsx(...))` (`controls.tsx:37`, `web/src/lib/utils.ts:5`). In tailwind-merge 3.6.0, `transition-all` and `transition-none` share the `transition` group (`bundle-mjs.mjs:2694`), so the later class wins. I ran it: `twMerge('transition-all shrink-0 bg-primary transition-none')` gives `shrink-0 bg-primary transition-none`. With no blend, Share is always at one of its two end states, and earlier rounds already checked both (the grey disabled pair; the primary pair). The check still runs axe in the same state and is not weaker. The comment's claim ("always at WCAG 2.2 AA, before and after") is true.
+* Scope: the fix is local to Share; other primary buttons that turn on in the same way can still blend. That is outside this diff, so not raised.
+
+**Failure 2, S3 "Open shows the stored copy" got `about:blank` (both tries): fixed at the root, and the check proves the same thing.**
+* Cause: Open (`share/documents.tsx:16-21`) opens `window.open("", "_blank")`, then sets `w.location.href` to the blob URL of the fetched stored file. Chrome Headless Shell (CI's `playwright install chromium`) has no PDF viewer, so it downloads the PDF and the tab stays on `about:blank`. The old check only waited for a `blob:` URL, so it could never pass on CI. This was a test-environment gap, not a product bug.
+* Fix (`check_as2cs_share_browser.ts:166-173`): a race between the popup reaching `blob:` (a browser with a viewer) and a `download` event on the popup or on the opener. On a download it reads `d.path()` and runs the same `textPdfLines(...)` and whitespace flattening that `blobText` uses (`:103`). The test's default context accepts downloads, so `path()` works.
+* Proof kept: the four assertions are unchanged (`WORDS.LIKELY_ELIGIBLE`, "Reviewed by", the disclaimer's first 60 characters, an `https://` rule page). The bytes still come only from Open's own fetch of `/shares/:id/file`, the stored copy. No fallback re-fetches from the test: if both paths time out, the `.catch` returns `popup.url()` with no file, `stored` is `""` and the check fails. So the check still fails when Open delivers nothing or the wrong bytes. The detail now includes `download: true|false`, which shows which path ran. `popup.close().catch(...)` is harmless.
+* What "shows" means on CI: the check now proves that Open delivers the stored copy's bytes, not that a viewer drew them. The new comment says this honestly; Headless Shell cannot show more.
+
+**Nit 1, `check_as2cs_share_browser.ts:167-169`, flaky-test class (timing):** the `download` listeners are attached only after `popup` resolves, and `Promise.race` settles on the first rejection. If the `download` event arrived before the listener (unlikely, because Open waits for an API round trip first), or if the popup closed early, the check would fail falsely after 15 s. It can never pass falsely. Fix if it ever flakes: start `r.waitForEvent("download")` in the same `Promise.all` as the click, and use `Promise.any` over the success paths so one early rejection does not decide the race.
+
+**Verdict: Approve**. Both CI failures are fixed at their cause; the className override survives `twMerge`; S3 still proves that Open delivers the stored copy's verdict, reviewer, rule pages and disclaimer, and fails when it does not. The suite still has to go green on CI for this head; I did not run it.
+
+Reviewer: Approve 9c6d70bebaebe45dba509405ea62dccef23c85c0
+
+## Round Lead 40b (diff 9c6d70beba..dc88f9c1dc)
+
+0 Important, 0 Nit, 0 Pre-existing. Diff only: `tests/check_as2cs_share_browser.ts` (+8/-3), test only.
+
+* **Nit 1 (Round Lead 40) is closed.** `Promise.race` is now `Promise.any`, so an early rejection (a timeout, or the tab closing after its download) no longer ends the wait. Only the first success counts, and the `.catch` runs only when every path has failed (AggregateError). The opener's `download` wait (`onOpener`) now starts before the click. The popup's own `blob:` and `download` waits can only begin once the popup exists, which is the earliest possible point, and Open's API round trip still comes before any download. So the comment's "every listener is set before the click" is true for the opener and as early as possible for the popup. `onOpener.catch(() => undefined)` silences its late rejection when another path wins.
+* **No false pass path.** Each success path still yields only bytes that Open delivered: the popup's `blob:` URL read by `blobText`, or a real `Download`'s `path()`, which rejects if the download failed so that path drops out. If every path fails, `url` is `"closed"` or `about:blank`, `file` is null, `stored` is `""` and S3 fails. The four assertions are unchanged.
+
+**Verdict: Approve**. The suite still has to go green on CI for this head; I did not run it.
+
+Reviewer: Approve dc88f9c1dcfadbad4f67fd2ed1fc24ae60642702

@@ -20,3 +20,8 @@
 * Update (Lead 38, 6 Dec 15:xx IST): #5263 merged; GitHub showed a conflict, so origin/main merged (b65e067b8f, clean locally,
   P-270); suites 50/56/39/40 + j_107 23/23 + typecheck PASS; diff-only reviewer Approve + breaker Approve on b65e067b8f, staged as
   Comment 11 (the gate line now). Left for the tech lead/desk: post the line on the head, mark ready, label (P-911).
+* Update (Lead 40, 6 Dec ~22:xx IST, Mac lane on the new account): Lead 40's two red checks on 0c7ac43799 fixed in 9c6d70beba
+  (Share `transition-none`: axe caught the grey-to-blue blend) and dc88f9c1dc (the S3 Open check reads the stored PDF as a view or
+  a download: CI's Chrome Headless Shell has no PDF viewer). Diff-only reviewer Approve dc88f9c1dc, staged as Comment 12. The suite
+  could not run on the Mac (sandbox refuses a browser launch); its proof is CI's pr-suites on the pushed head. Left for the tech
+  lead/desk: post the line on the head once pr-suites is green, label (P-911).
