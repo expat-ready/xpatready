@@ -34,11 +34,10 @@ export class FeatureUsage implements FeatureUsagePort {
     if (!FEATURE.test(feature)) throw new Error(`feature usage: "${feature}" is not a feature code`);
     // The business time zone's day (SA-09 BR-15), as the nightly numbers count it.
     const day = new Intl.DateTimeFormat("en-CA", { timeZone: BUSINESS_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(this.d.now());
-    // SA-9-23 (QA-877): a demo firm's use writes nothing (the firm reads its own marker row under PF-12's wall).
+    // SA-9-23: a demo firm's use is kept like any other; the nightly count reads the marker at run time and leaves it out,
+    // so a firm moved out of demo is counted on the next run (QA-877 review: never filtered here).
     try {
-      await withFirm(firmId, () => this.d.db.$executeRaw`INSERT INTO platform_feature_usage (firm_id, feature, day)
-        SELECT ${firmId}::uuid, ${feature}, ${day}::date WHERE NOT EXISTS (SELECT 1 FROM platform_firm_demo WHERE firm_id = ${firmId}::uuid)
-        ON CONFLICT DO NOTHING`);
+      await withFirm(firmId, () => this.d.db.$executeRaw`INSERT INTO platform_feature_usage (firm_id, feature, day) VALUES (${firmId}::uuid, ${feature}, ${day}::date) ON CONFLICT DO NOTHING`);
     } catch (e) { logPort.error("feature_usage_not_recorded", e, { firmId, feature }); }
   }
 }

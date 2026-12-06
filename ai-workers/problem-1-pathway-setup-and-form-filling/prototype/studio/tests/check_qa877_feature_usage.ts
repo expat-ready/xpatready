@@ -6,8 +6,9 @@
 // proved with the entry points. A pass and a fail each:
 //   U1 one use of each feature writes its line (firm, feature, today in the business time zone); a second use the same
 //      day writes no second line; a refused use (a refused invitation) writes none.
-//   U2 the same firm marked Demo (Internal (Sample) plan, PF-118 part 1): one use of each feature writes no line; the
-//      marker cleared, the next use writes it again.
+//   U2 the same firm marked Demo (Internal (Sample) plan, PF-118 part 1): each use still succeeds, its events are kept,
+//      and the nightly Usage numbers (NightlyNumbers.count, the job's own query) leave the firm out (SA-9-23: the marker
+//      is read at run time); the marker cleared, the next count includes the same events.
 //   U3 the line holds no personal data and no money amount: its columns are firm, feature and day only.
 // Sample firms, a SYNTHETIC PDF; no browser, no model call (US$0). Puts sample-firm's plan back at the end.
 //   zsh studio/tools/isolated.sh qa877 4587 start PLATFORM_IDENTITY=local && tsx studio/tests/check_qa877_feature_usage.ts 4587 xr_studio_qa877
@@ -16,7 +17,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { textPdf } from "../acceptance/lib/fixtures.ts";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
-import { BUSINESS_ZONE } from "../api/src/platform/analytics/nightly.ts";
+import { BUSINESS_ZONE, NightlyNumbers } from "../api/src/platform/analytics/nightly.ts";
 import { client, recorder } from "./runtime/api.ts";
 
 const PORT = Number(process.argv[2] ?? 4587), DBNAME = process.argv[3] ?? "xr_studio_qa877";
@@ -90,6 +91,9 @@ try {
   const lines = () => sql(`select coalesce(string_agg(feature || '@' || day::text, ',' order by feature), '') from platform_feature_usage where firm_id = '${FIRM}'`);
   const count = () => Number(sql(`select count(*) from platform_feature_usage where firm_id = '${FIRM}'`));
   const clear = () => sql(`delete from platform_feature_usage where firm_id = '${FIRM}'`);   // the check's own setup (the owner's connection; the app's role cannot delete)
+  /** The nightly job's own Usage numbers for a cut-off tomorrow, so today's uses count (read only; the owner's connection). */
+  const usageNumbers = async () => Object.fromEntries((await new NightlyNumbers({ db: db as never, now: () => new Date() }).count(new Date(Date.now() + 86_400_000)))
+    .filter((c) => c.metric.startsWith("usage.")).map((c) => [c.metric, c.value]));
   const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: BUSINESS_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 
   // ------------------------------------------------------------------------- U1: one use of each adds its line
@@ -98,6 +102,8 @@ try {
   const expected = FEATURES.map((f) => `${f}@${today()}`).join(",");
   ok("QA-877 U1 pass: one invitation (201), one case opening (201) and one upload through the rail (201, 204) each add their usage line: staff_invite, case_open and document_upload, today (business time zone)",
     r1.invite === 201 && r1.open === 201 && r1.upload?.create === 201 && r1.upload?.finish === 204 && lines() === expected, { r1, lines: lines(), expected });
+  const u1 = await usageNumbers();
+  ok("QA-877 U1 pass: the nightly Usage numbers count the firm once for each feature (SA-9-8)", u1["usage.case_open"] === 1 && u1["usage.document_upload"] === 1 && u1["usage.staff_invite"] === 1, u1);
   const r1b = await useEach();
   ok("QA-877 U1 fail: a second use of each the same day adds no second line (one per firm, feature and day; SA-9-9a)", r1b.invite === 201 && r1b.open === 201 && r1b.upload?.finish === 204 && count() === 3 && lines() === expected, { r1b, lines: lines() });
   clear();
@@ -130,11 +136,13 @@ try {
   sql(`insert into platform_firm_demo (firm_id, reason, set_by, set_at) values ('${FIRM}', 'QA-877 check (Sample)', 'ourstaff:00000000-0000-4000-8000-000000000877', now())`);
   clear();
   const r2 = await useEach(), b2 = await batch();
-  ok("QA-877 U2 pass: sample-firm marked Demo: an invitation, a batch invite, a case opening and an upload all succeed and add no usage line (SA-9-23)",
-    r2.invite === 201 && r2.open === 201 && r2.upload?.finish === 204 && b2.status === 200 && count() === 0, { r2, batch: b2.status, lines: lines() });
+  const u2 = await usageNumbers();
+  ok("QA-877 U2 pass: sample-firm marked Demo: an invitation, a batch invite, a case opening and an upload all succeed, and the nightly Usage numbers count none of them (SA-9-23)",
+    r2.invite === 201 && r2.open === 201 && r2.upload?.finish === 204 && b2.status === 200 && Object.keys(u2).length === 0, { r2, batch: b2.status, usage: u2 });
+  ok("QA-877 U2 pass: the demo firm's events are kept (firm, feature, day), so it can count again once moved out of demo", lines() === expected, lines());
   sql(`delete from platform_firm_demo where firm_id = '${FIRM}'`);
-  const r3 = await useEach();
-  ok("QA-877 U2 fail: the marker cleared, the next use of each adds its line again (the marker is read at each use)", r3.invite === 201 && r3.open === 201 && r3.upload?.finish === 204 && lines() === expected, { r3, lines: lines() });
+  const u3 = await usageNumbers();
+  ok("QA-877 U2 fail: the marker cleared, the next count includes the same firm's uses (the marker is read at run time, SA-9-23)", u3["usage.case_open"] === 1 && u3["usage.document_upload"] === 1 && u3["usage.staff_invite"] === 1, u3);
 
   // ------------------------------------------------------------------------- U3: counts only
   const cols = sql(`select string_agg(column_name, ',' order by column_name) from information_schema.columns where table_name = 'platform_feature_usage'`);
