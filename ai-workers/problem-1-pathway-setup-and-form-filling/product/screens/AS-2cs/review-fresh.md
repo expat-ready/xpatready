@@ -116,3 +116,17 @@ Reviewer: Approve 884afe34698afbdacd989b11d7ddee03b9d415a0
 **Verdict: Approve**: the merge brings in only main's changes, leaves every AS-2cs line unchanged, and nothing from main breaks AS-2cs.
 
 Reviewer: Approve 83509c996cad127fd7be356312163126cbdf194d
+
+## Merge re-review (main at b65e067b8f)
+
+0 Important, 0 Nit, 0 Pre-existing. Diff-only (P-277, P-293); merge of origin/main 4021e1d77c (now with #5263 FO-15s and QA-887 #5389), allowed by the Lead.
+
+* `git diff --stat 83509c996c b65e067b8f^1`: records only (handover, pr-comments, this file; commits a85ca41a47, 319586d736).
+* AS-2cs and FO-15s code is byte-identical between 83509c996c and b65e067b8f: `api/src/front-office/assessment/*`, `web/src/modules/front-office/assessment/**`, `api/src/front-office/sales/prospects.ts`, `tests/check_as2cs_share_browser.ts`, `tests/check_fo15s_assessment_browser.ts` (empty diff). The only MODULE.rows change is main's new `FO-12s.md` and `PF-116.md`; the AS-2cs and FO-15s rows are unchanged.
+* `b65e067b8f^2` = origin/main = 4021e1d77c, and `git diff origin/main b65e067b8f` is only AS-2cs (19 files: records, `share.ts`, the AS-2cs MODULE rows, `assessment-panel.tsx` Share hook, `share/{contract.ts,documents.tsx,share-dialog.tsx}`, `check_as2cs_share_browser.ts`). FO-15s now comes from main and matches the branch's copy exactly.
+* What main changed beside AS-2cs: `sales/lead-page.tsx` and `prospect-page.tsx` add FO-12s `FollowUpsSection` as a sibling section (its own query and props; it does not wrap, reorder or replace `AssessmentPanel`); `routes.tsx` adds three FO-12s routes, none on an assessment path; `sales-frame.tsx` adds two menu links behind their own keys; `sales/contract.ts` adds an optional `assessmentBadge` (FO-15s, already on the branch). The one migration, `20261206050000_shared__pf118_analytics_view`, has no `fo_assessment` reference. None of the share dialog's imports changed on main: `components/ui/controls`, `lib/api`, `platform/session`, `sales/prospect-actions`, `assessment/contract.ts`, and on the api side `assessment/service.ts` (identical to the branch).
+* The builder's evidence on b65e067b8f (check_as2cs_share_browser 50/50, check_fo15s 56/56, check_as2c_client_copy 39/39, check_fo15b 40/40, j_107 23/23, typecheck PASS with the 15 known) fits the above. I did not rerun it.
+
+**Verdict: Approve**: the merge brings in only main's changes, leaves every AS-2cs line unchanged, and nothing from main breaks AS-2cs.
+
+Reviewer: Approve b65e067b8fc26f61363ca5e831b3023d21fe2c0c
