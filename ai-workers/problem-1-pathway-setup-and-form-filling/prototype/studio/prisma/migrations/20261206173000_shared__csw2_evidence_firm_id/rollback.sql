@@ -26,8 +26,34 @@ DROP TRIGGER IF EXISTS case_evidence_zsubject_match ON "answer_check";
 DROP FUNCTION IF EXISTS case_evidence_subject_match();
 DROP FUNCTION IF EXISTS case_evidence_document_firm_fill();
 DROP FUNCTION IF EXISTS case_evidence_firm_match();
--- c65_check_guard and c65_read_value_guard: restore their bodies from 20261108090000_c65_document_reads (this migration's
--- copies add only the fill-from-empty line and the pinned search_path); ALTER FUNCTION "c65_review_guard"() RESET search_path.
+-- c65's guards as 20261108090000_c65_document_reads wrote them (review r1 N2): no fill exemption, no pinned search_path.
+CREATE OR REPLACE FUNCTION "c65_check_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' AND OLD."state" = 'resolved' THEN
+    RAISE EXCEPTION 'answer_check: a resolved check is never reopened or rewritten';
+  END IF;
+  IF TG_OP = 'UPDATE' AND (NEW."case_id" <> OLD."case_id" OR NEW."subject_id" <> OLD."subject_id" OR NEW."fact" <> OLD."fact" OR NEW."read_value_id" <> OLD."read_value_id" OR NEW."document_id" <> OLD."document_id" OR NEW."answer_id" <> OLD."answer_id" OR NEW."typed_value_json" <> OLD."typed_value_json" OR NEW."document_value_json" <> OLD."document_value_json") THEN
+    RAISE EXCEPTION 'answer_check: a check keeps what it compared';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM "read_value" v WHERE v."id" = NEW."read_value_id" AND v."case_id" = NEW."case_id" AND v."subject_id" = NEW."subject_id" AND v."document_id" = NEW."document_id" AND v."fact" = NEW."fact") THEN
+    RAISE EXCEPTION 'answer_check: a check matches the read value it came from (case, person, document, fact)';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM "client_canonical_answer" a WHERE a."id" = NEW."answer_id" AND a."subject_id" = NEW."subject_id" AND a."canonical_field_key" = NEW."fact") THEN
+    RAISE EXCEPTION 'answer_check: a check names the person''s answer to the same fact';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE FUNCTION "c65_read_value_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM "document_review" r WHERE r."id" = NEW."review_id" AND r."case_id" = NEW."case_id" AND r."subject_id" = NEW."subject_id" AND r."document_id" = NEW."document_id" AND r."reader" = NEW."reader") THEN
+    RAISE EXCEPTION 'read_value: a value matches its read (case, person, document, reader)';
+  END IF;
+  IF TG_OP = 'UPDATE' AND (NEW."fact" <> OLD."fact" OR NEW."value_json" <> OLD."value_json" OR NEW."review" <> OLD."review" OR NEW."checked" <> OLD."checked") THEN
+    RAISE EXCEPTION 'read_value: what was read is never rewritten (a correction has its own columns)';
+  END IF;
+  RETURN NEW;
+END $$;
+ALTER FUNCTION "c65_review_guard"() RESET search_path;
 DROP INDEX IF EXISTS "case_document_id_firm_id_key";
 DROP INDEX IF EXISTS "document_review_id_firm_id_key";
 DROP INDEX IF EXISTS "read_value_id_firm_id_key";

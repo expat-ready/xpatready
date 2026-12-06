@@ -155,6 +155,17 @@ try {
     A.err(`update case_document set firm_id = '${F2}' where id = '${a.CD}'`)];
   ok("CS-W2 DW7.3 fail: a row's firm never changes once written, in each of the five tables",
     moved.every((e) => /case_cases_firm_fixed: a \w+ row keeps its firm|case_evidence_firm_match/.test(e)), moved.map((e) => e.slice(0, 100)));
+  // Review r1 N1: with every other trigger set aside (the keys alone would let a row move with its parent), only the
+  // fixed-firm guard refuses a row moved to the other firm together with its parents.
+  const onlyFixed = (t: string, q: string) => A.err(`begin; alter table ${t} disable trigger user; alter table ${t} enable always trigger case_cases_firm_fixed; ${q}; rollback;`);
+  const together = [
+    onlyFixed("checklist_line", `update checklist_line set case_id = '${b.K}', stage_id = '${b.ST}', firm_id = '${F2}' where id = '${a.CL}'`),
+    onlyFixed("read_value", `update read_value set case_id = '${b.K}', review_id = '${b.DR}', fact = 'f.n1', firm_id = '${F2}' where id = '${a.RV}'`),
+    onlyFixed("answer_check", `update answer_check set case_id = '${b.K}', read_value_id = '${b.RV}', firm_id = '${F2}' where id = '${a.AC}'`),
+    onlyFixed("case_document", `update case_document set subject_id = '${b.S}', checklist_line_id = null, document_type = 'n1', firm_id = '${F2}' where id = '${D0}'`),
+  ];
+  ok("CS-W2 DW7.3 fail (review r1 N1): moved to the other firm together with its parents (which the keys alone let through), a line, a value, a check and a document are refused by the fixed-firm guard",
+    together.every((e) => /case_cases_firm_fixed: a \w+ row keeps its firm/.test(e)), together.map((e) => e.slice(0, 100)));
   ok("CS-W2 DW7.3 pass: an update that keeps the firm still works (a line's state; a read's Confirm & use)",
     A.err(`begin; update checklist_line set state = 'requested' where id = '${a.CL}'; update document_review set confirmed_by = 'user-O', confirmed_at = now() where id = '${a.DR}'; rollback;`) === "");
 
