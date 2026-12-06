@@ -1,0 +1,70 @@
+# R1.3 rls probe, fresh isolated copy of main de676f74, 6 Dec 2026
+## tables with firm_id: forced/total
+132/184
+## tables with case_id: forced/total
+6/40
+## firm_id tables NOT forced (name | has case_id)
+answer_snapshot | true
+answer_subject | false
+assessment | true
+assessment_override | false
+assessment_review | false
+audit_event | true
+case_at_risk | true
+case_client | false
+case_decision | true
+case_document | false
+case_milestone | true
+case_note | true
+case_participant | true
+case_party_index | true
+case_stage | true
+case_task | true
+case_team_member | true
+client_canonical_answer | false
+client_fact_record | false
+client_group_answer | false
+demo_message | false
+entered_section | true
+fee_receipt_file | true
+filing | true
+filing_applicant | false
+filing_change | true
+filing_form_addition | true
+filing_item | true
+filing_person_record | false
+filing_record | true
+filing_record_correction | false
+filing_review | false
+firm_case_counter | false
+form_instance | true
+module_event | false
+pack_work_pin | true
+party | false
+party_profile | false
+party_relationship | false
+person_link | true
+person_link_session | false
+readiness_pass | false
+review_check | true
+review_finding | true
+review_round | true
+review_round_filing | true
+review_round_form | true
+runtime_case | false
+sign_step | true
+signed_scan | true
+submission_group | true
+validated_copy | false
+## case_id tables forced
+fo_client_update
+fo_portal_activity_event
+money_credit_entry
+money_invoice
+money_trust_entry
+money_trust_request
+## case_id tables with no firm_id
+answer_check
+checklist_line
+document_review
+read_value
