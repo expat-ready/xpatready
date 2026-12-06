@@ -21,12 +21,14 @@ import { staffApi, StaffApiError } from "./session";
 import { arrivedLabel } from "./time";
 import { ExportLine, ExportMoreMenu, PersonExportScope } from "../person-export/export-menu";
 import { IdentityCheckPanel } from "../compliance/identity/identity-panel";
+import { AssessmentPanel } from "../assessment/assessment-panel";
 import { TasksPanel } from "@/modules/platform/tasks/tasks-panel";
 import { ConflictCheckPanel, ConvertConflictNote, useConflictList } from "../compliance/conflict/conflict-panel";
 import { FIXED_BY_A_CHECK } from "../compliance/conflict/contract";
 import { RetainerCard } from "../retainers/retainer-card";
 import { SignatureRequestsSection } from "../sign/signature-requests";
 import { ProspectActivity } from "./prospect-activity";
+import { FollowUpsSection } from "../automation/follow-ups";
 import { CompanyContactsSection } from "./company-contacts";
 import { CustomFieldsSection } from "../../platform/custom-fields/record-panel";
 /** AG-2-47 rule 16's words, shown before Convert while no retainer is signed (the same text the server answers with). */
@@ -157,12 +159,14 @@ function ProspectBody({ id }: { id: string }) {
       </div>
       {p.type === "CORPORATE" && p.company ? <CompanyContactsSection companyId={p.company.id} mayEdit={can(me, KEY.edit)} /> : null}   {/* FO-4c */}
       <CustomFieldsSection records={[{ kind: "fo_prospect", id: p.id, title: "Prospect fields" }, ...(p.person ? [{ kind: "fo_person", id: p.person.id, title: "Person fields" }] : p.company ? [{ kind: "fo_company", id: p.company.id, title: "Company fields" }] : [])]} />   {/* PF-22s part 4 (R1.95) */}
+      <FollowUpsSection kind="prospect" id={p.id} open={p.stage.kind === "ACTIVE"} me={me} />{/* FO-12s (R1.36): Enrolled in and Add to follow-up */}
       <ProspectActivity prospectId={p.id} name={name} me={me} />   {/* FO-4 part 2b (R1.76) */}
       <RetainerCard prospectId={p.id} name={name} working={working} />   {/* FO-5s part 1 (S2) */}
       <SignatureRequestsSection prospectId={p.id} name={name} lost={p.stage.kind === "LOST"} />   {/* FO-6ds */}
       <ConflictCheckPanel prospectId={p.id} corporate={p.type === "CORPORATE"} />
       <TasksPanel record={p.contactPersonId ? { type: "fo_person", id: p.contactPersonId, contextType: "PROSPECT", contextId: p.id } : null} />{/* PF-29f part p5 (BR-9) */}
       {p.person ? <IdentityCheckPanel personId={p.person.id} name={p.person.name === "(no name)" ? "" : p.person.name} /> : null}
+      {p.person ? <AssessmentPanel personId={p.person.id} prospectId={p.id} name={name} /> : null}{/* FO-15s (R1.106, R1.107) */}
       <Panel open={open === "lost"} onOpenChange={(o) => start(o ? "lost" : null)} title="Mark lost" description={`${name}, ${p.number}. It leaves the board and is found in the List under Stage: Lost.`}
         footer={<><Button variant="ghost" onClick={() => start(null)}>Cancel</Button><Button busy={act.isPending} onClick={submit("lost")}>Mark lost</Button></>}>
         <form onSubmit={submit("lost")} className="flex flex-col gap-4">

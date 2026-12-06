@@ -19,7 +19,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import type { Db } from "./core.ts";
-import { currentFirm, withFirm } from "./platform/firm-scope.ts";
+import { currentFirm, withFirm } from "./platform/firm-scope.ts"; // CS-W3 part 4 and CS-W4: the case's copies are read in that case's firm
 
 // core.ts's STUDIO and ROOT, worked out here so this file loads without core.ts's NestJS decorators: the acceptance
 // pack reads it through gate B's tsx, which runs without the API's tsconfig (#1156 shard 1: "Parameter decorators only
@@ -167,7 +167,12 @@ export async function replaySavedReadBacks(db: Db, caseId: string, upload: Uploa
  *  this copy reads the same family facts and writes the same values as the copy that was validated (as B99). */
 export type StoryValidated = { kind: "found"; copyId: string; name: string; bytes: Buffer } | { kind: "kept_on_mac" | "none" | "differs" | "refused"; words: string };
 export async function storyValidatedFile(db: Db, caseId: string, person: string, dir = validatedDir(), saved = savedReadBacks(paperFile())): Promise<StoryValidated> {
-  return matchStoryValidated((await copiesWithHash(db, caseId)).find((c) => c.person === person) ?? null, person, saved, dir);
+  // CS-W3 part 4 (review I1): the checkpoint's finished story calls this from the demo's background run, which carries no
+  // firm, so the case's copies are read in the case's own firm, found by the database's narrow lookup (as the form-copy
+  // queue does, fill-case.ts); with no firm set the case walls would read no copy.
+  const [row] = await db.$queryRaw<{ firm: string | null }[]>`select case_lookup.case_firm_of_case(${caseId}::uuid)::text as firm`;
+  const copies = row?.firm ? await withFirm(row.firm, () => copiesWithHash(db, caseId)) : [];
+  return matchStoryValidated(copies.find((c) => c.person === person) ?? null, person, saved, dir);
 }
 /** The match itself, pure but for reading the folder (tests/check_c102_story_validated_match.ts holds every outcome): the
  *  saved file must be the Sample case's and this form's (as keptOnMacWords), its read-back must have passed the form's own

@@ -14,6 +14,7 @@ import { PlatformFrame, usePlatformStaff } from "../frame";
 import { staffApi, StaffApiError, useStaffToken } from "../session";
 import { AddressPanel } from "./address-panel";
 import { PlanChangePanel } from "./plan-change-panel";
+import { DownloadYourData } from "./export/download-panel";
 import { bookedLine, CHANGE_KEY, ChangeState, offReason, plainName, Withdrawn } from "./plan-change-contract";
 import { addressLines, addressOf, Billing, cardLabel, confirmed, datesLine, day, HandOff, invoiceUrl, Invoices, KEY, money, seatsLine, STATUS, stripeUrl, taxWords, trialLine, WORDS } from "./billing-contract";
 
@@ -167,6 +168,7 @@ function Summary() {
         {stripeError ? <div ref={errorBox} tabIndex={-1} className="mt-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"><Notice tone="danger"><span data-stripe-error>{stripeError}</span></Notice></div> : null}
       </section>
 
+      {b.hold || b.cancelAtPeriodEnd ? <DownloadYourData deletionDate={b.hold?.deletionDate ?? null} /> : null}{/* PF-11s C4 (SA-2-38) */}
       <section aria-labelledby="pf5s-address-h" className="mt-6">
         <div className="flex flex-wrap items-center gap-3">
           <h2 id="pf5s-address-h" className="text-base font-semibold">Business address</h2>
