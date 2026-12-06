@@ -7,25 +7,25 @@ Title: runtime: R1.118 — QA-877: each plan-gated feature records its usage lin
 * `case_open`: `Runtime.createCase` (`api/src/runtime.ts`; active case limits), after the case is opened; a replayed opening (same idempotency key) writes none.
 * `document_upload`: the upload rail's finish (`api/src/platform/files/uploads/rail.ts`; the storage limit through EntitledFiles), after the `plat_file` row commits; a repeated finish writes none. Not in `EntitledFiles.put`, because that also stores files the system makes itself (rendered messages, exports, sealed PDFs). The rail is also what the nightly "documents uploaded" number counts (`plat_file`), so the two agree.
 
-**How.** `analytics/usage.ts` gets `PLAN_GATED` (the three codes), `bindFeatureUsage` (bound once at start-up in `features/platform-analytics.ts`) and `featureUsed(firm, feature)`, the one line each entry point adds. It never throws: a failure to record is logged and the feature goes on. `FeatureUsage.used` now writes nothing for a demo firm (`INSERT … SELECT … WHERE NOT EXISTS platform_firm_demo`). The firm reads its own marker row under PF-12's wall, so the marker is read at each use: a firm whose marker is cleared counts again from its next use. The line stays firm, feature and day only, with no money figure (SA-9-9a, SA-9-25).
+**How.** `analytics/usage.ts` gets `PLAN_GATED` (the three codes), `bindFeatureUsage` (bound once at start-up in `features/platform-analytics.ts`) and `featureUsed(firm, feature)`, the one line each entry point adds. It never throws: a failure to record is logged and the feature goes on. **Demo firms:** a demo firm's use is kept like any other event, and the nightly job leaves it out of every Usage number by reading the marker at run time (already on main, `nightly.ts`). So a firm moved out of demo is counted on the next run (SA-9-23). An earlier head of this PR filtered demo firms at write time; that broke `check_pf118_snapshot.ts`'s SA-9-23 line and was reverted. The line stays firm, feature and day only, with no money figure (SA-9-9a, SA-9-25).
 
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (PF-118 part 2 names the port, no other row wires it), open PRs (`FeatureUsage`, `featureUsed`, `QA-877`: none), main's code (`git grep FeatureUsage api/src`: only the port and its provider) and qa/BUGS.md (QA-877 only); none.
 
 Done when:
-* A check proves that one use of each plan-gated feature adds its usage line and a demo firm's use adds none, twice on fresh copies: `tests/check_qa877_feature_usage.ts` (U1 one use of each → staff_invite, case_open, document_upload; a second use the same day → no second line; a refused invitation and an all-flagged batch → none; U2 marked Demo → none, cleared → lines again; U3 columns firm, feature, day only).
+* A check proves that one use of each plan-gated feature adds its usage line and a demo firm's use adds none, twice on fresh copies: `tests/check_qa877_feature_usage.ts` (U1 one use of each → its line (staff_invite, case_open, document_upload) and the nightly Usage numbers count the firm once per feature; a second use the same day → no second line; no line for a refused invitation, an all-flagged batch, a replayed opening, an opening the plan refuses, a repeated finish, or a finish PF-F4 refuses; U2 marked Demo → every use succeeds and the nightly Usage numbers count none of them, the events kept; marker cleared → the next count includes them; U3 columns firm, feature, day only).
 * QA-877 marked Fixed by this PR (`qa/BUGS.md`).
 * pr-suites and ci green.
 
 Stop after 3 tries.
 
-Mutation: with the three `featureUsed` lines removed (main as QA-877 found it), U1 pass, U1 batch and U2 fail fail (no lines). With the demo `NOT EXISTS` removed, U2 pass fails (three lines for the demo firm).
+Mutation (run on isolated copies at 3235872fe7, the code then put back): the single-invite line removed → U1 pass and U1 second-use fail; a `featureUsed` call added in `Runtime.createCase`'s early replay return → the replay line fails (and the lines after it). The demo exclusion is the nightly query's own (main); U2 pass fails if it counted the demo firm.
 
 Explainer: a firm's use of each paid-for feature (inviting staff, opening a case, uploading a document) now leaves one de-identified line per day, so the console's Usage tab will show which features firms actually use. Our own demo firms are left out.
 
 **Checks and results.** Filled in below after each run:
-* `check_qa877_feature_usage.ts` on fresh isolated copies (started and stopped in one command): RUNS_LINE
-* Touched files' suites (`run-suites.sh --only`): SUITES_LINE
-* `graph.mjs --check`: GRAPH_LINE · `count-any.mjs --against origin/main`: ANY_LINE
+* `check_qa877_feature_usage.ts` on fresh isolated copies (started and stopped in one command): 15/15 at e70e6ad560 (copy qa877g); RUNS_H. Earlier heads: 9/9 twice (81cb835a57), 13/13 twice (3235872fe7).
+* Touched files' suites (`run-suites.sh --only`): at 3235872fe7: check_csd1u_staff_door 30/30, check_pf15_limits 69/0, check_pf15c_case_limits 11/11, check_pf4c_batch_invite 24/0, check_pff2_uploads 52/0, check_qa877_feature_usage 13/13; check_pf118_snapshot failed its SA-9-23 and SA-9-8 lines (the write-time demo skip, fixed in e70e6ad560: 45/0 there); check_pf4_identity failed in run-suites only because its .ts copy is named runtime_pf4 and it reads xr_studio_pf4 (`STUDIO_DB` is passed to .cjs suites only, run-suites.sh:400; not this PR); by its own usage line 120/120 at e70e6ad560.
+* `graph.mjs --check`: exit 0 (G1 0, G2 0, G4 0, G5 0) · `count-any.mjs --against origin/main`: exit 0 (413 at base, 413 now)
 
 **On the demo:** nothing to see yet. The Usage tab is PF-118 part 3. Underneath, after inviting someone, opening a case or uploading a document on :4400, `platform_feature_usage` holds one line for that firm and day.
 
