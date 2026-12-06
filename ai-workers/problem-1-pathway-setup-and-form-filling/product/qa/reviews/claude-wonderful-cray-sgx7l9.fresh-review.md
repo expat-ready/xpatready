@@ -55,3 +55,11 @@ Left out, already named by the PR: none beyond the 9 files still on ALLOW, which
 Fresh reviewer: Approve 77cc2753e9d1e54fb6b2836bee1838c19b3833ae
 
 Verdict: Approve 77cc2753e9
+
+## Round 4: merge of main with the clients and access part (24ce35c738), fresh reviewer, 6 Dec
+
+Verdict: Approve on 24ce35c738a0c752589a5e761c2fb59e7b6a8665. 0 Important.
+- Merge: nothing lost or duplicated; main's PROVEN and SETS_FIRM entries, widened NO_ENTRY, clientsAndAccess section and usage line kept; the branch adds exporter, case-count, routes-data to PROVEN, studio and sample-validated to SETS_FIRM. Live census (csw3-spike.sh census): 69 files = ALLOW 4 + PROVEN 54 + SETS_FIRM 11, no extra, no stale. The three new PROVEN files have no NO_ENTRY match; studio.ts and sample-validated.ts carry withFirm(. The two walls fixtures coexist (export-walls skips a table already forced; policy names differ).
+- App changes: studio.ts's firm comes from the authenticated actor (main.ts:103); storyValidatedFile's one caller is the checkpoint's background run, with no request input.
+- Suite: not re-run (no Postgres in the reviewer's shell); the builder's two fresh copies at 24ce35c738: 160/160, 160/160.
+- Nits, carried (comment-only; a fix would need another round): N1 `tests/check_csw3_firm_scope.ts:693-694` still says "six files" and names case-reports (now main's); its dashboard line still runs, as extra cover. N2 `tests/fixtures/csw3/csw3-part4-export-walls.sql:7` labels review_finding "case-reports"; access-walls walls it first, so it is skipped there.
