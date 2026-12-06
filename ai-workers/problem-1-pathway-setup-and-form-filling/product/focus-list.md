@@ -113,3 +113,4 @@ Seeded 19 Nov from the two nearest-to-done lists: Lead B's lane order of 19 Nov 
 | R1.106 | QA-899, QA-900, QA-901, QA-902 | Lead 42 | screens fix: factor and grid labels in words, each score line with its source (page, quote, date), missing answers in words, no "0" total under all-blank lines (qa #5479) |
 | R1.57 | QA-885 | Lead 42 | j_57 W4: Stripe Checkout fields inside iframes; frame-aware selectors (Lead 42 on #5483) |
 | R1.107 | - | Lead 42 | qa re-walk after #5282 merged (item-proof PASS) |
+| R1.3 | QA-896, CS-W4 | Lead 42 | QA-896 and CS-W4 part 2 (desk 2 cloud lane) |
