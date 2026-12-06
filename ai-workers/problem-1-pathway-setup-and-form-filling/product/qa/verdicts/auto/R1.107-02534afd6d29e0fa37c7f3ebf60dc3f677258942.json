@@ -1,0 +1,30 @@
+{
+  "item": "R1.107",
+  "name": "107 Pathway assessment AS-2: five provincial streams, client copy",
+  "pr": 5282,
+  "sha": "02534afd6d29e0fa37c7f3ebf60dc3f677258942",
+  "run_id": "47679383872",
+  "run_url": "https://github.com/expat-ready/xpatready/actions/runs/47679383872",
+  "at": "2026-12-06T17:33:03.152Z",
+  "overall": "PASS",
+  "why": [],
+  "suites": [
+    {
+      "kind": "journey",
+      "name": "tests/journeys/j_107.ts",
+      "result": "pass",
+      "exit": 0
+    },
+    {
+      "kind": "scan",
+      "name": "no key or secret value in the recording",
+      "result": "pass",
+      "exit": 0
+    }
+  ],
+  "video": "https://github.com/expat-ready/xpatready/actions/runs/47679383872/artifacts/16000825889",
+  "trace": null,
+  "file": "product/qa/verdicts/auto/R1.107-02534afd6d29e0fa37c7f3ebf60dc3f677258942.json",
+  "repo": "expat-ready/xpatready",
+  "note": "Machine half only (P-339 pack on main's head on GitHub's runners); qa reads this, walks the journey (gate A) and alone sets Works in qa/CAPABILITIES.md."
+}
