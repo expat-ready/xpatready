@@ -24,11 +24,14 @@ Not built here (named, not silently dropped): choosing a service in a rule (no r
 * **C3** "switching a recipe off stops queued sends": the dialog names 2 people; "4 queued messages cancelled"; Ana's messages 2-3 "Cancelled: recipe switched off", run "Ended: recipe switched off"; nothing still queued, nothing more written; pass after: switched on again, a new enrolment runs.
 * The row's pack `tests/check_fo12s_automation_browser.ts`: BR-3..BR-10 pass and fail each, keyboard-only Add to follow-up, axe-core at 375/1024/1440 on every new screen, no sideways scroll.
 
-Mutation: follow-ups.tsx stepWords SKIPPED without its reason -> j_36 C1 fail "Ben (no consent) reads Skipped: no consent" fails (exit 1)
+Mutation: automation/contract.ts stepWords SKIPPED without its reason -> j_36 C1 fail "Ben (no consent) reads Skipped: no consent" fails (exit 1)
 Mutation: message-many-dialog.tsx stale ignores changed words -> j_36 C2 fail "changing the words after the preview asks for a new preview" fails (exit 1)
-Mutation: follow-ups.tsx CANCELLED shown without its reason -> j_36 C3 "messages 2 and 3 Cancelled: recipe switched off" fails (exit 1)
-Mutation: leads-page.tsx Message many not blocked by the search box -> check_fo12s BR-5 fail fails (exit 1)
-Mutation: assignment-page.tsx no local check for nobody ticked -> check_fo12s BR-9 fail fails (exit 1)
+Mutation: automation/contract.ts stepWords CANCELLED without its reason -> j_36 C3 "messages 2 and 3 Cancelled: recipe switched off" fails (exit 1)
+Mutation: leads-page.tsx Message many not blocked by the search box -> check_fo12s BR-5 fail "with the search box in use, Message many is off and says why" fails (exit 1, 49/50)
+Mutation: leads-page.tsx saved view showing no leads not blocking (review I1) -> check_fo12s BR-5 fail "a saved view that shows no leads" fails (exit 1)
+Mutation: leads-page.tsx Message many dialog not remounted per open (review I2) -> check_fo12s BR-6 fail "after Cancel and reopen there is no preview" fails (exit 1, 48/50)
+Mutation: message-many-dialog.tsx request id kept after a new preview (break M2) -> check_fo12s BR-6 fail "a lost answer ... a second send with a new request id" fails (exit 1, 49/50)
+Mutation survived (equivalent, recorded): assignment-page.tsx local "Tick at least one person." check removed -> BR-9 fail still passes, because the server refuses round robin with nobody ticked in the same words and saves nothing; the local check only saves a round trip.
 
 ## Checks and results
 * `tests/journeys/j_36.ts`: 27/27 on fresh isolated copy `screens_j36b` (exit 0); second run below.
