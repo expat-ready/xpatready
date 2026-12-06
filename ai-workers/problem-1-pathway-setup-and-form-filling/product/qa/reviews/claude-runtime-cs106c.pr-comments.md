@@ -24,3 +24,10 @@ Fresh reviewer: Approve 984cc4608ca3588ffeacc96d2d832da3c48d597f
 Reviewer: Approve 984cc4608ca3588ffeacc96d2d832da3c48d597f
 
 That is the last commit with code. Every commit after it adds only records files (`screens/CS-106c/` review files and these two `qa/reviews/` files), so the code is byte-identical to 984cc4608c (`git diff 984cc4608c HEAD -- ai-workers/problem-1-pathway-setup-and-form-filling/prototype` is empty).
+
+## Gate line after the merge of main (Lead 34, 6 Dec 07:2x IST)
+`07927e73a1baf9582c7908e9ea2303a0e22d0802` is a pure merge of main (no conflict) that brings in `07c0cd840a`, the fix for pr-suites part 6. None of this PR's own files differ from `6b6ba0485b` or from the approved code head `984cc4608c`. `migration-slots.py check origin/main..HEAD`: PASS.
+
+Reviewer: Approve 07927e73a1baf9582c7908e9ea2303a0e22d0802
+
+The commit after `07927e73a1` adds only this records file. If the label guard needs the exact head, name the PR's head at posting time: its code is the same as `07927e73a1` (`git diff 07927e73a1 HEAD -- ai-workers/problem-1-pathway-setup-and-form-filling/prototype` is empty).
