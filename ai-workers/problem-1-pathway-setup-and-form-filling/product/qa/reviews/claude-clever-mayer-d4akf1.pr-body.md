@@ -35,13 +35,15 @@ Mutation: the relay's budget check removed -> tests/check_boldsign_relay.ts fail
 Mutation: j_54's SIGTERM/SIGINT handler removed -> check-walks-boldsign.sh fails ("and on SIGTERM and SIGINT")
 Mutation: j_54 W1 asks for BOLDSIGN on the stand-in (main's line) -> j_54 fails (19/21 on main, W1 red)
 
-**Checks and results** (this copy, scratch databases, live AI off, US$0, no vendor call): see the lines above; `graph.mjs --check` exit 0; `count-any.mjs --against origin/main` 413 = 413; `run-suites.sh --changed origin/main..HEAD`: result in the comments file.
+**Checks and results** (this copy, scratch databases, live AI off, US$0, no vendor call): see the lines above; `graph.mjs --check` exit 0; `count-any.mjs --against origin/main` 413 = 413; `run-suites.sh --changed origin/main..HEAD`: 36 chosen, 33 PASS, 1 quarantined, 3 FAIL none from this change (a qa script on main; a database race, alone 120/120; the case page's 1 s speed budget at 1032 ms, no app code here): details in the comments file. Typecheck: no new errors.
 
 **Review round 1 (27909beb).** Reviewer (Opus): Changes, 2 Important, 2 Nits, 1 Pre-existing (`screens/FO-6jb/review.md`); journey score 8/10. Answered in 60763f29:
 * I1 (vendor polling had no cap: the sandbox allows about 50 calls an hour): fixed. BoldSign is read only after a Finish or Yes click, then at most once every 10 s, and the relay stops in words past 20 reads. 3 new tests.
 * I2 (no clean-up on a signal): fixed with j_91's handler. The self-check requires it.
 * N1 (one line had no rail tag): fixed. N2 (comment on the blocked hosts): fixed.
 * P1 (W2 and W7 open the door by API, not by its page): Pre-existing, not changed.
+
+**Review round 2 (60763f29).** Reviewer (Opus): **Approve**, 0 Important, 2 Nits (N3 the read timer reset by each Finish click, still bounded; N4 wording), answered without a code change in the comments file; journey score 9/10.
 
 **Not proven here (said plainly).** The BoldSign rail was not run: a cloud lane holds no sandbox key. `signBoldSignPage`'s clicks were written with no live BoldSign page to read (by role and words, with fallbacks); the first dispatch proves them, or its failing line names the last click seen and the recording shows the page. Vendor calls on that rail: about 22 through the app (qa's count) plus at most 20 relay reads, so dispatch only, never on merge. The signal clean-up was not exercised (it acts only on the BoldSign rail).
 

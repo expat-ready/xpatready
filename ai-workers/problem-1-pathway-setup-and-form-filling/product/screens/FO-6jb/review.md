@@ -59,3 +59,35 @@ Reviewer: a fresh context that did not build this. Branch claude/clever-mayer-d4
 * actionlint is not installed here. The YAML parses, and write-token.py passes.
 
 Verdict: Changes 27909beb606de1efbe243fc8e7f234e51c601e30
+
+# Round 2 (60763f29…): diff only, `git diff 27909beb..60763f29`
+
+**0 Important, 2 Nit, 0 Pre-existing.** Risky PR (secret workflow, REVIEW.md §5, LR-133): both round-1 Importants are fixed; nothing new is raised outside the diff (P-277, round 2 is diff only).
+Read: the diff of `walks-boldsign.yml`, `check-walks-boldsign.sh`, `boldsign-relay.ts`, `check_boldsign_relay.ts`, `j_54.ts`, and the PR body (`qa/reviews/claude-clever-mayer-d4akf1.pr-body.md`, committed at 077b3564, unchanged by 60763f29). Live AI off, US$0, no BoldSign call (no key here).
+
+## Round-1 findings
+| # | Status | Evidence |
+|---|---|---|
+| I1 unbounded vendor polling | **Fixed (root cause)** | `j_54.ts:215-219`: BoldSign is read only once `finishedAt` is set by a Finish/Yes click, then at most once every 10 s, inside a 180 s page deadline; the second 400 ms `until(...poll...)` loop is gone (`finish()` now returns `signBoldSignPage`). `boldsign-relay.ts:39-42`: the relay counts reads and throws `RelayBudgetSpent` in words past `budget` (default 20), with no call made; one relay serves the whole walk, so the cap is per walk, not per signer. The failure line prints `relay reads N`. `check_boldsign_relay.ts` 7: 3 new checks; I ran it: **14/14**. Total stays below the sandbox's ~50 an hour (22 app calls + 20 reads), and the workflow's `concurrency: walks-boldsign` (`:26-28`) keeps runs serial. My suggested budget was 40; 20 is stricter, accepted. |
+| I2 no clean-up on a signal | **Fixed (root cause)** | `j_54.ts:147-161`: one `cleanUp()` (memoised, so the `finally` and a signal never both revoke), revokes bounded at 60 s with an `unref`'d timer, inside walk.mjs's 120 s TERM-to-KILL gap (`walk.mjs:52`); SIGTERM/SIGINT once-handlers replace record.ts's listener, print a FAIL line, clean up, then call record.ts's patched `process.exit` (`record.ts:122`), so the recording is still saved, exit 143/130. Same shape as `j_91.ts:66-74`. Registered after `firmId` exists, BoldSign rail only. `check-walks-boldsign.sh` item 5 now requires both the `finally` call and the handler; I ran it: **28 passed, 0 failed**. |
+| N1 rail tag missing | **Fixed** | `j_54.ts:69` regex `^J-54:? `. My stand-in run shows `PASS  J-54 [rail: stand-in page] no page error during the walk`. |
+| N2 wrong comment | **Fixed** | `j_54.ts:166` now says only the fake's host is blocked on the BoldSign rail. |
+| P1 W2/W7 door by API | Pre-existing, unchanged, as logged. |
+
+Stand-in rail re-run on my own copy (`isolated.sh rev2_j54 4475`, never :4400): **21/21 PASS, 1 HELD (W6, P-916), exit 0**, every line tagged `[rail: stand-in page]`.
+
+## New findings (in the diff only)
+**N3. Nit: a Finish or Yes button that stays visible keeps pushing the first read back.** Bug class: a reset timer starves the poll. `j_54.ts:230-231` set `readAt = Date.now()` on every Finish/Yes click, not only the first. If BoldSign's page keeps a visible "Complete"/"Submit"/"Confirm" button after signing (for example a completion screen, or a validation stop), the loop clicks it every ~2 s, the 10 s read at `:215` never comes, and after 180 s the walk reports "finished on BoldSign's page, not recorded on the copy" when the signature may in fact be in. Bounded (no budget risk) and the line lists the repeated clicks, so the first dispatch would show it. Fix: set the clock only on the first click, `if (!finishedAt) finishedAt = readAt = Date.now();`, or skip the Finish/Yes clicks once `finishedAt` is set, as the signature-box clicks already are.
+
+**N4. Nit: the call-count wording and the PR body at the reviewed commit are not exact.** Bug class: records not matching the code.
+* `walks-boldsign.yml:8` says "plus at most 20 relay reads", but the clean-up is outside the budget (`boldsign-relay.ts:13,74-77`): up to 2 calls (read plus revoke) for each envelope still open, so the worst case is about 22 + 20 + 8. "There are at most two" (`boldsign-relay.ts:13`) reads as two envelopes; it means two calls each. Fix: "plus at most 20 relay reads and 2 clean-up calls per open envelope".
+* The PR body committed at 077b3564 (part of 60763f29's tree) still says 11 relay checks, 27 self-checks, a 30 s `finally` clean-up and "about 25 a walk". This copy's working tree has an uncommitted body that matches round 2 (14, 28, signal handler, 22 + 20, a "Review round 1" block). Also `origin/claude/clever-mayer-d4akf1` is still at 27909beb here: 60763f29 is not on GitHub yet. Fix: commit and push the updated body with the fix commit, so the PR shows what was reviewed.
+
+## Journey score (reviewer role, round 2)
+**9/10, pass.** I1 (speed: bounded, in words) and I2 (error recovery: signal clean-up) are fixed. The half points still lost: the BoldSign rail has not been run (correct data, no key; the first dispatch proves it), and no axe run (outside the diff). The round-1 report `screens/FO-6jb/journey-test-reviewer-2026-12-06.md` is unchanged: this review may edit only this file.
+
+## Could not check
+* The signal path was read, not exercised: it acts only on the BoldSign rail, which needs the key.
+* The builder's "typecheck: no new errors" was not re-run.
+
+Verdict: Approve 60763f2933fcfd77a84929c0edb36eab3f80fed7
