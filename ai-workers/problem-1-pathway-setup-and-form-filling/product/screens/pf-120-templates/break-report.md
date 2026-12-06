@@ -57,3 +57,42 @@ Scope (P-26): only concept §6b's capability list. Creating entries on screen, t
 - **Out-of-date draft:** no Save draft and no Publish; Compare shows the published wording, rollback-of included, beside the draft (B6b holds when nobody publishes while it is open).
 
 Verdict: Changes b791066aff6c175feb240be8aa7d9d600447de98
+
+## Round 2 (head f0771f0a85f9ae55791742406c68e41a2578fa9b)
+
+Breaker, same agent, 6 Dec. Read: the builder's answers on #5512 and `git diff b791066aff..f0771f0a85 -- ':!*.md'` (`template-page.tsx`, `templates-contract.ts`, the browser test). Run: own isolated copy `pf120bk2` on :4816 (never :4400), live AI off, US$0, stopped after. Playwright Chromium from scratch scripts. "Publisher 2" was the Platform Owner, acting through the API. Lines below are in `template-page.tsx` at head.
+
+**M1-r2 (Major): M1 is fixed only inside the open tab. A reload, leaving and coming back, or a second tab, still publishes over a version nobody saw.**
+- **Steps.** A opens a template on version 1 and types. Publisher 2 publishes version 2 ("V2 IMPORTANT FIX"). A presses Save draft. A's tab now correctly shows "written on version 1; version 2 is published now", with no "saved", no Save draft and no Publish. A then reloads.
+- **Expected.** The draft is still out of date, and Publish waits for Compare and move (BR-4).
+- **Actual.** There is no out-of-date notice. The draft line reads "on version 2", Publish is shown, and A's publish makes version 3 = "A text written on v1". Version 2's fix is gone, and no one saw it.
+- **Same result by other routes.**
+  - "Save and publish" stops correctly. But after "← Templates" and Back, Publish is offered again.
+  - Compare and move with a rollback (version 4) landing while the dialog is open: the tab says "written on version 3; version 4 is published now", which is right. After a reload the draft sits on version 4, with no notice and Publish offered.
+- **Cause.** `save()` already reads the template again before the PUT (`:129-130`), but it checks only the draft token, never the newest version against `saw.version`. The PUT still runs, and the server stamps the newer `baseVersion`. The only record that the draft is behind is the page's memory (`seen`, `:88`, `:276`). That memory is lost on reload, on leaving the page, and in any other tab or other person's session.
+- **Not only the server gap** (`PUT …/draft` takes no version): the screen saves through its own buttons just after reading that a newer version exists. Before the reload the pane also contradicts itself: the draft line says "on version 4", the notice says "written on version 3".
+
+**m6 (Minor): unsaved edits are still lost when leaving inside the app (round-1 m1 is only partly fixed).** A reload asks first ("beforeunload" fired once). But clicking "← Templates" (`:235`) or the console menu's Templates link leaves the page with no prompt: 0 dialogs in each case. Back then shows "V1 original", and the typing is gone. The beforeunload handler (`:97`) does not cover router navigation.
+
+**m7 (Minor): focus falls to the page body in two cases (WCAG 2.4.3).**
+- Save draft lands on a newer version: the button disappears because it is out of date (`:205`), and focus goes to BODY.
+- Load the latest after DRAFT_CHANGED: the notice and its button unmount (`:183`), and focus goes to BODY.
+- Dialogs themselves held (see below).
+
+**Residual, the known Pre-existing gap (not counted against this PR): a draft saved between the screen's check and its save is still replaced.** I held A's PUT with `page.route` and saved "C draft in the gap" as Publisher 2 in that window. A's save then replaced C's draft, and the page said "Draft saved. Firms still get the published version." Nobody was told. The window is the time between `:130` and the PUT. Only the server-side token (the runtime row) closes it.
+
+### Round 2: what held
+- **M2 fixed.**
+  - A types, then Publisher 2 saves "C careful draft". A's "Save and publish" stops with "Platform Owner (Sample) saved this draft after you opened it … Nothing was saved." Versions stay at 1, and C's draft is kept.
+  - Load the latest shows C's draft in the editor, as the notice says.
+  - Plain Save draft over a newer draft also stops with the same words, and C's second draft is kept.
+- **M1 inside one tab.** Save draft on a newer version shows the out-of-date notice, no "saved". "Save and publish" saves and stops, nothing published, focus on the heading. Compare and move with a rollback landing while open no longer says "now sits on"; the draft stays out of date.
+- **Dialogs and keyboard.**
+  - Publish opens with focus on the note.
+  - Escape after typing a note asks "Discard your unsaved changes?" (guard). Accepting it returns focus to Publish, and the next Tab goes to "Catalogue facts".
+  - After the M2 stop, focus is on Publish.
+- **m4 fixed.** A 10,000-character body at 1024 px gives a preview capped at 384 px, with no sideways scroll (scrollWidth 1024).
+- **m5 fixed.** The preview's field pattern is now the server's `FIELD_RE` (`registry.ts:44`).
+- **m3** (Send disabled with nothing to send) is covered by the builder's B7. I did not run it again.
+
+Verdict: Changes f0771f0a85f9ae55791742406c68e41a2578fa9b

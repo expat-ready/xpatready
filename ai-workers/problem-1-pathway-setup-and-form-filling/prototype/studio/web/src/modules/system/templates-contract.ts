@@ -125,6 +125,7 @@ export const TEMPLATES_COPY = {
   outdated: (base: number, cur: number) => `This draft was written on version ${base}; version ${cur} is published now. Compare it before you save or publish it.`,
   draftChanged: (who: string) => `${who} saved this draft after you opened it. Load the latest shows their draft in place of your unsaved typing. Nothing was saved.`,
   draftGone: "The draft you opened was published or removed after you opened it. Load the latest shows what firms get now. Nothing was saved.",
+  leaveUnsaved: "Leave this template? Your unsaved typing will be lost.",
   moved: (n: number) => `Your draft now sits on version ${n}. Firms still get version ${n}.`,
   previewNote: "Fields are shown as fields; the test shows the real layout with Sample details.",
 } as const;

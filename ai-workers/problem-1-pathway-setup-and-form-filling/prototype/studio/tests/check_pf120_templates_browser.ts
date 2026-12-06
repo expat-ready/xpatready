@@ -13,8 +13,9 @@
 //       wording beside the draft before "Move my draft onto version 3" re-saves it (never in one click);
 //   B6  a version published from a second tab (a rollback): Publish here reads "Changed since you opened it", nothing published; Load the
 //       latest, the out-of-date draft goes through Compare and move, then the publish passes;
-//   B6c (review r1 I1) a colleague publishes while this person types: "Save and publish" saves and stops (out of date, nothing
-//       published over the colleague's version); Compare and move shows that version, then the publish passes;
+//   B6c (review r1 I1, breaker r2 M1) a colleague publishes while this person types: "Save and publish" saves nothing and
+//       stops (out of date; no draft re-based on the colleague's version, so a reload cannot hide it); "← Templates" asks
+//       before the typing is lost; Compare and move shows that version, then the publish passes;
 //   B5  an ExpatReady email: a Content publisher sees the read-only words, no Publish and no Roll back, and a forced POST is
 //       403 PLATFORM_OWNER_ONLY; the Platform Owner publishes it from the page;
 //   B7  (breaker r1 M2, m3) "Save and publish" never replaces another person's draft saved after the page opened (stops in
@@ -257,7 +258,13 @@ try {
   await p.locator("[data-publish-confirm]").click();
   const outdated6 = await p.locator("[data-draft-outdated]").innerText({ timeout: 15_000 }).catch(() => "");
   ok("B6c fail: a colleague's version 6 published while this person typed: \"Save and publish\" saves the draft and stops; the page says the draft is out of date (written on 5, version 6 published); no Publish; nothing published over version 6",
-    pub6.status === 200 && outdated6 === C.outdated(5, 6) && (await p.locator("[data-publish-open]").count()) === 0 && (await en(K1)).versions[0].version === 6, { pub6: pub6.body, outdated6 });
+    pub6.status === 200 && outdated6 === C.outdated(5, 6) && (await p.locator("[data-publish-open]").count()) === 0 && (await en(K1)).versions[0].version === 6
+    && !(await en(K1)).draft, { pub6: pub6.body, outdated6 });   // breaker r2 M1: nothing saved under version 6, so a reload cannot hide it
+  let asked = "";
+  p.once("dialog", (d) => { asked = d.message(); void d.dismiss(); });
+  await p.locator("[data-back-to-list]").click();
+  await p.waitForTimeout(300);
+  ok("B6c (breaker r2 m6): \"← Templates\" with unsaved typing asks first; staying keeps the typing", asked === C.leaveUnsaved && p.url().includes(K1) && (await body(p).inputValue()).includes("Typed over the legal fix"), { asked, url: p.url() });
   await p.locator("[data-draft-outdated]").locator("xpath=ancestor::*[@role='status'][1]").locator("[data-compare-open]").click();
   const compare6 = await p.locator("[data-compare]").innerText({ timeout: 10_000 });
   await p.locator("[data-move-confirm]").click();

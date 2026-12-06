@@ -67,6 +67,9 @@ function TemplateBody() {
   const back = () => (opener.current ? document.querySelector<HTMLElement>(opener.current) : null) ?? heading.current;
   const open = (d: NonNullable<typeof dialog>, from: string) => { opener.current = from; setDialog(d); };
   // The dialog unmounts as it closes, so its own focus return can lose the race: the page gives focus back itself.
+  /** Breaker r2 m7: when the button pressed goes away (the page turned out of date, a notice was answered), focus moves to
+   *  what now holds the next step, else the heading. */
+  const focusSoon = (sel: string) => setTimeout(() => (document.querySelector<HTMLElement>(sel) ?? heading.current)?.focus(), 50);
   const shut = () => { setDialog(null); setTimeout(() => { if (!document.querySelector("[role=dialog]")) back()?.focus(); }, 0); };
   React.useEffect(() => { if (t && takeArrival()) heading.current?.focus(); }, [!!t]);   // eslint-disable-line react-hooks/exhaustive-deps -- the first answer after a sign-in
 
@@ -126,8 +129,14 @@ function TemplateBody() {
   /** Saves the text on screen as the draft; answers its token, or null when another person's draft would be replaced
    *  unseen (breaker r1 M2: the draft on the server is read first and must be the one this person read; the API's save takes
    *  no token, so this is the screen's check: a runtime row for the server's own, review r1 Pre-existing). */
-  const save = async (w: Words) => {
-    const now = (await q.refetch()).data?.drafts.find((x) => x.channel === channel && x.language === language);
+  const save = async (w: Words, on: number = saw.version) => {
+    const fresh = (await q.refetch()).data;
+    const now = fresh?.drafts.find((x) => x.channel === channel && x.language === language);
+    const newest = fresh?.versions.filter((x) => x.channel === channel && x.language === language)[0]?.version ?? 0;
+    // Breaker r2 M1: a version published since the person looked (or since the comparison they read) is never saved under:
+    // the server would re-base the draft on it and the warning would live only in this tab. Nothing is saved; the page
+    // shows the draft as out of date, and Compare and move shows the newest wording first.
+    if (newest !== on) { focusSoon("[data-compare-open]"); return null; }
     if ((now?.draft ?? null) !== saw.draft) {
       setTrouble({ code: "DRAFT_CHANGED", title: "The draft changed", words: now ? C.draftChanged(now.author) : C.draftGone });
       return null;
@@ -180,7 +189,7 @@ function TemplateBody() {
       {done ? <Notice tone="ok"><span data-template-done>{done}</span></Notice> : null}
       {trouble ? <Notice tone={trouble.code === "ERROR" ? "danger" : "warn"} title={trouble.title} action={trouble.code === "DRAFT_OUTDATED"
           ? <Button variant="outline" size="sm" onClick={() => void latest().then(() => open({ kind: "compare" }, "[data-compare-open]"))} data-compare-open>Compare and move</Button>
-          : STALE_CODES.has(trouble.code) ? <Button variant="outline" size="sm" onClick={() => void latest(trouble.code === "DRAFT_CHANGED")} data-load-latest>Load the latest</Button> : null}>
+          : STALE_CODES.has(trouble.code) ? <Button variant="outline" size="sm" onClick={() => void latest(trouble.code === "DRAFT_CHANGED").then(() => focusSoon('[data-field="body"]'))} data-load-latest>Load the latest</Button> : null}>
         <span data-template-trouble={trouble.code}>{trouble.words}</span></Notice> : null}
 
       <div role="tablist" aria-label="Channel" className="flex gap-1 border-b border-border" onKeyDown={onTabKey}>
@@ -232,7 +241,10 @@ function TemplateBody() {
           </section>
         </div>
       </div>
-      <p><Link to="/system/templates" className="text-sm text-text-link underline">← Templates</Link></p>
+      {/* Breaker r2 m6: the page's own way back asks before unsaved typing is lost (BrowserRouter has no blocker for the
+          console menu, as notifications-page.tsx says; a reload or closing the tab asks through beforeunload). */}
+      <p><Link to="/system/templates" className="text-sm text-text-link underline" data-back-to-list
+        onClick={(e) => { if (unsavedAnywhere && !window.confirm(C.leaveUnsaved)) e.preventDefault(); }}>← Templates</Link></p>
 
       {dialog?.kind === "publish" ? <PublishDialog returnFocus={back} ours={t.kind === "EXPATREADY_EMAIL"} next={cur + 1} dirty={dirty} onClose={() => shut()} run={async (note) => {
         let tokenNow = saw.draft;
@@ -270,7 +282,7 @@ function TemplateBody() {
         send={() => systemApi(`/templates/${encodeURIComponent(key)}/test-send`, { method: "POST", json: { channel, language } }).then((x) => TestSent.parse(x))} /> : null}
       {dialog?.kind === "compare" && (draft || dirty) ? <CompareDialog returnFocus={back} draft={shown} published={versions[0]} base={writtenOn} cur={cur} email={email} onClose={() => shut()} run={async () => {
         try {
-          const r = await save(shown);
+          const r = await save(shown, cur);
           if (!r) { shut(); return null; }
           // Breaker r1 M1: a version published while the comparison was open leaves the draft out of date (no "now sits on").
           setSeen((s) => ({ ...s, [pane]: { version: cur, draft: s[pane]?.draft ?? null } })); setTrouble(null); setDone(r.baseVersion === cur ? C.moved(cur) : null); shut(); await refresh(); return null;
