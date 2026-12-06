@@ -50,8 +50,15 @@ const view = (r: PlatformFirmExport, now: Date, name: string | null = null): Exp
   createdAt: r.createdAt.toISOString(), expiresAt: r.expiresAt?.toISOString() ?? null, downloadedAt: r.downloadedAt?.toISOString() ?? null,
   sizeBytes: r.sizeBytes, sha256: r.sha256, failedReason: r.failedReason,
 });
-/** Row counts for an audit line: the first 50 sections (AuditDetail's limit; the row keeps them all) and the total. */
-const counts = (c: Record<string, number> | null) => (c ? [`total:${Object.values(c).reduce((a, n) => a + n, 0)}`, ...Object.entries(c).slice(0, 49).map(([k, n]) => `${k}:${n}`)] : []);
+/** Row counts for an audit line (AuditDetail's limit: 50 entries; the row keeps every section): the total, each module's
+ *  total (so a module past the limit is still counted: PF-11 part 2b, break m2), then the sections while room is left. */
+const counts = (c: Record<string, number> | null) => {
+  if (!c) return [];
+  const mods = new Map<string, number>();
+  for (const [k, n] of Object.entries(c)) { const m = k.split("/")[0]; mods.set(m, (mods.get(m) ?? 0) + n); }
+  const head = [`total:${Object.values(c).reduce((a, n) => a + n, 0)}`, ...[...mods].map(([m, n]) => `module:${m}:${n}`)].slice(0, 50);
+  return [...head, ...Object.entries(c).slice(0, 50 - head.length).map(([k, n]) => `${k}:${n}`)];
+};
 const values = (r: PlatformFirmExport) => ({ state: r.state, attempt: r.attempt, sha256: r.sha256, sizeBytes: r.sizeBytes, expiresAt: r.expiresAt?.toISOString() ?? null });
 
 export class FirmExports {
