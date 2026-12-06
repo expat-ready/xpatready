@@ -1,0 +1,24 @@
+NOTICE:  database "xr_studio_j116m1" does not exist, skipping
+web bundle does not match web/, contracts/, engine/ (missing, unstamped or built from other code; QA-181): rebuilding
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.
+isolated j116m1 on http://localhost:4476 (xr_studio_j116m1), stops itself in 30 min
+PASS  J-116 W1 pass (clauses 1, 3): the Owner signs in on the card by keyboard, reaches Security settings from the menu; the Auto-logout form shows 60 and 720, a Mode, a reason and Save — {"sid":true,"idle":"60","absolute":"720","mode":"Mode\nEnforced\nOff in this environment (never in production)"}
+PASS  J-116 W2 fail (clause 1): idle 55 minutes, a click on Firms still works: the Firms page, no sign-in card, no warning, the session not ended — {"url":"http://localhost:4476/system/firms","ended":""}
+PASS  J-116 W3 pass (clause 1, WCAG 2.2.1): about 90 seconds before the idle end the warning says so and offers Stay signed in; Stay keeps the session (clock now, not ended) — {"warned":true,"closed":true,"wText":"You will be signed out soon\n\nFor your security you are signed out after 1 hour without activity. Signing out in 1:30.\n\nEscape also keeps you signed in.\n\nSign out\nStay signed in","ended":""}
+PASS  J-116 W4 pass (clause 1): idle 61 minutes, back to the tab → the sign-in card with the idle words; the session row ended SESSION_IDLE — {"w4":"You were signed out after 1 hour without activity. Sign in again.","ended":"SESSION_IDLE"}
+PASS  J-116 W5 pass (clause 1): signed in 12 hours ago (active just now) → the card with the 12-hour words; the row ended SESSION_MAX_AGE — {"w5":"You were signed out because you signed in more than 12 hours ago. Sign in again.","ended":"SESSION_MAX_AGE"}
+PASS  J-116 W6 pass (clause 2, always on): the policy reads Enforced; a Support member sees it read-only and cannot change or switch it off (403 in words); Support's own session is signed out at 61 minutes idle too — {"mode":"ENFORCED","ro":true,"put":403,"words":"Your roles do not include the permission this needs (system/platform-config:manage).","w6":"You were signed out after 1 hour without activity. Sign in again."}
+PASS  J-116 W7 fail (clause 3): 300 idle minutes is refused on the field in words; no version written — {"bad":true,"words":"Sign out after this many minutes without activity\n\nAt most 240 minutes.\n\nSign out this many minutes after signing in\n\n60 to 1,440. That is 12 hours.\n\nMode\nEnforced\nOff in this environment (never in production)\nReason (kept with 
+PASS  J-116 W7 pass (clause 3): 45 minutes with a reason saves as the next version, listed first in words, one ALLOWED audit line with the reason — {"version":2,"top":"Version 2Current\n\n45 min idle · 12 h · Enforced\n\nPlatform Owner (Sample) · 6 Dec, 09:03 UTC · Sample: shorter idle (qa)","audit":1}
+PASS  J-116 W7 pass (clause 3): back to 60 is one more version; the revisions are listed newest first (at least the three of this walk) — {"version":3,"listed":3}
+PASS  J-116 W8 pass: Security settings with the Auto-logout form: axe-core clean at 1024, no sideways scroll at 400 — {"ax":[],"side":0}
+PASS  J-116 W9 (next step): the Owner opens Staff (R1.117) from the menu and it loads — "http://localhost:4476/system/staff"
+PASS  J-116 no page errors in the browser — []
+
+12/12 passed
+stopped j116m1 (database and files removed; log in var/isolated-logs/j116m1-api.log)

@@ -1,0 +1,23 @@
+NOTICE:  database "xr_studio_j114b" does not exist, skipping
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.
+isolated j114b on http://localhost:4477 (xr_studio_j114b), stops itself in 30 min
+PASS  J-114 W1 pass: the Owner signs in on the console's card and reaches Banner from the menu; "No banner is showing" and one Publish — "http://localhost:4477/system/banner"
+PASS  J-114 W2 fail (clause 1): no French message → refused on the French field in words; nothing published — {"noFr":true,"words":"Publish a banner\n\nLinks are not allowed: a web address shows as plain text.\n\nEnglish message\n\n63 / 300\n\nFrench message\n\nWrite the French message.\n\nStart\n\nYour time (Asia/Calcutta); UTC shown under it. A start in the past mea
+PASS  J-114 W2 fail (clause 1): an end before the start → refused on the end field in words; nothing published — {"badEnd":true,"words":"Publish a banner\n\nLinks are not allowed: a web address shows as plain text.\n\nEnglish message\n\n63 / 300\n\nFrench message\n\n68 / 300\n\nStart\n\nYour time (Asia/Calcutta); UTC shown under it. A start in the past means now.\nIn UTC
+PASS  J-114 W3 pass (clause 1, SA-12-23, SA-12-25): the banner is listed as scheduled; underneath English, French, start and end exactly as typed; one ALLOWED audit line with the after — {"scheduled":true,"row":["Planned maintenance (qa mxaloavx). Details: https://example.com","Maintenance prévue (qa mxaloavx) — les dossiers restent accessibles.","1796486580","1796486700"],"want":[1796486580,1796486700],"audit":1}
+PASS  J-114 W3 fail (one at a time, SA-12 §3.8): a second banner overlapping it → "Another banner is active then" and Show it; nothing published — {"overlap":true}
+PASS  J-114 W4 fail (clause 2): before the start the firm user's Home shows no bar and the API gives nothing — {"beforeA":0,"api":200,"banner":null,"leftMs":80864}
+PASS  J-114 W5 pass (clause 2): inside the window a user of Sample firm and one of Sample solo both see it, English then French (lang=fr), the web address as text — {"inA":1,"inS":1,"en":"Planned maintenance (qa mxaloavx). Details: https://example.com","fr":"Maintenance prévue (qa mxaloavx) — les dossiers restent accessibles.","frLang":"fr","links":0,"enFirst":true}
+PASS  J-114 W6 pass (clause 2): Dismiss → gone, still gone after a reload and on the API for that person (one dismissal row); the other firm's user still sees it — {"gone":true,"afterReload":0,"apiA":null,"rows":1,"stillS":1}
+PASS  J-114 W7 fail (clause 2): after the end the other user's open page has lost the bar without a reload, and the API gives nothing — {"openPage":0,"banner":null}
+PASS  J-114 W7 pass: the console shows nothing current or scheduled, the banner in History
+PASS  J-114 W8 fail (SA-07 Appendix A, Owner only): a Support member has no Banner menu entry and is refused on the API in words (403); a firm token cannot publish (401/403) — {"menu":["Firms","Support","Integrations","Security settings"],"sup":403,"words":"Your roles do not include the permission this needs (system/platform-config:manage).","firm":403}
+PASS  J-114 W8 pass: at 400 px the Banner page and a firm page with a Warning bar: no sideways scroll, axe-core clean — {"pub":201,"s1":0,"s2":0,"axP":[],"axF":[]}
+PASS  J-114 W8 pass: at 1024 px the Banner page and a firm page with a Warning bar: no sideways scroll, axe-core clean — {"pub":201,"s1":0,"s2":0,"axP":[],"axF":[]}
+PASS  J-114 W9 (next step): the Owner opens Security settings (R1.115's first step) from the menu and it loads — "http://localhost:4477/system/security"
+PASS  J-114 no page errors in the browser — []
+
+15/15 passed
+stopped j114b (database and files removed; log in var/isolated-logs/j114b-api.log)
