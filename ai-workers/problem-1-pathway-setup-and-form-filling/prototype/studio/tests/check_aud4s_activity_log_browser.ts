@@ -73,9 +73,11 @@ const signIn = async (firmKey: string, who: { actorId?: string; email?: string }
   const page = { lines: [], next: null, people: [], actions: [], areas: [] };
   ok("AUD-4s break round 2 m1 (pure): a time zone the browser cannot use is refused at the edge (the page says it could not load) instead of throwing while it draws; fail: a real zone is read",
     !AuditPage.safeParse({ ...page, timeZone: "Mars/Olympus_Mons" }).success && AuditPage.safeParse({ ...page, timeZone: "America/Toronto" }).success && AuditPage.safeParse(page).success);
-  ok("AUD-4s DW1 (C5): the menu entry is one ACCOUNT_SECTIONS line, shown only with agent/audit:read",
-    ACCOUNT_SECTIONS.filter((s) => s.path === "/platform/activity-log" && s.label === "Activity log" && s.key === "agent/audit:read").length === 1
-      && visibleSections(ACCOUNT_SECTIONS, ["agent/audit:read"]).some((s) => s.path === "/platform/activity-log") && !visibleSections(ACCOUNT_SECTIONS, ["agent/staff:manage"]).some((s) => s.path === "/platform/activity-log"));
+  // PF-11s moved the entry under Security & your data (C5; the PF-11s (note) row): one ACCOUNT_SECTIONS line that
+  // agent/audit:read alone shows, and no Activity log line of its own any more.
+  ok("AUD-4s DW1 (C5, moved by PF-11s): Security & your data is one ACCOUNT_SECTIONS line, shown with agent/audit:read alone and hidden without it; the Activity log has no line of its own",
+    ACCOUNT_SECTIONS.filter((s) => s.path === "/platform/your-data" && s.label === "Security & your data").length === 1 && !ACCOUNT_SECTIONS.some((s) => s.path === "/platform/activity-log")
+      && visibleSections(ACCOUNT_SECTIONS, ["agent/audit:read"]).some((s) => s.path === "/platform/your-data") && !visibleSections(ACCOUNT_SECTIONS, ["agent/staff:manage"]).some((s) => s.path === "/platform/your-data"));
 }
 
 // ------------------------------------------------------------------------------------------------ setup (Sample)
@@ -131,7 +133,8 @@ const lineIds = (p: Page) => p.locator("[data-audit-line]").evaluateAll((els) =>
 const whos = (p: Page) => p.locator("[data-audit-who]").evaluateAll((els) => els.map((e) => (e as HTMLElement).innerText.replace(/\s+/g, " ").trim()));
 const text = (p: Page, sel: string) => p.locator(sel).first().innerText();
 const said = (p: Page) => p.locator("[data-audit-said]").textContent();
-const menuHas = (p: Page) => p.locator('nav[aria-label="My account"] [data-account-section="/platform/activity-log"]').count();
+// PF-11s: the Activity log is reached through My account › Security & your data (AUD-4s C5); an Agent sees neither.
+const menuHas = (p: Page) => p.locator('nav[aria-label="My account"] [data-account-section="/platform/your-data"]').count();
 const downloads = (p: Page) => { const got: Download[] = []; p.on("download", (d) => got.push(d)); return got; };
 /** A minimal RFC 4180 reader (quoted cells may hold commas, quotes and line breaks). */
 function readCsv(s: string): string[][] {
@@ -154,12 +157,14 @@ try {
   // ---------------------------------------------------------------------------------------------- W1 step 1-2
   const p = await tab(TOWNER); const got = downloads(p);
   await p.goto(`${BASE}/home`);
-  const entry = p.locator('nav[aria-label="My account"] [data-account-section="/platform/activity-log"]'); await entry.waitFor({ timeout: 60_000 });
+  const entry = p.locator('nav[aria-label="My account"] [data-account-section="/platform/your-data"]'); await entry.waitFor({ timeout: 60_000 });
   await reach(p, entry); await p.keyboard.press("Enter");
+  const hubLink = p.locator('[data-your-data-link="/platform/activity-log"]'); await hubLink.waitFor({ timeout: 60_000 });
+  await reach(p, hubLink); await p.keyboard.press("Enter");
   await p.locator("[data-audit-line]").first().waitFor({ timeout: 60_000 });
   const total = Number(sql(`select count(*) from audit_event where firm_id = '${A}' and at >= '${FROM}T00:00:00Z'`));
   const sentence1 = await text(p, "[data-audit-sentence]"), page1 = await lineIds(p);
-  ok("AUD-4s W1 steps 1-2: by keyboard from the My account menu to Activity log: the heading and its subtitle, From = today − 7 days and To = today, 50 lines, and the sentence reading the filters back with the zone (UTC: C9)",
+  ok("AUD-4s W1 steps 1-2: by keyboard from the My account menu through Security & your data (PF-11s) to Activity log: the heading and its subtitle, From = today − 7 days and To = today, 50 lines, and the sentence reading the filters back with the zone (UTC: C9)",
     new URL(p.url()).pathname === "/platform/activity-log" && (await p.locator("main h1").innerText()) === "Activity log" && (await p.locator("main").innerText()).includes(COPY.subtitle)
       && await p.locator('[data-audit-filter="from"]').inputValue() === FROM && await p.locator('[data-audit-filter="to"]').inputValue() === TODAY && page1.length === 50
       && sentence1 === `Showing everyone's changes in all areas, from ${dayWords(FROM)} to ${dayWords(TODAY)} (UTC) — 50 shown, more below.`, { sentence1, n: page1.length, total });
