@@ -1,5 +1,7 @@
 <!-- FO-8-f1 (branch claude/youthful-cannon-mbwhwb): lines for the qa PR opener, Lead 33 or the Founder desk to post, each as its own PR comment, in this order. The cloud lane cannot comment before the PR exists. -->
 
+0. First, PR #5309's title: the opener took it from the branch's first commit ("records: FO-8-f1 PR body for the qa PR opener"). Set it to the body file's first line, `runtime: FO-8-f1 — "Open a case?" refuses a principal that is not the offer's (422, nothing opened)`, so the PR is not routed as records. The lane's PATCH was refused, so it did not change the title.
+
 1. Review round 1 (on 3cc759c803bb20b9036b17d9b8e0b9bbeb1a743b): the reviewer said Changes (1 Important, 2 Nits) and the breaker said Approve. The worse of the two counts:
 
 Reviewer: Changes 3cc759c803bb20b9036b17d9b8e0b9bbeb1a743b
