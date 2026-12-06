@@ -33,7 +33,7 @@ export function useActorId() { const [, force] = React.useState(0); React.useEff
 
 /** A refused request, from the server's Problem Details: a plain reason, and field errors to show on their fields. */
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number, readonly problem: { type?: string; title?: string; errors?: { field: string; message: string }[]; existing?: any; existingId?: string } = {}) { super(message); }
+  constructor(message: string, readonly status: number, readonly problem: { title?: string; errors?: { field: string; message: string }[]; existing?: any; existingId?: string } = {}) { super(message); }
   field(name: string) { return this.problem.errors?.find((e) => e.field === name)?.message ?? null; }
 }
 export async function api<T = any>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
