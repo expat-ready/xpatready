@@ -1,0 +1,32 @@
+NOTICE:  database "xr_studio_j112w400" does not exist, skipping
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.
+set-up (not through the product): firm j112-mx9raepx in America/Toronto, one host every hour, types "video" (VIDEO) and "office" (IN_PERSON); width 400
+PASS  J-112 W0 set-up: the host signs in (local stand-in) — {"status":200,"body":{"token":"<token>
+PASS  J-112 W0 fail: a non-https link is refused on its field in words ("Enter a full link starting with https://"), nothing saved — {"bad":{"status":422,"body":{"type":"https://expatready.local/problems/invalid","title":"Check the details","status":422,"detail":"One field needs a change: myMeetingLink: Enter a full link starting with https:// Nothing was saved.","message":"One field needs 
+PASS  J-112 W0 pass: the host saves their own My meeting link; it is their video source — {"status":200,"body":{"myMeetingLink":"https://meet.example/j112-mx9raepx","sourceChoice":"MY_LINK","sources":["MY_LINK"],"zoomAvailable":false,"calendarAvailable":false}}
+PASS  J-112 W1 the Video confirmation: axe finds no WCAG A/AA violation — []
+PASS  J-112 W1 (clause 1): the confirmation page shows "Your join link: https://meet.example/j112-mx9raepx" — "Your join link: https://meet.example/j112-mx9raepx"
+PASS  J-112 W1 (clause 1): the page's Add to calendar file carries LOCATION: the host's link — "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Expat Ready//Booking//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:3776081c-5017-41f1-958f-d3452b68b936@booking.expatready.com\r\nSEQUENCE:0\r\nDTSTAMP:20261205T015103Z\r\nDTSTART:20261206T15000
+PASS  J-112 W1 (clause 1): the confirmation email names the host's link (and no other link but the manage link) — "Your Video consultation is booked | Hello Ana,\n\nYour Video consultation with Sample J-112 firm is booked: Sunday, December 6, 2026 at 10:00 a.m. (America/Toronto). Video call. https://meet.example/j112-mx9raepx\n\nTo reschedule or cancel: http://localhost:4
+PASS  J-112 W1 (clause 1): the email's invite.ics carries LOCATION: the host's link; the type's own link is nowhere — "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Expat Ready//Booking//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:3776081c-5017-41f1-958f-d3452b68b936@booking.expatready.com\r\nSEQUENCE:0\r\nDTSTAMP:20261205T015103Z\r\nDTSTART:20261206T15000
+PASS  J-112 W1: the host's copy of the invite also carries the link — ["Consultation is booked: Sunday, December 6, 2026 at 10:00 a.m. (America/Toronto)"]
+PASS  J-112 W1 underneath: one Video booking; its fo_booking_video row holds the host's link (provider recorded, not voided) — {"bk":[{"id":"3776081c-5017-41f1-958f-d3452b68b936","sequence":0,"mode":"VIDEO"}],"vid1":{"id":"08cb9536-0016-4443-b72d-3ebafdd52d5a","firmId":"4837fc88-badc-4111-bf6b-602df49a3805","bookingId":"3776081c-5017-41f1-958f-d3452b68b936","meetingLink":"https://meet
+PASS  J-112 W1 underneath: one audit line 'Video link set (source: my link).', never the URL — [{"summary":"Video link set (source: my link).","d":"{\"firmId\": \"4837fc88-badc-4111-bf6b-602df49a3805\", \"staffId\": \"7861fd19-00e5-4b34-a27b-48e6da44a126\", \"provider\": \"MY_LINK\", \"bookingId\": \"3776081c-5017-41f1-958f-d3452b68b936\", \"provider_af
+PASS  J-112 W2: the confirmation carries the booker's manage link on this copy — "http://localhost:4471/book/j112-mx9raepx/manage#<token>"
+PASS  J-112 W2 the moved booking: axe finds no WCAG A/AA violation — []
+PASS  J-112 W2 (clause 2): the booker moves it on screen to Sunday 6 December, 14:00 America/Toronto time — "Your booking: Sunday 6 December, 14:00 America/Toronto time, with Sample J-112 firm."
+PASS  J-112 W2 (clause 2): the 'has moved' email still names the same link — "Your Video consultation has moved | Hello Ana,\n\nYour Video consultation with Sample J-112 firm has moved: Sunday, December 6, 2026 at 2:00 p.m. (America/Toronto). Video call. https://meet.example/j112-mx9raepx\n\nTo reschedule or cancel: http://localhost:44
+PASS  J-112 W2 (clause 2): its invite.ics keeps LOCATION: the link, the same UID, a higher SEQUENCE, the new start — {"conf":["3776081c-5017-41f1-958f-d3452b68b936@booking.expatready.com","0","20261206T150000Z"],"moved":["3776081c-5017-41f1-958f-d3452b68b936@booking.expatready.com","1","20261206T190000Z","https://meet.example/j112-mx9raepx"]}
+PASS  J-112 W2 underneath: the booking moved (new time, sequence up); its link row is the same row, same link, not voided — {"b2":{"startsAt":"2026-12-06T19:00:00.000Z","sequence":1},"vid2":{"id":"08cb9536-0016-4443-b72d-3ebafdd52d5a","firmId":"4837fc88-badc-4111-bf6b-602df49a3805","bookingId":"3776081c-5017-41f1-958f-d3452b68b936","meetingLink":"https://meet.example/j112-mx9raepx"
+PASS  J-112 W2 (clause 2): the moved booking's calendar file (its own link) keeps LOCATION: the link — "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Expat Ready//Booking//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:3776081c-5017-41f1-958f-d3452b68b936@booking.expatready.com\r\nSEQUENCE:1\r\nDTSTAMP:20261205T015114Z\r\nDTSTART:20261206T19000
+PASS  J-112 W3 the In-person confirmation: axe finds no WCAG A/AA violation — []
+PASS  J-112 W3 (clause 3): the In-person confirmation shows the office, no join link — "At the firm's office."
+PASS  J-112 W3 (clause 3): the In-person email has no meeting link (only the manage link) and says the office — "Your Office consultation is booked | Hello Cara,\n\nYour Office consultation with Sample J-112 firm is booked: Sunday, December 6, 2026 at 11:00 a.m. (America/Toronto). In person. At the firm's office.\n\nTo reschedule or cancel: http://localhost:4471/book/j1
+PASS  J-112 W3 (clause 3): neither the email's .ics nor the page's file has a link in LOCATION, nor the host's link anywhere — {"mail":null,"page":null}
+PASS  J-112 W3 underneath: the In-person booking has no fo_booking_video row — {"id":"b4dfcc18-adca-4393-888d-17adbd735cea"}
+PASS  J-112 W4 (row 42's first step): the moved booking's link opens the booker's own page at the new time, offering Reschedule and Cancel — {"st":"manage","when4":"Your booking: Sunday 6 December, 14:00 America/Toronto time, with Sample J-112 firm."}
+PASS  J-112: no page error in any browser — []
+
+25/25 passed
