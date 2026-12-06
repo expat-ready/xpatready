@@ -167,6 +167,7 @@ const block = /DO \$csd1\$[\s\S]*?END \$csd1\$;/.exec(mig)![0];
 const total = Number(sql("select count(*) from case_document")), firms = sql("select count(distinct firm_id) from case_document");
 const back = psql(`begin;
 alter table case_document alter column firm_id drop not null;
+alter table case_document disable trigger case_cases_firm_fixed, disable trigger case_evidence_firm_fill;   -- CS-W2 evidence: a firm never changes and is refilled from the person; both set aside to re-run CS-D1's backfill
 update case_document set firm_id = null;
 ${block}
 select count(*) || ' ' || count(*) filter (where d.firm_id is not null and d.firm_id = (select min(p.firm_id::text)::uuid from case_participant p where p.subject_id = d.subject_id)) from case_document d;
@@ -176,6 +177,7 @@ ok("CS-D1 DW1 pass: the backfill gives every existing case_document the firm of 
   back.code === 0 && total > 0 && all === total && matched === total && Number(firms) === 2 && sql(`select count(*) from case_document where firm_id = '${firmA}'`) !== "0", { total, all, matched, firms, err: back.err.slice(0, 200) });
 const orphan = psql(`begin;
 alter table case_document alter column firm_id drop not null;
+alter table case_document disable trigger case_cases_firm_fixed, disable trigger case_evidence_firm_fill;   -- CS-W2 evidence: a firm never changes and is refilled from the person; both set aside to re-run CS-D1's backfill
 update case_document set firm_id = null;
 with s as (insert into answer_subject (id, workspace_id, party_id, subject_kind, label) select gen_random_uuid(), workspace_id, party_id, subject_kind, 'Orphan (CS-D1 DW1)' from answer_subject where id = '${A}' returning id)
 update case_document set subject_id = (select id from s) where id = '${d1}';
