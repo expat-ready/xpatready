@@ -1,25 +1,23 @@
-qa: capability R1.107 — Works on Lead 43's narrowed clause 2 (stored and attached under Documents)
+qa: capability R1.36 — Works after FO-12s-f1 (#5517); QA-895 closed
 
-**qa capability R1.107 (records only), started by Founder desk 2 for Lead 43, 00:14 IST 7 Dec.** Main bf5a63b10 (head). Fresh isolated copies, live AI off, US$0. Report: `qa/reports/2026-12-07-capability-R1.107-narrowed.md`.
+**qa capability R1.36 (records only). Lead 43 asked for it, through Founder desk 2, after #5517 merged at 02:04 IST 7 Dec.** It ran on main 2647957175 (the head), on fresh isolated copies, with live AI off, at US$0. Report: `qa/reports/2026-12-07-capability-R1.36.md`.
 
 ## Explainer
-What changed: R1.107 moves from Partial to **Works**. Its clause 2 now reads "the reviewed client copy is stored and attached under the person's Documents". This follows Lead 43's ruling on [#5494, comment 7462524100](https://github.com/expat-ready/xpatready/pull/5494#issuecomment-7462524100), taken on the founder's never-block order (the founder may overrule). Send by email moves to R1.107-later, after PF-19s.
-Why: every named part had merged (AS-2cs #5282 on 6 Dec 22:59 IST). The only gap was Send by email, which the ruling moved out of this row.
-What could break: nothing in the app (records and a qa walk only). If the founder overrules, R1.107 goes back to Partial with clause 2 "not".
+What changed: R1.36 moves from Partial (2 of 3 clauses) to **Works** (3 of 3). Clause 2 now holds: if someone joins the list after the preview, Send is refused ("The list changed since your preview. Preview again to see who gets it now.") and nothing is sent. QA-895 is closed.
+Why: FO-12s-f1 (#5517) merged. P-339 evidence on main 4dc0fde29: walks [47698515691](https://github.com/expat-ready/xpatready/actions/runs/47698515691) ran j_36 with 31 PASS and 0 FAIL, and item-proof [47698515775](https://github.com/expat-ready/xpatready/actions/runs/47698515775) proved R1.36 PASS. Main's head adds records only.
+What could break: nothing in the app (this PR changes records only).
 
 ## What and why
-* `qa/CAPABILITIES.md` R1.107: the narrowed Done when, citing the comment. Status Works, tested on bf5a63b10 7 Dec. Evidence: walks run [47685170207](https://github.com/expat-ready/xpatready/actions/runs/47685170207), job 146195040621, j_107 23/23 on main 215294434 (P-339). Main's head bf5a63b10 adds only #5376 (billing emails, j_91), which touches no assessment file.
-* `qa/clauses.tsv`: clause 2 re-split by `clauses.py seed`. Both clauses confirmed against the new report. `clauses.py check`: 0 problems.
-* `prototype/studio/tests/qa/walk_r1107_five_streams_screens.ts` (qa harness): S4 "Send by email" is now a NOTE that cites the ruling and is no longer scored as a FAIL. The screenshot folder follows `QA_REPORT`.
-* Report and run logs in `qa/reports/2026-12-07-capability-R1.107-narrowed{.md,/}`.
+* `qa/CAPABILITIES.md` R1.36: Works, tested on 26479571 on 7 Dec, with the evidence above.
+* `qa/clauses.tsv`: clauses 1-3 confirmed against the new report. `clauses.py check` finds 0 problems.
+* `qa/BUGS.md`: QA-895 is removed and moved to `history/qa-bugs-closed-2026-12-07-r136.md`.
+* The report and its run logs are in `qa/reports/2026-12-07-capability-R1.36{.md,/}`.
 
-## Checks and results (on bf5a63b10)
-* `tests/journeys/j_107.ts`: 23/23, run twice, each on a fresh isolated copy.
-* qa walk by screens: 32/32 at each of 1440, 1024 and 400 px.
-  * Five streams, Qualifies and Does not qualify, each with its cited rule.
-  * 6 shares stored and listed under Documents.
-  * axe clean, no page error.
-* No new bugs. QA-889 (Minor) is still open.
+## Checks and results (on 2647957175, twice, each on a fresh copy)
+* j_36: 31/31 on both runs.
+* The qa walk `check_qa_r1_36_walk`: 24/24 on both runs.
+* `probe_r1_36_preview_people`, QA-895 line: PASS on both runs.
+* The same probe's QA-894 line fails on both runs. QA-894 is UX Minor and still open; it breaks no clause.
 
 ## Questions for the tech lead
-None.
+None new. QA-894's wording question from 6 Dec is still open: should it read "7 or more open days", or show the real count?
