@@ -14,8 +14,10 @@ import { PlatformFrame, usePlatformStaff } from "../frame";
 import { staffApi, StaffApiError, useStaffToken } from "../session";
 import { AddressPanel } from "./address-panel";
 import { PlanChangePanel } from "./plan-change-panel";
+import { DownloadYourData } from "./export/download-panel";
 import { bookedLine, CHANGE_KEY, ChangeState, offReason, plainName, Withdrawn } from "./plan-change-contract";
 import { addressLines, addressOf, Billing, cardLabel, confirmed, datesLine, day, HandOff, invoiceUrl, Invoices, KEY, money, seatsLine, STATUS, stripeUrl, taxWords, trialLine, WORDS } from "./billing-contract";
+import { HOLD_KEY } from "../trial-banner";   // PF-5s-p3
 
 const SLOW_MS = 60_000;   // Sample (concept BR-6/BR-9)
 const refusal = (e: unknown, fallback: string) => e instanceof StaffApiError ? e.message : fallback;
@@ -126,7 +128,7 @@ function Summary() {
     const then = panel?.then ?? null;
     setRetry(retry === "due" ? "done" : next && retry === null ? "due" : retry);
     setPanel(null);
-    void qc.invalidateQueries({ queryKey: ["pf", "billing", token] });
+    void qc.invalidateQueries({ queryKey: ["pf", "billing", token] }); void qc.invalidateQueries({ queryKey: HOLD_KEY(token) });   // PF-5s-p3: an address saved may end an address hold
     setSavedNote(next ? { tone: "warn", text: next } : { tone: "ok", text: "Business address saved." });
     // Review M2: a warning (Stripe not updated, a held invoice not released) stays on screen; the person goes on by
     // pressing the button again once they have read it, never past it.
@@ -167,6 +169,7 @@ function Summary() {
         {stripeError ? <div ref={errorBox} tabIndex={-1} className="mt-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"><Notice tone="danger"><span data-stripe-error>{stripeError}</span></Notice></div> : null}
       </section>
 
+      {b.hold || b.cancelAtPeriodEnd ? <DownloadYourData deletionDate={b.hold?.deletionDate ?? null} /> : null}{/* PF-11s C4 (SA-2-38) */}
       <section aria-labelledby="pf5s-address-h" className="mt-6">
         <div className="flex flex-wrap items-center gap-3">
           <h2 id="pf5s-address-h" className="text-base font-semibold">Business address</h2>

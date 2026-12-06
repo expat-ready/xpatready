@@ -21,6 +21,10 @@ export const FirmHealth = z.object({
   plan: z.object({ code: z.string(), name: z.string() }).nullable(),
   subscription: z.object({ status: z.string(), trialEndsAt: z.string().nullable(), billingPeriod: z.string(), overdue: z.boolean() }).nullable(),
   lastStaffSignInAt: z.string().nullable(), usage: z.array(Usage), health: Health, reasons: z.array(z.string()), failedJobs: z.number().nullable(),
+  /** PF-117 part 2 (SA-2-26, SA-7-30): the firm's account manager; `note` "account manager inactive" while they are not active. */
+  accountManager: z.object({ staffId: z.string(), name: z.string(), active: z.boolean(), note: z.string().nullable() }).nullable().optional(),
+  /** PF-118 (SA-2-40): marked Demo by our Owner or Admin, so left out of every Business number (SA-9-23). */
+  demo: z.boolean().default(false),
 });
 export type FirmHealth = z.infer<typeof FirmHealth>;
 export const FirmsPage = z.object({ firms: z.array(FirmHealth), page: z.number(), pageSize: z.number(), total: z.number(), complete: z.boolean(), failedJobsComplete: z.boolean(), note: z.string().optional() });
@@ -33,6 +37,7 @@ export const HEALTH_WORDS: Record<Health, { word: string; mark: string }> = {
   HELD: { word: "Held", mark: "■" }, ATTENTION: { word: "Needs attention", mark: "▲" }, OK: { word: "OK", mark: "●" }, NOT_LIVE: { word: "Not live", mark: "○" } };
 
 export const COPY = {
+  demoTitle: "A demo firm: left out of every Business number.",
   signInTitle: "Sign in to ExpatReady · Console",
   signInLead: "For ExpatReady's own staff. Local stand-in sign-in (second step taken) until our staff's sign-in pages are built.",
   standInOff: "Sign-in for ExpatReady staff is not set up on this server.",
@@ -56,6 +61,9 @@ export function endedWords(code: string | null, detail: string | null): string |
   if (code === "TOKEN_EXPIRED") return COPY.expired;
   if (code === "SESSION_REVOKED") return COPY.revoked;
   if (code === "STAFF_NOT_ACTIVE") return COPY.deactivated;
+  // PF-116 part 2 (SR-5): our staff's auto-logout says which rule ended the session, in the server's words (with its span).
+  if (code === "SESSION_IDLE") return detail || "You were signed out after a time without activity. Sign in again.";
+  if (code === "SESSION_MAX_AGE") return detail || "You were signed out because your sign-in is too old. Sign in again.";
   return detail || COPY.expired;
 }
 
