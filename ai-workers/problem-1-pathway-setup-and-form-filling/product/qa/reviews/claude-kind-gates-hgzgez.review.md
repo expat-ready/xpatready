@@ -313,3 +313,24 @@ Suites: from the problem folder at b403efae2d, I ran `COPY_PREFIX=rv5 bash produ
 No Important finding is open under LR-133 (an Important must be fixed or answered before a risky PR merges).
 
 Verdict: Approve
+
+## Diff-only re-review, b403efae2d..f15fc85878
+
+Scope: only `git diff b403efae2d f15fc85878 -- prototype/studio/`. That is one change, `api/src/runtime.ts:189-197` (`Runtime.whole`). Commit 446c5734e1, which sits between them, changes records only. Suites were not rerun here; the builder runs check_csd1_doors, check_csk1_client, check_csw2_cases_3b, check_pf19r_case_links and check_csw4_walls.
+
+Summary: 0 Important, 0 Nit, 0 Pre-existing. This fixes the root cause of CS-D1 SL3 (sample-solo staff bridged to a sample-firm case user). Before, `whole()` reported hidden people (409) for a case that is not the request firm's case at all. Now another firm's case is "not found", which is what the upload door's own firm check answers.
+
+Checked:
+* **A legitimate same-firm request cannot get the new 404.** `currentFirm()` is normalised to lower case by `firmScope` (`platform/firm-scope.ts:19`). `Case.firmId` is `@db.Uuid` (`prisma/schema/cases.prisma:34`) and NOT NULL since CS-W1 part 2a, so Postgres also returns it in lower case. A same-firm comparison therefore cannot fail on letter case. Every caller of whole() takes the request firm from the case or from the actor's own firm:
+  * **`reach` (`runtime.ts:178-186`).** For an officer, the case-side door (`features/case-firm-door.ts`) tags staff with `firmIdOfActor`. reach already requires `c.firmId === firmIdOfActor(actor)`, so the new line only repeats a test that has passed. For a client, the door uses the firm of the case in the path (`case_firm_of_case`). Without a case in the path it uses `case_firm_of_client`, and a client with cases in two firms is already refused there (409). PF-25 host routing already refuses another firm's tag (404) at the door.
+  * **Case opening (`runtime.ts:321-323`).** The replay's `inFirm` runs `get` → `reach` as `platformFirm`, which is `case_firm_id_of_key(firm.key)`. That is the same lookup as `firmIdOfActor` → `firmIdByKey` (`firms.ts:21-31`), and the case was written with `firmId = firmIdOfActor`. When the opener runs as another firm, `:322` refuses first (403).
+  * **`reachByLink`.** The door tags link routes with `case_firm_of_link` or `case_firm_of_link_session`, which is the link's own case's firm.
+  * **`person-link.ts:162-168` send().** `reach(..., false)` is followed by `sendingFirm`, whose `enterFirm(firmId)` throws `notInFirm` on a different firm already set (`firm-scope.ts:116`). It also refuses a `c.firmId` that differs from the key's firm (`person-link.ts:87`). So by the time `whole(c)` runs, `currentFirm() === c.firmId`.
+  * **Jobs and platform code.** Grep over `api/src/front-office` and `api/src/platform` finds no call to `reach`, `reachByLink` or `whole`, so no `withFirm` job scope reaches this check.
+* **The no-firm 409 is kept.** When `asFirm` is undefined, the new line is skipped and the hidden-people 409 answers as before. That is the case Lead 35 pinned in check_csk1_client.
+* **No information leak.** The 404 uses reach's own words and status ("No such case.", `runtime.ts:184`), so a case of another firm now looks exactly like a missing case. Before, the 409 told a caller of firm A that the id was a real case whose people were hidden from them. That leaked more, and the change removes it.
+* **Wording.** The doc comment says why the 404 comes first and names CS-D1 SL3. The user-facing words are the existing not-found words. The 409 text is unchanged.
+
+Nothing is open under LR-133 (an Important must be fixed or answered before a risky PR merges).
+
+Verdict: Approve
