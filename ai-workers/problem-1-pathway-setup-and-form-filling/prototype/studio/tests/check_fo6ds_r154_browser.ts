@@ -23,6 +23,8 @@ import { chromium, type Page } from "playwright";
 import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "./runtime/api.ts";
+import { CONSENT_TEXT as DOOR_CONSENT_TEXT, CONSENT_TEXT_VERSION as DOOR_CONSENT_VERSION } from "../api/src/front-office/signing/door.ts";
+import { CONSENT_TEXT as WEB_CONSENT_TEXT, CONSENT_TEXT_VERSION as WEB_CONSENT_VERSION } from "../web/src/modules/front-office/retainers/contract.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2]), DBNAME = process.argv[3] ?? "";
@@ -37,7 +39,7 @@ const sql = (q: string) => rawSql(q).split("\n")[0].trim();
 const run = Date.now().toString(36);
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://xr_studio@127.0.0.1:54329/${DBNAME}`, options: "-c TimeZone=UTC" }) });
 const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
-const CONSENT = "I agree to sign this agreement electronically.";
+const CONSENT = DOOR_CONSENT_TEXT;   // the words the door shows the client (review round 1, nit 3: pinned below)
 
 await seedSampleFirms(db);
 await seedSampleFirmsFrontOffice(db);
@@ -113,6 +115,8 @@ const download = async (p: Page, click: () => Promise<unknown>) => { const [d] =
 
 const r = await pageAs(tok.R);
 try {
+  ok("R1.54 FO-6ds r154 A-2: the staff page's consent words and version are the door's own (door.ts CONSENT_TEXT, CONSENT_TEXT_VERSION)",
+    WEB_CONSENT_TEXT === DOOR_CONSENT_TEXT && WEB_CONSENT_VERSION === DOOR_CONSENT_VERSION, { web: [WEB_CONSENT_TEXT, WEB_CONSENT_VERSION], door: [DOOR_CONSENT_TEXT, DOOR_CONSENT_VERSION] });
   // ------------------------------------------------------------------------------------------------ set-up by screens (J-53/J-54's path)
   await r.goto(`${BASE}/front-office/settings/retainer-templates`); await r.getByRole("heading", { name: "Retainer templates" }).waitFor({ timeout: 30_000 });
   const [dlS] = await Promise.all([r.waitForEvent("download"), r.getByRole("button", { name: "Download a starter template" }).click()]);
@@ -266,8 +270,25 @@ try {
   await firmCard(r).getByText("The firm signs last, after every client has signed.").waitFor({ timeout: 15_000 });
   ok("R1.54 FO-6ds r154 A-5 fail (forced read: the page is told Client signed while the API knows Sent): CLIENTS_FIRST in the API's words, no frame, no consent recorded",
     await r.locator("[data-firm-frame]").count() === 0 && sql(`select count(*) from fo_signer where request_id = '${requestOf(RC)}' and role = 'FIRM' and consented_at is not null`) === "0");
-  // M1: the firm's signature recorded, the request not yet Signed (forced read of the signing state), after a reload.
-  await r.route(`**/api/front-office/retainers/${RC}/signing`, async (rt) => { const res = await rt.fetch(); const j = await res.json(); await rt.fulfill({ response: res, json: { ...j, signers: j.signers.map((x: { role: string }) => (x.role === "FIRM" ? { ...x, signedAt: new Date().toISOString() } : x)) } }); });
+  // A-5: the link ended, and the provider lost the agreement (the stand-in cannot end or lose one: the link's answer is forced,
+  // in the API's own shape and code, firm-link.ts). Review round 1, finding 1: LINK_LOST never says "Send it again".
+  const tick = firmCard(r).getByRole("checkbox", { name: CONSENT }), signFirm = r.getByRole("button", { name: "Sign for the firm" });
+  for (const [code, detail, words] of [["LINK_ENDED", "This agreement can no longer be signed.", "This agreement can no longer be signed."],
+    ["LINK_LOST", "The signing provider no longer knows this agreement. Send it again.", "The signing provider no longer has this agreement, so it cannot be signed here. Withdraw it, or record it as signed offline."]] as const) {
+    await r.route(`**/api/front-office/retainers/${RC}/firm-signing-link`, (rt) => rt.fulfill({ status: 409, contentType: "application/problem+json", body: JSON.stringify({ type: "about:blank", title: "Not possible", status: 409, detail, code }) }), { times: 1 });
+    await tick.check(); await signFirm.click(); await firmCard(r).getByText(words).waitFor({ timeout: 15_000 });
+    ok(`R1.54 FO-6ds r154 A-5 fail (forced answer ${code}): "${words}" shows, no frame; the box is unticked so the button is not a dead one${code === "LINK_LOST" ? "; no \"Send it again\"" : ""}`,
+      await r.locator("[data-firm-frame]").count() === 0 && !(await tick.isChecked()) && await signFirm.isDisabled() && !(await firmCard(r).innerText()).includes("Send it again"));
+  }
+  // M1 with the frame open (review round 1, finding 2): the link is forced to open a page of this copy, then the signing state
+  // is forced to "the firm signed, the request still Client signed": the frame must close on that alone, with "Filing…".
+  await r.route(`**/api/front-office/retainers/${RC}/firm-signing-link`, (rt) => rt.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ url: `${BASE}/api/health`, expiresAt: new Date(Date.now() + 600_000).toISOString() }) }));
+  await tick.check(); await signFirm.click(); await r.locator("iframe[data-firm-frame]").waitFor({ timeout: 15_000 });
+  await r.route(`**/api/front-office/retainers/${RC}/signing`, async (rt) => { const res = await rt.fetch(); const j = await res.json(); await rt.fulfill({ response: res, json: { ...j, status: "CLIENT_SIGNED", signers: j.signers.map((x: { role: string }) => (x.role === "FIRM" ? { ...x, signedAt: new Date().toISOString() } : x)) } }); });
+  const closed = await r.locator("iframe[data-firm-frame]").waitFor({ state: "detached", timeout: 30_000 }).then(() => true, () => false);
+  ok("R1.54 FO-6ds r154 A-4 pass (M1, forced read, frame open): the firm's recorded signature alone closes the frame, with \"You signed. Filing the signed copy…\" and no button",
+    closed && (await firmCard(r).locator("[data-filing]").innerText().catch(() => "")).includes("You signed. Filing the signed copy…") && await signFirm.count() === 0);
+  // M1 after a reload: the same forced read.
   await r.reload(); await firmCard(r).locator("[data-filing]").waitFor({ timeout: 15_000 });
   ok("R1.54 FO-6ds r154 A-1/A-4 fail (M1, forced read): after the firm signed and before Signed, a reload shows \"You signed. Filing the signed copy…\" and no button",
     (await firmCard(r).innerText()).includes("You signed. Filing the signed copy…") && await r.getByRole("button", { name: "Sign for the firm" }).count() === 0 && await firmCard(r).getByRole("checkbox").count() === 0);

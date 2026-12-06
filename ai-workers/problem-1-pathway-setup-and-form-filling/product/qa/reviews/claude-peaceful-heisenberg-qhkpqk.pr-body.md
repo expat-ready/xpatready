@@ -37,15 +37,29 @@ Done when (Lead 42 on #3220): the new `tests/check_fo6ds_r154_browser.ts` has on
 
 Mutation: firm-sign.tsx `mine` always true (every viewer the representative) -> S1 A-1 fail step stops the run: the other Owner's waiting line never shows (TimeoutError, exit 1)
 Mutation: sign/contract.ts SENT label back to "Recorded" -> S3 C-1 pass and C-1 fail both fail (exit 1)
+Mutation: firm-sign.tsx the frame not closed on the firm's signature (`!firmSigned` dropped from `framed` and the "Filing" branch made `firmSigned && !framed`) -> S1 A-4 pass "M1, forced read, frame open" fails (exit 1). Dropping `!firmSigned` from `framed` alone survives (41/41): the render already shows "Filing" before the frame when the firm has signed, so that guard only stops the renew timer (said in review round 1's answer).
 
 ## Checks
-* `tsx tests/check_fo6ds_r154_browser.ts 4441 xr_studio_screens_r154` on an isolated copy (`PLATFORM_IDENTITY=local`, stand-in rail, never :4400): **37 passed, 0 failed (exit 0)**.
+* `tsx tests/check_fo6ds_r154_browser.ts 4441 xr_studio_screens_r154` on an isolated copy (`PLATFORM_IDENTITY=local`, stand-in rail, never :4400): **37 passed, 0 failed (exit 0)** at 0d4a9b1fb. After review round 1's fixes, on a fresh copy (`isolated.sh r2 4444`): **41 passed, 0 failed (exit 0)**.
+* Neighbouring retainer suites, each on a fresh copy (`isolated.sh nb 4443`): `check_fo5sd_declined_browser` 20/20, `check_fo5s3_end_panels_browser` 23/23, `check_fo5s_retainer_screens_browser` 66/66 (exit 0 each). On the shared copy, run while the reviewer and breaker used it, they timed out: the reviewer saw 401 "You signed in on another device" there (one session per person), not a code cause.
+* `run-suites.sh --changed origin/main..HEAD` picks every suite (new web files map to no known route); per `/next` §4 I ran the suites of the files I touched (above), and the PR's checks run the rest.
+* `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base.
 * `tsx tests/check_fo6ds_send_browser.ts 4441 xr_studio_screens_r154`: **51 passed, 0 failed (exit 0)**.
 * `tsc -p web/tsconfig.json --noEmit`: no errors. `eslint` on `retainers/` and `sign/`: clean.
 * J-54 on a fresh isolated copy (`isolated.sh j54r154 4442 start --ttl 60 PLATFORM_IDENTITY=local`, then `tsx studio/tests/journeys/j_54.ts j54r154 4442`, stand-in rail): **22 passed, 0 failed (exit 0)**. W3 passes, and so does W6, including "the prospect's card offers the signed copy" (PASS, was HELD).
 * Each mutation above was run on the same copy after a web rebuild, caught (exit 1), then reverted and rebuilt.
 
+## Review rounds
+* **Round 1 on 0d4a9b1fbaacc22e734bec6aab28a19cb287fdf7:** fresh Opus reviewer, verdict Changes: 2 Important, 3 Nit, 1 Pre-existing; journey score 8.5/10 (`screens/FO-6ds/review.md`, `journey-test-reviewer-2026-12-06.md`). Answers:
+  * **Important 1** (LINK_LOST said "Send it again"; LINK_ENDED/LINK_LOST left a dead, ticked button): fixed. LINK_LOST now has its own words pointing to Withdraw or Signed offline. Both codes untick the box and read the retainer and its state again. There is a forced-answer fail line for each code.
+  * **Important 2** (M1's frame close unproven): fixed with a fail line that forces "firm signed, still Client signed" while the frame is open. The mutation is above.
+  * **Nit 3** (consent words not pinned): fixed. The check imports `door.ts`'s words and version and compares them with the web's.
+  * **Nit 4** (a new `onChanged` on every render): fixed with `useCallback`.
+  * **Nit 5** (no error line when the signed-files read fails): fixed with "Could not load the signed copy." and Try again.
+  * **Pre-existing 6** (graph.mjs misses `${…}` paths): left for a tools row.
+
 ## Questions for the tech lead
+* Requests sent before this PR with a firm signer stay "Client signed" until part 2 (the reviewer's note; G4 in the concept). Recommendation: part 2 next, as Lead 39 ordered.
 * `tests/journeys/j_54.ts` (qa's journey) is not in this PR's touch list, so it stays unchanged. Its W3 still asks for the firm's link by API; the screen path is proven by `check_fo6ds_r154_browser.ts`'s A-4 line. Its W6 card step counts the card's Signed copy button, which now exists (PASS instead of HELD). Recommendation: qa switches W3 to the screen in its next journey PR.
 
 ## Size

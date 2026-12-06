@@ -34,6 +34,7 @@ const DISCLOSURE = "conflict.disclosure";
 function RetainerBody({ id }: { id: string }) {
   const me = useStaff(), qc = useQueryClient(), toast = useToast(), key = ["fo", "retainers", "one", id];
   const one = useQuery({ queryKey: key, retry: false, queryFn: async () => Retainer.parse(await staffApi(`/front-office/retainers/${encodeURIComponent(id)}`)) });
+  const { refetch } = one, reread = React.useCallback(() => refetch(), [refetch]);   // FO-6ds r154: a stable callback for the firm-signing card (review nit 4)
   const reps = useQuery({ enabled: can(me, R_KEY.draft), queryKey: ["fo", "retainer-representatives"], queryFn: async () => Representatives.parse(await staffApi("/front-office/retainer-representatives")) });
   const [editing, setEditing] = React.useState(false), [rows, setRows] = React.useState<Row[]>([]), [repId, setRepId] = React.useState(""), [signerId, setSignerId] = React.useState("");
   // QA-780: the draft's template can be changed (the PATCH takes templateId). "" keeps this draft's template at its version
@@ -152,7 +153,7 @@ function RetainerBody({ id }: { id: string }) {
       {r.status === "DECLINED" ? <DeclinedNotice retainerId={r.id} client={client} version={r.version.n} mayEdit={mayEdit} /> : null}   {/* FO-5sd */}
       {!EDITABLE.includes(r.status) ? <Notice tone="info" title={r.status === "WITHDRAWN" ? "This retainer is withdrawn. Prepare a new one from the prospect." : `${client} has already signed. This retainer can no longer change.`}
         action={r.status === "SIGNED" ? <SignedFiles retainerId={r.id} client={client} /> : undefined} /> : null}
-      {r.status === "CLIENT_SIGNED" || r.status === "SIGNED" ? <FirmSignCard r={r} client={client} repName={repName(r.representativeStaffId)} onChanged={() => one.refetch()} /> : null}
+      {r.status === "CLIENT_SIGNED" || r.status === "SIGNED" ? <FirmSignCard r={r} client={client} repName={repName(r.representativeStaffId)} onChanged={reread} /> : null}
       {warnings.map((w) => <Notice key={w} tone="warn" title={w} />)}
       {error && !error.field && error.code !== "SEND_BLOCKED" ? <Notice tone="danger" title={error.text} action={noDisclosure && form ? (options[0].prints && !templateId ? <Button variant="link" size="sm" busy={save.isPending} onClick={resave}>Save version {next} with the disclosure</Button>
         : options.some((o) => o.prints) ? <Button variant="link" size="sm" onClick={toTemplate}>Choose a template that prints it</Button>

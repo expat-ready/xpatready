@@ -22,6 +22,11 @@ const DAY = new Intl.DateTimeFormat("en-CA", { day: "numeric", month: "short", y
 const day = (iso: string | null | undefined) => (iso ? DAY.format(new Date(iso)) : "");
 const LOST = "We could not open the signing page. Try again.";
 const WORDING = "The consent wording changed. Open the agreement again to read it.";
+/** A-5 (challenge m2): the API's LINK_LOST says "Send it again", which a Client signed retainer cannot do; this page offers
+ *  Withdraw and Signed offline instead (review round 1, finding 1). */
+const LINK_LOST = "The signing provider no longer has this agreement, so it cannot be signed here. Withdraw it, or record it as signed offline.";
+/** Refusals after which the retainer and its signing state are read again and the box is unticked (no dead button). */
+const RELOAD = ["CHANGED", "SIGNED_ALREADY", "NO_LIVE_REQUEST", "CLIENTS_FIRST", "NOT_THE_REPRESENTATIVE", "LINK_ENDED", "LINK_LOST"];
 
 /** The retainer's staff signing state; while `poll` holds for the last answer it is read again every 10 s (doubling after a
  *  failure, at most a minute) while the page is shown (react-query pauses in a hidden tab). */
@@ -70,8 +75,8 @@ export function FirmSignCard({ r, client, repName, onChanged }: { r: Retainer; c
       if (!(e instanceof StaffApiError)) return setError(LOST);
       const code = e.problem.code ?? "";
       if (code === "CONSENT_CHANGED" || e.field("consentTextVersion")) { setAgree(false); setError(WORDING); void onChanged(); return; }
-      setError(e.status >= 500 ? LOST : e.message);
-      if (["CHANGED", "SIGNED_ALREADY", "NO_LIVE_REQUEST", "CLIENTS_FIRST", "NOT_THE_REPRESENTATIVE"].includes(code)) { void onChanged(); void qc.invalidateQueries({ queryKey: ["fo", "retainers", r.id, "signing-state"] }); }
+      setError(e.status >= 500 ? LOST : code === "LINK_LOST" ? LINK_LOST : e.message);
+      if (RELOAD.includes(code)) { setAgree(false); void onChanged(); void qc.invalidateQueries({ queryKey: ["fo", "retainers", r.id, "signing-state"] }); }
     }
   }, [r.id, onChanged, qc]);
   // Once the request reads Signed, the retainer is read again (Signed, then S2's buttons).
@@ -132,6 +137,9 @@ export function SignedFiles({ retainerId, client, line = false }: { retainerId: 
   const mayDownload = can(me, R_KEY.download);
   const state = useSigningState(retainerId, mayDownload, () => false);
   const [busy, setBusy] = React.useState<"signed" | "evidence" | null>(null);
+  if (mayDownload && state.isError && !state.data) {   // UXL-12 (review round 1, nit 5): the read failed, said with a retry
+    return <span className="flex flex-wrap items-center gap-2 text-text-muted" data-signed-files-error>Could not load the signed copy.<Button variant="link" size="sm" onClick={() => void state.refetch()}>Try again</Button></span>;
+  }
   if (!mayDownload || !state.data || state.data.status !== "SIGNED" || !state.data.evidence) return null;
   const s = state.data, rep = firmOf(s)?.name ?? "the representative";
   const get = async (file: "signed" | "evidence") => {
