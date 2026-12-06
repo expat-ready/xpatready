@@ -24,6 +24,7 @@ Mutation: clients.tsx `askName` forced to false -> "FO-8-f3 P1 pass" fails (no "
 
 ## Checks and results (code head b1c9e623c; later commits are records only)
 * `tests/check_fo8f3_offer_principal_browser.ts` on fresh isolated copies, live AI off: run 1 (copy fo8f3h1, :4681) 19/19, exit 0; run 2 (copy fo8f3h2, :4682) 19/19, exit 0; the fresh reviewer's own clean-worktree run (:4677) 19/19. Earlier heads: 8e267e71a 15/15 twice; c61ee14a0 18/18 once and 17/18 once (the focus after a refusal raced the field turning back on; fixed in bc6991e3d by moving the focus in an effect, try 2 of 3 on that line); bc6991e3d 20/20 twice (one stub-only line removed since, fresh review 1).
+* After merging main (d18fb2b2e, a clean merge; main's PF-26s part 2 changed the same page's header): the check 19/19 and `check_csk1s_clients_browser.ts` 33/33 on a fresh copy (fo8f3i1, :4691), exit 0 each.
 * Mutation re-run on bc6991e3d (the same `askName` line as b1c9e623c): exit 1, "FO-8-f3 P1 pass" FAIL.
 * `run-suites.sh --changed origin/main..HEAD` selects 275 suites (a web file); run here: the suites of the files touched: `check_fo8f3_offer_principal_browser.ts` (above) and `check_csk1s_clients_browser.ts` 33/33, exit 0 (fresh copy fo8f3k, :4654, on 8e267e71a; the card's other states, unchanged since). GitHub's check runs the rest.
 * `node product/tools/graph.mjs --check` exit 0; `count-any.mjs --against origin/main` 413 at base 413 (no rise); `module-cards.py tree`: no failure from this PR's fragment (13 failures already on main, none in web/src/runtime).

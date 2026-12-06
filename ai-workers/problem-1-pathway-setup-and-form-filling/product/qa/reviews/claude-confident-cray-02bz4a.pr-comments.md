@@ -12,7 +12,7 @@ Reviewer: Approve c61ee14a090f6a57fac3a849c9af002568b9ca3f
 
 Fresh reviewer: Changes bc6991e3da4faf845f837d62037db97cfc2c927c
 
-4. Every commit after b1c9e623ca4d63b5d12a89e169158a998b1c537d is records only (product/qa/reviews/claude-confident-cray-02bz4a.pr-body.md, this file, product/screens/FO-8-f3/fresh-review.md). Check that `git diff b1c9e623ca4d63b5d12a89e169158a998b1c537d..<PR head> --stat` shows only those files, then post this line with the PR's full head SHA:
+4. After b1c9e623ca4d63b5d12a89e169158a998b1c537d the branch has records-only commits (product/qa/reviews/claude-confident-cray-02bz4a.pr-body.md, this file, product/screens/FO-8-f3/fresh-review.md) and one pure merge of main, d18fb2b2e408ddc1bb2f31fa61b071a73e5810ca (main's PF-26s part 2 had changed the same page's header; clean merge, and on it the check passed 19/19 and check_csk1s_clients_browser.ts 33/33 on a fresh copy, fo8f3i1 :4691). Check that `git diff b1c9e623ca4d63b5d12a89e169158a998b1c537d..<PR head> --stat`, less main's own files, shows only those records, then post this line with the PR's full head SHA:
 
 Fresh reviewer: Approve <the PR's full head SHA>
 
