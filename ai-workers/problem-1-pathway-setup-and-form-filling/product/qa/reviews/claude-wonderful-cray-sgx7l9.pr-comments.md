@@ -13,7 +13,13 @@ fresh reviewer read the whole head (REVIEW.md §6): Approve, 0 Important, 2 opti
 
     Fresh reviewer: Approve 77cc2753e9d1e54fb6b2836bee1838c19b3833ae
 
-The commits after 77cc2753e9 hold records only. Before the merge, the commits after 0919faeaf0 held records only (the PR body, this file, the round 2 review section). If the label guard needs the line on
+Second merge of main (24ce35c738; the clients and access part merged meanwhile and made the same case-reports move; main's three case-reports
+files taken as they are, the census combines both: ALLOW 4, PROVEN 54, SETS_FIRM 11). A fourth round, a fresh reviewer's whole-head review:
+Approve, 0 Important, 2 comment-only Nits carried; the builder's two fresh copies 160/160, 160/160:
+
+    Fresh reviewer: Approve 24ce35c738a0c752589a5e761c2fb59e7b6a8665
+
+The commits after 24ce35c738 hold records only. Before the merge, the commits after 0919faeaf0 held records only (the PR body, this file, the round 2 review section). If the label guard needs the line on
 the final head: "Reviewer: Approve <final head>".
 
 Questions for the tech lead (one PR comment, after the gate lines):
