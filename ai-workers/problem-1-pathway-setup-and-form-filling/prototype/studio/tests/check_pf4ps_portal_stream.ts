@@ -210,6 +210,10 @@ try {
   await call(base, "/api/portal/session/end", tB, {});
   ok("PF-4ps ST7 fail: a signed-out session → 401", (await stream(tB)).status === 401);
 
+  // Breaker m2: never cached.
+  const cacheOn = (await fetch(`${base}/api/portal/stream`, { headers: { authorization: `Bearer ${tA}` } })).headers.get("cache-control");
+  ok("PF-4ps ST7 pass/fail (breaker m2): the stream answers Cache-Control: no-store, never a cacheable answer", cacheOn === "no-store", cacheOn);
+
   // ST8
   const bind = (feature.providers as { provide?: unknown; useExisting?: unknown }[]).find((p) => p.provide === PORTAL_STREAM);
   ok("PF-4ps ST8 pass: the feature registers the stream controller and binds PORTAL_STREAM useExisting FO-14's Engagement", feature.controllers.length === 1 && feature.controllers[0] === PortalStreamController && bind?.useExisting === Engagement);

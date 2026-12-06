@@ -13,7 +13,7 @@
 //   another firm's, an unknown or malformed id) is the same 404 as GET /api/portal/cases/:id. Any other query field is
 //   a 422 naming it (PF-28's one input rule). The filter keeps the case's updates among the person's 20 newest (streamFor's
 //   cap), so a case whose updates are all older reads none (review Nit 1; per-case reads are a later row).
-import { Controller, Get, Inject, Injectable, Query, Req } from "@nestjs/common";
+import { Controller, Get, Header, Inject, Injectable, Query, Req } from "@nestjs/common";
 import { z } from "zod";
 import { Db } from "../../core.ts";
 import { notInFirm, withFirm } from "../firm-scope.ts";
@@ -70,6 +70,7 @@ export class ClientStream {
 export class PortalStreamController {
   constructor(@Inject(ClientStream) private readonly stream: ClientStream) {}
 
-  @Get("stream") @PortalClient("a client's own progress stream and last update")
+  // Never cached: the firm's own words to the client (breaker m2; a shared computer's browser cache).
+  @Get("stream") @Header("Cache-Control", "no-store") @PortalClient("a client's own progress stream and last update")
   read(@Req() r: { portalClient?: ClientContext }, @Query() q: unknown) { return this.stream.read(clientOf(r), q); }
 }

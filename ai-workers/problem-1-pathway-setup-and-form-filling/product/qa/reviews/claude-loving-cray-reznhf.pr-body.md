@@ -12,7 +12,7 @@ First line: no migration, no shared contract changed. Two new code files, one ne
   * `date` is `YYYY-MM-DD` in the firm's `platform.time_zone`; `lastUpdate` is `streamFor`'s, one per person (Lead 36's Q2).
   * Query `?caseId=` (zod `strict`, PF-28): one of the client's own cases keeps that case's updates among the client's 20 newest (streamFor's cap; per-case reads are a later row, Q2). Any other value (another client's case, another firm's, a random or a malformed id) is the same 404 as `GET /api/portal/cases/:id`. An unknown field is a 422 naming it.
 * `studio/api/src/features/platform-client-portal-stream.ts` (new): registers the controller and `ClientStream`, and binds `{ provide: PORTAL_STREAM, useExisting: Engagement }`.
-* `studio/tests/check_pf4ps_portal_stream.ts` (new): ST1-ST8, 31 checks.
+* `studio/tests/check_pf4ps_portal_stream.ts` (new): ST1-ST8, 32 checks.
 * Card rows: `studio/api/src/platform/MODULE.rows/PF-4ps-b1.md` and `studio/api/src/features/MODULE.rows/PF-4ps-b1.md`.
 
 **Done when** (each line has a named test, a pass and a fail; R1.62):
@@ -30,7 +30,7 @@ First line: no migration, no shared contract changed. Two new code files, one ne
 Mutation: an update's caseId kept for any case (`caseId: id`) -> tests/check_pf4ps_portal_stream.ts fails (exit 1; ST5 fail red: Client B's case id in Client A's answer)
 Mutation: the own-case check on ?caseId= removed -> tests/check_pf4ps_portal_stream.ts fails (exit 1; ST6 fail red: another client's, another firm's and a random case answer 200)
 
-**Checks (this copy, 6 Dec).** `check_pf4ps_portal_stream` 31/31, exit 0. `graph.mjs --check` exit 0. `count-any`: 413, the same as the base. `eslint` is clean on the three files. `run-suites.sh --changed origin/main..HEAD`: RESULT_PENDING.
+**Checks (this copy, 6 Dec).** `check_pf4ps_portal_stream` 32/32, exit 0. `graph.mjs --check` exit 0. `count-any`: 413, the same as the base. `eslint` is clean on the three files. `run-suites.sh --changed origin/main..HEAD`: RESULT_PENDING.
 
 **Push guard (Lead 37, 6 Dec).** The first push was refused: a local commit held a fixed test-only signing string in the suite. The suite now holds no key at all; it makes a random one each run (`randomBytes(32)`). With the founder's yes, the two unpushed local commits were folded into one commit on 0a84675873 before the first push. Nothing on GitHub was rewritten. `git log -p origin/main..HEAD | grep -c "pf4ps-shared-local-secret"` → 0: no commit on the branch holds the string.
 
@@ -49,8 +49,16 @@ Mutation: the own-case check on ?caseId= removed -> tests/check_pf4ps_portal_str
 * Nit 2 (an id over 100 characters answered 422, not the one 404): fixed. The cap is dropped, and ST6 adds a 600-character id that gets the same 404.
 * Nit 3 (the cross-firm check passed with firm B empty): fixed. Firm B's Owner sends Client C a real update; ST1 pass and fail read both ways.
 
+**Breaker round 1 (b3da7062; `screens/R1.62/break-report-b1-round1.md`): no Blocker, 1 Major, 2 Minor.** No other client's or firm's data in any answer, and no 500.
+* **Major 1, open (question 3):** `?caseId=` filters the person's 20 newest updates (streamFor's cap). After 21 general updates, the client's own case reads none of its updates. A proper fix needs a case filter in FO-14's own query (`front-office/activity/service.ts`), which is outside this part's touch list. Copying FO-14's sent-email rule into the portal module would make two copies of one rule.
+* Minor 1 (a long id or a repeated key answered 422): the long id is fixed (Nit 2). A repeated `caseId` stays 422 "This must be text.", PF-28's query rule (`platform/http/input.ts` `query`), as ST6 asserts.
+* Minor 2 (no `Cache-Control: no-store`): fixed on the stream, tested in ST7. `/me` and `/cases` have the same gap (pre-existing, PF-4p's files).
+* Seen, not this part's: PAYMENT_HOLD, SECURITY_LOCK and ABANDONED firms still read, because `firmAllows` is a stub until PF-27, which says so.
+
 **Questions for the tech lead** (recommendation first):
 1. **`?caseId=` on the stream.** Concept §4 has the Case page filter the stream by `caseId`, without saying where. Your Done when asks that "another client's case is refused" on this read, so the filter is server-side here and answers the case page's one 404. `lastUpdate` stays per person (Q2). Recommend: keep it, so (b3)'s Case page makes one read. The other choice is to drop the query and filter in the browser.
 2. **The PF-28 running sweep does not cover `/api/portal`.** `check_pf28_inputs.ts` probes `/api/(platform|front-office|system|public|hooks)` only (its `DOORS`), and so does no other sweep. This PR proves the parse with the sweep's own code follower inside its own suite (ST8), because the sweeps are outside this part's touch list. Recommend: a small follow-up row adds `portal` to `DOORS`, with a portal client token for the probes.
+
+3. **Breaker Major 1 (the case filter after the 20 cap).** Recommend (a): allow this PR one optional `caseId` argument on `Engagement.streamFor` (FO-14's file, about 5 lines: `AND u.case_id = $caseId` in `delivered`, the same 20 cap per case). `check_fo14_activity` stays unchanged, and an ST6 line proves a quiet case keeps its updates after 21 general ones. (b) Drop `?caseId=` from (b1). ST5 already proves another client's case is never named, and the Case page's per-case list moves to the per-case row. But (b3)'s browser filter would then have the same gap.
 
 Not built (said, per concept §6b): per-case "last update" (Q2); the staff "Tell the client" box; the screens ((b2), (b3)).
