@@ -60,3 +60,12 @@ The gate line for 29b508b599 above is void (the PR left the queue: conflict with
     Reviewer: Approve 5079b8c54ea63b475a60dae48680e1661d306ddf
 
 The commit after 5079b8c54e holds records only. The migration and its rollback are unchanged since Lead 36's read on f15fc85878.
+
+## After the merge-queue batch #5370 failed (finished story, C7.3 tick), final head bd6b343e874540b1ce00a4b9a552e29a04e2c318
+The gate line for 5079b8c54e above is void (the PR left the queue: checks failed in batch #5370).
+    Batch #5370 failed on two causes of this PR: (1) the finished story's loader reads a case's people with no firm set (copiesWithHash in sample-validated.ts), so the walls hid them and the story stopped after row 17 (about ten browser and C10.2 suites): fixed in 3ce20ebadc, copiesWithHash reads as the case's firm when none is set; (2) C7.3-20/24: the configuration author (no firm) got 404 instead of 403 on the answer sheet's tick routes, because the item read came before the duty check: fixed in 33c0ea2740 (mayReach first). Main merged in c5d0ef6ffb (no conflicts). Review nit 1 (sample-validated's reason in check_csw4_walls) fixed in bd6b343e87. check_pf117_deactivate_handover fails identically on origin/main (not this PR; said on the PR).
+    Local: check_c102_paper_readback 8/0, check_c102_finished_story_refusals 20/0, check_c102_copy_values 19/0, check_bk5_start_browser 46/0, check_bk4c_browser 46/0, check_qa391_kept_forms_browser all passed, check_qa441_next_not_done_browser 13/0, check_csw3_firm_scope 141/141, check_csw4_walls 37/0; packs C7.3 (15/15, 15/15, 19/19) and C10.2 (14/14).
+    Diff-only re-review of 1c86b2a5fa..33c0ea2740: Approve, 0 Important, 1 Nit (fixed in bd6b343e87); 33c0ea2740..bd6b343e87: Approve.
+    Reviewer: Approve bd6b343e874540b1ce00a4b9a552e29a04e2c318
+
+The commits after bd6b343e87 hold records only. The migration and its rollback are unchanged since Lead 36's read on f15fc85878; its header's line on sample-validated ("under sample-case") is now one caller of two, left as is for the Lead.
