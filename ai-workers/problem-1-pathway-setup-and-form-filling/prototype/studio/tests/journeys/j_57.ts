@@ -122,12 +122,18 @@ async function payOnStripe(p: Page, card: string) {
   await p.waitForURL(/checkout\.stripe\.com/, { timeout: 30_000 });
   // The card fields are the wait the walk relies on (they fail loudly, naming the field); the rest are probes.
   const number = await need(p, "card number", STRIPE.number, 45_000);
-  // Adaptive pricing preselects USD beside CA$ (Lead 42's trace): pay in the invoice's own currency, CAD.
-  const cadChoice = p.locator('[data-testid="currency-cad"], #currency-cad, [id$="currency-cad"]').first();
-  // The app books the PaymentIntent's own amount and currency (card/stripe-rail.ts), so a USD payment would not match the
-  // CAD invoice: say so in the log when USD shows and the CAD choice is not found (review round 1, currency question).
-  if (await cadChoice.isVisible().catch(() => false)) { await cadChoice.click().catch(() => undefined); console.log("NOTE  QA-885: Checkout offered adaptive pricing; the walk chose CAD"); }
-  else if (await p.getByText(/US\$/).first().isVisible().catch(() => false)) console.log("NOTE  QA-885: Checkout shows US$ but no CAD choice was found; the payment may be booked in USD (W5 then fails on the amount)");
+  // Adaptive pricing preselects USD beside CA$ (Lead 42's trace). The app books the PaymentIntent's own amount and currency
+  // (card/stripe-rail.ts intentOf), and a card in another currency than the invoice's is neither booked (W5) nor written
+  // as card_failed (W6, card/payments.ts declined()): so pay in CAD, found on the page or in a Stripe frame by its id, role
+  // or "CA$" text; if US$ shows and CAD cannot be chosen, stop here, naming the cause (review round 2, revised I1).
+  const usd = await inStripe(p, (r) => r.getByText(/US\$/), 2_000);
+  if (usd) {
+    const cad = await inStripe(p, (r) => r.locator('[data-testid="currency-cad"], #currency-cad, [id$="currency-cad"]')
+      .or(r.getByRole("radio", { name: /CA\$|CAD/ })).or(r.getByRole("button", { name: /CA\$|CAD/ })).or(r.getByText(/^\s*CA\$\s?[\d.,]+\s*$/)), 3_000);
+    if (!cad) throw new Error("QA-885: Checkout shows US$ (adaptive pricing) and no CAD choice was found on the page or in its frames; a USD payment would not be booked on the CAD invoice");
+    await cad.click();
+    console.log("NOTE  QA-885: Checkout offered adaptive pricing; the walk chose CAD");
+  }
   const email = await stripeField(p, STRIPE.email, 3_000);   // shown only when Checkout asks for it
   if (email && (await email.isEditable().catch(() => false))) await email.fill(`j57.${run}@example.org`);
   await number.fill(card);
