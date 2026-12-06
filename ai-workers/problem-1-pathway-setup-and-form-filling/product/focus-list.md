@@ -93,3 +93,13 @@ Seeded 19 Nov from the two nearest-to-done lists: Lead B's lane order of 19 Nov 
 | R1.22 | PF-11x, PF-5s-p3 | Lead 36 | PF-11x, PF-5s part 3 |
 | R1.62 | PF-4pa, PF-4pm, PF-4pw | Lead 36 | PF-4pa, PF-4pm, PF-4pw |
 | R1.98 | FO-4c, CS-98r, CS-98a | Lead 36 | FO-4c; CS-98r and CS-98a after 7 Dec (P-916, cited ESDC values) |
+
+## Added by Lead 40, 6 Dec 20:3x IST (rows in flight on the new account; the desk's lane starts)
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.107 | AS-2cs | Lead 40 | AS-2cs Share with client (#5282: own suite red, fix on the branch) |
+| R1.62 | PF-4ps, PF-4ps-b2, PF-4ps-b3, PF-4ps-c | Lead 40 | PF-4ps (b2) #5434 founder hand-merge, (b3), (c) |
+| R1.52 | PF-19mi | Lead 40 | PF-19mi inbound sync (#5432) |
+| R1.120 | PF-120-3a, PF-120-3b | Lead 40 | PF-120 parts 3a (#5446) and 3b |
+| R1.91 | R1.91-5 | Lead 40 | R1.91-5 (#5376): W9 email audit line, W10 portal host |
+| R1.3 | CS-W2-evidence, CS-W4 | Lead 40 | CS-W2 part 7 evidence (Lead 40 ruling on #5429), CS-W4 part 2 |
