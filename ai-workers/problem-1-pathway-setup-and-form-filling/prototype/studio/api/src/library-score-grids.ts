@@ -18,6 +18,7 @@ import { asBypass, touchPlatform } from "./platform/firm-scope.ts";
 import { SCORE_GRIDS_APPLY } from "./library-score-grids.bypass.ts";
 import { GRID_INCLUDE, gridIsStale, gridOf, gridVersions, gridWords, snapGrid, type SnapGrid } from "../../engine/score-grids.ts";
 import { INVISIBLE, UNSTORABLE } from "../../contracts/documents.ts";
+import { SKILLS, WITH_SPOUSE } from "../../engine/eligibility/scores.ts";
 
 type H = string | undefined;
 type Tx = Prisma.TransactionClient;
@@ -42,7 +43,10 @@ const INT = z.number().int().min(0).max(100_000);   // breaker M1: never past th
 const SCORE = z.number({ message: "a score is a finite number" }).min(-1000).max(1000);
 const Band = z.strictObject({ when: z.record(z.string(), z.unknown()), points: INT, source_ref: SourceRef });
 const Factor = z.strictObject({ key: z.string().regex(KEY).max(120), role: z.enum(["PRINCIPAL", "SPOUSE"]), facts: z.array(z.string().regex(/^[a-z][a-z0-9_.]{0,119}$/)).min(1).max(4), maximum: INT, source_ref: SourceRef, bands: z.array(Band).min(1).max(200),
-  combine: z.enum(["ONE_OF", "SUM"]).optional(), cap_group: z.string().regex(KEY).max(120).optional() }).refine((f) => f.bands.reduce((n, b) => n + JSON.stringify(b.when).length, 0) <= 20_000, "a factor's band conditions are at most 20 000 characters (review r2 M3: the overlap check stays quick)");
+  combine: z.enum(["ONE_OF", "SUM"]).optional(), cap_group: z.string().regex(KEY).max(120).optional(),
+  /** R1.106 QA-899: the factor's name in words, shown on a score line (a label, not an immigration value: Sample wording
+   *  is labelled so, Lead 43's ruling on #5479). Absent: the screens fall back to the key. */
+  label: said("label", 200).optional() }).refine((f) => f.bands.reduce((n, b) => n + JSON.stringify(b.when).length, 0) <= 20_000, "a factor's band conditions are at most 20 000 characters (review r2 M3: the overlap check stays quick)");
 /** AS-1x: a cap group (its factors' lines together give at most `maximum`; `with_spouse_maximum` when "with spouse"). */
 const CapGroup = z.strictObject({ key: z.string().regex(KEY).max(120), maximum: INT, with_spouse_maximum: INT.optional(), source_ref: SourceRef });
 const Conversion = z.strictObject({ test: z.string().regex(/^[A-Z][A-Z0-9_]{1,39}$/), skill: z.enum(["READING", "WRITING", "LISTENING", "SPEAKING"]), score_min: SCORE, score_max: SCORE, clb: z.number().int().min(1).max(12), source_ref: SourceRef });
@@ -51,6 +55,9 @@ export const GridFile = z.strictObject({
   pass_mark: INT.nullable(), maximum: INT.min(1), combinations: z.array(z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$/, "a combination key")).min(1).max(50).refine((x) => new Set(x).size === x.length, "a combination is named twice"),
   source_ref: SourceRef, factors: z.array(Factor).min(1).max(100), language_conversion: z.array(Conversion).max(500).default([]),
   cap_groups: z.array(CapGroup).min(1).max(20).optional(),
+  /** R1.106 QA-901: what each fact the grid reads asks for, in words, by fact key (a missing answer is named by them when
+   *  the release's library field gives no meaning). Labels, not immigration values: Sample wording is labelled so. */
+  fact_words: z.record(z.string().regex(/^[a-z][a-z0-9_.]{0,119}$/), said("fact words", 500)).refine((x) => Object.keys(x).length >= 1 && Object.keys(x).length <= 200, "fact_words names 1 to 200 facts").optional(),
 }).transform((g) => ({ ...g, factors: g.factors.map(({ combine, ...f }): typeof f & { combine?: "SUM" } => (combine === "SUM" ? { ...f, combine } : f)), // AS-1x: ONE_OF is the default, never stored in the hash (typed so readers see combine?: "SUM")
   ...(g.cap_groups ? { cap_groups: [...g.cap_groups].sort((a, b) => a.key.localeCompare(b.key)) } : {}), // breaker minor 6: one order, one hash
   // breaker m4: language rows in one order, so the file's hash is the snapshot's whatever order they came in
@@ -155,6 +162,18 @@ export function gridProblems(g: Grid): string[] {
     });
     for (const [fact, k] of kinds) if (k.size > 1) out.push(`${name}: the bands on ${fact} mix ${[...k].sort().join(" and ")} values (one answer could match two bands)`);
   });
+  // R1.106 QA-901: fact_words names only facts the grid reads (as a person answers them: a lowest-CLB input's four
+  // abilities, "with spouse"'s three facts), so no words wait for a fact nothing asks.
+  if (g.fact_words) {
+    const read = new Set<string>();
+    for (const f of g.factors) for (const x of f.facts) {
+      if (x === "grid.with_spouse") for (const k of [WITH_SPOUSE.maritalStatus, WITH_SPOUSE.accompanying, WITH_SPOUSE.spouseStatus]) read.add(k);
+      else if (x.startsWith("grid.lowest_clb.")) for (const k of SKILLS) read.add(`${x.slice("grid.lowest_clb.".length)}.${k}`);
+      else read.add(x);
+    }
+    if (g.factors.some((f) => f.role === "SPOUSE") || (g.cap_groups ?? []).some((c) => c.with_spouse_maximum !== undefined)) for (const k of [WITH_SPOUSE.maritalStatus, WITH_SPOUSE.accompanying, WITH_SPOUSE.spouseStatus]) read.add(k);
+    for (const k of Object.keys(g.fact_words)) if (!read.has(k)) out.push(`fact_words names "${k}", which no factor of the grid reads`);
+  }
   g.language_conversion.forEach((c, i) => {
     const name = `Language conversion row ${i + 1} (${c.test} ${c.skill.toLowerCase()})`;
     cited(name, c.source_ref);
@@ -186,7 +205,8 @@ export const gridChangeWords = (v: ReturnType<typeof gridView>) => `Import the s
 async function writeGrid(tx: Tx, g: Grid, sha: string, by: string) {
   await tx.scoreRuleset.deleteMany({ where: { key: g.key } });
   await tx.scoreRuleset.create({ data: { key: g.key, label: g.label, selectionModel: g.selection_model, passMark: g.pass_mark, maximum: g.maximum, combinationKeys: g.combinations, ...ref(g.source_ref), importSha256: sha, importedBy: by, ...(g.cap_groups ? { capGroups: g.cap_groups as unknown as Prisma.InputJsonValue } : {}),
-    factors: { create: g.factors.map((f, i) => ({ factorKey: f.key, role: f.role, factKeys: f.facts, maximum: f.maximum, position: i, ...ref(f.source_ref), combine: f.combine ?? "ONE_OF", capGroup: f.cap_group ?? null, bands: { create: f.bands.map((b, j) => ({ condition: b.when as Prisma.InputJsonValue, points: b.points, position: j, ...ref(b.source_ref) })) } })) },
+    ...(g.fact_words ? { factWords: g.fact_words as unknown as Prisma.InputJsonValue } : {}),
+    factors: { create: g.factors.map((f, i) => ({ factorKey: f.key, role: f.role, factKeys: f.facts, maximum: f.maximum, position: i, ...ref(f.source_ref), combine: f.combine ?? "ONE_OF", capGroup: f.cap_group ?? null, label: f.label ?? null, bands: { create: f.bands.map((b, j) => ({ condition: b.when as Prisma.InputJsonValue, points: b.points, position: j, ...ref(b.source_ref) })) } })) },
     conversions: { create: g.language_conversion.map((c) => ({ test: c.test, skill: c.skill, scoreMin: c.score_min, scoreMax: c.score_max, clb: c.clb, ...ref(c.source_ref) })) } } });
 }
 
