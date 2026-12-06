@@ -35,6 +35,11 @@ import { firmScope, withFirm } from "../../firm-scope.ts";
 import { logPort } from "../../observability/log.ts";
 import { forbidden, problem, type StaffContext } from "../../identity/keys.ts";
 import { ensureMessagesFirm } from "../consent/messages-firm.ts";
+import { parseInput } from "../../http/input.ts";
+import { z } from "zod";
+
+/** PF-28: the connect body; any other field, a wrong type or none is 422 naming the field. */
+export const ConnectBody = z.strictObject({ kind: MailboxKind });
 
 type Tx = Prisma.TransactionClient;
 export const FIRM_MAILBOX_KEY = "agent/integration-mail-receive:manage";
@@ -113,9 +118,7 @@ export class MailboxConnections {
   /** Starts a consent: the provider's page for this person and role, and the key the browser keeps (the route puts it in
    *  an HttpOnly cookie; never in an answer body). A firm mailbox needs the firm-mailbox key. */
   async start(ctx: StaffContext, body: unknown): Promise<{ url: string; browserKey: string }> {
-    const k = MailboxKind.safeParse((body as { kind?: unknown } | null)?.kind);
-    if (!k.success) problem(400, "Check the request", "kind: FIRM (Settings → Connections) or PERSONAL (My account → Email).", { code: "BAD_KIND" });
-    const kind = k.data!;
+    const { kind } = parseInput(ConnectBody, body ?? {});
     if (kind === "FIRM" && !ctx.keys.includes(FIRM_MAILBOX_KEY)) forbidden("Only an Owner or Admin can connect a firm mailbox. You can connect your own email in My account.");
     const { url } = await this.port().authUrl({ firm_id: ctx.firmId, staff_id: ctx.staffId, kind });
     const state = new URL(url).searchParams.get("state");

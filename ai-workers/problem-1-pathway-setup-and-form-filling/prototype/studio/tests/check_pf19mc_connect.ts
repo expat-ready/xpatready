@@ -345,7 +345,18 @@ try {
   ok("PF-19mc C5 pass: the Agent connects their own: connected, personal, theirs, not main", outcome(r5.location).mailbox === "connected" && outcome(r5.location).kind === "personal" && row5[1] === "CONNECTED" && row5[2] === "f" && row5[3] === AGENT.id, { r5: r5.location, row5 });
   const MB5 = row5[0]!;
   const adminSeesPersonal = await call("POST", `/api/platform/mailboxes/${MB5}/check`, ADMIN), badKind = await call("POST", "/api/platform/mailboxes/connect", AGENT, { kind: "SHARED" });
-  ok("PF-19mc C5 fail: an Admin cannot check another person's personal mailbox (404); a kind that is neither FIRM nor PERSONAL is 400", adminSeesPersonal.status === 404 && badKind.status === 400, { a: adminSeesPersonal.status, k: badKind.status });
+  ok("PF-19mc C5 fail: an Admin cannot check another person's personal mailbox (404); a kind that is neither FIRM nor PERSONAL is 422 naming kind (PF-28)", adminSeesPersonal.status === 404 && badKind.status === 422 && !!(badKind.body as { fields?: Record<string, string> }).fields?.kind, { a: adminSeesPersonal.status, k: badKind.status });
+  // PF-28 (CI parts 5 on 177f38cb5): the connect body and the callback query are zod-parsed; another field is 422 by name.
+  const extraField = await call("POST", "/api/platform/mailboxes/connect", AGENT, { kind: "PERSONAL", firmId: A.id });
+  ok("PF-19mc PF-28 fail: a connect body with a field outside {kind} is 422 naming it, no consent started", extraField.status === 422 && !!(extraField.body as { fields?: Record<string, string> }).fields?.firmId && !extraField.setCookie, { s: extraField.status, b: extraField.body });
+  const before28 = rows(A.id), c28 = f.consent(await startUrl(AGENT, "PERSONAL"), "agent28@firm-a.example");
+  const odd = await call("GET", `/api/public/mailbox/callback?${new URLSearchParams({ code: c28.code, state: c28.state, redirect: "https://evil.example" })}`, undefined, undefined, browserOf.get(c28.state));
+  ok("PF-19mc PF-28 fail: a callback with a query field outside the provider's words is 422 naming it, nothing stored, no redirect", odd.status === 422 && !!(odd.body as { fields?: Record<string, string> }).fields?.redirect && !odd.location && rows(A.id) === before28, { s: odd.status, b: odd.body, rows: rows(A.id) - before28 });
+  const ok28 = await back(c28);
+  ok("PF-19mc PF-28 pass: the same consent with only the provider's words then lands as before (the refusal consumed nothing)", ok28.status === 303 && outcome(ok28.location).mailbox === "connected" && rows(A.id) === before28 + 1, { s: ok28.status, loc: ok28.location });
+  const mb28 = sql(`select id from msg_mailbox where firm_id = '${A.id}' and address = 'agent28@firm-a.example'`);
+  const gone28 = await call("POST", `/api/platform/mailboxes/${mb28}/disconnect`, AGENT);
+  if (gone28.status >= 300) throw new Error(`PF-28 clean-up disconnect: ${JSON.stringify(gone28)}`);
   const urlTaken = await startUrl(ADMIN2, "FIRM");
   await db.platformRoleGrant.update({ where: { id: ADMIN2.grant }, data: { endedAt: new Date(), endedBy: "seed:pf19mc" } });
   const nTaken = issued.length, rTaken = await back(f.consent(urlTaken, "billing@firm-a.example"));

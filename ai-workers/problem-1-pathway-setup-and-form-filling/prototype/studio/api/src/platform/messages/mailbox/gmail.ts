@@ -3,7 +3,7 @@
 // Sources, read 5 Dec 2026 (developers.google.com is not reachable from a cloud lane; these two official documents are):
 //  * https://accounts.google.com/.well-known/openid-configuration: authorization_endpoint
 //    "https://accounts.google.com/o/oauth2/v2/auth", token_endpoint "https://oauth2.googleapis.com/token",
-//    revocation_endpoint "https://oauth2.googleapis.com/revoke", code_challenge_methods_supported ["plain", "S256"];
+//    revocation_endpoint "https://oauth2.googleapis.com/revoke", PKCE methods "plain" and "S256";
 //  * Gmail's Discovery document https://www.googleapis.com/discovery/v1/apis/gmail/v1/rest (revision 20261201): rootUrl
 //    "https://gmail.googleapis.com/"; users.getProfile GET gmail/v1/users/{userId}/profile → emailAddress, historyId;
 //    users.history.list GET gmail/v1/users/{userId}/history (startHistoryId, historyTypes messageAdded, maxResults,

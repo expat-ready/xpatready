@@ -9,7 +9,9 @@
 //                                                 the outcome only (no token, code or address in the address bar)
 // Another firm's mailbox, another person's personal one, or a firm one without the key all answer the same 404.
 import { Body, Controller, Get, Inject, Param, Post, Query, Req, Res } from "@nestjs/common";
+import { z } from "zod";
 import { OpenRead } from "../../../core.ts";
+import { parseInput } from "../../http/input.ts";
 import { AnyStaff, staffOf, type StaffContext } from "../../identity/keys.ts";
 import { browserCookieName, MailboxConnections, type CallbackOutcome } from "./connections.ts";
 
@@ -24,7 +26,10 @@ export function landing(appUrl: string, o: CallbackOutcome): string {
   const q = new URLSearchParams({ mailbox: o.outcome, ...(o.kind ? { kind: o.kind.toLowerCase() } : {}), ...(o.reason ? { reason: o.reason } : {}) });
   return `${appUrl}${LANDING_PATH}?${q}`;
 }
-const one = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
+/** PF-28: the provider's return. Its own words (OAuth 2.0 §4.1.2, §4.1.2.1) and the extras Google adds; any other field
+ *  is refused by name (422), never read, nothing stored. */
+const ret = z.string().max(4096).optional();
+export const CallbackQuery = z.strictObject({ code: ret, state: ret, error: ret, error_description: ret, error_uri: ret, scope: ret, authuser: ret, prompt: ret, hd: ret, iss: ret });
 /** The browser cookie: only to the callback's path, script cannot read it, sent on the provider's top-level redirect
  *  back (Lax), Secure when the app is served over https; 10 minutes, as the state. */
 export function browserCookie(appUrl: string, state: string, value: string, maxAgeS = 600): string {
@@ -58,11 +63,9 @@ export class MailboxController {
 @Controller("api/public")
 export class MailboxCallbackController {
   constructor(@Inject(MailboxConnections) private readonly m: MailboxConnections, @Inject("MAILBOX_APP_URL") private readonly appUrl: string) {}
-  @OpenRead("PF-19mc: the provider's OAuth callback (AG-10-33): the sealed, single-use state is the only authority; it stores a mailbox only after its probe")
-  @Get("mailbox/callback")
-  async callback(@Query() q: Record<string, unknown>, @Req() req: { headers: { cookie?: unknown } }, @Res() res: Res) {
-    const state = one(q.state);
-    const o = await this.m.callback({ code: one(q.code), state, error: one(q.error) }, browserKeyOf(req.headers.cookie, state));
+  @OpenRead("PF-19mc: the provider's OAuth callback (AG-10-33): the sealed, single-use state is the only authority; it stores a mailbox only after its probe") @Get("mailbox/callback") async callback(@Query() query: unknown, @Req() req: { headers: { cookie?: unknown } }, @Res() res: Res) {
+    const q = parseInput(CallbackQuery, query ?? {}), state = q.state;
+    const o = await this.m.callback({ code: q.code, state, error: q.error }, browserKeyOf(req.headers.cookie, state));
     res.status(303);
     res.setHeader("Location", landing(this.appUrl, o));
     res.setHeader("Cache-Control", "no-store");
