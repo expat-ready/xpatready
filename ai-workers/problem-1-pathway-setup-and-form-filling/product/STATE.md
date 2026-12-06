@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_0e7a9375-72c9-41be-8d7f-b064599ba6e1 Lead 37 · 6 Dec 09:34 IST (took over from Lead 36 local_51c9d6b7, P-446: context ~330k; Opus 5.5 medium, P-788)
+current_lead: local_1109056b-62a8-4d94-bb5b-30fd84f95156 Lead 38 · 6 Dec 12:18 IST (took over from Lead 37 local_0e7a9375, P-446: context ~400k; Opus 5.5 medium, P-788)
 
-updated: 2026-12-06 11:49 IST: Lead 37 check (Works gap, keyed walks, #5281 re-cut).62 lanes, #5281, #5286).57 qa, #5360).
+updated: 2026-12-06 12:4x IST: Lead 38 recorded A597-A599 (P-930 to P-932).
 
 
 ## Earlier hand-overs
@@ -15,6 +15,9 @@ Earlier-blocks list (Lead 19 → 18 hand-over and older): word for word in `hist
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
 | # | Ask (IST) | Status |
 |---|---|---|
+| A599 | 6 Dec 13:0x IST (founder via desk) | Lift AS-9 to 20 starts in the first 2 h tonight (4%/h brake stays); "ask for it, I'll approve" any founder step that fast-tracks rows: P-932. | in force |
+| A597 | 6 Dec 12:4x IST (founder via desk) | Strategy desk always on Fable medium, everything else Opus 5.5 medium: P-930 (amends P-788). | in force; skill line owed (protected path) |
+| A598 | 6 Dec 12:4x IST (founder via desk) | Tomorrow prepared in parallel on the new account, noted for the new strategy desk, naming convention followed: P-931 (Track T, concepts and briefs tonight, code after the colliding PRs merge). | in force; list in RESUME |
 | A596 | 6 Dec 08:5x IST (founder via desk) | Approves the Release 1 Flow Check page; lab clean-up to history now (P-928); stretch 15 rows by midnight, Works ~102 (P-929). Status: clean-up lane brief sent to desk 09:0x; target in every report. |
 | A595 | 6 Dec 04:3x IST (founder via desk) | "only 23 proven capabilities remaining… complete those today in 24 hours… go full power… allocation, assignment, scheduling… check each context size… open new ones, close older ones, clean stale lanes." Lead 32 04:4x: classified (notes lead32-2026-12-06-0440-classify-and-briefs.md), L1-L6 + Q1-Q3 briefs to the desk, 18 stale sessions to archive; honest 24 h: ~7 Works without founder steps, 12-14 with them | in progress |
 | A594 | 4 Dec ~05:50 IST (founder via desk) | Switch accounts at about 95% weekly; tokens not the limit, speed and quality are; the desk does every founder browser step (ready, posting lines, opening refused PRs, labels, lane starts) without asking; gate/workflow/hook/policy merges still named to him | in force |
@@ -23,12 +26,14 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A588 | 27 Nov-3 Dec | pointer rows word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md` (in force: A419-A531's A513/A517/A519, A532-A569, A570, A576, A580, A581, A586-A588; open: A571-A575, A395) | see file |
 
 ## Start here (next Lead)
+🤝 **Lead 37 → Lead 38 (local_1109056b), 6 Dec 12:18 IST (P-446, Lead 37 at ~400k):** read `RESUME-ON-NEW-ACCOUNT.md` block "Switch of 6 Dec 14:00" first: it is the full hand-over (QA-887 fix first, gated PRs, lanes with session ids, rules, ladder). Check cron "8,23,38,53 * * * *", prompt exactly `run lead-watch; read STATE Start here` (run it with run_in_background; 12-20 min). Desk local_52cbac2b (a fresh desk card when it passes 50%). Account switch 14:00 IST (plan 85% at 12:1x, ~4%/h); founder leaves 15:00. Records PR #5380 queued: the next records go on a NEW lead/* branch cut from origin/main after it merges. Standby after Lead 38: none, ask the desk for a Lead 39 card.
 🗂 Lead 32 → Lead 33 🤝 line (briefs L1-L8, Q1-Q3, founder steps, 23-row classification): word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md`; notes side-session-notes/…/lead32-2026-12-06-0440-classify-and-briefs.md.
 🗂 Lead 33 → Lead 34 🤝 line (queue, gate lines, held, lanes, new rows at 06:43): word for word in `history/STATE-2026-12-06-0725-lead34-moved-lines.md`.
 🗂 Lead 34 → Lead 35 🤝 line (queue, #5286/#5313 asks, R1.15, R1.97, records PR #5317, owed): word for word in `history/STATE-2026-12-06-0725-lead34-moved-lines.md`.
 🗂 Lead 35 → Lead 36 🤝 line (queue, waiting items, founder's standing lane-sweep ask, plan switch ~11:45, new rows, owed): word for word in `history/STATE-2026-12-06-0830-lead36-moved-lines.md`.
 🗂 Lead 36 → Lead 37 🤝 line (lanes LAB-GO/EV-98/SHAPE-5/qa R1.34/qa R1.117 ids, gate lines, open PRs, owed) and Lead 37's 09:43 ▶️ line: word for word in `history/STATE-2026-12-06-1000-lead37-moved-lines.md`.
-▶️ **Lead 37 (local_0e7a9375):** checks 09:58-11:2x IST word for word in `history/STATE-2026-12-06-1120-lead37-moved-lines.md`. **Now (11:18 IST):** plan 82% (~2%/h, no hold); in flight: R1.62 PF-4ps (c) session_01Ln6TiQ1HPAeHzRKhi3FyPo (~300k: hand-over at 350k), (b1) session_01Ln6TiSWLBudUcQeJf3wtJW; #5281 ready (Lead read fc21a83a80); #5286 queued; #5300 conflict answered (brief (a) R1.52 on merge); #5360 founder's Ready = merge; qa R1.57 Partial on main. Standby Lead 38 local_1109056b; desk local_52cbac2b. · **11:49 IST:** 🔴 Works flat 89 since 10:07; no Partial has all parts merged (gap = open PRs, not qa); realistic today +5-7, not 13 (desk told founder). Keyed walks on main: j_91 20/22 (W9 email audit line, W10 portal host) → lane R1.91-5 session_01Ln6TiRmPXScxrnvdJQxdt1; j_57 17/27 (QA-885, card Checkout has no payment_method_types) → brief QA-885-brief-lead37.txt. #5281 Claude Approvals blocked (stale merge base): re-cut on a new branch, no force-push. #5271 pr-suites red. #5300 and #5372 gated. Plan 83%.
+📈 **Works ladder (founder via desk, 6 Dec 11:5x: "no compromise, 102 by midnight, 110 in 2 days"):** 14:00 91 · 16:00 93 · 18:00 95 · 20:00 97 · 22:00 100 · 24:00 102. Every check reports actual vs ladder; behind means a named recovery action. Lead 37 forecast at 11:5x: ~97 (102 about 1 in 5). **Stall rule (Lead 37 ruling 12:12 IST):** an open PR on a Partial or Not built row with no push and no lane turn for 60 min is red; the desk sweeps every 30 min and wakes it with the approved standard line (not PRs with a Lead question, not the do-not-wake list); row ENF-stall scripts it. **Enforcer lost** (no scheduled tasks on this Mac): founder asked to recreate it after the 14:00 switch.
+▶️ **Lead 37 (local_0e7a9375):** check lines 09:58-12:1x word for word in `history/STATE-2026-12-06-1120-lead37-moved-lines.md` and `history/STATE-2026-12-06-1215-lead37-moved-lines.md`. **Now (12:13 IST):** 🔴 QA-887 on main (pf117 deactivate 500) slows every batch: fix lane first (P-214). Wave A: 13 lanes woken plus 4 fresh (#5281 re-cut, #5271, QA-885, #5288) and R1.91-5. Gated: #5300, #5372, #5338, #5275. #5360: founder merges by hand. Plan 85%, ~4%/h; switch 14:00 IST. Standby Lead 38 local_1109056b; desk local_52cbac2b.
 🗂 Lead 35's ▶️ lines (07:44-08:18 checks, gate lines, rulings, briefs): word for word in `history/STATE-2026-12-06-0850-lead35-moved-lines.md`.
 🗂 Lead 34's ▶️ line (06:44-08:2x checks, answers, briefs, rows): word for word in `history/STATE-2026-12-06-0725-lead34-moved-lines.md`.
 🗂 Lead 33's ▶️ line (all checks 05:26-06:4x, lane session ids, rulings): word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md`.
