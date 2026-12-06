@@ -5,7 +5,7 @@
 // * a firm B case planted in the copy never appears in firm A's zip (no entry holds its marker), and B's own zip has it;
 // * a quarantined document is listed, not attached; a firm B CLEAN file under firm A's document key is never attached;
 // * the feature file registers the module on PgFirmExport (a second registration is refused);
-// * every firm table of the case side's area files is exported or left out with a reason (a new table cannot slip by).
+// * every firm or case-linked table of the case side's area files is exported or left out with a reason (a new table cannot slip by).
 // Rows are written with the database's triggers off (replica role), as the exporter only reads them. No model call (US$0).
 //   tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf11x_case_firm_export.ts
 import "reflect-metadata";
@@ -38,7 +38,7 @@ const { Db } = await import("../api/src/core.ts");
 const { seedSampleFirms } = await import("../api/src/platform/seed-sample-firms.ts");
 const { PgFirmExport } = await import("../api/src/platform/firm-export/registry.ts");
 const { buildPackage } = await import("../api/src/platform/firm-export/package.ts");
-const { CASE_FIRM_MODULE, CASE_TABLES, CASE_LEFT_OUT, CASE_AREA_FILES, caseFirmSections } = await import("../api/src/case-export/firm-sections.ts");
+const { CASE_FIRM_MODULE, CASE_TABLES, CASE_LEFT_OUT, CASE_AREA_FILES, VIA_CASE, caseFirmSections } = await import("../api/src/case-export/firm-sections.ts");
 const feature = (await import("../api/src/features/case-firm-export.ts")).default;
 
 const db = new Db();
@@ -55,7 +55,7 @@ try {
   /** One case of `firm` carrying `m` in its reference, client, answer, filing, form, document names and note. Returns the
    *  document's storage key. `fileState` is the plat_file scan state of its document (null: never scanned). */
   const caseOf = (firm: string, m: string, fileState: string | null, docName = `${m}.pdf`) => {
-    const fk = KEY.get(firm)!, client = uuid(), c = uuid(), party = uuid(), sub = uuid(), stage = uuid(), filing = uuid(), snap = uuid(), key = `cases/${uuid()}.pdf`;
+    const fk = KEY.get(firm)!, client = uuid(), c = uuid(), party = uuid(), sub = uuid(), doc = uuid(), rev = uuid(), rv = uuid(), stage = uuid(), filing = uuid(), snap = uuid(), key = `cases/${uuid()}.pdf`;
     const person = sql(`insert into fo_person (firm_id, given_names, family_name, created_by, updated_at) values ('${firm}', '${m}', 'Sample', 'seed:pf11x', now()) returning id`).split("\n")[0];
     seed("client", `insert into case_client (id, workspace_id, firm_key, firm_id, client_number, display_name, display_kind, fo_person_id, created_by) values ('${client}', '${W}', '${fk}', '${firm}', ${++clientNo}, '${m} client', 'PERSON', '${person}', 'seed:pf11x')`);
     seed("case", `insert into runtime_case (id, workspace_id, combination_id, case_number, reference, client_actor_id, created_by, firm_key, firm_id, client_id) values ('${c}', '${W}', '${COMB}', 'C-2026-${String(++caseNo).padStart(5, "0")}', '${m} ref', 'user-P', 'seed:pf11x', '${fk}', '${firm}', '${client}')`);
@@ -67,8 +67,13 @@ try {
     seed("filing item", `insert into filing_item (id, firm_id, workspace_id, case_id, filing_id, kind, item_key, form_key, subject_id) values (gen_random_uuid(), '${firm}', '${W}', '${c}', '${filing}', 'form', 'IMM-${m}', 'IMM-${m}', '${sub}')`);
     seed("snapshot", `insert into answer_snapshot (id, workspace_id, case_id, subject_id, form_number, input_hash, facts_json, firm_id) values ('${snap}', '${W}', '${c}', '${sub}', 'IMM-${m}', repeat('d', 64), '{}', '${firm}')`);
     seed("form", `insert into form_instance (id, workspace_id, case_id, subject_id, form_number, config_release_id, snapshot_id, status, path, created_by, firm_id) values (gen_random_uuid(), '${W}', '${c}', '${sub}', 'IMM-${m}', gen_random_uuid(), '${snap}', 'GENERATED', '/srv/disk/${m}.pdf', 'seed:pf11x', '${firm}')`);
-    seed("document", `insert into case_document (id, workspace_id, subject_id, document_type, file_name, media_type, size_bytes, sha256, firm_id, storage_key, path, uploaded_by) values (gen_random_uuid(), '${W}', '${sub}', 'passport', '${docName}', 'application/pdf', 10, repeat('a', 64), '${firm}', '${key}', '/srv/disk/${m}-doc.pdf', 'seed:pf11x')`);
+    seed("document", `insert into case_document (id, workspace_id, subject_id, document_type, file_name, media_type, size_bytes, sha256, firm_id, storage_key, path, uploaded_by) values ('${doc}', '${W}', '${sub}', 'passport', '${docName}', 'application/pdf', 10, repeat('a', 64), '${firm}', '${key}', '/srv/disk/${m}-doc.pdf', 'seed:pf11x')`);
     if (fileState) seed("file", `insert into plat_file (id, firm_id, key, door, sha256, size_bytes, media_type, scan_state, scanned_at) values (gen_random_uuid(), '${firm}', '${key}', 'STAFF', repeat('b', 64), 10, 'application/pdf', '${fileState}', now())`);
+    // The four case-linked tables with no firm column (review r1 I1): each row carries `m`, so a stray one shows in the zip.
+    seed("checklist", `insert into checklist_line (id, workspace_id, case_id, subject_id, document_type, lineage, state, providers, stage_id) values (gen_random_uuid(), '${W}', '${c}', '${sub}', 'passport-${m}', 'checklist', 'requested', '{}', '${stage}')`);
+    seed("document read", `insert into document_review (id, workspace_id, case_id, subject_id, document_id, reader, unreadable, read_by) values ('${rev}', '${W}', '${c}', '${sub}', '${doc}', 'mrz', '["${m} unreadable"]', 'staff:seed')`);
+    seed("read value", `insert into read_value (id, workspace_id, case_id, review_id, document_id, subject_id, fact, value_json, page, reader, confidence, review, checked, state) values ('${rv}', '${W}', '${c}', '${rev}', '${doc}', '${sub}', 'person.family_name', '"${m} read"', 1, 'mrz', 0.9, 'expanded', false, 'proposed')`);
+    seed("answer check", `insert into answer_check (id, workspace_id, case_id, subject_id, fact, read_value_id, document_id, answer_id, typed_value_json, document_value_json, state, opened_by) values (gen_random_uuid(), '${W}', '${c}', '${sub}', 'person.family_name', '${rv}', '${doc}', gen_random_uuid(), '"${m} typed"', '"${m} on document"', 'open', 'staff:seed')`);
     seed("note", `insert into case_note (firm_id, workspace_id, case_id, note_key, version, text, author, by_actor) values ('${firm}', '${W}', '${c}', gen_random_uuid(), 1, '${m} note', 'staff:seed', 'staff:seed')`);
     return key;
   };
@@ -95,6 +100,7 @@ try {
   ok("PF-11x pass: firm A's zip has every case-side section file", every.every((n) => A.names.includes(n)), every.filter((n) => !A.names.includes(n)));
   ok("PF-11x pass: firm A's zip lists its cases (cases.csv holds its case, clients.csv its client, case-notes.csv its note)", A.text("case-side/cases.csv").includes("OwnCaseA ref") && A.text("case-side/clients.csv").includes("OwnCaseA client") && A.text("case-side/case-notes.csv").includes("OwnCaseA note"));
   ok("PF-11x pass: firm A's zip lists its forms (forms.csv, filing-items.csv, answers.csv)", A.text("case-side/forms.csv").includes("IMM-OwnCaseA") && A.text("case-side/filing-items.csv").includes("IMM-OwnCaseA") && A.text("case-side/answers.csv").includes("OwnCaseA answer"));
+  ok("PF-11x pass (review r1 I1): firm A's zip lists its checklist, document reads, read values and answer checks", A.text("case-side/checklist.csv").includes("passport-OwnCaseA") && A.text("case-side/document-reads.csv").includes("OwnCaseA unreadable") && A.text("case-side/document-read-values.csv").includes("OwnCaseA read") && A.text("case-side/answer-checks.csv").includes("OwnCaseA typed"));
   ok("PF-11x pass: firm A's zip lists its documents (documents.csv) and attaches the clean one", A.text("case-side/documents.csv").includes("OwnCaseA.pdf") && A.names.some((n) => /^case-side\/files\/document-.*-OwnCaseA\.pdf$/.test(n)), A.names.filter((n) => n.includes("files/")));
   ok("PF-11x fail: a firm B case planted in the copy never appears in firm A's zip (no entry holds its marker)", !A.all.includes("PlantedB"), A.names.filter((n) => A.text(n).includes("PlantedB")));
   ok("PF-11x pass: firm B's own zip holds its case, never firm A's", B.text("case-side/cases.csv").includes("PlantedB ref") && !B.all.includes("OwnCaseA"));
@@ -105,14 +111,15 @@ try {
 
   // The exporter alone, with no firm scope set (no withFirm; the case tables' RLS is CS-W3/CS-W4's): its own reads name the
   // exporting firm, so even then firm A's sections hold firm A's rows only, and firm B's marker is nowhere.
+  const viaCaseKeys = new Set(CASE_TABLES.documents.filter((t) => VIA_CASE.has(t[2])).map((t) => t[0]));
   const bare = await db.$transaction((tx) => caseFirmSections(FIRM_A, tx as never));
-  ok("PF-11x fail: with no firm scope set, the exporter's own reads still return firm A's rows only", bare.sections.every((s) => { const i = s.columns.findIndex((c) => c.key === "firm_id"); return i >= 0 && s.rows.every((r) => r[i] === FIRM_A); }) && !JSON.stringify(bare).includes("PlantedB") && bare.sections.find((s) => s.key === "cases")!.rows.length === 3, bare.sections.map((s) => [s.key, s.rows.length]));
+  ok("PF-11x fail: with no firm scope set, the exporter's own reads still return firm A's rows only", bare.sections.every((s) => { const i = s.columns.findIndex((c) => c.key === "firm_id"); return i >= 0 ? s.rows.every((r) => r[i] === FIRM_A) : viaCaseKeys.has(s.key) && s.rows.length === 3; }) && !JSON.stringify(bare).includes("PlantedB") && bare.sections.find((s) => s.key === "cases")!.rows.length === 3, bare.sections.map((s) => [s.key, s.rows.length]));
   ok("PF-11x fail: with no firm scope set, firm B's CLEAN file under firm A's key is still never attached", !(bare.files ?? []).some((f) => f.name.includes("StolenKeyA")), bare.files);
-  // Coverage: every firm table of the case side's area files is exported or left out with a reason.
+  // Coverage: every firm or case-linked table of the case side's area files is exported or left out with a reason.
   const tables = new Set([...CASE_TABLES.cases, ...CASE_TABLES.forms, ...CASE_TABLES.documents].map((t) => t[2]));
-  const firmModels = CASE_AREA_FILES.flatMap((f) => [...readFileSync(join(STUDIO, "prisma", "schema", `${f}.prisma`), "utf8").matchAll(/^model (\w+) \{([\s\S]*?)^\}/gm)].filter((m) => /^\s+firmId\s/m.test(m[2])).map((m) => m[1]));
+  const firmModels = CASE_AREA_FILES.flatMap((f) => [...readFileSync(join(STUDIO, "prisma", "schema", `${f}.prisma`), "utf8").matchAll(/^model (\w+) \{([\s\S]*?)^\}/gm)].filter((m) => /^\s+(firmId|caseId)\s/m.test(m[2])).map((m) => m[1]));
   const missed = firmModels.filter((m) => !tables.has(m) && !(m in CASE_LEFT_OUT));
-  ok("PF-11x pass: every firm table of the case side's area files is exported or left out with its reason", missed.length === 0 && firmModels.length > 20, missed);
+  ok("PF-11x pass: every firm or case-linked table of the case side's area files is exported or left out with its reason", missed.length === 0 && firmModels.length > 20, missed);
   ok("PF-11x fail: the left-out list names only real firm tables of those files", Object.keys(CASE_LEFT_OUT).every((m) => firmModels.includes(m)), Object.keys(CASE_LEFT_OUT).filter((m) => !firmModels.includes(m)));
 } finally {
   await db.$disconnect().catch(() => undefined);
