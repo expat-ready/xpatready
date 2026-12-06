@@ -8,14 +8,14 @@ Title: runtime: R1.54 FO-6jb — j_54 walks BoldSign's sandbox with the key, the
 
 **Plan (as built).**
 * `tests/journeys/j_54.ts`: the rail (key → BoldSign, else stand-in), every step label prefixed `[rail: …]`, a start line and an end line naming the rail; W1 per rail; `finish()` per rail (BoldSign: the link must be `https://*.boldsign.com`, `signBoldSignPage` clicks the vendor's disclosure, signature box, typed signature, Finish and confirm, then the relay until the copy records it); the browser blocks BoldSign's hosts only on the stand-in rail; W7's PDF now has a real Letter page (BoldSign places the box on page 1; QA-879: "its sample PDF has no page"); W6 split: the card says Signed (now waited for: it read "Loading the retainer…" when read at once) is a step; the card's signed-copy button (FO-5s) is HELD with P-916's reason when missing (qa report: R1.54-later, "not scored"); the clean-up revokes open envelopes at the end and on SIGTERM/SIGINT (j_91's handler; 60 s bound, then exit 143/130). BoldSign is read only after a Finish or Yes click, then at most once every 10 s. `--ttl 45` (the BoldSign rail is slower).
-* `tests/journeys/boldsign-relay.ts` (new) and `tests/check_boldsign_relay.ts` (new, 14 checks, recorded vendor). The relay counts its envelope reads and stops in words past a budget of 20 (the sandbox allows about 50 calls an hour; the app makes about 22 a walk); the clean-up is exempt.
+* `tests/journeys/boldsign-relay.ts` (new) and `tests/check_boldsign_relay.ts` (new, 16 checks, recorded vendor). Every relay call has a 30 s time limit (the adapter's CALL_MS) and fails in words. The relay counts its envelope reads and stops in words past a budget of 20 (the sandbox allows about 50 calls an hour; the app makes about 22 a walk); the clean-up is exempt.
 * `.github/workflows/walks-boldsign.yml` (new): `workflow_dispatch` only, job `j_54`, `if: github.ref == 'refs/heads/main'`, `environment: boldsign-test`, `permissions: contents: read`, no cache, checkout without credentials; the self-check first; the key in the walk step's own `env:` only, its shape checked before any call (PF-24's loader regex), never `GITHUB_ENV`; a per-run `whsec_` webhook secret made, masked and exported in that step; `walk.mjs j_54`; log, upload (`walk-j_54-boldsign-<sha>`, 30 days) and summary `if: always()`.
 * `product/tools/check-walks-boldsign.sh` (new): the secret-workflow checklist as tests (28): key-check block run with 2 passes and 6 fails; dispatch only; main only; environment; read-only token; no cache; no persisted credentials; self-check first; the key named once, in the walk step only; no `GITHUB_ENV` outside comments; no later step names the key; webhook secret made/masked/exported; paths exist; clean-up steps `always()`; j_54 revokes in its `finally` and on SIGTERM/SIGINT.
 
 **Done when** (Lead 33's brief; the test for each):
-* j_54 passes on the stand-in twice on fresh copies → `isolated.sh runtime_j54b 4461 start --ttl 45 PLATFORM_IDENTITY=local && … j_54.ts`: **21/21, exit 0, twice at 27909beb and twice again at 60763f29** (1 HELD: W6's card button, P-916). On main it was 19/21 (W1 and W6 red).
+* j_54 passes on the stand-in twice on fresh copies → `isolated.sh runtime_j54b 4461 start --ttl 45 PLATFORM_IDENTITY=local && … j_54.ts`: **21/21, exit 0, twice at 27909beb, twice at 60763f29, twice at 01b0d036** (1 HELD: W6's card button, P-916). On main it was 19/21 (W1 and W6 red).
 * the workflow's shape passes the secret-workflow checklist (no GITHUB_ENV, paths, clean-up) → `bash product/tools/check-walks-boldsign.sh`: **28 passed, 0 failed, exit 0**; `check-workflow-security.sh`: 24/24; `write-token.py`: 21 workflows, 0 findings.
-* the relay carries only what BoldSign reports, once, in the format the adapter accepts → `tests/check_boldsign_relay.ts`: **14/14, exit 0**, within its vendor-call budget.
+* the relay carries only what BoldSign reports, once, in the format the adapter accepts → `tests/check_boldsign_relay.ts`: **16/16, exit 0**, within its vendor-call budget.
 * gate staged; pushed. After the merge: the founder adds the `boldsign-test` environment (deployment branches: main only) with the secret `PLATFORM_BOLDSIGN_API_KEY` (the sandbox key), and the desk dispatches `walks-boldsign.yml` on main.
 * Stop after 3 tries on any one step.
 
@@ -33,6 +33,7 @@ Mutation: the clean-up revokes an ended envelope -> tests/check_boldsign_relay.t
 Mutation: the signature without the "<t>." prefix -> tests/check_boldsign_relay.ts fails (9/11: the adapter refuses it)
 Mutation: the relay's budget check removed -> tests/check_boldsign_relay.ts fails (11/14: the 4th read is made)
 Mutation: j_54's SIGTERM/SIGINT handler removed -> check-walks-boldsign.sh fails ("and on SIGTERM and SIGINT")
+Mutation: the relay's time limit removed -> tests/check_boldsign_relay.ts never ends on the vendor that never answers (the check holds the process open)
 Mutation: j_54 W1 asks for BOLDSIGN on the stand-in (main's line) -> j_54 fails (19/21 on main, W1 red)
 
 **Checks and results** (this copy, scratch databases, live AI off, US$0, no vendor call): see the lines above; `graph.mjs --check` exit 0; `count-any.mjs --against origin/main` 413 = 413; `run-suites.sh --changed origin/main..HEAD`: 36 chosen, 33 PASS, 1 quarantined, 3 FAIL none from this change (a qa script on main; a database race, alone 120/120; the case page's 1 s speed budget at 1032 ms, no app code here): details in the comments file. Typecheck: no new errors.
@@ -44,6 +45,10 @@ Mutation: j_54 W1 asks for BOLDSIGN on the stand-in (main's line) -> j_54 fails 
 * P1 (W2 and W7 open the door by API, not by its page): Pre-existing, not changed.
 
 **Review round 2 (60763f29).** Reviewer (Opus): **Approve**, 0 Important, 2 Nits (N3 the read timer reset by each Finish click, still bounded; N4 wording), answered without a code change in the comments file; journey score 9/10.
+
+**Copilot's review (ede9557c), answered in 01b0d036:** (1) the relay's calls had no time limit: each now has 30 s and fails in words (2 new checks); (2) a failed click on BoldSign's page advanced the walk: `tryClick` returns the click's own result. Stand-in 21/21 twice again.
+
+**Fresh reviewer, whole head (01b0d036, REVIEW.md §6):** **Approve**, 0 Important, 3 Nits (wording on a cancelled run; the signal clean-up's 60 s plus the recording's save can pass walk.mjs's 120 s; "one run waits" should say dispatch at most once an hour), answered without a code change in the comments file; journey score 8/10 (`screens/FO-6jb/review-fresh.md`).
 
 **Not proven here (said plainly).** The BoldSign rail was not run: a cloud lane holds no sandbox key. `signBoldSignPage`'s clicks were written with no live BoldSign page to read (by role and words, with fallbacks); the first dispatch proves them, or its failing line names the last click seen and the recording shows the page. Vendor calls on that rail: about 22 through the app (qa's count) plus at most 20 relay reads, so dispatch only, never on merge. The signal clean-up was not exercised (it acts only on the BoldSign rail).
 

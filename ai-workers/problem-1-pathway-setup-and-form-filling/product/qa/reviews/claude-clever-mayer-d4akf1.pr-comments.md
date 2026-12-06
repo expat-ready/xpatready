@@ -25,5 +25,20 @@ Plus: `check_boldsign_relay.ts` 14/14; `check-walks-boldsign.sh` 28/28; j_54 on 
 3. **The clicks on BoldSign's page were written with no live page to read.** If the first dispatch stops there, may the runtime lane fix the clicks from the recording in one small follow-up PR (tests only)? Recommendation: yes.
 4. **This runtime copy's stop check (P-314) flags edits to `.github/` and `product/tools/`.** Lead 33's brief asked for `walks-boldsign.yml` and `check-walks-boldsign.sh`, so they stay. The founder merges this PR. Recommendation: name this exception in the records.
 
+## Line 7 (fresh reviewer, whole head, post as is)
+Fresh reviewer: Approve 01b0d03696b869250637c76461a1a1c1c77c4fa6
+
+Records only since 01b0d03696b869250637c76461a1a1c1c77c4fa6: ai-workers/problem-1-pathway-setup-and-form-filling/product/qa/reviews/claude-clever-mayer-d4akf1.pr-body.md, ai-workers/problem-1-pathway-setup-and-form-filling/product/qa/reviews/claude-clever-mayer-d4akf1.pr-comments.md, ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/FO-6jb/review-fresh.md
+
+## Comment 8: Copilot's two findings (ede9557c), fixed in 01b0d036; posted as issuecomment-7449955862 (lanes cannot reply on review threads, P-911: the Lead resolves the two threads)
+
+## Comment 9: the fresh reviewer's Nits, answered (no code change: a change would need another review)
+* N1 (a cancelled Actions run does not get the signal clean-up: Actions kills the step's process tree after about 10 s): agreed, the wording overstates it. The clean-up runs at the end of a walk and at walk.mjs's 40-minute TERM; a cancelled run can leave an envelope open, which expires in the sandbox (US$0). Corrected with the first follow-up PR (Lead 34's answer 3).
+* N2 (the signal clean-up's 60 s plus record.ts's save of up to 90 s can pass walk.mjs's 120 s before KILL): agreed; in the worst case the recording is lost, never a key. The follow-up bounds the clean-up at 25 s.
+* N3 ("one run waits for the other" only orders runs; two dispatches inside an hour can pass the sandbox's ~50 calls an hour): agreed. The desk dispatches at most once an hour; the follow-up says so in the header.
+
+## Comment 10: Question for the tech lead (Lead 34), from the fresh reviewer
+1. On the BoldSign rail, W3's detail prints the start of the firm signer's BoldSign signing link (up to 160 characters) into the run's public log. It is a Sample sandbox document and the link lasts 10 minutes. Recommendation: mask it in the same follow-up PR (print only the host).
+
 ## Comment 6: for the founder, after the merge
 Create the GitHub environment `boldsign-test`, with deployment branches set to main only, and add the secret `PLATFORM_BOLDSIGN_API_KEY` (the BoldSign sandbox key). Then the desk dispatches `walks-boldsign.yml` on main. The walk's summary names the rail and the step counts, and its recording is uploaded as `walk-j_54-boldsign-<sha>`.
