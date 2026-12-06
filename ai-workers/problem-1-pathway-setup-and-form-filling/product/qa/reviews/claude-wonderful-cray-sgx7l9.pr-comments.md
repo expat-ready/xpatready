@@ -8,7 +8,12 @@ Round 2 (reviewer Approve on 0919faeaf0, the diff since a7e69f6115: I1, N1 and N
 
     Reviewer: Approve 0919faeaf09ffebf8f3ac5458c3390796cef243b
 
-The commits after 0919faeaf0 hold records only (the PR body, this file, the round 2 review section). If the label guard needs the line on
+Merge of main (77cc2753e9; #5139 and #5284 merged meanwhile, conflict only in the census file, resolved by hand). A third round, so a
+fresh reviewer read the whole head (REVIEW.md §6): Approve, 0 Important, 2 optional Nits carried; its own fresh copy 138/138:
+
+    Fresh reviewer: Approve 77cc2753e9d1e54fb6b2836bee1838c19b3833ae
+
+The commits after 77cc2753e9 hold records only. Before the merge, the commits after 0919faeaf0 held records only (the PR body, this file, the round 2 review section). If the label guard needs the line on
 the final head: "Reviewer: Approve <final head>".
 
 Questions for the tech lead (one PR comment, after the gate lines):
