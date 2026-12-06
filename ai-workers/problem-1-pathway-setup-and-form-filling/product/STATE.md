@@ -2,7 +2,7 @@
 
 current_lead: local_51c9d6b7-98e9-4474-b9e6-f0e070810bf5 Lead 36 · 6 Dec 08:18 IST (took over from Lead 35, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-06 08:3x IST: Lead 36 took over from Lead 35 at 08:19 (P-446); first check, answers on #5286 #5316, #5282 lane woken.
+updated: 2026-12-06 09:22 IST: Lead 36; P-928 lab clean-up and P-929 15 rows by midnight recorded; #5286 and #5316 Lead reads; queue waiting on the CI cap.
 
 
 ## Earlier hand-overs
