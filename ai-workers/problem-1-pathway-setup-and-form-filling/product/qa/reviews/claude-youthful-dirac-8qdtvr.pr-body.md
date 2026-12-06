@@ -1,3 +1,5 @@
+Title: runtime: R1.5 PF-4br part 2 — staff stay signed in across tabs (token in memory, refresh cookie) and Cognito keeps the refresh token 10 years
+
 Shared contract: none. No migration. Changes the staff web session (`web/src/modules/platform/session.ts`) and the CDK staff app client.
 
 ## Explainer
