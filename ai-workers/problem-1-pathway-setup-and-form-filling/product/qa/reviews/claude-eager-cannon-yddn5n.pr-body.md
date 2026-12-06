@@ -31,6 +31,8 @@ Mutation: leads-page.tsx Message many not blocked by the search box -> check_fo1
 Mutation: leads-page.tsx saved view showing no leads not blocking (review I1) -> check_fo12s BR-5 fail "a saved view that shows no leads" fails (exit 1)
 Mutation: leads-page.tsx Message many dialog not remounted per open (review I2) -> check_fo12s BR-6 fail "after Cancel and reopen there is no preview" fails (exit 1, 48/50)
 Mutation: message-many-dialog.tsx request id kept after a new preview (break M2) -> check_fo12s BR-6 fail "a lost answer ... a second send with a new request id" fails (exit 1, 49/50)
+Mutation: message-many-dialog.tsx Preview not locked after an unconfirmed Send (break r2 M1) -> check_fo12s BR-6 fail "after a lost answer the words and Preview are locked" fails (exit 1, 52/53)
+Mutation: leads-page.tsx a failed leads list not blocking Message many (break r2 m2) -> check_fo12s BR-5 fail "with the leads list failed, Message many is off" fails (exit 1, 52/53)
 Mutation survived (equivalent, recorded): assignment-page.tsx local "Tick at least one person." check removed -> BR-9 fail still passes, because the server refuses round robin with nobody ticked in the same words and saves nothing; the local check only saves a round trip.
 
 ## Checks and results
