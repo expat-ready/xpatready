@@ -85,6 +85,9 @@ const FIRM_ID_ELSEWHERE: Record<string, string> = {
   form_instance: "case side (CS-W2 answers; CS-W4): ALLOW files health, sample-validated",
   client_canonical_answer: "case side (CS-W2 answers; CS-W4): no ALLOW file since CS-W3 part 4 (export and Studio); walled in a later CS-W4 part", client_fact_record: "case side (CS-W2 answers; CS-W4): no ALLOW file since CS-W3 part 4 (export and Studio); walled in a later CS-W4 part",
   client_group_answer: "case side (CS-W2 answers; CS-W4): no ALLOW file since CS-W3 part 4 (export and Studio); walled in a later CS-W4 part",
+  // CS-W2 part evidence (R1.3, QA-897; Lead 40 on #5429: CS-W4's sweep forces their walls)
+  checklist_line: "case side (CS-W2 evidence; CS-W4): walled by CS-W4's sweep (Lead 40 on #5429)", document_review: "case side (CS-W2 evidence; CS-W4): walled by CS-W4's sweep (Lead 40 on #5429)",
+  read_value: "case side (CS-W2 evidence; CS-W4): walled by CS-W4's sweep (Lead 40 on #5429)", answer_check: "case side (CS-W2 evidence; CS-W4): walled by CS-W4's sweep (Lead 40 on #5429)",
 };
 const elsewhere = (t: string) => Object.hasOwn(FIRM_ID_ELSEWHERE, t);   // never a prototype name (break m1)
 /** The tables with a firm column: firm_id, or the case side's firm_key (break M2). */

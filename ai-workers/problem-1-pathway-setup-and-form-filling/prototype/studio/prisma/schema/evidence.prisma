@@ -5,27 +5,30 @@
 /// says the person needs it; it keeps its id and state when the answers take the line away and bring it back.
 /// state: not_requested · requested · received · being_checked · approved · rejected · not_applicable (a check in SQL).
 model ChecklistLine {
-  id           String    @id @default(uuid()) @db.Uuid
-  workspaceId  String    @map("workspace_id") @db.Uuid
-  caseId       String    @map("case_id") @db.Uuid
-  subjectId    String    @map("subject_id") @db.Uuid
+  id              String    @id @default(uuid()) @db.Uuid
+  workspaceId     String    @map("workspace_id") @db.Uuid
+  caseId          String    @map("case_id") @db.Uuid
+  /// CS-W2 part evidence: the case's firm (trigger case_evidence_firm_fill; required by a CHECK in SQL, optional here only
+  /// because a composite relation over required fields would make every create name it, contract §1 rule 2).
+  firmId          String?   @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
+  subjectId       String    @map("subject_id") @db.Uuid
   /// The document type key (one line per person and document type, as the derived checklist merges them).
-  documentType String    @map("document_type")
+  documentType    String    @map("document_type")
   /// The requirement lineage the line was first written for (the derived line's lineage).
-  lineage      String
-  state        String    @default("not_requested")
+  lineage         String
+  state           String    @default("not_requested")
   /// Why the line is Not applicable or Waived (required for those states, a check in SQL).
-  stateReason  String?   @map("state_reason")
-  stateBy      String?   @map("state_by")
-  stateAt      DateTime? @map("state_at") @db.Timestamptz
+  stateReason     String?   @map("state_reason")
+  stateBy         String?   @map("state_by")
+  stateAt         DateTime? @map("state_at") @db.Timestamptz
   /// C6.14 (SA-1B-214 rule 2): the officer's choice of providers (answer_subject ids) on a shared line; empty = the
   /// document type's defaults. A choice carries a reason (a check in SQL).
   providers       String[]  @default([]) @db.Uuid
   providersReason String?   @map("providers_reason")
   providersBy     String?   @map("providers_by")
   providersAt     DateTime? @map("providers_at") @db.Timestamptz
-  version      Int       @default(1)
-  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  version         Int       @default(1)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
 
   /// C6.17: the stage whose checklist this line is (a new stage's lines start fresh, BR-6).
   stageId   String         @map("stage_id") @db.Uuid
@@ -33,37 +36,42 @@ model ChecklistLine {
   stage     CaseStage      @relation(fields: [stageId], references: [id], onDelete: NoAction)
   subject   AnswerSubject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
   documents CaseDocument[]
+  caseFirm  Case?          @relation("ChecklistLineCaseFirm", fields: [caseId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
+  stageFirm CaseStage?     @relation("ChecklistLineStageFirm", fields: [stageId, firmId], references: [id, firmId], onDelete: NoAction, onUpdate: Restrict)
 
   @@unique([caseId, stageId, subjectId, documentType])
   @@index([stageId])
+  @@index([firmId, caseId])
   @@map("checklist_line")
 }
 
 /// C6.4 storage slice: an uploaded document, owned by the person (not the case). One current file per person and
 /// document type (partial unique index case_document_one_current, in SQL); a new upload keeps the old one as history.
 model CaseDocument {
-  id              String    @id @default(uuid()) @db.Uuid
-  workspaceId     String    @map("workspace_id") @db.Uuid
-  subjectId       String    @map("subject_id") @db.Uuid
-  documentType    String    @map("document_type")
+  id                 String    @id @default(uuid()) @db.Uuid
+  workspaceId        String    @map("workspace_id") @db.Uuid
+  subjectId          String    @map("subject_id") @db.Uuid
+  documentType       String    @map("document_type")
   /// The checklist line it was uploaded on (kept for history; null if that line is gone).
-  checklistLineId String?   @map("checklist_line_id") @db.Uuid
-  fileName        String    @map("file_name")
+  checklistLineId    String?   @map("checklist_line_id") @db.Uuid
+  fileName           String    @map("file_name")
   /// application/pdf · image/jpeg · image/png (a check in SQL), from the file's own bytes.
-  mediaType       String    @map("media_type")
-  sizeBytes       Int       @map("size_bytes")
-  sha256          String    @db.VarChar(64)
+  mediaType          String    @map("media_type")
+  sizeBytes          Int       @map("size_bytes")
+  sha256             String    @db.VarChar(64)
   /// Relative to the working files of the workspace (var/workspaces/<ws>/): rows stored before CS-D1 part 1 only, read
   /// until tools/csd1-move-documents.ts has moved their file (storage_key set); a later migration drops it.
-  path            String?
+  path               String?
   /// CS-D1 part 1 (AG-9-16, AG-9-17): the platform firm of the document's case (backfilled from case_participant), and
   /// its FilesPort key under that firm (FileKey's shape, a CHECK); a row has a key or a path (a CHECK).
-  firmId          String    @map("firm_id") @db.Uuid
-  storageKey      String?   @map("storage_key")
-  current         Boolean   @default(true)
-  uploadedBy      String    @map("uploaded_by")
-  uploadedAt      DateTime  @default(now()) @map("uploaded_at") @db.Timestamptz
-  supersededAt    DateTime? @map("superseded_at") @db.Timestamptz
+  /// CS-W2 part evidence: the session's firm by default, filled from (and checked against) its person's firm
+  /// (case_evidence_document_firm_fill); its checklist line's firm by a match trigger (the line is SetNull: no composite key).
+  firmId             String    @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
+  storageKey         String?   @map("storage_key")
+  current            Boolean   @default(true)
+  uploadedBy         String    @map("uploaded_by")
+  uploadedAt         DateTime  @default(now()) @map("uploaded_at") @db.Timestamptz
+  supersededAt       DateTime? @map("superseded_at") @db.Timestamptz
   /// CS-D7 (map row 70; AG-9-64): the flags staff set on the document (api/src/case-document-flags.ts), all null = not
   /// set: the document then reads its type's defaults from the case's release (CS-D7c). language: the ISO 639-1 code staff
   /// picked (the Reader's guess stays a suggestion). translation, notarisation: NOT_REQUIRED | REQUIRED | PROVIDED; PROVIDED
@@ -76,10 +84,12 @@ model CaseDocument {
   expiresOn          DateTime? @map("expires_on") @db.Date
   flagsVersion       Int       @default(0) @map("flags_version")
 
-  subject AnswerSubject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
-  line    ChecklistLine? @relation(fields: [checklistLineId], references: [id], onDelete: SetNull)
-  review  DocumentReview? // C6.5: its one read
+  subject     AnswerSubject    @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  line        ChecklistLine?   @relation(fields: [checklistLineId], references: [id], onDelete: SetNull)
+  review      DocumentReview? // C6.5: its one read
+  reviewsFirm DocumentReview[] @relation("DocumentReviewDocumentFirm") // CS-W2 part evidence
 
+  @@unique([id, firmId])
   @@index([subjectId, documentType])
   @@index([firmId])
   @@map("case_document")
@@ -91,6 +101,8 @@ model DocumentReview {
   id          String    @id @default(uuid()) @db.Uuid
   workspaceId String    @map("workspace_id") @db.Uuid
   caseId      String    @map("case_id") @db.Uuid
+  /// CS-W2 part evidence: the case's firm (as ChecklistLine.firmId).
+  firmId      String?   @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
   subjectId   String    @map("subject_id") @db.Uuid
   documentId  String    @unique @map("document_id") @db.Uuid
   /// mrz · ai_vision
@@ -103,11 +115,16 @@ model DocumentReview {
   confirmedBy String?   @map("confirmed_by")
   confirmedAt DateTime? @map("confirmed_at") @db.Timestamptz
 
-  case     Case         @relation(fields: [caseId], references: [id], onDelete: Cascade)
-  document CaseDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
-  values   ReadValue[]
+  case         Case          @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  document     CaseDocument  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  values       ReadValue[]
+  caseFirm     Case?         @relation("DocumentReviewCaseFirm", fields: [caseId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
+  documentFirm CaseDocument? @relation("DocumentReviewDocumentFirm", fields: [documentId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
+  valuesFirm   ReadValue[]   @relation("ReadValueReviewFirm")
 
+  @@unique([id, firmId])
   @@index([caseId, subjectId])
+  @@index([firmId, caseId])
   @@map("document_review")
 }
 
@@ -116,6 +133,8 @@ model ReadValue {
   id                 String    @id @default(uuid()) @db.Uuid
   workspaceId        String    @map("workspace_id") @db.Uuid
   caseId             String    @map("case_id") @db.Uuid
+  /// CS-W2 part evidence: the case's firm (as ChecklistLine.firmId).
+  firmId             String?   @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
   reviewId           String    @map("review_id") @db.Uuid
   documentId         String    @map("document_id") @db.Uuid
   subjectId          String    @map("subject_id") @db.Uuid
@@ -136,12 +155,17 @@ model ReadValue {
   correctedBy        String?   @map("corrected_by")
   correctedAt        DateTime? @map("corrected_at") @db.Timestamptz
 
-  case   Case           @relation(fields: [caseId], references: [id], onDelete: Cascade)
-  read   DocumentReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
-  checks AnswerCheck[]
+  case       Case            @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  read       DocumentReview  @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  checks     AnswerCheck[]
+  caseFirm   Case?           @relation("ReadValueCaseFirm", fields: [caseId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
+  readFirm   DocumentReview? @relation("ReadValueReviewFirm", fields: [reviewId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
+  checksFirm AnswerCheck[]   @relation("AnswerCheckReadValueFirm")
 
   @@unique([reviewId, fact])
+  @@unique([id, firmId])
   @@index([caseId, subjectId])
+  @@index([firmId, caseId])
   @@map("read_value")
 }
 
@@ -151,6 +175,8 @@ model AnswerCheck {
   id                String    @id @default(uuid()) @db.Uuid
   workspaceId       String    @map("workspace_id") @db.Uuid
   caseId            String    @map("case_id") @db.Uuid
+  /// CS-W2 part evidence: the case's firm (as ChecklistLine.firmId).
+  firmId            String?   @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
   subjectId         String    @map("subject_id") @db.Uuid
   fact              String
   readValueId       String    @map("read_value_id") @db.Uuid
@@ -168,9 +194,12 @@ model AnswerCheck {
   resolvedBy        String?   @map("resolved_by")
   resolvedAt        DateTime? @map("resolved_at") @db.Timestamptz
 
-  case      Case      @relation(fields: [caseId], references: [id], onDelete: Cascade)
-  readValue ReadValue @relation(fields: [readValueId], references: [id], onDelete: Cascade)
+  case          Case       @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  readValue     ReadValue  @relation(fields: [readValueId], references: [id], onDelete: Cascade)
+  caseFirm      Case?      @relation("AnswerCheckCaseFirm", fields: [caseId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
+  readValueFirm ReadValue? @relation("AnswerCheckReadValueFirm", fields: [readValueId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
 
   @@index([caseId, subjectId])
+  @@index([firmId, caseId])
   @@map("answer_check")
 }
