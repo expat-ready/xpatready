@@ -19,3 +19,16 @@ Lead 38's ruling (b), applied by qa:
 * Local j_10: 17 PASS, 3 FAIL. W3 count and W4 (with its fail control) pass. W2 platform, W2 money and W3 over-long are red, as ruled.
 * j_111 and j_119 are unchanged since their green local runs.
 **Staged for the Lead: Approve, `review: approved`** (walk j_10 red by ruling (b); W2 waits for the QA-882..884 row).
+
+---
+Lead 39: main merged once (P-270, #5339 was dirty), qa, 6 Dec:
+* **Conflict:** only qa/BUGS.md, where both sides added rows after QA-880. Kept both: ours (QA-881..884), then main's (QA-885, QA-887, QA-886) in main's order. No other file conflicted, and the merge changed none of j_10, j_111, j_119. Against main, the PR still touches only its 8 files (3 walks plus records).
+* **Diff-only merge re-review:** the merge commit abc48f3f4d84cdd44876626c2621626c3df6fc26 adds main's 35 commits and the BUGS.md resolution above. Nothing of ours changed.
+* **Fresh copies on the merged tree:**
+  * j_111: 18/18. j_119: 26/26.
+  * j_10 W3 run-time count (28): PASS. W4 nothing stored: PASS. W4 fail control (`plat_banner:1`): PASS. W4 no 500: PASS.
+  * j_10 overall: 15 PASS, 5 FAIL. W2 platform and money (random keys, waiting under ruling (b)) and W3 over-long (those keys plus QA-882..884), as before.
+* **Two new j_10 FAILs from main's own merges since, not from this PR:**
+  * **W2 front-office sales:** `POST /api/front-office/me/calendar/connect/:provider missing → 404` (FO-3s5, random `:provider`). It joins the W2 row.
+  * **W5:** `ALL /api/runtime/cases/:id/lead-assessment id:id → 405`. CS-106c (984cc4608c, today) answers every write on that path 405 by design, before the id. j_10 W5 is therefore red on main too. It needs a walk line for a by-design 405 catch-all (or a ruling): a follow-up for qa, not in this PR's W3/W4 scope.
+**Staged for the Lead: Reviewer: Approve abc48f3f4d84cdd44876626c2621626c3df6fc26** (the merge head reviewed; the one commit after it adds only this records file).
