@@ -23,3 +23,12 @@ Fresh reviewer: Approve 2408a921d31fd8a545394f4e39dbf9f8d1df073d
 Reviewer: Approve 2408a921d31fd8a545394f4e39dbf9f8d1df073d
 
 2408a921d3 is the head the reviewer approved; f3e96ee29b is the last commit with code. The commit after it adds only this `qa/reviews/` records file, so if the label guard needs the exact head, name the PR's head at posting time: `git diff 2408a921d3 HEAD -- ai-workers/problem-1-pathway-setup-and-form-filling/prototype` is empty.
+
+## CI fix after the ready check (6 Dec, ~01:2x UTC)
+`parts (8)` failed on 59869ff124: `check_fo15b_assessment_api.ts` DW8, "the 17 public, link and portal controllers and the 231 files they import never reach the assessment code or tables — [api/src/platform/analytics/nightly.ts]". This PR's: the upload rail (imported by the link-upload controller) imported `analytics/usage.ts`, which imported `nightly.ts` only for `BUSINESS_ZONE`, and nightly's count query names the assessment table. Fix in 982a9db997: `BUSINESS_ZONE` moved to its own `analytics/zone.ts` (value unchanged; `nightly.ts` re-exports it), `usage.ts` imports it from there. The check was not loosened. check_fo15b_assessment_api 40/0, check_pf118_snapshot 45/0, check_qa877_feature_usage 15/15 on a fresh copy. A fresh reviewer on the diff 59869ff124..982a9db997 re-ran DW8's walk (231 files with the leak before, 229 files and no leak after): Approve, 0 findings.
+
+## Gate line for the new head (post as is)
+Fresh reviewer: Approve 982a9db997b8346ee525eabba3bcf368cef8bc04
+Reviewer: Approve 982a9db997b8346ee525eabba3bcf368cef8bc04
+
+982a9db997 is the last commit with code; the commit after it adds only this records file.
