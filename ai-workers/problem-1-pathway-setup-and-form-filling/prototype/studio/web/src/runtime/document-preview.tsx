@@ -7,7 +7,8 @@
 //        the pages; no annotation or scripting layer, no XFA, the worker from our own origin.
 //   BR-5 page turns, zoom and rotate read from memory and write nothing; BR-6 they change the view only and are forgotten
 //        on close; BR-7 a link refused before its one fetch (expired, used) is asked for once more, then "could not open".
-// Scan state: case files have none until PF-F3 (R1.66); the panel says what the API says and never claims "clean".
+// Scan state: the link is refused by PF-F3's scan gate (R1.66) while a file is checked (409) or held (410); the panel
+// says what the API says and never claims "clean".
 import * as React from "react";
 import { RotateCw, ChevronLeft, ChevronRight } from "lucide-react";
 // The worker goes through the build like our own code (its own source map, PF-Le), one per opened file.
@@ -24,6 +25,11 @@ type Zoom = "fit" | "100" | "200";
 
 const TYPES: Record<string, string> = { "application/pdf": "PDF", "image/png": "PNG", "image/jpeg": "JPEG" };
 const BROKEN = { kind: "refused", title: "The file could not be opened", text: "The file could not be opened. It may be damaged, or it changed since it was uploaded. Ask for it again." } as const;
+// QA-893 (R1.66): the scan gate's 409 is known by its problem type, or its title for an answer without one
+// (api/src/platform/files/scan/gate.ts FileStillChecking, words.ts STILL_CHECKING), never by its detail's words; any
+// other 409 (a file changed on disk, review M1) stays "could not open".
+const STILL_CHECKING_TYPE = "https://expatready.local/problems/file-still-checking";
+const stillChecking = (e: ApiError) => e.problem.type === STILL_CHECKING_TYPE || e.problem.title === "Still being checked";
 const DATA = "/pdfjs/";   // PDF.js's decoders, fonts, cMaps and colour profiles, copied into the build by vite.config.ts (break B1)
 const CSS_PER_PT = 96 / 72;   // "100%" as Mozilla's viewer means it: one PDF point at its printed size on screen
 /** Pixels per CSS pixel for a canvas of this CSS size: the screen's own, but at most 2^25 pixels and 16384 a side, as
@@ -41,7 +47,7 @@ async function load(documentId: string): Promise<Shown> {
     try { link = await api<Link>(`/runtime/documents/${documentId}/preview-link`, { method: "POST" }); }
     catch (e) {
       const s = e instanceof ApiError ? e.status : 0;
-      if (s === 409 && (e as Error).message === "Checking for viruses…") return { kind: "refused", title: "Checking for viruses…", text: "This file is still being checked. Try again in a minute.", again: true };
+      if (s === 409 && stillChecking(e as ApiError)) return { kind: "refused", title: "Checking for viruses…", text: "This file is still being checked. Try again in a minute.", again: true };
       if (s === 409) return BROKEN;
       if (s === 410) return { kind: "refused", title: "Removed — infected file", text: "The virus check found a problem, so this file cannot be opened. Ask the client to upload it again." };
       return { kind: "refused", title: "The file could not be opened", text: (e as Error).message };

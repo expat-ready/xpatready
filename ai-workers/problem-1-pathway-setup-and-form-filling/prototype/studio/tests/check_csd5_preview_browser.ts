@@ -169,8 +169,11 @@ try {
   ok("CS-D5 BR-4: a person of another firm gets the download's 404 words for the link", other[0] === 404 && other[1] === "No such document.", other);
 
   // BR-1 fail (the race): the link answers 409 / 410: the requirement's words in the panel, no bytes fetched.
+  // QA-893: the answers are the scan gate's own Problem Details (gate.ts, words.ts), as the API sends them.
+  const GATE = { 409: { type: "https://expatready.local/problems/file-still-checking", status: 409, title: "Still being checked", detail: "This file is still being checked for viruses. Try again in a minute." },
+    410: { type: "https://expatready.local/problems/file-removed-unsafe", status: 410, title: "Removed: unsafe file", detail: "The virus check found this file unsafe, so it cannot be opened. It is kept for the record." } };
   for (const [status, words] of [[409, "Checking for viruses…"], [410, "Removed — infected file"]] as const) {
-    await page.route("**/preview-link", (r) => r.fulfill({ status, contentType: "application/json", body: JSON.stringify({ statusCode: status, message: words }) }));
+    await page.route("**/preview-link", (r) => r.fulfill({ status, contentType: "application/problem+json", body: JSON.stringify(GATE[status]) }));
     await openFile(d2);
     await page.locator('[data-preview-state="refused"]').waitFor({ timeout: 10_000 });
     ok(`CS-D5 BR-1 fail: a link answered ${status} shows "${words}" in the panel and no bytes are fetched`, (await panel.getByText(words).count()) === 1 && !net.some((n) => n.includes("/document-previews/")), net);
