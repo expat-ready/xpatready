@@ -12,7 +12,9 @@
 //     times only), and lets a tester add or clear a busy time, or make the provider refuse the connection (revoke) and
 //     answer again (restore). Every value is Sample.
 import { Controller, Get, HttpCode, Inject, Post, Query, Req, Res } from "@nestjs/common";
+import { z } from "zod";
 import { OpenRead } from "../../core.ts";
+import { parseInput } from "../../platform/http/input.ts";
 import type { CalendarFake } from "../../../../ports/fakes/calendar.fake.ts";
 import { wallToUtc } from "../booking/slots.ts";
 
@@ -28,6 +30,8 @@ type Rs = { setHeader(name: string, value: string): unknown; status(code: number
 type Rq = AsyncIterable<Buffer | string> & { headers?: Record<string, string | string[] | undefined> };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const STATE = /^[A-Za-z0-9_.-]{1,200}$/;
+/** PF-28: the stand-in consent page reads only `state` (any other field 422, named). */
+const StateQuery = z.strictObject({ state: z.string().max(200).optional() });
 const ZONE = "America/Toronto";   // Sample: the test calendar's own zone
 
 function headers(res: Rs) {
@@ -68,7 +72,8 @@ export class FakeCalendarPageController {
 
   private fake(): CalendarFake | null { const s = this.source(); return s.environment === "local" && s.fake ? s.fake : null; }
 
-  @OpenRead("the copy's stand-in for a calendar provider's consent page, local only, the fake's state the key; writes nothing (FO-3s5)") @Get("consent") consent(@Query("state") state: unknown, @Res({ passthrough: true }) res: Rs) {
+  @OpenRead("the copy's stand-in for a calendar provider's consent page, local only, the fake's state the key; writes nothing (FO-3s5)") @Get("consent") consent(@Query() q: unknown, @Res({ passthrough: true }) res: Rs) {
+    const { state } = parseInput(StateQuery, q ?? {});
     if (!this.fake() || typeof state !== "string" || !STATE.test(state)) return gone(res);
     headers(res);
     const s = encodeURIComponent(state);
@@ -78,7 +83,8 @@ export class FakeCalendarPageController {
   }
 
   @Post("consent/allow") @HttpCode(303)
-  allow(@Query("state") state: unknown, @Res({ passthrough: true }) res: Rs) {
+  allow(@Query() q: unknown, @Res({ passthrough: true }) res: Rs) {
+    const { state } = parseInput(StateQuery, q ?? {});
     if (!this.fake() || typeof state !== "string" || !STATE.test(state)) return gone(res);
     const code = `fake-code-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
     res.setHeader("Location", `/api/public/calendar/callback?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`);
@@ -87,7 +93,8 @@ export class FakeCalendarPageController {
   }
 
   @Post("consent/cancel") @HttpCode(303)
-  cancel(@Query("state") state: unknown, @Res({ passthrough: true }) res: Rs) {
+  cancel(@Query() q: unknown, @Res({ passthrough: true }) res: Rs) {
+    const { state } = parseInput(StateQuery, q ?? {});
     if (!this.fake() || typeof state !== "string" || !STATE.test(state)) return gone(res);
     res.setHeader("Location", `/api/public/calendar/callback?error=access_denied&state=${encodeURIComponent(state)}`);
     headers(res);
