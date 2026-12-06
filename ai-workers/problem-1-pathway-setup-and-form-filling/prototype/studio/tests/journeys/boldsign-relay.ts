@@ -29,12 +29,14 @@ export class RelayBudgetSpent extends Error {
 /** BoldSign's webhook signature header for `body` at unix second `t` (WebhookUtility's format). */
 export const hookSignature = (secret: string, t: number, body: string) => `t=${t},s0=${createHmac("sha256", secret).update(`${t}.`).update(body).digest("hex")}`;
 
+/** Re-review N1: JSON may write "/" as "\/" and "&" as "\u0026"; read them as the characters before looking for links (still valid JSON). */
+const unescapeLinks = (text: string) => text.replace(/\\\//g, "/").replace(/\\u0026/gi, "&");
 /** Lead 36 on #5316: a signing link is a bearer link (whoever holds it can sign, for its 10 minutes), and a walk's log is
  *  public. Every URL in a log line becomes its origin and "/…": no path, no query. j_54 passes every step's detail through it. */
-export const hideLinks = (text: string) => text.replace(/\bhttps?:\/\/[^\s"'<>\\]+/gi, (u) => { try { return `${new URL(u).origin}/…`; } catch { return "[a link]"; } });
+export const hideLinks = (text: string) => unescapeLinks(text).replace(/\bhttps?:\/\/[^\s"'<>\\]+/gi, (u) => { try { return `${new URL(u).origin}/…`; } catch { return "[a link]"; } });
 /** True when a line still holds a signing link: a URL with "sign" in it and a token-like part (16 or more letters, digits,
  *  - or _) after a /, ?, = or &. */
-export const holdsSigningLink = (line: string) => /https?:\/\/[^\s"'<>\\]*sign[^\s"'<>\\]*[/?=&][A-Za-z0-9_-]{16,}/i.test(line);
+export const holdsSigningLink = (line: string) => /https?:\/\/[^\s"'<>\\]*sign[^\s"'<>\\]*[/?=&][A-Za-z0-9_-]{16,}/i.test(unescapeLinks(line)) || /https?:\/\/[^\s"'<>\\]*sign[^\s"'<>\\]*[/?=&][A-Za-z0-9_-]{16,}/i.test(line);
 
 const ok2xx = (status: number) => status >= 200 && status < 300;   // 0: no answer in time
 

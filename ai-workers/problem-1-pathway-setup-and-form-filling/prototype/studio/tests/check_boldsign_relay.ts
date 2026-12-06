@@ -91,8 +91,15 @@ ok("FO-6jb links fail: a log line holding a signing link (BoldSign's or the stan
 const hidden = hideLinks(w3);
 ok("FO-6jb links: hidden, W3's detail keeps only the host (no path, no query, no token) and still reads as JSON", !holdsSigningLink(hidden) && hidden.includes("https://app-ca.boldsign.com/…") && !hidden.includes("SampleToken") && !hidden.includes("documentId") && JSON.parse(hidden).how === "signed", hidden);
 ok("FO-6jb links: the stand-in's link keeps only its origin", hideLinks(`how: ${standIn}`) === "how: http://localhost:4454/…", hideLinks(standIn));
+const pwError = `page.goto: Timeout 60000ms exceeded.\nCall log:\n  - navigating to "${vendorLink}", waiting until "load"`;
+ok("FO-6jb links fail (re-review I1): Playwright's timeout message names the signing link", holdsSigningLink(pwError));
+ok("FO-6jb links (re-review I1): hidden, the timeout message keeps only the host", !holdsSigningLink(hideLinks(pwError)) && hideLinks(pwError).includes("https://app-ca.boldsign.com/…"), hideLinks(pwError));
+const escaped = JSON.stringify(vendorLink).replace(/\//g, "\\/").replace(/&/g, "\\u0026");
+ok("FO-6jb links (re-review N1): a link written with \\/ and \\u0026 is found, and hidden", holdsSigningLink(escaped) && !holdsSigningLink(hideLinks(escaped)) && !hideLinks(escaped).includes("SampleToken"), hideLinks(escaped));
 const j54 = readFileSync(new URL("./journeys/j_54.ts", import.meta.url), "utf8");
 ok("FO-6jb links: every j_54 step's detail passes through hideLinks (its one ok wrapper)", /const ok = \(name: string, c: unknown, detail\?: unknown\) => record\([^\n]*hideLinks\(JSON\.stringify\(detail\)\)/.test(j54) && (j54.match(/\brecord\(/g) ?? []).length === 1);
+ok("FO-6jb links (re-review I1): an error the walk throws is a FAIL step through ok(), and BoldSign's page load answers its host only",
+  /\} catch \(e\) \{[\s\S]{0,400}ok\("J-54: the walk stopped on an error", false, hideLinks\(/.test(j54) && /pg\.goto\(u\.toString\(\), \{ timeout: 60_000 \}\)\.then\(\(\) => "", \(e: Error\) => `BoldSign's page did not load \(\$\{u\.host\}\)/.test(j54));
 // 6. No secret in a log line or a delivered body.
 const all = [...logs, ...v1.posts.map((p) => p.body + JSON.stringify(p.headers))].join("\n");
 ok("FO-6jb relay: neither the API key nor the webhook secret reaches a log line or a delivered event", !all.includes(KEY) && !all.includes(HOOK) && logs.length > 0, logs.slice(0, 3));

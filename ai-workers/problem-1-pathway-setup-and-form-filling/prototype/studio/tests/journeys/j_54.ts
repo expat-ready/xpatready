@@ -246,8 +246,10 @@ const finish = async (pg: Page, url: string, done: () => boolean, vendor?: { req
     if (u.protocol !== "https:" || !(u.hostname === "boldsign.com" || u.hostname.endsWith(".boldsign.com"))) return `the session link is not BoldSign's (${u.host})`;
     const docId = vendorDocOf(vendor?.reqId ?? "");
     if (!docId || !vendor?.signerId) return "no BoldSign document id or signer for this request";
-    await pg.goto(u.toString(), { timeout: 60_000 });
-    return signBoldSignPage(pg, docId, done);
+    // Re-review I1 (Lead 36's ask): Playwright's own error names the URL it was opening; a page that does not load is
+    // answered with BoldSign's host only.
+    const loaded = await pg.goto(u.toString(), { timeout: 60_000 }).then(() => "", (e: Error) => `BoldSign's page did not load (${u.host}): ${e.name}`);
+    return loaded || signBoldSignPage(pg, docId, done);
   }
   if (u.origin !== new URL(BASE).origin) return `the session link points off the copy (${u.host})`;
   await pg.goto(u.toString()); await pg.getByRole("button", { name: /^sign/i }).first().click({ timeout: 15_000 }).catch(() => undefined);
@@ -381,6 +383,10 @@ try {
   ok("J-54 W9 (FO-6ds, on main): the prospect's page offers Send for signature", offer >= 1, `${offer} buttons`);
 
   ok("J-54: no page error during the walk", errors.length === 0, errors.slice(0, 5));
+} catch (e) {
+  // Re-review I1: any error the walk throws (a Playwright message names the URL it was on, BoldSign's signing link
+  // included) is a FAIL step through ok(), so hideLinks runs on it, never record.ts's crash line with the raw text.
+  ok("J-54: the walk stopped on an error", false, hideLinks(`${(e as Error).name}: ${(e as Error).message}`).slice(0, 600));
 } finally {
   await cleanUp();
   await browser.close();

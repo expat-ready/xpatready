@@ -79,3 +79,51 @@ The PR body's stale counts ("14/14" relay checks; 16 at this head) are round 2's
 * Copilot's last fix (a time limit on each relay call; a click counts only when it went through) is covered by `check_boldsign_relay.ts` cases 8 and 9 and by `tryClick` (`j_54.ts:212-215`).
 
 Fresh reviewer: Approve 01b0d03696b869250637c76461a1a1c1c77c4fa6
+
+## Re-review (3dc1d17d..150526ae, Lead 36's ask)
+Diff only: `git diff 3dc1d17d854a0486325d910c2b71bbed32033309 150526ae524800d340771e22ed31249f8e42c0ad` (3 files: `boldsign-relay.ts` +7, `j_54.ts` +4/-3, `check_boldsign_relay.ts` +11). Checked against Lead 36's ruling: "Print only the host (and the step name). Add one fail line to the relay or walk check that refuses a log line holding `sign` + a token-like query string." This is the fresh reviewer's round 2 (REVIEW.md §6).
+
+**1 Important, 1 Nit, 0 Pre-existing.**
+
+What holds:
+* `check_boldsign_relay.ts` ran **20/20**. The 4 new checks (lines 86-95) pass. The source-shape check (line 95) needs the `ok` wrapper to read `hideLinks(JSON.stringify(detail))` and needs exactly one `record(` in j_54, so taking hideLinks out of the wrapper fails it. I confirmed that by reading the check's regex; I did not run the builder's mutation.
+* j_54 on the stand-in, on my own copy (rr_j54, :4478): **21/21**, exit 0, run once. Its log has 2 URLs, `http://localhost:4478/…` (W3) and `https://expatready.local/…` (W8's problem-type URL), and 0 lines that `holdsSigningLink` flags.
+* **JSON safety** (scratch script, 5 cases): the hidden detail parsed as JSON every time. The URL match stops at `"`, `'` and `\`, and the replacement `origin/…` has no quote or backslash, so escaped quotes and backslashes stay intact. An uppercase scheme or host (`HTTPS://App-CA.BoldSign.com/…`) is matched (`/gi`) and comes out lower-case. A URL inside a JSON string that is stringified again (W3's `brief` body) is cut at its `\"`.
+* **The relay's log lines** (`boldsign-relay.ts:51,61,73,98`) print only the call name, a status or a timeout. The URL they call (`api-ca…/properties?documentId=`) is never printed, and the key stays in a header. These lines also print safely:
+  * the clean-up line (`j_54.ts:152`), which prints only the outcome words;
+  * the STOP lines (65, 141);
+  * the HELD line (345);
+  * the SIGTERM line (161);
+  * walk.mjs's own `say` lines.
+* **Failure strings:** `finish` returns only `u.host` (246, 252). `signBoldSignPage` returns click names, the page title and the relay's count (238), or the relay's error message (219), which has no URL in it. `pageerror` texts go into the last step's detail. All of these reach the log through the wrapper.
+* **The fail case means something:** `holdsSigningLink` flags BoldSign's link shape, the stand-in's `/sign-fake/<uuid>` and W3's doubly escaped body, and it stops flagging once they are hidden. Its limits: it tests fixtures and the wrapper's source, not the walk's real output, and it is blind to the case in N1. Lead 36 asked for "one fail line to the relay or walk check", and this meets that.
+
+**I1. Important: a failed navigation still prints the whole signing link.** Bug class: unredacted error path. The fix treats the symptom (each step's detail), not the root cause (every way out to the log).
+* `j_54.ts:249`: `await pg.goto(u.toString(), { timeout: 60_000 })` on BoldSign's link has no catch, and neither does 253 on the stand-in. The main `try` (`j_54.ts:273` … `finally`) has no catch either. So a goto timeout or network error ends the run through `record.ts:123`, which prints `record: the journey crashed:` and the error. walk.mjs copies stderr into the public log and walk.log (`walk.mjs:54`).
+* Playwright puts the full URL in that error. I reproduced it with a route that never answers: `page.goto: Timeout 1500ms exceeded. Call log: - navigating to "https://app-ca.boldsign.com/document/sign/?documentId=X&s=TOKEN0123456789abcdef", waiting until "load"`.
+* This path is likely on the first dispatch: `signBoldSignPage` was written without a live page, and BoldSign's page is a single-page app that may never reach "load" in 60 s. The check cannot see it, because line 95 proves only that the step details are covered.
+* Mitigation: `finally` runs `cleanUp()` before the error is printed, so the envelope is normally revoked first. If BoldSign does not answer the revoke (`"unknown"`), the link stays live for the rest of its 10 minutes.
+* Fix, one line at each goto: `.catch((e) => { throw new Error(hideLinks(String((e as Error).message))); })`, or return `` `could not open the signing page (${u.host})` `` as `how`. Add a check line that `hideLinks` is applied around `goto` in j_54. This PR is risky (it touches the CI workflow `walks-boldsign.yml`, REVIEW.md §5), so I1 must be fixed, or resolved with a one-line reason the Lead accepts (for example "revoked before printed").
+
+**N1. Nit: a link written with JSON escapes keeps its token.** Bug class: incomplete pattern.
+* `boldsign-relay.ts:34` (`hideLinks`) and `:37` (`holdsSigningLink`) both end a URL at `\`. If a body is serialised with `&` for `&` or `\/` for `/` (System.Text.Json's default for `&`, for example), the text after the cut stays visible. `"https://app-ca.boldsign.com/…\\u0026s=TOKEN…"` is one example, `https:\\/\\/…/sign?s=TOKEN…` (not matched at all) is another, and `holdsSigningLink` returns false on both.
+* j_54 cannot reach this today: every detail is a body from the copy, written by Node's JSON.stringify, which escapes neither character.
+* Fix (optional): hide everything after the URL's origin up to the next whitespace or unescaped quote, or add the `&` case to the fixtures.
+
+**The uploaded recording (a note, not a finding; Lead 36 asked):**
+* `trace-*.zip` does hold the full BoldSign link (the navigation, the network log and DOM snapshots of the signing context).
+* `requests.jsonl` and `steps.jsonl` (`record.ts:73-76`) list only the journey's own `fetch` calls. Those are the copy's URLs, including the public-door token of a copy that is deleted at the end, and the relay's `api-ca` reads with a documentId and no key. The signing link sits only in response bodies, which are not recorded.
+* The video and step screenshots show page content with no address bar.
+* Whether this matters: the recording is uploaded after the walk ends. By then each envelope is completed (its link only shows "already signed") or revoked by the clean-up, and the link expires 10 minutes after it was issued anyway, on one Sample sandbox document. The remaining exposure is small: a revoke that failed, plus a reader who downloads the artifact within those minutes. The Lead may decide that is acceptable. If not, a later row should cover the trace (for example, no trace on the BoldSign rail's signer contexts).
+
+**Questions (left-out work, P-582):**
+1. Should walk.mjs scan its own output with `holdsSigningLink` before it uploads anything? That would turn this check from fixtures plus source shape into a guard on the real log. It is a later row, not this PR.
+2. Should the trace be kept or dropped on the BoldSign rail (see the note above)?
+
+**Earlier rounds:** round 1's I1 and I2 and my N1-N3 are untouched by this diff. My earlier Question 2 ("mask the link in `brief(fl)`") is answered by this diff, except for I1.
+
+**Journey score:** 8/10, the same as above. The stand-in rail ran 21/21 on rr_j54 and this diff changes only the log's wording. The BoldSign rail is not scored (no key).
+
+Verdict after round 2 (REVIEW.md §6: an open Important is a Block, and the tech lead decides): I1 is open. The fix is one line at each goto, or the Lead accepts the revoke-first reason.
+
+Reviewer: Block 150526ae524800d340771e22ed31249f8e42c0ad
