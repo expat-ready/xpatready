@@ -1,0 +1,77 @@
+Title: runtime: R1.52 — PF-19mc connect a Gmail mailbox: OAuth with PKCE, Connected only after a probe, disconnect revokes and purges (on #4985's helper)
+
+**Depends-On: #4985** (FO-3s2, the one OAuth helper in `api/src/platform/oauth/`, Amendment A). This branch merges #4985's head `5fb80483e` (merged, not rebased); its files show in this diff until #4985 merges. This PR adds **no second PKCE or state code**: it calls `pkcePair`, `oauthState`, `consentUrl`, `exchangeCode`, `refreshTokens` and `revokeToken` from that helper. A grep test for this is in Question 1.
+
+**What and why.** R1.52, connecting the firm's and each person's own mailbox (row PF-19mc; AG-10-33, -35, -68 rule 7). It is built from the BACKLOG row as Lead 32's brief of 6 Dec asks: MailboxPort with a fake; a Gmail adapter by plain `fetch`; OAuth with PKCE S256 and a sealed, single-use state; tokens only through SecretBoxPort; Connected only after a real probe; disconnect revokes at the provider and purges mail. WhatsApp and IMAP are R1.52-later (P-916). **The Microsoft Graph adapter is not in this PR**; see Question 2 for the evidence and my recommendation.
+
+**As built (my own files, 1,228 lines including the 499-line check):**
+- `ports/mailbox.ts`: MailboxPort, zod only (authUrl, exchange, refresh, probe, listChanges, fetchMessage, send, revoke). The provider enum is `GOOGLE` (the `msg_mailbox` column already holds MICROSOFT and IMAP). The least scopes are `gmail.readonly` and `gmail.send`; `FORBIDDEN_SCOPE` refuses any scope that deletes or changes mail. `fakeMailbox()` in the same file, with test controls (consent, failNextProbe, failNextRefresh, deliver, expire, revoked, sent).
+- `ports/contracts/mailbox-port.contract.ts`: 11 cases, run by the fake and by GmailMailbox against a node:http Gmail stand-in (PKCE S256 is checked at its `/token`).
+- `api/src/platform/messages/mailbox/gmail.ts`: GmailMailbox on #4985's helper. A forbidden or missing granted scope revokes the grant and refuses it. A 401 is refreshed once and the caller told through `onTokens`. The probe reads the profile; listChanges reads history; fetch and send use the Gmail API; revoke revokes the refresh token and then the access token.
+- `api/src/platform/messages/mailbox/connections.ts`: MailboxConnections.
+  - `start`: a FIRM mailbox needs `agent/integration-mail-receive:manage` (else 403); a PERSONAL one is open to every staff member (AG-10-68 rule 7). With no Google client on the server: 409 NOT_SET_UP in plain words.
+  - `callback`: exchange, then run as the state's firm only (`withFirm`). The person, the firm and the key are checked again; then the probe; only then one transaction stores the row. That transaction makes sure the firm's messages records exist, stores the row (the first firm mailbox is main), seals the credential for `{firm, mailbox id, "mailbox"}` and writes the audit line `mailbox.connected`. Every refusal revokes at the provider and writes `mailbox.connect_refused`. An address already live in the firm → address-in-use.
+  - `verify` (check again): Connected or FAILED, with a fixed reason word. A refused refresh (REVOKED) sends one `mailbox-failed` notification to the mailbox's person and each Owner, and none again while it stays FAILED.
+  - `disconnect`: revoke at the provider (best effort, result recorded), then in one transaction: DISCONNECTED (final), credential null, not main, unfiled never-filed email deleted (the PF-19m table rule allows exactly that), and `mailbox.disconnected`. Filed email is kept, and no new email can enter a DISCONNECTED mailbox (23514 at the database).
+- `routes.ts`: `GET /api/platform/mailboxes` (masked addresses, health), `POST mailboxes/connect`, `POST mailboxes/:id/check`, `POST mailboxes/:id/disconnect`. Another firm's mailbox, another person's personal one, or a firm one without the key all answer the same 404. `GET /api/public/mailbox/callback` is `@OpenRead`, because the sealed state is the authority. It answers 303 to the landing page with the outcome, the role and a fixed reason word only (no code, token or address), `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
+- `features/platform-mailbox.ts`: binds GmailMailbox only when the server has Google's client (R1.43 part 0) and a sealing key; otherwise connections are off.
+- `ports/notifications.ts` and the web label: the new kind `mailbox-failed` ("A connected mailbox stopped working: check it in Connections"; Sample wording).
+- `MODULE.rows/PF-19mc.md`.
+- **No migration**: PF-19m's tables already hold all of it. Replay protection is #4985's single-use nonce plus Google's single-use code (Question 4).
+
+**Done when** (the brief and the row; each line names its test, `tests/check_pf19mc_connect.ts`, on the fake, with a pass and a fail each):
+- connect → probe → Connected: C2 (the Owner connects; one row CONNECTED, main, a sealed `sb1.` credential; listed masked).
+- a failed probe stays Not connected: C4 (no row stored; the tokens revoked at the fake).
+- a forged or replayed `state` → refused, nothing stored: C3 (replay, made-up, changed) and C1 (the Gmail sealed state with firm B's id swapped into its clear part → STATE_INVALID).
+- a callback for firm A's person cannot attach to firm B: C3 (firm B lists none; B checking or disconnecting A's id → 404).
+- the token never appears in a response, a log line or the database outside SecretBoxPort: C8 (every table dumped as text, every response, every console line and every audit entry scanned for the access and refresh tokens).
+- an Agent cannot connect a firm mailbox, can connect their own: C5 (403 vs connected personal; plus the key taken away between click and callback → refused and revoked; an Admin cannot check another person's personal mailbox → 404).
+- disconnect → token revoked at the fake, sync stopped, unfiled mail purged and filed mail kept: C7.
+- a refresh failure → `FAILED` and one notification: C6.
+- every connect, refused connect, check and disconnect is audited: C9.
+- twice on fresh copies (each run builds its own scratch database with every migration); pr-suites and ci green on GitHub; gate line staged; pushed.
+
+**Checks and results** (6 Dec, a cloud copy, live AI off, fake providers, US$0):
+- `tsx tests/check_pf19mc_connect.ts`: run 1 exit 0, 56 passed, 0 failed; run 2 on a fresh copy, exit 0, 56 passed, 0 failed.
+- `node tools/check-port-contracts.mjs`: exit 0, MailboxPort ×2, 0 problems.
+- `node ../../product/tools/graph.mjs --check`: G1 0 · G2 0 · G4 0 · G5 0 (G3 and G6 at main's counts).
+- `node tools/count-any.mjs --against origin/main`: 413 → 413.
+- eslint on my files: exit 0. `tsc -p api/tsconfig.check.json`: no error in my files.
+- `run-suites.sh --changed origin/main..HEAD`: running at this push (it selects the suites #4985's `redact.ts` reaches); result in the next push.
+- `module-cards.py pr`: fails only on the lines below (Card unchanged) and on `api/src/MODULE.cases.md`, which has 41 lines on main already (`c894b27c4`), not this PR.
+
+Card unchanged: api-features: `features/platform-mailbox.ts` is one more feature file under the card's existing rule; no entry point, invariant, table or test of the card changes. web-shell: one label line for a new notification kind; nothing on the card changes. PF-19mc's entry points and test are in `api/src/platform/MODULE.rows/PF-19mc.md`.
+
+**Before and after:** nothing visible. There is no screen in this row's touch list; the callback lands on `/account` (Sample) until Settings → Connections and My account → Email exist (Question 3).
+
+**On the demo:** nothing. :4400 has no Google client set, so every connect answers "not set up", and nothing reaches Google.
+
+**Cost:** US$0. No call to Google, live AI off.
+
+Mutation: in the check, the leaky adapter (one that answers a replayed state and asks for full mail access) fails exactly the replay and least-scopes contract cases (C1 fail). Removing the second key check in `connectIn` makes C5's "key taken away" line fail. Making the purge delete filed mail makes C7's "filed kept" line fail.
+
+Explainer: none (no screen; the plain words a person sees are the notification label and the landing reason words, all Sample).
+
+Duplicate check: searched `BACKLOG*.md` and `history/BACKLOG-done-*.md` (PF-19mc, mailbox, Gmail, OAuth), open PRs (found #4985, FO-3s2's OAuth helper, which this row must reuse by Amendment A; reused, not duplicated), `main`'s code (no `MailboxPort`, no mailbox connect routes; PF-19m's tables only) and `qa/BUGS.md` (0 hits); none besides #4985.
+
+Docs read: Google OAuth endpoints, https://accounts.google.com/.well-known/openid-configuration (5 Dec). Gmail API v1 (users.getProfile, users.history.list, users.messages.get, users.messages.send, scopes), Gmail's Discovery document https://www.googleapis.com/discovery/v1/apis/gmail/v1/rest, revision 20261201 (5 Dec). Microsoft identity platform, https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration (5 Dec, no `revocation_endpoint`). Microsoft Graph v1.0 OpenAPI, github.com/microsoftgraph/msgraph-metadata (5 Dec; `sendMail` answers 202 with no message id; `revokeSignInSessions` ends every session of the person). developers.google.com and learn.microsoft.com are not reachable from a cloud lane; these are the official machine-readable documents. No new package: plain `fetch` (STANDARDS §1 gate not needed).
+
+Stop rule: stop after 3 tries on any one step, then a "Question for the tech lead" comment.
+
+**Questions for the tech lead** (each with my recommendation):
+1. **Question for the tech lead: merge order.** This PR waits on #4985 (the OAuth helper). Recommendation: merge #4985 first; this branch then merges main, and its diff shrinks to its own 10 files. Amendment A asks the row that lands second to add the grep test "no second PKCE or state implementation". I will add it after #4985 merges, so it runs against main's helper, unless you want it now.
+2. **Question for the tech lead: the Microsoft Graph adapter.** The brief asks for it. The evidence against building it in this row:
+   - Microsoft's OpenID configuration has no `revocation_endpoint`. The only Graph call that revokes, `revokeSignInSessions`, signs the person out of every Microsoft session, not just this grant. So "disconnect revokes" cannot be honest for Microsoft.
+   - Graph's `sendMail` answers 202 with no message id, so MailboxPort's `send` promise cannot be kept.
+   - Microsoft's app is deferred by P-621 (the same reason FO-3s3 is deferred), so there is no client to prove it against.
+   Recommendation: a follow-up row, PF-19mc-ms, behind P-621. Its disconnect deletes the stored tokens and tells the person to remove the app's access at myaccount.microsoft.com; it sends through a draft (create, then send) to get an id. The port's provider enum and contract already make it one adapter file.
+3. **Question for the tech lead: where the callback lands.** `/account` (Sample) until the Connections and My account → Email screens exist. Recommendation: keep it, and point the landing at those screens in their row.
+4. **Question for the tech lead: replay protection lives in memory.** #4985's nonce store is per process, which is right for one process (P-562). Google also refuses a second use of a code. Recommendation: accept for Release 1; a second API process would need a shared store, which would get its own row then.
+5. **For the record:** `access_type=offline` and `prompt=consent` are sent so the first exchange returns a refresh token, as FO-3s2's calendar adapter does.
+
+---
+_Generated by [Claude Code](https://claude.ai/code)_
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_01Ln6TiSeqADLiYBdQMminhc
