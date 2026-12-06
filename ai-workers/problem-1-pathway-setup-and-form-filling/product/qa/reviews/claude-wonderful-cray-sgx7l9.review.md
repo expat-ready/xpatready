@@ -46,3 +46,23 @@ What I checked by reading the callers of each moved file:
 * If I1 is fixed by keeping `sample-validated` on ALLOW, the census counts become 20/43/6, and an X-row is needed for the finished story's firm.
 
 Verdict: Changes a7e69f6115
+
+# Review round 2 (diff only: a7e69f6115..0919faeaf0)
+
+0 Important, 0 Nit, 0 Pre-existing
+
+What I ran: a fresh isolated copy on port 4497 at 0919faeaf0, then `check_csw3_firm_scope.ts 4497 xr_studio_rv_csw3`. Result: **115/115 passed, exit 0**. This includes the two new lines for the finished story's validated file and the census line (ALLOW 19, PROVEN 43, SETS_FIRM 7).
+
+* **I1: fixed, at the root cause.**
+  * `sample-validated.ts:164-169`: `storyValidatedFile` now finds the case's firm with `case_lookup.case_firm_of_case` and reads `copiesWithHash` inside `withFirm`. That helper is the narrow lookup that already works as xr_app with no firm (the background section checks it), and the case id comes from the checkpoint on the server, never from a client.
+  * The census moves `sample-validated` to SETS_FIRM, and the census SETS_FIRM line checks that the file names `withFirm`.
+  * The new pass line (`check_csw3_firm_scope.ts:640-648`) calls the function as the checkpoint does: walled pool, `currentFirm()` undefined. It can fail without the fix: `matchStoryValidated` returns "has no copy" only when the copy list is empty (that is its first branch), and the line asserts that those words are absent. That fits the builder's mutation result (113/115).
+  * The fail line (a case that does not exist gives "has no copy") checks the case where no firm is found.
+* **N1: fixed** (`check_csw3_firm_scope.ts:596-603`): the plan is now deactivated in a `finally`.
+* **N2: fixed** (`check_csw3_firm_scope.ts:781-782`): the PROVEN definition now names the case of a declared bypass use that reads one firm.
+* **N3:** not changed. That is acceptable: it was a Nit, and the real callers were confirmed by reading in round 1.
+
+## Questions (left-out work, P-582)
+* The breaker's note (outside this diff, so it is not a finding in round 2): on the console's declared bypass use FIRM_READ, case-count's only boundary is `firm_key` (`case-count.ts:25`). It holds only while firm keys stay unique and never change. I agree with naming it as a follow-up row for the tech lead, as the builder plans: either a test or constraint that firm keys are unique and never change, or binding the count by firm id once CS-W1 makes that possible.
+
+Verdict: Approve 0919faeaf0

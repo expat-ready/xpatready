@@ -1,0 +1,18 @@
+# Staged PR comment lines for claude/wonderful-cray-sgx7l9 (P-911: the lane posts no gate line itself; the Lead posts them)
+
+Round 1 (reviewer Changes on a7e69f6115: 1 Important, I1, and 3 Nits; breaker Approve on a7e69f6115, no Blocker, Major or Minor). The worse of the two:
+
+    Reviewer: Changes a7e69f6115bc19fbb3efdff3d26de2c84cd9e45d
+
+Round 2 (reviewer Approve on 0919faeaf0, the diff since a7e69f6115: I1, N1 and N2 fixed, 0 Important; the walls suite 115/115 on two fresh copies):
+
+    Reviewer: Approve 0919faeaf09ffebf8f3ac5458c3390796cef243b
+
+The commits after 0919faeaf0 hold records only (the PR body, this file, the round 2 review section). If the label guard needs the line on
+the final head: "Reviewer: Approve <final head>".
+
+Questions for the tech lead (one PR comment, after the gate lines):
+
+    Question for the tech lead: (1) case-count's system-console caller (SystemFirms.one) runs on the declared bypass use FIRM_READ, audited per firm, counting by the firm's key; the suite proves its figure is that firm's own and never the sum. I take this as "the right firm's scope" for a platform-level read; say if you want it to run as the firm instead (firmInTransaction in SystemFirms.figures), as a follow-up. (2) On that bypass the count's only boundary is runtime_case.firm_key (case-count.ts:25), safe while firm keys stay unique and fixed (breaker's ungraded note, reviewer agrees). My recommendation: a follow-up row (count by firm_id, or a check that keeps keys unique and fixed) with case-count's CS-W4 work, not this PR.
+
+Duplicate check: searched open PRs (#5139, #5284, #5094 and every open PR's files), branches *csw3* and *allow*, BACKLOG.md, qa/BUGS.md; none.
