@@ -3,11 +3,14 @@
 // in words. BR-4 another match they may not open is the nameless line only. BR-5 one place to choose: "Use this person"
 // per match, and its last line is the Add as new button; a choice is shown in its place with Change. BR-5b after "Use this
 // person", the typed email and phone the pick did not match are offered, pre-ticked, to keep in the lead's first note.
-// Persons only here; the company match (Engage as Corporate, add contact) mounts with FO-4c's screens.
+// FO-4c (AG-2-79 rules 7-9): CompanyMatch, the company match a Corporate Engage is refused with (409 COMPANY_MATCH): each
+// company the person may see with "Use this company" (and its open prospects, so a second one is a choice), another one
+// as the nameless line only, and always "New company". Nothing is linked until the person chooses.
 import * as React from "react";
 import { Button } from "@/components/ui/controls";
 import { reasonWords, type PersonMatch } from "./contract";
 import type { CheckState } from "./use-duplicate-check";
+import type { CompanyOffers } from "../sales/contract";
 
 export type DupChoice = { kind: "person"; personId: string; name: string; reasons: PersonMatch["reasons"] } | { kind: "new" };
 
@@ -79,6 +82,28 @@ export function DuplicateHint({ state, choice, onChoose, keep, onKeep, typed, di
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs text-text-muted">None of these? A new person is made.</span>
         <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => pick({ kind: "new" })}>Add as new</Button>
+      </div>
+    </div>
+  );
+}
+
+/** FO-4c: the companies on file with the typed name (AG-2-79). `onPick(id)` uses one; `onPick(null)` makes a new one. */
+export function CompanyMatch({ offers, onPick, busy }: { offers: CompanyOffers; onPick: (companyId: string | null) => void; busy?: boolean }) {
+  const box = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => { const t = setTimeout(() => box.current?.focus(), 50); return () => clearTimeout(t); }, []);   // the keyboard lands on the choice
+  return (
+    <div data-company-match ref={box} tabIndex={-1} role="status" className="flex flex-col gap-2 rounded-lg border border-border border-l-4 border-l-warn bg-surface-raised p-3 text-sm outline-none focus:ring-[3px] focus:ring-ring/50">
+      <p className="font-medium">A company with this name is already on file. Nothing is linked until you choose.</p>
+      {offers.map((o, i) => o.companyId ? (
+        <div key={o.companyId} data-company-offer className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-2">
+          <div className="min-w-0"><div className="font-medium [overflow-wrap:anywhere]">{o.name}</div>
+            <div className="text-xs text-text-muted">Same name{o.openProspects.length ? ` · open: ${o.openProspects.map((x) => x.number).join(", ")}` : ""}</div></div>
+          <Button type="button" size="sm" variant="outline" disabled={busy} aria-label={`Use this company: ${o.name}`} onClick={() => onPick(o.companyId)}>Use this company</Button>
+        </div>
+      ) : <p key={i} data-company-hidden className="text-xs text-text-muted">{o.name}. Ask a manager.</p>)}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs text-text-muted">A different company? A new one is made.</span>
+        <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => onPick(null)}>New company</Button>
       </div>
     </div>
   );
