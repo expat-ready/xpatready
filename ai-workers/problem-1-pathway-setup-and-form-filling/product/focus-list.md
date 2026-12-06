@@ -110,3 +110,6 @@ Seeded 19 Nov from the two nearest-to-done lists: Lead B's lane order of 19 Nov 
 | R1.43 | FO-3s6 | Lead 42 | FO-3s6 build (concept approved by Lead 41 22:3x; cloud lane session_0193mKov2PsZXQTkacEH5Zei) |
 | R1.52 | PF-19ms | Lead 42 | PF-19ms screens (concept pushed; waits on the Lead's concept approval and its four questions) |
 | R1.36 | FO-12s, FO-12s-f1 | Lead 42 | FO-12s-f1 (clause 2, one PR; Lead 42 on #5481) |
+| R1.106 | QA-899, QA-900, QA-901, QA-902 | Lead 42 | screens fix: factor and grid labels in words, each score line with its source (page, quote, date), missing answers in words, no "0" total under all-blank lines (qa #5479) |
+| R1.57 | QA-885 | Lead 42 | j_57 W4: Stripe Checkout fields inside iframes; frame-aware selectors (Lead 42 on #5483) |
+| R1.107 | - | Lead 42 | qa re-walk after #5282 merged (item-proof PASS) |
