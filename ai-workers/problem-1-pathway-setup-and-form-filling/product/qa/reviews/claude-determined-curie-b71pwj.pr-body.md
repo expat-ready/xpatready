@@ -43,10 +43,19 @@ Mutation: `allowed_payment_method_types: ["card"]` removed from stripe-rail.ts -
 * m1: a client who clicks Pay just before and just after the deploy, in the same 10-minute idempotency slot, gets Stripe's `idempotency_error`. They see the offline answer until the slot turns. It is logged, with no 500 and no charge. Accepted: a one-off window at deploy.
 * m2: booking does not check how the client paid. A page made before this deploy can still take a bank debit for up to 41 minutes, and it would be booked with card wording (right amount). Accepted: only pages made before this commit.
 * m3: if Stripe ignored the filter, j_57 would click Card and stay green. The check line reads what we send, not what Stripe shows. A question below.
-* Commits after 1892a282b3 add only records: this body, the review and break reports, and the comments file.
+* Commits after 1892a282b3 and before 8b94b3e8 add only records.
+
+**Round 2 (8b94b3e89a, diff-only from 1892a282b3, P-277): reviewer Approve** (`screens/QA-885/review-round2.md`: 0 Important, 0 Nit, 0 Pre-existing). The round-2 commit changes two test files only (+9 -4):
+* N1: the fail line is now "fail (guard)" and counts only a `z.ZodError` as refused. The reviewer proved it fails when `HostedPaymentInput` is loosened to `z.object`, then restored the file.
+* N2: j_57's comment says the 8 s wait is a probe and the fill is the loud wait.
+* Breaker m3: j_57 prints `NOTE  QA-885: Checkout showed a payment method chooser…` when it opens Card. **If the first walks-stripe run on main prints that line, the card-only limit is not holding on Stripe: reopen QA-885 even if the walk is green.**
+* The breaker's round-1 verdict stands: round 2 changes no app code, and the money path is as the breaker read it at 1892a282b3.
+* Re-run on 8b94b3e8: `check_fo7c_card_payments` passed 57/57, exit 0. Unkeyed j_57 on a fresh isolated copy (`runtime_qa885b 18458`) passed 27/29, with the 2 keyed-only lines failing as before.
+* No merge of main: GitHub shows no conflict, and the QA-887 fix (#5389) reaches this PR's checks anyway, because they test the PR merged onto main as it is when each job starts (D6).
+* Commits after 8b94b3e8 add only records: this body, the round-2 review and the comments file.
 
 **Questions for the tech lead:**
-1. (breaker m3) Should j_57 fail, or only log, when it had to click a Card chooser? My recommendation: a log line now; a fail once walks-stripe has shown the card-only page once.
+1. (breaker m3) j_57 now logs when it has to click a Card chooser (round 2). Should it fail instead? My recommendation: make it fail once walks-stripe has shown the card-only page once.
 2. (breaker m2) Should a later row book only card payment intents (read the intent's payment method), so a non-card payment can never be booked as card? My recommendation: yes, a small runtime row.
 3. No `Completes: R1.57` line: I do not know whether this is R1.57's last PR (pr-rules warns). My recommendation: the Lead adds it if the walks-stripe run on main is to be the item's proof.
 4. (review P1) j_57's two pre-existing swallowed waits (lines 201, 281). My recommendation: fix them in the next j_57 change.
