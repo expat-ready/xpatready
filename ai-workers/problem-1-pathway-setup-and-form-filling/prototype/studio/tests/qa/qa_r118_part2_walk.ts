@@ -3,9 +3,11 @@
 // the Internal plan can be marked; the Business page is still part 3's placeholder; the status line for the nightly job).
 // Sample staff only; live AI off; US$0, no model call. Never :4400.
 //   zsh studio/tools/isolated.sh qa118b 4472 start --ttl 30 AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local \
-//     && trap 'zsh studio/tools/isolated.sh qa118b 4472 stop' EXIT && [PW_CHROMIUM=/opt/pw-browsers/chromium] tsx studio/tests/qa/qa_r118_part2_walk.ts 4472 [shots-dir]
+//     && trap 'zsh studio/tools/isolated.sh qa118b 4472 stop' EXIT && tsx studio/tests/qa/qa_r118_part2_walk.ts 4472 [shots-dir]
+// Chromium starts by the shared rule, chromiumOptions() (LR-183); PW_CHROMIUM, when set, is kept as its executablePath.
 // Lines tagged "part 3" fail until PF-118 part 3 (Business and Usage tabs, the audited CSV, the Demo badge) merges.
 import { chromium } from "playwright";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 const port = process.argv[2] ?? "4472";
 const shots = process.argv[3];
 const base = `http://127.0.0.1:${port}`;
@@ -41,7 +43,7 @@ ok("part 3: the Business page's read answers 200 for the Platform Owner", read.s
 ok("part 3: the CSV downloads", csv.status === 200, csv.status);
 
 // Screens.
-const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
+const browser = await chromium.launch(launchLib.chromiumOptions(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {}));
 try {
 for (const width of [400, 1024, 1440]) {
   const page = await browser.newPage({ viewport: { width, height: 900 } });

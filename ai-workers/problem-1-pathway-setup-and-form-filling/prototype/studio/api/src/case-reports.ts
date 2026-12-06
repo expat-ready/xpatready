@@ -19,12 +19,9 @@
 // Every definition here is a Sample definition of the team's AG-14 words (no immigration value); the deficiency count is
 // the open review findings (CS-R1: "Sample definition").
 import { Prisma, type PrismaClient } from "@prisma/client";
-import { Inject, Injectable, type OnModuleInit } from "@nestjs/common";
 import { LIST_MAX_ROWS, type MetricFilters, type MetricReadContext, type MetricRegistration, type Reading } from "../../ports/metrics.ts";
 import { CASE_VIEW_OWN, caseScope, caseVisibleSql } from "./case-access.ts";
-import { Db } from "./core.ts";
 import { readSetting, TIME_ZONE } from "./platform/settings.ts";
-import { MetricRegistry } from "./platform/reports/registry.ts";
 
 type Reader = PrismaClient | Prisma.TransactionClient;
 type Row = Record<string, string | number | null>;
@@ -169,10 +166,4 @@ export function caseMetrics(db: Reader, now: () => Date = () => new Date()): Met
   ];
 }
 
-/** Registers the case numbers on the one reporting door at start-up. */
-export class CaseReports implements OnModuleInit {
-  constructor(private readonly registry: MetricRegistry, private readonly db: Db) {}
-  onModuleInit() { for (const m of caseMetrics(this.db)) this.registry.register(m); }
-}
-Injectable()(CaseReports);
-[MetricRegistry, Db].forEach((t, i) => Inject(t)(CaseReports, undefined, i));
+// The start-up registration (CaseReports) is features/case-reports.ts (CS-W3 part 4): this file runs only in a request.

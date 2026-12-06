@@ -453,7 +453,7 @@ scopes:
 # records never block code and merge only through their own queue, listed last (B119, P-376 (1), 6 Nov); a qa verdict
 # on qa/CAPABILITIES.md with a "qa:" title goes first (P-664, 17 Nov); the order verdicts, product, pipeline, records
 # (P-861, 28 Nov). No allow_checks_interruption anywhere: nothing restarts a running batch.
-# The switch (founder, 3 Dec 2026; product/design/lab-audit-2026-12-03.md): the merge gate is built-ins. A PR joins a
+# The switch (founder, 3 Dec 2026; product/history/lab-2026-12-06/lab-audit-2026-12-03.md): the merge gate is built-ins. A PR joins a
 # queue when it is not a draft, its head is a branch of this repository (head-repo-full-name: a fork's PR never queues
 # by itself; a member takes it through review), and four checks are green: "ci", "pr-suites" (the suites the change
 # can affect, P-822: the old queue gate asked for it before the label; its job reports on every PR that is not a draft

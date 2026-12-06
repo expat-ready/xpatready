@@ -29,7 +29,7 @@ export type ViewsMenuProps = {
   keys: readonly string[];
   /** "leads" or "prospects", for the words. */
   noun: string;
-  /** The screen's own address words kept under a view (the Pipeline List's view=list). */
+  /** The screen's own address words kept under a view (the Pipeline List's view=list; FO-4c: the Pipeline's type=CORPORATE, on the Board too). */
   base?: Record<string, string>;
   /** The Board: a view with any part but sources opens the List (frame M). */
   board?: boolean;
@@ -78,9 +78,11 @@ export function ViewsMenu({ list, kind, keys, noun, base = {}, board = false, de
     close();
     setFailed(null); setSaid("");
     const other = Object.keys(v.applies).filter((k) => k !== "source");
-    if (board && other.length) { setParams(addressOf(v.applies, { view: "list", [OPENED]: "board" }, v.id)); return; }
+    if (board && other.length) { setParams(addressOf(v.applies, { ...base, view: "list", [OPENED]: "board" }, v.id)); return; }
     setParams(addressOf(v.applies, base, v.id));
   };
+  /** The words the Board keeps (FO-4c: type=CORPORATE), without the List's own view=list. */
+  const boardBase = base ? Object.fromEntries(Object.entries(base).filter(([k]) => k !== "view")) : undefined;
   const clearView = () => { close(); setParams(addressOf({}, base)); };
   const change = useMutation({
     mutationFn: async ({ v, body }: { v: SavedView; body: Record<string, unknown>; say: string }) => staffApi<SavedView>(`/platform/saved-views/${v.id}`, { method: "PATCH", json: { ...body, version: v.version } }),
@@ -182,13 +184,13 @@ export function ViewsMenu({ list, kind, keys, noun, base = {}, board = false, de
         ) : null}
         {active && active.shared && active.createdBy.id !== me?.staffId ? <p data-view-own className="text-sm text-text-muted">This view shows only the {noun} you may see.{me && !me.keys.includes(VIEW_ALL) ? ` It was shared by ${active.createdBy.active ? active.createdBy.name : "a former staff member"}; your role shows your own ${noun}.` : ""}</p> : null}
         {!board && params.get(OPENED) === "board" && active ? (
-          <Notice tone="info" title="Opened in the List" action={<Button variant="outline" size="sm" data-back-to-board onClick={() => setParams(addressOf({ source: active.applies.source ?? [] }))}>Back to the Board</Button>}>
+          <Notice tone="info" title="Opened in the List" action={<Button variant="outline" size="sm" data-back-to-board onClick={() => setParams(addressOf({ source: active.applies.source ?? [] }, boardBase))}>Back to the Board</Button>}>
             <span data-opened-in-list>This view filters by {otherParts.map((k) => (CF.test(k) ? "a custom field" : (LABEL[k] ?? k).toLowerCase())).filter((x, i, a) => a.indexOf(x) === i).join(" and ")}, which the Board does not show.</span>
           </Notice>
         ) : null}
       </div>
       <SaveViewPanel key={`save-${opened}`} open={saving} onOpenChange={setSaving} list={list} filter={current} parts={words(current)} canShare={!!views.data?.canShare} board={board}
-        onSaved={(v) => { done(`Saved “${v.name}”.`); setParams(addressOf(current, board ? {} : base, v.id)); }} returnFocus={() => button.current} />
+        onSaved={(v) => { done(`Saved “${v.name}”.`); setParams(addressOf(current, base, v.id)); }} returnFocus={() => button.current} />
       <NameDialog key={renaming?.id ?? "none"} view={renaming} onClose={() => setRenaming(null)} returnFocus={() => button.current}
         onSave={(v, name) => { setRenaming(null); change.mutate({ v, body: { name }, say: `Renamed to “${name.trim()}”.` }); }} />
       <Dialog open={!!sharing} onOpenChange={(o) => { if (!o) setSharing(null); }} title={`Share “${sharing?.name ?? ""}” with the firm?`} returnFocus={() => button.current}

@@ -16,10 +16,13 @@ import { pathToFileURL } from "node:url";
 import type { AuditPort } from "../../../ports/audit.ts";
 import { CaseOpenedPayload, ClientCreatedPayload, EVENT, ProspectWonPayload } from "../../../ports/events.ts";
 import type { FoPersonPort } from "../../../ports/fo-person.ts";
+import { touchFirms, withFirm } from "../platform/firm-scope.ts";
 
 type Tx = Prisma.TransactionClient;
 type Reader = Pick<Tx, "caseClient" | "moduleEvent" | "case" | "foRetainerVersion" | "platformStaff" | "configRelease">;
 export const PROSPECT_WON_ACTOR = "system:prospect.won";
+/** The catch-up's one bypass use (on firm-scope.ts's frozen list), for the poll (live.ts) and this file's command. */
+export const CATCH_UP_USE = "cases.prospect-won.catch-up";
 /** The merge value that names a version's representative by id (front-office/retainers/service.ts REPRESENTATIVE_ID). */
 const REPRESENTATIVE_ID = "representative.staff_id";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -88,11 +91,14 @@ async function makeClient(tx: Tx, deps: ProspectWonDeps, firmId: string, deliver
         summary: `The prospect was won again as ${kind === "PERSON" ? "a person" : "a company"}; client ${code(held.clientNumber)} follows it.`, detail: { clientId: held.id, prospectId: p.prospect_id, kind },
         before: { displayName: held.displayName, displayKind: held.displayKind, foPersonId: held.foPersonId, foCompanyId: held.foCompanyId }, after: { displayName, displayKind, foPersonId, foCompanyId } });
     }
+    // CS-106c: a client made before the lead's result was kept takes it once, from this win (the column's trigger refuses a change).
+    // Breaker N5: only while the client has no case yet, so a result made after a case opened never shows as the lead's.
+    if (held.leadAssessment === null && p.assessment && !(await tx.case.count({ where: { clientId: held.id } }))) await tx.caseClient.update({ where: { id: held.id }, data: { leadAssessment: p.assessment } });
     return { prospectId: p.prospect_id, clientId: held.id, clientNumber: code(held.clientNumber), made: false };
   }
   const subject = await subjectOf(tx, deps, firmId, p);
   const [{ n }] = await tx.$queryRaw<{ n: number }[]>`select case_client_next_number(${deps.workspaceId}::uuid, ${p.firm_key}) as n`;
-  const client = await tx.caseClient.create({ data: { ...where, firmId, clientNumber: Number(n), ...subject, fileOwner: p.owner_staff_id, createdBy: PROSPECT_WON_ACTOR } });
+  const client = await tx.caseClient.create({ data: { ...where, firmId, clientNumber: Number(n), ...subject, fileOwner: p.owner_staff_id, ...(p.assessment ? { leadAssessment: p.assessment } : {}), createdBy: PROSPECT_WON_ACTOR } });   // CS-106c: the lead's result, kept once
   const clientNumber = code(client.clientNumber);
   // The line sits on the prospect (the audit port takes area entities only until AUD-1 moves the case side onto it).
   await deps.audit.record(tx, { firmId, actor: PROSPECT_WON_ACTOR, action: EVENT.CLIENT_CREATED, entity: "fo_prospect", entityKey: p.prospect_id,
@@ -109,6 +115,18 @@ export async function onProspectWon(db: PrismaClient, event: WonEvent, deps: Pro
   if (event.type !== EVENT.PROSPECT_WON) return null;
   const p = ProspectWonPayload.parse(event.payload);
   return db.$transaction((tx) => makeClient(tx, deps, event.firmId, p), { timeout: 15_000, maxWait: 10_000 });
+}
+
+/** CS-W3 part 4 (review r1 I1, r2 R2-1): how the command runs each prospect, as the poll does (live.ts touchedEach, with no
+ *  backoff: a one-shot run): each firm's platform.bypass line once, before its first prospect, then the prospect made a
+ *  client as its own firm (withFirm). Called inside asBypass(CATCH_UP_USE); outside it, touchFirms writes nothing. */
+export function commandEach(db: Pick<PrismaClient, "$transaction">) {
+  const lined = new Map<string, Promise<void>>();
+  return async <T,>(firmId: string, fn: () => Promise<T>): Promise<T> => {
+    if (!lined.has(firmId)) lined.set(firmId, touchFirms(db, [firmId]));
+    await lined.get(firmId);
+    return withFirm(firmId, fn);
+  };
 }
 
 export type WonCatchUp = { results: WonResult[]; failed: { prospectId: string; firmId: string; error: string }[] };
@@ -205,6 +223,11 @@ export async function openCaseFromOffer<A>(door: OpenDoor<A>, ctx: { staffId: st
   const b = (body && typeof body === "object" && !Array.isArray(body) ? body : {}) as Record<string, unknown>;
   const { clientId: _c, idempotencyKey: _k, ...given } = b;
   const name = principalNameOf(client.displayName);   // the opening's own limits (2 to 120): a name outside them is asked for
+  // FO-8-f1: the principal of an opening from the offer is the offer's own (the won prospect's person). A body principal
+  // naming someone else is refused before the opening starts (nothing is written); one is taken only when the offer has none.
+  const askedFor = (given.principal as { displayName?: unknown } | undefined)?.displayName;
+  if (name && given.principal !== undefined && askedFor !== name)
+    door.problem(422, "Not the offer's principal", `A case opened from this offer is for ${name}, the person the prospect was won for. Leave the principal out and it is filled in for you. Nothing was opened.`, { code: "PRINCIPAL_NOT_OFFERED" });
   const request = { ...given, clientId: client.id, combinationId: given.combinationId ?? offer.combinationId ?? undefined,
     principal: given.principal ?? (name ? { displayName: name } : undefined), representative: given.representative ?? offer.representativeActorId ?? undefined };
   return door.createCase(actor, request, async (tx, opened) => {
@@ -231,7 +254,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     const ws = await db.workspace.findUnique({ where: { key }, select: { id: true } });
     if (!ws) throw new Error(`no workspace "${key}" yet: start the app once first`);
-    const r = await catchUpProspectsWon(db, { workspaceId: ws.id, foPerson: foPersonPort, audit: auditEvent });
+    // CS-W3 part 4 (clients; review r1 I1): the command runs the catch-up as the poll does (case-clients/live.ts): the list
+    // on CATCH_UP_USE, each firm's platform.bypass line written once before its first prospect, then each prospect made a
+    // client as its own firm (commandEach). live.ts is not imported (it loads the API's core).
+    const { asBypass } = await import("../platform/firm-scope.ts");
+    const r = await asBypass(CATCH_UP_USE, () => catchUpProspectsWon(db, { workspaceId: ws.id, foPerson: foPersonPort, audit: auditEvent }, commandEach(db)));
     console.log(JSON.stringify(r));
     if (r.failed.length) process.exitCode = 1;
   } catch (e) {
