@@ -102,3 +102,17 @@ Journey score: 8.5 → **9.5 / 10**. Feedback and state ½ → 1; error recovery
 **Verdict: Approve**: no open Important.
 
 Reviewer: Approve 884afe34698afbdacd989b11d7ddee03b9d415a0
+
+## Merge re-review (main at 83509c996c)
+
+0 Important, 0 Nit, 0 Pre-existing. Diff-only (P-277, P-293); merge of origin/main allowed by Lead 38 for QA-887 (P-933).
+
+* `git diff --stat 884afe3469 83509c996c^1`: records only (handover, pr-comments, this file).
+* AS-2cs and FO-15s code is byte-identical between 884afe3469 and 83509c996c: `api/src/front-office/assessment/*`, `web/src/modules/front-office/assessment/**`, `api/src/front-office/sales/prospects.ts`, `tests/check_as2cs_share_browser.ts`, `tests/check_fo15s_assessment_browser.ts`, the MODULE rows (empty diff).
+* `git diff 83509c996c^2 83509c996c`: only this branch's own AS-2cs + FO-15s work (41 files: records, assessment api/web, sales hooks, the two checks). Main and the branch both touched four files, `web/src/modules/front-office/sales/{contract.ts,lead-page.tsx,pipeline-page.tsx,prospect-page.tsx}`; the branch's changed lines vs main in each match its own changes vs the merge base 954cd93aa0 line for line, so the resolution dropped or changed nothing.
+* What AS-2cs imports that main changed: `controls.tsx` `Dialog` (`children` optional, body div skipped when empty; AS-2cs uses `Panel`/`Button`/`Field`/`Notice`/`Textarea`, so no effect); `sales/contract.ts` (adds `offers` to `Problem` and FO-4c's contact shapes, additive); `platform/files/uploads/rail.ts` (QA-877 usage line after a stored upload; share.ts uses `FilesPort`, not the rail). These are unchanged on main: `assessment/service.ts`, `client-copy-template.ts`, `ports/files.ts`, `ports/render.ts`, `platform/session.ts`, `sales/common.ts`, `prospect-actions`, `settings.ts`, `identity/keys.ts`, `http/input.ts`, `firm-scope.ts`.
+* Builder's evidence on 83509c996c (check_as2cs_share_browser 50/50, check_fo15s 56/56, check_as2c_client_copy 39/39, check_fo15b 40/40, typecheck PASS) fits the above. I did not rerun it.
+
+**Verdict: Approve**: the merge brings in only main's changes, leaves every AS-2cs line unchanged, and nothing from main breaks AS-2cs.
+
+Reviewer: Approve 83509c996cad127fd7be356312163126cbdf194d
