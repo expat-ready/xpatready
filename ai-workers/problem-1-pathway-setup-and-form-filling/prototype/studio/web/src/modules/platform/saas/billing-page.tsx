@@ -16,6 +16,7 @@ import { AddressPanel } from "./address-panel";
 import { PlanChangePanel } from "./plan-change-panel";
 import { bookedLine, CHANGE_KEY, ChangeState, offReason, plainName, Withdrawn } from "./plan-change-contract";
 import { addressLines, addressOf, Billing, cardLabel, confirmed, datesLine, day, HandOff, invoiceUrl, Invoices, KEY, money, seatsLine, STATUS, stripeUrl, taxWords, trialLine, WORDS } from "./billing-contract";
+import { HOLD_KEY } from "../trial-banner";   // PF-5s-p3
 
 const SLOW_MS = 60_000;   // Sample (concept BR-6/BR-9)
 const refusal = (e: unknown, fallback: string) => e instanceof StaffApiError ? e.message : fallback;
@@ -82,7 +83,7 @@ function Summary() {
   const changeButton = React.useRef<HTMLButtonElement>(null), withdrawButton = React.useRef<HTMLButtonElement>(null), noteBox = React.useRef<HTMLDivElement>(null);
   // Break m2: after a change or a withdrawal focus goes to its result (the button it came from may now be off).
   React.useEffect(() => { if (changeNote) noteBox.current?.focus(); }, [changeNote]);
-  const reread = () => { void qc.invalidateQueries({ queryKey: ["pf", "billing", token] }); void qc.invalidateQueries({ queryKey: ["pf", "billing", "change-state", token] }); void qc.invalidateQueries({ queryKey: ["pf", "billing", "invoices", token] }); };
+  const reread = () => { void qc.invalidateQueries({ queryKey: ["pf", "billing", token] }); void qc.invalidateQueries({ queryKey: ["pf", "billing", "change-state", token] }); void qc.invalidateQueries({ queryKey: ["pf", "billing", "invoices", token] }); void qc.invalidateQueries({ queryKey: HOLD_KEY(token) }); };   // PF-5s-p3 (review N3): the hold banner too
 
   if (q.isError && !b) return <Notice tone="danger" title="Not available"><span data-billing-refused>{refusal(q.error, "Could not load your plan. Please try again.")}</span></Notice>;
   if (!b) return <p role="status" className="text-sm text-text-muted" data-loading>Loading your plan…</p>;
@@ -126,7 +127,7 @@ function Summary() {
     const then = panel?.then ?? null;
     setRetry(retry === "due" ? "done" : next && retry === null ? "due" : retry);
     setPanel(null);
-    void qc.invalidateQueries({ queryKey: ["pf", "billing", token] });
+    void qc.invalidateQueries({ queryKey: ["pf", "billing", token] }); void qc.invalidateQueries({ queryKey: HOLD_KEY(token) });   // PF-5s-p3: an address saved may end an address hold
     setSavedNote(next ? { tone: "warn", text: next } : { tone: "ok", text: "Business address saved." });
     // Review M2: a warning (Stripe not updated, a held invoice not released) stays on screen; the person goes on by
     // pressing the button again once they have read it, never past it.

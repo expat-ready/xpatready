@@ -7,6 +7,7 @@
 //      no "Could not load what needs you."; on Tasks: the banner. The Case Officer: the banner on Home and Tasks, told
 //      who can pay, no billing link. The words name no legal duty (SA-2-38).
 //   H3 the same firm ACTIVE (fail side): { held: false } and no hold banner on Home or Tasks.
+//   H5 the hold starts while a page is open: the next move to Home shows the banner, no reload (review N3, break m1).
 //   H4 Home on hold at 1024 and 1440 px: no sideways scroll, axe WCAG 2.2 A/AA: no violation at all.
 // The firm's status is put back at the end; the extra Case Officer's grant is ended. Wording Sample. US$0.
 //   zsh studio/tools/isolated.sh screens_pf5sp3 4647 start PLATFORM_IDENTITY=local && tsx studio/tests/check_pf5sp3_hold_banner_browser.ts 4647 xr_studio_screens_pf5sp3
@@ -95,7 +96,7 @@ try {
   const pausedC = await pausedShows(pC);
   await visit(pC, ...TASKS);
   const tasksC = await bannerText(pC);
-  ok("PF-5s-p3 H2 pass: a Case Officer (no billing key) sees the banner on Home and Tasks, told who can pay, no billing link; Home's Needs you says paused",
+  ok("PF-5s-p3 H2 pass: a Case Officer (no billing key) sees the banner on Home and Tasks, sent to the Owner or an Admin, no billing link; Home's Needs you says paused",
     pausedC && !!homeC?.includes("Owner or an Admin") && !!tasksC?.includes("subscription is on hold") && (await pC.locator("[data-hold-banner-link]").count()) === 0, { homeC, tasksC });
   await pC.screenshot({ path: join(SHOTS, "tasks-hold-case-officer-1440.png"), fullPage: true });
   ok("PF-5s-p3 H2: the banner's words name no legal duty (SA-2-38)", ![homeO, homeC].some((t) => !t || DUTY.test(t)), { homeO, homeC });
@@ -118,6 +119,13 @@ try {
   await visit(pA, ...HOME); const homeA = await pA.locator("[data-hold-banner]").count(), paus = await pA.locator("[data-needs-you-paused]").count();
   await visit(pA, ...TASKS); const tasksA = await pA.locator("[data-hold-banner]").count();
   ok("PF-5s-p3 H3 fail side: an active firm shows no hold banner on Home or Tasks, and Needs you is not paused", homeA === 0 && tasksA === 0 && paus === 0, { homeA, tasksA, paus });
+  // H5 (review N3, break m1): the hold starts while a page is open; moving inside the app (no reload) to Home shows the
+  // banner at once (Needs you meets the 402 and asks the banner again), not after its one-minute cache.
+  setStatus("PAYMENT_HOLD"); await pA.waitForTimeout(2_500);   // past the app's 2 s staleTime, so Home reads again
+  await pA.locator('nav[aria-label="My account"] [data-account-section="/home"]').click();
+  const lagSeen = await pA.locator("[data-hold-banner]").waitFor({ timeout: 10_000 }).then(() => true, () => false);
+  ok("PF-5s-p3 H5: a hold that starts while the page is open shows on the next move to Home, with no reload", lagSeen && (await pausedShows(pA)));
+  setStatus("ACTIVE");
   ok("PF-5s-p3: no Stripe page or call from the browser, and no page error", stripeHits.length === 0 && errors.length === 0, { stripeHits, errors: errors.slice(0, 3) });
 } finally {
   setStatus(keptStatus);

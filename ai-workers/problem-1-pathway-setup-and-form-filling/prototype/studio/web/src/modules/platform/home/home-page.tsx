@@ -14,7 +14,7 @@ import { Loading } from "@/modules/front-office/sales/loading";
 import { PlatformFrame, usePlatformStaff } from "../frame";
 import { MyTasksSection } from "../tasks/home-section";
 import { staffApi } from "../session";
-import { HOLD_COPY, isHoldError } from "../trial-banner";   // PF-5s-p3: a held firm's Home loads
+import { HOLD_COPY, isHoldError, noRetryOnHold, useHoldSeen } from "../trial-banner";   // PF-5s-p3: a held firm's Home loads
 import { cameIn, COPY, countWords, itemWords, NeedsYou, type NeedsYouItem, whatOf, zoneName } from "./contract";
 
 const KEY = ["pf", "home", "needs-you"] as const;
@@ -47,7 +47,8 @@ function Row({ item, zone, onOpen, onHide, onElsewhere, busy, locked }: { item: 
 
 function NeedsYouSection() {
   const qc = useQueryClient(), navigate = useNavigate();
-  const q = useQuery({ queryKey: KEY, queryFn: async () => NeedsYou.parse(await staffApi("/platform/me/needs-you")), refetchOnWindowFocus: true });
+  const q = useQuery({ queryKey: KEY, queryFn: async () => NeedsYou.parse(await staffApi("/platform/me/needs-you")), refetchOnWindowFocus: true, retry: noRetryOnHold });
+  useHoldSeen(q.error);
   const [busy, setBusy] = React.useState<string | null>(null);
   // A failed mark (with what was asked: open or hide), or a hide the server kept because a newer reminder came (break m3).
   const [failed, setFailed] = React.useState<{ item: NeedsYouItem; open: boolean } | null>(null);

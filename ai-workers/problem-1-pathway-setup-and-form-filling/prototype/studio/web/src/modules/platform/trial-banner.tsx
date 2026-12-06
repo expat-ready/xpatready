@@ -10,7 +10,7 @@
 // (the 402 PAYMENT_HOLD answer) says so in place of "Could not load…". Wording Sample.
 import * as React from "react";
 import { Link, useLocation } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { Notice } from "@/components/ui/controls";
 import type { Me } from "@/modules/front-office/sales/contract";
@@ -48,17 +48,20 @@ export function TrialBanner({ me }: { me: Me }) {
 export const HoldAnswer = z.object({ held: z.boolean() });
 export const HOLD_COPY = {
   lead: "Your firm's subscription is on hold.",
-  payer: "Most of the app is paused until a payment goes through.",
-  other: "Most of the app is paused until a payment goes through. Your firm's Owner or an Admin can add a card or pay the open invoice.",
+  // Right for both hold reasons (a payment, or the business address the invoice's tax needs; break m2): Plan and billing
+  // says which.
+  payer: "Most of the app is paused until billing is up to date. Plan and billing says what is needed.",
+  other: "Most of the app is paused until billing is up to date. Your firm's Owner or an Admin can sort it out in Plan and billing.",
   link: "Go to Plan and billing",
   paused: "Paused while your firm's subscription is on hold.",
 } as const;
+export const HOLD_KEY = (token: string | null) => ["pf", "billing-hold", token] as const;
 /** The 402 a held firm's paused route answers (PF-5 part 2's PaymentHoldGate). */
-export const isHoldError = (e: unknown) => e instanceof StaffApiError && e.status === 402 && (e.problem as { code?: string }).code === "PAYMENT_HOLD";
+export const isHoldError = (e: unknown): boolean => e instanceof StaffApiError && e.status === 402 && (e.problem as { code?: string }).code === "PAYMENT_HOLD";
 
 export function HoldBanner({ me }: { me: Me }) {
   const token = useStaffToken(), here = useLocation().pathname, payer = me.keys.includes(BANNER_KEY);
-  const q = useQuery({ queryKey: ["pf", "billing-hold", token], enabled: !!token, retry: false, staleTime: 60_000, queryFn: async () => HoldAnswer.parse(await staffApi("/platform/billing/hold")) });
+  const q = useQuery({ queryKey: HOLD_KEY(token), enabled: !!token, retry: false, staleTime: 60_000, queryFn: async () => HoldAnswer.parse(await staffApi("/platform/billing/hold")) });
   if (!q.data?.held) return null;
   return (
     <div className="mb-4" data-hold-banner><Notice tone="warn"
@@ -66,4 +69,12 @@ export function HoldBanner({ me }: { me: Me }) {
       <span className="font-medium text-text">{HOLD_COPY.lead}</span> {payer ? HOLD_COPY.payer : HOLD_COPY.other}
     </Notice></div>
   );
+}
+/** Review N2: a hold's 402 is not tried again (it answers the same at once). */
+export const noRetryOnHold = (n: number, e: unknown) => !isHoldError(e) && n < 1;
+/** Review N3, break m1: a section that meets a hold's 402 (or Plan and billing after a change) asks the banner again, so
+ *  it never lags the hold by its one-minute cache in either direction. */
+export function useHoldSeen(error: unknown) {
+  const qc = useQueryClient(), token = useStaffToken(), held = isHoldError(error);
+  React.useEffect(() => { if (held) void qc.invalidateQueries({ queryKey: HOLD_KEY(token) }); }, [held, qc, token]);
 }
