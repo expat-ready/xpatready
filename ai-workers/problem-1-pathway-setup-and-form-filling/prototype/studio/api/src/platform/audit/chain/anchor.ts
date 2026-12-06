@@ -41,11 +41,19 @@
 // planted for an unknown chain makes the index read as short, so no chain gets its first anchor (loud: audit_write_failed
 // on 'platform' each day and an error line each run, never silent).
 // Expired, not tampered (AUD-2s, R1.97; breaker M1, Lead 36 on #5338): on a capped archive only (archive.keepDays set:
-// staging, whose bucket removes each object keepDays + 1 days after it is written), an anchor, or an index entry, that is
-// missing once the line it stands for is at least keepDays + 1 days old (the anchored line for a head, the chain's first
-// line for its index entry; a line is always written before its anchor, so a younger one can never pass) is expired:
-// logged audit_chain_anchor_expired, the chain is verified from genesis and a fresh head and index entry are written.
-// Inside that window, or on an uncapped archive (production), a missing anchor is still a mismatch (audit_chain_break).
+// staging, whose bucket removes each object keepDays + 1 days after it is written; the task role is denied every delete
+// and the lock holds each object keepDays, so the lifecycle, oldest first, is what removes objects there):
+//  * a chain's head is expired only when its anchored line is at least keepDays + 1 days old AND the chain's whole folder
+//    in the archive lists nothing (round 2, breaker M1: the line's time and the hint are the database's, which its owner
+//    can change; the archive's own listing is not: an older head still listed while the hinted one is gone cannot be the
+//    lifecycle, oldest first, so it stays a mismatch), and never while a break is open on the chain (breaker m1);
+//  * an index entry is dated by the chain's first line; index entries lapse there routinely (written once, at a first
+//    anchor or after a lapse), so on a capped archive the short-index guard holds only in a chain's first keepDays + 1
+//    days: the head rule above is what keeps a chain from starting afresh (review round 2, I1, stated).
+// Expired: logged audit_chain_anchor_expired, the chain is verified from genesis and a fresh head and index entry are
+// written. Otherwise, and always on an uncapped archive (production), a missing anchor is a mismatch (audit_chain_break).
+// Not covered on a capped archive (stated): someone allowed to delete from the bucket (not the app's task role) who
+// removes all of a chain's objects after their lock and keepDays + 1 days after its anchored line.
 // The archive unset (PLATFORM_AUDIT_ARCHIVE_BUCKET, local copies and CI's server) logs audit_chain_anchor_off each run.
 // Reading every firm's lines crosses the firm walls: the job runs on its declared bypass use (anchor.bypass.ts, audit
 // "platform") and writes its one firm-less platform.bypass line first.
@@ -170,7 +178,7 @@ export class AuditChainAnchor {
     const hint = st ? BigInt(st.anchoredSeq) : 0n;
     let latest: Anchor | null = null, written: Anchor | null = null;
     try {
-      latest = await this.tries(key, () => this.latest(key, hint, indexed));
+      latest = await this.tries(key, () => this.latest(key, hint, indexed, st?.mismatchSeq != null));
       if (latest && !(await this.matches(key, latest))) throw new Mismatch(BigInt(latest.seq));
       if (st?.mismatchSeq != null) await this.db.$executeRaw`UPDATE "aud_chain_anchor" SET "mismatch_seq" = NULL, "mismatch_at" = NULL WHERE "chain_key" = ${key}`;   // restored: it matches again
       const from = latest ? { seq: BigInt(latest.seq), hash: Buffer.from(latest.entryHash, "hex") } : { seq: 0n, hash: GENESIS_HASH };
@@ -218,7 +226,7 @@ export class AuditChainAnchor {
   }
 
   /** The chain's latest anchor in the archive (the highest seq at or after the hint), or null when it has none. */
-  private async latest(key: string, hint: bigint, indexed: boolean | "unknown"): Promise<Anchor | null> {
+  private async latest(key: string, hint: bigint, indexed: boolean | "unknown", broken = false): Promise<Anchor | null> {
     const prefix = `${ANCHOR_PREFIX}/${key}/`;
     const listed = hint > 0n ? await this.archive!.list(prefix, anchorKey(key, hint - 1n)) : await this.archive!.list(prefix);
     const bad = listed.find((k) => seqOfKey(key, k) === null);
@@ -226,7 +234,8 @@ export class AuditChainAnchor {
     const seqs = listed.map((k) => seqOfKey(key, k)!).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     const top = seqs.at(-1);
     if (top === undefined) {
-      if (hint > 0n && (await this.expired(key, hint))) {   // AUD-2s: removed by a capped archive's lifecycle, not tampered
+      // AUD-2s: removed by a capped archive's lifecycle, not tampered: the chain's whole folder empty, never with a break open
+      if (hint > 0n && !broken && (await this.expired(key, hint)) && (await this.archive!.list(prefix)).length === 0) {
         log().write("warn", "audit_chain_anchor_expired", { chainKey: key, what: "head", seq: String(hint) });
         return null;
       }
