@@ -41,13 +41,15 @@ Mutation: staff.ts reverted to `updateMany … endedAt: now` (suite fix kept) ->
 Duplicate check: searched open PRs' files (48 open at 12:2x IST) for system-identity/staff.ts, check_pf117_deactivate_handover.ts and qa/BUGS.md: #5281 (PF-117 part 3, being re-cut) touches staff.ts and the suite (known to the Lead; this main fix goes first, P-214); #5288 also uses the number QA-887 in its BUGS.md row (a qa R1.54 gap, self-assigned) — see question 1. main's code and qa/BUGS.md (plat_system_role_grant_ends_later, greatest(): none). BACKLOG*.md: none.
 Docs read: none (no new library API; `$executeRaw` tagged template as already used in staff.ts:81)
 Card unchanged: yes (no entry point, table or test line changes).
-Reviewer: pending (round 1 on the head).
+Reviewer: round 1 on e286b3763e — the Opus reviewer **Approve e286b3763ec65c6bac42f0fc8f13cdf906dae2de**, 0 Important, 0 Nit, 1 Pre-existing (its own runs: head 34/34; main's staff.ts with this test 33/1, only the QA-887 check failing; this staff.ts with main's test 33/0). Breaker (permissions: staff role changes, deactivation) **Approve e286b3763ec65c6bac42f0fc8f13cdf906dae2de**, 0 Blocker, 0 Major, 2 Minor; 16 of 17 attacks held (A7 was its harness's own error): wrong rows, odd role arrays, a grant dated 2100 (ended at its start to the microsecond, access gone at once), the Owner floor, the ROLES_CHANGED re-check, account-manager demotion, 8 concurrent changes, a non-UTC database zone. Every commit after e286b3763e is records only.
+Answers: reviewer Pre-existing (the invite, staff.ts:138, and sample-staff.ts:37 create grants dated by the database default, not the app clock): no 500 any more after this fix; a later row (question 2). Breaker m1 (a future-dated grant's end is stamped at its future start, after the audit line that removed it): accepted, by design (an end can never be before a start); nothing reads date ranges; no change. Breaker m2 (`${now}::timestamptz` relies on the pool's UTC zone, firm-scope.ts:636): the same dependence as the old updateMany, held by the pool; no change.
 
 On the demo: nothing changes on a screen. A role change in the staff console behaves as before.
 Cost: US$0.
 
 ## Questions (also as 'Question for the tech lead' PR comments)
 1. **QA-887 number clash:** open #5288 (qa R1.54) renumbered its row to QA-887 at 06:47Z. Recommendation: #5288 takes the next free number (QA-888 is free on main and on open PRs' BUGS.md diffs at 12:3x IST), since this row's number is the Lead's and in this PR's title.
+2. **Clock sources (the reviewer's):** grants made by the invite (staff.ts:138) and the Sample staff seed (sample-staff.ts:37) are dated by the database, not PlatformClock; the same ends-later check pattern exists on msg_notification (read_at) and fo_booking_token (voided_at; booking/service.ts:792 uses new Date()), not verified here. Recommendation: one runtime row to date those by the app clock (grantedAt: now) and sweep the other two.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
