@@ -41,3 +41,6 @@ export const allowedActions = (status: PortalStatus, keys: readonly string[]) =>
 export const portalPath = (personId: string, action?: Action) => `/platform/clients/${encodeURIComponent(personId)}/portal${action ? `/${action.path}` : ""}`;
 /** The panel shows the newest few invitations; the rest behind "Show all" (challenge m3: the API lists up to 20). */
 export const HISTORY_SHOWN = 5;
+// round 2 (breaker M1): the audit line keeps at most 200 characters of a reason (ports/audit.ts DetailScalar), though PF-4pw's rule
+// says 300; the panel offers 200 until a runtime row settles the server (Question for the tech lead on #5371).
+export const REASON_MAX = 200;

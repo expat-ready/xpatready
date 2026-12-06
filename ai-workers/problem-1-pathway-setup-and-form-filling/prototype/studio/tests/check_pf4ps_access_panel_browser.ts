@@ -154,6 +154,23 @@ try {
   await drawer.locator("[data-confirm]").click();
   await drawer.getByText(/^(This is required\.|Give a reason\.)$/).waitFor({ timeout: 15_000 });
   ok("PF-4ps (c) Suspend fail (BR-11): no reason → an error on the reason field, the panel stays open, still Active", (await drawer.isVisible()) && status(P.person) === "ACTIVE");
+  // round 2 (breaker M1): the audit line keeps 200 characters, so the field takes no more; a server failure keeps the panel and the words.
+  await drawer.locator("[data-reason]").fill("");
+  await drawer.locator("[data-reason]").pressSequentially("a".repeat(201), { delay: 0 });
+  ok("PF-4ps (c) M1 fail: a 201st character cannot be typed in the reason (the field stops at 200)", (await drawer.locator("[data-reason]").inputValue()).length === 200);
+  await owner.route("**/portal/suspend", (rt) => rt.fulfill({ status: 500, contentType: "application/problem+json", body: JSON.stringify({ title: "Sample: the server failed.", status: 500 }) }));
+  await drawer.locator("[data-reason]").fill("Sample: kept after a failure");
+  await drawer.locator("[data-confirm]").click();
+  await drawer.getByText("Sample: the server failed.").waitFor({ timeout: 15_000 });
+  ok("PF-4ps (c) M1 fail: a server failure on Suspend keeps the panel open with the typed reason and the server's words, still Active",
+    (await drawer.isVisible()) && (await drawer.locator("[data-reason]").inputValue()) === "Sample: kept after a failure" && status(P.person) === "ACTIVE");
+  await owner.unroute("**/portal/suspend");
+  await drawer.locator("[data-reason]").fill("a".repeat(200));
+  await drawer.locator("[data-confirm]").click();
+  await stateIs(owner, "SUSPENDED");
+  ok("PF-4ps (c) M1 pass: a 200-character reason suspends (the audit line takes it)", status(P.person) === "SUSPENDED");
+  await click(owner, "unsuspend"); await stateIs(owner, "ACTIVE");
+  await click(owner, "suspend"); await drawer.waitFor();
   await drawer.locator("[data-reason]").fill("Sample: the client asked for a pause");
   await drawer.locator("[data-confirm]").click();
   await stateIs(owner, "SUSPENDED");
@@ -196,6 +213,20 @@ try {
   ok("PF-4ps (c) m3 fail: with 7 invitations only the newest 5 show at first, with \"Show all 7\"", (await rows()) === 5 && (await panel(owner).locator("[data-show-all]").innerText()) === "Show all 7");
   await panel(owner).locator("[data-show-all]").click();
   ok("PF-4ps (c) m3 pass: Show all shows the 7; no staff id is on the panel", (await rows()) === 7 && !/staff:[0-9a-f-]{36}/.test(await panel(owner).innerText()));
+
+  // ------------------------------------------------------------------------------- double click (reviewer I1)
+  await panel(owner).locator('[data-action="resend"]').dblclick();
+  await panel(owner).locator("[data-result]").waitFor({ timeout: 15_000 });
+  await new Promise((res) => setTimeout(res, 1500));   // a second POST, if sent, would land in this time
+  const after = await api(tok.owner, "GET", `/platform/clients/${V.person}/portal`);
+  ok("PF-4ps (c) I1 pass: a double click on Resend sends one invitation (7 → 8), with one result line and no refusal",
+    after.body?.invitations?.length === 8 && /fresh invitation/.test(await result(owner)), { n: after.body?.invitations?.length });
+  await panel(owner).locator('[data-action="resend"]').evaluate((b) => { (b as HTMLButtonElement).click(); (b as HTMLButtonElement).click(); (b as HTMLButtonElement).click(); });
+  await new Promise((res) => setTimeout(res, 1500));
+  const after3 = await api(tok.owner, "GET", `/platform/clients/${V.person}/portal`);
+  ok("PF-4ps (c) I1 fail: three clicks in one task (breaker m2) still send one invitation (8 → 9)", after3.body?.invitations?.length === 9, { n: after3.body?.invitations?.length });
+  const focused = await owner.evaluate(() => !!document.activeElement?.closest("[data-portal-access]"));
+  ok("PF-4ps (c) m1 pass: after an action, focus stays in the panel (not the page body)", focused);
 
   // --------------------------------------------------------------------------------------------- screen sizes
   for (const w of [375, 1024, 1440]) {

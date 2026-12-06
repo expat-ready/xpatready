@@ -228,10 +228,11 @@ function LinkDocumentLine({ l, session }: { l: LinkLine; session: string }) {
   );
 }
 
-/** The demo inbox by address (stand-in SI-20, Demo workspace only): what an email would carry, for the walk. */
 /** PF-4ps (c) (R1.62, challenge B1): a portal invitation's activation link in a platform email, as a path on this copy. */
 const PORTAL_LINK = /https?:\/\/[^\s/]+(\/portal\/[a-z0-9-]+\/activate\/[A-Za-z0-9_-]+)/;
 type InboxItem = { id: string; subject: string; body: string; link: string | null; at: string };
+
+/** The demo inbox by address (stand-in SI-20, Demo workspace only): what an email would carry, for the walk. */
 
 export function DemoInbox() {
   const [params, setParams] = useSearchParams();
