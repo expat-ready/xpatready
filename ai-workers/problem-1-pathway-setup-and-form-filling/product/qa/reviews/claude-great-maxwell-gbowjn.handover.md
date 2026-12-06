@@ -20,3 +20,7 @@ Notes: the Suspend field shows the field's own "This is required." before the se
 * **I1 Important:** a double click on Resend sends two POSTs (two emails, invitations 1 → 3); Invite's second POST shows a red 409 after success. Fix: a synchronous in-flight `useRef` guard in `start` and the confirm handlers, cleared in `onSettled`; add a fail/pass check (double click on Resend adds exactly one invitation). Same root as the breaker's m2.
 * 3 Nits and 1 Pre-existing in the file: answer each once.
 * Round 1 verdict line posted on #5371: `Reviewer: Changes e72e34a34fbb3e97a7ded3ff333678fcf1f7bf15`. Round 2 reads only the diff since e72e34a34 (P-277).
+
+## Suites (`run-suites.sh --only`, the 24 suites that read the touched files + check_csk1s_clients_browser.ts, on e72e34a34 + records)
+* 24 PASS, 1 FAIL: **`check_bk2_fold_outs.ts`**: "every element with aria-expanded shows FoldArrow or is a listed exception". Cause: the panel's history "Show all" button (`panel.tsx`, `data-show-all`, `aria-expanded`) has no FoldArrow. Fix: add the shared FoldArrow to it (as the other fold-outs), then re-run that suite. A code cause, so it is fixed in the same round-2 push as I1 and M1.
+* PASS: check_csk1s_clients_browser 33/33, check_bk3_client_browser 75/75, check_bk3_links_browser 56/56, check_bk4b_handoffs_browser 45/45 (the inbox suites), check_bk3_frame_browser 431/431, check_pf1_module_routes 28/28, the web-wide static checks.
