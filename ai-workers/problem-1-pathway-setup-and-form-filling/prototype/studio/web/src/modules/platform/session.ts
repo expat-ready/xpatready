@@ -49,8 +49,12 @@ let inflight: Promise<boolean> | null = null;
 /** Break r2 m5: when the last refresh could not be answered (503, no network): no new try before RETRY_MS. */
 let failedAt = -Infinity;
 const RETRY_MS = 30_000;
-const mark = (on: boolean) => { try { if (on) localStorage.setItem(MARK, "1"); else localStorage.removeItem(MARK); } catch { /* storage refused: no new-tab restore */ } };
-const marked = () => { try { return localStorage.getItem(MARK) === "1"; } catch { return false; } };
+// Fresh break M1, m1, m2: the mark names WHOSE cookie the browser holds (a one-way hash of the person, as staffScope; never a
+// token), so a tab of another person never signs out, clears or revokes with it.
+const setMark = (v: string | null) => { try { if (v) localStorage.setItem(MARK, v); else localStorage.removeItem(MARK); } catch { /* storage refused: no new-tab restore */ } };
+const markValue = () => { try { return localStorage.getItem(MARK) || null; } catch { return null; } };
+/** The browser's cookie is this session's person's (by the mark). */
+const cookieIsOf = (s: Session | null) => !!s?.remembered && markValue() === scopeOf(s.token);
 const live = (s: Session | null) => !!s && s.expiresAt > Date.now();
 function read(): Session | null {
   // A remembered session past its expiry stays (dormant) until the person's next use refreshes it or the refresh is refused.
@@ -84,10 +88,12 @@ export function setStaffToken(token: string | null, expiresInSeconds = 3600, opt
   put(token, expiresInSeconds, { ...opts, keepMark: !token && !memory });
 }
 function put(token: string | null, expiresInSeconds = 3600, opts: { remembered?: boolean; keepMark?: boolean } = {}) {
-  const now = Date.now();
+  const now = Date.now(), prev = memory;
   memory = token ? { token, expiresAt: now + expiresInSeconds * 1000, issuedAt: now, handle: token, remembered: !!opts.remembered } : null;
   if (token) ended = null;   // a new sign-in clears the last end reason
-  if (!opts.keepMark) mark(!!memory?.remembered);
+  // A remembered sign-in marks the cookie as its person's; an end clears the mark only when the cookie was this person's.
+  if (memory?.remembered) setMark(scopeOf(memory.token));
+  else if (!memory && !opts.keepMark && cookieIsOf(prev)) setMark(null);
   try {   // only a stand-in session is kept for the tab; a remembered one lives in memory alone (AG1-D20 (6))
     if (memory && !memory.remembered) sessionStorage.setItem(KEY, JSON.stringify({ token: memory.token, expiresAt: memory.expiresAt }));
     else sessionStorage.removeItem(KEY);
@@ -132,11 +138,11 @@ export function refreshStaffToken(): Promise<boolean> {
         // The same session: its handle, and every page's answers, stay (a new person always comes through setStaffToken).
         memory = { token: body.token, expiresAt: now + expiresIn * 1000, issuedAt: now, handle: before?.handle ?? body.token, remembered: true };
         if (!before) { ended = null; for (const queryKey of STAFF_KEYS) queryClient.removeQueries({ queryKey }); }
-        mark(true); schedule(); changed();
+        setMark(scopeOf(body.token)); schedule(); changed();
         return true;
       }
       if (res.status !== 401) failedAt = Date.now();
-      if (res.status === 401) { const code = problemOf(data, 401).code; drop(before || code === "SIGN_IN_AGAIN" ? "SIGN_IN_AGAIN" : null); return false; }
+      if (res.status === 401) { const code = problemOf(data, 401).code; setMark(null); /* the server cleared the cookie */ drop(before || code === "SIGN_IN_AGAIN" ? "SIGN_IN_AGAIN" : null); return false; }
       return live(memory);   // break M2: a server that cannot answer leaves a run-out session dormant, not usable
     } catch { failedAt = Date.now(); return live(memory); }
     finally { inflight = null; }
@@ -145,7 +151,8 @@ export function refreshStaffToken(): Promise<boolean> {
 }
 /** A new tab's first load: a browser that signed in here asks for its session with the refresh cookie. */
 function restore() {
-  if (memory || !marked() || typeof window === "undefined") return;
+  // Not over a session the tab holds already (a stand-in handed in through storage included: break r1 m2).
+  if (read() || !markValue() || typeof window === "undefined") return;
   restoring = true; changed();
   void refreshStaffToken().finally(() => { restoring = false; changed(); });
 }
@@ -153,6 +160,8 @@ if (typeof window !== "undefined") {
   const used = () => { usedAt = Date.now(); const s = memory; if (s?.remembered && (!live(s) || s.expiresAt - REFRESH_LEAD_MS <= usedAt)) void refreshStaffToken(); };
   for (const e of ["keydown", "pointerdown", "touchstart"] as const) window.addEventListener(e, used, { capture: true, passive: true });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") used(); });
+  // Fresh break m3: a tab on the sign-in card takes up a sign-in made in another tab of this browser.
+  window.addEventListener("storage", (e) => { if (e.key === MARK && e.newValue && !read()) restore(); });
   restore();
 }
 /** The token, or null when signed out or expired. */
@@ -162,7 +171,10 @@ export const staffToken = () => { const s = read(); return s && live(s) ? s.toke
  *  same person signing in again after an expiry or "signed in elsewhere" gets their drafts and tabs back; anyone else never. */
 export function staffScope(): string | null {
   const t = read()?.token;
-  if (!t) return null;
+  return t ? scopeOf(t) : null;
+}
+/** A one-way hash of the person a token names (never the token). */
+function scopeOf(t: string): string {
   const who = personOf(t);   // not a JWT: the token itself (a new session is then a new owner)
   let a = 0x811c9dc5, b = 0x01000193;
   for (let i = 0; i < who.length; i++) { const c = who.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193); b = Math.imul(b ^ c, 0x5bd1e995) ^ (b >>> 15); }
@@ -199,16 +211,19 @@ export function useSessionEnd() { useChanges(); return ended; }
  *  whatever the server answers; a 401 keeps its reason. */
 export async function signOutStaff() {
   const s = read();   // the stand-in's per-tab copy too, which may not be in memory yet
-  let viaCookie = !staffToken() && !!s?.remembered;
+  // Fresh break M1/m1: the browser's cookie may be another person's (signed in in another tab): then it is neither sent with
+  // the sign-out (credentials omitted, so the server cannot clear it) nor used to end a session, and its mark stays.
+  const mineCookie = cookieIsOf(s);
+  let viaCookie = !staffToken() && mineCookie;
   if (staffToken()) {
-    try { await staffApi("/platform/session/sign-out", { method: "POST" }); }
-    catch (e) { viaCookie = !!s?.remembered; if (!(e instanceof StaffApiError && e.status === 401)) endSession(null); }
+    try { await staffApi("/platform/session/sign-out", { method: "POST", credentials: mineCookie ? "same-origin" : "omit" }); }
+    catch (e) { viaCookie = mineCookie; if (!(e instanceof StaffApiError && e.status === 401)) drop(null, !mineCookie); }
   }
   if (viaCookie) { try { await fetch("/api/platform/session/end", { method: "POST", credentials: "same-origin", headers: { accept: "application/json", "x-requested-with": "XMLHttpRequest" } }); } catch { /* the cookie dies with its idle limit */ } }
-  mark(false);
+  if (mineCookie) setMark(null);
   // Ended here unless a 401 ended it already (with its reason) or another session replaced it meanwhile.
   const now = read();
-  if (now && now.handle === s?.handle) endSession(null);
+  if (now && now.handle === s?.handle) drop(null, !mineCookie);
 }
 /** A refused call: the server's plain reason (Problem Details `detail`), its code and field errors. */
 export class StaffApiError extends Error {
@@ -217,7 +232,7 @@ export class StaffApiError extends Error {
 }
 /** One call to a staff route with the bearer token. A 401 ends the session here (the sign-in card shows again).
  *  `headers` (PF-21i): extra request headers, passed through as given (e.g. a create's Idempotency-Key). */
-export async function staffApi<T>(path: string, init: { method?: string; json?: unknown; /** PF-18s part 2: a multipart body (the browser sets its type). */ form?: FormData; /** PF-10s: a CSV file sent as itself (Content-Type text/csv). */ csv?: Blob; headers?: Record<string, string> } = {}): Promise<T> {
+export async function staffApi<T>(path: string, init: { method?: string; json?: unknown; /** PF-18s part 2: a multipart body (the browser sets its type). */ form?: FormData; /** PF-10s: a CSV file sent as itself (Content-Type text/csv). */ csv?: Blob; headers?: Record<string, string>; /** PF-4br part 2: "omit" sends no cookie (a sign-out with another person's cookie in the browser). */ credentials?: RequestCredentials } = {}): Promise<T> {
   // PF-4br part 2: a remembered session whose token has run out (dormant) is refreshed first when the person has used the
   // page since; with no use since (a poll in an unattended tab) nothing is sent and the session stays as it is.
   const s = memory;
@@ -239,7 +254,7 @@ async function send<T>(path: string, init: Parameters<typeof staffApi>[1] = {}, 
   if (token) headers.authorization = `Bearer ${token}`;
   if (init.json !== undefined) headers["content-type"] = "application/json";
   if (init.csv !== undefined) headers["content-type"] = "text/csv";
-  const res = await fetch(`/api${path}`, { method: init.method ?? "GET", headers, body: init.form ?? init.csv ?? (init.json === undefined ? undefined : JSON.stringify(init.json)) });
+  const res = await fetch(`/api${path}`, { method: init.method ?? "GET", headers, ...(init.credentials ? { credentials: init.credentials } : {}), body: init.form ?? init.csv ?? (init.json === undefined ? undefined : JSON.stringify(init.json)) });
   const text = await res.text();
   const data: unknown = text ? (() => { try { return JSON.parse(text); } catch { return text; } })() : null;
   if (!res.ok) {

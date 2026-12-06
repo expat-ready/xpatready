@@ -5,7 +5,7 @@ Shared contract: none. No migration. Changes the staff web session (`web/src/mod
 ## Explainer
 What changed: a firm staff member who signed in on the sign-in page (password and code) now stays signed in across hours and tabs. The web keeps the access token in the page's memory only (no longer in sessionStorage), refreshes it a minute before it ends through part 1's HttpOnly cookie, and a new tab or a reload opens already signed in, with no password. When the server answers 401 `SIGN_IN_AGAIN` (unused for 28 days, or the session ended elsewhere) the sign-in card says "Please sign in again". On AWS, the firm staff pool's app client keeps refresh tokens for the longest Cognito allows (10 years), so Cognito never signs anyone out before our 28-day idle rule does.
 Why: R1.5 PF-4br part 2 (AG-1-56 as AG1-D20 (2) rules it: "no short idle timeout and no maximum session length; after 28 days unused, sign in again"; AG1-D20 (6): tokens not readable by page script). Part 1 (#4961) built the cookie and the refresh door; nothing used them yet.
-What could break: a tab left open and untouched no longer refreshes by itself (an unattended tab is not "use"): its token runs out quietly and the person's next key or click refreshes it. The browser holds one refresh cookie, the last person to sign in on the sign-in page: another person's open tab then ends with "Please sign in again" at its next refresh, never turning into them. The local stand-in's door (Sample, no cookie, refused on Cognito) still keeps its per-tab copy and ends after its hour, as before.
+What could break: a tab left open and untouched no longer refreshes by itself (an unattended tab is not "use"): its token runs out quietly and the person's next key or click refreshes it. The browser holds one refresh cookie, the last person to sign in on the sign-in page: another person's open tab then ends with "Please sign in again" at its next refresh, never turning into them, and nothing that tab does (sign out, its revocation) signs the other person out or clears their cookie or mark. The local stand-in's door (Sample, no cookie, refused on Cognito) still keeps its per-tab copy and ends after its hour, as before.
 
 ## What and why
 PF-4br part 2 only, the files the row names plus the web files that start and end a session (`frame.tsx`: the sign-in card's words and sign-out; `password-sign-in.tsx`: marks the session as refreshable; `front-office/sales/sales-frame.tsx`: the Sales header's Sign out, review r2), one assertion of `tests/check_pf4bs_signin_page_browser.ts` (the token is no longer in sessionStorage) and the web module card's row file.
@@ -16,12 +16,13 @@ PF-4br part 2 only, the files the row names plus the web files that start and en
 3. CDK: `STAFF_REFRESH_DAYS = 3650` on the firm staff pool's client only; `passkeyFindings` pins it (value and unit).
 4. New `tests/check_pf4br_web_refresh.ts` on an isolated copy (the row names `check_pf4br_refresh_browser.ts`; the brief names `check_pf4br_web_refresh.ts`: I used the brief's, review r1 nit).
 5. Review r1/r2 (below): a refresh that names another person ends this tab's session ("Please sign in again"), the other person's mark kept; while a remembered token has run out unused ("dormant"), `setStaffToken(null)` and `endSession(reason)` refresh instead of ending (a dormant token is never sent, so such a 401 says nothing), `endSession(null)` still signs out; a refresh the server cannot answer sends nothing without a token and is tried again at most every 30 s; Sales' Sign out uses `signOutStaff()`.
+6. Fresh break (2311276): the "signed in here" mark is a one-way hash of the cookie holder's person (never a token), so a tab knows whether the browser's cookie is its person's; a sign-out sends the cookie (and ends a session through it, and clears the mark) only when it is; a tab ending clears the mark only when it was its person's; a tab on the sign-in card takes up a sign-in made in another tab (a `storage` listener).
 
 ## Done when; stop after 3 tries on any one failing step
 Done when: `tests/check_pf4br_web_refresh.ts` passes with a pass and a fail per rule; `deploy/cdk/test/service.test.ts` pins the staff client's `RefreshTokenValidity` (pass) and a shorter one gives a finding (fail); `check_pf4br_refresh.ts` 76/76 and `j_5` 28/28 still green, twice, on a fresh isolated copy.
 
 ## Checks
-* `tsx studio/tests/check_pf4br_web_refresh.ts` (isolated copy, Sample key ring in its usage line): 32/32 at 9e7d52efb. W1 memory only, W2 new tab, W3 refresh before expiry only after use, W4 the 28-day idle limit ("Please sign in again", axe clean, keyboard only back in), W5 Sign out, W6 two people in one browser, W7 a page's own fetch while dormant, W8 refresh outage, W9 Sales' Sign out: a pass and a fail each.
+* `tsx studio/tests/check_pf4br_web_refresh.ts` (isolated copy, Sample key ring in its usage line): 40/40 at the fresh-break fix (32/32 at 9e7d52efb). W1 memory only, W2 new tab, W3 refresh before expiry only after use, W4 the 28-day idle limit ("Please sign in again", axe clean, keyboard only back in), W5 Sign out, W6 two people in one browser, W7 a page's own fetch while dormant, W8 refresh outage, W9 Sales' Sign out, W10-W12 two people: A's dormant and live sign-out and A's revocation leave C's session, cookie and mark, and a tab on the card takes up C's sign-in: a pass and a fail each.
 * `deploy/cdk`: `npm test` 242/242 (two new: the firm staff client's refresh life pinned, pass; 28 days, Cognito's 30-day default, a day short, days as the unit or none, fail on both domain and no-domain stacks; `edge.test.ts`'s hash takes out only that pinned value).
 * `run-suites.sh --only` on fresh isolated copies at ed20e29/788780/c7ed02a: check_pf4br_refresh 76/76, check_pf4bs_signin_page_browser 32/32, check_pf6_staff_browser 93/93, check_pf6a_frame_browser 52/52, check_pf31_multitab_browser 76/76, check_pf6f_callback_browser 11/11, check_fo4_sales_browser 47/47, check_pf18ns_bell_browser 28/28, check_pf5t_terms_browser 35/35, check_csd6_reads_browser 19/19, check_aud4s_activity_log_browser 63/63, check_csk1s_clients_browser 33/33, check_csc1s_decision_browser 52/52 (all exit 0). `j_5` 28/28.
 * `--changed` selects ALL (a shared web session file): the PR's check runs the rest.
@@ -36,6 +37,9 @@ Mutation: frame.tsx again={false} -> W4 fail fails (exit 1)
 Mutation: session.ts (before review r1) no person check, no dormant guard, a 503 refresh reported as success -> W6 fail, W7 fail, W8 fail fail (exit 1)
 Mutation: session.ts (before review r2) no "ended here" stop, no 30-second pause, the mark cleared by a page's "none" -> W6 (m4), W6 mark, W8 (m5) fail (exit 1)
 Mutation: sales-frame.tsx setStaffToken(null) (before review r2) -> W9 fail and W9 pass fail (exit 1)
+MUTM1
+MUTM2
+MUTM3
 
 ## Review findings, each answered once
 * Round 1 reviewer (c4a1ec3) I1, a tab could become another person at its refresh: fixed in c7ed02a (W6). Breaker B1: the same.
@@ -46,8 +50,9 @@ Mutation: sales-frame.tsx setStaffToken(null) (before review r2) -> W9 fail and 
 * Round 2 reviewer finding 5 / breaker B2, Sales' Sign out on a dormant tab refreshed instead: fixed in 9e7d52e (W9). Breaker M3, Sales' Sign out never reached the server (in round 1's build too): fixed in 9e7d52e (W9: the cookie cleared).
 * Round 2 reviewer nit, a doubled doc line: removed in 9e7d52e.
 * Breaker m4 (calls without a token after a refused refresh; the other person's mark cleared): fixed in 9e7d52e (W6). m5 (no pause in an outage): fixed in 9e7d52e (W8).
+* Fresh breaker (2311276) M1, a dormant tab's Sign out ended the other person's session through their cookie: fixed in FIXSHA (W10). m1, a live sign-out cleared the other person's cookie and mark: fixed in FIXSHA (W11). m2, a revoked tab cleared the other person's mark: fixed in FIXSHA (W12). m3, a tab on the card did not notice a sign-in in another tab: fixed in FIXSHA (W10 pass). Fresh reviewer (2311276): Approve, its one nit the test file's name (as round 1 nit, kept).
 * Breaker m1 (a new tab whose restore gets 503 shows the plain card, no retry): not changed; the mark is kept, so the next load tries again; one reload in an outage.
-* Breaker m2 (local only: a leftover cookie overrides a stand-in session handed to a tab): not changed; the stand-in is refused on Cognito.
+* Breaker m2 (local only: a leftover cookie overrides a stand-in session handed to a tab): the restore now never runs over a session the tab holds (stand-in included); the stand-in is refused on Cognito.
 * Breaker m3 (a sign-out crossing a refresh leaves a cookie behind): not changed; the server already refuses it (the session is revoked).
 * Breaker m6 (the first direct-fetch download after an idle hour says it could not download; the second works): not changed; that click's own refresh brings the session back, nothing is lost; making every page's own fetch wait for the refresh touches ~20 files outside this row.
 

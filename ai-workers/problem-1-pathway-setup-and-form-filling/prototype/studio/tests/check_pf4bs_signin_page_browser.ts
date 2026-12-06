@@ -140,7 +140,7 @@ try {
   // PF-4br part 2: a session from this page is kept in memory only (refreshed through the HttpOnly cookie); storage holds only
   // the "signed in here" mark, "1"
   ok("PF-4bs 3a: neither password, attempt nor session token is kept in storage or the address (PF-4br part 2: memory only)",
-    !store.includes("xr-staff-session") && store.includes('"xr-staff-signed-in":"1"') && !/eyJ/.test(store) && !store.includes(LOCAL_SAMPLE_PASSWORD) && !store.includes(wrong) && !doors(p, "sign-in/code").some((s) => s.body && store.includes(JSON.parse(s.body).attempt)));
+    !store.includes("xr-staff-session") && /"xr-staff-signed-in":"[0-9a-z]{4,16}"/.test(store) && !/eyJ/.test(store) && !store.includes(LOCAL_SAMPLE_PASSWORD) && !store.includes(wrong) && !doors(p, "sign-in/code").some((s) => s.body && store.includes(JSON.parse(s.body).attempt)));
 
   // ------------------------------------------------------------------- second sign-in, keyboard only at 375 → the code step
   const k = await newPage(375); await k.goto(`${BASE}/account`);
