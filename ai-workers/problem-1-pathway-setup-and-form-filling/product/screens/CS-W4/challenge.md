@@ -19,8 +19,10 @@ CS-W3 already wraps, so no ALLOW file can break:
    SETS_FIRM (today one: `case-deadlines/milestones`). `tests/check_csw4_walls.ts` re-checks this rule on every run, every
    case-side file in `api/src` included, with planted fails.
 2. **Result.** 25 tables qualify; **23 are walled** by `prisma/migrations/20261206010000_shared__csw4_case_walls`
-   (PF-12's pattern: ENABLE + FORCE, one `pf12_firm` policy, the `0_pf12_firm_first` gate, trigger functions as
-   `xr_wall_reader` with EXECUTE revoked from PUBLIC; `rollback.sql`).
+   (PF-12's pattern: ENABLE + FORCE, one `pf12_firm` policy, the `0_pf12_firm_first` gate; the older integrity guards run
+   as `xr_wall_reader` with EXECUTE revoked from PUBLIC, CS-W2's firm-fill functions stay SECURITY INVOKER, Lead 34;
+   `rollback.sql`). A CS-W3 fix-up (first commit) makes opening a case, adding a person and person-link's Send answer in
+   words with the walls on (Lead 34: one PR).
 3. **Kept back with evidence:** person_link_session and demo_message qualify by the rule, but with them walled
    `check_csw3_firm_scope` failed DW2, DW9 and W1 ("Send me a code" 404, the link session 401): `person-link.ts` runs those
    paths with no firm set. They stay on the allow file with that reason.
