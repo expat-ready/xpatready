@@ -124,7 +124,7 @@ export class GmailMailbox implements MailboxPort {
     }
     if (MAILBOX_SCOPES.GOOGLE.some((x) => !t.scopes.includes(x))) {
       await revokeToken(this.client, this.f, t.refreshToken, this.timeoutMs).catch(() => false);
-      throw new MailboxRefused("PROVIDER_ERROR", "Email access was not fully allowed: start again and tick every box.");
+      throw new MailboxRefused("PROVIDER_ERROR", "Email access was not fully allowed: start again and allow every permission Google asks for.");
     }
     const g = MailboxGrant.safeParse({ provider: "GOOGLE", firm_id: claims.firmId, staff_id: claims.staffId, kind,
       tokens: { access_token: t.accessToken, refresh_token: t.refreshToken, expires_at: new Date(this.now() + t.expiresInS * 1000).toISOString() },
