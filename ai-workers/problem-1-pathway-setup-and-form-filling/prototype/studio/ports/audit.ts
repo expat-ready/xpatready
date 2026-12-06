@@ -120,7 +120,8 @@ export const isCaseEntry = (e: AuditEntry | CaseEntry | OurStaffPlatformEntry): 
  *  discriminated on the action, so no pair can cross:
  *   - `platform.bypass` / `plat_bypass_use` (a bypass use in our staff's request; the use's name is the key);
  *   - `cross_tenant.access` / `plat_system_access` (a read across firms, SA-11-12; the route pattern is the key; detail
- *     is exactly scope, method, route and the declared filters: today only `firm`, a firm id the list was filtered to).
+ *     is exactly scope, method, route and the declared filters: today only `firm`, a firm id the list was filtered to;
+ *     and, for a download, `file`, the plain name of the file sent, PF-118 part 3, SA-9-17).
  *  The adapter also refuses it outside our staff's request, under any actor but the request's own, and in a request or
  *  job that acts for a firm. */
 const ourStaffPlatformBase = {
@@ -151,6 +152,8 @@ export const OurStaffPlatformEntry = z.discriminatedUnion("action", [
       method: z.string().regex(/^[A-Z]{3,7}$/, "an HTTP method"),
       route: z.string().regex(/^\/api\/system(\/[A-Za-z0-9:._-]+)*$/, "a /api/system route pattern").max(200),
       firm: FirmId.optional(),
+      /** PF-118 part 3 (SA-9-17 "which file"): the plain name of the file a download sent (noteFileSent); no person, no firm. */
+      file: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/, "a plain file name").optional(),
     }),
   }),
 ]);
