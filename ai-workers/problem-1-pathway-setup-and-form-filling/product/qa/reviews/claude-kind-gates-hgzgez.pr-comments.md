@@ -1,0 +1,62 @@
+# Staged PR comment lines for claude/kind-gates-hgzgez (#5286; P-911: the lane posts no gate line itself; the Lead posts them)
+
+Round 1 (reviewer Changes on 5af0d46135: 2 Important; breaker run 1: M1 Major, m1, m2 Minor). Both Importants fixed in
+6518ff2af0 and 0c03b7907b.
+
+    Reviewer: Changes 5af0d46135c1d945c8dc13b1036951f6c45c1262
+
+Round 2 (reviewer Approve on 0c03b7907b, diff since 5af0d46135; breaker run 2 found M2, a Major, so the worse verdict is Changes;
+M2 fixed in 09ec912d7a):
+
+    Reviewer: Changes 0c03b7907b983446d39089bea885dec7afc4be1f
+
+After the limit, a fresh reviewer on the whole head (REVIEW.md §6): Changes on 09ec912d7a (1 Important, 1 Nit; breaker run 3:
+no Blocker or Major, M2 fixed), both fixed in d21663ace7; the fresh reviewer's re-check of that diff: Approve, 0 Important.
+
+    Fresh reviewer: Changes 09ec912d7a7e696a8519f7c5e1c39a5c41b35c57
+    Fresh reviewer: Approve d21663ace7f297a477d3563c5c60bef5ba0b2d82
+    Reviewer: Approve d21663ace7f297a477d3563c5c60bef5ba0b2d82
+
+The commit after d21663ace7 holds records only (this file, the review, the PR body); if the label guard needs the line on the
+final head: "Reviewer: Approve <final head>" ("only records after").
+
+Migration: the Lead's read of the diff is owed before the label (P-601): `Lead read the diff: <full sha>`.
+Lead: mark ready (the lane does not, P-911).
+
+## After CI red on 6c786ad0b9 (pr-suites part 9), fix ea1502b5754d88f991cce982f9f94f79e736543d
+    CI red on 6c786ad0b9, two causes, fixed in ea1502b575: (1) check_pf8b_f5_pg18_grants (RDS-shaped non-superuser): "permission denied for schema public" handing the trigger functions to xr_wall_reader; the migration now grants it CREATE on public around the hand-over and revokes it after, as FO-15b and AS-2c do. (2) check_csc1s_view: its replica-mode fixture wrote submission_group, filing_record and the subject's party with no firm (now walled); it writes the case's firm, as the skipped fill triggers would. Local: pf8b_f5_pg18_grants 14/14, csc1s_view 26/0, csc1_close 55/0, pf12_walls 110/0, csw4_walls 37/0.
+    Diff-only re-review of 6c786ad0b9..ea1502b575: Approve, 0 Important, 0 Nit.
+    Reviewer: Approve ea1502b5754d88f991cce982f9f94f79e736543d
+
+The commit after ea1502b575 holds records only; the migration changed (two lines), so the Lead's read of the diff is owed again: `Lead read the diff: <full sha>`.
+
+## After Lead 34/35 (CS-W3 fix-up + CS-W4 part 1 rework), final head b403efae2d7b5a426d32cadf0d9b11cf68ccceed
+The gate line for ea1502b575 above is void (CI red there, Lead 34).
+    Review rounds on the rework: CS-W3 fix-up (41bcca0387) Approve, 0 Important; CS-W4 part 1 (d76ddfeacb) Approve, 0 Important; diff-only re-review of d76ddfeacb..b403efae2d Approve, 0 Important, 0 Nit. Breaker run 4 (d76ddfeacb): no Blocker, no Major (m3 tightened, m5 named, m4 for the tech lead). Local suites green: check_csw4_walls 37/0, check_pf12_walls 111/0, check_pf121_switches 37/37, check_pf19r_case_links 21/0, check_csk1_client 65/65, check_csw2_answers 26/26, check_csw2_cases 21/21, check_csw2_cases_3b 27/27, check_csw2_review 27/27, check_csw2_submission 24/24, check_csw1_part2 16/16, check_css1_index 55/0, check_csw3_firm_scope 96/96, check_pf8b_f5_pg18_grants 14/14, check_csc1s_view 26/0, check_csc1_close 55/0.
+    Reviewer: Approve b403efae2d7b5a426d32cadf0d9b11cf68ccceed
+
+The commit after b403efae2d holds records only (this file, the review, the break report, the PR body). The migration changed since 6c786ad0b9 (the reader's CREATE around the hand-over; CS-W2's functions skipped), so the Lead's read of the diff is owed again: `Lead read the diff: <full sha>`. Lead: mark ready (the lane does not, P-911).
+
+## After CI red on 446c5734e1 (pr-suites part 6, check_csd1_doors SL3), fix f15fc85878a4c52f063abad7eed78a6afb504f65
+The gate line for b403efae2d above is void (CI red on its records-only successor 446c5734e1).
+    CI red on 446c5734e1: check_csd1_doors SL3 (a sample-solo session bridged to a sample-firm case user) got 409 from Runtime.whole (the walls hide the sample-firm case's people from sample-solo) before the door's own firm check's 404. Fixed in f15fc85878: whole() answers 404 "No such case." first when the request runs as a firm other than the case's; the 409 stays for the case's own firm and for no firm (Lead 35's pinned line). Local: check_csd1_doors 36/36, check_csk1_client 65/65, check_csw2_cases_3b 27/27, check_pf19r_case_links 21/0, check_csw4_walls 37/0.
+    Lead read the diff on f15fc85878 (Lead 36). Diff-only re-review of b403efae2d..f15fc85878: Approve, 0 Important, 0 Nit.
+    Reviewer: Approve f15fc85878a4c52f063abad7eed78a6afb504f65
+
+The commits after f15fc85878 hold records only (the review, this file, the PR body). m4 is row CS-W4-m4 (Lead 36), not this PR.
+
+## After CI red on 7862a2f138 (pr-suites part 2, check_csw4_walls: person_link), final head 31fa45adc9d18f7afe659795cfb92b02c2411bcf
+The gate line for f15fc85878 above is void (CI red on its records-only successor 7862a2f138, merged with main).
+    CI red on 7862a2f138: check_csw4_walls "each case table left on the allow file is still read or written by an ALLOW file — [person_link]": #5284 (on main) moved the last ALLOW readers of person_link (documents/client-link-door, documents/reupload-ask) to PROVEN. Walling person_link waits on this PR's person-link question for the tech lead, so main is merged (9e434ab630, no conflicts in this PR's files) and person_link is exempted with that reason (467135c5ea); its allow-file reason in check_pf12_walls is reworded to match (31fa45adc9, review nit 1). The migration is unchanged (23 forced tables). Local: check_csw4_walls 37/0, check_csw3_firm_scope 119/119, check_pf12_walls 111/0, check_csd1_doors 36/36.
+    Diff-only re-review of f15fc85878..467135c5ea: Approve, 0 Important, 1 Nit (fixed in 31fa45adc9); 467135c5ea..31fa45adc9: Approve, 0 Important, 0 Nit.
+    Reviewer: Approve 31fa45adc9d18f7afe659795cfb92b02c2411bcf
+
+The commit after 31fa45adc9 holds records only (the review, this file, the PR body). The migration did not change since Lead 36's read on f15fc85878.
+
+## After Mergify's dequeue (conflict with main in runtime.ts), final head 5079b8c54ea63b475a60dae48680e1661d306ddf
+The gate line for 29b508b599 above is void (the PR left the queue: conflict with main after #5289).
+    Merge of main 2ea2797c6a: one conflict, runtime.ts case opening's last lines; both kept (#5289's featureUsed line, then this PR's inFirm read-back). Merged code: two more case tables lost their last ALLOW reader to CS-W3 part 4 clients and access (review_finding, case_team_member); they join person_link on check_csw4_walls' NEXT list with their reasons (5079b8c54e); the migration is unchanged (23 forced tables). Local: check_csw4_walls 37/0, check_pf12_walls 111/0, check_csk1_client 65/65, check_csw3_firm_scope 141/141, check_csw2_cases_3b 27/27, check_csd1_doors 36/36, check_cs106c_case_scores 45/0, check_qa877_feature_usage 15/15.
+    Diff-only re-reviews: 29b508b599..2ea2797c6a Approve, 0 Important, 0 Nit; 2ea2797c6a..5079b8c54e Approve, 0 Important, 1 Nit (no backlog row yet for walling review_finding and case_team_member: for the Lead).
+    Reviewer: Approve 5079b8c54ea63b475a60dae48680e1661d306ddf
+
+The commit after 5079b8c54e holds records only. The migration and its rollback are unchanged since Lead 36's read on f15fc85878.

@@ -158,14 +158,17 @@ try {
   ok("CS-W2 DW4.3 fail: through each of the fourteen composite keys, a firm A row cannot name a firm B parent (fill and guards set aside)", keys.length === 14 && keys.every(([, r]) => r === "refused"), keys.filter(([, r]) => r !== "refused"));
   ok("CS-W2 DW4.3 pass: the same rows with every parent of their own firm go in (a portal section, a supersede in the chain)",
     A.err(`begin; ${snap(15)} alter table entered_section disable trigger user; alter table form_instance disable trigger user; alter table client_fact_record disable trigger user; ${es(15)}; insert into answer_snapshot (id, workspace_id, case_id, subject_id, form_number, input_hash, facts_json) values ('${u(616)}', '${W}', '${a.K}', '${a.S}', 'X', '${SHA}', '[]'); ${fi(16)}; update client_fact_record set superseded_by_id = '${g.FR}' where id = '${a.FR}'; rollback;`) === "");
+  // CS-W4 part 1 (Lead 34): as the API writes, in the row's firm (firm-scope.ts); on a walled table the first gate refuses a
+  // row naming another firm before any other trigger (PF-12's 42501), which holds the same rule.
+  const asFirm = (f: string, q: string) => A.err(q.startsWith("begin;") ? q.replace("begin;", `begin; select set_config('app.firm_id', '${f}', true);`) : `begin; select set_config('app.firm_id', '${f}', true); ${q}; commit;`, "xr_app");
   const moved = [
-    A.err(`update answer_snapshot set firm_id = '${F2}' where id = '${a.SN}'`, "xr_app"),
-    A.err(`update form_instance set firm_id = '${F2}' where id = '${a.FI}'`, "xr_app"),
-    A.err(`update answer_subject set party_id = '${b.P}', firm_id = '${F2}' where id = '${a.S}'`, "xr_app"),
+    asFirm(F1, `update answer_snapshot set firm_id = '${F2}' where id = '${a.SN}'`),
+    asFirm(F1, `update form_instance set firm_id = '${F2}' where id = '${a.FI}'`),
+    asFirm(F1, `update answer_subject set party_id = '${b.P}', firm_id = '${F2}' where id = '${a.S}'`),
     A.err(`update client_canonical_answer set firm_id = '${F1}' where id = '${A0}'`),
   ];
   ok("CS-W2 DW4.3 fail: a row's firm never changes, not with its parent moved to the other firm's together (which the keys alone would let through), nor from empty to a firm",
-    moved.every((e) => /case_cases_firm_fixed: a \w+ row keeps its firm/.test(e)), moved.map((e) => e.slice(0, 100)));
+    moved.every((e) => /case_cases_firm_fixed: a \w+ row keeps its firm|new row violates row-level security policy for table "(answer_snapshot|answer_subject)"/.test(e)), moved.map((e) => e.slice(0, 100)));
   ok("CS-W2 DW4.3 pass: an update that keeps the firm still works (a chain link to a row of the same firm; a copy locked)",
     A.err(`begin; update client_canonical_answer set superseded_by_id = '${g.CA}' where id = '${g.CA2}'; rollback;`) === "" &&
     A.err(`begin; update form_instance set locked_kind = 'filed', locked_at = now(), locked_by = 'user-O' where id = '${a.FI}'; rollback;`) === "");
@@ -178,13 +181,14 @@ try {
     client_group_answer: (id, k) => `insert into client_group_answer (id, workspace_id, subject_id, group_key, none_apply, status, source_json) values ('${id}', '${W}', '${k.S}', '${k === g ? "history" : "other"}', false, 'DECLARED', '{}')`,
   };
   const current = { client_canonical_answer: g.CA2, client_fact_record: g.FR, client_group_answer: g.GA } as Record<string, string>;
-  const routeOrder = (t: string, k: ReturnType<typeof ids>, n: number) => A.err(`begin; update ${t} set superseded_by_id = '${u(700 + n)}' where id = '${current[t]}'; ${newRow[t](u(700 + n), k)}; set constraints all immediate; rollback;`, "xr_app");
+  const routeOrder = (t: string, k: ReturnType<typeof ids>, n: number) => asFirm(F1, `begin; update ${t} set superseded_by_id = '${u(700 + n)}' where id = '${current[t]}'; ${newRow[t](u(700 + n), k)}; set constraints all immediate; rollback;`);   // CS-W4: in the case's firm, as the routes run
   const chains = Object.keys(newRow);
   const same = chains.map((t, n) => `${t}=${routeOrder(t, g, n) || "ok"}`);
   ok("CS-W2 DW4.3 pass: a supersede in the routes' order (stamp the current row, then insert the new one) works in each chain table, as xr_app (review r1 I1)", same.every((x) => x.endsWith("=ok")), same.map((x) => x.slice(0, 160)));
   const cross = chains.map((t, n) => routeOrder(t, b, 10 + n));
   ok("CS-W2 DW4.3 fail: the same supersede whose new row is another firm's person is refused at commit by the chain's key, in each chain table",
-    cross.every((e, n) => new RegExp(`violates foreign key constraint "${chains[n]}_superseded_by_id_firm_id_fkey"`).test(e)), cross.map((e) => e.slice(0, 140)));
+    // CS-W4: with the subject walled, the INVOKER fill cannot see the other firm's person and refuses first (Lead 34).
+    cross.every((e, n) => new RegExp(`violates foreign key constraint "${chains[n]}_superseded_by_id_firm_id_fkey"|case_answers_firm_fill: a ${chains[n]} row's answer_subject row is not found`).test(e)), cross.map((e) => e.slice(0, 140)));
   A.sql(`set session_replication_role = replica; insert into runtime_case (id, workspace_id, combination_id, reference, client_actor_id, created_by, firm_key, case_number, firm_id) values ('${u(14)}', '${W}', '${CMB}', 'W2A-4', 'user-P', 'user-O', 'sample-firm', 'C-2026-00004', '${F1}');
     insert into answer_snapshot (id, workspace_id, case_id, subject_id, form_number, input_hash, facts_json, firm_id) values ('${u(24)}', '${W}', '${u(14)}', '${a.S}', 'X', '${SHA}', '[]', '${F1}')`);
   const moveCase = A.err(`begin; alter table runtime_case disable trigger case_firm_fixed; update runtime_case set firm_id = '${F2}' where id = '${u(14)}'; rollback;`);   // CS-W1 part 2's guard set aside, so the key answers

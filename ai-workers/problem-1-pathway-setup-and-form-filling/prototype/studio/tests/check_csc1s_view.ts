@@ -92,7 +92,7 @@ try {
     const id = randomUUID(), s1 = randomUUID(), s2 = randomUUID(), g1 = randomUUID(), g2 = randomUUID();
     const cur = Array.from({ length: o.filings ?? 1 }, () => [randomUUID(), randomUUID()]), early = Array.from({ length: o.early ?? 0 }, () => [randomUUID(), randomUUID()]);
     // The person's party exists (CS-W2 part answers: a subject's firm fill refuses a party it cannot find, also in replica mode).
-    const fil = (f: string[], g: string, s: string, p = randomUUID()) => `insert into party (id, workspace_id) values ('${p}', '${W}');
+    const fil = (f: string[], g: string, s: string, p = randomUUID()) => `insert into party (id, workspace_id, firm_id) select '${p}', '${W}', firm_id from runtime_case where id = '${id}';   -- CS-W4: answer_subject is walled and takes its party's firm
       insert into answer_subject (id, workspace_id, party_id, subject_kind, label) values ('${f[1]}', '${W}', '${p}', 'PERSON', 'Sample Person ${++n}');
       insert into filing (id, workspace_id, case_id, submission_group_id, subject_id, combination_key, mode, stage_id, created_at) values ('${f[0]}', '${W}', '${id}', '${g}', '${f[1]}', 'csc1s', 'files_own', '${s}', clock_timestamp());`;
     sql(`set session_replication_role = replica;
@@ -100,15 +100,15 @@ try {
       insert into case_stage (id, workspace_id, case_id, firm_key, ord, stage_key, staff_name, client_name, combination_id, state, application_subject_id, started_from) values
         ${early.length ? `('${s1}', '${W}', '${id}', 'sample-firm', 1, 'one', 'Study permit (Sample)', 'Study permit', '${cmb1}', 'ENDED_NEXT_STARTED', '${randomUUID()}', 'BEGIN'),` : ""}
         ('${s2}', '${W}', '${id}', 'sample-firm', 2, 'two', 'Work permit (Sample)', 'Work permit', '${cmb}', 'CURRENT', '${randomUUID()}', 'BEGIN');
-      insert into submission_group (id, workspace_id, case_id, kind, stage_id) values ${early.length ? `('${g1}', '${W}', '${id}', 'FAMILY', '${s1}'),` : ""} ('${g2}', '${W}', '${id}', 'FAMILY', '${s2}');
+      insert into submission_group (id, workspace_id, case_id, kind, stage_id, firm_id) select g, '${W}', '${id}', 'FAMILY', s, c.firm_id from runtime_case c, (values ${early.length ? `('${g1}'::uuid, '${s1}'::uuid),` : ""} ('${g2}'::uuid, '${s2}'::uuid)) v(g, s) where c.id = '${id}';   -- CS-W4: walled, its case's firm (the fill trigger the replica role skips)
       ${early.map((f) => fil(f, g1, s1)).join("\n")} ${cur.map((f) => fil(f, g2, s2)).join("\n")}`);
     const filings = cur.map((f) => f[0]), earlier = early.map((f) => f[0]);
     for (const f of filings.slice(0, o.submitted ?? 0)) submit(f);
     if (o.earlySubmitted) for (const f of earlier) submit(f);
     return { id, s1, s2, filings, earlier };
   };
-  const submit = (filing: string) => sql(`set session_replication_role = replica; insert into filing_record (id, workspace_id, case_id, filing_id, submission_group_id, our_reference, submitted_on, application_number, prepared_by, recorded_by, filed_facts)
-      select gen_random_uuid(), workspace_id, case_id, id, submission_group_id, 'SAMPLE-REF', '2026-11-02', 'V3000' || substr(md5(id::text), 1, 5), 'user-O', 'user-O', '[]' from filing where id = '${filing}'`);
+  const submit = (filing: string) => sql(`set session_replication_role = replica; insert into filing_record (id, workspace_id, case_id, filing_id, submission_group_id, our_reference, submitted_on, application_number, prepared_by, recorded_by, filed_facts, firm_id)
+      select gen_random_uuid(), f.workspace_id, f.case_id, f.id, f.submission_group_id, 'SAMPLE-REF', '2026-11-02', 'V3000' || substr(md5(f.id::text), 1, 5), 'user-O', 'user-O', '[]', c.firm_id from filing f join runtime_case c on c.id = f.case_id where f.id = '${filing}'`);   // CS-W4: its case's firm (filing_record is walled)
   const P = (id: string, w: string) => `/api/runtime/cases/${id}/${w}`;
   const read = (id: string, t = TM) => call("GET", P(id, "decisions"), t);
   const decide = (id: string, filingId: string, over: Record<string, unknown> = {}) => call("POST", P(id, "decisions"), TM, { filingId, outcome: "APPROVED", decidedOn: "2026-11-16", note: "Sample decision", ...over });
