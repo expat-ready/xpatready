@@ -94,7 +94,8 @@ test("PF-4bp part 1 fail: the value is refused in words with a domain, in edge m
   assert.throws(() => buildApp({ context: { "xr:domain": NO_DOMAIN, "xr:edge": "cloudfront", "xr:cfPrefixList": PL, "xr:passkeyRp": RP } }), /xr:passkeyRp is not used with xr:edge=cloudfront/);
   for (const bad of ["App.staging.lab.expatready.com", "app.staging.lab.expatready.com.", "https://app.staging.lab.expatready.com", "localhost", "", " app.staging.lab.expatready.com", "*.staging.lab.expatready.com", 42])
     assert.throws(() => build({ "xr:passkeyRp": bad }), /xr:passkeyRp must be a lower-case host/, String(bad));
-  // production never takes it: the app passes it to staging only, and the construct refuses it there too
-  assert.throws(() => new AppService(new Stack(), "X", { stage: "production", domain: NO_DOMAIN, edge: "cloudfront", cfPrefixList: PL, passkeyRp: RP } as never), /xr:passkeyRp is not used with xr:edge=cloudfront/);
-  assert.throws(() => new AppService(new Stack(), "X", { stage: "production", passkeyRp: RP } as never), /xr:passkeyRp is for xr:domain=none only/);
+  // production never takes it: the app passes it to staging only (the default-domain build above), and the construct
+  // refuses it for production first, whatever the mode (review N1, N2)
+  for (const extra of [{}, { domain: NO_DOMAIN, edge: "cloudfront", cfPrefixList: PL }])
+    assert.throws(() => new AppService(new Stack(), "X", { stage: "production", passkeyRp: RP, ...extra } as never), /xr:passkeyRp is for staging only/);
 });

@@ -139,9 +139,9 @@ export class AppService extends Construct {
       throw new Error(noDomain ? "xr:domain=none needs -c xr:certArn=<the imported certificate's ACM ARN in ca-central-1> (bin/self-signed-cert.sh prints it)" : "xr:certArn is for xr:domain=none only (a domain stack issues its own certificate)");
     // PF-4bp part 1: no-domain staging names its passkey relying party, the host its certificate is for (AWS: the RP id
     // must be the custom domain only when the pool has one or signs in through managed login; ours has neither)
+    if (props.passkeyRp !== undefined && stage === "production") throw new Error("xr:passkeyRp is for staging only (production has its domain, or CloudFront's address)");
     if (props.passkeyRp !== undefined && !(noDomain && !edge)) throw new Error(edge ? "xr:passkeyRp is not used with xr:edge=cloudfront (the app is at CloudFront's own address, which no passkey can name)" : "xr:passkeyRp is for xr:domain=none only (a domain stack's relying party is its domain)");
     if (props.passkeyRp !== undefined && !(typeof props.passkeyRp === "string" && DOMAIN_PATTERN.test(props.passkeyRp))) throw new Error("xr:passkeyRp must be a lower-case host such as app.staging.example.com");
-    if (props.passkeyRp !== undefined && stage === "production") throw new Error("xr:passkeyRp is for staging only");
     const rawTasks = props.serviceTasks ?? MIN_TASKS, tasks = Number(rawTasks);
     if (!(typeof rawTasks === "number" || (typeof rawTasks === "string" && /^[0-9]$/.test(rawTasks))) || !(SERVICE_TASK_CHOICES as readonly number[]).includes(tasks)) throw new Error(`xr:serviceTasks must be ${SERVICE_TASK_CHOICES.join(" or ")} (default ${MIN_TASKS})`);
     if (tasks < MIN_TASKS && stage === "production") throw new Error(`xr:serviceTasks=${tasks} is for staging only: production always runs ${MIN_TASKS} tasks`);
