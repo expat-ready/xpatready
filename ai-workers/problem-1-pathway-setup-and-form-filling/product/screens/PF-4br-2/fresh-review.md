@@ -60,3 +60,34 @@ Journeys (firm staff member, case officer): J1 sign in on the card, open a secon
 Fresh reviewer: Approve 2311276dd3ef45b7fe2c4fd6a9f6494d5294c135
 
 Verdict: Approve 2311276dd3ef45b7fe2c4fd6a9f6494d5294c135
+
+## Fresh round 2 (diff 2311276..3020f9e)
+
+0 Important, 1 Nit, 0 Pre-existing.
+
+Read only `git diff 2311276..3020f9e` (commits a148d63, 3020f9e; aab13ce and e0c514a are the two round-1 reports). Ran `tests/check_pf4br_web_refresh.ts` on my own isolated copy `fresh_rev2` on :4603 (`PLATFORM_IDENTITY=local`, the Sample key ring), then stopped it (database and files removed): **40/40 passed**, exit 0. W10 marks were two different 13-character hashes (`7h0kpj1osfdxe`, `q3nzpu1w52bp6`). No paid calls, US$0.
+
+### The fresh breaker's findings, checked
+* **M1 (a dormant tab's Sign out ended the other person's session): fixed, root cause.** `signOutStaff` now decides whether to use the cookie from the mark, which it reads synchronously (`session.ts:217`, `cookieIsOf` `:57`). It no longer depends on the in-flight person-check refresh. If the cookie is another person's, no `/session/end` is sent and the mark stays. W10 fail checks this: 0 ends, C's cookie and mark stay, and C then refreshes 200 as C. A's in-flight refresh, which `pointerdown` starts, returns C's token after the drop. It hits `memory !== before` and is ignored, so A's tab never becomes C.
+* **m1 (a live sign-out cleared the other person's cookie): fixed.** The bearer sign-out goes with `credentials: "omit"` when the cookie is not A's. The browser therefore ignores the server's clearing `Set-Cookie`, and the mark stays. W11 checks this.
+* **m2 (a revoked tab cleared the other person's mark): fixed.** `put` now clears the mark only when `cookieIsOf(prev)` is true. That covers the `send` 401 path and each page's own `setStaffToken(null)`/`endSession`. W12 checks it: the mark stays C's, and a new tab opens as C with one refresh.
+* **m3 (a tab on the card never noticed a sign-in elsewhere): fixed.** A `storage` listener on the mark key calls `restore()` when the tab holds no session (`:164`). W10 pass checks it.
+* Also in the diff: earlier breaker m2 (restore over a stand-in) is now guarded by `read()` (`:155`).
+
+### Regressions looked for
+* **A second tab of the same person signs out:** the mark is the person's hash, not the session's. Tab 2's mark therefore equals its own scope, so it sends the cookie or calls `/session/end`. This is the same as before, and PF-31's broadcast still ends the other tabs. Two separate sign-ins by the same person: the dormant tab's `/session/end` ends that same person's newer session. That is the right person, and the audit actor is that same person.
+* **Stand-in session:** `remembered` is false, so `cookieIsOf` is false. The stand-in sign-out never sends or clears a cookie and leaves the mark. That is correct: it has no cookie.
+* **A mark left behind that restores the wrong person:** a refresh that names someone else keeps the mark (`drop(…, true)`). A refresh 401 clears it unconditionally (`:145`), which is correct because the server cleared the cookie with that answer. I found no path where the mark names X while the cookie is Y's and both are still valid, apart from the storage failure in the Nit below.
+* **Hash leak:** `scopeOf` is the same one-way 64-bit hash of `iss|sub` that PF-31's `staffScope` already stores in localStorage. There is no token and no email. The W1 pass check covers this, and so does `check_pf4bs` 3a, now matched by regex.
+* **Storage-event loop:** none. `setItem` with an unchanged value fires no `storage` event (WHATWG storage spec). `restore` is guarded by `read()`, and `refreshStaffToken` shares one in-flight promise. A tab that restores writes the same hash, so other tabs get no event.
+* **Old "1" marks from before the deploy:** a new load sees a truthy mark, restores, and rewrites the mark as the hash. That is harmless.
+
+### Findings
+**1. Nit: a remembered session whose mark could not be written signs out without ending its server session** (bug class: a fail-open fallback on a storage error). `session.ts:54` swallows a refused or over-quota `setItem`, and `cookieIsOf` (`:57`) is then false for the tab's own cookie. The live path is fine: the bearer sign-out still revokes. The dormant path changed, though. `viaCookie` (`:217`) is now false, so nothing reaches the server, and the browser keeps a cookie that stays valid for up to 28 days idle. Before this diff, that path sent `/session/end`. If a stale mark for another person survives the same failure, a new tab could also restore as the person who signed out. This only happens with localStorage refused or full while the cookie works, which is rare. Fix: record a `markFailed` flag in `setMark`'s catch, and have `cookieIsOf` treat a remembered session as the cookie's owner while that flag is set (the earlier behaviour).
+
+### Journey (reviewer role, the diff's journey)
+J7 covers two people in one browser. A signs in, C signs in in another tab, A signs out (both when dormant and when live), A is revoked by the owner, and a third tab is on the card. C stays signed in throughout, the card tab becomes C with no password, and A's tab ends on the card. W10-W12 pass on my copy. Round 1's table is otherwise unchanged by this diff. One change: the earlier "Correct data" risk (another person signed out, with a false audit line) is gone. **Score: 9.5/10, pass** (Error recovery stays at ½ for round 1's accepted m1 and m6).
+
+Fresh reviewer: Approve 3020f9e56e2e7f71c1d3b402c6926abce3437c55
+
+Verdict: Approve 3020f9e56e2e7f71c1d3b402c6926abce3437c55
