@@ -39,7 +39,7 @@
 </head>
 <body>
 <header>
-  <h1>PF-4bp board r1 — passkeys on our own sign-in page (concept.md §4–§6)</h1>
+  <h1>PF-4bp board r2 — passkeys on our own sign-in page (concept.md §4–§6)</h1>
   <p>Six frames: sign-in with the passkey option; empty email; a refused passkey; Profile › Passkeys (none, one, adding). Sample data: "Firm A", staff "Client A's agent".</p>
 </header>
 <main>
@@ -72,9 +72,8 @@
     <h2>Sign in to Firm A</h2>
     <label class="field"><span>Email</span><div class="input">agent@firm-a.example</div></label>
     <div class="notice danger" role="alert"><b>Not signed in</b>That passkey isn't one you added to ExpatReady. Use a passkey you added in My account › Profile, or sign in with your password.</div>
-    <div class="notice danger"><b>Not signed in</b>No passkey is set up for that email here. Sign in with your password, then add one in My account › Profile.</div>
-    <div class="notice danger"><b>Not signed in</b>The passkey sign-in was cancelled or timed out. Try again, or sign in with your password.</div>
-    <p class="note">BR-5: another site's passkey, an unknown one or a failed check all give the first words; an unknown email and an email without a passkey give the same second words (no account is revealed).</p>
+    <div class="notice danger"><b>Not signed in</b>No passkey for that email on this device, or the sign-in was cancelled. Try again, or sign in with your password.</div>
+    <p class="note">BR-5 (r2, challenge M1): the start answers the same for every email (decoy options for an unknown or passkey-less one), so no words ever say whether an email has an account or a passkey. Another site's passkey, an unknown one or a failed check give the first words; no matching passkey on the device or a cancel gives the second.</p>
   </section>
 
   <section class="frame" aria-label="Frame 4: Profile with no passkeys">
@@ -86,7 +85,16 @@
       <dt>Two-step sign-in</dt><dd>On (authenticator app)<span class="muted" style="display:block">Two-step sign-in is required for everyone.</span></dd>
       <dt>Passkeys</dt><dd><p class="muted" style="margin:0 0 8px">No passkeys yet. A passkey signs you in with your fingerprint, face or device PIN, without your password or code.</p><span class="btn secondary">Add a passkey</span></dd>
     </dl>
-    <p class="note">BR-3: Add asks to confirm it's you first (password or code, valid 5 minutes) when the last confirmation is older.</p>
+    <p class="note">BR-3: Add asks to confirm it's you first (frame 4b).</p>
+  </section>
+
+  <section class="frame" aria-label="Frame 4b: confirm it's you before adding">
+    <div class="label">4b · Add a passkey → Confirm it's you (existing step-up ask, r2 m6)</div>
+    <h2>Confirm it's you</h2>
+    <p class="muted">Adding or removing a passkey changes how you sign in. Type the 6-digit code your authenticator app shows.</p>
+    <label class="field"><span>Code</span><div class="input">123 456</div></label>
+    <span class="btn primary">Confirm</span> <span class="btn link" style="margin-left:12px">Cancel</span>
+    <p class="note">BR-3: asked only when the last confirmation is over 5 minutes old, and before the browser's passkey dialog opens. The component is today's step-up ask (staff/step-up.tsx); its words stay as they are there.</p>
   </section>
 
   <section class="frame" aria-label="Frame 5: Profile with one passkey">
