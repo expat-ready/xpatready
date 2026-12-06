@@ -103,3 +103,9 @@ Seeded 19 Nov from the two nearest-to-done lists: Lead B's lane order of 19 Nov 
 | R1.120 | PF-120-3a, PF-120-3b | Lead 40 | PF-120 parts 3a (#5446) and 3b |
 | R1.91 | R1.91-5 | Lead 40 | R1.91-5 (#5376): W9 email audit line, W10 portal host |
 | R1.3 | CS-W2-evidence, CS-W4 | Lead 40 | CS-W2 part 7 evidence (Lead 40 ruling on #5429), CS-W4 part 2 |
+
+## Added by Lead 42, 6 Dec 22:52 IST (cloud push fixed; the desk's 22:5x cloud starts)
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.43 | FO-3s6 | Lead 42 | FO-3s6 build (concept approved by Lead 41 22:3x; cloud lane session_0193mKov2PsZXQTkacEH5Zei) |
+| R1.52 | PF-19ms | Lead 42 | PF-19ms screens (concept pushed; waits on the Lead's concept approval and its four questions) |
