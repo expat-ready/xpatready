@@ -20,7 +20,7 @@ export function ShareDocuments({ personId, items, who }: { personId: string; ite
       if ("problem" in f) { w?.close(); setErr(f.problem); return; }
       if (w) w.location.href = f.url; else window.location.assign(f.url);
       setTimeout(() => URL.revokeObjectURL(f.url), 60_000);
-    } finally { setBusy(null); }
+    } catch { w?.close(); setErr("Could not open the copy. Please try again."); } finally { setBusy(null); }
   };
   return (
     <section aria-labelledby={`as2cs-docs-${personId}`} data-share-documents className="flex flex-col gap-1.5 text-sm">

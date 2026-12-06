@@ -250,6 +250,25 @@ try {
   const mNew = String(again.body?.assessments?.[0]?.id ?? "");
   ok("AS-2cs breaker M2 pass: the current card's Share with client opens on the newer run", (await panel(r).locator("[data-share-open]").count()) === 1 && !!mNew && mNew !== M.aid);
 
+  // ------------------------------------------------------------------------------------- fresh review I1, I2
+  await r.route(/\/assessment\/shares$/, (rt) => rt.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ title: "Server error", detail: "The client copies could not be read (test)." }) }));
+  await r.goto(`${BASE}/front-office/leads/${E.lid}`); await panel(r).locator("[data-assessment-card]").first().waitFor({ timeout: 30_000 });
+  await panel(r).getByText("The client copies could not be read (test).").waitFor({ timeout: 15_000 }).catch(() => undefined);
+  ok("AS-2cs fresh review I1 fail: the client copies read answers 500 → the panel says so in the server's words, with Try again (no silent loss of the button and the list)",
+    (await panel(r).getByText("The client copies could not be read (test).").count()) === 1 && (await panel(r).locator("[data-share-standing-retry]").count()) === 1);
+  await r.unroute(/\/assessment\/shares$/);
+  await panel(r).locator("[data-share-standing-retry]").click();
+  await panel(r).locator("[data-share-document]").first().waitFor({ timeout: 15_000 }).catch(() => undefined);
+  ok("AS-2cs fresh review I1 pass: Try again brings back Share with client and the Documents list", (await panel(r).locator("[data-share-open]").count()) === 1 && (await panel(r).locator("[data-share-document]").count()) > 0);
+  const errsBefore = errors.length;
+  await r.route(/\/shares\/[^/]+\/file$/, (rt) => rt.abort("internetdisconnected"));
+  const [blank] = await Promise.all([r.waitForEvent("popup", { timeout: 15_000 }), panel(r).locator("[data-share-document-open]").first().click()]);
+  await panel(r).getByText("Could not reach the server.", { exact: false }).waitFor({ timeout: 15_000 }).catch(() => undefined);
+  await r.waitForTimeout(500);
+  ok("AS-2cs fresh review I2 fail: Open with the network cut → no page error, the blank tab is closed, the notice says the server could not be reached",
+    errors.length === errsBefore && blank.isClosed() && (await panel(r).getByText("Could not reach the server.", { exact: false }).count()) === 1, { errors: errors.slice(errsBefore), closed: blank.isClosed() });
+  await r.unroute(/\/shares\/[^/]+\/file$/);
+
   // ------------------------------------------------------------------------------------- S7: the routes' own refusals
   const eItem = (await api("GET", `/front-office/people/${E.pid}/assessment/shares`)).body?.items?.[0];
   const cross = await api("GET", `/front-office/people/${U.pid}/assessment/shares/${eItem?.id}/file`);

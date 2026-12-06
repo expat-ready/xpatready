@@ -16,7 +16,10 @@ export const Shared = z.object({ id: z.string(), file_key: z.string(), pdf: z.bo
 /** A file route read as bytes with the staff token (a plain link or a frame's src carries no token: challenge M3). */
 export async function fileOf(path: string): Promise<{ url: string; pdf: boolean } | { problem: string }> {
   const token = staffToken();
-  const res = await fetch(`/api${path}`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
+  // Fresh review I2: a fetch that fails outright (no network) is a plain problem, never a page error.
+  let res: Response;
+  try { res = await fetch(`/api${path}`, { headers: token ? { authorization: `Bearer ${token}` } : {} }); }
+  catch { return { problem: "Could not reach the server. Check the connection and try again." }; }
   if (!res.ok) {
     const p = await res.json().catch(() => ({})) as { detail?: string; title?: string };
     return { problem: p.detail ?? p.title ?? "Could not load the copy. Please try again." };

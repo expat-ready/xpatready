@@ -75,6 +75,9 @@ function PanelBody({ personId, prospectId, name }: { personId: string; prospectI
                   onOverride={can(me, ASSESS_KEY.override) ? (e) => open(e, { kind: "override", run: r }) : undefined}
                   onReview={can(me, ASSESS_KEY.review) ? (e) => open(e, { kind: "review", run: r }) : undefined}
                   onShare={mayShare && standing.data?.can_share ? (e) => open(e, { kind: "share", run: r }) : undefined} />)}
+        {/* Fresh review I1: the client copies read has its loading and error states (the button and the list depend on it). */}
+        {standing.isPending && current.length ? <Loading label="Loading the client copies" rows={1} />
+          : standing.isError ? <Notice tone="danger" title={standing.error instanceof StaffApiError ? standing.error.message : "Could not load the client copies."} action={<Button variant="link" size="sm" onClick={() => standing.refetch()} data-share-standing-retry>Try again</Button>}>Sharing with the client and the person's client copies are shown once this loads.</Notice> : null}
         {standing.data && (standing.data.items.length || standing.data.can_share) ? <ShareDocuments personId={personId} items={standing.data.items} who={who} /> : null}
         {runs.length ? <HistoryList runs={runs} who={who} more={history.hasNextPage ? () => history.fetchNextPage() : undefined} loadingMore={history.isFetchingNextPage} /> : null}
       </div>

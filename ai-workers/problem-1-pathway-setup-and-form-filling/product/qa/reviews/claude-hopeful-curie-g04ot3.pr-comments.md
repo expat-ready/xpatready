@@ -34,3 +34,16 @@ asked for "a diff-only re-review" after the merge, which the lane read as that a
 or the lane runs a fresh reviewer on the whole head (REVIEW.md §6). Also: which outcome words should the client copy use after
 P-236 (the template keeps "Likely eligible", the staff screens now say the case check's words)? Recommend: keep the client copy's
 plain words (P-236's header names the case-check words for staff screens) and record it.
+
+Comment 7 (fresh reviewer, whole head, REVIEW.md §6):
+
+Fresh reviewer: Changes b580a3714b676392652b51edfbc295eab990e054
+
+(2 Important: no loading or error state when the client copies read fails; a network failure on Open or the preview was an
+unhandled page error. Both fixed in the next commit with fail steps (50 checks); on b580a37's web files the check fails at the first
+one. `product/screens/AS-2cs/review-fresh.md`.)
+
+Comment 8 (Question for the tech lead): the fresh reviewer asks for a diff-only round on the fix commit. That is a fifth review of
+this PR (rounds 1-3 and the fresh reviewer). Recommend: post `Lead allows round 4: diff-only on the fresh reviewer's two fixes`; the
+lane then runs it and stages `Reviewer: Approve <head>`. Also the fresh reviewer's question: the preview is re-checked only against
+the newest override and review, not the firm setting; recommend adding the setting to AS-2s-f2's server-side check.
