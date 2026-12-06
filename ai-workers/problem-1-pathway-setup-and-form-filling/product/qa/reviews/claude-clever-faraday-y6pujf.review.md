@@ -40,3 +40,24 @@ Not applicable, so no score. The diff changes no screen: an audit line's actor, 
 **Verdict: Approve**
 
 Reviewer: Approve c2d7795f12c13f3b0b759baffe7fcdbffe7b8637
+
+## Round 2 (diff only, P-277): `git diff c2d7795f..48cbf172615ac09561411cb46004b19c62aef941`
+
+**0 Important, 0 Nit, 0 Pre-existing.** Round 1 had no Important. This round answers round 1's Nit 1 and the breaker's m1 (the same cause), and the breaker's m2. In code, the diff touches only `billing-emails.ts` (+4/−2) and `check_pf16_billing_emails.ts` (+15). The rest is records (PR body, break report, a copy of the round-1 review).
+
+* **Nit 1 / break m1: fixed, at the root cause.** At `billing-emails.ts:81-82`, `sendFor` in a request now keeps only pending source lines with `l.actor === auditContext()?.actor`. Outside a request (`who` undefined) it keeps all of them, as before. `close()` (the stale "not sent" line) is reached only through those filtered lines, so the breaker's B2 case (a webhook cancel later undone, closed under the Owner's name) also waits for the sweep now. The sweep has no request actor, so it still handles every line in the system's word.
+* **Keyed j_91 W9 is still at once.** W7's `plan.change.applied` is written by `bookings.book(..., actor)` (`plan-booking.ts:86`, `actor: by`), and W8's `platform.plan.changed` by `plan-change/service.ts:198`. Both use `actor = \`staff:${s.staffId}\`` (`:149`), where `s = staffOf(r)` comes from `req.platform.staffId`. That is the same id `hook.ts:56` turns into `staff:<id>` for the request's actor, so both lines match the filter and are handled in the Owner's own request. The check's "R1.91-5 pass (j_91 W9)" still passes.
+* **Break m2 (our staff): closed.** In an OUR_STAFF request, `who` is `ourstaff:<id>`. No source line carries such a word: they are written as `staff:` or `system:` (`plan-change/service.ts:149`, `webhook.ts:170`). So such a request now sends and closes nothing, and no `ourstaff:` line can reach the firm's trail through this path.
+* **The new test discriminates.** "R1.91-5 fail (another person's line)" (`check_pf16_billing_emails.ts:236-250`):
+  * The setup change is made by another staff member (`ADMIN_ID`) through a `PlanChanges` with no emails wired, so nothing is sent at that point.
+  * The test then asserts that the Owner's request leaves that line (`afterOwner === "0"`), and that the sweep sends 3 emails and names the system.
+  * If the setup change failed, `src` would be empty and the test would fail, so it cannot pass vacuously.
+* **My runs, in a detached worktree of 48cbf172 (removed afterwards):**
+  * As shipped: **47 passed, 0 failed**.
+  * With the filter removed: **46 passed, 1 failed**. The failing check is exactly the new one, with `{"afterOwner":"1","afterSweep":"staff:2fbcde38-…"}`.
+  * This matches the builder's claim.
+* Nothing in the diff calls for a new finding.
+
+**Verdict: Approve**
+
+Reviewer: Approve 48cbf172615ac09561411cb46004b19c62aef941
