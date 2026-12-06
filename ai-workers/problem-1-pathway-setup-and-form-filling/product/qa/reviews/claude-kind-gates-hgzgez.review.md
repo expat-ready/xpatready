@@ -246,3 +246,43 @@ Questions (left out, for the Lead):
 * W3 reverses review f-77b72dcf's pass line. Adding a person to a case whose principal has no firm was 201 and is now 409. Because `whole()` sits in `reach`, every reach-based route (case page, stages, team, documents and so on) now refuses such a case, not only adding a person. Please confirm on the demo and production data that no `party`/`answer_subject` row with a null firm is still linked to a live case, or add the repair row. Otherwise those cases stop opening. A related effect: on such a case the quarantine re-upload email (`documents/reupload-ask.ts:49-55`, through `CaseChecklists.typeName` → `reachByLink`) now logs `not-sent`. The savepoint keeps the quarantine itself, so it is not unsafe.
 
 Verdict: Approve
+
+## Round: CS-W4 part 1 (d76ddfeacb)
+
+Diff only: `git diff 6c786ad0b9 d76ddfeacb -- prisma/ tests/`, minus the CS-W3 fix-up files already approved (runtime.ts, person-link.ts, W3 in check_csw2_cases_3b). It is checked against Lead 34's ruling: firm-fill functions stay SECURITY INVOKER with search_path pinned (pg_temp last); integrity guards that must see past the wall run as xr_wall_reader, SECURITY DEFINER, with EXECUTE revoked from PUBLIC. This is a risky PR (schema and migration, permissions; LR-133).
+
+**Summary: 0 Important, 3 Nit, 0 Pre-existing.**
+
+What I checked, and how:
+* **The migration on a scratch database.** I applied every migration up to just before 20261206010000 to a fresh database, listed every trigger function on the 23 walled tables (security, owner, proconfig, ACL), then applied migration.sql and then rollback.sql (`-1`).
+  * Converted: 21 functions. These are the c76/c82/c83 guards, the append-only and freeze guards, `runtime_stage_row_*`, `filing_form_addition_mark_only`, and `case_milestone_*`/`case_at_risk_*` (their paths `pg_catalog` and `pg_catalog, public` do not match the skip string, so they are converted as intended). Each now runs as the reader, SECURITY DEFINER, pinned, with EXECUTE only for the reader and the migration role.
+  * Skipped: exactly CS-W1/CS-W2/CS-S1's 15 functions with the pinned path. `case_review_mark_fill` stays a DEFINER owned by the migration role, owner-only EXECUTE. Before this migration no function on these tables was already owned by the reader, so the skip cannot leave an earlier reader-owned function open to PUBLIC. check_csw4_walls' `open` line would also name one.
+* **Rollback.** Its VALUES list is exactly the 21 converted functions, no more and no fewer. After rollback each one has its owner, security and search_path back as before. The ACL changes from NULL (the default) to the explicit `owner=X, PUBLIC=X`, which grants the same rights. CS-W2's functions are untouched in both directions. The CREATE grant around the hand-over matches FO-9b, FO-15b and PF-10b. On this local cluster the reader already has CREATE through membership of `xr_studio`, so only RDS exercises the grant.
+* **Could an allow-listed INVOKER function read past the wall?** No.
+  * `case_firm_fill` builds its SQL with `format('%I', TG_ARGV[0])`. The table is fixed at CREATE TRIGGER and runs with the caller's rights, so the wall applies.
+  * If the parent is unseen, `pf` is NULL. With a firm given, the function raises. With no firm given, it fills NULL, and the policy's WITH CHECK refuses the row. Both fail closed.
+  * The `EXISTS … case_id <> NEW.case_id` guards (`case_review_same_case`, etc.) do pass when the parent is another firm's and so unseen. Another firm's parent is refused by the composite `(…, firm_id)` keys (foreign-key checks run past row security). A same-firm parent is always visible. So the INVOKER form loses nothing. check_csw4_walls M1 (attach to a temp table as firm A) proves the read stays inside the wall, and its planted line proves the DEFINER form would leak.
+* **PF-12's guard** (`tests/check_pf12_walls.ts:140-143`). A function passes only if it is reader-owned, DEFINER and pinned, or it is on FIRM_FILL_INVOKER with INVOKER and pinned, or on OWN_DEFINER with DEFINER and pinned. The mutation line plants an unlisted INVOKER function and un-pins a listed one, and both are named. The six earlier rows' DW lines are unchanged.
+* **Neighbour suites: can a check now pass for the wrong reason?** I read each changed assertion.
+  * Same-case lines with a same-firm row, where the CS-W2 trigger is the thing under test: review `cross`/`mv`, submission `cross`/`crossIns`/`mv`/`sc`/the firm_keep line. They now run in firm A but **gained no 42501 alternation**. They still require the CS-W2 trigger's own message (`case_review_same_case`, `case_submission_same_case`/`case_fixed`, `≥ 2`/`≥ 3` counts unchanged).
+  * The alternations that were added (`check_csw2_answers.ts:171`, `check_csw2_cases_3b.ts:151`, `check_csw2_review.ts:136`) each name the walled table the gate may answer for. The unwalled rows (`form_instance`, `party`) still need the trigger.
+  * `check_csw2_answers.ts:191`: the chain key branch is now unreachable (the INVOKER fill answers first). The three superseded-by keys stay proven at `:154-156` with the fill and guards set aside.
+  * `check_csw2_review.ts:136`: the firm_keep behaviour stays proven on all seven tables by the owner-run `kept` loop.
+  * The fixture changes (css1, csc1s, the csk1 XActorDoor) set the case's firm the way the API does. XActorDoor acts only on `x-test-door` with `x-actor` and no bearer token, and uses the actor's own staff firm. The no-firm 409 is pinned in words.
+* **Suites.** I ran from the problem folder: `COPY_PREFIX=rv3 bash product/tools/run-suites.sh --only "check_csw4_walls.ts check_pf12_walls.ts check_csw2_answers.ts check_csw2_review.ts check_csw2_submission.ts"`. It exited 0:
+  * check_csw2_answers 26/26
+  * check_csw2_review 27/27
+  * check_csw2_submission 24/24
+  * check_csw4_walls 37 passed, 0 failed
+  * check_pf12_walls 111 passed, 0 failed
+
+  During the run the branch moved to 139b396be9. That commit changes only the PR body and `screens/CS-W4/challenge.md`, with no `prisma/` or `tests/` change, so the result holds for d76ddfeacb's code.
+
+Findings:
+1. **Nit (allow-list broader than named; bug class: over-broad allow-list).** `tests/check_pf12_walls.ts:142-143`: the allow-list clause matches `f.proname` only. The query limits the table's schema but not the function's, so a same-named function in another schema attached to a public table would be admitted. Fix: add `f.pronamespace = 'public'::regnamespace` inside the `not (…)` clause.
+2. **Nit (probe narrower than the rule; bug class: coverage gap).** `tests/check_csw4_walls.ts:210-211`: the "CS-W2's firm functions still run as the caller" probe matches `^case_(cases_|answers_)?firm_`. That covers 5 of the 14 FIRM_FILL_INVOKER names. If `case_review_same_case`, `case_submission_*`, `case_filings_firm_keep`, `case_party_index_on_profile` or `case_cases_party_firm_fill` were turned into a reader-owned DEFINER, it would pass both this probe and PF-12's guard (which accepts it as a reader function), against Lead 34's rule. Fix: read FIRM_FILL_INVOKER's keys from check_pf12_walls.ts (as this file already reads FIRM_ID_ELSEWHERE) and require each to be INVOKER and not owned by the reader.
+3. **Nit (dead branch; bug class: test proves less than its wording).** `tests/check_csw2_answers.ts:171`, `tests/check_csw2_cases_3b.ts:151`: with the wall on, the first gate always answers for `answer_snapshot`, `answer_subject` and `party_profile`. So the `case_cases_firm_fixed` branch never runs for those three tables. The rule still holds: the same function is proven on `form_instance` and `party`, and DW4.4 checks it is attached ALWAYS on each table. But the line no longer shows the trigger itself on those three. Fix: expect the gate per walled table instead of either message, and/or add one owner-run firm change on `answer_subject` that must hit `case_cases_firm_fixed`.
+
+No Important finding, so nothing is open under LR-133.
+
+Verdict: Approve
