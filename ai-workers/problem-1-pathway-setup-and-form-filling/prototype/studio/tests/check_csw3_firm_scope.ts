@@ -1193,7 +1193,7 @@ async function documents(c: Ctx) {
 // CS-W3 parts 2 and 3 take files off ALLOW (it only shrinks). PROVEN: a file whose case-table queries run only inside a
 // request behind the door (no start-up, timer or queue entry: NO_ENTRY below), with its area's journey passing with the
 // walls on (section 5; part 2, no edit to the file); or also in a job that another file runs in the job's own firm
-// (withFirm: core, clients, documents/reupload-ask, case-export/exporter); or on a declared bypass use that names the one
+// (withFirm: core, clients, documents/reupload-ask, case-export/exporter, case-export/firm-sections); or on a declared bypass use that names the one
 // firm it reads (case-count's system console caller, by the firm's key). SETS_FIRM: a file with a run outside a request that now sets its
 // case's firm itself (part 3); it must name withFirm.
 const PROVEN: Record<string, string> = {
@@ -1212,6 +1212,7 @@ const PROVEN: Record<string, string> = {
   "case-access": "part 4 access (the one caseScope rule: request routes, and jobs inside their own firm)", "case-reports": "part 4 access (the reporting door's request; its registration is features/case-reports.ts)", "case-tasks-host": "part 4 access (a request's task reads; its registration is features/case-tasks.ts)",
   "case-clients/client-link": "part 4 clients (the per-firm link job, run by PlatformJobs in the job's firm)",
   "case-export/exporter": "part 4 export and Studio (person export; run by PF-26's build job inside withFirm(job.firmId))",
+  "case-export/firm-sections": "PF-11x (the case side of the firm's full download; run only by PF-11's build job through PgFirmExport, inside withFirm(firmId) in a read-only transaction; every read names that firm, the four tables with no firm column through their case's firm: check_pf11x_case_firm_export.ts)",
   "case-count": "part 4 export and Studio (case count on its callers' transactions: the case opening's and the plan change's in the firm's scope; the system console's on its declared FIRM_READ use, by the firm's key)", "routes-data": "part 4 export and Studio (opening stages, in the case-opening transaction)",
   "case-close": "W1 (withdraw)", "finished-story": "no query of its own: it calls the app over HTTP as a simulated person (the door sets the firm); the census matches an API answer's filings",
 };
@@ -1225,9 +1226,9 @@ const proven = Object.keys(PROVEN).map(path), setsFirm = Object.keys(SETS_FIRM).
 function census() {
   const listed = () => execFileSync("bash", [join(STUDIO, "tests", "fixtures", "csw3", "csw3-spike.sh"), "census"], { encoding: "utf8" }).split("\n").slice(2).filter(Boolean).map((l) => l.split("\t")[0]);
   const known = [...ALLOW, ...proven, ...setsFirm], now = listed(), extra = now.filter((f) => !known.includes(f)), stale = known.filter((f) => !now.includes(f));
-  ok("CS-W3 census pass: every case-side file that queries a case table is on ALLOW, PROVEN or SETS_FIRM, and each listed file still queries one (67 files at PF-121 part 1, 69 with CS-D1 part 3's re-upload ask and CS-X1)", extra.length === 0 && stale.length === 0 && now.length === 69, { extra, stale, n: now.length });
-  ok("CS-W3 census pass (parts 2 to 4): ALLOW only shrinks: 69 at part 1's last count (CS-D1 part 3 and CS-X1 added two on main), 33 after parts 2 and 3, 29 after part 4's queue and notes, 25 after its deadline reminders, 20 after its trust money and money reports, 15 after its documents, 9 after clients and access, 4 after export and Studio (54 PROVEN, 11 SETS_FIRM); no file is on two lists",
-    ALLOW.length === 4 && proven.length === 54 && setsFirm.length === 11 && new Set(known).size === known.length, { allow: ALLOW.length, proven: proven.length, setsFirm: setsFirm.length });
+  ok("CS-W3 census pass: every case-side file that queries a case table is on ALLOW, PROVEN or SETS_FIRM, and each listed file still queries one (67 files at PF-121 part 1, 69 with CS-D1 part 3's re-upload ask and CS-X1, 70 with PF-11x's firm-sections)", extra.length === 0 && stale.length === 0 && now.length === 70, { extra, stale, n: now.length });
+  ok("CS-W3 census pass (parts 2 to 4): ALLOW only shrinks: 69 at part 1's last count (CS-D1 part 3 and CS-X1 added two on main), 33 after parts 2 and 3, 29 after part 4's queue and notes, 25 after its deadline reminders, 20 after its trust money and money reports, 15 after its documents, 9 after clients and access, 4 after export and Studio (54 PROVEN, 11 SETS_FIRM), 55 PROVEN with PF-11x's firm-sections; no file is on two lists",
+    ALLOW.length === 4 && proven.length === 55 && setsFirm.length === 11 && new Set(known).size === known.length, { allow: ALLOW.length, proven: proven.length, setsFirm: setsFirm.length });
   const read = (f: string) => readFileSync(join(STUDIO, f), "utf8");
   const entered = proven.filter((f) => NO_ENTRY.test(read(f))), unset = setsFirm.filter((f) => !/\bwithFirm\(/.test(read(f)));
   ok("CS-W3 census pass (part 2): no PROVEN file has a start-up, timer or queue entry, and every SETS_FIRM file sets its firm (withFirm)", entered.length === 0 && unset.length === 0, { entered, unset });

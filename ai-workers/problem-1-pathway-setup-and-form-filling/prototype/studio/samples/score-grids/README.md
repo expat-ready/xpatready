@@ -25,6 +25,9 @@ GET  /api/library/score-grids                                                   
 | `source_ref` | `{ "url", "section", "quote", "date": "YYYY-MM-DD" }`, or `"Sample"` |
 | `factors[]` | `{ key, role: PRINCIPAL or SPOUSE, facts: [fact keys read], maximum, source_ref, bands[] }` |
 | `factors[].bands[]` | `{ when: <condition>, points, source_ref }`; `points` never above the factor's `maximum` |
+| `factors[].combine` | AS-1x, optional: `ONE_OF` (the default, left out) gives the one band the facts match; `SUM` adds every band met (each an item), capped at the factor's `maximum` |
+| `factors[].cap_group` | AS-1x, optional: the key of a cap group in `cap_groups` the factor shares |
+| `cap_groups[]` | AS-1x, optional: `{ key, maximum, with_spouse_maximum?, source_ref }`: the group's lines (principal's and spouse's) together give at most `maximum`, or `with_spouse_maximum` when "with spouse" is true; the excess comes off the group's last lines |
 | `language_conversion[]` | `{ test (e.g. IELTS_GENERAL), skill: READING, WRITING, LISTENING or SPEAKING, score_min, score_max, clb (1-12), source_ref }` (AG-3-18) |
 
 **A band's condition** uses the configurator's condition language (`contracts/rules.ts`) on the factor's own facts:
@@ -32,6 +35,13 @@ GET  /api/library/score-grids                                                   
 with a number, or `{ "op": "and", "args": [...] }` of those (a range: `gte` 18 and `lt` 36). Two bands of one factor that
 one answer could both match are refused (one answer, two point values), and so are two language rows of one test and
 skill whose score ranges meet.
+
+**Grid inputs (AS-1x).** A factor may list, and its bands read, two facts the engine works out (never asked):
+`grid.with_spouse` (yes or no, from the principal's marital status and the spouse's accompanying and status, AG-3-4) and
+`grid.lowest_clb.<prefix>` (the lowest CLB of `<prefix>.reading`, `.writing`, `.listening` and `.speaking`, each a raw
+result converted through `language_conversion` or a CLB number: "CLB 9 or more on all four abilities" is `gte 9`). While
+one cannot be worked out, the line waits for the facts it needs. Any other `grid.` key is refused. A `SUM` factor's items
+may overlap (one answer can meet two items); a `ONE_OF` factor's bands never.
 
 ## Example
 

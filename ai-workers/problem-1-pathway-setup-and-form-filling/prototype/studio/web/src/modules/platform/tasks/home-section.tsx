@@ -8,11 +8,14 @@ import { cn } from "@/lib/utils";
 import { staffApi } from "../session";
 import { COPY, dueWords, homeCount, isCaseItem, KEYS, Page, PRIORITY_WORDS, zoneName, type Task } from "./contract";
 import { OnCell } from "./task-panel";
+import { isHoldError, noRetryOnHold, useHoldSeen } from "../trial-banner";
 
 export function MyTasksSection({ keys }: { keys: readonly string[] }) {
-  const q = useQuery({ queryKey: ["pf", "tasks", "home"], enabled: keys.includes(KEYS.own), refetchOnWindowFocus: true,
+  const q = useQuery({ queryKey: ["pf", "tasks", "home"], enabled: keys.includes(KEYS.own), refetchOnWindowFocus: true, retry: noRetryOnHold,
     queryFn: async () => Page.parse(await staffApi("/platform/tasks/home")) });
-  if (!keys.includes(KEYS.own) || q.isPending) return null;
+  useHoldSeen(q.error);
+  // PF-5s-p3: a hold pauses the read (402 PAYMENT_HOLD): nothing here; Home's banner and "Needs you" say why.
+  if (!keys.includes(KEYS.own) || q.isPending || (q.isError && isHoldError(q.error))) return null;
   if (q.isError) return <Notice tone="danger" title="Could not load your tasks." action={<Button variant="link" size="sm" onClick={() => void q.refetch()}>Try again</Button>} />;
   const d = q.data, tasks = d.items.filter((i): i is Task => !isCaseItem(i));
   if (!d.total) return null;
