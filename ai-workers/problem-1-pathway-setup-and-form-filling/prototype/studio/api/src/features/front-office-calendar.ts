@@ -59,7 +59,7 @@ export function calendarFeatureFor(env: string | undefined) {
         const b = calendarBinding();
         return b.port && b.box ? new CalendarConnections({ db, calendar: b.port, box: b.box, clock: systemClock, audit: auditEvent }) : null;
       }, inject: [Db] },
-      { provide: CALENDAR_SOURCE, useFactory: (c: CalendarConnections | null) => () => { const b = calendarBinding(); return { port: b.port, connections: c, providers: c ? b.providers : [], notReady: b.notReady }; }, inject: [CALENDAR_CONNECTIONS] },
+      { provide: CALENDAR_SOURCE, useFactory: (c: CalendarConnections | null) => () => { const b = calendarBinding(); return { port: b.port, connections: c, providers: c ? b.providers : [], notReady: b.notReady, signinKey: b.signinKey }; }, inject: [CALENDAR_CONNECTIONS] },
       { provide: FAKE_CALENDAR_SOURCE, useValue: () => ({ environment: env, fake: calendarBinding().fake }) },
       MyCalendar, CalendarHealthJobs, CalendarNotificationLabels,
     ],

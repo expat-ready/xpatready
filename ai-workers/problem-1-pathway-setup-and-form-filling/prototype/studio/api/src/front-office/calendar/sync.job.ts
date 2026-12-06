@@ -99,6 +99,14 @@ export class CalendarSync {
         if (!(e instanceof CalendarRefused && e.code === "NOT_FOUND" && row.externalEventId)) throw e;
         written = await this.port.upsertEvent(this.d.connections.conn(conn), calendarId, input(null));
       }
+      // Fresh review I1: the booking calendar changed while this write was out (it read the old one): the event just
+      // written is taken off that calendar again and the row is left to the re-write the change queued.
+      const now = await db.foCalendarConnection.findFirst({ where: firmScope(firmId, { id: conn.id }), select: { bookingCalendarId: true } });
+      if (now?.bookingCalendarId !== calendarId) {
+        try { await this.port.deleteEvent(this.d.connections.conn(conn), calendarId, written.external_event_id); }
+        catch (e) { if (!(e instanceof CalendarRefused && e.code === "NOT_FOUND")) (this.d.warn ?? console.warn)(`calendar event not removed after a booking-calendar change: ${e instanceof Error ? e.name : "error"}`); }
+        return;
+      }
       await db.foCalendarEvent.updateMany({ where: firmScope(firmId, { id: row.id }), data: { state: "WRITTEN", externalEventId: written.external_event_id, sequence: b.sequence, attempts: { increment: 1 } } });
     } catch (e) { return failed(e, row.id); }
   }

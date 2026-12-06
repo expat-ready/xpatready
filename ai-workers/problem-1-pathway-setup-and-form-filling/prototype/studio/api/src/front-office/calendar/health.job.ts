@@ -74,7 +74,9 @@ export class CalendarHealthCheck {
     const now = this.d.clock.now();
     if (h !== "FAILED" || row.brokenNotifiedAt) {
       // Review I2 (round 1): anything but FAILED ends the break, so the next break is new and told again (AG-16-16 rule 3).
-      await db.foCalendarConnection.updateMany({ where: firmScope(firmId, { id: row.id }), data: { status: h, lastCheckedAt: now, ...(h !== "FAILED" ? { brokenNotifiedAt: null } : {}) } });
+      // Fresh review I3: only while the row still holds the tokens this check read (a reconnect meanwhile wins).
+      const n = await db.foCalendarConnection.updateMany({ where: firmScope(firmId, { id: row.id, tokenCredential: row.tokenCredential }), data: { status: h, lastCheckedAt: now, ...(h !== "FAILED" ? { brokenNotifiedAt: null } : {}) } });
+      if (n.count !== 1) return null;
       if (h !== row.status) this.d.connections.forget(firmId, row.staffId);
       // Break m3 (round 1): back from a break without a reconnect, the bookings missed meanwhile are written now.
       if (row.status === "FAILED" && h !== "FAILED" && this.d.connections.d.resync) {
@@ -85,8 +87,8 @@ export class CalendarHealthCheck {
     // A new break: one email and one home item, marked in the same transaction (AG-16-16 rules 2-4, AG-4-43).
     let dispatch: (() => Promise<void>) | null = null;
     await db.$transaction(async (tx) => {
-      const n = await tx.foCalendarConnection.updateMany({ where: firmScope(firmId, { id: row.id, brokenNotifiedAt: null }), data: { status: "FAILED", lastCheckedAt: now, brokenNotifiedAt: now } });
-      if (n.count !== 1) return;   // told by a check running at the same time
+      const n = await tx.foCalendarConnection.updateMany({ where: firmScope(firmId, { id: row.id, brokenNotifiedAt: null, tokenCredential: row.tokenCredential }), data: { status: "FAILED", lastCheckedAt: now, brokenNotifiedAt: now } });
+      if (n.count !== 1) return;   // told by a check running at the same time, or reconnected meanwhile (fresh review I3)
       await this.d.notifications?.notify(tx, { staffId: row.staffId }, NOTIFICATION_KIND.CALENDAR_DISCONNECTED, { kind: "calendar-connection", id: row.id });
       await this.d.audit.record(tx, { firmId, actor: ACTOR, action: "calendar.broke", entity: "fo_calendar_connection", entityKey: row.staffId, summary: "A calendar connection was refused by its provider; the person was told once.",
         detail: { staffId: row.staffId, provider: row.provider }, before: { status: row.status }, after: { status: "FAILED" } });

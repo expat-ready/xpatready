@@ -96,7 +96,7 @@ function MyCalendar() {
             <h2 id="cal-state" className="mb-3 flex items-center gap-2 text-base font-semibold">{providerWord} <Pill tone="ok">{WORDS.connected}</Pill></h2>
             {v.calendarsUnavailable || !v.calendars ? <Notice tone="warn"><span data-calendar-list-unavailable>{WORDS.listUnavailable}</span></Notice> : (
               <>
-                <fieldset className="mb-4" aria-describedby="busy-hint" data-calendar-busy>
+                <fieldset className="mb-4" aria-describedby={errors.busyCalendarIds ? "busy-hint busy-error" : "busy-hint"} data-calendar-busy>
                   <legend className="mb-1 text-sm font-medium">{WORDS.busy}</legend>
                   <p id="busy-hint" className="mb-2 text-xs text-text-muted">{WORDS.busyHint}</p>
                   {v.calendars.map((c) => (
@@ -106,7 +106,7 @@ function MyCalendar() {
                       {c.name}{c.primary ? " (main)" : ""}
                     </label>
                   ))}
-                  {errors.busyCalendarIds ? <p role="alert" className="text-xs text-danger">{errors.busyCalendarIds}</p> : null}
+                  {errors.busyCalendarIds ? <p id="busy-error" role="alert" className="text-xs text-danger">{errors.busyCalendarIds}</p> : null}
                 </fieldset>
                 <Field label={WORDS.bookingCal} error={errors.bookingCalendarId ?? null} className="mb-4 max-w-sm">
                   <Select value={shownBooking ?? ""} onChange={(e) => setBookingCal(e.target.value || null)} data-calendar-booking>

@@ -147,7 +147,8 @@ export class CalendarConnections {
   }
 
   async setHealth(row: ConnectionRow, status: CalendarHealth): Promise<void> {
-    await this.d.db.foCalendarConnection.updateMany({ where: firmScope(row.firmId, { id: row.id }), data: { status, lastCheckedAt: this.d.clock.now() } });
+    // Fresh review I3: only while the row still holds the tokens this call used (a reconnect meanwhile wins).
+    await this.d.db.foCalendarConnection.updateMany({ where: firmScope(row.firmId, { id: row.id, tokenCredential: row.tokenCredential }), data: { status, lastCheckedAt: this.d.clock.now() } });
     row.status = status;
     this.forget(row.firmId, row.staffId);
   }

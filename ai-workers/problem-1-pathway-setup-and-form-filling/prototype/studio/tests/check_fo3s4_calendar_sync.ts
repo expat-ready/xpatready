@@ -71,14 +71,26 @@ try {
   const arrival = fakeArrival(), jobs = fakeJobs(clock), audit = fakeAudit(), mail = fakeMail({ clock }), notes = fakeNotifications({ now: () => clock.now() });
   const fake = fakeCalendar({ provider: "GOOGLE" }), box = fakeSecretBox();
   const warns: string[] = [];
-  const port: CalendarPort & { throwOnUpsert?: boolean; throwOnBusy?: boolean; throwOnHealth?: boolean; afterDelete?: () => Promise<unknown> } = Object.assign(Object.create(fake) as CalendarPort, {
+  const port: CalendarPort & { throwOnUpsert?: boolean; throwOnBusy?: boolean; throwOnHealth?: boolean; afterDelete?: () => Promise<unknown>; beforeUpsert?: () => Promise<unknown>; duringHealth?: () => Promise<unknown>; duringBusy?: () => Promise<unknown> } = Object.assign(Object.create(fake) as CalendarPort, {
     // Review r2 I1: runs once, right after the next delete (a job that runs while choose() takes the events off)
     async deleteEvent(...a: Parameters<CalendarPort["deleteEvent"]>) { await fake.deleteEvent(...a); const f = port.afterDelete; port.afterDelete = undefined; if (f) await f(); },
     // Review N1/N2 (round 1): a call that throws an error that is not the calendar's refusal (a network blip)
-    async busy(...a: Parameters<CalendarPort["busy"]>) { if (port.throwOnBusy) throw new Error("socket hang up"); return fake.busy(...a); },
-    async health(...a: Parameters<CalendarPort["health"]>) { if (port.throwOnHealth) throw new Error("socket hang up"); return fake.health(...a); },
+    async busy(...a: Parameters<CalendarPort["busy"]>) {
+      if (port.throwOnBusy) throw new Error("socket hang up");
+      const f = port.duringBusy; port.duringBusy = undefined;   // fresh review I3: a reconnect while this call is out, then a refusal
+      if (f) { await f(); throw new CalendarRefused("REVOKED", "The calendar refused the connection: reconnect it."); }
+      return fake.busy(...a);
+    },
+    async health(...a: Parameters<CalendarPort["health"]>) {
+      if (port.throwOnHealth) throw new Error("socket hang up");
+      const f = port.duringHealth; port.duringHealth = undefined;   // fresh review I3: a reconnect while this check is out
+      if (f) { await f(); return "FAILED" as const; }
+      return fake.health(...a);
+    },
     async upsertEvent(this: { throwOnUpsert?: boolean }, conn: Parameters<CalendarPort["upsertEvent"]>[0], cal: string, ev: Parameters<CalendarPort["upsertEvent"]>[2]) {
       if (port.throwOnUpsert) throw new CalendarRefused("PROVIDER_ERROR", "The calendar refused the write.");
+      const f = port.beforeUpsert; port.beforeUpsert = undefined;   // fresh review I1: the booking calendar changes while this job is out
+      if (f) await f();
       return fake.upsertEvent(conn, cal, ev);
     },
   });
@@ -312,6 +324,39 @@ try {
   ok("FO-3s4 (2) review r2 I1: a cancel that runs while the events leave the old calendar leaves no event in either calendar, and no row", eventsOf(cw.id).length === 0 && (await db.foCalendarEvent.count({ where: { bookingId: cw.id } })) === 0, eventsOf(cw.id));
   ok("FO-3s4 (2) review r2 I1 fail: the bookings left alone are each written once, back in the main calendar", fut.every((b) => eventsOf(b.id).length === 1 && eventsOf(b.id)[0].calendarId === "primary"), fut.map((b) => eventsOf(b.id).map((e) => e.calendarId)));
 
+  // ------- fresh review I1: a job that read the old booking calendar writes it after the change committed
+  await tick();
+  await svc.staffReschedule(ctx(H), fut[1].id, { startsAt: iso("2026-10-29 14:00") });   // its job will write the main calendar…
+  port.beforeUpsert = () => connections.choose(A.id, H.id, { busyCalendarIds: ["primary"], bookingCalendarId: "family" }, `staff:${H.id}`);   // …after the change to Family committed
+  await jobs.runDue();
+  await jobs.runDue();
+  const late = fut.map((b) => eventsOf(b.id).map((e) => e.calendarId));
+  ok("FO-3s4 (2) fresh review I1: a write that read the old booking calendar before the change is taken off it again; each booking has one event, in Family", late.every((c) => c.length === 1 && c[0] === "family"), late);
+  await tick();
+  await connections.choose(A.id, H.id, { busyCalendarIds: ["primary"], bookingCalendarId: "primary" }, `staff:${H.id}`);
+  await jobs.runDue();
+  ok("FO-3s4 (2) fresh review I1 fail: back to the main calendar, one event each", fut.every((b) => eventsOf(b.id).length === 1 && eventsOf(b.id)[0].calendarId === "primary"), fut.map((b) => eventsOf(b.id).map((e) => e.calendarId)));
+
+  // ------- fresh review I3: a check that started before a reconnect never overwrites the fresh connection
+  const mailsI3 = brokeMails().length;
+  await tick();
+  fake.revoke();
+  port.duringHealth = async () => { fake.restore(); await connect(H); };
+  await health.run();
+  const afterHealth = await db.foCalendarConnection.findFirstOrThrow({ where: { firmId: A.id, staffId: H.id } });
+  ok("FO-3s4 (3) fresh review I3: a health check that read the old tokens and answers FAILED after a reconnect leaves the new connection CONNECTED and sends nothing", afterHealth.status === "CONNECTED" && afterHealth.brokenNotifiedAt === null && brokeMails().length === mailsI3, { status: afterHealth.status, mails: brokeMails().length - mailsI3 });
+  await tick();
+  port.duringBusy = () => connect(H);
+  connections.forget(A.id, H.id);
+  await connections.busyFor(db, A.id, [H.id], at("2026-10-29 08:00"), at("2026-10-29 18:00"));
+  ok("FO-3s4 (1) fresh review I3: a busy read that read the old tokens and is refused after a reconnect leaves the new connection CONNECTED", (await db.foCalendarConnection.findFirstOrThrow({ where: { firmId: A.id, staffId: H.id } })).status === "CONNECTED");
+  await tick();
+  port.duringBusy = async () => undefined;
+  connections.forget(A.id, H.id);
+  await connections.busyFor(db, A.id, [H.id], at("2026-10-29 08:00"), at("2026-10-29 18:00"));
+  ok("FO-3s4 (1) fresh review I3 fail: the same refusal with no reconnect marks the connection FAILED", (await db.foCalendarConnection.findFirstOrThrow({ where: { firmId: A.id, staffId: H.id } })).status === "FAILED");
+  await tick(); await connect(H); await jobs.runDue();
+
   // ------------------------------------------- break M2 (round 1): a range that starts "now" still hits the 60 s cache
   const busyCalls = () => fake.calls.filter((c) => c.method === "busy").length;
   connections.forget(A.id, H.id);
@@ -396,6 +441,18 @@ try {
     !has(blocked, "2026-10-30 14:00") && has(freed, "2026-10-30 14:00") && eventsOf(bd.id).length === 0 && fake.calls.slice(callsD).every((c) => c.method !== "upsertEvent") && (await db.foCalendarConnection.count({ where: { staffId: H.id } })) === 0);
   ok("FO-3s4: no token or sealed value in any warning or audit line", ![...warns, JSON.stringify(audit.entries)].some((w) => /fake-access|fake-refresh|fake1\.v/.test(w)));
   void T2;
+
+  // ------- fresh review I2: the sign-in cookie's key is the same in every task of a server (2 tasks, unpinned)
+  const { signinKeyOf } = await import("../api/src/front-office/calendar/adapter.ts");
+  const { signinMark } = await import("../api/src/front-office/calendar/routes.ts");
+  const { Secret } = await import("../api/src/platform/config/secret.ts");
+  const ringOf = (b64: string) => ({ current: 1, keys: new Map([[1, new Secret("PLATFORM_SECRET_BOX_KEYS v1", b64)]]) });
+  const kA = Buffer.alloc(32, 7).toString("base64"), kB = Buffer.alloc(32, 9).toString("base64");
+  const task1 = signinKeyOf(ringOf(kA), "production"), task2 = signinKeyOf(ringOf(kA), "production"), other = signinKeyOf(ringOf(kB), "production");
+  ok("FO-3s5 fresh review I2: two tasks with the same key ring make the same sign-in mark for a state (a restart too), never the ring's key itself",
+    !!task1 && signinMark(task1, "s-1") === signinMark(task2, "s-1") && signinMark(task1, "s-1") !== "" && !task1.equals(Buffer.from(kA, "base64")));
+  ok("FO-3s5 fresh review I2 fail: another key ring, or another state, makes another mark; with no ring a deployed server has no key (no sign-in) and a local copy a random one",
+    signinMark(other, "s-1") !== signinMark(task1, "s-1") && signinMark(task1, "s-2") !== signinMark(task1, "s-1") && signinKeyOf(null, "production") === null && signinKeyOf(null, "local") !== null && signinMark(null, "s-1") === "");
 } catch (e) {
   fail++;
   console.log("FAIL  unexpected error:", e);
