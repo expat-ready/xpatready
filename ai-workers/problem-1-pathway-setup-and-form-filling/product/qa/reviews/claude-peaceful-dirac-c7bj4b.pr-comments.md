@@ -25,3 +25,9 @@ on 89970405a0 (the API files unchanged since but `badgesOf`, covered by the chec
 eslint clean; graph exit 0; any 413 = base; j_107 23/23; j_106 4/10 unchanged (waits on AS-1c, AS-1s, CS-106c).
 
 Comment 3 (Questions for the tech lead): the five in the PR body's "Questions".
+
+Comment 4 (6 Dec, Lead 37's pr-suites ask): pr-suites on b631c448ca was red only on check_qa860_find_slash_tabs T4 (QA-876).
+It failed on both tries, so it is a fault and not a retry-only flake. Its fix #5301 merged to main at 02:53 UTC, after the re-run's
+merge ref was built. The new head adds records only (this note, `claude-peaceful-dirac-c7bj4b.handover.md`), so no code is to
+re-review. Line to post once its pr-suites is green, after `git diff b631c448ca..HEAD --stat` shows only these two files:
+`Reviewer: Approve <PR head>`.
