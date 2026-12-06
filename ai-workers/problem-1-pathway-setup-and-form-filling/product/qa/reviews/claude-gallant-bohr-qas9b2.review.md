@@ -94,3 +94,49 @@ R2-3. **Nit. Indentation (bug class: formatting).** `tests/check_csw3_firm_scope
 Reviewer: Block 85dec7e69ed24292dd3d69d42081863d44f6c48d (R2-1 is open after round 2, REVIEW.md §6 step 3; the tech lead decides. The fix is small, a test-only change plus one exported helper.)
 
 Verdict: Block 85dec7e69e
+
+## Fresh reviewer (whole head d6b1027d5e)
+
+REVIEW.md §6 step 3: a fresh reviewer with no earlier round on this PR, reviewing the whole of `git diff origin/main...d6b1027d5e` (merge base df0d513ef5). I read the earlier rounds for context only and judged the code myself. Runtime only, no screen, so the screen-review and journey-test skills do not apply (no journey score). Not risky under §5: no schema or migration (the new walls are a scratch fixture), no money, permissions, CI or merge rules.
+
+**0 Important, 2 Nit, 0 Pre-existing**
+
+### Evidence I ran
+* `check_csw3_firm_scope.ts` on my own fresh isolated copy (`frv5313`, port 4531, `PLATFORM_IDENTITY=local`, run with `--tsconfig api/tsconfig.json`): **118/118, exit 0**.
+* My own mutation, in a scratch worktree at d6b1027d5e on a second fresh copy: I removed the failed-firm filter in `live.ts:101`, so the poll still queues the link job of a firm whose platform.bypass line failed. Result: **117/118**. The failing line was "when firm B's platform.bypass line cannot be written, firm B's link job is not queued". The safety part of the waiting-list change is therefore proven by a line that fails without it.
+* CI on d6b1027d5e (REST check-runs): guard, safety, walk, pr-rules, lint and CodeQL are green. `types` was skipped on this event. A local `tsc` ran out of memory in this sandbox, so I checked the one new type join by reading the code instead: `commandEach`'s `<T>(firmId, fn) => Promise<T>` fits `catchUpProspectsWon`'s `each` parameter (`prospect-won.ts:136`, `Promise<T | null>`; an extra parameter may be left off).
+* Copy stopped and worktree removed. The working tree is unchanged apart from this section.
+
+### Read and judged
+* **Registrations moved (`features/case-reports.ts`, `features/case-tasks.ts`):**
+  * `CaseReports` moved word for word.
+  * `CaseTaskHostsStart` calls the same four registrations through the injected `CaseTaskHosts`. The four methods are public (`case-tasks-host.ts:29,48,57,71`), and both classes are providers of the same feature.
+  * `check_csr1_reports.ts` imports `CaseReports` from its new home.
+  * Runtime behaviour is the same. The only effect is that the PROVEN files no longer hold a start-up entry.
+* **Waiting list (`live.ts:89-104`, `client-link.bypass.ts`):**
+  * The list runs on a declared use with `audit: "per-firm"`, `outside: true` and `routes: []`.
+  * `touchEachFirm` runs inside the use. Failed firms are filtered out by the lowercased id, which matches `firmScope`'s lowercasing (`firm-scope.ts:19`).
+  * Jobs are queued outside the bypass and outside any firm. The test asserts this through `currentBypass()` and `currentFirm()`.
+  * After queueing, the run throws, and the poll logs the error.
+  * `waiting.all` keeps the old `!waiting.length` meaning for the validation call.
+  * The 10-minute wait has no user-facing cost: new clients are linked when they are opened, and only restores or the backfill leave a client waiting. I agree with round 1 on this.
+* **Command (`prospect-won.ts:117-127`, `:248-253`):**
+  * `asBypass(CATCH_UP_USE)` is allowed with no scope (the use is `outside` on the frozen list).
+  * `commandEach` writes each firm's line once, then runs `withFirm`. A firm whose line fails keeps its rejected promise, so all of that firm's prospects fail. That matches the poll's `touchedEach`.
+  * The in-process lines at `check_csw3_firm_scope.ts:182-195` close round 2's R2-1 at its root cause. They count exactly one catch-up line per firm through this process's own `onBypassAudit` recorder, so the copy's API poll cannot satisfy them. They also assert that `foStub` saw `ranAs === firmId` for all three prospects.
+  * R2-2 (`CATCH_UP_USE` in one place) and R2-3 (indentation) are fixed.
+* **Census (`check_csw3_firm_scope.ts:819-857`):** ALLOW 19, PROVEN 43, SETS_FIRM 7, and no file is on two lists. NO_ENTRY now also matches a command-line main block. Its fail line checks that both main-block shapes are caught and that runtime.ts itself does not match, so the regex cannot pass by matching everything.
+* **Walls fixture (`csw3-part4-access-walls.sql`):** the same policy shape as the earlier part 4 fixture. The setup line asserts both tables are forced and that each reads nothing as `xr_app` with no firm set.
+* **Pass lines and their fail partners:** the pass lines compare against the owner's own counts of walled rows and require more than zero. The fail lines check that firm B's rows never appear for firm A (reports, badge, task hosts, My Tasks, link job).
+
+### Findings
+F1. **Nit. Stale comment (bug class: doc drift).** `api/src/case-clients/prospect-won.ts:134-135` still says the `each` default is used when "a suite or the tool runs it as is". The tool now passes `commandEach(db)` (`:253`). **Fix:** "a suite runs it as is; the command passes commandEach".
+
+F2. **Nit. Redundant dynamic import (bug class: two ways to load one module).** `prospect-won.ts:252` loads `asBypass` with `await import("../platform/firm-scope.ts")`, but `:19` already imports that module statically for `touchFirms`/`withFirm`. **Fix:** add `asBypass` to the static import at `:19` and drop `:252`.
+
+### Questions (left-out work, P-582)
+* Round 1's question on `live.ts:86` ("The outbox is walled") and round 2's question on the command's owner connection under CS-W4 still stand. I do not repeat them here.
+
+Fresh reviewer: Approve d6b1027d5e5418dfcf00f4ece852557a6e2e79f9
+
+Verdict: Approve d6b1027d5e5418dfcf00f4ece852557a6e2e79f9
