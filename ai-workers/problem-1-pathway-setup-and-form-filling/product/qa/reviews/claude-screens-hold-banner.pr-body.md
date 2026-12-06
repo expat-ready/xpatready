@@ -39,6 +39,10 @@ Mutation: HoldBanner always null and Home's hold branch off (trial-banner.tsx, h
 * **Breaker m2 (an address hold got the payment words): fixed in 3b2d00e31,** words for both reasons, Plan and billing says which (above). The 402's own `HOLD_WORDS` says "add a card or pay the open invoice" too: not changed here (PF-5's file, outside the row); a possible row for the Lead.
 * **Breaker m3 (the body said "every staff page"; Leads, Pipeline, Web form, Clients and Cases have their own frames): body corrected.** The row asks for Home and Tasks; the other frames are under Notes.
 
+## Round 2 (reviewer Approve 58b733861: 0 Important, 1 Nit)
+* The reviewer checked each round-1 answer in the code, ran the row's check (13/13) and the complaints check (120/120) on its own copy, and switched off `useHoldSeen` in a scratch copy: H5 failed, 12/13.
+* **Nit R2-1 (the `useHoldSeen` comment says the banner never lags "in either direction" and names Plan and billing re-reads): not changed, reason:** it is a comment only, and a change would move the reviewed code head and need a third round. The real behaviour is in this body (round-1 N3 answer). I recommend correcting it in the next PR that touches `trial-banner.tsx`.
+
 ## Notes
 * The banner is only in the staff frame: Leads, Pipeline and Web form (`sales-frame.tsx`), Clients and Cases (`runtime/`) use their own frames and show no hold banner (Cases shows no alert at all on hold). Outside this row; I recommend a row to mount `HoldBanner` there too.
 * The Tasks page's own lists still read "Could not load the tasks." on hold (their routes are paused); the banner above says why. The row asks only for the banner there; changing those words would be a follow-up if the tech lead wants it.

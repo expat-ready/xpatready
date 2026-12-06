@@ -41,3 +41,39 @@ N/A for all 20: §6 scores case screens, and this row changes the staff frame, H
 A real screen reader (how the `role="status"` banner is announced on each page change). An intended user's unaided walk (D17, D20). `graph.mjs` was not run, because it rewrites `GRAPH.md` and I write only this folder; the PR states G1, G2, G4 and G5 are 0.
 
 Reviewer: Changes ddbac55782444d4d831e539d6a06f0df690a8a86
+
+## Round 2 (diff only, `git diff ddbac5578..58b733861`, head `58b733861fc1f8b77e9e82543ebc2526068f7ad2`)
+
+Reviewer: fresh Opus context, round 2, per root `REVIEW.md` and P-277 (only the diff since round 1 was read).
+
+**0 Important, 1 Nit, 0 Pre-existing.** Journey score **8.5 / 10**, carried from round 1. I did not repeat the full journey because round 2 is diff only. The two things the diff changes in the journey, the words and the banner showing without a reload, were re-checked by the run below.
+
+### What I ran
+* Isolated copy `rev2_pf5sp3` on :4671 (`PLATFORM_IDENTITY=local`), built from the head:
+  * `check_pf5sp3_hold_banner_browser.ts` with `JOURNEY_STRICT=1`: **13/13, exit 0** (H1 to H5).
+  * `check_pf21s_complaints_browser.ts`: **120/120**.
+* A mutation of my own, run in a throwaway worktree on :4672 and then removed: `useHoldSeen`'s effect switched off (`if (held && false)`). Result: **H5 FAIL, 12/13**. So H5 proves the round-1 Nit 3 fix and is not a test that always passes.
+
+### Round 1 findings: is each answer true?
+1. **Important 1 (the neighbour check failed; the body's suites line was a placeholder): fixed.** `tests/check_pf21s_complaints_browser.ts:469-470` now allows `GET /api/platform/billing/hold`, with PF-5s-p3 named in the comment and the label like the other frame reads. 120/120 on my copy. The body's Checks lines now hold real results. Root cause fixed, not a symptom.
+2. **Nit 2 (a hold's 402 was retried): fixed.** `trial-banner.tsx:74` `noRetryOnHold = (n, e) => !isHoldError(e) && n < 1`. Any other error still gets the app default of one retry (`lib/api.ts:52` `retry: 1`). It is used on both of Home's reads (`home/home-page.tsx:50`, `tasks/home-section.tsx:14`).
+3. **Nit 3 = breaker m1 (the banner lagged the hold): fixed for the direction that matters.** `useHoldSeen` (`trial-banner.tsx:77-80`) invalidates `HOLD_KEY(token)` in an effect keyed on the `held` boolean. It fires once each time a section's error becomes a hold. It cannot loop, because the banner query does not feed `error`. Both sections calling it at once is harmless: react-query cancels and replaces the duplicate refetch. Saving an address re-asks the banner (`saas/billing-page.tsx:130`). The PR body says plainly that a re-ask on every Plan and billing re-read was removed, because it made `check_pf16_plan_change_browser` BR-6 race more often, and that leaving a hold with a page open still waits up to a minute or a reload. A card or invoice payment goes through Stripe's page, and the return reloads the app, so I accept that.
+   * **Hook order** in `tasks/home-section.tsx:14-18`: `useQuery` then `useHoldSeen` come before the early `return null`, so the hooks run in the same order on every render. The same is true in `home-page.tsx:50-52`.
+4. **Breaker m2 (an address hold got the payment words): fixed.** `trial-banner.tsx` `HOLD_COPY` now reads:
+   * for the Owner and Admin: "Most of the app is paused until billing is up to date. Plan and billing says what is needed."
+   * for everyone else: "…Your firm's Owner or an Admin can sort it out in Plan and billing."
+
+   Both are true for a payment hold and for an address hold. They are plain ExpatReady facts and name no duty (SA-2-38, the record-keeping notice on departure screens; H2's duty-word test passes). The 402's own `HOLD_WORDS` is left as it was. It is PF-5's file and outside this row, and the body puts it to the Lead as a possible row. That is correct scope.
+5. **Breaker m3 (the "every staff page" claim): fixed in the body.** The Explainer now names the staff frame's pages, and Notes lists Leads, Pipeline, Web form, Clients and Cases as outside the row.
+
+### Findings (round 2)
+R2-1. **Nit. The doc comment says more than the code does.** Bug class: inaccurate comment.
+  * `trial-banner.tsx:75-76` says `useHoldSeen` covers "Plan and billing after a change" and that the banner "never lags the hold … in either direction".
+  * The code fires only when a section meets a hold's 402. Plan and billing re-asks only after an address save. Leaving a hold with a page open still waits up to a minute, as the PR body itself says.
+  * Fix: "a section that meets a hold's 402 asks the banner again, so a hold that starts shows at once; leaving a hold shows after the cache (one minute) or a reload."
+
+No other finding inside the diff. The H5 wait (`waitForTimeout(2_500)` against the app's 2 s `staleTime`) depends on that constant, but it is commented, and my run and the mutation both behaved as expected.
+
+Reviewer: Approve 58b733861fc1f8b77e9e82543ebc2526068f7ad2
+
+**Verdict: Approve** (no open Important; Nit R2-1 is optional.)
