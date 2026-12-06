@@ -4,5 +4,6 @@ Lanes cannot post PR comments; these are the round lines to post on the PR once 
 
 Reviewer: Changes 23491a95b922226348ed3e275e2b42ae639df25c
 Reviewer: Changes 7ecab87c79c40216c4401babc329d8e64216ace3
+Fresh reviewer: Changes b35250bd15f40d43bfe24002f678e7f350ff66a5
 
-Round 1 (23491a95b): reviewer Changes (I1, I2), breaker Changes (M1, M2). Round 2 (7ecab87c79): reviewer Approve (N4, N5 Nits), breaker Changes (R2-M1 Major). Fixes in a654e2763. Round 3: a fresh reviewer's whole-head review (REVIEW.md §6), line below once it reports.
+Round 1 (23491a95b): reviewer Changes (I1, I2), breaker Changes (M1, M2). Round 2 (7ecab87c79): reviewer Approve (N4, N5 Nits), breaker Changes (R2-M1 Major). Fixes in a654e2763. Round 3 (b35250bd15): fresh reviewer Changes (R3-1 Important), breaker Changes (R3-M1 Major, same cause). Fixes in 165d949c2. Round 4: a new fresh reviewer's whole-head review and the breaker, line below once they report.

@@ -36,7 +36,7 @@ Mutation: leads-page.tsx a failed leads list not blocking Message many (break r2
 Mutation survived (equivalent, recorded): assignment-page.tsx local "Tick at least one person." check removed -> BR-9 fail still passes, because the server refuses round robin with nobody ticked in the same words and saves nothing; the local check only saves a round trip.
 
 ## Checks and results
-* `tests/journeys/j_36.ts`: 27/27 on fresh isolated copy `screens_j36b` (exit 0, at 23491a95b); 27/27 on fresh isolated copy `screens_j36c` started and stopped in the same command (exit 0, at 7ecab87c79); 27/27 on fresh copy `screens_j36d` (exit 0, at a654e2763).
+* `tests/journeys/j_36.ts`: 27/27 on fresh isolated copy `screens_j36b` (exit 0, at 23491a95b); 27/27 on fresh isolated copy `screens_j36c` started and stopped in the same command (exit 0, at 7ecab87c79); 27/27 on fresh copy `screens_j36d` (exit 0, at a654e2763); 27/27 on fresh copy `screens_j36e` (exit 0, at 165d949c2).
 * `tests/check_fo12s_automation_browser.ts`: 45/45 on fresh isolated copy `screens_fo12s` (exit 0).
 * `tsc --noEmit -p web/tsconfig.json` exit 0; eslint on every new and changed file: clean; `graph.mjs --check` exit 0; `count-any.mjs --against origin/main`: 413 = base.
 * `run-suites.sh --changed` selects ALL (shared web files), so the touched files' suites were run by their usage lines (results below); the PR's GitHub check runs the rest.
@@ -61,6 +61,13 @@ US$0 (live AI off, live sending off: the local email adapter). Context share: ab
   * R2-m2 (Message many on while the leads list loads or has failed) fixed in a654e2763: off with "no list is shown" when the list failed, "once the list has loaded" while it loads; fail line with the list answering 500.
   * Carried: round-1 M1 server part (Question 1), m9 and m10 (listed, unchanged).
 * After a654e2763: `check_fo12s_automation_browser.ts` 53/53 on fresh copy `fo12s_r4` (exit 0); `j_36.ts` 27/27 on fresh copy `screens_j36d` (exit 0). Round 3 is a fresh reviewer's whole-head review (REVIEW.md §6).
+
+* **Round 3** on b35250bd15 (a fresh reviewer's whole-head review, REVIEW.md §6, and the breaker): Changes.
+  * Fresh reviewer R3-1 (Important) and breaker R3-M1 (Major), one cause: closing the dialog while a Send is in flight (or after a lost answer) forgot the click, and the list could not yet show the send, so the same words could go twice. Fixed in 165d949c2: the dialog does not close while a Send is in flight (Cancel, Escape and the X keep it open and focus its "Sending" line); an unconfirmed click's request id is kept above the dialog (this tab's session storage) and reused when the same words and list are sent again, so the server answers with the send it already made; "Close and check" opens Sales › Message many, focus on its heading, saying the last send was not confirmed. Fail lines: a slow Send held open through Escape and Cancel, then one send; reopened with the same words after a lost answer, the same request id and one send.
+  * Breaker R3-m2 (a gateway's 4xx after a lost answer unlocked the words) fixed in 165d949c2: the doubt stays for that opening until a send is confirmed. Fail line: a 503 with a body, then a 429, keep everything locked and show no detail; then one send.
+  * Breaker R3-m1 (focus to the page body while Send is busy, after Escape while pending, after Close and check) fixed in 165d949c2 as above.
+  * Fresh reviewer R3-N1 (tests prove less than the fix) fixed in 165d949c2: the 503 line and the Escape-to-list line.
+* After 165d949c2: `check_fo12s_automation_browser.ts` 56/56 on fresh copy `fo12s_r5` (exit 0); `j_36.ts` 27/27 on fresh copy `screens_j36e` (exit 0).
 
 ## Questions
 1. **Question for the tech lead (break r1 M1, server, FO-12c):** the preview key should cover who is on the list, so a Send to a list that changed since the preview answers 409 PREVIEW_AGAIN instead of reaching people never named. **Recommend** a small FO-12c fix row (runtime): add the sorted recipient party ids to the hash in `#previewKey`, with a pass and a fail test in `check_fo12c_bulk.ts`; the screens already handle PREVIEW_AGAIN. Until then the screens say the list is read again at Send. Is that acceptable for this PR's label, or must the row land first?
