@@ -15,10 +15,16 @@
 //   * No firm found → the route answers as it does today in its area (a case 404, a link 404 or 401), except a list: a
 //     case list with no firm is refused (403), never an empty 200 once the walls are on.
 //   * A request already tagged with another firm (PF-25's host routing) is refused (404), never overwritten.
+//   * QA-896 (R1.3): a browser signed in as firm staff sends its staff session beside the simulated person, as
+//     x-staff-session (never Authorization, which is the link's). The door asks PF-4's identity who that session is; when
+//     the firm it found (the simulated person's, or the case's) is not the signed-in firm, it refuses: a case in the path
+//     404 (as another firm's lead), any other runtime route 403 SIMULATED_PERSON_OTHER_FIRM. The header only narrows: a
+//     session that is not valid (expired, revoked, unknown) is read as no session, the same as leaving the header out.
+//     A request with no session at all is the Studio's simulated-person door as before (Known gap Q2, QA-622).
 // Features load in file-name order (features.ts registerFeatures), so this guard runs after core.ts's ConfigReadGuard and
 // BEFORE PF-4's guard (platform-identity.ts); it is correct in either order, because it only tags the request and does
 // its lookups (SECURITY DEFINER, firm-free) in its own fresh scope. Test: tests/check_csw3_firm_scope.ts.
-import { HttpException, HttpStatus, Inject, Injectable, type CanActivate, type ExecutionContext } from "@nestjs/common";
+import { HttpException, HttpStatus, Inject, Injectable, Optional, type CanActivate, type ExecutionContext } from "@nestjs/common";
 import { APP_GUARD, Reflector } from "@nestjs/core";
 import { createHash } from "node:crypto";
 import { ACTORS, Db, RUNTIME_ACTORS, type Actor } from "../core.ts";
@@ -26,6 +32,7 @@ import type { Feature } from "../features.ts";
 import { firmIdOfActor } from "../firms.ts";
 import { currentFirm, inRequest, notInFirm, setRequestFirm } from "../platform/firm-scope.ts";
 import { PLATFORM_ACCESS, type PlatformAccess } from "../platform/identity/keys.ts";
+import { PlatformIdentity } from "../platform/identity/service.ts";
 
 type DoorReq = { method?: string; path?: string; url?: string; headers: Record<string, string | string[] | undefined>; body?: unknown };
 /** The four narrow lookups, each answering a firm id or null (case_firm_of_client may throw TwoFirms). */
@@ -35,6 +42,9 @@ export type DoorLookups = {
   ofClient(actorId: string): Promise<string | null>;
   ofLink(tokenHash: string): Promise<string | null>;
   ofLinkSession(tokenHash: string): Promise<string | null>;
+  /** QA-896: the firm of a valid staff session (PF-4's identity), or null for a session that is not valid. Absent: no
+   *  staff sign-in on this server, so the header is never read. */
+  ofStaffSession?(token: string): Promise<string | null>;
 };
 /** case_firm_of_client's refusal: the client's cases are in more than one firm. */
 export class TwoFirms extends Error {}
@@ -45,6 +55,8 @@ const CASE_LIST = /^\/api\/runtime\/cases\/?$/i;
 /** The link's own doors, which act on the body's token only (person-link.ts linkByToken), never on a session. */
 const TOKEN_DOORS = /^\/api\/link\/(open|code\/send|code)\/?$/i;
 const BEARER = /^Bearer ([A-Za-z0-9_-]{43})$/, TOKEN = /^[A-Za-z0-9_-]{43}$/;
+/** QA-896: the staff session's header; a value longer than any token is read as none (never sent to the identity port). */
+const STAFF_SESSION = "x-staff-session", STAFF_TOKEN_MAX = 8192;
 const sha = (x: string) => createHash("sha256").update(x).digest("hex");
 const first = (h: string | string[] | undefined) => (Array.isArray(h) ? h[0] : h);
 const pathOf = (req: DoorReq) => String(req.path ?? req.url ?? "").split("?")[0];
@@ -93,16 +105,32 @@ export async function passDoor(req: DoorReq, look: DoorLookups): Promise<void> {
         throw new HttpException({ type: "https://expatready.local/problems/no-firm", title: "No firm", status: 403, code: "NO_FIRM", detail: "A case list needs a firm, and none was found for this person." }, HttpStatus.FORBIDDEN);
       return;   // the route answers as today in its area (no case is reached)
     }
+    await staffSessionAgrees(req, firm, look);
     const already = currentFirm();   // the tag an earlier step set (inRequest opened this scope from it)
     if (already && already.toLowerCase() !== firm.toLowerCase()) notInFirm();
     setRequestFirm(req, firm);
   });
 }
 
+/** QA-896: a runtime request that carries a valid staff session runs only for that session's firm. `firm` is the one the
+ *  door found from the simulated person (or the case in the path); another firm → 404 for a case in the path, else 403. */
+export async function staffSessionAgrees(req: DoorReq, firm: string, look: DoorLookups): Promise<void> {
+  const token = first(req.headers[STAFF_SESSION]);
+  if (!look.ofStaffSession || !token || token.length > STAFF_TOKEN_MAX || !RUNTIME.test(pathOf(req))) return;
+  const signedIn = await look.ofStaffSession(token);
+  if (!signedIn || signedIn.toLowerCase() === firm.toLowerCase()) return;
+  if (CASE_IN_PATH.test(pathOf(req))) notInFirm("case");
+  throw new HttpException({ type: "https://expatready.local/problems/simulated-person-other-firm", title: "Not your firm", status: 403, code: "SIMULATED_PERSON_OTHER_FIRM", detail: "The simulated person chosen in this browser works for another firm than the one you are signed in to. Choose a person of your own firm." }, HttpStatus.FORBIDDEN);
+}
+
 /** The lookups through the database's narrow functions (migration 20261121100000_csw3_case_door; CS-W1's for staff). */
-export function dbLookups(db: Db): DoorLookups {
+export function dbLookups(db: Db, identity?: PlatformIdentity): DoorLookups {
   const one = async (rows: Promise<{ id: string | null }[]>) => (await rows)[0]?.id ?? null;
   return {
+    // QA-896: PF-4's own check (deactivated, revoked, second step); its 401 means "no session" here, never a refusal.
+    ...(identity ? { ofStaffSession: async (token: string) => {
+      try { return (await identity.authenticate(token)).firmId; } catch (e) { if (e instanceof HttpException && e.getStatus() === HttpStatus.UNAUTHORIZED) return null; throw e; }
+    } } : {}),
     ofActor: (a) => firmIdOfActor(db, a),
     ofCase: (id) => one(db.$queryRaw`select case_lookup.case_firm_of_case(${id}::uuid)::text as id`),
     ofClient: async (actorId) => {
@@ -121,7 +149,7 @@ export function dbLookups(db: Db): DoorLookups {
 @Injectable()
 export class CaseFirmDoor implements CanActivate {
   private readonly look: DoorLookups;
-  constructor(@Inject(Db) db: Db, @Inject(Reflector) private readonly reflector: Reflector) { this.look = dbLookups(db); }
+  constructor(@Inject(Db) db: Db, @Inject(Reflector) private readonly reflector: Reflector, @Optional() @Inject(PlatformIdentity) identity?: PlatformIdentity) { this.look = dbLookups(db, identity); }
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     if (ctx.getType() !== "http") return true;
     const access = this.reflector.getAllAndOverride<PlatformAccess>(PLATFORM_ACCESS, [ctx.getHandler(), ctx.getClass()]);

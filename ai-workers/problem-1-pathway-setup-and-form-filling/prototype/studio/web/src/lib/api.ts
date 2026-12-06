@@ -4,6 +4,8 @@ import { QueryClient, useMutation, useQuery, useQueryClient, type UseQueryOption
 import * as React from "react";
 import type { SessionView } from "../../../contracts/programs";
 import { installMaintenanceWatch } from "./maintenance";
+// QA-896 (R1.3): a signed-in staff member's session travels beside the simulated person on case calls (below).
+import { staffToken } from "../modules/platform/session";
 
 // PF-113 part 2 (concept BR-11): one observer notices the guard's 503 MAINTENANCE_MODE for every call the app makes.
 if (typeof window !== "undefined") installMaintenanceWatch(window as unknown as Parameters<typeof installMaintenanceWatch>[0]);
@@ -38,6 +40,10 @@ export class ApiError extends Error {
 }
 export async function api<T = any>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const headers: Record<string, string> = { "x-actor": actor, ...(init.headers as any) };
+  // QA-896 (R1.3): on case calls (/runtime/*) a signed-in staff member's session goes too, as x-staff-session (never
+  // Authorization, which is a link session's): the server then refuses a simulated person or case of another firm.
+  const signedIn = path.startsWith("/runtime/") ? staffToken() : null;
+  if (signedIn) headers["x-staff-session"] = signedIn;
   let body = init.body;
   if (init.json !== undefined) { headers["content-type"] = "application/json"; body = JSON.stringify(init.json); }
   const res = await fetch(`/api${path}`, { ...init, headers, body });
