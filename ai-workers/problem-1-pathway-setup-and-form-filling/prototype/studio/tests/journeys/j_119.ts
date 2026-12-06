@@ -98,9 +98,18 @@ try {
   await p.locator('[data-int-row][data-int-state="CHECKING"]').first().waitFor({ state: "detached", timeout: 15_000 }).catch(() => {});
   const shown = Object.fromEntries(await Promise.all(items.map(async (x) => [x.service, await words(p, x.service)] as const)));
   const icons = await p.locator("[data-int-row] [data-int-state-words]").evaluateAll((els) => els.filter((e) => e.previousElementSibling?.tagName.toLowerCase() === "svg").length);
-  const adapters = await p.locator("[data-int-row] [data-int-facts]").evaluateAll((els) => els.filter((e) => /Adapter/.test(e.textContent ?? "") && /Last checked/.test(e.textContent ?? "") && /Last success/.test(e.textContent ?? "")).length);
-  ok("J-119 W2 pass (SA-8-26): after Refresh each service shows its real state in the API's own words with an icon, and its adapter, last checked and last success",
-    items.every((x) => shown[x.service] === x.stateWords) && icons === items.length && adapters === items.length, { shown, icons, adapters });
+  // QA-N6 (nightly 47594909044): PF-118 part 2 added the Business numbers line, our own nightly job with no outside adapter
+  // (its fact is its last run). Each row shows the facts the API gives it: an Adapter line exactly where the API names one,
+  // and last checked and last success on every row; the rows the API gives no adapter are named in the evidence.
+  const rowFacts = Object.fromEntries(await p.locator("[data-int-row]").evaluateAll((els) => els.map((e) => {
+    const t = e.querySelector("[data-int-facts]")?.textContent ?? "";
+    return [e.getAttribute("data-int-row") ?? "", { adapter: /Adapter/.test(t), checked: /Last checked/.test(t) && /Last success/.test(t) }] as const;
+  })));
+  const factsDiffer = items.filter((x) => !rowFacts[x.service]?.checked || rowFacts[x.service]?.adapter !== (typeof x.facts?.adapter === "string")).map((x) => ({ service: x.service, shown: rowFacts[x.service], apiFacts: x.facts }));
+  const adapters = items.filter((x) => rowFacts[x.service]?.adapter).length, noAdapter = items.filter((x) => typeof x.facts?.adapter !== "string").map((x) => x.service);
+  ok("J-119 W2 pass (SA-8-26): after Refresh each service shows its real state in the API's own words with an icon, and its adapter (where the API names one), last checked and last success",
+    items.every((x) => shown[x.service] === x.stateWords) && icons === items.length && factsDiffer.length === 0 && noAdapter.every((x) => x === "business-numbers"),
+    { n: items.length, icons, adapters, noAdapter, factsDiffer, differ: items.filter((x) => shown[x.service] !== x.stateWords).map((x) => ({ service: x.service, shown: shown[x.service], api: x.stateWords, state: x.state })) });
   const noTodo = await p.locator('[data-int-row]:not([data-int-state="WORKING"])').evaluateAll((els) => els.filter((e) => !e.querySelector("[data-int-todo]")).length);
   const todoOnWorking = await p.locator('[data-int-row][data-int-state="WORKING"] [data-int-todo]').count();
   ok("J-119 W2 pass: every line that is not Working says what to do; a Working line does not", noTodo === 0 && todoOnWorking === 0 && items.some((x) => x.state === "WORKING"), { noTodo, todoOnWorking });
