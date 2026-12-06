@@ -48,12 +48,16 @@ function Menu({ me }: { me: Me }) {
         <span>People to merge</span>
         {toReview ? <span data-dup-count className="rounded-md bg-text/5 px-1.5 py-0.5 text-[11px] font-medium text-text" aria-label={`${toReview} to review`}>{toReview}</span> : null}
       </NavLink> : null}
+      {/* FO-12s (R1.36): Message many, for the people who may send it. */}
+      {can(me, "agent/communication:bulk-send") ? <NavLink to="/front-office/message-many" className={item}>Message many</NavLink> : null}
       {/* FO-4w: Settings for the people who may change them (Owner, Admin); the page says so to anyone else. */}
-      {can(me, "agent/prospect:configure-form") || can(me, "agent/retainer:configure-template") ? <>
+      {can(me, "agent/prospect:configure-form") || can(me, "agent/retainer:configure-template") || can(me, "agent/prospect:configure-source") ? <>
         <p className="px-3 pb-2 pt-4 text-xs font-medium text-text-muted">Settings</p>
         {can(me, "agent/prospect:configure-form") ? <NavLink to="/front-office/settings/web-form" className={item}>Web form</NavLink> : null}
         {/* FO-5s part 2: the firm's retainer templates (Owner, Admin). */}
         {can(me, "agent/retainer:configure-template") ? <NavLink to="/front-office/settings/retainer-templates" className={item}>Retainer templates</NavLink> : null}
+        {/* FO-12s: who gets each door's new leads (FO-10; Owner, Admin). */}
+        {can(me, "agent/prospect:configure-source") ? <NavLink to="/front-office/settings/assignment" className={item}>Lead assignment</NavLink> : null}
       </> : null}
     </nav>
   );
@@ -82,7 +86,7 @@ export function SalesFrame({ crumbs, back, children }: { crumbs: Crumb[]; back?:
             <MeCtx.Provider value={who}>
               <div className="mx-auto max-w-6xl"><PlatformBanner /></div>
               {/* The menu column is hidden below 768 px: the same two places as links, so a phone reaches Pipeline. */}
-              <nav aria-label="Sales pages" className="mb-3 flex gap-4 text-sm md:hidden"><NavLink to="/front-office/leads" className="text-text-link hover:underline">Leads</NavLink><NavLink to="/front-office/pipeline" className="text-text-link hover:underline">Pipeline</NavLink>{can(who, REVIEW_KEY) ? <NavLink to="/front-office/duplicates" className="text-text-link hover:underline">People to merge</NavLink> : null}{can(who, "agent/prospect:configure-form") ? <NavLink to="/front-office/settings/web-form" className="text-text-link hover:underline">Web form</NavLink> : null}{can(who, "agent/retainer:configure-template") ? <NavLink to="/front-office/settings/retainer-templates" className="text-text-link hover:underline">Retainer templates</NavLink> : null}</nav>
+              <nav aria-label="Sales pages" className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-sm md:hidden"><NavLink to="/front-office/leads" className="text-text-link hover:underline">Leads</NavLink><NavLink to="/front-office/pipeline" className="text-text-link hover:underline">Pipeline</NavLink>{can(who, REVIEW_KEY) ? <NavLink to="/front-office/duplicates" className="text-text-link hover:underline">People to merge</NavLink> : null}{can(who, "agent/prospect:configure-form") ? <NavLink to="/front-office/settings/web-form" className="text-text-link hover:underline">Web form</NavLink> : null}{can(who, "agent/retainer:configure-template") ? <NavLink to="/front-office/settings/retainer-templates" className="text-text-link hover:underline">Retainer templates</NavLink> : null}{can(who, "agent/communication:bulk-send") ? <NavLink to="/front-office/message-many" className="text-text-link hover:underline">Message many</NavLink> : null}{can(who, "agent/prospect:configure-source") ? <NavLink to="/front-office/settings/assignment" className="text-text-link hover:underline">Lead assignment</NavLink> : null}</nav>
               {children}
             </MeCtx.Provider>
           )}
