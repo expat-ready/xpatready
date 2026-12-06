@@ -29,11 +29,11 @@ import { asBypass, touchEachFirm } from "../firm-scope.ts";
 import { redact } from "../integrations/redact.ts";
 import { logPort } from "../observability/log.ts";
 import { ANALYTICS_NIGHTLY_USE } from "./analytics.bypass.ts";
+import { BUSINESS_ZONE } from "./zone.ts";
 
 export const NIGHTLY_QUEUE = "platform.analytics.nightly";
-/** The business time zone for days, months and the 30-day windows, a code constant (SA-09 BR-15, SA9-D9: ExpatReady's
- *  head office, Toronto). */
-export const BUSINESS_ZONE = "America/Toronto";
+/** The business time zone (SA-09 BR-15, SA9-D9), kept in zone.ts (QA-877: the usage port reads it without this file). */
+export { BUSINESS_ZONE } from "./zone.ts";
 /** The run time, a code constant (SA-9-21): 03:17 every night in the business time zone (Sample), outside the 01:00-03:00
  *  daylight-saving window the jobs port keeps recurring work out of (ports/jobs.ts; review R2-1). */
 export const NIGHTLY_CRON = "17 3 * * *";
