@@ -14,7 +14,7 @@ Title: qa: capability R1.66 re-walk — Partial (unchanged): both clauses confir
 
 **Bugs:** 0 new (0 Blocker · 0 Critical · 0 Major · 0 Minor). QA-893 is still open.
 
-**Questions for the tech lead:** (1) Will QA-893 go to the top of the screens queue? It is the only red step a lane can fix. (2) Who runs the live GuardDuty proof through the app on staging, and when?
+**Lead 43's answer:** the live GuardDuty check is the founder's AWS step on 7 Dec morning (P-551). Neither clause needs it, so R1.66 stays Partial on two parts: QA-893 (the red j_66 walk, a screens fix) and the live check. No question is open.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

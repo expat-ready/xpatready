@@ -41,10 +41,9 @@ Seen again but not filed (by design, the 5 Dec report's observation; AG-9-21): o
 * The live GuardDuty half (staging deploy; no AWS access from a cloud lane).
 * A headed walk on a display. The journey ran headless with its own screen sizes; no new screen was involved.
 
-## Questions for the Lead
+## Lead 43's answer (by Founder desk 2, 7 Dec)
 
-1. QA-893 is the only red step left in R1.66 that a lane can fix. Will you put it at the top of the screens lane's queue? The fix is in the bug row: match the gate's problem type or title, and keep "could not open" for any other 409.
-2. The live GuardDuty proof through the app on staging: who runs it, and when? It is the founder's AWS step.
+The live GuardDuty check on staging is the founder's AWS step on the morning of 7 Dec (P-551; the push comes at 09:00 IST). Everything that runs on main and in CI is scored above. **Neither clause needs the live scan:** both pass on main with the stand-in scanner. R1.66 is therefore Partial with **two** missing parts, not one: (a) the red j_66 walk on main (QA-893, a screens fix, nothing the live scan changes) and (b) the live GuardDuty half. main b386eedbb (re-checked after the answer) changes records only since 44dc58110, so the scores stand. No question is open.
 
 ## Suggestions
 
