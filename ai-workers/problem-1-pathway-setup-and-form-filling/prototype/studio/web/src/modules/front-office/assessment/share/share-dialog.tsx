@@ -83,7 +83,10 @@ export function ShareDialog({ personId, name, run, gone, standing, mayReview, wh
       description={<span className="[overflow-wrap:anywhere]">{`${program}. A copy for ${name}. Nothing is sent: the copy is stored on ${name}'s documents.`}</span>}
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button>
         {/* "Send by email" waits on PF-19s's composer (the row): not drawn. */}
-        <Button busy={share.isPending} disabled={blocked || review.isPending} onClick={doShare} data-share-confirm>Share</Button></>}>
+        {/* Lead 40 (#5282): Share turns from grey to blue the moment its preview loads; the shared button's 150 ms colour
+            blend drew white-ish text on a pale blue in between (axe color-contrast, CI). No blend here: the label is
+            always at WCAG 2.2 AA, before and after. */}
+        <Button busy={share.isPending} disabled={blocked || review.isPending} onClick={doShare} data-share-confirm className="transition-none">Share</Button></>}>
       <div className="flex flex-col gap-4" data-share-dialog>
         {err ? <Notice tone="danger" title={err} /> : null}
         {gone ? <Notice tone="warn" title="This run is no longer the current one.">A newer run of this program was made, or this one was erased. Nothing was shared. Close this and choose Share with client on the current card.</Notice> : null}

@@ -160,12 +160,19 @@ try {
     copies(E.aid) === 1 && /Nothing was sent\./.test(toast) && (await doc.count()) === 1 && audits("assessment.shared", E.aid) === 1 && Number(sql(`select count(*) from msg_outbox`)) === outboxBefore, { copies: copies(E.aid), toast, docs: await doc.count() });
   const focusBack = await r.evaluate(() => document.activeElement?.hasAttribute("data-share-open") ?? false);
   ok("AS-2cs focus: after Share, focus returns to the card's Share with client button", focusBack);
+  // Lead 40 (#5282): CI's browser is Playwright's Chrome Headless Shell, which has no PDF viewer: the tab Open opens gets
+  // the stored PDF as a download and stays on about:blank. A browser with a viewer shows it at the blob: address. Either
+  // way the bytes Open hands over are read, so the check is the same: the stored copy, from the person's Documents list.
   const [popup] = await Promise.all([r.waitForEvent("popup", { timeout: 15_000 }), doc.first().locator("[data-share-document-open]").click()]);
-  await popup.waitForURL(/^blob:/, { timeout: 15_000 }).catch(() => undefined);
-  const stored = popup.url().startsWith("blob:") ? await blobText(popup, popup.url()) : "";
+  const got = await Promise.race([
+    popup.waitForURL(/^blob:/, { timeout: 15_000 }).then(() => ({ url: popup.url(), file: null as string | null })),
+    ...[popup, r].map((pg) => pg.waitForEvent("download", { timeout: 15_000 }).then(async (d) => ({ url: d.url(), file: await d.path() }))),
+  ]).catch(() => ({ url: popup.url(), file: null as string | null }));
+  const stored = got.file ? textPdfLines(new Uint8Array(readFileSync(got.file))).join(" ").replace(/\s+/g, "")
+    : got.url.startsWith("blob:") ? await blobText(popup, got.url) : "";
   ok("AS-2cs S3 pass: Open shows the stored copy: the verdict, the reviewer, each rule's official page, the disclaimer",
-    has(stored, WORDS.LIKELY_ELIGIBLE) && has(stored, "Reviewed by") && has(stored, disclaimer.slice(0, 60)) && /https:\/\//.test(stored), { url: popup.url(), text: stored.slice(0, 200) });
-  await popup.close();
+    has(stored, WORDS.LIKELY_ELIGIBLE) && has(stored, "Reviewed by") && has(stored, disclaimer.slice(0, 60)) && /https:\/\//.test(stored), { url: got.url, download: !!got.file, text: stored.slice(0, 200) });
+  await popup.close().catch(() => undefined);
   await axe(r, "the panel with a stored copy"); await shot(r, "documents-1440");
 
   // The "not" profile: its copy names "Not eligible" and the failed rule as "Not met" (W5's second profile, by screen).
