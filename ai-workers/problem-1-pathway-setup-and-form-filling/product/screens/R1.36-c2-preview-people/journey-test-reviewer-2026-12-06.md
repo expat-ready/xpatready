@@ -47,3 +47,6 @@ Commit 5dc4eebdca2a3b5bec0af771283d86fa25b4fd46. Isolated copies rev_f1 :4691 an
 
 ## Could not test
 A real screen reader. An intended user's unaided walk (D17, D20: the founder's). State B at plain 1024 px in my own walk (the frequency limit from my earlier send left nobody eligible); the browser check covers it at 375, 1024 and 1440 px.
+
+## Round 2 (028848c, diff only)
+Reran on isolated copy rev2_f1 :4698: J-36 31/31; the browser check 68/68, including the new line for the list-changed reason in view at 375 px when focus moves to Preview (break minor 2 fixed, `message-many-dialog.tsx:61`). Nit 1 (the doubt words) was not taken, with a reason (concept r2 BR-3, challenge m1), so "Feedback and state" stays at ½. **Score 9.5 / 10, pass, unchanged.** Not walked by hand at 375 px.

@@ -54,3 +54,29 @@ A real screen reader, an intended user's unaided walk (D17, D20: the founder's),
 
 **Verdict: Approve** (no open Important).
 Reviewer: Approve 5dc4eebdca2a3b5bec0af771283d86fa25b4fd46
+
+## Round 2 (diff only, P-277): 5dc4eeb..028848cedf919ac7bb9f6ef78916de4e3e688c3f
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this diff). Round 1 had no Important, so there was none to check as fixed. Not a risky PR.
+
+Read only `git diff 5dc4eeb 028848c`: `service.ts` head comment and one line comment, `message-many-dialog.tsx` (lines 27, 59-61, 109), one renamed label in `check_fo12c_bulk.ts:194`, a new browser check line in `check_fo12s_automation_browser.ts:324-330`, and `build-notes.md` item 4. The other files in the diff are the round-1 review records.
+
+### Round-1 findings, as answered
+* **Nit 2** (the key is a plain hash, so "a forged echo fails the key" was overstated): **resolved, root cause in the words.** `service.ts:9-12`, the check's label (`check_fo12c_bulk.ts:194`, "a changed willSendIds with the preview's key") and `build-notes.md` item 1 now say it catches an out-of-date or changed echo, not a sender who recomputes it, and why that is acceptable (they hold bulk-send, and consent, quiet hours and the frequency limit are still checked at the click and in the worker). Signing it (HMAC) is left as a question for the tech lead, as I suggested. Accepted.
+* **Nit 1** (the doubt words say "press Send again" while Send is off after a lost answer and then a 409): **not taken, with reason** (concept r2 BR-3 and challenge m1 keep today's doubt words, and focus is on Close and check). It is a Nit, so it does not block. I accept the reason. A later wording row can drop that clause.
+* **Pre-existing 3** (`previewCount` stores the count at the click): deferred to a later row, as Pre-existing allows.
+* **Break minor 2** (at 375 px the list-changed line is out of view): **fixed, root cause.** `message-many-dialog.tsx:61` scrolls the reason line into view (`block: "nearest"`) in the same effect that moves focus. The ref is on the line only when it renders (`stale && !doubt`), so in the doubt state and on a confirmed non-409 error it does nothing, which is correct. New check line `check_fo12s_automation_browser.ts:324-330`: at 375×900, after Enter on Send, the line's box is inside the window. I reasoned that this test fails without the fix (the breaker saw the line out of view at 375×800), but I did not run it as a mutation, because that needs a rebuilt shared `web/dist`.
+
+### What I ran (isolated copy rev2_f1 :4698, never :4400; live AI off, US$0; stopped after)
+* `tests/check_fo12s_automation_browser.ts 4698`: **68/68** (the new 375 px line passes).
+* `tests/journeys/j_36.ts rev2_f1 4698`: **31/31**.
+* I did not rerun `check_fo12c_bulk.ts`. Only one test label changed in this diff, and the builder reports 47/0.
+
+### Journey score (reviewer role, the one score for this check)
+**9.5 / 10, pass, unchanged** (`journey-test-reviewer-2026-12-06.md`, round 2 note). "Accessibility and screen sizes" now also holds at 375 px. "Feedback and state" stays at ½ because of Nit 1, which was not taken (with a reason).
+
+### Could not check
+The fix walked by hand at 375 px (only the browser check covers it). A real screen reader. D17 and D20 (an intended user's unaided walk: the founder's).
+
+**Verdict: Approve** (no open Important).
+Reviewer: Approve 028848cedf919ac7bb9f6ef78916de4e3e688c3f
