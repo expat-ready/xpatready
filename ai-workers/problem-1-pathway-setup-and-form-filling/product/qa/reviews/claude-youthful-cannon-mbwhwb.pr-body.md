@@ -32,7 +32,7 @@ Mutation: prospect-won.ts the check without `name &&` (every body principal comp
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (FO-8-f1, PRINCIPAL_NOT_OFFERED, "open-case" with principal), the open PRs (records PRs too), main's code (`openCaseFromOffer`, `OpenCaseFromOffer`) and qa/BUGS.md; none. Note: the row FO-8-f1 is not on main's BACKLOG.md yet (`task-spec.py FO-8-f1`: no row); built from the Lead's brief.
 Docs read: none (no new library API)
 Card unchanged: no; MODULE.cases.md's FO-8 invariant names the new refusal.
-Reviewer and breaker: round 1 on 3cc759c80: reviewer Changes (1 Important: the short-name path untested; 2 Nits: the message, a comment), all three fixed in cedfd93c1; breaker Approve (0 Blocker, 0 Major; m1 and m2 Minor, answered in Questions; look-alikes, NFD, zero-width, wrong shapes, idempotency key, 4 concurrent calls and a rename race all held with nothing written). Round 2: RESULT_R2
+Reviewer and breaker: round 1 on 3cc759c80: reviewer Changes (1 Important: the short-name path untested; 2 Nits: the message, a comment), all three fixed in cedfd93c1; breaker Approve (0 Blocker, 0 Major; m1 and m2 Minor, answered in Questions; look-alikes, NFD, zero-width, wrong shapes, idempotency key, 4 concurrent calls and a rename race all held with nothing written). Round 2 (diff 3cc759c80..cedfd93c1): reviewer **Approve cedfd93c195613ffaa53922fa55c70a5c2871a82**, 0 Important, 0 Nit. Every commit after cedfd93c1 is records only (this file and the comments file).
 
 On the demo: nothing to see on a screen; on :4400, `POST /api/runtime/clients/<a won client's id>/open-case` with `"principal": {"displayName": "Someone Else"}` answers 422 `PRINCIPAL_NOT_OFFERED`.
 Cost: US$0. Context share: about 25%.
