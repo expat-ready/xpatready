@@ -1,6 +1,7 @@
 // R1.79 part 1 (BACKLOG row CS-R1 part 1, batch 5; map row 79; AG-14-1, -4, -9, -10, -12, -19, -28, -33): the case side's
 // dashboard numbers, registered on PF-R1's one reporting door (MetricRegistry, POST /api/platform/reports/query) at
-// start-up. No second report route, no rollup table (Q8: live reads), nothing written (AG-14-1).
+// start-up by features/case-reports.ts (CS-W3 part 4: no start-up entry here, so this file is on the census's PROVEN
+// list). No second report route, no rollup table (Q8: live reads), nothing written (AG-14-1).
 // Which cases a number counts is the one case rule, `caseScope` (case-access.ts), never re-derived here:
 //   * the viewer's own case keys (agent/case:view.all or view.own) bound every number, whatever the report key says
 //     (MetricReadContext.keys; break M1 on PF-R1): a report key never opens a case the person cannot open;
@@ -19,12 +20,9 @@
 // Every definition here is a Sample definition of the team's AG-14 words (no immigration value); the deficiency count is
 // the open review findings (CS-R1: "Sample definition").
 import { Prisma, type PrismaClient } from "@prisma/client";
-import { Inject, Injectable, type OnModuleInit } from "@nestjs/common";
 import { LIST_MAX_ROWS, type MetricFilters, type MetricReadContext, type MetricRegistration, type Reading } from "../../ports/metrics.ts";
 import { CASE_VIEW_OWN, caseScope, caseVisibleSql } from "./case-access.ts";
-import { Db } from "./core.ts";
 import { readSetting, TIME_ZONE } from "./platform/settings.ts";
-import { MetricRegistry } from "./platform/reports/registry.ts";
 
 type Reader = PrismaClient | Prisma.TransactionClient;
 type Row = Record<string, string | number | null>;
@@ -168,11 +166,3 @@ export function caseMetrics(db: Reader, now: () => Date = () => new Date()): Met
     },
   ];
 }
-
-/** Registers the case numbers on the one reporting door at start-up. */
-export class CaseReports implements OnModuleInit {
-  constructor(private readonly registry: MetricRegistry, private readonly db: Db) {}
-  onModuleInit() { for (const m of caseMetrics(this.db)) this.registry.register(m); }
-}
-Injectable()(CaseReports);
-[MetricRegistry, Db].forEach((t, i) => Inject(t)(CaseReports, undefined, i));
