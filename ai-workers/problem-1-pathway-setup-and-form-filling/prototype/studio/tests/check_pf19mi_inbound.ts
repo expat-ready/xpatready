@@ -1,0 +1,356 @@
+// PF-19mi part 1 (R1.52, map row 52; BACKLOG row PF-19mi; AG-10-10, AG-10-12, AG-10-69, SA-11-37, SA-11-39): inbound
+// sync and matching, every line of the row's part-1 Done when with a passing and a failing case, on the fake provider:
+//   I1 a reply to a filed email files to the same record (thread), even from a new address; a new email from that new
+//      address outside the thread does not;
+//   I2 an email from a prospect's address files to that prospect; from a closed lead's or a domain-only address it does not;
+//   I3 an address on two open records → Unmatched with both suggested, nothing filed;
+//   I4 linking from Unmatched (Add this address accepted) learns the address and the next email files itself; linking
+//      without it learns nothing;
+//   I5 a personal mailbox's Unmatched email is listed to its owner only (an Admin with the Unmatched key does not see it
+//      and cannot link it); an unknown sender in a personal mailbox is never stored (AG-10-69 rule 4);
+//   I6 the same message fetched twice → one row (a second run, a cursor moved back, two runs at once);
+//   I7 no subject or body in any log line or audit line (every byte the process writes is kept and searched; the fail
+//      case proves the search finds a subject planted on stdout; logPort itself redacts a `subject` field);
+//   I8 firm A's sync never files into firm B (a prospect address of firm B in firm A's mail → Unmatched in A; nothing of
+//      it in B; a link from A to B's record → not found);
+//   I9 the job: one firm's run per slot, the next queued 5 minutes on; MailMatchPort's registry refuses a second owner
+//      of a kind.
+// A scratch database (every migration), the real AES-GCM secret box with a random key, fakeMailbox, fakeFiles,
+// fakeAudit, fakeJobs. No Google, no model call (US$0). Dropped at the end.
+//   tsx studio/tests/check_pf19mi_inbound.ts
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@prisma/client";
+import { execFileSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { fakeAudit } from "../ports/audit.ts";
+import { FakeClock } from "../ports/clock.ts";
+import { fakeFiles } from "../ports/files.ts";
+import { fakeJobs } from "../ports/jobs.ts";
+import { decide, fakeMailMatcher, MailMatchRegistry } from "../ports/mail-match.ts";
+import { fakeMailbox } from "../ports/mailbox.ts";
+
+const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
+const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin", "/usr/local/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
+const PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
+const DB = `xr_studio_pf19mi_${process.pid}`, DB_URL = `postgresql://xr_studio@127.0.0.1:54329/${DB}`;
+
+let pass = 0, fail = 0;
+const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 500)}` : ""}`); };
+const throwsCode = async (f: () => Promise<unknown>) => { try { await f(); return "none"; } catch (e) { return String((e as { response?: { code?: string } }).response?.code ?? (e as { getResponse?: () => { code?: string } }).getResponse?.()?.code ?? (e as Error).message); } };
+
+execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", DB]);
+execFileSync(join(BIN, "createdb"), [...PG, DB]);
+for (const d of readdirSync(MIG).filter((x) => /^\d{14}_/.test(x)).sort()) execFileSync(join(BIN, "psql"), [DB_URL, "-X", "-v", "ON_ERROR_STOP=1", "-q", "-f", join(MIG, d, "migration.sql")], { stdio: ["ignore", "ignore", "pipe"] });
+process.env.DATABASE_URL = DB_URL;
+for (const k of ["PLATFORM_IDENTITY", "PLATFORM_SAMPLE_SEED", "PLATFORM_LOCAL_SECRET", "PLATFORM_GOOGLE_CLIENT_ID", "PLATFORM_GOOGLE_CLIENT_SECRET"]) delete process.env[k];
+process.env.PLATFORM_ENVIRONMENT = "local";
+
+const { Db } = await import("../api/src/core.ts");
+const { Secret } = await import("../api/src/platform/config/secret.ts");
+const { aesGcmSecretBox } = await import("../api/src/platform/secret-box/aes-gcm.ts");
+const { ensureMessagesFirm } = await import("../api/src/platform/messages/consent/messages-firm.ts");
+const { seedFirmFrontOffice } = await import("../api/src/front-office/firm-seed.ts");
+const { FrontOfficeMailMatcher, FO_PROSPECT, FO_LEAD } = await import("../api/src/front-office/mail-match/matcher.ts");
+const { MailboxSync, SYNC_JOB, SYNC_EVERY_MS } = await import("../api/src/platform/messages/mailbox/sync/sync.ts");
+const { UnmatchedInbox, RESOLVE_UNMATCHED_KEY, REFILED } = await import("../api/src/platform/messages/mailbox/sync/unmatched.ts");
+const { logPort } = await import("../api/src/platform/observability/log.ts");
+
+// Every byte the process writes (console, Nest's logger and logPort all end there) is kept for I7.
+const said: string[] = [];
+for (const stream of [process.stdout, process.stderr]) {
+  const was = stream.write.bind(stream) as (...a: unknown[]) => boolean;
+  stream.write = ((chunk: unknown, ...rest: unknown[]) => { said.push(typeof chunk === "string" ? chunk : Buffer.from(chunk as Uint8Array).toString("utf8")); return was(chunk, ...rest); }) as typeof stream.write;
+}
+
+const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: DB_URL, options: "-c TimeZone=UTC" }) });
+const box = aesGcmSecretBox({ current: 1, keys: new Map([[1, new Secret("pf19mi check key", randomBytes(32).toString("base64"))]]) });
+try {
+  // ------------------------------------------------------------------------------------------------------- set-up
+  const firm = async (key: string) => {
+    const f = await db.platformFirm.create({ data: { key, operatingName: `Sample ${key}`, countryCode: "CA", status: "ACTIVE", contactEmail: `${key}@firm.example` } });
+    await db.$transaction(async (tx) => { await seedFirmFrontOffice(tx, f.id); await ensureMessagesFirm(tx, f.id); });
+    return f;
+  };
+  const [A, B] = [await firm("pf19mi-a"), await firm("pf19mi-b")];
+  const staff = async (firmId: string, n: string, role: string) => {
+    const s = await db.platformStaff.create({ data: { firmId, email: `${n}@staff.example`, displayName: `Sample ${n}` } });
+    await db.platformRoleGrant.create({ data: { firmId, staffId: s.id, role: role as never, grantedBy: "seed:pf19mi" } });
+    return s.id;
+  };
+  const ADMIN = await staff(A.id, "a-admin", "ADMIN"), AGENT = await staff(A.id, "a-agent", "CASE_OFFICER"), AGENT2 = await staff(A.id, "a-agent2", "CASE_OFFICER");
+  const ctx = (firmId: string, staffId: string, keys: string[]) => ({ staffId, firmId, firmKey: "k", roles: [], keys, duties: [], authTime: Date.now(), via: "local" as const });
+  const adminCtx = ctx(A.id, ADMIN, [RESOLVE_UNMATCHED_KEY]), agentCtx = ctx(A.id, AGENT, []), agent2Ctx = ctx(A.id, AGENT2, []);
+
+  const person = (firmId: string, email: string) => db.foPerson.create({ data: { firmId, givenNames: "Sample", familyName: "Person", email, createdBy: "seed:pf19mi" } });
+  const lead = async (firmId: string, personId: string, state: "OPEN" | "CLOSED" | "ENGAGED" = "OPEN") => {
+    const reason = state === "CLOSED" ? await db.foReason.findFirst({ where: { firmId, kind: "LEAD_CLOSE" } }) : null;
+    return db.foLead.create({ data: { firmId, personId, door: "MANUAL", source: "Sample", state, createdBy: "seed:pf19mi", ...(state === "ENGAGED" ? { engagedAt: new Date(), engagedBy: "seed:pf19mi" } : {}), ...(reason ? { closeReasonId: reason.id, closeReasonKind: "LEAD_CLOSE" as const, closedAt: new Date(), closedBy: "seed:pf19mi" } : {}) } });
+  };
+  const stage = async (firmId: string, kind: "ACTIVE" | "LOST") => (await db.foStage.findFirst({ where: { firmId, pipeline: "INDIVIDUAL", kind } }))!;
+  const prospect = async (firmId: string, personId: string, kind: "ACTIVE" | "LOST" = "ACTIVE") => {
+    const l = await lead(firmId, personId, "ENGAGED");
+    return db.foProspect.create({ data: { firmId, leadId: l.id, type: "INDIVIDUAL", stageId: (await stage(firmId, kind)).id, primaryContactPersonId: personId, subjectPersonId: personId, createdBy: "seed:pf19mi" } });
+  };
+  // Firm A's people: a prospect, a closed lead only, one address on two open records, Firm B's prospect.
+  const pA = await person(A.id, "client-a@sample.example"), PROS_A = await prospect(A.id, pA.id);
+  const pClosed = await person(A.id, "old-lead@sample.example"); await lead(A.id, pClosed.id, "CLOSED");
+  const pTwo = await person(A.id, "two@sample.example"), LEAD_TWO = await lead(A.id, pTwo.id), PROS_TWO = await prospect(A.id, pTwo.id);
+  const pB = await person(B.id, "client-b@sample.example"), PROS_B = await prospect(B.id, pB.id);
+  const pBoth = await person(B.id, "both@sample.example"); await prospect(B.id, pBoth.id);
+  const pBothA = await person(A.id, "both@sample.example"), PROS_BOTH_A = await prospect(A.id, pBothA.id);
+
+  const fake = fakeMailbox(), files = fakeFiles(), audit = fakeAudit();
+  const registry = new MailMatchRegistry();
+  registry.register("front-office", new FrontOfficeMailMatcher(new Db()));
+  const sync = new MailboxSync({ db: new Db(), port: fake, box: () => box, audit: audit as never, match: registry, files });
+  const inbox = new UnmatchedInbox({ db: new Db(), audit: audit as never, match: registry });
+  const connect = async (firmId: string, address: string, owner: string | null) => {
+    const c = fake.consent((await fake.authUrl({ firm_id: firmId, staff_id: owner ?? ADMIN, kind: owner ? "PERSONAL" : "FIRM" })).url, address);
+    const g = await fake.exchange(c.code, c.state), cursor = (await fake.probe({ tokens: g.tokens })).cursor;
+    const id = crypto.randomUUID();
+    await db.msgMailbox.create({ data: { id, firmId, ownerStaffId: owner, provider: "GOOGLE", address, isMain: !owner && address.startsWith("info"), status: "CONNECTED",
+      credential: box.seal({ firmId, personId: id, purpose: "mailbox" }, JSON.stringify(g.tokens)), syncCursor: cursor, connectedBy: `staff:${owner ?? ADMIN}` } });
+    return id;
+  };
+  const INFO_A = await connect(A.id, "info@firm-a.example", null), MINE_A = await connect(A.id, "agent@firm-a.example", AGENT), INFO_B = await connect(B.id, "info@firm-b.example", null);
+  let n = 0;
+  const SECRET_WORDS: string[] = [];
+  const mail = (from: string, to: string, extra: { in_reply_to?: string | null; thread_key?: string; rfc?: string } = {}) => {
+    const subject = `Biometrics - Client Test - W0${100000 + ++n}`, text = `Body text kept private ${randomBytes(6).toString("hex")}`;
+    SECRET_WORDS.push(subject, text);
+    const id = fake.deliver({ rfc_message_id: extra.rfc ?? `<m${n}@sample.example>`, in_reply_to: extra.in_reply_to ?? null, from, to: [to], cc: [], subject, sent_at: new Date(Date.UTC(2026, 11, 6, 10, n)).toISOString(), text, ...(extra.thread_key ? { thread_key: extra.thread_key } : {}) });
+    return { id, rfc: extra.rfc ?? `<m${n}@sample.example>` };
+  };
+  const row = (mailboxId: string, providerId: string) => db.msgEmail.findFirst({ where: { mailboxId, providerMessageId: providerId }, include: { unmatched: true } });
+
+  // ------------------------------------------------------------------------------------------- I2: prospect's address
+  const m1 = mail("Client A <client-a@sample.example>", "info@firm-a.example");
+  const mClosed = mail("old-lead@sample.example", "info@firm-a.example");
+  const mDomain = mail("hr@sample.example", "info@firm-a.example");   // same domain as client-a: never used
+  const r1 = await sync.syncMailbox(A.id, INFO_A);
+  const e1 = await row(INFO_A, m1.id);
+  ok("PF-19mi I2 pass: an email from a prospect's address files to that prospect (rule prospect-address), its body in FilesPort", e1?.filedKind === FO_PROSPECT && e1.filedId === PROS_A.id && e1.filedRule === "prospect-address" && e1.filedBy === "RULE" && !!e1.bodyFileKey && (await files.exists(A.id, e1.bodyFileKey!)), { e1, r1 });
+  const eClosed = await row(INFO_A, mClosed.id), eDomain = await row(INFO_A, mDomain.id);
+  ok("PF-19mi I2 fail: a closed lead's address and an address sharing only the domain → Unmatched, nothing filed, no suggestion", !eClosed?.filedId && eClosed?.unmatched?.state === "OPEN" && JSON.stringify(eClosed.unmatched.suggestions) === "[]" && !eDomain?.filedId && JSON.stringify(eDomain?.unmatched?.suggestions) === "[]", { eClosed, eDomain });
+
+  // ------------------------------------------------------------------------------------------- I1: thread
+  const reply = mail("brother-new@sample.example", "info@firm-a.example", { in_reply_to: m1.rfc });
+  const fresh = mail("brother-new@sample.example", "info@firm-a.example");
+  await sync.syncMailbox(A.id, INFO_A);
+  const eReply = await row(INFO_A, reply.id), eFresh = await row(INFO_A, fresh.id);
+  ok("PF-19mi I1 pass: a reply (In-Reply-To a filed email) from a new address files to the same record by rule thread", eReply?.filedId === PROS_A.id && eReply.filedRule === "thread", eReply);
+  ok("PF-19mi I1 fail: a new email from that address outside the thread → Unmatched (the thread rule does not learn addresses)", !eFresh?.filedId && eFresh?.unmatched?.state === "OPEN", eFresh);
+  const sameThread = mail("someone-else@sample.example", "info@firm-a.example", { thread_key: e1!.threadKey });
+  await sync.syncMailbox(A.id, INFO_A);
+  ok("PF-19mi I1 pass: a message in the provider thread of a filed email (no In-Reply-To) files to the same record", (await row(INFO_A, sameThread.id))?.filedId === PROS_A.id);
+
+  // ------------------------------------------------------------------------------------------- I3: two open records
+  const mTwo = mail("two@sample.example", "info@firm-a.example");
+  await sync.syncMailbox(A.id, INFO_A);
+  const eTwo = await row(INFO_A, mTwo.id), sug = (eTwo?.unmatched?.suggestions ?? []) as { kind: string; id: string }[];
+  ok("PF-19mi I3 pass: an address on an open lead and an open prospect → Unmatched with both suggested, nothing filed", !eTwo?.filedId && sug.length === 2 && sug.some((s) => s.kind === FO_LEAD && s.id === LEAD_TWO.id) && sug.some((s) => s.kind === FO_PROSPECT && s.id === PROS_TWO.id), eTwo);
+  ok("PF-19mi I3 fail (the decision itself): one candidate files, two (even found by two modules) never do", decide([{ record: { kind: "a", id: PROS_A.id }, rule: "x" }, { record: { kind: "a", id: PROS_A.id }, rule: "y" }]).outcome === "filed"
+    && decide([{ record: { kind: "a", id: PROS_A.id }, rule: "x" }, { record: { kind: "b", id: PROS_A.id }, rule: "x" }]).outcome === "unmatched");
+
+  // ------------------------------------------------------------------------------------------- I4: link and learn
+  const listed = await inbox.list(adminCtx);
+  const uFresh = listed.find((u) => u.emailId === eFresh!.id)!, uClosed = listed.find((u) => u.emailId === eClosed!.id)!;
+  const l1 = await inbox.link(adminCtx, uFresh.id, { record: { kind: FO_PROSPECT, id: PROS_A.id }, learnAddress: true });
+  const l0 = await inbox.link(adminCtx, uClosed.id, { record: { kind: FO_PROSPECT, id: PROS_A.id } });
+  const next = mail("brother-new@sample.example", "info@firm-a.example"), nextOld = mail("old-lead@sample.example", "info@firm-a.example");
+  await sync.syncMailbox(A.id, INFO_A);
+  const eNext = await row(INFO_A, next.id), eNextOld = await row(INFO_A, nextOld.id), eLinked = await row(INFO_A, fresh.id);
+  ok("PF-19mi I4 pass: linking from Unmatched with Add this address files it by STAFF, learns the address, and the next email from it files itself (learned-address)",
+    l1.learned && eLinked?.filedBy === "STAFF" && eLinked.filedId === PROS_A.id && eLinked.unmatched?.state === "LINKED" && eNext?.filedId === PROS_A.id && eNext.filedRule === "learned-address", { l1, eLinked, eNext });
+  ok("PF-19mi I4 fail: linking without Add this address learns nothing: the next email from that address → Unmatched", !l0.learned && !eNextOld?.filedId && eNextOld?.unmatched?.state === "OPEN", { l0, eNextOld });
+  const refiled = audit.entries.filter((e) => e.action === REFILED);
+  ok("PF-19mi I4 pass (SA-11-39): each link is one mail.refiled audit line with action link and ids only", refiled.length === 2 && refiled.every((e) => (e.detail as { action?: string }).action === "link"), refiled);
+  ok("PF-19mi I4 fail: linking again → 409 RESOLVED; linking to a record that is not the firm's → RECORD_NOT_FOUND",
+    (await throwsCode(() => inbox.link(adminCtx, uFresh.id, { record: { kind: FO_PROSPECT, id: PROS_A.id } }))) === "RESOLVED"
+    && (await throwsCode(() => inbox.link(adminCtx, listed.find((u) => u.emailId === eTwo!.id)!.id, { record: { kind: FO_PROSPECT, id: PROS_B.id } }))) === "RECORD_NOT_FOUND");
+
+  // ------------------------------------------------------------------------------------------- I5: personal mailbox
+  const pTwoMail = mail("two@sample.example", "agent@firm-a.example"), pUnknown = mail("stranger@sample.example", "agent@firm-a.example"), pKnown = mail("client-a@sample.example", "agent@firm-a.example");
+  const rp = await sync.syncMailbox(A.id, MINE_A);
+  const ePTwo = await row(MINE_A, pTwoMail.id), ePUnknown = await row(MINE_A, pUnknown.id), ePKnown = await row(MINE_A, pKnown.id);
+  const ownerSees = (await inbox.list(agentCtx)).some((u) => u.emailId === ePTwo?.id), adminSees = (await inbox.list(adminCtx)).some((u) => u.emailId === ePTwo?.id), otherSees = (await inbox.list(agent2Ctx)).some((u) => u.emailId === ePTwo?.id);
+  ok("PF-19mi I5 pass: a personal mailbox's Unmatched email is listed to its owner; a matched one files", ownerSees && ePKnown?.filedId === PROS_A.id, { ownerSees, ePKnown });
+  ok("PF-19mi I5 fail: an Admin holding the Unmatched key and another agent do not see it, and the Admin cannot link it (not found)",
+    !adminSees && !otherSees && (await throwsCode(() => inbox.link(adminCtx, ePTwo!.unmatched!.id, { record: { kind: FO_LEAD, id: LEAD_TWO.id } }))) === "NOT_FOUND", { adminSees, otherSees });
+  ok("PF-19mi I5 fail: an unknown sender in a personal mailbox is never stored (AG-10-69 rule 4)", ePUnknown === null && rp.skipped >= 1, { rp });
+  ok("PF-19mi I5 pass: the firm mailbox's entries are listed to the Admin, not to an agent without the key", (await inbox.list(adminCtx)).some((u) => u.mailbox === "FIRM") && !(await inbox.list(agent2Ctx)).some((u) => u.mailbox === "FIRM"));
+
+  // ------------------------------------------------------------------------------------------- I6: fetched twice
+  const before = await db.msgEmail.count({ where: { firmId: A.id } });
+  const again = await sync.syncMailbox(A.id, INFO_A);
+  await db.msgMailbox.update({ where: { id: INFO_A }, data: { syncCursor: "1000" } });   // the cursor moved back to the start
+  const back = await sync.syncMailbox(A.id, INFO_A);
+  const twice = mail("client-a@sample.example", "info@firm-a.example");
+  const [ra, rb] = await Promise.all([sync.syncMailbox(A.id, INFO_A), sync.syncMailbox(A.id, INFO_A)]);
+  const after = await db.msgEmail.count({ where: { firmId: A.id } }), twiceRows = await db.msgEmail.count({ where: { mailboxId: INFO_A, providerMessageId: twice.id } });
+  ok("PF-19mi I6 pass: a second run and a run from a cursor moved back bring nothing new; a new message read by two runs at once → one row",
+    again.fetched === 0 && back.fetched === 0 && back.duplicate > 0 && twiceRows === 1 && after === before + 1 && ra.error === null && rb.error === null && ra.filed + rb.filed === 1 && ra.duplicate + rb.duplicate >= 1, { again, back, ra, rb, before, after });
+  ok("PF-19mi I6 fail (the database refuses a second row of one provider message id)", await db.msgEmail.create({ data: { firmId: A.id, mailboxId: INFO_A, direction: "INBOUND", providerMessageId: twice.id, threadKey: "x", fromAddress: "a@sample.example", sentAt: new Date() } }).then(() => false, (e) => (e as { code?: string }).code === "P2002"));
+
+  // ------------------------------------------------------------------------------------------- I8: firm walls
+  const cross = mail("client-b@sample.example", "info@firm-a.example"), both = mail("both@sample.example", "info@firm-a.example");
+  await sync.syncMailbox(A.id, INFO_A);
+  const eCross = await row(INFO_A, cross.id), eBoth = await row(INFO_A, both.id);
+  ok("PF-19mi I8 pass: an address on a prospect in both firms files in firm A to firm A's prospect only", eBoth?.filedId === PROS_BOTH_A.id && eBoth.firmId === A.id, eBoth);
+  ok("PF-19mi I8 fail: firm B's prospect's address in firm A's mail → Unmatched in A with no suggestion; firm B holds no email at all",
+    !eCross?.filedId && JSON.stringify(eCross?.unmatched?.suggestions) === "[]" && (await db.msgEmail.count({ where: { firmId: B.id } })) === 0 && (await db.msgEmail.count({ where: { filedId: PROS_B.id } })) === 0, eCross);
+  ok("PF-19mi I8 fail: firm B's run over firm A's mailbox id finds nothing (not connected in B)", (await sync.syncMailbox(B.id, INFO_A)).error === "not_connected");
+  ok("PF-19mi I8 fail: firm B's Admin lists none of firm A's Unmatched and cannot link one (not found)",
+    (await inbox.list(ctx(B.id, ADMIN, [RESOLVE_UNMATCHED_KEY]))).length === 0 && (await throwsCode(() => inbox.link(ctx(B.id, ADMIN, [RESOLVE_UNMATCHED_KEY]), eCross!.unmatched!.id, { record: { kind: FO_PROSPECT, id: PROS_B.id } }))) === "NOT_FOUND");
+  await sync.syncMailbox(B.id, INFO_B);
+  ok("PF-19mi I8 pass: firm B's own mailbox is read in its own run (empty inbox, no error)", (await sync.syncMailbox(B.id, INFO_B)).error === null);
+
+  // ------------------------------------------------------------------------------------------- I9: job, registry
+  const clock = new FakeClock(new Date("2026-12-06T10:00:00Z")), jobs = fakeJobs(clock);
+  const sync2 = new MailboxSync({ db: new Db(), port: fake, box: () => box, audit: audit as never, match: registry, files, now: () => clock.now() });
+  await MailboxSync.start(jobs, sync2);
+  const q1 = await sync2.queue(jobs, A.id), q2 = await sync2.queue(jobs, A.id);
+  const viaJob = mail("client-a@sample.example", "info@firm-a.example");
+  await jobs.runDue();
+  ok("PF-19mi I9 pass: the firm's job runs its mailboxes (a new email filed) and queues once per 5-minute slot", q1.queued && !q2.queued && (await row(INFO_A, viaJob.id))?.filedId === PROS_A.id, { q1, q2 });
+  const viaJob2 = mail("client-a@sample.example", "info@firm-a.example");
+  await clock.advance(SYNC_EVERY_MS - 60_000); const early = await row(INFO_A, viaJob2.id);
+  await clock.advance(60_000); const late = await row(INFO_A, viaJob2.id);
+  ok("PF-19mi I9 fail: nothing runs before the next slot; the next run comes 5 minutes on", early === null && late?.filedId === PROS_A.id && SYNC_JOB === "messages.mailbox.sync", { early: !!early, late: !!late });
+  const r2 = new MailMatchRegistry(); r2.register("front-office", fakeMailMatcher(["fo-lead"], {}));
+  ok("PF-19mi I9 fail: a second module claiming a kind, or a second matcher for a module, is refused", (await throwsCode(async () => r2.register("cases", fakeMailMatcher(["fo-lead"], {})))).includes("already belongs") && (await throwsCode(async () => r2.register("front-office", fakeMailMatcher(["x"], {})))).includes("already has"));
+
+  // ------------------------------------------------------------------------------------------- R1: review round 1
+  {
+    // I1 (review r1) and N1 (review r2): a PROVIDER_ERROR on one message stops the run and keeps the cursor. During an
+    // outage (the mailbox does not answer a probe) it never counts, so nothing is lost; a message refused on 3 runs
+    // while the mailbox answers is passed by, and the next one files.
+    const poison = mail("client-a@sample.example", "info@firm-a.example"), after1 = mail("client-a@sample.example", "info@firm-a.example");
+    const { MailboxRefused } = await import("../ports/mailbox.ts");
+    let down = true, poisonOn = true;
+    const flaky = { ...fake, provider: fake.provider,
+      async probe(c: Parameters<typeof fake.probe>[0]) { if (down) throw new MailboxRefused("PROVIDER_ERROR", "503"); return fake.probe(c); },
+      async fetchMessage(c: Parameters<typeof fake.fetchMessage>[0], id: string) { if (down || (poisonOn && id === poison.id)) throw new MailboxRefused("PROVIDER_ERROR", "unreadable"); return fake.fetchMessage(c, id); } };
+    const syncP = new MailboxSync({ db: new Db(), port: flaky as never, box: () => box, audit: audit as never, match: registry, files });
+    const outage: string[] = [];
+    for (let i = 0; i < 4; i++) outage.push(String((await syncP.syncMailbox(A.id, INFO_A)).error));
+    down = false; poisonOn = false;
+    const healed = await syncP.syncMailbox(A.id, INFO_A);
+    ok("PF-19mi R2 N1 fail: a 4-run outage (503 on every message, the mailbox not answering) loses nothing: the cursor stays, and once it ends both emails file",
+      outage.every((x) => x === "provider_error") && healed.error === null && (await row(INFO_A, poison.id))?.filedId === PROS_A.id && (await row(INFO_A, after1.id))?.filedId === PROS_A.id, { outage, healed });
+    const poison2 = mail("client-a@sample.example", "info@firm-a.example"), after2 = mail("client-a@sample.example", "info@firm-a.example");
+    poisonOn = true;
+    const flaky2 = { ...flaky, async fetchMessage(c: Parameters<typeof fake.fetchMessage>[0], id: string) { if (id === poison2.id) throw new MailboxRefused("PROVIDER_ERROR", "unreadable"); return fake.fetchMessage(c, id); } };
+    const syncQ = new MailboxSync({ db: new Db(), port: flaky2 as never, box: () => box, audit: audit as never, match: registry, files });
+    const tries = [await syncQ.syncMailbox(A.id, INFO_A), await syncQ.syncMailbox(A.id, INFO_A)];
+    const stuck = await row(INFO_A, after2.id);
+    const third = await syncQ.syncMailbox(A.id, INFO_A);
+    const mbx = await db.msgMailbox.findUnique({ where: { id: INFO_A } });
+    ok("PF-19mi R1 I1 pass: a message refused on 3 runs while the mailbox answers is passed by, the next one files, and the mailbox says message_unreadable",
+      tries.every((t) => t.error === "provider_error") && stuck === null && third.error === null && third.unreadable === 1 && (await row(INFO_A, after2.id))?.filedId === PROS_A.id && mbx?.lastErrorCode === "message_unreadable", { tries, third, code: mbx?.lastErrorCode });
+    ok("PF-19mi R1 I1 fail: the unreadable message is not stored", (await row(INFO_A, poison2.id)) === null);
+    const clean = mail("client-a@sample.example", "info@firm-a.example");
+    await syncQ.syncMailbox(A.id, INFO_A);
+    ok("PF-19mi R2 nit 2: the next clean run clears message_unreadable", (await db.msgMailbox.findUnique({ where: { id: INFO_A } }))?.lastErrorCode === null && (await row(INFO_A, clean.id))?.filedId === PROS_A.id);
+    await db.msgMailbox.update({ where: { id: INFO_A }, data: { lastErrorCode: null } });
+    // I3: an unreadable From is kept as "" (unknown sender), never the mailbox's own address.
+    const odd = mail("undisclosed-recipients:;", "info@firm-a.example");
+    await sync.syncMailbox(A.id, INFO_A);
+    const eOdd = await row(INFO_A, odd.id);
+    ok("PF-19mi R1 I3 pass: an unreadable From is stored as an unknown sender (\"\"), INBOUND, in Unmatched", eOdd?.fromAddress === "" && eOdd.direction === "INBOUND" && eOdd.unmatched?.state === "OPEN", eOdd);
+    ok("PF-19mi R1 I3 fail: it is never recorded as sent by the firm's own mailbox", eOdd?.fromAddress !== "info@firm-a.example");
+    // nit 3: a non-ASCII address is linked but not learned (msg_address_link holds plain ASCII), never a 500.
+    const uni = mail("jos\u00e9@sample.example", "info@firm-a.example");
+    await sync.syncMailbox(A.id, INFO_A);
+    const eUni = await row(INFO_A, uni.id);
+    const lu = await inbox.link(adminCtx, eUni!.unmatched!.id, { record: { kind: FO_PROSPECT, id: PROS_A.id }, learnAddress: true });
+    ok("PF-19mi R1 nit 3 pass/fail: a non-ASCII sender is linked (filed) but not learned, no error", lu.linked && !lu.learned && (await row(INFO_A, uni.id))?.filedId === PROS_A.id, lu);
+    // I2: a run that throws still queues the firm's next run (review r2 nit 1: syncFirm itself throws here); one throwing
+    // mailbox does not stop the others.
+    const clock3 = new FakeClock(new Date("2026-12-07T10:00:00Z")), jobs3 = fakeJobs(clock3);
+    const dbDown = { msgMailbox: { findMany: async () => { throw new Error("database down"); } } };
+    const broken = new MailboxSync({ db: dbDown as never, port: fake, box: () => box, audit: audit as never, match: registry, files, now: () => clock3.now() });
+    await MailboxSync.start(jobs3, broken);
+    await broken.queue(jobs3, A.id);
+    await jobs3.runDue();
+    const keys = jobs3.jobs.map((j) => j.key), slot = Math.floor(clock3.now().getTime() / SYNC_EVERY_MS);
+    ok("PF-19mi R1 I2 pass: a run that throws (the firm's mailboxes cannot be read) still queues the next slot", keys.includes(`${SYNC_JOB}:${A.id}:${slot + 1}`) && jobs3.jobs.some((j) => j.status === "failed"), keys);
+    const boxDown = new MailboxSync({ db: new Db(), port: fake, box: () => { throw new Error("box down"); }, audit: audit as never, match: registry, files });
+    const res = await boxDown.syncFirm(A.id);
+    ok("PF-19mi R1 I2 fail: each throwing mailbox is one sync_failed result, the others still run (two mailboxes in firm A)", res.length === 2 && res.every((x) => x.error === "sync_failed"), res);
+  }
+
+  // ------------------------------------------------------------------------------------------- B1: break round 1
+  {
+    // M1: a NUL character in a header (PostgreSQL text cannot hold one) no longer stalls the mailbox.
+    const nul = fake.deliver({ rfc_message_id: "<nul@sample.example>", in_reply_to: null, from: "client-a@sample.example", to: ["info@firm-a.example"], cc: [], subject: "Hello\u0000there", sent_at: "2026-12-06T11:00:00.000Z", text: "x" });
+    const behind = mail("client-a@sample.example", "info@firm-a.example");
+    const rn = await sync.syncMailbox(A.id, INFO_A);
+    const eNul = await row(INFO_A, nul);
+    ok("PF-19mi B1 M1 pass: an email with a NUL in its subject is stored (NUL dropped) and the email behind it files", rn.error === null && eNul?.filedId === PROS_A.id && !eNul.subject?.includes("\u0000") && (await row(INFO_A, behind.id))?.filedId === PROS_A.id, { rn });
+    const nulReply = fake.deliver({ rfc_message_id: "<nr@sample.example>", in_reply_to: "<x\u0000y@evil.example>", from: "client-a@sample.example", to: ["info@firm-a.example"], cc: [], subject: "Re", sent_at: "2026-12-06T11:01:00.000Z", text: "x" });
+    const behind2 = mail("client-a@sample.example", "info@firm-a.example");
+    const rn2 = await sync.syncMailbox(A.id, INFO_A);
+    ok("PF-19mi B2 M1 pass/fail: a NUL in In-Reply-To no longer stalls the mailbox: it files (NUL dropped) and the email behind it too", rn2.error === null && (await row(INFO_A, nulReply))?.filedId === PROS_A.id && (await row(INFO_A, behind2.id))?.filedId === PROS_A.id, rn2);
+    ok("PF-19mi B1 M1 fail: a NUL inside an address is not an address", (await import("../ports/mail-match.ts")).mailAddress("a\u0000b@sample.example") === null);
+    // M2: a colleague's address is never learned and never files their personal mail to a record.
+    const fromColleague = mail("a-agent2@staff.example", "info@firm-a.example");
+    await sync.syncMailbox(A.id, INFO_A);
+    const eCol = await row(INFO_A, fromColleague.id);
+    const lc = await inbox.link(adminCtx, eCol!.unmatched!.id, { record: { kind: FO_PROSPECT, id: PROS_A.id }, learnAddress: true });
+    const privateMail = mail("a-agent2@staff.example", "agent@firm-a.example");
+    await sync.syncMailbox(A.id, MINE_A);
+    ok("PF-19mi B1 M2 pass: linking a colleague's email files it but does not learn the staff address", lc.linked && !lc.learned && (await db.msgAddressLink.count({ where: { address: "a-agent2@staff.example" } })) === 0, lc);
+    ok("PF-19mi B1 M2 fail: the colleague's next private email to a personal mailbox is not filed to the record (not stored)", (await row(MINE_A, privateMail.id)) === null);
+    // break r2 m3: a staff "+tag" address is not learned either.
+    const plusCol = mail("a-agent2+x@staff.example", "info@firm-a.example");
+    await sync.syncMailbox(A.id, INFO_A);
+    const ePlus = await row(INFO_A, plusCol.id);
+    const lp = await inbox.link(adminCtx, ePlus!.unmatched!.id, { record: { kind: FO_PROSPECT, id: PROS_A.id }, learnAddress: true });
+    ok("PF-19mi B2 m3 pass/fail: a staff address with a +tag is linked but never learned", lp.linked && !lp.learned, lp);
+    // fresh break M1: a "+tag" of the firm's own mailbox is never learned, and mail that only names it is not filed by it.
+    const alias = mail("info+forms@firm-a.example", "info@firm-a.example");
+    await sync.syncMailbox(A.id, INFO_A);
+    const eAlias = await row(INFO_A, alias.id);
+    const la = await inbox.link(adminCtx, eAlias!.unmatched!.id, { record: { kind: FO_PROSPECT, id: PROS_A.id }, learnAddress: true });
+    const viaAlias = fake.deliver({ rfc_message_id: "<va@sample.example>", in_reply_to: null, from: "my-friend@sample.example", to: ["agent@firm-a.example"], cc: ["info+forms@firm-a.example"], subject: "private", sent_at: "2026-12-06T11:02:00.000Z", text: "x" });
+    await sync.syncMailbox(A.id, MINE_A);
+    ok("PF-19mi B3 M1 pass: an email from the firm mailbox's +tag alias is OUTBOUND, linked but never learned", eAlias?.direction === "OUTBOUND" && la.linked && !la.learned && (await db.msgAddressLink.count({ where: { address: "info+forms@firm-a.example" } })) === 0, { dir: eAlias?.direction, la });
+    ok("PF-19mi B3 M1 fail: a private email in a personal mailbox that only Cc's the alias is not filed or stored", (await row(MINE_A, viaAlias)) === null);
+    // M3: an address learned for a record files to it only while that record is open.
+    const pRel = await person(A.id, "rel-lead@sample.example"), LEAD_REL = await lead(A.id, pRel.id);
+    const first = mail("relative1@sample.example", "info@firm-a.example");
+    await sync.syncMailbox(A.id, INFO_A);
+    await inbox.link(adminCtx, (await row(INFO_A, first.id))!.unmatched!.id, { record: { kind: FO_LEAD, id: LEAD_REL.id }, learnAddress: true });
+    const whileOpen = mail("relative1@sample.example", "info@firm-a.example");
+    await sync.syncMailbox(A.id, INFO_A);
+    const reason = await db.foReason.findFirst({ where: { firmId: A.id, kind: "LEAD_CLOSE" } });
+    await db.foLead.update({ where: { id: LEAD_REL.id }, data: { state: "CLOSED", closeReasonId: reason!.id, closeReasonKind: "LEAD_CLOSE", closedAt: new Date(), closedBy: "seed:pf19mi" } });
+    const afterClose = mail("relative1@sample.example", "info@firm-a.example");
+    await sync.syncMailbox(A.id, INFO_A);
+    ok("PF-19mi B1 M3 pass: while the lead is open, the learned address files to it", (await row(INFO_A, whileOpen.id))?.filedId === LEAD_REL.id);
+    const eAfter = await row(INFO_A, afterClose.id);
+    ok("PF-19mi B1 M3 fail: once the lead is closed, the learned address no longer files: Unmatched", !eAfter?.filedId && eAfter?.unmatched?.state === "OPEN", eAfter);
+  }
+
+  // ------------------------------------------------------------------------------------------- I7: no content in logs
+  logPort.info("pf19mi_check_marker", { step: "logs" });
+  const out = said.join(""), auditText = JSON.stringify(audit.entries);
+  const leaked = SECRET_WORDS.filter((w) => out.includes(w) || auditText.includes(w));
+  ok("PF-19mi I7 pass: no subject or body appears in any log line or audit line (every byte written kept and searched)", SECRET_WORDS.length > 20 && out.includes("pf19mi_check_marker") && leaked.length === 0, leaked.slice(0, 3));
+  const planted = SECRET_WORDS[0];
+  logPort.info("pf19mi_planted", { subject: planted } as never);
+  console.log(`planted ${planted}`);
+  ok("PF-19mi I7 fail (the search works): a subject planted on stdout is found", said.join("").includes(planted));
+  ok("PF-19mi I7 pass: logPort redacts a subject field passed to it (PF-23), so that line holds no subject", said.some((l) => l.includes("pf19mi_planted") && !l.includes(planted)));
+  ok("PF-19mi I7 pass: the audit lines carry ids and rule names, never an address", !/@sample\.example/.test(auditText));
+} catch (e) {
+  fail++; console.log(`FAIL  PF-19mi: the check stopped — ${String((e as Error).message).slice(-600)}`);
+} finally {
+  await db.$disconnect();
+  try { execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", DB]); } catch { /* left for prune-test-dbs.sh */ }
+}
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
