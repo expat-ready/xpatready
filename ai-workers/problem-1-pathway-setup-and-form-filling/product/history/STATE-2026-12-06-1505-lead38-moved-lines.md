@@ -1,0 +1,9 @@
+# STATE lines moved by Lead 38, 6 Dec 15:05 IST (word for word; size wall)
+
+🤝 **Lead 38 → the new account's Lead, 6 Dec 13:3x IST (account switch 14:00, plan 88%):** read RESUME block "Switch of 6 Dec 14:00" items 1-9 first (items 6-9 are mine: P-930 strategy desk on Fable medium; P-931 Track T; P-932 20 starts in the first 2 h, founder fast-track steps on request; P-933 one-time merge-main for QA-887-red PRs; new runtime row QA-882..884). **Done:** #5389 (QA-887) merged 13:05 IST by the founder; #5338 and #5372 closed and reopened by the desk on the founder's own typed instruction (fresh runs); #5380 closed into #5382. **Open:** #5382 records (P-930..P-932) waits for the founder's hand merge, because the records queue times out after 3 min 20 s while jobs wait 12-13 min for runners (lasting fix: a records-queue checks_timeout pipeline PR, founder merges, post-switch). P-933 and this line are on lead/2026-12-06e-backup (54dcee7990 and later): after #5382 merges, cut a NEW lead/* from origin/main, cherry-pick them, open the records PR. Queued at 13:23: #5263, #5221, #5278. Conflicts being merged by their lanes: #5275, #5288 (renumbers to QA-888), #5272. #5300 merges main (P-933). #5339 split (b). Works 89 at 13:23 (ladder 14:00 91). **Safety-check refusals (P-892):** the Lead's re-run and reopen of #5338/#5372 were refused "[Undermining Oversight]"; never route a refused step around it. Desk local_52cbac2b; manifest and desk hand-over in side-session-notes/local_7590d997…/.
+
+## Older pointer lines (word for word)
+
+🗂 Lead 29 → 30 and Lead 28 → 29 🤝 lines: word for word in `history/STATE-2026-12-05-1935-lead30-moved-lines.md`.
+🗂 Lead 28's ▶️ line and the Lead 27 → Lead 28 🤝 line: word for word in `history/STATE-2026-12-05-1635-lead28-handover-moved.md`.
+🗂 Pointer lines (Lead 26 → 27 🤝, Lead 26 ▶️, Lead 24 → 25 🤝, Lead 23/22): word for word in `history/STATE-2026-12-05-1600-lead28-moved-lines.md`.
