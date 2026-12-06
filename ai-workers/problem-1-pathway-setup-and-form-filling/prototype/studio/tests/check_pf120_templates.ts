@@ -8,6 +8,9 @@
 //   T5 rollback writes a new version with a reason; an ExpatReady email's rollback by a non-Owner is refused;
 //   T6 a firm route cannot edit, reset or switch off an ExpatReady email (403) and can read it;
 //   T7 a new ExpatReady email version is used by the next send at once.
+//   T8 (part 3a, SA-5-78) "Send me a test" reaches only the caller's own address as a platform account email (no firm's
+//      outbox row), "[Test]" in the subject, one ALLOWED line; a body naming an address is refused 422 and nothing is sent;
+//      no test-send key → 403; a draft that Publish would refuse is refused in the same words; nothing saved → 409.
 // Plus the keys' seed (Lead's ruling on Question 2), who may, the database's rules and walls, and the migration's rollback.
 // One process: scratch databases, a small Nest app of PF-4's and PF-4s's own classes and this feature, PF-19b's real
 // send path. No model call (US$0).
@@ -36,7 +39,7 @@ const sql = (q: string, user = "xr_studio") => sqlOn(DB, q, user);
 const refusedBySql = (q: string, like: RegExp, user = "xr_studio") => { try { sql(q, user); return false; } catch (e) { return like.test(String((e as { stderr?: unknown }).stderr ?? e)); } };
 
 type Version = { channel: string; language: string; version: number; state: string; subject: string | null; body: string; note: string | null; rollbackOf: number | null; publisher: string | null; author: string | null };
-type Body = { code?: string; detail?: string; token?: string; draft?: string; version?: number; state?: string; superseded?: number | null; rollbackOf?: number; readOnly?: boolean; canEdit?: boolean;
+type Body = { code?: string; detail?: string; sentTo?: string; sent?: "draft" | number; subject?: string; token?: string; draft?: string; version?: number; state?: string; superseded?: number | null; rollbackOf?: number; readOnly?: boolean; canEdit?: boolean;
   fields?: Record<string, string | undefined>; templates?: { key: string; readOnly?: boolean; published?: { version: number }[]; drafts?: unknown[] }[];
   versions?: Version[]; drafts?: { state: string; body: string }[]; wording?: { version: number; subject: string | null; body: string }[] };
 type Res = { status: number; body: Body };
@@ -75,6 +78,8 @@ const { ConsentStore } = await import("../api/src/platform/messages/consent/cons
 const { auditEvent } = await import("../api/src/platform/audit/audit-event.ts");
 const { channelsOf } = await import("../api/src/platform/messages/send/channels.ts");
 const { Messages } = await import("../api/src/platform/messages/send/messages.ts");
+const { MessagesMail } = await import("../api/src/platform/messages/send/mail.ts");
+const { TEMPLATE_TEST_MAIL } = await import("../api/src/platform/messages/platform-templates/test-send.ts");
 const { LocalFiles } = await import("../api/src/front-office/files.ts");
 const feature = (await import("../api/src/features/platform-global-templates.ts")).default;
 const { FIRM_TEMPLATE_FEATURES, NoFirmFeatures } = await import("../api/src/platform/messages/platform-templates/firm.ts");
@@ -89,11 +94,16 @@ try {
   // The features port's stand-in for R1.121: the Sample firm has "video_meetings", the solo firm has none.
   const has = new Map<string, Set<string>>();
   const features = { has: async (firmId: string, f: string) => has.get(firmId)?.has(f) ?? false };
+  // Part 3a: the test's mail is PF-19p's platform account mail over PF-19b's real send path (the app binds MESSAGES_MAIL).
+  const testFiles = new LocalFiles(join(WORK, "files"));
+  const testJobs = fakeJobs(new FakeClock(new Date()));
+  const testMessages = new Messages({ db: owner as never, consent: new ConsentStore(auditEvent, new FakeClock(new Date())), files: testFiles, jobs: testJobs, alerts: () => fakeAlerts(), channels: channelsOf([["EMAIL", localEmail]]) });
+  const testMail = new MessagesMail({ db: owner as never, messages: testMessages as never, files: testFiles });
   @Module({ controllers: [PlatformIdentityController, SystemIdentityController, ...feature.controllers] as never[],
     providers: [Db, { provide: APP_GUARD, useClass: ConfigReadGuard }, { provide: PlatformClock, useValue: clock }, { provide: IDENTITY_PORT, useValue: firmLocal }, PlatformIdentity, PlatformGuard, { provide: APP_GUARD, useExisting: PlatformGuard },
       { provide: SYSTEM_IDENTITY_PORT, useValue: systemLocal }, SystemIdentity, SystemPlaneWall, SystemGuard, { provide: APP_GUARD, useExisting: SystemGuard },
       { provide: APP_INTERCEPTOR, useClass: FirmWallsInterceptor }, ...feature.providers.filter((p) => !(typeof p === "object" && p !== null && "provide" in p && p.provide === FIRM_TEMPLATE_FEATURES)),
-      { provide: FIRM_TEMPLATE_FEATURES, useValue: features }] as never[] }) class TestApp {}
+      { provide: FIRM_TEMPLATE_FEATURES, useValue: features }, { provide: TEMPLATE_TEST_MAIL, useValue: testMail }] as never[] }) class TestApp {}
   const app = await NestFactory.create(TestApp, { logger: false });
   app.use(requestMiddleware());
   await app.listen(0, "127.0.0.1"); apps.push(app);
@@ -310,12 +320,79 @@ try {
   ok("PF-120 fail (break m6): a firm's copy inserted while an ExpatReady email of its key is being catalogued waits for it and is refused; no firm copy exists",
     copyWhile.status !== 0 && /ExpatReady-owned email/.test(copyWhile.stderr) && sql(`select count(*) from msg_template where key = '${raceKey}' and firm_id is not null`) === "0", copyWhile.stderr);
 
+  // ------------------------------------------------------------- T8: "Send me a test" (part 3a, SA-5-78, P-916)
+  const TS = "/api/system/templates/:key/test-send", tKey = "sales.pf120_check.test", TT = `${T}/${tKey}`;
+  const created8 = await call(base, "POST", T, { token: pubT, body: { ...library, key: tKey, name: "Sample test welcome", fields: { lead_first_name: ["EMAIL", "WHATSAPP"] } } });
+  const pubEmail = `publisher.pf120@expatready.example`;
+  const outbox = (where: string) => Number(sql(`select count(*) from msg_outbox where ${where}`));
+  const firmRows0 = outbox("firm_id is not null"), mine0 = outbox(`address = '${pubEmail}'`);
+  const nothing = await call(base, "POST", `${TT}/test-send`, { token: pubT, body: { channel: "EMAIL", language: "en" } });
+  ok("PF-120 T8 fail: a test with no saved draft and nothing published → 409 NOTHING_TO_SEND, one REFUSED line, nothing sent",
+    created8.status === 201 && nothing.status === 409 && nothing.body.code === "NOTHING_TO_SEND" && lines("REFUSED", TS, PUB) === 1 && outbox(`address = '${pubEmail}'`) === mine0, { created8: created8.body, nothing: nothing.body });
+  const d8 = await call(base, "PUT", `${TT}/draft`, { token: pubT, body: { channel: "EMAIL", language: "en", subject: "Hello {{ lead_first_name }}", body: "Hi {{ lead_first_name }}, welcome." } });
+  const sent8 = await call(base, "POST", `${TT}/test-send`, { token: pubT, body: { channel: "EMAIL", language: "en" } });
+  const row8 = sql(`select concat_ws('|', audience, coalesce(firm_id::text, '-'), state, class) from msg_outbox where address = '${pubEmail}' order by created_at desc limit 1`);
+  const id8 = sql(`select id from msg_outbox where address = '${pubEmail}' order by created_at desc limit 1`);
+  const job8 = testJobs.jobs.filter((j) => (j.payload as { outboxId?: string }).outboxId === id8);
+  ok("PF-120 T8 pass: \"Send me a test\" sends the saved draft to the caller's own address only, \"[Test]\" with Sample values, as a platform account email (no firm), dispatched after the commit (one platform send job, no firm); one ALLOWED line; no firm's outbox row; the line holds neither the wording nor the address",
+    d8.status === 200 && sent8.status === 200 && sent8.body.sentTo === pubEmail && sent8.body.sent === "draft" && sent8.body.state === "QUEUED" && sent8.body.subject === "[Test] Hello Sample lead_first_name"
+    && outbox(`address = '${pubEmail}'`) === mine0 + 1 && row8 === "PLATFORM_ACCOUNT|-|QUEUED|TRANSACTIONAL" && job8.length === 1 && (job8[0].payload as { platform?: boolean }).platform === true && lines("ALLOWED", TS, PUB) === 1 && outbox("firm_id is not null") === firmRows0
+    && sql(`select count(*) from plat_system_audit where route = '${TS}' and (target::text like '%${pubEmail}%' or target::text like '%welcome%')`) === "0", { d8: d8.body, sent8: sent8.body, row8, jobs: job8.length });
+  const typed = await call(base, "POST", `${TT}/test-send`, { token: pubT, body: { channel: "EMAIL", language: "en", to: "someone.else@example.com" } });
+  const noKey = await call(base, "POST", `${TT}/test-send`, { token: supportT, body: { channel: "EMAIL", language: "en" } });
+  const unknownKey = await call(base, "POST", `${T}/sales.pf120_check.none/test-send`, { token: pubT, body: { to: "x" } });
+  ok("PF-120 T8 fail: a body naming an address is refused 422 (nothing sent to it); no test-send key (Support) → 403 with one REFUSED line; an unknown key → 404 before the body; still one email to the caller",
+    typed.status === 422 && outbox(`address = 'someone.else@example.com'`) === 0 && noKey.status === 403 && lines("REFUSED", TS, SUPPORT) === 1 && unknownKey.status === 404 && unknownKey.body.code === "NOT_FOUND"
+    && outbox(`address = '${pubEmail}'`) === mine0 + 1, { typed: typed.body, noKey: [noKey.status, noKey.body.code], unknownKey: unknownKey.body });
+  await call(base, "PUT", `${TT}/draft`, { token: pubT, body: { channel: "EMAIL", language: "en", subject: "Hello", body: "Hi {{ passport_number }}" } });
+  const bad8 = await call(base, "POST", `${TT}/test-send`, { token: pubT, body: { channel: "EMAIL", language: "en" } });
+  await call(base, "PUT", `${TT}/draft`, { token: pubT, body: { channel: "WHATSAPP", language: "en", body: "Hi {{ lead_first_name }}" } });
+  const wa8 = await call(base, "POST", `${TT}/test-send`, { token: pubT, body: { channel: "WHATSAPP", language: "en" } });
+  ok("PF-120 T8 fail/pass: a draft Publish would refuse is refused for a test in the same words (422 UNKNOWN_FIELD, nothing sent); a WhatsApp template's test goes to the caller by email, labelled",
+    bad8.status === 422 && bad8.body.code === "UNKNOWN_FIELD" && /\{\{ passport_number \}\} is not a field/.test(bad8.body.fields?.body ?? "")
+    && wa8.status === 200 && wa8.body.subject === "[Test] WhatsApp: Sample test welcome" && outbox(`address = '${pubEmail}'`) === mine0 + 2, { bad8: bad8.body, wa8: wa8.body });
+
+  // Review r1 I1: after Publish there is no draft, so a test sends the newest published version.
+  await call(base, "PUT", `${TT}/draft`, { token: pubT, body: { channel: "EMAIL", language: "en", subject: "Published {{ lead_first_name }}", body: "Hi {{ lead_first_name }}, v1." } });
+  const tok8 = (await call(base, "GET", TT, { token: pubT })).body as { drafts?: { channel: string; language: string; draft: string }[] };
+  const pub8 = await call(base, "POST", `${TT}/publish`, { token: pubT, body: { channel: "EMAIL", language: "en", note: "Sample", expectedVersion: 0, draft: tok8.drafts?.find((d) => d.channel === "EMAIL" && d.language === "en")?.draft } });
+  const fromVersion = await call(base, "POST", `${TT}/test-send`, { token: pubT, body: { channel: "EMAIL", language: "en" } });
+  // Breaker r1 M1: French with no published English is refused for a test as Publish refuses it.
+  await call(base, "PUT", `${TT}/draft`, { token: pubT, body: { channel: "WHATSAPP", language: "fr", body: "Bonjour {{ lead_first_name }}" } });
+  const frNoEn = await call(base, "POST", `${TT}/test-send`, { token: pubT, body: { channel: "WHATSAPP", language: "fr" } });
+  // Breaker r1 m2: a subject over 200 characters once filled is refused, never cut without a word.
+  await call(base, "PUT", `${TT}/draft`, { token: pubT, body: { channel: "EMAIL", language: "en", subject: `${"a".repeat(185)} {{ lead_first_name }}`, body: "Hi" } });
+  const long8 = await call(base, "POST", `${TT}/test-send`, { token: pubT, body: { channel: "EMAIL", language: "en" } });
+  ok("PF-120 T8 pass/fail: with no draft a test sends the newest published version (its number and wording); French with no published English is refused 422 NO_ENGLISH_BODY as Publish refuses it; a filled subject over 200 characters is refused 422",
+    pub8.status === 200 && fromVersion.status === 200 && fromVersion.body.sent === 1 && fromVersion.body.subject === "[Test] Published Sample lead_first_name"
+    && frNoEn.status === 422 && frNoEn.body.code === "NO_ENGLISH_BODY" && long8.status === 422 && /at most 200/.test(long8.body.fields?.subject ?? "") && outbox(`address = '${pubEmail}'`) === mine0 + 3,
+    { pub8: pub8.body, fromVersion: fromVersion.body, frNoEn: frNoEn.body, long8: long8.body });
+
+  // Review r2 Nit 1, breaker r2 m1: the limit counts as the real send counts (string length), so 89 emoji (178, saved at 199) and a
+  // Sample field fill past 200 and are refused, though they are fewer than 200 characters to the eye.
+  const emojiDraft = await call(base, "PUT", `${TT}/draft`, { token: pubT, body: { channel: "EMAIL", language: "en", subject: `${"\u{1F600}".repeat(89)} {{ lead_first_name }}`, body: "Hi" } });
+  const emoji8 = await call(base, "POST", `${TT}/test-send`, { token: pubT, body: { channel: "EMAIL", language: "en" } });
+  // Breaker r2 m2: the cut for "[Test] " keeps an accent with its letter (e + combining acute is one character).
+  const accentDraft = await call(base, "PUT", `${TT}/draft`, { token: pubT, body: { channel: "EMAIL", language: "en", subject: `${"a".repeat(192)}e\u0301b`, body: "Hi" } });
+  const accent8 = await call(base, "POST", `${TT}/test-send`, { token: pubT, body: { channel: "EMAIL", language: "en" } });
+  // Review r2 Nit 2: with two published versions a test sends the newest (2), not the first.
+  await call(base, "PUT", `${TT}/draft`, { token: pubT, body: { channel: "EMAIL", language: "en", subject: "Second {{ lead_first_name }}", body: "Hi {{ lead_first_name }}, v2." } });
+  const tok8b = (await call(base, "GET", TT, { token: pubT })).body as { drafts?: { channel: string; language: string; draft: string }[] };
+  const pub8b = await call(base, "POST", `${TT}/publish`, { token: pubT, body: { channel: "EMAIL", language: "en", note: "Sample", expectedVersion: 1, draft: tok8b.drafts?.find((d) => d.channel === "EMAIL" && d.language === "en")?.draft } });
+  const fromV2 = await call(base, "POST", `${TT}/test-send`, { token: pubT, body: { channel: "EMAIL", language: "en" } });
+  ok("PF-120 T8 fail/pass: a filled subject over 200 as the real send counts it (emoji) is refused 422; the cut for \"[Test]\" never splits a letter from its accent and stays within 200; with versions 1 and 2 published a test sends version 2",
+    emojiDraft.status === 200 && accentDraft.status === 200 && emoji8.status === 422 && /is 201 characters/.test(emoji8.body.fields?.subject ?? "") && /at most 200/.test(emoji8.body.fields?.subject ?? "")
+    && accent8.status === 200 && accent8.body.subject === `[Test] ${"a".repeat(192)}` && (accent8.body.subject?.length ?? 999) <= 200
+    && pub8b.status === 200 && fromV2.status === 200 && fromV2.body.sent === 2 && fromV2.body.subject === "[Test] Second Sample lead_first_name"
+    && outbox(`address = '${pubEmail}'`) === mine0 + 5,
+    { emojiDraft: emojiDraft.status, accentDraft: accentDraft.status, emoji8: emoji8.body, accent8: [accent8.status, accent8.body.subject?.length, accent8.body.subject?.slice(-4)], pub8b: pub8b.body, fromV2: fromV2.body });
+
   // ------------------------------------------------------------------------------------------- who may
   const sup = await Promise.all([["GET", T], ["POST", `${E}/publish`]].map(([m, p]) => call(base, m, p, { token: supportT, body: m === "GET" ? undefined : { channel: "EMAIL", language: "en", note: "x", expectedVersion: 4 } })));
   const firmOnSystem = await call(base, "GET", T, { token: firmA });
   const pubList = await call(base, "GET", T, { token: pubT });
   ok("PF-120 fail/pass (keys): Support (no template key) → 403 on the list and on publish; a firm's token → 403 on our console's routes; the Content publisher lists the catalogue",
-    sup.every((x) => x.status === 403) && firmOnSystem.status === 403 && pubList.status === 200 && pubList.body.templates?.length === 5, { sup: sup.map((x) => [x.status, x.body.code]), firm: firmOnSystem.status, pub: pubList.status });
+    sup.every((x) => x.status === 403) && firmOnSystem.status === 403 && pubList.status === 200 && pubList.body.templates?.length === 6, { sup: sup.map((x) => [x.status, x.body.code]), firm: firmOnSystem.status, pub: pubList.status });
   // The Platform Owner role ends: the next change is refused at once (the keys are read again under the change).
   sql(`update plat_system_role_grant set ended_at = now() where staff_id = '${OWNER}'`);
   const ended = await call(base, "PUT", `${E}/draft`, { token: ownerT, body: words1 });

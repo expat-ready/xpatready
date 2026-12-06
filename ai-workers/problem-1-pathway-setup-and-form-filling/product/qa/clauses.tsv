@@ -174,8 +174,8 @@ R1.60	2	the same signature event again makes none	confirmed	qa/reports/2026-12-0
 R1.61	1	One link opens the document to sign, then the invoice to pay	confirmed	qa/reports/2026-12-03-after-merge-qaJ.md	3fb87f34e	2026-12-03
 R1.61	2	it works once and expires	confirmed	qa/reports/2026-12-03-after-merge-qaJ.md	3fb87f34e	2026-12-03
 R1.61	3	a used or forwarded-after-use link refused in words	confirmed	qa/reports/2026-12-03-after-merge-qaJ.md	3fb87f34e	2026-12-03
-R1.62	1	A client signs in and sees only their own cases and the progress stream with "last update"	not			
-R1.62	2	another client's case by URL refused	not			
+R1.62	1	A client signs in and sees only their own cases and the progress stream with "last update"	not	qa/reports/2026-12-06-capability-R1.62.md	17da947d	2026-12-06
+R1.62	2	another client's case by URL refused	not	qa/reports/2026-12-06-capability-R1.62.md	17da947d	2026-12-06
 R1.63	1	As C6.4	confirmed	qa/CAPABILITIES.md	fe388b64	2026-11-16
 R1.64	1	A dropped upload resumes where it stopped (tus)	confirmed	qa/reports/2026-12-05-capability-R1.64.md	aa36a1bca	2026-12-05
 R1.64	2	a finished file is stored once	confirmed	qa/reports/2026-12-05-capability-R1.64.md	aa36a1bca	2026-12-05
