@@ -1,15 +1,22 @@
-# PR #5514 (R1.106 fix, QA-899..902): what the Lead does (P-911: a lane posts only comments; ready, label, merge and gate decisions are the Lead's)
+# PR #5514 (R1.106 fix, QA-899..902): lines for the Lead to post (P-911: a lane may not post gate lines)
 
-Posted by: screens lane, cloud, for Lead 43 (started by Founder desk 2). Already posted on the PR as comments: `Reviewer: Changes b36ee2e320…` (round 1), `Reviewer: Block 1b48308d3c…` (round 2) with the question below, and the hand-over (https://github.com/expat-ready/xpatready/pull/5514#issuecomment-7463199086).
+Posted by: screens lane, cloud, for Lead 43 (started by Founder desk 2). On the PR already: round 1 `Changes b36ee2e320…`, round 2 `Block 1b48308d3c…` with the round-3 question, and the hand-over (#issuecomment-7463199086). Lead 43's answer (via the desk): a fresh reviewer on the whole head. Done: the fresh reviewer read the whole head 16171e4f58 and approved, with 0 Important and 2 Nit (record: `product/screens/R1.106-fix/fresh-review.md`).
 
-## Decision 1 (REVIEW.md §6)
-Round 2 ended in Block (its one Important, #6, fixed in 19e26a1ede). Choose: `Lead allows round 3:` or a fresh reviewer on the whole head 1e9ab2bfd09bae7060c4cc9bd6efe0e1bbbee8ad. Recommendation: a fresh reviewer (needs no Lead line, reads the migration end to end). The lane launches it on your answer and posts `Fresh reviewer: <verdict> <head>`.
+## Line 1 (post as is)
+Fresh reviewer: Approve 16171e4f584e13c9d4030326301de2c86b5da0bd
 
-## Then (the Lead's steps, after a `Fresh reviewer: Approve <head>` line)
-* Mark the PR ready (`gh pr ready 5514`): the full check runs once (P-371); the brief's Done when needs CI green.
-* The brief says no label and no merge by the lane; the `review: approved` label is yours.
-* qa: re-walk R1.106 with `tests/qa/r1106_screens_walk.ts` and a walks.yml j_106 run on main's head for Works (ruling (c) on #5479).
+## Line 2 (post with the PR's head sha, alone on its line)
+Reviewer: Approve <the PR's head: the commit that adds this file>
+
+Every commit after 16171e4f58 is records only: `product/screens/R1.106-fix/fresh-review.md`, `journey-test-fresh-reviewer-2026-12-06.md` (2d100048ed) and this file. No code changed. The lane's PR comment after the push names the exact sha.
+
+## Then
+* The migration `20261206190000_library-score-grids__r1106_grid_words` (two nullable columns, `score_words_ok` checks, rollback.sql) is ready for the Lead's read before the label.
+* The desk presses Ready; the full check runs once (P-371); the brief's Done when needs CI green. No label and no merge by the lane (the brief).
+* qa: re-walk R1.106 with `tests/qa/r1106_screens_walk.ts`, and a walks.yml j_106 run on main's head for Works (ruling (c) on #5479).
+* The fresh reviewer's two Nits, answered without a code change: (1) the port contract's new "complete" clause passes over an empty list on the fake (the fake gives no grids; W3 and W4 prove the behaviour); (2) qa's walk S2 never opens the sources fold-out (qa's file, kept byte for byte with #5479; the question is open for qa).
+* Its questions for the Lead: who re-imports and re-releases the Express Entry grids on the demo (until then the demo shows the keys); whether runs saved before this change, showing their stored total without "so far", are accepted as history; whether the case side's score table (`web/src/runtime/eligibility-scores.tsx`) needs the same words.
 
 ## Facts for the record
-* Done when walk: 34/34 twice at the final head 1e9ab2bfd0 (fresh isolated copies walk1065 :4515, walk1066 :4516), main 22/34.
-* The PR body's Checks section is from the first push: `gh api -X PATCH` on the body is refused in this lane (P-911); the hand-over comment carries the current checks.
+* Done when walk: 34/34 twice at code head 1e9ab2bfd0 (fresh copies walk1065 :4515, walk1066 :4516); the fresh reviewer also got 34/34 at 16171e4f58; main 22/34.
+* The PR body's Checks section is from the first push: `gh api -X PATCH` on the body is refused in this lane (P-911). The hand-over comment carries the current checks.
