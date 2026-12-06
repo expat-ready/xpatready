@@ -15,7 +15,7 @@ import { SKILLS, withScores, WITH_SPOUSE, type GridScore as EngineGrid } from ".
 import { kkey, type Known } from "../../../engine/resolver.ts";
 import {
   AssessInput, EligibilityRefused, EligibilityResult, type AssessableRelease, type EligibilityPort, type EligibilityReason,
-  type EligibilityRole, type GridScore, type MissingFact, type RequiredFact, type RequiredFacts, type RuleLine,
+  type EligibilityRole, type GridScore, type MissingFact, type RequiredFact, type RequiredFacts, type RuleLine, type RuleSource,
 } from "../../../ports/eligibility.port.ts";
 
 /** One release row as the adapter reads it (config_release). */
@@ -72,7 +72,9 @@ export function gridFacts(s: Snapshot): { role: EligibilityRole; key: string }[]
 const missingOf = (m: string): MissingFact => (m === "spouse" ? { role: "spouse", key: WITH_SPOUSE.accompanying } : m.startsWith("spouse:") ? { role: "spouse", key: m.slice(7) } : { role: "principal", key: m });
 /** AS-1x: the engine's grid as the port's (a spouse's line keyed "spouse.<factor>", so it never reads as the principal's). */
 /** R1.106 QA-899, QA-902: each line and the grid in words (the grid's own labels), and whether the total is complete. */
-const portGrid = (g: EngineGrid): GridScore => ({ grid: g.grid, total: g.total, complete: g.complete, words: g.label.slice(0, 500), lines: g.lines.map((l) => ({ factor: l.role === "SPOUSE" ? `spouse.${l.factor}` : l.factor, points: l.points, max: l.max, source_ref: l.source_ref.slice(0, 2000), ...(l.label ? { words: l.label.slice(0, 500) } : {}) })) });
+const portGrid = (g: EngineGrid): GridScore => ({ grid: g.grid, total: g.total, complete: g.complete, words: g.label.slice(0, 500), lines: g.lines.map((l) => ({ factor: l.role === "SPOUSE" ? `spouse.${l.factor}` : l.factor, points: l.points, max: l.max, source_ref: l.source_ref.slice(0, 2000), ...(l.label ? { words: l.label.slice(0, 500) } : {}), ...(l.source ? { source: portSource(l.source) } : {}) })) });
+/** R1.106 QA-900: a grid row's source as the port's RuleSource (the grid file allows a longer section than a rule). */
+const portSource = (r: NonNullable<EngineGrid["lines"][number]["source"]>): RuleSource => (r === "Sample" ? { sample: true } : { url: r.url, section: r.section.slice(0, 200), quote: r.quote.slice(0, 2000), date: r.date });
 
 export class ConfiguratorEligibility implements EligibilityPort {
   constructor(private readonly releases: ReleaseReader) {}

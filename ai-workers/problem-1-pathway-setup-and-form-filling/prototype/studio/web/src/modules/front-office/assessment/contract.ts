@@ -28,9 +28,9 @@ export const Facts = z.object({ release_id: z.string(), facts: z.array(Fact) });
 const Source = z.union([z.object({ sample: z.literal(true) }), z.object({ url: z.string(), quote: z.string().optional(), date: z.string(), page: z.string().optional(), section: z.string().optional() }).passthrough()]).nullable();
 const RuleLine = z.object({ role: Role, ref: z.string(), words: z.string(), state: z.enum(["met", "not_met", "not_answered"]), source: Source });
 export type RuleLine = z.infer<typeof RuleLine>;
-/** R1.106: `words` names a line's factor and the grid in words (QA-899); `complete` false: the total is points so far
+/** R1.106: `source` is where a line's points come from, whole (QA-900); `words` names a line's factor and the grid in words (QA-899); `complete` false: the total is points so far
  *  (QA-902). Both absent on a run stored before them. */
-const Grid = z.object({ grid: z.string(), total: z.number(), words: z.string().optional(), complete: z.boolean().optional(), lines: z.array(z.object({ factor: z.string(), points: z.number().nullable(), max: z.number().nullable(), source_ref: z.string().nullable(), words: z.string().optional() })) });
+const Grid = z.object({ grid: z.string(), total: z.number(), words: z.string().optional(), complete: z.boolean().optional(), lines: z.array(z.object({ factor: z.string(), points: z.number().nullable(), max: z.number().nullable(), source_ref: z.string().nullable(), words: z.string().optional(), source: Source.optional() })) });
 export type Grid = z.infer<typeof Grid>;
 
 export const Run = z.object({

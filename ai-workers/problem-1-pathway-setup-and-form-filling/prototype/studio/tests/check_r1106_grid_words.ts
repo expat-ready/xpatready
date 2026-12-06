@@ -5,7 +5,7 @@
 //   W1 the import: a factor's label and fact_words are read; fact_words naming a fact no factor reads is refused; a grid
 //      without them keeps its hash (the new keys are never written when absent);
 //   W2 AS-1c's files: every factor has a label and every fact a grid reads has words, each ending "(Sample wording)";
-//   W3 the door: a score line and its grid carry `words`; a missing fact the release's library has no meaning for is
+//   W3 the door: a score line and its grid carry `words`, a line its `source` whole (page, section, quote, date; QA-900); a missing fact the release's library has no meaning for is
 //      named by the grid's fact_words (FACT_MISSING and requiredFacts); `complete` false while a line waits;
 //   W4 the panel's total: "—" when every line waits, "N so far" when some do, the total once complete (a run stored
 //      before `complete` read from its lines).
@@ -25,11 +25,12 @@ const ok = (n: string, c: unknown, d?: unknown) => { if (c) pass++; else fail++;
 // ---------------------------------------------------------------- Sample fixture (test values, not IRCC's)
 const COMBO = "r1106.sample_combo", EDU = "person.sample_education", AGE = "person.sample_age";
 const b = (field: string, value: unknown, points: number) => ({ when: { op: "eq", field, value }, points, source_ref: "Sample" as const });
+const CITED = { url: "https://example.org/sample-page", section: "Sample section", quote: "Sample quoted words", date: "2026-12-01" };   // test words, not an official page
 const file = (over: Record<string, unknown> = {}) => ({
   key: "r1106.grid", label: "R1.106 grid (Sample)", selection_model: "DRAW_RANKING", pass_mark: null, maximum: 100, combinations: [COMBO], source_ref: "Sample",
   factors: [
     { key: "r1106.education", role: "PRINCIPAL", label: "Education (Sample wording)", facts: [EDU], maximum: 50, source_ref: "Sample", bands: [b(EDU, "degree", 50), b(EDU, "none", 0)] },
-    { key: "r1106.age", role: "PRINCIPAL", facts: [AGE], maximum: 50, source_ref: "Sample", bands: [b(AGE, "young", 50), b(AGE, "older", 10)] },
+    { key: "r1106.age", role: "PRINCIPAL", facts: [AGE], maximum: 50, source_ref: CITED, bands: [{ ...b(AGE, "young", 50), source_ref: { ...CITED, quote: "Sample band words" } }, b(AGE, "older", 10)] },
   ],
   language_conversion: [],
   fact_words: { [EDU]: "The person's highest education (Sample wording)" },
@@ -78,8 +79,14 @@ for (const name of ["express-entry-fsw.json", "express-entry-crs.json"]) {
   ok("W3 fail: a missing fact with neither is named by its key", miss(AGE) === AGE, none.reasons);
   const req = (await door.requiredFacts(row.id)).facts.find((f) => f.key === EDU);
   ok("W3 pass: requiredFacts words the fact the same way", req?.wording === "The person's highest education (Sample wording)", req);
+  const ageLine = grid?.lines.find((l) => l.factor === "r1106.age");
+  ok("W3 pass (QA-900): a waiting line carries its factor's source whole: page, section, quote and date", JSON.stringify(ageLine?.source) === JSON.stringify(CITED), ageLine);
+  ok("W3 pass (QA-900): a Sample factor's line says Sample", JSON.stringify(grid?.lines.find((l) => l.factor === "r1106.education")?.source) === JSON.stringify({ sample: true }), grid?.lines);
   const all = await door.assess({ release_id: row.id, persons: [{ role: "principal", known: { [EDU]: "degree", [AGE]: "young" } }] });
   ok("W3 pass: every fact answered, complete is true and the total earned", all.scores[0]?.complete === true && all.scores[0].total === 100, all.scores[0]);
+  const earned = all.scores[0]?.lines.find((l) => l.factor === "r1106.age")?.source;
+  ok("W3 pass (QA-900): an earned line carries the band's own source, its quote included", !!earned && "quote" in earned && earned.quote === "Sample band words", earned);
+  ok("W3 fail (QA-900): never the factor's quote in place of the band's", !!earned && "quote" in earned && earned.quote !== CITED.quote, earned);
 }
 
 // ---------------------------------------------------------------- W4. the panel's total

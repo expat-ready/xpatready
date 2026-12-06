@@ -149,7 +149,7 @@ function Rules({ rules }: { rules: RuleLine[] }) {
             <li key={i} data-rule={r.ref} className="flex flex-col gap-0.5">
               <span className="flex flex-wrap items-center gap-2"><Pill tone={tone}>{word}</Pill><span className="min-w-0 [overflow-wrap:anywhere]">{r.words}</span></span>
               <span className="text-xs text-text-muted">{!r.source ? "No source named." : "sample" in r.source ? <Pill>Sample</Pill>
-                : <>Source: <a href={r.source.url} target="_blank" rel="noreferrer" className="text-text-link hover:underline [overflow-wrap:anywhere]">{r.source.url}</a>{r.source.section ? <>, {r.source.section}</> : null} (read {r.source.date}){r.source.quote ? <span data-rule-quote className="block [overflow-wrap:anywhere]">“{r.source.quote}”</span> : null}</>}</span>
+                : <>Source: <a href={r.source.url} target="_blank" rel="noreferrer" className="text-text-link underline [overflow-wrap:anywhere]">{r.source.url}</a>{r.source.section ? <>, {r.source.section}</> : null} (read {r.source.date}){r.source.quote ? <span data-rule-quote className="block [overflow-wrap:anywhere]">“{r.source.quote}”</span> : null}</>}</span>
             </li>
           );
         })}
@@ -164,7 +164,11 @@ function Rules({ rules }: { rules: RuleLine[] }) {
  *  shown: the port carries no pass mark yet (concept Question 1), so none is invented. */
 function ScoreGrid({ g }: { g: Grid }) {
   const name = g.words ?? g.grid;
-  const cited = g.lines.filter((l) => l.source_ref);
+  // QA-900: each line's source, grouped by its official page (the address once, then each line's section, date and the
+  // words quoted); a Sample line says so; a run stored before `source` shows the short words it stored.
+  const cited = g.lines.filter((l) => l.source || l.source_ref);
+  const pages = new Map<string, typeof cited>();
+  for (const l of cited) { const k = l.source && "url" in l.source ? l.source.url : ""; pages.set(k, [...(pages.get(k) ?? []), l]); }
   return (
     <div data-score-grid={g.grid} className="flex flex-col gap-1">
       <p className="text-xs font-medium">Score: {name}</p>
@@ -174,9 +178,18 @@ function ScoreGrid({ g }: { g: Grid }) {
       </Table>
       {cited.length ? (
         <FoldOut data-score-sources className="text-xs" summaryClassName="text-xs font-medium" summary={<>Sources of the points ({cited.length})</>}>
-          <ul className="mt-1 flex flex-col gap-1">
-            {cited.map((l) => <li key={l.factor} data-score-source={l.factor} className="[overflow-wrap:anywhere]"><span className="font-medium">{l.words ?? l.factor}:</span> <span className="text-text-muted">{l.source_ref === "Sample" ? "Sample" : l.source_ref}</span></li>)}
-          </ul>
+          <div className="mt-1 flex flex-col gap-2">
+            {[...pages].map(([url, ls]) => (
+              <div key={url || "other"} className="flex flex-col gap-1">
+                {url ? <p className="[overflow-wrap:anywhere]">Source: <a href={url} target="_blank" rel="noreferrer" className="text-text-link underline">{url}</a></p> : null}
+                <ul className="flex flex-col gap-1">
+                  {ls.map((l) => <li key={l.factor} data-score-source={l.factor} className="[overflow-wrap:anywhere]"><span className="font-medium">{l.words ?? l.factor}:</span>{" "}
+                    {l.source && "url" in l.source ? <span className="text-text-muted">{l.source.section} (read {l.source.date}) <span data-score-quote>“{l.source.quote}”</span></span>
+                      : l.source ? <Pill>Sample</Pill> : <span className="text-text-muted">{l.source_ref === "Sample" ? "Sample" : l.source_ref}</span>}</li>)}
+                </ul>
+              </div>
+            ))}
+          </div>
         </FoldOut>
       ) : null}
     </div>
