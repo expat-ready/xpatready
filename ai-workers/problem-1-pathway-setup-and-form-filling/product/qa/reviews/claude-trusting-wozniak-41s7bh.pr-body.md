@@ -31,9 +31,10 @@ Docs read: none (no new library API; `document.activeElement` and `requestAnimat
 Explainer: the find box's second focus try waits for the next frame; if the person moved to another field meanwhile, it now leaves them there.
 Cost: US$0, live AI off. Context share: small.
 
-**Review:** round 1 on d660d31807 (Opus screen-reviewer, breaker pass folded in): Changes, 1 Important (below 768 px "/" from a link or button opened the bar unfocused), fixed in this head with the new check failing first; 1 Pre-existing (with 400 ms late frames, a Find button click at 390 px loses focus to the page as the button hides, and the wrapper's onBlur closes the bar again; same on origin/main, normal frames pass; for a later row). Round 2 below.
+**Review:** round 1 on d660d31807 (Opus screen-reviewer, breaker pass folded in): Changes, 1 Important (below 768 px "/" from a link or button opened the bar unfocused), fixed in this head with the new check failing first; 1 Pre-existing (with 400 ms late frames, a Find button click at 390 px loses focus to the page as the button hides, and the wrapper's onBlur closes the bar again; same on origin/main, normal frames pass; for a later row). Round 2 on 71237d67f9 (diff since d660d31807): **Approve**, 0 Important; the reviewer's own 390 px script (link, button, field moved to, Safari-like Find tap; normal and late frames) passes. Gate line: `Reviewer: Approve 71237d67f9bb91e77ccf4f8ca0e0ec2774834409`; commits after it add only `qa/reviews/` records.
 
-**Questions:** none.
+**Questions for the tech lead:**
+1. Two minor focus leftovers at phone width with late frames, both outside QA-876's rule: (a) round 1's Pre-existing above (Find click, bar closes again); (b) "/" and then a move to another field before the frame: that field keeps focus as intended, but the bar across the header stays shown, since the box never took focus and its close-on-leave never runs. Recommendation: one Minor bug row for the screens lane (close the bar when the late try declines; keep the bar open when focus leaves to the page as the Find button hides), not in this PR.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

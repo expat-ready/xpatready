@@ -50,3 +50,36 @@ finding 1 does.
 Not tested: real Safari/iOS (button focus was simulated), a real touch device.
 
 Reviewer: Changes d660d318075ba55bf69cabb49bceea69bed7a618
+
+---
+
+# Review, round 2: diff only, `git diff d660d31807 71237d67f9`
+
+Head 71237d67f9bb91e77ccf4f8ca0e0ec2774834409. Isolated copy rev876 :4590, PLATFORM_IDENTITY=local, live AI off.
+
+**0 Important, 0 Nit, 0 Pre-existing (new)**
+
+* **Round 1 Important 1: fixed.** `find-box.tsx:47-49` saves `from = document.activeElement` before the first try. The late
+  try also acts when `a === from`, so it now acts whenever focus has not moved since the open, which is the
+  root-cause form. A "/" cannot start from a field (`slashOpens`), so `from` is never a field the person typed in. If a
+  Find click leaves a field focused (a browser that does not blur on button click), the late try still focuses the box
+  the person asked for.
+* **My 390 px script, re-run on this head** (real key presses, normal and 400 ms-late frames), all as expected:
+  link then "/" gives box focused; button then "/" gives box focused; link, "/", then another field before the frame:
+  that field keeps focus; a Safari-like Find click (mousedown default prevented) gives box focused.
+* **New test `tests/check_qa876_narrow_slash.ts`:** N1 and N1s test the round-1 case and N2 tests QA-876 at 390 px.
+  The PR body says N1 and N1s fail on d660d31807. I did not re-run that, but my round-1 script showed the same
+  `{"tag":"A","find":false}` there. The test uses its own injected link and field, never :4400, and has a run-suites usage line.
+  It is adequate.
+* **Runs on this head:** check_qa876_narrow_slash N1/N1s/N2 PASS twice; check_qa876 L1/L2 PASS twice; check_qa860 6/6 PASS
+  (T1-T4 and no page error); check_pf30s 95/98, only the 3 known F12 placeholder lines.
+* **PR body claims:** they match the code and runs. "Nothing else looks different" now holds for the narrow-width "/" path.
+  Pre-existing finding 2 is recorded for a later row.
+
+**Questions (left-out work, for a later row; not from this diff):** with late frames at 390 px, "/" then a move to
+another field before the frame leaves that field focused, as intended. But the bar across the header stays shown
+(`boxShown:true`), because the box never took focus and so its `onBlur` close never runs. It comes from round 1's
+QA-876 guard, not this diff, and is minor (the field below stays usable). It could go in the same later row as
+pre-existing finding 2.
+
+Reviewer: Approve 71237d67f9bb91e77ccf4f8ca0e0ec2774834409
