@@ -168,12 +168,27 @@ try {
   const evs = eventsOf(b1.id), row1 = await db.foCalendarEvent.findMany({ where: { bookingId: b1.id } });
   ok("FO-3s4 (2): 20 reschedules in a row leave ONE external event, with the last SEQUENCE and the last time", evs.length === 1 && evs[0].sequence === after20.sequence && evs[0].start === after20.startsAt.toISOString() && row1.length === 1 && row1[0].sequence === after20.sequence, { evs, seq: after20.sequence });
   ok("FO-3s4 (2) fail: the older moves' jobs wrote nothing (one insert, later writes are patches of that event)", fake.calls.filter((c) => c.method === "upsertEvent" && c.args?.booking_id === b1.id && c.args?.patch === false).length === 1);
+  ok("FO-3s4 (2): only the current SEQUENCE's job calls the calendar: two writes in all for 20 moves (the insert, then one patch)", fake.calls.filter((c) => c.method === "upsertEvent" && c.args?.booking_id === b1.id).length === 2, fake.calls.filter((c) => c.method === "upsertEvent" && c.args?.booking_id === b1.id).length);
   await svc.staffCancel(ctx(H), b1.id);
   await jobs.runDue();
   ok("FO-3s4 (2): a cancel deletes the event (and its row)", eventsOf(b1.id).length === 0 && (await db.foCalendarEvent.count({ where: { bookingId: b1.id } })) === 0);
   const b0 = await staffBook("2026-10-28 10:00", "keep");
   await jobs.runDue();
   ok("FO-3s4 (2) fail: a booking left alone keeps its event", eventsOf(b0.id).length === 1);
+  // (1) Events Expat Ready wrote itself are ignored: the provider reports b0's own event as busy; moving b0 by 15 minutes
+  // into its own old time is not "busy on the calendar", while the same block for another booking is.
+  fake.setBusy("primary", [{ start: iso("2026-10-28 10:00"), end: iso("2026-10-28 10:30") }]);
+  connections.forget(A.id, H.id);
+  const ownMove = await svc.staffReschedule(ctx(H), b0.id, { startsAt: iso("2026-10-28 10:15") }).then(() => null, (e: unknown) => bodyOf(e) as { warnings?: { code: string }[] });
+  ok("FO-3s4 (1): the host's own written event is not a busy time: moving that booking 15 minutes into its own old time gives no CALENDAR_BUSY", !(ownMove?.warnings ?? []).some((w) => w.code === "CALENDAR_BUSY"), ownMove);
+  await svc.staffReschedule(ctx(H), b0.id, { startsAt: iso("2026-10-28 10:00") }).catch(() => undefined);
+  fake.setBusy("primary", [{ start: iso("2026-10-28 10:45"), end: iso("2026-10-28 11:15") }]);
+  connections.forget(A.id, H.id);
+  const foreign = await staffBook("2026-10-28 10:45", "foreign").then(() => null, (e: unknown) => bodyOf(e) as { warnings?: { code: string }[] });
+  ok("FO-3s4 (1) fail: a block that is not one of Expat Ready's own events warns CALENDAR_BUSY", (foreign?.warnings ?? []).some((w) => w.code === "CALENDAR_BUSY"), foreign);
+  fake.setBusy("primary", []);
+  connections.forget(A.id, H.id);
+  await jobs.runDue();
 
   // ------------------------------------------------------------- (2) a throwing upsertEvent never loses the booking
   port.throwOnUpsert = true;
