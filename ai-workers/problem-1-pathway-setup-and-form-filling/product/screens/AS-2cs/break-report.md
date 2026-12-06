@@ -66,3 +66,24 @@ Note: `244b911c19` (review round 1) landed on the branch while this ran; the cop
 "Send by email" (not drawn until PF-19s). Uploads, hostile PDFs, rules that hide fields, 100 programs / 400 combinations: this row has no upload,
 no rule editing, one run per dialog. Non-Latin letters print as "?" in the copy ("Łucja" → "?ucja", "李小龍" → "???"): AS-2c's renderer (PF-Fp
 `docxTextPdf`), not this dialog. M5 (AG-3-38 vs sharing after Engage) and M6 (Touch list) are the tech lead's questions.
+
+## Merge break pass (b65e067b8f)
+Breaker: independent context, 6 Dec, diff-only: `83509c996c..b65e067b8f` (origin/main `4021e1d77c`; AS-2cs code unchanged). Copy `isolated.sh brk 4493`
+(PLATFORM_IDENTITY=local, live AI off, US$0), stopped after use. `check_as2cs_share_browser.ts` on it: **50/50**. Probes: scratch Playwright scripts
+on reviewed, engaged prospects (FO-12s Follow-ups section above the Assessment panel) and engaged/closed leads. **0 Blocker, 0 Major, 0 new Minor.**
+* Focus order: on the prospect page Tab reaches Add to follow-up (y 497) before Share with client (y 1941), DOM order = visual order. Escape on
+  either dialog returns focus to its own opener; only one dialog at a time; Share opens right after the follow-up dialog closes. Held.
+* 1024 px and 200 % zoom (720×450 CSS at ×2), with and without an enrolled follow-up run: no sideways scroll on page or dialog; dialog inside the
+  viewport; Share in view and the top element at its centre (not obscured; Follow-ups section has no z-index). Held.
+* Keyboard only on the prospect page: Enter opens, Tab to the preview link, Enter opens the blob preview, Tab to Share, Enter → 1 copy, focus back on
+  Share with client, Tab to the document's Open, Enter → blob popup. Held.
+* Reload with the dialog open → no dialog, 0 copies, both sections redrawn. Reload while the Share POST is held 1.5 s → 0 copies, no half state. Held.
+* Going-cold follow-up switched on: Add to follow-up ("Added to…", 1 run) then Share → 1 copy, toast, focus to Share; reverse order → same, the
+  follow-up focus returns to its own button. With the follow-up off, its refusal stays in its dialog and Share is unaffected. Held.
+* Lost prospect / closed lead: Follow-ups says "not in an open stage" / "not open", no Add button; no Share button; preview on the closed lead → 409.
+  Both still show "Engage the lead to share an assessment" (finding 5 above, unchanged by the merge, AS-2cs code; not a new finding). Engaged lead
+  page: Share works, Escape returns focus, Follow-ups says "not open". No page error in any walk.
+* Migrations: main's only new one, `20261206050000_shared__pf118_analytics_view`, inserts one row in `plat_system_role_permission` (its dynamic
+  ALTERs run only over that table). No change to `fo_assessment`, `fo_assessment_fact`, `fo_assessment_share` or the Prisma schema. Held.
+
+Verdict: Approve

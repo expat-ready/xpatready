@@ -67,3 +67,17 @@ Reviewer: Approve 83509c996cad127fd7be356312163126cbdf194d
 check_as2cs_share_browser 50/50, check_fo15s 56/56, check_as2c_client_copy 39/39, check_fo15b 40/40 (run-suites, exit 0);
 typecheck PASS after `prisma generate` (main's new tables). Commits after it are records only (`review-fresh.md`, this file, the
 hand-over), so the line to post names the PR's head after `git diff 83509c996c..HEAD --stat`. #5263 (FO-15s) is still not in main.)
+
+Comment 11 (merge after #5263 FO-15s merged: GitHub showed a conflict, so origin/main merged once more, P-270; diff-only re-review,
+reviewer + breaker, Lead 38; the gate line now):
+
+Reviewer: Approve b65e067b8fc26f61363ca5e831b3023d21fe2c0c
+
+(0 Important. b65e067b8f merges origin/main 4021e1d77c cleanly; every AS-2cs and FO-15s line is byte-identical to the approved
+83509c996c; the PR's diff vs main is now 19 files, all AS-2cs. Main's FO-12s Follow-ups section sits beside the panel and does not
+touch it; main's one migration does not touch fo_assessment*. Breaker on its own copy: check_as2cs 50/50, focus/Escape, 1024 px and
+200 % zoom, keyboard-only, reload mid-Share, follow-up + share in either order all held (`screens/AS-2cs/review-fresh.md`
+"Merge re-review (main at b65e067b8f)", `break-report.md` "Merge break pass"). On b65e067b8f: check_as2cs_share_browser 50/50,
+check_fo15s 56/56, check_as2c_client_copy 39/39, check_fo15b 40/40 (run-suites, exit 0); j_107 23/23; typecheck PASS (15 known).
+Commits after it are records only (review-fresh.md, break-report.md, this file, the hand-over): post the line on the PR's head after
+`git diff b65e067b8f..HEAD --stat`.)
