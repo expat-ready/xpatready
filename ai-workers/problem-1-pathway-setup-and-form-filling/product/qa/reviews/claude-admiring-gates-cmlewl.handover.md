@@ -12,3 +12,9 @@
   * On the PR: guard, pr-rules, lint, CodeQL and noted are green; Copilot posted no findings.
 * After merge (the founder): redeploy `xr-deploy-access`, create `xr/staging/SMOKE_STAFF_TOTP` (RUNBOOK-deploy.md §2), then one deploy run. That proves the row's last line against https://app.staging.lab.expatready.com.
 * Open questions (PR body): one secret holding email, password and authenticator key (recommend yes); an S8 exception for the hand-made secret; later, make AccessDenied a FAIL once the grant is live.
+
+**6 Dec 13:2x IST update (Lead 38, QA-887):**
+* origin/main (ad77fe8202, carrying #5389 QA-887) was merged in once, as c733aaa2c6. The merge was clean, touched none of PF-8cs's files and needed no conflict resolution.
+* At c733aaa2c6: the script test 26/26, `deploy/cdk` synth 0 and `npm test` 236/236.
+* A merge-only, diff-only re-review approved c733aaa2c6. Its line is staged in `.pr-comments.md` as Comment 2.
+* The next step is unchanged: the Lead posts `Reviewer: Approve <head>` and `Lead read the diff: <head>` on the current head of #5330, each as a comment of its own. Every commit after c733aaa2c6 is records only.
