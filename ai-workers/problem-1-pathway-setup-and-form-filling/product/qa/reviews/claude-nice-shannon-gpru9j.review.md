@@ -148,3 +148,16 @@ Journey test: not scored, as before (part 1 has no screen).
 Verdict: Approve
 
 Reviewer: Approve 0914b44ae4650ec0d1e3ca382457aced406b0a4f
+
+## Re-review: the schema rule line (head b7e92ac…)
+
+Round: diff only (P-277, P-293). I read `git diff 0914b44ae4650ec0d1e3ca382457aced406b0a4f b7e92ac417ab794f5a52b0495eeb3ae4292b8c9f` and nothing else. The tech lead asked for this re-review after the earlier approval.
+
+**0 Important, 0 Nit, 0 Pre-existing.**
+
+- Code side: one added line, line 1 of `prototype/studio/prisma/schema/platform-templates-catalogue.prisma`: `// platform-templates-catalogue.prisma — ExpatReady's own templates: the catalogue, drafts and version notes (PF-120). Owner: Lead B (platform, contracts §9).` It matches check F's regex in `tests/check_prisma_schema.ts:54` (`areaFaults`): `^// platform-templates-catalogue\.prisma — .+ Owner: .+\.\n`. The file name is exact, the dash is an em dash, the line ends in a full stop and then a newline. The old first comment line (PF-120 part 1 …) is now line 2 and nothing else changed. The owner wording is the same as in `platform-messages.prisma` and `platform-register.prisma` (`Lead B (platform, contracts §9)`), which fits because these tables sit next to PF-19a's message templates.
+- Records side: only review, PR-body and PR-comment files (commit 364f01556b). No code in them.
+- Run once (Postgres 127.0.0.1:54329, never :4400): `npx tsx --tsconfig api/tsconfig.json tests/check_prisma_schema.ts` gave **8 passed, 0 failed**. F pass reports 58 area files, each with its rule line. M pass reports 0 known differences (diff exit 0). I did not run check_pf120_templates again because no test or API code changed in this diff. The builder reported 32/32.
+- Earlier Importants: none were open at 0914b44. Nothing new is raised outside this diff.
+
+Reviewer: Approve b7e92ac417ab794f5a52b0495eeb3ae4292b8c9f
