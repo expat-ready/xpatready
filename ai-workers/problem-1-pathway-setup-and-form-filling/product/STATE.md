@@ -2,7 +2,7 @@
 
 current_lead: local_1109056b-62a8-4d94-bb5b-30fd84f95156 Lead 38 · 6 Dec 12:18 IST (took over from Lead 37 local_0e7a9375, P-446: context ~400k; Opus 5.5 medium, P-788)
 
-updated: 2026-12-06 12:4x IST: Lead 38 recorded A597-A599 (P-930 to P-932).
+updated: 2026-12-06 12:4x IST: Lead 38 → new account hand-over (13:3x).
 
 
 ## Earlier hand-overs
@@ -26,6 +26,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A588 | 27 Nov-3 Dec | pointer rows word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md` (in force: A419-A531's A513/A517/A519, A532-A569, A570, A576, A580, A581, A586-A588; open: A571-A575, A395) | see file |
 
 ## Start here (next Lead)
+🤝 **Lead 38 → the new account's Lead, 6 Dec 13:3x IST (account switch 14:00, plan 88%):** read RESUME block "Switch of 6 Dec 14:00" items 1-9 first (items 6-9 are mine: P-930 strategy desk on Fable medium; P-931 Track T; P-932 20 starts in the first 2 h, founder fast-track steps on request; P-933 one-time merge-main for QA-887-red PRs; new runtime row QA-882..884). **Done:** #5389 (QA-887) merged 13:05 IST by the founder; #5338 and #5372 closed and reopened by the desk on the founder's own typed instruction (fresh runs); #5380 closed into #5382. **Open:** #5382 records (P-930..P-932) waits for the founder's hand merge, because the records queue times out after 3 min 20 s while jobs wait 12-13 min for runners (lasting fix: a records-queue checks_timeout pipeline PR, founder merges, post-switch). P-933 and this line are on lead/2026-12-06e-backup (54dcee7990 and later): after #5382 merges, cut a NEW lead/* from origin/main, cherry-pick them, open the records PR. Queued at 13:23: #5263, #5221, #5278. Conflicts being merged by their lanes: #5275, #5288 (renumbers to QA-888), #5272. #5300 merges main (P-933). #5339 split (b). Works 89 at 13:23 (ladder 14:00 91). **Safety-check refusals (P-892):** the Lead's re-run and reopen of #5338/#5372 were refused "[Undermining Oversight]"; never route a refused step around it. Desk local_52cbac2b; manifest and desk hand-over in side-session-notes/local_7590d997…/.
 🤝 **Lead 37 → Lead 38 (local_1109056b), 6 Dec 12:18 IST (P-446, Lead 37 at ~400k):** read `RESUME-ON-NEW-ACCOUNT.md` block "Switch of 6 Dec 14:00" first: it is the full hand-over (QA-887 fix first, gated PRs, lanes with session ids, rules, ladder). Check cron "8,23,38,53 * * * *", prompt exactly `run lead-watch; read STATE Start here` (run it with run_in_background; 12-20 min). Desk local_52cbac2b (a fresh desk card when it passes 50%). Account switch 14:00 IST (plan 85% at 12:1x, ~4%/h); founder leaves 15:00. Records PR #5380 queued: the next records go on a NEW lead/* branch cut from origin/main after it merges. Standby after Lead 38: none, ask the desk for a Lead 39 card.
 🗂 Lead 32 → Lead 33 🤝 line (briefs L1-L8, Q1-Q3, founder steps, 23-row classification): word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md`; notes side-session-notes/…/lead32-2026-12-06-0440-classify-and-briefs.md.
 🗂 Lead 33 → Lead 34 🤝 line (queue, gate lines, held, lanes, new rows at 06:43): word for word in `history/STATE-2026-12-06-0725-lead34-moved-lines.md`.
