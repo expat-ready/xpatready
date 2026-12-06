@@ -140,3 +140,12 @@ F2. **Nit. Redundant dynamic import (bug class: two ways to load one module).** 
 Fresh reviewer: Approve d6b1027d5e5418dfcf00f4ece852557a6e2e79f9
 
 Verdict: Approve d6b1027d5e5418dfcf00f4ece852557a6e2e79f9
+
+## Merge of main, diff only (REVIEW.md §6), 077919ba70cd608f2e1da73bbd179810349858af
+Approve, 0 Important. Checked: ALLOW is main's 15 minus the six (9), PROVEN 47+4 (51), SETS_FIRM 7+2 (9), census label
+and counts match, no file on two lists; the extended NO_ENTRY hits none of the 12 PROVEN files of money, documents and
+clients and access; main() order money → documents → clientsAndAccess → background → journeyW1 → reset; nothing lost
+against either parent. Nit: `tests/check_csw3_firm_scope.ts:17` ends a list item with "." where "," reads better (main's
+wording, unchanged). Results: exit 0, 141/141, twice on fresh isolated copies.
+
+Verdict: Approve 077919ba70cd608f2e1da73bbd179810349858af

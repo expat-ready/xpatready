@@ -19,3 +19,12 @@ The commit after d6b1027d5e holds records only (this file and the fresh reviewer
 label guard needs the line on the final head: "Reviewer: Approve <final head>". Based on main, not stacked: when #5139 or
 #5284 merges, main is merged in (the census lines conflict), the walls suite runs again on a fresh copy, and that merge
 needs its own diff review.
+
+Merge of main (6 Dec, after #5139 and #5284 merged; Mergify dequeued on `-conflict`). Only the census in
+`tests/check_csw3_firm_scope.ts` conflicted: ALLOW 9, PROVEN 51, SETS_FIRM 9; main() runs money, documents, then
+clients and access. `check_csw3_firm_scope` exit 0, 141/141, twice on fresh copies of 077919ba70cd608f2e1da73bbd179810349858af. Diff-only review of the
+merge (REVIEW.md §6): Approve, 0 Important, 1 Nit (main's own comment punctuation at :17, left as main has it):
+
+    Reviewer: Approve 077919ba70cd608f2e1da73bbd179810349858af
+
+The commit after 077919ba70cd608f2e1da73bbd179810349858af holds records only (this file and the review file).
