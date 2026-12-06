@@ -42,7 +42,7 @@ Mutation: the own-case check on ?caseId= removed -> tests/check_pf4ps_portal_str
 
 **Docs read:** none (no new library API; Nest's `@Query`, zod `strict` and Prisma `$queryRaw` follow the code already here, as in `client-identity/service.ts` and `platform/http/input.ts`).
 
-**Card:** `api/src/platform/MODULE.rows/PF-4ps-b1.md` (entry point, test) and `api/src/features/MODULE.rows/PF-4ps-b1.md` (the feature file, test).
+**Card:** `api/src/platform/MODULE.rows/PF-4ps-b1.md` (entry point, test) and `api/src/features/MODULE.rows/PF-4ps-b1.md` (the feature file, test), and `api/src/front-office/MODULE.rows/PF-4ps-b1.md` (`streamFor`'s caseId). `module-cards.py pr` passes for all three modules. Its one red line is pre-existing: `api/src/MODULE.cases.md` has 41 lines on main 0a84675873 too, a file this PR does not touch.
 
 **On the demo:** no screen yet. On :4400 with `PLATFORM_IDENTITY=local`, take a client token from `POST /api/portal/session/local` and call `GET /api/portal/stream`. A "Tell the client" (`POST /api/front-office/people/:id/updates`) shows there once its email is sent.
 
