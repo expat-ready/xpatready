@@ -76,23 +76,107 @@ const api = async (t: string | null, method: string, path: string, body?: unknow
   return { status: r.status, body: b };
 };
 const cad = (m: number) => `${Math.trunc(m / 100).toLocaleString("en-CA")}.${String(m % 100).padStart(2, "0")}`;
-/** Stripe's hosted page (test mode): the card, expiry, CVC and name; then Pay. Its field ids are Stripe's (Checkout). */
+/** QA-885 (Lead 42's trace reading on #5483, Lead 43's ruling): Checkout renders Email and the card fields inside
+ *  iframe[name^="__privateStripeFrame"] frames, not the top-level DOM. One field = the top level first, then each Stripe
+ *  frame in turn (frameLocator), matched by Stripe's autocomplete hint, its label or its placeholder; polled until
+ *  visible. Returns null on time-out so the caller decides whether the field was required. */
+const STRIPE_FRAME = 'iframe[name^="__privateStripeFrame"]';
+type StripeField = { css: string; label?: RegExp; placeholder?: RegExp; role?: Parameters<Page["getByRole"]>[0] };
+type Root = Page | ReturnType<Page["frameLocator"]>;
+/** The first VISIBLE match of make(root), on the page or in any Stripe frame (review I1: a hidden copy never hides the
+ *  visible one), polled until timeout; null when none. */
+async function inStripe(p: Page, make: (r: Root) => ReturnType<Page["locator"]>, timeout: number, visibleOnly = true) {
+  for (const until = Date.now() + timeout; ;) {
+    const roots: Root[] = [p];
+    const frames = await p.locator(STRIPE_FRAME).count();
+    for (let i = 0; i < frames; i++) roots.push(p.frameLocator(STRIPE_FRAME).nth(i));
+    for (const r of roots) { const l = (visibleOnly ? make(r).filter({ visible: true }) : make(r)).first(); if (await l.count().catch(() => 0)) return l; }
+    if (Date.now() > until) return null;
+    await p.waitForTimeout(500);
+  }
+}
+const stripeField = (p: Page, f: StripeField, timeout: number, visibleOnly = true) => inStripe(p, (r) => {
+  let l = r.locator(f.css);
+  if (f.label) l = l.or(r.getByLabel(f.label));
+  if (f.placeholder) l = l.or(r.getByPlaceholder(f.placeholder));
+  if (f.role) l = l.or(r.getByRole(f.role, { name: f.label }));
+  return l;
+}, timeout, visibleOnly);
+const need = async (p: Page, what: string, f: StripeField, timeout = 30_000) => {
+  const l = await stripeField(p, f, timeout);
+  if (!l) throw new Error(`QA-885: Stripe Checkout's ${what} field was not found on the page or in any ${STRIPE_FRAME} within ${timeout / 1000} s`);
+  return l;
+};
+const STRIPE = {
+  email: { css: 'input[autocomplete="email"], input[type="email"], #email', label: /^email$/i, placeholder: /you@example\.com|email/i },
+  number: { css: 'input[autocomplete="cc-number"], input[name="number"], input[name="cardnumber"], #cardNumber', label: /^card number$/i, placeholder: /1234 1234|card number/i },
+  expiry: { css: 'input[autocomplete="cc-exp"], input[name="expiry"], input[name="exp-date"], #cardExpiry', label: /expir/i, placeholder: /MM \/ YY/i },
+  cvc: { css: 'input[autocomplete="cc-csc"], input[name="cvc"], #cardCvc', label: /security code|cvc/i, placeholder: /^cvc$|security code/i },
+  name: { css: 'input[autocomplete="cc-name"], #billingName', label: /name on card|cardholder name/i },
+  country: { css: 'select[autocomplete="country"], select[name="country"], #billingCountry', label: /^country/i },
+  postal: { css: 'input[autocomplete="postal-code"], input[name="postalCode"], #billingPostalCode', label: /zip|postal/i, placeholder: /zip|postal/i },
+  link: { css: '#payment-linkOptInInput, [id$="linkOptInInput"], [data-testid="payment-linkOptInInput"]', label: /save my information/i, role: "checkbox" },
+} satisfies Record<string, StripeField>;
+/** Stripe's hosted page (test mode): CAD, the email, the card, expiry, CVC, name and address; Link's save unticked; then Pay. */
 async function payOnStripe(p: Page, card: string) {
   await p.waitForURL(/checkout\.stripe\.com/, { timeout: 30_000 });
-  await p.locator("#email").fill(`j57.${run}@example.org`).catch(() => undefined);   // shown only when Checkout asks for it
-  // QA-885: if Checkout still shows a method chooser with the card form folded, open "Card" first (its accordion button or
-  // its radio); with the card as the only method the form is open and this is skipped. Review N2: the 8 s wait is a probe
-  // only (it chooses whether to click Card); the fill below is the wait the walk relies on, and it fails loudly.
-  const cardNumber = p.locator("#cardNumber");
-  if (!(await cardNumber.waitFor({ state: "visible", timeout: 8_000 }).then(() => true, () => false))) {
-    const chooser = p.locator("[data-testid=card-accordion-item-button]").or(p.getByRole("radio", { name: /^card$/i })).or(p.getByRole("button", { name: /^card$/i })).first();
-    // Breaker m3: say it in the walk's log, so a walks-stripe run shows when Checkout was not card-only after all.
-    if (await chooser.count()) { console.log("NOTE  QA-885: Checkout showed a payment method chooser; the walk opened Card (the page was not card-only)"); await chooser.click(); }
+  // The card fields are the wait the walk relies on (they fail loudly, naming the field); the rest are probes.
+  const number = await need(p, "card number", STRIPE.number, 45_000);
+  // Adaptive pricing preselects USD beside CA$ (Lead 42's trace). The app books the PaymentIntent's own amount and currency
+  // (card/stripe-rail.ts intentOf), and a card in another currency than the invoice's is neither booked (W5) nor written
+  // as card_failed (W6, card/payments.ts declined()): so pay in CAD, found on the page or in a Stripe frame by its id, role
+  // or "CA$" text; if US$ shows and CAD cannot be chosen, stop here, naming the cause (review round 2, revised I1).
+  const usd = await inStripe(p, (r) => r.getByText(/US\$/), 2_000);
+  if (usd) {
+    // Fresh review I1: the switch by its id or role first; the bare "CA$…" text only when neither is there; and the
+    // choice proven selected after the click (its own or its control's aria-checked/pressed/selected, or a checked
+    // input inside it), else stop at W4 naming the cause. N1: the note only once it is proven.
+    const cad = await inStripe(p, (r) => r.locator('[data-testid="currency-cad"], #currency-cad, [id$="currency-cad"]')
+      .or(r.getByRole("radio", { name: /CA\$|CAD/ })).or(r.getByRole("button", { name: /CA\$|CAD/ })), 3_000)
+      ?? await inStripe(p, (r) => r.getByText(/^\s*CA\$\s?[\d.,]+\s*$/), 1_000);
+    const cause = "QA-885: Checkout shows US$ (adaptive pricing) and CAD could not be chosen on the page or in its frames; a USD payment would not be booked on the CAD invoice";
+    if (!cad) throw new Error(`${cause} (no CAD choice found)`);
+    await cad.click();
+    // No named function inside evaluate: tsx (esbuild keepNames) would wrap it in __name, which the browser lacks.
+    const chosen = async () => cad.evaluate((e) => {
+      const ctl = e.closest('[role="radio"], [role="button"], [role="tab"], [role="option"], button, label');
+      for (const x of [e, ctl]) for (const k of ["aria-checked", "aria-pressed", "aria-selected"]) if (x?.getAttribute(k) === "true") return true;
+      return !!(e as HTMLInputElement).checked || !!e.querySelector("input:checked") || !!(ctl?.querySelector("input:checked"));
+    }).catch((err) => { console.log(`NOTE  QA-885: the CAD check could not read the page: ${String(err).split("\n")[0]}`); return false; });
+    let ok = await chosen();
+    for (let i = 0; !ok && i < 10; i++) { await p.waitForTimeout(300); ok = await chosen(); }
+    if (!ok) throw new Error(`${cause} (clicked a CAD element, but it does not show as selected)`);
+    console.log("NOTE  QA-885: Checkout offered adaptive pricing; the walk chose CAD (shown selected)");
   }
-  await cardNumber.fill(card); await p.locator("#cardExpiry").fill("12 / 34"); await p.locator("#cardCvc").fill("123");
-  await p.locator("#billingName").fill("Client Sample");
-  const postal = p.locator("#billingPostalCode"); if (await postal.count()) await postal.fill("M5X 1A9");
-  await p.locator("[data-testid=hosted-payment-submit-button]").click();
+  const email = await stripeField(p, STRIPE.email, 3_000);   // shown only when Checkout asks for it
+  if (email && (await email.isEditable().catch(() => false))) await email.fill(`j57.${run}@example.org`);
+  await number.fill(card);
+  await (await need(p, "expiry (MM / YY)", STRIPE.expiry)).fill("12 / 34");
+  await (await need(p, "security code", STRIPE.cvc)).fill("123");
+  const name = await stripeField(p, STRIPE.name, 3_000); if (name) await name.fill("Client Sample");
+  // Country then ZIP/postal: Canada with a Canadian postal code; if the country cannot be set, a code its field takes.
+  const country = await stripeField(p, STRIPE.country, 2_000);
+  const inCanada = country ? await country.selectOption("CA").then(() => true, () => false) : false;
+  const postal = await stripeField(p, STRIPE.postal, 3_000);
+  if (postal) {   // review N2: with the country unknown, the code the field's own words ask for (Postal code or ZIP)
+    const words = inCanada ? "" : `${await postal.getAttribute("placeholder").catch(() => "")} ${await postal.getAttribute("aria-label").catch(() => "")} ${await postal.evaluate((e) => (e as HTMLInputElement).labels?.[0]?.textContent ?? "").catch(() => "")}`;
+    await postal.fill(inCanada || /postal/i.test(words) ? "M5X 1A9" : "10001");
+  }
+  // Link's "Save my information for faster checkout" comes ticked and then asks for a mobile number: untick it (review I3:
+  // found on the page or in any frame, by its id, label or role; said in the log when missing or still ticked).
+  // Review round 2 N1: a styled checkbox draws over a native input Playwright counts as hidden; so this one is not filtered
+  // to visible (the force click and the label click below are for exactly that input).
+  const link = await stripeField(p, STRIPE.link, 3_000, false);
+  if (!link) console.log("NOTE  QA-885: Link opt-in not found (nothing to untick)");
+  else if (await link.isChecked().catch(() => false)) {
+    await link.setChecked(false, { force: true }).catch(() => undefined);
+    if (await link.isChecked().catch(() => false)) await (await inStripe(p, (r) => r.getByText(/save my information/i), 1_000))?.click().catch(() => undefined);
+    const still = await link.isChecked().catch(() => false);
+    console.log(`NOTE  QA-885: Link's save-my-information was ticked; now ${still ? "STILL TICKED: Pay may ask for a mobile number" : "unticked"}`);
+  }
+  // Review N1: the hosted submit button first; a plain "Pay" or "Pay CA$…" button only when it is missing (never "Pay with Link").
+  const submit = p.locator("[data-testid=hosted-payment-submit-button]");
+  await ((await submit.count()) ? submit.first() : p.getByRole("button", { name: /^pay(\s+(CA)?\$\s?[\d.,]+)?$/i }).first()).click();
 }
 /** FO-7c2b part 2's stand-in for the processor's page (fake rail, local only): same origin, then one of its two buttons. */
 async function payOnFake(p: Page, button: "Pay (test card)" | "Decline (test card)") {
@@ -250,7 +334,7 @@ try {
     if ((LIVE || FAKE) && (await pay2.count()) === 1) {
       await pay2.click();
       try {
-        if (LIVE) { await payOnStripe(c, "4000 0000 0000 0002"); await c.getByText(/declined/i).first().waitFor({ timeout: 30_000 }); }
+        if (LIVE) { await payOnStripe(c, "4000 0000 0000 0002"); if (!(await inStripe(c, (r) => r.getByText(/declined/i), 30_000))) throw new Error("QA-885: no 'declined' on Stripe's page or in its frames within 30 s"); }   // review I2: the decline may show inside the card frame
         else { await payOnFake(c, "Decline (test card)"); await c.waitForURL((u) => u.pathname === `/money/pay/${token2}`, { timeout: 30_000 }); }   // exact path, no regex built from the token
         declined = true;
       } catch (e) { console.log(`  note: ${RAIL}: ${String(e).split("\n")[0]}`); }
