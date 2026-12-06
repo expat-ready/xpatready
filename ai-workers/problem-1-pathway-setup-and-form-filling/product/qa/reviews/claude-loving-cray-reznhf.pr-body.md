@@ -59,6 +59,10 @@ Mutation: the own-case check on ?caseId= removed -> tests/check_pf4ps_portal_str
 * Minor 2 (no `Cache-Control: no-store`): fixed on the stream, tested in ST7. `/me` and `/cases` have the same gap (pre-existing, PF-4p's files).
 * Seen, not this part's: PAYMENT_HOLD, SECURITY_LOCK and ABANDONED firms still read, because `firmAllows` is a stub until PF-27, which says so.
 
+**Round 2 (bb1ae358, diff-only since e730b0bb): reviewer Approve** (`screens/R1.62/review-b1-round2.md`: 0 Important, 1 Nit). **Breaker: no Blocker or Major** (`screens/R1.62/break-report-b1-round2.md`; Major 1 and both Minors re-run and fixed; the new case path held against foreign, merged and odd case ids, injection strings straight into `streamFor`, and 50 concurrent reads).
+* Reviewer Nit (the `streamFor` comment said lastUpdate stays the person's, but a malformed case id answers null): fixed in the comment. The code is unchanged; no caller reaches that path, because the portal answers 404 first.
+* Breaker observation (FO-14's row file names the two-argument `streamFor`): the new `front-office/MODULE.rows/PF-4ps-b1.md` names the case argument. FO-14's own row file is left for the Lead's card fold.
+
 **Questions for the tech lead** (recommendation first):
 1. **`?caseId=` on the stream.** Concept §4 has the Case page filter the stream by `caseId`, without saying where. Your Done when asks that "another client's case is refused" on this read, so the filter is server-side here and answers the case page's one 404. `lastUpdate` stays per person (Q2). Recommend: keep it, so (b3)'s Case page makes one read. The other choice is to drop the query and filter in the browser.
 2. **The PF-28 running sweep does not cover `/api/portal`.** `check_pf28_inputs.ts` probes `/api/(platform|front-office|system|public|hooks)` only (its `DOORS`), and so does no other sweep. This PR proves the parse with the sweep's own code follower inside its own suite (ST8), because the sweeps are outside this part's touch list. Recommend: a small follow-up row adds `portal` to `DOORS`, with a portal client token for the probes.

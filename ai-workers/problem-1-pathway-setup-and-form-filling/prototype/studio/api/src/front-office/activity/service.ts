@@ -82,7 +82,7 @@ export class Engagement {
 
   /** For the client portal's read (PF-4ps (b1)): last update (the person's), the newest 20 sent updates (with caseId, the
    *  newest 20 of that case: the cap applies per case, breaker Major 1 on #5372) and the newest 20 events. The caller says
-   *  the case is the person's own; a case id that is not a UUID reads no update. */
+   *  the case is the person's own; a case id that is not a UUID reads nothing at all (no update, lastUpdate null). */
   async streamFor(firmId: string, personId: string, caseId?: string) {
     if (typeof personId !== "string" || !UUID.test(personId)) return { lastUpdate: null, updates: [], activity: [] };
     if (caseId !== undefined && (typeof caseId !== "string" || !UUID.test(caseId))) return { lastUpdate: null, updates: [], activity: [] };
