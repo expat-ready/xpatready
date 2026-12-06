@@ -37,11 +37,14 @@ import { join } from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { chromium, type Page } from "playwright";
+import Stripe from "stripe";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
 import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed.ts";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { moneyVisible } from "../lib/money-visible.ts";
 import { client, recorder } from "../runtime/api.ts";
+import { PAYMENT_EVENT_TYPES } from "../../api/src/client-money/card/rail.ts";
+import { StripeRelay } from "./stripe-relay.ts";
 
 const [NAME, PORT] = [process.argv[2] ?? "j57", Number(process.argv[3] ?? 4457)];
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -193,6 +196,34 @@ async function keyAccount(): Promise<string> {
 }
 if (LIVE) console.log(`  the key's own Stripe account (GET /v1/account): ${await keyAccount()}; the firm's connected account (J57_STRIPE_ACCOUNT): ${ACCOUNT}`);
 
+/** QA-885b (Lead 43 on #5483): no endpoint is registered in the test account and the card poll runs hourly, so in keyed
+ *  mode Stripe's payment events reach the runner's copy only through the relay, as j_91's do: it lists the connected
+ *  account's events (Stripe-Account: J57_STRIPE_ACCOUNT) of the three payment types since W4 and POSTs each, signed with
+ *  the run's own Connect webhook secret (PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET, the copy's too), to
+ *  /api/hooks/stripe-connect. Only this run's two invoices' events (metadata.invoice_id; the account is shared). Stopped
+ *  in the finally at the end. */
+let relay: StripeRelay | null = null;
+function startRelay(invoiceIds: string[]): StripeRelay | null {
+  const key = process.env.PLATFORM_STRIPE_SECRET_KEY ?? "", secret = process.env.PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET ?? "";
+  if (!/^sk_test_[A-Za-z0-9]{8,255}$/.test(key)) { console.log("NOTE  QA-885b: relay not started: no Stripe test key in this process"); return null; }
+  try {
+    const mine = new Set(invoiceIds);
+    const r = new StripeRelay({
+      stripe: new Stripe(key, { maxNetworkRetries: 2, timeout: 20_000 }), webhookUrl: `${BASE}/api/hooks/stripe-connect`, signingKey: secret,
+      sinceSeconds: Math.floor(Date.now() / 1000) - 60, types: [...PAYMENT_EVENT_TYPES], account: ACCOUNT, log: (l) => console.log(`  ${l}`),
+      only: (e) => {
+        if (!mine.has(String((e.data.object as { metadata?: { invoice_id?: unknown } }).metadata?.invoice_id ?? ""))) return false;
+        // Stripe's Connect webhooks carry the connected account in `account` (the copy's route reads it); an event listed
+        // with the Stripe-Account header is the same event, so it is set here only if Stripe left it out, and said so.
+        if (!e.account) { (e as { account?: string }).account = ACCOUNT; console.log(`NOTE  QA-885b: ${e.type} ${e.id} came without account; the relay sets J57_STRIPE_ACCOUNT, as a Connect delivery would`); }
+        return true;
+      },
+    });
+    console.log("  relay: started for the connected account's payment events (checkout.session.completed, payment_intent.succeeded, payment_intent.payment_failed)");
+    return r.start();
+  } catch (e) { console.log(`NOTE  QA-885b: relay not started: ${(e as Error).message} (PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET)`); return null; }
+}
+
 try {
   // ------------------------------------------------------------------------------------------------ setup (Sample)
   await seedSampleFirms(db);
@@ -299,6 +330,7 @@ try {
     ok(`R1.57 W3${needs("p2a", "s2", "p5")}: the client's pay page shows the invoice number, the amount due and one "Pay … by card" button, no amount field`,
       (await c.getByText(INV.number).count()) >= 1 && (await payButton.count()) === 1 && (await c.getByRole("spinbutton").count()) + (await c.locator("input[name*=amount i]").count()) === 0);
     let paidOnStripe = false;
+    if (LIVE) relay = startRelay([INV.id, INV2.id]);   // QA-885b: before W4, so the payment's and the decline's events reach the copy
     if ((LIVE || FAKE) && (await payButton.count()) === 1) {
       await payButton.click();
       try { await (LIVE ? payOnStripe(c, "4242 4242 4242 4242") : payOnFake(c, "Pay (test card)")); await c.waitForURL((u) => u.pathname === `/money/pay/${token}/done`, { timeout: 60_000 }); paidOnStripe = true; } catch (e) { console.log(`  note: ${RAIL}: ${String(e).split("\n")[0]}`); }
@@ -367,6 +399,10 @@ try {
     await deskCtx.close();
   } finally { await browser.close(); }
 } finally {
+  if (relay) {   // QA-885b: stopped for good (one last pass first, at most 5 s); what it delivered, and any it gave up on, in the log
+    await relay.stop(5_000).catch(() => undefined);
+    console.log(`  relay: stopped; delivered ${[...relay.delivered.values()].map((d) => `${d.type} → ${d.status}`).join(", ") || "nothing"}${relay.gaveUp.size ? `; gave up on ${[...relay.gaveUp.values()].map((g) => g.type).join(", ")}` : ""}`);
+  }
   await db.$disconnect();
 }
 process.exit(summary() ? 1 : 0);
