@@ -1,22 +1,12 @@
 # qa capability R1.54: BoldSign sandbox walk on the Mac (6 Dec, Lead 32's ask)
 
-**Verdict: not scored (no walk ran).** R1.54 stays **Partial**. Main 7312709e4. Opus 5.5 medium, local qa copy, live AI off, US$0, no priced call.
+**Verdict (walk 1 of 2, scored against P-916's narrowed Done when): the BoldSign sandbox signing returns the signed file and its evidence into the person's documents, and an uploaded PDF can be sent. Both pass on walk 1.** One Major Gap: the representative's countersignature has no screen (QA-1059). Walk 2: see the end. Main 7312709e4, Opus 5.5 medium, live AI off, US$0, no priced call.
 
-## What ran
-* `lane-preflight.sh`: room to start a lane (disk 28.4 GB, load 2.49, 0 test copies).
-* **Free read: `GET https://api-ca.boldsign.com/v1/document/list` = 200** with the Keychain sandbox key (`PLATFORM_BOLDSIGN_API_KEY`, read into the command's environment only, never printed). 0 documents in the sandbox account. 1 of the 50 sandbox requests allowed per hour used.
-
-## Why no walk (stopped after 3 tries, per the brief)
-The isolated copy (`studio/tools/isolated.sh`) cannot start inside this Claude Code session's macOS sandbox:
-1. `~/.npm` and `~/.cache/prisma` are read-only there. Worked around with `npm_config_cache` and `XDG_CACHE_HOME` under `$TMPDIR`.
-2. macOS `nohup` fails with "can't detach from console". Worked around with a `nohup` shim on PATH (scratch only).
-3. **`tsx` fails with `listen EPERM … /tmp/claude-501/tsx-501/<pid>.pipe`**: the sandbox refuses to let a process listen on a Unix socket. `tsx` needs one, so the API server never starts. No workaround inside this session.
-So j_54 did not run once, and no BoldSign document was sent.
-
-## Two findings for the walk, whoever runs it
-* **The BoldSign key alone does not bind BoldSign.** `api/src/front-office/signing/choose.ts` binds BoldSign only when `PLATFORM_BOLDSIGN_WEBHOOK_SECRET` is set too. Without it, the copy logs one line and signs on the stand-in, so j_54 W1 (provider BOLDSIGN) fails even with the key. The Keychain has no webhook secret. For a local walk, generate a test value (`openssl rand -hex 24`) per copy.
-* **BoldSign's webhook cannot reach a localhost copy.** Completion (`signing/service.ts` applyRetainer, `any-document/completion.ts`) runs only on a webhook event: the "signed" and "completed" events move the request on, and "completed" fetches the sealed and audit files. On the Mac, `tests/qa/r154-boldsign-hook-relay.mjs` (this PR) does the webhook's job. It reads the real envelope from the sandbox (`/v1/document/properties`, 1 call) and delivers the matching Signed and Completed events to the copy's `/api/hooks/signing/boldsign`, signed with the copy's test webhook secret in BoldSign's `t=…,s0=…` format. The signed and audit files still come from the real sandbox. Only the delivery is local. The alternative is a public tunnel registered as the BoldSign webhook URL, which is the founder's call.
-* j_54 as written cannot complete W2-W7 with BoldSign bound. Its `finish()` signs only on the copy's own stand-in page and refuses an off-copy link. Its browser contexts also abort `boldsign.com`. So with BoldSign bound, W2 onward fail by construction. The sandbox signing must be done by hand in the built-in browser (the door page frames BoldSign's embedded link), with the relay after each signature. j_54's minimal PDF (no page) may also be refused by BoldSign's send, which places a signature field on page 1. Use a real one-page PDF for W7.
+## Set-up
+* `lane-preflight.sh`: room to start a lane. The free read `GET https://api-ca.boldsign.com/v1/document/list` returned **200** with the Keychain sandbox key (never printed).
+* A Claude Code session's sandbox cannot start a copy: `tsx` gets `listen EPERM` on its Unix socket (plus the read-only `~/.npm` and `~/.cache/prisma`, and `nohup` failing to detach). Per Lead 32 (option a), **the founder started copy `r154a` on :4471 in his own Terminal** with `PLATFORM_BOLDSIGN_API_KEY` from the Keychain and a local test `PLATFORM_BOLDSIGN_WEBHOOK_SECRET`. No values were printed.
+* The Sample data that is not under test was loaded directly (P-33): three Sample people, an engaged individual prospect A, and an engaged corporate prospect B with two people (B primary, C signatory), as j_54's set-up does. The retainer template was uploaded by API. The browser's built-in pane has no file picker.
+* Staff signed in through the copy's own "Local stand-in" sign-in screen (Sample firm, representative).
 
 ## Lead 32's ruling on the relay (6 Dec)
 The relay is acceptable for this local proof on three conditions:
@@ -24,21 +14,41 @@ The relay is acceptable for this local proof on three conditions:
 2. The relay carries only the events BoldSign reports for that envelope (its signer statuses, read from `/v1/document/properties`), signed with the copy's local test secret.
 3. The webhook leg is a stand-in, because a localhost copy has no public URL. **The live webhook proof is a staging item, not a missing part of R1.54.**
 
-Neither secret is ever printed. Signers sign as Sample clients through our door's frame. BoldSign mails no one, because emails are off and signer addresses are `@signers.invalid`. A step that needs a real person's sandbox sign-in goes to the desk.
+Neither secret was printed. Signers sign as Sample clients through our door's frame. BoldSign mails no one, because emails are off and signer addresses are `@signers.invalid`.
 
-## Narrowed Done when (P-916), not yet scored
-"A BoldSign sandbox signing returns the signed file and evidence into the person's documents; any uploaded PDF can be sent." The signed-copy button on the retainer card is R1.54-later (FO-5s), not a missing part.
+## Walk 1 (copy r154a, 05:16–05:29 IST): the j_54 steps, by the app's pages
+| Step | Result | Evidence |
+|---|---|---|
+| Set-up: conflict check, Prepare retainer, fee 1500, Save as version 2, Check and send | done by screens | "Version 2 sent." toast |
+| **W1** Send makes one RETAINER request (1 client signer, 1 firm signer) **carried by BoldSign** | **PASS** | `fo_signature_request` RETAINER, SENT, **BOLDSIGN**, 1/1, a real BoldSign document id |
+| **W2** Client A opens the emailed link (demo inbox), asks for the code, enters it, agrees to sign electronically, and the door page frames **BoldSign's sandbox signing page** (`app-ca.boldsign.com`); A signs | **PASS** | BoldSign: A Completed. Relay "Signed" 200, applied. Request **CLIENT_SIGNED**. The door then says "This agreement has been signed. You can close this page." |
+| **W3** The representative signs last | **PASS by API, no screen** (QA-1059) | The retainer page says "The client signed. The representative signs for the firm." and offers no button. `POST /retainers/:id/firm-signing-link` (consent, `sign-electronically-v1`) gave a BoldSign link, signed in the browser. Relay "Signed" applied, "Completed" applied, **prospectWon: true**. Request and retainer **SIGNED**. |
+| **W4** Returns the signed file | **PASS** | `fo_signing_evidence` sealed `signing/<req>/…/sealed.pdf`, sha256 `ed9bd858…036a0b`. The download link "signed" returned 200 `application/pdf`, 128,040 B, **same sha256**. Its text: "BoldSign Document ID … test document generated using the BoldSign developer sandbox" and the Sample retainer. |
+| **W5** And its evidence | **PASS** | The audit file is stored separately, sha256 `2140b97a…c0c26d`, consent text `sign-electronically-v1` on every signer. The download link "evidence" returned 200 PDF, **same sha256**. BoldSign's real audit trail shows "Completed", "IP Address", "Electronic Signature Disclosure Consent", "05:21:33 IST – Embedded Signed". |
+| **W6** Stored on the person | **PASS (API)** | `GET /people/<A>/documents` lists one SIGNED_COPY, RETAINER, sealed and audit sha256 as stored. The prospect page shows "Won – client", "Won by: A signed retainer", Retainer "Signed, Version 2". The card's signed-copy button is **R1.54-later (FO-5s, P-916), not scored**. No screen lists a person's documents. |
+| **W7** An uploaded **one-page PDF** sent to prospect B's two people | **PASS** | `POST /signature-requests` (API: the pane has no file picker) returned 201: one **OTHER** request, SENT, BOLDSIGN, 2 client signers. B and C each opened their own emailed link, code, consent, BoldSign frame, and signed. Relay: Signed ×2 and Completed applied. Request **SIGNED**. BoldSign's sealed copy (sha256 `8e5b3f18…b34639`) is **listed on B and on C**. **The prospect's stage is unchanged and there is no `prospect.won`.** |
+| **W8** Refusals | **PASS** | A non-PDF named `.pdf` got 422 "This file is not a PDF. Only a PDF can be sent for signature." No session got 401. Nothing was sent (2 requests before, 2 after). |
+| **W9** The prospect page offers Send for signature | **PASS** | "Signature requests · Send for signature" on the prospect page |
 
-## Sandbox budget per walk (estimate)
-About 22 vendor calls: retainer list and send; for each of 2 signers, properties and embedded link; the relay's properties; the completion's properties, download and audit log; then the same for the OTHER PDF. Two walks plus this read come to about 45 of the 50 per hour.
+**Vendor calls on walk 1:** about 22, estimated from the adapter's calls per step: list and send ×2, properties and embedded link ×4, relay properties ×3, completion properties, download and audit ×2. Under 50 per hour.
+
+## The FO-6v Mac check's three open answers, seen on the sandbox
+1. **Does the vendor show its own consent?** Yes. BoldSign shows "I have read and agreed to the Electronic Signature Disclosure Terms" after our own consent, so the signer agrees twice.
+2. **Link life:** the embedded link (asked with `SignLinkValidTill` = now + 10 min) opened and signed within minutes. Our 30-minute session was not tested against an expired link.
+3. **Decline:** not walked. Declining in the vendor frame is FO-5d (1)'s path; that is R1.55/R1.61, not this row.
+Other vendor facts: a placed signature field is required (the Sample box on page 1 worked). The label filter works: each send's list call came back empty and the send went through. The signer is named by `signerEmail` in the relay's events.
+
+## Findings (rows in `qa/BUGS.md`)
+* **QA-1059 · Gap · Major · R1.54 W3 (FO-6 part 4c):** the representative cannot countersign by screens. The API route `firm-signing-link` exists, and no web code calls it.
+* **QA-1060 · Gap · Minor · journey j_54:** W2-W7 sign only on the copy's stand-in page (`finish()` refuses an off-copy link; the contexts abort `boldsign.com`), so with BoldSign bound they fail by construction. Its sample PDF has no page. This is a journey gap, not a missing product part (Lead 32). **Suggested BACKLOG row (the Lead's to add):** j_54 gains a BoldSign mode (a person-run sandbox walk with the relay) or splits W2-W7 per adapter.
+* **QA-1061 · UX · Minor · R1.54 W2/W7:** inside our door page, BoldSign's thank-you says "You will receive an email containing the signed document" (vendor emails are off, so it never arrives) and shows a BoldSign sign-up advert. After only the client has signed, our door says "This agreement has been signed". The Sample signature boxes sit close enough that their BoldSign tags overlap. The frame takes about 15 s to load (STANDARDS §9).
+
+## Not tested
+Decline in the vendor frame; an expired link; 400 px and 200% zoom on the door page; axe; the live webhook (staging item); coverage and suites (this run is the vendor walk only).
+
+## Walk 2
+Pending: a fresh copy `r154b` on :4472, started by the founder at about 06:20 IST so the two walks stay under 50 vendor calls in any hour.
 
 ## Questions for the Lead
-1. Who runs the walk outside the sandbox? Either the founder runs the command below in their own Terminal, or a qa session runs with the sandbox relaxed for Unix-socket listen. Changing the sandbox is the founder's decision.
-2. Is the local webhook relay acceptable evidence for "returns the signed file and evidence"? The alternative is a tunnel registered as the BoldSign webhook URL.
-
-## Command for a walk outside the sandbox (run from `prototype/`)
-```
-export PLATFORM_BOLDSIGN_API_KEY="$(security find-generic-password -s PLATFORM_BOLDSIGN_API_KEY -w)" PLATFORM_BOLDSIGN_WEBHOOK_SECRET="$(openssl rand -hex 24)"
-zsh studio/tools/isolated.sh r154 4471 start --ttl 90 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh r154 4471 stop' EXIT && npx tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_54.ts r154 4471
-```
-Then sign each signer by hand at http://localhost:4471, and after each signature run `BS_KEY=… BS_HOOK=… node studio/tests/qa/r154-boldsign-hook-relay.mjs 4471 <documentId>`.
+1. Add the BACKLOG row for QA-1060 (j_54's BoldSign mode)?
+2. QA-1059 (no countersign screen): is it part of R1.54 or of FO-6's screens row? It is scored here as a Major Gap on W3.
