@@ -59,3 +59,15 @@ Lines to post, in order:
 Lead allows round 3: round 4 answers Copilot's review on #5296 (stale-grid hash check, three citations from a fourth read, the work gate's yes/no fact); diff-only review, 0 Important; then a pure merge of main (Lead 34).
 
 Reviewer: Approve 2c666c6a528eb1e48ae1429f12c9d8ea3a9e9dfd
+
+## Round 5, 6 Dec 02:0x UTC (pr-suites part 1: B164)
+
+pr-suites part 1 on 891403a5d9 failed B164 (check_b164_no_engine_keys.ts). It reported "grid.with_spouse" as a combination key in four places, all from AS-1x's code (this branch is stacked on #4993). The fix belongs to AS-1x: b94f574b3f on claude/runtime-as1x, test file only. "grid" joins NOT_KEYS, and ee.fsw is still caught. That fix was reviewed diff-only in AS-1x's round 5 (Approve, 0 Important) and pushed to #4993 at a59ec44fda.
+
+57d71161b249a9dd96f059199f634351f8df3b98 merges claude/runtime-as1x into this branch and carries nothing else: the B164 file plus AS-1x's records. B164 gives 68/68 here. This PR's own files are unchanged since e6b4c5d552. Only records follow 57d71161b249a9dd96f059199f634351f8df3b98.
+
+Lines to post, in order:
+
+Lead allows round 3: round 5 is a merge of #4993's B164 fix (test file only, reviewed there); this PR's own files are unchanged since e6b4c5d552.
+
+Reviewer: Approve 57d71161b249a9dd96f059199f634351f8df3b98
