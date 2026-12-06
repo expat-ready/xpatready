@@ -13,11 +13,11 @@ R1.4	1	A request's firm is set for its database session from the signed-in perso
 R1.4	2	a query with no firm set returns nothing (fail case)	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
 R1.4	3	the bypass role is used only by named platform jobs and every use writes an audit line Pack: check_pf12_walls.ts, check_pf12b_bypass_audit.ts, check_pf12b_doors.ts, check_pf4_identity.ts	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
 R1.4	4	journey j_4	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
-R1.5	1	Sign-in only with the second step	confirmed	qa/reports/2026-12-03-capability-R1.5-R1.36-R1.91.md	c2ed00c1e	2026-12-03
-R1.5	2	a wrong code, an expired code and repeated wrong tries refused in words	confirmed	qa/reports/2026-12-03-after-merge-qaJ.md	df6bc0902	2026-12-03
-R1.5	3	a passkey signs in on the real pool	not	qa/reports/2026-12-03-capability-R1.5-R1.36-R1.91.md	c2ed00c1e	2026-12-03
-R1.5	4	a removed or deactivated member is signed out of every device at the next request	confirmed	qa/reports/2026-12-03-capability-R1.5-R1.36-R1.91.md	c2ed00c1e	2026-12-03
-R1.5	5	walked by screens once a sign-in screen exists	confirmed	qa/reports/2026-12-03-capability-R1.5-R1.36-R1.91.md	c2ed00c1e	2026-12-03
+R1.5	1	Sign-in only with the second step	confirmed	qa/reports/2026-12-06-capability-R1.5-R1.91-R1.97.md	5b02ea8fa	2026-12-06
+R1.5	2	a wrong code, an expired code and repeated wrong tries refused in words	confirmed	qa/reports/2026-12-06-capability-R1.5-R1.91-R1.97.md	5b02ea8fa	2026-12-06
+R1.5	3	a passkey signs in on the real pool	not	qa/reports/2026-12-06-capability-R1.5-R1.91-R1.97.md	5b02ea8fa	2026-12-06
+R1.5	4	a removed or deactivated member is signed out of every device at the next request	confirmed	qa/reports/2026-12-06-capability-R1.5-R1.91-R1.97.md	5b02ea8fa	2026-12-06
+R1.5	5	walked by screens once a sign-in screen exists	confirmed	qa/reports/2026-12-06-capability-R1.5-R1.91-R1.97.md	5b02ea8fa	2026-12-06
 R1.6	1	A route with no permission key is refused (403)	confirmed	qa/reports/2026-11-19-gate-a-night.md	c600f215	2026-11-19
 R1.6	2	"own" keys return only the person's own records, "all" the firm's	confirmed	qa/reports/2026-11-19-gate-a-night.md	c600f215	2026-11-19
 R1.6	3	money and licence keys never come with another key	confirmed	qa/reports/2026-11-19-gate-a-night.md	c600f215	2026-11-19
@@ -224,9 +224,10 @@ R1.90	1	Sign-up with no card	confirmed	qa/reports/2026-11-24-capability-R1.90.md
 R1.90	2	email confirmed by link (expired or used link refused in words)	confirmed	qa/reports/2026-11-24-capability-R1.90.md	a79e246c	2026-11-24
 R1.90	3	trial banner counts days	confirmed	qa/reports/2026-11-24-capability-R1.90.md	a79e246c	2026-11-24
 R1.90	4	a private plan link works once	confirmed	qa/reports/2026-11-24-capability-R1.90.md	a79e246c	2026-11-24
-R1.91	1	On our own screens an Owner changes plan (proration shown first), goes yearly, updates the card (test mode), cancels, sees invoices	not	qa/reports/2026-12-03-capability-R1.5-R1.36-R1.91.md	c2ed00c1e	2026-12-03
-R1.91	2	each change sends its email	not	qa/reports/2026-12-03-capability-R1.5-R1.36-R1.91.md	c2ed00c1e	2026-12-03
-R1.91	3	a non-Owner refused	confirmed	qa/reports/2026-12-03-capability-R1.5-R1.36-R1.91.md	c2ed00c1e	2026-12-03
+R1.91	1	An Owner changes plan (incl. yearly) with price and timing first	confirmed	qa/reports/2026-12-06-capability-R1.5-R1.91-R1.97.md	5b02ea8fa	2026-12-06
+R1.91	2	card, invoices and cancel through Stripe's hosted portal from Plan and billing (P-916)	not	qa/reports/2026-12-06-capability-R1.5-R1.91-R1.97.md	5b02ea8fa	2026-12-06
+R1.91	3	each change sends its email	confirmed	qa/reports/2026-12-06-capability-R1.5-R1.91-R1.97.md	5b02ea8fa	2026-12-06
+R1.91	4	a non-Owner refused	confirmed	qa/reports/2026-12-06-capability-R1.5-R1.91-R1.97.md	5b02ea8fa	2026-12-06
 R1.92	1	Profile and offices save with a valid IANA zone	confirmed	qa/reports/2026-11-24-after-merge-trackA5.md	d9954de6	2026-11-24
 R1.92	2	a licence number in the wrong shape warned on the field, never refused (AG-1-34; BACKLOG PF-4c; was "refused", corrected by qa 24 Nov)	confirmed	qa/reports/2026-11-24-after-merge-trackA5.md	d9954de6	2026-11-24
 R1.92	3	office times shown in each office's zone	confirmed	qa/reports/2026-11-24-after-merge-trackA5.md	d9954de6	2026-11-24
@@ -241,9 +242,9 @@ R1.96	1	A refund or credit note never exceeds what was paid	confirmed	qa/reports
 R1.96	2	instalments sum exactly to the invoice	confirmed	qa/reports/2026-11-26-qa1b.md	83024178	2026-11-26
 R1.96	3	a write-off needs a reason and the key	confirmed	qa/reports/2026-11-26-qa1b.md	83024178	2026-11-26
 R1.96	4	the ledger stays balanced each time	confirmed	qa/reports/2026-11-26-qa1b.md	83024178	2026-11-26
-R1.97	1	Each line holds the hash of the one before	confirmed	qa/reports/2026-12-05-capability-R1.75-R1.97-R1.6-R1.95.md	7b671f0ae	2026-12-05
-R1.97	2	a changed or removed line is detected by the check	confirmed	qa/reports/2026-12-05-capability-R1.75-R1.97-R1.6-R1.95.md	7b671f0ae	2026-12-05
-R1.97	3	the daily export lands in S3 Object Lock in ca-central-1	not	qa/reports/2026-12-05-capability-R1.75-R1.97-R1.6-R1.95.md	7b671f0ae	2026-12-05
+R1.97	1	Each line holds the hash of the one before	confirmed	qa/reports/2026-12-06-capability-R1.5-R1.91-R1.97.md	5b02ea8fa	2026-12-06
+R1.97	2	a changed or removed line is detected by the check	confirmed	qa/reports/2026-12-06-capability-R1.5-R1.91-R1.97.md	5b02ea8fa	2026-12-06
+R1.97	3	the daily export lands in S3 Object Lock in ca-central-1	not	qa/reports/2026-12-06-capability-R1.5-R1.91-R1.97.md	5b02ea8fa	2026-12-06
 R1.98	1	A corporate prospect with company and contacts is created and won	not	qa/reports/2026-11-30-capability-R1.98.md	d9a950621	2026-11-30
 R1.98	2	employer and contacts carry onto the case	not	qa/reports/2026-11-30-capability-R1.98.md	d9a950621	2026-11-30
 R1.98	3	LMIA case work gets its own capability rows	not	qa/reports/2026-11-30-capability-R1.98.md	d9a950621	2026-11-30
@@ -260,8 +261,8 @@ R1.104	3	the signed copy is on the person. Unconfirmed: no counsel	confirmed	qa/
 R1.105	1	Each record kind has a keep period	confirmed	qa/reports/2026-11-30-capability-R1.105.md	d9a950621	2026-11-30
 R1.105	2	deleting inside it refused	not			
 R1.105	3	a leaving firm is read-only, exported, closed at 90 days, never deleted early	not			
-R1.106	1	Answers give the scores from cited official rules (page, quote, date, P-170), each score with its parts	not	qa/reports/2026-12-05-capability-R1.106.md	50787a2afa	2026-12-05
-R1.106	2	a missing answer says what is needed	not	qa/reports/2026-12-05-capability-R1.106.md	50787a2afa	2026-12-05
+R1.106	1	Answers give the scores from cited official rules (page, quote, date, P-170), each score with its parts	not	qa/reports/2026-12-05-capability-R1.106-rewalk.md	5b02ea8fa7	2026-12-05
+R1.106	2	a missing answer says what is needed	not	qa/reports/2026-12-05-capability-R1.106-rewalk.md	5b02ea8fa7	2026-12-05
 R1.107	1	Each stream says eligible or not with its cited rule	confirmed	qa/reports/2026-12-05-capability-R1.107-R1.112.md	041d959a0	2026-12-05
 R1.107	2	a client copy can be sent	not	qa/reports/2026-12-05-capability-R1.107-R1.112.md	041d959a0	2026-12-05
 R1.108	1	Before a person becomes a client, a search over past and current clients, prospects and company contacts is recorded with who	confirmed	qa/reports/2026-11-21-capability-r108.md	56275477	2026-11-21
@@ -274,9 +275,9 @@ R1.110	2	an expired document refused as the basis	confirmed	qa/reports/2026-11-2
 R1.110	3	shown on the client	confirmed	qa/reports/2026-11-21-r138-r110-qa12.md	d3d01485	2026-11-21
 R1.111	1	The statement's running balance equals the ledger	confirmed	qa/reports/2026-12-02-capability-R1.111-R1.75-R1.34.md	e298580f	2026-12-02
 R1.111	2	a period export sums to the same totals	confirmed	qa/reports/2026-12-02-capability-R1.111-R1.75-R1.34.md	e298580f	2026-12-02
-R1.112	1	A video booking carries the host's provider link in the confirmation and invite	confirmed	qa/reports/2026-12-05-capability-R1.107-R1.112.md	041d959a0	2026-12-05
-R1.112	2	a change keeps or replaces it	confirmed	qa/reports/2026-12-05-capability-R1.107-R1.112.md	041d959a0	2026-12-05
-R1.112	3	none for in-person types	confirmed	qa/reports/2026-12-05-capability-R1.107-R1.112.md	041d959a0	2026-12-05
+R1.112	1	A Video booking carries the host's own meeting link in the confirmation and .ics (P-916; provider links R1.112-later)	confirmed	qa/reports/2026-12-06-capability-R1.112-works.md	954cd93aa	2026-12-06
+R1.112	2	a change keeps or replaces it	confirmed	qa/reports/2026-12-06-capability-R1.112-works.md	954cd93aa	2026-12-06
+R1.112	3	none for in-person types	confirmed	qa/reports/2026-12-06-capability-R1.112-works.md	954cd93aa	2026-12-06
 R1.113	1	Our staff switch maintenance on	confirmed	qa/reports/2026-12-04-capability-R1.113.md	aa36a1bca	2026-12-04
 R1.113	2	every firm and client page answers with the EN/FR message	confirmed	qa/reports/2026-12-04-capability-R1.113.md	aa36a1bca	2026-12-04
 R1.113	3	switching off restores service	confirmed	qa/reports/2026-12-04-capability-R1.113.md	aa36a1bca	2026-12-04
@@ -293,8 +294,8 @@ R1.117	1	An invite outside the company domains is refused	confirmed	qa/reports/2
 R1.117	2	deactivation destroys sign-in factors and hands the firms to another account manager	not	qa/reports/2026-12-05-capability-R1.117.md	2bde24aac	2026-12-05
 R1.117	3	reset two-step forces a new set-up	not	qa/reports/2026-12-05-capability-R1.117.md	2bde24aac	2026-12-05
 R1.117	4	all audited	not	qa/reports/2026-12-05-capability-R1.117.md	2bde24aac	2026-12-05
-R1.118	1	About eight numbers counted nightly against last month (firms by status, trial conversion, monthly active users) and a feature-usage table	not	qa/reports/2026-12-05-capability-R1.118.md	2b1e762692	2026-12-05
-R1.118	2	the CSV export is audited	not	qa/reports/2026-12-05-capability-R1.118.md	2b1e762692	2026-12-05
+R1.118	1	About eight numbers counted nightly against last month (firms by status, trial conversion, monthly active users) and a feature-usage table	not	qa/reports/2026-12-06-capability-R1.118.md	25c548b456	2026-12-06
+R1.118	2	the CSV export is audited	not	qa/reports/2026-12-06-capability-R1.118.md	25c548b456	2026-12-06
 R1.119	1	Each outside service shows its state and last error, and each red item has a what-to-do line	confirmed	qa/reports/2026-12-05-capability-R1.119.md	9d202b4d4	2026-12-05
 R1.119	2	nothing on the page changes a setting	confirmed	qa/reports/2026-12-05-capability-R1.119.md	9d202b4d4	2026-12-05
 R1.120	1	Our staff draft and publish a template	not			
