@@ -44,3 +44,11 @@ The gate line for b403efae2d above is void (CI red on its records-only successor
     Reviewer: Approve f15fc85878a4c52f063abad7eed78a6afb504f65
 
 The commits after f15fc85878 hold records only (the review, this file, the PR body). m4 is row CS-W4-m4 (Lead 36), not this PR.
+
+## After CI red on 7862a2f138 (pr-suites part 2, check_csw4_walls: person_link), final head 31fa45adc9d18f7afe659795cfb92b02c2411bcf
+The gate line for f15fc85878 above is void (CI red on its records-only successor 7862a2f138, merged with main).
+    CI red on 7862a2f138: check_csw4_walls "each case table left on the allow file is still read or written by an ALLOW file — [person_link]": #5284 (on main) moved the last ALLOW readers of person_link (documents/client-link-door, documents/reupload-ask) to PROVEN. Walling person_link waits on this PR's person-link question for the tech lead, so main is merged (9e434ab630, no conflicts in this PR's files) and person_link is exempted with that reason (467135c5ea); its allow-file reason in check_pf12_walls is reworded to match (31fa45adc9, review nit 1). The migration is unchanged (23 forced tables). Local: check_csw4_walls 37/0, check_csw3_firm_scope 119/119, check_pf12_walls 111/0, check_csd1_doors 36/36.
+    Diff-only re-review of f15fc85878..467135c5ea: Approve, 0 Important, 1 Nit (fixed in 31fa45adc9); 467135c5ea..31fa45adc9: Approve, 0 Important, 0 Nit.
+    Reviewer: Approve 31fa45adc9d18f7afe659795cfb92b02c2411bcf
+
+The commit after 31fa45adc9 holds records only (the review, this file, the PR body). The migration did not change since Lead 36's read on f15fc85878.

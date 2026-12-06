@@ -358,3 +358,5 @@ Findings:
 No Important finding is open under LR-133 (an Important must be fixed or answered before a risky PR merges).
 
 Verdict: Approve
+
+Nit 1 fixed in 31fa45adc9: `git diff 467135c5ea 31fa45adc9 -- prototype/studio` is one line, `tests/check_pf12_walls.ts:70`. The `person_link` reason now says "no ALLOW file since #5284; person-link.ts (PROVEN) reads it; walling waits on the tech lead's person-link question", which matches the code. No other studio change. Approve 31fa45adc9.
