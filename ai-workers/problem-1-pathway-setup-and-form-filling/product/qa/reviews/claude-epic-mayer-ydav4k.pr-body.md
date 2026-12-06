@@ -23,7 +23,7 @@ Mutation (run on isolated copies at 3235872fe7, the code then put back): the sin
 Explainer: a firm's use of each paid-for feature (inviting staff, opening a case, uploading a document) now leaves one de-identified line per day, so the console's Usage tab will show which features firms actually use. Our own demo firms are left out.
 
 **Checks and results.** Filled in below after each run:
-* `check_qa877_feature_usage.ts` on fresh isolated copies (started and stopped in one command): 15/15 at e70e6ad560 (copy qa877g); RUNS_H. Earlier heads: 9/9 twice (81cb835a57), 13/13 twice (3235872fe7).
+* `check_qa877_feature_usage.ts` on fresh isolated copies (started and stopped in one command): 15/15 at e70e6ad560 (copy qa877g); 15/15 at e70e6ad560 again (copy qa877h): twice on fresh copies, each started and stopped in one command. Earlier heads: 9/9 twice (81cb835a57), 13/13 twice (3235872fe7).
 * Touched files' suites (`run-suites.sh --only`): at 3235872fe7: check_csd1u_staff_door 30/30, check_pf15_limits 69/0, check_pf15c_case_limits 11/11, check_pf4c_batch_invite 24/0, check_pff2_uploads 52/0, check_qa877_feature_usage 13/13; check_pf118_snapshot failed its SA-9-23 and SA-9-8 lines (the write-time demo skip, fixed in e70e6ad560: 45/0 there); check_pf4_identity failed in run-suites only because its .ts copy is named runtime_pf4 and it reads xr_studio_pf4 (`STUDIO_DB` is passed to .cjs suites only, run-suites.sh:400; not this PR); by its own usage line 120/120 at e70e6ad560.
 * `graph.mjs --check`: exit 0 (G1 0, G2 0, G4 0, G5 0) · `count-any.mjs --against origin/main`: exit 0 (413 at base, 413 now)
 
