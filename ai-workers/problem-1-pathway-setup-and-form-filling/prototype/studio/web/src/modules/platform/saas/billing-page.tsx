@@ -83,7 +83,7 @@ function Summary() {
   const changeButton = React.useRef<HTMLButtonElement>(null), withdrawButton = React.useRef<HTMLButtonElement>(null), noteBox = React.useRef<HTMLDivElement>(null);
   // Break m2: after a change or a withdrawal focus goes to its result (the button it came from may now be off).
   React.useEffect(() => { if (changeNote) noteBox.current?.focus(); }, [changeNote]);
-  const reread = () => { void qc.invalidateQueries({ queryKey: ["pf", "billing", token] }); void qc.invalidateQueries({ queryKey: ["pf", "billing", "change-state", token] }); void qc.invalidateQueries({ queryKey: ["pf", "billing", "invoices", token] }); void qc.invalidateQueries({ queryKey: HOLD_KEY(token) }); };   // PF-5s-p3 (review N3): the hold banner too
+  const reread = () => { void qc.invalidateQueries({ queryKey: ["pf", "billing", token] }); void qc.invalidateQueries({ queryKey: ["pf", "billing", "change-state", token] }); void qc.invalidateQueries({ queryKey: ["pf", "billing", "invoices", token] }); };
 
   if (q.isError && !b) return <Notice tone="danger" title="Not available"><span data-billing-refused>{refusal(q.error, "Could not load your plan. Please try again.")}</span></Notice>;
   if (!b) return <p role="status" className="text-sm text-text-muted" data-loading>Loading your plan…</p>;
