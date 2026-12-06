@@ -593,13 +593,14 @@ async function exportAndStudio(c: Ctx) {
     const plan = `csw3-${run}`;
     sql(`${R} insert into platform_plan (id, code, name, seats_limit, active) values (gen_random_uuid(), '${plan}', 'Sample CS-W3 plan', 999, true);
       insert into platform_plan_limit (plan_id, metric, limit_value) select id, m::platform_limit_metric, 0 from platform_plan, unnest(array['ACTIVE_INDIVIDUAL_CASES', 'ACTIVE_CORPORATE_CASES']) m where code = '${plan}'`);
+    try {
     const bookings = new PlanBookings({ db: walled as never, now: () => Date.now(), files: { usedBytes: async () => 0 }, cases: (key) => new PgCaseCount(walled, key) });
     const used = (f: string, key: string) => withFirm(f, () => walled.$transaction(async (tx) => (await bookings.conflicts(tx as never, f, key, plan)).conflicts
       .filter((x: { metric: string }) => x.metric.startsWith("active_")).reduce((n: number, x: { used: number }) => n + x.used, 0)));
     const [bA, bB, bX] = [await used(fA, "sample-firm"), await used(fB, "sample-solo"), await used(fA, "sample-solo")];
     ok("CS-W3 part 4 pass (case count, plan change): the downgrade check in the firm's scope names the firm's own active cases as used (PlanBookings.conflicts)", bA === nA && bB === nB, { bA, bB, nA, nB });
     ok("CS-W3 part 4 fail (case count, plan change): the same check given the other firm's key in firm A's scope names no case in use", bX === 0, { bX });
-    sql(`${R} update platform_plan set active = false where code = '${plan}'`);   // offered to no one after this check (checkDowngrade reads active plans only)
+    } finally { sql(`${R} update platform_plan set active = false where code = '${plan}'`); }   // offered to no one after this check, even if it throws (review N1)
 
     // SystemFirms (the system console's firm read, GET /api/system/firms/:id): ExpatReady's own staff read one firm on the
     // declared bypass use FIRM_READ (one platform.bypass line in that firm's trail per read), and the count names only
@@ -636,6 +637,15 @@ async function exportAndStudio(c: Ctx) {
       genIn(c.k1.id) > 0 && vA.length > 0 && vA.every((x) => x.person !== x.subjectId) && genIn(c.k2.id) > 0 && vB.length > 0, { gA: genIn(c.k1.id), vA: vA.length, gB: genIn(c.k2.id), vB: vB.length, p: vA.map((x) => x.person) });
     const [vX, vN] = [await copies(fB, c.k1.id), await copiesWithHash(walled as never, c.k1.id)];
     ok("CS-W3 part 4 fail (Sample validated copies): the same read in the other firm's scope, or with no firm set, finds no copy", vX.length === 0 && vN.length === 0, { vX: vX.length, vN: vN.length });
+    // Review I1: the checkpoint's finished story calls storyValidatedFile from the demo's background run, with no firm set
+    // (features/checkpoint/200-finished-story.ts). Called the same way, on the walled pool and no firm, it must still find
+    // the case's copy: then it answers about the saved read-back (no such file for a test case), never "has no copy".
+    const { storyValidatedFile } = await import("../api/src/sample-validated.ts");
+    const who = vA[0]?.person ?? "none";
+    const [story, storyGone] = [await storyValidatedFile(walled as never, c.k1.id, who), await storyValidatedFile(walled as never, u(998), who)];
+    ok("CS-W3 part 4 pass (finished story's validated file): called as the checkpoint calls it, with no firm set, it reads the case's copy in the case's own firm (sample-validated storyValidatedFile)",
+      currentFirm() === undefined && story.kind !== "found" && "words" in story && !/has no copy/.test(story.words), story);
+    ok("CS-W3 part 4 fail (finished story's validated file): for a case that does not exist it finds no firm and no copy", storyGone.kind === "none" && "words" in storyGone && /has no copy/.test(storyGone.words), storyGone);
   } finally { await walled.$disconnect(); await owner.$disconnect(); }
 
   // studio: the activity feed, as each firm's case officer (x-actor, the door's firm): the lines naming the firm's own case.
@@ -768,7 +778,8 @@ async function reset(c: Ctx) {
 // through their subject's case participant in that firm; firm B's rows naming firm A's case never reach firm A's package
 // (check_csx1_export.ts "CS-W3 census"); asked of the tech lead (Lead 18) on #4936.
 // CS-W3 parts 2 and 3 take files off ALLOW (it only shrinks). PROVEN: a file whose case-table queries run only inside a
-// request behind the door (no start-up, timer or queue entry: NO_ENTRY below), with its area's journey passing with the
+// request behind the door, a job's or a request's own firm scope (withFirm), or a declared bypass use that names the one
+// firm it reads (case-count's system console caller, by the firm's key) (no start-up, timer or queue entry: NO_ENTRY below), with its area's journey passing with the
 // walls on (section 5; part 2, no edit to the file). SETS_FIRM: a file with a run outside a request that now sets its
 // case's firm itself (part 3); it must name withFirm.
 const PROVEN: Record<string, string> = {
@@ -782,10 +793,10 @@ const PROVEN: Record<string, string> = {
   "features/case-milestones": "part 4 deadlines (steps recorded, listed, cancelled)", "features/case-at-risk": "part 4 deadlines (the At-risk list; its sweep registration moved to features/case-at-risk-jobs.ts)",
   "case-export/exporter": "part 4 export and Studio (person export; run by PF-26's build job inside withFirm(job.firmId))", "case-reports": "part 4 export and Studio (dashboard; its start-up registration moved to features/case-reports.ts)",
   "case-count": "part 4 export and Studio (case count on its callers' transactions: the case opening's and the plan change's in the firm's scope; the system console's on its declared FIRM_READ use, by the firm's key)", "routes-data": "part 4 export and Studio (opening stages, in the case-opening transaction)",
-  "sample-validated": "part 4 export and Studio (Sample validated copies, read by sample-case and fill-case in their case's firm, and by the checkpoint's finished story as the Sample firm)",
   "case-close": "W1 (withdraw)", "finished-story": "no query of its own: it calls the app over HTTP as a simulated person (the door sets the firm); the census matches an API answer's filings",
 };
-const SETS_FIRM: Record<string, string> = { "case-deadlines/reminders": "part 4 (the reminders sweep: each case armed in its own firm, each event in its case's firm)", "case-deadlines/at-risk": "part 4 (the at-risk sweep: each firm marked in its own scope)", demo: "DW7 (the reset per Sample firm)", "fill-case": "DW6 (the form-copy queue in its case's firm)", "sample-case": "DW7, W1 (the Sample case as the Sample firm)", studio: "part 4 export and Studio (the activity feed reads the firm's cases in that firm: GET /api/activity is not behind the case door)" };
+const SETS_FIRM: Record<string, string> = { "case-deadlines/reminders": "part 4 (the reminders sweep: each case armed in its own firm, each event in its case's firm)", "case-deadlines/at-risk": "part 4 (the at-risk sweep: each firm marked in its own scope)", demo: "DW7 (the reset per Sample firm)", "fill-case": "DW6 (the form-copy queue in its case's firm)", "sample-case": "DW7, W1 (the Sample case as the Sample firm)", studio: "part 4 export and Studio (the activity feed reads the firm's cases in that firm: GET /api/activity is not behind the case door)",
+  "sample-validated": "part 4 export and Studio (the finished story's validated file: read in its case's firm, found by case_firm_of_case, since the demo's background run carries no firm; review I1)" };
 const NO_ENTRY = /onModuleInit|onApplicationBootstrap|setInterval\(|asJob\(|registerJob|void this\.\w+\(/;
 const ALLOW = `documents/client-link-door documents/reupload-ask features/case-document-door case-access case-tasks-host client-money/reports/metrics client-money/reports/exports case-document-reads documents/keep-period search/party-search client-money/visibility-adapter client-money/reads/parties client-money/trust/service case-clients/prospect-won case-clients/client-link case-clients/live 
  form-library health where-used`.split(/\s+/).map((f) => `api/src/${f}.ts`);
@@ -795,8 +806,8 @@ function census() {
   const listed = () => execFileSync("bash", [join(STUDIO, "tests", "fixtures", "csw3", "csw3-spike.sh"), "census"], { encoding: "utf8" }).split("\n").slice(2).filter(Boolean).map((l) => l.split("\t")[0]);
   const known = [...ALLOW, ...proven, ...setsFirm], now = listed(), extra = now.filter((f) => !known.includes(f)), stale = known.filter((f) => !now.includes(f));
   ok("CS-W3 census pass: every case-side file that queries a case table is on ALLOW, PROVEN or SETS_FIRM, and each listed file still queries one (67 files at PF-121 part 1, 69 with CS-D1 part 3's re-upload ask and CS-X1)", extra.length === 0 && stale.length === 0 && now.length === 69, { extra, stale, n: now.length });
-  ok("CS-W3 census pass (parts 2 to 4): ALLOW only shrinks: 69 at part 1's last count (CS-D1 part 3 and CS-X1 added two on main), 33 after parts 2 and 3, 29 after part 4's queue and notes, 25 after its deadline reminders, 19 after its export and Studio files (44 PROVEN, 6 SETS_FIRM); no file is on two lists",
-    ALLOW.length === 19 && proven.length === 44 && setsFirm.length === 6 && new Set(known).size === known.length, { allow: ALLOW.length, proven: proven.length, setsFirm: setsFirm.length });
+  ok("CS-W3 census pass (parts 2 to 4): ALLOW only shrinks: 69 at part 1's last count (CS-D1 part 3 and CS-X1 added two on main), 33 after parts 2 and 3, 29 after part 4's queue and notes, 25 after its deadline reminders, 19 after its export and Studio files (43 PROVEN, 7 SETS_FIRM); no file is on two lists",
+    ALLOW.length === 19 && proven.length === 43 && setsFirm.length === 7 && new Set(known).size === known.length, { allow: ALLOW.length, proven: proven.length, setsFirm: setsFirm.length });
   const read = (f: string) => readFileSync(join(STUDIO, f), "utf8");
   const entered = proven.filter((f) => NO_ENTRY.test(read(f))), unset = setsFirm.filter((f) => !/\bwithFirm\(/.test(read(f)));
   ok("CS-W3 census pass (part 2): no PROVEN file has a start-up, timer or queue entry, and every SETS_FIRM file sets its firm (withFirm)", entered.length === 0 && unset.length === 0, { entered, unset });
