@@ -6,7 +6,10 @@
 //    own. The callback re-reads the person (active, firm active, the key still held for FIRM): a key taken away between
 //    the click and the callback stores nothing;
 //  * the callback is a public door (the browser comes back from Google with no session header): only the sealed state
-//    names the firm, the person and the role (AG-10-33), and the work runs as that firm (withFirm), never another;
+//    names the firm, the person and the role (AG-10-33), and the work runs as that firm (withFirm), never another; and
+//    only the browser that started the consent may finish it (RFC 6749 §10.12, review r1 I1): the start sets an HttpOnly
+//    cookie holding a random key, this process keeps its hash by the state, and a callback without that cookie stores
+//    nothing (else an Agent could send their own link to an Owner and get the firm's mailbox as their personal one);
 //  * "Connected" only after a real probe: the probe's address is the mailbox's address; a failed probe stores nothing and
 //    revokes the tokens; an address already connected (live) in the firm is refused, "one address has one role";
 //  * the tokens are stored only as SecretBoxPort's sealed value for (firm, the mailbox's id, "mailbox"), in
@@ -18,8 +21,10 @@
 //    DISCONNECTED (credential gone, never main, final: PF-19m's trigger refuses any new email into it, so its sync stops)
 //    and purges its email that was never filed to a record, in one READ COMMITTED transaction (PF-19m break n2); filed
 //    email stays (AG-10-4 "disconnect-and-purge-able");
-//  * every connect, refused connect, check and disconnect writes one audit line (AG-10-35) with ids only in its detail.
-import { randomUUID } from "node:crypto";
+//  * every connect, every connect refused once the provider has answered with a grant, every check and every disconnect
+//    writes one audit line (AG-10-35) with ids only in its detail (a cancel, a bad link or a refused code names no firm
+//    that could be trusted, so it has no firm's trail to go to: it lands on the page with its reason only).
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import type { AuditPort } from "../../../../../ports/audit.ts";
 import { MailboxKind, MailboxRefused, mailboxTokensFromPlain, mailboxTokensToPlain, type MailboxConn, type MailboxGrant, type MailboxPort, type MailboxTokens } from "../../../../../ports/mailbox.ts";
@@ -27,15 +32,40 @@ import { NOTIFICATION_KIND, type NotificationPort } from "../../../../../ports/n
 import { SecretRefused, type SecretBoxPort, type SecretOwner } from "../../../../../ports/secret-box.ts";
 import type { Db } from "../../../core.ts";
 import { firmScope, withFirm } from "../../firm-scope.ts";
+import { logPort } from "../../observability/log.ts";
 import { forbidden, problem, type StaffContext } from "../../identity/keys.ts";
 import { ensureMessagesFirm } from "../consent/messages-firm.ts";
 
 type Tx = Prisma.TransactionClient;
 export const FIRM_MAILBOX_KEY = "agent/integration-mail-receive:manage";
 const PURPOSE = "mailbox";
+/** A firm that is serving: trial or paid (as web-address/service.ts's SERVING_STATUSES; break r1 M2). */
+const SERVING = ["TRIAL", "ACTIVE"] as const;
+/** The cookie that ties a consent to the browser that started it; sent only to the callback (its Path). */
+export const BROWSER_COOKIE = "xr_mailbox_browser";
+const BIND_TTL_MS = 10 * 60_000, BIND_MAX = 10_000;
+const hashOf = (key: string) => createHash("sha256").update(key, "utf8").digest();
+
+/** The browser key's hash by state, until the state would expire (the helper's 10 minutes). Per process, like the
+ *  helper's used nonces (one API process, P-562); each entry is taken once, so a used or unknown state finds none. */
+class BrowserBinds {
+  private readonly m = new Map<string, { h: Buffer; x: number }>();
+  put(state: string, key: string, now: number) {
+    for (const [k, v] of this.m) if (v.x <= now) this.m.delete(k);
+    while (this.m.size >= BIND_MAX) this.m.delete(this.m.keys().next().value!);
+    this.m.set(state, { h: hashOf(key), x: now + BIND_TTL_MS });
+  }
+  /** "missing": no live entry for the state; "other": the browser's key is absent or different; "same". */
+  take(state: string, key: string | undefined, now: number): "missing" | "other" | "same" {
+    const e = this.m.get(state);
+    this.m.delete(state);
+    if (!e || e.x <= now) return "missing";
+    return typeof key === "string" && key.length > 0 && timingSafeEqual(e.h, hashOf(key)) ? "same" : "other";
+  }
+}
 
 /** How the callback ended, for the page the browser goes back to: never a token, an address or a provider's words. */
-export type CallbackOutcome = { outcome: "connected" | "not-connected"; kind: MailboxKind | null; reason: null | "cancelled" | "link-not-valid" | "code-refused" | "not-allowed" | "check-failed" | "address-in-use" | "not-set-up" };
+export type CallbackOutcome = { outcome: "connected" | "not-connected"; kind: MailboxKind | null; reason: null | "cancelled" | "link-not-valid" | "other-browser" | "code-refused" | "not-allowed" | "check-failed" | "address-in-use" | "not-set-up" };
 export type MailboxView = { id: string; kind: MailboxKind; provider: string; address: string; isMain: boolean; status: string; lastCheckedAt: string | null; lastErrorCode: string | null };
 
 /** "info@firm.example" → "••••@firm.example" (the row's masked form). */
@@ -54,6 +84,7 @@ export type MailboxDeps = {
 };
 
 export class MailboxConnections {
+  private readonly binds = new BrowserBinds();
   constructor(private readonly d: MailboxDeps) {}
   private now() { return (this.d.now ?? (() => new Date()))(); }
   private port(): MailboxPort {
@@ -73,20 +104,30 @@ export class MailboxConnections {
     return { firm: firmToo ? rows.filter((r) => !r.ownerStaffId).map(view) : null, mine: rows.filter((r) => r.ownerStaffId === ctx.staffId).map(view), canConnectFirm: firmToo, provider: this.d.port?.provider ?? null };
   }
 
-  /** Starts a consent: the provider's page for this person and role. A firm mailbox needs the firm-mailbox key. */
-  async start(ctx: StaffContext, body: unknown): Promise<{ url: string }> {
+  /** Starts a consent: the provider's page for this person and role, and the key the browser keeps (the route puts it in
+   *  an HttpOnly cookie; never in an answer body). A firm mailbox needs the firm-mailbox key. */
+  async start(ctx: StaffContext, body: unknown): Promise<{ url: string; browserKey: string }> {
     const k = MailboxKind.safeParse((body as { kind?: unknown } | null)?.kind);
     if (!k.success) problem(400, "Check the request", "kind: FIRM (Settings → Connections) or PERSONAL (My account → Email).", { code: "BAD_KIND" });
     const kind = k.data!;
     if (kind === "FIRM" && !ctx.keys.includes(FIRM_MAILBOX_KEY)) forbidden("Only an Owner or Admin can connect a firm mailbox. You can connect your own email in My account.");
-    return this.port().authUrl({ firm_id: ctx.firmId, staff_id: ctx.staffId, kind });
+    const { url } = await this.port().authUrl({ firm_id: ctx.firmId, staff_id: ctx.staffId, kind });
+    const state = new URL(url).searchParams.get("state");
+    if (!state) problem(502, "Not available", "The email provider's page could not be prepared. Try again.", { code: "PROVIDER_ERROR" });
+    const browserKey = randomBytes(32).toString("base64url");
+    this.binds.put(state!, browserKey, this.now().getTime());
+    return { url, browserKey };
   }
 
   /** The provider's callback (public: the sealed state is the only authority). Stores a mailbox only after its probe. */
-  async callback(q: { code?: string; state?: string; error?: string }): Promise<CallbackOutcome> {
+  async callback(q: { code?: string; state?: string; error?: string }, browserKey?: string): Promise<CallbackOutcome> {
     const no = (reason: CallbackOutcome["reason"], kind: MailboxKind | null = null): CallbackOutcome => ({ outcome: "not-connected", kind, reason });
     if (!this.d.port) return no("not-set-up");
     if (typeof q.state !== "string" || !q.state) return no("link-not-valid");
+    // Only the browser that started it, before anything reaches the provider (the entry is gone either way).
+    const bound = this.binds.take(q.state, browserKey, this.now().getTime());
+    if (bound === "missing") return no("link-not-valid");
+    if (bound === "other") return no("other-browser");
     // A cancel at the provider still uses the state up, so it can never be replayed with a code later.
     let grant: MailboxGrant;
     try { grant = await this.d.port.exchange(typeof q.code === "string" && !q.error ? q.code : "", q.state); }
@@ -95,7 +136,13 @@ export class MailboxConnections {
       if (typeof q.error === "string" || !q.code) return no("cancelled");
       return no(e instanceof MailboxRefused && e.code === "CODE_REFUSED" ? "code-refused" : "check-failed");
     }
-    return withFirm(grant.firm_id, () => this.connectIn(grant));
+    try { return await withFirm(grant.firm_id, () => this.connectIn(grant)); }
+    catch (e) {
+      // Never a raw error to a browser coming back from the provider (review r1 nit 6): the grant is revoked, the reason said.
+      logPort.error("mailbox_callback_failed", e);
+      await this.d.port.revoke(grant.tokens).catch(() => false);
+      return no("check-failed", grant.kind);
+    }
   }
 
   private async connectIn(g: MailboxGrant): Promise<CallbackOutcome> {
@@ -109,7 +156,7 @@ export class MailboxConnections {
     };
     // The person, as they are now (AG-10-33: the state is not enough on its own).
     const staff = await this.d.db.platformStaff.findFirst({ where: firmScope(g.firm_id, { id: g.staff_id }), select: { status: true, firm: { select: { status: true } }, grants: { where: { endedAt: null }, select: { role: true } } } });
-    if (!staff || staff.status !== "ACTIVE" || staff.firm.status !== "ACTIVE") return refuse("not-allowed", "the person or the firm is not active");
+    if (!staff || staff.status !== "ACTIVE" || !(SERVING as readonly string[]).includes(staff.firm.status)) return refuse("not-allowed", "the person or the firm is not active");
     if (g.kind === "FIRM") {
       const held = await this.d.db.platformRolePermission.count({ where: { role: { in: staff.grants.map((x) => x.role) }, permissionKey: FIRM_MAILBOX_KEY } });
       if (!held) return refuse("not-allowed", "connecting a firm mailbox needs the Owner or Admin role");
@@ -138,7 +185,6 @@ export class MailboxConnections {
     } catch (e) {
       // Two connects of one address at once, or two first firm mailboxes at once: the unique indexes decide; one stays.
       if ((e as { code?: string }).code === "P2002") return refuse("address-in-use", "that address was connected at the same moment");
-      await port.revoke(g.tokens).catch(() => false);
       throw e;
     }
     return { outcome: "connected", kind: g.kind, reason: null };
@@ -177,12 +223,18 @@ export class MailboxConnections {
     }
     const status = error ? "FAILED" as const : "CONNECTED" as const, at = this.now();
     await this.d.db.$transaction(async (tx) => {
-      const n = await tx.msgMailbox.updateMany({ where: firmScope(ctx.firmId, { id: m.id, status: { not: "DISCONNECTED" as const } }), data: { status, lastCheckedAt: at, lastErrorCode: error } });
+      // One notification per break (review r1 I2, break r1 M4 and m1): only the update that moves the row into "revoked"
+      // tells, decided by the row as it is under its lock, not as it was read before the probe. A second check at the
+      // same moment waits for the lock, finds it already revoked and tells no one; a mailbox FAILED for a timeout that
+      // is then refused does tell.
+      const into = refreshRefused ? (await tx.msgMailbox.updateMany({ where: firmScope(ctx.firmId, { id: m.id, status: { not: "DISCONNECTED" as const },
+        OR: [{ status: { not: "FAILED" as const } }, { lastErrorCode: null }, { lastErrorCode: { not: "revoked" } }] }), data: { status, lastCheckedAt: at, lastErrorCode: error } })).count : 0;
+      const n = into ? { count: into } : await tx.msgMailbox.updateMany({ where: firmScope(ctx.firmId, { id: m.id, status: { not: "DISCONNECTED" as const } }), data: { status, lastCheckedAt: at, lastErrorCode: error } });
       if (!n.count) return;
       await this.d.audit.record(tx, { firmId: ctx.firmId, actor, action: error ? "mailbox.check_failed" : "mailbox.checked", entity: "msg_mailbox", entityKey: m.id,
         summary: error ? `A mailbox check failed (${error.replace(/_/g, " ")}); it is not connected until it is fixed.` : "A mailbox was checked and works.",
         detail: { reason: error }, before: { status: m.status }, after: { status } });
-      if (refreshRefused && m.status !== "FAILED") await this.tell(tx, ctx.firmId, m.ownerStaffId);
+      if (into) await this.tell(tx, ctx.firmId, m.ownerStaffId);
     });
     const now = await this.d.db.msgMailbox.findFirst({ where: firmScope(ctx.firmId, { id: m.id }), select: { id: true, ownerStaffId: true, provider: true, address: true, isMain: true, status: true, lastCheckedAt: true, lastErrorCode: true } });
     if (!now) return notFound();
@@ -206,6 +258,9 @@ export class MailboxConnections {
     const purged = await this.d.db.$transaction(async (tx) => {
       const n = await tx.msgMailbox.updateMany({ where: firmScope(ctx.firmId, { id: m.id, status: { not: "DISCONNECTED" as const } }), data: { status: "DISCONNECTED", credential: null, isMain: false, lastErrorCode: null } });
       if (!n.count) problem(409, "Disconnected", "This mailbox is already disconnected.", { code: "DISCONNECTED" });
+      // The firm's main address moves to its oldest live firm mailbox, if any (AG-10-62 rule 2; break r1 m2): unset, then set.
+      const next = m.isMain ? await tx.msgMailbox.findFirst({ where: firmScope(ctx.firmId, { ownerStaffId: null, status: { not: "DISCONNECTED" as const } }), orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true } }) : null;
+      if (next) await tx.msgMailbox.updateMany({ where: firmScope(ctx.firmId, { id: next.id }), data: { isMain: true } });
       const gone = await tx.msgEmail.deleteMany({ where: firmScope(ctx.firmId, { mailboxId: m.id, filedId: null, wasFiled: false }) });
       await this.d.audit.record(tx, { firmId: ctx.firmId, actor, action: "mailbox.disconnected", entity: "msg_mailbox", entityKey: m.id,
         summary: `A ${m.ownerStaffId ? "personal" : "firm"} mailbox was disconnected; ${gone.count} email${gone.count === 1 ? "" : "s"} not filed to a record ${gone.count === 1 ? "was" : "were"} removed, filed email kept.`,

@@ -25,6 +25,10 @@ import { consentUrl, exchangeCode, oauthState, OAuthRefused, pkcePair, refreshTo
 
 export type GmailEndpoints = { auth: string; token: string; revoke: string; api: string };
 /** Google's own addresses (sources above). Tests point these at a stand-in server. */
+/** What a grant may hold: the scopes asked for, plus Google's sign-in scopes it can add. Anything else (Drive, labels, a
+ *  scope that changes mail) is refused and revoked, never stored (an allow-list; break r1 m3). */
+const ALLOWED_GRANT = new Set<string>([...MAILBOX_SCOPES.GOOGLE, "openid", "email", "profile", "https://www.googleapis.com/auth/userinfo.email", "https://www.googleapis.com/auth/userinfo.profile"]);
+
 export const GMAIL_ENDPOINTS: GmailEndpoints = Object.freeze({ auth: "https://accounts.google.com/o/oauth2/v2/auth", token: "https://oauth2.googleapis.com/token", revoke: "https://oauth2.googleapis.com/revoke", api: "https://gmail.googleapis.com/" });
 
 export type GmailOptions = {
@@ -110,8 +114,11 @@ export class GmailMailbox implements MailboxPort {
     for (const k of ["FIRM", "PERSONAL"] as const) { try { claims = this.states[k].take(state); kind = k; break; } catch { /* the other role, or refused */ } }
     if (!claims || claims.provider !== "GOOGLE") throw INVALID_STATE();
     const t = await exchangeCode(this.client, this.f, code, claims.verifier, this.timeoutMs).catch((e) => { throw refusal(e, "CODE_REFUSED"); });
-    if (!t.refreshToken) throw new MailboxRefused("PROVIDER_ERROR", "Google gave no lasting access: start again and allow access.");
-    if (t.scopes.some((x) => FORBIDDEN_SCOPE.test(x))) {
+    if (!t.refreshToken) {
+      await revokeToken(this.client, this.f, t.accessToken, this.timeoutMs).catch(() => false);
+      throw new MailboxRefused("PROVIDER_ERROR", "Google gave no lasting access: start again and allow access.");
+    }
+    if (t.scopes.some((x) => FORBIDDEN_SCOPE.test(x) || !ALLOWED_GRANT.has(x))) {
       await revokeToken(this.client, this.f, t.refreshToken, this.timeoutMs).catch(() => false);
       throw new MailboxRefused("PROVIDER_ERROR", "Google granted more access than we ask for: start again.");
     }
@@ -122,7 +129,10 @@ export class GmailMailbox implements MailboxPort {
     const g = MailboxGrant.safeParse({ provider: "GOOGLE", firm_id: claims.firmId, staff_id: claims.staffId, kind,
       tokens: { access_token: t.accessToken, refresh_token: t.refreshToken, expires_at: new Date(this.now() + t.expiresInS * 1000).toISOString() },
       granted_scopes: [...new Set(t.scopes)].filter((x) => /^[!-~]{1,1024}$/.test(x)).slice(0, 50) });
-    if (!g.success) throw new MailboxRefused("PROVIDER_ERROR", "Google's token answer was not readable.");
+    if (!g.success) {
+      await revokeToken(this.client, this.f, t.refreshToken, this.timeoutMs).catch(() => false);
+      throw new MailboxRefused("PROVIDER_ERROR", "Google's token answer was not readable.");
+    }
     return g.data;
   }
 
@@ -199,11 +209,12 @@ export class GmailMailbox implements MailboxPort {
   }
 
   async revoke(tokens: MailboxTokens): Promise<boolean> {
-    // Both tokens, the refresh token first (whether revoking one ends the other is not in the sources above: never
-    // assumed). The shared helper answers true for Google's 2xx; false for any other answer (a token already invalid
-    // among them), which the caller records.
-    let confirmed = true;
-    for (const t of [tokens.refresh_token, tokens.access_token]) confirmed = (await revokeToken(this.client, this.f, t, this.timeoutMs).catch((e) => { throw refusal(e, "REVOKED"); })) && confirmed;
-    return confirmed;
+    // Both tokens are sent, each on its own (a timeout on one never skips the other; break r1 M3). Confirmed means Google
+    // took the refresh token, the lasting access; the access token's answer is not counted, because once the refresh
+    // token is revoked Google may already refuse it as invalid (the stand-in does), and it ends at its expiry anyway.
+    const one = (t: string) => revokeToken(this.client, this.f, t, this.timeoutMs).catch(() => false);
+    const lasting = await one(tokens.refresh_token);
+    await one(tokens.access_token);
+    return lasting;
   }
 }

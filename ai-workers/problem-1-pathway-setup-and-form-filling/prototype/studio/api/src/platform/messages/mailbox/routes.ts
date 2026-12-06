@@ -1,6 +1,7 @@
 // PF-19mc (R1.52): the mailbox connection routes.
 //   GET  /api/platform/mailboxes                  the firm's mailboxes (Owner, Admin) and the person's own, masked, with health
-//   POST /api/platform/mailboxes/connect          {kind: FIRM|PERSONAL} → {url}: the provider's consent page (FIRM needs the key)
+//   POST /api/platform/mailboxes/connect          {kind: FIRM|PERSONAL} → {url}: the provider's consent page (FIRM needs the key),
+//                                                 and an HttpOnly cookie, sent only to the callback, naming this browser
 //   POST /api/platform/mailboxes/:id/check        checks it again: Connected only when the probe answers
 //   POST /api/platform/mailboxes/:id/disconnect   revokes, DISCONNECTED, purges unfiled email
 //   GET  /api/public/mailbox/callback             the provider sends the browser back here (public: the sealed state is
@@ -10,7 +11,7 @@
 import { Body, Controller, Get, Inject, Param, Post, Query, Req, Res } from "@nestjs/common";
 import { OpenRead } from "../../../core.ts";
 import { AnyStaff, staffOf, type StaffContext } from "../../identity/keys.ts";
-import { MailboxConnections, type CallbackOutcome } from "./connections.ts";
+import { BROWSER_COOKIE, MailboxConnections, type CallbackOutcome } from "./connections.ts";
 
 type Res = { status(c: number): Res; setHeader(k: string, v: string): unknown; end(b?: string): unknown };
 export const CALLBACK_PATH = "/api/public/mailbox/callback";
@@ -24,14 +25,29 @@ export function landing(appUrl: string, o: CallbackOutcome): string {
   return `${appUrl}${LANDING_PATH}?${q}`;
 }
 const one = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
+/** The browser cookie: only to the callback's path, script cannot read it, sent on the provider's top-level redirect
+ *  back (Lax), Secure when the app is served over https; 10 minutes, as the state. */
+export function browserCookie(appUrl: string, value: string, maxAgeS = 600): string {
+  return `${BROWSER_COOKIE}=${value}; Path=${CALLBACK_PATH}; Max-Age=${maxAgeS}; HttpOnly; SameSite=Lax${appUrl.startsWith("https:") ? "; Secure" : ""}`;
+}
+/** The browser cookie's value from a Cookie header, if there is exactly one. */
+export function browserKeyOf(header: unknown): string | undefined {
+  if (typeof header !== "string") return undefined;
+  const v = header.split(";").map((x) => x.trim()).filter((x) => x.startsWith(`${BROWSER_COOKIE}=`)).map((x) => x.slice(BROWSER_COOKIE.length + 1));
+  return v.length === 1 && /^[A-Za-z0-9_-]{43}$/.test(v[0]!) ? v[0] : undefined;
+}
 
 @Controller("api/platform")
 export class MailboxController {
-  constructor(@Inject(MailboxConnections) private readonly m: MailboxConnections) {}
+  constructor(@Inject(MailboxConnections) private readonly m: MailboxConnections, @Inject("MAILBOX_APP_URL") private readonly appUrl: string) {}
   @Get("mailboxes") @AnyStaff("the person's own mailboxes for everyone; the firm's with agent/integration-mail-receive:manage, checked by the service")
   list(@Req() r: { platform?: StaffContext }) { return this.m.list(staffOf(r)); }
   @Post("mailboxes/connect") @AnyStaff("PERSONAL for everyone (AG-10-68 rule 7); FIRM needs agent/integration-mail-receive:manage, checked by the service")
-  connect(@Req() r: { platform?: StaffContext }, @Body() b: unknown) { return this.m.start(staffOf(r), b); }
+  async connect(@Req() r: { platform?: StaffContext }, @Body() b: unknown, @Res({ passthrough: true }) res: Res) {
+    const { url, browserKey } = await this.m.start(staffOf(r), b);
+    res.setHeader("Set-Cookie", browserCookie(this.appUrl, browserKey));
+    return { url };
+  }
   @Post("mailboxes/:id/check") @AnyStaff("one's own personal mailbox, or a firm one with agent/integration-mail-receive:manage, checked by the service")
   check(@Req() r: { platform?: StaffContext }, @Param("id") id: string) { return this.m.verify(staffOf(r), id); }
   @Post("mailboxes/:id/disconnect") @AnyStaff("one's own personal mailbox, or a firm one with agent/integration-mail-receive:manage, checked by the service")
@@ -43,8 +59,8 @@ export class MailboxCallbackController {
   constructor(@Inject(MailboxConnections) private readonly m: MailboxConnections, @Inject("MAILBOX_APP_URL") private readonly appUrl: string) {}
   @OpenRead("PF-19mc: the provider's OAuth callback (AG-10-33): the sealed, single-use state is the only authority; it stores a mailbox only after its probe")
   @Get("mailbox/callback")
-  async callback(@Query() q: Record<string, unknown>, @Res() res: Res) {
-    const o = await this.m.callback({ code: one(q.code), state: one(q.state), error: one(q.error) });
-    res.status(303); res.setHeader("Location", landing(this.appUrl, o)); res.setHeader("Cache-Control", "no-store"); res.setHeader("Referrer-Policy", "no-referrer"); res.end();
+  async callback(@Query() q: Record<string, unknown>, @Req() req: { headers: { cookie?: unknown } }, @Res() res: Res) {
+    const o = await this.m.callback({ code: one(q.code), state: one(q.state), error: one(q.error) }, browserKeyOf(req.headers.cookie));
+    res.status(303); res.setHeader("Location", landing(this.appUrl, o)); res.setHeader("Set-Cookie", browserCookie(this.appUrl, "", 0)); res.setHeader("Cache-Control", "no-store"); res.setHeader("Referrer-Policy", "no-referrer"); res.end();
   }
 }

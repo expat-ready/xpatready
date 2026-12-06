@@ -82,9 +82,9 @@ export const mailboxPortContract = defineContract("MailboxPort", (make: () => Pr
       await h.port.revoke(n);
       await expectRefused(() => h.port.refresh(n), "a revoked refresh token", code("REVOKED"));
     }),
-    run("revoke: the tokens stop working (REVOKED on the next call); revoking again is fine", async (h) => {
+    run("revoke: a live grant answers true (confirmed); the tokens stop working (REVOKED on the next call); revoking again is fine", async (h) => {
       const t = await connect(h, "info@firm.example");
-      await h.port.revoke(t);
+      expect((await h.port.revoke(t)) === true, "revoking a live grant is confirmed");
       await expectRefused(() => h.port.probe({ tokens: t }), "a call after revoke", code("REVOKED"));
       await h.port.revoke(t);
     }),

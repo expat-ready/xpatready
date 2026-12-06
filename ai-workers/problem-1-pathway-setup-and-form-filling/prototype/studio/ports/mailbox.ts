@@ -127,8 +127,8 @@ export interface MailboxPort {
   fetchMessage(conn: MailboxConn, id: string): Promise<MailboxMessage>;
   /** Sends as the mailbox; the provider's id of the sent message. */
   send(conn: MailboxConn, message: MailboxOutgoing): Promise<{ provider_message_id: string }>;
-  /** Makes the tokens unusable at the provider: true when the provider confirmed it; false when it did not (already
-   *  revoked among them); TIMEOUT or PROVIDER_ERROR when it could not be reached. Never throws for a revoked token. */
+  /** Makes the tokens unusable at the provider, both sent each on its own: true when the provider confirmed the lasting
+   *  (refresh) token ended; false when it did not (already revoked, unreachable, a timeout). Never throws. */
   revoke(tokens: MailboxTokens): Promise<boolean>;
 }
 
@@ -243,9 +243,9 @@ export function fakeMailbox(opts: { now?: () => Date } = {}): FakeMailbox {
       return { provider_message_id: id };
     },
     async revoke(t) {
-      let confirmed = true;
-      for (const k of [t.refresh_token, t.access_token]) { const x = tokens.get(k); if (x && x.live) { x.live = false; revokedList.push(k); } else confirmed = false; }
-      return confirmed;
+      let lasting = false;
+      for (const k of [t.refresh_token, t.access_token]) { const x = tokens.get(k); if (x && x.live) { x.live = false; revokedList.push(k); if (k === t.refresh_token) lasting = true; } }
+      return lasting;
     },
     failNextProbe(code = "PROVIDER_ERROR") { probeFails = code; },
     failNextRefresh() { refreshFails = true; },
