@@ -179,6 +179,16 @@ try {
     ok("M1 fail: a line written after the copy (the copy is stale) closes nothing; the next run writes a new copy", stale.state === "changed" && statusOf(A) === "PAYMENT_HOLD" && lines(A, CLOSED_ACTION) === 0, stale);
   }
 
+  // ------------------------------------------------------------- AUD-2s (R1.97): the keep-until the close asks for, capped or not
+  {
+    const asked: Date[] = [];
+    const recording = (keepDays?: number) => ({ ...archive, ...(keepDays ? { keepDays } : {}), put: async (_k: string, _b: Buffer, u: Date): Promise<{ sha256: string }> => { asked.push(u); throw new Error("recorded, not written"); } });
+    const t1 = fake.now().getTime(), c1 = await withFirm(A, () => new FirmClosure({ ...deps, archive: recording(1) }).runFirm(A));
+    const t2 = fake.now().getTime(), c2 = await withFirm(A, () => new FirmClosure({ ...deps, archive: recording() }).runFirm(A));
+    ok("AUD-2s pass: on an archive capped at 1 day (staging) the real close asks its copy kept exactly now + 1 day; uncapped (production) ARCHIVE_YEARS (7) from now, as before",
+      asked.length === 2 && asked[0]!.getTime() === t1 + DAY && asked[1]!.getTime() === addYears(new Date(t2), ARCHIVE_YEARS).getTime() && c1.state === "blocked" && c2.state === "blocked" && statusOf(A) === "PAYMENT_HOLD", { asked, c1, c2 });
+  }
+
   // ------------------------------------------------------------------------- the close transaction's guards (review M3, M4)
   {
     const onHold = () => sql(`update platform_firm set status = 'PAYMENT_HOLD' where id = '${A}'`);
