@@ -43,7 +43,8 @@ try {
   const buttons = await p.getByRole("button").allInnerTexts(), links = await p.getByRole("link").allInnerTexts();
   console.log("Owner buttons:", buttons, "links:", links.filter((l) => /plan|bill|card|cancel|invoice|year/i.test(l)));
   ok(`${W} W1 gap: our own Change plan screen (proration shown first, monthly/yearly) is offered to the Owner`, /change plan/i.test([...buttons, ...links].join(" ")));
-  ok(`${W} W1 gap: our own Cancel and Update card steps are on our screen (not only Stripe's portal)`, /cancel/i.test([...buttons, ...links].join(" ")) && /update card|change card/i.test([...buttons, ...links].join(" ")));
+  // P-916 (5 Dec): card, invoices and cancel go through Stripe's hosted portal from Plan and billing; our own screens are R1.91-later.
+  ok(`${W} W1: card, invoices and cancel are offered through "Manage plan and billing" (Stripe's hosted portal, P-916)`, /manage plan and billing/i.test([...buttons, ...links].join(" ")));
   // ---- on screen as a non-Owner
   const c2 = await browser.newContext({ viewport: { width: 1024, height: 900 } });
   const q = await c2.newPage(); await standIn(q, officer); await q.goto(`${BASE}/settings/billing`); await q.waitForLoadState("networkidle");
@@ -57,7 +58,8 @@ try {
   // the preview with proration on a trial firm is PF-16's own suite (check_pf16_billing_rules) and j_90 W5.
   const pv = await api(ot, "POST", "/platform/billing/change-plan/preview", { plan: other, period: "year" });
   console.log("Owner preview:", pv.status, JSON.stringify(pv.body).slice(0, 600));
-  ok(`${W} U1: the Owner's preview is answered (200 with amounts, or 409 in words for a firm with no billing account)`, (pv.status === 200 && /cents|amount|due/i.test(JSON.stringify(pv.body))) || (pv.status === 409 && typeof pv.body?.detail === "string"), pv.status);
+  // 503 in words is right on a keyless copy since R1.91-2 (#4781, NO_KEY): the preview needs the billing provider.
+  ok(`${W} U1: the Owner's preview is answered (200 with amounts, or 409 in words for a firm with no billing account)`, (pv.status === 200 && /cents|amount|due/i.test(JSON.stringify(pv.body))) || (pv.status === 409 && typeof pv.body?.detail === "string") || (pv.status === 503 && /billing provider/i.test(String(pv.body?.detail))), pv.status);
   const pc = await api(ct, "POST", "/platform/billing/change-plan/preview", { plan: other, period: "year" });
   ok(`${W} U2 fail: a Case Officer's preview is refused 403 in words`, pc.status === 403 && typeof pc.body?.detail === "string", { s: pc.status, d: pc.body?.detail });
   const chg = await api(ct, "POST", "/platform/billing/change-plan", { plan: other, period: "year", prorationDate: new Date().toISOString(), kind: "now", amountDueNowCents: 0 });
@@ -65,7 +67,7 @@ try {
   const bad = await api(ot, "POST", "/platform/billing/change-plan/preview", { plan: "", period: "week" });
   ok(`${W} U3 fail: an empty plan and a "week" period are a 422 naming the fields`, bad.status === 422 && /plan/.test(JSON.stringify(bad.body)) && /period/.test(JSON.stringify(bad.body)), JSON.stringify(bad.body).slice(0, 300));
   const unknown = await api(ot, "POST", "/platform/billing/change-plan/preview", { plan: "no-such-plan", period: "month" });
-  ok(`${W} U3 fail: an unknown plan is refused in words`, unknown.status >= 400 && unknown.status < 500 && typeof unknown.body?.detail === "string", { s: unknown.status, d: unknown.body?.detail });
+  ok(`${W} U3 fail: an unknown plan is refused in words`, ((unknown.status >= 400 && unknown.status < 500) || (unknown.status === 503 && /billing provider/i.test(String(unknown.body?.detail)))) && typeof unknown.body?.detail === "string", { s: unknown.status, d: unknown.body?.detail });
   const inv = await api(ot, "GET", "/platform/billing/invoices"), invC = await api(ct, "GET", "/platform/billing/invoices");
   ok(`${W} U4: the Owner reads invoices; a Case Officer is refused`, inv.status === 200 && invC.status === 403, { o: inv.status, c: invC.status });
 } finally { await browser.close(); }
