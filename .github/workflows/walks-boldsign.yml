@@ -1,0 +1,84 @@
+# FO-6jb (R1.54, QA-879; Lead 33, 6 Dec): journey j_54 walked against BoldSign's SANDBOX, with the sandbox key, on main
+# only, started by hand. Modelled on walks-stripe.yml. No secret is named in a workflow a pull request or a branch
+# controls (product/tools/write-token.py W6, unchanged): this file runs only by a dispatch, and its one job names the
+# GitHub environment boldsign-test, which holds PLATFORM_BOLDSIGN_API_KEY and whose deployment branches are main only,
+# so a dispatch on any other ref cannot read the key. The job also refuses any ref but main itself.
+#   * Start by hand: Actions › walks-boldsign › Run workflow on main, or gh workflow run walks-boldsign.yml --ref main.
+#     Dispatch only (no push trigger, so no paths list): BoldSign's sandbox allows about 50 calls an hour; a walk makes
+#     about 22 through the app (qa report 2026-12-06) plus at most 20 relay reads (boldsign-relay.ts's budget), so a merge
+#     never starts one and one run waits for the other.
+#   * The key: the shape PF-24's loader accepts (config/settings.ts: 16 to 512 of A-Z a-z 0-9 + / = _ -); anything else
+#     fails the job in words before any call. It reaches the walk step's env only (never GITHUB_ENV, the log, the
+#     upload or another step; GitHub masks it). A per-run webhook secret (the relay signs BoldSign's own events with it;
+#     no webhook is registered in the BoldSign account, the live webhook is a staging item, Lead 32) is made and masked
+#     in that step. With both set, the copy binds BoldSign (choose.ts) and j_54 walks the BoldSign rail.
+#   * As walks-stripe.yml: the app's own copy (cloud-setup.sh, the header's isolated.sh line, never :4400), the walk
+#     recorded by walk.mjs, uploaded whatever the verdict as walk-j_54-boldsign-<sha>. No cache (CodeQL cache poisoning).
+#   * Clean-up: j_54 withdraws any envelope of the walk still in progress (boldsign-relay.ts revokeIfOpen), at its end and
+#     on SIGTERM/SIGINT (walk.mjs's 40-minute limit, a cancelled run) before record.ts saves the recording; walk.mjs stops
+#     the copy (its database and files go); the runner is discarded. The marked block (key-check) and the job's shape
+#     are checked with pass and fail cases by product/tools/check-walks-boldsign.sh, which the job runs first.
+# Safety: read-only token, no input reaches the shell; US$0 (BoldSign's sandbox prices nothing; live AI off).
+name: walks-boldsign
+on:
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency:
+  group: walks-boldsign   # one walk at a time on the shared sandbox account; a newer one waits, none is cancelled
+  cancel-in-progress: false
+jobs:
+  j_54:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: boldsign-test   # holds PLATFORM_BOLDSIGN_API_KEY; deployment branches: main only (the founder's settings step)
+    env:
+      P: ai-workers/problem-1-pathway-setup-and-form-filling/product
+      S: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - name: self-check (check-walks-boldsign.sh; the marked block below and this job's shape, with pass and fail cases)
+        run: bash "$P/tools/check-walks-boldsign.sh"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      - name: set up like a cloud session (cloud-setup.sh, as walks.yml)
+        run: bash "$P/tools/cloud-setup.sh"
+      - name: Playwright's own Chromium (as walks.yml)
+        run: cd "$S" && ./node_modules/.bin/playwright install chromium
+      # The key reaches this step only: not GITHUB_ENV, so the log copy, the upload and the summary never hold it. Its whole
+      # shape is checked before any use; the per-run webhook secret is made and masked here; neither is printed.
+      - name: walk j_54 on its own copy against BoldSign's sandbox, recorded (walk.mjs; never printed)
+        env:
+          PLATFORM_BOLDSIGN_API_KEY: ${{ secrets.PLATFORM_BOLDSIGN_API_KEY }}
+          WALK_SHA: ${{ github.sha }}
+        run: |
+          # key-check:begin
+          if [ -z "$PLATFORM_BOLDSIGN_API_KEY" ]; then
+            echo "::error title=j_54::no BoldSign sandbox key: PLATFORM_BOLDSIGN_API_KEY is not set in the environment boldsign-test (or this run is not on main); this job walks j_54 only against BoldSign's sandbox"; exit 1
+          fi
+          if ! [[ "$PLATFORM_BOLDSIGN_API_KEY" =~ ^[A-Za-z0-9+/=_-]{16,512}$ ]]; then
+            echo "::error title=j_54::refused: PLATFORM_BOLDSIGN_API_KEY is not a BoldSign API key (16 to 512 letters, digits or + / = _ -, nothing else); nothing was called"; exit 1
+          fi
+          # key-check:end
+          PLATFORM_BOLDSIGN_WEBHOOK_SECRET="whsec_$(openssl rand -hex 24)"; echo "::add-mask::$PLATFORM_BOLDSIGN_WEBHOOK_SECRET"
+          export PLATFORM_BOLDSIGN_WEBHOOK_SECRET
+          node "$S/tests/journeys/walk.mjs" j_54 "$RUNNER_TEMP/walk"
+      - name: the copy's server log beside the recording
+        if: always()
+        run: cp "$S"/var/isolated-logs/*-api.log "$RUNNER_TEMP/walk/" 2>/dev/null || true
+      - name: upload the recording, whatever the verdict
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: walk-j_54-boldsign-${{ github.sha }}
+          path: ${{ runner.temp }}/walk
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+      - name: summary (rail, verdict and step counts)
+        if: always()
+        run: |
+          f="$RUNNER_TEMP/walk/walk.json"; [ -f "$f" ] || { echo "no walk.json" >> "$GITHUB_STEP_SUMMARY"; exit 0; }
+          node -e 'const v=require(process.argv[1]); console.log(`### j_54 on BoldSign sandbox at ${v.sha.slice(0,9)}: exit ${v.exit}, ${v.pass} PASS, ${v.fail} FAIL, ${v.held} HELD\n${v.failed.map((l)=>"* "+l).join("\n")}`)' "$f" >> "$GITHUB_STEP_SUMMARY"

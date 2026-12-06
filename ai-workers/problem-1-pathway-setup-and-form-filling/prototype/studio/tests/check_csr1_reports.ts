@@ -13,14 +13,14 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { overBudget, REPORT_KEYS, type MetricAnswer, type ReportAnswer } from "../ports/metrics.ts";
-import { caseMetrics, CaseReports, trendMonths, TREND_DEFAULT_MONTHS, TREND_MAX_MONTHS } from "../api/src/case-reports.ts";
+import { caseMetrics, trendMonths, TREND_DEFAULT_MONTHS, TREND_MAX_MONTHS } from "../api/src/case-reports.ts";
 import { walledPool, wallUnscopedQueries, withFirm } from "../api/src/platform/firm-scope.ts";
 import { dutiesOf, type StaffContext } from "../api/src/platform/identity/keys.ts";
 import { MetricRegistry } from "../api/src/platform/reports/registry.ts";
 import { ReportsController } from "../api/src/platform/reports/routes.ts";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import type { Db } from "../api/src/core.ts";
-import caseReportsFeature from "../api/src/features/case-reports.ts";
+import caseReportsFeature, { CaseReports } from "../api/src/features/case-reports.ts";
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
 const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
