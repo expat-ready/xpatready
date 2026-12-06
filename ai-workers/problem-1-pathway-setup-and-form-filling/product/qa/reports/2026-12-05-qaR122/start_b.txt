@@ -1,0 +1,5 @@
+NOTICE:  database "xr_studio_qa122b" does not exist, skipping
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.
+isolated qa122b on http://localhost:4476 (xr_studio_qa122b), stops itself in 30 min
