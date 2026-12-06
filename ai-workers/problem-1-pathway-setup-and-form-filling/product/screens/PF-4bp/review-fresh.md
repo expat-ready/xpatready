@@ -96,3 +96,28 @@ None.
 Changes: one open Important (I1) on a risky PR. The fix is records only, unless the tech lead drops part 1.
 
 Fresh reviewer: Changes 41675d2cfbca531994775abd6cd876f4ffd8d403
+
+## Round 2 (diff only: `git diff 41675d2cfb 085cddb8d1`, head 085cddb8d1)
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing** (nothing new raised; I1 and N1 checked below).
+
+| Check | Result |
+|---|---|
+| `git diff origin/main 085cddb8d1 -- deploy/cdk/lib deploy/cdk/bin deploy/cdk/README.md` | empty: the `xr:passkeyRp` code and README lines are reverted; only `test/passkey-rp.test.ts` is new |
+| `npm test` | exit 0, 239 pass, 0 fail (`passkey-rp.test.ts` 3 of 3) |
+| `npm run synth` | exit 0 |
+| `pr-body-check.py` on the new body (Title line and blank removed) | exit 0, PASS |
+| Mutations on a scratch copy of `lib/service.ts`: RP `other.${domain}`; staff passkeys off; RP the parent `base` | caught: 2, 2 and 1 tests fail. That matches the body's two mutation lines, and the third shows the pin holds the exact RP |
+
+* **I1: fixed (root cause).** No code or README now says staging runs with no domain:
+  * The test pins staging's real deploy context (`xr:domain=lab.expatready.com`, `xr:serviceTasks=1`, as the 5 Dec evidence step 3 has it).
+  * It asserts RP `staging.lab.expatready.com` on both staff pools, which matches `16-p23.out:37,39`.
+  * The PR body, concept F3 and §8 (r2.1) and comment line 3 now state the domain mode and the live passkeys.
+  * Comment lines: the old `Reviewer: Approve b6861fe4ad` is marked not to post, which is right, since it approved reverted code.
+* **N1: fixed.** The title and body say concept r2 or r2.1.
+* **Observation, not a finding:** the fail test's first loop exercises the test's own `coversHost` helper. The protection
+  of the product comes from its second half (`poolFindings` refusing a moved RP) and the pass tests, which the mutations confirm.
+
+**Round 2 verdict:** no open Important. The PR is risky (sign-in), and I1 is fixed.
+
+Fresh reviewer: Approve 085cddb8d1c5e114d8db91928c8a38b910a92bf7

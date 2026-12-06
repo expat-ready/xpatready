@@ -1,7 +1,9 @@
-# PR comment lines for branch claude/exciting-cerf-v74sp0 (PF-4bp concept r2 and part 1), for Lead 32 and the desk to post
+# PR comment lines for expat-ready/xpatready#5293 (branch claude/exciting-cerf-v74sp0; PF-4bp concept r2.1 and part 1), for Lead 33 and the desk to post
 
 This cloud lane cannot open the PR or comment on it (the qa PR opener App opens it from `claude-exciting-cerf-v74sp0.pr-body.md`).
 Post each line as its own comment, in this order, if not already posted.
+
+0. **First, for the desk:** #5293 was opened from this branch's first body file, before the fresh reviewer's I1. Replace its title and body with `claude-exciting-cerf-v74sp0.pr-body.md` at the head: the title is its `Title:` line, the body everything after it. The old title names a relying party `app.staging.lab.expatready.com` and an `xr:passkeyRp` setting, which are reverted. This lane's PR edit was refused.
 
 ## For the desk: the founder's early look (one question, recommendation first)
 
@@ -11,7 +13,7 @@ Post each line as its own comment, in this order, if not already posted.
    * B: also a one-time card after a password sign-in ("Sign in faster next time", with Not now remembered). More people would add one, but it puts a new card on Home and touches another screen.
    Consequence of A: fewer people try passkeys at first; we can add the card later as its own small row.
 
-## For the tech lead (Lead 32)
+## For the tech lead (Lead 33, from Lead 32's brief)
 
 2. Question for the tech lead (concept r2 §9, recommendation first): (1) a second staff app client `Passkey` with a client secret for USER_AUTH, so the public client id never signs anyone in around our door (its secret supplied at deploy; the guard takes both ids)? (2) our own WebAuthn check over `node:crypto` for the local stand-in (passkeys in memory, no migration, no new package), rather than a library through STANDARDS §1? (3) split the row's page PR into API then page (3 PRs in all, row text says 2)? Recommend yes to all three. The challenge's Lead response section (`screens/PF-4bp/challenge.md`) is yours to fill.
 3. Question for the tech lead: part 1 became a pin test (`deploy/cdk/test/passkey-rp.test.ts`), not a new setting. Staging is in domain mode (`xr:domain=lab.expatready.com`), and both staff pools already take passkeys with relying party `staging.lab.expatready.com`, which covers app.staging.lab.expatready.com (4 Dec AWS read). An earlier draft's `xr:passkeyRp` is reverted. Recommend: part 1 counts as done with the pin.
@@ -19,4 +21,4 @@ Post each line as its own comment, in this order, if not already posted.
 
 ## Gate line (do NOT post the earlier `Reviewer: Approve b6861fe4ad…`: it approved reverted code)
 
-5. FRESH_REVIEWER_LINE
+5. `Fresh reviewer: Approve 085cddb8d1c5e114d8db91928c8a38b910a92bf7` (`screens/PF-4bp/review-fresh.md`, rounds 1 and 2; 0 Important open). The fresh reviewer's round 1 found I1 (staging is in domain mode, passkeys live), which was fixed in 085cddb8d1, and round 2 approved that commit. The commit after it, which adds this list, its round 2 section and the step 0 line, is records only (REVIEW.md §6). Post this line on the branch head after checking that with the compare API.
