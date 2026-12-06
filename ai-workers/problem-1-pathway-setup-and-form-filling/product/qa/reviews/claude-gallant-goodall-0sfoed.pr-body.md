@@ -1,6 +1,6 @@
 Title: runtime: R1.52 — PF-19mc connect a Gmail mailbox: OAuth with PKCE, Connected only after a probe, disconnect revokes and purges (on #4985's helper)
 
-**Depends-On: #4985** (FO-3s2, the one OAuth helper in `api/src/platform/oauth/`, Amendment A). This branch merges #4985's head `5fb80483e` (merged, not rebased); its files show in this diff until #4985 merges. This PR adds **no second PKCE or state code**: it calls `pkcePair`, `oauthState`, `consentUrl`, `exchangeCode`, `refreshTokens` and `revokeToken` from that helper. A grep test for this is in Question 1.
+**Depends-On: #4985** (FO-3s2, the one OAuth helper in `api/src/platform/oauth/`, Amendment A). This branch merges #4985's head `5fb80483e` (merged, not rebased); its files show in this diff until #4985 merges. This PR adds **no second PKCE or state code**: it calls `pkcePair`, `oauthState`, `consentUrl`, `exchangeCode`, `refreshTokens` and `revokeToken` from that helper. The check's C10 greps `api/src` for a second one (Amendment A), with a planted fail case.
 
 **What and why.** R1.52, connecting the firm's and each person's own mailbox (row PF-19mc; AG-10-33, -35, -68 rule 7). It is built from the BACKLOG row as Lead 32's brief of 6 Dec asks: MailboxPort with a fake; a Gmail adapter by plain `fetch`; OAuth with PKCE S256 and a sealed, single-use state; tokens only through SecretBoxPort; Connected only after a real probe; disconnect revokes at the provider and purges mail. WhatsApp and IMAP are R1.52-later (P-916). **The Microsoft Graph adapter is not in this PR**; see Question 2 for the evidence and my recommendation.
 
@@ -32,7 +32,7 @@ Title: runtime: R1.52 — PF-19mc connect a Gmail mailbox: OAuth with PKCE, Conn
 - twice on fresh copies (each run builds its own scratch database with every migration); pr-suites and ci green on GitHub; gate line staged; pushed.
 
 **Checks and results** (6 Dec, a cloud copy, live AI off, fake providers, US$0):
-- `tsx tests/check_pf19mc_connect.ts`: run 1 exit 0, 56 passed, 0 failed; run 2 on a fresh copy, exit 0, 56 passed, 0 failed.
+- `tsx tests/check_pf19mc_connect.ts` at round 1's head: run 1 exit 0, 56 passed, 0 failed; run 2 on a fresh copy, exit 0, 56 passed, 0 failed. After round 1's fixes (2a1f46557): exit 0, 74 passed, 0 failed.
 - `node tools/check-port-contracts.mjs`: exit 0, MailboxPort ×2, 0 problems.
 - `node ../../product/tools/graph.mjs --check`: G1 0 · G2 0 · G4 0 · G5 0 (G3 and G6 at main's counts).
 - `node tools/count-any.mjs --against origin/main`: 413 → 413.
@@ -48,7 +48,7 @@ Card unchanged: api-features: `features/platform-mailbox.ts` is one more feature
 
 **Cost:** US$0. No call to Google, live AI off.
 
-Mutation: in the check, the leaky adapter (one that answers a replayed state and asks for full mail access) fails exactly the replay and least-scopes contract cases (C1 fail). Removing the second key check in `connectIn` makes C5's "key taken away" line fail. Making the purge delete filed mail makes C7's "filed kept" line fail.
+Mutation (run 6 Dec on a separate worktree, file restored after each): (1) the leaky adapter in the check (it answers a replayed state and asks for full mail access) fails exactly the replay and least-scopes contract cases (C1 fail). (2) Removing the key re-check at the callback (`if (!held)` in `connectIn`): 55 passed, 1 failed, C5's "Admin role taken away between the click and the callback". (3) Making the purge delete filed mail too (`deleteMany` on the mailbox id only): 51 passed, 5 failed. PF-19m's table rule refuses the delete, so disconnect answers 500, and C7's four lines and C9 fail. Round 1's fixes, each mutated on a separate worktree at 2a1f46557: (4) no browser binding check → 72/2 (C10's two login-CSRF lines); (5) the old notification gate (`m.status !== "FAILED"` read before the probe) → 72/2 (C10's timeout-then-revoked and two-checks-at-once lines); (6) the purge at REPEATABLE READ → 73/1 (C7: the email inserted while the disconnect waited is left behind); (7) Gmail's revoke needing both answers → 70/4 (the contract's revoke case on Gmail's stand-in, and C10).
 
 Explainer: none (no screen; the plain words a person sees are the notification label and the landing reason words, all Sample).
 
@@ -58,8 +58,20 @@ Docs read: Google OAuth endpoints, https://accounts.google.com/.well-known/openi
 
 Stop rule: stop after 3 tries on any one step, then a "Question for the tech lead" comment.
 
+**Review round 1** (reviewer and breaker on f8fd23a61, both Changes; reports in `screens/PF-19mc/review.md` and `break-report.md`). Answered in 2a1f46557:
+- Reviewer I1 / breaker M1, login CSRF (RFC 6749 §10.12): fixed. The start sets an HttpOnly, SameSite=Lax cookie, sent only to the callback's path, holding a random key; this process keeps its hash by the state (10 minutes, taken once). A callback with no cookie or another browser's cookie answers `other-browser` before anything reaches the provider, and the state is used up. C10: pass and fail cases.
+- Reviewer I2 / breaker M4 and m1, one notification: fixed. Only the update inside the transaction that moves the row into `revoked` tells; the row is decided under its lock. C10: a timeout and then a refusal tells once; two checks at once tell once.
+- Reviewer I3, log scan: fixed. The check keeps everything written to stdout and stderr; a token written through Nest's Logger is found (fail case).
+- Reviewer I4, the READ COMMITTED purge: fixed. C7 holds an unfiled email insert open in another session while the disconnect waits; the purge takes it (purged 2).
+- Reviewer I5, Amendment A's grep test: added now (C10), since #4985's helper is on this branch.
+- Breaker M2, trial firms: fixed. TRIAL and ACTIVE are serving, as `web-address/service.ts`; a locked firm is refused. C10.
+- Breaker M3, Gmail's revoke result: fixed. Both tokens are sent, each on its own; confirmed means the refresh token's revoke succeeded. The contract now asserts that revoking a live grant answers true, on the fake and on Gmail's stand-in.
+- Breaker m2: fixed. Disconnecting the main firm mailbox moves main to the oldest live firm mailbox (C10). m3: fixed, the granted scopes are an allow-list (Drive is refused and revoked, C10). m4 / reviewer nit 7: fixed, no refresh token or an unreadable answer revokes what was given (C10). Reviewer nit 6: fixed, the callback catches an unexpected error, logs it through `logPort`, revokes and lands on `check-failed`.
+- Breaker m5 (answer size), not changed: the token calls' body reading is #4985's shared helper, so a cap belongs there, for both of its users. Proposed as a follow-up on #4985's helper.
+- Breaker m6 / reviewer nit 7 (no audit line for a cancel, a bad link or a refused code), not changed: before the exchange succeeds, nothing names a firm that can be trusted, so there is no firm's trail to write to. The header and this body now say so.
+
 **Questions for the tech lead** (each with my recommendation):
-1. **Question for the tech lead: merge order.** This PR waits on #4985 (the OAuth helper). Recommendation: merge #4985 first; this branch then merges main, and its diff shrinks to its own 10 files. Amendment A asks the row that lands second to add the grep test "no second PKCE or state implementation". I will add it after #4985 merges, so it runs against main's helper, unless you want it now.
+1. **Question for the tech lead: merge order.** This PR waits on #4985 (the OAuth helper). Recommendation: merge #4985 first; this branch then merges main, and its diff shrinks to its own 10 files. Amendment A asks the row that lands second to add the grep test "no second PKCE or state implementation". It is in this PR now (C10, round 1's review asked for it).
 2. **Question for the tech lead: the Microsoft Graph adapter.** The brief asks for it. The evidence against building it in this row:
    - Microsoft's OpenID configuration has no `revocation_endpoint`. The only Graph call that revokes, `revokeSignInSessions`, signs the person out of every Microsoft session, not just this grant. So "disconnect revokes" cannot be honest for Microsoft.
    - Graph's `sendMail` answers 202 with no message id, so MailboxPort's `send` promise cannot be kept.
