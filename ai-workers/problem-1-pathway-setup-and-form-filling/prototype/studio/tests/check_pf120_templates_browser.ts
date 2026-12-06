@@ -234,7 +234,9 @@ try {
   await p.locator('[data-field="note"]').fill("Stale publish");
   await p.locator("[data-publish-confirm]").click();
   const staleTitle = await p.locator('[data-template-trouble="STALE_VERSION"]').locator("xpath=ancestor::*[@role='status'][1]").innerText({ timeout: 15_000 }).catch(() => "");
-  ok("B6 fail: a version published from a second tab: Publish here reads \"Changed since you opened it\" with Load the latest; nothing published", staleTitle.includes("Changed since you opened it") && staleTitle.includes("Load the latest") && (await en(K1)).versions.length === 4, staleTitle);
+  const staleFocus = await p.waitForFunction(() => { const a = document.activeElement; return !!a && a !== document.body && !a.closest("[role=dialog]"); }, undefined, { timeout: 3_000 }).then(() => p.evaluate(() => document.activeElement?.outerHTML.slice(0, 80) ?? ""), () => "body");
+  ok("B6 fail: a version published from a second tab: Publish here reads \"Changed since you opened it\" with Load the latest; nothing published; focus on the page's next step, never the page body (review r2 I2)",
+    staleTitle.includes("Changed since you opened it") && staleTitle.includes("Load the latest") && (await en(K1)).versions.length === 4 && staleFocus !== "body", { staleTitle, staleFocus });
   await p.locator("[data-load-latest]").click();
   await p.locator("[data-firms-get]").filter({ hasText: C.firmsGet(4) }).waitFor({ timeout: 10_000 });
   const outdated4 = await p.locator("[data-draft-outdated]").innerText({ timeout: 10_000 }).catch(() => "");

@@ -70,6 +70,13 @@ function TemplateBody() {
   /** Breaker r2 m7: when the button pressed goes away (the page turned out of date, a notice was answered), focus moves to
    *  what now holds the next step, else the heading. */
   const focusSoon = (sel: string) => setTimeout(() => (document.querySelector<HTMLElement>(sel) ?? heading.current)?.focus(), 50);
+  /** Review r2 I2: once a dialog's change has been read again, focus goes back to its opener if it is still there, else to the
+   *  notice's next step (Load the latest, Compare and move), else the heading; never left on the page body. */
+  const land = () => setTimeout(() => {
+    if (document.querySelector("[role=dialog]")) return;
+    const o = opener.current ? document.querySelector<HTMLElement>(opener.current) : null;
+    (o ?? document.querySelector<HTMLElement>("[data-load-latest], [data-compare-open]") ?? heading.current)?.focus();
+  }, 50);
   const shut = () => { setDialog(null); setTimeout(() => { if (!document.querySelector("[role=dialog]")) back()?.focus(); }, 0); };
   React.useEffect(() => { if (t && takeArrival()) heading.current?.focus(); }, [!!t]);   // eslint-disable-line react-hooks/exhaustive-deps -- the first answer after a sign-in
 
@@ -254,26 +261,26 @@ function TemplateBody() {
             if (!r) { shut(); return null; }
             tokenNow = r.draft;
             // Review r1 I1: the save landed on a newer version than the one seen: stop before publishing over it unseen.
-            if (r.baseVersion !== saw.version) { shut(); await refresh(); return null; }
-          } catch (e) { shut(); failed(e, "Not saved"); await refresh(); return null; }
+            if (r.baseVersion !== saw.version) { shut(); await refresh(); land(); return null; }
+          } catch (e) { shut(); failed(e, "Not saved"); await refresh(); land(); return null; }
         }
         try {
           const r = Published.parse(await systemApi(`/templates/${encodeURIComponent(key)}/publish`, { method: "POST", json: { channel, language, note, expectedVersion: saw.version, draft: tokenNow ?? "" } }));
-          setSeen((s) => ({ ...s, [pane]: { version: r.version, draft: null } })); setErrors({}); setSummary(null); setTrouble(null); setDone(C.published(r.version)); shut(); await refresh(); return null;
+          setSeen((s) => ({ ...s, [pane]: { version: r.version, draft: null } })); setErrors({}); setSummary(null); setTrouble(null); setDone(C.published(r.version)); shut(); await refresh(); land(); return null;
         } catch (e) {
           const f = e instanceof SystemApiError ? e.problem.fields : undefined;
           if (f?.note) return String(f.note);
-          shut(); failed(e, "Not published: check the wording."); await refresh(); return null;
+          shut(); failed(e, "Not published: check the wording."); await refresh(); land(); return null;
         }
       }} /> : null}
       {dialog?.kind === "rollback" ? <RollbackDialog returnFocus={back} v={dialog.v} next={cur + 1} cur={cur} email={email} onClose={() => shut()} run={async (reason) => {
         try {
           const r = Published.parse(await systemApi(`/templates/${encodeURIComponent(key)}/rollback`, { method: "POST", json: { channel, language, version: dialog.v.version, expectedVersion: saw.version, reason } }));
-          setSeen((s) => ({ ...s, [pane]: { version: r.version, draft: s[pane]?.draft ?? null } })); setTrouble(null); setDone(C.rolledBack(r.version, dialog.v.version)); shut(); await refresh(); return null;
+          setSeen((s) => ({ ...s, [pane]: { version: r.version, draft: s[pane]?.draft ?? null } })); setTrouble(null); setDone(C.rolledBack(r.version, dialog.v.version)); shut(); await refresh(); land(); return null;
         } catch (e) {
           const f = e instanceof SystemApiError ? e.problem.fields : undefined;
           if (f?.reason) return String(f.reason);
-          const tr = troubleOf(e); if (tr) { shut(); setTrouble(tr); await refresh(); return null; }
+          const tr = troubleOf(e); if (tr) { shut(); setTrouble(tr); await refresh(); land(); return null; }
           return wordsOf(e);
         }
       }} /> : null}
@@ -285,7 +292,7 @@ function TemplateBody() {
           const r = await save(shown, cur);
           if (!r) { shut(); return null; }
           // Breaker r1 M1: a version published while the comparison was open leaves the draft out of date (no "now sits on").
-          setSeen((s) => ({ ...s, [pane]: { version: cur, draft: s[pane]?.draft ?? null } })); setTrouble(null); setDone(r.baseVersion === cur ? C.moved(cur) : null); shut(); await refresh(); return null;
+          setSeen((s) => ({ ...s, [pane]: { version: cur, draft: s[pane]?.draft ?? null } })); setTrouble(null); setDone(r.baseVersion === cur ? C.moved(cur) : null); shut(); await refresh(); land(); return null;
         }
         catch (e) { return wordsOf(e); }
       }} /> : null}

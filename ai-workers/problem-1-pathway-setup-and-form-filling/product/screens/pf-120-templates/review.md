@@ -47,3 +47,80 @@ A real screen reader. An intended user's unaided walk (D17, D20). LCP and CLS un
 The server-side draft check (6) needs a runtime row. "Completes: R1.120" is the tech lead's call (the PR's Question 1).
 
 Reviewer: Changes b791066aff6c175feb240be8aa7d9d600447de98
+
+## Round 2 (diff only, P-277: no new scope)
+
+Reviewer: the same fresh context as round 1, 6 Dec. Reviewed **`f0771f0a85f9ae55791742406c68e41a2578fa9b`** against round 1's `b791066aff`. Read only `git diff b791066aff..f0771f0a85 -- ':!*.md'`, the round 1 review, `break-report.md` (round 1) and the builder's PR comment. Line numbers below are at f0771f0a85.
+
+**Run.** While I was reviewing, the shared checkout moved on to `4a3478fc91` ("breaker r2"). My first isolated copy had been built from that newer tree, so I threw its results away. Then I made a detached worktree at f0771f0a85, started `pf120rv2` on :4815 from it (never :4400; live AI off, US$0; web/dist rebuilt from f0771 at start), and stopped it after.
+* `tsx studio/tests/check_pf120_templates_browser.ts 4815 xr_studio_pf120rv2`: **exit 0, 38/38**.
+* My own Playwright probe (scratch, not committed) for P1 to P5 below.
+
+**2 Important, 0 Nit, 0 Pre-existing new.** The two Importants are round 1's I1 and I2, still partly open. No new finding. Pre-existing 6 (the PUT takes no token or version) stands as in round 1.
+
+### Round 1 findings and breaker Majors at f0771f0a85
+1. **I1 (unseen overwrite) and breaker M1: partly fixed, still open. Important. Symptom fix, not root cause.**
+   * **What is fixed.** In the same tab, a draft or typing written on an older version now stays out of date until Compare and move:
+     * "Save and publish" stops after its save (`:245`; B6c passes).
+     * Load the latest no longer clears the out-of-date state (P4).
+     * Compare and move no longer says "now sits on" when a version came out while the dialog was open (`:276`; P2).
+   * **What is still broken.** The save still writes before it checks the version. `save()` (`:129-135`) PUTs first, so the server re-bases the draft onto the newest version. The "written on version N" state then lives only in this tab's memory. Probe P1:
+     1. I open the template; version 1 is published.
+     2. A colleague publishes version 2 ("LEGAL FIX").
+     3. I type and press Save draft.
+     4. The page shows two contradicting lines. The draft line says "…on version 2. Firms still get version 2.". The out-of-date notice says "This draft was written on version 1".
+     5. I reload. The notice is gone and Publish is offered.
+     6. Publish makes **version 3 = my text written on version 1**. Server: `[3 "Mine on version one…", 2 "Version two LEGAL FIX…", 1]`. Version 2's wording was never shown.
+   * **Other paths.** "Save and publish" (B6c) and Move during a newer rollback (P2: the server draft ends up "on version 4", a version never compared) leave the same server state. Any other session, or a reload, then sees a current draft.
+   * **Bug class:** lost update across sessions (BR-4 "never moved unseen").
+   * **My part in it.** My round 1 fix ("when a save answers with a different `baseVersion`, show the out-of-date state") was itself only a symptom fix. The builder did what I asked.
+   * **Fix.** `save()` already reads the template at `:130`. Compare that read's newest version with the version the text was written on, and stop **before** the PUT: nothing saved, out-of-date notice, Compare and move. Compare and move's own save then checks against the version shown in the comparison. Then assert in B6c that the server draft is unchanged and still on the old base (or absent). Also assert that a reload does not offer Publish.
+   * **Note.** Commit `4a3478fc91` (after the SHA I reviewed) appears to do exactly this ("Breaker r2 M1… Nothing is saved"). I have not reviewed it.
+2. **I2 (focus not returned, WCAG 2.4.3): partly fixed, still open. Important.**
+   * **What is fixed.** Cancel on Publish gives focus back to Publish. So does Escape (P3), and the K case asserts it for the test dialog. After a successful publish, focus goes to the heading.
+   * **Still open: after the Publish 409** (Changed since you opened it), focus lands on **BODY** (P3). Round 1 named this path.
+   * **Cause.** `shut()` (`:70`) focuses `back()` on a 0 ms timer, before `await refresh()` (`:254`). At that moment the opener still exists. The refetch then makes the draft out of date, Publish unmounts, and focus falls to the page.
+   * **Same race elsewhere.** The `:245` "Save and publish stops" path and the Roll back STALE path.
+   * **Bug class:** focus not returned.
+   * **Fix.** Move focus after the refresh. When the opener is gone, send it to the trouble notice's action or the heading. Add a K or B6 assertion on `document.activeElement` after the 409.
+3. **Nit 3 (Load the latest drops typing): fixed.** P4: typing kept, still out of date, words unchanged. Dropped only after another person's draft, and the DRAFT_CHANGED notice says so (`C.draftChanged`).
+4. **Nit 4 (DRAFT_OUTDATED words): fixed.** `CODE_WORDS.DRAFT_OUTDATED` holds the screen's own words.
+5. **Nit 5 (no discard guard): fixed.** Publish and Roll back pass `guard`. P3: Escape with a typed note asks "Discard your unsaved changes?".
+6. **Breaker M2 ("Save and publish" replaced another person's draft): fixed on screen.** `save()` reads the server's draft first and stops with DRAFT_CHANGED (`:130-134`). B7 passes both ways. It is still read-then-write; a direct API call is still not covered. That is Pre-existing 6, already logged for a runtime row, not a new finding.
+7. **Breaker minors.** All five are fixed:
+   * m1: asks before unload; seen in the browser as `beforeunload`.
+   * m3: B7 "Nothing to send yet", Send disabled.
+   * m4: `max-h-96` on the preview.
+   * m5: P5 shows `{{ client-name }}` as a refused field mark ✕.
+   * m2: same as Nit 3.
+
+**The fixes added nothing wrong otherwise.** The setState during render (`:88`) only follows the newest version when there is no draft and no typing. The B6 test change (the second tab now rolls back instead of publishing) still covers STALE_VERSION.
+
+### Journey test (reviewer, round 2: the one score for this check)
+Re-ran J1 to J8 through the check (38/38) and P1 to P5:
+* J5 (a colleague publishes, I save): fails across a reload (P1).
+* J6 (closing dialogs): fails after a 409 (P3).
+* J7 (stale rollback, then Load the latest): passes (P4).
+
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | J1 to J4, B7 |
+| Next step obvious | 1 | Compare and move is the only action when out of date |
+| Plain words | 1 | §5 words; DRAFT_OUTDATED in the screen's own words |
+| Feedback and state | ½ | P1: the draft line "on version 2" contradicts "written on version 1" |
+| Correct data | ½ | P1: after a reload, version 2 is overwritten unseen |
+| Error recovery | 1 | P4: typing kept |
+| Accessibility and screen sizes | ½ | focus to BODY after the 409 (P3) |
+| Speed | 1 | no wait over 1 s |
+| Visual quality | 1 | preview capped, team look |
+| Trust and sources | 1 | "Firms get version N" kept apart |
+
+**8.5 / 10.** That is above the pass mark, but two Importants are open, so this is not an Approve.
+
+### Could not check
+* `4a3478fc91` (pushed during this review): not reviewed. A diff-only look at it needs the tech lead's `Lead allows round 3:` line, or a fresh reviewer (REVIEW §6).
+* A real screen reader, and an unaided user walk (D17, D20).
+
+**Verdict: Block** (round 2 limit; the tech lead decides). To fix: I1 (stop before the PUT when the newest version is not the one the text was written on) and I2 (focus after the 409 and other refresh paths).
+
+Verdict: Block f0771f0a85f9ae55791742406c68e41a2578fa9b
