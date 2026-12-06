@@ -79,3 +79,32 @@ N/A: My account › Calendar is a staff settings screen, not a case-side screen 
 Real Google: no client, no network calls, US$0. A real screen reader. An intended user walking it unaided (D17, D20). The CI run on the PR.
 
 Reviewer: Approve 5d48b3cc0d36f3afe18b1ca46df664ef75c36737
+
+## Round 2 · diff only `5d48b3cc0d..3f6c27a75a` · head 3f6c27a75a882aee67b1f7514f123fa1208562af
+**0 Important, 1 Nit, 0 Pre-existing (new).** Round 1 had no Important, so there was none to check for a fix.
+
+Read: only that diff (`adapter.ts`, `check_fo3s6_google_binding.ts`, `my-calendar-page.tsx`, plus the records files).
+
+Ran:
+* `check_fo3s6_google_binding.ts`: 27 passed, 0 failed.
+* A scratch probe of `makeCalendarBinding`, nothing edited. Results:
+  * NOT_BOUND: `https://localhost:4400`, `https://foo.localhost`, `https://staging.example.` (trailing dot), `https://staging.example/a@b`, `https://[2001:db8::1]`.
+  * Binds: `https://Staging.Example.com`, the URL parser lowercases it to `https://staging.example.com`.
+
+The browser suite was not re-run: the builder reports fo3s5 24/24 on a fresh copy, and this diff changes no step.
+
+* **Nit 1 (loopback address), fixed.** `adapter.ts:40-53` refuses loopback hosts, IP addresses, wildcard hosts and any address with `@`, and accepts only a DNS name. It fixes the root cause: the check sits where the redirect is built. Seven new NOT_BOUND cases and one pass case (CloudFront, load balancer, domain, punycode) mean both directions are tested. Refusing an `@` in a path as well is stricter than needed, but it fails safe (NOT_BOUND).
+* **Nit 3 (focus with no target), fixed.** `my-calendar-page.tsx:73` now falls back to `#cal-root` when neither Connect/Reconnect nor the heading exists.
+* **Nit 2 (wiring untested), left.** Reason: it fails safe, and Done when 7's staging walk proves it. Accepted; it stays a Nit.
+* **Pre-existing 1 and 2.** Sent to the Lead as rows. Accepted.
+
+**Nit R2-1 · `my-calendar-page.tsx:77` · bug class: focus not shown.**
+* The new fallback target `#cal-root` has `outline-none`. In the one case where Dismiss lands there (the calendar is not available), keyboard focus moves to a container with no visible sign (WCAG 2.4.7, focus visible). Common practice for a `tabIndex=-1` landing container, and it happens rarely, so this is a Nit.
+* No browser step exercises this fallback, because a local copy always has the calendar.
+* Fix: use `focus-visible:outline-2` (or the team's focus ring) instead of `outline-none`, or focus the page's `h1`.
+
+Reviewer: Approve 3f6c27a75a882aee67b1f7514f123fa1208562af
+
+**Head moved, records only:** `git diff --stat 3f6c27a75a..666d86bd9f` touches only the PR body (`qa/reviews/claude-fervent-feynman-r2fxa8.pr-body.md`) and `qa/built/FO-3s6.md`. There is no code or test change and no new finding, so the round 2 verdict carries over to the new head.
+
+Reviewer: Approve 666d86bd9ff53c393af5a7db38001ac3f00254a7

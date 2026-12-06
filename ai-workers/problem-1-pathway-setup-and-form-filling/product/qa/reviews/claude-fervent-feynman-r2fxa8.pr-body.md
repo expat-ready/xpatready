@@ -71,6 +71,9 @@ Not mine: FO-3s1/2/4/5 (merged); FO-3s45-n; PF-19gg (shared Google grant on disc
   * m1: an IP, wildcard, loopback or user-part `STUDIO_PUBLIC_URL` bound Google. Fixed in 3f6c27a75a: only a public DNS name binds. 4 more fail cases; the stack's real address kinds still pass.
   * m2: as Nit 3, fixed.
   * m3: NOT_BOUND gives no reason. Left: the brief says "NOT_BOUND as now". A named reason would be a small follow-up if the Lead wants one.
+* **Reviewer round 2** on 3f6c27a75a (the diff since 5d48b3cc0d only): Approve, 0 Important, 1 new Nit.
+  * Nit R2-1: when the calendar is not available, Dismiss puts the focus on `#cal-root`, which shows no focus ring (WCAG 2.4.7). It is rare, and a local copy can't reach it. Left for a small follow-up, because a code change now would need a third round.
+  * Later commits change records only.
 
 **Questions**
 * Question for the tech lead (the Q2 pipeline PR, not opened yet): `deploy/cdk/lib/service.ts` has three modes, not one line.
