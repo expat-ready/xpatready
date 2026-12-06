@@ -77,3 +77,42 @@ No other finding inside the diff. The H5 wait (`waitForTimeout(2_500)` against t
 Reviewer: Approve 58b733861fc1f8b77e9e82543ebc2526068f7ad2
 
 **Verdict: Approve** (no open Important; Nit R2-1 is optional.)
+
+## Round 3: merge of main (`382a17baa1674dbe193aaf758f5cbf617fb873b0`)
+
+Scope: only the merge was judged. It merges origin/main `ad77fe8202` into `624eaa386`, allowed by the Lead for QA-887 (P-933). This is not a full review, and I started no app copy. The builder runs this row's check and the complaints check on the merge.
+
+**0 Important, 0 Nit, 0 Pre-existing.**
+
+### (1) The merge is clean and leaves this PR's files alone
+* `58b733861..624eaa386` changes only records: `product/qa/reviews/claude-screens-hold-banner.*` and this `review.md`.
+* `comm -12 <(git diff --name-only d5cccb8e7 origin/main | sort) <(git diff --name-only d5cccb8e7 624eaa386 | sort)` returns nothing. So main and this PR share no file.
+* `git diff --name-only 624eaa386 382a17baa1` shares no file with this PR's 17 files either.
+* `git merge-tree --write-tree 624eaa386 ad77fe8202` gives tree `ae83b50cd15f…`. That is the same as `382a17baa1^{tree}`. So the merge commit is exactly the automatic merge: no conflict and no hand edit.
+
+### (2) Does anything main brought in interact with this PR?
+* **Frame, banners, Home, billing:** main changes none of these:
+  * `frame.tsx`, `trial-banner.tsx`
+  * `home/home-page.tsx`, `tasks/home-section.tsx`
+  * `saas/billing-page.tsx`
+  * `api/src/platform/billing/*`
+  * `features/platform-billing-banner.ts`
+
+  No line that main adds mentions `billing/hold` or the hold banner.
+* **Shared code:** main changes `components/ui/controls.tsx`. `Dialog`'s `children` is now optional, and the body is not drawn when there is no children.
+  * `billing-page.tsx:182` always passes children, so nothing changes there.
+  * `frame.tsx`, `trial-banner.tsx`, `home-page.tsx` and `home-section.tsx` use only `Button`, `Field`, `Input` and `Notice`, which are unchanged.
+
+  `account-sections.ts` gains a Calendar entry, which is navigation only.
+* **New pages inside `PlatformFrame`:** main adds FO-3s5 My calendar (`my-calendar-page.tsx`). It mounts the frame, so it will show the hold banner like any other frame page. That is the row's intended behaviour.
+* **Lists of the frame's allowed reads:** I checked every test that main changes or adds. None of them filters page requests against a list of the frame's reads:
+  * fo3s5, fo4c, fo7s2, fo8f3, pf26s, pf4s, csw3 and the journeys `j_34`, `j_43`, `j_54`, `j_57`, `j_91`, `j_98`, `j_105`.
+  * `check_fo8f3_offer_principal_browser.ts:155` counts only `GET …/clients/<id>/offer`.
+
+  A wider search finds `j_90.ts`, `j_114.ts` and `check_pf16_banner_browser.ts`, which name the other frame reads but not `billing/hold`. These mention the reads in comments or wait for one read. None is an allow-list. Main does not change any of them. The only allow-list, `check_pf21s_complaints_browser.ts:469`, still lets `GET /api/platform/billing/hold` through after the merge.
+
+No interaction found. Nit R2-1 is still optional, as in round 2.
+
+Reviewer: Approve 382a17baa1674dbe193aaf758f5cbf617fb873b0
+
+**Verdict: Approve** (no open Important.)
