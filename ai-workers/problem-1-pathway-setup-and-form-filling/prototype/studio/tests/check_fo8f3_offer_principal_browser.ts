@@ -137,11 +137,27 @@ try {
   const emoji = await cardSays("😀"), hidden = await cardSays("Quinn​Sample"), long = await cardSays("Q".repeat(121));
   ok("FO-8-f3 P1 fail (break m1, m2, m4): one emoji (1 character, 2 code units), a hidden zero-width space and 121 characters are each refused on the card in its own words; nothing is sent",
     bodies.length === 0 && casesOf(q.id) === 0 && /at least 2 characters/.test(emoji) && /control or invisible characters/.test(hidden) && /to 120 characters/.test(long), [emoji, hidden, long, bodies.length]);
-  // A refusal of the typed name by the server (any rule the card does not know) shows on the field, the focus in it (review n2).
-  await page.route(`**/api/runtime/clients/${q.id}/open-case`, (r) => r.fulfill({ status: 400, contentType: "application/problem+json", body: JSON.stringify({ type: "https://expatready.local/problems/validation", title: "Some details need fixing", status: 400, detail: "Sample server words about the name.", errors: [{ field: "principal.displayName", message: "Sample server words about the name." }] }) }));
+  // A refusal that names the principal's field (Problem Details `fields`) shows on the field, the focus in it (review n2).
+  const stub400 = (extra: Record<string, unknown>) => page.route(`**/api/runtime/clients/${q.id}/open-case`, (r) => r.fulfill({ status: 400, contentType: "application/problem+json", body: JSON.stringify({ type: "https://expatready.local/problems/validation", title: "Some details need fixing", status: 400, ...extra }) }));
+  await stub400({ detail: "Sample server words about the name.", fields: { "principal.displayName": "Sample server words about the name." } });
   const srv = await cardSays("Server Refuses");
-  ok("FO-8-f3 P1 fail (review n2): the server's 400 on the typed name shows under the field as an alert, the focus back in it, and no refusal under the button",
+  await page.waitForFunction(() => document.activeElement?.hasAttribute("data-offer-principal-input"), null, { timeout: 10_000 });
+  ok("FO-8-f3 P1 fail (review n2): the server's 400 naming the principal's field shows under the field as an alert, the focus back in it, and no refusal under the button",
     srv === "Sample server words about the name." && (await focused(page)) === "input" && (await page.locator("[data-offer-refusal]").count()) === 0 && casesOf(q.id) === 0, [srv, await focused(page)]);
+  // A 400 about something else (the retainer's representative no longer licensed) is not the name's fault: it shows under the
+  // button and the field is not marked invalid (round-2 review n5).
+  await page.unroute(`**/api/runtime/clients/${q.id}/open-case`);
+  await stub400({ detail: "Sample: that person is not a licensed representative of your firm.", errors: [{ field: "representative", message: "Sample: that person is not a licensed representative of your firm." }] });
+  await field.fill("Other Fault"); await field.press("Enter");
+  const other = page.locator('[data-offer-refusal="ERROR"]'); await other.waitFor({ timeout: 10_000 });
+  ok("FO-8-f3 P1 fail (round-2 review n5): a 400 about the representative shows under the button, never on the name field (not marked invalid, no field error)",
+    /not a licensed representative/.test(await other.innerText()) && (await err.count()) === 0 && (await field.getAttribute("aria-invalid")) === null && casesOf(q.id) === 0, await other.innerText());
+  // 120 characters are counted as characters (round-2 review n6): 61 emoji (122 code units) pass the card and are sent.
+  const before = bodies.length;
+  await field.fill("😀".repeat(61)); await field.press("Enter");
+  await other.waitFor({ timeout: 10_000 });   // the stub answers again: the card sent it
+  ok("FO-8-f3 P1 pass (round-2 review n6): 61 emoji (61 characters, 122 code units) are within 120 characters: no card error, the request is sent", (await err.count()) === 0 && bodies.length === before + 1, [before, bodies.length]);
+  await page.unroute(`**/api/runtime/clients/${q.id}/open-case`);
   // A 422 PRINCIPAL_NOT_OFFERED (the client renamed meanwhile) reads the offer again (review n1); typing clears that refusal (break m3).
   let offerReads = 0; const countReads = (r: { method(): string; url(): string }) => { if (r.method() === "GET" && r.url().endsWith(`/clients/${q.id}/offer`)) offerReads++; };
   page.on("request", countReads);

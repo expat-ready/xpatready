@@ -209,7 +209,7 @@ const PRINCIPAL_MIN = 2, PRINCIPAL_MAX = 120;
 function principalProblem(name: string): string | null {
   const n = Array.from(name).length;
   if (n < PRINCIPAL_MIN) return `Type the principal applicant's name: at least ${PRINCIPAL_MIN} characters.`;
-  if (name.length > PRINCIPAL_MAX) return `Keep the principal applicant's name to ${PRINCIPAL_MAX} characters.`;
+  if (n > PRINCIPAL_MAX) return `Keep the principal applicant's name to ${PRINCIPAL_MAX} characters.`;
   if (INVISIBLE.test(name) || /[\t\n\r]/.test(name) || LONE.test(name)) return "Remove the control or invisible characters from the name (they can come with a pasted name).";
   return null;
 }
@@ -240,6 +240,8 @@ function OfferCard({ clientId, clientName, viewer, offer, canOpen, reread, refre
   const [nameError, setNameError] = React.useState<string | null>(null);
   const nameRef = React.useRef<HTMLInputElement>(null);
   const nameId = React.useId();
+  // A refusal of the name takes the focus to the field once it is enabled again (it is off while a request runs).
+  React.useEffect(() => { if (nameError && !busy) nameRef.current?.focus(); }, [nameError, busy]);
   const trimmedClient = clientName.trim();
   const why = `The client's name, "${trimmedClient}", is shorter than the ${PRINCIPAL_MIN} to ${PRINCIPAL_MAX} characters a principal applicant's name needs. So the case cannot take the client's name as it is: type the principal applicant's name, and the case opens with it. The client's name is not changed.`;
   async function open() {
@@ -249,7 +251,7 @@ function OfferCard({ clientId, clientName, viewer, offer, canOpen, reread, refre
     if (problem) {
       // Checked here first, with the server's own rules, so a click does not end in its 400; the server checks again.
       setRefusal(null); setNameError(problem);
-      nameRef.current?.focus();
+      nameRef.current?.focus();   // also when the same words are shown again
       return;
     }
     sending.current = true; setBusy(true); setRefusal(null);
@@ -263,10 +265,11 @@ function OfferCard({ clientId, clientName, viewer, offer, canOpen, reread, refre
     } catch (e) {
       const code = e instanceof StaffApiError ? e.problem.code ?? null : null;
       // A refusal of the typed name itself shows on the field (BIC-13), the focus back in it (review n2, break m1).
-      // The typed name is the only thing a person enters here, so a 400 while the field shows is about it (the runtime's
-      // validation answer lists its fields in `errors[]`, which the staff client does not keep).
-      const onName = askName && e instanceof StaffApiError && e.status === 400 ? e.field("principal.displayName") ?? (e.message || null) : null;
-      if (onName) { setNameError(onName); sending.current = false; setBusy(false); requestAnimationFrame(() => nameRef.current?.focus()); return; }
+      // Only a refusal that names the principal's field goes on the field; any other 400 (the representative, the case
+      // officers) is not the name's fault and shows under the button (round-2 review n5). The card applies the contract's
+      // rules for the name first, so a 400 on it is not expected.
+      const onName = askName && e instanceof StaffApiError && e.status === 400 ? e.field("principal.displayName") : null;
+      if (onName) { setNameError(onName); sending.current = false; setBusy(false); return; }   // the effect below moves the focus
       setRefusal({ code, text: e instanceof Error && e.message ? e.message : "The case could not be opened. Try again." });
       // The client was renamed meanwhile, so the offer now pre-fills a principal: read it again (review n1).
       if (code === "OFFER_CHANGED" || code === "PRINCIPAL_NOT_OFFERED") reread();

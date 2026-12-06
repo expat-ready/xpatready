@@ -45,3 +45,11 @@ server's field error on the field (`clients.tsx:254`); (3) run the check with `J
 A real screen reader (the name and description were read from the DOM). A user without the create key (taken from the
 code). An intended user's unaided walk: D17 and D20 stay with the founder. Screenshots are in my scratch folder, not
 committed.
+
+## Round 2 (c61ee14a090f6a57fac3a849c9af002568b9ca3f)
+Score 9/10, pass, unchanged. Only the diff was checked. The changed paths ran in a real browser in my run of
+`check_fo8f3_offer_principal_browser.ts` on a fresh copy from a clean worktree of c61ee14a (:4664): 18/18 passed, exit 0. Those paths: an emoji, a hidden
+zero-width space and 121 characters are refused on the card with nothing sent; a server 400 on the name shows on the
+field with the focus in it; a 422 PRINCIPAL_NOT_OFFERED reads the offer again; typing clears an old refusal. No fresh
+hand walk was done. The one rough edge left: a 400 that is not about the name would show on the field (review round 2,
+item 5).
