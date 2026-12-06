@@ -32,7 +32,7 @@ Title: runtime: R1.52 — PF-19mc connect a Gmail mailbox: OAuth with PKCE, Conn
 - twice on fresh copies (each run builds its own scratch database with every migration); pr-suites and ci green on GitHub; gate line staged; pushed.
 
 **Checks and results** (6 Dec, a cloud copy, live AI off, fake providers, US$0):
-- `tsx tests/check_pf19mc_connect.ts` at round 1's head: run 1 exit 0, 56 passed, 0 failed; run 2 on a fresh copy, exit 0, 56 passed, 0 failed. After round 1's fixes (2a1f46557): exit 0, 74 passed, 0 failed. After round 2's (final code): exit 0, 76 passed, 0 failed, twice on fresh copies.
+- `tsx tests/check_pf19mc_connect.ts` at round 1's head: run 1 exit 0, 56 passed, 0 failed; run 2 on a fresh copy, exit 0, 56 passed, 0 failed. After round 1's fixes (2a1f46557): exit 0, 74 passed, 0 failed. After round 2's: exit 0, 76 passed, 0 failed, twice on fresh copies. After the fresh review's (9661f18cd): exit 0, 80 passed, 0 failed.
 - `node tools/check-port-contracts.mjs`: exit 0, MailboxPort ×2, 0 problems.
 - `node ../../product/tools/graph.mjs --check`: G1 0 · G2 0 · G4 0 · G5 0 (G3 and G6 at main's counts).
 - `node tools/count-any.mjs --against origin/main`: 413 → 413.
@@ -82,6 +82,12 @@ Stop rule: stop after 3 tries on any one step, then a "Question for the tech lea
 
 **Break round 3** (diff only, on 8f34415ad): Approve. n1 and n5 fixed; n2's 500 is gone, and what is left is the same rare no-main case as n3 (above). New, Minor, not changed: n6, the Amendment-A grep is a tripwire for plain copies (PKCE names, an S256 challenge, a used-nonce store, an HMAC or random state on one line); a determined rewrite across lines or with other names gets past it. Recommendation: a lint rule for the oauth helper's imports, in a follow-up row, if the tech lead wants a hard guarantee.
 
+**Fresh reviewer** (REVIEW.md §6, the whole head 8f34415ad: Changes, 2 Important, 2 Nits; `screens/PF-19mc/review-fresh.md`). Answered in 9661f18cd:
+- I1, a refusal revoked the whole Google grant: fixed. Google's revoke ends the app's grant for that account, so a refused second click on a connected address used to kill the connected mailbox. A refusal now revokes only when its account is named (the probe's address, or a second probe) and no live mailbox of the firm holds it. The fake now revokes grant-wide, as Google does. C5: after the refused second connect, the connected officer@ mailbox still checks Connected. Mutation (always revoke): 76/4.
+- I2, `listChanges` could move the cursor past ids it never returned (Gmail's 100 counts records, and one record can add several messages): fixed. Whole records are taken while their ids fit in 100, and the cursor is the last record taken. Contract: 120 new messages over several calls, each once (fake and Gmail); C10: 120 in records of three. The stand-in now pages like Gmail. Mutation (the old code): 79/1, 100 seen.
+- Nits: the callback's lines are split, and the misplaced doc comment is moved.
+- Its questions are below (6 to 8).
+
 **Questions for the tech lead** (each with my recommendation):
 1. **Question for the tech lead: merge order.** This PR waits on #4985 (the OAuth helper). Recommendation: merge #4985 first; this branch then merges main, and its diff shrinks to its own 10 files. Amendment A asks the row that lands second to add the grep test "no second PKCE or state implementation". It is in this PR now (C10, round 1's review asked for it).
 2. **Question for the tech lead: the Microsoft Graph adapter.** The brief asks for it. The evidence against building it in this row:
@@ -91,6 +97,9 @@ Stop rule: stop after 3 tries on any one step, then a "Question for the tech lea
    Recommendation: a follow-up row, PF-19mc-ms, behind P-621. Its disconnect deletes the stored tokens and tells the person to remove the app's access at myaccount.microsoft.com; it sends through a draft (create, then send) to get an id. The port's provider enum and contract already make it one adapter file.
 3. **Question for the tech lead: where the callback lands.** `/account` (Sample) until the Connections and My account → Email screens exist. Recommendation: keep it, and point the landing at those screens in their row.
 4. **Question for the tech lead: replay protection lives in memory.** #4985's nonce store is per process, which is right for one process (P-562). Google also refuses a second use of a code. Recommendation: accept for Release 1; a second API process would need a shared store, which would get its own row then.
+6. **Question for the tech lead: one Google grant per account.** Google's revoke ends the app's whole grant for an account, and the calendar (FO-3s2) and the mailbox use one Google client. So disconnecting a mailbox also ends the same person's calendar connection, and the same Gmail connected in two firms ends in both. This PR keeps a refusal from revoking a grant the firm's own live mailbox holds. It cannot see the calendar's or another firm's from here. Recommendation: before staging Google's production client, a small row decides it: on disconnect, revoke only when no other connection of ours (calendar, another firm) holds the account, read through one definer lookup; until then, say it on the disconnect confirmation.
+7. **For the sync row (not this one):** a purge removes the email rows; their bodies and attachments in file storage go with the sync row that first writes them. A refused refresh is found by "Check now" until the sync runs, and the sync should reuse this PR's one-notification gate.
+8. **Not in this row's scope:** a solo firm's first mailbox becoming the firm's (AG-10-68 rule 2), the second-user notice (rule 6) and group addresses (AG-10-62 rule 5), for the Connections row.
 5. **For the record:** `access_type=offline` and `prompt=consent` are sent so the first exchange returns a refresh token, as FO-3s2's calendar adapter does.
 
 ---
