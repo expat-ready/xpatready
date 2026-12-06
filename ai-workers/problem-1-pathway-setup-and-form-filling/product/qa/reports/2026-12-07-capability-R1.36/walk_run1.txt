@@ -1,0 +1,26 @@
+PASS  R1.36 setup: Owner (user-R), Case Manager (user-T), Case Officer (user-O) signed in on the Sample firm
+PASS  R1.36 setup: six Sample leads by the API as the Case Manager; consent as given on a form; Ivo engaged to a prospect (today); Gita aged 40 days underneath (no movable server clock) — 201
+PASS  R1.36-W1 pass: a lead with no activity for 40 days shows "Going cold" with its open days and last activity — "Going cold No activity for 7 open days (last activity Oct 27, 2026, 9:02 p.m.)."
+PASS  R1.36-W1 fail: a lead that arrived today reads "Not going cold" and says from when it would show — "Not going cold. It shows Going cold from Dec 15, 2026, 9:02 p.m. if nothing happens before then."
+PASS  R1.36-W2: the prospect page shows the going-cold mark (engaged today: "Not going cold ... from <date>"; stage moves are written once, so a prospect cannot be aged underneath) — "Not going cold. It shows Going cold from Dec 15, 2026, 9:02 p.m. if nothing happens before then."
+PASS  R1.36-W2: Add to follow-up on the prospect page enrols Ivo; Enrolled in shows message 1 Sent (consent) and message 2 Queued — {"pSaid":true,"pStep1":"Sent"}
+PASS  R1.36-W3: the Case Officer sees Follow-ups with Add to follow-up (concept BR-3 personas: Case Officer adds to follow-ups); choosing and then Cancel enrols nothing — {"coAdd":1}
+PASS  R1.36-W3 fail: the Case Officer has no Message many button
+PASS  R1.36-W3 fail: neither the Case Officer nor the Case Manager can switch a recipe off by the API (refused, recipe still on) — {"co":403,"cm":403}
+PASS  R1.36-W4 fail: reloading with the dialog open (choice made, Add not pressed) enrols nothing
+PASS  R1.36-W4 pass: a double-clicked Add makes exactly one run — 1
+PASS  R1.36-W4 fail: adding Gita again is refused in the server's words and makes no second run — "This person is already in this follow-up."
+PASS  R1.36-W5: Leads (Mine, the run's Message many source) lists Dev, Émile 李 and Fay with Message many
+PASS  R1.36-W5 fail: Preview with an empty subject sends nothing and no preview line appears
+PASS  R1.36-W5: the preview says "Will send to 2, skipped 1: no consent 1." before anything sends — "Will send to 2, skipped 1: no consent 1."
+PASS  R1.36-W5: and names each person with a reason (Dev and Émile 李 will get it; Fay no consent) — {"Fay Sample":"No consent","Émile 李 Sample":"Will get it","Dev Sample":"Will get it"}
+PASS  R1.36-W5: the results page counts sent 2 and skipped 1 — {"sent":"2","skipped":"1"}
+PASS  R1.36-W5: underneath a double-clicked Send made one send; Dev and Émile one message each, Fay none — {"sends":1,"out":[1,1,0]}
+PASS  R1.36-W6: switching off names the 2 people first and says the 4 queued messages were cancelled — {"offWords":"2 people are in it now. Their waiting messages will not be sent. Switching on again does not restart them.","offSaid":"Switched off: 4 queued messages cancelled.","queuedBefore":4}
+PASS  R1.36-W6: the lead and the prospect read message 2 "Cancelled: recipe switched off"; nothing queued and no new mail underneath — {"g2":"Cancelled: recipe switched off","i2":"Cancelled: recipe switched off","queuedAfter":0,"outBefore":[1,1],"outAfter":[1,1]}
+PASS  R1.36-W6 fail: with the recipe off, Add to follow-up is refused in words (switched off) and enrols nothing
+PASS  R1.36-W7 400 px: no sideways scroll on the lead's Follow-ups or the Message many dialog; axe clean on both — {"leadOk":true,"dlgOk":true,"leadAxe":[],"dlgAxe":[]}
+PASS  R1.36-W7 1024 px: no sideways scroll on the lead's Follow-ups or the Message many dialog — {"leadOk":true,"dlgOk":true,"leadAxe":[],"dlgAxe":[]}
+PASS  R1.36: no page error on any screen walked — []
+
+24/24 passed

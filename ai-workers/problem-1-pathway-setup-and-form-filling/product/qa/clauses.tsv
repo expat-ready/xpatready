@@ -105,9 +105,9 @@ R1.34	2	logged with who and why	confirmed	qa/reports/2026-12-06-capability-R1.34
 R1.34	3	others refused	confirmed	qa/reports/2026-12-06-capability-R1.34.md	fb0f945a	2026-12-06
 R1.35	1	Preview, column mapping, each bad row's reason	confirmed	qa/reports/2026-12-01-capability-R1.35.md	ed969dc3	2026-12-01
 R1.35	2	good rows imported once (a re-import adds no duplicate), with source and consent set	confirmed	qa/reports/2026-12-01-capability-R1.35.md	ed969dc3	2026-12-01
-R1.36	1	A recipe sends at its time only to people with the purpose's consent	confirmed	qa/reports/2026-12-06-capability-R1.36.md	ba0cc0e36	2026-12-06
-R1.36	2	message-many skips and counts those without	not	qa/reports/2026-12-06-capability-R1.36.md	ba0cc0e36	2026-12-06
-R1.36	3	switching a recipe off stops queued sends	confirmed	qa/reports/2026-12-06-capability-R1.36.md	ba0cc0e36	2026-12-06
+R1.36	1	A recipe sends at its time only to people with the purpose's consent	confirmed	qa/reports/2026-12-07-capability-R1.36.md	2647957175	2026-12-07
+R1.36	2	message-many skips and counts those without	confirmed	qa/reports/2026-12-07-capability-R1.36.md	2647957175	2026-12-07
+R1.36	3	switching a recipe off stops queued sends	confirmed	qa/reports/2026-12-07-capability-R1.36.md	2647957175	2026-12-07
 R1.37	1	A client books a type and a free time on the firm's page	confirmed	qa/reports/2026-11-18-capability-R1-rescore-A-F.md	c66a41c96	2026-11-20
 R1.37	2	two bookings of one host and time at once give one booking and one refusal in words (database rule, two connections)	confirmed	qa/reports/2026-11-18-capability-R1-rescore-A-F.md	c66a41c96	2026-11-20
 R1.37	3	confirmation in the client's zone	confirmed	qa/reports/2026-11-18-capability-R1-rescore-A-F.md	c66a41c96	2026-11-20
@@ -124,9 +124,9 @@ R1.41	3	overlapping hours within one hour set are refused by the database (worde
 R1.42	1	The client's single-use link reschedules or cancels inside the firm's notice rule (later refused in words)	confirmed	qa/reports/2026-11-21-capability-R1.42-qa12b.md	bfd1b2de	2026-11-21
 R1.42	2	used or expired link refused	confirmed	qa/reports/2026-11-21-capability-R1.42-qa12b.md	bfd1b2de	2026-11-21
 R1.42	3	staff record the outcome and the note	confirmed	qa/reports/2026-11-21-capability-R1.42-qa12b.md	bfd1b2de	2026-11-21
-R1.43	1	A busy event in the connected calendar blocks the slot within minutes	not			
-R1.43	2	a booking appears there	not			
-R1.43	3	disconnecting stops both	not			
+R1.43	1	A busy event in the connected calendar blocks the slot within minutes	confirmed	qa/reports/2026-12-07-capability-R1.43.md	4542b80ca	2026-12-07
+R1.43	2	a booking appears there	confirmed	qa/reports/2026-12-07-capability-R1.43.md	4542b80ca	2026-12-07
+R1.43	3	disconnecting stops both	confirmed	qa/reports/2026-12-07-capability-R1.43.md	4542b80ca	2026-12-07
 R1.45	1	A template uses only picker fields	confirmed	qa/reports/2026-11-30-capability-R1.45-R1.35-R1.76.md	e173d711	2026-11-30
 R1.45	2	preview fills it from a chosen real record	confirmed	qa/reports/2026-11-30-capability-R1.45-R1.35-R1.76.md	e173d711	2026-11-30
 R1.45	3	an unknown field refused on save, named	confirmed	qa/reports/2026-11-30-capability-R1.45-R1.35-R1.76.md	e173d711	2026-11-30
