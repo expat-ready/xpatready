@@ -7,5 +7,6 @@ Lead 32's ask, 6 Dec, local qa on the Mac, main 7312709e4. Builds on #5283 (the 
 * The webhook leg is a local relay (`tests/qa/r154-boldsign-hook-relay.mjs`, in #5283) on Lead 32's three conditions. The live webhook proof is a staging item.
 * New: **QA-887** Gap Major (no screen for the representative's countersignature; Lead 33: FO-6ds's, does not hold R1.54), **QA-879** journey gap (j_54 signs only on the stand-in page), **QA-880** UX Minor (vendor thank-you words and advert, early "has been signed").
 * Report: `product/qa/reports/2026-12-06-capability-r154-boldsign.md`.
+* Merged origin/main 6 Dec (Lead 37: conflict in `qa/BUGS.md`, P-270). Main had taken QA-878 for R1.91, so this branch's QA-878 is now **QA-887** (QA-881..886 are on main and open PRs). QA-879 and QA-880 keep their numbers: main's FO-6jb row and j_54 already cite QA-879. Suites (`run-suites.sh --changed`): 5 PASS, 1 quarantined (check_screen01_api.ts, P-205).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
