@@ -92,7 +92,7 @@ Seeded 19 Nov from the two nearest-to-done lists: Lead B's lane order of 19 Nov 
 | R1.91 | R1.91-4 | Lead 36 | R1.91-4: j_91 plan change, yearly, hosted portal (Mac lane, Stripe test key; P-916) |
 | R1.22 | PF-11x, PF-5s-p3 | Lead 36 | PF-11x, PF-5s part 3 |
 | R1.62 | PF-4pa, PF-4pm, PF-4pw | Lead 36 | PF-4pa, PF-4pm, PF-4pw |
-| R1.98 | FO-4c, CS-98r, CS-98a | Lead 36 | FO-4c; CS-98r and CS-98a after 7 Dec (P-916, cited ESDC values) |
+| R1.98 | FO-4c, FO-98c, CS-98r, CS-98a | Lead 43 | FO-98c (QA-905, a case for the won company); CS-98r and CS-98a after 7 Dec (P-916, cited ESDC values) |
 
 ## Added by Lead 40, 6 Dec 20:3x IST (rows in flight on the new account; the desk's lane starts)
 | Item | Rows a brief may name | Lead | Parts left |
