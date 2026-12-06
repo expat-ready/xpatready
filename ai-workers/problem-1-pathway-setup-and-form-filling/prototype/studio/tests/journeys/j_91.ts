@@ -19,6 +19,20 @@
 //       Stripe's own customer.subscription.created event, signed with the copy's per-run secret; the copy stores it once
 //       (webhook_receipt) and handles it ("no firm matched": the customer is no firm's yet, part 4 makes the firm's own).
 //   W5 (the route's guards on a real event): the same event again → stored once ("duplicate"); a wrong signature → 400.
+// Part 4 plan (R1.91-4, P-916; written in a cloud lane with no key and no route to api.stripe.com; Lead 36 moved the
+// build to a Mac lane, which continues from branch claude/gallant-allen-sichw2). Not built yet; steps after W5:
+//   W6 (the firm's own subscription): a firm's Stripe customer (metadata firm_id) and a trialing subscription on a W3
+//       price, made through the API (not Checkout's hosted page); the relay delivers customer.subscription.created and
+//       webhook.ts links it to the firm (stripe_subscription_id set, status TRIAL). US$0, no card.
+//   W7 (plan change, by screens at 1440 px): the Owner opens Plan and billing › Change plan; the preview shows price
+//       and timing first; a trial switch applies at once, free; Stripe's subscription read back on the new price.
+//   W8 (yearly): the same, monthly → yearly; Stripe read back on the yearly price.
+//   W9 (each email once): one platform.billing.email_sent line per change line (billing-emails.ts), none twice
+//       after the sweep runs again.
+//   W10 (the portal): "Manage plan and billing" → POST billing/portal → a billing.stripe.com session page opens;
+//       nothing clicked inside it.
+//   W11 (fail line): a Case Officer: POST billing/portal → 403, and no portal button on Plan and billing.
+//   Clean-up adds the firm's subscription and customer.
 // Fails on the fake (P-606): with no key the walk stops at W1; the receipt is looked up by the event id Stripe gave.
 // Clean-up, once, at the end or on SIGTERM/SIGINT (then a non-zero exit): the subscription cancelled and the customer
 // deleted in the test account; the relay stopped. A hard kill (SIGKILL) can still leave one test-mode customer (US$0).
