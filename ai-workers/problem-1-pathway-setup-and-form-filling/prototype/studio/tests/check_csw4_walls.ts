@@ -218,7 +218,17 @@ function walls(db: string, round: number) {
   const invoker = sqlIn(db, `select coalesce(string_agg(distinct p.proname, ',' order by p.proname), '') from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_proc p on p.oid = t.tgfoid
     where not t.tgisinternal and c.relname = any('{${FORCED.join(",")}}') and p.proname = any('{${FILL_INVOKER.join(",")}}') and (p.prosecdef or p.proowner = 'xr_wall_reader'::regrole)`);
   ok(`CS-W4 round ${round} fail (breaker M1): no reader-run trigger function of a forced table is runnable by xr_app or xr_staff_bypass; CS-W2's firm functions still run as the caller; and as firm A, case_firm_fill attached to a temporary table never reads firm B's row`,
-    open === "" && FILL_INVOKER.length === 14 && invoker === "" && !tried.out.includes(FB) && !tried.err.includes(FB), { open, invoker, fills: FILL_INVOKER.length, tried });
+    open === "" && FILL_INVOKER.length === 21 && invoker === "" && !tried.out.includes(FB) && !tried.err.includes(FB), { open, invoker, fills: FILL_INVOKER.length, tried });
+  // CS-W4 part 2: CS-W2's match checks read the other row past the walls, so firm A cannot point its row at firm B's
+  // through a single-column key (as the caller they read B's row as none, and the check passed).
+  const bFiling = sqlIn(db, `select id from filing where firm_id = '${FB}'`), bLink = sqlIn(db, `select id from person_link where firm_id = '${FB}'`);
+  const toFiling = asApp(db, FA, `update review_finding set filing_id = '${bFiling}' where firm_id = '${FA}'`);
+  const toLink = asApp(db, FA, `update person_link set superseded_by_id = '${bLink}' where firm_id = '${FA}'`);
+  const ownFiling = asApp(db, FA, `update review_finding r set filing_id = f.id from filing f where r.firm_id = '${FA}' and f.firm_id = '${FA}' and f.case_id = r.case_id`);
+  ok(`CS-W4 round ${round} fail (part 2): as firm A, a finding naming firm B's filing and a link superseded by firm B's link are refused (case_review_firm_match, case_links_firm_match run as the reader); a finding naming its own case's filing is not`,
+    /case_review_firm_match/.test(toFiling.err) && /case_links_firm_match/.test(toLink.err) && ownFiling.err === ""
+    && sqlIn(db, `select count(*) from pg_proc where proname in ('case_links_firm_match', 'case_review_firm_match') and prosecdef and proowner = 'xr_wall_reader'::regrole and not has_function_privilege('xr_app', oid, 'EXECUTE')`) === "2",
+    { toFiling: toFiling.err.split("\n")[0], toLink: toLink.err.split("\n")[0], ownFiling: ownFiling.err.split("\n")[0] });
   // Breaker run 2 M2: no function the wall reader owns that builds SQL at run time (EXECUTE ... format) is runnable by the
   // app's roles (fo_dup_live_party read any walled row's column through a temporary table named like its table).
   const dynamic = sqlIn(db, `select coalesce(string_agg(p.proname, ',' order by p.proname), '') from pg_proc p where p.proowner = 'xr_wall_reader'::regrole and regexp_replace(p.prosrc, 'execute\\s+(function|procedure)', '', 'gi') ~* '\\mexecute\\M'

@@ -49,4 +49,18 @@ BEGIN
   END LOOP;
 END
 $readers$;
+-- CS-W2's two match checks read another row (the link a link is superseded by, the filing a finding names) behind
+-- single-column keys. As the caller, behind the walls, another firm's row reads as none and the check would pass, so
+-- they run as the wall reader, as the functions above (search_path already pinned; they build no SQL at run time).
+DO $match$
+DECLARE f regprocedure;
+BEGIN
+  FOREACH f IN ARRAY ARRAY['case_links_firm_match()'::regprocedure, 'case_review_firm_match()'::regprocedure] LOOP
+    EXECUTE format('ALTER FUNCTION %s SECURITY DEFINER', f);
+    EXECUTE format('ALTER FUNCTION %s OWNER TO xr_wall_reader', f);
+    EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC', f);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', f, current_user);
+  END LOOP;
+END
+$match$;
 REVOKE CREATE ON SCHEMA public FROM xr_wall_reader;
