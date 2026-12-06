@@ -5,6 +5,9 @@ Posted by: runtime lane (branch claude/epic-mayer-ydav4k), 6 Dec, for Lead 33 (t
 ## Status (one comment)
 QA-877 wired: `featureUsed` at the three plan-gated entry points on main (new invitation, single and batch: staff_invite; new case: case_open; new file through the upload rail: document_upload). A demo firm's events are kept and the nightly count leaves them out at run time (SA-9-23), so a demo firm adds nothing to any Usage number. `check_qa877_feature_usage.ts` 15/15 twice on fresh copies at f3e96ee29b; touched suites green (check_pf118_snapshot 45/0 after the demo fix; csd1u 30/30; pf15_limits 69/0; pf15c 11/11; pf4c 24/0; pff2 52/0; pf4_identity 120/120 by its usage line). graph.mjs and count-any exit 0. No migration. Live AI off, US$0. Copilot: no findings on the draft yet; the lane answers them when they come.
 
+## Lead read needed (read-first path)
+`api/src/platform/identity/service.ts` is on `product/tools/lead-read-paths.txt` (line 30, permissions: roles and identity). The diff there is one import and two lines: `await featureUsed(actor.firmId, PLAN_GATED.staffInvite)` after `invite`'s transaction commits, and the same in `inviteBatch` only when a row was invited. No permission, role, seat or guard logic changed. The lane asks for the Lead's read line on the PR.
+
 ## Questions for the tech lead (three comments, one each)
 1. Question for the tech lead: "plan-gated" read as the three entry points that check the plan's limits. qa had recommended the five SA-9-9 modules; assessments run and automatic messages sent are not plan-gated on main, and SA-09 marks the plan-gated feature list FOUNDER-CONFIRM (open item 5). Recommendation: keep these three; add one line per feature when PF-17's or SA-12's feature list lands.
 2. Question for the tech lead: resending an invitation and reactivating someone also check seats but are not a new use, so they record nothing. Recommendation: keep that.
