@@ -1,0 +1,27 @@
+{
+  "item": "R1.116",
+  "name": "116 Staff session timeout: auto sign-out for our staff (60 min idle / 12 h)",
+  "pr": 5271,
+  "sha": "dc3d97307e1ca0f416195cfd55825224028e040d",
+  "run_id": "47630660026",
+  "run_url": "https://github.com/expat-ready/xpatready/actions/runs/47630660026",
+  "at": "2026-12-06T09:01:54.376Z",
+  "overall": "FAIL",
+  "why": [
+    "tests/journeys/j_116.ts: fail (no J-test file on main)"
+  ],
+  "suites": [
+    {
+      "kind": "journey",
+      "name": "tests/journeys/j_116.ts",
+      "result": "fail",
+      "exit": null,
+      "note": "no J-test file on main"
+    }
+  ],
+  "video": null,
+  "trace": null,
+  "file": "product/qa/verdicts/auto/R1.116-dc3d97307e1ca0f416195cfd55825224028e040d.json",
+  "repo": "expat-ready/xpatready",
+  "note": "Machine half only (P-339 pack on main's head on GitHub's runners); qa reads this, walks the journey (gate A) and alone sets Works in qa/CAPABILITIES.md."
+}
