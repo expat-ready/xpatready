@@ -26,7 +26,10 @@ Mutation: write-once/s3.ts the cap refusal in put removed -> check_aud2_s3_archi
 ## Checks
 * `npm test` (deploy/cdk): exit 0, 237/237.
 * `check_aud2_s3_archive.ts`: exit 0, 42/42.
-* `run-suites.sh --changed origin/main..HEAD`: see the comment below (filled in before ready).
+* `run-suites.sh --changed origin/main..HEAD` selected 237 suites, effectively ALL: it matches every file that names `service.ts`. So, per /next §4, I ran only the suites of the files I touched, and the PR's check runs the rest: `check_aud2_s3_archive` exit 0 (42/42), `check_pf11c_close` exit 0 (47/47), `check_qa844_chain_anchor` exit 0 (59/59), `check_aud2c_retention_parity` exit 0 (7/7).
+* `graph.mjs --check` exit 0; `count-any.mjs`: 413 explicit any, the same as the base.
+* Local `tsc -p api/tsconfig.json` ran out of memory in this cloud container (exit 134, even at 6 GB), so the PR's type check is the proof.
+* Pre-existing, not touched: `module-cards.py pr` fails `api/src/MODULE.cases.md: 41 lines, over 40` on main as it is (last changed by FO-8-f1, 3cc759c80). This PR's own card fragment is `api/src/platform/MODULE.rows/AUD-2s.md`.
 * No screen changes, so no walk at 1440 px: the change is server settings and infrastructure only. On the demo: nothing visible (local copies leave the bucket unset, as before).
 
 Duplicate check: searched BACKLOG.md (lead/2026-12-05), history/BACKLOG-done-*.md, open PRs, main's code (`PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS`, `keepDays`, `archiveKeepUntil`) and qa/BUGS.md; none.
