@@ -1,134 +1,157 @@
 {
- "about": "The Lead's plan for the current 07:00 -> 07:00 IST cycle (founder A243/A244). tools/cycle-timeline.py reads it. Rewritten by Lead 24 at 08:2x IST 5 Dec from the P-916 buckets (lead23-2026-12-05-0800-capacity.md, notes folder): by 19:00 buckets 1-2 (proof or queue only); by 07:00 bucket 3 and today's AWS window (bucket 4).",
- "cycle_start": "2026-12-05",
+ "about": "The Lead's plan for the current 07:00 -> 07:00 IST cycle (founder A243/A244). tools/cycle-timeline.py reads it. Written by Lead 34 at 07:3x IST 6 Dec from the open PRs after main's S4 red (fixed by #5307): by 19:00 rows whose PRs are queued or one merge from qa; by 07:00 rows still building or waiting on an outside step.",
+ "cycle_start": "2026-12-06",
  "proof_minutes": 60,
  "rows": [
   {
-   "r1": "R1.6",
+   "r1": "R1.117",
    "by": "19:00",
    "prs": [
-    5034
+    5260
    ],
-   "wait": "qa #5034 merge (Works on merge)"
+   "wait": "#5260 requeued after S4; qa on merge"
   },
   {
-   "r1": "R1.95",
+   "r1": "R1.118",
    "by": "19:00",
    "prs": [
-    5034
+    5279,
+    5289
    ],
-   "wait": "qa #5034 merge (Works on merge)"
+   "wait": "#5279 and #5289 in the queue; qa on merge"
   },
   {
-   "r1": "R1.60",
+   "r1": "R1.34",
    "by": "19:00",
    "prs": [
-    4989
+    5215
    ],
-   "wait": "#4989 queued, then qa"
+   "wait": "#5215 requeued after S4; qa on merge"
   },
   {
-   "r1": "R1.75",
-   "by": "19:00",
-   "prs": [],
-   "wait": "founder: walks.yml j_75 j_95 on main"
-  },
-  {
-   "r1": "R1.121",
+   "r1": "R1.3",
    "by": "19:00",
    "prs": [
-    4928
+    5139,
+    5284,
+    5314
    ],
-   "wait": "batch 47464241272 failed (tk7 tasks panel); lane fixes"
+   "wait": "#5139 requeued; #5284 after it; qa on merge"
   },
   {
-   "r1": "R1.58",
+   "r1": "R1.116",
    "by": "19:00",
    "prs": [
-    4888
+    5271,
+    5301
    ],
-   "wait": "batch 47464236135 failed (fo7s5 Escape focus); lane fixes"
+   "wait": "#5301 (QA-876) merges, then #5271 merges main; qa re-walk"
   },
   {
-   "r1": "R1.115",
+   "r1": "R1.106",
    "by": "19:00",
-   "prs": [],
-   "wait": "PF-115 p2 lane building"
+   "prs": [
+    5303,
+    5296,
+    5263
+   ],
+   "wait": "#5303 and #5296 merging main; #5263 needs the founder's re-run of run 47584690102"
   },
   {
-   "r1": "R1.97",
-   "by": "07:00",
-   "prs": [],
-   "wait": "QA-844 lane; AUD-2c proof in the 15:00 AWS window"
+   "r1": "R1.107",
+   "by": "19:00",
+   "prs": [
+    5263
+   ],
+   "wait": "founder re-run of #5263's run, then qa re-walk"
+  },
+  {
+   "r1": "R1.57",
+   "by": "19:00",
+   "prs": [
+    5299
+   ],
+   "wait": "#5299 merges, then the desk dispatches walks-stripe j_57"
   },
   {
    "r1": "R1.15",
+   "by": "19:00",
+   "prs": [],
+   "wait": "founder's CloudShell R1.15 run, then qa"
+  },
+  {
+   "r1": "R1.5",
+   "by": "19:00",
+   "prs": [],
+   "wait": "qa proof on main"
+  },
+  {
+   "r1": "R1.97",
+   "by": "19:00",
+   "prs": [],
+   "wait": "founder's R1.97 bucket read lines, then qa"
+  },
+  {
+   "r1": "R1.54",
    "by": "07:00",
    "prs": [
-    5040
+    5288
    ],
-   "wait": "founder Ready, then live check in the 15:00 AWS window"
+   "wait": "FO-6jb lane B4 workflow (founder merges, adds boldsign-test secret), green GitHub run"
   },
   {
    "r1": "R1.66",
    "by": "07:00",
-   "prs": [],
-   "wait": "GuardDuty lane; 15:00 AWS window"
+   "prs": [
+    5272
+   ],
+   "wait": "#5272 lane finishing"
   },
   {
-   "r1": "R1.3",
+   "r1": "R1.105",
    "by": "07:00",
    "prs": [
-    4950,
-    4948
+    5275
    ],
-   "wait": "#4948 fixing"
+   "wait": "#5275 lane finishing; re-walk after PF-11 and QA-877"
   },
   {
-   "r1": "R1.106",
+   "r1": "R1.43",
    "by": "07:00",
    "prs": [
-    4946,
-    4932
+    4985,
+    5300
    ],
-   "wait": "#4946 red (shepherd); #4932 migration rename"
-  },
-  {
-   "r1": "R1.34",
-   "by": "07:00",
-   "prs": [
-    4934,
-    4937
-   ],
-   "wait": "shepherd; PF-26s lane"
-  },
-  {
-   "r1": "R1.5",
-   "by": "07:00",
-   "prs": [
-    4895,
-    4961
-   ],
-   "wait": "#4895 gate lines posted by Lead 24; R1.5 shepherd lane"
+   "wait": "#4985 merging main, then #5300 (PF-19mc)"
   },
   {
    "r1": "R1.36",
    "by": "07:00",
-   "prs": [
-    4964
-   ],
-   "wait": "migration rename, then Reviewer line"
+   "prs": [],
+   "wait": "FO-12s lane: PR with dialog lock only; FO-12s-f1 server row next"
   }
  ],
  "reserve": [
   {
-   "r1": "R1.112",
-   "note": "FO-3v p1b lane (QA-850)"
+   "r1": "R1.22",
+   "note": "#5275 with R1.105; not built parts"
+  },
+  {
+   "r1": "R1.91",
+   "note": "billing follow-ups"
+  },
+  {
+   "r1": "R1.98",
+   "note": "LMIA case-side gap"
+  },
+  {
+   "r1": "R1.1",
+   "note": "deploy proof"
   }
  ],
  "outside": [
   {
-   "what": "AWS window 15:00 IST: R1.66, R1.97, R1.105, R1.22, R1.15"
+   "what": "Founder: re-run run 47584690102 (#5263), Ready on #5309, CloudShell R1.15 run and R1.97 read, BoldSign workflow merge + boldsign-test secret (R1.54)"
   }
  ]
 }
