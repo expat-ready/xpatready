@@ -25,8 +25,8 @@ What could break: (1) `/clients/:id` makes one more read (the access state) for 
 * 375, 1024 and 1440 px without sideways scroll; axe-core (WCAG 2.2 AA) clean on every state, the Suspend panel and both dialogs; no page error.
 * Passes on a fresh isolated copy started and stopped in the same command; under 800 changed lines.
 
-Mutation (planned, not yet run): panel.tsx `allowedActions` without the key filter (every state's actions drawn for everyone) -> "BR-9 pass: Read only sees … no action" and "a Case Officer … sees Invite only" fail
-Mutation (planned, not yet run): link-page.tsx `PORTAL_LINK` match removed (link always null) -> "B1 pass: the demo inbox lists the portal invitation with Open your link" fails
+Mutation (run 6 Dec on ff89d9c098, fresh copy mut_pf4ps :4583, then reverted): contract.ts `allowedActions` without the key filter (every state's actions drawn for everyone) -> 39/42, exit 1: "BR-9 pass: Read only sees the state … and no action", "Invite pass (keyboard only) … Case Officer now sees Resend only" and "Resend fail (BR-10) … no action for a Case Officer" fail
+Mutation (run 6 Dec on ff89d9c098, same copy, then reverted): link-page.tsx platform mail's link always null -> exit 1: the B1 step times out waiting for "Open your link" (a TimeoutError ends the run there; the 9 checks before it pass)
 
 ## Checks and results (round 2, on ff89d9c098)
 * `tests/check_pf4ps_access_panel_browser.ts` on a fresh isolated copy (`isolated.sh screens_pf4ps 4581 start --ttl 30 PLATFORM_IDENTITY=local`, stopped by trap; the copy rebuilt the web bundle from this commit): 42/42, exit 0.
