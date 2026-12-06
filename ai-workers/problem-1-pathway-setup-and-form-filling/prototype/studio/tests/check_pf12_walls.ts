@@ -67,7 +67,7 @@ const FIRM_ID_ELSEWHERE: Record<string, string> = {
   filing: "case side (CS-W2 filings; CS-W4): ALLOW files case-count, case-export/exporter, studio", filing_applicant: "case side (CS-W2 filings; CS-W4): ALLOW file case-export/exporter",
   assessment: "case side (CS-W2 filings; CS-W4): ALLOW file studio", filing_change: "case side (CS-W2 filings; CS-W4): ALLOW file case-export/exporter",
   // CS-W2 part links (#3823)
-  person_link: "case side (CS-W2 links; CS-W4): ALLOW files documents/client-link-door, documents/reupload-ask",
+  person_link: "case side (CS-W2 links; CS-W4): no ALLOW file since #5284; person-link.ts (PROVEN) reads it; walling waits on the tech lead's person-link question",
   person_link_session: "case side (CS-W2 links; CS-W4): no ALLOW file, but person-link.ts sends the code and opens sessions with no firm set (check_csw3_firm_scope DW2, DW9, W1 fail with it walled)",
   demo_message: "case side (CS-W2 links; CS-W4): no ALLOW file, but person-link.ts writes the code email and reads the demo inbox with no firm set (as person_link_session)",
   // CS-W2 part review (#3831)

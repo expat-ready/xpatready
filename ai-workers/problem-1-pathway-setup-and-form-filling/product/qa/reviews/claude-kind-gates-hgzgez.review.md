@@ -334,3 +334,27 @@ Checked:
 Nothing is open under LR-133 (an Important must be fixed or answered before a risky PR merges).
 
 Verdict: Approve
+
+## Diff-only re-review, f15fc85878..467135c5ea (merge of main + person_link exemption)
+
+Scope: (1) the PR's own change, `git diff 9e434ab630 467135c5ea`: one line, `tests/check_csw4_walls.ts:96-98`, which adds `person_link` to the exemption list in `theList()`'s `stillAllowed` check and gives the reason in a comment. (2) The merge 9e434ab630 (origin/main, which brings #5284 CS-W3 part 4 documents). Commits 16a3156d12 and 7862a2f138 change records only.
+
+Summary: 0 Important, 1 Nit, 0 Pre-existing.
+
+Checked:
+* **The merge resolved no conflicts in this PR's files.** For each of the 16 PR files under `prototype/studio` (`git diff origin/main...467135c5ea --name-only`), `git diff f15fc85878 9e434ab630 -- <file>` is empty. Main's own diff from the merge base to 9e434ab630^2 is also empty for each file. So the merge left this PR's files alone: no hand resolution, and nothing of main's lands in them. `git show --cc 9e434ab630` shows no combined hunks.
+* **The exemption is correct and honest.** I grepped `api/src` for `personLink` / `person_link` at 467135c5ea. The code readers are:
+  * `documents/client-link-door.ts:34` and `documents/reupload-ask.ts:39`. #5284 moved both to CS-W3's proven list, so neither is an ALLOW file any more.
+  * `person-link.ts` (lines 136, 174, 183, 201-259, 291-450). It is on CS-W3's PROVEN list (`check_csw3_firm_scope.ts:877`, "DW2, DW9, W1").
+  * `platform/messages/channels/email/local.ts:3`. This is a comment only.
+
+  No ALLOW file reads `person_link`, so the CI failure on 7862a2f138 is what the check is meant to raise: "the last reader moved, wall it next". Walling it in this PR would widen a risky migration (schema, firm walls) during a merge fix. The open "Question for the tech lead" on this PR covers it: person-link.ts and the two link tables beside it (`person_link_session`, `demo_message`, whose entries say DW2, DW9 and W1 fail with them walled). Nothing proves that every `person_link` read in person-link.ts has a firm set. linkByToken (`:291`) finds the link by token, and the door sets the firm from `case_firm_of_link` (`features/case-firm-door.ts:116`). But no run has walled `person_link` and passed DW2, DW9 and W1. So deferring with a stated reason is the right call, and claiming it is safe to wall now would not be. The new comment does not overclaim: it says "no ALLOW file reads it since #5284" and that walling "waits on the tech lead's answer".
+* **The check still bites.** The exemption names one table. Any other table left on the allow file that loses its last ALLOW reader still fails `stillAllowed`. FORCED is unchanged (23), so the migration is unchanged.
+* **Suite run.** At the working tree on 467135c5ea, `npx tsx tests/check_csw4_walls.ts` gives 37 passed, 0 failed, including "each case table left on the allow file is still read or written by an ALLOW file". I did not rerun check_csw3_firm_scope, check_pf12_walls or check_csd1_doors. The builder reports 119/119, 111/0 and 36/36 on 9e434ab630 with this change.
+
+Findings:
+1. **Nit (bug class: stale record).** `tests/check_pf12_walls.ts:70`: the gate's allow-file reason for `person_link` still says "ALLOW files documents/client-link-door, documents/reupload-ask". Since the merge brought #5284, that is false. This PR wrote the text (main's entry is the bare "case side (CS-W2 links; CS-W4)"), and the new comment at `check_csw4_walls.ts:95` points readers to "their entries". Fix: reword it to the real reason, for example "case side (CS-W2 links; CS-W4): no ALLOW file since #5284; person-link.ts (PROVEN) reads it; walling waits on the tech lead's person-link question". This is a fix to the symptom: the check and the comment are already right.
+
+No Important finding is open under LR-133 (an Important must be fixed or answered before a risky PR merges).
+
+Verdict: Approve
