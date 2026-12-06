@@ -28,7 +28,9 @@ export const Facts = z.object({ release_id: z.string(), facts: z.array(Fact) });
 const Source = z.union([z.object({ sample: z.literal(true) }), z.object({ url: z.string(), quote: z.string().optional(), date: z.string(), page: z.string().optional(), section: z.string().optional() }).passthrough()]).nullable();
 const RuleLine = z.object({ role: Role, ref: z.string(), words: z.string(), state: z.enum(["met", "not_met", "not_answered"]), source: Source });
 export type RuleLine = z.infer<typeof RuleLine>;
-const Grid = z.object({ grid: z.string(), total: z.number(), lines: z.array(z.object({ factor: z.string(), points: z.number().nullable(), max: z.number().nullable(), source_ref: z.string().nullable() })) });
+/** R1.106: `words` names a line's factor and the grid in words (QA-899); `complete` false: the total is points so far
+ *  (QA-902). Both absent on a run stored before them. */
+const Grid = z.object({ grid: z.string(), total: z.number(), words: z.string().optional(), complete: z.boolean().optional(), lines: z.array(z.object({ factor: z.string(), points: z.number().nullable(), max: z.number().nullable(), source_ref: z.string().nullable(), words: z.string().optional() })) });
 export type Grid = z.infer<typeof Grid>;
 
 export const Run = z.object({
@@ -56,5 +58,12 @@ export const factFieldId = (role: string, key: string) => `fo15s-fact-${role}-${
 export const isSample = (text: string) => /^\s*sample\b/i.test(text);
 /** A point in a grid: a missing one is "—", never 0 (BR-4, AG-3-20). */
 export const points = (n: number | null) => (n === null ? "—" : n.toLocaleString("en-CA"));
+/** A grid's total (QA-902, BR-4): "—" while every line waits for a fact (never an earned 0); "N so far" while some do;
+ *  the total once complete. A run stored before `complete` is read from its lines (a null point: waiting). */
+export const totalWords = (g: Grid) => {
+  const waiting = g.complete === undefined ? g.lines.some((l) => l.points === null) : !g.complete;
+  if (!waiting) return points(g.total);
+  return g.lines.every((l) => l.points === null) ? "—" : `${points(g.total)} so far`;
+};
 /** A day in words (the run's time, in the browser's zone). */
 export const day = (iso: string) => new Intl.DateTimeFormat("en-CA", { dateStyle: "medium" }).format(new Date(iso));

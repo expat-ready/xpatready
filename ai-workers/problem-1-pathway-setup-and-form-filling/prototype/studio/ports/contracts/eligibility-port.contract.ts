@@ -51,6 +51,8 @@ export const eligibilityPortContract = defineContract("EligibilityPort", (make: 
         expect(r.outcome === want, `the outcome is ${want}`, r.outcome);
         expect(r.rules_version.release_id === input.release_id && r.rules_version.content_hash === hash, "rules_version is the release and its hash", r.rules_version);
         expect(Array.isArray(r.scores) && r.disclaimer.length > 0, "scores is a list and the disclaimer is given", r);
+        // R1.106 QA-902: a grid says whether its total is complete; one waiting for a fact never reads as an earned total.
+        expect(r.scores.every((g) => typeof g.complete === "boolean" && (g.complete || g.lines.some((l) => l.points === null))), "each grid says whether its total is complete (incomplete: a line waits)", r.scores.map((g) => [g.grid, g.complete]));
       }
     },
   },

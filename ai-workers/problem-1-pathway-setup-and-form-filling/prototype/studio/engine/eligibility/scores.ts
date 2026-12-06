@@ -23,7 +23,9 @@ export type FactorRole = "PRINCIPAL" | "SPOUSE";
 export type LineState = "earned" | "missing" | "not_counted";
 export type ScoreLine = { factor: string; role: FactorRole; points: number | null; max: number; source_ref: string; state: LineState; missing: string[];
   /** AS-1x: the cap group the line shares (its points are after the group's cap), when the factor names one. */
-  capGroup?: string };
+  capGroup?: string;
+  /** R1.106 QA-899: the factor's name in words, when the grid gives one. */
+  label?: string };
 export type GridScore = {
   grid: string; label: string; selectionModel: SnapGrid["selection_model"];
   /** The points earned so far (missing lines add nothing), capped at the grid's maximum. */
@@ -107,7 +109,7 @@ type WithSpouse = { value: boolean | "cannot_tell"; missing: string[] };
 /** One factor for one person: the band its facts match (ONE_OF), or the sum of the bands they match (SUM, AS-1x), capped
  *  at the factor's maximum. Raw language results are converted first (AG-3-18); grid inputs are worked out (AS-1x). */
 function factorLine(s: Snapshot, known: Known, grid: SnapGrid, f: SnapGrid["factors"][number], person: string, label: (fact: string) => string, ws: WithSpouse): ScoreLine {
-  const base = { factor: f.key, role: f.role, max: f.maximum, source_ref: sourceWords(f.source_ref), ...(f.cap_group ? { capGroup: f.cap_group } : {}) };
+  const base = { factor: f.key, role: f.role, max: f.maximum, source_ref: sourceWords(f.source_ref), ...(f.cap_group ? { capGroup: f.cap_group } : {}), ...(f.label ? { label: f.label } : {}) };
   const k: Known = new Map(known), unconverted: string[] = [];
   // Copilot review (comment 4793562607): the condition reader merges the case's and the person's facts in map order, so
   // a fact both hold is read as the resolver reads it (the person's own answer first, R6b): the case's copy is set aside.
@@ -183,7 +185,7 @@ export function gridScore(s: Snapshot, known: Known, grid: SnapGrid, principal: 
   const ws: WithSpouse = needsSpouse ? withSpouse(known, principal, spouse) : { value: false, missing: [] };
   const lines = capGroups(grid, grid.factors.map((f): ScoreLine => {
     if (f.role === "PRINCIPAL") return factorLine(s, known, grid, f, principal, (x) => x, ws);
-    const base = { factor: f.key, role: f.role, max: f.maximum, source_ref: sourceWords(f.source_ref), ...(f.cap_group ? { capGroup: f.cap_group } : {}) };
+    const base = { factor: f.key, role: f.role, max: f.maximum, source_ref: sourceWords(f.source_ref), ...(f.cap_group ? { capGroup: f.cap_group } : {}), ...(f.label ? { label: f.label } : {}) };
     if (ws.value === false) return { ...base, points: null, state: "not_counted", missing: [] };
     if (ws.value === "cannot_tell") return { ...base, points: null, state: "missing", missing: ws.missing };
     return factorLine(s, known, grid, f, spouse!, (x) => `spouse:${x}`, ws);

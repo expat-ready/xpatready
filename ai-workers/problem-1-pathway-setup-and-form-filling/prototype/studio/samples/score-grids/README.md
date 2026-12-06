@@ -28,6 +28,8 @@ GET  /api/library/score-grids                                                   
 | `factors[].combine` | AS-1x, optional: `ONE_OF` (the default, left out) gives the one band the facts match; `SUM` adds every band met (each an item), capped at the factor's `maximum` |
 | `factors[].cap_group` | AS-1x, optional: the key of a cap group in `cap_groups` the factor shares |
 | `cap_groups[]` | AS-1x, optional: `{ key, maximum, with_spouse_maximum?, source_ref }`: the group's lines (principal's and spouse's) together give at most `maximum`, or `with_spouse_maximum` when "with spouse" is true; the excess comes off the group's last lines |
+| `factors[].label` | R1.106 QA-899, optional: the factor's name in words, shown on its score line (1-200 characters). A label, not an immigration value: Sample wording ends "(Sample wording)" (Lead 43's ruling on #5479) |
+| `fact_words` | R1.106 QA-901, optional: `{ "<fact key>": "what the fact asks for, in words" }` for facts the grid reads (a `grid.lowest_clb.<prefix>` input's four abilities, `grid.with_spouse`'s three facts); a missing answer is named by them when the release's library field gives no meaning. Sample wording ends "(Sample wording)" |
 | `language_conversion[]` | `{ test (e.g. IELTS_GENERAL), skill: READING, WRITING, LISTENING or SPEAKING, score_min, score_max, clb (1-12), source_ref }` (AG-3-18) |
 
 **A band's condition** uses the configurator's condition language (`contracts/rules.ts`) on the factor's own facts:

@@ -52,9 +52,12 @@ export type MissingFact = z.infer<typeof MissingFact>;
 /** AS-1's score and grid-breakdown types (§2.6). One line per factor of a grid: the points earned (null while its fact
  *  is missing: shown as "—", never as an earned 0, BR-7), the most it can give, and where the value comes from. Empty
  *  until AS-1s fills it from a release's grids. */
-export const ScoreLine = z.strictObject({ factor: Key, points: z.number().nullable(), max: z.number().nullable(), source_ref: z.string().max(2000).nullable() });
+/** R1.106 QA-899: `words` is the factor's name (a line) or the grid's (a grid) in words, from the release's grid; absent
+ *  in a result stored before it (the screens then show the key). QA-902: `complete` is false while a line waits for a
+ *  fact, so `total` is points so far, never an earned total; absent in a result stored before it. */
+export const ScoreLine = z.strictObject({ factor: Key, points: z.number().nullable(), max: z.number().nullable(), source_ref: z.string().max(2000).nullable(), words: z.string().min(1).max(500).optional() });
 export type ScoreLine = z.infer<typeof ScoreLine>;
-export const GridScore = z.strictObject({ grid: Key, total: z.number(), lines: z.array(ScoreLine) });
+export const GridScore = z.strictObject({ grid: Key, total: z.number(), lines: z.array(ScoreLine), words: z.string().min(1).max(500).optional(), complete: z.boolean().optional() });
 export type GridScore = z.infer<typeof GridScore>;
 
 /** AS-2a (R1.107, AGENTS rule 4, P-170): where a rule comes from: the official page (URL, section, the words quoted,
