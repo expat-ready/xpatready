@@ -68,3 +68,30 @@ silently.
 ## Verdict
 No Blocker and no Major. The fix does what it says for the Owner's own line. m1 is a fidelity problem in the trail
 (the wrong actor on lines the request did not cause). m2 is latent.
+
+## Round 2: 48cbf172615ac09561411cb46004b19c62aef941 (diff-only)
+Change: `sendFor` in a request keeps only pending lines whose `actor` equals the request's actor
+(billing-emails.ts:81-82). Everything else waits for the sweep, which writes the system's word. Shipped check: 47 passed,
+0 failed (incl. the new "another person's line" case). Probe `.../breaker/b2.mts`, output `.../breaker/out2.txt`.
+- **m1 resolved.** B1: a webhook cancel line pending during the Owner's change stays open after the request, and the
+  sweep then closes it as `system:platform.billing.emails`. B2: a stale cancel (set, then undone) stays open in the
+  request; the sweep closes it as `email_not_sent` with the system's word.
+- **m2 resolved.** B3: the `ourstaff:` scope gives `{emailed: 0}` and no line; the sweep sends it in the system's word.
+  No source line can carry an `ourstaff:` actor, so our staff's request never closes anything.
+- **B5 race (two staff requests + two sweeps, someone else's line):** 3 emails, one line, system's word.
+- **B9 race (the Owner's own change, then two more of the Owner's requests and a sweep together):** 3 emails, one
+  `email_sent` line, Owner's word. The lock and the CLOSED re-check still hold.
+- **B7 (a line written in the same request):** the change's own `platform.plan.changed` / `plan.change.applied` is sent
+  at once, and its line names the Owner. This works by construction: AuditPort writes a line in a signed-in request
+  only under that request's exact actor (audit-event.ts:63), so a line the request wrote always passes the filter.
+- **B6:** the activity log now shows the Owner's name only on the Owner's own line.
+- **Actor case (B8):** a scope whose actor differs only in case (`STAFF:<ID>`) matches no line, so the line waits for
+  the sweep. This fails safe: the email is late (up to 5 minutes), never doubled, and no wrong name is written. Both
+  sides come from the same uuid (`staff:${staffId}` in hook.ts:53 and service.ts:145; plan-booking's `Actor` regex does
+  not transform it), so the two strings always match in practice.
+- **Public door (no actor):** no filter applies and the line uses the system's word (B4). No public route calls `sendFor`.
+- Observation, not a finding: one of the Owner's own lines that has become stale (e.g. a lower plan booked, then
+  withdrawn by the Owner's next change) is closed in that request as `email_not_sent` under the Owner's word. The
+  Owner's own action caused it, which is consistent with the rule.
+
+Round 2 verdict: no Blocker, Major or Minor open.

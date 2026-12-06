@@ -49,6 +49,10 @@ Records: `product/qa/reviews/claude-clever-faraday-y6pujf.review.md` and `.break
 * Reviewer Nit 1 / breaker m1 (the same point: in a request, `sendFor` also sent or closed other pending lines, such as a webhook's cancel or a stale close, under the Owner's name): fixed in 48cbf17261, with a fail test. A request now handles only its own person's lines.
 * Breaker m2 (an OUR_STAFF support-session request would write `ourstaff:` on the firm's trail): cannot happen today (support sessions are read-only; change-plan is Owner-only). With the 48cbf17261 filter such a request could only touch lines our staff wrote themselves, which the audit rule already requires them to name. Recorded for the later "firm routes under a session" work.
 
+## Review round 2, diff-only (c2d7795f12..48cbf17261): reviewer Approve (no findings); breaker Pass
+The reviewer confirmed that the keyed W9 lines (W7's `plan.change.applied`, W8's `platform.plan.changed`, both `staff:<the Owner>`) still go at once. The breaker re-ran every probe: m1 and m2 are fixed, and races still give one email per recipient and one line. Every commit after 48cbf17261 is records only.
+Reviewer: Approve 48cbf172615ac09561411cb46004b19c62aef941 (staged for the PR head in `product/qa/reviews/claude-clever-faraday-y6pujf.pr-comments.md`)
+
 ## Questions for the tech lead
 1. Row R1.91-5 is not in main's BACKLOG.md (`task-spec.py R1.91-5`: no row); built from Lead 37's brief. Please add it in a records PR.
 2. Your brief named W10's cause as the host rule. The run log shows the path rule instead (see the Explainer). I kept the host rule exactly as you asked, with its fail cases, and fixed the path.
