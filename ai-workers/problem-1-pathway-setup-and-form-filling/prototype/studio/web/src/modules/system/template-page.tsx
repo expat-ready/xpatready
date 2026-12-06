@@ -98,7 +98,7 @@ function TemplateBody() {
   if (t && seen[pane] && !draft && !dirty && seen[pane].version !== cur) setSeen((s) => ({ ...s, [pane]: { version: cur, draft: null } }));
   const behind = saw.version !== cur && (!!draft || dirty);
   const outdated = (!!draft && draft.baseVersion !== cur) || behind;
-  const writtenOn = behind ? saw.version : (draft?.baseVersion ?? cur);
+  const writtenOn = draft ? draft.baseVersion : behind ? saw.version : cur;   // breaker r3 m9: a saved draft's own base
   const email = channel === "EMAIL";
   // Breaker r1 m1: typing not yet saved in any pane asks before the tab is closed or reloaded.
   const unsavedAnywhere = dirty || Object.keys(edits).some((k) => k !== pane);
@@ -160,13 +160,14 @@ function TemplateBody() {
     return r;
   };
   const failed = (e: unknown, title: string) => {
+    setDone(null);   // breaker r3 m11: no earlier "published" or "saved" beside a later refusal
     const f = wordFields(e), tr = troubleOf(e);
     if (f) { setErrors(f); setSummary(title); } else if (tr) setTrouble(tr); else { setSummary(title); setErrors({}); setTrouble({ code: "ERROR", title, words: wordsOf(e) }); }
   };
   const saveDraft = async () => {
     setSaving(true); setErrors({}); setSummary(null); setTrouble(null); setDone(null);
     // A save on a newer version than the one seen leaves the out-of-date notice to say so (review r1 I1), not "saved".
-    try { const r = await save(shown); if (r && r.baseVersion === saw.version) setDone(C.saved); if (r) await refresh(); } catch (e) { failed(e, "Not saved"); } finally { setSaving(false); }
+    try { const r = await save(shown); if (r && r.baseVersion === saw.version) setDone(C.saved); if (r) await refresh(); } catch (e) { failed(e, "Not saved"); } finally { setSaving(false); focusSoon("[data-load-latest], [data-compare-open], [data-field=\"body\"]"); }   // breaker r3 m8
   };
   const insert = (f: string) => {
     const el = bodyRef.current, at = el ? el.selectionStart : shown.body.length, end = el ? el.selectionEnd : at, mark = `{{ ${f} }}`;
@@ -214,7 +215,7 @@ function TemplateBody() {
           {errors.subject ? <li>Subject: {errors.subject}</li> : null}{errors.body ? <li>Message: {errors.body}</li> : null}</ul><span className="sr-only">Nothing was published.</span></Notice> : null}
         <div className="grid gap-4 lg:grid-cols-2">
           <section aria-label="Wording" className="flex min-w-0 flex-col gap-3">
-            <p className="text-sm text-text-muted" data-draft-line>{draft ? C.draftLine(momentWords(draft.updatedAt), draft.author, draft.baseVersion) : C.noDraft(cur)}{dirty ? <strong className="ml-1 text-text" data-unsaved> {C.unsaved}</strong> : null}</p>
+            <p className="text-sm text-text-muted" data-draft-line>{draft ? C.draftLine(momentWords(draft.updatedAt), draft.author, draft.baseVersion, cur) : C.noDraft(cur)}{dirty ? <strong className="ml-1 text-text" data-unsaved> {C.unsaved}</strong> : null}</p>
             {outdated ? <Notice tone="warn" title="The draft is out of date" action={!may.edit ? null : <Button variant="outline" size="sm" onClick={() => open({ kind: "compare" }, "[data-compare-open]")} data-compare-open>Compare and move</Button>}>
               <span data-draft-outdated>{C.outdated(writtenOn, cur)}</span></Notice> : null}
             {may.edit ? <>
@@ -308,7 +309,7 @@ const Wording = ({ subject, body, email, label }: { subject: string | null; body
   <div className="min-w-0 rounded-lg border border-border p-3 text-sm" aria-label={label} role="group">
     <p className="text-xs font-semibold text-text-muted">{label}</p>
     {email ? <p className="mt-1 font-medium [overflow-wrap:anywhere]">{subject || "—"}</p> : null}
-    <p className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]">{body || "—"}</p></div>;
+    <p className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]" tabIndex={0} aria-label={`${label}: the message`}>{body || "—"}</p></div>;   // breaker r3 m13: its scrolling box is reachable by keyboard
 
 type Back = { returnFocus: () => HTMLElement | null };
 function PublishDialog({ ours, next, dirty, onClose, run, returnFocus }: Back & { ours: boolean; next: number; dirty: boolean; onClose: () => void; run: (note: string) => Promise<string | null> }) {
@@ -318,8 +319,8 @@ function PublishDialog({ ours, next, dirty, onClose, run, returnFocus }: Back & 
     setBusy(true); setError(null);
     try { setError(await run(note.trim())); } finally { setBusy(false); }
   };
-  return <Dialog open guard returnFocus={returnFocus} onOpenChange={(o) => { if (!o) onClose(); }} title={`${C.publishTitle(next)}${ours ? " · ExpatReady email" : ""}`} description={ours ? C.publishOurs : C.publishLead}
-    footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button busy={busy} disabled={busy} onClick={() => void go()} data-publish-confirm>{dirty ? "Save and publish" : "Publish"}</Button></>}>
+  return <Dialog open guard returnFocus={returnFocus} onOpenChange={(o) => { if (!o && !busy) onClose(); }} title={`${C.publishTitle(next)}${ours ? " · ExpatReady email" : ""}`} description={ours ? C.publishOurs : C.publishLead}
+    footer={<><Button variant="outline" disabled={busy} onClick={onClose}>Cancel</Button><Button busy={busy} disabled={busy} onClick={() => void go()} data-publish-confirm>{dirty ? "Save and publish" : "Publish"}</Button></>}>
     <Field label={C.noteLabel} hint={C.noteHint} error={error}><Textarea rows={3} value={note} maxLength={LIMITS.note + 20} onChange={(e) => setNote(e.target.value)} data-field="note" aria-invalid={!!error || undefined} /></Field>
   </Dialog>;
 }
@@ -331,8 +332,8 @@ function RollbackDialog({ v, next, cur, email, onClose, run, returnFocus }: Back
     setBusy(true); setError(null);
     try { setError(await run(reason.trim())); } finally { setBusy(false); }
   };
-  return <Dialog open wide guard returnFocus={returnFocus} onOpenChange={(o) => { if (!o) onClose(); }} title={C.rollbackTitle(v.version)} description={C.rollbackLead(v.version, next, cur)}
-    footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button busy={busy} disabled={busy} onClick={() => void go()} data-rollback-confirm>Roll back</Button></>}>
+  return <Dialog open wide guard returnFocus={returnFocus} onOpenChange={(o) => { if (!o && !busy) onClose(); }} title={C.rollbackTitle(v.version)} description={C.rollbackLead(v.version, next, cur)}
+    footer={<><Button variant="outline" disabled={busy} onClick={onClose}>Cancel</Button><Button busy={busy} disabled={busy} onClick={() => void go()} data-rollback-confirm>Roll back</Button></>}>
     <Wording subject={v.subject} body={v.body} email={email} label={`Version ${v.version}`} />
     <Field label={C.reasonLabel} hint={C.reasonHint} error={error} className="mt-3"><Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} data-field="reason" aria-invalid={!!error || undefined} /></Field>
   </Dialog>;
@@ -359,8 +360,8 @@ function TestDialog({ to, what, dirty, whatsapp, onClose, onSent, send, returnFo
 
 function CompareDialog({ draft, published, base, cur, email, onClose, run, returnFocus }: Back & { draft: Words; published: Version | undefined; base: number; cur: number; email: boolean; onClose: () => void; run: () => Promise<string | null> }) {
   const [busy, setBusy] = React.useState(false), [error, setError] = React.useState<string | null>(null);
-  return <Dialog open wide returnFocus={returnFocus} onOpenChange={(o) => { if (!o) onClose(); }} title={C.compareTitle} description={C.compareLead(base, cur, published?.rollbackOf ?? null)}
-    footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button busy={busy} disabled={busy} onClick={() => { setBusy(true); void run().then((e) => { setError(e); setBusy(false); }); }} data-move-confirm>{C.moveTo(cur)}</Button></>}>
+  return <Dialog open wide returnFocus={returnFocus} onOpenChange={(o) => { if (!o && !busy) onClose(); }} title={C.compareTitle} description={C.compareLead(base, cur, published?.rollbackOf ?? null)}
+    footer={<><Button variant="outline" disabled={busy} onClick={onClose}>Cancel</Button><Button busy={busy} disabled={busy} onClick={() => { setBusy(true); void run().then((e) => { setError(e); setBusy(false); }); }} data-move-confirm>{C.moveTo(cur)}</Button></>}>
     <div className="grid gap-3 md:grid-cols-2" data-compare>
       <Wording subject={published?.subject ?? null} body={published?.body ?? ""} email={email} label={`Published now · version ${cur}`} />
       <Wording subject={draft.subject} body={draft.body} email={email} label="Your draft" />

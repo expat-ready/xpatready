@@ -96,7 +96,8 @@ export const TEMPLATES_COPY = {
   firmsGet: (n: number) => `Firms get version ${n}`,
   notYet: "Not published yet",
   readOnly: "Only a Platform Owner publishes or rolls back an ExpatReady email. You can edit the draft; a Platform Owner publishes it.",
-  draftLine: (time: string, name: string, n: number) => n ? `Draft saved ${time} by ${name}, on version ${n}. Firms still get version ${n}.` : `Draft saved ${time} by ${name}. Nothing is published yet, so firms get nothing.`,
+  // Breaker r3 m10: what firms get is the published version now, not the draft's base.
+  draftLine: (time: string, name: string, n: number, cur: number) => n ? `Draft saved ${time} by ${name}, on version ${n}. Firms ${n === cur ? "still " : ""}get version ${cur}.` : cur ? `Draft saved ${time} by ${name}, before anything was published. Firms get version ${cur}.` : `Draft saved ${time} by ${name}. Nothing is published yet, so firms get nothing.`,
   noDraft: (n: number) => n ? `No draft. Firms get version ${n}; edit the wording below and save a draft.` : "No draft and nothing published. Write the wording below and save a draft.",
   unsaved: "Unsaved changes.",
   saved: "Draft saved. Firms still get the published version.",

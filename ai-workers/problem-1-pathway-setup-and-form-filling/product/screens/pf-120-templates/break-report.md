@@ -96,3 +96,44 @@ Breaker, same agent, 6 Dec. Read: the builder's answers on #5512 and `git diff b
 - **m3** (Send disabled with nothing to send) is covered by the builder's B7. I did not run it again.
 
 Verdict: Changes f0771f0a85f9ae55791742406c68e41a2578fa9b
+
+## Round 3 (head d04768665e)
+
+Breaker, same agent, 6 Dec. Read: the builder's round-2 answers on #5512 and `git diff f0771f0a85..d04768665e -- ':!*.md'`. Run: a detached worktree at d04768665e, own isolated copy `pf120bk3` on :4818 (never :4400), live AI off, US$0, stopped after; Playwright Chromium from scratch scripts. "Publisher 2" was the Platform Owner, acting through the API. Lines are in `template-page.tsx` at head unless named.
+
+### Findings (no Major)
+- **m8 (Minor, WCAG 2.4.3 focus order): focus falls to the page body after Save draft.** Keyboard only: focus Save draft, press Enter. On success, and on the DRAFT_CHANGED stop, `document.activeElement` is BODY. The button goes `busy`, which sets `disabled` (`controls.tsx:37`, `:221`), and nothing puts focus back (`saveDraft`, `:162-165`). The next Tab lands on the first insert-field button. This is the round-2 m7 class; the fix covered only the "newer version" stop (`:146`).
+- **m9 (Minor): a blocked "Move my draft" closes without a word, and the notice then gives a wrong version.** Steps: draft on version 2, rollback makes version 3, reload, open Compare. A second rollback makes version 4, then press Move. Result: nothing saved (right; the draft stays on 2). But the dialog just closes. Its own "Not moved" slot (`:361`) stays unused, and no notice says "nothing was moved". The out-of-date notice now reads "written on version 3; version 4 is published now", while the draft line says "on version 2". The page uses `saw.version` for the version shown (`writtenOn`, `:100`). The next Compare repeats "written on version 3". A reload shows the right "version 2".
+- **m10 (Minor): the draft line states a false fact when the draft is out of date.** "Draft saved … on version 2. Firms still get version 2." appears while the header reads "Firms get version 4" (`templates-contract.ts:99` uses the draft's base version for both numbers). This is also on the reload screens of M1-r2 and N4 below.
+- **m11 (Minor): an earlier success notice stays beside a later refusal.** After a successful Roll back, a second Roll back got STALE: "Version 4 published (a rollback of version 1)." still showed above "Version 5 is now published … Nothing was published." The same happened with "Draft saved." beside the Publish STALE. `done` is cleared only on typing and Save draft. The rollback and publish refusal paths do not clear it (`:283`, `failed` `:158`).
+- **m12 (Minor): Cancel during an in-flight "Save and publish" still publishes.** I held POST /publish, and Cancel stayed enabled (`:318`). Pressing it closed the dialog with no ask; Publish showed again with the draft saved. On release, version 2 = A's text, and the page said "Version 2 published". The person pressed Cancel, and the version went out. The same Cancel stays live in Roll back (`:331`) and Move (`:359`).
+- **m13 (Minor, WCAG 2.1.1): at 512×384, scale 2 (my 200 % zoom), axe gives a "scrollable-region-focusable" violation (serious) in Compare.** The dialog body scrolls (`controls.tsx:97`, no tabIndex) and has nothing focusable. A keyboard user cannot scroll to the rest of "Your draft" or a long published wording before moving (screenshot `ax-512.png`, scratchpad, not committed). The list, the workspace and the out-of-date state were 0 at both sizes.
+
+### Round-2 reproductions: held
+- **M1-r2, Save draft then reload.** The save stops: out of date, no "saved", focus on Compare and move, and **no draft row on the server**. A reload asks first (beforeunload). After it, the page shows version 2 and the editor holds nothing of A's. Version 2 ("V2 IMPORTANT FIX") is intact.
+- **Save and publish, then "← Templates" and Back.** The save stops the same way, with nothing saved and nothing published. The back link asks first (m6 fixed). Back shows version 2 with no stale text that could be published.
+- **Compare and move while a rollback lands, then reload.** The move saves nothing, and the draft stays on version 2. After the reload the page reads "written on version 2; version 4 is published now", with no Publish.
+- **M2.** "Save and publish" and plain Save draft over C's newer draft both stop with "… saved this draft after you opened it … Nothing was saved." C's draft is kept, and Load the latest shows it with focus in the message box.
+- **New routes.**
+  - French pane: typing on French version 1, French version 2 lands, switch to English and back, then Save and publish. It stops, nothing is published, and focus goes to Compare and move.
+  - A second signed-in tab opened after a rollback sees the draft as out of date. The first tab's Publish gets STALE: "Nothing was published".
+  - Typing undone back to the original, then a reconnect refetch: no hole.
+  - Roll back STALE, then Load the latest: the typing is kept and stays out of date.
+- **Focus after each dialog path.**
+
+  | Dialog path | Focus lands on |
+  |---|---|
+  | Test: Cancel or Escape | Send me a test |
+  | Publish: Cancel | Publish |
+  | Publish: success | heading |
+  | Roll back: Cancel, success, or STALE | its Roll back button |
+  | Publish STALE | Load the latest |
+  | Load the latest | message box |
+  | Compare: Cancel or Escape | Compare and move |
+  | Compare: move success | heading |
+  | Compare: move blocked | Compare and move |
+
+  Only Save draft (m8) drops focus.
+- **Residual, the known Pre-existing gap (not counted).** A draft saved between the screen's read and its PUT is still replaced, with "Draft saved". The window is between `:141` and `:150`. The runtime row's server token closes it.
+
+Verdict: Approve d04768665e254e89cf7ea96ac165a54431c38673
