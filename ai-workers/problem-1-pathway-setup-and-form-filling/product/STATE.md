@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_a907caa0-3a29-460d-8a52-9b6e1ccced6b Lead 40 · 6 Dec 19:15 IST (new account after the 6 Dec switch; founder switched 18:37 IST; Opus 5.5 medium, P-930)
+current_lead: local_5aeb783e-c78f-4c03-a387-fc148d42c9e9 Lead 41 · 6 Dec 21:41 IST (standby took over on the Founder desk's "take over"; Lead 40 archived after the app restart; Opus 5.5 medium, P-930)
 
-updated: 2026-12-06 19:17 IST: Lead 40 took over on the new account (meter 53% weekly at 19:14 IST).
+updated: 2026-12-06 21:40 IST: Lead 41 took over from standby (Founder desk "take over" 21:41 IST; meter 58% weekly at 21:38 IST).
 
 
 ## Earlier hand-overs
@@ -27,6 +27,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A588 | 27 Nov-3 Dec | pointer rows word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md` (in force: A419-A531's A513/A517/A519, A532-A569, A570, A576, A580, A581, A586-A588; open: A571-A575, A395) | see file |
 
 ## Start here (next Lead)
+▶️ **Lead 41 (local_5aeb783e), from 21:41 IST 6 Dec (took over from standby on the Founder desk's "take over"; Lead 40 local_a907caa0 archived when the desktop app was quit ~20:27 and restarted 21:38 IST; meter 58% weekly at 21:38):** check created (:17/:47). main 1882d8eadb: **Works 92/110** (qa/CAPABILITIES.md: 92 Works, 14 Partial, 4 Not built; #5421 made R1.116 Works; #5430 merged but R1.107 stays Partial). Merged since 20:22: #5458, #5430, #5339 (QA-N6), #5421. Owed from Lead 40: 7 of 10 money after-reads (#4658 #4498 #4482 #4373 #4220 #3887 #3812); #5434 founder hand-merge; claude.ai sign-in in the built-in browser (401 after restart) before any cloud lane; GitHub connection for cloud lanes unverified. Mac lanes: conflict lane local_9ee3d5f6 (#5420 R1.36, #5429 R1.3), AS-2cs fix lane local_ff3205a1 (#5282).
 ▶️ **Lead 40 (local_a907caa0), from 19:15 IST 6 Dec (new account, meter 53% weekly at 19:14):** check created (:17/:47). **Demo was down since ~08:00 IST 6 Dec:** migration 20261203063000_cases__csw2_cases_party_firm_id failed on the populated demo database on 3 Dec (55006: UPDATE party_profile queues the deferred constraint trigger case_party_index_profile, then ALTER TABLE party_profile); CI passes because its tables are empty there. Lead 40 applied it by hand with `SET CONSTRAINTS ALL IMMEDIATE` after the backfill, `migrate resolve --applied`, then the 26 later migrations applied; the demo restarts at the next main merge (re-run of the demo job refused for the Lead). Owed: a runtime row so migrations are checked on a populated copy. #5272 and #5296 merged (migration 20261206062600 precedes main's newest 20261206094900: fine). #5434 (R1.62 b2): green ci, Approve on 8f6114c562; gate files, so the founder hand-merges. #5429: QA-896 ruled Critical (holds R1.3, not a queue Blocker), CS-W2 evidence tables to runtime part 7. #5430/#5421/#5420 dequeued on BUGS.md conflicts: their qa lanes merge main.
 🤝 **Lead 39 → the new account's Lead, 16:50 IST 6 Dec (account switch ~17:00):** read RESUME-ON-NEW-ACCOUNT.md block "Switch of 6 Dec ~17:00 IST" first (#5447 merged): founder steps, 10 lanes with session ids, queue, Lead items left, lesson that scheduled tasks do not survive a switch. First fixes: the PF-120-f3 row's columns in BACKLOG (Copilot on #5447: criterion to column 4, source/dependency to column 5); RULES.md near 25 KB. Lead 39's check deleted at 16:5x.
 🗂 Lead 38 → Lead 39 hand-over line: word for word in `history/STATE-2026-12-06-1520-lead39-moved-lines.md`; Lead 39's ▶️ line and the 17:30 switch line in `history/STATE-2026-12-06-1945-lead40-moved-lines.md`.
