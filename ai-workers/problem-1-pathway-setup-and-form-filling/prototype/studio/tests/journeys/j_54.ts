@@ -206,9 +206,10 @@ const vendorDocOf = (reqId: string) => reqId ? sql(`select coalesce((select prov
 const signBoldSignPage = async (pg: Page, docId: string, done: () => boolean): Promise<string> => {
   const seen: string[] = [];
   let finishedAt = 0, readAt = 0;
+  /** True only when the click went through (Copilot on #5316: a visible button whose click failed must not advance the walk). */
   const tryClick = async (what: string, l: ReturnType<Page["locator"]>) => {
     if (!(await l.first().isVisible().catch(() => false))) return false;
-    await l.first().click({ timeout: 5_000 }).then(() => seen.push(what), () => undefined); return true;
+    return l.first().click({ timeout: 5_000 }).then(() => { seen.push(what); return true; }, () => { seen.push(`${what} (click failed)`); return false; });
   };
   const deadline = Date.now() + 180_000;
   while (Date.now() < deadline) {

@@ -70,7 +70,20 @@ const spent = await r7.poll(DOC).then(() => null, (e: Error) => e);
 ok("FO-6jb relay: 3 reads within a budget of 3 are made", v7.calls.length === 3, v7.calls.length);
 ok("FO-6jb relay fail: a 4th read past the budget throws in words and calls BoldSign no more", spent instanceof RelayBudgetSpent && /budget \(3 envelope reads/.test(spent.message) && v7.calls.length === 3, { msg: spent?.message, calls: v7.calls.length });
 ok("FO-6jb relay: the clean-up still reads and revokes past the budget", (await r7.revokeIfOpen(DOC)) === "revoked" && v7.calls.length === 5, v7.calls.length);
+// 8. Time limit (Copilot on #5316): a read or a delivery that never answers fails in words within the limit; nothing is marked.
+const hang = (_u: string, i: RequestInit) => new Promise<Response>((_r, reject) => i.signal?.addEventListener("abort", () => reject(i.signal?.reason)));
+const keepAlive = setInterval(() => undefined, 1_000);   // AbortSignal.timeout's timer does not hold the process open by itself
+const l8: string[] = [], t8 = Date.now();
+const r8 = new BoldSignRelay({ apiKey: KEY, hookSecret: HOOK, hookUrl: "http://127.0.0.1:1/h", fetchFn: hang, timeoutMs: 300, log: (l) => l8.push(l) });
+const s8 = await r8.poll(DOC);
+ok("FO-6jb relay fail: a read BoldSign never answers ends within its limit, in words, and sends nothing", s8 === "" && Date.now() - t8 < 3_000 && l8.some((l) => /properties did not answer within 0.3 s/.test(l)) && r8.delivered.size === 0, { ms: Date.now() - t8, l8 });
+const v9 = vendor({ status: "InProgress", signers: [{ signerEmail: A, status: "Completed" }] });
+const hookHangs = (u: string, i: RequestInit) => u.startsWith(BOLDSIGN_API) ? v9.fetchFn(u, i) : hang(u, i);
+const l9: string[] = [], r9 = new BoldSignRelay({ apiKey: KEY, hookSecret: HOOK, hookUrl: "http://127.0.0.1:1/h", fetchFn: hookHangs, timeoutMs: 300, log: (l) => l9.push(l) });
+await r9.poll(DOC);
+ok("FO-6jb relay fail: a delivery the copy never answers counts as refused (not marked), in words", r9.delivered.size === 0 && l9.some((l) => /Signed delivery did not answer/.test(l)), l9);
 // 6. No secret in a log line or a delivered body.
 const all = [...logs, ...v1.posts.map((p) => p.body + JSON.stringify(p.headers))].join("\n");
 ok("FO-6jb relay: neither the API key nor the webhook secret reaches a log line or a delivered event", !all.includes(KEY) && !all.includes(HOOK) && logs.length > 0, logs.slice(0, 3));
+clearInterval(keepAlive);
 process.exit(summary() ? 1 : 0);
