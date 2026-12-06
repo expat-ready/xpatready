@@ -11,8 +11,10 @@
 //   B4  Roll back asks for a reason (an empty one is refused on its field) and publishes a new version (rollback of 1);
 //   B6b the draft saved on version 2 is now out of date: no Save draft or Publish, "Compare and move" shows the published
 //       wording beside the draft before "Move my draft onto version 3" re-saves it (never in one click);
-//   B6  a version published from a second tab: Publish here reads "Changed since you opened it", nothing published; Load the
-//       latest, then the publish passes;
+//   B6  a version published from a second tab (a rollback): Publish here reads "Changed since you opened it", nothing published; Load the
+//       latest, the out-of-date draft goes through Compare and move, then the publish passes;
+//   B6c (review r1 I1) a colleague publishes while this person types: "Save and publish" saves and stops (out of date, nothing
+//       published over the colleague's version); Compare and move shows that version, then the publish passes;
 //   B5  an ExpatReady email: a Content publisher sees the read-only words, no Publish and no Roll back, and a forced POST is
 //       403 PLATFORM_OWNER_ONLY; the Platform Owner publishes it from the page;
 //   N   a Support member (no list key) reads the no-key words; an unknown key reads "We can't find this template.";
@@ -216,18 +218,15 @@ try {
   ok("B6b pass: Compare and move shows the published version 3's wording beside the draft before anything moves; \"Move my draft onto version 3\" re-saves it on version 3",
     compare.includes("Published now · version 3") && compare.includes("Your draft") && compare.includes("(draft)") && beforeMove === 2 && moved && (await en(K1)).draft?.baseVersion === 3 && await p.locator("[data-publish-open]").isVisible(), compare.slice(0, 300));
 
-  // ── B6: a version published from a second tab ──
+  // ── B6: a version published from a second tab (a rollback there: the draft stays) ──
   const p2 = await fresh();
   await signIn(p2, PUB);
   await openTemplate(p2, K1);
-  await p2.locator("[data-publish-open]").click();
-  await p2.locator('[data-field="note"]').fill("From the second tab");
-  await p2.locator("[data-publish-confirm]").click();
+  await p2.locator('[data-rollback-open="2"]').click();
+  await p2.locator('[data-field="reason"]').fill("From the second tab");
+  await p2.locator("[data-rollback-confirm]").click();
   await done(p2, /Version 4 published/);
   await p2.context().close();
-  await body(p).fill(`${typed} Third tab words.`);
-  await p.locator("[data-save-draft]").click();
-  await done(p, new RegExp(C.saved.slice(0, 20)));
   await p.locator("[data-publish-open]").click();
   await p.locator('[data-field="note"]').fill("Stale publish");
   await p.locator("[data-publish-confirm]").click();
@@ -235,11 +234,38 @@ try {
   ok("B6 fail: a version published from a second tab: Publish here reads \"Changed since you opened it\" with Load the latest; nothing published", staleTitle.includes("Changed since you opened it") && staleTitle.includes("Load the latest") && (await en(K1)).versions.length === 4, staleTitle);
   await p.locator("[data-load-latest]").click();
   await p.locator("[data-firms-get]").filter({ hasText: C.firmsGet(4) }).waitFor({ timeout: 10_000 });
+  const outdated4 = await p.locator("[data-draft-outdated]").innerText({ timeout: 10_000 }).catch(() => "");
+  const noPublish4 = (await p.locator("[data-publish-open]").count()) === 0;
+  await p.locator("[data-draft-outdated]").locator("xpath=ancestor::*[@role='status'][1]").locator("[data-compare-open]").click();
+  await p.locator("[data-move-confirm]").click();
+  await done(p, /now sits on version 4/);
   await p.locator("[data-publish-open]").click();
   await p.locator('[data-field="note"]').fill("After loading the latest");
   await p.locator("[data-publish-confirm]").click();
   const pub5 = await done(p, /Version 5 published/);
-  ok("B6 pass: after Load the latest the page says firms get version 4 and the publish passes as version 5", pub5 && (await en(K1)).versions[0].version === 5);
+  ok("B6 pass: after Load the latest the page says firms get version 4, the draft (on 3) asks for Compare and move before any Publish, and then the publish passes as version 5",
+    outdated4 === C.outdated(3, 4) && noPublish4 && pub5 && (await en(K1)).versions[0].version === 5, { outdated4, noPublish4 });
+
+  // ── B6c (review r1 I1): a colleague publishes while this person types; "Save and publish" saves, then stops ──
+  const tok = (await api(tOwner, `${T}/${K1}/draft`, "PUT", { channel: "EMAIL", language: "en", subject: "Booking confirmed for {{ client_name }}", body: "Hello {{ client_name }}, a legal fix on {{ booking_date }}." })).body?.draft;
+  const pub6 = await api(tOwner, `${T}/${K1}/publish`, "POST", { channel: "EMAIL", language: "en", note: "Legal fix", expectedVersion: 5, draft: tok });
+  await body(p).fill(`${typed} Typed over the legal fix.`);
+  await p.locator("[data-publish-open]").click();
+  await p.locator('[data-field="note"]').fill("Should not publish unseen");
+  await p.locator("[data-publish-confirm]").click();
+  const outdated6 = await p.locator("[data-draft-outdated]").innerText({ timeout: 15_000 }).catch(() => "");
+  ok("B6c fail: a colleague's version 6 published while this person typed: \"Save and publish\" saves the draft and stops; the page says the draft is out of date (written on 5, version 6 published); no Publish; nothing published over version 6",
+    pub6.status === 200 && outdated6 === C.outdated(5, 6) && (await p.locator("[data-publish-open]").count()) === 0 && (await en(K1)).versions[0].version === 6, { pub6: pub6.body, outdated6 });
+  await p.locator("[data-draft-outdated]").locator("xpath=ancestor::*[@role='status'][1]").locator("[data-compare-open]").click();
+  const compare6 = await p.locator("[data-compare]").innerText({ timeout: 10_000 });
+  await p.locator("[data-move-confirm]").click();
+  await done(p, /now sits on version 6/);
+  await p.locator("[data-publish-open]").click();
+  await p.locator('[data-field="note"]').fill("Seen the legal fix");
+  await p.locator("[data-publish-confirm]").click();
+  const pub7 = await done(p, /Version 7 published/);
+  ok("B6c pass: Compare and move shows version 6's wording (the legal fix) beside the typed text; only after the move does the publish pass as version 7",
+    compare6.includes("Published now · version 6") && compare6.includes("a legal fix") && pub7 && (await en(K1)).versions[0].version === 7, compare6.slice(0, 300));
 
   // ── B5: an ExpatReady email ──
   await openTemplate(p, K3);
@@ -286,6 +312,13 @@ try {
   const toLink = await focusOn(`[data-template-row="${K1}"] a`);
   await pk.keyboard.press("Enter");
   await pk.locator(`[data-template-key="${K1}"]`).waitFor({ timeout: 30_000 });
+  const toTest = await focusOn("[data-test-open]");
+  await pk.keyboard.press("Enter");
+  await pk.getByRole("dialog").waitFor({ timeout: 10_000 });
+  await pk.keyboard.press("Escape");
+  await pk.getByRole("dialog").waitFor({ state: "detached", timeout: 10_000 });
+  const focusBack = await pk.evaluate(() => !!document.activeElement?.matches("[data-test-open]"));
+  ok("K pass (review r1 I2, WCAG 2.4.3): Escape on a dialog gives focus back to the button that opened it", toTest && focusBack, { toTest, focusBack });
   const toTab = await focusOn('[data-channel-tab="EMAIL"]');
   await pk.keyboard.press("ArrowRight");
   const onWa = await pk.locator('[data-channel-tab="WHATSAPP"][aria-selected="true"]').waitFor({ timeout: 5_000 }).then(() => true, () => false);

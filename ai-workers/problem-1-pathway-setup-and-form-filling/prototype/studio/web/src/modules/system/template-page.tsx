@@ -61,6 +61,11 @@ function TemplateBody() {
   const [dialog, setDialog] = React.useState<null | { kind: "publish" } | { kind: "test" } | { kind: "compare" } | { kind: "rollback"; v: Version }>(null);
   const [saving, setSaving] = React.useState(false);
   const heading = React.useRef<HTMLHeadingElement>(null), bodyRef = React.useRef<HTMLTextAreaElement>(null);
+  // Review r1 I2 (WCAG 2.4.3): a dialog closing gives focus back to the button that opened it, or to the heading when that
+  // button is gone (Publish after a publish).
+  const opener = React.useRef<string | null>(null);
+  const back = () => (opener.current ? document.querySelector<HTMLElement>(opener.current) : null) ?? heading.current;
+  const open = (d: NonNullable<typeof dialog>, from: string) => { opener.current = from; setDialog(d); };
   React.useEffect(() => { if (t && takeArrival()) heading.current?.focus(); }, [!!t]);   // eslint-disable-line react-hooks/exhaustive-deps -- the first answer after a sign-in
 
   const versions = t ? t.versions.filter((v) => v.channel === channel && v.language === language) : [];
@@ -73,7 +78,14 @@ function TemplateBody() {
   const basis: Words = draft ? { subject: draft.subject ?? "", body: draft.body } : versions[0] ? { subject: versions[0].subject ?? "", body: versions[0].body } : { subject: "", body: "" };
   const shown = edits[pane] ?? basis;
   const dirty = !!edits[pane] && (edits[pane].subject !== basis.subject || edits[pane].body !== basis.body);
-  const outdated = !!draft && draft.baseVersion !== cur;
+  // Review r1 I1: the text on screen was written on the version the person saw. When the published version has moved past it
+  // (a colleague published while they typed; the save re-bases the draft on the server's newest), the draft is out of date
+  // too, until "Compare and move" has shown the published wording (BR-4). With no draft and nothing typed, there is
+  // nothing to move: what the person sees simply follows the newest version.
+  if (t && seen[pane] && !draft && !dirty && seen[pane].version !== cur) setSeen((s) => ({ ...s, [pane]: { version: cur, draft: null } }));
+  const behind = saw.version !== cur && (!!draft || dirty);
+  const outdated = (!!draft && draft.baseVersion !== cur) || behind;
+  const writtenOn = behind ? saw.version : (draft?.baseVersion ?? cur);
   const email = channel === "EMAIL";
 
   if (!mayRead) return <div className="mx-auto flex max-w-7xl flex-col gap-4" data-template-page><h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold outline-none">{C.title}</h1>
@@ -91,11 +103,13 @@ function TemplateBody() {
   const go = (k: string, v: string) => { setParams((old) => { const p = new URLSearchParams(old); p.set(k, v); return p; }, { replace: true }); setErrors({}); setSummary(null); setTrouble(null); };
   const setText = (w: Partial<Words>) => { setEdits((e) => ({ ...e, [pane]: { ...shown, ...w } })); setDone(null); };
   const refresh = async () => { await Promise.all([q.refetch(), queryClient.invalidateQueries({ queryKey: templatesQueryKey(token) })]); };
-  /** Load the latest: the template read again; what the person saw, and the text on screen, start from it. */
+  /** Load the latest: the template read again. Typing on screen is kept (review r1 n3); a draft or typed text written on an
+   *  older version stays out of date until Compare and move (review r1 I1), so the newest version is never published over
+   *  unseen. */
   const latest = async () => {
     const r = await q.refetch(); const n = r.data;
     const v = n?.versions.filter((x) => x.channel === channel && x.language === language)[0]?.version ?? 0, d = n?.drafts.find((x) => x.channel === channel && x.language === language);
-    setSeen((s) => ({ ...s, [pane]: { version: v, draft: d?.draft ?? null } })); setEdits((e) => { const c = { ...e }; delete c[pane]; return c; });
+    setSeen((s) => ({ ...s, [pane]: { version: d || edits[pane] ? (s[pane]?.version ?? v) : v, draft: d?.draft ?? null } }));
     setErrors({}); setSummary(null); setTrouble(null);
   };
   /** Saves the text on screen as the draft; answers its token. */
@@ -110,7 +124,8 @@ function TemplateBody() {
   };
   const saveDraft = async () => {
     setSaving(true); setErrors({}); setSummary(null); setTrouble(null); setDone(null);
-    try { await save(shown); setDone(C.saved); await refresh(); } catch (e) { failed(e, "Not saved"); } finally { setSaving(false); }
+    // A save on a newer version than the one seen leaves the out-of-date notice to say so (review r1 I1), not "saved".
+    try { const r = await save(shown); if (r.baseVersion === saw.version) setDone(C.saved); await refresh(); } catch (e) { failed(e, "Not saved"); } finally { setSaving(false); }
   };
   const insert = (f: string) => {
     const el = bodyRef.current, at = el ? el.selectionStart : shown.body.length, end = el ? el.selectionEnd : at, mark = `{{ ${f} }}`;
@@ -135,15 +150,15 @@ function TemplateBody() {
           <p className="mt-1 text-sm" data-firms-get>{cur ? C.firmsGet(cur) : <span className="text-text-warn">{C.notYet}</span>} <span className="text-text-muted">· {CHANNEL_WORDS[channel]} · {LANGUAGE_WORDS[language]}</span></p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {may.test ? <Button variant="outline" onClick={() => setDialog({ kind: "test" })} data-test-open>{C.testTitle}</Button> : null}
-          {canPublish ? <Button onClick={() => setDialog({ kind: "publish" })} data-publish-open>Publish</Button> : null}
+          {may.test ? <Button variant="outline" onClick={() => open({ kind: "test" }, "[data-test-open]")} data-test-open>{C.testTitle}</Button> : null}
+          {canPublish ? <Button onClick={() => open({ kind: "publish" }, "[data-publish-open]")} data-publish-open>Publish</Button> : null}
         </div>
       </header>
       <details className="rounded-lg border border-border bg-surface-raised px-4 py-2 text-sm" data-facts><summary className="cursor-pointer font-medium">Catalogue facts</summary><p className="mt-2 text-text-muted">{factLine.join(" · ")}</p></details>
       {may.readOnlyOwner ? <Notice tone="info" title="Read only for you"><span data-read-only>{C.readOnly}</span></Notice> : null}
       {done ? <Notice tone="ok"><span data-template-done>{done}</span></Notice> : null}
       {trouble ? <Notice tone={trouble.code === "ERROR" ? "danger" : "warn"} title={trouble.title} action={trouble.code === "DRAFT_OUTDATED"
-          ? <Button variant="outline" size="sm" onClick={() => void latest().then(() => setDialog({ kind: "compare" }))} data-compare-open>Compare and move</Button>
+          ? <Button variant="outline" size="sm" onClick={() => void latest().then(() => open({ kind: "compare" }, "[data-compare-open]"))} data-compare-open>Compare and move</Button>
           : STALE_CODES.has(trouble.code) ? <Button variant="outline" size="sm" onClick={() => void latest()} data-load-latest>Load the latest</Button> : null}>
         <span data-template-trouble={trouble.code}>{trouble.words}</span></Notice> : null}
 
@@ -159,8 +174,8 @@ function TemplateBody() {
         <div className="grid gap-4 lg:grid-cols-2">
           <section aria-label="Wording" className="flex min-w-0 flex-col gap-3">
             <p className="text-sm text-text-muted" data-draft-line>{draft ? C.draftLine(momentWords(draft.updatedAt), draft.author, draft.baseVersion) : C.noDraft(cur)}{dirty ? <strong className="ml-1 text-text" data-unsaved> {C.unsaved}</strong> : null}</p>
-            {outdated ? <Notice tone="warn" title="The draft is out of date" action={<Button variant="outline" size="sm" onClick={() => setDialog({ kind: "compare" })} data-compare-open>Compare and move</Button>}>
-              <span data-draft-outdated>{C.outdated(draft!.baseVersion, cur)}</span></Notice> : null}
+            {outdated ? <Notice tone="warn" title="The draft is out of date" action={!may.edit ? null : <Button variant="outline" size="sm" onClick={() => open({ kind: "compare" }, "[data-compare-open]")} data-compare-open>Compare and move</Button>}>
+              <span data-draft-outdated>{C.outdated(writtenOn, cur)}</span></Notice> : null}
             {may.edit ? <>
               {email ? <Field label="Subject" error={errors.subject ?? null}><Input value={shown.subject} maxLength={LIMITS.subject + 50} onChange={(e) => setText({ subject: e.target.value })} data-field="subject" aria-invalid={!!errors.subject || undefined} /></Field> : null}
               <Field label="Message" hint={`Up to ${LIMITS.body.toLocaleString("en")} characters.`} error={errors.body ?? null}>
@@ -189,7 +204,7 @@ function TemplateBody() {
                     <td data-version-state><Pill tone={v.state === "Published" ? "ok" : "neutral"}>{v.state}</Pill></td>
                     <td>{v.publisher ?? "—"} · {momentWords(v.publishedAt)}</td>
                     <td className="[overflow-wrap:anywhere]">{v.rollbackOf ? `Rollback of ${v.rollbackOf}: ` : ""}{v.note ?? "—"}</td>
-                    <td>{v.state !== "Published" && may.rollback ? <Button size="sm" variant="outline" onClick={() => setDialog({ kind: "rollback", v })} data-rollback-open={v.version}>Roll back to {v.version}</Button> : null}</td>
+                    <td>{v.state !== "Published" && may.rollback ? <Button size="sm" variant="outline" onClick={() => open({ kind: "rollback", v }, `[data-rollback-open="${v.version}"]`)} data-rollback-open={v.version}>Roll back to {v.version}</Button> : null}</td>
                   </tr>)}
                 </Table>}
             </div>
@@ -198,9 +213,15 @@ function TemplateBody() {
       </div>
       <p><Link to="/system/templates" className="text-sm text-text-link underline">← Templates</Link></p>
 
-      {dialog?.kind === "publish" ? <PublishDialog ours={t.kind === "EXPATREADY_EMAIL"} next={cur + 1} dirty={dirty} onClose={() => setDialog(null)} run={async (note) => {
+      {dialog?.kind === "publish" ? <PublishDialog returnFocus={back} ours={t.kind === "EXPATREADY_EMAIL"} next={cur + 1} dirty={dirty} onClose={() => setDialog(null)} run={async (note) => {
         let tokenNow = saw.draft;
-        if (dirty) { try { tokenNow = (await save(shown)).draft; } catch (e) { setDialog(null); failed(e, "Not saved"); await refresh(); return null; } }
+        if (dirty) {
+          try {
+            const r = await save(shown); tokenNow = r.draft;
+            // Review r1 I1: the save landed on a newer version than the one seen: stop before publishing over it unseen.
+            if (r.baseVersion !== saw.version) { setDialog(null); await refresh(); return null; }
+          } catch (e) { setDialog(null); failed(e, "Not saved"); await refresh(); return null; }
+        }
         try {
           const r = Published.parse(await systemApi(`/templates/${encodeURIComponent(key)}/publish`, { method: "POST", json: { channel, language, note, expectedVersion: saw.version, draft: tokenNow ?? "" } }));
           setSeen((s) => ({ ...s, [pane]: { version: r.version, draft: null } })); setErrors({}); setSummary(null); setTrouble(null); setDone(C.published(r.version)); setDialog(null); await refresh(); return null;
@@ -210,7 +231,7 @@ function TemplateBody() {
           setDialog(null); failed(e, "Not published: check the wording."); await refresh(); return null;
         }
       }} /> : null}
-      {dialog?.kind === "rollback" ? <RollbackDialog v={dialog.v} next={cur + 1} cur={cur} email={email} onClose={() => setDialog(null)} run={async (reason) => {
+      {dialog?.kind === "rollback" ? <RollbackDialog returnFocus={back} v={dialog.v} next={cur + 1} cur={cur} email={email} onClose={() => setDialog(null)} run={async (reason) => {
         try {
           const r = Published.parse(await systemApi(`/templates/${encodeURIComponent(key)}/rollback`, { method: "POST", json: { channel, language, version: dialog.v.version, expectedVersion: saw.version, reason } }));
           setSeen((s) => ({ ...s, [pane]: { version: r.version, draft: s[pane]?.draft ?? null } })); setTrouble(null); setDone(C.rolledBack(r.version, dialog.v.version)); setDialog(null); await refresh(); return null;
@@ -221,10 +242,10 @@ function TemplateBody() {
           return wordsOf(e);
         }
       }} /> : null}
-      {dialog?.kind === "test" ? <TestDialog to={me.email} what={draft ? `the saved draft${draft.baseVersion ? ` (on version ${draft.baseVersion})` : ""}` : cur ? `version ${cur}` : "nothing yet: save a draft first"} dirty={dirty} whatsapp={!email}
+      {dialog?.kind === "test" ? <TestDialog returnFocus={back} to={me.email} what={draft ? `the saved draft${draft.baseVersion ? ` (on version ${draft.baseVersion})` : ""}` : cur ? `version ${cur}` : "nothing yet: save a draft first"} dirty={dirty} whatsapp={!email}
         onClose={() => setDialog(null)} onSent={(s) => { setDone(C.testQueued(s.sentTo)); setDialog(null); }}
         send={() => systemApi(`/templates/${encodeURIComponent(key)}/test-send`, { method: "POST", json: { channel, language } }).then((x) => TestSent.parse(x))} /> : null}
-      {dialog?.kind === "compare" && draft ? <CompareDialog draft={shown} published={versions[0]} base={draft.baseVersion} cur={cur} email={email} onClose={() => setDialog(null)} run={async () => {
+      {dialog?.kind === "compare" && (draft || dirty) ? <CompareDialog returnFocus={back} draft={shown} published={versions[0]} base={writtenOn} cur={cur} email={email} onClose={() => setDialog(null)} run={async () => {
         try { await save(shown); setSeen((s) => ({ ...s, [pane]: { version: cur, draft: s[pane]?.draft ?? null } })); setTrouble(null); setDone(C.moved(cur)); setDialog(null); await refresh(); return null; }
         catch (e) { return wordsOf(e); }
       }} /> : null}
@@ -238,34 +259,35 @@ const Wording = ({ subject, body, email, label }: { subject: string | null; body
     {email ? <p className="mt-1 font-medium [overflow-wrap:anywhere]">{subject || "—"}</p> : null}
     <p className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]">{body || "—"}</p></div>;
 
-function PublishDialog({ ours, next, dirty, onClose, run }: { ours: boolean; next: number; dirty: boolean; onClose: () => void; run: (note: string) => Promise<string | null> }) {
+type Back = { returnFocus: () => HTMLElement | null };
+function PublishDialog({ ours, next, dirty, onClose, run, returnFocus }: Back & { ours: boolean; next: number; dirty: boolean; onClose: () => void; run: (note: string) => Promise<string | null> }) {
   const [note, setNote] = React.useState(""), [error, setError] = React.useState<string | null>(null), [busy, setBusy] = React.useState(false);
   const go = async () => {
     if (!hasWords(note)) { setError(C.noteNeeded); return; }
     setBusy(true); setError(null);
     try { setError(await run(note.trim())); } finally { setBusy(false); }
   };
-  return <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={`${C.publishTitle(next)}${ours ? " · ExpatReady email" : ""}`} description={ours ? C.publishOurs : C.publishLead}
+  return <Dialog open guard returnFocus={returnFocus} onOpenChange={(o) => { if (!o) onClose(); }} title={`${C.publishTitle(next)}${ours ? " · ExpatReady email" : ""}`} description={ours ? C.publishOurs : C.publishLead}
     footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button busy={busy} disabled={busy} onClick={() => void go()} data-publish-confirm>{dirty ? "Save and publish" : "Publish"}</Button></>}>
     <Field label={C.noteLabel} hint={C.noteHint} error={error}><Textarea rows={3} value={note} maxLength={LIMITS.note + 20} onChange={(e) => setNote(e.target.value)} data-field="note" aria-invalid={!!error || undefined} /></Field>
   </Dialog>;
 }
 
-function RollbackDialog({ v, next, cur, email, onClose, run }: { v: Version; next: number; cur: number; email: boolean; onClose: () => void; run: (reason: string) => Promise<string | null> }) {
+function RollbackDialog({ v, next, cur, email, onClose, run, returnFocus }: Back & { v: Version; next: number; cur: number; email: boolean; onClose: () => void; run: (reason: string) => Promise<string | null> }) {
   const [reason, setReason] = React.useState(""), [error, setError] = React.useState<string | null>(null), [busy, setBusy] = React.useState(false);
   const go = async () => {
     if (!hasWords(reason)) { setError(C.reasonNeeded); return; }
     setBusy(true); setError(null);
     try { setError(await run(reason.trim())); } finally { setBusy(false); }
   };
-  return <Dialog open wide onOpenChange={(o) => { if (!o) onClose(); }} title={C.rollbackTitle(v.version)} description={C.rollbackLead(v.version, next, cur)}
+  return <Dialog open wide guard returnFocus={returnFocus} onOpenChange={(o) => { if (!o) onClose(); }} title={C.rollbackTitle(v.version)} description={C.rollbackLead(v.version, next, cur)}
     footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button busy={busy} disabled={busy} onClick={() => void go()} data-rollback-confirm>Roll back</Button></>}>
     <Wording subject={v.subject} body={v.body} email={email} label={`Version ${v.version}`} />
     <Field label={C.reasonLabel} hint={C.reasonHint} error={error} className="mt-3"><Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} data-field="reason" aria-invalid={!!error || undefined} /></Field>
   </Dialog>;
 }
 
-function TestDialog({ to, what, dirty, whatsapp, onClose, onSent, send }: { to: string; what: string; dirty: boolean; whatsapp: boolean; onClose: () => void; onSent: (s: TestSent) => void; send: () => Promise<TestSent> }) {
+function TestDialog({ to, what, dirty, whatsapp, onClose, onSent, send, returnFocus }: Back & { to: string; what: string; dirty: boolean; whatsapp: boolean; onClose: () => void; onSent: (s: TestSent) => void; send: () => Promise<TestSent> }) {
   const [busy, setBusy] = React.useState(false), [error, setError] = React.useState<string | null>(null);
   const go = async () => {
     if (busy) return;
@@ -274,7 +296,7 @@ function TestDialog({ to, what, dirty, whatsapp, onClose, onSent, send }: { to: 
     catch (e) { const f = e instanceof SystemApiError ? e.problem.fields : undefined; setError(f && (f.subject || f.body) ? [f.subject, f.body].filter(Boolean).join(" ") : wordsOf(e)); }
     finally { setBusy(false); }
   };
-  return <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={C.testTitle} description={C.testLead(what)}
+  return <Dialog open returnFocus={returnFocus} onOpenChange={(o) => { if (!o) onClose(); }} title={C.testTitle} description={C.testLead(what)}
     footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button busy={busy} disabled={busy || dirty} onClick={() => void go()} data-test-send>Send</Button></>}>
     <p className="text-sm [overflow-wrap:anywhere]" data-test-to>{C.testTo(to)}</p>
     {whatsapp ? <p className="mt-2 text-sm text-text-muted">{C.testWhatsApp}</p> : null}
@@ -283,9 +305,9 @@ function TestDialog({ to, what, dirty, whatsapp, onClose, onSent, send }: { to: 
   </Dialog>;
 }
 
-function CompareDialog({ draft, published, base, cur, email, onClose, run }: { draft: Words; published: Version | undefined; base: number; cur: number; email: boolean; onClose: () => void; run: () => Promise<string | null> }) {
+function CompareDialog({ draft, published, base, cur, email, onClose, run, returnFocus }: Back & { draft: Words; published: Version | undefined; base: number; cur: number; email: boolean; onClose: () => void; run: () => Promise<string | null> }) {
   const [busy, setBusy] = React.useState(false), [error, setError] = React.useState<string | null>(null);
-  return <Dialog open wide onOpenChange={(o) => { if (!o) onClose(); }} title={C.compareTitle} description={C.compareLead(base, cur, published?.rollbackOf ?? null)}
+  return <Dialog open wide returnFocus={returnFocus} onOpenChange={(o) => { if (!o) onClose(); }} title={C.compareTitle} description={C.compareLead(base, cur, published?.rollbackOf ?? null)}
     footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button busy={busy} disabled={busy} onClick={() => { setBusy(true); void run().then((e) => { setError(e); setBusy(false); }); }} data-move-confirm>{C.moveTo(cur)}</Button></>}>
     <div className="grid gap-3 md:grid-cols-2" data-compare>
       <Wording subject={published?.subject ?? null} body={published?.body ?? ""} email={email} label={`Published now · version ${cur}`} />

@@ -127,6 +127,8 @@ export const TEMPLATES_COPY = {
 
 /** The screen's own words for a code whose server words name an id or a field path (concept §5, m8, m10). */
 export const CODE_WORDS: Record<string, string> = {
+  // Review r1 n4: the server's words say "save the draft again", but on screen an out-of-date draft moves through Compare and move.
+  DRAFT_OUTDATED: "This draft was written on an earlier version than the one published now. Compare them, then move your draft. Nothing was published.",
   NO_DRAFT: "There is no saved draft to publish. Edit the wording and save it first.",
   VERSION_NOT_FOUND: "That version no longer exists here. Load the latest.",
   SAME_VERSION: "That version is already the one firms get.",
