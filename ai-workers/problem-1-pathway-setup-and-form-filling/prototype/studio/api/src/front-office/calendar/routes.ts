@@ -10,10 +10,10 @@
 //          travels with it): the adapter's signed state names the firm and person; the grant is stored as that firm
 //          (withFirm), then 303 to /account/calendar?calendar=connected|not-connected|failed. An abandoned or refused
 //          consent stores nothing. Break M1 (round 1): the state is tied to the browser that started the sign-in: connect
-//          sets a 10-minute HttpOnly cookie holding it (path /api/public/calendar, SameSite=Lax), and the callback refuses
+//          sets a 10-minute HttpOnly cookie holding a keyed hash of it (path /api/public/calendar, SameSite=Lax), and the callback refuses
 //          a state its cookie does not match, so a person who opens someone else's consent link attaches nothing to them.
 // Nest's decorators in @ form: api/tsconfig.json compiles them for src/front-office/** (PF-4t).
-import { timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { Body, Controller, Delete, Get, HttpCode, HttpException, Inject, Injectable, Param, Post, Query, Req, Res } from "@nestjs/common";
 import { z } from "zod";
 import type { CalendarPort, CalendarProvider } from "../../../../ports/calendar.port.ts";
@@ -42,6 +42,11 @@ export function signinCookieOf(header: unknown): string {
   }
   return "";
 }
+/** Break r2 N1: the cookie holds a keyed hash of the state, never the state itself, so knowing a state (a consent link
+ *  seen, a guessed test state) does not let anyone make the cookie. The key lives in this process only: a restart ends
+ *  the sign-ins in progress, which then say "did not work" and store nothing. */
+const COOKIE_KEY = randomBytes(32);
+export const signinMark = (state: string) => createHmac("sha256", COOKIE_KEY).update(state).digest("base64url");
 const sameText = (a: string, b: string) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && x.length > 0 && timingSafeEqual(x, y); };
 const WHO = "everyone's own calendar connection, no key (AG-4-59 rule 2, AG-4-40: every plan); the service reads and writes only the caller's row";
 const problem = (status: number, slug: string, title: string, detail: string, extra: Record<string, unknown> = {}) =>
@@ -102,7 +107,7 @@ export class MyCalendar {
     const { port, connections } = this.s;
     const code = typeof q.code === "string" ? q.code : "", state = typeof q.state === "string" ? q.state : "";
     if (!port || !connections || q.error !== undefined || !code || !state || code.length > 2048 || state.length > 4096) return back("not-connected");
-    if (!sameText(state, bound)) return back("failed");   // not the browser that started this sign-in: nothing stored
+    if (!sameText(signinMark(state), bound)) return back("failed");   // not the browser that started this sign-in: nothing stored
     try {
       const grant = await port.exchange(code, state);
       const firmId = firmScope(grant.firm_id).firmId;
@@ -123,7 +128,7 @@ export class MyCalendarController {
     const out = await this.c.connectUrl(staffOf(r), p, body);
     let state: string;
     try { state = new URL(out.url).searchParams.get("state") ?? ""; } catch { state = ""; }
-    if (state) res.setHeader("Set-Cookie", cookie(state, COOKIE_MAX_AGE, httpsOf(r)));
+    if (state) res.setHeader("Set-Cookie", cookie(signinMark(state), COOKIE_MAX_AGE, httpsOf(r)));
     return out;
   }
   @Delete() @AnyStaff(WHO) disconnect(@Req() r: R, @Query() q: Record<string, unknown>) { return this.c.disconnect(staffOf(r), q); }
@@ -134,8 +139,11 @@ export class CalendarCallbackController {
   constructor(@Inject(MyCalendar) private readonly c: MyCalendar) {}
   @OpenRead("the calendar provider's return after a person's consent: the adapter's signed state names the person (FO-3s5, AG-4-40)")
   @Get("callback") async callback(@Req() r: R, @Query() q: Record<string, unknown>, @Res() res: Rs) {
-    const to = await this.c.callback(q, signinCookieOf(r.headers?.cookie));
-    res.setHeader("Set-Cookie", cookie("", 0, httpsOf(r)));   // one use
+    const bound = signinCookieOf(r.headers?.cookie);
+    const to = await this.c.callback(q, bound);
+    // One use, but only by its own return (review r2 N1): a refused return (another tab's, a replay) leaves the
+    // cookie, so the sign-in that set it can still finish.
+    if (typeof q.state === "string" && sameText(signinMark(q.state), bound)) res.setHeader("Set-Cookie", cookie("", 0, httpsOf(r)));
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Referrer-Policy", "no-referrer");
     return res.redirect(303, to);

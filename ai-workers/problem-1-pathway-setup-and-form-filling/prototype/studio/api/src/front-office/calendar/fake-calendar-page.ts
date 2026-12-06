@@ -120,7 +120,7 @@ export class FakeCalendarPageController {
     if (!f) return gone(res);
     const q = await formOf(req), cal = q.get("calendar") ?? "", d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(q.get("date") ?? ""), t1 = /^(\d{2}):(\d{2})$/.exec(q.get("from") ?? ""), t2 = /^(\d{2}):(\d{2})$/.exec(q.get("to") ?? "");
     // Break m6 (round 1): a real date and a real time only (no 31 February, no 25:00).
-    const realDay = !!d && new Date(Date.UTC(+d[1], +d[2] - 1, +d[3])).getUTCDate() === +d[3] && +d[2] >= 1 && +d[2] <= 12;
+    const realDay = !!d && +d[1] >= 2000 && new Date(Date.UTC(+d[1], +d[2] - 1, +d[3])).getUTCDate() === +d[3] && +d[2] >= 1 && +d[2] <= 12;
     const at = (t: RegExpExecArray) => (d && realDay && +t[1] < 24 && +t[2] < 60 ? wallToUtc(+d[1], +d[2], +d[3], +t[1] * 60 + +t[2], ZONE) : null);
     const s = t1 ? at(t1) : null, e = t2 ? at(t2) : null;
     if (!/^[!-~]{1,200}$/.test(cal) || !s || !e || e <= s) { headers(res); res.status(422); return page("Test calendar", `<p role="alert">Give a calendar, a date and a time range (end after start). <a href="/${FAKE_CALENDAR_ROUTE}/calendar">Back</a></p>`); }

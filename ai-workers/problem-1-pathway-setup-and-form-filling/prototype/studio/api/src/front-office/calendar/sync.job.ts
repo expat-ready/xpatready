@@ -77,7 +77,7 @@ export class CalendarSync {
       if (!ev) return;
       if (ev.externalEventId && calendarId && ev.connectionId === conn.id) {
         try { await this.port.deleteEvent(this.d.connections.conn(conn), calendarId, ev.externalEventId); }
-        catch (e) { return failed(e, ev.id); }
+        catch (e) { if (!(e instanceof CalendarRefused && e.code === "NOT_FOUND")) return failed(e, ev.id); }   // already gone: done
       }
       await db.foCalendarEvent.deleteMany({ where: firmScope(firmId, { id: ev.id }) });
       return;

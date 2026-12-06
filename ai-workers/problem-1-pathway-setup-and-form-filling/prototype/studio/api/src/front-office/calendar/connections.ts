@@ -213,30 +213,35 @@ export class CalendarConnections {
     const busy = [...new Set(pick.busyCalendarIds)];
     if (busy.some((c) => !byId.has(c))) return { refused: "Choose calendars from your list.", field: "busyCalendarIds" };
     if (pick.bookingCalendarId !== null && !byId.get(pick.bookingCalendarId)?.can_write) return { refused: "Choose a calendar you can add events to.", field: "bookingCalendarId" };
-    await this.d.db.$transaction(async (tx) => {
+    const moving = pick.bookingCalendarId !== row.bookingCalendarId && !!row.bookingCalendarId;
+    // Review r2 I1: the events written to the old booking calendar are read in the same transaction as the change, so
+    // any later write (a job running meanwhile) is one to the new calendar and is never taken off by mistake.
+    const written = await this.d.db.$transaction(async (tx) => {
       await tx.foCalendarConnection.updateMany({ where: firmScope(firmId, { id: row.id }), data: { busyCalendarIds: busy, bookingCalendarId: pick.bookingCalendarId } });
+      const evs = moving ? await tx.foCalendarEvent.findMany({ where: firmScope(firmId, { connectionId: row.id, externalEventId: { not: null } }), select: { id: true, externalEventId: true } }) : [];
       await this.d.audit.record(tx, { firmId, actor, action: "calendar.choices_changed", entity: "fo_calendar_connection", entityKey: staffId, summary: "The calendars checked for busy times or the booking calendar changed.",
         detail: { staffId, busyCalendars: busy.length, bookingCalendarChanged: pick.bookingCalendarId !== row.bookingCalendarId },
         before: { busyCalendars: row.busyCalendarIds.length, bookingCalendarSet: row.bookingCalendarId !== null }, after: { busyCalendars: busy.length, bookingCalendarSet: pick.bookingCalendarId !== null } });
+      return evs.map((e) => ({ id: e.id, externalEventId: e.externalEventId! }));
     });
     this.forget(firmId, staffId);
     // Review I3 (round 1): the events already written leave the old booking calendar before the re-write, so a booking
     // is never in two calendars (the event row does not name its calendar; it was always the booking calendar).
-    if (pick.bookingCalendarId !== row.bookingCalendarId && row.bookingCalendarId) await this.takeEventsOff(row, row.bookingCalendarId);
+    if (moving) await this.takeEventsOff(row, row.bookingCalendarId!, written);
     if (pick.bookingCalendarId !== row.bookingCalendarId && this.d.resync) { try { await this.d.resync(firmId, staffId); } catch (e) { this.warn(`resync after choose failed: ${e instanceof Error ? e.name : "error"}`); } }
     return null;
   }
 
-  /** After the booking calendar changed: each event written to the old one is deleted there (an event already gone is
-   *  fine) and its row goes back to PENDING with no provider id, so the re-write inserts it in the new calendar. Outside
-   *  any transaction; a failed delete is warned and the row is still reset (the person can remove that one event). */
-  private async takeEventsOff(row: ConnectionRow, oldCalendarId: string): Promise<void> {
+  /** After the booking calendar changed: each event that was in the old one when the change committed (`written`) is
+   *  deleted there (an event already gone is fine), and its row goes back to PENDING with no provider id only while it
+   *  still holds that id (review r2 I1: a job that wrote the new calendar meanwhile keeps its own). Outside any
+   *  transaction; a failed delete is warned and the row is still reset (the person can remove that one event). */
+  private async takeEventsOff(row: ConnectionRow, oldCalendarId: string, written: { id: string; externalEventId: string }[]): Promise<void> {
     const db = this.d.db, firmId = row.firmId;
-    const evs = await db.foCalendarEvent.findMany({ where: firmScope(firmId, { connectionId: row.id, externalEventId: { not: null } }), select: { id: true, externalEventId: true } });
-    for (const ev of evs) {
-      try { await this.d.calendar.deleteEvent(this.conn(row), oldCalendarId, ev.externalEventId!); }
+    for (const ev of written) {
+      try { await this.d.calendar.deleteEvent(this.conn(row), oldCalendarId, ev.externalEventId); }
       catch (e) { if (!(e instanceof CalendarRefused && e.code === "NOT_FOUND")) { await this.markAfter(row, e); this.warn(`calendar event not removed from the old booking calendar: ${e instanceof Error ? e.name : "error"}`); } }
-      await db.foCalendarEvent.updateMany({ where: firmScope(firmId, { id: ev.id }), data: { externalEventId: null, state: "PENDING" } });
+      await db.foCalendarEvent.updateMany({ where: firmScope(firmId, { id: ev.id, externalEventId: ev.externalEventId }), data: { externalEventId: null, state: "PENDING" } });
     }
   }
 

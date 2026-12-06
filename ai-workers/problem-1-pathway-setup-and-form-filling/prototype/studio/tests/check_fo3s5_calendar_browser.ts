@@ -142,10 +142,12 @@ try {
     const a = await fetch(`${BASE}/api/public/fake-calendar/consent/allow?state=${encodeURIComponent(stO)}`, { method: "POST", redirect: "manual" });
     return fetch(new URL(a.headers.get("location") ?? "/", BASE), { redirect: "manual", headers: cookie ? { cookie } : {} });
   };
-  const noCookie = await allowO(), otherCookie = await allowO("xr_calendar_signin=fake-state-1");
+  const noCookie = await allowO(), otherCookie = await allowO("xr_calendar_signin=fake-state-1"), stateAsCookie = await allowO(`xr_calendar_signin=${encodeURIComponent(stO)}`);
   ok("FO-3s5 break M1: the sign-in sets a 10-minute HttpOnly, SameSite=Lax cookie for the callback only; finishing it without that browser's cookie (none, or another state's) says it did not work and stores nothing",
     /HttpOnly/.test(setCookie) && /SameSite=Lax/.test(setCookie) && /Path=\/api\/public\/calendar/.test(setCookie) && /Max-Age=600/.test(setCookie)
-    && /calendar=failed/.test(noCookie.headers.get("location") ?? "") && /calendar=failed/.test(otherCookie.headers.get("location") ?? "") && (await api(TO, "GET", "/front-office/me/calendar")).body?.connected === false,
+    && /calendar=failed/.test(noCookie.headers.get("location") ?? "") && /calendar=failed/.test(otherCookie.headers.get("location") ?? "") && (await api(TO, "GET", "/front-office/me/calendar")).body?.connected === false
+    && !otherCookie.headers.get("set-cookie")
+    && /calendar=failed/.test(stateAsCookie.headers.get("location") ?? "") && !setCookie.includes(encodeURIComponent(stO)),   // review r2 N1: a refused return leaves the cookie; break r2 N1: knowing the state is not enough
     { setCookie, none: noCookie.headers.get("location"), other: otherCookie.headers.get("location") });
   const withCookie = await allowO(cookieO);
   ok("FO-3s5 break M1 pass: the same sign-in finished in the browser that started it connects (and the cookie is cleared)",

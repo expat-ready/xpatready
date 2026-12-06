@@ -71,7 +71,9 @@ try {
   const arrival = fakeArrival(), jobs = fakeJobs(clock), audit = fakeAudit(), mail = fakeMail({ clock }), notes = fakeNotifications({ now: () => clock.now() });
   const fake = fakeCalendar({ provider: "GOOGLE" }), box = fakeSecretBox();
   const warns: string[] = [];
-  const port: CalendarPort & { throwOnUpsert?: boolean; throwOnBusy?: boolean; throwOnHealth?: boolean } = Object.assign(Object.create(fake) as CalendarPort, {
+  const port: CalendarPort & { throwOnUpsert?: boolean; throwOnBusy?: boolean; throwOnHealth?: boolean; afterDelete?: () => Promise<unknown> } = Object.assign(Object.create(fake) as CalendarPort, {
+    // Review r2 I1: runs once, right after the next delete (a job that runs while choose() takes the events off)
+    async deleteEvent(...a: Parameters<CalendarPort["deleteEvent"]>) { await fake.deleteEvent(...a); const f = port.afterDelete; port.afterDelete = undefined; if (f) await f(); },
     // Review N1/N2 (round 1): a call that throws an error that is not the calendar's refusal (a network blip)
     async busy(...a: Parameters<CalendarPort["busy"]>) { if (port.throwOnBusy) throw new Error("socket hang up"); return fake.busy(...a); },
     async health(...a: Parameters<CalendarPort["health"]>) { if (port.throwOnHealth) throw new Error("socket hang up"); return fake.health(...a); },
@@ -291,6 +293,24 @@ try {
   await connections.choose(A.id, H.id, { busyCalendarIds: ["primary"], bookingCalendarId: "primary" }, `staff:${H.id}`);
   await jobs.runDue();
   ok("FO-3s4 (2) review I3: back to the main calendar, each future booking is written there once", fut.every((b) => eventsOf(b.id).length === 1 && eventsOf(b.id)[0].calendarId === "primary"));
+
+  // ---------------- review round 2 I1: a job that runs while choose() is taking the events off the old calendar
+  await tick();
+  await svc.staffReschedule(ctx(H), fut[2].id, { startsAt: iso("2026-10-29 16:00") });   // its job waits
+  port.afterDelete = () => jobs.runDue();
+  await connections.choose(A.id, H.id, { busyCalendarIds: ["primary"], bookingCalendarId: "family" }, `staff:${H.id}`);
+  await jobs.runDue();
+  const inWindow = fut.map((b) => eventsOf(b.id).map((e) => e.calendarId));
+  ok("FO-3s4 (2) review r2 I1: a write that runs while the events leave the old calendar still leaves one event per booking, in the new one", inWindow.every((c) => c.length === 1 && c[0] === "family"), inWindow);
+  const cw = await staffBook("2026-10-29 15:00", "cancelwin");
+  await jobs.runDue();
+  await tick();
+  await svc.staffCancel(ctx(H), cw.id);   // its delete job waits
+  port.afterDelete = () => jobs.runDue();
+  await connections.choose(A.id, H.id, { busyCalendarIds: ["primary"], bookingCalendarId: "primary" }, `staff:${H.id}`);
+  await jobs.runDue();
+  ok("FO-3s4 (2) review r2 I1: a cancel that runs while the events leave the old calendar leaves no event in either calendar, and no row", eventsOf(cw.id).length === 0 && (await db.foCalendarEvent.count({ where: { bookingId: cw.id } })) === 0, eventsOf(cw.id));
+  ok("FO-3s4 (2) review r2 I1 fail: the bookings left alone are each written once, back in the main calendar", fut.every((b) => eventsOf(b.id).length === 1 && eventsOf(b.id)[0].calendarId === "primary"), fut.map((b) => eventsOf(b.id).map((e) => e.calendarId)));
 
   // ------------------------------------------- break M2 (round 1): a range that starts "now" still hits the 60 s cache
   const busyCalls = () => fake.calls.filter((c) => c.method === "busy").length;
