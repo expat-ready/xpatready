@@ -22,6 +22,7 @@ import { CognitoIdentity } from "./cognito.ts";
 import { FIRM_KEY, dutiesOf, forbidden, problem, unauthorized, type StaffContext } from "./keys.ts";
 import { LocalIdentity } from "./local.ts";
 import { PgEntitlements, seatLimitOf, seatsUsed } from "../entitlements/limits.ts";
+import { featureUsed, PLAN_GATED } from "../analytics/usage.ts";   // QA-877
 import { writeMoneyKeysGranted } from "./money-line.ts";
 import { IdentityRefused, PlatformClock, identityConfig, type IdentityPort, type VerifiedIdentity } from "./port.ts";
 import { MAIL_PORT, SYSTEM_REPLY_TO } from "./session/mail.ts";
@@ -461,6 +462,7 @@ export class PlatformIdentity implements OnModuleInit {
       return { id: row.id, email, roles, status: "PENDING" as const, expiresAt: row.expires_at, token: row.token };
     });
     const { token, ...answer } = out;
+    await featureUsed(actor.firmId, PLAN_GATED.staffInvite);   // QA-877 (SA-9-9a): one usage line
     return { ...answer, ...(await this.emailInvitation(actor, email, token)) };
   }
 
@@ -491,6 +493,7 @@ export class PlatformIdentity implements OnModuleInit {
       }
       return { made, seatsLimit: room.limit, seatsUsed: room.used + made.length };
     });
+    if (out.made.length) await featureUsed(actor.firmId, PLAN_GATED.staffInvite);   // QA-877 (SA-9-9a): one usage line
     const invited = [];
     for (const { token, name, ...m } of out.made) invited.push({ ...m, ...(await this.emailInvitation(actor, m.email, token, name)) });
     const flagged = rows.filter((r) => r.flags.length).map((r) => ({ row: r.row, email: r.email, reason: r.flags[0].code, detail: r.flags[0].detail, flags: r.flags }));
