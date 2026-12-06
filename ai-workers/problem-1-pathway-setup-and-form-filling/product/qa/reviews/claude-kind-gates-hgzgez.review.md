@@ -432,3 +432,5 @@ Findings:
 No Important finding is open under LR-133 (an Important must be fixed or answered before a risky PR merges).
 
 Verdict: Approve
+
+Nit 1 fixed in bd6b343e87: Approve bd6b343e87. The diff 33c0ea2740..bd6b343e87 in prototype/studio changes one line, the sample-validated reason at `tests/check_csw4_walls.ts:68`. It now names both callers and the firm each one reads in, and that matches `sample-validated.ts:80-86`. The check's fields and logic are unchanged (builder: 37/0). The same claim in the migration header (`migration.sql:7`) is left alone on purpose, so that the Lead's read of the migration still holds, and goes to the Lead. Moving sample-validated from ALLOW to SETS_FIRM stays with CS-W3 part 4.
