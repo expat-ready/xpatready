@@ -106,7 +106,7 @@ How the Lead knows where everything is: the WAY-OF-WORKING Roles table says what
 
 No new LR number is used: LR-158 is not taken by this design.
 
-**One bulk PR (full-power, about half a day).** Touches: `product/tools/brief.sh` (new), `product/tools/check-brief-templates.sh` (new test), `.github/workflows/pr-rules.yml` or the existing guard-test list (run the test), `.claude/skills/lead/SKILL.md` lines 49-55 (shorter), `product/WAY-OF-WORKING.md` lines 5-17, `product/design/software-factory-2026-11-27.html` (Who does what → pointer), `product/design/lab-register-2026-11-27.md` (LR-001/103/106/121 notes). Also touches `product/tools/agent-model-guard.sh` and its test. Done when: `check-brief-templates.sh`, `check-g4-rules.sh`, `check-lane-preflight.sh`, `check-guards.sh` and `check-docs.sh` exit 0 on the PR. `.claude/skills/` is a protected path: the Lead reads the diff (P-823).
+**One bulk PR (full-power, about half a day).** Touches: `product/tools/brief.sh` (new), `product/tools/check-brief-templates.sh` (new test), `.github/workflows/pr-rules.yml` or the existing guard-test list (run the test), `.claude/skills/lead/SKILL.md` lines 49-55 (shorter), `product/WAY-OF-WORKING.md` lines 5-17, `product/design/software-factory-2026-11-27.html` (Who does what → pointer), `product/history/lab-2026-12-06/lab-register-2026-11-27.md` (LR-001/103/106/121 notes). Also touches `product/tools/agent-model-guard.sh` and its test. Done when: `check-brief-templates.sh`, `check-g4-rules.sh`, `check-lane-preflight.sh`, `check-guards.sh` and `check-docs.sh` exit 0 on the PR. `.claude/skills/` is a protected path: the Lead reads the diff (P-823).
 
 ## What we chose not to build, and why
 
