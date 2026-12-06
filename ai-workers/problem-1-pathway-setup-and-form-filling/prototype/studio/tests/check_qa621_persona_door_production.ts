@@ -71,8 +71,9 @@ try {
   const withClient = await api("POST", "/runtime/cases", { ...dialog(vv), clientId: sql("select id from case_client order by client_number desc limit 1") }, "user-O");
   ok("QA-621 (production): the persona route is refused even when it names an existing client (the door, not the branch)", withClient.status === 403 && withClient.body?.code === "SIMULATED_PERSON_REFUSED" && counts() === p0, { status: withClient.status, code: withClient.body?.code });
   const sample = await api("POST", "/demo/sample-case", { combinationId: vv }, "user-A");
-  // Demo › Sample case wraps an opening's refusal in its own 409 ("The Sample case was not opened: …"), carrying the gate's words.
-  ok("QA-621 (production): Demo › Sample case (createCase as a simulated officer) is refused by the gate and writes nothing", [403, 409].includes(sample.status) && /door is closed in production/.test(String(sample.body?.detail)) && counts() === p0, { status: sample.status, body: sample.body, after: counts() });
+  // DEMO-OFF (Lead 43 on #5518): off a local copy every /api/demo/* route is a bare 404 (api/src/demo-off.ts), so Demo ›
+  // Sample case never reaches createCase's gate here; the gate itself is still proved by the persona route above.
+  ok("QA-621 (production): Demo › Sample case is closed (404, DEMO-OFF) and writes nothing", sample.status === 404 && sample.body === null && counts() === p0, { status: sample.status, body: sample.body, after: counts() });
   const someClient = sql("select id from case_client order by client_number limit 1");
   const signedIn = await api("POST", `/runtime/clients/${someClient}/open-case`, { clientActor: "user-P" }, "user-O");
   ok("QA-621 (production): the signed-in door (open-case from a won client) asks for a staff session; the simulated header gives nothing (401)", signedIn.status === 401 && counts() === p0, { status: signedIn.status, body: signedIn.body });
