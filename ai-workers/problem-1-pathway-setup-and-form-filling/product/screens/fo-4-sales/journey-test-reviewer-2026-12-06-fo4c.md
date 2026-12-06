@@ -53,3 +53,17 @@ Head `8fb1a69c9cc759a16c4c7ad1d9347d684cbd01fe`. Copy: isolated `rev_fo4c` on :4
 **9/10, pass (8 or more, no 0).** To raise it: fix J7 (keep `type` in saved-view addresses on the Board), move focus to the invalid Company name field, and run the replay with `JOURNEY_STRICT=1`.
 
 Not tested: a real screen reader, and an intended user's unaided walk (D17 and D20 stay with the founder).
+
+## Round 2 (head 8bf9b3d12, diff since 8fb1a69c9 only)
+Isolated copy `rev2_fo4c` on :4552 (`PLATFORM_IDENTITY=local`), started and stopped twice, live AI off, US$0. Replays: `check_fo4c_corporate_browser.ts` 24/24 and `j_98.ts` 9/9 on the first copy; a reviewer spot-check script (scratch, not committed) 9/9 on the second.
+
+| # | Round 1 | Round 2 |
+|---|---|---|
+| J3 empty | Focus stayed on the button | Held. Focus lands in Company name (C1 fail now asserts it) |
+| J7 recovery | Failed: a saved view dropped `type=CORPORATE` | Held. Saving and applying on the Corporate board keep `type=CORPORATE` and the company; the Individual board does not list the view (C5b) |
+| J10 back | Opened the Individual board | Held. Back opens `?type=CORPORATE`, also after a cold reload on the prospect page (spot check) |
+| Break M1 | Focus lost after Add contact closed | Held after save, Cancel (C4) and Escape (spot check) |
+| Break m3, m6, m8 | Fragment wording; New company out of view, 5 matches dropped silently; 969 px sideways scroll | Held (spot check): "Enter the company's name, with at least one letter or number."; with 25 same-name companies at 1024x768, New company is in view, the "first 20" line shows, axe clean; a 200-character unbroken name gives no sideways scroll at 1440 |
+
+Score changes: Error recovery ½ → 1. Speed stays ½ (no `JOURNEY_STRICT=1` LCP/CLS run). **9.5/10, pass (8 or more, no 0).**
+Not tested: a real screen reader, an intended user's unaided walk (D17 and D20 stay with the founder).
