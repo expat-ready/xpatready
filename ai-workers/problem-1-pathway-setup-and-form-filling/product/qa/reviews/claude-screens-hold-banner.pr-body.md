@@ -27,7 +27,7 @@ Mutation: HoldBanner always null and Home's hold branch off (trial-banner.tsx, h
 
 ## Checks
 * `tests/check_pf5sp3_hold_banner_browser.ts`: 12/12, exit 0, on a fresh isolated copy built from the branch (`isolated.sh screens_pf5sp3 4647 start --ttl 60 PLATFORM_IDENTITY=local`), at 37f8dd253 and again after the mutation was reverted.
-* Neighbour suites (`run-suites.sh --changed` selects ALL: `frame.tsx` is shared, so per `/next` §4 only my files' suites ran here; the PR's check runs the rest): NEIGHBOURS_RESULT
+* Neighbour suites (`run-suites.sh --changed` selects ALL: `frame.tsx` is shared, so per `/next` §4 only my files' suites ran here; the PR's check runs the rest): `run-suites.sh --only` at ddbac5578, exit 0: `check_pf5sp3_hold_banner_browser` 12/12, `check_pf16_banner_browser` 29/29, `check_pf18h_home_browser` 25/25, `check_tk6_tasks_browser` 19/19, `check_pf6a_frame_browser` 52/52, `check_features_registry` 27/27.
 * `typecheck.mjs`: PASS (no new type errors; api 15 known, web 0). eslint on the changed files: the 3 errors it prints are on main already (`frame.tsx` refs, `trial-banner.tsx` `Date.now()`), none in the new lines. `graph.mjs --check`: G1 0, G2 0, G4 0, G5 0. `count-any.mjs --against origin/main`: 413, same as base.
 * Walk at 1440 px (the check's browser, screenshots on this copy under `product/screens/PF-5s/screenshots-hold-banner/`): the Owner of the held Sample solo firm signs in → Home (banner, Home loads, Needs you paused) → Tasks (banner) → "Go to Plan and billing" → Plan and billing (banner, no link to itself); the Case Officer: Home → Tasks, banner on both. Exit 0.
 
