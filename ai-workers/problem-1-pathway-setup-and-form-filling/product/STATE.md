@@ -2,7 +2,7 @@
 
 current_lead: local_1109056b-62a8-4d94-bb5b-30fd84f95156 Lead 38 · 6 Dec 12:18 IST (took over from Lead 37 local_0e7a9375, P-446: context ~400k; Opus 5.5 medium, P-788)
 
-updated: 2026-12-06 13:35 IST: Lead 38 → new account hand-over (switch 14:00).
+updated: 2026-12-06 14:21 IST: switch postponed to ~17:30 IST (A600); Lead 38 resumed.
 
 
 ## Earlier hand-overs
@@ -15,6 +15,7 @@ Earlier-blocks list (Lead 19 → 18 hand-over and older): word for word in `hist
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
 | # | Ask (IST) | Status |
 |---|---|---|
+| A600 | 6 Dec 14:1x-14:2x IST (founder via desk) | Account switch postponed: "keep playing without any compromise on this account … switch around 97-98%"; chose "Around 17:30 IST (Recommended)". At 95% (~16:30-17:00) the desk tells every lane to push and hand over; switch ~17:30 IST (~97%). This account starts only ladder fixes (QA-882..884 now); Track T and Track C wait for the new account unless the meter allows. Lead 38 resumed at 14:2x. | in force |
 | A599 | 6 Dec 13:0x IST (founder via desk) | Lift AS-9 to 20 starts in the first 2 h tonight (4%/h brake stays); "ask for it, I'll approve" any founder step that fast-tracks rows: P-932. | in force |
 | A597 | 6 Dec 12:4x IST (founder via desk) | Strategy desk always on Fable medium, everything else Opus 5.5 medium: P-930 (amends P-788). | in force; skill line owed (protected path) |
 | A598 | 6 Dec 12:4x IST (founder via desk) | Tomorrow prepared in parallel on the new account, noted for the new strategy desk, naming convention followed: P-931 (Track T, concepts and briefs tonight, code after the colliding PRs merge). | in force; list in RESUME |
@@ -26,6 +27,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A588 | 27 Nov-3 Dec | pointer rows word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md` (in force: A419-A531's A513/A517/A519, A532-A569, A570, A576, A580, A581, A586-A588; open: A571-A575, A395) | see file |
 
 ## Start here (next Lead)
+⏰ **Account switch ~17:30 IST (A600, founder 14:2x):** Lead 38 resumed as Lead; at 95% lanes push and hand over; refresh the RESUME "Switch of 6 Dec 14:00" numbers at ~17:00. Ladder: 16:00 93 · 18:00 95 · 20:00 97 · 22:00 100 · 24:00 102 (Works 89 at 14:2x).
 🤝 **Lead 38 → the new account's Lead, 6 Dec 13:3x IST (account switch 14:00, plan 88%):** read RESUME block "Switch of 6 Dec 14:00" items 1-9 first (items 6-9 are mine: P-930 strategy desk on Fable medium; P-931 Track T; P-932 20 starts in the first 2 h, founder fast-track steps on request; P-933 one-time merge-main for QA-887-red PRs; new runtime row QA-882..884). **Done:** #5389 (QA-887) merged 13:05 IST by the founder; #5338 and #5372 closed and reopened by the desk on the founder's own typed instruction (fresh runs); #5380 closed into #5382. **Open:** #5382 records (P-930..P-932) waits for the founder's hand merge, because the records queue times out after 3 min 20 s while jobs wait 12-13 min for runners (lasting fix: a records-queue checks_timeout pipeline PR, founder merges, post-switch). P-933 and this line are on lead/2026-12-06e-backup (54dcee7990 and later): after #5382 merges, cut a NEW lead/* from origin/main, cherry-pick them, open the records PR. Queued at 13:23: #5263, #5221, #5278. Conflicts being merged by their lanes: #5275, #5288 (renumbers to QA-888), #5272. #5300 merges main (P-933). #5339 split (b). Works 89 at 13:23 (ladder 14:00 91). **Safety-check refusals (P-892):** the Lead's re-run and reopen of #5338/#5372 were refused "[Undermining Oversight]"; never route a refused step around it. Desk local_52cbac2b; manifest and desk hand-over in side-session-notes/local_7590d997…/.
 🗂 Pointer lines for Leads 32-36 (🤝 and ▶️): word for word in `history/STATE-2026-12-06-1335-lead38-moved-lines.md`.
 📈 **Works ladder (founder via desk, 6 Dec 11:5x: "no compromise, 102 by midnight, 110 in 2 days"):** 14:00 91 · 16:00 93 · 18:00 95 · 20:00 97 · 22:00 100 · 24:00 102. Every check reports actual vs ladder; behind means a named recovery action. Lead 37 forecast at 11:5x: ~97 (102 about 1 in 5). **Stall rule (Lead 37 ruling 12:12 IST):** an open PR on a Partial or Not built row with no push and no lane turn for 60 min is red; the desk sweeps every 30 min and wakes it with the approved standard line (not PRs with a Lead question, not the do-not-wake list); row ENF-stall scripts it. **Enforcer lost** (no scheduled tasks on this Mac): founder asked to recreate it after the 14:00 switch.
