@@ -5,7 +5,7 @@
 ## Verdict
 | Row | Verdict | Why |
 |---|---|---|
-| R1.22 | **Not built → Partial; parts missing PF-11 part 2b (#5220's branch, not merged), PF-11s (#5221, draft); plus QA-886.** No verdict (P-606) | The hold, the cancel and the API download are on main. Clause 2 is confirmed. 1 of 4 clauses (25%). |
+| R1.22 | **Not built → Partial; parts missing PF-11 part 2b (#5220's branch, not merged), PF-11x (case side, added 6 Dec), PF-11s (#5221), PF-5s-p3 (QA-886's banner, added 6 Dec).** No verdict (P-606) | The hold, the cancel and the API download are on main. Clause 2 is confirmed. 1 of 4 clauses (25%). |
 | R1.105 | **Partial (unchanged).** Parts missing: PF-11s, PF-11 part 2b, PF-11c part 2, AUD-2c, and QA-801's deleter callers. No verdict | j_105 19/22 twice, the same three FAIL as on 3 Dec. No regression. 1 of 3 clauses. |
 
 ## R1.22 against the P-916 narrowing: what is left
