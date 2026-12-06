@@ -35,3 +35,32 @@ cross-firm rows were also written with the triggers on. No repository code was e
 - **Registration:** a second registration is refused, and the module is wired the same way as the front office's.
 
 Verdict: Changes 7db9932c8509a46862ca0141d023af6583675604. Major 1: checklist lines, document reads, read values and answer checks are missing from the case side's download without being named.
+
+## Round 2, head `423f939e83081d7393bb4af2339e6bc9a423a145`
+
+**Scope.** Only `git diff 7db9932c8..423f939e8 -- …/prototype`: `throughCase` and `VIA_CASE` (the four case-linked tables),
+`CaseAtRisk` and `AnswerSnapshot` now exported, `CasePartyIndex` left out with a reason, and the new `fileName`. **How.** Head
+checked out in a scratch worktree. The row's check passes there (18/18). Probe: `/tmp/claude-0/s/353714323735/scratchpad/probe2.mts`
+(the check plus `attack.ts`), output in `out2.txt`, scratch DB `xr_studio_brk11x2_<pid>` on :54329. It was dropped after each
+run (checked: none left). Cross-firm rows were written with the triggers **on**. No repository code was edited.
+
+| # | Severity | What I did | Expected | Actual | Where |
+|---|---|---|---|---|---|
+| R2-1 | Minor | With the triggers on, I wrote a checklist line, a document read, a read value and an answer check on **firm A's case**, using firm B's subject, document and answer ids (F). I also wrote the reverse on firm B's case with firm A's ids (R). | The database refuses a row that mixes firms, as it does for notes, filing items and answers (round 1). | All 8 inserts were accepted. The read-value and answer-check guards only check that each row matches its parent read; nothing ties the subject or document to the case's firm. Firm A's zip lists the F rows in `checklist.csv`, `document-reads.csv`, `document-read-values.csv` and `answer-checks.csv`, with firm B's subject, document and answer **ids**. None of B's content reaches A's zip (its document name, marker and case are absent). The R rows appear only in B's zip. The export follows the row's case, which is right. This is the same schema gap as round 1 Minor 2, now reaching four more files. | `c65_document_reads/migration.sql:136-165`; `firm-sections.ts:76-80` |
+| R2-2 | Minor | Read how the new sections are checked after they are built. | Each section keeps the firm backstop, `checkModuleExport` DW6 ("any `firm_id` cell is this firm's only"). | The four via-case sections have no `firm_id` column, so DW6 cannot catch a wrong row in them. Their only wall is the `where` that the proxy rewrites. It is correct today: it replaces `where` whole, and tableSection does not paginate. The row's check covers it (`viaCaseKeys … rows.length === 5`, plus the PlantedB marker). This is defence in depth only; nothing leaked. | `firm-sections.ts:76-80`, `ports/firm-export.ts:52` |
+| R2-3 | Minor | With the triggers on, wrote an `answer_snapshot` on firm B's case, firm B, naming **firm A's subject** id. | Refused. | Accepted (`answer_snapshot.subject_id` has no foreign key; its migration says so). Firm A's subject id shows in B's `form-inputs.csv`. Ids only. This is the same class as R2-1. | `20261205014100_shared__csw2_answers_firm_id/migration.sql:24` |
+
+### What held (round 2)
+- **Major 1 (round 1) is closed.** Checklist lines, document reads, read values and answer checks are each in firm A's zip with A's rows only. A firm B case's rows are never in A's zip, even with no firm scope set. The coverage check now counts tables that have only a `caseId` too, and it passes.
+- **`case_at_risk` across firms:** a firm A mark on firm B's case is refused by `case_at_risk_check_insert` ("firm … is not the firm of case …"). A firm B mark appears in B's `case-at-risk.csv` only.
+- **`answer_snapshot` across firms:** firm A on firm B's case is refused by `case_firm_fill`. That trigger fires even in replica mode, so a planted row was refused too. A null firm is filled with the case's firm (B), and the row appears in B's `form-inputs.csv` only.
+- **A case with a null firm cannot exist:** `firm_id` null with a known `firm_key` is filled from the key (it became firm A and is exported as A's). With an unknown key it is refused (`runtime_case.firm_id` NOT NULL). So there is no orphan case whose evidence rows could fall outside every zip.
+- **The new `fileName`** (23 hostile names: `...`, `.`, `.pdf`, `-.pdf`, `x.`, `x.pdf.exe`, `.htaccess`, `X.PDF` next to `x.pdf`, `x.pd<U+202E>fdp.exe`, `evil.php%00.pdf`, `CON.pdf`, `..\..\x.pdf`, `../../x`, `日本語`, 400-character names with `.pdf` and with a 10-letter extension, `x.ABCDEFGHIJK`):
+  - All of them fit `ExportFile.name` (`^[A-Za-z0-9][A-Za-z0-9._-]{0,150}$`). The longest is 151 characters with its `case-side/files/` prefix taken off.
+  - The 36-character uuid always survives the cut at 140, so no two names can collide, letter case aside, and `checkModuleExport` never refused the firm.
+  - A name with no usable extension takes its storage key's (`.pdf`). `U+202E` becomes `_`.
+  - `x.pdf.exe` stays `…-x.pdf.exe` and `.htaccess` becomes `document-<id>.htaccess`. Both keep the client's own extension on a file the scan passed, as the fix intends; not a finding.
+- **Firm wall on files:** unchanged. Firm B's CLEAN file under firm A's key is still never attached.
+
+Verdict: Approve 423f939e83081d7393bb4af2339e6bc9a423a145. Blocker/Major: none. Round 1 Major 1 is fixed. R2-1 to R2-3 are Minor
+schema gaps from before this row (ids only, nothing leaked); they belong with round 1 Minor 2's follow-up.
