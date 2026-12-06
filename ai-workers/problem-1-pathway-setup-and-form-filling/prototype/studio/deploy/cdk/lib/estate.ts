@@ -125,9 +125,9 @@ export class EstateStack extends Stack {
       return b;
     };
     this.buckets = { documents: bucket("documents"), exports: bucket("exports"), imports: bucket("imports") };
-    // AUD-2c: the audit archive (lib/audit-archive.ts): production locks 7 years, staging 1 day (Lead 61). Wired into the
-    // service in production only: PF-11c's close puts with a 7-year keep-until date of its own, which a staging bucket
-    // would honour; staging is wired once AUD-2 caps that date outside production (question for the tech lead in the PR).
+    // AUD-2c: the audit archive (lib/audit-archive.ts): production locks 7 years, staging 1 day (Lead 61). Wired into both
+    // services (AUD-2s): staging's task also gets PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS = stagingRetentionDays, so the app never
+    // asks its bucket for a 7-year keep-until date (service-checks.ts archiveCapFindings holds it).
     this.archive = new AuditArchive(this, "AuditArchive", { stage: props.stage, accessLogs });
     // PF-F3g: the plan, tagging on, with GuardDuty's template scoped to the documents bucket and the data key (lib/malware-scan.ts)
     this.malwareScan = new MalwareScan(this, "DocumentsMalwareScan", { role: scanRole, bucket: this.buckets.documents, key: this.key });
@@ -147,7 +147,7 @@ export class EstateStack extends Stack {
       edge, cfPrefixList: this.node.tryGetContext("xr:cfPrefixList"),
       serviceTasks: props.stage === "production" ? undefined : this.node.tryGetContext("xr:serviceTasks"),
       files: this.buckets.documents, // PF-F1c: the cloud FilesPort's bucket (PLATFORM_FILES=s3)
-      archive: production ? this.archive : undefined, // AUD-2c
+      archive: this.archive, // AUD-2c, AUD-2s: both stages; staging capped
     });
 
     // PF-8rc: the daily AWS Backup plan over the database and every bucket, copied to ca-west-1 (lib/backup.ts)
