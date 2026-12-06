@@ -32,3 +32,15 @@ Lines to post, in order (a8d7527845 is the reviewed code head; the one commit af
 Lead allows round 3: Lead 32's brief of 6 Dec asked for the diff-only re-review after the merge of main (rounds 3-4).
 
 Reviewer: Approve a8d75278457064129550663620f522369d4b7c15
+
+## Round 5, 6 Dec 02:0x UTC (pr-suites part 1 on the stacked #5296)
+
+pr-suites part 1 on #5296 (head 891403a5d9) failed B164, check_b164_no_engine_keys.ts. It reported "grid.with_spouse" as a combination key at engine/eligibility/scores.ts:94 and :182, api/src/configurator/eligibility.door.ts:58, and api/src/library-score-grids.ts:111. Those strings are this PR's grid-language inputs. keyLike() reads any head of 2 to 5 letters with one dot as a new program's key. #4993's own suites have not run yet, because it is a draft, so this PR fails the same way.
+
+Fixed in b94f574b3f, test file only: "grid" joins NOT_KEYS. The exact-key and known-prefix checks run first, so a structure key under "grid" is still caught. A new pass line keeps "ee.fsw" caught. B164 now gives 68/68. The same reviewer did a diff-only round 5 and approved, with 0 Important and 1 Nit answered (`screens/AS-1x/review.md`). The Nit says the grid.lowest_clb half of the new pass line was already false before the fix. It stays, as a guard for the input's other form. Only records follow b94f574b3f.
+
+Lines to post, in order:
+
+Lead allows round 3: round 5 fixes B164's false positive on the grid inputs (grid.with_spouse), test file only; diff-only review, 0 Important.
+
+Reviewer: Approve b94f574b3fe83b867d50b865884cf8445eb4d623
