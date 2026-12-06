@@ -1,0 +1,37 @@
+**What and why.** Item R1.3 (Walls between firms), BACKLOG row **CS-W4-pl**: CS-W4 part 2. Lead 43 (via Founder desk 2, 7 Dec, full answer on #5094): "go ahead with CS-W4 part 2 on the 19 NEXT tables; the 4 ALLOW entries are a later part. person-link no-firm fix in the same PR. #5488's migration goes first: give yours a later stamp." The database now refuses one firm's rows to another on 21 more case tables, as part 1 (#5286) does for 23.
+
+* **Migration `20261207010000_shared__csw4_case_walls_2`** (stamped after #5488's `20261206173000`): forced row-level security, the `pf12_firm` policy and the first gate on the 19 NEXT tables, plus `person_link_session` and `demo_message`. Tables: person_link, person_link_session, demo_message, review_finding, case_team_member, case_decision, case_stage, case_note, filing, filing_applicant, assessment, filing_change, filing_person_record, filing_record_correction, case_participant, case_task, party_relationship, case_document, client_canonical_answer, client_fact_record, client_group_answer. It changes policies, gates and trigger-function owners only: no table, column, key or default changes, and no new role.
+* **Trigger functions:** the 15 older ones on these tables run as the wall reader, as in part 1. CS-W2's two **match checks** (`case_links_firm_match`, `case_review_firm_match`) also move to the reader. They check another row (the link a link is superseded by, the filing a finding names) behind single-column keys. Run as the caller behind the walls, another firm's row read as none, so the check passed. New fail test in `check_csw4_walls`. The seven CS-W2/CS-S1 writer functions (keep, follow, party index) stay as the caller and join PF-12's named allow-list beside their family.
+* **person-link (the no-firm fix):** "Send me a code" and the link session already read in the link's firm. The **demo inbox** (`GET /api/demo/inbox`) reads every firm's demo emails for one address, so it now reads `demo_message` as its own bypass use, **`case.demo.inbox`** (`api/src/person-link.bypass.ts`, demo workspace only, a `platform.bypass` line per firm it lists). **Permissions change for the Lead.**
+* **`tools/record-validated-samples.ts`** runs in the case's firm (`withFirm`), as the row asks.
+* **`rollback.sql`** next to the migration, proved on a copy: walls 205 → 184, and each function's owner, security and search path match a copy at main's migrations.
+* **Not in this PR:** the 6 tables the 4 ALLOW files read (runtime_case, case_client, case_party_index, pack_work_pin, form_instance; and `party`, see question 1), case_client_counter (no firm_id), the trail and the bus.
+
+**Plan:** (1) the migration and the gate lists; (2) person-link's inbox and the samples tool; (3) the walls, CS-W3, PF-12 and link suites; (4) rollback on a copy; (5) merge main after #5488; (6) reviewer and breaker (schema, permissions).
+
+Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (row CS-W4-pl only; PF-12tf waits on this part), open PRs touching `prisma/migrations` (#5488, CS-W2 evidence, stamped earlier; no overlap of tables), main's `tests/check_csw4_walls.ts` NEXT list, qa/BUGS.md (QA-897, the walls' database line); none.
+
+Done when: `tests/check_csw3_firm_scope.ts` DW2, DW9 and W1 stay green with the three person-link tables walled (fail: "Send me a code" 404 or the link session 401), plus its new demo-inbox pass and fail lines; `tests/check_csw4_walls.ts` passes both rounds on 44 forced tables, including the new cross-firm match fail line; `tests/check_pf12_walls.ts` passes with the trimmed allow file; and #5094's asks hold: a fail test for "Send me a code" and the link session (DW9, DW2). Stop after 3 tries on the same test and ask the tech lead.
+
+**Checks (local, this branch before the merge of main):**
+* `check_csw3_firm_scope.ts` on a fresh copy: **162/162** (run 1: 147/160, "Send me a code" 404 and session 401 from the inbox; fixed by the bypass use).
+* `run-suites --only`: `check_csw4_walls` **39/39**, `check_pf12_walls` **111/111**, `check_pf19r_case_links` **21/21**, `check_csw2_links` 24/24, `check_demo_link` 10/10, `check_bypass_uses` 52/52, `check_pf12b_bypass_audit` 70/70.
+* `check_pf19r_case_links` DW10 B3 (a case the owner moved to another firm) now gets the walls' earlier 409 (its own stage reads as none in the crossed firm) instead of FIRM_CANNOT_SEND; still nothing sent as the other firm. The expectation names both. On main it passes 21/21 as before.
+* typecheck: no new errors (15 known). `module-cards.py pr`: only `MODULE.cases.md: 41 lines` (pre-existing).
+
+Card unchanged: api/src/MODULE.cases.md — the person-link entry points are unchanged; the new bypass use is declared in its own file, as every use is.
+Mutation: by hand, run here. With the migration's `$match$` block removed, the new match line fails in both rounds (37 passed, 2 failed: the cross-firm supersede was accepted). Restored.
+Explainer: N/A (no screen).
+Docs read: none (no new library API; PostgreSQL row-level security as part 1 uses it).
+On the demo: nothing visible changes. Case pages, links, "Send me a code" and the demo inbox work as before.
+Cost: US$0 (no model call, live AI off).
+
+**Questions for the tech lead**
+1. **`party` stays off the walls here.** With the gate's matcher tightened to SQL positions (six files matched "filing" or "party" as a word, for example in advisory-lock names and prose), no ALLOW file reads `party`. It is on the walls suite's NEXT list. Recommendation: wall it in part 3 with the ALLOW tables, so this PR stays at the 21 you named.
+2. **`case.demo.inbox` is a new bypass use** (reads all firms' demo emails for one address, demo workspace only, per-firm audit). Please confirm. Pre-existing, found by #5518's breaker: the cloud deploy sets no `STUDIO_WORKSPACE_KEY`, so test and production run as the demo workspace and this route is open there today (asked on #5518).
+
+Not the item's last PR: R1.3 also needs CS-W4 part 3 (the ALLOW tables), so no Completes line.
+
+https://claude.ai/code/session_0193mKov7yE2Ux49C8iwCSCn
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
