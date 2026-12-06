@@ -1,52 +1,123 @@
 // PF-6 part 1 (brief lead-b-briefs/PF-6.md; was FO-4 part 1's sales/session.ts, moved here unchanged in behaviour): the
 // firm staff member's session. The platform and front-office routes take a bearer token (PF-4's guard), not the Studio's
-// simulated person, so firm-staff pages call them through `staffApi`, never `api`. The token is kept for this browser tab
-// only (sessionStorage, with an in-memory fallback): AG1-D20 (6)'s "not readable by page script" is the client portal's
-// rule (CP-1-91), not staff's. New here: why the session ended (`useSessionEnd`, AG-1-55's "Signed in elsewhere").
+// simulated person, so firm-staff pages call them through `staffApi`, never `api`. New here: why the session ended
+// (`useSessionEnd`, AG-1-55's "Signed in elsewhere").
+// PF-4br part 2 (R1.5; AG-1-56 as AG1-D20 (2) rules it: "no short idle timeout and no maximum session length; after 28 days
+// unused, sign in again"; AG1-D20 (6): tokens not readable by page script). The access token lives in this page's memory
+// only, never in sessionStorage or localStorage. A session started on the sign-in page (password and code, which also sets
+// part 1's HttpOnly cookie xr_staff_refresh) stays signed in through that cookie:
+//   * before the access token ends (REFRESH_LEAD_MS early) it is refreshed (POST /api/platform/session/refresh with
+//     X-Requested-With), but only when the person used this page since the token was issued (a key, a click, a touch, the
+//     tab coming back into view): a tab left open and unattended is not "use", so it never keeps a session alive by itself.
+//     An unattended token is left to run out ("dormant"): the page stays as it was, calls send nothing, and the person's
+//     next key or click refreshes it first;
+//   * a new tab (or a reload) asks for a fresh token at its first load, so it opens signed in without the password. Only a
+//     browser that signed in here tries (a "signed in here" mark in localStorage: the word "1", never a token);
+//   * a 401 SIGN_IN_AGAIN (unused for more than 28 days, the session ended elsewhere, the person deactivated) ends the
+//     session with that reason: the sign-in card says "Please sign in again";
+//   * signing out clears the mark; a sign-out whose access token has already run out ends the session with the cookie
+//     alone (POST /api/platform/session/end).
+// The local stand-in's door (/platform/session/local) sets no cookie: its session ends with its token, as before.
+// Pages get a stable session handle from `useStaffToken` (the first token of the session: a refresh changes no query key,
+// so nothing reloads every hour); every request reads the live token with `staffToken()`.
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { queryClient } from "@/lib/api";
 import { Me, problemOf, type Problem } from "@/modules/front-office/sales/contract";
-const KEY = "xr-staff-session";
-type Stored = { token: string; expiresAt: number };
-/** The session in memory too, so a browser that refuses storage keeps it until the page reloads (Devin #1822). */
-let memory: Stored | null = null;
-/** Set once a write to storage is refused (a full quota, a blocked origin): from then on the memory copy is the only one, so a
- *  stale stored session never shadows a newer sign-in or a sign-out (break M3). */
-let memoryOnly = false;
-/** Why the last session ended: the 401's code (SIGNED_IN_ELSEWHERE, SESSION_REVOKED, TOKEN_EXPIRED, NOT_SIGNED_IN, …), or null. */
+/** This browser signed in on the sign-in page and holds a refresh cookie (the mark is "1": never a token). */
+const MARK = "xr-staff-signed-in";
+/** A token is refreshed this long before it ends. */
+export const REFRESH_LEAD_MS = 60_000;
+type Session = { token: string; expiresAt: number; issuedAt: number; handle: string; remembered: boolean };
+/** The session: in this page's memory only (AG1-D20 (6)). */
+let memory: Session | null = null;
+/** Why the last session ended: the 401's code (SIGNED_IN_ELSEWHERE, SESSION_REVOKED, TOKEN_EXPIRED, SIGN_IN_AGAIN, …), or null. */
 let ended: string | null = null;
-function read(): Stored | null {
-  let s: Stored | null = memory;
-  if (!memoryOnly) try { const kept = sessionStorage.getItem(KEY); if (kept !== null) s = JSON.parse(kept) as Stored | null; } catch { /* storage refused: memory only */ }
-  return s && typeof s.token === "string" && typeof s.expiresAt === "number" && s.expiresAt > Date.now() ? s : null;
+/** True while a new tab asks for its session (the frame says "Checking who is signed in…", not the sign-in card). */
+let restoring = false;
+/** The person's last key, click, touch or return to the tab (ms). */
+let usedAt = Date.now();
+let timer: ReturnType<typeof setTimeout> | null = null;
+let inflight: Promise<boolean> | null = null;
+const mark = (on: boolean) => { try { if (on) localStorage.setItem(MARK, "1"); else localStorage.removeItem(MARK); } catch { /* storage refused: no new-tab restore */ } };
+const marked = () => { try { return localStorage.getItem(MARK) === "1"; } catch { return false; } };
+const live = (s: Session | null) => !!s && s.expiresAt > Date.now();
+function read(): Session | null {
+  // A remembered session past its expiry stays (dormant) until the person's next use refreshes it or the refresh is refused.
+  return memory && (live(memory) || memory.remembered) ? memory : null;
 }
 const listeners = new Set<() => void>();
 function changed() { for (const l of listeners) l(); }
 /** Every answer a staff page keeps: front office ["fo", …] and platform ["pf", …]. */
 const STAFF_KEYS = [["fo"], ["pf"]] as const;
-export function setStaffToken(token: string | null, expiresInSeconds = 3600) {
-  memory = token ? { token, expiresAt: Date.now() + expiresInSeconds * 1000 } : null;
+function schedule() {
+  if (timer) { clearTimeout(timer); timer = null; }
+  const s = memory;
+  if (!s) return;
+  if (!s.remembered) { timer = setTimeout(() => { if (memory === s) endSession("TOKEN_EXPIRED"); }, Math.min(Math.max(s.expiresAt - Date.now(), 0), 2_147_000_000)); return; }
+  timer = setTimeout(() => { if (memory === s && usedAt > s.issuedAt) void refreshStaffToken(); }, Math.min(Math.max(s.expiresAt - REFRESH_LEAD_MS - Date.now(), 0), 2_147_000_000));
+}
+/** A new session (or none). `remembered`: it came from the sign-in page's code step, which set the refresh cookie. */
+export function setStaffToken(token: string | null, expiresInSeconds = 3600, opts: { remembered?: boolean } = {}) {
+  const now = Date.now();
+  memory = token ? { token, expiresAt: now + expiresInSeconds * 1000, issuedAt: now, handle: token, remembered: !!opts.remembered } : null;
   if (token) ended = null;   // a new sign-in clears the last end reason
-  try {
-    if (memory) sessionStorage.setItem(KEY, JSON.stringify(memory));
-    else sessionStorage.removeItem(KEY);
-  } catch { memoryOnly = true; /* storage refused: the session lasts in memory until the page reloads */ }
+  mark(!!memory?.remembered);
   // A new person (or none) never sees the last person's rows (break S2): every staff answer is dropped.
   for (const queryKey of STAFF_KEYS) queryClient.removeQueries({ queryKey });
+  schedule();
   changed();
 }
 /** Ends the session here and says why (null: no reason to show, e.g. the person signed out or chose to sign in again). */
 export function endSession(because: string | null) { ended = because; setStaffToken(null); }
 /** Forgets the end reason (the "Sign in again here" button opens the sign-in card). */
 export function clearSessionEnd() { if (ended !== null) { ended = null; changed(); } }
+/** Asks for a fresh access token with the refresh cookie (one at a time). True: a token is in memory now. A refusal (401)
+ *  ends the session as "SIGN_IN_AGAIN"; a server that cannot answer leaves the session as it is (tried again on next use). */
+export function refreshStaffToken(): Promise<boolean> {
+  inflight ??= (async () => {
+    const before = memory;
+    try {
+      const res = await fetch("/api/platform/session/refresh", { method: "POST", credentials: "same-origin", headers: { accept: "application/json", "x-requested-with": "XMLHttpRequest" } });
+      const text = await res.text();
+      const data: unknown = text ? (() => { try { return JSON.parse(text); } catch { return null; } })() : null;
+      if (memory !== before) return !!memory;   // signed out or in again meanwhile: that wins
+      const body = data as { token?: unknown; expiresIn?: unknown } | null;
+      if (res.ok && typeof body?.token === "string") {
+        const now = Date.now(), expiresIn = typeof body.expiresIn === "number" ? body.expiresIn : 3600;
+        // The same session: its handle, and every page's answers, stay (a new person always comes through setStaffToken).
+        memory = { token: body.token, expiresAt: now + expiresIn * 1000, issuedAt: now, handle: before?.handle ?? body.token, remembered: true };
+        if (!before) { ended = null; for (const queryKey of STAFF_KEYS) queryClient.removeQueries({ queryKey }); }
+        mark(true); schedule(); changed();
+        return true;
+      }
+      if (res.status === 401) { const code = problemOf(data, 401).code; endSession(before || code === "SIGN_IN_AGAIN" ? "SIGN_IN_AGAIN" : null); return false; }
+      return !!read();
+    } catch { return !!read(); }
+    finally { inflight = null; }
+  })();
+  return inflight;
+}
+/** A new tab's first load: a browser that signed in here asks for its session with the refresh cookie. */
+function restore() {
+  if (memory || !marked() || typeof window === "undefined") return;
+  restoring = true; changed();
+  void refreshStaffToken().finally(() => { restoring = false; changed(); });
+}
+if (typeof window !== "undefined") {
+  const used = () => { usedAt = Date.now(); const s = memory; if (s?.remembered && (!live(s) || s.expiresAt - REFRESH_LEAD_MS <= usedAt)) void refreshStaffToken(); };
+  for (const e of ["keydown", "pointerdown", "touchstart"] as const) window.addEventListener(e, used, { capture: true, passive: true });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") used(); });
+  try { sessionStorage.removeItem("xr-staff-session"); } catch { /* nothing kept */ }   // the old per-tab copy (before PF-4br part 2)
+  restore();
+}
 /** The token, or null when signed out or expired. */
-export const staffToken = () => read()?.token ?? null;
+export const staffToken = () => { const s = read(); return s && live(s) ? s.token : null; };
 /** PF-31 break B1 (round 3: the person, not the session): who this tab's shared drafts and workspace tabs belong to: a
  *  one-way hash of the token's issuer and subject (the staff member), never the token itself, or null when signed out. The
  *  same person signing in again after an expiry or "signed in elsewhere" gets their drafts and tabs back; anyone else never. */
 export function staffScope(): string | null {
-  const t = staffToken();
+  const t = read()?.token;
   if (!t) return null;
   let who = t;   // not a JWT: the token itself (a new session is then a new owner)
   try { const p = JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))) as { iss?: unknown; sub?: unknown }; if (typeof p.sub === "string" && p.sub) who = `${String(p.iss ?? "")}|${p.sub}`; } catch { /* not a JWT */ }
@@ -63,19 +134,30 @@ function useChanges() {
   const [, force] = React.useState(0);
   React.useEffect(() => { const l = () => force((n) => n + 1); listeners.add(l); return () => { listeners.delete(l); }; }, []);
 }
+/** The session's handle (stable while it is refreshed; for query keys and "signed in or not"), or null when signed out.
+ *  A request sends `staffToken()`, never this. */
 export function useStaffToken() {
   useChanges();
-  // The session ends at its expiry even when nothing is clicked (break S1): the sign-in card shows then.
-  const s = read();
-  React.useEffect(() => {
-    if (!s) return;
-    const t = setTimeout(() => endSession("TOKEN_EXPIRED"), Math.min(s.expiresAt - Date.now(), 2_147_000_000));
-    return () => clearTimeout(t);
-  }, [s?.token, s?.expiresAt]);   // eslint-disable-line react-hooks/exhaustive-deps -- keyed on the stored session
-  return s?.token ?? null;
+  return read()?.handle ?? null;
 }
+/** True while a new tab asks for its session with the refresh cookie. */
+export function useRestoringSession() { useChanges(); return restoring; }
 /** Why the last session ended (the 401's code), until a new sign-in or `clearSessionEnd`. */
 export function useSessionEnd() { useChanges(); return ended; }
+/** Signs out here and at the server: the bearer sign-out (it clears the refresh cookie); when the access token has run out
+ *  (or the server refused it), the cookie alone ends the session (POST /api/platform/session/end). The session ends here
+ *  whatever the server answers; a 401 keeps its reason. */
+export async function signOutStaff() {
+  const s = memory;
+  let viaCookie = !staffToken() && !!s?.remembered;
+  if (staffToken()) {
+    try { await staffApi("/platform/session/sign-out", { method: "POST" }); }
+    catch (e) { viaCookie = !!s?.remembered; if (!(e instanceof StaffApiError && e.status === 401)) endSession(null); }
+  }
+  if (viaCookie) { try { await fetch("/api/platform/session/end", { method: "POST", credentials: "same-origin", headers: { accept: "application/json", "x-requested-with": "XMLHttpRequest" } }); } catch { /* the cookie dies with its idle limit */ } }
+  mark(false);
+  if (memory === s && memory) endSession(null);
+}
 /** A refused call: the server's plain reason (Problem Details `detail`), its code and field errors. */
 export class StaffApiError extends Error {
   constructor(readonly status: number, readonly problem: Problem) { super(problem.detail ?? problem.title ?? `${status}`); }
@@ -84,6 +166,16 @@ export class StaffApiError extends Error {
 /** One call to a staff route with the bearer token. A 401 ends the session here (the sign-in card shows again).
  *  `headers` (PF-21i): extra request headers, passed through as given (e.g. a create's Idempotency-Key). */
 export async function staffApi<T>(path: string, init: { method?: string; json?: unknown; /** PF-18s part 2: a multipart body (the browser sets its type). */ form?: FormData; /** PF-10s: a CSV file sent as itself (Content-Type text/csv). */ csv?: Blob; headers?: Record<string, string> } = {}): Promise<T> {
+  // PF-4br part 2: a remembered session whose token has run out (dormant) is refreshed first when the person has used the
+  // page since; with no use since (a poll in an unattended tab) nothing is sent and the session stays as it is.
+  const s = memory;
+  if (s?.remembered && !live(s)) {
+    if (usedAt <= s.issuedAt) throw new StaffApiError(401, { title: "Not sent", detail: "Waiting for you to come back to this page.", code: "SESSION_DORMANT" });
+    await refreshStaffToken();
+  }
+  return send<T>(path, init, true);
+}
+async function send<T>(path: string, init: Parameters<typeof staffApi>[1] = {}, retry: boolean): Promise<T> {
   const token = staffToken();
   const headers: Record<string, string> = { ...init.headers, accept: "application/json" };
   if (token) headers.authorization = `Bearer ${token}`;
@@ -97,6 +189,8 @@ export async function staffApi<T>(path: string, init: { method?: string; json?: 
     // Any 401 ends the session here, also one whose token expired before this call (break S1); a session that was
     // sent keeps the server's reason (AG-1-55: "You signed in on another device").
     // A late answer for a session already replaced (signed out, then someone signed in) leaves the new one alone (break m2).
+    // PF-4br part 2: a remembered token that ran out just before the server read it is refreshed once and sent again.
+    if (res.status === 401 && retry && token && problem.code === "TOKEN_EXPIRED" && memory?.remembered && staffToken() === token && await refreshStaffToken() && staffToken() !== token) return send<T>(path, init, false);
     if (res.status === 401 && staffToken() === token) { if (token) endSession(problem.code ?? "NOT_SIGNED_IN"); else setStaffToken(null); }
     throw new StaffApiError(res.status, problem);
   }

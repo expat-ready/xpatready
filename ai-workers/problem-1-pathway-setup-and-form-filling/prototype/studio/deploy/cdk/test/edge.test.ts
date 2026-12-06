@@ -12,7 +12,7 @@ import { allStacks, buildApp } from "../lib/app.ts";
 import { REGION_ALLOW, availabilityFindings, backupFindings, bucketFindings, bypassFindings, edgeLogBuckets, regionFindings, resourcePolicyFindings, typeFindings, vaultFindings, type Template } from "../lib/checks.ts";
 import { DISTRIBUTION_ID } from "../lib/edge.ts";
 import { alarmFindings, retentionFindings } from "../lib/observability.ts";
-import { AppService, NO_DOMAIN } from "../lib/service.ts";
+import { AppService, NO_DOMAIN, STAFF_REFRESH_MINUTES } from "../lib/service.ts";
 import { edgeFindings, noEdgeFindings, exposureFindings, filesTaskFindings, imageFindings, listenerFindings, loaderSettings, logFindings, noDomainFindings, roleFindings, secretReadFindings, signInTaskFindings, spreadFindings, taskDefinitions, taskSettingFindings } from "../lib/service-checks.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -207,6 +207,11 @@ const withoutF3g = (t0: Template) => {
   for (const r of Object.values(t.Resources ?? {})) if (r.Type === "AWS::IAM::Policy")
     for (const st of (r.Properties!.PolicyDocument as { Statement: { Action?: unknown; Resource?: unknown }[] }).Statement)
       if (Array.isArray(st.Action) && JSON.stringify(st.Resource) === keys && st.Action.includes("s3:GetObjectTagging")) st.Action = st.Action.filter((a) => a !== "s3:GetObjectTagging");
+  // PF-4br part 2: only the firm staff client's pinned refresh token life (held by service.test.ts) is taken out; any other
+  // value, unit or client still changes the hash
+  const staffPool = Object.keys(t.Resources ?? {}).find((id) => t.Resources![id].Type === "AWS::Cognito::UserPool" && /-staff$/.test(String(t.Resources![id].Properties?.UserPoolName)) && !/-own-staff$/.test(String(t.Resources![id].Properties?.UserPoolName)));
+  for (const r of Object.values(t.Resources ?? {})) if (r.Type === "AWS::Cognito::UserPoolClient" && JSON.stringify(r.Properties!.UserPoolId) === JSON.stringify({ Ref: staffPool })
+    && r.Properties!.RefreshTokenValidity === STAFF_REFRESH_MINUTES && JSON.stringify(r.Properties!.TokenValidityUnits) === JSON.stringify({ RefreshToken: "minutes" })) { delete r.Properties!.RefreshTokenValidity; delete r.Properties!.TokenValidityUnits; }
   return t;
 };
 const sha = (t: Template) => createHash("sha256").update(JSON.stringify(withoutF3g(t))).digest("hex");
