@@ -242,11 +242,14 @@ try {
   await b6.goto(`${BASE}/account`); await card(b6); await signInOnCard(b6, other, null);
   ok("PF-4br 2 W6 pass: the second person signs in in tab B (the browser's refresh cookie is now theirs)", await signedInAs(b6, other));
   const n6 = bearers(a6).length;
-  await a6.clock.fastForward(59 * 60_000 + 10_000); await a6.keyboard.press("Shift");
+  await a6.clock.fastForward(61 * 60_000);   // the token runs out, unused; then a click on a page link (break r2 m4)
+  const n6all = seen.length;
+  await a6.locator("[data-account-section]").nth(1).click();
   await a6.waitForResponse((r) => r.url().endsWith("/api/platform/session/refresh"), { timeout: 10_000 }).catch(() => null);
-  await a6.waitForTimeout(800);
-  await a6.locator("[data-account-section]").nth(1).click().catch(() => {}); await a6.waitForTimeout(800);
+  await a6.waitForTimeout(1_200);
   const later6 = bearers(a6).slice(n6), y6 = (await a6.locator("[data-staff-name]").allInnerTexts()).join(" ");
+  const bare6 = seen.slice(n6all).filter((x) => x.page === a6 && !x.auth && !x.path.startsWith("/api/platform/session/") && !x.path.startsWith("/api/public/"));
+  ok("PF-4br 2 W6 (break r2 m4): once the refresh has ended tab A's session, no staff call is sent from it without a token", bare6.length === 0, bare6.map((x) => x.path));
   ok("PF-4br 2 W6 fail (review r1 I1): tab A never becomes the second person at its refresh: no call with their token, and it says \"Please sign in again\"",
     !!xSub && later6.every((t) => subOf(t) === xSub) && (await a6.getByText("Please sign in again").count()) === 1 && !y6.includes(other.split("@")[0]), { calls: later6.map(subOf), y6 });
   ok("PF-4br 2 W6: tab B (the second person) keeps the browser's mark and stays signed in", (await storage(b6)).includes('"xr-staff-signed-in":"1"') && (await signedInAs(b6, other, 5_000)));
@@ -287,7 +290,12 @@ try {
   const bare8 = seen.slice(n8).filter((x) => x.page === p7 && !x.auth && !x.path.startsWith("/api/platform/session/"));
   ok("PF-4br 2 W8 fail (break r1 M2): with the refresh answering 503, no staff call is sent without a token and the session is not ended here (no sign-in card, the mark kept)",
     bare8.length === 0 && (await p7.locator("[data-sign-in-card]").count()) === 0 && (await storage(p7)).includes('"xr-staff-signed-in":"1"'), { bare: bare8.map((x) => x.path), card: await p7.locator("[data-sign-in-card]").count() });
+  const r8 = refreshes(p7).length;
+  for (let i = 0; i < 5; i++) { await p7.keyboard.press("Shift"); await p7.waitForTimeout(100); }
+  await p7.waitForTimeout(500);
+  ok("PF-4br 2 W8 (break r2 m5): during the outage five more keys send no new refresh (one try per 30 seconds)", refreshes(p7).length === r8, refreshes(p7).length - r8);
   await p7.unroute("**/api/platform/session/refresh");
+  await p7.clock.fastForward(31_000);   // past the 30-second pause
   const back8 = p7.waitForResponse((r) => r.url().endsWith("/api/platform/session/refresh"), { timeout: 10_000 }).then((r) => r.status(), () => 0);
   await p7.keyboard.press("Shift");
   ok("PF-4br 2 W8 pass: once the server answers again, the next key refreshes (200) and the person is still signed in", (await back8) === 200 && (await p7.locator("[data-staff-name]").count()) === 1);

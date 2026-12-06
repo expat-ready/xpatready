@@ -88,3 +88,58 @@ Runtime row (no screen of its own): attacked `web/src/modules/platform/session.t
   `clients` are not in scope.
 
 Verdict: Block c4a1ec3ac6be09b4098367664efe0d24a8c0c376
+
+## Round 2 (head `c7ed02a5bce120050a0daf34042788b5e699f952`)
+Same isolated copy `runtime_pf4br2b` on :4592, local stand-in, Sample key ring; stopped after. Tree clean at the SHA. Scripts r2a-r2e in scratchpad.
+
+**Verdict: Block.** 1 new Blocker (a regression the M1 fix caused), 1 Major missed in round 1, 3 Minor.
+
+### B2 (Blocker, new): Sign out in the Sales area does nothing after an idle hour
+* Sales' Sign out is `signOutHere(); setStaffToken(null)` (`sales-frame.tsx:75`). The M1 fix turns `setStaffToken(null)` on a
+  dormant session into a refresh (`session.ts:79`). The click's own pointerdown/keydown has already started that refresh.
+* Repro (r2b, Admin, `/front-office/leads` plus a second window on `/account`): sign in, leave it 61 min, click Sign out (mouse,
+  and Tab plus Enter). Result: `POST /session/refresh` 200, then the page reloads its data with the new token. Sign out is
+  still shown, the mark is "1" and the cookie is live. **After a reload the tab is still signed in.** The other window is
+  signed out by PF-31's broadcast, and this tab's drafts are dropped (`forget()`), but this tab stays signed in.
+* Expected: Sign out ends the session here and at the server, whether or not the token has run out (signOutStaff does this).
+
+### M3 (Major; also in round 1's build, missed then): Sales Sign out while live leaves the 28-day cookie working
+* Same line. It makes no server call and only clears the mark. Repro (r2c step 1): signed in, live, Sign out. There is no
+  `/session/sign-out` or `/session/end` call. The cookie is kept and replaying it is **200**. A new tab shows the card, so the
+  person looks signed out while a 28-day session stays in the browser. This is round 1's M1 harm, reached through Sign out.
+
+### m4 (Minor): the person-switch and revocation drops still send tokenless calls, and the switch clears the other person's mark
+* The key path holds (below). On a **click**, `staffApi` waits for the same refresh. B1's `drop` sets memory to null, so
+  `dormant()` is false at `:221`. Each call is then sent with no token: 15 tokenless 401s (r2a t4). `send`'s 401 then
+  calls `setStaffToken(null)` → `put` → `mark(false)` (`:86`), which undoes `keepMark`. Result: B's mark is gone, B's
+  new tab shows the plain card, and B's cookie is still live. The fix's "the other person's mark kept" claim fails on this path.
+  A real revocation while dormant shows the same burst (21 tokenless 401s), but there the mark should go.
+
+### m5 (Minor): no back-off while the sign-in provider is down
+* While dormant with the refresh answering 503 (r2c step 2): 20 key presses send 20 `POST /session/refresh`, one click on My
+  account sends 6 (one per `staffApi` call, `:221`), and an unattended tab sends 7 in 6 min (polls, since `usedAt > issuedAt`).
+  Each tab in each browser does this during an outage (`used()` `:146` has no back-off).
+
+### m6 (Minor, what is left of M1): the first direct-fetch download after an idle hour fails with a false error
+* `/money/exports` Download while dormant: `GET …/invoices.csv` 401 with no token goes out before the refresh answers. The page
+  says "Could not download the file". The session and mark are kept, and the second click downloads. The other direct
+  fetches round 1 listed behave the same.
+
+### What held in round 2
+* B1, key path (r2a t3): A's dormant tab, B's cookie. Shift sends refresh 200, the tab shows "Please sign in again" (h1
+  focused), the bearers stay `A,…,A` (never B) and the mark is kept. B's own tab keeps working. A same-person refresh keeps
+  the session (r2b, r2c).
+* M1: a direct-fetch 401 while dormant no longer ends the session or clears the mark (r2c step 6). M2: with the refresh at
+  503, nothing is sent without a token. The page says "Signing in could not be checked just now. Try again in a minute."
+  The mark and session are kept, and the first key after the outage refreshes 200.
+* A real server-side revocation of a dormant session (its cookie ended from elsewhere, replay 401): the next click shows
+  "Please sign in again". A cookie refused (401) while dormant: notice, focus on "Sign in to your firm".
+* Cross-window sign-out (PlatformFrame) while both tabs are dormant: the other tab ends through `drafts.tsx:76` `endSession(null)`,
+  which still ends a dormant session. The cookie is cleared, and a later key there sends nothing. A 401 loop: none; after a
+  refusal the session is null, so nothing refreshes again.
+* m1, m2, m3: code paths unchanged and none worse. A new tab's 503 restore still shows the plain card (`return live(memory)` is
+  false, as before). A restore has no `before`, so the stand-in hand-off (m2) is not person-checked, as before.
+  A sign-out that crosses a refresh is still settled by `memory !== before`.
+* Not re-run: 200 % zoom, screen reader. Note: this file is now over 100 lines because the caller asked for an appended round.
+
+Verdict: Block c7ed02a5bce120050a0daf34042788b5e699f952

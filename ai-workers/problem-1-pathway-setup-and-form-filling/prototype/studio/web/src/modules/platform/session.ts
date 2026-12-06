@@ -46,6 +46,9 @@ let restoring = false;
 let usedAt = Date.now();
 let timer: ReturnType<typeof setTimeout> | null = null;
 let inflight: Promise<boolean> | null = null;
+/** Break r2 m5: when the last refresh could not be answered (503, no network): no new try before RETRY_MS. */
+let failedAt = -Infinity;
+const RETRY_MS = 30_000;
 const mark = (on: boolean) => { try { if (on) localStorage.setItem(MARK, "1"); else localStorage.removeItem(MARK); } catch { /* storage refused: no new-tab restore */ } };
 const marked = () => { try { return localStorage.getItem(MARK) === "1"; } catch { return false; } };
 const live = (s: Session | null) => !!s && s.expiresAt > Date.now();
@@ -69,7 +72,6 @@ function schedule() {
   if (!s?.remembered) return;   // a stand-in session ends at its expiry (useStaffToken)
   timer = setTimeout(() => { if (memory === s && usedAt > s.issuedAt) void refreshStaffToken(); }, Math.min(Math.max(s.expiresAt - REFRESH_LEAD_MS - Date.now(), 0), 2_147_000_000));
 }
-/** A new session (or none). `remembered`: it came from the sign-in page's code step, which set the refresh cookie. */
 /** A remembered session whose access token has run out with no use since: nothing a page sends now carries a token. */
 const dormant = () => !!memory?.remembered && !live(memory);
 /** A new session (or none). `remembered`: it came from the sign-in page's code step, which set the refresh cookie.
@@ -77,7 +79,9 @@ const dormant = () => !!memory?.remembered && !live(memory);
  *  no token, so its 401 says nothing about the session; the refresh ends it if the cookie is refused). */
 export function setStaffToken(token: string | null, expiresInSeconds = 3600, opts: { remembered?: boolean } = {}) {
   if (!token && dormant()) { void refreshStaffToken(); return; }
-  put(token, expiresInSeconds, opts);
+  // Break r2 m4: a page's "none" when this tab holds no session (it ended already) leaves the browser's mark alone: it may
+  // be another person's, signed in in another tab. Sign-out clears it itself (signOutStaff).
+  put(token, expiresInSeconds, { ...opts, keepMark: !token && !memory });
 }
 function put(token: string | null, expiresInSeconds = 3600, opts: { remembered?: boolean; keepMark?: boolean } = {}) {
   const now = Date.now();
@@ -110,6 +114,7 @@ export function clearSessionEnd() { if (ended !== null) { ended = null; changed(
 /** Asks for a fresh access token with the refresh cookie (one at a time). True: a token is in memory now. A refusal (401)
  *  ends the session as "SIGN_IN_AGAIN"; a server that cannot answer leaves the session as it is (tried again on next use). */
 export function refreshStaffToken(): Promise<boolean> {
+  if (!inflight && Date.now() - failedAt < RETRY_MS) return Promise.resolve(live(memory));
   inflight ??= (async () => {
     const before = memory;
     try {
@@ -121,6 +126,7 @@ export function refreshStaffToken(): Promise<boolean> {
       if (res.ok && typeof body?.token === "string") {
         // Review r1 I1: the browser holds one refresh cookie, the last person to sign in on the sign-in page. A tab of
         // someone else never turns into them: its session ends here ("Please sign in again"), the other person's mark kept.
+        failedAt = -Infinity;
         if (before && personOf(body.token) !== personOf(before.token)) { drop("SIGN_IN_AGAIN", true); return false; }
         const now = Date.now(), expiresIn = typeof body.expiresIn === "number" ? body.expiresIn : 3600;
         // The same session: its handle, and every page's answers, stay (a new person always comes through setStaffToken).
@@ -129,9 +135,10 @@ export function refreshStaffToken(): Promise<boolean> {
         mark(true); schedule(); changed();
         return true;
       }
+      if (res.status !== 401) failedAt = Date.now();
       if (res.status === 401) { const code = problemOf(data, 401).code; drop(before || code === "SIGN_IN_AGAIN" ? "SIGN_IN_AGAIN" : null); return false; }
       return live(memory);   // break M2: a server that cannot answer leaves a run-out session dormant, not usable
-    } catch { return live(memory); }
+    } catch { failedAt = Date.now(); return live(memory); }
     finally { inflight = null; }
   })();
   return inflight;
@@ -218,7 +225,11 @@ export async function staffApi<T>(path: string, init: { method?: string; json?: 
     if (usedAt <= s.issuedAt) throw new StaffApiError(401, { title: "Not sent", detail: "Waiting for you to come back to this page.", code: "SESSION_DORMANT" });
     // Break M2: a refresh the server could not answer (503, no network) leaves the token run out: nothing is sent without
     // it (a call with no token would only be refused); the page says to try again.
-    if (!await refreshStaffToken() && dormant()) throw new StaffApiError(503, { title: "Try again", detail: "Signing in could not be checked just now. Try again in a minute.", code: "SIGN_IN_PROVIDER_BUSY" });
+    if (!await refreshStaffToken()) {
+      if (dormant()) throw new StaffApiError(503, { title: "Try again", detail: "Signing in could not be checked just now. Try again in a minute.", code: "SIGN_IN_PROVIDER_BUSY" });
+      // Break r2 m4: the refresh ended the session here (refused, or another person's cookie): nothing more is sent.
+      if (!memory) throw new StaffApiError(401, { title: "Sign in again", detail: "Please sign in again.", code: ended ?? "SIGN_IN_AGAIN" });
+    }
   }
   return send<T>(path, init, true);
 }
