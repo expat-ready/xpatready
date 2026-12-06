@@ -110,3 +110,45 @@ One open Important (I1) on a risky PR (sign-in). The fix is clear and only touch
 change. Re-review is diff-only (round 2) against `0fd83bffa48bdd541af467d39cfb60263ee6f12c`.
 
 Verdict: Changes 0fd83bffa48bdd541af467d39cfb60263ee6f12c
+
+## Round 2 (diff only)
+
+This round reads only `git diff 0fd83bffa4 b6861fe4ad -- …/deploy/cdk`: `README.md` (+4 −4), `lib/service.ts` (+1 −1)
+and `test/passkey-rp.test.ts` (+4 −3). The head is `b6861fe4adf737d51f67a1d04dd1a392bf08b948`. The records files in that
+commit (this review and the concept challenge) are not reviewed.
+
+**Summary:** 0 Important, 0 Nit, 0 Pre-existing (new in this round). Round 1's I1 and both Nits are fixed.
+
+### What I ran (in `deploy/cdk`)
+
+| Command | Result |
+|---|---|
+| `npm test` | exit 0; 242 tests, 242 pass, 0 fail |
+| `npm run synth` | exit 0 |
+| Templates at the head compared with round 1's head (`0fd83bffa4`) for three contexts: default domain, `xr:domain=none` + certArn, and the same + `xr:passkeyRp`. Then `cmp` all 4 templates for each context | **all 12 byte-identical**: the guards only moved, so no template changed |
+| M3 again: drop the production guard (`service.ts:142`) | **now caught** (5 pass, 1 fail). It survived in round 1 |
+
+### Round 1 findings
+
+* **I1, fixed.**
+  * `README.md:79` now says passkeys stay off on no-domain staging "unless `-c xr:passkeyRp=<host>` names one".
+  * `:92` drops the certificate claim and gives the true reason: the host staging is served on, and the browser takes an RP
+    only on that host or under it.
+  * `:92` also adds the warning: the value is read on every deploy, so leaving it out takes passkeys off both staff pools
+    in place.
+  * Steps 2 and 4 (`:96`, `:98`) carry `-c xr:passkeyRp=app.staging.lab.expatready.com` (step 4: "the same as step 2").
+  * This fixes the root cause: the runbook now gives the flag, and the README no longer contradicts itself.
+* **N1 and N2, fixed.** The production refusal is now the first passkey guard (`service.ts:142`), with its own words
+  ("is for staging only (production has its domain, or CloudFront's address)"). The test (`passkey-rp.test.ts:97-98`)
+  matches those words for production in both default and edge mode, and M3 shows it would fail without the guard. The
+  earlier `xr:domain=none is for staging only` throw (`:137`) still comes first for production in no-domain mode without
+  edge. That path was refused before too, so nothing is lost.
+* **Question (the RP host is not pinned), the builder's answer accepted.** The README names the value and the staging
+  proof checks it (concept §8: "a passkey from another site refused"). I do not hold it Important: a wrong host only
+  breaks staging passkeys, which that proof would show, and it cannot open sign-in more widely. The check still compares
+  against the host it is given. It stays under Questions as left-out work for the Lead.
+
+Not raised (REVIEW.md §6, outside the diff): the code comment at `service.ts:140` still says "the host its certificate is
+for". It is unchanged context, not a changed line.
+
+Verdict: Approve b6861fe4adf737d51f67a1d04dd1a392bf08b948
