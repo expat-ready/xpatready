@@ -54,7 +54,10 @@ function models(): Map<string, string> {
 const queries = (text: string, table: string, model?: string) => (model !== undefined && new RegExp(`\\.${model[0].toLowerCase()}${model.slice(1)}\\.`).test(text))
   // CS-W4 part 2: raw SQL counts where the table stands in a SQL position (from, join, into, update, table, references), so a
   // file that only says the word ("must verify before filing", `./filing.ts`) beside an advisory lock is not a reader.
-  || (new RegExp(`\\b(from|join|into|update|table|references)\\s+(only\\s+)?"?${table}\\b"?`, "i").test(text) && /\$(queryRaw|executeRaw)/.test(text));
+  // A SQL position: after FROM, JOIN, INTO, UPDATE, TABLE, REFERENCES or USING (DELETE … USING), optionally ONLY and the
+  // public. schema (review Nit 1). A comma join is not matched (", name" is common in prose
+  // and lists); round 1's reviewer compared every raw-SQL file and found no table read only that way today.
+  || (new RegExp(`\\b(from|join|into|update|table|references|using)\\s+(only\\s+)?("?public"?\\.)?"?${table}\\b"?`, "i").test(text) && /\$(queryRaw|executeRaw)/.test(text));
 /** Prisma relation fields whose type is a forced table's model (`milestones CaseMilestone[]`): an `include` or `select`
  *  of one reads the forced table without naming its model (review r1 Important 2). */
 function relationFields(map: Map<string, string>): Set<string> {
