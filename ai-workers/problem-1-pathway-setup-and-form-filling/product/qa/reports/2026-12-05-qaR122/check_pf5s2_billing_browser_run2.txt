@@ -1,0 +1,57 @@
+PASS  PF-5s2 DW1 pass (BR-10): a trial ending in 9 days shows the days left, the end date and the Owner's next step — "Free trial: 9 days left (ends 14 Dec 2026). Add a card before then to keep access."
+PASS  PF-5s2 DW1 pass (BR-8): status Trial, the trial end date and the seats line come from our record — ["Trial ends 14 Dec 2026","7 of 5 seats used"]
+PASS  PF-5s2 DW5 Owner, trial (1440 px): axe finds no serious or critical WCAG A/AA violation
+PASS  PF-5s2 DW1 pass: one day left reads "1 day left", not "1 days" — "Free trial: 1 day left (ends 6 Dec 2026). Add a card before then to keep access."
+PASS  PF-5s2 DW1 pass (M6): with a card on file the line says the card is saved and when the first payment is, with no "add a card" — "Card saved. Your first payment is on 14 Dec 2026."
+PASS  PF-5s2 DW1 fail (card not known): Stripe unreachable → the days are shown but no claim about the card, and a warning says details may be out of date — "Free trial: 9 days left (ends 14 Dec 2026)."
+PASS  PF-5s2 DW1 fail (break M3): a trial set to cancel never asks for a card; it says no payment will be taken and shows Cancels on — ["Free trial: 9 days left (ends 14 Dec 2026). Your subscription is set to cancel then, so no payment will be taken.","Cancels on 14 Dec 2026"]
+PASS  PF-5s2 DW1 fail (break m1, R2-m1): a trial end already passed reads "ended on" with no step "before then", and the dates line says "Trial ended" — ["Free trial: ended on 2 Dec 2026.","Trial ended 2 Dec 2026"]
+PASS  PF-5s2 DW1 fail (follow-up m1): a trial set to cancel whose end has passed speaks in the past: "was set to cancel", "Trial ended … (set to cancel)" — ["Free trial: ended on 2 Dec 2026. Your subscription was set to cancel then, so no payment will be taken.","Trial ended 2 Dec 2026 (set to cancel)"]
+PASS  PF-5s2 DW1 fail (R2-m1): with a card on file and the end passed, no payment date in the past: the first payment is being taken — "Card saved. The trial ended on 2 Dec 2026; your first payment is being taken."
+PASS  PF-5s2 DW1 pass (BR-8): an Active firm shows Active, the next billing date and no trial line — "Next billing date 25 Dec 2026"
+PASS  PF-5s2 DW1 pass (BR-8): an Active firm set to cancel shows "Cancels on" its period end — "Cancels on 25 Dec 2026"
+PASS  PF-5s2 DW1 pass (BR-8): an ended subscription shows Ended and no dates line
+PASS  PF-5s2 DW1 fail (M5): a Case Officer has no Plan and billing entry and, by address, sees only the plain line, no plan, trial or button
+PASS  PF-5s2 DW2 pass: the Owner sees one filled button, Manage plan and billing, and Add a card outlined; no Owner-only line — ["Manage plan and billing"]
+PASS  PF-5s2 DW2 pass (SA-4-67): an Admin sees one filled button, Add a card, no portal button, and "Only the Owner can change the plan or cancel." — ["Add a card"]
+PASS  PF-5s2 DW5 Admin (1440 px): axe finds no serious or critical WCAG A/AA violation
+PASS  PF-5s2 DW2 fail: Billing / Finance sees the invoices only: no plan, no trial line, no button to Stripe
+PASS  PF-5s2 DW5 Billing / Finance (1440 px): axe finds no serious or critical WCAG A/AA violation
+PASS  PF-5s2 DW2 pass (SA-4-54): an invoice shows its number, amount in CAD and a View link to Stripe's hosted page in a new tab — "PF5S2-0001\t5 Dec 2026\t$149.00 CAD\tNot worked out yet\tPaid\tView\ninvoice PF5S2-0001 on Stripe (opens in a new tab)"
+PASS  PF-5s2 DW2 fail: an invoice link that is not an https Stripe page is not shown as a link
+PASS  PF-5s2 DW2 fail (break m8): an invoice with an unknown currency and a bad date still shows (plain digits, "date not known", "No number"), the page stays up — "No number\tdate not known\t1.00 C$\tNot worked out yet\tUncollectible"
+PASS  PF-5s2 DW3 pass: with no address the page says it is needed before the first invoice
+PASS  PF-5s2 DW3 pass (B1): Add a card with no address opens the Business address panel first, saying why
+PASS  PF-5s2 DW5 address panel (1440 px): axe finds no serious or critical WCAG A/AA violation
+PASS  PF-5s2 DW3 fail: a postal code in the wrong shape is refused on its field (422), nothing is saved and nothing goes to Stripe — [422,"This is not in the expected format."]
+PASS  PF-5s2 DW3 pass (review m6): after the refusal, focus is on the refused field and the summary names it — "Please check: Postal code."
+PASS  PF-5s2 DW3 fail (review M2, break M1): a save that answers with a warning stays on the page, shows the warning and does not go to Stripe — ["Saved here. We could not update our billing provider yet: save it again in a few minutes.",[]]
+PASS  PF-5s2 DW3 fail (R2-m3): after a warned save, Add a card opens the address panel again, filled in, saying why, before any hand-off
+PASS  PF-5s2 DW3 fail (follow-up m2): a retry that warns again stays on the page with the warning, no hand-off yet
+PASS  PF-5s2 DW3 pass (follow-up m2): the next press opens no panel and hands off, so nobody is kept from Checkout; both saves ran and were audited — [2,1]
+PASS  PF-5s2 DW3 pass: a good address saves (audited; the warned saves and this one), then hands off to Stripe's card Checkout for this firm's customer — ["https://checkout.stripe.com/c/pay/cs_setup_cus_pf5s2test",["http://localhost:4476/api/platform/billing/checkout"]]
+PASS  PF-5s2 DW3 pass: the saved address is shown on the page
+PASS  PF-5s2 DW3 pass: with the address on file Manage plan and billing opens Stripe's Customer Portal directly — "https://billing.stripe.com/p/session/cus_pf5s2test"
+PASS  PF-5s2 DW4 pass (BR-9): back from Stripe with ?card=saved, the page says it is checking until our record moves
+PASS  PF-5s2 DW4 pass: once the record shows the card, the page says so and the return marker leaves the address (a reload never shows Checking again) — "http://localhost:4476/settings/billing"
+PASS  PF-5s2 DW4 fail (review M1): back from Stripe with an old card on file and the record still overdue → Checking, never "Card saved"
+PASS  PF-5s2 DW4 pass (review M1): when the record moves to Active the page confirms and shows Active
+PASS  PF-5s2 DW4 fail (break M2): on hold with a card on file, the page keeps checking and never says Card saved; the hold line names the deletion date — "http://localhost:4476/settings/billing?card=saved"
+PASS  PF-5s2 DW4 fail: the return link alone sets nothing: without ?card=saved there is no Checking line and the status is the record's
+PASS  PF-5s2 DW4 fail: Stripe down (503) → "We couldn't open Stripe. Try again."; the page stays and the button works again — "We couldn't open Stripe. Try again."
+PASS  PF-5s2 DW4 pass (break M4): after the refusal, focus is on its words, not lost to the page
+PASS  PF-5s2 DW4 fail: a hand-off answer that is not a Stripe https page is never followed — "http://localhost:4476/settings/billing"
+PASS  PF-5s2 DW5 pass: by keyboard alone an Admin reaches Add a card
+PASS  PF-5s2 DW5 pass: Enter on it hands off to Stripe (address on file, so no panel)
+PASS  PF-5s2 DW5 pass: the panel opens on its first field
+PASS  PF-5s2 DW5 fail (R2-m2): Close with a typed address asks "Discard the address you typed?"; No keeps the panel and the text — ["Discard the address you typed?"]
+PASS  PF-5s2 DW5 pass (R2-m2): Yes discards and closes
+PASS  PF-5s2 DW5 pass: Escape closes it and focus goes back to the button that opened it — "<button data-slot=\"button\" class=\"inline-flex items-center justify-center whitespace-nowrap text-xs font-medium transiti"
+PASS  PF-5s2 DW5 Owner (375 px): axe finds no serious or critical WCAG A/AA violation
+PASS  PF-5s2 DW5 Owner (375 px): no sideways page scroll
+PASS  PF-5s2 DW5 Owner (1024 px): axe finds no serious or critical WCAG A/AA violation
+PASS  PF-5s2 DW5 Owner (1024 px): no sideways page scroll
+PASS  PF-5s2 DW5 pass: no request went to any host but the app's (Stripe's pages intercepted) — []
+PASS  PF-5s2 DW5 fail check: no page error in any page — []
+
+55/55 passed
