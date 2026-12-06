@@ -313,5 +313,5 @@ function Gate() {
 }
 
 export function ActivityLogPage() {
-  return <PlatformFrame crumbs={[{ label: "Activity log" }]}><Gate /></PlatformFrame>;
+  return <PlatformFrame crumbs={[{ label: "Security & your data", to: "/platform/your-data" }, { label: "Activity log" }]}><Gate /></PlatformFrame>;   // PF-11s: under Security & your data (AUD-4s C5)
 }
