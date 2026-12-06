@@ -36,3 +36,11 @@ The gate line for ea1502b575 above is void (CI red there, Lead 34).
     Reviewer: Approve b403efae2d7b5a426d32cadf0d9b11cf68ccceed
 
 The commit after b403efae2d holds records only (this file, the review, the break report, the PR body). The migration changed since 6c786ad0b9 (the reader's CREATE around the hand-over; CS-W2's functions skipped), so the Lead's read of the diff is owed again: `Lead read the diff: <full sha>`. Lead: mark ready (the lane does not, P-911).
+
+## After CI red on 446c5734e1 (pr-suites part 6, check_csd1_doors SL3), fix f15fc85878a4c52f063abad7eed78a6afb504f65
+The gate line for b403efae2d above is void (CI red on its records-only successor 446c5734e1).
+    CI red on 446c5734e1: check_csd1_doors SL3 (a sample-solo session bridged to a sample-firm case user) got 409 from Runtime.whole (the walls hide the sample-firm case's people from sample-solo) before the door's own firm check's 404. Fixed in f15fc85878: whole() answers 404 "No such case." first when the request runs as a firm other than the case's; the 409 stays for the case's own firm and for no firm (Lead 35's pinned line). Local: check_csd1_doors 36/36, check_csk1_client 65/65, check_csw2_cases_3b 27/27, check_pf19r_case_links 21/0, check_csw4_walls 37/0.
+    Lead read the diff on f15fc85878 (Lead 36). Diff-only re-review of b403efae2d..f15fc85878: Approve, 0 Important, 0 Nit.
+    Reviewer: Approve f15fc85878a4c52f063abad7eed78a6afb504f65
+
+The commits after f15fc85878 hold records only (the review, this file, the PR body). m4 is row CS-W4-m4 (Lead 36), not this PR.
