@@ -130,11 +130,16 @@ const message = (lang: string) => z.string({ error: `Write the ${lang} message.`
 const MESSAGES = [["messageEn", "English"], ["messageFr", "French"]] as const;
 /** The body (the reason is the guard's: @SystemReason reads it with this schema, so one 422 names every field, the two
  *  messages included when turning on: breaker m2). */
+// QA-882 (c): a message's length and characters are checked whether or not `on` is sent or true, so a 20,001-character
+// message is named in the same 422 as a missing `on`; that turning on needs both messages stays in the refinement below.
+const given = (lang: string) => z.string({ error: `Write the ${lang} message.` })
+  .refine((s) => [...s.trim()].length <= MESSAGE_MAX, `At most ${MESSAGE_MAX} characters.`).refine((s) => !ODD.test(s), "Write it as ordinary text.").optional();
 export const SetBody = z.strictObject({
   on: z.boolean({ error: "On or off." }),
-  messageEn: z.string({ error: "Write the English message." }).optional(),
-  messageFr: z.string({ error: "Write the French message." }).optional(),
-  estimatedEnd: z.union([z.iso.datetime({ offset: true, error: "A date and time with its zone, such as 2026-12-03T02:00:00Z." }), z.null()]).optional(),
+  messageEn: given("English"),
+  messageFr: given("French"),
+  // QA-883 (a): nullable, not a union with null, so a wrong type gets the date's own words, never the union's "Invalid input".
+  estimatedEnd: z.iso.datetime({ offset: true, error: "A date and time with its zone, such as 2026-12-03T02:00:00Z." }).nullable().optional(),
   reason: z.string().optional(),
 }).superRefine((b, ctx) => {
   if (b.on) for (const [k, lang] of MESSAGES) { const r = message(lang).safeParse(b[k] ?? ""); if (!r.success) ctx.addIssue({ code: "custom", path: [k], message: r.error.issues[0]?.message ?? `Write the ${lang} message.` }); }
