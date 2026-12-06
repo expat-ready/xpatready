@@ -29,8 +29,20 @@
 // and firm link 4c #3490 (W2-W3); the e-signed retainer's downloads 4d #3536 (W4-W5); FO-5s's signed-copy button on the card
 // (W6, no PR); QA-786, no OTHER signer is emailed a link (W7, no part); FO-6v, the vendor's sandbox (W1, held P-561).
 // Sample values only; US$0, no model call, no live mail, no vendor call (the browser refuses the vendor and fake hosts).
-// No screenshots are written. Legal points (e-signature identity): Unconfirmed: no counsel. Run from prototype/:
-//   zsh studio/tools/isolated.sh j54 4454 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh j54 4454 stop' EXIT && npx tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_54.ts j54 4454
+// No screenshots are written. Legal points (e-signature identity): Unconfirmed: no counsel.
+// Two rails (FO-6jb, QA-879, Lead 33, 6 Dec), chosen by the walk's environment and named on every line:
+//   * stand-in (no PLATFORM_BOLDSIGN_API_KEY: every lane, walks.yml): the copy binds the fake with its stand-in signing
+//     page (choose.ts); W1 checks the request is carried by the stand-in (provider FAKE); no vendor call, US$0.
+//   * BoldSign sandbox (PLATFORM_BOLDSIGN_API_KEY and PLATFORM_BOLDSIGN_WEBHOOK_SECRET set, as walks-boldsign.yml does on
+//     main only): the copy binds BoldSign (both settings reach it through isolated.sh); W1 checks provider BOLDSIGN; each
+//     signer signs on BoldSign's own sandbox page; the webhook leg is boldsign-relay.ts (Lead 32's three conditions: the
+//     files come from BoldSign's real API, only the events BoldSign reports are carried, the live webhook is a staging
+//     item); the clean-up withdraws any envelope of this walk still in progress. Sandbox: no priced call. The vendor
+//     page's clicks (signBoldSignPage) were written with no live page to read (a cloud lane holds no key): the first
+//     dispatch proves them or names the step that stops.
+// W6's card button (FO-5s) is R1.54-later under P-916's narrowed Done when (qa report 2026-12-06: "not scored"): HELD
+// with that reason when missing, PASS when there. Run from prototype/:
+//   zsh studio/tools/isolated.sh j54 4454 start --ttl 45 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh j54 4454 stop' EXIT && npx tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_54.ts j54 4454
 import "reflect-metadata";
 import { createHash } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -40,12 +52,22 @@ import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { BoldSignRelay } from "./boldsign-relay.ts";
 
 const [NAME, PORT] = [process.argv[2] ?? "j54", Number(process.argv[3] ?? 4454)];
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
 const DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
 const HEADED = process.env.HEADED === "1";
-const { ok, summary } = recorder();
+const { ok: record, summary } = recorder();
+// The rail (FO-6jb): BoldSign's sandbox when the walk holds the key, the copy's stand-in page otherwise. Values are never printed.
+const BS_KEY = process.env.PLATFORM_BOLDSIGN_API_KEY ?? "", BS_HOOK = process.env.PLATFORM_BOLDSIGN_WEBHOOK_SECRET ?? "";
+const BOLDSIGN = BS_KEY !== "";
+if (BOLDSIGN && !BS_HOOK) { console.error("STOP  rail BoldSign: PLATFORM_BOLDSIGN_API_KEY is set but PLATFORM_BOLDSIGN_WEBHOOK_SECRET is not; the copy would not bind BoldSign (choose.ts), so nothing was walked"); process.exit(2); }
+const RAIL = BOLDSIGN ? "rail: BoldSign sandbox" : "rail: stand-in page", PROVIDER = BOLDSIGN ? "BOLDSIGN" : "FAKE";
+console.log(`J-54 ${RAIL} (${BOLDSIGN ? "PLATFORM_BOLDSIGN_API_KEY present: the copy binds BoldSign, api-ca.boldsign.com" : "no PLATFORM_BOLDSIGN_API_KEY: the copy binds the fake and its stand-in signing page"})`);
+/** Every step names the rail it ran on. */
+const ok = (name: string, c: unknown, detail?: unknown) => record(name.replace(/^J-54 /, `J-54 [${RAIL}] `), c, detail);
+const relay = BOLDSIGN ? new BoldSignRelay({ apiKey: BS_KEY, hookSecret: BS_HOOK, hookUrl: `http://127.0.0.1:${PORT}/api/hooks/signing/boldsign`, log: (l) => console.log(`      ${l}`) }) : null;
 const { sql: rawSql, until } = client(PORT, DBNAME);
 const sql = (q: string) => rawSql(q).split("\n")[0].trim();
 const run = Date.now().toString(36);
@@ -69,7 +91,19 @@ type Mail = { subject: string; body: string };
 const inbox = async (address: string): Promise<Mail[]> => ((await (await fetch(`${BASE}/api/demo/platform-inbox?address=${encodeURIComponent(address)}`)).json().catch(() => ({}))) as { messages?: Mail[] }).messages ?? [];
 const SIGN_LINK = /https?:\/\/[^\s)>"]+\/sign\/[^\s)>"]+/;
 const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex");
-const PDF = Buffer.from(`%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n% Sample letter of engagement addendum (J-54 ${run}), not a real document\ntrailer << /Root 1 0 R >>\n%%EOF\n`, "latin1");
+/** A one-page Letter PDF (BoldSign places a signature box on page 1, so the file needs a real page; QA-879), Sample text. */
+const onePagePdf = (text: string) => {
+  const stream = `BT /F1 12 Tf 72 720 Td (${text.replace(/[()\\]/g, "")}) Tj ET`;
+  const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"];
+  let out = "%PDF-1.4\n"; const at: number[] = [];
+  objs.forEach((o, i) => { at.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const xref = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${at.map((n) => `${String(n).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out, "latin1");
+};
+const PDF = onePagePdf(`Sample letter of engagement addendum (J-54 ${run}), not a real document`);
 
 // ------------------------------------------------------------------------------------------------ setup (Sample)
 await seedSampleFirms(db);
@@ -106,15 +140,16 @@ const tok = (await api("POST", "/api/platform/session/local", { firmKey: "sample
 if (!tok) { console.error("STOP  local sign-in refused (start the copy with PLATFORM_IDENTITY=local)"); process.exit(2); }
 sql(`update fo_retainer_template set active = false where firm_id = '${firmId}'`);   // re-runnable: one active template
 
+const VENDOR_BLOCK = BOLDSIGN ? /signing\.fake\.invalid/ : /boldsign\.com|signing\.fake\.invalid/;
 const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 250 : 0 }));
 const errors: string[] = [];
 const fresh = async (): Promise<{ ctx: BrowserContext; page: Page }> => {
   const ctx = await browser.newContext({ viewport: { width: 1024, height: 900 }, reducedMotion: "reduce" });
-  await ctx.route(/boldsign\.com|signing\.fake\.invalid/, (r) => r.abort());   // no vendor call, ever
+  await ctx.route(VENDOR_BLOCK, (r) => r.abort());   // stand-in rail: no vendor call, ever; BoldSign rail: BoldSign's own hosts only
   const page = await ctx.newPage(); page.on("pageerror", (e) => errors.push(String(e))); return { ctx, page };
 };
 const staff = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce", acceptDownloads: true });
-await staff.route(/boldsign\.com|signing\.fake\.invalid/, (r) => r.abort());
+await staff.route(VENDOR_BLOCK, (r) => r.abort());
 await staff.addInitScript((x) => sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: x, expiresAt: Date.now() + 3_600_000 })), tok);
 const p: Page = await staff.newPage(); p.on("pageerror", (e) => errors.push(String(e)));
 const card = p.locator("[data-retainer-card]"), status = p.locator("[data-retainer-status]");
@@ -142,14 +177,60 @@ const prepareAndSend = async (pr: { id: string }, fee: string) => {
 /** The newest signing request of a document: id|kind|status|provider|clients|firm signers ('' when none). */
 const requestOf = (docId: string) => sql(`select r.id || '|' || r.document_kind || '|' || r.status || '|' || r.provider || '|' || (select count(*) from fo_signer s where s.request_id = r.id and s.role = 'CLIENT') || '|' || (select count(*) from fo_signer s where s.request_id = r.id and s.role = 'FIRM') from fo_signature_request r where r.firm_id = '${firmId}' and r.document_id = '${docId}' order by r.sent_at desc limit 1`);
 const signedOf = (reqId: string, personId: string) => reqId ? sql(`select count(*) from fo_signer where request_id = '${reqId}' and person_id = '${personId}' and signed_at is not null`) === "1" : false;
-/** Finishes a signing session link on the copy's own page (the fake adapter's, once FO-6's routes give it one). */
-const finish = async (pg: Page, url: string, done: () => boolean): Promise<string> => {
+/** The BoldSign document id of a request (BoldSign rail), '' when none. */
+const vendorDocOf = (reqId: string) => reqId ? sql(`select coalesce((select provider_document_id from fo_signature_request where id = '${reqId}' and provider = 'BOLDSIGN'), '')`) : "";
+/** BoldSign rail: signs on BoldSign's own sandbox page, the way a person does: the vendor's e-signature disclosure, each
+ *  signature box (typed signature), Finish and its confirmation; then waits for BoldSign to report the signer Completed.
+ *  Written with no live page to read (FO-6jb): each click is tried by role and words, and the answer names the last
+ *  thing seen, so the first dispatch says which step to change. Returns "vendor signed" or what stopped it. */
+const signBoldSignPage = async (pg: Page, docId: string, signerEmail: string): Promise<string> => {
+  const vendorSigned = async () => ((await relay!.state(docId))?.signers ?? []).some((x) => x.signerEmail === signerEmail && x.status === "Completed");
+  const seen: string[] = [];
+  const tryClick = async (what: string, l: ReturnType<Page["locator"]>) => {
+    if (!(await l.first().isVisible().catch(() => false))) return false;
+    await l.first().click({ timeout: 5_000 }).then(() => seen.push(what), () => undefined); return true;
+  };
+  const deadline = Date.now() + 150_000;
+  while (Date.now() < deadline) {
+    if (await vendorSigned()) return "vendor signed";
+    const agree = pg.getByRole("checkbox", { name: /agree|disclosure|consent/i });
+    if (await agree.first().isVisible().catch(() => false) && !(await agree.first().isChecked().catch(() => true))) { await agree.first().check({ timeout: 5_000 }).then(() => seen.push("disclosure"), () => undefined); continue; }
+    if (await tryClick("continue", pg.getByRole("button", { name: /^(continue|agree|accept|i agree|start)$/i }))) { await pg.waitForTimeout(1_000); continue; }
+    const typeTab = pg.getByRole("tab", { name: /^type$/i });
+    if (await typeTab.first().isVisible().catch(() => false)) {
+      await typeTab.first().click({ timeout: 5_000 }).catch(() => undefined);
+      const name = pg.getByRole("textbox").filter({ visible: true }).first();
+      if (await name.isVisible().catch(() => false) && !(await name.inputValue().catch(() => "x"))) await name.fill("Sample Signer").catch(() => undefined);
+      if (await tryClick("adopt", pg.getByRole("button", { name: /^(sign|insert|apply|adopt|adopt and sign|done|ok)$/i }).filter({ visible: true }))) { await pg.waitForTimeout(1_000); continue; }
+    }
+    if (await tryClick("finish", pg.getByRole("button", { name: /^(finish|complete|submit)$/i }).filter({ visible: true }))) { await pg.waitForTimeout(2_000); continue; }
+    if (await tryClick("yes", pg.getByRole("button", { name: /^(yes|confirm)$/i }).filter({ visible: true }))) { await pg.waitForTimeout(2_000); continue; }
+    if (await tryClick("signature box", pg.locator('[class*="signature" i], [data-field-type*="signature" i], [aria-label*="signature" i]').filter({ visible: true }))) { await pg.waitForTimeout(1_000); continue; }
+    if (await tryClick("sign tag", pg.getByText(/^(sign|click to sign|sign here)$/i).filter({ visible: true }))) { await pg.waitForTimeout(1_000); continue; }
+    await pg.waitForTimeout(2_000);
+  }
+  return `vendor page not finished (clicked: ${seen.join(", ") || "nothing"}; page title "${await pg.title().catch(() => "")}")`;
+};
+/** Finishes a signing session link: on the copy's stand-in page (stand-in rail), or on BoldSign's sandbox page with the
+ *  relay carrying BoldSign's own events to the copy's webhook (BoldSign rail). */
+const finish = async (pg: Page, url: string, done: () => boolean, vendor?: { reqId: string; signerId: string }): Promise<string> => {
   if (!url) return "no session link";
   const u = new URL(url, BASE);
+  if (BOLDSIGN) {
+    if (u.protocol !== "https:" || !(u.hostname === "boldsign.com" || u.hostname.endsWith(".boldsign.com"))) return `the session link is not BoldSign's (${u.host})`;
+    const docId = vendorDocOf(vendor?.reqId ?? ""), signerEmail = `${(vendor?.signerId ?? "").toLowerCase()}@signers.invalid`;
+    if (!docId || !vendor?.signerId) return "no BoldSign document id or signer for this request";
+    await pg.goto(u.toString(), { timeout: 60_000 });
+    const page = await signBoldSignPage(pg, docId, signerEmail);
+    if (page !== "vendor signed") return page;
+    return (await until(async () => { await relay!.poll(docId); return done(); }, 60_000)) ? "signed" : "vendor signed, not recorded on the copy";
+  }
   if (u.origin !== new URL(BASE).origin) return `the session link points off the copy (${u.host})`;
   await pg.goto(u.toString()); await pg.getByRole("button", { name: /^sign/i }).first().click({ timeout: 15_000 }).catch(() => undefined);
   return (await until(async () => done(), 30_000)) ? "signed" : "clicked, not recorded";
 };
+/** The signer id of a person on a request (the vendor's address is built from it), '' when none. */
+const signerIdOf = (reqId: string, personId: string) => reqId ? sql(`select coalesce((select id::text from fo_signer where request_id = '${reqId}' and person_id = '${personId}' limit 1), '')`) : "";
 /** A client signs by their emailed link through the public door: code by email (P-564), consent, session, sign. */
 const signByEmail = async (who: { email: string }, reqId: string, personId: string) => {
   let link = "";
@@ -161,7 +242,7 @@ const signByEmail = async (who: { email: string }, reqId: string, personId: stri
   const verify = await door("POST", `/api/public/sign/${token}/code/verify`, { code });
   const consent = await door("POST", `/api/public/sign/${token}/consent`, { agree: true, consentTextVersion: st.body?.consentTextVersion ?? st.body?.consent?.textVersion });
   const session = await door("GET", `/api/public/sign/${token}/session`);
-  const c = await fresh(); const how = await finish(c.page, String(session.body?.url ?? ""), () => signedOf(reqId, personId)); await c.ctx.close();
+  const c = await fresh(); const how = await finish(c.page, String(session.body?.url ?? ""), () => signedOf(reqId, personId), { reqId, signerId: signerIdOf(reqId, personId) }); await c.ctx.close();
   return { link: !!link, door: st.status, code: ask.status, gotCode: !!code, verify: verify.status, consent: consent.status, session: session.status, how, signed: signedOf(reqId, personId) };
 };
 
@@ -183,21 +264,25 @@ try {
   // ---------------------------------------------------------------------------------------------- W1 signing in the vendor's sandbox (no priced call)
   const r1 = requestOf(ra.id), REQ = r1.split("|")[0] ?? "";
   ok("J-54 W1 (FO-6 part 3, on main): Send made one live RETAINER signing request with one client signer and the firm signer", /^[0-9a-f-]{36}\|RETAINER\|SENT\|\w+\|1\|1$/.test(r1), r1 || "no fo_signature_request row");
-  ok("J-54 W1 (part missing: FO-6v, the vendor's sandbox adapter, held P-561; fails on every isolated copy, which has no sandbox key and so prices no call, until FO-6v runs on the Mac with the sandbox key): the request is carried by the vendor's sandbox (provider BOLDSIGN)",
-    r1.split("|")[3] === "BOLDSIGN", r1 || "no request");
+  // FO-6jb: the rail the walk chose carries the request: BoldSign's sandbox (a real BoldSign document id) with the key, the stand-in without.
+  const doc1 = vendorDocOf(REQ);
+  ok(BOLDSIGN ? "J-54 W1 (FO-6v, the vendor's sandbox adapter, bound by FO-6v part 2): the request is carried by BoldSign's sandbox (provider BOLDSIGN, a BoldSign document id), no priced call"
+    : "J-54 W1 (FO-6 part 4c, the stand-in for the vendor's sandbox; no PLATFORM_BOLDSIGN_API_KEY on this walk, so no vendor call): the request is carried by the stand-in (provider FAKE)",
+    r1.split("|")[3] === PROVIDER && (!BOLDSIGN || (doc1 !== "" && !doc1.startsWith("fake-"))), r1 || "no request");
 
   // ---------------------------------------------------------------------------------------------- W2-W3 the signature (fake adapter standing in for the sandbox)
   const w2 = await signByEmail(PA, REQ, PA.pid);
   ok("J-54 W2 (FO-6 part 4b, the public door, #3460): client A opens their emailed link, verifies the code, consents, and the signing session opens",
     w2.link && w2.door === 200 && w2.gotCode && w2.verify < 300 && w2.consent < 300 && w2.session === 200, w2);
-  ok("J-54 W2 (FO-6 part 4c, the fake's stand-in signing page, #3490, on 4b #3460): client A signs; their signer row is signed and the request reads CLIENT_SIGNED",
+  ok(`J-54 W2 (${BOLDSIGN ? "BoldSign's sandbox signing page, its events by the relay" : "FO-6 part 4c, the fake's stand-in signing page, #3490"}, on 4b #3460): client A signs; their signer row is signed and the request reads CLIENT_SIGNED`,
     w2.signed && REQ !== "" && requestOf(ra.id).split("|")[2] === "CLIENT_SIGNED", { how: w2.how, request: requestOf(ra.id) || "none" });
   // The firm signer agrees to sign electronically on the way in: FO-6 part 4c's strict body (#3490, routes.ts
   // FirmSigningLinkBody; the words' version is door.ts's CONSENT_TEXT_VERSION). Aligned by qa 8, 24 Nov: it posted {}
   // before, which part 4c answers 422.
   const fl = await api("POST", `/api/front-office/retainers/${ra.id}/firm-signing-link`, { consent: true, consentTextVersion: "sign-electronically-v1" }, tok);
-  const fc = await fresh(); const firmHow = await finish(fc.page, String(fl.body?.url ?? ""), () => requestOf(ra.id).split("|")[2] === "SIGNED"); await fc.ctx.close();
-  ok("J-54 W3 (FO-6 part 4c, the firm signer's link and the stand-in page, #3490): the representative signs last; the request reads SIGNED",
+  const firmSigner = REQ ? sql(`select coalesce((select id::text from fo_signer where request_id = '${REQ}' and role = 'FIRM' limit 1), '')`) : "";
+  const fc = await fresh(); const firmHow = await finish(fc.page, String(fl.body?.url ?? ""), () => requestOf(ra.id).split("|")[2] === "SIGNED", { reqId: REQ, signerId: firmSigner }); await fc.ctx.close();
+  ok(`J-54 W3 (FO-6 part 4c, the firm signer's link, #3490, and ${BOLDSIGN ? "BoldSign's sandbox signing page" : "the stand-in page"}): the representative signs last; the request reads SIGNED`,
     fl.status === 200 && requestOf(ra.id).split("|")[2] === "SIGNED", { link: brief(fl), how: firmHow });
 
   // ---------------------------------------------------------------------------------------------- W4 returns the signed file
@@ -225,10 +310,15 @@ try {
   const docs = await api("GET", `/api/front-office/people/${PA.pid}/documents`, undefined, tok);
   ok("J-54 W6 (FO-6d, the person's documents, on main): client A's person record lists the signed copy (its sha256)",
     !!sealedSha && docs.status === 200 && docs.text.includes(sealedSha), brief(docs));
-  await p.goto(`${BASE}/front-office/prospects/${A.id}`); await card.waitFor({ timeout: 30_000 }).catch(() => undefined);
+  await p.goto(`${BASE}/front-office/prospects/${A.id}`);
+  // The card loads its retainer after the page (it read "Loading the retainer…" when read at once): wait for the words.
+  const signedWords = await card.filter({ hasText: /signed/i }).waitFor({ timeout: 30_000 }).then(() => true, () => false);
   const cardWords = (await card.innerText().catch(() => "")).replace(/\s+/g, " ");
-  ok("J-54 W6 (part missing: FO-5s, the retainer card's signed-copy button; no open PR): the prospect's page says the retainer is signed and offers the signed copy",
-    requestOf(ra.id).split("|")[2] === "SIGNED" && /signed/i.test(cardWords) && (await card.getByRole("button", { name: /signed copy/i }).or(card.getByRole("link", { name: /signed copy/i })).count()) >= 1, cardWords.slice(0, 200));
+  ok("J-54 W6 (FO-5, the prospect's retainer card): the prospect's page says the retainer is signed", requestOf(ra.id).split("|")[2] === "SIGNED" && signedWords, cardWords.slice(0, 200));
+  // The card's signed-copy button (FO-5s) is R1.54-later under P-916's narrowed Done when (qa report 2026-12-06, "not scored").
+  const copyButton = await card.getByRole("button", { name: /signed copy/i }).or(card.getByRole("link", { name: /signed copy/i })).count();
+  if (copyButton >= 1) ok("J-54 W6 (FO-5s, R1.54-later): the prospect's card offers the signed copy", true, `${copyButton} buttons`);
+  else console.log(`HELD  J-54 [${RAIL}] W6 (FO-5s, the retainer card's signed-copy button): R1.54-later under P-916's narrowed Done when (qa report 2026-12-06, "not scored"); the card offers no signed copy yet`);
 
   // ---------------------------------------------------------------------------------------------- W7 any uploaded PDF can be sent for signature (FO-6d)
   const stageBefore = sql(`select stage_id from fo_prospect where id = '${B.id}'`);
@@ -268,7 +358,14 @@ try {
 
   ok("J-54: no page error during the walk", errors.length === 0, errors.slice(0, 5));
 } finally {
+  // BoldSign rail clean-up (FO-6jb): any envelope of this walk still in progress is withdrawn in the sandbox (bounded, 30 s).
+  if (relay) {
+    const open = sql(`select coalesce(string_agg(provider_document_id, ','), '') from fo_signature_request where firm_id = '${firmId}' and provider = 'BOLDSIGN' and status not in ('SIGNED', 'DECLINED', 'CANCELLED', 'EXPIRED')`).split(",").filter(Boolean);
+    const ends = await Promise.race([Promise.all(open.map((d) => relay.revokeIfOpen(d).catch(() => "unknown"))), new Promise<string[]>((r) => setTimeout(() => r(["timed out"]), 30_000))]);
+    console.log(`J-54 [${RAIL}] clean-up: ${open.length} envelope(s) not signed on the copy: ${ends.join(", ") || "none"}`);
+  }
   await browser.close();
   await db.$disconnect();
 }
+console.log(`J-54 ran on the ${RAIL.replace("rail: ", "")} (rail)`);
 process.exit(summary() ? 1 : 0);

@@ -1,0 +1,69 @@
+// FO-6jb (R1.54, QA-879; Lead 32's relay ruling of 6 Dec, qa report 2026-12-06-capability-r154-boldsign.md): the webhook
+// leg for a copy BoldSign cannot reach (a GitHub runner has no public URL). On Lead 32's three conditions:
+//   1. the signed PDF and the audit file are fetched by the app's own adapter from BoldSign's real sandbox API; the relay
+//      never makes or carries a file;
+//   2. the relay carries only the events BoldSign reports for that envelope: it reads the envelope's real state
+//      (GET /v1/document/properties, one call) and sends "Signed" once for each signer BoldSign reports Completed and
+//      "Completed" once when the envelope is, signed with the copy's own per-run webhook secret in BoldSign's format
+//      (x-boldsign-signature: t=<unix s>,s0=<HMAC-SHA256 of "<t>.<body>">, as adapters/boldsign.ts verifies);
+//   3. the webhook leg is a stand-in (the live webhook proof is a staging item, not a part of R1.54).
+// Each event is delivered once: a 2xx marks it; any other answer leaves it for the next `poll()`. Neither secret is ever
+// printed or returned; `log` gets statuses only. The Canada-region base only (P-561 (1)), the adapter's.
+// Test: tests/check_boldsign_relay.ts (a recorded vendor, no network).
+import { createHmac, randomUUID } from "node:crypto";
+
+export const BOLDSIGN_API = "https://api-ca.boldsign.com";
+type Fetch = (url: string, init: RequestInit) => Promise<Response>;
+type Signer = { id?: string | null; signerEmail?: string; status?: string };
+export type RelayOptions = { apiKey: string; hookSecret: string; hookUrl: string; fetchFn?: Fetch; log?: (line: string) => void; now?: () => Date };
+
+/** BoldSign's webhook signature header for `body` at unix second `t` (WebhookUtility's format). */
+export const hookSignature = (secret: string, t: number, body: string) => `t=${t},s0=${createHmac("sha256", secret).update(`${t}.`).update(body).digest("hex")}`;
+
+export class BoldSignRelay {
+  /** Delivered events, by "<documentId>|Signed|<signerEmail>" or "<documentId>|Completed". */
+  readonly delivered = new Set<string>();
+  private readonly f: Fetch;
+  constructor(private readonly o: RelayOptions) { this.f = o.fetchFn ?? ((u, i) => fetch(u, i)); }
+
+  /** The envelope's real state from the sandbox (status and signers), or null when BoldSign does not answer 200. */
+  async state(documentId: string): Promise<{ status: string; signers: Signer[] } | null> {
+    const r = await this.f(`${BOLDSIGN_API}/v1/document/properties?documentId=${encodeURIComponent(documentId)}`, { method: "GET", headers: { "X-API-KEY": this.o.apiKey, accept: "application/json" } });
+    if (r.status !== 200) { this.o.log?.(`relay: properties answered ${r.status}`); return null; }
+    const p = (await r.json().catch(() => ({}))) as { status?: unknown; signerDetails?: unknown };
+    const signers = Array.isArray(p.signerDetails) ? (p.signerDetails as Signer[]).map((s) => ({ id: s.id ?? null, signerEmail: s.signerEmail, status: s.status })) : [];
+    return { status: typeof p.status === "string" ? p.status : "", signers };
+  }
+
+  private async post(documentId: string, eventType: "Signed" | "Completed", signers: Signer[], actor: string | null): Promise<number> {
+    const body = JSON.stringify({ event: { id: `j54-${randomUUID()}`, created: Math.floor((this.o.now?.() ?? new Date()).getTime() / 1000), eventType },
+      context: { actor: actor ? { userType: "Signer", id: actor } : null }, data: { object: "document", documentId, signerDetails: signers } });
+    const t = Math.floor((this.o.now?.() ?? new Date()).getTime() / 1000);
+    const a = await this.f(this.o.hookUrl, { method: "POST", headers: { "content-type": "application/json", "x-boldsign-signature": hookSignature(this.o.hookSecret, t, body), "x-boldsign-event": eventType }, body });
+    this.o.log?.(`relay: ${eventType}${actor ? " (a signer)" : ""} → ${a.status}`);
+    return a.status;
+  }
+
+  /** One pass: read the envelope, send what BoldSign reports and was not delivered yet. Returns the envelope's status. */
+  async poll(documentId: string): Promise<string> {
+    const s = await this.state(documentId);
+    if (!s) return "";
+    for (const x of s.signers) {
+      const key = `${documentId}|Signed|${x.signerEmail ?? ""}`;
+      if (x.status === "Completed" && x.signerEmail && !this.delivered.has(key) && (await this.post(documentId, "Signed", s.signers, x.signerEmail)) < 300) this.delivered.add(key);
+    }
+    const done = `${documentId}|Completed`;
+    if (s.status === "Completed" && !this.delivered.has(done) && (await this.post(documentId, "Completed", s.signers, null)) < 300) this.delivered.add(done);
+    return s.status;
+  }
+
+  /** Clean-up: withdraws an envelope still in progress (a walk that stopped half way); never one that ended. */
+  async revokeIfOpen(documentId: string): Promise<"revoked" | "ended" | "unknown"> {
+    const s = await this.state(documentId);
+    if (!s) return "unknown";
+    if (s.status !== "InProgress") return "ended";
+    const r = await this.f(`${BOLDSIGN_API}/v1/document/revoke?documentId=${encodeURIComponent(documentId)}`, { method: "POST", headers: { "X-API-KEY": this.o.apiKey, "content-type": "application/json" }, body: JSON.stringify({ message: "Withdrawn by the j_54 walk's clean-up (Sample)." }) });
+    this.o.log?.(`relay: revoke answered ${r.status}`);
+    return r.ok ? "revoked" : "unknown";
+  }
+}

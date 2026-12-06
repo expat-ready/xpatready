@@ -1,0 +1,68 @@
+// FO-6jb (R1.54, QA-879): j_54's BoldSign relay (tests/journeys/boldsign-relay.ts) against a recorded vendor, no network.
+// Each rule has a pass and a fail: the events it sends pass the real adapter's webhook check (adapters/boldsign.ts
+// verifyWebhook) and name the right signer; a wrong secret is refused by that same check; it sends only what BoldSign
+// reports (no Signed for a signer still in progress, no Completed before the envelope is); each event once, and again
+// after a refused delivery; a properties answer that is not 200 sends nothing; the clean-up revokes only an envelope in
+// progress; the API key and the webhook secret never reach a log line or a delivered body. US$0, no vendor call.
+//   tsx studio/tests/check_boldsign_relay.ts
+import { boldSignSigning } from "../api/src/front-office/signing/adapters/boldsign.ts";
+import { Secret } from "../api/src/platform/config/secret.ts";
+import { BOLDSIGN_API, BoldSignRelay } from "./journeys/boldsign-relay.ts";
+import { recorder } from "./runtime/api.ts";
+
+const { ok, summary } = recorder();
+const KEY = "Sample-boldsign-key-0123456789", HOOK = "Sample-hook-secret-0123456789", DOC = "sample-doc-1";
+const A = "a1b2c3d4-0000-4000-8000-000000000001@signers.invalid", B = "a1b2c3d4-0000-4000-8000-000000000002@signers.invalid";
+const adapter = (secret: string) => boldSignSigning({ apiKey: new Secret("PLATFORM_BOLDSIGN_API_KEY", KEY), webhookSecret: new Secret("PLATFORM_BOLDSIGN_WEBHOOK_SECRET", secret), fetch: async () => new Response("", { status: 599 }) });
+
+/** A recorded vendor: properties answer `env` (or `status`), revoke answers 200, the hook answers `hook` in turn. */
+function vendor(state: { status: string; signers: { signerEmail: string; status: string }[] }, o: { props?: number; hook?: number[] } = {}) {
+  const posts: { headers: Record<string, string>; body: string }[] = [], calls: string[] = [], hook = [...(o.hook ?? [])];
+  const fetchFn = async (url: string, init: RequestInit) => {
+    calls.push(`${init.method} ${url.split("?")[0]}`);
+    if (url.startsWith(`${BOLDSIGN_API}/v1/document/properties`)) return new Response(JSON.stringify({ documentId: DOC, status: state.status, signerDetails: state.signers }), { status: o.props ?? 200 });
+    if (url.startsWith(`${BOLDSIGN_API}/v1/document/revoke`)) return new Response("", { status: 200 });
+    posts.push({ headers: init.headers as Record<string, string>, body: String(init.body) });
+    return new Response("{}", { status: hook.shift() ?? 200 });
+  };
+  return { posts, calls, fetchFn };
+}
+const logs: string[] = [];
+const relay = (v: ReturnType<typeof vendor>) => new BoldSignRelay({ apiKey: KEY, hookSecret: HOOK, hookUrl: "http://127.0.0.1:1/api/hooks/signing/boldsign", fetchFn: v.fetchFn, log: (l) => logs.push(l) });
+const verify = (secret: string, p: { headers: Record<string, string>; body: string }) => adapter(secret).verifyWebhook({ headers: p.headers, body: Buffer.from(p.body) });
+
+// 1. Only what BoldSign reports: A Completed, B in progress, the envelope in progress → one Signed (A), no Completed.
+const st = { status: "InProgress", signers: [{ signerEmail: A, status: "Completed" }, { signerEmail: B, status: "NotCompleted" }] };
+const v1 = vendor(st), r1 = relay(v1);
+await r1.poll(DOC);
+const types = v1.posts.map((p) => p.headers["x-boldsign-event"]);
+ok("FO-6jb relay: a signer BoldSign reports Completed gets one Signed; the one in progress none; no Completed before the envelope is", types.join(",") === "Signed", types);
+const e1 = v1.posts[0] ? await verify(HOOK, v1.posts[0]) : null;
+ok("FO-6jb relay: its Signed passes the real adapter's webhook check and names signer A", e1?.type === "signed" && e1.providerDocumentId === DOC && e1.signerId === A.split("@")[0], e1);
+ok("FO-6jb relay fail: the same event under another secret is refused by the adapter's check", v1.posts[0] ? (await verify("Another-hook-secret-0123456789", v1.posts[0])) === null : false);
+// 2. Once each: a second pass sends nothing new; then B and the envelope complete → Signed (B) and Completed, once each.
+await r1.poll(DOC);
+ok("FO-6jb relay: a second pass with nothing new sends nothing", v1.posts.length === 1, v1.posts.length);
+st.status = "Completed"; st.signers[1].status = "Completed";
+await r1.poll(DOC); await r1.poll(DOC);
+const t2 = v1.posts.map((p) => p.headers["x-boldsign-event"]).join(",");
+const e2 = v1.posts[2] ? await verify(HOOK, v1.posts[2]) : null;
+ok("FO-6jb relay: B's Signed and the envelope's Completed follow, once each, and Completed passes the adapter's check", t2 === "Signed,Signed,Completed" && e2?.type === "completed", { t2, e2 });
+// 3. A refused delivery is sent again on the next pass (and only then marked).
+const v3 = vendor({ status: "InProgress", signers: [{ signerEmail: A, status: "Completed" }] }, { hook: [503] }), r3 = relay(v3);
+await r3.poll(DOC);
+ok("FO-6jb relay fail: a delivery the copy refuses (503) is not marked delivered", r3.delivered.size === 0 && v3.posts.length === 1, r3.delivered.size);
+await r3.poll(DOC);
+ok("FO-6jb relay: the next pass sends it again and marks it", r3.delivered.size === 1 && v3.posts.length === 2, r3.delivered.size);
+// 4. A properties answer that is not 200 sends nothing.
+const v4 = vendor({ status: "Completed", signers: [{ signerEmail: A, status: "Completed" }] }, { props: 401 }), r4 = relay(v4);
+ok("FO-6jb relay fail: BoldSign answers 401 → nothing is sent", (await r4.poll(DOC)) === "" && v4.posts.length === 0, v4.posts.length);
+// 5. Clean-up: revoke only an envelope in progress.
+const v5 = vendor({ status: "InProgress", signers: [] }), v6 = vendor({ status: "Completed", signers: [] });
+const rv5 = await relay(v5).revokeIfOpen(DOC), rv6 = await relay(v6).revokeIfOpen(DOC);
+ok("FO-6jb relay: the clean-up revokes an envelope still in progress", rv5 === "revoked" && v5.calls.includes(`POST ${BOLDSIGN_API}/v1/document/revoke`), { rv5, calls: v5.calls });
+ok("FO-6jb relay fail: the clean-up never revokes an envelope that ended (Completed)", rv6 === "ended" && !v6.calls.some((c) => c.includes("revoke")), { rv6, calls: v6.calls });
+// 6. No secret in a log line or a delivered body.
+const all = [...logs, ...v1.posts.map((p) => p.body + JSON.stringify(p.headers))].join("\n");
+ok("FO-6jb relay: neither the API key nor the webhook secret reaches a log line or a delivered event", !all.includes(KEY) && !all.includes(HOOK) && logs.length > 0, logs.slice(0, 3));
+process.exit(summary() ? 1 : 0);
