@@ -124,9 +124,9 @@ R1.41	3	overlapping hours within one hour set are refused by the database (worde
 R1.42	1	The client's single-use link reschedules or cancels inside the firm's notice rule (later refused in words)	confirmed	qa/reports/2026-11-21-capability-R1.42-qa12b.md	bfd1b2de	2026-11-21
 R1.42	2	used or expired link refused	confirmed	qa/reports/2026-11-21-capability-R1.42-qa12b.md	bfd1b2de	2026-11-21
 R1.42	3	staff record the outcome and the note	confirmed	qa/reports/2026-11-21-capability-R1.42-qa12b.md	bfd1b2de	2026-11-21
-R1.43	1	A busy event in the connected calendar blocks the slot within minutes	not			
-R1.43	2	a booking appears there	not			
-R1.43	3	disconnecting stops both	not			
+R1.43	1	A busy event in the connected calendar blocks the slot within minutes	confirmed	qa/reports/2026-12-07-capability-R1.43.md	4542b80ca	2026-12-07
+R1.43	2	a booking appears there	confirmed	qa/reports/2026-12-07-capability-R1.43.md	4542b80ca	2026-12-07
+R1.43	3	disconnecting stops both	confirmed	qa/reports/2026-12-07-capability-R1.43.md	4542b80ca	2026-12-07
 R1.45	1	A template uses only picker fields	confirmed	qa/reports/2026-11-30-capability-R1.45-R1.35-R1.76.md	e173d711	2026-11-30
 R1.45	2	preview fills it from a chosen real record	confirmed	qa/reports/2026-11-30-capability-R1.45-R1.35-R1.76.md	e173d711	2026-11-30
 R1.45	3	an unknown field refused on save, named	confirmed	qa/reports/2026-11-30-capability-R1.45-R1.35-R1.76.md	e173d711	2026-11-30
