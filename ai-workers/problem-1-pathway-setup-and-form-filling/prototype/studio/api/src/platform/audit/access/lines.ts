@@ -40,7 +40,7 @@ import { auditEvent, AuditRefused } from "../audit-event.ts";
 import { auditContext } from "../context.ts";
 import { AuditActionNames } from "../firm-read/action-names.ts";
 import { FIRM_DATA, type FirmData } from "./declare.ts";
-import { firmsReadInRequest, ourStaffFirmsInRequest } from "./tracker.ts";
+import { fileSentInRequest, firmsReadInRequest, ourStaffFirmsInRequest } from "./tracker.ts";
 
 type Tx = Prisma.TransactionClient;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -169,6 +169,9 @@ export class SystemAccessLines implements NestInterceptor, OnModuleInit {
     // strict query reads it); on any other route a caller's `?firm=` is ignored by the handler, so it is never recorded,
     // and no line can be planted in a firm's access report.
     const f = data.firmFilter ? req.query?.firm : undefined, filters: Record<string, string> = typeof f === "string" && UUID.test(f) ? { firm: f.toLowerCase() } : {};
+    // PF-118 part 3 (SA-9-17): a download names its file (noteFileSent, tracker.ts).
+    const file = fileSentInRequest();
+    if (file) filters.file = file;
     // AUD-3 breach read (R1.87 P6): a read across firms that names firms in its answer (noteFirmsRead, tracker.ts: one breach's
     // affected and notified firms) also writes one firm-read line on each of their trails, in the same transaction as
     // its platform line: all or none, before the answer. Round 1 (breaker M1 on #3660): a firm's line names neither the
