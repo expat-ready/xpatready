@@ -133,3 +133,24 @@ Rerun on head `85063dc5` (own fresh copy on 4496, live AI off, US$0): `check_pf1
 **Verdict: Approve.**
 
 Reviewer: Approve 85063dc50b3f279bad8366d25fa05ee4d62f0b98
+
+## Round 4 (diff-only, merge resolution, eee2f66bb1)
+
+Scope: merge commit `eee2f66bb1` (origin/main `d590cf4877`, bringing QA-877 / PR #5289) on top of `f4ea751563`. A push after
+Approve, so it is reviewed as the diff of that push only (P-293).
+
+**0 Important, 0 Nit, 0 Pre-existing.**
+* **Resolution keeps both sides:** `git show eee2f66bb1 --cc` has one conflicted file, `api/src/features/platform-analytics.ts`.
+  Lines 8-9 import QA-877's `bindFeatureUsage, FeatureUsage` and part 3's `BusinessNumbers, BusinessNumbersController`; line 15
+  keeps `controllers: [BusinessNumbersController]`; line 17 keeps the `BusinessNumbers` provider; lines 19-20 take QA-877's
+  `FeatureUsage` factory that calls `bindFeatureUsage(u)`. `NightlyNumbers` and `ANALYTICS_NIGHTLY` are unchanged. Nothing dropped.
+* **No other hand-made change:** the combined diff shows only that file. Every other file in the merge comes from main unchanged.
+* **Interaction with part 3's Usage table:** none that breaks it. QA-877 records `staff_invite`, `case_open` and `document_upload`.
+  All three match `FEATURE` (`usage.ts:11`), so the nightly job turns them into `usage.<code>` rows that `routes.ts:74` reads by
+  prefix. `business-page.tsx:102-104` renders any code, so there is no fixed list to fall out of step. QA-877 moved
+  `BUSINESS_ZONE` to `zone.ts`, and `nightly.ts` re-exports it, so `routes.ts:22`'s import from `./nightly.ts` still resolves. The
+  `featureUsed` calls never throw, and with no port bound they record nothing, so the part 3 suites are unaffected.
+* **Rerun on `eee2f66bb1`:** `check_pf118_snapshot` **45 passed, 0 failed**. I did not rerun the others. The builder reports
+  business_browser 20/20, qa877_feature_usage 15/15 and j_118 16/16 twice on fresh copies.
+
+Verdict: Approve eee2f66bb183662a32ee40de3166ff57680cb35a

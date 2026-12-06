@@ -30,3 +30,12 @@ Comment 5 (pr-suites on d202ce01bc, run 47585925278, three parts red, none from 
 * part 17, check_launch_options S4 "1: tests/qa/qa_r118_part2_walk.ts": qa's walk from main 7312709e44 wrote its own /opt/pw-browsers rule. Main fixed it (07c0cd840a), and the merge above brings that fix.
 * part 18, check_pf22s_views_browser keyboard (Views menu, Escape): known flaky test on main, QA-864. No file of this PR is on that page.
 * part 19, check_forms_f3a1c "D4 break m1 … race" (not retried by design, F5): it got 201 and a 409 in words, the outcome the check names. Locally on d202ce01bc's code it passed 33/33 twice on fresh isolated copies. A timing race in the forms queue; no file of this PR is on its path (selected only because ports/audit.ts is shared).
+
+---
+Update (6 Dec, for Lead 37): the conflict with main (QA-877, #5289, in `api/src/features/platform-analytics.ts`) was resolved in eee2f66bb1, a merge of origin/main that keeps both sides: QA-877's `bindFeatureUsage` provider, and part 3's `BusinessNumbers` and its controller. GitHub shows #5279 mergeable on it.
+
+Comment 6 (the review line for the merge; diff-only round 4, `product/screens/PF-118/review.md`):
+
+Reviewer: Approve eee2f66bb183662a32ee40de3166ff57680cb35a
+
+(The combined diff `git show eee2f66bb1 --cc` touches only that one file. QA-877's three usage codes become `usage.<code>` rows that part 3's Usage table already reads by prefix. Checks on eee2f66bb1: check_pf118_business_browser 20/20, check_pf118_snapshot 45/0 (reviewer re-ran it: 45/0), check_qa877_feature_usage 15/15, j_118 16/16 twice on fresh isolated copies. The next commit adds only records: this file and review.md's round 4. No app file.)
