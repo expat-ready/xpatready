@@ -43,6 +43,18 @@ New: 0 Blocker · 0 Critical · 3 Major (QA-899, QA-901, QA-902) · 1 Minor (QA-
 ## Coverage and suites
 Not rerun: this round is a capability re-walk, and the merged PRs' ci runs cover the suites. The graph was not regenerated.
 
+## Lead 41's rulings (relayed by the Founder desk, 6 Dec)
+**(a) The Lead does the canada.ca spot-check.** These are the two grid values to check, as stored in the grid files:
+
+| Value | Page | Section | Quote (stored) | Date read |
+|---|---|---|---|---|
+| FSW age 36 = 11 points (`samples/score-grids/express-entry-fsw.json`, `fsw.age`) | https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/who-can-apply/federal-skilled-workers.html | Selection factors › Age (maximum 12 points) | "36 \| 11" | 2026-12-05 |
+| CRS age 18, with a spouse = 90 points; without = 99 (`samples/score-grids/express-entry-crs.json`, `crs.age`) | https://www.canada.ca/en/immigration-refugees-citizenship/services/immigrate-canada/express-entry/check-score/crs-criteria.html | A. Core/human capital factors › Age | "18 years of age \| 90 \| 99" | 2026-12-05 |
+
+**(b) W5 is not rewritten.** It asserts two things: the case stores `scores`, and "From the lead" shows on the case. CS-106c's backlog row still requires both: "(1) `api/src/assessments.ts` … stores and returns `scores[]`" and "(2) … shows "From the lead (release N, <date>)" beside the case's own runs". So by the ruling it stays as it is. It remains a code-text check (Question 2 is answered by this ruling).
+**(c) Works needs a GitHub run of walks.yml on main's head.** The local passes here (j_106 11/11 on four copies) are evidence, not the verdict. The row stays Partial in any case, on QA-899 to QA-902.
+**Push:** refused with 403 four times (the last after the claude.ai status check said cloud sessions could work in the repository). Per the ruling it was not retried. The commits are saved as one patch, `r1106-qa.patch`, in the session's scratch folder.
+
 ## Questions for the Lead
 1. canada.ca is unreachable from this cloud session (DNS, then refused at the auto-mode check, quoted above). Who spot-checks `fsw.age` "36 | 11" and `crs.age` "18 years of age | 90" against the live pages: a Mac lane, or the AS-1c lane's read of 5 Dec (`screens/AS-1c/sources-2026-12-05.md`)?
 2. j_106 W5 is a source-text grep, not a walk of the case. Should qa rewrite W5 to open a case from this prospect and read its assessment (CS-106c), before the Works walk?
