@@ -1,0 +1,50 @@
+// PF-19mc (R1.52): the mailbox connection routes.
+//   GET  /api/platform/mailboxes                  the firm's mailboxes (Owner, Admin) and the person's own, masked, with health
+//   POST /api/platform/mailboxes/connect          {kind: FIRM|PERSONAL} → {url}: the provider's consent page (FIRM needs the key)
+//   POST /api/platform/mailboxes/:id/check        checks it again: Connected only when the probe answers
+//   POST /api/platform/mailboxes/:id/disconnect   revokes, DISCONNECTED, purges unfiled email
+//   GET  /api/public/mailbox/callback             the provider sends the browser back here (public: the sealed state is
+//                                                 the authority, AG-10-33); 303 to the page the person started from, with
+//                                                 the outcome only (no token, code or address in the address bar)
+// Another firm's mailbox, another person's personal one, or a firm one without the key all answer the same 404.
+import { Body, Controller, Get, Inject, Param, Post, Query, Req, Res } from "@nestjs/common";
+import { OpenRead } from "../../../core.ts";
+import { AnyStaff, staffOf, type StaffContext } from "../../identity/keys.ts";
+import { MailboxConnections, type CallbackOutcome } from "./connections.ts";
+
+type Res = { status(c: number): Res; setHeader(k: string, v: string): unknown; end(b?: string): unknown };
+export const CALLBACK_PATH = "/api/public/mailbox/callback";
+/** Sample: where the browser lands until Settings → Connections and My account → Email exist (their screens are a later
+ *  row; this row's touch list has no screen). */
+export const LANDING_PATH = "/account";
+
+/** The landing address for an outcome: only the outcome, the role and a fixed reason word. */
+export function landing(appUrl: string, o: CallbackOutcome): string {
+  const q = new URLSearchParams({ mailbox: o.outcome, ...(o.kind ? { kind: o.kind.toLowerCase() } : {}), ...(o.reason ? { reason: o.reason } : {}) });
+  return `${appUrl}${LANDING_PATH}?${q}`;
+}
+const one = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
+
+@Controller("api/platform")
+export class MailboxController {
+  constructor(@Inject(MailboxConnections) private readonly m: MailboxConnections) {}
+  @Get("mailboxes") @AnyStaff("the person's own mailboxes for everyone; the firm's with agent/integration-mail-receive:manage, checked by the service")
+  list(@Req() r: { platform?: StaffContext }) { return this.m.list(staffOf(r)); }
+  @Post("mailboxes/connect") @AnyStaff("PERSONAL for everyone (AG-10-68 rule 7); FIRM needs agent/integration-mail-receive:manage, checked by the service")
+  connect(@Req() r: { platform?: StaffContext }, @Body() b: unknown) { return this.m.start(staffOf(r), b); }
+  @Post("mailboxes/:id/check") @AnyStaff("one's own personal mailbox, or a firm one with agent/integration-mail-receive:manage, checked by the service")
+  check(@Req() r: { platform?: StaffContext }, @Param("id") id: string) { return this.m.verify(staffOf(r), id); }
+  @Post("mailboxes/:id/disconnect") @AnyStaff("one's own personal mailbox, or a firm one with agent/integration-mail-receive:manage, checked by the service")
+  disconnect(@Req() r: { platform?: StaffContext }, @Param("id") id: string) { return this.m.disconnect(staffOf(r), id); }
+}
+
+@Controller("api/public")
+export class MailboxCallbackController {
+  constructor(@Inject(MailboxConnections) private readonly m: MailboxConnections, @Inject("MAILBOX_APP_URL") private readonly appUrl: string) {}
+  @OpenRead("PF-19mc: the provider's OAuth callback (AG-10-33): the sealed, single-use state is the only authority; it stores a mailbox only after its probe")
+  @Get("mailbox/callback")
+  async callback(@Query() q: Record<string, unknown>, @Res() res: Res) {
+    const o = await this.m.callback({ code: one(q.code), state: one(q.state), error: one(q.error) });
+    res.status(303); res.setHeader("Location", landing(this.appUrl, o)); res.setHeader("Cache-Control", "no-store"); res.setHeader("Referrer-Policy", "no-referrer"); res.end();
+  }
+}
