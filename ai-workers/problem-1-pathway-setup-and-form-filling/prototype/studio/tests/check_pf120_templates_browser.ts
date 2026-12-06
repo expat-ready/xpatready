@@ -1,0 +1,307 @@
+// PF-120 part 3b (R1.120; BACKLOG row PF-120 part 3; SA-5-21, -22, -24, -25, -48, -50, -61, -78; P-916, P-896 (4)): our
+// console's Templates page and one template's workspace, walked in a browser on an isolated copy (its own database and port,
+// never :4400), each step checked against the API or the database underneath, a pass and a fail each:
+//   B3  the catalogue filters by kind, module and channel (in the address); a filter with no match shows its words and
+//       Clear filters;
+//   B1  a Content publisher drafts, Publish with an empty note is refused on its field, Publish shows the refusal on the field
+//       in words ("{{ case_ref }} is not a field"), nothing published; fixed, saved and published with a note: version 1;
+//   B1b with unsaved changes the button reads "Save and publish" and publishes the text on screen (version 2);
+//   B2  "Send me a test": an unsaved change asks to save first (Send disabled); saved, the test reaches only the signed-in
+//       person's own demo inbox ("[Test]", the test waits for the mail) and writes one ALLOWED line;
+//   B4  Roll back asks for a reason (an empty one is refused on its field) and publishes a new version (rollback of 1);
+//   B6b the draft saved on version 2 is now out of date: no Save draft or Publish, "Compare and move" shows the published
+//       wording beside the draft before "Move my draft onto version 3" re-saves it (never in one click);
+//   B6  a version published from a second tab: Publish here reads "Changed since you opened it", nothing published; Load the
+//       latest, then the publish passes;
+//   B5  an ExpatReady email: a Content publisher sees the read-only words, no Publish and no Roll back, and a forced POST is
+//       403 PLATFORM_OWNER_ONLY; the Platform Owner publishes it from the page;
+//   N   a Support member (no list key) reads the no-key words; an unknown key reads "We can't find this template.";
+//   K   keyboard only (open a template, switch channel with the arrow keys, edit and save a draft); axe-core WCAG 2.2 A/AA 0 at
+//       1440 and 1024 (list, workspace, publish dialog, roll back dialog, test dialog, compare dialog).
+// Sample staff and templates only; US$0, no model call; live AI off. Screenshots (deviceScaleFactor 1) in
+// product/screens/pf-120-templates/screenshots/ (git-ignored). Run from prototype/:
+//   zsh studio/tools/isolated.sh pf120b 4809 start AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local && tsx studio/tests/check_pf120_templates_browser.ts 4809 xr_studio_pf120b
+// (the form run-suites.sh reads; it starts and stops the copy itself. By hand, stop it after: isolated.sh pf120b 4809 stop)
+import { mkdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { chromium, type Page } from "playwright";
+import { client, recorder } from "./runtime/api.ts";
+import { TEMPLATES_COPY as C } from "../web/src/modules/system/templates-contract.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
+const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
+
+const [PORT, DBNAME] = [Number(process.argv[2] ?? 4809), process.argv[3] ?? "xr_studio_pf120b"];
+if (PORT === 4400 || DBNAME === "xr_studio_demo") { console.log("refused: never the demo on :4400"); process.exit(2); }
+const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
+const SHOTS = join(STUDIO, "..", "..", "product", "screens", "pf-120-templates", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const { ok, summary } = recorder();
+const { sql: rawSql } = client(PORT, DBNAME);
+const sql = (q: string) => (rawSql(q) ?? "").split("\n")[0].trim();
+type Ans = { status: number; body: any };   // eslint-disable-line @typescript-eslint/no-explicit-any -- API answers are read loosely, as in the other checks
+const api = async (t: string | null, path: string, method = "GET", body?: unknown): Promise<Ans> => {
+  const r = await fetch(`${BASE}/api${path}`, { method, headers: { "content-type": "application/json", ...(t ? { authorization: `Bearer ${t}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const text = await r.text(); let j: unknown = null; try { j = JSON.parse(text); } catch { /* not JSON */ }
+  return { status: r.status, body: j };
+};
+const RUN = Date.now().toString(36);
+const seed = (email: string, name: string, role: string) => sql(`with s as (insert into plat_system_staff (id, email, display_name) values (gen_random_uuid(), '${email}', '${name}') on conflict (email) do update set display_name = excluded.display_name returning id)
+  insert into plat_system_role_grant (id, staff_id, role_code) select gen_random_uuid(), id, '${role}' from s where not exists (select 1 from plat_system_role_grant g where g.staff_id = s.id and g.ended_at is null) returning staff_id`);
+const idOf = (email: string) => sql(`select id from plat_system_staff where email = '${email}'`);
+const token = async (email: string) => (await api(null, "/system/session/local", "POST", { email, secondStep: true })).body?.token as string;
+const until = async <T>(fn: () => Promise<T | null | undefined>, what: string, ms = 20_000): Promise<T> => {
+  const end = Date.now() + ms;
+  for (;;) { const v = await fn(); if (v) return v; if (Date.now() > end) throw new Error(`timed out waiting for ${what}`); await new Promise((r) => setTimeout(r, 250)); }
+};
+type Mail = { subject: string; body: string };
+const mails = async (to: string) => ((await api(null, `/demo/platform-inbox?address=${encodeURIComponent(to)}`)).body?.messages ?? []) as Mail[];
+const lines = (route: string, outcome: string, staffId: string, key: string) => Number(sql(`select count(*) from plat_system_audit where route = '${route}' and outcome = '${outcome}' and staff_id::text = '${staffId}' and target::text like '%${key}%'`));
+
+await api(null, "/session");
+const OWNER = "ops.sample@expatready.example.com", SUPPORT = "support.sample@expatready.example.com", PUB = `publisher.${RUN}@expatready.example.com`;
+seed(PUB, `Content publisher ${RUN}`, "platform-content-publisher");
+const tOwner = await token(OWNER), tPub = await token(PUB);
+const T = "/system/templates";
+const MOD = `Bookings ${RUN}`, MOD2 = `Invoices ${RUN}`;
+const K1 = `bookings.pf120b_${RUN}.confirmed`, K2 = `invoices.pf120b_${RUN}.sent`, K3 = `platform.pf120b_${RUN}.welcome`;
+const base = { recipient: "the client", priority: "MUST", release: "R1", defaultPurpose: "TRANSACTIONAL" };
+const made = await Promise.all([
+  api(tOwner, T, "POST", { ...base, key: K1, name: `Booking confirmed ${RUN}`, kind: "AUTOMATIC", firingClass: 1, owningModule: MOD, channels: ["EMAIL", "WHATSAPP"], fields: { client_name: ["EMAIL", "WHATSAPP"], booking_date: ["EMAIL", "WHATSAPP"], meeting_link: ["EMAIL"] } }),
+  api(tOwner, T, "POST", { ...base, key: K2, name: `Invoice sent ${RUN}`, kind: "LIBRARY", owningModule: MOD2, channels: ["EMAIL"], fields: { client_name: ["EMAIL"] } }),
+  api(tOwner, T, "POST", { ...base, key: K3, name: `Welcome to ExpatReady ${RUN}`, kind: "EXPATREADY_EMAIL", owningModule: `Account ${RUN}`, recipient: "the firm's Owner", channels: ["EMAIL"], fields: { first_name: ["EMAIL"], sign_in_link: ["EMAIL"] }, mustKeep: ["sign_in_link"] }),
+]);
+ok("setup: three Sample catalogue entries made through the API (concept Q3), a Content publisher seeded", made.every((m) => m.status === 201) && !!tPub && !!idOf(PUB), made.map((m) => m.body));
+const PUB_ID = idOf(PUB);
+const open1 = async (key: string) => (await api(tOwner, `${T}/${key}`)).body as { versions: { channel: string; language: string; version: number; state: string; body: string; subject: string | null; rollbackOf: number | null; note: string | null }[]; drafts: { channel: string; language: string; baseVersion: number; body: string }[] };
+const en = (key: string) => open1(key).then((t) => ({ versions: t.versions.filter((v) => v.channel === "EMAIL" && v.language === "en"), draft: t.drafts.find((d) => d.channel === "EMAIL" && d.language === "en") }));
+
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
+const errors: string[] = [];
+const fresh = async (width = 1440, height = 900) => { const c = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, reducedMotion: "reduce", locale: "en-GB" }); const p = await c.newPage(); p.on("pageerror", (e) => errors.push(String(e))); return p; };
+const signIn = async (p: Page, email: string) => {
+  await p.goto(`${BASE}/system`);
+  await p.getByLabel("Work email").fill(email);
+  await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByRole("navigation", { name: "Console" }).waitFor({ timeout: 30_000 });
+};
+const axe = async (p: Page, what: string) => { const r = await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze(); ok(`K (WCAG 2.2): axe-core finds no violation: ${what}`, r.violations.length === 0, r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(", ")}`).join("; ")); };
+const shot = (p: Page, name: string) => p.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true });
+const row = (p: Page, key: string) => p.locator(`[data-template-row="${key}"]`);
+const toList = async (p: Page) => { await p.getByRole("navigation", { name: "Console" }).getByRole("link", { name: "Templates" }).click(); await p.locator("[data-templates-page] table, [data-templates-empty]").first().waitFor({ timeout: 30_000 }); };
+const openTemplate = async (p: Page, key: string) => { await p.goto(`${BASE}/system/templates/${key}`); await p.locator(`[data-template-key="${key}"]`).waitFor({ timeout: 30_000 }); };
+const body = (p: Page) => p.locator('[data-field="body"]');
+const subject = (p: Page) => p.locator('[data-field="subject"]');
+const done = (p: Page, re: RegExp) => p.locator("[data-template-done]").filter({ hasText: re }).waitFor({ timeout: 20_000 }).then(() => true, () => false);
+
+try {
+  // ── B3: the catalogue and its filters ──
+  const p = await fresh();
+  await signIn(p, PUB);
+  await toList(p);
+  ok("B3 pass: a Content publisher reaches Templates from the menu; the three Sample templates are listed, the ExpatReady email among them, each \"Not published\"",
+    await row(p, K1).isVisible() && await row(p, K2).isVisible() && await row(p, K3).isVisible() && (await row(p, K1).locator("[data-template-published]").innerText()).includes(C.notPublished));
+  await shot(p, "list-1440");
+  await axe(p, "the Templates list at 1440");
+  await p.locator('[data-filter="kind"]').selectOption("LIBRARY");
+  await p.waitForURL(/kind=LIBRARY/);
+  const kindOk = await until(async () => await row(p, K2).isVisible() && !(await row(p, K1).isVisible()) && !(await row(p, K3).isVisible()), "the kind filter").catch(() => false);
+  await p.locator('[data-filter="kind"]').selectOption("");
+  await p.locator('[data-filter="module"]').selectOption(MOD);
+  await p.waitForURL(/module=/);
+  const modOk = await until(async () => await row(p, K1).isVisible() && !(await row(p, K2).isVisible()), "the module filter").catch(() => false);
+  await p.locator('[data-filter="module"]').selectOption("");
+  await p.locator('[data-filter="channel"]').selectOption("WHATSAPP");
+  await p.waitForURL(/channel=WHATSAPP/);
+  const chanOk = await until(async () => await row(p, K1).isVisible() && !(await row(p, K2).isVisible()) && !(await row(p, K3).isVisible()), "the channel filter").catch(() => false);
+  ok("B3 pass: the catalogue filters by kind, module and channel, each kept in the address", kindOk && modOk && chanOk, { kindOk, modOk, chanOk });
+  await p.locator('[data-filter="kind"]').selectOption("LIBRARY");   // a library starter by WhatsApp: none
+  const noMatch = await p.locator("[data-templates-no-match]").innerText({ timeout: 10_000 }).catch(() => "");
+  ok("B3 fail: a filter with no match shows its words and Clear filters, which brings the list back", noMatch.includes(C.noMatch) && await p.locator("[data-clear-filters]").isVisible(), noMatch);
+  await p.locator("[data-clear-filters]").click();
+  await row(p, K1).waitFor({ timeout: 10_000 });
+
+  // ── B1: draft, the refusal in words, fix, publish ──
+  await row(p, K1).getByRole("link").click();
+  await p.locator(`[data-template-key="${K1}"]`).waitFor({ timeout: 30_000 });
+  ok("B1: the workspace opens on Email · English, nothing published yet", (await p.locator("[data-firms-get]").innerText()).includes(C.notYet) && await p.locator('[data-channel-tab="EMAIL"][aria-selected="true"]').isVisible());
+  await subject(p).fill("Booking confirmed for {{ client_name }}");
+  await body(p).fill("Hello {{ client_name }},\nyour booking on {{ booking_date }} is confirmed. Your file: {{ case_ref }}.");
+  await p.locator("[data-save-draft]").click();
+  const saved1 = await done(p, new RegExp(C.saved.slice(0, 20)));
+  ok("B1: Save draft keeps the draft (firms still get nothing); the draft is in the database, no version", saved1 && (await en(K1)).draft?.body.includes("case_ref") === true && (await en(K1)).versions.length === 0);
+  await p.locator("[data-publish-open]").click();
+  await p.locator("[data-publish-confirm]").click();
+  const noteErr = await p.getByRole("dialog").getByText(C.noteNeeded).isVisible({ timeout: 5_000 }).catch(() => false);
+  ok("B1 fail: Publish with an empty change note is refused on its field; nothing published", noteErr && (await en(K1)).versions.length === 0);
+  await axe(p, "the Publish dialog at 1440");
+  await p.locator('[data-field="note"]').fill("First wording");
+  await p.locator("[data-publish-confirm]").click();
+  const summary1 = await p.locator("[data-refusal-summary]").innerText({ timeout: 15_000 }).catch(() => "");
+  // The words on the field itself: the note the message box names (aria-describedby), as a screen reader reads it.
+  const noteId = await body(p).getAttribute("aria-describedby");
+  const refusal = noteId ? await p.locator(`[id="${noteId}"]`).innerText().catch(() => "") : "";
+  await shot(p, "workspace-refusal-1440");
+  ok("B1 fail: Publish shows the refusal on the field in words (\"{{ case_ref }} is not a field of this template.\") and in a summary; the draft stays as typed; nothing published",
+    /\{\{ case_ref \}\} is not a field of this template/.test(summary1) && /\{\{ case_ref \}\} is not a field of this template/.test(refusal) && await body(p).getAttribute("aria-invalid") === "true" && (await body(p).inputValue()).includes("case_ref") && (await en(K1)).versions.length === 0, { summary1, refusal: refusal.slice(0, 300) });
+  await axe(p, "the workspace with a refusal at 1440");
+  await body(p).fill("Hello {{ client_name }},\nyour booking on {{ booking_date }} is confirmed.");
+  await p.locator("[data-save-draft]").click();
+  await done(p, new RegExp(C.saved.slice(0, 20)));
+  await p.locator("[data-publish-open]").click();
+  const label1 = await p.locator("[data-publish-confirm]").innerText();
+  await p.locator('[data-field="note"]').fill("First wording");
+  await p.locator("[data-publish-confirm]").click();
+  const pub1 = await done(p, /Version 1 published/);
+  const v1 = await en(K1);
+  ok("B1 pass: fixed, saved and published with a change note: version 1 is Published with the note; the draft is gone; the page says firms get version 1",
+    label1 === "Publish" && pub1 && v1.versions.length === 1 && v1.versions[0].state === "Published" && v1.versions[0].note === "First wording" && !v1.draft && (await p.locator("[data-firms-get]").innerText()).includes(C.firmsGet(1)), { label1, v1 });
+
+  // ── B1b: Save and publish ──
+  const typed = "Hello {{ client_name }},\nyour booking on {{ booking_date }} is confirmed. See you then.";
+  await body(p).fill(typed);
+  await p.locator("[data-publish-open]").click();
+  const label2 = await p.locator("[data-publish-confirm]").innerText();
+  await p.locator('[data-field="note"]').fill("Added a closing line");
+  await p.locator("[data-publish-confirm]").click();
+  const pub2 = await done(p, /Version 2 published/);
+  const v2 = await en(K1);
+  ok("B1b pass: with unsaved changes the button reads \"Save and publish\" and publishes the text on screen as version 2; version 1 reads Superseded",
+    label2 === "Save and publish" && pub2 && v2.versions[0].version === 2 && v2.versions[0].body === typed && v2.versions[1].state === "Superseded", { label2, v2: v2.versions.map((v) => [v.version, v.state]) });
+
+  // ── B2: Send me a test ──
+  await body(p).fill(`${typed} (draft)`);
+  await p.locator("[data-test-open]").click();
+  const unsaved = await p.locator("[data-test-unsaved]").innerText({ timeout: 5_000 }).catch(() => "");
+  const sendDisabled = await p.locator("[data-test-send]").isDisabled();
+  ok("B2 fail: with an unsaved change the test asks to save first and Send is disabled; nothing sent", unsaved === C.testUnsaved && sendDisabled && (await mails(PUB)).length === 0, { unsaved, sendDisabled });
+  await p.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+  await p.locator("[data-save-draft]").click();
+  await done(p, new RegExp(C.saved.slice(0, 20)));
+  const ownerMails0 = (await mails(OWNER)).filter((m) => m.subject.startsWith("[Test]")).length;
+  await p.locator("[data-test-open]").click();
+  const to = await p.locator("[data-test-to]").innerText();
+  await axe(p, "the test dialog at 1440");
+  await p.locator("[data-test-send]").click();
+  const queued = await done(p, /Test on its way/);
+  const mail = await until(async () => (await mails(PUB)).find((m) => m.subject.startsWith("[Test]")), "the test in the demo inbox").catch(() => null);
+  ok("B2 pass: \"Send me a test\" names the signed-in person's own address only; the test reaches their demo inbox (\"[Test]\", Sample details), nobody else's; one ALLOWED line, nothing else sent",
+    to === C.testTo(PUB) && queued && !!mail && mail.subject === `[Test] Booking confirmed for Sample client_name` && mail.body.includes("(draft)") && (await mails(PUB)).length === 1
+    && (await mails(OWNER)).filter((m) => m.subject.startsWith("[Test]")).length === ownerMails0 && lines("/api/system/templates/:key/test-send", "ALLOWED", PUB_ID, K1) === 1, { to, mail });
+
+  // ── B4: Roll back ──
+  await p.locator('[data-rollback-open="1"]').click();
+  await p.locator("[data-rollback-confirm]").click();
+  const reasonErr = await p.getByRole("dialog").getByText(C.reasonNeeded).isVisible({ timeout: 5_000 }).catch(() => false);
+  ok("B4 fail: Roll back with an empty reason is refused on its field; nothing published", reasonErr && (await en(K1)).versions.length === 2);
+  await axe(p, "the Roll back dialog at 1440");
+  await p.locator('[data-field="reason"]').fill("Version 2's closing line was wrong");
+  await p.locator("[data-rollback-confirm]").click();
+  const rb = await done(p, /Version 3 published \(a rollback of version 1\)/);
+  const v3 = await en(K1);
+  ok("B4 pass: Roll back to 1 with a reason publishes version 3 with version 1's wording (rollback of 1, the reason as its note); 1 and 2 stay as they were",
+    rb && v3.versions[0].version === 3 && v3.versions[0].rollbackOf === 1 && v3.versions[0].body === v1.versions[0].body && v3.versions[0].note === "Version 2's closing line was wrong" && v3.versions.length === 3, v3.versions.map((v) => [v.version, v.rollbackOf, v.note]));
+
+  // ── B6b: the draft saved on version 2 is out of date ──
+  await p.reload(); await p.locator(`[data-template-key="${K1}"]`).waitFor({ timeout: 30_000 });
+  const outdated = await p.locator("[data-draft-outdated]").innerText({ timeout: 10_000 }).catch(() => "");
+  ok("B6b fail: an out-of-date draft offers no Save draft and no Publish, only Compare and move; the draft is not moved",
+    outdated === C.outdated(2, 3) && (await p.locator("[data-publish-open]").count()) === 0 && (await p.locator("[data-save-draft]").count()) === 0 && (await en(K1)).draft?.baseVersion === 2, outdated);
+  await p.locator("[data-draft-outdated]").locator("xpath=ancestor::*[@role='status'][1]").locator("[data-compare-open]").click();
+  const compare = await p.locator("[data-compare]").innerText({ timeout: 10_000 });
+  await axe(p, "the Compare and move dialog at 1440");
+  await shot(p, "compare-1440");
+  const beforeMove = (await en(K1)).draft?.baseVersion;
+  await p.locator("[data-move-confirm]").click();
+  const moved = await done(p, /now sits on version 3/);
+  ok("B6b pass: Compare and move shows the published version 3's wording beside the draft before anything moves; \"Move my draft onto version 3\" re-saves it on version 3",
+    compare.includes("Published now · version 3") && compare.includes("Your draft") && compare.includes("(draft)") && beforeMove === 2 && moved && (await en(K1)).draft?.baseVersion === 3 && await p.locator("[data-publish-open]").isVisible(), compare.slice(0, 300));
+
+  // ── B6: a version published from a second tab ──
+  const p2 = await fresh();
+  await signIn(p2, PUB);
+  await openTemplate(p2, K1);
+  await p2.locator("[data-publish-open]").click();
+  await p2.locator('[data-field="note"]').fill("From the second tab");
+  await p2.locator("[data-publish-confirm]").click();
+  await done(p2, /Version 4 published/);
+  await p2.context().close();
+  await body(p).fill(`${typed} Third tab words.`);
+  await p.locator("[data-save-draft]").click();
+  await done(p, new RegExp(C.saved.slice(0, 20)));
+  await p.locator("[data-publish-open]").click();
+  await p.locator('[data-field="note"]').fill("Stale publish");
+  await p.locator("[data-publish-confirm]").click();
+  const staleTitle = await p.locator('[data-template-trouble="STALE_VERSION"]').locator("xpath=ancestor::*[@role='status'][1]").innerText({ timeout: 15_000 }).catch(() => "");
+  ok("B6 fail: a version published from a second tab: Publish here reads \"Changed since you opened it\" with Load the latest; nothing published", staleTitle.includes("Changed since you opened it") && staleTitle.includes("Load the latest") && (await en(K1)).versions.length === 4, staleTitle);
+  await p.locator("[data-load-latest]").click();
+  await p.locator("[data-firms-get]").filter({ hasText: C.firmsGet(4) }).waitFor({ timeout: 10_000 });
+  await p.locator("[data-publish-open]").click();
+  await p.locator('[data-field="note"]').fill("After loading the latest");
+  await p.locator("[data-publish-confirm]").click();
+  const pub5 = await done(p, /Version 5 published/);
+  ok("B6 pass: after Load the latest the page says firms get version 4 and the publish passes as version 5", pub5 && (await en(K1)).versions[0].version === 5);
+
+  // ── B5: an ExpatReady email ──
+  await openTemplate(p, K3);
+  const ro = await p.locator("[data-read-only]").innerText({ timeout: 10_000 }).catch(() => "");
+  await subject(p).fill("Welcome, {{ first_name }}");
+  await body(p).fill("Sign in here: {{ sign_in_link }}");
+  await p.locator("[data-save-draft]").click();
+  const roSaved = await done(p, new RegExp(C.saved.slice(0, 20)));
+  const forced = await api(tPub, `${T}/${K3}/publish`, "POST", { channel: "EMAIL", language: "en", note: "Forced", expectedVersion: 0, draft: (await api(tPub, `${T}/${K3}`)).body?.drafts?.[0]?.draft ?? "" });
+  ok("B5 fail: an ExpatReady email shows a Content publisher the read-only words and no Publish or Roll back (the draft saves); a forced POST is 403 PLATFORM_OWNER_ONLY",
+    ro === C.readOnly && (await p.locator("[data-publish-open]").count()) === 0 && (await p.locator("[data-rollback-open]").count()) === 0 && roSaved && forced.status === 403 && forced.body?.code === "PLATFORM_OWNER_ONLY", { ro, forced: forced.body });
+  await shot(p, "expatready-email-read-only-1440");
+  const po = await fresh();
+  await signIn(po, OWNER);
+  await openTemplate(po, K3);
+  await po.locator("[data-publish-open]").click();
+  const oursWords = await po.getByRole("dialog").innerText();
+  await po.locator('[data-field="note"]').fill("First welcome");
+  await po.locator("[data-publish-confirm]").click();
+  const ownerPub = await done(po, /Version 1 published/);
+  ok("B5 pass: the Platform Owner publishes the ExpatReady email from the page (\"applies to every send at once, with no notice\")", oursWords.includes(C.publishOurs) && ownerPub && (await en(K3)).versions[0]?.version === 1, oursWords.slice(0, 200));
+  await po.context().close();
+
+  // ── N: no key, unknown key ──
+  const ps = await fresh();
+  await signIn(ps, SUPPORT);
+  await ps.goto(`${BASE}/system/templates`);
+  const notYours = await ps.locator('[data-not-yours="/system/templates"]').innerText({ timeout: 15_000 }).catch(() => "");
+  const supMenu = await ps.getByRole("navigation", { name: "Console" }).getByRole("link").allInnerTexts().catch(() => [] as string[]);
+  ok("N fail: a Support member (no system/template:list) has no Templates entry and reads the no-key words on the address", /permission this page needs/.test(notYours) && !supMenu.includes("Templates"), { notYours, supMenu });
+  await ps.context().close();
+  await p.goto(`${BASE}/system/templates/nothing.pf120b_${RUN}`);
+  const nf = await p.locator("[data-template-not-found]").innerText({ timeout: 15_000 }).catch(() => "");
+  ok("N fail: an unknown key reads \"We can't find this template.\" with Back to Templates", nf === C.notFound && await p.getByRole("link", { name: "Back to Templates" }).isVisible(), nf);
+  await p.context().close();
+
+  // ── K: keyboard only, and 1024 ──
+  const pk = await fresh(1024, 800);
+  await signIn(pk, PUB);
+  await pk.goto(`${BASE}/system/templates?q=${RUN}`);
+  await row(pk, K2).waitFor({ timeout: 30_000 });
+  await axe(pk, "the Templates list at 1024");
+  const focusOn = async (sel: string, max = 60) => { for (let i = 0; i < max; i++) { await pk.keyboard.press("Tab"); if (await pk.evaluate((s) => !!document.activeElement?.matches(s), sel)) return true; } return false; };
+  const toLink = await focusOn(`[data-template-row="${K1}"] a`);
+  await pk.keyboard.press("Enter");
+  await pk.locator(`[data-template-key="${K1}"]`).waitFor({ timeout: 30_000 });
+  const toTab = await focusOn('[data-channel-tab="EMAIL"]');
+  await pk.keyboard.press("ArrowRight");
+  const onWa = await pk.locator('[data-channel-tab="WHATSAPP"][aria-selected="true"]').waitFor({ timeout: 5_000 }).then(() => true, () => false);
+  const toBody = await focusOn('[data-field="body"]');
+  await pk.keyboard.type("Hello {{ client_name }}, your booking is confirmed.");
+  const toSave = await focusOn("[data-save-draft]");
+  await pk.keyboard.press("Enter");
+  const kSaved = await done(pk, new RegExp(C.saved.slice(0, 20)));
+  const wa = (await open1(K1)).drafts.find((d) => d.channel === "WHATSAPP" && d.language === "en");
+  ok("K pass: keyboard only: Tab to a template and Enter, the arrow key moves to the WhatsApp tab, type the message, Tab to Save draft and Enter: the WhatsApp draft is saved",
+    toLink && toTab && onWa && toBody && toSave && kSaved && wa?.body === "Hello {{ client_name }}, your booking is confirmed.", { toLink, toTab, onWa, toBody, toSave, kSaved });
+  await axe(pk, "the workspace at 1024");
+  await shot(pk, "workspace-1024");
+  await pk.context().close();
+  ok("K: no page error during the walk", errors.length === 0, errors.slice(0, 5));
+} finally {
+  await browser.close();
+}
+process.exit(summary() ? 1 : 0);
