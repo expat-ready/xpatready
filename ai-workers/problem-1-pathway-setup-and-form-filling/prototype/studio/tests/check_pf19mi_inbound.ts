@@ -191,7 +191,7 @@ try {
   const [ra, rb] = await Promise.all([sync.syncMailbox(A.id, INFO_A), sync.syncMailbox(A.id, INFO_A)]);
   const after = await db.msgEmail.count({ where: { firmId: A.id } }), twiceRows = await db.msgEmail.count({ where: { mailboxId: INFO_A, providerMessageId: twice.id } });
   ok("PF-19mi I6 pass: a second run and a run from a cursor moved back bring nothing new; a new message read by two runs at once → one row",
-    again.fetched === 0 && back.fetched === 0 && back.duplicate > 0 && twiceRows === 1 && after === before + 1, { again, back, ra, rb, before, after });
+    again.fetched === 0 && back.fetched === 0 && back.duplicate > 0 && twiceRows === 1 && after === before + 1 && ra.error === null && rb.error === null && ra.filed + rb.filed === 1 && ra.duplicate + rb.duplicate >= 1, { again, back, ra, rb, before, after });
   ok("PF-19mi I6 fail (the database refuses a second row of one provider message id)", await db.msgEmail.create({ data: { firmId: A.id, mailboxId: INFO_A, direction: "INBOUND", providerMessageId: twice.id, threadKey: "x", fromAddress: "a@sample.example", sentAt: new Date() } }).then(() => false, (e) => (e as { code?: string }).code === "P2002"));
 
   // ------------------------------------------------------------------------------------------- I8: firm walls
@@ -221,6 +221,43 @@ try {
   ok("PF-19mi I9 fail: nothing runs before the next slot; the next run comes 5 minutes on", early === null && late?.filedId === PROS_A.id && SYNC_JOB === "messages.mailbox.sync", { early: !!early, late: !!late });
   const r2 = new MailMatchRegistry(); r2.register("front-office", fakeMailMatcher(["fo-lead"], {}));
   ok("PF-19mi I9 fail: a second module claiming a kind, or a second matcher for a module, is refused", (await throwsCode(async () => r2.register("cases", fakeMailMatcher(["fo-lead"], {})))).includes("already belongs") && (await throwsCode(async () => r2.register("front-office", fakeMailMatcher(["x"], {})))).includes("already has"));
+
+  // ------------------------------------------------------------------------------------------- R1: review round 1
+  {
+    // I1: one message the provider cannot hand over readably (PROVIDER_ERROR) is passed by; the next one still files.
+    const poison = mail("client-a@sample.example", "info@firm-a.example"), after1 = mail("client-a@sample.example", "info@firm-a.example");
+    const { MailboxRefused } = await import("../ports/mailbox.ts");
+    const flaky = { ...fake, provider: fake.provider, async fetchMessage(c: Parameters<typeof fake.fetchMessage>[0], id: string) { if (id === poison.id) throw new MailboxRefused("PROVIDER_ERROR", "unreadable"); return fake.fetchMessage(c, id); } };
+    const syncP = new MailboxSync({ db: new Db(), port: flaky as never, box: () => box, audit: audit as never, match: registry, files });
+    const rr = await syncP.syncMailbox(A.id, INFO_A), rr2 = await syncP.syncMailbox(A.id, INFO_A);
+    const mbx = await db.msgMailbox.findUnique({ where: { id: INFO_A } });
+    ok("PF-19mi R1 I1 pass: an unreadable message is passed by, the next one files, the cursor moves on, and the mailbox says message_unreadable",
+      rr.unreadable === 1 && rr.error === null && (await row(INFO_A, after1.id))?.filedId === PROS_A.id && rr2.unreadable === 0 && mbx?.lastErrorCode === "message_unreadable", { rr, rr2, code: mbx?.lastErrorCode });
+    ok("PF-19mi R1 I1 fail: the unreadable message is not stored", (await row(INFO_A, poison.id)) === null);
+    await db.msgMailbox.update({ where: { id: INFO_A }, data: { lastErrorCode: null } });
+    // I3: an unreadable From is kept as "" (unknown sender), never the mailbox's own address.
+    const odd = mail("undisclosed-recipients:;", "info@firm-a.example");
+    await sync.syncMailbox(A.id, INFO_A);
+    const eOdd = await row(INFO_A, odd.id);
+    ok("PF-19mi R1 I3 pass: an unreadable From is stored as an unknown sender (\"\"), INBOUND, in Unmatched", eOdd?.fromAddress === "" && eOdd.direction === "INBOUND" && eOdd.unmatched?.state === "OPEN", eOdd);
+    ok("PF-19mi R1 I3 fail: it is never recorded as sent by the firm's own mailbox", eOdd?.fromAddress !== "info@firm-a.example");
+    // nit 3: a non-ASCII address is linked but not learned (msg_address_link holds plain ASCII), never a 500.
+    const uni = mail("jos\u00e9@sample.example", "info@firm-a.example");
+    await sync.syncMailbox(A.id, INFO_A);
+    const eUni = await row(INFO_A, uni.id);
+    const lu = await inbox.link(adminCtx, eUni!.unmatched!.id, { record: { kind: FO_PROSPECT, id: PROS_A.id }, learnAddress: true });
+    ok("PF-19mi R1 nit 3 pass/fail: a non-ASCII sender is linked (filed) but not learned, no error", lu.linked && !lu.learned && (await row(INFO_A, uni.id))?.filedId === PROS_A.id, lu);
+    // I2: a run that throws still queues the firm's next run; one throwing mailbox does not stop the others.
+    const clock3 = new FakeClock(new Date("2026-12-07T10:00:00Z")), jobs3 = fakeJobs(clock3);
+    const broken = new MailboxSync({ db: new Db(), port: fake, box: () => { throw new Error("box down"); }, audit: audit as never, match: registry, files, now: () => clock3.now() });
+    await MailboxSync.start(jobs3, broken);
+    await broken.queue(jobs3, A.id);
+    await jobs3.runDue();
+    const keys = jobs3.jobs.map((j) => j.key), slot = Math.floor(clock3.now().getTime() / SYNC_EVERY_MS);
+    const res = await broken.syncFirm(A.id);
+    ok("PF-19mi R1 I2 pass: a run whose mailboxes all throw still queues the next slot", keys.includes(`${SYNC_JOB}:${A.id}:${slot + 1}`) && jobs3.jobs.filter((j) => j.status === "failed").length === 0, keys);
+    ok("PF-19mi R1 I2 fail: each throwing mailbox is one sync_failed result, the others still run (two mailboxes in firm A)", res.length === 2 && res.every((x) => x.error === "sync_failed"), res);
+  }
 
   // ------------------------------------------------------------------------------------------- I7: no content in logs
   logPort.info("pf19mi_check_marker", { step: "logs" });

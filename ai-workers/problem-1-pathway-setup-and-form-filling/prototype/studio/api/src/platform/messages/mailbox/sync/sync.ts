@@ -49,7 +49,7 @@ export type SyncDeps = {
 };
 
 /** What one mailbox's run did: counts only (the job's log line). */
-export type SyncResult = { fetched: number; duplicate: number; filed: number; unmatched: number; skipped: number; error: string | null };
+export type SyncResult = { fetched: number; duplicate: number; filed: number; unmatched: number; skipped: number; unreadable: number; error: string | null };
 
 export class MailboxSync {
   constructor(private readonly d: SyncDeps) {}
@@ -60,17 +60,25 @@ export class MailboxSync {
   async syncFirm(firmId: string): Promise<SyncResult[]> {
     const ids = await withFirm(firmId, () => this.d.db.msgMailbox.findMany({ where: firmScope(firmId, { status: "CONNECTED" as const }), orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true } }));
     const out: SyncResult[] = [];
-    for (const m of ids) out.push(await this.syncMailbox(firmId, m.id));
+    // One mailbox's failure never stops the firm's others (review r1 I2): it is counted with a code, never its words.
+    for (const m of ids) {
+      try { out.push(await this.syncMailbox(firmId, m.id)); }
+      catch { this.log().warn("mailbox_sync_failed", { code: "sync_failed" }); out.push({ fetched: 0, duplicate: 0, filed: 0, unmatched: 0, skipped: 0, unreadable: 0, error: "sync_failed" }); }
+    }
     return out;
   }
 
   /** The job: this firm's run, then the next one queued SYNC_EVERY_MS later (its key is the slot, so a repeat queues once). */
   async runJob(run: JobRun, jobs: JobPort): Promise<void> {
     if (!run.firmId) return;
-    const results = await this.syncFirm(run.firmId);
-    const sum = (k: keyof Omit<SyncResult, "error">) => results.reduce((n, r) => n + r[k], 0);
-    this.log().info("mailbox_sync_run", { mailboxes: results.length, fetched: sum("fetched"), filed: sum("filed"), unmatched: sum("unmatched"), duplicate: sum("duplicate"), skipped: sum("skipped"), failed: results.filter((r) => r.error).length });
-    await this.queue(jobs, run.firmId, new Date(this.now().getTime() + SYNC_EVERY_MS));
+    // The next run is queued whatever this one does (review r1 I2): a throw never ends the firm's chain.
+    try {
+      const results = await this.syncFirm(run.firmId);
+      const sum = (k: keyof Omit<SyncResult, "error">) => results.reduce((n, r) => n + r[k], 0);
+      this.log().info("mailbox_sync_run", { mailboxes: results.length, fetched: sum("fetched"), filed: sum("filed"), unmatched: sum("unmatched"), duplicate: sum("duplicate"), skipped: sum("skipped"), unreadable: sum("unreadable"), failed: results.filter((r) => r.error).length });
+    } finally {
+      await this.queue(jobs, run.firmId, new Date(this.now().getTime() + SYNC_EVERY_MS));
+    }
   }
 
   /** Queues the firm's run at `at` (keyed by the firm and the 5-minute slot). */
@@ -84,7 +92,7 @@ export class MailboxSync {
 
   /** One mailbox: its new messages since its cursor, each filed or put in Unmatched once. */
   async syncMailbox(firmId: string, mailboxId: string): Promise<SyncResult> {
-    const r: SyncResult = { fetched: 0, duplicate: 0, filed: 0, unmatched: 0, skipped: 0, error: null };
+    const r: SyncResult = { fetched: 0, duplicate: 0, filed: 0, unmatched: 0, skipped: 0, unreadable: 0, error: null };
     if (!this.d.port) return { ...r, error: "not_set_up" };
     const port = this.d.port;
     return withFirm(firmId, async () => {
@@ -110,6 +118,9 @@ export class MailboxSync {
           await this.d.db.msgMailbox.updateMany({ where: firmScope(firmId, { id: m.id, status: "CONNECTED" as const }), data: { syncCursor: cursor, lastCheckedAt: this.now() } });
           if (ch.message_ids.length < 100) break;
         }
+        // A message the provider could not hand over in a readable form is passed by (the cursor moves on), and said on
+        // the mailbox as a code, so a person sees it (review r1 I1).
+        if (r.unreadable) await this.d.db.msgMailbox.updateMany({ where: firmScope(firmId, { id: m.id, status: "CONNECTED" as const }), data: { lastErrorCode: "message_unreadable" } });
       } catch (e) {
         // The provider's words never reach a log: its code only. The cursor stays where the last whole page left it.
         r.error = e instanceof MailboxRefused ? e.code.toLowerCase() : "sync_failed";
@@ -124,10 +135,17 @@ export class MailboxSync {
     if (await db.msgEmail.count({ where: firmScope(firmId, { mailboxId: m.id, providerMessageId: id }) })) { r.duplicate++; return; }
     let msg: MailboxMessage;
     try { msg = await this.d.port!.fetchMessage(conn, id); }
-    catch (e) { if (e instanceof MailboxRefused && e.code === "NOT_FOUND") { r.skipped++; return; } throw e; }
+    catch (e) {
+      if (e instanceof MailboxRefused && e.code === "NOT_FOUND") { r.skipped++; return; }
+      // One unreadable message (too many recipients, a subject past the limit: PROVIDER_ERROR from the adapter) must not
+      // stall the mailbox (review r1 I1): it is counted and passed by. A refused token or a timeout still stops the run.
+      if (e instanceof MailboxRefused && e.code === "PROVIDER_ERROR") { r.unreadable++; return; }
+      throw e;
+    }
     r.fetched++;
+    // An unreadable From is kept as "" (an unknown sender), never as the mailbox's own address (review r1 I3).
     const from = mailAddress(msg.from) ?? "", to = msg.to.map(mailAddress).filter((a): a is string => !!a), cc = msg.cc.map(mailAddress).filter((a): a is string => !!a);
-    const direction = from === m.address ? "OUTBOUND" as const : "INBOUND" as const;
+    const direction = from !== "" && from === m.address ? "OUTBOUND" as const : "INBOUND" as const;
     const outside = [...new Set([from, ...to, ...cc])].filter((a) => a && !own.has(a));
     const decision = await this.decideFor(firmId, m.id, msg, outside);
     const personal = m.ownerStaffId !== null;
@@ -141,7 +159,7 @@ export class MailboxSync {
       await db.$transaction(async (tx) => {
         await tx.msgEmail.create({ data: {
           id: emailId, firmId, mailboxId: m.id, direction, providerMessageId: msg.provider_message_id, rfcMessageId: msg.rfc_message_id, inReplyTo: msg.in_reply_to,
-          references: msg.in_reply_to ? [msg.in_reply_to] : [], threadKey: msg.thread_key, fromAddress: from || m.address, toAddresses: to, ccAddresses: cc, subject: msg.subject,
+          references: msg.in_reply_to ? [msg.in_reply_to] : [], threadKey: msg.thread_key, fromAddress: from, toAddresses: to, ccAddresses: cc, subject: msg.subject,
           sentAt: new Date(msg.sent_at), bodyFileKey,
           ...(filed ? { filedKind: filed.record.kind, filedId: filed.record.id, filedBy: "RULE" as const, filedRule: filed.rule, filedAt: at } : {}),
         } });
@@ -152,6 +170,8 @@ export class MailboxSync {
           before: null, after: null });
       });
     } catch (e) {
+      // No row names the body now: it goes (review r1 nit 1), so no personal data is left that the purge cannot reach.
+      if (bodyFileKey && this.d.files) await this.d.files.delete(firmId, bodyFileKey).catch(() => undefined);
       // Two runs at once: the unique index keeps one row; the other is a duplicate.
       if ((e as { code?: string }).code === "P2002") { r.duplicate++; return; }
       throw e;
