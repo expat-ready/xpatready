@@ -32,6 +32,8 @@ Mutation: the own-case check on ?caseId= removed -> tests/check_pf4ps_portal_str
 
 **Checks (this copy, 6 Dec).** `check_pf4ps_portal_stream` 30/30, exit 0. `graph.mjs --check` exit 0. `count-any`: 413, the same as the base. `eslint` is clean on the three files. `run-suites.sh --changed origin/main..HEAD`: RESULT_PENDING.
 
+**Push guard (Lead 37, 6 Dec).** The first push was refused: a local commit held a fixed test-only signing string in the suite. The suite now holds no key at all; it makes a random one each run (`randomBytes(32)`). With the founder's yes, the two unpushed local commits were folded into one commit on 0a84675873 before the first push. Nothing on GitHub was rewritten. `git log -p origin/main..HEAD | grep -c "pf4ps-shared-local-secret"` → 0: no commit on the branch holds the string.
+
 **Duplicate check:** searched BACKLOG*.md and history (PF-4ps, PF-4p, FO-14: no stream route), open PRs (6 Dec; #3771 is the old concept, records only; part (c) has no PR touching these files), main's code at 0a84675873 (`api/portal/stream`, `client-identity/stream.ts`, `platform-client-portal-stream.ts`: none) and qa/BUGS.md (portal stream: none); none.
 
 **Docs read:** none (no new library API; Nest's `@Query`, zod `strict` and Prisma `$queryRaw` follow the code already here, as in `client-identity/service.ts` and `platform/http/input.ts`).
