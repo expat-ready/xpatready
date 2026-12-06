@@ -282,3 +282,21 @@ Verdict: Approve e6b4c5d5527d1aa656eb36d9773a53ae26103cf4
 * Nothing run: the merge changes no code of this PR. QA-887's fix was reviewed in #5389.
 
 Verdict: Approve f02707da1d037ff393276fb8deb0f893a8958ba5
+
+## Round 8 (diff-only, takeover lane, 6 Dec 14:4x IST; Lead 38)
+
+0 Important, 0 Nit, 0 Pre-existing. A new lane took over at the account switch. No new code, and no merge of main: main merges with no conflict (`git merge-tree`), so P-270 applies.
+
+* `f02707da1d..886e7a5d409fafdd25d4cc3778ec116cd24e2b36` (round 7's records) changes only records: this file, the hand-over and the pr-comments file.
+* Against the last approval the Lead posted (11388a5b89), this PR's own app files are unchanged. Two changes came from #4993, and both were reviewed there:
+  - the AS-1x migration, renamed to 20261206062600 with one header-comment line changed (`git diff -M`);
+  - check_cs106c_case_scores.ts, a test-only fix. It compares grid, total and lines with keys sorted, because jsonb reorders keys, and it adds a guard that the carried scores are not empty.
+* Fresh CI on 886e7a5d409fafdd25d4cc3778ec116cd24e2b36: every check is green, including walk j_106, pr-suites (24 parts), ci, pr-rules and Claude Approvals. Mergify Merge Protections is still open: it waits on depends-on #4993, which is still a draft.
+* Local runs, each on a fresh isolated copy in a cloud container set up with cloud-setup.sh:
+  - j_106: 11/11;
+  - check_as1c: 26/26;
+  - check_as1x: 22/22;
+  - check_cs106c: 46/46;
+  - migration-slots: PASS.
+
+Verdict: Approve 886e7a5d409fafdd25d4cc3778ec116cd24e2b36

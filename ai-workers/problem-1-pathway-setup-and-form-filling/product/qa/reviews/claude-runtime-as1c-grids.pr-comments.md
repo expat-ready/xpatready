@@ -102,3 +102,17 @@ Lines to post, in order:
 Lead allows round 3: round 7 is a merge of main for QA-887's fix (#5389), allowed by Lead 38 (P-933); merge-only review, 0 findings.
 
 Reviewer: Approve f02707da1d037ff393276fb8deb0f893a8958ba5
+
+## Round 8, 6 Dec 09:1x UTC (takeover, diff-only; Lead 38)
+
+A new lane took over and found nothing red. On 886e7a5d409fafdd25d4cc3778ec116cd24e2b36 every check is green, including walk j_106 and pr-suites. The merge waits only on Mergify's depends-on rule for #4993, which is still a draft and is ahead at 93353e1c75.
+
+Main merges with no conflict, so main was not merged again (P-270). Local runs on fresh copies: j_106 11/11, check_as1c 26/26, check_as1x 22/22, check_cs106c 46/46, migration-slots PASS. Diff-only review: Approve, 0 findings (screens/AS-1c/review-parts-2-4.md, "Round 8").
+
+These lines replace the round 6 and round 7 lines above, which were not posted. Only records follow 886e7a5d409fafdd25d4cc3778ec116cd24e2b36.
+
+Lines to post, in order:
+
+Lead allows round 3: rounds 6-8 carry #4993's re-stamp and CS-106c test fix (reviewed there) and a merge of main for QA-887 (#5389, P-933); this PR's own files are unchanged since e6b4c5d552; diff-only review, 0 findings.
+
+Reviewer: Approve 886e7a5d409fafdd25d4cc3778ec116cd24e2b36
