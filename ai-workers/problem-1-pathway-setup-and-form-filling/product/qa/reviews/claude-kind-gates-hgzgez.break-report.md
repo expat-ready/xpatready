@@ -1,128 +1,68 @@
-# Break report: claude/kind-gates-hgzgez @ 5af0d46135 (CS-W4 part 1, R1.3 Walls between firms)
+# Break report: claude/kind-gates-hgzgez (CS-W4 part 1, R1.3 Walls between firms)
 
-Breaker: Claude Code, adversarial pass, 5 Dec. Scope: migration `20261206010000_shared__csw4_case_walls` (+ `rollback.sql`),
-`tests/check_csw4_walls.ts`, `tests/check_pf12_walls.ts` changes. Method: two scratch databases on 127.0.0.1:54329 built from
-every migration (`brk_csw4_pre` without this migration, `brk_csw4_all` with it), plus `brk_csw4_rb` = all + `rollback.sql`.
-Attacks run as `xr_app` with `set_config('app.firm_id', <firm A>, true)` in a transaction. Firm A = `…4401`, firm B = `…4402`
-(Sample). All scratch databases were dropped. The API was not exercised: the database told the whole story.
+Breaker: Claude Code, adversarial pass. Scope: migration `20261206010000_shared__csw4_case_walls` (+ `rollback.sql`),
+`tests/check_csw4_walls.ts`, `tests/check_pf12_walls.ts` changes. Method: scratch databases on 127.0.0.1:54329 built from every
+migration (with and without this one, and with `rollback.sql` applied afterwards). Attacks ran as `xr_app` with `app.firm_id`
+set to firm A (`…4401`) against firm B (`…4402`) rows. All values are Sample. Every scratch database was dropped. The API was
+not exercised.
 
-**Verdict: no Blocker. One Major (a new wall bypass that comes from the owner move), two Minor. The direct walls hold.**
+## Findings and status
 
-## Major
+| # | Severity | Finding | Status |
+|---|---|---|---|
+| M1 | Major | Any firm could attach the 36 reader-owned (BYPASSRLS) trigger functions to its own temporary table and read across the wall. `case_firm_fill` and `case_answers_firm_fill` even take the table name from the trigger's arguments (firm B's `firm_id` read; `c83_filing_insert_guard` showed a walled enum value in its error) | **Fixed** in 0c03b79 (EXECUTE revoked from PUBLIC; retested in runs 2 and 3) |
+| M2 | Major | `fo_dup_live_party()` (FO-9b, person merge: the "names a merged-away record" guard), reader-owned and runnable by PUBLIC, builds `SELECT … FROM %I` from `TG_TABLE_NAME` with `pg_temp` on its search_path. A temporary table named like a walled table made it read that real row by id, and its uuid cast error showed any chosen column (`"Firm B Secret Client"`). Older than this PR, but it opened the 23 new walls | **Fixed** in 09ec912 (run 3 below) |
+| m1 | Minor | `case_answers_firm_fill`'s "a parent this caller cannot see is refused" guarantee never switches on, because it now runs as BYPASSRLS. On the three unwalled answer tables, firm A can write an answer into firm B's client. Not a regression; the claim that the rules "hold as before" hides it | Open (not re-tested) |
+| m2 | Minor | "Never deleted" covers direct statements only. `delete from runtime_case` (still on FIRM_ID_ELSEWHERE) of a firm-B case cascades to firm B's walled `review_round` and `case_milestone` rows. The PR body and the suite line should say so | Open (not re-tested) |
 
-**M1. Any firm can reach across the wall by firing the reader-owned trigger functions from its own temporary table.**
-CS-W4 moves 36 trigger functions to `xr_wall_reader` (BYPASSRLS) as SECURITY DEFINER. Their access lists stay NULL, so PUBLIC can
-EXECUTE them. `xr_app` has TEMP on the database, so it can attach any of them to a temporary table it owns, and they then run
-as the reader with no wall. Two of them take the table name from the trigger's own arguments (`case_firm_fill`,
-`case_answers_firm_fill`: `EXECUTE format('SELECT firm_id FROM %I WHERE id = $1', TG_ARGV[0])`), so `xr_app` chooses which
-walled table they read. This reaches PF-12's tables too, which is new: on main the same function ran as the caller and saw nothing.
-Repro (as xr_app, firm A; `…d1` is a firm-B `fo_person` row, `…c1` a firm-B `review_round` row with kind `reapprove`):
-```sql
-begin; select set_config('app.firm_id','00000000-0000-4000-8000-000000004401',true);
-select count(*) from fo_person where id='…d1';                          -- 0 (the wall holds directly)
-create temp table p1(id uuid, firm_id uuid);
-create trigger t before insert on p1 for each row execute function public.case_firm_fill('fo_person','id');
-insert into p1(id) values ('…d1'); select firm_id from p1;               -- …4402: firm B's row exists, and its firm
-create temp table p2(round_id uuid, status text, opened_by text);
-create trigger t before insert on p2 for each row execute function public.c83_filing_insert_guard();
-insert into p2 values ('…c1','sent',null);
--- ERROR: review_round_filing: a reapprove round cannot start a filing as sent   (firm B's walled value, in the message)
-```
-On `brk_csw4_pre` the first probe returns NULL (the function ran as the caller). The second probe also answers there, but only
-because review_round was not walled yet. Other guards can be used the same way as yes/no tests on walled rows, for example
-`case_at_risk_check_insert` (does a case_milestone with this id, case and due date exist?) and `c83_form_guard` (does a
-validated_copy with this sha256 exist?). I found no write path: `case_review_mark_fill`, the one reader function that writes,
-keeps its EXECUTE grant to its owner only. What leaks is limited to row existence, firm_id and the enum values shown in error
-messages, and the attacker needs SQL as xr_app. That is the threat the wall is there to stop, hence Major. The same class
-already exists for PF-12's own reader functions (about 100 on main with PUBLIC EXECUTE, none taking a table name as an
-argument). `check_csw4_walls` and `check_pf12_walls` never test this channel. Possible remedies, for the owner to choose:
-REVOKE EXECUTE … FROM PUBLIC on reader-owned trigger functions (PostgreSQL checks EXECUTE when the trigger is created, not when
-it fires), and/or REVOKE TEMP ON DATABASE FROM PUBLIC; then add a probe for it. File: `migration.sql` lines 38-52 (`$readers$`).
+## Held (runs 1-2, summary)
+* The direct walls on the 23 tables: read, update, delete, move and insert across firms are refused. No firm means nothing is
+  read. `''` counts as no firm, and a firm id that is not a UUID raises an error. `ON CONFLICT DO UPDATE` and `MERGE` on B's id
+  are refused or do nothing. `COPY TO` shows only A's rows and `COPY FROM` is refused. `SET ROLE xr_data` is refused. No view
+  reads the 23 tables, and no grant includes TRUNCATE.
+* After the M1 fix, these 72 attempts were all refused: `CREATE [CONSTRAINT] TRIGGER` on a temporary table with each of the 36
+  functions. These channels were refused too: a rule, a wrapper function, `SET ROLE xr_staff_bypass`, `INHERITS`, `PARTITION OF`,
+  `LIKE INCLUDING ALL`, `ALTER … OWNER`, `GRANT`. The app still works: inserts into `case_milestone` and `firm_case_counter`
+  succeed, and their guards refuse bad writes.
+* Rollback: the pre and all+rollback catalogue snapshots are identical in effect. The 35 acls are written out explicitly where
+  main has NULL. `check_csw4_walls.ts`: 27/27 in run 1, 32/32 in run 2.
 
-## Minor
+## Run 3: head 09ec912 (the M2 fix)
 
-**m1. `case_answers_firm_fill`'s own guarantee is cancelled without comment.** Its body says a parent "this caller cannot see
-(another firm's, once row-level security is on: break r1 M1) is never taken … refused". `answer_subject` is now walled, but the
-function runs as BYPASSRLS, so the caller sees every firm's subjects. On the unwalled `client_canonical_answer`,
-`client_fact_record` and `client_group_answer`, a firm-A session that names `firm_id` = B and a firm-B `subject_id` writes an
-answer into firm B's client. This is not a regression: on main answer_subject was unwalled and the same insert worked. But the
-PR's claim that the rules "hold as before" hides that the break-r1-M1 defence never switches on. Fix it when those three tables
-are walled, and record it in the allow-file row.
+Scratch databases `brk3_pre` (without CS-W4), `brk3_all` (every migration) and `brk3_rb` (all + `rollback.sql`). Each was seeded
+as the owner with firms A and B, a firm-B `party_profile` (display name `Firm B Secret Client`), a firm-B `fo_person`
+(created_by `Firm B Secret Creator`), and a firm-A live person plus a firm-A merged-away person. All three were dropped
+afterwards. **Verdict: M2 fixed. No new Blocker or Major. One Minor (m3, a gap in the test).**
 
-**m2. The "never deleted" claim covers direct statements only.** As firm A: `delete from runtime_case where id = <firm B case>`
-→ DELETE 1. The ON DELETE CASCADE foreign keys run as the owner and ignore the wall, so firm B's walled `review_round` and
-`case_milestone` rows go with it (owner count 1|1 → 0|0). Also verified: `c83_no_delete` and `case_milestone_refuse_change`
-let a cascade through by design. The cause is runtime_case staying on FIRM_ID_ELSEWHERE, which is known and out of this row's
-scope. The PR body and the suite's "neither firm deletes the other's row" line should say so, so that nobody reads the 23 tables
-as delete-proof.
+**M2 repro and variants** (as xr_app, firm A). On `brk3_pre` and `brk3_rb`, all of these leak firm B's value in the cast error.
+On `brk3_all`, every one is refused with "permission denied for function fo_dup_live_party":
+`CREATE TRIGGER` and `CREATE CONSTRAINT TRIGGER` on `pg_temp.party_profile` (display_name) and on `pg_temp.fo_person`
+(created_by); `EXECUTE PROCEDURE` syntax; an INSTEAD OF trigger on a temporary view; `SET ROLE xr_staff_bypass` and then the
+trigger; calling the function directly; `GRANT EXECUTE … TO xr_app`. `ALTER FUNCTION … SECURITY INVOKER` gives "must be owner".
+acl on all: `{xr_wall_reader=X, xr_studio=X}`, and `has_function_privilege` is false for PUBLIC, xr_app and xr_staff_bypass.
 
-## Held
-* `check_csw4_walls.ts`: 27/27 on a fresh run (both rounds).
-* Read, update, delete, move and insert across firms on the 23 tables are refused (sampled again by hand on sign_step).
-* No firm: nothing read; `app.firm_id = ''` is read as no firm. A firm id that is not a UUID raises an error, it does not open.
-* `INSERT … ON CONFLICT (id) DO UPDATE` aimed at firm B's id: "violates row-level security policy (USING expression)", B's row
-  unchanged. `ON CONFLICT DO NOTHING` gives `INSERT 0 0`, a yes/no on whether the id exists. That is standard PostgreSQL and the
-  same as the primary-key error. The ids are random UUIDs.
-* `MERGE … WHEN MATCHED UPDATE` on B's id: MERGE 0. `COPY … TO` shows only firm A's rows. `COPY … FROM`: "not supported with
-  row-level security".
-* `SET ROLE xr_data`: refused. No view or materialized view reads the 23 tables. No grant includes TRUNCATE (`xr_data=arwd`).
-* No non-trigger SECURITY DEFINER function that xr_app can EXECUTE reads any of the 23 tables (pg_proc scan).
-* Trigger order: `0_pf12_firm_first` fires first on all 23. On the real tables, `case_firm_fill` and the composite (x, firm_id)
-  foreign keys refuse naming a firm-B parent before any guard that reveals values runs. No error message on the real tables
-  showed another firm's value.
-* Rollback: catalogue snapshot (pg_proc owner/prosecdef/proconfig/proacl, pg_class relrowsecurity/relforcerowsecurity/relacl,
-  pg_policies, pg_trigger) of pre vs all+`rollback.sql`, sorted: **identical**. That includes `case_review_mark_fill`'s
-  SECURITY DEFINER and its access list, the search_path values that were different (`pg_catalog` only, or `pg_catalog, public`),
-  and the PF-12 functions it leaves with the reader. Pre vs all: 164 lines differ, all of them expected.
+**FO-9b's guard still fires for the app** (`brk3_all`, the same as `brk3_pre`). As xr_app with firm A set in the transaction:
+* a `fo_lead` insert naming the live person commits (`L-00001`);
+* an insert naming the merged-away person, and an update of `possible_match_person_id` onto it, are both refused at commit:
+  "fo_lead: … names a merged-away record (merged into …a1)" from `fo_dup_live_party()`;
+* an update back onto the live person commits;
+* with no firm set, the insert is refused by row-level security.
 
-## Run 2: head 0c03b79 (the M1 fix)
+PostgreSQL checks EXECUTE when the trigger is created, not when it fires, so the revoke leaves the seven guarded tables working.
 
-Scratch databases `brk2_pre` (without CS-W4), `brk2_all` (every migration) and `brk2_rb` (all + `rollback.sql`) on :54329, all
-dropped afterwards. **Verdict: M1 fixed, no new Blocker. One Major remains in the same class, from a PF-12 function that the
-fix's scan misses. It is older than this PR, but it opens the 23 new walls.**
+**Rollback: equivalent.** On `brk3_rb`, the acl is `{xr_wall_reader=X, =X}` against `{=X, xr_wall_reader=X}` on pre. Only the
+order differs, and the xr_studio grant is removed. PUBLIC, xr_app and xr_staff_bypass can execute it again, as on main.
 
-**M1: fixed.** On `brk2_all`, xr_app has no EXECUTE on any of the 36 moved functions, and neither has xr_staff_bypass
-(acl `{xr_wall_reader=X, xr_studio=X}`). As firm A, `CREATE TRIGGER` and `CREATE CONSTRAINT TRIGGER` on a temporary table
-were tried with each of the 36 functions: all 72 were refused with "permission denied for function". These were also refused:
-`SET LOCAL ROLE xr_staff_bypass` then create trigger; `CREATE EVENT TRIGGER` (superuser only); a rule on a temporary table
-that calls the function (created, then refused when it fires); a wrapper function of xr_app's own (refused when called);
-`INHERITS (review_round)` (must be owner); a temporary `PARTITION OF` (refused); `LIKE … INCLUDING ALL` (copies no triggers);
-`ALTER FUNCTION … OWNER`, `GRANT EXECUTE`, and a trigger on the real table (refused). xr_app owns no table. Between
-`brk2_pre` and `brk2_all`, only these 36 functions change acl or owner.
+**Wider scan** (`brk3_all`). No plpgsql function owned by a BYPASSRLS or superuser role and runnable by xr_app or
+xr_staff_bypass contains any `EXECUTE` statement (any form, trigger syntax excluded) and is SECURITY DEFINER. The only hits are
+four `case_*_firm_follow` functions owned by xr_studio, and they are SECURITY INVOKER. The superuser-owned definer functions that
+xr_app can run (`case_client_validate_link_check`, `case_review_filled_now`) are static and the same as before this PR.
+`check_csw4_walls.ts`: 35 passed, 0 failed, including the new M2 line in both rounds and its planted fail.
 
-**The app still works.** As xr_app with firm A set: `case_milestone` insert succeeds (`case_firm_fill` and
-`case_milestone_check_insert` fire; firm and recorded_at are filled); update and delete are refused by
-`case_milestone_refuse_change`; an insert naming firm B's case is refused by `case_firm_fill`; with no firm, the insert is
-refused by row-level security. `firm_case_counter` insert (`case_firm_from_key`) and update succeed; a move to firm B is
-refused. `check_csw4_walls.ts`: 32 passed, 0 failed, including the new M1 probe and its planted fail.
+**m3 (Minor, test gap). The M2 guard line is narrower than its name.** `check_csw4_walls.ts:189` only matches
+`execute\s+(format|'|\$)` and only functions owned by `xr_wall_reader`. It would miss `EXECUTE v_sql` (built in a variable),
+`EXECUTE concat(…)` or `EXECUTE (…)`, and a definer function owned by another BYPASSRLS role (`xr_staff_bypass`) or by the
+superuser `xr_studio`. Nothing like that exists today (scan above), so it is a gap in the regression guard, not a hole. Also, the
+planted probe (line 193) checks only xr_app, not xr_staff_bypass.
 
-**Rollback: equivalent.** For each of the 36 functions, `has_function_privilege` for PUBLIC, xr_app and xr_staff_bypass on
-`brk2_rb` is identical to `brk2_pre`. Owner and SECURITY DEFINER are identical too. `case_review_mark_fill` is byte-identical.
-The other 35 end with an explicit acl `{xr_studio=X/xr_studio,=X/xr_studio}` where main has NULL: same effect, different text.
-None stayed with the reader.
-
-**M2 (Major, existed before this PR; it now reaches the CS-W4 tables). `fo_dup_live_party()` reads any column of any walled
-row past the wall, given the row's id.**
-This is the only SECURITY DEFINER trigger function owned by a BYPASSRLS role that xr_app can still EXECUTE and that builds
-dynamic SQL. It comes from the person merge migration `20261123010000_fo9b_person_merge`, is owned by xr_wall_reader and is
-runnable by PUBLIC. Its body: `EXECUTE format('SELECT to_jsonb(x) FROM %I x WHERE x."id" = $1', TG_TABLE_NAME)`, with
-search_path `pg_catalog, public, pg_temp`. A temporary table with the same name as a public table resolves to the public
-table, read as the reader. Then `v := (cur ->> TG_ARGV[i])::uuid` puts the chosen column's value into the cast error message.
-Repro on `brk2_all` (as xr_app, firm A; `…b1` is a firm-B `party_profile` row, Sample):
-```sql
-begin; select set_config('app.firm_id','00000000-0000-4000-8000-000000004401',true);
-select count(*) from party_profile where id='…b1';                       -- 0 (the wall holds directly)
-create temp table party_profile(id uuid, display_name text);
-create trigger t after insert on pg_temp.party_profile for each row execute function public.fo_dup_live_party('display_name');
-insert into pg_temp.party_profile values ('…b1', null);
--- ERROR: invalid input syntax for type uuid: "Firm B Secret Client"
-```
-The same leak exists on `brk2_pre`, through PF-12's `fo_person`, reading `created_by`. Every one of the 180 forced tables
-uses uuid ids, except `plat_maintenance` (smallint), so the attacker needs the id. The new M1 probe in `check_csw4_walls.ts`
-lists only functions on the 23 forced tables, so it does not see this one. Possible remedies, for the owner to choose:
-`REVOKE EXECUTE ON FUNCTION fo_dup_live_party() FROM PUBLIC` (plus a grant to the migration role, as for the 36), and/or
-widen the probe to every reader-owned trigger function. The function and its grant are outside this PR's diff. If the remedy
-is not taken here, it needs its own backlog row.
-
-Held, as in run 1: m1 and m2 unchanged and not re-tested. No other reader-owned definer trigger function that xr_app can run
-builds dynamic SQL (pg_proc scan: 125 trigger definers, 54 non-trigger, the same counts before and after the PR).
+Status after run 3: M1 and M2 fixed. m1 and m2 open (Minor, not re-tested), m3 new (Minor).
