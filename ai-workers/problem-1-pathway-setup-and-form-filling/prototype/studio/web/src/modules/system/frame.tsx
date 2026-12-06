@@ -14,6 +14,7 @@ import { COPY, endedWords, FIRM_READ_KEY, MAINTENANCE_COPY as MC, MAINTENANCE_KE
 import { endSystemSession, systemApi, SystemApiError, systemSignIn, useSystemMe, useSystemSessionEnd, useSystemToken } from "./session";
 import { PRIVACY_SECTIONS } from "./privacy/contract";
 import { PLATFORM_SECTIONS } from "./placeholders/sections";
+import { SessionWatch } from "./session-watch";
 
 /** Set by a sign-in on the card: the next page moves the focus to its heading once its first answer is in (review #9). */
 let arrived = false;
@@ -65,7 +66,7 @@ function MaintenanceBand({ me }: { me: SystemMe }) {
   const token = useSystemToken();
   const q = useQuery({ queryKey: ["sys", "maintenance", "indicator", token], enabled: !!token, retry: false, refetchInterval: INDICATOR_EVERY_MS, refetchOnMount: "always",
     // `known: false` counts as a failed read, so the last known answer stays (react-query keeps it on an error).
-    queryFn: async () => { const v = MaintenanceIndicator.parse(await systemApi("/maintenance/indicator")); if (!v.known) throw new Error("not known yet"); return v; } });
+    queryFn: async () => { const v = MaintenanceIndicator.parse(await systemApi("/maintenance/indicator", { background: true }));   /* PF-116 part 2: never the person's activity */ if (!v.known) throw new Error("not known yet"); return v; } });
   const v = q.data;
   if (!v?.on) return null;
   const failed = q.isError;
@@ -112,6 +113,7 @@ export function SystemFrame({ crumbs = [], children }: { crumbs?: Crumb[]; child
           <span data-system-me-error>{COPY.meFailed} {me.error instanceof SystemApiError ? me.error.message : ""}</span></Notice>
           : !who ? <p role="status" className="text-sm text-text-muted" data-loading>Checking who is signed in…</p>
             : <MeCtx.Provider value={who}>
+              <SessionWatch key={token} />{/* PF-116 part 2: the idle warning and the 12-hour notice (one per tab) */}
               {mine.length ? <nav aria-label="Console sections" className="-mt-2 mb-4 flex flex-wrap gap-1 md:hidden">{mine.map((s) => <NavLink key={s.path} to={s.path} className="rounded-lg px-3 py-2 text-sm text-text-link">{s.label}</NavLink>)}</nav> : null}
               {children}</MeCtx.Provider>}
     </Frame>
