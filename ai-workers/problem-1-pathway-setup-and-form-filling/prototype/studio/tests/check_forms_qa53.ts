@@ -76,6 +76,7 @@ const REVIEWED: Record<string, "case" | "open"> = {
   "/api/public/bookings/:token": "open", "/api/public/bookings/:token/slots": "open", "/api/public/bookings/:token/ics": "open",
   "/api/public/web-address/availability": "open", "/api/public/web-address/suggestion": "open", "/api/public/site": "open",
   "/api/public/calendar/callback": "open", // FO-3s5: the calendar provider's return after a person's consent; the adapter's signed state names the person and the HttpOnly sign-in cookie must match it (else "failed"); answers a 303 to My account › Calendar, or 422 naming a query field outside its schema (PF-28)
+  "/api/public/mailbox/callback": "open", // PF-19mc: the email provider's return after a person's consent; the sealed single-use state names the person and the HttpOnly browser cookie must match it (else not connected); answers a 303 to My account, or 422 naming a query field outside its schema (PF-28)
   "/api/public/fake-calendar/consent": "open", "/api/public/fake-calendar/calendar": "open", // FO-3s5: the lane copy's stand-in for a calendar provider's consent page and test calendar (fake calendar, PLATFORM_ENVIRONMENT=local only: not registered elsewhere and the start fails if it is)
   "/api/public/firms/:firmKey/branding/:kind": "open", // PF-13 part 1b: the firm's logo, favicon or banner by its stable ?v= link (nosniff, sandbox CSP; another image or firm 404)
 };
