@@ -1,0 +1,35 @@
+PASS  J-36 setup: the Sample firm (active) with its Owner (user-R), a Case Manager (user-T) and a Case Officer (user-O) signed in
+PASS  J-36 setup: three Sample leads owned by the Case Manager, source of this run; Ana and Cleo agreed to marketing email, Ben did not
+setup (not through the product: leads by the API as the Case Manager, consent as the person gave it on a form): source "J-36 walk cbtjnf"
+PASS  J-36 C1: the Case Manager opens Ana's lead and finds its Follow-ups section with Add to follow-up
+PASS  J-36 C1 fail: with the follow-up off, Add to follow-up is refused in the server's words ("switched off") and nothing is enrolled — {"problem":"This follow-up is switched off on the Automatic messages page.","added":""}
+PASS  J-36 C1: the Owner opens My account › Automatic messages and finds Going-cold follow-up
+PASS  J-36 C1: the Owner switches it on (Send automatically): the row says Saved and the recipe is on underneath
+PASS  J-36 C1: the Case Manager adds Ana and Ben to Going-cold follow-up; each lead says it was added — {"addAna":{"problem":"","added":"Added to Going-cold follow-up. Its messages are checked for consent when each one is due."},"addBen":{"problem":"","added":"Added to Going-cold follow-up. Its messages are checked for consent when each one is due."}}
+PASS  J-36 A C1 the lead's Follow-ups (Enrolled in): axe finds no WCAG 2.2 A/AA violation — []
+PASS  J-36 C1 pass: message 1 is due at once and Ana (consent) reads "Sent"; messages 2 and 3 read Queued with their later due time — {"anaStep1":"Sent","anaStep2":"Queued","anaStep3":"Queued"}
+PASS  J-36 C1 fail: Ben (no consent) reads "Skipped: no consent" for message 1 — "Skipped: no consent"
+PASS  J-36 C1: underneath, one message out for Ana (message 1 only, none before messages 2 and 3 are due); none for Ben, whose one row the gate kept SUPPRESSED at send time — {"anaOut":1,"benOut":0,"benRefused":1}
+PASS  J-36 C2: on Leads (Mine, this run's source) the Case Manager sees the three leads and a Message many button
+PASS  J-36 A C2 the Message many preview: axe finds no WCAG 2.2 A/AA violation — []
+PASS  J-36 C2: the preview counts before anything sends: "Will send to 1, skipped 2: no consent 1, over the frequency limit 1." — "Will send to 1, skipped 2: no consent 1, over the frequency limit 1."
+PASS  J-36 C2: and names each person with their reason (Cleo will get it; Ben no consent; Ana over the frequency limit) — {"Cleo Sample":"Will get it","Ben Sample":"No consent","Ana Sample":"Over the frequency limit"}
+PASS  J-36 C2: nothing is sent at the preview (no Message many send exists yet)
+PASS  J-36 C2 fail: changing the words after the preview asks for a new preview and Send is off — "The message or the list changed since the preview. Preview again before you send."
+PASS  J-36 C2: the preview promises Send goes only to the people named here as getting it
+setup: Dee (Sample, consenting) joins this run's list after the preview, through the API and ConsentStore
+PASS  J-36 A C2 the Message many dialog, list changed: axe finds no WCAG 2.2 A/AA violation — []
+PASS  J-36 C2 fail (QA-895): a lead joined after the preview → Send is refused: "The list changed since your preview. Preview again to see who gets it now."; Send off; nothing sent — "The list changed since your preview. Preview again to see who gets it now."
+PASS  J-36 C2: preview again names Dee: "Will send to 2, skipped 2: no consent 1, over the frequency limit 1." — "Will send to 2, skipped 2: no consent 1, over the frequency limit 1."
+PASS  J-36 A C2 the Message many results: axe finds no WCAG 2.2 A/AA violation — []
+PASS  J-36 C2: Send → the results page counts sent 2 (Cleo, Dee) and skipped 2 — {"sent":"2","skipped":"2"}
+PASS  J-36 C2: underneath only the consented people the preview named got it (Cleo, Dee: one message each); Ana still has only C1's and Ben none; 4 recipient rows, 2 skipped — {"cleoOut":1,"deeOut":1,"othersOut":[1,0],"recipients":["ELIGIBLE","SKIPPED_NO_CONSENT","ELIGIBLE","SKIPPED_FREQUENCY_LIMIT"]}
+PASS  J-36 C2 fail: the Case Officer (no bulk-send key) sees no Message many button and the server refuses (403) — {"coButton":0,"status":403}
+PASS  J-36 C3: switching off names the people first: "2 people are in it now. Their waiting messages will not be sent." — "2 people are in it now. Their waiting messages will not be sent. Switching on again does not restart them."
+PASS  J-36 C3: the page says the 4 queued messages were cancelled (Ana's and Ben's messages 2 and 3) — "Switched off: 4 queued messages cancelled."
+PASS  J-36 C3: Ana's Enrolled in shows messages 2 and 3 "Cancelled: recipe switched off" and the run ended for that reason — {"anaAfter2":"Cancelled: recipe switched off","anaAfter3":"Cancelled: recipe switched off","runState":"Ended: recipe switched off"}
+PASS  J-36 C3: underneath no step of theirs is still queued and nothing more was written for messages 2 and 3 — {"queued":0,"after":[1,0,1]}
+PASS  J-36 C3 pass after: switched on again, Ben added again starts a new run (new enrolments run) — {"again":{"problem":"","added":"Added to Going-cold follow-up. Its messages are checked for consent when each one is due."},"runs":1}
+PASS  J-36 A: no page error on any screen walked — []
+
+31/31 passed
