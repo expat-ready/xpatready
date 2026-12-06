@@ -1,10 +1,17 @@
-qa: R1.97 staging archive-bucket read — read-only CloudShell commands for the desk; two questions for the tech lead
+qa: capability R1.15 — Works (4/4) on the founder's live secrets check, staging, d5cccb8e74
 
-**Follow-up to #5277 (qa capability R1.5 R1.91 R1.97), Lead 32's ask, 6 Dec: the staging-bucket read joins the founder's CloudShell session today, with the R1.15 rerun.** Records only: `product/qa/reviews/claude-sleepy-hawking-nhfqeb.pr-comments.md`.
+**qa capability R1.15 (Secrets in a managed store), assigned by Lead 34 via the desk, 6 Dec ~08:0x IST.** Report: `product/qa/reports/2026-12-06-capability-R1.15.md`. Evidence, kept word for word: `product/qa/evidence/2026-12-06-R1.15-secrets-live-check-staging.md`.
 
-* **Comment 1, for the desk:** the read-only CloudShell commands (ca-central-1), each with the output to expect. (1) find the staging archive bucket in stack `xr-staging`; (2) read its lock; (3) list the `audit-chain/` anchors and the index (3b: the anchor job's own log lines if the list is empty); (4) read the newest anchor's retention, head and contents. PASS and FAIL are stated. Nothing writes, deletes or changes a lock; the proof-bucket clean-up stays on 7 Dec.
-* **Comment 2, Question for the tech lead (R1.97):** the anchor job gives every file its own retain-until, `ARCHIVE_YEARS` ahead, on staging too. That overrides the bucket's 1-day default, so staging anchors can never be deleted and the bucket can never be emptied. Was that intended? Recommendation: staging and proof use the bucket's own retention.
-* **Comment 3, Question for the tech lead (R1.91):** does R1.91-4 (QA-878) need a row? Recommendation: yes.
+* **R1.15: Partial 1/4 → Works 4/4.** The founder ran `secrets-live-check.ts --stage staging` in CloudShell on 6 Dec at 01:50:04Z: exit 0, S1-S8 8/8 PASS, on commit **d5cccb8e74** (main's head when scored), image **sha256:a320868a390b63298d65c7244aa0804557ff0a62f3df20ef453743c5def3556d**, task definition xrstagingAppTask7031B6E4:13. P-339: a run on the deployed stack counts (Lead 34).
+  * c1: the store only (S1, S3, S8).
+  * c2: no value in the image (S4), the logs (S5), the environment (S1), or the repository (the push guard and pre-push).
+  * c3: a missing secret stops start-up naming it, never its value (S6, live).
+  * c4: firms' keys sealed. S7 finds no row in a non-sealed format; the sealing itself is proved by pf24 and pf8s. Staging holds no firm key yet, as the report says.
+* qa did not run the check itself (no AWS from this copy); the score rests on the founder's output, as relayed.
+
+Bugs: 0 new, none open on R1.15.
+
+Records only: qa/CAPABILITIES.md, qa/clauses.tsv, the report, the evidence file.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
