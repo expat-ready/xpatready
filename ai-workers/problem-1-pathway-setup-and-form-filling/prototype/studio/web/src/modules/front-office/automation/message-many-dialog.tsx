@@ -13,13 +13,23 @@ import { Button, Dialog, Field, Input, Notice, Textarea } from "@/components/ui/
 import { staffApi, StaffApiError } from "../sales/session";
 import { LIST_KIND, MERGE_FIELDS, MM_PAGE, MM_PATH, OWN_WORDS_KEY, personReason, Preview, Sent, type MmFilter } from "./contract";
 
+// Review r3 R3-1: an unconfirmed Send is kept above the dialog (this tab's session storage): reopened with the same words
+// and list, the dialog reuses that click's request id, so the server answers with the send it already made, never a second.
+const KEPT = "xr-fo-mm-unconfirmed";
+const kept = (): { words: string; id: string } | null => { try { return JSON.parse(sessionStorage.getItem(KEPT) ?? "null"); } catch { return null; } };
+const keep = (v: { words: string; id: string } | null) => { try { if (v) sessionStorage.setItem(KEPT, JSON.stringify(v)); else sessionStorage.removeItem(KEPT); } catch { /* storage off: the dialog still locks */ } };
+const idFor = (words: string) => { const k = kept(); return k && k.words === words ? k.id : crypto.randomUUID(); };
 const problemWords = (e: unknown, fallback: string) => e instanceof StaffApiError && e.status < 500 ? e.message : fallback;
 
 export function MessageManyDialog({ open, onOpenChange, filter, listWords, returnFocus }: { open: boolean; onOpenChange: (o: boolean) => void; filter: MmFilter; /** Break m2: the list it sends to, in the page's words. */ listWords: string; returnFocus: () => HTMLElement | null }) {
   const go = useNavigate(), qc = useQueryClient();
   const [subject, setSubject] = React.useState(""), [body, setBody] = React.useState("");
   const [preview, setPreview] = React.useState<{ data: Preview; words: string } | null>(null), [again, setAgain] = React.useState(false);
-  const requestId = React.useRef(crypto.randomUUID()), bodyRef = React.useRef<HTMLTextAreaElement>(null), subjectRef = React.useRef<HTMLInputElement>(null);
+  // Break r3 m2: once a Send's answer is lost, the doubt stays for this opening of the dialog, whatever a later answer
+  // says (a gateway's 4xx is not the server's), until a send is confirmed.
+  const [doubt, setDoubt] = React.useState(false), sendingRef = React.useRef<HTMLParagraphElement>(null);
+  const confirmed = (e: unknown) => e instanceof StaffApiError && e.status < 500;
+  const requestId = React.useRef<string>(crypto.randomUUID()), bodyRef = React.useRef<HTMLTextAreaElement>(null), subjectRef = React.useRef<HTMLInputElement>(null);
   const input = () => ({ listKind: LIST_KIND, filter, channel: "EMAIL" as const, templateKey: OWN_WORDS_KEY, subject, body });
   // Break m6: the server trims the words, so a trailing space does not make a preview stale.
   const wordsKey = JSON.stringify([subject.trim(), body.trim(), filter]);
@@ -27,20 +37,28 @@ export function MessageManyDialog({ open, onOpenChange, filter, listWords, retur
     // The words the preview was asked for, kept with it: typing while it loads makes it stale at once.
     mutationFn: async (words: string) => ({ data: Preview.parse(await staffApi(`${MM_PATH}/preview`, { method: "POST", json: input() })), words }),
     // Break M2: each fresh preview is a new click to come, so a later Send never reuses an earlier send's request id.
-    onSuccess: (p) => { setPreview(p); setAgain(false); requestId.current = crypto.randomUUID(); send.reset(); },
+    onSuccess: (p) => { setPreview(p); setAgain(false); requestId.current = idFor(p.words); send.reset(); },
   });
   const send = useMutation({
     mutationFn: async (p: Preview) => Sent.parse(await staffApi(MM_PATH, { method: "POST", json: { ...input(), previewKey: p.previewKey, requestId: requestId.current } })),
-    onSuccess: (s) => { void qc.invalidateQueries({ queryKey: ["fo", "message-many"] }); onOpenChange(false); go(`${MM_PAGE}/${s.id}`); },
-    onError: (e) => { if (e instanceof StaffApiError && e.problem.code === "PREVIEW_AGAIN") { setAgain(true); requestId.current = crypto.randomUUID(); } },
+    onSuccess: (s) => { keep(null); void qc.invalidateQueries({ queryKey: ["fo", "message-many"] }); onOpenChange(false); go(`${MM_PAGE}/${s.id}`); },
+    onError: (e) => {
+      if (!confirmed(e)) { setDoubt(true); keep({ words: wordsKey, id: requestId.current }); }
+      else if (e instanceof StaffApiError && e.problem.code === "PREVIEW_AGAIN") { setAgain(true); if (!doubt) requestId.current = crypto.randomUUID(); }
+    },
   });
   // A change after the preview clears it (BR-6), and so does the server's PREVIEW_AGAIN: Send needs a fresh one.
   const stale = !!preview && (preview.words !== wordsKey || again);
   // Break r2 M1: a Send not yet answered, or whose answer was lost, may have started. Until it is confirmed the words and
   // Preview are locked: the only ways on are Send again (the same request id, so never a second send) or Close, which
   // opens Sales › Message many to show whether it went. A new preview would forget that click and could send twice.
-  const unsure = send.isPending || (send.isError && !(send.error instanceof StaffApiError && send.error.status < 500));
-  const reset = (o: boolean) => { if (!o && unsure) { onOpenChange(false); go(MM_PAGE); return; } if (o) { setSubject(""); setBody(""); setPreview(null); setAgain(false); ask.reset(); send.reset(); requestId.current = crypto.randomUUID(); } onOpenChange(o); };
+  // Break r3 M1: while the Send is still in flight the dialog does not close at all (Cancel, Escape or the X): the list
+  // cannot show a send the server has not saved yet, so closing then would let the same words go out twice.
+  const unsure = send.isPending || doubt;
+  const reset = (o: boolean) => {
+    if (!o && send.isPending) { sendingRef.current?.focus(); return; }
+    if (!o && unsure) { onOpenChange(false); go(MM_PAGE, { state: { unconfirmed: true } }); return; }
+    if (o) { setSubject(""); setBody(""); setPreview(null); setAgain(false); ask.reset(); send.reset(); requestId.current = crypto.randomUUID(); } onOpenChange(o); };
   const insert = (field: string) => {
     const el = bodyRef.current, at = el ? el.selectionStart ?? body.length : body.length, end = el ? el.selectionEnd ?? at : at;
     setBody(body.slice(0, at) + field + body.slice(end));
@@ -53,9 +71,9 @@ export function MessageManyDialog({ open, onOpenChange, filter, listWords, retur
     <Dialog open={open} onOpenChange={reset} wide title="Message many" description="One email, once, to the leads on your list. Nothing is sent until you preview and press Send."
       initialFocus={() => subjectRef.current} returnFocus={returnFocus}
       footer={<>
-        <Button variant="secondary" data-mm-close onClick={() => reset(false)}>{unsure ? "Close and check" : "Cancel"}</Button>
+        <Button variant="secondary" data-mm-close onClick={() => reset(false)}>{doubt ? "Close and check" : "Cancel"}</Button>
         <Button variant="outline" busy={ask.isPending} disabled={unsure} data-mm-preview onClick={() => { if (!ask.isPending && !unsure) ask.mutate(wordsKey); }}>Preview</Button>
-        <Button busy={send.isPending} disabled={!fresh || fresh.willSend === 0 || ask.isPending} data-mm-send onClick={() => { if (fresh && !send.isPending && !ask.isPending) send.mutate(fresh); }}>{fresh ? `Send to ${fresh.willSend}` : "Send"}</Button>
+        <Button busy={send.isPending} disabled={!fresh || fresh.willSend === 0 || ask.isPending} data-mm-send onClick={() => { if (fresh && !send.isPending && !ask.isPending) { send.mutate(fresh); setTimeout(() => sendingRef.current?.focus(), 0); } }}>{fresh ? `Send to ${fresh.willSend}` : "Send"}</Button>
       </>}>
       <div className="flex flex-col gap-4">
         <p className="text-sm" data-mm-list><span className="font-medium">To:</span> {listWords}</p>
@@ -75,7 +93,9 @@ export function MessageManyDialog({ open, onOpenChange, filter, listWords, retur
         {ask.isError && ask.variables === wordsKey && !Object.keys(fields).length ? <Notice tone="danger" title={problemWords(ask.error, "Could not preview. Please try again.")} /> : null}
         {/* Break M2: with no answer from the server the send may have gone: say so, never "Not sent". Pressing Send
             again repeats the same click (one request id), so it can never send twice. */}
-        {send.isError && !stale ? <Notice tone="danger" title={send.error instanceof StaffApiError && send.error.status < 500 ? send.error.message : "We could not confirm the send. It may have started: press Send again (it never sends twice), or Close and check to see Sales › Message many. The words and the preview stay as they are until then."} /> : null}
+        {/* Break r3 m1: the busy Send button cannot hold focus, so this line takes it while the send is in flight. */}
+        {send.isPending ? <p ref={sendingRef} tabIndex={-1} role="status" className="text-sm font-medium outline-none" data-mm-sending>Sending. This closes by itself once your firm's server confirms it.</p> : null}
+        {send.isError && !stale ? <Notice tone="danger" title={confirmed(send.error) && !doubt ? (send.error as StaffApiError).message : "We could not confirm the send. It may have started: press Send again (it never sends twice), or Close and check to see Sales › Message many. The words and the preview stay as they are until then."} /> : null}
         {stale ? <p role="status" className="rounded-lg border border-warn/40 bg-warn/10 px-3 py-2 text-sm" data-mm-again>The message or the list changed since the preview. Preview again before you send.</p> : null}
         {preview ? (
           <section aria-labelledby="mm-preview-h" className={stale ? "opacity-60" : undefined} data-mm-preview-box>

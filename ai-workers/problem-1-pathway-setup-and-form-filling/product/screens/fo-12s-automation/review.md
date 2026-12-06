@@ -79,3 +79,51 @@ Cancel during a long SENDING send (the local adapter finishes at once), so N4 co
 Reviewer: Approve 7ecab87c79c40216c4401babc329d8e64216ace3
 
 Verdict: Approve 7ecab87c79c40216c4401babc329d8e64216ace3
+
+# FO-12s review, round 3 (fresh reviewer, whole head; REVIEW.md §6)
+
+Head reviewed: `b35250bd15f40d43bfe24002f678e7f350ff66a5`, whole change against main (`git diff origin/main...b35250bd15 -- …/prototype`, 13 files). I am a fresh reviewer: I took no part in rounds 1-2. Read: root `REVIEW.md`, `rules/review-judgement-rules.md`, concept r2, the PR body with every earlier answer, every file in the diff, and the FO-12c send service (`api/…/bulk/service.ts`). Not a risky PR (no money, permission, schema, CI or merge-rule change).
+
+**Summary: 1 Important, 1 Nit, 0 Pre-existing** (P1 from round 1 stays logged, as answered in the PR's Question 1).
+
+## What I ran (my own isolated copy `fr3fo12` on :4741, stopped after; never :4400)
+* `check_fo12s_automation_browser.ts 4741 xr_studio_fr3fo12` with `JOURNEY_STRICT=1`: **53/53**, exit 0. `j_36.ts fr3fo12 4741`: **27/27**, exit 0. `graph.mjs --check`: G1, G2, G4 and G5 are 0.
+* My own Playwright probe of the newest fix, a654e2763 (scratchpad, not committed). The preview answer is patched to say at least 1 will get it, so Send is on, and the POST is shaped per case:
+  * **503 with a problem body:** the "could not confirm" words are shown (not the server's detail). Preview is off, the words are read-only, and the button reads "Close and check". **Escape** opens Sales › Message many.
+  * **500, then the dialog's X:** opens the list. **Connection reset, then an overlay click:** opens the list. **502 with an HTML body:** locked, as above.
+  * **Held POST, then Escape while pending:** opens the list. The held send is written once. If the person has moved to another page when the answer lands, they stay there. If they are still on the list, they are taken to the send's results page.
+  * **Browser Back while the dialog is open:** the chips replace the history entry, so Back leaves the page. The filter cannot change under an open dialog.
+  * Every close path (Cancel, X, Escape, overlay) goes through `reset(false)`, via `Dialog`'s `change` (`components/ui/controls.tsx:84-95`).
+
+## Findings
+**R3-1. Important: closing while a Send is pending forgets the click, and the check page cannot show it, so the same email can go twice** (bug class: in-flight state lost on close; fix PR a654e2763 fixes the symptom within one dialog, not the root cause). This is the same cause as the round-3 breaker's R3-M1 (`break-report.md`, round 3, which proves two SENT sends on a real slow server); listed once here. Code:
+* `message-many-dialog.tsx:43`: `reset(false)` while `unsure` closes the dialog and goes to `MM_PAGE`. The unconfirmed click (its request id) lives only in this dialog's state.
+* `leads-page.tsx:92,157`: a reopen bumps `key={mmRound}`, so the new dialog gets a new `requestId`.
+* `message-many-results-page.tsx:173-183`: the list has no "still being answered" state.
+
+My probe: Send held, then "Close and check". The list shows no row for the send and says nothing about one on its way. Back on Leads, Message many is on again. A second Preview and Send therefore carries a new id. The only guard is the firm's frequency limit, a firm setting (Sample default 1 per 7 days). The fix's own claim is that a second send cannot happen, and it does not hold across a close.
+*Fix:* keep the unconfirmed click above the dialog. For example:
+* give the send mutation a `mutationKey` (`["fo", "message-many", "send"]`);
+* on Leads, turn Message many off while `useIsMutating` for that key is above 0 or its last answer is unconfirmed, with words ("Your last send is still being answered. See Sales › Message many.");
+* on the list, show the same notice until the answer lands (or reuse the kept request id on reopen).
+
+Fail line in the browser suite: hold the POST, press Close and check. The list says a send is being answered, and Message many on Leads is off. Release the POST: one send.
+
+**R3-N1. Nit: the suite does not prove the 5xx branch or the close paths of the lock** (bug class: test proves less than the fix). `tests/check_fo12s_automation_browser.ts:214-229` drops the connection and presses Send again, and nothing else. Two mutants would survive every line: `status < 500` changed to `< 600` (a 5xx treated as a final refusal, so Preview unlocks), and `go(MM_PAGE)` removed from `reset` (`message-many-dialog.tsx:42-43`). My probe shows the code is right today. *Fix:* one line that fulfills 503 with a problem body and expects Preview off, and one that presses Escape on the locked dialog and expects `/front-office/message-many`.
+
+Breaker round-3 R3-m1 (focus after Close and check) and R3-m2 (a gateway 4xx to Send again unlocks) are theirs to track; I agree both are Minor and do not count them here.
+
+## Concept fit and earlier rounds (whole head)
+* BR-3 to BR-10 are met as round 2 recorded. I re-read I1, I2 and N1-N5 at this head, and each fix is still in place.
+* BR-6 ("Send needs a fresh one; nothing sends twice") is not met across a close (R3-1).
+* Out of scope, as the concept says: Recipe on/off (PF-20s), the template picker, bulk Add, and clients-list Message many.
+* Journey score (reviewer role): **9 / 10, Pass** (`journey-test-reviewer-2026-12-06.md`).
+
+## Could not check
+* A real screen reader.
+* An intended user's unaided walk (D17/D20 stay with the founder).
+* The two SENT sends of R3-1 on a real slow server: the breaker proved it with a database lock. I checked its precondition (the list shows nothing) with a held request.
+
+Fresh reviewer: Changes b35250bd15f40d43bfe24002f678e7f350ff66a5
+
+Verdict: Block (to fix: R3-1; R3-N1 is optional)

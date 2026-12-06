@@ -4,7 +4,7 @@
 // page re-reads every 5 seconds and offers Cancel, which stops the people still queued and says how many were already
 // sent (rule 6). Opened and replied stay empty until AG-10 reports them (not known yet, FO-12c).
 import * as React from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Dialog, Notice, Table } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -75,9 +75,13 @@ function ResultsBody({ id }: { id: string }) {
 
 function ListBody() {
   const q = useQuery({ queryKey: ["fo", "message-many", "list"], retry: false, queryFn: async () => SendList.parse(await staffApi(MM_PATH)) });
+  // Break r3 m1: arriving from "Close and check" (a send not confirmed), focus starts at the heading and the page says why.
+  const unconfirmed = !!(useLocation().state as { unconfirmed?: boolean } | null)?.unconfirmed, h1 = React.useRef<HTMLHeadingElement>(null);
+  React.useEffect(() => { if (unconfirmed) h1.current?.focus(); }, [unconfirmed]);
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4">
-      <header><h1 className="text-2xl font-semibold">Message many</h1><p className="mt-1 text-sm text-text-muted">Emails sent once to a list of leads. Start one from Leads with Message many.</p></header>
+      <header><h1 ref={h1} tabIndex={-1} className="text-2xl font-semibold outline-none">Message many</h1><p className="mt-1 text-sm text-text-muted">Emails sent once to a list of leads. Start one from Leads with Message many.</p>
+        {unconfirmed ? <p role="status" className="mt-2 text-sm" data-mm-unconfirmed>Your last send was not confirmed. If it is listed here, it went out: do not send it again.</p> : null}</header>
       {q.isPending ? <div role="status" aria-label="Loading the sends"><Skeleton className="h-32" /></div>
         : q.isError ? <Notice tone={refused(q.error) ? "info" : "danger"} title={failWords(q.error, "the sends")} action={refused(q.error) ? undefined : <Button variant="secondary" size="sm" onClick={() => void q.refetch()}>Try again</Button>} />
           : !q.data.length ? <p className="rounded-xl border border-dashed border-border bg-surface-raised px-4 py-8 text-center text-sm text-text-muted" data-mm-none>No sends yet. Use Message many on Leads to send one.</p>
