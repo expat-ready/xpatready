@@ -1,0 +1,2 @@
+Entry points: PF-4ps part (b1): `client-identity/stream.ts` `PortalStreamController` `GET /api/portal/stream` (`@PortalClient`; `?caseId=` one of the client's own cases, any other the one 404; `{lastUpdate, updates:[{at, date, text, caseId, caseNumber}]}`, `activity` never sent, another client's case never named, `date` in `platform.time_zone`), `ClientStream`, `PORTAL_STREAM` (`PortalStreamSource`, FO-14's `Engagement.streamFor` by token).
+Tests: tests/check_pf4ps_portal_stream.ts
