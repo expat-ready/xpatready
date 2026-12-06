@@ -10,7 +10,7 @@
 //      and cannot link it); an unknown sender in a personal mailbox is never stored (AG-10-69 rule 4);
 //   I6 the same message fetched twice → one row (a second run, a cursor moved back, two runs at once);
 //   I7 no subject or body in any log line or audit line (every byte the process writes is kept and searched; the fail
-//      case proves the search finds a planted `logger.info({ subject })`);
+//      case proves the search finds a subject planted on stdout; logPort itself redacts a `subject` field);
 //   I8 firm A's sync never files into firm B (a prospect address of firm B in firm A's mail → Unmatched in A; nothing of
 //      it in B; a link from A to B's record → not found);
 //   I9 the job: one firm's run per slot, the next queued 5 minutes on; MailMatchPort's registry refuses a second owner
@@ -310,6 +310,15 @@ try {
     const ePlus = await row(INFO_A, plusCol.id);
     const lp = await inbox.link(adminCtx, ePlus!.unmatched!.id, { record: { kind: FO_PROSPECT, id: PROS_A.id }, learnAddress: true });
     ok("PF-19mi B2 m3 pass/fail: a staff address with a +tag is linked but never learned", lp.linked && !lp.learned, lp);
+    // fresh break M1: a "+tag" of the firm's own mailbox is never learned, and mail that only names it is not filed by it.
+    const alias = mail("info+forms@firm-a.example", "info@firm-a.example");
+    await sync.syncMailbox(A.id, INFO_A);
+    const eAlias = await row(INFO_A, alias.id);
+    const la = await inbox.link(adminCtx, eAlias!.unmatched!.id, { record: { kind: FO_PROSPECT, id: PROS_A.id }, learnAddress: true });
+    const viaAlias = fake.deliver({ rfc_message_id: "<va@sample.example>", in_reply_to: null, from: "my-friend@sample.example", to: ["agent@firm-a.example"], cc: ["info+forms@firm-a.example"], subject: "private", sent_at: "2026-12-06T11:02:00.000Z", text: "x" });
+    await sync.syncMailbox(A.id, MINE_A);
+    ok("PF-19mi B3 M1 pass: an email from the firm mailbox's +tag alias is OUTBOUND, linked but never learned", eAlias?.direction === "OUTBOUND" && la.linked && !la.learned && (await db.msgAddressLink.count({ where: { address: "info+forms@firm-a.example" } })) === 0, { dir: eAlias?.direction, la });
+    ok("PF-19mi B3 M1 fail: a private email in a personal mailbox that only Cc's the alias is not filed or stored", (await row(MINE_A, viaAlias)) === null);
     // M3: an address learned for a record files to it only while that record is open.
     const pRel = await person(A.id, "rel-lead@sample.example"), LEAD_REL = await lead(A.id, pRel.id);
     const first = mail("relative1@sample.example", "info@firm-a.example");
@@ -334,7 +343,8 @@ try {
   const planted = SECRET_WORDS[0];
   logPort.info("pf19mi_planted", { subject: planted } as never);
   console.log(`planted ${planted}`);
-  ok("PF-19mi I7 fail (the search works): a planted subject written to the log is found", said.join("").includes(planted));
+  ok("PF-19mi I7 fail (the search works): a subject planted on stdout is found", said.join("").includes(planted));
+  ok("PF-19mi I7 pass: logPort redacts a subject field passed to it (PF-23), so that line holds no subject", said.some((l) => l.includes("pf19mi_planted") && !l.includes(planted)));
   ok("PF-19mi I7 pass: the audit lines carry ids and rule names, never an address", !/@sample\.example/.test(auditText));
 } catch (e) {
   fail++; console.log(`FAIL  PF-19mi: the check stopped — ${String((e as Error).message).slice(-600)}`);

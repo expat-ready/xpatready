@@ -38,13 +38,15 @@ export const MAX_PAGES = 5;
  *  by as unreadable (Sample; review r2 N1: a throttle or an outage must never lose mail). */
 export const UNREADABLE_TRIES = 3;
 const ownerOf = (firmId: string, mailboxId: string): SecretOwner => ({ firmId, personId: mailboxId, purpose: "mailbox" });
-/** PostgreSQL text holds no NUL character: one in a header is dropped, so one hostile email cannot stall a mailbox (break r1 M1). */
-/** Whether `a` is one of the firm's own: a mailbox address, or a staff address with or without a "+tag" (break r2 m3). */
+/** An address without its "+tag": "info+forms@firm.example" → "info@firm.example". */
+const plainAddress = (a: string): string => a.replace(/^([^+@]+)\+[^@]*(@.+)$/, "$1$2");
+/** Whether `a` is one of the firm's own: a mailbox or staff address, with or without a "+tag" (break r2 m3, fresh break M1). */
 export function isFirmAddress(own: Set<string>, a: string): boolean {
-  if (own.has(a) || own.has(`staff:${a}`)) return true;
-  const plus = /^([^+@]+)\+[^@]*(@.+)$/.exec(a);
-  return !!plus && own.has(`staff:${plus[1]}${plus[2]}`);
+  const base = plainAddress(a);
+  // A "+tag" of a firm mailbox (info+forms@) is the firm's own as much as a staff one (fresh break M1).
+  return own.has(a) || own.has(`staff:${a}`) || own.has(base) || own.has(`staff:${base}`);
 }
+/** PostgreSQL text holds no NUL character: one in a header is dropped, so one hostile email cannot stall a mailbox (break r1 M1). */
 const noNul = (s: string | null): string | null => (s === null ? null : s.replace(/\u0000/g, ""));
 /** The firm's own addresses, read in the caller's firm: every mailbox it ever connected (kept as is; a disconnected one
  *  too, break r2 m4) and every staff member's (kept as `staff:<address>`, so the caller can tell them apart). Neither is
@@ -181,7 +183,7 @@ export class MailboxSync {
     this.refusals.delete(`${m.id}:${id}`);
     // An unreadable From is kept as "" (an unknown sender), never as the mailbox's own address (review r1 I3).
     const from = mailAddress(msg.from) ?? "", to = msg.to.map(mailAddress).filter((a): a is string => !!a), cc = msg.cc.map(mailAddress).filter((a): a is string => !!a);
-    const direction = from !== "" && from === m.address ? "OUTBOUND" as const : "INBOUND" as const;
+    const direction = from !== "" && plainAddress(from) === m.address ? "OUTBOUND" as const : "INBOUND" as const;
     // Staff addresses are the firm's own too (break r1 M2): a colleague's address never files mail to a record.
     const outside = [...new Set([from, ...to, ...cc])].filter((a) => a && !isFirmAddress(own, a));
     const decision = await this.decideFor(firmId, m.id, msg, outside);
