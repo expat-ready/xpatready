@@ -67,3 +67,26 @@ A real screen reader; BoldSign's frame (load time, a swap mid-signing: Unverifie
 Journey score (reviewer role): **8.5 / 10**, pass (`journey-test-reviewer-2026-12-06.md`).
 
 Reviewer: Changes 0d4a9b1fbaacc22e734bec6aab28a19cb287fdf7
+
+## Fresh reviewer, whole head 7fc8471061
+**0 Important, 2 Nit, 0 Pre-existing** (earlier Pre-existing #6, graph.mjs and `${…}` paths, still stands; not repeated). Fresh context (REVIEW.md §6), whole diff `git diff origin/main...7fc8471061` (16 files), against brief `design/briefs/FO-6ds-r154.md` part 1 and `concept.md` "Addendum r154". Verdict: **Ship**.
+
+**Runs (own copies, never :4400 or 4441-4445; stand-in rail, Live AI off, US$0):** `check_fo6ds_r154_browser.ts` 43/43 on `frv` :4447 and again 43/43 on `frj` :4448 (passes twice, fresh copies); `check_fo6ds_send_browser.ts` 51/51 on `frv`; `j_54.ts frj 4448` 22/22 (W3 PASS, W6 "the prospect's card offers the signed copy" PASS); `tsc -p web` clean; `graph.mjs --check` G1/G2/G4/G5 0.
+
+**Concept fit, by BR:** A-1 met (`firm-sign.tsx:60,108-109`; another Owner's waiting line and forced 403 tested; filing gap after reload tested). A-2 met (`:127-130`, words pinned in `retainers/contract.ts` and compared with `door.ts` by the check; consent once, one audit line after two opens). A-3 met (`:116-121`, title "Signing page", loading line, new-tab link, renew only while not loaded `:91-97`). A-4 met, wider than written: the state is read every 10 s for every viewer while Client signed and the request is live (`:63`), not only while the frame is open; this is the breaker's m1/m2 fix and stays inside the concept's intent (6 reads a minute, paused in a hidden tab). A-5 met: every firm-link.ts code (NOT_THE_REPRESENTATIVE, CLIENTS_FIRST, SIGNED_ALREADY, NO_LIVE_REQUEST, CHANGED, CONSENT_CHANGED + 422 field, LINK_ENDED, LINK_LOST with its own words per m2) is worded and reloads; no dead ticked button. B-1/B-2 met (`:149-178`; sha256 of both files equals `sealedSha256`/`auditSha256`; paper-signed, before-signing and firm B tested; `retainer:download` ⊂ `retainer:show` in every seeded role, so the gating read never 403s for a seeded role). C-1 met (`sign/contract.ts:24`, `signature-requests.tsx:382,413,416,440`; no /no one is emailed|Recorded/ on the section). D-0 met (select and its state removed; the API still takes a firm signer, kept as an API-only fail line in the send check).
+
+**Code:** hooks in `retainer-card.tsx:230-232` now run before the early return (was fine before only because nothing came after); the card waits for the signing read on Signed so line and buttons arrive together (`:241`, the j_54 race fix in this head; j_54 W6 PASS here). No API, schema or migration change; no per-row requests (one signing read per retainer, shared query key). Server stays the guard. Mutations recorded in the PR body (A-1 `mine`, C-1 label, A-4 frame close) each fail the check; D-0 and B-1 fail lines assert absence directly.
+
+**Standards:** UXL-01 one filled button (screenshot `r154-client-signed-1440.png`: disabled until ticked; Withdraw and Signed offline outline); UXL-05 Cancel first; UXL-07 no hashes or ids on screen; UXL-09 44 px at 375 (tested); UXL-12 loading/error per card (`:106-107,154-156`); UXL-14 status in words. axe WCAG 2.2 AA clean at 375/1024/1440 on Client signed and the signed card; no sideways scroll at 375 (stands in for 1024 at 200 %, ≈512 px). BIC-01..20: N/A (front-office screen, §6 scope), as round 1. D1-D20 as round 1 (D17, D20 simulated only).
+
+**Nits**
+1. `firm-sign.tsx:166` (copied from `retainer-page.tsx:90`): `URL.revokeObjectURL` right after `a.click()` can cancel the save in some browsers (bug class: early revoke). Fix: revoke in a `setTimeout(…, 0)` or on the next tick, in both places.
+2. `firm-sign.tsx:68`: `firm?.name || repName` never reaches `repName`, since `retainerState` always answers a name ("Representative" when the staff row is missing, `signing/service.ts:198`) (bug class: dead fallback). Fix: prefer `repName(r.representativeStaffId)` and fall back to the signer's name.
+
+**Questions (left-out work, P-582):** j_54 W3 still asks for the firm's link by API (not in this PR's touch list; the screen path is proven by the check's A-4 line), so the brief's "j_54 W3 … by screens" holds only through the check: qa row needed. The A-4 back-off (doubling to 60 s) still has no test. Requests made before D-0 with a firm signer stay Client signed until part 2 (G4).
+
+**Could not check:** a real screen reader; BoldSign's frame (load time, renew mid-signing: Unverified, Mac walk); an intended user's unaided walk (D17, D20 with the founder); a hand walk at 200 % zoom (covered by the 375 px checks).
+
+Journey score (fresh reviewer): **9 / 10**, pass (`journey-test-fresh-reviewer-2026-12-06.md`).
+
+Fresh reviewer: Approve 7fc8471061e018e5d871a123fa99c96c425f3538
