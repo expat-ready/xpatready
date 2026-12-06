@@ -17,7 +17,7 @@ import { Button, Field, Notice, Panel, Textarea } from "@/components/ui/controls
 import { useToast } from "@/lib/api";
 import { staffApi, StaffApiError } from "@/modules/platform/session";
 import { useLock } from "../../sales/prospect-actions";
-import { base, day, History, OUTCOME_WORDS, type Run } from "../contract";
+import { base, day, History, type Run } from "../contract";
 import { fileOf, Shared, type Standing } from "./contract";
 
 /** What the copy rests on: the newest override and review (both lists come newest first). */
@@ -102,7 +102,9 @@ export function ShareDialog({ personId, name, run, gone, standing, mayReview, wh
         </section>
         <section aria-labelledby="as2cs-preview" className="flex flex-col gap-2">
           <h3 id="as2cs-preview" className="text-sm font-semibold">Preview</h3>
-          <p className="text-xs text-text-muted">The copy {name} will receive: {run.outcome_shown ? OUTCOME_WORDS[run.outcome_shown] : ""}, the rules it rests on, and the disclaimer.</p>
+          {/* Round 3 I1: the staff screen's outcome words (P-236) are not the client copy's (the template's): this line names
+              no outcome, so the client's word is read only in the preview below, from the copy itself. */}
+          <p className="text-xs text-text-muted" data-share-preview-line>The copy {name} will receive, as it will be stored: the outcome in plain words, the rules it rests on, and the disclaimer.</p>
           {preview.isPending ? <div aria-busy="true" aria-label="Loading the preview" data-share-preview-loading className="h-64 animate-pulse rounded-md bg-surface-sunken" />
             : preview.isError ? <Notice tone="danger" title={preview.error.message} action={<Button variant="link" size="sm" onClick={() => preview.refetch()}>Try again</Button>} />
               : preview.data.pdf ? <>

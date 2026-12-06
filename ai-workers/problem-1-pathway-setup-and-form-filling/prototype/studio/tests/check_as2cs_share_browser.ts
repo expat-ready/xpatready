@@ -134,6 +134,10 @@ try {
   const disclaimer = String((await api("GET", `/front-office/people/${E.pid}/assessment/history?limit=1`)).body?.current?.[0]?.disclaimer?.text ?? "");
   ok("AS-2cs S3 fail (preview): the frame holds the PDF itself, naming the verdict in plain words and the disclaimer; nothing is stored",
     has(previewText, WORDS.LIKELY_ELIGIBLE) && !!disclaimer && has(previewText, disclaimer.slice(0, 60)) && copies(E.aid) === 0, previewText.slice(0, 200));
+  // Round 3 I1: the dialog's own line names no outcome word (the staff screen's P-236 words differ from the client copy's); the copy's word is the PDF's.
+  const line = (await dialog(r).locator("[data-share-preview-line]").innerText()).replace(/Client \S+ Sample/, "");   // the Sample name holds the word "eligible"
+  ok("AS-2cs round 3 I1: the dialog's line names no outcome word, neither the panel's nor the copy's (the word is read from the PDF preview)",
+    !!line && !/eligible|qualif/i.test(line) && !line.includes((await panel(r).locator("[data-assessment-card] [data-outcome]").first().innerText()).trim()), line);
   ok("AS-2cs challenge M1 (AG-3-41): the preview is audited (one \"assessment.previewed\" line, ids only)", audits("assessment.previewed", E.aid) >= 1 && audits("assessment.shared", E.aid) === 0);
   await axe(r, "the dialog, review held"); await shot(r, "dialog-review-held-1440");
   await dialog(r).getByLabel("Review note (optional)").fill("Checked the answers with the client (Sample).");

@@ -94,3 +94,54 @@ M5 (AG-3-38 vs sharing after Engage), M6 (routes outside the Touch list; challen
 **Verdict: Approve** — no open Important.
 
 Reviewer: Approve be96116d383f8c2d0133b745c85e8e04d0342102
+
+## Round 3 (diff only, P-293): commit `a4f900c0494cfaa892420bd12a605f1ddfbb0d16`
+
+Reviewer: independent context, 6 Dec. Read only `git diff be96116d38..a4f900c049 -- …/prototype` (4 files): `f7d1903154` (AG02-D9(3) step) and
+the merge `a4f900c049` of FO-15s head `b631c448ca` (PR #5263; FO-15s itself not reviewed here, only where it meets AS-2cs code).
+No app copy started: the finding below is read from the code and from the check's own assertions. Builder's evidence on this head:
+`check_as2cs_share_browser` 46/46, `check_fo15s_assessment_browser` 56/56, typecheck PASS.
+Round limit: this is a push after the round 2 Approve, so it counts as round 3 (REVIEW.md §6). I found no `Lead allows round 3:` line in
+`product/screens/AS-2cs/`; the coordinator asked for this round. The tech lead confirms the line (or treats this as a fresh-reviewer check) before the verdict counts.
+
+**Summary: 1 Important, 0 Nit, 0 Pre-existing.**
+
+### Earlier findings
+| Finding | State |
+|---|---|
+| Round 2 Nit 1 (two notices disagree in the "no longer current" state) | Not in this diff; still open as a Nit, does not block. |
+| Round 1/2 Important | None open (round 1 I1 fixed in round 2). |
+
+### What the diff does to AS-2cs
+* **AG02-D9(3) step** (`check_as2cs_share_browser.ts:260-266`): sound. `outboxBefore` is taken at l.110 before the first share, so the count at
+  l.266 covers every share in the file; the three anonymous GETs (copies list, stored file, preview) expect 401. Small weakness, no finding:
+  if `eItem` were missing the file path would be `/shares/undefined/file` and still give 401, but l.252 (`own`) already needs `eItem`.
+* **Merged `assessment-panel.tsx`**: AS-2cs wiring survived intact. Share button `assessment-panel.tsx:131` (outline, `data-share-open`),
+  engage line l.68, documents list l.78 (`ShareDocuments`), `ShareDialog` with the M2 `gone` logic l.83-86. The merge only swaps the
+  Rules and History `<details>` for `FoldOut` (l.141, l.174), which AS-2cs does not touch.
+* **Merged `contract.ts`**: `OUTCOME_WORDS` now takes the case check's words (P-236): Qualifies · Can't tell yet · Does not qualify. This meets
+  AS-2cs code in the share dialog, below.
+
+### New finding (inside the diff)
+1. **Important: the share dialog now names a different outcome word from the copy it describes** (bug class: two sources of one word / wrong data).
+   `share-dialog.tsx:105` builds "The copy {name} will receive: {OUTCOME_WORDS[run.outcome_shown]}, the rules it rests on, and the disclaimer."
+   After the merge (`contract.ts:15`) that reads "…will receive: Qualifies…", but the copy itself is still drawn by
+   `api/src/front-office/assessment/client-copy-template.ts:13-17` and says "Outcome: Likely eligible" (the check asserts exactly that at
+   `check_as2cs_share_browser.ts:105`). Both words sit in the same dialog at 1024 and 1440 (the PDF preview frame under the line); at 375 the
+   frame is hidden (round 2, m8), so the line is the only description and it is wrong. The check never reads this line, which is why 46/46 passes.
+   The cause is the merge: the dialog took its word from the staff-screen map, which P-236 changed. **Fix (root cause):** take the line's word
+   from the same place as the copy. Either move `outcomeWords` to `contracts/` and use it in both the template and the dialog, or, if the
+   tech lead decides the client reads the P-236 words too, make the template read `contracts/case-check-words.ts` (that choice is the tech lead's: the
+   P-236 header says the case-check words are for the staff page). Add a check step: the word in the dialog's "will receive" line equals the
+   word after "Outcome:" in the preview PDF's text, for an eligible run and a not-eligible run.
+
+### Journey score (reviewer role, diff only)
+Round 2's 9/10 moves to **8/10**: Correct data 1 → ½ (the dialog tells the consultant a word the client will not read). Back to 9/10 when finding 1 is fixed and checked.
+
+### Questions for the tech lead (left-out work)
+Unchanged from round 2 (M5, M6, m3, m9, m10, round 1 Nit 2's two test steps), plus: which outcome words the client copy reads after P-236
+(finding 1's fix depends on it), and the missing `Lead allows round 3:` line for this round.
+
+**Verdict: Changes** — 1 open Important (finding 1), clear fix.
+
+Reviewer: Changes a4f900c0494cfaa892420bd12a605f1ddfbb0d16

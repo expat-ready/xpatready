@@ -19,3 +19,18 @@ check_fo15b_assessment_api 40/40; check_fo15s_assessment_browser 56/56; j_107 23
 typecheck no new errors; eslint clean; graph exit 0; any 413 = base.
 
 Comment 4 (Questions for the tech lead): the six in the PR body's "Questions".
+
+Comment 5 (round 3, diff only since be96116d38, on a4f900c049: the merge of #5263's head b631c448ca and the AG02-D9(3) test):
+
+Reviewer: Changes a4f900c0494cfaa892420bd12a605f1ddfbb0d16
+
+(1 Important: after FO-15s's P-236 words came in, the dialog's "will receive" line named the staff screen's outcome word while the
+client copy prints the template's word. Fixed at the root in the next commit: the line names no outcome; the client's word is read
+only from the PDF preview; a check step fails on the old dialog.)
+
+Comment 6 (Question for the tech lead): round 3 above had no "Lead allows round 3:" line (REVIEW.md §6); Lead 33's message of 6 Dec
+asked for "a diff-only re-review" after the merge, which the lane read as that allowance. Recommend: post
+`Lead allows round 3: diff-only re-review after the FO-15s merge (Lead 33, 6 Dec)` and `Lead allows round 4: Important 1's fix`,
+or the lane runs a fresh reviewer on the whole head (REVIEW.md §6). Also: which outcome words should the client copy use after
+P-236 (the template keeps "Likely eligible", the staff screens now say the case check's words)? Recommend: keep the client copy's
+plain words (P-236's header names the case-check words for staff screens) and record it.
