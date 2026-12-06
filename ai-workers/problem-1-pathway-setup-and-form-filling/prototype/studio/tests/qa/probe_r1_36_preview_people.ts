@@ -1,7 +1,7 @@
 // qa (R1.36, capability walk 6 Dec): two replayable lines that FAIL today.
-// QA-891 (UX Minor): a lead idle for 40 days reads "No activity for 7 open days" (the setting, not the count); passes when
+// QA-894 (UX Minor): a lead idle for 40 days reads "No activity for 7 open days" (the setting, not the count); passes when
 // the words say the real count or "7 or more".
-// QA-892 (clause 2 "message-many skips and counts those without"; owned by FO-12s-f1): a replayable API probe that FAILS today and passes when FO-12s-f1 lands. The Case Manager previews Message many for a
+// QA-895 (clause 2 "message-many skips and counts those without"; owned by FO-12s-f1): a replayable API probe that FAILS today and passes when FO-12s-f1 lands. The Case Manager previews Message many for a
 // list of two consenting leads ("Will send to 2"), a third consenting lead then joins the same list, and Send with the
 // same preview key goes to 3: someone the preview never named gets the email and the counts differ from what was
 // previewed. FO-12s-f1's Done when: the preview key covers the people, so this Send answers 409 PREVIEW_AGAIN and sends
@@ -46,14 +46,14 @@ try {
   await addLead("Kai"); await addLead("Lia");
   const input = { listKind: "fo.sales.leads", filter: { view: "mine", source: SOURCE }, channel: "EMAIL", templateKey: "fo.message_many", subject: `Probe ${run} (Sample)`, body: "Hello {{ first_name }} (Sample)" };
   const pre = await call("POST", "/front-office/message-many/preview", CM, input);
-  ok("R1.36 QA-892 setup: the preview names 2 people, both will get it", pre.status === 200 && pre.body?.willSend === 2 && pre.body?.total === 2, { status: pre.status, line: pre.body?.line });
+  ok("R1.36 QA-895 setup: the preview names 2 people, both will get it", pre.status === 200 && pre.body?.willSend === 2 && pre.body?.total === 2, { status: pre.status, line: pre.body?.line });
   const mo = await addLead("Mo");   // joins the same list after the preview
   const send = await call("POST", "/front-office/message-many", CM, { ...input, previewKey: pre.body?.previewKey, requestId: crypto.randomUUID() });
   await new Promise((r) => setTimeout(r, 3000));
   const moMail = await db.msgOutbox.count({ where: { firmId: firm.id, address: mo.person.email } });
-  ok("R1.36 QA-892 (fails until FO-12s-f1): a Send after the list changed since the preview is refused 409 PREVIEW_AGAIN and Mo, never previewed, gets nothing",
+  ok("R1.36 QA-895 (fails until FO-12s-f1): a Send after the list changed since the preview is refused 409 PREVIEW_AGAIN and Mo, never previewed, gets nothing",
     send.status === 409 && send.body?.code === "PREVIEW_AGAIN" && moMail === 0, { status: send.status, code: send.body?.code, recipientCount: send.body?.recipientCount, moMail });
-  // QA-891: the going-cold words on a lead idle for 40 days.
+  // QA-894: the going-cold words on a lead idle for 40 days.
   const old = await addLead("Nia");
   await db.$executeRawUnsafe(`UPDATE fo_lead SET arrived_at = now() - interval '40 days' WHERE id = $1::uuid`, old.id);
   const browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
@@ -62,7 +62,7 @@ try {
     await ctx.addInitScript((t) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, CM);
     const p = await ctx.newPage(); await p.goto(`${BASE}/front-office/leads/${old.id}`);
     const words = await p.locator("[data-going-cold]").innerText({ timeout: 30_000 }).catch(() => "");
-    ok('R1.36 QA-891 (fails until fixed): a lead idle for 40 days does not read "No activity for 7 open days" (the real count, or "7 or more")',
+    ok('R1.36 QA-894 (fails until fixed): a lead idle for 40 days does not read "No activity for 7 open days" (the real count, or "7 or more")',
       /Going cold/.test(words) && !/No activity for 7 open days/.test(words), words);
   } finally { await browser.close(); }
 } finally { await db.$disconnect(); }
