@@ -131,3 +131,34 @@ Scope: `git diff 8f34415adf5b60025f3acde9c956e65f938cd93c 9661f18cd4acb48342a060
 **Journey score:** still not scored (N/A): no screen in this row (see round 1).
 
 Fresh reviewer: Approve 9661f18cd4acb48342a060a3ba36564448cdd316
+
+## Merge read: after #4985 merged (diff only, Lead 37 on #5300)
+
+**What I read.**
+- `git diff 9661f18cd4..3e0934b13f` over this PR's own files and `api/src/platform/oauth/`.
+- The merge `bf1a1f6089`, read with `--cc` for the notification files.
+- `git diff origin/main...3e0934b13f`: the diff against main is now only this PR's 10 files (1,516 lines added).
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+- **No source change to the mailbox since the approved head.**
+  - Unchanged since `9661f18`: `ports/mailbox.ts`, the contract, `messages/mailbox/*`, `features/platform-mailbox.ts` and `MODULE.rows/PF-19mc.md`.
+  - `api/src/platform/oauth/` is byte-identical between `9661f18` and `3e0934b`, so main's final `oauth.ts` from #4985 is the one I reviewed this PR against. It still serves this PR as before.
+- **(a) The conflict resolution keeps both sides.**
+  - `ports/notifications.ts`: `MAILBOX_FAILED` and main's `CALENDAR_DISCONNECTED`, both in the `FIRM_AND_CONNECTIONS` group. The item-kind line is main's (it adds `calendar-connection`).
+  - `notifications/contract.ts`: both labels.
+  - No line from either side is lost or altered.
+- **(b) The grep change in the check.** The state clause of the Amendment A grep (`check_pf19mc_connect.ts:241`) is narrowed to creating a state (`state = …randomBytes|randomUUID|createHmac`). The planted HMAC and random states are still found, and a planted mark of a state is not flagged.
+  - Main's `front-office/calendar/routes.ts:48` (`signinMark`, FO-3s5) is an HMAC of an existing state, used to bind it to the browser. It creates no state, so leaving it unflagged is correct.
+  - The PKCE patterns (`code_challenge`, `code_verifier`, S256) are unchanged. A real second OAuth implementation would still trip them.
+- **The check** at `3e0934b`, Node v24.21.0: exit 0, **80 passed, 0 failed**.
+
+**M-1. Nit: the narrowed grep no longer catches two ways of creating a state that it caught before. Bug class: a weakened check.**
+- **Evidence:** I tested the old and new patterns on four lines.
+  - `{ state: randomBytes(16)… }` and `searchParams.set("state", randomBytes(16)…)`: the old pattern flagged both, the new one flags neither.
+  - `let state = randomUUID()`: newly flagged.
+  - `signinMark`: no longer flagged, which is intended.
+- **Fix:** also match `\bstate\b["']?\s*[:,]\s*[^\n]*(randomBytes|randomUUID|createHmac)`, which leaves `.update(state)` alone. Add the two lines as planted cases.
+- **Why only a Nit:** the PKCE half of the grep still guards Amendment A.
+
+Reviewer: Approve 3e0934b13f3f2df4deb95a9a2109695f70a28ebc
