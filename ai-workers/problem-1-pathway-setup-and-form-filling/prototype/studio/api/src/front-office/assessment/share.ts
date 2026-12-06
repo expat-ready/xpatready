@@ -22,13 +22,20 @@
 //   * One audit line per share (who, when, which run, the file's sha256): ids, the hash and the outcome shown; never a
 //     fact value (AG-3-41, PF-23).
 //   * English (en-CA) first; the client's locale (BR-17) waits on a French template.
-import { Body, Controller, HttpCode, Inject, Param, Post, Req } from "@nestjs/common";
+// AS-2cs (the Share dialog, product/screens/AS-2cs/concept.md) adds three reads, nothing else changes:
+//   GET …/assessment/shares (key :view): whether the person may be given a copy (the same prospect-or-client test as the
+//     share), the firm's "Review before sharing" setting, and the copies made, newest first, over the chain.
+//   GET …/assessment/:aid/share/preview (key :share): the same copy rendered, bytes back; nothing stored; one audit line
+//     "assessment.previewed" (ids only: challenge M1); the engage rule holds, the review rule does not (read before review).
+//   GET …/assessment/shares/:sid/file (key :view): one stored copy of the person's chain, inline, no-store, sandboxed.
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req, Res } from "@nestjs/common";
+import type { Response } from "express";
 import type { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import type { AuditPort } from "../../../../ports/audit.ts";
 import type { EligibilityOutcome, EligibilityResult } from "../../../../ports/eligibility.port.ts";
-import type { FilesPort } from "../../../../ports/files.ts";
+import type { FilesPort, StoredFile } from "../../../../ports/files.ts";
 import { withPdf, type DocumentPdfPort, type DocumentRenderPort, type RenderData } from "../../../../ports/render.ts";
 import { auditEvent } from "../../platform/audit/audit-event.ts";
 import { firmScope } from "../../platform/firm-scope.ts";
@@ -59,31 +66,98 @@ export const REVIEW_BEFORE_SHARING = registerSetting({
 type Stored = EligibilityResult & { program: { combination_id: string; name: string; version: number } };
 const STATE_WORDS = { met: "Met", not_met: "Not met", not_answered: "Not answered yet" } as const;
 
+export type ShareItem = { id: string; assessment_id: string; program: string | null; content_type: string; pdf: boolean; shared_by: string; shared_at: string };
+export type ShareStanding = { can_share: boolean; review_before_sharing: boolean; items: ShareItem[] };
+type Made = { p: { id: string; chain: string[] }; r: { id: string }; prospectId: string | null; programName: string; shown: EligibilityOutcome; overridden: boolean; reviewed: boolean; bytes: Uint8Array; isPdf: boolean };
+
 export type ShareResult = { id: string; assessment_id: string; person_id: string; file_key: string; sha256: string; content_type: string; pdf: boolean; shared_by: string; shared_at: string; outcome_shown: EligibilityOutcome };
 
 export class AssessmentShares {
   constructor(private readonly db: PrismaClient, private readonly people: Assessments, private readonly render: DocumentRenderPort,
     private readonly pdf: DocumentPdfPort, private readonly files: FilesPort, private readonly audit: AuditPort<Tx> = auditEvent) {}
 
+  /** A prospect (after Engage) or a client: a prospect of the firm naming the person (over the chain) that is not lost, or
+   *  a case client linked to it. The share and the dialog's standing read the same test. */
+  private async standing(ctx: StaffContext, chain: string[]): Promise<{ prospectId: string | null; client: boolean }> {
+    const prospect = await this.db.foProspect.findFirst({
+      where: firmScope(ctx.firmId, { OR: [{ subjectPersonId: { in: chain } }, { primaryContactPersonId: { in: chain } }], stage: { kind: { not: "LOST" as const } } }),
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true },
+    });
+    // Review I1: a client the case side made (a case client linked to the person, CS-K1 part 2) is a client with no
+    // prospect: read by its link, as the eraser reads it (contract §1 rule 4: no import of the case side).
+    const client = prospect ? 0 : Number((await this.db.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM case_client WHERE firm_id = ${ctx.firmId}::uuid AND fo_person_id = ANY(${chain}::uuid[])`)[0]?.n ?? 0);
+    return { prospectId: prospect?.id ?? null, client: client > 0 };
+  }
+
+  /** AS-2cs: the dialog's facts, from the server (the screen invents neither the engage rule nor the setting). */
+  async list(ctx: StaffContext, personId: string): Promise<ShareStanding> {
+    const p = await this.people.person(ctx, personId);
+    const st = await this.standing(ctx, p.chain);
+    const rows = await this.db.foAssessmentShare.findMany({ where: firmScope(ctx.firmId, { assessment: { personId: { in: p.chain } } }), orderBy: [{ sharedAt: "desc" }, { id: "desc" }], take: 200,
+      select: { id: true, assessmentId: true, contentType: true, sharedBy: true, sharedAt: true, assessment: { select: { result: true } } } });
+    return {
+      can_share: !!st.prospectId || st.client,
+      review_before_sharing: (await readSetting<boolean>(this.db, ctx.firmId, REVIEW_BEFORE_SHARING.key)) !== false,
+      items: rows.map((x) => {
+        const res = x.assessment.result as { erased?: unknown; program?: { name?: unknown } } | null;
+        return { id: x.id, assessment_id: x.assessmentId, program: res?.erased === true || typeof res?.program?.name !== "string" ? null : res.program.name,
+          content_type: x.contentType, pdf: x.contentType === "application/pdf", shared_by: x.sharedBy, shared_at: x.sharedAt.toISOString() };
+      }),
+    };
+  }
+
+  /** AS-2cs: one stored copy of the person's chain; another person's or firm's id is the one 404. */
+  async file(ctx: StaffContext, personId: string, sid: string): Promise<StoredFile> {
+    const p = await this.people.person(ctx, personId);
+    if (typeof sid !== "string" || !UUID.test(sid)) return notFound("client copy");
+    const row = await this.db.foAssessmentShare.findFirst({ where: firmScope(ctx.firmId, { id: sid.toLowerCase(), assessment: { personId: { in: p.chain } } }), select: { fileKey: true } });
+    const f = row ? await this.files.get(ctx.firmId, row.fileKey) : null;
+    return f ?? notFound("client copy");
+  }
+
+  /** AS-2cs: the copy the share would store, rendered now; nothing stored; audited. */
+  async preview(ctx: StaffContext, personId: string, aid: string): Promise<{ bytes: Uint8Array; contentType: string }> {
+    const m = await this.make(ctx, personId, aid, false);
+    // Challenge M1 (AG-3-38, AG-3-41): the preview is the client's copy in full, so each one is audited (ids only).
+    const by = `staff:${ctx.staffId}`;
+    await this.db.$transaction((tx) => this.audit.record(tx, { firmId: ctx.firmId, actor: by, action: "assessment.previewed", entity: "fo_assessment", entityKey: m.r.id,
+      summary: `Client copy of assessment ${m.r.id.slice(0, 8)} (${m.programName}) previewed: ${m.shown}; nothing stored, nothing sent`.slice(0, 1000),
+      detail: { personId: m.p.id, assessmentId: m.r.id, prospectId: m.prospectId }, before: null, after: { outcomeShown: m.shown, reviewed: m.reviewed } }));
+    return { bytes: m.bytes, contentType: m.isPdf ? "application/pdf" : DOCX };
+  }
+
   async share(ctx: StaffContext, personId: string, aid: string): Promise<ShareResult> {
+    const { p, r, prospectId, programName: name, shown, overridden, reviewed, bytes, isPdf } = await this.make(ctx, personId, aid, true);
+    const key = `assessment/${r.id}/client-copy-${randomBytes(6).toString("hex")}.${isPdf ? "pdf" : "docx"}`;
+    // The file first, named only in the same insert (as FO-13i's copy): a failed insert leaves no record naming it.
+    const stored = await this.files.put(ctx.firmId, key, bytes, isPdf ? "application/pdf" : DOCX);
+    const by = `staff:${ctx.staffId}`;
+    const row = await this.db.$transaction(async (tx) => {
+      const a = await tx.foAssessmentShare.create({ data: { firmId: ctx.firmId, assessmentId: r.id, fileKey: stored.key, sha256: stored.sha256, contentType: isPdf ? "application/pdf" : DOCX, sharedBy: by } });
+      await this.audit.record(tx, { firmId: ctx.firmId, actor: by, action: "assessment.shared", entity: "fo_assessment_share", entityKey: a.id,
+        summary: `Client copy of assessment ${r.id.slice(0, 8)} (${name}) made: ${shown}${overridden ? " (consultant's outcome)" : ""}; nothing sent`.slice(0, 1000),
+        detail: { personId: p.id, assessmentId: r.id, prospectId, caseClient: !prospectId, sha256: stored.sha256 },
+        before: null, after: { fileKey: stored.key, sha256: stored.sha256, pdf: isPdf, outcomeShown: shown, reviewed } });
+      return a;
+    });
+    return { id: row.id, assessment_id: r.id, person_id: p.id, file_key: row.fileKey, sha256: row.sha256, content_type: row.contentType, pdf: isPdf, shared_by: by, shared_at: row.sharedAt.toISOString(), outcome_shown: shown };
+  }
+
+  /** The copy of one run (AS-2c's rules); `forShare` applies the review rule (a preview does not). */
+  private async make(ctx: StaffContext, personId: string, aid: string, forShare: boolean): Promise<Made> {
     const p = await this.people.person(ctx, personId);
     if (typeof aid !== "string" || !UUID.test(aid)) return notFound("assessment");
     const r = await this.db.foAssessment.findFirst({ where: firmScope(ctx.firmId, { id: aid.toLowerCase(), personId: { in: p.chain } }), include: { overrides: true, reviews: true } });
     if (!r) return notFound("assessment");
     if ((r.result as { erased?: unknown })?.erased === true) problem(409, "Not possible now", "This assessment was erased.", { code: "ERASED" });
 
-    // A prospect (after Engage) or a client: a prospect of the firm naming the person (over the chain) that is not lost.
-    const prospect = await this.db.foProspect.findFirst({
-      where: firmScope(ctx.firmId, { OR: [{ subjectPersonId: { in: p.chain } }, { primaryContactPersonId: { in: p.chain } }], stage: { kind: { not: "LOST" as const } } }),
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true, stage: { select: { kind: true } } },
-    });
-    // Review I1: a client the case side made (a case client linked to the person, CS-K1 part 2) is a client with no
-    // prospect: read by its link, as the eraser reads it (contract §1 rule 4: no import of the case side).
-    const client = prospect ? 0 : Number((await this.db.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM case_client WHERE firm_id = ${ctx.firmId}::uuid AND fo_person_id = ANY(${p.chain}::uuid[])`)[0]?.n ?? 0);
-    if (!prospect && !client) problem(409, "Engage first", "Engage the lead first: a client copy is made only for a prospect or a client, never a lead.", { code: "ENGAGE_FIRST" });
+    const { prospectId, client } = await this.standing(ctx, p.chain);
+    if (!prospectId && !client) problem(409, "Engage first", "Engage the lead first: a client copy is made only for a prospect or a client, never a lead.", { code: "ENGAGE_FIRST" });
 
     const reviews = [...r.reviews].sort((a, b) => b.at.getTime() - a.at.getTime() || b.id.localeCompare(a.id));
-    if (!reviews.length && await readSetting<boolean>(this.db, ctx.firmId, REVIEW_BEFORE_SHARING.key))
+    // AS-2cs review I1: the footer follows the setting, not the caller, so the preview prints what the share stores.
+    const reviewFirst = await readSetting<boolean>(this.db, ctx.firmId, REVIEW_BEFORE_SHARING.key);
+    if (forShare && !reviews.length && reviewFirst)
       problem(409, "Review first", "Review first: a consultant marks this assessment reviewed before a client copy is made (the firm's setting \"Review before sharing\").", { code: "REVIEW_FIRST" });
 
     const s = r.result as unknown as Stored;
@@ -123,25 +197,13 @@ export class AssessmentShares {
       release: `${s.program.name}, version ${s.program.version} (release ${r.releaseId}, fingerprint ${r.contentHash.slice(0, 12)})`,
       rules_as_of: dates.at(-1) ?? "not known",
       run_on: day(r.createdAt),
-      reviewed: reviews[0] ? `${staff.get(reviews[0].reviewer) ?? "a consultant"} on ${day(reviews[0].at)}` : "not reviewed (the firm's setting allows sharing before review)",
+      reviewed: reviews[0] ? `${staff.get(reviews[0].reviewer) ?? "a consultant"} on ${day(reviews[0].at)}` : !reviewFirst ? "not reviewed (the firm's setting allows sharing before review)" : "not reviewed yet",
       shared_on: localDate(zone, new Date()),
     };
     const docx = await this.render.render(CLIENT_COPY_TEMPLATE, data);
     const made = await withPdf(docx, this.pdf);
-    const file = made.pdf ?? docx, isPdf = !!made.pdf;
-    const key = `assessment/${r.id}/client-copy-${randomBytes(6).toString("hex")}.${isPdf ? "pdf" : "docx"}`;
-    // The file first, named only in the same insert (as FO-13i's copy): a failed insert leaves no record naming it.
-    const stored = await this.files.put(ctx.firmId, key, file.bytes, isPdf ? "application/pdf" : DOCX);
-    const by = `staff:${ctx.staffId}`;
-    const row = await this.db.$transaction(async (tx) => {
-      const a = await tx.foAssessmentShare.create({ data: { firmId: ctx.firmId, assessmentId: r.id, fileKey: stored.key, sha256: stored.sha256, contentType: isPdf ? "application/pdf" : DOCX, sharedBy: by } });
-      await this.audit.record(tx, { firmId: ctx.firmId, actor: by, action: "assessment.shared", entity: "fo_assessment_share", entityKey: a.id,
-        summary: `Client copy of assessment ${r.id.slice(0, 8)} (${s.program.name}) made: ${shown}${override ? " (consultant's outcome)" : ""}; nothing sent`.slice(0, 1000),
-        detail: { personId: p.id, assessmentId: r.id, prospectId: prospect?.id ?? null, caseClient: !prospect, sha256: stored.sha256 },
-        before: null, after: { fileKey: stored.key, sha256: stored.sha256, pdf: isPdf, outcomeShown: shown, reviewed: reviews.length > 0 } });
-      return a;
-    });
-    return { id: row.id, assessment_id: r.id, person_id: p.id, file_key: row.fileKey, sha256: row.sha256, content_type: row.contentType, pdf: isPdf, shared_by: by, shared_at: row.sharedAt.toISOString(), outcome_shown: shown };
+    const file = made.pdf ?? docx;
+    return { p, r, prospectId, programName: s.program.name, shown, overridden: !!override, reviewed: reviews.length > 0, bytes: file.bytes, isPdf: !!made.pdf };
   }
 }
 
@@ -158,4 +220,28 @@ export class AssessmentShareController {
     parseInput(SHARE_BODY, b ?? {});
     return this.svc.share(staffOf(r), pid, a);
   }
+
+  /** AS-2cs: the dialog's standing and the person's copies. */
+  @Get("shares") @PermissionKeys("agent/assessment:view")
+  list(@Req() r: R, @Param("personId") id: string) { return this.svc.list(staffOf(r), idParam(id, "person")); }
+
+  /** AS-2cs: the copy as it would be stored; nothing stored. */
+  @Get(":aid/share/preview") @PermissionKeys("agent/assessment:share")
+  async preview(@Req() r: R, @Param("personId") id: string, @Param("aid") aid: string, @Res() res: Response) {
+    const f = await this.svc.preview(staffOf(r), idParam(id, "person"), idParam(aid, "assessment"));
+    send(res, f.contentType, f.bytes, "client-copy-preview");
+  }
+
+  /** AS-2cs: one stored copy, shown in the browser. */
+  @Get("shares/:sid/file") @PermissionKeys("agent/assessment:view")
+  async file(@Req() r: R, @Param("personId") id: string, @Param("sid") sid: string, @Res() res: Response) {
+    const f = await this.svc.file(staffOf(r), idParam(id, "person"), idParam(sid, "client copy"));
+    send(res, f.contentType, f.bytes, "client-copy");
+  }
+}
+
+/** A copy shown inline, never cached, never sniffed, sandboxed (as the signing download). */
+function send(res: Response, type: string, bytes: Uint8Array, name: string) {
+  res.setHeader("Content-Disposition", `inline; filename="${name}.${type === "application/pdf" ? "pdf" : "docx"}"`).setHeader("Cache-Control", "no-store").setHeader("X-Content-Type-Options", "nosniff")
+    .setHeader("Content-Security-Policy", "sandbox; default-src 'none'").type(type).send(Buffer.from(bytes));
 }
