@@ -12,7 +12,7 @@ Depends-On: #4946
   * A grid input is one of the two forms, and its bands can be met ("with spouse" true or false; a CLB 1-12).
   * The same SUM item twice is refused.
   * ONE_OF and the cap groups' order never change the hash, so grids made before AS-1x keep their hash and releases.
-* **Storage:** migration `20261205223000_library-score-grids__as1x_grid_language`, additive.
+* **Storage:** migration `20261206062600_library-score-grids__as1x_grid_language`, additive.
   * `score_factor.combine` ('ONE_OF' default, checked) and `score_factor.cap_group`; `score_ruleset.cap_groups` (jsonb).
   * The database checks `cap_groups` itself (`score_cap_groups_ok`: cited or Sample, whole maxima ≥ 0). A trigger refuses a factor naming a group its ruleset does not list.
   * The write wall is unchanged.
