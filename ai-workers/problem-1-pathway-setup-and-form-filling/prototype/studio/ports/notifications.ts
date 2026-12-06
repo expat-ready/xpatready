@@ -27,6 +27,7 @@ export const NOTIFICATION_KIND = {
   TASK_ASSIGNED: "task-assigned", // PF-29c part 2c (R1.75): a task was given to me by someone else (AG-13-2, concept PF-29f); item: the task
   FILE_QUARANTINED: "file-quarantined", // PF-F3 part 4 (R1.66): the virus check removed a stored file as unsafe; each Owner of the firm (SA-8-36); item: the file
   FILES_SCANNER_DOWN: "files-scanner-down", // PF-F3 part 5 (R1.66): the virus check has not answered for 10 minutes and the firm's files wait; each Owner of the firm (SA-8-36); item: the firm
+  MAILBOX_FAILED: "mailbox-failed", // PF-19mc (R1.52): a connected mailbox stopped working (its token was refused at a check); the mailbox's person and each Owner (AG-16-16); item: the firm
   CALENDAR_DISCONNECTED: "calendar-disconnected", // FO-3s4 (R1.43): my own calendar connection was refused by its provider (AG-4-43, AG-16-16); item: the connection, opening My account → Calendar
 } as const;
 export type NotificationKind = (typeof NOTIFICATION_KIND)[keyof typeof NOTIFICATION_KIND];
@@ -47,6 +48,7 @@ export const NOTIFICATION_GROUP: Record<NotificationKind, NotificationGroup> = {
   [NOTIFICATION_KIND.TASK_ASSIGNED]: "WORK_HANDED_TO_ME",
   [NOTIFICATION_KIND.FILE_QUARANTINED]: "NEEDS_YOU",
   [NOTIFICATION_KIND.FILES_SCANNER_DOWN]: "FIRM_AND_CONNECTIONS",
+  [NOTIFICATION_KIND.MAILBOX_FAILED]: "FIRM_AND_CONNECTIONS",
   [NOTIFICATION_KIND.CALENDAR_DISCONNECTED]: "FIRM_AND_CONNECTIONS",
 };
 /** What a notification points at. Consumers add their own. */
