@@ -64,3 +64,35 @@ The branch moved to `7142e8eaea` (review r1) while I worked. Re-checked against 
   * Move all 1 firm moved it. Stubbed with no one eligible, the prompt shows the "No other active…" words and no Move button.
 * **Widths:** Staff, Firms and accept-invite at 400, 1024 and 1440, plus 200 % zoom at 1024 (512 CSS px): no sideways page scroll. The tables scroll inside their own region. The invite dialog fits at 200 %.
 * **Keyboard:** the invite dialog's Tab order is name, email, six roles, Cancel, Send, close. On the accept page, focus moves to the step heading.
+
+## Round 2 (head `12aceed534`; diff `d340171b55..12aceed534`)
+Copy: `isolated.sh brk117b 4832 start --ttl 60 AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local`. Stopped after; never :4400. Playwright and fetch scripts. US$0. The branch then moved to `017561dcde`, which adds only review records; the code is unchanged.
+
+### Verdict: Approve. No open Major. 1 new Minor.
+
+### Round 1 findings
+* **M1: closed.** `_pf1_app/routes.tsx` is deleted.
+* **M2: closed.** Ticking Platform Owner shows a Reason field with the hint "Required for the Platform Owner role…" (`staff-page.tsx:68`). These were stopped before sending, with 0 POSTs: an empty reason and a reason of only spaces. The field is marked invalid and its words are read out (role=alert). A 700-character reason gets the server's 422, which is shown on the field and under "Not sent". A good reason sent `reason` and got 201, and the row is an Invited Platform Owner. Unticking Owner hides the field, and an Admin-only invite sends no `reason`.
+* **m1: closed.** Right after loading, the address reads `/system/accept-invite` and no history entry holds a token. Back, forward and Back after "You are all set" never show `#token=…`.
+* **m2: closed.** On replaced link A, I typed into the form, then set the newest link B's fragment in the same tab. B was read. The form came back empty and focus went to the "Step 1 of 2" heading (`Steps` key). Opening the same link again reads it again (one more `look`). Going back to A shows the server's "A newer invite…" words.
+* **m3: closed.** Focus came back to:
+  * Esc on Invite: "Invite new staff member". Cancel or success of End sessions (keyboard): "End sessions: Support (Sample)".
+  * A successful invite after a real 5 min 20 s step-up ("Confirm it's you", then Sign in again): "Invite new staff member". It was `<body>` in round 1.
+  * Esc on the handover prompt: the Staff heading. The deactivated row is hidden, so that is the stated fallback.
+* **m4: closed.** Pub X was deactivated through the API. Deactivate on the stale row then answered "This person is already deactivated.", the list was read again and the row went away (show deactivated is off). Closing the dialog moved focus to the heading.
+* **m5: closed.** As the Admin, no Platform Owner row offers an action: not the Active rows (Sample Owner, Second Owner) and not the Invited rows (owner3, owner4). Support's row still offers End sessions and Deactivate. Called anyway, the API refuses with 403 PRIVILEGED_TARGET: deactivate on an Active Owner, and end-sessions and deactivate on an Invited Owner. So `actionsFor(…, privileged)` matches `staff.ts:106`.
+
+### New finding
+* **n1 (Minor). Reloading during step 2 now says "Link not working".** This is a side effect of m1.
+  * Steps: open the link, set the password, then reload on "Step 2 of 2".
+  * Expected: as in round 1, the page picks up at step 2, or it asks for the email's link again without calling it broken.
+  * Actual: "Link not working. This page needs the link from your invite email…" (`accept-invite-page.tsx:91`, `C.noToken`). Opening the email's link again picks up at step 2, so nothing is lost. The sibling page `platform/staff/accept-page.tsx:20` does the same ("Open the invitation link from your email again"). Only the "Link not working" title misleads, because the link still works.
+  * Nit: the header comment at `accept-invite-page.tsx:4` still says "The token stays in the address's fragment".
+
+### What held (round 2)
+* **Odd fragments:** `#token=<img src=x onerror=…>` went only in the body, got the 404 words, ran nothing. Empty `#token=` and a `?x=1` query stayed safe (a used token: its 410 words).
+* **Countries (new parsing):** `ca, us, CA` stored as CA, US; `CA,,US`, `CA US FR` accepted; 20 × CA stored as CA. `C A`, empty, `ca;us`, `ÇA` refused before sending, in words.
+* **1024 px and 200 % zoom (512 CSS px).** With Owner and Content publisher ticked and the errors showing, the dialog fits (16–496 px) with no sideways scroll. Tab order: name, email, six roles, countries, reason, Cancel, Send, close.
+* **No page errors** in any run, apart from the expected 4xx answers in the console.
+
+Breaker: Approve 12aceed534adb7c32c01066f9abce82002993c62
