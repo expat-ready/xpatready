@@ -18,9 +18,14 @@ type Action = (typeof BULK_ACTIONS)[number];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DueDate = z.strictObject({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "A date as 2026-11-25"), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "A time as 17:30").nullish() })
   .refine((d) => { const [y, m, day] = d.date.split("-").map(Number); const t = new Date(Date.UTC(y!, m! - 1, day!)); return t.getUTCFullYear() === y && t.getUTCMonth() === m! - 1 && t.getUTCDate() === day && y! >= 2000 && y! <= 2100; }, { message: "A real date between 2000 and 2100", path: ["date"] });
-/** PF-28: every field any action takes, so an unknown field is refused by name before the action is read (a body with
- *  only an unknown field would otherwise be answered "action" alone). */
-const BulkKeys = z.strictObject({ action: z.unknown(), ids: z.unknown(), assigneeStaffId: z.unknown(), priority: z.unknown(), due: z.unknown() }).partial();
+const ACTION_WORDS = "Choose what to do: reassign, reprioritise, reschedule, complete or archive.";
+const IDS = z.array(z.string().regex(UUID, "A task id")).min(1);
+/** PF-28: every field any action takes, each checked by its own type, so an unknown field, a wrong action and every other
+ *  field that needs a change are named in one answer before the action's own fields are read (QA-883 (b): a wrong or
+ *  missing action no longer hides the rest). */
+const BulkKeys = z.strictObject({ action: z.custom<Action>((v) => (BULK_ACTIONS as readonly unknown[]).includes(v), ACTION_WORDS),   // custom: its words are kept (fieldsOf rewords an enum's)
+  ids: IDS.optional(), assigneeStaffId: z.string().regex(UUID, "A staff member of this firm").nullable().optional(),
+  priority: z.enum(PRIORITIES).optional(), due: DueDate.nullable().optional() });
 export const BulkBody = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("reassign"), ids: z.array(z.string().regex(UUID, "A task id")).min(1), assigneeStaffId: z.string().regex(UUID, "A staff member of this firm").transform((s) => s.toLowerCase()).nullable() }),
   z.strictObject({ action: z.literal("reprioritise"), ids: z.array(z.string().regex(UUID, "A task id")).min(1), priority: z.enum(PRIORITIES) }),
@@ -28,7 +33,7 @@ export const BulkBody = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("reschedule"), ids: z.array(z.string().regex(UUID, "A task id")).min(1), due: DueDate.nullable() }),
   z.strictObject({ action: z.literal("complete"), ids: z.array(z.string().regex(UUID, "A task id")).min(1) }),
   z.strictObject({ action: z.literal("archive"), ids: z.array(z.string().regex(UUID, "A task id")).min(1) }),
-]);
+], { error: ACTION_WORDS });
 
 const problem = (status: number, detail: string, ids: string[]): never => {
   throw new HttpException({ type: "https://expatready.local/problems/task-bulk-refused", title: "Nothing changed", status, detail, ids }, status);
