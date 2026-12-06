@@ -112,3 +112,29 @@ None.
 mutations confirm it fails when that relying party moves off the app's host.
 
 Fresh reviewer: Approve d5a531b936b61a68e2ad9f5fab404b33ecaf84e5
+
+## Round 2 (diff only: `git diff d5a531b936..cbf118dd22`, head cbf118dd22)
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing.** Nothing new is raised. N1 and N2 were Nits and stay non-blocking.
+
+| Check | Result |
+|---|---|
+| `git diff --stat d5a531b936 470f6714b2` | records only, 3 files: this review file (word for word as written in round 1), `pr-comments.md` (+2 −1) and the new `claude-exciting-cerf-v74sp0.handover.md`. No `.ts` and nothing under deploy/cdk |
+| Merge cbf118dd22 | parents 470f6714b2 and ad77fe8202, which equals origin/main (#5389, QA-887) |
+| Merge touches the PR's files? | No. The merge changes 365 files against its first parent, and none of them is one of the PR's 10 files or sits under deploy/cdk. `git diff 470f6714b2 cbf118dd22 -- <PR files>` is empty |
+| Conflicts resolved by hand? | No. `git merge-tree --write-tree 470f6714b2 ad77fe8202` exits 0, and its tree is identical to cbf118dd22's tree, so this is a clean auto-merge |
+| `git diff --stat origin/main...cbf118dd22` | exactly the 10 PR files: the test, the 6 under screens/PF-4bp and the 3 `qa/reviews/claude-exciting-cerf-v74sp0.*` files |
+| `deploy/cdk` on cbf118dd22: `npm test` | exit 0: 239 pass, 0 fail, the 3 PF-4bp part 1 tests among them |
+| `deploy/cdk` on cbf118dd22: `npm run synth` | exit 0 |
+
+* **N1 (stale gate line): fixed in the records.** `pr-comments.md` line 5 now stages `Fresh reviewer: Approve d5a531b936…`
+  and drops the misquoted §6 reason. This round's line below supersedes it, because the head is now the merge.
+* **N2 (claim wider than its evidence): deferred.** `pr-comments.md` line 6 sends it to part 2's PR. That is acceptable
+  for a Nit.
+* The hand-over file has no personal names and no immigration values. Its claims match `git log`.
+* REVIEW.md §6: this merge of main touches none of the PR's files, so on its own it would keep the approval. The
+  records-only commit before it is reviewed here as this round.
+
+**Round 2 verdict:** Approve. No open Important on a risky (sign-in) PR.
+
+Fresh reviewer: Approve cbf118dd22a350612c9923d80c53e50b6ce8cb14
