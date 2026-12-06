@@ -25,10 +25,12 @@ function Total({ k, label, n }: { k: string; label: string; n: number }) {
 function ResultsBody({ id }: { id: string }) {
   const qc = useQueryClient(), key = ["fo", "message-many", id];
   const q = useQuery({ queryKey: key, retry: false, queryFn: async () => Results.parse(await staffApi(`${MM_PATH}/${encodeURIComponent(id)}`)), refetchInterval: (s) => (s.state.data?.state === "SENDING" ? 5_000 : false) });
-  const [asking, setAsking] = React.useState(false), cancelRef = React.useRef<HTMLButtonElement>(null), opener = React.useRef<HTMLButtonElement>(null);
+  const [asking, setAsking] = React.useState(false), done = React.useRef(false), cancelRef = React.useRef<HTMLButtonElement>(null), opener = React.useRef<HTMLButtonElement>(null);
   const cancel = useMutation({
     mutationFn: async () => Cancelled.parse(await staffApi(`${MM_PATH}/${encodeURIComponent(id)}/cancel`, { method: "POST", json: {} })),
-    // Break m8: once sent-or-cancelled, the Cancel button is gone: focus goes to the page's heading.
+    // Break m8, r2 m1: a confirmed cancel removes the Cancel button once the page re-reads, so focus goes to the page's
+    // heading, decided now rather than by whether the button is still there when the dialog closes.
+    onSuccess: () => { done.current = true; },
     onSettled: () => { setAsking(false); void qc.invalidateQueries({ queryKey: key }); },
   });
   if (q.isPending) return <div role="status" aria-label="Loading the send" className="mx-auto flex max-w-5xl flex-col gap-3"><Skeleton className="h-8 w-1/2" /><Skeleton className="h-24" /><Skeleton className="h-48" /></div>;
@@ -63,7 +65,7 @@ function ResultsBody({ id }: { id: string }) {
           </tr>
         ))}
       </Table>
-      <Dialog open={asking} onOpenChange={setAsking} title="Cancel this send?" initialFocus={() => cancelRef.current as unknown as HTMLInputElement | null} returnFocus={() => opener.current?.isConnected ? opener.current : document.querySelector<HTMLElement>("main h1")}
+      <Dialog open={asking} onOpenChange={setAsking} title="Cancel this send?" initialFocus={() => cancelRef.current as unknown as HTMLInputElement | null} returnFocus={() => !done.current && opener.current?.isConnected ? opener.current : document.querySelector<HTMLElement>("main h1")}
         footer={<><Button ref={cancelRef} variant="secondary" onClick={() => setAsking(false)}>Keep sending</Button><Button variant="destructive" busy={cancel.isPending} data-mm-cancel-confirm onClick={() => { if (!cancel.isPending) cancel.mutate(); }}>Cancel the send</Button></>}>
         <p className="text-sm">People still queued get nothing. Messages already sent stay sent.</p>
       </Dialog>

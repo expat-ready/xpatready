@@ -23,6 +23,8 @@ import { KEYS as AUTOMATION_KEYS } from "../automation/contract";
 const LEAD_WORDS = ["view", "source", "owner", "from", "to"] as const;   // PF-22s part 5: what a saved view of Leads keeps
 type View = "unassigned" | "mine" | "all";
 const CHIPS: { view: View; label: string }[] = [{ view: "unassigned", label: "Unassigned leads" }, { view: "mine", label: "Mine" }, { view: "all", label: "All open" }];
+/** Review r2 N5: the list Message many sends to, said for each chip. */
+const MM_CHIP: Record<View, string> = { unassigned: "unassigned leads", mine: "your open leads", all: "all open leads" };
 const EMPTY: Record<View, string> = {
   unassigned: "No unassigned leads. New enquiries from your web form land here until someone takes them.",
   mine: "You have no open leads. Take one from Unassigned leads, or ask to be assigned one.",
@@ -73,10 +75,10 @@ function LeadsBody() {
   // send to (a view it cannot apply, sources that failed to load, the list not ready yet). Review r1 I2: a fresh dialog
   // on each open (key), so a preview never outlives a Cancel.
   const [messaging, setMessaging] = React.useState(false), [mmRound, setMmRound] = React.useState(0), mmButton = React.useRef<HTMLButtonElement>(null);
-  const mmBlocked = saved.nothing || blocked ? "Message many sends to the list shown here, and no list is shown: change the view or the sources first."
+  const mmBlocked = saved.nothing || blocked || rows.isError ? "Message many sends to the list shown here, and no list is shown: change the view or the sources first."
     : q.trim() || saved.qs ? "Message many uses the view, source, owner and dates. Clear the search and custom-field filters to use it."
-      : !ready || !saved.ready ? "Message many is on once the list has loaded." : null;
-  const mmListWords = [`${CHIPS.find((c) => c.view === view)!.label}`, sources.length ? `from ${sources.map(words).join(" or ")}` : "", narrow.owner ? `owned by ${owners.name(narrow.owner)}` : "", narrow.from || narrow.to ? `arrived ${narrow.from ? `from ${narrow.from}` : ""}${narrow.from && narrow.to ? " " : ""}${narrow.to ? `to ${narrow.to}` : ""}` : ""].filter(Boolean).join(", ");
+      : !ready || !saved.ready || !rows.data ? "Message many is on once the list has loaded." : null;
+  const mmListWords = [MM_CHIP[view], sources.length ? `from ${sources.map(words).join(" or ")}` : "", narrow.owner ? `owned by ${owners.name(narrow.owner)}` : "", narrow.from || narrow.to ? `arrived ${narrow.from ? `from ${narrow.from}` : ""}${narrow.from && narrow.to ? " " : ""}${narrow.to ? `to ${narrow.to}` : ""}` : ""].filter(Boolean).join(", ");
   const mmFilter = { view, ...(sources.length ? { source: sources } : {}), ...(narrow.owner ? { owner: narrow.owner } : {}), ...(narrow.from ? { from: narrow.from } : {}), ...(narrow.to ? { to: narrow.to } : {}) };
   const needle = q.trim().toLowerCase();
   const shown = (rows.data ?? []).filter((l) => !needle || l.name.toLowerCase().includes(needle) || l.number.toLowerCase().includes(needle));
@@ -152,7 +154,7 @@ function LeadsBody() {
                 </Table>
               )}
       <AddLeadPanel key={addKey} open={adding} onOpenChange={panel} />
-      {can(me, AUTOMATION_KEYS.bulk) ? <MessageManyDialog key={mmRound} open={messaging} onOpenChange={setMessaging} filter={mmFilter} listWords={`the leads in ${mmListWords}, as this page lists them (before the search box)`} returnFocus={() => mmButton.current} /> : null}
+      {can(me, AUTOMATION_KEYS.bulk) ? <MessageManyDialog key={mmRound} open={messaging} onOpenChange={setMessaging} filter={mmFilter} listWords={`${mmListWords}, as this page lists them`} returnFocus={() => mmButton.current} /> : null}
     </div>
   );
 }

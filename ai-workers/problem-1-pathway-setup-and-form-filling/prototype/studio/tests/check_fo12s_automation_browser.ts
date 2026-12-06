@@ -149,6 +149,13 @@ try {
   ok("FO-12s BR-5 fail: with the search box in use, Message many is off and says why", (await mmButton.isDisabled()) && /Clear the search and custom-field filters/.test(blocked), blocked);
   await cm.getByPlaceholder("Search by name or number").fill("");
   ok("FO-12s BR-5 pass: the Case Manager has Message many on Leads, on once the search is cleared", (await mmButton.count()) === 1 && !(await mmButton.isDisabled()));
+  // Break r2 m2: while the leads list has failed to load, no list is shown, so Message many is off and says why.
+  await cm.route("**/api/front-office/leads?view=*", (route) => route.fulfill({ status: 500, contentType: "application/problem+json", body: JSON.stringify({ title: "Sample failure" }) }));
+  await cm.reload();
+  const failWords = await until(async () => cm.locator("[data-mm-blocked]").innerText().catch(() => ""), (t) => /no list is shown/.test(t), 30_000);   // the list query retries before it fails
+  ok("FO-12s BR-5 fail (break r2 m2): with the leads list failed, Message many is off and says no list is shown", (await mmButton.isDisabled()) && /no list is shown/.test(failWords), failWords);
+  await cm.unroute("**/api/front-office/leads?view=*");
+  await cm.reload(); await seen(cm.locator(`[data-lead-row="${yes.number}"]`), 30_000);
   // Review r1 I2: a preview never outlives a Cancel: reopened, the dialog is fresh and Send is off.
   await mmButton.click();
   const mm = cm.getByRole("dialog", { name: "Message many" });
@@ -197,9 +204,10 @@ try {
   ok("FO-12s BR-8: Sales › Message many lists the send", await seen(cm.locator("[data-mm-send-row]", { hasText: run })));
   await cm.goto(`${BASE}/front-office/message-many/00000000-0000-4000-8000-000000000000`);
   ok("FO-12s BR-8 fail: a send that is not the reader's reads not found", await seen(cm.getByRole("heading", { name: "Send not found" })));
-  // Break r1 M2: the first Send's answer is lost (the server sent it); new words, a new preview and Send make a second,
-  // separate send (a new request id), and the lost answer is never called "Not sent". The firm's frequency limit is
-  // widened first (a firm setting, Sample) so the same people may get a second message.
+  // Break r1 M2 and r2 M1: the first Send's answer is lost (the server sent it). The dialog says "could not confirm", never
+  // "Not sent", and locks the words and Preview, so the click cannot be forgotten: Send again repeats the same request id
+  // and makes no second send. A later, deliberate send with new words (a fresh dialog) is a second send with a new id.
+  // The firm's frequency limit is widened first (a firm setting, Sample) so a second send could reach the same people.
   await writeSetting(db, { firmId: firm.id, key: MARKETING_FREQUENCY.key, value: { messages: 50, days: 1 }, by: "seed:fo12s", workspaceId: await platformAuditWorkspaceId(db), reason: "FO-12s check: two sends to the same people" });
   const ids: string[] = [];
   let dropped = false;
@@ -216,15 +224,26 @@ try {
   await mm.getByRole("button", { name: "Preview" }).click(); await seen(mm.locator("[data-mm-line]"));
   await mm.locator("[data-mm-send]").click();
   const lostWords = await mm.getByText("We could not confirm the send").innerText({ timeout: 15_000 }).catch(() => "");
-  await mm.getByLabel("Subject").fill(`Second ${run} (Sample)`);
-  await mm.getByRole("button", { name: "Preview" }).click();
+  const locked = { preview: await mm.locator("[data-mm-preview]").isDisabled(), subject: !(await mm.getByLabel("Subject").isEditable()), send: await mm.locator("[data-mm-send]").isEnabled(), close: await mm.locator("[data-mm-close]").innerText() };
+  ok('FO-12s BR-6 fail (break r2 M1): after a lost answer the words and Preview are locked; only Send again or "Close and check" remain',
+    !!lostWords && !/Not sent/.test(lostWords) && locked.preview && locked.subject && locked.send && locked.close === "Close and check", { lostWords, locked });
+  await mm.locator("[data-mm-send]").click();
+  await cm.waitForURL(/\/front-office\/message-many\/[0-9a-f-]{36}$/, { timeout: 30_000 }).catch(() => undefined);
+  const lost = await db.autoBulkSend.count({ where: { firmId: firm.id, subject: { startsWith: `Lost ${run}` } } });
+  ok("FO-12s BR-6 pass (break r1 M2): Send again repeats the same request id: one send, and its results page opens",
+    ids.length === 2 && ids[0] === ids[1] && lost === 1 && /\/message-many\/[0-9a-f-]{36}$/.test(cm.url()), { ids, lost, url: cm.url() });
+  await cm.goto(`${BASE}/front-office/leads?view=mine&source=${encodeURIComponent(SOURCE)}`);
+  await seen(cm.locator(`[data-lead-row="${yes.number}"]`), 30_000);
+  await mmButton.click();
+  await mm.getByLabel("Subject").fill(`Second ${run} (Sample)`); await mm.getByLabel("Message").fill("Second words. (Sample)");
+  await mm.getByRole("button", { name: "Preview" }).click(); await seen(mm.locator("[data-mm-line]"));
   await until(async () => mm.locator("[data-mm-send]").isEnabled(), (v) => v, 15_000);
   await mm.locator("[data-mm-send]").click();
   await cm.waitForURL(/\/front-office\/message-many\/[0-9a-f-]{36}$/, { timeout: 30_000 }).catch(() => undefined);
   await cm.unroute("**/api/front-office/message-many");
   const both = await db.autoBulkSend.findMany({ where: { firmId: firm.id, OR: [{ subject: { startsWith: `Lost ${run}` } }, { subject: { startsWith: `Second ${run}` } }] }, select: { subject: true } });
-  ok('FO-12s BR-6 fail (break r1 M2): a lost answer says "could not confirm", never "Not sent"; the next preview and Send is a second send with a new request id',
-    !!lostWords && !/Not sent/.test(lostWords) && ids.length === 2 && ids[0] !== ids[1] && both.length === 2, { lostWords, ids, both: both.map((b) => b.subject) });
+  ok("FO-12s BR-6 pass: a later send with new words is a second send with a new request id",
+    ids.length === 3 && ids[2] !== ids[0] && both.length === 2, { ids, both: both.map((b) => b.subject) });
   await writeSetting(db, { firmId: firm.id, key: MARKETING_FREQUENCY.key, value: { messages: 1, days: 7 }, by: "seed:fo12s", workspaceId: await platformAuditWorkspaceId(db), reason: "FO-12s check: the Sample limit back" });
 
   // Review r1 I1: a saved view the page cannot apply shows no leads, so Message many is off and says why.

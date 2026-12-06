@@ -36,7 +36,11 @@ export function MessageManyDialog({ open, onOpenChange, filter, listWords, retur
   });
   // A change after the preview clears it (BR-6), and so does the server's PREVIEW_AGAIN: Send needs a fresh one.
   const stale = !!preview && (preview.words !== wordsKey || again);
-  const reset = (o: boolean) => { if (o) { setSubject(""); setBody(""); setPreview(null); setAgain(false); ask.reset(); send.reset(); requestId.current = crypto.randomUUID(); } onOpenChange(o); };
+  // Break r2 M1: a Send not yet answered, or whose answer was lost, may have started. Until it is confirmed the words and
+  // Preview are locked: the only ways on are Send again (the same request id, so never a second send) or Close, which
+  // opens Sales › Message many to show whether it went. A new preview would forget that click and could send twice.
+  const unsure = send.isPending || (send.isError && !(send.error instanceof StaffApiError && send.error.status < 500));
+  const reset = (o: boolean) => { if (!o && unsure) { onOpenChange(false); go(MM_PAGE); return; } if (o) { setSubject(""); setBody(""); setPreview(null); setAgain(false); ask.reset(); send.reset(); requestId.current = crypto.randomUUID(); } onOpenChange(o); };
   const insert = (field: string) => {
     const el = bodyRef.current, at = el ? el.selectionStart ?? body.length : body.length, end = el ? el.selectionEnd ?? at : at;
     setBody(body.slice(0, at) + field + body.slice(end));
@@ -49,9 +53,9 @@ export function MessageManyDialog({ open, onOpenChange, filter, listWords, retur
     <Dialog open={open} onOpenChange={reset} wide title="Message many" description="One email, once, to the leads on your list. Nothing is sent until you preview and press Send."
       initialFocus={() => subjectRef.current} returnFocus={returnFocus}
       footer={<>
-        <Button variant="secondary" onClick={() => reset(false)}>Cancel</Button>
-        <Button variant="outline" busy={ask.isPending} data-mm-preview onClick={() => { if (!ask.isPending) ask.mutate(wordsKey); }}>Preview</Button>
-        <Button busy={send.isPending} disabled={!fresh || fresh.willSend === 0} data-mm-send onClick={() => { if (fresh && !send.isPending) send.mutate(fresh); }}>{fresh ? `Send to ${fresh.willSend}` : "Send"}</Button>
+        <Button variant="secondary" data-mm-close onClick={() => reset(false)}>{unsure ? "Close and check" : "Cancel"}</Button>
+        <Button variant="outline" busy={ask.isPending} disabled={unsure} data-mm-preview onClick={() => { if (!ask.isPending && !unsure) ask.mutate(wordsKey); }}>Preview</Button>
+        <Button busy={send.isPending} disabled={!fresh || fresh.willSend === 0 || ask.isPending} data-mm-send onClick={() => { if (fresh && !send.isPending && !ask.isPending) send.mutate(fresh); }}>{fresh ? `Send to ${fresh.willSend}` : "Send"}</Button>
       </>}>
       <div className="flex flex-col gap-4">
         <p className="text-sm" data-mm-list><span className="font-medium">To:</span> {listWords}</p>
@@ -60,18 +64,18 @@ export function MessageManyDialog({ open, onOpenChange, filter, listWords, retur
           <p className="mt-1 text-sm">Email <span className="text-text-muted">· sent as marketing email, only to people who agreed to it</span></p>
           <p className="mt-1 text-xs text-text-muted" data-mm-whatsapp>WhatsApp is not connected for your firm, so only email is offered.</p>
         </div>
-        <Field label="Subject" error={fields.subject ?? null}><Input ref={subjectRef} value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)} /></Field>
+        <Field label="Subject" error={fields.subject ?? null}><Input ref={subjectRef} value={subject} maxLength={200} readOnly={unsure} onChange={(e) => setSubject(e.target.value)} /></Field>
         <Field label="Message" error={fields.body ?? null} hint="Write your own words. Every email also carries your firm's name and an unsubscribe link.">
-          <Textarea ref={bodyRef} rows={6} value={body} maxLength={20000} onChange={(e) => setBody(e.target.value)} />
+          <Textarea ref={bodyRef} rows={6} value={body} maxLength={20000} readOnly={unsure} onChange={(e) => setBody(e.target.value)} />
         </Field>
         <div className="-mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="Insert a merge field">
           <span className="text-xs text-text-muted">Insert:</span>
-          {MERGE_FIELDS.map((m) => <Button key={m.field} type="button" size="sm" variant="outline" onClick={() => insert(m.field)}>{m.label}</Button>)}
+          {MERGE_FIELDS.map((m) => <Button key={m.field} type="button" size="sm" variant="outline" disabled={unsure} onClick={() => insert(m.field)}>{m.label}</Button>)}
         </div>
         {ask.isError && ask.variables === wordsKey && !Object.keys(fields).length ? <Notice tone="danger" title={problemWords(ask.error, "Could not preview. Please try again.")} /> : null}
         {/* Break M2: with no answer from the server the send may have gone: say so, never "Not sent". Pressing Send
             again repeats the same click (one request id), so it can never send twice. */}
-        {send.isError && !stale ? <Notice tone="danger" title={send.error instanceof StaffApiError && send.error.status < 500 ? send.error.message : "We could not confirm the send. It may have started: check Sales › Message many, or press Send again (it never sends twice)."} /> : null}
+        {send.isError && !stale ? <Notice tone="danger" title={send.error instanceof StaffApiError && send.error.status < 500 ? send.error.message : "We could not confirm the send. It may have started: press Send again (it never sends twice), or Close and check to see Sales › Message many. The words and the preview stay as they are until then."} /> : null}
         {stale ? <p role="status" className="rounded-lg border border-warn/40 bg-warn/10 px-3 py-2 text-sm" data-mm-again>The message or the list changed since the preview. Preview again before you send.</p> : null}
         {preview ? (
           <section aria-labelledby="mm-preview-h" className={stale ? "opacity-60" : undefined} data-mm-preview-box>
