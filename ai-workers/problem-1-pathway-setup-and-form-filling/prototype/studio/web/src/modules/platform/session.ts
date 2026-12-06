@@ -170,7 +170,7 @@ export function useSessionEnd() { useChanges(); return ended; }
  *  (or the server refused it), the cookie alone ends the session (POST /api/platform/session/end). The session ends here
  *  whatever the server answers; a 401 keeps its reason. */
 export async function signOutStaff() {
-  const s = memory;
+  const s = read();   // the stand-in's per-tab copy too, which may not be in memory yet
   let viaCookie = !staffToken() && !!s?.remembered;
   if (staffToken()) {
     try { await staffApi("/platform/session/sign-out", { method: "POST" }); }
@@ -178,7 +178,9 @@ export async function signOutStaff() {
   }
   if (viaCookie) { try { await fetch("/api/platform/session/end", { method: "POST", credentials: "same-origin", headers: { accept: "application/json", "x-requested-with": "XMLHttpRequest" } }); } catch { /* the cookie dies with its idle limit */ } }
   mark(false);
-  if (memory === s && memory) endSession(null);
+  // Ended here unless a 401 ended it already (with its reason) or another session replaced it meanwhile.
+  const now = read();
+  if (now && now.handle === s?.handle) endSession(null);
 }
 /** A refused call: the server's plain reason (Problem Details `detail`), its code and field errors. */
 export class StaffApiError extends Error {
