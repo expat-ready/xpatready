@@ -11,7 +11,8 @@
 // * Each update's `date` is YYYY-MM-DD in the firm's time zone (platform.time_zone).
 // * `?caseId=<one of the client's own cases>` keeps that case's updates; any other value (another client's case,
 //   another firm's, an unknown or malformed id) is the same 404 as GET /api/portal/cases/:id. Any other query field is
-//   a 422 naming it (PF-28's one input rule).
+//   a 422 naming it (PF-28's one input rule). The filter keeps the case's updates among the person's 20 newest (streamFor's
+//   cap), so a case whose updates are all older reads none (review Nit 1; per-case reads are a later row).
 import { Controller, Get, Inject, Injectable, Query, Req } from "@nestjs/common";
 import { z } from "zod";
 import { Db } from "../../core.ts";
@@ -30,7 +31,8 @@ export const PORTAL_STREAM = Symbol.for("platform.PortalStreamSource");
 export type PortalStreamItem = { at: string; date: string; text: string; caseId: string | null; caseNumber: string | null };
 export type PortalStream = { lastUpdate: string | null; updates: PortalStreamItem[] };
 
-const StreamQuery = strict({ caseId: z.string().max(100).optional() });
+// No length cap here: any value that is not a UUID is the one 404, as GET /api/portal/cases/:id (review Nit 2).
+const StreamQuery = strict({ caseId: z.string().optional() });
 
 @Injectable()
 export class ClientStream {

@@ -128,10 +128,10 @@ try {
   const client = async (firmKey: string, email: string) => (await call(base, "/api/portal/session/local", undefined, { firmKey, email })).body.token as string;
   const [tA, tB, tC] = [await client("sample-firm", "client.a@example.test"), await client("sample-firm", "client.b@example.test"), await client("sample-solo", "client.c@example.test")];
   let kn = 0;
-  const tell = (p: string, body: unknown) => call(base, `/api/front-office/people/${p}/updates`, staff, body, `pf4ps-${++kn}`);
-  const work = (id: string) => withFirm(FA, async () => { for (let i = 0; i < 9; i++) { const r = await messages.deliver(FA, sql(`select outbox_id from fo_client_update where id = '${id}'`)).catch(() => ""); if (r) return r; } return ""; });
+  const tell = (p: string, body: unknown, tok = staff) => call(base, `/api/front-office/people/${p}/updates`, tok, body, `pf4ps-${++kn}`);
+  const work = (id: string, firm = FA) => withFirm(firm, async () => { for (let i = 0; i < 9; i++) { const r = await messages.deliver(firm, sql(`select outbox_id from fo_client_update where id = '${id}'`)).catch(() => ""); if (r) return r; } return ""; });
   const stream = (t: string, q = "") => call(base, `/api/portal/stream${q}`, t);
-  const sent = async (p: string, body: unknown) => { const r = await tell(p, body); if (r.status !== 201) throw new Error(`tell ${r.status} ${r.text}`); await work(r.body.id); return r.body.id as string; };
+  const sent = async (p: string, body: unknown, tok = staff, firm = FA) => { const r = await tell(p, body, tok); if (r.status !== 201) throw new Error(`tell ${r.status} ${r.text}`); await work(r.body.id, firm); return r.body.id as string; };
 
   // ST1, ST2
   const none = await stream(tA);
@@ -154,7 +154,14 @@ try {
   const a2 = await stream(tA), b2 = await stream(tB);
   ok("PF-4ps ST1 pass: Client A reads their own sent updates, newest first", a2.body.updates.length === 2 && a2.body.updates[0].text === "Not sent yet." && a2.body.updates[1].text === "Your file was submitted.", a2.body);
   ok("PF-4ps ST1 fail: Client B's update never appears for Client A (and Client A's never for Client B)", !/Client B private/.test(a2.text) && b2.body.updates.length === 1 && b2.body.updates[0].text === "Client B private words." && !/submitted/.test(b2.text), [a2.body, b2.body]);
-  ok("PF-4ps ST1 fail: another firm's client reads none of firm A's updates", (await stream(tC)).body.updates.length === 0);
+  // Review Nit 3: firm B has its own sent update, so the cross-firm check proves the wall and not an empty table.
+  const ob = randomUUID();
+  sql(`insert into platform_staff (id, firm_id, actor_id, email, display_name, updated_at) values ('${ob}', '${FB}', 'user-pf4psb', 'user-pf4psb@sample.invalid', 'Sample owner B', now()); insert into platform_role_grant (id, firm_id, staff_id, role, granted_by) values (gen_random_uuid(), '${FB}', '${ob}', 'OWNER', 'seed:pf4ps')`);
+  const staffB = (await call(base, "/api/platform/session/local", undefined, { firmKey: "sample-solo", actorId: "user-pf4psb", secondStep: true })).body.token as string;
+  await sent(PC, { text: "Firm B words for Client C.", caseId: C1 }, staffB, FB);
+  const c2 = await stream(tC), a3 = await stream(tA);
+  ok("PF-4ps ST1 pass: another firm's client reads their own firm's update, named with their own case", c2.body.updates.length === 1 && c2.body.updates[0].text === "Firm B words for Client C." && c2.body.updates[0].caseNumber === "C-2026-00091", c2.body);
+  ok("PF-4ps ST1 fail: firm B's client reads none of firm A's updates, and firm A's client none of firm B's", !/submitted|Not sent yet|Client B private/.test(c2.text) && !/Firm B words|C-2026-00091/.test(a3.text) && a3.body.updates.length === 2, [c2.body, a3.body]);
 
   // ST3: the firm-zone date (America/Toronto, the Sample default): 23:30 on 10 Mar 2026 there is 03:30 UTC on 11 Mar.
   sql(`set session_replication_role = replica; update fo_client_update set created_at = '2026-03-10 23:30:00 America/Toronto' where id = '${u1}'`);
@@ -185,9 +192,9 @@ try {
   // ST6
   const only = await stream(tA, `?caseId=${A1.toUpperCase()}`);
   ok("PF-4ps ST6 pass: ?caseId= one of the client's own cases keeps that case's updates only (any letter case)", only.status === 200 && only.body.updates.length === 1 && only.body.updates[0].caseId === A1 && only.body.lastUpdate === cross.body.lastUpdate, only.body);
-  const refused = await Promise.all([`?caseId=${B1}`, `?caseId=${C1}`, `?caseId=${randomUUID()}`, "?caseId=abc"].map((q) => stream(tA, q)));
+  const refused = await Promise.all([`?caseId=${B1}`, `?caseId=${C1}`, `?caseId=${randomUUID()}`, "?caseId=abc", `?caseId=${"a".repeat(600)}`].map((q) => stream(tA, q)));
   const case404 = await call(base, `/api/portal/cases/${B1}`, tA);
-  ok("PF-4ps ST6 fail: another client's case, another firm's, a random and a malformed id → the same 404 as GET /api/portal/cases/:id", refused.every((r) => r.status === 404 && r.text === case404.text) && case404.status === 404 && !refused.some((r) => /C-2026|private/.test(r.text)), refused.map((r) => [r.status, r.body]));
+  ok("PF-4ps ST6 fail: another client's case, another firm's, a random, a malformed and a 600-character id → the same 404 as GET /api/portal/cases/:id", refused.every((r) => r.status === 404 && r.text === case404.text) && case404.status === 404 && !refused.some((r) => /C-2026|private/.test(r.text)), refused.map((r) => [r.status, r.body]));
   const extra = await stream(tA, "?personId=" + PB), twice = await stream(tA, `?caseId=${A1}&caseId=${A1}`);
   ok("PF-4ps ST6 fail: an unknown query field → 422 naming it; a repeated caseId → 422 naming caseId (PF-28)", extra.status === 422 && extra.body.fields?.personId && twice.status === 422 && twice.body.fields?.caseId, [extra.body, twice.body]);
 
