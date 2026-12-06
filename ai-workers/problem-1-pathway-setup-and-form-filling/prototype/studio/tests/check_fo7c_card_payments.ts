@@ -16,6 +16,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import Stripe from "stripe";
+import { z } from "zod";
 import { PaymentAccounts, BREAK_WORDS, CHECK_GONE_WORDS, isBroken, stateFrom } from "../api/src/client-money/card/account.ts";
 import { RailSignatureError, fakeCardRail, type CardRail } from "../api/src/client-money/card/rail.ts";
 import { StripeCardRail } from "../api/src/client-money/card/stripe-rail.ts";
@@ -58,6 +59,24 @@ for (const [name, rail] of rails) {
   ok("FO-7c rail pass (round 2 n2): on odd headers (two v1 values, odd timestamps, repeated t, a leading space, non-ASCII bytes) the fake and the Stripe adapter answer alike, and never anything but read or refused",
     JSON.stringify(fake) === JSON.stringify(real) && fake.every((v) => v === "read" || v === "refused") && fake[0] === "read" && fake[1] === "read" && fake[7] === "refused", { fake, real }); }
 ok("FO-7c rail pass: the fake signs as Stripe's library checks (its header passes the Stripe adapter with the same secret)", (rails[1][1].verifyEvent(eventBody, (rails[0][1] as ReturnType<typeof fakeCardRail>).sign(eventBody))).id === "evt_1SampleFo7cActive");
+// QA-885 (R1.57, Lead 37): the card rail's Checkout page offers the card only. What the Stripe adapter sends, read through a
+// stand-in fetch (no network); a caller naming any other method is refused before anything is sent, on both rails.
+{ const sent: string[] = [];
+  const stand = (async (_u: string | URL, init?: RequestInit) => { sent.push(typeof init?.body === "string" ? decodeURIComponent(init.body) : "");
+    return new Response(JSON.stringify({ id: "cs_qa885", object: "checkout.session", url: "https://checkout.stripe.com/c/pay/cs_qa885" }), { status: 200, headers: { "content-type": "application/json", "request-id": "req_qa885" } }); }) as unknown as typeof fetch;
+  const real = StripeCardRail.fromKey(["sk", "test", randomBytes(24).toString("hex")].join("_"), null, stand);
+  const ask = { account: "acct_1Qa885Sample", amountMinor: 4200, currency: "CAD" as const, description: "Invoice (Sample)", metadata: { invoice_id: "inv-qa885" }, successUrl: "https://app.example.test/ok", cancelUrl: "https://app.example.test/no", idempotencyKey: "qa885-card-only" };
+  await real.createHostedPayment(ask); const b = sent[0] ?? "", methods = [...b.matchAll(/(?:^|&)([a-z_]*payment_method[a-z_]*)(\[\d+\])?=([^&]*)/g)].map((m) => `${m[1]}${m[2] ?? ""}=${m[3]}`);
+  ok("FO-7c QA-885 pass: the Stripe adapter creates the Checkout session with the card as its only payment method (allowed_payment_method_types = [card], no other method field)",
+    sent.length === 1 && JSON.stringify(methods) === JSON.stringify(["allowed_payment_method_types[0]=card"]), { methods, b: b.slice(0, 300) });
+  const others = [{ allowed_payment_method_types: ["card", "link"] }, { payment_method_types: ["us_bank_account"] }, { paymentMethodTypes: ["acss_debit"] }, { payment_method_configuration: "pmc_1Sample" }];
+  const refused = async (r: CardRail, extra: Record<string, unknown>) => { try { await r.createHostedPayment({ ...ask, idempotencyKey: `qa885-${Object.keys(extra)[0]}`, ...extra } as typeof ask); return false; } catch (e) { return e instanceof z.ZodError; } };
+  const before = sent.length, verdicts: boolean[] = [];
+  for (const [, rail] of [["the fake rail", fakeCardRail({ webhookSecret: hookSecret })] as const, ["the Stripe adapter", real] as const]) for (const o of others) verdicts.push(await refused(rail, o));
+  // Review N1: this line guards the rails' strict input (HostedPaymentInput is a z.strictObject, already so on main); the pass
+  // line above is the one that fails without QA-885's fix.
+  ok("FO-7c QA-885 fail (guard): a caller passing any other method (Link beside the card, a bank debit, a method configuration) is refused by both rails' strict input (a ZodError) and nothing reaches Stripe",
+    verdicts.every(Boolean) && sent.length === before, { verdicts, sent: sent.length - before }); }
 ok("FO-7c fixtures: each file says it is not recorded from Stripe and names the type file and date it was built from", readdirSync(FIX).length === 4 && readdirSync(FIX).every((f) => /NOT recorded from Stripe.*Events\.d\.ts.*22 Nov 2026/.test((JSON.parse(readFileSync(join(FIX, f), "utf8")) as { source: string }).source)));
 
 // ------------------------------------------------------------------------------------- the mapping alone (AG-16-15)

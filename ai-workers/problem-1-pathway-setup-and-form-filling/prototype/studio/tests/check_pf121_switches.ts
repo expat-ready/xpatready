@@ -61,7 +61,7 @@ try {
   // ---------------------------------------------------------------- the migration (M)
   ok("PF-121 M pass: the migration applies: case_at_risk with its unique step, its rollback file, and insert-only triggers",
     existsSync(join(MIG, NEW, "rollback.sql")) && readdirSync(MIG).includes(NEW)
-      && sql(`select string_agg(tgname, ',' order by tgname) from pg_trigger where tgrelid = 'case_at_risk'::regclass and not tgisinternal`) === "case_at_risk_insert,case_at_risk_no_delete,case_at_risk_no_truncate,case_at_risk_no_update"
+      && sql(`select string_agg(tgname, ',' order by tgname) from pg_trigger where tgrelid = 'case_at_risk'::regclass and not tgisinternal`) === "0_pf12_firm_first,case_at_risk_insert,case_at_risk_no_delete,case_at_risk_no_truncate,case_at_risk_no_update"   /* CS-W4 part 1: walled, the first gate */
       && sql(`select count(*) from pg_indexes where tablename = 'case_at_risk' and indexname = 'case_at_risk_milestone_id_key'`) === "1");
 
   // ---------------------------------------------------------------- S1: both on for a new firm; on() reads the stored value

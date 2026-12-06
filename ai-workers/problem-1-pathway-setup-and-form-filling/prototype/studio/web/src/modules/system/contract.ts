@@ -21,6 +21,8 @@ export const FirmHealth = z.object({
   plan: z.object({ code: z.string(), name: z.string() }).nullable(),
   subscription: z.object({ status: z.string(), trialEndsAt: z.string().nullable(), billingPeriod: z.string(), overdue: z.boolean() }).nullable(),
   lastStaffSignInAt: z.string().nullable(), usage: z.array(Usage), health: Health, reasons: z.array(z.string()), failedJobs: z.number().nullable(),
+  /** PF-117 part 2 (SA-2-26, SA-7-30): the firm's account manager; `note` "account manager inactive" while they are not active. */
+  accountManager: z.object({ staffId: z.string(), name: z.string(), active: z.boolean(), note: z.string().nullable() }).nullable().optional(),
   /** PF-118 (SA-2-40): marked Demo by our Owner or Admin, so left out of every Business number (SA-9-23). */
   demo: z.boolean().default(false),
 });

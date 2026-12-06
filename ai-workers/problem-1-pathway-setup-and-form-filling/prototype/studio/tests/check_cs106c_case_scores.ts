@@ -228,6 +228,10 @@ try {
   ok("setup: the lead's run on the same release (FO-15b, the configurator's door) is LIKELY, and prospect.won carries it with the override",
     ran.assessments?.[0]?.outcome === "LIKELY_ELIGIBLE" && event().payload?.assessment?.results?.[0]?.assessment_id === aid && event().payload?.assessment?.results?.[0]?.overrides?.[0]?.label === "NOT_ELIGIBLE", [ran.assessments?.[0]?.outcome, event().payload?.assessment]);
   const wonScores = JSON.stringify(event().payload?.assessment?.results?.[0]?.scores);
+  // What the payload carried, per grid (grid, total, lines), with keys sorted: the stored payload is jsonb, which
+  // reorders keys, and the case side adds the release's description (leadGrids: label, pass mark, gap; breaker I2).
+  const sorted = (v: unknown): unknown => Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)).map(([k, x]) => [k, sorted(x)])) : v;
+  const carried = (gs: unknown) => JSON.stringify(sorted(((gs ?? []) as { grid: string; total: number; lines: unknown[] }[]).map((g) => ({ grid: g.grid, total: g.total, lines: g.lines }))));
   const deps = { workspaceId, foPerson: foPersonPort, audit: auditEvent };
   const won = await onProspectWon(db as never, event(), deps);
   const kept = () => sql(`select coalesce(lead_assessment::text, '') from case_client where id = '${won?.clientId}'`);
@@ -248,7 +252,9 @@ try {
   const list = (await call("GET", `/runtime/cases/${caseId}/assessments`)).body;
   const fl = list?.from_lead;
   ok("CS-106c L pass: the lead's result appears beside the case's runs after prospect.won: release, date, the lead's own outcome (as at the win) and the scores it carried",
-    fl?.person === principal && fl?.results?.[0]?.version >= 1 && /^\d{4}-\d{2}-\d{2}T/.test(fl?.results?.[0]?.assessed_at ?? "") && fl?.results?.[0]?.outcome === "LIKELY_ELIGIBLE" && JSON.stringify(fl?.results?.[0]?.scores) === wonScores, fl);
+    fl?.person === principal && fl?.results?.[0]?.version >= 1 && /^\d{4}-\d{2}-\d{2}T/.test(fl?.results?.[0]?.assessed_at ?? "") && fl?.results?.[0]?.outcome === "LIKELY_ELIGIBLE" && carried(fl?.results?.[0]?.scores) === carried(JSON.parse(wonScores ?? "[]")), fl);
+  // AS-1x (#4993) on main: the door now scores the sample grid, so the comparison above is no longer of two empty lists.
+  ok("CS-106c L pass (with AS-1x): the scores the lead's run carried are not empty, so the line above compares real grids", (JSON.parse(wonScores ?? "[]") as unknown[]).length > 0, wonScores);
   ok("CS-106c L pass: shown on the principal's own page (?person=principal), and not on another person's", (await call("GET", `/runtime/cases/${caseId}/assessments?person=${principal}`)).body?.from_lead?.person === principal);
   const writes = await Promise.all(["PUT", "PATCH", "POST", "DELETE"].map((m) => call(m, `/runtime/cases/${caseId}/lead-assessment`, { outcome: "LIKELY_ELIGIBLE" })));
   ok("CS-106c L fail: the lead's result is read-only: a PUT (and a PATCH, POST or DELETE) → 405, and the kept value is unchanged", writes.every((w) => w.status === 405) && kept() === first && (await fetch(`http://127.0.0.1:${PORT}/api/runtime/cases/${caseId}/lead-assessment`, { method: "PUT", headers: { "x-actor": "user-O" } })).headers.get("allow") === "GET, HEAD" && writes.every((w) => w.body?.type?.includes("method-not-allowed") && typeof w.body?.message === "string"), writes.map((w) => w.status));
