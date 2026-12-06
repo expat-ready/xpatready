@@ -57,3 +57,13 @@ JOURNEY_STRICT=1; journey score 9.5/10; `product/screens/AS-2cs/review-fresh.md`
 `git diff 884afe3469..HEAD --stat` shows only `product/screens/AS-2cs/review-fresh.md` and this file. Post it as
 `Reviewer: Approve <PR head>` once that diff is checked. After #5263 merges, the lane merges origin/main (a pure merge of main keeps
 the line, P-318 (1)).)
+
+Comment 10 (merge-only, diff-only re-review after the one merge of origin/main for QA-887, Lead 38, P-933; the gate line now):
+
+Reviewer: Approve 83509c996cad127fd7be356312163126cbdf194d
+
+(0 Important. The merge brings in only main's changes; every AS-2cs and FO-15s line is byte-identical to the round-4 approved
+884afe3469; nothing main changed is used by AS-2cs (`screens/AS-2cs/review-fresh.md` "Merge re-review"). On 83509c996c:
+check_as2cs_share_browser 50/50, check_fo15s 56/56, check_as2c_client_copy 39/39, check_fo15b 40/40 (run-suites, exit 0);
+typecheck PASS after `prisma generate` (main's new tables). Commits after it are records only (`review-fresh.md`, this file, the
+hand-over), so the line to post names the PR's head after `git diff 83509c996c..HEAD --stat`. #5263 (FO-15s) is still not in main.)
