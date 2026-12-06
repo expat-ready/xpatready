@@ -125,9 +125,10 @@ try {
     return p;
   };
   const staffAccess = async (p: Page) => {
-    const menu = p.getByRole("link", { name: "Activity log", exact: true });
+    // PF-11s: My account › Security & your data › Activity log (AUD-4s C5).
+    const menu = p.getByRole("link", { name: "Security & your data", exact: true });
     const fromMenu = (await menu.count()) > 0;
-    if (fromMenu) await menu.first().click(); else await p.goto(`${BASE}/platform/activity-log`);
+    if (fromMenu) { await menu.first().click(); const hub = p.locator('[data-your-data-link="/platform/activity-log"]'); await hub.waitFor({ timeout: 15_000 }); await hub.click(); } else await p.goto(`${BASE}/platform/activity-log`);
     const f = p.getByRole("button", { name: /ExpatReady staff access/i });
     await f.waitFor({ timeout: 15_000 }); await f.click();
     await p.getByText("ExpatReady staff only").first().waitFor({ timeout: 10_000 }).catch(() => undefined);
