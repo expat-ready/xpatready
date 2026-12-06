@@ -5,7 +5,8 @@
 // cancel → invoices, each email) and carries `Completes: R1.91`.
 // Where the key is (founder 4 Dec, no secret in a workflow a PR controls, write-token.py W6): only walks-stripe.yml, on
 // main (a merge, or a dispatch on main), in the GitHub environment stripe-test (deployment branches: main only), sets
-// J91_KEYED=1 and the key. Anywhere else (walks.yml on a PR or a merge, a lane) every step below is HELD, exit 0.
+// J91_KEYED=1 and the key. Anywhere else (walks.yml on a PR or a merge, a lane) W11 (the fail line, no Stripe call) runs
+// and W1–W10 are HELD by name; the exit is W11's.
 //   W1 (the key): a Stripe test-mode secret key is given (PLATFORM_STRIPE_TEST_SECRET_KEY of environment stripe-test,
 //       sk_test_ only, never printed). None, or not a test key: FAIL in words, nothing called, exit 1.
 //   W2 (the copy is set up for Stripe): an unsigned body → 400 "Not signed" (not 503 "Billing is not set up here"); a probe
@@ -61,11 +62,48 @@ const { sql } = client(PORT, DBNAME);
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const run = `j91-${Date.now().toString(36)}`;
 
+const SHOTS = join(STUDIO, "..", "..", "product", "screens", "J-91", "screenshots");
+const shot = (p: Page, name: string) => { mkdirSync(SHOTS, { recursive: true }); return p.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true }); };
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- answers read loosely, as the other journeys
+const j = async (method: string, path: string, body?: unknown, token?: string): Promise<{ status: number; body: any }> => {
+  const r = await fetch(`${BASE}${path}`, { method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const t = await r.text(); let b: unknown = t; try { b = JSON.parse(t); } catch { /* text */ } return { status: r.status, body: b };
+};
+const one = (q: string) => sql(q).split("\n")[0].trim();
+const ctxOf = (b: Browser) => b.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce" });
+/** Signs in by screens (the local sign-in card, PLATFORM_IDENTITY=local) and opens Plan and billing. */
+const billingAs = async (p: Page, firmKey: string, email: string) => {
+  await p.goto(`${BASE}/account`);
+  await p.getByLabel("Firm key").fill(firmKey); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.locator("[data-account], [data-terms-page]").first().waitFor({ timeout: 20_000 });
+  await p.goto(`${BASE}/settings/billing`); await p.locator("main").first().waitFor({ timeout: 20_000 }); await p.waitForLoadState("networkidle"); await wait(1500);
+};
+/** W11 (the fail line; needs no Stripe key, so it runs keyed or not): on the sample firm (seeded here), the Owner's Plan
+ *  and billing offers "Manage plan and billing" (the pass, P-606), and the Case Officer (no agent/subscription:cancel)
+ *  gets 403 from POST billing/portal and sees no portal button. */
+async function roleLine(b: Browser, snap: (p: Page, name: string) => Promise<unknown>) {
+  const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://xr_studio@127.0.0.1:54329/${DBNAME}`, options: "-c TimeZone=UTC" }) });
+  await seedSampleFirms(db); await db.$disconnect();
+  const owner = one(`select email from platform_staff where actor_id = 'user-R'`), officer = one(`select email from platform_staff where actor_id = 'user-O'`);
+  const po = await (await ctxOf(b)).newPage(); await billingAs(po, "sample-firm", owner);
+  const ownerButtons = await po.locator("[data-stripe='portal']").count();
+  await snap(po, "w11-billing-owner-1440");
+  ok("R1.91 W11 pass (P-606): the sample firm's Owner sees 'Manage plan and billing' on Plan and billing", ownerButtons === 1, { ownerButtons });
+  const tOfficer = (await j("POST", "/api/platform/session/local", { firmKey: "sample-firm", email: officer, secondStep: true })).body?.token as string | undefined;
+  const refused = await j("POST", "/api/platform/billing/portal", {}, tOfficer);
+  const pc = await (await ctxOf(b)).newPage(); await billingAs(pc, "sample-firm", officer);
+  const officerButtons = await pc.locator("[data-stripe='portal']").count();
+  await snap(pc, "w11-billing-case-officer-1440");
+  ok("R1.91 W11 fail: a Case Officer: POST billing/portal → 403, and Plan and billing shows no portal button", !!tOfficer && refused.status === 403 && officerButtons === 0, { signedIn: !!tOfficer, status: refused.status, code: refused.body?.code, officerButtons });
+}
+
 // Keyed only in walks-stripe.yml (J91_KEYED=1, on main, environment stripe-test; founder 4 Dec, no secret in a workflow a
-// PR controls). Anywhere else (walks.yml on a PR or a merge, a lane): every keyed step is HELD by name, exit 0, nothing called.
+// PR controls). Anywhere else (walks.yml on a PR or a merge, a lane): W11 runs (no Stripe call); W1–W10 are HELD by name.
 if (process.env.J91_KEYED !== "1") {
-  console.log("HELD  R1.91 W1–W11: j_91 calls Stripe test mode only in walks-stripe.yml on main (environment stripe-test); not keyed here (J91_KEYED unset), nothing called");
-  process.exit(0);
+  const b = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 150 : 0 }));
+  try { await roleLine(b, shot); } catch (e) { ok("R1.91 W11: the fail line ran to its end", false, { error: (e as Error).message }); } finally { await b.close(); }
+  console.log("HELD  R1.91 W1–W10: j_91 calls Stripe test mode only in walks-stripe.yml on main (environment stripe-test); not keyed here (J91_KEYED unset), nothing called");
+  process.exit(summary() ? 1 : 0);
 }
 // W1: the key, before anything else; never printed.
 const key = process.env.PLATFORM_STRIPE_SECRET_KEY, hookSecret = process.env.PLATFORM_STRIPE_WEBHOOK_SECRET ?? "";
@@ -175,11 +213,6 @@ try {
 
   // W6: a firm of our own, signed up by the public door (R1.90 walks its screens), so the sign-up makes its Stripe
   // customer (metadata firm_id) on the copy's real adapter; then its trialing subscription through the API.
-  const j = async (method: string, path: string, body?: unknown, token?: string): Promise<{ status: number; body: any }> => {   // eslint-disable-line @typescript-eslint/no-explicit-any -- answers read loosely, as the other journeys
-    const r = await fetch(`${BASE}${path}`, { method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
-    const t = await r.text(); let b: unknown = t; try { b = JSON.parse(t); } catch { /* text */ } return { status: r.status, body: b };
-  };
-  const one = (q: string) => sql(q).split("\n")[0].trim();
   const email = `owner.j91.${run}@example.com`;
   const pub = await j("GET", "/api/public/plans");
   await wait(3300);   // the sign-up form's stamp (a form sent too fast is refused, as a bot's)
@@ -209,10 +242,8 @@ try {
   // W7: the Owner changes the plan by screens at 1440 px.
   const target = priced.find((r) => r.code !== "team" && /^price_/.test(r.pm) && /^price_/.test(r.py));
   if (!target) throw new Error("W7 needs a second plan with both prices from W3");
-  const SHOTS = join(STUDIO, "..", "..", "product", "screens", "J-91", "screenshots"); mkdirSync(SHOTS, { recursive: true });
   browser = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 150 : 0 }));
-  const shot = (p: Page, name: string) => p.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true });
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce" });
+  const ctx = await ctxOf(browser);
   const p = await ctx.newPage(); const errors: string[] = [], away: string[] = [];
   p.on("pageerror", (e) => errors.push(String(e)));
   p.on("framenavigated", (fr) => { if (fr === p.mainFrame()) { const h = new URL(fr.url()).hostname; if (h && h !== "localhost" && h !== "127.0.0.1") away.push(h); } });
@@ -230,7 +261,7 @@ try {
     const what = (await dlg.locator("[data-what-happens]").innerText()).replace(/\s+/g, " "), due = (await dlg.locator("[data-due-now]").innerText()).trim();
     await shot(p, `${label}-preview-1440`);
     await dlg.locator("[data-change-confirm]").click();
-    await p.locator("[data-change-note], [data-change-error]").first().waitFor({ timeout: 45_000 }).catch(() => undefined);
+    await p.locator("[data-change-note], [data-change-error]").first().waitFor({ timeout: 45_000 });
     const note = (await p.locator("[data-change-note]").count()) ? (await p.locator("[data-change-note]").innerText()).trim() : `(no note) ${(await p.locator("[data-change-error]").count()) ? await p.locator("[data-change-error]").innerText() : ""}`;
     await shot(p, `${label}-done-1440`);
     const s = await stripe.subscriptions.retrieve(firmSub!.id);
@@ -260,27 +291,14 @@ try {
   await p.goto(`${BASE}/settings/billing`); await p.locator("[data-billing-summary]").waitFor({ timeout: 30_000 });
   const ownerButtons = await p.locator("[data-stripe='portal']").count();
   await shot(p, "w10-billing-owner-1440");
-  await Promise.all([p.waitForURL(/^https:\/\/billing\.stripe\.com\//, { timeout: 45_000 }).catch(() => undefined), p.locator("[data-stripe='portal']").click()]);
+  await Promise.all([p.waitForURL(/^https:\/\/billing\.stripe\.com\//, { timeout: 45_000 }), p.locator("[data-stripe='portal']").click()]);
   const landed = new URL(p.url());
-  await p.waitForLoadState("domcontentloaded").catch(() => undefined);
+  await p.waitForLoadState("domcontentloaded");
   await shot(p, "w10-stripe-portal-1440");
   ok("R1.91 W10: Manage plan and billing → a Stripe customer portal session on billing.stripe.com (test mode); no other outside host on the way; nothing clicked inside",
     addr.status === 200 && ownerButtons === 1 && landed.hostname === "billing.stripe.com" && /^\/p\/session\//.test(landed.pathname) && away.every((h) => h === "billing.stripe.com"), { address: addr.status, ownerButtons, host: landed.hostname, path: landed.pathname.slice(0, 12), away: [...new Set(away)] });
 
-  // W11 (fail line): the sample firm's Case Officer.
-  const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://xr_studio@127.0.0.1:54329/${DBNAME}`, options: "-c TimeZone=UTC" }) });
-  await seedSampleFirms(db); await db.$disconnect();
-  const officer = one(`select email from platform_staff where actor_id = 'user-O'`);
-  const tOfficer = (await j("POST", "/api/platform/session/local", { firmKey: "sample-firm", email: officer, secondStep: true })).body?.token as string | undefined;
-  const refused = await j("POST", "/api/platform/billing/portal", {}, tOfficer);
-  const p2 = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce" })).newPage();
-  await p2.goto(`${BASE}/account`);
-  await p2.getByLabel("Firm key").fill("sample-firm"); await p2.getByLabel("Work email").fill(officer); await p2.getByRole("button", { name: "Sign in" }).click();
-  await p2.locator("[data-account], [data-terms-page]").first().waitFor({ timeout: 20_000 });
-  await p2.goto(`${BASE}/settings/billing`); await p2.waitForLoadState("networkidle").catch(() => undefined); await wait(1500);
-  const officerButtons = await p2.locator("[data-stripe='portal']").count();
-  await shot(p2, "w11-billing-case-officer-1440");
-  ok("R1.91 W11 fail: a Case Officer: POST billing/portal → 403, and Plan and billing shows no portal button", !!tOfficer && refused.status === 403 && officerButtons === 0, { signedIn: !!tOfficer, status: refused.status, officerButtons });
+  await roleLine(browser, shot);
   ok("R1.91 W7–W11: no page error in the walk", errors.length === 0, errors.slice(0, 3));
 } catch (e) {
   ok("R1.91: the walk ran to its end", false, { error: (e as Error).message });
