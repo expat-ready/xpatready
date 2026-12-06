@@ -89,9 +89,17 @@ ALTER FUNCTION "c65_review_guard"() SET search_path = pg_catalog, public, pg_tem
 -- The backfill, the stop and the required check in one statement (one transaction also under psql -f), the five tables
 -- locked first (as parts 3a, 3b, answers).
 DO $p7$
-DECLARE bad text;
+DECLARE bad text; wt text; lifted text[] := '{}'; walls text[] := ARRAY['answer_subject'];
 BEGIN
   LOCK TABLE checklist_line, case_document, document_review, read_value, answer_check IN SHARE ROW EXCLUSIVE MODE;
+  -- answer_subject is walled (CS-W4: FORCE): the check below reads every firm's people, so FORCE is lifted for it
+  -- (PF-8b F7's one shape) unless the role already sees every row.
+  IF NOT (SELECT pf8b_role.rolsuper OR pf8b_role.rolbypassrls FROM pg_roles pf8b_role WHERE pf8b_role.rolname = current_user) THEN
+    EXECUTE (SELECT 'LOCK TABLE ' || string_agg(format('%I', pf8b_w), ', ') || ' IN ACCESS EXCLUSIVE MODE' FROM unnest(walls) pf8b_w);
+    SELECT coalesce(array_agg(pf8b_c.relname::text ORDER BY pf8b_c.relname), '{}') INTO lifted FROM pg_class pf8b_c
+      WHERE pf8b_c.relnamespace = 'public'::regnamespace AND pf8b_c.relname = ANY (walls) AND pf8b_c.relforcerowsecurity;
+    FOREACH wt IN ARRAY lifted LOOP EXECUTE format('ALTER TABLE %I NO FORCE ROW LEVEL SECURITY', wt); END LOOP;
+  END IF;
   UPDATE checklist_line c SET firm_id = p.firm_id FROM runtime_case p WHERE p.id = c.case_id AND c.firm_id IS NULL;
   UPDATE document_review c SET firm_id = p.firm_id FROM runtime_case p WHERE p.id = c.case_id AND c.firm_id IS NULL;
   UPDATE read_value c SET firm_id = p.firm_id FROM runtime_case p WHERE p.id = c.case_id AND c.firm_id IS NULL;
@@ -116,6 +124,7 @@ BEGIN
       UNION ALL SELECT 'read_value', id FROM read_value WHERE firm_id IS NULL
       UNION ALL SELECT 'answer_check', id FROM answer_check WHERE firm_id IS NULL) e
     LIMIT 20) q;
+  FOREACH wt IN ARRAY lifted LOOP EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', wt); END LOOP;
   IF bad IS NOT NULL THEN
     RAISE EXCEPTION 'CS-W2 evidence stopped: % (fix the rows, then: npx prisma migrate resolve --rolled-back 20261206173000_shared__csw2_evidence_firm_id, and migrate again)', bad
       USING ERRCODE = '23514';
