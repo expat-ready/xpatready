@@ -78,9 +78,10 @@ export const savedReadBacks = (file: string = VALIDATED_FILE): SavedFile | null 
 
 /** The case's IMM 5257 copies with their family facts hash, for the person who records the read-backs and for the loader. */
 export async function copiesWithHash(db: Db, caseId: string) {
-  // CS-W4: the case's people are behind the walls; the demo loader calls this with no firm set, so it reads as the
-  // case's own firm (a request already runs as it).
-  const firmId = currentFirm() ? null : (await db.case.findUnique({ where: { id: caseId }, select: { firmId: true } }))?.firmId;
+  // CS-W4: the case's people are behind the walls; the Mac tools (record-validated-samples, finished-story-paper-copy)
+  // call this with no firm set, so it reads as the case's own firm, found by the database's narrow lookup as
+  // storyValidatedFile does (a request, sample-case and storyValidatedFile already run as it).
+  const firmId = currentFirm() ? null : (await db.$queryRaw<{ firm: string | null }[]>`select case_lookup.case_firm_of_case(${caseId}::uuid)::text as firm`)[0]?.firm;
   return firmId ? withFirm(firmId, () => copiesInFirm(db, caseId)) : copiesInFirm(db, caseId);
 }
 async function copiesInFirm(db: Db, caseId: string) {

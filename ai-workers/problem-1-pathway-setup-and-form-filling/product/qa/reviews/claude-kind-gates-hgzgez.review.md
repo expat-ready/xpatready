@@ -434,3 +434,45 @@ No Important finding is open under LR-133 (an Important must be fixed or answere
 Verdict: Approve
 
 Nit 1 fixed in bd6b343e87: Approve bd6b343e87. The diff 33c0ea2740..bd6b343e87 in prototype/studio changes one line, the sample-validated reason at `tests/check_csw4_walls.ts:68`. It now names both callers and the firm each one reads in, and that matches `sample-validated.ts:80-86`. The check's fields and logic are unchanged (builder: 37/0). The same claim in the migration header (`migration.sql:7`) is left alone on purpose, so that the Lead's read of the migration still holds, and goes to the Lead. Moving sample-validated from ALLOW to SETS_FIRM stays with CS-W3 part 4.
+
+## Round 14 (diff-only: merge cda0fbbe17 + re-stamp c74c4ab2ea)
+
+Scope: two commits on top of the approved code head bd6b343e87 (its records-only successor is dfa68643da). For the merge I read `git show --remerge-diff cda0fbbe17`; its only conflict is the import line in `api/src/sample-validated.ts`. I also read `git diff 'cda0fbbe17^1' cda0fbbe17` (what main brought in) for its api/src, prisma and tests changes. For the re-stamp I read `git show c74c4ab2ea`.
+
+Summary: 1 Important, 2 Nit, 0 Pre-existing.
+
+Checked:
+* **The conflict (sample-validated.ts).** The resolution keeps the branch's import, `currentFirm, withFirm`, and adds main's comment. Apart from that line, the merged file matches main's `storyValidatedFile` and the branch's `copiesWithHash` exactly.
+* **The two firm reads coexist correctly.**
+  * `storyValidatedFile` (`:169-175`) looks up the firm with `case_lookup.case_firm_of_case` and calls `copiesWithHash` inside `withFirm`. Inside that call `currentFirm()` is set, so `copiesWithHash` (`:83`) skips its own `runtime_case` read. There is no second lookup.
+  * Both reads take `runtime_case.firm_id` for the same case id, so they cannot pick different firms.
+  * An unknown case gives `[]` from main's guard. Before the merge it gave an unscoped read of nothing. Same outcome.
+  * `replaySavedReadBacks`, called from `sample-case.ts:114` inside sample-case's own `withFirm`, is unchanged.
+  * No other caller of `copiesWithHash`, `replaySavedReadBacks` or `storyValidatedFile` exists in api/src.
+* **Main's new code against the 23 forced tables.** I grepped every added line under api/src for each forced table, by Prisma model name and by SQL name. The one hit is `fo_assessment_override` (front-office), which is a different table from `assessment_override`. Main's other new reads are msg_mailbox, platform_staff, platform_analytics_snapshot, audit_event, runtime_case/case_client (client-identity/stream.ts, filtered by firm) and fo_*. So no new code reads a forced table without a firm.
+* **CS-W3 census lists.** The merge result's `tests/check_csw3_firm_scope.ts` is main's file byte for byte, because the branch never changed it. Main moved six files off ALLOW and left ALLOW at 4: search/party-search, form-library, health, where-used. sample-validated is now on SETS_FIRM, with main's reason (case_firm_of_case). It contains `withFirm(`, so it meets the SETS_FIRM rule. The branch's extra fallback at `:83` does not change that.
+* **Walls lists.** `tests/check_pf12_walls.ts` at c74c4ab2ea: 111 passed, 0 failed (local, `--tsconfig api/tsconfig.json`). `tests/check_csw4_walls.ts` at c74c4ab2ea: **35 passed, 2 failed** (see Important 1). Both rounds of database probes and every planted fail still pass. Only two list checks fail, and both fail because main shrank ALLOW. check_csw3_firm_scope needs a running API on :4496, so I did not run it; its census lines are main's own.
+* **Re-stamp (c74c4ab2ea).**
+  * The migration moves unchanged; only `rollback.sql` changes, in one line, its own name.
+  * The references in `check_csw4_walls.ts` (WALLS and the header), `check_pf12_walls.ts`, `MODULE.cases.rows/CS-W4.md` and `screens/CS-W4/challenge.md` now use `20261206094900`.
+  * `python3 …/product/tools/migration-slots.py check origin/main..HEAD` passes: "1 new migration(s) against main's newest 20261206050000 (20261206094900_shared__csw4_case_walls)".
+  * `git grep 20261206010000` still finds the old name in the review, break-report and pr-body records. Review and break-report are history; the pr-body is not (see Nit 2).
+
+Findings:
+1. **Important: the merge breaks two of check_csw4_walls' list checks. This is a semantic conflict with main's CS-W3 part 4 "export and Studio" step.** Main took case-export/exporter, case-reports, case-count, routes-data, sample-validated and studio off ALLOW. The check is built to trip in exactly that case, and it now fails:
+   * `:101` "each case table left on the allow file is still read or written by an ALLOW file". The following 16 tables no longer have any ALLOW reader: case_decision, case_stage, case_note, filing, filing_applicant, assessment, filing_change, filing_person_record, filing_record_correction, case_participant, case_task, party_relationship, case_document, client_canonical_answer, client_fact_record, client_group_answer.
+   * `:119-120` (review r1 Important 2). RELATION_READERS still lists case-export/exporter, sample-validated and studio. Of these files only form-library is still on ALLOW, so the hits are `{form-library: [records]}` and the list wants four entries.
+
+   CI runs this suite, so the PR cannot go green as it stands. Fix:
+   * Remove the three entries for files that are no longer on ALLOW from RELATION_READERS (`:67-70`).
+   * Decide what happens to the 16 tables. The check's own rule is "when the last one moves, it is walled next". Either wall them here, which adds scope and needs a call from the Lead, or add them to `NEXT` (`:98`) with a backlog row that names them (the same record gap as the earlier Nit on review_finding and case_team_member).
+   * Rerun check_csw4_walls to 37/0 and check_csw3_firm_scope.
+2. **Nit: the PR body record still names the old migration.** `product/qa/reviews/claude-kind-gates-hgzgez.pr-body.md:1` still says `20261206010000_shared__csw4_case_walls`, and this file feeds the live PR body. Fix: update it to `20261206094900` and push the body again. This does not block.
+3. **Nit: `copiesWithHash`'s fallback is now redundant and depends on `runtime_case` staying unwalled.**
+   * Since the merge, both callers reach `copiesWithHash` with a firm already set: sample-case through its withFirm, the finished story through main's case_firm_of_case. So the fallback at `sample-validated.ts:83` never runs in the product.
+   * It reads `db.case.findUnique` with no firm set. That works only while `runtime_case` is not forced. The CS-W3 spike fixture (`tests/fixtures/csw3/csw3-spike-walls.sql`) already forces runtime_case, and under it this read returns null and falls through to an unscoped read of nothing.
+   * Fix, when convenient: use `case_lookup.case_firm_of_case` as main does, or drop the fallback and keep main's single lookup. This does not block.
+
+Important 1 is open. Under LR-133 it must be fixed or answered before this risky PR merges.
+
+Verdict: Request changes

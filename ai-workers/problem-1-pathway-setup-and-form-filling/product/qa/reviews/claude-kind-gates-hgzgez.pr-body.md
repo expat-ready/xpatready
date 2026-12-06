@@ -1,4 +1,4 @@
-Migration (shared): `20261206010000_shared__csw4_case_walls`, policies, gates and trigger-function owners only. Started by the desk for Lead 32 (6 Dec IST), after #5094's challenge.
+Migration (shared): `20261206094900_shared__csw4_case_walls`, policies, gates and trigger-function owners only. Started by the desk for Lead 32 (6 Dec IST), after #5094's challenge.
 
 **R1.3 Walls between firms: a CS-W3 fix-up (first commit, its precondition), then CS-W4 part 1, the case side's walls switched on for 23 of the case tables CS-W3 already wraps, and proven** (one PR, Lead 34 on this PR). The other case-side tables stay on the gate's allow file, each with the ALLOW file that still reads it.
 

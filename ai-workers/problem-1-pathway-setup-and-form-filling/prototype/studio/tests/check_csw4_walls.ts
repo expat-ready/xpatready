@@ -64,10 +64,7 @@ function relationFields(map: Map<string, string>): Set<string> {
 /** ALLOW files that name a forced table's relation field as `field: true` or `field: {`, each named with why it is safe.
  *  Any other such hit fails the list check: a new relation read from an ALLOW file must be proven or its table unwalled. */
 const RELATION_READERS: Record<string, { fields: string[]; why: string }> = {
-  "case-export/exporter": { fields: ["milestones", "record", "subject"], why: "CS-X1's export job runs in the asking firm's scope and filters every case table by that firm (check_csx1_export, its census line in check_csw3_firm_scope)" },
-  "sample-validated": { fields: ["snapshot", "subject"], why: "its reads run in a firm: from sample-case (SETS_FIRM) inside its withFirm as the Sample firm (check_csw3_firm_scope DW7, W1), and from the finished story's loader, which sets no firm, inside copiesWithHash's own withFirm as the case's firm (#5286 merge-queue fix)" },
   "form-library": { fields: ["records"], why: "not a Prisma read: acceptsRow's parameter named records" },
-  studio: { fields: ["rounds"], why: "not a Prisma read: a JSON payload's rounds field" },
 };
 function relationHits(files: (readonly [string, string])[], fields: Set<string>) {
   const hits: Record<string, string[]> = {};
@@ -95,8 +92,11 @@ function theList() {
   // Not on ALLOW's account: the trail, the bus, a firm_key-only table, and the two link tables person-link.ts still reads
   // with no firm set (their entries say so). NEXT: tables no ALLOW file reads any more, to wall in a later CS-W4 part
   // (person_link since #5284, row CS-W4-pl; review_finding and case_team_member since CS-W3 part 4 clients and access,
-  // asked on #5286). A table that newly loses its last ALLOW reader still fails here.
-  const NEXT = ["person_link", "review_finding", "case_team_member"];
+  // asked on #5286; and the 16 below since CS-W3 part 4 export and Studio, merged into #5286 on 6 Dec). A table that
+  // newly loses its last ALLOW reader still fails here.
+  const NEXT = ["person_link", "review_finding", "case_team_member", "case_decision", "case_stage", "case_note", "filing", "filing_applicant",
+    "assessment", "filing_change", "filing_person_record", "filing_record_correction", "case_participant", "case_task", "party_relationship",
+    "case_document", "client_canonical_answer", "client_fact_record", "client_group_answer"];
   const stillAllowed = ELSEWHERE.filter((t) => !["audit_event", "module_event", "case_client_counter", "person_link_session", "demo_message", ...NEXT].includes(t)).filter((t) => readers(t).length === 0);
   ok("CS-W4 list pass: each case table left on the allow file is still read or written by an ALLOW file (when the last one moves, it is walled next)", stillAllowed.length === 0, stillAllowed);
   const planted = [["api/src/zz-planted.ts", "export const x = (db: any) => db.signStep.findMany({});"] as const, ...allowText];
