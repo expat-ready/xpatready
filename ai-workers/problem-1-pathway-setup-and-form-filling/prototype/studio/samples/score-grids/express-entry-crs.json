@@ -5404,6 +5404,111 @@
   "person.second_language.writing": "The person's CLB level in writing in their second official language, from an approved test (Sample wording)",
   "person.sibling_in_canada": "Whether the person has a brother or sister living in Canada (Sample wording)"
  },
+ "fact_types": {
+  "person.accompanying": {
+   "value_type": "yes_no",
+   "source_ref": "Sample"
+  },
+  "person.age_years": {
+   "value_type": "number",
+   "whole": true,
+   "min": 0,
+   "max": 120,
+   "source_ref": "Sample"
+  },
+  "person.canadian_status": {
+   "value_type": "single_choice",
+   "allowed_values": [
+    "foreign_national",
+    "temporary_resident",
+    "permanent_resident",
+    "citizen"
+   ],
+   "source_ref": "Sample"
+  },
+  "person.canadian_study_years": {
+   "value_type": "number",
+   "whole": true,
+   "min": 0,
+   "max": 60,
+   "source_ref": "Sample"
+  },
+  "person.canadian_work_years": {
+   "value_type": "number",
+   "whole": true,
+   "min": 0,
+   "max": 60,
+   "source_ref": "Sample"
+  },
+  "person.certificate_of_qualification": {
+   "value_type": "yes_no",
+   "source_ref": "Sample"
+  },
+  "person.education_level": {
+   "value_type": "single_choice",
+   "allowed_values": [
+    "less_than_secondary",
+    "secondary",
+    "one_year",
+    "two_year",
+    "bachelors",
+    "two_or_more",
+    "masters",
+    "professional",
+    "doctoral"
+   ],
+   "source_ref": "Sample"
+  },
+  "person.english_lowest_clb": {
+   "value_type": "number",
+   "whole": true,
+   "min": 1,
+   "max": 12,
+   "source_ref": "Sample"
+  },
+  "person.foreign_work_years": {
+   "value_type": "number",
+   "whole": true,
+   "min": 0,
+   "max": 60,
+   "source_ref": "Sample"
+  },
+  "person.french_nclc_7_all_four": {
+   "value_type": "yes_no",
+   "source_ref": "Sample"
+  },
+  "person.high_wage_experience_tier": {
+   "value_type": "single_choice",
+   "allowed_values": [
+    "none",
+    "x1_3",
+    "x1_5",
+    "x2"
+   ],
+   "source_ref": "Sample"
+  },
+  "person.marital_status": {
+   "value_type": "single_choice",
+   "allowed_values": [
+    "never_married",
+    "married",
+    "common_law",
+    "separated",
+    "divorced",
+    "widowed",
+    "annulled"
+   ],
+   "source_ref": "Sample"
+  },
+  "person.provincial_nomination": {
+   "value_type": "yes_no",
+   "source_ref": "Sample"
+  },
+  "person.sibling_in_canada": {
+   "value_type": "yes_no",
+   "source_ref": "Sample"
+  }
+ },
  "language_conversion": [
   {
    "test": "IELTS_GENERAL",

@@ -382,9 +382,27 @@ FACT_WORDS = {
 }
 WITH_SPOUSE = ("person.marital_status", "person.accompanying", "person.canadian_status")   # engine/eligibility/scores.ts WITH_SPOUSE
 
+# QA-906 (Lead 43's ruling on #5556): the kind of answer each fact takes, checked when it is entered (the Assess sheet and
+# the server), so an answer the grid cannot read is never stored. Every range and list here is Sample: a sanity limit or
+# the grid's own codes, not an official value. The language abilities are left out (a CLB level or a raw test result,
+# read through the grid's conversion rows).
+WHOLE = lambda lo, hi: {"value_type": "number", "whole": True, "min": lo, "max": hi, "source_ref": "Sample"}
+YES_NO = {"value_type": "yes_no", "source_ref": "Sample"}
+CHOICE = lambda *codes: {"value_type": "single_choice", "allowed_values": list(codes), "source_ref": "Sample"}
+FACT_TYPES = {
+    "person.age_years": WHOLE(0, 120), "person.english_lowest_clb": WHOLE(1, 12),
+    **{f"person.{k}_years": WHOLE(0, 60) for k in ("skilled_work", "canadian_work", "foreign_work", "canadian_study")},
+    **{f"person.{k}": YES_NO for k in ("accompanying", "arranged_employment", "certificate_of_qualification", "french_nclc_7_all_four", "provincial_nomination",
+                                       "relative_in_canada", "sibling_in_canada", "studied_in_canada_2_years", "worked_in_canada_1_year")},
+    "person.marital_status": CHOICE("never_married", "married", "common_law", "separated", "divorced", "widowed", "annulled"),
+    "person.canadian_status": CHOICE("foreign_national", "temporary_resident", "permanent_resident", "citizen"),
+    "person.education_level": CHOICE("less_than_secondary", "secondary", "one_year", "two_year", "bachelors", "two_or_more", "masters", "professional", "doctoral"),
+    "person.high_wage_experience_tier": CHOICE("none", "x1_3", "x1_5", "x2"),
+}
+
 
 def worded(make):
-    """A grid with each factor's label (after its role) and the words of every fact it reads (before its language rows)."""
+    """A grid with each factor's label (after its role), and the words and kind of answer of every fact it reads (before its language rows)."""
     def out():
         g, read = make(), set()
         for f in g["factors"]:
@@ -401,7 +419,9 @@ def worded(make):
         g["factors"] = factors
         res = {}
         for k, v in g.items():
-            if k == "language_conversion": res["fact_words"] = {x: FACT_WORDS[x] + SW for x in sorted(read)}
+            if k == "language_conversion":
+                res["fact_words"] = {x: FACT_WORDS[x] + SW for x in sorted(read)}
+                res["fact_types"] = {x: FACT_TYPES[x] for x in sorted(read) if x in FACT_TYPES}
             res[k] = v
         return res
     return out

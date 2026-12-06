@@ -39,6 +39,8 @@ model ScoreRuleset {
   capGroups       Json?               @map("cap_groups")
   /// R1.106 QA-901: {fact key: words} for the facts the grid reads (null: none); Sample wording is labelled so.
   factWords       Json?               @map("fact_words")
+  /// QA-906: {fact key: {value_type, whole?, min?, max?, allowed_values?, source_ref}} (null: none); checked at input.
+  factTypes       Json?               @map("fact_types")
 
   factors     ScoreFactor[]
   conversions LanguageConversion[]

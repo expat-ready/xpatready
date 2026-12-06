@@ -21,7 +21,7 @@ export const ROLE_WORDS: Record<Role, string> = { principal: "Principal applican
 export const Releases = z.object({ releases: z.array(z.object({ combination_id: z.string(), name: z.string(), release_id: z.string(), version: z.number(), assessment_only: z.boolean() })) });
 export type Release = z.infer<typeof Releases>["releases"][number];
 
-export const Fact = z.object({ role: Role, key: z.string(), wording: z.string(), value_type: z.string().nullable(), allowed_values: z.array(z.string()).nullable(), value: z.unknown(), answered: z.boolean(), from_merged_record: z.boolean() });
+export const Fact = z.object({ role: Role, key: z.string(), wording: z.string(), value_type: z.string().nullable(), allowed_values: z.array(z.string()).nullable(), checked: z.boolean().optional(), whole: z.boolean().optional(), min: z.number().optional(), max: z.number().optional(), value: z.unknown(), answered: z.boolean(), from_merged_record: z.boolean() });
 export type Fact = z.infer<typeof Fact>;
 export const Facts = z.object({ release_id: z.string(), facts: z.array(Fact) });
 
@@ -67,3 +67,13 @@ export const totalWords = (g: Grid) => {
 };
 /** A day in words (the run's time, in the browser's zone). */
 export const day = (iso: string) => new Intl.DateTimeFormat("en-CA", { dateStyle: "medium" }).format(new Date(iso));
+
+export const NOT_A_NUMBER = "Enter a number, for example 3, or leave it empty.";
+/** QA-906: what a number field takes, in words (a whole number, in its range), when its fact says. */
+export function numberWords(f: { whole?: boolean; min?: number; max?: number }): string {
+  if (!f.whole && f.min === undefined && f.max === undefined) return NOT_A_NUMBER;
+  const range = f.min !== undefined && f.max !== undefined ? ` from ${f.min} to ${f.max}` : f.min !== undefined ? ` of ${f.min} or more` : f.max !== undefined ? ` of ${f.max} or less` : "";
+  return `Enter ${f.whole ? "a whole number" : "a number"}${range}, or leave it empty.`;
+}
+/** QA-906: a list's code in words ("never_married" → "Never married"); the code stays the value kept. */
+export const choiceWords = (code: string) => code.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
