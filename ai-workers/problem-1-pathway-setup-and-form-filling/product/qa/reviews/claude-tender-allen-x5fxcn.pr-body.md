@@ -1,45 +1,41 @@
-qa: R1.57 QA-885 — j_57 clicks Pay inside Stripe's card frame and always chooses CAD (tests only)
+qa: R1.57 QA-885b — keyed j_57 relays Stripe's payment events to the copy, as j_91 does (tests only)
 
-**What and why.** Lead 43 read the trace of walks-stripe run https://github.com/expat-ready/xpatready/actions/runs/47694796606 (on #5507's merge; answer on #5483). Two faults, both in the test:
-1. **Pay:** Checkout now renders Pay inside the card-fields iframe (`elements-inner-habanero`, `iframe[name^="__privateStripeFrame"]`) as `BUTTON type=submit data-testid="payment-form-submit-button"`. The top-page `[data-testid=hosted-payment-submit-button]` counted 0, so W4 timed out on the click (`TimeoutError: locator.click: Timeout 30000ms exceeded.`).
-2. **CAD:** the currency stayed USD. The page shows `$913.12`, not `US$`, so the old US$-triggered CAD branch never ran. The app books the PaymentIntent's own amount and currency (`card/stripe-rail.ts` intentOf), so USD fails W5 and W6.
+**What and why.** Lead 43's ruling on #5483 (QA-885b). After #5539, keyed j_57 passes W4 on Stripe test mode, but W5 (card payment booked), W6's reason and W9 fail: nothing delivers Stripe's events to the runner's copy. No endpoint is registered in the test account, and the card poll runs hourly. In keyed mode, j_57 now starts `StripeRelay` before W4, as j_91 does:
+* **What it lists:** the connected account's events (`account: J57_STRIPE_ACCOUNT`, so the Stripe-Account header) of the three payment types the Connect hook records (`checkout.session.completed`, `payment_intent.succeeded`, `payment_intent.payment_failed`).
+* **Which events:** this run's two invoices only, matched by `metadata.invoice_id`; the account is shared.
+* **Where:** signed with the run's `PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET` (walks-stripe exports it per run; the copy reads the same one) and POSTed to `/api/hooks/stripe-connect`.
+* **Stopping:** in the finally at the end, with one last pass of at most 5 s; the log lists what it delivered.
+* **The `account` field:** if Stripe leaves `account` out of a listed event, the relay sets it to J57_STRIPE_ACCOUNT, as a Connect delivery would, and says so in the log.
 
-`payOnStripe` in `tests/journeys/j_57.ts` now:
-* **Pay:** finds it the way it finds the fields: on the page or in any Stripe frame, by `payment-form-submit-button` (with the old `hosted-payment-submit-button` as a fallback).
-* **CAD:**
-  * Always looks for `#currency-cad` (a visually hidden radio in the `elements-inner-currency-selector` frame), without the visible-only filter.
-  * Checks it with force, or clicks its label, and proves it checked; otherwise W4 stops and names the cause.
-  * Finds the card number again after the currency change, in case the card frame re-renders.
+Fake and unkeyed modes are unchanged. `stripe-relay.ts` is unchanged; no app code.
 
-W4 (4242…) and W6 (4000 0000 0000 0002) both go through it. No app code; the workflow is unchanged.
-
-**Plan.** One commit on `j_57.ts` (3a5a6ef56), plus this body and the staged comment lines.
+**Plan.** One commit on `tests/journeys/j_57.ts` (c241e72f4), plus this body and the staged comment lines.
 
 **Checks and results** (each command and its exit code):
 * `npx eslint tests/journeys/j_57.ts`: exit 0.
-* **Local fixture built to the trace.**
-  * The page: Pay only inside a habanero-like frame; a clipped `#currency-cad` radio with its label in a separate currency frame; `$913.12` on the page; frames loading 1 s late; a hidden duplicate card input; Link's box ticked and drawn hidden.
-  * Pass case: CAD checked; card, expiry, CVC, Canada and `M5X 1A9` filled; Link unticked; Pay clicked inside the frame.
-  * No Pay button: throws `QA-885: Stripe Checkout's Pay button was not found on the page or in any iframe[name^="__privateStripeFrame"] within 10 s`.
-  * `#currency-cad` disabled: throws `QA-885: Checkout offers a currency choice and #currency-cad could not be checked; …`.
+* **Relay to a real copy:** an isolated copy (`isolated.sh rl57 4458`, dummy `sk_test_` key, a per-run Connect secret), and a `StripeRelay` set up as j_57 sets it, with `events.list` stubbed:
+  * Signed with the run's secret, the event got **200** on `/api/hooks/stripe-connect`.
+  * Signed with a wrong secret, it got **400**.
+  * The other invoice's event was filtered out.
+  * Listing used `{ stripeAccount }`.
 * `J57_RAIL=fake` j_57 on an isolated copy (`isolated.sh j57 4457`): 27/29, exit 1. The 2 FAILs are the keyed-only lines (W1's Stripe read, W4's test mode), the same as the baseline.
-* **Keyed walks-stripe on this head:** not possible from a branch. Both jobs run only on `refs/heads/main`, and the environment stripe-test is main only (#5507: a branch dispatch ends `skipped`). The keyed proof is the walks-stripe run on this PR's merge.
+* **Keyed walks-stripe on this head:** not possible from a branch. Both jobs run only on `refs/heads/main`, and the environment stripe-test is main only. A branch dispatch ends `skipped` (run 47686675351, on #5507). The keyed proof is the walks-stripe run on this PR's merge (`j_57.ts` is in its paths), then qa's re-walk of R1.57 keyed on main.
 
 **Before and after:** nothing visible.
 
 **On the demo:** nothing.
 
-**Cost:** US$0 (Stripe test mode; no model call; no new paid calls).
+**Cost:** US$0 (Stripe test mode; no model call; the relay only lists events and posts to the runner's own copy).
 
-**Risk:** low: tests only; the fake rail path is unchanged.
+**Risk:** low. Tests only, keyed mode only; the relay is stopped in a finally.
 
 **How to revert:** revert this PR.
 
-**Questions** (each with your recommendation): none new. Merge on Approve; the walks-stripe run on the merge decides W4 (Lead 43 on #5507).
+**Questions** (each with your recommendation): none. Merge on Approve; the walks-stripe run on the merge decides W5, W6 and W9.
 
-**Done when:** walks-stripe's j_57 passes W4 on main.
+**Done when:** walks-stripe's keyed j_57 gives W5, W6 and W9 PASS.
 
-Duplicate check: #5507 (the frame-aware fields, merged), #5483 (qa's re-walk and Lead 43's trace reading). No open PR changes j_57.
+Duplicate check: #5483 (qa's verdict and Lead 43's QA-885b ruling); #5507 and #5539 (QA-885, merged). No open PR changes j_57.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
