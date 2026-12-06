@@ -1,0 +1,18 @@
+PASS  J-43 setup: the Sample free consultation's host and the firm's Owner sign in; the public page offers slots — {"hostActor":"user-R","slots":160}
+PASS  J-43 setup: the host's calendar is not connected; Google is offered (FO-3s5) — {"connected":false,"provider":null,"status":null,"calendars":null,"busyCalendarIds":[],"bookingCalendarId":null,"calendarsUnavailable":false,"providers":["GOOGLE"],"available":true}
+PASS  R1.43 W (J-C3): an abandoned sign-in comes back as not connected and stores nothing — {"cancel":303,"back":"/account/calendar?calendar=not-connected"}
+PASS  R1.43 C1 (FO-3s5): My account › Calendar says Not connected and offers Connect Google
+PASS  R1.43 C1 (FO-3s5): back from the provider's sign-in, the page says Connected, lists the calendars and the main one is ticked
+PASS  R1.43 C1 (FO-3s4): a busy time on a calendar the host did not tick does not block the slot — {"add":303}
+PASS  R1.43 C1 (FO-3s4, J-C1): once Family is ticked, its busy time takes exactly that public slot away — {"target":"2026-12-07T14:00:00.000Z","first":"2026-12-07T14:30:00.000Z"}
+PASS  R1.43 C1 (FO-3s4): booking the blocked time on the public door is refused and saves nothing — {"type":"https://expatready.local/problems/slot-taken","title":"That time is not available","status":409,"detail":"That time is not available any more. Please choose another time.","message":"That time is not available any more. Please choose another time.","c
+PASS  R1.43 C2 (FO-3s4, AG04-D12): a public booking appears in the host's booking calendar as "<type> — <booker>" — {"made":201,"ev":"<tr data-event><td>Free consultation (Sample) — Sample Bookermxc9nt3u</td><td>Dec 7, 2026, 10:00 a.m.</td><td>Dec 7, 2026, 10:30 a.m.</td><td>My calendar (Sample)</td></tr>"}
+PASS  R1.43 C2 (FO-3s4): the event carries no email or phone of the booker
+PASS  R1.43 C2 (FO-3s4): the booking's event row is WRITTEN
+PASS  R1.43 W (FO-3s5): the Owner sees and disconnects only their own (not connected); a path naming the host is the one not-found; the host stays connected — {"theirs":false,"del":200,"named":404}
+PASS  R1.43 C3 (FO-3s5): Disconnect asks first, in the concept's words
+PASS  R1.43 C3 (FO-3s5): after Disconnect the page says Not connected and the tokens are deleted
+PASS  R1.43 C3 (FO-3s4, J-C2): the busy time no longer blocks: the slot is back on the public page — {"first":"2026-12-07T14:00:00.000Z"}
+PASS  R1.43 C3 (FO-3s4): a booking made after Disconnect is not written to the calendar — {"late":201}
+
+16/16 passed
