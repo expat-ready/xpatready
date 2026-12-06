@@ -26,7 +26,7 @@
 //     anchoring resumes only when the chain is restored to match.
 //  3. Advance: when lines other than the audit jobs' own platform.bypass lines (this job's, the checker's) were written
 //     after the anchored seq, or any line once the last anchor is 6 hours old (OWN_LINES_ANCHOR_MS), the lines from the anchor to the head are verified, linked from the anchored hash
-//     (verify.ts); intact, the head is written once (put, kept ARCHIVE_YEARS, the closure copy's keep period). Nothing
+//     (verify.ts); intact, the head is written once (put, kept ARCHIVE_YEARS, the closure copy's keep period; on staging PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS days, AUD-2s). Nothing
 //     is written when the head did not move, or moved only by those jobs' own lines (so 'platform' is not anchored
 //     every run by the run itself; its own lines are anchored at most 6 hours late). A segment that does not link is held (the checker raises its break).
 //  4. A write (or the archive's list or read) that fails is tried 3 times in the run; still failing, AlertPort's
@@ -50,7 +50,7 @@ import { GENESIS_HASH } from "../canonical.ts";
 import { touchPlatform } from "../../firm-scope.ts";
 import { currentAlerts } from "../../observability/alerts.ts";
 import { log } from "../../observability/log.ts";
-import { addYears, ARCHIVE_YEARS } from "../../firm-closure/closure.ts";
+import { archiveKeepUntil } from "../../firm-closure/closure.ts";
 import { verifyChain } from "./verify.ts";
 
 /** Every 30 minutes, at :15 and :45 UTC (between the checker's :00 and :30; Sample: SA-11-5 says "when it has advanced"). */
@@ -250,14 +250,14 @@ export class AuditChainAnchor {
 
   /** Writes a key once; a key already there is left as it is (the index entry). */
   private async putOnce(k: string, bytes: Buffer) {
-    try { await this.archive!.put(k, bytes, addYears(this.now(), ARCHIVE_YEARS)); } catch (e) { if (!(e instanceof ArchiveKeyExists)) throw e; }
+    try { await this.archive!.put(k, bytes, archiveKeepUntil(this.archive!, this.now())); } catch (e) { if (!(e instanceof ArchiveKeyExists)) throw e; }
   }
 
   /** Writes the anchor once. A key already written is read back: the same seq and hash is done; another is a mismatch. */
   private async write(key: string, a: Anchor) {
     const seq = BigInt(a.seq), k = anchorKey(key, seq);
     try {
-      await this.archive!.put(k, anchorBytes(a), addYears(this.now(), ARCHIVE_YEARS));
+      await this.archive!.put(k, anchorBytes(a), archiveKeepUntil(this.archive!, this.now()));
     } catch (e) {
       if (!(e instanceof ArchiveKeyExists)) throw e;
       const o = await this.archive!.get(k), there = o ? parseAnchor(key, seq, o.bytes) : null;

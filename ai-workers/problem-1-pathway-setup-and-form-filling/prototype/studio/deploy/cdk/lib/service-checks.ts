@@ -5,7 +5,7 @@ import { CERT_ARN_PATTERN, CHALLENGE_MINUTES, NO_DOMAIN, SIGN_IN_ACTIONS, import
 import { DISTRIBUTION_ID, EDGE, HSTS_SECONDS, LB_IDLE_SECONDS, ORIGIN_HEADER, ORIGIN_KEEPALIVE_SECONDS, ORIGIN_READ_SECONDS, PREFIX_LIST_PATTERN, VIEWER_TLS_HEADER, VIEWER_TLS_OK } from "./edge.ts";
 import { edgeLogBuckets, lockedBuckets, scanRolesOf } from "./checks.ts";
 import { MALWARE_SCAN_SERVICE, MANAGED_RULE, VALIDATION_OBJECT } from "./malware-scan.ts";
-import { ARCHIVE_WRITE_ONLY_ROLE } from "./audit-archive.ts";
+import { ARCHIVE_WRITE_ONLY_ROLE, archiveIds } from "./audit-archive.ts";
 export { SIGN_IN_ACTIONS };
 
 type Res = { Type: string; Properties?: Record<string, unknown> };
@@ -750,5 +750,28 @@ export function malwareScanFindings(t: Template, region = "ca-central-1"): strin
       && json(c) === json({ ArnNotEquals: { "aws:PrincipalArn": { "Fn::GetAtt": [taskRole, "Arn"] } } })) continue;
     if (st.Effect === "Deny" && principalKey.test(json(c))) out.push(`${pid}: ${json(st.Sid ?? st.Action)} names a principal condition ${json(c).slice(0, 160)} (only the documents bucket's two put denies may, for ${role})`);
   }
+  return out;
+}
+
+/** AUD-2s (R1.97): the service task names the locked archive (PLATFORM_AUDIT_ARCHIVE_BUCKET, _REGION) and, when the
+ *  bucket's default retention is in days (staging), caps the app's keep-until date at exactly those days
+ *  (PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS); a bucket kept in years (production) has no cap. Staging wired without the cap
+ *  would let PF-11c's close and the chain anchor lock test lines for 7 years. */
+export function archiveCapFindings(t: Template, region = "ca-central-1"): string[] {
+  const ids = archiveIds(t);
+  if (ids.length !== 1) return [`${ids.length} archive buckets, not 1`];
+  const id = ids[0], svc = taskDefinitions(t).service;
+  if (!svc) return ["no service task definition"];
+  const e = env(containers(svc[1])[0] ?? { Name: "" }), out: string[] = [];
+  if (json(e.get("PLATFORM_AUDIT_ARCHIVE_BUCKET")) !== json({ Ref: id })) out.push(`the service task's PLATFORM_AUDIT_ARCHIVE_BUCKET is ${json(e.get("PLATFORM_AUDIT_ARCHIVE_BUCKET"))}, not the archive ${id}`);
+  if (e.get("PLATFORM_AUDIT_ARCHIVE_REGION") !== region) out.push(`the service task's PLATFORM_AUDIT_ARCHIVE_REGION is ${json(e.get("PLATFORM_AUDIT_ARCHIVE_REGION"))}, not ${region}`);
+  const dr = g(t.Resources?.[id]?.Properties, "ObjectLockConfiguration", "Rule", "DefaultRetention") as { Days?: unknown; Years?: unknown } | undefined;
+  const keep = e.get("PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS");
+  if (typeof dr?.Days === "number") { if (keep !== String(dr.Days)) out.push(`the archive is kept ${dr.Days} days but the service task's PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS is ${json(keep)}: the app would lock test lines for years`); }
+  else if (typeof dr?.Years === "number") { if (keep !== undefined) out.push(`the archive is kept ${dr.Years} years but the service task sets PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS ${json(keep)}: production keeps ARCHIVE_YEARS`); }
+  else out.push(`${id}: no default retention in days or years`);
+  // only the service task carries the archive settings (the migration task never writes to it)
+  const mig = taskDefinitions(t).migration;
+  if (mig && containers(mig[1]).some((c) => [...env(c).keys()].some((k) => k.startsWith("PLATFORM_AUDIT_ARCHIVE_")))) out.push("the migration task carries an archive setting");
   return out;
 }

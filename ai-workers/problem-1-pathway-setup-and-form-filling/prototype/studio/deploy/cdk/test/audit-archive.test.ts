@@ -12,7 +12,7 @@ import { App, Stack } from "aws-cdk-lib";
 import { allStacks, buildApp } from "../lib/app.ts";
 import { ARCHIVE_CONFIG, ARCHIVE_DENY, AuditArchive, archiveFindings, archiveIds, archiveTaskFindings, expiryDays, retentionFor } from "../lib/audit-archive.ts";
 import { backupFindings, bucketFindings, bypassFindings, regionFindings, REGION_ALLOW, resourcePolicyFindings, typeFindings, type SynthStack, type Template } from "../lib/checks.ts";
-import { filesTaskFindings, malwareScanFindings, taskDefinitions } from "../lib/service-checks.ts";
+import { archiveCapFindings, filesTaskFindings, malwareScanFindings, taskDefinitions } from "../lib/service-checks.ts";
 import { buildProofApp, PROOF_STACK } from "../proof/audit-archive-proof.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -72,13 +72,17 @@ test("AUD-2c DW2 fail: the same construct in a us-east-1 stack is refused by the
 });
 
 // ---- DW3: the task role: put, put-retention, get, list on this bucket; the data-key actions on its key; every delete denied
-test("AUD-2c DW3 pass: in production only the service's task role reaches the archive, with exactly the four statements, the bucket refuses any other writer, and the setting names the bucket; staging is not wired", () => {
-  assert.deepEqual(archiveTaskFindings(prod, taskRole(prod)), []);
-  assert.deepEqual(env(prod).get("PLATFORM_AUDIT_ARCHIVE_BUCKET"), { Ref: archiveIds(prod)[0] });
-  assert.equal(env(prod).get("PLATFORM_AUDIT_ARCHIVE_REGION"), "ca-central-1");
-  // staging: nothing reaches its archive (wired once AUD-2 caps the keep-until date outside production)
-  assert.deepEqual(archiveTaskFindings(staging, taskRole(staging)).filter((l) => !l.startsWith("the task role lacks") && !l.includes("but the task role")), []);
-  assert.equal(env(staging).has("PLATFORM_AUDIT_ARCHIVE_BUCKET"), false);
+test("AUD-2c DW3 pass: in each stage only the service's task role reaches the archive, with exactly the four statements, the bucket refuses any other writer, and the setting names the bucket; AUD-2s: staging is wired with the cap", () => {
+  for (const t of [prod, staging]) {
+    assert.deepEqual(archiveTaskFindings(t, taskRole(t)), []);
+    assert.deepEqual(env(t).get("PLATFORM_AUDIT_ARCHIVE_BUCKET"), { Ref: archiveIds(t)[0] });
+    assert.equal(env(t).get("PLATFORM_AUDIT_ARCHIVE_REGION"), "ca-central-1");
+    assert.deepEqual(archiveCapFindings(t), []);
+  }
+  // AUD-2s (R1.97): staging caps every keep-until date at stagingRetentionDays (1 day); production has no cap (ARCHIVE_YEARS)
+  assert.equal(env(staging).get("PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS"), String(ARCHIVE_CONFIG.stagingRetentionDays));
+  assert.equal(env(staging).get("PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS"), "1");
+  assert.equal(env(prod).has("PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS"), false);
   for (const s of [home("staging"), home("production")]) { assert.deepEqual(filesTaskFindings(s.template), []); assert.deepEqual(bucketFindings(s.template), []); assert.deepEqual(backupFindings(s, all), []); }
   assert.deepEqual(bypassFindings(all), []); assert.deepEqual(resourcePolicyFindings(all), []); assert.deepEqual(typeFindings(all), []);
   // the literal list, not the constant: AUD-2's adapter reads the lock back (get/head need s3:GetObjectRetention, review round 1)
@@ -107,6 +111,18 @@ test("AUD-2c DW3 fail: s3:DeleteObject allowed, kms:GenerateDataKey missing, the
   // and the estate's own allow list refuses an action outside it on the task role
   const t = clone(prod); objects(statementsOf(taskPolicy(t))).Action = ["s3:GetObject", "s3:GetObjectRetention", "s3:PutObject", "s3:PutObjectRetention", "s3:DeleteObject"];
   has(bypassFindings(all.map((s) => (s.name === "xr-production" ? { ...s, template: t } : s))), "allows s3:DeleteObject");
+});
+
+test("AUD-2s DW3 cap fail: staging wired without the cap (a 7-year lock on test lines), with another cap, production given a cap, or a stage's bucket or region unnamed, is caught", () => {
+  const editEnv = (base: Template, f: (e: { Name: string; Value: unknown }[]) => void) => {
+    const t = clone(base); f((taskDefinitions(t).service![1].Properties!.ContainerDefinitions as { Environment: { Name: string; Value: unknown }[] }[])[0].Environment); return archiveCapFindings(t);
+  };
+  const drop = (n: string) => (e: { Name: string }[]) => { e.splice(e.findIndex((x) => x.Name === n), 1); };
+  has(editEnv(staging, drop("PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS")), "would lock test lines for years");
+  has(editEnv(staging, (e) => { e.find((x) => x.Name === "PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS")!.Value = "2555"; }), "would lock test lines for years");
+  has(editEnv(prod, (e) => { e.push({ Name: "PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS", Value: "1" }); }), "production keeps ARCHIVE_YEARS");
+  has(editEnv(staging, drop("PLATFORM_AUDIT_ARCHIVE_BUCKET")), "PLATFORM_AUDIT_ARCHIVE_BUCKET is null");
+  has(editEnv(prod, (e) => { e.find((x) => x.Name === "PLATFORM_AUDIT_ARCHIVE_REGION")!.Value = "us-east-1"; }), "PLATFORM_AUDIT_ARCHIVE_REGION");
 });
 
 // ---- DW4: public access blocked, plain HTTP refused, versioning on, bucket and key retained, the key's destruction denied

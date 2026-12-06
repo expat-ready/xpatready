@@ -109,7 +109,7 @@ export interface AppServiceProps {
    *  never built that stores firms' files on its own disk. */
   files: s3.IBucket;
   /** AUD-2c: the locked audit archive (PLATFORM_AUDIT_ARCHIVE_BUCKET, AUD-2's adapter) and its grants; unset: no archive
-   *  is wired (PF-11c then closes no firm). */
+   *  is wired (PF-11c then closes no firm). Kept in days (staging): also PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS (AUD-2s). */
   archive?: AuditArchive;
 }
 
@@ -258,9 +258,13 @@ export class AppService extends Construct {
     // PF-4bs: the staff pool only (never own-staff or clients)
     taskRole.addToPrincipalPolicy(new iam.PolicyStatement({ actions: [...SIGN_IN_ACTIONS], resources: [pools.staff.userPoolArn] }));
     // AUD-2c: the bucket's name (not a secret) and region for AUD-2's adapter, and the archive's exact grants
+    // AUD-2s (R1.97): an archive kept in days (staging's stagingRetentionDays) caps every put's keep-until date at that
+    // many days (PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS), so staging never locks test lines for 7 years (Lead 61 on #1875);
+    // production's archive is kept in years and gets no cap (the app keeps ARCHIVE_YEARS)
     if (props.archive) {
       this.task.defaultContainer!.addEnvironment("PLATFORM_AUDIT_ARCHIVE_BUCKET", props.archive.bucket.bucketName);
       this.task.defaultContainer!.addEnvironment("PLATFORM_AUDIT_ARCHIVE_REGION", region);
+      if ("days" in props.archive.retention) this.task.defaultContainer!.addEnvironment("PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS", String(props.archive.retention.days));
       props.archive.grantArchiveWrite(taskRole);
     }
 

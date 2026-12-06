@@ -12,6 +12,7 @@ import { auditArchivePortContract, type ArchiveHarness } from "../ports/contract
 import { fakeAuditArchive } from "../api/src/platform/audit/write-once/fake.ts";
 import { sha256Of } from "../api/src/platform/audit/write-once/sha256.ts";
 import { ARCHIVE_SETTINGS, S3ArchiveError, S3AuditArchive, auditArchiveOf } from "../api/src/platform/audit/write-once/s3.ts";
+import { ARCHIVE_YEARS, addYears, archiveKeepUntil } from "../api/src/platform/firm-closure/closure.ts";
 import { fakeS3 } from "./fixtures/pff1-s3/fake-s3.ts";
 
 let pass = 0, fail = 0;
@@ -24,10 +25,10 @@ const CREDENTIALS = { accessKeyId: `AKIA${randomBytes(8).toString("hex").toUpper
 
 /** An empty S3 archive on its own fake bucket; the adapter and the bucket share one clock (`skewMs`: the bucket's runs
  *  that far behind the adapter's). */
-function s3Harness(o: { objectLock?: boolean; pageSize?: number; skewMs?: number } = {}) {
+function s3Harness(o: { objectLock?: boolean; pageSize?: number; skewMs?: number; keepDays?: number } = {}) {
   let t = T0;
   const bucket = fakeS3({ bucket: BUCKET, region: REGION, requireKmsKeyId: null, now: () => t - (o.skewMs ?? 0), pageSize: o.pageSize ?? 2, objectLock: o.objectLock ?? true });
-  const archive = new S3AuditArchive({ bucket: BUCKET, region: REGION, now: () => new Date(t), credentials: CREDENTIALS, requestHandler: bucket.handler as never });
+  const archive = new S3AuditArchive({ bucket: BUCKET, region: REGION, now: () => new Date(t), credentials: CREDENTIALS, requestHandler: bucket.handler as never, keepDays: o.keepDays });
   return { archive, bucket, now: () => new Date(t), set: (d: Date) => { t = d.getTime(); } };
 }
 
@@ -102,9 +103,35 @@ await runContract(auditArchivePortContract, "S3AuditArchive", () => s3Harness(),
   ok("list pass: every key is read across pages (5 keys, pages of 2), sorted", keys.join() === "audit/p/1.jsonl,audit/p/2.jsonl,audit/p/3.jsonl,audit/p/4.jsonl,audit/p/5.jsonl" && pages === 3, { keys, pages });
 }
 
+// ------------------------------------------------------- AUD-2s (R1.97): staging's keep cap, PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS
+{
+  const h = s3Harness({ keepDays: 1 }), now = h.now();
+  const asked = archiveKeepUntil(h.archive, now);
+  await h.archive.put("audit-chain/c/head-1.json", Buffer.from("{}"), asked);
+  const held = await h.archive.get("audit-chain/c/head-1.json");
+  ok("AUD-2s cap pass: with KEEP_DAYS=1 every archive put (the anchor's, the closure copy's) asks retain-until now + 1 day, and S3 holds exactly that",
+    asked.getTime() === T0 + DAY && held?.retainUntil.getTime() === T0 + DAY && h.archive.keepDays === 1, { asked, held: held?.retainUntil });
+  const prod = s3Harness();
+  ok("AUD-2s cap pass: unset (production), the put asks ARCHIVE_YEARS (7) from now, as today, and a 7-year put is accepted",
+    prod.archive.keepDays === null && archiveKeepUntil(prod.archive, now).getTime() === addYears(now, ARCHIVE_YEARS).getTime() && ARCHIVE_YEARS === 7
+    && (await prod.archive.put("audit-chain/c/head-7.json", Buffer.from("{}"), addYears(now, 7))).sha256.length === 64);
+  const puts = () => h.bucket.seen.filter((r) => r.method === "PUT").length, before = puts();
+  const past = await errorOf(() => h.archive.put("audit-chain/c/head-2.json", Buffer.from("{}"), new Date(T0 + DAY + 1)));
+  const seven = await errorOf(() => h.archive.put("audit-chain/c/head-3.json", Buffer.from("{}"), addYears(now, ARCHIVE_YEARS)));
+  ok("AUD-2s cap fail: a keep-until past the cap (1 day + 1 ms, or 7 years) is refused (RangeError naming the setting) before S3 is called",
+    past instanceof RangeError && seven instanceof RangeError && /PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS/.test(String(past)) && puts() === before, { past: String(past), seven: String(seven), puts: puts() - before });
+  const bad = await Promise.all([0, 1.5, -1, 367].map((d) => errorOf(async () => new S3AuditArchive({ bucket: BUCKET, region: REGION, credentials: CREDENTIALS, keepDays: d }))));
+  ok("AUD-2s cap fail: the adapter refuses a cap of 0, 1.5, -1 or 367 days", bad.every((e) => e instanceof Error && /keepDays/.test((e as Error).message)), bad.map(String));
+}
+
 // ------------------------------------------------------------------------------------------- the setting and the binding
 {
-  ok("setting pass: the binding reads only its two settings", ARCHIVE_SETTINGS.join() === "PLATFORM_AUDIT_ARCHIVE_BUCKET,PLATFORM_AUDIT_ARCHIVE_REGION");
+  ok("setting pass: the binding reads only its three settings", ARCHIVE_SETTINGS.join() === "PLATFORM_AUDIT_ARCHIVE_BUCKET,PLATFORM_AUDIT_ARCHIVE_REGION,PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS");
+  const capped = auditArchiveOf({ PLATFORM_AUDIT_ARCHIVE_BUCKET: "xr-staging-archive", PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS: "1" }, { credentials: CREDENTIALS });
+  const uncapped = auditArchiveOf({ PLATFORM_AUDIT_ARCHIVE_BUCKET: "xr-production-archive", PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS: " " }, { credentials: CREDENTIALS });
+  ok("AUD-2s setting pass: PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS=1 (staging) caps the archive at 1 day; unset or blank (production) leaves no cap", capped?.keepDays === 1 && uncapped?.keepDays === null);
+  const badKeep = await Promise.all(["0", "1.5", "abc", "367", "-1"].map((v) => errorOf(async () => auditArchiveOf({ PLATFORM_AUDIT_ARCHIVE_BUCKET: "xr-staging-archive", PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS: v }, { credentials: CREDENTIALS }))));
+  ok("AUD-2s setting fail: a cap of 0, 1.5, abc, 367 or -1 stops the start-up by the setting's name, never its value", badKeep.every((e) => /PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS/.test(String(e)) && !/abc|367|1\.5/.test(String(e).replace(/1 to 366/, ""))), badKeep.map(String));
   ok("setting pass: no bucket set → no archive (null): PF-11c then closes no firm and raises firm_closure_blocked", auditArchiveOf({}) === null && auditArchiveOf({ PLATFORM_AUDIT_ARCHIVE_BUCKET: "  " }) === null);
   const good = auditArchiveOf({ PLATFORM_AUDIT_ARCHIVE_BUCKET: "xr-staging-archive" }, { credentials: CREDENTIALS });
   const west = auditArchiveOf({ PLATFORM_AUDIT_ARCHIVE_BUCKET: "xr-staging-archive", PLATFORM_AUDIT_ARCHIVE_REGION: "ca-west-1" }, { credentials: CREDENTIALS });
