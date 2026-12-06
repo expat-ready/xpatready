@@ -121,36 +121,29 @@ const STRIPE = {
 async function payOnStripe(p: Page, card: string) {
   await p.waitForURL(/checkout\.stripe\.com/, { timeout: 30_000 });
   // The card fields are the wait the walk relies on (they fail loudly, naming the field); the rest are probes.
-  const number = await need(p, "card number", STRIPE.number, 45_000);
-  // Adaptive pricing preselects USD beside CA$ (Lead 42's trace). The app books the PaymentIntent's own amount and currency
-  // (card/stripe-rail.ts intentOf), and a card in another currency than the invoice's is neither booked (W5) nor written
-  // as card_failed (W6, card/payments.ts declined()): so pay in CAD, found on the page or in a Stripe frame by its id, role
-  // or "CA$" text; if US$ shows and CAD cannot be chosen, stop here, naming the cause (review round 2, revised I1).
-  const usd = await inStripe(p, (r) => r.getByText(/US\$/), 2_000);
-  if (usd) {
-    // Fresh review I1: the switch by its id or role first; the bare "CA$…" text only when neither is there; and the
-    // choice proven selected after the click (its own or its control's aria-checked/pressed/selected, or a checked
-    // input inside it), else stop at W4 naming the cause. N1: the note only once it is proven.
-    const cad = await inStripe(p, (r) => r.locator('[data-testid="currency-cad"], #currency-cad, [id$="currency-cad"]')
-      .or(r.getByRole("radio", { name: /CA\$|CAD/ })).or(r.getByRole("button", { name: /CA\$|CAD/ })), 3_000)
-      ?? await inStripe(p, (r) => r.getByText(/^\s*CA\$\s?[\d.,]+\s*$/), 1_000);
-    const cause = "QA-885: Checkout shows US$ (adaptive pricing) and CAD could not be chosen on the page or in its frames; a USD payment would not be booked on the CAD invoice";
-    if (!cad) throw new Error(`${cause} (no CAD choice found)`);
-    await cad.click();
-    // No named function inside evaluate: tsx (esbuild keepNames) would wrap it in __name, which the browser lacks.
-    const chosen = async () => cad.evaluate((e) => {
-      const ctl = e.closest('[role="radio"], [role="button"], [role="tab"], [role="option"], button, label');
-      for (const x of [e, ctl]) for (const k of ["aria-checked", "aria-pressed", "aria-selected"]) if (x?.getAttribute(k) === "true") return true;
-      return !!(e as HTMLInputElement).checked || !!e.querySelector("input:checked") || !!(ctl?.querySelector("input:checked"));
-    }).catch((err) => { console.log(`NOTE  QA-885: the CAD check could not read the page: ${String(err).split("\n")[0]}`); return false; });
-    let ok = await chosen();
-    for (let i = 0; !ok && i < 10; i++) { await p.waitForTimeout(300); ok = await chosen(); }
-    if (!ok) throw new Error(`${cause} (clicked a CAD element, but it does not show as selected)`);
-    console.log("NOTE  QA-885: Checkout offered adaptive pricing; the walk chose CAD (shown selected)");
+  await need(p, "card number", STRIPE.number, 45_000);
+  // Always pay in CAD (Lead 43's trace reading of run 47694796606 on #5483): adaptive pricing preselects USD and shows
+  // "$913.12" (no "US$"), and the app books the PaymentIntent's own amount and currency (card/stripe-rail.ts intentOf), so
+  // a USD card is neither booked (W5) nor written as card_failed (W6, card/payments.ts declined()). CAD is #currency-cad,
+  // a visually hidden radio (name=currency value=cad) in the elements-inner-currency-selector frame: looked for without
+  // the visible-only filter, checked with force (or by its label), and proven checked; else W4 stops naming the cause.
+  // With no currency choice on the page at all, Checkout charges the session's own currency (CAD): said in the log.
+  const cad = await inStripe(p, (r) => r.locator('#currency-cad, input[name="currency"][value="cad" i]'), 5_000, false);
+  if (!cad) console.log("NOTE  QA-885: no currency choice on Checkout (no #currency-cad); the session's own currency, CAD, applies");
+  else {
+    if (!(await cad.isChecked().catch(() => false))) {
+      await cad.setChecked(true, { force: true }).catch(() => undefined);
+      if (!(await cad.isChecked().catch(() => false))) await (await inStripe(p, (r) => r.locator('label[for="currency-cad"]'), 1_000, false))?.click({ force: true }).catch(() => undefined);
+    }
+    let selected = await cad.isChecked().catch(() => false);
+    for (let i = 0; !selected && i < 10; i++) { await p.waitForTimeout(300); selected = await cad.isChecked().catch(() => false); }
+    if (!selected) throw new Error("QA-885: Checkout offers a currency choice and #currency-cad could not be checked; a USD payment would not be booked on the CAD invoice");
+    console.log("NOTE  QA-885: the walk chose CAD (#currency-cad checked)");
   }
   const email = await stripeField(p, STRIPE.email, 3_000);   // shown only when Checkout asks for it
   if (email && (await email.isEditable().catch(() => false))) await email.fill(`j57.${run}@example.org`);
-  await number.fill(card);
+  // The card number again, after the currency choice (the card frame may re-render when the amount changes).
+  await (await need(p, "card number", STRIPE.number)).fill(card);
   await (await need(p, "expiry (MM / YY)", STRIPE.expiry)).fill("12 / 34");
   await (await need(p, "security code", STRIPE.cvc)).fill("123");
   const name = await stripeField(p, STRIPE.name, 3_000); if (name) await name.fill("Client Sample");
@@ -174,9 +167,11 @@ async function payOnStripe(p: Page, card: string) {
     const still = await link.isChecked().catch(() => false);
     console.log(`NOTE  QA-885: Link's save-my-information was ticked; now ${still ? "STILL TICKED: Pay may ask for a mobile number" : "unticked"}`);
   }
-  // Review N1: the hosted submit button first; a plain "Pay" or "Pay CA$…" button only when it is missing (never "Pay with Link").
-  const submit = p.locator("[data-testid=hosted-payment-submit-button]");
-  await ((await submit.count()) ? submit.first() : p.getByRole("button", { name: /^pay(\s+(CA)?\$\s?[\d.,]+)?$/i }).first()).click();
+  // Pay sits inside the card-fields frame now (Lead 43's trace: elements-inner-habanero, BUTTON type=submit
+  // data-testid="payment-form-submit-button"; the top page counts 0): found like the fields, on the page or in a frame.
+  const pay = await inStripe(p, (r) => r.locator('[data-testid="payment-form-submit-button"], [data-testid="hosted-payment-submit-button"]'), 10_000);
+  if (!pay) throw new Error(`QA-885: Stripe Checkout's Pay button was not found on the page or in any ${STRIPE_FRAME} within 10 s`);
+  await pay.click();
 }
 /** FO-7c2b part 2's stand-in for the processor's page (fake rail, local only): same origin, then one of its two buttons. */
 async function payOnFake(p: Page, button: "Pay (test card)" | "Decline (test card)") {
