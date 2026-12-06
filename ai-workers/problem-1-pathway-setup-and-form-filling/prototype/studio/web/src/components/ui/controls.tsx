@@ -75,7 +75,7 @@ function openOnFirstField(e: Event) {
 
 /** guard: once a field in the dialog was changed, closing it by Escape, the X or the overlay asks before discarding.
  *  initialFocus: the field to start in, asked when the content mounts (else the first field). */
-export function Dialog({ open, onOpenChange, title, description, children, footer, wide, guard, initialFocus, returnFocus }: { open: boolean; onOpenChange: (o: boolean) => void; title: string; description?: React.ReactNode; children: React.ReactNode; footer?: React.ReactNode; wide?: boolean; guard?: boolean; initialFocus?: () => HTMLInputElement | null | undefined;
+export function Dialog({ open, onOpenChange, title, description, children, footer, wide, guard, initialFocus, returnFocus }: { open: boolean; onOpenChange: (o: boolean) => void; title: string; description?: React.ReactNode; children?: React.ReactNode; footer?: React.ReactNode; wide?: boolean; guard?: boolean; initialFocus?: () => HTMLInputElement | null | undefined;
   /** A dialog opened without a Radix trigger: where the focus goes when it closes (as Panel's, WCAG 2.4.3; PF-21rs A1 break B1). */
   returnFocus?: () => HTMLElement | null | undefined }) {
   const touched = React.useRef(false), shown = useTabActive();
@@ -94,7 +94,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
             </div>
             <DialogPrimitive.Close className="rounded-md p-1 text-text-muted hover:bg-text/5" aria-label="Close"><X className="size-4" /></DialogPrimitive.Close>
           </div>
-          <div className="overflow-y-auto px-6 py-4" onChangeCapture={() => { touched.current = true; }} onInputCapture={() => { touched.current = true; }}>{children}</div>
+          {children != null && children !== false ? <div className="overflow-y-auto px-6 py-4" onChangeCapture={() => { touched.current = true; }} onInputCapture={() => { touched.current = true; }}>{children}</div> : null}
           {footer ? <div className="flex flex-wrap justify-end gap-2 border-t border-border px-6 py-3">{footer}</div> : null}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>

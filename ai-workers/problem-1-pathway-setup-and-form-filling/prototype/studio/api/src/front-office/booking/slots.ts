@@ -9,7 +9,8 @@
 //   * Never inside the shortest notice, never beyond the booking window (AG-4-4, -5, -66), never on a firm closed day
 //     (AG-4-7; the date in the firm's zone, at the start and at the end), never during the host's time off (AG-4-62 rule
 //     5), never where the padded range [start − gap before, end + gap after) meets one of the host's active bookings'
-//     padded ranges (BR-3: the same rule the database's exclusion keeps).
+//     padded ranges (BR-3: the same rule the database's exclusion keeps), nor one of the host's own calendar's busy blocks
+//     (FO-3s4, AG-4-41: read by the caller, never inside a write's transaction).
 // Times with @date-fns/tz (PF-L): tzOffset gives a zone's offset at a moment.
 import { tzOffset } from "@date-fns/tz";
 
@@ -25,6 +26,8 @@ export type SlotInput = {
   hours: Map<string, HostWindow[]>;
   /** Padded ranges of each host's active bookings. */
   busy: Map<string, Range[]>;
+  /** FO-3s4 (AG-4-41): each host's busy blocks from their own calendar, kept as `busy` is (padded by the gaps). */
+  calendarBusy?: Map<string, Range[]>;
   /** Each host's time off. */
   timeOff: Map<string, Range[]>;
   /** YYYY-MM-DD dates in the firm's zone. */
@@ -66,7 +69,7 @@ export function computeSlots(i: SlotInput): Slot[] {
   for (const staffId of type.hostStaffIds) {
     const windows = i.hours.get(staffId);
     if (!windows?.length) continue;
-    const busy = i.busy.get(staffId) ?? [], off = i.timeOff.get(staffId) ?? [];
+    const busy = [...(i.busy.get(staffId) ?? []), ...(i.calendarBusy?.get(staffId) ?? [])], off = i.timeOff.get(staffId) ?? [];
     for (const w of windows) {
       // Every calendar date the range can touch in the window's zone (one day either side covers any offset).
       const first = localDate(new Date(earliest - DAY), w.timeZone), last = localDate(new Date(latest + DAY), w.timeZone);
