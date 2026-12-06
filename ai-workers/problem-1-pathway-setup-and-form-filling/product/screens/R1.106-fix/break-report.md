@@ -62,3 +62,39 @@ QA-902 (a "0" total under all-blank lines), P-170 (cite page, quote and date), B
 * Builder's checks: `check_r1106_grid_words.ts` 29/29, `check_as1c_express_entry_cited.ts` 22/22.
 
 Not counted as findings: a not-counted spouse line shows "—" like a waiting one (the port's line carries no state; this was already so before this change).
+
+## Round 2 (target `1b48308d3ce98e625a62687f01434e9c69e0c4a5`, diff from b36ee2e320, 6 Dec 2026)
+Copy `brk106b` :4494 (local identity), Express Entry via the routes; qa walk 34/34, builder's checks 31/31, 22/22; hostile sources in a copied
+stored run (owner; runs are write-once); copy stopped. The branch moved to 19e26a1ede (19:08 UTC) mid-check; I ran 1b48308d3c. **0 Major, 3 Minor.**
+
+Round 1 findings, re-checked:
+* **Major 1 (QA-900, quote): fixed.** Each cited line shows section, date read and the quote, under one "Source: <page>" heading per page
+  (CRS: 23 quotes for 23 cited lines; walk S2 passes). The builder's check proves an earned line carries its band's own quote.
+* **Minor 2 (long grid name): fixed** (`[overflow-wrap:anywhere]` on the `Score:` line). **Minor 3: fixed** as chosen ("—" only when no line
+  has points, else the stored total); trade-off, not a finding: an old run that really waited shows its points without "so far", as main did.
+* **Minor 4: mostly fixed (R2-3).** As owner: ZWSP, 2 NBSP, Hangul/Braille fillers, U+180E, BOM+ZWJ, U+2060, U+2063, U+3000, U+00AD, U+FE0F, empty: refused. Minor 5: not changed, by reason.
+
+New findings:
+* **R2-1 Minor: a section of 201 to 300 characters is cut at 200, and a cut through an emoji stops every run of the program (500).**
+  Did: grid file with a 261-character section (emoji at characters 199-200): the import accepts it (`said("section", 300)`, no problem).
+  Through the door it comes out 200 long ending in a lone `\ud83d` (`eligibility.door.ts:77` portSource, `section.slice(0, 200)`). On the copy,
+  with the release's crs.age section set to that text: `POST …/assessment/run` 500 (Prisma P2007; psql: "Unicode low surrogate must
+  follow a high surrogate"). Without an emoji the section is shortened silently (the citation is no longer as stored, P-170 cite page, quote, date).
+  Needs an approved grid with such a section; no real section exceeds 154. 19e26a1ede drops a citation the port refuses (not checked).
+* **R2-2 Minor: a Sample line, or a line from an older run, sits under the previous page's heading.** Lines with no URL form one group with no
+  heading (`assessment-panel.tsx:171` key ""), placed where the first such line falls. In the hostile run "Level of education: Sample"
+  and an old-style line sat right under "Source: https://www.canada.ca/x" (8 px gap). The Sample pill still says Sample; no real line is Sample today.
+* **R2-3 Minor: the database still accepts some words that are not words.** As owner on 1b48308: a lone combining acute U+0301, a lone
+  enclosing circle U+20DD, a tag space U+E0020 and U+FFFC are accepted as a label and as a fact_words value; the import refuses all four
+  (HIDDEN: \p{Mn}, \p{Me}, \p{C}, U+FFFC). 19e26a1ede adds U+0300-U+036F and U+061C only (by reading). Writers: bypass/owner only.
+
+What held (round 2):
+* **Hostile sources on screen** (1440, 1024, 400 px, 200 % zoom as 720 px at 2x): a 2 000-character unbroken quote, a 200-character unbroken section,
+  a 490-character URL, Arabic, Hindi and Chinese sections and quotes: no sideways scroll, all wrap; axe-core serious or critical: none; no page error.
+  `<img onerror>` in a quote is text. A `javascript:` URL (database edit; the import takes only https) is neutralised by React. A right-to-left
+  override is stripped by the import (`said`); only a database edit gets one on screen.
+* **Keyboard:** the fold-out opens with Enter at every width. **Older runs:** a line without `source` shows its stored short words.
+* **Won event:** `service.ts:144` copies only the four contract fields (`WonScoreLine` is strict): a run's new fields cannot fail a win (read only).
+  Real data: every CRS and FSW factor and band is cited, so each grid shows one page heading.
+
+Verdict: Approve 1b48308d3ce98e625a62687f01434e9c69e0c4a5

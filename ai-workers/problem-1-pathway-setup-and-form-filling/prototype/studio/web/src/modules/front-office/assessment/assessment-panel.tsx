@@ -181,7 +181,8 @@ function ScoreGrid({ g }: { g: Grid }) {
           <div className="mt-1 flex flex-col gap-2">
             {[...pages].map(([url, ls]) => (
               <div key={url || "other"} className="flex flex-col gap-1">
-                {url ? <p className="[overflow-wrap:anywhere]">Source: <a href={url} target="_blank" rel="noreferrer" className="text-text-link underline">{url}</a></p> : null}
+                {url ? <p className="[overflow-wrap:anywhere]">Source: <a href={url} target="_blank" rel="noreferrer" className="text-text-link underline">{url}</a></p>
+                  : pages.size > 1 ? <p>Sample, or no page named:</p> : null}
                 <ul className="flex flex-col gap-1">
                   {ls.map((l) => <li key={l.factor} data-score-source={l.factor} className="[overflow-wrap:anywhere]"><span className="font-medium">{l.words ?? l.factor}:</span>{" "}
                     {l.source && "url" in l.source ? <span className="text-text-muted">{l.source.section} (read {l.source.date}) <span data-score-quote>“{l.source.quote}”</span></span>
