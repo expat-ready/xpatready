@@ -81,3 +81,24 @@ A real screen reader; a real phone's PDF handling; the Word path (no converter-o
 **Verdict: Block** (REVIEW.md: Changes): 2 open Important with clear fixes; then a diff-only round on those fixes.
 
 Fresh reviewer: Changes b580a3714b676392652b51edfbc295eab990e054
+
+## Round 4 (diff only): head `884afe34698afbdacd989b11d7ddee03b9d415a0`
+
+Allowed by the tech lead on #5282 ("Lead allows round 4: diff-only on the fresh reviewer's two fixes in 22436dc85a", Lead 35). Read only
+`git diff b580a3714b..22436dc85a -- …/prototype` (4 files) and `git diff 22436dc85a..884afe3469 --stat` (the pr-body only, two commits: records).
+Copy: `isolated.sh fresh_as2cs 4579 --ttl 30` (PLATFORM_IDENTITY=local, live AI off, US$0), stopped after use. Never :4400.
+`check_as2cs_share_browser.ts` (JOURNEY_STRICT=1): **50/50, exit 0**, including the three new steps.
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing.**
+
+| Finding | State | Evidence |
+|---|---|---|
+| I1 (client copies read: no loading or error state) | **Fixed, root cause** | `assessment-panel.tsx:78-80`: a one-row skeleton while the read loads (when there are cards), and on error a Notice with the server's words and **Try again** (`standing.refetch()`), the same pattern as the history read. Fail step "fresh review I1 fail" (read answers 500 → the server's words + Try again) and pass step (Try again → Share with client and Documents back). The builder reports the old web files fail at this step. |
+| I2 (network failure: blank tab, page error, raw "Failed to fetch") | **Fixed, root cause** | `share/contract.ts:19-22`: a failed `fetch` returns the plain problem "Could not reach the server. Check the connection and try again."; this covers Open and the preview both. `share/documents.tsx:23` adds a `catch` that closes the tab as a second guard. Fail step "fresh review I2 fail": network cut on Open → no page error, the blank tab closed, the notice shown (`{"errors":[],"closed":true}` here). On the old `fileOf` the rejection is a page error, so the step's `errors` count would fail. |
+
+Nothing new inside the diff. The round 2 Nit 1 (two notices) and the earlier items in the table above are unchanged and outside this diff.
+Journey score: 8.5 → **9.5 / 10**. Feedback and state ½ → 1; error recovery ½ → 1; plain words stays ½ (AS-2c's template line, Pre-existing).
+
+**Verdict: Approve**: no open Important.
+
+Reviewer: Approve 884afe34698afbdacd989b11d7ddee03b9d415a0

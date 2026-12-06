@@ -47,3 +47,13 @@ Comment 8 (Question for the tech lead): the fresh reviewer asks for a diff-only 
 this PR (rounds 1-3 and the fresh reviewer). Recommend: post `Lead allows round 4: diff-only on the fresh reviewer's two fixes`; the
 lane then runs it and stages `Reviewer: Approve <head>`. Also the fresh reviewer's question: the preview is re-checked only against
 the newest override and review, not the firm setting; recommend adding the setting to AS-2s-f2's server-side check.
+
+Comment 9 (round 4, diff only, b580a3714b..22436dc85a plus records, allowed by Lead 35; the gate line, P-318 (1)):
+
+Reviewer: Approve 884afe34698afbdacd989b11d7ddee03b9d415a0
+
+(0 Important, 0 Nit; both fresh-review Importants fixed at the root, each with a fail step; check 50/50 on the reviewer's own copy with
+JOURNEY_STRICT=1; journey score 9.5/10; `product/screens/AS-2cs/review-fresh.md` "Round 4". The head after it adds only records:
+`git diff 884afe3469..HEAD --stat` shows only `product/screens/AS-2cs/review-fresh.md` and this file. Post it as
+`Reviewer: Approve <PR head>` once that diff is checked. After #5263 merges, the lane merges origin/main (a pure merge of main keeps
+the line, P-318 (1)).)
