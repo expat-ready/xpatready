@@ -2,8 +2,10 @@
 // case through the Studio's simulated person. The web sends its staff session on /api/runtime/* as x-staff-session; the
 // case door (features/case-firm-door.ts staffSessionAgrees) refuses when the firm it found (the simulated person's, or the
 // case's) is not the signed-in firm: a case in the path 404, any other runtime route 403 SIMULATED_PERSON_OTHER_FIRM.
-// The header only narrows: a session that is not valid reads as none. A request with no session at all is the simulated
-// person's door as before (Known gap Q2, QA-622; not this check). Each rule has a pass and a fail.
+// The header only narrows: a session that is not valid reads as none. On a local copy a request with no session at all is the
+// simulated person's door as before (Known gap Q2, QA-622). Off local (test, production) "Acting as" is not switched off, so
+// the door refuses a case route without a valid staff session (Lead 43 on #5518; the production copy is
+// check_qa621_persona_door_production.ts). Each rule has a pass and a fail.
 //   1. the door's decisions without a server (stand-in lookups).
 //   2. the isolated copy, through the API: B's session with firm A's person on A's case 404, on the case list 403; A's
 //      session on A's case 200; B's session with B's own person on B's case 200; a made-up session reads as none.
@@ -61,6 +63,29 @@ async function decisions() {
   asked.length = 0;
   const noFirmCase = await outcome(req(`/api/runtime/cases/${u(99)}`, { "x-actor": "user-P", "x-staff-session": "session-B" }));
   ok("QA-896 pass (door): a case of no firm answers as today (the route's own 404), no session lookup needed", noFirmCase.status === 0 && asked.length === 0, { noFirmCase, asked: asked.length });
+
+  // Lead 43 on #5518: "Acting as" is not switched off in test or production, so off local a case route needs a valid session.
+  const off = (o: Partial<DoorLookups> = {}) => look({ offLocal: () => true, ...o });
+  const offNone = await outcome(req(aCase, { "x-actor": "user-O" }), off());
+  ok("QA-896 fail (door, off local): A's case with only a simulated person is 403 SIMULATED_PERSON_REFUSED", offNone.status === 403 && offNone.code === "SIMULATED_PERSON_REFUSED", offNone);
+  const offList = await outcome(req("/api/runtime/cases", { "x-actor": "user-O" }, "POST"), off());
+  ok("QA-896 fail (door, off local): opening a case with only a simulated person is 403 SIMULATED_PERSON_REFUSED", offList.status === 403 && offList.code === "SIMULATED_PERSON_REFUSED", offList);
+  const offNobody = await outcome(req("/api/runtime/openable", {}), off());
+  ok("QA-896 fail (door, off local): a case route with no person and no session is refused too", offNobody.status === 403 && offNobody.code === "SIMULATED_PERSON_REFUSED", offNobody);
+  const offMadeUp = await outcome(req(aCase, { "x-actor": "user-O", "x-staff-session": "made-up" }), off());
+  ok("QA-896 fail (door, off local): a session that is not valid is refused (it reads as none)", offMadeUp.status === 403 && offMadeUp.code === "SIMULATED_PERSON_REFUSED", offMadeUp);
+  const offHuge = await outcome(req(aCase, { "x-actor": "user-O", "x-staff-session": "x".repeat(9000) }), off());
+  ok("QA-896 fail (door, off local): an over-long session header is refused", offHuge.status === 403, offHuge);
+  const offNoSignIn = await outcome(req(aCase, { "x-actor": "user-O", "x-staff-session": "session-A" }), off({ ofStaffSession: undefined }));
+  ok("QA-896 fail (door, off local): a server with no staff sign-in refuses every case route", offNoSignIn.status === 403 && offNoSignIn.code === "SIMULATED_PERSON_REFUSED", offNoSignIn);
+  const offOwn = req(aCase, { "x-actor": "user-O", "x-staff-session": "session-A" });
+  ok("QA-896 pass (door, off local): A's session with A's simulated person on A's case passes, tagged with A", (await outcome(offOwn, off())).status === 0 && tag(offOwn) === A);
+  const offCross = await outcome(req(aCase, { "x-actor": "user-O", "x-staff-session": "session-B" }), off());
+  ok("QA-896 fail (door, off local): B's session on A's case is still 404", offCross.status === 404, offCross);
+  const offLink = await outcome(req("/api/link/session", {}), off());
+  ok("QA-896 pass (door, off local): a link route is not a case route (its own session decides)", offLink.status === 0, offLink);
+  const onLocal = await outcome(req(aCase, { "x-actor": "user-O" }), look({ offLocal: () => false }));
+  ok("QA-896 pass (door, local): only a simulated person still passes on a local copy (Q2)", onLocal.status === 0, onLocal);
 }
 
 // ------------------------------------------------------------------------------- 2. the isolated copy, through the API

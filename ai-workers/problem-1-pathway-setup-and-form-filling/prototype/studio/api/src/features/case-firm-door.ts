@@ -33,6 +33,7 @@ import { firmIdOfActor } from "../firms.ts";
 import { currentFirm, inRequest, notInFirm, setRequestFirm } from "../platform/firm-scope.ts";
 import { PLATFORM_ACCESS, type PlatformAccess } from "../platform/identity/keys.ts";
 import { PlatformIdentity } from "../platform/identity/service.ts";
+import { ConfigRefused, platformConfig } from "../platform/config/settings.ts";
 
 type DoorReq = { method?: string; path?: string; url?: string; headers: Record<string, string | string[] | undefined>; body?: unknown };
 /** The four narrow lookups, each answering a firm id or null (case_firm_of_client may throw TwoFirms). */
@@ -45,6 +46,8 @@ export type DoorLookups = {
   /** QA-896: the firm of a valid staff session (PF-4's identity), or null for a session that is not valid. Absent: no
    *  staff sign-in on this server, so the header is never read. */
   ofStaffSession?(token: string): Promise<string | null>;
+  /** QA-896 (Lead 43 on #5518): true when the loaded configuration is test or production, where a case route needs a valid staff session. */
+  offLocal?(): boolean;
 };
 /** case_firm_of_client's refusal: the client's cases are in more than one firm. */
 export class TwoFirms extends Error {}
@@ -93,6 +96,7 @@ export async function doorFirm(req: DoorReq, look: DoorLookups): Promise<string 
 /** The door's decision for one request, run in its own fresh scope (inRequest): it tags the request with its firm, or
  *  refuses. A request whose route declares permission keys is PF-4's and is never passed here. */
 export async function passDoor(req: DoorReq, look: DoorLookups): Promise<void> {
+  await staffSessionRequired(req, look);
   await inRequest(req, async () => {
     let firm: string | null | undefined;
     try { firm = await doorFirm(req, look); } catch (e) {
@@ -125,10 +129,23 @@ export async function staffSessionAgrees(req: DoorReq, firm: string, look: DoorL
   throw new HttpException({ type: "https://expatready.local/problems/simulated-person-other-firm", title: "Not your firm", status: 403, code: "SIMULATED_PERSON_OTHER_FIRM", detail: "The simulated person chosen in this browser works for another firm than the one you are signed in to. Choose a person of your own firm in “Acting as” at the top of the page." }, HttpStatus.FORBIDDEN);
 }
 
+/** QA-896 (Lead 43 on #5518): "Acting as" (x-actor) is not switched off in test or production (only QA-621's case opening
+ *  in production, runtime.ts createCase), so off a local copy every case route needs a valid staff session; without one it
+ *  is refused before any case is read. Local copies, CI and the demo with no sign-in are unchanged (Q2). */
+export async function staffSessionRequired(req: DoorReq, look: DoorLookups): Promise<void> {
+  if (!RUNTIME.test(pathOf(req)) || !look.offLocal?.()) return;
+  const token = first(req.headers[STAFF_SESSION]);
+  if (look.ofStaffSession && token && token.length <= STAFF_TOKEN_MAX && (await look.ofStaffSession(token))) return;
+  throw new HttpException({ type: "https://expatready.local/problems/simulated-person-refused", title: "Sign in first", status: 403, code: "SIMULATED_PERSON_REFUSED", detail: "Case pages need a signed-in staff member here: the simulated person's door is open only on a local copy. Sign in, then open the case again." }, HttpStatus.FORBIDDEN);
+}
+
 /** The lookups through the database's narrow functions (migration 20261121100000_csw3_case_door; CS-W1's for staff). */
 export function dbLookups(db: Db, identity?: PlatformIdentity): DoorLookups {
   const one = async (rows: Promise<{ id: string | null }[]>) => (await rows)[0]?.id ?? null;
   return {
+    // QA-896: off local is the loaded configuration's environment; a refused configuration is a test app, read as local
+    // (as runtime.ts inProduction).
+    offLocal: () => { try { return platformConfig().environment !== "local"; } catch (e) { if (e instanceof ConfigRefused) return false; throw e; } },
     // QA-896: PF-4's own check (deactivated, revoked, second step); its 401 means "no session" here, never a refusal.
     ...(identity ? { ofStaffSession: async (token: string) => {
       try { return (await identity.authenticate(token)).firmId; } catch (e) { if (e instanceof HttpException && e.getStatus() === HttpStatus.UNAUTHORIZED) return null; throw e; }

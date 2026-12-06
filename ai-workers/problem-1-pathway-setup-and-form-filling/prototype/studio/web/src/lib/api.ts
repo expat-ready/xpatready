@@ -20,6 +20,9 @@ let actor = stored ?? "user-A";
 let chosen = stored !== null;
 const listeners = new Set<() => void>();
 export const getActor = () => actor;
+/** QA-896: the headers of a case-side file fetch that does not go through api(): the simulated person, and the staff session
+ *  when signed in (off a local copy the case door refuses a case route without one). */
+export const caseHeaders = (): Record<string, string> => { const t = staffToken(); return t ? { "x-actor": actor, "x-staff-session": t } : { "x-actor": actor }; };
 /** Was the current person chosen (signed in, picked, handed over), not the default of a browser with no stored person? */
 export const personChosen = () => chosen;
 /** QA-401 (P-456, P-484: a change of person by the picker or a hand-off is a login): every open page re-reads what it
