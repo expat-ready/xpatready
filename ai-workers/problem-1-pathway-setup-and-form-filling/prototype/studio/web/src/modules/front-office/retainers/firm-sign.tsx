@@ -45,6 +45,8 @@ const firmOf = (s: SigningState | undefined) => s?.signers.find((x) => x.role ==
 const lastSigned = (s: SigningState) => s.signers.map((x) => x.signedAt ?? "").sort().at(-1) || null;
 
 type Frame = { url: string; expiresAt: string };
+/** A request in one of these has ended: the page reads the retainer again and no frame stays open (breaker m1). */
+const ENDED = ["SIGNED", "CANCELLED", "EXPIRED", "DECLINED"];
 type Phase = "ready" | "opening" | "frame";
 
 /** S1: the "Sign for the firm" card. Rendered for a retainer in Client signed or Signed; it shows nothing on Signed unless
@@ -56,14 +58,15 @@ export function FirmSignCard({ r, client, repName, onChanged }: { r: Retainer; c
   const [frame, setFrame] = React.useState<Frame | null>(null), [loaded, setLoaded] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const mine = r.representativeStaffId === me.staffId;
-  // Read again while the frame is open, and in the gap between the firm's signature and Signed (any viewer, a reload too).
-  const state = useSigningState(r.id, clientSigned, (s) => clientSigned && (phase === "frame" || !!firmOf(s)?.signedAt) && s?.status !== "SIGNED");
-  const firm = firmOf(state.data), firmSigned = !!firm?.signedAt;
+  // Read again while the retainer is Client signed and its request has not ended, for every viewer (the frame open or not,
+  // a signature in another tab, the filing gap after a reload; breaker m1, m2): 6 reads a minute, only while the tab shows.
+  const state = useSigningState(r.id, clientSigned, (s) => clientSigned && !ENDED.includes(s?.status ?? ""));
+  const firm = firmOf(state.data), firmSigned = !!firm?.signedAt, ended = ENDED.includes(state.data?.status ?? "");
   // A-4 (M1): the frame closes as soon as the firm signer's signature is recorded ("You signed. Filing…"); a person who had
   // it open when that happened sees the success line once the retainer reads Signed.
-  const framed = phase === "frame" && !!frame && !firmSigned, justSigned = phase === "frame";
+  const framed = phase === "frame" && !!frame && !firmSigned && !ended, justSigned = phase === "frame";
   const rep = firm?.name || repName || "the representative";
-  const id = React.useId(), heading = React.useRef<HTMLHeadingElement>(null);
+  const id = React.useId(), heading = React.useRef<HTMLHeadingElement>(null), signedNote = React.useRef<HTMLDivElement>(null);
 
   const open = React.useCallback(async (renew = false) => {
     if (!renew) { setPhase("opening"); setError(null); }
@@ -79,8 +82,11 @@ export function FirmSignCard({ r, client, repName, onChanged }: { r: Retainer; c
       if (RELOAD.includes(code)) { setAgree(false); void onChanged(); void qc.invalidateQueries({ queryKey: ["fo", "retainers", r.id, "signing-state"] }); }
     }
   }, [r.id, onChanged, qc]);
-  // Once the request reads Signed, the retainer is read again (Signed, then S2's buttons).
-  React.useEffect(() => { if (clientSigned && state.data?.status === "SIGNED") void onChanged(); }, [clientSigned, state.data, onChanged]);
+  // Once the request has ended (Signed, or withdrawn, expired, declined meanwhile), the retainer is read again.
+  React.useEffect(() => { if (clientSigned && ended) void onChanged(); }, [clientSigned, ended, state.data, onChanged]);
+  // Breaker m4: the frame closing moves the focus to the card's heading, then to the success line once it shows.
+  React.useEffect(() => { if (phase === "frame" && (firmSigned || ended)) heading.current?.focus(); }, [phase, firmSigned, ended]);
+  React.useEffect(() => { if (r.status === "SIGNED" && justSigned) signedNote.current?.focus(); }, [r.status, justSigned]);
   // A-3: a fresh link 30 s before this one ends, only while the frame has not loaded (a swap mid-signing is Unverified).
   React.useEffect(() => {
     if (!framed || loaded || !frame) return;
@@ -91,7 +97,7 @@ export function FirmSignCard({ r, client, repName, onChanged }: { r: Retainer; c
   }, [framed, loaded, frame, open]);
   const cancel = () => { setFrame(null); setPhase("ready"); heading.current?.focus(); };
 
-  if (r.status === "SIGNED") return justSigned ? <Notice tone="ok" title={`Signed. The signed copy is filed on ${client}.`} /> : null;
+  if (r.status === "SIGNED") return justSigned ? <div ref={signedNote} tabIndex={-1} className="outline-none" data-firm-signed><Notice tone="ok" title={`Signed. The signed copy is filed on ${client}.`} /></div> : null;
   if (!clientSigned) return null;
   const clientAt = state.data?.signers.filter((x) => x.role === "CLIENT").map((x) => x.signedAt ?? "").sort().at(-1);
   return (
@@ -111,7 +117,7 @@ export function FirmSignCard({ r, client, repName, onChanged }: { r: Retainer; c
                       <iframe src={frame.url} title="Signing page" referrerPolicy="no-referrer" onLoad={() => setLoaded(true)} className="h-[70vh] min-h-96 w-full rounded-lg border border-border bg-white" data-firm-frame />
                       <div className="flex flex-wrap items-center gap-3">
                         <Button variant="ghost" size="sm" className="max-sm:min-h-11" onClick={cancel}>Cancel</Button>
-                        <a href={frame.url} target="_blank" rel="noopener noreferrer" className="text-sm text-text-link underline">Open the signing page in a new tab</a>
+                        <a href={frame.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center text-sm text-text-link underline max-sm:min-h-11">Open the signing page in a new tab</a>
                         <span className="text-xs text-text-muted">This page updates when your signature is recorded.</span>
                       </div>
                     </>
@@ -151,7 +157,8 @@ export function SignedFiles({ retainerId, client, line = false }: { retainerId: 
       if (!res.ok) throw new Error("Could not download the file. Please try again.");
       const a = document.createElement("a"); a.href = URL.createObjectURL(await res.blob()); a.download = file === "signed" ? `${client} retainer (signed).pdf` : `${client} retainer (signing evidence).pdf`; a.click(); URL.revokeObjectURL(a.href);
     } catch (e) {
-      toast.push({ tone: "danger", text: e instanceof StaffApiError ? e.message : e instanceof Error && e.message ? e.message : "Could not download the file. Please try again." });
+      // Breaker m3: a lost connection (fetch's TypeError, "Failed to fetch") is said in our words, never the browser's.
+      toast.push({ tone: "danger", text: e instanceof StaffApiError ? e.message : e instanceof Error && !(e instanceof TypeError) && e.message ? e.message : "Could not download the file. Please try again." });
     } finally { setBusy(null); }
   };
   return (

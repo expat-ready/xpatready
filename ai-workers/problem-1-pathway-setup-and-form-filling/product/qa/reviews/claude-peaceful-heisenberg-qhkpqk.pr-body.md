@@ -19,7 +19,7 @@ What could break: the Signature requests panel loses its "Firm signer (optional)
 * **A-1:** the card shows only in Client signed. Only the retainer's representative (`representativeStaffId === me.staffId`) gets the checkbox and the button. Anyone else reads "Waiting for <representative> to sign for the firm.". Between the firm's signature and Signed, everyone sees "… signed. Filing the signed copy…" and no button (challenge M1).
 * **A-2:** the button stays disabled until the box is ticked. The words are the door's own (`CONSENT_TEXT`), pinned beside their version in `retainers/contract.ts`, because no staff route returns them. The API records consent once.
 * **A-3:** the frame shows "Loading the signing page…" until it loads. A fresh link is asked for 30 s before the link ends, but only while the frame has not loaded.
-* **A-4:** while the frame is open, the page re-reads `GET retainers/:id/signing` every 10 s, doubling after a failure up to 60 s, and pausing while the tab is hidden. It closes the frame when the FIRM signer's `signedAt` is set, then reads the retainer again when the request is Signed: "Signed. The signed copy is filed on <client>.".
+* **A-4:** while the retainer is Client signed and its request has not ended, the page re-reads `GET retainers/:id/signing` every 10 s, doubling after a failure up to 60 s, and pausing while the tab is hidden (breaker m1, m2: not only while the frame is open). It closes the frame when the FIRM signer's `signedAt` is set or the request ends. When the request ends, it reads the retainer again; on Signed it shows "Signed. The signed copy is filed on <client>." and the focus moves there.
 * **A-5:** every refusal is shown in the API's own words. A stale wording (409 CONSENT_CHANGED, or the 422 field) reads "The consent wording changed. Open the agreement again to read it.", unticks the box and reloads. CHANGED, CLIENTS_FIRST, SIGNED_ALREADY, NO_LIVE_REQUEST and NOT_THE_REPRESENTATIVE reload the page. A lost connection reads "We could not open the signing page. Try again.".
 * **B-1 / B-2:** Signed copy and Evidence show only when the request is Signed with evidence and the person has `agent/retainer:download`. Each downloads through a short-lived link with the staff token. A 410 reads "This download link has expired. Try again."; a 409 shows the API's words.
 * **C-1:** SENT reads "Sent", with the tip "Waiting for the signers to open the emailed link.". The row reads "Sent <date>", the toast "Sent for signature: <title>.", and the button "Sending…" while it sends. The BR-10 notice is gone. **D-0:** the firm-signer select is hidden.
@@ -40,7 +40,7 @@ Mutation: sign/contract.ts SENT label back to "Recorded" -> S3 C-1 pass and C-1 
 Mutation: firm-sign.tsx the frame not closed on the firm's signature (`!firmSigned` dropped from `framed` and the "Filing" branch made `firmSigned && !framed`) -> S1 A-4 pass "M1, forced read, frame open" fails (exit 1). Dropping `!firmSigned` from `framed` alone survives (41/41): the render already shows "Filing" before the frame when the firm has signed, so that guard only stops the renew timer (said in review round 1's answer).
 
 ## Checks
-* `tsx tests/check_fo6ds_r154_browser.ts 4441 xr_studio_screens_r154` on an isolated copy (`PLATFORM_IDENTITY=local`, stand-in rail, never :4400): **37 passed, 0 failed (exit 0)** at 0d4a9b1fb. After review round 1's fixes, on a fresh copy (`isolated.sh r2 4444`): **41 passed, 0 failed (exit 0)**.
+* `tsx tests/check_fo6ds_r154_browser.ts 4441 xr_studio_screens_r154` on an isolated copy (`PLATFORM_IDENTITY=local`, stand-in rail, never :4400): **37 passed, 0 failed (exit 0)** at 0d4a9b1fb. After review round 1's fixes and the breaker's, on a fresh copy (`isolated.sh r2 4444`): **43 passed, 0 failed (exit 0)**; on the same copy `check_fo6ds_send_browser` 51/51, `check_fo5s3_end_panels_browser` 23/23, `check_fo5s_retainer_screens_browser` 66/66 (exit 0 each).
 * Neighbouring retainer suites, each on a fresh copy (`isolated.sh nb 4443`): `check_fo5sd_declined_browser` 20/20, `check_fo5s3_end_panels_browser` 23/23, `check_fo5s_retainer_screens_browser` 66/66 (exit 0 each). On the shared copy, run while the reviewer and breaker used it, they timed out: the reviewer saw 401 "You signed in on another device" there (one session per person), not a code cause.
 * `run-suites.sh --changed origin/main..HEAD` picks every suite (new web files map to no known route); per `/next` §4 I ran the suites of the files I touched (above), and the PR's checks run the rest.
 * `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base.
@@ -57,6 +57,12 @@ Mutation: firm-sign.tsx the frame not closed on the firm's signature (`!firmSign
   * **Nit 4** (a new `onChanged` on every render): fixed with `useCallback`.
   * **Nit 5** (no error line when the signed-files read fails): fixed with "Could not load the signed copy." and Try again.
   * **Pre-existing 6** (graph.mjs misses `${…}` paths): left for a tools row.
+* **Breaker, round 1 on 0d4a9b1fb: Pass** (no Blocker or Major; 5 Minors, `screens/FO-6ds/break-report.md`), all fixed:
+  * **m1** (a request withdrawn while the frame was open left it open, polling): the page now reads the state while the retainer is Client signed and its request has not ended; an ended request (Signed, Cancelled, Expired, Declined) closes the frame and reads the retainer again. Fail line added (forced read CANCELLED).
+  * **m2** (a signature in a new tab after Cancel was missed): the same polling covers it.
+  * **m3** ("Failed to fetch" on a lost download): our words now. Fail line added.
+  * **m4** (focus lost when the frame closes): the focus moves to the card's heading, then to the success line.
+  * **m5** (the new-tab link 20 px at 375): now at least 44 px.
 
 ## Questions for the tech lead
 * Requests sent before this PR with a firm signer stay "Client signed" until part 2 (the reviewer's note; G4 in the concept). Recommendation: part 2 next, as Lead 39 ordered.

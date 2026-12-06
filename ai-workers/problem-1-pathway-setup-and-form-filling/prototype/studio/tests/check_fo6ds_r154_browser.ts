@@ -219,6 +219,11 @@ try {
   const pageAudit = await download(r, () => r.getByRole("button", { name: "Evidence" }).click());
   ok("R1.54 FO-6ds r154 B-1/B-2 pass: the retainer page's Signed copy is the sealed file (sha256 = evidence.sealedSha256), its Evidence the audit file (auditSha256)",
     !!sealedSha && pageSealed === sealedSha && pageAudit === auditSha, { pageSealed, sealedSha, pageAudit, auditSha });
+  await r.route(`**/api/front-office/retainers/${RA}/download-link`, (rt) => rt.abort("connectionreset"), { times: 1 });
+  await r.getByRole("button", { name: "Evidence" }).click();
+  const lostWords = await r.getByText("Could not download the file. Please try again.").waitFor({ timeout: 10_000 }).then(() => true, () => false);
+  ok("R1.54 FO-6ds r154 B-2 fail (breaker m3): a lost connection on a download says \"Could not download the file. Please try again.\", never the browser's \"Failed to fetch\"",
+    lostWords && await r.getByText("Failed to fetch").count() === 0);
   await r.goto(`${BASE}/front-office/prospects/${PA.id}`); await card.locator("[data-signed-files]").waitFor({ timeout: 30_000 });
   const line = await card.locator("[data-signed-line]").innerText();
   ok("R1.54 FO-6ds r154 B-1 pass (J-54 W6, row FO-5s): the prospect's card reads \"Signed by <client> and <representative> on <date>.\" with Signed copy and Evidence",
@@ -283,6 +288,12 @@ try {
   // M1 with the frame open (review round 1, finding 2): the link is forced to open a page of this copy, then the signing state
   // is forced to "the firm signed, the request still Client signed": the frame must close on that alone, with "Filing…".
   await r.route(`**/api/front-office/retainers/${RC}/firm-signing-link`, (rt) => rt.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ url: `${BASE}/api/health`, expiresAt: new Date(Date.now() + 600_000).toISOString() }) }));
+  // Breaker m1: the request ended meanwhile (withdrawn: forced read CANCELLED) closes the frame and reads the retainer again.
+  await tick.check(); await signFirm.click(); await r.locator("iframe[data-firm-frame]").waitFor({ timeout: 15_000 });
+  await r.route(`**/api/front-office/retainers/${RC}/signing`, async (rt) => { const res = await rt.fetch(); const j = await res.json(); await rt.fulfill({ response: res, json: { ...j, status: "CANCELLED" } }); });
+  const endedClosed = await r.locator("iframe[data-firm-frame]").waitFor({ state: "detached", timeout: 30_000 }).then(() => true, () => false);
+  ok("R1.54 FO-6ds r154 A-4 fail (breaker m1, forced read CANCELLED): a request withdrawn while the frame is open closes the frame", endedClosed);
+  await r.unroute(`**/api/front-office/retainers/${RC}/signing`); await r.reload(); await tick.waitFor({ timeout: 15_000 });
   await tick.check(); await signFirm.click(); await r.locator("iframe[data-firm-frame]").waitFor({ timeout: 15_000 });
   await r.route(`**/api/front-office/retainers/${RC}/signing`, async (rt) => { const res = await rt.fetch(); const j = await res.json(); await rt.fulfill({ response: res, json: { ...j, status: "CLIENT_SIGNED", signers: j.signers.map((x: { role: string }) => (x.role === "FIRM" ? { ...x, signedAt: new Date().toISOString() } : x)) } }); });
   const closed = await r.locator("iframe[data-firm-frame]").waitFor({ state: "detached", timeout: 30_000 }).then(() => true, () => false);
