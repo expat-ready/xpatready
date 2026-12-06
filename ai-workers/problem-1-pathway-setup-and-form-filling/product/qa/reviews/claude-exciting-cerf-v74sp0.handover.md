@@ -1,0 +1,15 @@
+# Hand-over: claude/exciting-cerf-v74sp0 (expat-ready/xpatready#5293, PF-4bp concept r2.1 and part 1)
+
+6 Dec, for Lead 37 and the account switch. **Done; waiting only on others.**
+* Head d5a531b936 approved by a fresh reviewer, plus one records-only commit (this file, the line, the review).
+* Part 1 is a pin test. Staging's staff pools already take passkeys with relying party staging.lab.expatready.com, which covers app.staging.lab.expatready.com.
+* The concept is challenged and revised (r2.1).
+* Checks: CDK 239/239 pass, synth exit 0, no conflict with main c94cd8adcb, PR checks green.
+
+**Next steps (not this lane's tools: its PR edit and its PR comment were both refused):**
+1. The desk replaces #5293's title and body with `claude-exciting-cerf-v74sp0.pr-body.md` (step 0 in `.pr-comments.md`).
+2. Lead 37 posts line 5, `Fresh reviewer: Approve d5a531b936…`. The ready-opener then marks the PR ready.
+3. The desk asks the founder line 1 (where "Add a passkey" lives; recommendation: Profile only).
+4. Lead 37 answers lines 2-3: the second client, the local check, three PRs, and part 1 done with the pin.
+
+**Then:** part 2 (API and the second client) waits for those answers and the founder's look. A fresh lane runs `/next screens PF-4bp part 2`.
