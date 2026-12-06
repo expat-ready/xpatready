@@ -36,6 +36,11 @@ Mutation: j_91.ts portalLanding without the outside-host rule -> "R1.91 W10 rule
 
 ## Checks (all local and unkeyed: this lane cannot read the Stripe key)
 * On 48cbf17261: `check_pf16_billing_emails.ts` 47/47. On c2d7795f12: `check_pf16_billing_emails.ts` 46/46 · `check_aud1m_case_writes.ts` 17/17 · `check_walk_plan.ts` 19/19 (`run-suites.sh --only`, exit 0). `--changed` selects 82 suites (billing and audit paths); the PR's GitHub check runs them all.
+* **Full pr-suites set, local (6 Dec 15:58 IST, Lead 38's ask):** `run-suites.sh --changed origin/main...HEAD --modules --retry` on 3a4fc560e7 chose 189 suites: **184 PASS, 4 FAIL, none of them this PR's**. The same three non-timing suites fail the same way with this PR's three code files put back to base ce37915baf (`run-suites.sh --only`, exit 1 both ways):
+  * `check_pf117_deactivate_handover.ts`: QA-887's time bomb (500 on a role change), fixed on main by #5389. GitHub's merge commit for this PR includes it, so no merge of main (P-933 is for PRs already red on QA-887; this draft never ran pr-suites).
+  * `check_pf4_identity.ts`: `audit_write_failed` on a role change, then its scratch database gone; identical on the base.
+  * `check_tk4_task_hosts.ts`: TK7's `localtime` zone answered 22023, not 23514 (this container's PostgreSQL); identical on the base.
+  * `check_runtime_r1c.cjs`: a timing budget (case page 1049 ms against 1 s, load 1.9 on 4 cores); this PR changes nothing it walks.
 * `j_91.ts` unkeyed on isolated copy ev91 (:4791): 3/3, exit 0 (W10 rule, W11 pass, W11 fail; W1–W10 HELD by name).
 * `graph.mjs --check` exit 0 · `count-any` 413 at base 413.
 * Walk at 1440 px: this PR changes no screen. The Owner's billing page is walked by j_91 W7, W8, W10 and W11 (W11 unkeyed here, 1440 px screenshots).
