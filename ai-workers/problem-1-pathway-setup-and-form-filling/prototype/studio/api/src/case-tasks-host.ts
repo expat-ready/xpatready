@@ -7,26 +7,21 @@
 // absent, so the task is Restricted to its assignee or maker (AG-13-67). A context must be one of the record's own cases (a
 // case task: that case; a client task: one of the client's cases in the scope), else nothing (#4421 break m1). Labels: "<case number> · <client name>" and
 // "<client name> (CL-00012)", typed Individual or Corporate by the client's kind.
-import { Inject, Injectable, type OnModuleInit } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { caseScope, caseScopeWhere } from "./case-access.ts";
 import { firmScope } from "./platform/firm-scope.ts";
 import type { StaffContext } from "./platform/identity/keys.ts";
-import { cutText as cut, refKey, TaskHosts, type HostDb, type HostRef, type HostView } from "./platform/tasks/hosts.ts";
+import { cutText as cut, refKey, type HostDb, type HostRef, type HostView } from "./platform/tasks/hosts.ts";
 
 const SHOW = "agent/case:show";
 const kindWords = (k: string) => (k === "COMPANY" ? "Corporate" : "Individual");
 const clientCode = (n: number) => `CL-${String(n).padStart(5, "0")}`;   // clients.ts clientCode
 
+// CS-W3 part 4 (access): the start-up registration on TaskHosts is features/case-tasks.ts (CaseTaskHostsStart), so
+// this file's case reads run only when a request's task read calls a host, in that request's firm.
 @Injectable()
-export class CaseTaskHosts implements OnModuleInit {
-  constructor(@Inject(TaskHosts) private readonly hosts: TaskHosts) {}
-  onModuleInit() {
-    this.hosts.register("case", (reader, refs, db) => this.cases(reader, refs, db));
-    this.hosts.register("case_client", (reader, refs, db) => this.clients(reader, refs, db));
-    this.hosts.registerCaseQueue((reader, db) => this.unassignedCases(reader, db));
-    this.hosts.registerCaseItems({ list: (reader, db) => this.afterFiling(reader, db), owns: async (reader, id, db) => (await this.afterFiling(reader, db, id)).length > 0 });
-  }
+export class CaseTaskHosts {
 
   /** PF-29c part 2c (P-806 (1), CS-T1): the open after-filing items (C8.2 `CaseTask`, kind after_filing_change, current
    *  stage) of the open cases where this reader is the current case officer, in the reader's case scope; at most 201 (the queue shows 200), oldest
