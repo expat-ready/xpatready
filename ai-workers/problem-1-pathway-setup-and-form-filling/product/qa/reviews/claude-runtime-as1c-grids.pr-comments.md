@@ -25,3 +25,27 @@ CI's `types` check failed on 99de846631 with TS2339 at tests/check_as1c_express_
 Lead allows round 3: CI's types check found a one-line TS2339 in the AS-1c check after round 2's Approve; the fix is a type annotation only.
 
 Reviewer: Approve 9baf7e24580df832c56d6e3a92aaf2260f73acd7
+
+## Round 4, 6 Dec 00:5x UTC (Copilot's review on #5296)
+
+Copilot found 7 issues on 31cea79bea. Five are fixed in 6d79b1ced6:
+- the stale grid: a grid is skipped only when its hash matches the file's, with a new C6 fail case;
+- the 10-year window and the primary occupation, the Canadian credential, and the job-offer funds exemption, all quoted from a fourth read of the FSW page (6 Dec);
+- the work gate now reads a yes/no fact for the cited minimum experience.
+
+Two are Questions 6 and 7 in the PR body: facts that only the grids use, and the taxonomy. Each thread has a reply.
+
+The same reviewer did a diff-only round 4 on 31cea79bea..6d79b1ced6 and approved head e6b4c5d552, which adds only PR-body lines (`screens/AS-1c/review-parts-2-4.md`): 0 Important, 2 Nits. The Nits are answered, not fixed. 4.1: the C6 refusal match reads the message ("Waits for a release"), not the code. 4.2: a malformed grid file now throws before the door. That only happens if the generated file is broken, and C5 (`--check`) catches it first.
+
+Evidence:
+- check_as1c: 26/26 on a fresh copy (:4437), and again on a rerun of the same copy; 22/22 pure.
+- j_106: 10/11 twice on fresh copies. W5 is CS-106c's, and CI shows the same on e6b4c5d552.
+- typecheck: no new errors. count-any: 413. generator --check: 0.
+
+After e6b4c5d552 there are only records (review-parts-2-4.md and this file). REVIEW.md §6 needs the Lead's line for this round. If ready-opener needs the exact head, post the Approve with the head shown on the PR.
+
+Lines to post, in order:
+
+Lead allows round 3: round 4 answers Copilot's review on #5296 (stale-grid hash check, three citations from a fourth read, the work gate's yes/no fact); diff-only review, 0 Important.
+
+Reviewer: Approve e6b4c5d5527d1aa656eb36d9773a53ae26103cf4

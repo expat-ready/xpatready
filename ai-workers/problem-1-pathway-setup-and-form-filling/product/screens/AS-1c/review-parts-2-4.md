@@ -188,3 +188,81 @@ change what the code does at runtime.
 
 Reviewer: Approve 9baf7e24580df832c56d6e3a92aaf2260f73acd7 (round 3: counts only with the tech lead's `Lead allows round 3:` line)
 Verdict: Approve 9baf7e24580df832c56d6e3a92aaf2260f73acd7
+
+## Round 4 (diff-only, 31cea79bea..6d79b1ced6, plus e6b4c5d552 PR body only)
+
+0 Important, 2 Nit, 0 Pre-existing
+
+**Process note (REVIEW.md §6, P-293).** This is a push after round 3's Approve, so it is round 4. It counts only with
+the tech lead's written `Lead allows round 3:` line (or a later lead line) on the PR. Without one, a fresh reviewer's
+`Fresh reviewer: <verdict> <sha>` line is needed. No such line was in the brief. **File:** the brief named
+`review.md`. That file holds part 1's rounds and already has a "Round 4", so this PR's round goes here, after its
+rounds 1-3.
+
+**Scope.** I read `git diff 31cea79bea..6d79b1ced6`, which answers Copilot's findings on #5296. e6b4c5d552 adds only
+PR-body lines (`qa/reviews/claude-runtime-as1c-grids.pr-body.md`). I checked those lines against the runs below.
+
+**What was checked:**
+* **Stale grid (Copilot 1): fixes the root cause.** The skip test was "a row with this key exists". It is now "the stored
+  hash is the file's" (`tests/runtime/setup_express_entry.ts:31`).
+  * `sql()` trims psql's `-At` output (`tests/runtime/api.ts:23`).
+  * `score_ruleset.key` is `@unique` and `import_sha256` is NOT NULL (`prisma/schema/library-score-grids.prisma:27,35`).
+    So `coalesce(max(..), '')` is the one stored hash, or `''` when no row exists, and `''` never equals a hex SHA.
+  * The door stores `gridSha` of the same `GridFile`-parsed grid (`api/src/library-score-grids.ts:213,233`). C6's
+    "a second load imports nothing new" proves the two hashes agree.
+  * The skip mirrors the door's own "Nothing changes" refusal (`:233`).
+* **C6 stale case (`check_as1c…ts:322-328`).** Without the fix, the second `importGrids` would skip and return null,
+  so the case fails. It proves the claim.
+  * State left behind: an approved older FSW import waits for a release. The copy's database is fresh on every
+    `isolated.sh start`.
+  * I also reran the whole check on the same running copy without a restart. It got 26/26 again, so the leftover
+    import breaks neither a rerun nor the first load.
+* **Quotes.** C1's `quoteProblem` requires each " / " part, in double quotes, byte for byte in the page's block
+  (`check_as1c…ts:140`). That holds for all four gates.
+  * Curly versus straight apostrophes match the sources file: "don’t count" (U+2019) twice, and "don't need" (straight)
+    once. The fourth read records them that way.
+  * I could not re-fetch canada.ca from this sandbox (`curl`: empty reply). The page's own apostrophes were therefore
+    not checked again. The sources file is the record.
+  * `READ3` = 2026-12-06 is in `READS`. The funds gate's section is now "Proof of funds", which matches the sources
+    file's note that it is its own section.
+* **Labels against quotes.** No gate label claims more than its quote:
+  * Work: continuous paid work, or 1,560 hours.
+  * TEER: TEER 0-3, the primary occupation, the last 10 years.
+  * Education: a Canadian credential, or a foreign one with an ECA.
+  * Funds: the money, or a job offer while able to work.
+
+  The facts' meanings (Sample wording) say what the quotes say: volunteer work and unpaid internships do not count,
+  hours above 30 a week are not counted, and part-time work adds up.
+* **SWE (skilled work years) out of the gate facts (Copilot 2).** The combination's `facts` list holds gate facts only
+  (grid inputs such as `person.age_years` were never in it). `person.skilled_work_years` is still the input of the
+  `fsw.experience` factor (`samples/score-grids/express-entry-fsw.json:437`), so `requiredFacts` still lists it, through
+  the grid instead of the gate.
+  * The first required fact is still `first_language.reading` (the language gate comes first, unchanged), so j_106 W3's
+  "first fact left out" is the same.
+  * `GATES_MET` gains the new fact. PA, PB and PC keep their years for the score.
+  * No other test or web file reads the old gate fact.
+
+**Findings**
+* **4.1 Nit: the C6 stale case matches any "Release" in the refusal's text, not the refusal's code** (bug class: weak
+  assertion). `check_as1c…ts:327-328` tests `/importing express_entry\.fsw: 409 .*Release/`. `words()` keeps only
+  `detail`, so `GRID_AWAITS_RELEASE` is never checked. The case is still discriminating today: the other 409, "Already
+  waiting", has no "Release". Fix (optional): have `words()` include `body.code`, and match `GRID_AWAITS_RELEASE`.
+* **4.2 Nit: an invalid grid file now throws instead of being refused in words** (bug class: error path changed).
+  `setup_express_entry.ts:31` calls `GridFile.parse(g)`, a strict zod parse (`library-score-grids.ts:49`), before the
+  POST. A bad file now throws a ZodError out of `loadExpressEntry`. Before, the door refused it as a `problems` entry.
+  Tests still fail loudly, so nothing breaks. Fix (optional): use `GridFile.safeParse`, and on failure fall through to
+  the POST so the door's words come back.
+
+**Ran at 6d79b1ced6e5cfcec2ff081816059d72de7dfdde (unchanged at e6b4c5d552):**
+* `check_as1c` offline: 22 passed, 0 failed.
+* On a fresh copy (:4437): 26 passed, 0 failed. A rerun on the same copy, no restart: 26/26.
+* `tools/express-entry-grids.py --check`: exit 0.
+* `product/tools/typecheck.mjs`: "PASS no new type errors (15 known, 0 fixed)".
+* `j_106` on a fresh copy (:4476, `PLATFORM_IDENTITY=local`): 10/11. The one failure is W5 (CS-106c, case scores), as
+  before. Setup, W0-W4 pass.
+
+Journey score: no new browser walk. This diff changes test setup, cited data and one gate's fact. No screen changes, so
+the earlier journey score stands. j_106 (scripted) is above.
+
+Reviewer: Approve e6b4c5d5527d1aa656eb36d9773a53ae26103cf4 (round 4: counts only with the tech lead's line, or a fresh reviewer's)
+Verdict: Approve e6b4c5d5527d1aa656eb36d9773a53ae26103cf4
