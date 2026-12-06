@@ -29,3 +29,10 @@ Lead: mark ready (the lane does not, P-911).
     Reviewer: Approve ea1502b5754d88f991cce982f9f94f79e736543d
 
 The commit after ea1502b575 holds records only; the migration changed (two lines), so the Lead's read of the diff is owed again: `Lead read the diff: <full sha>`.
+
+## After Lead 34/35 (CS-W3 fix-up + CS-W4 part 1 rework), final head b403efae2d7b5a426d32cadf0d9b11cf68ccceed
+The gate line for ea1502b575 above is void (CI red there, Lead 34).
+    Review rounds on the rework: CS-W3 fix-up (41bcca0387) Approve, 0 Important; CS-W4 part 1 (d76ddfeacb) Approve, 0 Important; diff-only re-review of d76ddfeacb..b403efae2d Approve, 0 Important, 0 Nit. Breaker run 4 (d76ddfeacb): no Blocker, no Major (m3 tightened, m5 named, m4 for the tech lead). Local suites green: check_csw4_walls 37/0, check_pf12_walls 111/0, check_pf121_switches 37/37, check_pf19r_case_links 21/0, check_csk1_client 65/65, check_csw2_answers 26/26, check_csw2_cases 21/21, check_csw2_cases_3b 27/27, check_csw2_review 27/27, check_csw2_submission 24/24, check_csw1_part2 16/16, check_css1_index 55/0, check_csw3_firm_scope 96/96, check_pf8b_f5_pg18_grants 14/14, check_csc1s_view 26/0, check_csc1_close 55/0.
+    Reviewer: Approve b403efae2d7b5a426d32cadf0d9b11cf68ccceed
+
+The commit after b403efae2d holds records only (this file, the review, the break report, the PR body). The migration changed since 6c786ad0b9 (the reader's CREATE around the hand-over; CS-W2's functions skipped), so the Lead's read of the diff is owed again: `Lead read the diff: <full sha>`. Lead: mark ready (the lane does not, P-911).

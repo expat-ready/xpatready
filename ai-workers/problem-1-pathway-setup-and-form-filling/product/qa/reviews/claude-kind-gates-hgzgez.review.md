@@ -286,3 +286,30 @@ Findings:
 No Important finding, so nothing is open under LR-133.
 
 Verdict: Approve
+
+## Diff-only re-review, b403efae2d
+
+Scope: only `git diff d76ddfeacb b403efae2d -- prototype/studio/`, which changes two test files: `tests/check_pf12_walls.ts` (1 line) and `tests/check_csw4_walls.ts` (4 lines). The rest of the diff is records: the break report, the PR body and `screens/CS-W4/challenge.md`.
+
+Summary: 0 Important, 0 Nit, 2 Pre-existing. Nits 1 and 2 from the round above are fixed, and so are breaker run 4's m3 parts P3 and P4 and m5's wording. Nothing is weakened.
+
+* **Nit 1 (fixed, root cause).** `tests/check_pf12_walls.ts:142`: the allow-list clause now needs `f.pronamespace = 'public'::regnamespace`. So a same-named function in another schema (breaker P4, `evil.case_firm_fill`) is no longer admitted.
+* **m3 P3 (fixed for the allow-list branch).** `tests/check_pf12_walls.ts:142`: the clause now needs `'search_path=pg_catalog, public, pg_temp' = any(coalesce(f.proconfig, '{}'))`. That is the exact proconfig element, so `…, pg_temp, evil` no longer matches. Is it strict but not broken? Yes. Each of the 14 FIRM_FILL_INVOKER functions is an INVOKER on a public table, and none is reader-owned, so the first condition at :141 names it. The guard passes 111/111 only because the exact element matches every one of them. If the entry were written differently, those functions would be named and the suite would fail.
+* **Nit 2 (fixed, root cause).** `tests/check_csw4_walls.ts:40` reads FIRM_FILL_INVOKER's keys, and `:213` matches `p.proname = any(<those keys>)` instead of the regex `^case_(cases_|answers_)?firm_`. The old regex covered 5 names, and all 5 are on the list, so no coverage is lost. `:215` adds `FILL_INVOKER.length === 14`. That stops a broken parse from leaving an empty `any('{}')`, which would pass the line without checking anything. It fails loudly when the list changes.
+* **Parse slices checked.** I ran both slices with node against the file at b403efae2d.
+  * `const FIRM_FILL_INVOKER` (offset 4290) to `const OWN_DEFINER` (offset 5020) gives exactly the 14 keys of `check_pf12_walls.ts:45-51`, in order: `case_firm_fill` … `case_answers_firm_fill`. OWN_DEFINER's `case_review_mark_fill` is not among them.
+  * `const FIRM_ID_ELSEWHERE` (offset 5149) to `const elsewhere` (offset 9531) gives 30 keys, `audit_event` … `client_group_answer`. That matches a separate count of the non-comment `key: "` entries in lines 53-88. The `//` comment lines do not match, because the regex needs the key at line start or after `{`/`,`.
+  * Both start markers appear before their end markers, and each marker occurs once.
+* **m5 wording (fixed, symptom: the line now states its limit).** `tests/check_csw4_walls.ts:193`: the update line now says "by a direct statement" and that a cascade from a parent without a wall is not covered. The assertion itself is unchanged. m5 stays open as the breaker's Minor, so it is named rather than hidden.
+
+Pre-existing (outside this diff; not raised as findings, recorded so they are not lost):
+1. **Pre-existing (guard looser than the allow-list; bug class: substring match).** `tests/check_pf12_walls.ts:141`: the reader-definer branch still treats a function as guarded on `proconfig::text ~ 'search_path=pg_catalog, public, pg_temp'`. So a reader-owned DEFINER pinned to `…, pg_temp, evil` still passes PF-12. This is the rest of breaker m3, together with P1, P2 and P5. Fix, in a later part: use the same `= any(proconfig)` test at :141.
+2. **Pre-existing (scope; bug class: coverage gap).** `tests/check_csw4_walls.ts:212-213`: the INVOKER probe checks only trigger functions attached to the 23 forced tables, as the old regex probe did. A FIRM_FILL_INVOKER function attached only to tables without a wall (for example `case_filings_firm_keep` on the filings tables) and turned into a reader-owned DEFINER would pass this probe and PF-12. Fix, in a later part: drop the `c.relname = any(FORCED)` limit for the FILL_INVOKER test, or check those names in `pg_proc` directly.
+
+Suites: from the problem folder at b403efae2d, I ran `COPY_PREFIX=rv5 bash product/tools/run-suites.sh --only "check_csw4_walls.ts check_pf12_walls.ts"`:
+* check_csw4_walls PASS, 37 passed, 0 failed
+* check_pf12_walls PASS, 111 passed, 0 failed
+
+No Important finding is open under LR-133 (an Important must be fixed or answered before a risky PR merges).
+
+Verdict: Approve
