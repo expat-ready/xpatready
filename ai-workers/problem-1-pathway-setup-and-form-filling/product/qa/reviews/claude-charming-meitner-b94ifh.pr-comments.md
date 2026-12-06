@@ -1,4 +1,5 @@
-Reviewer: Approve 34c38351e26591f798740e00301ddded3c079b6b
+<!-- Staged for the Lead to post. The reviewer approved the code head 34c38351e26591f798740e00301ddded3c079b6b (rounds 1 and 2). Every commit after it changes only records (the review file and these two body files, moved to product/qa/reviews/), so the line below names the branch head at hand-over; the lane's report gives that full SHA. -->
+Reviewer: Approve <HEAD — the full SHA in the lane's hand-over report>
 
 ---
 
@@ -6,7 +7,7 @@ Reviewer: Approve 34c38351e26591f798740e00301ddded3c079b6b
 * Done: the preview now shows "Checking for viruses…" with Try again while a file is being checked. It recognises the scan gate's 409 by its problem type (`document-preview.tsx`); any other 409 still says "could not open". The CS-D5 browser check now sends the gate's real error bodies.
 * Proof: j_66 16/16 twice on the code head 34c38351e, each on a fresh isolated copy; 15/16 with main's `document-preview.tsx` (W1 FAIL, the fail test); check_csd5_preview_browser 54/54 (one 53/54 run before it failed only the scan-wait setup step, not this change). Live AI off, US$0.
 * Review: Opus screen-reviewer, round 1 Approve on d25795711 (2 Nits, both fixed), round 2 Approve on 34c38351e. Commits after 34c38351e change only records (the review file and the PR body files).
-* For the Lead: mark the PR ready and add `review: approved` on the head (lanes cannot). Question for the tech lead: should the review's Pre-existing 3 (`case-documents-preview.ts` answers `scan: "NOT_SCANNED"`) and 4 (`s3-files.ts:262-263` sends the 409/410 without `type`) become one small runtime row? Recommended: yes.
+* For the Lead: post the Approve line on the head; ready-opener then marks the draft ready (P-917). Follow-up accepted (Lead 43, 7 Dec): a runtime row for `s3-files.ts:262-263`'s 409/410 problem type, in the PR body. Still open: review Pre-existing 3 (`case-documents-preview.ts` answers `NOT_SCANNED`); I recommend folding it into the same row.
 * QA-893 stays Open in qa/BUGS.md until qa's walk after the merge.
 
 ---

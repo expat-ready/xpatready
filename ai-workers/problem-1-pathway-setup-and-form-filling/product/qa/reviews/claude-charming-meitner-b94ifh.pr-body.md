@@ -1,3 +1,5 @@
+Title: screens: R1.66 QA-893 — a file still being checked previews as "Checking for viruses…", not as damaged
+
 **screens: R1.66 QA-893 (virus scan; nothing served while scanning).** The document preview now recognises the virus-scan gate's "still being checked" answer, so a file being checked no longer shows as damaged. Brief from Lead 43, typed in by Founder desk 2, 7 Dec; Opus 5.5 medium (P-930).
 
 ## Explainer
@@ -36,7 +38,8 @@ Mutation: document-preview.tsx stillChecking() back to `message === "Checking fo
 * Commits after 34c38351e change only records (the review file and this body), no code.
 
 ## Questions
-Question for the tech lead: Pre-existing 3 and 4 from the review need their own rows if you want them fixed. Recommendation: one small runtime row for both.
+Follow-up (accepted by Lead 43, 7 Dec): a runtime row so `api/src/platform/files/s3-files.ts:262-263` answers the scan gate's 409/410 with the gate's problem `type` (`…/problems/file-still-checking`, `…/problems/file-removed-unsafe`), as `gate.ts` does; this preview then knows the S3 path's answers too. Not in this PR.
+Still open for the tech lead: review Pre-existing 3 (`case-documents-preview.ts` answers `scan: "NOT_SCANNED"` though the gate now runs on that route). Recommendation: the same runtime row.
 No completes line: this is not R1.66's last PR, because the live GuardDuty half waits on the staging deploy (qa/CAPABILITIES.md R1.66). Scope note: `api/src/case-documents-preview.ts:7-8` and its `SCAN_STATE = "NOT_SCANNED"` still say that case files have no scan state. The gate now runs on that route (j_66 W1 underneath: 409 "Still being checked"). I left it alone because the row does not name it. Recommendation: a small follow-up row for the runtime lane, so that the link answer carries the real scan state.
 
 Duplicate check: searched BACKLOG*.md (QA-893 only in qa/BUGS.md), open PRs (search "QA-893": #5515 and #5479, both qa records; "document-preview": #5517 and #5518, neither touches document-preview.tsx or check_csd5_preview_browser.ts; #5518 touches lib/api.ts, so this PR avoids it), main's code at 38e696f27 (the one word match, document-preview.tsx:44), and qa/BUGS.md (QA-893 Open, screens); none.
