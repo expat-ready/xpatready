@@ -26,9 +26,9 @@ const Uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-
 export const CalendarId = z.string().regex(/^[!-~]{1,1024}$/, "a provider id: printable characters, no spaces");
 const Instant = z.iso.datetime({ offset: true });
 /** One line of text, not blank: no control character, so nothing reads as a new line or field. */
-const OneLine = z.string().regex(/^[^\p{Cc}\u2028\u2029]*\S[^\p{Cc}\u2028\u2029]*$/u, "one line of text");
+const OneLine = z.string().regex(/^[^\p{Cc}\u2028\u2029]*[^\s\p{Cc}\u2028\u2029][^\p{Cc}\u2028\u2029]*$/u, "one line of text");
 /** An IANA zone the runtime knows (AG-4-18 rule 3). */
-const Zone = z.string().min(1).max(64).refine((z0) => { try { new Intl.DateTimeFormat("en", { timeZone: z0 }); return true; } catch { return false; } }, "a time zone such as America/Toronto");
+const Zone = z.string().min(1).max(64).regex(/^(?:UTC|[A-Z][A-Za-z_]*(?:\/[A-Z][A-Za-z0-9_+-]*)+)$/, "an IANA zone name").refine((z0) => { try { new Intl.DateTimeFormat("en", { timeZone: z0 }); return true; } catch { return false; } }, "a time zone such as America/Toronto");
 
 /** `busy`'s question (m7): calendars as stored, a real range of at most 62 days, start before end. */
 export const BusyQuery = z.strictObject({ calendarIds: z.array(CalendarId).max(100), from: Instant, to: Instant })
@@ -90,7 +90,7 @@ export const CalendarEventInput = z.strictObject({
   /** The booking's SEQUENCE (AG-4-32): the provider's copy follows each change. */
   sequence: z.number().int().min(0).max(2_147_483_647),
   /** The staff-only "Open in ExpatReady" link. */
-  open_url: z.url({ protocol: /^https?$/ }).max(2048).refine((u) => !/^https?:\/\/[^/?#]*@/.test(u), "no user or password in the link"),
+  open_url: z.url({ protocol: /^https?$/ }).max(2048).refine((u) => { try { const x = new URL(u); return !x.username && !x.password; } catch { return false; } }, "no user or password in the link"),
   /** A saved video link (Zoom, My meeting link) or an in-person address, shown as the event's place. */
   location: OneLine.max(2048).optional(),
   /** True only when the host's video choice is the calendar's own meeting (AG-4-29): a join link is made and returned. */

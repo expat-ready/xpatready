@@ -1,6 +1,7 @@
 // R1.79 part 3 (BACKLOG row PF-R2cm; map row 79; AG-14-13, -14, -15, -36, -37; MS-D20(15), MS-D24; P-567): client money's
 // dashboard figures, registered on PF-R1's one reporting door (MetricRegistry, POST /api/platform/reports/query) at
-// start-up. No second report route, no rollup table (Q8: live reads), nothing written (AG-14-1).
+// start-up by features/client-money-metrics.ts (moved there by CS-W3 part 4, so this file's case reads run only in the
+// door's requests, in the caller's firm). No second report route, no rollup table (Q8: live reads), nothing written (AG-14-1).
 // Every figure is per currency (CAD and USD apart, never added or converted: AG-14-15, R18) and declared PER_CURRENCY, so
 // the door answers it only to a holder of agent/report:view-financial, firm-wide (ports/metrics.ts scopeFor; AG-14 §2:
 // "firm-wide financial reports come from view-financial, not from view.all"); anyone else gets WITHHELD.
@@ -29,12 +30,8 @@
 // switch is the billed party: a person is Individual, a company Corporate.
 // A table is at most LIST_MAX_ROWS rows; past that, its last row says how many more there were (never a silent cut).
 import { Prisma, type PrismaClient } from "@prisma/client";
-import { Inject, Injectable, type OnModuleInit } from "@nestjs/common";
 import { LIST_MAX_ROWS, type MetricFilters, type MetricReadContext, type MetricRegistration, type Reading } from "../../../../ports/metrics.ts";
 import { CASE_VIEW_OWN, caseScope, caseVisibleSql } from "../../case-access.ts";
-import { Db } from "../../core.ts";
-import { PlatformClock } from "../../platform/identity/port.ts";
-import { MetricRegistry } from "../../platform/reports/registry.ts";
 import { readSetting, TIME_ZONE } from "../../platform/settings.ts";
 import type { StaffContext } from "../../platform/identity/keys.ts";
 import { trustShows } from "../reads/common.ts";
@@ -245,11 +242,3 @@ export function moneyMetrics(db: Reader, now: () => Date = () => new Date(), vis
     },
   ];
 }
-
-/** Registers client money's figures on the one reporting door at start-up. */
-export class MoneyReports implements OnModuleInit {
-  constructor(private readonly registry: MetricRegistry, private readonly db: Db, private readonly clock: PlatformClock) {}
-  onModuleInit() { for (const m of moneyMetrics(this.db, () => new Date(this.clock.now()))) this.registry.register(m); }
-}
-Injectable()(MoneyReports);
-[MetricRegistry, Db, PlatformClock].forEach((t, i) => Inject(t)(MoneyReports, undefined, i));
