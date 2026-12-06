@@ -38,6 +38,7 @@ const WHAT: Record<string, string> = {
   "import-finished": "Your import finished",   // PF-10b part 2 (AG-18-22); the import is the row's label, its page says how it ended
   "file-quarantined": "A file was removed as unsafe",   // PF-F3 part 4 (SA-8-36): the virus check quarantined a stored file; kept for the record, never served
   "files-scanner-down": "New files are waiting: the virus check is not answering",   // PF-F3 part 5 (SA-8-36): the scanner has not answered for 10 minutes; the firm's files wait, none is served
+  "mailbox-failed": "A connected mailbox stopped working: check it in Connections",   // PF-19mc (R1.52, AG-16-16): a mailbox check found its access refused; it is not connected until it is reconnected
   "calendar-disconnected": "Your calendar needs reconnecting",   // FO-3s4 (R1.43, AG-4-43): my own calendar connection was refused; the row opens My account → Calendar
 };
 /** What happened, from the kind; a kind this screen does not know yet reads "Something needs you" (never a blank row). */

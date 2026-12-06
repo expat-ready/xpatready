@@ -4,7 +4,7 @@
 **Duplicate check:** no open PR names R1.116 (40 open PRs read on 6 Dec ~09:30Z); #5271's own item-proof is the only other R1.116 run (below).
 
 ## Verdict
-**Works.** All parts merged (part 1 #4960, part 2 #5271). All 3 clauses confirmed by a walk by screens and underneath. 0 Blocker, 0 Critical, 0 Major, 1 Minor (QA-890, UX, words; it fails no clause).
+**Works.** All parts merged (part 1 #4960, part 2 #5271). All 3 clauses confirmed by a walk by screens and underneath. 0 Blocker, 0 Critical, 0 Major, 1 Minor (QA-891, UX, words; it fails no clause).
 
 | # | Clause | Walk (j_116) and underneath | Status |
 |---|---|---|---|
@@ -24,7 +24,7 @@ On GitHub: ci on #5271's head 8593f62cd green (run [47619333015](https://github.
 ## The walk: new `tests/journeys/j_116.ts` (qa's gate A walk by screens)
 * **Headed:** under xvfb at 1440 (slowMo 60), 56/56 on a fresh copy (4021e1d77). Headless: 56/56 twice on fresh copies. Through `walk.mjs` (as walks.yml runs it), after adding step N: **57/57 twice** (9 traces, 72 step screenshots each; 4021e1d77). Run 3 through `walk.mjs` on ba0cc0e36: **57/57**.
 * **Steps:** S (sign in on the card; Security settings from the menu; the form at 1440, 1024, 400 and 720 CSS px = 200 % zoom with no sideways scroll; Tab order idle → absolute → mode → reason → Save; axe-core WCAG 2.2 A/AA 0 at 1440 and 1024).
-  * V: every refusal in its field's own words, and nothing written. Idle 4: "At least 5 minutes." Absolute 1,441: "At most 1,440 minutes (24 hours)." Letters: "Minutes, a whole number." Empty reason: "This needs a written reason (up to 500 characters)." 2,000 characters: "At most 500 characters." Idle 120 with absolute 60: QA-890.
+  * V: every refusal in its field's own words, and nothing written. Idle 4: "At least 5 minutes." Absolute 1,441: "At most 1,440 minutes (24 hours)." Letters: "Minutes, a whole number." Empty reason: "This needs a written reason (up to 500 characters)." 2,000 characters: "At most 500 characters." Idle 120 with absolute 60: QA-891.
   * F: a double-click Save writes one version. "Nothing changed: that is already the value." A stale tab shows the newer 45 beside the typed 20 and writes nothing. A reload mid-edit shows the stored value. Confirm it's you (the server's own 401 STEP_UP_REQUIRED words, stubbed once, as the builder's check does: a test cannot wait 5 minutes; part 1 proves 5:00 / 5:01) keeps what was typed.
   * W, M (above). R: roles; no token is 401 in words; a firm person (`x-actor`) gets 401.
   * A: the stale `expectedVersion` is 409 `STALE_VERSION`. Two saves at once on one version: one 200, one 409, one version written.
@@ -34,7 +34,7 @@ On GitHub: ci on #5271's head 8593f62cd green (run [47619333015](https://github.
 * **Shared demo (:4400) read-only walk:** not done. No demo runs in this cloud copy; :4400 belongs to the Mac.
 
 ## Bugs
-* **QA-890 · UX · Minor (new):** idle not below absolute is refused with "The idle minutes are fewer than the absolute minutes." under the idle field. It reads as a fact, not what to do. Same words from the server (`platform-settings/service.ts:34`) and the form (`auto-logout-contract.ts:99`). This is #5271's Question 3 ("part 1's idle ≥ absolute words"), now given a row. Check: `tests/qa/check_qa890_idle_words.ts` (fails today 1/3; passes when both say e.g. "must be fewer than the absolute minutes"). Lane: runtime (server words) + screens (the mirror).
+* **QA-891 · UX · Minor (new):** idle not below absolute is refused with "The idle minutes are fewer than the absolute minutes." under the idle field. It reads as a fact, not what to do. Same words from the server (`platform-settings/service.ts:34`) and the form (`auto-logout-contract.ts:99`). This is #5271's Question 3 ("part 1's idle ≥ absolute words"), now given a row. Check: `tests/qa/check_qa890_idle_words.ts` (fails today 1/3; passes when both say e.g. "must be fewer than the absolute minutes"). Lane: runtime (server words) + screens (the mirror).
 
 ## Coverage
 Not measured (c8) this run; time went to the walk and three suite runs. Business rules with a failing test: every PF-116 row bullet has a pass and a fail in the builders' suites, and j_116 adds role, race, stale, reload and wording checks.
