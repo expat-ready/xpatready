@@ -9,6 +9,7 @@ import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { z } from "zod";
+import { FoldArrow } from "@/components/fold-out";
 import { Button } from "@/components/ui/controls";
 import { Loading } from "@/modules/front-office/sales/loading";
 import { KEEPS_SESSION, type Problem } from "./contract";
@@ -102,7 +103,7 @@ function UpdateWords({ text }: { text: string }) {
   return (
     <>
       <p ref={ref} dir="auto" className={`whitespace-pre-wrap text-base [overflow-wrap:anywhere] ${open ? "" : "line-clamp-6"}`} data-update-text>{text}</p>
-      {long || open ? <button type="button" className="min-h-11 self-start text-sm font-medium text-text-link underline" aria-expanded={open} onClick={() => setOpen(!open)} data-update-fold>{open ? HOME.showLess : HOME.showAll}</button> : null}
+      {long || open ? <button type="button" className="min-h-11 self-start text-sm font-medium text-text-link underline" aria-expanded={open} onClick={() => setOpen(!open)} data-update-fold><FoldArrow open={open} />{open ? HOME.showLess : HOME.showAll}</button> : null}
     </>
   );
 }
