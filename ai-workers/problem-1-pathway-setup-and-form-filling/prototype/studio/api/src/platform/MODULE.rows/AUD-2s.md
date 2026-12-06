@@ -1,0 +1,2 @@
+Entry points: AUD-2s (R1.97): `PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS` (audit/write-once/s3.ts: staging's cap; a put past now + cap is refused before S3), `archiveKeepUntil` (firm-closure/closure.ts: the keep-until every archive put asks, ARCHIVE_YEARS or the cap; used by the chain anchor and PF-11c's close).
+Tests: `tests/check_aud2_s3_archive.ts` (AUD-2s cap pass/fail and setting pass/fail lines); `deploy/cdk/test/audit-archive.test.ts` (DW3: staging wired with the cap; fail: wired without it).

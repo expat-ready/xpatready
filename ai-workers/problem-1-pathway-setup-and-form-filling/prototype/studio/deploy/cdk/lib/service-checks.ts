@@ -5,7 +5,7 @@ import { CERT_ARN_PATTERN, CHALLENGE_MINUTES, NO_DOMAIN, SIGN_IN_ACTIONS, import
 import { DISTRIBUTION_ID, EDGE, HSTS_SECONDS, LB_IDLE_SECONDS, ORIGIN_HEADER, ORIGIN_KEEPALIVE_SECONDS, ORIGIN_READ_SECONDS, PREFIX_LIST_PATTERN, VIEWER_TLS_HEADER, VIEWER_TLS_OK } from "./edge.ts";
 import { edgeLogBuckets, lockedBuckets, scanRolesOf } from "./checks.ts";
 import { MALWARE_SCAN_SERVICE, MANAGED_RULE, VALIDATION_OBJECT } from "./malware-scan.ts";
-import { ARCHIVE_WRITE_ONLY_ROLE } from "./audit-archive.ts";
+import { ARCHIVE_WRITE_ONLY_ROLE, archiveIds } from "./audit-archive.ts";
 export { SIGN_IN_ACTIONS };
 
 type Res = { Type: string; Properties?: Record<string, unknown> };
@@ -749,6 +749,36 @@ export function malwareScanFindings(t: Template, region = "ca-central-1"): strin
     if (st.Sid === "OnlyTheTaskRoleWrites" && taskRole && lockedBuckets(t).has(refId(bp.Properties?.Bucket) ?? "") && json(st.Action) === json(ARCHIVE_WRITE_ONLY_ROLE)
       && json(c) === json({ ArnNotEquals: { "aws:PrincipalArn": { "Fn::GetAtt": [taskRole, "Arn"] } } })) continue;
     if (st.Effect === "Deny" && principalKey.test(json(c))) out.push(`${pid}: ${json(st.Sid ?? st.Action)} names a principal condition ${json(c).slice(0, 160)} (only the documents bucket's two put denies may, for ${role})`);
+  }
+  return out;
+}
+
+/** AUD-2s (R1.97): the service task names the locked archive (PLATFORM_AUDIT_ARCHIVE_BUCKET, _REGION) and, when the
+ *  bucket's default retention is in days (staging), caps the app's keep-until date at exactly those days
+ *  (PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS); a bucket kept in years (production) has no cap. Staging wired without the cap
+ *  would let PF-11c's close and the chain anchor lock test lines for 7 years. Every container of every task definition
+ *  is read (review round 1, I2; breaker m2): only the service's one container carries the archive settings, each once,
+ *  as a plain value, never a secret. */
+export function archiveCapFindings(t: Template, region = "ca-central-1"): string[] {
+  const ids = archiveIds(t);
+  if (ids.length !== 1) return [`${ids.length} archive buckets, not 1`];
+  const id = ids[0], svc = taskDefinitions(t).service;
+  if (!svc) return ["no service task definition"];
+  const out: string[] = [], named = (k: string) => k.startsWith("PLATFORM_AUDIT_ARCHIVE_");
+  const dr = g(t.Resources?.[id]?.Properties, "ObjectLockConfiguration", "Rule", "DefaultRetention") as { Days?: unknown; Years?: unknown } | undefined;
+  if (typeof dr?.Days !== "number" && typeof dr?.Years !== "number") out.push(`${id}: no default retention in days or years`);
+  for (const [tid, td] of all(t, "AWS::ECS::TaskDefinition")) for (const c of containers(td)) {
+    const names = (c.Environment ?? []).map((e) => e.Name).filter(named), secrets = (c.Secrets ?? []).map((e) => e.Name).filter(named);
+    if (secrets.length) out.push(`${tid}/${c.Name}: ${secrets.join(", ")} given as a secret, not a plain value`);
+    if (new Set(names).size !== names.length) out.push(`${tid}/${c.Name}: an archive setting named twice`);
+    if (tid !== svc[0] && names.length) { out.push(`${tid}/${c.Name}: carries an archive setting (only the service's container may)`); continue; }
+    if (tid !== svc[0]) continue;
+    if (containers(td).length !== 1) out.push(`${tid}: ${containers(td).length} containers, not 1 (they would share the task role's archive grants)`);
+    const e = env(c), keep = e.get("PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS");
+    if (json(e.get("PLATFORM_AUDIT_ARCHIVE_BUCKET")) !== json({ Ref: id })) out.push(`${tid}/${c.Name}: PLATFORM_AUDIT_ARCHIVE_BUCKET is ${json(e.get("PLATFORM_AUDIT_ARCHIVE_BUCKET"))}, not the archive ${id}`);
+    if (e.get("PLATFORM_AUDIT_ARCHIVE_REGION") !== region) out.push(`${tid}/${c.Name}: PLATFORM_AUDIT_ARCHIVE_REGION is ${json(e.get("PLATFORM_AUDIT_ARCHIVE_REGION"))}, not ${region}`);
+    if (typeof dr?.Days === "number" && keep !== String(dr.Days)) out.push(`${tid}/${c.Name}: the archive is kept ${dr.Days} days but PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS is ${json(keep)}: the app would lock test lines for years`);
+    if (typeof dr?.Years === "number" && keep !== undefined) out.push(`${tid}/${c.Name}: the archive is kept ${dr.Years} years but PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS is ${json(keep)}: production keeps ARCHIVE_YEARS`);
   }
   return out;
 }

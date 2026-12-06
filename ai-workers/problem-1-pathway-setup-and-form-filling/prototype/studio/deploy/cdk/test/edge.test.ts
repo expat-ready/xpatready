@@ -187,6 +187,9 @@ test("PF-8cf modes: the task's PLATFORM_ADDRESS_SUFFIX is the distribution's Dom
 // AUD-2c re-stamped both home stacks (both modes): against main 44ad507fb only the archive's key, alias, bucket and bucket
 // policy are added, the access-log policy gains its log-delivery line, and production's task role and task definition
 // gain the archive grants and its two settings (and the archive policy its deny on other writers); the copies are unchanged.
+// AUD-2s re-stamped xr-staging (both modes): against main d5cccb8e7 only staging's service task definition gains its three
+// archive settings (bucket, region, KEEP_DAYS 1), its task role policy the four archive grants and the archive bucket
+// policy its deny on other writers (held by audit-archive.test.ts DW3); production and the copies are unchanged.
 // PF-F3g: hashed with that row's additions taken out (its role, policy and plan, and the documents bucket denies'
 // ArnNotEquals), so these hashes still prove nothing else moved; the additions themselves are held by malware-scan.test.ts.
 // PF-F3 follow-up: the same for s3:GetObjectTagging in the task role's documents grant (held by files-bucket.test.ts).
@@ -209,8 +212,8 @@ const withoutF3g = (t0: Template) => {
 const sha = (t: Template) => createHash("sha256").update(JSON.stringify(withoutF3g(t))).digest("hex");
 const BEFORE = {
   domain: { "xr-staging-copy": "a2e50d99163cc6fdc94b58606dcfcd48d0b32e0bfea2a3233229269dbea01f74", "xr-production-copy": "312760d08969b7f527e0d2a47f54e7d70a079f6b0316eb15e4428e44c204106b",
-    "xr-staging": "17e8f2015c90341c32b6a78b2cdf0cfb32ad342c203f4d99bc03febdad958d6c", "xr-production": "5e00fd932319c983027df59cb61cb172e06db13c1559572a465e09a24c5f83ef" },
-  f3: { "xr-staging": "145165a74311a5c078684a5286505c68739f2c27e43724c14189cd3356e907ab", "xr-production": "5e00fd932319c983027df59cb61cb172e06db13c1559572a465e09a24c5f83ef" },
+    "xr-staging": "b4857fbbfc56287e7ff1f6d12aa3ee0d5c7bdcb459054d8a99893b026f2f83f6", "xr-production": "5e00fd932319c983027df59cb61cb172e06db13c1559572a465e09a24c5f83ef" },
+  f3: { "xr-staging": "7cdc12e2cc05b63d1f5173b56e9f17bcb805e623800e79c00498b070476a4e15", "xr-production": "5e00fd932319c983027df59cb61cb172e06db13c1559572a465e09a24c5f83ef" },
 };
 test("PF-8cf nothing else moves: the four domain-mode templates and F3's staging and production hash identical to before this row", () => {
   for (const s of allStacks(buildApp().app)) assert.equal(sha(s.template), BEFORE.domain[s.name as keyof typeof BEFORE.domain], s.name);
