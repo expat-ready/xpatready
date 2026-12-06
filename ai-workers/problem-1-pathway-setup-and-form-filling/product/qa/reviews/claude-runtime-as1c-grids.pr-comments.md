@@ -92,3 +92,13 @@ Lines to post, in order:
 Lead allows round 3: round 6 merges #4993's re-stamp and CS-106c test fix (reviewed there as round 7); this PR's own files are unchanged since e6b4c5d552.
 
 Reviewer: Approve 59811a395e582e39821de697b69a20aa553bb825
+
+## Round 7, 6 Dec 07:4x UTC (merge of main for QA-887, Lead 38, P-933)
+
+f02707da1d037ff393276fb8deb0f893a8958ba5 merges origin/main to bring in #5389, the QA-887 fix: staff.ts, check_pf117_deactivate_handover.ts, the QA-887 row in qa/BUGS.md, and #5389's records. There was no conflict. This PR's own files are unchanged by it: `git diff f02707da1d037ff393276fb8deb0f893a8958ba5^1 f02707da1d037ff393276fb8deb0f893a8958ba5` over the branch's 31 files is empty. Merge-only, diff-only review: Approve, 0 findings (screens/AS-1c/review-parts-2-4.md, "Round 7 (merge-only)"). migration-slots: PASS. Only records follow f02707da1d037ff393276fb8deb0f893a8958ba5.
+
+Lines to post, in order:
+
+Lead allows round 3: round 7 is a merge of main for QA-887's fix (#5389), allowed by Lead 38 (P-933); merge-only review, 0 findings.
+
+Reviewer: Approve f02707da1d037ff393276fb8deb0f893a8958ba5

@@ -266,3 +266,19 @@ the earlier journey score stands. j_106 (scripted) is above.
 
 Reviewer: Approve e6b4c5d5527d1aa656eb36d9773a53ae26103cf4 (round 4: counts only with the tech lead's line, or a fresh reviewer's)
 Verdict: Approve e6b4c5d5527d1aa656eb36d9773a53ae26103cf4
+
+## Round 7 (merge-only, f02707da1d^1..f02707da1d037ff393276fb8deb0f893a8958ba5)
+
+0 Important, 0 Nit, 0 Pre-existing. Merge of origin/main (ad77fe8202, #5389, QA-887's fix) into this branch, allowed by Lead 38.
+
+* `git diff f02707da1d^1 f02707da1d --stat`: 5 files, +86 −2, all main's: `api/src/platform/system-identity/staff.ts`,
+  `tests/check_pf117_deactivate_handover.ts`, `qa/BUGS.md` (QA-887 row) and #5389's two `qa/reviews/claude-happy-johnson-2hpm77.*` records.
+* No conflict resolution: `git show --cc` and `git show --remerge-diff` are both empty. None of this branch's own files is
+  also changed on main since the merge base fb52067a49.
+* This branch's own 31 files (`git diff --name-only origin/main...f02707da1d^1`: express-entry, score-grids, check_as1c,
+  setup_express_entry, j_106, AS-1x's files and the rest) are unchanged by the merge: `git diff f02707da1d^1 f02707da1d -- <those files>` is empty.
+  The main-side files are exactly main's: `git diff f02707da1d^2 f02707da1d -- <the 5 files>` is empty.
+  (The check against ^2 for this branch's own files is not empty, and that is expected: ^2 is main, which does not have this PR's changes.)
+* Nothing run: the merge changes no code of this PR. QA-887's fix was reviewed in #5389.
+
+Verdict: Approve f02707da1d037ff393276fb8deb0f893a8958ba5

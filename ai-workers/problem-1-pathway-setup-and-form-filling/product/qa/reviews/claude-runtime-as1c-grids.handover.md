@@ -1,5 +1,7 @@
 # Hand-over: AS-1c parts 2-4 (R1.106), branch claude/runtime-as1c-grids, PR #5296
 
+Update (6 Dec 13:2x IST): f02707da1d037ff393276fb8deb0f893a8958ba5 merges main for QA-887's fix (#5389; Lead 38, P-933); merge-only review Approve; the round 7 lines are staged. pr-suites re-run with the fix. Next: the Lead posts the lines and marks #4993 ready.
+
 Update (6 Dec 12:3x IST): head code is now 59811a395e582e39821de697b69a20aa553bb825, a merge of #4993's head 0417505050 (its migration re-stamped to 20261206062600, plus main with CS-106c, and the CS-106c test fix). j_106 is now 11/11 (W5 green with CS-106c on main); check_cs106c 46/46; check_as1c 26/26. The round 6 lines are staged in the pr-comments file. Below is the earlier hand-over; its walk j_106 section is superseded.
 
 Hand-over (6 Dec 11:5x IST, runtime lane, for the account switch): AS-1c parts 2-4 on claude/runtime-as1c-grids, PR #5296.
