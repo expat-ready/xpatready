@@ -10,7 +10,7 @@
 // the case shows the lead's frozen result beside its own runs ("From the lead", case_client.lead_assessment, kept once
 // by FO-8's listener): read-only (a write is 405), shown on the principal's page, a lead override shown as the lead's
 // and never copied onto a case run, whose outcome stays the engine's own.
-import { All, Body, Controller, Get, Headers, HttpCode, HttpException, HttpStatus, Inject, Injectable, Param, Post, Query } from "@nestjs/common";
+import { All, Body, Controller, Get, Headers, HttpCode, HttpException, HttpStatus, Inject, Injectable, Param, Post, Query, Res } from "@nestjs/common";
 import type { Assessment as Row, AssessmentOverride, AssessmentReview } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { AssessmentListQuery, AssessmentOverrideBody, AssessmentReviewBody, AssessmentRunBody } from "../../contracts/eligibility.ts";
@@ -19,7 +19,9 @@ import { problemFromZod } from "../../contracts/programs.ts";
 import { checkValue, knownOf } from "../../engine/runtime/case.ts";
 import { assess, DISCLAIMER_LOCALE, FAIL_BEATS_MISSING, inputsOf, nowOf, outOfDate, STAND_IN, withUnconfirmedNow, type Input, type ProgramResult } from "../../engine/eligibility/assess.ts";
 import type { SnapshotEligibility } from "../../engine/eligibility/gates.ts";
-import type { GridScore } from "../../engine/eligibility/scores.ts";
+import { WITH_SPOUSE, type GridScore } from "../../engine/eligibility/scores.ts";
+import { kkey, present, valueHolder, type Known } from "../../engine/resolver.ts";
+import type { Snapshot } from "../../engine/snapshot.ts";
 import { WonAssessment } from "../../ports/events/sales.ts";
 import { CaseOpenedPayload, EVENT } from "../../ports/events.ts";
 import type { SnapGrid } from "../../engine/score-grids.ts";
@@ -55,6 +57,36 @@ export function leadGrids(scores: WonAssessment["results"][number]["scores"], gr
     const passMark = d?.selection_model === "FIXED_PASS_MARK" && typeof d.pass_mark === "number" ? d.pass_mark : null;
     return { ...g, label: d?.label ?? null, selectionModel: d?.selection_model ?? null, passMark, maximum: d?.maximum ?? null, complete, gapToPass: passMark !== null && complete ? Math.max(0, passMark - g.total) : null };
   });
+}
+/** CS-106c review I-3 (BR-13): the facts a run's grids read, beside its gates' facts, each with the person it was read
+ *  for (`for`): the principal's factors, the spouse's factors and "with spouse"'s inputs (AG-3-4), a derived fact's
+ *  inputs too (age from the date of birth). So a changed spouse's answer makes the principal's run out of date. */
+export type ReadInput = Input & { for?: string };
+export function gridInputs(s: Snapshot, known: Known, person: string, spouse: string | null, answerId: (about: string, fact: string) => string | null, have: Input[]): ReadInput[] {
+  const grids = (s.score_grids ?? []).filter((g) => !g.combinations?.length || g.combinations.includes(s.combination.key));
+  if (!grids.length) return [];
+  const derived = new Map<string, string[]>((s.derived_fields ?? []).map((d: { id: string; inputs: string[]; reference: string }) => [d.id, [...d.inputs, d.reference]]));
+  const wanted: [string, string][] = [];
+  const add = (fact: string, who: string) => { for (const f of [fact, ...(derived.get(fact) ?? [])]) wanted.push([f, who]); };
+  for (const g of grids) for (const f of g.factors) for (const fact of f.facts) { if (f.role === "PRINCIPAL") add(fact, person); else if (spouse) add(fact, spouse); }
+  if (grids.some((g) => g.factors.some((f) => f.role === "SPOUSE"))) { add(WITH_SPOUSE.maritalStatus, person); if (spouse) { add(WITH_SPOUSE.accompanying, spouse); add(WITH_SPOUSE.spouseStatus, spouse); } }
+  const seen = new Set(have.map((i) => `${i.about}|${i.fact}`)), out: ReadInput[] = [];
+  for (const [fact, who] of wanted) {
+    if (derived.has(fact)) continue;   // a derived fact is not answered: its inputs are recorded instead
+    const about = valueHolder(known, fact, who), v = known.get(kkey(about, fact))?.value;
+    if (seen.has(`${about}|${fact}`)) continue;
+    seen.add(`${about}|${fact}`);
+    out.push({ fact, about, value: present(v) ? v : null, answerId: present(v) ? answerId(about, fact) : null, ...(who !== person ? { for: who } : {}) });
+  }
+  return out;
+}
+/** BR-13 with I-3: each input read again for the person it was read for (the run's own person when not named). */
+export function staleOf(inputs: ReadInput[], known: Known, person: string, sameRelease: boolean) {
+  const mine = inputs.filter((i) => !i.for), others = inputs.filter((i) => i.for);
+  const base = outOfDate(mine, nowOf(known, person), sameRelease);
+  const extra = [...new Set(others.map((i) => i.for!))].flatMap((who) => outOfDate(others.filter((i) => i.for === who), nowOf(known, who), true).changed);
+  const changed = [...base.changed, ...extra];
+  return { ...base, out_of_date: base.out_of_date || extra.length > 0, changed };
 }
 /** The scores a run shows: its program's grids, in the release's order; none when the release carries no grid. */
 export const scoresOfRun = (results: { scores?: GridScore[] }[]): GridScore[] => results.flatMap((r) => r.scores ?? []);
@@ -131,7 +163,8 @@ export class Assessments {
     const e = s.eligibility as SnapshotEligibility | undefined;
     if (!e?.gates?.length) refused("This application's release has no eligibility rules yet. An author adds them and a reviewer releases them.");
     // CS-106c (AG-3-4): the principal's grids read the spouse on the case for "with spouse" (one spouse or partner at most).
-    const result = assess(s, known, person, FAIL_BEATS_MISSING, this.spouseOf(c, person))!;
+    const spouse = this.spouseOf(c, person);
+    const result = assess(s, known, person, FAIL_BEATS_MISSING, spouse)!;
     const id = randomUUID();
     // Review M2 on fd26c492 (STANDARDS idempotent creates): the count of earlier runs and the insert happen under one
     // lock per person, so two clicks at once never write two first runs with no reason (the second needs a reason).
@@ -144,13 +177,13 @@ export class Assessments {
         releaseId: release.id, packId: release.packVersionId ?? null, packVersion: release.version,
         rulesAsOfByProgram: { [s.combination.key]: release.releasedAt.toISOString().slice(0, 10) },
         disclaimerText: e!.disclaimer, disclaimerLocale: DISCLAIMER_LOCALE, createdBy: actor.id, createdAt: at.toISOString(),
-        runType: earlier ? "RERUN" : "MANUAL", reason, source: "stand-in", person, inputs: inputsOf(s, known, person, answerId), results: [result],
+        runType: earlier ? "RERUN" : "MANUAL", reason, source: "stand-in", person, inputs: ((g) => [...g, ...gridInputs(s, known, person, spouse, answerId, g)])(inputsOf(s, known, person, answerId)), results: [result],
       };
       const row = await tx.assessment.create({ data: { id, workspaceId: c.workspaceId, caseId: c.id, subjectId: person, configReleaseId: release.id, resultJson: envelope as never, runType: envelope.runType, reason, createdBy: actor.id, createdAt: at } });
       return { row, envelope };
     });
     await this.audit.log(c.workspaceId, actor.id, "created", "assessment", id, `${actor.name} ran the ${CASE_CHECK_SHORT} on case ${short(c.id)} for person ${short(person)} (${envelope.runType === "RERUN" ? "run again" : "first run"}): ${outcomeWord(result.outcome)}`, { outcome: result.outcome, release: release.version });
-    return this.view(row, [], null, { ...envelope, ...outOfDate(envelope.inputs, nowOf(known, person), true) });
+    return this.view(row, [], null, { ...envelope, ...staleOf(envelope.inputs, known, person, true) });
   }
 
   /** GET the list (BR-13): every run on the case, or one person's, newest first; out of date worked out now. Two
@@ -238,7 +271,7 @@ export class Assessments {
 
   private fresh(x: Row, known: Parameters<typeof nowOf>[0], c: Reached) {
     const env = x.resultJson as unknown as Envelope;
-    const o = outOfDate(env.inputs ?? [], nowOf(known, x.subjectId), c.pins[0].configReleaseId === x.configReleaseId);
+    const o = staleOf(env.inputs ?? [], known, x.subjectId, c.pins[0].configReleaseId === x.configReleaseId);
     // Break m3 on fd26c492: a person no longer travelling (or removed) makes the run out of date, said in words.
     const travelling = c.participants.some((p) => p.subjectId === x.subjectId && p.applies);
     // B124 (P-393): what each gate rests on, on the release the run read; nothing for an out-of-date run.
@@ -268,5 +301,7 @@ export class AssessmentsController {
   @Post("assessments/:aid/review") @HttpCode(200) review(@Headers("x-actor") a: H, @Param("aid") aid: string, @Body() b: unknown) { return this.x.review(actorOf(a), aid, b); }
   @Get("cases/:id/lead-assessment") lead(@Headers("x-actor") a: H, @Param("id") id: string) { return this.x.lead(actorOf(a), id); }
   /** CS-106c: the lead's result is the front office's, frozen at the win: no write here (405), whoever asks. */
-  @All("cases/:id/lead-assessment") readOnly(): never { throw new HttpException({ type: "https://expatready.local/problems/method-not-allowed", title: "Read-only", status: 405, detail: "The lead's result is kept as it was at the win and cannot be changed here. Run the case check to get the case's own result." }, HttpStatus.METHOD_NOT_ALLOWED); }
+  @All("cases/:id/lead-assessment") readOnly(@Res() res: { status(n: number): { set(k: string, v: string): { json(b: unknown): void } } }) {
+    res.status(HttpStatus.METHOD_NOT_ALLOWED).set("Allow", "GET, HEAD").json({ type: "https://expatready.local/problems/method-not-allowed", title: "Read-only", status: 405, detail: "The lead's result is kept as it was at the win and cannot be changed here. Run the case check to get the case's own result." });
+  }
 }

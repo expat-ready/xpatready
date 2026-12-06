@@ -14,7 +14,7 @@
 //      shows as the lead's and the case run's outcome is the engine's own; a case without a lead shows none.
 // Rules only, no model call (US$0). The copy starts with the prospect.won poll at its maximum, so every delivery here is
 // the suite's own (as check_fo8_prospect_won.ts), and with the local sign-in for the open-case route.
-//   zsh studio/tools/isolated.sh cs106c 4478 start --ttl 60 PLATFORM_IDENTITY=local PROSPECT_WON_POLL_MS=3600000 && trap 'zsh studio/tools/isolated.sh cs106c 4478 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_cs106c_case_scores.ts 4478 xr_studio_cs106c
+//   zsh studio/tools/isolated.sh cs106c 4478 start PLATFORM_IDENTITY=local PROSPECT_WON_POLL_MS=3600000 && tsx studio/tests/check_cs106c_case_scores.ts 4478 xr_studio_cs106c
 import "reflect-metadata";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -74,7 +74,7 @@ const call = async (method: string, path: string, body?: unknown, o: { actor?: s
 // ------------------------------------------------------------------------------------------------ P: pure
 const { assess, FAIL_BEATS_MISSING } = await import("../engine/eligibility/assess.ts");
 const { kkey } = await import("../engine/resolver.ts");
-const { leadGrids, scoresOfRun } = await import("../api/src/assessments.ts");
+const { gridInputs, leadGrids, scoresOfRun, staleOf } = await import("../api/src/assessments.ts");
 type Known = import("../engine/resolver.ts").Known;
 {
   const P = "subject-p", S = "subject-s";
@@ -89,6 +89,15 @@ type Known = import("../engine/resolver.ts").Known;
   const withS = assess(snap, partnered, P, FAIL_BEATS_MISSING, S)!, without = assess(snap, partnered, P, FAIL_BEATS_MISSING, null)!;
   ok("CS-106c P pass: the principal's run with the spouse given counts the spouse's line (4 + 3 = 7, Sample)", scoresOfRun([withS])[0]?.total === 7 && scoresOfRun([withS])[0].lines[1].points === 3, scoresOfRun([withS]));
   ok("CS-106c P fail: with no spouse given the spouse's line cannot be read (total 4 so far, never an earned 0)", scoresOfRun([without])[0]?.total === 4 && scoresOfRun([without])[0].lines[1].points === null, scoresOfRun([without])[0]?.lines);
+  // Review I-3 (BR-13): the principal's run records the spouse's and "with spouse"'s facts, so a changed spouse answer
+  // makes it out of date; read for the spouse, not the principal.
+  const ins = gridInputs(snap, partnered, P, S, () => "id", []);
+  const spouseLevel = ins.find((i) => i.fact === "person.sample_level" && i.about === S);
+  ok("CS-106c P pass (review I-3): the run's inputs name the spouse's grid fact and the spouse's \"with spouse\" facts, each read for the spouse", spouseLevel?.for === S && ins.some((i) => i.fact === "person.accompanying" && i.for === S) && ins.some((i) => i.fact === "person.marital_status" && i.about === P && !i.for), ins);
+  ok("CS-106c P pass (review I-3): nothing changed → not out of date", staleOf(ins, partnered, P, true).out_of_date === false);
+  const later = new Map(partnered); later.set(kkey(S, "person.sample_level"), { value: 0, status: "answered", source: "check" });
+  const st = staleOf(ins, later, P, true);
+  ok("CS-106c P fail (review I-3): the spouse's answer changed → the principal's run is out of date, naming the spouse's fact, was and now", st.out_of_date && st.changed.length === 1 && st.changed[0].about === S && st.changed[0].was === 2 && st.changed[0].now === 0, st);
   // Breaker I2: the payload carries {grid, total, lines} only; the case describes each grid from the lead's own release.
   const won = [{ grid: "cs106c.pure", total: 3, lines: [{ factor: "own", points: 3, max: 10, source_ref: "Sample" }] }];
   const described = leadGrids(won, [grid as never])[0], unknown = leadGrids(won, [])[0];
@@ -227,11 +236,13 @@ try {
     fl?.person === principal && fl?.results?.[0]?.version >= 1 && /^\d{4}-\d{2}-\d{2}T/.test(fl?.results?.[0]?.assessed_at ?? "") && fl?.results?.[0]?.outcome === "LIKELY_ELIGIBLE" && JSON.stringify(fl?.results?.[0]?.scores) === wonScores, fl);
   ok("CS-106c L pass: shown on the principal's own page (?person=principal), and not on another person's", (await call("GET", `/runtime/cases/${caseId}/assessments?person=${principal}`)).body?.from_lead?.person === principal);
   const writes = await Promise.all(["PUT", "PATCH", "POST", "DELETE"].map((m) => call(m, `/runtime/cases/${caseId}/lead-assessment`, { outcome: "LIKELY_ELIGIBLE" })));
-  ok("CS-106c L fail: the lead's result is read-only: a PUT (and a PATCH, POST or DELETE) → 405, and the kept value is unchanged", writes.every((w) => w.status === 405) && kept() === first, writes.map((w) => w.status));
+  ok("CS-106c L fail: the lead's result is read-only: a PUT (and a PATCH, POST or DELETE) → 405, and the kept value is unchanged", writes.every((w) => w.status === 405) && kept() === first && (await fetch(`http://127.0.0.1:${PORT}/api/runtime/cases/${caseId}/lead-assessment`, { method: "PUT", headers: { "x-actor": "user-O" } })).headers.get("allow") === "GET, HEAD", writes.map((w) => w.status));
   // Breaker I1: another case of the same client (another principal, opened directly with the client given) shows nothing.
   const other = await call("POST", "/runtime/cases", { combinationId: vv, reference: `CS106C-${Date.now().toString(36)}`, clientId: won?.clientId, clientActor: "user-P", principal: { displayName: "Someone Else Sample" } });
   ok("CS-106c L fail (breaker I1): another case opened on the same client (another person) shows no \"From the lead\" (only the case opened from the won prospect does)",
     other.status === 201 && (await call("GET", `/runtime/cases/${other.body?.id}/assessments`)).body?.from_lead === null && (await call("GET", `/runtime/cases/${other.body?.id}/lead-assessment`)).body?.from_lead === null, [other.status, other.body?.detail]);
+  const spouseOnLead = await call("POST", `/runtime/cases/${caseId}/people`, { role: "spouse_or_partner", displayName: "Sample Spouse L" });
+  ok("CS-106c L fail (review N-2): not shown on another person's page (?person=<the spouse>: null)", spouseOnLead.status < 300 && (await call("GET", `/runtime/cases/${caseId}/assessments?person=${spouseOnLead.body?.subject_id}`)).body?.from_lead === null, [spouseOnLead.status, spouseOnLead.body?.detail]);
   ok("CS-106c L fail: a client (not staff) cannot read it (403), another firm's staff get 404", (await call("GET", `/runtime/cases/${caseId}/lead-assessment`, undefined, { actor: "user-P" })).status === 403 && (await call("GET", `/runtime/cases/${caseId}/lead-assessment`, undefined, { actor: "user-S" })).status === 404);
   for (const [f, v] of [["person.criminal_history", false], ["person.passport_number", "SAMPLEP12"], ["person.passport_expiry_date", m3.inDays(3 * 365)]] as const) await m3.answer(caseId, principal, f, v, "user-O");
   const caseRun = await call("POST", `/runtime/cases/${caseId}/assessments`, { person: principal });
