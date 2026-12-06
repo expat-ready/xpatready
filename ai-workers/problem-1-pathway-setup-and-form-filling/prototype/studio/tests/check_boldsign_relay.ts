@@ -7,7 +7,8 @@
 //   tsx studio/tests/check_boldsign_relay.ts
 import { boldSignSigning } from "../api/src/front-office/signing/adapters/boldsign.ts";
 import { Secret } from "../api/src/platform/config/secret.ts";
-import { BOLDSIGN_API, BoldSignRelay, RelayBudgetSpent } from "./journeys/boldsign-relay.ts";
+import { readFileSync } from "node:fs";
+import { BOLDSIGN_API, BoldSignRelay, hideLinks, holdsSigningLink, RelayBudgetSpent } from "./journeys/boldsign-relay.ts";
 import { recorder } from "./runtime/api.ts";
 
 const { ok, summary } = recorder();
@@ -82,6 +83,16 @@ const hookHangs = (u: string, i: RequestInit) => u.startsWith(BOLDSIGN_API) ? v9
 const l9: string[] = [], r9 = new BoldSignRelay({ apiKey: KEY, hookSecret: HOOK, hookUrl: "http://127.0.0.1:1/h", fetchFn: hookHangs, timeoutMs: 300, log: (l) => l9.push(l) });
 await r9.poll(DOC);
 ok("FO-6jb relay fail: a delivery the copy never answers counts as refused (not marked), in words", r9.delivered.size === 0 && l9.some((l) => /Signed delivery did not answer/.test(l)), l9);
+// 9. No signing link in a log line (Lead 36 on #5316): a bearer link, and the walk's log is public.
+const vendorLink = "https://app-ca.boldsign.com/document/sign/?documentId=Sample1a2b3c4d&s=eyJhbGciOiJIUzI1NiJ9SampleToken0123456789";
+const standIn = "http://localhost:4454/api/public/sign-fake/fake-3b55e552-f1cf-46a3-ae02-f064ce81c585/bf31c21d-a606-4993";
+const w3 = JSON.stringify({ link: { status: 200, body: JSON.stringify({ url: vendorLink, expiresAt: "2026-12-06T03:00:00Z" }).slice(0, 160) }, how: "signed" });
+ok("FO-6jb links fail: a log line holding a signing link (BoldSign's or the stand-in's) is refused", holdsSigningLink(vendorLink) && holdsSigningLink(standIn) && holdsSigningLink(w3), { w3: w3.slice(0, 60) });
+const hidden = hideLinks(w3);
+ok("FO-6jb links: hidden, W3's detail keeps only the host (no path, no query, no token) and still reads as JSON", !holdsSigningLink(hidden) && hidden.includes("https://app-ca.boldsign.com/…") && !hidden.includes("SampleToken") && !hidden.includes("documentId") && JSON.parse(hidden).how === "signed", hidden);
+ok("FO-6jb links: the stand-in's link keeps only its origin", hideLinks(`how: ${standIn}`) === "how: http://localhost:4454/…", hideLinks(standIn));
+const j54 = readFileSync(new URL("./journeys/j_54.ts", import.meta.url), "utf8");
+ok("FO-6jb links: every j_54 step's detail passes through hideLinks (its one ok wrapper)", /const ok = \(name: string, c: unknown, detail\?: unknown\) => record\([^\n]*hideLinks\(JSON\.stringify\(detail\)\)/.test(j54) && (j54.match(/\brecord\(/g) ?? []).length === 1);
 // 6. No secret in a log line or a delivered body.
 const all = [...logs, ...v1.posts.map((p) => p.body + JSON.stringify(p.headers))].join("\n");
 ok("FO-6jb relay: neither the API key nor the webhook secret reaches a log line or a delivered event", !all.includes(KEY) && !all.includes(HOOK) && logs.length > 0, logs.slice(0, 3));

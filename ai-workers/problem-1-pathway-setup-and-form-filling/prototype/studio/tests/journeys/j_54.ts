@@ -52,7 +52,7 @@ import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
-import { BoldSignRelay } from "./boldsign-relay.ts";
+import { BoldSignRelay, hideLinks } from "./boldsign-relay.ts";
 
 const [NAME, PORT] = [process.argv[2] ?? "j54", Number(process.argv[3] ?? 4454)];
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -65,8 +65,9 @@ const BOLDSIGN = BS_KEY !== "";
 if (BOLDSIGN && !BS_HOOK) { console.error("STOP  rail BoldSign: PLATFORM_BOLDSIGN_API_KEY is set but PLATFORM_BOLDSIGN_WEBHOOK_SECRET is not; the copy would not bind BoldSign (choose.ts), so nothing was walked"); process.exit(2); }
 const RAIL = BOLDSIGN ? "rail: BoldSign sandbox" : "rail: stand-in page", PROVIDER = BOLDSIGN ? "BOLDSIGN" : "FAKE";
 console.log(`J-54 ${RAIL} (${BOLDSIGN ? "PLATFORM_BOLDSIGN_API_KEY present: the copy binds BoldSign, api-ca.boldsign.com" : "no PLATFORM_BOLDSIGN_API_KEY: the copy binds the fake and its stand-in signing page"})`);
-/** Every step names the rail it ran on. */
-const ok = (name: string, c: unknown, detail?: unknown) => record(name.replace(/^J-54:? /, `J-54 [${RAIL}] `), c, detail);
+/** Every step names the rail it ran on; its detail shows no link's path or query (hideLinks: a signing link is a bearer
+ *  link and this log is public, Lead 36 on #5316). */
+const ok = (name: string, c: unknown, detail?: unknown) => record(name.replace(/^J-54:? /, `J-54 [${RAIL}] `), c, detail === undefined ? undefined : JSON.parse(hideLinks(JSON.stringify(detail))));
 const relay = BOLDSIGN ? new BoldSignRelay({ apiKey: BS_KEY, hookSecret: BS_HOOK, hookUrl: `http://127.0.0.1:${PORT}/api/hooks/signing/boldsign`, log: (l) => console.log(`      ${l}`) }) : null;
 const { sql: rawSql, until } = client(PORT, DBNAME);
 const sql = (q: string) => rawSql(q).split("\n")[0].trim();
