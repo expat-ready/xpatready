@@ -81,23 +81,27 @@ const cad = (m: number) => `${Math.trunc(m / 100).toLocaleString("en-CA")}.${Str
  *  frame in turn (frameLocator), matched by Stripe's autocomplete hint, its label or its placeholder; polled until
  *  visible. Returns null on time-out so the caller decides whether the field was required. */
 const STRIPE_FRAME = 'iframe[name^="__privateStripeFrame"]';
-type StripeField = { css: string; label?: RegExp; placeholder?: RegExp };
-async function stripeField(p: Page, f: StripeField, timeout: number) {
-  const pick = (r: Page | ReturnType<Page["frameLocator"]>) => {
-    let l = r.locator(f.css);
-    if (f.label) l = l.or(r.getByLabel(f.label));
-    if (f.placeholder) l = l.or(r.getByPlaceholder(f.placeholder));
-    return l.first();
-  };
+type StripeField = { css: string; label?: RegExp; placeholder?: RegExp; role?: Parameters<Page["getByRole"]>[0] };
+type Root = Page | ReturnType<Page["frameLocator"]>;
+/** The first VISIBLE match of make(root), on the page or in any Stripe frame (review I1: a hidden copy never hides the
+ *  visible one), polled until timeout; null when none. */
+async function inStripe(p: Page, make: (r: Root) => ReturnType<Page["locator"]>, timeout: number) {
   for (const until = Date.now() + timeout; ;) {
-    const roots: (Page | ReturnType<Page["frameLocator"]>)[] = [p];
+    const roots: Root[] = [p];
     const frames = await p.locator(STRIPE_FRAME).count();
     for (let i = 0; i < frames; i++) roots.push(p.frameLocator(STRIPE_FRAME).nth(i));
-    for (const r of roots) { const l = pick(r); if (await l.isVisible().catch(() => false)) return l; }
+    for (const r of roots) { const l = make(r).filter({ visible: true }).first(); if (await l.count().catch(() => 0)) return l; }
     if (Date.now() > until) return null;
     await p.waitForTimeout(500);
   }
 }
+const stripeField = (p: Page, f: StripeField, timeout: number) => inStripe(p, (r) => {
+  let l = r.locator(f.css);
+  if (f.label) l = l.or(r.getByLabel(f.label));
+  if (f.placeholder) l = l.or(r.getByPlaceholder(f.placeholder));
+  if (f.role) l = l.or(r.getByRole(f.role, { name: f.label }));
+  return l;
+}, timeout);
 const need = async (p: Page, what: string, f: StripeField, timeout = 30_000) => {
   const l = await stripeField(p, f, timeout);
   if (!l) throw new Error(`QA-885: Stripe Checkout's ${what} field was not found on the page or in any ${STRIPE_FRAME} within ${timeout / 1000} s`);
@@ -111,6 +115,7 @@ const STRIPE = {
   name: { css: 'input[autocomplete="cc-name"], #billingName', label: /name on card|cardholder name/i },
   country: { css: 'select[autocomplete="country"], select[name="country"], #billingCountry', label: /^country/i },
   postal: { css: 'input[autocomplete="postal-code"], input[name="postalCode"], #billingPostalCode', label: /zip|postal/i, placeholder: /zip|postal/i },
+  link: { css: '#payment-linkOptInInput, [id$="linkOptInInput"], [data-testid="payment-linkOptInInput"]', label: /save my information/i, role: "checkbox" },
 } satisfies Record<string, StripeField>;
 /** Stripe's hosted page (test mode): CAD, the email, the card, expiry, CVC, name and address; Link's save unticked; then Pay. */
 async function payOnStripe(p: Page, card: string) {
@@ -129,15 +134,24 @@ async function payOnStripe(p: Page, card: string) {
   // Country then ZIP/postal: Canada with a Canadian postal code; if the country cannot be set, a code its field takes.
   const country = await stripeField(p, STRIPE.country, 2_000);
   const inCanada = country ? await country.selectOption("CA").then(() => true, () => false) : false;
-  const postal = await stripeField(p, STRIPE.postal, 3_000); if (postal) await postal.fill(inCanada ? "M5X 1A9" : "10001");
-  // Link's "Save my information for faster checkout" comes ticked and then asks for a mobile number: untick it.
-  const link = p.locator('#payment-linkOptInInput, [id$="linkOptInInput"], [data-testid="payment-linkOptInInput"]').first();
-  if (await link.isChecked().catch(() => false)) {
-    await link.setChecked(false, { force: true }).catch(() => undefined);
-    if (await link.isChecked().catch(() => false)) await p.getByText(/save my information/i).first().click().catch(() => undefined);
-    console.log(`NOTE  QA-885: Link's save-my-information was ticked; now ${(await link.isChecked().catch(() => false)) ? "STILL TICKED" : "unticked"}`);
+  const postal = await stripeField(p, STRIPE.postal, 3_000);
+  if (postal) {   // review N2: with the country unknown, the code the field's own words ask for (Postal code or ZIP)
+    const words = inCanada ? "" : `${await postal.getAttribute("placeholder").catch(() => "")} ${await postal.getAttribute("aria-label").catch(() => "")} ${await postal.evaluate((e) => (e as HTMLInputElement).labels?.[0]?.textContent ?? "").catch(() => "")}`;
+    await postal.fill(inCanada || /postal/i.test(words) ? "M5X 1A9" : "10001");
   }
-  await p.locator("[data-testid=hosted-payment-submit-button]").or(p.getByRole("button", { name: /^pay\b/i })).first().click();
+  // Link's "Save my information for faster checkout" comes ticked and then asks for a mobile number: untick it (review I3:
+  // found on the page or in any frame, by its id, label or role; said in the log when missing or still ticked).
+  const link = await stripeField(p, STRIPE.link, 3_000);
+  if (!link) console.log("NOTE  QA-885: Link opt-in not found (nothing to untick)");
+  else if (await link.isChecked().catch(() => false)) {
+    await link.setChecked(false, { force: true }).catch(() => undefined);
+    if (await link.isChecked().catch(() => false)) await (await inStripe(p, (r) => r.getByText(/save my information/i), 1_000))?.click().catch(() => undefined);
+    const still = await link.isChecked().catch(() => false);
+    console.log(`NOTE  QA-885: Link's save-my-information was ticked; now ${still ? "STILL TICKED: Pay may ask for a mobile number" : "unticked"}`);
+  }
+  // Review N1: the hosted submit button first; a plain "Pay" or "Pay CA$…" button only when it is missing (never "Pay with Link").
+  const submit = p.locator("[data-testid=hosted-payment-submit-button]");
+  await ((await submit.count()) ? submit.first() : p.getByRole("button", { name: /^pay(\s+(CA)?\$\s?[\d.,]+)?$/i }).first()).click();
 }
 /** FO-7c2b part 2's stand-in for the processor's page (fake rail, local only): same origin, then one of its two buttons. */
 async function payOnFake(p: Page, button: "Pay (test card)" | "Decline (test card)") {
@@ -295,7 +309,7 @@ try {
     if ((LIVE || FAKE) && (await pay2.count()) === 1) {
       await pay2.click();
       try {
-        if (LIVE) { await payOnStripe(c, "4000 0000 0000 0002"); await c.getByText(/declined/i).first().waitFor({ timeout: 30_000 }); }
+        if (LIVE) { await payOnStripe(c, "4000 0000 0000 0002"); if (!(await inStripe(c, (r) => r.getByText(/declined/i), 30_000))) throw new Error("QA-885: no 'declined' on Stripe's page or in its frames within 30 s"); }   // review I2: the decline may show inside the card frame
         else { await payOnFake(c, "Decline (test card)"); await c.waitForURL((u) => u.pathname === `/money/pay/${token2}`, { timeout: 30_000 }); }   // exact path, no regex built from the token
         declined = true;
       } catch (e) { console.log(`  note: ${RAIL}: ${String(e).split("\n")[0]}`); }
