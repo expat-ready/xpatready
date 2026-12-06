@@ -19,6 +19,8 @@ export const PERSONAL_FIELDS = new Set([
   "body", "text", "html", "subject", "attachments", "attachment", "attachmentname", "attachmentnames", "filename", "originalname",
   "to", "cc", "bcc", "from", "replyto", "recipient", "recipients", "sender",
   "detail", // a PostgreSQL error's DETAIL repeats the refused row's values (PF-23r, FO-13 break 11)
+  // FO-3s2: OAuth and calendar connection fields (a sealed token, a PKCE verifier, a consent code, the token pair)
+  "credential", "tokencredential", "codeverifier", "verifier", "authorizationcode",
 ]);
 
 const keyOf = (k: string) => (k.split(".").pop() ?? k).toLowerCase().replace(/[^a-z]/g, "");
@@ -38,11 +40,14 @@ export const isPersonalField = (k: string) => {
 const EMAIL = /[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g;
 const CREDENTIAL = /\b(Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{4,}/gi;
 const JWT = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g;
+// FO-3s2: Google's OAuth values as they look in text: an access token "ya29.…", a refresh token "1//…" (also
+// percent-encoded, "1%2F%2F…"), a client secret "GOCSPX-…", an authorisation code "4/0…" (break round 1 M1).
+export const GOOGLE_TOKEN = /\bya29\.[A-Za-z0-9._-]{8,}|(?<![\w/%])1(?:\/\/|%2[Ff]%2[Ff])[A-Za-z0-9._-]{16,}|\bGOCSPX-[A-Za-z0-9_-]{8,}|(?<![\w/.])4\/0[A-Za-z0-9_-]{16,}/g;
 // A cookie header holds several pairs (review m4): everything after "cookie:" to the end of the line or quote.
 // "Cookie sid=abc" (no ":") is a cookie header too (PF-23r).
 // A quoted value runs to its closing quote (review r1 m2: `Cookie sid="abc"` lost only its first character).
 const COOKIE = /\b(set-cookie|cookie)(["']?\s*[:=]\s*|\s+(?=[A-Za-z0-9_.-]+=))(?:"[^"\n]*"|[^\n"])+/gi;
-const ASSIGNED_SECRET = /\b(password|passwd|secret|token|api[_-]?key|authorization)(["']?\s*[:=]\s*["']?)[^\s"',;&]+/gi;
+const ASSIGNED_SECRET = /\b((?:client_|refresh_|access_|id_)?(?:password|passwd|secret|token|api[_-]?key|authorization))(["']?\s*[:=]\s*["']?)[^\s"',;&]+/gi;
 const QUERY_VALUE = /([?&][A-Za-z0-9_.[\]-]{1,60}=)[^&\s"'#]+/g;
 // A run of 9 to 15 digits, with spaces, dots, dashes or brackets between them (a phone number, a document number), not
 // part of a longer token (a uuid's last group, a hex id) and not an ISO date or time.
@@ -68,6 +73,7 @@ export function redactText(s: string): string {
     .replace(PG_KEY, "$1[redacted])")
     .replace(PG_ROW, "$1([redacted])")
     .replace(JWT, "[token]")
+    .replace(GOOGLE_TOKEN, "[token]")
     .replace(CREDENTIAL, (_m, kind: string) => `${kind} [token]`)
     .replace(COOKIE, (_m, k: string, sep: string) => `${k}${sep}[redacted]`)
     .replace(ASSIGNED_SECRET, (_m, k: string, sep: string) => `${k}${sep}[redacted]`)

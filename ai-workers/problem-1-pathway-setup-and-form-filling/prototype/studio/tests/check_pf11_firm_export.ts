@@ -5,7 +5,7 @@ import "reflect-metadata";
 import { Controller, Get, Module } from "@nestjs/common";
 import { APP_GUARD, APP_INTERCEPTOR, NestFactory } from "@nestjs/core";
 import { execFileSync } from "node:child_process";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import PizZip from "pizzip";
 import { FakeClock } from "../ports/clock.ts";
@@ -53,6 +53,8 @@ const { FirmExportController } = await import("../api/src/platform/firm-export/r
 const feature = (await import("../api/src/features/platform-firm-export.ts")).default;
 const foFeature = (await import("../api/src/features/front-office-firm-export.ts")).default;
 const { FO_TABLES, FO_LEFT_OUT, frontOfficeSections, FRONT_OFFICE_MODULE } = await import("../api/src/front-office/export/sections.ts");
+const moneyFeature = (await import("../api/src/features/client-money-firm-export.ts")).default;
+const { MONEY_TABLES, MONEY_LEFT_OUT, MONEY_HELD, clientMoneySections, CLIENT_MONEY_MODULE } = await import("../api/src/client-money/export/sections.ts");
 
 const fc = new FakeClock("2026-11-24T10:00:00Z"), jobs = fakeJobs(fc), files = fakeFiles();
 const clock = new (class extends PlatformClock { override now() { return fc.now().getTime(); } })();
@@ -289,6 +291,74 @@ try {
   const lostZip = sql(`select state from platform_firm_export where id = '${lostId}'`) === "READY" ? new PizZip((await files.get(FIRM_A, sql(`select file_key from platform_firm_export where id = '${lostId}'`)))!.bytes) : null;
   ok("PF-11 DW9 fail (review Major 4, round 2 Minor 1): one listed file missing from the store does not fail the download: READY, the README names it once as missing (not also as stored), the other files are there",
     !!lostZip && new RegExp(`signing-document-${lostDoc}-agreement\\.pdf: listed, but missing`).test(lostZip.file("README.txt")!.asText()) && !new RegExp(`signing-document-${lostDoc}-agreement\\.pdf: a stored file`).test(lostZip.file("README.txt")!.asText()) && !!lostZip.file(`front-office/files/signing-document-${docA}-agreement.pdf`), sql(`select state || '|' || coalesce(failed_reason, '') from platform_firm_export where id = '${lostId}'`));
+
+  // ------------------------------------------------------------------------------------------ DW10 (part 2b): client money's sections
+  // Per firm: payment settings, an issued invoice with one line, a payment on it with an evidence file (A only), a trust
+  // deposit with its ledger entry. Firm B's rows carry its own amounts, so any of B's in A's zip shows.
+  const evA = await files.put(FIRM_A, "uploads/ev-a/etransfer.pdf", new TextEncoder().encode("%PDF evidence A"), "application/pdf");
+  const evNoRec = await files.put(FIRM_A, "uploads/ev-x/cheque.pdf", new TextEncoder().encode("%PDF no record"), "application/pdf");
+  const money = (f: string, tag: string, amt: number, evidence?: string) => { const inv = crypto.randomUUID(), pay = crypto.randomUUID(), dep = crypto.randomUUID(), per = crypto.randomUUID();
+    sql(`insert into money_payment_settings (firm_id, updated_by, updated_at) values ('${f}', 'user-O', now()) on conflict do nothing; update money_payment_settings set trust_answer = 'YES', trust_answered_by = 'user-O' where firm_id = '${f}';
+      insert into money_invoice (id, firm_id, person_id, currency, due_date, created_by, updated_at, pay_link_token_hash) values ('${inv}', '${f}', '${per}', 'CAD', '2026-12-15', 'user-R', now(), '${"ab".repeat(32)}');
+      insert into money_invoice_line (firm_id, invoice_id, position, kind, description, quantity, unit_amount_minor, amount_minor, currency) values ('${f}', '${inv}', 1, 'FEE', '=cmd|${tag}', 1, ${amt}, ${amt}, 'CAD');
+      update money_invoice set issued_at = now(), issued_by = 'user-R' where id = '${inv}';
+      insert into money_payment (id, firm_id, invoice_id, method, amount_minor, currency, received_into, received_at, reference, evidence_file_key, idempotency_key, recorded_by, cleared) values ('${pay}', '${f}', '${inv}', 'E_TRANSFER', ${amt}, 'CAD', 'OPERATING', now(), 'ref-${tag}', ${evidence ? `'${evidence}'` : "null"}, 'retry-${tag}-000001', 'user-R', true);
+      insert into money_payment (id, firm_id, method, amount_minor, currency, received_into, received_at, idempotency_key, recorded_by, cleared) values ('${dep}', '${f}', 'E_TRANSFER', ${amt + 7}, 'USD', 'TRUST', now(), 'retry-${tag}-000002', 'user-R', true);
+      insert into money_trust_entry (firm_id, person_id, kind, amount_minor, currency, payment_id, created_by) values ('${f}', '${per}', 'DEPOSIT', ${amt + 7}, 'USD', '${dep}', 'user-R')`);
+    return { inv, pay, dep }; };
+  const mA = money(FIRM_A, "firmA", 41000, evA.key), mB = money(FIRM_B, "firmB", 52000);
+  // Review round 1 Important 1: the export reads files through PF-F3's scan gate, which refuses a file still being scanned
+  // (409) or quarantined (410); such a file is named in the README, never fails the whole download.
+  const evQ = await files.put(FIRM_A, "uploads/ev-q/virus.pdf", new TextEncoder().encode("%PDF quarantined"), "application/pdf"), evS = await files.put(FIRM_A, "uploads/ev-s/fresh.pdf", new TextEncoder().encode("%PDF scanning"), "application/pdf");
+  sql(`insert into plat_file (id, firm_id, key, door, sha256, size_bytes, media_type) values (gen_random_uuid(), '${FIRM_A}', '${evA.key}', 'STAFF', '${evA.sha256}', 15, 'application/pdf'),
+    (gen_random_uuid(), '${FIRM_A}', '${evQ.key}', 'STAFF', '${evQ.sha256}', 16, 'application/pdf'), (gen_random_uuid(), '${FIRM_A}', '${evS.key}', 'STAFF', '${evS.sha256}', 13, 'application/pdf');
+    update plat_file set scan_state = 'CLEAN', scanned_at = now() where key = '${evA.key}'; update plat_file set scan_state = 'QUARANTINED', scanned_at = now() where key = '${evQ.key}'`);
+  const [mQ, mS] = [crypto.randomUUID(), crypto.randomUUID()];
+  sql(`insert into money_payment (id, firm_id, invoice_id, method, amount_minor, currency, received_into, received_at, evidence_file_key, idempotency_key, recorded_by, cleared) values
+    ('${mQ}', '${FIRM_A}', '${mA.inv}', 'CHEQUE', 100, 'CAD', 'OPERATING', now(), '${evQ.key}', 'retry-firmA-000004', 'user-R', false), ('${mS}', '${FIRM_A}', '${mA.inv}', 'CHEQUE', 100, 'CAD', 'OPERATING', now(), '${evS.key}', 'retry-firmA-000005', 'user-R', false)`);
+  const mNoRec = crypto.randomUUID(); sql(`insert into money_payment (id, firm_id, invoice_id, method, amount_minor, currency, received_into, received_at, evidence_file_key, idempotency_key, recorded_by, cleared) values ('${mNoRec}', '${FIRM_A}', '${mA.inv}', 'CHEQUE', 100, 'CAD', 'OPERATING', now(), '${evNoRec.key}', 'retry-firmA-000003', 'user-R', false)`);
+  const mPort = new PgFirmExport(nestDb()); mPort.register("platform", platformSections); mPort.register(FRONT_OFFICE_MODULE, frontOfficeSections);   // as production: the three modules (break m2)
+  const mReg = (moneyFeature.providers[0] as { useFactory: (p: unknown) => boolean }).useFactory(mPort);
+  ok("PF-11 DW10 pass: client money's feature file registers its exporter on the platform's PgFirmExport", mReg === true && mPort.modules().includes(CLIENT_MONEY_MODULE), mPort.modules());
+  const { gatedFiles } = await import("../api/src/platform/files/scan/gate.ts"), mSvc = new FirmExports({ db: nestDb(), port: mPort, files: gatedFiles(nestDb() as never, files), jobs, audit: auditEvent as never, holds: holds as never, now: () => fc.now() });
+  sql(`update platform_firm set status = 'PAYMENT_HOLD' where id = '${FIRM_A}'`);
+  // A fresh session (the fake clock has moved past the first one); the build runs on this check's port, which has client money.
+  const tR10 = await signIn("user-R"), mAsk = await ask(tR10); await withFirm(FIRM_A, () => mSvc.build(mAsk.body.id, FIRM_A));
+  const mDl = await call("GET", `/api/platform/firm-export/${mAsk.body.id}/download`, tR10);
+  sql(`update platform_firm set status = 'ACTIVE' where id = '${FIRM_A}'`);
+  // The route's service has only the platform module, so the zip is read from the store for the money sections.
+  const mKey = sql(`select file_key from platform_firm_export where id = '${mAsk.body.id}'`), mZip = new PizZip((await files.get(FIRM_A, mKey))!.bytes), mNames = Object.keys(mZip.files), mCsv = (n: string) => mZip.file(n)?.asText() ?? "";
+  ok("PF-11 DW10 pass (R1.22, P-916): a held firm's Owner asks (201) and downloads (200) the firm's data; the zip holds its invoices, invoice lines, payments and trust entries",
+    mAsk.status === 201 && mDl.status === 200 && mCsv("client-money/invoices.csv").includes(mA.inv) && mCsv("client-money/invoice-lines.csv").includes("41000") && mCsv("client-money/payments.csv").includes(mA.pay) && mCsv("client-money/trust-entries.csv").includes(mA.dep) && mCsv("client-money/receipts.csv").split("\r\n")[0].length > 0,
+    { ask: mAsk.status, dl: mDl.status, names: mNames.filter((n) => n.startsWith("client-money/")) });
+  ok("PF-11 DW10 pass: every money table is a section (an empty one keeps its header row) and the README lists it",
+    MONEY_TABLES.every(([k]) => mNames.includes(`client-money/${k}.csv`) && mCsv(`client-money/${k}.csv`).split("\r\n")[0].length > 0) && /client-money\/invoices\.csv: Invoices \(1 rows\)/.test(mCsv("README.txt")), MONEY_TABLES.map(([k]) => k).filter((k) => !mNames.includes(`client-money/${k}.csv`)));
+  const mFirmCols = mNames.filter((n) => n.startsWith("client-money/") && n.endsWith(".csv")).map((n) => { const [head, ...body] = mCsv(n).split("\r\n").filter(Boolean); const i = head.split(",").indexOf("firm_id"); return { n, hasFirm: i >= 0, ids: i < 0 ? [] : body.map((l) => l.split(",")[i]) }; });
+  const mAll = mNames.filter((n) => n.startsWith("client-money/")).map(mCsv).join("\n");
+  ok("PF-11 DW10 fail (DW6 on every money table): every section has a firm_id column and holds firm A's rows only; none of firm B's invoice, payment, deposit, amounts or reference is in the zip",
+    mFirmCols.every((c) => c.hasFirm && c.ids.every((id) => id === FIRM_A)) && ![mB.inv, mB.pay, mB.dep, "52000", "52007", "ref-firmB", "firmB"].some((x) => mAll.includes(x)), mFirmCols.filter((c) => !c.hasFirm || c.ids.some((id) => id !== FIRM_A)).map((c) => c.n));
+  const mDirect = await withFirm(FIRM_B, () => theClient.$transaction((tx) => clientMoneySections(FIRM_A, tx)));
+  ok("PF-11 DW10 fail: the exporter run as firm B for firm A reads none of A's rows (the walls and the firm filter)", mDirect.sections.every((x) => x.rows.length === 0) && (mDirect.files ?? []).length === 0, mDirect.sections.filter((x) => x.rows.length).map((x) => x.key));
+  const schemaMoney = (P.dmmf.datamodel.models as readonly { name: string; dbName: string | null }[]).filter((m) => (m.dbName ?? "").startsWith("money_")).map((m) => m.name).sort();
+  const SCHEMA = join(STUDIO, "prisma", "schema"), moneyFiles = readdirSync(SCHEMA).filter((f) => /^client-money.*\.prisma$/.test(f)).flatMap((f) => [...readFileSync(join(SCHEMA, f), "utf8").matchAll(/^model (\w+) \{/gm)].map((m) => m[1])).sort();
+  const mCovered = [...MONEY_TABLES.map((t) => t[2]), ...Object.keys(MONEY_LEFT_OUT)].sort();
+  ok("PF-11 DW10 fail (schema check): every money_ table in the schema (client-money*.prisma) is a section or left out on purpose with a reason (a new money_ table fails this until it is placed)",
+    JSON.stringify(schemaMoney) === JSON.stringify(mCovered) && JSON.stringify(schemaMoney) === JSON.stringify(moneyFiles) && Object.values(MONEY_LEFT_OUT).every((r) => r.trim().length > 0), { missing: schemaMoney.filter((m) => !mCovered.includes(m)), files: moneyFiles });
+  const mHeads = mFirmCols.map((c) => mCsv(c.n).split("\r\n")[0]).join(",").split(",");
+  ok("PF-11 DW10 fail: a pay link's token hash and a retry key are not in the zip (MONEY_HELD names why); no column named like a hash or token",
+    !mHeads.includes("pay_link_token_hash") && !mHeads.includes("idempotency_key") && !mAll.includes("ab".repeat(32)) && !mAll.includes("retry-firmA") && !mHeads.some((h) => /hash|token/i.test(h)) && !!MONEY_HELD.idempotency_key, mHeads.filter((h) => /hash|token|idempotency/.test(h)));
+  ok("PF-11 DW10 pass: the payment's clean evidence file is in the zip with its bytes; one with no upload record is named in the README, not added unchecked",
+    mCsv(`client-money/files/payment-evidence-${mA.pay}-etransfer.pdf`) === "%PDF evidence A" && !mNames.some((n) => n.includes(mNoRec)) && new RegExp(`no upload record.*${mNoRec}`).test(mCsv("README.txt")), mNames.filter((n) => n.includes("files/")));
+  ok("PF-11 DW10 fail (review round 1 Important 1): through the scan gate, an evidence file still being scanned or quarantined is not in the zip and is named in the README; the download was made (READY, then DOWNLOADED by the Owner), not FAILED",
+    sql(`select state from platform_firm_export where id = '${mAsk.body.id}'`) === "DOWNLOADED" && mDl.status === 200 && !mNames.some((n) => n.includes(mQ) || n.includes(mS)) && new RegExp(`still being checked.*${mS}`).test(mCsv("README.txt")) && new RegExp(`quarantined.*${mQ}`).test(mCsv("README.txt")), { state: sql(`select state from platform_firm_export where id = '${mAsk.body.id}'`), inZip: mNames.filter((n) => n.includes(mQ) || n.includes(mS)), s: new RegExp(`still being checked.*${mS}`).test(mCsv("README.txt")), q: new RegExp(`quarantined.*${mQ}`).test(mCsv("README.txt")) });
+  const mSecs = (await withFirm(FIRM_A, () => theClient.$transaction((tx) => clientMoneySections(FIRM_A, tx)))).sections, mCol = (s: string, k: string) => mSecs.find((x) => x.key === s)?.columns.find((c) => c.key === k);
+  const linesCsv = mCsv("client-money/invoice-lines.csv");
+  ok("PF-11 DW10 pass (AG-16-22): each amount is a minor column naming its currency column, written as a whole number; CAD and USD stay apart; a description starting with = is neutralised",
+    mCol("invoice-lines", "amount_minor")?.kind === "minor" && mCol("invoice-lines", "amount_minor")?.currency === "currency" && mCol("trust-entries", "balance_after_minor")?.currency === "currency" && mCol("monthly-checks", "bank_balance_minor")?.kind === "minor"
+    && /,41000,/.test(mCsv("client-money/payments.csv")) && /,41007,/.test(mCsv("client-money/trust-entries.csv")) && /USD/.test(mCsv("client-money/trust-entries.csv")) && linesCsv.includes("'=cmd|firmA") && !/(^|,)=cmd/.test(linesCsv),
+    [mCol("invoice-lines", "amount_minor"), linesCsv.split("\r\n").slice(0, 2)]);
+  const mAudit = sql(`select detail::text from audit_event where entity_key = '${mAsk.body.id}' and action = 'platform.firm_export.ready'`);
+  ok("PF-11 DW10 pass (AG-16-22, DW7; break m2): with the platform, front office and client money registered, the ready line still counts each module (past the 50-entry limit) and holds no amount, reference or person", /"module:client-money:\d+"/.test(mAudit) && /"module:front-office:\d+"/.test(mAudit) && /"module:platform:\d+"/.test(mAudit) && (JSON.parse(mAudit).rowCounts as string[]).length <= 50 && !/ref-firmA|41000|etransfer/.test(mAudit), mAudit.slice(0, 300));
 } catch (e) { ok("no unexpected error", false, String((e as Error)?.stack ?? e)); } finally {
   await app?.close();
   execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", DB]);

@@ -1,6 +1,6 @@
 # qa capability R1.54: BoldSign sandbox walk on the Mac (6 Dec, Lead 32's ask)
 
-**Verdict, scored against P-916's narrowed Done when: PASS on both walks, on fresh copies.** The BoldSign sandbox signing returns the signed file and its evidence into the person's documents, and an uploaded PDF can be sent. Both clauses are confirmed in `clauses.tsv`. **Status stays Partial in CAPABILITIES:** Works needs a green pack on GitHub (P-339), and j_54 cannot sign on BoldSign (QA-879); the Lead rules on the move. Also found: the representative's countersignature has no screen (QA-878, Major). Lead 33 ruled it FO-6ds's, outside R1.54's Done when, so it does not hold the verdict. Main 7312709e4, Opus 5.5 medium, live AI off, US$0, no priced call.
+**Verdict, scored against P-916's narrowed Done when: PASS on both walks, on fresh copies.** The BoldSign sandbox signing returns the signed file and its evidence into the person's documents, and an uploaded PDF can be sent. Both clauses are confirmed in `clauses.tsv`. **Status stays Partial in CAPABILITIES:** Works needs a green pack on GitHub (P-339), and j_54 cannot sign on BoldSign (QA-879); the Lead rules on the move. Also found: the representative's countersignature has no screen (QA-887, Major). Lead 33 ruled it FO-6ds's, outside R1.54's Done when, so it does not hold the verdict. Main 7312709e4, Opus 5.5 medium, live AI off, US$0, no priced call.
 
 ## Set-up
 * `lane-preflight.sh`: room to start a lane. The free read `GET https://api-ca.boldsign.com/v1/document/list` returned **200** with the Keychain sandbox key (never printed).
@@ -22,7 +22,7 @@ Neither secret was printed. Signers sign as Sample clients through our door's fr
 | Set-up: conflict check, Prepare retainer, fee 1500, Save as version 2, Check and send | done by screens | "Version 2 sent." toast |
 | **W1** Send makes one RETAINER request (1 client signer, 1 firm signer) **carried by BoldSign** | **PASS** | `fo_signature_request` RETAINER, SENT, **BOLDSIGN**, 1/1, a real BoldSign document id |
 | **W2** Client A opens the emailed link (demo inbox), asks for the code, enters it, agrees to sign electronically, and the door page frames **BoldSign's sandbox signing page** (`app-ca.boldsign.com`); A signs | **PASS** | BoldSign: A Completed. Relay "Signed" 200, applied. Request **CLIENT_SIGNED**. The door then says "This agreement has been signed. You can close this page." |
-| **W3** The representative signs last | **PASS by API, no screen** (QA-878) | The retainer page says "The client signed. The representative signs for the firm." and offers no button. `POST /retainers/:id/firm-signing-link` (consent, `sign-electronically-v1`) gave a BoldSign link, signed in the browser. Relay "Signed" applied, "Completed" applied, **prospectWon: true**. Request and retainer **SIGNED**. |
+| **W3** The representative signs last | **PASS by API, no screen** (QA-887) | The retainer page says "The client signed. The representative signs for the firm." and offers no button. `POST /retainers/:id/firm-signing-link` (consent, `sign-electronically-v1`) gave a BoldSign link, signed in the browser. Relay "Signed" applied, "Completed" applied, **prospectWon: true**. Request and retainer **SIGNED**. |
 | **W4** Returns the signed file | **PASS** | `fo_signing_evidence` sealed `signing/<req>/…/sealed.pdf`, sha256 `ed9bd858…036a0b`. The download link "signed" returned 200 `application/pdf`, 128,040 B, **same sha256**. Its text: "BoldSign Document ID … test document generated using the BoldSign developer sandbox" and the Sample retainer. |
 | **W5** And its evidence | **PASS** | The audit file is stored separately, sha256 `2140b97a…c0c26d`, consent text `sign-electronically-v1` on every signer. The download link "evidence" returned 200 PDF, **same sha256**. BoldSign's real audit trail shows "Completed", "IP Address", "Electronic Signature Disclosure Consent", "05:21:33 IST – Embedded Signed". |
 | **W6** Stored on the person | **PASS (API)** | `GET /people/<A>/documents` lists one SIGNED_COPY, RETAINER, sealed and audit sha256 as stored. The prospect page shows "Won – client", "Won by: A signed retainer", Retainer "Signed, Version 2". The card's signed-copy button is **R1.54-later (FO-5s, P-916), not scored**. No screen lists a person's documents. |
@@ -39,7 +39,7 @@ Neither secret was printed. Signers sign as Sample clients through our door's fr
 Other vendor facts: a placed signature field is required (the Sample box on page 1 worked). The label filter works: each send's list call came back empty and the send went through. The signer is named by `signerEmail` in the relay's events.
 
 ## Findings (rows in `qa/BUGS.md`)
-* **QA-878 · Gap · Major · R1.54 W3 (FO-6 part 4c):** the representative cannot countersign by screens. The API route `firm-signing-link` exists, and no web code calls it.
+* **QA-887 · Gap · Major · R1.54 W3 (FO-6 part 4c):** the representative cannot countersign by screens. The API route `firm-signing-link` exists, and no web code calls it.
 * **QA-879 · Gap · Minor · journey j_54:** W2-W7 sign only on the copy's stand-in page (`finish()` refuses an off-copy link; the contexts abort `boldsign.com`), so with BoldSign bound they fail by construction. Its sample PDF has no page. This is a journey gap, not a missing product part (Lead 32). **Suggested BACKLOG row (the Lead's to add):** j_54 gains a BoldSign mode (a person-run sandbox walk with the relay) or splits W2-W7 per adapter.
 * **QA-880 · UX · Minor · R1.54 W2/W7:** inside our door page, BoldSign's thank-you says "You will receive an email containing the signed document" (vendor emails are off, so it never arrives) and shows a BoldSign sign-up advert. After only the client has signed, our door says "This agreement has been signed". The Sample signature boxes sit close enough that their BoldSign tags overlap. The frame takes about 15 s to load (STANDARDS §9).
 
@@ -53,7 +53,7 @@ Copy `r154b` on :4472 was started by the founder at 05:32 IST. The set-up ran fi
 |---|---|---|
 | W1 | **PASS** | RETAINER, SENT, **BOLDSIGN**, 1/1, vendor document id `1b684d3e…` |
 | W2 | **PASS** | Emailed link, code, consent, BoldSign frame; A signs. Relay "Signed" applied; **CLIENT_SIGNED** |
-| W3 | **PASS by API** (QA-878) | `firm-signing-link`, then BoldSign; relay Signed and Completed applied, **prospectWon: true**; request and retainer **SIGNED** |
+| W3 | **PASS by API** (QA-887) | `firm-signing-link`, then BoldSign; relay Signed and Completed applied, **prospectWon: true**; request and retainer **SIGNED** |
 | W4 | **PASS** | sealed sha256 `af4a1ef1…4a3278`; download "signed" 200 PDF, same sha256 |
 | W5 | **PASS** | audit sha256 `1a5f2355…b41ed7`, consent `sign-electronically-v1`; download "evidence" 200 PDF, same sha256 |
 | W6 | **PASS (API)** | client A's documents list the sealed sha256 |
@@ -64,6 +64,6 @@ Copy `r154b` on :4472 was started by the founder at 05:32 IST. The set-up ran fi
 Walk 2 matches walk 1 step for step: no flakiness seen. Copies r154a and r154b stop themselves at their 75-minute limit (about 06:31 and 06:47 IST).
 
 ## Lead 33's rulings (6 Dec)
-1. QA-878 belongs to FO-6ds (screens), not R1.54. It is Open and does not hold R1.54's verdict.
+1. QA-887 belongs to FO-6ds (screens), not R1.54. It is Open and does not hold R1.54's verdict.
 2. Lead 33 adds the BACKLOG row "j_54 BoldSign mode" (the sandbox when the key is present, the stand-in otherwise), sourced from QA-879.
 3. QA-880 is a UX Minor for FO-6cs's door words: "has been signed" only once every signer has signed.
