@@ -127,3 +127,42 @@ Breaker round-3 R3-m1 (focus after Close and check) and R3-m2 (a gateway 4xx to 
 Fresh reviewer: Changes b35250bd15f40d43bfe24002f678e7f350ff66a5
 
 Verdict: Block (to fix: R3-1; R3-N1 is optional)
+
+# FO-12s review, round 4 (fresh reviewer round 2, diff only; REVIEW.md §6)
+
+Head reviewed: `d7ffbed1455fc69cb2ca0ec579977d5910de1b0f`. Read only `git diff b35250bd15 d7ffbed145 -- …/prototype` (fixes in 165d949c2: `message-many-dialog.tsx`, `message-many-results-page.tsx`, the suite) and the PR body's round-3 answers. Not a risky PR.
+
+**Summary: 0 Important, 1 Nit, 0 Pre-existing.**
+
+## What I ran (my own isolated copy `fr4fo12` on :4742, stopped after; never :4400)
+* `check_fo12s_automation_browser.ts` with `JOURNEY_STRICT=1`: **56/56**, exit 0. `j_36.ts`: **27/27**, exit 0.
+* Probe (scratchpad). The server saves the send but its answer is held:
+  * **Reload while Sending:** the reload aborts the request, so `onError` keeps the id. Reopened with the same words, Send reuses it: one send underneath.
+  * **Browser Back while Sending, then Leads:** the workspace keeps the Leads page mounted, so the same dialog shows again, still Sending, and its click is not lost. It does the same with no send at all, so that comes from the workspace, not this diff.
+
+## Round-3 findings: each one checked
+* **R3-1, fixed, root cause.** The unconfirmed click now lives above the dialog:
+  * `message-many-dialog.tsx:58-60`: while the Send is pending, Cancel, Escape and the X only focus the Sending line. The suite line holds the dialog open through Escape and Cancel and makes one send.
+  * `:46`: after an answer that is not confirmed, the id is kept in session storage, and `:21,40` reuse it when the same words and list are previewed again. The suite line goes Escape to the list, reopens and sends: the same id, one send.
+  * `message-many-results-page.tsx:79-84`: the list says the send was not confirmed, and focus is on its heading.
+  * The builder reports M11-M13 killed.
+* **R3-N1, fixed.** New lines for a 503 with a body (locked, and the detail not shown) and for Escape on the locked dialog. The breaker's R3-m2 is covered too (`doubt` survives a later 429, in the suite), and so is R3-m1 (focus on the Sending line and on the list's heading).
+
+## Finding (new in this diff)
+**R4-N1. Nit: the kept request id is cleared only by a success inside a dialog** (bug class: stale idempotency key). `message-many-dialog.tsx:21,44,46`. After "Close and check" has shown the send as listed, the entry stays for the tab. Two effects in that tab:
+* A later, deliberate send of the same words to the same list gets the old send back and sends nothing new.
+* If another staff member signs in with the same words and list, the server answers 409 REQUEST_REUSED. Preview again reuses the same id, so they cannot send.
+
+Both are rare, and neither can send twice. *Fix:* clear the entry on REQUEST_REUSED and on a change of signed-in staff (`onStaffChange`), or store it with the staff id and a time.
+
+## Journey test (reviewer role)
+The suites and the probe stand in for the walk on this diff. Error recovery moves from ½ to 1: a close, a reload or a Back while Sending all keep the click. Correct data stays ½ for P1 (the server's preview key leaves out the people, the PR's Question 1). **Score: 9.5 / 10, Pass.**
+
+## Could not check
+* A real screen reader.
+* An intended user's unaided walk (D17/D20, founder).
+* A long SENDING send on the real adapter.
+
+Fresh reviewer: Approve d7ffbed1455fc69cb2ca0ec579977d5910de1b0f
+
+Verdict: Approve d7ffbed1455fc69cb2ca0ec579977d5910de1b0f
