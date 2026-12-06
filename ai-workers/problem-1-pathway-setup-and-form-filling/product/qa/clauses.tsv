@@ -66,10 +66,10 @@ R1.20	3	a downgrade that breaks a limit refused listing what to remove	confirmed
 R1.20	4	a 1-50 row invite accepts the good rows and names each bad row's reason	confirmed	qa/reports/2026-11-24-capability-R1.20-qa7.md	30e97254	2026-11-24
 R1.21	1	A firm's invoice carries its province's tax from the billing provider's test mode (no priced call, P-175)	confirmed	qa/reports/2026-11-23-capability-trackA-lane2-night.md	9787e68a	2026-11-23
 R1.21	2	listed and downloadable on the billing page	confirmed	qa/reports/2026-11-23-capability-trackA-lane2-night.md	9787e68a	2026-11-23
-R1.22	1	A failed test payment puts the firm on read-only hold with a banner	not			
-R1.22	2	cancel keeps data to the period end, then closes	not			
-R1.22	3	the Owner of a closed firm downloads its data	not			
-R1.22	4	every change audited	not			
+R1.22	1	A failed test payment puts the firm on read-only hold with a banner	not	qa/reports/2026-12-05-capability-R1.22-R1.105.md	5b02ea8fa	2026-12-05
+R1.22	2	cancel keeps use to the period end (P-916; "then closes" is R1.22-later)	confirmed	qa/reports/2026-12-05-capability-R1.22-R1.105.md	5b02ea8fa	2026-12-05
+R1.22	3	the Owner of a firm on hold or cancelling downloads its full data (P-916: was "closed")	not	qa/reports/2026-12-05-capability-R1.22-R1.105.md	5b02ea8fa	2026-12-05
+R1.22	4	every change audited	not	qa/reports/2026-12-05-capability-R1.22-R1.105.md	5b02ea8fa	2026-12-05
 R1.23	1	An Owner sets all five	confirmed	qa/reports/2026-11-23-capability-R1-23-R1-24.md	09b3893d	2026-11-23
 R1.23	2	a colour below WCAG AA and a wrong file type or size refused on the field	confirmed	qa/reports/2026-11-23-capability-R1-23-R1-24.md	09b3893d	2026-11-23
 R1.23	3	client pages and emails show them	confirmed	qa/reports/2026-11-23-capability-R1-23-R1-24.md	09b3893d	2026-11-23
@@ -259,8 +259,8 @@ R1.104	1	A booking whose type needs it cannot start until signed	confirmed	qa/re
 R1.104	2	the reminder goes	confirmed	qa/reports/2026-11-25-capability-R1.104-R1.55-R1.61-qa9.md	e397c7dc	2026-11-25
 R1.104	3	the signed copy is on the person. Unconfirmed: no counsel	confirmed	qa/reports/2026-11-25-capability-R1.104-R1.55-R1.61-qa9.md	e397c7dc	2026-11-25
 R1.105	1	Each record kind has a keep period	confirmed	qa/reports/2026-11-30-capability-R1.105.md	d9a950621	2026-11-30
-R1.105	2	deleting inside it refused	not			
-R1.105	3	a leaving firm is read-only, exported, closed at 90 days, never deleted early	not			
+R1.105	2	deleting inside it refused	not	qa/reports/2026-12-05-capability-R1.22-R1.105.md	5b02ea8fa	2026-12-05
+R1.105	3	a leaving firm is read-only, exported, closed at 90 days, never deleted early	not	qa/reports/2026-12-05-capability-R1.22-R1.105.md	5b02ea8fa	2026-12-05
 R1.106	1	Answers give the scores from cited official rules (page, quote, date, P-170), each score with its parts	not	qa/reports/2026-12-05-capability-R1.106-rewalk.md	5b02ea8fa7	2026-12-05
 R1.106	2	a missing answer says what is needed	not	qa/reports/2026-12-05-capability-R1.106-rewalk.md	5b02ea8fa7	2026-12-05
 R1.107	1	Each stream says eligible or not with its cited rule	confirmed	qa/reports/2026-12-05-capability-R1.107-R1.112.md	041d959a0	2026-12-05
