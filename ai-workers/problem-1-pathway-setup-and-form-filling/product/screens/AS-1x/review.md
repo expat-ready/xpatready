@@ -418,3 +418,16 @@ schema, so the builder's isolated-copy run of check_as1x_grid_language (22/22, m
 enough. I did not re-run it. Every earlier Important stays fixed. No new finding.
 
 Verdict: Approve 487e0eb16acf8a1a14724d27e8400ad80ce7fc0e (round 6, a diff-only push after Approve; counts only with the tech lead's `Lead allows round 3:` line or as a `Fresh reviewer:` line, REVIEW.md §6)
+
+## Round 7 (6 Dec 07:0x UTC, the AS-1c lane's reviewer, diff-only): Approve fbc64c20b241f57ad09a4d22b5b7ee6600ab4e1a
+
+Range 47455dc8c8..fbc64c20b241f57ad09a4d22b5b7ee6600ab4e1a: a merge of origin/main (1db491bd0f), then the CS-106c test fix, cherry-picked as fbc64c20b2. The reviewer read that same patch as 0facd8bc56 and approved it, with 0 Important and 1 Nit, on a sibling line that had re-stamped to 20261205233000 and was dropped in favour of this branch's 20261206062600.
+
+The patch: tests/check_cs106c_case_scores.ts compares what prospect.won carried (grid, total, lines; keys sorted, arrays in order) with the case side's from_lead. Before, it compared the whole enriched shape, which leadGrids extends with label, pass mark and gap. It also asserts the carried list is not empty. On main both lists are empty, so the old line passed vacuously; with AS-1x it failed (44/45). Nothing is weakened: WonAssessment's grid and line objects are strict (ports/events/sales.ts:115,120), so grid, total and lines are everything the payload carries.
+
+Nit, answered: the comment at check_cs106c:226-227 ("may be empty", "byte for byte") is stale. It is left for CS-106c's lane.
+
+Evidence, from the AS-1c branch, which holds this head:
+- check_cs106c 46/46 on a fresh copy; check_as1x 22/22; check_as1c 26/26.
+- j_106 11/11 twice; migration-slots: PASS (20261206062600).
+- Earlier on the same code: as1s 34, as1g 67, as1m 52, j_107 23; typecheck shows no new errors.
