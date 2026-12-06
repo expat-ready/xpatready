@@ -77,6 +77,17 @@ Fix:
 3. **Where email appears on a prospect:** **its own Email section beside the timeline** (recommended: one embed line, no FO-2 change), or merged into the prospect's timeline feed now?
 
 ## Lead response
+Written by the screens lane at Lead 42's instruction on #5482 (6 Dec 23:3x IST: "Fill it with one line for the Blocker … and one for each of the seven Majors"). Lead 42's four answers there are all yes: the Gmail button only; Reply greyed out on a colleague's own mailbox; read and reply only for R1.52; the one-person-firm deviation and the two-PR split approved.
+* **B1 taken:** concept §1 (walk preamble) and §6 PR 1 cover it: a local-only fake mailbox binding, its fake consent page on the isolated copy, and a demo-only "deliver + sync now" door, never in production. Ready brief PR 1 touch list.
+* **M1 taken:** concept §6: the record-thread read (`GET /api/platform/emails`, from `msg_email` and `FilesPort`) moves to PR 1 with the sync bound with `files` set; PR 2 is Reply only.
+* **M2 taken:** concept §4 (Thread panel): an Email section on `prospect-page.tsx` beside `ProspectActivity`, plus one line on `lead-page.tsx` beside `MessagesPanel`.
+* **M3 taken:** concept §3 BR-7 and BR-8, §6: one `MailMatcher.visible(ctx, records)` returns labels and applies the owning module's read rule to suggestions, search, link and the thread read.
+* **M4 taken:** concept §3 BR-7 (link needs `agent/communication:resolve-unmatched`, personal entries too), BR-8 (read: `agent/communication:view`; Reply: `agent/communication:send-email`), BR-9 (the "can't send" wording for Reply).
+* **M5 taken:** concept §3 BR-8 and §7 Question 2 (Lead 42: yes): Reply only on a firm mailbox's thread or the person's own; greyed out with "This email came to a colleague's own mailbox."; PF-19mi part 2 stores the sent row with the original's thread at send time.
+* **M6 taken:** concept §3 BR-3 and the board: the Failed card says "Disconnect it, then connect it again." (`connections.ts:177` answers `address-in-use` while Failed).
+* **M7 taken:** concept §3 BR-6 and §6: the Unmatched list shows its total and pages past 200; the view gains the mailbox's masked address for "via".
+* Minors: m1, m2, m4, m5 taken in concept §1, §3 BR-6 and §4; m3 (a null kind lands on `/account/email`) and m6 (My account → "Unmatched" at `/platform/unmatched`) added to concept §3 BR-5 and §4; m7 is for the build (the Link panel uses the app's `Panel`).
+* The challenger's three founder questions: Question 1 is concept Question 2 (yes); Questions 2 and 3 are settled by M6 and M2.
 
 ## Agreement
 
