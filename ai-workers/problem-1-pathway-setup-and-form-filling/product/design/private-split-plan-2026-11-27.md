@@ -1,7 +1,7 @@
 # Private split: the move plan (lane private-split, 27 Nov 2026)
 
 Status: **Step 1, plan only. Nothing moves until the tech lead approves this plan on its PR.**
-Source rows: lab register LR-115 to LR-120 (`design/lab-register-2026-11-27.md`, Lead's branch `lead/2026-11-27-lead3-records2`, PR #3909).
+Source rows: lab register LR-115 to LR-120 (`history/lab-2026-12-06/lab-register-2026-11-27.md`, Lead's branch `lead/2026-11-27-lead3-records2`, PR #3909).
 Read at: xpatready `origin/main` e071cb8fa (27 Nov 2026). Reader lists below were produced by `git grep` over every file
 GitHub, Claude Code or a person's tool runs: `.github/`, `.githooks/`, `.claude/` (settings, skills, agents), `.mergify.yml`,
 `CLAUDE.md`, `AGENTS.md`, `product/tools/`, `ai-workers/tools/`, and `prototype/` (only where it names `product/<path>`).

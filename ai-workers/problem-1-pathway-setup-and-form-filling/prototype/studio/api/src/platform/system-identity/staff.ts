@@ -193,7 +193,10 @@ export class SystemStaffAccess {
       const added = to.filter((r) => !from.includes(r)), removed = from.filter((r) => !to.includes(r));
       SystemStaffAccess.ownerRole(actor, added.includes(OWNER) || removed.includes(OWNER), line.reason);
       if (removed.includes(OWNER) && t.status === "ACTIVE") await SystemStaffAccess.lastOwner(tx, t.id);
-      if (removed.length) await tx.platSystemRoleGrant.updateMany({ where: { staffId: t.id, endedAt: null, roleCode: { in: removed } }, data: { endedAt: now } });
+      // QA-887: a grant ends at the later of now and its own start, worked out by the database (granted_at keeps microseconds,
+      // a JS date does not), so a grant dated by the database's clock after this app's clock never trips
+      // plat_system_role_grant_ends_later (a 500).
+      if (removed.length) await tx.$executeRaw`update plat_system_role_grant set ended_at = greatest(${now}::timestamptz, granted_at) where staff_id = ${t.id}::uuid and ended_at is null and role_code = any(${removed}::text[])`;
       if (added.length) await tx.platSystemRoleGrant.createMany({ data: added.map((roleCode) => ({ staffId: t.id, roleCode, grantedAt: now })) });
       // Breaker r1 M1: losing the last Owner or Admin role makes them an inactive account manager, as a deactivation does.
       const am = (r: string[]) => r.some((x) => (AM_ROLES as readonly string[]).includes(x));
