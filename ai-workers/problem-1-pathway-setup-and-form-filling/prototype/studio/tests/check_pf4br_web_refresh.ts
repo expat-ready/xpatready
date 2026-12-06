@@ -291,6 +291,22 @@ try {
   const back8 = p7.waitForResponse((r) => r.url().endsWith("/api/platform/session/refresh"), { timeout: 10_000 }).then((r) => r.status(), () => 0);
   await p7.keyboard.press("Shift");
   ok("PF-4br 2 W8 pass: once the server answers again, the next key refreshes (200) and the person is still signed in", (await back8) === 200 && (await p7.locator("[data-staff-name]").count()) === 1);
+
+  // ------------------------------------------------------------------- W9 (review r2 finding 5): Sign out in the Sales area
+  // Sales has its own header and Sign out. On a tab whose token ran out unused, it must still sign out (the cookie cleared,
+  // the mark cleared, the sign-in card), never refresh the session back.
+  await p7.goto(`${BASE}/front-office/leads`);   // a reload: restored through the cookie (as W2)
+  const out9 = p7.locator("header").getByRole("button", { name: "Sign out", exact: true });
+  await out9.waitFor({ timeout: 20_000 });
+  await p7.clock.fastForward(61 * 60_000);   // the token runs out, unused
+  await out9.click();
+  await p7.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 15_000 }).catch(() => {});
+  await p7.waitForTimeout(800);
+  const s9 = await storage(p7);
+  ok("PF-4br 2 W9 fail (review r2 finding 5): Sales' Sign out on a tab whose token ran out signs out: the sign-in card, the refresh cookie and the mark cleared",
+    (await p7.locator("[data-sign-in-card]").count()) >= 1 && (await cookieOf(c7)) === null && !s9.includes("xr-staff-signed-in") && (await out9.count()) === 0, { card: await p7.locator("[data-sign-in-card]").count(), cookie: !!(await cookieOf(c7)), mark: s9.includes("xr-staff-signed-in") });
+  const t9 = watch(await c7.newPage()); await t9.goto(`${BASE}/account`);
+  ok("PF-4br 2 W9 pass: after it, a new tab shows the plain sign-in card and sends no refresh", (await card(t9)) && refreshes(t9).length === 0);
   await c7.close();
   ok("PF-4br 2: no page error in any browser", errors.length === 0, errors);
 } finally {

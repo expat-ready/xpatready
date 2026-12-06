@@ -117,3 +117,84 @@ What I could not test:
 
 Reviewer: Changes c4a1ec3ac6be09b4098367664efe0d24a8c0c376
 Verdict: Changes c4a1ec3ac6be09b4098367664efe0d24a8c0c376
+
+---
+
+# Review round 2: diff only, `c4a1ec3ac6..c7ed02a5bc`
+
+Read only `git diff c4a1ec3ac6be09b4098367664efe0d24a8c0c376 c7ed02a5bce120050a0daf34042788b5e699f952`: `web/src/modules/platform/session.ts` and `tests/check_pf4br_web_refresh.ts` (the rest is the PR body and reports). To see who the changed `setStaffToken(null)` now affects, I listed its callers; nothing outside the diff is raised. Still a **risky PR** (sign-in and sessions, REVIEW.md §5).
+
+**Summary: 1 Important, 1 Nit, 0 Pre-existing.**
+
+## What was run (isolated copy `runtime_pf4br2r` on :4591, never :4400; stopped after, database removed)
+* `tsx studio/tests/check_pf4br_web_refresh.ts 4591 xr_studio_runtime_pf4br2r`: **28/28 passed**, no page errors. The new tests W6, W7 and W8 pass.
+* Probe in the scratchpad (outside the repo; a copy of the check's helpers with a new body): sign in on `/account`, open `/front-office/leads`, let the token run out unused (fast-forward 61 min), then click the Sales header's **Sign out**. Control: the same steps with no fast-forward.
+
+## Round 1 findings
+* **1 (I1, wrong person after a refresh): fixed.** `session.ts:124` compares `personOf` (issuer and subject) of the new token with the old one. When they differ, it drops this tab as `SIGN_IN_AGAIN` and keeps the browser's mark for the other person. W6: tab A's calls after the refresh all carry X's subject, tab A shows "Please sign in again", and tab B stays signed in as Y. `staffScope` now uses the same `personOf`, so the two cannot drift apart.
+* **2 (I2, the first click after an idle hour signs the person out): fixed centrally,** as option (b). `session.ts:79` and `:99`: while the session is dormant, `setStaffToken(null)` and `endSession(reason)` refresh instead of ending. `endSession(null)` still ends. W7 holds the refresh back so the no-token Export CSV goes first. It is 401, the person stays signed in, and the next export answers 200. **But the central change opens a new bug:** finding 5.
+* **3 (Nit, test file name): resolved** in the PR body. Accepted.
+* **4 (Pre-existing, AG-1-55 message lost on refresh):** not in this diff; it stays logged for a later row.
+* **Breaker M2: fixed.** `:133-134` returns `live(memory)`, so a 503 or network failure leaves a run-out session dormant. `:221` then throws 503 `SIGN_IN_PROVIDER_BUSY` and sends nothing. W8 shows no bare staff call, no sign-in card and the mark kept, and the next key gets 200.
+* **Breaker m1, m2, m3 left unchanged: agree.**
+  * m1: the plain card after a 503 on restore is honest.
+  * m2: local stand-in only.
+  * m3: the server refuses the leftover cookie, so it gives no access.
+
+## New findings (in this diff)
+
+**5. Important: on a dormant tab, the Sales area's Sign out no longer signs the person out** (bug class: regression from a changed meaning / sign-out that does not end the session; root cause, not symptom).
+* Where: `web/src/modules/platform/session.ts:79` (`if (!token && dormant()) { void refreshStaffToken(); return; }`) together with its one sign-out caller, `web/src/modules/front-office/sales/sales-frame.tsx:75` (`signOut = () => { signOutHere(); setStaffToken(null); … }`).
+* The bug: before this diff, `setStaffToken(null)` always ended the session. Now, on a dormant session, it refreshes instead. The Sales header's Sign out relies on the old meaning.
+* Steps: sign in, open Sales, leave the tab visible and unused for over an hour, then click **Sign out**.
+  * The `pointerdown` starts a refresh, and the click's `setStaffToken(null)` joins it.
+  * The refresh answers 200 for the same person, so the session continues.
+* Probe output (dormant):
+  * After the click: `POST /session/refresh` (200), then 8 staff calls with a bearer (`/platform/me`, `/front-office/leads` …).
+  * The Sign out button is still shown.
+  * localStorage still holds `xr-staff-signed-in: "1"`.
+  * Meanwhile `signOutHere()` has already told the person's other windows to sign out and has dropped the drafts.
+* Probe output (control, not dormant): the button is gone and the mark is cleared. So the fault is the new line 79.
+* Why Important: a person who presses Sign out (a shared office computer) stays signed in, and nothing shows it failed. This is the trust and security class REVIEW.md §5 names for session PRs.
+* Fix, either:
+  * Make the Sales Sign out use the real one: `void signOutStaff()`, as `platform/frame.tsx:118` does after `signOutHere()`. This also ends the refresh cookie at the server.
+  * Or at least `endSession(null)`, which still ends a dormant session (`:99`).
+  * Add a fail test: dormant token, then Sales Sign out, then no staff call with a bearer and the mark cleared. Optionally, rename the dormant branch so `setStaffToken(null)` can never be a sign-out (e.g. only the 401-with-no-token sites call a new `unsentRefused()`).
+
+**6. Nit: a leftover doc comment** (bug class: stale comment).
+* Where: `session.ts:72`. The old `/** A new session (or none) … */` line now sits above `dormant`, and `:75` repeats it above `setStaffToken`.
+* Fix: delete line 72.
+
+## Journey test (reviewer role, round 2, 2026-12-06; the one score for this check)
+| Journey | Round 1 | Round 2 |
+|---|---|---|
+| J1–J4 | held | held (W1–W5) |
+| J5: second person in the same browser | failed | **held** (W6) |
+| J6: comes back and clicks a download first | failed | **held** (W7) |
+| J7 (new): comes back after an hour, Sales "Sign out" | – | **failed** (finding 5, probe) |
+| J8 (new): the server is briefly down while the token runs out | – | held (W8): nothing goes without a token, and the next key recovers |
+
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | ½ | J7: Sign out from Sales after an idle hour leaves the person signed in. |
+| Next step obvious | 1 | "Please sign in again" above the form (W4, W6). |
+| Plain words | 1 | "Signing in could not be checked just now. Try again in a minute." |
+| Feedback and state | 1 | No silent sign-out on a dormant click (W7). |
+| Correct data | 1 | W6: no call carries the other person's token. |
+| Error recovery | 1 | 503 then recovery (W8). The 28-day limit, then back in by keyboard (W4). |
+| Accessibility and screen sizes | 1 | axe clean on W2 and W4 (1440); the round 1 checks at 1024 and 400 px are unchanged by this diff. |
+| Speed | 1 | A refresh still reloads nothing for the same person. |
+| Visual quality | 1 | Unchanged from round 1. |
+| Trust and sources | ½ | A Sign out that does not sign out (J7). |
+
+**Score: 9/10.** Most valuable fix: finding 5.
+
+What I could not test:
+* A real screen reader.
+* A real Cognito pool.
+* An intended user's own unaided walk (D17 and D20 stay with the founder).
+
+**Verdict: Block** (round 2, REVIEW.md §4 and §6: one open Important on a risky PR; the tech lead decides). To fix: finding 5, with its fail test. Finding 6 is optional.
+
+Reviewer: Block c7ed02a5bce120050a0daf34042788b5e699f952
+Verdict: Block c7ed02a5bce120050a0daf34042788b5e699f952
