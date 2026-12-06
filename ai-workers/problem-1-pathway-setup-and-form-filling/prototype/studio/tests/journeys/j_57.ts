@@ -6,8 +6,9 @@
 // fails, and its label names the part.
 // Done when (CAPABILITIES R1.57): "A client pays by card through the firm's own account in test mode; the money is booked
 // to operating, never trust (P-567); a failed card leaves the invoice unpaid with the reason".
-//   W1 (the payment account): the account's status is read from Stripe (never seeded as Active) and the Owner's Getting
-//       paid › Card payments says clients can pay by card; a non-Owner is refused (403).
+//   W1 (the payment account): the account's status is read from Stripe by the Owner's check on return from onboarding
+//       (FO-7c part 5; seeded PENDING, never Active) and the Owner's Getting paid › Card payments says clients can pay by
+//       card; the same state again changes nothing; a non-Owner is refused (403); another firm's Owner reaches only their own.
 //   W2 (the pay link): an issued invoice gives a no-login link for its full amount due; a trust request gives none.
 //   W3 (the client opens it): no sign-in; the firm, the invoice number, the amount due and one "Pay … by card" button.
 //   W4 (the card pays): Stripe's hosted page, in test mode, on the firm's own account; test card 4242 4242 4242 4242.
@@ -26,8 +27,9 @@
 //   zsh studio/tools/isolated.sh j57 4457 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh j57 4457 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_57.ts j57 4457
 // R1.57-j57b, the optional fake-rail mode (J57_RAIL=fake, ignored when J57_STRIPE_ACCOUNT is set): on a local copy with no
 // Stripe key, the server binds FO-7c2b part 2's fake rail and its own stand-in hosted page ("Pay (test card)", "Decline
-// (test card)"). The walk then writes firm A's account ACTIVE by SQL (a stand-in, as j_61 does) and walks W3-W6 and W9
-// on that page; only what proves Stripe itself stays failing on part 5: W1's account read from Stripe, and W4's test mode.
+// (test card)"). The walk seeds firm A's account PENDING, and the Owner's check (FO-7c part 5) reads it ACTIVE from the fake
+// rail (it reads any account as charges enabled), then walks W3-W6 and W9 on that page; only what proves Stripe itself
+// stays failing on part 5: W1's account read from Stripe, and W4's test mode.
 //   ... && J57_RAIL=fake tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_57.ts j57 4457
 import "reflect-metadata";
 import { mkdirSync } from "node:fs";
@@ -55,8 +57,8 @@ const TRAIL = LIVE || FAKE ? "" : T5;
 /** Review I1 (j57b): main's words, written here because this branch's base predates them (merge main only on conflict,
  *  P-270): card/failures.ts DECLINED (the app's fallback when the processor gives none) and card/rail.ts FAKE_DECLINE. */
 const DECLINED = "The card was declined.", FAKE_DECLINE = { message: "Your card was declined." } as const;
-/** Review N2 (j57b): a step that passes on the account written ACTIVE by SQL says so in fake mode. */
-const STAND = FAKE ? " (account ACTIVE by SQL stand-in, fake rail)" : "";
+/** Review N2 (j57b): a step that passes on the fake rail's account says so in fake mode (ACTIVE by its read since FO-7c part 5). */
+const STAND = FAKE ? " (account ACTIVE by the fake rail's read, FO-7c part 5)" : "";
 const RAIL = FAKE ? "the copy's fake hosted page (FO-7c2b part 2, fake rail)" : "Stripe's hosted page (test mode, the firm's own account)";
 /** Review M4 (#3692): each step names the parts it needs, whatever the copy (P-606). */
 const PART = { p2a: "FO-7c part 2a (#3633)", p2b: "FO-7c part 2b", s1: "FO-7s2 part 1", s2: "FO-7s2 part 2", p5: "part 5 (test-mode proof)", s3a: "FO-7s3a part 1 (Money › Payments)" };
@@ -89,6 +91,20 @@ async function payOnFake(p: Page, button: "Pay (test card)" | "Decline (test car
   await p.getByRole("button", { name: button }).click();
 }
 
+/** Lead 33 (6 Dec): which sandbox the key belongs to: Stripe's own account for the key (GET /v1/account; its id, acct_…,
+ *  is not a secret), printed beside the connected account so a "cannot be read" says at once whether they differ. The key
+ *  itself is never printed. Keyed runs only (walks-stripe.yml's j_57 job). */
+async function keyAccount(): Promise<string> {
+  const key = process.env.PLATFORM_STRIPE_SECRET_KEY ?? "";
+  if (!/^sk_test_[A-Za-z0-9]{8,255}$/.test(key)) return "no test key in this process";
+  try {
+    const r = await fetch("https://api.stripe.com/v1/account", { headers: { authorization: `Bearer ${key}` } });
+    const id = ((await r.json().catch(() => null)) as { id?: unknown } | null)?.id;
+    return typeof id === "string" && /^acct_[A-Za-z0-9]{1,64}$/.test(id) ? id : `not read (HTTP ${r.status})`;
+  } catch (e) { return `not read (${(e as Error).name})`; }
+}
+if (LIVE) console.log(`  the key's own Stripe account (GET /v1/account): ${await keyAccount()}; the firm's connected account (J57_STRIPE_ACCOUNT): ${ACCOUNT}`);
+
 try {
   // ------------------------------------------------------------------------------------------------ setup (Sample)
   await seedSampleFirms(db);
@@ -116,15 +132,26 @@ try {
   };
   // Review M1 (#3692): the account is seeded PENDING (the Owner's hosted sign-up is done once in the sandbox, P-824); its
   // ACTIVE comes from Stripe through part 5's account read, never from this seed.
-  if (FAKE) sql(`insert into money_payment_account (firm_id, stripe_account_id, status, charges_enabled, payouts_enabled, updated_at) values ('${A}', 'acct_1SampleJ57${run}', 'ACTIVE', true, true, now()) on conflict (firm_id) do update set stripe_account_id = excluded.stripe_account_id, status = 'ACTIVE', charges_enabled = true, payouts_enabled = true`);   // stand-in (said): the fake rail takes any account
-  if (LIVE) sql(`insert into money_payment_account (firm_id, stripe_account_id, status, charges_enabled, payouts_enabled, updated_at) values ('${A}', '${ACCOUNT}', 'PENDING', false, false, now()) on conflict (firm_id) do update set stripe_account_id = excluded.stripe_account_id, status = 'PENDING', charges_enabled = false, payouts_enabled = false`);
+  // FO-7c part 5: seeded PENDING on both rails; the fake rail (local) reads any account as charges enabled, Stripe reads the real one.
+  if (LIVE || FAKE) sql(`insert into money_payment_account (firm_id, stripe_account_id, status, charges_enabled, payouts_enabled, updated_at) values ('${A}', '${LIVE ? ACCOUNT : `acct_1SampleJ57${run}`}', 'PENDING', false, false, now()) on conflict (firm_id) do update set stripe_account_id = excluded.stripe_account_id, status = 'PENDING', charges_enabled = false, payouts_enabled = false`);
   const INV = await issued(TA, PA, 125000, "Professional fee: work permit application"), INV2 = await issued(TA, PA, 30000, "Professional fee: document review");
   ok("J-57 setup: two issued invoices of firm A (1,250.00 and 300.00, Sample)", /^INV-/.test(INV.number) && /^INV-/.test(INV2.number) && INV.dueMinor > 0, [INV, INV2]);
 
   // ------------------------------------------------------------------------------------------- W1: the payment account
-  const acct = await api(TA, "GET", "/front-office/money/payment-account"), acctO = await api(TO, "GET", "/front-office/money/payment-account");
-  ok(`R1.57 W1: the Owner reads the firm's payment account as ACTIVE with charges on, as Stripe reports it${needsAll("p5")}${T5}`, LIVE && acct.status === 200 && acct.body?.status === "ACTIVE" && acct.body?.chargesEnabled === true, acct.body);
-  ok("R1.57 W1 fail: a person without agent/payment-rail:connect (a case officer) is refused (403)", acctO.status === 403, acctO.status);
+  // FO-7c part 5: the Owner's return from Stripe's hosted onboarding reads the account from the rail (POST …/check), the
+  // same rule as an account event; the seed above is PENDING, so ACTIVE can only come from that read.
+  const CHECK = "/front-office/money/payment-account/check", ACCT = "/front-office/money/payment-account";
+  const checkLines = () => Number(sql(`select count(*) from audit_event where firm_id = '${A}' and action like 'payment_account.%' and detail->>'check' = 'owner'`));
+  const seeded = sql(`select coalesce((select status::text from money_payment_account where firm_id = '${A}'), 'none')`);
+  const checkO = await api(TO, "POST", CHECK), checkB = await api(TB, "POST", CHECK);
+  const check1 = await api(TA, "POST", CHECK), lines1 = checkLines(), check2 = await api(TA, "POST", CHECK);
+  const acct = await api(TA, "GET", ACCT), acctO = await api(TO, "GET", ACCT);
+  if (check1.body?.code === "PAYMENT_ACCOUNT_NOT_READABLE") console.log("  Question for the tech lead: Stripe answers the account cannot be read with this key: the key and J57_STRIPE_ACCOUNT are from different sandboxes (see the key's own account above)");
+  ok(`R1.57 W1: the Owner's check reads the account from Stripe: PENDING (seeded) → ACTIVE with charges on, as Stripe reports it${needsAll("p5")}${T5}`, LIVE && seeded === "PENDING" && check1.status === 200 && check1.body?.status === "ACTIVE" && acct.body?.status === "ACTIVE" && acct.body?.chargesEnabled === true, { seeded, check: check1.body });
+  if (FAKE) ok("R1.57 W1 (fake rail, FO-7c part 5): the Owner's check reads the account from the rail: PENDING (seeded) → ACTIVE with charges on, one audit line by the Owner", seeded === "PENDING" && check1.status === 200 && check1.body?.status === "ACTIVE" && check1.body?.chargesEnabled === true && acct.body?.status === "ACTIVE" && lines1 === 1, { seeded, check: check1.body, lines1 });
+  if (LIVE || FAKE) ok("R1.57 W1 fail (FO-7c part 5): the rail reports the same state again → the second check changes nothing (no second audit line)", check2.status === 200 && check2.body?.status === "ACTIVE" && checkLines() === lines1 && lines1 === 1, { check2: check2.body, lines1, now: checkLines() });
+  ok("R1.57 W1 fail: a person without agent/payment-rail:connect (a case officer) is refused (403), on the status and on the check", acctO.status === 403 && checkO.status === 403, [acctO.status, checkO.status]);
+  ok("R1.57 W1 fail (FO-7c part 5): another firm's Owner checks only their own firm (no connected account: NOT_CONNECTED); firm A's account is untouched by it", checkB.status === 200 && checkB.body?.status === "NOT_CONNECTED" && sql(`select count(*) from money_payment_account where firm_id = '${B}'`) === "0", checkB.body);
 
   // ---------------------------------------------------------------------------------------------- W2: the pay link
   const link = await api(TA, "POST", `/front-office/money/invoices/${INV.id}/pay-link`), url = String(link.body?.url ?? ""), token = url.split("/money/pay/")[1] ?? "";

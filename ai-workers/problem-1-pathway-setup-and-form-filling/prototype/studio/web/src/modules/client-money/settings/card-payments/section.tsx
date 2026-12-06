@@ -4,13 +4,13 @@
 // manages card payments" and no button (FO-7c answers them 403). Their "Card payments: on / off" line needs a read no route
 // answers yet: challenge.md, build discovery FO-7s2-1 (PR Question 2).
 import * as React from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { Button, Notice } from "@/components/ui/controls";
 import { usePlatformStaff } from "@/modules/platform/frame";
 import { staffApi, StaffApiError, useStaffToken } from "@/modules/platform/session";
 import { ConfirmItsYou, staffChange, takeWaiting } from "@/modules/platform/staff/step-up";
-import { Account, ACCOUNT_PATH, backWords, CONNECT_KEY, GETTING_PAID_HOME, Onboarding, ONBOARDING_PATH, READ_FAILED, refusalWords, safeStripeUrl, said } from "./contract";
+import { Account, ACCOUNT_PATH, backWords, CHECK_PATH, checkable, CONNECT_KEY, GETTING_PAID_HOME, Onboarding, ONBOARDING_PATH, READ_FAILED, refusalWords, safeStripeUrl, said } from "./contract";
 
 const WAIT_ID = "card-payments";   // the change kept across "Confirm it's you" (one per page, never a person's id)
 /** Review round 2 (break M1): the shared dialog keeps the change only after its own first read, so a Cancel pressed before
@@ -28,7 +28,23 @@ export function CardPaymentsSection({ go = (u: string) => window.location.assign
   const [busy, setBusy] = React.useState(false), [error, setError] = React.useState<string | null>(null);
   const [ask, setAsk] = React.useState<React.ComponentProps<typeof ConfirmItsYou>["ask"]>(null);
   const inFlight = React.useRef(false), button = React.useRef<HTMLButtonElement>(null), refused = React.useRef<HTMLDivElement>(null);
-  const q = useQuery({ queryKey: ["fo", "money", "payment-account", token], enabled: !!token && owner, retry: false, queryFn: async () => Account.parse(await staffApi(ACCOUNT_PATH)) });
+  // FO-7c part 5: back from Stripe (`?account=return`), the first read asks Stripe through FO-7c's check (one read, so no
+  // older GET answer can land after it); a refused check falls back to the stored status with the read-failed words.
+  const checkFirst = React.useRef(backParam === "return"), [checkError, setCheckError] = React.useState<string | null>(null), [checking, setChecking] = React.useState(false);
+  const key = ["fo", "money", "payment-account", token], qc = useQueryClient();
+  const q = useQuery({ queryKey: key, enabled: !!token && owner, retry: false, queryFn: async () => {
+    if (checkFirst.current) {
+      checkFirst.current = false;
+      try { return Account.parse(await staffApi(CHECK_PATH, { method: "POST", json: {} })); } catch { setCheckError(READ_FAILED); }
+    }
+    return Account.parse(await staffApi(ACCOUNT_PATH));
+  } });
+  /** "Check again": one read from Stripe at a time; its answer replaces the shown status. */
+  const checkAgain = async () => {
+    if (checking) return;
+    setChecking(true); setCheckError(null);
+    try { qc.setQueryData(key, Account.parse(await staffApi(CHECK_PATH, { method: "POST", json: {} }))); } catch { setCheckError(READ_FAILED); } finally { setChecking(false); }
+  };
 
   const connect = async () => {
     if (inFlight.current) return;   // one Connect at a time, however fast the clicks (break m7)
@@ -75,7 +91,11 @@ export function CardPaymentsSection({ go = (u: string) => window.location.assign
             <>
               <p className={s.tone === "danger" ? "text-sm font-medium text-danger" : "text-sm"} role={s.broken ? "alert" : undefined} data-card-words>{s.words}</p>
               {s.broken && a.status !== "PENDING" ? <p className="text-sm text-text-muted">Until you reconnect, clients see your payment details instead of a card button.</p> : null}
-              {s.step ? <div><Button ref={button} busy={busy} onClick={() => void connect()} data-card-step>{s.step}</Button></div> : null}
+              {s.step || checkable(a.status) ? <div className="flex flex-wrap gap-2">
+                {s.step ? <Button ref={button} busy={busy} onClick={() => void connect()} data-card-step>{s.step}</Button> : null}
+                {checkable(a.status) ? <Button variant="outline" busy={checking} onClick={() => void checkAgain()} data-card-check>Check again</Button> : null}
+              </div> : null}
+              {checkError ? <p role="alert" className="text-sm text-danger" data-card-check-error>{checkError}</p> : null}
             </>
           )}
       {error ? <div ref={refused} tabIndex={-1} className="outline-none"><Notice tone="danger" title="Not connected"><span data-card-refused>{error}</span></Notice></div> : null}
