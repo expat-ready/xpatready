@@ -60,7 +60,7 @@ const Empty = z.strictObject({});
 /** PF-28: the provider's return. Its own words (OAuth 2.0 §4.1.2, §4.1.2.1) and the extras Google and Microsoft add;
  *  any other field is refused by name (422), never read. */
 const ret = z.string().max(4096).optional();
-export const CallbackQuery = z.strictObject({ code: ret, state: ret, error: ret, error_description: ret, error_uri: ret, scope: ret, authuser: ret, prompt: ret, hd: ret, iss: ret, session_state: ret, client_info: ret });
+export const CallbackQuery = z.strictObject({ code: ret, state: ret, error: ret, error_description: ret, error_uri: ret, scope: ret, authuser: ret, prompt: ret, hd: ret, iss: ret, session_state: ret, client_info: ret, error_subcode: ret });
 const PROVIDERS: Record<string, CalendarProvider> = { google: "GOOGLE", microsoft: "MICROSOFT" };
 
 export type MyCalendarView = CalendarStatus & { providers: CalendarProvider[]; available: boolean };
@@ -106,7 +106,8 @@ export class MyCalendar {
     return this.view(ctx, {});
   }
 
-  /** The provider's return: never throws; the answer is where the browser goes next. `bound` is the state the sign-in
+  /** The provider's return: a field outside CallbackQuery is refused 422 by name (PF-28; nothing stored, the cookie kept);
+   *  otherwise it never throws, and the answer is where the browser goes next. `bound` is the state the sign-in
    *  cookie holds (the browser that started it). */
   async callback(query: unknown, bound = ""): Promise<string> {
     const q = parseInput(CallbackQuery, query ?? {});
