@@ -128,11 +128,25 @@ async function payOnStripe(p: Page, card: string) {
   // or "CA$" text; if US$ shows and CAD cannot be chosen, stop here, naming the cause (review round 2, revised I1).
   const usd = await inStripe(p, (r) => r.getByText(/US\$/), 2_000);
   if (usd) {
+    // Fresh review I1: the switch by its id or role first; the bare "CA$…" text only when neither is there; and the
+    // choice proven selected after the click (its own or its control's aria-checked/pressed/selected, or a checked
+    // input inside it), else stop at W4 naming the cause. N1: the note only once it is proven.
     const cad = await inStripe(p, (r) => r.locator('[data-testid="currency-cad"], #currency-cad, [id$="currency-cad"]')
-      .or(r.getByRole("radio", { name: /CA\$|CAD/ })).or(r.getByRole("button", { name: /CA\$|CAD/ })).or(r.getByText(/^\s*CA\$\s?[\d.,]+\s*$/)), 3_000);
-    if (!cad) throw new Error("QA-885: Checkout shows US$ (adaptive pricing) and no CAD choice was found on the page or in its frames; a USD payment would not be booked on the CAD invoice");
+      .or(r.getByRole("radio", { name: /CA\$|CAD/ })).or(r.getByRole("button", { name: /CA\$|CAD/ })), 3_000)
+      ?? await inStripe(p, (r) => r.getByText(/^\s*CA\$\s?[\d.,]+\s*$/), 1_000);
+    const cause = "QA-885: Checkout shows US$ (adaptive pricing) and CAD could not be chosen on the page or in its frames; a USD payment would not be booked on the CAD invoice";
+    if (!cad) throw new Error(`${cause} (no CAD choice found)`);
     await cad.click();
-    console.log("NOTE  QA-885: Checkout offered adaptive pricing; the walk chose CAD");
+    // No named function inside evaluate: tsx (esbuild keepNames) would wrap it in __name, which the browser lacks.
+    const chosen = async () => cad.evaluate((e) => {
+      const ctl = e.closest('[role="radio"], [role="button"], [role="tab"], [role="option"], button, label');
+      for (const x of [e, ctl]) for (const k of ["aria-checked", "aria-pressed", "aria-selected"]) if (x?.getAttribute(k) === "true") return true;
+      return !!(e as HTMLInputElement).checked || !!e.querySelector("input:checked") || !!(ctl?.querySelector("input:checked"));
+    }).catch((err) => { console.log(`NOTE  QA-885: the CAD check could not read the page: ${String(err).split("\n")[0]}`); return false; });
+    let ok = await chosen();
+    for (let i = 0; !ok && i < 10; i++) { await p.waitForTimeout(300); ok = await chosen(); }
+    if (!ok) throw new Error(`${cause} (clicked a CAD element, but it does not show as selected)`);
+    console.log("NOTE  QA-885: Checkout offered adaptive pricing; the walk chose CAD (shown selected)");
   }
   const email = await stripeField(p, STRIPE.email, 3_000);   // shown only when Checkout asks for it
   if (email && (await email.isEditable().catch(() => false))) await email.fill(`j57.${run}@example.org`);
