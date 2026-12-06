@@ -23,7 +23,9 @@ Title: records: R1.22 — Track T design: nothing left on screen; clause 3's run
 2. Does clause 3 wait for PF-11x-f2 (content hashes)? Recommended: no.
 3. Does R1.105's 90-day close follow P-916 to later? Recommended: yes.
 
-**Question for the tech lead:** this lane's `git push` is refused: "fatal: unable to access 'https://github.com/expat-ready/xpatready/': The requested URL returned error: 403" (6 tries, 21:57-22:01 IST); the commits are on the cloud copy only until access is fixed.
+**Push:** refused with 403 from 21:57 to 22:02 IST; fixed at 22:5x IST (cloud sessions now push as the team's bot account); pushed at 18a7b86afb.
+
+**Hand-over:** design only (Track T, P-931). Next: the founder answers questions 1-3; on a yes to 1, the Lead names the runtime row and starts `/next runtime` with `build-brief.md`; qa can run `qa-rewalk-brief.md` now (clauses 1, 2, 4; clause 3 stays *not* until question 1).
 
 Draft only: never labelled, marked ready or merged by this lane.
 
