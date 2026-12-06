@@ -41,6 +41,8 @@
 //      left out, it writes in the background, QA-N6), and no probe answered 500; fail: a control row stored after the sweep is caught.
 //   W5 the case side (/api/runtime, CS-V1, done; /api/link reads its link token first): an unknown field on its
 //      parameter-free routes answers 400 naming the field, and "not-a-uuid" in an id answers 404 (the one not-found).
+//      A catch-all (ALL) beside a route's own verbs answers 405 to a method the route does not serve (Lead 39 on #5339:
+//      CS-106c's lead-assessment is read-only); fail: each served verb there answers 2xx or 4xx, never 405 or 500.
 //   W6 QA-507: a JSON body with an unknown charset, and with an unknown Content-Encoding, answers a 4xx problem in words,
 //      never 500.
 //   W7 DW6 (if /api/hooks/stripe is served): a body that is not a Stripe event, unsigned, is refused 4xx and stores nothing.
@@ -546,8 +548,19 @@ try {
     const as: CallOpts = d.keys ? { token: tR } : { headers: { "x-actor": "user-O" } };
     if (!params.length && d.body && method !== "GET") { csProbes++; const a = await call(method, d.path, { ...as, body: JSON.stringify({ pf28Unknown: "x" }) }); if (!(a.status === 400 && named(a, "pf28Unknown"))) csBad.push(`${d.method} ${d.path} unknown → ${a.status}`); }
     if (!params.length && d.query && method === "GET") { csProbes++; const a = await call(method, `${d.path}?pf28Unknown=x`, { ...as }); if (!(a.status === 400 && named(a, "pf28Unknown"))) csBad.push(`${d.method} ${d.path} query-unknown → ${a.status}`); }
-    for (const prm of params.filter((x) => /id$/i.test(x))) { csProbes++; const a = await call(method, d.path.replace(/:[A-Za-z_]+/g, (m) => (m === prm ? "not-a-uuid" : randomUUID())), { ...as, body: d.body ? "{}" : undefined }); if (a.status !== 404) csBad.push(`${d.method} ${d.path} id${prm} → ${a.status}`); }
+    // Lead 39 on #5339: an ALL door beside the same path's own verbs serves none of the other methods: 405 is right there.
+    const unserved = d.method === "ALL" && cs.some((x) => x.path === d.path && x.method !== "ALL");
+    for (const prm of params.filter((x) => /id$/i.test(x))) { csProbes++; const a = await call(method, d.path.replace(/:[A-Za-z_]+/g, (m) => (m === prm ? "not-a-uuid" : randomUUID())), { ...as, body: d.body ? "{}" : undefined }); if (a.status !== 404 && !(unserved && a.status === 405)) csBad.push(`${d.method} ${d.path} id${prm} → ${a.status}`); }
   }
+  // Control (Lead 39): where an ALL door answers 405 for unserved methods, each verb the route serves still answers 2xx or 4xx
+  // (a random id: its own not-found), never 405 and never 500, so the 405 above never hides the route itself.
+  const served = cs.filter((d) => d.method !== "ALL" && cs.some((x) => x.method === "ALL" && x.path === d.path));
+  const servedBad: string[] = [];
+  for (const d of served) {
+    const a = await call(d.method, d.path.replace(/:[A-Za-z_]+/g, () => randomUUID()), { ...(d.keys ? { token: tR } : { headers: { "x-actor": "user-O" } }), body: d.body ? "{}" : undefined });
+    if (!(a.status >= 200 && a.status < 500 && a.status !== 405)) servedBad.push(`${d.method} ${d.path} → ${a.status}`);
+  }
+  ok(`J-10 W5 fail (Lead 39): beside a read-only catch-all, each served verb answers 2xx or 4xx, never 405 or 500 (${served.length} served)`, served.length > 0 && servedBad.length === 0, { served: served.map((d) => `${d.method} ${d.path}`), servedBad });
   ok(`J-10 W5 case side (${cs.length} routes, ${csProbes} probes): an unknown field answers 400 naming it; a malformed id answers 404`, cs.length > 0 && csProbes > 0 && csBad.length === 0, csBad.slice(0, 12));
 
   // ------------------------------------------------------------------------------------------------ W6: QA-507

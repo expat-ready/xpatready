@@ -32,3 +32,13 @@ Lead 39: main merged once (P-270, #5339 was dirty), qa, 6 Dec:
   * **W2 front-office sales:** `POST /api/front-office/me/calendar/connect/:provider missing → 404` (FO-3s5, random `:provider`). It joins the W2 row.
   * **W5:** `ALL /api/runtime/cases/:id/lead-assessment id:id → 405`. CS-106c (984cc4608c, today) answers every write on that path 405 by design, before the id. j_10 W5 is therefore red on main too. It needs a walk line for a by-design 405 catch-all (or a ruling): a follow-up for qa, not in this PR's W3/W4 scope.
 **Staged for the Lead: Reviewer: Approve abc48f3f4d84cdd44876626c2621626c3df6fc26** (the merge head reviewed; the one commit after it adds only this records file).
+
+---
+Lead 39's W5 ruling, applied by qa:
+* **Change:** j_10 W5 counts 405 as a pass on an `ALL` door only where the same path has its own served verb (CS-106c's read-only lead-assessment). New control line: each served verb there answers 2xx or 4xx, never 405 or 500.
+* **Diff-only review:** j_10.ts only, +14 −1 (header, W5 loop, control). No other walk part changed.
+* **Fresh copy:**
+  * J-10 W5 case side: PASS (117 routes, 115 probes).
+  * J-10 W5 fail (control): PASS (`GET /api/runtime/cases/:id/lead-assessment` answers 2xx/4xx).
+  * j_10 overall: 17 PASS, 4 FAIL. The 4 are W2 platform, W2 front-office sales (calendar `:provider`), W2 money and W3 over-long, all waiting for the W2 follow-up.
+* **Staged for the Lead:** the Approve line, with the full head of this push, is given in qa's reply (a file cannot name the commit that holds it).
