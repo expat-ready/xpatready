@@ -40,6 +40,12 @@
 // deletes a new chain's lines and its state row between its first anchor and a failed index write; and a state row
 // planted for an unknown chain makes the index read as short, so no chain gets its first anchor (loud: audit_write_failed
 // on 'platform' each day and an error line each run, never silent).
+// Expired, not tampered (AUD-2s, R1.97; breaker M1, Lead 36 on #5338): on a capped archive only (archive.keepDays set:
+// staging, whose bucket removes each object keepDays + 1 days after it is written), an anchor, or an index entry, that is
+// missing once the line it stands for is at least keepDays + 1 days old (the anchored line for a head, the chain's first
+// line for its index entry; a line is always written before its anchor, so a younger one can never pass) is expired:
+// logged audit_chain_anchor_expired, the chain is verified from genesis and a fresh head and index entry are written.
+// Inside that window, or on an uncapped archive (production), a missing anchor is still a mismatch (audit_chain_break).
 // The archive unset (PLATFORM_AUDIT_ARCHIVE_BUCKET, local copies and CI's server) logs audit_chain_anchor_off each run.
 // Reading every firm's lines crosses the firm walls: the job runs on its declared bypass use (anchor.bypass.ts, audit
 // "platform") and writes its one firm-less platform.bypass line first.
@@ -131,9 +137,12 @@ export class AuditChainAnchor {
     let indexed = new Set<string>(), alertError: unknown = null;
     try {
       indexed = new Set((await this.tries("index", () => this.archive!.list(`${ANCHOR_INDEX}/`))).map((k) => /^audit-chain-index\/([a-z0-9-]+)\.json$/.exec(k)?.[1] ?? "").filter((k) => CHAIN.test(k)));
-      // An index that lacks a chain our table saw anchored is not trusted (a short or empty listing): no chain starts afresh this run.
-      const missing = rows.find((r) => BigInt(r.seq) > 0n && !indexed.has(r.k));
-      if (missing) throw new Error(`audit anchor: the archive's index lists no entry for a chain anchored before`);
+      // An index that lacks a chain our table saw anchored is not trusted (a short or empty listing): no chain starts afresh
+      // this run; on a capped archive an entry whose chain began keepDays + 1 days ago or earlier is expired instead (AUD-2s).
+      for (const r of rows.filter((x) => BigInt(x.seq) > 0n && !indexed.has(x.k))) {
+        if (!(await this.expired(r.k, "first"))) throw new Error(`audit anchor: the archive's index lists no entry for a chain anchored before`);
+        log().write("warn", "audit_chain_anchor_expired", { chainKey: r.k, what: "index" });
+      }
     } catch (e) {   // without the index a chain with no lines left could go unseen: alerted on 'platform', the others still run
       out.failed.push("index");
       log().write("error", "audit_chain_anchor_failed", { chainKey: "index", tries: ANCHOR_TRIES, error: e });
@@ -217,6 +226,10 @@ export class AuditChainAnchor {
     const seqs = listed.map((k) => seqOfKey(key, k)!).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     const top = seqs.at(-1);
     if (top === undefined) {
+      if (hint > 0n && (await this.expired(key, hint))) {   // AUD-2s: removed by a capped archive's lifecycle, not tampered
+        log().write("warn", "audit_chain_anchor_expired", { chainKey: key, what: "head", seq: String(hint) });
+        return null;
+      }
       if (hint > 0n || indexed === true) throw new Mismatch(hint > 0n ? hint : 1n);   // anchored before, but the archive lists none (from there)
       if (indexed === "unknown") throw new Error("audit anchor: the archive's index could not be read, so a first anchor is not written");
       return null;
@@ -226,6 +239,19 @@ export class AuditChainAnchor {
     const a = parseAnchor(key, top, o.bytes);
     if (!a) throw new Mismatch(top);
     return a;
+  }
+
+  /** AUD-2s: on a capped archive, whether the line an archive object stands for (the anchored seq, or the chain's first
+   *  line) was written at least keepDays + 1 days ago, so its object may have been removed by the bucket's lifecycle.
+   *  Uncapped (production), or no such line: never. */
+  private async expired(key: string, seq: bigint | "first"): Promise<boolean> {
+    const days = this.archive?.keepDays;
+    if (typeof days !== "number") return false;
+    const cutoff = new Date(this.now().getTime() - (days + 1) * 86_400_000);
+    const [r] = seq === "first"
+      ? await this.db.$queryRaw<{ ok: boolean }[]>`SELECT COALESCE((SELECT "at" <= ${cutoff} FROM "audit_event" WHERE "chain_key" = ${key} ORDER BY "seq" LIMIT 1), false) AS ok`
+      : await this.db.$queryRaw<{ ok: boolean }[]>`SELECT EXISTS (SELECT 1 FROM "audit_event" WHERE "chain_key" = ${key} AND "seq" = ${seq} AND "at" <= ${cutoff}) AS ok`;
+    return r?.ok === true;
   }
 
   /** The line at the anchored seq is there, holds the anchored hash, and its content still gives it. */
