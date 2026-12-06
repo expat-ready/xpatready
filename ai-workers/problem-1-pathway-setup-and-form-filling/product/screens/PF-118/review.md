@@ -1,93 +1,156 @@
-# Review: PF-118 part 1, the Demo firm marker (R1.118, platform analytics)
+# Review: PF-118 part 3, our console's Analytics page (R1.118, platform analytics: Business, Usage, audited CSV)
 
-Reviewed commit `098ab7cef1a1ca9f6594304f086e5a70ed3b05c4` (diff against origin/main `8bfbfcf94d`), round 1. Risky PR (migration, permissions, billing: REVIEW.md §5).
-While this review ran, commit `12f85c5615` (the builder's answer to the breaker's round 1) was pushed. It is **not** reviewed here: round 2 is diff only, `git diff 098ab7cef1..12f85c5615`.
-Paths below are under `ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/` unless shown otherwise.
+Reviewed commit `b1586ab40ff682b37dd6c2fa3dd607c3cc2491b4` (`git diff origin/main...b1586ab40`), round 1. Part 1's review that stood in
+this file is in git history. **Risky PR** (a permission key and a migration: REVIEW.md §5), so each Important is fixed or resolved with a
+one-line reason before Approve. Paths are under `ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/`.
 
-**Summary: 3 Important, 2 Nit, 1 Pre-existing.** Verdict: **Changes** (each Important has a clear fix). I1 and I2 confirm the breaker's B1, M1 and M2 independently; they are not new causes.
+**1 Important, 2 Nit, 0 Pre-existing**
 
-## What I ran (isolated copy `rev_pf118` on :4493, own scratch databases, US$0, no live calls; stopped after)
-* `tests/check_pf118_demo_marker.ts`: **19 passed, 0 failed**.
-* `tests/check_pf12_walls.ts` (PF-12, the database walls between firms): **109 passed, 1 failed** (see I1).
-* `tests/check_aud3_access.ts` (AUD-3, every route's declared access): 67/0. `tests/check_bypass_uses.ts`: 52/0. `tests/check_pf8b_f7_data_walls.ts` (PF-8b F7, seeds under the walls): 17/17.
-* API typecheck: `tsc` ran out of memory on this machine, so it was not checked here (CI checks it).
-* A two-session write-skew probe in psql, and the API journeys and break-it pass (below).
+## What I ran (my own isolated copies, never :4400; live AI off, US$0)
+* `check_pf118_business_browser.ts 4493 xr_studio_rv118` with `JOURNEY_STRICT=1`: **18/18**.
+* `journeys/j_118.ts rv118b 4494` on a fresh copy, `JOURNEY_STRICT=1`: **16/16**. (Run on the copy the browser check had already
+  filled it gives 14/16, W3 and W4: it needs a fresh copy, as its header says. Not a finding.)
+* Break-it probes on 4494: HEAD on the CSV → 405, no line; `?from=…&firm=x` on the read is ignored (200, same numbers); the CSV body
+  (counts only, no name or email, no money); the audit row read from `audit_event` (below); 400 px and 512 px (1024 at 200 %) and
+  1440 px: no sideways scroll; screenshots of Business, Usage and Firms at 1440 (scratchpad, not committed).
 
 ## Findings
 
-**I1 Important: the two new trigger functions break PF-12's rule, and its guard suite is red** (bug class: wall convention broken, guard fails).
-`prisma/migrations/20261204124500_shared__pf118_demo_firm/migration.sql:40` and `:50` create `platform_firm_demo_free_plan()` and `platform_subscription_demo_paid()` as SECURITY INVOKER, owned by the migration role. PF-12's rule is that every trigger function on a firm table is SECURITY DEFINER and owned by `xr_wall_reader`, so that its cross-table read sees every firm's rows. `check_pf12_walls.ts` fails "every trigger function on a firm table runs as xr_wall_reader" and names exactly these two functions.
-Effect: as an invoker, `platform_subscription_demo_paid` reads `platform_firm_demo` through the caller's row security. A writer with no `app.firm_id` and no BYPASSRLS sees no marker, so the paid plan goes through.
-Fix: `ALTER FUNCTION … SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp; ALTER FUNCTION … OWNER TO xr_wall_reader;` for both functions, inside PF-8b F4's `GRANT CREATE ON SCHEMA public TO xr_wall_reader … REVOKE CREATE` hand-over (as `20261202233700_shared__pf113_maintenance/migration.sql:119-132`). `rollback.sql` must still drop them, which the test's rollback-and-reapply step already covers.
+**I1 Important: the download's audit line does not say which file (SA-9-17, "audited (who, when, which file)").** Bug class:
+*incomplete audit record; test proves nothing.* The row written for a download is, read from the database on my copy:
+`{"route": "/api/system/analytics/export", "scope": "the Business numbers CSV, counts across firms only", "method": "GET"}` with
+entity key the route. It names who (actor) and when, but not the file `business-numbers-<day>.csv` nor its night.
+* `api/src/platform/analytics/routes.ts:11` says the line is "naming the staff member, the route and the file": it does not.
+* `tests/check_pf118_business_browser.ts:131` and `tests/journeys/j_118.ts` W4 call "the route and scope" "which file"; the check passes
+  with no file in the line, so it would not fail if the file were never recorded.
+* Design choice (1) argues the file is deterministic per route + night. The night is not in the line either: rebuilding it means
+  joining the line's time to the snapshot run table's finish times (`as_of` is the cut-off, not the write time), and a download in the
+  minutes the 03:17 job is writing can be either night. An audit reader of the platform trail cannot answer "which file" from it.
+* **Fix:** carry the file name in the line's detail. The access interceptor already takes per-request notes (`audit/access/tracker.ts`,
+  `noteFirmsRead`); a matching `noteFileSent(name)` read in `audit/access/lines.ts:179-181` for `reads-across` (added as
+  `detail.file`, and to the summary) keeps AUD-3c's fixed action/entity pair and stays fail-closed. `BusinessNumbers.csv()` notes
+  `csvName(a.day)`. B3 and W4 then assert `detail->>'file' = 'business-numbers-<THIS>.csv'`, and the comment at routes.ts:11 is true.
+  If the tech lead rules the time-join is enough, resolve with that one line and correct routes.ts:11 and the two tests' wording.
 
-**I2 Important: setting the marker races a plan change** (bug class: race, write skew on a billing rule).
-Nothing serialises the marker against a write to `plan_id`:
-* `platform_firm_demo_free_plan` (`migration.sql:42`) reads the live subscription without a lock.
-* `DemoFirms.change` locks only the firm row (`api/src/platform/demo-firm/service.ts:46`).
+**N1 Nit: the CSV is not quite "the page's numbers"** (`routes.ts:71-72`). Bug class: *export differs from screen.* It writes the
+metric codes (`firms.trial`, `module.cases_opened`) where the page shows plain labels, and leaves out "Share converted", which the page
+shows (choice (3): the share is worked out on the page, never stored, which is right). Fix: write each row's page label (move
+`GROUPS` labels to a shared list both read) and add the share row computed the same way as `share()` in `business-page.tsx`.
 
-Two ways this goes wrong:
-1. **Shown in psql.** Session A inserts the marker on a $0 firm and holds its transaction open. Session B moves the same firm's `plan_id` to the paid `firm` plan, and B's trigger cannot see A's uncommitted marker. Both commit. Result: `marked=1, plan=firm`.
-2. **Through the app.** PF-16's plan change checks the marker in `plan()` (`api/src/platform/billing/plan-change/service.ts:58-59`). That check runs before the change takes the firm row lock (`:150`) and before it charges the card (`:160`). If the marker is set in that window, the "now" change charges in Stripe and `writeOurs` is then refused by the trigger. The firm is charged for a paid plan while our record stays Internal and Demo.
+**N2 Nit: requirement codes in a user-facing tooltip** (`web/src/modules/system/contract.ts:38`, `COPY.demoTitle`: "…(PF-118,
+SA-9-23)."). Bug class: *jargon in UI* (judgement rule 99, business language). Fix: "A demo firm: left out of every Business number."
 
-Fix:
-* In `DemoFirms.change`, take PF-16's own lock: `pg_try_advisory_xact_lock(hashtext('plan-change:'||id))`, refusing with 409 `PLAN_CHANGE_IN_PROGRESS` when it is held.
-* In `platform_firm_demo_free_plan`, read the live subscription `FOR SHARE`, so a concurrent `plan_id` write either waits for the marker or refuses it.
-* Add a two-session test that fails without the lock.
+## Design choices judged
+1. Audit via `@ReadsAcrossFirms`' cross_tenant.access line: the right hook (written after the handler succeeds and before the file is
+   sent; a 409 "No numbers yet", a 403 or a HEAD writes none, checked). Its gap is I1 only. The page read as `@NoFirmData`: sound, it
+   reads only the snapshot (counts, no firm's records).
+2. "Last month" = newest night before this month's first day; "this month" = newest night: correct with part 2's rows (the run on day D
+   writes day D−1, cut at midnight Toronto), so on the 1st the page still shows the closing month as "this month" with the month
+   before as last; a failed last night falls back to the night before and the page says its own "as of" (`business-page.tsx:76`).
+3. Share computed on the page, never stored: right (no stored ratio, no money); see N1 for the CSV.
 
-**I3 Important: the "every other path" claim is not proved** (bug class: test proves nothing).
-`tests/check_pf118_demo_marker.ts:124` proves "every other path (a booking's renewal apply, a direct write) is refused" with one direct `UPDATE` run as `xr_studio`, the superuser. A superuser bypasses row security, so this check passes even with I1's blind spot. It never drives PF-15b's booking (`api/src/platform/entitlements/plan-booking.ts` `book()`, where a raise applies at once inside `xr_wall_reader`'s definer), and never runs as `xr_app`.
-Fix: add one fail case through `PlanBookings.book()` to a paid plan under `withFirm`, and run the direct write as `xr_app` with the firm's session (the `asApp` helper at `:146`). Each case must fail when the trigger is dropped.
+## Done when (Part 3), each line
+* Holder sees Business (this month, last month, "Numbers as of") and Usage ranked: B1, B2, W2, W3. Met.
+* CSV with counts only and one audit line: B3, W4. Met for count; "which file" not met (I1).
+* Staff without the key gets 403 on the read and the CSV: B4, W5 (Admin, Support, Billing operations). Met.
+* Keyboard only, axe-core clean at 1024 and 1440: B6, W6. Met.
+* Key on the Platform Owner only, Sample (Lead 16 on #4500): migration + `check_pf4s_system_signin.ts:327`. Met; rollback removes it.
+* Demo badge on our firms list: B5. Met (no firm page on main: see Questions).
 
-**N1 Nit: placeholders left in the PR body** (bug class: placeholder evidence).
-`product/qa/reviews/claude-screens-pf118-demo-marker.pr-body.md:29` still reads "SUITES_LINE · TYPECHECK_LINE". The neighbouring suites were never reported, which is how I1 got through. Fix: list each suite with its result.
+## D1–D20 (staff console page; D17 and D20 simulated only)
+D1 requirement fit: Partly (I1). D2 data integrity: Met (read-only; insert-only snapshot; one day read consistently). D3 reuse: Met
+(METRICS from part 2, shared `momentWords`, `Table`, `Pill`). D4 rule integrity: N/A. D5 stability: Met (reload keeps `?tab=`, Back
+returns, double click guarded by `busy`, session end mid-download saves nothing). D6 freshness: Met ("Numbers as of", last month's
+own "as of"). D7 AI trust: N/A. D8 orientation: Met (crumb, menu "Analytics"). D9 flow: Met (W7 to Integrations). D10 language:
+Partly (N2; Usage shows raw feature codes, see Questions). D11 feedback: Met (loading, retry, 409 words, download said in a live
+region). D12 visual: Met (screenshots). D13 accessibility: Met (axe 0 at 1024/1440, 400 px and 200 % no sideways scroll, tabs with
+arrows). D14 team look: Met (console frame). D15 speed: Met (strict mode, no budget breach). D16 testability: Partly (I1's test).
+D17, D20: simulated only. D18 provenance: Partly (I1). D19 closure: Met.
 
-**N2 Nit: the new list field has no test** (bug class: untested field).
-`FirmHealth.demo` (`api/src/platform/system-console/firms.ts:224`) has no assertion, although the PR body lists it under "What changes". I checked it by hand on :4493 and it read true and false correctly. Fix: one assertion on `GET /api/system/firms`.
+**BIC-01–BIC-20 (EXPERIENCE.md §6):** N/A, a staff console page, not a case-side screen.
 
-**P1 Pre-existing: the graph tool misses these routes' test** (bug class: tool false positive).
-`product/tools/graph.mjs` lists both new routes under G3 ("API route no test reaches"). The suite does call them, through template-string paths (`D`, `C` at `tests/check_pf118_demo_marker.ts:87`), which the tool does not recognise. This is a tool limit for a later row; this PR changes nothing for it.
+## Questions (left-out work for the Lead's X-row or register, P-582)
+* SA-2-40's badge "on the firm detail": there is no firm page on main; this PR shows it on the list only. Needs a row when a firm page lands.
+* Usage rows show feature codes (`portal`, `billing`) in monospace: no plan-gated feature list or plain names exist yet (part 2's
+  question; `analytics/usage.ts` has no caller). Plain names go with that list.
+* Graph step (P-86): not run, as `graph.mjs` rewrites `qa/GRAPH.md` and this review may write only its own files.
 
-## What held
-* **The key:** the DO block that seeds `system/firm:edit` has the same shape as PF-8b F7's and PF-115's DO blocks (only the inserted rows differ). It is seeded on the Owner and Admin only, and the suite's holders check passes.
-* **Rights:** Support, Billing and a firm's Owner token get 403, and no session gets 401.
-* **Table rights:** `xr_data` loses write and keeps its own-row read. `xr_staff_bypass` gets SELECT, INSERT and DELETE, as PF-15's staff-only table (`20261119051500_pf15_limit_changes:125-126`). The policy and firm-first trigger match PF-12.
-* **The bypass use** is declared beside its module, with a route regex and a per-firm audit line (`check_bypass_uses` is green).
-* **AUD-3:** both routes carry `@ChangesFirm` (`check_aud3_access` is green).
-* **The plan-change 409:** `DEMO_FIRM` comes before any billing call, and the suite's mutation case fails it.
-* **The rollback** runs in one transaction, and the migration then applies again; `migrate diff` is clean.
-* **Sign-up** cannot hit the trigger (a new firm cannot be marked yet). PF-15b's renewal apply cannot carry a paid move on a $0 firm: from $0, any paid plan is a raise, so it applies at once (checked on :4493: "a raise applies at once, it is not booked").
+## Not checked
+A real screen reader; an intended user's unaided walk (D17/D20 stay with the founder); Safari/Firefox.
 
-## Journey test (reviewer role; API only, since part 1 has no screen)
-Persona: our Platform Owner, signed in on :4493 through the local stand-in. Journeys:
-1. Mark a $0 firm with a French and Japanese reason: 200, the reason is stored, one firm audit line, our console's ALLOWED line.
-2. Mark it again: 409 ALREADY_DEMO.
-3. A paid-plan firm: 409, in words naming "Team (Sample)".
-4. A blank reason, a 700-character reason, or an extra field: 422 naming the field.
-5. Clear it: 200. Clear it again: 409 NOT_DEMO.
-6. The firm list flag reads true, then false.
-7. Three sets at once (a double click): 200, 409, 409, with exactly one marker row.
-Every call answered in under 50 ms.
+Journey test: `journey-test-reviewer-2026-12-05.md`, **9/10, pass**.
 
-| Criterion | Score | Evidence |
-|---|---|---|
-| Task completed | 1 | Journeys 1 and 5 |
-| Next step obvious | ½ | No screen yet; each 409 says what to do |
-| Plain words | 1 | "only while it is on an Internal ($0) plan; this firm is on Team (Sample)" |
-| Feedback and state | 1 | `demo`, `reason` and `setAt` returned |
-| Correct data | ½ | The walked data is right, but I2's write skew leaves a firm marked on a paid plan |
-| Error recovery | ½ | I2: charged in Stripe, then refused |
-| Accessibility and screen sizes | ½ | Not applicable (no screen) |
-| Speed | 1 | Under 50 ms per call |
-| Visual quality | ½ | Not applicable (no screen) |
-| Trust and sources | 1 | Who, when and why are recorded; the firm's trail stays neutral |
+**Verdict: Block** (REVIEW.md: Changes, an open Important with a clear fix). To fix: I1 (or its one-line resolution by the tech lead).
 
-**Journey score: 7.5 / 10, not a pass.** Fixing I2 raises correct data and error recovery to 1 each, which makes 8.5.
+Reviewer: Changes b1586ab40ff682b37dd6c2fa3dd607c3cc2491b4
 
-## Scorecard (screen-review D1–D20, BIC-01–BIC-20)
-Not applicable: part 1 is schema and runtime with no screen (BACKLOG PF-118; screens are part 3). D17 and D20 stay with the founder.
+## Round 2 (diff only: `git diff b1586ab40..099a69619`, REVIEW.md §6, P-277)
 
-## Questions (left-out work, for the tech lead)
-1. "Internal ($0)" means both prices are 0 or empty, a Sample reading. I agree with keeping it until a plan is coded Internal.
-2. Not checked here: the breaker's m1 (repricing a plan) and m2 (judging "free" by the shown cents rather than the Stripe price). They are answered in `12f85c5615`, which is for round 2.
+**0 Important, 0 Nit, 0 Pre-existing** (new in this diff). Round 1's findings:
+* **I1 fixed (root cause).** `api/src/platform/audit/access/tracker.ts` adds `noteFileSent` (a plain file name only, held per
+  request); `audit/access/lines.ts` writes it as `detail.file` on the cross_tenant.access line; `analytics/routes.ts` notes
+  `made.name` after the CSV is made and before it is returned, so a 409 or 405 still writes no line. `ports/audit.ts` admits one
+  optional `file` with the same plain-name pattern: the firm-less entry stays a strict schema (no person, no firm, fail-closed).
+  B3 now requires exactly one line with `detail->>'file' = 'business-numbers-<night>.csv'` (`one === 1`), and W4 the same; the
+  builder's mutation (no `noteFileSent` → B3 fails) shows the test now fails without the fix. routes.ts:11 is now true.
+* **N1 fixed.** The CSV uses plain labels (`LABELS`) and a "Share of trials converted" row worked out as on the page (`shareText`);
+  B3 checks `Business,Active firms,11,9` and `Business,Share of trials converted,40 %,75 %`.
+* **N2 fixed.** `contract.ts:38` tooltip has no codes.
 
-Reviewer: Changes 098ab7cef1a1ca9f6594304f086e5a70ed3b05c4
+Rerun on head `099a6961` (own fresh copy on 4495, live AI off): `check_pf118_business_browser` **18/18** (`JOURNEY_STRICT=1`), B3
+with `detail.file` passing. I did not rerun the AUD-3 or audit port checks (the builder reports 68/0, 16/0, 24/0, 44/0).
+
+Question for the Lead (not a finding): `ports/audit.ts` widens the detail Lead 15's ruling on #3209 fixed for the firm-less
+cross_tenant.access line by one optional `file` field. The builder names it in the PR's first line and asks the Lead to confirm.
+
+**Verdict: Approve** (no open Important; the risky-PR rule is met: I1 fixed).
+
+Reviewer: Approve 099a69619f32546ec357d73b91c3272e8f5e206b
+
+## Round 3 (diff only: `git diff 099a69619..85063dc50`, a push after Approve, REVIEW.md §6)
+
+Asked by the coordinator citing Lead 32 on #5279 (the breaker, then a diff-only re-review after any fix). I found no
+`Lead allows round 3:` line in the repository; this verdict counts only with that line on the PR (REVIEW.md §6), otherwise the
+tech lead names a fresh reviewer.
+
+**0 Important, 0 Nit, 0 Pre-existing.** The diff's only code is commit `85063dc50`, the breaker's two Minors. The merge of
+origin/main `7312709e44` (`67f5abf9fb`) brings qa records and `tests/qa/qa_r118_part2_walk.ts` and touches no file of this PR; the
+rest is records.
+* **M1 (breaker), fixed at the root:** `api/src/platform/analytics/routes.ts:67-69` takes "last month" only from a night on or after
+  the previous month's first day and before this month's (`gte prevFirst, lt first`), else `lastMonth` is null. `Date.UTC(y, m-1, 1)`
+  rolls January back to December correctly; the `@db.Date` comparison as UTC midnights matches `dayText`. Round 1's design note (2)
+  still holds: a failed last night falls back to an earlier night of the same month, with its own "as of".
+* **M2 (breaker), fixed at the root:** `web/src/modules/system/business-page.tsx:72-73` tests "no last month" before the share row,
+  so all 15 Last month cells say "No count for last month". The CSV agrees (header "Last month (none)", blank cells, `shareText`
+  gives "" for null).
+* **Tests:** B7 (`tests/check_pf118_business_browser.ts`) reads the API with only a night two months back (lastMonth null, every
+  number's lastMonth null) and serves that real answer to the page (15 cells alike). The builder reports 18/20 with both fixes
+  reverted, so each B7 fails without its fix.
+
+Rerun on head `85063dc5` (own fresh copy on 4496, live AI off, US$0): `check_pf118_business_browser` **20/20** with
+`JOURNEY_STRICT=1`, both B7 passing. j_118 not rerun (the builder reports 16/16; the diff does not touch the walk).
+
+**Verdict: Approve.**
+
+Reviewer: Approve 85063dc50b3f279bad8366d25fa05ee4d62f0b98
+
+## Round 4 (diff-only, merge resolution, eee2f66bb1)
+
+Scope: merge commit `eee2f66bb1` (origin/main `d590cf4877`, bringing QA-877 / PR #5289) on top of `f4ea751563`. A push after
+Approve, so it is reviewed as the diff of that push only (P-293).
+
+**0 Important, 0 Nit, 0 Pre-existing.**
+* **Resolution keeps both sides:** `git show eee2f66bb1 --cc` has one conflicted file, `api/src/features/platform-analytics.ts`.
+  Lines 8-9 import QA-877's `bindFeatureUsage, FeatureUsage` and part 3's `BusinessNumbers, BusinessNumbersController`; line 15
+  keeps `controllers: [BusinessNumbersController]`; line 17 keeps the `BusinessNumbers` provider; lines 19-20 take QA-877's
+  `FeatureUsage` factory that calls `bindFeatureUsage(u)`. `NightlyNumbers` and `ANALYTICS_NIGHTLY` are unchanged. Nothing dropped.
+* **No other hand-made change:** the combined diff shows only that file. Every other file in the merge comes from main unchanged.
+* **Interaction with part 3's Usage table:** none that breaks it. QA-877 records `staff_invite`, `case_open` and `document_upload`.
+  All three match `FEATURE` (`usage.ts:11`), so the nightly job turns them into `usage.<code>` rows that `routes.ts:74` reads by
+  prefix. `business-page.tsx:102-104` renders any code, so there is no fixed list to fall out of step. QA-877 moved
+  `BUSINESS_ZONE` to `zone.ts`, and `nightly.ts` re-exports it, so `routes.ts:22`'s import from `./nightly.ts` still resolves. The
+  `featureUsed` calls never throw, and with no port bound they record nothing, so the part 3 suites are unaffected.
+* **Rerun on `eee2f66bb1`:** `check_pf118_snapshot` **45 passed, 0 failed**. I did not rerun the others. The builder reports
+  business_browser 20/20, qa877_feature_usage 15/15 and j_118 16/16 twice on fresh copies.
+
+Verdict: Approve eee2f66bb183662a32ee40de3166ff57680cb35a
