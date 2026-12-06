@@ -1,3 +1,5 @@
+Title: runtime: PF-8cs (R1.1) — the deploy smoke test signs in on staging and signs out
+
 No migration. No changed shared contract. Touches `deploy/cdk/**` (the staging deploy role's grants); no `.github/workflows/**` change.
 
 ## Explainer
@@ -49,6 +51,7 @@ Note on commit ids: cec14bec96 (round 1 reviewed), b8f2b10519 (its fixes) and ce
 * Reviewer's question, passed on: once the grant is deployed, an AccessDenied means the grant broke, yet stays a SKIP. Recommendation: a later row that makes it a FAIL after the grant is live, or has deploy.yml surface every SKIP as a warning (a workflow change: the founder's merge).
 
 ## Questions
+* Waits-on cleared: PF-4bs part 4 and PF-4br are on main; PF-4bv is done (Lead 35 via the desk, 6 Dec: the staging sender verified in SES ca-central-1, VerificationStatus Success). Nothing in this PR depended on PF-4bv's code.
 * Resolved (Lead 33, 6 Dec): the push guard refused `SMOKE_SECRET="xr/staging/…"` (the secret's name read as an assignment). Not widened: the variable is renamed `SMOKE_TOTP_SECRET_ID` (the CDK constant `SMOKE_STAFF_SECRET_ID`); the never-pushed local commits were folded into one so the old line is in no pushed commit. Diff-only re-review on the new head.
 * Question for the tech lead: the secret holds the password as well as the authenticator key (`{"email", "password", "totpKey"}`). The row names only the TOTP secret, and a password must come from somewhere. My recommendation: one secret, as built (one grant, one place to rotate).
 * Question for the tech lead: the secrets live check's rule S8 (`secrets-proof.ts`) reports any `xr/staging/*` secret that is not one of the stack's own, so this hand-made secret will show up there. My recommendation: record an S8 exception for `xr/staging/SMOKE_STAFF_TOTP` rather than have the stack make it.
