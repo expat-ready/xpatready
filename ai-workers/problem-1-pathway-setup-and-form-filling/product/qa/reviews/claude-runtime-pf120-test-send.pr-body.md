@@ -1,0 +1,40 @@
+runtime: R1.120 PF-120 part 3a — "Send me a test" for our templates: the server route, to the sender's own email only
+
+**What and why.** Item R1.120 (our global templates and system emails), row PF-120 part 3a. Lead 39 (6 Dec, 16:1x IST) answered the concept's questions: split 3a (this server route) and 3b (the page), one PR each; every test email uses ExpatReady's own layout; the browser tests create catalogue entries through the API; Lead 39 adds PF-120 to `focus-list.md`. Concept and brief: `product/screens/pf-120-templates/` on branch `claude/screens-pf120-concept` (concept §3 BR-8, §6 "3a", §8; `build-brief.md` brief 3a). This copy is the screens lane; Lead 39 asked this session to start 3a.
+
+`POST /api/system/templates/:key/test-send { channel, language }`:
+* Needs `system/template:test-send` (Platform Owner and Content publisher, P-896 (4)); the key is read again from the database inside the change, as part 1's routes do.
+* Sends to the signed-in staff member's own email, read from their staff record. The strict body refuses any other field, so a typed address gets 422 and nothing is sent.
+* Sends the saved draft, or else the published version. With neither: 409 NOTHING_TO_SEND.
+* Checks the wording with the publish's own refusals (`catalogue.ts` `refusals`), so a draft Publish would refuse is refused for a test in the same words.
+* Fills each field with a Sample value ("Sample client_name") and puts "[Test]" before the subject (cut to 200 characters).
+* Sends a platform account email (PF-19p: no firm, transactional), so every test carries ExpatReady's own layout and no firm's outbox row is written. A WhatsApp template's test is an email carrying the WhatsApp text, labelled.
+* Writes the outbox row and one ALLOWED staff-trail line (never the wording or the address) in one transaction, on its own bypass use `platform.console.templates.test`. The email is dispatched after the commit, as PF-117's staff invites are; a refusal writes one REFUSED line.
+* An unknown key is the one 404, answered before the body (the order #5419 gives part 1's routes).
+* Kept in a new file, `platform-templates/test-send.ts`, so it does not touch `service.ts`, which open #5419 changes. Its key re-check repeats `service.ts`'s `change()` in about 10 lines; fold them together after #5419 merges (named, not done here).
+
+**Plan:** (1) test-send.ts + its bypass file + the route + the feature's provider; (2) T8 cases in `tests/check_pf120_templates.ts`; (3) classify the new sender in `tests/check_pf19r_every_sender.ts`; (4) suites, review, breaker (a send path).
+
+Duplicate check: read origin/main 2a48711c3 at 15:46 IST and again 2d653ea7e at 16:12 IST; searched BACKLOG*.md, history/BACKLOG-done-*.md, open PRs (search "PF-120", "test-send", "templates"), origin/main api/src (grep test-send: only the seeded key; the firm's retainer preview `sendTest`, FO-5p, is a different door) and qa/BUGS.md; none. Open PRs on these files: #5419 changes `platform-templates/service.ts` (not touched here).
+
+Done when: `tests/check_pf120_templates.ts` passes with T8's pass and fail cases. The cases: a test reaches only the caller's own address as a platform account email with one platform send job, "[Test]" and Sample values, and one ALLOWED line that holds neither the wording nor the address. A body naming another address is 422 and nothing is sent to it. Support (no key) gets 403. An unknown key gets 404 before the body. A draft with an unknown field is refused 422 UNKNOWN_FIELD in the publish's words. Nothing saved gets 409 NOTHING_TO_SEND with one REFUSED line. A WhatsApp test goes by email, labelled. No firm's outbox row is written. `run-suites.sh --changed` exits 0. Stop after 3 tries on the same test and ask the tech lead.
+
+**Checks (local, this head)**
+* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf120_templates.ts`: exit 0, 36 PASS (4 new T8 checks), 0 FAIL.
+* `tsx … studio/tests/check_pf19r_every_sender.ts`: 23 passed, 0 failed (test-send.ts classified; S2: its mail is MESSAGES_MAIL's Symbol.for key).
+* `run-suites.sh --changed origin/main..HEAD`: result below when it ends.
+* `module-cards.py pr`: the api-features card (see the Card line). `MODULE.cases.md: 41 lines, over 40` fails on main too (Pre-existing, not touched here).
+
+Card unchanged: api/src/features/MODULE.md — platform-global-templates.ts only adds PlatformTemplateTests to its existing providers; the row's entry point and tests are in api/src/platform/MODULE.rows/PF-120-3a.md.
+Mutation: a fail test per rule (T8). A by-hand mutation (the strict body made loose) is recorded below once run.
+Explainer: N/A (one server route; the concept explains the screen).
+Docs read: none (no new library API: NestJS decorators, zod strictObject and Prisma calls as part 1 uses them).
+On the demo: no screen yet (part 3b). Once merged, a console user can call the route; the email shows in the demo inbox (`GET /api/demo/platform-inbox?address=<their email>`) once the send job runs.
+Cost: US$0 (no model call, live AI off). Context: about 45% of 400k at this push.
+
+**Questions for the tech lead**
+1. Folding `test-send.ts`'s 10-line key re-check into `service.ts`'s `change()` after #5419 merges: recommend a small follow-up row (PF-120-f3), not this PR, so this PR stays clear of #5419.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_01Ln6TiRz61QneDUrmtrWmuE
