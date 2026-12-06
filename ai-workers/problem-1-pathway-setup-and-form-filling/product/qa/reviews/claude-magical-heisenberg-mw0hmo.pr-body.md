@@ -29,7 +29,7 @@ Mutation: firm-sections.ts `throughCase` with `where: {}` (the case's firm dropp
 
 ## Checks and results
 * `tests/check_pf11x_case_firm_export.ts` on a scratch database, live AI off: 18/18, exit 0 (on 423f939e8).
-* `run-suites.sh --changed origin/main..HEAD`: RESULT_PENDING
+* `run-suites.sh --changed origin/main..HEAD` on a68dec7fe (code as 423f939e8): 65 suites chosen ("reads every file in api/src", smoke, runtime R1), 64 PASS (check_pf11x_case_firm_export.ts 18/18 among them), 1 quarantined (check_screen01_api.ts, P-205), exit 0. The row's pack (its own check) builds and drops its own scratch database each run.
 * `node product/tools/graph.mjs --check` exit 0; `count-any.mjs --against origin/main` 413 at base 413 (no rise).
 * Walk: none by screens; this row is API only (the export screen is #5221).
 
