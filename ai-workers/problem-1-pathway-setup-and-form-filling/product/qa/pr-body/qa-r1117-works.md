@@ -1,4 +1,3 @@
-qa: capability R1.117 — Works: 4 of 4 clauses on main 2d653ea7e (after #5379, PF-117 part 3); QA-875 and QA-887 closed
 
 **What and why.** Lead 39 asked for a re-score of R1.117 (our staff administration) now that PF-117 part 3 ([#5379](https://github.com/expat-ready/xpatready/pull/5379): the Staff page, the accept-invite page, the firm's account manager) has merged. Every part is on main, so the row is scored (P-606): **Works**, with clauses 4 of 4 confirmed. Records and one test-only check; no app code.
 
