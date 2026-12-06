@@ -52,3 +52,11 @@ The gate line for f15fc85878 above is void (CI red on its records-only successor
     Reviewer: Approve 31fa45adc9d18f7afe659795cfb92b02c2411bcf
 
 The commit after 31fa45adc9 holds records only (the review, this file, the PR body). The migration did not change since Lead 36's read on f15fc85878.
+
+## After Mergify's dequeue (conflict with main in runtime.ts), final head 5079b8c54ea63b475a60dae48680e1661d306ddf
+The gate line for 29b508b599 above is void (the PR left the queue: conflict with main after #5289).
+    Merge of main 2ea2797c6a: one conflict, runtime.ts case opening's last lines; both kept (#5289's featureUsed line, then this PR's inFirm read-back). Merged code: two more case tables lost their last ALLOW reader to CS-W3 part 4 clients and access (review_finding, case_team_member); they join person_link on check_csw4_walls' NEXT list with their reasons (5079b8c54e); the migration is unchanged (23 forced tables). Local: check_csw4_walls 37/0, check_pf12_walls 111/0, check_csk1_client 65/65, check_csw3_firm_scope 141/141, check_csw2_cases_3b 27/27, check_csd1_doors 36/36, check_cs106c_case_scores 45/0, check_qa877_feature_usage 15/15.
+    Diff-only re-reviews: 29b508b599..2ea2797c6a Approve, 0 Important, 0 Nit; 2ea2797c6a..5079b8c54e Approve, 0 Important, 1 Nit (no backlog row yet for walling review_finding and case_team_member: for the Lead).
+    Reviewer: Approve 5079b8c54ea63b475a60dae48680e1661d306ddf
+
+The commit after 5079b8c54e holds records only. The migration and its rollback are unchanged since Lead 36's read on f15fc85878.

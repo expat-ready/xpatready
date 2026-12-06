@@ -383,3 +383,22 @@ Findings: none.
 No Important finding is open under LR-133 (an Important must be fixed or answered before a risky PR merges).
 
 Verdict: Approve
+
+## Diff-only re-review, 2ea2797c6a..5079b8c54e (review_finding, case_team_member next to wall)
+
+Scope: `git diff 2ea2797c6a 5079b8c54e -- prototype/studio`. Two test files changed: `tests/check_csw4_walls.ts:95-100` gets a NEXT list and its comment, and `tests/check_pf12_walls.ts:74,78` rewords two FIRM_ID_ELSEWHERE reasons. The migration is unchanged (still 23 forced tables).
+
+Summary: 0 Important, 1 Nit, 0 Pre-existing.
+
+Checked:
+* **No ALLOW file reads either table.** CS-W3's ALLOW list at this head (`tests/check_csw3_firm_scope.ts:1069-1070`) has 9 files: case-export/exporter, search/party-search, case-count, form-library, health, routes-data, sample-validated, studio and where-used. I grepped all 9 (case-insensitive) for `reviewFinding`, `caseTeamMember`, `review_finding`, `case_team_member` and `team_member`, and got no hits. That also covers the raw SQL in party-search, case-count, form-library, health and where-used. The schema's relation fields that point at the two models are `findings`, `reviewFindingsFirm` and `teamMembersFirm`. None of the 9 files names any of them either. The files that read the tables (`git grep` over `api/src`) include case-reports, case-access and client-money/visibility-adapter. All three are now PROVEN (`check_csw3_firm_scope.ts:1058,1062`). The `platform/reports/dashboards.ts:28` hit is a widget key string, not a read.
+* **The reasons are true and claim no more than that.** `check_pf12_walls.ts:74,78` say "no ALLOW file since CS-W3 part 4 (clients and access)". That matches the census above, and the census line at `check_csw3_firm_scope.ts:1077` ("9 after clients and access"). "Walled in a later CS-W4 part" is stated as a plan, not as a wall. Neither table is in the migration's FORCED list, so nothing claims they are walled now. Neither reason says that some other check proves the tables firm-safe.
+* **A table that newly loses its last ALLOW reader still fails.** NEXT names exactly the three tables, and the filter (`check_csw4_walls.ts:100`) leaves out only those three plus the five earlier named exceptions. As a probe, I copied the check to the scratchpad with form-library and where-used removed from ALLOW. The line failed with `["pack_work_pin"]` (35 passed, 2 failed; the second failure is form-library's RELATION_READERS entry going stale). The real check passes.
+* **Runs (local, 5079b8c54e):** check_csw4_walls 37 passed, 0 failed. check_pf12_walls 111 passed, 0 failed (with `TSX_TSCONFIG_PATH=api/tsconfig.json`; the audit_write_error lines in its log come from its own fixtures). I did not rerun the merge's other suites; the builder reports them green.
+
+Findings:
+1. **Nit: a planned wall that no row tracks yet (record gap).** `tests/check_csw4_walls.ts:97-98` and `tests/check_pf12_walls.ts:74,78` say the two tables are "walled in a later CS-W4 part (asked on #5286)". Neither `BACKLOG.md` nor any other file in this repository has a row for that work. The row the comment cites, CS-W4-pl, appears only in this comment. If nobody takes the work, NEXT quietly becomes a permanent exemption. Fix: when the tech lead answers on #5286, name review_finding and case_team_member in the CS-W4-pl row (or in a new row), and cite that row in the NEXT comment. This does not block.
+
+No Important finding is open under LR-133 (an Important must be fixed or answered before a risky PR merges).
+
+Verdict: Approve
