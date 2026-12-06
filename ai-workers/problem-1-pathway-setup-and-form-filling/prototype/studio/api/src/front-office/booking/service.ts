@@ -16,6 +16,12 @@
 // answer lists every warning and saves nothing; the same body with `bookAnyway: true` saves, the audit line keeps the
 // reasons, and an overlap keeps the staff member on the row (overlapConfirmedByUserId), so the no-overlap rule skips it.
 // The host may be chosen among the type's active hosts. The public door never offers those times.
+// FO-3s4 (R1.43; AG-4-41, AG-4-42, AG-4-26/27): with a calendar connection (ports.calendar), the slots leave out the
+// host's own busy times (a 60-second cache; a failed read shows Expat Ready's hours alone). Each write reads them again,
+// fresh, BEFORE its transaction (no outside call inside it, AG-4-26 rule 8): a public or self-service time that has
+// become busy is the one 409 with fresh times; staff get the warning CALENDAR_BUSY and may book anyway, and the audit
+// line keeps it with the other reasons. After the commit each touched host's event is written by a keyed job
+// (calendar/sync.job.ts).
 import { tzOffset } from "@date-fns/tz";
 import { HttpException, HttpStatus } from "@nestjs/common";
 import { Prisma, type PrismaClient } from "@prisma/client";
@@ -43,6 +49,8 @@ import { hashVerifier, issueToken, liveToken, parseToken } from "./tokens.ts";
 import { FIELD_ERROR_STATUS, fieldsOf, parseInput } from "../../platform/http/input.ts";
 import { agreementWarning } from "./consultation-agreement/gate.ts";
 import { linkFor, VIDEO_WORDS } from "./video/service.ts";
+import type { CalendarConnections } from "../calendar/connections.ts";
+import { CalendarSync, type BookingForEvent, type EventText } from "../calendar/sync.job.ts";
 
 type Tx = Prisma.TransactionClient;
 type Status = "SCHEDULED" | "RESCHEDULED" | "CANCELLED" | "COMPLETED" | "NO_SHOW";
@@ -68,6 +76,8 @@ export type BookingPorts = {
   offices?: OfficeClockPort;
   /** FO-3v part 1 (AG-4-29 rule 7): the host's one home item when a Video booking has no link (PF-18n's port; absent → none). */
   notifications?: NotificationPort<Tx>;
+  /** FO-3s4: the hosts' own calendars (busy times, events). Absent → Expat Ready's hours only, nothing written. */
+  calendar?: CalendarConnections;
 };
 // Reads are limited per IP only: a per-firm read limit let a group of addresses close a firm's page for everyone (break
 // R2-1). The per-firm booking limit counts only bookings actually made, so refused or never-offered forms cannot close it
@@ -114,10 +124,10 @@ const tooMany = () => problem(429, "too-many-requests", "Too many requests", "Pl
 /** A form stamp that already made a booking (FO-3f item 4, break B-8). */
 const formUsed = () => problem(409, "form-already-sent", "Already sent", "This form was already sent. Reload the page to book again.", { code: "FORM_ALREADY_SENT" });
 /** FO-3sa (AG-4-63 rule 3): one answer with every reason; nothing was saved. The same body with bookAnyway: true saves. */
-const WARNING_CODES = ["CLOSED_DAY", "OUTSIDE_HOURS", "INSIDE_NOTICE", "BEYOND_WINDOW", "OVERLAP"] as const;
+const WARNING_CODES = ["CLOSED_DAY", "OUTSIDE_HOURS", "INSIDE_NOTICE", "BEYOND_WINDOW", "OVERLAP", "CALENDAR_BUSY"] as const;
 export type Warning = { code: (typeof WARNING_CODES)[number]; label: string; bookingId?: string };
 /** The audit's words for each code (AG-4-63 field 9: "booked with warnings: closed day, overlap"; no person's name, m2). */
-const WARNING_WORDS: Record<Warning["code"], string> = { CLOSED_DAY: "closed day", OUTSIDE_HOURS: "outside hours", INSIDE_NOTICE: "inside notice", BEYOND_WINDOW: "beyond window", OVERLAP: "overlap" };
+const WARNING_WORDS: Record<Warning["code"], string> = { CLOSED_DAY: "closed day", OUTSIDE_HOURS: "outside hours", INSIDE_NOTICE: "inside notice", BEYOND_WINDOW: "beyond window", OVERLAP: "overlap", CALENDAR_BUSY: "busy on the host's calendar" };
 const needsConfirm = (hostStaffId: string, warnings: Warning[]) => problem(409, "book-anyway", "Book anyway?", "This time is not one the booking page offers. Book anyway, or cancel to save nothing.", { code: "WARNINGS", hostStaffId, warnings });
 const inactiveHost = () => refused("Please choose an active host.", ["hostStaffId: choose an active host"]);
 
@@ -201,7 +211,9 @@ type Actor = { word: string; staffId?: string };
 type AnyTime = { hostStaffId?: string; bookAnyway: boolean; accepted: string[]; by: string };
 type Placed = { startsAt: Date; endsAt: Date; staffId: string; warnings: Warning[] };
 type MailKind = "booked" | "moved" | "cancelled";
-type AfterCommit = { booking: BookingRow; kind: MailKind; oldSequence?: number };
+type AfterCommit = { booking: BookingRow; kind: MailKind; oldSequence?: number; oldStaffId?: string };
+/** FO-3s4: each host's busy blocks from their own calendar, read before a write's transaction. */
+type CalendarBusy = Map<string, Range[]>;
 /** The email job's payload: ids and facts only (JobPort's rule); the link's token is issued when the email is sent. */
 const MailJob = z.object({ bookingId: z.uuid(), sequence: z.number().int(), kind: z.enum(["booked", "moved", "cancelled"]), to: z.enum(["person", "host"]) });
 const METHOD: Record<MailKind, InviteMethod> = { booked: "REQUEST", moved: "REQUEST", cancelled: "CANCEL" };
@@ -227,11 +239,15 @@ export class BookingService {
   /** Per firm, the bookings in flight that hold a place under the cap (not yet in `hits`, which counts made ones). */
   private readonly capPending = new Map<string, number>();
   private readonly warn: (msg: string) => void;
+  /** FO-3s4: the event writer, when the hosts' calendars are connected. */
+  private readonly sync: CalendarSync | null;
 
   constructor(private readonly db: PrismaClient, private readonly ports: BookingPorts) {
     this.limits = { ...LIMITS, ...ports.limits };
     this.formKey = ports.formKey ?? randomBytes(32);
     this.warn = ports.warn ?? ((m) => console.warn(`[booking] ${m}`));
+    this.sync = ports.calendar ? new CalendarSync({ db, jobs: ports.jobs, clock: ports.clock, connections: ports.calendar, describe: (b) => this.eventText(b), warn: this.warn }) : null;
+    if (ports.calendar && this.sync) { const sync = this.sync; ports.calendar.d.resync ??= async (firmId, staffId) => { await sync.resyncHost(firmId, staffId); }; }
   }
 
   /** The job workers: the reminders and the attendance question. Call once at start-up. */
@@ -239,6 +255,7 @@ export class BookingService {
     await this.ports.jobs.handle("booking.reminder", (job) => this.runReminder(job));
     await this.ports.jobs.handle("booking.attendance_ask", (job) => this.runAttendanceAsk(job));
     await this.ports.jobs.handle("booking.mail", (job) => this.runMail(job));
+    await this.sync?.register();
   }
 
   // ================================================================================================== the public door
@@ -571,13 +588,14 @@ export class BookingService {
       const bookingId = randomUUID();
       let held: Held | undefined;
       try {
+        const cal = await this.freshBusy(firmId, [...type.hostStaffIds, ...(any?.hostStaffId ? [any.hostStaffId] : [])], at.startsAt, type);
         const done = await this.db.$transaction(async (tx) => {
           if (pub) {
             await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`fo-booking-firm:${firmScope(firmId).firmId}`}))`;
             held = pub.gate();
           }
           try {
-            const slot = any ? await this.place(tx, firmId, type, at.startsAt, any) : await this.freeSlot(tx, firmId, type, at.startsAt).then((s) => ({ ...s, staffId: s.staffIds[0], warnings: [] as Warning[] }));
+            const slot = any ? await this.place(tx, firmId, type, at.startsAt, any, undefined, cal) : await this.freeSlot(tx, firmId, type, at.startsAt, undefined, cal).then((s) => ({ ...s, staffId: s.staffIds[0], warnings: [] as Warning[] }));
             const row = await tx.foBooking.create({ data: { id: bookingId, firmId, typeId: type.id, staffId: slot.staffId, mode: at.mode, startsAt: slot.startsAt, endsAt: slot.endsAt, bookerTimeZone: at.timeZone, overlapConfirmedByUserId: confirmer(slot, any) } });
             const who = await arrive(tx, bookingId);
             const booking = await tx.foBooking.update({ where: { id: row.id }, data: { personId: who.personId, prospectId: who.prospectId ?? null } });
@@ -612,6 +630,7 @@ export class BookingService {
     let attempt = 0;
     for (;;) {
       try {
+        const cal = await this.freshBusyForMove(firmId, bookingId, startsAt, any?.hostStaffId);
         const done = await this.db.$transaction(async (tx) => {
           const b = await this.lock(tx, firmId, bookingId);
           const type = await withTimings(tx, firmId, await tx.foConsultationType.findFirstOrThrow({ where: firmScope(firmId, { id: b.typeId }) }));
@@ -625,8 +644,8 @@ export class BookingService {
             await this.ports.audit.record(tx, { firmId, actor: actor.word, action: "booking.zone_changed", entity: "fo_booking", entityKey: b.id, summary: "The time zone for this booking's messages changed.", detail: { bookingId: b.id, sequence: z2.sequence }, before: { bookerTimeZone: b.bookerTimeZone }, after: { bookerTimeZone: z2.bookerTimeZone } });
             return { booking: z2, type, token: undefined, oldSequence: undefined };
           }
-          const slot = any ? await this.place(tx, firmId, type, startsAt, { ...any, current: b.staffId }, b.id)
-            : await this.freeSlot(tx, firmId, type, startsAt, b.id).then((s) => ({ ...s, staffId: s.staffIds.includes(b.staffId) ? b.staffId : s.staffIds[0], warnings: [] as Warning[] }));
+          const slot = any ? await this.place(tx, firmId, type, startsAt, { ...any, current: b.staffId }, b.id, cal)
+            : await this.freeSlot(tx, firmId, type, startsAt, b.id, cal).then((s) => ({ ...s, staffId: s.staffIds.includes(b.staffId) ? b.staffId : s.staffIds[0], warnings: [] as Warning[] }));
           const staffId = slot.staffId;
           // A move clears an earlier overlap confirmation unless this move is itself confirmed over an overlap.
           const after = await tx.foBooking.update({ where: { id: b.id }, data: { startsAt: slot.startsAt, endsAt: slot.endsAt, staffId, status: "RESCHEDULED", overlapConfirmedByUserId: confirmer(slot, any), ...(zone ? { bookerTimeZone: zone } : {}) } });
@@ -638,9 +657,9 @@ export class BookingService {
             before: { status: b.status, staffId: b.staffId, startsAt: b.startsAt.toISOString(), endsAt: b.endsAt.toISOString(), bookerTimeZone: b.bookerTimeZone },
             after: { status: after.status, staffId: after.staffId, startsAt: after.startsAt.toISOString(), endsAt: after.endsAt.toISOString(), bookerTimeZone: after.bookerTimeZone } });
           await this.outbox(tx, after, EVENT.BOOKING_RESCHEDULED);
-          return { booking: after, type, token: newToken, oldSequence: b.sequence };
+          return { booking: after, type, token: newToken, oldSequence: b.sequence, oldStaffId: b.staffId };
         }, TX);
-        if (done.oldSequence !== undefined) await this.afterCommit({ booking: done.booking, kind: "moved", oldSequence: done.oldSequence });
+        if (done.oldSequence !== undefined) await this.afterCommit({ booking: done.booking, kind: "moved", oldSequence: done.oldSequence, oldStaffId: "oldStaffId" in done ? done.oldStaffId : undefined });
         return { booking: done.booking, token: done.token as string | undefined };
       } catch (e) {
         if (zoneRefused(e)) throw refused("Please choose a time zone from the list.", ["timeZone: not a zone this server knows"]);
@@ -703,6 +722,37 @@ export class BookingService {
     // One job per recipient, so a retry after the person's email went out never sends it twice.
     for (const to of ["person", "host"] as const)
       await safe(`${to} email`, () => this.ports.jobs.enqueue("booking.mail", { bookingId: b.id, sequence: b.sequence, kind: a.kind, to }, { ...opts, key: `booking:${b.id}:${b.sequence}:mail-${to}` }));
+    // FO-3s4 (2): the host's event (and the old host's, when it changed), one keyed job each; never throws.
+    await this.sync?.queue(b, [b.staffId, ...(a.oldStaffId && a.oldStaffId !== b.staffId ? [a.oldStaffId] : [])]);
+  }
+
+  /** FO-3s4 (AG04-D12): the event's words: "<type> — <booker name>", the booker's zone, the staff-only link, and the
+   *  saved video link as its place (an in-person or phone booking has none; never a phone number, answer or note). */
+  private async eventText(b: BookingForEvent): Promise<EventText> {
+    const row = await this.db.foBooking.findFirstOrThrow({ where: firmScope(b.firmId, { id: b.id }) });
+    const type = await this.db.foConsultationType.findFirst({ where: firmScope(b.firmId, { id: row.typeId }), select: { name: true } });
+    const who = row.personId ? await this.ports.arrival.contactOf(this.db, b.firmId, row.personId) : null;
+    const name = who ? `${who.givenNames} ${who.familyName}`.replace(/[\p{Cc}\u2028\u2029]/gu, " ").trim() : "";
+    const title = `${(type?.name ?? "Consultation").replace(/[\p{Cc}\u2028\u2029]/gu, " ").trim()}${name ? ` — ${name}` : ""}`.slice(0, 300);
+    const link = row.mode === "VIDEO" ? await this.videoLink(this.db, row) : null;
+    return { title, timeZone: row.bookerTimeZone, openUrl: `${this.ports.publicBaseUrl}/front-office/bookings/${row.id}`, ...(link ? { location: link.slice(0, 2048) } : {}) };
+  }
+
+  /** FO-3s4 (AG-4-25 rule 1, AG-4-27 rule 4): the hosts' calendar busy blocks around `startsAt`, read fresh (no cache),
+   *  before the write's transaction. Empty without a connection. */
+  private async freshBusy(firmId: string, hosts: string[], startsAt: Date, type: { minutes: number; gapBeforeMinutes: number; gapAfterMinutes: number }): Promise<CalendarBusy | undefined> {
+    if (!this.ports.calendar) return undefined;
+    const from = new Date(startsAt.getTime() - type.gapBeforeMinutes * MIN), to = new Date(startsAt.getTime() + (type.minutes + type.gapAfterMinutes) * MIN);
+    return this.ports.calendar.busyFor(this.db, firmId, hosts, from, to, { fresh: true });
+  }
+  private async freshBusyForMove(firmId: string, bookingId: string, startsAt: Date, hostStaffId?: string): Promise<CalendarBusy | undefined> {
+    if (!this.ports.calendar) return undefined;
+    const b = await this.db.foBooking.findFirst({ where: firmScope(firmId, { id: bookingId }), select: { staffId: true, typeId: true } });
+    if (!b) return undefined;
+    const type = await withTimings(this.db, firmId, await this.db.foConsultationType.findFirst({ where: firmScope(firmId, { id: b.typeId }) }));
+    if (!type) return undefined;
+    const from = new Date(startsAt.getTime() - type.gapBeforeMinutes * MIN), to = new Date(startsAt.getTime() + (type.minutes + type.gapAfterMinutes) * MIN);
+    return this.ports.calendar.busyFor(this.db, firmId, [...type.hostStaffIds, b.staffId, ...(hostStaffId ? [hostStaffId] : [])], from, to, { fresh: true, ignoreBookingId: bookingId });
   }
 
   /** The email job: the email for the booking's state at `sequence` (a newer state has its own email, so an older one is
@@ -781,9 +831,12 @@ export class BookingService {
   }
 
   // ========================================================================================================= helpers
-  private async slotsFor(db: Tx | PrismaClient, firmId: string, type: TypeRow, from: Date, to: Date, ignoreBookingId?: string): Promise<Slot[]> {
+  /** `cal`: the hosts' calendar busy blocks a write read before its transaction; absent outside a write, they are read
+   *  here (cached, FO-3s4), never inside a transaction. */
+  private async slotsFor(db: Tx | PrismaClient, firmId: string, type: TypeRow, from: Date, to: Date, ignoreBookingId?: string, cal?: CalendarBusy): Promise<Slot[]> {
     const hosts = await db.platformStaff.findMany({ where: firmScope(firmId, { id: { in: type.hostStaffIds }, status: "ACTIVE" as const }), select: { id: true } });
     const ids = hosts.map((h) => h.id);
+    const calendarBusy = cal ?? (db === this.db && this.ports.calendar ? await this.ports.calendar.busyFor(this.db, firmId, ids, from, to, { ignoreBookingId }) : undefined);
     const pad = 2 * DAY;
     const [windows, offs, busyRows, closedDays, firmZone] = await Promise.all([
       windowsFor(db, firmId, type.id, ids),   // the type's set per host, else the default (FO-3a part 1b)
@@ -799,7 +852,7 @@ export class BookingService {
     return computeSlots({
       type, hours: group(windows, (w) => w.staffId, (w) => ({ weekday: w.weekday, startMinute: w.startMinute, endMinute: w.endMinute, timeZone: w.timeZone })),
       timeOff: group(offs, (o) => o.staffId, (o) => ({ from: o.startsAt, to: o.endsAt })),
-      busy: group(busyRows, (r) => r.staff_id, (r) => ({ from: new Date(r.lo), to: new Date(r.hi) })),
+      busy: group(busyRows, (r) => r.staff_id, (r) => ({ from: new Date(r.lo), to: new Date(r.hi) })), calendarBusy,
       closedDays, firmZone, now: this.ports.clock.now(), from, to,
     });
   }
@@ -808,9 +861,9 @@ export class BookingService {
    *  hosts queue first on one transaction lock per host (taken in id order, so two writers never wait on each other): the
    *  second then sees the first's booking and answers 409 instead of meeting it in the no-overlap rule, which stays the
    *  database's last word (BR-3). */
-  private async freeSlot(tx: Tx, firmId: string, type: TypeRow, startsAt: Date, ignoreBookingId?: string): Promise<Slot> {
+  private async freeSlot(tx: Tx, firmId: string, type: TypeRow, startsAt: Date, ignoreBookingId?: string, cal?: CalendarBusy): Promise<Slot> {
     await lockHosts(tx, type.hostStaffIds);
-    const slot = (await this.slotsFor(tx, firmId, type, startsAt, new Date(startsAt.getTime() + 1), ignoreBookingId)).find((s) => s.startsAt.getTime() === startsAt.getTime());
+    const slot = (await this.slotsFor(tx, firmId, type, startsAt, new Date(startsAt.getTime() + 1), ignoreBookingId, cal)).find((s) => s.startsAt.getTime() === startsAt.getTime());
     if (!slot) throw new NoSlot();
     return slot;
   }
@@ -818,9 +871,9 @@ export class BookingService {
   /** FO-3sa: a staff write's time. A free slot (for the chosen host, when one is chosen) is taken as on the public door;
    *  else the chosen host (or the booking's own, or the first active host of the type) gets the warnings, under the same
    *  host locks: none saved without bookAnyway (409 with every reason), all kept in the audit with it (AG-4-63 rules 2-4). */
-  private async place(tx: Tx, firmId: string, type: TypeRow, startsAt: Date, any: AnyTime & { current?: string }, ignoreBookingId?: string): Promise<Placed> {
+  private async place(tx: Tx, firmId: string, type: TypeRow, startsAt: Date, any: AnyTime & { current?: string }, ignoreBookingId?: string, cal?: CalendarBusy): Promise<Placed> {
     await lockHosts(tx, [...type.hostStaffIds, ...(any.current ? [any.current] : [])]);
-    const free = (await this.slotsFor(tx, firmId, type, startsAt, new Date(startsAt.getTime() + 1), ignoreBookingId)).find((s) => s.startsAt.getTime() === startsAt.getTime());
+    const free = (await this.slotsFor(tx, firmId, type, startsAt, new Date(startsAt.getTime() + 1), ignoreBookingId, cal)).find((s) => s.startsAt.getTime() === startsAt.getTime());
     const want = any.hostStaffId;
     if (free && (!want || free.staffIds.includes(want)))
       return { startsAt: free.startsAt, endsAt: free.endsAt, staffId: want ?? (any.current && free.staffIds.includes(any.current) ? any.current : free.staffIds[0]), warnings: [] };
@@ -830,9 +883,9 @@ export class BookingService {
       throw want ? inactiveHost() : refused("No active host can take this time. Please choose an active host.", ["hostStaffId: choose an active host"]);
     // No host chosen: the first active host (the booking's own first) with no warning takes it; else the pick rule's
     // host and its warnings (a time between the page's starts may suit a second host; Devin review).
-    let staffId = fallback, warnings = await this.warningsFor(tx, firmId, type, fallback, startsAt, ignoreBookingId);
+    let staffId = fallback, warnings = await this.warningsFor(tx, firmId, type, fallback, startsAt, ignoreBookingId, cal);
     if (!want && warnings.length) for (const id of type.hostStaffIds.filter((h) => active.has(h) && h !== fallback)) {
-      const w = await this.warningsFor(tx, firmId, type, id, startsAt, ignoreBookingId);
+      const w = await this.warningsFor(tx, firmId, type, id, startsAt, ignoreBookingId, cal);
       if (!w.length) { staffId = id; warnings = w; break; }
     }
     // No warning (a time between the page's starts, inside the host's hours): staff take it as asked (Rule 7, review M2).
@@ -842,7 +895,7 @@ export class BookingService {
   }
 
   /** Every reason the time is not one the public page offers for this host (AG-4-63 rule 3; the same rules as slots.ts). */
-  private async warningsFor(tx: Tx, firmId: string, type: TypeRow, staffId: string, startsAt: Date, ignoreBookingId?: string): Promise<Warning[]> {
+  private async warningsFor(tx: Tx, firmId: string, type: TypeRow, staffId: string, startsAt: Date, ignoreBookingId?: string, cal?: CalendarBusy): Promise<Warning[]> {
     const s = startsAt.getTime(), e = s + type.minutes * MIN, now = this.ports.clock.now().getTime();
     const [host, windows, offs, closedDays, firmZone, zone] = await Promise.all([
       tx.platformStaff.findFirstOrThrow({ where: firmScope(firmId, { id: staffId }), select: { displayName: true } }),
@@ -857,6 +910,9 @@ export class BookingService {
     if (offs.length) out.push({ code: "OUTSIDE_HOURS", label: `In ${host.displayName}'s time off` });
     if (s < now + type.minNoticeMinutes * MIN) out.push({ code: "INSIDE_NOTICE", label: "Inside the shortest notice" });
     if (s > now + type.windowDays * DAY) out.push({ code: "BEYOND_WINDOW", label: "Beyond the booking window" });
+    // FO-3s4 (AG-4-27 rule 4): a busy time on the host's own calendar (read fresh before the transaction); its title is never known.
+    const padded = { from: new Date(s - type.gapBeforeMinutes * MIN), to: new Date(e + type.gapAfterMinutes * MIN) };
+    if ((cal?.get(staffId) ?? []).some((r) => r.from < padded.to && padded.from < r.to)) out.push({ code: "CALENDAR_BUSY", label: `Busy on ${host.displayName}'s calendar` });
     const clash = await tx.$queryRaw<{ id: string; person_id: string | null; starts_at: Date; ends_at: Date }[]>`SELECT id::text, person_id::text, starts_at, ends_at FROM fo_booking
       WHERE firm_id = ${firmScope(firmId).firmId}::uuid AND staff_id = ${staffId}::uuid AND status IN ('SCHEDULED', 'RESCHEDULED')
         AND block_range && tstzrange(${new Date(s - type.gapBeforeMinutes * MIN)}::timestamptz, ${new Date(e + type.gapAfterMinutes * MIN)}::timestamptz)
