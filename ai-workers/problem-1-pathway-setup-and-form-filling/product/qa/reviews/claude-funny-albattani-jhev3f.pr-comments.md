@@ -1,10 +1,10 @@
-<!-- PF-4ps (b3) (branch claude/funny-albattani-jhev3f, PR #5491; R1.62): lines for the current Lead (Lead 42) to post, each as its own PR comment, in this order. Gate lines, ready and the label are the Lead's (hook P-911 lets a lane only open its draft and comment). -->
+<!-- PF-4ps (b3) (branch claude/funny-albattani-jhev3f, PR #5491; R1.62): lines for the current Lead (Lead 43 at 23:42 IST; `tools/current-lead.sh`) to post, each as its own PR comment, in this order. Gate lines, ready and the label are the Lead's (hook P-911 lets a lane only open its draft and comment). -->
 
 1. Review round 1 on 5744c49055b98688b210e566c7b1a3d56e421395: reviewer Changes (I1 Important: a client paused mid-session who moved inside the portal saw "We couldn't load this"; N1-N3; P1), breaker Fail (Major 1 = I1; Minors 1-4; Nits 1-3). The findings and answers are posted on the PR (comment of 6 Dec, "Review round 1 on 5744c490…"). Post the round's line:
 
 Reviewer: Changes 5744c49055b98688b210e566c7b1a3d56e421395
 
-2. Review round 2 on b9782dfd12030804e016b20cbd12061d6aaed7b4 (diff-only since 5744c490, P-277): reviewer **Approve** (0 Important, 1 Nit N4, P1 unchanged; journey score 10/10), breaker **Pass** (no Blocker or Major; 1 Minor, 1 Nit). b9782dfd is the last code commit; every commit after it is records only (this file). Check that `git diff b9782dfd12030804e016b20cbd12061d6aaed7b4..<PR head> --stat` shows only `product/qa/reviews/claude-funny-albattani-jhev3f.pr-comments.md`, then post with the PR's full head SHA:
+2. Review round 2 on b9782dfd12030804e016b20cbd12061d6aaed7b4 (diff-only since 5744c490, P-277): reviewer **Approve** (0 Important, 1 Nit N4, P1 unchanged; journey score 10/10), breaker **Pass** (no Blocker or Major; 1 Minor, 1 Nit). b9782dfd is the last code commit; every commit after it is records only (this file and the four review and break reports, `product/qa/reviews/claude-funny-albattani-jhev3f.{review,break-report}-b3-round{1,2}.md`). Check that `git diff b9782dfd12030804e016b20cbd12061d6aaed7b4..<PR head> --stat` shows only `product/qa/reviews/claude-funny-albattani-jhev3f.*` files, then post with the PR's full head SHA:
 
 Reviewer: Approve <the PR's full head SHA>
 
