@@ -22,9 +22,16 @@
 --     case_document -> answer_subject. read_value.document_id and answer_check.document_id/answer_id have no foreign key
 --     today (c65's guards tie them to their read); none added.
 --   * a row's firm never changes once written (3a's case_cases_firm_fixed, ALWAYS), on all five.
---   * c65_check_guard (a resolved check is never rewritten) lets through only the one firm fill from empty (#3811's
---     case_filings_firm_fill_only), which only this migration's backfill can do; everything else is refused as before.
---     checklist_line's stage guard already lets it through (#3811); c65's read and value guards do not look at firm_id.
+--   * the person (subject_id) on checklist_line, document_review, read_value and answer_check has no key (its firm can be
+--     empty): case_evidence_subject_match refuses a person of another firm, or one the caller cannot see (another firm's,
+--     behind the walls), on insert and on an update of either column (break r1 M1). case_document's fill also runs on an
+--     update of its person (break r1 M3).
+--   * c65's three guards pin their search_path (pg_catalog, public, pg_temp last), so a session's temporary table never
+--     stands in for read_value, document_review or client_canonical_answer (break r1 M2).
+--   * c65_check_guard (a resolved check is never rewritten) and c65_read_value_guard (a value matches its read) let through
+--     only the one firm fill from empty (#3811's case_filings_firm_fill_only), which only this migration's backfill can do;
+--     everything else is refused as before. checklist_line's stage guard already lets it through (#3811); c65's read
+--     guard does not look at firm_id.
 -- Walls (row-level security) are not here: CS-W4's sweep forces them on these tables (Lead 40 on #5429).
 -- Rollback: rollback.sql in this folder (Prisma reads only migration.sql). Nothing is lost: firm_id is derived.
 
@@ -44,7 +51,8 @@ CREATE UNIQUE INDEX "read_value_id_firm_id_key" ON "read_value"("id", "firm_id")
 CREATE INDEX "answer_check_firm_id_case_id_idx" ON "answer_check"("firm_id", "case_id");
 
 -- c65's check guard: the one firm fill from empty is let through (#3811's helper); nothing else changes.
-CREATE OR REPLACE FUNCTION "c65_check_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION "c65_check_guard"() RETURNS trigger LANGUAGE plpgsql
+  SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
   IF TG_OP = 'UPDATE' AND public.case_filings_firm_fill_only(to_jsonb(OLD), to_jsonb(NEW)) THEN RETURN NEW; END IF;
   IF TG_OP = 'UPDATE' AND OLD."state" = 'resolved' THEN
@@ -61,6 +69,22 @@ BEGIN
   END IF;
   RETURN NEW;
 END $$;
+
+-- c65's value guard: the same one fill let through, its search_path pinned (break r1 M2); nothing else changes.
+CREATE OR REPLACE FUNCTION "c65_read_value_guard"() RETURNS trigger LANGUAGE plpgsql
+  SET search_path = pg_catalog, public, pg_temp AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' AND public.case_filings_firm_fill_only(to_jsonb(OLD), to_jsonb(NEW)) THEN RETURN NEW; END IF;
+  IF NOT EXISTS (SELECT 1 FROM "document_review" r WHERE r."id" = NEW."review_id" AND r."case_id" = NEW."case_id" AND r."subject_id" = NEW."subject_id" AND r."document_id" = NEW."document_id" AND r."reader" = NEW."reader") THEN
+    RAISE EXCEPTION 'read_value: a value matches its read (case, person, document, reader)';
+  END IF;
+  IF TG_OP = 'UPDATE' AND (NEW."fact" <> OLD."fact" OR NEW."value_json" <> OLD."value_json" OR NEW."review" <> OLD."review" OR NEW."checked" <> OLD."checked") THEN
+    RAISE EXCEPTION 'read_value: what was read is never rewritten (a correction has its own columns)';
+  END IF;
+  RETURN NEW;
+END $$;
+-- c65's read guard reads no table: its search_path pinned all the same (break r1 M2).
+ALTER FUNCTION "c65_review_guard"() SET search_path = pg_catalog, public, pg_temp;
 
 -- The backfill, the stop and the required check in one statement (one transaction also under psql -f), the five tables
 -- locked first (as parts 3a, 3b, answers).
@@ -81,6 +105,11 @@ BEGIN
     UNION ALL SELECT 'answer_check ' || c.id || ' (read_value_id names a row of another firm)' FROM answer_check c JOIN read_value p ON p.id = c.read_value_id WHERE c.firm_id IS DISTINCT FROM p.firm_id
     UNION ALL SELECT 'case_document ' || c.id || ' (checklist_line_id names a row of another firm)' FROM case_document c JOIN checklist_line p ON p.id = c.checklist_line_id WHERE c.firm_id IS DISTINCT FROM p.firm_id
     UNION ALL SELECT 'case_document ' || c.id || ' (subject_id names a person of another firm)' FROM case_document c JOIN answer_subject p ON p.id = c.subject_id WHERE p.firm_id IS NOT NULL AND c.firm_id IS DISTINCT FROM p.firm_id
+    UNION ALL SELECT t || ' ' || id || ' (subject_id names a person of another firm)' FROM (
+      SELECT 'checklist_line' t, c.id FROM checklist_line c JOIN answer_subject p ON p.id = c.subject_id WHERE p.firm_id IS NOT NULL AND c.firm_id IS DISTINCT FROM p.firm_id
+      UNION ALL SELECT 'document_review', c.id FROM document_review c JOIN answer_subject p ON p.id = c.subject_id WHERE p.firm_id IS NOT NULL AND c.firm_id IS DISTINCT FROM p.firm_id
+      UNION ALL SELECT 'read_value', c.id FROM read_value c JOIN answer_subject p ON p.id = c.subject_id WHERE p.firm_id IS NOT NULL AND c.firm_id IS DISTINCT FROM p.firm_id
+      UNION ALL SELECT 'answer_check', c.id FROM answer_check c JOIN answer_subject p ON p.id = c.subject_id WHERE p.firm_id IS NOT NULL AND c.firm_id IS DISTINCT FROM p.firm_id) sp
     UNION ALL SELECT t || ' ' || id || ' (no firm on its case)' FROM (
       SELECT 'checklist_line' t, id FROM checklist_line WHERE firm_id IS NULL
       UNION ALL SELECT 'document_review', id FROM document_review WHERE firm_id IS NULL
@@ -128,7 +157,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END $fn$;
-CREATE TRIGGER case_evidence_firm_fill BEFORE INSERT ON "case_document" FOR EACH ROW EXECUTE FUNCTION case_evidence_document_firm_fill();
+CREATE TRIGGER case_evidence_firm_fill BEFORE INSERT OR UPDATE OF subject_id, firm_id ON "case_document" FOR EACH ROW EXECUTE FUNCTION case_evidence_document_firm_fill();   -- the update: break r1 M3
 
 -- case_document's checklist line (SetNull, no composite key): the line's firm must be the document's.
 CREATE FUNCTION case_evidence_firm_match() RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER
@@ -146,6 +175,24 @@ END $fn$;
 -- "case_evidence_z..." so it runs after the fill (BEFORE triggers fire in name order).
 CREATE TRIGGER case_evidence_zfirm_match BEFORE INSERT OR UPDATE OF checklist_line_id, firm_id ON "case_document" FOR EACH ROW EXECUTE FUNCTION case_evidence_firm_match();
 
+-- The person on the four case tables (no key: a person's firm can be empty): never another firm's, never one the caller
+-- cannot see; under a person with no firm the row's case firm stands (break r1 M1). Runs after the fill (name order).
+CREATE FUNCTION case_evidence_subject_match() RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER
+  SET search_path = pg_catalog, public, pg_temp AS $fn$
+DECLARE pf uuid; seen integer;
+BEGIN
+  SELECT s.firm_id INTO pf FROM public.answer_subject s WHERE s.id = NEW.subject_id;
+  GET DIAGNOSTICS seen = ROW_COUNT;
+  IF seen = 0 OR (pf IS NOT NULL AND pf IS DISTINCT FROM NEW.firm_id) THEN
+    RAISE EXCEPTION 'case_evidence_subject_match: a % row''s person must be of its firm', TG_TABLE_NAME USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END $fn$;
+CREATE TRIGGER case_evidence_zsubject_match BEFORE INSERT OR UPDATE OF subject_id, firm_id ON "checklist_line" FOR EACH ROW EXECUTE FUNCTION case_evidence_subject_match();
+CREATE TRIGGER case_evidence_zsubject_match BEFORE INSERT OR UPDATE OF subject_id, firm_id ON "document_review" FOR EACH ROW EXECUTE FUNCTION case_evidence_subject_match();
+CREATE TRIGGER case_evidence_zsubject_match BEFORE INSERT OR UPDATE OF subject_id, firm_id ON "read_value" FOR EACH ROW EXECUTE FUNCTION case_evidence_subject_match();
+CREATE TRIGGER case_evidence_zsubject_match BEFORE INSERT OR UPDATE OF subject_id, firm_id ON "answer_check" FOR EACH ROW EXECUTE FUNCTION case_evidence_subject_match();
+
 -- A row's firm never changes once written (3a's guard), ALWAYS.
 CREATE TRIGGER case_cases_firm_fixed BEFORE UPDATE OF firm_id ON "checklist_line" FOR EACH ROW EXECUTE FUNCTION case_cases_firm_fixed();
 CREATE TRIGGER case_cases_firm_fixed BEFORE UPDATE OF firm_id ON "case_document" FOR EACH ROW EXECUTE FUNCTION case_cases_firm_fixed();
@@ -161,6 +208,9 @@ BEGIN
     EXECUTE format('ALTER TABLE %I ENABLE ALWAYS TRIGGER case_cases_firm_fixed', t);
   END LOOP;
   ALTER TABLE "case_document" ENABLE ALWAYS TRIGGER case_evidence_zfirm_match;
+  FOREACH t IN ARRAY ARRAY['checklist_line', 'document_review', 'read_value', 'answer_check'] LOOP
+    EXECUTE format('ALTER TABLE %I ENABLE ALWAYS TRIGGER case_evidence_zsubject_match', t);
+  END LOOP;
 END $always$;
 
 -- The eight composite keys.

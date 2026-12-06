@@ -19,9 +19,15 @@ DROP TRIGGER IF EXISTS case_cases_firm_fixed ON "case_document";
 DROP TRIGGER IF EXISTS case_cases_firm_fixed ON "document_review";
 DROP TRIGGER IF EXISTS case_cases_firm_fixed ON "read_value";
 DROP TRIGGER IF EXISTS case_cases_firm_fixed ON "answer_check";
+DROP TRIGGER IF EXISTS case_evidence_zsubject_match ON "checklist_line";
+DROP TRIGGER IF EXISTS case_evidence_zsubject_match ON "document_review";
+DROP TRIGGER IF EXISTS case_evidence_zsubject_match ON "read_value";
+DROP TRIGGER IF EXISTS case_evidence_zsubject_match ON "answer_check";
+DROP FUNCTION IF EXISTS case_evidence_subject_match();
 DROP FUNCTION IF EXISTS case_evidence_document_firm_fill();
 DROP FUNCTION IF EXISTS case_evidence_firm_match();
--- c65_check_guard: restore its body from 20261108090000_c65_document_reads (the first line of this migration's copy goes).
+-- c65_check_guard and c65_read_value_guard: restore their bodies from 20261108090000_c65_document_reads (this migration's
+-- copies add only the fill-from-empty line and the pinned search_path); ALTER FUNCTION "c65_review_guard"() RESET search_path.
 DROP INDEX IF EXISTS "case_document_id_firm_id_key";
 DROP INDEX IF EXISTS "document_review_id_firm_id_key";
 DROP INDEX IF EXISTS "read_value_id_firm_id_key";

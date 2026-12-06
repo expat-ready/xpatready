@@ -158,13 +158,55 @@ try {
   ok("CS-W2 DW7.3 pass: an update that keeps the firm still works (a line's state; a read's Confirm & use)",
     A.err(`begin; update checklist_line set state = 'requested' where id = '${a.CL}'; update document_review set confirmed_by = 'user-O', confirmed_at = now() where id = '${a.DR}'; rollback;`) === "");
 
+  // Break r1 M1: the person on a read, a read value, a check (and a line) has no key to answer_subject (its firm can be
+  // empty); case_evidence_subject_match refuses a person of another firm (or one the caller cannot see), as xr_app in firm A.
+  const asA = (q: string) => A.err(`begin; select set_config('app.firm_id', '${F1}', true); ${q}; rollback;`, "xr_app");
+  // The chain the breaker used: a firm A document, then (triggers set aside, as the owner) a read and a value on firm B's
+  // person; then the row under test as xr_app in firm A, with every trigger on.
+  const OFF = ["document_review", "read_value"];
+  const asAWith = (prereq: string, q: string) => A.err(`begin; ${OFF.map((t) => `alter table ${t} disable trigger user;`).join(" ")} ${prereq};
+    ${OFF.map((t) => `alter table ${t} enable always trigger case_evidence_firm_fill; alter table ${t} enable trigger user;`).join(" ")}
+    set local role xr_app; select set_config('app.firm_id', '${F1}', true); ${q}; rollback;`);
+  const bp = { ...a, S: b.S, CA: b.CA };
+  const doc = (n: number) => docRow(u(n), a.S, "", "", `b${n}`);
+  const otherPerson = [
+    asAWith(doc(720), readRow(u(701), bp, u(720))),
+    asAWith(`${doc(721)}; ${readRow(u(722), bp, u(721), F1)}`, valueRow(u(702), bp, u(722), u(721))),
+    asAWith(`${doc(723)}; ${readRow(u(724), bp, u(723), F1)}; ${valueRow(u(725), bp, u(724), u(723), F1)}`, checkRow(u(703), bp, u(725), u(723))),
+    asA(lineRow(u(704), bp, "", "b4")),
+  ];
+  ok("CS-W2 DW7.3 fail (break r1 M1): as xr_app in firm A, a read, a read value, a check (naming firm B's answer) and a line naming firm B's person are each refused",
+    otherPerson.every((e) => /case_evidence_subject_match: a \w+ row's person must be of its firm/.test(e)), otherPerson.map((e) => e.slice(0, 110)));
+  ok("CS-W2 DW7.3 pass (break r1 M1): as xr_app in firm A, the same rows naming firm A's own person go in",
+    asA(`${docRow(u(705), a.S, "", "", "b5")}; ${readRow(u(706), a, u(705))}; ${valueRow(u(707), a, u(706), u(705), "", "f.b7")}; ${lineRow(u(708), a, "", "b8")}`) === "");
+  // Break r1 M3: a document moved onto another firm's person is refused (the fill also runs on an update of its person).
+  const movedDoc = [asA(`update case_document set subject_id = '${b.S}', document_type = 'visa' where id = '${a.CD}'`), A.err(`begin; update case_document set subject_id = '${b.S}', document_type = 'visa' where id = '${a.CD}'; rollback;`)];
+  ok("CS-W2 DW7.3 fail (break r1 M3): a firm A document cannot be moved onto firm B's person (as xr_app in firm A, and as the owner)",
+    movedDoc.every((e) => /case_evidence_document_firm_fill: a case_document row's (firm must be its answer_subject row's firm|answer_subject row is not found)/.test(e)), movedDoc.map((e) => e.slice(0, 110)));
+  ok("CS-W2 DW7.3 pass (break r1 M3): moving a document to another person of its own firm still works",
+    A.err(`begin; insert into answer_subject (id, workspace_id, party_id, subject_kind, label) values ('${u(709)}', '${W}', '${a.P}', 'child', 'Child'); update case_document set subject_id = '${u(709)}' where id = '${a.CD}'; rollback;`) === "");
+  // Break r1 M2: c65's guards read tables by name; with search_path pinned (pg_temp last), a temporary table of the same
+  // name cannot stand in for read_value, document_review or client_canonical_answer.
+  const shadow = asA(`create temp table read_value (id uuid, case_id uuid, subject_id uuid, document_id uuid, fact text) on commit drop;
+    create temp table client_canonical_answer (id uuid, subject_id uuid, canonical_field_key text) on commit drop;
+    insert into pg_temp.read_value values ('${a.RV}', '${a.K}', '${b.S}', '${b.CD}', 'x.fact');
+    insert into pg_temp.client_canonical_answer values ('${b.CA}', '${b.S}', 'x.fact');
+    insert into public.answer_check (id, workspace_id, case_id, subject_id, fact, read_value_id, document_id, answer_id, typed_value_json, document_value_json, opened_by) values ('${u(710)}', '${W}', '${a.K}', '${b.S}', 'x.fact', '${a.RV}', '${b.CD}', '${b.CA}', '1', '2', 'user-O')`);
+  const shadow2 = asA(`create temp table document_review (id uuid, case_id uuid, subject_id uuid, document_id uuid, reader text) on commit drop;
+    insert into pg_temp.document_review values ('${a.DR}', '${a.K}', '${a.S}', '${b.CD}', 'mrz');
+    insert into public.read_value (id, workspace_id, case_id, review_id, document_id, subject_id, fact, value_json, page, reader, confidence, review, checked) values ('${u(711)}', '${W}', '${a.K}', '${a.DR}', '${b.CD}', '${a.S}', 'f.sh', '"x"', 1, 'mrz', 1, 'collapsed', true)`);
+  ok("CS-W2 DW7.3 fail (break r1 M2): a temporary table named like read_value or document_review cannot make c65's guards let in a check or a value naming firm B's document and answer",
+    /answer_check: a check matches the read value|case_evidence_subject_match/.test(shadow) && /read_value: a value matches its read/.test(shadow2), [shadow.slice(0, 110), shadow2.slice(0, 110)]);
+  const pinned = A.sql(`select string_agg(proname || ':' || coalesce(array_to_string(proconfig, ';'), 'none'), ' | ' order by proname) from pg_proc where proname in ('c65_check_guard', 'c65_read_value_guard', 'c65_review_guard')`);
+  ok("CS-W2 DW7.4 pass (break r1 M2): c65's three guards pin their search_path with pg_temp last", pinned.split(" | ").length === 3 && pinned.split(" | ").every((d) => /search_path=pg_catalog, public, pg_temp$/.test(d)), pinned);
+
   // ---------------------------------------------------------------- DW7.4: names, rights, ALWAYS, c65's check guard
-  ok("CS-W2 DW7.4 pass: the migration adds exactly two functions, case_evidence_document_firm_fill and case_evidence_firm_match",
-    added.join(",") === "case_evidence_document_firm_fill,case_evidence_firm_match", added);
+  ok("CS-W2 DW7.4 pass: the migration adds exactly three functions, case_evidence_document_firm_fill, case_evidence_firm_match and case_evidence_subject_match (break r1 M1)",
+    added.join(",") === "case_evidence_document_firm_fill,case_evidence_firm_match,case_evidence_subject_match", added);
   const defs = A.sql(`select string_agg(proname || ':' || prosecdef || ':' || coalesce(array_to_string(proconfig, ';'), ''), ' | ' order by proname) from pg_proc where proname like 'case_evidence_%'`);
-  ok("CS-W2 DW7.4 fail: neither is SECURITY DEFINER, and each pins its search_path with pg_temp last", !defs.includes(":true:") && defs.split(" | ").length === 2 && defs.split(" | ").every((d) => /search_path=pg_catalog, public, pg_temp$/.test(d)), defs);
-  const trig = A.sql(`select string_agg(c.relname || ':' || t.tgname || ':' || t.tgenabled::text, ',' order by 1) from pg_trigger t join pg_class c on c.oid = t.tgrelid where t.tgname in ('case_evidence_firm_fill', 'case_cases_firm_fixed', 'case_evidence_zfirm_match') and c.relname = any('{${TABLES.join(",")}}')`).split(",");
-  ok("CS-W2 DW7.4 pass: the fill and the fixed-firm guard are on each of the five tables and the match trigger on case_document, all firing ALWAYS (A)", trig.length === 11 && trig.every((x) => x.endsWith(":A")), trig);
+  ok("CS-W2 DW7.4 fail: none is SECURITY DEFINER, and each pins its search_path with pg_temp last", !defs.includes(":true:") && defs.split(" | ").length === 3 && defs.split(" | ").every((d) => /search_path=pg_catalog, public, pg_temp$/.test(d)), defs);
+  const trig = A.sql(`select string_agg(c.relname || ':' || t.tgname || ':' || t.tgenabled::text, ',' order by 1) from pg_trigger t join pg_class c on c.oid = t.tgrelid where t.tgname in ('case_evidence_firm_fill', 'case_cases_firm_fixed', 'case_evidence_zfirm_match', 'case_evidence_zsubject_match') and c.relname = any('{${TABLES.join(",")}}')`).split(",");
+  ok("CS-W2 DW7.4 pass: the fill and the fixed-firm guard are on each of the five tables, the line match on case_document and the person match on the other four, all firing ALWAYS (A)", trig.length === 15 && trig.every((x) => x.endsWith(":A")), trig);
   const guard = [A.err(`update answer_check set reason = 'Changed (Sample)' where id = '${g.AC}'`), A.err(`update answer_check set fact = 'person.sex' where id = '${a.AC}'`)];
   ok("CS-W2 DW7.4 fail: c65's check guard still refuses every other update (a resolved check rewritten; an open one's fact changed): only the migration's fill from empty got past it",
     /a resolved check is never reopened or rewritten/.test(guard[0]) && /a check keeps what it compared/.test(guard[1]), guard.map((e) => e.slice(0, 90)));
