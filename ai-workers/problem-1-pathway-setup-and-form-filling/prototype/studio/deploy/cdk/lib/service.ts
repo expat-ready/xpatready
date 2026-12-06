@@ -85,6 +85,17 @@ export const SIGN_IN_ACTIONS = ["cognito-idp:AdminInitiateAuth", "cognito-idp:Ad
 /** PF-4bs: minutes a staff member has to answer a sign-in challenge (AWS `AuthSessionValidity`, 3 to 15): a first-time
  *  invitee installs an authenticator app inside it (challenge round 1, M4). */
 export const CHALLENGE_MINUTES = 15;
+/** PF-4br part 2 (R1.5; AG-1-56 as AG1-D20 (2) rules it: "no short idle timeout and no maximum session length; after 28 days
+ *  unused, sign in again"): the firm staff app client's refresh token lasts the longest Cognito allows, so Cognito's own
+ *  expiry never acts as a maximum session length. Our API refreshes with AdminInitiateAuth REFRESH_TOKEN_AUTH, which does not
+ *  rotate the refresh token (rotation is GetTokensFromRefreshToken's), so the token issued at sign-in is the session's for
+ *  its whole life; the 28-day idle rule is ours (api/src/platform/identity/session/refresh.ts, STAFF_REMEMBERED_IDLE_DAYS).
+ *  Source, read 7 Dec 2026: aws-cdk-lib 2.278.0 UserPoolClientOptions.refreshTokenValidity, "Values between 60 minutes and
+ *  10 years are valid" (validated as Duration.days(10 * 365)); the SDK's model (@aws-sdk/client-cognito-identity-provider
+ *  3.1161.0): "If you don't specify otherwise in the configuration of your app client, your refresh tokens are valid for
+ *  30 days." Unconfirmed against a real pool (the staging walk, the founder's). In minutes, as CDK writes it. */
+export const STAFF_REFRESH_DAYS = 3650;
+export const STAFF_REFRESH_MINUTES = STAFF_REFRESH_DAYS * 24 * 60;
 
 export interface AppServiceProps {
   stage: Stage;
@@ -218,7 +229,8 @@ export class AppService extends Construct {
       // cannot be gone around with the public client id; SRP and USER_AUTH stay off until passkeys are built (the pool's
       // passkey settings stay for that row). The clients' pool is PF-4p's: unchanged. No hosted UI: no OAuth flows.
       p.addClient("App", { generateSecret: false, preventUserExistenceErrors: true, disableOAuth: true,
-        ...(staff ? { authFlows: { adminUserPassword: true }, authSessionValidity: Duration.minutes(CHALLENGE_MINUTES) } : { authFlows: { userSrp: true } }) });
+        ...(staff ? { authFlows: { adminUserPassword: true }, authSessionValidity: Duration.minutes(CHALLENGE_MINUTES) } : { authFlows: { userSrp: true } }),
+        ...(name === "staff" ? { refreshTokenValidity: Duration.days(STAFF_REFRESH_DAYS) } : {}) });   // PF-4br part 2: the firm staff pool only
       return p;
     };
     const pools = { staff: pool("staff", true), "own-staff": pool("own-staff", true), clients: pool("clients", false) };
