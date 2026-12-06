@@ -60,3 +60,6 @@ BEGIN
   END LOOP;
 END
 $match$;
+
+-- Breaker m3 (#5534): forget the migration, so a later deploy applies the walls again rather than skip them silently.
+DELETE FROM _prisma_migrations WHERE migration_name = '20261207010000_shared__csw4_case_walls_2';
