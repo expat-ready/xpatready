@@ -35,6 +35,8 @@
 //   W11 (fail line): the sample firm's Case Officer: POST billing/portal → 403, and Plan and billing shows no portal
 //       button (the Owner's page showed one in W10).
 // Fails on the fake (P-606): with no key the walk stops at W1; the receipt is looked up by the event id Stripe gave.
+// The sign-up in W6 also opens a no-card trial Checkout Session (signup.ts startTrial) that nobody completes: US$0, and
+// Stripe expires it by itself after 24 hours; the walk leaves it (review round 1, Nit 3).
 // Clean-up, once, at the end or on SIGTERM/SIGINT (then a non-zero exit): the subscription cancelled and the customer
 // deleted in the test account; the relay stopped. A hard kill (SIGKILL) can still leave one test-mode customer (US$0).
 // Sample data only; US$0 (Stripe test mode charges nothing), no model call, no live mail. The key is never printed.
@@ -76,7 +78,8 @@ const billingAs = async (p: Page, firmKey: string, email: string) => {
   await p.goto(`${BASE}/account`);
   await p.getByLabel("Firm key").fill(firmKey); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in" }).click();
   await p.locator("[data-account], [data-terms-page]").first().waitFor({ timeout: 20_000 });
-  await p.goto(`${BASE}/settings/billing`); await p.locator("main").first().waitFor({ timeout: 20_000 }); await p.waitForLoadState("networkidle"); await wait(1500);
+  // Settled before any count (review round 1, Nits 1 and 2): the summary (a person who may pay) or the no-view notice.
+  await p.goto(`${BASE}/settings/billing`); await p.locator("[data-billing-summary], [data-billing-no-view]").first().waitFor({ timeout: 30_000 });
 };
 /** W11 (the fail line; needs no Stripe key, so it runs keyed or not): on the sample firm (seeded here), the Owner's Plan
  *  and billing offers "Manage plan and billing" (the pass, P-606), and the Case Officer (no agent/subscription:cancel)
@@ -86,15 +89,17 @@ async function roleLine(b: Browser, snap: (p: Page, name: string) => Promise<unk
   await seedSampleFirms(db); await db.$disconnect();
   const owner = one(`select email from platform_staff where actor_id = 'user-R'`), officer = one(`select email from platform_staff where actor_id = 'user-O'`);
   const po = await (await ctxOf(b)).newPage(); await billingAs(po, "sample-firm", owner);
+  await po.locator("[data-stripe='portal']").waitFor({ timeout: 20_000 });
   const ownerButtons = await po.locator("[data-stripe='portal']").count();
   await snap(po, "w11-billing-owner-1440");
   ok("R1.91 W11 pass (P-606): the sample firm's Owner sees 'Manage plan and billing' on Plan and billing", ownerButtons === 1, { ownerButtons });
   const tOfficer = (await j("POST", "/api/platform/session/local", { firmKey: "sample-firm", email: officer, secondStep: true })).body?.token as string | undefined;
   const refused = await j("POST", "/api/platform/billing/portal", {}, tOfficer);
   const pc = await (await ctxOf(b)).newPage(); await billingAs(pc, "sample-firm", officer);
+  const officerPage = (await pc.locator("[data-billing-no-view]").count()) ? "no-view" : "summary";
   const officerButtons = await pc.locator("[data-stripe='portal']").count();
   await snap(pc, "w11-billing-case-officer-1440");
-  ok("R1.91 W11 fail: a Case Officer: POST billing/portal → 403, and Plan and billing shows no portal button", !!tOfficer && refused.status === 403 && officerButtons === 0, { signedIn: !!tOfficer, status: refused.status, code: refused.body?.code, officerButtons });
+  ok("R1.91 W11 fail: a Case Officer: POST billing/portal → 403, and Plan and billing shows no portal button", !!tOfficer && refused.status === 403 && officerButtons === 0, { signedIn: !!tOfficer, status: refused.status, code: refused.body?.code, officerButtons, officerPage });
 }
 
 // Keyed only in walks-stripe.yml (J91_KEYED=1, on main, environment stripe-test; founder 4 Dec, no secret in a workflow a
