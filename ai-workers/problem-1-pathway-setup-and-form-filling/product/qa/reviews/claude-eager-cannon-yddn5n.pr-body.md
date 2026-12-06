@@ -34,7 +34,7 @@ Mutation: message-many-dialog.tsx request id kept after a new preview (break M2)
 Mutation survived (equivalent, recorded): assignment-page.tsx local "Tick at least one person." check removed -> BR-9 fail still passes, because the server refuses round robin with nobody ticked in the same words and saves nothing; the local check only saves a round trip.
 
 ## Checks and results
-* `tests/journeys/j_36.ts`: 27/27 on fresh isolated copy `screens_j36b` (exit 0); second run below.
+* `tests/journeys/j_36.ts`: 27/27 on fresh isolated copy `screens_j36b` (exit 0, at 23491a95b); 27/27 on fresh isolated copy `screens_j36c` started and stopped in the same command (exit 0, at 7ecab87c79).
 * `tests/check_fo12s_automation_browser.ts`: 45/45 on fresh isolated copy `screens_fo12s` (exit 0).
 * `tsc --noEmit -p web/tsconfig.json` exit 0; eslint on every new and changed file: clean; `graph.mjs --check` exit 0; `count-any.mjs --against origin/main`: 413 = base.
 * `run-suites.sh --changed` selects ALL (shared web files), so the touched files' suites were run by their usage lines (results below); the PR's GitHub check runs the rest.
