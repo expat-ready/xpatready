@@ -1,3 +1,5 @@
+Title: runtime: R1.97 — AUD-2s: staging's audit archive wired with a 1-day keep-until cap
+
 Changed shared contract: `ports/audit-archive.ts` gains one optional, read-only field, `keepDays?: number | null` (the archive's keep cap). It is optional, so the fake and every caller stay valid unchanged. No migration.
 
 ## Explainer
