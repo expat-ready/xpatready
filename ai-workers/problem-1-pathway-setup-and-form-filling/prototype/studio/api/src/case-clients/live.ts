@@ -13,7 +13,8 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { FO_PERSON_PORT, type FoPersonPort } from "../../../ports/fo-person.ts";
 import { Db, Workspace } from "../core.ts";
 import { auditEvent } from "../platform/audit/audit-event.ts";
-import { asBypass, touchFirms, withFirm } from "../platform/firm-scope.ts";
+import { asBypass, touchEachFirm, touchFirms, withFirm } from "../platform/firm-scope.ts";
+import { LINK_WAITING_USE } from "./client-link.bypass.ts";
 import { PlatformJobs } from "../platform/jobs/platform-jobs.ts";
 import { linkFirmClients, LINK_JOB, linkJobKey } from "./client-link.ts";
 import { catchUpProspectsWon, type WonCatchUp } from "./prospect-won.ts";
@@ -23,6 +24,10 @@ import { dbRuleOf } from "../platform/observability/redact.ts";
 export const CATCH_UP_USE = "cases.prospect-won.catch-up";
 /** Sample: how often the outbox is read (ms). */
 export const pollMs = () => Math.min(3_600_000, Math.max(200, Number(process.env.PROSPECT_WON_POLL_MS) || 10_000));   // breaker F7
+/** Sample: how often, at most, the clients waiting for their link are listed across firms (ms; CS-W3 part 4). Each listing
+ *  writes one platform.bypass line per firm with a waiting client, so it runs on the first poll and then at most this
+ *  often, never every poll (the deadline sweeps' ten minutes). */
+export const linkCheckMs = () => Math.min(86_400_000, Math.max(200, Number(process.env.CASE_CLIENT_LINK_CHECK_MS) || 600_000));
 
 /** PF-12b (QA-499, P-607): how one run takes each due prospect. The list read crossed firms on CATCH_UP_USE, so each firm
  *  with a prospect tried this run gets its platform.bypass line once a run (its own transaction), before any of its
@@ -55,6 +60,8 @@ export class ProspectWonPoll implements OnModuleInit, OnApplicationBootstrap, On
   private timer: ReturnType<typeof setInterval> | null = null;
   private running: Promise<void> | null = null;
   private validated = false;
+  /** When the waiting clients were last listed (CS-W3 part 4: linkCheckMs). */
+  private linkChecked = 0;
   /** PF-12b: failed prospects wait before their next try (touchedEach). */
   private readonly backoff: WonBackoff = new Map();
   /** The last run's result (a test reads it). */
@@ -79,10 +86,20 @@ export class ProspectWonPoll implements OnModuleInit, OnApplicationBootstrap, On
       // The outbox is walled (PF-12): only its read crosses firms; case_client is the case side's own table (review m7).
       this.last = await asBypass(CATCH_UP_USE, () => catchUpProspectsWon(this.db, deps, touchedEach(this.db, this.backoff)));
       if (this.last.failed.length) console.warn(`FO-8: ${this.last.failed.length} won prospect(s) not taken in: ${this.last.failed.map((f) => f.prospectId).join(", ")}`);
-      if (!this.jobs?.runner.started) return;
-      const waiting = await this.db.caseClient.findMany({ where: { firmId: { not: null }, foPersonId: null, foCompanyId: null }, distinct: ["firmId"], orderBy: [{ firmId: "asc" }, { clientNumber: "asc" }], select: { firmId: true, id: true } });
-      for (const c of waiting) await this.jobs.enqueue(LINK_JOB, {}, { key: linkJobKey(c.firmId!, c.id), firmId: c.firmId! });
-      if (!waiting.length && !this.validated) this.validated = (await this.db.$queryRaw<{ v: boolean }[]>`select case_client_validate_link_check() as v`)[0].v;   // review m3
+      if (!this.jobs?.runner.started || Date.now() - this.linkChecked < linkCheckMs()) return;
+      this.linkChecked = Date.now();
+      // CS-W3 part 4: case_client is walled and this poll runs in no firm, so the waiting clients of every firm are listed
+      // on their own declared use (firm and client ids only), each such firm's platform.bypass line written first; a firm
+      // whose line failed is skipped and logged, the others are queued, then the run fails (P-607; as the deadline sweeps).
+      const waiting = await asBypass(LINK_WAITING_USE, async () => {
+        const rows = await this.db.caseClient.findMany({ where: { firmId: { not: null }, foPersonId: null, foCompanyId: null }, distinct: ["firmId"], orderBy: [{ firmId: "asc" }, { clientNumber: "asc" }], select: { firmId: true, id: true } });
+        const { failed, error } = await touchEachFirm(this.db, rows.map((c) => c.firmId!));
+        for (const f of failed) logPort.warn("case_clients_link_firm_skipped", { firmId: f, reason: "bypass_not_recorded" });
+        return { all: rows.length, rows: rows.filter((c) => !failed.has(c.firmId!.toLowerCase())), error };
+      });
+      for (const c of waiting.rows) await this.jobs.enqueue(LINK_JOB, {}, { key: linkJobKey(c.firmId!, c.id), firmId: c.firmId! });
+      if (waiting.error) throw waiting.error;
+      if (!waiting.all && !this.validated) this.validated = (await this.db.$queryRaw<{ v: boolean }[]>`select case_client_validate_link_check() as v`)[0].v;   // review m3
     } catch (e) { logPort.error("won_prospect_poll_failed", e, { rule: dbRuleOf(e) }); }
   }
 }
