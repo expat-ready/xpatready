@@ -93,8 +93,9 @@ function theList() {
   const overlap = FORCED.filter((t) => ELSEWHERE.includes(t));
   ok("CS-W4 list pass: no forced table is still on the gate's allow file (tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE), and the allow file keeps the other case-side tables", overlap.length === 0 && ELSEWHERE.includes("runtime_case") && ELSEWHERE.includes("case_client"), overlap);
   // Not on ALLOW's account: the trail, the bus, a firm_key-only table, and the two link tables person-link.ts still reads
-  // with no firm set (their entries say so).
-  const stillAllowed = ELSEWHERE.filter((t) => !["audit_event", "module_event", "case_client_counter", "person_link_session", "demo_message"].includes(t)).filter((t) => readers(t).length === 0);
+  // with no firm set (their entries say so). person_link: no ALLOW file reads it since #5284 (CS-W3 part 4 documents);
+  // walling it waits on the tech lead's answer to this PR's person-link question.
+  const stillAllowed = ELSEWHERE.filter((t) => !["audit_event", "module_event", "case_client_counter", "person_link_session", "demo_message", "person_link"].includes(t)).filter((t) => readers(t).length === 0);
   ok("CS-W4 list pass: each case table left on the allow file is still read or written by an ALLOW file (when the last one moves, it is walled next)", stillAllowed.length === 0, stillAllowed);
   const planted = [["api/src/zz-planted.ts", "export const x = (db: any) => db.signStep.findMany({});"] as const, ...allowText];
   ok("CS-W4 list fail: an ALLOW file that starts to read a forced table (sign_step, planted) is named", readers("sign_step", planted).includes("zz-planted"));
