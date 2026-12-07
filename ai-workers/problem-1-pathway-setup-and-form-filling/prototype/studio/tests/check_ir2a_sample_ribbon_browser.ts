@@ -33,13 +33,13 @@ const { sql: rawSql, until } = client(PORT, DBNAME);
 const sql = (q: string) => rawSql(q).split("\n")[0].trim();
 const run = Date.now().toString(36);
 const SIGN_LINK = /https?:\/\/[^\s)>"]+\/sign\/([0-9a-f]{32}\.[A-Za-z0-9_-]{43})/;
-/** The suffixes this row took out of the screens' code (billing-page.tsx, case-decision.tsx, findings.tsx). */
-const GONE = [/applicable taxes \(Sample\)/, /\(Sample\) · decided/, /Rule \(Sample\):/];
+/** The suffixes this row took out of the screens' code (billing-page.tsx, case-decision.tsx, findings.tsx, team.tsx). */
+const GONE = [/applicable taxes \(Sample\)/, /\(Sample\) · decided/, /Rule \(Sample\):/, /\?\.toUpperCase\(\)\} \(Sample\)|category [A-Z_]+ \(Sample\)\./];
 
 // ------------------------------------------------------------------------------------------------ source scan
 const strip = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
-const src = ["modules/platform/saas/billing-page.tsx", "runtime/case-decision.tsx", "runtime/findings.tsx"].map((f) => strip(readFileSync(join(WEB, f), "utf8"))).join("\n");
-ok("IR-2a pass (source): billing, case decision and findings add no \"(Sample)\" suffix any more", GONE.every((r) => !r.test(src)), GONE.filter((r) => r.test(src)).map(String));
+const src = ["modules/platform/saas/billing-page.tsx", "runtime/case-decision.tsx", "runtime/findings.tsx", "runtime/team.tsx"].map((f) => strip(readFileSync(join(WEB, f), "utf8"))).join("\n");
+ok("IR-2a pass (source): billing, case decision, findings and the case team add no \"(Sample)\" suffix any more", GONE.every((r) => !r.test(src)), GONE.filter((r) => r.test(src)).map(String));
 ok("IR-2a fail (source): the scan finds a suffix when it is there", GONE[0].test("plus applicable taxes (Sample).") && GONE[1].test("Refused (Sample) · decided"));
 const main = strip(readFileSync(join(WEB, "main.tsx"), "utf8"));
 ok("IR-2a pass (source): the ribbon is mounted once, at the root (main.tsx)", (main.match(/<SampleRibbon \/>/g) ?? []).length === 1);
@@ -120,7 +120,10 @@ let ribbonAxe = false;
 for (const s of SCREENS) {
   await s.page.goto(`${BASE}${s.path}`);
   await s.page.waitForLoadState("networkidle");
-  await s.page.waitForFunction((src) => new RegExp(src).test(document.body.innerText), s.ready.source, { timeout: 20_000 }).catch(() => undefined);
+  // review Nit 3: the ribbon sits at the root, so a page that never loads would still show it: a page that does not reach
+  // its ready text fails here.
+  const ready = await s.page.waitForFunction(([src, ribbon]) => new RegExp(src).test(document.body.innerText.split(ribbon).join("")) && document.body.innerText.length > ribbon.length + 40, [s.ready.source, SAMPLE_RIBBON] as const, { timeout: 20_000 }).then(() => true, () => false);
+  ok(`IR-2a setup, screen ${s.n}: the page loaded (its own words, not only the ribbon)`, ready, { url: s.page.url() });
   const ribbon = s.page.locator("[data-sample-ribbon]");
   const count = await ribbon.count(), visible = count === 1 && await ribbon.isVisible(), words = count === 1 ? (await ribbon.innerText()).replace(/\s+/g, " ").trim() : "";
   const text = await s.page.evaluate(() => document.body.innerText), html = await s.page.content();
@@ -133,6 +136,23 @@ for (const s of SCREENS) {
     ribbonAxe = true;
   }
 }
+// review I2: panels pinned under the header below 1280 px (lifecycle/index.tsx, structure.tsx, library-item-actions.tsx)
+// start at the header's real bottom, the ribbon on screen or scrolled away. The panel's own classes, read from the source,
+// on the Studio's frame at 1024 px.
+const PANEL = readFileSync(join(WEB, "components", "lifecycle", "index.tsx"), "utf8").match(/<aside aria-label=\{title\} className="([^"]+)"/)?.[1] ?? "";
+ok("IR-2a pass (source): every panel pinned under the header starts at the ribbon's variable, never a bare top-14", ["components/lifecycle/index.tsx", "pages/structure.tsx", "pages/library-item-actions.tsx"].every((f) => { const t = readFileSync(join(WEB, f), "utf8"); return !/fixed bottom-4 right-0 top-14 /.test(t) && /top-\[calc\(3\.5rem\+var\(--sample-ribbon-h,0px\)\)\]/.test(t); }) && PANEL.includes("--sample-ribbon-h"));
+await firm.setViewportSize({ width: 1024, height: 768 });
+await firm.goto(`${BASE}/`); await firm.waitForLoadState("networkidle");
+await firm.evaluate(() => { const d = document.createElement("div"); d.style.height = "3000px"; (document.querySelector("main") ?? document.body).append(d); });   // room to scroll, inside the frame that holds the sticky header
+const gap = async () => firm.evaluate((cls) => {
+  const a = document.createElement("aside"); a.className = cls; a.setAttribute("data-ir2a-probe", ""); document.body.append(a);
+  const top = a.getBoundingClientRect().top, head = document.querySelector("header")!.getBoundingClientRect().bottom; a.remove();
+  return { top: Math.round(top), head: Math.round(head) };
+}, PANEL);
+const atTop = await gap();
+await firm.evaluate(() => window.scrollTo(0, 400)); await firm.waitForTimeout(200);
+const scrolled = await gap();
+ok("IR-2a pass (review I2): at 1024 px a pinned panel starts at the header's bottom, never over it, with the ribbon on screen and scrolled away", Math.abs(atTop.top - atTop.head) <= 1 && Math.abs(scrolled.top - scrolled.head) <= 1, { atTop, scrolled });
 ok("IR-2a fail: a page with two ribbons is counted as two (the count is not a presence test)", await firm.evaluate(() => { const d = document.querySelector("[data-sample-ribbon]")!; d.after(d.cloneNode(true)); return document.querySelectorAll("[data-sample-ribbon]").length; }) === 2);
 ok("IR-2a pass: no page error on the walk", errors.length === 0, errors.slice(0, 5));
 await browser.close();
