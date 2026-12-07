@@ -58,12 +58,17 @@ Cost: US$0 (live AI off, no priced button).
 
 * **Lead 46's red on 561edf8851 (fixed in 11b8903cad628366544db8c474b0f292902ac2bf):** (1) BK-2: FoldArrow on the two new disclosure buttons. (2) QA-779 J1-J6: the record's section was named "Email" (aria-labelledby), the same as the person's Email field; it is now "Emails", the test unchanged. (3) axe target-size at 375 px (pf10s, pf20s): this PR's three menu entries grew the small-screen menu to about 356 px, so focusing the page heading scrolled the Work links under the sticky header (probe: scroll 109 px); each small-screen menu row (`frame.tsx`) is now one line that scrolls sideways inside itself, the page itself never does, and the page no longer scrolls. Not run on main (the cause is this PR's entries, shown by the probe). After it, on fresh isolated copies: check_bk2_fold_outs 16/16, check_qa779_person_email_browser 15/15, check_pf10s_import_browser 21/21, check_pf20s_automatic_messages_browser 52/52, check_pf6a_frame_browser 52/52, check_fo4_sales_browser 47/47, check_pf19ms_browser 45/45, check_demo_link 10/10, each exit 0.
 * Round 3 (diff only, as Lead 46 asked) on 561edf8851..11b8903cad: Approve, 0 Important, 2 Nit (at phone width the current page's entry can start out of sight in its row; the row's only scroll cue is the cut word), 1 Pre-existing (no scroll padding for the sticky header, WCAG 2.4.11). **Question for the tech lead:** one follow-up row for the two Nits and one for the pre-existing scroll padding; and this round needs your `Lead allows round 3:` line for review-rounds (REVIEW.md §6).
-* Every commit after 11b8903cad628366544db8c474b0f292902ac2bf is records only.
+* The commits after 11b8903cad628366544db8c474b0f292902ac2bf up to 51db32d2a7 are records only.
+* **CI red on 51db32d2a7, parts (9): check_ir4_firm_ready_browser (on main, not on this branch).** IR-4 FR4 pressed Tab at most 40 times on the Owner's Home; with this PR's three menu entries "Set your hours" needs 43, so Enter went elsewhere and waitForURL timed out. **The test change is by Lead 48's ruling on #5621** (a one-time exception to P-270): origin/main merged into this branch, and the fixed 40-Tab limit replaced with a bound counted from the page (focusable elements + 5); Tab never reaching the item still FAILS by name, and Enter is pressed only once it is reached. One commit, d5bd5622db8ad9f41c1439537960d7408ba0fa64: the merge (frame.tsx conflict: the one-line small-screen rows kept with main's `demoOn` on the Demo row) and the test change. Evidence on fresh isolated copies of the merged tree: main's old test exit 1 (the same TimeoutError); the new one exit 0, 22/22, FR4 {"presses":43,"bound":51}; Mutation: the item never reached -> `check_ir4_firm_ready_browser.ts` fails, "Tab never reached Set your hours in 51 presses (the page's focusable elements + 5)" (21/22); check_pf19ms_browser 45/45, check_qa779_person_email_browser 15/15, check_pf10s_import_browser 21/21, check_bk2_fold_outs 16/16, web tsc clean.
+* Round 4 (diff only, Lead 48) on the merge's own side and the IR-4 test: Approve, 0 Important, 0 Nit (the reviewer's own run 22/22, {"presses":43,"bound":51}; the merge carries only this PR's 31 files, nothing of main lost).
+* Every commit after d5bd5622db8ad9f41c1439537960d7408ba0fa64 is records only.
 
 Staged for the Lead to post (P-911):
 Reviewer: Changes 90b0a7c3f9df93d691cb0116ffc35e9db4ee241c
 Reviewer: Approve 3932dba57389848e8a708026e336d8cfd0455cf2
 Reviewer: Approve 11b8903cad628366544db8c474b0f292902ac2bf
+Reviewer: Approve 51db32d2a718418909e6062a5b439221e5ee414c (posted by Lead 47)
+Reviewer: Approve d5bd5622db8ad9f41c1439537960d7408ba0fa64
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

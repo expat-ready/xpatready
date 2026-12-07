@@ -195,3 +195,50 @@ Journey test: `journey-test-reviewer-2026-12-07.md` §Round 3, score **9.5/10, p
 All three reds are fixed and the checks the Lead named pass. The frame change keeps every entry reachable by keyboard (focus scrolls each one into view), passes axe at 320 and 375 px, and never makes the page scroll sideways. Nothing else depended on the wrapped rows. The two Nits are wayfinding polish on phone widths and do not block. No Important is open.
 
 Reviewer: Approve 11b8903cad628366544db8c474b0f292902ac2bf
+
+## Round 4 (diff only, Lead 48: merge of main and the IR-4 bound)
+Head `d5bd5622db8ad9f41c1439537960d7408ba0fa64`: a merge commit. Its branch parent is the approved head `51db32d2a7`, and its main parent is `6cc691a427`. Per REVIEW §6 and Lead 48's one-time exception to P-270 (the rule against merging main into a branch), I read only what the branch side adds to this merge.
+
+### Summary
+0 Important, 0 Nit, 0 Pre-existing.
+
+### (1) Conflict resolution in `frame.tsx`: sound
+* `git diff 6cc691a427 d5bd5622db -- …/platform/frame.tsx` holds only this PR's own change:
+  * `item` gets `shrink-0 whitespace-nowrap`.
+  * The three small-screen rows are single lines with `overflow-x-auto` and `shrink-0` labels (`frame.tsx:87-90`).
+* Main's DEMO-MENU work is all kept:
+  * the `useDemoOn` import (`frame.tsx:14`);
+  * `const demoOn = useDemoOn()` (`frame.tsx:81`);
+  * the `demoOn ?` condition on the small-screen Demo row (`frame.tsx:90`);
+  * the same condition on the wide Demo group (`frame.tsx:94`). The Lead did not name this one, but it is kept too.
+* Nothing from either side was dropped.
+
+### (2) IR-4 FR4 Tab bound (`check_ir4_firm_ready_browser.ts:197-206`): matches the ruling, nothing loosened
+* **What is counted.** The bound is 5 plus the page's visible, enabled, tab-reachable controls, counted after the "hours" item has rendered (`:199`). The counted tags are `a[href], button, input, select, textarea, summary, [tabindex]`. The filter drops:
+  * the `disabled` attribute;
+  * `tabIndex < 0`, which covers `tabindex="-1"`;
+  * elements with no layout box (`getClientRects().length === 0`), which covers `display:none`, the `hidden` attribute and `input type=hidden`.
+* **Where it can be off, and why that is safe.**
+  * Over-count by a few: `visibility:hidden`, `inert` and children of a disabled `fieldset` are still counted. This only adds a few presses of slack and does not change what the check claims.
+  * Under-count: `contenteditable`, `iframe` and media controls are not counted. That would only make the bound tighter, and the page has none on its way to the item.
+  * So the selector is sound for this check.
+* **The claim and the stop are kept.**
+  * The loop still stops at the bound.
+  * Enter is pressed only when `reached` is true (`:204`).
+  * `ok` still needs both `reached` and the `/account/availability` URL.
+  * The fail detail names the bound: "Tab never reached Set your hours in N presses (the page's focusable elements + 5)".
+  * `.catch` on `waitForURL` turns a thrown timeout, which used to crash the script with no named result, into a named FAIL of the same check. A wrong URL still fails, and `process.exit(summary())` (`:226`) still exits non-zero.
+* **My run** on a fresh isolated copy (`ir4r`, :4746, `AI_LIVE=off PLATFORM_IDENTITY=local`, stopped afterwards; the demo was not touched): exit 0, 22/22 passed. FR4 detail: `{"presses":43,"bound":51,"url":"…/account/availability"}`, the same as the lane's evidence.
+* **Not re-run by me:** the never-reached mutation (that is the lane's evidence, and the code path above agrees with it) and the other suites the lane listed.
+
+### (3) The merge holds only this PR's files
+* `git diff 6cc691a427 d5bd5622db --stat` shows 31 files, +1692 / −388. These are the 30 files of the approved branch diff (`merge-base..51db32d2a7`), with the same line counts, plus the one IR-4 test. No main change is lost or reverted.
+* Main has moved since the merge: `origin/main` is now `6f715a4c06`, four merges ahead, all docs and records. None of those files overlap this PR's files.
+  * The three-dot diff `origin/main...d5bd5622db` is the same 31 files.
+  * `git merge-tree` against current main merges cleanly.
+  * A two-dot `git diff origin/main d5bd5622db` now also shows those newer main files in reverse. That is main moving ahead, not a revert by this branch.
+
+### Verdict
+The conflict resolution keeps both sides. The IR-4 bound does what Lead 48 ruled, with the claim and the named stop kept. The merge carries nothing but this PR's files. No Important is open.
+
+Reviewer: Approve d5bd5622db8ad9f41c1439537960d7408ba0fa64
