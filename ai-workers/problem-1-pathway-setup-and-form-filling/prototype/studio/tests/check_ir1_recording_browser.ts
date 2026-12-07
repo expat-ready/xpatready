@@ -142,7 +142,7 @@ try {
     const hand = p.locator(`[data-handoff-to="user-P"] [data-handoff-button], [data-handoff-to="user-Q"] [data-handoff-button]`).first();
     const client = (await hand.count()) ? await hand.evaluate((e) => e.closest("[data-handoff-to]")?.getAttribute("data-handoff-to") ?? null) : null;
     const handWords = (await hand.count()) ? (await hand.innerText()).trim() : "";
-    let questionnaire: string[] = [], toast = "", arrived = false;
+    let questionnaire: string[], toast: string, arrived: boolean;
     let via = "hand-off";
     if (!handWords) {   // the finished story may show no hand-off now: the client opens the questionnaire as Client A
       via = "address";

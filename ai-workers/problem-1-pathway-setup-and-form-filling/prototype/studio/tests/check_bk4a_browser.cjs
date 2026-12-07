@@ -140,6 +140,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   p = await fresh("user-A");
   await p.goto(`${BASE}/`); await where(p);
   const sel = picker(p);
+  await sel.waitFor({ timeout: 15000 }).catch(() => {});   // IR-1: the picker shows once the copy answers that it is local
   step("break m4: the picker's options are names only (the group says the area)", JSON.stringify(await sel.locator("option").evaluateAll((o) => o.slice(0, 3).map((x) => x.textContent))) === JSON.stringify(["Configuration author", "Content reviewer", "Approver"]));
   await sel.focus(); await p.keyboard.press("ArrowDown"); await p.waitForTimeout(600);
   step("break M2 fail side (WCAG 3.2.2): an arrow key on the picker changes nobody and stays on the page", await stored(p) === "user-A" && new URL(p.url()).pathname === "/", { stored: await stored(p), url: p.url() });
