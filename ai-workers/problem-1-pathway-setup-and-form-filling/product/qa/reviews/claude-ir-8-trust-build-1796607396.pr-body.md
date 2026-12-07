@@ -83,9 +83,19 @@ Mutation: trust-page.tsx no re-read while running -> check_ir8_trust_browser R3-
 
 Duplicate check: no other open PR touches `api/src/platform/trust/`, `web/src/modules/platform/trust/` or `/trust`; IR-8's concept is #5594 (merged).
 
-Fresh reviewer: Approve fe56ee12dd18f24096d88f8f3acfc1cc80d59b61
-Reviewer: Approve fe56ee12dd18f24096d88f8f3acfc1cc80d59b61 (staged for the Lead: the fresh reviewer's verdict on the whole diff, REVIEW.md §6)
-Reviewer: Approve 5211d95bc4b52db573986b06c235d01ccc3ad196 (staged for the Lead, Lead 46: diff-only; the Owner/Admin names gate already exists, `service.ts:24`, `:73`, tests `check_ir8_trust.ts:170`, `:173`, browser `:96`, mutation M2; commits after 5211d95bc4 are records only. Posting it on the PR was refused by the safety check, raised to the founder, P-892)
+
+**Fresh reviewer 2 (Lead 47, founder's decision 7 Dec): whole diff aa92108474..e3299491ec: Request changes, 1 Important, 1 Nit, 1 Pre-existing** (journey 9.5/10; record: `product/screens/IR-8/review.md`). App code last changed at fe56ee12dd; later commits are records only.
+* **I-1 (Important, risky PR so a Block):** the "as an unknown firm" half of the walls probe has no test (concept §6 names one). The planted `using (true)` policy fails both halves alike; a probe that never sets a firm still passes all 40 checks. Fix (test only): plant `create policy ir8_anyfirm on platform_staff as permissive for select to xr_app using (coalesce(current_setting('app.firm_id', true), '') <> '')`, assert `probeWalls` is not ok and `seen` includes `platform_staff`, drop it. The reviewer ran it: passes on e3299491ec (41/41), fails on the mutated probe.
+* N-1 (Nit): `walls.ts:28-29` always counts our own registers as platform-wide; `check_ir8_trust.ts:68` filters them before comparing, so page and suite could drift unnoticed (they agree today).
+* P-1 (Pre-existing): `graph.mjs` does not see `staffApi` calls, so it lists the trust routes as unused.
+* Conditions: probeWalls, the Owner/Admin names gate (cache included), P-937's Verify bounds, the walls card In progress, the counsel line, and the untouched paths: all met.
+
+Earlier staged lines, superseded by fresh reviewer 2 (quoted so no check reads them):
+`Fresh reviewer: Approve fe56ee12dd18f24096d88f8f3acfc1cc80d59b61`
+`Reviewer: Approve fe56ee12dd18f24096d88f8f3acfc1cc80d59b61 (staged for the Lead: the fresh reviewer's verdict on the whole diff, REVIEW.md §6)`
+`Reviewer: Approve 5211d95bc4b52db573986b06c235d01ccc3ad196 (staged for the Lead, Lead 46: diff-only; the Owner/Admin names gate already exists, `service.ts:24`, `:73`, tests `check_ir8_trust.ts:170`, `:173`, browser `:96`, mutation M2; commits after 5211d95bc4 are records only. Posting it on the PR was refused by the safety check, raised to the founder, P-892)`
+
+Fresh reviewer: Request changes e3299491ec084841270508a01e4bf4b9286121af
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

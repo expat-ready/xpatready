@@ -222,3 +222,73 @@ D1-D20 are as in round 1, with one change: D16 (testability) is now met, because
 * F-N1 (breaker m-3): should a later row check the public sentences?
 
 Fresh reviewer: Approve fe56ee12dd18f24096d88f8f3acfc1cc80d59b61
+
+## Fresh reviewer 2 (whole diff aa92108474..e3299491ec, Lead 47)
+A new reviewer context with no earlier round on #5631. I reviewed the whole diff against the approved concept, Lead 44's and Lead 46's conditions, REVIEW.md and the screen-review and journey-test skills. **App code last changed at fe56ee12dd** (`git diff --stat fe56ee12dd..e3299491ec`: only the PR body, the PR comments file, `break-report.md` and `review.md`). This is a risky PR (it touches `firm-scope.ts`, the walls and permissions), so REVIEW.md §5 applies.
+
+**Summary: 1 Important, 1 Nit, 1 Pre-existing.** Verdict: **Ship after fixes**. The code does what the page says. One promise the page shows to every firm is not proved by any test.
+
+### What I ran
+* `check_ir8_trust.ts` 40/40 pass, `check_ir8_trust_claims.ts` 10/10, and `check_ir8_trust_browser.ts` on :4498 30/30 (axe WCAG 2.2 A/AA at 400, 1024 and 1440 px on both pages, no page error).
+* **Mutation, in a throwaway worktree that is now removed:** I changed `firm-scope.ts:688` so the probe never sets a firm (`read(undefined)` twice). `check_ir8_trust.ts` still passed 40/40. See I-1.
+* My own Playwright walk on :4498 (journeys below) and `graph.mjs`.
+
+### Lead 44 / 46 conditions, on this head
+| Condition | Finding |
+|---|---|
+| probeWalls: no firm id, its own random uuid, a fixed list checked against the catalogue, read-only, `xr_app` only, firm side only; MODULE.md:35 | **Met in the code** (`firm-scope.ts:675-695`; `platform/MODULE.md:35` amended). The random-uuid half has no test: **I-1**. |
+| "See which" names for Owner and Admin only, and no cached leak | **Met.** The server gate is at `service.ts:89`. The cache holds the names apart from the numbers and adds them per request, by role. Test n3 (Owner, then a Case Officer in the same 10 s window) would fail without the gate. My walk: the Case Officer's API answer carries no `stillToWallNames`, and the page shows "Still to wall: 32 tables (case files)." with no See which. The client cache key includes the staff id, with `gcTime: 0`. |
+| Verify bounds (P-937) | **Met:** each bound has a pass and a fail. Statement time-out per page (`chain-read.ts`). 15 s deadline between pages ("Stopped after {n} lines"). 429 BUSY for one run at a time per task. 429 TOO_SOON for one per firm per 60 s. 401 with no session. The 60 s limit is per task (earlier N1, with the tech lead). |
+| Walls card "In progress" until #5534; counsel line on every security sentence | **Met.** The card is In progress through its R1.3 line (`claims.ts:21`). #5534 is not on origin/main. The banner and all five cards carry "Unconfirmed: no counsel." (claims check BR-2, pass and fail). |
+| Untouched paths; no migration | **Met.** `git diff --name-only` names no `person-link*`, `case-firm-door`, `prisma/**`, `deploy/**`, `check_pf120_*`, `identity/**`, billing or Stripe file, and not App.tsx. |
+
+### Findings
+* **I-1 (Important). Bug class: test proves nothing (a named acceptance test is missing).** `firm-scope.ts:688`, `tests/check_ir8_trust.ts:125-137`.
+  * The page tells every firm "Wall holds: with no firm set, and as an unknown firm, no walled record was visible" (`contract.ts`, `wallHolds`).
+  * The concept, §6, names the test for the second half: "mutation: on the test copy the probe's uuid swapped for a real firm's id reports not ok". It was not built.
+  * The planted `using (true)` policy fails both halves alike, so it cannot tell them apart. A probe that never sets a firm passes all 40 checks (my mutation above).
+  * This is the only exception to MODULE.md's firm-setting rule, on a risky path, so its claim must be proved.
+  * **Fix** (no test seam, no firm id parameter): after `drop policy ir8_leak`, plant `create policy ir8_anyfirm on platform_staff as permissive for select to xr_app using (coalesce(current_setting('app.firm_id', true), '') <> '')`. Assert `probeWalls(db)` is not ok and `seen` includes `platform_staff`, then drop the policy.
+  * I ran exactly this assertion in the throwaway worktree. It **passes on e3299491ec** (41/41) and **fails on the mutation** (`{"ok":true,"seen":[]}`). The code is right; only the proof is missing.
+* **N-1 (Nit). Bug class: class drift.** `walls.ts:28-29` counts our own registers (`OWN`) as "platform-wide by design" whatever their state. The gate also fails an own register that lost its forcing or gained a policy. `check_ir8_trust.ts:68` drops those entries before it compares (`!t.includes(" (")`), so the page would still say "platform-wide by design" while the gate is red. Today both agree. Fix: class an own register that is not forced, or that has a policy, as still to wall, and stop filtering those entries in the comparison.
+* **P-1 (Pre-existing). Bug class: tool misses a call style.** `graph.mjs` lists `GET /platform/trust/live` and `POST /platform/trust/verify-chain` as "no page uses it". `trust-page.tsx:50,85` calls both through `staffApi(...)`. This is the graph's general blind spot (G3 401 across the app), not this PR's.
+* Known and accepted, not raised again: breaker m-1 and R4-1, and F-N1 to F-N3. F-N3 (the link runs straight into the counsel line) is still visible on the Audit chain and Your data cards at 1440 px.
+
+### Concept fit, standards, scores
+* **Concept:** every element in the "What gets built" list and every state in §4 is present.
+  * Five cards in order, banner, chips that use shape and text, live boxes, Check again, See which, Verify now, the Activity log and export links shown by key, the Trust entry right after Security & your data, the link card, the Pricing link, and public `/trust` with four cards, "As of" and no `/api` call.
+* **Builder's deviations:** the test adds the FIRM_ID_ELSEWHERE case tables to the gate's `unwalled()` before comparing (`check_ir8_trust.ts:63-68`). This is justified: the page shows case tables as "still to wall", where the gate names them as accepted for now.
+* **D1-D20:** I agree with the earlier fresh reviewer's lines, except D9 (tests: ½ until I-1 is fixed). D17 and D20 are simulated only.
+* **BIC scorecard:** N/A as a whole (not case-side, concept §4c). BIC-11, 14, 18, 19 and 20 are met in spirit: red appears only for a mismatch, and every chip has a tooltip.
+
+### Journey test (reviewer role; the one score for this check)
+Walked headless on :4498, Sample firm. Screenshots are in the scratchpad (git-ignored), not committed.
+* **J1, Owner, 1440 px:** Home › menu Trust → five cards. Live box at 1.4 s, cold: "152 of 184 firm tables walled · 14 platform-wide by design", "Wall holds", "Still to wall: 32 tables (case files)". No console error.
+* **J2, keyboard only, at 1024 px and at 512 px (1024 px at 200 % zoom):** Tab reaches See which (Enter lists 32 names), then Verify now. No sideways scroll at either width.
+* **J3, Case Officer:** the page loads; no names, no See which, no links; the API sends no names.
+* **J4, visitor:** Pricing › "How we protect your data" → `/trust`: four cards, "As of 7 December 2026", no `/api` call from the page. `/platform/trust` with no session shows "Sign in to your firm".
+* **J5, Verify on the Sample firm:** 200 `sample`, nothing read. Mismatch, stopped, too soon, running and the failed live read are covered by the browser check's stood-in states.
+
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | J1, J4 |
+| Next step obvious | 1 | Check again, Verify now, links shown by key |
+| Plain words | ½ | F-N3 run-on (known) |
+| Feedback and state | 1 | running, wait in seconds, a failed box stays local |
+| Correct data | 1 | live numbers equal the API; 184-152=32 |
+| Error recovery | 1 | failure not cached; Try again |
+| Accessibility and sizes | 1 | axe clean at 3 widths; keyboard; 200 % |
+| Speed | 1 | text at once; live box 1.4 s cold |
+| Visual quality | 1 | team look, two-column grid, one column at 400 px |
+| Trust and sources | 1 | each line names R1.n and its status; counsel line everywhere |
+
+**9.5 / 10: pass** (no criterion at 0).
+
+### Could not check
+A real screen reader; an intended user's unaided walk (D17, D20 stay with the founder); `AWS_REGION` on staging (Unverified, BR-5); behaviour with two ECS tasks (N1).
+
+### Questions (left-out work, P-582)
+* I-1 is the only change needed. N-1 can wait for a follow-up row.
+* Carried: who holds the merge until #5534, and N1 (per task or across tasks).
+
+Fresh reviewer: Request changes e3299491ec084841270508a01e4bf4b9286121af
