@@ -8,7 +8,7 @@
 //   FP4 a file the scan never saw (stored by the multipart route: no plat_file row) still answers "NOT_SCANNED", never a
 //       CLEAN the gate did not say; a held file (the EICAR test string) answers 410 with the gate's held type
 // Synthetic Sample documents only; the local stand-in scanner (EICAR = infected). No model call, US$0, live AI off.
-//   zsh studio/tools/isolated.sh fileprob 4471 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh fileprob 4471 stop' EXIT && npx tsx --tsconfig studio/api/tsconfig.json studio/tests/check_file_problems.ts 4471 xr_studio_fileprob
+//   zsh studio/tools/isolated.sh fileprob 4471 start PLATFORM_IDENTITY=local && tsx studio/tests/check_file_problems.ts 4471 xr_studio_fileprob
 import "reflect-metadata";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
@@ -56,7 +56,7 @@ await main("FILE-PROBLEMS", "the scan gate's problem types on every path, and th
   const UPLOADS = `http://127.0.0.1:${PORT}/api/platform/files/uploads`;
   const b64 = (x: string) => Buffer.from(x).toString("base64");
   const tus = (method: string, url: string, headers: Record<string, string>, body?: Buffer) =>
-    fetch(url, { method, headers: { authorization: `Bearer ${token}`, "tus-resumable": "1.0.0", ...headers }, ...(body ? { body } : {}) });
+    fetch(url, { method, headers: { authorization: `Bearer ${token}`, "tus-resumable": "1.0.0", ...headers }, ...(body ? { body: new Uint8Array(body) } : {}) });
   /** One file through the rail (create, then one PATCH), answering the case document it became. */
   const put = async (file: Buffer, name: string, documentType: string) => {
     const meta = { door: "STAFF", caseId: c.id, subjectId: c.caseSubject, documentType, filename: name, filetype: "application/pdf" };
@@ -65,7 +65,7 @@ await main("FILE-PROBLEMS", "the scan gate's problem types on every path, and th
     const done = created.status === 201 ? await tus("PATCH", `${UPLOADS}/${id}`, { "upload-offset": "0", "content-type": "application/offset+octet-stream" }, file) : null;
     const doc = sql(`select id from case_document where file_name = '${name}' order by uploaded_at desc limit 1`);
     ok(`FILE-PROBLEMS setup: ${name} goes up on the upload rail (201, 204) and is a case document`, created.status === 201 && done?.status === 204 && !!doc, { create: created.status, patch: done?.status, text: await done?.text() });
-    return doc;
+    return doc ?? "";   // none: the setup line above failed, and every step on this file fails with it
   };
   const link = (doc: string) => call("POST", `/runtime/documents/${doc}/preview-link`, {}, OFFICER);
   const run = Date.now().toString(36);
