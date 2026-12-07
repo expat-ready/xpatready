@@ -228,8 +228,8 @@ export async function openCaseFromOffer<A>(door: OpenDoor<A>, ctx: { staffId: st
   const { clientId: _c, idempotencyKey: _k, principalContactId, ...given } = b;
   // FO-98c (BR-1, BR-2, BR-3): a won company's principal applicant is one of its live contacts, named by person id, never
   // a typed name and never the company; its program is the offer's or the body's, never a Corporate pathway's (the
-  // employer's own LMIA file is CS-98b's). Each refusal is before anything is written; the contact and the program are
-  // checked again inside the opening's transaction, so a contact ended meanwhile opens nothing.
+  // employer's own LMIA file is CS-98b's). Each refusal is before anything is written; the contact is checked again
+  // inside the opening's transaction, so a contact ended meanwhile opens nothing.
   const company = client.displayKind === "COMPANY";
   const contactOf = async (q: Reader) => (await companyContactsOf(q, client.firmId, client.foCompanyId)).find((x) => x.personId === String(principalContactId).toLowerCase());
   if (!company && principalContactId !== undefined)
@@ -246,7 +246,7 @@ export async function openCaseFromOffer<A>(door: OpenDoor<A>, ctx: { staffId: st
     door.problem(422, "Not a program for this case", "This program is the employer's own application, whose principal applicant is the company; it opens from the LMIA file, not from here. Choose the worker's program. Nothing was opened.", { code: "PROGRAM_NOT_OFFERED", fields: { combinationId: "Choose the worker's program." } });
   const contact = company ? (await contactOf(door.db)) ?? door.problem(422, "Not one of the company's contacts", NOT_A_CONTACT, { code: "PRINCIPAL_NOT_A_CONTACT", fields: { principalContactId: "Choose the principal applicant from the company's contacts." } }) : null;
   // The opening's own limits (2 to 120): a name outside them is asked for (a person client), or refused (a contact's).
-  const name = contact ? principalNameOf(contact.name) ?? door.problem(422, "Name too short", `The contact's name, "${contact.name}", is shorter than the 2 characters a principal applicant's name needs. Correct the contact's name on the prospect page first. Nothing was opened.`, { code: "PRINCIPAL_NAME_TOO_SHORT", fields: { principalContactId: "This contact's name is too short to be a principal applicant's." } }) : principalNameOf(client.displayName);
+  const name = contact ? principalNameOf(contact.name) ?? door.problem(422, "Name too short", `The contact's name${contact.name ? `, "${contact.name}",` : ""} is shorter than the 2 characters a principal applicant's name needs. Correct the contact's name on the prospect page first. Nothing was opened.`, { code: "PRINCIPAL_NAME_TOO_SHORT", fields: { principalContactId: "This contact's name is too short to be a principal applicant's." } }) : principalNameOf(client.displayName);
   // FO-8-f1: the principal of an opening from the offer is the offer's own (the won prospect's person). A body principal
   // naming someone else is refused before the opening starts (nothing is written); one is taken only when the offer has none.
   const askedFor = (given.principal as { displayName?: unknown } | undefined)?.displayName;

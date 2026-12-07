@@ -9,7 +9,9 @@ import type { CompanyContact } from "../../../contracts/runtime.ts";
 
 type Reader = Pick<Prisma.TransactionClient, "foCompanyContact">;
 const ORDER = ["PRIMARY", "SIGNATORY", "HR", "BILLING", "OTHER"] as const;
-const nameOf = (p: { givenNames: string | null; familyName: string | null }) => [p.givenNames, p.familyName].map((x) => x?.trim()).filter(Boolean).join(" ") || "(no name)";
+/** The person's name as stored, joined; "" when they have none (review r1 I1: never a placeholder as data, so the opening's
+ *  2-character check refuses a nameless contact; the screens show "(no name)"). */
+const nameOf = (p: { givenNames: string | null; familyName: string | null }) => [p.givenNames, p.familyName].map((x) => x?.trim()).filter(Boolean).join(" ");
 
 /** The live contacts of `companyId` in `firmId`, grouped by person (none when either id is missing). */
 export async function companyContactsOf(q: Reader, firmId: string | null, companyId: string | null): Promise<CompanyContact[]> {

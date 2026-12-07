@@ -111,6 +111,13 @@ const P = await (async () => { const l = await lead("Pia", VV); const e = await 
 ok("FO-98c setup: two won companies (one with Lena, Omar as HR and Signatory, Ravi as Other and Ella ended; one with no live contact) and a won person (Pia, the Visitor visa) are clients",
   !!W.client && !!W.people.Omar && !!W.people.Ravi && !!E.client && !!P.client, { W: W.client, E: E.client, P: P.client, people: W.people });
 
+// Review r1 I1: a company whose contacts' names cannot name a principal applicant: one letter, and none at all (a person
+// import may store no name). Rows written straight to the tables (FO-2b's route refuses both names).
+const S = await wonCompany("Oak Mills", []);
+const shortName = sql(`insert into fo_person (id, firm_id, given_names, created_by, updated_at) values (gen_random_uuid(), '${A}', 'Q', 'seed:fo98c', now()) returning id`);
+const noName = sql(`insert into fo_person (id, firm_id, email, created_by, updated_at) values (gen_random_uuid(), '${A}', 'fo98c.noname.${run}@example.org', 'seed:fo98c', now()) returning id`);
+for (const who of [shortName, noName]) sql(`insert into fo_company_contact (firm_id, company_id, person_id, role, created_by) values ('${A}', '${S.company}', '${who}', 'OTHER', 'seed:fo98c') returning id`);
+
 // ------------------------------------------------------------------------------------------------ C5 the API, first
 const off = await api(TA, "GET", `/runtime/clients/${W.client}/offer`);
 const progIds = ((off.body?.offer?.company?.programs ?? []) as { id: string }[]).map((x) => x.id);
@@ -138,6 +145,8 @@ const refusals: [string, string, Record<string, unknown>, string][] = [
   ["the Corporate LMIA program", W.client, { combinationId: CORP, principalContactId: W.people.Ravi }, "PROGRAM_NOT_OFFERED"],
   ["no program", W.client, { principalContactId: W.people.Ravi }, "PROGRAM_REQUIRED"],
   ["a contact on a person client's offer", P.client, { principalContactId: W.people.Ravi }, "PRINCIPAL_CONTACT_NOT_HERE"],
+  ["a contact whose name is one letter (Q)", S.client, { combinationId: WORKER, principalContactId: shortName }, "PRINCIPAL_NAME_TOO_SHORT"],
+  ["a contact with no name on file", S.client, { combinationId: WORKER, principalContactId: noName }, "PRINCIPAL_NAME_TOO_SHORT"],
 ];
 for (const [what, cl, body, code] of refusals) {
   const r = await open(cl, body);
@@ -196,6 +205,12 @@ try {
   await p.locator("[data-offer-card]").waitFor({ timeout: 15_000 });
   ok("FO-98c C3 fail: a company with no live contact: the card says to add one first and Open the case is off",
     (await text(p, "[data-offer-no-contact]")) === "Add a contact on the prospect page first." && await p.locator("[data-open-case]").isDisabled() && (await p.locator("[data-no-contacts]").count()) === 1);
+  // Review r1 I1 on screen: the nameless and one-letter contacts are listed but cannot be chosen
+  await p.goto(`${BASE}/clients/${S.client}`);
+  await p.locator("[data-offer-card]").waitFor({ timeout: 15_000 });
+  const shortOpts = await p.locator("[data-offer-contact-short]").allInnerTexts();
+  ok("FO-98c C3 fail: a contact with no name shows as \"(no name)\", and it and the one-letter contact are listed but cannot be chosen as principal applicant",
+    (await text(p, "[data-client-contacts]")).includes("(no name)") && shortOpts.length === 2 && await p.locator("[data-offer-contact-short]").first().isDisabled() && shortOpts.some((o) => o.startsWith("(no name)")), shortOpts);
   // C1 fail + C4 fail: a person client
   await p.goto(`${BASE}/clients/${P.client}`);
   await p.locator("[data-offer-card]").waitFor({ timeout: 15_000 });

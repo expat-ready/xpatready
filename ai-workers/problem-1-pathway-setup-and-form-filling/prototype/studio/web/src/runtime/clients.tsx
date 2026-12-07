@@ -216,13 +216,17 @@ type Offer = NonNullable<ClientOfferView["offer"]>;
 /** FO-98c (S1; concept addendum-fo-98c.md r2): a company client's live contacts, one line per person with each role in
  *  the front office's words, read only (adding or ending a contact is the prospect page's, FO-4c). */
 const rolesOf = (c: CompanyContact) => c.roles.map((r) => ROLE_WORDS[r] ?? r);
+/** A contact's name as a person reads it ("(no name)" when none is on file), and whether it can name a principal applicant
+ *  (the opening's 2 characters, counted as the card counts them; review r1 I1). */
+const contactName = (c: CompanyContact) => c.name.trim() || "(no name)";
+const canBePrincipal = (c: CompanyContact) => Array.from(c.name.trim()).length >= PRINCIPAL_MIN;
 function CompanyContacts({ company, contacts, prospectId }: { company: string; contacts: CompanyContact[]; prospectId: string | null }) {
   return (
     <section aria-labelledby="client-contacts" className="max-w-2xl space-y-2" data-client-contacts>
       <h2 id="client-contacts" className="text-lg font-semibold">Contacts</h2>
       {contacts.length ? <ul className="space-y-1.5" aria-label={`${company}'s contacts`}>{contacts.map((k) => (
         <li key={k.personId} className="flex flex-wrap items-center gap-2 text-sm" data-client-contact={k.personId}>
-          <span className="font-medium [overflow-wrap:anywhere]">{k.name}</span>{rolesOf(k).map((r) => <Pill key={r}>{r}</Pill>)}
+          <span className="font-medium [overflow-wrap:anywhere]">{contactName(k)}</span>{rolesOf(k).map((r) => <Pill key={r}>{r}</Pill>)}
         </li>))}</ul>
         : <p className="text-sm text-text-muted" data-no-contacts>No contact on file. {prospectId ? <Link className="text-text-link underline" to={`/front-office/prospects/${prospectId}`}>Add one on the prospect page.</Link> : "Add one on the prospect page."}</p>}
     </section>
@@ -346,7 +350,7 @@ function OfferCard({ clientId, clientName, viewer, offer, canOpen, reread, refre
                 <Select ref={contactRef} id={contactId} value={contact} disabled={busy || done} className="max-w-sm" aria-invalid={contactError ? true : undefined} aria-describedby={`${contactId}-hint${contactError ? ` ${contactId}-error` : ""}`}
                   onChange={(e) => { setContact(e.target.value); setContactError(null); setRefusal((r) => (done ? r : null)); }} data-offer-principal-select>
                   <option value="">Choose the principal applicant</option>
-                  {company.contacts.map((k) => <option key={k.personId} value={k.personId}>{`${k.name} · ${rolesOf(k).join(", ")}`}</option>)}
+                  {company.contacts.map((k) => <option key={k.personId} value={k.personId} disabled={!canBePrincipal(k)} data-offer-contact-short={canBePrincipal(k) ? undefined : true}>{`${contactName(k)} · ${rolesOf(k).join(", ")}${canBePrincipal(k) ? "" : " (name too short to be a principal applicant)"}`}</option>)}
                 </Select>
                 <p id={`${contactId}-hint`} className="text-xs text-text-muted">A person, never the company: the worker this application is for. Not listed? Add them as a contact on the prospect page.</p>
                 {contactError ? <p id={`${contactId}-error`} role="alert" className="text-xs text-text-danger" data-offer-principal-error>{contactError}</p> : null}
