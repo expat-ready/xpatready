@@ -30,6 +30,7 @@ Stop after 3 tries on any failing step and report the exact error on the PR.
 
 ## Review (Opus, P-303)
 * Round 1 on 06e9216b52350e8808dbd50736da0c25265534d0: Changes, 2 Important, 3 Nit (`screens/fo-11u-whatsapp/review-build-r1.md`). The shapes match #5791 at 9b432599ec field by field. I1 (no "Check again" when Connected, not named): named in the Explainer and in a comment at `saidOf`. I2 (BR-9 had no fail): a read-only viewer sees the line but no buttons, now 20/20. N1 (the no-number fail proved nothing): fixed, the person now has `canRecord: true`, plus the second mutation line. N2 (`carriesCode` claims more than it checks): its comment now says what it catches. N3 (wording drift from §5): not changed; the sections PR takes §5's words where it draws them. Templates list and request bodies: added to the Plan's step 2.
+* Round 2 on 237f787627007dfb994d2e7f7d1babb12ae659d6, diff-only from 06e9216b52 (P-277): **Approve**, 0 Important, 0 Nit (`screens/fo-11u-whatsapp/review-build-r2.md`; the reviewer re-ran 20/20 and both mutations). Later commits change only records files.
 
 ## Questions for the tech lead
 1. **Recommend: merge this contract PR now and take the sections in a second PR after #5791** (one small item per PR). The alternative is to hold this branch and add the sections on top once #5791 merges, making one larger PR.
