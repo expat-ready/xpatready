@@ -74,7 +74,12 @@ Batch failures covered: neither red part is IR-13's. IR-13 changes no API, no ta
 - `shard (20)`, `check_csc1s_decision_browser.cjs` (TimeoutError twice): on IR-13's head cad2790ba1 merged with main 681e491cc0, isolated copy, 52 passed, 0 failed.
 - `regression`, C7.8 (C7.8-12 "a configuration person 403" read [403,404,404] twice): on IR-13 + main, 20/20 passed, C7.8-12 [403,403,404]. On #5534's head 230302d955 alone, the same line fails the same way, [403,404,404].
 - The passed-on-retry lines of the batch comment (fo4p2b PA1, g1 source register C5.4 BR-11, pf18ns bell) touch no IR-13 file; qa rates them (B122 F5).
-- Owed once the Lead sends "hold lifted" (P-936): push, then a green full run on the new head (`/run full`, P-731), linked here. The code is unchanged since the reviewer's Approve on 0009768 (only this records file changed since), so `Reviewer: Approve` above stands on it; the Lead posts it on the new head.
+- Lead 49 on #5628 (#5590's read, run 47771805440): L1's sign-up line now accepts the version as stored or in IR-9's words ("15 Nov 2026"), with #5590's `versionWords` rule copied into the test, not imported: the import would break IR-13 if it merged before #5590 (not on main). In 4ac19ca357: 43/43 on IR-13 alone, 43/43 on IR-13 merged with #5590's head (sign-up reads "version 15 Nov 2026"). Diff-only re-review (`screens/IR-13/review-fresh.md`): Approve 4ac19ca357, one Nit not taken (the copy lacks #5590's impossible-month guard; no stored version is one).
+- A green full run on the pushed head (`/run full`, P-731) follows the push and is linked here.
+
+Batch failures covered: run 47771619575 (batch #5696): `shard (20)` csc1s and `regression` C7.8-12 are #5534's (above: green on IR-13 + main, C7.8-12 red on #5534 alone); #5590's L1 read answered in 4ac19ca357.
+
+Reviewer: Approve 4ac19ca357b43c4f6eefa7bb25ef88447ecbe0ff
 
 ## Questions (also as 'Question for the tech lead' PR comments)
 1. **Question for the tech lead: once IR-3 and IR-1 merge, should the footer move into `Frame` (every public page, including Sign in and the invitation pages) instead of each page placing it?** Recommendation: yes, as a small follow-up after the shell order (IR-3, IR-1, IR-2a), so this PR touches neither `frame.tsx` nor `App.tsx` now. It would also add the footer to Sign in, `/sign-up/verify`, `/sign-up/invited` and `/invitation` (reviewer's question 1) and give it the footer landmark (breaker F2).

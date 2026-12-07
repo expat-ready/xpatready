@@ -54,3 +54,19 @@ Fresh reviewer: Changes 94b97670ec689bbae90dd9fa3b7f0bc03cf9ce6c
 * The commit after 00097684 (3b81bcaf) changes only the PR body (records). I read it and it claims nothing the code and checks do not show.
 
 Fresh reviewer: Approve 000976848ea038d1f8407b1f9d4e107696b4aff5
+
+## Diff-only re-review (Lead 49, L1 version words)
+
+Scope: `git diff cad2790ba1 4ac19ca357 -- …/prototype` only (studio/tests/check_ir13_legal_browser.ts, +8/-1); web/ and api/ unchanged since the approved 000976848e. Compared with `versionWords` on #5590 (web/src/modules/platform/terms/contract.ts:24-31 at its head).
+
+0 Important, 1 Nit, 0 Pre-existing
+
+- **Right change:** yes. L1 (sign-up names each document's recorded version) now accepts the stored version or IR-9's wording of it, as Lead 49 asked; the copy instead of an import keeps IR-13 independent of #5590's merge order.
+- **Does it weaken L1:** no in practice. The expected words come from the recorded `rec.version` itself, so a page showing any other dated version still fails; a non-date version falls back to the stored text (same check as before). The only new coincidences are "2026-11-15" vs "sample-2026-11-15" (both "15 Nov 2026", the same reading IR-9 gives the user) and the month case in the Nit. The L1 fail cases (new version → sign-up names it) still pass.
+- **Copy faithful:** same regex, Date.UTC, day check, en-GB format and "Sept"→"Sep"; one guard is missing (Nit 1).
+
+1. **Nit** — studio/tests/check_ir13_legal_browser.ts:27, unfaithful copy (missing guard): #5590 also rejects `d.getUTCMonth() !== +m[2] - 1`; the copy does not, so an out-of-range month ("2026-13-01") reads "1 Jan 2027" in the test but is shown as stored by IR-9. No effect on the seeded data (all `sample-YYYY-MM-DD` with valid months; the new-version case is `sample-ir13-…`). Fix: add `|| d.getUTCMonth() !== +m[2] - 1` to the copy's condition.
+
+Run on my isolated copy (ir13rv, :4633, PLATFORM_IDENTITY=local): 43/43 passed on 4ac19ca357 (IR-13 alone; sign-up shows "version sample-2026-11-15"). Not re-run merged with #5590; the builder reports 43/43 there.
+
+Reviewer: Approve 4ac19ca357b43c4f6eefa7bb25ef88447ecbe0ff
