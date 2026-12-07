@@ -31,6 +31,8 @@ tables it changes (prisma/schema/<area>.prisma), in its folder name, and the que
       - has its area's scope in .mergify.yml (an area with no slot yet: refused with the `git mv` to `shared`);
       - and a migration folder already on main does not change, unless a new migration of the change re-records its
         checksum: UPDATE _prisma_migrations SET checksum ... WHERE migration_name = '<that folder>'.
+    A path counts only when <base> and <head> differ there: a merge commit in the head that brings in main's own
+    migration by another commit is not that change's (MIGRATION-SLOTS, 6 Dec).
     Exit 0 clean, 1 refused (each refusal names its fix), 2 could not run.
   * `areas`: reads changed paths on stdin, prints the areas they hold one per line; `*` for a migration folder that
     names no area. `clash <files-a> <files-b>` (queue-gate.sh's queue-fresh): exit 0 when the two changes' migrations
@@ -219,6 +221,11 @@ def check(rng, batch=False):
     # main's newest is read at <base> (main, or the test merge's main in ci); the change is <base>...<head> (from their
     # merge base), so a PR branched before main moved is judged against today's main.
     changed = [l.split("\t", 1) for l in git("-c", "core.quotePath=false", "diff", "--no-renames", "--name-status", f"{base}...{head}").splitlines() if l]
+    # A path the head holds exactly as main does is no change of this one (MIGRATION-SLOTS, 6 Dec, #5488's batch): a
+    # merge commit in the head (Mergify's own, or a lane's merge of main) can bring in main's migration by another
+    # commit than main's, so <base>...<head> starts at an older merge base and reads that folder as added.
+    differs = set(git("-c", "core.quotePath=false", "diff", "--no-renames", "--name-only", base, head).splitlines())
+    changed = [c for c in changed if len(c) == 2 and c[1] in differs]
     on_main = set(mig_dirs(base))
     good = lambda x: STAMP.match(x) and stamp_ok(STAMP.match(x).group(1))
     newest = max((STAMP.match(d).group(1) for d in on_main if good(d)), default="00000000000000")
