@@ -6,7 +6,7 @@
 //   evil.example passkey: the no-passkey words, nothing signed in) and at the door (an assertion signed by a registered key
 //   over evil.example's rpIdHash: 401 PASSKEY_REFUSED, one refusal line, no session).
 // Around them, each with a pass and a fail: the doors' answers for an unknown email (decoy, same shape, refused at the
-// finish), a tampered attempt, one try per attempt, the audit lines (no credential id, no email), the refresh cookie, BR-1
+// finish), a tampered attempt, one try per attempt, BR-3's step-up (in process), the audit lines (no credential id, no email), the refresh cookie, BR-1
 // (the button hidden without WebAuthn), the empty email's words, axe at 1440 and 375. Fresh invitees per run; the seats this
 // run lends the Sample firm's plan are given back in a finally. US$0, no model call.
 //   zsh studio/tools/isolated.sh screens_pk 4441 start PLATFORM_IDENTITY=local && tsx studio/tests/check_pf4bp_passkey_page_browser.ts 4441 xr_studio_screens_pk
@@ -19,6 +19,8 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
+import { LocalPasskeys } from "../api/src/platform/identity/session/passkey.ts";
+import { PasskeyDoor } from "../api/src/platform/identity/session/passkey-door.ts";
 import { softAuthenticator } from "./fixtures/pf4bp-passkey/authenticator.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
@@ -154,6 +156,16 @@ try {
   ok("R1.5 pass (AG-1-55): the passkey session works and the older session ended", me.status === 200 && (await fetch(`${BASE}/api/platform/me`, { headers: auth })).status === 401);
   const leak = sql(`select count(*) from audit_event where entity_key = '${apiId}' and (detail::text ilike '%${api}%' or detail::text like '%${soft.held[0]?.id.toString("base64url")}%')`);
   ok("R1.5 BR-6: no audit line holds the email or the credential id", leak === "0", leak);
+
+  // =================================================================== BR-3 fail, in process (the copy's clock cannot be moved): the door
+  // itself with a sign-in 6 minutes old refuses both steps before the provider is asked (the guard's own 5 minutes, step-up.ts).
+  const t0 = Date.now(), asked: string[] = [], stub = new LocalPasskeys(BASE, () => t0);
+  for (const m of ["registerStart", "registerFinish"] as const) { const f = stub[m].bind(stub) as (...a: unknown[]) => Promise<unknown>; (stub as unknown as Record<string, unknown>)[m] = (...a: unknown[]) => { asked.push(m); return f(...a); }; }
+  const door = new PasskeyDoor(stub, { seal: () => "", open: () => "" } as never, null as never, { now: () => t0 } as never, null as never, null as never);
+  const stale = { staffId: apiId, firmId: "", firmKey: "", roles: [], keys: [], duties: [], authTime: (t0 - 6 * 60_000) / 1000, via: "local" } as never;
+  const codeOf = async (f: () => Promise<unknown>) => { try { await f(); return "none"; } catch (e) { return String((e as { getResponse?: () => { code?: unknown } }).getResponse?.()?.code); } };
+  const s3 = await codeOf(() => door.addStart(stale, "t")), f3 = await codeOf(() => door.add(stale, "t", { credential: {} }));
+  ok("R1.5 BR-3 fail: a sign-in older than 5 minutes cannot start or finish adding a passkey (401 STEP_UP_REQUIRED), the provider never asked", s3 === "STEP_UP_REQUIRED" && f3 === "STEP_UP_REQUIRED" && asked.length === 0, { s3, f3, asked });
 
   // =================================================================== the page: the row's pass, with Chrome's virtual authenticator
   const { p, ctx } = await newPage(); const va = await authenticator(p);
