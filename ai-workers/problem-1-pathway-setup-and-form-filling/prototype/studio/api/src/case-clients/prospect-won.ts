@@ -18,6 +18,7 @@ import { CaseOpenedPayload, ClientCreatedPayload, EVENT, ProspectWonPayload } fr
 import type { FoPersonPort } from "../../../ports/fo-person.ts";
 import { touchFirms, withFirm } from "../platform/firm-scope.ts";
 import { companyContactsOf } from "./company-contacts.ts"; // FO-98c
+import { NewCase } from "../../../contracts/runtime.ts"; // FO-98c (break m4): the opening's own rule for a principal's name
 
 type Tx = Prisma.TransactionClient;
 type Reader = Pick<Tx, "caseClient" | "moduleEvent" | "case" | "foRetainerVersion" | "platformStaff" | "configRelease" | "foCompanyContact">;
@@ -247,6 +248,10 @@ export async function openCaseFromOffer<A>(door: OpenDoor<A>, ctx: { staffId: st
   const contact = company ? (await contactOf(door.db)) ?? door.problem(422, "Not one of the company's contacts", NOT_A_CONTACT, { code: "PRINCIPAL_NOT_A_CONTACT", fields: { principalContactId: "Choose the principal applicant from the company's contacts." } }) : null;
   // The opening's own limits (2 to 120): a name outside them is asked for (a person client), or refused (a contact's).
   const name = contact ? principalNameOf(contact.name) ?? door.problem(422, "Name too short", `The contact's name${contact.name ? `, "${contact.name}",` : ""} is shorter than the 2 characters a principal applicant's name needs. Correct the contact's name on the prospect page first. Nothing was opened.`, { code: "PRINCIPAL_NAME_TOO_SHORT", fields: { principalContactId: "This contact's name is too short to be a principal applicant's." } }) : principalNameOf(client.displayName);
+  // Break m4: a contact's name the opening's own rule refuses (one emoji, a zero-width or control character) is refused
+  // here in the row's words, never as a 400 on a principal field the request did not send.
+  if (contact && name && !NewCase.shape.principal.safeParse({ displayName: name }).success)
+    door.problem(422, "Name not usable", `The contact's name cannot be a principal applicant's as it is on file (it is too short, or holds control or invisible characters). Correct the contact's name on the prospect page first. Nothing was opened.`, { code: "PRINCIPAL_NAME_TOO_SHORT", fields: { principalContactId: "This contact's name cannot be a principal applicant's as it is." } });
   // FO-8-f1: the principal of an opening from the offer is the offer's own (the won prospect's person). A body principal
   // naming someone else is refused before the opening starts (nothing is written); one is taken only when the offer has none.
   const askedFor = (given.principal as { displayName?: unknown } | undefined)?.displayName;

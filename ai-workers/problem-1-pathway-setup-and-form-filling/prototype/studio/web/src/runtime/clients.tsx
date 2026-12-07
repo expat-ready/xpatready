@@ -219,7 +219,7 @@ const rolesOf = (c: CompanyContact) => c.roles.map((r) => ROLE_WORDS[r] ?? r);
 /** A contact's name as a person reads it ("(no name)" when none is on file), and whether it can name a principal applicant
  *  (the opening's 2 characters, counted as the card counts them; review r1 I1). */
 const contactName = (c: CompanyContact) => c.name.trim() || "(no name)";
-const canBePrincipal = (c: CompanyContact) => Array.from(c.name.trim()).length >= PRINCIPAL_MIN;
+const canBePrincipal = (c: CompanyContact) => principalProblem(c.name.trim()) === null;   // break m4: the opening's own rules
 function CompanyContacts({ company, contacts, prospectId }: { company: string; contacts: CompanyContact[]; prospectId: string | null }) {
   return (
     <section aria-labelledby="client-contacts" className="max-w-2xl space-y-2" data-client-contacts>
@@ -279,6 +279,8 @@ function OfferCard({ clientId, clientName, viewer, offer, canOpen, reread, refre
   const programId = React.useId(), contactId = React.useId();
   // FO-8-f3: the field shows only where the button does (a reader without the create key sees "Not set", as before).
   const askName = !company && !offer.principalName && canOpen && !blocked;
+  // Break m3: a chosen contact that is no longer on the list (ended, and the offer read again) is no longer chosen.
+  const chosen = company?.contacts.some((k) => k.personId === contact && canBePrincipal(k)) ? contact : "";
   const [principal, setPrincipal] = React.useState("");
   const [nameError, setNameError] = React.useState<string | null>(null);
   const nameRef = React.useRef<HTMLInputElement>(null);
@@ -292,7 +294,7 @@ function OfferCard({ clientId, clientName, viewer, offer, canOpen, reread, refre
     const name = principal.trim();
     if (company) {
       // FO-98c: checked here first, in the server's words; the server checks again (BR-1, BR-3).
-      const pe = choosePrograms && !program ? "Choose a program." : null, ce = !contact ? "Choose the principal applicant." : null;
+      const pe = choosePrograms && !program ? "Choose a program." : null, ce = !chosen ? "Choose the principal applicant." : null;
       setProgramError(pe); setContactError(ce); setRefusal(null);
       if (pe) { programRef.current?.focus(); return; }
       if (ce) { contactRef.current?.focus(); return; }
@@ -306,7 +308,7 @@ function OfferCard({ clientId, clientName, viewer, offer, canOpen, reread, refre
     }
     sending.current = true; setBusy(true); setRefusal(null);
     try {
-      const made = await staffApi<{ id: string; case_number: string }>(`/runtime/clients/${encodeURIComponent(clientId)}/open-case`, { method: "POST", json: { clientActor: QUESTIONNAIRE_LOGIN, ...(askName ? { principal: { displayName: name } } : {}), ...(company ? { principalContactId: contact, ...(choosePrograms ? { combinationId: program } : {}) } : {}) } });
+      const made = await staffApi<{ id: string; case_number: string }>(`/runtime/clients/${encodeURIComponent(clientId)}/open-case`, { method: "POST", json: { clientActor: QUESTIONNAIRE_LOGIN, ...(askName ? { principal: { displayName: name } } : {}), ...(company ? { principalContactId: chosen, ...(choosePrograms ? { combinationId: program } : {}) } : {}) } });
       for (const queryKey of [["runtime"], ["pf", "clients"], ["pf", "client"], ["pf", "client-offer"]]) void qc.invalidateQueries({ queryKey });
       toast.push({ tone: "ok", text: company ? `Case ${made.case_number} opened for ${clientName}.` : `Case ${made.case_number} opened` });
       actAs(viewer);
@@ -347,7 +349,7 @@ function OfferCard({ clientId, clientName, viewer, offer, canOpen, reread, refre
             {noContact ? <p className="text-sm" data-offer-no-contact>Add a contact on the prospect page first.</p>
               : !canOpen ? <span className="text-text-muted">Chosen from the company's contacts when the case is opened</span>
               : <>
-                <Select ref={contactRef} id={contactId} value={contact} disabled={busy || done} className="max-w-sm" aria-invalid={contactError ? true : undefined} aria-describedby={`${contactId}-hint${contactError ? ` ${contactId}-error` : ""}`}
+                <Select ref={contactRef} id={contactId} value={chosen} disabled={busy || done} className="max-w-sm" aria-invalid={contactError ? true : undefined} aria-describedby={`${contactId}-hint${contactError ? ` ${contactId}-error` : ""}`}
                   onChange={(e) => { setContact(e.target.value); setContactError(null); setRefusal((r) => (done ? r : null)); }} data-offer-principal-select>
                   <option value="">Choose the principal applicant</option>
                   {company.contacts.map((k) => <option key={k.personId} value={k.personId} disabled={!canBePrincipal(k)} data-offer-contact-short={canBePrincipal(k) ? undefined : true}>{`${contactName(k)} · ${rolesOf(k).join(", ")}${canBePrincipal(k) ? "" : " (name too short to be a principal applicant)"}`}</option>)}

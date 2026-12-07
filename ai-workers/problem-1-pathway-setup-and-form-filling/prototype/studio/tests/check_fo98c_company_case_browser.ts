@@ -116,7 +116,10 @@ ok("FO-98c setup: two won companies (one with Lena, Omar as HR and Signatory, Ra
 const S = await wonCompany("Oak Mills", []);
 const shortName = sql(`insert into fo_person (id, firm_id, given_names, created_by, updated_at) values (gen_random_uuid(), '${A}', 'Q', 'seed:fo98c', now()) returning id`);
 const noName = sql(`insert into fo_person (id, firm_id, email, created_by, updated_at) values (gen_random_uuid(), '${A}', 'fo98c.noname.${run}@example.org', 'seed:fo98c', now()) returning id`);
-for (const who of [shortName, noName]) sql(`insert into fo_company_contact (firm_id, company_id, person_id, role, created_by) values ('${A}', '${S.company}', '${who}', 'OTHER', 'seed:fo98c') returning id`);
+// Break m4: a name that is one emoji, and one with a zero-width space (the opening's own rule refuses both).
+const emojiName = sql(`insert into fo_person (id, firm_id, given_names, created_by, updated_at) values (gen_random_uuid(), '${A}', '😀', 'seed:fo98c', now()) returning id`);
+const zwName = sql(`insert into fo_person (id, firm_id, given_names, created_by, updated_at) values (gen_random_uuid(), '${A}', E'Ann\\u200bSample', 'seed:fo98c', now()) returning id`);
+for (const who of [shortName, noName, emojiName, zwName]) sql(`insert into fo_company_contact (firm_id, company_id, person_id, role, created_by) values ('${A}', '${S.company}', '${who}', 'OTHER', 'seed:fo98c') returning id`);
 
 // ------------------------------------------------------------------------------------------------ C5 the API, first
 const off = await api(TA, "GET", `/runtime/clients/${W.client}/offer`);
@@ -147,6 +150,8 @@ const refusals: [string, string, Record<string, unknown>, string][] = [
   ["a contact on a person client's offer", P.client, { principalContactId: W.people.Ravi }, "PRINCIPAL_CONTACT_NOT_HERE"],
   ["a contact whose name is one letter (Q)", S.client, { combinationId: WORKER, principalContactId: shortName }, "PRINCIPAL_NAME_TOO_SHORT"],
   ["a contact with no name on file", S.client, { combinationId: WORKER, principalContactId: noName }, "PRINCIPAL_NAME_TOO_SHORT"],
+  ["a contact whose name is one emoji", S.client, { combinationId: WORKER, principalContactId: emojiName }, "PRINCIPAL_NAME_TOO_SHORT"],
+  ["a contact whose name holds a zero-width space", S.client, { combinationId: WORKER, principalContactId: zwName }, "PRINCIPAL_NAME_TOO_SHORT"],
 ];
 for (const [what, cl, body, code] of refusals) {
   const r = await open(cl, body);
@@ -210,7 +215,13 @@ try {
   await p.locator("[data-offer-card]").waitFor({ timeout: 15_000 });
   const shortOpts = await p.locator("[data-offer-contact-short]").allInnerTexts();
   ok("FO-98c C3 fail: a contact with no name shows as \"(no name)\", and it and the one-letter contact are listed but cannot be chosen as principal applicant",
-    (await text(p, "[data-client-contacts]")).includes("(no name)") && shortOpts.length === 2 && await p.locator("[data-offer-contact-short]").first().isDisabled() && shortOpts.some((o) => o.startsWith("(no name)")), shortOpts);
+    (await text(p, "[data-client-contacts]")).includes("(no name)") && shortOpts.length === 4 && await p.locator("[data-offer-contact-short]").first().isDisabled() && shortOpts.some((o) => o.startsWith("(no name)")), shortOpts);
+  // Break m2: a case of a company with five contacts names the first three and links to the rest (Lena opens it).
+  const s5 = await open(S.client, { combinationId: WORKER, principalContactId: S.people.Lena });
+  await p.goto(`${BASE}/cases/${s5.body?.id}`);
+  await p.locator("[data-case-employer]").waitFor({ timeout: 15_000 }).catch(() => undefined);
+  ok("FO-98c C4 pass (break m2): a company with five contacts: the case header names three and links \"and 2 more\" to the client page",
+    s5.status === 201 && (await text(p, "[data-case-employer-more]")) === "and 2 more" && (await p.locator("[data-case-employer-more]").getAttribute("href")) === `/clients/${S.client}`, [s5.status, await text(p, "[data-case-client-line]")]);
   // C1 fail + C4 fail: a person client
   await p.goto(`${BASE}/clients/${P.client}`);
   await p.locator("[data-offer-card]").waitFor({ timeout: 15_000 });
