@@ -110,7 +110,7 @@ const consolePage = async (path: string) => {
   await p.goto(`${BASE}${path}`); await p.waitForLoadState("networkidle").catch(() => undefined); await wait(500);
   const email = p.getByLabel("Work email");
   if (await email.count() && !(await p.getByLabel("Firm key").count())) {
-    await email.fill(ourEmail); await p.getByRole("button", { name: "Sign in" }).click();
+    await email.fill(ourEmail); await p.getByRole("button", { name: "Sign in", exact: true }).click();
     await p.waitForLoadState("networkidle").catch(() => undefined); await wait(800);
   }
   return (await p.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ");
@@ -230,7 +230,7 @@ try {
   const fctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce" });
   const fp = await fctx.newPage(); fp.on("pageerror", (e) => errors.push(String(e)));
   await fp.goto(`${BASE}/platform/activity-log`); await fp.waitForLoadState("networkidle").catch(() => undefined);
-  if (await fp.getByLabel("Firm key").count()) { await fp.getByLabel("Firm key").fill(A.key); await fp.getByLabel("Work email").fill(aOwner.email); await fp.getByRole("button", { name: "Sign in" }).click(); }
+  if (await fp.getByLabel("Firm key").count()) { await fp.getByLabel("Firm key").fill(A.key); await fp.getByLabel("Work email").fill(aOwner.email); await fp.getByRole("button", { name: "Sign in", exact: true }).click(); }
   await fp.waitForLoadState("networkidle").catch(() => undefined); await wait(1200);
   const logA = (await fp.locator("main").innerText().catch(() => "")).replace(/\s+/g, " ");
   ok("J-86 W7 (parts missing: PF-21c): firm A's Owner sees ExpatReady's Security incident notice line in the firm's Activity log", /Security incident notice/.test(logA), logA.slice(0, 240));

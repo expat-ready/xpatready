@@ -242,7 +242,7 @@ await signIn("sample-firm", T.email);   // T signs in elsewhere: this tab's sess
 await m3.getByRole("button", { name: "Record the complaint" }).click();
 await m3.locator("[data-signed-in-elsewhere]").waitFor({ timeout: 15_000 });
 await m3.getByRole("button", { name: "Sign in again here" }).click();
-await m3.getByLabel("Firm key").fill("sample-firm"); await m3.getByLabel("Work email").fill(T.email); await m3.getByRole("button", { name: "Sign in" }).click();
+await m3.getByLabel("Firm key").fill("sample-firm"); await m3.getByLabel("Work email").fill(T.email); await m3.getByRole("button", { name: "Sign in", exact: true }).click();
 const back = await m3.locator("[data-record-drawer]").waitFor({ timeout: 15_000 }).then(() => true, () => false);
 ok("PF-21s break M3: after the session ends mid-drawer and the person signs in again, the drawer is back with what they typed and says it was not recorded",
   back && (await m3.getByLabel("Their name").inputValue()) === `Person Kept ${run}` && (await m3.getByText("not recorded yet").count()) === 1);
@@ -428,7 +428,7 @@ await opened(m4, keep); await actOpen(m4, "step"); await m4.getByRole("textbox",
 await signIn("sample-firm", T.email);
 await submitOf(m4).click(); await m4.locator("[data-signed-in-elsewhere]").waitFor({ timeout: 15_000 });
 await m4.getByRole("button", { name: "Sign in again here" }).click();
-await m4.getByLabel("Firm key").fill("sample-firm"); await m4.getByLabel("Work email").fill(T.email); await m4.getByRole("button", { name: "Sign in" }).click();
+await m4.getByLabel("Firm key").fill("sample-firm"); await m4.getByLabel("Work email").fill(T.email); await m4.getByRole("button", { name: "Sign in", exact: true }).click();
 const backAct = await panel(m4, "step").waitFor({ timeout: 15_000 }).then(() => true, () => false);
 ok("PF-21s break M3 (acts): after the session ends mid-panel and the person signs in again, the step panel is back with the note and says it was not saved",
   backAct && (await m4.getByRole("textbox", { name: /^Note/ }).inputValue()) === `Kept step ${run}` && (await m4.getByText("not saved yet").count()) === 1);
@@ -441,7 +441,7 @@ await signIn("sample-firm", T.email);
 await submitOf(m5).click(); await m5.locator("[data-signed-in-elsewhere]").waitFor({ timeout: 15_000 });
 await call(rTok, "POST", `/${gone}/close`, { outcome: "WITHDRAWN", at: new Date().toISOString(), note: "Withdrawn (Sample)." });
 await m5.getByRole("button", { name: "Sign in again here" }).click();
-await m5.getByLabel("Firm key").fill("sample-firm"); await m5.getByLabel("Work email").fill(T.email); await m5.getByRole("button", { name: "Sign in" }).click();
+await m5.getByLabel("Firm key").fill("sample-firm"); await m5.getByLabel("Work email").fill(T.email); await m5.getByRole("button", { name: "Sign in", exact: true }).click();
 await m5.locator('[data-status="Closed"]').waitFor({ timeout: 15_000 }); await m5.waitForTimeout(500);
 ok("PF-21s break m3: closed while the session was ended, the restored Close panel is not opened; only Add a note is offered", (await panel(m5, "close").count()) === 0 && JSON.stringify(await acts(m5)) === JSON.stringify(["note"]));
 for (const wd of [375, 1024]) {
