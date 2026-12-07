@@ -297,8 +297,8 @@ R1.118	1	About eight numbers counted nightly against last month (firms by status
 R1.118	2	the CSV export is audited	confirmed	qa/reports/2026-12-06-capability-R1.118-part3.md	ba0cc0e36	2026-12-06
 R1.119	1	Each outside service shows its state and last error, and each red item has a what-to-do line	confirmed	qa/reports/2026-12-05-capability-R1.119.md	9d202b4d4	2026-12-05
 R1.119	2	nothing on the page changes a setting	confirmed	qa/reports/2026-12-05-capability-R1.119.md	9d202b4d4	2026-12-05
-R1.120	1	Our staff draft and publish a template with refusals and versions (P-916; the 7-day notice with 'Keep my current wording' is R1.120-later)	confirmed	qa/reports/2026-12-07-capability-R1.120.md	00a09e699	2026-12-07
-R1.120	2	a test send reaches the sender only	confirmed	qa/reports/2026-12-07-capability-R1.120.md	00a09e699	2026-12-07
+R1.120	1	Our staff draft and publish a template with refusals and versions (P-916; the 7-day notice with 'Keep my current wording' is R1.120-later)	confirmed	qa/reports/2026-12-07-capability-R1.120-works.md	d980a5a2a	2026-12-07
+R1.120	2	a test send reaches the sender only	confirmed	qa/reports/2026-12-07-capability-R1.120-works.md	d980a5a2a	2026-12-07
 R1.121	1	A firm Owner or Admin turns Escalation and at-risk marks on or off	confirmed	qa/reports/2026-12-05-capability-R1.121-qa-depth.md	da038ba40	2026-12-05
 R1.121	2	with a switch off the feature is hidden and refused by the API	confirmed	qa/reports/2026-12-05-capability-R1.121-qa-depth.md	da038ba40	2026-12-05
 R1.121	3	other roles cannot change it	confirmed	qa/reports/2026-12-05-capability-R1.121-qa-depth.md	da038ba40	2026-12-05
