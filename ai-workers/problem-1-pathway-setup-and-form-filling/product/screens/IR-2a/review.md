@@ -38,3 +38,27 @@ BIC-05 value sources: Partly (finding 1: the ribbon contradicts the cited fee li
 A real screen reader. Dark-mode contrast: the theme toggle did not switch in my script; axe ran in light mode only. Opening a real Structure or impact panel by clicks: the overlap was measured with the panels' own classes on the live header. An intended user's unaided walk (D17/D20 stay with the founder).
 
 Reviewer: Changes f97d86e60529e41d6f9d859fca4971cbd01ed3b7
+
+## Round 2 (diff only, P-277)
+Diff `f97d86e60529e41d6f9d859fca4971cbd01ed3b7..9e6bc85493bc18941e0214268e1e46291b0ffc2b`. The app change is in `2dc6c6a38b`; `9e6bc85493` changes only the PR body file. Same copy on :4581, live AI off, US$0, no priced button pressed.
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this round)
+
+Journey score (reviewer, round 2 section of `journey-test-reviewer-2026-12-07.md`): **9.5 / 10**, pass, no criterion at 0.
+
+### Earlier findings
+* **I1 (misleading label): fixed, root cause.** `web/src/components/sample-ribbon.tsx:9` now reads "The people, firms and cases here are made up, and nothing is a real application. Official values show their source." It claims only what is Sample and no longer contradicts the cited IRCC fee line on screen 10 (AGENTS rule 4, P-170 official values cited). The test reads the same constant, and all 10 pages showed these words.
+* **I2 (hard-coded top offset): fixed, root cause.** `sample-ribbon.tsx:17-24` writes `--sample-ribbon-h` = max(0, ribbon height − scrollY) to `<html>`. It updates on resize (ResizeObserver) and on scroll (a passive listener), and both are removed on unmount along with the property, so the value falls to 0 under `MaintenanceGate`. The four panels use `top-[calc(3.5rem+var(--sample-ribbon-h,0px))]`: `lifecycle/index.tsx:95`, `structure.tsx:518`, `library-item-actions.tsx:79` and `:88`. Checked live at 1024 px with a real Structure details panel: panel top and header bottom are 81/81 at scroll 0, 69/69 at scroll 12 (the ribbon part-way off) and 56/56 at scroll 300. The header's right edge is hit-tested as `HEADER`, so the Demo menu, switcher and theme button are clear. At 400 px the wrapped ribbon (57 px) moves the variable with it. The new browser step (`tests/check_ir2a_sample_ribbon_browser.ts:139-155`) probes the lifecycle panel's own classes at scroll 0 and after scrolling. A source scan backs the other three. The builder reports that the step fails on the old `top-14` (56 under 81, 35/37), and that matches my round-1 measurement.
+* **Nit 3 (vacuous pass): fixed.** `:123-126` records a FAIL when a page does not reach its ready text with the ribbon removed and more than 40 characters besides. This also covers screen 7, whose ready pattern is `/./`.
+* **Nit 4 (portal frame scrolls 25 px): left, with a reason** ("25 px, no content hidden"). Accepted.
+* **Question team.tsx:103:** the suffix is removed and the source scan guards it (`GONE[3]`). Keeping `filing-changes.tsx` and the milestones pill matches my advice.
+
+### Re-run
+`tests/check_ir2a_sample_ribbon_browser.ts 4581 xr_studio_screens_ir2a`: **37/37, exit 0** (10 page-loaded steps, 10 one-ribbon steps, 10 no-suffix steps, axe, both I2 steps, the double-ribbon count, no page error).
+
+### "Known and left" in the PR body
+`App.tsx:105` (the Studio menu, `sticky top-14 h-[calc(100vh-3.5rem)]`) runs 25 px below the window until the page scrolls 25 px. Seen live: only the bottom of the menu's info box is cut, and every link shows. **Acceptable here.** App.tsx belongs to IR-1 and is edited by the open #5572, so changing it in this PR would cross lanes. The fix is one line (`h-[calc(100vh-3.5rem-var(--sample-ribbon-h,0px))]`). For the Lead: the PR body is the only record of it, so it should go into IR-1's brief or onto #5572 so it is not lost.
+
+Outside this diff (no finding, P-277): at 1280 px and wider, the library item wrapper (`library-item-actions.tsx:77`, `xl:fixed xl:top-20`) sits at y=80, while the header ends at y=81 at scroll 0. That is a 1 px overlap of the header's bottom border, shown only for the moment before the page scrolls.
+
+Verdict: Approve 9e6bc85493bc18941e0214268e1e46291b0ffc2b

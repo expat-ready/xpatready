@@ -34,3 +34,18 @@ Fixes that would raise the score, most valuable first:
 
 ## Not tested
 A real screen reader. Dark-mode contrast. An intended user's unaided walk (D17/D20 stay with the founder).
+
+## Round 2 (commit `9e6bc85493bc18941e0214268e1e46291b0ffc2b`, app change in `2dc6c6a38b`)
+I re-ran only the journeys that failed and the checks the diff touches. Same copy on :4581, live AI off, US$0, no priced button pressed. (Retire is disabled for this viewer; I opened only the read-only details panel.)
+2. **Alternate: the Content side at 1024 px.** **Held now.** A real Structure details panel ("Temporary residence details", opened by "See where used") starts at the header's bottom: 81/81 at scroll 0, 69/69 at scroll 12, 56/56 at scroll 300. The point just above the header's bottom on the right is hit-tested as `HEADER` each time. Screenshot: `rv2_impact_1024_top.png` (scratchpad). At 400 px the variable follows the wrapped ribbon (57 px, header bottom 113).
+4. **Trust: the fee lines on screen 10.** **Held now.** The ribbon reads "The people, firms and cases here are made up, and nothing is a real application. Official values show their source." This no longer contradicts the cited IRCC fee line.
+6. **Break it.** Each screen now has to reach its own words, not only the ribbon. The PR's check gave **37/37, exit 0**.
+
+| Criterion | Round 1 | Round 2 | Evidence |
+|---|---|---|---|
+| Plain words | ½ | 1 | The words claim only what is made up |
+| Correct data | ½ | 1 | Agrees with the cited fee line |
+| Accessibility and screen sizes | ½ | ½ | Panels clear the header. Known and left: the Studio menu (`App.tsx:105`) runs 25 px below the window until the page scrolls, and the signing page scrolls 25 px |
+| Trust and sources | ½ | 1 | Official values are named as sourced |
+| Every other criterion | 1 | 1 | Unchanged |
+| **Total** | **8 / 10** | **9.5 / 10** | Pass, no criterion at 0 |

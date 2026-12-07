@@ -39,7 +39,12 @@ Cost: US$0.
 
 ## Review (Opus, P-303)
 * Round 1 on f97d86e60529e41d6f9d859fca4971cbd01ed3b7: Changes, 2 Important, 2 Nit (`screens/IR-2a/review.md`). I1 (the ribbon called cited official values made up): fixed in 2dc6c6a38b. I2 (panels pinned at top-14 cover the header at 1024 px): fixed in 2dc6c6a38b with a 1024 px browser step that fails on the old class. Nit 3 (a page that never loads passed): fixed in 2dc6c6a38b. Nit 4 (portal frame scrolls 25 px): left, a 25 px scroll on the signing page, no content hidden. Question team.tsx: suffix removed in 2dc6c6a38b; filing-changes.tsx and the milestones "Sample" pill kept (reasoned labels, as the reviewer advised).
-ROUND2_PENDING
+* Round 2 on the diff f97d86e605..9e6bc85493: Approve, 0 Important, 0 Nit. The reviewer opened a real Structure details panel at 1024 px: panel top and header bottom match at the top and at two scroll positions; 37/37 rerun. "Known and left" accepted; for the Lead: the Studio menu's one-line fix (`App.tsx:105`, `h-[calc(100vh-3.5rem-var(--sample-ribbon-h,0px))]`) belongs in IR-1's brief or on #5572. Outside the diff, not a finding: at 1280 px and wider `library-item-actions.tsx:77` (`xl:top-20`) touches the header's 1 px bottom border until the page scrolls.
+* Every commit after 9e6bc85493 is records only (this body file and `screens/IR-2a/` review files).
+
+Staged for the Lead to post (P-911):
+Reviewer: Changes f97d86e60529e41d6f9d859fca4971cbd01ed3b7
+Reviewer: Approve 9e6bc85493bc18941e0214268e1e46291b0ffc2b
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
