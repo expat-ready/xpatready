@@ -51,7 +51,7 @@ const optedIn = Contact.parse({ ...base, optIn: { at: "2026-12-07T10:12:00.000Z"
 const noYet = Contact.parse({ ...base, offReason: { code: "NO_OPT_IN", at: null, words: "No opt-in yet." }, canRecord: true });
 const stopped = Contact.parse({ ...base, stopped: { at: "2026-12-06T08:00:00.000Z", via: "STOP" }, offReason: { code: "NUMBER_STOPPED", at: "2026-12-06T08:00:00.000Z", words: "This number replied STOP on 6 Dec 2026. WhatsApp cannot be restarted here." } });
 const staff = Contact.parse({ ...base, stopped: { at: "2026-12-06T08:00:00.000Z", via: "STAFF" }, offReason: { code: "STOPPED_BY_STAFF", at: "2026-12-06T08:00:00.000Z", words: "Stopped by staff on 6 Dec 2026." }, canRecord: true });
-const noNumber = Contact.parse({ ...base, numberDisplay: null, offReason: { code: "NO_NUMBER", at: null, words: "There is no WhatsApp number for this person." } });
+const noNumber = Contact.parse({ ...base, numberDisplay: null, offReason: { code: "NO_NUMBER", at: null, words: "There is no WhatsApp number for this person." }, canRecord: true });
 ok("FO-11u BR-7 pass: the opt-in line names the date, wording version, how and who recorded it",
   optInLine(optedIn, when) === "Opted in 2026-12-07 · wording version 3 · on a call · recorded by Staff T (Sample)", optInLine(optedIn, when));
 ok("FO-11u BR-7 fail: no opt-in, no line; no number → no Record button", optInLine(noYet, when) === null && !buttonsOf(noNumber).record);
@@ -64,6 +64,9 @@ ok("FO-11u BR-8 fail: the screen never widens the server: canRecord true but no 
 // ------------------------------------------------------------------------------------------------ BR-9, BR-11
 ok("FO-11u BR-9 pass: a person's section is about them; a company prospect's names its contact and the company",
   contactTitle("Client A", null) === "How we contact Client A" && contactTitle("Client A", "Company B (Sample)") === "How we contact Client A for Company B (Sample)");
+const readOnly = Contact.parse({ ...optedIn, canRecord: false, canStop: false });
+ok("FO-11u BR-9 fail: a read-only viewer sees the opt-in line but no Record and no Stop button",
+  optInLine(readOnly, when) === optInLine(optedIn, when) && !buttonsOf(readOnly).record && !buttonsOf(readOnly).stop);
 const said = [...[notHere, notYet, live, broken].map((p) => `${saidOf(p).title} ${saidOf(p).words}`), templatesLine(live, when), optInLine(optedIn, when) ?? ""];
 ok("FO-11u BR-11 pass: no status sentence carries a Meta id, the key version or a code", said.every((x) => !carriesCode(x, live)), said);
 ok("FO-11u BR-11 fail: the check catches a Meta id and a code", carriesCode("Connected: 102290129340398", live) && carriesCode("NUMBER_STOPPED", live));

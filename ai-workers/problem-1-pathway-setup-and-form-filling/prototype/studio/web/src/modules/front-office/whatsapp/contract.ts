@@ -68,6 +68,8 @@ export function saidOf(p: Panel): Said {
   if (!p.connected) return { title: "Not connected", words: "Connect your firm's own WhatsApp Business account to send reminders by WhatsApp.", step: "CONNECT", tone: "info" };
   const who = [p.verifiedName, p.displayPhone].filter(Boolean).join(", ");
   if (p.status !== "CONNECTED") return { title: "Needs reconnecting", words: `Meta refused your firm's access${who ? ` for ${who}` : ""}. Nothing goes by WhatsApp until you reconnect.`, step: "RECONNECT", tone: "danger" };
+  // Concept BR-3 offers "Check again" when Connected; #5791 serves no check route, so there is no step here (named in the PR
+  // body). Disconnect… is the section's own action under "More", never the next step.
   return { title: "Connected", words: who ? `Connected: ${who}.` : "Connected.", step: null, tone: "ok" };
 }
 
@@ -101,7 +103,8 @@ export const buttonsOf = (c: Contact) => ({ record: c.canRecord && !!c.wording &
 /** BR-9: the section's title; a company prospect is about its primary contact. */
 export const contactTitle = (contact: string, company: string | null) => (company ? `How we contact ${contact} for ${company}` : `How we contact ${contact}`);
 
-/** BR-11: true when a sentence carries a code the main path must not show (a Meta id, the key version, an off code). */
+/** BR-11: true when a sentence carries a code the main path must not show: one of the panel's Meta ids, the word WABA or
+ *  keyVersion, or an UPPER_SNAKE code (an off code). It does not catch a bare number or a wording id: the sections never say those. */
 export function carriesCode(words: string, p?: Panel): boolean {
   const ids = [p?.wabaId, p?.phoneNumberId, p?.appId].filter((x): x is string => !!x);
   return ids.some((id) => words.includes(id)) || /\bWABA\b|keyVersion|[A-Z]{2,}_[A-Z_]+/.test(words);
