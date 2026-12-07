@@ -31,7 +31,12 @@ Mutation: in `pricing-claims.ts` the walls strip line said as done ("…inside i
   * `tsx … studio/tests/journeys/j_89.ts screens_pl3 4597`: 17/17 passed (exit 0).
   * `tsx … studio/tests/journeys/j_90.ts screens_pl3 4597`: 30/32 (exit 1). Its pricing step (W1) passes; the two fails are W4, our staff's private sign-up link, 401 "Sign in first", because this copy was not started with `PLATFORM_SYSTEM_IDENTITY=local` as j_90's usage line asks. Not this change; CI runs j_90 with its own start line.
 * `tsx … studio/tests/check_pl3_pricing_claims.ts`: 8/8 passed (exit 0).
-* `run-suites.sh --changed origin/main..HEAD`: SUITES_RESULT
+* `run-suites.sh --changed origin/main..HEAD` chose 569 suites (every browser suite, because `/api/public/plans` has many callers): stopped, as the skill says for ALL; the suites of the touched files were run by their usage lines instead, each on its own fresh isolated copy, started and stopped in the same command:
+  * `check_pf5s1_signup_browser.ts`: 54/54 (exit 0), after its QA-741 digits check learned the plan's stored limits (it failed 53/54 before that fix: "no other digit" on a card with no price now meets the What's included numbers).
+  * `check_pf16_plan_change_browser.ts`: 31/31 (exit 0). `check_ir13_legal_browser.ts`: 43/43 (exit 0). `journeys/j_19.ts`: 24/24 (exit 0).
+  * `tests/qa/check_qa_r1_platform_fo_walk.ts`: 29/37 (exit 1), **the same 8 fails on origin/main 0fed41941** on its own fresh copy (29/37, exit 1): the inbox (QA-481), sign-up form probe, trial end, R1.30 lead filters (422), R1.59 FO-7b; none about Pricing. Pre-existing.
+* Tonight's failed batches (ci runs 47899484214, 47877141231, 47868715019): `check_k13_names_browser.cjs`, `check_c64_storage_api.ts` and the migration-slot guard; none reads pricing, plans or these files.
+Batch failures covered: none touch this PR's files (read above).
 * `web` `tsc --noEmit`: exit 0. `api` `tsc --noEmit` ran out of node's default heap in this container (the known P-214 case); CI's `types` job runs it with the larger heap.
 * `graph.mjs --check`: G1 0 · G2 0 · G4 0 · G5 0 (exit 0) · `count-any.mjs --against origin/main`: 413, the same as the base (exit 0).
 * Walk at 1440 px: Pricing → each card's What's included → a strip link → /trust ("Page not found" until IR-8) → back to Pricing, by the browser check above; screenshots in `product/screens/PL-3/screenshots/` (git-ignored, on this copy).
@@ -42,7 +47,7 @@ Card: `web/src/MODULE.rows/PL-3.md` (Entry points `pricing-included.ts`, `pricin
 Migration: none.
 Cost: US$0 (no model call, no Stripe call, no priced button).
 
-Touched files (under `prototype/studio/`): `api/src/platform/firms/signup.ts`, `web/src/modules/platform/signup/api.ts`, `pricing-page.tsx`, `pricing-included.ts` (new), `pricing-claims.ts` (new), `tests/check_pl3_pricing_browser.ts` (new), `tests/check_pl3_pricing_claims.ts` (new), `tests/journeys/j_89.ts`, the two `MODULE.rows/PL-3.md`; and this body file.
+Touched files (under `prototype/studio/`): `api/src/platform/firms/signup.ts`, `web/src/modules/platform/signup/api.ts`, `pricing-page.tsx`, `pricing-included.ts` (new), `pricing-claims.ts` (new), `tests/check_pl3_pricing_browser.ts` (new), `tests/check_pl3_pricing_claims.ts` (new), `tests/journeys/j_89.ts`, `tests/check_pf5s1_signup_browser.ts` (QA-741 digits allow the stored limits), the two `MODULE.rows/PL-3.md`; and this body file.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
