@@ -99,9 +99,11 @@ function scratch() {
     ok("CS-W3 DW8 pass: its only column SELECTs are the ones the lookups read, person_link.id among them",
       cols === "person_link.case_id,person_link.id,person_link.token_hash,person_link_session.link_id,person_link_session.token_hash,platform_firm.id,platform_firm.key,runtime_case.client_actor_id,runtime_case.firm_id,runtime_case.id,runtime_case.workspace_id"
       && sql(`select count(*) from information_schema.column_privileges where grantee = '${R}' and privilege_type <> 'SELECT'`) === "0", cols);
-    const pols = sql(`select string_agg(c.relname || ':' || p.polname || ':' || p.polcmd::text || ':' || pg_get_expr(p.polqual, p.polrelid) || ':' || array_to_string(p.polroles::regrole[], '+'), ',' order by c.relname) from pg_policy p join pg_class c on c.oid = p.polrelid where c.relname in ('runtime_case', 'person_link', 'person_link_session')`);
-    ok("CS-W3 DW8 pass: one role-only policy on each table the lookups read, for xr_case_lookup's reads only",
-      pols === "person_link:case_lookup_read:r:true:xr_case_lookup,person_link_session:case_lookup_read:r:true:xr_case_lookup,runtime_case:case_lookup_read:r:true:xr_case_lookup", pols);
+    const pols = sql(`select string_agg(c.relname || ':' || p.polname || ':' || p.polcmd::text || ':' || pg_get_expr(p.polqual, p.polrelid) || ':' || array_to_string(p.polroles::regrole[], '+'), ',' order by c.relname, p.polname) from pg_policy p join pg_class c on c.oid = p.polrelid where c.relname in ('runtime_case', 'person_link', 'person_link_session')`);
+    // CS-W4 part 2 walls person_link and person_link_session: each also has PF-12's firm policy (the walls' own), never a
+    // second role policy.
+    ok("CS-W3 DW8 pass: one role-only policy on each table the lookups read, for xr_case_lookup's reads only (beside CS-W4's firm wall on the two link tables)",
+      pols === "person_link:case_lookup_read:r:true:xr_case_lookup,person_link:pf12_firm:*:(firm_id = platform_session_firm()):-,person_link_session:case_lookup_read:r:true:xr_case_lookup,person_link_session:pf12_firm:*:(firm_id = platform_session_firm()):-,runtime_case:case_lookup_read:r:true:xr_case_lookup", pols);
     ok("CS-W3 DW8 fail: no CREATE on public; PUBLIC holds no EXECUTE on any of the six; xr_data's members do",
       sql(`select has_schema_privilege('${R}', 'public', 'CREATE')`) === "f"
       && FNS.every((f) => sql(`select has_function_privilege('public', 'case_lookup.${f}', 'EXECUTE')::text || has_function_privilege('xr_app', 'case_lookup.${f}', 'EXECUTE')`) === "falsetrue"));
@@ -230,6 +232,9 @@ async function api() {
   const S = added.body?.subject_id as string;
   for (const [s, d] of [[k1.P, yearsAgo(40)], [S, yearsAgo(38)]]) await call("PUT", `/runtime/cases/${k1.id}/answers/${s}/person.date_of_birth`, { value: d, expectedId: null });
   const A = `partner.w3.${run}@example.com`;
+  // CS-W4 part 2: the case.demo.inbox lines of the case's firm, counted before the inbox is first read.
+  const inboxLines = (firm: string) => Number(sql(`select count(*) from audit_event where action = 'platform.bypass' and detail->>'use' = 'case.demo.inbox' and detail->>'firmId' = '${firm}'`));
+  const firmOfK1 = sql(`select firm_id from runtime_case where id = '${k1.id}'`), before1 = inboxLines(firmOfK1);
   const sent = await call("POST", `/runtime/cases/${k1.id}/people/${S}/link`, { address: A }, "user-P");
   await until(async () => !!tokenIn(await inbox(A)));
   const t = tokenIn(await inbox(A));
@@ -243,6 +248,17 @@ async function api() {
   ok("CS-W3 DW2 pass: the link session reads its own person's questions with the walls on", me.status === 200 && consent.status < 300 && q1.status === 200, { me: me.status, consent: consent.status, q1: q1.status, body: q1.body });
   ok("CS-W3 DW2 fail: the session never reaches another firm's case (404), an unknown token is 404 and an unknown session 401, as today",
     q2.status === 404 && (await call("POST", "/link/code/send", { token: "A".repeat(43) }, null)).status === 404 && (await call("GET", "/link/me", undefined, null, "B".repeat(43))).status === 401, q2);
+
+  // CS-W4 part 2 (CS-W4-pl): demo_message is walled, so the case demo inbox reads as its own bypass use, with a line in
+  // the trail of each firm whose message it lists; an address with no message touches no firm.
+  // (The link's own emails were read above: the token and the code came from them; verifying the code empties the inbox.)
+  ok("CS-W4 part 2 pass (demo inbox): the link's emails were listed with demo_message walled (token and code read), and the case's firm got case.demo.inbox lines",
+    !!t && verified.status < 300 && inboxLines(firmOfK1) > before1, { t: !!t, before: before1, after: inboxLines(firmOfK1) });
+  const all0 = Number(sql(`select count(*) from audit_event where action = 'platform.bypass' and detail->>'use' = 'case.demo.inbox'`));
+  const none = await inbox(`nobody.${run}@example.com`);
+  ok("CS-W4 part 2 fail (demo inbox): an address with no message lists nothing and writes no firm's line; as xr_app with no firm, demo_message reads nothing",
+    none.length === 0 && Number(sql(`select count(*) from audit_event where action = 'platform.bypass' and detail->>'use' = 'case.demo.inbox'`)) === all0
+    && sql(`select count(*) from demo_message`, "xr_app") === "0", { none: none.length });
 
   // DW4: two firms' requests interleaved never swap firms.
   const mixed = await Promise.all(Array.from({ length: 100 }, (_, i) => i % 2 ? call("GET", `/runtime/cases/${k2.id}`, undefined, "user-S") : call("GET", `/runtime/cases/${k1.id}`)));

@@ -33,7 +33,7 @@ export function VerifyPage() {
   const heading = React.useRef<HTMLHeadingElement>(null);
   /** Break m1: one confirm at a time, and nothing replaces the done view once the firm key is shown. */
   const inFlight = React.useRef(false), done = React.useRef(false);
-  React.useEffect(() => { document.title = "Confirm your email · Expat Ready"; }, []);
+  React.useEffect(() => { document.title = "Confirm your email · ExpatReady"; }, []);
   React.useEffect(() => { if (view.step !== "form") heading.current?.focus(); }, [view.step]);
   const confirm = async (e: React.FormEvent) => {
     e.preventDefault();

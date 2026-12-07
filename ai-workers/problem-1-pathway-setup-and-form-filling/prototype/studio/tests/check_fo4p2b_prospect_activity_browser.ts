@@ -63,6 +63,10 @@ try {
     const ctx = await browser.newContext({ viewport: { width, height: 900 } });
     let token = tA;
     await ctx.addInitScript(() => { const t = (window as unknown as { __t?: string }).__t; void t; });
+    // Retry fix (nightly 47732223162, PA6): CI can draw a frame late; focus left to a frame after a refetch was not back in
+    // the note box when the new line showed. Every frame here is 30 ms late, so that fails on any machine, every time.
+    await ctx.addInitScript(() => { const raf = window.requestAnimationFrame.bind(window), caf = window.cancelAnimationFrame.bind(window);
+      window.requestAnimationFrame = (cb) => window.setTimeout(() => raf(cb), 30); window.cancelAnimationFrame = (id) => { window.clearTimeout(id); caf(id); }; });
     const p = await ctx.newPage(); const errors: string[] = []; p.on("pageerror", (e) => errors.push(String(e)));
     const as = async (t: string) => { token = t; await p.goto(BASE); await p.evaluate((x) => sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: x, expiresAt: Date.now() + 3_000_000 })), token); };
     const section = p.locator("[data-prospect-activity]");

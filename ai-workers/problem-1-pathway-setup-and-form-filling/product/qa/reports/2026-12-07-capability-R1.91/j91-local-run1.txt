@@ -1,0 +1,7 @@
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+PASS  R1.91 W10 rule (no Stripe call): the landing main saw (billing.stripe.com/p/session) and 2 like it pass; 8 others (another outside host, another Stripe host, another path, no button, no address) fail — []
+PASS  R1.91 W11 pass (P-606): the sample firm's Owner sees 'Manage plan and billing' on Plan and billing — {"ownerButtons":1}
+PASS  R1.91 W11 fail: a Case Officer: POST billing/portal → 403, and Plan and billing shows no portal button — {"signedIn":true,"status":403,"code":"MISSING_PERMISSION","officerButtons":0,"officerPage":"no-view"}
+HELD  R1.91 W1–W10, W12: j_91 calls Stripe test mode only in walks-stripe.yml on main (environment stripe-test); not keyed here (J91_KEYED unset), nothing called
+
+3/3 passed

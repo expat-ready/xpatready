@@ -28,7 +28,8 @@ import type { MessagePort, MessageSend } from "../../ports/messages.ts";
 import { actorOf, Audit, CaseRead, Db, fail, isDemoWorkspace, OpenRead, RUNTIME_ACTORS, Workspace, type Actor } from "./core.ts";
 import { MESSAGE_PORT } from "./features/platform-messages.ts";
 import { firmIdByKey } from "./firms.ts";
-import { enterFirm } from "./platform/firm-scope.ts";
+import { asBypass, enterFirm, touchFirms } from "./platform/firm-scope.ts";
+import { CASE_DEMO_INBOX } from "./person-link.bypass.ts";
 import { Runtime, type Reached, type Writer } from "./runtime.ts";
 
 type H = string | undefined;
@@ -486,7 +487,14 @@ export class PersonLinks {
     if ([...RUNTIME_ACTORS].some((a) => a.id === xActor && (a.duties as readonly string[]).includes("answer"))) problem(403, "Not for clients", LINK_WORDS.inboxClient);
     const a = normalAddress(address ?? "");
     if (!a) fieldError("address", "Enter an email address like name@example.com.");
-    const rows = await this.db.demoMessage.findMany({ where: { address: a!, workspaceId: await this.ws.id(), expiresAt: { gt: new Date() } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 50 });
+    // CS-W4 part 2: demo_message is walled and the inbox has no firm, so it reads as its own bypass use; each firm whose
+    // message is listed gets its platform.bypass line before anything is answered (as PF-19b's platform inbox).
+    const workspaceId = await this.ws.id();
+    const rows = await asBypass(CASE_DEMO_INBOX, async () => {
+      const found = await this.db.demoMessage.findMany({ where: { address: a!, workspaceId, expiresAt: { gt: new Date() } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 50 });
+      await touchFirms(this.db, found.flatMap((m) => (m.firmId ? [m.firmId] : [])));
+      return found;
+    });
     return { address: a, stand_in: "SI-20", messages: rows.map((m) => ({ id: m.id, kind: m.kind, subject: m.subject, body: m.body, link: m.kind === "link" ? (/\/link#t=[A-Za-z0-9_-]{43}/.exec(m.body)?.[0] ?? null) : null, created_at: m.createdAt.toISOString(), expires_at: m.expiresAt.toISOString() })) };
   }
 }
