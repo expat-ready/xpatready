@@ -1,21 +1,15 @@
 // IR-12 (concept screens/IR-12 §4, §5; board design/layout.html 1): the landing page at `/` for a signed-out visitor.
 // Static (BR-3): no /api/ call, so it opens when the API is down. Every product sentence comes from claims.ts (BR-2).
-// One filled button in view (BIC-11): the hero's Start free trial; the header's is outlined.
+// One filled button in view (BIC-11): the hero's Start free trial; the header's is outlined. BR-8's demo link is not here:
+// Lead 52 (7 Dec) ships IR-12 without it; it is added with one constant when IR-1's switch lands.
 import * as React from "react";
 import { Link } from "react-router-dom";
 import { Frame, useWhere } from "@/components/frame";
 import { buttonVariants } from "@/components/ui/controls";
 import { cn } from "@/lib/utils";
 import { CARDS, DATA, HERO, START } from "./claims";
-import { DEMO_DOOR } from "./root";
 
 function Place() { useWhere([], null); return null; }
-
-/** BR-8: the demo link shows only where the demo chrome shows (IR-1's switch); until IR-1 lands it reads the same local
- *  check the pill uses today. */
-export function demoChromeShown(): boolean {
-  return typeof window !== "undefined" && /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname);
-}
 
 export function FrontDoorPage() {
   React.useEffect(() => { document.title = "ExpatReady · Practice software for Canadian immigration firms"; }, []);
@@ -52,7 +46,6 @@ export function FrontDoorPage() {
           <h2 id="door-try" className="text-xl font-semibold">{START.title}</h2>
           <Link to="/sign-up" className={cn(out, "mt-4")} data-door-trial="band">Start free trial</Link>
         </section>
-        {demoChromeShown() ? <p className="pb-3 text-center text-xs text-text-muted"><Link to={DEMO_DOOR} className="text-text-link underline" data-door-demo>Demo: choose a simulated person</Link></p> : null}
         <p id="door-notes" className="border-t border-border px-4 py-3 text-xs text-text-muted">1 {CARDS.find((c) => c.note)?.note}</p>
       </div>
     </Frame>
