@@ -57,6 +57,9 @@ Round 1 on a512fa6e641890909ffe35a5852aadecfb26868c: fresh reviewer (Opus, own c
 * **Break r1 m2 (two overlapping requests can leave MFA on with no passkey or off with one, by reading): kept, with reason.** The next list or sign-in puts it right (BR-4 is idempotent); serialising every settle on the row lock would hold it across several provider calls (up to 3 s each). On Cognito, MFA on with no passkey changes nothing a person can do (no passkey to use).
 * **Review nit 1 (the Cognito branch of M3 at sign-in untested): fixed**, test above.
 * **Review nit 3 (Cognito's CredentialId assumed equal to the browser's credential.id): added** to the NOT verified list below.
+Round 2 on 5b1d981a2a462cdfa21bfe7ef3553a7fda6e5741 (diff only since a512fa6e6): reviewer **Approve**, 0 Important, nit 4; breaker **Approve**, no Blocker or Major (M1's race re-run 45 rounds: no passkey outlived a reset; no deadlock with 100 parallel adds during resets and sign-outs), 2 Minor.
+* **Review nit 4 and break r2-m2 (on Cognito, "before the reset" compares AWS's CreatedAt with our clock; AWS ahead of us, or CreatedAt rounded up, could keep a passkey added just before a reset): kept, for the staging proof** (NOT verified list below). It needs a race and clock drift together; on Cognito the reset also turns passkey MFA off.
+* **Break r2-m1 (a slow Cognito add, over 1.5 s, makes a reset at that moment answer 503 FIRM_BUSY; a retry works, nothing half-done): kept, with reason.** The reset's bounded lock wait is PF-4bc's design; the Owner's retry succeeds once the add ends.
 * Review questions: PR 2 (the Profile list) is the next lane's; passkeys added under part 3 on a real pool have MFA off until the person's first list or add (no real pool has passkeys yet: Cognito passkeys answer 503 until the Passkey client's secret is supplied, so nobody is affected); an add and a last removal at once: break m2 above.
 
 ## Deviations (said, not silent)
@@ -65,7 +68,7 @@ Round 1 on a512fa6e641890909ffe35a5852aadecfb26868c: fresh reviewer (Opus, own c
 * The stand-in now asks for passkey MFA on before a passkey signs in, as Cognito does ("passkey sign-in is available when MFA is required" only when activated); every add turns it on.
 * Lead 53's nit on #5767 (give the address's try back after the same-person checks): done; the try is now given back only once the same-person and reset checks pass.
 * A Cognito finish answered with a further challenge (passkey MFA off) is now refused in our words instead of 502.
-* NOT verified, for the staging proof (the recorded fake follows the concept, not a live pool): which username a refresh's SECRET_HASH takes (this uses the pool username from the sign-in's challenge); which challenge a pool asks after a passkey when passkey MFA is off; ListWebAuthnCredentials' page size and CreatedAt precision; that Cognito's CredentialId is the browser's base64url credential.id (review nit 3).
+* NOT verified, for the staging proof (the recorded fake follows the concept, not a live pool): which username a refresh's SECRET_HASH takes (this uses the pool username from the sign-in's challenge); which challenge a pool asks after a passkey when passkey MFA is off; ListWebAuthnCredentials' page size and CreatedAt precision; that Cognito's CredentialId is the browser's base64url credential.id (review nit 3); that AWS's CreatedAt and our clock agree closely enough for "added at or before the reset" (review nit 4, break r2-m2).
 
 ## Questions
 None open. For the staging proof (after PR 2, the founder's deploy): the three NOT verified points above join R4-1, R3-2 and the decoy count at 4+ passkeys.

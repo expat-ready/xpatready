@@ -78,3 +78,21 @@ MFA on with no passkey has no effect. Noted from reading the code; the next list
 * Firm scope: the reset row is read as the person's firm (`firmScope`); the other firm's Owner sees only their own empty list.
 
 Verdict: Block a512fa6e641890909ffe35a5852aadecfb26868c
+
+## Round 2: 5b1d981a2a462cdfa21bfe7ef3553a7fda6e5741 (only what changed since a512fa6e64)
+Fresh isolated `br4` on :4433 (local stand-in) and the Cognito fake in process, stopped after; the PR's manage check with my blocks: 42/0.
+* **M1 closed.** Race script (an add loop on a live session during an Owner's reset): 45 rounds, 0 passkeys signed in
+  after the reset (round 1: 4 of 5 runs). Caught adds → 401 SESSION_REVOKED. Cognito, a 400 ms add: the reset waits,
+  then the add's clean-up removes that passkey.
+* **Lock: no deadlock, no wrong refusal.** Junk adds from 5, 30 and 100 parallel requests during a reset and a sign-out
+  everywhere: all 18 answered 200 (0.1 to 2.0 s). The person's own sign-in mid-flood: 200 (0.8 s), ending the flooding
+  session. No 5xx or "deadlock" in api.log. An add right after a sign-in → 201. **m1 closed** (no 5xx after a done
+  change; a 404 remove also sets MFA right). **m2** accepted, with the PR body's reason.
+* **r2-m1 (Minor):** a slow Cognito add makes the Owner's reset answer 503 FIRM_BUSY. whileLive holds the person's row
+  lock across CompleteWebAuthnRegistration (deadline 3 s); the reset waits at most 1.5 s (FIRM_LOCK_WAIT). Fake, an
+  1,800 ms call: `reset 503 FIRM_BUSY after 1576 ms; adds 201`. A retry works, nothing half-done.
+* **r2-m2 (Minor, not provable with the fake):** on Cognito "before the reset" compares AWS's CreatedAt with our clock. If
+  AWS runs ahead by more than the lock hand-off, or CreatedAt rounds up, a passkey added just before a reset survives it.
+  For the staging proof.
+
+Verdict: Approve 5b1d981a2a462cdfa21bfe7ef3553a7fda6e5741
