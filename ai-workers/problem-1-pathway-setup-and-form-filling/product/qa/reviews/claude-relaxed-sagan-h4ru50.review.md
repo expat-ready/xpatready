@@ -11,4 +11,5 @@
   1. README:181: the bare `RULES.md` does not resolve from the root; link product/RULES.md. Fixed in b942451cb.
 
 ## Round 2 — diff-only, head b942451cb97b4d62b2ec6853bedfb1c94f04d60e
-(pending)
+- One line changed (README:181); the link target exists; P-175 is at product/RULES.md:112. Change 1 done; round 1's findings still hold (no other text changed).
+- Reviewer: Approve b942451cb97b4d62b2ec6853bedfb1c94f04d60e

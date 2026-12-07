@@ -37,6 +37,10 @@
 
 **Done when:** check-docs passes (above), and the reviewer has checked claim by claim that no sentence claims more than `qa/CAPABILITIES.md` says (review: `product/qa/reviews/claude-relaxed-sagan-h4ru50.review.md`).
 
+**Review** (`product/qa/reviews/claude-relaxed-sagan-h4ru50.review.md`): round 1 on a3779313 checked all 110 R1 lines by script (0 name or Status mismatches; counts 98/11/1 right) and every other claim against CAPABILITIES rows or the run scripts: Changes requested, 1 item (a bare `RULES.md` path); fixed in b942451cb. Round 2, diff only: Approve. The commits after b942451cb hold records only (`product/qa/reviews/`).
+
+Reviewer: Approve b942451cb97b4d62b2ec6853bedfb1c94f04d60e
+
 Mutation: none: documents and a package description string; no rule changed
 
 Duplicate check: no root README on main (brief, "Checked and true"); `gh api search/issues` for "IR-11" and "README" in open PRs of expat-ready/xpatready: one hit, https://github.com/expat-ready/xpatready/pull/5590 (IR-9, screens), which touches none of these three files; no other
