@@ -71,3 +71,34 @@ A real screen reader. An intended user's unaided walk (D17 and D20 stay with the
 
 **Verdict: Changes** `facaeb142e583f6dbba08d5d1b00065bb55118ba`. Fix I-1.
 Reviewer: Changes facaeb142e583f6dbba08d5d1b00065bb55118ba
+
+## Round 2 (diff only: `facaeb142e..feefa64f2c1cd66c553d7e98371ea99c1c846f24`)
+
+**0 Important, 1 Nit, 0 Pre-existing** (new ones in the diff only; round-1 items are referred to by number).
+Copy: `:4742`, `xr_studio_ir4b`. I reran `check_ir4_firm_ready_browser.ts`: 22/22, exit 0.
+
+**Round-1 findings:**
+* **I-1, fixed at the root cause.** `firm-ready.ts:63-65` now reads the live row, newest and not ENDED (as `webhook.ts:127` does), and counts it done only when it is `ACTIVE`. The stored Stripe id no longer counts. FR5's billing line has a TRIAL row with a Stripe id read not done next to an older ENDED row, so it would fail under the round-1 condition.
+* **N-1, fixed.** FR5 adds lines for the web form (switched through `PUT web-forms/:id/enabled`), the retainer template (inactive and CONSULTATION do not tick, RETAINER does) and the invitation (revoked, expired and accepted do not tick, an open one does).
+* **N-2, fixed.** The billing step now needs `agent/subscription:update-card` (`billing/routes.ts:78`).
+* **N-3, fixed.** Only ACTIVE staff count, and only open invitations (`revokedAt` null, `acceptedAt` null, `expiresAt` in the future).
+* **P-1** is unchanged and still not this PR's.
+
+**Also checked in the diff:**
+* **Break M2:** on a one-seat plan the team step is hidden, using `seatLimitOf`, the same number the invitation's seat gate reads. A firm with no plan, or with no limit, keeps the step. FR5 checks this on sample-solo: 5 steps.
+* **Break m3:** after "Try again", focus moves to the heading (`firm-ready.tsx:37-39`, `tabIndex={-1}`). FR4 tests it.
+* Every new query is still firm-scoped.
+
+**R2-N1 (Nit) · claim not proved: an empty second set still ticks "Set your hours".**
+The comment at `firm-ready.ts:51-53` and the PR's answer to break m2 both say "an empty second set is not either". The code at `firm-ready.ts:54-55` still ticks the step in that case: `sets.some(x => x._count.windows > 0 && (x.version > 1 || sets.length > 1))` is true for the first-read "Normal hours" (version 1, the firm's windows) as soon as any second set exists.
+Reproduced on :4742 with a new Sample Case Officer in sample-firm:
+1. First read: "Normal hours" v1 with 5 windows, `hours: done false`.
+2. `POST /api/front-office/me/availability-sets {name:"Spare"}` answers 201 with 0 windows.
+3. `hours: done true`.
+
+FR5's hours line tests only the empty-week case.
+Not blocking: the person really has bookable hours (copied from the firm's), and the breaker rated m2 Minor.
+Fix: count a set only on its own merits, `x._count.windows > 0 && (x.version > 1 || !x.isDefault)` (select `isDefault`). The first-read default at version 1 then never counts, and an extra set counts once it has a window. Alternatively, correct the comment and the answer. Add the empty-second-set case to FR5.
+
+**Verdict round 2: Approve** (no open Important).
+Reviewer: Approve feefa64f2c1cd66c553d7e98371ea99c1c846f24

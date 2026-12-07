@@ -63,3 +63,41 @@ Cause: `firm-ready.tsx:38`. Nothing moves focus to the section or its heading af
 * **Updating after a change:** `staleTime` of 2 s and a refetch when the window regains focus mean Home shows the new state when you come back to it.
 
 Breaker: Changes facaeb142e583f6dbba08d5d1b00065bb55118ba
+
+## Round 2 (diff only: `facaeb142..feefa64f2c1cd66c553d7e98371ea99c1c846f24`)
+
+Copy http://localhost:4742 (database `xr_studio_ir4b`, runs this head). Sample firm `brk2-a` (Owner, Admin, Case Officer; TRIAL on the Team plan) made in SQL. Live AI off, US$0, no Stripe call. Only what the diff changed was attacked.
+
+| Round-1 finding | Retest | Result |
+|---|---|---|
+| M1 billing with no card | TRIAL with no id: not done. TRIAL with `stripe_subscription_id` set: not done. ACTIVE: done. OVERDUE: not done. | **Fixed** |
+| M2 Solo can never invite | Plan switched to `solo`: the Owner's items are `branding,hours,web-form,retainer,billing` (no team). Back to `team`: the step returns. | **Fixed** |
+| M3 deactivated colleague | Admin and Case Officer set to DEACTIVATED: team `done:false`. Set back to ACTIVE: `done:true`. | **Fixed** |
+| m1 expired invitation | Code now asks `revokedAt:null, acceptedAt:null, expiresAt > now` (`firm-ready.ts:49`), and FR5 covers it. Read against the round-1 repro. | **Fixed** |
+| m2 hours (a) Admin saves colleague's hours | Kept on purpose, with the reason in the PR body's "Reviews" section. Not re-raised. | Accepted |
+| m2 hours (b) empty week | The Case Officer saves `windows:[]`: `done:false`. Saves Monday 09:00-17:00: `done:true`. | **Fixed** |
+| m2 hours (c) empty second set | **Still open**, see R2-m1 | Open |
+| m3 focus after Try again | 500, then Try again by keyboard, then the read recovers: focus is on `H2#firm-ready-h`. | **Fixed**, but see R2-m2 |
+
+**R2-m1 Minor: an empty second set still ticks "Set your hours", although the PR body says it was fixed.**
+Steps: (1) Sign in as the Case Officer of `brk2-a` and run `GET /api/front-office/me/availability-sets`. This first read makes "Normal hours" from the firm's hours (5 windows, version 1), and the step is `done:false`. (2) Run `POST /me/availability-sets {"name":"Spare"}` (201, no windows).
+Actual: `{"key":"hours","done":true}`. The person set nothing: the windows come from the version-1 set the first read made, and the new set is empty.
+Expected: not done. The PR's own row says an empty second set does not count, and the Reviews section says "empty second set fixed".
+Cause: `firm-ready.ts:54-55`. `sets.some((x) => x._count.windows > 0 && (x.version > 1 || sets.length > 1))` lets the untouched first-read set count once a second set exists, even an empty one. FR5 only tests the empty-week case.
+
+**R2-m2 Minor: a later background reload pulls keyboard focus to the heading.**
+Steps: (1) Make `/api/platform/me/firm-ready` answer 500. (2) Press Try again while it still fails. The notice stays, focus drops to `<body>`, and `retried.current` stays true. (3) The person moves on and types "Sam" in the search box. (4) The read recovers and a window-focus reload runs (`refetchOnWindowFocus: true`).
+Actual: the list appears and focus jumps from the search box to `H2#firm-ready-h` in the middle of typing.
+Expected: focus moves only as the direct result of the Try again press. The flag should be cleared when that reload ends, success or failure.
+Cause: `firm-ready.tsx:38-39,42`. `retried` is reset only on success, so any later success uses it.
+
+Held in round 2:
+* **Billing key** is now `agent/subscription:update-card`, which OWNER and ADMIN hold (same people as before).
+* **Billing row choice:** billing reads the newest subscription that is not ENDED, the same rule as `account.ts:43`.
+* **Seat check:** the Solo check reuses the invitation gate's own `seatLimitOf`.
+* **Hours:** a set saved with a window ticks the step, and an empty week does not.
+* **Try again:** after a successful retry, focus lands on the heading, which has `tabIndex=-1` and is not added to the Tab order.
+
+Note on billing, not a finding: an Owner who adds a card during the trial still sees "Set up billing" until the trial turns ACTIVE. This matches the new concept row (done only once paid), and the row reads it without calling Stripe.
+
+Breaker: Approve feefa64f2c1cd66c553d7e98371ea99c1c846f24

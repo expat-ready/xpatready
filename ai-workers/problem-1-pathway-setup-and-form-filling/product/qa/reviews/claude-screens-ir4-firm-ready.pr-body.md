@@ -15,7 +15,7 @@ What could break: Home's first section moves down by one card for firms not yet 
 |---|---|---|---|
 | Add your logo and colour | `platform.branding.logo` AND `platform.branding.colour` set (not null) | `agent/settings:edit` (Owner, Admin) | `/platform/branding` |
 | Invite your team | a second ACTIVE staff member, or an open invitation (not revoked, expired or accepted); not shown on a one-seat plan (Solo), where the seat gate refuses every invitation (`seatLimitOf`) | `agent/staff:manage` (Owner, Admin) | `/platform/team` |
-| Set your hours | one of MY availability sets with at least one window, saved (version past 1) or a second set; the page's first read makes "Normal hours" and an empty week does not count | everyone (own hours need no key, FO-3st2) | `/account/availability` |
+| Set your hours | one of MY availability sets with at least one window, saved (version past 1) or a second set; the page's first read makes "Normal hours" and an empty week does not count (known gap R2-m1: an empty second set beside the untouched "Normal hours" does count, below) | everyone (own hours need no key, FO-3st2) | `/account/availability` |
 | Turn on your web enquiry form | an enabled web form | `agent/prospect:configure-form` (Owner, Admin) | `/front-office/settings/web-form` |
 | Upload your retainer template | an active RETAINER template | `agent/retainer:configure-template` (Owner, Admin) | `/front-office/settings/retainer-templates` |
 | Set up billing | the firm's live subscription (newest not ENDED) is ACTIVE, i.e. paid; a Stripe subscription id alone is not a card (sign-up's no-card trial Checkout stores one); read from the row, never a Stripe call | `agent/subscription:update-card` (Owner, Admin; the card checkout's key) | `/settings/billing` |
@@ -58,12 +58,18 @@ Round 1 at facaeb142e583f6dbba08d5d1b00065bb55118ba: reviewer **Changes** (`scre
 * Break M3 / review N-3 / break m1 (deactivated colleague, expired invitation): fixed in 060aeea7d: ACTIVE staff, open invitations only; FR5 team line.
 * Review N-1 (untested conditions): fixed in 060aeea7d: FR5 web form (through its own route), retainer, invitation lines.
 * Review N-2 (billing key): fixed in 060aeea7d: `agent/subscription:update-card`, the card checkout's key.
-* Break m2 (hours): empty week and empty second set fixed in 060aeea7d (a window is needed; FR5 hours line). An Admin saving a colleague's hours ticks that colleague's step: kept on purpose, the step reads whether that person's hours are set, not who set them.
+* Break m2 (hours): empty week fixed in 060aeea7d (a window is needed; FR5 hours line). The "empty second set" part was NOT fixed (round 2 found it, R2-m1 below; this line said it was, corrected). An Admin saving a colleague's hours ticks that colleague's step: kept on purpose, the step reads whether that person's hours are set, not who set them.
 * Break m3 (focus after Try again): fixed in 060aeea7d: focus goes to the heading; FR4 line.
 * Review pre-existing (held firm's Home logs 402s from several reads): not this PR's; the checklist draws nothing on a hold.
-Round 2: pending (diff-only, facaeb142..head).
+Round 2, diff-only facaeb142..feefa64f2: reviewer **Approve** (0 Important; `review.md` Round 2), breaker **Approve** (no Blocker or Major; `break-report.md` Round 2); the test re-run by both on :4742: 22/22. Open, both Minor/Nit, not fixed here so no third round is owed (a fix would be new code; the Lead may allow round 3 or take them as a follow-up row):
+* R2-m1 (review R2-N1, breaker R2-m1): a Case Officer who opens Availability (the firm's hours, version 1) then adds an empty second set reads "Set your hours" done. Proposed fix: `x._count.windows > 0 && (x.version > 1 || !x.isDefault)` plus an FR5 line. The person does have bookable hours (the firm's), so nothing is shown wrongly about booking.
+* R2-m2 (breaker): after "Try again" fails a second time, the focus flag stays on, so a later background reload that succeeds moves focus to the checklist heading. Proposed fix: clear the flag on any settled reload, focus only when the reload that Try again started succeeds.
+
+**Staged for the Lead (P-911), app code reviewed at feefa64f2c1cd66c553d7e98371ea99c1c846f24:**
+`Reviewer: Approve feefa64f2c1cd66c553d7e98371ea99c1c846f24` (the worse of reviewer Approve and breaker Approve). Every commit after it is records only: `product/screens/IR-4/journey-test-reviewer-2026-12-07.md`, `review.md`, `break-report.md` and this file; `git diff --stat feefa64f2..<head> -- prototype/` is empty, so the line holds for the head the Lead reads.
 
 ## Questions (also as 'Question for the tech lead' PR comments)
+2. **Question for the tech lead: fix R2-m1 and R2-m2 in this PR (round 3, needs your `Lead allows round 3:` line) or as a follow-up row?** Recommendation: a follow-up row (screens, small): both are Minor, neither shows a wrong step state about money or access, and a third round delays the qa walk.
 1. **Question for the tech lead: should the checklist have a "Hide this list" for a firm that will never use some step (for example no web form)?** Recommendation: not now; the brief lists none, and a hidden step would need a stored choice (a setting, no migration). A later row if the founder wants it.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
