@@ -288,9 +288,13 @@ export function poolFindings(t: Template, stage: string, domain: string): string
     const ga = (v as Record<string, unknown>)["Fn::GetAtt"];
     const [res, attr] = Array.isArray(ga) ? ga : typeof ga === "string" ? ga.split(".") : [];
     if (typeof res === "string" && clientIds.has(res) && attr !== "ClientId") out.push(`${where}: reads ${res}.${json(attr)} (a client's secret, or an attribute nothing here needs), in plain template text (PF-4bp break M1)`);
+    // re-check M1: Fn::Sub reads ${Resource.Attribute} inside its string (both forms: a string, or [string, variables])
+    const sub = (v as Record<string, unknown>)["Fn::Sub"], text = Array.isArray(sub) ? sub[0] : sub;
+    if (typeof text === "string") for (const [, r, a] of text.matchAll(/\$\{([A-Za-z0-9]+)\.([A-Za-z0-9.]+)\}/g))
+      if (clientIds.has(r) && a !== "ClientId") out.push(`${where}: Fn::Sub reads ${r}.${json(a)} (a client's secret, or an attribute nothing here needs), in plain template text (PF-4bp break M1)`);
     for (const [k, x] of Object.entries(v)) walk(x, `${where}.${k}`);
   };
-  walk(t.Resources, "Resources"); walk((t as { Outputs?: unknown }).Outputs, "Outputs");
+  walk(t, "Template");
   // and its secret only by reference to xr/<stage>/PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET (supplied at deploy), never with no domain
   const passkeySecrets = svc ? (containers(svc[1])[0]?.Secrets ?? []).filter((x) => x.Name === "PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET") : [];
   const wantName = `xr/${stage}/PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET`, gotNames = passkeySecrets.map((x) => secretName(t, x.ValueFrom));

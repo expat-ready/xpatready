@@ -97,3 +97,37 @@ Nits (no action needed for this PR):
   another RP, a pool named as a string, and an extra Cognito grant on the task role. Each was caught.
 
 Verdict: Changes 0cc640a9e2e4d251744b17cba3610dc7e3e95576
+
+## Re-check (head 1c3cd0b7e4907248c4ba7e7a73d89d2a7943d84a)
+
+Breaker, 7 Dec 2026, fixes in `0cc640a9e2..1c3cd0b7e4` (mainly 3db6ca7d46). Suites: `deploy/cdk` `npm test` 250 / 0;
+`tests/check_pf4bp_passkey_port.ts` 38 / 0. Scratchpad scripts: `breaker/k2.mts` (CDK), `w4.mts`, `w5.mts` (WebAuthn). No AWS, no network.
+
+* **M1 (Major) — still open, another spelling gets past.** The walk (`deploy/cdk/lib/service-checks.ts:285-293`) looks only
+  at `Fn::GetAtt` objects. `Fn::Sub` reads attributes inside its string: `{"Fn::Sub": "${<staff Passkey client>.ClientSecret}"}`
+  as a service setting, in the array form `["x-${<client>.ClientSecret}", {}]`, or as a stack Output → every check returns
+  nothing new (`k2.mts` "Fn::Sub …", three cases). CloudFormation resolves `${Resource.Attribute}` in Fn::Sub, so the secret sits
+  in plain text in the task definition or DescribeStacks. Expected: a `Fn::Sub` string (either form) naming
+  `<any client id>.<anything but ClientId>` is a finding. Caught now: GetAtt as an array or the string `"X.ClientSecret"`, nested in
+  Fn::If, Fn::Select, Fn::Base64 or Fn::Join, an attribute given by Ref, in Metadata, in an SSM String parameter; CDK's
+  `userPoolClientSecret` custom resource (`Custom::DescribeCognitoUserPoolClient`) is caught as "not an estate type".
+* **m1 (Minor) — fixed.** All-zero, random and out-of-field EC points are `WebAuthnRefused: public key invalid`
+  (`webauthn.ts:93,103`). A good point with an extra `-4` (private d) is accepted (harmless). Compressed or 33-byte coordinates,
+  Ed25519, text `kty`, kty/alg mismatch, PS256 and a plain object are refused.
+* **m2 (Minor) — e fixed; a weak modulus still gets in.** e = 1, 3, `00 01 00 01`, `01 00 01 00` and a CBOR integer 65537 are
+  refused (`webauthn.ts:108`; the leading-zero form is refused too, which fails closed). But n is still only length-checked:
+  a 2048-bit **prime** n with e = 65537 registers, and anyone who knows it computes d = e⁻¹ mod (n − 1) and signs without the device
+  (`w5.mts`: forged RS256 signature → `verify` true). An even n and a 16 384-bit n also register (the forged signature over
+  n = 2q came back false). Same threat model as before (a person or a hostile authenticator registers the weak key); local stand-in only.
+  Expected: refuse an even n and a probable-prime n (`crypto.checkPrimeSync`), and cap the size (e.g. 4096 bits).
+* **m3 (Minor) — fixed.** `PasswordResetRequiredException` and `UserNotConfirmedException` answer `{ok:false}` like an unknown
+  email (`cognito-passkey.ts:50`). A disabled person comes as `NotAuthorizedException` (already refused). Other account-state
+  names Cognito might send for `USER_AUTH` cannot be checked without a live pool; keep it on the staging proof list.
+* **m4 (Minor) — fixed.** `PLATFORM_COGNITO_CLIENT_ID` pointed at the Passkey client, at the own-staff App client, given as
+  `GetAtt … ClientId`, removed, or named twice is caught; the Passkey id named twice is caught too. The GetAtt-ClientId form is
+  also refused, which is stricter than needed but fails closed.
+* Nits n1–n9: not part of this round's fixes and unchanged; none is raised to a finding.
+
+Held: every case above marked "caught", "refused" or "fixed"; both suites green; the real staging template has no new finding.
+
+Verdict: Changes 1c3cd0b7e4907248c4ba7e7a73d89d2a7943d84a (M1 by Fn::Sub; m2's weak modulus is Minor)

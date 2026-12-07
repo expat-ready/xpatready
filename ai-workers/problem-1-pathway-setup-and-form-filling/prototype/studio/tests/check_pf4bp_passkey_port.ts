@@ -5,7 +5,7 @@
 // two optional settings (the stack's placeholder secret reads as unset), the Cognito adapter not set up (503, no call),
 // SECRET_HASH, and the WebAuthn check's own refusals. No database, no network, no model call, US$0.
 //   tsx studio/tests/check_pf4bp_passkey_port.ts
-import { createHmac, generateKeyPairSync, randomUUID } from "node:crypto";
+import { createHmac, generateKeyPairSync, generatePrimeSync, randomBytes, randomUUID } from "node:crypto";
 import { ConfigRefused, loadPlatformConfig } from "../api/src/platform/config/settings.ts";
 import { Secret } from "../api/src/platform/config/secret.ts";
 import { CognitoPasskeys } from "../api/src/platform/identity/session/cognito-passkey.ts";
@@ -122,6 +122,14 @@ async function main() {
     ok("PF-4bp fail (break m2): an RSA key with exponent 1 (or 3) is refused; 65537 is taken",
       why(() => coseKey(rsa(Buffer.from([1])))) === "RSA exponent not 65537" && why(() => coseKey(rsa(Buffer.from([3])))) === "RSA exponent not 65537" && why(() => coseKey(rsa(Buffer.from([1, 0, 1])))) === "accepted",
       [why(() => coseKey(rsa(Buffer.from([1])))), why(() => coseKey(rsa(Buffer.from([1, 0, 1]))))]);
+    // re-check m2: a prime modulus (d = e⁻¹ mod n−1 signs without the device), an even one, and one over 4096 bits are refused
+    const withN = (nb: Buffer) => new Map<number, unknown>([[1, 3], [3, -257], [-1, nb], [-2, Buffer.from([1, 0, 1])]]);
+    const prime = Buffer.from((generatePrimeSync(2048, { bigint: true }) as bigint).toString(16).padStart(512, "0"), "hex");
+    const even = Buffer.from(n, "base64url"); even[even.length - 1] &= 0xfe;
+    const huge = Buffer.concat([Buffer.from([0x80]), randomBytes(512)]); huge[huge.length - 1] |= 1;
+    const weak = { prime: why(() => coseKey(withN(prime))), even: why(() => coseKey(withN(even))), huge: why(() => coseKey(withN(huge))) };
+    ok("PF-4bp fail (break m2 re-check): an RSA modulus that is prime, even, or over 4096 bits is refused",
+      weak.prime === "RSA modulus not a product of primes" && weak.even === "RSA modulus not a product of primes" && weak.huge === "RSA key over 4096 bits", weak);
     for (const [what, cred, want] of cases) { const got = why(() => verifyRegistration(cred, what === "another challenge" ? { ...e, challenge: "b3RoZXItY2hhbGxlbmdlLTAwMDAwMDAwMDAwMA" } : e)); ok(`PF-4bp fail: a registration with ${what} is refused (${want})`, got === want, got); }
   }
 

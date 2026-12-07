@@ -113,15 +113,24 @@ test("PF-4bp part 2 fail: a Passkey client on the clients' pool, or on a no-doma
   assert.ok(poolFindings(t, "staging", NO_DOMAIN).join("\n").includes("Passkey client(s) with no domain"));
 });
 
+const idOf = (sec: unknown) => ((sec as { "Fn::GetAtt": string[] })["Fn::GetAtt"])[0];
+
 test("PF-4bp part 2 fail (break M1): a client's secret read into plain template text (a setting, another name, an output) is caught", () => {
   for (const put of [
     (t: Template, sec: unknown) => { svc(t).Environment.find((e: P) => e.Name === "PLATFORM_COGNITO_PASSKEY_CLIENT_ID").Value = sec; },
     (t: Template, sec: unknown) => { svc(t).Environment.push({ Name: "XR_PK", Value: sec }); },
     (t: Template, sec: unknown) => { (t as { Outputs?: Record<string, unknown> }).Outputs = { ...((t as { Outputs?: Record<string, unknown> }).Outputs ?? {}), Leak: { Value: sec } }; },
     (t: Template, sec: unknown) => { svc(t).Environment.push({ Name: "XR_PK2", Value: { "Fn::Join": ["", [{ "Fn::GetAtt": (sec as { "Fn::GetAtt": unknown })["Fn::GetAtt"] }]] } }); },
+    // re-check M1: the same read spelled through Fn::Sub, as a string and in the array form, in a setting and an Output
+    (t: Template, sec: unknown) => { svc(t).Environment.push({ Name: "XR_PK3", Value: { "Fn::Sub": `\${${idOf(sec)}.ClientSecret}` } }); },
+    (t: Template, sec: unknown) => { (t as { Outputs?: Record<string, unknown> }).Outputs = { LeakSub: { Value: { "Fn::Sub": [`x-\${${idOf(sec)}.ClientSecret}`, {}] } } }; },
   ]) {
     const f = broken((t, staff) => put(t, { "Fn::GetAtt": [passkeyOf(t, staff)![0], "ClientSecret"] }));
     assert.ok(f.includes("ClientSecret") && f.includes("break M1"), f);
+  }
+  for (const sub of ["${Other.ClientSecret}", "${AWS::Region}", "plain text"]) {   // a Sub that reads no client's secret is no finding
+    const f = broken((t) => { svc(t).Environment.push({ Name: "XR_OK", Value: { "Fn::Sub": sub } }); });
+    assert.ok(!f.includes("break M1"), f);
   }
   assert.ok(!poolFindings(stagingDomain, "staging", RP).some((l) => l.includes("break M1")), "the real template reads only client ids");
 });

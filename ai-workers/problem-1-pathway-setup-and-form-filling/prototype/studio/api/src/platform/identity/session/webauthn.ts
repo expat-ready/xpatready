@@ -15,7 +15,7 @@
 // authenticator data is the one named; ES256 or RS256 only; the signature over authenticatorData || SHA-256(clientDataJSON);
 // a sign count that moves forward unless both are 0 (a cloned key); the user handle, when given, is the person's.
 // Every refusal is a WebAuthnRefused with a short reason for the audit line (never key material, never the email).
-import { createHash, createPublicKey, timingSafeEqual, verify, type KeyObject } from "node:crypto";
+import { checkPrimeSync, createHash, createPublicKey, timingSafeEqual, verify, type KeyObject } from "node:crypto";
 
 export class WebAuthnRefused extends Error { constructor(readonly why: string) { super(why); this.name = "WebAuthnRefused"; } }
 const no = (why: string): never => { throw new WebAuthnRefused(why); };
@@ -106,9 +106,15 @@ export function coseKey(cose: unknown): PublicKey {
     // break m2: the exponent is 65537 (01 00 01), as every authenticator makes it; e = 1 or 3 is refused
     const e = cose.get(-2);
     if (!Buffer.isBuffer(e) || !e.equals(Buffer.from([1, 0, 1]))) no("RSA exponent not 65537");
-    const key = asKey({ kty: "RSA", n: b(-1), e: b(-2) });
-    if ((key.asymmetricKeyDetails?.modulusLength ?? 0) < 2048) no("RSA key under 2048 bits");
-    return { alg: -257, key };
+    // re-check m2: the modulus is 2048 to 4096 bits, odd and not prime (a prime n gives away d = e⁻¹ mod n−1, so anyone
+    // could sign without the device). The size cap also bounds the work a key can cost us.
+    const nb = cose.get(-1);
+    if (!Buffer.isBuffer(nb) || nb.length === 0 || nb[0] === 0) no("public key field");
+    const bits = (nb as Buffer).length * 8 - Math.clz32((nb as Buffer)[0]) + 24;
+    if (bits < 2048) no("RSA key under 2048 bits");
+    if (bits > 4096) no("RSA key over 4096 bits");
+    if (!((nb as Buffer)[(nb as Buffer).length - 1] & 1) || checkPrimeSync(nb as Buffer)) no("RSA modulus not a product of primes");
+    return { alg: -257, key: asKey({ kty: "RSA", n: b(-1), e: b(-2) }) };
   }
   return no("key type or algorithm not supported (ES256 or RS256 only)");
 }
