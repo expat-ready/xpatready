@@ -46,8 +46,11 @@ Cost: US$0 (live AI off; no priced button pressed: the sign-up is the free trial
 
 * Round 2 (diff only, 4d4be001c5..23b2c7afdb, Opus): **Approve**, 0 Important, 0 Nit; I1, I2, N1, N2 confirmed fixed; check_ir3 19/19 on the reviewer's own copy; the pf30s F12 clip confirmed pre-existing (same 30/30/6 px with main's header put back on the same page), P3.
 * The commit after 23b2c7afdb is records only (this body file and `screens/IR-3/review.md`'s Round 2 section).
+* Types fix (b318e6c5a6, one import line with `.ts`): the Lead read the diff and posted Approve on b318e6c5a6 (no round 3).
+* Merge-queue batch run 47737137531 (shard 2): `check_pf21s_complaints_browser.ts` refused the frame's new read (`["GET /api/platform/branding/header"]`). Fixed in eee6ea5119: the exact read added to that check's allowed frame reads (line 469); the check 120/120 on a fresh isolated copy built from eee6ea5119. Only pf21s keeps such a list (builder's and reviewer's searches). Diff-only round (Opus, b318e6c5..eee6ea51): **Approve**, 0 Important, 1 Nit (the check's failure label does not name the new read; left, no push for a Nit).
+* The commit after eee6ea5119 is records only (this body file and `screens/IR-3/review.md`).
 
-Reviewer: Approve 23b2c7afdbc76917742b6333e94715835f8b81a3
+Reviewer: Approve eee6ea5119e883e40eba47a217ee579f033a9be7
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

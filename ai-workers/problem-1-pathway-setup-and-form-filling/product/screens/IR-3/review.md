@@ -108,3 +108,30 @@ Journey score: 8.5/10 (pass), from round 1 (`screens/IR-3/journey-test-reviewer-
 change any journey step. The one journey gap (a new firm's logo) is now covered by the check's H3 line.
 
 Reviewer: Approve 23b2c7afdbc76917742b6333e94715835f8b81a3
+
+## Round: pf21s list (IR-3 diff-only, `b318e6c5..eee6ea51`, asked by the tech lead, Lead 45)
+
+0 Important, 1 Nit, 0 Pre-existing
+
+Scope: `git diff b318e6c5a669b4cd1ccb0226cee49c05ef346626 eee6ea5119e883e40eba47a217ee579f033a9be7`, one line in
+`prototype/studio/tests/check_pf21s_complaints_browser.ts:469`. I read the diff, ran no server and took the builder's run
+(120/120 on a fresh copy built from eee6ea51) as the run of record.
+
+* **The allowance is exact.** The new clause is `x !== "GET /api/platform/branding/header"`, a whole-string compare of method
+  plus path. It is the same form as the frame's other four reads beside it. It is not a prefix or a regex: `GET .../branding/logo`,
+  any other `branding/*` route and any non-GET method are still foreign and still fail the line. The comment names the reason
+  (IR-3: the frame's firm name and logo read). This fixes the root cause of the queue failure: the new header read every staff page
+  makes was not on this check's list. It does not hide a wrong call.
+* **No other "pages call only" check needs the same change.** I grepped `tests/` and `tests/journeys/` for the frame's other reads
+  (`tasks/badge`, `billing/hold`, `"GET /api/platform/banner`), for `foreign`/`calls.filter`, and for every `on("request"` recorder.
+  pf21s is the only test that keeps a list of allowed reads. The others that record every `/api/` call (`check_pf6_staff_browser.ts:54`,
+  `journeys/j_119.ts:81`) assert on named paths or on "GETs only" (`j_119.ts:150`), and a GET to `branding/header` passes both.
+  The rest filter to one route or to writes. That matches the builder's search.
+* **N1 (Nit, stale message, symptom-level).** `check_pf21s_complaints_browser.ts:470`: the `ok()` label still lists the frame's
+  allowed reads (sign-in card, trial banner, Tasks count, platform banner, hold banner) but not the IR-3 header read. A future
+  failure would print a list that is one read short. Fix: add "its firm name and logo read, IR-3" to the label. This does not block.
+
+Earlier Importants: none were open at b318e6c5 (round 2 Approve on 23b2c7af, the Lead's Approve line on b318e6c5). Journey score
+stays 8.5/10. This diff changes only a test, not a journey step.
+
+Reviewer: Approve eee6ea5119e883e40eba47a217ee579f033a9be7
