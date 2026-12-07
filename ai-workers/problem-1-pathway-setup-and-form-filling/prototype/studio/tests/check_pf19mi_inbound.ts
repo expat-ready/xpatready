@@ -27,6 +27,7 @@
 //      queued message whose mailbox went → a counted try, nothing sent;
 //   S4 the Gmail adapter writes In-Reply-To, the whole References chain, Cc and threadId (a stub fetch reads the raw
 //      message); the platform address path is unchanged (a message with no mailbox goes by the email adapter).
+//   S5 (L-52m, Lead 47 ruling 2) a provider that gives no id for a sent message: SENT with the id stored as null, never made up.
 // A scratch database (every migration), the real AES-GCM secret box with a random key, fakeMailbox, fakeFiles,
 // fakeAudit, fakeJobs. No Google, no model call (US$0). Dropped at the end.
 //   tsx studio/tests/check_pf19mi_inbound.ts
@@ -41,7 +42,7 @@ import { FakeClock } from "../ports/clock.ts";
 import { fakeFiles } from "../ports/files.ts";
 import { fakeJobs } from "../ports/jobs.ts";
 import { decide, fakeMailMatcher, MailMatchRegistry } from "../ports/mail-match.ts";
-import { fakeMailbox } from "../ports/mailbox.ts";
+import { fakeMailbox, type MailboxPort } from "../ports/mailbox.ts";
 import { runContract } from "../ports/contracts/contract.ts";
 import { mailMatchPortContract } from "../ports/contracts/mail-match-port.contract.ts";
 
@@ -369,8 +370,10 @@ try {
   {
     const clock = new FakeClock(new Date()), jobs = fakeJobs(clock), consent = new ConsentStore(auditEvent, clock);
     const platformSent: string[] = [];
+    /** L-52m (Lead 47 ruling 2): a provider that gives no id for a sent message (Graph's sendMail answers 202). */
+    let noIdPort: MailboxPort | null = null;
     const platformEmail = { provider: "pf19mi-platform", deliver: async (_tx: unknown, r: { outboxId: string }) => { platformSent.push(r.outboxId); return { providerId: `p-${r.outboxId}` }; } };
-    const messages = new Messages({ db: new Db() as never, consent, files, jobs, alerts: () => fakeAlerts(), channels: channelsOf([["EMAIL", withMailbox(platformEmail as never, { port: () => fake, box: () => box })]]), clock });
+    const messages = new Messages({ db: new Db() as never, consent, files, jobs, alerts: () => fakeAlerts(), channels: channelsOf([["EMAIL", withMailbox(platformEmail as never, { port: () => noIdPort ?? fake, box: () => box })]]), clock });
     await messages.register();
     const replies = new MailboxReplies({ db: new Db(), messages: messages as never, audit: audit as never });
     const sendCtx = ctx(A.id, AGENT2, [SEND_EMAIL_KEY]), ownerCtx = ctx(A.id, AGENT, []), noKeyCtx = ctx(A.id, AGENT2, []), bCtx = ctx(B.id, ADMIN, [SEND_EMAIL_KEY, RESOLVE_UNMATCHED_KEY]);
@@ -417,6 +420,15 @@ try {
     const again = await replies.compose(ownerCtx, MINE_A, { to: "client-a@sample.example", class: "TRANSACTIONAL", subject: "Your appointment", text: "other words", idempotencyKey: "t1" });
     await jobs.runDue();
     ok("PF-19mi S2 pass: the same key twice → one message (the first row answered)", again.repeated && again.outboxId === tx1.outboxId && fake.sent().length === n2 + 1);
+    // L-52m (Lead 47 ruling 2): a provider that gives no id → SENT with no id stored, never a made-up one; with an id, kept.
+    noIdPort = { ...fake, async send(c, m) { await fake.send(c, m); return { provider_message_id: null }; } };
+    const noId = await replies.compose(ownerCtx, MINE_A, { to: "client-a@sample.example", class: "TRANSACTIONAL", subject: "Your appointment", text: words(), idempotencyKey: "t-noid" });
+    await jobs.runDue();
+    noIdPort = null;
+    const noIdRow = await outbox(noId.outboxId), noIdEvent = await db.msgEvent.findFirst({ where: { outboxId: noId.outboxId, kind: "SENT" } });
+    ok("PF-19mi S5 pass (L-52m ruling 2): a send the provider answers with no id → SENT, the provider id stored as null (outbox and event), never made up",
+      noIdRow.state === "SENT" && noIdRow.providerId === null && noIdEvent !== null && noIdEvent.providerEventId === null && fake.sent().length === n2 + 2, { noIdRow, noIdEvent });
+    ok("PF-19mi S5 fail (L-52m ruling 2): a send with the provider's id keeps that id", typeof (await outbox(tx1.outboxId)).providerId === "string" && ((await outbox(tx1.outboxId)).providerId ?? "").startsWith("fake-msg-"));
     await db.msgSuppression.create({ data: { firmId: A.id, channel: "EMAIL", address: "cousin@sample.example", reason: "HARD_BOUNCE", createdBy: "seed:pf19mi" } });
     const n3 = fake.sent().length;
     const sup = await replies.reply(sendCtx, parent.id, { text: words(), idempotencyKey: "s2-sup" });
