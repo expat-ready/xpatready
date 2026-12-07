@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { allStacks, buildApp } from "../lib/app.ts";
 import { bypassFindings, type SynthStack, type Template } from "../lib/checks.ts";
 import { loaderSettings, noDomainFindings, senderFindings, taskDefinitions, taskSettingFindings } from "../lib/service-checks.ts";
-import { DEFAULT_DOMAIN, NO_DOMAIN } from "../lib/service.ts";
+import { DEFAULT_DOMAIN, NO_DOMAIN, SES_SENDER_PATTERN } from "../lib/service.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SETTINGS = loaderSettings(readFileSync(join(HERE, "..", "..", "..", "api", "src", "platform", "config", "settings.ts"), "utf8"));
@@ -94,4 +94,11 @@ test("SES-SENDER fail: the service checks catch a missing or twice-set sender, a
   const otherRole = clone(nd); const [pid, pol] = of(otherRole, "AWS::IAM::Policy").find(([, p]) => JSON.stringify(p.Properties!.PolicyDocument).includes('"ses:'))!;
   pol.Properties!.Roles = [{ Ref: "SomeOtherRole" }];
   assert.ok(senderFindings(otherRole, NO_DOMAIN).some((l) => l.startsWith(`${pid}: the SES grant is on ["SomeOtherRole"]`)));
+});
+
+test("SES-SENDER: synth's sender rule is the app loader's (review n2: the two copies of the pattern never drift)", () => {
+  const src = readFileSync(join(HERE, "..", "..", "..", "api", "src", "platform", "config", "settings.ts"), "utf8");
+  const m = /export const SES_SENDER_PATTERN = (\/.*\/);\n/.exec(src);
+  assert.ok(m, "settings.ts exports SES_SENDER_PATTERN on one line");
+  assert.equal(m![1], String(SES_SENDER_PATTERN));
 });

@@ -393,7 +393,7 @@ export function addressSuffixFindings(t: Template, domain: string): string[] {
 }
 
 /** PF-8b F3, no-domain mode (`-c xr:domain=none`, staging only): no hosted zone, DNS record, ACM-issued certificate or SES
- *  identity, and no SES grant; every HTTPS listener serves the one imported certificate (xr:certArn, an ACM ARN in
+ *  identity, and no SES grant but the sender's (SES-SENDER); every HTTPS listener serves the one imported certificate (xr:certArn, an ACM ARN in
  *  ca-central-1, written into the template; no parameter); the app's PLATFORM_ADDRESS_SUFFIX is the load balancer's AWS name, and the load
  *  balancer's fixed name is lower case (the loader refuses capitals). */
 /** No domain (F3 and PF-8cf's edge mode): no hosted zone, DNS record, ACM-issued certificate or SES identity, and no SES

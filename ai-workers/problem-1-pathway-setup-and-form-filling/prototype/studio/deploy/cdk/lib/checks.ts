@@ -99,10 +99,6 @@ const ownKey = (t: Template, ref: unknown) => {
   return !!id && t.Resources?.[id]?.Type === "AWS::KMS::Key";
 };
 
-/** Every stack's region is the home region, and nothing in a template (resources, parameters, outputs, mappings) names
- *  another region, except an allowed region inside an allowed resource type. An S3 replication rule must target a
- *  bucket defined in one of the scanned stacks (a bucket ARN carries no region, so a name cannot be trusted), and a
- *  multi-region resource type is never allowed. Feed it every stack of the app (`allStacks` in app.ts), nested ones too. */
 /** SES-SENDER: the plain PLATFORM_SES_SENDER values the stack's task definitions set (a string with no wildcard only). */
 export function sesSenders(t: Template): string[] {
   const out: string[] = [];
@@ -112,6 +108,10 @@ export function sesSenders(t: Template): string[] {
   return out;
 }
 
+/** Every stack's region is the home region, and nothing in a template (resources, parameters, outputs, mappings) names
+ *  another region, except an allowed region inside an allowed resource type. An S3 replication rule must target a
+ *  bucket defined in one of the scanned stacks (a bucket ARN carries no region, so a name cannot be trusted), and a
+ *  multi-region resource type is never allowed. Feed it every stack of the app (`allStacks` in app.ts), nested ones too. */
 export function regionFindings(stacks: SynthStack[], allow: RegionAllowance[] = []): string[] {
   const out: string[] = [];
   const ownBuckets = new Set(stacks.flatMap((s) => resources(s.template, "AWS::S3::Bucket").map(([id]) => `${s.name}/${id}`)));
