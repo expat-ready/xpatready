@@ -1,6 +1,6 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_bce5ed1f-877f-4f41-bd06-f9cceddde158 Lead 43 · 6 Dec 23:42 IST (took over from Lead 42 local_194c5e75, P-446: context ~265k of 400k; Opus 5.5 medium, P-930)
+current_lead: local_23eeb084-bb96-47b1-814e-632a0a5fc1b7 Lead 44 · 7 Dec 06:23 IST (took over from Lead 43 local_bce5ed1f at the founder's typed request, P-446: Lead 43 context full; Opus 5.5 medium, P-930)
 
 updated: 2026-12-07 01:03 IST: Lead 43 hands over (context 76%); Works 93/110; hand-over block in history.
 
