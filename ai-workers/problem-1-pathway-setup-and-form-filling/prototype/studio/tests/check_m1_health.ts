@@ -61,11 +61,13 @@ try {
     a.body?.checks?.fill_queue?.ok === true && typeof a.body?.checks?.fill_queue?.waiting === "number", a.body?.checks?.fill_queue);
   // Review I3: one copy made to wait (RUNNING, now, as the owner) must be counted, whichever firm holds it; a direct count
   // behind the wall with no firm set would say 0. Then the app's right to run the probe is taken away: "Not checked".
-  // The copy's guard lets a copy move only forward and keeps its created_at, so the owner sets it (and later puts it back
-  // exactly) in replica mode, which skips that trigger.
-  const [oneId, oneStatus, oneAt] = psqlDb("select id || '|' || status || '|' || created_at from form_instance where status not in ('QUEUED', 'RUNNING') order by created_at limit 1").split("|");
-  if (oneId) { psqlDb(`set session_replication_role = replica; update form_instance set status = 'RUNNING', created_at = now() where id = '${oneId}'`); restore = `set session_replication_role = replica; update form_instance set status = '${oneStatus}', created_at = '${oneAt}' where id = '${oneId}'`; }
-  const one = oneId;
+  // A fresh copy holds no form copy, so the owner adds one RUNNING copy of a Sample firm (its triggers off and replica
+  // mode, so its keys and its case's firm are not checked; each required column a Sample value) and removes it after (restore, also in the finally).
+  const req = psqlDb("select string_agg(column_name || ':' || udt_name, ',') from information_schema.columns where table_schema = 'public' and table_name = 'form_instance' and is_nullable = 'NO' and column_default is null and is_generated = 'NEVER'").split(",").filter(Boolean).map((x) => x.split(":"));
+  const valOf = (udt: string) => udt === "uuid" ? "gen_random_uuid()" : /^int|^numeric/.test(udt) ? "1" : udt === "bool" ? "false" : /^timestamp/.test(udt) ? "now()" : /^json/.test(udt) ? "'{}'" : "'m1-health'";
+  const cols = req.filter(([c]) => !["firm_id", "status", "created_at"].includes(c));
+  const one = psqlDb(`begin; alter table form_instance disable trigger user; set local session_replication_role = replica; insert into form_instance (${[...cols.map(([c]) => `"${c}"`), "firm_id", "status", "created_at"].join(", ")}) values (${[...cols.map(([, t]) => valOf(t)), "gen_random_uuid()", "'RUNNING'", "now()"].join(", ")}) returning id; alter table form_instance enable trigger user; commit`).split("\n").pop() ?? "";
+  if (one) restore = `begin; alter table form_instance disable trigger user; delete from form_instance where id = '${one}'; alter table form_instance enable trigger user; commit`;
   const owner = Number(psqlDb("select count(*) from form_instance where status in ('QUEUED', 'RUNNING')"));
   const counted = await health();
   ok("M1 pass (live, CS-W4 part 3c, review I3): a waiting copy is counted: the probe's count equals the owner's count of QUEUED and RUNNING copies across every firm (at least 1)",

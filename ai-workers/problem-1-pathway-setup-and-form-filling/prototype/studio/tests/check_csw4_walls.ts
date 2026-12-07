@@ -293,11 +293,16 @@ function walls(db: string, round: number) {
     const before = sqlIn(db, `begin; set local role xr_app; with m as (update form_instance set status = 'FAILED' where status = 'RUNNING' returning 1) select count(*) from m; select count(*) from form_instance where status = 'QUEUED'; rollback;`).split("\n");
     ok("CS-W4 part 3c fail (review I2): the start-up's old direct steps, as xr_app with no firm set, change and find no copy behind the wall (why the recovery needs the function)",
       before.join("|") === "0|0", before);
-    const keep = sqlIn(db, `begin; set local role xr_app; select fill_copy_no_case_firm('${copyA}'); reset role; ${statusOf}; rollback;`).split("\n");
+    // The seed's copies point at no case (keys were off), so each line below first gives firm A's copy its case: a
+    // runtime_case row with firm A, or with no firm (as the owner, its triggers off and checks set aside; rolled back).
+    const caseCols = columns(db, "runtime_case").filter((c) => !c.generated && (c.name === "id" || c.name === "firm_id" || (!c.nullable && c.dflt === null)));
+    const caseDrops = sqlIn(db, "select coalesce(string_agg(format('alter table runtime_case drop constraint %I;', conname), ' '), '') from pg_constraint where conrelid = 'runtime_case'::regclass and contype = 'c'");
+    const caseOf = (firm: string | null) => `alter table runtime_case disable trigger user; set local session_replication_role = replica; ${caseDrops} insert into runtime_case (${caseCols.map((c) => `"${c.name}"`).join(", ")})
+      values (${caseCols.map((c, i) => c.name === "id" ? `'${caseA}'` : c.name === "firm_id" ? (firm ? `'${firm}'` : "null") : sample(c, 990 + i)).join(", ")}); set local session_replication_role = origin; alter table runtime_case enable trigger user;`;
+    const keep = sqlIn(db, `begin; ${caseOf(FA)} set local role xr_app; select fill_copy_no_case_firm('${copyA}'); reset role; ${statusOf}; rollback;`).split("\n");
     ok("CS-W4 part 3c fail (breaker M1): fill_copy_no_case_firm() never touches a copy whose case has a firm (0 marked, firm A's copy still QUEUED)",
       keep[0] === "0" && keep[1].startsWith(`${copyA}:QUEUED:,`), keep);
-    const gone = sqlIn(db, `begin; set local session_replication_role = replica; update runtime_case set firm_id = null where id = '${caseA}'; set local session_replication_role = origin;
-      set local role xr_app; select fill_copy_no_case_firm('${copyA}'); reset role; ${statusOf}; rollback;`).split("\n");
+    const gone = sqlIn(db, `begin; ${caseOf(null)} set local role xr_app; select fill_copy_no_case_firm('${copyA}'); reset role; ${statusOf}; rollback;`).split("\n");
     ok("CS-W4 part 3c pass (breaker M1): a queued copy whose case has no firm is marked failed with NO_CASE_FIRM's words by fill_copy_no_case_firm(), as xr_app with no firm set",
       gone[0] === "1" && gone[1].startsWith(`${copyA}:FAILED:${NO_FIRM},`) && NO_FIRM !== "?", { gone, NO_FIRM });
     const rights2 = sqlIn(db, `select string_agg(p.proname || '|' || p.prosecdef || '|' || pg_get_userbyid(p.proowner) || '|' || coalesce(array_to_string(p.proconfig, ';'), '') || '|' ||
