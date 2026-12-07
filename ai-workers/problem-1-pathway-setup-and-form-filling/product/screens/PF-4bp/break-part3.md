@@ -106,3 +106,70 @@ Outside this report's scope: the list and Remove buttons, BR-4's MFA switch and 
 Cognito (part 4, named in passkey-door.ts). I could not test Cognito timing or answers on this copy.
 
 Breaker: Changes c783e3e9ddf68cace9be82a8c1e186f80281caa0
+
+---
+
+# Round 2: head 9be752bc8de9d48568f3be46bf1c0cfa778ffee0 (PR #5767)
+
+Scope: only what `git diff c783e3e9dd..9be752bc8d` changes, which is passkey-door.ts (padding, decoy shape and id length,
+a time floor on refused finishes), account-page.tsx (Confirm it's you, focus), password-sign-in.tsx (focus) and passkey.ts
+(the `again` words). Tested on the fresh copy http://localhost:4442 (db xr_studio_screens_pk2, PLATFORM_IDENTITY=local),
+with one X-Forwarded-For per probe and US$0 spent. I did not stop or restart the copy. Data changed: passkeys added in
+memory for user-T, user-O and pf4bp3-mxd5gtsk / pf4bp3-api-mxd5gtsk.
+
+## Round 1 findings re-tested
+* **M1 is partly fixed: what round 1 measured now matches.** Starts for a person with a passkey, an unknown email and the
+  Owner (no passkey) now all answer 200 in 252-254 ms, with `attempt` 3,247 characters, the same key order
+  `challenge,rpId,timeout,userVerification,allowCredentials`, and 22-character ids. Refused finishes now take 252-256 ms
+  for a real attempt and 252-255 ms for a decoy (min/max of 10 each). A tampered attempt takes 254 ms. Before any real start
+  on a fresh copy, the default shape now has the real order. I could not see a truly fresh state: on 4442 the copy's own test
+  had already run a start, and my very first unknown-email start returned a 43-character id, left over from a 32-byte id.
+  Three distinguishers remain (R2-M1).
+* **M2 is fixed.** STEP_UP_REQUIRED (mocked once with the server's real body) now opens "Confirm it's you". Using only the
+  keyboard, I tabbed to "Sign in again" and pressed Enter. The dialog closed, the page said "You signed in again. Choose Add a
+  passkey to add it now." and focus was on Add a passkey. Pressing Enter then gave "Passkey added.", with one passkey on the
+  virtual authenticator and exactly two start calls (nothing was replayed). This held at 1440 and 375 px; screenshots in my scratchpad: `r2-confirm-375.png`, `r2-added-1440.png`.
+* **m1 (focus) is fixed** for both answers: after a sign-in refusal focus is on "Sign in with a passkey", and after adding it
+  is on "Add a passkey". The exception is Cancel/Escape on the new dialog (R2-m2).
+* **m2, m3, m4 and n1-n3** were kept, with reasons in the PR body. As agreed, I do not raise them again.
+
+## New findings in round 2
+**R2-M1 Major: the decoy can still be told apart from a real start (BR-5, challenge M1). Three ways, each cheap and repeatable.**
+1. *The decoy's id length follows whoever started last.* The decoy id is HMAC(email) cut to `idBytes`, and `idBytes` is
+   taken from the most recent real start's first id (passkey-door.ts:81, 93, 113). Steps: start for nobody-flip@example.com,
+   which gives `5yTFbC8rsOu_-B2VlOrlnw`. Then start for any email whose passkey id is 32 bytes (no account is needed: start
+   answers show everyone's id lengths). Start for the same unknown email again, which now gives
+   `5yTFbC8rsOu_-B2VlOrln5oxhI3La5TAajQq-VgZaA8`: longer, and the first 20 characters match. user-T's two ids did not change
+   between the two queries. So an id that changes length, with the same prefix, marks a decoy. Real ids vary in length from
+   one device to another: Chrome's virtual authenticator made 32-byte ids on this very copy, and the part 2 software
+   authenticator makes 16-byte ids. The cut also stops at 32 bytes, so a provider whose ids are longer still gives itself away.
+2. *How many credentials are listed.* A decoy always lists one. A person with two passkeys lists two (user-O
+   `[22,22]`, user-T after a second add). Two or more entries mean a real staff member with passkeys.
+3. *An old attempt answers differently.* The local ceremony lasts 5 minutes (CEREMONY_MS) and the attempt 15 (ATTEMPT_MS).
+   Steps: start for user-T and for nobody-exp@example.com, wait 310 s, then finish each with `{id:"x"}`. Observed: the real
+   attempt gave **401 ATTEMPT_EXPIRED in 8 ms**; the decoy gave **401 PASSKEY_REFUSED in 252 ms**. The `expired` branch is not
+   floored (passkey-door.ts:137), and a decoy never expires early. Cognito's USER_AUTH session is also shorter than 15
+   minutes, so the same will happen there.
+Suggested direction (not a fix): make each email's decoy stable on its own (id length and number of ids taken from HMAC(email)
+over the lengths seen, never from the last start), and give the decoy the same expiry as the provider's ceremony, floored
+the same way.
+
+**R2-m1 Minor: the dialog promises something that does not happen.** It says "After you sign in, the change is sent once more
+for you." (staff/step-up.tsx:39), but for a passkey the page deliberately does not resend. After signing in it says
+"Choose Add a passkey to add it now." instead. The body also says "Confirm it's you" again (the title, the description and
+the server's detail all open with it). The fix is either the `ConfirmItsYou` words for this one ask or a description it is given.
+
+**R2-m2 Minor: cancelling the dialog loses focus.** Steps (375 px, keyboard): Add a passkey answers STEP_UP_REQUIRED, the dialog
+opens, press Escape. Observed: the dialog closes, the person stays signed in, and `document.activeElement` is BODY. The
+`finally` sets focus on the Add button while the dialog is still open, so nothing puts focus back when the dialog closes.
+
+## What held in round 2
+* **Attempt length:** padding gives every attempt the same length (3,247 characters, under ATTEMPT_MAX 3,400).
+* **Decoy id per email:** stays the same while no other start changes `idBytes`.
+* **Normal sign-in:** a good sign-in is still 200 (36 ms).
+* **Replay:** still ATTEMPT_EXPIRED.
+* **Another relying party:** evil.example still PASSKEY_REFUSED, at the floored time.
+* **Confirm it's you dialog:** opens with focus inside it (nothing outside takes it), and fits at 375 px (screenshot; I did
+  not run axe in round 2).
+
+Breaker: Changes 9be752bc8de9d48568f3be46bf1c0cfa778ffee0

@@ -19,7 +19,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
-import { LocalPasskeys } from "../api/src/platform/identity/session/passkey.ts";
+import { CEREMONY_MS, LocalPasskeys } from "../api/src/platform/identity/session/passkey.ts";
 import { PasskeyDoor } from "../api/src/platform/identity/session/passkey-door.ts";
 import { softAuthenticator } from "./fixtures/pf4bp-passkey/authenticator.ts";
 import { client, recorder } from "./runtime/api.ts";
@@ -46,6 +46,7 @@ const WORDS = {
   noEmail: "Type your email first, then choose Sign in with a passkey.",
   added: "Passkey added.",
   again: "You signed in again. Choose Add a passkey to add it now.",
+  afterSignIn: "After you sign in, choose Add a passkey again.",
   already: "This device already has a passkey for your account.",
 };
 const LOCAL_SAMPLE_PASSWORD = "Sample-pass-01";
@@ -135,10 +136,18 @@ try {
   const idLen = (b: Ans | null) => String((b?.options.allowCredentials[0] as { id?: string } | undefined)?.id ?? "").length;
   ok("R1.5 BR-5: start answers a known and an unknown email with the same status and the same fields (decoy options)",
     known.status === 200 && unknown.status === 200 && keys(known.body) === keys(unknown.body) && keys(known.body.options) === keys(unknown.body.options)
-      && known.body.options.allowCredentials.length === unknown.body.options.allowCredentials.length, { known: known.body?.options, unknown: unknown.body?.options });
-  ok("R1.5 BR-5 (break r1 M1): the decoy is not told apart by its attempt's length, its fields' order or its credential id's length",
-    known.body!.attempt.length === unknown.body!.attempt.length && keys(known.body!.options) === keys(unknown.body!.options) && idLen(known.body) === idLen(unknown.body) && idLen(known.body) > 0,
-    { attempt: [known.body?.attempt.length, unknown.body?.attempt.length], order: [keys(known.body?.options), keys(unknown.body?.options)], id: [idLen(known.body), idLen(unknown.body)] });
+      && unknown.body.options.allowCredentials.length >= 1, { known: known.body?.options, unknown: unknown.body?.options });
+  ok("R1.5 BR-5 (break r1 M1): the decoy is not told apart by its attempt's length or its fields' order",
+    known.body!.attempt.length === unknown.body!.attempt.length && keys(known.body!.options) === keys(unknown.body!.options) && idLen(known.body) > 0 && idLen(unknown.body) > 0,
+    { attempt: [known.body?.attempt.length, unknown.body?.attempt.length], order: [keys(known.body?.options), keys(unknown.body?.options)] });
+  // Break r2 M1: the decoy's ids (how many, how long) are fixed per email, not copied from the last real start: asked again
+  // after a real start, the same ids; each 16, 20, 32 or 64 bytes (no 32-byte cut).
+  const idsOf = (b: Ans | null) => (b?.options.allowCredentials as { id: string }[] ?? []).map((c) => c.id).join(",");
+  await post("/platform/session/passkey/start", { email: api });
+  const unknown2 = await post("/platform/session/passkey/start", { email: none });
+  const sizes = (unknown2.body?.options.allowCredentials as { id: string }[] ?? []).map((c) => Buffer.from(c.id, "base64url").length);
+  ok("R1.5 BR-5 (break r2 M1): an unknown email's decoy ids are the same on every start, whatever real start came between, 1-2 ids of a fixed length set",
+    idsOf(unknown.body) === idsOf(unknown2.body) && sizes.length >= 1 && sizes.length <= 2 && sizes.every((n) => [16, 20, 32, 64].includes(n)), { first: idsOf(unknown.body), again: idsOf(unknown2.body), sizes });
   const tf = async (b: Ans | null) => { const t = performance.now(); const r = await post("/platform/session/passkey", { attempt: b!.attempt, credential: soft.get(b!.options, { tamper: true }) }); return { st: r.status, ms: performance.now() - t }; };
   const fReal = await tf((await post("/platform/session/passkey/start", { email: api })).body), fDecoy = await tf((await post("/platform/session/passkey/start", { email: none })).body);
   ok("R1.5 BR-5 (break r1 M1): a refused finish takes at least 250 ms, real attempt or decoy", fReal.st === 401 && fDecoy.st === 401 && fReal.ms >= 245 && fDecoy.ms >= 245, { real: fReal, decoy: fDecoy });
@@ -185,6 +194,22 @@ try {
   const codeOf = async (f: () => Promise<unknown>) => { try { await f(); return "none"; } catch (e) { return String((e as { getResponse?: () => { code?: unknown } }).getResponse?.()?.code); } };
   const s3 = await codeOf(() => door.addStart(stale, "t")), f3 = await codeOf(() => door.add(stale, "t", { credential: {} }));
   ok("R1.5 BR-3 fail: a sign-in older than 5 minutes cannot start or finish adding a passkey (401 STEP_UP_REQUIRED), the provider never asked", s3 === "STEP_UP_REQUIRED" && f3 === "STEP_UP_REQUIRED" && asked.length === 0, { s3, f3, asked });
+  // Break r2 M1 (3): an attempt older than the ceremony (CEREMONY_MS) answers ATTEMPT_EXPIRED no sooner than 250 ms, real or
+  // decoy, before the provider is asked; so an old decoy answers as an old real start does.
+  let now = t0; const finished: string[] = [];
+  const port = { ready: true, start: async () => ({ ok: true, session: "s", username: "u", options: { challenge: "c", allowCredentials: [] } }), finish: async () => { finished.push("finish"); return { ok: false, why: "refused" }; } };
+  const known4 = { person: async () => ({ staffId: apiId }) }, unknown4 = { person: async () => null };
+  const plain = { seal: (_o: string, t: string) => t, open: (_o: string, t: string) => t };
+  const ageOut = async (signIn: object) => {
+    now = t0; const d = new PasskeyDoor(port as never, plain as never, null as never, { now: () => now } as never, null as never, signIn as never);
+    const st = await d.start({ email: "x@example.com" }, "198.18.0.1") as { attempt: string };
+    now = t0 + CEREMONY_MS; const t = performance.now(), code = await codeOf(() => d.finish({ attempt: st.attempt, credential: shaped }, "198.18.0.1"));
+    return { code, ms: Math.round(performance.now() - t) };
+  };
+  const shaped = soft.get(known.body!.options);
+  const oldReal = await ageOut(known4), oldDecoy = await ageOut(unknown4);
+  ok("R1.5 BR-5 (break r2 M1): after the ceremony's 5 minutes a real attempt and a decoy both answer ATTEMPT_EXPIRED, each ≥250 ms, the provider not asked",
+    oldReal.code === "ATTEMPT_EXPIRED" && oldDecoy.code === "ATTEMPT_EXPIRED" && oldReal.ms >= 245 && oldDecoy.ms >= 245 && finished.length === 0, { oldReal, oldDecoy, finished });
 
   // =================================================================== the page: the row's pass, with Chrome's virtual authenticator
   const { p, ctx } = await newPage(); const va = await authenticator(p);
@@ -204,12 +229,21 @@ try {
   // BR-3 (review I1): an old sign-in's refusal opens "Confirm it's you"; after signing in again the page asks for the click
   // again, focused, and nothing was added. The copy's clock cannot move, so the server's 401 is stubbed for one answer.
   let stubbed = 0;
-  await p.route("**/api/platform/me/passkeys/start", async (r) => { if (stubbed++) return r.continue(); await r.fulfill({ status: 401, contentType: "application/problem+json",
+  await p.route("**/api/platform/me/passkeys/start", async (r) => { if (stubbed++ >= 2) return r.continue(); await r.fulfill({ status: 401, contentType: "application/problem+json",
     body: JSON.stringify({ title: "Confirm it's you", status: 401, code: "STEP_UP_REQUIRED", detail: "Confirm it's you: sign in again, then try once more. Adding a passkey needs a sign-in in the last 5 minutes." }) }); });
   await row.getByRole("button", { name: "Add a passkey" }).click();
   const dialog = p.getByRole("dialog", { name: "Confirm it's you" });
   ok("R1.5 BR-3 fail (page): an old sign-in opens Confirm it's you with the server's words, the session kept, nothing added",
     await dialog.waitFor({ timeout: 15_000 }).then(() => true, () => false) && (await p.locator("[data-step-up-words]").innerText()).includes("Adding a passkey needs a sign-in in the last 5 minutes") && (await va.credentials()).length === 0);
+  // Break r2 m1, m2: the dialog says what happens here (no resend: choose Add a passkey again), and Escape gives focus back.
+  const dialogWords = await dialog.innerText();
+  await p.keyboard.press("Escape"); await dialog.waitFor({ state: "hidden", timeout: 5_000 });
+  await p.waitForTimeout(100);
+  ok("R1.5 BR-3 (break r2 m1, m2): the dialog says to choose Add a passkey again after signing in, and Escape returns focus to Add a passkey",
+    dialogWords.includes(WORDS.afterSignIn) && !dialogWords.includes("sent once more") && await p.evaluate(() => (document.activeElement as HTMLElement | null)?.hasAttribute("data-add-passkey") ?? false),
+    { dialogWords, focus: await p.evaluate(() => document.activeElement?.outerHTML.slice(0, 80)) });
+  await row.getByRole("button", { name: "Add a passkey" }).click();
+  await dialog.waitFor({ timeout: 15_000 });
   await dialog.getByRole("button", { name: "Sign in again" }).click();
   await p.locator('[data-passkey-said]').waitFor({ timeout: 20_000 });
   ok("R1.5 BR-3 pass (page): after signing in again the page asks to choose Add a passkey again, focused on it, nothing added yet",

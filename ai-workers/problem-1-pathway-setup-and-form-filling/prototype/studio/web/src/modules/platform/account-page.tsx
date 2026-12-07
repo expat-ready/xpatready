@@ -58,7 +58,7 @@ function Passkeys({ staffId }: { staffId: string }) {
       <p className="text-text-muted">{PASSKEY_PAGE_WORDS.about}</p>
       {can ? <Button ref={button} type="button" variant="secondary" size="sm" className="mt-2" busy={busy} onClick={() => void add()} data-add-passkey>Add a passkey</Button>
         : <p className="mt-1" data-passkeys-unsupported>{PASSKEY_PAGE_WORDS.noBrowser}</p>}
-      <ConfirmItsYou ask={ask} onClose={() => setAsk(null)} />
+      <ConfirmItsYou ask={ask} after={PASSKEY_PAGE_WORDS.afterSignIn} onClose={() => { setAsk(null); requestAnimationFrame(() => button.current?.focus()); }} />
       <div role="status" aria-live="polite" className="mt-2" data-passkey-result>{said ? <span className={said.ok ? "" : "text-text-danger"} data-passkey-said={said.words === PASSKEY_PAGE_WORDS.added ? "added" : said.ok ? "note" : "refused"}>{said.words}</span> : null}</div>
     </div>
   );

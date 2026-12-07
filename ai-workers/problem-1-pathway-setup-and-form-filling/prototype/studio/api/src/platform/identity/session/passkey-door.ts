@@ -6,11 +6,12 @@
 //   POST /api/platform/me/passkeys/start     {}                    → {options}            (signed in, step-up, BR-3)
 //   POST /api/platform/me/passkeys           {credential}          → 201 {added: true}    (signed in, step-up, BR-3)
 // * BR-5 (M1): start answers the same shape for every email. An unknown email, a person with no passkey (or the provider
-//   offering another challenge) gets decoy options: a fresh challenge, one stable made-up credential id per email
-//   (HMAC of the email under this run's key) and the last real answer's other fields; the attempt is sealed as a decoy and
+//   offering another challenge) gets decoy options: a fresh challenge, one or two stable made-up credential ids per email
+//   (count and lengths from the HMAC of the email under this run's key) and the last real answer's other fields; the attempt is sealed as a decoy and
 //   refused at the finish as PASSKEY_REFUSED. Every start answers no sooner than MIN_START_MS after it arrived.
-//   Break r1 M1: the decoy's options keep the real answer's field order and credential id length, every attempt's sealed
-//   text is padded to one length (ATTEMPT_PAD), and every refused finish also answers no sooner than MIN_START_MS.
+//   Break r1 M1: the decoy's options keep the real answer's field order, every attempt's sealed text is padded to one
+//   length (ATTEMPT_PAD), and every refused finish also answers no sooner than MIN_START_MS. Break r2 M1: every attempt
+//   expires CEREMONY_MS after its start, and an expired answer waits MIN_START_MS too.
 // * BR-2 (m1): the attempt is sealed by the sign-in box (its own purpose "passkey-attempt", so a password attempt never
 //   opens here, nor this one there), 15 minutes, one try; per address 25 tries in 15 minutes (the password door's Sample
 //   number, LIMITS.address) then 429; a success gives its try back. A signed-in passkey answer runs the password door's
@@ -62,6 +63,8 @@ type Sealed = { k: "passkey"; s: string; u: string; p: string; x: number; n: str
 /** Every attempt's sealed text is padded to this many characters (a Cognito Session of up to 2,048 and the rest fit), so a
  *  decoy's attempt is as long as a real one (break r1 M1). */
 const ATTEMPT_PAD = 2400;
+/** Break r2 M1: credential id lengths in bytes a decoy may show, one fixed per email (Sample: common authenticators' lengths). */
+const DECOY_ID_BYTES = [16, 20, 32, 64] as const;
 const padded = (a: Sealed) => { const t = JSON.stringify(a); return JSON.stringify({ ...a, z: "0".repeat(Math.max(0, ATTEMPT_PAD - t.length - 7)) }); };
 const settle = async (since: number) => { const left = MIN_START_MS - (performance.now() - since); if (left > 0) await new Promise((r) => setTimeout(r, left)); };
 const refusedNow = () => unauthorized(PASSKEY_WORDS.refused, "PASSKEY_REFUSED");
@@ -75,10 +78,8 @@ export class PasskeyDoor {
   private readonly usedNonces = new Map<string, number>();   // attempt nonce → its expiry
   /** The decoys' made-up credential ids: one per email, stable for this run (BR-5). */
   private readonly decoyKey = randomBytes(32);
-  /** The last real start's options, so a decoy has the same fields in the same order (Cognito's own included), and the
-   *  byte length of its first credential id (break r1 M1). */
+  /** The last real start's options, so a decoy has the same fields in the same order (Cognito's own included). */
   private shape: PasskeyJson | null = null;
-  private idBytes = 16;
   constructor(@Inject(PASSKEY_PORT) private readonly port: PasskeyPort, @Inject(SIGN_IN_BOX) private readonly box: SecretBoxPort | null,
     @Inject(Db) private readonly db: Db, @Inject(PlatformClock) private readonly clock: PlatformClock, @Inject(PlatformIdentity) private readonly id: PlatformIdentity,
     @Inject(SignInDoor) private readonly signIn: SignInDoor) {}
@@ -90,9 +91,16 @@ export class PasskeyDoor {
   }
   private seal(box: SecretBoxPort, a: Sealed) { return box.seal(OWNER, padded(a)); }
   private decoy(email: string): PasskeyJson {
-    const id = createHmac("sha256", this.decoyKey).update(email).digest().subarray(0, this.idBytes).toString("base64url");
+    // Break r2 M1: the decoy's credential ids (how many, how long) are fixed per email by its HMAC, never by the last real
+    // start, so asking twice, or after a real start, shows nothing new; any length is made without a 32-byte cut.
+    const mac = (part: string) => createHmac("sha256", this.decoyKey).update(`${part}\u0000${email}`).digest();
+    const pick = mac("shape"), count = 1 + (pick[0] % 2);
+    const ids = Array.from({ length: count }, (_, i) => {
+      const bytes = DECOY_ID_BYTES[pick[1 + i] % DECOY_ID_BYTES.length];
+      return Buffer.concat([mac(`id${i}a`), mac(`id${i}b`)]).subarray(0, bytes).toString("base64url");
+    });
     const shape = this.shape ?? { challenge: "", ...("rpId" in this.port ? { rpId: (this.port as { rpId: string }).rpId } : {}), timeout: CEREMONY_MS, userVerification: "required", allowCredentials: [] };
-    return Object.fromEntries(Object.entries(shape).map(([k, v]) => [k, k === "challenge" ? randomBytes(32).toString("base64url") : k === "allowCredentials" ? [{ type: "public-key", id }] : v]));
+    return Object.fromEntries(Object.entries(shape).map(([k, v]) => [k, k === "challenge" ? randomBytes(32).toString("base64url") : k === "allowCredentials" ? ids.map((id) => ({ type: "public-key", id })) : v]));
   }
   private async line(p: Pick<Person, "staffId" | "firmId" | "firmKey">, action: string, summary: string, detail: Record<string, unknown> = {}) {
     await withFirm(p.firmId, () => this.db.$transaction((tx) => auditStaff(tx, { firmId: p.firmId, firmKey: p.firmKey, actor: actorWord(p.staffId), action, entityKey: p.staffId, summary, detail: { staffId: p.staffId, ...detail }, before: null, after: null })));
@@ -109,8 +117,6 @@ export class PasskeyDoor {
     let out: { attempt: string; options: PasskeyJson };
     if (a.ok && p) {
       this.shape = a.options;
-      const first = (a.options.allowCredentials as { id?: unknown }[] | undefined)?.[0]?.id;
-      if (typeof first === "string" && first.length) this.idBytes = Buffer.from(first, "base64url").length;
       out = { attempt: this.seal(box, { k: "passkey", s: a.session, u: a.username, p: p.staffId, x, n }), options: a.options };
     } else out = { attempt: this.seal(box, { k: "decoy", x, n }), options: this.decoy(email) };
     if (out.attempt.length > ATTEMPT_MAX) return problem(502, "Sign-in failed", "The sign-in service answered in a way we cannot use. Try again.", { code: "SIGN_IN_PROVIDER_ERROR" });
@@ -127,14 +133,17 @@ export class PasskeyDoor {
     try { a = JSON.parse(box.open(OWNER, body.attempt)); } catch (e) { if (e instanceof SecretRefused || e instanceof SyntaxError) return refused(); throw e; }
     if (!a || (a.k !== "passkey" && a.k !== "decoy") || typeof a.x !== "number" || typeof a.n !== "string") return refused();
     for (const [k, v] of this.usedNonces) if (v <= now) this.usedNonces.delete(k);
-    if (this.usedNonces.has(a.n) || a.x <= now) return expired();
+    // Break r2 M1: every attempt, real or decoy, ends with the ceremony (CEREMONY_MS after its start), before the port is
+    // asked, and an expired answer also waits MIN_START_MS, so an old decoy answers as an old real start does.
+    const expiredLate = async () => { await settle(since); return expired(); };
+    if (this.usedNonces.has(a.n) || a.x <= now || now >= a.x - ATTEMPT_MS + CEREMONY_MS) return expiredLate();
     if (!this.byAddress.take(address, now)) return slow();
     this.usedNonces.set(a.n, a.x);   // one try per attempt, as the provider's session
     if (a.k === "decoy") return refused();
     if (typeof a.s !== "string" || typeof a.u !== "string" || typeof a.p !== "string") return refused();
     const r = await this.port.finish({ session: a.s, username: a.u }, body.credential);
     if (!r.ok) {
-      if (r.why === "expired") return expired();
+      if (r.why === "expired") return expiredLate();
       const who = await this.signIn.personOf(a.p);
       if (who) await this.signIn.refusedLine(who, "passkey refused");
       return refused();
