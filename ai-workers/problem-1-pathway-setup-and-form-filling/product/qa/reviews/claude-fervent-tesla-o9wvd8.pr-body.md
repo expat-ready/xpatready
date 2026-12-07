@@ -23,7 +23,7 @@ Mutation: QA-866 guard removed from the upload's hand-back (follow: backIfHere �
 
 ## Checks and results
 * `check_qa866_upload_menu_focus.ts` on fresh isolated copies, head 066e5633f: with the fix 6/6, exit 0; with the upload's guard removed 4/6, exit 1 (F1 FAIL `{"open":false,"expanded":"false","active":"Actions for Passport or travel document for Sample Client A"}`). Same on ae55956fd.
-* j_70 recorded walks locally, without the fix: 29/29, then 21/29 (CS-D7 W2 "the line's menu has no \"Document flags…\" (menu: )"). With the fix (ae55956fd): 29/29, 29/29, 29/29, each exit 0. On the head 066e5633f: HEAD_WALKS.
+* j_70 recorded walks locally, without the fix: 29/29, then 21/29 (CS-D7 W2 "the line's menu has no \"Document flags…\" (menu: )"). With the fix (ae55956fd): 29/29, 29/29, 29/29, each exit 0. On the head 066e5633f, alone on the machine: 29/29, 29/29, 29/29, each exit 0. One earlier head run, started while two other browser suites ran beside it, passed every W2 step and then failed W5 at 1024 px (`page.reload: Timeout 30000ms`, machine load; a different step, the walk's own reload).
 * The Documents panel's own browser suites on fresh copies: `check_csd5_preview_browser.ts` 54/54 exit 0, `check_csd6_reads_browser.ts` 19/19 exit 0. `run-suites.sh --changed` selects every browser suite (`checklist.tsx` is in the shell around every page), so the rest is left to the PR's GitHub check, as `/next` §4 says.
 * `node product/tools/graph.mjs --check` exit 0; `count-any.mjs --against origin/main` exit 0 (413 = 413).
 * j_70 on walks (GitHub): not run from this lane. A cloud lane cannot start a workflow (403). Request on the PR: `/run` the walks for j_70 once it is open, or the next nightly.
