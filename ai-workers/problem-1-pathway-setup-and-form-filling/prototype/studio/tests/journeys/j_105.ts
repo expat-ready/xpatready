@@ -142,7 +142,7 @@ try {
   await ctx.route(/stripe\.com/, (r) => { stripe.push(r.request().url()); return r.abort(); });
   const p = await ctx.newPage(); p.on("pageerror", (e) => errors.push(String(e)));
   await p.goto(`${BASE}/account`);
-  await p.getByLabel("Firm key").fill("sample-solo"); await p.getByLabel("Work email").fill(ownerL); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByLabel("Firm key").fill("sample-solo"); await p.getByLabel("Work email").fill(ownerL); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.locator("[data-account], [data-terms-page], [data-billing-summary]").first().waitFor({ timeout: 20_000 }).catch(() => undefined);
   const tL = await p.evaluate(() => JSON.parse(sessionStorage.getItem("xr-staff-session") ?? "{}").token as string | undefined);
   await p.goto(`${BASE}/settings/billing`); await p.locator("[data-billing-summary]").waitFor({ timeout: 30_000 });

@@ -192,7 +192,8 @@ export class SignInDoor {
   }
 
   /** The staff member the email names, read as their firm (PF-12's walls), or null. */
-  private async person(email: string): Promise<Person | null> {
+  /** Also read by the passkey door (passkey-door.ts, PF-4bp part 3). */
+  async person(email: string): Promise<Person | null> {
     const staffId = (await this.db.$queryRaw<{ s: string | null }[]>`select platform_staff_of_email(${email})::text as s`)[0]?.s;
     const firmId = staffId && (await this.db.$queryRaw<{ f: string | null }[]>`select platform_staff_firm(${staffId}::uuid, null::text)::text as f`)[0]?.f;
     if (!staffId || !firmId) return null;
@@ -201,20 +202,20 @@ export class SignInDoor {
     return { staffId, firmId, firmKey: s.firm.key, active: s.status === "ACTIVE", locked: s.firm.status === "SECURITY_LOCK" };
   }
   /** The person an attempt was opened for (its staff id), read as their firm, or null (QA-833's line on a wrong code). */
-  private async personOf(staffId: string | null | undefined): Promise<Person | null> {
+  async personOf(staffId: string | null | undefined): Promise<Person | null> {
     if (!staffId || !UUID_RE.test(staffId)) return null;
     const firmId = (await this.db.$queryRaw<{ f: string | null }[]>`select platform_staff_firm(${staffId}::uuid, null::text)::text as f`)[0]?.f;
     if (!firmId) return null;
     const s = await withFirm(firmId, () => this.db.platformStaff.findFirst({ where: { id: staffId, firmId }, select: { status: true, firm: { select: { key: true, status: true } } } }));
     return s ? { staffId, firmId, firmKey: s.firm.key, active: s.status === "ACTIVE", locked: s.firm.status === "SECURITY_LOCK" } : null;
   }
-  private async refusedLine(p: Person, why: string) {
+  async refusedLine(p: Person, why: string) {
     await withFirm(p.firmId, () => this.db.$transaction((tx) => auditStaff(tx, { firmId: p.firmId, firmKey: p.firmKey, actor: actorWord(p.staffId), action: "platform.staff.sign_in_refused", entityKey: p.staffId, summary: `a sign-in was refused (${why})`, detail: { staffId: p.staffId, why }, before: null, after: null })));
   }
 
   /** Whether the provider token's subject is the staff member the password door looked up (break m2): true, or the person
    *  looked up (for the refusal line, review r2 nit), or null when there is none. */
-  private async samePerson(staffId: string | null | undefined, token: string): Promise<true | Person | null> {
+  async samePerson(staffId: string | null | undefined, token: string): Promise<true | Person | null> {
     let sub: unknown;
     try { sub = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8"))?.sub; } catch { sub = null; }
     if (!staffId) return null;

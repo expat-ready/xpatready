@@ -91,6 +91,9 @@ export type MailboxDeps = {
   box: () => SecretBoxPort;
   audit: AuditPort<Tx>;
   notifications: NotificationPort<Tx>;
+  /** PF-19ms (challenge B1, M1): told once a mailbox is stored, so the firm's sync is queued (MailboxSync.queue). A failure
+   *  here is logged and never undoes the connection (the next queue, or the copy's "sync now", picks it up). */
+  onConnected?: (firmId: string) => Promise<unknown>;
   now?: () => Date;
 };
 
@@ -196,6 +199,7 @@ export class MailboxConnections {
       if ((e as { code?: string }).code === "P2002") return refuse("address-in-use", "that address was connected at the same moment", probe.address);
       throw e;
     }
+    if (this.d.onConnected) await this.d.onConnected(g.firm_id).catch((e) => logPort.error("mailbox_sync_queue_failed", e));
     return { outcome: "connected", kind: g.kind, reason: null };
   }
 
