@@ -5518,16 +5518,6 @@
       "count": 1
     }
   },
-  "tests/scout/check_sc2_sc4_1025.cjs": {
-    "@typescript-eslint/no-unused-expressions": {
-      "count": 1
-    }
-  },
-  "tests/scout/walk1_1025.cjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/seed_proposals.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
