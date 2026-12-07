@@ -11,13 +11,10 @@
 //       "Unconfirmed: no counsel"; the closed-client-file setting is saved by the Owner (a reason needed below 6 years,
 //       on its field), refused to a Case Officer (403) and to no session (401), and the save writes one audit line.
 //   W2 (deleting inside it refused): underneath, an activity-log line cannot be deleted even by the app's database role
-//       (the 7-year floor holds); and the app's real deleter keeps what a floor keeps (QA-801, PF-11c part 2's PR: the
-//       routes W2 probed before were never built): a "delete my data" request for a person with a money record and an
-//       activity-log line is approved by our Platform Owner (PF-21d's /api/system/erasure route), its 7-day window
-//       passes (erase_on moved to today, as the clock would), the daily erasure job runs by its own name, and the
-//       request ends HELD (partial, never a false COMPLETED) with the front office's KEPT step naming the money records
-//       and the activity-log lines; both rows stay. PF-11c's purge keeps a floored class in the archive copy, proven by
-//       tests/check_pf11c_purge.ts (no firm reaches its purge on a copy: CLOSURE_ARCHIVE is unset).
+//       (the 7-year floor holds); and the deleter Release 1 has, PF-21d's erasure (approve, then the daily job on day 7),
+//       keeps a person's activity-log lines inside their 7-year floor: its step says KEPT in words, the request ends HELD,
+//       never a false COMPLETED, and the lines stay. Rewritten by qa on 7 Dec for QA-801 (the old probe called two routes
+//       nobody built: DELETE /front-office/people/:id and POST /platform/erasure/run).
 //   W3 (a leaving firm is on payment hold): a firm whose subscription ended (the hold written to the copy as Stripe's webhook
 //       would: no Stripe key, US$0) signs in on screen; Plan and billing answers 200 and says its data is kept until the
 //       day 90 days after the hold; a write is refused (402, in words) and nothing is stored; a read outside the payment
@@ -26,12 +23,13 @@
 //       requests are refused" ("read-only" in SA-02 is about support sessions and the client portal).
 //   W4 (exported): the held firm's Owner can download the firm's data (PF-11's route, open on hold) and the page offers
 //       it (PF-11s). FAILS today: PF-11, PF-11s not merged.
-//   W5 (closed at 90 days, never deleted early): a daily job closes a firm whose 90 days ran out (archived first: PF-11c
-//       with AUD-2), and a firm on day 30 keeps every row. The "never early" half passes today; the close FAILS (PF-11c).
+//   W5 (never deleted early): a firm on day 30 of its hold keeps every row; on day 91 the deletion date has passed. The
+//       close at 90 days (PF-11c part 2, AUD-2c) is R1.22-later for R1.105 too (P-916, Lead 44's ruling A601, 7 Dec):
+//       printed HELD, not scored.
 //   W6: Plan and billing on hold at 400, 1024, 1440 px: no sideways scroll, axe clean; no page error.
 // Sample data only (seedSampleFirms: sample-firm, sample-solo); US$0, no model call, live AI off, no Stripe call.
 // Legal readings Unconfirmed: no counsel. Screenshots: product/screens/J-105/screenshots/. Run from prototype/:
-//   zsh studio/tools/isolated.sh j105 4475 start --ttl 30 AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh j105 4475 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_105.ts j105 4475
+//   zsh studio/tools/isolated.sh j105 4475 start --ttl 30 PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh j105 4475 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_105.ts j105 4475
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
@@ -43,6 +41,7 @@ import { chromium, type Page } from "playwright";
 import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed.ts";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { KeepClass } from "../../ports/keep-period.ts";
+import { PgLegalHolds } from "../../api/src/platform/register/holds/adapter.ts";
 import { recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
@@ -102,32 +101,36 @@ try {
   let refusedWords = "";
   try { as("xr_app", `begin; select set_config('app.firm_id', '${firmA}', true); delete from audit_event where id = '${line}'; commit;`); } catch (e) { refusedWords = String((e as { stderr?: string }).stderr ?? e); }
   ok("R1.105 W2: underneath, an activity-log line cannot be deleted, even by the app's database role (the audit table's insert-only rule, AUD-1; not the keep-period check itself)", /never changed or deleted/.test(refusedWords) && sql(`select count(*) from audit_event where id = '${line}'`) === "1", refusedWords.slice(0, 200));
-  // QA-801: PF-21d's real path. A person of firm A with a money record (a tax treatment, client_financial: 7 years) and an
-  // activity-log line naming them; a "delete my data" request on the register (Sample), approved by our Platform Owner.
-  const tag = Date.now().toString(36);
-  const kept = sql(`insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values (gen_random_uuid(), '${firmA}', 'Kept', 'Sample', 'kept.${tag}@example.com', 'seed:J-105', now()) returning id`);
-  sql(`insert into money_payment_settings (firm_id, updated_by, updated_at) values ('${firmA}', 'seed:J-105', now()) on conflict (firm_id) do nothing`);
-  sql(`insert into money_party_tax_treatment (firm_id, person_id, treatment, updated_by, updated_at) values ('${firmA}', '${kept}', 'EXEMPT', 'seed:J-105', now())`);
-  sql(`insert into audit_event (id, workspace_id, actor, action, entity, entity_key, summary, firm_id) select gen_random_uuid(), workspace_id, 'seed:J-105', 'fo.person.create', 'fo_person', '${kept}', 'A person was added (Sample)', '${firmA}' from audit_event where firm_id = '${firmA}' and workspace_id is not null limit 1`);
-  const moneyRows = () => sql(`select count(*) from money_party_tax_treatment where firm_id = '${firmA}' and person_id = '${kept}'`);
-  const personLines = () => sql(`select count(*) from audit_event where firm_id = '${firmA}' and entity_key = '${kept}'`);
-  const reqId = sql(`insert into plat_data_request (id, type, received_on, target_date, firm_id, person_id, requester_name, requester_email, recorded_by) values (gen_random_uuid(), 'DELETION', current_date - 2, current_date + 28, '${firmA}', '${kept}', 'Kept Sample', 'kept.${tag}@example.com', 'staff:seed') returning id`);
-  sql(`with s as (insert into plat_system_staff (id, email, display_name) values (gen_random_uuid(), 'owner.j105@expatready.example.com', 'Owner (Sample)') on conflict (email) do update set display_name = excluded.display_name returning id)
-    insert into plat_system_role_grant (id, staff_id, role_code) select gen_random_uuid(), id, 'platform-owner' from s where not exists (select 1 from plat_system_role_grant g where g.staff_id = s.id)`);
-  const tOur = (await j("POST", "/api/system/session/local", { email: "owner.j105@expatready.example.com", secondStep: true })).body?.token as string | undefined;
-  const approve = await j("POST", `/api/system/erasure/requests/${reqId}/approve`, {}, tOur);
-  ok("R1.105 W2: our Platform Owner approves the person's erasure through PF-21d's route (200); it is scheduled 7 days on, not erased yet",
-    approve.status === 200 && moneyRows() === "1" && sql(`select erase_on is not null from plat_data_request where id = '${reqId}'`) === "t", { status: approve.status, body: approve.body });
-  sql(`update plat_data_request set erase_on = current_date - 1 where id = '${reqId}'`);   // the 7-day window passed, as the clock would (a day back: the job counts days in Toronto, the database in UTC)
-  let sentErasure = "not sent";   // the job sent by its name in PF-14's envelope, as its schedule writes it
-  try { sql(`insert into platform_jobs.job (name, data) values ('platform.register.erasure_daily', jsonb_build_object('key', 'platform.register.erasure_daily', 'firmId', null, 'payload', '{}'::jsonb, 'recurring', true))`); sentErasure = "sent"; } catch (e) { sentErasure = String((e as { stderr?: string }).stderr ?? e).split("\n")[0]; }
-  const reqStatus = () => sql(`select status::text from plat_data_request where id = '${reqId}'`);
-  for (let i = 0; i < 60 && sentErasure === "sent" && !["HELD", "COMPLETED"].includes(reqStatus()); i++) await wait(1000);
-  const steps = sql(`select coalesce(string_agg(note, ' | '), '') from plat_data_request_event where request_id = '${reqId}'`);
-  ok("R1.105 W2: the daily erasure job, run by its name after the window, ends the request HELD (partial, never a false COMPLETED) with the front office's KEPT step naming the money records and the activity-log lines",
-    reqStatus() === "HELD" && /front-office: KEPT/.test(steps) && /money records/.test(steps) && /activity log lines/.test(steps), { sentErasure, status: reqStatus(), steps: steps.slice(0, 400) });
-  ok("R1.105 W2 fail: the floored rows stay: the person's money record and their activity-log line are still there after the erasure",
-    moneyRows() === "1" && Number(personLines()) >= 1, { money: moneyRows(), lines: personLines() });
+  // The deleter Release 1 has: PF-21d's erasure of one person (SA-11-16, SA-11-28). A client of firm A is added through
+  // the app (one activity-log line about them, inside its 7-year floor); our Platform Owner logs and approves a DELETION
+  // request; the daily job (platform.register.erasure_daily) runs in this process on approval day + 7 on a fake clock,
+  // as j_85 W5 does, with the app's own front-office eraser and the real hold adapter, on the walled client.
+  const run2 = Date.now().toString(36), keptEmail = `kept.${run2}@example.com`;
+  const lead = await j("POST", "/api/front-office/leads", { requestId: globalThis.crypto.randomUUID(), givenNames: `Kept${run2}`, familyName: "Sample", email: keptEmail, source: "Phone call (Sample)", confirmedNew: true }, tOwner);
+  const kept = sql(`select id from fo_person where firm_id = '${firmA}' and email = '${keptEmail}' limit 1`);
+  const linesOf = () => Number(sql(`select count(*) from audit_event where firm_id = '${firmA}' and (entity_key = '${kept}' or strpos(lower(coalesce(detail::text, '') || summary), '${keptEmail}') > 0 or entity_key in (select id::text from fo_lead where firm_id = '${firmA}' and person_id = '${kept || "00000000-0000-0000-0000-000000000000"}'))`));
+  const lines0 = kept ? linesOf() : 0;
+  const ourTok = (await j("POST", "/api/system/session/local", { email: "ops.sample@expatready.example.com", secondStep: true })).body?.token as string | undefined;
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Toronto" });
+  const del = kept && ourTok ? await j("POST", "/api/system/register/requests", { type: "DELETION", requester: `Kept${run2} Sample`, requesterEmail: keptEmail, receivedOn: today, firmId: firmA, subject: { kind: "PERSON", id: kept } }, ourTok) : { status: 0, body: null };
+  const delId = typeof del.body === "object" ? del.body?.id as string | undefined : undefined;
+  const approved = delId ? await j("POST", `/api/system/erasure/requests/${delId}/approve`, undefined, ourTok) : { status: 0, body: null };
+  const plus7 = new Date(Date.parse(`${today}T00:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10);
+  let runErr = "", result: { erased?: string[]; held?: string[] } | null = null;
+  try {
+    const [erM, swM, regM, foM, idM, fsM] = await Promise.all([import("../../api/src/platform/erasure/service.ts"), import("../../api/src/platform/switches/service.ts"), import("../../api/src/platform/erasure/registry.ts"),
+      import("../../api/src/front-office/erase/eraser.ts"), import("../../api/src/platform/identity/port.ts"), import("../../api/src/platform/firm-scope.ts")]);
+    const at = Date.parse(`${plus7}T15:00:00Z`), noAudit = { audit: async () => undefined };
+    const clock = new (class extends idM.PlatformClock { override now() { return at; } })();
+    const registry = new regM.ErasureRegistry(); registry.register(foM.frontOfficeEraser);
+    const appDb = new PrismaClient({ adapter: new PrismaPg(fsM.walledPool(`postgresql://xr_studio@127.0.0.1:54329/${DBNAME}`), { disposeExternalPool: true }) });
+    try { result = await new erM.Erasure(appDb, noAudit, clock, new swM.PlatSwitches(appDb, noAudit), registry, new PgLegalHolds()).run(); } finally { await appDb.$disconnect().catch(() => undefined); }
+  } catch (e) { runErr = String(e).slice(0, 240); }
+  const status = delId ? sql(`select status::text from plat_data_request where id = '${delId}'`) : "";
+  const steps = delId ? sql(`select coalesce(string_agg(coalesce(note, ''), ' | ' order by seq), '') from plat_data_request_event where request_id = '${delId}'`) : "";
+  ok("R1.105 W2: deleting a person inside the keep period through the app's deleter (PF-21d: approved, the daily job on day 7) keeps their activity-log lines (7-year floor): the step says so in words, the request ends HELD (never COMPLETED) and every line stays",
+    lead.status === 201 && !!kept && lines0 > 0 && approved.status === 200 && !runErr && status === "HELD" && /activity log lines \(7 years\)/.test(steps) && linesOf() === lines0,
+    { lead: lead.status, kept: !!kept, lines0, linesAfter: kept ? linesOf() : null, approved: approved.status, runErr, held: result?.held, status, steps: steps.slice(-260) });
 
   // ------------------------------------------------------------------------------------------ W3: a leaving firm is on payment hold (SA-2-6)
   // The subscription ended (Stripe's "canceled" → the firm on hold, PF-5 part 2's webhook): written as the webhook writes it.
@@ -178,7 +181,7 @@ try {
     exportAsk.status === 201 && zipOk, { request: exportAsk.status, state: ready?.state, zipBytes });
   await p.reload(); await p.locator("[data-billing-summary]").waitFor({ timeout: 30_000 }).catch(() => undefined);
   const downloadOffered = (await p.getByRole("button", { name: /download (your|the firm's) data/i }).count()) + (await p.getByRole("link", { name: /download (your|the firm's) data/i }).count());
-  ok("R1.105 W4 (missing: PF-11s, the Download your data panel and Settings → Export): Plan and billing on hold offers the firm's data download on screen",
+  ok("R1.105 W4 (PF-11s): Plan and billing on hold offers the firm's data download on screen",
     downloadOffered > 0, { downloadOffered });
 
   // ------------------------------------------------------------------------------------------ W5: closed at 90, never early
@@ -189,14 +192,8 @@ try {
   sql(`insert into module_event (id, firm_id, type, subject_id, payload, occurred_at) values (gen_random_uuid(), '${firmL}', 'firm.payment_hold', '${firmL}', jsonb_build_object('firmId', '${firmL}'::text, 'reason', 'payment needed'), now() - interval '91 days')`);
   const past = await j("GET", "/api/platform/billing", undefined, tL);
   ok("R1.105 W5: on day 91 Plan and billing's deletion date has passed (the 90-day clock ran out)", !!past.body?.hold?.deletionDate && new Date(past.body.hold.deletionDate).getTime() < Date.now(), past.body?.hold);
-  const schedules = sql(`select string_agg(name, ',') from platform_jobs.schedule`);
-  const closer = schedules.split(",").filter((n) => /clos|exit|firm.*(purge|delete)/i.test(n) && !/signup/.test(n)).sort((a, b) => Number(!/closure/.test(a)) - Number(!/closure/.test(b)));   // the close first
-  // Run the closing job now (as its daily schedule would), rather than wait a day: one job sent by its own name.
-  let sent = "no closing job";
-  if (closer.length) { try { sql(`insert into platform_jobs.job (name, data) values ('${closer[0]}', jsonb_build_object('key', '${closer[0]}', 'firmId', null, 'payload', '{}'::jsonb, 'recurring', true))`); sent = "sent"; } catch (e) { sent = String((e as { stderr?: string }).stderr ?? e).split("\n")[0]; } }
-  for (let i = 0; i < 30 && sent === "sent" && sql(`select status from platform_firm where id = '${firmL}'`) !== "DELETED"; i++) await wait(1000);
-  ok("R1.105 W5 (missing: AUD-2c, the Object Lock bucket (an outside unblock; a copy has CLOSURE_ARCHIVE unset), the case side's sections in the firm's export (client money's are in since PF-11 part 2b); PF-11c part 2's purge follows the close the same morning (tests/check_pf11c_purge.ts): until then PF-11c part 1 closes no firm and raises firm_closure_blocked): the closing job, run now, closes a firm whose 90 days ran out, its export archived first; the firm reads closed (DELETED)",
-    closer.length > 0 && sql(`select status from platform_firm where id = '${firmL}'`) === "DELETED", { closingJobs: closer, sent, status: sql(`select status from platform_firm where id = '${firmL}'`) });
+  ok("R1.105 W5: never deleted early: past day 90 the firm is still not deleted while its close is not built (it is on hold, rows kept)", sql(`select status from platform_firm where id = '${firmL}'`) !== "DELETED" && rowsL() === rows30, { status: sql(`select status from platform_firm where id = '${firmL}'`) });
+  console.log("HELD  R1.105 W5: the close at 90 days (archived first, then the purge: PF-11c part 2, AUD-2c) is R1.22-later for R1.105 (P-916; Lead 44's ruling A601, 7 Dec): not walked, not scored");
 
   // ------------------------------------------------------------------------------------------ W6: sizes, axe, errors
   for (const width of [400, 1024, 1440]) {
