@@ -56,6 +56,7 @@ export const PLATFORM_LEFT_OUT: Readonly<Record<string, string>> = Object.freeze
   WebhookReceipt: "the payment and mail providers' delivery receipts, kept so a repeated delivery is handled once (plumbing)",
   ModuleEvent: "the events one module passes to another; each copies data already in its own section (plumbing)",
   PlatDataRequest: "our staff's register of personal data requests: the app has no read on it, only our staff's own functions (PF-21b break m1); opening it to a firm's download is a permission change, asked of the tech lead on PF-11x-p2's PR",
+  PlatFirmDeletion: "the platform's record that a closed firm's data was purged (PF-11c part 2): written only after the firm is DELETED, when its download is closed, and it holds counts and archive keys, no firm content",
   PlatSupportSession: "our staff's support access sessions: the app has no read on it, only our staff's own functions (AUD-3b R8-I1); opening it to a firm's download is a permission change, asked of the tech lead on PF-11x-p2's PR",
 });
 
