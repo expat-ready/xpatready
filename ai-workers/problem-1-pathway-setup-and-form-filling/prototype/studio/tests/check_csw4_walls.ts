@@ -383,6 +383,17 @@ function walls(db: string, round: number) {
       .map((f) => `${f}|true|xr_wall_reader|search_path=pg_catalog, public, pg_temp|falsefalse`).join(" ; ");
     ok("CS-W4 part 3b fail (Lead 56): the four tables' six older trigger functions run as the wall reader with search_path pinned, and neither app role may run them",
       moved === MOVED, { moved });
+    // CS-W4 part 3b: an audit line naming a case finds the case's firm (platform/audit/audit-event.ts caseFirmOf) through
+    // case_lookup.case_firm_of_case, never a direct read: behind the wall, with no firm set (a job, a configuration person)
+    // or in another firm's scope, a direct read finds no case and the line would be refused as naming no case.
+    const kB = sqlIn(db, `select id from runtime_case where firm_id = '${FB}'`);
+    const viaLookup = [asApp(db, null, `select case_lookup.case_firm_of_case('${kB}')`).out, asApp(db, FA, `select case_lookup.case_firm_of_case('${kB}')`).out];
+    const viaDirect = [asApp(db, null, `select count(*) from runtime_case where id = '${kB}'`).out, asApp(db, FA, `select count(*) from runtime_case where id = '${kB}'`).out];
+    const auditSrc = read("api/src/platform/audit/audit-event.ts");
+    ok("CS-W4 part 3b pass: as xr_app with no firm set, and in firm A, case_lookup.case_firm_of_case names firm B's case's firm (the audit line's case lookup), and audit-event.ts reads runtime_case only through it",
+      viaLookup.every((x) => x === FB) && /case_lookup\.case_firm_of_case\(/.test(auditSrc) && !/from\s+runtime_case/i.test(auditSrc), { viaLookup });
+    ok("CS-W4 part 3b fail: the old direct read of firm B's case, with no firm set and in firm A, finds none behind the wall (the audit line would be refused)",
+      viaDirect.join("|") === "0|0", viaDirect);
     sqlIn(db, "grant execute on function fo_dup_live_party() to public");
     const again = sqlIn(db, DYNAMIC_OPEN(`and not ${DYNAMIC_EXCEPTION}`));
     ok("CS-W4 fail (planted, breaker run 2 M2): with fo_dup_live_party open to PUBLIC again, the line above names it", again === "fo_dup_live_party", again);
