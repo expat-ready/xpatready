@@ -8,7 +8,7 @@
 import * as React from "react";
 import { Download, FileText, Info, Plus, Trash2, Upload } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { api, getActor, useApi, useToast } from "@/lib/api";
+import { api, caseHeaders, useApi, useToast } from "@/lib/api";
 import { Button, Field, Input, Notice, Panel, Pill, Select, Textarea } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { AddableForm, AddableFormDetail, AddableList, CaseForm } from "../../../contracts/runtime";
@@ -198,7 +198,7 @@ export function BlankRow({ caseId, f, recorded }: { caseId: string; f: CaseForm;
   const b = f.blank!;
   async function download() {
     try {
-      const r = await fetch(b.download, { headers: { "x-actor": getActor() } });
+      const r = await fetch(b.download, { headers: caseHeaders() });
       if (!r.ok) throw new Error((await r.json().catch(() => null))?.detail ?? `${r.status} ${r.statusText}`);
       const url = URL.createObjectURL(await r.blob()), el = document.createElement("a");
       el.href = url; el.download = /filename="?([^";]+)/.exec(r.headers.get("content-disposition") ?? "")?.[1] ?? "blank.pdf"; el.click(); URL.revokeObjectURL(url);

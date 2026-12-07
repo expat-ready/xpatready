@@ -16,7 +16,10 @@ export type GridFileShape = {
   cap_groups?: CapGroup[];
   /** R1.106 QA-901: what each fact the grid reads asks for, in words (Sample wording, labelled so). */
   fact_words?: Record<string, string>;
+  /** QA-906: each fact's kind of answer (a whole number in a range, yes or no, one of the grid's list); checked at input. */
+  fact_types?: Record<string, FactTypeShape>;
 };
+export type FactTypeShape = { value_type: "number" | "yes_no" | "single_choice"; whole?: true; min?: number; max?: number; allowed_values?: string[]; source_ref?: SourceRef };
 /** A grid as a release carries it: the file's content and its import hash. */
 export type SnapGrid = GridFileShape & { sha256: string };
 
@@ -25,13 +28,14 @@ export type StoredGrid = Prisma.ScoreRulesetGetPayload<{ include: typeof GRID_IN
 const refOut = (r: { sourceRef: unknown; sample: boolean }) => (r.sample ? "Sample" : r.sourceRef) as SourceRef;
 
 export function gridOf(r: StoredGrid): GridFileShape {
-  // AS-1x, R1.106 QA-899/901 (label, fact_words): the new keys only when set, so a grid made before AS-1x reads back byte for byte (its hash and releases unchanged).
+  // AS-1x, R1.106 QA-899/901 (label, fact_words), QA-906 (fact_types): the new keys only when set, so a grid made before AS-1x reads back byte for byte (its hash and releases unchanged).
   const caps = (r.capGroups ?? null) as CapGroup[] | null;
   return { key: r.key, label: r.label, selection_model: r.selectionModel, pass_mark: r.passMark, maximum: r.maximum, combinations: r.combinationKeys, source_ref: refOut(r),
     factors: r.factors.map((f) => ({ key: f.factorKey, role: f.role, facts: f.factKeys, maximum: f.maximum, source_ref: refOut(f), ...(f.combine === "SUM" ? { combine: "SUM" as const } : {}), ...(f.capGroup ? { cap_group: f.capGroup } : {}), ...(f.label ? { label: f.label } : {}),
       bands: f.bands.map((b) => ({ when: b.condition as Record<string, unknown>, points: b.points, source_ref: refOut(b) })) })),
     language_conversion: r.conversions.map((c) => ({ test: c.test, skill: c.skill as GridFileShape["language_conversion"][number]["skill"], score_min: c.scoreMin, score_max: c.scoreMax, clb: c.clb, source_ref: refOut(c) })),
-    ...(caps?.length ? { cap_groups: caps } : {}), ...(r.factWords ? { fact_words: r.factWords as Record<string, string> } : {}) };
+    ...(caps?.length ? { cap_groups: caps } : {}), ...(r.factWords ? { fact_words: r.factWords as Record<string, string> } : {}),
+    ...(r.factTypes ? { fact_types: r.factTypes as Record<string, FactTypeShape> } : {}) };
 }
 export const snapGrid = (r: StoredGrid): SnapGrid => ({ ...gridOf(r), sha256: r.importSha256 });
 

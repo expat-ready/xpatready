@@ -31,7 +31,7 @@ export const KEY = { view: "agent/subscription:pay", card: "agent/subscription:u
 
 /** Status in the requirement's words (contracts §7 l.76) and the chip's tone. */
 export const STATUS: Record<Billing["status"], { label: string; tone: "info" | "ok" | "warn" | "danger" | "neutral"; tip: string }> = {
-  TRIAL: { label: "Trial", tone: "info", tip: "Your firm is trying Expat Ready. Nothing has been charged." },
+  TRIAL: { label: "Trial", tone: "info", tip: "Your firm is trying ExpatReady. Nothing has been charged." },
   ACTIVE: { label: "Active", tone: "ok", tip: "Your subscription is paid and running." },
   OVERDUE: { label: "Payment overdue", tone: "warn", tip: "The last payment didn't go through. Everything still works while you update your card." },
   PAYMENT_HOLD: { label: "Payment hold", tone: "danger", tip: "Most of the app is paused until a payment goes through." },

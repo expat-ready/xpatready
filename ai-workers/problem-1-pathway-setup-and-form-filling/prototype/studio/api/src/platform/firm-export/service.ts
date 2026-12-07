@@ -18,6 +18,7 @@ import { logPort } from "../observability/log.ts";
 import { EXPORT_SWEEP_BYPASS } from "./export.bypass.ts";
 import { forbidden, problem, type StaffContext } from "../identity/keys.ts";
 import { buildPackage, ExportTooLarge } from "./package.ts";
+import { DISK_KEY, readDiskFile } from "./disk-file.ts";
 import { localDate } from "../calendar/working-days.ts";
 import { readSetting, TIME_ZONE } from "../settings.ts";
 import type { Tx } from "./registry.ts";
@@ -38,7 +39,9 @@ export const OPEN_STATES: readonly PlatformFirmStatus[] = ["TRIAL", "ACTIVE", "P
 const SYSTEM = "system:firm-export", TOO_LARGE = "too large for one download", NOT_MADE = "the download could not be made; ask for a new one";
 const CLOSED_FIRM = "the firm's account is not open for a data download";
 
-export type ExportDeps = { db: PrismaClient; port: FirmExportPort<Tx>; files: FilesPort; jobs: JobPort; audit: AuditPort<Tx>; holds: LegalHoldPort<Tx>; now: () => Date; cap?: number };
+export type ExportDeps = { db: PrismaClient; port: FirmExportPort<Tx>; files: FilesPort; jobs: JobPort; audit: AuditPort<Tx>; holds: LegalHoldPort<Tx>; now: () => Date; cap?: number;
+  /** PF-11x-p2: reads a `disk:` file (the working files; a test passes its own folder). */
+  disk?: (key: string, sha256: string) => Promise<Uint8Array | null> };
 const RequestBody = z.strictObject({ operationId: z.string().uuid("an operation id (uuid)") });
 const notFound = (): never => problem(404, "Not found", "No such data download in your firm.", { code: "NOT_FOUND" });
 
@@ -142,7 +145,7 @@ export class FirmExports {
     try {
       const f = await this.d.db.platformFirm.findUnique({ where: { id: firmId }, select: { status: true, operatingName: true } });
       if (!f || !OPEN_STATES.includes(f.status)) reason = CLOSED_FIRM;
-      else made = await buildPackage({ title: `Full data download of ${f.operatingName}`, madeAt: this.d.now(), modules: await this.d.port.collect(firmId), file: async (k) => (await this.d.files.get(firmId, k))?.bytes ?? null, cap: this.d.cap ?? PACKAGE_CAP });
+      else made = await buildPackage({ title: `Full data download of ${f.operatingName}`, madeAt: this.d.now(), modules: await this.d.port.collect(firmId), file: async (k, sha) => k.startsWith(DISK_KEY) ? (this.d.disk ?? readDiskFile)(k, sha) : (await this.d.files.get(firmId, k))?.bytes ?? null, cap: this.d.cap ?? PACKAGE_CAP });
       for (const m of made?.missing ?? []) logPort.error("firm_export_file_missing", new Error("a listed file is missing from the store"), { firmId, module: m.module });
     } catch (e) { reason = e instanceof ExportTooLarge ? TOO_LARGE : NOT_MADE; if (!(e instanceof ExportTooLarge)) logPort.error("firm_export_build_failed", e, { firmId }); }
     const stored = made && !reason ? await this.d.files.put(firmId, `firm-export/${exportId}/${claimed.attempt}.zip`, made.bytes, "application/zip").catch(() => { reason = NOT_MADE; return null; }) : null;

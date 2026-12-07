@@ -65,3 +65,22 @@ Before a run that starts more than 5 agents at once (a Workflow, a fan-out of su
 |---|---|---|---|
 | P-295b | Every paid run: usual and worst cost first, worst reserved in the ledger, one attempt, an independent check, one PR per result, qa labels; job cap US$5 (P-232). | script: p2/ledger.ts (part) | P-612 |
 | P-446 | A Lead hands over at the first check after 200k tokens beyond its start read, never compacts; at ~150k the standby reads RULES and STATE once. | prose (lead skill) | 9 Nov |
+
+## Register rows moved from RULES.md (D4, 7 Dec 2026)
+Whole rows, word for word, as they stood on RULES.md (as of P-937); each ID is named by its section's index row on RULES.md (IDX-45).
+
+| ID | Rule | Enforced by | As of |
+|---|---|---|---|
+| P-446 | Word for word in `rules/tokens-money-account.md` › P-446 line (moved 29 Nov, size wall). | prose (lead skill) | 9 Nov |
+| P-446f | Context by session type: builders end with the row (split before ~400k), qa ~300k, reviewers fresh (~150k); nobody reaches auto-compact. | prose | 9 Nov |
+| P-440b | The start read is this page plus the newer DECISIONS rows; never re-read big files on a check (P-372 (3)). | script: check-docs.sh (part: 25 KB, lag) | 15 Nov |
+| P-440c | No raw dumps into a Lead's context: filter every tool output. | prose | 9 Nov |
+| P-440d | Burn watch every check; over 3%/h twice in a row: end idle sessions, hand over any over 250k, tell the founder. | prose (usage-log.sh logs only) | 9 Nov |
+| P-445b | Unused connectors stay off. | prose | 11 Nov |
+| P-175b | Live AI is off on every copy; a live call only as a paid run the Lead approved, from a Terminal tab. | script: STUDIO_*_LIVE off by default in api/src (part) | P-612 |
+| P-295 | Day cap US$30, US$50 on 9 Nov (P-309, P-429, P-434); the Lead approves inside it, the founder above. | script: p2/ledger.ts (part: reserve before the call) | 9 Nov |
+| P-295b | Word for word in `rules/tokens-money-account.md` › P-295b line (moved 29 Nov, size wall). | script: p2/ledger.ts (part) | P-612 |
+| P-377 | Live runs from a Terminal tab (sandbox network); a paid run on the data Works counts on, never fixture-only. | prose | 9 Nov |
+| P-461 | Use the plan to its limit (P-344; P-431 replaced); the weekly meter is not a stop line; at 98% tell the founder; lanes push after every step (P-458). | prose | 11 Nov |
+| P-845 | Word for word in `rules/tech-lead.md` › P-845 line (moved 27 Nov). | prose | 27 Nov |
+| P-458 | On an account switch: get_usage first, then `RESUME-ON-NEW-ACCOUNT.md`. | prose | 11 Nov |

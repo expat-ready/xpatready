@@ -8,7 +8,7 @@ import { Button, Field, Input, Notice, Panel, Pill, Select, Textarea } from "@/c
 import { useToast } from "@/lib/api";
 import { staffApi, StaffApiError } from "@/modules/platform/session";
 import { useLock } from "../sales/prospect-actions";
-import { base, Fact, factFieldId, Facts, isSample, Releases, ROLE_WORDS, type Role } from "./contract";
+import { base, choiceWords, Fact, factFieldId, Facts, isSample, numberWords, Releases, ROLE_WORDS, storedReadable, unreadableWords, type Role } from "./contract";
 
 export const NO_PROGRAM = "Choose at least one program.";
 const keyOf = (f: { role: string; key: string }) => `${f.role}|${f.key}`;
@@ -40,8 +40,10 @@ export function RunSheet({ personId, prospectId, name, opening, onOpenChange, ra
   const [text, setText] = React.useState<Record<string, string>>({});
   const [reason, setReason] = React.useState("");
   const [errors, setErrors] = React.useState<{ programs?: string; reason?: string; general?: string }>({});
-  /** Review nit 1: a number field holding text the browser cannot read (e.g. "7e") is refused at that field, never sent as a cleared answer. */
-  const [badNumber, setBadNumber] = React.useState<Set<string>>(new Set());
+  /** Review nit 1: a number field holding text the browser cannot read (e.g. "7e") is refused at that field, never sent as
+   *  a cleared answer. QA-906: so is a number out of its fact's range or not whole, and an answer the server refused. */
+  const [factErrors, setFactErrors] = React.useState<Record<string, string>>({});
+  const sent = React.useRef<Fact[]>([]);
   const [askReason, setAskReason] = React.useState(false);
   const focused = React.useRef(false);
   const facts = useQueries({ queries: chosen.map((id) => ({ queryKey: ["fo", "assessment", personId, "facts", id], retry: false, queryFn: async () => Facts.parse(await staffApi(`${base(personId)}/facts?release=${encodeURIComponent(id)}`)) })) });
@@ -71,6 +73,7 @@ export function RunSheet({ personId, prospectId, name, opening, onOpenChange, ra
       // Breaker M3: only what the person changed here is sent (a stored answer the form cannot show is never rewritten);
       // an answer emptied here is sent as null, which clears it (never kept as "no").
       const put = fields.filter((f) => keyOf(f) in text && (val(f).trim() || f.answered));
+      sent.current = put;
       if (put.length) await staffApi(base(personId) + "/facts", { method: "PUT", json: { facts: put.map((f) => ({ role: f.role, key: f.key, value: valueOf(f, val(f)) })) } });
       return staffApi<{ assessments: unknown[] }>(base(personId) + "/run", { method: "POST", json: { release_ids: chosen, ...(reason.trim() ? { reason } : {}), ...(prospectId ? { prospect_id: prospectId } : {}) } });
     },
@@ -83,6 +86,14 @@ export function RunSheet({ personId, prospectId, name, opening, onOpenChange, ra
       void qc.invalidateQueries({ queryKey: ["fo", "assessment", personId, "facts"] });   // the answers were saved even if the run was refused
       if (e instanceof StaffApiError && e.field("reason")) { setAskReason(true); setErrors({ reason: e.field("reason")! }); setTimeout(() => document.querySelector<HTMLElement>("[data-assess-reason]")?.focus(), 0); return; }
       if (e instanceof StaffApiError && e.field("release_ids")) { setErrors({ programs: e.field("release_ids")! }); return; }
+      // QA-906: an answer refused at input is named at its field (nothing was stored, nothing run).
+      const refused = e instanceof StaffApiError ? sent.current.flatMap((f, i) => (e.field(`facts.${i}.value`) ? [[keyOf(f), e.field(`facts.${i}.value`)!] as const] : [])) : [];
+      if (refused.length) {
+        setFactErrors(Object.fromEntries(refused));
+        const first = sent.current.find((f) => keyOf(f) === refused[0][0]);
+        if (first) setTimeout(() => document.getElementById(factFieldId(first.role, first.key))?.focus(), 0);
+        return;
+      }
       setErrors({ general: e instanceof StaffApiError ? e.message : "Could not run the assessment. Please try again." });
     },
     onSettled: () => lock.free(),
@@ -92,9 +103,11 @@ export function RunSheet({ personId, prospectId, name, opening, onOpenChange, ra
     if (!chosen.length) { setErrors({ programs: NO_PROGRAM }); return; }
     // Review r2 I1: the boxes are read at Run (validity.badInput), never only the flag onChange set: "7e" has the value
     // "" already, so emptying it fires no change and a flag alone would refuse an empty box for ever.
-    const now = new Set(fields.filter((f) => f.value_type === "number" && (document.getElementById(factFieldId(f.role, f.key)) as HTMLInputElement | null)?.validity.badInput).map(keyOf));
-    setBadNumber(now);
-    const bad = fields.find((f) => now.has(keyOf(f)));
+    // QA-906: and out of the fact's range, or not whole when it asks for a whole number.
+    const unread = (f: Fact) => { const v = (document.getElementById(factFieldId(f.role, f.key)) as HTMLInputElement | null)?.validity; return !!v && (v.badInput || v.rangeUnderflow || v.rangeOverflow || v.stepMismatch); };
+    const now = Object.fromEntries(fields.filter((f) => f.value_type === "number" && unread(f)).map((f) => [keyOf(f), numberWords(f)]));
+    setFactErrors(now);
+    const bad = fields.find((f) => keyOf(f) in now);
     if (bad) { document.getElementById(factFieldId(bad.role, bad.key))?.focus(); return; }
     if (lock.take()) run.mutate();
   };
@@ -124,8 +137,8 @@ export function RunSheet({ personId, prospectId, name, opening, onOpenChange, ra
           <fieldset key={role} className="flex flex-col gap-3" data-facts-role={role}>
             <legend className="mb-1 text-sm font-semibold">{ROLE_WORDS[role]}</legend>
             {role === "spouse" ? <p className="text-xs text-text-muted">Leave these empty when there is no spouse or partner on the application.</p> : null}
-            {group(role).map((f) => <FactField key={keyOf(f)} f={f} askedBy={askedBy.get(keyOf(f)) ?? []} value={val(f)} typed={keyOf(f) in text} bad={badNumber.has(keyOf(f))}
-              onChange={(v, unreadable) => { setText((t) => ({ ...t, [keyOf(f)]: v })); setErrors({}); setBadNumber((b) => { const n = new Set(b); if (unreadable) n.add(keyOf(f)); else n.delete(keyOf(f)); return n; }); }} />)}
+            {group(role).map((f) => <FactField key={keyOf(f)} f={f} askedBy={askedBy.get(keyOf(f)) ?? []} value={val(f)} typed={keyOf(f) in text} error={factErrors[keyOf(f)] ?? null}
+              onChange={(v, unreadable) => { setText((t) => ({ ...t, [keyOf(f)]: v })); setErrors({}); setFactErrors((b) => { const n = { ...b }; if (unreadable) n[keyOf(f)] = numberWords(f); else delete n[keyOf(f)]; return n; }); }} />)}
           </fieldset>
         ) : null)}
         {needsReason ? (
@@ -138,22 +151,26 @@ export function RunSheet({ personId, prospectId, name, opening, onOpenChange, ra
   );
 }
 
-export const NOT_A_NUMBER = "Enter a number, for example 3, or leave it empty.";
-function FactField({ f, askedBy, value, typed, bad, onChange }: { f: Fact; askedBy: string[]; value: string; typed: boolean; bad: boolean; onChange: (v: string, unreadable?: boolean) => void }) {
+function FactField({ f, askedBy, value, typed, error, onChange }: { f: Fact; askedBy: string[]; value: string; typed: boolean; error: string | null; onChange: (v: string, unreadable?: boolean) => void }) {
+  // Review round 1 (Important 1): a stored answer the scoring cannot read is named at its field until it is answered again.
+  const unreadable = !typed && f.answered && !storedReadable(f);
+  const bad = !!error || unreadable;
   const id = factFieldId(f.role, f.key), note = `${id}-note`;
   const sample = isSample(f.wording);
   const control = f.value_type === "yes_no" ? (
-    <Select id={id} value={value} onChange={(e) => onChange(e.target.value)} aria-describedby={note}><option value="">Not answered</option><option value="yes">Yes</option><option value="no">No</option>{value && value !== "yes" && value !== "no" ? <option value={value}>{value} (as stored)</option> : null}</Select>
+    <Select id={id} value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={bad || undefined} aria-describedby={note}><option value="">Not answered</option><option value="yes">Yes</option><option value="no">No</option>{value && value !== "yes" && value !== "no" ? <option value={value}>{value} (as stored)</option> : null}</Select>
   ) : f.value_type === "single_choice" && f.allowed_values?.length ? (
-    <Select id={id} value={value} onChange={(e) => onChange(e.target.value)} aria-describedby={note}><option value="">Not answered</option>{f.allowed_values.map((v) => <option key={v} value={v}>{v}</option>)}{value && !f.allowed_values.includes(value) ? <option value={value}>{value} (as stored)</option> : null}</Select>
+    <Select id={id} value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={bad || undefined} aria-describedby={note}><option value="">Not answered</option>{f.allowed_values.map((v) => <option key={v} value={v}>{choiceWords(v)}</option>)}{value && !f.allowed_values.includes(value) ? <option value={value}>{value} (as stored)</option> : null}</Select>
   ) : (
-    <Input id={id} type={f.value_type === "number" ? "number" : "text"} inputMode={f.value_type === "number" ? "decimal" : undefined} maxLength={500} value={value} onChange={(e) => onChange(e.target.value, e.target.validity.badInput)} onInput={(e) => { if (!e.currentTarget.validity.badInput && bad) onChange(e.currentTarget.value, false); }} aria-invalid={bad || undefined} aria-describedby={note} className="max-w-xs" />
+    <Input id={id} type={f.value_type === "number" ? "number" : "text"} inputMode={f.value_type === "number" ? (f.whole ? "numeric" : "decimal") : undefined} maxLength={500} value={value}
+      {...(f.value_type === "number" ? { step: f.whole ? 1 : "any", min: f.min, max: f.max } : {})} onChange={(e) => onChange(e.target.value, e.target.validity.badInput)} onInput={(e) => { if (!e.currentTarget.validity.badInput && bad) onChange(e.currentTarget.value, false); }} aria-invalid={bad || undefined} aria-describedby={note} className="max-w-xs" />
   );
   return (
     <div className="flex flex-col gap-1.5" data-fact={f.key}>
       <label htmlFor={id} className="text-xs font-medium text-text [overflow-wrap:anywhere]">{f.wording}{sample ? <> <Pill>Sample</Pill></> : null}</label>
       {control}
-      {bad ? <p id={note} role="alert" className="text-xs text-text-danger" data-fact-error>{NOT_A_NUMBER}</p>
+      {error ? <p id={note} role="alert" className="text-xs text-text-danger" data-fact-error>{error}</p>
+        : unreadable ? <p id={note} className="text-xs text-text-danger" data-fact-error data-fact-unreadable>{unreadableWords(f.value)}</p>
         : <p id={note} className="text-xs text-text-muted">{typed ? (value.trim() ? "Saved when you run." : f.answered ? "Cleared when you run: shown as missing, never as no." : "Not answered: shown as missing, never as no.")
           : f.answered ? (f.from_merged_record ? "Answered on a record merged into this one." : "Answered.") : "Not answered yet: an empty answer is shown as missing, never as no."}{askedBy.length ? ` Asked for: ${askedBy.join("; ")}.` : ""}</p>}
     </div>

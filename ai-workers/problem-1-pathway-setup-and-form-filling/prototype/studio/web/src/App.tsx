@@ -5,7 +5,7 @@ import { Activity, BookOpen, Boxes, CheckSquare, ChevronDown, DoorOpen, Scale, D
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { MenuRoot } from "@/components/ui/menu-root";   // PF-31: open only while its workspace tab is shown
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { api, ApiError, getActor, personChosen, useAction, useActorId, useApi, useToast } from "@/lib/api";
+import { api, ApiError, getActor, personChosen, useAction, useActorId, useApi, useDemoOn, useToast } from "@/lib/api";
 import { Button, Dialog, Input, Notice, Pill, Table } from "@/components/ui/controls";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
@@ -81,6 +81,7 @@ function Shell() {
   // QA-80: the browser tab names the page, from the menu item the address belongs to; BK-384 (P-926): then the app's
   // name with the area's ("<page> · ExpatReady · Content"). A page reached from the draft bar, not the menu, names itself too.
   const here = nav.find((n) => n.match ? n.match(loc.pathname) : loc.pathname.startsWith(n.to)) ?? (loc.pathname === "/release" ? { label: "Review and release" } : loc.pathname === "/start" ? { label: "Starting points" } : undefined); // BK-5: Demo › Starting points
+  const demoOn = useDemoOn();   // DEMO-MENU
   const shownTab = useTabActive();   // PF-31: only the shown workspace tab names the browser tab (breaker m3 on 2fd5352aa)
   // BK-384 review I1: leaving Content gives the tab back the app's name (a page outside it never keeps "· Content").
   React.useEffect(() => {
@@ -93,7 +94,8 @@ function Shell() {
       badge={<Pill tone="warn" className="ml-1 hidden lg:inline-flex" title="Working prototype on a local demo database: simulated people signed in by role, no passwords, not production">Prototype · demo workspace</Pill>}
       controls={<>
         <RunChip />
-        <DemoControls loaded={!!session.data?.sampleLoaded} programsExist={(session.data?.counts?.programs ?? 0) > 0} />
+        {/* DEMO-MENU: the Demo menu only where /api/demo is served (a local copy); off it every demo route is a 404. */}
+        {demoOn ? <DemoControls loaded={!!session.data?.sampleLoaded} programsExist={(session.data?.counts?.programs ?? 0) > 0} /> : null}
         {/* BK-4a: the one person picker (all nine people, three groups); QA-54's case person is in it too. */}
         <PersonPicker area="studio" />
         <ThemeToggle />

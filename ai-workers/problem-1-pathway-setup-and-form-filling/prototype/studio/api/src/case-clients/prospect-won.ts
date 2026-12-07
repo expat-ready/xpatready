@@ -17,9 +17,11 @@ import type { AuditPort } from "../../../ports/audit.ts";
 import { CaseOpenedPayload, ClientCreatedPayload, EVENT, ProspectWonPayload } from "../../../ports/events.ts";
 import type { FoPersonPort } from "../../../ports/fo-person.ts";
 import { touchFirms, withFirm } from "../platform/firm-scope.ts";
+import { companyContactsOf } from "./company-contacts.ts"; // FO-98c
+import { NewCase } from "../../../contracts/runtime.ts"; // FO-98c (break m4): the opening's own rule for a principal's name
 
 type Tx = Prisma.TransactionClient;
-type Reader = Pick<Tx, "caseClient" | "moduleEvent" | "case" | "foRetainerVersion" | "platformStaff" | "configRelease">;
+type Reader = Pick<Tx, "caseClient" | "moduleEvent" | "case" | "foRetainerVersion" | "platformStaff" | "configRelease" | "foCompanyContact">;
 export const PROSPECT_WON_ACTOR = "system:prospect.won";
 /** The catch-up's one bypass use (on firm-scope.ts's frozen list), for the poll (live.ts) and this file's command. */
 export const CATCH_UP_USE = "cases.prospect-won.catch-up";
@@ -187,6 +189,9 @@ export async function offerOf(q: Reader, client: { id: string; firmId: string | 
   return { clientId: client.id, prospectId: client.prospectId, displayName: client.displayName, state: used ? "USED" : !won?.success ? "WITHDRAWN" : kindOf(won.data) !== client.displayKind ? "CHANGED" : "OPEN", combinationId, representativeActorId, wonVia: won?.success ? won.data.won_via : null };
 }
 
+/** FO-98c (BR-1): the refusal of a company case's principal who is not (or no longer) one of its live contacts. */
+const NOT_A_CONTACT = "Choose the principal applicant from the company's contacts. Nothing was opened.";
+
 export const OFFER_REFUSED = {
   NO_OFFER: "This client did not come from a won prospect, so there is no \"Open a case?\" offer for it. Open a case for the client instead.",
   USED: "A case was already opened from this offer. Open another case for the client instead.",
@@ -221,8 +226,32 @@ export async function openCaseFromOffer<A>(door: OpenDoor<A>, ctx: { staffId: st
   const staff = await door.db.platformStaff.findFirst({ where: { firmId: ctx.firmId, id: ctx.staffId }, select: { actorId: true } });
   const actor = door.actorOf(staff?.actorId ?? null) ?? door.problem(409, "Not possible now", "Your sign-in is not linked to a case user yet, so a case cannot be opened from here.", { code: "NO_CASE_USER" });
   const b = (body && typeof body === "object" && !Array.isArray(body) ? body : {}) as Record<string, unknown>;
-  const { clientId: _c, idempotencyKey: _k, ...given } = b;
-  const name = principalNameOf(client.displayName);   // the opening's own limits (2 to 120): a name outside them is asked for
+  const { clientId: _c, idempotencyKey: _k, principalContactId, ...given } = b;
+  // FO-98c (BR-1, BR-2, BR-3): a won company's principal applicant is one of its live contacts, named by person id, never
+  // a typed name and never the company; its program is the offer's or the body's, never a Corporate pathway's (the
+  // employer's own LMIA file is CS-98b's). Each refusal is before anything is written; the contact is checked again
+  // inside the opening's transaction, so a contact ended meanwhile opens nothing.
+  const company = client.displayKind === "COMPANY";
+  const contactOf = async (q: Reader) => (await companyContactsOf(q, client.firmId, client.foCompanyId)).find((x) => x.personId === String(principalContactId).toLowerCase());
+  if (!company && principalContactId !== undefined)
+    door.problem(422, "Not a company's case", "This client is a person, so the principal applicant is the client. Leave out the contact. Nothing was opened.", { code: "PRINCIPAL_CONTACT_NOT_HERE", fields: { principalContactId: "Only a company's case takes a contact as principal applicant." } });
+  if (company && given.principal !== undefined)
+    door.problem(422, "Choose a contact", "A company's case takes its principal applicant from the company's contacts, never a typed name. Nothing was opened.", { code: "PRINCIPAL_FROM_CONTACTS", fields: { principalContactId: "Choose the principal applicant from the company's contacts." } });
+  if (company && principalContactId === undefined)
+    door.problem(422, "Choose the principal applicant", NOT_A_CONTACT, { code: "PRINCIPAL_NOT_A_CONTACT", fields: { principalContactId: "Choose the principal applicant from the company's contacts." } });
+  if (company && !given.combinationId && !offer.combinationId)
+    door.problem(422, "Choose a program", "Choose the program this case is for. Nothing was opened.", { code: "PROGRAM_REQUIRED", fields: { combinationId: "Choose a program." } });
+  // BR-3, before the opening's own checks (a Corporate program that is not startable would otherwise answer its 409 first).
+  const programId = (given.combinationId ?? offer.combinationId) as string | null;
+  if (company && programId && typeof programId === "string" && UUID.test(programId) && (await door.clientTypeOf(door.db as unknown as Tx, programId)) === "CORPORATE")
+    door.problem(422, "Not a program for this case", "This program is the employer's own application, whose principal applicant is the company; it opens from the LMIA file, not from here. Choose the worker's program. Nothing was opened.", { code: "PROGRAM_NOT_OFFERED", fields: { combinationId: "Choose the worker's program." } });
+  const contact = company ? (await contactOf(door.db)) ?? door.problem(422, "Not one of the company's contacts", NOT_A_CONTACT, { code: "PRINCIPAL_NOT_A_CONTACT", fields: { principalContactId: "Choose the principal applicant from the company's contacts." } }) : null;
+  // The opening's own limits (2 to 120): a name outside them is asked for (a person client), or refused (a contact's).
+  const name = contact ? principalNameOf(contact.name) ?? door.problem(422, "Name too short", `The contact's name${contact.name ? `, "${contact.name}",` : ""} is shorter than the 2 characters a principal applicant's name needs. Correct the contact's name on the prospect page first. Nothing was opened.`, { code: "PRINCIPAL_NAME_TOO_SHORT", fields: { principalContactId: "This contact's name is too short to be a principal applicant's." } }) : principalNameOf(client.displayName);
+  // Break m4: a contact's name the opening's own rule refuses (one emoji, a zero-width or control character) is refused
+  // here in the row's words, never as a 400 on a principal field the request did not send.
+  if (contact && name && !NewCase.shape.principal.safeParse({ displayName: name }).success)
+    door.problem(422, "Name not usable", `The contact's name cannot be a principal applicant's as it is on file (it is too short, or holds control or invisible characters). Correct the contact's name on the prospect page first. Nothing was opened.`, { code: "PRINCIPAL_NAME_TOO_SHORT", fields: { principalContactId: "This contact's name cannot be a principal applicant's as it is." } });
   // FO-8-f1: the principal of an opening from the offer is the offer's own (the won prospect's person). A body principal
   // naming someone else is refused before the opening starts (nothing is written); one is taken only when the offer has none.
   const askedFor = (given.principal as { displayName?: unknown } | undefined)?.displayName;
@@ -235,8 +264,9 @@ export async function openCaseFromOffer<A>(door: OpenDoor<A>, ctx: { staffId: st
     // The client followed its prospect while this call waited: what was pre-filled is no longer the client's.
     refuse(now.displayKind !== client.displayKind || now.displayName !== client.displayName ? { ...offer, state: "CHANGED" } : await offerOf(tx, now, opened.id));
     const clientType = await door.clientTypeOf(tx, opened.combinationId);
+    if (company && !(await contactOf(tx))) door.problem(422, "Not one of the company's contacts", NOT_A_CONTACT, { code: "PRINCIPAL_NOT_A_CONTACT", fields: { principalContactId: "Choose the principal applicant from the company's contacts." } });
     await door.audit.record(tx, { firmId: ctx.firmId, actor: `staff:${ctx.staffId}`, action: EVENT.CASE_OPENED, entity: "fo_prospect", entityKey: offer.prospectId, caseId: opened.id,
-      summary: `A case was opened from the "Open a case?" offer.`, detail: { clientId: client.id, caseId: opened.id, caseNumber: opened.caseNumber, prospectId: offer.prospectId },
+      summary: `A case was opened from the "Open a case?" offer.`, detail: { clientId: client.id, caseId: opened.id, caseNumber: opened.caseNumber, prospectId: offer.prospectId, ...(contact ? { principalContactId: contact.personId } : {}) },
       before: null, after: { caseId: opened.id, caseNumber: opened.caseNumber, clientId: client.id, combinationId: opened.combinationId ?? null } });
     await tx.moduleEvent.create({ data: { firmId: ctx.firmId, type: EVENT.CASE_OPENED, subjectId: opened.id,
       payload: CaseOpenedPayload.parse({ firm_id: ctx.firmId, prospect_id: offer.prospectId, client_id: client.id, case_id: opened.id, case_number: opened.caseNumber, client_type: clientType }) } });
