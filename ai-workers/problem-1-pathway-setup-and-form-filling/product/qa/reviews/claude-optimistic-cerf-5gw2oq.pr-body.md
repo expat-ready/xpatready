@@ -52,7 +52,8 @@ Round 1 on 5f35f3dc0d (`product/screens/R1.52/review-pf19mi-2b.md`, `break-repor
 * Review Nit 2 (placeholders in this body): filled here.
 * Break m2 (compose still says "Connect it again" when the address is now another mailbox's): fixed in the commit after eb9b27891b (compose passes the address; M12 line extended).
 * Break m3 (a suppressed `tagged+news@` does not cover `tagged@`): not changed; outside the Done when and the Lead's ruling (the tag is stripped from the address sent to). Added to question 1.
-Round 2: ROUND2
+Round 2 (diff only, 5f35f3dc0d..59e0e3519a; the same file's "Round 2"): **reviewer Approve 59e0e3519a** (0 Important, 1 Nit). Every round-1 finding confirmed fixed, with the reviewer's own mutations (lead rule `true`, show check removed, inactive owner kept, compose without the address) each failing a test.
+* Round 2 Nit (compose now gets the reply's MAILBOX_ADDRESS_ELSEWHERE words, "The address this email came to …", wrong for a new email): not changed here, so the approved code stays as reviewed; compose has no route yet. Proposed with question 1's row: word it for both routes.
 
 ## Deviations (said, not silent)
 * The visibility check is not asked in the person's **own** mailbox: the email came to them and is in their mailbox already, so the reply shows nothing they do not hold, and refusing it would stop someone answering their own mail. Every other email (a firm mailbox's; a colleague's, which is 403 anyway) is checked, and checked before the colleague answer, so a record the person cannot see is a plain 404.
@@ -63,6 +64,8 @@ Round 2: ROUND2
 2. **Question for the tech lead (the reviewer's):** a reply to an email filed to a case is a 404 for everyone until the case side registers its matcher in `features/platform-messages.ts` (fail-closed). Recommendation: a one-line note on the case side's mail-match row so it is registered when cases file email.
 
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (PF-19mi only; no PF-19mi-2b row before this), origin/main at da282c49d3 (`reply.ts` had no visibility check, `ccGate` matched exactly, `MailMatcher` had no `visible`), `qa/BUGS.md` (nothing on mailbox reply); open PRs not listed from this copy (P-936 hold: no GitHub reads while committing locally). none
+Reviewer: Approve 59e0e3519a21d5567279e5bc8f2d29bcf7ed4fef
+(Staged for the Lead to check and post, P-911: the Opus reviewer's round 2, diff 5f35f3dc0d..59e0e3519a, Approve with 1 Nit; the breaker's round 1 on 5f35f3dc0d: pass, its m1 and m2 fixed in that diff. Every commit after 59e0e3519a is records only: this body and the review files.)
 Docs read: none (no new library API: Prisma, zod and Nest as across `api/src`).
 Breaker: yes (a permission change: who may answer a filed email).
 Cost: US$0 (no model call; live AI off).

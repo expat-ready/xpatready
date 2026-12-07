@@ -42,3 +42,28 @@ Journey test: not applicable. The change has no screen, and the reply route is n
 * The case side's `MailMatcher` (with `visible`) must be registered in `features/platform-messages.ts` when cases file email. Until then, a reply to a case-filed email is a 404 for everyone (V2). This is fail-closed and correct, but it needs a row or note on the case-matcher work so it is not forgotten.
 
 Verdict: Changes 5f35f3dc0dec44156cb5d433c4573aa612173850
+
+## Round 2
+
+0 Important, 1 Nit, 0 Pre-existing
+
+Head reviewed: `59e0e3519a21d5567279e5bc8f2d29bcf7ed4fef` (code), diff only: `git diff 5f35f3dc0d..59e0e3519a` (`matcher.ts`, `reply.ts`, `tests/check_pf19mi_inbound.ts`, plus the round-1 review and break files), and the PR body's "Review" section at `21620f7eb1`.
+Journey test: not applicable, as in round 1 (no screen).
+
+### Round-1 findings
+* **Important 1 (the lead half of `visible` untested): fixed, root cause.** The test now files a real email to a lead through the sync and the real `FrontOfficeMailMatcher`. V3 covers four cases: someone else's lead → 404 even with assign; no show → 404 even to the owner, nothing written; the owner → QUEUED; owner deactivated → assign answers and a plain sender gets 404. V4 calls `FrontOfficeMailMatcher.visible` directly: an existing lead and prospect are seen, while a missing lead, a missing prospect and another firm's prospect are not. Mutations in a scratch worktree, removed afterwards:
+  * the lead branch returns `true`: V3 ×2 and V4 fail (102/105);
+  * the show-key check removed: V3 fails (104/105);
+  * a deactivated owner no longer counted as none: the check stops (an unexpected 200/throw at `assignAfter`), so it is caught;
+  * compose without the address: M12 fails (104/105).
+* **Nit 2 (show key, also break m1): fixed.** `matcher.ts:60` returns false without `agent/prospect:show`. The doc comment now says so. The tests' contexts add `SHOW` where they expect sight, so V1 and V2 still test what they did.
+* **Nit 3 (PR body placeholders): fixed.** `TYPECHECK_RESULT` and `REVIEW_RESULT` are gone. "Round 2: ROUND2" waits for this verdict.
+* **Break m2 (compose's 409): fixed.** `reply.ts:132,135` select the address and pass it to `mayUse`. The M12 line asserts `takenCompose` is `409 MAILBOX_ADDRESS_ELSEWHERE`.
+* **Run:** `check_pf19mi_inbound.ts` on the head gives **105 passed, 0 failed**. The only callers of `FrontOfficeMailMatcher` are the feature wiring and this suite, and every starter role that holds the send key also holds show, so no other suite or role is affected.
+
+### New in the diff
+1. **Nit: compose now shows the reply wording (`reply.ts:43`, used from compose at `:135`); bug class "wrong words".** `ADDRESS_ELSEWHERE` says "The address this email came to … so the reply cannot go out from here". From compose there is no email it came to and no reply. Fix: word it for both routes, for example "This mailbox's address is now connected as a different mailbox, so this cannot go out from here." The M12 assertion compares the constant, so it follows. Not blocking: the reply route is not on the demo yet, and the code and status are right.
+
+Note: five `xr_studio_pf19mi_*` databases (pids 4900, 5442, 6000, 16373, 23360) are on 127.0.0.1:54329 and I cannot tie them to this round's runs (each run drops its own database in its `finally` block). I left them for `prune-test-dbs.sh`.
+
+Verdict: Approve 59e0e3519a21d5567279e5bc8f2d29bcf7ed4fef
