@@ -239,7 +239,7 @@ function RetainerBody({ id }: { id: string }) {
               <li key={i.letter} className="flex min-w-0 items-start gap-1.5 text-xs" data-code-item-line={i.letter} data-present={i.present} title={`s. ${i.section}: ${i.text}`}>
                 {i.present ? <Check className="mt-0.5 size-3.5 shrink-0 text-text-ok" aria-hidden /> : <Circle className="mt-0.5 size-3.5 shrink-0 text-text-muted" aria-hidden />}
                 <span className="sr-only">{i.present ? "marked" : "not marked"}: </span>
-                <span className={`min-w-0 truncate ${i.present ? "" : "text-text-muted"}`}>({i.letter}) {i.text}</span>
+                <span className={`line-clamp-2 min-w-0 [overflow-wrap:anywhere] ${i.present ? "" : "text-text-muted"}`}>({i.letter}) {i.text}</span>
               </li>))}</ul>
             <FoldOut className="mt-2" summaryClassName="text-xs text-text-muted" summary="Details" data-code-details>
               <p className="mt-1 text-xs text-text-muted">{r.codeChecklist.legalReading}. The list comes from the Code, s. {r.codeChecklist.source.section.replace(/^s\. /, "")}, current to {r.codeChecklist.source.currentTo}; each item is marked when this agreement's template carries its placeholder or clause marker.</p>

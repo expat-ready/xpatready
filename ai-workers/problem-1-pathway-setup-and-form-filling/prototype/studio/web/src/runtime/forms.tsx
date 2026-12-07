@@ -242,8 +242,8 @@ function Evidence({ f, latest, facts, emptyFields, notYet }: { f: CaseForm; late
           : !f.trial_passed ? (f.trial_why ?? "This form's filling is not proven yet, so a copy is for checking only.")
           : "This form's filling is proven by its fill trial: a copy can be filed."}</li>
         <li>{facts ? `${facts} fact${facts === 1 ? "" : "s"} still to answer or confirm (listed below).`
-          : "Every required fact this form reads is confirmed and passes its checks. Whether the filing is Ready to file is under Ready to file below."}</li>
-        {emptyFields ? <li>IRCC's form marks {emptyFields === 1 ? "a form field" : `${emptyFields} form fields`} mandatory that a copy made now leaves empty (listed below); Ready to file waits on them until they are fixed or passed with a reason.</li> : null}
+          : "Every required fact this form reads is confirmed and passes its checks. Whether the whole filing can go is said once, for the filing, further down."}</li>
+        {emptyFields ? <li>IRCC's form marks {emptyFields === 1 ? "a form field" : `${emptyFields} form fields`} mandatory that a copy made now leaves empty (listed below); the filing waits on them until they are fixed or passed with a reason.</li> : null}
         {f.for_filing && f.needs_validate ? <li>{v ? `Validated copy read back on ${when(v.at)}: ${v.read_back.equal} of ${v.read_back.written} values equal${v.barcodes?.expected ? `; barcodes ${v.barcodes.decoded} of ${v.barcodes.expected} read` : ""}.`
           : latest?.validated_elsewhere ? "Sample: the validated file is not in these working files, so this copy is not filed or locked as validated."
           : "A barcode form: IRCC returns it unprocessed unless it was validated in Adobe, so the validated copy is read back here before it is filed."}</li> : null}
