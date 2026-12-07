@@ -1,0 +1,57 @@
+Title: screens: IR-6 — the case page opens on an Overview (title in words, readiness ring, next step, deadline), a sticky "On this page" index, the panels in its order
+
+**IR-6 build (Lead 48; second track, from the merged concept `product/screens/IR-6/concept.md`, https://github.com/expat-ready/xpatready/pull/5589, and `product/design/second-track-IR-rows-2026-12-07.md`).** Case page files only. No migration; no API change; no shared contract changed. No overlap with IR-5 (merged https://github.com/expat-ready/xpatready/pull/5585).
+
+## Explainer
+What changed: the case page used to open on a long column of panels with the case number as the heading. Now it opens on an Overview a person can read in five seconds.
+* Title in words (BR-1): "Client A family · Visitor visa" (more than one person, a person client), else "<client> · <program>"; the case number and reference stay, small and muted, after it.
+* Three cards (`web/src/runtime/case-overview.tsx`):
+  * Readiness (BR-2): a ring with the server's lowest filing figure (C7.10, the same number as the readiness pill, which moved here), the filings counted by their states as text ("1 submitted · 2 ready · 1 not ready"), and "How this is worked out" to Ready to file. Its own loading, error (with Retry; never 0 %) and all-submitted states.
+  * Next step (BR-3): one sentence and the Overview's only primary button, in order: case closed; a government step overdue or due today; then the client card's own state (QA-427 `client-card.ts`: client answers, confirm, prepare, in review, approved, submitted); "Nothing to do on this case now" when none applies. The client card's old "Next:" line moved here.
+  * Deadline (BR-4): the nearer of the current stage's deadline and the open government steps' due dates, with the server's days left; "Overdue" in words and colour; "No deadline set".
+* One line under them (BR-7, BR-8): the people ("Client A, Partner, 2 children"), the notes ("3 notes · latest 6 Dec 2026", or "Sign in to see notes"), the questionnaire card's state.
+* A sticky "On this page" index (`case-index.tsx`, BR-5, BR-6): Overview, People, Documents, Forms, Review, Submission and fees, Steps, Notes; one row, which scrolls on its own at 375 px; plain in-page addresses so Back works; the section takes focus; `aria-current="location"`; the jump offset grows by the index's height so no heading lands under either bar (WCAG 2.4.11). An address on load (#forms, #agent-view) is followed while the panels above it draw, and stops as soon as the reader scrolls, types or clicks.
+* The panels in the index's order (`cases.tsx`); each panel is unchanged.
+* Rules in one pure file (`case-overview-rules.ts`): `caseTitle`, `peopleLine`, `figureCounts`, `nearestDue`, `nextStepOf`, `CASE_SECTIONS`; nothing works out a figure or a date in the browser.
+
+Why: the investor-ready audit's IR-6: a case should say who, where it stands and what is next before any panel.
+What could break: a browser test that read the client card's "Next:" line (`check_qa427_client_card_browser.cjs`, `check_bk4c.ts`: both updated, pass) or the panel order (`check_c41_section_order_browser.cjs`: passes unchanged).
+
+## Plan
+1. Rules as a pure file, with a pass and a fail per rule (done). 2. Overview and index, the panels in order (done). 3. `check_ir6_case_overview_browser.ts`, the S1–S6 walk at 1440, 1024 and 375 px with axe (done). 4. The case page's browser suites, reviewer and breaker (Opus), staged Approve line.
+
+## Done when; stop after 3 tries on any failing step
+* `tests/check_ir6_case_overview_browser.ts` passes (40 checks, exit 0): the rules (a pass and a fail each); the title; the DOM order (Overview, index, then the sections in the index's order); ring = the server's case figure; the counts; the next step for client answers, an overdue government step (its button opens Government steps; confirm and prepare are walked by qa427); "No deadline set" then an overdue deadline; the notes line signed out and signed in after a note is written; each BR-5 hook once; axe with no serious or critical issue at 1440, 1024 and 375 px; an index jump moves focus and the address, Back returns; #forms and #agent-view on load; at 1024 the index is one row and works by keyboard; at 375 the Overview and index fit and the cards stack.
+
+Mutation: nextStepOf's government-step-due rule removed -> `tests/check_ir6_case_overview_browser.ts` fails (run here: 39 passed, 1 failed, "IR-6 BR-3 pass: a government step overdue is the next step")
+
+## Checks and results
+* `npx tsx --tsconfig api/tsconfig.json tests/check_ir6_case_overview_browser.ts 4446 xr_studio_screens_ir6`: 40 passed, 0 failed (exit 0) at c716f70.
+* Case page suites by their usage lines on the isolated copy: `check_qa427_client_card_browser.cjs` 17 passed, 0 failed (exit 0); `check_c41_section_order_browser.cjs` 29/29 (exit 0); CHECKS_PENDING.
+* `check_bk4c.ts` 16/16 (exit 0). `web` `tsc --noEmit`: exit 0.
+* `graph.mjs --check`: G1 0, G2 0, G4 0, G5 0 (graph.json unchanged) · `count-any.mjs --against origin/main`: 413 explicit `any`, the same as the base.
+* Walk at 1440 px: S1–S6 walked by the check above (it also walks 1024 and 375 px). The qa lane's own walk is the gate for the second track.
+
+Duplicate check: no open PR names IR-6 (read 13:3x IST per Lead 48); the earlier draft https://github.com/expat-ready/xpatready/pull/5518 is closed; IR-5 (https://github.com/expat-ready/xpatready/pull/5585, merged) touched other files; BACKLOG.md and qa/BUGS.md name no other row on the case page's Overview.
+Docs read: none (no new library API; `ResizeObserver` and `scrollIntoView` as the browser defines them, already used in the app).
+Card: `web/src/runtime/MODULE.rows/IR-6.md` (Entry points `case-overview.tsx`, `case-index.tsx`, `case-overview-rules.ts`; Tests `check_ir6_case_overview_browser.ts`).
+
+Touched files (all under `prototype/studio/`): `web/src/runtime/case-overview-rules.ts` (new), `case-overview.tsx` (new), `case-index.tsx` (new), `cases.tsx`, `web/src/styles/index.css` (one line: `scroll-padding-top` reads `--case-jump`), `web/src/runtime/MODULE.rows/IR-6.md` (new), `tests/check_ir6_case_overview_browser.ts` (new), `tests/check_bk4c.ts`, `tests/check_qa427_client_card_browser.cjs`. None of the brief's no-touch paths.
+
+On the demo: open Cases → the Visitor visa family case: the Overview first ("Client A family · Visitor visa", the ring, "Client A answers on their phone, for everyone travelling.", "No deadline set", the people and notes line), then the "On this page" row; click Forms, then Back.
+Cost: US$0 (live AI off, no paid call, no priced button). Context share: about 45%.
+
+Pre-existing: at 375 px the Forms panel's "Validated in Adobe…" tag (`web/src/runtime/forms.tsx`, untouched) widens the page so it scrolls sideways; the IR-6 check scopes its 375 px fit to the Overview and the index. Recommended: a small later row.
+
+## Questions for the tech lead
+The concept's three questions had no answer on https://github.com/expat-ready/xpatready/pull/5589 or in DECISIONS.md, so this build takes each recommended option; each is a small change if you choose otherwise.
+1. **Title (concept Q1):** client and program as the heading, the case number and reference small after it. Recommended: keep.
+2. **Program name (concept Q2):** no API change: the name is the current stage's `combination` from the stages read the page already makes (better than the case list's workaround the concept named). Recommended: keep; a server field later if a case without stages needs it.
+3. **Ring (concept Q3):** the server's lowest figure among filings not yet submitted (the pill's number), the counts as text. Recommended: keep.
+4. **Wording deviation:** the concept's "Record <step>" next step reads "Answer the <step>: overdue." / "…: due today." (the person answers the government's request; Record is the button inside Government steps). Recommended: keep.
+
+REVIEW_PENDING
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_0193mKou6Dn5rDxoGYsJ8Azx
