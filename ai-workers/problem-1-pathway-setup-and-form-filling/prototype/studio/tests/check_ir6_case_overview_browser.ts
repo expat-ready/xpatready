@@ -167,7 +167,8 @@ ok("IR-6 BR-7 pass: signed in, the Overview counts the notes with the latest dat
 await p.setViewportSize({ width: 1024, height: 800 }); await p.goto(`${BASE}/cases/${id}`); await settle(p);
 ok("IR-6 S6: 1024 px: no sideways page scroll; the index is one row", await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1) && (await p.evaluate(() => { const l = [...document.querySelectorAll("[data-case-index-link]")].map((a) => Math.round(a.getBoundingClientRect().top)); return new Set(l).size; })) === 1);
 await axe(p, "1024 px");
-await p.locator("#overview [data-overview-notes]").focus(); await p.keyboard.press("Tab"); await p.keyboard.press("Tab");
+// The notes link is the Overview line's last stop (review round 1 nit: the questionnaire state is words, not a link).
+await p.locator("#overview [data-overview-notes]").focus(); await p.keyboard.press("Tab");
 ok("IR-6 S6: keyboard: Tab from the Overview's line reaches the index's first link", (await p.evaluate(() => document.activeElement?.getAttribute("data-case-index-link"))) === "overview", await p.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
 await p.keyboard.press("Tab"); await p.keyboard.press("Enter"); await p.waitForTimeout(800);
 ok("IR-6 S6: Enter on an index link jumps (People)", new URL(p.url()).hash === "#people", p.url());
