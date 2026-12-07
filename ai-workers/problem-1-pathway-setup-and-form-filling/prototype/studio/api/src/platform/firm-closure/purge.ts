@@ -17,8 +17,10 @@
 //      with counts, backup copies expire at deleted at + 35 days, SA-2-21) and one `firm.purged` audit line. Any failure
 //      rolls the whole purge back (a purger refused by a foreign key included). "Blocked" raises AlertPort's firm_closure_blocked (one alert kind for the whole firm exit) with a PF-11c.* rule naming the step.
 // Audit lines are never purged (BR-1, BR-8) and platform_firm stays. A second run finds the record and does nothing. A
-// record is final only with its own firm.purged line (entity key = the record's id): a record without it is blocked
-// PF-11c.record_without_purge, never "done" (review r2 M2r; the database refuses moving a recorded firm out of DELETED).
+// record counts as done only with its own firm.purged line (entity key = the record's id) AND no row of the firm left in
+// any firm table but the kept ones, read from the data (review r3 I1: a firm-scoped writer could forge the record and the
+// line, never the empty tables); else blocked PF-11c.record_without_purge. The same emptiness is checked after the purgers
+// run, before the record is written (rule 7 proven, not declared). The database keeps a recorded firm DELETED.
 // Legal readings: Unconfirmed: no counsel.
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
@@ -62,6 +64,9 @@ export type PurgeResult =
 const ALL: [{ kind: "ALL_FIRM_DATA" }] = [{ kind: "ALL_FIRM_DATA" }];
 const json = (v: unknown) => JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? x.toString() : x));
 type Kept = { module: string; sets: KeptRows[] };
+type FirmTable = { name: string; sql: string; byId: boolean; byKey: boolean };
+/** A purger left a row of the firm behind (rule 7): the transaction rolls back, nothing is recorded. */
+class RowsRemain extends Error { constructor(tables: string) { super(`firm purge: rows remain in ${tables}`); this.name = "RowsRemain"; } }
 
 export class FirmPurge {
   constructor(private readonly d: PurgeDeps) {}
@@ -69,6 +74,7 @@ export class FirmPurge {
   /** Purges one closed firm, in the caller's firm scope (the sweep's withFirm, or a test). */
   async runFirm(firmId: string): Promise<PurgeResult> {
     const id = firmScope(firmId).firmId, now = this.d.now(), holds = this.d.holds;
+    const purgers = this.d.registry.purgers();
     const first = await this.d.db.$transaction(async (tx) => {
       const firm = await tx.platformFirm.findFirst({ where: { id }, select: { status: true } });
       if (firm?.status !== "DELETED") return { state: "not_closed" as const };
@@ -89,7 +95,6 @@ export class FirmPurge {
     if (!(await archive.get(first.closureKey).catch(() => null))) return this.blocked(id, "PF-11c.no_closure_copy");
 
     const order: PurgeOrder = { firmId: id, deletionId: randomUUID() };
-    const purgers = this.d.registry.purgers();
     if (!purgers.length) return this.blocked(id, "PF-11c.no_purgers");
     if ((await this.uncovered(purgers)).length) return this.blocked(id, "PF-11c.tables_uncovered");
     // Rule 3: the floored rows, copied to the write-once archive and read back before anything is deleted.
@@ -128,6 +133,9 @@ export class FirmPurge {
           purged[p.module] = { outcome: out.outcome, rows: out.rows };
           rows += out.rows;
         }
+        // Rule 7 proven: no row of the firm is left in any firm table but the kept ones, before the final record.
+        const left = await this.leftRows(tx, [id]);
+        if (left.size) throw new RowsRemain([...left.values()].flat().join(", "));
         const expires = backupExpiresAt(now);
         await tx.platFirmDeletion.create({ data: { id: order.deletionId, firmId: id, deletedAt: now, archiveKeys, modulesPurged: purgers.map((p) => p.module), purged, backupExpiresAt: expires } });
         await this.d.audit.record(tx, { firmId: id, actor: PURGE_ACTOR, action: PURGED_ACTION, entity: "plat_firm_deletion", entityKey: order.deletionId,
@@ -138,25 +146,56 @@ export class FirmPurge {
       }, { timeout: CLOSE_TX_TIMEOUT_MS, maxWait: CLOSE_TX_TIMEOUT_MS });
     } catch (e) {
       logPort.error("firm_purge_failed", e, { firmId: id });
-      return this.blocked(id, "PF-11c.purge_failed");
+      return this.blocked(id, e instanceof RowsRemain ? "PF-11c.rows_remain" : "PF-11c.purge_failed");
     }
   }
 
-  /** Rule 7: the firm tables no registered purger names and that are not kept on purpose (empty: the purge may run). */
-  async uncovered(purgers: ReturnType<FirmPurgePort<Tx>["purgers"]>): Promise<string[]> {
-    const tables = await this.d.db.$queryRaw<{ t: string }[]>`select c.relname as t from pg_class c join pg_namespace n on n.oid = c.relnamespace
-      join pg_attribute a on a.attrelid = c.oid where n.nspname = current_schema() and c.relkind in ('r', 'p') and not c.relispartition
-      and a.attname = 'firm_id' and not a.attisdropped order by 1`;
-    const covered = new Set([...this.d.keptTables, ...purgers.flatMap((p) => p.tables)]);
-    return tables.map((r) => r.t).filter((t) => !covered.has(t));
+  /** Every table holding a firm's rows: a firm_id column (the firm's id) or a firm_key column (its key; the case side's
+   *  counters), in every schema but the system ones, as `schema.table` outside public (review r3 nits 3 and 4). */
+  private async firmTables(q: Pick<Tx, "$queryRaw">): Promise<FirmTable[]> {
+    const rows = await q.$queryRaw<{ s: string; t: string; byId: boolean; byKey: boolean }[]>`select n.nspname as s, c.relname as t,
+      bool_or(a.attname = 'firm_id') as "byId", bool_or(a.attname = 'firm_key') as "byKey" from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      join pg_attribute a on a.attrelid = c.oid where n.nspname not in ('pg_catalog', 'information_schema') and n.nspname !~ '^pg_'
+      and c.relkind in ('r', 'p') and not c.relispartition and a.attname in ('firm_id', 'firm_key') and not a.attisdropped group by 1, 2 order by 1, 2`;
+    return rows.map((r) => ({ name: r.s === "public" ? r.t : `${r.s}.${r.t}`, sql: `"${r.s.replace(/"/g, '""')}"."${r.t.replace(/"/g, '""')}"`, byId: r.byId, byKey: r.byKey }));
   }
 
-  /** A deletion record, final only with its own firm.purged line (review r2 M2r): "done", or "unproven" when the line is missing. */
+  /** Rule 7: the firm tables no registered purger names and that are not kept on purpose (empty: the purge may run). The
+   *  catalogue finding no firm table at all (a wrong search path, a wrong role) blocks too, never passes (review r3 nit 4). */
+  async uncovered(purgers: ReturnType<FirmPurgePort<Tx>["purgers"]>): Promise<string[]> {
+    const tables = await this.firmTables(this.d.db);
+    if (!tables.some((t) => t.name === "audit_event")) return ["(the catalogue shows no firm table)"];
+    const covered = new Set([...this.d.keptTables, ...purgers.flatMap((p) => p.tables)]);
+    return tables.map((t) => t.name).filter((t) => !covered.has(t));
+  }
+
+  /** Per firm, the firm tables (kept ones aside) that still hold a row of it: read from the data, which no firm-scoped
+   *  writer can fake (review r3 I1). One query per table for all the firms asked. */
+  async leftRows(q: Pick<Tx, "$queryRaw" | "$queryRawUnsafe">, firmIds: string[]): Promise<Map<string, string[]>> {
+    const out = new Map<string, string[]>();
+    if (!firmIds.length) return out;
+    const firms = await q.$queryRawUnsafe<{ id: string; key: string }[]>(`select id::text as id, key from platform_firm where id = any($1::uuid[])`, firmIds);
+    const ids = firms.map((f) => f.id.toLowerCase()), keys = firms.map((f) => f.key), idOfKey = new Map(firms.map((f) => [f.key, f.id.toLowerCase()]));
+    for (const t of await this.firmTables(q)) {
+      if (this.d.keptTables.includes(t.name)) continue;
+      const params: string[][] = [], arg = (v: string[]) => "$" + params.push(v) + "::text[]";
+      const where = [t.byId ? `firm_id::text = any(${arg(ids)})` : "", t.byKey ? `firm_key = any(${arg(keys)})` : ""].filter(Boolean).join(" or ");
+      const sel = `${t.byId ? "firm_id::text" : "null::text"} as id, ${t.byKey ? "firm_key" : "null::text"} as key`;
+      for (const r of await q.$queryRawUnsafe<{ id: string | null; key: string | null }[]>(`select distinct ${sel} from ${t.sql} where ${where}`, ...params)) {
+        const f = r.id?.toLowerCase() ?? (r.key ? idOfKey.get(r.key) : undefined);
+        if (f && ids.includes(f)) out.set(f, [...(out.get(f) ?? []), t.name]);
+      }
+    }
+    return out;
+  }
+
+  /** A deletion record counts as done only with its own firm.purged line and no row of the firm left (review r2 M2r, r3
+   *  I1): "done", or "unproven" when either is missing. */
   private async recorded(tx: Tx, id: string): Promise<{ state: "done" | "unproven" } | null> {
     const rec = await tx.platFirmDeletion.findFirst({ where: { firmId: id }, select: { id: true } });
     if (!rec) return null;
     const line = await tx.auditEvent.findFirst({ where: { firmId: id, action: PURGED_ACTION, entity: "plat_firm_deletion", entityKey: rec.id }, select: { id: true } });
-    return { state: line ? "done" : "unproven" };
+    return { state: line && !(await this.leftRows(tx, [id])).size ? "done" : "unproven" };
   }
 
   private async keptOf(tx: Tx, order: PurgeOrder, purgers: ReturnType<FirmPurgePort<Tx>["purgers"]>): Promise<Kept[]> {
@@ -197,7 +236,9 @@ export class FirmPurge {
       const all = await this.d.db.platformFirm.findMany({ where: { status: "DELETED" as const }, select: { id: true }, orderBy: { id: "asc" } });
       const recs = await this.d.db.platFirmDeletion.findMany({ select: { id: true, firmId: true } });
       const lines = new Set((await this.d.db.auditEvent.findMany({ where: { action: PURGED_ACTION, entity: "plat_firm_deletion", entityKey: { in: recs.map((r) => r.id) } }, select: { firmId: true, entityKey: true } })).map((l) => `${String(l.firmId).toLowerCase()}|${l.entityKey}`));
-      const done = new Set(recs.filter((r) => lines.has(`${r.firmId.toLowerCase()}|${r.id}`)).map((r) => r.firmId.toLowerCase()));   // a record without its line stays due: blocked, alerted (r2 M2r)
+      const lined = recs.filter((r) => lines.has(`${r.firmId.toLowerCase()}|${r.id}`)).map((r) => r.firmId.toLowerCase());
+      const left = await this.leftRows(this.d.db, lined);
+      const done = new Set(lined.filter((f) => !left.has(f)));   // a record without its line, or with the firm's rows left, stays due: blocked, alerted (r2 M2r, r3 I1)
       const due = all.filter((f) => !done.has(f.id.toLowerCase()));
       const { failed: lost } = await touchEachFirm(this.d.db, due.map((f) => f.id));
       return { firms: due.filter((f) => !lost.has(f.id.toLowerCase())), unrecorded: lost.size };

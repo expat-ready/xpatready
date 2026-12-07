@@ -38,7 +38,10 @@ CREATE TRIGGER "0_pf12_firm_first" BEFORE INSERT OR UPDATE ON "plat_firm_deletio
 CREATE FUNCTION plat_firm_deletion_final() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF TG_OP = 'INSERT' THEN
-    IF NOT EXISTS (SELECT 1 FROM platform_firm f WHERE f.id = NEW.firm_id AND f.status = 'DELETED') THEN
+    -- Locked (break r3 M2a): a concurrent switch of the firm back to live waits for this transaction, and a pending one
+    -- makes this read wait and see its result, so a live firm never ends up with a record.
+    PERFORM 1 FROM platform_firm f WHERE f.id = NEW.firm_id AND f.status = 'DELETED' FOR SHARE;
+    IF NOT FOUND THEN
       RAISE EXCEPTION 'plat_firm_deletion: a deletion record is written only for a closed (DELETED) firm' USING ERRCODE = 'check_violation';
     END IF;
     RETURN NEW;
@@ -49,8 +52,14 @@ END $$;
 -- and set itself ACTIVE again, leaving a live firm with a final record). A row trigger on platform_firm's status.
 CREATE FUNCTION platform_firm_stays_deleted() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  IF OLD.status = 'DELETED' AND NEW.status IS DISTINCT FROM 'DELETED'
-     AND EXISTS (SELECT 1 FROM plat_firm_deletion d WHERE d.firm_id = OLD.id) THEN
+  -- Review r3 nit 2: every write path, not UPDATE alone: a recorded firm's row is never deleted, nor (re)inserted live.
+  IF TG_OP = 'DELETE' THEN
+    IF EXISTS (SELECT 1 FROM plat_firm_deletion d WHERE d.firm_id = OLD.id) THEN
+      RAISE EXCEPTION 'platform_firm: a firm with a deletion record stays DELETED (its row is kept)' USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN OLD;
+  END IF;
+  IF NEW.status IS DISTINCT FROM 'DELETED' AND EXISTS (SELECT 1 FROM plat_firm_deletion d WHERE d.firm_id = NEW.id) THEN
     RAISE EXCEPTION 'platform_firm: a firm with a deletion record stays DELETED' USING ERRCODE = 'check_violation';
   END IF;
   RETURN NEW;
@@ -65,4 +74,4 @@ REVOKE ALL ON FUNCTION plat_firm_deletion_final() FROM PUBLIC;
 REVOKE CREATE ON SCHEMA public FROM xr_wall_reader;
 CREATE TRIGGER "1_plat_firm_deletion_final" BEFORE INSERT OR UPDATE OR DELETE ON "plat_firm_deletion" FOR EACH ROW EXECUTE FUNCTION plat_firm_deletion_final();
 CREATE TRIGGER "2_plat_firm_deletion_no_truncate" BEFORE TRUNCATE ON "plat_firm_deletion" FOR EACH STATEMENT EXECUTE FUNCTION plat_firm_deletion_final();
-CREATE TRIGGER "pf11c_firm_stays_deleted" BEFORE UPDATE OF "status" ON "platform_firm" FOR EACH ROW EXECUTE FUNCTION platform_firm_stays_deleted();
+CREATE TRIGGER "pf11c_firm_stays_deleted" BEFORE INSERT OR UPDATE OF "status", "id" OR DELETE ON "platform_firm" FOR EACH ROW EXECUTE FUNCTION platform_firm_stays_deleted();
