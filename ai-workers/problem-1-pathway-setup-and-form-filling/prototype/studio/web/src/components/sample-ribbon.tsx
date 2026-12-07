@@ -5,8 +5,10 @@
 import { useEffect, useRef } from "react";
 
 /** The ribbon's words after its "Sample data" label, read by tests/check_ir2a_sample_ribbon_browser.ts. Official values
- *  (IRCC fees, forms, editions) are real and cited where they show, so the words claim only what is made up (review I1). */
-export const SAMPLE_RIBBON = "The people, firms and cases here are made up, and nothing is a real application. Official values show their source.";
+ *  (IRCC fees, forms, editions) are real and cited where they show, so the words claim only what is made up (review I1).
+ *  Plan prices are Sample, not founder-set (AGENTS rule 4, P-170; Lead 46 on #5613): Plan and billing lost its own
+ *  "(Sample)" on its price line, so the ribbon names prices. */
+export const SAMPLE_RIBBON = "The people, firms, cases and prices here are made up, and nothing is a real application. Official values show their source.";
 
 /** The CSS variable holding how much of the ribbon is on screen now (its height less the page's scroll, never below 0).
  *  Panels pinned under the header use top-[calc(3.5rem+var(--sample-ribbon-h,0px))] (review I2). */

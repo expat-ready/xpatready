@@ -129,6 +129,9 @@ for (const s of SCREENS) {
   const text = await s.page.evaluate(() => document.body.innerText), html = await s.page.content();
   const left = GONE.filter((r) => r.test(text) || r.test(html)).map(String);
   ok(`IR-2a pass, screen ${s.n} (${s.path.replace(/[0-9a-f]{32}\.[\w-]{43}/, "<token>")}): exactly one Sample data ribbon, visible, with its words`, visible && words === `Sample data · ${SAMPLE_RIBBON}`, { count, words, url: s.page.url() });
+  // Lead 46 on #5613: Plan and billing dropped "(Sample)" from its price line, so the ribbon on that page must say the
+  // prices are made up (plan prices are Sample, AGENTS rule 4, P-170).
+  if (s.path === "/settings/billing") ok("IR-2a pass (Lead 46): on Plan and billing the ribbon says the prices are made up", /\bprices\b[^.]*\bmade up\b/.test(words) && /plus applicable taxes/.test(text), { words });
   ok(`IR-2a pass, screen ${s.n}: none of the removed "(Sample)" suffixes is on the page`, left.length === 0, left);
   if (!ribbonAxe && visible) {
     const axe = await new AxeBuilder({ page: s.page }).include("[data-sample-ribbon]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
