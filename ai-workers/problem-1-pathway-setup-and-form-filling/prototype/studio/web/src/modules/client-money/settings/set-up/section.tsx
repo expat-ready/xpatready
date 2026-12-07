@@ -57,7 +57,7 @@ export function PaymentsSetUpSection() {
       <h2 id="payments-set-up" className="text-lg font-semibold">{WORDS.title}</h2>
       <p className="text-sm text-text-muted" data-set-up-words>{owner ? WORDS.owner : WORDS.others}</p>
       {problem ? <Notice tone="danger" title="Not saved"><span data-set-up-problem>{problem}</span></Notice> : null}
-      {owner ? <div><Button ref={button} busy={busy} disabled={busy} onClick={() => void setUp()} data-set-up-payments>{WORDS.button}</Button></div> : null}
+      {owner ? <div><Button ref={button} className="max-sm:h-11" busy={busy} disabled={busy} onClick={() => void setUp()} data-set-up-payments>{WORDS.button}</Button></div> : null}
       <ConfirmItsYou ask={ask} onClose={closeAsk} />
     </section>
   );

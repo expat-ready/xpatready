@@ -36,10 +36,12 @@ export class PaymentSettingsSetUp {
     const firmId = firmScope(ctx.firmId).firmId, by = `staff:${ctx.staffId}`;
     return this.db.$transaction(async (tx) => {
       const made = await tx.moneyPaymentSettings.createMany({ data: [{ firmId, updatedBy: by }], skipDuplicates: true });
-      if (made.count === 1)
+      // The row as stored (review Nit 3, break n2): the audit line states the database's defaults, never a copy of them.
+      const s = await tx.moneyPaymentSettings.findFirst({ where: firmScope(firmId), select: { createdAt: true, trustAnswer: true, defaultCurrency: true, dueInDays: true, taxRegistered: true, invoicePaymentsGoTo: true } });
+      if (made.count === 1 && s)
         await this.audit.record(tx, { firmId, actor: by, action: "payment_settings.created", entity: "money_payment_settings", entityKey: firmId,
-          summary: "The Owner set up the firm's payment settings.", before: null, after: { trustAnswer: "UNANSWERED", defaultCurrency: "CAD", dueInDays: 14, taxRegistered: false } });
-      const s = await tx.moneyPaymentSettings.findFirst({ where: firmScope(firmId), select: { createdAt: true } });
+          summary: "The Owner set up the firm's payment settings.", before: null,
+          after: { trustAnswer: s.trustAnswer, defaultCurrency: s.defaultCurrency, dueInDays: s.dueInDays, taxRegistered: s.taxRegistered, invoicePaymentsGoTo: s.invoicePaymentsGoTo } });
       return { saved: true, created: made.count === 1, savedAt: s?.createdAt.toISOString() ?? null };
     });
   }

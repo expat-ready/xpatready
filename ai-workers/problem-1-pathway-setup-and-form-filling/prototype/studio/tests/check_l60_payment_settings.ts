@@ -47,7 +47,7 @@ const { auditEvent } = await import("../api/src/platform/audit/audit-event.ts");
 
 const owner = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlOf(), options: "-c TimeZone=UTC" }) });
 let ahead = 0;   // the service's clock, moved ahead for the step-up case
-const clock = new (class extends PlatformClock { override now() { return Date.now(); } })();
+const clock = new PlatformClock();   // the sign-in's clock; the step-up reads the service's clock below (ahead)
 const local = new LocalIdentity("l60-check-signing-key-0123456789abcdef", () => clock.now());
 type Res = { status: number; body: any };   // eslint-disable-line @typescript-eslint/no-explicit-any -- API answers are read loosely, as in the other checks
 let app: { close(): Promise<void> } | null = null;
@@ -120,10 +120,13 @@ try {
     later.status === 200 && later.body?.created === false && sql(`select trust_answer || ':' || operating_details from money_payment_settings where firm_id = '${A}'`) === "YES:Operating account (Sample L-60)" && audits(A) === 1, later.body);
 
   // ------------------------------------------------------------------------------------- another firm, its own row
-  const readB = await call(tB, "GET", SET), madeB = await call(tB, "POST", SET, {});
-  ok("L-60 wall pass: firm B's Owner reads not saved (firm A's row is not theirs), then sets up firm B's own row; firm A's row and audit line are untouched",
-    readB.body?.saved === false && madeB.status === 200 && madeB.body?.created === true && rows(B) === 1 && audits(B) === 1 && audits(A) === 1
-      && sql(`select trust_answer || ':' || coalesce(operating_details, '-') from money_payment_settings where firm_id = '${B}'`) === "UNANSWERED:-" && sql(`select trust_answer from money_payment_settings where firm_id = '${A}'`) === "YES", [readB.body, madeB.body]);
+  // Review Nit 2: a true race on a firm with no row yet (firm B): three first calls at once make one row and one audit line.
+  const readB = await call(tB, "GET", SET), raceB = await Promise.all([call(tB, "POST", SET, {}), call(tB, "POST", SET, {}), call(tB, "POST", SET, {})]);
+  ok("L-60 race pass (firm B, no row yet): three first set-ups at once → all 200, exactly one created, one row, one audit line, its after read from the row (trust Unanswered, CAD, 14 days)",
+    readB.body?.saved === false && raceB.every((r) => r.status === 200 && r.body?.saved === true) && raceB.filter((r) => r.body?.created === true).length === 1 && rows(B) === 1 && audits(B) === 1
+      && sql(`select concat_ws(':', detail->>'trustAnswer_after', detail->>'defaultCurrency_after', detail->>'dueInDays_after', detail->>'invoicePaymentsGoTo_after') from audit_event where action = 'payment_settings.created' and firm_id = '${B}'`) === "UNANSWERED:CAD:14:OPERATING", raceB.map((r) => r.body));
+  ok("L-60 wall pass: firm B's Owner read not saved (firm A's row is not theirs) and set up firm B's own row; firm A's row and audit line are untouched",
+    audits(A) === 1 && sql(`select trust_answer || ':' || coalesce(operating_details, '-') from money_payment_settings where firm_id = '${B}'`) === "UNANSWERED:-" && sql(`select trust_answer from money_payment_settings where firm_id = '${A}'`) === "YES");
 } finally {
   await app?.close(); await owner.$disconnect();
   execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", DB]);

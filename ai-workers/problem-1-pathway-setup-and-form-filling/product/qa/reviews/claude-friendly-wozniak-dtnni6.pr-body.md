@@ -9,7 +9,7 @@ Title: screens: R1.60 L-60 — the Owner sets up the firm's payment settings (ro
   * `POST /api/front-office/money/payment-settings` creates the firm's payment settings with the schema's defaults: trust Unanswered, CAD, due in 14 days, not registered for tax, payments to Operating.
     * Only the firm's Owner can call it (403 `OWNER_ONLY`), the same rule as the trust answer (AG-6-59 r8).
     * It asks for step-up, as connecting card payments does: a sign-in in the last 5 minutes, else 401 `STEP_UP_REQUIRED`.
-    * The firm comes from the session only. A body naming a firm or any field is refused (400/422).
+    * The firm comes from the session only. A JSON body naming a firm or any field is refused (400/422). A body that is not JSON is never read (break n1).
     * Calling it again is safe: `insert … on conflict do nothing`. A repeat or two calls at once change nothing, never reset a saved value and write no second audit line.
     * The first call writes one audit line, `payment_settings.created`.
     * It answers `{ saved, created, savedAt }`.
@@ -27,7 +27,7 @@ Title: screens: R1.60 L-60 — the Owner sets up the firm's payment settings (ro
 **Done when**
 * "a fresh firm can turn on trust from the screen": `tests/journeys/j_60.ts` setup step "J-60 setup (screen, L-60)" passes. Getting paid shows Set up payments, then the trust question, then "Saved" with trust YES, on firms that start with 0 settings rows.
 * "j_60 runs 23/23 from a firm with no settings row": `tests/journeys/j_60.ts` 23/23 on an isolated copy (:4440, started and stopped in the same command, web built from this branch). Its first step asserts 0 settings rows.
-* each rule has a pass and a fail in `tests/check_l60_payment_settings.ts` (12/12): Owner only, step-up, the firm wall, created once, idempotent, the audit line, the read, and trust turned on after set-up.
+* each rule has a pass and a fail in `tests/check_l60_payment_settings.ts` (13/13 after round 1's fixes): Owner only, step-up, the firm wall, created once, idempotent, the audit line, the read, and trust turned on after set-up.
 * "the reviewer approves": pending (see Reviews).
 
 Stop after 3 tries on the same test, then ask the tech lead.
@@ -38,7 +38,7 @@ Mutation: skipDuplicates removed -> check_l60_payment_settings fails "L-60 idemp
 Mutation: the audit line written on every call -> check_l60_payment_settings fails "L-60 idempotent pass" and 2 more (9/3, exit 1)
 
 **Checks** (exit 0 unless said; `run-suites.sh --changed` chose every suite because of the new feature file, so only the suites of the touched files ran here; the PR's own check runs the rest):
-* `run-suites.sh --only`, exit 0: `check_l60_payment_settings.ts` 12/0 · `check_fo7s2_card_browser.ts` 53/53 · `check_fo7s3a_p2_trust_browser.ts` 34/34 · `check_fo7s3a_payments_trust_browser.ts` 45/45 · `check_fo7c_card_payments.ts` 57/0 · `check_r160_deposit_prepare.ts` 52/0.
+* `run-suites.sh --only`, exit 0: `check_l60_payment_settings.ts` 12/0 (13/0 after round 1's fixes) · `check_fo7s2_card_browser.ts` 53/53 · `check_fo7s3a_p2_trust_browser.ts` 34/34 · `check_fo7s3a_payments_trust_browser.ts` 45/45 · `check_fo7c_card_payments.ts` 57/0 · `check_r160_deposit_prepare.ts` 52/0.
 * `j_60.ts` 23/23 on isolated :4440.
 * `typecheck.mjs`: no new type errors (api 15 known, web 0).
 * `graph.mjs --check` exit 0.
@@ -55,7 +55,24 @@ Mutation: the audit line written on every call -> check_l60_payment_settings fai
   * axe: 0 serious or critical in each state. No sideways scroll.
   * Screenshots stay on the lane's copy for the reviewer.
 
-**Reviews:** not yet run (screen-reviewer and screen-breaker next, on the head commit).
+**Reviews**
+* Round 1 on 537fa15c7d:
+  * **Reviewer: Approve**, 0 Important, 3 Nit, 2 Pre-existing, journey score 9/10 (`product/screens/fo-7s-money/review-l60.md`).
+  * **Breaker: Approve**, 0 Blocker or Major, 1 Minor, 4 Nit (`break-report-l60.md`).
+* Fixed in the round-1 fix commit:
+  * m1: Set up payments is 44 px tall on a phone (`max-sm:h-11`, as the trust question's buttons).
+  * Nit 3 / n2: the audit line's `after` is read from the row just written, not copied from the defaults.
+  * Nit 2: a true race of three first set-ups on a firm with no row, with a new check line.
+  * n3: the check's unused clock override is removed.
+  * n1: the body's wording is corrected (above).
+* Left as stated, not changed:
+  * Nit 1: no committed browser test of "Confirm it's you". The reviewer and the breaker each walked it by hand (Cancel, Escape, leaving the page, sign in again: exactly one POST).
+  * n4: the body is checked before the sign-in age, so an old sign-in with a bad body gets 422 before 401. Both refuse and nothing is written.
+* Not part of this item:
+  * Pre-existing 1 is Question 3.
+  * Pre-existing 2: while trust is off, the shortfall read's 404 logs console errors on Money pages (`area.tsx:26`). Question 5.
+  * The reviewer's left-out work: Getting paid shows no "Trust: on" or "Last changed … by …" once answered (concept Trust row). Question 6.
+* Round 2 (diff-only since 537fa15c7d): pending.
 
 **On the demo:** after merge, use a firm with no payment settings (the Sample firms have none until someone sets them up). Go to http://localhost:4400/money/settings/getting-paid as the Owner, click **Set up payments**, then answer the trust question **Yes**. Trust shows in the Money menu.
 
@@ -73,6 +90,8 @@ Completes: R1.60
 1. The FO-7s0 concept does not cover a firm with no settings row, so I wrote these words: section "Set up payments"; Owner: "Your firm's payment settings are not saved yet. Set them up first: then you can answer the trust question and connect card payments."; others: "Your firm's Owner has not set up payments yet."; saved: "Payment settings saved. You can now answer the trust question." Recommendation: keep them. They follow the API's own refusal, "Set up payments first". Please confirm or give the words.
 2. Step-up on the set-up: the brief says "as the trust set-up already requires", but on main `PUT …/trust/answer` asks for no step-up; only connecting card payments does. I added step-up to the set-up as the brief asked. Recommendation: keep it (Owner-only money settings); whether the trust answer itself should ask for step-up is a separate row.
 3. Card payments still offers "Connect with Stripe" before the set-up, and the API refuses it with 409 `PAYMENTS_NOT_SET_UP` (FO-7s2's section, unchanged here; seen on the walk). Recommendation: a small follow-up that hides the button until the settings are saved, reusing `usePaymentSettings`.
+5. The shortfall read answers 404 on every Money page while trust is off, which logs console errors that strict journeys (LR-125) flag (reviewer Pre-existing 2). Recommendation: a small row for the read to answer 200 with "trust off".
+6. Getting paid's Trust section after the answer ("Trust: on", "Last changed … by …"; concept-settings Trust row) is not built: FO-7t part 1 / FO-7s3a part 2 left it. Recommendation: one screens row.
 4. Should a new firm get its settings row at sign-up instead (the platform's firm creation)? Recommendation: no for now. The Owner's set-up keeps "who set it up" in the audit trail, and it is one button.
 
 Unconfirmed: no counsel (holding client money in trust).
