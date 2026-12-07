@@ -7,7 +7,8 @@ import { catchError, throwError } from "rxjs";
 import { FileInterceptor } from "@nestjs/platform-express";
 import type { Response } from "express";
 import { Db, OpenRead } from "../../core.ts";
-import { PermissionKeys, staffOf, type StaffContext } from "../identity/keys.ts";
+import { AnyStaff, PermissionKeys, staffOf, type StaffContext } from "../identity/keys.ts";
+import { HoldOpen } from "../billing/routes.ts";   // IR-3: the header names the firm on a held firm too
 import { BrandingBody, BrandingService } from "./branding.ts";
 import { isImageKind } from "./image-setting.ts";
 import { BrandingImages, IMAGE_UPLOAD_CAP, tooLarge } from "./images.ts";
@@ -47,6 +48,9 @@ export class BrandingController {
   constructor(@Inject(Db) db: Db, @Inject(BrandingImages) private readonly images: BrandingImages) { this.b = new BrandingService(db); }
   @Get() @PermissionKeys("agent/settings:list")
   async read(@Req() r: R) { const s = staffOf(r); return { ...(await this.b.read(s)), images: await this.images.links(s) }; }
+  /** IR-3: every staff member's header names their own firm (name and logo; the same words any client page shows). */
+  @Get("header") @HoldOpen() @AnyStaff("IR-3: the person's own firm's name and logo, for the header")
+  header(@Req() r: R) { return this.images.header(staffOf(r)); }
   @Put() @PermissionKeys("agent/settings:edit")
   save(@Req() r: R, @Body() b: unknown) { return this.b.save(staffOf(r), parseInput(BrandingBody, b)); }   // PF-28 part 2b: the one input rule at the door
   @Put(":kind") @PermissionKeys("agent/settings:edit") @UseInterceptors(BrandingUploadWords, FileInterceptor("file", { limits: { fileSize: IMAGE_UPLOAD_CAP, files: 1, fields: 2, parts: 3 } }))
