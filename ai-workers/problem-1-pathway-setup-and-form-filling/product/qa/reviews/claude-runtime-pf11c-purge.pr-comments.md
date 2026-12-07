@@ -23,3 +23,6 @@ Staged for the Lead to post (round 4, Lead 46 allowed it on 33be7de: review Chan
 Reviewer: Approve 20a5a17eb0358fe05dcca416d4a5ea83c5b3d99e
 
 Notes for the Lead: 20a5a17 is the last code commit; later commits hold only review records and the PR body. Still owed before #5609 rejoins the queue (Lead 46): your migration/P-600 read (the migration now also adds plat_firm_rows_left, SECURITY DEFINER owned by xr_wall_reader), and j_105 W5 (AUD-2c) green or ruled.
+
+---
+For the Lead to do (Lead 48 asked for #5609 to be a draft until the migration/P-600 read and the W5 (AUD-2c) result): convert #5609 to draft. The lane's call was refused by the P-911 hook (lanes may only open their own draft PR or comment), so it is not retried (P-892).
