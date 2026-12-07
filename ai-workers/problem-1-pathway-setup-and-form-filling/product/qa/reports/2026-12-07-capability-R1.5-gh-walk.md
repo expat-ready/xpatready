@@ -25,3 +25,12 @@ None new. Open unchanged: QA-623, QA-643, QA-832, QA-840.
 
 ## Suggestions
 * Clause 2 in j_5 — *Needed for the proof*, *Capability*.
+
+## Part 3 — clause 2 added to j_5 (Lead 53 via desk 3, 18:5x IST)
+* `tests/journeys/j_5.ts` gains **W5** (13 lines, ported from `tests/qa/check_qa_r1_5_signin_walk.ts`), on the local stand-in's email, password and code door on the same sign-in card: a second invitee accepts through the email's link; first sign-in shows the set-up key and no session before the code; five wrong codes each refused in the door's words, the fifth ends the attempt back on the password step (email kept, no session); audit lines `platform.staff.sign_in_refused`; a 4-minute-old (expired) code refused in words, then the current code signs in (control); six wrong passwords get the one neutral answer and no code step, the right password from that address too while slowed, another address still reaches the code step (control); axe clean on the wrong-code and slowed screens. Clean-up deactivates both walk people.
+* Local, `walk.mjs` exactly as walks.yml runs it (its own copy from the header, PLATFORM_IDENTITY=local), on 38064eb3a + this change: **41/41 twice**, each on a fresh copy; eslint clean on the file.
+* The fifth wrong code still says "That took too long. Start again." — open QA-832 (Minor), unchanged; the step checks words are shown, not these words.
+* Clause 2 counts as walked once this merges and walks j_5 passes on main's head on GitHub's runners (P-339); then the run id goes in the row.
+
+## Status line
+nightly C-ids: none — R1.5 has no acceptance pack (no `studio/acceptance/C*.test.ts` covers staff sign-in, two-step or lock-out; the only "wrong code, lockout" hit is C6.16, the client's code-verified link, not R1.5). Nightly's `capabilities` input cannot test R1.5; its proof on GitHub's runners is walks.yml j_5.
