@@ -5,7 +5,8 @@
 //        infected file" (410) shows those words in the panel with no bytes fetched. The scan gate (PF-F3, R1.66) answers
 //        both on this route, but a file is rarely caught mid-scan, so the gate's own two answers are injected at the
 //        network layer (QA-893; j_66 W1 walks the real one). The panel says the link's scan state: "Checked: clean" for
-//        a file the gate scanned clean (FILE-PROBLEMS); "Not scanned yet" for NOT_SCANNED is check_file_problems.ts FP4.
+//        a file the gate scanned clean (FILE-PROBLEMS); the API's NOT_SCANNED for a file the scan never saw is
+//        check_file_problems.ts FP4 (API only: every file this walk opens goes up on the scanned upload rail).
 //   BR-2 the network log holds one link request and bytes only from /document-previews/; no <iframe>, <embed>, <object>
 //   BR-3 DW6: a PDF whose /OpenAction is JavaScript renders, its marker never appears, no dialog opens, the "Contains
 //        scripts" warning shows / a plain PDF shows none

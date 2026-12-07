@@ -30,13 +30,12 @@ const GONE = "No such document.";   // the download's 404 words, for every refus
 export class DocumentPreviews {
   constructor(@Inject(CaseDocuments) private readonly docs: CaseDocuments, @Inject(Audit) private readonly audit: Audit,
     @Inject(PreviewLinks) private readonly links: PreviewLinks, @Inject(PlatformClock) private readonly clock: PlatformClock,
-    @Inject(CaseFiles) private readonly files: FilesPort) {}
+    @Inject(CaseFiles) private readonly files: FilesPort & ScanGate) {}   // caseFilesProvider: always gatedFiles(...)
 
   /** The gate's state of the document's stored key (after its read passed the gate), said as the answer says it. */
   private async scanOf(d: { firmId: string; storageKey: string | null }): Promise<PreviewScan> {
-    const gate = this.files as Partial<ScanGate>;
-    if (!d.storageKey || typeof gate.scanState !== "function") return "NOT_SCANNED";
-    return (await gate.scanState(d.firmId, d.storageKey)) === "CLEAN" ? "CLEAN" : "NOT_SCANNED";
+    if (!d.storageKey) return "NOT_SCANNED";
+    return (await this.files.scanState(d.firmId, d.storageKey)) === "CLEAN" ? "CLEAN" : "NOT_SCANNED";
   }
 
   /** POST /runtime/documents/:id/preview-link: the case reached as the download reaches it, then one "previewed" line
