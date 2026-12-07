@@ -1,9 +1,9 @@
 {
- "at": "2026-12-07T10:40:19.509Z",
+ "at": "2026-11-01T03:31:47.245Z",
  "timings": {
-  "cold_first_view_ms": 1847,
-  "first_view_ms": 492,
-  "filter_ms": 47
+  "cold_first_view_ms": 517,
+  "first_view_ms": 170,
+  "filter_ms": 42
  },
  "pass": 116,
  "fail": 0,
@@ -11,7 +11,7 @@
   {
    "name": "setup: sample inputs load through the form intake",
    "ok": true,
-   "detail": "8.189"
+   "detail": "6.514"
   },
   {
    "name": "setup: one replay of a saved real AI run on Super visa (no model call, US$0)",
@@ -24,9 +24,9 @@
    "detail": "2"
   },
   {
-   "name": "performance: first view under 1 s with the sample data (app files cached) — not judged: machine busy (load 4.4 on 4 cores)",
+   "name": "performance: first view under 1 s with the sample data (app files cached)",
    "ok": true,
-   "detail": "492 ms (cold browser 1847 ms) · load 4.4 on 4 cores"
+   "detail": "170 ms (cold browser 517 ms)"
   },
   {
    "name": "BR-13 / P-180 Q2: All is the default; the chips are All · Not started · In progress · Live, each with a count",
@@ -75,9 +75,9 @@
    "detail": "Super visaRetail › Temporary residence › Visitors0 of 5Needs youResume setup"
   },
   {
-   "name": "performance: changing the view answers under 200 ms — not judged: machine busy (load 4.5 on 4 cores)",
+   "name": "performance: changing the view answers under 200 ms",
    "ok": true,
-   "detail": "47 ms · load 4.5 on 4 cores"
+   "detail": "42 ms"
   },
   {
    "name": "F1: Live shows every row that is Live",
@@ -154,7 +154,7 @@
   {
    "name": "regression: \"Clear search\" keeps the All view after the search box settles (no stale URL rewrite)",
    "ok": true,
-   "detail": "http://localhost:4590/"
+   "detail": "http://localhost:4443/"
   },
   {
    "name": "item 5: Corporate shows the demo names (LMIA › High-wage position, Low-wage position, Global Talent Stream, In-home caregiver)",
@@ -173,12 +173,12 @@
   {
    "name": "keyboard: one tab stop, ↑/↓/Home/End move, Enter opens the combination page (P-50)",
    "ok": true,
-   "detail": "Visitor visa → http://localhost:4590/c/2deaccd0-6c74-47b0-8cc4-e21418163475"
+   "detail": "Visitor visa → http://localhost:4443/c/41d34a4e-302b-4868-9b2f-74b3ae6b0f82"
   },
   {
    "name": "P-50: Back keeps the view (All), highlights the opened row and restores the scroll",
    "ok": true,
-   "detail": "{\"url\":\"?f=all&sel=individual.visitors.visitor_visa\",\"sel\":\"Visitor visa\",\"y\":93,\"focus\":\"Visitor visa\",\"scrollBefore\":93}"
+   "detail": "{\"url\":\"?f=all&sel=individual.visitors.visitor_visa\",\"sel\":\"Visitor visa\",\"y\":27,\"focus\":\"Visitor visa\",\"scrollBefore\":27}"
   },
   {
    "name": "axe: programs-back-row-highlighted has no WCAG A/AA violation",
@@ -202,14 +202,14 @@
   {
    "name": "item 1 P-180 (X1 C3, QA-119): Visitor visa — the row says Resume setup; the header's step is the strip's ● Next item; the Forms row names the one form found; no missing list",
    "ok": true,
-   "detail": "Resume setup | Confirm the checklist page | ● Step 1, Next: Official pages IRCC's apply page and document checklist; the forms, people and documents are read from them Proposed by the rules, not confirmed Confirm the checklist page | ○ Step 3, To do: Forms 2 forms · 0 set up Add 1 form found · Map 1 form After Who can be in this application"
+   "detail": "Resume setup | Confirm the checklist page | ● Step 1, Next: Official pages IRCC's apply page and document checklist; the forms, people and documents are read from them Proposed by the rules, not confirmed Confirm the checklist page | ○ Step 3, To do: Forms 0 forms Add 1 form found · Map 1 form After Who can be in this application"
   },
   {
-   "name": "item 3: a combination with no setup shows no warnings (\"no rule or check problems\", UX-A1 review m2)",
+   "name": "item 3: a combination with no setup shows no warnings (\"no problems\")",
    "ok": true
   },
   {
-   "name": "item 5 (UX-A part 1): the Questions tile names what its number counts",
+   "name": "item 5: the Questions tile names what its number counts",
    "ok": true
   },
   {
@@ -223,7 +223,7 @@
   {
    "name": "item 7: the facts sit in one muted line under the title",
    "ok": true,
-   "detail": "Not released yet · cases opened outside Canada · people: Principal applicant (always); Spouse or partner (travelling) (optional); Child (travelling), 0–4 (optional) · Sample"
+   "detail": "Not released yet · cases opened outside Canada · people: Applicant, Spouse or partner (travelling) (optional), Child (travelling) (0–4) · Sample"
   },
   {
    "name": "item 1 → S5: no \"+ Add form\" on the Overview (it only reports)",
@@ -254,7 +254,7 @@
   {
    "name": "item 9 / #5: one way in, many files, one card per file (added · older edition not used · already in the library)",
    "ok": true,
-   "detail": "44 (09-2024) added to the library as a new form (read from the file).Added to the library. | youKept aside as an older edition: it is not used. See it on To review.See it on To review | y: IMM 5707 (01-2023). Nothing duplicated.Already in the library: nothing was added twice."
+   "detail": "44 (09-2024) added to the library as a new form (read from the file).Added to the library. | To review; then a second person compares and approves it.Record the IRCC page it came from | y: IMM 5707 (01-2023). Nothing duplicated.Already in the library: nothing was added twice."
   },
   {
    "name": "item 9: what the file says is shown (code, edition and title, read by rules)",
@@ -316,7 +316,7 @@
   {
    "name": "source-trust: the held unapproved edition does not change a Live row or expose edition-impact review",
    "ok": true,
-   "detail": "With an LMIARetail › Temporary residence › Work permits › Employer-specific work permitLive · Next release: 2 of 5 steps to doOpenFiling: PDF onlyPDF onlyPDF upload: IMM 1295, IMM 5257 SCH1, IMM 5409, IMM 5475, IMM 5476, IMM 5707"
+   "detail": "With an LMIARetail › Temporary residence › Work permits › Employer-specific work permitLiveOpen"
   },
   {
    "name": "axe: programs-live-row-unverified-source-held has no WCAG A/AA violation",
@@ -346,9 +346,9 @@
    "ok": true
   },
   {
-   "name": "item 6: the With an LMIA sample note lists the six forms the page shows, and names its two checklists as checklists",
+   "name": "item 6: the With an LMIA sample note lists the six forms and two checklists the page shows",
    "ok": true,
-   "detail": "IMM 1295, IMM 5257 SCH1, IMM 5409, IMM 5475, IMM 5476, IMM 5707"
+   "detail": "IMM 1295, IMM 5257 SCH1, IMM 5409, IMM 5475, IMM 5476, IMM 5488, IMM 5707, IMM 5905"
   },
   {
    "name": "item 3: the warnings on a Live row are this combination's own and link to Review and release",
@@ -367,7 +367,7 @@
   {
    "name": "?show=missing opens the combination page on the setup strip, five steps",
    "ok": true,
-   "detail": "● Step 1, Next: Official pages IRCC's apply page and document checklist; the forms, people and documents are read from them Proposed by the rules, not confirmed Confirm the checklist page | ○ Step 2, To do: Who can be in this application 3 person roles, 3 applicant roles Sample Confirm who can apply After Official pages | ○ Step 3, To do: Forms 2 forms · 0 set up Add 1 form found · Map 1 form Afte"
+   "detail": "● Step 1, Next: Official pages IRCC's apply page and document checklist; the forms, people and documents are read from them Proposed by the rules, not confirmed Confirm the checklist page | ○ Step 2, To do: Who can be in this application 3 person roles, 3 applicant roles Sample Confirm who can apply After Official pages | ○ Step 3, To do: Forms 0 forms Add 1 form found · Map 1 form After Who can b"
   },
   {
    "name": "F2 (X1 C3): one line per step, never a line per person role",
@@ -416,7 +416,7 @@
   {
    "name": "item 6: the global draft bar shows total changes and affected combination count, with one release-review link",
    "ok": true,
-   "detail": "Draft · 111 changes across 1 combinationReview and release (111)"
+   "detail": "Draft · 102 changes across 1 combinationReview and release (102)"
   },
   {
    "name": "axe: programs-draft-bar has no WCAG A/AA violation",
@@ -434,7 +434,7 @@
   {
    "name": "QA-1: the shared Release page holds back a combination nobody submitted, saying why",
    "ok": true,
-   "detail": "Study permit Demo releaseStudy permits › Study permit · first release111Held back: Not submitted for review: submit it on its Review and release tab."
+   "detail": "Study permitStudy permits › Study permit · first release102Held back: Not submitted for review: submit it on its Review and release tab."
   },
   {
    "name": "QA-1: with nothing reviewed, the approver has nothing to release (button off)",
@@ -480,7 +480,7 @@
   {
    "name": "C1.6 P-180: the row no longer says how the combination is filed (the Forms tab does)",
    "ok": true,
-   "detail": "With an LMIARetail › Temporary residence › Work permits › Employer-specific work permitLive · Next release: 2 of 5 steps to doOpenFiling: PDF onlyPDF onlyPDF upload: IMM 1295, IMM 5257 SCH1, IMM 5409, IMM 5475, IMM 5476, IMM 5707"
+   "detail": "With an LMIARetail › Temporary residence › Work permits › Employer-specific work permitLiveOpen"
   },
   {
    "name": "C1.6: the combination page shows the filing method and each line's channel",
@@ -510,7 +510,7 @@
   {
    "name": "C1.6: someone without the author duty sees the channels but cannot change them",
    "ok": true,
-   "detail": "{\"boxes\":[],\"pdf\":true,\"add\":0,\"text\":\"Before forms●Official pages: Proposed by the rules, not confirmed · Confirm the checklist page○Who can be in this application · Principal applicant (always) · Spouse or partner (optional) · Child, 0–4 (optional) · Representative (optional) ShowOn this combination: 6 formsAdded without an AI find. Nothing was spent on finding forms yet. Which forms apply is Sa"
+   "detail": "{\"boxes\":[],\"pdf\":true,\"add\":0,\"text\":\"Before forms●Official pages: Proposed by the rules, not confirmed · Confirm the checklist page○Who can be in this application · Principal applicant (always) · Spouse or partner (optional) · Child, 0–4 (optional) · Representative (optional) ShowNo form find yetIts forms and checklists come from canada.ca into the Form library and attach here. Nothing was spent"
   },
   {
    "name": "C1.6 P-102: the sources tab no longer offers what drafting reads online",
@@ -523,7 +523,7 @@
   {
    "name": "QA-17: a step run on another day shows its date (\"Oct 21, …\"); one run today says \"today\"",
    "ok": true,
-   "detail": "Oct 21, 5:23 p.m.Ste | today at 10:38 a | today at 10:38 a"
+   "detail": "Oct 21, 5:23 p.m. Ch | today at 3:30 a. | today at 3:30 a."
   },
   {
    "name": "P-63: no page says \"box\" or \"box map\" (form field, field map)",
