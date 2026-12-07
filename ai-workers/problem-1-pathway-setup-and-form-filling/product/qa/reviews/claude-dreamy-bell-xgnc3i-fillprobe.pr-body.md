@@ -5,7 +5,7 @@
   * `answer_snapshot`, `entered_section`, `validated_copy` and `answer_subject` are walled on main (CS-W4 part 1).
   * `client_canonical_answer`, `client_fact_record` and `client_group_answer` are walled by #5534 (part 2).
 * **CS-W2 evidence tables:** `checklist_line`, `document_review`, `read_value` and `answer_check` are walled by #5606 (part 3a).
-* **Missing: only `form_instance`.** Its one reader with no firm set was `health.ts`'s fill probe. `sample-validated` already reads in the case's firm (CS-W3's PROVEN list).
+* **Missing: only `form_instance`.** Its readers with no firm set: `health.ts`'s fill probe, and (found by the reviewer and the breaker, round 1) the fill queue's start-up recovery and its no-firm mark in `fill-case.ts`. `sample-validated` already reads in the case's firm (CS-W3's PROVEN list).
 
 **The change:**
 * **Migration** `20261207120000_shared__csw4_form_instance_wall` (after part 2's 20261207100000 and part 3a's 20261207110000):
@@ -13,10 +13,14 @@
   * Then the wall on `form_instance`: FORCE RLS, the `pf12_firm` policy and the `0_pf12_firm_first` gate.
   * Its two older trigger functions, whose search_path was not pinned, move to the wall reader with it pinned, as in parts 1 and 2: `runtime_form_instance_guard` and `runtime_form_instance_insert`. Neither reads another row.
   * **`fill_queue_probe()`** is new. It is `SECURITY DEFINER`, owned by `xr_wall_reader`, with search_path pinned (pg_temp last). It returns only `(waiting bigint, oldest timestamptz)` for QUEUED/RUNNING copies across every firm, never a column of a row, and it builds no SQL at run time. EXECUTE is revoked from PUBLIC and granted to `xr_app` only.
+  * **Round 1 (review I2, breaker M1): two more narrow definers, the probe's shape.** Behind the wall, `CaseForms.onModuleInit` (no firm set) marked and found no copy, so after any restart a RUNNING copy stayed RUNNING, queued copies never resumed, and after 15 min `/api/health` stayed bad. The no-firm mark in `runInCaseFirm` changed 0 rows the same way.
+    * `fill_queue_restart()`: marks RUNNING copies failed ("Interrupted by a restart; generate a new copy.") and returns the QUEUED copies as `(id, case_id)` only, oldest first. Each then runs in its case's firm, as before.
+    * `fill_copy_no_case_firm(copy)`: marks one copy failed with `NO_CASE_FIRM`'s words, only while QUEUED and only when its case has no firm. It returns 0 or 1.
+    * Both: fixed statements and words, no SQL built at run time, owner `xr_wall_reader`, search_path pinned, EXECUTE for `xr_app` only.
   * `rollback.sql` is beside it.
-* **`api/src/health.ts`:** the fill probe asks `select waiting, oldest from fill_queue_probe()` instead of counting `form_instance` (which would read 0 behind the wall with no firm set). There is no bypass use, so there is no audit line per health probe (Lead 49's reason). The verdict (`health-verdict.ts`) is unchanged.
+* **`api/src/health.ts` and `api/src/fill-case.ts`:** the fill probe asks `select waiting, oldest from fill_queue_probe()` instead of counting `form_instance` (which would read 0 behind the wall with no firm set). There is no bypass use, so there is no audit line per health probe (Lead 49's reason). The verdict (`health-verdict.ts`) is unchanged. `fill-case.ts` calls the two queue functions instead of `formInstance.updateMany`/`findMany`.
 * **Gate lists:**
-  * `check_csw3_firm_scope`: `health` leaves CS-W3's ALLOW list, and the census goes 70 → 69 files (health no longer reads a case table).
+  * `check_csw3_firm_scope`: `health` leaves CS-W3's ALLOW list (4 → 3, review I1), and the census goes 70 → 69 files (health no longer reads a case table). Its DW6 stand-in now expects `fill_copy_no_case_firm`.
   * `check_pf12_walls`: `form_instance` leaves FIRM_ID_ELSEWHERE.
   * `check_csw4_walls`: 45 forced tables.
 
@@ -28,7 +32,9 @@ Done when:
 * `tests/check_csw4_walls.ts` passes both rounds on 45 forced tables, with the part 3c lines:
   * **Pass:** as xr_app in firm A, and with no firm set, `fill_queue_probe()` counts both firms' waiting copies (2) and gives firm B's older time.
   * **Fail:** a direct read as firm A sees only its own copy (1); the probe returns only `TABLE(waiting bigint, oldest timestamp with time zone)`; it runs as the wall reader with search_path pinned, and only xr_app and its owner may run it (not PUBLIC, not xr_staff_bypass).
-* `tests/check_m1_health.ts` live: the fill queue is checked (ok, a count), not "Not checked".
+  * **Restart, pass:** as xr_app with no firm set, `fill_queue_restart()` fails firm B's RUNNING copy in words and returns firm A's QUEUED copy as id and case. **Fail:** the old direct steps change and find 0.
+  * **No-firm mark, pass:** a queued copy whose case has no firm is marked with `NO_CASE_FIRM`'s words. **Fail:** a copy whose case has a firm is never touched (0). The rights line for both functions, as the probe's.
+* `tests/check_m1_health.ts` live (review I3): **pass:** a copy made to wait is counted (the probe's count equals the owner's, at least 1); **fail:** with the probe refused to xr_app, the fill queue reads Not checked.
 * `tests/check_pf12_walls.ts` and `tests/check_csw3_firm_scope.ts` pass.
 
 Stop after 3 tries on the same test and ask the tech lead.
@@ -48,8 +54,14 @@ Docs read: none (no new library API; PostgreSQL SECURITY DEFINER functions and r
 On the demo: nothing visible changes. `/api/health` answers as before, and its fill queue now counts every firm's waiting copies through the probe.
 Cost: US$0 (no model call, live AI off).
 
+**Review round 1 (on e3143dc0ff): reviewer Changes (3 Important, 1 Nit), breaker Changes (1 Major, 2 Minor).** Answers, all fixed in 2a5d34bfc1:
+* I1 (ALLOW count 4 → 3): fixed. I2 and breaker M1 (restart recovery and no-firm mark): fixed with the two functions above. I3 (m1_health proved nothing): a counted waiting copy and a refused probe.
+* N1 (the guard cannot fire): a comment says why it stays. Breaker m1 (the reader inherits CREATE through xr_studio, as before this part): the migration's comment now says so; no function it owns builds SQL from input. Breaker m2 (cross-firm count in /api/health, as before): Lead 49's design.
+
 **Questions for the tech lead**
-1. **Stacking:** this branch starts from #5534's head (230302d955). Once #5534 merges, main is merged in and the draft PR opens. #5606 (part 3a) is independent: it stamps 20261207110000, and this part stamps 20261207120000.
+1. **Two more definer functions than option 1 named (review I2).** The start-up recovery and the no-firm mark read `form_instance` with no firm set, like the probe; I gave them the probe's shape rather than a bypass use (which would need a BYPASS_USES entry and an audit line per firm at each start). Recommendation: keep them. Say if you want the bypass route instead.
+2. **Merge order with #5606 (part 3a):** whichever merges second adds the other's tables to `check_csw4_walls` (WALLS, FORCED 49, the PART2 slice) and FIRM_ID_ELSEWHERE.
+3. **Stacking:** this branch starts from #5534's head (230302d955). Once #5534 merges, main is merged in and the draft PR opens. #5606 (part 3a) is independent: it stamps 20261207110000, and this part stamps 20261207120000.
 
 Not the item's last PR: QA-897 also needs part 3b (`runtime_case`, `case_client`, `case_party_index`, `pack_work_pin`, read by the three remaining ALLOW files) and `party` (after CS-W3-r1), so no Completes line.
 
