@@ -290,7 +290,12 @@ try {
       g as (insert into submission_group (id, workspace_id, case_id, kind, stage_id) select gen_random_uuid(), workspace_id, case_id, 'FAMILY', id from s returning id, workspace_id, case_id, stage_id)
     insert into filing (id, workspace_id, case_id, submission_group_id, subject_id, combination_key, mode, stage_id)
       select gen_random_uuid(), g.workspace_id, g.case_id, g.id, (select subject_id from filing where id = '${fW}'), 'sp.outside', 'files_own', g.stage_id from g`);
-  await staffApi(R2, "POST", `/runtime/cases/${w.id}/decisions`, { filingId: fW, outcome: "APPROVED", decidedOn: inDays(0) });
+  // QA-917 (nightly 7 Dec, run 47732223162): a fixture row the firm wall hides (no firm_id, written with the triggers off)
+  // read as "0 of 2 decided" far from its cause. The setup now proves itself first: the fixture's submission carries the
+  // case's firm, and the decision on it is recorded; otherwise W7 fails here, naming the fixture.
+  const fixtureFirm = one(`select (r.firm_id is not null and r.firm_id = f.firm_id) from filing_record r join filing f on f.id = r.filing_id where r.filing_id = '${fW}'`);
+  const decided = await staffApi(R2, "POST", `/runtime/cases/${w.id}/decisions`, { filingId: fW, outcome: "APPROVED", decidedOn: inDays(0) });
+  ok("J-77 W7 setup (QA-917): the fixture's submission carries its case's firm, and the decision on it is recorded (else the panel's count is not W7's to judge)", fixtureFirm === "t" && decided.status < 300, { fixtureFirm, decision: decided.status, body: decided.body });
   await openCasePage(p, w.id);
   await panel.locator("[data-decision-close-hint]").waitFor({ timeout: 30_000 });
   const hint = await panel.locator("[data-decision-close-hint]").innerText();
