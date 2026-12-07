@@ -371,6 +371,9 @@ try {
   // QA-N6: a Sample banner, in a window far ahead, so the banner doors' probes reach their body checks (a missing banner is
   // the one 404 before any field is read); seeded before the counts, like the operator above.
   const bannerId = sql(`insert into plat_banner (id, message_en, message_fr, start_at, end_at, created_by, created_by_name) values (gen_random_uuid(), 'Sample banner J-10', 'Bannière Sample J-10', now() + interval '400 days', now() + interval '401 days', 'staff:${opId}', 'Sample Operator J10') returning id`);
+  // QA-863: a Sample entry in ExpatReady's own template catalogue (PF-120 part 1). A fresh copy's catalogue is empty, so every
+  // key was the one 404 before the body (QA-884); a library template by email lets the draft and publish doors read their body.
+  const systemTemplateKey = sql(`insert into plat_template_catalogue (key, name, kind, owning_module, recipient, priority, release, channels, default_purpose, fields, created_by, created_by_name) values ('sample.j10.library', 'Sample library template J-10', 'LIBRARY', 'Sample module', 'Sample recipient', 'GOOD', 'R1', array['EMAIL']::"MsgChannel"[], 'SERVICE', '{}'::jsonb, 'staff:${opId}', 'Sample Operator J10') on conflict (key) do nothing returning key`) || "sample.j10.library";
   let before = rows();
   for (let n = 0; n < 15; n++) { await new Promise((r) => setTimeout(r, 2_000)); const again = rows(); if (again === before) break; before = again; }
   // Path keys that are not record ids, with the Sample firm's real values; a key with no value here gets a random one
@@ -385,6 +388,7 @@ try {
     : m === ":token" && path.startsWith("/api/public/signup/") ? ":signUpToken"
       : m === ":token" && path.startsWith("/api/public/bookings/") ? ":bookingToken"
         : m === ":key" && path.startsWith("/api/platform/templates/") ? ":templateKey"
+          : m === ":provider" && path.startsWith("/api/front-office/me/calendar/connect/") ? ":calendarProvider"
           : m === ":key" && path.startsWith("/api/system/templates/") ? ":systemTemplateKey"
           : m === ":key" && path.startsWith("/api/system/switches/") ? ":systemSwitchKey"
             : m === ":key" && path.startsWith("/api/system/platform-settings/") ? ":settingKey"
@@ -396,7 +400,9 @@ try {
   if (bookingToken) REAL[":bookingToken"] = bookingToken;
   REAL[":templateKey"] = templateKey;
   // PF-120 part 1: ExpatReady's own templates are keyed by name (a catalogue key), not by a record id.
-  REAL[":systemTemplateKey"] = sql(`select coalesce(min(key), 'sales.lead.acknowledgement') from plat_template_catalogue`);
+  REAL[":systemTemplateKey"] = systemTemplateKey;
+  // QA-863: the calendar provider whose button the firm is shown (FO-3s5: google; front-office/calendar/routes.ts:65).
+  REAL[":calendarProvider"] = "google";
   const fill = (path: string, bad?: string) => path.replace(/:[A-Za-z_]+/g, (m) => (m === bad ? "not-a-uuid" : REAL[keyOf(path, m)] || randomUUID()));
   // QA-N6: over-long is one past 20,000 (a message body may hold exactly 20,000: Message many, a follow-up step's body).
   const MB = "a".repeat(1024 * 1024), LONG = "a".repeat(20_001), QLONG = "a".repeat(2_000), PLONG = "a".repeat(600);
@@ -483,7 +489,9 @@ try {
       let qfields = qd ?? [];
       if (qd === null && qhow === "unread") { const e = await ask(method, fill(d.path), { token, body: d.body ? "{}" : undefined }); qfields = e.status === FIELD_ERROR_STATUS ? Object.keys((e.body?.fields as object) ?? {}) : []; }
       for (const f of qfields) {   // every key, no cap
-        const l = await ask(method, `${fill(d.path)}?${f}=${QLONG}`, { token, body: d.body ? "{}" : undefined });
+        // QA-863: the calendar provider's return holds each key up to 4,096 by design (a provider's state and code,
+        // front-office/calendar/routes.ts:63), so its over-long is one past that; every other query key stays at 2,000.
+        const l = await ask(method, `${fill(d.path)}?${f}=${d.path === "/api/public/calendar/callback" ? "a".repeat(4_097) : QLONG}`, { token, body: d.body ? "{}" : undefined });
         if (l.status === FIELD_ERROR_STATUS && named(l, f) && NOT_TEXT.test(wordsOf(l, f))) continue;   // a number or list key, not text
         // QA-N6: the reader gives a method's every parse to each of its inputs (PUT /api/front-office/me/video parses its body
         // and its empty query in one method), so a body field can be listed as a query key: the route refusing it as not a
