@@ -16,7 +16,7 @@
 * **`party` is not walled here (question 1).** Five `check_csw2_*` suites build a scratch database at an older migration and then apply every later one. Part 3a's guard refused there with `party: 1` (`party: 2` in cases_3b). CS-W2 cases 3b's backfill deliberately leaves a person on two firms' cases with no firm. Walled, that person would vanish from every firm, and BACKLOG row **CS-W3-r1** ("find every party … with no firm that a case links to and repair it") is still open.
 * **Not in this part (3b, closes QA-897's repro):** `runtime_case`, `case_client`, `case_party_index`, `pack_work_pin` and `form_instance`. The four ALLOW files (`search/party-search`, `form-library`, `health`, `where-used`) still read them with no firm set.
 
-**Status (P-557):** stacked on #5534 (branch `claude/dreamy-bell-xgnc3i-csw4`, merged in at 246a1de817). No PR yet: it opens once #5534 merges, after merging main.
+**Status (P-557):** stacked on #5534 (branch `claude/dreamy-bell-xgnc3i-csw4`, merged in at 246a1de817). Opened as #5606 by the qa PR opener; its title on GitHub still names `party` and "work in progress", but this file is current.
 
 **Checks (local, `run-suites --only`, each on its own fresh copy):**
 * On the four-table head:
@@ -29,7 +29,7 @@
 * Mutation: with part 3a's guard at `n > 1`, its line fails (`check_csw4_walls` exit 1); restored.
 * Rollback on a fresh copy: forced tables 209 → 205, no policy left on the four, and the migration row is removed.
 
-**Next:** (1) open the draft PR once #5534 merges (merge main first, re-run the above); (2) reviewer and breaker (schema).
+**Next:** (1) once #5534 merges, merge main and re-run the above (Nit N2); (2) breaker (schema), if the Lead asks for one.
 
 Duplicate check: searched BACKLOG*.md (the CS-W4 rows; CS-W3-r1 is open; PF-12tf waits on part 2), open PRs touching `prisma/migrations` (#5534 is part 2, and this builds on it), and qa/BUGS.md (QA-897, Open); none.
 
@@ -39,6 +39,19 @@ Done when:
 * `check_csw2_evidence.ts` and `check_csw3_firm_scope.ts` stay green.
 
 Stop after 3 tries on the same test and ask the tech lead.
+
+**Review (Lead 45 on #5606): Opus reviewer, diff-only 246a1de817..71abe4081d (part 3a's own six files; #5534 below it is approved at 246a1de817): Approve, 0 Important, 3 Nit.**
+* Every trigger on the four tables fails closed behind the walls. `runtime_stage_row_current` reads `case_stage` as the wall reader (since part 1) and is safe, because the stage's case must be the row's case.
+* Every reader and writer of the four is on CS-W3's PROVEN list. No ALLOW file, tool or web path touches them.
+* The rollback reverses the migration exactly. The guard test catches each mutation the reviewer checked (guard removed, `n > 1`, list mismatch, wrong count).
+* Leaving `party` out is sound and recorded; Lead 45 agreed on #5534.
+* The reviewer's own runs on this head: `check_csw2_evidence` 32/32, `check_csw4_walls` 41/41, `check_pf12_walls` 111/111.
+* Nits, left for a follow-up so the approved code does not change:
+  * **N1:** a stale comment at `check_csw1_part2.ts:135` ("part 3a's guard refuses to wall party").
+  * **N2:** `check_csw3_firm_scope` and `check_csw2_cases*` ran on the earlier five-table head. They are re-run after main is merged (Next, above).
+  * **N3:** the migration comment at lines 6-9 should also name `runtime_stage_row_current` and why it is safe.
+
+**Staged for the Lead:** `Reviewer: Approve 71abe4081d7259e0eece952c3d4ad3b6946dd8e4`. The commit that adds this section changes only this body file.
 
 **Questions for the tech lead**
 1. **`party` waits on CS-W3-r1.** Recommendation: wall `party` in the same PR as CS-W3-r1's repair, or right after it, with this guard. Until then, a person who sits on two firms' cases keeps no firm, and walling would hide them from both firms.
