@@ -12,3 +12,8 @@ Staged for the Lead to post (rounds 6 and 7, diff-only after Lead 45's answer on
 Reviewer: Approve 27ada038e33377116bf46bee73490d5ed98fccb7
 
 Notes for the Lead: 27ada03 is the last code commit; the commit after it holds only this file and review-r7.md (records). The live PR title still says "10 years"; the body file's title says 28 days. Rounds 6 and 7 are diff-only rounds after your answer; if they need a "Lead allows" line, it is yours to post.
+
+---
+Staged for the Lead to post (round 8, diff-only on the merge of main f55cc46, allowed by Lead 48: frame.tsx imports resolved by Lead 48's ruling, staffApi kept; reviewer Approve, 0 findings):
+
+Reviewer: Approve f55cc46a7fd623a05febde417d51d4bc983a4061
