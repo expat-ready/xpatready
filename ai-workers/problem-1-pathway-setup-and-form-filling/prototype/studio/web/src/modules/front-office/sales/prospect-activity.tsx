@@ -58,7 +58,10 @@ export function ProspectActivity({ prospectId, name, me }: { prospectId: string;
   const note = useMutation({
     mutationFn: async (sent: string) => staffApi(`/front-office/prospects/${prospectId}/notes`, { method: "POST", json: { text: sent } }),
     // Break m7: only the words that were sent are cleared; anything typed since stays. Review m5: focus back in the box.
-    onSuccess: async (_r, sent) => { setText((now) => (now === sent ? "" : now)); setSaid("Note added."); await refresh(); requestAnimationFrame(() => noteBox.current?.focus()); },
+    // Retry fix (nightly 47732223162): focus moves now, before the timeline is read again. The box is always drawn and never
+    // disabled, so it waits for neither the refetch nor a frame; after both, a late frame left focus on the page body while
+    // the new line already showed.
+    onSuccess: async (_r, sent) => { setText((now) => (now === sent ? "" : now)); setSaid("Note added."); noteBox.current?.focus(); await refresh(); },
     onError: (e) => setNoteError(errWords(e)),
   });
   const addNote = () => { if (note.isPending) return; if (!len(text)) { setNoteError("Write the note first."); return; } if (len(text) > NOTE_MAX) return; setNoteError(null); setSaid(""); note.mutate(text); };
