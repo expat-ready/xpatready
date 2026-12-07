@@ -29,8 +29,9 @@
 // FO-7s3a part 2 ("Not here yet" on Money › Trust): each failing label names it, for a Lead's BACKLOG row. Each failing
 // step names its part (P-606). Routes not yet on any branch are this journey's guesses, marked "guessed" (part a2's Send
 // and Edit amount); Don't send uses #3033's cancel route, as rules R11 reads it.
+// L-60: the firms start with no payment settings row; firm A's Owner sets them up and answers trust Yes on Getting paid.
 // Stand-ins, said and not hidden: the firm's tax registration, province and trust details are written by SQL (Getting
-// paid, FO-7s1, is not a screen on main), as j_58 does; prospects are written by SQL (R1.10's walk adds them by screen).
+// paid's Tax and Payment details sections have no write route yet, concept gap G1), as j_58 does; prospects are written by SQL (R1.10's walk adds them by screen).
 // Sample values only (a run tag in every name); US$0, no model call, no live mail, no vendor call. Legal readings (a
 // deposit is money held in trust): Unconfirmed: no counsel. Tax figures: Sample; Unconfirmed: no accountant.
 // Run from prototype/ (HEADED=1 opens a visible browser):
@@ -79,13 +80,10 @@ try {
   const A = sql(`select id from platform_firm where key = 'sample-firm'`), B = sql(`select id from platform_firm where key = 'sample-solo'`);
   const ws = await platformAuditWorkspaceId(db as never);
   for (const f of [A, B]) await writeSetting(db, { firmId: f, key: EVERYONE_SEES_ALL.key, value: true, by: "system:test", workspaceId: ws });
-  // Firm A: registered for tax in Ontario (Sample tax number), trust details empty for now (W5); firm B: tax as A's.
-  for (const f of [A, B]) {
-    sql(`insert into money_payment_settings (firm_id, updated_by, updated_at) values ('${f}', 'seed:J-60', now()) on conflict (firm_id) do nothing`);
-    sql(`update money_payment_settings set tax_registered = true, tax_number = '123456789RT0001', trust_details = null where firm_id = '${f}'`);
-    sql(`update platform_firm set business_address = coalesce(business_address, '{}'::jsonb) || '{"province_state": "ON"}'::jsonb where id = '${f}'`);
-  }
-  note("stand-in: tax registration (Ontario) and empty trust details written by SQL (Getting paid, FO-7s1, has no screen on main)");
+  // L-60: the firms start with NO payment settings row (a fresh firm, as the 7 Dec human sample found it); each Owner sets them
+  // up (firm A on Getting paid, by screen; firm B on L-60's route). The firm's province is an address fact (Ontario).
+  for (const f of [A, B]) sql(`update platform_firm set business_address = coalesce(business_address, '{}'::jsonb) || '{"province_state": "ON"}'::jsonb where id = '${f}'`);
+  const settingsRows = Number(sql(`select count(*) from money_payment_settings where firm_id in ('${A}', '${B}')`));
   const staffOf = (actor: string) => { const [id, email] = sql(`select id || '|' || email from platform_staff where actor_id = '${actor}'`).split("|"); return { id, email }; };
   const R = staffOf("user-R"), S = staffOf("user-S");   // firm A's Owner + licensed Case Manager; firm B's Owner
   const roEmail = `j60-reader-${run}@sample-firm.example.com`;
@@ -129,19 +127,30 @@ try {
   const reqsFor = (rid: string) => sql(`select coalesce(string_agg(q.id::text, ',' order by q.created_at), '') from money_trust_request q join fo_retainer_version v on v.id = q.retainer_version_id where v.retainer_id = '${rid}'`).split(",").filter(Boolean);
   const invoices = () => Number(sql(`select count(*) from money_invoice where firm_id in ('${A}', '${B}')`));
   const prepCols = hasCol("money_trust_request", "prepared_at") && hasCol("money_trust_request", "estimated_tax_minor");
-  ok("J-60 setup: the Sample firms, their payment settings, firm A's Owner, a read-only colleague and firm B's Owner signed in, a retainer template in each firm",
-    !!A && !!B && fo.failed.length === 0 && !!TPL.A && !!TPL.B, { failed: fo.failed, tpl: TPL });
-  const ans = await api(tok.R, "PUT", `${T}/answer`, { answer: "YES" });
-  ok("J-60 setup: firm A's Owner answers the trust question Yes (PUT …/trust/answer, #3033); firm B's stays Unanswered",
-    ans.status === 200 && sql(`select string_agg(trust_answer::text, ',' order by firm_id = '${A}' desc) from money_payment_settings where firm_id in ('${A}', '${B}')`) === "YES,UNANSWERED", [ans.status, words(ans).slice(0, 200)]);
+  ok("J-60 setup: the Sample firms with no payment settings row (L-60: a fresh firm), firm A's Owner, a read-only colleague and firm B's Owner signed in, a retainer template in each firm",
+    !!A && !!B && settingsRows === 0 && fo.failed.length === 0 && !!TPL.A && !!TPL.B, { settingsRows, failed: fo.failed, tpl: TPL });
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce" });
+  await ctx.addInitScript((x) => sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: x, expiresAt: Date.now() + 3_600_000 })), tok.R);
+  const owner: Page = await ctx.newPage();
+  // L-60 by screen: Money › Getting paid opens with "Set up payments"; the Owner saves them, then answers the trust question Yes.
+  await owner.goto(`${BASE}/money/settings/getting-paid`);
+  const setUpShown = await owner.locator("[data-payments-set-up=owner]").waitFor({ timeout: 30_000 }).then(() => true, () => false);
+  if (setUpShown) await owner.getByRole("button", { name: "Set up payments" }).click();
+  const yesShown = await owner.locator("[data-trust-question]").waitFor({ timeout: 15_000 }).then(() => true, () => false);
+  if (yesShown) await owner.locator("[data-trust-answer=YES]").click();
+  const trustOn = await owner.locator("[data-trust-saved=YES]").waitFor({ timeout: 15_000 }).then(() => true, () => false);
+  const setB = await api(tok.S, "POST", "/front-office/money/payment-settings", { setUp: true });
+  // Firm A: registered for tax in Ontario (Sample tax number), trust details empty for now (W5); firm B: tax as A's.
+  for (const f of [A, B]) sql(`update money_payment_settings set tax_registered = true, tax_number = '123456789RT0001', trust_details = null where firm_id = '${f}'`);
+  note("stand-in: tax registration (Ontario) and empty trust details written by SQL (Getting paid's Tax and Payment details sections have no write route yet: concept gap G1)");
+  ok("J-60 setup (screen, L-60): on Money › Getting paid firm A's Owner sets up payments, then answers the trust question Yes (#3033's route underneath); firm B's Owner sets up on L-60's route and stays Unanswered",
+    setUpShown && yesShown && trustOn && setB.status === 200 && setB.body?.created === true
+      && sql(`select string_agg(trust_answer::text, ',' order by firm_id = '${A}' desc) from money_payment_settings where firm_id in ('${A}', '${B}')`) === "YES,UNANSWERED", { setUpShown, yesShown, trustOn, setB: [setB.status, words(setB).slice(0, 200)] });
 
   // ------------------------------------------------------------------------- W1: signed on paper, by screen → one PREPARED
   const ada = await sent(tok.R, A, R.id, TPL.A, "Ada");
   ok("J-60 W1 setup: Ada's retainer (first row Deposit on signing CAD 1,000.00) is sent, version 1", ada.sent);
   const inv0 = invoices();
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce" });
-  await ctx.addInitScript((x) => sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: x, expiresAt: Date.now() + 3_600_000 })), tok.R);
-  const owner: Page = await ctx.newPage();
   await owner.goto(`${BASE}/front-office/retainers/${ada.id}`);
   await owner.locator("[data-retainer-status]").waitFor({ timeout: 30_000 });
   await owner.getByRole("button", { name: "Signed offline" }).click();
