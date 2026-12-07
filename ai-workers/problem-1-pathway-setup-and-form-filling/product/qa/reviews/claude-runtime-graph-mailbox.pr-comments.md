@@ -21,6 +21,14 @@ Reviewer: Approve 0855da485408ae7fd9371dca451254560ce475b5
 
 CI `fast` failed on migration slots at 2ebf4cf0aa: main gained 20261207100000 (CS-W4 part 2). a79ce3a643 merges origin/main (no conflict). 0855da4854 renames the folder to 20261207141800_platform-messages__l52m_graph_cursor. The SQL is unchanged apart from the migration name in rollback.sql; the Graph suite's path and the PR body follow. A fresh reviewer (Opus, its own context) checked the diff 2ebf4cf0aa..0855da4854: the merge brings only main's changes, none of main's new migrations touch msg_mailbox, and the slot check passes. Suites at 0855da4854: check_pf19mc_graph 62/62 (applies, rolls back, re-applies), check_pf19mc_connect 85/85, check_pf19mi_inbound 94/94, check_pf19m_mailbox_schema 52/52. The commit that stages this line changes only this file. The P-600 migration read needs the new folder name; the SQL is the same.
 
+## Line 5 (post as is): round 5, after CI types and fast failed on 2ebf4cf0aa and 2f35efaaaf; this supersedes Line 4
+Reviewer: Approve c8e237c0e10eb70eccb1b33a0930eb6cca434116
+
+Two CI failures arrived after the merge from main, and each was fixed and reviewed by its own fresh reviewer (Opus, its own context), diff-only:
+* `types`: 3 type errors in tests/check_pf19mc_graph.ts. 127623b142 calls revoke through MailboxPort and reads the stand-in in `finally` through a typed local. Test only; no check weakened. Reviewer: Approve 127623b1424de3ef67de6806ed47e24eb2874113 (records the round; the line to post is the one above).
+* `fast`: main's new sweep check_pf19r_every_sender read graph.ts's `json.mail` (Graph's /me field) as a mail-port holder. c8e237c0e1 destructures the field, with the same behaviour; graph.ts holds no MailPort or MessagePort, and its one send is Graph's sendMail through MailboxPort.
+Runs at c8e237c0e1: typecheck "no new type errors (15 known)", static sweeps 19 pass, check_pf19r_every_sender 23/23, check_pf19mc_graph 62/62. The commit that stages this line changes only this file.
+
 ## Follow-ups not done here: a third round needs the Lead's line. Recommendation: one runtime row, "mailbox sync restart, done right"
 * r2 Nit 1: no test drives placeOf's encoded-length cap through a stand-in link. Today's test calls graphCursor directly.
 * r2 Nit 3 = breaker N1: a mailbox whose first probe answers 404 shows sync_restarted on every run. Reset only when a cursor was stored, and show provider_error otherwise, as a check does.
