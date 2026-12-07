@@ -49,7 +49,23 @@ Pre-existing: `module-cards.py pr` fails `api/src/MODULE.cases.md` at 41 lines (
 2. **The outside not-found page's where-line says "No such page"**, not the concept's m3 "Page not found": BK-3's rule is that the line never repeats the notice's words (`check_bk3_frame_browser.cjs`), and Content's not-found already reads that way. The tab title still says "Page not found · ExpatReady". Recommended: keep.
 3. **`/_throw`'s local check.** IR-1's switch is not on main, so `/_throw` uses DEMO-MENU's `useDemoOn()` (the Demo menu's own local test: `/api/demo` served). Recommended: keep; IR-1 can point it at its switch in one line.
 
-Review: pending (a fresh reviewer and breaker run last, on the exact head).
+4. **Breaker m6: the not-found and error pages send the Configuration author with no stored person to the landing**, as BR-1b says (only `/` changed for that browser). Recommended: keep (a chosen Content person goes to `/content`); a demo copy picks a person first.
+5. **Reviewer Nit 3: the landing's and not-found page's header read "ExpatReady | ExpatReady" over an empty where-line.** Left as is: the header is IR-3's (https://github.com/expat-ready/xpatready/pull/5772); a later look-pass row can drop the area name on outside pages. Recommended: a small row after IR-3.
+
+Review and break (Opus, fresh contexts; `screens/IR-12/review.md`, `screens/IR-12/break-report.md`, `screens/IR-12/journey-test-reviewer-2026-12-08.md`):
+* Round 1 on f219563e: reviewer **Changes** (3 Important, 3 Nit, 1 Pre-existing; journey score 8.5/10), breaker **Changes** (2 Major, 5 Minor).
+* Fixed in 32121642 and the commits after it, each with a check line in `check_ir12_front_door_browser.ts` (now 55/55) or `check_ir12_root_links.ts` (now 24/24):
+  * I1 / Major 2: Cases' and Clients' unknown addresses use the one not-found body, each with its own way back.
+  * I2 / m3: the landing, not-found and error pages give the browser tab back its name on leaving; the error page names the tab.
+  * I3: seeded kept tabs prove no ghost tab at `/` (the live strip, not only the stored list) and that another tab keeps its typing while one shows the error page.
+  * Major 1 / Nit 2: the error reference drops the query and hash and masks a signing or pay link's token (`referenceOf`, a pass and a fail).
+  * Nit 1: no import cycle (`front-door/target.ts`).
+  * m4: `/` is never a kept workspace tab and never takes over the shown tab (as a client's signing link).
+  * m5: `/_throw` fails on purpose only when the demo status answers OK, and draws nothing until it answers.
+  * m7: `/content/` marks Immigration programs in the menu.
+* Pre-existing (reviewer): the error page replaces the whole frame, strip included (PF-31's one router per tab); Back reaches the other tab. A later row.
+
+Review round 2: pending (a fresh reviewer, diff since f219563e, on the exact head).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
