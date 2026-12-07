@@ -66,10 +66,10 @@ R1.20	3	a downgrade that breaks a limit refused listing what to remove	confirmed
 R1.20	4	a 1-50 row invite accepts the good rows and names each bad row's reason	confirmed	qa/reports/2026-11-24-capability-R1.20-qa7.md	30e97254	2026-11-24
 R1.21	1	A firm's invoice carries its province's tax from the billing provider's test mode (no priced call, P-175)	confirmed	qa/reports/2026-11-23-capability-trackA-lane2-night.md	9787e68a	2026-11-23
 R1.21	2	listed and downloadable on the billing page	confirmed	qa/reports/2026-11-23-capability-trackA-lane2-night.md	9787e68a	2026-11-23
-R1.22	1	A failed test payment puts the firm on read-only hold with a banner	confirmed	qa/reports/2026-12-07-capability-R1.22.md	aa8cca580	2026-12-07
-R1.22	2	cancel keeps use to the period end (P-916; "then closes" is R1.22-later)	confirmed	qa/reports/2026-12-07-capability-R1.22.md	aa8cca580	2026-12-07
-R1.22	3	the Owner of a firm on hold or cancelling downloads its full data (P-916: was "closed")	confirmed	qa/reports/2026-12-07-capability-R1.22.md	aa8cca580	2026-12-07
-R1.22	4	every change audited	confirmed	qa/reports/2026-12-07-capability-R1.22.md	aa8cca580	2026-12-07
+R1.22	1	A failed test payment puts the firm on read-only hold with a banner	confirmed	qa/reports/2026-12-07-capability-R1.22-works.md	38064eb3a	2026-12-07
+R1.22	2	cancel keeps use to the period end (P-916; "then closes" is R1.22-later)	confirmed	qa/reports/2026-12-07-capability-R1.22-works.md	38064eb3a	2026-12-07
+R1.22	3	the Owner of a firm on hold or cancelling downloads its full data (P-916: was "closed")	confirmed	qa/reports/2026-12-07-capability-R1.22-works.md	38064eb3a	2026-12-07
+R1.22	4	every change audited	confirmed	qa/reports/2026-12-07-capability-R1.22-works.md	38064eb3a	2026-12-07
 R1.23	1	An Owner sets all five	confirmed	qa/reports/2026-11-23-capability-R1-23-R1-24.md	09b3893d	2026-11-23
 R1.23	2	a colour below WCAG AA and a wrong file type or size refused on the field	confirmed	qa/reports/2026-11-23-capability-R1-23-R1-24.md	09b3893d	2026-11-23
 R1.23	3	client pages and emails show them	confirmed	qa/reports/2026-11-23-capability-R1-23-R1-24.md	09b3893d	2026-11-23
