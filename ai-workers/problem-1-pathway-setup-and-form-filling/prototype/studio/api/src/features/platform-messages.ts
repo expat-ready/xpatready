@@ -4,6 +4,9 @@
 // the one-click unsubscribe door and SES's bounce and complaint notices (api/src/platform/messages/public-routes.ts).
 // Part 3: SES's Delivery notices, the local adapter's test events (connected here when email goes by the local adapter)
 // and the staff read GET /api/platform/messages (api/src/platform/messages/staff-routes.ts).
+// PF-19mi part 2: the email channel sends a message that names a connected mailbox as that mailbox (Gmail, when this
+// server has Google's client and a sealing key: features/platform-mailbox.ts's gmailFor), and POST
+// /api/platform/emails/:id/reply (api/src/platform/messages/channels/mailbox/).
 import type { Feature } from "../features.ts";
 import { Db } from "../core.ts";
 import { boundFiles } from "../platform/files/choose.ts";
@@ -19,6 +22,12 @@ import { appChannels, emailAdapter } from "../platform/messages/send/channels.ts
 import { MessagesMail } from "../platform/messages/send/mail.ts";
 import { gatedFiles } from "../platform/files/scan/gate.ts";
 import { Messages } from "../platform/messages/send/messages.ts";
+import { withMailbox } from "../platform/messages/channels/mailbox/adapter.ts";
+import { MailboxReplies } from "../platform/messages/channels/mailbox/reply.ts";
+import { MailboxReplyController } from "../platform/messages/channels/mailbox/routes.ts";
+import { auditEvent } from "../platform/audit/audit-event.ts";
+import { PlatformConfigService } from "../platform/config/service.ts";
+import { gmailFor } from "./platform-mailbox.ts";
 import { currentAlerts } from "../platform/observability/alerts.ts";
 import { PlatformJobs } from "../platform/jobs/platform-jobs.ts";
 
@@ -33,9 +42,13 @@ const config = platformConfig(), tokens = new UnsubscribeTokens(config.secretBox
 const publicBase = process.env.STUDIO_PUBLIC_URL ?? `http://localhost:${process.env.STUDIO_PORT ?? 4400}`;
 const email = emailAdapter(config, { files, tokens, publicBase });
 export default {
-  controllers: [PlatformInboxController, MessagesPublicController, StaffMessagesController],
+  controllers: [PlatformInboxController, MessagesPublicController, StaffMessagesController, MailboxReplyController],
   providers: [
-    { provide: MESSAGE_PORT, useFactory: (db: Db, jobs: PlatformJobs) => new Messages({ db, consent: consentStore, files: gatedFiles(db, files), jobs, alerts: currentAlerts, channels: appChannels(email), log: (l) => console.warn(l) }), inject: [Db, PlatformJobs] },
+    { provide: MESSAGE_PORT, useFactory: (db: Db, jobs: PlatformJobs, cfg: PlatformConfigService) => {
+      const gmail = gmailFor(cfg);
+      return new Messages({ db, consent: consentStore, files: gatedFiles(db, files), jobs, alerts: currentAlerts, channels: appChannels(withMailbox(email, { port: () => gmail, box: () => cfg.secretBox() })), log: (l) => console.warn(l) });
+    }, inject: [Db, PlatformJobs, PlatformConfigService] },
+    { provide: MailboxReplies, useFactory: (db: Db, messages: Messages) => new MailboxReplies({ db, messages, audit: auditEvent }), inject: [Db, MESSAGE_PORT] },
     { provide: MESSAGES_MAIL, useFactory: (db: Db, messages: Messages) => new MessagesMail({ db, messages, files: gatedFiles(db, files), log: (l) => console.warn(l) }), inject: [Db, MESSAGE_PORT] },
     { provide: PlatformInbox, useFactory: (db: Db) => new PlatformInbox(db, gatedFiles(db, files), undefined, { tokens, publicBase }), inject: [Db] },
     { provide: Unsubscribe, useFactory: (db: Db) => new Unsubscribe({ db, consent: consentStore, tokens }), inject: [Db] },
