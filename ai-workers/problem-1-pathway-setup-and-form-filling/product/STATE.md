@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_23eeb084-bb96-47b1-814e-632a0a5fc1b7 Lead 44 · 7 Dec 06:23 IST (took over from Lead 43 local_bce5ed1f at the founder's typed request, P-446: Lead 43 context full; Opus 5.5 medium, P-930)
+current_lead: local_5d4e482b-7da0-4486-aa87-4b2511fb3858 Lead 45 · 7 Dec 07:45 IST (took over from Lead 44 local_23eeb084 by standby hand-over, P-446/P-286: Lead 44 context 90%; hand-over note lead44-handover-0745.md in the desk notes folder; Opus 5.5 medium, P-930)
 
-updated: 2026-12-07 06:28 IST: Lead 44 took over from Lead 43 (06:23); first reads and the AWS step list sent.
+updated: 2026-12-07 07:45 IST (Lead 44 → Lead 45 hand-over, P-446)
 
 
 ## Earlier hand-overs
