@@ -94,7 +94,7 @@ export function mailboxFeatureFor(env: string | undefined) {
       inject: [Db, MAILBOX_BINDING, NOTIFICATION_PORT, MailboxSync, { token: PlatformJobs, optional: true }] },
       { provide: UnmatchedInbox, useFactory: (db: Db, match: MailMatchRegistry) => new UnmatchedInbox({ db, audit: auditEvent, match }), inject: [Db, MailMatchRegistry] },
       { provide: RecordEmails, useFactory: (db: Db, match: MailMatchRegistry, files?: FilesPort) => new RecordEmails({ db, match, files: files ?? null }), inject: [Db, MailMatchRegistry, { token: LocalFiles, optional: true }] },
-      { provide: FAKE_MAILBOX_SOURCE, useFactory: (db: Db, b: MailboxBinding, sync: MailboxSync) => () => ({ environment: env, fake: b.fake, sync, db }), inject: [Db, MAILBOX_BINDING, MailboxSync] },
+      { provide: FAKE_MAILBOX_SOURCE, useFactory: (db: Db, b: MailboxBinding, jobs?: JobPort) => () => ({ environment: env, fake: b.fake, jobs: jobs ?? null, db }), inject: [Db, MAILBOX_BINDING, { token: PlatformJobs, optional: true }] },
       MailboxSyncJobs,
     ],
   } satisfies Feature;

@@ -11,7 +11,9 @@
 //     error=access_denied, and nothing is stored.
 //   * Deliver and sync now (`POST /api/platform/fake-mailbox/deliver`, a signed-in staff member): puts one Sample email
 //     into one of the caller's own firm's connected mailboxes that the caller may see (their own, or a firm one with the
-//     firm-mailbox key), then runs that firm's sync once, now (MailboxSync.syncFirm), and answers its counts only.
+//     firm-mailbox key), queues that firm's sync now as the real job (PF-14's runner: it runs as the firm, its audit lines
+//     are the job's, never the person's), waits until the mailbox's cursor has moved (at most WAIT_MS), and answers
+//     what became of the email: filed, unmatched, or not brought in (a personal mailbox's unknown sender, AG-10-69).
 //     Another firm's or a colleague's mailbox is the one not-found.
 import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req, Res } from "@nestjs/common";
 import { z } from "zod";
@@ -22,11 +24,14 @@ import { parseInput } from "../../http/input.ts";
 import { AnyStaff, problem, staffOf, type StaffContext } from "../../identity/keys.ts";
 import { CALLBACK_PATH } from "./routes.ts";
 import { FIRM_MAILBOX_KEY } from "./connections.ts";
-import type { MailboxSync } from "./sync/sync.ts";
+import type { JobPort } from "../../../../../ports/jobs.ts";
+import { SYNC_JOB } from "./sync/sync.ts";
 
 export const FAKE_MAILBOX_ROUTE = "api/public/fake-mailbox";
 export const FAKE_MAILBOX_SOURCE = Symbol.for("platform.FakeMailboxSource");
-export type FakeMailboxSource = () => { environment: string | undefined; fake: FakeMailbox | null; sync: MailboxSync | null; db: Db | null };
+export type FakeMailboxSource = () => { environment: string | undefined; fake: FakeMailbox | null; jobs: JobPort | null; db: Db | null };
+/** Sample: how long the door waits for the sync job. */
+const WAIT_MS = 20_000;
 
 /** Start-up guard (fail closed): these routes connect and fill a mailbox without a provider, so outside `local` they must
  *  never be registered. Throws, which stops the start. */
@@ -127,14 +132,21 @@ export class FakeMailboxDeliverController {
   @Post("deliver") @HttpCode(200) @AnyStaff("local test copies only: one of the caller's own mailboxes (their own, or a firm one with agent/integration-mail-receive:manage), checked here")
   async deliver(@Req() r: { platform?: StaffContext }, @Body() b: unknown) {
     const ctx = staffOf(r), s = this.source();
-    if (s.environment !== "local" || !s.fake || !s.sync || !s.db) return problem(404, "Not found", "This test door does not work on this copy.", { code: "NOT_FOUND" });
+    if (s.environment !== "local" || !s.fake || !s.jobs || !s.db) return problem(404, "Not found", "This test door does not work on this copy.", { code: "NOT_FOUND" });
     const body = parseInput(DeliverBody, b ?? {});
-    const firmToo = ctx.keys.includes(FIRM_MAILBOX_KEY), db = s.db, fake = s.fake, sync = s.sync;
-    const box = await withFirm(ctx.firmId, () => db.msgMailbox.findFirst({ where: firmScope(ctx.firmId, { id: body.mailboxId.toLowerCase(), status: "CONNECTED" as const, OR: [{ ownerStaffId: ctx.staffId }, ...(firmToo ? [{ ownerStaffId: null }] : [])] }), select: { address: true } }));
+    const firmToo = ctx.keys.includes(FIRM_MAILBOX_KEY), db = s.db, fake = s.fake, jobs = s.jobs;
+    const mine = () => withFirm(ctx.firmId, () => db.msgMailbox.findFirst({ where: firmScope(ctx.firmId, { id: body.mailboxId.toLowerCase(), status: "CONNECTED" as const, OR: [{ ownerStaffId: ctx.staffId }, ...(firmToo ? [{ ownerStaffId: null }] : [])] }), select: { id: true, address: true, syncCursor: true } }));
+    const box = await mine();
     if (!box) return problem(404, "Not found", "No such connected mailbox of yours.", { code: "NOT_FOUND" });
-    fake.deliver({ rfc_message_id: `<fake-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}@test.invalid>`, in_reply_to: body.inReplyTo ?? null, from: body.from, to: [box.address], cc: [], subject: body.subject, sent_at: new Date().toISOString(), text: body.text });
-    const runs = await sync.syncFirm(ctx.firmId);
-    const sum = (k: "fetched" | "filed" | "unmatched" | "skipped") => runs.reduce((n, x) => n + x[k], 0);
-    return { delivered: true, fetched: sum("fetched"), filed: sum("filed"), unmatched: sum("unmatched"), skipped: sum("skipped") };
+    const id = fake.deliver({ rfc_message_id: `<fake-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}@test.invalid>`, in_reply_to: body.inReplyTo ?? null, from: body.from, to: [box.address], cc: [], subject: body.subject, sent_at: new Date().toISOString(), text: body.text });
+    await jobs.schedule(SYNC_JOB, new Date(), {}, { firmId: ctx.firmId, key: `${SYNC_JOB}:${ctx.firmId.toLowerCase()}:now:${id}` });
+    const until = Date.now() + WAIT_MS;
+    while (Date.now() < until) {
+      await new Promise((res) => setTimeout(res, 250));
+      const row = await withFirm(ctx.firmId, () => db.msgEmail.findFirst({ where: firmScope(ctx.firmId, { mailboxId: box.id, providerMessageId: id }), select: { filedKind: true, unmatched: { select: { id: true } } } }));
+      if (row) return { delivered: true, outcome: row.filedKind ? "filed" : row.unmatched ? "unmatched" : "stored" };
+      if ((await mine())?.syncCursor !== box.syncCursor) return { delivered: true, outcome: "not-brought-in" };
+    }
+    return problem(504, "Not yet", "The test mailbox's sync did not run in time. Try again.", { code: "SYNC_LATE" });
   }
 }
