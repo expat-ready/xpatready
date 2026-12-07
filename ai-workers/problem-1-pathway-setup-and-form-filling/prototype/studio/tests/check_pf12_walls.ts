@@ -56,6 +56,9 @@ const FIRM_FILL_INVOKER: Record<string, string> = {
   // CS-W2 part evidence (#5488) on case_document, walled by CS-W4 part 2: each reads one row it names and refuses when that
   // row is not found, so behind the walls another firm's row is refused (fails closed), never taken.
   case_evidence_document_firm_fill: "CS-W2 evidence: a document's firm from its person (not found: refused)", case_evidence_firm_match: "CS-W2 evidence: a document's checklist line of its firm (not found: refused)",
+  // CS-W4 part 3a (QA-897) walls the evidence tables these guard: each that reads another row refuses when it reads as none.
+  case_evidence_subject_match: "CS-W2 evidence: a row's person of its firm (not found: refused)", c65_check_guard: "C65: a check's read value and answer (not found: refused)",
+  c65_read_value_guard: "C65: a read value's read (not found: refused)", c65_review_guard: "C65: a read keeps its case, person, document and reader (reads no other row)",
 };
 const OWN_DEFINER: Record<string, string> = { case_review_mark_fill: "CS-W2 review: writes case_review_fill_mark, owner only" };
 const FIRM_ID_ELSEWHERE: Record<string, string> = {
@@ -71,10 +74,9 @@ const FIRM_ID_ELSEWHERE: Record<string, string> = {
   case_party_index: "case side (CS-W4): ALLOW file search/party-search",
   case_client_counter: "case side: a firm's client numbers, by firm_key, no firm_id (CS-W4)",
   pack_work_pin: "case side (CS-W2 cases; CS-W4): ALLOW files form-library, where-used",
-  party: "case side (CS-W2 cases 3b; CS-W4): no ALLOW file reads it (CS-W4 part 2 found the last one was a word match); walled in a later CS-W4 part",
-  // CS-W2 part evidence (R1.3, QA-897; Lead 40 on #5429: CS-W4's sweep forces their walls)
-  checklist_line: "case side (CS-W2 evidence; CS-W4): walled by CS-W4's sweep (Lead 40 on #5429)", document_review: "case side (CS-W2 evidence; CS-W4): walled by CS-W4's sweep (Lead 40 on #5429)",
-  read_value: "case side (CS-W2 evidence; CS-W4): walled by CS-W4's sweep (Lead 40 on #5429)", answer_check: "case side (CS-W2 evidence; CS-W4): walled by CS-W4's sweep (Lead 40 on #5429)",
+  party: "case side (CS-W2 cases 3b; CS-W4): no ALLOW file reads it; walled after BACKLOG row CS-W3-r1 repairs people with no firm (CS-W4 part 3a)",
+  // CS-W2 evidence's four tables: walled by CS-W4 part 3a (20261207181100_shared__csw4_case_walls_3, QA-897).
+  // form_instance: walled by CS-W4 part 3c (20261207120000_shared__csw4_form_instance_wall, QA-897).
 };
 const elsewhere = (t: string) => Object.hasOwn(FIRM_ID_ELSEWHERE, t);   // never a prototype name (break m1)
 /** The tables with a firm column: firm_id, or the case side's firm_key (break M2). */

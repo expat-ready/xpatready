@@ -63,7 +63,11 @@ await main("C6.4 storage", "request, upload, Not applicable, kept lines; QA-149"
 
   // Request.
   const pass = line(ps, A, /passport/i)!;
-  ok("C6.4 fail: a configuration person cannot request (403)", (await call("POST", `/runtime/checklist-lines/${pass.id}/request`, {}, AUTHOR)).status === 403);
+  // CS-W4 part 3a walls checklist_line: a configuration person has no firm, so the request runs with none and the line reads
+  // as absent (404, as for another firm's officer), before the role check; refused either way, and the line is unchanged
+  // (as C7.8-12 on #5534, Lead 50: a person outside the case's firm is a test fix).
+  { const s = (await call("POST", `/runtime/checklist-lines/${pass.id}/request`, {}, AUTHOR)).status;
+    ok("C6.4 fail: a configuration person cannot request (404 behind the wall; the line unchanged)", s === 404 && sql(`select state from checklist_line where id='${pass.id}'`) === "not_requested", s); }
   ok("C6.4 fail: another client cannot request (403 or 404)", [403, 404].includes((await call("POST", `/runtime/checklist-lines/${pass.id}/request`, {}, CLIENT_B)).status));
   ok("C6.4 fail: another firm's officer cannot reach the line (404, BR-20)", (await call("POST", `/runtime/checklist-lines/${pass.id}/request`, {}, "user-S")).status === 404);
   ok("C6.4 fail: an unknown or malformed line id is not found (404)", (await call("POST", `/runtime/checklist-lines/00000000-0000-4000-8000-000000000000/request`, {}, OFFICER)).status === 404 && (await call("POST", `/runtime/checklist-lines/${pass.derived_id}/request`, {}, OFFICER)).status === 404);
