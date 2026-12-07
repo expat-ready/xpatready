@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>IR-6 board: case page, Overview first (Sample)</title>
+<style>
+body{font:14px/1.45 system-ui,sans-serif;margin:0;color:#1f2937;background:#f8fafc}
+main{max-width:1200px;margin:24px auto;padding:0 16px}
+h1{font-size:24px;margin:0}.num{font-size:13px;color:#6b7280;font-weight:400;margin-left:8px}
+.pill{display:inline-block;border-radius:999px;padding:1px 8px;font-size:12px;background:#e0f2fe;margin-left:6px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:16px 0 8px}
+.card{background:#fff;border:1px solid #e5e7eb;border-radius:8px;padding:14px}
+.card h2{font-size:13px;color:#6b7280;margin:0 0 6px;font-weight:600}
+.ring{width:72px;height:72px;border-radius:50%;background:conic-gradient(#d97706 0 55%,#e5e7eb 55% 100%);display:inline-grid;place-items:center;vertical-align:middle}
+.ring span{background:#fff;border-radius:50%;width:54px;height:54px;display:grid;place-items:center;font-weight:600}
+.btn{display:inline-block;background:#1d4ed8;color:#fff;border-radius:6px;padding:6px 12px;margin-top:8px}
+.over{color:#c2410c;font-weight:600}.muted{color:#6b7280;font-size:13px}
+nav{position:sticky;top:56px;background:#fff;border-bottom:1px solid #e5e7eb;padding:8px 0;display:flex;gap:16px;overflow-x:auto}
+nav a{color:#1d4ed8;text-decoration:none;white-space:nowrap}nav a[aria-current]{font-weight:700;border-bottom:2px solid #1d4ed8}
+section{background:#fff;border:1px solid #e5e7eb;border-radius:8px;padding:14px;margin:12px 0;min-height:60px}
+</style></head><body><main>
+<p class="muted">Cases › Client A family · Visitor visa · Sample data · DRAFT for the Lead</p>
+<h1>Client A family · Visitor visa <span class="num">C-2026-00001 · SAMPLE-VV-FAMILY-1</span><span class="pill">Open</span><span class="pill">Release 7</span></h1>
+<div class="grid" aria-label="Overview">
+<div class="card"><h2>Readiness</h2><span class="ring" title="How this is worked out"><span>55%</span></span>
+<span style="margin-left:10px">Lowest: Child 18 or over<br><span class="muted">1 submitted · 2 ready · 1 not ready</span></span></div>
+<div class="card"><h2>Next step</h2>The biometrics letter is due.<br><span class="btn">Record the biometrics letter</span></div>
+<div class="card"><h2>Deadline</h2><span class="over">Overdue since 4 Dec</span>: biometrics letter (IRCC step)<br><span class="muted">Stage deadline: submit by 20 Dec</span></div>
+</div>
+<p class="muted">People: Client A, Partner, 2 children · Notes: 2, latest 6 Dec · Client questionnaire: every part answered (its card keeps the hand-off, no second "Next")</p>
+<nav aria-label="On this page"><a href="#" aria-current="location">Overview</a><a href="#">People</a><a href="#">Documents</a><a href="#">Forms</a><a href="#">Review</a><a href="#">Submission and fees</a><a href="#">Steps</a><a href="#">Notes</a></nav>
+<section><b>People and filings</b> <span class="muted">(unchanged; IR-5 fixes the person rows)</span></section>
+<section><b>Documents</b></section><section><b>Forms</b></section><section><b>Review</b></section>
+<section><b>Submission and fees</b></section><section><b>Tasks</b></section><section><b>Stages and government steps</b></section>
+<section><b>Notes and timeline</b> <span class="muted">(moved from the top)</span></section><section><b>Agent view</b></section>
+</main></body></html>

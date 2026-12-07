@@ -268,21 +268,23 @@ try {
   ok("J-77 DW3 NR: against the stand-in (the simulated-person read, its firm taken from the header) the judge fails: 200 on firm B's case", standInB.status === 200 && !dw3(standInB), standInB.status);
   ok("J-77 DW3 break: firm A's session with firm B's person in the header is still 404, never B's rows", dw3(bHeader) && !JSON.stringify(bHeader.body).includes(bCase.body.id), bHeader.status);
   await p.evaluate((x) => localStorage.setItem("xr-actor", x), "user-S");
-  await openCasePage(p, bCase.body.id);
-  await panel.getByText("This case is not in the firm you are signed in to.").waitFor({ timeout: 30_000 });
-  ok("J-77 DW3 pass (screen): on firm B's case page the panel says, in words, that the case is not in the signed-in firm; no act", (await panel.locator("[data-act]").count()) === 0);
-  await look("the firm B notice in the panel", "[data-case-decision]");
+  // QA-896: signed in at firm A, firm B's simulated person no longer opens firm B's case page (the case door's 404).
+  await p.goto(`${BASE}/cases/${bCase.body.id}`);
+  await p.getByText("No such case.").waitFor({ timeout: 30_000 });
+  ok("J-77 DW3 pass (screen): signed in at firm A, firm B's case page says \"No such case.\" (QA-896); no panel, no act", (await p.locator("[data-case-decision]").count()) === 0 && (await p.locator("[data-act]").count()) === 0);
+  await look("firm B's case refused as not found", "body");
   await p.evaluate((x) => localStorage.setItem("xr-actor", x), officer);
 
   // ---- W7: an earlier-stage filing never submitted keeps Close off and is named ----------------------------------------------
   const w = await openCase(vv, [{ role: "principal", name: "Sample Client J77 W", dob: yearsAgo(36) }], { representative: rep, caseOfficers: [officer] });
   await prepare(w.id, officer);
   const fW = one(`select id from filing where case_id = '${w.id}' and active order by created_at limit 1`);
-  // Fixture: the current stage's filing recorded as submitted (C8.2's row), and an ended earlier stage with its own filing
+  // Fixture: the current stage's filing recorded as submitted (with its firm: the triggers are off here, and CS-W4 part 1
+  // walls filing_record, so a row with no firm_id is never read) (C8.2's row), and an ended earlier stage with its own filing
   // that was never submitted (another combination, the Study permit's; Sample rows).
   sql(`set session_replication_role = replica;
-    insert into filing_record (id, workspace_id, case_id, filing_id, submission_group_id, our_reference, submitted_on, application_number, prepared_by, recorded_by, filed_facts)
-      select gen_random_uuid(), workspace_id, case_id, id, submission_group_id, 'SAMPLE-J77-W', current_date, 'V300077099', '${officer}', '${officer}', '[]' from filing where id = '${fW}';
+    insert into filing_record (id, workspace_id, case_id, filing_id, submission_group_id, our_reference, submitted_on, application_number, prepared_by, recorded_by, filed_facts, firm_id)
+      select gen_random_uuid(), workspace_id, case_id, id, submission_group_id, 'SAMPLE-J77-W', current_date, 'V300077099', '${officer}', '${officer}', '[]', firm_id from filing where id = '${fW}';
     with s as (insert into case_stage (id, workspace_id, case_id, firm_key, ord, stage_key, staff_name, client_name, combination_id, state, application_subject_id, started_from)
         select gen_random_uuid(), workspace_id, id, firm_key, 0, 'earlier', 'Study permit (Sample, earlier stage)', 'Study permit', (select id from combination where combination_key = 'sp.outside'), 'ENDED_NEXT_STARTED', gen_random_uuid(), 'BEGIN' from runtime_case where id = '${w.id}' returning id, workspace_id, case_id),
       g as (insert into submission_group (id, workspace_id, case_id, kind, stage_id) select gen_random_uuid(), workspace_id, case_id, 'FAMILY', id from s returning id, workspace_id, case_id, stage_id)

@@ -14,6 +14,9 @@
 //        fail: round robin with nobody ticked is refused on the form and nothing is saved; the Case Officer sees no menu
 //        entry and the page says who sets it; the firm's catch-all shows read-only.
 //   BR-10 axe-core (WCAG 2.2 A/AA) at 375, 1024 and 1440 px on each new screen with no sideways scroll; no page error.
+//   FO-12s-f1 (R1.36 clause 2; concept screens/R1.36-c2-preview-people r2 BR-2..BR-4, BR-6): the promise line; a lead
+//        joining after the preview → the list-changed words, focus on Preview; Preview again, Send → only those named;
+//        fails: changed words keep today's line; a lost answer then a 409 keeps the doubt words.
 // Sample rows only; US$0, no model call; live AI and live sending off. Screenshots (deviceScaleFactor 1) in
 // product/screens/fo-12s-automation/screenshots/. Run from prototype/:
 //   zsh studio/tools/isolated.sh fo12s 4673 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_fo12s_automation_browser.ts 4673 xr_studio_fo12s
@@ -299,6 +302,80 @@ try {
   const gated = await db.autoBulkSend.count({ where: { firmId: firm.id, subject: { startsWith: `Gate ${run}` } } });
   ok("FO-12s BR-6 fail (review r3 N1, break r3 m2): a 503 with a body and then a 429 keep the words and Preview locked, no detail shown; Send again repeats the same request id: one send",
     !!gateWords && !leak503 && lock503 && lock429 && gated === 1 && gateIds.length === 3 && new Set(gateIds).size === 1, { gateWords, leak503, lock503, lock429, gated, gateIds });
+  // ---------------------------------------------------------------------------------------------- FO-12s-f1 (R1.36 clause 2)
+  // Concept screens/R1.36-c2-preview-people r2: Send goes only to the people the preview named. BR-4 the promise line;
+  // BR-3 a lead joining after the preview → the list-changed words, focus on Preview, Send off, nothing written; Preview
+  // again by keyboard → the new counts; Send → only those named; BR-6 Close and check lists it. Fails: changed words keep
+  // today's line; a lost answer then a 409 keeps the doubt words (Preview locked), focus on Close and check.
+  const consentFor = (personId: string) => db.$transaction((t) => consent.record(t as never, { firmId: firm.id, subject: { kind: "FO_PERSON", id: personId }, channel: "EMAIL", purpose: "MARKETING", wordingId: wording.id, source: "WEB_FORM", locale: "en", recordedKind: "SELF_SERVICE", recordedBy: "system:web-form" }));
+  const focused = (attr: string) => cm.evaluate((a) => document.activeElement?.hasAttribute(a) ?? false, attr);
+  await cm.goto(`${BASE}/front-office/leads?view=mine&source=${encodeURIComponent(SOURCE)}`);
+  await seen(cm.locator(`[data-lead-row="${yes.number}"]`), 30_000);
+  await mmButton.click();
+  await mm.getByLabel("Subject").fill(`Joined ${run} (Sample)`); await mm.getByLabel("Message").fill("Joined words. (Sample)");
+  await mm.getByRole("button", { name: "Preview" }).click(); await seen(mm.locator("[data-mm-line]"));
+  const promise = await mm.locator("[data-mm-reread]").innerText().catch(() => "");
+  ok("FO-12s-f1 BR-4 pass: the promise line says Send goes only to the people named here, and a join or leave asks for a new preview",
+    /^Send goes only to the people named here as getting it\. If anyone joins or leaves the list first, you will be asked to preview again\. Anyone who stops being reachable before sending \(consent, quiet, frequency limit\) is skipped and counted on the results page\.$/.test(promise.trim()), promise);
+  ok('FO-12s-f1 BR-4 fail: the old promise "The list is read again when you press Send" is gone', !/read again when you press Send|anyone who joined it since/.test((await mm.textContent()) ?? ""));
+  const before1 = Number(/^Will send to (\d+)/.exec((await mm.locator("[data-mm-line]").innerText()).trim())?.[1] ?? "-1");
+  const jo = await addLead("Jo"); await consentFor(jo.person.id);   // joins the list after the preview
+  await until(async () => mm.locator("[data-mm-send]").isEnabled(), (v) => v, 15_000);
+  await cm.setViewportSize({ width: 375, height: 900 });   // break r1 minor 2: the reason must be in view on a phone
+  await mm.locator("[data-mm-send]").focus(); await cm.keyboard.press("Enter");
+  const changedLine = await mm.locator("[data-mm-list-changed]").innerText({ timeout: 15_000 }).catch(() => "");
+  await until(() => focused("data-mm-preview"), (v) => v, 5_000);
+  const inView = await until(() => mm.locator("[data-mm-list-changed]").evaluate((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; }), (v) => v, 3_000);
+  await cm.setViewportSize({ width: 1440, height: 900 });
+  ok("FO-12s-f1 BR-3 (break r1 minor 2): at 375 px the list-changed line is scrolled into view when focus moves to Preview", inView);
+  const joinedState = { focusPreview: await focused("data-mm-preview"), sendOff: await mm.locator("[data-mm-send]").isDisabled(), sends: await db.autoBulkSend.count({ where: { firmId: firm.id, subject: { startsWith: `Joined ${run}` } } }) };
+  ok("FO-12s-f1 BR-3 pass (QA-895): a lead joins after the preview → Send says the list changed, focus on Preview, Send off, nothing sent",
+    changedLine.trim() === "The list changed since your preview. Preview again to see who gets it now." && joinedState.focusPreview && joinedState.sendOff && joinedState.sends === 0, { changedLine, joinedState });
+  await fits(cm, "the Message many dialog, list changed (FO-12s-f1 state B)", "mm-list-changed");
+  await mm.locator("[data-mm-preview]").focus(); await cm.keyboard.press("Enter");   // keyboard only: Preview again
+  const after1 = await until(async () => Number(/^Will send to (\d+)/.exec((await mm.locator("[data-mm-line]").innerText().catch(() => "")).trim())?.[1] ?? "-1"), (n) => n === before1 + 1, 15_000);
+  ok("FO-12s-f1 BR-3 pass: Preview again (keyboard) names the joiner and counts one more; the list-changed line is gone",
+    after1 === before1 + 1 && await seen(mm.locator(`[data-mm-person="Jo Check"]`)) && (await mm.locator("[data-mm-list-changed]").count()) === 0, { before1, after1 });
+  await mm.locator("[data-mm-send]").focus(); await cm.keyboard.press("Enter");
+  await cm.waitForURL(/\/front-office\/message-many\/[0-9a-f-]{36}$/, { timeout: 30_000 }).catch(() => undefined);
+  const joinedSend = await db.autoBulkSend.findFirst({ where: { firmId: firm.id, subject: { startsWith: `Joined ${run}` } }, select: { id: true, recipientCount: true, recipients: { select: { partyId: true, sendState: true, eligibility: true } } } });
+  ok("FO-12s-f1 BR-2 pass: Send after the new preview goes to exactly the people it named as getting it (the joiner included)",
+    joinedSend?.recipientCount === after1 && joinedSend.recipients.filter((r) => r.eligibility === "ELIGIBLE").length === after1 && joinedSend.recipients.some((r) => r.partyId === jo.person.id && r.eligibility === "ELIGIBLE"), joinedSend);
+  await cm.getByRole("navigation", { name: "Sales" }).getByRole("link", { name: "Message many" }).click();
+  ok("FO-12s-f1 BR-6: Sales › Message many lists the send at once", await seen(cm.locator("[data-mm-send-row]", { hasText: `Joined ${run}` })));
+  // Fail: words changed after the preview keep today's line, never the list one.
+  await cm.goto(`${BASE}/front-office/leads?view=mine&source=${encodeURIComponent(SOURCE)}`);
+  await seen(cm.locator(`[data-lead-row="${yes.number}"]`), 30_000);
+  await mmButton.click();
+  await mm.getByLabel("Subject").fill(`Words ${run} (Sample)`); await mm.getByLabel("Message").fill("Words. (Sample)");
+  await mm.getByRole("button", { name: "Preview" }).click(); await seen(mm.locator("[data-mm-line]"));
+  await mm.getByLabel("Subject").fill(`Words ${run} edited (Sample)`);
+  const wordsLine = await mm.locator("[data-mm-again]").innerText({ timeout: 5_000 }).catch(() => "");
+  ok("FO-12s-f1 BR-3 fail: words changed after the preview keep today's line, not the list-changed one",
+    wordsLine.trim() === "The message or the list changed since the preview. Preview again before you send." && (await mm.locator("[data-mm-list-changed]").count()) === 0, wordsLine);
+  await mm.getByRole("button", { name: "Cancel" }).click(); await mm.waitFor({ state: "hidden" });
+  // Fail: the first Send's answer is lost before the server got it, a lead joins, Send again → the server's 409: the doubt
+  // words stay (Preview is locked: the first click's fate is not known), never the list line; focus on Close and check.
+  let lostOnce = false;
+  await cm.route("**/api/front-office/message-many", async (route) => {
+    if (route.request().method() !== "POST" || lostOnce) return route.continue();
+    lostOnce = true; return route.abort("connectionreset");
+  });
+  await mmButton.click();
+  await mm.getByLabel("Subject").fill(`Doubt ${run} (Sample)`); await mm.getByLabel("Message").fill("Doubt words. (Sample)");
+  await mm.getByRole("button", { name: "Preview" }).click(); await seen(mm.locator("[data-mm-line]"));
+  await mm.locator("[data-mm-send]").click();
+  await seen(mm.getByText("We could not confirm the send"), 15_000);
+  const ed = await addLead("Ed"); await consentFor(ed.person.id);
+  await mm.locator("[data-mm-send]").click();
+  await until(() => focused("data-mm-close"), (v) => v, 10_000);
+  const doubtState = { doubt: await mm.getByText("We could not confirm the send").count(), listLine: await mm.locator("[data-mm-list-changed]").count(), again: await mm.locator("[data-mm-again]").count(),
+    focusClose: await focused("data-mm-close"), close: await mm.locator("[data-mm-close]").innerText(), previewLocked: await mm.locator("[data-mm-preview]").isDisabled(), sends: await db.autoBulkSend.count({ where: { firmId: firm.id, subject: { startsWith: `Doubt ${run}` } } }) };
+  await cm.unroute("**/api/front-office/message-many");
+  ok("FO-12s-f1 BR-3 fail (challenge m1): after a lost answer a 409 keeps the doubt words and Close and check (focused), never the list line; nothing sent",
+    doubtState.doubt === 1 && doubtState.listLine === 0 && doubtState.again === 0 && doubtState.focusClose && doubtState.close === "Close and check" && doubtState.previewLocked && doubtState.sends === 0, doubtState);
+  await cm.keyboard.press("Escape");
+  await cm.waitForURL(/\/front-office\/message-many$/, { timeout: 15_000 }).catch(() => undefined);
   await writeSetting(db, { firmId: firm.id, key: MARKETING_FREQUENCY.key, value: { messages: 1, days: 7 }, by: "seed:fo12s", workspaceId: await platformAuditWorkspaceId(db), reason: "FO-12s check: the Sample limit back" });
 
   // Review r1 I1: a saved view the page cannot apply shows no leads, so Message many is off and says why.

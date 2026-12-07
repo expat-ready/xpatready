@@ -9,7 +9,7 @@
 import * as React from "react";
 import { AlertCircle, Check, ExternalLink, FileText } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, ApiError, getActor, useApi, useToast } from "@/lib/api";
+import { api, ApiError, caseHeaders, getActor, useApi, useToast } from "@/lib/api";
 import { Button, Field, Notice, Panel, Pill, Textarea } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { inSentence, type ViewQuestion, type ViewSection } from "../../../contracts/runtime";
@@ -150,7 +150,7 @@ function OpenFile({ document, name }: { document: string; name: string }) {
     const tab = window.open("", "_blank");
     if (tab) tab.opener = null; // break m8: the new tab keeps no link back to the app
     try {
-      const res = await fetch(`/api/runtime/documents/${document}/file`, { headers: { "x-actor": getActor() } });
+      const res = await fetch(`/api/runtime/documents/${document}/file`, { headers: caseHeaders() });
       if (!res.ok) throw new Error(res.status === 403 ? "Only the case team opens a stored document." : "The document could not be opened.");
       const url = URL.createObjectURL(await res.blob());
       if (tab) tab.location.href = url; else window.open(url, "_blank", "noopener");

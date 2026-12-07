@@ -68,4 +68,6 @@ None. The concept's three questions are the Lead's. Question 2 should be answere
 —
 
 ## Build discoveries
-—
+* 3b (builder, 7 Dec): the list's Kind, Module and Channel facets are drop-down lists (the Staff page's pattern), each Kind option with its count, rather than chip rows: same filters, kept in the address, fewer controls at 375 px. Concept §4 named chips.
+* 3b: Save draft (`PUT …/draft`) re-bases a draft on the current version without a check, so an out-of-date draft offers no Save draft and no Publish on screen, only Compare and move (BR-4: never moved without the comparison). The API itself still re-bases silently on a direct PUT: a runtime follow-up only if the Lead wants the server to refuse it.
+* 3b: the workspace's crumb reads "A template" (the frame's crumbs are set before the template is read), as the Privacy pages do.

@@ -220,7 +220,7 @@ try {
     g.grantOnly("https://www.googleapis.com/auth/calendar.freebusy");
     const { url: url4 } = await a.authUrl("GOOGLE", { firm_id: FIRM, staff_id: STAFF });
     const c4 = g.consent(url4);
-    ok("FO-3s2 fail: a consent where the person unticked a scope is refused (never a half connection)", (await refusedAs(() => a.exchange(c4.code, c4.state), "PROVIDER_ERROR")) === true);
+    ok("FO-3s2 fail: a consent where the person unticked a scope is refused SCOPES_MISSING (never a half connection; FO-3s6 names it)", (await refusedAs(() => a.exchange(c4.code, c4.state), "SCOPES_MISSING")) === true);
     g.grantOnly(null);
     const st = oauthState(box, "calendar", { nonces: memoryNonces() });
     const s1 = st.issue({ provider: "GOOGLE", firmId: FIRM, staffId: STAFF, verifier: "v".repeat(43) });
