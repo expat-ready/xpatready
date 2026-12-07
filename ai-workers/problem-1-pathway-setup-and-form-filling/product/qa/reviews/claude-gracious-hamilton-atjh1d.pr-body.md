@@ -51,7 +51,7 @@ Shared contract: `ports/mail-match.ts` gains an optional `MailMatcher.owner` and
 * I1–I9 and S1–S4 (parts 1 and 2) still pass.
 * Stop after 3 tries on the same test.
 
-Mutation: the app's MailboxSync provider without `notifications` -> tests/check_pf19mi_inbound.ts fails (exit 1, 125/126; N1 pass review r2 I1 red). the matcher answering every owner as a prospect item (`itemKind: "prospect"`) -> tests/check_pf19mi_inbound.ts fails (exit 1, 111/112; N1 lead pass red). Move's filing guard dropped (`where: { id }` only) -> the same file fails (R2 race red). `ownerToTell` without the "owner's own mailbox" test (`if (!o) return null;`) -> tests/check_pf19mi_inbound.ts fails (exit 1, 104/105 then; N1 fail red: AGENT2 told for mail to their own mailbox). Un-file's audit line written with `action: "move"` -> the same file fails (U1 pass red). Both restored.
+Mutation: the app's MailboxSync provider without `notifications` -> tests/check_pf19mi_inbound.ts fails (exit 1, 125/126; N1 pass review r2 I1 red). The matcher answering every owner as a prospect item (`itemKind: "prospect"`) -> tests/check_pf19mi_inbound.ts fails (exit 1, 111/112; N1 lead pass red). Move's filing guard dropped (`where: { id }` only) -> the same file fails (R2 race red). `ownerToTell` without the "owner's own mailbox" test (`if (!o) return null;`) -> tests/check_pf19mi_inbound.ts fails (exit 1, 104/105 then; N1 fail red: AGENT2 told for mail to their own mailbox). Un-file's audit line written with `action: "move"` -> the same file fails (U1 pass red). All restored.
 
 **Checks and results** (scratch databases, never :4400; live AI off; US$0):
 * `check_pf19mi_inbound.ts` 126/126 (after merging main with #5621).
