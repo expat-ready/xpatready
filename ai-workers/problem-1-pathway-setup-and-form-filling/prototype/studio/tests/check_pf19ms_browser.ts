@@ -179,6 +179,11 @@ try {
   const vP = await axe(p, '[role="dialog"]');
   ok("PF-19ms m7: the Link panel opens with the focus on its search field; \"Add this address…\" is off by default; no WCAG violation in the panel",
     (await focused(p, "[data-link-search]")) && !(await p.locator("[data-link-learn]").isChecked()) && vP.length === 0, ids(vP));
+  await p.keyboard.press("Escape"); await p.waitForTimeout(200);
+  ok("PF-19ms break M1: Escape closes the Link panel and the focus goes back to that row's Link (not the heading)",
+    (await p.getByRole("dialog").count()) === 0 && (await focused(p, `[data-unmatched-link="${U1}"]`)), await p.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
+  await p.keyboard.press("Enter");
+  await p.getByRole("dialog").waitFor({ timeout: 20_000 }); await p.waitForTimeout(200);
   await p.keyboard.type("Client A");
   await p.locator(`[data-link-option="${PA.id}"]`).waitFor({ timeout: 20_000 });
   ok("PF-19ms W3: the search shows only prospects the person may open, labelled", (await p.locator("[data-link-option]").count()) >= 1
@@ -291,9 +296,9 @@ try {
   ok("PF-19ms BR-3/M6: a Failed card says Failed and \"Disconnect it, then connect it again.\", offers Disconnect, no Check now; no WCAG violation",
     (await p.locator("[data-mailbox-failed]").innerText()).includes("Disconnect it, then connect it again.") && (await p.locator("[data-mailbox-check]").count()) === 0 && (await p.locator("[data-mailbox-disconnect]").count()) === 1 && vF.length === 0, ids(vF));
   await p.locator("[data-mailbox-disconnect]").click(); await p.locator("[data-mailbox-confirm-disconnect]").click();
-  await p.locator("[data-mailbox-none]").waitFor({ timeout: 20_000 });
-  ok("PF-19ms BR-4 pass: Disconnect ends it: DISCONNECTED, the card gone; filed email stays on its record", sql(`select status from msg_mailbox where id = '${MB}'`) === "DISCONNECTED"
-    && sql(`select count(*) from msg_email where filed_id = '${PA.id}'`) === "2");
+  await p.locator("[data-mailbox-none]").waitFor({ timeout: 20_000 }); await p.waitForTimeout(300);
+  ok("PF-19ms BR-4 pass: Disconnect ends it: DISCONNECTED, the card gone; filed email stays on its record; the focus is on \"Connect your email\", not the page (break M2)", sql(`select status from msg_mailbox where id = '${MB}'`) === "DISCONNECTED"
+    && sql(`select count(*) from msg_email where filed_id = '${PA.id}'`) === "2" && (await focused(p, "[data-mailbox-connect]")), await p.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
 
   // ----------------------------------------------------------------------------- 1024: the pages hold at the smaller width
   const q = await page(ownerEmail!, 1024);

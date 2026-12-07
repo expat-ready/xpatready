@@ -65,7 +65,8 @@ function Mailboxes({ kind }: { kind: Kind }) {
   const [confirm, setConfirm] = React.useState<MailboxView | null>(null);
   const [offer, setOffer] = React.useState(false);
   const buttons = React.useRef(new Map<string, HTMLButtonElement>());
-  /** The card whose Disconnect opened the confirmation (kept after it closes, so the focus goes back to that button). */
+  /** The card whose Disconnect opened the confirmation (kept after a Cancel, so the focus goes back to that button; cleared
+   *  when the card is disconnected, so the focus goes to "Connect your email", never to a removed button: break M2). */
   const asked = React.useRef<string | null>(null);
   const keepBtn = React.useRef<HTMLButtonElement>(null);
   const connectBtn = React.useRef<HTMLButtonElement>(null);
@@ -78,15 +79,19 @@ function Mailboxes({ kind }: { kind: Kind }) {
   if (kind === "FIRM" && !v.canConnectFirm) return <Notice tone="warn" title="Not allowed"><span data-mailbox-forbidden>Only an Owner or Admin can connect a firm mailbox. You can connect your own email in My account.</span></Notice>;
   const list = kind === "FIRM" ? v.firm ?? [] : v.mine;
 
-  const run = async (fn: () => Promise<unknown>, ok?: string) => {
-    if (busy) return;
+  /** Runs one action; true when it was done. */
+  const run = async (fn: () => Promise<unknown>, ok?: string): Promise<boolean> => {
+    if (busy) return false;
     setBusy(true); setProblem(null);
-    try { await fn(); await qc.invalidateQueries({ queryKey: key }); if (ok) toast.push({ tone: "ok", text: ok }); }
-    catch (x) { setProblem(x instanceof StaffApiError ? x.message : "Something went wrong. Please try again."); }
+    try { await fn(); await qc.invalidateQueries({ queryKey: key }); if (ok) toast.push({ tone: "ok", text: ok }); return true; }
+    catch (x) { setProblem(x instanceof StaffApiError ? x.message : "Something went wrong. Please try again."); return false; }
     finally { setBusy(false); }
   };
   const connect = () => run(async () => { window.location.assign(ConnectAnswer.parse(await staffApi("/platform/mailboxes/connect", { method: "POST", json: { kind } })).url); });
-  const disconnect = (m: MailboxView) => run(async () => { await staffApi(`/platform/mailboxes/${m.id}/disconnect`, { method: "POST" }); setConfirm(null); }, "Disconnected.");
+  // The confirmation closes once the work is done and the buttons are no longer busy, so the focus can land (break M2).
+  const disconnect = async (m: MailboxView) => {
+    if (await run(async () => { await staffApi(`/platform/mailboxes/${m.id}/disconnect`, { method: "POST" }); asked.current = null; }, "Disconnected.")) setConfirm(null);
+  };
 
   return (
     <div className="flex max-w-2xl flex-col gap-4">
@@ -94,7 +99,7 @@ function Mailboxes({ kind }: { kind: Kind }) {
       {problem ? <Notice tone="danger" title="Not done"><span data-mailbox-problem>{problem}</span></Notice> : null}
       {list.length ? (
         <ul className="flex flex-col gap-3" aria-label={kind === "FIRM" ? "Firm mailboxes" : "Your mailbox"}>
-          {list.map((m) => <Card key={m.id} m={m} busy={busy} btnRef={(el) => { if (el) buttons.current.set(m.id, el); }}
+          {list.map((m) => <Card key={m.id} m={m} busy={busy} btnRef={(el) => { if (el) buttons.current.set(m.id, el); else buttons.current.delete(m.id); }}
             onCheck={() => void run(() => staffApi(`/platform/mailboxes/${m.id}/check`, { method: "POST" }), "Checked.")} onDisconnect={() => { asked.current = m.id; setConfirm(m); }} />)}
         </ul>
       ) : <p className="text-sm text-text-muted" data-mailbox-none>{WORDS.none(kind === "FIRM")}</p>}

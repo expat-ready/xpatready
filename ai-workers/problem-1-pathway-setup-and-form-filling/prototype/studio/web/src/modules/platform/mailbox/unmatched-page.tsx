@@ -97,6 +97,8 @@ function Unmatched() {
   const [opening, setOpening] = React.useState(0);
   const linkButtons = React.useRef(new Map<string, HTMLButtonElement>());
   const heading = React.useRef<HTMLHeadingElement>(null);
+  /** The row whose Link opened the panel, kept after it closes so Escape or Close sends the focus back to that button (break M1). */
+  const opener = React.useRef<string | null>(null);
   const [left, setLeft] = React.useState<string | null>(null);
 
   if (q.isError) return <Notice tone="danger" title="Could not load Unmatched" action={<Button variant="outline" onClick={() => void q.refetch()}>Try again</Button>}>{q.error instanceof StaffApiError ? q.error.message : "Please try again."}</Notice>;
@@ -106,6 +108,7 @@ function Unmatched() {
     const id = open?.id ?? null, i = rows.findIndex((r) => r.id === id);
     // The focus goes to the next row's Link (the linked row leaves the list), else the heading (WCAG 2.4.3).
     setLeft(rows[i + 1]?.id ?? rows[i - 1]?.id ?? null);
+    opener.current = null;
     setOpen(null);
     toast.push({ tone: text === WORDS.linked ? "ok" : "info", text });
     await qc.invalidateQueries({ queryKey: key });
@@ -130,7 +133,7 @@ function Unmatched() {
               </div>
               <div className="shrink-0">
                 <Button ref={(el) => { if (el) linkButtons.current.set(r.id, el); else linkButtons.current.delete(r.id); }} variant="outline" disabled={!canLink}
-                  aria-describedby={canLink ? undefined : "unmatched-why"} onClick={() => { setLeft(null); setOpening((n) => n + 1); setOpen(r); }} data-unmatched-link={r.id}>{WORDS.link}</Button>
+                  aria-describedby={canLink ? undefined : "unmatched-why"} onClick={() => { opener.current = r.id; setLeft(null); setOpening((n) => n + 1); setOpen(r); }} data-unmatched-link={r.id}>{WORDS.link}</Button>
               </div>
             </li>
           ))}
@@ -139,7 +142,7 @@ function Unmatched() {
       {!canLink ? <span id="unmatched-why" className="sr-only">{WORDS.cannotFile}</span> : null}
       {q.hasNextPage ? <div><Button variant="outline" busy={q.isFetchingNextPage} disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()} data-unmatched-more>Show more ({rows.length} of {first.total} shown)</Button></div> : null}
       <LinkPanel key={opening} row={open} onClose={() => setOpen(null)} onDone={(t) => void done(t)}
-        returnTo={() => (left ? linkButtons.current.get(left) : open ? linkButtons.current.get(open.id) : null) ?? heading.current} />
+        returnTo={() => (left ? linkButtons.current.get(left) : opener.current ? linkButtons.current.get(opener.current) : null) ?? heading.current} />
     </div>
   );
 }
