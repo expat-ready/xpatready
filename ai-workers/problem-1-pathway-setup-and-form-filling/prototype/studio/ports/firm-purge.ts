@@ -9,6 +9,8 @@
 // 3. kept(tx, order) answers the module's rows of the firm that a keep period with a floor in code must keep (AUD-5's
 //    FLOOR classes, ports/keep-period.ts, e.g. money rows 7 years): the step writes them to the write-once archive and
 //    reads them back BEFORE any purger deletes (a floored class lives on in the archive, never in the live database).
+//    Each kept row carries its firm (firm_id, as to_jsonb gives it, or firmId): a row of another firm, or one without its
+//    firm, stops the purge.
 // 4. purge(tx, order) runs inside the step's one transaction, in the order's firm scope, after the step asked
 //    LegalHoldPort (a held firm is never purged: no purger is called). It deletes only that firm's rows of its module,
 //    never another firm's, never an activity-log line (BR-1, BR-8: audit is never purged), never platform_firm.

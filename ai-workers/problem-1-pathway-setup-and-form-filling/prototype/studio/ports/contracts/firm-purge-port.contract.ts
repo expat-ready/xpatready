@@ -72,8 +72,8 @@ export function purgerCases<Tx>(make: () => Promise<PurgerHarness<Tx>>): Contrac
       async run() {
         const h = await make(), s = await h.seed();
         const kept = (await h.run(s.order.firmId, (tx) => h.purger.kept(tx, s.order))).map((k) => KeptRows.parse(k));
-        const foreign = kept.flatMap((k) => k.rows).filter((r) => typeof r.firmId === "string" && r.firmId.toLowerCase() !== s.order.firmId.toLowerCase());
-        expect(foreign.length === 0, "no row of another firm", foreign.length);
+        const foreign = kept.flatMap((k) => k.rows).filter((r) => { const f = r.firm_id ?? r.firmId; return typeof f !== "string" || f.toLowerCase() !== s.order.firmId.toLowerCase(); });   // every kept row names its firm (review I3)
+        expect(foreign.length === 0, "no row of another firm, and none without its firm", foreign.length);
       },
     },
   ];

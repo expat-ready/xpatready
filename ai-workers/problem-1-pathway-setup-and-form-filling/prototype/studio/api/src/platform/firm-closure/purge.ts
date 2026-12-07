@@ -5,7 +5,8 @@
 //   1. a legal hold on the firm's data (LegalHoldPort, ALL_FIRM_DATA) stops it: one `firm.purge_held` line a day, nothing
 //      removed, and the purge runs on the first sweep after the hold is released (SA-2-21, SA-11-18);
 //   2. the close's `firm.closed` line must name its archive copy (part 1), else blocked;
-//   3. every registered purger (FirmPurgePort, purge-registry.ts) is asked for the rows a floored keep class must keep
+//   3. every module of PURGE_REQUIRED_MODULES must have registered its purger (the record is final: a firm purged with a
+//      module missing would keep that module's rows for good), else blocked; then every registered purger (FirmPurgePort, purge-registry.ts) is asked for the rows a floored keep class must keep
 //      (ports/firm-purge.ts rule 3): they are written to the write-once archive as JSON Lines,
 //      `firms/<firmId>/purge-<deletionId>.jsonl`, kept for the longest floor (archiveKeepUntil), and read back byte for
 //      byte BEFORE anything is deleted. No archive, a failed write or a copy that does not read back → blocked;
@@ -39,9 +40,15 @@ export const PURGED_ACTION = "firm.purged", PURGE_HELD_ACTION = "firm.purge_held
 /** SA-2-21: backup copies are purged within 35 days of the deletion; the record keeps the date the last one expires. */
 export const BACKUP_DAYS = 35;
 export const backupExpiresAt = (deletedAt: Date) => new Date(deletedAt.getTime() + BACKUP_DAYS * 86_400_000);
+/** Review I1: the record is final, so a firm is purged only once every module that holds a firm's live data has its
+ *  purger registered; until then the purge is blocked (PF-11c.modules_missing) and nothing is deleted. Part 2b registers
+ *  each; the names are the modules' ports/erasure.ts names (the case side's asked of the release holder). */
+export const PURGE_REQUIRED_MODULES: readonly string[] = Object.freeze(["platform", "front-office", "client-portal", "case"]);
+/** A kept row's firm, whichever spelling it carries (to_jsonb's firm_id, or a mapped firmId; review I3). */
+export const keptRowFirm = (r: Record<string, unknown>): unknown => r.firm_id ?? r.firmId;
 export const purgeKeyOf = (firmId: string, deletionId: string) => `firms/${firmId.toLowerCase()}/purge-${deletionId.toLowerCase()}.jsonl`;
 
-export type PurgeDeps = { db: PrismaClient; audit: AuditPort<Tx>; archive: AuditArchivePort | null; holds: LegalHoldPort<Tx> | null; registry: FirmPurgePort<Tx>; alerts: () => AlertPort; now: () => Date };
+export type PurgeDeps = { db: PrismaClient; audit: AuditPort<Tx>; archive: AuditArchivePort | null; holds: LegalHoldPort<Tx> | null; registry: FirmPurgePort<Tx>; required: readonly string[]; alerts: () => AlertPort; now: () => Date };
 export type PurgeResult =
   | { state: "not_closed" | "done" | "held" | "changed" }
   | { state: "blocked"; rule: string }
@@ -78,6 +85,7 @@ export class FirmPurge {
     const order: PurgeOrder = { firmId: id, deletionId: randomUUID() };
     const purgers = this.d.registry.purgers();
     if (!purgers.length) return this.blocked(id, "PF-11c.no_purgers");
+    if (this.d.required.some((m) => !purgers.some((p) => p.module === m))) return this.blocked(id, "PF-11c.modules_missing");
     // Rule 3: the floored rows, copied to the write-once archive and read back before anything is deleted.
     let kept: Kept[], keptBytes: string;
     try {
@@ -132,7 +140,7 @@ export class FirmPurge {
     for (const p of purgers) {
       const sets = (await p.kept(tx, order)).map((k) => KeptRows.parse(k));
       // Rule 3's own check: every kept row is this firm's.
-      if (sets.some((s) => s.rows.some((r) => typeof r.firm_id === "string" && r.firm_id.toLowerCase() !== order.firmId.toLowerCase())))
+      if (sets.some((s) => s.rows.some((r) => { const f = keptRowFirm(r); return typeof f !== "string" || f.toLowerCase() !== order.firmId.toLowerCase(); })))
         throw new Error(`firm purge: ${p.module} kept a row of another firm`);
       out.push({ module: p.module, sets });
     }

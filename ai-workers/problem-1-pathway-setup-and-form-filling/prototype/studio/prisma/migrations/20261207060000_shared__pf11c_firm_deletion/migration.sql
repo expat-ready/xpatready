@@ -16,28 +16,39 @@ CREATE TABLE "plat_firm_deletion" (
     CONSTRAINT "plat_firm_deletion_pkey" PRIMARY KEY ("id")
 );
 CREATE UNIQUE INDEX "plat_firm_deletion_firm_id_key" ON "plat_firm_deletion"("firm_id");
--- Every key under the firm's own folder of the write-once archive (firms/<firmId>/...).
+-- Every key under the firm's own folder of the write-once archive (firms/<firmId>/...), never with a '..' (break m2).
 CREATE FUNCTION plat_firm_deletion_keys_ok(keys TEXT[], firm UUID) RETURNS boolean LANGUAGE sql IMMUTABLE AS $$
-  SELECT NOT EXISTS (SELECT 1 FROM unnest(keys) k WHERE k IS NULL OR k NOT LIKE 'firms/' || firm::text || '/%') $$;
+  SELECT NOT EXISTS (SELECT 1 FROM unnest(keys) k WHERE k IS NULL OR k NOT LIKE 'firms/' || firm::text || '/%' OR position('..' IN k) > 0) $$;
 -- At least the closure's archive key; every key the firm's own; backup expiry exactly 35 days on; counts as an object.
 ALTER TABLE "plat_firm_deletion" ADD CONSTRAINT "plat_firm_deletion_facts" CHECK (
   cardinality("archive_keys") >= 1
   AND plat_firm_deletion_keys_ok("archive_keys", "firm_id")
   AND array_position("modules_purged", NULL) IS NULL
   AND jsonb_typeof("purged") = 'object'
-  AND "backup_expires_at" = "deleted_at" + interval '35 days');
+  AND "backup_expires_at" = "deleted_at" + interval '840 hours');   -- 35 x 24 hours: the same in every session time zone (review I2, break M1)
 
 -- PF-12's wall: forced, the firm's own row only, the firm first.
 ALTER TABLE "plat_firm_deletion" ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
 CREATE POLICY "pf12_firm" ON "plat_firm_deletion" USING ("firm_id" = platform_session_firm()) WITH CHECK ("firm_id" = platform_session_firm());
 CREATE TRIGGER "0_pf12_firm_first" BEFORE INSERT OR UPDATE ON "plat_firm_deletion" FOR EACH ROW EXECUTE FUNCTION platform_firm_first('firm_id');
 
--- Written once: no change, no delete and no truncate, by any role (SA-2-21: the record is kept).
--- PF-12 (break B1's rule): the trigger function runs as xr_wall_reader (owns no table), search_path pinned.
-CREATE FUNCTION plat_firm_deletion_final() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+-- Written once, and only for a closed firm (break M2): an insert for a firm that is not DELETED is refused, and no
+-- change, delete or truncate by any role (SA-2-21: the record is kept). Run as xr_wall_reader (PF-12, break B1's rule),
+-- which reads platform_firm across the firm wall; the migration role holds CREATE on public only for the hand-over.
+CREATE FUNCTION plat_firm_deletion_final() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  RAISE EXCEPTION 'plat_firm_deletion: a deletion record is written once and never changed or deleted';
+  IF TG_OP = 'INSERT' THEN
+    IF NOT EXISTS (SELECT 1 FROM platform_firm f WHERE f.id = NEW.firm_id AND f.status = 'DELETED') THEN
+      RAISE EXCEPTION 'plat_firm_deletion: a deletion record is written only for a closed (DELETED) firm' USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+  END IF;
+  RAISE EXCEPTION 'plat_firm_deletion: a deletion record is written once and never changed or deleted' USING ERRCODE = 'check_violation';
 END $$;
+GRANT CREATE ON SCHEMA public TO xr_wall_reader;
+ALTER FUNCTION plat_firm_deletion_final() SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 ALTER FUNCTION plat_firm_deletion_final() OWNER TO xr_wall_reader;
-CREATE TRIGGER "1_plat_firm_deletion_final" BEFORE UPDATE OR DELETE ON "plat_firm_deletion" FOR EACH ROW EXECUTE FUNCTION plat_firm_deletion_final();
+REVOKE ALL ON FUNCTION plat_firm_deletion_final() FROM PUBLIC;
+REVOKE CREATE ON SCHEMA public FROM xr_wall_reader;
+CREATE TRIGGER "1_plat_firm_deletion_final" BEFORE INSERT OR UPDATE OR DELETE ON "plat_firm_deletion" FOR EACH ROW EXECUTE FUNCTION plat_firm_deletion_final();
 CREATE TRIGGER "2_plat_firm_deletion_no_truncate" BEFORE TRUNCATE ON "plat_firm_deletion" FOR EACH STATEMENT EXECUTE FUNCTION plat_firm_deletion_final();

@@ -27,6 +27,8 @@ const PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
 const DB = `xr_studio_pf11cp_${process.pid}`, urlOf = (db: string) => `postgresql://xr_studio@127.0.0.1:54329/${db}`;
 const sql = (q: string) => { try { return execFileSync(bin("psql"), [urlOf(DB), "-v", "ON_ERROR_STOP=1", "-q", "-Atc", q], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim(); } catch (e) { throw new Error(`psql: ${String((e as { stderr?: unknown }).stderr ?? e).trim()}`, { cause: e }); } };
 const sqlFails = (q: string, like?: RegExp) => { try { sql(q); return false; } catch (e) { return like ? like.test(String(e)) : true; } };
+/** As a firm's own app session (xr_app, PF-12's wall): the query in one transaction in that firm's scope. */
+const asFirmFails = (firm: string, q: string, like: RegExp) => { try { execFileSync(bin("psql"), [`postgresql://xr_app@127.0.0.1:54329/${DB}`, "-v", "ON_ERROR_STOP=1", "-q", "-Atc", `begin; select set_config('app.firm_id', '${firm}', true); ${q}; commit;`], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }); return false; } catch (e) { return like.test(String((e as { stderr?: unknown }).stderr ?? e)); } };
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 700)}` : ""}`); };
 
@@ -47,7 +49,7 @@ const { auditEvent } = await import("../api/src/platform/audit/audit-event.ts");
 const { verifyChain } = await import("../api/src/platform/audit/chain/verify.ts");
 const { ExitNotices } = await import("../api/src/platform/billing/exit-notices.ts");
 const { CLOSED_ACTION, FirmClosure } = await import("../api/src/platform/firm-closure/closure.ts");
-const { BACKUP_DAYS, FirmPurge, PURGE_CRON, PURGE_HELD_ACTION, PURGE_QUEUE, PURGE_ZONE, PURGED_ACTION, backupExpiresAt, purgeKeyOf } = await import("../api/src/platform/firm-closure/purge.ts");
+const { BACKUP_DAYS, FirmPurge, PURGE_REQUIRED_MODULES, PURGE_CRON, PURGE_HELD_ACTION, PURGE_QUEUE, PURGE_ZONE, PURGED_ACTION, backupExpiresAt, purgeKeyOf } = await import("../api/src/platform/firm-closure/purge.ts");
 const { FirmPurgeRegistry } = await import("../api/src/platform/firm-closure/purge-registry.ts");
 const { PLATFORM_PURGE_TABLES, platformPurger } = await import("../api/src/platform/firm-closure/platform-purger.ts");
 const { bypassUses, withFirm } = await import("../api/src/platform/firm-scope.ts");
@@ -83,7 +85,7 @@ const testPurger: FirmPurger<Tx> = {
   },
 };
 const registryWith = (...ps: FirmPurger<Tx>[]) => { const r = new FirmPurgeRegistry(); for (const p of ps) r.register(p); return r; };
-const deps = { db, audit: auditEvent, archive, holds, registry: registryWith(testPurger, platformPurger), alerts: () => alerts, now: () => fake.now() };
+const deps = { db, audit: auditEvent, archive, holds, registry: registryWith(testPurger, platformPurger), required: ["testing.ledger", "platform"] as readonly string[], alerts: () => alerts, now: () => fake.now() };
 const purge = new FirmPurge(deps);
 
 try {
@@ -120,6 +122,10 @@ try {
       seed: async () => { const f1 = newFirm(), f2 = newFirm(); ledger(f1); ledger(f2); return { order: { firmId: f1, deletionId: randomUUID() }, otherFirmId: f2 }; },
       rowsOf: async (f) => count(TEST_TABLE, f),
     }))) ok(`test module pass/fail (rules 4-5): ${c.name}`, await c.run().then(() => true, (e) => { console.log(String(e?.message ?? e), e?.detail ?? ""); return false; }));
+    const leaking: FirmPurger<Tx> = { ...testPurger, module: "testing.leaks", async kept(tx, o) { const rows = await tx.$queryRawUnsafe<{ r: Record<string, unknown> }[]>(`select to_jsonb(x) as r from ${TEST_TABLE} x where x.firm_id <> $1::uuid limit 1`, o.firmId); return [{ cls: "client_financial", table: TEST_TABLE, rows: rows.map((x) => x.r) }]; } };
+    const leakCase = purgerCases<Tx>(async () => ({ purger: leaking, run: (firm, fn) => db.$transaction((tx) => fn(tx)),
+      seed: async () => { const f1 = newFirm(), f2 = newFirm(); ledger(f1); ledger(f2); return { order: { firmId: f1, deletionId: randomUUID() }, otherFirmId: f2 }; }, rowsOf: async (f) => count(TEST_TABLE, f) }))[2]!;
+    ok("contract fail (review I3): a purger whose kept() answers another firm's row (to_jsonb's firm_id) fails the contract's own case", await leakCase.run().then(() => false, () => true));
     ok("platform purger fail: platform_firm, platform_staff, platform_session_revocation and audit_event are never on its list",
       !PLATFORM_PURGE_TABLES.some((t) => ["platform_firm", "platform_staff", "platform_session_revocation", "audit_event", "plat_firm_deletion"].includes(t.table)));
   }
@@ -171,6 +177,12 @@ try {
     ok("fail: with no legal-hold check wired nothing is removed (BR-7: the hold is asked first)", noHolds.state === "blocked" && noHolds.rule === "PF-11c.no_hold_check" && count(TEST_TABLE, A) === 3, noHolds);
     const nobody = await withFirm(A, () => new FirmPurge({ ...deps, registry: new FirmPurgeRegistry() }).runFirm(A));
     ok("fail: with no purger registered nothing is recorded as deleted: blocked", nobody.state === "blocked" && nobody.rule === "PF-11c.no_purgers" && records(A) === 0, nobody);
+    const missing = await withFirm(A, () => new FirmPurge({ ...deps, required: [...deps.required, "front-office"] }).runFirm(A));
+    ok("fail (review I1): a module that must purge has not registered: nothing removed, no record (it is final), blocked", missing.state === "blocked" && missing.rule === "PF-11c.modules_missing" && count(TEST_TABLE, A) === 3 && records(A) === 0, missing);
+    ok("required pass: production requires the platform, front office, client portal and case side purgers before any firm is purged", ["platform", "front-office", "client-portal", "case"].every((m) => PURGE_REQUIRED_MODULES.includes(m)));
+    const leaky: FirmPurger<Tx> = { ...testPurger, async kept() { return [{ cls: "client_financial", table: TEST_TABLE, rows: [{ id: 1, firm_id: B, kind: "money" }] }]; } };
+    const leaked = await withFirm(A, () => new FirmPurge({ ...deps, registry: registryWith(leaky, platformPurger) }).runFirm(A));
+    ok("fail (review I3): a purger that keeps a row of another firm stops the purge: nothing archived, nothing removed, blocked", leaked.state === "blocked" && leaked.rule === "PF-11c.kept_failed" && count(TEST_TABLE, A) === 3 && records(A) === 0 && (await archive.list(`firms/${A}/purge-`)).length === 0, leaked);
     const lostCopy = { ...archive, get: async (k: string) => (k === closureKey ? null : archive.get(k)) };
     const noCopy = await withFirm(A, () => new FirmPurge({ ...deps, archive: lostCopy }).runFirm(A));
     ok("fail: the close's archive copy is not in the archive: nothing removed, blocked", noCopy.state === "blocked" && noCopy.rule === "PF-11c.no_closure_copy" && count(TEST_TABLE, A) === 3, noCopy);
@@ -236,8 +248,19 @@ try {
     ok("record fail: the deletion record cannot be changed, deleted or truncated (written once)",
       sqlFails(`update plat_firm_deletion set backup_expires_at = backup_expires_at + interval '1 day', deleted_at = deleted_at + interval '1 day' where firm_id = '${A}'`, /written once/) && sqlFails(`delete from plat_firm_deletion where firm_id = '${A}'`, /written once/) && sqlFails(`truncate plat_firm_deletion`, /written once/) && records(A) === 1);
     ok("record fail: a record whose backup expiry is not deleted at + 35 days, or whose key is another firm's, is refused by the database",
-      sqlFails(`insert into plat_firm_deletion (id, firm_id, deleted_at, archive_keys, modules_purged, purged, backup_expires_at) values (gen_random_uuid(), '${B}', now(), '{firms/${B}/closure-x.jsonl}', '{}', '{}', now() + interval '30 days')`, /plat_firm_deletion_facts/)
-      && sqlFails(`insert into plat_firm_deletion (id, firm_id, deleted_at, archive_keys, modules_purged, purged, backup_expires_at) values (gen_random_uuid(), '${B}', now(), '{firms/${A}/closure-x.jsonl}', '{}', '{}', now() + interval '35 days')`, /plat_firm_deletion_facts/) && records(B) === 0);
+      sqlFails(`begin; update platform_firm set status = 'DELETED' where id = '${B}'; insert into plat_firm_deletion (id, firm_id, deleted_at, archive_keys, modules_purged, purged, backup_expires_at) values (gen_random_uuid(), '${B}', now(), '{firms/${B}/closure-x.jsonl}', '{}', '{}', now() + interval '30 days'); rollback`, /plat_firm_deletion_facts/)
+      && sqlFails(`begin; update platform_firm set status = 'DELETED' where id = '${B}'; insert into plat_firm_deletion (id, firm_id, deleted_at, archive_keys, modules_purged, purged, backup_expires_at) values (gen_random_uuid(), '${B}', now(), '{firms/${A}/closure-x.jsonl}', '{}', '{}', now() + interval '840 hours'); rollback`, /plat_firm_deletion_facts/) && records(B) === 0);
+  }
+
+  {
+    const live = B;
+    ok("record fail (break M2): a firm's own session cannot write a deletion record while the firm is live (only for a DELETED firm)",
+      asFirmFails(live, `insert into plat_firm_deletion (id, firm_id, deleted_at, archive_keys, modules_purged, purged, backup_expires_at) values (gen_random_uuid(), '${live}', now(), '{firms/${live}/closure-x.jsonl}', '{}', '{}', now() + interval '840 hours')`, /only for a closed/) && records(live) === 0);
+    const dst = (stamp: string, until: string) => `begin; set local timezone = 'America/Toronto'; update platform_firm set status = 'DELETED' where id = '${B}'; insert into plat_firm_deletion (id, firm_id, deleted_at, archive_keys, modules_purged, purged, backup_expires_at) values (gen_random_uuid(), '${B}', '${stamp}', '{firms/${B}/closure-x.jsonl}', '{}', '{}', '${until}'); rollback`;
+    ok("record pass (review I2, break M1): a record whose 35 days cross a clock change loads in a Toronto session (35 x 24 hours, as the code writes it)", !sqlFails(dst("2027-03-02T12:00:00Z", "2027-04-06T12:00:00Z")) && records(B) === 0);
+    ok("record fail: a backup expiry an hour short of 35 x 24 hours is refused in that session too", sqlFails(dst("2027-03-02T12:00:00Z", "2027-04-06T11:00:00Z"), /plat_firm_deletion_facts/));
+    ok("record fail (break m2): an archive key that climbs out of the firm's folder ('..') is refused",
+      sqlFails(`begin; update platform_firm set status = 'DELETED' where id = '${B}'; insert into plat_firm_deletion (id, firm_id, deleted_at, archive_keys, modules_purged, purged, backup_expires_at) values (gen_random_uuid(), '${B}', now(), '{firms/${B}/../${A}/closure-x.jsonl}', '{}', '{}', now() + interval '840 hours'); rollback`, /plat_firm_deletion_facts/));
   }
 
   // ------------------------------------------------------------------------------------------- run twice
