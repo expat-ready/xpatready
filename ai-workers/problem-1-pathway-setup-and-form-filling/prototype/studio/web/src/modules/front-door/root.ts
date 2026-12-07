@@ -15,6 +15,3 @@ export function rootTarget(f: RootFacts, search = ""): string | null {
 
 /** The public home page's address. The not-found and error pages reach `/` only through this helper (review N2). */
 export const homePageHref = () => "/";
-
-/** BR-8: the quiet demo link's address, in one constant (IJ-6 retires the picker and FD-3 adds /walk: one line each). */
-export const DEMO_DOOR = "/sign-in";
