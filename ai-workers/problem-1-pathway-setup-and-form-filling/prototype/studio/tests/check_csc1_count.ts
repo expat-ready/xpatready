@@ -91,6 +91,7 @@ try {
     const filings = Array.from({ length: o.filings ?? 1 }, () => randomUUID());
     sql(`set session_replication_role = replica;
       insert into runtime_case (id, workspace_id, combination_id, client_actor_id, created_by, case_number, firm_key) values ('${id}', '${W}', '${cmb.id}', 'user-P', 'user-O', 'C-1999-${String(++n).padStart(5, "0")}', '${firmKey}');
+      select set_config('app.firm_id', firm_id::text, false) from runtime_case where id = '${id}';   -- CS-W4 part 2: the case's firm, so each child row's firm_id default takes it (the replica role skips the fill triggers; the tables are walled)
       insert into case_stage (id, workspace_id, case_id, firm_key, ord, stage_key, staff_name, client_name, combination_id, state, application_subject_id, started_from) values ('${stage}', '${W}', '${id}', '${firmKey}', 1, 'only', 'Application', 'Application', '${cmb.id}', 'CURRENT', '${randomUUID()}', 'BEGIN');
       insert into submission_group (id, workspace_id, case_id, kind, stage_id) values ('${group}', '${W}', '${id}', 'FAMILY', '${stage}');
       ${filings.map((f) => `insert into filing (id, workspace_id, case_id, submission_group_id, subject_id, combination_key, mode, stage_id) values ('${f}', '${W}', '${id}', '${group}', '${randomUUID()}', '${cmb.key}', 'files_own', '${stage}');`).join("\n")}
@@ -129,7 +130,8 @@ try {
 
   // Breaker M3: a case on its next stage counts by that stage's filings; the ended stage's filings are history.
   const nextStage = (c: { id: string; stage: string }) => { const s2 = randomUUID();
-    sql(`set session_replication_role = replica; update case_stage set state = 'ENDED_NEXT_STARTED' where id = '${c.stage}';
+    sql(`set session_replication_role = replica; select set_config('app.firm_id', firm_id::text, false) from runtime_case where id = '${c.id}';   -- CS-W4 part 2: the new stage takes its case's firm
+      update case_stage set state = 'ENDED_NEXT_STARTED' where id = '${c.stage}';
       insert into case_stage (id, workspace_id, case_id, firm_key, ord, stage_key, staff_name, client_name, combination_id, state, application_subject_id, started_from) select '${s2}', workspace_id, case_id, firm_key, 2, 'next', 'Next', 'Next', '${FAM.id}', 'CURRENT', '${randomUUID()}', 'BEGIN' from case_stage where id = '${c.stage}'`); return s2; };
   const cs = newCase({ filings: 1 }), cu = newCase({ filings: 2 });
   await decide(cs, cs.filings[0]); await decide(cu, cu.filings[0]);
@@ -138,7 +140,8 @@ try {
   const m1 = await A.activeCounts();
   ok("CS-C1 DW9 pass (breaker M3): a decided case whose next stage has started counts again (its new stage has no decision)", m1.individual === m0.individual + 1, { m0, m1 });
   const csStage2 = sql(`select id from case_stage where case_id = '${cs.id}' and state = 'CURRENT'`)!, f2 = randomUUID();
-  sql(`set session_replication_role = replica; insert into filing (id, workspace_id, case_id, submission_group_id, subject_id, combination_key, mode, stage_id) select '${f2}', workspace_id, case_id, submission_group_id, '${randomUUID()}', combination_key, mode, '${csStage2}' from filing where id = '${cs.filings[0]}';
+  sql(`set session_replication_role = replica; select set_config('app.firm_id', firm_id::text, false) from runtime_case where id = '${cs.id}';   -- CS-W4 part 2: the filing and its record take the case's firm
+    insert into filing (id, workspace_id, case_id, submission_group_id, subject_id, combination_key, mode, stage_id) select '${f2}', workspace_id, case_id, submission_group_id, '${randomUUID()}', combination_key, mode, '${csStage2}' from filing where id = '${cs.filings[0]}';
     insert into filing_record (id, workspace_id, case_id, filing_id, submission_group_id, our_reference, submitted_on, application_number, prepared_by, recorded_by, filed_facts) select gen_random_uuid(), workspace_id, case_id, id, submission_group_id, 'SAMPLE-REF', current_date, 'V3001' || substr(md5(id::text), 1, 5), 'user-O', 'user-O', '[]' from filing where id = '${f2}'`);
   await decide(cs, f2);
   const m2 = await A.activeCounts();
