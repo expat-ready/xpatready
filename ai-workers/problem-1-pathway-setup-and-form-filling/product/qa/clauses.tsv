@@ -260,8 +260,8 @@ R1.104	3	the signed copy is on the person. Unconfirmed: no counsel	confirmed	qa/
 R1.105	1	Each record kind has a keep period	confirmed	qa/reports/2026-12-07-capability-R1.105-A601.md	bc0cb3d2a	2026-12-07
 R1.105	2	deleting inside it refused	confirmed	qa/reports/2026-12-07-capability-R1.105-A601.md	bc0cb3d2a	2026-12-07
 R1.105	3	a leaving firm is read-only, exported, never deleted early (P-916, A601: the close at 90 days is R1.22-later)	confirmed	qa/reports/2026-12-07-capability-R1.105-A601.md	bc0cb3d2a	2026-12-07
-R1.106	1	Answers give the scores from cited official rules (page, quote, date, P-170), each score with its parts	confirmed	qa/reports/2026-12-07-capability-R1.106-qa906.md	735c64b6d	2026-12-07
-R1.106	2	a missing answer says what is needed	confirmed	qa/reports/2026-12-07-capability-R1.106-qa906.md	735c64b6d	2026-12-07
+R1.106	1	Answers give the scores from cited official rules (page, quote, date, P-170), each score with its parts	confirmed	qa/reports/2026-12-07-capability-R1.106-works.md	38064eb3a	2026-12-07
+R1.106	2	a missing answer says what is needed	confirmed	qa/reports/2026-12-07-capability-R1.106-works.md	38064eb3a	2026-12-07
 R1.107	1	Each stream says eligible or not with its cited rule	confirmed	qa/reports/2026-12-07-capability-R1.107-narrowed.md	bf5a63b10	2026-12-07
 R1.107	2	the reviewed client copy is stored and attached under the person's Documents (Lead 43's narrowing for 7 Dec, #5494 comment 7462524100; Send by email R1.107-later, after PF-19s)	confirmed	qa/reports/2026-12-07-capability-R1.107-narrowed.md	bf5a63b10	2026-12-07
 R1.108	1	Before a person becomes a client, a search over past and current clients, prospects and company contacts is recorded with who	confirmed	qa/reports/2026-11-21-capability-r108.md	56275477	2026-11-21
