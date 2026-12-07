@@ -103,3 +103,44 @@ Not re-run (diff-only round). Round 1's 7.5 / 10 stands. I-2, I-3 and I-4 are it
 
 **Verdict: Block (Changes)** until I-5 is fixed. N-4 and N-5 are optional and are cheap to fold into the same fix.
 Reviewer: Changes a1e3ad6fcc76ce959dabcef39d76df2d6c8427ce
+
+## Round 3 (diff only)
+
+Same reviewer as rounds 1 and 2, 7 Dec 2026. I read only `git diff a1e3ad6fcc..e4daa2f454 -- …/prototype/studio` (REVIEW.md §6, P-277). That diff is `case-index.tsx` (+16/−8) and `check_ir6_case_overview_browser.ts` (+14). Head **e4daa2f45466edbe3463b9f0e5d7f839130af0a6**. I ran it on an isolated copy, `rev3_ir6` on :4448 (AI_LIVE=off, PLATFORM_IDENTITY=local, US$0, no priced button). The copy is stopped and its database removed.
+
+**Round limit (REVIEW.md §6.3):** this is a third round by the same reviewer. On 7 Dec 2026 there was no `Lead allows round 3:` line on PR #5724 or in the repository. The line below counts only after the tech lead posts one. Otherwise the tech lead sends a fresh reviewer (`Fresh reviewer: <verdict> <sha>`). review-rounds.py enforces this on the PR.
+
+**0 Important, 2 Nit, 0 Pre-existing.**
+
+### Evidence run
+* `tests/check_ir6_case_overview_browser.ts 4448 xr_studio_rev3_ir6`: **46/46 passed**. The three new lines (I-5, N-4) and the 8-link loop are green.
+* My Playwright probe at 1440 × 900 and 375 × 800 on SAMPLE-VV-FAMILY-1 gave the same results at both sizes:
+
+| Path | Address | Mark |
+|---|---|---|
+| The 8-link loop | each link's own | each link's own |
+| Index Overview, then Next step "Open Government steps" (round-2 path 1) | `#gov-steps-h` | **steps** (round 2: overview) |
+| Index Overview, then "How this is worked out" | `#readiness-h` | **forms** |
+| Index Documents, then Notes, then Back (round-2 path 2) | `#documents` | **documents** (round 2: notes) |
+| Then Forward | `#notes` | notes |
+| Index Forms, then a jump to the top with no wheel (as a scrollbar drag does) | | overview |
+| Index People, then a wheel scroll | | follows the page (documents) |
+| Index Review, then a 3 px wheel | | review (position decides) |
+| `#notes` on load | | notes |
+| `#steps` on load | | steps |
+
+### Round 2 findings
+* **I-5: fixed at the root cause.** In `case-index.tsx:58–63`, `read()` now keeps `picked` only while that section's target sits within 8 px of `jump + scroll-margin-top`. At the page's end it also keeps `picked` while the target sits lower than that but is still on screen. Any other position clears it, and the page's position decides. The page jumps without smooth scrolling (no `scroll-behavior` in `web/src`), so a jump never clears the mark mid-flight. Both of my round-2 paths now mark the right section. A scroll with no input event, standing in for a scrollbar drag, also re-reads the position. The new check (`check_ir6…:131–139`) would fail on a1e3ad6fcc: the mark stayed on overview after the button, and on notes after Back.
+* **N-4: fixed.** `check_ir6…:142–143` asserts that `#notes` on load marks Notes.
+* **N-5: still open, Nit.** The builder's reason is accepted: no demo stage has a stage deadline to drive it in the browser. It does not block.
+
+### New findings (in this diff)
+**N-6 Nit: the button half of the new check only asserts "not Overview" (bug class: weak test).** `check_ir6…:139` tests `afterButton.mark !== "overview"`. A mark that landed on the wrong later section would still pass. The probe shows `forms` for `#readiness-h`. Fix: assert `afterButton.mark === "forms"`. This is optional.
+
+No regression found in the 8-link loop or in a reader's own scroll (wheel, small wheel, programmatic scroll, Back and Forward, on-load addresses).
+
+### Journey score
+Not re-run (diff-only round). Round 1's 7.5 / 10 stands. Its main deductions (I-2, I-3, I-4) and round 2's I-5 are fixed.
+
+**Verdict: Approve.** There is no open Important. The two open Nits, N-5 and N-6, are optional. This verdict holds subject to the tech lead's `Lead allows round 3:` line (above).
+Reviewer: Approve e4daa2f45466edbe3463b9f0e5d7f839130af0a6
