@@ -5,7 +5,7 @@ Shared file changed: the studio's `package.json` and `package-lock.json` (depend
 ## Explainer
 What changed: two tooling libraries that the studio's lint, coverage and email-preview tools use, `glob` and `minimatch`, move to their patched versions. `typescript-eslint` moves 8.72.2 → 8.74.0 so its own range already asks for the patched `minimatch`.
 Why: lab row D6 (Dependabot security alerts). The brief listed 17 alerts (1 critical, 5 high). When this lane started (7 Dec), GitHub showed **no open critical or high alert**: Dependabot's own security PR (commit 9c850b86, "deps: bump the npm-security group", merged 6 Dec 03:32 UTC) had fixed cross-spawn (critical #42; high #49, #50), engine.io (#41, #53), ws (#46) and react-router (#39, #40, #48). Six alerts were still open, 4 moderate and 2 low, all transitive `glob`/`minimatch`. This PR fixes five of them and answers the sixth with a reason (below).
-What could break: (1) `glob` 13 → 14 and `minimatch` 10 → 11 are major versions, forced by `overrides` under two packages whose own ranges still say 13/10: `test-exclude` (inside c8, coverage) and `react-email`'s preview CLI. Both import only the named exports `{ glob }` and `{ minimatch }`, which the new majors keep (read in their `dist`). Neither runs in the app server or the browser build. (2) The typescript-eslint minor bump could change lint findings. Measured: none changed (below).
+What could break: (1) `glob` 13 → 14 and `minimatch` 10 → 11 are major versions, forced by `overrides` under two packages whose own ranges still say 13/10: `test-exclude` (inside c8, coverage) and `react-email`'s preview CLI. test-exclude uses `{ glob }` (called and as `glob.sync`) and `{ minimatch }`; react-email's CLI uses only `{ glob }` and `glob.sync`. glob 14 and minimatch 11 keep all of these (read in their `dist`; the reviewer ran test-exclude's `globSync()` and `glob()` on glob 14: 915 files each under `api/src`). Neither runs in the app server or the browser build. (2) The typescript-eslint minor bump could change lint findings. Measured: none changed (below).
 
 ## What and why
 | Alert | Severity | Package (manifest) | Was | Now | How |
@@ -23,6 +23,8 @@ What moved in the lockfile (npm 11.19.0 on node 24.21.0, the `.nvmrc` version; n
 
 ## Plan
 1. Bump with the package manager, lockfile regenerated (done). 2. Type check, lint against main, email checks, gate B and the browser tests on isolated copies, live AI off (done, below). 3. Reviewer on the exact head. 4. Fix #54 later, when an aws-cdk-lib release bundles minimatch ≥ 11.0.10: 2.278.0 is the newest release (npm, 7 Dec) and still bundles 11.0.9. A bundled dependency cannot be overridden with npm `overrides`. The CDK package is synth-only: it renders templates on a developer machine and nothing is deployed from it. Dependabot's weekly run opens the aws-cdk-lib bump when one ships. Until then the alert stays open, with this line as its answer.
+
+**The overrides are global** (`glob`, `minimatch`): any later package asking for an older major is moved up too. They come out when test-exclude and react-email widen their own ranges (`npm ls glob minimatch` shows `overridden` until then). The tech lead may add a tracking row for this and for #54.
 
 **Stale Dependabot PRs:** none superseded. #5349 (67 minor/patch updates in 3 folders) and #4693 (GitHub Actions) do much more than this PR. They stay open for their own review, and this PR closes neither.
 
