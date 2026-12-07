@@ -16,3 +16,10 @@ Round 3 (fresh reviewer and breaker, diff since 70e0524, on 3a2cdcf): reviewer C
 Reviewer: Changes 3a2cdcf771ce3a93296c8212064d73fc1d76646a
 
 Each round 3 finding is fixed in the next commit with a fail test and a mutation (PR body, "Review findings"). The stop rule (3 tries) is reached on the review step: a round 4 needs "Lead allows round 4:" or a fresh reviewer; the Lead's P-600 migration read is owed before any label.
+
+---
+Staged for the Lead to post (round 4, Lead 46 allowed it on 33be7de: review Changes and break Block on 33be7de, fixed in d9f193b/20a5a17; round 4b diff-only 33be7de..20a5a17: reviewer Approve, breaker Approve):
+
+Reviewer: Approve 20a5a17eb0358fe05dcca416d4a5ea83c5b3d99e
+
+Notes for the Lead: 20a5a17 is the last code commit; later commits hold only review records and the PR body. Still owed before #5609 rejoins the queue (Lead 46): your migration/P-600 read (the migration now also adds plat_firm_rows_left, SECURITY DEFINER owned by xr_wall_reader), and j_105 W5 (AUD-2c) green or ruled.
