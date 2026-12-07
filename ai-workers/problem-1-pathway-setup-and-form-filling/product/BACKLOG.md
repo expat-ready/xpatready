@@ -1383,3 +1383,11 @@ RQ-02 to RQ-08 go first within the 101 (founder). RQ-01 is shaped only, until he
 
 ## Beyond the 101 (P-814, 23 Nov): tracked, not scheduled
 Picked up after the 101. Each item: read the newest Drive requirement snapshot first and cite its IDs; research only where that has a gap; then a row of its own. The list is in the private notes (requirement audit rows RQ-09 to RQ-26, and the comparison file's launch, 90-day and later items; private home, P-678). The two lists overlap and are not yet merged, so no count is stated here. Owed by the Lead: merge and deduplicate them.
+
+## Follow-ups named 7 Dec by Lead 49 (to shape: dup check, touch list and Done when before a lane takes one)
+* **L-60-c (screens, money):** Card payments hides "Connect with Stripe" until the firm's payment settings are saved (it answers 409 `PAYMENTS_NOT_SET_UP` today), reusing `usePaymentSettings`. Source: #5693 Q3.
+* **L-60-s (runtime, money):** the trust shortfall read answers 200 "trust off" instead of 404 while trust is off, so strict journeys (LR-125) see no console error. Source: #5693 Q5, reviewer Pre-existing 2.
+* **L-60-t (screens, money):** Getting paid's Trust section after the answer ("Trust: on", "Last changed … by …", concept-settings Trust row), left by FO-7t part 1 / FO-7s3a part 2. Source: #5693 Q6.
+* **L-60-u (runtime, money; Lead to judge):** whether `PUT …/trust/answer` asks for step-up like the set-up. Source: #5693 Q2.
+* **CSW4-hash (runtime, schema check):** CS-W4's M2 exception for `plat_firm_rows_left` also pins a hash of the function body, so a later `CREATE OR REPLACE` is named. Source: #5609 breaker m2.
+
