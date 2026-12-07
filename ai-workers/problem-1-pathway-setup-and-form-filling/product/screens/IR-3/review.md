@@ -188,3 +188,22 @@ take the builder's runs on fresh copies built from `851e41831c` as the run of re
 Earlier Importants: none open. Journey score stays 8.5/10. No journey step changes.
 
 Verdict: Approve 851e41831c0121ab7484ac67893cdd2a67f699aa
+
+## Round (records only, Lead 51 rename) (IR-3 diff-only, `851e41831c..d7c37cdb10`)
+
+0 Important, 1 Nit, 0 Pre-existing
+
+Scope: `git diff 851e41831c d7c37cdb10 --stat` touches three records files and no app, test or tool file:
+`product/qa/reviews/claude-ir3-after-5530.pr-body.md` (new), `product/qa/reviews/claude-pensive-hypatia-uxkxm1.pr-body.md`
+(the merge round's two lines and the Reviewer line) and this file (the merge round). The new body file is the old branch's body file
+word for word except `Supersedes #5593` (line 3) and the records-only line (line 57); the title, plan, checks, questions, review
+rounds and `Reviewer: Approve 851e41831c…` line all match the record. No journey step changes; journey score stays 8.5/10.
+
+* **N1 (Nit, records accuracy).** `product/qa/reviews/claude-ir3-after-5530.pr-body.md:57` says Lead 51 moved the branch to its own
+  body and comments files, naming `claude-ir3-after-5530.pr-comments.md`; no such file exists at `d7c37cdb10` (nor a
+  `claude-pensive-hypatia-uxkxm1.pr-comments.md` to move). Fix: drop the comments file from that line, or add it if the Lead's move
+  wants one. Does not block.
+
+Earlier Importants: none open.
+
+Verdict: Approve d7c37cdb103ab7ead4128004a8ca0e0c34eedce5
