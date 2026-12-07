@@ -60,7 +60,8 @@ try {
   let inFlight = 0; const quiet: (() => void)[] = [];
   const settled = () => { if (inFlight === 0) quiet.splice(0).forEach((f) => f()); };
   p.on("request", () => { inFlight++; });
-  for (const ev of ["requestfinished", "requestfailed"] as const) p.on(ev, () => { inFlight = Math.max(0, inFlight - 1); settled(); });
+  const done = () => { inFlight = Math.max(0, inFlight - 1); settled(); };
+  p.on("requestfinished", done); p.on("requestfailed", done);   // one literal per call: Page.on's overloads take no union (TS2769)
   const idle = (step: string) => within(`${step}: no request left in flight`, 30_000, new Promise<void>((r) => { quiet.push(r); settled(); }));
   /** Lets the line's focus hand-back run (it waits one frame and one task); twice, so it has certainly run. No clock wait. */
   const flush = () => p.evaluate("new Promise((r) => requestAnimationFrame(() => setTimeout(() => requestAnimationFrame(() => setTimeout(r, 0)), 0)))");   // a string: tsx's __name never reaches the page
