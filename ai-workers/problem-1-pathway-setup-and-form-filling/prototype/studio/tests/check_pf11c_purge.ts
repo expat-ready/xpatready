@@ -235,7 +235,7 @@ try {
       rows[0]?.kind === "firm-purge-kept" && rows.slice(1).length === 3 && rows.slice(1).every((l) => l.cls === "client_financial" && l.row?.kind === "money" && l.row.firm_id === A) && copy!.retainUntil.getTime() > purgedAt.getTime() + 6 * 365 * DAY && count(TEST_TABLE, A) === 0, rows.length);
     ok("floor fail: the archive copy holds no row of firm B and no row outside a floored class", copy !== null && !copy.bytes.toString("utf8").includes(B) && !rows.some((l) => l.row?.kind === "note"));
     const d = JSON.parse(sql(`select detail::text from audit_event where firm_id = '${A}' and action = '${PURGED_ACTION}'`)) as { deletionId: string; rows: number; clientSessionsEnded: number };
-    ok("audit pass: one firm.purged line with the deletion id, counts and keys only (no name, no email)", lines(A, PURGED_ACTION) === 1 && d.deletionId === r.deletionId && d.clientSessionsEnded === 1 && !JSON.stringify(d).includes("@"), d);
+    ok("audit pass: one firm.purged line with the deletion id, counts and keys only (no name, no email)", lines(A, PURGED_ACTION) === 1 && r.state === "purged" && d.deletionId === r.deletionId && d.clientSessionsEnded === 1 && !JSON.stringify(d).includes("@"), d);
   }
   {
     ok("sessions pass: every client portal session of the firm is ended (sessions_ended_at set to the purge time)",
