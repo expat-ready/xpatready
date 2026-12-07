@@ -56,6 +56,9 @@ const FIRM_FILL_INVOKER: Record<string, string> = {
   // CS-W2 part evidence (#5488) on case_document, walled by CS-W4 part 2: each reads one row it names and refuses when that
   // row is not found, so behind the walls another firm's row is refused (fails closed), never taken.
   case_evidence_document_firm_fill: "CS-W2 evidence: a document's firm from its person (not found: refused)", case_evidence_firm_match: "CS-W2 evidence: a document's checklist line of its firm (not found: refused)",
+  // CS-W4 part 3a (QA-897) walls the evidence tables these guard: each that reads another row refuses when it reads as none.
+  case_evidence_subject_match: "CS-W2 evidence: a row's person of its firm (not found: refused)", c65_check_guard: "C65: a check's read value and answer (not found: refused)",
+  c65_read_value_guard: "C65: a read value's read (not found: refused)", c65_review_guard: "C65: a read keeps its case, person, document and reader (reads no other row)",
 };
 const OWN_DEFINER: Record<string, string> = { case_review_mark_fill: "CS-W2 review: writes case_review_fill_mark, owner only" };
 const FIRM_ID_ELSEWHERE: Record<string, string> = {
