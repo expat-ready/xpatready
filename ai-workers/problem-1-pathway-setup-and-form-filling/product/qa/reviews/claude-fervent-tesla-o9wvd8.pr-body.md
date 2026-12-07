@@ -43,7 +43,7 @@ qa's local run on 5 Dec also saw a second upload's PATCH refused 401 after a `se
 * Round 1 (Opus, fresh context, `claude-fervent-tesla-o9wvd8.review-r1.md`) on ae55956fd: Changes. I1 (the check's waits could hang or swallow a failure) was fixed in 066e5633f: each wait now has a named 30 s limit and the `.catch` after the click is gone. N1: the mutation line now names only the upload's hand-back, and the check's header says no step holds a request. N2: the dead `isConnected` clause was dropped in 066e5633f.
 * Round 2 (diff only since ae55956fd, `review-r2.md`) on 066e5633f: Approve, 0 Important.
 * Later commits on this branch change only records: this body file, the review files, the comments file and QA-866's row in `qa/BUGS.md`.
-* Round 3 (Lead 46: a fresh reviewer on the whole head, REVIEW.md §6): FRESH_PENDING.
+* Round 3 (Lead 46: a fresh reviewer on the whole head, REVIEW.md §6): its verdict and file are on the PR as a comment naming the exact head; this body is not changed after it, so the head stays the one it reviewed.
 
 ## Questions for the tech lead
 1. Round 1 found the same kind of focus move in three places this row does not touch (Pre-existing). Recommendation: one runtime row for all three, Minor.
