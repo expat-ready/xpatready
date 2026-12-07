@@ -48,9 +48,13 @@ Reviewer: round 1 (Opus, screen-reviewer) on 3d60e033f: **Changes**, 1 Important
 * N2 (Demo dialog words), N3 (stale line read), N4 (two stand-ins for one payment): fixed in 7d87a96c1.
 * Round 2 (Opus, diff only, 3d60e033f..7d87a96c1): **Approve**, 0 Important, 0 Nits, 0 Pre-existing; its own runs: check_ir2d_receipt_refusal 3/3, check_ir2d_finished_documents 10/10 on a fresh copy. No journey score (no screen changed beyond two lines of dialog words).
 
-Reviewer: Approve 7d87a96c16c6af2e36936633cbc8393da2013c37
+* Round 3 (fresh reviewer, Opus, whole head 8a342315d5, after the pick-up: merge of main, browser check): **Approve**, 0 Important, 2 Nits, 0 Pre-existing; its own runs: check_ir2d_finished_story_browser 11/11 (fresh copy, 3 min 59 s), check_ir2d_receipt_refusal 3/3; journey score 8/10 (Documents and Submission at 1440 px).
+  * Nit 1 (B4 checks the open line's state, not its type): left; the API suite's IR-2d-7 checks the type (`marriage_certificate_copy:requested`), and the browser run shows the line "Marriage certificate copy".
+  * Nit 2 (a story already loaded on the copy is reused without saying so): left; the check is documented to run after check_ir2d_finished_documents.ts on the same copy, and run alone it resets and loads (B0).
 
-Every commit after 7d87a96c1 is records only (this body and the review file).
+Reviewer: Approve 8a342315d517084bc93aaa18ee3b0c7ab2d75d0e
+
+Every commit after 8a342315d5 is records only (this body, the review file and the staged comment line).
 
 On the demo: on :4400, Demo › Load the finished story (type RESET), then Cases › the Visitor visa family case: Documents shows 12 of 13 received (the partner's marriage certificate Requested); Submission shows each recorded filing's "Transaction Approved page: transaction-approved-sample.pdf".
 Cost: US$0.

@@ -55,3 +55,33 @@ Nothing found.
 Not scored, as in round 1: the diff changes no screen beyond two lines of dialog text.
 
 Reviewer: Approve 7d87a96c16c6af2e36936633cbc8393da2013c37
+
+## Round 3 (fresh reviewer, whole head)
+
+Reviewed head: `8a342315d517084bc93aaa18ee3b0c7ab2d75d0e`. This is a fresh reviewer context (REVIEW.md §6): I read the whole PR diff `git diff origin/main...8a342315d5`, not only the commits after 7d87a96c1. Apart from the merge of main, the PR's own files are `api/src/finished-story.ts`, `samples/finished-story.json`, `web/src/components/demo-finished-story.tsx`, `api/src/MODULE.demo.rows/IR-2d.md` and three tests. Not a risky PR (REVIEW.md §5): no schema, migration, permission, money logic or CI file.
+
+**0 Important, 2 Nit, 0 Pre-existing**
+
+### Evidence I ran
+* `zsh tools/isolated.sh rv3_ir2d 4477 start --ttl 60`, then `npx tsx tests/check_ir2d_finished_story_browser.ts 4477`: **11 passed, 0 failed, exit 0, 3 min 59 s** (the check reset the copy and loaded the story itself, B0 `[201,202]`). The Documents section has 12 of 13 lines Received. The one open line is "Marriage certificate copy: requested". The person headings read "3 of 3 / 3 of 4 / 3 of 3 / 3 of 3 received". The Submission section has 1 recorded group with 3 recorded filings (API), and the page shows 3 times "Transaction Approved page: transaction-approved-sample.pdf (PDF, 1 KB; uploaded by Case officer …)". There is no "No Transaction Approved page uploaded" and no script error. I stopped the copy afterwards.
+* `npx tsx --tsconfig api/tsconfig.json tests/check_ir2d_receipt_refusal.ts`: **3 passed, 0 failed, exit 0**.
+* I looked at the screenshot `product/screens/IR-2d/screenshots/ir2d-submission-1440.png`. Each Submitted filing shows its Fee receipt row with the Transaction Approved page, the Sample receipt number and "Upload a new page…".
+
+### The browser check (emphasis asked for)
+* **It proves the Done when.** "Documents received" is covered by B2, B3, B5 and B6, which read the rendered `li[data-line][data-state]`, its visible words and the `[data-received]` headings. "The fee receipt on each recorded filing" is covered by B8 and B9, which read `[data-receipt-file]` / `[data-receipt-none]` (`web/src/runtime/submission.tsx:181-182`) inside groups that carry the "Recorded · read-only" pill (submission.tsx:108). Both are checked after a reset and a load (lines 27-35).
+* **It cannot pass vacuously.** Every count has a floor: `lines.length > 0` (l.55), `counts.length > 0` (l.61), `nRecorded > 0 && recordedApi >= 3` (l.74), and `files.length === recordedApi` (l.75). So an empty or skeleton page fails. If `caseId` is missing, the check exits 1 (l.39). On main's loader, B3 fails (the other lines stay Not requested) and B8/B9 fail (no receipt upload). I reasoned this from the diff; I did not run a mutation, because each run costs about 4 minutes and the API suite's mutations were already shown in rounds 1 and 2.
+* **Flake risk: low.** The story is polled for up to 15 minutes, with a clear B1 failure if it is not done. The checklist comes from one query, so all its lines render together. The check waits for the submission groups, not the skeleton (l.49). The `waitForTimeout(500)` (l.50) is a settle pause, not something the result depends on.
+
+### Findings
+1. **Nit. B4 claims more than it checks.** `tests/check_ir2d_finished_story_browser.ts:57-58`. The header (l.3-4) and the name say each open line is "of a type samples/finished-story.json leaves requested". The code only checks that each open line is Requested and that there are at most `leave_requested.length * 4` of them. A wrong line left Requested would pass. The API suite `check_ir2d_finished_documents.ts` does check the type, so nothing goes unproved overall. Bug class: test weaker than its name. Fix: read the case checklist from the API (it already calls `/prepare`) and check that each open line id's `document_type` is in `leave_requested`, or reword B4.
+2. **Nit. A reused story is not reported as reused.** `tests/check_ir2d_finished_story_browser.ts:26-27`. If the copy already holds a done story, the check uses it and skips B0 silently. That story may have been loaded by older loader code on a long-lived copy, so a pass would not prove this head's loader. Bug class: stale fixture reuse. Fix: print "reused the copy's finished story" when B0 is skipped, or reset unless the caller passes a `--reuse` flag.
+
+Round 1 and 2 findings (I1, N2-N4) stay fixed at this head: `finished-story.ts:332-353` (feeReceiptPages, which reports partial and never throws), `:270-280` (re-read before upload, Transaction Approved page on the fee line), and `demo-finished-story.tsx:51-52`.
+
+### Questions (left-out work, REVIEW.md §1)
+* None new. Row IR-2d's BACKLOG entry is the Lead's (round 1).
+
+### Journey test (reviewer role)
+**8/10** for the part this PR changes: the case page's Documents and Submission to IRCC sections, as the case officer at 1440 px, after Demo › Load the finished story. The data underneath (journey-test §4) matches the screen. The Sample marks are visible, and each receipt shows who uploaded it and when. Points off: one line stays Requested with nothing on the screen saying it is left on purpose for the story (the dialog says "most documents received"), and I judged from the check's run and its two screenshots rather than a full hand walk of the whole case page.
+
+Fresh reviewer: Approve 8a342315d517084bc93aaa18ee3b0c7ab2d75d0e
