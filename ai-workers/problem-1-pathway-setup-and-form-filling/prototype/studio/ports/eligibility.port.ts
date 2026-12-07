@@ -49,14 +49,6 @@ export type EligibilityReason = z.infer<typeof EligibilityReason>;
 export const MissingFact = z.strictObject({ role: EligibilityRole, key: Key });
 export type MissingFact = z.infer<typeof MissingFact>;
 
-/** AS-1's score and grid-breakdown types (§2.6). One line per factor of a grid: the points earned (null while its fact
- *  is missing: shown as "—", never as an earned 0, BR-7), the most it can give, and where the value comes from. Empty
- *  until AS-1s fills it from a release's grids. */
-export const ScoreLine = z.strictObject({ factor: Key, points: z.number().nullable(), max: z.number().nullable(), source_ref: z.string().max(2000).nullable() });
-export type ScoreLine = z.infer<typeof ScoreLine>;
-export const GridScore = z.strictObject({ grid: Key, total: z.number(), lines: z.array(ScoreLine) });
-export type GridScore = z.infer<typeof GridScore>;
-
 /** AS-2a (R1.107, AGENTS rule 4, P-170): where a rule comes from: the official page (URL, section, the words quoted,
  *  the day it was read), or the label Sample. Null: the release gives none (a rule saved before AS-2a). */
 export const RuleSource = z.union([
@@ -64,6 +56,19 @@ export const RuleSource = z.union([
   z.strictObject({ sample: z.literal(true) }),
 ]);
 export type RuleSource = z.infer<typeof RuleSource>;
+/** AS-1's score and grid-breakdown types (§2.6). One line per factor of a grid: the points earned (null while its fact
+ *  is missing: shown as "—", never as an earned 0, BR-7), the most it can give, and where the value comes from. Empty
+ *  until AS-1s fills it from a release's grids. */
+/** R1.106 QA-899: `words` is the factor's name (a line) or the grid's (a grid) in words, from the release's grid; absent
+ *  in a result stored before it (the screens then show the key). QA-902: `complete` is false while a line waits for a
+ *  fact, so `total` is points so far, never an earned total; absent in a result stored before it. */
+export const ScoreLine = z.strictObject({ factor: Key, points: z.number().nullable(), max: z.number().nullable(), source_ref: z.string().max(2000).nullable(), words: z.string().min(1).max(500).optional(),
+  /** R1.106 QA-900: where the line's points come from, whole (the band met, else the factor's); absent before. */
+  source: RuleSource.optional() });
+export type ScoreLine = z.infer<typeof ScoreLine>;
+export const GridScore = z.strictObject({ grid: Key, total: z.number(), lines: z.array(ScoreLine), words: z.string().min(1).max(500).optional(), complete: z.boolean().optional() });
+export type GridScore = z.infer<typeof GridScore>;
+
 /** AS-2a: one line per rule the assessment read, in the release's order, met or not, with its source: so "eligible"
  *  shows the rules it rests on, and "not eligible" the rule that failed and where it comes from (BR-6, AG-3-13). */
 export const RuleLine = z.strictObject({ role: EligibilityRole, ref: Key, words: z.string().min(1).max(2000), state: z.enum(["met", "not_met", "not_answered"]), source: RuleSource.nullable() });

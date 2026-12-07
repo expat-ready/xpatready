@@ -20,7 +20,7 @@ import { can } from "../sales/contract";
 import { useLock, useOwners } from "../sales/prospect-actions";
 import { useStaff } from "../sales/sales-frame";
 import { Loading } from "../sales/loading";
-import { ASSESS_KEY, base, day, History, Outcome, OUTCOME_TONE, OUTCOME_WORDS, points, ROLE_WORDS, Run, staffIdOf, type Grid, type RuleLine } from "./contract";
+import { ASSESS_KEY, base, day, History, Outcome, OUTCOME_TONE, OUTCOME_WORDS, points, ROLE_WORDS, Run, staffIdOf, totalWords, type Grid, type RuleLine } from "./contract";
 import { RunSheet, type Opening } from "./run-sheet";
 import { ENGAGE_LINE, SHARE_KEY, Standing } from "./share/contract";
 import { ShareDialog } from "./share/share-dialog";
@@ -149,7 +149,7 @@ function Rules({ rules }: { rules: RuleLine[] }) {
             <li key={i} data-rule={r.ref} className="flex flex-col gap-0.5">
               <span className="flex flex-wrap items-center gap-2"><Pill tone={tone}>{word}</Pill><span className="min-w-0 [overflow-wrap:anywhere]">{r.words}</span></span>
               <span className="text-xs text-text-muted">{!r.source ? "No source named." : "sample" in r.source ? <Pill>Sample</Pill>
-                : <>Source: <a href={r.source.url} target="_blank" rel="noreferrer" className="text-text-link hover:underline [overflow-wrap:anywhere]">{r.source.url}</a> (read {r.source.date})</>}</span>
+                : <>Source: <a href={r.source.url} target="_blank" rel="noreferrer" className="text-text-link underline [overflow-wrap:anywhere]">{r.source.url}</a>{r.source.section ? <>, {r.source.section}</> : null} (read {r.source.date}){r.source.quote ? <span data-rule-quote className="block [overflow-wrap:anywhere]">“{r.source.quote}”</span> : null}</>}</span>
             </li>
           );
         })}
@@ -158,16 +158,41 @@ function Rules({ rules }: { rules: RuleLine[] }) {
   );
 }
 
-/** One grid (BR-4, AG-3-20, AG-3-21): factor, points, maximum; a missing point is "—", never 0; the total. The gap to a
- *  pass mark is not shown: the port carries no pass mark yet (concept Question 1), so none is invented. */
+/** One grid (BR-4, AG-3-20, AG-3-21): factor, points, maximum; a missing point is "—", never 0; the total, "—" or "so
+ *  far" while a fact is missing (QA-902). The factor and the grid in words, from the release (QA-899; the key only on a
+ *  run stored before words); where each line's points come from, as stored (QA-900). The gap to a pass mark is not
+ *  shown: the port carries no pass mark yet (concept Question 1), so none is invented. */
 function ScoreGrid({ g }: { g: Grid }) {
+  const name = g.words ?? g.grid;
+  // QA-900: each line's source, grouped by its official page (the address once, then each line's section, date and the
+  // words quoted); a Sample line says so; a run stored before `source` shows the short words it stored.
+  const cited = g.lines.filter((l) => l.source || l.source_ref);
+  const pages = new Map<string, typeof cited>();
+  for (const l of cited) { const k = l.source && "url" in l.source ? l.source.url : ""; pages.set(k, [...(pages.get(k) ?? []), l]); }
   return (
     <div data-score-grid={g.grid} className="flex flex-col gap-1">
-      <p className="text-xs font-medium">Score: {g.grid}</p>
-      <Table dense label={`Score breakdown: ${g.grid}`} head={["Factor", "Points", "Maximum"]}>
-        {g.lines.map((l) => <tr key={l.factor} data-score-line={l.factor}><td className="[overflow-wrap:anywhere]">{l.factor}</td><td>{points(l.points)}</td><td>{l.max === null ? "—" : points(l.max)}</td></tr>)}
-        <tr data-score-total><td className="font-semibold">Total</td><td className="font-semibold">{points(g.total)}</td><td /></tr>
+      <p className="text-xs font-medium [overflow-wrap:anywhere]">Score: {name}</p>
+      <Table dense label={`Score breakdown: ${name}`} head={["Factor", "Points", "Maximum"]}>
+        {g.lines.map((l) => <tr key={l.factor} data-score-line={l.factor}><td className="[overflow-wrap:anywhere]">{l.words ?? l.factor}</td><td>{points(l.points)}</td><td>{l.max === null ? "—" : points(l.max)}</td></tr>)}
+        <tr data-score-total><td className="font-semibold">Total</td><td className="font-semibold">{totalWords(g)}</td><td /></tr>
       </Table>
+      {cited.length ? (
+        <FoldOut data-score-sources className="text-xs" summaryClassName="text-xs font-medium" summary={<>Sources of the points ({cited.length})</>}>
+          <div className="mt-1 flex flex-col gap-2">
+            {[...pages].map(([url, ls]) => (
+              <div key={url || "other"} className="flex flex-col gap-1">
+                {url ? <p className="[overflow-wrap:anywhere]">Source: <a href={url} target="_blank" rel="noreferrer" className="text-text-link underline">{url}</a></p>
+                  : pages.size > 1 ? <p>Sample, or no page named:</p> : null}
+                <ul className="flex flex-col gap-1">
+                  {ls.map((l) => <li key={l.factor} data-score-source={l.factor} className="[overflow-wrap:anywhere]"><span className="font-medium">{l.words ?? l.factor}:</span>{" "}
+                    {l.source && "url" in l.source ? <span className="text-text-muted">{l.source.section} (read {l.source.date}) <span data-score-quote>“{l.source.quote}”</span></span>
+                      : l.source ? <Pill>Sample</Pill> : <span className="text-text-muted">{l.source_ref === "Sample" ? "Sample" : l.source_ref}</span>}</li>)}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </FoldOut>
+      ) : null}
     </div>
   );
 }
