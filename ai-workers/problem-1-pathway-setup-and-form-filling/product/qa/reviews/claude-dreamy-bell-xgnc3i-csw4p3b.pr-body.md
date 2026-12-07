@@ -1,3 +1,5 @@
+Title: schema: R1.3 QA-897 CS-W4 part 3b — runtime_case, case_client, case_party_index, pack_work_pin walled, no-firm guard first
+
 **What and why.** Item R1.3 (Walls between firms), bug **QA-897** (the case side is not walled at the database): CS-W4 part 3b. Lead 56 (8 Dec, 03:3x IST): "Wall runtime_case, case_client, case_party_index and pack_work_pin, the same way as parts 2/3a/3c: the no-firm guard first, the wall checks extended, and a migration stamped after main's newest. Leave party to CS-W3-r1." After this part, the database refuses one firm's cases, clients, party-index rows and release pins to another, and CS-W3's ALLOW list is empty.
 
 * **Migration** `20261207223000_shared__csw4_case_walls_4` (after main's newest, `20261207184500_shared__fo11_whatsapp`; `migration-slots.py check`: PASS):
@@ -32,10 +34,29 @@
   * `check_pf12_walls`: the four tables leave FIRM_ID_ELSEWHERE. `party` and `case_client_counter` stay.
 * **`party` is not walled here.** It waits for BACKLOG row CS-W3-r1, as Lead 56 said.
 
-**Checks (local, `run-suites --only`, each suite on its own fresh copy, on HEAD_PLACEHOLDER):**
-SUITES_PLACEHOLDER
+**Checks (local, `run-suites --only`, each suite on its own fresh copy, on the code at b39c0f572e; later commits change only record files):**
+* The wall checks: `check_csw4_walls` **62/62**, `check_pf12_walls` **111/111**, and `check_csw3_firm_scope` **164/164**, which includes the two-firm walk (W1) and DW11.
+* The suites that failed in part 3a's batches: `check_c64_storage_api` 48/48, and the two-firm walk above.
+* The changed readers:
+  * Where-used and release update: `check_sh2_where_used` 24/24, `check_c95_release_update` 34/34, `check_c91_impact_ai` 29/29.
+  * Structure: `check_w1_structure` 81/81, `check_w1_structure_r3` 41/41.
+  * Library and document types: `check_forms_x5_library` 78/78, `check_c119_library_items` 70/70, `check_sh2b_doc_type_uses` 17/17.
+  * Search and find: `check_css1_search` 62/62, `check_fd1_find` 61/61.
+* Case-side sample (the four walled tables underneath):
+  * Cases and readiness: `check_a24_case_number_api` 23/23, `check_c10_1_configured` 48/48, `check_c76_readiness_api` 34/34, `check_case_feed` 42/42, `check_cs106c_case_scores` 46/46.
+  * Close, count, clients and notes: `check_csc1_close` 55/55, `check_csc1_count` 40/40, `check_csk1_client` 65/65, `check_csnt1_notes` 59/59, `check_csnt1_timeline` 36/36.
+  * Reports, index, queue and audit: `check_csr1_reports` 43/43, `check_css1_index` 55/55, `check_cst1_queue` 17/17, `check_aud1b_adapter` 44/44, `check_aud1m_case_writes` 17/17.
+  * Earlier walls parts, reset and schema: `check_csw1_part2` 17/17, `check_csw2_answers` 27/27, `check_csw2_cases` 21/21, `check_csw2_cases_3b` 27/27, `check_csw2_evidence` 32/32, `check_d1_reset_to_six` 25/25, `check_pf19r_case_links` 21/21, `check_m1_health` 22/22, `check_prisma_schema` 8/8.
+* Four suites changed their expectations because of the walls. No product behaviour was loosened:
+  * `check_csk1_client`: a case read with no firm is now 404 "No such case." (was 409 at the stage-pin check). The case itself is walled, so no person is read.
+  * `check_csnt1_timeline` F5: a client moved only by its firm key keeps firm A's `firm_id`, so firm B is refused the client (404) before the notes' own filter.
+  * `check_csw3_firm_scope` DW8: runtime_case now has the firm wall beside the lookup's role policy.
+  * `check_c95_release_update`: its stand-in database answers the function's rows. The newest-pin rule now runs in SQL and is proved by `check_csw4_walls`.
+* `--changed origin/main..HEAD` selects every suite (a shared contract changed), so the PR's full check runs the rest.
+* Rollback on a fresh copy built from every migration: forced tables 217 → 213, no `pf12_firm` policy left on the four, `config_case_counts` dropped, and the six functions back as they were (invoker, owner the migration role, old search_path).
+* `migration-slots.py check` and `check --batch`: PASS. `migration-check.py`: 0 reported. `graph.mjs --check`: exit 0. `count-any`: 413, equal to the base.
 
-Mutation: MUTATION_PLACEHOLDER
+Mutation: with `config_case_counts` picking the oldest pin (`ORDER BY p.revision ASC`), the part 3b pass and fail lines fail (`check_csw4_walls` 60 passed, 2 failed, exit 1); restored, 62/62.
 
 Duplicate check: searched BACKLOG*.md (the CS-W4 rows; CS-W3-r1 open), open PRs touching `prisma/migrations`, `where-used.ts`, `form-library.ts`, `structure.ts`, `lifecycle.ts` and `audit-event.ts`, and qa/BUGS.md (QA-897, Open); none.
 
