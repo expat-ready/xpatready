@@ -6,7 +6,7 @@
 // "Unconfirmed: no counsel".
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Frame, useWhere } from "@/components/frame";
+import { APP_NAME, Frame, useWhere } from "@/components/frame";
 import { PublicFooter } from "@/components/public-footer";
 import { Notice } from "@/components/ui/controls";
 import { call, Plans, safeUrl } from "../signup/api";
@@ -17,7 +17,7 @@ function Place({ label }: { label: string }) { useWhere([{ label }], null); retu
 export function LegalPage({ kind }: { kind: LegalKind }) {
   const doc = legalDoc(kind);
   const q = useQuery({ queryKey: ["public", "plans"], retry: false, gcTime: 0, refetchOnWindowFocus: false, queryFn: async () => Plans.parse(await call("plans")) });
-  React.useEffect(() => { document.title = `${doc.title} · ExpatReady`; }, [doc.title]);
+  React.useEffect(() => { document.title = `${doc.title} · ${APP_NAME}`; }, [doc.title]);
   const current = q.data?.terms.find((t) => t.kind === kind);
   // The recorded url compared as a path on this site (no query, no trailing slash); an https url is elsewhere.
   const here = !!current && current.url.replace(/[?#].*$/, "").replace(/(.)\/+$/, "$1").toLowerCase() === doc.path;

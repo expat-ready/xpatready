@@ -18,10 +18,10 @@ export const LEGAL_DOCS: LegalDoc[] = [
     sections: [
       { heading: "Who these terms are between", paragraphs: ["These terms are between ExpatReady and the firm that signs up, accepted for the firm by its Owner.", "The people the firm invites use the service under these terms."] },
       { heading: "Using the service", paragraphs: ["The firm uses ExpatReady to prepare and track its clients' immigration applications.", "The firm stays responsible for the advice it gives and for what it submits to a government office."] },
-      { heading: "Accounts", paragraphs: ["Each person signs in with their own account and keeps their sign-in details to themselves.", "The firm's Owner decides who in the firm has an account."] },
-      { heading: "Plans and payment", paragraphs: ["The plans and their prices are on the Pricing page.", "A plan's price shows on the firm's plan before any payment is taken."] },
+      { heading: "Accounts", paragraphs: ["Each person signs in with their own account and keeps their sign-in details to themselves.", "The firm decides who in the firm has an account; its Owners and Admins invite people."] },
+      { heading: "Plans and payment", paragraphs: ["The plans and their prices are on the Pricing page.", "How and when payment is taken is not settled yet."] },
       { heading: "Changes to these terms", paragraphs: ["When these terms change, a new version is published with its own version name."] },
-      { heading: "Ending", paragraphs: ["The firm's Owner can cancel the plan from Plan and billing."] },
+      { heading: "Ending", paragraphs: ["How a firm ends its plan is not settled yet."] },
     ],
   },
   {

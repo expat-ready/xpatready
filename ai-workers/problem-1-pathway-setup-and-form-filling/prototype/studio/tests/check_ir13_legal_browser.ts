@@ -103,9 +103,11 @@ try {
     ok(`IR-13 L4: ${where} has the footer linking Pricing and the three legal pages`, hrefs.join(",") === "/pricing,/legal/terms,/legal/privacy,/legal/data-processing", hrefs);
     ok(`IR-13 L4: ${where}'s footer says the legal wording is Sample (${NO_COUNSEL})`, ((await p.locator("[data-public-footer]").textContent()) ?? "").includes(NO_COUNSEL));
   }
-  await p.goto(`${BASE}/pricing`); await p.locator("[data-public-footer]").waitFor();
-  await p.locator('[data-footer-link="/legal/data-processing"]').click(); await p.locator('[data-legal="DATA_PROCESSING"]').waitFor({ timeout: 20_000 });
-  ok("IR-13 L4: the footer's Data Processing Terms link lands on its page", new URL(p.url()).pathname === "/legal/data-processing");
+  for (const [to, mark] of [["/pricing", "[data-pricing]"], ["/legal/terms", '[data-legal="TERMS_OF_SERVICE"]'], ["/legal/privacy", '[data-legal="PRIVACY_NOTICE"]'], ["/legal/data-processing", '[data-legal="DATA_PROCESSING"]']]) {
+    await p.goto(`${BASE}/sign-up`); await p.locator("[data-public-footer]").waitFor({ timeout: 20_000 });
+    await p.locator(`[data-footer-link="${to}"]`).click(); await p.locator(mark).waitFor({ timeout: 20_000 });
+    ok(`IR-13 L4: the footer's ${to} link, clicked on Sign up, lands on its page`, new URL(p.url()).pathname === to);
+  }
   ok("IR-13 L4 fail: a page outside the public ones (/home, the staff Home's address, here with no session) has no public footer", await (async () => { await p.goto(`${BASE}/home`); await p.waitForTimeout(1500); return (await p.locator("[data-public-footer]").count()) === 0; })());
 
   ok("IR-13 L5: no page error on any page", errors.length === 0, errors.slice(0, 3));
