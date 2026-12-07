@@ -1,0 +1,229 @@
+// PF-4bp part 3 (R1.5 passkeys, QA-643; concept product/screens/PF-4bp/concept.md r2.1 §7; P-934): the row's Done when, on an
+// isolated copy with the local stand-in (its own WebAuthn check, part 2) and Chrome's virtual authenticator (CDP WebAuthn,
+// user verification on):
+//   pass: password + code → My account › Profile › Add a passkey → sign out → email → Sign in with a passkey → signed in;
+//   fail: a passkey from another relying party is refused in our words, in the browser (an authenticator holding only an
+//   evil.example passkey: the no-passkey words, nothing signed in) and at the door (an assertion signed by a registered key
+//   over evil.example's rpIdHash: 401 PASSKEY_REFUSED, one refusal line, no session).
+// Around them, each with a pass and a fail: the doors' answers for an unknown email (decoy, same shape, refused at the
+// finish), a tampered attempt, one try per attempt, the audit lines (no credential id, no email), the refresh cookie, BR-1
+// (the button hidden without WebAuthn), the empty email's words, axe at 1440 and 375. Fresh invitees per run; the seats this
+// run lends the Sample firm's plan are given back in a finally. US$0, no model call.
+//   zsh studio/tools/isolated.sh screens_pk 4441 start PLATFORM_IDENTITY=local && tsx studio/tests/check_pf4bp_passkey_page_browser.ts 4441 xr_studio_screens_pk
+import "reflect-metadata";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@prisma/client";
+import { createHash, createHmac, generateKeyPairSync, randomBytes, randomInt } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
+import { softAuthenticator } from "./fixtures/pf4bp-passkey/authenticator.ts";
+import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
+const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
+const PORT = Number(process.argv[2] ?? 4441), DBNAME = process.argv[3] ?? "xr_studio_screens_pk";
+// WebAuthn takes no IP address as a relying party: the page and the stand-in both use localhost (the server's default origin).
+const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
+const SHOTS = join(STUDIO, "..", "..", "product", "screens", "PF-4bp", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+const { ok, summary } = recorder();
+const { sql: rawSql } = client(PORT, DBNAME);
+const sql = (q: string) => rawSql(q).split("\n")[0].trim();
+const run = Date.now().toString(36);
+const FROM = `198.18.${randomInt(0, 256)}.${randomInt(1, 255)}`;
+const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://xr_studio@127.0.0.1:54329/${DBNAME}`, options: "-c TimeZone=UTC" }) });
+await seedSampleFirms(db);
+const R = sql(`select email from platform_staff where actor_id = 'user-R'`);
+
+// Pinned from the server and the page (passkey-door.ts PASSKEY_WORDS, web passkey.ts PASSKEY_PAGE_WORDS): a change there fails here.
+const WORDS = {
+  refused: "That passkey isn't one you added to ExpatReady. Use a passkey you added in My account › Profile, or sign in with your password.",
+  none: "No passkey for that email on this device, or the sign-in was cancelled. Try again, or sign in with your password.",
+  noEmail: "Type your email first, then choose Sign in with a passkey.",
+  added: "Passkey added.",
+  already: "This device already has a passkey for your account.",
+};
+const LOCAL_SAMPLE_PASSWORD = "Sample-pass-01";
+function totp(secret: Buffer, at: number): string {
+  const c = Buffer.alloc(8); c.writeBigUInt64BE(BigInt(at));
+  const h = createHmac("sha1", secret).update(c).digest(), o = h[h.length - 1] & 15;
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+function unbase32(s: string): Buffer {
+  const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"; let bits = 0, v = 0; const out: number[] = [];
+  for (const ch of s.replace(/[\s=]/g, "").toUpperCase()) { v = (v << 5) | A.indexOf(ch); bits += 5; if (bits >= 8) { out.push((v >>> (bits - 8)) & 255); bits -= 8; } }
+  return Buffer.from(out);
+}
+const step = () => Math.floor(Date.now() / 30_000);
+/** What the doors answer, as far as this test reads it. */
+type Ans = { token?: string; detail?: string; code?: string; id?: string; handOff?: unknown; added?: boolean; attempt: string;
+  options: Record<string, unknown> & { rp?: { id?: string }; authenticatorSelection?: { userVerification?: string }; allowCredentials: unknown[] } };
+const post = async (path: string, body: unknown, headers: Record<string, string> = {}) => {
+  const r = await fetch(`${BASE}/api${path}`, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": FROM, ...headers }, body: JSON.stringify(body) });
+  const t = await r.text(); let j: Ans | null; try { j = JSON.parse(t) as Ans; } catch { j = null; }
+  return { status: r.status, body: j, cookie: r.headers.get("set-cookie") ?? "" };
+};
+async function apiSignIn(email: string): Promise<string> {
+  const r = await post("/platform/session/local", { firmKey: "sample-firm", email, secondStep: true });
+  if (r.body?.token) return r.body.token;
+  throw new Error(`STOP  local sign-in refused for ${email} (start the copy with PLATFORM_IDENTITY=local): ${r.body?.detail}`);
+}
+async function newStaff(ownerToken: string, email: string) {
+  const inv = await post("/platform/staff/invitations", { email, roles: ["CASE_OFFICER"] }, { authorization: `Bearer ${ownerToken}` });
+  if (!inv.body?.id) throw new Error(`invitation refused: ${inv.body?.detail}`);
+  const known = randomBytes(32).toString("base64url");
+  sql(`update platform_invitation set token_hash = '${createHash("sha256").update(known).digest("hex")}' where id = '${inv.body.id}'`);
+  const acc = await post(`/public/invitations/${known}/accept`, {});
+  if (!acc.body?.handOff) throw new Error(`accept refused: ${acc.body?.detail}`);
+}
+const lines = (action: string, staffId: string) => Number(sql(`select count(*) from audit_event where action = '${action}' and entity_key = '${staffId}'`));
+const staffIdOf = (email: string) => sql(`select id from platform_staff where email = '${email}'`);
+
+const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
+const errors: string[] = [];
+async function newPage(width = 1440): Promise<{ p: Page; ctx: BrowserContext }> {
+  const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", reducedMotion: "reduce", extraHTTPHeaders: { "x-forwarded-for": FROM } }), p = await ctx.newPage();
+  p.on("pageerror", (e) => errors.push(String(e)));
+  return { p, ctx };
+}
+/** Chrome's virtual authenticator on this page (CDP WebAuthn): a platform authenticator that verifies the person. */
+async function authenticator(p: Page) {
+  const cdp = await p.context().newCDPSession(p);
+  await cdp.send("WebAuthn.enable", { enableUI: false });
+  const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+  return { cdp, authenticatorId, credentials: async () => (await cdp.send("WebAuthn.getCredentials", { authenticatorId })).credentials };
+}
+const axe = async (p: Page) => (await new AxeBuilder({ page: p }).withTags(TAGS).analyze()).violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id);
+const errorText = async (p: Page) => ((await p.locator("[data-sign-in-error]").count()) ? (await p.locator("[data-sign-in-error]").innerText()).trim() : "");
+const kept = (p: Page) => p.evaluate(() => JSON.stringify({ s: { ...sessionStorage }, l: { ...localStorage } }));
+const signedInAs = (p: Page, email: string) => p.locator("[data-account]", { hasText: email }).waitFor({ timeout: 20_000 }).then(() => true, () => false);
+async function passwordAndCode(p: Page, email: string) {
+  await p.getByLabel("Email", { exact: true }).fill(email); await p.getByLabel("Password", { exact: true }).fill(LOCAL_SAMPLE_PASSWORD);
+  await p.getByRole("button", { name: "Next", exact: true }).click();
+  await p.locator('[data-step="set-up"]').waitFor({ timeout: 15_000 });
+  const key = unbase32((await p.locator("[data-set-up-key] [aria-hidden]").innerText()).replace(/\s/g, ""));
+  await p.locator("[data-code-field]").fill(totp(key, step())); await p.getByRole("button", { name: "Finish set-up" }).click();
+}
+
+const plan = sql(`select p.id || '|' || p.seats_limit from platform_subscription s join platform_plan p on p.id = s.plan_id join platform_firm f on f.id = s.firm_id where f.key = 'sample-firm' and s.status <> 'ENDED' limit 1`).split("|");
+sql(`update platform_plan set seats_limit = ${Number(plan[1]) + 100} where id = '${plan[0]}'`);
+try {
+  const owner = await apiSignIn(R);
+  const who = `pf4bp3-${run}@example.com`, api = `pf4bp3-api-${run}@example.com`, none = `pf4bp3-nobody-${run}@example.com`;
+  await newStaff(owner, who); await newStaff(owner, api);
+
+  // =================================================================== the doors (API), with a software authenticator
+  const token = await apiSignIn(api), auth = { authorization: `Bearer ${token}` }, apiId = staffIdOf(api), soft = softAuthenticator(BASE);
+  const s0 = await post("/platform/me/passkeys/start", {}, auth);
+  ok("R1.5 BR-3 pass: a person signed in just now gets the creation options for localhost (user verification required)",
+    s0.status === 200 && s0.body?.options?.rp?.id === "localhost" && s0.body.options.authenticatorSelection?.userVerification === "required", s0);
+  const evilNew = await post("/platform/me/passkeys", { credential: soft.create(s0.body.options, { rpId: "evil.example" }) }, auth);
+  ok("R1.5 BR-5 fail: a passkey made for another relying party is not added (422, our words), one refused line", evilNew.status === 422 && evilNew.body?.code === "PASSKEY_ADD_REFUSED" && lines("platform.staff.passkey_refused", apiId) === 1, evilNew.body);
+  soft.held.length = 0;
+  const s1 = await post("/platform/me/passkeys/start", {}, auth), added = await post("/platform/me/passkeys", { credential: soft.create(s1.body.options) }, auth);
+  ok("R1.5 pass: the passkey is added (201), one added line", added.status === 201 && added.body?.added === true && lines("platform.staff.passkey_added", apiId) === 1, added);
+  const noAuth = await post("/platform/me/passkeys/start", {});
+  ok("R1.5 fail: adding a passkey with no session is refused (401)", noAuth.status === 401, noAuth.body);
+
+  const known = await post("/platform/session/passkey/start", { email: api }), unknown = await post("/platform/session/passkey/start", { email: none });
+  const keys = (o: object | null | undefined) => Object.keys(o ?? {}).sort().join(",");
+  ok("R1.5 BR-5: start answers a known and an unknown email with the same status and the same fields (decoy options)",
+    known.status === 200 && unknown.status === 200 && keys(known.body) === keys(unknown.body) && keys(known.body.options) === keys(unknown.body.options)
+      && known.body.options.allowCredentials.length === unknown.body.options.allowCredentials.length, { known: known.body?.options, unknown: unknown.body?.options });
+  const decoy = await post("/platform/session/passkey", { attempt: unknown.body.attempt, credential: soft.get(unknown.body.options) });
+  ok("R1.5 BR-5 fail: the decoy is refused at the finish in our words (401 PASSKEY_REFUSED)", decoy.status === 401 && decoy.body?.code === "PASSKEY_REFUSED" && decoy.body?.detail === WORDS.refused, decoy.body);
+
+  const refusedBefore = lines("platform.staff.sign_in_refused", apiId), signInsBefore = lines("platform.staff.sign_in", apiId);
+  const evil = await post("/platform/session/passkey", { attempt: known.body.attempt, credential: soft.get(known.body.options, { rpId: "evil.example" }) });
+  ok("R1.5 row's fail (BR-5, M4): an assertion signed by the person's own key over evil.example is refused in our words, no session, one refusal line",
+    evil.status === 401 && evil.body?.code === "PASSKEY_REFUSED" && evil.body?.detail === WORDS.refused && !evil.body?.token && !evil.cookie
+      && lines("platform.staff.sign_in_refused", apiId) === refusedBefore + 1 && lines("platform.staff.sign_in", apiId) === signInsBefore, evil);
+  const again = await post("/platform/session/passkey", { attempt: known.body.attempt, credential: soft.get(known.body.options) });
+  ok("R1.5 fail: an attempt is one try (a second answer on it: 401 ATTEMPT_EXPIRED)", again.status === 401 && again.body?.code === "ATTEMPT_EXPIRED", again.body);
+  const k2 = await post("/platform/session/passkey/start", { email: api });
+  const tampered = k2.body.attempt.slice(0, -4) + (k2.body.attempt.endsWith("AAAA") ? "BBBB" : "AAAA");
+  const t = await post("/platform/session/passkey", { attempt: tampered, credential: soft.get(k2.body.options) });
+  ok("R1.5 fail: a tampered attempt is refused (401 PASSKEY_REFUSED)", t.status === 401 && t.body?.code === "PASSKEY_REFUSED", t.body);
+  const good = await post("/platform/session/passkey", { attempt: k2.body.attempt, credential: soft.get(k2.body.options) });
+  ok("R1.5 pass (BR-2): the right passkey signs in: a token, the refresh cookie, one sign-in line saying passkey",
+    good.status === 200 && typeof good.body?.token === "string" && good.cookie.includes("xr_staff_refresh=") && lines("platform.staff.sign_in", apiId) === signInsBefore + 1
+      && sql(`select summary from audit_event where action = 'platform.staff.sign_in' and entity_key = '${apiId}' order by "at" desc limit 1`).includes("passkey"), { status: good.status, body: good.body });
+  const me = await fetch(`${BASE}/api/platform/me`, { headers: { authorization: `Bearer ${good.body?.token}` } });
+  ok("R1.5 pass (AG-1-55): the passkey session works and the older session ended", me.status === 200 && (await fetch(`${BASE}/api/platform/me`, { headers: auth })).status === 401);
+  const leak = sql(`select count(*) from audit_event where entity_key = '${apiId}' and (detail::text ilike '%${api}%' or detail::text like '%${soft.held[0]?.id.toString("base64url")}%')`);
+  ok("R1.5 BR-6: no audit line holds the email or the credential id", leak === "0", leak);
+
+  // =================================================================== the page: the row's pass, with Chrome's virtual authenticator
+  const { p, ctx } = await newPage(); const va = await authenticator(p);
+  await p.goto(`${BASE}/account`);
+  await p.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 20_000 });
+  ok("R1.5 BR-1 pass: the sign-in card offers Sign in with a passkey beside email and password", (await p.getByRole("button", { name: "Sign in with a passkey" }).count()) === 1 && (await p.getByLabel("Password", { exact: true }).count()) === 1);
+  await p.getByRole("button", { name: "Sign in with a passkey" }).click();
+  ok("R1.5 fail: no email → the words, focus on Email, nothing sent", (await errorText(p)) === WORDS.noEmail && await p.evaluate(() => (document.activeElement as HTMLElement | null)?.hasAttribute("data-email-field") ?? false), await errorText(p));
+  const a0 = await axe(p); ok("R1.5: axe clean at 1440 on the sign-in card with the passkey button", a0.length === 0, a0.join(" | ") || undefined);
+  await p.screenshot({ path: join(SHOTS, "3-sign-in-1440.png"), fullPage: true });
+
+  await passwordAndCode(p, who);
+  ok("R1.5: the person signs in with password and code", await signedInAs(p, who));
+  const row = p.locator("[data-passkeys]");
+  ok("R1.5 (P-934): Profile shows the Passkeys row beside Two-step sign-in, with Add a passkey and the plain words",
+    (await row.count()) === 1 && (await row.getByRole("button", { name: "Add a passkey" }).count()) === 1 && (await p.getByText("Two-step sign-in", { exact: true }).count()) === 1);
+  await row.getByRole("button", { name: "Add a passkey" }).click();
+  await p.locator('[data-passkey-said]').waitFor({ timeout: 20_000 });
+  const creds = await va.credentials();
+  ok("R1.5 row's pass, 1/3: Add a passkey registers one on the device (Passkey added., one on the authenticator, for localhost)",
+    (await p.locator('[data-passkey-said="added"]').innerText()).trim() === WORDS.added && creds.length === 1 && creds[0].rpId === "localhost" && creds[0].isResidentCredential, { said: await p.locator("[data-passkey-result]").innerText(), creds: creds.length });
+  const a1 = await axe(p); ok("R1.5: axe clean at 1440 on Profile after adding", a1.length === 0, a1.join(" | ") || undefined);
+  await p.screenshot({ path: join(SHOTS, "3-profile-added-1440.png"), fullPage: true });
+  await row.getByRole("button", { name: "Add a passkey" }).click();
+  await p.locator('[data-passkey-said="refused"]').waitFor({ timeout: 20_000 });
+  ok("R1.5 fail: adding a second passkey on the same device is refused by the browser, said in our words, nothing added",
+    (await p.locator('[data-passkey-said="refused"]').innerText()).trim() === WORDS.already && (await va.credentials()).length === 1, await p.locator("[data-passkey-result]").innerText());
+
+  await p.getByRole("button", { name: "Sign out" }).click();
+  await p.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 20_000 });
+  ok("R1.5 row's pass, 2/3: signed out (the sign-in card, My account gone, no session kept)", (await p.locator("[data-account]").count()) === 0 && !(await kept(p)).includes("xr-staff-session"), await kept(p));
+  await p.getByLabel("Email", { exact: true }).fill(who);
+  await p.getByRole("button", { name: "Sign in with a passkey" }).click();
+  ok("R1.5 row's pass, 3/3: email, then Sign in with a passkey, signs the person in with the passkey alone (no password, no code)", await signedInAs(p, who), await errorText(p));
+  const whoId = staffIdOf(who);
+  ok("R1.5: the passkey sign-in wrote its sign-in line, and Profile's add wrote its added line", lines("platform.staff.passkey_added", whoId) === 1
+    && sql(`select summary from audit_event where action = 'platform.staff.sign_in' and entity_key = '${whoId}' order by "at" desc limit 1`).includes("passkey"));
+  await ctx.close();
+
+  // =================================================================== the row's fail in the browser: another site's passkey only
+  const e = await newPage(); const ev = await authenticator(e.p);
+  const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  await ev.cdp.send("WebAuthn.addCredential", { authenticatorId: ev.authenticatorId, credential: { credentialId: randomBytes(16).toString("base64"), isResidentCredential: true, rpId: "evil.example",
+    privateKey: (privateKey.export({ format: "der", type: "pkcs8" }) as Buffer).toString("base64"), userHandle: randomBytes(16).toString("base64"), signCount: 0 } });
+  await e.p.goto(`${BASE}/account`);
+  await e.p.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 20_000 });
+  await e.p.getByLabel("Email", { exact: true }).fill(who);
+  await e.p.getByRole("button", { name: "Sign in with a passkey" }).click();
+  await e.p.waitForFunction((w) => document.querySelector("[data-sign-in-error]")?.textContent?.trim() === w, WORDS.none, { timeout: 30_000 }).catch(() => undefined);
+  ok("R1.5 row's fail (browser): an authenticator holding only an evil.example passkey → our words, nothing signed in",
+    (await errorText(e.p)) === WORDS.none && !(await e.p.locator("[data-account]").count()) && !(await kept(e.p)).includes("xr-staff-session"), await errorText(e.p));
+  await e.ctx.close();
+
+  // =================================================================== BR-1 fail and 375 px
+  const n = await newPage(375);
+  await n.p.addInitScript(() => { delete (window as { PublicKeyCredential?: unknown }).PublicKeyCredential; });
+  await n.p.goto(`${BASE}/account`);
+  await n.p.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 20_000 });
+  ok("R1.5 BR-1 fail: without WebAuthn the passkey button is not offered (email and password stay)", (await n.p.getByRole("button", { name: "Sign in with a passkey" }).count()) === 0 && (await n.p.getByLabel("Password", { exact: true }).count()) === 1);
+  await n.ctx.close();
+  const m = await newPage(375); await authenticator(m.p); await m.p.goto(`${BASE}/account`);
+  await m.p.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 20_000 });
+  const a2 = await axe(m.p); ok("R1.5: axe clean at 375 on the sign-in card", a2.length === 0, a2.join(" | ") || undefined);
+  const wide = await m.p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  ok("R1.5: no sideways scroll at 375", wide);
+  await m.p.screenshot({ path: join(SHOTS, "3-sign-in-375.png"), fullPage: true });
+  await m.ctx.close();
+  ok("R1.5: no page error in any browser", errors.length === 0, errors);
+} finally {
+  sql(`update platform_plan set seats_limit = ${plan[1]} where id = '${plan[0]}'`);
+  await browser.close(); await db.$disconnect();
+}
+process.exit(summary() ? 1 : 0);
