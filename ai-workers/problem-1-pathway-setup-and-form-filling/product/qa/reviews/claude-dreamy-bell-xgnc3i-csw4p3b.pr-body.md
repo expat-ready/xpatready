@@ -12,6 +12,7 @@ Title: schema: R1.3 QA-897 CS-W4 part 3b — runtime_case, case_client, case_par
   * The other trigger functions on the four tables already pin search_path with pg_temp last, and they are left as written.
   * **One new function, `config_case_counts(uuid[])`.** It is the wall reader's narrow definer (part 3c's `fill_queue_probe` shape, Lead 49 on #5606).
     * It returns every firm's cases on the given combinations, counted per combination, per release of the case's newest pin, and open or not.
+    * With a firm set (a firm's session) it counts only that firm's cases, as the walls would, never another firm's numbers (breaker m1, round 1). The configuration screens run with no firm.
     * It returns only those two configuration ids, a flag and a count: never a case id or any other column.
     * It builds no SQL at run time. EXECUTE: `xr_app` only.
   * `rollback.sql` is beside it.
@@ -34,7 +35,7 @@ Title: schema: R1.3 QA-897 CS-W4 part 3b — runtime_case, case_client, case_par
   * `check_pf12_walls`: the four tables leave FIRM_ID_ELSEWHERE. `party` and `case_client_counter` stay.
 * **`party` is not walled here.** It waits for BACKLOG row CS-W3-r1, as Lead 56 said.
 
-**Checks (local, `run-suites --only`, each suite on its own fresh copy, on the code at b39c0f572e; later commits change only record files):**
+**Checks (local, `run-suites --only`, each suite on its own fresh copy, on the code at b39c0f572e; round 1's fixes at 30fb9d43ac re-ran the suites they touch, below):**
 * The wall checks: `check_csw4_walls` **62/62**, `check_pf12_walls` **111/111**, and `check_csw3_firm_scope` **164/164**, which includes the two-firm walk (W1) and DW11.
 * The suites that failed in part 3a's batches: `check_c64_storage_api` 48/48, and the two-firm walk above.
 * The changed readers:
@@ -56,7 +57,7 @@ Title: schema: R1.3 QA-897 CS-W4 part 3b — runtime_case, case_client, case_par
 * Rollback on a fresh copy built from every migration: forced tables 217 → 213, no `pf12_firm` policy left on the four, `config_case_counts` dropped, and the six functions back as they were (invoker, owner the migration role, old search_path).
 * `migration-slots.py check` and `check --batch`: PASS. `migration-check.py`: 0 reported. `graph.mjs --check`: exit 0. `count-any`: 413, equal to the base.
 
-Mutation: with `config_case_counts` picking the oldest pin (`ORDER BY p.revision ASC`), the part 3b pass and fail lines fail (`check_csw4_walls` 60 passed, 2 failed, exit 1); restored, 62/62.
+Mutation: (1) with `config_case_counts` picking the oldest pin (`ORDER BY p.revision ASC`), the part 3b pass and fail lines fail (`check_csw4_walls` 60 passed, 2 failed, exit 1); restored, 62/62. (2) with the function's firm clause removed, firm A sees both firms' counts and the part 3b pass line fails (`check_csw4_walls` 63 passed, 1 failed, exit 1); restored, 64/64.
 
 Duplicate check: searched BACKLOG*.md (the CS-W4 rows; CS-W3-r1 open), open PRs touching `prisma/migrations`, `where-used.ts`, `form-library.ts`, `structure.ts`, `lifecycle.ts` and `audit-event.ts`, and qa/BUGS.md (QA-897, Open); none.
 
@@ -74,9 +75,30 @@ Done when:
 
 Stop after 3 tries on the same test and ask the tech lead.
 
+**Review round 1 (on f3619e8089): fresh Opus reviewer Changes (1 Important, 2 Nit, 1 Pre-existing); breaker (permissions and schema) Changes (1 Major, 2 Minor, 3 Nit). Fixed in 30fb9d43ac:**
+* **Important / Major (both).** Three command-line tools read `runtime_case` with no firm. Behind the new wall they would report the Sample case as missing, which breaks C10.1/C10.2's checkpoint recording. The tools are `tools/record-validated-samples.ts`, `finished-story-paper-copy.ts` and `xfa-writer-trial.ts`.
+  * They now find the Sample case inside its firm: `sample-case.ts sampleFirmId`, the case officer's firm, the same rule `openSampleCase` uses.
+  * Neither census scanned `tools/`. `check_csw4_walls` now does, and a tool that queries a forced table must set its firm (pass; fail on a planted tool).
+  * Run on the demo database (no Sample firm), the tools answer in words, with no crash.
+* **Breaker m1.** `config_case_counts` gave a firm's session every firm's numbers, so firm A could subtract its own count. It now counts only the session's firm when one is set.
+  * `check_csw4_walls`'s pass line asserts firm A sees only its own case. A mutation that removes the firm clause fails it.
+* **Reviewer Nits.** The `check_csw3` comment now names `config_case_counts` and says `party` is not walled. `check_csnt1_timeline` F5 now expects 404 strictly.
+* **Left, with reasons:**
+  * Breaker m2: a client can still be given no firm through `xr_staff_bypass` (no NOT NULL on `case_client.firm_id`). This is hardening, and the app always passes a firm; see question 3.
+  * Breaker Nits:
+    * After rollback, the functions' ACL is explicit (`{xr_studio=X, =X}`) instead of NULL. The rights are the same.
+    * The schema grant stays if the file is run outside one transaction. Prisma runs each migration in one, and rollback.sql says `-1`.
+    * There is no index on `runtime_case.combination_id`: about 250 ms for 400 combinations at 100,000 cases, the same shape as the old `_count`.
+* **Suites on 30fb9d43ac:**
+  * `check_csw4_walls` 64/64, `check_csw3_firm_scope` 164/164, `check_csnt1_timeline` 36/36, `check_c10_1_configured` 48/48.
+  * `check_sh2_where_used` 24/24, `check_w1_structure` 81/81, `check_forms_x5_library` 78/78.
+
 **Questions for the tech lead**
 1. **`case_client_validate_link_check()`** is SECURITY DEFINER owned by the migration role. Locally that role is a superuser, so it reads past the walls. If a deployment's migration role is not BYPASSRLS, its `EXISTS` sees only the session firm's clients, and `case-clients/live.ts:104` calls it with no firm, so it may raise from `VALIDATE` instead of returning false. Recommendation: leave it for this part (no change in behaviour where the owner bypasses), and note it on CS-W3-r1's row.
 2. **Pre-existing, unchanged here:** `demo.ts`'s status counts (`t.case.count` and others, with no firm) already read walled tables as 0 since parts 1 and 2. `seed-sample-firms.ts unmatchedCaseFirmKeys` reads `runtime_case` with no firm (empty behind the wall: it finds no unmatched key; firm_id is NOT NULL). Recommendation: a small follow-up row if the demo's status counts matter.
+
+3. **`case_client.firm_id` has no NOT NULL** (breaker m2). Recommendation: add it on CS-W3-r1's row with `party`. `case_client_firm_from_key` still leaves it NULL for a firm key with no platform firm, so a constraint needs that path settled first.
+4. **Pre-existing, found by the new tools scan:** `tools/csd1-move-documents.ts` (CS-D1 part 1's one-off move of every firm's documents) reads `case_document` with no firm. Part 2 walled that table, so the move now finds no row. Recommendation: a small row to run it per firm, or as a declared bypass use. It is named in `check_csw4_walls` until then.
 
 Not the item's last PR: QA-897 also needs `party` (CS-W3-r1), so no Completes line.
 
