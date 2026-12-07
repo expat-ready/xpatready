@@ -76,3 +76,7 @@ Not the item's last PR: QA-897 also needs part 3b and `party`, so no Completes l
 https://claude.ai/code/session_0193mKov7yE2Ux49C8iwCSCn
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**#5534 merged (17:41 IST, 7 Dec); main merged in at 076698333f (no conflict).** Part 3a's code is unchanged since its approved 6e3e36aef2: the merge brings only main. Main's newest migration is 20261207060000, so part 2 (20261207100000) and part 3a (20261207110000) still apply last, in order. On the merged tree (`run-suites --only`, each on its own fresh copy): `check_csw4_walls` **44/44**, `check_pf12_walls` **111/111**, `check_csw1_part2` **17/17**, `check_csw2_cases` 21/21, `check_csw2_cases_3b` 27/27, `check_csw2_evidence` 32/32, `check_csw2_review` 27/27, `check_csw2_submission` 24/24, `check_csw2_answers` 27/27, `check_csw3_firm_scope` 162/162.
+
+**Merge order with part 3c (Lead 50):** whichever of this PR and part 3c (`claude/dreamy-bell-xgnc3i-fillprobe`, 20261207120000) merges second adds the other's tables to `check_csw4_walls` (WALLS, FORCED, the PART2 slice) and FIRM_ID_ELSEWHERE.
