@@ -102,7 +102,7 @@ test("PF-8c trust: an existing provider passed by context is trusted by ARN; a m
 
 test("PF-8c permissions pass: each role holds exactly its stage's grants; production's touch production only", () => {
   assert.deepEqual(permissionFindings(t), []);
-  assert.deepEqual(stmts(t, "staging").map((s) => s.Sid), ["EcrLogin", "EcrPush", "StackRead", "StackUpdate", "StackRole", "BootstrapVersion", "TaskDefinitionRead", "TaskDefinitionRegister", "TaskDefinitionDeregister", "MigrationRun", "MigrationRoles"]);
+  assert.deepEqual(stmts(t, "staging").map((s) => s.Sid), ["EcrLogin", "EcrPush", "StackRead", "StackUpdate", "StackRole", "BootstrapVersion", "TaskDefinitionRead", "TaskDefinitionRegister", "TaskDefinitionDeregister", "MigrationRun", "MigrationRoles", "SmokeStaffRead"]);
   assert.deepEqual(stmts(t, "production").map((s) => s.Sid), ["EcrRead", "StackRead", "StackUpdate", "StackRole", "BootstrapVersion", "TaskDefinitionRead", "TaskDefinitionRegister", "TaskDefinitionDeregister", "MigrationRun", "MigrationRoles"]);
   const text = (s: string) => JSON.stringify(stmts(t, s as "staging"));
   for (const sidName of ["StackUpdate", "TaskDefinitionDeregister", "MigrationRun", "MigrationRoles"]) {
@@ -125,6 +125,9 @@ test("PF-8c permissions fail: a wider action, resource, condition or attachment 
     ["RunTask any cluster", "staging", (x) => { delete sid(x, "staging", "MigrationRun").Condition; }, "conditions"],
     ["RunTask cluster in any region", "production", (x) => { sid(x, "production", "MigrationRun").Condition.ArnLike["ecs:cluster"] = "arn:aws:ecs:*:*:cluster/xr-*"; }, "conditions"],
     ["RunTask cluster list with *", "production", (x) => { const c = sid(x, "production", "MigrationRun").Condition.ArnLike; c["ecs:cluster"] = [c["ecs:cluster"], "*"]; }, "conditions"],
+    ["PF-8cs: every staging secret", "staging", (x) => { sid(x, "staging", "SmokeStaffRead").Resource = join(":secretsmanager:ca-central-1:x:secret:xr/staging/*"); }, "resources"],
+    ["PF-8cs: the smoke secret with ListSecrets too", "staging", (x) => { sid(x, "staging", "SmokeStaffRead").Action = ["secretsmanager:GetSecretValue", "secretsmanager:ListSecrets"]; }, "actions"],
+    ["PF-8cs: production reads the smoke secret", "production", (x) => { stmts(x, "production").push(clone(sid(x, "staging", "SmokeStaffRead"))); }, "not one of production's statements"],
     ["deregister anything", "staging", (x) => { sid(x, "staging", "TaskDefinitionDeregister").Resource = "*"; }, "resources"],
     ["iam:CreateRole", "staging", (x) => { stmts(x, "staging").push({ Sid: "Extra", Effect: "Allow", Action: "iam:CreateRole", Resource: "*" }); }, "not one of staging's statements"],
     ["a duplicate Sid with *", "production", (x) => { stmts(x, "production").push({ ...clone(sid(x, "production", "StackUpdate")), Resource: "*" }); }, "named twice"],

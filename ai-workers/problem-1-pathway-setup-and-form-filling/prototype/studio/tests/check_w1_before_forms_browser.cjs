@@ -130,6 +130,9 @@ const MARK = { done: "✓", next: "●", todo: "○", ai: "◐", waiting: "⧗" 
   // ======================================================== Smart questionnaire (SQR) and Overview link to it
   await go(`/c/${sv.combinationId}/questionnaires`);
   const moved = p.locator("[data-who-can-be-moved]");
+  // Lead 45 on #5572: wait for the tab's line before counting (go() waits for the tab list and no aria-busy, not for this
+  // tab's body); a page load with one more frame read (DEMO-MENU's GET /api/demo/status) lost that race. Missing: still FAIL.
+  await moved.waitFor({ timeout: 15000 }).catch(() => {});
   step("P-161 (2) pass: Smart questionnaire (SQR) no longer holds the people card; one line names the people and links to Forms", await p.locator("[data-who-can-be]").count() === 0 && await moved.getByRole("link", { name: "Change on Forms" }).count() === 1);
   await shot("questionnaires-pointer");
   await moved.getByRole("link", { name: "Change on Forms" }).click();

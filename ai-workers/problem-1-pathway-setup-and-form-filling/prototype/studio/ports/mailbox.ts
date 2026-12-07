@@ -83,12 +83,19 @@ export const MailboxMessage = z.strictObject({
 });
 export type MailboxMessage = z.infer<typeof MailboxMessage>;
 
-/** A message to send as the mailbox (plain text; a reply names the message it answers). */
+/** A Message-ID as a header carries it: `<id@host>`, printable ASCII with no space (no line break can slip into a header). */
+export const MessageIdHeader = z.string().max(998).regex(/^<[!-;=?-~]+>$/, "a Message-ID: <id@host>, no spaces");
+/** A message to send as the mailbox (plain text). A reply (PF-19mi part 2, AG-10-9) names the message it answers
+ *  (`in_reply_to`), the whole chain before it and that message (`references`, oldest first), the provider's thread it
+ *  belongs to (`thread_key`), and keeps the parent's outside Cc (`cc`). */
 export const MailboxOutgoing = z.strictObject({
   to: z.array(MailboxAddress).min(1).max(50),
+  cc: z.array(MailboxAddress).max(50).optional(),
   subject: z.string().min(1).max(998).regex(/^[^\r\n]*$/, "one line"),
   text: z.string().max(200_000),
-  in_reply_to: z.string().max(998).regex(/^[^\r\n]*$/, "one line").optional(),
+  in_reply_to: MessageIdHeader.optional(),
+  references: z.array(MessageIdHeader).max(50).optional(),
+  thread_key: ProviderId.optional(),
 });
 export type MailboxOutgoing = z.infer<typeof MailboxOutgoing>;
 
@@ -241,7 +248,7 @@ export function fakeMailbox(opts: { now?: () => Date } = {}): FakeMailbox {
     async send(conn, message) {
       const address = await who(conn), m = MailboxOutgoing.parse(message);
       sentList.push(m);
-      const id = fake.deliver({ rfc_message_id: null, in_reply_to: m.in_reply_to ?? null, from: address, to: m.to, cc: [], subject: m.subject, sent_at: now().toISOString(), text: m.text });
+      const id = fake.deliver({ rfc_message_id: `<${random()}@fake-provider.invalid>`, in_reply_to: m.in_reply_to ?? null, from: address, to: m.to, cc: m.cc ?? [], subject: m.subject, sent_at: now().toISOString(), text: m.text, ...(m.thread_key ? { thread_key: m.thread_key } : {}) });
       return { provider_message_id: id };
     },
     async revoke(t) {

@@ -1,7 +1,7 @@
 // PF-8b's checks over a synthesized template: pure functions returning plain-words findings (empty = pass), run on the
 // real stacks (must pass) and on broken copies (must fail) by test/service.test.ts, as PF-8a's checks.ts does.
 import type { Template } from "./checks.ts";
-import { CERT_ARN_PATTERN, CHALLENGE_MINUTES, NO_DOMAIN, SIGN_IN_ACTIONS, importedSecretName, templateStage } from "./service.ts";
+import { CERT_ARN_PATTERN, CHALLENGE_MINUTES, NO_DOMAIN, SIGN_IN_ACTIONS, STAFF_REFRESH_MINUTES, importedSecretName, templateStage } from "./service.ts";
 import { DISTRIBUTION_ID, EDGE, HSTS_SECONDS, LB_IDLE_SECONDS, ORIGIN_HEADER, ORIGIN_KEEPALIVE_SECONDS, ORIGIN_READ_SECONDS, PREFIX_LIST_PATTERN, VIEWER_TLS_HEADER, VIEWER_TLS_OK } from "./edge.ts";
 import { edgeLogBuckets, lockedBuckets, scanRolesOf } from "./checks.ts";
 import { MALWARE_SCAN_SERVICE, MANAGED_RULE, VALIDATION_OBJECT } from "./malware-scan.ts";
@@ -251,7 +251,9 @@ export function poolFindings(t: Template, stage: string, domain: string): string
   const want = ["staff", "own-staff", "clients"].map((n) => `xr-${stage}-${n}`);
   const names = pools.map(([, p]) => String(p.Properties?.UserPoolName));
   if (json([...names].sort()) !== json([...want].sort())) out.push(`pools are ${json(names)}, not the three separate ${json(want)}`);
-  const clients = all(t, "AWS::Cognito::UserPoolClient").map(([, c]) => refId(c.Properties?.UserPoolId));
+  // PF-4bp part 2: a client with a secret is a staff pool's Passkey client (checked in passkeyFindings); every pool still has
+  // exactly one App client, the public one, with no secret
+  const clients = all(t, "AWS::Cognito::UserPoolClient").filter(([, c]) => !isPasskeyClient(c)).map(([, c]) => refId(c.Properties?.UserPoolId));
   // review M2 (break B2): every client names its pool as a plain Ref to a pool of this stack, so the per-pool rules below see it
   for (const [id, c] of all(t, "AWS::Cognito::UserPoolClient")) {
     const u = c.Properties?.UserPoolId as { Ref?: unknown } | undefined;
@@ -264,13 +266,45 @@ export function poolFindings(t: Template, stage: string, domain: string): string
     if (g(p.Properties, "AdminCreateUserConfig", "AllowAdminCreateUserOnly") !== true) out.push(`${id}: anyone may sign up (break m2)`);
     if (/-(own-)?staff$/.test(String(p.Properties?.UserPoolName))) out.push(...passkeyFindings(t, id, p, domain));
     else if (g(p.Properties, "Policies", "SignInPolicy") !== undefined || Object.keys(p.Properties ?? {}).some((k) => k.startsWith("WebAuthn"))) out.push(`${id}: sign-in factors or passkeys set on the clients' pool, which PF-4p has not decided`);
+    if (!/-(own-)?staff$/.test(String(p.Properties?.UserPoolName)) && passkeyClients(t, id).length) out.push(`${id}: a Passkey client on the clients' pool, which PF-4p has not decided`);
   }
   for (const [id, c] of all(t, "AWS::Cognito::UserPoolClient")) if (c.Properties?.AllowedOAuthFlowsUserPoolClient === true) out.push(`${id}: OAuth flows on with no hosted domain or real callback (break m3)`);
   const svc = taskDefinitions(t).service, poolEnv = svc && env(containers(svc[1])[0]).get("PLATFORM_COGNITO_USER_POOL_ID");
   const staffPool = pools.find(([, p]) => String(p.Properties?.UserPoolName) === `xr-${stage}-staff`)?.[0];
   if (!staffPool || refId(poolEnv) !== staffPool) out.push(`the service signs staff in against ${json(poolEnv)}, not the staff pool (break m2)`);
+  // PF-4bp part 2: with a domain the service names the staff pool's own Passkey client; with none, no passkey client at all
+  const passkeyEnv = svc ? env(containers(svc[1])[0]).get("PLATFORM_COGNITO_PASSKEY_CLIENT_ID") : undefined, want2 = staffPool ? passkeyClients(t, staffPool)[0]?.[0] : undefined;
+  if (domain === NO_DOMAIN ? passkeyEnv !== undefined : !want2 || refId(passkeyEnv) !== want2) out.push(`the service's passkey client is ${json(passkeyEnv)}, not ${domain === NO_DOMAIN ? "unset (no domain: no passkeys)" : "the staff pool's own Passkey client"} (PF-4bp)`);
+  // break m4: the service's public client id is the staff pool's App client (no secret), never its Passkey client
+  const appEnv = svc ? env(containers(svc[1])[0]).get("PLATFORM_COGNITO_CLIENT_ID") : undefined;
+  const appClient = staffPool ? all(t, "AWS::Cognito::UserPoolClient").find(([, c]) => !isPasskeyClient(c) && refId(c.Properties?.UserPoolId) === staffPool)?.[0] : undefined;
+  if (!appClient || json(appEnv) !== json({ Ref: appClient })) out.push(`the service's PLATFORM_COGNITO_CLIENT_ID is ${json(appEnv)}, not the staff pool's App client (PF-4bp break m4)`);
+  // break M1: a client's secret (GetAtt ClientSecret) never appears in the template: not in a setting, an output or any
+  // other property. It reaches the task only through Secrets Manager, so nobody who can read the stack can compute SECRET_HASH.
+  const clientIds = new Set(all(t, "AWS::Cognito::UserPoolClient").map(([id]) => id));
+  const walk = (v: unknown, where: string): void => {
+    if (Array.isArray(v)) { v.forEach((x, i) => walk(x, `${where}[${i}]`)); return; }
+    if (!v || typeof v !== "object") return;
+    const ga = (v as Record<string, unknown>)["Fn::GetAtt"];
+    const [res, attr] = Array.isArray(ga) ? ga : typeof ga === "string" ? ga.split(".") : [];
+    if (typeof res === "string" && clientIds.has(res) && attr !== "ClientId") out.push(`${where}: reads ${res}.${json(attr)} (a client's secret, or an attribute nothing here needs), in plain template text (PF-4bp break M1)`);
+    // re-check M1: Fn::Sub reads ${Resource.Attribute} inside its string (both forms: a string, or [string, variables])
+    const sub = (v as Record<string, unknown>)["Fn::Sub"], text = Array.isArray(sub) ? sub[0] : sub;
+    if (typeof text === "string") for (const [, r, a] of text.matchAll(/\$\{([A-Za-z0-9]+)\.([A-Za-z0-9.]+)\}/g))
+      if (clientIds.has(r) && a !== "ClientId") out.push(`${where}: Fn::Sub reads ${r}.${json(a)} (a client's secret, or an attribute nothing here needs), in plain template text (PF-4bp break M1)`);
+    for (const [k, x] of Object.entries(v)) walk(x, `${where}.${k}`);
+  };
+  walk(t, "Template");
+  // and its secret only by reference to xr/<stage>/PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET (supplied at deploy), never with no domain
+  const passkeySecrets = svc ? (containers(svc[1])[0]?.Secrets ?? []).filter((x) => x.Name === "PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET") : [];
+  const wantName = `xr/${stage}/PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET`, gotNames = passkeySecrets.map((x) => secretName(t, x.ValueFrom));
+  if (domain === NO_DOMAIN ? passkeySecrets.length !== 0 : json(gotNames) !== json([wantName])) out.push(`the service's passkey client secret comes from ${json(gotNames)}, not ${domain === NO_DOMAIN ? "nowhere (no domain: no passkeys)" : `[${json(wantName)}]`} (PF-4bp)`);
   return out;
 }
+
+/** PF-4bp part 2: a client with a secret (only our server can sign in with it: SECRET_HASH). */
+const isPasskeyClient = (c: Res) => c.Properties?.GenerateSecret === true;
+const passkeyClients = (t: Template, poolId: string) => all(t, "AWS::Cognito::UserPoolClient").filter(([, c]) => isPasskeyClient(c) && refId(c.Properties?.UserPoolId) === poolId);
 
 /** QA-643 (PF-4b): one staff pool's sign-in factors (break round 1: each list exact, not "contains").
  *  Always: the authenticator app is the only second step (no email or SMS code, which the inbox or phone alone would
@@ -283,7 +317,8 @@ export function poolFindings(t: Template, stage: string, domain: string): string
 function passkeyFindings(t: Template, id: string, p: Res, domain: string): string[] {
   const out: string[] = [], P = p.Properties ?? {};
   const first = arr(g(P, "Policies", "SignInPolicy", "AllowedFirstAuthFactors")).map(String);
-  const client = all(t, "AWS::Cognito::UserPoolClient").find(([, c]) => refId(c.Properties?.UserPoolId) === id)?.[1];
+  const client = all(t, "AWS::Cognito::UserPoolClient").find(([, c]) => !isPasskeyClient(c) && refId(c.Properties?.UserPoolId) === id)?.[1];
+  const passkey = passkeyClients(t, id);
   const flows = arr(client?.Properties?.ExplicitAuthFlows).map(String).sort();
   if (json(arr(P.EnabledMfas)) !== json(["SOFTWARE_TOKEN_MFA"])) out.push(`${id}: second steps ${json(P.EnabledMfas)}, not the authenticator app only`);
   if (P.DeviceConfiguration !== undefined) out.push(`${id}: remembered devices ${json(P.DeviceConfiguration)} could skip the second step`);
@@ -292,11 +327,29 @@ function passkeyFindings(t: Template, id: string, p: Res, domain: string): strin
   // CHALLENGE_MINUTES; a refusal never says whether the person exists
   if (json(flows) !== json(["ALLOW_ADMIN_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"])) out.push(`${id}: its app client allows ${json(flows)}, not the admin password flow and refresh only (PF-4bs)`);
   if (client?.Properties?.AuthSessionValidity !== CHALLENGE_MINUTES) out.push(`${id}: its app client's sign-in challenge lasts ${json(client?.Properties?.AuthSessionValidity)} minutes, not ${CHALLENGE_MINUTES}`);
+  // PF-4br part 2 (AG1-D20 (2), the tech lead on #5530): the firm staff client's refresh token lasts 28 days
+  // (STAFF_REFRESH_DAYS), in minutes; any other life or unit is a finding
+  if (/-staff$/.test(String(P.UserPoolName)) && !/-own-staff$/.test(String(P.UserPoolName)) && (client?.Properties?.RefreshTokenValidity !== STAFF_REFRESH_MINUTES || g(client, "Properties", "TokenValidityUnits", "RefreshToken") !== "minutes"))
+    out.push(`${id}: its app client's refresh token lasts ${json(client?.Properties?.RefreshTokenValidity)} ${json(g(client, "Properties", "TokenValidityUnits", "RefreshToken") ?? "days")}, not ${STAFF_REFRESH_MINUTES} minutes (PF-4br: 28 days, AG1-D20 (2))`);
   if (client?.Properties?.PreventUserExistenceErrors !== "ENABLED") out.push(`${id}: its app client tells whether a person exists (PreventUserExistenceErrors ${json(client?.Properties?.PreventUserExistenceErrors)})`);
   if (domain === NO_DOMAIN) {
     if (first.length && json(first) !== json(["PASSWORD"])) out.push(`${id}: first sign-in factors ${json(first)}, not a password only (no domain)`);
     if (P.WebAuthnRelyingPartyID !== undefined || P.WebAuthnFactorConfiguration !== undefined || P.WebAuthnUserVerification !== undefined) out.push(`${id}: passkeys on with no domain to be their relying party`);
+    if (passkey.length) out.push(`${id}: ${passkey.length} Passkey client(s) with no domain to be their relying party`);
     return out;
+  }
+  // PF-4bp part 2 (concept r2.1 §5): exactly one Passkey client, with a secret, taking only USER_AUTH and refresh, with the
+  // App client's 15-minute challenge, no existence errors and no OAuth
+  if (passkey.length !== 1) out.push(`${id}: ${passkey.length} Passkey clients, not one (PF-4bp)`);
+  for (const [cid, c] of passkey) {
+    const f = arr(c.Properties?.ExplicitAuthFlows).map(String).sort();
+    if (json(f) !== json(["ALLOW_REFRESH_TOKEN_AUTH", "ALLOW_USER_AUTH"])) out.push(`${cid}: the Passkey client allows ${json(f)}, not USER_AUTH and refresh only (PF-4bp)`);
+    if (c.Properties?.AuthSessionValidity !== CHALLENGE_MINUTES) out.push(`${cid}: the Passkey client's sign-in challenge lasts ${json(c.Properties?.AuthSessionValidity)} minutes, not ${CHALLENGE_MINUTES}`);
+    if (c.Properties?.PreventUserExistenceErrors !== "ENABLED") out.push(`${cid}: the Passkey client tells whether a person exists`);
+    if (c.Properties?.AllowedOAuthFlowsUserPoolClient === true || c.Properties?.CallbackURLs !== undefined) out.push(`${cid}: the Passkey client has OAuth flows or callbacks`);
+    // PF-4br part 2 (Lead 45 on #5530): the firm staff pool's Passkey client keeps the App client's 28-day refresh life
+    if (/-staff$/.test(String(P.UserPoolName)) && !/-own-staff$/.test(String(P.UserPoolName)) && (c.Properties?.RefreshTokenValidity !== STAFF_REFRESH_MINUTES || g(c, "Properties", "TokenValidityUnits", "RefreshToken") !== "minutes"))
+      out.push(`${cid}: the Passkey client's refresh token lasts ${json(c.Properties?.RefreshTokenValidity)} ${json(g(c, "Properties", "TokenValidityUnits", "RefreshToken") ?? "days")}, not ${STAFF_REFRESH_MINUTES} minutes (PF-4br: 28 days, AG1-D20 (2))`);
   }
   if (json([...first].sort()) !== json(["PASSWORD", "WEB_AUTHN"])) out.push(`${id}: first sign-in factors ${json(first)}, not exactly a password and a passkey (QA-643)`);
   if (P.WebAuthnUserVerification !== "required") out.push(`${id}: passkey user verification ${json(P.WebAuthnUserVerification)}, not required`);

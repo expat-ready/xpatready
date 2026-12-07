@@ -6,7 +6,7 @@
 // Where the key is (founder 4 Dec, no secret in a workflow a PR controls, write-token.py W6): only walks-stripe.yml, on
 // main (a merge, or a dispatch on main), in the GitHub environment stripe-test (deployment branches: main only), sets
 // J91_KEYED=1 and the key. Anywhere else (walks.yml on a PR or a merge, a lane) W11 (the fail line, no Stripe call) runs
-// and W1–W10 are HELD by name (W10's rule alone is checked on recorded landings); the exit is W11's and that rule's.
+// and W1–W10 and W12 are HELD by name (W10's rule alone is checked on recorded landings); the exit is W11's and that rule's.
 //   W1 (the key): a Stripe test-mode secret key is given (PLATFORM_STRIPE_TEST_SECRET_KEY of environment stripe-test,
 //       sk_test_ only, never printed). None, or not a test key: FAIL in words, nothing called, exit 1.
 //   W2 (the copy is set up for Stripe): an unsigned body → 400 "Not signed" (not 503 "Billing is not set up here"); a probe
@@ -35,6 +35,11 @@
 //       inside it. The rule is portalLanding below; its pass and fail cases also run with no key (R1.91-5).
 //   W11 (fail line): the sample firm's Case Officer: POST billing/portal → 403, and Plan and billing shows no portal
 //       button (the Owner's page showed one in W10).
+//   W12 (cancel, R1.91-4): in W10's portal session the Owner cancels (Stripe's own controls, found by their words); Stripe
+//       reads back cancel at the period's end, still trialing; the relay delivers customer.subscription.updated; one
+//       platform.subscription.cancel_set line and one billing email for it, sent by the 5-minute sweep (still one after 10 s
+//       more of relayed updates); Plan and billing says
+//       "Cancels on <the trial's end>". With W7–W9 this is the Owner's journey that carries `Completes: R1.91`.
 // Fails on the fake (P-606): with no key the walk stops at W1; the receipt is looked up by the event id Stripe gave.
 // The sign-up in W6 also opens a no-card trial Checkout Session (signup.ts startTrial) that nobody completes: US$0, and
 // Stripe expires it by itself after 24 hours; the walk leaves it (review round 1, Nit 3).
@@ -121,12 +126,12 @@ async function roleLine(b: Browser, snap: (p: Page, name: string) => Promise<unk
 }
 
 // Keyed only in walks-stripe.yml (J91_KEYED=1, on main, environment stripe-test; founder 4 Dec, no secret in a workflow a
-// PR controls). Anywhere else (walks.yml on a PR or a merge, a lane): W11 runs (no Stripe call); W1–W10 are HELD by name.
+// PR controls). Anywhere else (walks.yml on a PR or a merge, a lane): W11 runs (no Stripe call); W1–W10 and W12 are HELD by name.
 if (process.env.J91_KEYED !== "1") {
   const b = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 150 : 0 }));
   portalRuleCases();
   try { await roleLine(b, shot); } catch (e) { ok("R1.91 W11: the fail line ran to its end", false, { error: (e as Error).message }); } finally { await b.close(); }
-  console.log("HELD  R1.91 W1–W10: j_91 calls Stripe test mode only in walks-stripe.yml on main (environment stripe-test); not keyed here (J91_KEYED unset), nothing called");
+  console.log("HELD  R1.91 W1–W10, W12: j_91 calls Stripe test mode only in walks-stripe.yml on main (environment stripe-test); not keyed here (J91_KEYED unset), nothing called");
   process.exit(summary() ? 1 : 0);
 }
 // W1: the key, before anything else; never printed.
@@ -322,8 +327,55 @@ try {
   ok("R1.91 W10: Manage plan and billing → a Stripe customer portal session on billing.stripe.com (test mode); no other outside host on the way; nothing clicked inside",
     portalLanding({ address: addr.status, ownerButtons, host: landed.hostname, path: landed.pathname, away }), { address: addr.status, ownerButtons, host: landed.hostname, path: landed.pathname.slice(0, 12), away: [...new Set(away)] });
 
+  // W12 (R1.91-4, P-916: cancel through Stripe's hosted portal, SA-4-31): in the portal session W10 opened, the Owner
+  // cancels (PORTAL_FEATURES: at the period's end, no reason survey); Stripe's customer.subscription.updated comes back by
+  // the relay; Stripe reads back cancel_at_period_end, still trialing; our side writes one cancel line and one billing
+  // email for it; Plan and billing says "Cancels on <the trial's end>". The portal's own controls are found by their
+  // words (Stripe's page, not ours): "Cancel plan", "Cancel subscription" or "Cancel trial", then the same to confirm.
+  const CANCEL = /^\s*Cancel (plan|subscription|trial)\s*$/i;
+  const cancelControl = () => p.getByRole("link", { name: CANCEL }).or(p.getByRole("button", { name: CANCEL })).first();
+  await cancelControl().waitFor({ timeout: 45_000 });
+  await firmRelay.poll().catch(() => 0);   // review I2: every update before the cancel (W7's, W8's) is delivered and known first
+  const before = new Set(firmRelay.delivered.keys()), portalAt = p.url();
+  await cancelControl().click();
+  // review Nit 3: the confirm step is its own page in the portal; wait for it, so .last() is never the first control again
+  await p.waitForURL((u) => u.toString() !== portalAt, { timeout: 45_000 }).catch(() => undefined);
+  const confirm = p.getByRole("button", { name: CANCEL }).last();
+  await confirm.waitFor({ timeout: 45_000 });
+  await shot(p, "w12-portal-confirm-1440");
+  await confirm.click();
+  let cancelled = false;
+  for (let i = 0; i < 60 && !cancelled; i++) { const s = await stripe.subscriptions.retrieve(firmSub.id); cancelled = s.cancel_at_period_end || !!s.cancel_at; if (!cancelled) await wait(1_000); }
+  await shot(p, "w12-portal-cancelled-1440");
+  const back = await stripe.subscriptions.retrieve(firmSub.id);
+  ok("R1.91 W12: Cancel in Stripe's hosted portal sets the subscription to cancel at the period's end, still trialing (Stripe read back; no refund, nothing charged)",
+    cancelled && back.status === "trialing" && back.trial_end === trialEnd, { cancelled, status: back.status, trialEndSame: back.trial_end === trialEnd });
+  // review I2: a new update event (not W7's or W8's), delivered after the click and answered 200
+  const updated = await firmRelay.waitFor("customer.subscription.updated", (e) => !before.has(e.id) && e.status === 200, 90_000).catch((e: Error) => e);
+  const LINES = `select a.id::text from audit_event a where a.firm_id = ${F} and a.action = 'platform.subscription.cancel_set'`;
+  let cancelLines: string[] = [], emails = "";
+  // review I1: a cancel made in the portal is emailed by the billing-email sweep (PF-14's runner, every 5 minutes;
+  // billing-emails.ts), not at once as a plan change is: wait up to 7 minutes (walks-stripe allows 60).
+  for (let i = 0; i < 210; i++) {
+    cancelLines = sql(LINES).split("\n").map((x) => x.trim()).filter(Boolean);
+    emails = cancelLines.map((id) => one(`select count(*) from audit_event where firm_id = ${F} and action = 'platform.billing.email_sent' and entity_key = 'billing-email:' || '${id}'`)).join(",");
+    if (cancelLines.length === 1 && emails === "1") break; await wait(2_000);
+  }
+  ok("R1.91 W12: the relay delivers Stripe's customer.subscription.updated and our side writes one cancel line (platform.subscription.cancel_set)", !(updated instanceof Error) && cancelLines.length === 1, { delivered: !(updated instanceof Error), lines: cancelLines.length });
+  // any later delivery of the same change (Stripe may send more than one update) must add nothing: the relay keeps
+  // fetching and delivering for 10 s (review I2: it is never started, so it delivers only when polled)
+  for (let i = 0; i < 5; i++) { await firmRelay.poll().catch(() => 0); await wait(2_000); }
+  const again = sql(LINES).split("\n").map((x) => x.trim()).filter(Boolean);
+  const emailsAgain = again.map((id) => one(`select count(*) from audit_event where firm_id = ${F} and action = 'platform.billing.email_sent' and entity_key = 'billing-email:' || '${id}'`)).join(",");
+  ok("R1.91 W12: the cancel's billing email is sent once (one platform.billing.email_sent line for the one cancel line, by the sweep; still one after 10 s more of relayed updates)", emails === "1" && again.length === 1 && emailsAgain === "1", { emails, later: { lines: again.length, emails: emailsAgain } });
+  await p.goto(`${BASE}/settings/billing`); await p.locator("[data-billing-summary]").waitFor({ timeout: 30_000 });
+  const expected = `Cancels on ${await p.evaluate((t) => new Date(t * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }), trialEnd ?? 0)}`;
+  const dates = (await p.locator("[data-billing-dates]").count()) ? (await p.locator("[data-billing-dates]").innerText()).trim() : "(no dates line)";
+  await shot(p, "w12-billing-cancels-on-1440");
+  ok("R1.91 W12: Plan and billing says \"Cancels on <the trial's end>\" (by screens, 1440 px)", dates === expected, { dates, expected });
+
   await roleLine(browser, shot);
-  ok("R1.91 W7–W11: no page error in the walk", errors.length === 0, errors.slice(0, 3));
+  ok("R1.91 W7–W12: no page error in the walk", errors.length === 0, errors.slice(0, 3));
 } catch (e) {
   ok("R1.91: the walk ran to its end", false, { error: (e as Error).message });
 } finally {

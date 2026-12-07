@@ -79,7 +79,7 @@ export function AcceptPage() {
     <Frame area="outside" title="Invitation">
       <Place />
       <section aria-labelledby="accept-h" className="mx-auto mt-6 max-w-md rounded-xl border border-border bg-surface-raised p-6 shadow-sm" data-accept={view.step}>
-        <h1 id="accept-h" className="text-lg font-semibold">Join your firm on Expat Ready</h1>
+        <h1 id="accept-h" className="text-lg font-semibold">Join your firm on ExpatReady</h1>
         {view.step === "loading" ? <p role="status" className="mt-2 text-sm text-text-muted">Checking your invitation…</p>
           : view.step === "closed" ? <Notice tone="warn" title="This link cannot be used" className="mt-3"><span data-accept-words>{view.words}</span></Notice>
             : <>

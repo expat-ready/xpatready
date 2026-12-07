@@ -955,6 +955,80 @@
   "person.studied_in_canada_2_years": "Whether the person studied in Canada for at least 2 years (Sample wording)",
   "person.worked_in_canada_1_year": "Whether the person worked in Canada for at least 1 year (Sample wording)"
  },
+ "fact_types": {
+  "person.accompanying": {
+   "value_type": "yes_no",
+   "source_ref": "Sample"
+  },
+  "person.age_years": {
+   "value_type": "number",
+   "whole": true,
+   "min": 0,
+   "max": 120,
+   "source_ref": "Sample"
+  },
+  "person.arranged_employment": {
+   "value_type": "yes_no",
+   "source_ref": "Sample"
+  },
+  "person.canadian_status": {
+   "value_type": "single_choice",
+   "allowed_values": [
+    "foreign_national",
+    "temporary_resident",
+    "permanent_resident",
+    "citizen"
+   ],
+   "source_ref": "Sample"
+  },
+  "person.education_level": {
+   "value_type": "single_choice",
+   "allowed_values": [
+    "less_than_secondary",
+    "secondary",
+    "one_year",
+    "two_year",
+    "bachelors",
+    "two_or_more",
+    "masters",
+    "professional",
+    "doctoral"
+   ],
+   "source_ref": "Sample"
+  },
+  "person.marital_status": {
+   "value_type": "single_choice",
+   "allowed_values": [
+    "single",
+    "married",
+    "common_law",
+    "legally_separated",
+    "divorced",
+    "widowed",
+    "annulled_marriage"
+   ],
+   "source_ref": "Sample"
+  },
+  "person.relative_in_canada": {
+   "value_type": "yes_no",
+   "source_ref": "Sample"
+  },
+  "person.skilled_work_years": {
+   "value_type": "number",
+   "whole": true,
+   "min": 0,
+   "max": 60,
+   "source_ref": "Sample"
+  },
+  "person.studied_in_canada_2_years": {
+   "value_type": "yes_no",
+   "source_ref": "Sample"
+  },
+  "person.worked_in_canada_1_year": {
+   "value_type": "yes_no",
+   "source_ref": "Sample"
+  }
+ },
  "language_conversion": [
   {
    "test": "IELTS_GENERAL",

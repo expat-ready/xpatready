@@ -46,6 +46,11 @@ export const SETTINGS: readonly Setting[] = Object.freeze([
   s("database", "DATABASE_URL", true, z.string().regex(/^postgres(ql)?:\/\/\S+$/), "a postgresql:// address"),
   s("cognito", "PLATFORM_COGNITO_USER_POOL_ID", false, z.string().regex(/^[a-z]{2}-[a-z]+-[0-9]_[A-Za-z0-9]{1,55}$/), "a user pool id such as ca-central-1_AbC123"),
   s("cognito", "PLATFORM_COGNITO_CLIENT_ID", false, z.string().regex(/^[A-Za-z0-9]{1,128}$/), "an app client id (letters and digits)"),
+  // PF-4bp part 2 (concept screens/PF-4bp r2.1 §5): the staff pool's second app client, `Passkey`, which only takes USER_AUTH
+  // (passkey sign-in) and refresh, and has a client secret so only this server can use it (SECRET_HASH). Optional: unset,
+  // or the secret still the stack's placeholder (PASSKEY_PLACEHOLDER), passkey sign-in is off and only its door says so (503).
+  opt("cognito", "PLATFORM_COGNITO_PASSKEY_CLIENT_ID", false, z.string().regex(/^[A-Za-z0-9]{1,128}$/), "the staff pool's Passkey app client id (letters and digits; unset: passkey sign-in is off on this server)"),
+  opt("cognito", "PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET", true, z.string().regex(/^[A-Za-z0-9+/=_-]{16,512}$/), "the Passkey app client's secret as Cognito shows it (16 or more letters, digits, + / = _ -; unset: passkey sign-in is off on this server)"),
   s("stripe", "PLATFORM_STRIPE_SECRET_KEY", true, z.string().regex(/^(sk|rk)_(test|live)_[A-Za-z0-9]{8,255}$/), "a Stripe secret or restricted key (sk_… or rk_…)"),
   s("stripe", "PLATFORM_STRIPE_WEBHOOK_SECRET", true, z.string().regex(/^whsec_[A-Za-z0-9+/=]{8,255}$/), "a Stripe webhook signing secret (whsec_…)"),
   opt("stripe", "PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET", true, z.string().regex(/^whsec_[A-Za-z0-9+/=]{8,255}$/), "the signing secret of Stripe's connected-accounts webhook endpoint (whsec_…; FO-7c; unset: card payments are not set up on this server)"),
@@ -103,7 +108,8 @@ export type SecretBoxKeys = { current: number; keys: ReadonlyMap<number, Secret>
 export type PlatformConfig = Readonly<{
   environment: PlatformEnvironment;
   databaseUrl: Secret;
-  cognito: Readonly<{ userPoolId: string | null; clientId: string | null }>;
+  /** PF-4bp part 2: passkeyClientId and passkeyClientSecret, the Passkey client (null: passkey sign-in is off). */
+  cognito: Readonly<{ userPoolId: string | null; clientId: string | null; passkeyClientId?: string | null; passkeyClientSecret?: Secret | null }>;
   stripe: Readonly<{ secretKey: Secret | null; webhookSecret: Secret | null; connectWebhookSecret?: Secret | null }>;
   ses: Readonly<{ region: string | null }>;
   /** IR-8 (BR-5): the region this server runs in (AWS_REGION; null: not hosted). */
@@ -128,6 +134,14 @@ export type PlatformConfig = Readonly<{
   edge: PlatformEdge;
   /** PF-F1b: the key the S3 download links are signed with (PLATFORM_FILES_LINK_KEY; null: none). */ files: Readonly<{ linkKey: Secret | null }>;
 }>;
+
+/** PF-4bp part 2: the JSON a stack-made secret holds until its value is supplied at deploy (deploy/cdk lib/service.ts
+ *  `secret()`: {"placeholder":"supplied at deploy","random":…}). Read as unset only for the Passkey client's secret, so a
+ *  deploy before that step still starts (every other secret's rule refuses it, as before). */
+export function isPlaceholder(v: string): boolean {
+  if (!v.startsWith("{")) return false;
+  try { return (JSON.parse(v) as { placeholder?: unknown })?.placeholder === "supplied at deploy"; } catch { return false; }
+}
 
 /** The configuration cannot start the app. Holds setting names only, never a value. */
 export class ConfigRefused extends Error {
@@ -169,7 +183,7 @@ export function loadPlatformConfig(env: NodeJS.ProcessEnv): PlatformConfig {
   const got = new Map<string, string>();
   for (const x of SETTINGS) {
     const v = env[x.name]?.trim();
-    if (!v) { if (required && !x.optional) missing.push(x.name); continue; }
+    if (!v || (x.name === "PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET" && isPlaceholder(v))) { if (required && !x.optional) missing.push(x.name); continue; }
     if (!x.rule.safeParse(v).success) { invalid.push({ name: x.name, expects: x.expects }); continue; }
     got.set(x.name, v);
   }
@@ -186,6 +200,10 @@ export function loadPlatformConfig(env: NodeJS.ProcessEnv): PlatformConfig {
     if (!got.has(n) && !invalid.some((i) => i.name === n)) missing.push(n);
   if (got.has("PLATFORM_SYSTEM_COGNITO_USER_POOL_ID") && got.get("PLATFORM_SYSTEM_COGNITO_USER_POOL_ID") === got.get("PLATFORM_COGNITO_USER_POOL_ID")) invalid.push({ name: "PLATFORM_SYSTEM_COGNITO_USER_POOL_ID", expects: "a pool of its own: our own staff never share PLATFORM_COGNITO_USER_POOL_ID's pool with firm staff" });
   if (got.has("PLATFORM_SYSTEM_LOCAL_SECRET") && got.get("PLATFORM_SYSTEM_LOCAL_SECRET") === got.get("PLATFORM_LOCAL_SECRET")) invalid.push({ name: "PLATFORM_SYSTEM_LOCAL_SECRET", expects: "a key of its own: never the same value as PLATFORM_LOCAL_SECRET" });
+  // PF-4bp part 2: a Passkey client secret with no client id could sign nobody in; the id alone (its secret not supplied
+  // yet) leaves passkey sign-in off, said at its door (concept m4), and the server still starts.
+  if (got.has("PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET") && !got.has("PLATFORM_COGNITO_PASSKEY_CLIENT_ID") && !invalid.some((i) => i.name === "PLATFORM_COGNITO_PASSKEY_CLIENT_ID")) missing.push("PLATFORM_COGNITO_PASSKEY_CLIENT_ID");
+  if (got.has("PLATFORM_COGNITO_PASSKEY_CLIENT_ID") && got.get("PLATFORM_COGNITO_PASSKEY_CLIENT_ID") === got.get("PLATFORM_COGNITO_CLIENT_ID")) invalid.push({ name: "PLATFORM_COGNITO_PASSKEY_CLIENT_ID", expects: "a client of its own: never PLATFORM_COGNITO_CLIENT_ID, the public client that takes no passkey flow" });
   // R1.43 part 0: the Google client is a pair; half of it would send people to a consent page that can never finish.
   if (got.has("PLATFORM_GOOGLE_CLIENT_ID") !== got.has("PLATFORM_GOOGLE_CLIENT_SECRET"))
     for (const n of ["PLATFORM_GOOGLE_CLIENT_ID", "PLATFORM_GOOGLE_CLIENT_SECRET"])
@@ -224,7 +242,8 @@ export function loadPlatformConfig(env: NodeJS.ProcessEnv): PlatformConfig {
   return Object.freeze({
     environment,
     databaseUrl: secret("DATABASE_URL") ?? new Secret("DATABASE_URL", LOCAL_DATABASE_URL),
-    cognito: Object.freeze({ userPoolId: plain("PLATFORM_COGNITO_USER_POOL_ID"), clientId: plain("PLATFORM_COGNITO_CLIENT_ID") }),
+    cognito: Object.freeze({ userPoolId: plain("PLATFORM_COGNITO_USER_POOL_ID"), clientId: plain("PLATFORM_COGNITO_CLIENT_ID"),
+      passkeyClientId: plain("PLATFORM_COGNITO_PASSKEY_CLIENT_ID"), passkeyClientSecret: secret("PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET") }),
     stripe: Object.freeze({ secretKey: secret("PLATFORM_STRIPE_SECRET_KEY"), webhookSecret: secret("PLATFORM_STRIPE_WEBHOOK_SECRET"), connectWebhookSecret: secret("PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET") }),
     ses: Object.freeze({ region: plain("PLATFORM_SES_REGION") }),
     hosting: Object.freeze({ region: plain("AWS_REGION") }),

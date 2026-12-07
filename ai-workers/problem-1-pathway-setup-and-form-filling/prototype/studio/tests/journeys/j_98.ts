@@ -11,6 +11,11 @@
 //                                        Won (CONVERTED), a company prospect.
 //   Gate A ends at the next capability's first step (P-348): W5: the won company becomes a COMPANY client of the case side
 //                                        (FO-8's prospect.won delivery, on main), with its contact by id.
+//   "employer and contacts carry onto   W6 (FO-98c, P-916's clause 2; concept screens/fo-4-sales/addendum-fo-98c.md r2):
+//    the case"                          on the won company's client page the Owner sees its contacts with their roles,
+//                                        chooses the worker's program and the worker (a contact, role Other) as principal
+//                                        applicant, opens the case, and the case page names the company as employer with
+//                                        its contacts. The copy loads the configured Sample so a program is released.
 // Parts: FO-2b (#2019, the corporate API: engage, contacts, board, read) and FO-8 (#2255) are on main; the screen steps
 // but W4 (Convert to client on the prospect page, which works for a corporate prospect on main) needs QA-604's missing part, the Corporate screens ("FO-4c's" in lead-page.tsx:6, pipeline-page.tsx:6,
 // prospect-page.tsx:101), which has NO BACKLOG row: a Lead's row is needed (each failing label says "FO-4c (no BACKLOG
@@ -64,6 +69,9 @@ try {
   ok("J-98 setup: the Sample firm, its Owner signed in, and a new lead (Lena, who writes for her employer) added through FO-1's route",
     !!A && fo.failed.length === 0 && lead.status === 201 && !!lead.body?.id, [lead.status, lead.text.slice(0, 200)]);
   const LEAD = String(lead.body?.id ?? ""), COMPANY = `Pine Bakery ${run} Ltd`;
+  // W6 needs a released program a worker's case opens on: the configured Sample, as check_csk1s_clients_browser.ts loads it.
+  const lmia = () => sql(`select coalesce((select c.id::text from combination c where c.label = 'With an LMIA – inside Canada' and c.retired_at is null and exists (select 1 from config_release r where r.combination_id = c.id) limit 1), '')`);
+  if (!lmia()) await fetch(`${BASE}/api/demo/load`, { method: "POST", headers: { "content-type": "application/json", "x-actor": "user-A" }, body: JSON.stringify({ sample: "configured" }) });
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce" });
   await ctx.addInitScript((x) => sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: x, expiresAt: Date.now() + 3_600_000 })), tok);
   const owner = await ctx.newPage();
@@ -133,6 +141,12 @@ try {
   const apiBoard = await api(tok, "GET", "/pipelines/corporate/board");
   ok("J-98 W3 pass (FO-2b on main, underneath): the Corporate board read lists the company's prospect", apiBoard.status === 200 && JSON.stringify(apiBoard.body).includes(PROSPECT), apiBoard.status);
 
+  // The hired worker, Ravi, is a contact of the company (role Other) before the win (FO-4c's Add contact, through FO-2b's
+  // route here: the screen is W2's, proven above). He is the principal applicant of the case W6 opens.
+  const ravi = await api(tok, "POST", `/companies/${CO}/contacts`, { role: "OTHER", givenNames: `Ravi${run}`, familyName: "Sample", email: `j98.ravi.${run}@example.com`, confirmedNew: true });
+  const RAVI = sql(`select coalesce((select person_id::text from fo_company_contact c join fo_person p on p.id = c.person_id where c.company_id = '${CO}' and p.given_names = 'Ravi${run}' and c.valid_to is null limit 1), '')`);
+  note(`the worker added as a contact (role Other) through FO-2b's route (POST /companies/:id/contacts answered ${ravi.status}${ravi.status >= 400 ? `: ${ravi.text.slice(0, 160)}` : ""})`);
+
   // ------------------------------------------------------------------------- W4: won, on its page
   // The conflict check is its own capability (R1.38, FO-13; its panel is on the prospect page): recorded through its route.
   const cc = await api(tok, "POST", "/conflict-checks", { requestId: randomUUID(), prospectId: PROSPECT, result: "NO_CONFLICT" });
@@ -159,6 +173,35 @@ try {
   const lena = sql(`select person_id from fo_lead where id = '${LEAD}'`);
   ok("J-98 W5 pass (gate A's next step, FO-8 on main): the won company becomes a COMPANY client of the case side, linked to the company, with Lena as its contact by id",
     won && k === `COMPANY:${CO}:${lena}`, { won, k });
+
+  // ------------------------------------------------------------------------- W6: a case for the won company (FO-98c)
+  const CLIENT = sql(`select coalesce((select id::text from case_client where prospect_id = '${PROSPECT}'), '')`);
+  await owner.goto(`${BASE}/clients/${CLIENT}`);
+  await owner.locator("[data-offer-card]").waitFor({ timeout: 15_000 }).catch(() => undefined);
+  const cp = await seen(owner, 800);
+  const contactsShown = [`Lena${run}`, `Omar${run}`, `Ravi${run}`].every((n) => cp.includes(n)) && ["Primary contact", "HR", "Other"].every((r) => cp.includes(r));
+  const progSel = owner.locator("[data-offer-program-select]"), whoSel = owner.locator("[data-offer-principal-select]");
+  const progs = await progSel.locator("option").allInnerTexts().catch(() => [] as string[]);
+  const whos = await whoSel.locator("option").allInnerTexts().catch(() => [] as string[]);
+  const noDefault = (await whoSel.inputValue().catch(() => "x")) === "";
+  let opened6 = false, casePage = "", CASE = "";
+  if (lmia() && progs.some((o) => o === "With an LMIA – inside Canada") && whos.some((o) => o.startsWith(`Ravi${run}`))) {
+    await progSel.selectOption({ label: "With an LMIA – inside Canada" });
+    await whoSel.selectOption({ value: RAVI });
+    await owner.locator("[data-open-case]").click();
+    await owner.waitForURL(/\/cases\/[0-9a-f-]{36}/, { timeout: 20_000 }).catch(() => undefined);
+    CASE = sql(`select coalesce((select id::text from runtime_case where client_id = '${CLIENT}' limit 1), '')`);
+    opened6 = !!CASE && owner.url().includes(`/cases/${CASE}`);
+    await owner.locator("[data-case-employer]").waitFor({ timeout: 15_000 }).catch(() => undefined);
+    casePage = (await owner.locator("[data-case-client-line]").innerText().catch(() => "")).replace(/\s+/g, " ");
+  }
+  ok(`J-98 W6 pass (screen; FO-98c): the won company's client page lists Lena, Omar and Ravi with their roles; the Owner chooses the worker's program and Ravi (no principal chosen for him first, the company never offered) and opens the case`,
+    contactsShown && noDefault && !whos.some((o) => o.includes(COMPANY)) && !progs.includes("High-wage position") && opened6, { contactsShown, noDefault, progs, whos, opened6, page: cp.slice(0, 300) });
+  ok(`J-98 W6 pass (screen; FO-98c): the case page names ${COMPANY} as the client (employer) with its contacts Lena, Omar and Ravi`,
+    casePage.includes(`${COMPANY} (employer)`) && [`Lena${run}`, `Omar${run}`, `Ravi${run}`].every((n) => casePage.includes(n)), casePage.slice(0, 300));
+  const under = CASE ? sql(`select (select label from answer_subject s join case_participant p on p.subject_id = s.id where p.case_id = '${CASE}' and p.role = 'principal') || '|' || coalesce((select detail->>'principalContactId' from audit_event where action = 'case.opened' and detail->>'caseId' = '${CASE}' limit 1), '')`) : "";
+  ok("J-98 W6 pass (underneath): the case is the won company's, its principal applicant is Ravi (a person, never the company), and the opening's audit line names his contact person id",
+    under === `Ravi${run} Sample|${RAVI}`, under);
   await ctx.close();
 } finally {
   await browser.close().catch(() => undefined);
