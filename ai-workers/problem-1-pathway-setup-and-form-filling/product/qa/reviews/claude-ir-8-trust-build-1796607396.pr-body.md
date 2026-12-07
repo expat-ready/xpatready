@@ -80,6 +80,7 @@ Mutation: verify() RUNNING check removed -> check_ir8_trust RUNNING fails (exit 
 Mutation: live() throws instead of walls null -> check_ir8_trust R2-3 fails (exit 1)
 Mutation: live() verify state without last -> check_ir8_trust verify state fails (exit 1)
 Mutation: trust-page.tsx no re-read while running -> check_ir8_trust_browser R3-I1 fails (exit 1)
+Mutation: probeWalls reads with no firm twice (never its random firm) -> check_ir8_trust BR-4 fail (I-1) fails (exit 1)
 
 Duplicate check: no other open PR touches `api/src/platform/trust/`, `web/src/modules/platform/trust/` or `/trust`; IR-8's concept is #5594 (merged).
 
@@ -96,6 +97,8 @@ Earlier staged lines, superseded by fresh reviewer 2 (quoted so no check reads t
 `Reviewer: Approve 5211d95bc4b52db573986b06c235d01ccc3ad196 (staged for the Lead, Lead 46: diff-only; the Owner/Admin names gate already exists, `service.ts:24`, `:73`, tests `check_ir8_trust.ts:170`, `:173`, browser `:96`, mutation M2; commits after 5211d95bc4 are records only. Posting it on the PR was refused by the safety check, raised to the founder, P-892)`
 
 Fresh reviewer: Request changes e3299491ec084841270508a01e4bf4b9286121af
+
+**I-1 fix (local commit, held under P-936 until 'hold lifted'):** `tests/check_ir8_trust.ts` plants the any-firm policy and asserts the probe reports not ok naming platform_staff; 41 passed, 0 failed; the mutation above fails it (40/1). Test only, no app change. Needs a fresh reviewer's diff-only look after the push.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

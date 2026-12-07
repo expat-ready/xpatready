@@ -130,6 +130,12 @@ try {
   const leakRoute = await call(base, "/api/platform/trust/live", tR);
   ok("BR-4 fail (route): the page's probe says not ok", leakRoute.body?.walls?.probe?.ok === false, leakRoute.body?.walls?.probe);
   sql(`drop policy ir8_leak on platform_staff`);
+  // Fresh reviewer 2 I-1 (concept §6): the "as an unknown firm" half. A planted policy that shows rows to any session
+  // with a firm set (and none without) is caught only by the read with the probe's own random firm.
+  sql(`create policy ir8_anyfirm on platform_staff as permissive for select to xr_app using (coalesce(current_setting('app.firm_id', true), '') <> '')`);
+  const anyFirm = await probeWalls(db);
+  sql(`drop policy ir8_anyfirm on platform_staff`);
+  ok("BR-4 fail (I-1): with a planted policy that shows platform_staff to any firm set, the probe's unknown-firm read reports not ok and names the table", anyFirm.ok === false && anyFirm.seen.includes("platform_staff"), anyFirm);
   const asOwnerRole = await probeWalls(owner);
   ok("BR-4 fail: read on a connection that is not the app role (the owner), the probe refuses to say the wall holds", asOwnerRole.ok === false && asOwnerRole.reason === "not-app-role", asOwnerRole);
   sql(`alter table plat_task no force row level security`);
