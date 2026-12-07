@@ -1,0 +1,2 @@
+Entry points: My account › Trust (IR-8: /platform/trust, `modules/platform/trust/trust-page.tsx`, every staff member) and the public /trust (`public-trust-page.tsx`, no sign-in, no route called), both from the one claims file `modules/platform/trust/claims.ts`; one line in `modules/platform/account-sections.ts`, `/trust` in workspace.tsx's PUBLIC, a link card on Security & your data and a link on Pricing.
+Tests: tests/check_ir8_trust_browser.ts, tests/check_ir8_trust_claims.ts
