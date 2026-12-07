@@ -82,3 +82,31 @@ Re-attacked only the diff, on :4498 restarted on b9755af281. As in round 1, I pl
 * **Failed state on the page:** shows the new words, and "Check again" recovers to "Wall holds".
 * **Probe transaction:** each probe read runs in a read-only transaction with `set local statement_timeout`, and its scope is still opened with no firm id taken from outside.
 * **Comments:** the `/pricing` and `/trust` route comments are back in their right places.
+
+## Round 3 (diff b9755af281..3a5140e436)
+Re-attacked only the diff, on :4498 running 3a5140e436. As before, I planted two firms of my own (`brk-a`, `brk-b`) with an Owner and a Case Officer each, and took short superuser locks: `platform_office` for 6 s and `audit_event` for 6 s. **All of it is removed.** I checked that 0 firm rows remain, no `pg_sleep` session or lock is left, and no `xr_app` connection is idle in a transaction. Scripts: `/tmp/claude-0/s/181918391897/scratchpad/r5.mjs` and `studio/var/brk/b4.ts`.
+
+**R3-1 Minor. "Being checked now" never clears, and the button stays disabled until a reload.**
+* **Steps:** lock `audit_event` for 6 s. brk-b's Owner presses Verify through the API, so the run takes about 5 s and ends "stopped". 0.5 s later, brk-b's Case Officer opens /platform/trust.
+* **During the run:** the page says "Your firm's chain is being checked now. The answer shows here when it is done." and Verify now is disabled. This is correct.
+* **8 s after the run ended:** the same words are still there, with no answer and the button still disabled (screenshot `/tmp/claude-0/s/181918391897/scratchpad/r3-running-after.png`). Only a reload shows "Stopped after 0 lines … (02:40)" and "You can check again in 46 seconds".
+* **Cause:** `running` comes from the one live read. The live query has no refetch (`trust-page.tsx:80`: `refetchOnWindowFocus: false`, no interval). The 1 s interval only advances the clock (`trust-page.tsx:56-59`). So nothing re-reads after the run ends, and the promise in `contract.ts:38` ("The answer shows here when it is done") is never kept.
+* **Same on a press:** a person who presses Verify and gets 429 RUNNING is put into the same stuck state by `refresh()`.
+* **Expected:** while `running` is true, re-read live every few seconds (or once after `retryAfter: 5`) until the answer arrives.
+
+**Held in round 3**
+* **Single-flight:** 30 parallel live reads after the cache expired ran 1 read (`cached:false` once).
+* **Lock on a sampled table (`platform_office`, 6 s), 20 parallel reads (15 from brk-a, 5 from brk-b):**
+  * All 20 answered **200** with `walls: null` at about 2.2 s at most. `signIn` and `verify` were present in every answer.
+  * Exactly one `xr_app` connection per firm waited on the lock (2 in all).
+  * A retry during the lock started a fresh read and answered 200 `walls: null` after 2.0 s, so the failure was not cached.
+  * After the lock was released, the next read answered 200 with `probe.ok: true` and `cached: false`.
+  * No connection was left idle in a transaction, and the app stayed up (`/api/platform/me` 200). I saw no crash and no sign of an unhandled rejection.
+* **`verify.last` stays within its firm:**
+  * After brk-a's Owner verified, brk-a's Case Officer saw brk-a's `last` with `retryAfter: 60`.
+  * brk-b's Owner and Case Officer both saw `last: null` and `retryAfter: 0`.
+  * Within a firm, every role sees the same `last`. That is intended: every staff member may run Verify.
+  * `running` is true only for the firm's own run. Another firm still gets only BUSY (m-1, unchanged).
+* **Wait text matches the button:** after a reload, the page said "You can check again in 44 seconds" and the button re-enabled 44.1 s later. The last answer was shown with its time (R2-1 fixed).
+* **RUNNING instead of an old answer:** while the firm's own run is going, the page shows "being checked now" with no previous answer (R2-2 fixed on the server).
+* **R2-3 fixed:** a failed walls read affects only the walls box. Region, sign-in and Verify's state still answer.

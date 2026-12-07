@@ -123,3 +123,36 @@ Carried from round 1: who holds the merge until #5534 lands, and whether the 60 
 Reviewer: Approve b9755af281a5d36014ef2ded1394cff40223a3c3
 
 Verdict: Approve
+
+## Round 3 (diff b9755af281..3a5140e436)
+**Round rule first (REVIEW.md §6, P-293).** Round 2 ended in Approve. A push after Approve gets a diff-only review, and this one counts as round 3. Round 3 needs the tech lead's `Lead allows round 3:` line. I found none: not in the brief, not in the two commits, not under `screens/IR-8/`.
+* This section is therefore a diff-only reading for the tech lead, not a round that can carry an approval.
+* The round-2 Approve does not cover 3a5140e436.
+* Without the tech lead's line, the next verdict comes from a fresh reviewer (`Fresh reviewer: … <sha>`).
+
+**What I checked.** I read only `git diff b9755af281 3a5140e436` (service.ts, contract.ts, trust-page.tsx, the two IR-8 checks). I re-ran `check_ir8_trust`: 40 passed, 0 failed. I walked one state on :4498 with a stubbed live answer. No tsc, no commit.
+
+**Summary: 1 Important, 0 Nit, 0 Pre-existing.**
+
+### Earlier findings
+* **R2-N1 (test read the migration text): fixed.** The check now reads `pg_get_functiondef('aud_event_chain_key(uuid, uuid, jsonb)')` on the scratch copy.
+* **Breaker R2-1 (the page never received `last`): fixed.** Verify's state now rides on the live read (`service.ts` `verifyState`). It holds the firm's own answer only; another firm gets `last: null` (tested). A 429 re-reads the live state.
+* **Breaker R2-2 (own run in progress): fixed on the server.** The firm's own run answers 429 RUNNING, checked before TOO_SOON and BUSY; tested. See R3-I1 for the page.
+* **Breaker R2-3 (one failure failed every box): fixed.** A failed walls read answers `walls: null` and is not cached; the next read tries again (tested, API and browser). Region, sign-in and Verify's state still answer.
+* **Shared read:** now claimed before any await, with a no-op `catch`. The stampede test (1 read for 30 requests) and the two-firm test still pass.
+
+### Important
+**R3-I1. The "being checked now" state never resolves. Bug class: stale UI state (no re-read).**
+* Where: `web/src/modules/platform/trust/trust-page.tsx:46-59`, and the live query at `TrustBody`, which has no refetch interval.
+* The bug: while `live.verify.running` is true, the page says "Your firm's chain is being checked now. The answer shows here when it is done." and disables Verify now. The 1 s timer only advances `now`. Nothing reads `/live` again, so the answer never shows and the button stays disabled until a reload or "Check again" on the walls card.
+* Reproduced on :4498: I stubbed the first live read as `running:true` and every later read as finished (`no-break`, 1,234 lines). After 25 s, longer than the 15 s deadline plus the 5 s page time-out, there was still only 1 live read. The page still said "being checked now" and the button was still disabled.
+* Who hits it: a colleague who opens the page during a run, or the person who pressed Verify in a second tab (their 429 RUNNING re-reads, then gets stuck the same way).
+* Why the tests miss it: the browser check (state R2-2) asserts the words only, never that the answer arrives.
+* Fix:
+  * While `live.verify.running` is true, re-read `/live` every few seconds (for example a `refetchInterval` of 3 s that applies only when the last answer says running). Stop once it is false.
+  * Add a browser check: first live answer `running:true`, later answers finished. Expect the finished answer to show and the button to wait the server's seconds.
+
+### Journey score
+Feedback and state drops to ½ because of R3-I1, so the total is **9 / 10**: still a pass, but with an open Important.
+
+Verdict: Request changes
