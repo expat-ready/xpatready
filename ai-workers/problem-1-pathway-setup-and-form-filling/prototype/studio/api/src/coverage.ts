@@ -60,10 +60,9 @@ export class CoverageService {
   constructor(@Inject(Db) private readonly db: Db, @Inject(Workspace) private readonly ws: Workspace) {}
   async coverage(): Promise<Coverage> {
     const workspaceId = await this.ws.id();
-    // Newest release of each combination that is not retired (P-116: no new case opens on a retired one).
-    const all = await this.db.configRelease.findMany({ where: { workspaceId, status: "RELEASED", combination: { retiredAt: null } }, orderBy: [{ combinationId: "asc" }, { version: "desc" }], select: { combinationId: true, version: true, releasedAt: true, snapshot: true } });
-    const seen = new Set<string>();
-    return coverageOf(all.filter((r) => !seen.has(r.combinationId) && !!seen.add(r.combinationId)));
+    // The one live release of each combination (a newer release marks the older SUPERSEDED), of combinations that are
+    // not retired (P-116: no new case opens on a retired one). A combination with no release is not here at all.
+    return coverageOf(await this.db.configRelease.findMany({ where: { workspaceId, status: "RELEASED", combination: { retiredAt: null } }, select: { combinationId: true, version: true, releasedAt: true, snapshot: true } }));
   }
 }
 
