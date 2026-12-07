@@ -20,3 +20,18 @@ The Owner/Admin gate on table names is already in this PR. There is no code chan
 * **For the Lead to post:** the diff since the Approve on 5211d95bc4b52db573986b06c235d01ccc3ad196 is app-code-empty; this commit adds only records. Staged:
   `Reviewer: Approve <this records-only head> (diff-only: no app change since 5211d95bc4; names gate exists, see above)`
 * **PR state:** it stays unlabelled. Labelling and requeueing are the Lead's (P-936).
+
+## For Lead 51 (Founder desk 3, 16:2x IST): CI fixes, head 162da58b4b0ed73971189d1ecfdee99d4d02591b
+Sent here because local_5d40c2b0 is not reachable from this cloud session.
+* **Merge:** fresh origin/main merged, no conflict. Three tries used: one run, one proof, one green run.
+* **fast, queue rules (6 of 107 failed):** `check_ir8_trust_claims.ts` read qa's capability list, so `select-suites` tied that file to a suite and every qa verdict counted as code. The test now pins qa's statuses for the 15 rows the claims cite, as of 7 Dec. Queue rules pass 107/0; `check-select-suites` passes 101/0. This departs from the concept's live read, and the PR body names it.
+* **part 12, QA-182:** "this box shows no result" now reads "no result is shown here". 8/8.
+* **part 18, BK-2:** "See which" now shows a FoldArrow. 16/16.
+* **part 12, IR-4 browser timeout:** the Trust link in My account adds one Tab stop before Home's content, and the test pressed Tab at most 40 times. Without the link the test passes 22/22, which proves the cause. The limit is now 60, and the test still checks that Set your hours is reached. 22/22.
+* **Local run on the merged tree:**
+  * ir4 22/22, qa182 8/8, bk2 16/16;
+  * ir8_trust 41/0, ir8 browser 30/30, claims 10/0;
+  * pf11s 32/32, pf12 111/0, csw4 37/0;
+  * typecheck: no new errors; eslint clean.
+* **Your call:** this changes app code after fresh reviewer 2's Approve on 0c3c74bec6, which was its round 2. A diff-only look needs your `Lead allows round 3:` line; otherwise I run a fresh reviewer on a4dfaa305c..162da58b4b.
+* **PR state:** it stays unlabelled, and nothing is posted on GitHub.
