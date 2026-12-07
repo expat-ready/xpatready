@@ -81,3 +81,23 @@ user's unaided walk (D17/D20).
   X-row.
 
 Verdict: Approve 8416227631c4cffe104657865ceb5576d5854adf
+
+## Round 2 (diff only, P-277: `8416227631..8a867797b7`, prototype path)
+0 Important, 0 Nit, 0 Pre-existing.
+
+* **Nit 1 (silent type escape): fixed.** `api/src/case-documents-preview.ts:33` now injects `FilesPort & ScanGate`.
+  The `Partial<ScanGate>` cast and the `typeof scanState` branch are gone (`:37-38`), and the `!d.storageKey` guard is
+  kept. The type is true to the wiring: `caseFilesProvider` (`documents/store.ts:37-39`) always returns
+  `gatedFiles(...)`, which is typed `ScanGatedFiles` (`platform/files/scan/gate.ts:98`) and has `scanState`
+  (`gate.ts:52-53`). `git grep "new DocumentPreviews"` still finds no hand-built instance. A key with no row gives
+  `null`, which is not `"CLEAN"`, so it still answers NOT_SCANNED. The safe direction is unchanged.
+* **Nit 2 (test claim wider than its proof): fixed.** `tests/check_csd5_preview_browser.ts:8-9` now says FP4 proves the
+  API's NOT_SCANNED only ("API only"). This matches what FP4 asserts. The pill's words are still not walked in a
+  browser, but the header no longer claims they are. The open Question above (wording and a rail for multipart files)
+  stands for the Lead.
+* Nothing else in the prototype diff. The other commit since round 1 holds records only (the PR body), and those are
+  outside this diff.
+* I did not re-run any journeys, as the brief said. The builder runs the checks on this head on ports 4471 and 4493.
+  No journey score is claimed (same as round 1).
+
+Verdict: Approve 8a867797b721d741f9a33df20455a4afd0886146
