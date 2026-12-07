@@ -1,0 +1,58 @@
+NOTICE:  database "xr_studio_qa_j621" does not exist, skipping
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.
+isolated qa_j621 on http://localhost:4471 (xr_studio_qa_j621), stops itself in 30 min
+PASS  J-62 setup: the Sample firm, its front office, a released Visitor visa and a service on it are on the copy — []
+PASS  J-62 setup: Clients A and B are won prospects made clients by the app, each with a case opened on screen ("Open the case") — [{"id":"631ddef2-198a-4568-9f46-4c3f91f3e005","number":"C-2026-00002"},{"id":"766c8156-2269-4613-811a-1fe8b2daac42","number":"C-2026-00003"}]
+PASS  J-62 W1: the Owner invites Client A from Portal access on the client's record: "Invited, waiting for the client"
+PASS  J-62 W1: the invitation lands in the demo inbox with "Open your link" to /portal/sample-firm/activate/<token> — "/portal/sample-firm/activate/cvS0NKeaP4x_ZB7taZ1aSW5koB42f6lLDvEfN-hWx2Y"
+PASS  J-62 W2: the client opens the link: "Set up your portal" with one password field
+PASS  J-62 W2: Home: the firm's name, Client A's own case (its number) and only it — {"cards":["C-2026-00002"],"caseA":{"id":"631ddef2-198a-4568-9f46-4c3f91f3e005","number":"C-2026-00002"}}
+PASS  J-62 W2: the case card shows the stage's client name (or "not shown yet" when the case has no current stage) — {"stage":"Visitor visa"}
+PASS  J-62 W2: "Updates from <firm>" says "No updates from <firm> yet.", with no "Last update" line
+PASS  J-62 DW2: a sign-in does not give a "Last update"
+PASS  J-62 W3: the Case Manager tells the client; on reload the line is first on Home and "Last update: <today>" — {"sent":{"id":"573dd677-4603-443f-9475-3cc9a7817e8d","state":"ACCEPTED","reason":null,"lastUpdate":null},"last":"Last update: 6 Dec 2026","today":"6 Dec 2026"}
+PASS  J-62 DW2: a refused "Tell the client" (a suppressed address) does not move "Last update" nor show — {"id":"03a49447-728f-4f5e-a2c2-81b654aaac15","state":"NOT_SENT","reason":"SUPPRESSED: HARD_BOUNCE","lastUpdate":"2026-12-06T23:09:19.934Z"}
+PASS  J-62 W4: Client B's case address draws "We can't find that case"; the API answered 404
+PASS  J-62 W4: Client B's case number appears in no answer the client's browser received and on no page
+PASS  J-62 W4: their own case opens from Home (the Case page: its program and number)
+PASS  J-62 W5: the Case Manager suspends with a reason; the client's next load shows "Your access is paused"
+PASS  J-62 W5: Restore; the client's next load shows Sign in with "Please sign in again."
+PASS  J-62 W5: the client signs in again and reaches Home with their case and the update
+PASS  J-62 DW1: a staff session on /portal/sample-firm sees the portal's Sign in, not a client's Home
+PASS  J-62 DW1: the client's session on /clients sees the staff sign-in, not the firm's clients
+PASS  J-62 DW1: a staff token on /api/portal/me and the client's token on /api/platform/me are 401 — [401,401]
+PASS  J-62: no page error in any walk — []
+
+21/21 passed
+stopped qa_j621 (database and files removed; log in var/isolated-logs/qa_j621-api.log)
+NOTICE:  database "xr_studio_qa_j622" does not exist, skipping
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.
+isolated qa_j622 on http://localhost:4472 (xr_studio_qa_j622), stops itself in 30 min
+PASS  J-62 setup: the Sample firm, its front office, a released Visitor visa and a service on it are on the copy — []
+PASS  J-62 setup: Clients A and B are won prospects made clients by the app, each with a case opened on screen ("Open the case") — [{"id":"77573540-13b7-4278-b80b-0a9f53d83e7a","number":"C-2026-00002"},{"id":"5f557ee6-0d84-4b45-aa3f-b986871f559f","number":"C-2026-00003"}]
+PASS  J-62 W1: the Owner invites Client A from Portal access on the client's record: "Invited, waiting for the client"
+PASS  J-62 W1: the invitation lands in the demo inbox with "Open your link" to /portal/sample-firm/activate/<token> — "/portal/sample-firm/activate/n4j7xKaLsLqyKfv0t6uUO0iDNCQcmFl1mmtrV_--XZg"
+PASS  J-62 W2: the client opens the link: "Set up your portal" with one password field
+PASS  J-62 W2: Home: the firm's name, Client A's own case (its number) and only it — {"cards":["C-2026-00002"],"caseA":{"id":"77573540-13b7-4278-b80b-0a9f53d83e7a","number":"C-2026-00002"}}
+PASS  J-62 W2: the case card shows the stage's client name (or "not shown yet" when the case has no current stage) — {"stage":"Visitor visa"}
+PASS  J-62 W2: "Updates from <firm>" says "No updates from <firm> yet.", with no "Last update" line
+PASS  J-62 DW2: a sign-in does not give a "Last update"
+PASS  J-62 W3: the Case Manager tells the client; on reload the line is first on Home and "Last update: <today>" — {"sent":{"id":"b2593895-5bf1-4f56-8e17-2211cfcdcc95","state":"ACCEPTED","reason":null,"lastUpdate":null},"last":"Last update: 6 Dec 2026","today":"6 Dec 2026"}
+PASS  J-62 DW2: a refused "Tell the client" (a suppressed address) does not move "Last update" nor show — {"id":"46f9f916-80ec-42fd-b14c-8831a9135f63","state":"NOT_SENT","reason":"SUPPRESSED: HARD_BOUNCE","lastUpdate":"2026-12-06T23:11:47.327Z"}
+PASS  J-62 W4: Client B's case address draws "We can't find that case"; the API answered 404
+PASS  J-62 W4: Client B's case number appears in no answer the client's browser received and on no page
+PASS  J-62 W4: their own case opens from Home (the Case page: its program and number)
+PASS  J-62 W5: the Case Manager suspends with a reason; the client's next load shows "Your access is paused"
+PASS  J-62 W5: Restore; the client's next load shows Sign in with "Please sign in again."
+PASS  J-62 W5: the client signs in again and reaches Home with their case and the update
+PASS  J-62 DW1: a staff session on /portal/sample-firm sees the portal's Sign in, not a client's Home
+PASS  J-62 DW1: the client's session on /clients sees the staff sign-in, not the firm's clients
+PASS  J-62 DW1: a staff token on /api/portal/me and the client's token on /api/platform/me are 401 — [401,401]
+PASS  J-62: no page error in any walk — []
+
+21/21 passed
+stopped qa_j622 (database and files removed; log in var/isolated-logs/qa_j622-api.log)

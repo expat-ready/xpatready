@@ -1,0 +1,120 @@
+NOTICE:  database "xr_studio_qa_h1" does not exist, skipping
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.
+isolated qa_h1 on http://localhost:4473 (xr_studio_qa_h1), stops itself in 30 min
+PASS  PF-4ps b3 setup: Clients A (12 cases, one closed, one with a current stage), B (1 case) and D (none, once set up) of sample-firm and C of sample-solo; A, B and D set up their portal
+PASS  PF-4ps b3 Home: Client A's Home greets them by name (h1) under the firm's frame
+PASS  PF-4ps b3 BR-8 pass: Home draws the firm's colour on the header's rule and its name
+PASS  PF-4ps b3 BR-7 fail: before any update Home says "No updates from <firm> yet." and shows no "Last update" line
+PASS  PF-4ps b3 BR-1 pass: Home lists Client A's 12 cases, the 11 open first and the closed one under "Closed cases"
+PASS  PF-4ps b3 BR-1 pass: a card shows its title, number, "Stage: <client name>" (or "Stage: not shown yet") and Open/Closed in words
+PASS  PF-4ps b3 BR-1 fail: Client B's case is not on Client A's Home
+PASS  PF-4ps b3 UXL-09: a case card is one link at least 44 px high
+PASS  PF-4ps b3 keyboard: from Home's heading Tab reaches the first case card
+PASS  PF-4ps b3 BR-1 pass: Enter on the card opens its Case page: title, number, stage, opened day
+PASS  PF-4ps b3 Case: with no update, "No updates on this case yet."
+PASS  PF-4ps b3 Case: the back link returns to Home
+PASS  PF-4ps b3 BR-1 fail: Client B's id, another firm's, a random UUID and "abc" each draw "We can't find that case" (API 404 each)
+PASS  PF-4ps b3 BR-1 fail: the four pages are identical (heading, words, tab title): nothing from the address
+PASS  PF-4ps b3 Not found (review b3 N1, WCAG 2.4.2): the tab says "We can't find that case · <firm>", as the heading
+PASS  PF-4ps b3 axe: Not found at 375 px: no WCAG 2.2 A/AA violation, no sideways scroll
+PASS  PF-4ps b3 axe: Not found at 1024 px: no WCAG 2.2 A/AA violation, no sideways scroll
+PASS  PF-4ps b3 axe: Not found at 1440 px: no WCAG 2.2 A/AA violation, no sideways scroll
+PASS  PF-4ps b3 keyboard: Not found: Tab reaches "Go to your cases" and Enter goes Home
+PASS  PF-4ps b3 BR-7 pass: a delivered update is first on Home and "Last update" is its firm-zone day (today)
+PASS  PF-4ps b3 BR-7 pass: a general update reads "General" in place of a case number
+PASS  PF-4ps b3 BR-7 pass: an update at 23:30 firm time shows the firm's day (10 Mar 2026), never the UTC day (11 Mar 2026)
+PASS  PF-4ps b3 BR-7 fail: a refused (suppressed) update and a sign-in do not move "Last update" nor show
+PASS  PF-4ps b3 BR-7: the stream's answer never carries `activity`
+PASS  PF-4ps b3 BR-7: Home shows the 20 delivered updates, newest first
+PASS  PF-4ps b3 long: a 2,000-character update folds after 6 lines; "Show all" (aria-expanded) shows it whole
+PASS  PF-4ps b3 UXL-10: 12 cases and 20 updates at 375 px: no sideways scroll, and the 120-character title wraps
+PASS  PF-4ps b3 axe: Home (12 cases, 20 updates) at 375 px: no WCAG 2.2 A/AA violation, no sideways scroll
+PASS  PF-4ps b3 axe: Home (12 cases, 20 updates) at 1024 px: no WCAG 2.2 A/AA violation, no sideways scroll
+PASS  PF-4ps b3 axe: Home (12 cases, 20 updates) at 1440 px: no WCAG 2.2 A/AA violation, no sideways scroll
+PASS  PF-4ps b3 BR-1 fail: Client B's case number is in no portal answer Client A's tab received, and on no page
+PASS  PF-4ps b3 Case pass: "Updates on this case" lists that case's update only (no general one)
+PASS  PF-4ps b3 axe: Case at 375 px: no WCAG 2.2 A/AA violation, no sideways scroll
+PASS  PF-4ps b3 axe: Case at 1024 px: no WCAG 2.2 A/AA violation, no sideways scroll
+PASS  PF-4ps b3 axe: Case at 1440 px: no WCAG 2.2 A/AA violation, no sideways scroll
+PASS  PF-4ps b3 Case fail: another of Client A's cases shows none of that case's or the general updates
+PASS  PF-4ps b3 empty pass: a client with no case reads "Your firm hasn't opened a case for you yet." (never before the data)
+PASS  PF-4ps b3 axe: Home (empty) at 375 px: no WCAG 2.2 A/AA violation, no sideways scroll
+PASS  PF-4ps b3 axe: Home (empty) at 1024 px: no WCAG 2.2 A/AA violation, no sideways scroll
+PASS  PF-4ps b3 axe: Home (empty) at 1440 px: no WCAG 2.2 A/AA violation, no sideways scroll
+PASS  PF-4ps b3 error fail: a failed cases read shows "We couldn't load this. Try again." and Try again, never "no cases"
+PASS  PF-4ps b3 axe: Home (error) at 375 px: no WCAG 2.2 A/AA violation, no sideways scroll
+PASS  PF-4ps b3 axe: Home (error) at 1024 px: no WCAG 2.2 A/AA violation, no sideways scroll
+PASS  PF-4ps b3 axe: Home (error) at 1440 px: no WCAG 2.2 A/AA violation, no sideways scroll
+PASS  PF-4ps b3 error pass: Try again reads again and draws the cases' answer; the keyboard's place is the section heading, not <body> (breaker b3 Minor 3)
+PASS  PF-4ps b3 BR-1 pass: Client B opens their own case by its address
+PASS  PF-4ps b3 BR-1 fail: Client A's case on Client B's tab is "We can't find that case", the same words as on A's tab
+PASS  PF-4ps b3 BR-2 fail (breaker b3 Minor 1): /cases, /cases/, /cases/x/y and /nope under the portal draw "We can't find that page" in the portal's frame, never the Studio's shell
+PASS  PF-4ps b3 BR-2 pass (breaker b3 Minor 1): its "Go to your cases" goes Home
+PASS  PF-4ps b3 BR-6 fail (review b3 I1): after Suspend, an in-app card click shows "Your access is paused", never "We couldn't load this"
+PASS  PF-4ps b3 BR-6 fail (review b3 I1): after Suspend, the in-app "Your cases" link shows "Your access is paused"
+PASS  PF-4ps b3: no page error in any walk
+
+52 passed, 0 failed
+stopped qa_h1 (database and files removed; log in var/isolated-logs/qa_h1-api.log)
+NOTICE:  database "xr_studio_qa_h2" does not exist, skipping
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.
+isolated qa_h2 on http://localhost:4474 (xr_studio_qa_h2), stops itself in 30 min
+PASS  PF-4ps b3 setup: Clients A (12 cases, one closed, one with a current stage), B (1 case) and D (none, once set up) of sample-firm and C of sample-solo; A, B and D set up their portal
+PASS  PF-4ps b3 Home: Client A's Home greets them by name (h1) under the firm's frame
+PASS  PF-4ps b3 BR-8 pass: Home draws the firm's colour on the header's rule and its name
+PASS  PF-4ps b3 BR-7 fail: before any update Home says "No updates from <firm> yet." and shows no "Last update" line
+PASS  PF-4ps b3 BR-1 pass: Home lists Client A's 12 cases, the 11 open first and the closed one under "Closed cases"
+PASS  PF-4ps b3 BR-1 pass: a card shows its title, number, "Stage: <client name>" (or "Stage: not shown yet") and Open/Closed in words
+PASS  PF-4ps b3 BR-1 fail: Client B's case is not on Client A's Home
+PASS  PF-4ps b3 UXL-09: a case card is one link at least 44 px high
+PASS  PF-4ps b3 keyboard: from Home's heading Tab reaches the first case card
+PASS  PF-4ps b3 BR-1 pass: Enter on the card opens its Case page: title, number, stage, opened day
+PASS  PF-4ps b3 Case: with no update, "No updates on this case yet."
+PASS  PF-4ps b3 Case: the back link returns to Home
+PASS  PF-4ps b3 BR-1 fail: Client B's id, another firm's, a random UUID and "abc" each draw "We can't find that case" (API 404 each)
+PASS  PF-4ps b3 BR-1 fail: the four pages are identical (heading, words, tab title): nothing from the address
+PASS  PF-4ps b3 Not found (review b3 N1, WCAG 2.4.2): the tab says "We can't find that case · <firm>", as the heading
+PASS  PF-4ps b3 axe: Not found at 375 px: no WCAG 2.2 A/AA violation, no sideways scroll
+PASS  PF-4ps b3 axe: Not found at 1024 px: no WCAG 2.2 A/AA violation, no sideways scroll
+PASS  PF-4ps b3 axe: Not found at 1440 px: no WCAG 2.2 A/AA violation, no sideways scroll
+PASS  PF-4ps b3 keyboard: Not found: Tab reaches "Go to your cases" and Enter goes Home
+PASS  PF-4ps b3 BR-7 pass: a delivered update is first on Home and "Last update" is its firm-zone day (today)
+PASS  PF-4ps b3 BR-7 pass: a general update reads "General" in place of a case number
+PASS  PF-4ps b3 BR-7 pass: an update at 23:30 firm time shows the firm's day (10 Mar 2026), never the UTC day (11 Mar 2026)
+PASS  PF-4ps b3 BR-7 fail: a refused (suppressed) update and a sign-in do not move "Last update" nor show
+PASS  PF-4ps b3 BR-7: the stream's answer never carries `activity`
+PASS  PF-4ps b3 BR-7: Home shows the 20 delivered updates, newest first
+PASS  PF-4ps b3 long: a 2,000-character update folds after 6 lines; "Show all" (aria-expanded) shows it whole
+PASS  PF-4ps b3 UXL-10: 12 cases and 20 updates at 375 px: no sideways scroll, and the 120-character title wraps
+PASS  PF-4ps b3 axe: Home (12 cases, 20 updates) at 375 px: no WCAG 2.2 A/AA violation, no sideways scroll
+PASS  PF-4ps b3 axe: Home (12 cases, 20 updates) at 1024 px: no WCAG 2.2 A/AA violation, no sideways scroll
+PASS  PF-4ps b3 axe: Home (12 cases, 20 updates) at 1440 px: no WCAG 2.2 A/AA violation, no sideways scroll
+PASS  PF-4ps b3 BR-1 fail: Client B's case number is in no portal answer Client A's tab received, and on no page
+PASS  PF-4ps b3 Case pass: "Updates on this case" lists that case's update only (no general one)
+PASS  PF-4ps b3 axe: Case at 375 px: no WCAG 2.2 A/AA violation, no sideways scroll
+PASS  PF-4ps b3 axe: Case at 1024 px: no WCAG 2.2 A/AA violation, no sideways scroll
+PASS  PF-4ps b3 axe: Case at 1440 px: no WCAG 2.2 A/AA violation, no sideways scroll
+PASS  PF-4ps b3 Case fail: another of Client A's cases shows none of that case's or the general updates
+PASS  PF-4ps b3 empty pass: a client with no case reads "Your firm hasn't opened a case for you yet." (never before the data)
+PASS  PF-4ps b3 axe: Home (empty) at 375 px: no WCAG 2.2 A/AA violation, no sideways scroll
+PASS  PF-4ps b3 axe: Home (empty) at 1024 px: no WCAG 2.2 A/AA violation, no sideways scroll
+PASS  PF-4ps b3 axe: Home (empty) at 1440 px: no WCAG 2.2 A/AA violation, no sideways scroll
+PASS  PF-4ps b3 error fail: a failed cases read shows "We couldn't load this. Try again." and Try again, never "no cases"
+PASS  PF-4ps b3 axe: Home (error) at 375 px: no WCAG 2.2 A/AA violation, no sideways scroll
+PASS  PF-4ps b3 axe: Home (error) at 1024 px: no WCAG 2.2 A/AA violation, no sideways scroll
+PASS  PF-4ps b3 axe: Home (error) at 1440 px: no WCAG 2.2 A/AA violation, no sideways scroll
+PASS  PF-4ps b3 error pass: Try again reads again and draws the cases' answer; the keyboard's place is the section heading, not <body> (breaker b3 Minor 3)
+PASS  PF-4ps b3 BR-1 pass: Client B opens their own case by its address
+PASS  PF-4ps b3 BR-1 fail: Client A's case on Client B's tab is "We can't find that case", the same words as on A's tab
+PASS  PF-4ps b3 BR-2 fail (breaker b3 Minor 1): /cases, /cases/, /cases/x/y and /nope under the portal draw "We can't find that page" in the portal's frame, never the Studio's shell
+PASS  PF-4ps b3 BR-2 pass (breaker b3 Minor 1): its "Go to your cases" goes Home
+PASS  PF-4ps b3 BR-6 fail (review b3 I1): after Suspend, an in-app card click shows "Your access is paused", never "We couldn't load this"
+PASS  PF-4ps b3 BR-6 fail (review b3 I1): after Suspend, the in-app "Your cases" link shows "Your access is paused"
+PASS  PF-4ps b3: no page error in any walk
+
+52 passed, 0 failed
+stopped qa_h2 (database and files removed; log in var/isolated-logs/qa_h2-api.log)

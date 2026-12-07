@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_bce5ed1f-877f-4f41-bd06-f9cceddde158 Lead 43 · 6 Dec 23:42 IST (took over from Lead 42 local_194c5e75, P-446: context ~265k of 400k; Opus 5.5 medium, P-930)
+current_lead: local_5d4e482b-7da0-4486-aa87-4b2511fb3858 Lead 45 · 7 Dec 07:45 IST (took over from Lead 44 local_23eeb084 by standby hand-over, P-446/P-286: Lead 44 context 90%; hand-over note lead44-handover-0745.md in the desk notes folder; Opus 5.5 medium, P-930)
 
-updated: 2026-12-07 01:03 IST: Lead 43 hands over (context 76%); Works 93/110; hand-over block in history.
+updated: 2026-12-07 07:45 IST (Lead 44 → Lead 45 hand-over, P-446)
 
 
 ## Earlier hand-overs
@@ -28,9 +28,9 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A588 | 27 Nov-3 Dec | pointer rows word for word in `history/STATE-2026-12-06-0615-lead33-moved-lines.md` (in force: A419-A531's A513/A517/A519, A532-A569, A570, A576, A580, A581, A586-A588; open: A571-A575, A395) | see file |
 
 ## Start here (next Lead)
+🗂 Lead 43's ▶️ line and the Lead 42 → Lead 43 hand-over line: word for word in `history/STATE-2026-12-07-0650-lead44-moved-lines.md`.
+▶️ **Lead 44 (local_23eeb084), from 06:23 IST 7 Dec** (founder's typed order: full power, no slow-down for usage; recover to 110): checks :17/:47. 06:4x: P-600 read on #5534 (one change: refuse NULL firm_id rows before walling) and P-423 read on #5518 (code OK; conflicting, merge main) posted. AWS staging step list to desk 2 (image first, then `cdk deploy xr-staging -c xr:domain=lab.expatready.com -c xr:serviceTasks=1`; R1.97, R1.1 #5330, R1.5 passkeyRp): side-session-notes/local_680151e8…/lead44-aws-steps-2026-12-07.md. Rulings: R1.91-4 yes (QA-878); R1.105 clause 3 close follows P-916 (A601); FO-98c hold lifted. Refused (Undermining Oversight): rerun of #5530's failed part (to the founder).
 🤝 **Lead 43 → Lead 44, 01:03 IST 7 Dec (P-446, context 76%).** Works **93/110**; weekly 74%, 90% slow-down ~03:25 IST. Finish-first list, held items, founder-morning list: word for word in `history/STATE-2026-12-07-0105-lead43-handover.md`.
-🤝 **Lead 42 → Lead 43, 23:42 IST 6 Dec (P-446, context ~260k of 400k).** Works **92/110** on main (plan: 101 by 04:00 IST 7 Dec, 110 on 7 Dec). Lead 42's ▶️ line, the cloud-push fix line and Lead 41's hand-over block: word for word in `history/STATE-2026-12-06-2255-lead42-moved-lines.md` and STATE above.
-▶️ **Lead 43 (local_bce5ed1f), from 23:42 IST 6 Dec:** checks :17/:47 (cron cb937848). 00:0x: all ten desk-2 items answered on the PRs (#5494 R1.107, #5479 R1.106 Sample wording + QA-899..902 to the screens-fix lane, #5483 j_57 fix lane go, #5480 R1.22, #5432 both files allowed, #5490 Lead read OK); desk 2 told to start R1.120 3b (#5446 merged), R1.36 FO-12s-f1, R1.3 QA-896/CS-W4, R1.106 screens fix, R1.57 j_57, qa R1.98 (brief: notes lead43-brief-qa-R1.98.md; FO-4c on main since 02:50 6 Dec, score on P-916 narrowed text). #5499 unlabelled (red check-docs; lands via #5501). #5501 had a conflict: main merged in 00:0x. Forecast 02:00 ~95-96, 04:00 ~99-100. Lead 42 detail lines (cloud push, queue, answers, drafts, refused, owed): word for word in `history/STATE-2026-12-07-0005-lead43-moved-lines.md`.
 🔴 **Waiting on the founder (morning):** (1) dispatch `walks-boldsign.yml` on main for R1.54 (qa #5510; the Lead's dispatch refused 00:4x 7 Dec by the auto-mode classifier "Undermining Oversight", the qa lane's too; not worked around); (2) live GuardDuty check on staging for R1.66 (qa #5515; QA-893 fix first); (3) AWS deploy for R1.5 passkeys and R1.97 staging proof. 90% weekly = slow down (founder 00:1x via desk 2).
 **Owed (unchanged from Lead 41):** 10 money after-reads (#4662 #4658 #4537 #4498 #4482 #4373 #4220 #3888 #3887 #3812); Enforcer skill fix (desk id local_9e8b3baf, github.com in allowed_domains; C00 stamp and C08 fail on it); private-sync exit 4 fix (`mv /tmp/claude-501/private-home …broken-20261206`, rerun); #5330 founder merge; nightly 7 Dec 07:17 is the proof for the 6 Dec failure. Q-116 lane parked (R1.116 Works); desk asks the founder before archiving. Desk and CS-W2 lane over 80% context. Records PRs in flight: #5499 (night order, desk 2, R1.3 focus row) and this hand-over PR (stacked on it).
 🗂 Lead 42's ▶️ line and the pointer to Lead 41's hand-over block: word for word in `history/STATE-2026-12-06-2342-lead42-moved-lines.md`.

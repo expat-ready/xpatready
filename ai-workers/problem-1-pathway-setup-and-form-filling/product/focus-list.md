@@ -114,3 +114,4 @@ Seeded 19 Nov from the two nearest-to-done lists: Lead B's lane order of 19 Nov 
 | R1.57 | QA-885 | Lead 42 | j_57 W4: Stripe Checkout fields inside iframes; frame-aware selectors (Lead 42 on #5483) |
 | R1.107 | - | Lead 42 | qa re-walk after #5282 merged (item-proof PASS) |
 | R1.3 | QA-896, CS-W4 | Lead 42 | QA-896 and CS-W4 part 2 (desk 2 cloud lane) |
+| R1.52 | PF-19mi, PF-19ms, PF-19mc, PF-19mx, FO-11 | Lead 44 | PF-19mi part 2, then PF-19ms (concept approved 7 Dec, #5482), then PF-19mc, PF-19mx, FO-11 |

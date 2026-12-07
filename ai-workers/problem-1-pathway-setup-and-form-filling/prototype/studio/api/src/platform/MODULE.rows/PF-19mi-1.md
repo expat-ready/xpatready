@@ -1,0 +1,3 @@
+Entry points: PF-19mi part 1 (R1.52): `ports/mail-match.ts` MailMatchPort (`register(module, matcher)`, `MailMatchRegistry`, `decide`, `mailAddress`, `fakeMailMatcher`); `messages/mailbox/sync/sync.ts` `MailboxSync` (`syncFirm`, `syncMailbox`, `runJob`, `queue`, `MailboxSync.start(jobs, sync)`: job `messages.mailbox.sync`, one per firm per 5-minute slot, Sample); `messages/mailbox/sync/unmatched.ts` `UnmatchedInbox` (`list(ctx)`, `link(ctx, id, { record, learnAddress })`; no route yet: PF-19ms). Not wired into a feature yet (PR question).
+Tables: msgEmail, msgUnmatched, msgAddressLink (PF-19mi part 1: written only by `messages/mailbox/sync/`); msgMailbox (sync_cursor, credential on refresh)
+Tests: tests/check_pf19mi_inbound.ts
