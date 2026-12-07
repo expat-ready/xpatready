@@ -53,6 +53,9 @@ const FIRM_FILL_INVOKER: Record<string, string> = {
   case_links_firm_keep: "CS-W2 links", case_links_firm_follow: "CS-W2 links", case_filings_firm_follow: "CS-W2 filings",
   case_review_firm_follow: "CS-W2 review", case_submission_firm_follow: "CS-W2 submission",
   case_party_index_on_answer: "CS-S1: the party index in the caller's firm", case_party_index_on_participant: "CS-S1: the party index in the caller's firm",
+  // CS-W2 part evidence (#5488) on case_document, walled by CS-W4 part 2: each reads one row it names and refuses when that
+  // row is not found, so behind the walls another firm's row is refused (fails closed), never taken.
+  case_evidence_document_firm_fill: "CS-W2 evidence: a document's firm from its person (not found: refused)", case_evidence_firm_match: "CS-W2 evidence: a document's checklist line of its firm (not found: refused)",
 };
 const OWN_DEFINER: Record<string, string> = { case_review_mark_fill: "CS-W2 review: writes case_review_fill_mark, owner only" };
 const FIRM_ID_ELSEWHERE: Record<string, string> = {
