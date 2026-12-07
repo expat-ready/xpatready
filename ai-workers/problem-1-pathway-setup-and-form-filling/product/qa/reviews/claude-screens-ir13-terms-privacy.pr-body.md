@@ -59,6 +59,7 @@ Reviewer: Approve 6332c05fb6aa6b031e480c39bd91d7c28dccbcd4 (Opus reviewer, round
 
 ## Questions (also as 'Question for the tech lead' PR comments)
 1. **Question for the tech lead: once IR-3 and IR-1 merge, should the footer move into `Frame` (every public page, including Sign in and the invitation pages) instead of each page placing it?** Recommendation: yes, as a small follow-up after the shell order (IR-3, IR-1, IR-2a), so this PR touches neither `frame.tsx` nor `App.tsx` now. It would also add the footer to Sign in, `/sign-up/verify`, `/sign-up/invited` and `/invitation` (reviewer's question 1) and give it the footer landmark (breaker F2).
+   **Answered, Lead 46 on #5628 (05:44 UTC):** yes; once IR-3 and IR-1 have merged, the footer moves into `Frame` as a small follow-up; this PR touches neither `frame.tsx` nor `App.tsx`.
 2. **Question for the tech lead: the row says every legal sentence is marked "in Details"; the build marks each section (and the intro) with "Unconfirmed: no counsel" in the text and puts a "Sample wording" notice at the top. Is that what was meant?** Recommendation: keep it; each mark sits beside the sentences it covers.
 3. **Question for the tech lead: only a version's name and url are stored, not its text; the page's words are tied to version `sample-2026-11-15` in code (`writtenFor`), and a newer version says its text is not here yet. Should a later row store the text with each version?** Recommendation: yes, before any real (counsel-reviewed) terms are published; it needs a migration, so not in an IR row.
 
