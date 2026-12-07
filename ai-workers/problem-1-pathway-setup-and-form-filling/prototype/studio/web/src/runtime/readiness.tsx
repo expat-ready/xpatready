@@ -20,6 +20,7 @@ import { FigureRow, type Figure } from "./readiness-figure";
 import { FoldOut } from "@/components/fold-out";
 import { HandOff, handName } from "./hand-off"; // BK-4c
 import { reviewRecordOf } from "../../../engine/runtime/preparers"; // BK-18 (QA-448): the record says who really acted
+import { plainWords } from "./plain-words";
 
 type Owes = "staff" | "representative" | "client" | "employer" | "ircc";
 type Line = { code: string; key: string; item?: string; subject?: string; owes: Owes; words: string; unblocks: string; severity: "block" | "critical" | "warning" };
@@ -44,9 +45,10 @@ const STATUS: Record<string, { words: string; tone: string; title: string }> = {
   submitted: { words: "Submitted", tone: "ok", title: "Recorded as submitted: read-only" },
 };
 const statusOf = (s: string) => STATUS[s] ?? { words: s.replace(/_/g, " "), tone: "neutral", title: "" };
-/** A tag only where the server's words do not already say it: a block, and a plain warning (CRITICAL lines say "CRITICAL:"). */
-const SEVERITY: Partial<Record<Line["severity"], { words: string; tone: string; title: string }>> = {
+/** One tag per line. IR-9: a critical line reads as a red "Must fix" tag and a plain sentence, never "CRITICAL:" in capitals. */
+const SEVERITY: Record<Line["severity"], { words: string; tone: string; title: string }> = {
   block: { words: "Blocks: fix it", tone: "danger", title: "A block is never passed with a reason: fix it, then it is gone" },
+  critical: { words: "Must fix", tone: "danger", title: "Fix it, or pass it with a written reason that says why it is safe" },
   warning: { words: "Warning", tone: "neutral", title: "Fix it, or pass it with a written reason" },
 };
 const when = (at: string) => new Date(at).toLocaleString("en-CA", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -125,7 +127,7 @@ function FilingReadiness({ caseId, f, r, g, actor, nameOf, review }: { caseId: s
     const p = (e instanceof ApiError ? e.problem : {}) as { blocks?: Line[]; warns?: Line[] };
     await refresh();
     const now = qc.getQueryData<PrepareView>(viewKey(caseId))?.readiness?.find((x) => x.filing === f.id);
-    setRefusal({ title, detail: (e as Error).message, lines: [...(p.blocks ?? []), ...(p.warns ?? [])].map((l) => l.words), key: openKeyOf(now) });
+    setRefusal({ title, detail: (e as Error).message, lines: [...(p.blocks ?? []), ...(p.warns ?? [])].map((l) => plainWords(l.words)), key: openKeyOf(now) });
     focusLater(() => heading.current);
   };
   // QA-flaky check_c76_ready_browser: after a warning is passed, the focus goes to the filing's heading only if it was lost
@@ -204,7 +206,7 @@ function FilingReadiness({ caseId, f, r, g, actor, nameOf, review }: { caseId: s
         <FoldOut className="text-[13px]" open={st !== "submitted"} data-passed summaryClassName="flex min-h-6 items-center text-text-link" summary={<>Passed with a reason ({r.passed.length})</>}>
           <ul className="mt-1 space-y-1.5 pl-1">{r.passed.map((p) => (
             <li key={`${p.code}|${p.key}`} className="[overflow-wrap:anywhere]" data-passed-line={p.key} data-code={p.code}>
-              <span className="text-text-muted">{p.words}</span>
+              <span className="text-text-muted">{plainWords(p.words)}</span>
               <span className="block">“{p.reason}” <span className="text-text-muted">— passed by {nameOf(p.by)}, {when(p.at)}</span></span>
             </li>
           ))}</ul>
@@ -252,13 +254,13 @@ function OpenLine({ caseId, f, l, canPass, onRefused, onPassed }: { caseId: stri
       else { setPassing(false); await onRefused("Not passed", x); }
     } finally { setBusy(false); }
   }
-  const sev = SEVERITY[l.severity];
+  const sev = SEVERITY[l.severity] as (typeof SEVERITY)[Line["severity"]] | undefined;
   return (
     <li className="rounded-lg border border-border bg-surface px-3 py-2" data-line={l.key} data-code={l.code} data-severity={l.severity}>
       <div className="flex flex-wrap items-start gap-2">
         {sev ? <Pill tone={sev.tone} title={sev.title}>{sev.words}</Pill> : null}
-        <span className="min-w-0 flex-1 text-[13px] [overflow-wrap:anywhere]" data-words>{l.words}</span>
-        {canPass && l.severity !== "block" && !passing ? <Button ref={opener} size="sm" variant="secondary" onClick={() => setPassing(true)} aria-label={`Pass with a reason: ${l.words}`}>Pass with a reason…</Button> : null}
+        <span className="min-w-0 flex-1 text-[13px] [overflow-wrap:anywhere]" data-words>{plainWords(l.words)}</span>
+        {canPass && l.severity !== "block" && !passing ? <Button ref={opener} size="sm" variant="secondary" onClick={() => setPassing(true)} aria-label={`Pass with a reason: ${plainWords(l.words)}`}>Pass with a reason…</Button> : null}
       </div>
       {passing ? (
         <form ref={box} onSubmit={(e) => void pass(e)} onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); cancel(); } }} className="mt-2 space-y-2" aria-label="Pass this warning with a reason" data-pass-form>
