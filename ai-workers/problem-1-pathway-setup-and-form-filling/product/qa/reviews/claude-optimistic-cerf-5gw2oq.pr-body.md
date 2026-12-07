@@ -26,33 +26,41 @@ Before this, anyone with the send key could answer any filed email in a firm mai
 
 ## Done when; stop after 3 tries on the same test
 Done when: `tests/check_pf19mi_inbound.ts` passes a pass and a fail for each line below (fake provider; Gmail by a stub fetch), and ci is green.
-* Visibility: **V1** fail/pass (the send key without sight of the email's prospect → 404, nothing written; with `agent/prospect:view.all`, everyone-sees-all on, it is answered); **V2** fail (an email filed to a kind no module answers for → 404 even to an Admin; the owner's own mailbox is not asked: S3 own passes on a prospect they do not own).
+* Visibility: **V3** fail/pass (an email filed to a lead someone else owns → 404 even with assign; without `agent/prospect:show` → 404 even to its owner, nothing written; the owner answers it; once the owner is deactivated, answered with assign, still 404 without assign or view.all); **V4** (the real matcher: an existing lead and prospect visible with view.all; a missing one, or another firm's, not); **V1** fail/pass (the send key without sight of the email's prospect → 404, nothing written; with `agent/prospect:view.all`, everyone-sees-all on, it is answered); **V2** fail (an email filed to a kind no module answers for → 404 even to an Admin; the owner's own mailbox is not asked: S3 own passes on a prospect they do not own).
 * +tag: **T1** fail/pass (`supp+1@` on Cc, or `SUPP+news@` as the To, of a suppressed `supp@` → SUPPRESSED: COMPLAINT, nothing sent; `supply+1@` is sent); **T2** fail (a +tag Cc whose plain address is suppressed after the write is stopped by the worker); **T3** pass/fail (the addresses asked; no tag, or a leading +, adds nothing).
 * Leftovers: **B1** (a repeat with a Cc removed answers the stored Cc), **M10** (queued, disconnected, reconnected → sent once from the live row), **M11** (removeCc 1,000 taken, 1,001 refused), **M12** (no live row → "Connect it again"; the address now another mailbox's → MAILBOX_ADDRESS_ELSEWHERE, no promise, no name), **N1** (50 long Cc folded, every line ≤ 998; a 985-character Message-ID taken, 986 refused).
 
 Mutation: reply.ts the record-visibility check removed -> V1 "the send key without sight of the email's prospect → 404" and V2 fail (run: FAIL)
 Mutation: ports/messages.ts the +tag-free forms removed from mailboxGateAddresses -> T1, T2 and T3 fail (run: FAIL)
 Mutation: adapter.ts liveMailbox replaced by the stored row only -> M10 "queued, then disconnected and reconnected → sent once" fails (run: FAIL)
+Mutation: matcher.ts the lead rule replaced by `return true` -> both V3 lines fail (run: FAIL; the reviewer's own mutation on 5f35f3dc0d passed, so V3 was added)
 Mutation: reply.ts the stored-recipients answer on a repeat removed -> B1 fails (run: FAIL)
 Mutation: reply.ts the address-elsewhere 409 removed -> M12 fails (run: FAIL)
 Mutation: gmail.ts the Cc folding removed -> N1 fails (run: FAIL)
 
 ## Checks
-* `tsx studio/tests/check_pf19mi_inbound.ts`: 102 passed, 0 failed (exit 0); part 2's 90 unchanged and passing, PF-19mi-2b adds 12 (one of them the contract's new case, run twice).
+* `tsx studio/tests/check_pf19mi_inbound.ts`: 105 passed, 0 failed (exit 0) after review round 1; part 2's 90 pass, PF-19mi-2b adds 15 (one is the contract's new case, run twice).
 * `run-suites.sh --only` (the suites of the touched files; `--changed` picks all on `ports/messages.ts`, a shared contract): check_pf19b_sending 42, check_pf19b_mail 29, check_pf19b2_ses 46, check_pf19b3_delivery 24, check_pf19mc_connect 83, check_pf19m_mailbox_schema 52, check_pf19p_platform_mail 68, check_pf19r_senders 27, check_pf19r_every_sender 23, check_pf21rs_r0 24, check_pf28_inputs 51/51, check_pf23m_log_calls 15, check_pff3_gate 57, check_features_registry 27, check_fo3a2_feed 26: all PASS (exit 0).
 * eslint on the touched files: nothing new (the one finding left, `ports/mail-match.ts:81` no-control-regex, is on main as it is).
 * `graph.mjs --check`: exit 0. count-any: 413, the same as the base.
-* Typecheck: TYPECHECK_RESULT
+* `typecheck.mjs` (CI's step): PASS, no new type errors (api 15 known, web 0), on 5f35f3dc0d.
 
 ## Review
-REVIEW_RESULT
+Round 1 on 5f35f3dc0d (`product/screens/R1.52/review-pf19mi-2b.md`, `break-report-pf19mi-2b.md`): **reviewer Changes** (1 Important, 2 Nit), **breaker pass** (no Blocker or Major; 3 Minors). Each answered once:
+* Review Important (the lead half of `visible` untested; `return true` passed the suite): fixed in eb9b27891b, tests V3 and V4 on the real front-office matcher; the mutation now fails.
+* Review Nit 1 / break m1 (`visible` skips `agent/prospect:show`, the reads' route key): fixed in eb9b27891b (`visible` asks it; V3 fail line).
+* Review Nit 2 (placeholders in this body): filled here.
+* Break m2 (compose still says "Connect it again" when the address is now another mailbox's): fixed in the commit after eb9b27891b (compose passes the address; M12 line extended).
+* Break m3 (a suppressed `tagged+news@` does not cover `tagged@`): not changed; outside the Done when and the Lead's ruling (the tag is stripped from the address sent to). Added to question 1.
+Round 2: ROUND2
 
 ## Deviations (said, not silent)
 * The visibility check is not asked in the person's **own** mailbox: the email came to them and is in their mailbox already, so the reply shows nothing they do not hold, and refusing it would stop someone answering their own mail. Every other email (a firm mailbox's; a colleague's, which is 403 anyway) is checked, and checked before the colleague answer, so a record the person cannot see is a plain 404.
 * The +tag rule is applied to mailbox sends only (the To and every Cc), as the Lead's answer names Cc; the consent store's exact match for every other sender is unchanged (question below).
 
 ## Questions
-1. **Question for the tech lead:** apply the +tag-free check to every sender (the consent store's `allows`, so the platform address, bulk and every module get it), not only mailbox sends? Recommendation: yes, as its own row, since it changes every sender's gate and needs its own suites run.
+1. **Question for the tech lead:** apply the +tag-free check to every sender, and also strip the tag from the suppression list's own entries (break m3: a suppressed `tagged+news@` does not stop `tagged@`), (the consent store's `allows`, so the platform address, bulk and every module get it), not only mailbox sends? Recommendation: yes, as its own row, since it changes every sender's gate and needs its own suites run.
+2. **Question for the tech lead (the reviewer's):** a reply to an email filed to a case is a 404 for everyone until the case side registers its matcher in `features/platform-messages.ts` (fail-closed). Recommendation: a one-line note on the case side's mail-match row so it is registered when cases file email.
 
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (PF-19mi only; no PF-19mi-2b row before this), origin/main at da282c49d3 (`reply.ts` had no visibility check, `ccGate` matched exactly, `MailMatcher` had no `visible`), `qa/BUGS.md` (nothing on mailbox reply); open PRs not listed from this copy (P-936 hold: no GitHub reads while committing locally). none
 Docs read: none (no new library API: Prisma, zod and Nest as across `api/src`).
