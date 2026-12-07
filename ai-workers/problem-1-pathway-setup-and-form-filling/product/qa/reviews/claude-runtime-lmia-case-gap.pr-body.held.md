@@ -65,9 +65,10 @@ Card unchanged: no; a row file beside the cases card.
   * Important 1 (no keys on the case ids): fixed in 4b87b3ae54, the same fix as M1.
   * Important 2 (question file out of date): fixed in 4b87b3ae54, with Lead 46's answer appended.
   * Nits 1-3 (pointer, stamp check, rollback row): fixed in 4b87b3ae54.
-* Round 2 (diff 0a208f562a..4b87b3ae54): pending.
+* Opus reviewer round 2 (diff 0a208f562a..4b87b3ae54): Approve 4b87b3ae543929b3283245657515bc879a8f0251, with 0 Important and 1 Nit (a doubled `-- CreateEnum` comment in migration.sql). The Nit is dropped at the re-stamp. That commit moves the head, so the re-stamp diff gets a one-line round 3 before the Approve line below is staged.
+* Breaker round 2 (same diff): pending.
 
-Reviewer: pending (round 2 on 4b87b3ae54).
+Reviewer: pending (round 2 approved 4b87b3ae54; re-stamp head to follow).
 
 On the demo: nothing changes on a screen yet; the tables are empty until CS-98b.
 Cost: US$0.
@@ -76,7 +77,7 @@ Cost: US$0.
 1. **Three relation lines on `Case`, not one:** the row asked for one slot line. The breaker (M1) and the reviewer (Important 1) both showed that a permit case or link target checked only by a trigger leaves a dangling id when the case is deleted (demo reset, PF-11c). So both are composite keys, and Prisma needs a back-relation line for each. Recommendation: accept.
 2. **`positions_approved`** is not in the row's column list. It carries Done-when's "approved > requested cannot be stored". CS-98d writes it.
 3. **Left-out work (reviewer, P-582):** the draft brief records Lead rulings on #1882 that the printed row does not carry: employer facts keyed to `fo_company_id`, `STREAM_CHANGED` in the close outcomes (AG-17-13), `corp_consistency_capture` (AG-17-32), `removed_at` plus a positions-count trigger, `other_channels_note`, and the refusal root cause and note (AG-17-41). Does the row stand as printed, with these as X-rows? Recommendation: X-rows on CS-98b-d, which need them.
-4. **For CS-98b (reviewer):** the demo reset deletes `case_client` while `corp_employer_location` points at it (RESTRICT), and corp_ tables have no `workspace_id`, so the orphan sweep never sees them. CS-98b must delete locations before clients in the reset.
+4. **For CS-98b (reviewer):** the demo reset deletes `case_client` while `corp_employer_location` points at it (RESTRICT), and corp_ tables have no `workspace_id`, so the orphan sweep never sees them. CS-98b must delete locations before clients in the reset. Also (reviewer round 2): a permit case's NO ACTION key refuses one workspace's reset while a position in another workspace of the same firm names one of its cases. CS-98b keeps a permit case in the file's own workspace, or clears it before a reset.
 
 ## Status (P-557, in case this lane stops)
 Done: schema, migration, test and walls entry; breaker and reviewer round 1 fixed; pushed on 4b87b3ae54. Waiting on: round 2 of both. #5534 and #5606 are still open (checked 7 Dec). Next: once they merge, re-stamp after 20261207110000 (later than main's newest), re-run the three suites plus the demo reset and checkpoint load with exit codes, stage `Reviewer: Approve <sha>`, rename this file to `.pr-body.md` and push, so the qa PR opener opens it.
