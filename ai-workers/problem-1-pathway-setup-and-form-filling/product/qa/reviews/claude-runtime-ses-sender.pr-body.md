@@ -16,15 +16,39 @@ Title: runtime: SES-SENDER (R1.1) — the SES-verified sender wired (PLATFORM_SE
 2. Then the normal image deploy (`deploy.yml`). **If step 2 runs before step 1,** the new image refuses to start ("Missing required setting: PLATFORM_SES_SENDER."). The circuit breaker then rolls back to the running digest: nothing breaks, but nothing changes either.
 3. While the SES account is in the sandbox, SES also takes only verified recipients (Unconfirmed: read SES's sandbox page before the A5 walk).
 
-**Checks and results** (code head 8c4b54fa65; run 7 Dec in this cloud copy):
-- `tsx studio/tests/check_pf5v_signup_mail.ts`: exit 0, 27 passed, 0 failed. New SES-SENDER S1 to S3: test and production without a sender, or with a blank one, refuse to start, naming it; five malformed senders are refused by name without echoing the value; local starts without one; in test, the verify email reaches SES ca-central-1 (recorded answer) From `Expat Ready <no-reply@sample.example>`; an adapter with no sender sends nothing and says why.
-- `cd studio/deploy/cdk && npm test`: exit 0, 256 pass, 0 fail (new `test/ses-sender.test.ts`, 6 tests: F3, edge and domain passes; synth refusals in words; planted fails for a missing, doubled, off-domain or named sender and for a widened, extra-action, mismatched, doubled or moved grant; and synth's sender pattern equals the loader's).
+**Merge of main (Lead 57, 8 Dec).** `origin/main` was merged in 72d19bf6d1. Three files conflicted, all as additions side by side, and both sides were kept:
+- `deploy/RUNBOOK-deploy.md`: main's new smoke staff user section, plus this PR's edge line.
+- `deploy/cdk/lib/service-checks.ts`: imports only.
+- `deploy/cdk/test/edge.test.ts`: main's PF-4br hash exclusion and this PR's SES-SENDER one. No hash was re-stamped.
+
+Two changes came with the merge:
+- Main's new production fixture in `tests/check_demo_menu_browser.ts` gains the Sample sender. Without it, its server would now refuse to start.
+- Main made `ChannelAdapter.providerId` `string | null` (L-52m). That made one line of this PR's test a new type error, fixed in the next commit.
+
+The merge also fixed round 2's Nit R2-1: `RUNBOOK-deploy.md`'s staging edge command now carries `-c xr:sesSender=<the SES-verified address>`.
+
+**Checks and results** (on the merged head, run 8 Dec in this cloud copy):
+- `tsx studio/tests/check_pf5v_signup_mail.ts`: exit 0, 27 passed, 0 failed. New SES-SENDER cases S1 to S3:
+  - test and production without a sender, or with a blank one, refuse to start, naming it;
+  - five malformed senders are refused by name, without echoing the value;
+  - a local server starts without one;
+  - in test, the verify email reaches SES ca-central-1 (recorded answer) From `Expat Ready <no-reply@sample.example>`;
+  - an adapter with no sender sends nothing and says why.
+- `cd studio/deploy/cdk && npm test`: exit 0, 260 pass, 0 fail. The new `test/ses-sender.test.ts` has 6 tests:
+  - F3, edge and domain passes;
+  - synth refusals in words;
+  - planted fails for a missing, doubled, off-domain or named sender, and for a widened, extra-action, mismatched, doubled or moved grant;
+  - synth's sender pattern equals the loader's.
 - Synth names the sender: `CDK_CONTEXT_JSON='{"xr:domain":"none","xr:certArn":"<arn>","xr:sesSender":"verified@sample.example","xr:serviceTasks":"1"}' node bin/app.ts` exits 0, and xr-staging's `AppTask` environment holds `PLATFORM_SES_SENDER = verified@sample.example`. The same synth without `xr:sesSender` exits 1 with "xr:domain=none needs -c xr:sesSender=<the email address verified in Amazon SES in ca-central-1> …".
-- `check_pf24_secrets.ts` 84/0, `check_pf24w_environment.ts` 28/0 (each exit 0). Their full test and production fixtures, and those of `check_demo_off`, `check_pf19r_case_links`, `check_pf4_identity` and `check_qa621_persona_door_production`, gain the Sample sender. `check_pf19b2_ses` and `j_48` follow the type change.
-- `run-suites.sh --only` on the touched suites: `check_demo_off` 12/12, `check_pf119_integrations` 35/0, `check_pf19b2_ses` 46/0, `check_pf19r_case_links` 21/0, `check_pf24_secrets` 84/0, `check_pf24w_environment` 28/0, `check_pf5v_signup_mail` 27/0, `check_qa621_persona_door_production` 20/0, all PASS. `check_pf4_identity` FAILED under the runner on its copy's database name (`database "xr_studio_pf4" does not exist`: the runner's copy is named otherwise, and this test reads `xr_studio_pf4`). It reaches that line before any config code runs. Run by its own usage line (`isolated.sh pf4 4541 start PLATFORM_IDENTITY=local PLATFORM_SAMPLE_SEED=on && tsx studio/tests/check_pf4_identity.ts 4541`): exit 0, 120/120. `j_48` is not run here: it needs a walk copy, and its change is one type field (`sender: null`). The PR's checks run it.
-- Type check (`NODE_OPTIONS=--max-old-space-size=12288 node product/tools/typecheck.mjs`, as CI): exit 0, "no new type errors (15 known, 0 fixed)"; web 0 errors.
+- `run-suites.sh --only`, on every suite whose file this PR touches plus every suite that builds a test or production config (16 suites), exit 0, all PASS:
+  - `check_aud2_s3_archive` 44/0, `check_demo_menu_browser` 9/9, `check_demo_off` 12/12, `check_pf116_staff_timeout` 34/0;
+  - `check_pf119_integrations` 35/0, `check_pf16_stripe_setup` 69/0, `check_pf19b2_ses` 46/0, `check_pf19r_case_links` 21/0;
+  - `check_pf24_secrets` 84/0, `check_pf24w_environment` 28/0, `check_pf4bs_callback` 34/0, `check_pf4s_system_signin` 104/104;
+  - `check_pf5v_signup_mail` 27/0, `check_pff1_s3_files` 74/0, `check_qa621_persona_door_production` 20/0, `check_r143p0_google_client` 14/0.
+- By their own usage lines: `check_pf4_identity` 120/120 (the runner names its copy's database differently than this test reads, so it is run by hand), and journey `j_15` 14/14 (a production start-up must refuse; it now also names the sender). `j_48` is not run here: it needs a walk copy, and its change is one type field (`sender: null`). The PR's checks run it.
+- Type check (`NODE_OPTIONS=--max-old-space-size=12288 node product/tools/typecheck.mjs`, as CI): exit 0, "no new type errors (15 known, 0 fixed)", after the `providerId` fix (before it: 1 new error, `check_pf5v_signup_mail.ts(121): TS18047 'sent' is possibly 'null'`).
 - `graph.mjs --check`: exit 0. `count-any --against origin/main`: 413 → 413.
-- `run-suites --changed` selects every suite (`settings.ts` is shared), so I ran only the touched files' suites, as the skill says. The PR's own check runs the rest.
+- `run-suites --changed` selects every suite (`settings.ts` is shared), so I ran only the suites above, as the skill says. The PR's own check runs the rest.
 
 Done when: `tests/check_pf5v_signup_mail.ts` (SES-SENDER S1-S3) and `deploy/cdk` `npm test` (`test/ses-sender.test.ts`) pass on GitHub, and synth names the sender (`PLATFORM_SES_SENDER` on xr-staging's task, from `-c xr:sesSender`).
 
@@ -57,9 +81,9 @@ Size: about 300 changed lines across 26 files. Most are test fixtures (one Sampl
 
 Stop rule: stop after 3 tries on any one failing check, and report the exact error on this PR.
 
-**Review** (Opus reviewer, `product/screens/SES-SENDER/review.md`). Round 1 on 85e0629760: Changes, with 1 Important and 3 Nits. Important 1 (the deploy order was not in `RUNBOOK-deploy.md`) and all 3 Nits were fixed in 8c4b54fa65 (the drift test fails when the pattern is mutated). Round 2, diff only (85e0629760..8c4b54fa65): Approve, 0 Important. One new Nit, R2-1, is left open on purpose: `RUNBOOK-deploy.md:43`'s staging edge command still shows three values. Synth refuses it in words, naming `xr:sesSender`, so nothing breaks. Fixing it would void the approval for one doc line, so it goes in the next PR that touches the runbook. Breaker: not run. The change touches no screen, money, app permission or schema; the IAM grant's planted fails are in `ses-sender.test.ts`. Every commit after 8c4b54fa65 is records only (`product/qa/reviews/claude-runtime-ses-sender.*`, `product/screens/SES-SENDER/`). Staged lines to post: `product/qa/reviews/claude-runtime-ses-sender.pr-comments.md`.
+REVIEW_SECTION
 
-Reviewer: Approve 8c4b54fa65282e35add2877ec38ceb5bed17139a
+Reviewer: APPROVE_LINE
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

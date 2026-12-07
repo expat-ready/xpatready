@@ -116,7 +116,7 @@ ok("PF-5v part 2 DW3 pass: the app's feature binds the sign-up ports to MESSAGES
   const verifyMail = { outboxId: crypto.randomUUID(), firmId: null, channel: "EMAIL", class: "TRANSACTIONAL", to: "owner@maple.example.com", from: { name: "Expat Ready", address: "sample-from@expatready.example" }, replyTo: "support@expatready.example", subject: "Verify your email", text: "Your verification code is 123456.", html: "<p>Your verification code is 123456.</p>", attachments: [] };
   const config = loadPlatformConfig(full("test"));
   const ses = emailAdapter(config, { files: {} as never, tokens, publicBase: "https://app.expatready.example", requestHandler: recorded as never });
-  const sent = await ses.deliver(undefined as never, verifyMail as never).then((r) => r.providerId, (e: Error) => e.message);
+  const sent = await ses.deliver(undefined as never, verifyMail as never).then((r) => r.providerId ?? "(no provider id)", (e: Error) => e.message);
   const from = /^From: (.*)$/m.exec(seen[0]?.raw ?? "")?.[1] ?? "";
   ok("SES-SENDER S3 pass: in test, the verify email goes to SES in ca-central-1 from PLATFORM_SES_SENDER, the display name kept", ses.provider === SES_PROVIDER && sent.startsWith("ses:0101019a-rec-") && seen.length === 1 && seen[0].host === "email.ca-central-1.amazonaws.com" && from.includes(`<${SENDER}>`) && from.includes("Expat Ready"), { sent, from });
   const noSender = emailAdapter({ environment: "test", ses: { region: "ca-central-1", sender: null } }, { files: {} as never, tokens, publicBase: "x", requestHandler: recorded as never });
