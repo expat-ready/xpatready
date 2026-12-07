@@ -7,7 +7,7 @@ import { X } from "lucide-react";
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { useTabActive } from "@/components/workspace";   // PF-31: a hidden workspace tab keeps its dialogs closed (its state stays)
-import { askConfirm } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
+import { askConfirm, asking } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 export const buttonVariants = cva(
   ["inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-xs font-medium", "transition-all shrink-0", "disabled:pointer-events-none disabled:opacity-50",
@@ -85,6 +85,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
   const close = () => { touched.current = false; onOpenChange(false); };
   const change = (o: boolean) => {
     if (o) { onOpenChange(o); return; }
+    if (asking()) return;   // as Panel: the question's own Escape is not a close
     if (!(guard && touched.current)) { close(); return; }
     void askConfirm("Discard your unsaved changes?").then((yes) => { if (yes) close(); });
   };
@@ -112,6 +113,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
  *  before), false keeps it open, and a question (the app's confirm dialog) closes it only on yes. */
 function askedClose(o: boolean, confirmClose: (() => boolean | Promise<boolean>) | undefined, onOpenChange: (o: boolean) => void) {
   if (o || !confirmClose) { onOpenChange(o); return; }
+  if (asking()) return;   // a key or click that belongs to an open (or just answered) question never closes the panel below
   const ok = confirmClose();
   if (ok === true) onOpenChange(false);
   else if (ok !== false) void ok.then((yes) => { if (yes) onOpenChange(false); });

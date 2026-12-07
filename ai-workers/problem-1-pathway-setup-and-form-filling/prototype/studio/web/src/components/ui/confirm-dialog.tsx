@@ -21,6 +21,7 @@ export type ConfirmAsk = {
 type Waiting = ConfirmAsk & { answer: (yes: boolean) => void; from: Element | null };
 
 let queue: Waiting[] = [];
+let justAnswered = false;   // true until the event that answered a question has finished (see `asking`)
 const listeners = new Set<() => void>();
 const changed = () => { for (const l of listeners) l(); };
 
@@ -32,6 +33,10 @@ export function askConfirm(ask: string | ConfirmAsk): Promise<boolean> {
   if (listeners.size === 0) return Promise.resolve(false);
   return new Promise<boolean>((resolve) => { queue = [...queue, { ...a, answer: resolve, from: document.activeElement }]; changed(); });
 }
+
+/** True while a question is open, or in the same event that just answered one: the Escape that says no must not also
+ *  close the panel underneath, which would ask again (a layer below can see the same key press). */
+export const asking = (): boolean => queue.length > 0 || justAnswered;
 
 /** For a guard that may be answered at once: `true` passes without asking, otherwise the question is asked. */
 export const sureOr = (ok: boolean, ask: string | ConfirmAsk): boolean | Promise<boolean> => ok || askConfirm(ask);
@@ -57,9 +62,10 @@ export function ConfirmHost() {
   // The question has no trigger button, so focus goes back by hand to where it was when it was asked (WCAG 2.4.3).
   const back = React.useRef<Element | null>(null);
   const settle = (yes: boolean) => {
-    if (!current) return;
+    if (!current || queue[0] !== current) return;   // answered once only (Escape may reach both handlers below)
     back.current = current.from;
     queue = queue.slice(1);
+    justAnswered = true; setTimeout(() => { justAnswered = false; }, 0);
     current.answer(yes);
     changed();
   };
@@ -71,6 +77,10 @@ export function ConfirmHost() {
           <DialogPrimitive.Content role="alertdialog" data-confirm-dialog
             // The safe answer has the focus first, so Enter never throws work away by accident (WAI-ARIA alertdialog).
             onOpenAutoFocus={(e) => { e.preventDefault(); noRef.current?.focus(); }}
+            onEscapeKeyDown={(e) => e.stopImmediatePropagation()}   // this Escape is the answer, not a close for the layer below
+            // The panel below is a separate Radix tree, so Radix may count it, not this question, as the top layer: the
+            // question answers its own Escape (no), and `asking()` keeps the panel from treating it as a close.
+            onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); settle(false); } }}
             onCloseAutoFocus={(e) => { e.preventDefault(); const el = back.current; back.current = null; if (el instanceof HTMLElement && el.isConnected) el.focus(); }}
             // With no second line there is nothing to describe it (Radix's own way to say so: aria-describedby undefined).
             {...(current.detail ? {} : { "aria-describedby": undefined })}

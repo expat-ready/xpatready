@@ -113,10 +113,18 @@ try {
   await p.waitForTimeout(300);
   ok("IR-15 P fail: Enter on the question (focus on Keep editing) keeps the panel and the text; focus is back in the panel",
     (await box(p).count()) === 0 && (await panel(p).count()) === 1 && (await p.locator("[data-raise-body]").inputValue()) === `half a thought ${run}` && await focusInside(p, '[role="dialog"]'));
-  await p.keyboard.press("Escape"); await confirmQuestion(p);
-  await p.keyboard.press("Escape");   // Escape on the question is no
-  await box(p).waitFor({ state: "detached", timeout: 5_000 }).catch(() => undefined); await p.waitForTimeout(300);
-  ok("IR-15 P fail: Escape on the question is no: the panel and the text stay", (await panel(p).count()) === 1 && (await p.locator("[data-raise-body]").inputValue()) === `half a thought ${run}`);
+  // Escape on the question is no, five times over: the same key press must not also reach the panel below and ask again
+  // (a race found while building: Radix may count the panel as the top layer).
+  let left = 0;
+  for (let i = 0; i < 5; i++) {
+    await p.keyboard.press("Escape"); await confirmQuestion(p);
+    await p.keyboard.press("Escape");
+    await box(p).waitFor({ state: "detached", timeout: 5_000 }).catch(() => undefined); await p.waitForTimeout(300);
+    left += await box(p).count();
+    if (await box(p).count()) await answerConfirm(p, false);
+  }
+  ok("IR-15 P fail: Escape on the question is no (5 of 5): no question is left or asked again; the panel and the text stay",
+    left === 0 && (await panel(p).count()) === 1 && (await p.locator("[data-raise-body]").inputValue()) === `half a thought ${run}` && await focusInside(p, '[role="dialog"]'), { left });
   await panel(p).getByRole("button", { name: "Close" }).first().click();   // the corner X
   const q2 = await answerConfirm(p, true);
   await panel(p).waitFor({ state: "detached", timeout: 5_000 }).catch(() => undefined);
