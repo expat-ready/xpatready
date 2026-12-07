@@ -70,3 +70,45 @@ Screen dimensions and journey score: **not applicable.** This is a runtime row w
 * Files outside the brief's touch list: accepted. The row's own words need the port, the gate and the registration.
 
 Verdict: Changes ef3b2c89f4ea125076a8c8e07e30bdcf069b18a8
+
+## Round 2
+
+Reviewed head: `7e87aedd4f48bcfd33feba5ce25be9bb3291d0f5`, diff only (REVIEW.md §6, P-277): `git diff ef3b2c89f4..7e87aedd4f` (code commit 7e87aedd4f; 742cc189d3 holds records only). Nothing outside that diff is raised. Screen dimensions and journey score: still not applicable (runtime row, no screen; the walk is PF-19ms PR 2's).
+Test run: `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf19mi_inbound.ts` gave **90 passed, 0 failed** (84 before, plus the six "R1 …" lines).
+
+**0 Important, 2 Nit, 0 Pre-existing**
+
+### Round-1 findings
+1. **Review 1 (Important, unsubscribe missing on marketing mail sent as a mailbox): resolved, root cause.** `ports/messages.ts:101` (`mailboxRefusal`) now refuses every class but TRANSACTIONAL, before anything is written, so the mailbox path can no longer send a class that owes List-Unsubscribe. The ComposeBody refine that needed `person` for SERVICE/MARKETING is gone, which is consistent with that. The S2 lines prove it and would fail on the old code: MARKETING with consent, and SERVICE, now get "cannot be sent as a mailbox" with nothing sent (`check_pf19mi_inbound.ts:412`). Without consent the answer is 422 with no outbox row (`:406`). TRANSACTIONAL compose is sent, and the same key gives one message (`:413-417`). This also closes break m4 and makes Pre-existing 5 (PF-19ad) moot for this path.
+2. **Review 2 (Important, untested authorisation branch): resolved.** "R1 review 2 fail/pass" (`check_pf19mi_inbound.ts:462-469`) replies to an unfiled `INFO_A` email. `sendCtx` (`:376`) holds `SEND_EMAIL_KEY` but not `RESOLVE_UNMATCHED_KEY`, and gets 404 with nothing sent. A ctx holding both keys is sent to the stranger. If the clause at `reply.ts:73` were deleted, the 404 half would fail, so the test now proves the branch.
+3. **Nit 3 (References cut from the wrong end): resolved.** `reply.ts:86-87` keeps `chain[0]` plus the last 49.
+4. **Nit 4 (fake gate differs from the real one): resolved.** `ports/messages.ts:213` normalises each Cc and breaks at the first refusal, as `ccGate` does.
+5. **Pre-existing 5 (PF-19ad):** unchanged and still logged for the Lead. Option (a) means this PR adds no MARKETING path.
+
+### Break round 1, checked against the diff
+* **M1 (more than 50 Cc → 500): fixed.** `reply.ts:82` returns 422 TOO_MANY_CC in words, with the count and how many to remove, before the outbox. `removeCc` now allows up to 500, so any thread the sync can store can still be answered. Test "R1 break M1" covers both halves.
+* **M2 (permanent 409 after a reconnect): fixed.** `reply.ts:68-70` finds the live CONNECTED row with the same address and owner (`ownerStaffId: null` matches firm mailboxes only). `mayUse` runs on that row, and the visibility clause still reads the email's own row, which has the same owner. With no live row, the 409 now names where to connect. Test "R1 break M2" asserts that the outbox file names the new row.
+* **m1, m2, m3, m7, m8: fixed,** with tests. The key now includes the email id; at most 188 characters, within `MessageSend.idempotencyKey`'s 200. See Nit B for what remains of m1.
+* **m6 (header line over 998 characters): partly fixed,** see Nit A.
+* **m4:** closed by review 1.
+* **Not changed, with reasons:**
+  * m5 (the `+tag` form of a suppressed Cc): accepted as the existing exact-match rule shared by every sender. It goes to the Lead as a consent-store question.
+  * m6's "chain is at most two ids": accepted. It comes from part 1's sync and `MailboxMessage`, which this diff does not touch.
+  * m9 (record visibility): same as round 1's Question. It stays a Lead question tied to PF-19ms PR 1.
+
+### New findings (in the diff)
+A. **Nit: one References line can still pass 998 characters (header length, off by the field name).**
+   * Where: `api/src/platform/messages/mailbox/gmail.ts:219`.
+   * Folding puts one id on each line, but the first line is `References: ` plus an id. `MessageIdHeader` (`ports/mailbox.ts:87`) allows ids of up to 998 characters, so that line can reach 1,010. The S4 "every line ≤ 998" assertion uses short ids only. Real Message-IDs are far shorter, so this is safe to leave.
+   * Fix: cap `MessageIdHeader` at 986 characters, or drop any id that would make its line longer than 998.
+B. **Nit: a repeated answer still reports the new request's Cc (remaining half of break m1, the answer does not match the stored row).**
+   * Where: `reply.ts:106`, with `sendAs`'s return.
+   * With the key now per email, a retry with the same key and a different `removeCc` answers `repeated: true` with the new Cc list. What was sent used the first request's list.
+   * Fix: on `repeated`, read `to`/`cc` from the stored outbox row.
+
+### Questions (left-out work, P-582)
+Round 1's three Questions stand: record visibility on reply (m9, tied to PF-19ms PR 1), the PF-18n notification, and whether Cc counts toward the daily cap. Two more for the Lead:
+* m5: should the Cc and To suppression match strip `+tag`, for all senders?
+* A later row for SERVICE/MARKETING as a mailbox, with List-Unsubscribe, if the product wants it (option (b) of review 1).
+
+Verdict: Approve 7e87aedd4f48bcfd33feba5ce25be9bb3291d0f5

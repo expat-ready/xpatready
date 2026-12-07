@@ -38,3 +38,57 @@ Paths below are under `prototype/studio/`.
 * Logs and audit: `mail.sent` holds ids, counts and states only (no `@`). The worker line names ids and the error class. The copy's `api.log` had no planted subject, body or address. No token was seen in any answer or log.
 
 Verdict: fail ef3b2c89f4ea125076a8c8e07e30bdcf069b18a8
+
+## Round 2
+
+Head 7e87aedd4f48bcfd33feba5ce25be9bb3291d0f5, diff from ef3b2c89 only (`reply.ts`, `gmail.ts`, `ports/messages.ts`, the check). How: round 1's harness run again unchanged, plus a second scratch harness (B1-E1 below) on the same set-up (scratch database on :54329, dropped after). No copy was started this round. The PR's own `check_pf19mi_inbound.ts` was not run here: plain `tsx` cannot read its decorators in this sandbox, and the harness used `--tsconfig api/tsconfig.json`. No product file changed.
+
+### Round 1 findings
+* **M1: fixed.** 60 outside Cc → `422 TOO_MANY_CC` "This reply would copy 60 people; at most 50 can be on Cc. Remove 10 or more, then send."; with 10 removed it is QUEUED. No 500 anywhere. What is left is m11 below (Minor).
+* **M2: fixed.** After a disconnect and reconnect of `info@`, the reply is QUEUED from the new row. The fallback held in every case tried:
+  * the owner's own mailbox, reconnected → goes from the new personal row; a colleague with the send key → 403 COLLEAGUE_MAILBOX;
+  * a personal address later connected as a *firm* mailbox → not used (owner differs): the owner gets 409, a colleague 403;
+  * a firm address later connected by a colleague as their own → not used (409);
+  * the same address connected in firm B → not used by firm A (409), and B on A's email → 404;
+  * a FAILED row → 409 (the live-address unique index means no second live row can exist);
+  * spelling: `msg_address_ok` stores addresses in lower case only, so an exact match is safe.
+  What is left is m10 and m12 below.
+* **m1: fixed for another email** (the key now carries the email id; A5 is a new message). **Still open for the same email:** reply with key `c2` (Cc one@, two@), then again with key `c2` and `removeCc:[one@, two@]` → `{repeated:true, same outboxId, cc:[]}`. The first send went to both people, but the answer says no one was copied. Cause: `reply.ts:143` builds `cc` from the new request, not from the stored row. Minor.
+* **m2: fixed.** `"Keep <keep@other.example>"` and `SUPP+1@…` are removed; `"not an address"` → 422 naming it.
+* **m3: fixed.** OUTBOUND with a colleague first on To is answered to `client-a@…`.
+* **m4: closed.** MARKETING with consent, MARKETING to an unknown person, and SERVICE as a mailbox → `422 REFUSED` "… cannot be sent as a mailbox yet …", nothing written.
+* **m5: unchanged** (`supp+1@` still sent on Cc). This is a question for the Lead, as the builder says.
+* **m6: partly fixed.** References are folded one id a line, and the harness confirmed CRLF, LF and a space-plus-header in a reference are refused by `MailboxOutgoing` before any byte is built. Two problems are left:
+  * With a 998-character Message-ID (which `MessageIdHeader` accepts), `In-Reply-To:` is 1,010 characters and the first `References:` line is 1,009.
+  * **The Cc line is not folded.** 50 ordinary addresses (`person.numberNN@client-company.example`) make a 1,992-character `Cc:` line (`gmail.ts:218`, `m.cc.join(", ")`). Real mail will reach this, unlike the 998-character ids. The RFC 5322 §2.1.1 limit is 998. Gmail's answer was not tested (no live call). Minor.
+  The two-id chain is unchanged (part 1's sync), as the builder says.
+* **m7: fixed** (`"   "` → 422 "write something to send"). **m8: fixed** (195 × `x` + emoji → subject of 199 units, no lone surrogate).
+* **m9: unchanged.** This is a question for the Lead, as the builder says.
+
+### New
+**m10 Minor: a reply queued just before a disconnect and reconnect never goes out, though the same address is live again.** Repro (harness B5):
+1. Reply on a filed email in `info2@` → QUEUED.
+2. Disconnect `info2@`, then connect `info2@` again (a new row).
+3. Run the worker over 8 simulated days → "send failed: try 1 of 5" … "try 5 of 5: FAILED"; the outbox ends `FAILED`.
+
+The outbox file names the old `mailboxId`, and the adapter reads only that row. The route now falls back to the live row (M2), but the worker does not, so a reply accepted with 200 is lost after the person did exactly what the 409 tells them. Expected: the worker resolves the live row the same way the route does (same firm, address and owner), or the send is refused at write time.
+
+**m11 Minor: an email with more than 550 outside people can never be answered.** Repro (harness C1): parent with 299 outside To and 300 outside Cc (the sync keeps up to 500 per field).
+* Reply → 422 "would copy 599 people … Remove 549 or more".
+* `removeCc` of 500 → 422 "Remove 50 or more".
+* `removeCc` of 549 → `422 INVALID removeCc: Too many items: at most 500`.
+
+The words ask for something the same route refuses. Expected: the limit on `removeCc` covers the largest Cc the sync can store (To + Cc, 1,000). Or the 422 says plainly that this email cannot be answered here.
+
+**m12 Minor: the 409 promises that reconnecting fixes it when it cannot.**
+* B1: the firm's `info@` is disconnected, and a colleague has since connected `info@` as their own mailbox. A reply on an old firm email → 409 "Connect it again (Settings → Connections …), then send."
+* B3: the same for a personal address that is now a firm mailbox.
+
+In both cases connecting is refused with `address-in-use` (`connections.ts:177`, one live row per address). This is the same promise round 1's M2 objected to, now only in this narrower case. Expected: when another live row holds the address, the words say so ("This address is now connected as someone else's mailbox").
+
+### What held (round 2)
+* **Plain platform path:** SERVICE and TRANSACTIONAL with no mailbox are QUEUED and both reach the platform adapter. A TRANSACTIONAL with a mailbox is QUEUED, and a SERVICE with a mailbox is refused. Only callers that name a mailbox are affected; `reply.ts` is the only one in `api/src`.
+* **Round 1's held cases:** header injection, firm and staff spellings, gate holds, six concurrent same-key replies → 1 row and 1 send, route shapes, firm B → 404, colleague's mail 403/404, an unfiled firm email by key, and no address or subject in the logs or the `mail.sent` audit.
+* **The new 422s come after the who-may checks:** firm B with a bad body still gets the same 422 as for any id.
+
+Verdict: pass 7e87aedd4f48bcfd33feba5ce25be9bb3291d0f5
