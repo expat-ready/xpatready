@@ -1,0 +1,60 @@
+Shared contract: none changed. `api/src/platform/identity/session/sign-in.ts` opens four of `SignInDoor`'s helpers to the new passkey door (person, personOf, refusedLine, samePerson; no behaviour change) and `PlatformIdentity.localSessionAfterCode` takes an optional `via` for its sign-in line (default unchanged). No migration.
+
+## Explainer
+What changed: a staff member can now add a passkey in My account › Profile (a "Passkeys" row beside "Two-step sign-in", P-934: no new card), sign out, type their email on the sign-in card and choose **Sign in with a passkey**: their fingerprint, face or device PIN signs them in without password or code. A passkey made for another site is refused in our words.
+Why: R1.5's passkey clause (PF-4bp part 3; parts 1-2, the pool pin and PasskeyPort, merged in #5587). Concept `product/screens/PF-4bp/concept.md` r2.1 (§3 rules, §4 layout, §5 contract, §6 words).
+What could break: the sign-in card gains a button under the password form (hidden where the browser has no WebAuthn), and Profile gains one row; the password and code doors are unchanged. On Cognito the passkey doors answer 503 until the Passkey client's secret is supplied (part 2's setting), and a passkey session there gets no refresh cookie yet (see Questions).
+
+## What and why
+PF-4bp part 3, the page half: the HTTP doors around part 2's PasskeyPort (the module card said "No route yet: the doors are the next PR") and the two screens.
+* API, `identity/session/passkey-door.ts` + `PlatformPasskeyController` (routes.ts), registered in `features/platform-staff-read.ts` with `PASSKEY_PORT` (LocalPasskeys on localhost or STUDIO_PUBLIC_URL; CognitoPasskeys from the loader):
+  * `POST /api/platform/session/passkey/start {email}` → `{attempt, options}`; an unknown email or a person with no passkey gets decoy options of the same shape (BR-5), every answer no sooner than 250 ms (Sample).
+  * `POST /api/platform/session/passkey {attempt, credential}` → `{token, tokenType, expiresIn}` (+ the refresh cookie on the stand-in); refused → 401 PASSKEY_REFUSED in our words; used or old attempt → 401 ATTEMPT_EXPIRED; 25 tries per address per 15 minutes then 429 (the password door's Sample number).
+  * `POST /api/platform/me/passkeys/start` and `POST /api/platform/me/passkeys {credential}` → 201; both need a sign-in in the last 5 minutes (BR-3, `requireStepUp`).
+  * Audit lines (BR-6): `platform.staff.passkey_added`, `platform.staff.passkey_refused`, the stand-in's sign-in line saying "passkey, local stand-in", Cognito's `platform.staff.passkey_sign_in`; a refused passkey sign-in writes `sign_in_refused` (passkey refused). No credential id, challenge or email in any line.
+* Web: `modules/platform/passkey.ts` (WebAuthn JSON ↔ ArrayBuffer by hand, no package; the words), "Sign in with a passkey" in `password-sign-in.tsx`, the Passkeys row in `account-page.tsx`.
+
+## Plan
+1. Doors (start, finish, add start, add) on the port, sealed attempt of its own purpose, decoys, limits, step-up, audit. ✔
+2. The page: the button (BR-1: only with WebAuthn), the Profile row and its words. ✔
+3. The row's browser test with Chrome's virtual authenticator, the door's fail tests, mutations. ✔
+4. Review; PR body; qa/built.
+
+## Done when; stop after 3 tries on any one failing check
+Done when: a browser test with a virtual authenticator registers, signs out and signs in with the passkey (pass); a passkey from another relying party is refused in our words (fail); QA-643 re-tested; the reviewer approves.
+* **Pass:** `tests/check_pf4bp_passkey_page_browser.ts` "R1.5 row's pass, 1/3 · 2/3 · 3/3": password + code → Profile › Add a passkey (Chrome's CDP virtual authenticator, user verification on; one resident credential for localhost) → Sign out → email → Sign in with a passkey → My account shows the person.
+* **Fail:** the same file, "R1.5 row's fail (browser)": an authenticator holding only an evil.example passkey → "No passkey for that email on this device, or the sign-in was cancelled. Try again, or sign in with your password.", nothing signed in; and "R1.5 row's fail (BR-5, M4)": an assertion signed by the person's own registered key over evil.example's rpIdHash → 401 PASSKEY_REFUSED "That passkey isn't one you added to ExpatReady. …", no token, no cookie, one refusal line, no sign-in line.
+* **QA-643 re-tested (local half):** a passkey counts as both steps only with user verification: part 2's port contract refuses `uv: false` (`check_pf4bp_passkey_port.ts`), and this PR's browser test signs in with a UV authenticator. The real-pool half (MULTI_FACTOR_WITH_USER_VERIFICATION on staging) is the staging proof, after merge, with the founder's yes (concept §8).
+
+Mutation: passkey-door.ts finish without the "passkey, local stand-in" via -> "R1.5 pass (BR-2) … one sign-in line saying passkey" and "the passkey sign-in wrote its sign-in line" fail (25/29, exit 1)
+Mutation: passkey-door.ts add without requireStepUp -> "R1.5 BR-3 fail: a sign-in older than 5 minutes cannot start or finish adding a passkey" fails (exit 1)
+Mutation: account-page.tsx InvalidStateError not mapped -> "R1.5 fail: adding a second passkey on the same device … said in our words" fails (exit 1)
+Mutation: password-sign-in.tsx passkey button shown without WebAuthn -> "R1.5 BR-1 fail: without WebAuthn the passkey button is not offered" fails (27/28, exit 1)
+Mutation: passkey-door.ts one try per attempt removed -> not caught: PasskeyPort's own one-try-per-challenge answers the same 401 ATTEMPT_EXPIRED (defence in depth, said here, not hidden)
+
+## Checks
+* `tsx --tsconfig api/tsconfig.json studio/tests/check_pf4bp_passkey_page_browser.ts 4441 xr_studio_screens_pk` on a fresh isolated copy (PLATFORM_IDENTITY=local): **29/29, exit 0**, and 29/29 again after the mutations were reverted and the copy restarted.
+* `run-suites.sh --changed origin/main..HEAD` selects nearly every suite (identity/service.ts is shared), so per `/next` §4 the suites of the touched files ran by their usage lines: running at this push; results added before review is posted.
+* `npx tsc --noEmit -p web`: exit 0. `tsc -p api/tsconfig.check.json`: no error in a changed file (the known errors in other tests only).
+* `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base.
+* Walk at 1440 (the test's own steps, screenshots kept on this copy under `product/screens/PF-4bp/screenshots/`): sign-in card with the button and the no-email words; Profile after "Passkey added."; axe clean at 1440 (sign-in card, Profile) and 375 (sign-in card), no sideways scroll at 375, no page error.
+
+## Review findings, each answered once
+Round 1 (screen-reviewer and screen-breaker on c783e3e9d) running at this push.
+
+## Deviations (said, not silent)
+* Limits: the passkey door keeps its own per-address counter at the password door's number (25 per 15 minutes) instead of sharing the password door's counters (concept m1 says "its counters"): a passkey cannot be guessed, so a shared counter would only let wrong passwords lock passkeys out. Say if you want them shared.
+* The Profile row adds only; the list of passkeys and Remove (concept §4) are not here: part 4 (Questions).
+
+## Questions
+Question for the tech lead (recommendation first): **a part 4 row for what the concept names and this PR leaves out**, each needing the Cognito half: (1) the Profile list and Remove (ListWebAuthnCredentials, DeleteWebAuthnCredential with the person's token; PasskeyPort gains list and remove, both adapters, the contract); (2) BR-4, passkey MFA on and off and the reset clean-up (M3); (3) the refresh cookie through the Passkey client with SECRET_HASH (M2: today a Cognito passkey session gets no cookie, so the person signs in again after the hour). Recommend one row, 2 PRs (port + API, then the Profile list), runtime lane; R1.5's passkey clause then needs the staging proof (concept §8) for "on the real pool". No `Completes: R1.5` here for that reason.
+
+Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (only the PF-4bp row), open PRs (41 open: none on passkeys besides qa's #5753, which asks for this part), main's code at b996ab692 (`passkey` in api/web/tests: part 2's port, contract and fixtures only; no route, no web file) and qa/BUGS.md (QA-643 only); none.
+Docs read: none (no new library API: WebAuthn is the browser's own `navigator.credentials` per W3C WebAuthn L3, read for part 2; Chrome DevTools Protocol `WebAuthn.enable`, `addVirtualAuthenticator`, `addCredential`, `getCredentials` through Playwright's `newCDPSession`, as pinned Playwright exposes them; no package added).
+Cost: US$0 (no model call; live AI off; no priced button). Context share: about 45% of this session.
+On the demo: at :4400 open My account › Profile, sign in with the Sample password and code, choose Add a passkey (a device with a fingerprint, face or PIN, on http://localhost), sign out, type the email and choose Sign in with a passkey. The stand-in keeps passkeys in memory: a restart forgets them.
+Card unchanged: the row's items are in `api/src/platform/MODULE.rows/PF-4bp.md` (part 3 lines added) and the new `web/src/MODULE.rows/PF-4bp.md`.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_0193mKowr83m49HDtSkH7V5f
