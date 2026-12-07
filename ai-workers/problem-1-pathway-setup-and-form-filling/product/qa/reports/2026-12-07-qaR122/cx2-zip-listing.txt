@@ -1,0 +1,374 @@
+file: firm-data-2026-12-07.zip (46119 bytes)
+top level: README.txt, case-side, client-money, front-office, platform
+
+platform/firm-profile.csv
+platform/staff.csv
+platform/staff-roles.csv
+platform/staff-licences.csv
+platform/settings.csv
+platform/offices.csv
+platform/terms-accepted.csv
+platform/consents.csv
+platform/consent-withdrawals.csv
+platform/message-templates.csv
+platform/message-template-versions.csv
+platform/messages.csv
+platform/message-events.csv
+platform/complaints.csv
+platform/complaint-events.csv
+platform/subscriptions.csv
+platform/subscription-changes.csv
+platform/storage-over.csv
+platform/limit-changes.csv
+platform/signup-links.csv
+platform/staff-invitations.csv
+platform/sign-outs.csv
+platform/staff-offices.csv
+platform/notification-preferences.csv
+platform/account-manager.csv
+platform/demo-firm.csv
+platform/web-address.csv
+platform/web-address-history.csv
+platform/feature-usage.csv
+platform/banner-dismissals.csv
+platform/custom-fields.csv
+platform/custom-values.csv
+platform/saved-views.csv
+platform/tasks.csv
+platform/stored-files.csv
+platform/automations.csv
+platform/automation-steps.csv
+platform/automation-runs.csv
+platform/automation-step-runs.csv
+platform/bulk-sends.csv
+platform/bulk-recipients.csv
+platform/client-accounts.csv
+platform/client-invitations.csv
+platform/message-settings.csv
+platform/consent-wordings.csv
+platform/suppressions.csv
+platform/notifications.csv
+platform/mailboxes.csv
+platform/emails.csv
+platform/unmatched-emails.csv
+platform/address-links.csv
+platform/import-batches.csv
+platform/import-rows.csv
+platform/import-mappings.csv
+platform/import-attestations.csv
+platform/legal-holds.csv
+platform/breach-notices.csv
+platform/support-tickets.csv
+platform/support-messages.csv
+platform/person-exports.csv
+platform/firm-exports.csv
+platform/audit-trail.csv
+case-side/clients.csv
+case-side/cases.csv
+case-side/case-stages.csv
+case-side/case-team.csv
+case-side/case-decisions.csv
+case-side/case-milestones.csv
+case-side/case-tasks.csv
+case-side/case-notes.csv
+case-side/parties.csv
+case-side/party-profiles.csv
+case-side/party-relationships.csv
+case-side/case-participants.csv
+case-side/case-at-risk.csv
+case-side/answer-subjects.csv
+case-side/answers.csv
+case-side/answer-rows.csv
+case-side/group-answers.csv
+case-side/entered-sections.csv
+case-side/submission-groups.csv
+case-side/filings.csv
+case-side/filing-applicants.csv
+case-side/filing-items.csv
+case-side/filing-form-additions.csv
+case-side/filing-changes.csv
+case-side/assessments.csv
+case-side/assessment-overrides.csv
+case-side/assessment-reviews.csv
+case-side/form-inputs.csv
+case-side/forms.csv
+case-side/validated-copies.csv
+case-side/sign-steps.csv
+case-side/submission-records.csv
+case-side/submission-person-records.csv
+case-side/submission-corrections.csv
+case-side/review-rounds.csv
+case-side/review-round-filings.csv
+case-side/review-round-forms.csv
+case-side/review-checks.csv
+case-side/review-findings.csv
+case-side/filing-reviews.csv
+case-side/readiness-passes.csv
+case-side/client-links.csv
+case-side/documents.csv
+case-side/signed-scans.csv
+case-side/fee-receipts.csv
+case-side/checklist.csv
+case-side/document-reads.csv
+case-side/document-read-values.csv
+case-side/answer-checks.csv
+client-money/payment-settings.csv
+client-money/payment-accounts.csv
+client-money/number-series.csv
+client-money/tax-treatments.csv
+client-money/invoices.csv
+client-money/invoice-lines.csv
+client-money/credit-notes.csv
+client-money/write-offs.csv
+client-money/payment-plans.csv
+client-money/instalments.csv
+client-money/payments.csv
+client-money/refunds.csv
+client-money/receipts.csv
+client-money/trust-requests.csv
+client-money/trust-entries.csv
+client-money/credit-entries.csv
+client-money/move-batches.csv
+client-money/move-lines.csv
+client-money/monthly-checks.csv
+front-office/sales-setup.csv
+front-office/people.csv
+front-office/leads.csv
+front-office/lead-attribution.csv
+front-office/companies.csv
+front-office/company-contacts.csv
+front-office/prospects.csv
+front-office/stages.csv
+front-office/reasons.csv
+front-office/stage-moves.csv
+front-office/calls.csv
+front-office/notes.csv
+front-office/web-forms.csv
+front-office/arrivals.csv
+front-office/services.csv
+front-office/assignment-rules.csv
+front-office/consultation-types.csv
+front-office/availability-sets.csv
+front-office/availability.csv
+front-office/consultation-hosts.csv
+front-office/time-off.csv
+front-office/bookings.csv
+front-office/booking-video-links.csv
+front-office/video-preferences.csv
+front-office/calendar-connections.csv
+front-office/calendar-events.csv
+front-office/consultation-records.csv
+front-office/conflict-checks.csv
+front-office/identity-checks.csv
+front-office/duplicate-reviews.csv
+front-office/duplicate-merges.csv
+front-office/retainer-templates.csv
+front-office/retainers.csv
+front-office/retainer-versions.csv
+front-office/retainer-fee-rows.csv
+front-office/signature-requests.csv
+front-office/signers.csv
+front-office/signing-documents.csv
+front-office/signing-evidence.csv
+front-office/client-updates.csv
+front-office/portal-activity.csv
+front-office/assessment-facts.csv
+front-office/assessments.csv
+front-office/assessment-overrides.csv
+front-office/assessment-reviews.csv
+front-office/assessment-client-copies.csv
+README.txt
+
+README lines on what is left out:
+README.txt: case-side: Cases, then forms, then documents. Each case document the virus scan passed is included; one quarantined, still being scanned or never scanned is listed in documents.csv only. Each filled form, validated copy, signed scan and fee receipt is included, named by its row's id, once its bytes match the sha256 its row holds. A location on our server (path) and a link's sign-in secret are not included.
+README.txt: client-money: Amounts are whole minor units beside their own currency; nothing is converted or added across currencies. A payment's evidence file is included once the virus check passed it. An invoice's or trust request's pay link and a payment's retry key are not included.
+README.txt: front-office: Each signed document is listed with its sealed copy and its audit trail; a retainer signed offline has its signed copy; a kept identity document copy is included; each client copy of an assessment is included. Each retainer template's current file is included, not its earlier files. Booking links, a signer's one-time code and session, and the signing provider's raw notices are not included.
+
+---- README.txt
+Full data download of Sample solo practice
+Made 2026-12-07T06:09:39.573Z.
+Nothing in this download is masked: it holds personal data. Keep it safe.
+Each .csv file is UTF-8 with a header row. A text cell that starts with =, +, -, @ or a tab is written with a leading ' so a spreadsheet shows it as text.
+Amounts are whole minor units (cents) beside their own currency column: never converted, never added across currencies.
+
+platform/firm-profile.csv: Firm profile (1 rows).
+platform/staff.csv: Staff (2 rows).
+platform/staff-roles.csv: Staff roles (3 rows).
+platform/staff-licences.csv: Staff licences (1 rows).
+platform/settings.csv: Firm settings (1 rows).
+platform/offices.csv: Offices (0 rows).
+platform/terms-accepted.csv: Terms accepted (3 rows).
+platform/consents.csv: Message consents (0 rows).
+platform/consent-withdrawals.csv: Consent withdrawals (0 rows).
+platform/message-templates.csv: Message templates (0 rows).
+platform/message-template-versions.csv: Message template versions (0 rows).
+platform/messages.csv: Messages sent (0 rows).
+platform/message-events.csv: Message events (0 rows).
+platform/complaints.csv: Complaints (0 rows).
+platform/complaint-events.csv: Complaint handling steps (0 rows).
+platform/subscriptions.csv: Subscription (1 rows).
+platform/subscription-changes.csv: Subscription changes (0 rows).
+platform/storage-over.csv: Storage over the plan (0 rows).
+platform/limit-changes.csv: Limit changes applied to the firm (0 rows).
+platform/signup-links.csv: Sign-up links (0 rows).
+platform/staff-invitations.csv: Staff invitations (0 rows).
+platform/sign-outs.csv: Staff signed out everywhere (1 rows).
+platform/staff-offices.csv: Staff offices (0 rows).
+platform/notification-preferences.csv: Notification preferences (0 rows).
+platform/account-manager.csv: Account manager (0 rows).
+platform/demo-firm.csv: Demo firm mark (0 rows).
+platform/web-address.csv: Web address (1 rows).
+platform/web-address-history.csv: Web address history (0 rows).
+platform/feature-usage.csv: Features used each day (0 rows).
+platform/banner-dismissals.csv: Notices closed by staff (0 rows).
+platform/custom-fields.csv: Custom fields (0 rows).
+platform/custom-values.csv: Custom field values (0 rows).
+platform/saved-views.csv: Saved views (0 rows).
+platform/tasks.csv: Tasks (0 rows).
+platform/stored-files.csv: Stored file records (0 rows).
+platform/automations.csv: Automations (0 rows).
+platform/automation-steps.csv: Automation steps (0 rows).
+platform/automation-runs.csv: Automation runs (0 rows).
+platform/automation-step-runs.csv: Automation step runs (0 rows).
+platform/bulk-sends.csv: Bulk sends (0 rows).
+platform/bulk-recipients.csv: Bulk send recipients (0 rows).
+platform/client-accounts.csv: Client portal accounts (0 rows).
+platform/client-invitations.csv: Client portal invitations (0 rows).
+platform/message-settings.csv: Message settings (1 rows).
+platform/consent-wordings.csv: Consent wordings (1 rows).
+platform/suppressions.csv: Addresses not to message (0 rows).
+platform/notifications.csv: Notifications (0 rows).
+platform/mailboxes.csv: Connected mailboxes (0 rows).
+platform/emails.csv: Emails (0 rows).
+platform/unmatched-emails.csv: Emails not yet filed (0 rows).
+platform/address-links.csv: Addresses linked to records (0 rows).
+platform/import-batches.csv: Data imports (0 rows).
+platform/import-rows.csv: Data import rows (0 rows).
+platform/import-mappings.csv: Data import column mappings (0 rows).
+platform/import-attestations.csv: Data import attestations (0 rows).
+platform/legal-holds.csv: Legal holds (0 rows).
+platform/breach-notices.csv: Breach notices (0 rows).
+platform/support-tickets.csv: Support tickets (0 rows).
+platform/support-messages.csv: Support ticket messages (0 rows).
+platform/person-exports.csv: One person's data downloads (0 rows).
+platform/firm-exports.csv: Full data downloads (1 rows).
+platform/audit-trail.csv: Audit trail (6 rows).
+platform: Cases, forms and documents are under case-side/; the front office under front-office/; client money (invoices, payments, trust entries) under client-money/. A sign-in secret (a password's hash, a link's token) is never in this download.
+case-side/clients.csv: Clients (0 rows).
+case-side/cases.csv: Cases (0 rows).
+case-side/case-stages.csv: Case stages (0 rows).
+case-side/case-team.csv: Case team (0 rows).
+case-side/case-decisions.csv: Decisions and withdrawals (0 rows).
+case-side/case-milestones.csv: Case milestones (0 rows).
+case-side/case-tasks.csv: Case tasks (0 rows).
+case-side/case-notes.csv: Case notes (every version) (0 rows).
+case-side/parties.csv: People and organisations on cases (0 rows).
+case-side/party-profiles.csv: Their profiles (0 rows).
+case-side/party-relationships.csv: Family and other relationships (0 rows).
+case-side/case-participants.csv: Who is on each case (0 rows).
+case-side/case-at-risk.csv: At-risk marks (a government deadline passed) (0 rows).
+case-side/answer-subjects.csv: Each person answered for (0 rows).
+case-side/answers.csv: Answers (with their history) (0 rows).
+case-side/answer-rows.csv: Repeating answer rows (removed rows kept, marked) (0 rows).
+case-side/group-answers.csv: Answers in repeating rows (0 rows).
+case-side/entered-sections.csv: Sections marked entered (0 rows).
+case-side/submission-groups.csv: Submission groups (0 rows).
+case-side/filings.csv: Filings (0 rows).
+case-side/filing-applicants.csv: Applicants on each filing (0 rows).
+case-side/filing-items.csv: Forms and other items on each filing (0 rows).
+case-side/filing-form-additions.csv: Forms added to a filing (0 rows).
+case-side/filing-changes.csv: Filing changes (0 rows).
+case-side/assessments.csv: Eligibility assessments (0 rows).
+case-side/assessment-overrides.csv: Assessment overrides (0 rows).
+case-side/assessment-reviews.csv: Assessment reviews (0 rows).
+case-side/form-inputs.csv: The answers each form was filled from (frozen copies) (0 rows).
+case-side/forms.csv: Filled forms (0 rows).
+case-side/validated-copies.csv: Validated form copies (0 rows).
+case-side/sign-steps.csv: Signing steps (0 rows).
+case-side/submission-records.csv: Submission records (0 rows).
+case-side/submission-person-records.csv: Each person's submission record (0 rows).
+case-side/submission-corrections.csv: Submission record corrections (0 rows).
+case-side/review-rounds.csv: Review rounds (0 rows).
+case-side/review-round-filings.csv: Filings in each review round (0 rows).
+case-side/review-round-forms.csv: Forms in each review round (0 rows).
+case-side/review-checks.csv: Review checks (0 rows).
+case-side/review-findings.csv: Review findings (0 rows).
+case-side/filing-reviews.csv: Filing reviews (0 rows).
+case-side/readiness-passes.csv: Ready to file passes (0 rows).
+case-side/client-links.csv: Links sent to people on a case (0 rows).
+case-side/documents.csv: Case documents (0 rows).
+case-side/signed-scans.csv: Signed form scans (0 rows).
+case-side/fee-receipts.csv: Fee receipts (0 rows).
+case-side/checklist.csv: Document checklist lines and their decisions (0 rows).
+case-side/document-reads.csv: Document reads (0 rows).
+case-side/document-read-values.csv: Values read from documents (0 rows).
+case-side/answer-checks.csv: Answers checked against documents (0 rows).
+case-side: Cases, then forms, then documents. Each case document the virus scan passed is included; one quarantined, still being scanned or never scanned is listed in documents.csv only. Each filled form, validated copy, signed scan and fee receipt is included, named by its row's id, once its bytes match the sha256 its row holds. A location on our server (path) and a link's sign-in secret are not included.
+client-money/payment-settings.csv: Payment settings (0 rows).
+client-money/payment-accounts.csv: Card payment accounts (0 rows).
+client-money/number-series.csv: Invoice, receipt and request numbering (0 rows).
+client-money/tax-treatments.csv: Tax treatment of clients (0 rows).
+client-money/invoices.csv: Invoices (0 rows).
+client-money/invoice-lines.csv: Invoice lines (0 rows).
+client-money/credit-notes.csv: Credit notes (0 rows).
+client-money/write-offs.csv: Write-offs (0 rows).
+client-money/payment-plans.csv: Payment plans (0 rows).
+client-money/instalments.csv: Payment plan instalments (0 rows).
+client-money/payments.csv: Payments (0 rows).
+client-money/refunds.csv: Refunds (0 rows).
+client-money/receipts.csv: Receipts (0 rows).
+client-money/trust-requests.csv: Trust (retainer) requests (0 rows).
+client-money/trust-entries.csv: Trust ledger entries (0 rows).
+client-money/credit-entries.csv: Money held to a client's credit (0 rows).
+client-money/move-batches.csv: Moves between operating and trust (0 rows).
+client-money/move-lines.csv: Move lines (0 rows).
+client-money/monthly-checks.csv: Monthly trust checks (0 rows).
+client-money: Amounts are whole minor units beside their own currency; nothing is converted or added across currencies. A payment's evidence file is included once the virus check passed it. An invoice's or trust request's pay link and a payment's retry key are not included.
+front-office/sales-setup.csv: Sales set-up (1 rows).
+front-office/people.csv: People (0 rows).
+front-office/leads.csv: Leads (0 rows).
+front-office/lead-attribution.csv: Lead attribution (0 rows).
+front-office/companies.csv: Companies (0 rows).
+front-office/company-contacts.csv: Company contacts (0 rows).
+front-office/prospects.csv: Prospects (0 rows).
+front-office/stages.csv: Stages (16 rows).
+front-office/reasons.csv: Reasons (14 rows).
+front-office/stage-moves.csv: Stage history (0 rows).
+front-office/calls.csv: Calls (0 rows).
+front-office/notes.csv: Notes (0 rows).
+front-office/web-forms.csv: Web forms (1 rows).
+front-office/arrivals.csv: Arrivals from the web form and other doors (0 rows).
+front-office/services.csv: Services (0 rows).
+front-office/assignment-rules.csv: Assignment rules (0 rows).
+front-office/consultation-types.csv: Consultation types (0 rows).
+front-office/availability-sets.csv: Availability sets (0 rows).
+front-office/availability.csv: Availability windows (0 rows).
+front-office/consultation-hosts.csv: Consultation hosts (0 rows).
+front-office/time-off.csv: Time off (0 rows).
+front-office/bookings.csv: Bookings (0 rows).
+front-office/booking-video-links.csv: Booking video links (0 rows).
+front-office/video-preferences.csv: Staff video preferences (0 rows).
+front-office/calendar-connections.csv: Staff calendar connections (0 rows).
+front-office/calendar-events.csv: Bookings written to staff calendars (0 rows).
+front-office/consultation-records.csv: Consultation records (0 rows).
+front-office/conflict-checks.csv: Conflict checks (0 rows).
+front-office/identity-checks.csv: Identity checks (0 rows).
+front-office/duplicate-reviews.csv: Duplicate reviews (0 rows).
+front-office/duplicate-merges.csv: Duplicate merges (0 rows).
+front-office/retainer-templates.csv: Retainer templates (0 rows).
+front-office/retainers.csv: Retainers (0 rows).
+front-office/retainer-versions.csv: Retainer versions (0 rows).
+front-office/retainer-fee-rows.csv: Retainer fee rows (0 rows).
+front-office/signature-requests.csv: Signature requests (0 rows).
+front-office/signers.csv: Signers (0 rows).
+front-office/signing-documents.csv: Documents sent for signing (0 rows).
+front-office/signing-evidence.csv: Signing evidence (sealed documents and audit trails) (0 rows).
+front-office/client-updates.csv: Updates sent to clients (0 rows).
+front-office/portal-activity.csv: Client portal activity (0 rows).
+front-office/assessment-facts.csv: Assessment answers (0 rows).
+front-office/assessments.csv: Eligibility assessments (0 rows).
+front-office/assessment-overrides.csv: Assessment overrides (0 rows).
+front-office/assessment-reviews.csv: Assessment reviews (0 rows).
+front-office/assessment-client-copies.csv: Assessment client copies (0 rows).
+front-office: Each signed document is listed with its sealed copy and its audit trail; a retainer signed offline has its signed copy; a kept identity document copy is included; each client copy of an assessment is included. Each retainer template's current file is included, not its earlier files. Booking links, a signer's one-time code and session, and the signing provider's raw notices are not included.
+

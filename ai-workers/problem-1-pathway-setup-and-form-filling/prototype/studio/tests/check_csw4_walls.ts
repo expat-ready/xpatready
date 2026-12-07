@@ -236,8 +236,7 @@ function walls(db: string, round: number) {
     { toFiling: toFiling.err.split("\n")[0], toLink: toLink.err.split("\n")[0], ownFiling: ownFiling.err.split("\n")[0] });
   // Breaker run 2 M2: no function the wall reader owns that builds SQL at run time (EXECUTE ... format) is runnable by the
   // app's roles (fo_dup_live_party read any walled row's column through a temporary table named like its table).
-  const dynamic = sqlIn(db, `select coalesce(string_agg(p.proname, ',' order by p.proname), '') from pg_proc p where p.proowner = 'xr_wall_reader'::regrole and regexp_replace(p.prosrc, 'execute\\s+(function|procedure)', '', 'gi') ~* '\\mexecute\\M'
-    and (has_function_privilege('xr_app', p.oid, 'EXECUTE') or has_function_privilege('xr_staff_bypass', p.oid, 'EXECUTE'))`);
+  const dynamic = sqlIn(db, DYNAMIC_OPEN(`and not ${DYNAMIC_EXCEPTION}`));
   ok(`CS-W4 round ${round} fail (breaker run 2 M2): no reader-owned function that builds SQL at run time is runnable by xr_app or xr_staff_bypass (fo_dup_live_party among them)`, dynamic === "", dynamic);
   if (round === 1) {
     // Lead 44 on #5534: part 2's migration refuses to wall a table holding a row with no firm (its $nullfirm$ block, run
@@ -312,9 +311,37 @@ function walls(db: string, round: number) {
     ok("CS-W4 part 3c fail (review I2): fill_queue_restart and fill_copy_no_case_firm run as the wall reader with search_path pinned, only xr_app (and the owner) may run them, and they return only ids and cases, or a count",
       rights2 === "fill_copy_no_case_firm|true|xr_wall_reader|search_path=pg_catalog, public, pg_temp|xr_app,xr_wall_reader|false|integer ; fill_queue_restart|true|xr_wall_reader|search_path=pg_catalog, public, pg_temp|xr_app,xr_wall_reader|false|TABLE(id uuid, case_id uuid)", rights2);
     sqlIn(db, "grant execute on function fo_dup_live_party() to public");
-    const again = sqlIn(db, `select coalesce(string_agg(p.proname, ','), '') from pg_proc p where p.proowner = 'xr_wall_reader'::regrole and regexp_replace(p.prosrc, 'execute\\s+(function|procedure)', '', 'gi') ~* '\\mexecute\\M' and has_function_privilege('xr_app', p.oid, 'EXECUTE')`);
+    const again = sqlIn(db, DYNAMIC_OPEN(`and not ${DYNAMIC_EXCEPTION}`));
     ok("CS-W4 fail (planted, breaker run 2 M2): with fo_dup_live_party open to PUBLIC again, the line above names it", again === "fo_dup_live_party", again);
     sqlIn(db, "revoke execute on function fo_dup_live_party() from public");
+    // The one exception (Lead 48 on #5609): (a) it covers no other function; (b) the same body under another name, or the
+    // same name with another signature, still fails; (c) the function keeps its owner, SECURITY DEFINER, pinned search_path
+    // and EXECUTE for xr_data only (planted: open to PUBLIC, the line names it).
+    const covered = sqlIn(db, `select coalesce(string_agg(p.oid::regprocedure::text, ',' order by 1), '') from pg_proc p where ${DYNAMIC_EXCEPTION}`);
+    const without = sqlIn(db, DYNAMIC_OPEN(""));
+    ok("CS-W4 fail (exception, Lead 48 on #5609): the M2 exception covers exactly one function, public.plat_firm_rows_left(uuid, text[]); with it off, the M2 line names that function and no other",
+      covered === "plat_firm_rows_left(uuid,text[])" && without === "plat_firm_rows_left", { covered, without });
+    const body = sqlIn(db, "select prosrc from pg_proc where oid = 'public.plat_firm_rows_left(uuid, text[])'::regprocedure");
+    const tag = `$csw4_${process.pid}$`;
+    sqlIn(db, `create function public.plat_firm_rows_copy(p_firm uuid, p_kept text[]) returns text[] language plpgsql stable as ${tag}${body}${tag};
+      create function public.plat_firm_rows_left(p_firm uuid) returns text[] language plpgsql stable as ${tag}${body.replaceAll("p_kept", "'{}'::text[]")}${tag};
+      alter function public.plat_firm_rows_copy(uuid, text[]) owner to xr_wall_reader; alter function public.plat_firm_rows_left(uuid) owner to xr_wall_reader;
+      revoke all on function public.plat_firm_rows_copy(uuid, text[]) from public; revoke all on function public.plat_firm_rows_left(uuid) from public;
+      grant execute on function public.plat_firm_rows_copy(uuid, text[]) to xr_data; grant execute on function public.plat_firm_rows_left(uuid) to xr_data`);
+    const copies = sqlIn(db, DYNAMIC_OPEN(`and not ${DYNAMIC_EXCEPTION}`));
+    sqlIn(db, "drop function public.plat_firm_rows_copy(uuid, text[]); drop function public.plat_firm_rows_left(uuid)");
+    ok("CS-W4 fail (planted, exception): the same body under another name, and the same name with another signature, are both still named by the M2 line",
+      copies === "plat_firm_rows_copy,plat_firm_rows_left", copies);
+    const shapeOf = () => sqlIn(db, `select p.proowner::regrole::text || '|' || p.prosecdef || '|' || coalesce(array_to_string(p.proconfig, ';'), '') || '|' ||
+      (select coalesce(string_agg(a.grantee::regrole::text, ',' order by 1), '') from aclexplode(p.proacl) a where a.privilege_type = 'EXECUTE' and a.grantee <> p.proowner)
+      from pg_proc p where p.oid = 'public.plat_firm_rows_left(uuid, text[])'::regprocedure`);
+    const SHAPE = "xr_wall_reader|true|search_path=pg_catalog, public, pg_temp|xr_data";
+    const shapeNow = shapeOf();
+    sqlIn(db, "grant execute on function public.plat_firm_rows_left(uuid, text[]) to public");
+    const shapeOpen = shapeOf();
+    sqlIn(db, "revoke execute on function public.plat_firm_rows_left(uuid, text[]) from public");
+    ok("CS-W4 fail (exception): the excepted function stays owned by xr_wall_reader, SECURITY DEFINER, search_path pinned, EXECUTE for xr_data only (planted: open to PUBLIC, the shape differs)",
+      shapeNow === SHAPE && shapeOpen !== SHAPE && shapeOf() === SHAPE, { shapeNow, shapeOpen });
     const owner = sqlIn(db, "select proowner::regrole::text from pg_proc where oid = 'case_firm_fill()'::regprocedure");
     sqlIn(db, "alter function case_firm_fill() security definer; alter function case_firm_fill() owner to xr_wall_reader");
     const leaked = attach("case_firm_fill");
@@ -329,6 +356,22 @@ function walls(db: string, round: number) {
     sqlIn(db, "alter table sign_step enable row level security, force row level security");
   }
 }
+
+// Breaker run 2 M2's one exception (Lead 48 on #5609, option A): public.plat_firm_rows_left(uuid, text[]), PF-11c part 2's
+// "no rows left" read, by schema-qualified name and exact argument types. It builds SQL at run time, but:
+//   1. its two values (the firm's id and the firm's key read from platform_firm) are passed as typed parameters (USING $1
+//      uuid, $2 text), never pasted into the SQL text; p_kept is only compared in PL/pgSQL, never run;
+//   2. the table and schema names come only from the catalogue, quoted with %I;
+//   3. xr_app has no CREATE on public (20261121230000_pf8b_f4_reader_create), and temporary schemas (pg_temp_*) are left out;
+//   4. it answers only for a DELETED firm, in that firm's scope or with no firm scope (the daily sweep); the DELETED state
+//      must be committed (a firm row the caller's own transaction wrote is refused, round 5 break m1).
+// The lines in round 1 prove it covers no other function, that a copy under another name or signature still fails, and
+// that the function keeps its owner, SECURITY DEFINER, pinned search_path and EXECUTE for xr_data only.
+const DYNAMIC_EXCEPTION = "p.oid is not distinct from to_regprocedure('public.plat_firm_rows_left(uuid, text[])')";
+/** The reader-owned functions that build SQL at run time and that the app's roles can run, `extra` narrowing them. */
+const DYNAMIC_OPEN = (extra: string) => `select coalesce(string_agg(p.proname, ',' order by p.proname), '') from pg_proc p where p.proowner = 'xr_wall_reader'::regrole
+    and regexp_replace(p.prosrc, 'execute\\s+(function|procedure)', '', 'gi') ~* '\\mexecute\\M'
+    and (has_function_privilege('xr_app', p.oid, 'EXECUTE') or has_function_privilege('xr_staff_bypass', p.oid, 'EXECUTE')) ${extra}`;
 
 function round(n: number) {
   const DB = `xr_studio_csw4_${process.pid}_${n}`;

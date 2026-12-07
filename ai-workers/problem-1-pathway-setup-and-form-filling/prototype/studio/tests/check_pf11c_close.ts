@@ -119,7 +119,8 @@ try {
     const use = bypassUses()[`job:${CLOSURE_QUEUE}`];
     ok("job fail: its bypass use is declared beside it (P-785 (2)), outside a request only, audited per firm", use?.outside === true && use.audit === "per-firm" && use.routes.length === 0, use);
     const p = (closureFeature.providers ?? []) as { provide?: unknown; inject?: unknown[] }[];
-    ok("feature pass: platform-firm-closure.ts registers FirmClosure (legal holds, PF-14's runner, the archive when one is wired) and no route", p.length === 1 && p[0].provide === FirmClosure && (p[0].inject?.length ?? 0) === 5 && !("controllers" in closureFeature));
+    const c = p.find((x) => x.provide === FirmClosure);   // PF-11c part 2 adds the purge registry and the purge beside it
+    ok("feature pass: platform-firm-closure.ts registers FirmClosure (legal holds, PF-14's runner, the archive when one is wired) and no route", c !== undefined && (c.inject?.length ?? 0) === 5 && !("controllers" in closureFeature));
   }
 
   // ------------------------------------------------------------------------- the clock: day 0 to day 89, nothing happens

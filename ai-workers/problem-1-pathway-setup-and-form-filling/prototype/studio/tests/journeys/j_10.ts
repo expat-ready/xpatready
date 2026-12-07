@@ -24,7 +24,7 @@
 //      as PF-28's check, tests/lib/routes.ts), its keys taken from strict({..}), z.object({..}), z.strictObject({..}),
 //      query(..) and their .extend/.pick/.omit/.refine chains.
 //   W3 over-long fields, by length, never by type: every field a route declares (required and optional; body and query)
-//      is sent alone at 20,001 characters (query: 2,000): a field error naming it in plain words, never 2xx, 413 or 500.
+//      is sent alone at 20,001 characters (query: 2,000; a provider's return, 4,097): a field error naming it in plain words, never 2xx, 413 or 500.
 //      A field the answer calls "must be a number / a list / ..." is not a string field and is not counted; a route
 //      whose fields are all of that kind is listed as having no string field, not counted as passed. Path keys that
 //      are strings (firm key, slug, token, kind) are sent at 600 characters: 404 (or 410 for a token) or a field error,
@@ -368,23 +368,46 @@ try {
   // plat_system_session (PF-116) is the signed-in staff member's own session row, written on their first request, like platform_session.
   // plat_system_integration (R1.119, PF-119) is the health job's own row per service, written every 5 minutes in the background
   // whatever the probes do (nightly 47594909044: "plat_system_integration:0" when its first round fell inside the sweep).
+  // QA-N6: a Sample banner, in a window far ahead, so the banner doors' probes reach their body checks (a missing banner is
+  // the one 404 before any field is read); seeded before the counts, like the operator above.
+  const bannerId = sql(`insert into plat_banner (id, message_en, message_fr, start_at, end_at, created_by, created_by_name) values (gen_random_uuid(), 'Sample banner J-10', 'Bannière Sample J-10', now() + interval '400 days', now() + interval '401 days', 'staff:${opId}', 'Sample Operator J10') returning id`);
+  // QA-863: a Sample entry in ExpatReady's own template catalogue (PF-120 part 1). A fresh copy's catalogue is empty, so every
+  // key was the one 404 before the body (QA-884); a library template by email lets the draft and publish doors read their body.
+  const systemTemplateKey = sql(`insert into plat_template_catalogue (key, name, kind, owning_module, recipient, priority, release, channels, default_purpose, fields, created_by, created_by_name) values ('sample.j10.library', 'Sample library template J-10', 'LIBRARY', 'Sample module', 'Sample recipient', 'GOOD', 'R1', array['EMAIL']::"MsgChannel"[], 'SERVICE', '{}'::jsonb, 'staff:${opId}', 'Sample Operator J10') on conflict (key) do nothing returning key`) || "sample.j10.library";
   let before = rows();
   for (let n = 0; n < 15; n++) { await new Promise((r) => setTimeout(r, 2_000)); const again = rows(); if (again === before) break; before = again; }
   // Path keys that are not record ids, with the Sample firm's real values; a key with no value here gets a random one
   // (see the header: a builder who seeds one adds it here).
-  const REAL: Record<string, string> = { ":firmKey": "sample-firm", ":kind": "logo", ":slug": sql(`select coalesce(min(slug), '') from fo_consultation_type where firm_id = (select id from platform_firm where key = 'sample-firm') and active and show_on_booking_page and deleted_at is null`) };
+  // QA-N6 (QA-863 a, b, c, f): the path keys whose door checks the key before the body: a firm switch's name, a platform
+  // switch's key, a registry setting's key, a step's position, the money party kind, a well-shaped (unknown) signing link
+  // (a malformed link is the one 404 before the body; a well-shaped one is read, then not found), the Sample banner.
+  const REAL: Record<string, string> = { ":firmKey": "sample-firm", ":kind": "logo", ":switchName": "escalation", ":systemSwitchKey": "platform.data-erasure",
+    ":settingKey": "staff.auto_logout", ":position": "1", ":partyKind": "person", ":signToken": `${randomUUID().replace(/-/g, "")}.${"A".repeat(43)}`, ":bannerId": bannerId, ":slug": sql(`select coalesce(min(slug), '') from fo_consultation_type where firm_id = (select id from platform_firm where key = 'sample-firm') and active and show_on_booking_page and deleted_at is null`) };
   const formToken = sql(`select coalesce(min(public_token), '') from fo_web_form where firm_id = (select id from platform_firm where key = 'sample-firm')`);
   const keyOf = (path: string, m: string) => m === ":token" && path.startsWith("/api/public/forms/") ? ":formToken"
     : m === ":token" && path.startsWith("/api/public/signup/") ? ":signUpToken"
       : m === ":token" && path.startsWith("/api/public/bookings/") ? ":bookingToken"
-        : m === ":key" && path.startsWith("/api/platform/templates/") ? ":templateKey" : m;
+        : m === ":key" && path.startsWith("/api/platform/templates/") ? ":templateKey"
+          : m === ":provider" && path.startsWith("/api/front-office/me/calendar/connect/") ? ":calendarProvider"
+          : m === ":key" && path.startsWith("/api/system/templates/") ? ":systemTemplateKey"
+          : m === ":key" && path.startsWith("/api/system/switches/") ? ":systemSwitchKey"
+            : m === ":key" && path.startsWith("/api/system/platform-settings/") ? ":settingKey"
+              : m === ":kind" && path.startsWith("/api/front-office/money/parties/") ? ":partyKind"
+                : m === ":token" && path.startsWith("/api/public/sign/") ? ":signToken"
+                  : m === ":id" && path.startsWith("/api/system/banners/") ? ":bannerId" : m;
   if (formToken) REAL[":formToken"] = formToken;
   if (signUpToken) REAL[":signUpToken"] = signUpToken;
   if (bookingToken) REAL[":bookingToken"] = bookingToken;
   REAL[":templateKey"] = templateKey;
+  // PF-120 part 1: ExpatReady's own templates are keyed by name (a catalogue key), not by a record id.
+  REAL[":systemTemplateKey"] = systemTemplateKey;
+  // QA-863: the calendar provider whose button the firm is shown (FO-3s5: google; front-office/calendar/routes.ts:65).
+  REAL[":calendarProvider"] = "google";
   const fill = (path: string, bad?: string) => path.replace(/:[A-Za-z_]+/g, (m) => (m === bad ? "not-a-uuid" : REAL[keyOf(path, m)] || randomUUID()));
   // QA-N6: over-long is one past 20,000 (a message body may hold exactly 20,000: Message many, a follow-up step's body).
   const MB = "a".repeat(1024 * 1024), LONG = "a".repeat(20_001), QLONG = "a".repeat(2_000), PLONG = "a".repeat(600);
+  const PROVIDER_RETURN = /^\/api\/public\/(calendar|mailbox)\/callback$/, RECORD_KEYS = new Set([":bannerId", ":position"]);
+  const EMAIL_TEXT = new Set(["POST /api/platform/emails/:id/reply text"]);
   const declared = await declaredFields();
   // The reviewed by-design exceptions (each with its written reason, awaiting the tech lead) are not counted as failing.
   const excepted = new Set(Object.keys((JSON.parse(readFileSync(join(STUDIO, "tests", "pf28-allow-list.json"), "utf8")) as { exceptions?: { probes?: Record<string, string> } }).exceptions?.probes ?? {}));
@@ -437,7 +460,9 @@ try {
       for (const f of [...fields]) {
         let t = await ask(method, fill(d.path), { token, body: JSON.stringify({ [f]: { pf28: 1 } }) }); probed[area]++;
         // A field that is itself an object (the answer names "<f>.<inner>") gets a number as its wrong type instead.
-        if (Object.keys((t.body?.fields as object) ?? {}).some((k) => k.startsWith(`${f}.`))) t = await ask(method, fill(d.path), { token, body: JSON.stringify({ [f]: 12345 }) });
+        // QA-N6: so does a field the object answer does not name at all (a free-form record, e.g. a saved view's filter or the
+        // custom-field values, takes {pf28: 1} as valid).
+        if (Object.keys((t.body?.fields as object) ?? {}).some((k) => k.startsWith(`${f}.`)) || (t.status === FIELD_ERROR_STATUS && !named(t, f)) || t.status === 404) t = await ask(method, fill(d.path), { token, body: JSON.stringify({ [f]: 12345 }) });
         if (t.status === 429 && SIGN_UP.test(d.path)) { limited.push(`${route} ${f}`); fields.splice(fields.indexOf(f), 1); continue; }
         // A field only the missing probe named, which the JSON body refuses as unknown, is a multipart part (a file):
         // not a JSON field; named in the note line, not probed further.
@@ -448,7 +473,10 @@ try {
       // number / a list / ..." is not a string field and is not counted.
       let strings = 0;
       for (const f of fields) {
-        const l = await ask(method, fill(d.path), { token, body: JSON.stringify({ [f]: LONG }) });
+        // J10-PROBES (Lead 47, 7 Dec): an email reply's text holds 100,000 by design (quoted threads, reviewed in #5612:
+        // platform/messages/channels/mailbox/reply.ts Text), so its over-long is one past that.
+        const long = EMAIL_TEXT.has(`${route} ${f}`) ? "a".repeat(100_001) : LONG;
+        const l = await ask(method, fill(d.path), { token, body: JSON.stringify({ [f]: long }) });
         if (l.status === 429 && SIGN_UP.test(d.path)) { limited.push(`${route} long:${f}`); continue; }
         if (l.status === FIELD_ERROR_STATUS && named(l, f) && NOT_TEXT.test(wordsOf(l, f))) continue;
         strings++; overLongTried++;
@@ -466,7 +494,10 @@ try {
       let qfields = qd ?? [];
       if (qd === null && qhow === "unread") { const e = await ask(method, fill(d.path), { token, body: d.body ? "{}" : undefined }); qfields = e.status === FIELD_ERROR_STATUS ? Object.keys((e.body?.fields as object) ?? {}) : []; }
       for (const f of qfields) {   // every key, no cap
-        const l = await ask(method, `${fill(d.path)}?${f}=${QLONG}`, { token, body: d.body ? "{}" : undefined });
+        // QA-863: a provider's return (calendar, mailbox) holds each key up to 4,096 by design (a provider's state and code:
+        // front-office/calendar/routes.ts:63, platform/messages/mailbox/routes.ts:31), so its over-long is one past that;
+        // every other query key stays at 2,000.
+        const l = await ask(method, `${fill(d.path)}?${f}=${PROVIDER_RETURN.test(d.path) ? "a".repeat(4_097) : QLONG}`, { token, body: d.body ? "{}" : undefined });
         if (l.status === FIELD_ERROR_STATUS && named(l, f) && NOT_TEXT.test(wordsOf(l, f))) continue;   // a number or list key, not text
         // QA-N6: the reader gives a method's every parse to each of its inputs (PUT /api/front-office/me/video parses its body
         // and its empty query in one method), so a body field can be listed as a query key: the route refusing it as not a
@@ -477,7 +508,10 @@ try {
       }
     }
     for (const prm of d.path.match(/:[A-Za-z_]+/g) ?? []) {
-      if (REAL[keyOf(d.path, prm)] !== undefined || d.path.startsWith("/api/public/")) {   // a string key, not a record id: over-long
+      // QA-863 (review I1): the Sample banner's id and a step's position are record keys with a real value, not string keys:
+      // they keep the malformed-id probe (exactly 404).
+      const recordKey = RECORD_KEYS.has(keyOf(d.path, prm));
+      if (!recordKey && (REAL[keyOf(d.path, prm)] !== undefined || d.path.startsWith("/api/public/"))) {   // a string key, not a record id: over-long
         overLongTried++;
         const l = await ask(method, d.path.replace(/:[A-Za-z_]+/g, (x) => (x === prm ? PLONG : REAL[keyOf(d.path, x)] || randomUUID())), { token, body: d.body ? "{}" : undefined });
         if (byDesign(`${route} ${prm}`, l.status)) continue;
@@ -528,8 +562,8 @@ try {
   }
   if (signUpToken && sql(`select count(*) from platform_signup_link where token_hash = '${createHash("sha256").update(signUpToken).digest("hex")}' and used_at is null`) !== "1") changed.push("platform_signup_link: the seed sign-up link was used");
   ok("J-10 W4: nothing stored by any probe (the PF/FO tables' row counts are unchanged)", changed.length === 0, changed);
-  // QA-N6 control: one row stored after the sweep (a Sample banner, its window far ahead) is caught by the same count, so
-  // leaving the health job's table out has not blinded W4.
+  // QA-N6 control: one row stored after the sweep (a second Sample banner, its window after the seed's) is caught by the same
+  // count, so leaving the health job's table out has not blinded W4.
   sql(`insert into plat_banner (id, message_en, message_fr, start_at, end_at, created_by, created_by_name) values (gen_random_uuid(), 'Sample banner J-10 control', 'Bannière Sample J-10 contrôle', now() + interval '402 days', now() + interval '403 days', 'staff:${opId}', 'Sample Operator J10')`);
   const control = rows().split(",").filter((x) => !after.split(",").includes(x));
   ok("J-10 W4 fail: a row stored by a probe would be caught (a control row in plat_banner changes the count)", control.some((x) => x.startsWith("plat_banner:")), control);

@@ -1,9 +1,9 @@
 // PF-11 part 1: the platform's own sections (firm profile, staff, roles, licences, settings, offices, terms, consents and
 // withdrawals, messages and templates, complaints), each table whole for the firm, every column but those named like a
 // secret (ports/audit.ts SECRET_FIELD), columns from the datamodel so an empty table keeps its header; never masked
-// (AG-16-20). Contract gaps, each named in its row: custom fields (PF-22), Needs-you history (PF-20), import reports (PF-10,
-// import-report viewers only), the case side and client files (CS-X1). Client money: part 2b, api/src/client-money/export/. The front office: part 2,
-// api/src/front-office/export/sections.ts.
+// (AG-16-20). PF-11x-p2 (A601): every other platform firm table too (subscription, automations, custom fields, tasks, mail,
+// imports, the register, support, the audit trail), or a reason in PLATFORM_LEFT_OUT. Client money: part 2b,
+// api/src/client-money/export/. The front office: part 2, api/src/front-office/export/sections.ts. The case side: case-export/.
 import { Prisma } from "@prisma/client";
 import { SECRET_FIELD } from "../../../../ports/audit.ts";
 import type { ExportColumn, ExportSection, ModuleExportInput } from "../../../../ports/firm-export.ts";
@@ -17,14 +17,48 @@ const NUMBER = new Set(["Int", "Float", "Decimal", "BigInt"]);
 export type TableSpec = readonly [string, string, string, (readonly string[] | undefined)?, (readonly string[])?];
 // The 5th element: columns (database names) held back from this table though not named like a secret: a login secret's
 // sha256, for one (part 2 review Major 2: a signer's one-time code and session).
-/** The sections. */
-const TABLES: readonly TableSpec[] = [
+/** The sections (PF-11x-p2's all-schema check reads them). */
+export const PLATFORM_TABLES: readonly TableSpec[] = [
   ["firm-profile", "Firm profile", "PlatformFirm"], ["staff", "Staff", "PlatformStaff"], ["staff-roles", "Staff roles", "PlatformRoleGrant"],
   ["staff-licences", "Staff licences", "PlatformStaffCredential"], ["settings", "Firm settings", "PlatformFirmSetting"], ["offices", "Offices", "PlatformOffice"],
   ["terms-accepted", "Terms accepted", "PlatformTermsAcceptance"], ["consents", "Message consents", "MsgConsent"], ["consent-withdrawals", "Consent withdrawals", "MsgConsentWithdrawal"],
   ["message-templates", "Message templates", "MsgTemplate"], ["message-template-versions", "Message template versions", "MsgTemplateVersion"], ["messages", "Messages sent", "MsgOutbox"],
   ["message-events", "Message events", "MsgEvent"], ["complaints", "Complaints", "PlatComplaint"], ["complaint-events", "Complaint handling steps", "PlatComplaintEvent"],
+  // PF-11x-p2 (A601: every firm table or a stated reason): the rest of the platform's firm tables.
+  ["subscriptions", "Subscription", "PlatformSubscription"], ["subscription-changes", "Subscription changes", "PlatformSubscriptionChange"],
+  ["storage-over", "Storage over the plan", "PlatformStorageOver", ["firmId"]], ["limit-changes", "Limit changes applied to the firm", "PlatformLimitChangeFirm", ["changeId", "firmId"]],
+  ["signup-links", "Sign-up links", "PlatformSignupLink"], ["staff-invitations", "Staff invitations", "PlatformInvitation"], ["sign-outs", "Staff signed out everywhere", "PlatformSessionRevocation"],
+  ["staff-offices", "Staff offices", "PlatformStaffOffice", ["staffId"]], ["notification-preferences", "Notification preferences", "PlatformNotificationPreference", ["staffId", "group"]],
+  ["account-manager", "Account manager", "PlatformFirmAccountManager", ["firmId"]], ["demo-firm", "Demo firm mark", "PlatformFirmDemo", ["firmId"]],
+  ["web-address", "Web address", "PlatformFirmWebAddress", ["firmId"]], ["web-address-history", "Web address history", "PlatformFirmAddressHistory"],
+  ["feature-usage", "Features used each day", "PlatformFeatureUsage", ["firmId", "feature", "day"]], ["banner-dismissals", "Notices closed by staff", "PlatBannerDismissal"],
+  ["custom-fields", "Custom fields", "PlatCustomField"], ["custom-values", "Custom field values", "PlatCustomValue"], ["saved-views", "Saved views", "PlatSavedView"],
+  ["tasks", "Tasks", "PlatTask"], ["stored-files", "Stored file records", "PlatFile"],
+  ["automations", "Automations", "AutoRecipe"], ["automation-steps", "Automation steps", "AutoRecipeStep"], ["automation-runs", "Automation runs", "AutoRun"],
+  ["automation-step-runs", "Automation step runs", "AutoStepRun"], ["bulk-sends", "Bulk sends", "AutoBulkSend"], ["bulk-recipients", "Bulk send recipients", "AutoBulkRecipient"],
+  ["client-accounts", "Client portal accounts", "PlatClientAccount"], ["client-invitations", "Client portal invitations", "PlatClientInvitation"],
+  ["message-settings", "Message settings", "MsgFirm", ["firmId"]], ["consent-wordings", "Consent wordings", "MsgConsentWording"], ["suppressions", "Addresses not to message", "MsgSuppression"],
+  ["notifications", "Notifications", "MsgNotification", undefined, ["idempotency_key"]], ["mailboxes", "Connected mailboxes", "MsgMailbox", undefined, ["sync_cursor"]],
+  ["emails", "Emails", "MsgEmail"], ["unmatched-emails", "Emails not yet filed", "MsgUnmatched"], ["address-links", "Addresses linked to records", "MsgAddressLink"],
+  ["import-batches", "Data imports", "PlatImportBatch"], ["import-rows", "Data import rows", "PlatImportRow"], ["import-mappings", "Data import column mappings", "PlatImportMapping"],
+  ["import-attestations", "Data import attestations", "PlatImportAttestation"],
+  ["legal-holds", "Legal holds", "PlatLegalHold"], ["breach-notices", "Breach notices", "PlatBreachNotice"],
+  ["support-tickets", "Support tickets", "PlatformSupportTicket"], ["support-messages", "Support ticket messages", "PlatformSupportMessage"],
+  ["person-exports", "One person's data downloads", "PlatformPersonExport"], ["firm-exports", "Full data downloads", "PlatformFirmExport"],
+  ["audit-trail", "Audit trail", "AuditEvent"],
 ];
+
+/** PF-11x-p2 (A601): the platform's firm tables left out on purpose, each with its reason (the all-schema check in
+ *  tests/check_pf11x_p2_export_schema.ts compares every firm table with the exported tables plus these). */
+export const PLATFORM_LEFT_OUT: Readonly<Record<string, string>> = Object.freeze({
+  PlatClientCredential: "a client's portal password record (its hash, salt and hashing settings): a secret, never firm content",
+  MsgSendCounter: "the day's count of messages sent, kept to hold the sending limit (plumbing; each message is in messages.csv)",
+  WebhookReceipt: "the payment and mail providers' delivery receipts, kept so a repeated delivery is handled once (plumbing)",
+  ModuleEvent: "the events one module passes to another; each copies data already in its own section (plumbing)",
+  PlatDataRequest: "our staff's register of personal data requests: the app has no read on it, only our staff's own functions (PF-21b break m1); opening it to a firm's download is a permission change, asked of the tech lead on PF-11x-p2's PR",
+  PlatFirmDeletion: "the platform's record that a closed firm's data was purged (PF-11c part 2): written only after the firm is DELETED, when its download is closed, and it holds counts and archive keys, no firm content",
+  PlatSupportSession: "our staff's support access sessions: the app has no read on it, only our staff's own functions (AUD-3b R8-I1); opening it to a firm's download is a permission change, asked of the tech lead on PF-11x-p2's PR",
+});
 
 const kindOf = (type: string): ExportColumn["kind"] => (NUMBER.has(type) ? "number" : type === "Boolean" ? "boolean" : type === "DateTime" ? "date" : "text");
 const valueOf = (v: unknown, kind: ExportColumn["kind"]): string | number | boolean | null => {
@@ -55,6 +89,6 @@ export async function tableSection(tx: Tx, firmId: string, [key, title, model, o
 /** The platform module's exporter (registered by the feature file). */
 export async function platformSections(firmId: string, tx: Tx): Promise<ModuleExportInput> {
   const sections: ExportSection[] = [];
-  for (const t of TABLES) sections.push(await tableSection(tx, firmId, t));
-  return { module: "platform", sections, files: [], words: "Client files and their closed dates come with the case side's sections; this download does not hold them yet (SA-2-33). Data import history (import batches, their rows and mappings) is not in this download yet either; it is added in a later version. Client money (invoices, payments, trust entries) is under client-money/." };
+  for (const t of PLATFORM_TABLES) sections.push(await tableSection(tx, firmId, t));
+  return { module: "platform", sections, files: [], words: "Cases, forms and documents are under case-side/; the front office under front-office/; client money (invoices, payments, trust entries) under client-money/. A sign-in secret (a password's hash, a link's token) is never in this download." };
 }
