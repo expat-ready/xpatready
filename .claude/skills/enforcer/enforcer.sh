@@ -14,8 +14,8 @@
 # Changes nothing except its own stamp ref refs/heads/enforcer/stamp (A530 (4); empty tree, fast-forward, never forced)
 # and its scratch clone. GitHub: GET calls through existing tools (sle-watch.py, queue-blocked.py, queue-red.py,
 # qa-due.sh, after-read-owed.sh) and curl. Reused, not rewritten (A529 freeze).
-#   bash enforcer.sh --weekly PCT --sessions FILE --desk FILE [--canary FILE] [--sessions-live FILE] [--clone DIR]
-#                    [--main-copy DIR] [--no-stamp]
+#   bash enforcer.sh --weekly PCT --sessions FILE --desk FILE [--canary FILE] [--sessions-live FILE]
+#                    [--main-copy DIR] [--no-stamp]      (no --clone: the clone is always $ENFORCER_DIR/clone)
 #   bash enforcer.sh --ids                prints "lead <id>" and "desk <id>" from the records (no network); exit 1 if one is missing
 #   bash enforcer.sh --self-test          C02, C16-C21, ids, own folder, GitHub hosts on fake files (no network); exit 0 when all pass
 #     --weekly    "Weekly · all models" percent from get_usage           (C15)
@@ -35,9 +35,9 @@ REPO=expat-ready/xpatready
 LW="${LEAD_WATCH_STATE_DIR:-/private/tmp/claude-$(id -u)/lead-watch}"
 while [ $# -gt 0 ]; do case "$1" in
   --weekly) WEEKLY=$2; shift 2;; --sessions) SESS=$2; shift 2;; --desk) DESK=$2; shift 2;; --canary) CANARY=$2; shift 2;;
-  --sessions-live) LIVE=$2; shift 2;; --clone) CLONE=$2; shift 2;; --main-copy) MAIN=$2; shift 2;; --no-stamp) STAMP=0; shift;;
+  --sessions-live) LIVE=$2; shift 2;; --main-copy) MAIN=$2; shift 2;; --no-stamp) STAMP=0; shift;;
   --self-test) SELF=1; shift;; --ids) IDS=1; shift;;
-  *) echo "usage: enforcer.sh --weekly PCT --sessions FILE --desk FILE [--canary FILE] [--sessions-live FILE] [--clone DIR] [--main-copy DIR] [--no-stamp] | --ids | --self-test" >&2; exit 2;; esac; done
+  *) echo "usage: enforcer.sh --weekly PCT --sessions FILE --desk FILE [--canary FILE] [--sessions-live FILE] [--main-copy DIR] [--no-stamp] | --ids | --self-test" >&2; exit 2;; esac; done
 abs() { [ -n "$1" ] && [ -e "$1" ] && echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")" || echo "$1"; }
 SESS=$(abs "$SESS"); DESK=$(abs "$DESK"); CANARY=$(abs "$CANARY"); LIVE=$(abs "$LIVE")   # the script works inside its clone below
 P=ai-workers/problem-1-pathway-setup-and-form-filling/product
@@ -128,7 +128,7 @@ def sid(r): return str(r.get("sessionId") or r.get("session_id") or r.get("id") 
 def status(r): return str(r.get("status") or r.get("session_status") or "").lower()
 def archived(r): return r.get("isArchived") is True or r.get("archived") is True or status(r) == "archived"
 def running(r): return r.get("isRunning") is True or status(r) in ("running", "working")
-def last(r): return max([x for x in (ts(r.get(k)) for k in ("lastActivityAt", "last_activity_at", "updated_at", "updatedAt")) if x is not None], default=0)
+def last(r): return max([x for x in (ts(r.get(k)) for k in ("last_event_at", "lastActivityAt", "last_activity_at", "updated_at", "updatedAt")) if x is not None], default=0)
 PY
 c16() {   # $1 sessions-live.json, $2 now epoch, $3 previous stamp message
   local n since m out age py
@@ -383,6 +383,9 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
   printf '{"fetched_at":"%s","data":[%s]}' "$(TZ=Asia/Kolkata python3 -I -c 'import sys,datetime as d; print(d.datetime.fromtimestamp(int(sys.argv[1]), d.timezone(d.timedelta(hours=5, minutes=30))).strftime("%Y-%m-%d %H:%M IST"))' $((E - 300)))" \
     "$(for i in 1 2 3 4 5; do printf '%s{"id":"session_fake%s","title":"lane %s","status":"idle","updated_at":"%s"}' "$([ "$i" -gt 1 ] && echo ,)" "$i" "$i" "$(iso $((E - 60)))"; done)" > "$d/Lapi.json"
   c "PASS C16 lanes-low: 5 building lanes (5 or more; sessions-live.json 5 min old)" "C16: sessions-API rows (id, status, updated_at) and an IST fetched_at" c16 "$d/Lapi.json" "$E" ""
+  printf '{"fetched_at":"%s","data":[%s]}' "$(iso $((E - 60)))" \
+    "$(for i in 1 2 3 4 5; do printf '%s{"id":"session_fake%s","title":"lane %s","status":"idle","last_event_at":"%s"}' "$([ "$i" -gt 1 ] && echo ,)" "$i" "$i" "$(iso $((E - 300)))"; done)" > "$d/Llev.json"
+  c "PASS C16 lanes-low: 5 building lanes" "C16: idle lanes active in 20 min by the API's last_event_at count (Copilot, #5506)" c16 "$d/Llev.json" "$E" ""
   mtl=$(ses "l1|a|true|false|0"); printf '%s' "$mtl" > "$d/Lmt.json"; touch -d "@$((E - 1800))" "$d/Lmt.json" 2>/dev/null || touch -t "$(TZ=UTC python3 -I -c 'import sys,datetime as d; print(d.datetime.fromtimestamp(int(sys.argv[1]), d.timezone.utc).strftime("%Y%m%d%H%M.%S"))' $((E - 1800)))" "$d/Lmt.json"
   TZ=UTC c "FAIL C16 lanes-low: UNKNOWN building lanes: sessions-live.json is 30 min old" "C16: no fetched_at: the file time decides" c16 "$d/Lmt.json" "$E" ""
 
@@ -416,6 +419,10 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
   c "FAIL C21 red cloud-push: cloud push refused (403 or permissions.push false) -> founder" "C21: the canary reports a push 403: red" c21 "$d/can-403.txt" "$E" "$d/ctitle.json"
   c "FAIL C21 cloud-push: unreadable: bad.json" "C21: an unreadable sessions file: FAIL, never a silent PASS" c21 "" "$E" "$d/bad.json"
   c "FAIL C21 cloud-push: unreadable: canary" "C21: a canary file that cannot be read: FAIL" c21 "$d/no-canary.txt" "$E" "$d/ctitle.json"
+  c "FAIL C21 cloud-push: unreadable: none.json" "C21: a missing sessions-live.json: FAIL, never a silent PASS (Copilot, #5506)" c21 "" "$E" "$d/ctitle.json" "$d/none.json"
+  printf '{"data":[{"id":"session_fakeB2","title":"x","status":"idle","last_event_at":"%s","permissions":{"push":false}}]}' "$(iso $((E - 600)))" > "$d/clev.json"
+  c "FAIL C21 red cloud-push" "C21: a cloud session active by last_event_at is scanned" c21 "" "$E" "$d/clev.json"
+  bash "$0" --clone "$d/elsewhere" >/dev/null 2>&1; is "$?|$([ -e "$d/elsewhere" ] && echo made)" "2|" "own folder: --clone is refused (the clone is always under \$ENFORCER_DIR)"
 
   # Whom it reports to (founder 6 Dec night): read from CURRENT-LEAD.md, never a hard-coded id.
   printf 'current_lead: local_fakelead1 Lead 9 · x\ncurrent_desk: local_fakedesk1 Founder desk · x\n' > "$d/CL1.md"
@@ -744,8 +751,7 @@ c17 "$NOW" "$prev_msg"
 c18 "$T/outside-deps-watch.py" "" "$NOW" "$prev_msg"
 c19 "$MAIN/$P/STATE.md" "$T/cockpit-data.py" "$NOW"
 c20 "$free" "$SESS" "$NOW"
-lv=(); [ -s "$LIVE" ] && lv=("$LIVE")
-c21 "$CANARY" "$NOW" "$SESS" ${lv[@]+"${lv[@]}"}
+c21 "$CANARY" "$NOW" "$SESS" "$LIVE"   # the live file always: missing or unreadable is a FAIL, never a silent PASS (Copilot, #5506)
 
 # Founder push (reviewer round 4, findings 6 and 7): one push per red finding, again only when it changes or 60 min have
 # passed; only C05's push names its finding, every other check's push is its step. Each red line's signature (its text without
