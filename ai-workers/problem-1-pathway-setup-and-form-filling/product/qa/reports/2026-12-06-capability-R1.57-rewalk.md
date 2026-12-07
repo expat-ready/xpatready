@@ -74,3 +74,12 @@ No workflow was dispatched (Lead 43's limit). #5553 merged at 05:36 IST as **abd
 * **Verdict: Works** (P-339: every clause on a keyed run on main, run id in the row). QA-885 (and QA-885b) are fixed: #5392, #5507, #5539, #5553. The QA-885 row can move to history; it was not moved in this PR (BUGS.md is edited by other open qa PRs).
 * **Question for the tech lead:** j_57 has no acceptance pack, so the protected set (works-set.mjs) cannot re-run R1.57 on each batch: the keyed walk needs the stripe-test environment, main only. As with R1.56 and j_56, R1.57's guard is walks-stripe on every push to main that touches its paths. Is that the agreed guard for a Stripe-keyed Works row, or should a fake-rail j_57 join the protected set?
 
+## Update 7 Dec ~08:1x IST: second keyed run, for Lead 45: Works holds
+Lead 45 asked for j_57 keyed twice after 3a5a6ef560 (QA-885: Pay and CAD inside Stripe's frames) and c241e72f44 (QA-885b: the keyed relay). **Both commits are ancestors of abdfd70a9**, so the 27/27 run above (47720232157) already walked them. A second walks-stripe run started by itself on a later push to main: [47728212533](https://github.com/expat-ready/xpatready/actions/runs/47728212533), j_57 job [146332373192](https://github.com/expat-ready/xpatready/actions/runs/47728212533/job/146332373192), on **a5a4f8015** (the merge of #5432). It ended **success, j_57 27 PASS, 0 FAIL**, and j_91 was green. In it:
+* W4 pays on Stripe's page (`NOTE QA-885: the walk chose CAD`).
+* W5: Paid into Operating.
+* W6: `{"declined":"Your card was declined.","trailWords":"Your card was declined.","trail":1}`, and the pay page says "Nothing was charged and the invoice is still unpaid".
+* W9: `R-0002 · Card · CAD 1,250.00 · INV-0001 · Operating · Cleared`.
+
+origin/main at 08:05 IST is **a09207351**; none of walks-stripe's 33 watched paths changed from a5a4f8015 to it. No dispatch was needed for the second run. W4 did not fail in either run, so there is no failing trace to read. **Verdict unchanged: Works**, on two keyed runs on main.
+
