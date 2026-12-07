@@ -2,7 +2,9 @@
 // Contract (kept stable once reviewed; FO-12s builds on it):
 //   POST /api/front-office/message-many/preview      { listKind: "fo.sales.leads", filter, channel, templateKey, subject, body }
 //        → { previewKey, total, willSend, skipped, byReason, line, people: [{ partyId, leadId, leadNumber, name, eligibility, reason }] }
-//   POST /api/front-office/message-many              the same plus previewKey → 202 { id, state, recipientCount, skippedCount, batches }
+//   POST /api/front-office/message-many              the same plus previewKey, requestId and the preview's people echoed
+//        (FO-12s-f1: willSendIds [partyId], skippedAs { partyId: SKIPPED_* }) → 202 { id, state, recipientCount, skippedCount,
+//        batches, repeated }; anyone joined or left since the preview → 409 PREVIEW_AGAIN; only willSendIds still eligible get it
 //   GET  /api/front-office/message-many              the sender's sends (everyone's with agent/prospect:view.all)
 //   GET  /api/front-office/message-many/:id          results: totals and each person
 //   POST /api/front-office/message-many/:id/cancel   { id, state: "CANCELLED", cancelled, sentCount }

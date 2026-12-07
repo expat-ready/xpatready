@@ -1,0 +1,35 @@
+copy j120 on :4479 start --ttl 30 AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local: exit 0
+record: no video: Playwright's ffmpeg-1013 is not installed (/opt/pw-browsers/ffmpeg-1013/ffmpeg-linux); trace and step screenshots are still kept
+PASS  J-120 setup: two Sample catalogue entries (an automatic message, an ExpatReady email) and a Content publisher — [{"key":"bookings.j120_mxcgeil7.confirmed","kind":"AUTOMATIC","created":true},{"key":"platform.j120_mxcgeil7.welcome","kind":"EXPATREADY_EMAIL","created":true}]
+PASS  J-120 C1: a Content publisher reaches Templates from the console menu; the new template is listed "Not published"
+PASS  J-120 axe-core finds no WCAG 2.2 A/AA violation: the Templates catalogue at 1440 — ""
+record: no screenshot for step 3: page.screenshot: Target page, context or browser has been closed
+PASS  J-120 C1: Save draft keeps the draft; no version is published (firms get nothing)
+PASS  J-120 C1 fail: Publish with no change note is refused on its field; nothing published
+PASS  J-120 C1 fail: a field the template does not have is refused on the body field in words ("{{ case_ref }} is not a field of this template."); the text stays as typed; nothing published — "{{ case_ref }} is not a field of this template."
+PASS  J-120 axe-core finds no WCAG 2.2 A/AA violation: the workspace with a refusal at 1440 — ""
+record: no screenshot for step 7: page.screenshot: Target page, context or browser has been closed
+PASS  J-120 C1 pass: fixed and published: version 1 is Published, its non-English note kept exactly; the page says firms get version 1 — [{"channel":"EMAIL","language":"en","version":1,"state":"Published","subject":"Booking confirmed for {{ client_name }}","body":"Hello {{ client_name }},\nyour booking on {{ booking_date }} is confirmed.","publishedAt":"2026-12-06T23:09:36.056Z","author":"Conte
+PASS  J-120 C1 pass: with unsaved changes the button reads "Save and publish" and publishes the text on screen as version 2; version 1 reads Superseded — {"label":"Save and publish","v":[[2,"Published"],[1,"Superseded"]]}
+PASS  J-120 C1 fail: Roll back with no reason is refused on its field; nothing published
+PASS  J-120 C1 pass: Roll back to 1 with a reason publishes version 3 with version 1's wording (rollback of 1, the reason as its note); 1 and 2 are kept; the page lists the older versions newest first — {"listed":[2,1],"v":[[3,1],[2,null],[1,null]]}
+PASS  J-120 axe-core finds no WCAG 2.2 A/AA violation: the test dialog at 1440 — ""
+record: no screenshot for step 12: page.screenshot: Target page, context or browser has been closed
+PASS  J-120 C3: "Send me a test" names only the signed-in person's own address; the test reaches their demo inbox marked [Test] with Sample details; nobody else gets one; one ALLOWED audit line — {"to":"To publisher.mxcgeil7@expatready.example.com (your own address; a test goes to nobody else)","subject":"[Test] Booking confirmed for Sample client_name"}
+PASS  J-120 C1 wall: an ExpatReady email is read-only to a Content publisher (the page says why; no Publish, no Roll back); a forced publish is 403 PLATFORM_OWNER_ONLY — {"ro":"Only a Platform Owner publishes or rolls back an ExpatReady email. You can edit the draft; a Platform Owner publishes it.","forced":{"type":"https://expatready.local/problems/platform-owner-only","title":"Not allowed","status":403,"detail":"Only a Platf
+record: no screenshot for step 13: page.screenshot: Timeout 30000ms exceeded.
+Call log:
+[2m  - taking page screenshot[22m
+[2m  - waiting for fonts to load...[22m
+[2m  - fonts loaded[22m
+
+PASS  J-120 C1 wall: Support (no template key) has no Templates entry and reads the no-key words on the address — "Console\n›\nTemplates\nTemplates\n\nExpatReady's own messages: automatic messages, library starters and ExpatReady emails. Firms only ever get the published version."
+PASS  J-120 axe-core finds no WCAG 2.2 A/AA violation: an ExpatReady email's workspace at 1024 — ""
+PASS  J-120 C1 pass: the Platform Owner publishes the ExpatReady email from the page at 1024, told it applies to every send at once — "Publish version 1 · ExpatReady email\n\nThis ExpatReady email applies to every send at once, with no notice to firms.\n\nChange note (what changed)\n\nUp to 500 chara"
+record: no screenshot for step 16: page.screenshot: Target page, context or browser has been closed
+PASS  J-120 N (next step): a firm's Owner reads the ExpatReady email just published: read-only, version 1, the Owner's wording — {"status":200,"body":"{\"key\":\"platform.j120_mxcgeil7.welcome\",\"name\":\"Welcome to ExpatReady mxcgeil7\",\"kind\":\"EXPATREADY_EMAIL\",\"recipient\":\"the firm's Owner\",\"channels\":[\"EMAIL\"],\"purpose\":\"TRANSACTIONAL\",\"readOnly\":true,\"canEdit\":
+PASS  J-120: no page errors in the walk — []
+
+19/19 passed
+journey j_120: exit 0
+copy j120 stop: exit 0

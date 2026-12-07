@@ -12,7 +12,9 @@
 //      the Case Manager opens Message many, writes the words, previews: "Will send to 1, skipped 2: no consent 1, over
 //      the frequency limit 1." with every name and reason (Cleo will get it; Ben no consent; Ana over the frequency
 //      limit because C1's message counts); a change to the words after the preview asks to preview again (Send off);
-//      Send → the results page counts sent 1, skipped 2; underneath only Cleo has an outbox row from the send. Fail
+//      FO-12s-f1 (QA-895): Dee (consenting) joins after the preview → Send is refused "The list changed since your
+//      preview…", nothing sent; preview again → "Will send to 2…" naming Dee;
+//      Send → the results page counts sent 2, skipped 2; underneath only Cleo and Dee have an outbox row from the send. Fail
 //      lines: the Case Officer (no bulk-send key) sees no Message many button and the API refuses (403).
 //   C3 "switching a recipe off stops queued sends" (AG-2-31 rule 1; PF-20 DW4): the Owner switches Going-cold follow-up
 //      off; the dialog names the 2 people first; the page says the queued messages cancelled; Ana's Enrolled in shows
@@ -175,17 +177,31 @@ try {
   ok("J-36 C2 fail: changing the words after the preview asks for a new preview and Send is off", await seen(mm.locator("[data-mm-again]")) && (await send.isDisabled()), await mm.locator("[data-mm-again]").innerText().catch(() => ""));
   await mm.getByRole("button", { name: "Preview" }).click();
   await until(async () => (await line.innerText().catch(() => "")).trim(), (t) => t.startsWith("Will send to 1"), 15_000);
+  // FO-12s-f1 (QA-895; concept screens/R1.36-c2-preview-people r2 BR-1..BR-4): Dee (consenting) joins the list after the
+  // preview; Send is refused in the list's words and nothing is sent; a new preview names Dee; Send goes to those named.
+  ok("J-36 C2: the preview promises Send goes only to the people named here as getting it", /^Send goes only to the people named here as getting it\./.test((await mm.locator("[data-mm-reread]").innerText().catch(() => "")).trim()));
+  const dee = await addLead("Dee");
+  await db.$transaction((t) => consent.record(t as never, { firmId: firm.id, subject: { kind: "FO_PERSON", id: dee.person.id }, channel: "EMAIL", purpose: "MARKETING", wordingId: wording.id, source: "WEB_FORM", locale: "en", recordedKind: "SELF_SERVICE", recordedBy: "system:web-form" }));
+  console.log("setup: Dee (Sample, consenting) joins this run's list after the preview, through the API and ConsentStore");
+  await send.click();
+  const changed = (await mm.locator("[data-mm-list-changed]").innerText({ timeout: 15_000 }).catch(() => "")).trim();
+  await shot(cm, "C2-list-changed"); await axe(cm, "C2 the Message many dialog, list changed");
+  ok("J-36 C2 fail (QA-895): a lead joined after the preview → Send is refused: \"The list changed since your preview. Preview again to see who gets it now.\"; Send off; nothing sent",
+    changed === "The list changed since your preview. Preview again to see who gets it now." && (await send.isDisabled()) && (await db.autoBulkSend.count({ where: { firmId: firm.id, subject: { contains: run } } })) === 0, changed);
+  await mm.getByRole("button", { name: "Preview" }).click();
+  const again2 = await until(async () => (await line.innerText().catch(() => "")).trim(), (t) => t.startsWith("Will send to 2"), 15_000);
+  ok('J-36 C2: preview again names Dee: "Will send to 2, skipped 2: no consent 1, over the frequency limit 1."', again2 === "Will send to 2, skipped 2: no consent 1, over the frequency limit 1." && await seen(mm.locator('[data-mm-person="Dee Sample"]')), again2);
   await send.click();
   await cm.waitForURL(/\/front-office\/message-many\/[0-9a-f-]{36}$/, { timeout: 30_000 }).catch(() => undefined);
   const total = (k: string) => cm.locator(`[data-mm-total="${k}"] [data-mm-count]`).innerText().then((t) => t.trim(), () => "");
-  const sent = await until(() => total("sent"), (t) => t === "1", 45_000);
+  const sent = await until(() => total("sent"), (t) => t === "2", 45_000);
   await shot(cm, "C2-results"); await axe(cm, "C2 the Message many results");
-  ok("J-36 C2: Send → the results page counts sent 1 and skipped 2", sent === "1" && (await total("skipped")) === "2", { sent, skipped: await total("skipped") });
+  ok("J-36 C2: Send → the results page counts sent 2 (Cleo, Dee) and skipped 2", sent === "2" && (await total("skipped")) === "2", { sent, skipped: await total("skipped") });
   const bulk = await db.autoBulkSend.findFirst({ where: { firmId: firm.id, subject: { contains: run } }, include: { recipients: true } });
   const cleoOut = await outboxTo(cleo.person.email);
-  const othersOut = [await outboxTo(ana.person.email), await outboxTo(ben.person.email)];
-  ok("J-36 C2: underneath only Cleo got the message (one message out); Ana still has only C1's and Ben none; 3 recipient rows, 2 skipped",
-    cleoOut === 1 && othersOut[0] === 1 && othersOut[1] === 0 && bulk?.recipients.length === 3 && bulk?.recipients.filter((r) => r.eligibility !== "ELIGIBLE").length === 2, { cleoOut, othersOut, recipients: bulk?.recipients.map((r) => r.eligibility) });
+  const othersOut = [await outboxTo(ana.person.email), await outboxTo(ben.person.email)], deeOut = await outboxTo(dee.person.email);
+  ok("J-36 C2: underneath only the consented people the preview named got it (Cleo, Dee: one message each); Ana still has only C1's and Ben none; 4 recipient rows, 2 skipped",
+    cleoOut === 1 && deeOut === 1 && othersOut[0] === 1 && othersOut[1] === 0 && bulk?.recipients.length === 4 && bulk?.recipients.filter((r) => r.eligibility !== "ELIGIBLE").length === 2, { cleoOut, deeOut, othersOut, recipients: bulk?.recipients.map((r) => r.eligibility) });
   const co = await pageAs(CO);
   await co.goto(`${BASE}/front-office/leads?view=all`);
   await seen(co.getByRole("heading", { name: "Leads" }), 30_000);

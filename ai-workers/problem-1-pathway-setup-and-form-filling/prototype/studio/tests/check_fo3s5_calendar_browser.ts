@@ -80,6 +80,18 @@ try {
   ok("FO-3s5 J-C3: a cancelled sign-in says it was not finished, nothing is stored; no WCAG 2.2 A/AA violation",
     (await p.getByText("Not connected: the sign-in was not finished. Nothing was stored.").count()) === 1 && (await state(p)) === "not-connected" && hostRow() === "0" && vc.length === 0, ids(vc));
 
+  // FO-3s6 BR-4: a permission unticked on Google's page comes back as ?calendar=partial: its own notice; Dismiss by
+  // keyboard takes it away and puts the focus on Connect Google (the next action)
+  await p.goto(`${BASE}/account/calendar?calendar=partial`); await p.locator('[data-calendar-back="partial"]').waitFor({ timeout: 20_000 });
+  const vp = await axe(p); await shot(p, "01b-partial-1440");
+  const partialShown = (await p.getByText("Not connected: Google was not allowed to do everything we need. Connect again and allow every permission Google asks for.").count()) === 1;
+  const dismissReached = await tabTo(p, 'div:has(> div [data-calendar-back="partial"]) > button');
+  await p.keyboard.press("Enter");
+  await p.locator("[data-calendar-back]").waitFor({ state: "detached", timeout: 10_000 });
+  const focusAfter = await p.evaluate(() => document.activeElement?.getAttribute("data-calendar-connect") ?? document.activeElement?.tagName ?? "");
+  ok("FO-3s6: ?calendar=partial shows the concept's notice (no WCAG 2.2 A/AA violation); Dismiss by keyboard takes it away and returns the focus to Connect Google",
+    partialShown && vp.length === 0 && dismissReached && (await p.locator("[data-calendar-back]").count()) === 0 && focusAfter === "GOOGLE" && !p.url().includes("calendar=") && hostRow() === "0", { partialShown, v: ids(vp), dismissReached, focusAfter, url: p.url() });
+
   // K1: keyboard only
   await p.goto(`${BASE}/account/calendar`); await p.locator("[data-calendar-state]").first().waitFor();
   const reached = await tabTo(p, '[data-calendar-connect="GOOGLE"]');

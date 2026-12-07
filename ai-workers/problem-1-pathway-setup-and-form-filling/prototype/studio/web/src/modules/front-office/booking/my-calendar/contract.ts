@@ -48,5 +48,6 @@ export const WORDS = {
   notAvailable: "Calendar connection is not available on this server yet. Your slots use your Expat Ready hours.",
   listUnavailable: "Your calendars could not be read just now. Your choices are kept; try again in a moment.",
   /** After the provider's page (the callback's ?calendar=…). */
-  back: { connected: "Your calendar is connected.", "not-connected": "Not connected: the sign-in was not finished. Nothing was stored.", failed: "Not connected: the sign-in did not work. Please try again." } as Record<string, string>,
+  back: { connected: "Your calendar is connected.", "not-connected": "Not connected: the sign-in was not finished. Nothing was stored.", failed: "Not connected: the sign-in did not work. Please try again.",
+    partial: "Not connected: Google was not allowed to do everything we need. Connect again and allow every permission Google asks for." } as Record<string, string>,
 };

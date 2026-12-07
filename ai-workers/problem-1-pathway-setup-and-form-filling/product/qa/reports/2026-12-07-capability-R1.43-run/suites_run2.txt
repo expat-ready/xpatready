@@ -1,0 +1,9 @@
+| Suite | Result | Time | Last line |
+|---|---|---|---|
+| check_fo3s1_calendar_schema.ts | PASS | 13 s | 57 passed, 0 failed |
+| check_fo3s2_google_adapter.ts | PASS | 6 s | 83 passed, 0 failed |
+| check_fo3s4_calendar_sync.ts | PASS | 13 s | FO-3s4 calendar sync: 70 passed, 0 failed |
+| check_fo3s5_calendar_browser.ts | PASS | 16 s | 24/24 passed |
+| check_fo3s6_google_binding.ts | PASS | 9 s | 27 passed, 0 failed |
+| check_fo3sr_routes.ts | PASS | 12 s | 29 passed, 0 failed |
+commit 4542b80ca1 · only the chosen suites ran (--changed ) · logs in ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/var/suites · copies named qa_*, ports +16000
