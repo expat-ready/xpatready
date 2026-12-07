@@ -1,0 +1,51 @@
+Title: screens: PF-19ms part 1 (R1.52) — Connect your email, the Unmatched inbox and the email on a record (read)
+
+**Shared contract changed: `ports/mail-match.ts` gains `MailMatcher.visible` (with its contract case), so `run-suites --changed` selects all suites.** PF-19ms PR 1 of 2 (R1.52 connected mailbox: email connection), screens lane, from `design/briefs/PF-19ms.md`; concept approved on #5482. Reply is PR 2 and is not built here. Live AI off, US$0, fake mailbox only, no migration.
+
+## Explainer
+What changed: three new staff pages and one section on a record.
+* **Settings → Connections** (firm mailboxes, key `agent/integration-mail-receive:manage`) and **My account → Email** (the person's own): one "Connect your email" button offering only the providers the server can connect (Gmail, BR-2); masked cards with their state in words (BR-3); Disconnect asks first with Cancel focused (BR-4); the provider's return lands on the page it started from (`LANDING_PATH` by kind) and its message is shown once and dropped from the address (BR-5).
+* **Unmatched** (`/platform/unmatched`): pages of 50 with "Show more" and the total, each email's suggested records (only those the person may open, labelled), Link in one action with "Add this address to [record]?"; a role without `agent/communication:resolve-unmatched` sees Link greyed with the reason, and the API answers 403 in the same words (BR-6, BR-7, challenge M4); a colleague who linked first → "Already linked by a colleague." (409).
+* **Email section** on a prospect's and a lead's page: the record's threads, newest first, each a disclosure button opening its messages oldest first; masked "via" line and the mailbox's own address masked in From/To/Cc; hidden for a role without `agent/communication:view`; a record the person may not open is the one 404 (BR-8 read, BR-9, M1-M3, M5).
+* API: `GET /api/platform/unmatched` (cursor pages), `POST unmatched/:id/link`, `GET /api/platform/emails?kind=&id=`; `MailMatcher.visible` (front office matcher: show key and own-versus-all); the mailbox feature binds #5432's sync with `files` set and queues a sync on connect; on `PLATFORM_ENVIRONMENT=local` only, a fake mailbox with its own consent page and a test door `POST /api/platform/fake-mailbox/deliver` (the caller's own mailbox, or a firm one with the manage key) that queues the real sync job and waits for it (B1; the start fails if it is registered elsewhere).
+Why: R1.52 (P-916, P-621): staff connect a mailbox, file what did not match, and read a record's email.
+What could break: the Unmatched list's answer changed shape (`{total, items, next, canLink}`; its only caller, #5432's test, updated); `PF-19mc`'s landing is now by kind (its test updated); every port adapter must answer `visible` (contract test).
+
+## Plan
+1. API: `visible` on the port and front office matcher; Unmatched page and link rules; record email read; landing by kind; feature binding (sync with files, fake on local).
+2. Web: `modules/platform/mailbox/*` (contract, Connections/Email, Unmatched, thread panel), account entries, routes, the two embed lines.
+3. Test `tests/check_pf19ms_browser.ts` (42 checks), the related suites, walk, reviewer and breaker.
+
+## Duplicate check
+Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (PF-19ms only), open PRs' file lists (7 Dec), origin/main's code (no `web/src/modules/platform/mailbox/`, no Unmatched route) and qa/BUGS.md; none.
+
+## Done when
+* `tests/check_pf19ms_browser.ts` passes a pass and a fail for concept BR-1 to BR-7, BR-8's read and BR-9, keyboard only, axe-core clean at 1024 and 1440, and walk steps W1-W4 on the fake provider on an isolated copy (never :4400): 42 of 42.
+* The suites of the touched files pass by their usage lines (`--changed` selects all: shared contract).
+Mutation: the resolve-unmatched key check in `UnmatchedInbox.link` removed -> `tests/check_pf19ms_browser.ts` fails (BR-7 fail case: 41 of 42, run 7 Dec).
+Stop after 3 tries on any failing step and report the exact error on the PR.
+
+## Touched beyond the brief's list (each needed by a listed item)
+* `api/src/platform/messages/mailbox/connections.ts`: an `onConnected` hook so a new connection queues its first sync.
+* `tests/check_pf19mi_inbound.ts` (the list's new shape; its context gains the show keys `visible` reads), `tests/check_pf19mc_connect.ts` (landing by kind; its test app lists its two controllers), `tests/check_forms_qa53.ts` (the fake consent page and its two writes on the reviewed lists, as the fake calendar's).
+* Card rows `api/src/platform/MODULE.rows/PF-19ms-1.md`, `api/src/front-office/MODULE.rows/PF-19ms-1.md`.
+
+## Checks
+Docs read: none (no new library API)
+* `tests/check_pf19ms_browser.ts` on isolated pf19ms (4471, AI_LIVE=off, PLATFORM_IDENTITY=local): exit 0, 42/42.
+* check_pf19mi_inbound 66/66, check_pf19mc_connect 83/83, check_features_registry 27/27, check_pf6b_permission_rules 42/42, check_pf12_walls 111/111, check_pf1_module_routes exit 0, check_pf6a_frame_browser exit 0, check_fo4_sales_browser exit 0, check_forms_qa53 53/53 exit 0, check_pf28_inputs 51/51 exit 0 (both after fixes in 3d26bf9bad).
+* `graph.mjs --check` exit 0; count-any 413 (same as main); API typecheck: no new error (15 pre-existing, in other tests).
+On the demo: Settings → Connections, My account → Email and Unmatched in the account menu; the Email section on a prospect's and a lead's page. The demo has no real provider set up, so Connect says it is not set up there (the fake mailbox is local copies only).
+Cost: US$0 (live AI off, no priced button).
+
+## Questions
+1. **Question for the tech lead: the seed's Case officer holds `agent/communication:resolve-unmatched`.** The challenge's M4 assumed it did not; the test therefore uses the Read-only role for the "cannot file" person. Recommendation: keep the seed (a Case officer files their own email), no change here.
+2. **Question for the tech lead: touches beyond the brief's list** (above): each is a caller or a reviewed list of a listed change. Recommendation: accept.
+3. The Link panel searches prospects only (`/front-office/prospects`); a lead is offered when it is a suggestion. Lead search waits on a lead search route. Recommendation: follow-up with PF-19mf if wanted.
+
+## Review (Opus, P-303)
+Pending.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_0193mKot4wcPWZxf6BSyZDcC
