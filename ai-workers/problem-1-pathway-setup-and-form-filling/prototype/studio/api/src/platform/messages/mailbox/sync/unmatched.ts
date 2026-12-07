@@ -14,12 +14,15 @@
 //    mail.refiled line, action unfile, to none. A resolved entry never re-opens (msg_unmatched's trigger), so its row
 //    goes and a new OPEN one takes its place in the same transaction; who linked it stays in its audit line. Un-filing an
 //    email that is not filed (twice) → 409 NOT_FILED, nothing written;
-//  * who may: the same rule as linking (no separate key in the sources; SA-11-39 §8 leaves it to AG-10): a firm mailbox's
-//    email with agent/communication:resolve-unmatched, a personal mailbox's only its owner; anyone else → the one 404.
+//  * who may (Lead 48's ruling): a firm mailbox's email with agent/communication:resolve-unmatched, a personal mailbox's
+//    only its owner; anyone else → the one 404. And (AG-10-83 §8 "plus access to both records"; rule 7 "the role's
+//    normal permissions"; breaker r1 M1, Lead 53): the person may open the record it is filed to (Move, Un-file) and
+//    the target (Move), asked of the module that owns each kind (MailMatcher.opens; none → nobody may). The filed-to
+//    record not openable → the email's own 404; the target not openable → RECORD_NOT_FOUND, as a record of no firm.
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import type { AuditPort } from "../../../../../../ports/audit.ts";
-import { mailAddress, MailRecord, type MailMatchRegistry } from "../../../../../../ports/mail-match.ts";
+import { mailAddress, MailRecord, type MailMatcher, type MailMatchRegistry } from "../../../../../../ports/mail-match.ts";
 import { MailboxAddress } from "../../../../../../ports/mailbox.ts";
 import { firmAddresses, isFirmAddress } from "./sync.ts";
 import type { Db } from "../../../../core.ts";
@@ -96,7 +99,17 @@ export class UnmatchedInbox {
       select: { id: true, filedKind: true, filedId: true, filedRule: true, filedBy: true, unmatched: { select: { id: true, suggestions: true } } } });
     if (!e) return noEmail();
     if (!e.filedKind || !e.filedId) return notFiled();
+    // Breaker r1 M1: an email filed to a record this person may not open is not theirs to see or change.
+    if (!(await this.mayOpen(ctx, { kind: e.filedKind, id: e.filedId }))) return noEmail();
     return { ...e, filedKind: e.filedKind, filedId: e.filedId };
+  }
+
+  /** Whether this person may open the record now, by the read rule of the module that owns its kind (fail closed). */
+  private async mayOpen(ctx: StaffContext, record: MailRecord): Promise<boolean> {
+    const owner: MailMatcher | null = this.d.match.ownerOf(record.kind);
+    if (!owner?.opens) return false;
+    const seen = await owner.opens({ firmId: ctx.firmId, staffId: ctx.staffId, keys: ctx.keys }, [record]);
+    return seen.some((r) => r.kind === record.kind && r.id === record.id);
   }
 
   /** Moves a filed email to another record of the firm (SA-11-39 rule 1, action move). */
@@ -106,7 +119,7 @@ export class UnmatchedInbox {
       const e = await this.filedEmail(ctx, id);
       if (e.filedKind === record.kind && e.filedId === record.id) problem(409, "Already there", "This email is already filed to that record.", { code: "SAME_RECORD" });
       const owner = this.d.match.ownerOf(record.kind);
-      if (!owner || !(await owner.exists(ctx.firmId, record))) problem(404, "Not found", "No such record in your firm.", { code: "RECORD_NOT_FOUND" });
+      if (!owner || !(await owner.exists(ctx.firmId, record)) || !(await this.mayOpen(ctx, record))) problem(404, "Not found", "No such record in your firm.", { code: "RECORD_NOT_FOUND" });
       const actor = `staff:${ctx.staffId}`, at = this.now();
       await this.d.db.$transaction(async (tx) => {
         // Only from where it was read: a change by someone else in between is a 409, never a silent overwrite.

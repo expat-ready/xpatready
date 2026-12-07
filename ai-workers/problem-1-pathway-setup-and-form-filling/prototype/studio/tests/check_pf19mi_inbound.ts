@@ -37,6 +37,9 @@
 //      the rule it was filed by); the same record, another firm's record, an unfiled email or a person without the key → refused;
 //   U1 Un-file: a filed email returns to Unmatched (an OPEN entry, linkable again), one mail.refiled line (action unfile,
 //      rule or "by-hand"); twice → NOT_FILED with one line; a colleague's personal mail → not found, its owner may;
+//   A1 (AG-10-83 §8 "plus access to both records", breaker r1 M1, Lead 53): Move and Un-file also need the person to open
+//      the record the email is filed to and, for Move, the target; the owner of a personal mailbox follows the role's
+//      normal permissions (rule 7);
 //   L1 the prospect labeller names a prospect (name and number, its page) only for a reader who may open it.
 // A scratch database (every migration), the real AES-GCM secret box with a random key, fakeMailbox, fakeFiles,
 // fakeAudit, fakeJobs. No Google, no model call (US$0). Dropped at the end.
@@ -119,7 +122,9 @@ try {
   };
   const ADMIN = await staff(A.id, "a-admin", "ADMIN"), AGENT = await staff(A.id, "a-agent", "CASE_OFFICER"), AGENT2 = await staff(A.id, "a-agent2", "CASE_OFFICER");
   const ctx = (firmId: string, staffId: string, keys: string[]) => ({ staffId, firmId, firmKey: "k", roles: [], keys, duties: [], authTime: Date.now(), via: "local" as const });
-  const adminCtx = ctx(A.id, ADMIN, [RESOLVE_UNMATCHED_KEY]), agentCtx = ctx(A.id, AGENT, []), agent2Ctx = ctx(A.id, AGENT2, []);
+  // The Admin and AGENT2 hold the prospect read keys (Move and Un-file need the records' own read, AG-10-83 §8); AGENT holds none.
+  const SHOW = "agent/prospect:show", VIEW_ALL = "agent/prospect:view.all";
+  const adminCtx = ctx(A.id, ADMIN, [RESOLVE_UNMATCHED_KEY, SHOW, VIEW_ALL]), agentCtx = ctx(A.id, AGENT, []), agent2Ctx = ctx(A.id, AGENT2, [SHOW, VIEW_ALL]);
 
   const person = (firmId: string, email: string) => db.foPerson.create({ data: { firmId, givenNames: "Sample", familyName: "Person", email, createdBy: "seed:pf19mi" } });
   const lead = async (firmId: string, personId: string, state: "OPEN" | "CLOSED" | "ENGAGED" = "OPEN") => {
@@ -699,12 +704,38 @@ try {
     ok("PF-19mi U1 fail: un-filing an unknown id or another firm's email → NOT_FOUND",
       (await throwsCode(() => inbox.unfile(adminCtx, crypto.randomUUID()))) === "NOT_FOUND" && (await throwsCode(() => inbox.unfile(ctx(B.id, ADMIN, [RESOLVE_UNMATCHED_KEY]), eM!.id))) === "NOT_FOUND" && (await throwsCode(() => inbox.unfile(adminCtx, "not-a-uuid"))) === "NOT_FOUND");
 
+    // A1: record access (AG-10-83 §8; breaker r1 M1). LIM holds the Unmatched key and the read key, not view.all: it opens
+    // its own records (PROS_OWNED, LEAD_OWNED) only.
+    const LIM = ctx(A.id, AGENT2, [RESOLVE_UNMATCHED_KEY, SHOW]), BARE = ctx(A.id, AGENT2, []);
+    const toOthers = mail("client-a@sample.example", "info@firm-a.example"), toMine = mail("owned@sample.example", "info@firm-a.example"), toMine2 = mail("owned@sample.example", "agent2@firm-a.example");
+    await syncOffLater(toOthers.id); await new MailboxSync({ db: new Db(), port: fake, box: () => box, audit: audit as never, match: registry, files }).syncMailbox(A.id, MINE2);
+    const eOthers = await row(INFO_L, toOthers.id), eMine = await row(INFO_L, toMine.id), eMine2 = await row(MINE2, toMine2.id);
+    const a1 = [await throwsCode(() => inbox.unfile(LIM, eOthers!.id)), await throwsCode(() => inbox.move(LIM, eOthers!.id, { record: { kind: FO_PROSPECT, id: PROS_OWNED.id } }))];
+    ok("PF-19mi A1 fail (breaker r1 M1): a keyholder who cannot open the prospect an email is filed to can neither un-file nor move it (the email's 404); it stays filed and is never listed to them",
+      eOthers?.filedId === PROS_A.id && JSON.stringify(a1) === JSON.stringify(["NOT_FOUND", "NOT_FOUND"]) && (await row(INFO_L, toOthers.id))?.filedId === PROS_A.id && !(await inbox.list(LIM)).some((u) => u.emailId === eOthers!.id), a1);
+    const a2 = await throwsCode(() => inbox.move(LIM, eMine!.id, { record: { kind: FO_PROSPECT, id: PROS_A.id } }));
+    ok("PF-19mi A1 fail (breaker r1 M1): moving onto a prospect the person cannot open → RECORD_NOT_FOUND, nothing written", eMine?.filedId === PROS_OWNED.id && a2 === "RECORD_NOT_FOUND" && (await row(INFO_L, toMine.id))?.filedId === PROS_OWNED.id, a2);
+    const a3 = [await throwsCode(() => inbox.unfile(BARE, eMine2!.id)), await throwsCode(() => inbox.move(BARE, eMine2!.id, { record: { kind: FO_PROSPECT, id: PROS_A.id } }))];
+    ok("PF-19mi A1 fail (rule 7): a personal mailbox's owner without the read key may neither un-file nor move its filed email (the role's normal permissions)", eMine2?.filedId === PROS_OWNED.id && JSON.stringify(a3) === JSON.stringify(["NOT_FOUND", "NOT_FOUND"]), a3);
+    const mv = await inbox.move(LIM, eMine!.id, { record: { kind: FO_LEAD, id: LEAD_OWNED.id } });
+    const uf = await inbox.unfile(LIM, eMine!.id);
+    ok("PF-19mi A1 pass: the same person moves an email between records they own (prospect → lead) and un-files it; their own personal email too",
+      mv.moved && uf.unfiled && !(await row(INFO_L, toMine.id))?.filedId && (await inbox.unfile(ctx(A.id, AGENT2, [SHOW]), eMine2!.id)).unfiled);
+    const foOpen = registry.ownerOf(FO_LEAD)!;
+    ok("PF-19mi A1 pass/fail: the front office's opens(): its own lead and prospect for the read key; nobody's without it; another firm's never",
+      (await foOpen.opens!(LIM, [{ kind: FO_LEAD, id: LEAD_OWNED.id }, { kind: FO_PROSPECT, id: PROS_OWNED.id }, { kind: FO_PROSPECT, id: PROS_A.id }, { kind: FO_PROSPECT, id: PROS_B.id }])).length === 2
+      && (await foOpen.opens!(BARE, [{ kind: FO_PROSPECT, id: PROS_OWNED.id }])).length === 0 && (await foOpen.opens!(adminCtx, [{ kind: FO_PROSPECT, id: PROS_B.id }])).length === 0);
+    const noOpen = new MailMatchRegistry();
+    noOpen.register("front-office", { kinds: foOpen.kinds, match: (q) => foOpen.match(q), exists: (f, r) => foOpen.exists(f, r), open: (f, r) => foOpen.open(f, r) });
+    const inboxNo = new UnmatchedInbox({ db: new Db(), audit: audit as never, match: noOpen });
+    ok("PF-19mi A1 fail: a module that cannot say who may open its records lets nobody move or un-file them (fail closed)", (await throwsCode(() => inboxNo.unfile(adminCtx, eOthers!.id))) === "NOT_FOUND");
+
     // L1: the prospect labeller.
     const labels = { kinds: [] as string[], register(k: string) { this.kinds.push(k); } };
     const stubProspects = { read: async (_r: unknown, id: string) => { if (id === PROS_OWNED.id) return { id, number: "P-00007", person: { name: "Client Sample" }, company: null }; throw new Error("404"); } };
     const lab = new ProspectNotificationLabels(stubProspects as never, labels as never);
     lab.onModuleInit();
-    const seen = await lab.of({ ...agent2Ctx, keys: ["agent/prospect:show"] }, [PROS_OWNED.id, PROS_A.id]), none = await lab.of(agent2Ctx, [PROS_OWNED.id]);
+    const seen = await lab.of({ ...agent2Ctx, keys: ["agent/prospect:show"] }, [PROS_OWNED.id, PROS_A.id]), none = await lab.of({ ...agent2Ctx, keys: [] }, [PROS_OWNED.id]);
     ok("PF-19mi L1 pass/fail: the prospect labeller (registered for prospect) names only a prospect the reader may open, never one it may not or without the read key",
       labels.kinds.join() === "prospect" && seen.size === 1 && seen.get(PROS_OWNED.id)?.label === "Client Sample (P-00007)" && seen.get(PROS_OWNED.id)?.link === `/front-office/prospects/${PROS_OWNED.id}` && none.size === 0, [...seen]);
   }

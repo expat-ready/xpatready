@@ -52,7 +52,14 @@ export interface MailMatcher {
    *  `new-inbound-message` otherwise) and the item that names the record (kinds of ports/notifications.ts). Optional: a
    *  module without it notifies nobody when its records are filed to. */
   owner?(firmId: string, record: MailRecord): Promise<MailOwner | null>;
+  /** PF-19mi part 3 (AG-10-83 §8: Move and Un-file need "access to both records"; rule 7: in one's own mailbox they
+   *  "follow the role's normal permissions"): which of these records of its own kinds the person may open now, by the
+   *  module's own read rule. Optional: a module without it lets nobody move or un-file its records (fail closed). */
+  opens?(viewer: MailViewer, records: readonly MailRecord[]): Promise<MailRecord[]>;
 }
+
+/** Who asks to open records: the person's firm, id and keys (a session's StaffContext fits). */
+export type MailViewer = { firmId: string; staffId: string; keys: readonly string[] };
 
 /** A record's owner as a matcher answers it: the staff member, the notification kind to send, and the item kind naming the record. */
 export type MailOwner = { staffId: string; notice: string; itemKind: string };
