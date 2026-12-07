@@ -2,6 +2,12 @@ Title: screens: IR-15 — the app's own confirm dialog in place of the browser's
 
 **IR-15 (Lead 44, `design/second-track-IR-rows-2026-12-07.md`; second track), screens lane.** Taken at Lead 52's option 1 on #5718 while L-11u waits on L-11a PR 2. Live AI off, US$0, no priced button pressed, no migration, no schema, no API change. It stays unlabelled until its own qa walk passes and the Lead labels it.
 
+## Hand-over (Lead 52 via desk 3, 17:5x IST: this lane stops at about 81% context, P-565; a fresh lane takes the row)
+* Row IR-15, branch `claude/stoic-ritchie-pk3fcv`, draft PR #5775, head after this commit.
+* Done: the dialog, 30 files converted (three skipped and listed below), ~25 checks answer the app's dialog, the IR-15 check 11/11, the 22 touched suites green, four journeys green, two mutation lines, review round 1 (Changes) answered: I1 reverted, I2 and I3 fixed.
+* Next: (1) N1: run the mutation "`if (asking()) return;` removed from `controls.tsx` (Panel and Dialog)" against `tests/check_ir15_confirm_dialog_browser.ts` (its Escape-5-of-5 step should fail) and add the line or say it does not fail; (2) a fresh screen-reviewer round 2, diff-only from 8283799ca2 to the head; (3) the Lead's answer to the client-money question below; (4) stage `Reviewer: Approve <head sha>` here for the Lead to post. The Lead labels after its qa walk.
+* The L-11u build (FO-11 WhatsApp screens part 1) still waits on L-11a PR 2; concept approved by Lead 50 on #5718.
+
 ## Explainer
 What changed: every "Discard …?" and "Remove …?" question the browser asked with `window.confirm` (a grey box the page cannot style, with OK and Cancel) is now asked in the app's own dialog: the question as its title, a plain second line where there is one, and buttons that say what they do ("Keep editing" / "Discard", "Keep it" / "Remove link", "Stay" / "Close anyway"). One host is mounted once in `main.tsx`; code asks with `askConfirm(...)`, which answers yes or no. Focus starts on the safe button, so Enter never throws work away; Escape or a click outside means no; focus goes back where it was.
 Why: the investor-ready audit (#5503) found the browser's box breaks the app's look in a demo; the brief asks for one accessible dialog.
@@ -34,7 +40,7 @@ Stop after 3 tries on any failing step and report the exact error on the PR.
 ## Checks
 * `tsc --noEmit` (web): exit 0. eslint on the 33 changed files: 45 problems before, 45 after (all on main already, none new).
 * `node product/tools/graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, unchanged.
-* `run-suites.sh --changed` selects every suite (`controls.tsx` and `main.tsx` are shared); per `/next` §4 the suites of the files touched run here by their usage lines, the PR's check runs the rest: results below.
+* `run-suites.sh --changed` selects every suite (`controls.tsx` and `main.tsx` are shared); per `/next` §4 the suites of the files touched ran here by their usage lines (`run-suites.sh --only`, on 8283799ca2's code), the PR's check runs the rest: 22/22 PASS, exit 0 (b106 69/69, csdl3 22/22, fo13s 41/41, fo3st2 53/53, fo3v 35/35, fo4al 27/27, fo4p2b 30/30, fo7s3a p2 34/34, p3 33/33, payments 45/45, fo9s 32/32, forms_b81 34/34, g1 60/60, g4 54/54, ir15 11/11, pf114 24/24, pf13 40/40, pf18s 30/30, pf22s 39/39, pf31 76/76, pf5s2 55/55, pf6 93/93). After that run only the billing address panel and its check went back to main (round 1 I1).
 * Journeys on their own copies: J-20 66/66, J-45 17/17, J-46 22/22, J-50 21/21 (exit 0 each). `check_pf22s_custom_fields_browser.ts` 39/39. `tests/qa/check_qa_r13_two_firm_walk.ts`: 31 passed, 2 failed, both QA-896 (the x-actor identity hole, R1.3's #5518 then #5534), not this row.
 * Walk at 1440 px, light and dark, and at 375 px (no sideways scroll): the question sits over the dimmed panel, focus on Keep editing, Tab reaches Discard; screenshots in `product/screens/IR-15/screenshots/` on this copy (git-ignored).
 
