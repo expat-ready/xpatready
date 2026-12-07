@@ -196,6 +196,18 @@ try {
   const cl = await runContract(mailboxPortContract, "leakyMailbox", leaky, null);
   ok("PF-19mc C1 fail: an adapter that answers a replayed state, and asks for full mail access, fails those two cases", cl.failed.some((x) => /replay/.test(x)) && cl.failed.some((x) => /least scopes/.test(x)), cl.failed);
   {
+    // L-52m review r1 nit 2: the contract's probe case takes any MailboxCursor (a Graph state too), so Gmail's own is pinned
+    // here: its probe gives a history id (digits), and a Graph state is refused as a Gmail start (Gmail would answer 404).
+    const h = await gmailHarness();
+    try {
+      const c = await h.consent((await h.port.authUrl({ firm_id: "0c0c0c0c-0000-4000-8000-00000000a521", staff_id: "0c0c0c0c-0000-4000-8000-00000000a522", kind: "FIRM" })).url, "pin@firm.example");
+      const tk = (await h.port.exchange(c.code, c.state)).tokens, p = await h.port.probe({ tokens: tk });
+      const graphStart = await h.port.listChanges({ tokens: tk }, "graph:dabc:dabc").then(() => "ok", (e: unknown) => (e as { code?: string }).code ?? "thrown");
+      ok("PF-19mc C1 pass (L-52m r1 nit 2): Gmail's probe gives a digits-only cursor (a history id)", /^[0-9]+$/.test(p.cursor), p.cursor);
+      ok("PF-19mc C1 fail (L-52m r1 nit 2): a Graph state given to Gmail is refused, never read as a history id", graphStart !== "ok", graphStart);
+    } finally { await h.close?.(); }
+  }
+  {
     // C3 on the real sealed state (the Gmail adapter through the shared helper): firm A's state with firm B's id put in its
     // clear part, or opened as the other role, is refused; the untouched state still works once.
     const h = await gmailHarness();
