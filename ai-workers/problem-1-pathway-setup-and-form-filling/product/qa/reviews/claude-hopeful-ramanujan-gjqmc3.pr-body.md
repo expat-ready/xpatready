@@ -1,14 +1,13 @@
-Title: qa: capability R1.22 — run 47775662829 read; Works held for a fresh j_22 walk on main's head
+Title: qa: capability R1.22 — Works on main's head (walks 47824650786, j_22 12/12)
 
-Records only (no app code). For Lead 50 (qa lane Q-22).
+Records only (no app code). For Lead 50 (qa lane Q-22; Desk 3 dispatched the walk).
 
 ## What
-* walks run 47775662829: `walk j_22` green on b86e98370 (#5677's merge on main).
-* Main has moved 96 commits since. PF-4br part 2 (#5530) rewrote the staff session (`web/src/modules/platform/session.ts`) and `PlatformFrame` (`frame.tsx`, which shows the hold banner and wraps Plan and billing and the export page). No later main run walks j_22. So R1.22 stays **Partial**; the row's evidence now names the run and why it is superseded.
-* New report `qa/reports/2026-12-07-capability-R1.22-run-read.md`. `qa/clauses.tsv` unchanged (all four R1.22 clauses already confirmed at aa8cca580).
-
-## Ask of the Lead
-`gh workflow run walks.yml --ref main -f journeys="j_22"`. On green, a qa follow-up writes Works with that run id.
+* walks run 47824650786 (dispatch on main, head 38064eb3a = main's head), job `walk j_22`: 12 PASS, 0 FAIL. It includes PF-4br part 2 (#5530), which held the earlier run 47775662829.
+* `qa/CAPABILITIES.md` R1.22: Partial → **Works**, with the run id (P-339).
+* `qa/clauses.tsv`: the four R1.22 clauses stay confirmed, evidence moved to this report and 38064eb3a.
+* New report `qa/reports/2026-12-07-capability-R1.22-works.md`.
+* `clauses.py check`: 0 problems. `check-docs.sh`: docs OK.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
