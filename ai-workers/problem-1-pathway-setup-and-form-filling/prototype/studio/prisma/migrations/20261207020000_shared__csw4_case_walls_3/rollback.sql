@@ -5,7 +5,7 @@
 DO $walls$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['party', 'checklist_line', 'document_review', 'read_value', 'answer_check'] LOOP
+  FOREACH t IN ARRAY ARRAY['checklist_line', 'document_review', 'read_value', 'answer_check'] LOOP
     EXECUTE format('DROP TRIGGER "0_pf12_firm_first" ON %I', t);
     EXECUTE format('DROP POLICY "pf12_firm" ON %I', t);
     EXECUTE format('ALTER TABLE %I NO FORCE ROW LEVEL SECURITY', t);

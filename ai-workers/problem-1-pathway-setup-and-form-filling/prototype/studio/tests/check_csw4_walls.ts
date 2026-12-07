@@ -95,7 +95,7 @@ function theList() {
   const map = models(), allowText = ALLOW.map((f) => [f, read(f)] as const);
   const readers = (t: string, files = allowText) => files.filter(([, x]) => queries(x, t, map.get(t))).map(([f]) => f.slice(8, -3));
   const offending = FORCED.map((t) => [t, readers(t)] as const).filter(([, r]) => r.length);
-  ok(`CS-W4 list pass: the migration forces ${FORCED.length} case tables, none read or written by a file on CS-W3's ALLOW list (${ALLOW.length} files)`, FORCED.length === 49 && new Set(FORCED).size === 49 && offending.length === 0, offending);
+  ok(`CS-W4 list pass: the migration forces ${FORCED.length} case tables, none read or written by a file on CS-W3's ALLOW list (${ALLOW.length} files)`, FORCED.length === 48 && new Set(FORCED).size === 48 && offending.length === 0, offending);
   const overlap = FORCED.filter((t) => ELSEWHERE.includes(t));
   ok("CS-W4 list pass: no forced table is still on the gate's allow file (tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE), and the allow file keeps the other case-side tables", overlap.length === 0 && ELSEWHERE.includes("runtime_case") && ELSEWHERE.includes("case_client"), overlap);
   // Not on ALLOW's account: the trail, the bus, a firm_key-only table, and the two link tables person-link.ts still reads
@@ -107,9 +107,10 @@ function theList() {
   // match (search/party-search reads case_party_index and runtime_case); kept for the Lead's next part (asked on part 2's PR).
   // The four CS-W2 part evidence tables (#5488), firm tables since that part, which no ALLOW file reads: Lead 40 on #5429,
   // CS-W4's sweep forces their walls; not in part 2's migration (asked on part 2's PR).
-  // CS-W4 part 3a (QA-897) walled those five (20261207020000_shared__csw4_case_walls_3). NEXT is empty until a table loses its
-  // last ALLOW reader (part 3b: runtime_case, case_client, case_party_index, pack_work_pin, form_instance).
-  const NEXT: string[] = [];
+  // CS-W4 part 3a (QA-897) walled the four evidence tables (20261207020000_shared__csw4_case_walls_3). party waits on
+  // BACKLOG row CS-W3-r1 (a person on two firms' cases keeps no firm after CS-W2 cases 3b; walled, it would vanish).
+  // Part 3b: runtime_case, case_client, case_party_index, pack_work_pin, form_instance, once their ALLOW readers move.
+  const NEXT: string[] = ["party"];
   const stillAllowed = ELSEWHERE.filter((t) => !["audit_event", "module_event", "case_client_counter", ...NEXT].includes(t)).filter((t) => readers(t).length === 0);
   ok("CS-W4 list pass: each case table left on the allow file is still read or written by an ALLOW file (when the last one moves, it is walled next)", stillAllowed.length === 0, stillAllowed);
   const planted = [["api/src/zz-planted.ts", "export const x = (db: any) => db.signStep.findMany({});"] as const, ...allowText];
@@ -248,9 +249,10 @@ function walls(db: string, round: number) {
     // Lead 44 on #5534: parts 2 and 3a refuse to wall a table holding a row with no firm (each migration's $nullfirm$ block,
     // run here as written): it passes on the seeded copy; then one row with firm_id NULL is written with the replica role
     // (the fill trigger and the keys are skipped, as an old row would have it): the first of the part's tables whose seeded
-    // row can be copied that way (some seeded values break a check constraint when copied), or a new party row when none
-    // can (a fresh seed has no party or evidence row). The guard must refuse, naming that table and 1. Round 2 Nit 1: the
-    // guard counts exactly the tables its walls loop forces.
+    // row can be copied that way (some seeded values break a check constraint when copied); when none can (a fresh seed has
+    // no evidence row, and each evidence table's CHECK keeps firm_id present), a checklist_line row with that check and its
+    // triggers dropped inside the rolled-back transaction. The guard must refuse, naming that table and 1. Round 2 Nit 1:
+    // the guard counts exactly the tables its walls loop forces.
     for (const [i, w] of WALLS.entries()) {
       if (i === 0) continue;   // part 1 has no guard
       const part = i === 1 ? "2" : "3a", tables = WALLED[i];
@@ -264,11 +266,12 @@ function walls(db: string, round: number) {
           ${guard} rollback;`);
         if (/rows with no firm/.test(refused)) { used = t; break; }
       }
-      if (!used && tables.includes("party")) {
-        refused = errIn(db, `begin; set local session_replication_role = replica;
-          insert into party (id, workspace_id, firm_id) values ('${u(990001)}', (select id from workspace limit 1), null);
+      if (!used && tables.includes("checklist_line")) {
+        refused = errIn(db, `begin; alter table checklist_line drop constraint checklist_line_firm_id_present; alter table checklist_line disable trigger user; set local session_replication_role = replica;
+          insert into checklist_line (id, workspace_id, case_id, subject_id, document_type, lineage, stage_id, firm_id)
+            values ('${u(990001)}', '${u(990002)}', '${u(990003)}', '${u(990004)}', 'passport', 'x', '${u(990005)}', null);
           ${guard} rollback;`);
-        if (/rows with no firm/.test(refused)) used = "party";
+        if (/rows with no firm/.test(refused)) used = "checklist_line";
       }
       ok(`CS-W4 part ${part} fail (Lead 44): the migration's guard refuses a walled table holding a row with no firm, naming the table and its count; it passes when there is none; it counts exactly the tables it walls`,
         guard !== "" && clean === "" && used !== "" && new RegExp(`rows with no firm[\\s\\S]*\\b${used}: 1\\b`).test(refused)
