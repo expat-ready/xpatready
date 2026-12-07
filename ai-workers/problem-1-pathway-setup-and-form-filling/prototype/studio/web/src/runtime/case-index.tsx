@@ -58,7 +58,7 @@ export function CaseIndex() {
   }, []);
   const go = (target: string) => () => { requestAnimationFrame(() => { const el = document.getElementById(target); if (el) focusTarget(el); }); };
   return (
-    <nav ref={bar} aria-label="On this page" className="sticky top-14 z-20 -mx-4 border-b border-border bg-surface/95 px-4 backdrop-blur md:-mx-6 md:px-6" data-case-index>
+    <nav aria-label="On this page" ref={bar} className="sticky top-14 z-20 -mx-4 border-b border-border bg-surface/95 px-4 backdrop-blur md:-mx-6 md:px-6" data-case-index>
       <ul className="flex gap-1 overflow-x-auto py-1.5 [scrollbar-width:thin]">
         {CASE_SECTIONS.map((s) => (
           <li key={s.key} className="shrink-0">
