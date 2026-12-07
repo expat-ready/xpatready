@@ -8,8 +8,7 @@ and checks what every queue keeps: base main, no draft, a head in this repositor
 and the checks ci, pr-rules, pr-suites (P-822) and Claude Approvals green. No label queues a PR and there are no priority rules.
 Order (P-861): verdicts (a qa verdict: every file a record, a "qa:" title, qa/CAPABILITIES.md changed; P-664), product
 (at least one file outside the pipeline and records paths, none risky), product-alone (L-PIPE8 P2: a permission, money or
-migration path under prototype/, batch_size 1)
-(at least one file outside the pipeline and records paths), pipeline (every file a pipeline path or a record, at least
+migration path under prototype/, batch_size 1), pipeline (every file a pipeline path or a record, at least
 one not a record; P-717 (a), P-847), records (every file a record). Records are told by their files: each fixed PR
 lists its files, tools/records-only.sh is-records (the one definition of a record) must agree with the case, and the
 queues must route by the same answer, so the regex in .mergify.yml and the definition cannot drift apart. B170a: a

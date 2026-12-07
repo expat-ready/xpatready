@@ -31,7 +31,7 @@ One PR, workflows small enough to stay in it (pr-rules +8 lines, ci +6, pr-suite
 ## Checks and results (this copy, exit codes)
 - check-pr-migration-stamp.sh exit 0 (11 passed, the real depth-2 fetch included)
 - check-mergify-scopes.sh exit 0 (341 checks; queue rules 136 passed, 0 failed)
-- check-plain-words-merged.sh exit 0 (10 passed)
+- check-plain-words-merged.sh exit 0 (11 passed)
 - check-full-suites-when.sh exit 0 (18 passed)
 - check-known-failures-quarantine.sh exit 0 (8 passed)
 - check-lead-blockers.sh exit 0 (16 passed)
@@ -46,6 +46,9 @@ One PR, workflows small enough to stay in it (pr-rules +8 lines, ci +6, pr-suite
 - N2 (fee in a hash): digits no longer count as a word boundary; a routing case for `p2/runs/…37fee456.json`.
 - N3 (the real fetch untested): check-pr-migration-stamp.sh now runs the depth-2 clone, unshallow and fetch-by-sha path against a file:// origin.
 - Questions: the queue-order comment and the B170a comment placement in .mergify.yml fixed.
+
+## Review round 2 (same reviewer, diff since dfebc48, on f26c1a3821cbe9e92f5d763f1c14a34690581105: Changes)
+- R2-1 (fail-open when main is red: the base comparison was all-or-nothing): fixed: the base run prints every K13 hit and IR-9 FAIL line (--print-hits); only a failure main has too is a warning, and any new one fails the PR, named (as static-sweeps.mjs compares FAIL lines). Test: main red on K13 and a change adding another K13 word and an IR-9 word exits 1. N1, N2, N3 and I1's P1/P4 reason accepted in round 2. The round after this is a fresh reviewer's whole-head review (REVIEW.md §6).
 
 ## Duplicate check
 Duplicate check: searched BACKLOG.md and history/BACKLOG-done-*.md ("PIPE8", "migration stamp", "batch alone", "W3 keyboard", "ENF-943"), open PRs (GitHub search: PIPE8, migration stamp, batch alone, plain-words, csd6 W3, ENF-943), and main's tools and workflows (migration-slots.py, static-sweeps.mjs, pr-suites-plan.sh, known-failures.tsv, lead-watch.sh); none. Found and built on: ci fast already ran migration-slots.py (pinned main) and IR-9 in static sweeps; K13's code scan ran only inside its browser suite.

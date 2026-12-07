@@ -35,6 +35,11 @@ ok "with --base-studio: main clean, the change's word still fails (exit 1)" "$([
 cp "$F" "$T/base/web/src/pwm-fixture.tsx"
 out=$(node "$TOOLS/plain-words-merged.mjs" --studio "$C" --base-studio "$T/base" 2>&1); r=$?
 ok "... the same word on main too: a warning, exit 0 (a red main never turns every PR red)" "$([ $r = 0 ] && grep -q '^WARN  plain-words-merged: the same scan fails on main' <<< "$out" && grep -q '^::warning title=plain words' <<< "$out" && echo 1)" "exit $r: $out"
+# review R2-1: main red on K13 hides nothing new: a second K13 word and an IR-9 word in the change still fail, named
+printf 'export const More = () => <p>{"Open the case view now"} Welcome to Expat Ready</p>;\n' > "$C/web/src/pwm-new.tsx"
+out=$(node "$TOOLS/plain-words-merged.mjs" --studio "$C" --base-studio "$T/base" 2>&1); r=$?
+ok "... main red on K13, the change adds another K13 word and an IR-9 word: exit 1, the new ones named" "$([ $r = 1 ] && grep -q 'failure(s) are new with this change' <<< "$out" && grep -q 'K13 web/src/pwm-new.tsx: Case view' <<< "$out" && grep -q '^      IR-9 FAIL' <<< "$out" && ! grep -q '^WARN' <<< "$out" && echo 1)" "exit $r: $out"
+rm -f "$C/web/src/pwm-new.tsx"
 before=$(git -C "$ROOTD" worktree list | wc -l)
 out=$(node "$TOOLS/plain-words-merged.mjs" --studio "$C" --base HEAD 2>&1); r=$?
 ok "with --base <rev> (a git worktree of main's tree): clean there, so exit 1; the worktree is removed after" "$([ $r = 1 ] && grep -q 'passes both scans' <<< "$out" && [ "$(git -C "$ROOTD" worktree list | wc -l)" = "$before" ] && echo 1)" "exit $r: $out"

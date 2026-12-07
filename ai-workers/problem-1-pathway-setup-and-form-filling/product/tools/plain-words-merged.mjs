@@ -53,7 +53,10 @@ if (!existsSync(tsx)) stop("the studio's tsx is missing (npm ci first)");
 const r = spawnSync(tsx, [IR9], { cwd: STUDIO, encoding: "utf8", timeout: 120_000 });
 const tail = `${r.stdout ?? ""}${r.stderr ?? ""}`.trim().split("\n");
 if (r.status === 0) console.log(`PASS  IR-9 (merged with main): ${tail.at(-1)}`);
-else { fails++; console.log(`FAIL  IR-9 (merged with main): exit ${r.status ?? r.signal}\n      ${tail.filter((l) => /^FAIL|Error/.test(l)).slice(0, 20).join("\n      ") || tail.slice(-10).join("\n      ")}`); }
+const ir9Fails = r.status === 0 ? [] : (tail.filter((l) => /^FAIL/.test(l)).length ? tail.filter((l) => /^FAIL/.test(l)) : [`IR-9 exit ${r.status ?? r.signal}`]);
+// --print-hits (the base run, review R2-1): every K13 hit and IR-9 FAIL line, one per line, for the head to compare
+if (process.argv.includes("--print-hits")) for (const h of [...hits.map((x) => `K13 ${x}`), ...ir9Fails.map((x) => `IR-9 ${x}`)]) console.log(`HIT\t${h}`);
+if (r.status !== 0) { fails++; console.log(`FAIL  IR-9 (merged with main): exit ${r.status ?? r.signal}\n      ${tail.filter((l) => /^FAIL|Error/.test(l)).slice(0, 20).join("\n      ") || tail.slice(-10).join("\n      ")}`); }
 if (!fails) process.exit(0);
 // ── review I1: a failure that main has too is main's, said as a warning, never every PR's red
 const arg = (n) => { const k = process.argv.indexOf(n); return k > 0 ? process.argv[k + 1] : null; };
@@ -68,7 +71,11 @@ const compare = () => {
     baseStudio = join(wt, "ai-workers", "problem-1-pathway-setup-and-form-filling", "prototype", "studio");
     if (!existsSync(join(baseStudio, "node_modules"))) symlinkSync(join(STUDIO, "node_modules"), join(baseStudio, "node_modules"));
   }
-  const b = spawnSync(process.execPath, [fileURLToPath(import.meta.url), "--studio", baseStudio], { encoding: "utf8", timeout: 300_000 });
+  const b = spawnSync(process.execPath, [fileURLToPath(import.meta.url), "--studio", baseStudio, "--print-hits"], { encoding: "utf8", timeout: 300_000 });
+  // review R2-1: compare hit by hit (as static-sweeps.mjs compares FAIL lines): only a failure main has too is a warning
+  const onMain = new Set((b.stdout ?? "").split("\n").filter((l) => l.startsWith("HIT\t")).map((l) => l.slice(4)));
+  const mine = [...hits.map((x) => `K13 ${x}`), ...ir9Fails.map((x) => `IR-9 ${x}`)], fresh = mine.filter((x) => !onMain.has(x));
+  if (b.status === 1 && fresh.length) { console.log(`FAIL  plain-words-merged: main (${baseRev ?? baseStudio}) fails too, but ${fresh.length} failure(s) are new with this change:\n      ${fresh.slice(0, 30).join("\n      ")}`); return 1; }
   if (b.status === 1) { console.log(`WARN  plain-words-merged: the same scan fails on main (${baseRev ?? baseStudio}) too: main is red, not this change; warning only\n      ${(b.stdout ?? "").trim().split("\n").filter((l) => /^FAIL/.test(l)).join("\n      ")}`); console.log("::warning title=plain words (L-PIPE8 P3)::the K13 or IR-9 scan fails on main too: fix main"); return 0; }
   console.log(`FAIL  plain-words-merged: main (${baseRev ?? baseStudio}) passes ${b.status === 0 ? "both scans" : `(exit ${b.status})`}: this change brings the old word`);
   return 1;
