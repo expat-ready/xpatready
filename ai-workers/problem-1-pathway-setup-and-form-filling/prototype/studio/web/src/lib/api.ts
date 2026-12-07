@@ -53,6 +53,14 @@ export const queryClient = new QueryClient({ defaultOptions: { queries: { retry:
 export function useApi<T = any>(key: unknown[], path: string | null, opts: Partial<UseQueryOptions<T>> = {}) {
   return useQuery<T>({ queryKey: key, queryFn: () => api<T>(path!), enabled: !!path, ...opts });
 }
+/** DEMO-MENU (Lead 43, follow-up to DEMO-OFF #5551): is the demo scaffolding served here? Off a local copy every
+ *  /api/demo/* route is a bare 404, so the Demo menus and their buttons would only fail: they show only once
+ *  GET /api/demo/status has answered (any answer but 404). While it is still asking, or when the request fails, they stay
+ *  hidden, so a production page never flashes them. Asked once per page load. */
+export function useDemoOn(): boolean {
+  const q = useQuery({ queryKey: ["demo-on"], queryFn: async () => (await fetch("/api/demo/status", { headers: { "x-actor": actor } })).status !== 404, staleTime: Infinity, gcTime: Infinity, retry: 0 });
+  return q.data === true;
+}
 /** Who the simulated person is, for pages that show author-only things (QA-22; break m1, m3): `known` once the session
  *  answered or failed, or after 4 s without an answer, so a hung request never hides the page; `failed` when it is known
  *  but there is no person (an error or an empty answer), so pages use neutral words, not the non-author's. */
