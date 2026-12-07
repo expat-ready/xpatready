@@ -105,6 +105,7 @@ export function SignUpPage() {
         <Resend sentAt={sentAt} busy={busy} onClick={() => void again()} />
         <Button variant="link" className="mt-1 px-0" onClick={() => { setSentTo(null); setV((x) => ({ ...x, agree: false })); }} data-signup-start-again>Wrong email? Start again</Button>
       </section>
+      <PublicFooter />
     </Frame>
   );
 

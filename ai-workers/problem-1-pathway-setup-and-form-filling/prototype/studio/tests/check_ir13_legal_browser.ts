@@ -2,7 +2,8 @@
 // Terms and the site footer, in a real browser on an isolated copy, over PF-5's real GET /api/public/plans (no fake API).
 // A pass and a fail each:
 //   L1 Sign up's three terms links each land (new tab) on the page at the url the current version records, and the page
-//      shows that recorded version; a version published while the site runs → sign-up and the page both name it.
+//      shows that recorded version; a version published while the site runs → sign-up names it and the page says its
+//      text is not here yet; a version recorded at another url → the page points there and claims no version (break F1).
 //   L2 every section of each page carries "Unconfirmed: no counsel"; the page says its wording is Sample.
 //   L3 /terms and /privacy land on /legal/terms and /legal/privacy; the five paths are not App.tsx routes.
 //   L4 the footer on Pricing, Sign up and the legal pages links to Pricing and the three pages, and each link lands.
@@ -84,8 +85,16 @@ try {
   sql(`insert into platform_terms_version (id, kind, version, url, published_at) values (gen_random_uuid(), 'TERMS_OF_SERVICE', '${v2}', '/legal/terms', now() - interval '1 second') returning id`);
   await terms(p);
   ok("IR-13 L1 fail: after a new version, sign-up names it", ((await p.locator('[data-signup-term="TERMS_OF_SERVICE"]').textContent()) ?? "").includes(v2));
-  await p.goto(`${BASE}/legal/terms`);
-  ok("IR-13 L1 fail: after a new version, the Terms page shows it, not the old one", (await shownVersion(p)) === v2 && recorded("TERMS_OF_SERVICE").version === v2);
+  await p.goto(`${BASE}/legal/terms`); await p.locator("[data-legal-not-here]").waitFor({ timeout: 20_000 });
+  const notHere = (await p.locator("[data-legal-not-here]").textContent()) ?? "";
+  ok("IR-13 L1 fail (break F1): after a new version at the same url, the Terms page names it and says its text is not here yet, never the old words under the new name",
+    recorded("TERMS_OF_SERVICE").version === v2 && notHere.includes(v2) && notHere.includes("sample-2026-11-15") && (await p.locator("[data-legal-version-name]").count()) === 0, notHere);
+  const v3 = `sample-ir13-out-${Date.now().toString(36)}`, away = `https://example.com/ir13-privacy/${v3}`;
+  sql(`insert into platform_terms_version (id, kind, version, url, published_at) values (gen_random_uuid(), 'PRIVACY_NOTICE', '${v3}', '${away}', now() - interval '1 second') returning id`);
+  await p.goto(`${BASE}/legal/privacy`); await p.locator("[data-legal-elsewhere]").waitFor({ timeout: 20_000 });
+  const elsewhere = p.locator("[data-legal-elsewhere]");
+  ok("IR-13 L1 fail (break F1): a current version recorded at another url → the Privacy page names it, links its address and claims no version of its own",
+    ((await elsewhere.textContent()) ?? "").includes(v3) && (await elsewhere.locator("a").getAttribute("href")) === away && (await p.locator("[data-legal-version-name]").count()) === 0);
 
   // ------------------------------------------------------------------------------------------------------------- L4: footer
   for (const where of ["/pricing", "/sign-up", "/legal/privacy"]) {

@@ -5,14 +5,15 @@
 
 export type LegalKind = "TERMS_OF_SERVICE" | "PRIVACY_NOTICE" | "DATA_PROCESSING";
 export type LegalSection = { heading: string; paragraphs: string[] };
-export type LegalDoc = { kind: LegalKind; path: string; title: string; intro: string; sections: LegalSection[] };
+/** `writtenFor`: the version whose text this is; a page never puts these words under another version's name (break F1). */
+export type LegalDoc = { kind: LegalKind; path: string; title: string; writtenFor: string; intro: string; sections: LegalSection[] };
 
 /** The mark every legal sentence carries (AGENTS.md rule 4). */
 export const NO_COUNSEL = "Unconfirmed: no counsel";
 
 export const LEGAL_DOCS: LegalDoc[] = [
   {
-    kind: "TERMS_OF_SERVICE", path: "/legal/terms", title: "Terms of Service",
+    kind: "TERMS_OF_SERVICE", path: "/legal/terms", title: "Terms of Service", writtenFor: "sample-2026-11-15",
     intro: "These terms describe how an immigration firm may use ExpatReady.",
     sections: [
       { heading: "Who these terms are between", paragraphs: ["These terms are between ExpatReady and the firm that signs up, accepted for the firm by its Owner.", "The people the firm invites use the service under these terms."] },
@@ -24,7 +25,7 @@ export const LEGAL_DOCS: LegalDoc[] = [
     ],
   },
   {
-    kind: "PRIVACY_NOTICE", path: "/legal/privacy", title: "Privacy Notice",
+    kind: "PRIVACY_NOTICE", path: "/legal/privacy", title: "Privacy Notice", writtenFor: "sample-2026-11-15",
     intro: "This notice describes the personal information ExpatReady handles and why.",
     sections: [
       { heading: "What we collect", paragraphs: ["The details a person gives when they sign up or are invited: their name, work email and firm.", "The case information a firm enters about its clients."] },
@@ -35,7 +36,7 @@ export const LEGAL_DOCS: LegalDoc[] = [
     ],
   },
   {
-    kind: "DATA_PROCESSING", path: "/legal/data-processing", title: "Data Processing Terms",
+    kind: "DATA_PROCESSING", path: "/legal/data-processing", title: "Data Processing Terms", writtenFor: "sample-2026-11-15",
     intro: "These terms describe how ExpatReady handles the personal information a firm enters on the firm's behalf.",
     sections: [
       { heading: "Roles", paragraphs: ["The firm decides what personal information it enters and why.", "ExpatReady handles that information only to provide the service to the firm."] },
