@@ -11,8 +11,8 @@
 //   document reads, the values read and the answers checked against them (these four have no firm column: read through
 //   their case's firm, `case: { firmId }`, review r1 I1). A case document the scan passed
 //   (plat_file CLEAN) is attached from the file store; one quarantined, still scanning or never scanned is listed only
-//   (CS-X1's rule). Signed scans, fee receipts and filled forms are listed with their sha256 (they are kept on the
-//   server's disk, not in the file store this download reads).
+//   (CS-X1's rule). Signed scans, fee receipts, filled forms and validated copies are kept on the server's disk, not in
+//   the file store: since PF-11x-p2 their bytes come too, read by platform/firm-export/disk-file.ts (A601).
 // Walls on (P-607): every read names the exporting firm (`firm_id`, through tableSection; the files through plat_file in
 // the firm), inside PgFirmExport's read-only transaction in withFirm(firmId), and checkModuleExport refuses any row whose
 // firm_id is another firm's. A party-side row with no firm yet (CS-W2 part answers: "a party can still have no firm") is
@@ -21,6 +21,9 @@
 import type { ModuleExportInput } from "../../../ports/firm-export.ts";
 import { tableSection, type TableSpec } from "../platform/firm-export/platform-sections.ts";
 import type { Tx } from "../platform/firm-export/registry.ts";
+import { diskKey } from "../platform/firm-export/disk-file.ts";
+import { join, normalize, sep } from "node:path";
+import { ROOT, VAR, WORKSPACE_KEY } from "../core.ts";
 
 export const CASE_FIRM_MODULE = "case-side";
 const PATH = ["path"] as const;
@@ -46,6 +49,11 @@ export const CASE_TABLES: { readonly cases: readonly TableSpec[]; readonly forms
     ["form-inputs", "The answers each form was filled from (frozen copies)", "AnswerSnapshot"], ["forms", "Filled forms", "FormInstance", undefined, PATH], ["validated-copies", "Validated form copies", "ValidatedCopy", undefined, PATH],
     ["sign-steps", "Signing steps", "SignStep"], ["submission-records", "Submission records", "FilingRecord"],
     ["submission-person-records", "Each person's submission record", "FilingPersonRecord"], ["submission-corrections", "Submission record corrections", "FilingRecordCorrection"],
+    // PF-11x-p2 (A601): the representative's review and the client links.
+    ["review-rounds", "Review rounds", "ReviewRound"], ["review-round-filings", "Filings in each review round", "ReviewRoundFiling"],
+    ["review-round-forms", "Forms in each review round", "ReviewRoundForm"], ["review-checks", "Review checks", "ReviewCheck"],
+    ["review-findings", "Review findings", "ReviewFinding"], ["filing-reviews", "Filing reviews", "FilingReview"], ["readiness-passes", "Ready to file passes", "ReadinessPass"],
+    ["client-links", "Links sent to people on a case", "PersonLink", undefined, ["send_key"]], ["link-messages", "Messages sent with those links", "DemoMessage"],
   ],
   documents: [
     ["documents", "Case documents", "CaseDocument", undefined, PATH], ["signed-scans", "Signed form scans", "SignedScan", undefined, PATH],
@@ -63,9 +71,10 @@ export const CASE_LEFT_OUT: Readonly<Record<string, string>> = Object.freeze({
   FirmCaseCounter: "the next case number (plumbing)",
   PackWorkPin: "which configuration release a case's work is pinned to (plumbing)",
   CasePartyIndex: "the case finder's search index, built by the database from the answers, profiles and participants above (derived)",
+  PersonLinkSession: "a person's sign-in session on a link (its token's hash only): a secret, never firm content",
 });
 /** The schema area files whose firm tables, and case-linked tables, the case side owns for this download. */
-export const CASE_AREA_FILES = Object.freeze(["cases", "answers", "evidence", "filings", "submission", "case-notes", "case-at-risk", "case-search"]);
+export const CASE_AREA_FILES = Object.freeze(["cases", "answers", "evidence", "filings", "submission", "case-notes", "case-at-risk", "case-search", "review", "links"]);
 
 /** A transaction whose `findMany` on each table reads `where: { case: { firmId } }` in place of tableSection's
  *  `where: { firmId }` (the same firm, through the row's case; the rest of tableSection's work unchanged). */
@@ -82,6 +91,22 @@ const fileName = (id: string, name: string, key: string) => {
   return `document-${id}${plain ? `-${plain}` : ""}`.slice(0, 140) + (e ? `.${e}` : "");
 };
 
+/** PF-11x-p2 (A601): the working-files disk files (key `disk:<absolute path>`, read by the platform's disk-file.ts only
+ *  inside the working files and only when the bytes match the sha256): filled forms and validated copies (a path from the
+ *  repository root, as fill-case.ts reads them), signed scans and fee receipts (a path inside this workspace's files, under
+ *  their own case's folder: one pointing elsewhere is not listed). Named `<kind>-<row id>.<extension>`. */
+async function diskFiles(firmId: string, tx: Tx) {
+  const out: { key: string; name: string; sha256: string }[] = [];
+  const ext = (p: string) => /\.([A-Za-z0-9]{1,10})$/.exec(p)?.[1] ?? "pdf";
+  const add = (kind: string, id: string, abs: string, sha256: string | null) => { if (sha256 && /^[0-9a-f]{64}$/.test(sha256)) out.push({ key: diskKey(abs), name: `${kind}-${id}.${ext(abs)}`, sha256 }); };
+  for (const f of await tx.formInstance.findMany({ where: { firmId, status: "GENERATED", path: { not: null } }, orderBy: { id: "asc" }, select: { id: true, path: true, sha256: true } })) add("form", f.id, join(ROOT, f.path!), f.sha256);
+  for (const v of await tx.validatedCopy.findMany({ where: { firmId }, orderBy: { id: "asc" }, select: { id: true, path: true, sha256: true } })) add("validated-form", v.id, join(ROOT, v.path), v.sha256);
+  const own = (caseId: string, rel: string) => normalize(rel).startsWith(join("cases", caseId) + sep);
+  for (const x of await tx.signedScan.findMany({ where: { firmId }, orderBy: { id: "asc" }, select: { id: true, caseId: true, path: true, sha256: true } })) if (own(x.caseId, x.path)) add("signed-scan", x.id, join(VAR(WORKSPACE_KEY), x.path), x.sha256);
+  for (const x of await tx.feeReceiptFile.findMany({ where: { firmId }, orderBy: { id: "asc" }, select: { id: true, caseId: true, path: true, sha256: true } })) if (own(x.caseId, x.path)) add("fee-receipt", x.id, join(VAR(WORKSPACE_KEY), x.path), x.sha256);
+  return out;
+}
+
 /** The case side's exporter for the firm's full download. */
 export async function caseFirmSections(firmId: string, tx: Tx): Promise<ModuleExportInput> {
   const sections = [];
@@ -89,5 +114,6 @@ export async function caseFirmSections(firmId: string, tx: Tx): Promise<ModuleEx
   const docs = await tx.caseDocument.findMany({ where: { firmId, storageKey: { not: null } }, orderBy: { id: "asc" }, select: { id: true, storageKey: true, fileName: true } });
   const clean = new Map((await tx.platFile.findMany({ where: { firmId, scanState: "CLEAN", key: { in: docs.map((d) => d.storageKey!) } }, select: { key: true, sha256: true } })).map((f) => [f.key, f.sha256]));
   const files = docs.filter((d) => clean.has(d.storageKey!)).map((d) => ({ key: d.storageKey!, name: fileName(d.id, d.fileName, d.storageKey!), sha256: clean.get(d.storageKey!)! }));
-  return { module: CASE_FIRM_MODULE, sections, files, words: "Cases, then forms, then documents. Each case document the virus scan passed is included; one quarantined, still being scanned or never scanned is listed in documents.csv only. Signed scans, fee receipts and filled forms are listed with their sha256; their files are not in this download yet. A location on our server (path) is not included. Review rounds and findings and client portal links are not in this download yet." };
+  files.push(...await diskFiles(firmId, tx));
+  return { module: CASE_FIRM_MODULE, sections, files, words: "Cases, then forms, then documents. Each case document the virus scan passed is included; one quarantined, still being scanned or never scanned is listed in documents.csv only. Each filled form, validated copy, signed scan and fee receipt is included, named by its row's id, once its bytes match the sha256 its row holds. A location on our server (path) and a link's sign-in secret are not included." };
 }
