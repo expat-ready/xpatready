@@ -1,0 +1,1 @@
+IR-5 (runtime, branch claude/runtime-person-rows): on a case page's People and filings, each person's row now shows their own filing's status and, once recorded, their own date and IRCC number (a not-started person shows Not started and no number); the "nothing changes once recorded" note shows once above the table, without "not built here".
