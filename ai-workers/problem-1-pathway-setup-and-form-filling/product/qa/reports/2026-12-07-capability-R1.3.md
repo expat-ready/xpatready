@@ -58,5 +58,12 @@ Not rerun this round. No app code was changed since 6 Dec's R1.3 coverage beyond
 ## j_3 (added after Lead 53's answer to question 1)
 `studio/tests/journeys/j_3.ts`, tests only. It walks W1-W4 as above, then W5 at R1.4's first step: as the app role with no firm set, the walk's two leads read 0. Locally through `walk.mjs`: 33 PASS, 1 FAIL (W4 `runtime_case`, QA-897). The GitHub run the desk dispatches on this branch sets R1.3's run id.
 
+## GitHub run of j_3 (scores the row, P-339)
+#5794 merged at 14:36 UTC (main 2abbc6c5) before a dispatched run came. The push walk on that merge ran j_3, so it is the scoring run.
+* **walks [47843943532](https://github.com/expat-ready/xpatready/actions/runs/47843943532)** (push, main 2abbc6c5), job `walk j_3`: **33 passed, 1 failed**. The FAIL is W4 clause 1: firm A's `runtime_case` row reads 1 for firm B at the database (QA-897). Forced: firm_id 177/189, case_id 32/40. W5 (R1.4's first step) PASS. The job shows "success" because a push walk records and does not block. Its walk line says 1 FAIL.
+* PR walk [47829173883](https://github.com/expat-ready/xpatready/actions/runs/47829173883) (head 74b66d7e): the same 33 and 1, the same line.
+* Verdict: **Partial, run id 47843943532.** Clause 2 confirmed, clause 1 not (QA-897). It turns Works on a green j_3 walk after CS-W4 part 3 (#5606, #5721) merges.
+* The artifact (walk.json, video, trace) could not be downloaded here: its storage host is outside this container's network. The verdict lines above come from the job log.
+
 ## Suggestions
 * j_3 recorded journey (above). *Needed for the proof* · *Capability*.
