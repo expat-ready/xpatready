@@ -1308,7 +1308,7 @@ Source: capability map draft 5.2 §0 (CAPABILITY-SOURCING-MAP.md, private notes;
 ## Second track: investor-ready rows IR-1 to IR-10 (P-936, 7 Dec; Lead 44 from #5503's top 10; briefs word for word in `design/second-track-IR-rows-2026-12-07.md`)
 | Row | Area | What | Done when (short) |
 |---|---|---|---|
-| IR-1 | runtime | Demo-recording mode hides the demo chrome | screens 8-10 show none of the chrome strings with the switch on |
+| IR-1 | runtime | Demo-recording mode hides the demo chrome; off a local copy the pill, the footer and the stand-in sign-in are always gone | screens 8-10 show none of the chrome strings with the switch on; a production-config copy shows none |
 | IR-2 | runtime | Realistic Sample demo seed (`api/src/demo.ts`) | no "(Sample)" suffix on screens 3-10; pipeline values in 4 stages |
 | IR-3 | screens | Header shows the firm's name and logo and the person's name | browser check on a new firm and on sample-firm |
 | IR-4 | screens | "Get your firm ready" checklist on a new firm's Home | items tick themselves from real state; a non-Owner sees only their own items |
@@ -1318,6 +1318,15 @@ Source: capability map draft 5.2 §0 (CAPABILITY-SOURCING-MAP.md, private notes;
 | IR-8 | screens + runtime (concept first) | Trust page, every claim matched to CAPABILITIES | concept and challenger, then the build |
 | IR-9 | screens | Plain words pass | a text scan finds none of the old strings |
 | IR-10 | runtime + screens | One status per form; the 26-item retainer checklist in full | browser check on both screens |
+| IR-2a | screens | One "Sample data" ribbon per page (before any rename) | screens 3-10 each show exactly one ribbon |
+| IR-2b | runtime (after IR-2a) | Realistic names; validated hashes recomputed by `familyFactsHash` only, filled fields proven unchanged | no "(Sample)" suffix after a reset; "Validated copy uploaded back" still shown |
+| IR-2c | runtime | Idempotent front-office demo seed through its own services | pipeline values in 4 stages; identity check recorded |
+| IR-2d | runtime | Finished story: documents received, fee receipt | the document list mostly received; the fee receipt shown |
+| IR-11 | docs | Root README, SECURITY.md scope, package.json descriptions | check-docs passes; no claim beyond CAPABILITIES |
+| IR-12 | screens (concept first) | Front door at `/`, content tool at `/content`, branded not-found and error pages | browser checks for each; old links redirect |
+| IR-13 | screens | Public `/terms` and `/privacy` and a footer (Unconfirmed: no counsel) | sign-up links land there; the version matches the recorded one |
+| IR-14 | screens | Coverage page generated from the published release | compared with the configuration API row by row |
+| IR-15 | screens | The app's own confirm dialog in place of 36 browser confirms (skipping files the 13 touch) | a scan finds `confirm(` only in the skipped files |
 
 ## Follow-ups of P-916 (5 Dec, the founder's bucket-5 cuts): kept in Release 1 scope after 7 Dec unless the founder says otherwise
 Each row is shaped (dup check, touch list, Done when) when a lane picks it. Source table: `history/lead23-2026-12-05-b5-minimal-done-when.md`.
