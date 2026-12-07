@@ -101,8 +101,38 @@ for (const c of cases) {
   ok(`IR-12 BR-1 pass: ${c.name}`, path(p) === c.want && await p.locator("[data-front-door]").count() === 0, path(p));
   if (c.want === "/content") {
     ok("IR-12 BR-5: Back never returns to / (the hand-over replaced it)", await p.evaluate(() => history.length) <= 2);
-    ok("IR-12 BR-5 m2: one open item after the hand-over (no ghost tab at /)", await p.locator("[data-ws-strip] [data-ws-tab]").count() <= 1);
   }
+  await ctx.close();
+}
+
+// ------------------------------------------------------------------------------------------------ BR-5 m2: kept tabs
+// Review I3(a): a Content person whose kept tabs are Immigration programs and `/` (shown) opens `/`: the `/` tab hands over
+// to the tab already at /content, leaving one open item, never a second /content tab (Navigate replace would leave two).
+const KEPT = "xr.workspace.v1:local";
+const keptTabs = async (p: Page) => p.evaluate((k) => ((JSON.parse(sessionStorage.getItem(k) ?? "null") as { tabs?: { path: string }[] } | null)?.tabs ?? []).map((t) => t.path), KEPT);
+{
+  const { ctx, p } = await open({ actor: "user-A" });
+  await ctx.addInitScript((k) => { if (!sessionStorage.getItem("ir12-seeded")) { sessionStorage.setItem("ir12-seeded", "1"); sessionStorage.setItem(k, JSON.stringify({ tabs: [{ id: "irA", path: "/content", title: "Immigration programs" }, { id: "irB", path: "/", title: "Home" }], active: "irB" })); } }, KEPT);
+  await settle(p, "/", (u) => u.pathname === "/content");
+  await p.waitForTimeout(500);
+  const kept = await keptTabs(p);
+  ok("IR-12 BR-5 m2 pass: kept tabs [/content, / shown] → one open item, at /content (no ghost tab)", path(p) === "/content" && kept.length === 1 && kept[0] === "/content", { at: path(p), kept });
+  // Fail side: the same seed with no /content tab keeps two items only when they are different pages (the `/` tab moves).
+  await ctx.close();
+}
+
+// Review I3(b), BR-7: one tab failing keeps another tab's typing.
+{
+  const { ctx, p } = await open({ actor: "user-A" });
+  await ctx.addInitScript((k) => { if (!sessionStorage.getItem("ir12-seeded")) { sessionStorage.setItem("ir12-seeded", "1"); sessionStorage.setItem(k, JSON.stringify({ tabs: [{ id: "irA", path: "/content", title: "Immigration programs" }, { id: "irT", path: "/_throw", title: "Fails" }], active: "irA" })); } }, KEPT);
+  await settle(p, "/content", (u) => u.pathname === "/content");
+  const box = p.getByPlaceholder("Search names, forms, documents");
+  await box.waitFor({ timeout: 15_000 }); await box.fill("kept words ir12");
+  await p.locator('[data-ws-tab="irT"]').first().click();
+  const failed = await p.locator("[data-error-page]").waitFor({ timeout: 15_000 }).then(() => true, () => false);
+  await p.locator('[data-ws-tab="irA"]').first().click();
+  await p.waitForTimeout(300);
+  ok("IR-12 BR-7 pass: the error page in one tab, and the other tab keeps its typing", failed && await p.getByPlaceholder("Search names, forms, documents").inputValue() === "kept words ir12" && await p.locator("[data-error-page]").count() === 0);
   await ctx.close();
 }
 
@@ -139,6 +169,30 @@ for (const c of cases) {
   ok("IR-12 BR-6 pass: signed in, the one way on is \"Go to your home\" (BR-1's target, /content)", (await s.p.locator("[data-not-found-home]").innerText()).includes("Go to your home") && await s.p.locator("[data-not-found-home]").getAttribute("href") === "/content" && await s.p.locator("[data-not-found-sign-in]").count() === 0);
   ok("IR-12 BR-6 fail side: a listed route (/pricing) is never the not-found page", await (async () => { await settle(s.p, "/pricing", (u) => u.pathname === "/pricing"); return await s.p.locator("[data-not-found]").count() === 0; })());
   await s.ctx.close();
+}
+
+// Review I1: the case area's and the Clients area's unknown addresses use the same not-found body, with their own way back.
+{
+  const { ctx, p } = await open({ actor: "user-O" });
+  for (const [a, back] of [["/cases/nope/x/y", "/cases"], ["/clients/nope/x", "/clients"]] as const) {
+    await settle(p, a, (u) => u.pathname === a);
+    await p.locator("[data-not-found]").waitFor({ timeout: 15_000 }).catch(() => undefined);
+    ok(`IR-12 BR-6 pass: ${a} shows the not-found body with the address and the way back to ${back}`, await p.locator("[data-not-found]").count() === 1 && (await p.locator("[data-not-found-address]").innerText()) === a && await p.locator("[data-not-found-back]").getAttribute("href") === back, path(p));
+  }
+  await ctx.close();
+}
+
+// Review I2: leaving the landing or the not-found page gives the browser tab back the app's name.
+{
+  const { ctx, p } = await open();
+  await settle(p, "/", (u) => u.pathname === "/");
+  await p.locator("[data-door-sign-in]").click(); await p.waitForURL((u) => u.pathname === "/home", { timeout: 15_000 }).catch(() => undefined); await p.waitForTimeout(500);
+  const t1 = await p.title();
+  await settle(p, "/no-such-page", (u) => u.pathname === "/no-such-page");
+  await p.locator("[data-not-found-sign-in]").click(); await p.waitForURL((u) => u.pathname === "/home", { timeout: 15_000 }).catch(() => undefined); await p.waitForTimeout(500);
+  const t2 = await p.title();
+  ok("IR-12 review I2 pass: after the landing or the not-found page, the sign-in tab never keeps their title", !t1.includes("Practice software") && !t2.includes("Page not found"), { t1, t2 });
+  await ctx.close();
 }
 
 // ------------------------------------------------------------------------------------------------ BR-7: the error page

@@ -3,7 +3,7 @@
 // error to our logs is Not built (no client error endpoint).
 import * as React from "react";
 import { Button, buttonVariants } from "@/components/ui/controls";
-import { homePageHref } from "@/modules/front-door/root";
+import { homePageHref, referenceOf } from "@/modules/front-door/root";
 
 /** Rendered by TabBoundary outside the failed page's own context, so it reads the target from plain props and uses <a>. */
 export function ErrorPage({ at, home }: { at: string; home: string | null }) {
@@ -16,7 +16,7 @@ export function ErrorPage({ at, home }: { at: string; home: string | null }) {
         <Button size="lg" onClick={() => window.location.reload()} data-error-reload>Reload</Button>
         <a href={home ?? homePageHref()} className={buttonVariants({ variant: "outline", size: "lg" })} data-error-home>{home ? "Go to your home" : "Go to the home page"}</a>
       </div>
-      <p className="mt-4 text-xs text-text-muted" data-error-reference>Reference: {when} UTC · {at} (quote this to support)</p>
+      <p className="mt-4 text-xs text-text-muted" data-error-reference>Reference: {when} UTC · {referenceOf(at)} (quote this to support)</p>
     </main>
   );
 }

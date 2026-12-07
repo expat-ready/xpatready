@@ -3,17 +3,16 @@
 // target). Inside an area (Content, Cases, Clients) the same body with the area's own way back (`back`).
 import * as React from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Frame, useWhere } from "@/components/frame";
+import { APP_NAME, Frame, useWhere } from "@/components/frame";
 import { PublicFooter } from "@/components/public-footer";
 import { buttonVariants } from "@/components/ui/controls";
-import { cn } from "@/lib/utils";
 import { homePageHref } from "@/modules/front-door/root";
-import { useRootTarget } from "@/modules/front-door/root-route";
+import { useRootTarget } from "@/modules/front-door/target";
 
 export function NotFoundBody({ back }: { back?: { to: string; label: string } }) {
   const loc = useLocation();
   const mine = useRootTarget();
-  React.useEffect(() => { document.title = "Page not found · ExpatReady"; }, []);
+  React.useEffect(() => { document.title = "Page not found · ExpatReady"; return () => { document.title = APP_NAME; }; }, []);   // review I2: leaving gives the tab back its name
   const fill = buttonVariants({ variant: "default", size: "lg" }), out = buttonVariants({ variant: "outline", size: "lg" });
   return (
     <section aria-labelledby="nf-h" className="mx-auto my-12 max-w-xl px-6 text-center" data-not-found>

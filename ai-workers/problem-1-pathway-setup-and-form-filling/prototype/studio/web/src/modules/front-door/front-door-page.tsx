@@ -4,7 +4,7 @@
 // Lead 52 (7 Dec) ships IR-12 without it; it is added with one constant when IR-1's switch lands.
 import * as React from "react";
 import { Link } from "react-router-dom";
-import { Frame, useWhere } from "@/components/frame";
+import { APP_NAME, Frame, useWhere } from "@/components/frame";
 import { PublicFooter } from "@/components/public-footer";   // IR-13
 import { buttonVariants } from "@/components/ui/controls";
 import { cn } from "@/lib/utils";
@@ -13,7 +13,7 @@ import { CARDS, DATA, HERO, START } from "./claims";
 function Place() { useWhere([], null); return null; }
 
 export function FrontDoorPage() {
-  React.useEffect(() => { document.title = "ExpatReady · Practice software for Canadian immigration firms"; }, []);
+  React.useEffect(() => { document.title = "ExpatReady · Practice software for Canadian immigration firms"; return () => { document.title = APP_NAME; }; }, []);   // review I2
   const out = cn(buttonVariants({ variant: "outline", size: "lg" }));
   const fill = cn(buttonVariants({ variant: "default", size: "lg" }));
   return (

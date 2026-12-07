@@ -48,3 +48,39 @@ Reviewer: Changes 59ac87d48b8ab0d9ef550a9a76e0551f60a7ebe2
 * Concept still 73 lines. Nothing else in the diff.
 
 Reviewer: Approve b94b3a2d3ccd0876ca9d089c159ebfa3e7c716d9
+
+## Build review round 1 on f219563e9fbd3fc6fa0e3c85c47ad9dfc5b9e7cb (fresh reviewer, full head)
+
+**3 Important, 3 Nit, 1 Pre-existing.** Verdict: **Changes** (Ship after fixes): three Important findings, each a small fix. Not a risky PR (no money, permissions, schema, CI). Journey score (reviewer role, the one score for this check): **8.5/10, pass** (`journey-test-reviewer-2026-12-08.md`).
+
+Read: concept round 2, Lead 52 Q1-Q3, Lead 56 (P-942), the PR body, `git diff b46c0adbe3...f219563e9f -- prototype`. Ran: `check_ir12_root_links` 22/22, `check_ir12_claims` 9/9, `check_bk3_frame` 156/156, web `tsc` exit 0, `graph.mjs --check` G1/G2/G4/G5 0; isolated copy `screens_ir12r` on :4442 (stopped after): `check_ir12_front_door_browser` 48/48, plus my own walk (journey report).
+
+### Important
+1. **Cases' and Clients' unknown addresses keep the old not-found notice** (concept BR-6 and §8's touch list: "Content's, Cases' and Clients' inner `*` use the same body"). `web/src/runtime/cases.tsx:89` and `runtime/clients.tsx:77` are unchanged and not named under Not built or Questions. Walk: `/cases/nope/x/y` as the Case officer shows "Page not found / Back to cases", no address and no sentence. Class: concept element left out, unnamed (REVIEW §1). Fix: `<NotFoundBody back={{ to: "/cases", label: "Back to cases" }} />` (and `/clients`, "Back to clients"), plus a line in the browser check for `/cases/nope`.
+2. **The browser-tab title goes stale after the landing and the not-found page.** `modules/front-door/front-door-page.tsx:16` and `components/not-found-page.tsx:16` set `document.title` without a cleanup, so the next page that names no title of its own keeps it. Walk: landing → Sign in: the firm sign-in at `/home` is titled "ExpatReady · Practice software for Canadian immigration firms"; `/no-such-page` → Sign in: titled "Page not found · ExpatReady". Before this PR, Shell's cleanup reset it to `APP_NAME` (`App.tsx` ~line 111). Class: effect without cleanup. Fix: `return () => { document.title = APP_NAME; }` in both effects, and one browser-check line (not-found → Sign in → the title is not "Page not found").
+3. **Two contract lines of concept §6 are not proved.** (a) BR-5 m2, "no second tab when `/content` is already open": `tests/check_ir12_front_door_browser.ts:104` counts strip tabs ≤ 1 in a browser that only ever has one tab (the strip is not even drawn with one tab, so the count is 0 either way); a `Navigate replace` hand-over passes it too. (b) BR-7 "another tab keeps its typing" has no line. The code is right (walk J4: kept tabs `/content` + `/`, active `/`, ends with one tab at `/content`; J4b: `/structure` + `/` keeps two), so this is only the test. Class: test proves nothing. Fix: seed `xr.workspace.v1:local` with `[/content, /]` active `/` and assert one tab at `/content` (it must fail with `useLeaveTab` swapped for `Navigate`); seed `[/structure with a draft, /_throw]` and assert the draft is still there after the error page.
+
+### Nit
+1. **Import cycle** `components/workspace.tsx:27` → `modules/front-door/root-route.tsx:6` → `workspace.tsx` (useLeaveTab). It works only because both uses are inside render; a top-level use later breaks it by module order. Class: import cycle. Fix: move `rootTargetNow`/`useRootTarget` into `front-door/root.ts` (or a `target.ts` that imports no workspace).
+2. **The error page's reference line prints the full address, query and token included** (`components/error-page.tsx:19`, `workspace.tsx:304`): on a client's `/sign/<token>` or `/money/pay/<token>` page, "quote this to support" invites pasting the single-use link. Class: secret in visible text. Fix: show the path with `SIGN_LINK` tokens masked and no query.
+3. **The landing and not-found headers read "ExpatReady | ExpatReady"** (the logo wordmark plus `title="ExpatReady"`, `front-door-page.tsx:21`, `not-found-page.tsx:37`), over an empty where-line bar (screenshot landing-1440). Class: duplicated label. Fix: a title that adds something (or none, if Frame allows), within Lead 56's "header minimal".
+
+### Pre-existing
+1. **The error page replaces the whole frame**: no header and no open-items strip (walk J6: `header` 0, `[data-ws-strip]` 0), so "your other open items are as you left them" has no visible way to them except the full-reload home link. `TabBoundary` wraps the Frame (`workspace.tsx:329`) since PF-31 (one router per workspace tab); the old body did the same. For a later row: draw the boundary inside the Frame's main.
+
+### Checked and holding
+* **BR-1 order** (`front-door/root.ts:8-13`) is the concept's: staff token or mark → `/home`; console → `/system`; unknown chosen → `/sign-in?unknown=1`; known → `homeOf`; else landing. The hand-over always runs inside a tab (every route sits in `TabHost`), so `useLeaveTab` is the path; `leave` replaces when no other tab shows the target (Back never stays on `/`), else closes the `/` tab. Query kept (`/?q=visa#row` → `/content?q=visa`; the hash drops, harmless).
+* **Error page inside the class boundary**: `rootTargetNow()` reads only storage (no hooks), `<a href>` needs no router context; walk J6: "Go to your home" → `/content`, axe clean, never the code's message.
+* **No link to Content at `/` left**: the scan plus a wider grep of `web/src` (`"/"`, `'/'`, `` `/` ``, `/?`, `/#`, concatenations, `location.*=`): none outside `front-door/`. `api/src`: the redirects go to `/platform/connections`, `/account/email`, the calendar and pay callbacks; no email or redirect to the root.
+* **Untouched tests at `/`**: 31 untouched files open `/` or `/?…`; each sets the Configuration author (`user-A`) first, by `addInitScript` or `localStorage`, so the hand-over carries them with the query. Not run by me (see below).
+* **Claims** (`claims.ts`) match concept §5 word for word; all 15 rows Works in `qa/CAPABILITIES.md`; both "Unconfirmed: no counsel" lines shown. One filled button in view (BIC-11 (one filled button per view)).
+* **`/_throw`** (PR Q3): `useDemoOn` is true only where `/api/demo/status` is not 404, and `api/src/main.ts:246` (DEMO-OFF) 404s it off a local copy, so it is Local-only. PR Q1 (`CONTENT_ADDRESS` as one list) and Q2 ("No such page" on the line, BK-3's rule): agree, both recommended as written.
+* Scope kept: no `main.tsx`, `api/**`, `prisma/**`; App.tsx's pill and footer lines and `frame.tsx` lines 89+ untouched.
+
+### Scores (D1-D20, one line each; scorecard BIC-01-BIC-20: N/A, not case-side, concept §4c)
+D1 requirement fit: Partly (Important 1). D2 data integrity: N/A (no data). D3 reuse: Met (one body, one claims file). D4 rule integrity: N/A. D5 stability and recovery: Met (reload, Back, kept tabs walked). D6 freshness: N/A. D7 AI trust: N/A. D8 orientation: Met (where-line, no crumb at `/`). D9 flow: Met (one filled button, Sign in → `/home`). D10 language: Met. D11 feedback and state: Partly (Important 2). D12 visual quality: Partly (Nit 3). D13 accessibility and responsive: Met (axe clean at 1440, 1024, 1024 at 200 %, 400, dark; keyboard order sensible). D14 team's look: Met (team tokens, Frame). D15 speed: Met (landing drawn in 506 ms, LCP 504 ms, no API call). D16 testability: Partly (Important 3). D17, D20: simulated only. D18 provenance: Met (claims tied to rows). D19 end-to-end: Met (visitor → trial, pricing, sign-in).
+
+### Could not check
+A real screen reader; the 31 untouched root-opening suites were not run (only read); the hosted demo (not reachable from here); an intended user's unaided walk (D17, D20 stay with the founder).
+
+Reviewer: Changes f219563e9fbd3fc6fa0e3c85c47ad9dfc5b9e7cb

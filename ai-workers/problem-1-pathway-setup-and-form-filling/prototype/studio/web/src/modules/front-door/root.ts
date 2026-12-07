@@ -17,3 +17,6 @@ export function rootTarget(f: RootFacts, search = ""): string | null {
 export const homePageHref = () => "/";
 /** The address is the front door itself (the workspace keeps it public, never a staff tab). */
 export const isFrontDoor = (path: string) => path === homePageHref();
+
+/** BR-7 (review Nit 2): the error page's reference names the page, never a client link's token or the query. */
+export const referenceOf = (at: string) => at.split(/[?#]/)[0].replace(/^\/(sign|money\/pay)\/[^/]+/, "/$1/…");

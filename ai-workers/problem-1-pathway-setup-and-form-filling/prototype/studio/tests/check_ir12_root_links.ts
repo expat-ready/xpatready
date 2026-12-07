@@ -6,7 +6,7 @@
 //   tsx studio/tests/check_ir12_root_links.ts
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { rootTarget, type RootFacts } from "../web/src/modules/front-door/root.ts";
+import { referenceOf, rootTarget, type RootFacts } from "../web/src/modules/front-door/root.ts";
 
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 2000)}` : ""}`); };
@@ -37,6 +37,10 @@ ok("IR-12 BR-1 M2: a chosen person this workspace does not know goes to /sign-in
 ok("IR-12 BR-1/BR-5: a chosen Content person goes to /content, keeping the query", rootTarget({ ...none, chosen: true, known: true, studio: true }, "?q=visa") === "/content?q=visa");
 ok("IR-12 BR-1: a chosen case person goes to /cases", rootTarget({ ...none, chosen: true, known: true }) === "/cases");
 ok("IR-12 BR-1 fail: nobody signed in never goes to a home", [none].every((f) => rootTarget(f) === null) && rootTarget({ ...none, staff: true }) !== null);
+
+// ------------------------------------------------------------------------------------------- BR-7: the error reference
+ok("IR-12 BR-7 pass (review Nit 2): the reference keeps an ordinary page's address", referenceOf("/c/abc/forms") === "/c/abc/forms");
+ok("IR-12 BR-7 fail side: a signing or pay link's token and any query never reach the reference", referenceOf("/sign/abc.def?x=1") === "/sign/…" && referenceOf("/money/pay/tok123#h") === "/money/pay/…" && referenceOf("/content?q=secret") === "/content");
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

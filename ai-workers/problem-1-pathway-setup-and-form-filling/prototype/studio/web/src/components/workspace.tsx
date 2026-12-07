@@ -24,7 +24,7 @@ import { onStaffChange, sessionEndReason, staffScope } from "@/modules/platform/
 import { cn } from "@/lib/utils";
 import { queryClient } from "@/lib/api";
 import { ErrorPage } from "@/components/error-page";   // IR-12 BR-7
-import { rootTargetNow } from "@/modules/front-door/root-route";
+import { rootTargetNow } from "@/modules/front-door/target";
 import { isFrontDoor } from "@/modules/front-door/root";   // IR-12 BR-1: "Go to your home"
 
 export const TAB_CAP = 12;
