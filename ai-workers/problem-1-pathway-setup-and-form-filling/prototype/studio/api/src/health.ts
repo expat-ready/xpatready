@@ -30,12 +30,10 @@ export class HealthService {
     let fill: HealthProbes["fill"] = null;
     if (database.ok) {
       try {
-        const where = { status: { in: ["QUEUED", "RUNNING"] } };
-        const [waiting, oldest] = await within(limits.dbTimeoutMs, Promise.all([
-          this.db.formInstance.count({ where }),
-          this.db.formInstance.findFirst({ where, orderBy: { createdAt: "asc" }, select: { createdAt: true } }),
-        ]));
-        fill = { waiting, oldestCreatedAt: oldest?.createdAt ?? null };
+        // CS-W4 part 3c (Lead 49 on #5606): form_instance is walled, and this probe runs with no firm set, so it asks the
+        // narrow definer function for every firm's waiting copies as two numbers (count, oldest), never a row.
+        const [probe] = await within(limits.dbTimeoutMs, this.db.$queryRaw<{ waiting: bigint; oldest: Date | null }[]>`select waiting, oldest from fill_queue_probe()`);
+        fill = { waiting: Number(probe?.waiting ?? 0), oldestCreatedAt: probe?.oldest ?? null };
       } catch { fill = null; }
     }
     let freeBytes: number | null = null;
