@@ -389,4 +389,25 @@ Whole rows, word for word, as they stood on RULES.md (as of P-937); each ID is n
 | IDX-26 | P-816 to P-819 stand in their DECISIONS rows. | prose | 25 Nov |
 | P-738 | Word for word in `rules/tech-lead.md` › P-738 line (moved 29 Nov, size wall). | script: flow-constraint.py (ENF-738) | 19 Nov |
 
+## E3 rows as they stood on RULES.md before 7 Dec 2026
+The 15 register rows E3 rewrote to the gate of 3 Dec (#4684), word for word as they were (as of P-937); their current text is on RULES.md under the same IDs.
+
+| ID | Rule | Enforced by | As of |
+|---|---|---|---|
+| G-848 | Word for word in `rules/goal-and-order.md` › G-848 line (moved 29 Nov, size wall). | CI: queue-gate.sh (owed, lab-automation) | P-848, 27 Nov |
+| P-610 | Word for word in `rules/tech-lead.md` › P-610 line (moved 27 Nov). | CI: pr-rules pr-size.sh (part: 800 changed lines; not yet a required check) | 27 Nov |
+| P-611a | Each Lead rule has a script, hook or CI enforcer where one can be written; this register names it. | script: check-docs.sh (register field; test check-rule-register.sh) | 15 Nov |
+| P-337 | A lane ends when its PR is labelled; a warm lane may take one more row it knows (P-341). | prose | P-612 |
+| P-385 | Label only on `Reviewer: Approve <exact head sha>` and green CI. Full row: `rules/builders-and-qa.md`. | CI: label-guard.yml | P-612 |
+| LR-138 | An app-code PR names under "Done when" one `Mutation: <rule removed> -> <test> fails … (full: `rules/goal-and-order.md`) | CI: pr-rules mutation-check.py | 29 Nov |
+| P-591 | One cockpit from script data, refreshed each check; full row `rules/tech-lead.md`. | script: cockpit-data.py; CI: cockpit-tests.yml (part: data) | 14 Nov |
+| P-823 | Additive migration, money, public-route PRs auto-labelled after Approve + green ci; Lead reads after. | CI: queue-gate (owed, OS-3) | 25 Nov |
+| P-440 | This page is refreshed at every hand-over and lags DECISIONS by at most 3 rows. | script: check-docs.sh (RULES LAG; test check-rules-lag.sh) | 9 Nov |
+| P-637 | Word for word in `rules/tech-lead.md` › P-637 line (moved 29 Nov, size wall). | CI: queue-gate.sh label (part) | 16 Nov |
+| P-685 | Old drafts with a matching Approve: the Lead runs `tools/pr-ready.sh`, never the founder. | script: tools/pr-ready.sh | 17 Nov |
+| P-731 | Word for word in `rules/tech-lead.md` › P-731 line (moved 29 Nov, size wall). | CI: label-guard (CI-PRE, owed) | 19 Nov |
+| P-822 | `pr-suites` green before the label (partly reverses P-651 (2)). | CI: queue-gate (owed, OS-3) | 25 Nov |
+| P-734 | Daily number Proven; focus-list brief guard: `rules/tech-lead.md` › P-734. | script: check-focus-list.sh (#2254) | 19 Nov |
+| IDX-17 | Word for word in `rules/tech-lead.md` › IDX-17 (moved 2 Dec, size wall). | CI: queue-gate.sh FULL_FROM; script: records-only.sh | 2 Dec |
+
 * **SB-1** (founder order 7 Dec, P-214; Lead 47's ruling): No git merge, merge --abort, reset --hard or checkout that touches `.claude/skills` from a sandboxed Bash in the main copy; lead-sync.sh does merges there. CURRENT-LEAD.md conflicts take the Lead branch's side (main's `current_desk:` line kept only when the branch has none). Enforced by `tools/lead-sync-gate.sh` (PreToolUse Bash) and `tools/lead-sync.sh` (merge-tree precheck, safe abort); test `tools/check-lead-sync.sh`.
