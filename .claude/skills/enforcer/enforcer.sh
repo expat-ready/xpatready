@@ -173,27 +173,16 @@ c21() {   # $1 canary transcript ("" = none read), $2 now epoch, $3... session J
   py="$PYROWS"$'\n''import sys
 canary, now, files = sys.argv[1], int(sys.argv[2]), sys.argv[3:]
 # The words GitHub and git print for a refused push (machine text: no negation filter). Session rows match only these and a
-# permissions object with push false; the plain phrase "permissions.push false" (the alarm wording) counts only in the
-# canary lines (fresh review: a lane summary describing this alarm, or notifications.push false, is no report).
+# permissions object with push false (fresh review: a lane summary describing this alarm, or notifications.push false, is no report).
 # git to github.com only: curl and git print "returned error: 403" for any 403, a proxy-blocked host included (fresh review 2).
 LIT = re.compile(r"github\.com[^\n]{0,160}returned error: 403|RPC failed; HTTP 403|Permission to \S+ denied to|Write access to repository not granted", re.I)
-PHRASE = re.compile(r"permissions\.push\W{0,4}false|\"push\"\s*:\s*false", re.I)
-# The canary writing it in its own words ("push 403", "403 on push"): a report, unless a negation or "if" comes before it on its line
-# ("no 403", "if GitHub answers 403"); words after it ("push 403, not fixed yet") do not cancel it (review round 1).
-LOOSE = re.compile(r"\bpush(?:es|ed|ing)?\b[^.\n]{0,40}\b403\b|\b403\b[^.\n]{0,30}\bpush", re.I)
-# Cancelled only by a condition (if, whether, unless) before it on its line, or a negation that governs the 403 itself
-# ("no 403", "did not get a 403"); "could not push: GitHub answered 403" and "was not accepted (HTTP 403)" stay reports.
-COND = re.compile(r"\b(if|whether|unless)\b", re.I)
-NEG403 = re.compile(r"\b(no|not|never|without)\b(?!\s+push)[^.\n]{0,8}\b403\b", re.I)   # "could not push: 403" negates the push, not the 403
-def hits(text, loose):   # session rows: GitHub literal words only (a lane writing about this alarm is no report)
-    m = LIT.search(text) or (PHRASE.search(text) if loose else None)
-    if m: return " ".join(m.group(0).split())[:60]
-    for m in (LOOSE.finditer(text) if loose else ()):
-        ls = text.rfind("\n", 0, m.start()) + 1
-        p403 = m.start() + re.search(r"\b403\b", m.group(0)).end()
-        if COND.search(text[max(ls, m.start() - 25):m.end()]) or NEG403.search(text[max(ls, m.start() - 15):p403]): continue
-        return " ".join(m.group(0).split())[:60]
-    return None
+# The canary brief ends with one fixed line: CANARY PUSH: ok, or CANARY PUSH: refused <code>. The last such line decides;
+# without one, only the git and GitHub words above count. Its prose is not read (fresh review 3: "the 403 is fixed" read
+# as red, "The push failed. GitHub returned HTTP 403." was missed).
+CANARY = re.compile(r"^(?:\[[a-z_ ]+\])?\s*CANARY PUSH:\s*(ok|refused)\b[ \t]*([^\n]*)", re.I | re.M)
+def hits(text):
+    m = LIT.search(text)
+    return " ".join(m.group(0).split())[:60] if m else None
 out, bad, seen = [], [], set()
 stale = []
 for f in files:
@@ -214,7 +203,7 @@ for f in files:
                 [walk(x, y) for y, x in v.items()]
             elif isinstance(v, list): [walk(x, k) for x in v]
         walk(r)
-        h = "permissions push false" if perm else hits("\n".join(texts), False)
+        h = "permissions push false" if perm else hits("\n".join(texts))
         if h: out.append("%s (%s)" % (i, h))
 if canary:
     try: t = open(canary, encoding="utf-8").read()
@@ -225,7 +214,9 @@ if canary:
             m = re.match(r"^\[([a-z_ ]+)\]", line)
             if m: own = m.group(1).strip() != "user"
             if own: keep.append(line)
-        h = hits("\n".join(keep), True)
+        lines = CANARY.findall("\n".join(keep))
+        if lines: h = ("CANARY PUSH: refused " + lines[-1][1]).strip()[:60] if lines[-1][0].lower() == "refused" else None
+        else: h = hits("\n".join(keep))
         if h: out.insert(0, "the newest canary (%s)" % h)
 print("BAD " + " ".join(bad) if bad else "OK %d%s" % (len(seen), "; skipped over 20 min old: " + " ".join(stale) if stale else ""))
 for x in sorted(set(out), key=out.index): print("HIT " + x)'
@@ -424,9 +415,10 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
   c "FAIL C21 red cloud-push" "C21: GitHub's \"Write access to repository not granted\" (it holds \"not\"): red" c21 "" "$E" "$d/cwa.json"
   cs "enforcer fix" false 300 "Added C21: red when a cloud lane reports a push 403" ',"branch":"claude/c21-push-403-alarm"' > "$d/ctalk.json"
   c "PASS C21 cloud-push: no push 403 reported (1 cloud" "C21: a lane writing about the alarm (summary, branch name): PASS" c21 "" "$E" "$d/ctalk.json"
-  for w in "push 403, not fixed yet" "Push 403; no write access" "git push got 403 from GitHub" "I could not push: GitHub answered 403 Forbidden." "The push was not accepted (HTTP 403)." "Could not push: 403 Forbidden." "Did not push (403)."; do printf '[assistant] %s\n' "$w" > "$d/can-w.txt"
+  # Fresh review 3: the canary is read from its fixed last line, CANARY PUSH: ok or refused <code>; its prose never decides.
+  for w in "CANARY PUSH: refused 403" "CANARY PUSH: refused permissions.push false" "Push works now.\n[assistant] CANARY PUSH: refused 403 (after the retry)" "CANARY PUSH: ok\n[assistant] CANARY PUSH: refused 403" "The push failed. GitHub returned HTTP 403.\n[assistant] CANARY PUSH: refused 403" "fatal: unable to access https://github.com/expat-ready/xpatready.git/: The requested URL returned error: 403" "error: RPC failed; HTTP 403 curl 22"; do printf "[assistant] $w\n" > "$d/can-w.txt"
     c "FAIL C21 red cloud-push" "C21: the canary says \"$w\": red" c21 "$d/can-w.txt" "$E" "$d/ctitle.json"; done
-  for w in "Push works, no 403." "If GitHub answers 403 on push I stop." "push did not get a 403" "Pushed; whether a 403 comes back is checked next."; do printf '[assistant] %s\n' "$w" > "$d/can-w.txt"
+  for w in "CANARY PUSH: ok" "Push works now: the 403 is fixed.\n[assistant] CANARY PUSH: ok" "403 fixed: push works." "Push OK (it was 403 before the re-link)." "Push succeeded, so the 403 is resolved." "push 403, not fixed yet" "repo read: permissions.push false" "CANARY PUSH: refused 403\n[assistant] Retried after the re-link.\n[assistant] CANARY PUSH: ok" "I will end with CANARY PUSH: ok or CANARY PUSH: refused <code>."; do printf "[assistant] $w\n" > "$d/can-w.txt"
     c "PASS C21 cloud-push" "C21: the canary says \"$w\": PASS" c21 "$d/can-w.txt" "$E" "$d/ctitle.json"; done
   s1=$(c21 "" "$E" "$d/c403.json"); s2=$(c21 "" "$E" "$d/cwa.json" "$d/c403.json")   # one push per 60 min, whatever sessions fail
   is "${s1%% -> *}" "${s2%% -> *}" "C21: a changed or reordered set of failing sessions keeps one push signature"
@@ -435,7 +427,7 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
   c "PASS C21 cloud-push: no push 403 reported (1 cloud sessions active in 60 min; canary: none given)" "C21: 403 only in a title: PASS" c21 "" "$E" "$d/ctitle.json"
   c "PASS C21 cloud-push: no push 403 reported (0 cloud sessions" "C21: a 403 two hours old (session quiet): not counted" c21 "" "$E" "$d/cold.json"
   printf '[user] Push an empty branch; if GitHub answers 403 stop and say so.\n[assistant] Push works: branch on origin, no 403.\n' > "$d/can-ok.txt"
-  printf '[user] Push an empty branch.\n[assistant] Push 403: remote: Permission to expat-ready/xpatready.git denied.\n' > "$d/can-403.txt"
+  printf '[user] Push an empty branch.\n[assistant] remote: Permission to expat-ready/xpatready.git denied to example-bot.\n' > "$d/can-403.txt"
   c "PASS C21 cloud-push: no push 403 reported (1 cloud sessions active in 60 min; canary: read)" "C21: the canary pushed (the brief's \"if 403\" and \"no 403\" are not reports)" c21 "$d/can-ok.txt" "$E" "$d/ctitle.json"
   c "FAIL C21 red cloud-push: cloud push refused (403 or permissions.push false) -> founder" "C21: the canary reports a push 403: red" c21 "$d/can-403.txt" "$E" "$d/ctitle.json"
   c "FAIL C21 cloud-push: unreadable: bad.json" "C21: an unreadable sessions file: FAIL, never a silent PASS" c21 "" "$E" "$d/bad.json"
@@ -445,8 +437,8 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
   c "FAIL C21 red cloud-push" "C21: a cloud session active by last_event_at is scanned" c21 "" "$E" "$d/clev.json"
   cs "enforcer fix" false 300 "Added C21: red when the canary reports permissions.push false" ',"notifications":{"push":false}' > "$d/cphr.json"
   c "PASS C21 cloud-push: no push 403 reported (1" "C21: the alarm phrase in a lane summary and notifications.push false: PASS (fresh review)" c21 "" "$E" "$d/cphr.json"
-  printf '[assistant] repo read: permissions.push false\n' > "$d/can-perm.txt"
-  c "FAIL C21 red cloud-push" "C21: the canary reporting permissions.push false: red" c21 "$d/can-perm.txt" "$E" "$d/ctitle.json"
+  printf '[user] End with CANARY PUSH: ok or CANARY PUSH: refused <code>.\n[assistant] repo read: permissions.push false\nCANARY PUSH: refused permissions.push false\n' > "$d/can-perm.txt"
+  c "FAIL C21 red cloud-push: cloud push refused (403 or permissions.push false) -> founder" "C21: the canary line refused permissions.push false: red (the brief in [user] is skipped)" c21 "$d/can-perm.txt" "$E" "$d/ctitle.json"
   printf '{"fetched_at":"%s","data":[{"id":"session_fakeC3","title":"x","status":"idle","last_event_at":"%s","post_turn_summary":"The requested URL returned error: 403"}]}' "$(iso $((E - 1500)))" "$(iso $((E - 600)))" > "$d/cstale.json"
   c "FAIL C21 cloud-push: UNKNOWN for the desk's sessions: cstale.json over 20 min old" "C21: a sessions-live.json over 20 min old keeps no red, and says UNKNOWN (fresh review 3)" c21 "" "$E" "$d/cstale.json"
   cs "forms R1.4" false 300 "error: RPC failed; HTTP 403 curl 22 The requested URL returned error: 403" > "$d/crpc.json"
