@@ -12,7 +12,7 @@
 model FoWaMessage {
   id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   firmId        String    @map("firm_id") @db.Uuid
-  /// The firm's fo_person with this number (checked by fo_wa_message_ok); null: unmatched.
+  /// The firm's fo_person with this number (checked by fo_whatsapp_message_ok); null: unmatched.
   personId      String?   @map("person_id") @db.Uuid
   /// Meta's message id (wamid.…): one row per id in a firm.
   wamid         String

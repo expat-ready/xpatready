@@ -3,5 +3,5 @@
 --   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f prisma/migrations/20261207120000_shared__fo11_inbound/rollback.sql
 -- The messages are dropped with their table: keep a copy first if any exist.
 DROP TABLE "fo_wa_message";
-DROP FUNCTION fo_wa_message_ok(), fo_wa_message_kept();
+DROP FUNCTION fo_whatsapp_message_ok(), fo_whatsapp_message_kept();
 DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261207120000_shared__fo11_inbound';

@@ -26,6 +26,7 @@ import type { AuditPort } from "../../../../ports/audit.ts";
 import type { ConsentPort } from "../../../../ports/consent.ts";
 import { withFirm } from "../../platform/firm-scope.ts";
 import { parseInput } from "../../platform/http/input.ts";
+import { phoneE164Exact } from "../duplicates/phone.ts";
 import { applyWhatsAppStatus, type WaStatusResult, type WaStatusUpdate } from "../../platform/messages/channels/whatsapp/statuses.ts";
 import { logPort } from "../../platform/observability/log.ts";
 
@@ -184,7 +185,8 @@ export class WhatsAppHook {
 
   /** Stores one message once, on its person when exactly one has the number; STOP acts on its first delivery only. */
   private async store(tx: Tx, firmId: string, m: WaInboundMessage): Promise<"stored" | "stop" | "repeated" | "skipped"> {
-    if (!/^\+[1-9][0-9]{6,14}$/.test(m.fromE164)) return "skipped";   // not a phone number Meta would send: nothing stored, counted as skipped (review N2)
+    // FO-9b: the one phone reader (duplicates/phone.ts); a sender it does not read back as exactly this number is skipped (review N2).
+    if (phoneE164Exact(m.fromE164) !== m.fromE164) return "skipped";
     const people = await tx.$queryRaw<{ id: string }[]>`SELECT "id"::text AS id FROM "fo_person" WHERE "firm_id" = ${firmId}::uuid AND "phone_e164" = ${m.fromE164} AND "merged_into_id" IS NULL LIMIT 2`;
     const personId = people.length === 1 ? people[0].id : null;
     const body = m.body && m.body.trim() ? m.body : null;

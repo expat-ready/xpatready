@@ -47,13 +47,13 @@ ALTER TABLE "fo_wa_message" ADD CONSTRAINT "fo_wa_message_shape" CHECK (
 
 -- The person, when named, is the firm's own fo_person, not merged away; the time is the database's. Only for the real
 -- table, in the session's own firm.
-CREATE FUNCTION fo_wa_message_ok() RETURNS trigger LANGUAGE plpgsql AS $fn$
+CREATE FUNCTION fo_whatsapp_message_ok() RETURNS trigger LANGUAGE plpgsql AS $fn$
 BEGIN
   IF TG_RELID <> 'public.fo_wa_message'::regclass THEN
-    RAISE EXCEPTION 'fo_wa_message_ok: fo_wa_message''s own trigger only' USING ERRCODE = 'insufficient_privilege';
+    RAISE EXCEPTION 'fo_whatsapp_message_ok: fo_wa_message''s own trigger only' USING ERRCODE = 'insufficient_privilege';
   END IF;
   IF platform_session_firm() IS NOT NULL AND NEW."firm_id" IS DISTINCT FROM platform_session_firm() THEN
-    RAISE EXCEPTION 'fo_wa_message_ok: only the session''s own firm' USING ERRCODE = 'insufficient_privilege';
+    RAISE EXCEPTION 'fo_whatsapp_message_ok: only the session''s own firm' USING ERRCODE = 'insufficient_privilege';
   END IF;
   IF NEW."person_id" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "fo_person" p WHERE p."firm_id" = NEW."firm_id" AND p."id" = NEW."person_id" AND p."merged_into_id" IS NULL FOR KEY SHARE) THEN
     RAISE EXCEPTION 'fo_wa_message: the person is not one of the firm''s people' USING ERRCODE = 'foreign_key_violation';
@@ -61,11 +61,11 @@ BEGIN
   NEW."created_at" := clock_timestamp();
   RETURN NEW;
 END $fn$;
-CREATE TRIGGER "fo_wa_message_person" BEFORE INSERT ON "fo_wa_message" FOR EACH ROW EXECUTE FUNCTION fo_wa_message_ok();
+CREATE TRIGGER "fo_wa_message_person" BEFORE INSERT ON "fo_wa_message" FOR EACH ROW EXECUTE FUNCTION fo_whatsapp_message_ok();
 
 -- Insert-only, but for the claimed erasure's one change: body becomes 'Erased.', nothing else (a matched row: its person's
 -- claim; an unmatched row: the claim of a person of the firm with that number).
-CREATE FUNCTION fo_wa_message_kept() RETURNS trigger LANGUAGE plpgsql AS $fn$
+CREATE FUNCTION fo_whatsapp_message_kept() RETURNS trigger LANGUAGE plpgsql AS $fn$
 BEGIN
   IF TG_OP = 'UPDATE' THEN
     IF NEW."body" = 'Erased.' AND (
@@ -79,8 +79,8 @@ BEGIN
   END IF;
   RAISE EXCEPTION 'fo_wa_message: written once, never changed or removed (% refused)', TG_OP USING ERRCODE = 'insufficient_privilege';
 END $fn$;
-CREATE TRIGGER "fo_wa_message_kept" BEFORE UPDATE OR DELETE ON "fo_wa_message" FOR EACH ROW EXECUTE FUNCTION fo_wa_message_kept();
-CREATE TRIGGER "fo_wa_message_no_truncate" BEFORE TRUNCATE ON "fo_wa_message" FOR EACH STATEMENT EXECUTE FUNCTION fo_wa_message_kept();
+CREATE TRIGGER "fo_wa_message_kept" BEFORE UPDATE OR DELETE ON "fo_wa_message" FOR EACH ROW EXECUTE FUNCTION fo_whatsapp_message_kept();
+CREATE TRIGGER "fo_wa_message_no_truncate" BEFORE TRUNCATE ON "fo_wa_message" FOR EACH STATEMENT EXECUTE FUNCTION fo_whatsapp_message_kept();
 REVOKE UPDATE, DELETE, TRUNCATE ON "fo_wa_message" FROM xr_data;
 GRANT UPDATE ("body") ON "fo_wa_message" TO xr_data;   -- the erasure exception's one column; the trigger above refuses every other update
 
@@ -94,7 +94,7 @@ GRANT CREATE ON SCHEMA public TO xr_wall_reader;
 DO $readers$
 DECLARE f text;
 BEGIN
-  FOREACH f IN ARRAY ARRAY['fo_wa_message_ok()', 'fo_wa_message_kept()'] LOOP
+  FOREACH f IN ARRAY ARRAY['fo_whatsapp_message_ok()', 'fo_whatsapp_message_kept()'] LOOP
     EXECUTE format('ALTER FUNCTION %s SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp', f);
     EXECUTE format('ALTER FUNCTION %s OWNER TO xr_wall_reader', f);
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
