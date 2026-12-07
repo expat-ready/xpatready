@@ -67,3 +67,23 @@ Journey test: not applicable, as in round 1 (no screen).
 Note: five `xr_studio_pf19mi_*` databases (pids 4900, 5442, 6000, 16373, 23360) are on 127.0.0.1:54329 and I cannot tie them to this round's runs (each run drops its own database in its `finally` block). I left them for `prune-test-dbs.sh`.
 
 Verdict: Approve 59e0e3519a21d5567279e5bc8f2d29bcf7ed4fef
+
+## Round 3
+
+0 Important, 2 Nit, 0 Pre-existing
+
+Allowed by the tech lead. Diff only: `git diff 59e0e3519a..53e939fd4e`. Head reviewed: `53e939fd4e4da08975631b24240e4335aa96e62b`.
+Journey test: not applicable, as in rounds 1 and 2 (no screen).
+
+### What was checked
+* **Scope of the push.** Two files changed, both records: `product/qa/reviews/claude-optimistic-cerf-5gw2oq.pr-body.md` (the PR body) and this file (the round-2 section). No app, test, schema, migration, money or pipeline file changed. So the code approved at 59e0e3519a is the code at the head, and the body's line "Every commit after 59e0e3519a is records only" is true.
+* **The body against the reviews.** Round 1 is given as reviewer Changes (1 Important, 2 Nit) and breaker pass (no Blocker or Major, 3 Minors). Round 2 is given as Approve 59e0e3519a (0 Important, 1 Nit). Both match this file and `break-report-pf19mi-2b.md`. Each finding has one answer, and they match what round 2 saw: Important 1, Nit (show key, also break m1), Nit (placeholders) and break m2 are fixed. Break m3 is left unchanged with a reason and moved into Question 1. The round-2 Nit (the compose wording) is left unchanged with a reason. The V3 and V4 lines, the new mutation line, 105 passed, and the reviewer's case-matcher question (now Question 2) all match the review. `TYPECHECK_RESULT` and `REVIEW_RESULT` are gone. The typecheck line is dated to 5f35f3dc0d, and CI runs typecheck on the head.
+* **Personal names.** None in the diff. Only roles are used: reviewer, breaker, the Lead, the tech lead, owner.
+
+### Findings
+1. **Nit: Question 1 is out of order (`qa/reviews/claude-optimistic-cerf-5gw2oq.pr-body.md:63`); bug class "wrong words".** The m3 clause was put in before the parenthesis that explains "every sender", so the parenthesis now follows "(break m3 …)," and seems to explain the wrong thing. Fix: "apply the +tag-free check to every sender (the consent store's `allows`, so the platform address, bulk and every module get it), not only mailbox sends, and also strip the tag from the suppression list's own entries (break m3: …)?"
+2. **Nit: the finding labels do not match the review (same file, `:51-52` and `:36`); bug class "record mismatch".** The body says "Review Nit 1" and "Review Nit 2", but this file numbers them findings 2 and 3, and round 2 calls them Nit 2 and Nit 3. The mutation line says "both V3 lines fail". Round 2 saw V3 ×2 **and V4** fail. Fix: use "finding 2" and "finding 3", and write "both V3 lines and V4 fail".
+
+Neither Nit blocks. They are wording in the PR body, and no rule, code or claimed check depends on them.
+
+Verdict: Approve 53e939fd4e4da08975631b24240e4335aa96e62b
