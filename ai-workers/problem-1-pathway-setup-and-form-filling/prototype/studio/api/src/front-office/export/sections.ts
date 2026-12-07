@@ -14,8 +14,12 @@ import { tableSection, type TableSpec } from "../../platform/firm-export/platfor
 import type { Tx } from "../../platform/firm-export/registry.ts";
 
 export const FRONT_OFFICE_MODULE = "front-office";
-/** The two front-office tables left out on purpose (the check compares the schema's fo_ tables with FO_TABLES plus these). */
-export const FO_LEFT_OUT = Object.freeze(["FoBookingToken", "FoSigningHookReceipt"] as const);
+/** The two front-office tables left out on purpose, each with its reason (the check compares the schema's fo_ tables with
+ *  FO_TABLES plus these; PF-11x-p2's all-schema check reads the reasons). */
+export const FO_LEFT_OUT: Readonly<Record<string, string>> = Object.freeze({
+  FoBookingToken: "a booking link: an access link, kept as its hash only (a secret)",
+  FoSigningHookReceipt: "the signing provider's raw webhook receipts (plumbing, no firm content)",
+});
 
 /** The front office's tables, in the order a person reads them. */
 export const FO_TABLES: readonly TableSpec[] = [

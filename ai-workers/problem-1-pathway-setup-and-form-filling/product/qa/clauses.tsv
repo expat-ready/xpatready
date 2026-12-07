@@ -158,9 +158,9 @@ R1.55	4	Signed offline needs the uploaded file and moves the prospect as a signa
 R1.56	1	An invoice from a signed retainer adds the client's province's tax from a cited table	confirmed	qa/reports/2026-11-30-capability-R1.56.md	d9a95062	2026-11-30
 R1.56	2	the government fee is its own untaxed line	confirmed	qa/reports/2026-11-30-capability-R1.56.md	d9a95062	2026-11-30
 R1.56	3	totals in integer cents	confirmed	qa/reports/2026-11-30-capability-R1.56.md	d9a95062	2026-11-30
-R1.57	1	A client pays by card through the firm's own account in test mode	not	qa/reports/2026-12-06-capability-R1.57.md	a0556924	2026-12-06
-R1.57	2	the money is booked to operating, never trust (P-567)	confirmed	qa/reports/2026-12-06-capability-R1.57.md	a0556924	2026-12-06
-R1.57	3	a failed card leaves the invoice unpaid with the reason	confirmed	qa/reports/2026-12-06-capability-R1.57.md	a0556924	2026-12-06
+R1.57	1	A client pays by card through the firm's own account in test mode	confirmed	qa/reports/2026-12-06-capability-R1.57-rewalk.md	abdfd70a	2026-12-07
+R1.57	2	the money is booked to operating, never trust (P-567)	confirmed	qa/reports/2026-12-06-capability-R1.57-rewalk.md	abdfd70a	2026-12-07
+R1.57	3	a failed card leaves the invoice unpaid with the reason	confirmed	qa/reports/2026-12-06-capability-R1.57-rewalk.md	abdfd70a	2026-12-07
 R1.58	1	Every payment is trust or operating (the database refuses neither)	confirmed	qa/reports/2026-12-05-capability-R1.58.md	2b1e76269	2026-12-05
 R1.58	2	a client's trust balance never goes below zero through a payment out, a transfer or a move (fail case)	confirmed	qa/reports/2026-12-05-capability-R1.58.md	2b1e76269	2026-12-05
 R1.58	3	a reversal of a payment recorded by hand is always accepted and may take it below zero, and the party then shows red on the shortfall list (P-634, P-653 (2))	confirmed	qa/reports/2026-12-05-capability-R1.58.md	2b1e76269	2026-12-05
