@@ -126,9 +126,9 @@ try {
   const byKeys = await dialog.locator("[data-check-unchanged]").waitFor({ timeout: 15_000 }).then(() => true, () => false);
   if (byKeys) { await dialog.locator("[data-check-unchanged]").focus(); await page.keyboard.press("Enter"); }
   known("CS-D6 W3: keyboard only: ⋯ → File details… → Check, each with Enter", byKeys && await dialog.locator("[data-check-result]").waitFor({ timeout: 15_000 }).then(() => true, () => false));
-  known("CS-D6 W3: after the check, focus is still on the Check button (never dropped to the dialog)", byKeys && await dialog.locator("[data-check-unchanged]").evaluate((e) => e === document.activeElement, undefined, { timeout: 5_000 }).catch(() => false));
+  known("CS-D6 W3: after the check, focus is still on the Check button (never dropped to the dialog)", byKeys && await dialog.locator("[data-check-unchanged]").evaluate((e) => e === document.activeElement, undefined, { timeout: 5_000 }).catch(() => false));   // a lost element is a FAIL line, said
   // the phone-width lines below need the dialog open: when the keys did not open it, the mouse does (said, never silent)
-  if (!(await dialog.locator("[data-check-unchanged]").isVisible().catch(() => false))) { console.log(`${QUARANTINE} note  the keyboard did not open the dialog: opened by mouse for the 390 px lines`); await page.keyboard.press("Escape").catch(() => undefined); await details(); }
+  if (!(await dialog.locator("[data-check-unchanged]").isVisible())) { console.log(`${QUARANTINE} note  the keyboard did not open the dialog: opened by mouse for the 390 px lines`); await page.keyboard.press("Escape"); await details(); }
   await page.setViewportSize({ width: 390, height: 844 });
   // After the resize, the layout is measured once it has settled (up to 5 s), and each claim gets its own line with the
   // widths, so a red says which element is wide: the dialog (this row's) or the case page behind it.
