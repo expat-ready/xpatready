@@ -24,7 +24,8 @@ import { onStaffChange, sessionEndReason, staffScope } from "@/modules/platform/
 import { cn } from "@/lib/utils";
 import { queryClient } from "@/lib/api";
 import { ErrorPage } from "@/components/error-page";   // IR-12 BR-7
-import { rootTargetNow } from "@/modules/front-door/root-route";   // IR-12 BR-1: "Go to your home"
+import { rootTargetNow } from "@/modules/front-door/root-route";
+import { isFrontDoor } from "@/modules/front-door/root";   // IR-12 BR-1: "Go to your home"
 
 export const TAB_CAP = 12;
 const STORE = "xr.workspace.v1";
@@ -45,7 +46,7 @@ export const itemOf = (path: string) => { const p = parsePath(path).pathname || 
  *  are each their own. Every other page (the Studio, every firm staff page: /platform, /front-office, /home, /account,
  *  /settings, …) is one area (review on 2fd5352aa: naming only /platform and /front-office as staff cut My account's links
  *  out of open-or-focus). */
-const personAreaOf = (path: string) => { const p = itemOf(path); return /^\/(cases|clients)(\/|$)/.test(p) ? "cases" : PUBLIC.test(p) || p === "/" ? p : "app"; };   // IR-12 BR-3: the front door `/` is public
+const personAreaOf = (path: string) => { const p = itemOf(path); return /^\/(cases|clients)(\/|$)/.test(p) ? "cases" : PUBLIC.test(p) || isFrontDoor(p) ? p : "app"; };   // IR-12 BR-3: the front door `/` is public
 /** Pages for people outside the firm, or before anyone is signed in (breaker N1 on 30ab3cde2): never an in-app tab of a
  *  staff or Studio workspace; a link to one keeps the browser's way. */
 const STAFF = /^\/(platform|front-office|home|account|settings)(\/|$)/;

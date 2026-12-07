@@ -15,3 +15,5 @@ export function rootTarget(f: RootFacts, search = ""): string | null {
 
 /** The public home page's address. The not-found and error pages reach `/` only through this helper (review N2). */
 export const homePageHref = () => "/";
+/** The address is the front door itself (the workspace keeps it public, never a staff tab). */
+export const isFrontDoor = (path: string) => path === homePageHref();
