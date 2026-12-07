@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>IR-8 Trust page: layout board (Sample)</title>
+<style>
+/* Board only: the team tokens' values copied for a self-contained file (web/src/styles/tokens.css): primary-600 #0862C5,
+   text #1f2933, muted neutral-700, surface #f5f5f5, raised #fff, border #e5e7eb, ok green-700, warn orange-800. */
+:root{--p:#0862C5;--t:#1f2933;--m:#404040;--s:#f5f5f5;--r:#fff;--b:#e5e7eb;--ok:#15803d;--okt:#dcfce7;--w:#9a3412;--wt:#ffedd5}
+body{margin:0;font:14px/1.45 Inter,system-ui,sans-serif;color:var(--t);background:#ddd}
+.frame{width:1440px;margin:24px auto;background:var(--s);border:1px solid #bbb}
+.hdr{height:56px;display:flex;align-items:center;gap:12px;padding:0 16px;background:#fff;border-bottom:1px solid var(--b)}
+.logo{font-weight:700;color:var(--p)} .firm{font-weight:600} .sp{flex:1}
+.wrap{display:flex} .nav{width:208px;background:#fff;border-right:1px solid var(--b);padding:12px;min-height:900px;font-size:14px}
+.nav div{padding:6px 12px;border-radius:6px} .nav .on{background:#e8f0fb;color:var(--p)} .nav .g{font-size:12px;color:var(--m);margin-top:12px}
+.main{flex:1;padding:16px 32px} .crumb{color:var(--m);margin-bottom:8px} .crumb a{color:var(--p)}
+h1{font-size:24px;margin:8px 0 4px} .sub{color:var(--m);margin-bottom:12px}
+.honest{background:#fff;border:1px solid var(--b);border-left:4px solid var(--p);padding:10px 14px;border-radius:8px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.card{background:var(--r);border:1px solid var(--b);border-radius:12px;padding:16px}
+.card h2{font-size:18px;margin:0 0 4px;display:flex;align-items:center;gap:8px}
+.chip{font-size:12px;border-radius:999px;padding:2px 8px;border:1px solid}
+.proven{color:var(--ok);background:var(--okt);border-color:#86efac} .prog{color:var(--w);background:var(--wt);border-color:#fdba74}
+.claim{margin:6px 0 10px} .lines div{display:flex;gap:8px;margin:4px 0} .lines b{min-width:16px}
+.proof{background:var(--s);border-radius:8px;padding:10px;margin-top:8px;font-size:13px}
+.mono{font-family:ui-monospace,Menlo,monospace;font-size:12px}
+.btn{display:inline-block;border:1px solid var(--b);border-radius:8px;padding:6px 12px;background:#fff;font-size:14px}
+.ev{font-size:12px;color:var(--m);margin-top:8px} .note{font-size:12px;color:var(--m)}
+.label{background:#111;color:#fff;font:600 12px Inter,sans-serif;padding:4px 10px;display:inline-block;margin:24px 0 0 calc(50% - 720px)}
+.pub .hdr{justify-content:flex-start} .pub .main{max-width:960px;margin:0 auto}
+</style></head><body>
+
+<span class="label">A. Firm side (round 2): My account › Trust (/platform/trust) · every staff role · 1440 px · Sample</span>
+<div class="frame">
+ <div class="hdr"><span class="logo">ExpatReady</span><span class="firm">Northbridge Immigration (Sample)</span><span class="sp"></span><span>Find a person or file</span><span>Representative (Sample)</span><span>Sign out</span></div>
+ <div class="wrap">
+  <div class="nav"><div class="g">My account</div><div>Home</div><div>Tasks</div><div>Profile</div><div>Security &amp; your data</div><div class="on">Trust</div><div>Help &amp; support</div></div>
+  <div class="main">
+   <div class="crumb"><a>My account</a> › Trust</div>
+   <h1>Trust</h1><div class="sub">How your firm's data is protected, and the proof you can check yourself.</div>
+   <div class="honest"><b>This page shows what is proven today.</b> Items marked <span class="chip prog">In progress</span> are being finished before our first customer. Unconfirmed: no counsel.</div>
+   <div class="grid">
+    <div class="card"><h2>Walls between firms <span class="chip prog">In progress</span></h2>
+     <div class="claim">Sales, platform and money records are walled at the database: another firm's record answers "not found". Case files: walls switched on, final parts being proven.</div>
+     <div class="lines"><div><b>✓</b>Sales, platform and money records: walled and proven</div><div><b>✓</b>A request's database work is set to the signed-in person's firm</div><div><b>…</b>Case files: walls switched on, final parts being proven</div></div>
+     <div class="proof"><b>Live check</b> (read just now, 10:42): <span class="mono">205</span> of <span class="mono">228</span> firm tables walled · 2 platform-wide by design.<br>Wall holds: with no firm set, and as an unknown firm, no walled record was visible. <span class="btn">Check again</span><br><span class="note">Still to wall: 21 tables (case files). <a>See which</a></span></div>
+     <div class="ev">Evidence: walls between firms (R1.3, In progress); each request inside its firm (R1.4, Proven). Unconfirmed: no counsel.</div></div>
+    <div class="card"><h2>Hosted in Canada <span class="chip prog">In progress</span></h2>
+     <div class="claim">Files and backups are stored in AWS Canada regions today; the app's production home in Canada opens at launch.</div>
+     <div class="lines"><div><b>✓</b>Files stored in Canada, per firm, encrypted, versioned</div><div><b>✓</b>Backups with a tested restore, a copy in a second Canadian region</div><div><b>…</b>Production: at launch (staging runs in Canada today)</div></div>
+     <div class="proof"><b>This service runs in:</b> <span class="mono">ca-central-1</span> (Canada, Central) · files <span class="mono">ca-central-1</span><br><span class="note">On a local copy: "Local copy: not hosted".</span></div>
+     <div class="ev">Evidence: hosting in Canada (R1.1, In progress); files (R1.65, Proven); backups (R1.14, Proven). Unconfirmed: no counsel.</div></div>
+    <div class="card"><h2>Audit chain nobody can edit <span class="chip prog">In progress</span></h2>
+     <div class="claim">Changes to sales, platform and money records are recorded with who, when, before and after, and the app cannot edit or delete a recorded line. Each line holds the fingerprint of the one before.</div>
+     <div class="lines"><div><b>✓</b>Recorded and kept</div><div><b>✓</b>Your firm reads its own activity log</div><div><b>✓</b>Our staff's access to your data is logged and shown to you</div><div><b>…</b>Daily locked copy in Canada: being confirmed</div></div>
+     <div class="proof"><b>Verify now:</b> No break found in 3,738 lines read (10:42). <span class="btn">Verify now</span><br><span class="note">The platform also checks every chain every 30 minutes and alerts our team on a break. Nothing of a line's content is shown.</span></div>
+     <div class="ev">Evidence: audit trail (R1.8, Proven); activity log (R1.88, Proven); our access logged (R1.87, Proven); tamper-evident chain (R1.97, In progress). <a>Open the activity log</a> (Owner, Admin). Unconfirmed: no counsel.</div></div>
+    <div class="card"><h2>Sign-in <span class="chip prog">In progress</span></h2>
+     <div class="claim">Two-step sign-in is required for every firm on ExpatReady. Passkeys and signing out a person who leaves: being proven.</div>
+     <div class="lines"><div><b>✓</b>Our staff signed out after 60 minutes idle, 12 hours at most</div><div><b>✓</b>Our staff's accounts managed and removed on leaving</div><div><b>…</b>Your staff's sign-in: passkeys and leavers</div></div>
+     <div class="proof"><b>Your firm:</b> 4 people signed in during the last 7 days</div>
+     <div class="ev">Evidence: staff sign-in (R1.5, In progress); our staff timeout (R1.116, Proven); our staff administration (R1.117, Proven). Unconfirmed: no counsel.</div></div>
+    <div class="card"><h2>Your data <span class="chip proven">Proven</span></h2>
+     <div class="claim">You can export one person's data; a legal hold stops deletion; privacy requests and breaches are recorded with their notices.</div>
+     <div class="lines"><div><b>✓</b>One person's data as an export, logged</div><div><b>✓</b>Privacy requests and legal holds</div><div><b>✓</b>Breach register with firm notices</div></div>
+     <div class="ev">Evidence: R1.34, R1.85, R1.86 (Proven). <a>Export a person's data</a> (Owner, Admin). Unconfirmed: no counsel.</div></div>
+   </div>
+  </div></div></div>
+
+<span class="label">B. Public: /trust (no sign-in; linked from Pricing) · 1440 px · Sample</span>
+<div class="frame pub">
+ <div class="hdr"><span class="logo">ExpatReady</span><span>Trust</span><span class="sp"></span><a>Pricing</a>&nbsp;&nbsp;<a>Sign in</a></div>
+ <div class="main"><h1>Trust</h1><div class="sub">How ExpatReady protects an immigration firm's data. Each promise names its proof.</div>
+  <div class="honest"><b>This page shows what is proven today.</b> Items marked <span class="chip prog">In progress</span> are being finished before our first customer. Unconfirmed: no counsel.</div>
+  <div class="grid">
+   <div class="card"><h2>Walls between firms <span class="chip prog">In progress</span></h2><div class="claim">Sales, platform and money records are walled at the database; another firm's record answers "not found".</div><div class="lines"><div><b>✓</b>Sales, platform and money records</div><div><b>…</b>Case files: final parts being proven</div></div><div class="ev">A signed-in firm can run the live check on its own Trust page.</div></div>
+   <div class="card"><h2>Hosted in Canada <span class="chip prog">In progress</span></h2><div class="claim">Files and backups in AWS Canada regions today; production hosting in Canada at launch.</div><div class="lines"><div><b>✓</b>Files and backups</div><div><b>…</b>Production at launch</div></div></div>
+   <div class="card"><h2>Audit chain nobody can edit <span class="chip prog">In progress</span></h2><div class="claim">Changes to sales, platform and money records recorded; each line holds the fingerprint of the one before.</div><div class="lines"><div><b>✓</b>Recorded, read by the firm</div><div><b>…</b>Daily locked copy</div></div></div>
+   <div class="card"><h2>Sign-in <span class="chip prog">In progress</span></h2><div class="claim">Two-step sign-in required for every firm; passkeys and leavers being proven.</div><div class="lines"><div><b>✓</b>Our staff: 60-minute idle sign-out</div><div><b>…</b>Firm staff two-step and passkeys</div></div></div>
+  </div>
+  <p class="note">Plan names and prices: <a>Pricing</a>. Last updated from our test records on 7 Dec 2026.</p></div></div>
+
+<span class="label">C. States (firm side)</span>
+<div class="frame"><div class="main">
+ <div class="card"><b>Loading:</b> each card's text shows at once (it ships with the page); only the grey "Live check" box shows a skeleton until its read answers.</div><br>
+ <div class="card"><b>Live check failed:</b> "We couldn't run the check just now. The walls are still on; this only means the check didn't answer. Try again." (no numbers shown)</div><br>
+ <div class="card"><b>Verify now found a mismatch:</b> red "Needs attention" chip: "A line no longer matches, from line 1,204. Our team checks every chain every 30 minutes; contact support." Never line content. <b>Stopped at the deadline:</b> "Stopped after 50,000 lines: the platform's own check covers the rest." <b>Sample firm:</b> "Your firm's chain starts with its first recorded change."</div><br>
+ <div class="card"><b>Verify now, too soon:</b> "Checked 40 seconds ago. You can check again in 20 seconds." (button disabled with that reason)</div><br>
+ <div class="card"><b>Local or test copy:</b> Hosted in Canada's live line reads "Local copy: not hosted"; nothing else changes.</div><br>
+ <div class="card"><b>400 px:</b> one column, cards in the same order; the live check box under the lines.</div>
+</div></div>
+</body></html>
