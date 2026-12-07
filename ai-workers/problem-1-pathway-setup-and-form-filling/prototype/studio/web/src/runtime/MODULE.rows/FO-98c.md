@@ -1,0 +1,1 @@
+Tests: tests/check_fo98c_company_case_browser.ts (FO-98c: `clients.tsx` Contacts section and the "Open a case?" card's Program and Principal applicant selects for a company; `cases.tsx` header "Client: <company> (employer) · Contacts: …").
