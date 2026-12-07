@@ -32,10 +32,10 @@ Title: screens: R1.60 L-60 — the Owner sets up the firm's payment settings (ro
 
 Stop after 3 tries on the same test, then ask the tech lead.
 
-Mutation: the Owner check removed -> check_l60_payment_settings fails "L-60 Owner fail" (see Checks for the run)
-Mutation: the step-up removed -> check_l60_payment_settings fails "L-60 step-up fail"
-Mutation: skipDuplicates removed -> check_l60_payment_settings fails "L-60 idempotent pass" (a second call is a 500)
-Mutation: the audit line written on every call -> check_l60_payment_settings fails "L-60 idempotent pass"
+Mutation: the Owner check removed -> check_l60_payment_settings fails "L-60 Owner fail" and 4 more (7/5, exit 1)
+Mutation: the step-up removed -> check_l60_payment_settings fails "L-60 step-up fail" and 2 more (9/3, exit 1)
+Mutation: skipDuplicates removed -> check_l60_payment_settings fails "L-60 idempotent pass" and "L-60 idempotent fail" (a repeat call is a 500; 10/2, exit 1)
+Mutation: the audit line written on every call -> check_l60_payment_settings fails "L-60 idempotent pass" and 2 more (9/3, exit 1)
 
 **Checks** (exit 0 unless said; `run-suites.sh --changed` chose every suite because of the new feature file, so only the suites of the touched files ran here; the PR's own check runs the rest):
 * `run-suites.sh --only`, exit 0: `check_l60_payment_settings.ts` 12/0 · `check_fo7s2_card_browser.ts` 53/53 · `check_fo7s3a_p2_trust_browser.ts` 34/34 · `check_fo7s3a_payments_trust_browser.ts` 45/45 · `check_fo7c_card_payments.ts` 57/0 · `check_r160_deposit_prepare.ts` 52/0.
