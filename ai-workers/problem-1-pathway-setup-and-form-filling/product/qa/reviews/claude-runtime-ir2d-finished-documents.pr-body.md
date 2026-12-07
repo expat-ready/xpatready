@@ -23,20 +23,24 @@ What could break: (1) the story's load does about 20 more route calls (13 reques
 * **IR-2d pass:** after a reset (`POST /demo/reset`), Demo › Load the finished story; then, read as the case officer: the family case's checklist has most lines Received (at least three quarters; 12 of 13), none Not requested, and every line still open is Requested and of a type the sample file leaves out; every recorded filing's record (`GET /runtime/cases/:id/prepare`, `record.fee_receipt_files`, what the submission card shows) carries the Sample Transaction Approved page as a PDF. Test: `tests/check_ir2d_finished_documents.ts`, checks IR-2d-1 to IR-2d-10.
 * **IR-2d fail:** the same test fails when the fee receipt upload is removed (below) or when fewer than three quarters of the lines are received (IR-2d-5).
 * **IR-2d fail (review I1):** a fee receipt page refused after the record is saved never stops the story: the others are stored and the refused one is named with its filing and the route's words, so the record stage reads partial, "Recorded, but a fee receipt page was not stored: …". Test: `tests/check_ir2d_receipt_refusal.ts` (a fake upload route, no server).
+* **IR-2d browser pass (Founder desk 3 brief, 7 Dec):** in a real browser at 1440 px, as the case officer on the family case's page: the Documents section shows 12 of 13 lines with state Received and "Received" on the line, each person's heading "n of m received", no line "Not requested", the one open line "Marriage certificate copy" Requested; the Submission to IRCC section shows on each of the 3 recorded filings "Transaction Approved page: transaction-approved-sample.pdf"; no script error. Test: `tests/check_ir2d_finished_story_browser.ts`, checks IR-2d-B0 to IR-2d-B10.
+* **IR-2d browser fail:** with the fee receipt upload removed, the same screen reads "No Transaction Approved page uploaded" on the recorded filings and the check fails (IR-2d-B8, IR-2d-B9).
 
 Mutation: finished-story.ts the fee receipt upload loop removed (`for (const id of [] as string[])`) -> check_ir2d_finished_documents.ts "IR-2d-9 pass: every recorded filing shows its fee receipt page" fails (9 passed, 1 failed, exit 1); restored, `git diff` empty.
 * Second mutation (I1): `feeReceiptPages` throws a refusal (`must`) -> check_ir2d_receipt_refusal.ts "IR-2d fail (I1): a refused page never throws" fails (1 passed, 2 failed, exit 1); restored.
+* Third mutation (browser): finished-story.ts:334 the recorded filings passed to `feeReceiptPages` replaced by `[] as string[]` -> check_ir2d_finished_story_browser.ts fails "IR-2d-B8 pass: every recorded filing shows …" ([]) and "IR-2d-B9 fail: no recorded filing reads No Transaction Approved page uploaded" (3) (9 passed, 2 failed, exit 1); restored, `git diff` empty.
 
 ## Checks and results
 * `tests/check_ir2d_finished_documents.ts` on an isolated copy (ir2d, :4471): 10 passed, 0 failed, exit 0 (12 of 13 received; 3 recorded filings, each `transaction-approved-sample.pdf`).
 * Nearest suites by their usage lines (`run-suites.sh --only`, isolated copies, live AI off), started on 3d60e033f: check_c102_copy_values 19/19, check_c102_finished_story_refusals 20/20, check_c102_story_validated_match 15/15, check_csw3_firm_scope 160/160, check_ir2d_finished_documents 10/10, check_m4_demo_smoke 13/13; exit 0.
 * After the round-1 fixes (7d87a96c1): `tests/check_ir2d_finished_documents.ts` on a fresh copy (ir2d2, :4476) 10 passed, 0 failed, exit 0; `tests/check_ir2d_receipt_refusal.ts` (no server) 3 passed, 0 failed, exit 0.
+* Pick-up by Founder desk 3's lane L-IR2d (7 Dec) after `git merge origin/main` (clean): `check_ir2d_finished_documents.ts` 10 passed, 0 failed, exit 0, then `check_ir2d_finished_story_browser.ts` on the same copy (rt_ir2db, :4474) 11 passed, 0 failed, exit 0; the browser check alone on a fresh copy (loads the story itself) 11 passed, 0 failed, exit 0. A first run counted 4 other `li[data-line]` elements without a state and read the Submission section while it loaded; the check now reads `li[data-line][data-state]` and waits for the submission groups.
 * `run-suites.sh --changed origin/main..HEAD --list` selects in effect ALL (`finished-story.ts` is read widely); per `/next` §4 only the nearest suites ran here; the PR's check runs the rest.
 * `node product/tools/graph.mjs --check` exit 0. `count-any.mjs --against origin/main`: 413 at base 413 (no rise). eslint clean on the changed code files; `tsc -p api/tsconfig.check.json`: no error in them.
 * `module-cards.py pr`: FAIL only on `MODULE.cases.md: 41 lines, over 40`, the same on origin/main; this PR does not touch that card. Pre-existing.
-* Walk: no screen's code changed (only the Demo dialog's list words); the case page and submission card read the same route answers the test reads (`checklist`, `prepare` `record.fee_receipt_files`).
+* Walk: no screen's code changed (only the Demo dialog's list words). The browser check walks the case officer's family case page at 1440 px (Documents, then Submission to IRCC); screenshots `product/screens/IR-2d/screenshots/ir2d-documents-1440.png`, `ir2d-submission-1440.png` (git-ignored, on the lane's copy).
 
-Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md ("IR-2d", "fee receipt", "Transaction Approved", "finished story"), open PRs (#5608 IR-2c front office and #5613 IR-2a ribbon are sibling rows; neither touches `finished-story.ts`), main's code (the story received only passport pages and uploaded no receipt page) and qa/BUGS.md; none. Row IR-2d is not yet in main's BACKLOG.md; built from Lead 44's answer on #5580.
+Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md ("IR-2d", "fee receipt", "Transaction Approved", "finished story"), open PRs (#5608 IR-2c front office and #5613 IR-2a ribbon are sibling rows; neither touches `finished-story.ts`), main's code (the story received only passport pages and uploaded no receipt page) and qa/BUGS.md; none. Row IR-2d is now in main's BACKLOG.md (line ~1325); built from Lead 44's answer on #5580.
 Docs read: none (no new library API)
 Card unchanged: no; `MODULE.demo.rows/IR-2d.md` adds the test and tables (frozen lines untouched).
 Reviewer: round 1 (Opus, screen-reviewer) on 3d60e033f: **Changes**, 1 Important, 3 Nits, 0 Pre-existing (review file `qa/reviews/claude-runtime-ir2d-finished-documents.review.md`; its own run 10/10).
@@ -52,8 +56,8 @@ On the demo: on :4400, Demo › Load the finished story (type RESET), then Cases
 Cost: US$0.
 
 ## Questions
-None.
+* Pre-existing, not this row: the submission card's upload time reads "Dec 7, 2026, 10:34 a.m." (`web/src/runtime/submission.tsx` `when`), where the web-runtime card's invariant says dates read "9 May 2029" (P-407). Recommendation: a small screens row; this PR leaves it.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
-https://claude.ai/code/session_0193mKovbGo3VT9oqkJ6JQhG
+https://claude.ai/code/session_0193mKowFwV6ptvw2QRE2wwe
