@@ -39,9 +39,9 @@ Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md ("demo-front
 Docs read: none (no new library API; Nest `ModuleRef.get(…, { strict: false })` is already used by demo.ts's checkpoint context)
 Card unchanged: no; `MODULE.demo.rows/IR-2c.md` adds the entry points, tables and test (frozen lines untouched).
 Reviewer: round 1 (Opus, screen-reviewer) on dddc0d34a: **Changes**, 2 Important, 2 Nits, 0 Pre-existing (review file `qa/reviews/claude-runtime-ir2c-front-office.review.md`; its own run 12/12).
-* I1 (a half-seeded lead skipped forever): fixed in ROUND1_FIX: stages and services checked before the first write, each step resumes on its own record; fail checks "IR-2c fail (I1) …" and "IR-2c pass (I1) …".
-* I2 (Owner context not the guard's): fixed in ROUND1_FIX: built as `authenticateIn` builds it; fail check "IR-2c fail (I2) …".
-* N1 (Leads wording): fixed in this body. N2 (module card invariant): fixed in ROUND1_FIX.
+* I1 (a half-seeded lead skipped forever): fixed in 9de691502: stages and services checked before the first write, each step resumes on its own record; fail checks "IR-2c fail (I1) …" and "IR-2c pass (I1) …".
+* I2 (Owner context not the guard's): fixed in 9de691502: built as `authenticateIn` builds it; fail check "IR-2c fail (I2) …".
+* N1 (Leads wording): fixed in this body. N2 (module card invariant): fixed in 9de691502.
 * Round 2 (diff only, since dddc0d34a): staged when it ends, for the Lead to post (P-911).
 
 On the demo: on :4400, Demo › Reset, then sign in as the Sample firm's Owner and open Pipeline: five cards over Engaged, Qualified, Consult and Fees discussed with values (CAD 1,800 to 4,500); Leads › Mine shows Noah Bennett (the one lead not yet a prospect), "Interested in" Visitor visa; open Daniel Haddad's prospect: an identity check is recorded.
