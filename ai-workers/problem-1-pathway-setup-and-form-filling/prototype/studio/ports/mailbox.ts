@@ -1,7 +1,7 @@
 // PF-19mc (R1.52, map row 52; AG-10-4, AG-10-33, AG-10-35, AG-10-62, AG-10-68, AG-16 §3.4): MailboxPort, the one door to a
-// connected mailbox. Gmail first (P-621): its real adapter is api/src/platform/messages/mailbox/gmail.ts (plain `fetch` to
-// the Gmail REST API, no SDK); Microsoft 365 is added with its own row (its OpenID configuration names no revocation
-// endpoint, so "disconnect revokes" needs the tech lead's call first; PR question). The fake is `fakeMailbox` below. zod
+// connected mailbox. Two real adapters by plain `fetch`, no SDK: Gmail (api/src/platform/messages/mailbox/gmail.ts) and
+// Microsoft 365 through Microsoft Graph (…/mailbox/graph.ts, L-52m, Lead 47's three rulings of 7 Dec: Graph's delta
+// state is the cursor; send may give no id; Graph revoke is never confirmed). The fake is `fakeMailbox` below. zod
 // and types only (case-side contract v0.1 §1 rule 3): no Prisma, Nest or app import.
 //
 // What every adapter promises (ports/contracts/mailbox-port.contract.ts):
@@ -17,19 +17,24 @@
 //    (AG-16 "verify before trust");
 //  * an access token the provider refuses is refreshed once and the caller told (onTokens); a refused refresh is
 //    MailboxRefused "REVOKED" (the connection goes FAILED); no answer within the adapter's time limit is "TIMEOUT";
-//  * `revoke` makes the tokens unusable at the provider and says whether the provider confirmed it; tokens already
-//    revoked are not an error.
+//  * `revoke` makes the tokens unusable at the provider where it can (`canRevoke`) and says whether the provider confirmed
+//    it; tokens already revoked are not an error; a provider that cannot revoke answers false, never throws, and the
+//    caller deletes the tokens (Lead 47 ruling 3: confirmed only where the provider can revoke);
+//  * `send` answers the provider's id of the sent message, or null where the provider gives none (Graph's sendMail
+//    answers 202 with no body): never a made-up id (Lead 47 ruling 2).
 import { z } from "zod";
 
 /** msg_mailbox.provider also holds MICROSOFT and IMAP (PF-19m); this port speaks for the providers with an adapter. */
-export const MailboxProvider = z.enum(["GOOGLE"]);
+export const MailboxProvider = z.enum(["GOOGLE", "MICROSOFT"]);
 export type MailboxProvider = z.infer<typeof MailboxProvider>;
 
 const Instant = z.iso.datetime({ offset: true });
 /** An id or cursor a provider gives: printable ASCII, no white space, 1-1,024. */
 export const ProviderId = z.string().regex(/^[!-~]{1,1024}$/, "a provider id: printable characters, no spaces");
-/** A sync cursor as msg_mailbox.sync_cursor holds it (Gmail's history id; Microsoft: the last received time in ms). */
-export const MailboxCursor = z.string().regex(/^[0-9]{1,30}$/, "a cursor: digits only");
+/** A sync cursor as msg_mailbox.sync_cursor holds it (msg_mailbox_cursor_check says the same): Gmail's history id (digits),
+ *  or Graph's delta state for Inbox and Sent Items, `graph:<inbox>:<sent>`, each a `d` (a $deltatoken) or `s` (a
+ *  $skiptoken) and the token percent-encoded (Lead 47 ruling 1). */
+export const MailboxCursor = z.string().regex(/^(?:[0-9]{1,30}|graph:[ds][A-Za-z0-9%._~-]{1,2000}:[ds][A-Za-z0-9%._~-]{1,2000})$/, "a cursor: a history id, or a Graph delta state");
 /** An address as msg_mailbox.address holds it: plain ASCII, lower case. */
 export const MailboxAddress = z.string().max(320).regex(/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/, "an email address in lower case");
 
@@ -112,14 +117,21 @@ export class MailboxRefused extends Error {
 /** The least scopes each provider is asked for (AG-10-4 "scope-limited"): read and send, no delete, no settings change.
  *  Gmail's Discovery document (rev 20261201, read 5 Dec): users.getProfile takes gmail.readonly (not
  *  gmail.messages.readonly), history.list and messages.get take it, messages.send takes gmail.send. */
+/** Microsoft Graph's permission pages (microsoft-graph-docs-contrib, read 7 Dec): message delta and get take Mail.Read
+ *  (delta's least is Mail.ReadBasic, which has no body), user sendMail takes Mail.Send, user get (/me) takes User.Read;
+ *  offline_access gives the refresh token (identity platform, v2-oauth2-auth-code-flow: "Only provided if offline_access
+ *  scope was requested"). */
 export const MAILBOX_SCOPES: Readonly<Record<MailboxProvider, readonly string[]>> = Object.freeze({
   GOOGLE: Object.freeze(["https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.send"]),
+  MICROSOFT: Object.freeze(["offline_access", "https://graph.microsoft.com/User.Read", "https://graph.microsoft.com/Mail.Read", "https://graph.microsoft.com/Mail.Send"]),
 });
 /** Scopes that would let us delete or change mail: never asked, and a grant that carries one is not used. */
-export const FORBIDDEN_SCOPE = /mail\.google\.com\/?$|gmail\.modify|gmail\.compose|gmail\.insert|gmail\.settings\.(basic|sharing)$|gmail\.messages$/i;
+export const FORBIDDEN_SCOPE = /mail\.google\.com\/?$|gmail\.modify|gmail\.compose|gmail\.insert|gmail\.settings\.(basic|sharing)$|gmail\.messages$|(^|\/)mail\.readwrite|(^|\/)mailboxsettings\.readwrite|(^|\/)mail\.send\.shared/i;
 
 export interface MailboxPort {
   readonly provider: MailboxProvider;
+  /** Whether the provider can end a grant on request (Google: yes; Microsoft: no revocation endpoint). */
+  readonly canRevoke: boolean;
   /** The consent page's address for one person and role (PKCE S256; the state sealed by the adapter). */
   authUrl(who: MailboxAuthState): Promise<{ url: string }>;
   /** The callback's code and state → who and tokens, once (STATE_INVALID, CODE_REFUSED). */
@@ -132,12 +144,12 @@ export interface MailboxPort {
   listChanges(conn: MailboxConn, cursor: string): Promise<MailboxChanges>;
   /** One message's headers and plain text (NOT_FOUND when it is gone). */
   fetchMessage(conn: MailboxConn, id: string): Promise<MailboxMessage>;
-  /** Sends as the mailbox; the provider's id of the sent message. */
-  send(conn: MailboxConn, message: MailboxOutgoing): Promise<{ provider_message_id: string }>;
+  /** Sends as the mailbox; the provider's id of the sent message, or null where the provider gives none (never made up). */
+  send(conn: MailboxConn, message: MailboxOutgoing): Promise<{ provider_message_id: string | null }>;
   /** Makes the tokens unusable at the provider, both sent each on its own: true when the provider confirmed the lasting
    *  (refresh) token ended; false when it did not (already revoked, unreachable, a timeout). Never throws. At Google this
    *  ends the app's whole grant for that account, so every other connection of the same account with this app ends too:
-   *  a caller revokes only a grant nothing else of ours holds. */
+   *  a caller revokes only a grant nothing else of ours holds. A provider with canRevoke false answers false. */
   revoke(tokens: MailboxTokens): Promise<boolean>;
 }
 
@@ -202,6 +214,7 @@ export function fakeMailbox(opts: { now?: () => Date } = {}): FakeMailbox {
   const box = (address: string) => { let b = boxes.get(address); if (!b) boxes.set(address, (b = [])); return b; };
   const fake: FakeMailbox = {
     provider,
+    canRevoke: true,
     async authUrl(who0) {
       const w = MailboxAuthState.parse(who0), state = `fake-state-${random()}`;
       states.set(state, { ...w, used: false });
