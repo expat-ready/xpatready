@@ -28,8 +28,9 @@ export type MailboxProvider = z.infer<typeof MailboxProvider>;
 const Instant = z.iso.datetime({ offset: true });
 /** An id or cursor a provider gives: printable ASCII, no white space, 1-1,024. */
 export const ProviderId = z.string().regex(/^[!-~]{1,1024}$/, "a provider id: printable characters, no spaces");
-/** A sync cursor as msg_mailbox.sync_cursor holds it (Gmail's history id; Microsoft: the last received time in ms). */
-export const MailboxCursor = z.string().regex(/^[0-9]{1,30}$/, "a cursor: digits only");
+/** A sync cursor as msg_mailbox.sync_cursor holds it (Gmail's history id; Microsoft: the last received time in ms; IMAP,
+ *  PF-19mx: `<UIDVALIDITY>:<last UID seen>` of the INBOX). */
+export const MailboxCursor = z.string().regex(/^[0-9]{1,30}(:[0-9]{1,30})?$/, "a cursor: digits, or two numbers joined by a colon");
 /** An address as msg_mailbox.address holds it: plain ASCII, lower case. */
 export const MailboxAddress = z.string().max(320).regex(/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/, "an email address in lower case");
 
@@ -103,7 +104,10 @@ export type MailboxOutgoing = z.infer<typeof MailboxOutgoing>;
  *  caller re-seals and stores the new ones. */
 export type MailboxConn = { tokens: MailboxTokens; onTokens?: (tokens: MailboxTokens) => void | Promise<void> };
 
-export type MailboxRefusedCode = "STATE_INVALID" | "CODE_REFUSED" | "REVOKED" | "TIMEOUT" | "NOT_FOUND" | "PROVIDER_ERROR";
+/** PF-19mx adds three for a mail server reached by address and app password: AUTH_FAILED (the server refused the user
+ *  name or password), TLS_REFUSED (no TLS, or a certificate that does not check out: nothing is sent unencrypted) and
+ *  HOST_REFUSED (an address we never connect to: a private network, or a port that is not a mail port). */
+export type MailboxRefusedCode = "STATE_INVALID" | "CODE_REFUSED" | "REVOKED" | "TIMEOUT" | "NOT_FOUND" | "PROVIDER_ERROR" | "AUTH_FAILED" | "TLS_REFUSED" | "HOST_REFUSED";
 /** A call the provider refused. The message never holds a token, a code or the provider's own words. */
 export class MailboxRefused extends Error {
   constructor(readonly code: MailboxRefusedCode, message: string) { super(message); this.name = "MailboxRefused"; }
@@ -118,7 +122,21 @@ export const MAILBOX_SCOPES: Readonly<Record<MailboxProvider, readonly string[]>
 /** Scopes that would let us delete or change mail: never asked, and a grant that carries one is not used. */
 export const FORBIDDEN_SCOPE = /mail\.google\.com\/?$|gmail\.modify|gmail\.compose|gmail\.insert|gmail\.settings\.(basic|sharing)$|gmail\.messages$/i;
 
-export interface MailboxPort {
+/** PF-19mx: reading and sending a connected mailbox, whatever its sign-in: `C` is what a call needs (the opened OAuth
+ *  tokens, MailboxConn; or the opened IMAP and SMTP settings, ImapSettings). The sync (PF-19mi) and the mailbox channel
+ *  need only this part; MailboxPort adds the OAuth consent around it. Contract: ports/contracts/mailbox-io.contract.ts. */
+export interface MailboxIo<C> {
+  /** The mailbox's own address and a cursor to sync from: the check before "Connected". */
+  probe(conn: C): Promise<MailboxProbe>;
+  /** New message ids since `cursor` (oldest first, at most 100). */
+  listChanges(conn: C, cursor: string): Promise<MailboxChanges>;
+  /** One message's headers and plain text (NOT_FOUND when it is gone). */
+  fetchMessage(conn: C, id: string): Promise<MailboxMessage>;
+  /** Sends as the mailbox; the provider's id of the sent message. */
+  send(conn: C, message: MailboxOutgoing): Promise<{ provider_message_id: string }>;
+}
+
+export interface MailboxPort extends MailboxIo<MailboxConn> {
   readonly provider: MailboxProvider;
   /** The consent page's address for one person and role (PKCE S256; the state sealed by the adapter). */
   authUrl(who: MailboxAuthState): Promise<{ url: string }>;
@@ -126,19 +144,35 @@ export interface MailboxPort {
   exchange(code: string, state: string): Promise<MailboxGrant>;
   /** New tokens from the refresh token (REVOKED when the provider refuses it). */
   refresh(tokens: MailboxTokens): Promise<MailboxTokens>;
-  /** The mailbox's own address and a cursor to sync from: the check before "Connected". */
-  probe(conn: MailboxConn): Promise<MailboxProbe>;
-  /** New message ids since `cursor`. */
-  listChanges(conn: MailboxConn, cursor: string): Promise<MailboxChanges>;
-  /** One message's headers and plain text (NOT_FOUND when it is gone). */
-  fetchMessage(conn: MailboxConn, id: string): Promise<MailboxMessage>;
-  /** Sends as the mailbox; the provider's id of the sent message. */
-  send(conn: MailboxConn, message: MailboxOutgoing): Promise<{ provider_message_id: string }>;
   /** Makes the tokens unusable at the provider, both sent each on its own: true when the provider confirmed the lasting
    *  (refresh) token ended; false when it did not (already revoked, unreachable, a timeout). Never throws. At Google this
    *  ends the app's whole grant for that account, so every other connection of the same account with this app ends too:
    *  a caller revokes only a grant nothing else of ours holds. */
   revoke(tokens: MailboxTokens): Promise<boolean>;
+}
+
+/** PF-19mx (AG-10-4 "Other provider (IMAP/SMTP)"): a mailbox reached by its servers' addresses and an app password.
+ *  TLS is required both ways: implicit TLS ("TLS", ports 993 and 465) or a STARTTLS upgrade that must succeed
+ *  ("STARTTLS", ports 143 and 587); there is no plain-text choice, so a value without TLS cannot even be stored. Held
+ *  only sealed (SecretBoxPort, purpose "mailbox", msg_mailbox.credential), as the OAuth tokens are. */
+const NoBreak = /^[^\r\n\u0000]+$/;
+export const MailHost = z.string().min(1).max(253).transform((v) => v.toLowerCase()).pipe(z.string().regex(/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$|^[0-9.]{7,15}$/, "a server name such as imap.example.com"));
+export const MailTls = z.enum(["TLS", "STARTTLS"]);
+export const ImapSettings = z.strictObject({
+  address: z.string().max(320).transform((v) => v.trim().toLowerCase()).pipe(MailboxAddress),
+  user: z.string().min(1).max(320).regex(NoBreak, "one line"),
+  password: z.string().min(1).max(1024).regex(NoBreak, "one line"),
+  imap_host: MailHost, imap_port: z.number().int().min(1).max(65535), imap_tls: MailTls,
+  smtp_host: MailHost, smtp_port: z.number().int().min(1).max(65535), smtp_tls: MailTls,
+});
+export type ImapSettings = z.infer<typeof ImapSettings>;
+export const imapSettingsToPlain = (t: ImapSettings): string => JSON.stringify(ImapSettings.parse(t));
+export function imapSettingsFromPlain(s: string): ImapSettings {
+  let v: unknown;
+  try { v = JSON.parse(s); } catch { throw new MailboxRefused("PROVIDER_ERROR", "The stored mailbox settings are not readable: reconnect."); }
+  const r = ImapSettings.safeParse(v);
+  if (!r.success) throw new MailboxRefused("PROVIDER_ERROR", "The stored mailbox settings are not readable: reconnect.");
+  return r.data;
 }
 
 /** Tokens as the sealed plain text (validated both ways, so a field can never slip in or out). */
