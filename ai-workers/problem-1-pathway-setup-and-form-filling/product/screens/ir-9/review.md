@@ -155,3 +155,37 @@ posts that line on the PR so `review-rounds.py` counts this round; this review d
 Not walked (diff-only round, one-line regex change, no isolated copy on 4440–4449); no score, no report file. Same note as rounds 1 and 2.
 
 Reviewer: Approve ae48d1de05d715f9a0ff720b7d74835dd5dfc9d5
+
+---
+
+# Round 4 (diff only, P-277/P-293; push after Approve, asked for by the tech lead)
+
+Reviewed: `git diff ae48d1de05d715f9a0ff720b7d74835dd5dfc9d5..d773ab12b5b3c6454585de20c3340ba23c19c610 -- '*.ts' '*.tsx' '*.cjs'`
+only (d85db6a is records, skipped per REVIEW.md §2). The diff is `tests/check_c76_ready_browser.ts:19, 112, 143`. No breaker,
+live AI off, US$0, :4400 not used.
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this diff)
+
+* **Fix PR, root cause.** Since round 2's I2 fix the refusal list maps lines with `taggedWords` (`readiness.tsx:130`), so a
+  critical line reads "Must fix: …"; c76 still built its expected list from the raw `l.words` ("CRITICAL: …"), so 2 of 53
+  checks failed. Lines 112 and 143 now map the expected lines through the same `taggedWords` the screen uses: the test compares
+  what the screen shows.
+* **Not weakened.** Both checks are still exact equality of the sorted lists (`check_c76_ready_browser.ts:117`, `:146`): a missing
+  or extra line, or different words, still fails. The two sides come from different server answers (expected: GET /prepare
+  readiness with `severity`; shown: the 409 body's lines, tagged by `isMustFix` from severity or the "CRITICAL: " words), so a
+  mismatch between them is still caught. Sharing `taggedWords` would hide a bug in it here, but its output is pinned to a literal
+  string in `check_ir9_plain_words.ts:65-66` (run here: 19 passed, 0 failed), and `:91` still requires no "CRITICAL" in the panel.
+* c76 itself was not re-run here (no isolated copy on 4440–4449); the builder's run on a fresh isolated copy: 53/53, exit 0.
+
+## Earlier findings
+I1 to I3, N4, N5 unchanged (fixed). Round-1/2 note on the PR body's `RESULT_*` placeholders still applies before labelling.
+
+## Round rule (REVIEW.md §6)
+This is a fourth round (a push after Approve counts, P-293). Reading the PR for a `Lead allows round 3:` line was not possible
+here (the `gh` call was refused); the request came through the launching agent. The tech lead's line, or a
+`Fresh reviewer: <verdict> <sha>` line, goes on the PR so `review-rounds.py` counts this round; this review does not supply it.
+
+## Journey test
+Not walked (diff-only round, test-only change); no score, no report file. Same note as rounds 1 to 3.
+
+Reviewer: Approve d773ab12b5b3c6454585de20c3340ba23c19c610

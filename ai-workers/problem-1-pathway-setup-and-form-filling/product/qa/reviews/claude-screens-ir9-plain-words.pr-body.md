@@ -21,9 +21,9 @@ Mutation: the case-id rule in `plainSummary` removed -> `tests/check_ir9_plain_w
 
 ## Checks and results
 * `npx tsx tests/check_ir9_plain_words.ts`: 19 passed, 0 failed (exit 0) at ae48d1d.
-* `run-suites.sh --changed origin/main..HEAD` selects every browser suite (render.ts is in the shared platform module), and here it hit the 90-minute limit while rebuilding the web bundle, so per `/next` §4 the suites of the touched files ran by their usage lines, each on its own isolated copy: `check_aud4s_activity_log_browser.ts` 63/63 (exit 0); `check_aud_values.ts` 14 passed, 0 failed (exit 0); `check_c76_ready_browser.ts`, `check_fo3s5_calendar_browser.ts`, `check_bk4a_browser.cjs` and `check_aud4_firm_log.ts`: still running when this was pushed, so their results come as a PR comment. The PR's GitHub check runs the rest.
+* `run-suites.sh --changed origin/main..HEAD` selects every browser suite (render.ts is in the shared platform module), and here it hit the 90-minute limit while rebuilding the web bundle, so per `/next` §4 the suites of the touched files ran by their usage lines, each on its own isolated copy: `check_aud4s_activity_log_browser.ts` 63/63 (exit 0); `check_aud4_firm_log.ts` 33 passed, 0 failed (exit 0); `check_aud_values.ts` 14 passed, 0 failed (exit 0); `check_fo3s5_calendar_browser.ts` 24/24 (exit 0); `check_bk4a_browser.cjs` exit 0; `check_c76_ready_browser.ts` 51/53 on the first try (its refusal-list checks compared the server's raw "CRITICAL: …" words; fixed in d773ab1 to read them as the screen shows them, "Must fix: …"), then 53/53 (exit 0) on a fresh copy. The PR's GitHub check runs the rest.
 * `graph.mjs --check`: exit 0 (G1 0, G2 0, G4 0, G5 0) · `count-any.mjs --against origin/main`: 413 explicit `any`, the same as the base.
-* Walk at 1440 px: the Activity log was walked by `check_aud4s_activity_log_browser.ts` (a line opened, the raw fold, Export CSV; 63/63). Ready to file is walked by c76 (pending, see above). No hand walk yet: qa's own walk is the gate for the second track.
+* Walk at 1440 px: the Activity log was walked by `check_aud4s_activity_log_browser.ts` (a line opened, the raw fold, Export CSV; 63/63). Ready to file is walked by c76 (53/53). No hand walk yet: qa's own walk is the gate for the second track.
 
 Duplicate check: searched BACKLOG.md (IR-9 is on lead/2026-12-07, PR https://github.com/expat-ready/xpatready/pull/5582; no other row on these strings) and history/BACKLOG-done-*.md, open PRs (none touching "Expat Ready", "CRITICAL:", lastSignInAt or the terms version), main's code and qa/BUGS.md; none.
 Docs read: none (no new library API; `Intl` date formatting as already used in `billing-contract.ts`)
@@ -36,9 +36,9 @@ Cost: US$0 (live AI off, no paid call, no priced button). Context share: about 3
 1. **Branch:** this session's harness names `claude/dreamy-fermat-ex7w8l` as its branch; per the brief ("one fresh branch from origin/main") this row is on `claude/screens-ir9-plain-words`. Recommended: keep it.
 2. **Case ids elsewhere:** other screens (a case's own history) may still show "case a85ee27a" sentences from the same stored lines; this row fixes the Activity log only, as the brief names. Recommended: a later row if the IR walk finds one.
 
-Review rounds (Opus, `screens/ir-9/review.md`): round 1 Changes on 741fadc67d (3 Important: c76 compared raw words, passed and refused critical lines lost the tag, the CSV export lost detail; 2 Nit), each fixed in 12e6e32 with a check; round 2 Approve on 12e6e32fdc; round 3 (asked for by Lead 45 on this PR; CodeQL alert #170, a regular expression that could backtrack exponentially, fixed in ae48d1d with a check over 50,000 capitals) Approve, 0 Important. Commits after ae48d1d are records only (this body file and review.md).
+Review rounds (Opus, `screens/ir-9/review.md`): round 1 Changes on 741fadc67d (3 Important: c76 compared raw words, passed and refused critical lines lost the tag, the CSV export lost detail; 2 Nit), each fixed in 12e6e32 with a check; round 2 Approve on 12e6e32fdc; round 3 (asked for by Lead 45 on this PR; CodeQL alert #170, a regular expression that could backtrack exponentially, fixed in ae48d1d with a check over 50,000 capitals) Approve, 0 Important. round 4 (c76's two refusal-list checks, d773ab1, test only) Approve, 0 Important. Commits after d773ab1 are records only (this body file and review.md).
 
-Reviewer: Approve ae48d1de05d715f9a0ff720b7d74835dd5dfc9d5
+Reviewer: Approve d773ab12b5b3c6454585de20c3340ba23c19c610
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
