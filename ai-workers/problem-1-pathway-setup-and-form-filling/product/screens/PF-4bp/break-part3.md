@@ -173,3 +173,55 @@ opens, press Escape. Observed: the dialog closes, the person stays signed in, an
   not run axe in round 2).
 
 Breaker: Changes 9be752bc8de9d48568f3be46bf1c0cfa778ffee0
+
+---
+
+# Round 3: head 93761559dab3166d58b55059da3bf1f674af533e (PR #5767)
+
+Scope: only `git diff 9be752bc..93761559`: passkey-door.ts (decoy ids from HMAC(email), ceremony expiry floored),
+step-up.tsx (`after` words), account-page.tsx (focus on close), passkey.ts (`afterSignIn`). Tested on http://localhost:4442
+(db xr_studio_screens_pk2, PLATFORM_IDENTITY=local), not restarted, one X-Forwarded-For per probe, US$0. The row's test
+passes 39/39. Data changed: three passkeys added in memory for pf4bp3-api-mxd5gtsk, one via the browser for pf4bp3-mxd5gtsk.
+
+## Round 2 findings re-tested
+* **R2-M1.1 (id length follows the last real start) is fixed within one process.** r3-flip@example.com gave the same single
+  64-byte id before and after real starts with 16- and 32-byte ids. Over 200 unknown emails the decoys showed 1 or 2 ids,
+  every length mix of 16/20/32/64 bytes, one attempt length (3,247) and the real key order.
+* **R2-M1.2 (always one id) is partly fixed:** decoys now list 1 or 2. Three or more still means a real person (R3-m1).
+* **R2-M1.3 (old attempt) is fixed.** Live: real and decoy started together and finished at 305 s: both 401 ATTEMPT_EXPIRED, 260 ms and 254 ms (replays 255/254 ms).
+  The in-process check (fake clock at CEREMONY_MS) gives ATTEMPT_EXPIRED 251 ms real / 250 ms decoy, provider not asked.
+  On Cognito the Passkey client's AuthSessionValidity is 15 minutes (deploy/cdk service-checks.ts:347), longer than the
+  door's 5-minute ceremony, so Cognito's own expiry cannot answer first.
+* **R2-m1 is fixed:** the passkey dialog says "After you sign in, choose Add a passkey again."; the default
+  "the change is sent once more for you" stays only on pages that do resend (person-panel.tsx:52, card-payments
+  section.tsx:73, set-up section.tsx:47 all call the waiting change again). Residual nit, not raised as a finding: the dialog
+  still reads "Confirm it's you" three times (title, description, server detail).
+* **R2-m2 is fixed:** keyboard at 1024, 640 (≈200 % zoom) and 375 px. Escape and Cancel both return focus to Add a passkey;
+  Enter then adds ("Passkey added.", 2 start calls). Sign in again → "You signed in again. Choose Add a passkey to add it
+  now.", focus on Add, nothing resent (1 start call).
+
+## New findings in round 3
+**R3-M1 Major: a decoy changes from one server task to the next; a real start never does (BR-5, challenge M1).**
+`decoyKey = randomBytes(32)` per process (passkey-door.ts:80), and the fix now makes the id count and lengths come from it
+too (lines 96-101). Production always runs 2 tasks behind the load balancer (deploy/cdk/lib/service.ts:150, 344), each with
+its own key. Steps (in-process, two PasskeyDoor objects standing in for two tasks, unknown port, same email
+nobody@example.com): task A gave `[N-Qccna…xhQ]` (one 16-byte id) twice; task B gave two ids, 32 and 16 bytes. A real
+person's ids come from the provider and are the same on both tasks. So asking a few times about one email and seeing the
+answer change marks it as having no passkey; every deploy also changes all decoys at once. `shape` is per task as well, so
+a task that has not served a real start yet answers decoys with the default shape, which on Cognito has no rpId
+(`"rpId" in this.port`, line 102). Not testable here (one process, local port). Suggested direction (not a fix): derive the
+decoy key from a secret every task shares (for example the sign-in box's key under its own purpose), not a per-run random.
+
+**R3-m1 Minor: three or more ids still marks a real person.** Decoys list at most 2 (`count = 1 + pick[0] % 2`, line 97).
+Steps: add three passkeys for pf4bp3-api-mxd5gtsk, then start: `[16,16,16]`. Any email showing 3+ ids is a staff member
+with passkeys. Few people hold three, so this exposes few accounts; the decoy count could follow the same spread as real ones.
+
+## What held in round 3
+* Attempt length (3,247) and key order identical for real and decoy; starts 253-254 ms for both.
+* Decoy ids stable per email inside one process, whatever real starts come between; no 32-byte cut (64-byte ids seen).
+* Refused finishes at t=0: real and decoy both 401 PASSKEY_REFUSED in 254 ms.
+* Expired and replayed attempts answer before the rate limit is taken and before the provider is asked.
+* Other pages' "Confirm it's you" words unchanged and still true for them.
+* Normal passkey sign-in and add still pass (row test 39/39, axe clean at 1440 and 375).
+
+Breaker: Changes 93761559dab3166d58b55059da3bf1f674af533e

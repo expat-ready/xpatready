@@ -208,6 +208,12 @@ try {
   };
   const shaped = soft.get(known.body!.options);
   const oldReal = await ageOut(known4), oldDecoy = await ageOut(unknown4);
+  // Break r3 M1: two server tasks given the same decoy key (the provider derives it from the shared key ring) answer one
+  // unknown email with the same decoy ids, so asking again through the load balancer shows nothing.
+  const sharedKey = randomBytes(32), task = (k?: Buffer) => new PasskeyDoor({ ...port, start: async () => ({ ok: false }) } as never, plain as never, null as never, { now: () => t0 } as never, null as never, unknown4 as never, k);
+  const decoyIds = async (d: PasskeyDoor) => ((await d.start({ email: "nobody-r3@example.com" }, "198.18.0.2")) as { options: { allowCredentials: { id: string }[] } }).options.allowCredentials.map((c) => c.id).join(",");
+  const [ta, tb] = [await decoyIds(task(sharedKey)), await decoyIds(task(sharedKey))];
+  ok("R1.5 BR-5 (break r3 M1): two server tasks with the shared decoy key give one unknown email the same decoy ids", ta === tb && ta.length > 0, { ta, tb });
   ok("R1.5 BR-5 (break r2 M1): after the ceremony's 5 minutes a real attempt and a decoy both answer ATTEMPT_EXPIRED, each ≥250 ms, the provider not asked",
     oldReal.code === "ATTEMPT_EXPIRED" && oldDecoy.code === "ATTEMPT_EXPIRED" && oldReal.ms >= 245 && oldDecoy.ms >= 245 && finished.length === 0, { oldReal, oldDecoy, finished });
 

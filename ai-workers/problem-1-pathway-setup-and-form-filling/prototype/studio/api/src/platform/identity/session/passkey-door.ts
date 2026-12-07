@@ -6,8 +6,8 @@
 //   POST /api/platform/me/passkeys/start     {}                    → {options}            (signed in, step-up, BR-3)
 //   POST /api/platform/me/passkeys           {credential}          → 201 {added: true}    (signed in, step-up, BR-3)
 // * BR-5 (M1): start answers the same shape for every email. An unknown email, a person with no passkey (or the provider
-//   offering another challenge) gets decoy options: a fresh challenge, one or two stable made-up credential ids per email
-//   (count and lengths from the HMAC of the email under this run's key) and the last real answer's other fields; the attempt is sealed as a decoy and
+//   offering another challenge) gets decoy options: a fresh challenge, one to three stable made-up credential ids per email
+//   (count and lengths from the HMAC of the email under a key every server task shares, break r3 M1) and the last real answer's other fields; the attempt is sealed as a decoy and
 //   refused at the finish as PASSKEY_REFUSED. Every start answers no sooner than MIN_START_MS after it arrived.
 //   Break r1 M1: the decoy's options keep the real answer's field order, every attempt's sealed text is padded to one
 //   length (ATTEMPT_PAD), and every refused finish also answers no sooner than MIN_START_MS. Break r2 M1: every attempt
@@ -25,7 +25,7 @@
 // * Words (concept §6): PASSKEY_WORDS. Not here (part 4, named in the PR): the list and Remove in Profile, BR-4's passkey MFA
 //   switch and reset clean-up on Cognito, the refresh through the Passkey client (M2).
 // Sample: MIN_START_MS and the limits are Sample numbers, not the team's requirements. Unconfirmed: no counsel.
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Optional } from "@nestjs/common";
 import { createHmac, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { SecretRefused, type SecretBoxPort } from "../../../../../ports/secret-box.ts";
@@ -50,6 +50,8 @@ export const PASSKEY_WORDS = {
 } as const;
 /** The least time a start answers in (Sample), so a known email and an unknown one take the same time (BR-5). */
 export const MIN_START_MS = 250;
+/** The decoys' HMAC key (Buffer, 32 bytes), shared by every server task (break r3 M1). */
+export const PASSKEY_DECOY_KEY = Symbol("PASSKEY_DECOY_KEY");
 const OWNER = { firmId: "00000000-0000-0000-0000-000000000000", purpose: "passkey-attempt" } as const;
 /** Cognito's Session (up to 2,048) with the username, staff id, expiry and nonce, sealed: under 3,400 as the password door's. */
 const ATTEMPT_MAX = 3400;
@@ -76,13 +78,15 @@ const kept = <T extends object>(answer: T, k: KeptSession): T => { KEPT.set(answ
 export class PasskeyDoor {
   private readonly byAddress = new Tries(LIMITS.address, WINDOW_MS);
   private readonly usedNonces = new Map<string, number>();   // attempt nonce → its expiry
-  /** The decoys' made-up credential ids: one per email, stable for this run (BR-5). */
-  private readonly decoyKey = randomBytes(32);
   /** The last real start's options, so a decoy has the same fields in the same order (Cognito's own included). */
   private shape: PasskeyJson | null = null;
   constructor(@Inject(PASSKEY_PORT) private readonly port: PasskeyPort, @Inject(SIGN_IN_BOX) private readonly box: SecretBoxPort | null,
     @Inject(Db) private readonly db: Db, @Inject(PlatformClock) private readonly clock: PlatformClock, @Inject(PlatformIdentity) private readonly id: PlatformIdentity,
-    @Inject(SignInDoor) private readonly signIn: SignInDoor) {}
+    @Inject(SignInDoor) private readonly signIn: SignInDoor,
+    /** The decoys' key (BR-5; break r3 M1): the same on every server task and across restarts, from the server's key ring
+     *  (platform-staff-read.ts, `passkeyDecoyKey`), so one email's decoy never changes between tasks; random only when
+     *  none is given (a test, or a local run with neither key ring nor local secret). */
+    @Optional() @Inject(PASSKEY_DECOY_KEY) private readonly decoyKey: Buffer = randomBytes(32)) {}
 
   /** The doors' own gate first: passkeys set up here and a sealing key held, else 503 PASSKEYS_NOT_SET_UP. */
   private sealer(): SecretBoxPort {
@@ -94,7 +98,7 @@ export class PasskeyDoor {
     // Break r2 M1: the decoy's credential ids (how many, how long) are fixed per email by its HMAC, never by the last real
     // start, so asking twice, or after a real start, shows nothing new; any length is made without a 32-byte cut.
     const mac = (part: string) => createHmac("sha256", this.decoyKey).update(`${part}\u0000${email}`).digest();
-    const pick = mac("shape"), count = 1 + (pick[0] % 2);
+    const pick = mac("shape"), count = 1 + (pick[0] % 3);
     const ids = Array.from({ length: count }, (_, i) => {
       const bytes = DECOY_ID_BYTES[pick[1 + i] % DECOY_ID_BYTES.length];
       return Buffer.concat([mac(`id${i}a`), mac(`id${i}b`)]).subarray(0, bytes).toString("base64url");
