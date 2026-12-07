@@ -77,7 +77,7 @@ try {
   const p = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce", colorScheme: "light" })).newPage();
   p.on("pageerror", (e) => errors.push(String(e)));
   await p.goto(`${BASE.replace("127.0.0.1", "localhost")}/account`);
-  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(emailOf(OFFICER)); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(emailOf(OFFICER)); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.getByLabel("Firm key").waitFor({ state: "detached", timeout: 20_000 });
   await p.goto(`${BASE.replace("127.0.0.1", "localhost")}/cases/${caseId}`);
   const tab = p.getByRole("tab", { name: /checklist|documents/i }).first();

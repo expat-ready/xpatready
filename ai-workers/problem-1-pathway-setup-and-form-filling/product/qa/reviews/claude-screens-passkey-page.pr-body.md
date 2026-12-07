@@ -32,11 +32,13 @@ Mutation: passkey-door.ts finish without the "passkey, local stand-in" via -> "R
 Mutation: passkey-door.ts add without requireStepUp -> "R1.5 BR-3 fail: a sign-in older than 5 minutes cannot start or finish adding a passkey" fails (exit 1)
 Mutation: account-page.tsx InvalidStateError not mapped -> "R1.5 fail: adding a second passkey on the same device … said in our words" fails (exit 1)
 Mutation: password-sign-in.tsx passkey button shown without WebAuthn -> "R1.5 BR-1 fail: without WebAuthn the passkey button is not offered" fails (27/28, exit 1)
+Mutation: passkey-door.ts seal without the padding -> "R1.5 BR-5 (break r1 M1): the decoy is not told apart by its attempt's length …" fails (attempt 297 vs 127; 35/36, exit 1)
 Mutation: passkey-door.ts one try per attempt removed -> not caught: PasskeyPort's own one-try-per-challenge answers the same 401 ATTEMPT_EXPIRED (defence in depth, said here, not hidden)
 
 ## Checks
-* `tsx --tsconfig api/tsconfig.json studio/tests/check_pf4bp_passkey_page_browser.ts 4441 xr_studio_screens_pk` on a fresh isolated copy (PLATFORM_IDENTITY=local): 29/29 at c783e3e9d (twice); after review r1, **34/34, exit 0** on a fresh copy (:4442) at 43c035eb2.
-* `run-suites.sh --changed origin/main..HEAD` selects nearly every suite (identity/service.ts is shared), so per `/next` §4 the suites of the touched files ran by their usage lines: running at this push; results added before review is posted.
+* `tsx --tsconfig api/tsconfig.json studio/tests/check_pf4bp_passkey_page_browser.ts 4441 xr_studio_screens_pk` on a fresh isolated copy (PLATFORM_IDENTITY=local): 29/29 at c783e3e9d (twice); after review r1, 34/34 at 43c035eb2; after the breaker's M1, **36/36, exit 0** on a fresh copy (:4442).
+* `run-suites.sh --changed origin/main..HEAD` selects nearly every suite (identity/service.ts is shared), so per `/next` §4 the suites of the touched files ran by their usage lines (`run-suites.sh --only`): check_pf4bp_passkey_port 39/39, check_pf4bs_sign_in 96/96, check_pf4bs_callback 34/34, check_pf4br_refresh 76/76, check_pf4br_web_refresh 40/40, check_pf28_inputs 51/51, check_pf12b_doors 33/33, check_pf1_module_routes 28/28, check_pf8cs_smoke_signin 26/26; after the fixes below check_forms_qa53 53/53, check_pf4b_session_reads 57/57, check_pf4bs_signin_page_browser 32/32, check_pf6a_frame_browser 52/52. check_pf4_identity failed under `--only` only because the runner renames its copy and the suite reads a fixed database name unless STUDIO_DB is set (not this change); by its own usage line: **120/120**. The other browser suites run in the PR's own check.
+* First run's real failures, fixed: (1) check_forms_qa53's reviewed list of sign-in doors now names the two passkey doors (503 PASSKEYS_NOT_SET_UP on its copy, which has no PLATFORM_IDENTITY); (2) check_pf4b_session_reads counts five controllers; (3) **91 clicks in 66 test files** used `getByRole("button", { name: "Sign in" })`, which now also matches "Sign in with a passkey" (Playwright matches a substring): each is now `exact: true` (the stand-in's own button, what they meant), a mechanical change in test files only.
 * `npx tsc --noEmit -p web`: exit 0. `tsc -p api/tsconfig.check.json`: no error in a changed file (the known errors in other tests only).
 * `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base.
 * Walk at 1440 (the test's own steps, screenshots kept on this copy under `product/screens/PF-4bp/screenshots/`): sign-in card with the button and the no-email words; Profile after "Passkey added."; axe clean at 1440 (sign-in card, Profile) and 375 (sign-in card), no sideways scroll at 375, no page error.
@@ -49,13 +51,22 @@ Round 1, screen-reviewer on c783e3e9d (`product/screens/PF-4bp/review-part3.md`)
 * N4 (the 250 ms floor untested): fixed in 43c035eb2, "R1.5 BR-5: a known and an unknown email each take at least 250 ms".
 * N5 (the step-up also runs at the finish, so a dialog left open past 5 minutes leaves a passkey on the device the server never recorded): kept on purpose: the change itself must be checked (AG-1-42), and such a passkey signs nobody in (it is refused as unknown); the page says "That passkey could not be added".
 * Reviewer's question on the Cognito wording: corrected in 43c035eb2 (body, `qa/built/PF-4bp.md`, the door's header): a reload, a new tab or the hour's end asks the person to sign in again until part 4.
-Round 1, screen-breaker on c783e3e9d: running at this push.
+Round 1, screen-breaker on c783e3e9d (`product/screens/PF-4bp/break-part3.md`): Changes, 2 Major, 4 Minor, 3 Nit.
+* **M1 (a decoy told apart by its attempt's length 127 vs 297, its fields' order and its credential id's length): fixed in FIXSHA.** Every attempt's sealed text is padded to one length (ATTEMPT_PAD 2,400), the decoy keeps the last real answer's field order and id length, and every refused finish answers no sooner than 250 ms (the breaker measured 4 ms decoy vs 12 ms real). Tests: "R1.5 BR-5 (break r1 M1): … attempt's length, fields' order, credential id's length" and "… a refused finish takes at least 250 ms, real attempt or decoy". Mutation below.
+* M2 (no Confirm it's you): the reviewer's I1, fixed in 43c035eb2.
+* Minor, focus lost: the reviewer's N3, fixed in 43c035eb2.
+* Minor, no per email + address counter: said under Deviations, for the Lead's one line.
+* Minor, a passkey left on the device when the 5 minutes end during the dialog: the reviewer's N5, kept with the reason above.
+* Minor, refusal lines written by an unsigned caller into the person's firm: as the password door does for a wrong password (QA-833), below the per-address limit; kept.
+* Nits kept with reasons: the password is emptied when the passkey is used (it is never kept past a sign-in door, as the password step); every browser error other than InvalidStateError shows the no-passkey words (they say what to do next in every case); the stand-in's passkey token carries amr pwd+otp (the stand-in's one shape for a two-step session; Cognito sets its own).
 
 ## Deviations (said, not silent)
 * Limits: the passkey door keeps its own per-address counter at the password door's number (25 per 15 minutes) instead of sharing the password door's counters (concept m1 says "its counters"): a passkey cannot be guessed, so a shared counter would only let wrong passwords lock passkeys out. Say if you want them shared.
 * The Profile row adds only; the list of passkeys and Remove (concept §4) are not here: part 4 (Questions).
 
 ## Questions
+For the tech lead, a merge-order note: open #5621 and #5593 each add one non-exact `getByRole("button", { name: "Sign in" })`; after this PR merges, that click is ambiguous on the sign-in card. Recommend they add `exact: true` (one word each) when they next merge main.
+
 Question for the tech lead (recommendation first): **a part 4 row for what the concept names and this PR leaves out**, each needing the Cognito half: (1) the Profile list and Remove (ListWebAuthnCredentials, DeleteWebAuthnCredential with the person's token; PasskeyPort gains list and remove, both adapters, the contract); (2) BR-4, passkey MFA on and off and the reset clean-up (M3); (3) the refresh cookie through the Passkey client with SECRET_HASH (M2: today a Cognito passkey session gets no cookie, so a reload, a new tab or the hour's end asks the person to sign in again). Recommend one row, 2 PRs (port + API, then the Profile list), runtime lane; R1.5's passkey clause then needs the staging proof (concept §8) for "on the real pool". No `Completes: R1.5` here for that reason.
 
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (only the PF-4bp row), open PRs (41 open: none on passkeys besides qa's #5753, which asks for this part), main's code at b996ab692 (`passkey` in api/web/tests: part 2's port, contract and fixtures only; no route, no web file) and qa/BUGS.md (QA-643 only); none.

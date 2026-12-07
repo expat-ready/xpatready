@@ -89,7 +89,7 @@ const axe = async (name: string, p: Page) => { const r = await new AxeBuilder({ 
 const owner = await newPage(true);
 await owner.goto(`${BASE}/front-office/leads`);
 await owner.getByLabel("Firm key").fill("sample-firm"); await owner.getByLabel("Work email").fill(OWNER);
-await owner.getByRole("button", { name: "Sign in" }).click();
+await owner.getByRole("button", { name: "Sign in", exact: true }).click();
 await owner.getByRole("heading", { name: "Leads" }).waitFor({ timeout: 30_000 });
 await owner.getByRole("navigation", { name: "Sales" }).getByRole("link", { name: "Web form" }).click();
 await owner.getByRole("heading", { name: "Web form", level: 1 }).waitFor({ timeout: 20_000 });

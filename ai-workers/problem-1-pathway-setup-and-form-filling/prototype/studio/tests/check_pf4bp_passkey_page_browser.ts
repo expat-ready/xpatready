@@ -131,10 +131,17 @@ try {
   ok("R1.5 fail: adding a passkey with no session is refused (401)", noAuth.status === 401, noAuth.body);
 
   const known = await post("/platform/session/passkey/start", { email: api }), unknown = await post("/platform/session/passkey/start", { email: none });
-  const keys = (o: object | null | undefined) => Object.keys(o ?? {}).sort().join(",");
+  const keys = (o: object | null | undefined) => Object.keys(o ?? {}).join(",");   // in order (break r1 M1)
+  const idLen = (b: Ans | null) => String((b?.options.allowCredentials[0] as { id?: string } | undefined)?.id ?? "").length;
   ok("R1.5 BR-5: start answers a known and an unknown email with the same status and the same fields (decoy options)",
     known.status === 200 && unknown.status === 200 && keys(known.body) === keys(unknown.body) && keys(known.body.options) === keys(unknown.body.options)
       && known.body.options.allowCredentials.length === unknown.body.options.allowCredentials.length, { known: known.body?.options, unknown: unknown.body?.options });
+  ok("R1.5 BR-5 (break r1 M1): the decoy is not told apart by its attempt's length, its fields' order or its credential id's length",
+    known.body!.attempt.length === unknown.body!.attempt.length && keys(known.body!.options) === keys(unknown.body!.options) && idLen(known.body) === idLen(unknown.body) && idLen(known.body) > 0,
+    { attempt: [known.body?.attempt.length, unknown.body?.attempt.length], order: [keys(known.body?.options), keys(unknown.body?.options)], id: [idLen(known.body), idLen(unknown.body)] });
+  const tf = async (b: Ans | null) => { const t = performance.now(); const r = await post("/platform/session/passkey", { attempt: b!.attempt, credential: soft.get(b!.options, { tamper: true }) }); return { st: r.status, ms: performance.now() - t }; };
+  const fReal = await tf((await post("/platform/session/passkey/start", { email: api })).body), fDecoy = await tf((await post("/platform/session/passkey/start", { email: none })).body);
+  ok("R1.5 BR-5 (break r1 M1): a refused finish takes at least 250 ms, real attempt or decoy", fReal.st === 401 && fDecoy.st === 401 && fReal.ms >= 245 && fDecoy.ms >= 245, { real: fReal, decoy: fDecoy });
   const decoy = await post("/platform/session/passkey", { attempt: unknown.body.attempt, credential: soft.get(unknown.body.options) });
   ok("R1.5 BR-5 fail: the decoy is refused at the finish in our words (401 PASSKEY_REFUSED)", decoy.status === 401 && decoy.body?.code === "PASSKEY_REFUSED" && decoy.body?.detail === WORDS.refused, decoy.body);
 

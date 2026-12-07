@@ -1,0 +1,108 @@
+# PF-4bp part 3 (R1.5 passkeys): break report
+
+Commit c783e3e9ddf68cace9be82a8c1e186f80281caa0 (branch claude/screens-passkey-page; the working tree at 6e0ff4fbff adds
+only a PR-body record, so the code is the same). Concept r2.1 §3 BR-1..BR-6, §5, §6. Attacked on the running copy
+http://localhost:4441 (db xr_studio_screens_pk, PLATFORM_IDENTITY=local, origin http://localhost:4441, rpId localhost).
+I did not stop or restart that copy, used a different X-Forwarded-For for each probe, made no model calls and spent US$0. Tools:
+the part 2 software authenticator (tests/fixtures/pf4bp-passkey/authenticator.ts), plus Playwright with Chromium's CDP virtual
+authenticator. The probe scripts were scratch files and are not committed. Data changed: passkeys were added in memory for
+user-T, user-O and two `pf4bp3-*` test staff. One test staff member was set to SUSPENDED, then DEACTIVATED, and put back to ACTIVE.
+
+## Findings
+
+**M1 Major: the decoy is easy to tell apart from a real start (BR-5, challenge M1). This exposes which emails have a passkey.**
+Steps: POST /api/platform/session/passkey/start, once for each of these emails: second.representative@… (has a passkey),
+user-o@… (has a passkey), representative@… (Owner, no passkey) and nobody-xyz@example.com (unknown).
+Observed: all four answer 200 with the keys `attempt,options`, and all take 253-255 ms. Three things still separate them:
+* The length of `attempt`: **297** characters for a real start, **127** for every decoy (the decoy's sealed body is `{k,x,n}` only).
+* The order of the keys in `options`: real `challenge,rpId,timeout,userVerification,allowCredentials`; decoy
+  `rpId,timeout,userVerification,challenge,allowCredentials`. `decoy()` spreads `shape` first and then adds `challenge`
+  (passkey-door.ts:83-87).
+* The length of the credential id: real 22 characters (16 bytes), decoy always 43 characters (32 bytes of HMAC).
+  The decoy also always lists exactly one credential, while a real start lists one per passkey.
+So one request is enough to tell whether an email is a staff account with a passkey. On Cognito the gap grows: the real
+attempt also seals Cognito's Session, up to 2,048 characters. Before the first real start after a restart, `shape` is
+null, so the decoy carries only the stand-in's own default fields (line 85).
+The browser test checks only the keys at the top level (check_pf4bp_passkey_page_browser.ts:135).
+Suggested direction (not a fix): pad the decoy's sealed body to the same length, build the options in the same key order,
+and use credential ids of the provider's length.
+
+**M2 Major: Profile's "Add a passkey" has no "Confirm it's you" ask. For most people it fails on the first click (BR-3, challenge m6).**
+BR-3 and challenge m6 name the existing ask (staff/step-up.tsx `ConfirmItsYou`) as the component to use. Instead,
+account-page.tsx:36-44 only prints the server's words.
+Steps: open My account › Profile on a sign-in more than 5 minutes old. In the browser I replaced the start's answer with the
+server's real 401 STEP_UP_REQUIRED body; through the API I checked the real 401 at 290 s and 305 s (see m3). Then click
+Add a passkey.
+Observed: "Confirm it's you: sign in again, then try once more. Adding a passkey needs a sign-in in the last 5 minutes."
+There is no dialog (count 0) and no "Sign in again" button (`[data-sign-in-again]` count 0). The only way to continue is to sign
+out and back in, then find Profile again. People seldom open Profile within 5 minutes of signing in, so this is the usual
+first experience on the row's main journey. Screenshot: scratchpad `profile-stepup-1440.png` (not committed).
+
+**m1 Minor: after a passkey refusal, and after adding one, keyboard focus is lost.**
+Steps (1440 px, keyboard only): type the email, Tab to "Sign in with a passkey" and press Enter, using an authenticator with no
+matching passkey. Separately, in Profile, focus "Add a passkey" and press Enter.
+Observed: while busy and after the answer, `document.activeElement` is BODY. The words do appear, but nothing moves focus
+back. The password step already fixes this case ("Break r2 m-a", password-sign-in.tsx `sendPassword`), but the passkey path
+(password-sign-in.tsx:98-114) and `Passkeys` in account-page.tsx do not.
+
+**m2 Minor: no counter per email + address (BR-2 / challenge m1).** The concept asks for the password door's per email+address
+counter and its per-address counter. passkey-door.ts has only `byAddress` (25 tries in 15 minutes, lines 96 and 118).
+Steps: 30 starts and refused finishes for user-T, spread over many addresses, then 27 starts from one address.
+Observed: all 30 refused finishes gave 401, with no lock on that email. From one address, tries 26 and 27 gave 429, so the
+per-address limit holds.
+
+**m3 Minor: a step-up that ends while the browser dialog is open leaves a passkey on the device that the server never registered.**
+Steps: sign in with a local token. At 290 s, POST me/passkeys/start gives 200. The authenticator creates the passkey. At 305 s,
+POST me/passkeys gives `401 STEP_UP_REQUIRED`.
+Observed: the step-up is checked again at the finish (passkey-door.ts `add`), so the passkey is created on the device but
+never registered. The person now has a dead passkey in their device's picker. Suggested direction: check the step-up only at
+`start`, the moment BR-3 names, or give it CEREMONY_MS of grace.
+
+**m4 Minor: anyone can tell, by timing, which emails have a passkey, and can write audit lines into that person's firm without signing in.**
+Steps: 10 refused finishes on a real attempt (credential `{id:"x"}`) and 10 on a decoy attempt.
+Observed: real attempt median 12.7 ms (minimum 10.7); decoy median 4.3 ms (maximum 6.8). Each refusal on a real attempt
+writes `platform.staff.sign_in_refused` ("passkey refused") into the victim's firm (passkey-door.ts:124-127). My run left
+54 such lines on user-T, and the number is bounded only by the per-address limit.
+
+**n1 Nit:** pressing "Sign in with a passkey" empties a password the person already typed (password-sign-in.tsx:98).
+**n2 Nit:** every failure of `navigator.credentials.get` shows the no-passkey words, including SecurityError on a wrong
+host (password-sign-in.tsx:105).
+**n3 Nit:** on the stand-in, the token from a passkey sign-in says `amr: ["pwd","otp"]`. The audit line does say
+"passkey, local stand-in".
+
+## What held
+* **Signing in as someone else:** user-T's attempt with user-O's passkey gave 401 PASSKEY_REFUSED. User-O's attempt with user-T's
+  assertion over user-T's challenge gave 401 PASSKEY_REFUSED.
+* **Replaying a successful attempt:** 401 ATTEMPT_EXPIRED.
+* **Swapping attempts between doors:** a password-door attempt sent to the passkey door gave 401 PASSKEY_REFUSED; a passkey
+  attempt sent to sign-in/code gave 401 SIGN_IN_REFUSED.
+* **Sign-in assertions the server must refuse:** another relying party (evil.example rpIdHash), another origin, no user
+  verification (UV off), no user presence (UP off) and a flipped signature byte each gave 401 PASSKEY_REFUSED, with no session.
+* **Registrations the server must refuse:** UV off, rp evil.example and origin evil.example each gave 422 PASSKEY_ADD_REFUSED.
+  A finish with no start gave 409 PASSKEY_ADD_EXPIRED.
+* **Adding a passkey to someone else:** not possible. The owner comes only from the bearer token, and with no token both add
+  routes give 401 NOT_SIGNED_IN.
+* **Staff who are not active:** SUSPENDED and DEACTIVATED staff with a valid passkey get 401 STAFF_NOT_ACTIVE at the finish,
+  and their old token is refused too.
+* **Malformed bodies:** a null, array or string credential, extra fields, a numeric attempt and an attempt over 3,400
+  characters each gave 422; JSON that does not parse gave 400. Bad response types, clientDataJSON that is not base64url,
+  JSON arrays or nulls, `__proto__`, short authenticatorData and a bad DER signature each gave 401. A malformed or truncated
+  attestationObject gave 422. **No 500 anywhere.**
+* **Email input:** uppercase emails get the real answer. Spaces give 422 EMAIL_INVALID, the same as the password door. Empty
+  gives 422 and over 320 characters gives 422. A non-English email gets the decoy.
+* **Successful passkey sign-in:** it sets the refresh cookie, ends the older session (one session) and writes the sign-in line
+  "passkey, local stand-in".
+* **Audit lines:** the passkey added, passkey refused and sign-in refused lines carry staff and firm ids only. A search of the
+  run's lines for `@` or the credential id found only invitation lines from earlier work, not from this diff.
+* **Start timing:** the median start time is the same (±0.5 ms) for a person with a passkey, an unknown email and a person
+  with no passkey.
+* **Sign-in page:** BR-1 holds (the button is hidden without `PublicKeyCredential`). While busy, Email and Password are
+  read-only, Next is disabled and the passkey button is aria-busy. Tab order is Email → Password → Next → Sign in with a passkey.
+  An empty authenticator, for both a real and an unknown email, shows §6's no-passkey words, and nothing is signed in.
+* **Profile:** "Passkey added." appears, and a second add on the same device shows "This device already has a passkey for your
+  account.". There is no sideways overflow at 1440, 1024 or 375 px.
+
+Outside this report's scope: the list and Remove buttons, BR-4's MFA switch and clean-up after a reset, and refresh on
+Cognito (part 4, named in passkey-door.ts). I could not test Cognito timing or answers on this copy.
+
+Breaker: Changes c783e3e9ddf68cace9be82a8c1e186f80281caa0

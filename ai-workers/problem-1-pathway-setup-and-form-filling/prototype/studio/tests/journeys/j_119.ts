@@ -65,7 +65,7 @@ const pageIn = async (c: BrowserContext) => { const p = await c.newPage(); p.on(
 const signIn = async (p: Page, email: string) => {
   await p.goto(`${BASE}/system`);
   await p.getByLabel("Work email").fill(email);
-  await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.getByRole("navigation", { name: "Console" }).waitFor({ timeout: 30_000 });
 };
 const menu = (p: Page) => p.getByRole("navigation", { name: "Console" });
@@ -160,7 +160,7 @@ try {
   // The console keeps its session per tab (sessionStorage), so a second tab asks to sign in first (console-wide, not this row's).
   const p2 = await pageIn(c); await p2.goto(`${BASE}${I}`);
   const askedAgain = await p2.getByLabel("Work email").waitFor({ timeout: 15_000 }).then(() => true, () => false);
-  if (askedAgain) { await p2.getByLabel("Work email").fill(OWNER); await p2.getByRole("button", { name: "Sign in" }).click(); await menu(p2).waitFor({ timeout: 30_000 }); }
+  if (askedAgain) { await p2.getByLabel("Work email").fill(OWNER); await p2.getByRole("button", { name: "Sign in", exact: true }).click(); await menu(p2).waitFor({ timeout: 30_000 }); }
   if (!(await p2.locator("[data-int-list]").count())) await menu(p2).getByRole("link", { name: "Integrations", exact: true }).click();
   await p2.locator("[data-int-list]").waitFor({ timeout: 15_000 });
   await p2.locator("[data-int-refresh]").click(); await p2.waitForTimeout(800);
