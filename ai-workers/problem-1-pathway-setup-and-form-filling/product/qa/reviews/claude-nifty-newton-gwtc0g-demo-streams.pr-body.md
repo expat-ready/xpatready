@@ -14,6 +14,17 @@ What could break: (1) start.sh takes about 6 s longer the first time and under 1
 Mutation: tools/demo-provincial-streams.ts loads no stream (`streamFiles().slice(0, 0)`) -> check 4/10, exit 1: the five "Assess offers …" lines and "Assess offers the programs released" FAIL
 
 ## Checks (base 9441afefe; fresh isolated copies, live AI off, US$0)
+* **On 577fca99d (the fast-job fix, Lead 53 on #5766 comment 7483564340).** CI's fast job was red because start.sh reached the contract graph: tools/demo-provincial-streams.ts imported tests/runtime/setup_provincial_streams.ts, which imports engine/source-register.ts. The fix:
+  * the stream loader (STREAMS_DIR, factsOf, wordsFor, loadStream) moves whole to `tools/provincial-streams-load.ts`, and the test file re-exports it;
+  * statesInDigits and statesValue move whole to a leaf, `engine/states-value.ts` (no imports), which source-register.ts re-exports;
+  * the tool keeps its own copy of tests/runtime/api.ts's client and imports nothing from tests/.
+
+  Results:
+  * `check-select-suites.sh`: 101 passed, 0 failed (the contract case that was red now passes).
+  * `run-suites.sh --only "check_g1_source_register.ts check_as2d1_pnp_cited.ts"`, twice: 53/53 and 56/56 each run.
+  * `check_qa908_demo_streams.ts --setup`: 10/10 on a fresh copy (:4476); the tool's second run loaded nothing ("all loaded (0 s)").
+  * eslint clean; tsc reports no error in the changed files; count-any 413 at base 413; `graph.mjs --check` exit 0.
+  * The branch merged origin/main (adcb3060c5) first.
 * On 91a021509 (app head after review round 1): `check_qa908_demo_streams.ts --setup` 10/10, exit 0 (:4475). Guards: the tool on 4475 with xr_studio_demo → refused, exit 2; the check `--setup` with xr_studio_demo → refused, exit 2. `zsh -n start.sh` clean; eslint clean.
 * On 4d48ad218 (round 1):
 * `check_qa908_demo_streams.ts --setup`: run 1 on :4472, 10/10, exit 0. Run 2 on :4474, 10/10, exit 0. Assess lists "Alberta: Opportunity Stream (AAIP) · release 1 Assessment only" and the other four the same way. The page made no write after sign-in.
