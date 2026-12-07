@@ -4,12 +4,13 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import { queryClient, ToastProvider } from "./lib/api";
 import { MaintenanceGate } from "./components/maintenance-page";   // PF-113 part 2: the firm and client maintenance page
+import { SampleRibbon } from "./components/sample-ribbon";   // IR-2a: one "Sample data" ribbon per page
 import "./styles/index.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <ToastProvider><MaintenanceGate><App /></MaintenanceGate></ToastProvider>
+      <ToastProvider><MaintenanceGate><SampleRibbon /><App /></MaintenanceGate></ToastProvider>
     </QueryClientProvider>
   </StrictMode>,
 );

@@ -97,7 +97,7 @@ function FindingRow({ f, mayWaive, onMove, onShow, shown }: { f: Finding; mayWai
     <li className={`flex flex-wrap items-start gap-x-4 gap-y-2 border-b border-border px-4 py-3 last:border-b-0${shown ? " bg-warn/10" : ""}`} data-finding={f.id} data-finding-state={f.state} data-finding-shown={shown ? "true" : undefined}>
       <div className="flex w-40 shrink-0 flex-wrap items-center gap-1.5">
         <Pill tone={SEV_TONE[f.severity]}>{f.severity}</Pill>
-        {f.rule ? <Tip focusable tip={<>Rule (Sample): {f.rule}<br /><span className="text-text-muted">The rule and its severity are Sample until the immigration expert confirms them</span></>}><span><Pill>{SOURCE_WORDS[f.source]}</Pill></span></Tip> : <Pill tone={f.source === "ai" ? "ai" : "neutral"}>{SOURCE_WORDS[f.source]}</Pill>}
+        {f.rule ? <Tip focusable tip={<>Rule: {f.rule}<br /><span className="text-text-muted">The rule and its severity are Sample until the immigration expert confirms them</span></>}><span><Pill>{SOURCE_WORDS[f.source]}</Pill></span></Tip> : <Pill tone={f.source === "ai" ? "ai" : "neutral"}>{SOURCE_WORDS[f.source]}</Pill>}
         {f.replayed ? <Pill tone="ai">Replayed</Pill> : null}
         {f.agreement === "high" ? <Tip focusable tip="Both AI rounds raised it with the same severity, and the rules found its quote on the form"><span><Pill tone="ok">High</Pill></span></Tip>
           : f.agreement === "low" ? <Tip focusable tip="The two AI rounds did not agree: a person decides, with both rounds' reasons"><span><Pill tone="warn">Low</Pill></span></Tip> : null}

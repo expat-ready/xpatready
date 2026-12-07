@@ -198,7 +198,7 @@ try {
     && decide([{ record: { kind: "a", id: PROS_A.id }, rule: "x" }, { record: { kind: "b", id: PROS_A.id }, rule: "x" }]).outcome === "unmatched");
 
   // ------------------------------------------------------------------------------------------- I4: link and learn
-  const listed = await inbox.list(adminCtx);
+  const listed = (await inbox.list(adminCtx)).items;
   const uFresh = listed.find((u) => u.emailId === eFresh!.id)!, uClosed = listed.find((u) => u.emailId === eClosed!.id)!;
   const l1 = await inbox.link(adminCtx, uFresh.id, { record: { kind: FO_PROSPECT, id: PROS_A.id }, learnAddress: true });
   const l0 = await inbox.link(adminCtx, uClosed.id, { record: { kind: FO_PROSPECT, id: PROS_A.id } });
@@ -218,12 +218,12 @@ try {
   const pTwoMail = mail("two@sample.example", "agent@firm-a.example"), pUnknown = mail("stranger@sample.example", "agent@firm-a.example"), pKnown = mail("client-a@sample.example", "agent@firm-a.example");
   const rp = await sync.syncMailbox(A.id, MINE_A);
   const ePTwo = await row(MINE_A, pTwoMail.id), ePUnknown = await row(MINE_A, pUnknown.id), ePKnown = await row(MINE_A, pKnown.id);
-  const ownerSees = (await inbox.list(agentCtx)).some((u) => u.emailId === ePTwo?.id), adminSees = (await inbox.list(adminCtx)).some((u) => u.emailId === ePTwo?.id), otherSees = (await inbox.list(agent2Ctx)).some((u) => u.emailId === ePTwo?.id);
+  const ownerSees = (await inbox.list(agentCtx)).items.some((u) => u.emailId === ePTwo?.id), adminSees = (await inbox.list(adminCtx)).items.some((u) => u.emailId === ePTwo?.id), otherSees = (await inbox.list(agent2Ctx)).items.some((u) => u.emailId === ePTwo?.id);
   ok("PF-19mi I5 pass: a personal mailbox's Unmatched email is listed to its owner; a matched one files", ownerSees && ePKnown?.filedId === PROS_A.id, { ownerSees, ePKnown });
   ok("PF-19mi I5 fail: an Admin holding the Unmatched key and another agent do not see it, and the Admin cannot link it (not found)",
     !adminSees && !otherSees && (await throwsCode(() => inbox.link(adminCtx, ePTwo!.unmatched!.id, { record: { kind: FO_LEAD, id: LEAD_TWO.id } }))) === "NOT_FOUND", { adminSees, otherSees });
   ok("PF-19mi I5 fail: an unknown sender in a personal mailbox is never stored (AG-10-69 rule 4)", ePUnknown === null && rp.skipped >= 1, { rp });
-  ok("PF-19mi I5 pass: the firm mailbox's entries are listed to the Admin, not to an agent without the key", (await inbox.list(adminCtx)).some((u) => u.mailbox === "FIRM") && !(await inbox.list(agent2Ctx)).some((u) => u.mailbox === "FIRM"));
+  ok("PF-19mi I5 pass: the firm mailbox's entries are listed to the Admin, not to an agent without the key", (await inbox.list(adminCtx)).items.some((u) => u.mailbox === "FIRM") && !(await inbox.list(agent2Ctx)).items.some((u) => u.mailbox === "FIRM"));
 
   // ------------------------------------------------------------------------------------------- I6: fetched twice
   const before = await db.msgEmail.count({ where: { firmId: A.id } });
@@ -246,7 +246,7 @@ try {
     !eCross?.filedId && JSON.stringify(eCross?.unmatched?.suggestions) === "[]" && (await db.msgEmail.count({ where: { firmId: B.id } })) === 0 && (await db.msgEmail.count({ where: { filedId: PROS_B.id } })) === 0, eCross);
   ok("PF-19mi I8 fail: firm B's run over firm A's mailbox id finds nothing (not connected in B)", (await sync.syncMailbox(B.id, INFO_A)).error === "not_connected");
   ok("PF-19mi I8 fail: firm B's Admin lists none of firm A's Unmatched and cannot link one (not found)",
-    (await inbox.list(ctx(B.id, ADMIN, [RESOLVE_UNMATCHED_KEY]))).length === 0 && (await throwsCode(() => inbox.link(ctx(B.id, ADMIN, [RESOLVE_UNMATCHED_KEY]), eCross!.unmatched!.id, { record: { kind: FO_PROSPECT, id: PROS_B.id } }))) === "NOT_FOUND");
+    (await inbox.list(ctx(B.id, ADMIN, [RESOLVE_UNMATCHED_KEY]))).items.length === 0 && (await throwsCode(() => inbox.link(ctx(B.id, ADMIN, [RESOLVE_UNMATCHED_KEY]), eCross!.unmatched!.id, { record: { kind: FO_PROSPECT, id: PROS_B.id } }))) === "NOT_FOUND");
   await sync.syncMailbox(B.id, INFO_B);
   ok("PF-19mi I8 pass: firm B's own mailbox is read in its own run (empty inbox, no error)", (await sync.syncMailbox(B.id, INFO_B)).error === null);
 
@@ -607,7 +607,7 @@ try {
       d1.duplicate === 0 && d1.error === "sync_failed" && d1row === null && (await row(INFO_L, viaDup.id))?.filedId === PROS_OWNED.id, { d1 });
     const throwing = new MailMatchRegistry();
     const foReal = registry.ownerOf(FO_PROSPECT)!;
-    throwing.register("front-office", { kinds: foReal.kinds, match: (q) => foReal.match(q), exists: (f, r) => foReal.exists(f, r), open: (f, r) => foReal.open(f, r), owner: () => { throw new Error("sync throw"); } });
+    throwing.register("front-office", { kinds: foReal.kinds, match: (q) => foReal.match(q), exists: (f, r) => foReal.exists(f, r), open: (f, r) => foReal.open(f, r), visible: (v, r) => foReal.visible(v, r), owner: () => { throw new Error("sync throw"); } });
     const notesThrow = fakeNotifications();
     const syncThrow = new MailboxSync({ db: new Db(), port: fake, box: () => box, audit: audit as never, match: throwing, files, notifications: notesThrow });
     const viaThrow = mail("owned@sample.example", "info@firm-a.example");
@@ -669,7 +669,7 @@ try {
     const eHand = await row(INFO_A, fresh.id);   // linked from Unmatched in I4 (by hand, a LINKED entry)
     const u1 = await inbox.unfile(adminCtx, eHand!.id);
     const eBack = await row(INFO_A, fresh.id), uLines = audit.entries.filter((e) => e.action === REFILED && e.entityKey === eHand!.id && (e.detail as { action?: string }).action === "unfile");
-    const listedBack = (await inbox.list(adminCtx)).find((x) => x.emailId === eHand!.id);
+    const listedBack = (await inbox.list(adminCtx)).items.find((x) => x.emailId === eHand!.id);
     ok("PF-19mi U1 pass: un-filing an email filed by hand returns it to Unmatched (an OPEN entry the Admin sees), one mail.refiled line, action unfile, rule by-hand",
       u1.unfiled && !eBack?.filedId && eBack?.unmatched?.state === "OPEN" && eBack.unmatched.id === u1.unmatchedId && !!listedBack && uLines.length === 1 && (uLines[0]!.detail as { rule?: string; toId?: unknown }).rule === BY_HAND && (uLines[0]!.detail as { toId?: unknown }).toId === null, { eBack, uLines });
     const relink = await inbox.link(adminCtx, u1.unmatchedId, { record: { kind: FO_PROSPECT, id: PROS_A.id } });
@@ -700,7 +700,7 @@ try {
     ok("PF-19mi P2 pass (Lead ruling): the personal mailbox's owner may move its email (no key needed)", ownMove.moved && (await row(MINE2, toOwn.id))?.filedId === PROS_A.id);
     await inbox.unfile(agent2Ctx, ePers!.id);
     ok("PF-19mi U1 fail: a colleague's personal mail cannot be un-filed by an Admin (not found); its owner may, and only the owner then sees it in Unmatched",
-      adminTry === "NOT_FOUND" && (await inbox.list(agent2Ctx)).some((x) => x.emailId === ePers!.id) && !(await inbox.list(adminCtx)).some((x) => x.emailId === ePers!.id), { adminTry });
+      adminTry === "NOT_FOUND" && (await inbox.list(agent2Ctx)).items.some((x) => x.emailId === ePers!.id) && !(await inbox.list(adminCtx)).items.some((x) => x.emailId === ePers!.id), { adminTry });
     ok("PF-19mi U1 fail: un-filing an unknown id or another firm's email → NOT_FOUND",
       (await throwsCode(() => inbox.unfile(adminCtx, crypto.randomUUID()))) === "NOT_FOUND" && (await throwsCode(() => inbox.unfile(ctx(B.id, ADMIN, [RESOLVE_UNMATCHED_KEY]), eM!.id))) === "NOT_FOUND" && (await throwsCode(() => inbox.unfile(adminCtx, "not-a-uuid"))) === "NOT_FOUND");
 
@@ -712,7 +712,7 @@ try {
     const eOthers = await row(INFO_L, toOthers.id), eMine = await row(INFO_L, toMine.id), eMine2 = await row(MINE2, toMine2.id);
     const a1 = [await throwsCode(() => inbox.unfile(LIM, eOthers!.id)), await throwsCode(() => inbox.move(LIM, eOthers!.id, { record: { kind: FO_PROSPECT, id: PROS_OWNED.id } }))];
     ok("PF-19mi A1 fail (breaker r1 M1): a keyholder who cannot open the prospect an email is filed to can neither un-file nor move it (the email's 404); it stays filed and is never listed to them",
-      eOthers?.filedId === PROS_A.id && JSON.stringify(a1) === JSON.stringify(["NOT_FOUND", "NOT_FOUND"]) && (await row(INFO_L, toOthers.id))?.filedId === PROS_A.id && !(await inbox.list(LIM)).some((u) => u.emailId === eOthers!.id), a1);
+      eOthers?.filedId === PROS_A.id && JSON.stringify(a1) === JSON.stringify(["NOT_FOUND", "NOT_FOUND"]) && (await row(INFO_L, toOthers.id))?.filedId === PROS_A.id && !(await inbox.list(LIM)).items.some((u) => u.emailId === eOthers!.id), a1);
     const a2 = await throwsCode(() => inbox.move(LIM, eMine!.id, { record: { kind: FO_PROSPECT, id: PROS_A.id } }));
     ok("PF-19mi A1 fail (breaker r1 M1): moving onto a prospect the person cannot open → RECORD_NOT_FOUND, nothing written", eMine?.filedId === PROS_OWNED.id && a2 === "RECORD_NOT_FOUND" && (await row(INFO_L, toMine.id))?.filedId === PROS_OWNED.id, a2);
     const a3 = [await throwsCode(() => inbox.unfile(BARE, eMine2!.id)), await throwsCode(() => inbox.move(BARE, eMine2!.id, { record: { kind: FO_PROSPECT, id: PROS_A.id } }))];
@@ -722,13 +722,30 @@ try {
     ok("PF-19mi A1 pass: the same person moves an email between records they own (prospect → lead) and un-files it; their own personal email too",
       mv.moved && uf.unfiled && !(await row(INFO_L, toMine.id))?.filedId && (await inbox.unfile(ctx(A.id, AGENT2, [SHOW]), eMine2!.id)).unfiled);
     const foOpen = registry.ownerOf(FO_LEAD)!;
-    ok("PF-19mi A1 pass/fail: the front office's opens(): its own lead and prospect for the read key; nobody's without it; another firm's never",
-      (await foOpen.opens!(LIM, [{ kind: FO_LEAD, id: LEAD_OWNED.id }, { kind: FO_PROSPECT, id: PROS_OWNED.id }, { kind: FO_PROSPECT, id: PROS_A.id }, { kind: FO_PROSPECT, id: PROS_B.id }])).length === 2
-      && (await foOpen.opens!(BARE, [{ kind: FO_PROSPECT, id: PROS_OWNED.id }])).length === 0 && (await foOpen.opens!(adminCtx, [{ kind: FO_PROSPECT, id: PROS_B.id }])).length === 0);
+    ok("PF-19mi A1 pass/fail: the front office's visible() (PF-19ms's read rule, now Move's and Un-file's): its own lead and prospect for the read key; nobody's without it; another firm's never",
+      (await foOpen.visible(LIM, [{ kind: FO_LEAD, id: LEAD_OWNED.id }, { kind: FO_PROSPECT, id: PROS_OWNED.id }, { kind: FO_PROSPECT, id: PROS_A.id }, { kind: FO_PROSPECT, id: PROS_B.id }])).length === 2
+      && (await foOpen.visible(BARE, [{ kind: FO_PROSPECT, id: PROS_OWNED.id }])).length === 0 && (await foOpen.visible(adminCtx, [{ kind: FO_PROSPECT, id: PROS_B.id }])).length === 0);
     const noOpen = new MailMatchRegistry();
-    noOpen.register("front-office", { kinds: foOpen.kinds, match: (q) => foOpen.match(q), exists: (f, r) => foOpen.exists(f, r), open: (f, r) => foOpen.open(f, r) });
+    noOpen.register("front-office", { kinds: foOpen.kinds, match: (q) => foOpen.match(q), exists: (f, r) => foOpen.exists(f, r), open: (f, r) => foOpen.open(f, r), visible: async () => [] });
     const inboxNo = new UnmatchedInbox({ db: new Db(), audit: audit as never, match: noOpen });
-    ok("PF-19mi A1 fail: a module that cannot say who may open its records lets nobody move or un-file them (fail closed)", (await throwsCode(() => inboxNo.unfile(adminCtx, eOthers!.id))) === "NOT_FOUND");
+    ok("PF-19mi A1 fail: a module whose read rule opens none of its records lets nobody move or un-file them (fail closed)", (await throwsCode(() => inboxNo.unfile(adminCtx, eOthers!.id))) === "NOT_FOUND");
+
+    // H1: the two routes (inbox-routes.ts): POST emails/:id/move and emails/:id/unfile, each handing the person, the id
+    // and the body to the service (the service decides who may: P1-P3, A1).
+    const { MailInboxController } = await import("../api/src/platform/messages/mailbox/inbox-routes.ts");
+    const { METHOD_METADATA, PATH_METADATA } = await import("@nestjs/common/constants.js");
+    const { RequestMethod } = await import("@nestjs/common");
+    const calls: unknown[][] = [];
+    const stubInbox = { move: async (...a: unknown[]) => { calls.push(["move", ...a]); return { moved: true }; }, unfile: async (...a: unknown[]) => { calls.push(["unfile", ...a]); return { unfiled: true }; } };
+    const ctl = new MailInboxController(stubInbox as never, {} as never);
+    const meta = (k: "move" | "unfile") => { const h = (MailInboxController.prototype as unknown as Record<string, object>)[k]; return [Reflect.getMetadata(METHOD_METADATA, h), Reflect.getMetadata(PATH_METADATA, h)]; };
+    const rq = { platform: adminCtx };
+    await ctl.move(rq as never, "e-1", { record: { kind: FO_LEAD, id: "r-1" } }); await ctl.unfile(rq as never, "e-2");
+    ok("PF-19mi H1 pass: POST /api/platform/emails/:id/move and /unfile reach Move and Un-file with the person, the id and the body",
+      JSON.stringify(meta("move")) === JSON.stringify([RequestMethod.POST, "emails/:id/move"]) && JSON.stringify(meta("unfile")) === JSON.stringify([RequestMethod.POST, "emails/:id/unfile"])
+      && calls.length === 2 && calls[0]![1] === adminCtx && calls[0]![2] === "e-1" && JSON.stringify(calls[0]![3]) === JSON.stringify({ record: { kind: FO_LEAD, id: "r-1" } }) && calls[1]![0] === "unfile" && calls[1]![1] === adminCtx && calls[1]![2] === "e-2", { calls: calls.map((c) => c.slice(0, 1).concat(c.slice(2))), m: [meta("move"), meta("unfile")] });
+    ok("PF-19mi H1 fail (PF-28): a malformed id → the one 404 before the body is read, for Move and for Un-file",
+      (await throwsCode(() => inbox.move(adminCtx, "not-a-uuid", { bogus: 1 }))) === "NOT_FOUND" && (await throwsCode(() => inbox.unfile(adminCtx, "not-a-uuid"))) === "NOT_FOUND");
 
     // L1: the prospect labeller.
     const labels = { kinds: [] as string[], register(k: string) { this.kinds.push(k); } };

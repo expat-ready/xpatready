@@ -188,3 +188,59 @@ Moved word for word from RULES.md by Lead 81, 22:1x IST 18 Nov (25 KB limit; P-6
 |---|---|---|---|
 | G-847 | Lab only until 08:00 IST 30 Nov, then product with honesty checks and daily tracking; word for word in `rules/goal-and-order.md` › G-847 line (moved 30 Nov, size wall). | prose (STATE) | P-869, 30 Nov |
 | P-605 | Opus 5.5 is the working model; no model switch mid-session. Part retired 29 Nov (LR-155 R6): Fable overruled by P-788. | hook: agent-model-guard.sh --hook (part; `rules/tokens-money-account.md`) | 15 Nov |
+
+## Register rows moved from RULES.md (D4, 7 Dec 2026)
+Whole rows, word for word, as they stood on RULES.md (as of P-937); each ID is named by its section's index row on RULES.md (IDX-41).
+
+| ID | Rule | Enforced by | As of |
+|---|---|---|---|
+| G-847 | Word for word in `rules/goal-and-order.md` › G-847 (moved 3 Dec, size wall). | prose | 3 Dec |
+| IDX-32 | P-928 (Flow Check page approved, lab to history), P-929 (stretch 15 rows by midnight), P-930 (strategy desk on Fable 5.2 medium, all else Opus 5.5 medium; amends P-788) and P-931 (Track T: tomorrow's rows prepared in parallel on the new account, concepts tonight, code after colliding PRs merge) P-932 (AS-9 lifted to 20 starts tonight, 4%/h brake; founder approves fast-track steps on request) and P-933 (one-time merge-main for QA-887-red PRs), P-934 (passkey: My account › Profile only), P-935 (101 on 6 Dec, 110 on 7 Dec; manual steps done for the founder), P-936 (WIP cap 26 on 7-8 Dec, extra 12 for the second track IR rows only, back to 14 on 9 Dec) and P-937 (STANDARDS §4 exception for the Trust page's bounded Verify now; `probeWalls` the one MODULE.md:35 exception) stand word for word in DECISIONS. | prose (P-930: desk model check each sweep) | 6 Dec |
+| P-881 | Rule budget 15; no new custom script (DECISIONS) | prose (judgement: owed, #4502-#4506) | 1 Dec |
+| P-882 | Founder desk, Lead, Enforcer; 15 Works/day (DECISIONS) | prose (judgement: owed, #4488 C06) | 1 Dec |
+| P-883 | Desk, Enforcer alive; drill | prose (judgement: owed, #4488 C07/C08) | 1 Dec |
+| P-884 | Cap 14, wave 3 | script: waves.py | 1 Dec |
+| P-885 | Builders mark ready, re-run own tests | prose (judgement: owed, #4503) | 1 Dec |
+| P-886 | Sent statement always whole | prose (judgement: owed, A534 row's tests) | 1 Dec |
+| G-873 | Product first at stretch pace … (full row: `rules/goal-and-order.md`, 1 Dec) | prose (judgement: plan goal; G-9/G-10 owed) | P-870 to P-874, 30 Nov |
+| IDX-31 | P-875-P-878 stand: `rules/tech-lead.md` › IDX-31. | prose | 30 Nov |
+| IDX-30 | P-850, P-851, P-854-P-859, P-867 (size exception #4301) in DECISIONS; text: `rules/goal-and-order.md`. | prose | 28 Nov |
+| G-849 | Word for word in `rules/goal-and-order.md` › G-849 line (moved 29 Nov, size wall). | CI: Claude Approvals check, observe mode (.claude/approvals.yml on main; enforcement owed, audit item 1) | P-849, 27 Nov |
+| IDX-27 | IDX-15, IDX-23 and P-690 stand, word for word in `rules/tech-lead.md` › IDX-27. | prose | 25 Nov |
+| P-728 | Word for word in `rules/goal-and-order.md` › P-728 line (moved 29 Nov, size wall). | prose | 19 Nov |
+| IDX-18 | Factory and finish-by-capability rows P-724, P-719 stand: word for word in `rules/goal-and-order.md` › Moved 20 Nov. | prose | 20 Nov |
+| P-418 | Pick order each check: red main, merged work awaiting qa, blockers, Partials, drafted, new. Full row: `rules/tech-lead.md`. | prose | P-612 |
+| P-462 | Word for word in `rules/goal-and-order.md` › P-462 line (moved 29 Nov, size wall). | hook: lane-preflight.sh --hook (part: Mac caps) | 11 Nov |
+| P-468 | Word for word in `rules/goal-and-order.md` › P-468 line (moved 29 Nov, size wall). | prose | 11 Nov |
+| P-464 | Word for word in `rules/goal-and-order.md` › P-464 line (moved 29 Nov, size wall). | prose | 11 Nov |
+| P-470 | The XFA code is ours: small fixes in PATCHES.md, extended only where our pathways use the form; never read the ER v2 repository. | prose | 11 Nov |
+| P-473 | UX style: calm work app, plain second-person client questions with "Why we ask", quiet surfaces, no motion library. | prose | 11 Nov |
+| P-558 | Word for word in `rules/goal-and-order.md` › P-558 line (moved 29 Nov, size wall). | prose | 13 Nov |
+| P-488 | Gate B on a PR runs the REGRESSION-HELD checkpoint packs; records never claim Works that an open Major contradicts. | CI: ci.yml gate B (part) | 12 Nov |
+| P-500 | Word for word in `rules/tech-lead.md` › P-500 line (moved 27 Nov). | script: cockpit-data.py (part: board numbers carry source and class, P-596) | 27 Nov |
+| P-501 | lead-watch and flow-watch count only app-code PRs (by files) and Works across M2, M3, M4 and T. | script: lead-watch.sh, flow-watch.sh, app-code-prs.sh | 12 Nov |
+| P-502 | Word for word in `rules/goal-and-order.md` › P-502 line (moved 29 Nov, size wall). | prose | 12 Nov |
+| P-503 | Lead reports carry decided (up to five), doing (3-4) and the one thing needing the founder; planners' documents are challenged first. | prose | 12 Nov |
+| P-505 | A PR that once carried team-app detail never merges: its final files land as one clean commit on a fresh branch. | prose | 12 Nov |
+| P-521 | The Lead orchestrates; only the Lead writes records; big desk items get a fresh Opus reviewer's verdict. | hook: stop-check.sh (part: lane edits to records) | 13 Nov |
+| P-530 | Founder blockers are pushed: a red "Waiting on the founder" line atop STATE, a push notification, re-sent each check after 30 min. | prose | 13 Nov |
+| P-532 | Word for word in `rules/goal-and-order.md` › P-532 line (moved 29 Nov, size wall). | script: handover.sh (part) | 13 Nov |
+| P-542 | No product row waits on pipeline, tooling or integration work. Suspended by P-864 until the 04:00 IST 30 Nov restart (P-865; LR-155 R14). | prose | 13 Nov |
+| P-551 | No new account, key or purchase by anyone but the founder; named people for on call, support and breach before the first customer. | prose | 13 Nov |
+| P-553 | Launch on our own build; open-source parts only through STANDARDS §1 (P-563 stands). | prose | 13 Nov |
+| P-565 | Vendor facts from public sources; a working session past about half its context is replaced after a written hand-over. | prose | 14 Nov |
+| P-576 | Order of work: critical features, then builder speed (contracts, ports with fakes, schema first); never two lanes on one busy file. | prose | 14 Nov |
+| P-582 | Every item left out of the first build is a BACKLOG X-row, added in the same change. | prose | 14 Nov |
+| P-587 | From public repositories only gold-class code, judged at the STANDARDS §1 gate. | prose | 14 Nov |
+| P-593 | The board is the one door with a Library of masters; full row `rules/tech-lead.md`. | script: library-freshness.py (part: a master behind its feeds is listed) | 14 Nov |
+| P-604 | Builders and qa read only the requirement text trace-requirements.py --brief prints. | prose | 15 Nov |
+| P-605 | Word for word in `rules/goal-and-order.md` › P-605 (moved 3 Dec, size wall). | prose | 3 Dec |
+| P-606 | Finish whole: Done when names its test; no new capability while one has parts missing. Full row: `rules/goal-and-order.md`. | CI: pr-rules (part) | 15 Nov |
+| P-607 | Trust never negative; fail-closed audit; support sessions read-only; no guessing, times only from the clock (A73). | prose | 15 Nov |
+| P-611b | Word for word in `rules/goal-and-order.md` › P-611b line (moved 29 Nov, size wall). | script: items.py | 15 Nov |
+| P-609 | Release 1 = all 110 together (P-842), 12 Dec, aim 6-7 Dec (P-815); re-decide 1 Dec if under 72 proven. | prose | 24 Nov |
+| P-820 | Nearest Partials first; Not-built only where a Partial needs it. | prose | 25 Nov |
+| P-821 | Outside accounts in one sitting; the founder types every key; test mode, US$0. | prose | 25 Nov |
+| IDX-28 | Word for word in `rules/tech-lead.md` › IDX-28 (moved 2 Dec, size wall). | prose | 2 Dec |
+| P-615 | Word for word in `rules/goal-and-order.md` › P-615 line (moved 29 Nov, size wall). | script: check-docs.sh (part: register, 25 KB) | 15 Nov |
+| P-694 | A hand-recorded payment's reversal may take trust below zero, shown red (supersedes P-607 (1)); no other outflow does. | prose (R1.58) | 18 Nov |
