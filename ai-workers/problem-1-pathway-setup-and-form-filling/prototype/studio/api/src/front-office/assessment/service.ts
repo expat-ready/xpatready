@@ -24,7 +24,7 @@
 import { HttpException, Injectable } from "@nestjs/common";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import type { AuditPort } from "../../../../ports/audit.ts";
-import { EligibilityOutcome, EligibilityRefused, EligibilityResult, type AssessableRelease, type EligibilityPerson, type EligibilityPort } from "../../../../ports/eligibility.port.ts";
+import { EligibilityOutcome, EligibilityRefused, EligibilityResult, type AssessableRelease, type EligibilityPerson, type EligibilityPort, type RequiredFact } from "../../../../ports/eligibility.port.ts";
 import { auditEvent } from "../../platform/audit/audit-event.ts";
 import { firmScope } from "../../platform/firm-scope.ts";
 import { problem, type StaffContext } from "../../platform/identity/keys.ts";
@@ -45,6 +45,16 @@ const toPort = (r: Role) => (r === "PRINCIPAL" ? "principal" : "spouse") as "pri
 const fromPort = (r: string): Role => (r === "spouse" ? "SPOUSE" : "PRINCIPAL");
 const bad = (detail: string, field: string): never => problem(400, "Check the details", detail, { code: "INVALID", fields: { [field]: detail } });
 const present = (v: unknown) => v !== undefined && v !== null && v !== "";
+/** QA-906 (Lead 43's ruling on #5556): why an answer is not the kind its fact takes, in words (null: it is). */
+export function wrongKind(f: Pick<RequiredFact, "wording" | "value_type" | "allowed_values" | "whole" | "min" | "max">, v: unknown): string | null {
+  const what = f.wording.length > 200 ? `${f.wording.slice(0, 199)}…` : f.wording;
+  if (f.value_type === "yes_no") return typeof v === "boolean" ? null : `${what}: answer yes or no.`;
+  if (f.value_type === "single_choice" && f.allowed_values?.length) return typeof v === "string" && f.allowed_values.includes(v) ? null : `${what}: choose one of the answers listed.`;
+  if (f.value_type !== "number") return null;
+  const range = f.min !== undefined && f.max !== undefined ? ` from ${f.min} to ${f.max}` : f.min !== undefined ? ` of ${f.min} or more` : f.max !== undefined ? ` of ${f.max} or less` : "";
+  const ok = typeof v === "number" && Number.isFinite(v) && (!f.whole || Number.isInteger(v)) && (f.min === undefined || v >= f.min) && (f.max === undefined || v <= f.max);
+  return ok ? null : `${what}: enter ${f.whole ? "a whole number" : "a number"}${range}.`;
+}
 /** Words a person typed, as the database keeps them (FO-15a's checks; breaker N1): no NUL or other control character but a
  *  line break or tab, and for a reason at least one visible character (not only spaces, format or invisible marks). */
 const MARKS = new Set([0x34f, 0x115f, 0x1160, 0x17b4, 0x17b5, 0x180b, 0x180c, 0x180d, 0x180e, 0x2800, 0x3164, 0xffa0]);
@@ -210,6 +220,17 @@ export class Assessments {
       seen.add(`${f.role}|${f.key}`);
       if (present(f.value) && Buffer.byteLength(JSON.stringify(f.value) ?? "", "utf8") > 20000) bad("A fact's value is at most 20,000 bytes.", `facts.${i}.value`);
       if (present(f.value) && /\\u0000/.test(JSON.stringify(f.value) ?? "")) bad("A fact's value holds a NUL character; type it again as plain text.", `facts.${i}.value`);
+    }
+    // QA-906: an answer to a fact a score grid types (`checked`) is checked against that kind of answer, in the programs
+    // this person can be assessed for, so an answer the grid cannot read is refused at its field and never stored. A
+    // fact typed only by the library takes any answer, as before (FO-15s breaker M3 keeps such an answer as stored).
+    if (body.facts.some((f) => present(f.value))) {
+      const kinds = new Map<string, RequiredFact>();
+      for (const r of await this.door(() => this.port.listAssessable())) for (const f of (await this.door(() => this.port.requiredFacts(r.release_id))).facts) if (f.checked && !kinds.has(`${f.role}|${f.key}`)) kinds.set(`${f.role}|${f.key}`, f);
+      for (const [i, f] of body.facts.entries()) {
+        const k = kinds.get(`${f.role}|${f.key}`), why = k && present(f.value) ? wrongKind(k, f.value) : null;
+        if (why) bad(why, `facts.${i}.value`);
+      }
     }
     const by = `staff:${ctx.staffId}`, set = body.facts.filter((f) => present(f.value)), cleared = body.facts.filter((f) => !present(f.value));
     await this.db.$transaction(async (tx) => {
