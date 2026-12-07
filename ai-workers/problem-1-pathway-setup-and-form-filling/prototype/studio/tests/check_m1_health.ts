@@ -53,6 +53,11 @@ try {
   const a = await health();
   ok("M1 pass (live): a healthy copy answers 200, status ok, with no person header", a.status === 200 && a.body?.status === "ok", a);
   ok("M1 (live): the answer names database, disk and fill_queue, the commit (40 hex) and is never cached", ["database", "disk", "fill_queue"].every((k) => a.body?.checks?.[k]) && /^[0-9a-f]{40}$/.test(a.body?.sha ?? "") && a.cache === "no-store", { sha: a.body?.sha, cache: a.cache });
+  // CS-W4 part 3c (Lead 49 on #5606): form_instance is walled and the probe runs with no firm set, so it reads the fill queue
+  // through fill_queue_probe() (every firm's waiting copies as two numbers). Fail: the call refused or missing reads as
+  // "Not checked" (ok null); a direct read behind the wall would count 0 (tests/check_csw4_walls.ts part 3c lines).
+  ok("M1 pass (live, CS-W4 part 3c): the fill queue is checked through fill_queue_probe() as the app's role: ok, with a count",
+    a.body?.checks?.fill_queue?.ok === true && typeof a.body?.checks?.fill_queue?.waiting === "number", a.body?.checks?.fill_queue);
   // The plan's bar is <100 ms on the Mac (measured 10 ms here); 500 ms leaves room for a busy CI machine so a slow runner
   // never fails a check that is about whether the copy is well (review m8: kept, with this reason).
   ok("M1 (live): a healthy answer within 500 ms (plan: <100 ms on the Mac; measured in the NOTE below)", a.ms < 500, a.ms);
