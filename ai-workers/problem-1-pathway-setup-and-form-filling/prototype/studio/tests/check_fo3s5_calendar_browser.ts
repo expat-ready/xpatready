@@ -188,8 +188,8 @@ try {
   await p.keyboard.press("Enter");
   const dialog = p.getByRole("dialog"); await dialog.waitFor();
   const vd = await axe(p, true); await shot(p, "05-confirm-disconnect-1440");
-  ok("FO-3s5 D1: Disconnect asks \"Disconnect Google?\" with \"Your slots will use your Expat Ready hours.\" and Keep; no WCAG 2.2 A/AA violation",
-    toDisc && (await dialog.getByText("Disconnect Google?", { exact: true }).count()) === 1 && (await dialog.getByText("Your slots will use your Expat Ready hours.", { exact: true }).count()) === 1
+  ok("FO-3s5 D1: Disconnect asks \"Disconnect Google?\" with \"Your slots will use your ExpatReady hours.\" and Keep; no WCAG 2.2 A/AA violation",
+    toDisc && (await dialog.getByText("Disconnect Google?", { exact: true }).count()) === 1 && (await dialog.getByText("Your slots will use your ExpatReady hours.", { exact: true }).count()) === 1
     && (await dialog.getByRole("button", { name: "Keep" }).count()) === 1 && vd.length === 0
     && (await dialog.locator(".overflow-y-auto").count()) === 0, ids(vd));   // break m5: no empty band
   await p.keyboard.press("Escape"); await dialog.waitFor({ state: "hidden" });
