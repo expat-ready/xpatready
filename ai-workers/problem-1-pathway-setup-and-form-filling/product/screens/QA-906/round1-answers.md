@@ -8,3 +8,8 @@
 | Nit: selects get no `aria-invalid` | Fixed: both selects carry `aria-invalid` when refused (B3 checks it). | `run-sheet.tsx` |
 | Nit: the person's unreadable answer gives way to the case's own copy | Kept, with a reason: the person's own answer wins over the case's only when it can be read (R6b reads "their own answer, else the filing's"); an unreadable one is no answer, so the case's readable copy is read. That is a read answer, never an earned 0 from the unreadable one, which is the ruling's safety net. Deleting the case's copy too would also hide it from every other person reading it. The Assess sheet cannot reach this (no case copy). | `engine/eligibility/scores.ts` |
 | Pre-existing: grid facts with no type take any number | Agreed, out of QA-906: a Question for the tech lead on the PR (a library-wide check is its own row). | PR body, Questions |
+
+# Round 2 (Block ad1ae47038, item 7): the builder's answer
+| Finding | Answer | Where |
+|---|---|---|
+| Important 7: "unknown" marital status earns points as if single | Fixed the first way the reviewer named: `unknown` is left out of the grid's list, so the sheet does not offer it, the server refuses it at input in words, and a stored one (from a form) is unreadable for the grid: "with spouse" waits and the fact is named (missing, never earned). T2 asserts it on both grid files; I1 refuses it through the route. check_qa906_fact_types 55/55, check_qa906_input_browser 28/28 (q906i3 :4547), qa's walk 13/13 (walkb3 :4548), as1c 22/22. | `tools/express-entry-grids.py`, both grid files, `tests/check_qa906_{fact_types,input_browser}.ts` |

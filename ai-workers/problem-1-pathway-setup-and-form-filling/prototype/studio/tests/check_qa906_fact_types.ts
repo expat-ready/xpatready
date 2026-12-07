@@ -79,7 +79,8 @@ for (const name of ["express-entry-fsw.json", "express-entry-crs.json"]) {
   const age = g.fact_types?.["person.age_years"], ms = g.fact_types?.["person.marital_status"];
   ok(`T2 ${name}: age is a whole number from 0 to 120`, age?.value_type === "number" && age.whole === true && age.min === 0 && age.max === 120, age);
   ok(`T2 ${name}: marital status is one of the grid's list, "with spouse"'s codes among them`, ms?.value_type === "single_choice" && WITH_SPOUSE.partnered.every((c) => ms.allowed_values?.includes(c)) && !!ms.allowed_values?.includes("single"), ms);
-  ok(`T2 ${name}: marital status uses the library's own codes (the IMM form's list; review round 1 Important 2)`, JSON.stringify(ms?.allowed_values) === JSON.stringify(["single", "married", "common_law", "legally_separated", "divorced", "widowed", "annulled_marriage", "unknown"]), ms?.allowed_values);
+  ok(`T2 ${name}: marital status uses the library's own codes (the IMM form's list; review round 1 Important 2)`, JSON.stringify(ms?.allowed_values) === JSON.stringify(["single", "married", "common_law", "legally_separated", "divorced", "widowed", "annulled_marriage"]), ms?.allowed_values);
+  ok(`T2 ${name} fail (review round 2, item 7): "unknown" marital status is never read as a known status (refused at input, missing in the scoring)`, ms?.value_type === "single_choice" && !ms.allowed_values?.includes("unknown") && !readableBy(g as unknown as SnapGrid, "person.marital_status", "unknown") && readableBy(g as unknown as SnapGrid, "person.marital_status", "single"));
   const notSample = Object.entries(g.fact_types ?? {}).filter(([, t]) => t.source_ref !== "Sample").map(([k]) => k);
   ok(`T2 ${name}: every fact type is labelled Sample (a sanity range or the grid's own codes, not an official value)`, notSample.length === 0, notSample);
 }

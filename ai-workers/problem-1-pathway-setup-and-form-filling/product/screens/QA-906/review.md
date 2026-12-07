@@ -80,3 +80,26 @@ in flight on 4530-4535 (as1g, fo15s, cs106c, as2cs). Journey report: `journey-te
 
 Verdict: Changes. Fix 1-3 (or resolve 2 with a one-line reason from the tech lead).
 Reviewer: Changes f61d40870ac85b6176875addbc71b141223b2b81
+
+## Round 2 (diff only: `git diff f61d40870a..ad1ae47038`), head ad1ae4703892e68f3ca15e2e89acb28c7413acde
+**1 Important, 0 Nit, 0 Pre-existing** (new, and inside the diff). My runs on a fresh copy, rv906b on :4546 (stopped afterwards):
+`check_qa906_input_browser.ts` 27/27; qa's walk 13/13 (the marital options are now the library's codes, shown in words); check_qa906_fact_types 53/53;
+as1c 22/22; `express-entry-grids.py --check` exit 0.
+* **Item 1, fixed (root cause on screen).** `storedReadable`/`unreadableWords` (contract.ts) apply the same rule as `wrongKind`. B1 shows the stored age "abc"
+  named at its field, never "Answered.", and a Run then scores the line "—" with the age still asked for.
+* **Item 2, fixed.** The grid's marital list is now the library's IMM codes (express-entry-grids.py, both grid files). T2 pins it, and AS-1c's PA reads "single" (22/22).
+* **Item 3, fixed.** I1 covers the route: six wrong kinds refused 400 at the field with nothing stored, a mixed request refused whole, right answers stored. D1 covers
+  the database check: seven refusals, and AS-1c's types are taken. B2 and B3 cover the sheet: refusal before sending, a server refusal shown at the field and focused,
+  nothing run, axe 0. Each would fail if its rule were removed.
+* **Item 4 (Nit), fixed:** both selects now carry `aria-invalid` (B3).
+* **Item 5 (Nit), reason accepted:** R6b reads the person's own answer, else the filing's. An unreadable answer is no answer, and the sheet cannot reach this path.
+7. **Important (unknown treated as an answer): "Unknown" marital status now counts as "not partnered" and earns points.** The new list
+   (`tools/express-entry-grids.py:400`, both grid files) admits `unknown`. Before this diff it was refused at input. `withSpouse` (`engine/eligibility/scores.ts`) reads any
+   code that is not married or common_law as "with spouse: no". Probe on this head: marital status "unknown" → withSpouse false, crs.age **earned 110**
+   (the single applicant's points), the same as "single". "married" with no spouse given → cannot tell, line missing. An answer that says the status is
+   not known is scored as a known status. That breaks the safety net the ruling keeps (missing, never an earned value) and BR-7, "Missing answers make it
+   Possibly eligible" (business rule 7 on missing facts). Fix: leave `unknown` out of the grid's list (it is then refused at input in words, like any code the grid cannot read),
+   or have the grid read `unknown` as an unanswered marital status (cannot tell, the fact named). Either way, add a T4 line: "unknown" is never earned.
+
+Verdict: Block. Round 2 leaves item 7 open (REVIEW.md §6: an Important open after round 2 is a Block, and the tech lead decides). The fix is small.
+Reviewer: Block ad1ae4703892e68f3ca15e2e89acb28c7413acde

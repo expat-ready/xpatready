@@ -53,6 +53,7 @@ for (const [what, f, words] of [
   ["an age out of range (200)", { role: "principal", key: AGE, value: 200 }, /whole number from 0 to 120/],
   ["the age as text (\"29\")", { role: "principal", key: AGE, value: "29" }, /whole number from 0 to 120/],
   ["a code off the library's marital status list (\"never_married\")", { role: "principal", key: MS, value: "never_married" }, /marital status.*: choose one of the answers listed\./],
+  ["\"unknown\" as marital status (review round 2, item 7: a status not known is never scored as one)", { role: "principal", key: MS, value: "unknown" }, /marital status.*: choose one of the answers listed\./],
   ["\"yes\" as text for the spouse's accompanying (yes or no)", { role: "spouse", key: "person.accompanying", value: "yes" }, /: answer yes or no\./],
 ] as const) {
   const r = await put([f]);

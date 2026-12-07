@@ -396,8 +396,10 @@ FACT_TYPES = {
                                        "relative_in_canada", "sibling_in_canada", "studied_in_canada_2_years", "worked_in_canada_1_year")},
     # Review round 1 (Important 2): the library's own codes for this fact (the IMM form's list, linked to every
     # combination by api/src/features/checkpoint/combination/110-marital-list.ts), so the Assess sheet and the forms
-    # keep one code per answer; "with spouse" reads married and common_law.
-    "person.marital_status": CHOICE("single", "married", "common_law", "legally_separated", "divorced", "widowed", "annulled_marriage", "unknown"),
+    # keep one code per answer; "with spouse" reads married and common_law. Review round 2 (item 7): the form's
+    # "unknown" is left out: it says the status is not known, so it is refused here and a stored one scores as missing
+    # (never as single, BR-7).
+    "person.marital_status": CHOICE("single", "married", "common_law", "legally_separated", "divorced", "widowed", "annulled_marriage"),
     "person.canadian_status": CHOICE("foreign_national", "temporary_resident", "permanent_resident", "citizen"),
     "person.education_level": CHOICE("less_than_secondary", "secondary", "one_year", "two_year", "bachelors", "two_or_more", "masters", "professional", "doctoral"),
     "person.high_wage_experience_tier": CHOICE("none", "x1_3", "x1_5", "x2"),

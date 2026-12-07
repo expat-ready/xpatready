@@ -5496,8 +5496,7 @@
     "legally_separated",
     "divorced",
     "widowed",
-    "annulled_marriage",
-    "unknown"
+    "annulled_marriage"
    ],
    "source_ref": "Sample"
   },
