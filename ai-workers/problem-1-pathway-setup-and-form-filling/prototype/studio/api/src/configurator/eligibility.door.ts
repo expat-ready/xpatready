@@ -47,8 +47,18 @@ const factWords = (s: Snapshot, key: string) => fieldOf(s, key)?.meaning || (s.s
 /** AS-1x: the facts a release's grids read, per role, as a person answers them: a grid input becomes the facts it is
  *  worked out from, a derived fact (age) its inputs. "With spouse" reads the principal's marital status and the spouse's
  *  accompanying and status. */
+/** The grids a release scores with (those naming its combination, or none). */
+const gridsOf = (s: Snapshot) => (s.score_grids ?? []).filter((g) => !g.combinations?.length || g.combinations.includes(s.combination.key));
+/** QA-906 (Lead 43's ruling on #5556): the kind of answer a fact takes: the score grid's own fact type where a grid gives
+ *  one (the grid scores it, with its own codes), else the library field's type and answer list. */
+function answerKind(s: Snapshot, key: string): Pick<RequiredFact, "value_type" | "allowed_values" | "checked" | "whole" | "min" | "max"> {
+  const t = gridsOf(s).map((g) => g.fact_types?.[key]).find((x) => !!x);
+  if (t) return { value_type: t.value_type, checked: true, allowed_values: t.allowed_values?.length ? [...t.allowed_values] : null, ...(t.whole ? { whole: true as const } : {}), ...(t.min !== undefined ? { min: t.min } : {}), ...(t.max !== undefined ? { max: t.max } : {}) };
+  const f = fieldOf(s, key), list = f?.answer_list?.values?.map((v) => v.key);
+  return { value_type: f?.value_type ?? null, allowed_values: list?.length ? list : null };
+}
 export function gridFacts(s: Snapshot): { role: EligibilityRole; key: string }[] {
-  const grids = (s.score_grids ?? []).filter((g) => !g.combinations?.length || g.combinations.includes(s.combination.key));
+  const grids = gridsOf(s);
   const derived = new Map<string, { inputs: string[]; reference: string }>((s.derived_fields ?? []).map((d: { id: string; inputs: string[]; reference: string }) => [d.id, d]));
   const out: { role: EligibilityRole; key: string }[] = [];
   const add = (role: EligibilityRole, key: string) => { if (!out.some((x) => x.role === role && x.key === key)) out.push({ role, key }); };
@@ -110,14 +120,12 @@ export class ConfiguratorEligibility implements EligibilityPort {
       const role = roleOf(g);
       if (seen.has(`${role}|${key}`)) continue;
       seen.add(`${role}|${key}`);
-      const f = fieldOf(s, key), list = f?.answer_list?.values?.map((v) => v.key);
-      facts.push({ role, key, wording: factWords(s, key), value_type: f?.value_type ?? null, allowed_values: list?.length ? list : null });
+      facts.push({ role, key, wording: factWords(s, key), ...answerKind(s, key) });
     }
     for (const { role, key } of gridFacts(s)) {
       if (seen.has(`${role}|${key}`)) continue;
       seen.add(`${role}|${key}`);
-      const f = fieldOf(s, key), list = f?.answer_list?.values?.map((v) => v.key);
-      facts.push({ role, key, wording: factWords(s, key), value_type: f?.value_type ?? null, allowed_values: list?.length ? list : null });
+      facts.push({ role, key, wording: factWords(s, key), ...answerKind(s, key) });
     }
     return { release_id: row.id, facts };
   }
