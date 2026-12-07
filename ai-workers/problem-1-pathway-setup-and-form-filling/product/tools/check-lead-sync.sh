@@ -75,7 +75,7 @@ out=$(PATH="$T/lbin:$PATH" bash "$TOOLS/lead-sync.sh" start "$T/liar"); r=$?
 ok "a merge that leaves the copy behind is refused by the 0-behind proof" "$([ $r = 1 ] && grep -q 'still 1 behind origin/main after: merged origin/main' <<<"$out" && echo 1)" "exit $r: $out"
 # no GNU timeout on PATH (the Mac has gtimeout only): the sync still runs (bounded by git's low-speed limit)
 copy notime 2026-11-28; main_moves "main moves four"; mkdir -p "$T/nt"
-for b in git date find wc tr cat head rm mkdir sed; do ln -sf "$(PATH=/usr/local/bin:/usr/bin:/bin command -v $b)" "$T/nt/$b"; done
+for b in git date find wc tr cat head rm mkdir sed mktemp sort grep awk; do ln -sf "$(PATH=/usr/local/bin:/usr/bin:/bin command -v $b)" "$T/nt/$b"; done
 BASHBIN=$(command -v bash); out=$(PATH="$T/nt" "$BASHBIN" "$TOOLS/lead-sync.sh" start "$T/notime"); r=$?
 ok "with neither timeout nor gtimeout on PATH the sync still moves the copy onto main (review: the Mac has gtimeout only)" "$([ $r = 0 ] && ! grep -q 'WARN (E1)' <<<"$out" && [ "$(git -C "$T/notime" rev-parse origin/main)" = "$(git -C "$T/seed" rev-parse HEAD)" ] && at_main notime && echo 1)" "exit $r: $out"
 # a builder copy whose upstream branch was deleted on GitHub: origin/main is still fetched, no false "could not be reached"
