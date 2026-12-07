@@ -16,6 +16,7 @@ import { mkdirSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { chromium, type Locator, type Page } from "playwright";
+import { plainWords } from "../web/src/runtime/plain-words.ts";
 import { CLIENT, PORT, agent, answer, call, confirmAll, fillEverything, filingOf, firms, needVisitorVisa, openCase, prepare, readinessOf, sql, yearsAgo } from "../acceptance/lib/m3.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 
@@ -79,12 +80,15 @@ async function state(name: string) {
   ok(`1024 px: ${name} has no sideways page scroll`, await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
   await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(150);
 }
-/** The screen and /prepare say the same: the status in the same words, and each open line in the server's words. */
+/** The screen and /prepare say the same: the status in the same words, and each open line in the server's words (IR-9: a
+ *  critical line without "CRITICAL:", its red "Must fix" tag on the line instead). */
 async function same(label: string) {
   ({ fl, rd } = await read());
-  const shown = await words(filing().locator("[data-line] [data-words]")), server = [...(rd?.blocks ?? []), ...(rd?.warns ?? [])].map((l) => l.words);
+  const open = [...(rd?.blocks ?? []), ...(rd?.warns ?? [])], shown = await words(filing().locator("[data-line] [data-words]")), server = open.map((l) => plainWords(l.words));
+  const mustFix = await filing().locator('[data-line][data-severity="critical"]').evaluateAll((ls) => ls.filter((l) => l.textContent?.includes("Must fix")).length);
   const pill = (await filing().locator("h3 + span").first().innerText()).trim();
-  ok(`${label}: the screen and /prepare say the same state in the same words ("${STATUS[fl?.status ?? ""]}", ${server.length} open lines)`, pill === STATUS[fl?.status ?? ""] && shown.length === server.length && [...shown].sort().join("\n") === [...server].sort().join("\n"), { pill, status: fl?.status, shown, server });
+  ok(`${label}: the screen and /prepare say the same state in the same words ("${STATUS[fl?.status ?? ""]}", ${server.length} open lines)`, pill === STATUS[fl?.status ?? ""] && shown.length === server.length && [...shown].sort().join("\n") === [...server].sort().join("\n")
+    && mustFix === open.filter((l) => l.severity === "critical").length && !shown.some((w) => /CRITICAL/.test(w)), { pill, status: fl?.status, shown, server, mustFix });
 }
 
 // ---------------------------------------------------------------- the case officer: not ready

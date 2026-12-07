@@ -20,7 +20,7 @@ import { FigureRow, type Figure } from "./readiness-figure";
 import { FoldOut } from "@/components/fold-out";
 import { HandOff, handName } from "./hand-off"; // BK-4c
 import { reviewRecordOf } from "../../../engine/runtime/preparers"; // BK-18 (QA-448): the record says who really acted
-import { plainWords } from "./plain-words";
+import { isMustFix, plainWords, taggedWords } from "./plain-words";
 
 type Owes = "staff" | "representative" | "client" | "employer" | "ircc";
 type Line = { code: string; key: string; item?: string; subject?: string; owes: Owes; words: string; unblocks: string; severity: "block" | "critical" | "warning" };
@@ -127,7 +127,7 @@ function FilingReadiness({ caseId, f, r, g, actor, nameOf, review }: { caseId: s
     const p = (e instanceof ApiError ? e.problem : {}) as { blocks?: Line[]; warns?: Line[] };
     await refresh();
     const now = qc.getQueryData<PrepareView>(viewKey(caseId))?.readiness?.find((x) => x.filing === f.id);
-    setRefusal({ title, detail: (e as Error).message, lines: [...(p.blocks ?? []), ...(p.warns ?? [])].map((l) => plainWords(l.words)), key: openKeyOf(now) });
+    setRefusal({ title, detail: (e as Error).message, lines: [...(p.blocks ?? []), ...(p.warns ?? [])].map(taggedWords), key: openKeyOf(now) });
     focusLater(() => heading.current);
   };
   // QA-flaky check_c76_ready_browser: after a warning is passed, the focus goes to the filing's heading only if it was lost
@@ -206,7 +206,7 @@ function FilingReadiness({ caseId, f, r, g, actor, nameOf, review }: { caseId: s
         <FoldOut className="text-[13px]" open={st !== "submitted"} data-passed summaryClassName="flex min-h-6 items-center text-text-link" summary={<>Passed with a reason ({r.passed.length})</>}>
           <ul className="mt-1 space-y-1.5 pl-1">{r.passed.map((p) => (
             <li key={`${p.code}|${p.key}`} className="[overflow-wrap:anywhere]" data-passed-line={p.key} data-code={p.code}>
-              <span className="text-text-muted">{plainWords(p.words)}</span>
+              {isMustFix(p) ? <><Pill tone="danger" title={SEVERITY.critical.title}>{SEVERITY.critical.words}</Pill>{" "}</> : null}<span className="text-text-muted">{plainWords(p.words)}</span>
               <span className="block">“{p.reason}” <span className="text-text-muted">— passed by {nameOf(p.by)}, {when(p.at)}</span></span>
             </li>
           ))}</ul>
