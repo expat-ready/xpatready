@@ -406,7 +406,7 @@ try {
   const fill = (path: string, bad?: string) => path.replace(/:[A-Za-z_]+/g, (m) => (m === bad ? "not-a-uuid" : REAL[keyOf(path, m)] || randomUUID()));
   // QA-N6: over-long is one past 20,000 (a message body may hold exactly 20,000: Message many, a follow-up step's body).
   const MB = "a".repeat(1024 * 1024), LONG = "a".repeat(20_001), QLONG = "a".repeat(2_000), PLONG = "a".repeat(600);
-  const PROVIDER_RETURN = /^\/api\/public\/(calendar|mailbox)\/callback$/;
+  const PROVIDER_RETURN = /^\/api\/public\/(calendar|mailbox)\/callback$/, RECORD_KEYS = new Set([":bannerId", ":position"]);
   const declared = await declaredFields();
   // The reviewed by-design exceptions (each with its written reason, awaiting the tech lead) are not counted as failing.
   const excepted = new Set(Object.keys((JSON.parse(readFileSync(join(STUDIO, "tests", "pf28-allow-list.json"), "utf8")) as { exceptions?: { probes?: Record<string, string> } }).exceptions?.probes ?? {}));
@@ -504,7 +504,10 @@ try {
       }
     }
     for (const prm of d.path.match(/:[A-Za-z_]+/g) ?? []) {
-      if (REAL[keyOf(d.path, prm)] !== undefined || d.path.startsWith("/api/public/")) {   // a string key, not a record id: over-long
+      // QA-863 (review I1): the Sample banner's id and a step's position are record keys with a real value, not string keys:
+      // they keep the malformed-id probe (exactly 404).
+      const recordKey = RECORD_KEYS.has(keyOf(d.path, prm));
+      if (!recordKey && (REAL[keyOf(d.path, prm)] !== undefined || d.path.startsWith("/api/public/"))) {   // a string key, not a record id: over-long
         overLongTried++;
         const l = await ask(method, d.path.replace(/:[A-Za-z_]+/g, (x) => (x === prm ? PLONG : REAL[keyOf(d.path, x)] || randomUUID())), { token, body: d.body ? "{}" : undefined });
         if (byDesign(`${route} ${prm}`, l.status)) continue;
