@@ -173,3 +173,27 @@ Verdict: Changes fdbee390e2d8f108bd75c81cf1670e93e1f29142
 No new fault elsewhere in the diff: the Python is valid, the self-test exits 0, and the session path is unchanged.
 
 Verdict: Changes
+
+## Fresh review 5 (diff 8a9f0252..827cc6e1)
+
+Scope: `git diff 8a9f0252..827cc6e1 -- .claude/` (`.claude/skills/enforcer/enforcer.sh`, check C21 (cloud push health): the CANARY regex at line 183, the refused-code strip at line 219, the self-test cases at lines 420 and 422), plus the merged `CURRENT-LEAD.md`.
+
+0 Important, 2 Nit, 0 Pre-existing.
+
+Round 4's Important finding is fixed. A refused line in Markdown now reads red. Evidence: the regex, run directly on these lines with and without the `[assistant] ` prefix, gives the result `CANARY PUSH: refused 403` (the trailing `` ` ``, `*` and `_` are stripped):
+`` `CANARY PUSH: refused 403` ``, `**CANARY PUSH: refused 403**`, `**CANARY PUSH:** refused 403`, `- `/`* `/`> `/`## CANARY PUSH: refused 403`, `` - **`CANARY PUSH: refused 403`** ``, and a line inside a ``` fence.
+
+Checks:
+- Cannot cross lines: `[ \t>*_`#-]*`, `[ \t*_`]*` and `[^\n]*` exclude `\n`. The old `\s*` could cross lines, so this is tighter. `CANARY PUSH:\nrefused 403` does not match. In `[assistant]\nCANARY PUSH: refused 403` the match is on line 2 alone, which is correct.
+- `[user]` blocks: the keep loop (lines 210-217) did not change. Lines in a `[user]` block are still dropped before the regex runs.
+- The last line decides: still `lines[-1]`. The self-test case `CANARY PUSH: refused 403` then `` `CANARY PUSH: ok` `` gives PASS, and the case `CANARY PUSH: ok` then `CANARY PUSH: refused 403` gives red.
+- No apostrophe: lines 172-223 have `'` only at the bash string's two ends (line 173 `''import sys`, line 223 `print("HIT " + x)'`). A `` ` `` inside a bash single-quoted string and a Python raw string is literal.
+- Self-test printf: `` \` `` inside a bash double-quoted string is POSIX and becomes a plain backtick in bash 3.2. `\n` stays for printf to read, which BSD printf also does. The format starts with `[assistant] `, so a `- ` case cannot be read as an option, and it has no `%`. On this machine, `od -c` shows the expected bytes.
+- `bash .claude/skills/enforcer/enforcer.sh --self-test`: exit 0, 124 `ok` lines, no FAILED line. All 3 new red cases and the new PASS case show `ok`.
+- `CURRENT-LEAD.md`: one `current_lead:` line (line 8, Lead 45, local_5d4e482b), one `current_desk:` line (line 9), no `<<<<<<<`/`=======`/`>>>>>>>` lines.
+
+Nits:
+1. `enforcer.sh:183`, missing case (Markdown bullet forms): `1. CANARY PUSH: refused 403` and `+ CANARY PUSH: refused 403` do not match. With no git words in the transcript, a refused push then reads PASS. Fix: add `+` to the leading class and allow an optional `\d+[.)]` (for example `^(?:\[[a-z_ ]+\])?[ \t>*_`#+-]*(?:\d+[.)][ \t]*)?[ \t>*_`#+-]*CANARY PUSH:`). Rare, because the brief asks for one fixed last line.
+2. `enforcer.sh:183`, word boundary: `_CANARY PUSH: refused_` (underscore italics with no code) does not match, because `\b` between `refused` and `_` fails (`_` is a word character). Fix: `(ok|refused)(?![a-z0-9])`. The brief's form `refused <code>` is not affected.
+
+Verdict: Approve 827cc6e1cec045da334364a5da04dd5143834af6
