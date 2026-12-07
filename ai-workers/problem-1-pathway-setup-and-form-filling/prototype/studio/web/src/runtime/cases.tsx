@@ -22,6 +22,7 @@ import { TasksPanel } from "@/modules/platform/tasks/tasks-panel";
 import { CaseNotesPanel } from "./case-notes"; // CS-NT1 part 4
 import { DocumentsPanel } from "./checklist"; // C6.4 (a)
 import { CaseTeamChip, OpeningTeam, useFirm } from "./team";
+import { ROLE_WORDS } from "@/modules/front-office/sales/contract"; // FO-98c: contact roles in the front office's words
 import { EmployerLinkFor, EmployerLinkLine } from "./employer";
 import { EarlierFactsCard } from "./earlier-facts";
 import { EligibilityCard, EligibilityPage } from "./eligibility";
@@ -422,8 +423,11 @@ function CasePage() {
           {/* BK-3 PR 3 (P-447 (2)): the case names its client and opens their page; the person acting stays the same.
               A24-3 (P-492, CS-8): by the client person's name (one client per case), then a link to the simulated login's cases
               (review m2: it says where it goes; the person acting stays the same). */}
-          <p className="mt-1 text-sm text-text-muted" data-case-client-line>Client: <span className="font-medium text-text [overflow-wrap:anywhere]" data-case-client-name>{clientOf(c.people)?.label ?? client?.name ?? "not named yet"}</span>{" "}
-            <span aria-hidden>·</span>{" "}<Link to={`/cases/clients/${encodeURIComponent(c.client)}`} data-case-client className="inline-flex min-h-6 items-center font-medium text-text-link hover:underline">{client ? `${client.name}'s cases` : "The client's cases"}</Link></p>
+          {/* FO-98c (S3, challenge M4): a company's case names the company as its client, marked employer, with its live
+              contacts; the principal applicant stays in People and filings, so the header never gives the client two names. */}
+          {c.client_record?.display_kind === "COMPANY" ? <p className="mt-1 text-sm text-text-muted" data-case-client-line data-case-employer>Client: <Link to={`/clients/${c.client_record.id}`} className="inline-flex min-h-6 items-center font-medium text-text-link [overflow-wrap:anywhere] hover:underline" data-case-client-name>{c.client_record.display_name}</Link> (employer){c.client_record.contacts?.length ? <>{" "}<span aria-hidden>·</span>{" "}Contacts: <span className="text-text" data-case-employer-contacts>{c.client_record.contacts.map((k) => `${k.name} (${k.roles.map((r) => ROLE_WORDS[r] ?? r).join(", ")})`).join(", ")}</span></> : <>{" "}<span aria-hidden>·</span>{" "}No contact on file</>}</p>
+          : <p className="mt-1 text-sm text-text-muted" data-case-client-line>Client: <span className="font-medium text-text [overflow-wrap:anywhere]" data-case-client-name>{clientOf(c.people)?.label ?? client?.name ?? "not named yet"}</span>{" "}
+            <span aria-hidden>·</span>{" "}<Link to={`/cases/clients/${encodeURIComponent(c.client)}`} data-case-client className="inline-flex min-h-6 items-center font-medium text-text-link hover:underline">{client ? `${client.name}'s cases` : "The client's cases"}</Link></p>}
           {c.team ? <CaseTeamChip caseId={c.id} line={c.team} /> : null}
           {c.employer_link ? <div className="mt-1"><EmployerLinkLine link={c.employer_link} caseId={c.id} /></div> : null}
           <p className="mt-1 text-sm text-text-muted">{v.summary.questions} questions for this household · {v.summary.answered} answered · <span data-household-to-confirm={v.summary.answered - v.summary.confirmed}>{v.summary.answered - v.summary.confirmed} to confirm</span> · {v.summary.missing} required not answered · {v.summary.not_asked} questions of the release not asked here (no form of this case reads them)</p>
