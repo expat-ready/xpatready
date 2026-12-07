@@ -30,7 +30,13 @@ Mutation: demo-golden-check.ts sweepResidue skipped (return early) -> "PL-2 pass
 Mutation: demo-golden-check.ts goldenRefusal returns null always -> "PL-2 fail: PLATFORM_ENVIRONMENT=test refuses" fails (exit 1)
 
 ## Checks
-RESULTS_PLACEHOLDER
+* `tsx studio/tests/check_pl2_golden.ts 4691 xr_studio_pl2_golden` on a fresh isolated copy (`PLATFORM_IDENTITY=local`): **21 passed, 0 failed (exit 0)**. The command's own output there: "residue: 1 leads closed, 1 prospects marked lost · pipeline: values in 4 stages (CONSULT, ENGAGED, PROPOSAL, QUALIFIED) · case: 3 of 4 filings submitted · residue names left: none · PASS".
+* Earlier tries, said: try 1 failed on "an ENGAGED lead counted as on the board" (the check now reads OPEN leads, as the Leads list does) and on the suite's own client not seeing walled filings (it now reads the server's check); try 2 hit EPIPE on an idle keep-alive socket after the minutes-long command (one retry on a connection error only). One run lost its database to a session restart (no code cause).
+* Mutations, each run and caught, then reverted: `goldenRefusal` returns null → the 4 refusal checks FAIL (exit 1); `sweepResidue` returns before any change → "the one command exits 0", "no open lead or prospect name matches", "the Owner's board shows no residue name", "closed or lost", "audit line" and "GET /api/demo/golden … golden check" FAIL (exit 1).
+* Suites my files touch (`run-suites.sh --changed` selects ALL because `web/src/App.tsx` is shared, so by their usage lines): `check_ir2c_demo_front_office.ts` PASS 16/16, `check_c102_finished_story_refusals.ts` PASS 20/20, `check_demo_menu_browser.ts` PASS 9/9, `check_d1_reset_to_six_browser.cjs` PASS 25/25 (exit 0 each run). Tonight's failed batches: not read from this lane (no run list access here); none of these suites was named in the brief.
+* Walk at 1440 px (configuration author, isolated copy after the golden run): Demo menu opened, last line "Last reset: Dec 7, 11:28 PM · golden story checked", no page error (exit 0); screenshot `studio/var/pl2/pl2-demo-menu-1440.png` (git-ignored, on this copy).
+* `typecheck.mjs` (CI's step, 12 GB heap): PASS, no new type errors (api 15 known, web 0), exit 0. `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base (exit 0).
+* No migration (none needed; no stamp taken).
 
 ## Coordination
 IR-2b (realistic names, lane session_0193mKoxKaYEvM1EJbFmm19Q): this PR reuses the IR-2c seed file (`samples/demo-front-office.json`) and the finished story as they are; it forks no seed and writes no name. Whichever lands second merges main.
