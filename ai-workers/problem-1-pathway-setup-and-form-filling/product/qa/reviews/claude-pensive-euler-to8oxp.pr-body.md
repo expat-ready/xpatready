@@ -51,7 +51,25 @@ Duplicate check: searched open PRs for "lead-sync" on 7 Dec (GitHub search: 5 hi
 4. and 5. The gate's parser misses some forms (`/usr/bin/git`, `bash -c`, quoted paths, `-C "<path with spaces>"`, stash pop, restore). It blocks some harmless ones (`checkout -b`, a commit message containing "; git merge").
 6. Add `--binary` to the patch kept at step 0. 7. Without gtimeout on the Mac, the second fetch is bounded only by the low-speed limit. 8. An untracked file that origin/lead adds blocks the fast-forward; that refusal is clean. 9. Small points: awk -v and backslashes; unquoted paths in printed commands; the write probe can touch a dev server's watch.
 
-Reviewer: Approve 583372bdfe2235ee92d523be9e807e54845d16b8 (code head; the commit after it adds only this PR body)
+**Review rounds since** (each a fresh Opus agent):
+* At 0d800f7, after the first merge of main, the reviewer asked for changes. **M1 (Major):** the write check tested folders only, so a file the sandbox protects on its own (`.claude/settings.json`) let a merge start and fail, with the empty "conflicts in a record … ()" refusal. That is item 2 above.
+* 135a9f9 fixed it:
+  * each existing file is also tested with an append-open that writes nothing;
+  * a merge that fails with no conflict names its real cause and the terminal command;
+  * a fallback for a git without `merge-tree --name-only`;
+  * the gate also refuses `rebase`, `cherry-pick` and `stash pop/apply`;
+  * 2 new test cases.
+
+  `check-lead-sync.sh` is 74/0; against the 0d800f7 scripts it is 72/2 (the M1 case and the gate case fail). The reviewer approved 135a9f9: it rebuilt M1 with `chattr +i`, and start refused before starting, with no MERGE_HEAD and HEAD and tree unchanged.
+* Its new minors, for the follow-up row:
+  * when a commit hook refuses the merge commit, the text blames "no conflict";
+  * one refusal prints two different terminal commands;
+  * more gate forms are missed (quoted or absolute `.claude` paths, `timeout git merge`, `git restore`, `git am`, `git revert`);
+  * a protected file that main newly adds is not caught;
+  * the probe starts one subshell per file.
+* Main was merged in twice (#5698 went dirty both times). `RULES.md` and `rules/tech-lead.md` take main's side (the D4 and E3 sections); only the SB-1 row and line are added.
+
+The `Reviewer: Approve <head>` for the current head is posted on the PR by the Lead (P-911: a lane does not post gate lines).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
