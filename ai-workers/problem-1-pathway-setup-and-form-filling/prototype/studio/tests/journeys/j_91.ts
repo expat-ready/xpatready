@@ -82,7 +82,7 @@ const ctxOf = (b: Browser) => b.newContext({ viewport: { width: 1440, height: 90
 /** Signs in by screens (the local sign-in card, PLATFORM_IDENTITY=local) and opens Plan and billing. */
 const billingAs = async (p: Page, firmKey: string, email: string) => {
   await p.goto(`${BASE}/account`);
-  await p.getByLabel("Firm key").fill(firmKey); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByLabel("Firm key").fill(firmKey); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.locator("[data-account], [data-terms-page]").first().waitFor({ timeout: 20_000 });
   // Settled before any count (review round 1, Nits 1 and 2): the summary (a person who may pay) or the no-view notice.
   await p.goto(`${BASE}/settings/billing`); await p.locator("[data-billing-summary], [data-billing-no-view]").first().waitFor({ timeout: 30_000 });
@@ -277,7 +277,7 @@ try {
   p.on("pageerror", (e) => errors.push(String(e)));
   p.on("framenavigated", (fr) => { if (fr === p.mainFrame()) { const h = new URL(fr.url()).hostname; if (h && h !== "localhost" && h !== "127.0.0.1") away.push(h); } });
   await p.goto(`${BASE}/account`);
-  await p.getByLabel("Firm key").fill(firmKey); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByLabel("Firm key").fill(firmKey); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.locator("[data-account], [data-terms-page]").first().waitFor({ timeout: 20_000 });
   const tok = await p.evaluate(() => JSON.parse(sessionStorage.getItem("xr-staff-session") ?? "{}").token as string);
   const change = async (plan: string, period: "month" | "year", label: string) => {
