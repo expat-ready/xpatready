@@ -27,7 +27,7 @@ try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce", colorScheme: "light" });
   const p = await ctx.newPage();
   await p.goto(`${BASE}/account`);
-  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.getByLabel("Firm key").waitFor({ state: "detached", timeout: 20_000 });
   await p.getByRole("link", { name: "Home", exact: true }).first().click();
   await p.waitForURL(/\/home$/, { timeout: 20_000 }); await p.locator("[data-find-input]").waitFor({ state: "visible", timeout: 30_000 });

@@ -89,7 +89,7 @@ const newPage = async (width = 1440, token?: string) => {
 async function signIn(mail: string, firmKey = "sample-firm"): Promise<Page> {
   const p = await newPage();
   await p.goto(`${BASE}/account`);
-  await p.getByLabel("Firm key").fill(firmKey); await p.getByLabel("Work email").fill(mail); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByLabel("Firm key").fill(firmKey); await p.getByLabel("Work email").fill(mail); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.getByLabel("Firm key").waitFor({ state: "detached", timeout: 30_000 });
   return p;
 }

@@ -74,7 +74,7 @@ const page = async (c: BrowserContext) => { const p = await c.newPage(); p.on("p
 const signIn = async (p: Page, email: string) => {
   await p.goto(`${BASE}/system`);
   await p.getByLabel("Work email").fill(email);
-  await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.getByRole("navigation", { name: "Console" }).waitFor({ timeout: 30_000 });
 };
 /** A datetime-local value in UTC (the browser's zone here), to the minute, as a person picks it. */
