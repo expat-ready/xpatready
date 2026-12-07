@@ -42,10 +42,13 @@ Reviewer: round 1 on 5c3aa5c7fb, the Opus reviewer **Changes 5c3aa5c7fb47d046acd
 * I1 (a link email's stand-in copy carries the live link token and code): fixed in bea07bb7a3. DemoMessage is left out with its reason, and a fail test seeds one.
 * N1 (a validated copy not held to its case folder): fixed in bea07bb7a3, with a fail test. A filled form lives in `VAR("demo")/outputs` (`fill.ts:85`), not a case folder, so for forms the guard stays the working-files root plus the sha256 match.
 * P1 (with `STUDIO_VAR` outside the repository, a form's stored path stays absolute: `fill-case.ts:422`, `:569`): pre-existing. Such forms are named missing in the README. Follow-up row recommended: `relative(ROOT, r.out)`.
-Round 2 (a diff-only re-review of 5c3aa5c7fb..bea07bb7a3): pending.
+Round 2 (diff only, 5c3aa5c7fb..bea07bb7a3): 0 new findings. I1 is fixed at its root cause and N1 for validated copies; P1 stays pre-existing. The reviewer's own run at f7c068637d: 16/16. No breaker: no new screen and no permission change.
+
+Reviewer: Approve bea07bb7a3f4044a127224ff30f067f4bbc41ee0
+(Staged for the Lead to check and post, P-911. Every commit after bea07bb7a3 is records only: this PR body file.)
 
 ## Status (P-557, in case this lane stops)
-Done: the code, the tests and round-1 fixes, all pushed on bea07bb7a3. Next: the Opus reviewer's round 2 on the diff since 5c3aa5c7fb. Then stage `Reviewer: Approve <head sha>` here for the Lead (P-911); the qa PR opener opens the PR.
+Done: the code, the tests and the round-1 fixes (bea07bb7a3); round 2 approved; the Approve line staged above. Next: the qa PR opener opens the PR from this file, and the Lead posts the Approve line and labels it. The lane answers any comment or red check on the PR.
 
 On the demo: on :4400, sign in as an Owner, open /platform/your-data/export (Data downloads) and ask for one. The zip now has `platform/audit-trail.csv`, `platform/tasks.csv`, `platform/emails.csv`, `case-side/review-rounds.csv` and the like. A case with a filled form or a signed scan has `case-side/files/form-<id>.pdf` or `signed-scan-<id>.pdf`.
 Cost: US$0.
