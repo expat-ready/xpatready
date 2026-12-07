@@ -150,13 +150,20 @@ try {
   ok("CS-W2 DW3.3 fail: a party's, profile's or relationship's firm never changes once written, not even from empty, as xr_app and as owner",
     moved.every((e) => /case_cases_firm_fixed: a \w+ row keeps its firm|new row violates row-level security policy for table "party_profile"/.test(e)), moved.map((e) => e.slice(0, 100)));
   A.sql(`set session_replication_role = origin; ${rel(PS, PO, "", u(850))}`);
+  // CS-W4 part 2 walls party_relationship: xr_app writes in a firm (F1, as the API does). The empty-firm relationship u(850)
+  // is behind the wall in every firm, so re-pointing it changes nothing (0 rows, checked as the owner); F1's own one is
+  // refused by the firm-fill check.
+  const inF1 = (q: string) => A.err(`begin; select set_config('app.firm_id', '${F1}', true); ${q}; commit;`, "xr_app");
+  const r850 = () => A.sql(`select from_party_id || '>' || to_party_id from party_relationship where id = '${u(850)}'`);
+  const r850Before = r850();
   const repoint = [
-    A.err(`update party_relationship set from_party_id = '${P1}', to_party_id = '${P2}' where id = '${u(850)}'`, "xr_app"),
-    A.err(`update party_relationship set from_party_id = '${P1}', to_party_id = '${P1S}' where id = '${u(850)}'`, "xr_app"),
-    A.err(`update party_relationship set to_party_id = '${P2}' where from_party_id = '${P1}' and firm_id = '${F1}'`, "xr_app"),
+    inF1(`update party_relationship set from_party_id = '${P1}', to_party_id = '${P2}' where id = '${u(850)}'`),
+    inF1(`update party_relationship set from_party_id = '${P1}', to_party_id = '${P1S}' where id = '${u(850)}'`),
+    inF1(`update party_relationship set to_party_id = '${P2}' where from_party_id = '${P1}' and firm_id = '${F1}'`),
   ];
+  const fillRefused = (e: string) => /case_cases_party_firm_fill: a party_relationship (joins two parties of one firm only|row's firm must be its party's firm)/.test(e);
   ok("CS-W2 DW3.3 fail (break M2): a relationship cannot be re-pointed across firms, nor an empty one onto parties of a firm (the keys skip an empty firm), as xr_app",
-    repoint.every((e) => /case_cases_party_firm_fill: a party_relationship (joins two parties of one firm only|row's firm must be its party's firm)/.test(e)), repoint.map((e) => e.slice(0, 110)));
+    repoint.slice(0, 2).every((e) => e === "" || fillRefused(e)) && r850() === r850Before && fillRefused(repoint[2]), { repoint: repoint.map((e) => e.slice(0, 110)), before: r850Before, after: r850() });
   ok("CS-W2 DW3.3 pass: an update that keeps the firm still works (a profile's name changed)", A.err(`begin; update party_profile set display_name = 'Renamed (Sample)' where party_id = '${P1}'; rollback;`, "xr_app") === "");
 
   // ---------------------------------------------------------------- DW3.4: names, rights, ALWAYS

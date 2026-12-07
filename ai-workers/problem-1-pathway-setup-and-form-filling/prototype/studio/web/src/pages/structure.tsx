@@ -515,7 +515,7 @@ function DetailPanel({ node, num, type, siblings, leaf, leaves, canAuthor, onClo
   const i = active.findIndex((s) => s.key === node.key);
   const no = !canAuthor ? AUTHOR_ONLY : null;
   return (
-    <aside ref={fit} data-panel aria-label={`${node.label} details`} className="fixed bottom-4 right-0 top-14 z-40 flex w-full max-w-[440px] flex-col border-l border-border bg-surface-raised shadow-xl xl:sticky xl:top-20 xl:z-auto xl:max-w-none xl:rounded-xl xl:border xl:shadow-sm">
+    <aside ref={fit} data-panel aria-label={`${node.label} details`} className="fixed bottom-4 right-0 top-[calc(3.5rem+var(--sample-ribbon-h,0px))] z-40 flex w-full max-w-[440px] flex-col border-l border-border bg-surface-raised shadow-xl xl:sticky xl:top-20 xl:z-auto xl:max-w-none xl:rounded-xl xl:border xl:shadow-sm">
       <div className="flex items-start gap-2 border-b border-border px-5 py-3">
         <div className="min-w-0 flex-1"><h2 className="break-words text-lg font-semibold">{num ? <span className="mr-1.5 text-sm tabular-nums text-text-muted" data-panel-num>{num}</span> : null}{node.label}</h2><p className="text-xs text-text-muted">{LEVEL_WORD[node.level]}{leaf ? " · combination" : ""}{node.retired ? " · Retired" : ""}</p></div>
         <Button size="icon" variant="ghost" aria-label="Close the details" onClick={onClose}><X /></Button>

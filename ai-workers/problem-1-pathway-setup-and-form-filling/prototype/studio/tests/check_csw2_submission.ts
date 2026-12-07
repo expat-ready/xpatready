@@ -122,8 +122,11 @@ try {
   const asF1 = (q: string) => A.err(`begin; select set_config('app.firm_id', '${F1}', true); ${q}; commit;`, "xr_app");
   ok("CS-W2 DW6.3 pass: the same record with all its parents of its own firm goes in", A.err(`begin; alter table filing_record disable trigger user; ${rec({})}; rollback;`) === "");
   const kept = TABLES.map((t) => A.err(`update ${t} set firm_id = null where firm_id = '${F1}'`));
+  const appEmptied = asF1(`update filing_person_record set firm_id = null, filing_id = '${b.FL}' where id = '${a.PR}'`);
   ok("CS-W2 DW6.3 fail: a firm once set cannot be emptied (which would skip the keys) in any of the six tables, as owner and as xr_app (a change to another firm is refused earlier by the keys and the fill)",
-    kept.every((e) => /case_submission_firm_keep: a \w+ row keeps its firm/.test(e)) && /case_submission_firm_keep/.test(asF1(`update filing_person_record set firm_id = null, filing_id = '${b.FL}' where id = '${a.PR}'`)), kept.map((e) => e.slice(0, 90)));
+    // CS-W4 part 2 walls filing_person_record: as xr_app the first gate (platform_firm_first) refuses an emptied firm before
+    // the keep check runs; either refusal keeps the firm.
+    kept.every((e) => /case_submission_firm_keep: a \w+ row keeps its firm/.test(e)) && /case_submission_firm_keep|row-level security policy for table "filing_person_record"[\s\S]*platform_firm_first/.test(appEmptied), { odd: kept.map((e, i) => `${TABLES[i]}: ${e.slice(0, 120)}`).filter((e) => !/keeps its firm/.test(e)), app: appEmptied.slice(0, 200) });
   // #3831's breaker M1: a case's rows cannot name another case's item, filing or group; case 3 is of case 1's firm, so the keys pass and the triggers answer.
   const g = ids(3);
   const cross = [

@@ -1,4 +1,4 @@
-# Rule register (as of **P-937**, 7 Dec 07:1x IST; earlier: `history/RULES-2026-12-07-0715-lead44.md`)
+# Rule register (as of **P-941**, 7 Dec 16:3x IST; earlier: `history/RULES-2026-12-07-1630-lead51.md`)
 
 One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each field and ID form means, word for word: `rules/register-legend.md`.
 
@@ -48,6 +48,7 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 | ID | Rule | Enforced by | As of |
 |---|---|---|---|
 | IDX-44 | 43 rows moved word for word (D4, 7 Dec: register toward one page; nothing cut, P-188) to `rules/tech-lead.md` › Register rows moved from RULES.md: (IDX-37, P-478, P-486, P-486b, P-384, P-402, P-423, P-294, P-390, P-254, P-339b, P-338, P-348e, P-286, P-388, P-363, P-387, P-302, P-336, P-371, P-618, IDX-29, P-622, P-623, P-628, P-632, P-636, P-639, P-644, P-646, P-647, P-663, P-678, P-683, P-691, IDX-9, P-733, IDX-14, IDX-19, IDX-20, IDX-25, IDX-26, P-738). | prose | 7 Dec |
+| IDX-46 | 7 Dec rows P-938 (production deploy order back to the founder), P-939 and P-940 (Lead 49/50 rulings: client-branding licence number final, FO-11u concept, STOP no-restart) and P-941 (push guard S3 allows FO-11's two lines, exact literal at exact path) stand as recorded in DECISIONS.md. | script: push-guard.sh S3_MASK (P-941); else prose | 7 Dec |
 | P-591 | One cockpit from script data, refreshed each check; full row `rules/tech-lead.md`. | script: cockpit-data.py (the cockpit-tests workflow went with the switch, #4684, 3 Dec) | 14 Nov; E3 7 Dec |
 | P-823 | Money and migration paths (`tools/lead-read-paths.txt`, lines before "# --- read-after public") need "Lead read the diff: <head>" before ready-opener makes the draft ready; public-route PRs are read after. Until the switch (#4684, 3 Dec): additive migration, money, public-route PRs auto-labelled after Approve + green ci; Lead read after. | script: ready-opener.sh, lead-read-paths.txt (the queue gate, owed OS-3, went with the switch) | 25 Nov; E3 7 Dec |
 | P-170 | Immigration values only from official sources with page, quote and date (AGENTS rule 4). | prose | P-612 |

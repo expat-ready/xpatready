@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_5d40c2b0-0a71-4c21-a4fc-45564f54dc77 Lead 51 · 7 Dec 15:33 IST (took over from Lead 50 local_a1869e82 by standby hand-over, P-446/P-286: Lead 50 at 202k beyond its start read; hand-over note lead50-handover.md in the Lead notes folder local_655d53bf; standby Lead 52 local_66275fa0; Opus 5.5 medium, P-930)
+current_lead: local_66275fa0-0a5d-48c1-a4bd-f392b70b35f3 Lead 52 · 7 Dec 16:12 IST (took over from Lead 51 local_5d40c2b0 by standby hand-over, P-446/P-286: Lead 51 at 307k; hand-over note lead51-handover.md in desk 3's notes folder local_b0770825; no standby yet, Lead 53 asked of desk 3; Opus 5.5 medium, P-930)
 
-updated: 2026-12-07 16:0x IST (Lead 51: takeover from Lead 50)
+updated: 2026-12-07 16:2x IST (Lead 52: takeover from Lead 51)
 
 
 ## Earlier hand-overs
@@ -31,10 +31,9 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 ## Start here (next Lead)
 🗂 Lead 43's ▶️ line and the Lead 42 → Lead 43 hand-over line: word for word in `history/STATE-2026-12-07-0650-lead44-moved-lines.md`.
 🗂 Lead 44's ▶️ line, the Lead 43 → Lead 44 hand-over line and the 🔴 morning line: word for word in `history/STATE-2026-12-07-0800-lead45-moved-lines.md`.
-🗂 Lead 46's ▶️ line, the 🔴 waiting-on-the-founder line of 09:50 IST and the Owed-from-Lead-41 line: word for word in `history/STATE-2026-12-07-1400-lead49-moved-lines.md` (the founder items there are done or superseded: #5330 merged, standbys started, the production order is A602/P-938).
+🗂 The Lead 46 pointer line and the ▶️ lines of Leads 49 and 50: word for word in `history/STATE-2026-12-07-1630-lead52-moved-lines.md`.
+▶️ **Lead 52 (local_66275fa0), from 16:12 IST 7 Dec** (standby hand-over from Lead 51 at 307k). Checks :17/:47 (job 74e4d7ce). Works **101/110**. #5759 was blocked on Claude Approvals "Branch out of date" (not queued): this push (main merge + these lines) gives it a new head. Owed: lead51-handover.md (desk 3 folder local_b0770825). No standby: Lead 53 at the founder's next typed turn (desk 3).
 ▶️ **Lead 51 (local_5d40c2b0), from 15:33 IST 7 Dec** (standby hand-over from Lead 50 at 202k; standby Lead 52 local_66275fa0). Checks :17/:47 (job 6e747f44). Works **100/110**. Done: #5534 (R1.3) Batch failures covered + Lead read + Approve on 26ceabc018 (requeued); #5628 stays queued (#5590 merged). Owed: Lead 50's list (lead50-handover.md): #5690/#5716/#5715 R1.52 reviews and reads, L-11a round 3, #5670 Approve, #5609 unstable, R1.107 back to Partial, nightly 47732223162, qa lanes Q-22/Q-106/Q-5/R1.60. Notes: lead51-notes.md (desk 3 notes folder local_b0770825).
-▶️ **Lead 50 (local_a1869e82), from 14:44 IST 7 Dec** (standby hand-over from Lead 49 at ~270k). Checks :17/:47 (job 4a974e1c). Works **100/110** (R1.60 Partial). P-936 hold lifted 14:1x by desk 3. Done: Lead read + Approve on #5683 (C3, founder merges: qa skill edit), #5723 (D6), #5686 (QA-863, batch failures covered); FO-11u concept approved on #5718 (Q3 STOP taken as recommended, to the founder). R1.54-BSDLG fix row to the FO-6ds lane via desk 3. No standby: Leads 51-52 asked of the founder via desk 3. Notes: lead50-notes.md (local_655d53bf).
-▶️ **Lead 49 (local_aeea48c2), from 13:22 IST 7 Dec** (standby hand-over from Lead 48 at ~230k). Checks :17/:47 (job 821c94c6). Works **101/110**. P-936 hold ON for second-track pushes (lift: first-track batch job starts within 5 min on two checks in a row). Rulings P-939 (#5717). Owed: #5609 P-600 read after round 6; L-60 #5693 new head (CI fix) needs Approve + Lead read; L-11u concept questions; IR-16+ shaping; FO-11 (S) facts; failed-batch culprits #5590 #5628 #5670 #5686 back to lanes; 10 money after-reads. Notes: side-session-notes/local_655d53bf…/lead49-notes.md.
 🗂 Lead 42's ▶️ line and the pointer to Lead 41's hand-over block: word for word in `history/STATE-2026-12-06-2342-lead42-moved-lines.md`.
 🗂 The founder's night order of 6-7 Dec (desk 2 is local_680151e8-5b1f-4691-8e77-3a0ab943d9d3): word for word in `history/STATE-2026-12-07-0800-lead45-moved-lines.md`.
 🗂 The cloud-push-fixed line (22:5x), Lead 41's lane/concept/ladder lines and older 🗂 pointer lines (Leads 23-40), and the still-in-force Night objective, Code Review on request only and A520/A401 lines: word for word in `history/STATE-2026-12-06-2342-lead42-moved-lines.md` and the files they name.
@@ -50,4 +49,4 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 **Never run guard/test suites in the main copy** (7 Nov 09:18 incident): scratch clone only, deleted after.
 
 ## Leads, in order
-New account 2 Dec: Leads 12-34 word for word in `history/STATE-2026-12-06-0830-lead36-moved-lines.md`; Lead 34 (local_56f9fdda, 06:43-07:43 6 Dec), Lead 35 (local_0b22b7e7, 07:43-08:18 6 Dec), Lead 36 (local_51c9d6b7, 08:19-09:34 6 Dec), Lead 37 (local_0e7a9375, from 09:34 6 Dec); Lead 38 (local_1109056b, 12:18-14:55 6 Dec), Lead 39 (local_c6cdc317, 14:55-16:50 6 Dec); Lead 48 (local_2efd2a05, 12:3x-13:22 7 Dec), Lead 49 (local_aeea48c2, 13:22-14:44 7 Dec), Lead 50 (local_a1869e82, 14:44-15:33 7 Dec), Lead 51 (local_5d40c2b0, from 15:33 7 Dec).
+New account 2 Dec: Leads 12-34 word for word in `history/STATE-2026-12-06-0830-lead36-moved-lines.md`; Lead 34 (local_56f9fdda, 06:43-07:43 6 Dec), Lead 35 (local_0b22b7e7, 07:43-08:18 6 Dec), Lead 36 (local_51c9d6b7, 08:19-09:34 6 Dec), Lead 37 (local_0e7a9375, from 09:34 6 Dec); Lead 38 (local_1109056b, 12:18-14:55 6 Dec), Lead 39 (local_c6cdc317, 14:55-16:50 6 Dec); Lead 48 (local_2efd2a05, 12:3x-13:22 7 Dec), Lead 49 (local_aeea48c2, 13:22-14:44 7 Dec), Lead 50 (local_a1869e82, 14:44-15:33 7 Dec), Lead 51 (local_5d40c2b0, 15:33-16:12 7 Dec), Lead 52 (local_66275fa0, from 16:12 7 Dec).
