@@ -71,3 +71,46 @@ The browser suites, including c76, were not run here (no isolated copy). Finding
 engine's critical line, and the new render. D1–D20 and BIC-01–BIC-20 scorecard: not applicable to a wording pass. No screenshots taken.
 
 Reviewer: Changes 741fadc67d2e06e9d18cd2d8adc4fb079ff9a767
+
+---
+
+# Round 2 (diff only, P-277)
+
+Reviewed: `git diff 741fadc67d2e06e9d18cd2d8adc4fb079ff9a767..12e6e32fdc11b7825dac6908723bf963f48189f5` only (6 files: `render.ts`,
+`service.ts`, `check_c76_ready_browser.ts`, `check_ir9_plain_words.ts`, `plain-words.ts`, `readiness.tsx`). No breaker, live AI off,
+US$0, no priced button pressed, :4400 not used.
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this diff)
+
+* `npx tsx tests/check_ir9_plain_words.ts` (studio folder), run here: **18 passed, 0 failed** (4 new checks for I2, I3, N4, N5).
+* The only other caller of the changed `csvCells` signature is `service.ts:197` (updated). No other test pins the minute-only
+  time ("18:17 UTC") or calls `csvCells`/`plainSummary` (grep of `tests/`, `acceptance/`).
+
+## Round 1 findings
+1. **I1 (c76 browser test) — fixed in code.** `tests/check_c76_ready_browser.ts:87-91` now compares against
+   `open.map((l) => plainWords(l.words))`, checks that every open `[data-severity="critical"]` line carries "Must fix" and that no
+   shown sentence says CRITICAL. Read against `readiness.tsx:257-262`: open lines have `data-line` + `data-severity` and the Pill
+   before `[data-words]`; passed lines use `data-passed-line`, so the counts cannot mix. Not run here (no isolated copy on the
+   screens ports). Remainder of I1, not a new finding: the PR body still has the four placeholders
+   (`product/qa/reviews/claude-screens-ir9-plain-words.pr-body.md:24-26`, `RESULT_SUITES`, `RESULT_GRAPH`, `RESULT_ANY`,
+   `RESULT_WALK`). The builder fills them from a real `run-suites.sh --changed origin/main..HEAD` run (c76 included) before
+   labelling the PR; a red c76 there reopens I1.
+2. **I2 (passed and refused critical lines lose the tag) — fixed.** `plain-words.ts:6-8` adds `isMustFix` (severity, or the
+   "CRITICAL: " words) and `taggedWords`. Passed list: `readiness.tsx:209` shows the red "Must fix" Pill before a critical line
+   (passed lines keep `severity` from the engine's spread, `engine/runtime/readiness.ts:270`). Refusal: `readiness.tsx:130` maps
+   through `taggedWords`, so a critical line reads "Must fix: …". Checked by `check_ir9_plain_words.ts` (source check and the
+   `taggedWords` check).
+3. **I3 (CSV export detail, case ids with no case_id) — fixed.** (a) `render.ts:44` keeps seconds ("18:17:59 UTC"), for screen
+   and export. (b) `render.ts:51` removes a case id from the sentence only when the line has a `case_id`, so a line whose case
+   could not be read keeps its words. (c) `render.ts:83-84`: the export's "What" and "Changes" columns are the stored sentence and
+   the raw `changesOf(r.detail)` words, so the export is "in full" again. Two-case sentences (`employer-link.ts:115`,
+   `earlier-facts.ts:169`) name the other case by its key or name, not 8 hex characters, so they are not touched.
+4. **N4 (regex drift) — fixed.** `render.ts:50` is `/\bcase[\s-]+…\b/gi`, the same shape as `case-feed.ts:58`, and keeps a
+   leading capital ("Case a85ee27a" reads "A case").
+5. **N5 ("caseID" reads "Case i d") — fixed.** `render.ts:39-40` treats a capital run as one word: "caseID" reads "Case ID",
+   "caseIDNumber" reads "Case ID number" (worked through the regex by hand).
+
+## Journey test
+Not walked this round either (diff-only round, no isolated copy on 4440–4449); no score, no report file. Same note as round 1.
+
+Reviewer: Approve 12e6e32fdc11b7825dac6908723bf963f48189f5
