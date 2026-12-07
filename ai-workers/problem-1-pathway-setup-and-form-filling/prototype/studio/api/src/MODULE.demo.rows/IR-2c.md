@@ -1,0 +1,3 @@
+Entry points: `demo-front-office.ts` (`seedDemoFrontOffice`, `seedDemoFrontOfficeSafely`, `readDemoFrontOffice`), called by the reset and the configured load (`Demo.frontOffice`): the Sample firm's six leads, five prospects over four stages with values, services and one identity check, from `samples/demo-front-office.json`, through the front office's own services as the Owner (the guard's context), each step once on its own record (IR-2c)
+Tables: foService, foLead, foPerson, foArrivalReceipt, foProspect, foStageMove, foIdentityCheck (written by the front office's services; foService directly, as FO-1a's seed)
+Tests: tests/check_ir2c_demo_front_office.ts
