@@ -91,3 +91,26 @@ J7 covers two people in one browser. A signs in, C signs in in another tab, A si
 Fresh reviewer: Approve 3020f9e56e2e7f71c1d3b402c6926abce3437c55
 
 Verdict: Approve 3020f9e56e2e7f71c1d3b402c6926abce3437c55
+
+## Round 3 (diff 46731123..32cc406, Lead allows round 3)
+
+0 Important, 1 Nit, 0 Pre-existing.
+
+I read only `git diff 46731123..32cc406`. It changes two files: `prototype/studio/tests/check_pf4br_web_refresh.ts` (one line becomes four) and the PR body file `product/qa/reviews/claude-youthful-dirac-8qdtvr.pr-body.md` (three lines added). It contains no product code, and no web, API or deploy file is touched. I ran `tests/check_pf4br_web_refresh.ts` on my own isolated copy `rev3` on :4607 (`PLATFORM_IDENTITY=local`, the Sample key ring) and then stopped it (database and files removed). Result: **40/40 passed**, exit 0. W10 marks were two different hashes. No paid calls, US$0.
+
+### The W7 wait, checked (fixes the symptom in the test; the root cause was in the test, not in the product)
+* **It waits for what enables the button.** `activity-log-page.tsx:184` renders `aria-disabled={!canExport || exporting || undefined}` and never sets `disabled`. `canExport` (`:152`) is true only when `read`, no problem, no error and `q.data` loaded and not placeholder data. So `getAttribute("aria-disabled") !== "true"` (`check_pf4br_web_refresh.ts:275`) is exactly "the list has loaded". The old wait checked `hasAttribute("disabled")`, which is always false here, so it passed at once. Its `.catch(() => {})` would also have hidden any timeout. The builder's root-cause account is right.
+* **It cannot pass vacuously.** The button renders `aria-disabled="true"` from its first render, because `q.data` is empty until the list answers. `waitFor` on `[data-audit-export]` (`:271`) runs first, and the predicate also requires `!!b`. So a missing element cannot pass.
+* **It cannot hang silently.** The 30 s timeout now throws, because the swallow is gone. A list that never loads fails W7 loudly instead of moving on with the clock.
+* **It waits on the right element.** `[data-audit-export]` matches only the header button. The dialog uses `data-audit-export-confirm`/`-cancel`, and the error uses `data-audit-export-error`. Attribute selectors with a different name do not match, and `querySelector` returns the first match, which is the header button.
+* Playwright's actionability check treats `aria-disabled="true"` on a button as disabled. This confirms the stated mechanism for the queue timeout at the Export click.
+
+### Findings
+**1. Nit: the PR body names the failing runs two ways** (bug class: an inaccurate record). In `pr-body.md`, the Checks line (`:27`) says "queue draft #5552: failed twice". The mutation line (`:45`) and the test's comment (`check_pf4br_web_refresh.ts:274`) say one failure was the CI retry of #5550 and the other was the queue run of #5552. I could not check the run numbers from this session because GitHub GraphQL is blocked. Fix: make the Checks line match, for example "(CI retry of #5550 and queue run of #5552)". The other added lines are accurate: the mutation line and "Retry fix: check_pf4br_web_refresh.ts", and my run reproduces 40/40 with the fixed wait.
+
+### Journey (reviewer role)
+This is a test-only diff, and the user's journey is unchanged from round 2. W7 (a page's own fetch while the token has run out, and its 401 does not sign the person out) passes on my copy. **Score: 9.5/10, pass**, as in round 2.
+
+Fresh reviewer: Approve 32cc40658b893bffc47cb3074b0d4b557f7108a3
+
+Verdict: Approve 32cc40658b893bffc47cb3074b0d4b557f7108a3
