@@ -46,7 +46,9 @@ Stop after 3 tries on the same test and ask the tech lead.
 * Round 1's head (fc8533ee38 + the missing-case line): `check_csw4_walls` **48/48**, `check_csw3_firm_scope` **162/162**, `check_pf12_walls` **111/111**, `check_m1_health` **22/22**.
 * The 27 suites that touch `form_instance`, plus `check_csw1_part2`, on 0ba2402708: **28/28 suites green**. b107 28/28, b155 33/33, bk13 45/45, bk19 10/10, bk24 29/29, c102_copy_values 19/19, c102_paper_readback 8/8, c10_1_browser 12/12, c10_1_configured 48/48, c116 16/16, c72 57/57, c81_sign_browser 58/58, c95_release_update_browser 36/36, csv1 100/100, csw1_part2 16/16, csw2_answers 27/27, csw3_firm_scope 162/162, forms_channels_migration 18/18, m1_health 22/22, m3s5 29/29, pf11x 18/18, qa144 26/26, qa165 11/11, qa285 15/15, qa318 19/19, qa391_kept_forms_browser all, qa392b 14/14, vv_prepare 42/42.
 
-**Status (P-557):** branch `claude/dreamy-bell-xgnc3i-fillprobe`, stacked on #5534's head 230302d955. Done: the migration, the probe, health.ts, the gate lists, the pass and fail lines, rollback proof. In flight: the form_instance suites, the reviewer and the breaker (permissions). Next: once #5534 merges, merge main, re-run, open the draft PR.
+**On the merged tree (33b0bd721d, main after #5534):** `check_csw4_walls` **51/51**, `check_pf12_walls` **111/111**, `check_csw3_firm_scope` **162/162**, `check_m1_health` **22/22**, `check_csw1_part2` **16/16**, `check_csw2_answers` **27/27**.
+
+**Status (P-557):** #5534 (part 2) merged at 17:41 IST, 7 Dec; main is merged in (33b0bd721d). The code reviewed in round 2 (0ba2402708) is unchanged by the merge. Next: the suites re-run on the merged tree, then the draft PR. #5606 (part 3a) is open; whichever of the two merges second adds the other's tables (Lead 50, Q2).
 
 Card unchanged: api/src/MODULE.core.md (frozen lines); this row's tests and tables are in `api/src/MODULE.core.rows/CS-W4-3c.md`.
 Mutation: see Checks.
@@ -70,9 +72,9 @@ Cost: US$0 (no model call, live AI off).
 **Staged for the Lead:** `Reviewer: Approve 0ba24027081e8ab47668657a0d1f6be834b7f654`, the worse of the two verdicts. The commit that adds this section changes only record files.
 
 **Questions for the tech lead**
-1. **Two more definer functions than option 1 named (review I2).** The start-up recovery and the no-firm mark read `form_instance` with no firm set, like the probe; I gave them the probe's shape rather than a bypass use (which would need a BYPASS_USES entry and an audit line per firm at each start). Recommendation: keep them. Say if you want the bypass route instead.
-2. **Merge order with #5606 (part 3a):** whichever merges second adds the other's tables to `check_csw4_walls` (WALLS, FORCED 49, the PART2 slice) and FIRM_ID_ELSEWHERE.
-3. **Stacking:** this branch starts from #5534's head (230302d955). Once #5534 merges, main is merged in and the draft PR opens. #5606 (part 3a) is independent: it stamps 20261207110000, and this part stamps 20261207120000.
+1. **Answered (Lead 50 and Lead 51):** keep `fill_queue_restart` and `fill_copy_no_case_firm` as narrow definer functions.
+2. **Answered (Lead 50):** whichever of #5606 (part 3a) and this part merges second adds the other's tables to `check_csw4_walls` (WALLS, FORCED 49, the PART2 slice) and FIRM_ID_ELSEWHERE.
+3. **Stacking: resolved.** #5534 merged; this branch now carries main.
 
 Not the item's last PR: QA-897 also needs part 3b (`runtime_case`, `case_client`, `case_party_index`, `pack_work_pin`, read by the three remaining ALLOW files) and `party` (after CS-W3-r1), so no Completes line.
 
