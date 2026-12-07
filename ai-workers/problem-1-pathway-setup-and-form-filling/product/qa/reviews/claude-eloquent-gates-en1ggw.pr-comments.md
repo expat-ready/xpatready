@@ -8,6 +8,6 @@ Batch failures covered: 47764164459: shard (16), ci
 
 3. **Review:** a fresh reviewer read the diff against main (lines below, in `claude-eloquent-gates-en1ggw.review.md`). Post with the full head SHA it names:
 
-Reviewer: Approve <full head SHA from the review file>
+Reviewer: Approve c813f6e773eba4b40f650c1ed95654dc7960604b
 
 Then relabel `review: approved` (records only).
