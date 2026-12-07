@@ -40,7 +40,7 @@ export type MailboxChannelDeps = { port: () => MailboxPort | null; box: () => Se
 export function withMailbox(email: ChannelAdapter, d: MailboxChannelDeps): ChannelAdapter {
   return {
     provider: email.provider,
-    async deliver(tx: Tx, r: Rendered): Promise<{ providerId: string }> {
+    async deliver(tx: Tx, r: Rendered): Promise<{ providerId: string | null }> {
       if (!r.mailbox) return email.deliver(tx, r);
       if (!r.firmId) throw new MailboxSendRefused("NO_FIRM");
       const port = d.port();
@@ -56,6 +56,7 @@ export function withMailbox(email: ChannelAdapter, d: MailboxChannelDeps): Chann
         to: [r.to], ...(via.cc.length ? { cc: via.cc } : {}), subject: r.subject, text: r.text,
         ...(via.inReplyTo ? { in_reply_to: via.inReplyTo } : {}), ...(via.references.length ? { references: via.references } : {}), ...(via.threadKey ? { thread_key: via.threadKey } : {}),
       });
+      // Graph gives no id for a sent message (sendMail answers 202): null goes on, never a made-up one (Lead 47 ruling 2).
       return { providerId: sent.provider_message_id };
     },
   };
