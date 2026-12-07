@@ -83,3 +83,6 @@ Lead 45 asked for j_57 keyed twice after 3a5a6ef560 (QA-885: Pay and CAD inside 
 
 origin/main at 08:05 IST is **a09207351**; none of walks-stripe's 33 watched paths changed from a5a4f8015 to it. No dispatch was needed for the second run. W4 did not fail in either run, so there is no failing trace to read. **Verdict unchanged: Works**, on two keyed runs on main.
 
+## Final, 7 Dec ~08:4x IST (Lead 45): Works
+origin/main **cea92632c** (08:34 IST). A j_91 change started a third walks-stripe run, [47736754554](https://github.com/expat-ready/xpatready/actions/runs/47736754554) (job 146361685152, on 08fb6763d): j_57 **27 PASS, 0 FAIL**. Nothing walks-stripe watches changed from 08fb6763d to cea92632c. **Works**, on keyed runs 47720232157 and 47728212533, and 47736754554 at main's head.
+

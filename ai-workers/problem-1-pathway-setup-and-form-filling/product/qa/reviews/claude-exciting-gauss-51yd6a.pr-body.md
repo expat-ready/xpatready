@@ -1,4 +1,16 @@
-qa: capability R1.57 re-walk — Works: keyed j_57 27/27 twice on main (walks-stripe 47720232157, 47728212533)
+qa: capability R1.57 — Works
+
+**Verdict: R1.57 Works (P-339).** All 3 clauses are confirmed on keyed j_57 runs (Stripe test mode) on main. Each run was started by its own push to main, with no dispatch:
+* https://github.com/expat-ready/xpatready/actions/runs/47720232157 (job 146306803471, on abdfd70a9, the merge of #5553): **27/27**
+* https://github.com/expat-ready/xpatready/actions/runs/47728212533 (job 146332373192, on a5a4f8015): **27/27**
+* https://github.com/expat-ready/xpatready/actions/runs/47736754554 (job 146361685152, on 08fb6763d): **27/27**. Nothing walks-stripe watches changed from 08fb6763d to main's head.
+
+Main's sha at scoring: **cea92632c** (fresh fetch, 7 Dec 08:34 IST). The records diff:
+* the R1.57 row of `qa/CAPABILITIES.md`: Works, cea92632, with the run ids;
+* the three R1.57 lines of `qa/clauses.tsv`: confirmed at abdfd70a;
+* `qa/reports/2026-12-06-capability-R1.57-rewalk.md`.
+
+QA-885 is fixed (#5392, #5507, #5539, #5553). Its BUGS.md row is not moved here. History of the re-walk follows.
 
 **What and why.** Lead 41's ask: re-walk R1.57 (card payment of invoiced fees into the firm's operating account) for Works after #5392 (QA-885, card-only Checkout) and #5299 (FO-7c part 5). Records only, no app code.
 
