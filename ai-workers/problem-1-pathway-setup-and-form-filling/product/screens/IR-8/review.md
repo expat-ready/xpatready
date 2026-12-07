@@ -156,3 +156,69 @@ Verdict: Approve
 Feedback and state drops to ½ because of R3-I1, so the total is **9 / 10**: still a pass, but with an open Important.
 
 Verdict: Request changes
+
+## Fresh reviewer (whole diff aa92108474..fe56ee12dd)
+A fresh context with no earlier round on this PR (REVIEW.md §6: the round limit is reached and there is no `Lead allows round 3:` line). I read the whole of `git diff aa92108474..fe56ee12dd18f24096d88f8f3acfc1cc80d59b61` (30 files), the approved concept, the Lead 44 conditions, the three earlier rounds and the break report. Risky PR (permissions: `firm-scope.ts`), so §5 applies. I used :4498 only (never :4400), made no model calls (US$0), made no commit and changed no app code.
+
+**Summary: 0 Important, 3 Nit, 0 Pre-existing.**
+
+### What I ran
+* `check_ir8_trust_claims`: 10 passed, 0 failed. `check_ir8_trust` (scratch database): 40 passed, 0 failed. `check_ir8_trust_browser` on :4498, run twice: 30/30 both times.
+* My own Playwright walk on :4498 (script in the scratchpad, deleted from `studio/var/`):
+  * J1, visitor at 400 px: Pricing → "How we protect your data" → /trust. 4 cards, 4 counsel lines, no `/api` request, axe 0, no sideways scroll, 383 ms.
+  * J2, Owner at 1440 px: the live box drew in 371 ms. "152 of 184 firm tables walled · 14 platform-wide by design", Wall holds, and See which lists 32 names. Verify now by keyboard (Enter) gives the Sample answer and the button waits. Both links show; axe 0; no console or page errors.
+  * J3, Case Officer at 1024 px, 200 % (512 px at scale 2) and 400 px: no See which, no links, "Still to wall: 32 tables (case files).", axe 0, no sideways scroll.
+  * J4, no session: the page shows "Sign in to your firm"; `GET /live` and `POST /verify-chain` both answer 401.
+  * J5, break it: `?firmId=` on the query is ignored (the session firm's numbers). Two Verify presses at once for a Sample firm both answer 200, which is harmless because nothing is read.
+
+### Lead 44's conditions (#5594), on this head
+| Condition | Result |
+|---|---|
+| `probeWalls`: no firm id, its own random uuid, a fixed list checked against the catalogue, read-only, `xr_app` only, firm side only; `MODULE.md:35` names it | **Met.** `firm-scope.ts:675-695`: one parameter plus the time-out. It reads with no firm, then with `randomUUID()`. Each read is a `set transaction read only` transaction with its own statement time-out. The catalogue count of `PROBE_TABLES` must match, `current_user` must be `xr_app`, and the scope is rebuilt, so no bypass is carried in. `platform/MODULE.md:35` is amended. Tests cover a planted leak policy, the owner role, an unforced table, and a lock that ends in the time-out. |
+| Table names for Owner and Admin only | **Met.** `service.ts:24,73`: names are added per request; the cache holds numbers only. Test n3 and my J3. |
+| Verify bounds (P-937) | **Met:** each has a pass and a fail. Statement time-out per page (`chain-read.ts:24,29`). 15 s deadline between pages (`:20`). One run at a time per task, others 429 BUSY (`service.ts:107`). One per firm per 60 s (`:103`). Firm side only (401 with no session). The "per task" scope of the 60 s mark is earlier N1, accepted and left with the tech lead. |
+| Walls card "In progress" until #5534; "Unconfirmed: no counsel" on all security wording | **Met.** The R1.3 line is In progress, so the card is too (claims check, screenshot). The banner and every card carry the counsel line, firm and public pages alike. |
+| Forbidden paths untouched; no migration | **Met.** The diff names none of `person-link*`, `case-firm-door.ts`, `prisma/**`, `deploy/**`, `check_pf120_*`, `identity/**`, billing, Stripe or `App.tsx`. |
+
+### Earlier findings
+I1, N1-N3, R2-N1 and R3-I1 are all closed. **R3-I1 is fixed at the root cause.** `trust-page.tsx:83-84`: `refetchInterval` re-reads every 3 s only while `verify.running` is true. Browser check `C (reviewer R3-I1)` (`check_ir8_trust_browser.ts:125-132`) has the first read say running and the second say finished; the answer appears and the button waits the server's seconds. Without the interval, the `no-break` locator would time out and the check would fail. The breaker's I-1, m-2, m-4, R2-1, R2-2, R2-3 and R3-1 are fixed (each has a test). m-1 (BUSY shows that another firm is running) is the approved design.
+
+### Findings (Nit, at most 3)
+* **F-N1. Bug class: check misses a field.** `tests/check_ir8_trust_claims.ts:122-141` never reads `publicSentence` (breaker m-3, still open). Today's public copy matches the approved board (`design/layout.html:73-76`), and each public line shares its status field with the firm side, so nothing claims too much now. A later edit to a public sentence would still go unchecked. Fix: require that a public sentence on a card that is not Proven ends with "being proven" or names only rows that are Works.
+* **F-N2. Bug class: client and server disagree.** `trust-page.tsx:56` holds Verify for 60 s after a Sample answer (`own.at + 60_000`). The server sets no wait for Sample firms (`service.ts:99`), so after a reload the button is enabled again (J2). This is harmless, because Sample reads nothing. Fix: no client wait when the result is `sample`.
+* **F-N3. Bug class: wording.** `trust-page.tsx:21`: the link runs straight into the counsel line ("…In progress). Open the activity log Unconfirmed: no counsel.", see screenshot J2). Fix: add a full stop after the link, or put the link on its own line.
+
+### Builder's deviations
+These were judged in round 1 and I agree with each: `stillToWall` includes the case-side tables, Sample answers `sample`, the extra file `parts.tsx`, the two forced test edits, and `readChain` copies `verifyChain`'s loop. The walls classes move is checked: the removed block equals `tests/lib/walls-classes.ts` except that `sql` became a parameter.
+
+### Scores
+D1-D20 are as in round 1, with one change: D16 (testability) is now met, because every Lead bound and R3-I1 has a test that would fail without the change. D10 (plain words) is still partly met. D17 and D20 are simulated only. The BIC scorecard is N/A, because this is not case-side (concept §4c). The in-spirit BIC-11, BIC-14, BIC-18, BIC-19 and BIC-20 are met (J1-J3).
+
+### Journey test (reviewer role; the one score for this check)
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | J1-J3 done end to end |
+| Next step obvious | 1 | Check again, Verify now, and links only where the person holds the key |
+| Plain words | ½ | "firm tables walled", "platform-wide by design" (D10) |
+| Feedback and state | 1 | running → answer (R3-I1 check), too soon, cached time, failed box |
+| Correct data | 1 | UI = API = the suite's classes (152 + 14 + 32 = 198) |
+| Error recovery | 1 | a failed walls read is not cached; Check again recovers |
+| Accessibility and sizes | 1 | axe 0 at 400, 1024, 1440 and 200 %; keyboard reaches Verify |
+| Speed | 1 | < 0.4 s page and live box |
+| Visual quality | 1 | 1440 px and 400 px screenshots: PF-6 frame, two-column then one-column grid |
+| Trust and sources | 1 | every line names its R1.n and status; counsel line; Sample marked |
+| **Total** | **9.5 / 10** | Pass (8 or more, no 0) |
+
+### Could not check
+* A real mismatch, stop or running state on :4498. It has only Sample firms, and I did not tamper with the shared copy. The scratch-database API check and the stubbed browser states cover these.
+* `AWS_REGION` on Fargate (Unverified, BR-5).
+* A screen reader.
+* `qa/GRAPH.md`: it has no IR-8 entries.
+* Whether #5534 is merged: the local `origin/main` does not show it.
+
+### Questions (left-out work, P-582)
+* The definition of ready says this PR merges only after #5534. Who holds the auto-merge until then?
+* N1: is "one per firm per 60 s" meant per task (as built) or across tasks?
+* F-N1 (breaker m-3): should a later row check the public sentences?
+
+Fresh reviewer: Approve fe56ee12dd18f24096d88f8f3acfc1cc80d59b61
