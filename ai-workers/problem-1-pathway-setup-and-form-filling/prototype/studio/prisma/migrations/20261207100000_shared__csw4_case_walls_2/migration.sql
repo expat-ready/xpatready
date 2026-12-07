@@ -3,7 +3,8 @@
 -- after part 1, 20261206094900_shared__csw4_case_walls) and for person-link's own two tables, person_link_session and
 -- demo_message, now that person-link.ts runs its code and session paths in the link's firm. Policies, gates and
 -- trigger-function owners only, exactly as part 1: no table, column, key, index or default changes, no new role.
--- Stamped after CS-W2 part 7's 20261206173000_shared__csw2_evidence_firm_id (Lead 43: that one goes first).
+-- Stamped after CS-W2 part 7's 20261206173000_shared__csw2_evidence_firm_id (Lead 43: that one goes first), re-dated after
+-- main's 20261207020000_library-score-grids__qa906_fact_types (Lead 45 on #5534).
 -- Still on the gate's allow file (tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE): the six tables the four ALLOW files read
 -- (runtime_case, case_client, case_party_index, party, pack_work_pin, form_instance; a later part), case_client_counter
 -- (firm_key only), the trail and the bus.

@@ -1,6 +1,6 @@
 -- CS-W4 part 2 rollback (not a migration: Prisma reads only migration.sql). Run in one transaction, as the migration role,
 -- after the code is rolled back:
---   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f prisma/migrations/20261207010000_shared__csw4_case_walls_2/rollback.sql
+--   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f prisma/migrations/20261207100000_shared__csw4_case_walls_2/rollback.sql
 -- Drops the policies and gates, takes the walls off, and puts each trigger function the migration changed back as it was
 -- on main before it (owner the migration role, its own security and search_path, PUBLIC runs it), except one still used
 -- by a table walled before part 2. Functions the migration left alone (CS-W2's, already the reader's) are not listed;
@@ -62,4 +62,4 @@ END
 $match$;
 
 -- Breaker m3 (#5534): forget the migration, so a later deploy applies the walls again rather than skip them silently.
-DELETE FROM _prisma_migrations WHERE migration_name = '20261207010000_shared__csw4_case_walls_2';
+DELETE FROM _prisma_migrations WHERE migration_name = '20261207100000_shared__csw4_case_walls_2';
