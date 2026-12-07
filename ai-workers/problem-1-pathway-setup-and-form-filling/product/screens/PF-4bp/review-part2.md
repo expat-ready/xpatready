@@ -194,3 +194,50 @@ finding, with one more planted case in the M1 test.
 Not applicable (n/a, not scored), as in round 1. This PR has no person-facing page or route.
 
 Verdict: Approve 1c3cd0b7e4907248c4ba7e7a73d89d2a7943d84a
+
+## Round 3 (diff only, `1c3cd0b7e4..2c97f9da5fac6bfc63b8b8a61e9b8bdfbfe8a4dc`, one commit)
+
+Reviewer (did not build this), 7 Dec 2026. This is a push after round 2's Approve, so it is a diff-only round (P-293). No
+`Lead allows round 3:` line is on file; the caller asked for this round, so the verdict is also given on a `Fresh reviewer:`
+line (REVIEW.md §6) for the tech lead to take or leave. Only the diff was read. Suites, run from `prototype/studio`:
+`deploy/cdk` `npm test` **250 / 0**; `tests/check_pf4bp_passkey_port.ts` **39 / 0**. No deploy, no AWS, no paid call.
+
+**Summary: 0 Important, 1 Nit, 0 Pre-existing.**
+
+| Earlier finding | Fixed at the root? | Does the new test fail without the fix? |
+|---|---|---|
+| **N4 / breaker M1** (Fn::Sub) | Yes. `service-checks.ts:291-294` reads the `Fn::Sub` string in both forms (a string, or the first item of `[string, vars]`) for `${<client id>.<attr>}`, with `attr` other than `ClientId`. CloudFormation logical ids are alphanumeric, so the regex's id class is exact. `${!Literal}` escapes do not match, which is correct. The variable map in the array form is still walked, so a `GetAtt` placed there is caught by the existing rule. The walk now covers the whole template (`walk(t, "Template")`), not only Resources and Outputs. This only widens the check, and the real template still has no M1 finding. | Yes. Deleting the three Fn::Sub lines turns `passkey-client.test.ts` "fail (break M1)" red (249 / 1). The negative cases (`${Other.ClientSecret}`, `${AWS::Region}`, plain text) guard against false findings. The whole-template widening has no test of its own: reverting it to Resources + Outputs keeps 250 / 0. That is harmless, because it only adds coverage. |
+| **breaker m2** (weak modulus) | Yes. `webauthn.ts:111-117` checks n on its raw bytes. It must be 2048 to 4096 bits, odd, and not a probable prime (`checkPrimeSync`), and its leading byte must not be 0. The bit count is `len*8 - clz32(n[0]) + 24`, the true bit length once a leading zero is refused. | Yes for each rule on its own. Without the prime test: `prime: "accepted"`. Without the odd test: `even: "accepted"`. Without the 4096 cap: `huge: "accepted"`. Each run gives 38 / 1, and the file was restored with `git checkout`. |
+
+**Would a real authenticator's key be refused?** No. I generated 5 keys each at 2048, 3072 and 4096 bits
+(`generateKeyPairSync`, e = 65537) and all 15 were accepted. A real RSA modulus always has its top bit set (exact length) and is
+odd. It is the product of two primes, so `checkPrimeSync` returns false. The leading-zero refusal matches RFC 8230 §4 ("MUST
+utilize the minimum number of octets"). A spec-conformant authenticator never sends that form. The exponent check from round 2
+already refuses `00 01 00 01` the same way, so both checks fail closed in the same manner. No test covers the leading-zero
+refusal. It is a one-line rule, so this is not a finding.
+
+**Cost of `checkPrimeSync`.** I measured this on node v22.23.5. A real (composite) modulus costs one Miller–Rabin round. The
+whole `coseKey` takes about 2–3 ms at 2048 bits, 5–6 ms at 3072 and 13–15 ms at 4096. A hostile **prime** 4096-bit n runs every
+round and blocks the event loop for about **1.6–1.7 s**. Passing `{ checks: 1 }` does not shorten this (1.685 s; OpenSSL 3 picks
+its own round count). The exposure is small. The person must be signed in (`passkey.ts:79-85`). Each challenge allows one try.
+Only the local stand-in (`LocalPasskeys`) runs this code, while Cognito checks WebAuthn itself. The HTTP door with its limits
+is still to come (PR 2).
+
+### Nit
+**N5. A hostile prime modulus can block the event loop for about 1.6 s per registration attempt.** Bug class: *unbounded
+synchronous work on input*. `api/src/platform/identity/session/webauthn.ts:116` calls `checkPrimeSync`. Fix (choose one):
+- call async `checkPrime` from `registerFinish`, which is already async, so the work runs on the thread pool;
+- or name the cost in the outstanding-part list, so that PR 2's per-person registration limit covers it.
+
+Not a blocker: the code is the local stand-in only, the caller must be signed in, and each challenge allows one try.
+
+**Anything new broken:** nothing found. `asKey` still builds the key from the same `b(-1)`/`b(-2)` fields, after the new checks.
+The old `modulusLength` check is replaced by the byte-level count, which gives the same answer once a leading zero is refused.
+No template text changed in the diff, so no hash moved.
+
+### Journey score
+Not applicable (n/a, not scored), as in rounds 1 and 2. This PR has no person-facing page or route.
+
+Verdict: Approve 2c97f9da5fac6bfc63b8b8a61e9b8bdfbfe8a4dc
+
+Fresh reviewer: Approve 2c97f9da5fac6bfc63b8b8a61e9b8bdfbfe8a4dc
