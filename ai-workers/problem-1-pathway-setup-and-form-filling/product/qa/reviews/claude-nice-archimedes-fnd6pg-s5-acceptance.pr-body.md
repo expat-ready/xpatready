@@ -2,6 +2,8 @@ Title: clean-up stage 5 (acceptance): acceptance packs read outside paths throug
 
 **Held: stage 5 stays local until the Lead says 110 has landed.** No `.github/`, hook, tool, settings or `.claude/` file.
 
+Independent of the walks-paths gate PR (`claude/nice-archimedes-fnd6pg-s5-walks-paths`): no journey reads the changed acceptance files, so `tests/check_walk_plan.ts` stays 19/19 on this branch alone. The runtime area and the tests parts do need that PR first.
+
 ## What and why
 Track C3, clean-up stage 5, area 2 of 4 (`product/design/repo-cleanup-plan-2026-11-27.md` phase 5). The acceptance packs stop counting `..` levels to reach `prototype/`, `official-sources/` or the repository root, so the folder move (stage 6) changes `packages/repo-paths` `LAYOUT`, not the packs. Behaviour is unchanged.
 * `studio/engine/repo-paths.ts`, the studio's one door to `packages/repo-paths` (byte-identical to the runtime area's copy: whichever merges first adds it, the other merges cleanly).
