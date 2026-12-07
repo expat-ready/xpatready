@@ -4,7 +4,7 @@
 
 **This is readiness, not a report.** No auditor has looked; SOC 2 Type II is out of scope (P-947). The public "SOC 2 readiness" sentence belongs to the trust page (**PL-5 TRUST-EXTRAS**): see it there; it is not repeated here. *Legal points: Unconfirmed: no counsel.*
 
-**Tally (61 criteria):** met 26 · partly met 21 · gap 14.
+**Tally (61 criteria):** met 25 · partly met 22 · gap 14.
 
 ## Common criteria (Security), CC1–CC9
 | Criterion | Short name | Mapping |
@@ -29,7 +29,7 @@
 | CC6.1 | Logical access security | partly met: deny by default (R1.6 Works), walls per query (R1.4 Works); rest → R1.3 (QA-897), R1.5 |
 | CC6.2 | Registering and authorising users | met: firm owner invites staff (R1.92, R1.20 seats); our staff invited on company domains (R1.117) |
 | CC6.3 | Access changed and removed | met: lock-out on leaving and handover (R1.5 clause, R1.117 deactivate, check_pf117_deactivate_handover) |
-| CC6.4 | Physical access | met: carried by AWS (no premises hold data); AWS's own SOC 2 report to be obtained → C21 |
+| CC6.4 | Physical access | partly met: carried by AWS (no premises hold data); rest → GOV-4 (obtain and file AWS's own SOC 2 report) |
 | CC6.5 | Disposal of data and assets | met: keep periods and closing (R1.105), legal hold (R1.85) |
 | CC6.6 | Protection from outside threats | partly met: CloudFront, load balancer answers CloudFront only (PF-8cf); rest → DD-1 (headers, ZAP baseline) |
 | CC6.7 | Data in transit and movement restricted | partly met: HTTPS end to end, TLS-only buckets (AUD-2c); rest → DD-1 (HSTS, CSP) |

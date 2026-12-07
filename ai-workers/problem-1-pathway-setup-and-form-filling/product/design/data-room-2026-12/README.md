@@ -9,7 +9,7 @@ Row DD-4 (fourth track, P-947, 8 Dec): "A readiness and data-room pack … Every
 | 3 | PRODUCT §1 refreshed | `product-s1-refresh.md` | the section's own form | `MVP-CHECKLIST.md`, qa register, C4 pages |
 | 4 | C4 context diagram | `c4-context.md` | C4 model level 1, Mermaid `C4Context` | `integrations/adapters.ts`, outside adapters |
 | 5 | C4 container diagram | `c4-container.md` | C4 model level 2, Mermaid `C4Container` | `prototype/studio/` layout, `Dockerfile`, `deploy/cdk/` |
-| 6 | SBOM export (CycloneDX) | `sbom/studio-production.cdx.json`, `sbom/infra-cdk-production.cdx.json` | CycloneDX 1.5 JSON | tool: `npm sbom --sbom-format cyclonedx --omit dev --package-lock-only` (commands in `sbom-and-licence-scan.md`) |
+| 6 | SBOM export (CycloneDX) | `sbom/studio-full-tree.cdx.json` (today's image), `sbom/studio-production.cdx.json`, `sbom/env-node-production.cdx.json`, `sbom/infra-cdk-production.cdx.json` | CycloneDX 1.5 JSON | tool: `npm sbom --sbom-format cyclonedx --omit dev --package-lock-only` (commands in `sbom-and-licence-scan.md`) |
 | 7 | Licence scan | `sbom-and-licence-scan.md` | SPDX ids from the SBOM | tool: the SBOM's `licenses` field counted by the named `python3` command; undeclared ones read in their LICENSE files |
 | 8 | DORA snapshot through skill cto-review | `dora-snapshot.md` | DORA's five metrics | tool: `python3 tools/measures.py --days 7 --ref origin/main`; baseline `design/dora-baseline-2026-11-28.md` |
 | 9 | Data map | `data-map.md` | PIPEDA Schedule 1 inventory; Law 25 s. 17 | C4 pages, `prisma/`, qa register |
