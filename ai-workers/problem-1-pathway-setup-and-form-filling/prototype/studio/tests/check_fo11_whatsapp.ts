@@ -130,6 +130,7 @@ for (const d of readdirSync(MIG).filter((x) => /^\d{14}_/.test(x)).sort()) execF
 process.env.DATABASE_URL = URL;
 const { WhatsAppAccounts, ownerOf, pinDeriver, STORAGE_WORDS, PRIVACY_LINES } = await import("../api/src/front-office/whatsapp/accounts.ts");
 const { WhatsAppSettings, ConnectBody } = await import("../api/src/front-office/whatsapp/routes.ts");
+const { parseInput } = await import("../api/src/platform/http/input.ts");
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: URL, options: "-c TimeZone=UTC" }) });
 
 try {
@@ -204,6 +205,9 @@ try {
   ok("FO-11 C4 fail (Lead 48): a token Meta refuses saves nothing new (TOKEN_REVOKED) and the firm keeps its account", badToken === "TOKEN_REVOKED" && (await accounts.view(B.id)).connected, badToken);
   const trimmed = ConnectBody.safeParse({ accessToken: `  ${TOKEN}\n`, wabaId: WABA, phoneNumberId: PHONE });
   ok("FO-11 C6 pass (review nit 2): a typed token with spaces or a line break at its ends is taken trimmed", trimmed.success && (trimmed.data as { accessToken: string }).accessToken === TOKEN);
+  const unknownField = (() => { try { parseInput(ConnectBody, { code: "AQSamplecode12345", wabaId: WABA, phoneNumberId: PHONE, pf28Unknown: "x" }); return null; } catch (e) { return (e as { getResponse(): { status: number; fields: Record<string, string> } }).getResponse(); } })();
+  ok("FO-11 C6 fail (CI parts 19, PF-28): an unknown field is 422 naming it (one strict object, not a union)", unknownField?.status === 422 && Object.hasOwn(unknownField.fields ?? {}, "pf28Unknown"), unknownField);
+  ok("FO-11 C6 fail: a body naming neither a code nor a token is refused", !ConnectBody.safeParse({ wabaId: WABA, phoneNumberId: PHONE }).success);
   ok("FO-11 C6 fail: a body naming both a code and a token is refused", !ConnectBody.safeParse({ code: "AQSamplecode12345", accessToken: TOKEN, wabaId: WABA, phoneNumberId: PHONE }).success);
   // Reconnect replaces, one account per firm.
   const v2 = await accounts.connect(ownerA, { code: server.code(), wabaId: WABA, phoneNumberId: PHONE });

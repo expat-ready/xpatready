@@ -32,12 +32,16 @@ export const KEY = "agent/integration-whatsapp:manage";
 
 type R = { platform?: StaffContext };
 const Empty = z.strictObject({});
-/** Embedded Signup's code, or (Lead 48, 7 Dec) a token from Meta's app dashboard typed in by the Owner; never both. */
-export const ConnectBody = z.union([
-  z.strictObject({ code: SignupCode, wabaId: MetaId, phoneNumberId: MetaId }),
+/** Embedded Signup's code, or (Lead 48, 7 Dec) a token from Meta's app dashboard typed in by the Owner; never both.
+ *  One strict object (not a union), so an unknown field is answered 422 naming it, as PF-28's rule asks (CI parts 19 on #5791). */
+export const ConnectBody = z.strictObject({
+  code: SignupCode.optional(),
   // Review nit 2: a token copied from Meta's dashboard often carries a space or line break at its ends.
-  z.strictObject({ accessToken: z.string().trim().pipe(WhatsAppCredential.shape.accessToken), wabaId: MetaId, phoneNumberId: MetaId }),
-]);
+  accessToken: z.string().trim().pipe(WhatsAppCredential.shape.accessToken).optional(),
+  wabaId: MetaId, phoneNumberId: MetaId,
+}).refine((b) => (b.code === undefined) !== (b.accessToken === undefined), { path: ["code"], message: "Give the sign-up code or a token, not both." })
+  .transform((b): { wabaId: string; phoneNumberId: string } & ({ code: string } | { accessToken: string }) =>
+    b.code !== undefined ? { code: b.code, wabaId: b.wabaId, phoneNumberId: b.phoneNumberId } : { accessToken: b.accessToken as string, wabaId: b.wabaId, phoneNumberId: b.phoneNumberId });
 
 const notHere = (why: string | null) => problem(503, "Not available", why ?? "WhatsApp is not available on this server yet. Nothing was changed.", { code: "WHATSAPP_NOT_AVAILABLE" });
 const STATUS: Record<WhatsAppConnectRefused["code"], number> = { CODE_INVALID: 422, NUMBER_NOT_IN_ACCOUNT: 422, PIN_MISMATCH: 409, NUMBER_IN_USE: 409, TOKEN_REVOKED: 409, NOT_CONNECTED: 409, META_UNAVAILABLE: 502 };
