@@ -47,3 +47,30 @@ Actual: delivered is `applied` and read is `repeated`, so only the DELIVERED eve
 * Walls and triggers: insert-only (update, delete and truncate refused), another firm's person refused, PF-12's forced policy in place.
 
 Verdict: Changes on d93f32f41918c68b2e271933d9c4d815422a9e83: M1, M2 (Major); M3, m4, m5, m6, m7 (Minor).
+
+## Round 2 on 7acb7563c2a9c18afc969538b70690eec9b15c57
+
+Diff since d93f32f4 only. The suite passes: 53/0. Harness: a scratch database `xr_studio_brkwa2_<pid>` on 127.0.0.1:54329 (every migration, the Sample seed). Through PF-12's walled pool it runs `frontOfficeEraser.erase` inside `withFirm`, with the job's `pf21d.*` settings, and calls `WhatsAppHook` directly. The owner's psql is used for the trigger cases. The harness is kept outside the repository, and the database was dropped. Never :4400.
+
+### Fixes rechecked
+* **M1 held.** Setup: S has phone N_S. L (N_L) is merged into S, and LL (N_LL) is merged into L. Unmatched rows come from N_S, N_L and N_LL, plus one from Y's number. Firm B has its own unmatched row and a matched row from N_S. Under S's claim the eraser answers `ERASED "Cleared: unmatched WhatsApp messages 3, person 1, merged-away records 2, WhatsApp messages 1."`. The three unmatched rows and S's matched row read `Erased.`, Y's row and both firm B rows are untouched, and the phones of S, L and LL are null afterwards (the step runs before "person"). A rerun gives `NOTHING`. Outside a claim, erasing S answers KEPT with 4 rows counted, which includes the merged records' numbers (KEPT_SQL loops over every record).
+* **Widened trigger held.** Each attempt was refused with `UPDATE refused`: firm B's claim on its own N_S person against firm A's unmatched N_S row, with the session in firm B or in firm A; claim Y (another person in the firm) on N_S; and a claim on the merged-away L against the survivor S's number. A claim on L does open LL's number (LL is merged into L). That is the same chain `fo_compliance_erasure_names` already follows, so it is consistent. Firm B's own claim on firm B's row passes, as expected. A stale `pf21d.claim` makes the step throw 42501, which aborts that run. The other insert-only steps behave the same way, and the job always sets the claim, so this is not new.
+* **M2 held at item level.** These items are skipped one by one, the rest is stored, and the answer is 200: a null, a string or an array as an item; `timestamp` 1.5 or -1; a 65537-character text; and a status error `code` that is an object (stored as no code). Inside one change, the same wamid twice gives `messages 1, repeated 1`.
+* **M3 held.** `"a\ud800b"` is stored as `61 efbfbd 62`, not a 500. A body of NUL, NUL, space is stored as null.
+* **m4 held.** The SHA-256 digests are compared. The suite's WA12 multi-byte token answers 403. An empty token answers 403. **m5 held** (WA11, bytes A against bytes B). **m6 held.** A 181-character wamid is skipped. On 180, delivered then read gives two events, and `<wamid>:<status>` is at most 190 characters.
+* **PF-28 handshake (`WaHandshakeQuery`) held.** Strict, so an unknown field answers 422 without the challenge (WA6). Each field is optional, so a missing field gets the handshake's own 403. The 256 cap is above the setting's 16–128 rule (settings.ts:69).
+
+### New findings
+**r2-m1 (Minor): a change-level field the schema refuses still refuses the whole signed delivery, for every firm in it.**
+Steps: one signed envelope with two changes. The first is on firm B's number with a valid text. The second is on firm A's number with `messaging_product` of 31 characters, or with 101 `messages`.
+Actual: `422 entry.0.changes.1.value.messaging_product: at most 30` (or `messages: at most 100`), and firm B's text is not stored (count 0). Meta retries the same bytes, and they fail the same way every time. `Change` (webhook.ts:78-87) and `WaEnvelope` (`entry.id` ≤60, changes ≤50, entry ≤50) are still parsed all at once. Meta is unlikely to send these shapes (it sends `"whatsapp"`; its batch size is Unconfirmed: Meta's pages are not reachable from here), so the risk is low. Reading each change on its own, as the items now are, would close the gap.
+
+**r2-m2 (Minor): the reason given for not exporting unmatched rows covers only one of the two ways a row becomes unmatched.**
+The PR body (I3) says "an unmatched message is on a number two people share". A row is also unmatched when no person had the number when it came in. If exactly one person adds that number later, that person's claimed erasure clears the row (above), but their access export never shows it. So the erasure reaches the row and the export does not. This is a design point for the tech lead, not a defect in the code.
+
+Note (not a finding): a skipped item leaves only a log line (part and field). A STOP inside an item the schema refuses (for example a numeric `from`) answers 200, so Meta does not retry it, and it suppresses nothing (count 0). Meta's documented shapes pass the schema, so this is noted for the row's Mac check.
+
+### Still held from round 1
+Cross-firm STOP and statuses, signature refusals, insert-only (update, delete and truncate), the PF-12 wall, and no words or secret in the logs (suite WA1–WA9 and WA14).
+
+Verdict: Approve 7acb7563c2a9c18afc969538b70690eec9b15c57
