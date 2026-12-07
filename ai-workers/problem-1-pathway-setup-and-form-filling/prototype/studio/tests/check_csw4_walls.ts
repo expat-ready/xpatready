@@ -20,7 +20,7 @@ import { join } from "node:path";
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
 /** CS-W4's walls migrations: part 1's 23 tables, then part 2's 21 (CS-W4-pl, Lead 43 on #5094). */
-const WALLS = ["20261206094900_shared__csw4_case_walls", "20261207010000_shared__csw4_case_walls_2"];
+const WALLS = ["20261206094900_shared__csw4_case_walls", "20261207010000_shared__csw4_case_walls_2", "20261207020000_shared__csw4_case_walls_3"];
 const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
 const PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
 const urlOf = (db: string, user = "xr_studio") => `postgresql://${user}@127.0.0.1:54329/${db}`;
@@ -33,8 +33,11 @@ const u = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}
 const [FA, FB] = [u(4401), u(4402)];
 
 // ------------------------------------------------------------------------------------------------------- 1. the list
-/** The tables the migration forces: its one ARRAY[...] of the walls loop. */
-const FORCED = WALLS.flatMap((w) => [...read(`prisma/migrations/${w}/migration.sql`).split("FOREACH t IN ARRAY ARRAY[")[1].split("]")[0].matchAll(/'(\w+)'/g)].map((m) => m[1]));
+/** The tables a migration's walls loop forces (inside `DO $walls$`), or its no-firm guard counts (inside `DO $nullfirm$`). */
+const listIn = (w: string, block: string) => [...((read(`prisma/migrations/${w}/migration.sql`).split(`DO $${block}$`)[1] ?? "").split("FOREACH t IN ARRAY ARRAY[")[1] ?? "").split("]")[0].matchAll(/'(\w+)'/g)].map((m) => m[1]);
+const WALLED = WALLS.map((w) => listIn(w, "walls"));
+/** The tables the migrations force. */
+const FORCED = WALLED.flat();
 /** The gate's allow file: tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE, its keys. */
 const pf12 = read("tests/check_pf12_walls.ts");
 /** PF-12's allow-list of firm-fill functions that stay SECURITY INVOKER (tests/check_pf12_walls.ts FIRM_FILL_INVOKER), its keys. */
@@ -92,7 +95,7 @@ function theList() {
   const map = models(), allowText = ALLOW.map((f) => [f, read(f)] as const);
   const readers = (t: string, files = allowText) => files.filter(([, x]) => queries(x, t, map.get(t))).map(([f]) => f.slice(8, -3));
   const offending = FORCED.map((t) => [t, readers(t)] as const).filter(([, r]) => r.length);
-  ok(`CS-W4 list pass: the migration forces ${FORCED.length} case tables, none read or written by a file on CS-W3's ALLOW list (${ALLOW.length} files)`, FORCED.length === 44 && new Set(FORCED).size === 44 && offending.length === 0, offending);
+  ok(`CS-W4 list pass: the migration forces ${FORCED.length} case tables, none read or written by a file on CS-W3's ALLOW list (${ALLOW.length} files)`, FORCED.length === 49 && new Set(FORCED).size === 49 && offending.length === 0, offending);
   const overlap = FORCED.filter((t) => ELSEWHERE.includes(t));
   ok("CS-W4 list pass: no forced table is still on the gate's allow file (tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE), and the allow file keeps the other case-side tables", overlap.length === 0 && ELSEWHERE.includes("runtime_case") && ELSEWHERE.includes("case_client"), overlap);
   // Not on ALLOW's account: the trail, the bus, a firm_key-only table, and the two link tables person-link.ts still reads
@@ -104,7 +107,9 @@ function theList() {
   // match (search/party-search reads case_party_index and runtime_case); kept for the Lead's next part (asked on part 2's PR).
   // The four CS-W2 part evidence tables (#5488), firm tables since that part, which no ALLOW file reads: Lead 40 on #5429,
   // CS-W4's sweep forces their walls; not in part 2's migration (asked on part 2's PR).
-  const NEXT: string[] = ["party", "checklist_line", "document_review", "read_value", "answer_check"];
+  // CS-W4 part 3a (QA-897) walled those five (20261207020000_shared__csw4_case_walls_3). NEXT is empty until a table loses its
+  // last ALLOW reader (part 3b: runtime_case, case_client, case_party_index, pack_work_pin, form_instance).
+  const NEXT: string[] = [];
   const stillAllowed = ELSEWHERE.filter((t) => !["audit_event", "module_event", "case_client_counter", ...NEXT].includes(t)).filter((t) => readers(t).length === 0);
   ok("CS-W4 list pass: each case table left on the allow file is still read or written by an ALLOW file (when the last one moves, it is walled next)", stillAllowed.length === 0, stillAllowed);
   const planted = [["api/src/zz-planted.ts", "export const x = (db: any) => db.signStep.findMany({});"] as const, ...allowText];
@@ -240,24 +245,36 @@ function walls(db: string, round: number) {
     and (has_function_privilege('xr_app', p.oid, 'EXECUTE') or has_function_privilege('xr_staff_bypass', p.oid, 'EXECUTE'))`);
   ok(`CS-W4 round ${round} fail (breaker run 2 M2): no reader-owned function that builds SQL at run time is runnable by xr_app or xr_staff_bypass (fo_dup_live_party among them)`, dynamic === "", dynamic);
   if (round === 1) {
-    // Lead 44 on #5534: part 2's migration refuses to wall a table holding a row with no firm (its $nullfirm$ block, run
-    // here as written): passes on the seeded copy, refuses with one demo_message row whose firm_id is NULL (replica role:
-    // the fill trigger and the keys are skipped, as an old row would have it), naming the table and its count.
-    const guard = /DO \$nullfirm\$[\s\S]*?\$nullfirm\$;/.exec(readFileSync(join(MIG, WALLS[1], "migration.sql"), "utf8"))?.[0] ?? "";
-    const clean = errIn(db, guard);
-    // The first of the 21 tables whose seeded row, copied with no firm, can be written (some seeded values break a check
-    // constraint when copied); the guard must then refuse, naming that table and 1.
-    const PART2 = FORCED.slice(FORCED.length - 21);
-    let used = "", refused = "";
-    for (const t of PART2) {
-      refused = errIn(db, `begin; set local session_replication_role = replica;
-        insert into ${t} select * from jsonb_populate_record(null::${t}, (select to_jsonb(r) || jsonb_build_object('firm_id', null) || case when to_jsonb(r) ? 'id' then jsonb_build_object('id', '${u(990001)}') else '{}' end from ${t} r limit 1));
-        ${guard} rollback;`);
-      if (/rows with no firm/.test(refused)) { used = t; break; }
+    // Lead 44 on #5534: parts 2 and 3a refuse to wall a table holding a row with no firm (each migration's $nullfirm$ block,
+    // run here as written): it passes on the seeded copy; then one row with firm_id NULL is written with the replica role
+    // (the fill trigger and the keys are skipped, as an old row would have it): the first of the part's tables whose seeded
+    // row can be copied that way (some seeded values break a check constraint when copied), or a new party row when none
+    // can (a fresh seed has no party or evidence row). The guard must refuse, naming that table and 1. Round 2 Nit 1: the
+    // guard counts exactly the tables its walls loop forces.
+    for (const [i, w] of WALLS.entries()) {
+      if (i === 0) continue;   // part 1 has no guard
+      const part = i === 1 ? "2" : "3a", tables = WALLED[i];
+      const guard = /DO \$nullfirm\$[\s\S]*?\$nullfirm\$;/.exec(readFileSync(join(MIG, w, "migration.sql"), "utf8"))?.[0] ?? "";
+      const clean = errIn(db, guard);
+      let used = "", refused = "";
+      for (const t of tables) {
+        if (sqlIn(db, `select count(*) from ${t}`) === "0") continue;
+        refused = errIn(db, `begin; set local session_replication_role = replica;
+          insert into ${t} select * from jsonb_populate_record(null::${t}, (select to_jsonb(r) || jsonb_build_object('firm_id', null) || case when to_jsonb(r) ? 'id' then jsonb_build_object('id', '${u(990001)}') else '{}' end from ${t} r limit 1));
+          ${guard} rollback;`);
+        if (/rows with no firm/.test(refused)) { used = t; break; }
+      }
+      if (!used && tables.includes("party")) {
+        refused = errIn(db, `begin; set local session_replication_role = replica;
+          insert into party (id, workspace_id, firm_id) values ('${u(990001)}', (select id from workspace limit 1), null);
+          ${guard} rollback;`);
+        if (/rows with no firm/.test(refused)) used = "party";
+      }
+      ok(`CS-W4 part ${part} fail (Lead 44): the migration's guard refuses a walled table holding a row with no firm, naming the table and its count; it passes when there is none; it counts exactly the tables it walls`,
+        guard !== "" && clean === "" && used !== "" && new RegExp(`rows with no firm[\\s\\S]*\\b${used}: 1\\b`).test(refused)
+          && JSON.stringify(listIn(w, "nullfirm")) === JSON.stringify(tables) && tables.every((t) => sqlIn(db, `select count(*) from ${t} where firm_id is null`) === "0"),
+        { used, clean: clean.slice(0, 200), refused: refused.slice(0, 300), guardList: listIn(w, "nullfirm").length, walls: tables.length });
     }
-    ok("CS-W4 part 2 fail (Lead 44): the migration's guard refuses a walled table holding a row with no firm, naming the table and its count; it passes when there is none",
-      guard !== "" && clean === "" && used !== "" && new RegExp(`rows with no firm[\\s\\S]*\\b${used}: 1\\b`).test(refused) && PART2.every((t) => sqlIn(db, `select count(*) from ${t} where firm_id is null`) === "0"),
-      { used, clean: clean.slice(0, 200), refused: refused.slice(0, 300) });
     sqlIn(db, "grant execute on function fo_dup_live_party() to public");
     const again = sqlIn(db, `select coalesce(string_agg(p.proname, ','), '') from pg_proc p where p.proowner = 'xr_wall_reader'::regrole and regexp_replace(p.prosrc, 'execute\\s+(function|procedure)', '', 'gi') ~* '\\mexecute\\M' and has_function_privilege('xr_app', p.oid, 'EXECUTE')`);
     ok("CS-W4 fail (planted, breaker run 2 M2): with fo_dup_live_party open to PUBLIC again, the line above names it", again === "fo_dup_live_party", again);
