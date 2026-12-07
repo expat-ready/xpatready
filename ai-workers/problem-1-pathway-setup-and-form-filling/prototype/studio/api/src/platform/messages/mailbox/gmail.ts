@@ -175,6 +175,8 @@ export class GmailMailbox implements MailboxPort {
   }
 
   async listChanges(conn: MailboxConn, cursor: string): Promise<MailboxChanges> {
+    // A Gmail cursor is a history id; anything else (a Graph state, L-52m r1 nit 2) never reaches Google.
+    if (!/^[0-9]{1,30}$/.test(cursor)) throw new MailboxRefused("NOT_FOUND", "The mailbox's sync place is not one Google gave.");
     const q = new URLSearchParams({ startHistoryId: cursor, historyTypes: "messageAdded", maxResults: "100" });
     const { json } = await this.call(conn, "GET", `history?${q}`);
     const history = Array.isArray(json.history) ? json.history as { id?: string; messagesAdded?: { message?: { id?: string } }[] }[] : [];

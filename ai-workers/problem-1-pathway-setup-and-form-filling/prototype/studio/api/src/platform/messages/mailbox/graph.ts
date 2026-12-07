@@ -77,10 +77,11 @@ export function graphCursor(inbox: Place, sent: Place): string {
 }
 export function parseGraphCursor(cursor: string): [Place, Place] {
   const m = /^graph:([ds])([A-Za-z0-9%._~-]+):([ds])([A-Za-z0-9%._~-]+)$/.exec(MailboxCursor.safeParse(cursor).success ? cursor : "");
-  if (!m) throw new MailboxRefused("NOT_FOUND", "The mailbox's sync place is not one Microsoft gave: it starts again.");
+  // The caller does not start again by itself (review r1, pre-existing 4): the words say only what is wrong.
+  if (!m) throw new MailboxRefused("NOT_FOUND", "The mailbox's sync place is not one Microsoft gave.");
   const open = (k: string, v: string): Place => { const t = decodeURIComponent(v); return { kind: k as "d" | "s", token: t }; };
   try { return [open(m[1]!, m[2]!), open(m[3]!, m[4]!)]; }
-  catch { throw new MailboxRefused("NOT_FOUND", "The mailbox's sync place is not one Microsoft gave: it starts again."); }
+  catch { throw new MailboxRefused("NOT_FOUND", "The mailbox's sync place is not one Microsoft gave."); }
 }
 
 type Addr = { emailAddress?: { address?: string } };
@@ -166,17 +167,22 @@ export class GraphMailbox implements MailboxPort {
   }
 
   /** A delta page's next place, from its @odata.nextLink or @odata.deltaLink: only the token is kept, and only from a link on
-   *  Graph's own host, so a stored cursor never names an address of its own. */
+   *  Graph's own host, so a stored cursor never names an address of its own. Which link it is says whether the round is
+   *  done; which parameter it carries ($deltatoken or $skiptoken) is Graph's choice and is sent back as it came: a delta
+   *  link can carry a $skiptoken (delta-query-messages, the changeType sample; review r1 I1). The token is checked at its
+   *  stored (encoded) length before the page is used, so a token the cursor cannot hold never consumes a page (r1 nit 3). */
   private placeOf(json: Record<string, unknown>): { place: Place; done: boolean } {
-    const link = typeof json["@odata.nextLink"] === "string" ? { s: json["@odata.nextLink"] as string } : typeof json["@odata.deltaLink"] === "string" ? { d: json["@odata.deltaLink"] as string } : null;
-    if (!link) throw UNEXPECTED();
-    const [kind, href] = "s" in link ? ["s" as const, link.s] : ["d" as const, link.d];
+    const next = json["@odata.nextLink"], delta = json["@odata.deltaLink"];
+    const href = typeof next === "string" ? next : typeof delta === "string" ? delta : null;
+    if (href === null) throw UNEXPECTED();
     let u: URL;
     try { u = new URL(href); } catch { throw UNEXPECTED(); }
     if (u.origin !== new URL(this.api).origin) throw UNEXPECTED();
-    const kept = u.searchParams.get(kind === "s" ? "$skiptoken" : "$deltatoken");
-    if (!kept || kept.length > 1500) throw UNEXPECTED();
-    return { place: { kind, token: kept }, done: kind === "d" };
+    const d = u.searchParams.get("$deltatoken"), s = u.searchParams.get("$skiptoken");
+    if ((d === null) === (s === null)) throw UNEXPECTED();
+    const place: Place = d !== null ? { kind: "d", token: d } : { kind: "s", token: s! };
+    if (!place.token || enc(place.token).length > 2000) throw UNEXPECTED();
+    return { place, done: typeof next !== "string" };
   }
 
   private deltaPath(folder: string, p: Place): string {
@@ -230,7 +236,8 @@ export class GraphMailbox implements MailboxPort {
   }
 
   async fetchMessage(conn: MailboxConn, id: string): Promise<MailboxMessage> {
-    if (!/^[A-Za-z0-9_=+/-]{1,1024}$/.test(id)) throw new MailboxRefused("NOT_FOUND", "Not found in the mailbox.");
+    // Any id listChanges can list is read (break r1 m4); it is percent-encoded into the path.
+    if (!/^[!-~]{1,1024}$/.test(id)) throw new MailboxRefused("NOT_FOUND", "Not found in the mailbox.");
     const select = "id,conversationId,internetMessageId,internetMessageHeaders,from,toRecipients,ccRecipients,subject,sentDateTime,receivedDateTime,body";
     const { json } = await this.call(conn, "GET", `me/messages/${encodeURIComponent(id)}?$select=${select}`, { prefer: ['outlook.body-content-type="text"'] });
     const headers = Array.isArray(json.internetMessageHeaders) ? json.internetMessageHeaders as { name?: unknown; value?: unknown }[] : [];
@@ -243,7 +250,8 @@ export class GraphMailbox implements MailboxPort {
       sent_at: new Date(Number.isFinite(at) ? at : 0).toISOString(),
       text: (typeof body?.content === "string" && String(body.contentType).toLowerCase() === "text" ? body.content : "").slice(0, 1_000_000),
     });
-    if (!r.success) throw new MailboxRefused("PROVIDER_ERROR", "The message could not be read.");
+    // The message asked for, or none (break r1 m7): another id would be filed under the wrong key on every run.
+    if (!r.success || r.data.provider_message_id !== id) throw new MailboxRefused("PROVIDER_ERROR", "The message could not be read.");
     return r.data;
   }
 
@@ -252,7 +260,8 @@ export class GraphMailbox implements MailboxPort {
     // thread_key is not sent. sendMail answers 202 with no body: no id, never a made-up one (ruling 2).
     const m = MailboxOutgoing.parse(input);
     const { status } = await this.call(conn, "POST", "me/sendMail", { body: Buffer.from(mimeText(m), "utf8").toString("base64"), type: "text/plain" });
-    if (status !== 202) throw new MailboxRefused("PROVIDER_ERROR", "The mailbox did not confirm the message.");
+    // 202 is documented; any other 2xx is still taken (break r1 m2): a refused try would send the client the same mail again.
+    if (status < 200 || status > 299) throw new MailboxRefused("PROVIDER_ERROR", "The mailbox did not confirm the message.");
     return { provider_message_id: null };
   }
 

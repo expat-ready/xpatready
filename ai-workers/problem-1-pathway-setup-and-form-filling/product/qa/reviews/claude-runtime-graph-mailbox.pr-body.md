@@ -34,12 +34,29 @@ Mutation: graph.ts send returns the stand-in's id -> G3 fail "no id is made up" 
 Mutation: graph.ts listChanges without the room check (takes an oversized page) -> G2 fail "a page of 101 when 100 is the room" fails (exit 1)
 Mutation: graph.ts placeOf without the host check -> G2 fail "a next or delta link on another host is refused" fails (exit 1)
 Mutation: migration.sql without the graph alternative -> G2 database pass fails (exit 1)
+Mutation: graph.ts placeOf requiring $deltatoken on a delta link (the round 1 code) -> the r1 I1 case stops the check (exit 1)
+Mutation: sync.ts without the NOT_FOUND reset -> PF-19mi L-52m M1 pass fails (exit 1)
 
 ## Checks
-* `tsx studio/tests/check_pf19mc_graph.ts`: 58 passed, 0 failed (exit 0).
-* `tsx studio/tests/check_pf19mc_connect.ts` and `tsx studio/tests/check_pf19mi_inbound.ts`: see the next push's line (running).
+* After round 1's fixes: `run-suites.sh --only` check_pf19mc_graph 62/62, check_pf19mc_connect 85/85, check_pf19mi_inbound 94/94, check_pf19m_mailbox_schema 52/52 (exit 0); each mutation above run and caught (exit 1), then reverted.
+* `run-suites.sh --only` the mailbox and messages suites at 96ee562955 (exit 0): check_pf19mc_graph 58/58, check_pf19mc_connect 83/83, check_pf19mi_inbound 92/92, check_pf19m_mailbox_schema 52/52, check_pf19b_sending 42/42, check_pf19b_mail 29/29, check_pf19b2_ses 46/46, check_pf19b3_delivery 24/24. `--changed` selects ALL (a migration and a shared contract), so the PR's check runs the rest.
+* `migration-slots.py check origin/main..HEAD`: PASS (1 new migration).
 * Type check of `api` (`tsc --noEmit -p api`): no error in the changed files.
-* Not run yet: `run-suites.sh --changed`, `graph.mjs --check`, `count-any.mjs`, the mutations; no walk at 1440 px (no screen in this item: nothing visible changes).
+* `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base.
+* No walk at 1440 px: no screen in this item, nothing visible changes.
+
+## Review findings, each answered once
+Round 1 on 96ee562955 (reviewer: Changes; breaker: open Major). Both said their shell calls were refused by the safety check, so neither ran a test; I re-ran every suite and mutation myself (Checks).
+* **Reviewer I1, Important (graph.ts placeOf: a delta link carrying `$skiptoken`, as delta-query-messages' changeType sample shows, was refused, and the mailbox's sync stopped for good): fixed.** The link type says whether the round is done; the parameter it carries is kept and sent back as it came. Fail test: G2 (r1 I1), a stand-in that ends rounds with `$skiptoken` delta links; mutation above.
+* **Breaker M1, Major, = reviewer pre-existing 4 (a sync place the provider no longer knows, Graph 410 or Gmail 404, failed every run for good, and graph.ts said "it starts again"): fixed in `sync/sync.ts`** (a file under the row's `mailbox/` touch list): NOT_FOUND from the place clears `sync_cursor`, sets `last_error_code = sync_restarted` (a person sees that mail in the gap may be missing; a check clears it), and the next run probes afresh. The words in graph.ts no longer promise a restart. Fail test: PF-19mi L-52m M1 pass and fail; mutation above.
+* **Reviewer nit 2 (the probe case no longer pins Gmail to digits): fixed.** `MailboxCursor` drops the unused `digits:digits` form; check_pf19mc_connect C1 (L-52m r1 nit 2) pins Gmail's probe to digits, and gmail.ts refuses a cursor that is not a history id before it reaches Google.
+* **Reviewer nit 3 = breaker m1 (token caps disagreed): fixed.** placeOf checks the encoded length (at most 2,000) before the page is used. Test: G2 (r1 nit 3).
+* **Breaker m2 (a 200/204 from sendMail would be retried and the client mailed again): fixed**, any 2xx is sent, no id. Test: G3 (break r1 m2).
+* **Breaker m3 (the database took a token over 2,000 that the code refuses): fixed**, the check caps each token at 2,001 with its kind letter. Test: G2 database fail.
+* **Breaker m4 (an id with . % ? ~ listed but never read): fixed**, fetch takes any printable id, percent-encoded. Test: G3 (break r1 m4).
+* **Breaker m7 (a message answered under another id): fixed**, refused as PROVIDER_ERROR. Test: G3 (break r1 m7).
+* **Breaker m5 (429/503 and Retry-After), m6 (no reply size limit), m8 (a scope spelled by resource id refuses the grant): not in this PR**, one-line reasons: m5 and m6 are Gmail's behaviour too (one shared rule belongs to the sync row, not one adapter); m8 fails safe (no connection, nothing exposed) and needs a real Microsoft tenant's answer to spell correctly, so it waits for the app registration (P-621).
+* **Reviewer question 1 (folders other than Inbox and Sent Items):** recommendation: a later row (all folders, or the ones the firm picks); Gmail's history covers every label, so this is a known gap, said here.
 
 ## Deviations (said, not silent)
 * Ruling (1)'s "provider id column": read as above, no column added (question below).

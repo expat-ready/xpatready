@@ -285,6 +285,21 @@ try {
     const clean = mail("client-a@sample.example", "info@firm-a.example");
     await syncQ.syncMailbox(A.id, INFO_A);
     ok("PF-19mi R2 nit 2: the next clean run clears message_unreadable", (await db.msgMailbox.findUnique({ where: { id: INFO_A } }))?.lastErrorCode === null && (await row(INFO_A, clean.id))?.filedId === PROS_A.id);
+    // L-52m break r1 M1: a sync place the provider no longer knows (Gmail 404, Graph 410) → cleared, said, and the next
+    // run starts from a fresh probe; a PROVIDER_ERROR (an outage) keeps the place as before.
+    let gone = true;
+    const expired = { ...fake, provider: fake.provider,
+      async listChanges(c: Parameters<typeof fake.listChanges>[0], cur: string) { if (gone) throw new MailboxRefused("NOT_FOUND", "gone"); return fake.listChanges(c, cur); } };
+    const syncG = new MailboxSync({ db: new Db(), port: expired as never, box: () => box, audit: audit as never, match: registry, files });
+    const before = (await db.msgMailbox.findUnique({ where: { id: INFO_A } }))?.syncCursor;
+    const g1 = await syncG.syncMailbox(A.id, INFO_A), mid = await db.msgMailbox.findUnique({ where: { id: INFO_A } });
+    gone = false;
+    const g2 = await syncG.syncMailbox(A.id, INFO_A), afterRow = await db.msgMailbox.findUnique({ where: { id: INFO_A } });
+    const lateMail = mail("client-a@sample.example", "info@firm-a.example");
+    const g3 = await syncG.syncMailbox(A.id, INFO_A);
+    ok("PF-19mi L-52m M1 pass: an expired sync place (NOT_FOUND) → the cursor cleared and sync_restarted shown; the next run probes again and syncs",
+      typeof before === "string" && g1.error === "not_found" && mid?.syncCursor === null && mid.lastErrorCode === "sync_restarted" && g2.error === null && typeof afterRow?.syncCursor === "string", { before, g1, mid: { c: mid?.syncCursor, e: mid?.lastErrorCode }, g2, after: afterRow?.syncCursor });
+    ok("PF-19mi L-52m M1 fail: the mailbox is not stalled: mail after the fresh probe files on the next run", g3.error === null && (await row(INFO_A, lateMail.id))?.filedId === PROS_A.id, g3);
     await db.msgMailbox.update({ where: { id: INFO_A }, data: { lastErrorCode: null } });
     // I3: an unreadable From is kept as "" (unknown sender), never the mailbox's own address.
     const odd = mail("undisclosed-recipients:;", "info@firm-a.example");

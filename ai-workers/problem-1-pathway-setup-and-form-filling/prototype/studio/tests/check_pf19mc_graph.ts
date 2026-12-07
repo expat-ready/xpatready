@@ -53,11 +53,12 @@ async function graphStandIn(client: { id: string; secret: string }) {
   const tokens = new Map<string, { address: string; kind: "access" | "refresh"; live: boolean }>();
   const mail: Mail[] = [];
   /** Delta rounds: a token names a folder, an address, the change sequence it has seen, its filter and (skip) a position. */
-  const rounds = new Map<string, { folder: string; address: string; seen: number; since: number; pending: string[] }>();
+  const rounds = new Map<string, { folder: string; address: string; seen: number; since: number; pending: string[]; final?: boolean }>();
   let seq = 0, n = 0;
   const calls: { method: string; path: string; prefer: string; type: string; body: string }[] = [];
   /** Hostile or odd answers on demand. */
-  const odd = { scope: null as string | null, noRefresh: false, ignorePageSize: false, foreignLink: false, removed: false, sendStatus: 202, errorText: "", gone: false };
+  /** skipDelta: a round ends with a delta link that carries $skiptoken (delta-query-messages, the changeType sample). */
+  const odd = { scope: null as string | null, noRefresh: false, ignorePageSize: false, foreignLink: false, removed: false, sendStatus: 202, errorText: "", gone: false, skipDelta: false, wrongId: false };
   const rnd = () => `${(++n).toString(36)}${randomBytes(12).toString("base64url")}`;
   const issue = (address: string, kind: "access" | "refresh") => { const t = `EwB-standin-${kind}-${rnd()}`; tokens.set(t, { address, kind, live: true }); return t; };
   const body = (req: IncomingMessage) => new Promise<string>((done) => { let s = ""; req.on("data", (c) => (s += c)); req.on("end", () => done(s)); });
@@ -101,7 +102,7 @@ async function graphStandIn(client: { id: string; secret: string }) {
         if (odd.gone) return json(res, 410, { error: { code: "SyncStateNotFound", message: "gone" } });
         const r = rounds.get((dt ?? st)!);
         if (!r || r.folder !== folder || r.address !== a.address) return json(res, 400, { error: { code: "BadRequest" } });
-        round = dt ? { ...r, pending: mail.filter((x) => x.folder === folder && x.address === a.address && x.seq > r.seen && Date.parse(x.at) >= r.since).map((x) => x.id) } : { ...r };
+        round = dt || r.final ? { ...r, pending: mail.filter((x) => x.folder === folder && x.address === a.address && x.seq > r.seen && Date.parse(x.at) >= r.since).map((x) => x.id) } : { ...r };
       } else {
         if (u.searchParams.get("changeType") !== "created") return json(res, 400, { error: { code: "test: changeType=created expected" } });
         const since = Date.parse(/^receivedDateTime ge (.+)$/.exec(u.searchParams.get("$filter") ?? "")?.[1] ?? "x");
@@ -113,8 +114,8 @@ async function graphStandIn(client: { id: string; secret: string }) {
       const value: unknown[] = take.map((id) => { const x = mail.find((y) => y.id === id)!; return { "@odata.type": "#microsoft.graph.message", id, receivedDateTime: x.at }; });
       if (odd.removed) value.push({ "@odata.type": "#microsoft.graph.message", id: "removed-1", "@removed": { reason: "deleted" } });
       const t = rnd();
-      rounds.set(t, { folder, address: a.address, seen, since: round.since, pending: rest });
-      return json(res, 200, { "@odata.context": "x", value, ...(rest.length ? { "@odata.nextLink": link("skip", folder, t) } : { "@odata.deltaLink": link("delta", folder, t) }) });
+      rounds.set(t, { folder, address: a.address, seen, since: round.since, pending: rest, final: !rest.length });
+      return json(res, 200, { "@odata.context": "x", value, ...(rest.length ? { "@odata.nextLink": link("skip", folder, t) } : { "@odata.deltaLink": link(odd.skipDelta ? "skip" : "delta", folder, t) }) });
     }
     if (p === "me/sendMail" && req.method === "POST") {
       if (odd.sendStatus !== 202) return json(res, odd.sendStatus, { error: { code: "ErrorSendAsDenied", message: odd.errorText || "denied" } });
@@ -127,7 +128,7 @@ async function graphStandIn(client: { id: string; secret: string }) {
     const x = g ? mail.find((y) => y.id === decodeURIComponent(g[1]!) && y.address === a.address) : undefined;
     if (!x) return json(res, 404, { error: { code: "ErrorItemNotFound", message: "The specified object was not found in the store." } });
     const asText = /outlook\.body-content-type="text"/.test(String(req.headers.prefer ?? ""));
-    return json(res, 200, { id: x.id, conversationId: `conv-${x.id}`, internetMessageId: `<${x.id}@sample.example>`, subject: x.subject, sentDateTime: x.at, receivedDateTime: x.at,
+    return json(res, 200, { id: odd.wrongId ? `${x.id}-other` : x.id, conversationId: `conv-${x.id}`, internetMessageId: `<${x.id}@sample.example>`, subject: x.subject, sentDateTime: x.at, receivedDateTime: x.at,
       from: { emailAddress: { name: "Client B", address: x.from } }, toRecipients: x.to.map((t) => ({ emailAddress: { address: t } })), ccRecipients: [],
       body: asText ? { contentType: "text", content: x.text } : { contentType: "html", content: `<p>${x.text}</p>` }, ...(u.searchParams.get("$select")?.includes("internetMessageHeaders") ? { internetMessageHeaders: x.headers } : {}) });
   });
@@ -226,6 +227,21 @@ try {
     const gone = await code(() => port.listChanges({ tokens: t }, rm.cursor));
     s.odd.gone = false;
     ok("L-52m G2 fail: a cursor that is not a Graph state → NOT_FOUND; a token Graph refuses (400) → PROVIDER_ERROR; one it no longer knows (410) → NOT_FOUND", forged === "NOT_FOUND" && swapped === "PROVIDER_ERROR" && gone === "NOT_FOUND", { forged, swapped, gone });
+    {
+      // Review r1 I1: a delta link that carries $skiptoken ends the round; the next round lists new mail once, none repeated.
+      s.odd.skipDelta = true;
+      const a1 = s.deliver("info@firm.example", "Skip-delta one");
+      const r1 = await code(() => port.listChanges({ tokens: t }, cur));
+      const c1 = await port.listChanges({ tokens: t }, cur);
+      const a2 = s.deliver("info@firm.example", "Skip-delta two");
+      const c2 = await port.listChanges({ tokens: t }, c1.cursor), c3 = await port.listChanges({ tokens: t }, c2.cursor);
+      const p2 = await code(() => port.probe({ tokens: t }));
+      s.odd.skipDelta = false;
+      ok("L-52m G2 pass (r1 I1): a delta link carrying $skiptoken ends the round (no refusal); the next rounds list each new message once",
+        r1 === "ok" && c1.message_ids.includes(a1) && /^graph:s/.test(c1.cursor) && JSON.stringify(c2.message_ids) === JSON.stringify([a2]) && c3.message_ids.length === 0 && p2 === "ok", { r1, c1: c1.message_ids.length, c2: c2.message_ids, c3: c3.message_ids, p2 });
+      const tooLong = await code(() => port.listChanges({ tokens: t }, graphCursor({ kind: "d", token: "x".repeat(10) }, { kind: "d", token: "y" })));
+      ok("L-52m G2 fail (r1 nit 3): a token Graph refuses still never consumes a page; the cursor type caps the encoded token at 2,000", tooLong === "PROVIDER_ERROR" && (await code(() => Promise.resolve(graphCursor({ kind: "d", token: "+".repeat(700) }, { kind: "d", token: "y" })))) === "PROVIDER_ERROR", tooLong);
+    }
     const c = graphCursor({ kind: "d", token: "a b/c+d=!*'()" }, { kind: "s", token: "xyz" });
     ok("L-52m G2 pass: a token with any character round-trips through the cursor, which holds only [A-Za-z0-9%._~-]", /^graph:d[A-Za-z0-9%._~-]+:sxyz$/.test(c) && parseGraphCursor(c)[0].token === "a b/c+d=!*'()", c);
   }
@@ -237,6 +253,15 @@ try {
   ok("L-52m G3 pass: send goes as MIME (text/plain, base64) with In-Reply-To and the References chain, and answers no id (null)",
     sent.provider_message_id === null && call.type === "text/plain" && /^In-Reply-To: <p2@sample\.example>\r$/m.test(mime) && /^References: <p1@sample\.example>\r\n <p2@sample\.example>\r$/m.test(mime) && /^Cc: other@sample\.example\r$/m.test(mime) && s.mail.length === n0 + 1, { sent, mime: mime.slice(0, 300) });
   ok("L-52m G3 fail: no id is made up from the stand-in's stored copy", sent.provider_message_id !== s.mail.at(-1)!.id);
+  s.odd.sendStatus = 200;
+  const ok200 = await port.send({ tokens: t }, { to: ["client-a@sample.example"], subject: "x", text: "y" }).then((r) => r.provider_message_id, () => "refused");
+  ok("L-52m G3 pass (break r1 m2): another 2xx (200) is taken as sent, no id, so no second copy goes to the client", ok200 === null, ok200);
+  s.odd.wrongId = true;
+  const wrong = await code(() => port.fetchMessage({ tokens: t }, before));
+  s.odd.wrongId = false;
+  const odd4 = await code(() => port.fetchMessage({ tokens: t }, "AAMk.odd~id%2F"));
+  ok("L-52m G3 fail (break r1 m7, m4): a message answered under another id is refused (PROVIDER_ERROR); an id with . ~ % is asked of Graph (NOT_FOUND from it), never dropped before",
+    wrong === "PROVIDER_ERROR" && odd4 === "NOT_FOUND" && s.calls.some((x) => x.path.includes(encodeURIComponent("AAMk.odd~id%2F"))), { wrong, odd4 });
   s.odd.sendStatus = 403; s.odd.errorText = "";
   const denied = await code(() => port.send({ tokens: t }, { to: ["client-a@sample.example"], subject: "x", text: "y" }));
   s.odd.sendStatus = 202;
@@ -316,8 +341,8 @@ try {
     const state = graphCursor({ kind: "d", token: `${"A".repeat(1400)}-_.~` }, { kind: "s", token: "a b+c/d=" });
     ok("L-52m G2 database pass: msg_mailbox_cursor_check takes a Graph delta state (one of 1,400 characters too) and Gmail's history ids as before",
       fits(state) === "" && fits("4815162342") === "" && fits("17:42") === "", state.length);
-    ok("L-52m G2 database fail: it still refuses free text, a link, an empty token and a state over 4,010 characters (23514)",
-      fits("plain-access-value-not-sealed") === "23514" && fits("graph:dhttps://graph.evil.example/x:dabc") === "23514" && fits("graph:d:dabc") === "23514" && fits(`graph:d${"A".repeat(4005)}:dA`) === "23514");
+    ok("L-52m G2 database fail: it still refuses free text, a link, an empty token, a state over 4,010 characters and one token over 2,000 (break r1 m3) (23514)",
+      fits("plain-access-value-not-sealed") === "23514" && fits("graph:dhttps://graph.evil.example/x:dabc") === "23514" && fits("graph:d:dabc") === "23514" && fits(`graph:d${"A".repeat(4005)}:dA`) === "23514" && fits(`graph:d${"A".repeat(2001)}:d${"A".repeat(1999)}`) === "23514");
     sqlFile(join(MIG, THIS, "rollback.sql"));
     ok("L-52m G2 database fail (rollback): after rollback.sql the Graph state is refused again and Gmail's ids still taken", fits(state) === "23514" && fits("4815162342") === "");
     sqlFile(join(MIG, THIS, "migration.sql"));

@@ -34,7 +34,7 @@ export const ProviderId = z.string().regex(/^[!-~]{1,1024}$/, "a provider id: pr
 /** A sync cursor as msg_mailbox.sync_cursor holds it (msg_mailbox_cursor_check says the same): Gmail's history id (digits),
  *  or Graph's delta state for Inbox and Sent Items, `graph:<inbox>:<sent>`, each a `d` (a $deltatoken) or `s` (a
  *  $skiptoken) and the token percent-encoded (Lead 47 ruling 1). */
-export const MailboxCursor = z.string().regex(/^(?:[0-9]{1,30}(?::[0-9]{1,30})?|graph:[ds][A-Za-z0-9%._~-]{1,2000}:[ds][A-Za-z0-9%._~-]{1,2000})$/, "a cursor: a history id, or a Graph delta state");
+export const MailboxCursor = z.string().regex(/^(?:[0-9]{1,30}|graph:[ds][A-Za-z0-9%._~-]{1,2000}:[ds][A-Za-z0-9%._~-]{1,2000})$/, "a cursor: a history id, or a Graph delta state");
 /** An address as msg_mailbox.address holds it: plain ASCII, lower case. */
 export const MailboxAddress = z.string().max(320).regex(/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/, "an email address in lower case");
 
