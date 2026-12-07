@@ -97,7 +97,7 @@ try {
   await p.goto(`${BASE}/pricing`); await p.locator("[data-public-footer]").waitFor();
   await p.locator('[data-footer-link="/legal/data-processing"]').click(); await p.locator('[data-legal="DATA_PROCESSING"]').waitFor({ timeout: 20_000 });
   ok("IR-13 L4: the footer's Data Processing Terms link lands on its page", new URL(p.url()).pathname === "/legal/data-processing");
-  ok("IR-13 L4 fail: a signed-in staff page has no public footer", await (async () => { await p.goto(`${BASE}/home`); await p.waitForTimeout(1500); return (await p.locator("[data-public-footer]").count()) === 0; })());
+  ok("IR-13 L4 fail: a page outside the public ones (/home, the staff Home's address, here with no session) has no public footer", await (async () => { await p.goto(`${BASE}/home`); await p.waitForTimeout(1500); return (await p.locator("[data-public-footer]").count()) === 0; })());
 
   ok("IR-13 L5: no page error on any page", errors.length === 0, errors.slice(0, 3));
 } catch (e) {
