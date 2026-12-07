@@ -56,12 +56,13 @@ on:
     paths:
       - .github/workflows/walks.yml
       # Every folder a journey imports from (studio's api/src, ports, acceptance, tests/runtime; prototype's contracts, p2,
-      # p5; check_walk_plan.ts W8 keeps this list complete): the plan job is cheap, walk-plan.mjs keeps only the
+      # p5; packages/repo-paths; check_walk_plan.ts W8 keeps this list complete): the plan job is cheap, walk-plan.mjs keeps only the
       # journeys the PR touches, and an empty plan skips the walk job (A274).
       - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/**
       - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/contracts/**
       - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/p2/**
       - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/p5/**
+      - packages/repo-paths/**
   push:
     branches: [main]   # ENF-733: every merge; the plan walks only the merged PR's named journeys
 permissions: { contents: read }

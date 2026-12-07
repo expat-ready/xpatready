@@ -61,7 +61,7 @@ import { detect, journeyOf } from "./item-proof.mjs";
 export const CAP = 20;
 /** What the app and its journeys run: walks.yml's pull_request paths without walks.yml itself (check_walk_plan W10). */
 const PROTO = "ai-workers/problem-1-pathway-setup-and-form-filling/prototype";
-export const APP = [`${PROTO}/studio/`, `${PROTO}/contracts/`, `${PROTO}/p2/`, `${PROTO}/p5/`];
+export const APP = [`${PROTO}/studio/`, `${PROTO}/contracts/`, `${PROTO}/p2/`, `${PROTO}/p5/`, "packages/repo-paths/"];
 const ID = /^j_([1-9]\d{0,2})$/;
 const posix = (p) => p.split(sep).join("/");
 const byNum = (a, b) => Number(a.slice(2)) - Number(b.slice(2));
