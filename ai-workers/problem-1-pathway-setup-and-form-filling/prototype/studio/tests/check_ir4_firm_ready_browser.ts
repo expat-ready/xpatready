@@ -194,10 +194,16 @@ try {
 
   // ------------------------------------------------------------------------------------------------------ FR4
   const kb = await open(oTok);
-  let reached = false;
-  for (let i = 0; i < 40 && !reached; i++) { await kb.keyboard.press("Tab"); reached = await kb.evaluate(() => document.activeElement?.closest('[data-firm-ready-item="hours"]') !== null); }
-  await kb.keyboard.press("Enter"); await kb.waitForURL(/\/account\/availability$/, { timeout: 10_000 });
-  ok("IR-4 FR4 pass: keyboard only, Tab reaches Set your hours and Enter opens Availability", reached && kb.url().endsWith("/account/availability"));
+  // The Tab bound is counted from the page (its focusable elements + 5), not fixed: the menu grows as rows add entries
+  // (PF-19ms added three; Lead 48's ruling on #5621). Never reached → this check FAILS, naming the bound, and Enter is not pressed.
+  await kb.locator('[data-firm-ready-item="hours"]').first().waitFor({ timeout: 20_000 });
+  const bound = 5 + await kb.evaluate(() => [...document.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, summary, [tabindex]')]
+    .filter((e) => !e.hasAttribute("disabled") && e.tabIndex >= 0 && e.getClientRects().length > 0).length);
+  let reached = false, presses = 0;
+  for (; presses < bound && !reached; presses++) { await kb.keyboard.press("Tab"); reached = await kb.evaluate(() => document.activeElement?.closest('[data-firm-ready-item="hours"]') !== null); }
+  if (reached) { await kb.keyboard.press("Enter"); await kb.waitForURL(/\/account\/availability$/, { timeout: 10_000 }).catch(() => undefined); }
+  ok("IR-4 FR4 pass: keyboard only, Tab reaches Set your hours and Enter opens Availability", reached && kb.url().endsWith("/account/availability"),
+    reached ? { presses, bound, url: kb.url() } : `Tab never reached Set your hours in ${bound} presses (the page's focusable elements + 5)`);
   const flaky = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
   await flaky.context().addInitScript((t) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, oTok);
   let failing = true;   // every read fails (react-query's own retries included) until Try again is pressed
