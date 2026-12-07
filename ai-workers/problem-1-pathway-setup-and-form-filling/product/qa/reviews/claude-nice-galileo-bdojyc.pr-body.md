@@ -1,25 +1,30 @@
-Title: qa: capability R1.105 — Partial unchanged (j_105 20/22 twice, was 19/22: the hold page's download now passes); parts missing PF-11c part 2, AUD-2c, PF-11x, QA-801
+Title: qa: capability R1.120 — Not built → Partial, both clauses confirmed on 00a09e699 (P-916 text); Works held for P-339; new j_120 gate A walk
 
-**What and why.** `/qa capability R1.105` (keep periods; a leaving firm is closed, not deleted) for Lead 43, started by Founder desk 2, on origin/main bf5a63b105. The desk named #5275; that PR is the previous qa records PR, so the re-walk covers the app parts merged since the last score (5b02ea8fa): PF-11s (#5221) and PF-11 part 2b. Isolated copies only, live AI off, US$0. Records only, no app code.
+**What and why.** `/qa capability R1.120` (our global templates, narrowed by P-916) for Lead 43, after #5512 (PF-120 part 3b) merged at 04:31 IST 7 Dec. Isolated copies only, live AI off, US$0. Records and a qa journey only, no app code.
+Completes: R1.120
+
+The line above is there so that, when this PR merges, item-proof walks R1.120's journey on main's head on GitHub's runners (P-339). #5512's merge proved nothing: its body had no `Completes:` line (item-proof 47713655684 skipped prove), and no `tests/journeys/j_120.ts` existed (walks 47713655715 walked nothing).
 
 **Plan (done).**
-1. Walk j_105 twice, each on a fresh isolated copy (qa105_1 :4475, qa105_2 :4476), started and stopped in one command.
-2. Rescore the R1.105 row and its clauses; write the report.
+1. Parts: PF-120 parts 1 (#5276), 3a (#5446) and 3b (#5512) are on main. Parts 2 and 4 (the 7-day notice) are R1.120-later by P-916.
+2. Run the two PF-120 suites twice, each on fresh isolated copies.
+3. Write `tests/journeys/j_120.ts`, a by-screens walk of both clauses with the walls, checked underneath. It ends at the next capability's first step: a firm reads the ExpatReady email just published.
+4. Walk it three times with `walk.mjs`, one of them headed.
+5. Records: apply P-916's text to the row, rescore it and its clauses, write the report.
 
 **Checks and results** (each command and its exit code):
-- `tsx studio/tests/journeys/j_105.ts qa105_1 4475`: 20/22 (exit 1: W2, W5 close FAIL, as expected).
-- `tsx studio/tests/journeys/j_105.ts qa105_2 4476`: 20/22, the same two FAIL (exit 1).
-- `python3 product/tools/clauses.py check`: 0 problems (exit 0).
+- `bash product/tools/run-suites.sh --only "check_pf120_templates.ts check_pf120_templates_browser.ts"` twice: exit 0 both times (38/38 and 40/40 each time).
+- `node studio/tests/journeys/walk.mjs j_120`: 19/19 twice (exit 0).
+- `HEADED=1 xvfb-run -a node studio/tests/journeys/walk.mjs j_120`: 19/19 (exit 0).
+- `node studio/tools/item-proof.mjs plan R1.120`: journey `tests/journeys/j_120.ts`, journeyExists true.
+- `python3 product/tools/clauses.py seed` re-split R1.120 to the P-916 text; `clauses.py check`: 0 problems (exit 0).
 
-**Verdict.** Partial, unchanged; 1 of 3 clauses. No verdict (P-606): parts missing PF-11c part 2, AUD-2c, PF-11x, QA-801's deleter callers. New: W4's screen step passes (the hold page offers the firm's data download). No regression, no new bug.
-
-**P-339.** No walks run of j_105 on main on GitHub's runners (main's walks runs ran only j_91). This lane's `walks.yml` dispatch was refused by its session permissions.
+**Verdict.** R1.120 Not built → **Partial**: both narrowed clauses are confirmed on screen. Works is held only for P-339, which this PR's merge supplies. qa moves the row to Works after reading that verdict. Bugs: none new.
 
 **Question for the tech lead.**
-1. Does R1.105 clause 3 follow P-916 (the 90-day close moves to R1.22-later), or does the close stay in Release 1? (open since 5 Dec)
-2. Please dispatch `walks.yml` journeys `j_105` on main (P-339).
+1. Is this the route you want? #5512's own question 1 asked you to add `Completes: R1.120`, and this PR carries it with the new journey. The alternative is a by-hand item-proof on #5512 once `j_120` is on main.
 
-Report: `product/qa/reports/2026-12-07-capability-R1.105.md`.
+Report: `product/qa/reports/2026-12-07-capability-R1.120.md`.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

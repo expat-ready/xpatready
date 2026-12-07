@@ -1,0 +1,3 @@
+<!-- Lines for the Lead to post on the DEMO-OFF PR, in order (the lane's REST writes are limited to comments, P-911). -->
+Reviewer: Approve 5012b290ac1d63359e2af7328d87f4afe9535e14
+<!-- Reviewer and breaker in one fresh context (claude-runtime-demo-off.review.md): 0 Important, 1 Nit (demo-off.ts:5 names case-firm-door.ts offLocal, which is on #5518's branch only), no demo route reachable on a production copy over about 30 path and method probes. The commits after 5012b29 add only this file, the review and the PR body (no code or test). deploy/cdk/lib/service.ts gets a comment only; if the deploy path counts as pipeline, the founder merges. -->

@@ -19,6 +19,7 @@ import { SecurityPage } from "./security-page";
 import { StaffPage } from "./staff-page";
 import { AcceptInvitePage } from "./accept-invite-page";   // PF-117 part 3 (QA-875): the invite link's page
 import { TemplatesPage } from "./templates-page";
+import { TemplatePage } from "./template-page";   // PF-120 part 3b: one template's workspace
 
 export const routes: ModuleRoute[] = [
   { path: "/system", element: <Navigate to="/system/firms" replace /> },
@@ -34,6 +35,7 @@ export const routes: ModuleRoute[] = [
   { path: "/system/analytics", element: <BusinessPage /> },
   { path: "/system/integrations", element: <IntegrationsPage /> },
   { path: "/system/templates", element: <TemplatesPage /> },
+  { path: "/system/templates/:key", element: <TemplatePage /> },
   { path: "/system/banner", element: <BannerPage /> },
   { path: "/system/security", element: <SecurityPage /> },
   { path: "/system/maintenance", element: <MaintenancePage /> },

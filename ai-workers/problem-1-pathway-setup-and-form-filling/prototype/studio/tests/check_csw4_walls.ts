@@ -102,7 +102,9 @@ function theList() {
   // newly loses its last ALLOW reader still fails here.
   // CS-W4 part 2 walled the 19 (20261207010000_shared__csw4_case_walls_2). party: its last ALLOW reader was only a word
   // match (search/party-search reads case_party_index and runtime_case); kept for the Lead's next part (asked on part 2's PR).
-  const NEXT: string[] = ["party"];
+  // The four CS-W2 part evidence tables (#5488), firm tables since that part, which no ALLOW file reads: Lead 40 on #5429,
+  // CS-W4's sweep forces their walls; not in part 2's migration (asked on part 2's PR).
+  const NEXT: string[] = ["party", "checklist_line", "document_review", "read_value", "answer_check"];
   const stillAllowed = ELSEWHERE.filter((t) => !["audit_event", "module_event", "case_client_counter", ...NEXT].includes(t)).filter((t) => readers(t).length === 0);
   ok("CS-W4 list pass: each case table left on the allow file is still read or written by an ALLOW file (when the last one moves, it is walled next)", stillAllowed.length === 0, stillAllowed);
   const planted = [["api/src/zz-planted.ts", "export const x = (db: any) => db.signStep.findMany({});"] as const, ...allowText];
