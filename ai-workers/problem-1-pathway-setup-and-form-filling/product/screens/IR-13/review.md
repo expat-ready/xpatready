@@ -76,3 +76,35 @@ A real screen reader; an intended user's unaided walk (D17, D20); the signed-in 
 **Verdict: Changes.** Fix I1 and I2 before Approve.
 
 Reviewer: Changes 08280c263cbe7a55f8d9822df69d1562950cfa1f
+
+## Round 2 (diff only: `08280c26..91ec01dab323d87209603771f448e3e3f38ed2d4`)
+**0 Important, 1 Nit, 0 Pre-existing.** I read only that diff (`ca3e2e91` answers my review; `91ec01da` fixes the breaker's findings).
+
+**Round 1 findings**
+* **I1: fixed.** `legal-text.ts:19` now reads "The people the firm invites use the service under these terms." It no longer claims invitees accept anything. This fixes the root cause.
+* **I2: fixed.** The confidentiality sentence and both "under written terms" are gone. In their place: "Which providers, and on what terms, is not settled yet." (`:34`) and one Data Processing Terms section saying safeguards and providers are not settled yet (`:44`). Neither makes a security or provider claim.
+* **N1: fixed** (`:32`). The new wording, "the link that confirms an email address at sign-up", matches the Check your email page ("a link and a 6-digit code").
+* **N2: fixed** (test `:109`). The check is renamed to what it proves.
+
+**New in the diff (breaker F1, F3, F4, F8), checked on the rebuilt copy at 1440 and 400 px**
+* **F1** (`legal-page.tsx:22-34`): the page names a version only when that version's recorded url is this page and the version is the one the text was written for (`writtenFor`). Otherwise it says the text is not here yet, or links to where the version lives. I saw all three cases live:
+  * `/legal/terms`: "The current version is sample-ir13-…; its text is not on this page yet. The text below is version sample-2026-11-15."
+  * `/legal/privacy` links to its https address through `safeUrl`.
+  * `/legal/data-processing` names its version.
+  * This is sound and more honest than round 1's page, which put the old words under a new name. Sign-up still names the recorded version, so the row's "Done when" still holds.
+* **F3:** `aria-live="polite"` is on the version line. **F4:** `[overflow-wrap:anywhere]`; no sideways scroll at 400 px. **F8:** `<PublicFooter />` on Check your email (`signup-page.tsx:108`), outside the form and inside the same Frame.
+* No page errors.
+
+**N3 · Nit · bug class: test not rerunnable**
+* The test passes on a fresh copy (builder: 40/40), but a second run on the same database stops: `6/7 passed`, "waiting for locator('[data-legal-version-name]')". Its own earlier run leaves a newer Terms version current and a Privacy version recorded at another url. After F1 the pages rightly stop naming a version, but L1 still expects the seeded one.
+* The table is insert-only, so the test cannot clean up after itself.
+* Fix: in L1, expect the state `recorded()` implies: the name only when the version equals `writtenFor` and the url equals the page's path. Or say in the header that the test needs a fresh copy each run.
+
+**Journey score (round 2): 9/10, pass.**
+* Correct data rises to 1, because I1 is fixed and F1 stops old words showing under a new version.
+* Plain words stay ½: the version still shows as a raw token.
+* Error recovery stays ½: no retry button.
+
+**Verdict: Approve.** No Important is open. N3 is optional.
+
+Reviewer: Approve 91ec01dab323d87209603771f448e3e3f38ed2d4
