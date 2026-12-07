@@ -148,7 +148,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   step("C6.9 page pass (BR-16): marked: \"Seen by Jordan Reyes\" on the result; Mark reviewed is then off", /Seen by Jordan Reyes/.test(await text()) && await p.getByRole("button", { name: /^Mark reviewed/ }).isDisabled());
   const latest = (await api(`/runtime/cases/${c.id}/assessments?person=${A}`)).body.assessments[0];
   const again = await api(`/runtime/assessments/${latest.id}/review`, { method: "POST", data: {}, actor: "user-R" });
-  step("C6.9 page fail (BR-16): a second review is refused 409, naming who and when", again.status === 409 && /Already seen by Case officer/.test(again.body?.detail ?? ""), again.body?.detail);
+  step("C6.9 page fail (BR-16): a second review is refused 409, naming who and when", again.status === 409 && /Already seen by Jordan Reyes/.test(again.body?.detail ?? ""), again.body?.detail);
   await state("reviewed");
 
   await tabTo(/^History/); await p.keyboard.press("Enter"); await p.waitForSelector("[role=dialog]");
