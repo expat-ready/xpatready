@@ -4,6 +4,10 @@ import { QueryClient, useMutation, useQuery, useQueryClient, type UseQueryOption
 import * as React from "react";
 import type { SessionView } from "../../../contracts/programs";
 import { installMaintenanceWatch } from "./maintenance";
+// QA-896 (R1.3): a signed-in staff member's session travels beside the simulated person on case calls (below). An import
+// cycle (session.ts imports queryClient from here): safe because each side uses the other's export only inside a function,
+// never while the module loads; keep it that way.
+import { staffToken } from "../modules/platform/session";
 
 // PF-113 part 2 (concept BR-11): one observer notices the guard's 503 MAINTENANCE_MODE for every call the app makes.
 if (typeof window !== "undefined") installMaintenanceWatch(window as unknown as Parameters<typeof installMaintenanceWatch>[0]);
@@ -16,6 +20,9 @@ let actor = stored ?? "user-A";
 let chosen = stored !== null;
 const listeners = new Set<() => void>();
 export const getActor = () => actor;
+/** QA-896: the headers of a case-side file fetch that does not go through api(): the simulated person, and the staff session
+ *  when signed in (off a local copy the case door refuses a case route without one). */
+export const caseHeaders = (): Record<string, string> => { const t = staffToken(); return t ? { "x-actor": actor, "x-staff-session": t } : { "x-actor": actor }; };
 /** Was the current person chosen (signed in, picked, handed over), not the default of a browser with no stored person? */
 export const personChosen = () => chosen;
 /** QA-401 (P-456, P-484: a change of person by the picker or a hand-off is a login): every open page re-reads what it
@@ -38,6 +45,10 @@ export class ApiError extends Error {
 }
 export async function api<T = any>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const headers: Record<string, string> = { "x-actor": actor, ...(init.headers as any) };
+  // QA-896 (R1.3): on case calls (/runtime/*) a signed-in staff member's session goes too, as x-staff-session (never
+  // Authorization, which is a link session's): the server then refuses a simulated person or case of another firm.
+  const signedIn = path.startsWith("/runtime/") ? staffToken() : null;
+  if (signedIn) headers["x-staff-session"] = signedIn;
   let body = init.body;
   if (init.json !== undefined) { headers["content-type"] = "application/json"; body = JSON.stringify(init.json); }
   const res = await fetch(`/api${path}`, { ...init, headers, body });

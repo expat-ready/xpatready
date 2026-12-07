@@ -37,11 +37,14 @@ import { join } from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { chromium, type Page } from "playwright";
+import Stripe from "stripe";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
 import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed.ts";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { moneyVisible } from "../lib/money-visible.ts";
 import { client, recorder } from "../runtime/api.ts";
+import { PAYMENT_EVENT_TYPES } from "../../api/src/client-money/card/rail.ts";
+import { StripeRelay } from "./stripe-relay.ts";
 
 const [NAME, PORT] = [process.argv[2] ?? "j57", Number(process.argv[3] ?? 4457)];
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -76,23 +79,102 @@ const api = async (t: string | null, method: string, path: string, body?: unknow
   return { status: r.status, body: b };
 };
 const cad = (m: number) => `${Math.trunc(m / 100).toLocaleString("en-CA")}.${String(m % 100).padStart(2, "0")}`;
-/** Stripe's hosted page (test mode): the card, expiry, CVC and name; then Pay. Its field ids are Stripe's (Checkout). */
+/** QA-885 (Lead 42's trace reading on #5483, Lead 43's ruling): Checkout renders Email and the card fields inside
+ *  iframe[name^="__privateStripeFrame"] frames, not the top-level DOM. One field = the top level first, then each Stripe
+ *  frame in turn (frameLocator), matched by Stripe's autocomplete hint, its label or its placeholder; polled until
+ *  visible. Returns null on time-out so the caller decides whether the field was required. */
+const STRIPE_FRAME = 'iframe[name^="__privateStripeFrame"]';
+type StripeField = { css: string; label?: RegExp; placeholder?: RegExp; role?: Parameters<Page["getByRole"]>[0] };
+type Root = Page | ReturnType<Page["frameLocator"]>;
+/** The first VISIBLE match of make(root), on the page or in any Stripe frame (review I1: a hidden copy never hides the
+ *  visible one), polled until timeout; null when none. */
+async function inStripe(p: Page, make: (r: Root) => ReturnType<Page["locator"]>, timeout: number, visibleOnly = true) {
+  for (const until = Date.now() + timeout; ;) {
+    const roots: Root[] = [p];
+    const frames = await p.locator(STRIPE_FRAME).count();
+    for (let i = 0; i < frames; i++) roots.push(p.frameLocator(STRIPE_FRAME).nth(i));
+    for (const r of roots) { const l = (visibleOnly ? make(r).filter({ visible: true }) : make(r)).first(); if (await l.count().catch(() => 0)) return l; }
+    if (Date.now() > until) return null;
+    await p.waitForTimeout(500);
+  }
+}
+const stripeField = (p: Page, f: StripeField, timeout: number, visibleOnly = true) => inStripe(p, (r) => {
+  let l = r.locator(f.css);
+  if (f.label) l = l.or(r.getByLabel(f.label));
+  if (f.placeholder) l = l.or(r.getByPlaceholder(f.placeholder));
+  if (f.role) l = l.or(r.getByRole(f.role, { name: f.label }));
+  return l;
+}, timeout, visibleOnly);
+const need = async (p: Page, what: string, f: StripeField, timeout = 30_000) => {
+  const l = await stripeField(p, f, timeout);
+  if (!l) throw new Error(`QA-885: Stripe Checkout's ${what} field was not found on the page or in any ${STRIPE_FRAME} within ${timeout / 1000} s`);
+  return l;
+};
+const STRIPE = {
+  email: { css: 'input[autocomplete="email"], input[type="email"], #email', label: /^email$/i, placeholder: /you@example\.com|email/i },
+  number: { css: 'input[autocomplete="cc-number"], input[name="number"], input[name="cardnumber"], #cardNumber', label: /^card number$/i, placeholder: /1234 1234|card number/i },
+  expiry: { css: 'input[autocomplete="cc-exp"], input[name="expiry"], input[name="exp-date"], #cardExpiry', label: /expir/i, placeholder: /MM \/ YY/i },
+  cvc: { css: 'input[autocomplete="cc-csc"], input[name="cvc"], #cardCvc', label: /security code|cvc/i, placeholder: /^cvc$|security code/i },
+  name: { css: 'input[autocomplete="cc-name"], #billingName', label: /name on card|cardholder name/i },
+  country: { css: 'select[autocomplete="country"], select[name="country"], #billingCountry', label: /^country/i },
+  postal: { css: 'input[autocomplete="postal-code"], input[name="postalCode"], #billingPostalCode', label: /zip|postal/i, placeholder: /zip|postal/i },
+  link: { css: '#payment-linkOptInInput, [id$="linkOptInInput"], [data-testid="payment-linkOptInInput"]', label: /save my information/i, role: "checkbox" },
+} satisfies Record<string, StripeField>;
+/** Stripe's hosted page (test mode): CAD, the email, the card, expiry, CVC, name and address; Link's save unticked; then Pay. */
 async function payOnStripe(p: Page, card: string) {
   await p.waitForURL(/checkout\.stripe\.com/, { timeout: 30_000 });
-  await p.locator("#email").fill(`j57.${run}@example.org`).catch(() => undefined);   // shown only when Checkout asks for it
-  // QA-885: if Checkout still shows a method chooser with the card form folded, open "Card" first (its accordion button or
-  // its radio); with the card as the only method the form is open and this is skipped. Review N2: the 8 s wait is a probe
-  // only (it chooses whether to click Card); the fill below is the wait the walk relies on, and it fails loudly.
-  const cardNumber = p.locator("#cardNumber");
-  if (!(await cardNumber.waitFor({ state: "visible", timeout: 8_000 }).then(() => true, () => false))) {
-    const chooser = p.locator("[data-testid=card-accordion-item-button]").or(p.getByRole("radio", { name: /^card$/i })).or(p.getByRole("button", { name: /^card$/i })).first();
-    // Breaker m3: say it in the walk's log, so a walks-stripe run shows when Checkout was not card-only after all.
-    if (await chooser.count()) { console.log("NOTE  QA-885: Checkout showed a payment method chooser; the walk opened Card (the page was not card-only)"); await chooser.click(); }
+  // The card fields are the wait the walk relies on (they fail loudly, naming the field); the rest are probes.
+  await need(p, "card number", STRIPE.number, 45_000);
+  // Always pay in CAD (Lead 43's trace reading of run 47694796606 on #5483): adaptive pricing preselects USD and shows
+  // "$913.12" (no "US$"), and the app books the PaymentIntent's own amount and currency (card/stripe-rail.ts intentOf), so
+  // a USD card is neither booked (W5) nor written as card_failed (W6, card/payments.ts declined()). CAD is #currency-cad,
+  // a visually hidden radio (name=currency value=cad) in the elements-inner-currency-selector frame: looked for without
+  // the visible-only filter, checked with force (or by its label), and proven checked; else W4 stops naming the cause.
+  // With no currency choice on the page at all, Checkout charges the session's own currency (CAD): said in the log.
+  const cad = await inStripe(p, (r) => r.locator('#currency-cad, input[name="currency"][value="cad" i]'), 5_000, false);
+  if (!cad) console.log("NOTE  QA-885: no currency choice on Checkout (no #currency-cad); the session's own currency, CAD, applies");
+  else {
+    if (!(await cad.isChecked().catch(() => false))) {
+      await cad.setChecked(true, { force: true }).catch(() => undefined);
+      if (!(await cad.isChecked().catch(() => false))) await (await inStripe(p, (r) => r.locator('label[for="currency-cad"]'), 1_000, false))?.click({ force: true }).catch(() => undefined);
+    }
+    let selected = await cad.isChecked().catch(() => false);
+    for (let i = 0; !selected && i < 10; i++) { await p.waitForTimeout(300); selected = await cad.isChecked().catch(() => false); }
+    if (!selected) throw new Error("QA-885: Checkout offers a currency choice and #currency-cad could not be checked; a USD payment would not be booked on the CAD invoice");
+    console.log("NOTE  QA-885: the walk chose CAD (#currency-cad checked)");
   }
-  await cardNumber.fill(card); await p.locator("#cardExpiry").fill("12 / 34"); await p.locator("#cardCvc").fill("123");
-  await p.locator("#billingName").fill("Client Sample");
-  const postal = p.locator("#billingPostalCode"); if (await postal.count()) await postal.fill("M5X 1A9");
-  await p.locator("[data-testid=hosted-payment-submit-button]").click();
+  const email = await stripeField(p, STRIPE.email, 3_000);   // shown only when Checkout asks for it
+  if (email && (await email.isEditable().catch(() => false))) await email.fill(`j57.${run}@example.org`);
+  // The card number again, after the currency choice (the card frame may re-render when the amount changes).
+  await (await need(p, "card number", STRIPE.number)).fill(card);
+  await (await need(p, "expiry (MM / YY)", STRIPE.expiry)).fill("12 / 34");
+  await (await need(p, "security code", STRIPE.cvc)).fill("123");
+  const name = await stripeField(p, STRIPE.name, 3_000); if (name) await name.fill("Client Sample");
+  // Country then ZIP/postal: Canada with a Canadian postal code; if the country cannot be set, a code its field takes.
+  const country = await stripeField(p, STRIPE.country, 2_000);
+  const inCanada = country ? await country.selectOption("CA").then(() => true, () => false) : false;
+  const postal = await stripeField(p, STRIPE.postal, 3_000);
+  if (postal) {   // review N2: with the country unknown, the code the field's own words ask for (Postal code or ZIP)
+    const words = inCanada ? "" : `${await postal.getAttribute("placeholder").catch(() => "")} ${await postal.getAttribute("aria-label").catch(() => "")} ${await postal.evaluate((e) => (e as HTMLInputElement).labels?.[0]?.textContent ?? "").catch(() => "")}`;
+    await postal.fill(inCanada || /postal/i.test(words) ? "M5X 1A9" : "10001");
+  }
+  // Link's "Save my information for faster checkout" comes ticked and then asks for a mobile number: untick it (review I3:
+  // found on the page or in any frame, by its id, label or role; said in the log when missing or still ticked).
+  // Review round 2 N1: a styled checkbox draws over a native input Playwright counts as hidden; so this one is not filtered
+  // to visible (the force click and the label click below are for exactly that input).
+  const link = await stripeField(p, STRIPE.link, 3_000, false);
+  if (!link) console.log("NOTE  QA-885: Link opt-in not found (nothing to untick)");
+  else if (await link.isChecked().catch(() => false)) {
+    await link.setChecked(false, { force: true }).catch(() => undefined);
+    if (await link.isChecked().catch(() => false)) await (await inStripe(p, (r) => r.getByText(/save my information/i), 1_000))?.click().catch(() => undefined);
+    const still = await link.isChecked().catch(() => false);
+    console.log(`NOTE  QA-885: Link's save-my-information was ticked; now ${still ? "STILL TICKED: Pay may ask for a mobile number" : "unticked"}`);
+  }
+  // Pay sits inside the card-fields frame now (Lead 43's trace: elements-inner-habanero, BUTTON type=submit
+  // data-testid="payment-form-submit-button"; the top page counts 0): found like the fields, on the page or in a frame.
+  const pay = await inStripe(p, (r) => r.locator('[data-testid="payment-form-submit-button"], [data-testid="hosted-payment-submit-button"]'), 10_000);
+  if (!pay) throw new Error(`QA-885: Stripe Checkout's Pay button was not found on the page or in any ${STRIPE_FRAME} within 10 s`);
+  await pay.click();
 }
 /** FO-7c2b part 2's stand-in for the processor's page (fake rail, local only): same origin, then one of its two buttons. */
 async function payOnFake(p: Page, button: "Pay (test card)" | "Decline (test card)") {
@@ -113,6 +195,34 @@ async function keyAccount(): Promise<string> {
   } catch (e) { return `not read (${(e as Error).name})`; }
 }
 if (LIVE) console.log(`  the key's own Stripe account (GET /v1/account): ${await keyAccount()}; the firm's connected account (J57_STRIPE_ACCOUNT): ${ACCOUNT}`);
+
+/** QA-885b (Lead 43 on #5483): no endpoint is registered in the test account and the card poll runs hourly, so in keyed
+ *  mode Stripe's payment events reach the runner's copy only through the relay, as j_91's do: it lists the connected
+ *  account's events (Stripe-Account: J57_STRIPE_ACCOUNT) of the three payment types since W4 and POSTs each, signed with
+ *  the run's own Connect webhook secret (PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET, the copy's too), to
+ *  /api/hooks/stripe-connect. Only this run's two invoices' events (metadata.invoice_id; the account is shared). Stopped
+ *  in the finally at the end. */
+let relay: StripeRelay | null = null;
+function startRelay(invoiceIds: string[]): StripeRelay | null {
+  const key = process.env.PLATFORM_STRIPE_SECRET_KEY ?? "", secret = process.env.PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET ?? "";
+  if (!/^sk_test_[A-Za-z0-9]{8,255}$/.test(key)) { console.log("NOTE  QA-885b: relay not started: no Stripe test key in this process"); return null; }
+  try {
+    const mine = new Set(invoiceIds);
+    const r = new StripeRelay({
+      stripe: new Stripe(key, { maxNetworkRetries: 2, timeout: 20_000 }), webhookUrl: `${BASE}/api/hooks/stripe-connect`, signingKey: secret,
+      sinceSeconds: Math.floor(Date.now() / 1000) - 60, types: [...PAYMENT_EVENT_TYPES], account: ACCOUNT, log: (l) => console.log(`  ${l}`),
+      only: (e) => {
+        if (!mine.has(String((e.data.object as { metadata?: { invoice_id?: unknown } }).metadata?.invoice_id ?? ""))) return false;
+        // Stripe's Connect webhooks carry the connected account in `account` (the copy's route reads it); an event listed
+        // with the Stripe-Account header is the same event, so it is set here only if Stripe left it out, and said so.
+        if (!e.account) { (e as { account?: string }).account = ACCOUNT; console.log(`NOTE  QA-885b: ${e.type} ${e.id} came without account; the relay sets J57_STRIPE_ACCOUNT, as a Connect delivery would`); }
+        return true;
+      },
+    });
+    console.log("  relay: started for the connected account's payment events (checkout.session.completed, payment_intent.succeeded, payment_intent.payment_failed)");
+    return r.start();
+  } catch (e) { console.log(`NOTE  QA-885b: relay not started: ${(e as Error).message} (PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET)`); return null; }
+}
 
 try {
   // ------------------------------------------------------------------------------------------------ setup (Sample)
@@ -220,6 +330,7 @@ try {
     ok(`R1.57 W3${needs("p2a", "s2", "p5")}: the client's pay page shows the invoice number, the amount due and one "Pay … by card" button, no amount field`,
       (await c.getByText(INV.number).count()) >= 1 && (await payButton.count()) === 1 && (await c.getByRole("spinbutton").count()) + (await c.locator("input[name*=amount i]").count()) === 0);
     let paidOnStripe = false;
+    if (LIVE) relay = startRelay([INV.id, INV2.id]);   // QA-885b: before W4, so the payment's and the decline's events reach the copy
     if ((LIVE || FAKE) && (await payButton.count()) === 1) {
       await payButton.click();
       try { await (LIVE ? payOnStripe(c, "4242 4242 4242 4242") : payOnFake(c, "Pay (test card)")); await c.waitForURL((u) => u.pathname === `/money/pay/${token}/done`, { timeout: 60_000 }); paidOnStripe = true; } catch (e) { console.log(`  note: ${RAIL}: ${String(e).split("\n")[0]}`); }
@@ -250,7 +361,7 @@ try {
     if ((LIVE || FAKE) && (await pay2.count()) === 1) {
       await pay2.click();
       try {
-        if (LIVE) { await payOnStripe(c, "4000 0000 0000 0002"); await c.getByText(/declined/i).first().waitFor({ timeout: 30_000 }); }
+        if (LIVE) { await payOnStripe(c, "4000 0000 0000 0002"); if (!(await inStripe(c, (r) => r.getByText(/declined/i), 30_000))) throw new Error("QA-885: no 'declined' on Stripe's page or in its frames within 30 s"); }   // review I2: the decline may show inside the card frame
         else { await payOnFake(c, "Decline (test card)"); await c.waitForURL((u) => u.pathname === `/money/pay/${token2}`, { timeout: 30_000 }); }   // exact path, no regex built from the token
         declined = true;
       } catch (e) { console.log(`  note: ${RAIL}: ${String(e).split("\n")[0]}`); }
@@ -288,6 +399,10 @@ try {
     await deskCtx.close();
   } finally { await browser.close(); }
 } finally {
+  if (relay) {   // QA-885b: stopped for good (one last pass first, at most 5 s); what it delivered, and any it gave up on, in the log
+    await relay.stop(5_000).catch(() => undefined);
+    console.log(`  relay: stopped; delivered ${[...relay.delivered.values()].map((d) => `${d.type} → ${d.status}`).join(", ") || "nothing"}${relay.gaveUp.size ? `; gave up on ${[...relay.gaveUp.values()].map((g) => g.type).join(", ")}` : ""}`);
+  }
   await db.$disconnect();
 }
 process.exit(summary() ? 1 : 0);

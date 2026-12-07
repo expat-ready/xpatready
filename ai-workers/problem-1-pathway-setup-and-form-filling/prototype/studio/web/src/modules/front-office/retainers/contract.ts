@@ -68,3 +68,18 @@ export function centsIn(typed: string): { cents: string | null } | { refused: st
   const cents = BigInt(d) * 100n + BigInt(c.padEnd(2, "0") || "0");
   return cents > 10_000_000_000n ? { refused: "At most CAD 100,000,000.00." } : { cents: String(cents) };
 }
+
+// FO-6ds addendum r154 (screens/FO-6ds/concept-addendum-r154-draft.md §3 A-2, B-1; §6): the staff signing state
+// (`GET retainers/:id/signing`, FO-6 part 3's `Signing.retainerState`) as the firm-signing card and the signed-files
+// buttons read it, and the consent words the door shows the client. No staff route returns those words, so they are pinned
+// here beside their version (api/src/front-office/signing/door.ts CONSENT_TEXT, CONSENT_TEXT_VERSION; challenge m1): a
+// change there is a change here, and the API refuses a stale version (409 CONSENT_CHANGED). Legal points (consent to sign
+// electronically): Unconfirmed: no counsel.
+export const CONSENT_TEXT = "I agree to sign this agreement electronically.";
+export const CONSENT_TEXT_VERSION = "sign-electronically-v1";
+export const SigningState = z.object({
+  status: z.string(),
+  signers: z.array(z.object({ role: z.string(), name: z.string(), staffId: z.string().nullable().optional(), signedAt: z.string().nullable().optional() })),
+  evidence: z.object({ storedAt: z.string().nullable().optional(), sealedSha256: z.string(), auditSha256: z.string() }).nullable(),
+});
+export type SigningState = z.infer<typeof SigningState>;

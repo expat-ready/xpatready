@@ -31,6 +31,8 @@ const generated = () => ({
   DATABASE_URL: `postgresql://pf24user:${rand(24)}@127.0.0.1:54329/pf24db`,
   PLATFORM_COGNITO_USER_POOL_ID: `ca-central-1_${rand(9)}`,
   PLATFORM_COGNITO_CLIENT_ID: rand(26),
+  PLATFORM_COGNITO_PASSKEY_CLIENT_ID: rand(26),   // PF-4bp part 2: optional, the staff pool's Passkey client (never the App client's id)
+  PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET: rand(52),   // PF-4bp part 2: optional, a secret setting (redacted and scrubbed like the rest)
   PLATFORM_STRIPE_SECRET_KEY: ["sk", "test", rand(32)].join("_"),
   PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET: ["whsec", rand(32)].join("_"),   // FO-7c part 1: optional, a secret setting (redacted and scrubbed like the rest)
   PLATFORM_STRIPE_WEBHOOK_SECRET: ["whsec", rand(32)].join("_"),
@@ -131,6 +133,7 @@ console.log("== 2. a held secret never prints, logs or serialises its value");
   for (const n of SCRUBBED_FROM_ENV) process.env[n] = mine[n];
   process.env.PLATFORM_SECRET_BOX_KEY_VERSION = mine.PLATFORM_SECRET_BOX_KEY_VERSION;
   process.env.PLATFORM_GOOGLE_CLIENT_ID = mine.PLATFORM_GOOGLE_CLIENT_ID;   // R1.43 part 0: the secret's pair (not secret)
+  process.env.PLATFORM_COGNITO_PASSKEY_CLIENT_ID = mine.PLATFORM_COGNITO_PASSKEY_CLIENT_ID;   // PF-4bp part 2: the Passkey secret's client (not secret)
   process.env.PLATFORM_ENVIRONMENT = "local";   // PF-24w: required, no default
   const live = platformConfig();
   delete process.env.PLATFORM_GOOGLE_CLIENT_ID;

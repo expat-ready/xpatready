@@ -5,7 +5,7 @@
 // BR-17) and the one primary, Check and send, which opens the Send panel (S4). Every save is a new version (BR-9); a sent
 // version never changes (BR-7): Edit on a sent one makes version n+1 in Draft, to be sent again. Once the client signed,
 // Edit is gone (the server refuses a racing save too). Part 3a (R1.55): Withdraw and Signed offline (S6, ./end-panels.tsx);
-// Sign as the firm is a later part.
+// FO-6ds addendum r154 part 1 (R1.54 W3, W6; QA-888): Sign for the firm (S1) and Signed copy · Evidence (S2), ./firm-sign.tsx.
 import * as React from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -19,6 +19,7 @@ import { staffApi, StaffApiError, staffToken } from "../sales/session";
 import { cad, centsIn, isNoFee, NO_FEE, EDITABLE, R_KEY, Representatives, Retainer, STATUS, TemplateChecklist, Templates, VALUE_LABELS, WHEN } from "./contract";
 import { DeclinedNotice } from "./declined";
 import { OFFLINE_FROM, SignedOfflinePanel, WITHDRAWABLE, WithdrawPanel } from "./end-panels";
+import { FirmSignCard, SignedFiles } from "./firm-sign";
 
 type Row = { label: string; amount: string; when: string; dueOn: string };
 const rowsOf = (r: Retainer): Row[] => r.version.fees.map((f) => ({ label: f.label, amount: f.amountMinor === null ? "" : (Number(f.amountMinor) / 100).toFixed(2), when: f.when, dueOn: f.dueOn ?? "" }));
@@ -33,6 +34,7 @@ const DISCLOSURE = "conflict.disclosure";
 function RetainerBody({ id }: { id: string }) {
   const me = useStaff(), qc = useQueryClient(), toast = useToast(), key = ["fo", "retainers", "one", id];
   const one = useQuery({ queryKey: key, retry: false, queryFn: async () => Retainer.parse(await staffApi(`/front-office/retainers/${encodeURIComponent(id)}`)) });
+  const { refetch } = one, reread = React.useCallback(() => refetch(), [refetch]);   // FO-6ds r154: a stable callback for the firm-signing card (review nit 4)
   const reps = useQuery({ enabled: can(me, R_KEY.draft), queryKey: ["fo", "retainer-representatives"], queryFn: async () => Representatives.parse(await staffApi("/front-office/retainer-representatives")) });
   const [editing, setEditing] = React.useState(false), [rows, setRows] = React.useState<Row[]>([]), [repId, setRepId] = React.useState(""), [signerId, setSignerId] = React.useState("");
   // QA-780: the draft's template can be changed (the PATCH takes templateId). "" keeps this draft's template at its version
@@ -149,7 +151,9 @@ function RetainerBody({ id }: { id: string }) {
       {draft && r.versions.some((x) => x.sentAt) ? <Notice tone="warn" title={`Version ${r.version.n} is not sent yet: ${client} cannot sign until you send it.`} /> : null}
       {r.status === "SENT" || r.status === "VIEWED" ? <Notice tone="info" title={`Waiting for ${client} to sign version ${r.version.n}.`}>{mayEdit ? "Edit makes a new version; the sent one stays as it was and the new one is sent again." : null}</Notice> : null}
       {r.status === "DECLINED" ? <DeclinedNotice retainerId={r.id} client={client} version={r.version.n} mayEdit={mayEdit} /> : null}   {/* FO-5sd */}
-      {!EDITABLE.includes(r.status) ? <Notice tone="info" title={r.status === "WITHDRAWN" ? "This retainer is withdrawn. Prepare a new one from the prospect." : `${client} has already signed. This retainer can no longer change.`} /> : null}
+      {!EDITABLE.includes(r.status) ? <Notice tone="info" title={r.status === "WITHDRAWN" ? "This retainer is withdrawn. Prepare a new one from the prospect." : `${client} has already signed. This retainer can no longer change.`}
+        action={r.status === "SIGNED" ? <SignedFiles retainerId={r.id} client={client} /> : undefined} /> : null}
+      {r.status === "CLIENT_SIGNED" || r.status === "SIGNED" ? <FirmSignCard r={r} client={client} repName={repName(r.representativeStaffId)} onChanged={reread} /> : null}
       {warnings.map((w) => <Notice key={w} tone="warn" title={w} />)}
       {error && !error.field && error.code !== "SEND_BLOCKED" ? <Notice tone="danger" title={error.text} action={noDisclosure && form ? (options[0].prints && !templateId ? <Button variant="link" size="sm" busy={save.isPending} onClick={resave}>Save version {next} with the disclosure</Button>
         : options.some((o) => o.prints) ? <Button variant="link" size="sm" onClick={toTemplate}>Choose a template that prints it</Button>

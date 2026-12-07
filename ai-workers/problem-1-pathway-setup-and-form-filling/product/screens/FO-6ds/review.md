@@ -1,114 +1,92 @@
-# FO-6ds review: "Send for signature" and "Signature requests" on the prospect page
+# FO-6ds addendum r154 part 1 review: Sign for the firm, Signed copy and Evidence, "Sent" words (R1.54 e-signature with evidence)
 
-Reviewer: screen-review agent, fresh context (did not build it), 24 Nov 2026. PR #3367, commit **7d30fe3ef3b1f2149b7351dc7a8f331f5e39e74e**. Read: `concept.md` (r2 with Lead corrections (a), (b)), `challenge.md` on `claude/nice-curie-tzbprl-fo6ds`, the diff, FO-6d `routes.ts`/`service.ts`, STANDARDS, EXPERIENCE, QUALITY, the PR body (its three recorded deviations). Ran on my own isolated copy `fo6ds_rev` on :4581 (never :4400), live AI off, US$0.
+Reviewer: screen-review agent in a fresh context (did not build it), 6 Dec 2026, **round 1**, branch `claude/peaceful-heisenberg-qhkpqk` at **0d4a9b1fbaacc22e734bec6aab28a19cb287fdf7** against origin/main 02534afd6d. The earlier FO-6ds review (#3367, 24 Nov) is in git history. Read: root `REVIEW.md`, `rules/review-judgement-rules.md`, brief `design/briefs/FO-6ds-r154.md` (part 1), `concept-addendum-r154-draft.md` r2 (§3-§6), `challenge-addendum-r154.md` (M1, M2), the PR body, `git diff origin/main...HEAD`, and the API routes it calls (`signing/firm-link.ts`, `signing/routes.ts`, `signing/service.ts`). Ran on the builder's isolated copy :4441 (`xr_studio_screens_r154`, stand-in rail), never :4400.
 
-**Verdict on 232d508ec4176f01786c24facc540b9af8baabe6 (Round 2): Approve** (skill scale: Ship). Nothing Blocker or Major is open; see "Round 2" below.
-Round 1 verdict on 7d30fe3ef: Block (one Major, MJ-1); journey score 9/10.
+**Summary: 2 Important, 3 Nit, 1 Pre-existing.** The design is right and most of it works: A-1, A-2, A-3, B-1/B-2, C-1 and D-0 behave as the concept says, and the polling and renew code meets A-3/A-4. Two problems block Approve. First, one refusal still shows the API's "Send it again", which the concept forbids, and the button stays live after that refusal. Second, no test catches the loss of the M1 rule that closes the frame once the firm has signed. Verdict: **Ship after fixes** (Changes).
 
-## Round 2 (24 Nov 2026, commit 232d508ec; diff `7d30fe3ef..232d508ec` only)
-* **Run:** `check_fo6ds_send_browser.ts 4583 fo6ds_rev2` on my own copy (never :4400): **52/52 PASS, exit 0**. It adds three MJ-1 checks and a check for a send that fails after the panel is closed. Afterwards I restored `screenshots/` with `git checkout`.
-* **MJ-1: fixed.** An effect on each signers answer (`signature-requests.tsx:39-42`) drops picks no longer listed with an email and clears a firm signer no longer offered; `:135` ticks a box only if the person has an email. Re-walked on :4583 (my script, scratchpad):
-  * **No email:** Client E's email is removed meanwhile. Send shows the API's words. E reloads "(No email: add an email first)", unticked and disabled, and B stays ticked. The next Send records one request, signed by B only.
-  * **Not on the prospect:** Client D leaves the company meanwhile. Send shows "Each signer must be a person on this prospect.", D is gone and 0 boxes are ticked. Send gives "Pick at least one person to sign."; tick B, Send, 1 row.
-  * **Firm signer:** the firm signer is suspended meanwhile. The select now shows **and holds** "No firm signer", with the error on it. Pick "Representative (Sample)", Send: 1 row, with "Representative (Sample) (firm)".
-  * The new test (`check_fo6ds_send_browser.ts:245-266`, and `:161-162` no longer steps around it) fails if the effect is removed.
-* **mn-1: fixed.** The accessible name is now "Client E Sample (No email: add an email first)" (`:137`).
-* **Breaker items, checked in the diff:**
-  * M1-M3 are the same as MJ-1.
-  * M4: a send that fails after the panel is closed now says so in a toast (`:60-63`), and the test covers it.
-  * m1: picking more than 9 people gives "At most 9 people sign one document." (`:88`).
-  * m2: "Send for signature" is disabled while a send is in flight (`:109`).
-  * m3: `titleOf` now cuts by characters (`contract.ts:41`).
-  * m5: a typed title is kept when the file changes (`:78`).
-  * m7: people that fail to load get a Try again link (`:132`).
-  * I re-walked only MJ-1 and the m3 edge below.
-* **New Minor, mn-4.** The m3 fix cuts the title to 200 characters, but the length check (`:86`) and the API's `max(200)` count UTF-16 units. A file named with 150 emoji pre-fills a 150-character title (300 units), and Send says "The title has at most 200 characters." Only extreme names reach this (more than 100 astral characters). Fix: cut the pre-fill so its UTF-16 length is at most 200, without splitting a character.
-* **Still open, Minor:**
-  * mn-2: the missing role line is not yet written into the concept's §6b "Not built".
-  * mn-3, partly: 403, 404 read, list load error, download 410 and the nobody-has-email state have no test, and axe does not run on error states.
-  * These do not block Approve. They should be fixed or listed as a follow-up row.
-* **Journey score, Round 2: 10/10.** Feedback and state, and error recovery, go from ½ to 1: the J6 refusals now recover in place. The other eight criteria are unchanged from Round 1.
+## Runs
+* `tsx tests/check_fo6ds_r154_browser.ts 4441 xr_studio_screens_r154`. Run 1 stopped at line 236 (firm B's "Retainer not found" timed out). Run 2 passed **37/37, exit 0**. Cause of run 1: the copy is shared. A later probe got 401 "You signed in on another device" for the same Sample user, and when I signed in as firm B by hand the page showed "Retainer not found". So this was the environment, not a test fault.
+* My own browser walk (Playwright, chrome channel; scripts in the session scratchpad). The API answers were forced where the stand-in cannot produce them, as the builder's check does:
+  * LINK_LOST: the words and the buttons.
+  * The frame closing on the firm's `signedAt`.
+  * The renew timer: a 32 s link on a frame that never loads.
+  * The polling interval.
+  * 512 CSS px (1024 px at 200 % zoom).
 
-## Evidence run
-* `check_fo6ds_send_browser.ts 4581 fo6ds_rev`: **47/47 PASS, exit 0** (re-run on the exact commit by someone other than the builder).
-* My own walk (Playwright script, scratchpad only, not committed): 10 journeys incl. keyboard at 1024 px and at 200 % zoom (512 px CSS, scale 2), wrong role, races, two tabs, Persian text, load error, download 410. Data checked in the database each time.
-* `graph.mjs`: G1 0 (no route the web calls is missing). G3 lists the list, signers and download-link routes as "no page uses it". That is a gap in the tool: it does not parse `staffApi(...)` calls. The browser test does reach all three. qa should know about it; it is not this PR's fault.
+## Judged as asked
+* **Polling (A-4 and M1): met.**
+  * `firm-sign.tsx:28-37,55`: react-query 5.101's `refetchInterval` function runs again after every fetch. The failure count (`fails`) doubles the wait, up to 60 s.
+  * The default `refetchIntervalInBackground: false` pauses polling in a hidden tab.
+  * The page polls while the frame is open, and in the gap between the firm's signature and Signed for every viewer.
+  * Walk: reads came at 0, 11 and 21 s. Once the forced `signedAt` was set, the frame closed within 5 s and read "You signed. Filing the signed copy…".
+* **Renew (A-3): met.**
+  * `firm-sign.tsx:80-86`: a new link is fetched 30 s before `expiresAt` (at least 1 s ahead), only while the frame has not loaded. The timer counts from the absolute expiry time, so re-runs do not move it.
+  * Walk: a 32 s link was renewed about every 2 s while the frame never loaded.
+  * If a renewal fails, the frame closes and the refusal shows in words.
+* **Refusal words (A-5): partly met.** Important 1 below.
+* **EXPERIENCE.md and STANDARDS.md:** see the [M] lines below. The only gaps are in testing (Important 2) and the copied consent words (Nit 1).
+* **Forced reads:** both are acceptable.
+  * CLIENTS_FIRST: the screen cannot reach it without a stale page, and the API still answers for real.
+  * M1 gap: the stand-in sends "signed" and "completed" together (`signing/port.ts:196`), so the gap only exists if the test forces it.
+  * But M1 needs a forced read on the frame path too, not only after a reload (Important 2).
 
 ## Findings
-### Blocker
-None.
+1. **Important: A-5 broken; wrong refusal words and a dead button (bug class: refusal not worded, dead button).** `retainers/firm-sign.tsx:73-74`. Concept A-5 and challenge m2 say LINK_LOST on Client signed must not offer "Send it again" and must point to Withdraw or Signed offline. The page shows the API's detail, "The signing provider no longer knows this agreement. Send it again." (walk, forced 409 LINK_LOST), while the page's only actions are Withdraw and Signed offline. LINK_ENDED and LINK_LOST are also missing from the reload list at line 74, and the box stays ticked, so "Sign for the firm" stays enabled and every click gets the same refusal. A-5 says "never a dead button". Concept §6's row "the frame link ended → LINK_ENDED words, no frame" has no test either.
+   * Fix: give LINK_LOST its own words, pointing to Withdraw or Signed offline, per concept §3 A-5.
+   * Fix: on LINK_ENDED and LINK_LOST, read the retainer and the signing state again, and untick the box.
+   * Fix: add a fail line to `check_fo6ds_r154_browser.ts` that forces a 409 for each code. It checks the words, that "Send it again" is absent, and that there is no frame.
+2. **Important: M1's frame-close rule is unproven (bug class: test proves nothing).** The rule is `firm-sign.tsx:59`: the frame closes when `!firmSigned`. Lines 204-207 of `tests/check_fo6ds_r154_browser.ts` still pass with that condition removed. On the stand-in the frame goes only because the retainer turns Signed and the card becomes the success notice (line 89). The M1 line (270-273) covers only a reload with the frame shut. Concept §6 A-3/A-4 asks to see "You signed. Filing…" after signing in the frame. The code does this: the walk saw the frame close within 5 s of the forced `signedAt`. No test fails if it stops. The builder's two mutations do not touch it (STANDARDS §7 "a rule's test fails when the rule is removed").
+   * Fix: while the frame is open, route the `/signing` read to report the FIRM `signedAt` with status Client signed.
+   * Fix: assert the iframe goes and "You signed. Filing the signed copy…" shows within about 12 s, then unroute and assert Signed.
+   * Fix: run the mutation (drop `!firmSigned`) and add it to the PR body.
+3. **Nit: the copied consent words are not pinned (copy can drift).** `retainers/contract.ts:78` copies `door.ts` `CONSENT_TEXT`, and the check hard-codes the same string again (`check_fo6ds_r154_browser.ts:40`). A change to the wording that keeps its version passes silently (challenge m1 asked for a pin). Fix: in the check, import `CONSENT_TEXT` and `CONSENT_TEXT_VERSION` from `api/src/front-office/signing/door.ts` and compare them with the web's constants.
+4. **Nit: the callback changes on every render (unstable callback).** `retainer-page.tsx:155` passes `onChanged={() => one.refetch()}`, a new function on each render. That re-creates `open` and re-runs the renew effect and the SIGNED effect (`firm-sign.tsx:76,78,86`) on every poll. It is harmless today, because the retainer and the request turn Signed in one transaction (`signing/service.ts`, "completed"). Fix: wrap it in `React.useCallback`.
+5. **Nit: no error state for the signing read (UXL-12).** `firm-sign.tsx:135`: when `SignedFiles`' read fails, it shows nothing, so a Signed card has no buttons and no "Could not load" line. FirmSignCard has one (line 96). Fix: show the same "Try again" line.
+6. **Pre-existing: the graph misses template paths (tool gap).** `product/tools/graph.mjs` marks `POST retainers/:id/firm-signing-link` and `…/download-link` as `testedBy: []`, `webUse: false` (`qa/graph.json`). The cause is that it does not match `${…}` paths, even though `check_fo6ds_r154_browser.ts:162,235,244` and `firm-sign.tsx:66,140` call them. This is for a later lab row.
 
-### Major
-**MJ-1. After the three "reload" refusals, the panel keeps a choice the person can no longer see or change, so every Send after that is refused again.** The concept (§4d) says SIGNER_NO_EMAIL and SIGNER_NOT_ON_PROSPECT reload the list and FIRM_SIGNER_NOT_IN_FIRM reloads the select, so the person can fix the choice in place. In the build the reload happens, but `picked` and `firm` are never cleared.
-* `web/src/modules/front-office/sign/signature-requests.tsx:53` only refetches. `:122` renders `checked={picked.includes(...)}` together with `disabled={!p.hasEmail}`, so the row is ticked and locked. `:130-132` binds the select to a `firm` id that is no longer an option.
-* What I saw on :4581:
-  * **No email (J4):** Client E is ticked, then E's email is removed and the person clicks Send. They see "Client E Sample has no email address. Add an email first." The row reloads ticked **and** disabled (`[checked true, disabled true]`). The second Send gets the same refusal and adds no row.
-  * **Not on the prospect (J4b):** Client D leaves the company. After the refusal D's row is gone, but D's id is still in `picked`. The person ticks B and clicks Send: "Each signer must be a person on this prospect." again.
-  * **Firm signer (J4c):** the chosen firm signer is suspended. After the refusal the select **shows "No firm signer"** (value "") while `firm` still holds the suspended id, and "Signs after the clients." disappears. The second Send gets "The firm signer must be an active person of your firm." again. The screen shows one choice and sends another.
-* The only way out is Cancel, which throws away the file, title and ticks. That fails EXPERIENCE §2.10 [M] (an error says how to fix it, on the field) and journey criterion "error recovery".
-* The test does not catch it: `tests/check_fo6ds_send_browser.ts:161-162` makes the firm person active again and picks "" before the next send, which steps around this exact state.
-* **Fix:** when a signers answer arrives, drop from `picked` every id that is not listed with `hasEmail`. Clear `firm` when it is not among `firmPeople`. Add a fail test for each of the three codes: after the refusal, the row or select shows the true choice and the next Send records one row.
+## D1-D20 (0-2)
+D1 requirement fit 2: S1-S3 and D-0 are as the brief says, apart from #1 · D2 data integrity 2: consent recorded once with one audit line; hashes equal the evidence · D3 reuse 1: consent words copied (#3) · D4 rule integrity 1: #1 · D5 stability and recovery 1: reload gap is right; LINK_* dead button (#1) · D6 governance 2: the API audits · D7 AI N/A · D8 orientation 2 · D9 flow 2: one filled button in Client signed · D10 language 1: "Send it again" (#1) · D11 feedback 2: loading, filing and polling states · D12 visual 2 · D13 accessibility 2: axe clean at 375/1024/1440, keyboard path, 44 px at 375, 512 px with no sideways scroll · D14 team look 2 · D15 speed 2: no per-row requests; polling capped · D16 testability 1: #2, LINK_* untested · D17 simulated only · D18 provenance 2: Evidence named, with a tooltip · D19 closure 2: J-54 W3 and W6 by screens · D20 simulated only.
 
-### Minor
-* **mn-1. A disabled signer's accessible name runs two words together.** The label reads "Client C SampleNo email: add an email first". The `ml-1` margin is visual only. `signature-requests.tsx:124`. Fix: put a text separator (": " or " - ") inside the span.
-* **mn-2. Role on the prospect is not shown in "Who signs".** Concept §4(4) wants "Primary contact" / "Company contact". The signers route returns `personId, name, hasEmail` only, so the builder stated this deviation in the PR body. It is not silent, but it is not written into the concept's §6b "Not built" or into a build note. Fix: one line there. It is the same gap as challenge m5.
-* **mn-3. States the concept draws but no test reaches**, and STANDARDS §7 [M] "axe-core on every screen state" is only partly met (axe runs on the empty page, the open panel and 375 px only). Untested: 403 words in the panel, the 404 read state, list load error plus Try again, download 410, the "No one on this prospect has an email" warning with Send disabled, and the three reloads in MJ-1. I walked the load error, 410 and nobody-has-email by hand and their words match §4d. Fix: add them to the browser test with axe on the panel showing a field error and the nobody state.
+## [M] lines (EXPERIENCE.md, STANDARDS.md): met except as named
+Met: path on page; one primary per area; status as text and pill; tooltips on Evidence and the pills; no hashes or ids on screen; keyboard path; 1024 px and 200 % zoom; axe on each state; zod at the edge; Problem Details shown; server authorisation (403/404 checked by API in the check); no per-row requests; comments say why; module card row file. Not met: "a rule's test fails when the rule is removed" (#2). "No duplicated logic between web and API" is an accepted exception (no staff route returns the words, m1) but is not pinned (#3).
 
-### Noted, not this PR's scope (FO-6d API, unchanged here)
-* Two tabs that each send the same file make two requests (J7: 2 rows). The POST has no idempotency key (STANDARDS §4 [M] idempotent creates). The screen's double-click guard holds (BR-6), and the M4 wording covers a lost answer.
-* The firm-signer list offers every active staff member, including Read only people. That is `signersFor`'s rule, not the screen's.
+## BIC-01..BIC-20
+N/A: the skill scores them for case-side screens (§6 scope), and this is a front-office screen. Concept §4c lists the front-office laws instead. UXL-01 met (one filled button). UXL-09 met (Sign for the firm and Signed copy 44 px at 375). UXL-10 met. UXL-12 partly (#5). UXL-14 met.
 
-## Concept fit (what gets built)
-* **Met:** BR-1 to BR-10 (each has a passing and a failing test, all green), the §5 copy word for word (notice, toast, pill words and tips, all §4d errors from the API), "Recorded" wording with no "Sent", a won prospect gets the button (J6), a Lost one keeps its list without the button, the kind stays OTHER, and "from a client" is said in a one-line hint.
-* Rows are a list laid out in columns, not a `<table>`, and the tooltip is visible text. Both are stated in the PR, and both are accessible (BIC-14 asks for help needed to act to be visible). Accepted.
-* **Gaps:** MJ-1 (the §4d reloads) and mn-2.
+## Graph and capability
+Every element serves S1, S2 or S3. The stand-in page is scaffolding standing for BoldSign, as on main (§6b); no demo step depends on a loader or a script. Route test gaps in the graph come from the tool (#6).
 
-## D1-D20 (1-5; script = browser check, reviewer = my walk)
-D1 Requirement fit 4: every BR is mapped and tested; MJ-1 breaks §4d's recovery. · D2 Data integrity 4: one row per Send, double click gives one row, the API guards all rules; two tabs give 2 rows (API). · D3 Reuse 5: Field, Panel, Notice and Pill are the team's; signers are picked, never typed. · D4 Rule integrity N/A (no dependent questions). · D5 Stability 3: reload, Esc and double click are fine, but MJ-1 traps the panel. · D6 Freshness and governance 4: audit line `signing.request_sent` (1 per send, db). · D7 AI trust N/A (no AI). · D8 Orientation 5: Sales › Pipeline › Prospect trail and section heading. · D9 Flow 5: button, panel, Send, toast, focus on the new row; one person with an email is pre-ticked. · D10 Language 4: plain, honest "no one is emailed"; mn-1. · D11 Feedback 4: Recording…, toast, field errors; J4c select shows the wrong choice. · D12 Visual 4: team look, outline button (Convert stays the filled one), native file input as in the identity panel. · D13 Accessibility 4: axe clean, keyboard path, 200 % zoom with no sideways scroll, Send 44 px at 375; mn-1. · D14 Team look 4. · D15 Speed 5: page with the section 453 ms; Send to row 115 ms; one list request, none per row. · D16 Testability 4: 47 checks re-run by me green; mn-3. · D17 simulated only. · D18 Provenance 4: recorded and expiry dates, each signer's step, origin of the signed copy (sha checked). · D19 N/A per screen. · D20 simulated only.
+## Questions (left-out work, P-582)
+* `tests/journeys/j_54.ts` W3 still signs for the firm by API (PR body): qa needs a row to switch it to the screen.
+* The A-4 back-off (doubling to 60 s) has no test; a forced 5xx on `/signing` with the gap counted would prove it.
+* Part 2 (D-1, S4) is still to come. Until then, requests made before D-0 with a firm signer still read "Client signed" for ever (G4).
 
-## [M] lines (STANDARDS, EXPERIENCE) that apply
-* **Met:**
-  * The team's stack and Query, with zod at the edge (`sign/contract.ts` mirrors the API, as the concept asked; the FO pattern is a web-local contract).
-  * Authorisation on the server for every route (RO gets 403 on signers and POST; Billing gets the list without downloads).
-  * Problem Details with field errors shown on the field.
-  * No per-row requests; no `any`; comments say why.
-  * "Card unchanged: <reason>" is in the PR body.
-  * Uploads are checked by type and size on the server.
-  * Status shown by shape and text; one primary action per area; path on the page.
-  * Keyboard path, visible focus ring, 1024 px and 200 % zoom.
-  * Empty, loading, error and read-only states are drawn; plain words.
-* **Partly:**
-  * EXPERIENCE §2.10 (MJ-1).
-  * STANDARDS §7 axe on every state (mn-3).
-  * STANDARDS §4 idempotent creates (the API's).
-* **Not met:** none beyond these.
+## What I could not check
+A real screen reader; BoldSign's frame (load time, a swap mid-signing: Unverified, Mac walk); an intended user's unaided walk (D17, D20 stay with the founder); a case manager role in the browser (Owners only; the permission key is checked by code and the API).
 
-## Scorecard
-BIC §6 is case-side scope. This is a front-office screen, and concept §4c chose the screen laws instead, so BIC-01 to BIC-20 are N/A. UXL (screenshots `section-states-1440`, `section-1024`, `section-375`, `panel-375` in `screenshots/`, plus my 1024 and 200 % walk):
+Journey score (reviewer role): **8.5 / 10**, pass (`journey-test-reviewer-2026-12-06.md`).
 
-| Id | Score | Evidence |
-|---|---|---|
-| UXL-01 | Met | Section uses an outline button; Send is the only filled button in the panel |
-| UXL-02 | Met | Labels sit on their own Field (`panel-1024`) |
-| UXL-03 | Met | The section owns "Send for signature"; each row owns its downloads (aria-labels name the title) |
-| UXL-04 | Met | One link style for downloads |
-| UXL-05 | Met | Cancel left, Send right |
-| UXL-06 | Met | At most 4 controls per row |
-| UXL-07 | Met | No ids shown |
-| UXL-08 | N/A | No nav list |
-| UXL-09 | Met | Send 44 px at 375 (test); signer rows `min-h-11` |
-| UXL-10 | Met | scrollWidth = viewport at 375, 1024, 1440 and 512@2x |
-| UXL-11 | Met | Rows stack at 375 (`section-375`) |
-| UXL-12 | Met | Loading, empty and error states, plus Try again (J10) |
-| UXL-13 | Met | Title trimmed (Persian title with spaces at both ends stored trimmed, J6) |
-| UXL-14 | Met | Pills are words; en only (the page is not bilingual) |
+Reviewer: Changes 0d4a9b1fbaacc22e734bec6aab28a19cb287fdf7
 
-## Retrofit mapping
-Concept §2 maps the team's `envelope-builder-page.tsx` to File, Title, Who signs and Firm signer, marked Unverified (no `code/` capture in the cloud). That is recorded; I could not check it either.
+## Fresh reviewer, whole head 7fc8471061
+**0 Important, 2 Nit, 0 Pre-existing** (earlier Pre-existing #6, graph.mjs and `${…}` paths, still stands; not repeated). Fresh context (REVIEW.md §6), whole diff `git diff origin/main...7fc8471061` (16 files), against brief `design/briefs/FO-6ds-r154.md` part 1 and `concept.md` "Addendum r154". Verdict: **Ship**.
 
-## Could not check
-A real screen reader (mn-1 judged from the accessible-name string), Safari and Firefox downloads, the team's mock (`code/` capture), D17 and D20 (an intended user's unaided walk is the founder's), and whether removing the `lock` ref alone makes the double-click test fail (the Button's `busy` may also guard it; I did not mutate code).
+**Runs (own copies, never :4400 or 4441-4445; stand-in rail, Live AI off, US$0):** `check_fo6ds_r154_browser.ts` 43/43 on `frv` :4447 and again 43/43 on `frj` :4448 (passes twice, fresh copies); `check_fo6ds_send_browser.ts` 51/51 on `frv`; `j_54.ts frj 4448` 22/22 (W3 PASS, W6 "the prospect's card offers the signed copy" PASS); `tsc -p web` clean; `graph.mjs --check` G1/G2/G4/G5 0.
 
-Round 1: Block 7d30fe3ef3b1f2149b7351dc7a8f331f5e39e74e
+**Concept fit, by BR:** A-1 met (`firm-sign.tsx:60,108-109`; another Owner's waiting line and forced 403 tested; filing gap after reload tested). A-2 met (`:127-130`, words pinned in `retainers/contract.ts` and compared with `door.ts` by the check; consent once, one audit line after two opens). A-3 met (`:116-121`, title "Signing page", loading line, new-tab link, renew only while not loaded `:91-97`). A-4 met, wider than written: the state is read every 10 s for every viewer while Client signed and the request is live (`:63`), not only while the frame is open; this is the breaker's m1/m2 fix and stays inside the concept's intent (6 reads a minute, paused in a hidden tab). A-5 met: every firm-link.ts code (NOT_THE_REPRESENTATIVE, CLIENTS_FIRST, SIGNED_ALREADY, NO_LIVE_REQUEST, CHANGED, CONSENT_CHANGED + 422 field, LINK_ENDED, LINK_LOST with its own words per m2) is worded and reloads; no dead ticked button. B-1/B-2 met (`:149-178`; sha256 of both files equals `sealedSha256`/`auditSha256`; paper-signed, before-signing and firm B tested; `retainer:download` ⊂ `retainer:show` in every seeded role, so the gating read never 403s for a seeded role). C-1 met (`sign/contract.ts:24`, `signature-requests.tsx:382,413,416,440`; no /no one is emailed|Recorded/ on the section). D-0 met (select and its state removed; the API still takes a firm signer, kept as an API-only fail line in the send check).
 
-Reviewer: Approve 232d508ec4176f01786c24facc540b9af8baabe6
+**Code:** hooks in `retainer-card.tsx:230-232` now run before the early return (was fine before only because nothing came after); the card waits for the signing read on Signed so line and buttons arrive together (`:241`, the j_54 race fix in this head; j_54 W6 PASS here). No API, schema or migration change; no per-row requests (one signing read per retainer, shared query key). Server stays the guard. Mutations recorded in the PR body (A-1 `mine`, C-1 label, A-4 frame close) each fail the check; D-0 and B-1 fail lines assert absence directly.
+
+**Standards:** UXL-01 one filled button (screenshot `r154-client-signed-1440.png`: disabled until ticked; Withdraw and Signed offline outline); UXL-05 Cancel first; UXL-07 no hashes or ids on screen; UXL-09 44 px at 375 (tested); UXL-12 loading/error per card (`:106-107,154-156`); UXL-14 status in words. axe WCAG 2.2 AA clean at 375/1024/1440 on Client signed and the signed card; no sideways scroll at 375 (stands in for 1024 at 200 %, ≈512 px). BIC-01..20: N/A (front-office screen, §6 scope), as round 1. D1-D20 as round 1 (D17, D20 simulated only).
+
+**Nits**
+1. `firm-sign.tsx:166` (copied from `retainer-page.tsx:90`): `URL.revokeObjectURL` right after `a.click()` can cancel the save in some browsers (bug class: early revoke). Fix: revoke in a `setTimeout(…, 0)` or on the next tick, in both places.
+2. `firm-sign.tsx:68`: `firm?.name || repName` never reaches `repName`, since `retainerState` always answers a name ("Representative" when the staff row is missing, `signing/service.ts:198`) (bug class: dead fallback). Fix: prefer `repName(r.representativeStaffId)` and fall back to the signer's name.
+
+**Questions (left-out work, P-582):** j_54 W3 still asks for the firm's link by API (not in this PR's touch list; the screen path is proven by the check's A-4 line), so the brief's "j_54 W3 … by screens" holds only through the check: qa row needed. The A-4 back-off (doubling to 60 s) still has no test. Requests made before D-0 with a firm signer stay Client signed until part 2 (G4).
+
+**Could not check:** a real screen reader; BoldSign's frame (load time, renew mid-signing: Unverified, Mac walk); an intended user's unaided walk (D17, D20 with the founder); a hand walk at 200 % zoom (covered by the 375 px checks).
+
+Journey score (fresh reviewer): **9 / 10**, pass (`journey-test-fresh-reviewer-2026-12-06.md`).
+
+Fresh reviewer: Approve 7fc8471061e018e5d871a123fa99c96c425f3538

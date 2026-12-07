@@ -498,6 +498,35 @@ test("PF-4br part 2 pass: the firm staff client's refresh token lasts 28 days (A
   }
 });
 
+test("PF-4br part 2 pass (Lead 45 on #5530): the firm staff pool's Passkey client keeps the same 28-day refresh life; the own staff pool's Passkey client keeps Cognito's default", () => {
+  const t = t0, pools = of(t, "AWS::Cognito::UserPool");
+  for (const [id, p] of pools) {
+    const name = String(p.Properties!.UserPoolName);
+    if (!/-(own-)?staff$/.test(name)) continue;
+    const pk = of(t, "AWS::Cognito::UserPoolClient").filter(([, x]) => (x.Properties!.UserPoolId as { Ref: string }).Ref === id && x.Properties!.GenerateSecret === true);
+    assert.equal(pk.length, 1, name);
+    const c = pk[0][1].Properties as Record<string, any>, firm = !/-own-staff$/.test(name);
+    assert.equal(c.RefreshTokenValidity, firm ? STAFF_REFRESH_MINUTES : undefined, name);
+    assert.equal(c.TokenValidityUnits?.RefreshToken, firm ? "minutes" : undefined, name);
+  }
+});
+
+test("PF-4br part 2 fail (Lead 45 on #5530): the firm staff pool's Passkey client with Cognito's 30-day default, 10 years, or no refresh life at all is caught", () => {
+  const cases: [string, (c: Record<string, any>) => void][] = [
+    ["lasts 43200 \"minutes\"", (c) => { c.RefreshTokenValidity = 30 * 24 * 60; }],
+    ["lasts 5256000 \"minutes\"", (c) => { c.RefreshTokenValidity = 10 * 365 * 24 * 60; }],
+    ["lasts null \"days\"", (c) => { delete c.RefreshTokenValidity; delete c.TokenValidityUnits; }],
+  ];
+  for (const [want, breakIt] of cases) {
+    const t = clone(t0);
+    const [id] = of(t, "AWS::Cognito::UserPool").find(([, x]) => String(x.Properties!.UserPoolName) === "xr-production-staff")!;
+    const [cid, pk] = of(t, "AWS::Cognito::UserPoolClient").find(([, x]) => (x.Properties!.UserPoolId as { Ref: string }).Ref === id && x.Properties!.GenerateSecret === true)!;
+    breakIt(pk.Properties as Record<string, any>);
+    const f = poolFindings(t, "production", DEFAULT_DOMAIN).join("\n");
+    assert.ok(f.includes(`${cid}: the Passkey client's refresh token ${want}`) && f.includes("28 days, AG1-D20 (2)"), `missing "${want}" in:\n${f}`);
+  }
+});
+
 test("PF-4br part 2 fail: another refresh life (10 years, Cognito's 30-day default, one day short), another unit or none at all on the firm staff client is caught", () => {
   const cases: [string, (c: Record<string, any>) => void][] = [
     ["lasts 5256000 \"minutes\"", (c) => { c.RefreshTokenValidity = 10 * 365 * 24 * 60; }],

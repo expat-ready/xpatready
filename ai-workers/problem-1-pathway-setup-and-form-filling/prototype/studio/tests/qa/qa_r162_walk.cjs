@@ -1,9 +1,10 @@
-// qa capability R1.62 (client login portal), 6 Dec 2026: the journey walked by screens as staff (Representative) and
-// Client A, replayed headless at 400, 1024 and 1440 px, twice each. Parts merged: PF-4ps (b1) stream API, (b2) sign-in
-// shell, (c) staff Portal access panel; (b3) Home and Case pages not built, so the R1.62 clause 1 step fails by design
-// (no verdict, P-606). Fails while open: QA-903 (an unknown portal path draws the staff shell), QA-904 (the 409
-// PORTAL_STATE answer's Problem Details "status" is the portal state, not 409). Sample clients A and B are made by SQL
-// (FO-4's records are not under test, P-33). Never :4400. US$0, no model call, live AI off.
+// qa capability R1.62 (client login portal): the journey walked by screens as staff (Representative) and Client A,
+// replayed headless at 400, 1024 and 1440 px, twice each. 6 Dec (b3 missing) and 7 Dec (all four PF-4ps parts merged):
+// clause 1 (Home: own cases only, "Updates from <firm>", "Last update" after a staff "Tell the client" through FO-14's API)
+// and clause 2 (Client B's case by URL: "We can't find that case", nothing of B). QA-903 (unknown portal path → staff
+// shell) passes since #5491; QA-904 (the 409 PORTAL_STATE answer's Problem Details "status" is the account state) fails
+// while open. Sample clients A and B are made by SQL (FO-4's records are not under test, P-33). Never :4400. US$0, no
+// model call, live AI off.
 //   zsh tools/isolated.sh qa_r162 4475 start AI_LIVE=off PLATFORM_IDENTITY=local && trap 'zsh tools/isolated.sh qa_r162 4475 stop' EXIT \
 //     && curl -s -X POST localhost:4475/api/demo/load -H 'content-type: application/json' -H 'x-actor: user-A' -d '{"sample":"configured"}' \
 //     && SHOTS=/tmp/r162 node tests/qa/qa_r162_walk.cjs 4475 xr_studio_qa_r162 1440 t1
@@ -20,6 +21,7 @@ const t0 = Date.now(); const ms = () => Date.now() - t0;
 
 // Sample clients (FO-4's records are not under test here, P-33): A and B, each the client of one case.
 const A = sql(`select id from platform_firm where key='sample-firm'`); const [CMB, WS] = sql(`select id||'|'||workspace_id from combination order by created_at limit 1`).split('|');
+sql(`insert into msg_firm (firm_id) values ('${A}') on conflict do nothing`);
 let n = 900000 + (Date.now() % 90000) * 10;
 const mk = (who, given) => { const email = `qa-${who}-${TAG}@example.test`;
   const p = sql(`insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values (gen_random_uuid(), '${A}', '${given}', 'Sample', '${email}', 'seed:qa-r162', now()) returning id`);
@@ -76,9 +78,12 @@ const PW = 'a quiet harbour at dawn 7';
     ok('client: after set up, lands signed in with their name (non-English letters kept)', land.includes(`Welcome, ${CA.given}`), land.slice(0, 200));
     ok('client: the activation token is not in the address bar', !/activate/.test(cl.url()), cl.url());
     await shot(cl, 'client-landing'); await axe(cl, 'signed-in landing'); await noSideScroll(cl, 'signed-in landing');
-    // R1.62 clause 1 (Home: own cases + progress stream + "Last update") — (b3) not built
-    const hasStream = /last update/i.test(land), hasCase = land.includes('C-2026-');
-    ok('R1.62 clause 1 (b3 not built, expected to fail): the landing shows own cases and "Last update"', hasStream && hasCase, { hasStream, hasCase });
+    // R1.62 clause 1, part 1: Home shows the client's own case (and not B's), and no "Last update" before any update
+    const caseNo = (id) => sql(`select case_number from runtime_case where id = '${id}'`);
+    const [noA, noB] = [caseNo(CA.case), caseNo(CB.case)];
+    await cl.locator('[data-portal-cases]:not([data-portal-cases="loading"])').waitFor({ timeout: 20000 });
+    ok('clause 1: Home lists the client\'s own case and not Client B\'s', (await cl.locator(`[data-portal-case="${noA}"]`).count()) === 1 && !land.includes(noB) && !(await cl.locator('body').innerText()).includes(noB));
+    ok('clause 1: before any update, "No updates from <firm> yet." and no "Last update"', (await cl.locator('[data-portal-no-updates]').count()) === 1 && (await cl.locator('[data-portal-last-update]').count()) === 0);
     // back after set up: the used link must not draw a form
     await cl.goBack(); await cl.waitForTimeout(1500);
     const back = await cl.locator('body').innerText();
@@ -96,13 +101,23 @@ const PW = 'a quiet harbour at dawn 7';
     ok('API (clause 2 underneath): Client B\'s case for Client A → the same 404 as a random id, nothing of B\'s', other.status === 404 && rnd.status === 404 && !JSON.stringify(other.body).includes(CB.given) && other.body?.title === rnd.body?.title, { o: other.status, r: rnd.status });
     const stream = await api('/portal/stream', tok);
     ok('API: GET /portal/stream for Client A answers 200 with lastUpdate field', stream.status === 200 && stream.body && 'lastUpdate' in stream.body, { s: stream.status, k: stream.body && Object.keys(stream.body) });
-    // ---- Client B's case by URL in the browser (clause 2 as a person) — (b3) Case page not built
-    await cl.goto(`${B}/portal/sample-firm/cases/${CB.case}`); await cl.waitForTimeout(2500);
-    const byUrl = await cl.locator('body').innerText(); await shot(cl, 'client-other-case-by-url');
-    ok('client: Client B\'s case by URL shows none of B\'s data', !byUrl.includes(CB.given) && !byUrl.includes(CB.case));
-    note(`client: /portal/sample-firm/cases/<B's case> draws: ${JSON.stringify(byUrl.replace(/\s+/g, ' ').slice(0, 160))} (url now ${cl.url().replace(B, '')})`);
-    await cl.goto(`${B}/portal/sample-firm/cases/${CA.case}`); await cl.waitForTimeout(2500);
-    note(`client: own case by URL draws: ${JSON.stringify((await cl.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 160))}`);
+    // clause 1, part 2: staff "Tell the client" (FO-14's API; the staff box is not in this row) → Home's "Last update"
+    const t2tok = (await (await fetch(`${B}/api/platform/session/local`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ firmKey: 'sample-firm', actorId: 'user-T', secondStep: true }) })).json()).token;
+    const told = await fetch(`${B}/api/front-office/people/${CA.person}/updates`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${t2tok}`, 'idempotency-key': `qa-r162-${TAG}` }, body: JSON.stringify({ text: 'Ihr Brief ist angekommen — your letter arrived ✓' }) });
+    const toldBody = await told.json().catch(() => null);
+    for (let i = 0; i < 60 && sql(`select o.state from fo_client_update u join msg_outbox o on o.id = u.outbox_id where u.id = '${toldBody?.id}'`) !== 'DELIVERED'; i++) await new Promise((r) => setTimeout(r, 1000));
+    await cl.goto(`${B}/portal/sample-firm`); await cl.locator('[data-portal-stream]:not([data-portal-stream="loading"])').waitFor({ timeout: 20000 });
+    const last = await cl.locator('[data-portal-last-update]').innerText().catch(() => '');
+    ok('clause 1: after "Tell the client", Home shows the update first (non-English kept) and "Last update: <today>"', told.status === 201 && (await cl.locator('[data-update-text]').first().innerText()) === 'Ihr Brief ist angekommen — your letter arrived ✓' && /^Last update: \d{1,2} [A-Z][a-z]{2} \d{4}$/.test(last), { s: told.status, last });
+    await shot(cl, 'client-home-last-update'); await axe(cl, 'Home with an update'); await noSideScroll(cl, 'Home with an update');
+    // own case opens from Home by a click
+    await cl.locator(`[data-portal-case="${noA}"]`).click(); await cl.locator('[data-portal-case-page]').waitFor({ timeout: 20000 });
+    ok('client: their own case opens from Home (Case page with its number)', (await cl.locator('[data-portal-case-page] [data-case-number]').innerText()) === noA);
+    await shot(cl, 'client-case-page'); await axe(cl, 'Case page'); await noSideScroll(cl, 'Case page');
+    // clause 2 as a person: Client B's case by URL
+    await cl.goto(`${B}/portal/sample-firm/cases/${CB.case}`); await cl.getByRole('heading', { name: "We can't find that case" }).waitFor({ timeout: 20000 }).catch(() => {});
+    const bPage = await cl.locator('body').innerText(); await shot(cl, 'client-b-case-by-url');
+    ok('clause 2: Client B\'s case by URL → "We can\'t find that case", none of B\'s number, name or id, no staff shell', /We can't find that case/.test(bPage) && !bPage.includes(noB) && !bPage.includes(CB.given) && !bPage.includes(CB.case) && !/Acting as/.test(bPage), bPage.slice(0, 200));
     // QA-903: an unknown path under the portal draws the portal's own not-found, never the staff shell
     await cl.goto(`${B}/portal/sample-firm/no-such-page`); await cl.waitForTimeout(2500); const unk = await cl.locator('body').innerText(); await shot(cl, 'client-unknown-portal-path');
     ok('QA-903: an unknown /portal/<firm>/… path stays in the portal frame (no staff shell, no "Acting as", no configuration menu)', !/Acting as|Program structure|Review and release/.test(unk), unk.replace(/\s+/g, ' ').slice(0, 160));

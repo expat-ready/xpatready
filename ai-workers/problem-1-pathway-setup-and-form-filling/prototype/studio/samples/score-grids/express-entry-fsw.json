@@ -29,6 +29,7 @@
   {
    "key": "fsw.first_language.reading",
    "role": "PRINCIPAL",
+   "label": "First official language: reading (Sample wording)",
    "facts": [
     "person.first_language.reading"
    ],
@@ -87,6 +88,7 @@
   {
    "key": "fsw.first_language.writing",
    "role": "PRINCIPAL",
+   "label": "First official language: writing (Sample wording)",
    "facts": [
     "person.first_language.writing"
    ],
@@ -145,6 +147,7 @@
   {
    "key": "fsw.first_language.listening",
    "role": "PRINCIPAL",
+   "label": "First official language: listening (Sample wording)",
    "facts": [
     "person.first_language.listening"
    ],
@@ -203,6 +206,7 @@
   {
    "key": "fsw.first_language.speaking",
    "role": "PRINCIPAL",
+   "label": "First official language: speaking (Sample wording)",
    "facts": [
     "person.first_language.speaking"
    ],
@@ -261,6 +265,7 @@
   {
    "key": "fsw.second_language",
    "role": "PRINCIPAL",
+   "label": "Second official language (Sample wording)",
    "facts": [
     "grid.lowest_clb.person.second_language"
    ],
@@ -305,6 +310,7 @@
   {
    "key": "fsw.education",
    "role": "PRINCIPAL",
+   "label": "Education (Sample wording)",
    "facts": [
     "person.education_level"
    ],
@@ -433,6 +439,7 @@
   {
    "key": "fsw.experience",
    "role": "PRINCIPAL",
+   "label": "Skilled work experience (Sample wording)",
    "facts": [
     "person.skilled_work_years"
    ],
@@ -535,6 +542,7 @@
   {
    "key": "fsw.age",
    "role": "PRINCIPAL",
+   "label": "Age (Sample wording)",
    "facts": [
     "person.age_years"
    ],
@@ -757,6 +765,7 @@
   {
    "key": "fsw.arranged_employment",
    "role": "PRINCIPAL",
+   "label": "Arranged employment in Canada (Sample wording)",
    "facts": [
     "person.arranged_employment"
    ],
@@ -787,6 +796,7 @@
   {
    "key": "fsw.adaptability",
    "role": "PRINCIPAL",
+   "label": "Adaptability (Sample wording)",
    "facts": [
     "person.studied_in_canada_2_years",
     "person.worked_in_canada_1_year",
@@ -864,6 +874,7 @@
   {
    "key": "fsw.adaptability",
    "role": "SPOUSE",
+   "label": "Adaptability: spouse or partner (Sample wording)",
    "facts": [
     "grid.lowest_clb.person.first_language",
     "person.studied_in_canada_2_years",
@@ -924,6 +935,26 @@
    ]
   }
  ],
+ "fact_words": {
+  "person.accompanying": "Whether the spouse or partner comes to Canada with the person (Sample wording)",
+  "person.age_years": "The person's age in years (Sample wording)",
+  "person.arranged_employment": "Whether the person has arranged employment in Canada (Sample wording)",
+  "person.canadian_status": "The spouse's or partner's status in Canada, if any (Sample wording)",
+  "person.education_level": "The person's highest level of education (Sample wording)",
+  "person.first_language.listening": "The person's CLB level in listening in their first official language, from an approved test (Sample wording)",
+  "person.first_language.reading": "The person's CLB level in reading in their first official language, from an approved test (Sample wording)",
+  "person.first_language.speaking": "The person's CLB level in speaking in their first official language, from an approved test (Sample wording)",
+  "person.first_language.writing": "The person's CLB level in writing in their first official language, from an approved test (Sample wording)",
+  "person.marital_status": "The person's marital status (Sample wording)",
+  "person.relative_in_canada": "Whether the person has a relative in Canada (Sample wording)",
+  "person.second_language.listening": "The person's CLB level in listening in their second official language, from an approved test (Sample wording)",
+  "person.second_language.reading": "The person's CLB level in reading in their second official language, from an approved test (Sample wording)",
+  "person.second_language.speaking": "The person's CLB level in speaking in their second official language, from an approved test (Sample wording)",
+  "person.second_language.writing": "The person's CLB level in writing in their second official language, from an approved test (Sample wording)",
+  "person.skilled_work_years": "The person's years of skilled work experience (Sample wording)",
+  "person.studied_in_canada_2_years": "Whether the person studied in Canada for at least 2 years (Sample wording)",
+  "person.worked_in_canada_1_year": "Whether the person worked in Canada for at least 1 year (Sample wording)"
+ },
  "language_conversion": [
   {
    "test": "IELTS_GENERAL",
