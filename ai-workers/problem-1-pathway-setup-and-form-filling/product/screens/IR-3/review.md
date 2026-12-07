@@ -70,3 +70,41 @@ path now (the key is gone) · BIC-20 Met at 1024/1440 (keyboard reaches brand li
 Journey score: 8.5/10 (pass) (report: `screens/IR-3/journey-test-reviewer-2026-12-07.md`).
 
 Reviewer: Changes 4d4be001c5dec6af39d79dbedcaa0402f6a49da1
+
+## Round 2 (diff only, P-277: `git diff 4d4be001c5..23b2c7afdb`)
+
+Reviewed commit `23b2c7afdbc76917742b6333e94715835f8b81a3`. Read only the four commits since round 1 (e9d5f8c469, 657ea0d95c,
+1b931e43e8, 23b2c7afdb). Live on my own copy (:4598, `xr_studio_ir3rev2`, PLATFORM_IDENTITY=local, live AI off, US$0, no priced
+button); stopped after (database and files removed).
+
+**0 Important, 0 Nit, 1 Pre-existing.** Verdict: **Approve**.
+
+### Round-1 findings
+* **I1 fixed (root cause).** `api/src/platform/branding/images.ts:72-76`: `header()` now selects `status` and returns `logo: null`
+  unless the firm is ACTIVE or TRIAL, the same rule as the image door's `publicFirm` (`images.ts:94`), so the page never asks
+  for an image that answers 404. The comment now says so. New line `tests/check_ir3_header_browser.ts:115-123`: a PROVISIONING firm
+  with a logo stored (PUT 200) shows no `[data-firm-logo]`, and no `/branding/logo` response is >= 400 and no console error. This
+  line would fail without the fix (the 404 response is caught). My run: **19/19, exit 0**; the new line reads `{"up":200,"bad":[]}`, and H5
+  shows the new firm's read `logo: null`, sample-firm's a link.
+* **I2 fixed.** `web/src/components/frame.tsx:127-128`: the name block is `max-w-28` (112 px) below 1280 px and `xl:max-w-xs`
+  (320 px) above, with `truncate` and the whole name in `title`. Measured on my copy with the F12 long staff name: the name block is
+  112 px at 768/850/1024 and 165 px at 1280 for "Sample immigration firm". With an 82-character firm name put into the page, the block
+  stays 112 px / 320 px and the Find placeholder clip does not change (6 px at 1024, 1280 and 1440, the same as with the short name).
+* **N1 fixed** (`images.ts:78`: the "staff read's image part" comment is back above `links()`). **N2 done** (the PR body records
+  pf13, pf6a, pf6, b148 and j_5 results, and pf30s with its failure).
+
+### Pre-existing
+* P3 `check_pf30s_find_box_browser.ts:355` F12 "the placeholder is not cut off" fails at 768/850/1024 px (30/30/6 px). This is
+  not from this row (bug class: environment-dependent measurement). My run on this head: 95/98, the same three lines and numbers as the builder's. Cheap check
+  of the builder's claim, on the same copy and page: I put main's header back in the DOM (title `sample-firm`, no `max-w-*`; the
+  block is 83 px wide) and measured again: **30/30/6 px, the same**. The firm-name block does not set the Find box's width at these
+  widths, so this PR neither causes nor worsens it. It likely comes from this container's fonts. The builder's Question 4 (watch
+  it on CI; quarantine with evidence if CI fails it too) is the right next step.
+
+### Questions for the tech lead
+Round 1's Q1–Q3 still apply. P1 and P2 are now the builder's Question 3. P3 is the builder's Question 4.
+
+Journey score: 8.5/10 (pass), from round 1 (`screens/IR-3/journey-test-reviewer-2026-12-07.md`). The round-2 diff does not
+change any journey step. The one journey gap (a new firm's logo) is now covered by the check's H3 line.
+
+Reviewer: Approve 23b2c7afdbc76917742b6333e94715835f8b81a3

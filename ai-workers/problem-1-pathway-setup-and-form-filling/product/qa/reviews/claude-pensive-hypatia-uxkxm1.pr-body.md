@@ -44,7 +44,10 @@ Cost: US$0 (live AI off; no priced button pressed: the sign-up is the free trial
 * Round 1 (screen-reviewer, Opus, on 4d4be001c5dec6af39d79dbedcaa0402f6a49da1): **Changes**, journey score 8.5/10; `screens/IR-3/review.md`. I1 (a new firm's logo link answered 404) fixed in 657ea0d95c: no link while the firm is not ACTIVE or TRIAL, plus H3's new-firm line (no image, no 404, no console error). I2 (a long firm name squeezes Find) fixed in e9d5f8c46963. N1 (comment order) fixed in 657ea0d95c. N2 (results) done here. P1 (375 px shows neither name; main the same) and P2 (the email prefix as the name on Profile) are pre-existing: each wants its own backlog row (Question 3).
 
 
-Reviewer: REVIEWER_LINE_PENDING
+* Round 2 (diff only, 4d4be001c5..23b2c7afdb, Opus): **Approve**, 0 Important, 0 Nit; I1, I2, N1, N2 confirmed fixed; check_ir3 19/19 on the reviewer's own copy; the pf30s F12 clip confirmed pre-existing (same 30/30/6 px with main's header put back on the same page), P3.
+* The commit after 23b2c7afdb is records only (this body file and `screens/IR-3/review.md`'s Round 2 section).
+
+Reviewer: Approve 23b2c7afdbc76917742b6333e94715835f8b81a3
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
