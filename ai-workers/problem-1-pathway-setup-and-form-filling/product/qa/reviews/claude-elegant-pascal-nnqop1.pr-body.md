@@ -50,6 +50,13 @@ One PR, workflows small enough to stay in it (pr-rules +8 lines, ci +6, pr-suite
 ## Review round 2 (same reviewer, diff since dfebc48, on f26c1a3821cbe9e92f5d763f1c14a34690581105: Changes)
 - R2-1 (fail-open when main is red: the base comparison was all-or-nothing): fixed: the base run prints every K13 hit and IR-9 FAIL line (--print-hits); only a failure main has too is a warning, and any new one fails the PR, named (as static-sweeps.mjs compares FAIL lines). Test: main red on K13 and a change adding another K13 word and an IR-9 word exits 1. N1, N2, N3 and I1's P1/P4 reason accepted in round 2. The round after this is a fresh reviewer's whole-head review (REVIEW.md §6).
 
+## Fresh whole-head review (new reviewer on c752b259a3: Changes; answered in the next commit)
+- I1 (a W3 keyboard failure could still stop the suite through an unbounded wait): fixed. The menu wait is bounded to 5 s, arrow keys are pressed only when the menu opened, and the mouse fallback closes a half-open menu with Escape. Proof: `CSD6_FORCE_W3_FAIL=1` (blurs focus before Enter) on an isolated copy gives 2 QUARANTINED FAIL lines and still 16/16, exit 0; the normal run is 16/16, exit 0.
+- N1 (two copies of the risky-path pattern could drift): fixed. check-queue-rules.py now requires product's `-files~=` to equal product-alone's `files~=` (137 passed; a `[Rr]efund` mutation in one copy only is caught).
+- N2 (lead-blockers missed `Fresh reviewer: Approve …`): fixed; the prefix is accepted and a case added (check-lead-blockers 16 passed).
+- N3 (IR-9 lines compared after truncation): not fixed. Two different failures that share the first 200 characters would count as one; IR-9 lines name a file and line first, so this is unlikely. A follow-up row can lift the cut.
+- Reviewer questions: P3 catches the K13 clash when one PR lands on a main that already has the other; two PRs entering the same batch together are still caught only by the batch (P2 does not cover plain words). Risky PRs batch alone and wait behind the product queue; the order keeps product first, as round 1 N1 asked.
+
 ## Duplicate check
 Duplicate check: searched BACKLOG.md and history/BACKLOG-done-*.md ("PIPE8", "migration stamp", "batch alone", "W3 keyboard", "ENF-943"), open PRs (GitHub search: PIPE8, migration stamp, batch alone, plain-words, csd6 W3, ENF-943), and main's tools and workflows (migration-slots.py, static-sweeps.mjs, pr-suites-plan.sh, known-failures.tsv, lead-watch.sh); none. Found and built on: ci fast already ran migration-slots.py (pinned main) and IR-9 in static sweeps; K13's code scan ran only inside its browser suite.
 

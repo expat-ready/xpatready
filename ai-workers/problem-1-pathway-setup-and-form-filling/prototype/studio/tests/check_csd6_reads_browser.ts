@@ -119,16 +119,22 @@ try {
   await page.keyboard.press("Escape");
   await page.waitForFunction(() => document.activeElement?.hasAttribute("data-line-menu"), undefined, { timeout: 5_000 }).catch(() => undefined);
   known("CS-D6 W3: closing the dialog hands focus back to the line's ⋯ button", await row.locator("[data-line-menu]").evaluate((e) => e === document.activeElement));
+  // fresh review I1: a keyboard step that fails says FAIL on its quarantined line and the walk goes on (no throw): the
+  // menu's wait is bounded, and when the menu did not open the arrow keys are not pressed at all.
+  // CSD6_FORCE_W3_FAIL=1 (the quarantine's own proof): focus is moved off the ⋯ before Enter, so the keyboard path fails.
+  if (process.env.CSD6_FORCE_W3_FAIL === "1") await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.keyboard.press("Enter");
-  await page.locator('[data-action="file-details"]').waitFor();
-  for (let i = 0; i < 12 && !(await page.locator('[data-action="file-details"]').evaluate((e) => e === document.activeElement || e.hasAttribute("data-highlighted"))); i++) await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("Enter");
-  const byKeys = await dialog.locator("[data-check-unchanged]").waitFor({ timeout: 15_000 }).then(() => true, () => false);
+  const menuOpen = await page.locator('[data-action="file-details"]').waitFor({ timeout: 5_000 }).then(() => true, () => false);
+  if (menuOpen) {
+    for (let i = 0; i < 12 && !(await page.locator('[data-action="file-details"]').evaluate((e) => e === document.activeElement || e.hasAttribute("data-highlighted"))); i++) await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+  }
+  const byKeys = menuOpen && await dialog.locator("[data-check-unchanged]").waitFor({ timeout: 15_000 }).then(() => true, () => false);
   if (byKeys) { await dialog.locator("[data-check-unchanged]").focus(); await page.keyboard.press("Enter"); }
   known("CS-D6 W3: keyboard only: ⋯ → File details… → Check, each with Enter", byKeys && await dialog.locator("[data-check-result]").waitFor({ timeout: 15_000 }).then(() => true, () => false));
   known("CS-D6 W3: after the check, focus is still on the Check button (never dropped to the dialog)", byKeys && await dialog.locator("[data-check-unchanged]").evaluate((e) => e === document.activeElement, undefined, { timeout: 5_000 }).catch(() => false));   // a lost element is a FAIL line, said
   // the phone-width lines below need the dialog open: when the keys did not open it, the mouse does (said, never silent)
-  if (!(await dialog.locator("[data-check-unchanged]").isVisible())) { console.log(`${QUARANTINE} note  the keyboard did not open the dialog: opened by mouse for the 390 px lines`); await page.keyboard.press("Escape"); await details(); }
+  if (!(await dialog.locator("[data-check-unchanged]").isVisible())) { console.log(`${QUARANTINE} note  the keyboard did not open the dialog: opened by mouse for the 390 px lines`); await page.keyboard.press("Escape"); if (await page.locator('[data-action="file-details"]').isVisible()) await page.keyboard.press("Escape"); await details(); }
   await page.setViewportSize({ width: 390, height: 844 });
   // After the resize, the layout is measured once it has settled (up to 5 s), and each claim gets its own line with the
   // widths, so a red says which element is wide: the dialog (this row's) or the case page behind it.

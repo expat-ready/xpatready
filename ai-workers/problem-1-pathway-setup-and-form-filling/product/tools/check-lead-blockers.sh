@@ -26,10 +26,12 @@ mkdir -p "$R/qa/reviews"; printf 'Reviewer: Changes %s\nReviewer: Approve %s\n' 
 git add -A && git commit -qm "records: stage the Approve"; h1=$(git rev-parse HEAD)
 git checkout -q -b claude/two main; mkdir -p "$R/qa/reviews"; printf 'Reviewer: Approve 1111111111111111111111111111111111111111\nReviewer: Changes 2222222222222222222222222222222222222222\n' > "$R/qa/reviews/claude-two.pr-comments.md"
 git add -A && git commit -qm two; h2=$(git rev-parse HEAD)
+git checkout -q -b claude/four main; mkdir -p "$R/qa/reviews"; printf 'Reviewer: Approve 3333333333333333333333333333333333333333\nFresh reviewer: Changes 4444444444444444444444444444444444444444\n' > "$R/qa/reviews/claude-four.pr-comments.md"
+git add -A && git commit -qm four; h4=$(git rev-parse HEAD)
 git checkout -q -b claude/three main; echo 3 > a; git commit -qam three; h3=$(git rev-parse HEAD)
 mkdir -p "$R/qa/reviews"; printf 'Reviewer: Approve %s\n' "$h3" > "$T/three.md"   # the Approve given in the box answer: never committed
 git checkout -q main
-printf '[{"number": 1, "head": {"ref": "claude/one", "sha": "%s"}}, {"number": 2, "head": {"ref": "claude/two", "sha": "%s"}}, {"number": 3, "head": {"ref": "claude/three", "sha": "%s"}}]\n' "$h1" "$h2" "$h3" > "$T/pulls.json"
+printf '[{"number": 1, "head": {"ref": "claude/one", "sha": "%s"}}, {"number": 2, "head": {"ref": "claude/two", "sha": "%s"}}, {"number": 3, "head": {"ref": "claude/three", "sha": "%s"}}, {"number": 4, "head": {"ref": "claude/four", "sha": "%s"}}]\n' "$h1" "$h2" "$h3" "$h4" > "$T/pulls.json"
 
 # (a)
 view "$T/v1.json" "[$LEAD, {\"title\": \"runtime lane L-X\", \"where\": \"cloud\", \"state\": \"need_input\", \"waits_for\": \"Lead\", \"idle_min\": 31, \"session_id\": \"session_01abc\"}]"
@@ -41,7 +43,7 @@ ok "(a) pass: idle 25 min, an ended lane and a running lane are no RED line" "$(
 
 # (b)
 ok "(b) fail: #1 staged an Approve of the commit before its head: RED, naming both" "$(grep -q "^ACT   RED #1 staged \"Reviewer: Approve ${s1:0:12}\" is not its head ${h1:0:12}" <<< "$out" && echo 1)" "$out"
-ok "(b) pass: #2 ends on Changes and #3 stages nothing: no RED for them" "$(! grep -qE '^ACT   RED #(2|3) ' <<< "$out" && grep -q 'staged Approve(s) not the head (of 2 PR(s) with a review file)' <<< "$out" && echo 1)" "$out"
+ok "(b) pass: #2 ends on Changes, #3 stages nothing, #4 ends on a \"Fresh reviewer: Changes\" line (REVIEW §6): no RED for them" "$(! grep -qE '^ACT   RED #(2|3|4) ' <<< "$out" && grep -q 'staged Approve(s) not the head (of 3 PR(s) with a review file)' <<< "$out" && echo 1)" "$out"
 ok "exit = the number of ACT lines (here 1 staged Approve)" "$([ "$r" = "$(grep -c '^ACT' <<< "$out")" ] && [ "$r" = 1 ] && echo 1)" "exit $r: $out"
 out=$(LB --view "$T/v2.json"); r=$?
 ok "(b) the open PRs not read: a warn, no RED" "$(grep -q '^warn  (b) staged Approves: the open PRs were not read' <<< "$out" && [ $r = 0 ] && echo 1)" "exit $r: $out"

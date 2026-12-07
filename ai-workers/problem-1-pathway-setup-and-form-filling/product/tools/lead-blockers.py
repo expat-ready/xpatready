@@ -22,7 +22,7 @@ import argparse, json, os, re, subprocess, sys
 from datetime import datetime, timezone
 
 P = "ai-workers/problem-1-pathway-setup-and-form-filling/product"
-APPROVE = re.compile(r"^\s*reviewer:\s*(approve[sd]?|changes|block)\s+([0-9a-f]{7,40})\b", re.I | re.M)
+APPROVE = re.compile(r"^\s*(?:fresh\s+)?reviewer:\s*(approve[sd]?|changes|block)\s+([0-9a-f]{7,40})\b", re.I | re.M)
 BLOCK_MIN = 30
 
 

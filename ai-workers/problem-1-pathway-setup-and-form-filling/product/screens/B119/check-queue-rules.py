@@ -205,6 +205,10 @@ def problems(cfg):
         if q.get("allow_checks_interruption"): out.append(f"queue {q.get('name')}: allow_checks_interruption is on (a queue never restarts a running batch)")
         if q.get("merge_method") != "merge": out.append(f"queue {q.get('name')}: merge_method is not merge")
     alone = next((q for q in cfg.get("queue_rules", []) if q.get("name") == "product-alone"), {})
+    risky_a = [c[len("files~="):] for c in flat(alone) if c.startswith("files~=")]
+    risky_p = [c[len("-files~="):] for q in cfg.get("queue_rules", []) if q.get("name") == "product" for c in flat(q) if c.startswith("-files~=^ai-workers")]
+    if len(risky_a) != 1 or len(risky_p) != 1 or risky_a != risky_p:
+        out.append("product's risky-path refusal is not product-alone's pattern (one list, two readers; L-PIPE8 P2, fresh review N1)")
     if alone.get("batch_size") != 1: out.append(f"queue product-alone: batch_size is {alone.get('batch_size')}, not 1 (L-PIPE8 P2: a risky PR batches alone)")
     if cfg.get("priority_rules"): out.append("priority_rules exist (the switch removed them; a new one needs its own cases here)")
     pipe = [c for q in cfg.get("queue_rules", []) for c in flat(q) if q.get("name") == "pipeline" and c.startswith("-files~=^(?!(")]
@@ -254,6 +258,7 @@ def mutations(cfg):
         ("product-alone listed before product (L-PIPE8 P2 review N1: it would outrank product batches)", m(lambda qs, c: c.update(queue_rules=[c["queue_rules"][i] for i in (0, 2, 1, 3, 4)]))),
         ("product takes risky PRs (its L-PIPE8 -files condition gone)", drop("product", lambda x: x.startswith("-files~=^ai-workers"))),
         ("product-alone takes any product PR (its files condition gone)", drop("product-alone", lambda x: x.startswith("files~="))),
+        ("product-alone's pattern gains a word product does not refuse (fresh review N1)", m(lambda qs, c: qs["product-alone"].update(queue_conditions=[x.replace("|[Ll]edger|", "|[Ll]edger|[Rr]efund|") if isinstance(x, str) else x for x in qs["product-alone"]["queue_conditions"]]))),
         ("product-alone batches two (L-PIPE8 P2)", m(lambda qs, c: qs["product-alone"].update(batch_size=2))),
         ("product-alone no longer needs xfa-engine for an engine change (B170a)", drop_or("product-alone", "xfa-engine")),
         ("no verdicts queue (P-664)", m(lambda qs, c: c.update(queue_rules=c["queue_rules"][1:]))),
