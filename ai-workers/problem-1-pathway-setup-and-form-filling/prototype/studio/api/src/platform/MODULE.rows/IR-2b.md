@@ -1,0 +1,1 @@
+Tests: tests/check_ir2b_realistic_names_browser.ts (IR-2b: the demo reset, `identity/demo-reset.ts` renameFormerSampleStaff, gives a Sample staff member the seed's realistic name only while their name is still the one the seed gave before IR-2b, FORMER_SAMPLE_NAMES; one `platform.staff.renamed` audit line each, actor `system:demo-reset`; a name a person changed is kept)

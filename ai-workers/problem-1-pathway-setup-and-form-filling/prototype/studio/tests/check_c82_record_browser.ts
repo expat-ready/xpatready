@@ -119,7 +119,7 @@ try {
   // name two people (never Self-reviewed), and the readiness line says the same as the submission's record.
   const lines = await p.locator("[data-reviewed]").evaluateAll((e) => e.map((x) => [x.getAttribute("data-record"), (x as HTMLElement).innerText]));
   ok("C8.2-7 (screen): the record reads Prepared by · Reviewed by, the fee receipt and the UCI", /Prepared by · Reviewed by\s*Case officer · Representative/.test(text) && /SAMPLE-RECEIPT-E/.test(text) && /Sample Client E: 1111-2222/.test(text)
-    && lines.length === 2 && lines.every(([k, t]) => k === "two-people" && /^Prepared by · Reviewed by: Case officer \(Sample\) · reviewed by Representative \(Sample\) \(licence R000000\), /.test(t ?? "")), { text, lines });
+    && lines.length === 2 && lines.every(([k, t]) => k === "two-people" && /^Prepared by · Reviewed by: Jordan Reyes · reviewed by Elena Marchetti \(licence R000000\), /.test(t ?? "")), { text, lines });
   // B149: the page chosen in the dialog is stored with the record; the spouse's filing has none and offers the upload.
   await panel().locator(`[data-submission-filing="${fP}"] [data-receipt-file]`).waitFor({ timeout: 15_000 });
   const receiptP = await panel().locator(`[data-submission-filing="${fP}"] [data-fee-receipt]`).innerText(), receiptS = await panel().locator(`[data-submission-filing="${fS}"] [data-fee-receipt]`).innerText();

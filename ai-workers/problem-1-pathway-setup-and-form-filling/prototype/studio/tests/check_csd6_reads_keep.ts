@@ -82,7 +82,7 @@ await main("CS-D6 reads", "Read by list, the fingerprint and the file check; sta
   ok("CS-D6 DW1 pass: the case officer's download answers 200", (await download(doc!, OFFICER)) === 200);
   let r = await reads(doc!, owner);
   const mine = (r.body?.lines ?? []).filter((l: { action: string }) => l.action === "viewed");
-  ok("CS-D6 DW1 pass: the download added exactly one \"viewed\" line, listed for the document, naming the case officer from the firm's record", r.status === 200 && lineCount(doc!, "viewed") === v0 + 1 && mine.length === v0 + 1 && mine[0]?.who === "Case officer (Sample)", [r.status, v0, lineCount(doc!, "viewed"), mine[0]]);
+  ok("CS-D6 DW1 pass: the download added exactly one \"viewed\" line, listed for the document, naming the case officer from the firm's record", r.status === 200 && lineCount(doc!, "viewed") === v0 + 1 && mine.length === v0 + 1 && mine[0]?.who === "Jordan Reyes", [r.status, v0, lineCount(doc!, "viewed"), mine[0]]);
   r = await reads(doc2!, owner);
   ok("CS-D6 DW1 fail: the other document's list does not show that line", r.status === 200 && (r.body?.lines ?? []).length === 0, r.body?.lines?.length);
   const v1 = lineCount(doc!, "viewed"), refused = await download(doc!, CLIENT);
@@ -90,7 +90,7 @@ await main("CS-D6 reads", "Read by list, the fingerprint and the file check; sta
   const pv = await call("POST", `/runtime/documents/${doc}/preview-link`, {}, OFFICER);
   if (pv.status === 200) {
     r = await reads(doc!, owner);
-    ok("CS-D6 DW1 pass: a preview (CS-D5) adds one \"previewed\" line, listed with the case officer's name", (r.body?.lines ?? []).filter((l: { action: string; who: string }) => l.action === "previewed" && l.who === "Case officer (Sample)").length === 1, r.body?.lines);
+    ok("CS-D6 DW1 pass: a preview (CS-D5) adds one \"previewed\" line, listed with the case officer's name", (r.body?.lines ?? []).filter((l: { action: string; who: string }) => l.action === "previewed" && l.who === "Jordan Reyes").length === 1, r.body?.lines);
   } else console.log(`NOTE  CS-D6 DW1: no preview route on this copy (${pv.status}); CS-D5 part 1 (#3188) is not merged, so the "previewed" case runs once it is`);
 
   // ---- DW2 the key, the firm, the pages

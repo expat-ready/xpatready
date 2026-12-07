@@ -129,8 +129,8 @@ const route = async (method, p, actor, body) => {
     await td.getByText("A new IMM 5476 is needed").waitFor(T);
     // Review round 3 m2: read the History list itself, not the dialog's other text.
     const hist = (await td.locator("section[aria-labelledby='t-hist'] li").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
-    const earlier = hist.find((t) => /^Representative \(Sample\) Representative of record from .+ to .+ by Representative \(Sample\)/.test(t));
-    const now = hist.find((t) => /^Second representative \(Sample\) Representative of record from .+ by Representative \(Sample\) · now/.test(t));
+    const earlier = hist.find((t) => /^Elena Marchetti Representative of record from .+ to .+ by Elena Marchetti/.test(t));
+    const now = hist.find((t) => /^Daniel Osei Representative of record from .+ by Elena Marchetti · now/.test(t));
     ok("J-A2 [2.5]: the history keeps the earlier representative's ended line, who changed it and why", !!earlier && /Sample: the first representative leaves the firm/.test(earlier), hist);
     ok("J-A2 [2.5]: the history shows the new representative of record as current, named by the firm admin", !!now, hist);
     await shot("case-team-history");

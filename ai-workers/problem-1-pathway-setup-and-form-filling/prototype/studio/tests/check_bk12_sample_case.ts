@@ -22,7 +22,7 @@ const data = sampleCasesFrom();
 const vv = data.cases["vv.single"], sp = data.cases["sp.outside"];
 ok("BK-12 pass: the demo story's Sample case is the one the data's story names (vv.single)", data.story === "vv.single" && !!vv);
 ok("BK-12 pass: the Visitor visa's Sample case is today's family of four (reference, the three people, the record, the made-up facts, its answers and read-backs)",
-  vv.reference === "SAMPLE-VV-FAMILY-1" && vv.principal === "Client A (Sample)" && vv.people.map((p) => `${p.id}/${p.role}`).join(",") === "spouse_or_partner/spouse_or_partner,child-1/child,child-2/child"
+  vv.reference === "SAMPLE-VV-FAMILY-1" && vv.principal === "Priya Raman" && vv.people.map((p) => `${p.id}/${p.role}`).join(",") === "spouse_or_partner/spouse_or_partner,child-1/child,child-2/child"
   && vv.record?.join(",") === "case,principal,spouse_or_partner,child-1" && vv.made_up?.["child-1"]?.["person.date_of_birth"] === "2016-05-20" && vv.made_up?.["child-2"]?.["person.date_of_birth"] === "2007-03-14"
   && vv.family_name_from_principal?.join() === "child-2" && vv.answers === "sample-family-imm5257.json" && vv.validated === "samples/validated-imm5257.json", vv);
 ok("BK-12 pass: the Study permit has its own Sample case: its own reference, principal and answers file, labelled Sample",

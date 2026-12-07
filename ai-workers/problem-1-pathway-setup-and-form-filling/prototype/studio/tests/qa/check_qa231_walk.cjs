@@ -54,7 +54,7 @@ const ok = (name, c, d) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "F
   await as("user-O");
   await p.goto(`${BASE}/cases/${fam}`); await settle();
   const c = await p.locator("main").innerText().catch(() => p.locator("body").innerText());
-  ok("walk the Sample family case: on Release 1 of the Visitor visa, its three Sample people listed", /Release 1/.test(c) && ["Client A (Sample)", "Partner (Sample)", "Child (Sample)"].every((x) => c.includes(x)), c.slice(0, 300));
+  ok("walk the Sample family case: on Release 1 of the Visitor visa, its three Sample people listed", /Release 1/.test(c) && ["Priya Raman", "Arjun Nair", "Meera Raman"].every((x) => c.includes(x)), c.slice(0, 300));
   await p.screenshot({ path: path.join(SHOTS, "3-sample-family-case-1440.png"), fullPage: true }); await axe("the Sample family case"); await wide("the Sample family case");
 
   ok("walk: no page error, no priced request, no live AI job", errs.length === 0 && priced.length === 0 && sql("select count(*) from drafting_job where mode = 'LIVE'") === "0", { errs: errs.slice(0, 3), priced });

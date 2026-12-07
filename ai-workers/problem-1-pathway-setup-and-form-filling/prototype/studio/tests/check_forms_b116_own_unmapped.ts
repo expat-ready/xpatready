@@ -58,7 +58,7 @@ for (const [path, b] of Object.entries(BOXES)) {
 const caseId = sql(`select id from runtime_case where reference = 'SAMPLE-VV-FAMILY-1'`);
 const q = await call("GET", `/runtime/cases/${caseId}/questionnaire`, undefined, "user-O");
 const askedOf = (fact: string) => new Set((q.body?.sections ?? []).filter((s: any) => s.questions.some((x: any) => x.fact === fact)).map((s: any) => s.about_label));
-for (const b of Object.values(BOXES)) ok(`B116 pass: all four applicants are asked ${b.fact}, the child under 18 included`, askedOf(b.fact).size === 4 && askedOf(b.fact).has("Child (Sample)"), [...askedOf(b.fact)]);
+for (const b of Object.values(BOXES)) ok(`B116 pass: all four applicants are asked ${b.fact}, the child under 18 included`, askedOf(b.fact).size === 4 && askedOf(b.fact).has("Meera Raman"), [...askedOf(b.fact)]);
 const dir = join(VARDIR, "workspaces", "demo", "cases", caseId);
 const copies = readdirSync(dir).filter((f) => /^IMM5257-.*\.request\.json$/.test(f)).map((f) => JSON.parse(readFileSync(join(dir, f), "utf8")).values as Record<string, string>);
 ok("B116 pass: four IMM 5257 copies, each writing N in the three boxes", copies.length === 4 && copies.every((v) => Object.keys(BOXES).every((p) => v[p] === "N")), copies.map((v) => Object.keys(BOXES).map((p) => v[p])));

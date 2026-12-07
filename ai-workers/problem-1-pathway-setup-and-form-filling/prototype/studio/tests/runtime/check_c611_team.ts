@@ -157,7 +157,7 @@ async function api() {
   ok("C6.11 fail: a case officer cannot assign (403)", offAdd.status === 403, offAdd.status);
   const end = await call("POST", `/runtime/cases/${id}/team/officers/${OFFICER}/end`, { reason: "Sample: moved to another case" }, REP);
   const hist = (end.body.history ?? []) as { user_id: string; role: string; ended_at: string | null; reason: string | null; ended_by: string | null }[];
-  ok("C6.11: taking a case officer off keeps the history (who, when, why)", end.status === 201 && end.body.officers.map((o: { id: string }) => o.id).join() === REP && hist.some((h) => h.user_id === OFFICER && h.ended_at && h.ended_by === "Representative (Sample)" && h.reason === "Sample: moved to another case"), end.status);
+  ok("C6.11: taking a case officer off keeps the history (who, when, why)", end.status === 201 && end.body.officers.map((o: { id: string }) => o.id).join() === REP && hist.some((h) => h.user_id === OFFICER && h.ended_at && h.ended_by === "Elena Marchetti" && h.reason === "Sample: moved to another case"), end.status);
   const endAgain = await call("POST", `/runtime/cases/${id}/team/officers/${OFFICER}/end`, { reason: "Sample: again" }, REP);
   ok("C6.11 fail: taking off someone who is not on the case is refused (404)", endAgain.status === 404, endAgain.status);
   const back = await call("POST", `/runtime/cases/${id}/team/officers`, { userId: OFFICER }, REP);
@@ -175,7 +175,7 @@ async function api() {
   const actS = (await call("GET", "/activity", undefined, SOLO)).body as { summary: string; entity: string; entityKey: string | null }[];
   const actR = (await call("GET", "/activity", undefined, REP)).body as { summary: string; entity: string; entityKey: string | null }[];
   ok("C6.11 fail: another firm's case lines are not in a firm's activity", !actS.some((e) => e.summary.includes(id.slice(0, 8))), actS.filter((e) => e.summary.includes(id.slice(0, 8))).length);
-  ok("C6.11: a firm's own case lines are in its activity, with names, not ids", actS.some((e) => e.summary.includes(sid.slice(0, 8))) && actR.some((e) => e.summary.includes(id.slice(0, 8)) && /Second representative \(Sample\)/.test(e.summary)) && !actR.some((e) => /\buser-[A-Z]\b/.test(e.summary) && e.summary.includes(id.slice(0, 8))));
+  ok("C6.11: a firm's own case lines are in its activity, with names, not ids", actS.some((e) => e.summary.includes(sid.slice(0, 8))) && actR.some((e) => e.summary.includes(id.slice(0, 8)) && /Daniel Osei/.test(e.summary)) && !actR.some((e) => /\buser-[A-Z]\b/.test(e.summary) && e.summary.includes(id.slice(0, 8))));
   const reuse = await open(`C611-A-${run}`, SOLO);
   ok("C6.11: another firm may use the same case reference", reuse.status === 201, reuse.status);
   const dupe = await open(`C611-A-${run}`, OFFICER);
