@@ -6,54 +6,10 @@
 // labelled Sample (a form line's release keeps its quote, not its page or date, so today every form is Sample).
 // Open read (no person): GET /api/public/coverage, for the public page and for firm staff alike. US$0, no AI.
 import { Controller, Get, Inject, Injectable } from "@nestjs/common";
-import { isDemoSnapshot } from "../../engine/validate.ts";
-import { releaseLabel } from "../../contracts/runtime.ts";
+import { Prisma } from "@prisma/client";
 import { Db, OpenRead, Workspace } from "./core.ts";
-
-export type CoverageForm = {
-  form_number: string; title: string; kind: string; status: "always" | "conditional";
-  editions: string[];
-  /** P-170: the official source the release carries for this form; null when it carries none (then sample is true). */
-  cited: { url: string; page: string | null; quote: string; date: string } | null;
-  sample: boolean;
-};
-export type CoverageRow = {
-  key: string; pathway: string | null; program: string; category: string[]; label: string;
-  /** "Release N" in the app's one wording (contracts/runtime.ts releaseLabel, G13): N is the content pack release. */
-  release: { label: string; released_at: string };
-  /** The whole release is Sample content (an illustrative combination, an illustrative check or a Sample source). */
-  sample: boolean;
-  forms: CoverageForm[];
-};
-export type Coverage = { rows: CoverageRow[]; releases: number; programs: number; forms: number; sample_rows: number };
-
-type ReleaseRow = { combinationId: string; version: number; releasedAt: Date; snapshot: unknown; packVersion?: { version: number } | null };
-type Snap = {
-  combination?: { key?: string; label?: string; program?: string; pathway?: string | null; path?: string[] };
-  forms?: { form_number?: string; title?: string; form_kind?: string; status?: string; }[];
-  field_maps?: { form_number?: string; form_edition?: string }[];
-};
-const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
-
-/** The page's rows from the live release of each combination (pure). */
-export function coverageOf(latest: ReleaseRow[]): Coverage {
-  const rows: CoverageRow[] = latest.map((r) => {
-    const s = (r.snapshot ?? {}) as Snap, c = s.combination ?? {};
-    const path = (c.path ?? []).map(text).filter(Boolean);
-    const program = text(c.program), pathway = text(c.pathway) || null;
-    // The category is the path between the program and the combination's own name (Program › Category › Sub-category).
-    const at = path.indexOf(program);
-    const category = (at >= 0 ? path.slice(at + 1) : path.slice(pathway ? 1 : 0)).filter((x) => x !== text(c.label));
-    const sample = isDemoSnapshot(r.snapshot);
-    const forms = (s.forms ?? []).filter((f) => text(f.form_number)).map((f): CoverageForm => {
-      const n = text(f.form_number);
-      const editions = [...new Set((s.field_maps ?? []).filter((m) => text(m.form_number) === n).map((m) => text(m.form_edition)).filter(Boolean))];
-      return { form_number: n, title: text(f.title), kind: text(f.form_kind) || "data_form", status: f.status === "conditional" ? "conditional" : "always", editions, cited: null, sample: true };
-    });
-    return { key: text(c.key), pathway, program, category, label: text(c.label), release: { label: releaseLabel(r), released_at: r.releasedAt.toISOString() }, sample, forms };
-  }).sort((a, b) => [a.pathway ?? "", a.program, ...a.category, a.label].join("\u0000").localeCompare([b.pathway ?? "", b.program, ...b.category, b.label].join("\u0000"), "en-CA"));
-  return { rows, releases: rows.length, programs: new Set(rows.map((r) => `${r.pathway}\u0000${r.program}`)).size, forms: new Set(rows.flatMap((r) => r.forms.map((f) => f.form_number))).size, sample_rows: rows.filter((r) => r.sample).length };
-}
+import { coverageOf, type Coverage } from "./coverage-rows.ts";
+export type { Coverage, CoverageForm, CoverageRow } from "./coverage-rows.ts";
 
 @Injectable()
 export class CoverageService {
@@ -62,7 +18,20 @@ export class CoverageService {
     const workspaceId = await this.ws.id();
     // The one live release of each combination (a newer release marks the older SUPERSEDED), of combinations that are
     // not retired (P-116: no new case opens on a retired one). A combination with no release is not here at all.
-    return coverageOf(await this.db.configRelease.findMany({ where: { workspaceId, status: "RELEASED", combination: { retiredAt: null } }, select: { combinationId: true, version: true, releasedAt: true, snapshot: true, packVersion: { select: { version: true } } } }));
+    // Breaker F3 (open read): only the parts the page shows leave the database, never whole snapshots (a release is
+    // hundreds of kB of fields and maps). `snapshot` here is the small object coverageOf and isDemoSnapshot read.
+    const rows = await this.db.$queryRaw<{ combination_id: string; version: number; released_at: Date; pack: number | null; snapshot: unknown }[]>(Prisma.sql`
+      SELECT r.combination_id::text AS combination_id, r.version, r.released_at, p.version AS pack,
+        jsonb_build_object(
+          'combination', r.snapshot->'combination',
+          'forms', COALESCE((SELECT jsonb_agg(jsonb_build_object('form_number', f->'form_number', 'title', f->'title', 'form_kind', f->'form_kind', 'status', f->'status') ORDER BY o) FROM jsonb_array_elements(CASE WHEN jsonb_typeof(r.snapshot->'forms') = 'array' THEN r.snapshot->'forms' ELSE '[]'::jsonb END) WITH ORDINALITY AS x(f, o)), '[]'::jsonb),
+          'field_maps', COALESCE((SELECT jsonb_agg(jsonb_build_object('form_number', m->'form_number', 'form_edition', m->'form_edition') ORDER BY o) FROM jsonb_array_elements(CASE WHEN jsonb_typeof(r.snapshot->'field_maps') = 'array' THEN r.snapshot->'field_maps' ELSE '[]'::jsonb END) WITH ORDINALITY AS x(m, o)), '[]'::jsonb),
+          'checks', COALESCE((SELECT jsonb_agg(jsonb_build_object('illustrative', c->'illustrative')) FROM jsonb_array_elements(CASE WHEN jsonb_typeof(r.snapshot->'checks') = 'array' THEN r.snapshot->'checks' ELSE '[]'::jsonb END) AS y(c) WHERE (c->>'illustrative') = 'true'), '[]'::jsonb),
+          'sources', COALESCE((SELECT jsonb_agg(jsonb_build_object('sample', z.s->'sample')) FROM jsonb_array_elements(CASE WHEN jsonb_typeof(r.snapshot->'sources') = 'array' THEN r.snapshot->'sources' ELSE '[]'::jsonb END) AS z(s) WHERE (z.s->>'sample') = 'true'), '[]'::jsonb)
+        ) AS snapshot
+      FROM config_release r JOIN combination c ON c.id = r.combination_id LEFT JOIN pack_version p ON p.id = r.pack_version_id
+      WHERE r.workspace_id = ${workspaceId}::uuid AND r.status = 'RELEASED' AND c.retired_at IS NULL`);
+    return coverageOf(rows.map((r) => ({ combinationId: r.combination_id, version: r.version, releasedAt: r.released_at, snapshot: r.snapshot, packVersion: r.pack === null ? null : { version: r.pack } })));
   }
 }
 

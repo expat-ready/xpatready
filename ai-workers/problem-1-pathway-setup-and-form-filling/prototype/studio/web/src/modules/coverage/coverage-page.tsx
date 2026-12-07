@@ -12,7 +12,7 @@ import { Notice, Pill } from "@/components/ui/controls";
 
 const Form = z.object({ form_number: z.string(), title: z.string(), kind: z.string(), status: z.enum(["always", "conditional"]), editions: z.array(z.string()),
   cited: z.object({ url: z.string(), page: z.string().nullable(), quote: z.string(), date: z.string() }).nullable(), sample: z.boolean() });
-const Row = z.object({ key: z.string(), pathway: z.string().nullable(), program: z.string(), category: z.array(z.string()), label: z.string(),
+const Row = z.object({ key: z.string(), client_type: z.string().nullable(), pathway: z.string().nullable(), program: z.string(), category: z.array(z.string()), label: z.string(),
   release: z.object({ label: z.string(), released_at: z.string() }), sample: z.boolean(), forms: z.array(Form) });
 export const Coverage = z.object({ rows: z.array(Row), releases: z.number(), programs: z.number(), forms: z.number(), sample_rows: z.number() });
 type Coverage = z.infer<typeof Coverage>;
@@ -36,13 +36,12 @@ function FormSource({ f }: { f: Row["forms"][number] }) {
   return <Pill tone="warn" title="The release does not carry this form's official page and date" className="text-[12px]"><span data-sample-form>Sample</span></Pill>;
 }
 
-function CombinationCard({ r }: { r: Row }) {
+function CombinationCard({ r, id }: { r: Row; id: string }) {
   const path = [r.program, ...r.category, r.label];
-  const id = `cov-${r.key.replace(/[^a-z0-9-]/gi, "-")}`;
   return (
     <section aria-labelledby={id} className="min-w-0 rounded-xl border border-border bg-surface-raised p-4 shadow-sm" data-coverage-row={r.key}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 id={id} className="text-base font-semibold" data-path>{path.join(" › ")}</h3>
+        <h3 id={id} className="min-w-0 text-base font-semibold [overflow-wrap:anywhere]" data-path>{path.join(" › ")}</h3>
         <p className="flex items-center gap-2 text-xs text-text-muted"><span data-release>{r.release.label} · published {day(r.release.released_at)}</span>{r.sample ? <Pill tone="warn"><span data-sample-row>Sample</span></Pill> : null}</p>
       </div>
       {r.forms.length === 0 ? <p className="mt-2 text-sm text-text-muted">This release lists no forms.</p> : (
@@ -55,7 +54,7 @@ function CombinationCard({ r }: { r: Row }) {
               {r.forms.map((f) => (
                 <tr key={f.form_number} className="border-t border-border align-top" data-form={f.form_number}>
                   <td className="py-1.5 pr-3 font-medium whitespace-nowrap" data-number>{f.form_number}{f.kind !== "data_form" ? <span className="ml-1 text-xs text-text-muted">({KIND[f.kind] ?? f.kind})</span> : null}</td>
-                  <td className="py-1.5 pr-3" data-title>{f.title || <span className="text-text-muted">No title in the release</span>}</td>
+                  <td className="py-1.5 pr-3 [overflow-wrap:anywhere]" data-title>{f.title || <span className="text-text-muted">No title in the release</span>}</td>
                   <td className="py-1.5 pr-3 [overflow-wrap:anywhere]" data-editions>{f.editions.length ? f.editions.join(", ") : <span className="text-text-muted">Not in the release</span>}</td>
                   <td className="py-1.5 pr-3 whitespace-nowrap" data-needed>{f.status === "always" ? "Always" : "When it applies"}</td>
                   <td className="py-1.5"><FormSource f={f} /></td>
@@ -73,8 +72,10 @@ export function CoveragePage() {
   const q = useQuery({ queryKey: ["public", "coverage"], retry: false, gcTime: 0, refetchOnWindowFocus: false, queryFn: load });
   React.useEffect(() => { document.title = `Coverage · ${APP_NAME}`; }, []);
   const groups = React.useMemo(() => {
-    const out: { pathway: string; rows: Row[] }[] = [];
-    for (const r of q.data?.rows ?? []) { const p = r.pathway ?? "Other"; const g = out.find((x) => x.pathway === p); if (g) g.rows.push(r); else out.push({ pathway: p, rows: [r] }); }
+    // P-104 (breaker F1): grouped by client type and pathway, so "Retail › Temporary residence" and "Corporate and
+    // employers › Temporary residence" stay two groups.
+    const out: { title: string; rows: Row[] }[] = [];
+    for (const r of q.data?.rows ?? []) { const t = [r.client_type, r.pathway ?? "Other"].filter(Boolean).join(" › "); const g = out.find((x) => x.title === t); if (g) g.rows.push(r); else out.push({ title: t, rows: [r] }); }
     return out;
   }, [q.data]);
   return (
@@ -89,10 +90,10 @@ export function CoveragePage() {
               : <>
                 <p className="mt-4 text-sm" data-coverage-totals><strong>{q.data.programs}</strong> {q.data.programs === 1 ? "program" : "programs"} · <strong>{q.data.releases}</strong> published {q.data.releases === 1 ? "application" : "applications"} · <strong>{q.data.forms}</strong> different {q.data.forms === 1 ? "form" : "forms"}</p>
                 {q.data.sample_rows > 0 || q.data.rows.some((r) => r.forms.some((f) => f.sample)) ? <Notice tone="warn" title="Sample" className="mt-4"><span data-coverage-sample>Values marked Sample are not yet backed by an official source in their release (its page, quote and date), so they are shown for illustration only. Check each form on canada.ca before you rely on it.</span></Notice> : null}
-                {groups.map((g) => (
-                  <section key={g.pathway} aria-labelledby={`pw-${g.pathway.replace(/[^a-z0-9]+/gi, "-")}`} className="mt-6" data-coverage-pathway={g.pathway}>
-                    <h2 id={`pw-${g.pathway.replace(/[^a-z0-9]+/gi, "-")}`} className="text-lg font-semibold">{g.pathway}</h2>
-                    <div className="mt-3 grid min-w-0 grid-cols-1 gap-4">{g.rows.map((r) => <CombinationCard key={r.key} r={r} />)}</div>
+                {groups.map((g, gi) => (
+                  <section key={g.title} aria-labelledby={`cov-g${gi}`} className="mt-6 min-w-0" data-coverage-pathway={g.title}>
+                    <h2 id={`cov-g${gi}`} className="text-lg font-semibold [overflow-wrap:anywhere]">{g.title}</h2>
+                    <div className="mt-3 grid min-w-0 grid-cols-1 gap-4">{g.rows.map((r, ri) => <CombinationCard key={r.key} r={r} id={`cov-g${gi}-r${ri}`} />)}</div>
                   </section>
                 ))}
               </>}

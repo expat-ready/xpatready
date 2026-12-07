@@ -20,6 +20,8 @@ import { createRequire } from "node:module";
 import { chromium, type Browser, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { coverageOf } from "../api/src/coverage-rows.ts";
+import { PATHWAY_TYPE_LABEL } from "../contracts/structure.ts";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4614), DBNAME = process.argv[3] ?? "xr_studio_screens_ir14";
 const BASE = `http://localhost:${PORT}`, AUTHOR = "user-A";
@@ -28,8 +30,8 @@ const { ok, summary } = recorder();
 const { call, sql } = client(PORT, DBNAME);
 
 type Snap = { combination: { key: string }; forms: { form_number: string; title: string; status: string }[]; field_maps: { form_number: string; form_edition: string }[] };
-type Expected = { id: string; key: string; path: string; release: string; demo: boolean; forms: { number: string; title: string; editions: string; needed: string }[] };
-type Shown = { key: string; path: string; release: string; sample: boolean; forms: { number: string; title: string; editions: string; needed: string; sample: boolean }[] };
+type Expected = { id: string; key: string; group: string; path: string; release: string; demo: boolean; forms: { number: string; title: string; editions: string; needed: string }[] };
+type Shown = { key: string; group: string; path: string; release: string; sample: boolean; forms: { number: string; title: string; editions: string; needed: string; sample: boolean }[] };
 
 // The configuration API's answer, read as a person who configures (never the coverage read itself).
 async function expected(): Promise<Expected[]> {
@@ -41,9 +43,9 @@ async function expected(): Promise<Expected[]> {
   const out: Expected[] = [];
   for (const [id, demo] of live) {
     if (retired.has(id)) continue;
-    const over = (await call("GET", `/combinations/${id}`, undefined, AUTHOR)).body as { path: { label: string; level: string }[]; releases: { label: string; status: string }[] };
+    const over = (await call("GET", `/combinations/${id}`, undefined, AUTHOR)).body as { pathway: { label: string; client_type: keyof typeof PATHWAY_TYPE_LABEL } | null; path: { label: string; level: string }[]; releases: { label: string; status: string }[] };
     const s = (await call("GET", `/combinations/${id}/config?mode=published`, undefined, AUTHOR)).body.snapshot as Snap;
-    out.push({ id, key: s.combination.key, path: over.path.filter((n) => n.level !== "Pathway").map((n) => n.label).join(" › "), release: over.releases.find((r) => r.status === "RELEASED")?.label ?? "(none)", demo,
+    out.push({ id, key: s.combination.key, group: over.pathway ? `${PATHWAY_TYPE_LABEL[over.pathway.client_type]} › ${over.pathway.label}` : "(none)", path: over.path.filter((n) => n.level !== "Pathway").map((n) => n.label).join(" › "), release: over.releases.find((r) => r.status === "RELEASED")?.label ?? "(none)", demo,
       forms: s.forms.map((f) => ({ number: f.form_number, title: f.title, needed: f.status === "always" ? "Always" : "When it applies", editions: [...new Set(s.field_maps.filter((m) => m.form_number === f.form_number).map((m) => m.form_edition))].join(", ") })) });
   }
   return out;
@@ -53,7 +55,7 @@ async function shown(page: Page): Promise<Shown[]> {
   await page.goto(`${BASE}/coverage`);
   await page.waitForSelector("[data-coverage-row], [data-coverage-empty]", { timeout: 30_000 });
   return page.$$eval("[data-coverage-row]", (els) => els.map((el) => ({
-    key: el.getAttribute("data-coverage-row") ?? "", path: el.querySelector("[data-path]")?.textContent?.trim() ?? "",
+    key: el.getAttribute("data-coverage-row") ?? "", group: el.closest("[data-coverage-pathway]")?.getAttribute("data-coverage-pathway") ?? "", path: el.querySelector("[data-path]")?.textContent?.trim() ?? "",
     release: el.querySelector("[data-release]")?.textContent?.trim() ?? "", sample: !!el.querySelector("[data-sample-row]"),
     forms: [...el.querySelectorAll("tr[data-form]")].map((tr) => ({ number: tr.getAttribute("data-form") ?? "", title: tr.querySelector("[data-title]")?.textContent?.trim() ?? "", editions: tr.querySelector("[data-editions]")?.textContent?.trim() ?? "", needed: tr.querySelector("[data-needed]")?.textContent?.trim() ?? "", sample: !!tr.querySelector("[data-sample-form]") })),
   })));
@@ -65,6 +67,7 @@ function compare(label: string, want: Expected[], got: Shown[]) {
   for (const w of want) {
     const g = got.find((x) => x.key === w.key);
     if (!ok(`IR-14 CV1 ${label}: ${w.key} is on the page`, !!g)) continue;
+    ok(`IR-14 CV1 ${label}: ${w.key} sits under its client type and pathway, "${w.group}" (P-104)`, g!.group === w.group, g!.group);
     ok(`IR-14 CV1 ${label}: ${w.key} path is the release's`, g!.path === w.path, { want: w.path, got: g!.path });
     ok(`IR-14 CV1 ${label}: ${w.key} names its live release as the app does, "${w.release}"`, g!.release.startsWith(`${w.release} ·`), g!.release);
     const same = g!.forms.length === w.forms.length && w.forms.every((f, i) => g!.forms[i].number === f.number && g!.forms[i].title === f.title && g!.forms[i].editions === f.editions && g!.forms[i].needed === f.needed);
@@ -72,6 +75,20 @@ function compare(label: string, want: Expected[], got: Shown[]) {
     ok(`IR-14 CV3 ${label}: ${w.key} is marked Sample when the configuration API calls its release demo (${w.demo})`, !w.demo || g!.sample);
     ok(`IR-14 CV3 ${label}: ${w.key} every uncited form carries Sample (P-170)`, g!.forms.every((f) => f.sample));
   }
+}
+
+// CV1 (no server; breaker F1, F7): two pathways of one name under different client types stay apart, and a category
+// named like its sub-category keeps its place in the path.
+{
+  const snap = (key: string, type: string, path: string[]) => ({ combination: { key, label: path[path.length - 1], program: path[1], pathway: path[0], path, client_type: type }, forms: [], field_maps: [] });
+  const at = new Date("2026-12-01T00:00:00Z");
+  const c = coverageOf([
+    { combinationId: "a", version: 1, releasedAt: at, snapshot: snap("r.x", "INDIVIDUAL", ["Temporary residence", "Work", "Work"]), packVersion: { version: 4 } },
+    { combinationId: "b", version: 1, releasedAt: at, snapshot: snap("c.x", "CORPORATE", ["Temporary residence", "Work", "Open", "Open", "Open"]), packVersion: null },
+  ]);
+  ok("IR-14 CV1 (pure): same-named pathways of two client types are two programs, each named by its type", c.programs === 2 && c.rows.map((r) => r.client_type).join("|") === "Corporate and employers|Retail", c.rows.map((r) => r.client_type));
+  ok("IR-14 CV1 (pure): a category named like its sub-category stays in the path", JSON.stringify(c.rows[0].category) === JSON.stringify(["Open", "Open"]), c.rows[0].category);
+  ok("IR-14 CV1 (pure): the release label is the pack's when there is one, else the row's own", c.rows.map((r) => r.release.label).join("|") === "Release 1|Release 4");
 }
 
 let browser: Browser | null = null;
