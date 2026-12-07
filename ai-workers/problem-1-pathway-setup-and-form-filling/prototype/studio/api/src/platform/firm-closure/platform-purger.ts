@@ -1,11 +1,14 @@
-// PF-11c part 2: the platform's own purger (ports/firm-purge.ts). A closed firm's platform rows, as a table list, children
-// first: settings, notification choices, web address, invitations, exports, usage and limits, terms acceptances, support
-// tickets, the staff's and clients' sign-in credentials, role grants, office links, and the subscription (our billing: a
-// floor of 7 years, AUD-5, so its rows are given to the step's archive copy first, rule 3).
+// PF-11c part 2: the platform's own purger (ports/firm-purge.ts). A closed firm's platform rows that a firm's own session
+// may delete today, as a table list, children first: settings, notification choices, staff invitations, firm exports,
+// client portal invitations and sign-in credentials, the staff's sign-in credentials, role grants and office links.
 // Not here, on purpose: platform_firm (kept, SA-2-21), every audit line (BR-1, BR-8), platform_session_revocation (the
-// record that the firm's sessions ended), and the rows other modules point at (platform_staff, platform_office,
-// platform_client_account): their foreign keys are RESTRICT, so they go with part 2b, once every module has its purger;
-// plat_* rows belong to their own modules' purgers (register, import, custom fields, tasks, files), also part 2b.
+// record that the firm's sessions ended). Part 2b, each with its own change: the rows other modules point at
+// (platform_staff, platform_office, platform_client_account: RESTRICT foreign keys, so after every module's purger); the
+// tables whose own trigger refuses any delete (web address and its history, terms acceptances, support tickets and
+// messages, the storage mark, limit changes, subscription changes and so the subscription, person exports); and the
+// tables only our staff write (feature usage, account manager, demo marker). plat_* rows belong to their own modules'
+// purgers (register, import, custom fields, tasks, files). A floored class (rule 3) has no table here yet: the platform's
+// own billing rows (our_billing) come with the subscription in part 2b; the step's floor path is proven by the test module.
 import type { Prisma } from "@prisma/client";
 import type { FirmPurger, KeptRows, PurgeOrder, PurgeOutcome } from "../../../../ports/firm-purge.ts";
 import type { KeepClass } from "../../../../ports/keep-period.ts";
@@ -15,13 +18,8 @@ type Table = { table: string; keep?: KeepClass };
 
 /** Deleted in this order (a child before its parent). Names are fixed here, never from input. */
 export const PLATFORM_PURGE_TABLES: readonly Table[] = Object.freeze([
-  { table: "platform_support_message" }, { table: "platform_support_ticket" },
-  { table: "platform_subscription_change", keep: "our_billing" }, { table: "platform_subscription", keep: "our_billing" },
   { table: "platform_firm_setting" }, { table: "platform_notification_preference" },
-  { table: "platform_firm_web_address" }, { table: "platform_firm_address_history" },
-  { table: "platform_invitation" }, { table: "platform_firm_export" }, { table: "platform_person_export" },
-  { table: "platform_feature_usage" }, { table: "platform_limit_change_firm" }, { table: "platform_storage_over" },
-  { table: "platform_firm_account_manager" }, { table: "platform_firm_demo" }, { table: "platform_terms_acceptance" },
+  { table: "platform_invitation" }, { table: "platform_firm_export" },
   { table: "platform_client_invitation" }, { table: "platform_client_credential" },
   { table: "platform_staff_credential" }, { table: "platform_role_grant" }, { table: "platform_staff_office" },
 ].map((t) => Object.freeze(t)));

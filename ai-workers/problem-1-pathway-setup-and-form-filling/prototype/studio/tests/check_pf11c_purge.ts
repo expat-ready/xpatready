@@ -1,0 +1,259 @@
+// PF-11c part 2 (R1.105; SA-2-21, SA-11-18, SA-11 BR-1, BR-8; contracts §7 "Firm exit"): after the close, a closed firm's
+// live data leaves module by module, with a deletion record. A pass and a fail per line. A scratch database (removed), the
+// Sample firms, a fake clock, the fake archive and alerts; firm A is closed by part 1's own FirmClosure first (PF-5's hold
+// and notices, a faked PF-11 export). No server, no browser, no model call (US$0).
+//   tsx studio/tests/check_pf11c_purge.ts
+import "reflect-metadata";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient, type Prisma } from "@prisma/client";
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { fakeAlerts } from "../ports/alert.ts";
+import { fakeAuditArchive } from "../api/src/platform/audit/write-once/fake.ts";
+import { FakeClock } from "../ports/clock.ts";
+import { firmPurgePortContract, purgerCases } from "../ports/contracts/firm-purge-port.contract.ts";
+import { runContract } from "../ports/contracts/contract.ts";
+import { EVENT } from "../ports/events.ts";
+import { fakeFirmPurge, type FirmPurger } from "../ports/firm-purge.ts";
+import { fakeJobs } from "../ports/jobs.ts";
+import { fakeMail } from "../ports/mail.ts";
+
+type Tx = Prisma.TransactionClient;
+const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
+const BREW = "/opt/homebrew/opt/postgresql@18/bin", bin = (n: string) => (existsSync(join(BREW, n)) ? join(BREW, n) : n);
+const PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
+const DB = `xr_studio_pf11cp_${process.pid}`, urlOf = (db: string) => `postgresql://xr_studio@127.0.0.1:54329/${db}`;
+const sql = (q: string) => { try { return execFileSync(bin("psql"), [urlOf(DB), "-v", "ON_ERROR_STOP=1", "-q", "-Atc", q], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim(); } catch (e) { throw new Error(`psql: ${String((e as { stderr?: unknown }).stderr ?? e).trim()}`, { cause: e }); } };
+const sqlFails = (q: string, like?: RegExp) => { try { sql(q); return false; } catch (e) { return like ? like.test(String(e)) : true; } };
+let pass = 0, fail = 0;
+const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 700)}` : ""}`); };
+
+execFileSync(bin("dropdb"), [...PG, "--if-exists", DB]); execFileSync(bin("createdb"), [...PG, DB]);
+// Rev 16.7 (amendment 6): the deletion record's migration is measured right after it runs, never assumed the newest.
+const MINE = "20261207060000_shared__pf11c_firm_deletion";
+let measuredAfterMine: string | null = null;
+for (const d of readdirSync(MIG).filter((x) => /^\d{14}_/.test(x)).sort()) {
+  execFileSync(bin("psql"), [urlOf(DB), "-v", "ON_ERROR_STOP=1", "-q", "-f", join(MIG, d, "migration.sql")], { stdio: ["ignore", "ignore", "pipe"] });
+  if (d === MINE) measuredAfterMine = sql(`select string_agg(c.conname, ',' order by c.conname) from pg_constraint c where c.conrelid = 'plat_firm_deletion'::regclass`) + "|" + sql(`select relforcerowsecurity from pg_class where relname = 'plat_firm_deletion'`);
+}
+process.env.DATABASE_URL = urlOf(DB);
+for (const k of ["PLATFORM_IDENTITY", "PLATFORM_ENVIRONMENT", "PLATFORM_SAMPLE_SEED", "PLATFORM_LOCAL_SECRET"]) delete process.env[k];
+process.env.PLATFORM_ENVIRONMENT = "local";
+
+const { seedSampleFirms } = await import("../api/src/platform/seed-sample-firms.ts");
+const { auditEvent } = await import("../api/src/platform/audit/audit-event.ts");
+const { verifyChain } = await import("../api/src/platform/audit/chain/verify.ts");
+const { ExitNotices } = await import("../api/src/platform/billing/exit-notices.ts");
+const { CLOSED_ACTION, FirmClosure } = await import("../api/src/platform/firm-closure/closure.ts");
+const { BACKUP_DAYS, FirmPurge, PURGE_CRON, PURGE_HELD_ACTION, PURGE_QUEUE, PURGE_ZONE, PURGED_ACTION, backupExpiresAt, purgeKeyOf } = await import("../api/src/platform/firm-closure/purge.ts");
+const { FirmPurgeRegistry } = await import("../api/src/platform/firm-closure/purge-registry.ts");
+const { PLATFORM_PURGE_TABLES, platformPurger } = await import("../api/src/platform/firm-closure/platform-purger.ts");
+const { bypassUses, withFirm } = await import("../api/src/platform/firm-scope.ts");
+const { PgLegalHolds } = await import("../api/src/platform/register/holds/adapter.ts");
+const closureFeature = (await import("../api/src/features/platform-firm-closure.ts")).default;
+
+const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlOf(DB), options: "-c TimeZone=UTC" }) });
+const DAY = 86_400_000, T0 = new Date("2026-12-01T15:00:00Z"), at = (d: number, h = 1) => new Date(T0.getTime() + d * DAY + h * 3_600_000);
+const fake = new FakeClock(T0.toISOString());
+const mail = fakeMail(), alerts = fakeAlerts(), archive = fakeAuditArchive(() => fake.now());
+const holds = new PgLegalHolds();
+const firmOf = (key: string) => sql(`select id from platform_firm where key = '${key}'`);
+const statusOf = (firm: string) => sql(`select status from platform_firm where id = '${firm}'`);
+const count = (table: string, firm: string) => Number(sql(`select count(*) from "${table}" where firm_id = '${firm}'`));
+const lines = (firm: string, action: string) => Number(sql(`select count(*) from audit_event where firm_id = '${firm}' and action = '${action}'`));
+const allLines = (firm: string) => Number(sql(`select count(*) from audit_event where firm_id = '${firm}'`));
+const records = (firm: string) => Number(sql(`select count(*) from plat_firm_deletion where firm_id = '${firm}'`));
+const alertsFor = (firm: string, rule: string) => alerts.raised.filter((a) => a.kind === "firm_closure_blocked" && a.detail.firmId === firm && a.detail.rule === rule).length;
+const firmTables = () => sql(`select c.table_name from information_schema.columns c join information_schema.tables t on t.table_name = c.table_name and t.table_schema = c.table_schema where c.table_schema = 'public' and c.column_name = 'firm_id' and t.table_type = 'BASE TABLE' order by 1`).split("\n").filter(Boolean);
+const countsOf = (firm: string) => Object.fromEntries(firmTables().map((t) => [t, count(t, firm)]));
+
+// The test module: a scratch ledger with PF-12's wall; its money rows are a floored class (client_financial, rule 3).
+const TEST_TABLE = "pf11c_test_ledger";
+const testPurger: FirmPurger<Tx> = {
+  module: "testing.ledger",
+  async kept(tx, o) {
+    const rows = await tx.$queryRawUnsafe<{ r: Record<string, unknown> }[]>(`select to_jsonb(x) as r from ${TEST_TABLE} x where x.firm_id = $1::uuid and x.kind = 'money' order by x.id`, o.firmId);
+    return rows.length ? [{ cls: "client_financial", table: TEST_TABLE, rows: rows.map((x) => x.r) }] : [];
+  },
+  async purge(tx, o) {
+    const n = await tx.$executeRawUnsafe(`delete from ${TEST_TABLE} where firm_id = $1::uuid`, o.firmId);
+    return n ? { outcome: "PURGED", rows: n, note: `${TEST_TABLE} ${n}` } : { outcome: "NOTHING", rows: 0, note: "no rows" };
+  },
+};
+const registryWith = (...ps: FirmPurger<Tx>[]) => { const r = new FirmPurgeRegistry(); for (const p of ps) r.register(p); return r; };
+const deps = { db, audit: auditEvent, archive, holds, registry: registryWith(testPurger, platformPurger), alerts: () => alerts, now: () => fake.now() };
+const purge = new FirmPurge(deps);
+
+try {
+  // ------------------------------------------------------------------------------------------- the migration (rev 16.7)
+  ok("migration pass: measured right after its own migration, plat_firm_deletion has its facts check, its unique firm and a forced wall",
+    measuredAfterMine !== null && /plat_firm_deletion_facts/.test(measuredAfterMine) && /plat_firm_deletion_pkey/.test(measuredAfterMine) && measuredAfterMine.endsWith("|t"), measuredAfterMine);
+
+  // ------------------------------------------------------------------------------------------- FirmPurgePort's contract
+  {
+    const rFake = await runContract(firmPurgePortContract, "fakeFirmPurge", () => fakeFirmPurge(), ok);
+    const rReal = await runContract(firmPurgePortContract, "FirmPurgeRegistry", () => new FirmPurgeRegistry(), ok);
+    ok("port pass/fail: FirmPurgePort's contract on fakeFirmPurge and FirmPurgeRegistry (order kept, a module once, a bad name or a missing function refused)",
+      [rFake, rReal].every((r) => r.failed.length === 0 && r.passed.length === 3), [rFake, rReal]);
+  }
+
+  sql(`create table ${TEST_TABLE} (id serial primary key, firm_id uuid not null, kind text not null, amount int not null)`);
+  sql(`alter table ${TEST_TABLE} enable row level security, force row level security`);
+  sql(`create policy pf12_firm on ${TEST_TABLE} using (firm_id = platform_session_firm()) with check (firm_id = platform_session_firm())`);
+  sql(`grant select, insert, update, delete on ${TEST_TABLE} to xr_app; grant usage on sequence ${TEST_TABLE}_id_seq to xr_app`);
+  sql(`insert into platform_setting_definition (key, owner_module, description, value_schema, default_value, change_permission, updated_at) values ('pf11cp.one', 'platform', 'Purge check (Sample)', '{}', '0', 'agent/settings:edit', now()), ('pf11cp.two', 'platform', 'Purge check (Sample)', '{}', '0', 'agent/settings:edit', now())`);
+  const ledger = (firm: string) => sql(`insert into ${TEST_TABLE} (firm_id, kind, amount) values ('${firm}', 'money', 1200), ('${firm}', 'money', 300), ('${firm}', 'note', 0)`);
+
+  // ------------------------------------------------------------------------------------------- each purger's own rules (4, 5)
+  {
+    const newFirm = () => { const id = randomUUID(); sql(`insert into platform_firm (id, key, operating_name, country_code, status, contact_email, updated_at) values ('${id}', 'pf11cp-${id.slice(0, 8)}', 'Purge check firm (Sample)', 'CA', 'ACTIVE', 'pf11cp-${id.slice(0, 8)}@example.test', now())`); return id; };
+    const run = <T,>(firm: string, fn: (tx: Tx) => Promise<T>) => withFirm(firm, () => db.$transaction((tx) => fn(tx)));
+    for (const c of purgerCases<Tx>(async () => ({
+      purger: platformPurger, run,
+      seed: async () => { const f1 = newFirm(), f2 = newFirm(); for (const f of [f1, f2]) sql(`insert into platform_firm_setting (firm_id, key, value, changed_by) values ('${f}', 'pf11cp.one', '1', 'seed:pf11cp'), ('${f}', 'pf11cp.two', '2', 'seed:pf11cp')`); return { order: { firmId: f1, deletionId: randomUUID() }, otherFirmId: f2 }; },
+      rowsOf: async (f) => PLATFORM_PURGE_TABLES.reduce((n, t) => n + count(t.table, f), 0),
+    }))) ok(`platform purger pass/fail (rules 4-5): ${c.name}`, await c.run().then(() => true, (e) => { console.log(String(e?.message ?? e), e?.detail ?? ""); return false; }));
+    for (const c of purgerCases<Tx>(async () => ({
+      purger: testPurger, run,
+      seed: async () => { const f1 = newFirm(), f2 = newFirm(); ledger(f1); ledger(f2); return { order: { firmId: f1, deletionId: randomUUID() }, otherFirmId: f2 }; },
+      rowsOf: async (f) => count(TEST_TABLE, f),
+    }))) ok(`test module pass/fail (rules 4-5): ${c.name}`, await c.run().then(() => true, (e) => { console.log(String(e?.message ?? e), e?.detail ?? ""); return false; }));
+    ok("platform purger fail: platform_firm, platform_staff, platform_session_revocation and audit_event are never on its list",
+      !PLATFORM_PURGE_TABLES.some((t) => ["platform_firm", "platform_staff", "platform_session_revocation", "audit_event", "plat_firm_deletion"].includes(t.table)));
+  }
+
+  // ------------------------------------------------------------------------------------------- the job and the feature
+  {
+    const jc = new FakeClock("2026-12-01T05:00:00Z"), jobs = fakeJobs(jc);
+    await new FirmPurge({ ...deps, now: () => jc.now() }).register(jobs);
+    await jc.set("2026-12-01T12:40:00Z"); const early = jobs.jobs.filter((j) => j.name === PURGE_QUEUE).length;
+    await jc.set("2026-12-01T12:50:00Z"); const first = jobs.jobs.filter((j) => j.name === PURGE_QUEUE).length;
+    ok("job pass: the purge runs daily on PF-14's runner at 07:45 Toronto, after the close's 07:30", PURGE_CRON === "45 7 * * *" && PURGE_ZONE === "America/Toronto" && early === 0 && first === 1, { early, first });
+    const use = bypassUses()[`job:${PURGE_QUEUE}`];
+    ok("job fail: its bypass use is declared beside it (P-785 (2)), outside a request only, audited per firm", use?.outside === true && use.audit === "per-firm" && use.routes.length === 0, use);
+    const p = (closureFeature.providers ?? []) as { provide?: unknown; inject?: unknown[] }[];
+    ok("feature pass: platform-firm-closure.ts provides the registry, the close and the purge, and no route",
+      p.length === 3 && p[0] === FirmPurgeRegistry as unknown && p[1].provide === FirmClosure && p[2].provide === FirmPurge && (p[2].inject?.length ?? 0) === 6 && !("controllers" in closureFeature));
+  }
+
+  // ------------------------------------------------------------------------------------------- close firm A with part 1
+  await seedSampleFirms(db);
+  const A = firmOf("sample-firm"), B = firmOf("sample-solo");
+  ledger(A); ledger(B);
+  sql(`insert into fo_sales_setup (firm_id) values ('${A}') on conflict do nothing`);
+  const person = sql(`insert into fo_person (firm_id, created_by, updated_at) values ('${A}', 'seed:pf11cp', now()) returning id`).split("\n")[0];
+  sql(`insert into platform_client_account (id, firm_id, person_id, email, status) values (gen_random_uuid(), '${A}', '${person}', 'client.a@example.test', 'ACTIVE')`);
+  {
+    const notStarted = await withFirm(B, () => purge.runFirm(B));
+    ok("not closed fail: a firm that is not closed (B, live) is never purged", notStarted.state === "not_closed" && count(TEST_TABLE, B) === 3 && records(B) === 0, notStarted);
+  }
+  sql(`update platform_firm set status = 'PAYMENT_HOLD' where id = '${A}'`);
+  sql(`insert into module_event (id, firm_id, type, subject_id, payload, occurred_at) values (gen_random_uuid(), '${A}', '${EVENT.FIRM_PAYMENT_HOLD}', '${A}', '{"firmId":"${A}","reason":"stripe unpaid"}', '${T0.toISOString()}')`);
+  const notices = new ExitNotices({ db, mail, audit: auditEvent, now: () => fake.now(), appUrl: "https://app.example.test" });
+  for (const d of [0, 16, 46, 83]) { await fake.set(at(d)); await withFirm(A, () => notices.runFirm(A)); }
+  await fake.set(at(90, 2));
+  const exportKey = `firms/${A}/export-2027-03-01.zip`; await archive.put(exportKey, Buffer.from("PK firm A full export (Sample)"), new Date(fake.now().getTime() + 7 * 365 * DAY));
+  const closure = new FirmClosure({ db, audit: auditEvent, archive, holds, fullExport: { archivedExport: async (f: string) => (f.toLowerCase() === A.toLowerCase() ? { key: exportKey } : null) }, alerts: () => alerts, now: () => fake.now() });
+  const closed = await withFirm(A, () => closure.runFirm(A));
+  const closureKey = closed.state === "closed" ? closed.archiveKey : "";
+  ok("setup: firm A is closed by part 1 (DELETED, its archive copy written, one firm.closed line)", closed.state === "closed" && statusOf(A) === "DELETED" && lines(A, CLOSED_ACTION) === 1, closed);
+  const before = countsOf(A), beforeB = countsOf(B), auditBefore = allLines(A);
+  const platformBefore = PLATFORM_PURGE_TABLES.reduce((n, t) => n + count(t.table, A), 0);
+  ok("setup: firm A holds platform rows the platform purger removes, and its test ledger (2 money rows, 1 note)", platformBefore > 0 && count(TEST_TABLE, A) === 3, { platformBefore });
+
+  // ------------------------------------------------------------------------------------------- what stops the purge
+  {
+    const none = await withFirm(A, () => new FirmPurge({ ...deps, archive: null }).runFirm(A));
+    ok("fail: with no write-once archive wired nothing is removed: blocked, alert raised", none.state === "blocked" && none.rule === "PF-11c.no_archive" && alertsFor(A, "PF-11c.no_archive") === 1 && count(TEST_TABLE, A) === 3 && records(A) === 0, none);
+    const noHolds = await withFirm(A, () => new FirmPurge({ ...deps, holds: null }).runFirm(A));
+    ok("fail: with no legal-hold check wired nothing is removed (BR-7: the hold is asked first)", noHolds.state === "blocked" && noHolds.rule === "PF-11c.no_hold_check" && count(TEST_TABLE, A) === 3, noHolds);
+    const nobody = await withFirm(A, () => new FirmPurge({ ...deps, registry: new FirmPurgeRegistry() }).runFirm(A));
+    ok("fail: with no purger registered nothing is recorded as deleted: blocked", nobody.state === "blocked" && nobody.rule === "PF-11c.no_purgers" && records(A) === 0, nobody);
+    const lostCopy = { ...archive, get: async (k: string) => (k === closureKey ? null : archive.get(k)) };
+    const noCopy = await withFirm(A, () => new FirmPurge({ ...deps, archive: lostCopy }).runFirm(A));
+    ok("fail: the close's archive copy is not in the archive: nothing removed, blocked", noCopy.state === "blocked" && noCopy.rule === "PF-11c.no_closure_copy" && count(TEST_TABLE, A) === 3, noCopy);
+  }
+  const holdId = sql(`insert into plat_legal_hold (id, firm_id, scope_kind, reason, placed_by) values (gen_random_uuid(), '${A}', 'FIRM', 'A court order (Sample)', 'staff:platform-owner') returning id`).split("\n")[0];
+  {
+    const h1 = await withFirm(A, () => purge.runFirm(A)), h2 = await withFirm(A, () => purge.runFirm(A));
+    await fake.set(at(91, 2)); const h3 = await withFirm(A, () => purge.runFirm(A));
+    ok("hold fail: a legal hold stops the purge: nothing removed, nothing archived, one firm.purge_held line a day (three runs, two days)",
+      [h1, h2, h3].every((h) => h.state === "held") && count(TEST_TABLE, A) === 3 && lines(A, PURGE_HELD_ACTION) === 2 && records(A) === 0 && (await archive.list(`firms/${A}/purge-`)).length === 0, { h1, h3, held: lines(A, PURGE_HELD_ACTION) });
+    sql(`update plat_legal_hold set released_at = now(), released_by = 'staff:platform-owner', release_reason = 'Order lifted (Sample)' where id = '${holdId}'`);
+  }
+  {
+    archive.failPut = true;
+    const broken = await withFirm(A, () => purge.runFirm(A));
+    archive.failPut = false;
+    ok("archive first fail: a write of the floored rows that fails removes nothing: blocked, alert raised", broken.state === "blocked" && broken.rule === "PF-11c.archive_write_failed" && count(TEST_TABLE, A) === 3 && records(A) === 0, broken);
+    const lying = { ...archive, get: async (k: string) => { const o = await archive.get(k); return o && k.includes("/purge-") ? { ...o, bytes: o.bytes.subarray(0, 40) } : o; } };
+    const partial = await withFirm(A, () => new FirmPurge({ ...deps, archive: lying }).runFirm(A));
+    ok("archive first fail: a copy that does not read back byte for byte removes nothing: blocked", partial.state === "blocked" && partial.rule === "PF-11c.archive_unreadable" && count(TEST_TABLE, A) === 3 && records(A) === 0, partial);
+    const late = { ...archive, put: async (k: string, b: Buffer, u: Date) => { const r = await archive.put(k, b, u); sql(`insert into ${TEST_TABLE} (firm_id, kind, amount) values ('${A}', 'money', 50)`); return r; } };
+    const stale = await withFirm(A, () => new FirmPurge({ ...deps, archive: late }).runFirm(A));
+    ok("archive first fail: a floored row written after the copy (the copy is stale) removes nothing; the next run copies again", stale.state === "changed" && count(TEST_TABLE, A) === 4 && records(A) === 0, stale);
+    const refusing: FirmPurger<Tx> = { module: "testing.refuses", kept: async () => [], purge: async (tx) => { await tx.$executeRawUnsafe(`delete from platform_staff where firm_id = $1::uuid`, A); return { outcome: "NOTHING", rows: 0, note: "x" }; } };
+    const fk = await withFirm(A, () => new FirmPurge({ ...deps, registry: registryWith(testPurger, platformPurger, refusing) }).runFirm(A));
+    ok("one transaction fail: a purger the database refuses (a foreign key) rolls every purger back: no row gone, no record, no session ended; blocked",
+      fk.state === "blocked" && fk.rule === "PF-11c.purge_failed" && count(TEST_TABLE, A) === 4 && PLATFORM_PURGE_TABLES.reduce((n, t) => n + count(t.table, A), 0) === platformBefore && records(A) === 0 && lines(A, PURGED_ACTION) === 0
+      && Number(sql(`select count(*) from platform_client_account where firm_id = '${A}' and sessions_ended_at is not null`)) === 0, fk);
+  }
+
+  // ------------------------------------------------------------------------------------------- the purge
+  const purgedAt = at(91, 3); await fake.set(purgedAt);
+  const r = await withFirm(A, () => purge.runFirm(A));
+  ok("purge pass: the closed firm's live data leaves: every registered module's rows gone", r.state === "purged" && count(TEST_TABLE, A) === 0 && PLATFORM_PURGE_TABLES.every((t) => count(t.table, A) === 0), r);
+  {
+    const rec = sql(`select id || '|' || deleted_at::text || '|' || array_to_string(archive_keys, ',') || '|' || array_to_string(modules_purged, ',') || '|' || backup_expires_at::text || '|' || purged::text from plat_firm_deletion where firm_id = '${A}'`).split("|");
+    const keys = rec[2]?.split(",") ?? [];
+    const purgeKey = r.state === "purged" ? purgeKeyOf(A, r.deletionId) : "";
+    ok("record pass: one deletion record: the firm, deleted at, the archive keys (the close's copy, then the floored rows'), the modules in order with counts, backup copies expire 35 days on",
+      records(A) === 1 && r.state === "purged" && rec[0] === r.deletionId && new Date(rec[1]).getTime() === purgedAt.getTime() && keys.join() === `${closureKey},${purgeKey}` && rec[3] === "testing.ledger,platform"
+      && new Date(rec[4]).getTime() === purgedAt.getTime() + BACKUP_DAYS * DAY && backupExpiresAt(purgedAt).getTime() === new Date(rec[4]).getTime() && JSON.parse(rec[5]!)["testing.ledger"].rows === 4, rec);
+    const copy = await archive.get(purgeKey);
+    const rows = copy ? copy.bytes.toString("utf8").trim().split("\n").map((l) => JSON.parse(l) as { kind: string; cls?: string; table?: string; row?: { kind: string; firm_id: string } }) : [];
+    ok("floor pass: the floored class's rows (the 3 money rows) are in the write-once archive, kept 7 years, and not in the live database",
+      rows[0]?.kind === "firm-purge-kept" && rows.slice(1).length === 3 && rows.slice(1).every((l) => l.cls === "client_financial" && l.row?.kind === "money" && l.row.firm_id === A) && copy!.retainUntil.getTime() > purgedAt.getTime() + 6 * 365 * DAY && count(TEST_TABLE, A) === 0, rows.length);
+    ok("floor fail: the archive copy holds no row of firm B and no row outside a floored class", copy !== null && !copy.bytes.toString("utf8").includes(B) && !rows.some((l) => l.row?.kind === "note"));
+    const d = JSON.parse(sql(`select detail::text from audit_event where firm_id = '${A}' and action = '${PURGED_ACTION}'`)) as { deletionId: string; rows: number; clientSessionsEnded: number };
+    ok("audit pass: one firm.purged line with the deletion id, counts and keys only (no name, no email)", lines(A, PURGED_ACTION) === 1 && d.deletionId === r.deletionId && d.clientSessionsEnded === 1 && !JSON.stringify(d).includes("@"), d);
+  }
+  {
+    ok("sessions pass: every client portal session of the firm is ended (sessions_ended_at set to the purge time)",
+      sql(`select sessions_ended_at from platform_client_account where firm_id = '${A}'`).split("\n").every((t) => new Date(t).getTime() === purgedAt.getTime()));
+    const after = countsOf(A);
+    ok("kept pass: platform_firm stays (DELETED) and its session revocations stay", statusOf(A) === "DELETED" && after.platform_session_revocation === before.platform_session_revocation && before.platform_session_revocation > 0);
+    ok("audit pass: every activity-log line of the firm remains (BR-1, BR-8), plus the purge's own", allLines(A) >= auditBefore + 1 && sqlFails(`delete from audit_event where firm_id = '${A}'`));
+    const keys = sql(`select distinct chain_key from audit_event where firm_id = '${A}' and chain_key is not null`).split("\n").filter(Boolean);
+    const verdicts = await Promise.all(keys.map((k) => verifyChain(db, k)));
+    ok("audit pass: the firm's activity-log chain still verifies after the purge", keys.length > 0 && verdicts.every((v) => v.intact), verdicts);
+    const grown = Object.keys(after).filter((t) => !["audit_event", "plat_firm_deletion", "plat_legal_hold"].includes(t) && (after[t] ?? 0) > (before[t] ?? 0));
+    ok("purge fail: no table gains a row of the firm (beyond its audit lines, the record and the hold this test placed)", grown.length === 0, grown);
+    const afterB = countsOf(B);
+    ok("firm B pass: firm B is untouched (live, no row fewer, its ledger whole, no record)", statusOf(B) !== "DELETED" && Object.keys(beforeB).every((t) => (afterB[t] ?? 0) >= beforeB[t]) && count(TEST_TABLE, B) === 3 && records(B) === 0);
+    ok("record fail: the deletion record cannot be changed or deleted (written once)",
+      sqlFails(`update plat_firm_deletion set backup_expires_at = backup_expires_at + interval '1 day', deleted_at = deleted_at + interval '1 day' where firm_id = '${A}'`, /written once/) && sqlFails(`delete from plat_firm_deletion where firm_id = '${A}'`, /written once/) && records(A) === 1);
+    ok("record fail: a record whose backup expiry is not deleted at + 35 days, or whose key is another firm's, is refused by the database",
+      sqlFails(`insert into plat_firm_deletion (id, firm_id, deleted_at, archive_keys, modules_purged, purged, backup_expires_at) values (gen_random_uuid(), '${B}', now(), '{firms/${B}/closure-x.jsonl}', '{}', '{}', now() + interval '30 days')`, /plat_firm_deletion_facts/)
+      && sqlFails(`insert into plat_firm_deletion (id, firm_id, deleted_at, archive_keys, modules_purged, purged, backup_expires_at) values (gen_random_uuid(), '${B}', now(), '{firms/${A}/closure-x.jsonl}', '{}', '{}', now() + interval '35 days')`, /plat_firm_deletion_facts/) && records(B) === 0);
+  }
+
+  // ------------------------------------------------------------------------------------------- run twice
+  {
+    await fake.set(at(91, 6));
+    const keys = (await archive.list("")).length, purgedLines = lines(A, PURGED_ACTION);
+    const again = await withFirm(A, () => purge.runFirm(A));
+    const swept = await purge.sweep();
+    ok("twice pass: run again the same day the purge does nothing (no second record, copy or line; the sweep finds no firm to purge)",
+      again.state === "done" && records(A) === 1 && (await archive.list("")).length === keys && lines(A, PURGED_ACTION) === purgedLines && swept.purged === 0 && swept.blocked === 0 && swept.failed === 0, { again, swept });
+  }
+} catch (e) {
+  fail++; console.log(`FAIL  the check stopped: ${e instanceof Error ? e.stack : String(e)}`);
+} finally {
+  await db.$disconnect().catch(() => undefined);
+  try { execFileSync(bin("dropdb"), [...PG, "--if-exists", "--force", DB]); } catch { /* left for the sweep */ }
+}
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
