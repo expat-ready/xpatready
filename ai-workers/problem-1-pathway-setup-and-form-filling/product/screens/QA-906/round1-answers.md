@@ -1,0 +1,15 @@
+# QA-906 review round 1 (Changes f61d40870a): the builder's answers
+
+| Finding | Answer | Where |
+|---|---|---|
+| Important 1: an old answer the scoring cannot read still says "Answered." | Fixed. `storedReadable` (contract.ts) reads a stored answer as the server and the scoring do; the field then says "The stored answer “abc” cannot be read: answer again. Until then it is shown as missing." (`data-fact-error data-fact-unreadable`, `aria-invalid`), never "Answered." | `web/src/modules/front-office/assessment/{contract.ts,run-sheet.tsx}`; test B1 |
+| Important 2: two code lists for one marital status fact | Fixed. The grid's list is now the library's own codes (the IMM form's list): single, married, common_law, legally_separated, divorced, widowed, annulled_marriage, unknown. AS-1c's profile PA changes `never_married` → `single` (same meaning, the library's code); its totals are unchanged (22/22). | `tools/express-entry-grids.py`, both grid files, `tests/check_as1c_express_entry_cited.ts`; test T2 |
+| Important 3: nothing committed fails if the input check is removed | Fixed. New `tests/check_qa906_input_browser.ts` on an isolated copy: I1 the route (six wrong kinds refused 400 at the field, nothing stored; a mixed request refused whole; right answers stored), D1 the database check (seven refusals, AS-1c's taken), B1-B3 the sheet (stored unreadable answer named; 29.5 refused before sending; a server refusal shown at the field, focused, nothing run; axe 0). 27/27 on q906i :4541. | `tests/check_qa906_input_browser.ts` |
+| Nit: selects get no `aria-invalid` | Fixed: both selects carry `aria-invalid` when refused (B3 checks it). | `run-sheet.tsx` |
+| Nit: the person's unreadable answer gives way to the case's own copy | Kept, with a reason: the person's own answer wins over the case's only when it can be read (R6b reads "their own answer, else the filing's"); an unreadable one is no answer, so the case's readable copy is read. That is a read answer, never an earned 0 from the unreadable one, which is the ruling's safety net. Deleting the case's copy too would also hide it from every other person reading it. The Assess sheet cannot reach this (no case copy). | `engine/eligibility/scores.ts` |
+| Pre-existing: grid facts with no type take any number | Agreed, out of QA-906: a Question for the tech lead on the PR (a library-wide check is its own row). | PR body, Questions |
+
+# Round 2 (Block ad1ae47038, item 7): the builder's answer
+| Finding | Answer | Where |
+|---|---|---|
+| Important 7: "unknown" marital status earns points as if single | Fixed the first way the reviewer named: `unknown` is left out of the grid's list, so the sheet does not offer it, the server refuses it at input in words, and a stored one (from a form) is unreadable for the grid: "with spouse" waits and the fact is named (missing, never earned). T2 asserts it on both grid files; I1 refuses it through the route. check_qa906_fact_types 55/55, check_qa906_input_browser 28/28 (q906i3 :4547), qa's walk 13/13 (walkb3 :4548), as1c 22/22. | `tools/express-entry-grids.py`, both grid files, `tests/check_qa906_{fact_types,input_browser}.ts` |

@@ -182,8 +182,42 @@ function capGroups(grid: SnapGrid, lines: ScoreLine[], ws: WithSpouse): ScoreLin
   return out;
 }
 
+/** QA-906 (Lead 43's ruling on #5556): whether the grid can read an answer. A fact with a type in the grid's fact_types
+ *  takes that kind of answer only (a finite number, whole and in range when it says so; yes or no; one of its list). A
+ *  fact without one is read as its bands read it: a number when a band compares it as one, yes or no when a band reads
+ *  true or false. A raw language result is read by the grid's conversion rows (unconverted: missing, AG-3-18). */
+export function readableBy(grid: Pick<SnapGrid, "factors" | "fact_types">, fact: string, v: unknown): boolean {
+  if (!present(v) || isRaw(v)) return true;
+  const t = grid.fact_types?.[fact];
+  if (t) {
+    if (t.value_type === "yes_no") return typeof v === "boolean";
+    if (t.value_type === "single_choice") return typeof v === "string" && (t.allowed_values ?? []).includes(v);
+    return typeof v === "number" && Number.isFinite(v) && (!t.whole || Number.isInteger(v)) && (t.min === undefined || v >= t.min) && (t.max === undefined || v <= t.max);
+  }
+  const kinds = new Set<string>();
+  const walk = (n: unknown): void => {
+    if (!n || typeof n !== "object") return;
+    const x = n as Record<string, unknown>;
+    if (Array.isArray(x.args)) x.args.forEach(walk);
+    if (x.field !== fact) return;
+    if (["gt", "gte", "lt", "lte"].includes(String(x.op))) kinds.add("number");
+    for (const y of Array.isArray(x.value) ? x.value : [x.value]) kinds.add(typeof y);
+  };
+  for (const f of grid.factors) for (const b of f.bands) walk(b.when);
+  if (kinds.has("number")) return typeof v === "number" && Number.isFinite(v);
+  if (kinds.has("boolean")) return typeof v === "boolean";
+  return true;
+}
+/** QA-906: the answers with every one the grid cannot read set aside, so its line is missing (named), never an earned 0. */
+function readableKnown(grid: SnapGrid, known: Known): Known {
+  let out: Known | null = null;
+  for (const [key, e] of known) if (!readableBy(grid, key.split("|")[1], e?.value)) { out ??= new Map(known); out.delete(key); }
+  return out ?? known;
+}
+
 /** AS-1s: one grid's lines and total for the principal (and the spouse, when "with spouse" is true). */
-export function gridScore(s: Snapshot, known: Known, grid: SnapGrid, principal: string, spouse?: string | null): GridScore {
+export function gridScore(s: Snapshot, answers: Known, grid: SnapGrid, principal: string, spouse?: string | null): GridScore {
+  const known = readableKnown(grid, answers);
   const needsSpouse = grid.factors.some((f) => f.role === "SPOUSE" || f.facts.includes("grid.with_spouse")) || (grid.cap_groups ?? []).some((c) => c.with_spouse_maximum !== undefined);
   const ws: WithSpouse = needsSpouse ? withSpouse(known, principal, spouse) : { value: false, missing: [] };
   const lines = capGroups(grid, grid.factors.map((f): ScoreLine => {
