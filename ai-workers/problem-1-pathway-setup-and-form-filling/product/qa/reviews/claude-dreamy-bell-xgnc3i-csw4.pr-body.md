@@ -68,3 +68,10 @@ Not the item's last PR: R1.3 also needs CS-W4 part 3 (the ALLOW tables), so no C
 https://claude.ai/code/session_0193mKov7yE2Ux49C8iwCSCn
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**Batch run 47777288985 (dequeued; Lead 50, 7 Dec), fixed in 3195aa0e27, tests only:**
+* C7.8-12 on the checkpoint ([403,404,404]): the configuration person works in no firm, so the walled filing reads as none (404, as another firm) before the role check. The test expects 404 with that reason. C7.8.test.ts on the checkpoint **20/20**.
+* Shard 20 `check_csc1s_decision_browser.cjs` (TimeoutError): the test's "other tab" filing had no firm, so the wall hid it. It now copies its case's firm. **52/52**; `check_csw1_part2` **16/16**.
+* Fresh Opus reviewer, round 7, diff-only 230302d955..3195aa0e27: Approve, 0 Important, 0 Nit.
+
+**Staged for the Lead:** `Reviewer: Approve 3195aa0e27e3e8c29627940c4b349ef7902a4d08` and the "Batch failures covered:" line, both in `pr-comments.md`. The commit that adds this section changes only record files.
