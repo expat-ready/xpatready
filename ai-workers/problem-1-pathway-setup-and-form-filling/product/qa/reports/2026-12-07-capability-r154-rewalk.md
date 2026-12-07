@@ -16,7 +16,7 @@ Run [47796989842](https://github.com/expat-ready/xpatready/actions/runs/47796989
 | Local, run 2 (fresh copy) | 0a742972a | stand-in page | **22 PASS · 0 FAIL · 0 HELD**, the same steps |
 | GitHub walks-boldsign, last runs: [47772380258](https://github.com/expat-ready/xpatready/actions/runs/47772380258) (6f715a4c0), [47729636080](https://github.com/expat-ready/xpatready/actions/runs/47729636080) (8612127a8), [47723243677](https://github.com/expat-ready/xpatready/actions/runs/47723243677) (d980a5a2a) | all before f341ee87d | BoldSign sandbox | failure (W2, the cause #5747 fixes); **no run after #5747** |
 
-Screenshots (stand-in rail, local run 1): `2026-12-07-capability-r154-rewalk/` — 006 the client signs on the stand-in page (CLIENT_SIGNED), 013 the prospect's card says Signed, 014 the card offers the signed copy, 015 an uploaded PDF sent to two people (one OTHER request), 021 the prospect's page offers Send for signature.
+Recording: the step screenshots, video and traces of the same 22 steps are in GitHub artifact `walk-j_54-f341ee87dba7a0b6c729ead38207b634ee1f769b` (16052952812) of run 47806273934 (screenshots are not committed: qa/**/*.png is ignored).
 
 ## What works on main (stand-in rail)
 W1 one RETAINER request, client + firm signer. W2 the door (link, code, consent, session 200) and the client signs. W3 the firm signs last (SIGNED). W4-W5 sealed copy and audit file stored and downloaded, sha256 as stored. W6 listed on the person; the card says Signed and **now offers the signed copy (FO-5s step PASS, was HELD on 44dc58110)**. W7 an uploaded PDF to two people, each signs by their own link, filed on both, the prospect does not move. W8 a non-PDF 422 in words, no session 401. W9 the page offers Send for signature. No page error.
