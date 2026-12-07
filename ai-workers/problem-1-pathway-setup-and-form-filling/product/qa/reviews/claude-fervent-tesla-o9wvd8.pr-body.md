@@ -43,7 +43,9 @@ qa's local run on 5 Dec also saw a second upload's PATCH refused 401 after a `se
 * Round 1 (Opus, fresh context, `claude-fervent-tesla-o9wvd8.review-r1.md`) on ae55956fd: Changes. I1 (the check's waits could hang or swallow a failure) was fixed in 066e5633f: each wait now has a named 30 s limit and the `.catch` after the click is gone. N1: the mutation line now names only the upload's hand-back, and the check's header says no step holds a request. N2: the dead `isConnected` clause was dropped in 066e5633f.
 * Round 2 (diff only since ae55956fd, `review-r2.md`) on 066e5633f: Approve, 0 Important.
 * Later commits on this branch change only records: this body file, the review files, the comments file and QA-866's row in `qa/BUGS.md`.
-* Round 3 (Lead 46: a fresh reviewer on the whole head, REVIEW.md §6): its verdict and file are on the PR as a comment naming the exact head; this body is not changed after it, so the head stays the one it reviewed.
+* Round 3 (Lead 46: a fresh reviewer on the whole head, REVIEW.md §6) on aae6a74840: Approve, 0 Important (`review-r3.md`).
+* Types red on 096d787b56 (Lead 49): the check's two request listeners used a union event name, which gave TS2769. Fixed in bbd4fc09b, test only, one literal per `p.on` call. On bbd4fc09b: `typecheck.mjs` PASS (15 known, 0 new); the check 6/6 on a fresh copy, and with the upload guard removed 4/6 (F1 FAIL). j_70 was green on GitHub walks run 47764148116 on 096d787b56; the app code is unchanged since.
+* Round 4 (fresh reviewer, whole diff) on bbd4fc09b: Approve, 0 Important, 0 Nit (`review-r4.md`). The commit after it changes only this body file and review-r4.md.
 
 ## Questions for the tech lead
 1. Round 1 found the same kind of focus move in three places this row does not touch (Pre-existing). Recommendation: one runtime row for all three, Minor.
@@ -52,7 +54,7 @@ qa's local run on 5 Dec also saw a second upload's PATCH refused 401 after a `se
    * P3: the fee receipt upload's hand-back (`submission.tsx:166`).
 2. j_70 on walks (GitHub): this PR's own walk plan skips j_70. `walk-plan.mjs --event pull_request` answers "changes no journey file and nothing a journey imports" (j_70 does not import web code). A lane may not dispatch a workflow (P-911). Please run `gh workflow run walks.yml --ref claude/fervent-tesla-o9wvd8 -f journeys=j_70` (also in `claude-fervent-tesla-o9wvd8.pr-comments.md`). The result goes on the PR.
 
-Reviewer: Approve 066e5633f66560395cb8a3f2f7f567d9a58bcba3 (round 2, the code head; the fresh reviewer's line on the final head is posted as a PR comment for the Lead, as staging it here would move the head)
+Reviewer: Approve bbd4fc09b4e357f91bcb255b8c0eb58cc0e797f9
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
