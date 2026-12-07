@@ -93,7 +93,7 @@ function Invited() {
   /** Break M1: a failed first read keeps the token in memory, so Try again reads it again (a reload would lose it). */
   const retry = () => { setView({ step: "loading" }); setTries((n) => n + 1); };
   const title = view.step === "sent" ? "Check your email" : view.step === "gone" ? view.gone.title : "Sign up";
-  React.useEffect(() => { document.title = `${title} · Expat Ready`; if (view.step === "sent" || view.step === "gone") heading.current?.focus(); }, [title, view.step]);
+  React.useEffect(() => { document.title = `${title} · ExpatReady`; if (view.step === "sent" || view.step === "gone") heading.current?.focus(); }, [title, view.step]);
   const focusSummary = () => requestAnimationFrame(() => summary.current?.focus());
 
   const post = async (invite: Invite) => call(`signup/${encodeURIComponent(token ?? "")}`, { password: v.password, firmName: v.firmName, acceptedTerms: v.agree ? invite.terms.map((t) => t.id) : [], ...(pick ? { planCode: pick.plan, period: pick.period } : {}) });
@@ -166,7 +166,7 @@ function Invited() {
       <Place label="Sign up" />
       <section aria-labelledby="invited-h" className={card} data-invited={view.step}>
         <h1 id="invited-h" className="text-lg font-semibold">{action === "Sign up" ? "Sign up" : "Start your free trial"}</h1>
-        <p className="mt-1 text-sm text-text-muted">You were invited to Expat Ready. No card needed.{trialDays ? ` ${trialDays} days free (Sample).` : ""}</p>
+        <p className="mt-1 text-sm text-text-muted">You were invited to ExpatReady. No card needed.{trialDays ? ` ${trialDays} days free (Sample).` : ""}</p>
         {view.step === "loading" ? <p role="status" className="mt-4 text-sm text-text-muted">Loading your invitation…</p>
           : view.step === "error" ? <Notice tone="danger" title="The invitation could not be loaded" className="mt-4" action={<Button variant="outline" onClick={retry} data-invited-retry>Try again</Button>}>{view.words} Your link is kept on this page: press Try again rather than reloading.</Notice>
             : invite ? (
@@ -183,7 +183,7 @@ function Invited() {
                 <input type="email" name="email" value={invite.email} autoComplete="username" readOnly hidden />
                 <Field label="Password" hint={errors.password ? undefined : PASSWORD_RULE} error={errors.password}><Input type="password" name="password" value={v.password} onChange={(e) => setV((x) => ({ ...x, password: e.target.value }))} autoComplete="new-password" maxLength={256} required /></Field>
                 <Field label="Firm name" error={errors.firmName}><Input name="organization" value={v.firmName} onChange={(e) => setV((x) => ({ ...x, firmName: e.target.value }))} autoComplete="organization" maxLength={120} required /></Field>
-                <div className="text-sm"><p className="text-xs font-medium">Country</p><p data-signup-country>Canada</p><p className="text-xs text-text-muted">Expat Ready is for Canadian immigration work. This can't be changed later.</p></div>
+                <div className="text-sm"><p className="text-xs font-medium">Country</p><p data-signup-country>Canada</p><p className="text-xs text-text-muted">ExpatReady is for Canadian immigration work. This can't be changed later.</p></div>
                 <div className="text-sm" data-signup-plan>
                   <p className="text-xs font-medium">Plan</p>
                   {changing && pick ? (
