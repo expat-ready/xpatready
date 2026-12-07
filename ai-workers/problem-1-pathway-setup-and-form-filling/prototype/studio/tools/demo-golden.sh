@@ -10,7 +10,7 @@
 #   bash studio/tools/demo-golden.sh 4473       # an isolated copy
 set -euo pipefail
 PORT="${1:-4400}"
-[[ "$PORT" =~ ^[0-9]{2,5}$ ]] || { echo "refused: the port must be a number (got \"$PORT\")"; exit 2; }
+[[ "$PORT" =~ ^[0-9]{1,5}$ ]] || { echo "refused: the port must be a number (got \"$PORT\")"; exit 2; }
 BASE="http://localhost:${PORT}/api"
 ACTOR="${GOLDEN_ACTOR:-user-A}"
 json() { node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const v=JSON.parse(s||"null");const r=new Function("v","return ("+process.argv[1]+")")(v);console.log(typeof r==="string"?r:JSON.stringify(r));})' "$1"; }

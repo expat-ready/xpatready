@@ -80,7 +80,8 @@ export async function checkGolden(db: PrismaClient, workspaceId: string, familyC
     const open = await db.foProspect.findMany({ where: firmScope(firmId, { stage: { kind: { in: ["ACTIVE", "NURTURE"] as ("ACTIVE" | "NURTURE")[] } } }),
       select: { valueCents: true, stage: { select: { key: true, kind: true } }, subjectPerson: { select: { givenNames: true, familyName: true } }, subjectCompany: { select: { operatingName: true } }, primaryContact: { select: { givenNames: true, familyName: true } } } });
     valuedStages = [...new Set(open.filter((p) => p.stage.kind === "ACTIVE" && (p.valueCents ?? 0) > 0).map((p) => p.stage.key))].sort();
-    const leads = await db.foLead.findMany({ where: firmScope(firmId, { state: { in: ["OPEN", "ENGAGED"] as ("OPEN" | "ENGAGED")[] } }), select: { person: { select: { givenNames: true, familyName: true } } } });
+    // The Leads list shows OPEN leads (an ENGAGED lead is shown through its prospect, above; a CLOSED one only in Closed).
+    const leads = await db.foLead.findMany({ where: firmScope(firmId, { state: "OPEN" as const }), select: { person: { select: { givenNames: true, familyName: true } } } });
     const names = [...open.flatMap((p) => [nameOf(p.subjectPerson), p.subjectCompany?.operatingName ?? "", nameOf(p.primaryContact)]), ...leads.map((l) => nameOf(l.person))].filter(Boolean);
     residueLeft = [...new Set(names.filter((n) => residueHit(n, pats)))];
   });

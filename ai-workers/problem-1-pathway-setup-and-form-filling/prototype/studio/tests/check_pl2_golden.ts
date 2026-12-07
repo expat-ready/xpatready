@@ -76,7 +76,9 @@ try {
   const run = golden();
   console.log(run.stdout.trim().split("\n").map((l) => `      ${l}`).join("\n"));
   ok("PL-2 pass: the one command exits 0 (PASS)", run.status === 0 && /PASS {2}golden demo copy/.test(run.stdout), run.stdout + run.stderr);
-  const after = await checkGolden(db, ws.id, null, file, pats);
+  // The server's own check (the case side is walled: this check's client sees no filing outside the app's firm scope).
+  const last = await demo("GET", "golden");
+  const after = (last.body?.golden?.check ?? { valuedStages: [], submitted: 0, filings: 0, residueLeft: ["no check"] }) as { valuedStages: string[]; submitted: number; filings: number; residueLeft: string[] };
   ok(`PL-2 pass: the pipeline has values in >= ${MIN_VALUED_STAGES} stages`, after.valuedStages.length >= MIN_VALUED_STAGES, after.valuedStages);
   ok(`PL-2 pass: the family case has >= ${MIN_SUBMITTED} of its filings submitted (${after.submitted} of ${after.filings})`, after.submitted >= MIN_SUBMITTED, after);
   ok("PL-2 pass: no open lead or prospect name matches the residue list", after.residueLeft.length === 0, after.residueLeft);
@@ -87,7 +89,6 @@ try {
   ok("PL-2 pass: the residue is closed or lost, never deleted", kept.length === 2 && kept.some((l) => l.state === "CLOSED") && kept.some((l) => l.prospects.some((p) => p.stage.kind === "LOST")), kept);
   const audits1 = await db.auditEvent.count({ where: { firmId: firm.id, action: { in: ["lead.closed", "prospect.lost"] } } });
   ok("PL-2 pass: each change wrote its audit line (one close, one lost)", audits1 - audits0 === 2, { audits0, audits1 });
-  const last = await demo("GET", "golden");
   ok("PL-2 pass: GET /api/demo/golden gives the Last reset time and the golden check", last.status === 200 && typeof last.body?.lastReset === "string" && last.body?.golden?.ok === true
     && last.body.golden.at >= last.body.lastReset && last.body.allowed === true, last.body);
 
