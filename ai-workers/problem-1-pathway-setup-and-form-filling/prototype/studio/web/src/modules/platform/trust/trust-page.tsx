@@ -75,9 +75,14 @@ function VerifyProof({ state, readAt, refresh }: { state?: Live["verify"]; readA
   );
 }
 
+const RUNNING_REREAD_MS = 3000;
+
 function TrustBody() {
   const me = usePlatformStaff();
-  const q = useQuery({ queryKey: ["platform", "trust", me.firmId, me.staffId], retry: false, refetchOnWindowFocus: false, gcTime: 0, queryFn: async () => Live.parse(await staffApi("/platform/trust/live")) });
+  // While the firm's own Verify run is going, re-read every 3 s so its answer and the wait show when it ends (R3-I1).
+  const q = useQuery({ queryKey: ["platform", "trust", me.firmId, me.staffId], retry: false, refetchOnWindowFocus: false, gcTime: 0,
+    refetchInterval: (query) => (query.state.data?.verify.running ? RUNNING_REREAD_MS : false),
+    queryFn: async () => Live.parse(await staffApi("/platform/trust/live")) });
   const live = q.data, failed = q.isError;
   const card = (id: ClaimCard["id"]) => CLAIMS.find((c) => c.id === id)!;
   const canLog = me.keys.includes(AUDIT_READ), canExport = me.keys.includes(EXPORT_LIST);

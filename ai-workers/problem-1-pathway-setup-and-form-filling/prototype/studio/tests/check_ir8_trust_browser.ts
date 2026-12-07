@@ -122,6 +122,15 @@ try {
   await s.locator("[data-trust-verify-wait]").waitFor();
   ok("C (break R2-2): while the firm's own run is going the page says so, with no older answer shown as this one",
     ((await s.locator("[data-trust-verify-wait]").textContent()) ?? "").includes("being checked now") && (await s.locator('[data-trust-verify-result=""]').count()) === 1);
+  // Reviewer R3-I1, break R3-1: the run ends while the page is open; the page re-reads by itself and shows the answer.
+  const doneAt = new Date().toISOString();
+  await liveAs({ ...real, verify: { last: null, retryAfter: 55, running: true } }, { ...real, verify: { last: { result: "no-break", linesRead: 812, checkedAt: doneAt }, retryAfter: 55, running: false } });
+  await s.reload(); await s.locator("[data-trust-verify-wait]").waitFor();
+  const wasRunning = ((await s.locator("[data-trust-verify-wait]").textContent()) ?? "").includes("being checked now");
+  await s.locator('[data-trust-verify-result="no-break"]').waitFor({ timeout: 10_000 }).catch(() => undefined);
+  ok("C (reviewer R3-I1): when the firm's own run ends, the page re-reads by itself: the answer shows and the button waits the server's seconds",
+    wasRunning && ((await s.locator('[data-trust-verify-result="no-break"]').textContent()) ?? "").includes("No break found in 812 lines read")
+      && await s.locator("[data-trust-verify]").isDisabled() && /check again in 5[0-5] seconds/.test((await s.locator("[data-trust-verify-wait]").textContent()) ?? ""));
   await liveAs(real);
   const verifyAs = async (body: unknown, status = 200) => {
     await s.unroute("**/api/platform/trust/verify-chain").catch(() => undefined);
