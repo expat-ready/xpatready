@@ -1,22 +1,19 @@
-Title: qa: capability R1.98 — Partial 1/2 on P-916's narrowed text: corporate prospect on screen confirmed (j_98 9/9 ×2), QA-604 closed; employer and contacts do not reach a case (QA-905)
+Title: qa: capability R1.91 — Works 4/4 after #5574: keyed j_91 26/26 on main (walks-stripe 47736754554, 47754590346); QA-878 closed
 
-**What and why.** `/qa capability R1.98` for Lead 43 (brief typed in by Founder desk 2, 6 Dec ~23:5x IST), after FO-4c (#5331, the Corporate screens) merged. Scored against the narrowed Done when of **P-916** (founder, 5 Dec): "corporate prospect created and won on screen, employer and contacts carry onto the case"; LMIA casework R1.98a-f stays in Release 1 after 7 Dec and is not scored. Isolated copies of main bf5a63b105 only, live AI off, US$0. Records and one qa check only, no app code.
+**What and why.** `/qa capability R1.91` for Lead 46, run after #5574 (R1.91-4: the keyed j_91 walks the Owner to a cancel in Stripe's hosted portal) merged as 08fb6763d3. Scored on P-916's narrowed Done when, on main aa8cca580d. Records only, no app code. Live AI off, US$0: Stripe test mode runs on GitHub only, and no priced button was pressed.
 
 **Results.**
-* `tests/journeys/j_98.ts` on two fresh isolated copies: **9/9, 9/9** (30 Nov: 6/9; W1-W3 now pass on screen).
-* `tests/check_fo4c_corporate_browser.ts` twice: **24/24, 24/24**.
-* GitHub: walks.yml run [47610375601](https://github.com/expat-ready/xpatready/actions/runs/47610375601) on main d590cf4877 (FO-4c's merge): walk j_98 9 PASS 0 FAIL (P-339). Item-proof 47610375600: detect only (no Completes:).
-* Clause 1 **confirmed**. Clause 2 **not**: the won company's client page shows no contacts, and no case can be opened from it (no program on a corporate prospect; the company is pre-filled as "Principal applicant"). New `studio/tests/qa/check_qa905_corporate_case_carry.ts`: 1/4 today, fails until fixed.
+* P-339: walks-stripe on main. [47736754554](https://github.com/expat-ready/xpatready/actions/runs/47736754554) (08fb6763d3, #5574's merge) and [47754590346](https://github.com/expat-ready/xpatready/actions/runs/47754590346) (ef63608029): keyed j_91 **26 PASS, 0 FAIL** in each. That covers plan change and yearly with "What happens" first (W7-W8), one email per change (W9), the hosted portal from Plan and billing (W10), cancel with Stripe's own controls, followed by one cancel line, one email and "Cancels on" on screen (W12), and the non-Owner refused (W11).
+* Locally on head aa8cca580d (it differs from ef63608029 only in mailbox/messages files), on fresh isolated copies: j_91 unkeyed 3/3 twice; `check_pf16_billing_emails` 47/0 twice.
+* Clause 2's card and invoice halves: W3's set-up exits 0 and writes the prices only when Stripe reads the portal configuration back with card update, invoice history and cancel on (`stripe-setup.ts:130-133`, `:190`).
 
-**Records.**
-* `qa/CAPABILITIES.md` R1.98: Done when narrowed (P-916), Partial, tested bf5a63b1 6 Dec.
-* `qa/clauses.tsv`: R1.98 re-split to 2 clauses (1 confirmed, 2 not); `clauses.py check` 0 problems.
-* `qa/BUGS.md`: QA-604 closed (→ `history/qa-bugs-closed-2026-12-06-r198.md`); **QA-905** new (Gap · Major, owner runtime, the Lead assigns).
-* Report: `qa/reports/2026-12-06-capability-R1.98.md` (+ run logs).
+**Records.** `qa/CAPABILITIES.md` R1.91: **Partial → Works**, with both run ids. `qa/clauses.tsv`: 4 of 4 confirmed, and `clauses.py check` finds 0 problems. QA-878 closed and moved to `history/qa-bugs-closed-2026-12-07-r191.md`. Report: `qa/reports/2026-12-07-capability-R1.91.md`, with the run logs.
 
-**Bugs:** 0 Blocker · 0 Critical · 1 Major (QA-905, new) · 0 Minor. QA-604 closed.
+**Bugs:** 0 Blocker · 0 Critical · 0 Major · 0 Minor. **Questions for the tech lead:** none.
 
-**Questions for the tech lead** (also as a PR comment): (1) Is clause 2's "case" the LMIA file (CS-98b, after 7 Dec) or any case opened for the won company now (a small runtime row: contacts on the COMPANY client page, a program for a corporate win, a person as principal)? Recommended: the small row now. (2) Was W5 (COMPANY client with its contact by id, API-side) meant to satisfy clause 2 in Lead 23's table?
+**Review.** Records only (qa reports, CAPABILITIES, clauses.tsv, BUGS, history). qa read the records commit below against both GitHub runs and the local logs. The only commit after it adds this body file, which is records only.
+
+Reviewer: Approve bdf5d51696448a4b7e8b10466fe5b3a60a535f55
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

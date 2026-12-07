@@ -11,7 +11,8 @@ import type { Me } from "@/modules/front-office/sales/contract";
 import { cn } from "@/lib/utils";
 import { ACCOUNT_SECTIONS, visibleSections } from "./account-sections";
 import { DEMO_MENU, WORK_MENU } from "./home/release-one-menu";   // BK-384: the Release 1 screens, in the left menu
-import { endSession, staffApi, StaffApiError, useLocalSignIn, useMe, useSessionEnd, useStaffToken } from "./session";
+import { useDemoOn } from "@/lib/api";   // DEMO-MENU: the Demo group only where /api/demo is served
+import { signOutStaff, staffApi, StaffApiError, useLocalSignIn, useMe, useRestoringSession, useSessionEnd, useStaffToken } from "./session";
 import { PasswordSignIn } from "./password-sign-in";
 import { SignedInElsewhere } from "./signed-in-elsewhere";
 import { signOutHere } from "@/lib/sync/drafts";
@@ -27,7 +28,8 @@ import { TasksCount } from "./tasks/badge";   // PF-29f p4: the Tasks entry's co
 /** FO-4's sign-in card (moved here from sales-frame.tsx). PF-4bs part 3a: email and password, then the authenticator code
  *  (PasswordSignIn, part 2a's doors); below it, PF-4's local stand-in (firm key and email), refused by any server not on
  *  PLATFORM_IDENTITY=local. */
-export function SignInCard({ failed, focus, embedded }: { failed?: string | null; /** Moves focus to the card when it appears in place of a page (break m6). */ focus?: boolean;
+export function SignInCard({ failed, focus, embedded, again }: { failed?: string | null; /** Moves focus to the card when it appears in place of a page (break m6). */ focus?: boolean;
+  /** PF-4br part 2: the session ended with 401 SIGN_IN_AGAIN (unused for 28 days, or ended elsewhere): "Please sign in again". */ again?: boolean;
   /** CS-C1s: inside a page's panel (the case page's Decision and closing): an h3 heading and no card frame, the same words. */ embedded?: boolean }) {
   const signIn = useLocalSignIn();
   const qc = useQueryClient();
@@ -47,6 +49,7 @@ export function SignInCard({ failed, focus, embedded }: { failed?: string | null
       {embedded ? <h3 id={`${headingId}-h`} className="text-sm font-semibold">Sign in to your firm</h3>
         : <h1 id="fo-sign-in" ref={heading} tabIndex={-1} className="text-lg font-semibold outline-none">Sign in to your firm</h1>}
       <p className="mt-1 text-sm text-text-muted">These pages are for your firm's staff.</p>
+      {again && !failed ? <Notice tone="warn" title="Please sign in again" className="mt-3"><span data-sign-in-again>Your sign-in here has ended. Sign in with your password and code to carry on.</span></Notice> : null}
       {failed ? <Notice tone="danger" title="Not signed in" className="mt-3"><span data-sign-in-card-failed>{failed}</span></Notice> : null}
       <div className="mt-4"><PasswordSignIn headingLevel={embedded ? 4 : 2} onSignedIn={() => qc.invalidateQueries({ queryKey: ["fo"] })} /></div>
       <div className="mt-6 border-t border-border pt-4" data-stand-in-sign-in>
@@ -76,16 +79,18 @@ function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
   const demo = DEMO_MENU.map((l) => <NavLink key={l.to} to={l.to} end title={l.hint} className={item} data-work-link={l.to} data-demo-link>{l.label}</NavLink>);
   const head = (t: string) => <p className="px-3 pb-2 text-xs font-medium text-text-muted">{t}</p>;
   const demoBox = "rounded-lg border border-dashed border-border";
+  // DEMO-MENU: off a local copy /api/demo is a 404 and the Sample firm's pages are not there: no Demo group.
+  const demoOn = useDemoOn();
   // Below 768 px the side column is hidden (as every area's menu): the same entries show as rows above the page, each named.
   return small
     ? <div className="-mt-2 mb-4 flex flex-col gap-2 md:hidden">
         <nav aria-label="Work sections" className="flex flex-wrap items-center gap-1"><span className="pr-1 text-xs font-medium text-text-muted">Work</span>{work}</nav>
         <nav aria-label="My account sections" className="flex flex-wrap items-center gap-1"><span className="pr-1 text-xs font-medium text-text-muted">My account</span>{links}</nav>
-        <nav aria-label="Demo sections" className={cn("flex flex-wrap items-center gap-1 p-1", demoBox)}><span className="px-1 text-xs font-medium text-text-muted">Demo</span>{demo}</nav></div>
+        {demoOn ? <nav aria-label="Demo sections" className={cn("flex flex-wrap items-center gap-1 p-1", demoBox)}><span className="px-1 text-xs font-medium text-text-muted">Demo</span>{demo}</nav> : null}</div>
     : <div className="hidden w-52 shrink-0 border-r border-border bg-surface-raised p-3 md:block">
         <nav aria-label="Work">{head("Work")}{work}</nav>
         <nav aria-label="My account" className="mt-4">{head("My account")}{links}</nav>
-        <nav aria-label="Demo" className={cn("mt-4 pt-2", demoBox)}>{head("Demo · public pages")}{demo}</nav></div>;
+        {demoOn ? <nav aria-label="Demo" className={cn("mt-4 pt-2", demoBox)}>{head("Demo · public pages")}{demo}</nav> : null}</div>;
 }
 
 function Place({ crumbs, back, area }: { crumbs: Crumb[]; back: { to: string; label: string } | null; area?: Area }) {
@@ -100,6 +105,7 @@ export type Area = { label: string; home: string; menu: (me: Me) => React.ReactN
 export function PlatformFrame({ crumbs = [], back = null, area, children }: { crumbs?: Crumb[]; back?: { to: string; label: string } | null; area?: Area; children: React.ReactNode }) {
   const token = useStaffToken();
   const because = useSessionEnd();
+  const restoring = useRestoringSession();   // PF-4br part 2: a new tab asks for its session first
   const me = useMe();
   const qc = useQueryClient();
   const loc = useLocation();
@@ -113,10 +119,9 @@ export function PlatformFrame({ crumbs = [], back = null, area, children }: { cr
   const signOut = async () => {
     setLeaving(true);
     signOutHere();   // PF-31: the person's drafts and tabs go here and in their other windows, whatever the server answers
-    try { await staffApi("/platform/session/sign-out", { method: "POST" }); endSession(null); }
-    // A 401 has ended the session already, with its reason; anything else still ends it here.
-    catch (e) { if (!(e instanceof StaffApiError && e.status === 401)) endSession(null); }
-    finally { setLeaving(false); }
+    // PF-4br part 2: the bearer sign-out (it clears the refresh cookie), or the cookie alone when the token has run out; a
+    // 401 has ended the session already, with its reason; anything else still ends it here.
+    try { await signOutStaff(); } finally { setLeaving(false); }
   };
   const who = token ? me.data : undefined;
   const pending = useTermsPending(token, !!who);   // PF-5t part 2: terms to accept (428 TERMS_PENDING) replace the page
@@ -127,7 +132,8 @@ export function PlatformFrame({ crumbs = [], back = null, area, children }: { cr
       menu={who ? (area ? area.menu(who) : <AccountMenu me={who} />) : null}>
       {who && pending.checked && !pending.terms ? <><PlatformBanner /><HoldBanner me={who} /><TrialBanner me={who} /></> : null}
       <Place crumbs={crumbs} back={back} area={area} />
-      {!token ? (because === "SIGNED_IN_ELSEWHERE" ? <SignedInElsewhere /> : <SignInCard focus={had.current} />)
+      {!token ? (restoring ? <p role="status" className="text-sm text-text-muted" data-loading data-restoring>Checking who is signed in…</p>
+        : because === "SIGNED_IN_ELSEWHERE" ? <SignedInElsewhere /> : <SignInCard focus={had.current} again={because === "SIGN_IN_AGAIN"} />)
         : me.isError && !who ? <SignInCard failed={refused} />
           : !who || !pending.checked ? <p role="status" className="text-sm text-text-muted" data-loading>Checking who is signed in…</p>
             : <><div hidden={!!pending.terms}><MeCtx.Provider value={who}>{area ? null : <AccountMenu me={who} small />}{children}</MeCtx.Provider></div>

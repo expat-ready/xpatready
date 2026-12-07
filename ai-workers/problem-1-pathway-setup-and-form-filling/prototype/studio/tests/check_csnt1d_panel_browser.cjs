@@ -235,10 +235,11 @@ const putBack = () => { for (const [role, key] of removed.splice(0)) sql(`insert
       putBack();
       ok(`no sideways scroll at ${width}`, !(await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)));
       await shot("5-officer");
-      // ---- DP9 fail: another firm's case → the firm words ---------------------------------------------------------
-      await as(soloToken); await openPage(A);
-      await panel.getByText("This case is not in the firm you are signed in to.").waitFor({ timeout: 30000 }).catch(() => undefined);
-      ok(`DP9 fail at ${width}: another firm's Owner sees "This case is not in the firm you are signed in to." and no note`, /This case is not in the firm you are signed in to, or your role cannot open it\./.test(await panel.innerText()) && (await panel.locator("[data-note]").count()) === 0);
+      // ---- DP9 fail: another firm's case → not found (QA-896: the case door refuses the other firm's simulated person
+      // once a staff session is signed in, so the page never loads the case and its notes panel never shows) -----------
+      await as(soloToken); await p.goto(`${BASE}/cases/${A}`);
+      await p.getByText("No such case.").waitFor({ timeout: 30000 }).catch(() => undefined);
+      ok(`DP9 fail at ${width}: another firm's Owner sees "No such case." (QA-896), no notes panel and no note`, (await p.getByText("No such case.").count()) > 0 && (await panel.count()) === 0 && (await p.locator("[data-note]").count()) === 0);
       await ctx.close();
     }
     // Round 4 (pr-suites: c95 BIC-14, A24-3 m3): the panel puts the case page's tips below the fold. Focusing one scrolls

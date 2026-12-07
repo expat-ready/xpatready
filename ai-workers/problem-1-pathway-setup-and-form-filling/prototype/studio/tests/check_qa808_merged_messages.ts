@@ -95,8 +95,17 @@ try {
   const survivor = sql(`select id from fo_person where firm_id = '${firmId}' and lower(email) = '${address}' and merged_into_id is null`);
   const mergedAway = sql(`select coalesce(string_agg(id::text, ','), '') from fo_person where firm_id = '${firmId}' and lower(email) = '${address}' and merged_into_id is not null`).split(",").filter(Boolean);
   const leads = sql(`select coalesce(string_agg(l.id::text, ',' order by l.created_at), '') from fo_lead l where l.firm_id = '${firmId}' and l.person_id = '${survivor}'`).split(",").filter(Boolean);
-  ok("QA-808 setup: the second confirmation is stopped (SUPPRESSED) and is filed on a person merged at arrival into the survivor, who holds the leads (the bug's shape: the row stays on the merged-away person)",
-    all.length === 2 && first.state === "BOUNCED" && first.subject === survivor && second.state === "SUPPRESSED" && mergedAway.length === 1 && second.subject === mergedAway[0] && leads.length >= 1,
+  // Two jobs race after the second booking commits (QA-808-flake, 7 Dec): the merge at arrival (fo.duplicates.auto_merge,
+  // queued inside the booking's transaction; it may start before the commit, but waits on the arrival lock, so it acts only
+  // once the booking has committed) and the confirmation (booking.mail, queued just
+  // after the commit), which files the email on the booking's person as it reads it then. Mail first: the row stays on the
+  // new person, merged away a moment later (the bug's shape, read through the lineage). Merge first: the merge has moved
+  // the booking to the survivor, so the row is filed on the survivor itself. Both are the app's own behaviour, and the
+  // survivor reads both messages either way; each order is checked exactly below, and the log says which one ran.
+  const mailFirst = second?.subject === mergedAway[0];
+  console.log(`QA-808 order: ${mailFirst ? "the confirmation before the merge (the row on the merged-away person)" : "the merge before the confirmation (the row on the survivor)"}`);
+  ok("QA-808 setup: the second confirmation is stopped (SUPPRESSED) and is filed on the person merged at arrival into the survivor (the bug's shape) or, when the merge ran first, on the survivor, who holds the leads",
+    all.length === 2 && first.state === "BOUNCED" && first.subject === survivor && second.state === "SUPPRESSED" && mergedAway.length === 1 && (second.subject === mergedAway[0] || second.subject === survivor) && leads.length >= 1,
     { all, survivor, mergedAway, leads });
 
   // ---------------------------------------------------------------------------------------------- S1 by screen
@@ -125,11 +134,11 @@ try {
   ok("QA-808 S2 pass (API, R1.29): each of the survivor's leads (LEAD) and the survivor (FO_PERSON) read both messages: BOUNCED and SUPPRESSED with its reason",
     byLead.every((a) => a.status === 200 && JSON.stringify(ids(a)) === JSON.stringify(want)) && byPerson.status === 200 && JSON.stringify(ids(byPerson)) === JSON.stringify(want)
       && byPerson.body.messages?.find((m) => m.state === "SUPPRESSED")?.stateReason === "SUPPRESSED: HARD_BOUNCE", { byLead: byLead.map(ids), byPerson: ids(byPerson) });
-  ok("QA-808 S2 fail (nothing moved): the stopped row stays on the merged-away person (msg_outbox.subject_id STAYS, columns.ts), and no message row was copied or rewritten",
-    sql(`select subject_id from msg_outbox where id = '${second.id}'`) === mergedAway[0] && sql(`select count(*) from msg_outbox where firm_id = '${firmId}' and lower(address) = '${address}'`) === "2");
+  ok("QA-808 S2 fail (nothing moved): the stopped row stays on the person it was filed on (msg_outbox.subject_id STAYS, columns.ts), and no message row was copied or rewritten",
+    sql(`select subject_id from msg_outbox where id = '${second.id}'`) === (mailFirst ? mergedAway[0] : survivor) && sql(`select count(*) from msg_outbox where firm_id = '${firmId}' and lower(address) = '${address}'`) === "2");
   const awayRead = await messages("FO_PERSON", mergedAway[0]);
-  ok("QA-808 S2 fail: the merged-away person read directly never reads the survivor's messages (the lineage runs from survivor to merged, never back): 404 (it has no lead to be seen by) or its own stopped message only",
-    awayRead.status === 404 || (awayRead.status === 200 && JSON.stringify(ids(awayRead)) === JSON.stringify([`${second.id}:SUPPRESSED`])), { status: awayRead.status, ids: ids(awayRead) });
+  ok("QA-808 S2 fail: the merged-away person read directly never reads the survivor's messages (the lineage runs from survivor to merged, never back): 404 (it has no lead to be seen by), or its own stopped message only (none when the merge ran first)",
+    awayRead.status === 404 || (awayRead.status === 200 && JSON.stringify(ids(awayRead)) === JSON.stringify(mailFirst ? [`${second.id}:SUPPRESSED`] : [])), { status: awayRead.status, ids: ids(awayRead), mailFirst });
 
   // ---------------------------------------------------------------------------------------------- S3 an unrelated person; the helper
   const run = randomUUID().slice(0, 8), mk = (f: string, email: string, into: string | null = null) => sql(`insert into fo_person (id, firm_id, given_names, family_name, email, merged_into_id, merged_at, created_by, updated_at)
@@ -143,6 +152,16 @@ try {
   const a = mk(firmId, `a.${run}@example.com`), b = mk(firmId, `b.${run}@example.com`, a), c = mk(firmId, `c.${run}@example.com`, b);
   const lin = await mergedLineage(db, firmId, a);
   ok("QA-808 S3 pass: mergedLineage follows a merge of a merge (a, then b merged into a, then c merged into b), survivor first", JSON.stringify(lin) === JSON.stringify([a, b, c]), { lin, a, b, c });
+  // The route itself reads through the lineage on every run, whichever job ran first above (review round 1, Important 1):
+  // a Sample stopped message filed on c (merged into b, merged into a) is read on a's person and on a's lead.
+  const aLead = sql(`insert into fo_lead (id, firm_id, person_id, door, source, owner_staff_id, state, engaged_at, engaged_by, created_by, updated_at)
+    select gen_random_uuid(), '${firmId}', '${a}', 'MANUAL', 'WEBSITE', id, 'ENGAGED', now(), 'seed:QA-808', 'seed:QA-808', now() from platform_staff where actor_id = 'user-R' returning id`);
+  const onC = sql(`insert into msg_outbox (id, firm_id, subject_kind, subject_id, channel, address, rendered_hash, class, state, state_reason, updated_at)
+    values (gen_random_uuid(), '${firmId}', 'FO_PERSON', '${c}', 'EMAIL', 'c.${run}@example.com', repeat('0', 64), 'TRANSACTIONAL', 'SUPPRESSED', 'SUPPRESSED: HARD_BOUNCE', now()) returning id`);
+  const viaPerson = await messages("FO_PERSON", a), viaLead = await messages("LEAD", aLead), loneAfter = await messages("FO_PERSON", lone);
+  ok("QA-808 S3 pass (route): the survivor of a merge of a merge reads, on its person and on its lead, a message filed on the person merged furthest away (the messages route follows mergedLineage)",
+    !!onC && [viaPerson, viaLead].every((r) => r.status === 200 && (r.body.messages ?? []).map((m) => m.id).includes(onC)), { onC, person: { status: viaPerson.status, ids: ids(viaPerson) }, lead: { status: viaLead.status, ids: ids(viaLead) } });
+  ok("QA-808 S3 fail (route): an unrelated person still reads none of it", loneAfter.status === 200 && !(loneAfter.body.messages ?? []).some((m) => m.id === onC), { status: loneAfter.status, ids: ids(loneAfter) });
   ok("QA-808 S3 fail: mergedLineage of a person nobody merged into is that person alone, and another firm's id reads nothing of this firm",
     JSON.stringify(await mergedLineage(db, firmId, lone)) === JSON.stringify([lone]) && JSON.stringify(await mergedLineage(db, otherFirm, a)) === JSON.stringify([a]));
   ok("QA-808 S3: the chain depth is bounded (MERGE_DEPTH) so a data fault never loops", MERGE_DEPTH >= 5 && MERGE_DEPTH <= 100);

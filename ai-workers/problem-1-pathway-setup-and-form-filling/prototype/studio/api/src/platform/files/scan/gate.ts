@@ -35,11 +35,11 @@ export { REMOVED_UNSAFE, STILL_CHECKING };
 
 /** 409: the file is SCANNING or SCAN_PENDING. */
 export class FileStillChecking extends HttpException {
-  constructor() { super({ type: "https://expatready.local/problems/file-still-checking", status: HttpStatus.CONFLICT, ...STILL_CHECKING }, HttpStatus.CONFLICT); this.name = "FileStillChecking"; }
+  constructor() { super({ status: HttpStatus.CONFLICT, ...STILL_CHECKING }, HttpStatus.CONFLICT); this.name = "FileStillChecking"; }
 }
 /** 410: the file is QUARANTINED. */
 export class FileRemovedUnsafe extends HttpException {
-  constructor() { super({ type: "https://expatready.local/problems/file-removed-unsafe", status: HttpStatus.GONE, ...REMOVED_UNSAFE }, HttpStatus.GONE); this.name = "FileRemovedUnsafe"; }
+  constructor() { super({ status: HttpStatus.GONE, ...REMOVED_UNSAFE }, HttpStatus.GONE); this.name = "FileRemovedUnsafe"; }
 }
 
 /** The refusal for a state, or null when the file may be read (CLEAN, or no row). */

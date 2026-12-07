@@ -13,6 +13,7 @@ import { z } from "zod";
 import { FirmId } from "./audit.ts";
 import { Channel, MessageClass, Subject, normaliseAddress, type ConsentDecision, type ConsentPort } from "./consent.ts";
 import { FileKey } from "./files.ts";
+import { MessageIdHeader, ProviderId } from "./mailbox.ts";
 
 /** Sample: the platform's sending address; the firm's own name is the sender name and its contact address the Reply-To. */
 export const PLATFORM_FROM = "messages@mail.expatready.example";
@@ -28,6 +29,18 @@ const FieldName = z.string().regex(/^[a-z][a-z0-9_]*$/, "a field name (lower cas
 export const TemplateKey = z.string().regex(/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$/, "a dotted lower-case key").max(100);
 const Words = z.strictObject({ subject: z.string().trim().min(1).max(200).regex(/^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]*$/, "a subject on one line"), text: z.string().min(1).max(100_000), html: z.string().min(1).max(500_000).optional() });
 const FromTemplate = z.strictObject({ templateKey: TemplateKey, values: z.record(FieldName, z.string().max(10_000)), language: z.enum(["en", "fr"]).default("en") });
+
+/** PF-19mi part 2 (R1.52; AG-10-9, AG-10-62 rule 3): a firm's EMAIL sent as one of its CONNECTED mailboxes (MailboxPort)
+ *  instead of the platform's address: plain text, the parent's threading headers and the outside Cc kept. The gate judges
+ *  the To and every Cc address (never MARKETING with Cc); the outbox, file and idempotency are the same. */
+export const MailboxVia = z.strictObject({
+  mailboxId: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, "a uuid").transform((v) => v.toLowerCase()),
+  cc: z.array(z.string().min(3).max(320)).max(50).default([]),
+  inReplyTo: MessageIdHeader.optional(),
+  references: z.array(MessageIdHeader).max(50).default([]),
+  threadKey: ProviderId.optional(),
+});
+export type MailboxVia = z.output<typeof MailboxVia>;
 
 export const MessageSend = z.strictObject({
   platformAccount: z.undefined().optional(),
@@ -45,6 +58,8 @@ export const MessageSend = z.strictObject({
   attachments: z.array(FileKey).max(10).default([]),
   /** The caller's key: the same key in the same firm is the same message (a retry returns the first row). */
   idempotencyKey: z.string().min(1).max(200),
+  /** PF-19mi part 2: send as this connected mailbox (EMAIL only, no attachment). */
+  mailbox: MailboxVia.optional(),
 });
 /** PF-19p: a platform account message. Never a firm's, never marketing, never a copy (no person, no attachment). */
 export const PlatformAccountSend = z.strictObject({
@@ -68,10 +83,24 @@ export type Rendered = {
   /** null: a platform account message (PF-19p). */
   outboxId: string; firmId: string | null; channel: Channel; class: MessageClass; to: string;
   from: { name: string; address: string }; replyTo: string; subject: string; text: string; html: string; attachments: string[];
+  /** PF-19mi part 2: sent as this connected mailbox (its Cc in kept form). */
+  mailbox?: MailboxVia;
 };
 export type OutboxState = "QUEUED" | "SENT" | "DELIVERED" | "BOUNCED" | "FAILED" | "SUPPRESSED";
 /** `repeated`: the idempotency key was used before, and this is that first row as it is now. */
 export type SendResult = { outboxId: string; state: OutboxState; reason: string | null; repeated: boolean };
+
+/** PF-19mi part 2: why a mailbox send cannot be written at all (null: it may). EMAIL only; no attachment (the mailbox sends
+ *  plain text; attachments are R1.52-later); TRANSACTIONAL only: a SERVICE or MARKETING email owes the one-click
+ *  unsubscribe headers (PF-19b), which a mailbox send does not write yet, so neither goes out as a mailbox (review 1 on
+ *  #5612; CASL reading Unconfirmed: no counsel). */
+export function mailboxRefusal(m: { channel: Channel; class: MessageClass; attachments: readonly string[]; mailbox?: MailboxVia }): string | null {
+  if (!m.mailbox) return null;
+  if (m.channel !== "EMAIL") return "only an email can be sent as a mailbox";
+  if (m.attachments.length) return "a message sent as a mailbox carries no attachment yet";
+  if (m.class !== "TRANSACTIONAL") return `a ${m.class.toLowerCase()} email cannot be sent as a mailbox yet: it needs the unsubscribe link, which only the platform's address adds`;
+  return null;
+}
 
 /** Why the gate stopped a message, as the row keeps it (AG-10-27): `SUPPRESSED: HARD_BOUNCE`, `NO_CONSENT: MARKETING`. */
 export function gateReason(d: ConsentDecision): string | null {
@@ -144,6 +173,7 @@ export function render(outboxId: string, m: AnySend, sender: { name: string; rep
   return {
     ...base, firmId: m.firmId.toLowerCase(), from: { name: sender.name, address: PLATFORM_FROM }, replyTo: sender.replyTo,
     html: layout(sender.brand ?? sender.name, words.subject, words.text, words.html), attachments: m.attachments,
+    ...(m.mailbox ? { mailbox: { ...m.mailbox, cc: [...new Set(m.mailbox.cc.map((a) => normaliseAddress("EMAIL", a)))] } } : {}),
   };
 }
 
@@ -176,7 +206,11 @@ export function fakeMessages(o: { consent: ConsentPort; senders: Record<string, 
         if (!t) throw new MessageRefused(`no template ${m.content.templateKey}`);
         words = { subject: fillFields(t.subject, m.content.values), text: fillFields(t.body, m.content.values) };
       } else words = m.content;
-      const d = await o.consent.allows(tx, { firmId: m.firmId, subject: m.person, channel: m.channel, address: m.address, class: m.class });
+      const refused = mailboxRefusal(m);
+      if (refused) throw new MessageRefused(refused);
+      let d = await o.consent.allows(tx, { firmId: m.firmId, subject: m.person, channel: m.channel, address: m.address, class: m.class });
+      // As Messages.ccGate (review nit 4): each Cc in its kept form, the first refusal is the answer.
+      for (const cc of m.mailbox?.cc ?? []) { if (!d.allowed) break; const c = await o.consent.allows(tx, { firmId: m.firmId, channel: "EMAIL", address: normaliseAddress("EMAIL", cc), class: "TRANSACTIONAL" }); if (!c.allowed) { d = c; break; } }
       const row = { outboxId: crypto.randomUUID(), state: d.allowed ? "QUEUED" as const : "SUPPRESSED" as const, reason: gateReason(d), repeated: false, key, delivered: false, rendered: undefined as unknown as Rendered };
       row.rendered = render(row.outboxId, m, sender, words);
       outbox.push(row);

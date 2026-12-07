@@ -6,7 +6,7 @@
 import * as React from "react";
 import { AlertCircle, Check, Download, FileText, Lock, RefreshCw } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { api, getActor, useActorId, useApi, useToast } from "@/lib/api";
+import { api, caseHeaders, useActorId, useApi, useToast } from "@/lib/api";
 import { Button, Notice, Pill } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { inSentence, LOCK_KINDS, notReady, ONLINE_LATER_WAVE, type CaseForm, type CaseOnlineForm, type FormCopy } from "../../../contracts/runtime";
@@ -257,7 +257,7 @@ function CopyLine({ c, use = "file", canLock, lockBlocked = null, locking, setLo
   const cancel = () => { back.current = locking; setLocking(null); };
   async function download() {
     try {
-      const r = await fetch(`/api/runtime/form-copies/${c.id}/file`, { headers: { "x-actor": getActor() } });
+      const r = await fetch(`/api/runtime/form-copies/${c.id}/file`, { headers: caseHeaders() });
       if (!r.ok) throw new Error((await r.json().catch(() => null))?.detail ?? `${r.status} ${r.statusText}`);
       const url = URL.createObjectURL(await r.blob()), a = document.createElement("a");
       a.href = url; a.download = /filename="?([^";]+)/.exec(r.headers.get("content-disposition") ?? "")?.[1] ?? "copy.pdf"; a.click(); URL.revokeObjectURL(url);

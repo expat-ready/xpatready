@@ -131,7 +131,7 @@ try {
     await p.reload(); await p.locator('[data-calendar-state="connected"]').waitFor({ timeout: 20_000 });
     await p.locator("[data-calendar-disconnect]").click();
     const dialog = p.getByRole("dialog");
-    ok("R1.43 C3 (FO-3s5): Disconnect asks first, in the concept's words", (await dialog.getByText("Disconnect Google?", { exact: true }).count()) === 1 && (await dialog.getByText("Your slots will use your Expat Ready hours.", { exact: true }).count()) === 1);
+    ok("R1.43 C3 (FO-3s5): Disconnect asks first, in the concept's words", (await dialog.getByText("Disconnect Google?", { exact: true }).count()) === 1 && (await dialog.getByText("Your slots will use your ExpatReady hours.", { exact: true }).count()) === 1);
     await p.screenshot({ path: join(SHOTS, "c3-confirm-disconnect-1440.png"), fullPage: true });
     await p.locator("[data-calendar-confirm-disconnect]").click();
     await p.locator('[data-calendar-state="not-connected"]').waitFor({ timeout: 20_000 });
