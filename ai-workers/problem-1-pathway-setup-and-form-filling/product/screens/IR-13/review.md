@@ -108,3 +108,26 @@ Reviewer: Changes 08280c263cbe7a55f8d9822df69d1562950cfa1f
 **Verdict: Approve.** No Important is open. N3 is optional.
 
 Reviewer: Approve 91ec01dab323d87209603771f448e3e3f38ed2d4
+
+## Round 3 (diff only: `91ec01da..6332c05fb6aa6b031e480c39bd91d7c28dccbcd4`)
+**Rule note (REVIEW.md §6):** a push after Approve counts as a round, so this is round 3. Round 3 needs the tech lead's written `Lead allows round 3:` line. I found none in the PR comments (REST, 7 Dec) or in the branch's records. The ask reached me relayed by the coordinator ("Lead 45 asks"). This verdict counts only once that line is posted on #5628. Otherwise the tech lead picks a fresh reviewer (`Fresh reviewer:` line).
+
+**0 Important, 1 Nit, 0 Pre-existing.**
+1. **No app or test file changed: confirmed.** `git diff --stat 91ec01da..6332c05f -- '*/prototype/*'` is empty. Only three records files changed: `qa/reviews/claude-screens-ir13-terms-privacy.pr-body.md`, `screens/IR-13/break-report.md` and this file. This file matches my round-2 text exactly.
+2. **The PR body answers every finding.**
+   * Mine: I1, I2, N1 and N2, each "fixed in ca3e2e91". All four match what I checked in round 2.
+   * Breaker fixes: F1, F3, F4 and F8, each "fixed in 91ec01da".
+   * Breaker reasons: F2, F5 and F6 each carry a reason I accept (the frame and `App.tsx` belong to IR-3 and IR-1; the tab name is IR-9's; each section carries its own mark). F7 is tagged Pre-existing (the app's catch-all page).
+   * N3: the reason holds. `tools/isolated.sh:5,75` drops and recreates the database on each `start`, and the test's usage line starts a copy.
+   * R2-1, R2-2 and R2-3 each carry a reason or "listed only", plus question 3.
+   * The round-2 summary ("reviewer Approve, 0 Important, 9/10") is accurate.
+
+**N4 · Nit · bug class: stale claim in a record (same cause as N2, plus F1)**
+* Where: the body's "Done when" section, two places.
+  * The L4 bullet still says "a signed-in staff page has none". After N2, the check claims only a page with no session.
+  * The first bullet still says the page names "the new one, not the old" after a new version. Since F1, the page says the new version's text is not here yet, and shows the old version's text and name (the F1 bullet just below says this correctly).
+* Fix: reword those two lines to match the test's current names.
+
+**Verdict: Approve** (no open Important; N4 is optional), on the condition in the rule note above.
+
+Verdict: Approve 6332c05fb6aa6b031e480c39bd91d7c28dccbcd4

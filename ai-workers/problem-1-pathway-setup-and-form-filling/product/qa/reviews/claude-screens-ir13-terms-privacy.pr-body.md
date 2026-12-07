@@ -14,10 +14,10 @@ What could break: nothing reads the new pages; Pricing and Sign up gain one foot
 4. **Footer.** `web/src/components/public-footer.tsx`, placed by each public page (Pricing, Sign up's form, the legal pages) instead of in `Frame`: IR-3 (#5593) edits `components/frame.tsx` and IR-1 owns `App.tsx`'s footer lines, so wiring it into the frame would collide (shell order IR-3, IR-1, IR-2a, then IR-13). The two one-line edits in `pricing-page.tsx` and `signup-page.tsx` sit away from IR-9's (#5590) hunks in those files. Moving the footer into the frame once the shell rows merge is question 1.
 
 ## Done when; stop after 3 tries on any step
-* Sign-up's links land on these pages and the version shown matches the recorded one → `tests/check_ir13_legal_browser.ts` L1 pass lines (each of the three links, clicked on Sign up, opens a new tab at the url the current version records, and the page names that version as read from `platform_terms_version`) and L1 fail lines (a version published while running → Sign up and the page both name the new one, not the old).
+* Sign-up's links land on these pages and the version shown matches the recorded one → `tests/check_ir13_legal_browser.ts` L1 pass lines (each of the three links, clicked on Sign up, opens a new tab at the url the current version records, and the page names that version as read from `platform_terms_version`) and L1 fail lines (a version published while running at the same url → Sign up names it; the page names it, says its text is not on this page yet and shows version sample-2026-11-15's text under that name, never under the new one).
 * Every legal sentence marked and Sample → L2 (every section of each page carries "Unconfirmed: no counsel"; the Sample notice says so).
 * `/terms` and `/privacy` → L3 (land on `/legal/terms`, `/legal/privacy`; not App.tsx routes; an unknown `/legal/x` shows no legal page).
-* A real footer linking them → L4 (on Pricing, Sign up and a legal page, its four links in order, each lands; a signed-in staff page has none).
+* A real footer linking them → L4 (on Pricing, Sign up and a legal page, its four links in order, each lands; `/home`, a page outside the public ones, opened with no session, has none).
 * A version recorded at another url, or a newer version whose text is not on the page → the page says so and names no version of its own (break F1) → the two `L1 fail (break F1)` lines.
 * L5: axe-core WCAG 2.2 A/AA no serious or critical on the three pages; no sideways scroll at 1440 and 375 px; no page error.
 Mutation: the `/legal/terms` route removed from `modules/platform/routes.tsx` -> `tests/check_ir13_legal_browser.ts` fails (run here on a rebuilt copy: exit 1, "the run stopped: locator.waitFor: Timeout" at the `/terms` landing; restored: 39/39, 40/40 after round 1).
@@ -53,7 +53,9 @@ Round 2 (diff-only from 08280c26) at 91ec01dab323d87209603771f448e3e3f38ed2d4: r
 * R2-3 (a row recording another kind's url): a data error the page cannot detect; listed only.
 Commits after 91ec01da are records only (this body file and `product/screens/IR-13/review.md`, `break-report.md`).
 
-Reviewer: Approve 91ec01dab323d87209603771f448e3e3f38ed2d4 (staged for the Lead to check and post, P-911: the worse of the reviewer's and the breaker's round 2 verdicts, both Approve; the branch head after it adds records only)
+Round 3 (diff-only from 91ec01da, asked by Lead 45 on #5628) at 6332c05fb6aa6b031e480c39bd91d7c28dccbcd4: reviewer **Approve** (0 Important; no app or test file changed since 91ec01da; every round-1 and round-2 finding answered). N4 (two Done-when lines in this body claimed more than the tests' current names): fixed in this body file. REVIEW.md §6 counts this as round 3: it needs the Lead's `Lead allows round 3:` line on #5628 (none found when the reviewer read the PR).
+
+Reviewer: Approve 6332c05fb6aa6b031e480c39bd91d7c28dccbcd4 (Opus reviewer, round 3, P-303; the breaker approved the same code at 91ec01da). The only files in the commit after 6332c05f are this body file and `product/screens/IR-13/review.md` (records): the Lead posts the Reviewer line on the head the Lead reads (P-911).
 
 ## Questions (also as 'Question for the tech lead' PR comments)
 1. **Question for the tech lead: once IR-3 and IR-1 merge, should the footer move into `Frame` (every public page, including Sign in and the invitation pages) instead of each page placing it?** Recommendation: yes, as a small follow-up after the shell order (IR-3, IR-1, IR-2a), so this PR touches neither `frame.tsx` nor `App.tsx` now. It would also add the footer to Sign in, `/sign-up/verify`, `/sign-up/invited` and `/invitation` (reviewer's question 1) and give it the footer landmark (breaker F2).
