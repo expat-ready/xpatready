@@ -29,6 +29,7 @@ import { KeptRows, PurgeOutcome, type FirmPurgePort, type PurgeOrder } from "../
 import type { JobPort } from "../../../../ports/jobs.ts";
 import type { LegalHoldPort } from "../../../../ports/legal-hold.ts";
 import { sha256Of } from "../audit/write-once/sha256.ts";
+import { localDate } from "../calendar/working-days.ts";
 import { asBypass, firmScope, touchEachFirm, withFirm } from "../firm-scope.ts";
 import { logPort } from "../observability/log.ts";
 import { CLOSED_ACTION, CLOSE_TX_TIMEOUT_MS, archiveKeepUntil } from "./closure.ts";
@@ -60,7 +61,8 @@ export type PurgeResult =
 
 const ALL: [{ kind: "ALL_FIRM_DATA" }] = [{ kind: "ALL_FIRM_DATA" }];
 const json = (v: unknown) => JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? x.toString() : x));
-const day = (d: Date) => d.toISOString().slice(0, 10);
+/** The purge's day: the sweep's own zone (PURGE_ZONE, Toronto), as the job's schedule counts days. */
+const day = (d: Date) => localDate(PURGE_ZONE, d);
 type Kept = { module: string; sets: KeptRows[] };
 
 export class FirmPurge {
