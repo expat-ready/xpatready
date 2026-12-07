@@ -240,6 +240,24 @@ function walls(db: string, round: number) {
     and (has_function_privilege('xr_app', p.oid, 'EXECUTE') or has_function_privilege('xr_staff_bypass', p.oid, 'EXECUTE'))`);
   ok(`CS-W4 round ${round} fail (breaker run 2 M2): no reader-owned function that builds SQL at run time is runnable by xr_app or xr_staff_bypass (fo_dup_live_party among them)`, dynamic === "", dynamic);
   if (round === 1) {
+    // Lead 44 on #5534: part 2's migration refuses to wall a table holding a row with no firm (its $nullfirm$ block, run
+    // here as written): passes on the seeded copy, refuses with one demo_message row whose firm_id is NULL (replica role:
+    // the fill trigger and the keys are skipped, as an old row would have it), naming the table and its count.
+    const guard = /DO \$nullfirm\$[\s\S]*?\$nullfirm\$;/.exec(readFileSync(join(MIG, WALLS[1], "migration.sql"), "utf8"))?.[0] ?? "";
+    const clean = errIn(db, guard);
+    // The first of the 21 tables whose seeded row, copied with no firm, can be written (some seeded values break a check
+    // constraint when copied); the guard must then refuse, naming that table and 1.
+    const PART2 = FORCED.slice(FORCED.length - 21);
+    let used = "", refused = "";
+    for (const t of PART2) {
+      refused = errIn(db, `begin; set local session_replication_role = replica;
+        insert into ${t} select * from jsonb_populate_record(null::${t}, (select to_jsonb(r) || jsonb_build_object('firm_id', null) || case when to_jsonb(r) ? 'id' then jsonb_build_object('id', '${u(990001)}') else '{}' end from ${t} r limit 1));
+        ${guard} rollback;`);
+      if (/rows with no firm/.test(refused)) { used = t; break; }
+    }
+    ok("CS-W4 part 2 fail (Lead 44): the migration's guard refuses a walled table holding a row with no firm, naming the table and its count; it passes when there is none",
+      guard !== "" && clean === "" && used !== "" && new RegExp(`rows with no firm[\\s\\S]*\\b${used}: 1\\b`).test(refused) && PART2.every((t) => sqlIn(db, `select count(*) from ${t} where firm_id is null`) === "0"),
+      { used, clean: clean.slice(0, 200), refused: refused.slice(0, 300) });
     sqlIn(db, "grant execute on function fo_dup_live_party() to public");
     const again = sqlIn(db, `select coalesce(string_agg(p.proname, ','), '') from pg_proc p where p.proowner = 'xr_wall_reader'::regrole and regexp_replace(p.prosrc, 'execute\\s+(function|procedure)', '', 'gi') ~* '\\mexecute\\M' and has_function_privilege('xr_app', p.oid, 'EXECUTE')`);
     ok("CS-W4 fail (planted, breaker run 2 M2): with fo_dup_live_party open to PUBLIC again, the line above names it", again === "fo_dup_live_party", again);

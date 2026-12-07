@@ -8,6 +8,28 @@
 -- (runtime_case, case_client, case_party_index, party, pack_work_pin, form_instance; a later part), case_client_counter
 -- (firm_key only), the trail and the bus.
 -- Down: rollback.sql next to this file.
+-- Lead 44 on #5534 (breaker m5): a row with no firm would vanish from the app once its table is walled, with no error.
+-- So, before any wall: count the rows with firm_id IS NULL in each of the 21 tables and refuse the migration, naming
+-- each table and its count, when any is non-zero. Nothing is deleted and no firm is guessed. (tests/check_csw4_walls.ts
+-- runs this block on a scratch copy holding one such row.)
+DO $nullfirm$
+DECLARE t text; n bigint; found text := '';
+BEGIN
+  FOREACH t IN ARRAY ARRAY[
+    'person_link', 'person_link_session', 'demo_message', 'review_finding', 'case_team_member', 'case_decision',
+    'case_stage', 'case_note', 'filing', 'filing_applicant', 'assessment', 'filing_change', 'filing_person_record',
+    'filing_record_correction', 'case_participant', 'case_task', 'party_relationship', 'case_document',
+    'client_canonical_answer', 'client_fact_record', 'client_group_answer'
+  ] LOOP
+    EXECUTE format('SELECT count(*) FROM %I WHERE firm_id IS NULL', t) INTO n;
+    IF n > 0 THEN found := found || format('%s%s: %s', CASE WHEN found = '' THEN '' ELSE ', ' END, t, n); END IF;
+  END LOOP;
+  IF found <> '' THEN
+    RAISE EXCEPTION 'csw4_case_walls_2: rows with no firm (firm_id IS NULL) would vanish behind the walls; give each its firm first: %', found
+      USING ERRCODE = '23502';
+  END IF;
+END
+$nullfirm$;
 DO $walls$
 DECLARE t text;
 BEGIN
