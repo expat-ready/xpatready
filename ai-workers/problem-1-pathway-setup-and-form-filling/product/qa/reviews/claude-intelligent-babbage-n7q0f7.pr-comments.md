@@ -4,8 +4,8 @@
 
 /run walks j_98
 
-2. Review (fresh reviewer, round 1 on a431fbfce8: Request changes — this file was missing; nits: the R1.98 row's Before line, and check C2 read from the whole page). All three fixed in the next commit; round 2's line is below once the reviewer approves that head:
+2. Review: a fresh reviewer (general-purpose, read-only, its own context). Round 1 on a431fbfce8: Request changes (this file was missing; nits: the R1.98 row's Before line, check C2 read from the whole page). Round 2 on f0f1e1cae4: all three fixed, 0 Important, 0 Nits; it re-verified run 3's outputs, `clauses.py check` (0 problems), job 146412004174's log (j_98 12 PASS 0 FAIL) and run 47753619776 (push on main c9c5bcc603). Every commit after f0f1e1cae4 touches only this file: check that `git diff f0f1e1cae4cafde6e2e772c9637a5f5e55a1d643..<PR head> --stat` shows only it, then post:
 
-Reviewer: Approve <the PR's full head SHA, filled by the reviewer>
+Reviewer: Approve f0f1e1cae4cafde6e2e772c9637a5f5e55a1d643
 
 Then: label `review: approved` (records and qa's own check only).
