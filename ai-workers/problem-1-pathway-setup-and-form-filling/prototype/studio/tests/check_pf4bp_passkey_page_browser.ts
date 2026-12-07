@@ -45,6 +45,7 @@ const WORDS = {
   none: "No passkey for that email on this device, or the sign-in was cancelled. Try again, or sign in with your password.",
   noEmail: "Type your email first, then choose Sign in with a passkey.",
   added: "Passkey added.",
+  again: "You signed in again. Choose Add a passkey to add it now.",
   already: "This device already has a passkey for your account.",
 };
 const LOCAL_SAMPLE_PASSWORD = "Sample-pass-01";
@@ -63,7 +64,7 @@ const step = () => Math.floor(Date.now() / 30_000);
 type Ans = { token?: string; detail?: string; code?: string; id?: string; handOff?: unknown; added?: boolean; attempt: string;
   options: Record<string, unknown> & { rp?: { id?: string }; authenticatorSelection?: { userVerification?: string }; allowCredentials: unknown[] } };
 const post = async (path: string, body: unknown, headers: Record<string, string> = {}) => {
-  const r = await fetch(`${BASE}/api${path}`, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": FROM, ...headers }, body: JSON.stringify(body) });
+  const r = await fetch(`${BASE}/api${path}`, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": FROM, ...headers }, body: JSON.stringify(body) });   // a header given overrides FROM
   const t = await r.text(); let j: Ans | null; try { j = JSON.parse(t) as Ans; } catch { j = null; }
   return { status: r.status, body: j, cookie: r.headers.get("set-cookie") ?? "" };
 };
@@ -157,6 +158,17 @@ try {
   const leak = sql(`select count(*) from audit_event where entity_key = '${apiId}' and (detail::text ilike '%${api}%' or detail::text like '%${soft.held[0]?.id.toString("base64url")}%')`);
   ok("R1.5 BR-6: no audit line holds the email or the credential id", leak === "0", leak);
 
+  // =================================================================== BR-2 limit (review I2) and BR-5's time floor (review N4)
+  const LIMIT_FROM = `198.19.${randomInt(0, 256)}.${randomInt(1, 255)}`, own = { "x-forwarded-for": LIMIT_FROM };
+  const timed = async (email: string) => { const t = performance.now(); const r = await post("/platform/session/passkey/start", { email }, own); return { r, ms: performance.now() - t }; };
+  const tk = await timed(api), tu = await timed(`pf4bp3-other-${run}@example.com`);
+  ok("R1.5 BR-5: a known and an unknown email each take at least 250 ms at start (MIN_START_MS, Sample)", tk.ms >= 245 && tu.ms >= 245 && tk.r.status === 200 && tu.r.status === 200, { known: Math.round(tk.ms), unknown: Math.round(tu.ms) });
+  for (let i = 2; i < 25; i++) await post("/platform/session/passkey/start", { email: none }, own);
+  const s26 = await post("/platform/session/passkey/start", { email: api }, own), f26 = await post("/platform/session/passkey", { attempt: tk.r.body?.attempt, credential: soft.get(tk.r.body!.options) }, own);
+  const otherAddress = await post("/platform/session/passkey/start", { email: api });
+  ok("R1.5 BR-2 fail (m1): the 26th passkey try from one address in 15 minutes → 429 in words, at start and at the finish; another address is not held",
+    s26.status === 429 && s26.body?.code === "TOO_MANY_TRIES" && s26.body?.detail === "Too many sign-in tries from here. Wait 15 minutes and try again." && f26.status === 429 && otherAddress.status === 200, { s26: s26.body, f26: f26.body, other: otherAddress.status });
+
   // =================================================================== BR-3 fail, in process (the copy's clock cannot be moved): the door
   // itself with a sign-in 6 minutes old refuses both steps before the provider is asked (the guard's own 5 minutes, step-up.ts).
   const t0 = Date.now(), asked: string[] = [], stub = new LocalPasskeys(BASE, () => t0);
@@ -182,11 +194,26 @@ try {
   const row = p.locator("[data-passkeys]");
   ok("R1.5 (P-934): Profile shows the Passkeys row beside Two-step sign-in, with Add a passkey and the plain words",
     (await row.count()) === 1 && (await row.getByRole("button", { name: "Add a passkey" }).count()) === 1 && (await p.getByText("Two-step sign-in", { exact: true }).count()) === 1);
+  // BR-3 (review I1): an old sign-in's refusal opens "Confirm it's you"; after signing in again the page asks for the click
+  // again, focused, and nothing was added. The copy's clock cannot move, so the server's 401 is stubbed for one answer.
+  let stubbed = 0;
+  await p.route("**/api/platform/me/passkeys/start", async (r) => { if (stubbed++) return r.continue(); await r.fulfill({ status: 401, contentType: "application/problem+json",
+    body: JSON.stringify({ title: "Confirm it's you", status: 401, code: "STEP_UP_REQUIRED", detail: "Confirm it's you: sign in again, then try once more. Adding a passkey needs a sign-in in the last 5 minutes." }) }); });
   await row.getByRole("button", { name: "Add a passkey" }).click();
+  const dialog = p.getByRole("dialog", { name: "Confirm it's you" });
+  ok("R1.5 BR-3 fail (page): an old sign-in opens Confirm it's you with the server's words, the session kept, nothing added",
+    await dialog.waitFor({ timeout: 15_000 }).then(() => true, () => false) && (await p.locator("[data-step-up-words]").innerText()).includes("Adding a passkey needs a sign-in in the last 5 minutes") && (await va.credentials()).length === 0);
+  await dialog.getByRole("button", { name: "Sign in again" }).click();
   await p.locator('[data-passkey-said]').waitFor({ timeout: 20_000 });
+  ok("R1.5 BR-3 pass (page): after signing in again the page asks to choose Add a passkey again, focused on it, nothing added yet",
+    (await p.locator("[data-passkey-result]").innerText()).trim() === WORDS.again && await p.evaluate(() => (document.activeElement as HTMLElement | null)?.hasAttribute("data-add-passkey") ?? false) && (await va.credentials()).length === 0, await p.locator("[data-passkey-result]").innerText());
+  await p.unroute("**/api/platform/me/passkeys/start");
+  await row.getByRole("button", { name: "Add a passkey" }).click();
+  await p.locator('[data-passkey-said="added"]').waitFor({ timeout: 20_000 });
   const creds = await va.credentials();
   ok("R1.5 row's pass, 1/3: Add a passkey registers one on the device (Passkey added., one on the authenticator, for localhost)",
     (await p.locator('[data-passkey-said="added"]').innerText()).trim() === WORDS.added && creds.length === 1 && creds[0].rpId === "localhost" && creds[0].isResidentCredential, { said: await p.locator("[data-passkey-result]").innerText(), creds: creds.length });
+  ok("R1.5 (review N3): after Passkey added., focus is back on Add a passkey", await p.evaluate(() => (document.activeElement as HTMLElement | null)?.hasAttribute("data-add-passkey") ?? false));
   const a1 = await axe(p); ok("R1.5: axe clean at 1440 on Profile after adding", a1.length === 0, a1.join(" | ") || undefined);
   await p.screenshot({ path: join(SHOTS, "3-profile-added-1440.png"), fullPage: true });
   await row.getByRole("button", { name: "Add a passkey" }).click();

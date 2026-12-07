@@ -48,7 +48,7 @@ export function PasswordSignIn({ headingLevel = 2, onSignedIn }: { headingLevel?
   const [error, setError] = React.useState<string | null>(null);
   const [copied, setCopied] = React.useState<null | "yes" | "no">(null);
   const [canPasskey] = React.useState(passkeysWork);
-  const emailField = React.useRef<HTMLInputElement>(null);
+  const emailField = React.useRef<HTMLInputElement>(null), passkeyButton = React.useRef<HTMLButtonElement>(null);
   const codeField = React.useRef<HTMLInputElement>(null), passwordField = React.useRef<HTMLInputElement>(null), stepHeading = React.useRef<HTMLHeadingElement>(null);
   const H = headingLevel === 4 ? "h4" : "h2";
   // Focus follows the step, so a keyboard or screen reader user lands on the field to type next.
@@ -111,7 +111,7 @@ export function PasswordSignIn({ headingLevel = 2, onSignedIn }: { headingLevel?
         return;
       }
       setError(a.ok ? "The server answered in a way this page does not understand. Try again." : a.words);
-    } finally { setBusy(false); }
+    } finally { setBusy(false); requestAnimationFrame(() => { if (passkeyButton.current?.isConnected) passkeyButton.current.focus(); }); }   // review N3: focus back on the button
   };
 
   const copyKey = async (key: string) => {
@@ -171,7 +171,7 @@ export function PasswordSignIn({ headingLevel = 2, onSignedIn }: { headingLevel?
       {canPasskey ? (
         <div className="mt-4 flex flex-col gap-3" data-passkey-sign-in>
           <div className="flex items-center gap-3 text-xs text-text-muted" aria-hidden><span className="h-px flex-1 bg-border" />or<span className="h-px flex-1 bg-border" /></div>
-          <Button type="button" variant="secondary" className="self-start" busy={busy} onClick={() => void signInWithPasskey()} data-passkey-button>
+          <Button ref={passkeyButton} type="button" variant="secondary" className="self-start" busy={busy} onClick={() => void signInWithPasskey()} data-passkey-button>
             <svg aria-hidden viewBox="0 0 24 24" className="mr-1 h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="7.5" cy="15.5" r="4.5" /><path d="m10.7 12.3 8.8-8.8M16 7l3 3M18 5l2 2" /></svg>
             Sign in with a passkey
           </Button>

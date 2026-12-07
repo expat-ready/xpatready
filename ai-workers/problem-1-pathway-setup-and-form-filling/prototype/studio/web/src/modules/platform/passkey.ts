@@ -59,6 +59,7 @@ export const PASSKEY_PAGE_WORDS = {
   already: "This device already has a passkey for your account.",
   cancelled: "Adding the passkey was cancelled or timed out. Nothing was changed.",
   added: "Passkey added.",
+  again: "You signed in again. Choose Add a passkey to add it now.",
   noBrowser: "This browser can't use passkeys. Try a current version of Chrome, Edge, Safari or Firefox.",
   about: "A passkey signs you in with your fingerprint, face or device PIN, without your password or code.",
 } as const;

@@ -15,7 +15,8 @@
 //   end: Cognito's token through the person check and `authenticate` (one session, AG-1-55), the stand-in through
 //   `localSessionAfterCode` with its own sign-in line ("passkey, local stand-in"); Cognito also gets a line of its own
 //   ("signed in with a passkey"). The refresh cookie: set on the stand-in; on Cognito not yet (the Passkey client's refresh
-//   token needs that client and SECRET_HASH at refresh, concept M2: part 4), so the person signs in again when the hour ends.
+//   token needs that client and SECRET_HASH at refresh, concept M2: part 4), so a reload, a new tab or the hour's end asks
+//   the person to sign in again.
 // * BR-3: adding needs a sign-in in the last 5 minutes (requireStepUp), checked at both steps, before the browser dialog.
 // * BR-6: added, refused and a refused sign-in each write one audit line, never a credential id, a challenge or an email.
 // * Words (concept §6): PASSKEY_WORDS. Not here (part 4, named in the PR): the list and Remove in Profile, BR-4's passkey MFA

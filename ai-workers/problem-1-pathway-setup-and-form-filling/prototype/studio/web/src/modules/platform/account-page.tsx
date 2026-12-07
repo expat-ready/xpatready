@@ -2,14 +2,16 @@
 // two-step state from GET /api/platform/me/account. Editing the own licence and two-step is PF-6 part 2.
 // PF-4bp part 3 (R1.5; P-934: "Add a passkey" lives only here, beside "Two-step sign-in", no new card): the Passkeys row.
 // Add: POST me/passkeys/start → the browser's passkey dialog → POST me/passkeys; both need a sign-in in the last 5 minutes
-// (the server's STEP_UP_REQUIRED words are shown, the session kept: staffChange). The list and Remove are part 4.
+// (STEP_UP_REQUIRED opens the existing "Confirm it's you" ask, concept BR-3; after the new sign-in the page asks the person
+// to choose Add a passkey again, focused, rather than replaying it: a browser may open the passkey dialog only from a click).
+// The list and Remove are part 4.
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import * as React from "react";
 import { Button, Notice } from "@/components/ui/controls";
 import { browserRefusal, creationOptions, passkeysWork, PASSKEY_PAGE_WORDS, registrationJson } from "./passkey";
-import { staffChange } from "./staff/step-up";
+import { ConfirmItsYou, staffChange, takeWaiting } from "./staff/step-up";
 import { PlatformFrame } from "./frame";
 import { staffApi, StaffApiError, useStaffToken } from "./session";
 
@@ -27,13 +29,18 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 /** "Add a passkey" (concept §4, §6): the result, or the refusal in words, is said in a live region. */
-function Passkeys() {
+const ADD_START = "/platform/me/passkeys/start";
+function Passkeys({ staffId }: { staffId: string }) {
   const [can] = React.useState(passkeysWork);
   const [busy, setBusy] = React.useState(false), [said, setSaid] = React.useState<{ ok: boolean; words: string } | null>(null);
+  const [ask, setAsk] = React.useState<React.ComponentProps<typeof ConfirmItsYou>["ask"]>(null);
+  const button = React.useRef<HTMLButtonElement>(null);
+  // Back from "Confirm it's you": not replayed (the passkey dialog needs the person's own click); asked again, focused.
+  React.useEffect(() => { const w = takeWaiting(staffId); if (w?.path === ADD_START) requestAnimationFrame(() => { setSaid({ ok: true, words: PASSKEY_PAGE_WORDS.again }); button.current?.focus(); }); }, [staffId]);
   const add = async () => {
     setBusy(true); setSaid(null);
     try {
-      const s = await staffChange<{ options?: Record<string, unknown> }>("/platform/me/passkeys/start", {});
+      const s = await staffChange<{ options?: Record<string, unknown> }>(ADD_START, {});
       if (!s?.options) { setSaid({ ok: false, words: "The server answered in a way this page does not understand. Try again." }); return; }
       let cred: Credential | null;
       try { cred = await navigator.credentials.create({ publicKey: creationOptions(s.options) }); }
@@ -41,15 +48,18 @@ function Passkeys() {
       if (!cred) { setSaid({ ok: false, words: PASSKEY_PAGE_WORDS.cancelled }); return; }
       await staffChange("/platform/me/passkeys", { credential: registrationJson(cred as PublicKeyCredential) });
       setSaid({ ok: true, words: PASSKEY_PAGE_WORDS.added });
-    } catch (e) { setSaid({ ok: false, words: e instanceof StaffApiError ? e.message : "Could not add the passkey. Please try again." }); }
-    finally { setBusy(false); }
+    } catch (e) {
+      if (e instanceof StaffApiError && e.problem.code === "STEP_UP_REQUIRED") { setAsk({ staffId, path: ADD_START, json: {}, method: "POST", what: "add a passkey", need: "add a passkey", detail: e.message }); return; }
+      setSaid({ ok: false, words: e instanceof StaffApiError ? e.message : "Could not add the passkey. Please try again." });
+    } finally { setBusy(false); requestAnimationFrame(() => button.current?.focus()); }
   };
   return (
     <div data-passkeys>
       <p className="text-text-muted">{PASSKEY_PAGE_WORDS.about}</p>
-      {can ? <Button type="button" variant="secondary" size="sm" className="mt-2" busy={busy} onClick={() => void add()} data-add-passkey>Add a passkey</Button>
+      {can ? <Button ref={button} type="button" variant="secondary" size="sm" className="mt-2" busy={busy} onClick={() => void add()} data-add-passkey>Add a passkey</Button>
         : <p className="mt-1" data-passkeys-unsupported>{PASSKEY_PAGE_WORDS.noBrowser}</p>}
-      <div role="status" aria-live="polite" className="mt-2" data-passkey-result>{said ? <span className={said.ok ? "" : "text-text-danger"} data-passkey-said={said.ok ? "added" : "refused"}>{said.words}</span> : null}</div>
+      <ConfirmItsYou ask={ask} onClose={() => setAsk(null)} />
+      <div role="status" aria-live="polite" className="mt-2" data-passkey-result>{said ? <span className={said.ok ? "" : "text-text-danger"} data-passkey-said={said.words === PASSKEY_PAGE_WORDS.added ? "added" : said.ok ? "note" : "refused"}>{said.words}</span> : null}</div>
     </div>
   );
 }
@@ -68,7 +78,7 @@ function Profile() {
       <Row label="Roles">{a.roles.length ? a.roles.map(words).join(", ") : "No role"}</Row>
       <Row label="Licence">{l ? [words(l.representativeType), l.licensingBody, l.licenceNumber].filter(Boolean).join(" · ") : "No licence recorded."}</Row>
       <Row label="Two-step sign-in">{a.twoStep === null ? "Could not be read from the sign-in provider. Try again later." : a.twoStep.method ? TWO_STEP[a.twoStep.method] ?? `On (${words(a.twoStep.method)})` : "Not set up yet."}{a.twoStepRequired ? <span className="block text-text-muted">Two-step sign-in is required for everyone.</span> : null}</Row>
-      <Row label="Passkeys"><Passkeys /></Row>
+      <Row label="Passkeys"><Passkeys staffId={a.staffId} /></Row>
     </dl>
   );
 }

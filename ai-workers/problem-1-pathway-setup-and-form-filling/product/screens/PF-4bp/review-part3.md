@@ -1,0 +1,84 @@
+# PF-4bp part 3 review: passkey sign-in and Add a passkey (R1.5 passkeys)
+
+Round 1 · head `c783e3e9ddf68cace9be82a8c1e186f80281caa0` (branch `claude/screens-passkey-page`, diff `origin/main...c783e3e9dd`) · reviewer
+with no part in the build · 7 Dec 2026 · copy :4441 (`xr_studio_screens_pk`, PLATFORM_IDENTITY=local; not :4400) · US$0, no model call.
+Risky PR (sign-in, REVIEW.md §5): every Important is fixed or resolved with a one-line reason before Approve.
+
+**2 Important, 3 Nit, 0 Pre-existing.** Verdict: Ship after fixes (Changes).
+
+## What I ran
+* `tests/check_pf4bp_passkey_page_browser.ts 4441 xr_studio_screens_pk`: **29/29, exit 0** (my run, against the reviewed code; the branch head
+  6e0ff4f adds only the PR body file).
+* My own walk (scratch script, not committed): a fresh invitee, **keyboard only at 1024 px**: password + set-up code → Profile ›
+  Add a passkey (Chrome's virtual authenticator, user verification on) → Sign out → email → Sign in with a passkey (double-clicked)
+  → reload; 512 px (1024 at 200 % zoom); a 330-character email; a non-English unknown email; Profile's answer when the server
+  says STEP_UP_REQUIRED (answer simulated with a route stub: the copy's clock cannot be moved).
+* `graph.mjs --check`: G1 0, G2 0, G4 0, G5 0 (G3, G6 are the repository's standing counts).
+
+## What held
+* Done when, pass: register → sign out → sign in with the passkey alone, in the browser (test "row's pass 1/3–3/3"; my keyboard walk
+  the same: one sign-in line "signed in (passkey, local stand-in); their older session was ended", still signed in after reload).
+* Done when, fail: another relying party refused in our words, at the door (evil.example rpIdHash signed by the person's own key:
+  401 PASSKEY_REFUSED, no token, no cookie, one refusal line) and in the browser (evil.example-only authenticator: §6's words).
+  Adding an evil.example passkey: 422 PASSKEY_ADD_REFUSED, one refused line.
+* BR-1 (button only where the browser can use passkeys; email first), BR-5 decoys (same status and fields; refused at the finish),
+  BR-6 (no email or credential id in any audit line), one try per attempt, tampered attempt, AG-1-55 (older session ended).
+* Server authorisation: start/finish are `@StaffSignIn` (no session yet), add is `@AnyStaff` and acts only on `staffOf(r)`'s own
+  account; step-up checked in `addStart` and `add` before the provider is asked (in-process test, `passkey-door.ts:144,151`).
+* The local finish ties the credential to the sealed person (`passkey.ts:107` `s.staffId !== a.username`); Cognito's runs the
+  password door's `samePerson` then `authenticate` (`passkey-door.ts:131-137`), so no token leaves for another person.
+* Words match concept §6 exactly, and expired/limit words equal PF-4bs's (`SIGN_IN_WORDS`). Tab order Email → Password → Next →
+  Sign in with a passkey; double click sent one start; axe clean at 1024 (Profile), 1440 and 375 (the test); no sideways scroll at 512.
+* P-934 (Add a passkey only in My account › Profile, no new card): one "Passkeys" row under "Two-step sign-in"; nothing else moved.
+
+## Findings
+
+**1. Important — concept mismatch, dead-end recovery (BR-3).** `web/src/modules/platform/account-page.tsx:36,44`: when the sign-in is
+over 5 minutes old (the usual case: a person rarely opens Profile within 5 minutes of signing in), "Add a passkey" only prints the
+server's words in red ("Confirm it's you: sign in again, then try once more…"); no "Confirm it's you" dialog, no Sign in again
+button (my walk: dialog 0, `[data-sign-in-again]` 0; my screenshot, not committed: `rv-stepup-1024.png` in the reviewer's scratch folder). The person must find Sign out themselves. Concept §3 BR-3
+says "with the existing 'Confirm it's you' ask (staff/step-up.tsx)", which `person-panel.tsx:48,52,112` and the card-payments section
+already use. Fix: on `StaffApiError` code STEP_UP_REQUIRED open `ConfirmItsYou` (need "add a passkey"); after the new sign-in
+(`takeWaiting`) do not replay the POST blindly (`navigator.credentials.create` needs a fresh click in Safari): say "Signed in again:
+choose Add a passkey." and focus the button. Test: a browser check that stubs or ages the sign-in and asserts the dialog, then the
+add succeeding after Sign in again (fails today).
+
+**2. Important — claim the tests do not prove (BR-2 limit).** `api/.../session/passkey-door.ts:67,96,118,129`: the door's own
+per-address counter (25 per 15 minutes, then 429 TOO_MANY_TRIES; a success gives its try back) is new code the PR body states as a
+rule, and concept §7 names its fail test ("the 26th try from one address → 429"), but no test reaches it: the file sends
+fewer than 10 passkey requests per address and asserts no 429 or TOO_MANY_TRIES anywhere (read, not mutation-run: I did not restart
+the shared copy), so deleting both `take` calls would leave it green. Fix: in the API section, 25 starts from one fresh `x-forwarded-for` then the 26th → 429 with
+PASSKEY_WORDS.slow and no provider call; and a finish over the limit → 429 (one more line: a success gives its try back).
+
+**3. Nit — focus lost (keyboard).** `account-page.tsx:45` and `password-sign-in.tsx:114`: the busy Button is disabled, so after
+"Passkey added." (and after a passkey refusal on the sign-in card) focus falls to `<body>` (my walk: "focus after: BODY"). The live
+region and alert still speak. Fix: return focus to the button in `finally`, as `sendPassword` does (break r2 m-a).
+
+**4. Nit — timing not asserted (BR-5).** `tests/check_pf4bp_passkey_page_browser.ts:134`: concept §7 asks for known and unknown
+starts "inside the timing window"; the check compares status and fields only. Fix: assert both answers took ≥ `MIN_START_MS`.
+
+**5. Nit — orphan passkey window (BR-3 at both steps).** `passkey-door.ts:151`: a start at 4 min 50 s passes, the dialog creates
+the credential on the device, the finish at 5 min 10 s answers STEP_UP_REQUIRED: the device keeps a passkey the server never
+learnt. Concept asks for the check at start; either keep the finish check but allow the ceremony's own time since start, or say it
+in the module card.
+
+## Journey score (journey-test, reviewer role): 8/10, pass
+Task 1 · next step obvious ½ (finding 1) · plain words 1 · feedback and state 1 · correct data 1 · error recovery ½ (finding 1) ·
+accessibility and screen sizes ½ (finding 3) · speed 1 (add 95 ms, passkey sign-in 840 ms) · visual quality 1 · trust and sources 1
+(no AI; Sample labels kept). Report: `screens/PF-4bp/journey-test-reviewer-part3-2026-12-07.md`. Fixing 1 and 3 raises it to 9½.
+
+## Questions (left-out work, for the Lead's X-row or part 4 row)
+* Part 4 as the PR body asks: the Profile list and Remove (concept §4, §5 GET/DELETE), BR-4 MFA on/off and the reset clean-up (M3),
+  the Cognito refresh through the Passkey client (M2), and the real-pool half of QA-643 (staging proof, concept §8).
+* M2 wording: on Cognito a passkey session has no refresh cookie, yet `password-sign-in.tsx` keeps it `remembered: true` (sets
+  the "holds a refresh cookie" mark). So a reload or a new tab also ends it, not only "when the hour ends" as the PR body and
+  `qa/built/PF-4bp.md` say. Either pass `remembered: false` on Cognito or correct the words; part 4 removes the gap.
+* Stated deviation (not silent): the door keeps its own per-address counter rather than sharing the password door's per-email
+  and per-address counters (concept BR-2, m1). The reason holds for me (a per-email counter would let anyone lock a named person
+  out of passkeys), but it changes a concept rule on a sign-in PR: the Lead's one line accepts it, or the concept is amended.
+
+## Not checked
+A real screen reader; a real platform authenticator (Touch ID, Windows Hello); Cognito (the doors answer 503 until the Passkey
+client's secret is supplied); the founder's unaided walk (D17, D20 stay with the founder). BIC scorecard: N/A (staff-side screen).
+
+Reviewer: Changes c783e3e9ddf68cace9be82a8c1e186f80281caa0
