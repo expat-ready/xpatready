@@ -144,3 +144,30 @@ Not re-run (diff-only round). Round 1's 7.5 / 10 stands. Its main deductions (I-
 
 **Verdict: Approve.** There is no open Important. The two open Nits, N-5 and N-6, are optional. This verdict holds subject to the tech lead's `Lead allows round 3:` line (above).
 Reviewer: Approve e4daa2f45466edbe3463b9f0e5d7f839130af0a6
+
+## Round 4 (diff only: merge + type fix)
+0 Important, 0 Nit, 0 Pre-existing.
+
+A fresh reviewer context with no earlier round on this PR read only the push after the last approved head, 1a36d97d1e (Lead 50's Approve), up to beb12d2e4d. REVIEW.md §6: a pure merge of main that touches none of the PR's files keeps the approval, and the one-line fix is reviewed here.
+
+### Evidence run
+* **(a) The fix is one line.** `git diff 2fa87600f4 beb12d2e4d` changes only `web/src/runtime/case-overview-rules.ts:5`, from `import type { ClientCardState } from "./client-card"` to `"./client-card.ts"`. It is a type-only import, so nothing changes at run time. Both `web/tsconfig.json` and `api/tsconfig.json` set `allowImportingTsExtensions`, and shared web files already use this form (`web/src/modules/platform/saas/plan-change-contract.ts:6` imports `"./billing-contract.ts"`). This fixes the symptom CI reported (TS2835 when the API typecheck reaches the file through `tests/check_ir6_case_overview_browser.ts`) at its cause: the API compile uses NodeNext-style resolution, which needs the extension.
+* **(b) The merge does not overlap IR-6.** `git diff 1a36d97d1e 2fa87600f4 --stat` lists 144 files. None of them is an IR-6 file: `cases.tsx`, `case-index.tsx`, `case-overview.tsx`, `case-overview-rules.ts`, `client-card.ts`, `readiness-figure.tsx`, `milestones.tsx`, `case-notes.tsx`, `styles/index.css`, `check_ir6…`, `check_bk4c*`, `check_csnt1d_panel_browser.cjs` and the `check_qa427*` checks are all untouched. Three merged runtime files sit next to IR-6's work:
+  * `checklist.tsx`. In QA-866, focus returns to ⋯ only while it is still on that line. `cases.tsx` mounts `DocumentsPanel` from this file, and the change stays inside the panel.
+  * `readiness.tsx`. In IR-9, the readiness section shows plain words (a "Must fix" tag replaces "CRITICAL:").
+  * `plain-words.ts` is new.
+  The Overview reads only `readiness-figure.tsx`, which is unchanged, and the server's step and card words. Neither the Overview nor `check_ir6…` reads a readiness line's words or matches "CRITICAL", so nothing conflicts in meaning.
+* **(c) Typecheck.** From the studio folder I ran `node …/product/tools/typecheck.mjs`. The API compile reported 15 errors (exit 2), all already known. The web compile reported 0 errors (exit 0). The tool printed `PASS  no new type errors (15 known, 0 fixed)`.
+* I did not start an isolated copy, at the caller's request: the builder runs the suites on :4446.
+
+### Earlier findings
+None was open as an Important at 1a36d97. N-5 and N-6 were optional Nits, and this diff does not touch them.
+
+### New findings (in this diff)
+None.
+
+### Journey score
+Not re-run (diff-only round, no behaviour change). The earlier score stands.
+
+**Verdict: Approve.** There is no open Important.
+Fresh reviewer: Approve beb12d2e4dfd32c346afd36bcffb5563106f91c3

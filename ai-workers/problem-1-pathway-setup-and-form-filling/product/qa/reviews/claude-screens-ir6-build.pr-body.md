@@ -60,7 +60,15 @@ Review and break (Opus, `screens/IR-6/review.md`, `screens/IR-6/break-report.md`
 
 Question for the tech lead (5): round 3 was a third round of the same review (REVIEW.md §6.3). Each round ran in a fresh context, diff only. Please post `Lead allows round 3:` so it counts, or send a fresh reviewer on e4daa2f.
 
-Reviewer: Approve e4daa2f45466edbe3463b9f0e5d7f839130af0a6
+* CI on 1a36d97 was red in `types` (and `ci`, which only follows it; no shard ran). The API typecheck compiles `case-overview-rules.ts` through `check_ir6` and needs the relative import's extension (TS2835). Fix: 2fa8760 merges a fresh origin/main (no conflict), and beb12d2 makes the import `./client-card.ts` (one line, a type-only import; the form other shared web files use). `typecheck.mjs`: PASS, no new type errors (15 known).
+* Suites on beb12d2, on a fresh isolated copy of the merged tree (exit 0 each): `check_ir6_case_overview_browser.ts` 46/46; `check_bk4c.ts` 16/16; tests/qa/`check_qa427_client_card.cjs` 12/12; `check_qa427_client_card_browser.cjs` 15/15; `check_qa445_every_part_browser.cjs` 24/24; `check_bk4c_browser.cjs` 46/46; `check_csnt1d_panel_browser.cjs` 55/55; `check_c41_section_order_browser.cjs` 29/29; `check_bk3_frame_browser.cjs` 431/431.
+* Round 4 (a fresh reviewer, diff only: the merge and the type fix) on beb12d2: **Approve**, 0 Important. The merge touches none of IR-6's files. Commits after beb12d2 are records only (this body file and review.md).
+
+Lead 50 allowed round 3 and kept questions 1 to 4 as recommended (https://github.com/expat-ready/xpatready/pull/5724#issuecomment-7477607073).
+
+Fresh reviewer: Approve beb12d2e4dfd32c346afd36bcffb5563106f91c3
+
+Reviewer: Approve beb12d2e4dfd32c346afd36bcffb5563106f91c3
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
