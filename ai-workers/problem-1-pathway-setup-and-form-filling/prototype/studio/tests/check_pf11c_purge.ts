@@ -183,6 +183,9 @@ try {
     const leaky: FirmPurger<Tx> = { ...testPurger, async kept() { return [{ cls: "client_financial", table: TEST_TABLE, rows: [{ id: 1, firm_id: B, kind: "money" }] }]; } };
     const leaked = await withFirm(A, () => new FirmPurge({ ...deps, registry: registryWith(leaky, platformPurger) }).runFirm(A));
     ok("fail (review I3): a purger that keeps a row of another firm stops the purge: nothing archived, nothing removed, blocked", leaked.state === "blocked" && leaked.rule === "PF-11c.kept_failed" && count(TEST_TABLE, A) === 3 && records(A) === 0 && (await archive.list(`firms/${A}/purge-`)).length === 0, leaked);
+    const nameless: FirmPurger<Tx> = { ...testPurger, async kept() { return [{ cls: "client_financial", table: TEST_TABLE, rows: [{ id: 1, kind: "money" }] }]; } };
+    const noFirm = await withFirm(A, () => new FirmPurge({ ...deps, registry: registryWith(nameless, platformPurger) }).runFirm(A));
+    ok("fail: a kept row that names no firm stops the purge too (blocked, nothing removed)", noFirm.state === "blocked" && noFirm.rule === "PF-11c.kept_failed" && count(TEST_TABLE, A) === 3 && records(A) === 0, noFirm);
     const lostCopy = { ...archive, get: async (k: string) => (k === closureKey ? null : archive.get(k)) };
     const noCopy = await withFirm(A, () => new FirmPurge({ ...deps, archive: lostCopy }).runFirm(A));
     ok("fail: the close's archive copy is not in the archive: nothing removed, blocked", noCopy.state === "blocked" && noCopy.rule === "PF-11c.no_closure_copy" && count(TEST_TABLE, A) === 3, noCopy);
