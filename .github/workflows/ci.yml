@@ -337,8 +337,9 @@ jobs:
         # Lead 56, 8 Dec: 3 of 9 failed batches on 7 Dec were a K13 plain-words clash that only the batch held (one PR
         # added a word, another the scan forbidding it). K13's code scan lived only inside its browser suite, so no PR
         # check ran it; this runs it (its list read from the suite) and IR-9's suite on the test merge, every PR and
-        # batch, in seconds. Fails closed (exit 2 when a scan cannot run). Test: check-plain-words-merged.sh.
-        run: node "$P/tools/plain-words-merged.mjs"
+        # batch, in seconds. Fails closed (exit 2 when a scan cannot run). A scan failing on main too (HEAD^1) is a warning
+        # (review I1: a red main never turns every PR red). Test: check-plain-words-merged.sh.
+        run: node "$P/tools/plain-words-merged.mjs" --base "$(git rev-parse HEAD^1)"
       - name: static sweeps on the PR merged onto main, before the label (static-sweeps.mjs; ENF-782a part 2, P-782 (2))
         # Measured 20-21 Nov (merge-queue-causes.py): check_aud_values.ts, a sweep of every audit write that starts nothing,
         # broke 4 merge batches by a member's own code (#1959's was the 10:55 IST wave) and 7 more by cascade, because a

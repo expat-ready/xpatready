@@ -36,6 +36,14 @@ ok "the same PR after main gained a newer migration fails (exit 1) on the PR, no
 ok "... naming its stamp and main's newest" "$(grep -q "its stamp 20261207110000 is not after main's newest migration 20261207120000" <<< "$out" && echo 1)" "$out"
 ok "... as a GitHub error line with the exact git mv" "$(grep -q '^::error title=migration stamp (L-PIPE8 P1)::20261207110000_cases__mine: .*Fix: git mv ' <<< "$out" && echo 1)" "$out"
 
+# review N3: the path CI runs, no PMS_NO_FETCH: a depth-2 clone (pr-rules' checkout) unshallows main and fetches the head
+# by its sha (the origin allows filters and any sha, as GitHub does), then refuses the same stale stamp
+git -C "$T/origin.git" config uploadpack.allowFilter true && git -C "$T/origin.git" config uploadpack.allowAnySHA1InWant true
+git -C "$T/origin.git" fetch -q "$G" "${PR}" && git -C "$T/origin.git" update-ref refs/keep/pr "${PR}"   # the sha exists there, on no branch
+git clone -q --depth 2 "file://$T/origin.git" "$T/shallow" 2>/dev/null
+out=$(cd "$T/shallow" && ROOT="$T/shallow" bash "$TOOLS/pr-migration-stamp.sh" "$PR" 2>&1); r=$?
+ok "the real fetch from a depth-2 clone: unshallowed, head fetched by sha, the stale stamp refused (exit 1)" "$([ $r = 1 ] && [ "$(git -C "$T/shallow" rev-parse --is-shallow-repository)" = false ] && grep -q "its stamp 20261207110000 is not after main's newest migration 20261207120000" <<< "$out" && echo 1)" "exit $r: $out"
+
 # a PR with no migration
 git checkout -q -b plain origin/main; echo x > README.md; git add -A && git commit -qm plain
 out=$(run "$(git rev-parse HEAD)"); r=$?

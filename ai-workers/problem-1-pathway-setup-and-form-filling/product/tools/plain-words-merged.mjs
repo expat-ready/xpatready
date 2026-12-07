@@ -7,12 +7,16 @@
 //     sourceWords, oldIn, read from the suite's text, never copied here) in every string literal and JSX text of
 //     web/src, api/src, contracts and engine; the browser part stays in the suite;
 //   * IR-9 (studio/tests/check_ir9_plain_words.ts): the whole suite (no server, no database), run with the studio's tsx.
-//   node product/tools/plain-words-merged.mjs [--studio <dir>]     (default: this copy's studio)
+//   node product/tools/plain-words-merged.mjs [--studio <dir>] [--base <rev> | --base-studio <dir>]
+// --base (ci: HEAD^1, today's main side of the test merge; review I1 of L-PIPE8): when a scan fails, the same scans run on
+// main's own tree (a git worktree, node_modules linked); a scan that fails on main too is a warning and exit 0, so a red
+// main never turns every open PR red (as static-sweeps.mjs does). --base-studio <dir> gives that tree directly (tests).
 // Exit 0 clean · 1 a scan found an old word (FAIL lines name the file and the word) · 2 could not run (a suite's block
 // not found, tsx missing): ci fails on any exit but 0 (LR-043, fails closed). US$0, no network, no model call.
 // Test: product/tools/check-plain-words-merged.sh (a fixture adding a forbidden word fails).
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
@@ -50,4 +54,27 @@ const r = spawnSync(tsx, [IR9], { cwd: STUDIO, encoding: "utf8", timeout: 120_00
 const tail = `${r.stdout ?? ""}${r.stderr ?? ""}`.trim().split("\n");
 if (r.status === 0) console.log(`PASS  IR-9 (merged with main): ${tail.at(-1)}`);
 else { fails++; console.log(`FAIL  IR-9 (merged with main): exit ${r.status ?? r.signal}\n      ${tail.filter((l) => /^FAIL|Error/.test(l)).slice(0, 20).join("\n      ") || tail.slice(-10).join("\n      ")}`); }
-process.exit(fails ? 1 : 0);
+if (!fails) process.exit(0);
+// ── review I1: a failure that main has too is main's, said as a warning, never every PR's red
+const arg = (n) => { const k = process.argv.indexOf(n); return k > 0 ? process.argv[k + 1] : null; };
+const baseRev = arg("--base"); let baseStudio = arg("--base-studio"), wt = null;
+if (!baseRev && !baseStudio) process.exit(1);
+const TOP = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd: here, encoding: "utf8" }).stdout.trim();   // this tool's repository
+const compare = () => {
+  if (!baseStudio) {
+    wt = mkdtempSync(join(tmpdir(), "pwm-base-"));
+    const add = spawnSync("git", ["-C", TOP, "worktree", "add", "-q", "--detach", wt, baseRev], { encoding: "utf8" });
+    if (add.status !== 0) { console.log(`STOP  plain-words-merged: main's tree ${baseRev} not checked out (${add.stderr.trim().slice(0, 160)}): the failure stands`); return 1; }
+    baseStudio = join(wt, "ai-workers", "problem-1-pathway-setup-and-form-filling", "prototype", "studio");
+    if (!existsSync(join(baseStudio, "node_modules"))) symlinkSync(join(STUDIO, "node_modules"), join(baseStudio, "node_modules"));
+  }
+  const b = spawnSync(process.execPath, [fileURLToPath(import.meta.url), "--studio", baseStudio], { encoding: "utf8", timeout: 300_000 });
+  if (b.status === 1) { console.log(`WARN  plain-words-merged: the same scan fails on main (${baseRev ?? baseStudio}) too: main is red, not this change; warning only\n      ${(b.stdout ?? "").trim().split("\n").filter((l) => /^FAIL/.test(l)).join("\n      ")}`); console.log("::warning title=plain words (L-PIPE8 P3)::the K13 or IR-9 scan fails on main too: fix main"); return 0; }
+  console.log(`FAIL  plain-words-merged: main (${baseRev ?? baseStudio}) passes ${b.status === 0 ? "both scans" : `(exit ${b.status})`}: this change brings the old word`);
+  return 1;
+};
+let code = 1;
+try { code = compare(); } catch (e) { console.log(`STOP  plain-words-merged: main's tree not compared (${String(e.message).slice(0, 160)}): the failure stands`); code = 1; } finally {
+  if (wt) { spawnSync("git", ["-C", TOP, "worktree", "remove", "--force", wt]); rmSync(wt, { recursive: true, force: true }); }
+}
+process.exit(code);

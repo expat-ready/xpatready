@@ -28,6 +28,16 @@ F="$C/web/src/pwm-fixture.tsx"
 printf 'export const Fixture = () => <a title="x">{"Open the case view"}</a>;\n' > "$F"
 out=$(run); r=$?
 ok "a fixture adding a forbidden K13 word fails fast (exit 1), naming the file and the word" "$([ $r = 1 ] && grep -q '^FAIL  K13' <<< "$out" && grep -q 'web/src/pwm-fixture.tsx: Case view' <<< "$out" && echo 1)" "exit $r: $out"
+# review I1: with main's tree beside it, a word main does not have stays a failure; a word main has too is a warning
+cp -R "$C" "$T/base"; rm -f "$T/base/web/src/pwm-fixture.tsx"
+out=$(node "$TOOLS/plain-words-merged.mjs" --studio "$C" --base-studio "$T/base" 2>&1); r=$?
+ok "with --base-studio: main clean, the change's word still fails (exit 1)" "$([ $r = 1 ] && grep -q 'passes both scans: this change brings the old word' <<< "$out" && echo 1)" "exit $r: $out"
+cp "$F" "$T/base/web/src/pwm-fixture.tsx"
+out=$(node "$TOOLS/plain-words-merged.mjs" --studio "$C" --base-studio "$T/base" 2>&1); r=$?
+ok "... the same word on main too: a warning, exit 0 (a red main never turns every PR red)" "$([ $r = 0 ] && grep -q '^WARN  plain-words-merged: the same scan fails on main' <<< "$out" && grep -q '^::warning title=plain words' <<< "$out" && echo 1)" "exit $r: $out"
+before=$(git -C "$ROOTD" worktree list | wc -l)
+out=$(node "$TOOLS/plain-words-merged.mjs" --studio "$C" --base HEAD 2>&1); r=$?
+ok "with --base <rev> (a git worktree of main's tree): clean there, so exit 1; the worktree is removed after" "$([ $r = 1 ] && grep -q 'passes both scans' <<< "$out" && [ "$(git -C "$ROOTD" worktree list | wc -l)" = "$before" ] && echo 1)" "exit $r: $out"
 rm -f "$F"
 
 printf 'export const Fixture = () => <p>Welcome to Expat Ready</p>;\n' > "$F"
@@ -46,7 +56,7 @@ ok "a missing IR-9 suite stops (exit 2, fails closed)" "$([ $r = 2 ] && echo 1)"
 CI="$ROOTD/.github/workflows/ci.yml"
 fast=$(awk '/^  fast:$/{f=1} f&&/^  [a-z-]+:$/&&!/^  fast:$/{exit} f' "$CI")
 step=$(awk '/^      - name: .*L-PIPE8 P3\)/{f=1; print; next} f && /^      - /{exit} f' <<< "$fast")
-ok "ci.yml's fast job has the step, running the tool, with no condition of its own" "$(grep -q 'run: node "$P/tools/plain-words-merged.mjs"' <<< "$step" && ! grep -qE '^        if:' <<< "$step" && echo 1)" "$step"
+ok "ci.yml's fast job has the step, running the tool against main's side of the test merge, with no condition of its own" "$(grep -q 'run: node "$P/tools/plain-words-merged.mjs" --base "$(git rev-parse HEAD^1)"' <<< "$step" && ! grep -qE '^        if:' <<< "$step" && echo 1)" "$step"
 order=$(grep -nE 'name: the test merge on main|name: tooling route, the packages|name: set up like a cloud session|L-PIPE8 P3\)' <<< "$fast" | cut -d: -f1 | tr '\n' ' ')
 read -r m s1 s2 p3 <<< "$order"
 ok "... after the test merge and after both routes' installs" "$([ -n "${p3:-}" ] && [ "$p3" -gt "$m" ] && [ "$p3" -gt "$s1" ] && [ "$p3" -gt "$s2" ] && echo 1)" "lines: $order"

@@ -6,8 +6,9 @@ It evaluates the queue_conditions the way Mergify does (the first queue, in file
 list such as files or check-success, "attr=x" holds when any item equals x and "-attr=x" when none does) on fixed PRs,
 and checks what every queue keeps: base main, no draft, a head in this repository (a fork's PR never queues by itself),
 and the checks ci, pr-rules, pr-suites (P-822) and Claude Approvals green. No label queues a PR and there are no priority rules.
-Order (P-861): verdicts (a qa verdict: every file a record, a "qa:" title, qa/CAPABILITIES.md changed; P-664), product-alone
-(L-PIPE8 P2: a permission, money or migration path under prototype/, batch_size 1), product
+Order (P-861): verdicts (a qa verdict: every file a record, a "qa:" title, qa/CAPABILITIES.md changed; P-664), product
+(at least one file outside the pipeline and records paths, none risky), product-alone (L-PIPE8 P2: a permission, money or
+migration path under prototype/, batch_size 1)
 (at least one file outside the pipeline and records paths), pipeline (every file a pipeline path or a record, at least
 one not a record; P-717 (a), P-847), records (every file a record). Records are told by their files: each fixed PR
 lists its files, tools/records-only.sh is-records (the one definition of a record) must agree with the case, and the
@@ -156,6 +157,7 @@ CASES = [  # what, files, a record by records-only.sh's definition?, the queue i
     case("a money path with plain app code: product-alone", [f"{A}/api/src/client-money/ledger.ts", f"{A}/web/src/App.tsx"], False, "product-alone"),
     case("fees as a word: product-alone; coffee is not: product", [f"{A}/api/src/fees.ts"], False, "product-alone"),
     case("a file named coffee is not fees: product", [f"{A}/api/src/coffee.ts"], False, "product"),
+    case("a run record whose hash holds fee is not fees (review N2): product", [f"{P}/prototype/p2/runs/studio-document-read-37fee456.json"], False, "product"),
     case("a record named for money: records, never product-alone", [f"{R}/screens/FO-7/money-notes.md"], True, "records"),
     case("a tool named for stripe: pipeline, never product-alone", [f"{R}/tools/stripe-check.sh"], False, "pipeline"),
     case("a migration with pr-suites red: no queue", [f"{A}/prisma/migrations/20261208000000_cases__x/migration.sql"], False, None, checks=("ci", "pr-rules", APPROVALS), failed=("pr-suites",)),
@@ -164,7 +166,7 @@ CASES = [  # what, files, a record by records-only.sh's definition?, the queue i
     case("a migration with an XFA engine change and xfa-engine green: product-alone", [f"{A}/prisma/migrations/20261208000000_cases__x/migration.sql", "packages/xfa-engine/src/x.ts"], False, "product-alone", checks=X),
     case("a migration from a fork: no queue", [f"{A}/prisma/migrations/20261208000000_cases__x/migration.sql"], False, None, repo="someone/xpatready"),
 ]
-ORDER = ["verdicts", "product-alone", "product", "pipeline", "records"]
+ORDER = ["verdicts", "product", "product-alone", "pipeline", "records"]
 NEED = ("base=main", "-draft", f"head-repo-full-name={REPO}", "check-success=ci", "check-success=pr-rules", "check-success=pr-suites", f"check-success={APPROVALS}".replace(" ", ""))
 
 
@@ -248,9 +250,10 @@ def mutations(cfg):
         ("pipeline takes records-only PRs", drop("pipeline", lambda x: x.startswith("files~=^(?!"))),
         ("product no longer needs xfa-engine for an engine change (B170a)", drop_or("product", "xfa-engine")),
         ("pipeline no longer needs xfa-engine for its workflow (B170a)", drop_or("pipeline", "xfa-engine")),
-        ("pipeline listed before product (P-861)", m(lambda qs, c: c.update(queue_rules=[c["queue_rules"][i] for i in (0, 1, 3, 2, 4)]))),
+        ("pipeline listed before product (P-861)", m(lambda qs, c: c.update(queue_rules=[c["queue_rules"][i] for i in (0, 3, 1, 2, 4)]))),
         ("verdicts listed after records (P-664)", m(lambda qs, c: c.update(queue_rules=[c["queue_rules"][i] for i in (1, 2, 3, 4, 0)]))),
-        ("product listed before product-alone (L-PIPE8 P2)", m(lambda qs, c: c.update(queue_rules=[c["queue_rules"][i] for i in (0, 2, 1, 3, 4)]))),
+        ("product-alone listed before product (L-PIPE8 P2 review N1: it would outrank product batches)", m(lambda qs, c: c.update(queue_rules=[c["queue_rules"][i] for i in (0, 2, 1, 3, 4)]))),
+        ("product takes risky PRs (its L-PIPE8 -files condition gone)", drop("product", lambda x: x.startswith("-files~=^ai-workers"))),
         ("product-alone takes any product PR (its files condition gone)", drop("product-alone", lambda x: x.startswith("files~="))),
         ("product-alone batches two (L-PIPE8 P2)", m(lambda qs, c: qs["product-alone"].update(batch_size=2))),
         ("product-alone no longer needs xfa-engine for an engine change (B170a)", drop_or("product-alone", "xfa-engine")),
@@ -278,7 +281,7 @@ def main():
     rest = [x for x in found if not any(x.startswith(c["what"] + ":") for c in CASES)]
     for x in rest: failed += 1; print(f"FAIL  {x}")
     if not rest:
-        passed += 1; print("PASS  order verdicts, product-alone, product, pipeline, records; every queue keeps base main, no draft, a head in this repository, green ci, pr-rules, pr-suites and Claude Approvals; no label, no priority rule, no interruption")
+        passed += 1; print("PASS  order verdicts, product, product-alone, pipeline, records; every queue keeps base main, no draft, a head in this repository, green ci, pr-rules, pr-suites and Claude Approvals; no label, no priority rule, no interruption")
     for what, broken in mutations(cfg):   # caught = the break adds a problem the real configuration does not have
         if set(problems(broken)) - set(found): passed += 1; print(f"PASS  caught: {what}")
         else: failed += 1; print(f"FAIL  not caught: {what}")
