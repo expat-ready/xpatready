@@ -172,7 +172,11 @@ await main("C7.8", "Add a library form to one filing", async () => {
   const asClient = await call("GET", `/runtime/filings/${fP}/addable-forms`, undefined, CLIENT);
   const asAuthor = await add(fP, { form: blank?.form }, AUTHOR);
   const asOther = await call("GET", `/runtime/filings/${fP}/addable-forms`, undefined, FIRM_READERS.solo);
-  ok("C7.8-12 fail: a client 403, a configuration person 403, another firm 404", asClient.status === 403 && asAuthor.status === 403 && asOther.status === 404, [asClient.status, asAuthor.status, asOther.status]);
+  // CS-W4 part 2 (batch run 47777288985, Lead 50): the configuration person works in no firm (samples/firms.json lists no
+  // one; firms.ts: "configuration people and clients have none"), so the case door finds no firm and the request runs with
+  // none. Behind part 2's wall on filing that reads no filing: 404, as for another firm, before any role check. Either way
+  // nothing of the filing is read or changed.
+  ok("C7.8-12 fail: a client 403, a configuration person (no firm) 404 as another firm, another firm 404", asClient.status === 403 && asAuthor.status === 404 && asOther.status === 404, [asClient.status, asAuthor.status, asOther.status]);
 
   // 19 (QA-355, tech lead's ruling on #1446): release forms unchanged by an add. On a case whose facts are all answered,
   // every form that fills is added and then removed: every release form's lines for that person (written, to fix, what it still
