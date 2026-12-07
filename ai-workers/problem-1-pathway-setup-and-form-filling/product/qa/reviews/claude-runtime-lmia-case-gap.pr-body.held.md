@@ -69,7 +69,8 @@ Card unchanged: no; a row file beside the cases card.
 * Breaker round 2 (same diff): Changes on 4b87b3ae54.
   * N1 (Major): the reset's one-statement delete failed on the immediate NO ACTION key. Fixed in 8b56e82a47: the key is deferred to commit, and a test runs the reset-shaped delete.
   * M1, m1 and m2 held; M2 is not re-raised.
-* Round 3 (breaker: 53d48a25c9..8b56e82a47; reviewer: 4b87b3ae54..8b56e82a47, also dropping its doubled-comment Nit): pending.
+* Opus reviewer round 3 (4b87b3ae54..8b56e82a47): Approve 8b56e82a4751b1f23bc53ec35a4313e077204d68, with 0 Important and 0 Nit. Under REVIEW.md §6 this round counts only with the Lead's `Lead allows round 3:` line (Question 5).
+* Breaker round 3 (53d48a25c9..8b56e82a47): pending.
 
 Reviewer: pending (round 3 on 8b56e82a47; re-stamp head to follow).
 
@@ -82,8 +83,10 @@ Cost: US$0.
 3. **Left-out work (reviewer, P-582):** the draft brief records Lead rulings on #1882 that the printed row does not carry: employer facts keyed to `fo_company_id`, `STREAM_CHANGED` in the close outcomes (AG-17-13), `corp_consistency_capture` (AG-17-32), `removed_at` plus a positions-count trigger, `other_channels_note`, and the refusal root cause and note (AG-17-41). Does the row stand as printed, with these as X-rows? Recommendation: X-rows on CS-98b-d, which need them.
 4. **For CS-98b (reviewer):** the demo reset deletes `case_client` while `corp_employer_location` points at it (RESTRICT), and corp_ tables have no `workspace_id`, so the orphan sweep never sees them. CS-98b must delete locations before clients in the reset. Also (reviewer round 2): a permit case's NO ACTION key refuses one workspace's reset while a position in another workspace of the same firm names one of its cases. CS-98b keeps a permit case in the file's own workspace, or clears it before a reset.
 
+5. **Round 3 (REVIEW.md §6):** the breaker's round 2 found N1 after the reviewer's round-2 Approve, so its fix needed a third reviewer round (Approve 8b56e82a47). The re-stamp after #5534/#5606 will move the head again, changing only the migration folder's name and the rollback's name line. Please post `Lead allows round 3:` covering the N1 fix and the re-stamp diff, or name a fresh reviewer.
+
 ## Status (P-557, in case this lane stops)
-Done: schema, migration, test and walls entry; breaker and reviewer rounds 1-2 fixed; pushed on 8b56e82a47. Waiting on: round 3 of both. #5534 and #5606 are still open (checked 7 Dec). Next: once they merge, re-stamp after 20261207110000 (later than main's newest), re-run the three suites plus the demo reset and checkpoint load with exit codes, stage `Reviewer: Approve <sha>`, rename this file to `.pr-body.md` and push, so the qa PR opener opens it.
+Done: schema, migration, test and walls entry; breaker and reviewer rounds 1-2 fixed; pushed on 8b56e82a47. Waiting on: breaker round 3; the Lead's round-3 line (Question 5). #5534 and #5606 are still open (checked 7 Dec). Next: once they merge, re-stamp after 20261207110000 (later than main's newest), re-run the three suites plus the demo reset and checkpoint load with exit codes, stage `Reviewer: Approve <sha>`, rename this file to `.pr-body.md` and push, so the qa PR opener opens it.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
