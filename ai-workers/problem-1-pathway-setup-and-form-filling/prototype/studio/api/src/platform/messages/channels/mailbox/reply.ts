@@ -61,8 +61,8 @@ export class MailboxReplies {
   }
 
   async reply(ctx: StaffContext, emailId: string, body: unknown): Promise<SentAsMailbox> {
+    if (!UUID.test(emailId)) return notFound();   // a bad id is 404 before the body is read (PF-28)
     const b = parseInput(ReplyBody, body ?? {});
-    if (!UUID.test(emailId)) return notFound();
     return withFirm(ctx.firmId, async () => {
       const e = await this.d.db.msgEmail.findFirst({ where: firmScope(ctx.firmId, { id: emailId.toLowerCase() }),
         select: { id: true, direction: true, rfcMessageId: true, references: true, threadKey: true, fromAddress: true, toAddresses: true, ccAddresses: true, subject: true, filedId: true,
@@ -90,8 +90,8 @@ export class MailboxReplies {
   }
 
   async compose(ctx: StaffContext, mailboxId: string, body: unknown): Promise<SentAsMailbox> {
-    const b = parseInput(ComposeBody, body ?? {});
     if (!UUID.test(mailboxId)) return mailboxNotFound();
+    const b = parseInput(ComposeBody, body ?? {});
     return withFirm(ctx.firmId, async () => {
       const m = await this.d.db.msgMailbox.findFirst({ where: firmScope(ctx.firmId, { id: mailboxId.toLowerCase() }), select: { id: true, ownerStaffId: true, status: true } });
       // A colleague's own mailbox is not shown to anyone else at all: not found.
