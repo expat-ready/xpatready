@@ -1,3 +1,27 @@
+## Round 3 (Lead 46): results on head aae6a748401e41e99d6991aee673e4c2fa980b67
+* The commit that adds this file changes only this file and review-r3.md; app code is unchanged since 066e5633f.
+
+**Results on head aae6a748401e41e99d6991aee673e4c2fa980b67:**
+* **j_70, recorded walks** (`walk.mjs j_70`, the walks recorder, fresh isolated copy each time): 29/29, 29/29, 29/29, each exit 0.
+* **Fresh reviewer** (Opus, whole diff against cea92632c, REVIEW.md §6): Approve, 0 Important, 2 Nits, both non-blocking.
+  * The check's F1 relies on the hand-back landing within its idle and frame waits, and F2 confirms that timing. It is worth a comment line.
+  * The "walks on GitHub" Done-when line is not yet met (see below).
+  * App code is unchanged since 066e5633f (round 2: Approve). The commits after it are records only.
+* **The 401 part** is closed as not reproduced (Lead 46), in the PR body and on QA-866's row in `qa/BUGS.md`.
+
+**Please do (a lane may not dispatch, label or mark ready, P-911):**
+1. Post the gate line: `Fresh reviewer: Approve aae6a748401e41e99d6991aee673e4c2fa980b67`
+2. Start j_70 on walks. The PR's own walk plan skips it: no journey imports web code, as `walk-plan.mjs` answers. Command: `gh workflow run walks.yml --ref claude/fervent-tesla-o9wvd8 -f journeys=j_70`
+3. Mark the PR ready and add the label when the walk is green.
+
+**Question:** round 1 found three focus moves this row does not touch, all Pre-existing:
+* the sign-in card after a 401 mid-upload;
+* the sign-in hand-back in every line that asked;
+* the fee receipt at `submission.tsx:166`.
+
+Recommendation: one Minor runtime row for all three.
+
+
 ## Gate lines (for the Lead; a lane never dispatches, labels or merges, P-911)
 * Walks on GitHub for j_70 (the PR's own walk plan skips it: no journey imports web code): `gh workflow run walks.yml --ref claude/fervent-tesla-o9wvd8 -f journeys=j_70`
 * The fresh reviewer's line on the final head is posted on the PR as a "Question for the tech lead" comment. Please post it as the gate line, then mark the PR ready and add the label.
