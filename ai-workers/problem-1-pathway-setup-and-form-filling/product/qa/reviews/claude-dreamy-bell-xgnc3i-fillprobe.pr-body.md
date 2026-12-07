@@ -43,7 +43,8 @@ Stop after 3 tries on the same test and ask the tech lead.
 * `check_csw4_walls` **43/43**, `check_pf12_walls` **111/111**.
 * Mutation: with `fill_queue_probe` made SECURITY INVOKER, both part 3c probe lines fail (the count reads 1, and the rights line names INVOKER); restored.
 * Rollback on a fresh copy: forced tables 206 → 205, `fill_queue_probe` gone (1 → 0), the two trigger functions back to INVOKER with no pinned search_path and EXECUTE for PUBLIC (as on main), and the migration row removed.
-* The suites that touch `form_instance`: (running)
+* Round 1's head (fc8533ee38 + the missing-case line): `check_csw4_walls` **48/48**, `check_csw3_firm_scope` **162/162**, `check_pf12_walls` **111/111**, `check_m1_health` **22/22**.
+* The suites that touch `form_instance`: (to run on the round 2 head; the first batch was lost to a container restart)
 
 **Status (P-557):** branch `claude/dreamy-bell-xgnc3i-fillprobe`, stacked on #5534's head 230302d955. Done: the migration, the probe, health.ts, the gate lists, the pass and fail lines, rollback proof. In flight: the form_instance suites, the reviewer and the breaker (permissions). Next: once #5534 merges, merge main, re-run, open the draft PR.
 
@@ -58,7 +59,7 @@ Cost: US$0 (no model call, live AI off).
 * I1 (ALLOW count 4 → 3): fixed. I2 and breaker M1 (restart recovery and no-firm mark): fixed with the two functions above. I3 (m1_health proved nothing): a counted waiting copy and a refused probe.
 * N1 (the guard cannot fire): a comment says why it stays. Breaker m1 (the reader inherits CREATE through xr_studio, as before this part): the migration's comment now says so; no function it owns builds SQL from input. Breaker m2 (cross-firm count in /api/health, as before): Lead 49's design.
 
-**Stopped after 3 tries (round 1's test lines, `check_csw4_walls`):** `check_m1_health` 22/22 and `check_csw4_walls`' other part 3c lines pass (the probe's three, the restart's two, "a copy whose case has a firm is never touched"). The last line, a copy whose case has no firm, fails with the exact error: `ERROR:  null value in column "firm_id" of relation "runtime_case" violates not-null constraint`. Tries: (1) the seed's copies point at no case, so "never touched" saw a mark; (2) `case_firm_from_key` (an ALWAYS trigger) refused the test's case row; (3) the case row with no firm is refused by `runtime_case.firm_id NOT NULL`. Proposed fix (not made): the pass line uses the seed's own state, a copy whose case no longer exists (the only "no firm" a case can have now), which try 1 showed is marked.
+**After the 3-try stop (Lead 50, 7 Dec):** the no-firm pass line now uses a copy whose case no longer exists (the only case with no firm, since `runtime_case.firm_id` is NOT NULL). Lead 50 kept `fill_queue_restart` and `fill_copy_no_case_firm` (Q1) and agreed that whichever of #5606 and this part merges second adds the other's tables (Q2).
 
 **Questions for the tech lead**
 1. **Two more definer functions than option 1 named (review I2).** The start-up recovery and the no-firm mark read `form_instance` with no firm set, like the probe; I gave them the probe's shape rather than a bypass use (which would need a BYPASS_USES entry and an audit line per firm at each start). Recommendation: keep them. Say if you want the bypass route instead.
