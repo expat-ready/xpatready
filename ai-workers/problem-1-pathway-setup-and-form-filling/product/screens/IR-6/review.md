@@ -171,3 +171,31 @@ Not re-run (diff-only round, no behaviour change). The earlier score stands.
 
 **Verdict: Approve.** There is no open Important.
 Fresh reviewer: Approve beb12d2e4dfd32c346afd36bcffb5563106f91c3
+
+## Round 5 (diff only: the sections list below the index)
+0 Important, 0 Nit, 0 Pre-existing.
+
+A fresh reviewer context read only `git diff 86500127b0 c31ffe7e17` (86500127b0 is records only after the approved code head beb12d2e4d). It changes one line of code, `web/src/runtime/questionnaire.tsx:916`, plus a two-line comment. This is a fix PR. It fixes the **root cause** of batch #5777 shard 17's axe `target-size` failure in `check_runtime_r1c.cjs`: the Agent view's sticky sections list stuck at `top-4`, so it slid under IR-6's sticky "On this page" index (`case-index.tsx:82`, `sticky top-14 z-20`), and the index covered the list's links. The fix places the list below the index. It does not hide the axe rule or move the test.
+
+### Evidence run
+* **(a) The fix is right, and the values compile.** I ran the repository's own Tailwind 4.3.1 (`@tailwindcss/node` `compile`) on both classes. It produced `top: var(--case-jump,1rem);` and `max-height: calc(100vh - var(--case-jump,1rem) - 1rem);`, so the underscores become spaces and the comma fallback holds. `case-index.tsx:44` sets `--case-jump` to 56 px (the frame bar) + the index's measured height + 16 px. It does this in a layout effect, before paint, and a ResizeObserver keeps the value current when the index row wraps. So the list's top edge sits 16 px below the index's bottom edge. The `max-h` subtracts the same offset plus 1rem, so the list's last links stay inside the viewport. Before the fix, `top-4` with `100vh-2rem` gave the same 1rem margin at both ends. The fix keeps that margin and only moves the list's top.
+* **(b) No page has a stale or wrong value.** `AgentView` is reached only through `Questionnaire` with `mode="agent"` (`questionnaire.tsx:390`), and that is rendered only at `cases.tsx:515`. `<CaseIndex />` (`cases.tsx:484`) is a sibling in the same branch, so the two mount and unmount together.
+  * The client's questionnaire route (`cases.tsx:575`, `mode="sqr"`) renders `Sqr`, not this list. `link-page.tsx` also uses `Sqr`.
+  * When the reader leaves the case page, `case-index.tsx:46` removes the property on unmount.
+  * When the reader moves from one case to another, either the instance is kept (the value is still correct for the same index) or React runs the old cleanup before the new layout effect.
+  * `index.css:18` (`scroll-padding-top`) reads the same variable. It was already reviewed in round 1 and is unchanged.
+  * No other file reads `--case-jump`.
+* **(c) No test pins `top-4`.** `grep -rn "top-4" …/studio/tests` returns nothing, and neither does `calc(100vh-2rem)`. The only other `top-4` uses are in `branding-page.tsx:214` and `templates-page.tsx:206`. Both are unrelated and unchanged.
+* I did not start an isolated copy, at the caller's request (:4430 and :4446 are not mine to use). The builder reports `check_runtime_r1c.cjs` 141/141 with the fix on an isolated copy. The change is a CSS class only, so no typecheck is affected.
+
+### Earlier findings
+None was open as an Important at beb12d2. N-5 and N-6 are optional Nits, and this diff does not touch them.
+
+### New findings (in this diff)
+None.
+
+### Journey score
+Not re-run (diff-only round). The only visible change is that, on the case page, the Agent view's sections list now stops below the index instead of under it. The earlier score stands.
+
+**Verdict: Approve.** There is no open Important.
+Fresh reviewer: Approve c31ffe7e179b6743a1b94f138e41afa20bb1519b

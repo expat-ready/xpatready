@@ -66,9 +66,12 @@ Question for the tech lead (5): round 3 was a third round of the same review (RE
 
 Lead 50 allowed round 3 and kept questions 1 to 4 as recommended (https://github.com/expat-ready/xpatready/pull/5724#issuecomment-7477607073).
 
-Fresh reviewer: Approve beb12d2e4dfd32c346afd36bcffb5563106f91c3
+* Merge batch #5777 (run 47816092502) shard 17 failed `tests/runtime/check_runtime_r1c.cjs`: "axe: case-view-section-check … target-size (1)". **A real failure, not a flake:** alone on 8650012 it failed the same way (139/141). The cause: the Agent view's sticky sections list (`questionnaire.tsx`, `sticky top-4`) scrolled under IR-6's sticky "On this page" index, which covered part of one link (220 × 18 px). Fix c31ffe7: the list sticks at `var(--case-jump, 1rem)`, below the index on the case page and 1rem elsewhere as before. `check_runtime_r1c.cjs` alone with the fix: **141/141 (exit 0)**. (The first run's speed-budget line failed at machine load 1.6; it passes in CI and in the second run.)
+* Round 5 (a fresh reviewer, diff only) on c31ffe7: **Approve**, 0 Important. Commits after c31ffe7 are records only.
 
-Reviewer: Approve beb12d2e4dfd32c346afd36bcffb5563106f91c3
+Fresh reviewer: Approve c31ffe7e179b6743a1b94f138e41afa20bb1519b
+
+Reviewer: Approve c31ffe7e179b6743a1b94f138e41afa20bb1519b
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
