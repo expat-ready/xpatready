@@ -26,3 +26,10 @@ Notes for the Lead: 20a5a17 is the last code commit; later commits hold only rev
 
 ---
 For the Lead to do (Lead 48 asked for #5609 to be a draft until the migration/P-600 read and the W5 (AUD-2c) result): convert #5609 to draft. The lane's call was refused by the P-911 hook (lanes may only open their own draft PR or comment), so it is not retried (P-892).
+
+---
+Staged for the Lead to post (round 5, allowed by Lead 48: diff-only 20a5a17..0a1a132, e1f7d8c included; reviewer Approve, breaker Approve):
+
+Reviewer: Approve 0a1a132d26edba14f6f034627cc841a9fd892301
+
+Notes for the Lead: 0a1a132 is the last code commit; later commits hold only review records and the PR body. Still owed before #5609 leaves draft (Lead 48): your migration/P-600 read and the W5 (AUD-2c) result. Breaker m1 bears on your reason 4 (see the PR comment).
