@@ -9,6 +9,7 @@
 // tables only our staff write (feature usage, account manager, demo marker). plat_* rows belong to their own modules'
 // purgers (register, import, custom fields, tasks, files). A floored class (rule 3) has no table here yet: the platform's
 // own billing rows (our_billing) come with the subscription in part 2b; the step's floor path is proven by the test module.
+// Part 2b's purger of those tables registers as "platform.accounts", a name purge.ts requires: until then no firm is purged.
 import type { Prisma } from "@prisma/client";
 import type { FirmPurger, KeptRows, PurgeOrder, PurgeOutcome } from "../../../../ports/firm-purge.ts";
 import type { KeepClass } from "../../../../ports/keep-period.ts";

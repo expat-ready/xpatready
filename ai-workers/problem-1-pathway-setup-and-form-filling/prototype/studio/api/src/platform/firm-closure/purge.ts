@@ -42,8 +42,11 @@ export const BACKUP_DAYS = 35;
 export const backupExpiresAt = (deletedAt: Date) => new Date(deletedAt.getTime() + BACKUP_DAYS * 86_400_000);
 /** Review I1: the record is final, so a firm is purged only once every module that holds a firm's live data has its
  *  purger registered; until then the purge is blocked (PF-11c.modules_missing) and nothing is deleted. Part 2b registers
- *  each; the names are the modules' ports/erasure.ts names (the case side's asked of the release holder). */
-export const PURGE_REQUIRED_MODULES: readonly string[] = Object.freeze(["platform", "front-office", "client-portal", "case"]);
+ *  each; the names are the modules' ports/erasure.ts names (the case side's asked of the release holder). "platform" is
+ *  today's partial platform purger; "platform.accounts" is registered only by part 2b's purger of the platform tables it
+ *  leaves (staff, offices, client accounts, the guarded and our-staff-only tables, the subscription), so the partial one
+ *  alone never lets a firm be recorded as purged (review r2 I1). */
+export const PURGE_REQUIRED_MODULES: readonly string[] = Object.freeze(["platform", "platform.accounts", "front-office", "client-portal", "case"]);
 /** A kept row's firm, whichever spelling it carries (to_jsonb's firm_id, or a mapped firmId; review I3). */
 export const keptRowFirm = (r: Record<string, unknown>): unknown => r.firm_id ?? r.firmId;
 export const purgeKeyOf = (firmId: string, deletionId: string) => `firms/${firmId.toLowerCase()}/purge-${deletionId.toLowerCase()}.jsonl`;
