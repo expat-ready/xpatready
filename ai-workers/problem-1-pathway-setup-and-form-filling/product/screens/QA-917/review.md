@@ -83,3 +83,28 @@ journey; I did not do a headed walk or a break-it pass.
 Verdict: Approve
 
 Reviewer: Approve 81032409a27d043195a2ea7ad55d976ea95ae60e
+
+## Round 2 (diff only: `git diff 81032409a2..972f7e8920`)
+
+**0 Important, 0 Nit, 0 Pre-existing.** The three round-1 Nits are fixed. Nothing new in the diff.
+* **Nit 1 (earlier-stage rows had no firm): fixed.** `j_77.ts:288-292`: the replica-mode fixture now writes `firm_id`
+  from `runtime_case` on the earlier stage's `case_stage` row, its `submission_group` row and its `filing` row. The setup
+  query (`j_77.ts:297-301`) counts the fixture rows whose firm differs from the case's firm, across all four rows. It
+  expects exactly "0 of 4", so each way the fixture can go wrong makes the check fail:
+  * a row with no firm gives "1 of 4";
+  * a missing row gives "0 of 3";
+  * a case with no firm gives "0 of 0".
+* **Nit 2 (label said "case's firm", query compared the filing's): fixed.** The query now compares with
+  `runtime_case.firm_id`, as the label says.
+* **Nit 3 (evidence named the wrong commit): fixed.** `BUGS.md:366` now gives 76/76 on cea92632c4 and 77/77 on the fix
+  branch. The row still has 7 columns.
+* My run on 972f7e8920, from `prototype/`: `walk.mjs j_77 …/scratchpad/rv917b` on its own copy j77 on :4477 gave
+  **77/77 PASS**. The setup line read `{"fixtureFirm":"0 of 4","decision":201}`, and the W7 count and earlier-stage lines
+  pass. Live AI was off; cost US$0.
+* I did not run the failing case (a temporary copy with the submission's firm set to null). By the code it gives
+  "1 of 4" and a 409, which matches the builder's run.
+* The diff also adds the PR body file and this review file. Both are records, out of review scope (§2).
+
+Verdict: Approve
+
+Reviewer: Approve 972f7e89203570863480b40e450b684088564e86

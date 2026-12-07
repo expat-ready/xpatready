@@ -42,6 +42,12 @@ No "Completes:" line: QA-917 is a bug row; R1.77 is not completed by a test hard
 ## Questions
 * Question for the tech lead: should a shared helper write `filing_record` fixtures with the case's firm, so the four suites above cannot drift the same way? Recommendation: a small runtime row; not in this PR.
 
+## Gate line for the Lead (post alone on its line)
+Reviewer: Approve 972f7e89203570863480b40e450b684088564e86
+
+* Round 2 (diff only, Opus): Approve on 972f7e8920, with 0 Important, 0 Nit and 0 Pre-existing; j_77 77/77 on its own copy. Record: `product/screens/QA-917/review.md` (both rounds).
+* The commit after 972f7e8920 is records only: this section and `product/screens/QA-917/review.md`. No test or code changed. A line naming the final head can be had by asking the reviewer to confirm the records-only diff.
+
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 https://claude.ai/code/session_0193mKouj3qgkkST3E7h7BQm
