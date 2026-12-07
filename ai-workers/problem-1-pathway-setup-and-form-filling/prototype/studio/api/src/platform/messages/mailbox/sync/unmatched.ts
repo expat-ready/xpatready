@@ -84,8 +84,8 @@ export class UnmatchedInbox {
 
   /** Files the entry's email to `record` in one action; optionally learns the sender's address for it. */
   async link(ctx: StaffContext, id: string, body: unknown): Promise<{ linked: true; learned: boolean }> {
+    if (!UUID.test(id)) return notFound();   // PF-28: a malformed id is the one 404, before the body
     const { record, learnAddress } = parseInput(LinkBody, body ?? {});
-    if (!UUID.test(id)) return notFound();
     // PF-19ms (challenge M4): filing follows the role's permissions, for one's own personal entries too.
     if (!ctx.keys.includes(RESOLVE_UNMATCHED_KEY)) forbidden("Your role can't file emails — ask a colleague.");
     return withFirm(ctx.firmId, async () => {
