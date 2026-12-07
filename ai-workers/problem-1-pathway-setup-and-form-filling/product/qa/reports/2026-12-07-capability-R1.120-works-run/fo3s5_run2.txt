@@ -1,0 +1,34 @@
+::group::check_fo3s5_calendar_browser.ts failed (exit 1): its FAIL lines and the last 40 lines of ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/var/suites/check_fo3s5_calendar_browser.log
+FAIL  FO-3s6: ?calendar=partial shows the concept's notice (no WCAG 2.2 A/AA violation); Dismiss by keyboard takes it away and returns the focus to Connect Google — {"partialShown":true,"v":[],"dismissReached":true,"focusAfter":"BODY","url":"http://localhost:20435/account/calendar"}
+--- last 40 lines
+PASS  FO-3s5: My account lists Calendar, which opens the section
+PASS  FO-3s5: Not connected, with the concept's intro and one Connect Google (Microsoft hidden, R1.43-later); no WCAG 2.2 A/AA violation — []
+PASS  FO-3s5 J-C3: a cancelled sign-in says it was not finished, nothing is stored; no WCAG 2.2 A/AA violation — []
+FAIL  FO-3s6: ?calendar=partial shows the concept's notice (no WCAG 2.2 A/AA violation); Dismiss by keyboard takes it away and returns the focus to Connect Google — {"partialShown":true,"v":[],"dismissReached":true,"focusAfter":"BODY","url":"http://localhost:20435/account/calendar"}
+PASS  FO-3s5 K1: by keyboard, Connect Google then Allow brings the person back Connected, the main calendar ticked and chosen for bookings; no WCAG 2.2 A/AA violation — []
+PASS  FO-3s5: the read-only calendar is never offered for bookings (FO-3s5 row: a calendar the person can only read) — ["Do not add my bookings","My calendar (Sample) (main)","Family (Sample)"]
+PASS  FO-3s5 K1: Family ticked with Space and saved with Enter; the server keeps both ticks — {"tick":true,"save":true,"ids":"primary,family"}
+PASS  FO-3s5 J-C4: a refused connection is marked broken on the next read; the page says Needs reconnecting with Reconnect; no WCAG 2.2 A/AA violation — []
+PASS  FO-3s4 (J-C4): while the connection is broken the public page still offers the host's hours — {"slotsBefore":160,"slotsDuring":160}
+PASS  FO-3s5 J-C4: Reconnect (keyboard) brings it back Connected with the person's choices kept
+PASS  FO-3s5 W: another firm's staff and the Owner each reach only their own connection (not connected); a path naming the host is the one not-found; a body or query naming one is refused 422; the host's connection is untouched — {"bDel":200,"oDel":200,"oNamed":404,"bNamed":404,"oBody":422,"oQuery":422}
+PASS  FO-3s5: Microsoft (R1.43-later) is the one not-found; a forged or unknown sign-in return stores nothing and says it did not work — {"ms":404,"back":"/account/calendar?calendar=failed"}
+PASS  FO-3s5 break M1: the sign-in sets a 10-minute HttpOnly, SameSite=Lax cookie for the callback only; finishing it without that browser's cookie (none, or another state's) says it did not work and stores nothing — {"setCookie":"xr_calendar_signin=MGauDsIMpH2M3Oax-YJbYhhL5gPEPa79thrm4QiBbt4; Path=/api/public/calendar; Max-Age=600; HttpOnly; SameSite=Lax","none":"/account/calendar?calendar=failed","other":"/account/calendar?calendar=failed"}
+PASS  FO-3s5 break M1 pass: the same sign-in finished in the browser that started it connects (and the cookie is cleared) — "/account/calendar?calendar=connected"
+PASS  FO-3s5 break m6: the test calendar refuses 31 February and 25:00 (422) — {"badDay":422,"badTime":422}
+PASS  FO-3s5 break m1: an address with ?calendar=__proto__ shows the section, with no banner
+PASS  FO-3s5 break m1 fail: ?calendar=connected shows its banner
+PASS  FO-3s5: at 375 px the section fits with no sideways scroll and no WCAG 2.2 A/AA violation — []
+PASS  FO-3s5: at 1024 px the section fits with no sideways scroll and no WCAG 2.2 A/AA violation — []
+PASS  FO-3s5: at 1440 px the section fits with no sideways scroll and no WCAG 2.2 A/AA violation — []
+PASS  FO-3s5 D1: Disconnect asks "Disconnect Google?" with "Your slots will use your Expat Ready hours." and Keep; no WCAG 2.2 A/AA violation — []
+PASS  FO-3s5 D1: Escape and Keep keep the connection and return the focus to Disconnect — {"back1":true,"back2":true}
+PASS  FO-3s5 D1: Disconnect deletes the tokens; the page says Not connected and that the calendar was disconnected; no WCAG 2.2 A/AA violation — []
+PASS  FO-3s5: each change wrote its audit line (connected, choices, disconnected), with no token in it — "calendar.connected,calendar.choices_changed,calendar.reconnected,calendar.connected,calendar.disconnected,calendar.disconnected"
+
+23/24 passed
+::endgroup::
+| Suite | Result | Time | Last line |
+|---|---|---|---|
+| check_fo3s5_calendar_browser.ts | FAIL | 12 s | exit 1: FAIL  FO-3s6: ?calendar=partial shows the concept's notice (no WCAG 2.2 A/AA vio |
+commit d980a5a2ab · only the chosen suites ran (--changed ) · logs in ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/var/suites · copies named qa_*, ports +16000
