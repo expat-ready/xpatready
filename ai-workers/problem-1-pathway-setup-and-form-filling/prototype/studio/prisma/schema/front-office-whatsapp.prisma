@@ -1,6 +1,6 @@
-// front-office-whatsapp.prisma — a firm's own WhatsApp Business account and its synced templates (FO-11 parts (b), (c)).
-// Owner: Lead B (front office). One file per area (DB-SPLIT, P-600): its only line elsewhere is the back-relation under
-// the "whatsapp (FO-11)" slot line on PlatformFirm (platform.prisma).
+// front-office-whatsapp.prisma — a firm's own WhatsApp account and its synced templates (FO-11). Owner: Lead B (front office).
+// One file per area (DB-SPLIT, P-600): its only line elsewhere is the back-relation under the "whatsapp (FO-11)" slot line
+// on PlatformFirm (platform.prisma).
 //
 // P-574 (4), AG-16-18; gate note design/tech-gate-whatsapp-2026-12-07.md. One account per firm, connected by the firm's
 // Owner through Meta's Embedded Signup; Meta's verification, template approval and fees are the firm's. Rules Prisma
