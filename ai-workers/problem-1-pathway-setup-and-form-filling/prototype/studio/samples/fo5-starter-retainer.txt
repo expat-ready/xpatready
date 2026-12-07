@@ -26,7 +26,7 @@ Total: {fees.total}
 {code.s24_3_l}(l) Terms of payment: [When fees and disbursements are due, and any interest on unpaid amounts.]
 {code.s24_3_m}(m) Advance payments and refunds: [Any advance payment, and the firm's refund policy.]
 {code.s24_3_n}(n) Additional costs the client may pay: [Explain them.]
-{code.s24_3_o}(o) Conflict of interest: {conflict.disclosure}
+{code.s24_3_o}(o) Conflict of interest, if applicable: [Describe it. To print the conflict check's own disclosure here, the firm adds the conflict disclosure placeholder from the placeholder list.]
 {code.s24_3_p}(p) Original documents the client gives the firm will be returned to the client. [Complete the statement as the Code words it.]
 {code.s24_3_q}(q) The licensee has an obligation of confidentiality under the Code. [Describe how the client's information is kept confidential.]
 {code.s24_3_r}(r) Complaints: [Describe the firm's complaint-handling procedure.]
