@@ -1,19 +1,19 @@
 // IR-14 (second track; design/second-track-IR-rows-2026-12-07.md): what the product covers today, generated from the
 // published releases through GET /api/public/coverage, never typed here. Each combination's newest release: its
-// Program › Category › Sub-category, its release number and date, and its forms with their IRCC numbers, titles and
+// Program › Category › Sub-category, its release ("Release N", the app's one wording) and date, and its forms with their IRCC numbers, titles and
 // editions as the release holds them. P-170: a value is shown as Cited only when the release carries its official
 // address, quote and date; everything else carries "Sample". No person needed; firm staff read the same page.
 import * as React from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
-import { Frame, useWhere } from "@/components/frame";
+import { APP_NAME, Frame, useWhere } from "@/components/frame";
 import { Notice, Pill } from "@/components/ui/controls";
 
-const Form = z.object({ form_number: z.string(), title: z.string(), kind: z.string(), status: z.enum(["always", "conditional"]), editions: z.array(z.string()), quote: z.string().nullable(),
+const Form = z.object({ form_number: z.string(), title: z.string(), kind: z.string(), status: z.enum(["always", "conditional"]), editions: z.array(z.string()),
   cited: z.object({ url: z.string(), page: z.string().nullable(), quote: z.string(), date: z.string() }).nullable(), sample: z.boolean() });
 const Row = z.object({ key: z.string(), pathway: z.string().nullable(), program: z.string(), category: z.array(z.string()), label: z.string(),
-  release: z.object({ version: z.number(), released_at: z.string() }), sample: z.boolean(), forms: z.array(Form) });
+  release: z.object({ label: z.string(), released_at: z.string() }), sample: z.boolean(), forms: z.array(Form) });
 export const Coverage = z.object({ rows: z.array(Row), releases: z.number(), programs: z.number(), forms: z.number(), sample_rows: z.number() });
 type Coverage = z.infer<typeof Coverage>;
 type Row = z.infer<typeof Row>;
@@ -43,21 +43,21 @@ function CombinationCard({ r }: { r: Row }) {
     <section aria-labelledby={id} className="min-w-0 rounded-xl border border-border bg-surface-raised p-4 shadow-sm" data-coverage-row={r.key}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 id={id} className="text-base font-semibold" data-path>{path.join(" › ")}</h3>
-        <p className="flex items-center gap-2 text-xs text-text-muted"><span data-release>Release {r.release.version} · published {day(r.release.released_at)}</span>{r.sample ? <Pill tone="warn"><span data-sample-row>Sample</span></Pill> : null}</p>
+        <p className="flex items-center gap-2 text-xs text-text-muted"><span data-release>{r.release.label} · published {day(r.release.released_at)}</span>{r.sample ? <Pill tone="warn"><span data-sample-row>Sample</span></Pill> : null}</p>
       </div>
       {r.forms.length === 0 ? <p className="mt-2 text-sm text-text-muted">This release lists no forms.</p> : (
-        <div className="mt-3 overflow-x-auto">
+        <div className="mt-3 overflow-x-auto rounded-md focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" tabIndex={0} role="region" aria-label={`Forms in ${path.join(" › ")}`} data-forms-scroll>
           <table className="w-full min-w-[40rem] table-fixed text-left text-sm">
             <caption className="sr-only">Forms in {path.join(" › ")}</caption>
-            <colgroup><col className="w-36" /><col /><col className="w-44" /><col className="w-32" /><col className="w-24" /></colgroup>
+            <colgroup><col className="w-36" /><col /><col className="w-52" /><col className="w-32" /><col className="w-24" /></colgroup>
             <thead className="text-xs text-text-muted"><tr><th scope="col" className="py-1 pr-3 font-medium">Form</th><th scope="col" className="py-1 pr-3 font-medium">Title</th><th scope="col" className="py-1 pr-3 font-medium">Edition</th><th scope="col" className="py-1 pr-3 font-medium">Needed</th><th scope="col" className="py-1 font-medium">Source</th></tr></thead>
             <tbody>
               {r.forms.map((f) => (
                 <tr key={f.form_number} className="border-t border-border align-top" data-form={f.form_number}>
                   <td className="py-1.5 pr-3 font-medium whitespace-nowrap" data-number>{f.form_number}{f.kind !== "data_form" ? <span className="ml-1 text-xs text-text-muted">({KIND[f.kind] ?? f.kind})</span> : null}</td>
                   <td className="py-1.5 pr-3" data-title>{f.title || <span className="text-text-muted">No title in the release</span>}</td>
-                  <td className="py-1.5 pr-3 whitespace-nowrap" data-editions>{f.editions.length ? f.editions.join(", ") : <span className="text-text-muted">Not in the release</span>}</td>
-                  <td className="py-1.5 pr-3 whitespace-nowrap">{f.status === "always" ? "Always" : "When it applies"}</td>
+                  <td className="py-1.5 pr-3 [overflow-wrap:anywhere]" data-editions>{f.editions.length ? f.editions.join(", ") : <span className="text-text-muted">Not in the release</span>}</td>
+                  <td className="py-1.5 pr-3 whitespace-nowrap" data-needed>{f.status === "always" ? "Always" : "When it applies"}</td>
                   <td className="py-1.5"><FormSource f={f} /></td>
                 </tr>
               ))}
@@ -71,7 +71,7 @@ function CombinationCard({ r }: { r: Row }) {
 
 export function CoveragePage() {
   const q = useQuery({ queryKey: ["public", "coverage"], retry: false, gcTime: 0, refetchOnWindowFocus: false, queryFn: load });
-  React.useEffect(() => { document.title = "Coverage · Expat Ready"; }, []);
+  React.useEffect(() => { document.title = `Coverage · ${APP_NAME}`; }, []);
   const groups = React.useMemo(() => {
     const out: { pathway: string; rows: Row[] }[] = [];
     for (const r of q.data?.rows ?? []) { const p = r.pathway ?? "Other"; const g = out.find((x) => x.pathway === p); if (g) g.rows.push(r); else out.push({ pathway: p, rows: [r] }); }
@@ -81,7 +81,7 @@ export function CoveragePage() {
     <Frame area="outside" title="Coverage">
       <Place />
       <section aria-labelledby="coverage-h" className="mx-auto mt-6 min-w-0 max-w-5xl" data-coverage>
-        <h1 id="coverage-h" className="text-xl font-semibold">What Expat Ready covers today</h1>
+        <h1 id="coverage-h" className="text-xl font-semibold">What {APP_NAME} covers today</h1>
         <p className="mt-1 text-sm text-text-muted">Built from the published configuration releases: each program, category and form below is read from its newest release, never typed by hand. A program that is not published yet is not listed.</p>
         {q.isPending ? <p role="status" className="mt-6 text-sm text-text-muted">Loading the coverage…</p>
           : q.isError ? <Notice tone="danger" title="Coverage could not be loaded" className="mt-6">{(q.error as Error).message}</Notice>
