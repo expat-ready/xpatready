@@ -20,6 +20,7 @@ Rulings sit beside the levels: founder decisions (`P-n`), the founder's asks (`A
 | `IDX-` | Index row of the rule register, pointing at decisions kept word for word in a side file | ruling | `RULES.md`, `rules/*.md` |
 | `G-` | Goal rows of the rule register (G-847); in "G-4 candidates", the G-4 class of prose-only rules | ruling | `RULES.md`, `rules/prose-only-g4-candidates.md` |
 | `F-` | Founder rule dated by day (F-6Nov) | ruling | `RULES.md`, `rules/tech-lead.md` |
+| `SB-` | Sandbox rule for the main copy: no sandboxed git merge, abort, hard reset or checkout of `.claude/skills` (SB-1) | ruling | `RULES.md`, `rules/tech-lead.md` |
 | `ENF-` | Enforcer for a decision: the script, hook or CI step that makes a rule bite (ENF-733) | task | `BACKLOG.md`, `RULES.md` "Enforced by" |
 | `LR-` | Lab register row (Intended, Built, Proven) | task | `history/lab-2026-12-06/lab-register-2026-11-27.md` |
 | `OS-` | Operating-system backlog row: the factory's tooling and pipeline (P-828) | task | `design/os-backlog.md` |

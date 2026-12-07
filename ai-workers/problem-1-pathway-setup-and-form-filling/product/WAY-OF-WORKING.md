@@ -80,6 +80,7 @@ Moved word for word, under the same heading, to `rules/way-of-working-detail.md`
 * **No personal names** in files; roles only.
 * `sources/`, `code/` and `archive/` are read-only references.
 * **Never force-push** or rewrite history; commit and push only on your own branch.
+* **SB-1 (founder order 7 Dec, P-214):** no git merge, merge --abort, reset --hard or checkout that touches `.claude/skills` from a sandboxed Bash in the main copy; lead-sync.sh does merges there (the sandbox cannot write `.claude/skills`, so these stop half-way and freeze the copy). Enforced by `tools/lead-sync-gate.sh` (PreToolUse); test `tools/check-lead-sync.sh`.
 * **New technology** only through `STANDARDS.md` §1 with the founder's OK, recorded in `ENVIRONMENT.md`.
 
 ## Tech lead housekeeping (moved from the lead skill word for word, 6 Nov, to keep the skill under 10 KB, P-203)
