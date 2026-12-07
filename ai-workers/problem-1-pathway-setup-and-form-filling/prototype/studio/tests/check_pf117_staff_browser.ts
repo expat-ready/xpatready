@@ -74,7 +74,7 @@ const fresh = async (width = 1440, height = 900) => { const c = await browser.ne
 const signIn = async (p: Page, email: string) => {
   await p.goto(`${BASE}/system`);
   await p.getByLabel("Work email").fill(email);
-  await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.getByRole("navigation", { name: "Console" }).waitFor({ timeout: 30_000 });
 };
 const toStaff = async (p: Page) => { await p.getByRole("navigation", { name: "Console" }).getByRole("link", { name: "Staff" }).click(); await p.locator("[data-staff-page] table, [data-staff-page] [data-staff-empty]").first().waitFor({ timeout: 30_000 }); };

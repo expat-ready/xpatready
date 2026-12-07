@@ -42,7 +42,7 @@ const signIn = async (f: typeof A): Promise<Page> => {
   const p = await ctx.newPage(); p.on("dialog", (d) => void d.accept()); await autoConfirm(p, true);   // IR-15: the app's own confirm
   await p.goto(`${BASE}/account`);
   await p.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 30_000 });
-  await p.getByLabel("Firm key").fill(f.key); await p.getByLabel("Work email").fill(f.email); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByLabel("Firm key").fill(f.key); await p.getByLabel("Work email").fill(f.email); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.getByLabel("Firm key").waitFor({ state: "detached", timeout: 30_000 });
   return p;
 };

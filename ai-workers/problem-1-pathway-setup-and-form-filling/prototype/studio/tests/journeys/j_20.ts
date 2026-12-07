@@ -142,7 +142,7 @@ const signInAs = async (firmKey: string, email: string): Promise<Page> => {
   const p = await fresh(); p.on("dialog", (d) => void d.accept()); await autoConfirm(p, true);   // IR-15: the app's own confirm
   await p.goto(`${BASE}/account`);
   await p.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 30_000 });
-  await p.getByLabel("Firm key").fill(firmKey); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByLabel("Firm key").fill(firmKey); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.getByLabel("Firm key").waitFor({ state: "detached", timeout: 30_000 });
   return p;
 };

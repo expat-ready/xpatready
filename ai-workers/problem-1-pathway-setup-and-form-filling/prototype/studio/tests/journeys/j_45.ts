@@ -105,7 +105,7 @@ async function signIn(mail: string): Promise<Page> {
   p.on("dialog", (d) => { void (d.type() === "beforeunload" ? d.accept() : d.dismiss()); });
   await autoConfirm(p, false);   // IR-15: the app's own confirm answered no, as the native one was
   await p.goto(`${BASE}/account`);
-  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(mail); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(mail); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.getByLabel("Firm key").waitFor({ state: "detached", timeout: 30_000 });
   return p;
 }

@@ -57,7 +57,7 @@ try {
   const details = async () => { await row.locator("[data-line-menu]").click(); await page.locator('[data-action="file-details"]').click(); await dialog.locator("[data-document-reads]").first().waitFor({ timeout: 15_000 }); };
   const signIn = async (p: Page, email: string) => {
     await dialog.getByLabel("Firm key").fill("sample-firm"); await dialog.getByLabel("Work email").fill(email);
-    await dialog.getByRole("button", { name: "Sign in" }).click();
+    await dialog.getByRole("button", { name: "Sign in", exact: true }).click();
     await p.locator("[data-check-unchanged]").waitFor({ timeout: 30_000 });
   };
 
