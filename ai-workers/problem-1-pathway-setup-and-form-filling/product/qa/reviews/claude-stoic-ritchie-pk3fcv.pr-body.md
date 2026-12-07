@@ -32,6 +32,8 @@ Stop after 3 tries on any failing step and report the exact error on the PR.
 * Pending: run-suites, graph, count-any, walk.
 
 Docs read: none (no new library API; `@radix-ui/react-dialog` as already used in `controls.tsx` and `session-watch.tsx`)
+Card: web-components gets its row fragment `components/MODULE.rows/IR-15.md` (the dialog, its hooks and its test).
+Card unchanged: web-shell, web-pages and web-runtime: each file only swaps `window.confirm` for the shared dialog (one mount line in `main.tsx`); no entry point, invariant, table or test of theirs changes. `api/src/MODULE.cases.md` is 41 lines on main already, not touched here.
 Branch: `claude/stoic-ritchie-pk3fcv` (this cloud session's assigned branch).
 Cost: US$0.
 
