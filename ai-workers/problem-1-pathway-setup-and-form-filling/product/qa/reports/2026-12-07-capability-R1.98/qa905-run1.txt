@@ -1,0 +1,7 @@
+PASS  QA-905 C1 setup: j_98 left a won COMPANY client with contacts on file and a case opened from it (W6) — {"id":"24e8f47e-e880-49ae-866a-0114cf587e64","contacts":["Lenamxd4pvbh28f8","Omarmxd4pvbh28f8","Ravimxd4pvbh28f8"],"caseNo":"C-2026-00002"}
+PASS  QA-905 C2 (P-916 clause 2): the won company's client page names the company and all its contacts, with roles — {"company":"Pine Bakery mxd4pvbh28f8 Ltd","contacts":["Lenamxd4pvbh28f8","Omarmxd4pvbh28f8","Ravimxd4pvbh28f8"],"shown":["Lenamxd4pvbh28f8","Omarmxd4pvbh28f8","Ravimxd4pvbh28f8"],"page":"Back Clients › Pine Bakery mxd4pvbh28f8 Ltd Content Pine Bakery mxd4pvbh2
+PASS  QA-905 C3 (P-916 clause 2): the client page lists the case opened from the won company, and its link opens the case — {"caseNo":"C-2026-00002","listed":true,"url":"http://localhost:4476/cases/0d240c6a-3582-4bfe-9114-3d234dbeba1f"}
+PASS  QA-905 C4 (P-916 clause 2): the case page names the company as employer and all its contacts — "Client: Pine Bakery mxd4pvbh28f8 Ltd (employer) · Contacts: Lenamxd4pvbh28f8 Sample (Primary contact), Omarmxd4pvbh28f8 Sample (HR), Ravimxd4pvbh28f8 Sample (Other)"
+PASS  QA-905 C5 (underneath): the case's principal applicant is one of the company's contacts, never the company — "Ravimxd4pvbh28f8 Sample"
+
+5/5 passed

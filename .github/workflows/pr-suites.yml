@@ -96,6 +96,8 @@ jobs:
     permissions: { contents: read }
     strategy:
       fail-fast: false
+      # P-936 hold made standing (pipeline lane brief from Lead 47, 7 Dec 12:2x IST: the enterprise job cap was 180/180, ~60 of the running jobs second-track parts): a second-track PR runs at most 3 parts at once; every other run is unlimited (30, above the plan's part count). Second track = label "track: second", or a title containing "IR-" or "Track C" or "Track D6", or head branch claude/clever-cannon-39bvg5* (C2) or claude/nice-archimedes-fnd6pg (C3). Undo: delete the max-parallel line.
+      max-parallel: "${{ (contains(github.event.pull_request.labels.*.name, 'track: second') || contains(github.event.pull_request.title, 'IR-') || contains(github.event.pull_request.title, 'Track C') || contains(github.event.pull_request.title, 'Track D6') || startsWith(github.event.pull_request.head.ref, 'claude/clever-cannon-39bvg5') || startsWith(github.event.pull_request.head.ref, 'claude/nice-archimedes-fnd6pg')) && 3 || 30 }}"
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.shards) }}
     env:

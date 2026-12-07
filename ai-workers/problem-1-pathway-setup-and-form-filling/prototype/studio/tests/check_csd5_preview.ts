@@ -4,7 +4,7 @@
 // preview audited), AG-9-16 (signed, never public), AG-9-53 (only those who can see the case), AG-9-20 / AG-9-55 (never an
 // unscanned file), AG-9-32 (every read leaves a record). Each rule has a passing and a failing case:
 //   DW1  a PDF and a PNG get a link and their bytes with the download's four headers; the answer says NOT_SCANNED, never a
-//        false CLEAN (the scan gate, 409/410, is R1.66's and joins when PF-F3 lands: Lead 10's ruling on #3188)
+//        false CLEAN: staff store these on the case, so the scan never saw them (the gate's CLEAN: check_file_problems.ts)
 //   DW2  the link answers 404 after 300 s (in-process, fixed clock), for another firm, for another staff member of the
 //        same firm and with one character altered; 200 inside its life for its own person
 //   DW3  making a link writes one "previewed" audit line naming the document; a second fetch of the same link → 404 and
