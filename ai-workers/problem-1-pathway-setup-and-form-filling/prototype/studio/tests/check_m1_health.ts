@@ -47,7 +47,8 @@ const health = async () => {
   try { const r = await fetch(`http://127.0.0.1:${PORT}/api/health`); return { status: r.status, body: await r.json().catch(() => null), ms: Math.round(performance.now() - t), cache: r.headers.get("cache-control") }; }
   catch (e) { return { status: 0, body: { error: (e as Error).message }, ms: 0, cache: null }; }
 };
-let cut = false;
+let cut = false, revoked = false, restore = "";
+const psqlDb = (q: string) => execFileSync("/opt/homebrew/opt/postgresql@18/bin/psql", [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-XAtqc", q], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 try {
   await health(); // the first call warms the route (module load); the second is the one timed
   const a = await health();
@@ -58,6 +59,23 @@ try {
   // "Not checked" (ok null); a direct read behind the wall would count 0 (tests/check_csw4_walls.ts part 3c lines).
   ok("M1 pass (live, CS-W4 part 3c): the fill queue is checked through fill_queue_probe() as the app's role: ok, with a count",
     a.body?.checks?.fill_queue?.ok === true && typeof a.body?.checks?.fill_queue?.waiting === "number", a.body?.checks?.fill_queue);
+  // Review I3: one copy made to wait (RUNNING, now, as the owner) must be counted, whichever firm holds it; a direct count
+  // behind the wall with no firm set would say 0. Then the app's right to run the probe is taken away: "Not checked".
+  // The copy's guard lets a copy move only forward and keeps its created_at, so the owner sets it (and later puts it back
+  // exactly) in replica mode, which skips that trigger.
+  const [oneId, oneStatus, oneAt] = psqlDb("select id || '|' || status || '|' || created_at from form_instance where status not in ('QUEUED', 'RUNNING') order by created_at limit 1").split("|");
+  if (oneId) { psqlDb(`set session_replication_role = replica; update form_instance set status = 'RUNNING', created_at = now() where id = '${oneId}'`); restore = `set session_replication_role = replica; update form_instance set status = '${oneStatus}', created_at = '${oneAt}' where id = '${oneId}'`; }
+  const one = oneId;
+  const owner = Number(psqlDb("select count(*) from form_instance where status in ('QUEUED', 'RUNNING')"));
+  const counted = await health();
+  ok("M1 pass (live, CS-W4 part 3c, review I3): a waiting copy is counted: the probe's count equals the owner's count of QUEUED and RUNNING copies across every firm (at least 1)",
+    owner >= 1 && counted.body?.checks?.fill_queue?.waiting === owner, { owner, one, fill: counted.body?.checks?.fill_queue });
+  psqlDb("revoke execute on function fill_queue_probe() from xr_app"); revoked = true;
+  const none = await health();
+  psqlDb("grant execute on function fill_queue_probe() to xr_app"); revoked = false;
+  ok("M1 fail (live, CS-W4 part 3c, review I3): with the probe refused to the app's role, the fill queue reads Not checked (ok null), never a count",
+    none.body?.checks?.fill_queue?.ok === null && none.body?.checks?.fill_queue?.waiting === null, none.body?.checks?.fill_queue);
+  if (restore) { psqlDb(restore); restore = ""; }
   // The plan's bar is <100 ms on the Mac (measured 10 ms here); 500 ms leaves room for a busy CI machine so a slow runner
   // never fails a check that is about whether the copy is well (review m8: kept, with this reason).
   ok("M1 (live): a healthy answer within 500 ms (plan: <100 ms on the Mac; measured in the NOTE below)", a.ms < 500, a.ms);
@@ -74,5 +92,5 @@ try {
   for (let i = 0; i < 20 && c.status !== 200; i++) { await new Promise((r) => setTimeout(r, 500)); c = await health(); }
   ok("M1 pass (live): the database back → 200 again, without a restart", c.status === 200 && c.body?.status === "ok", c);
 } catch (e) { ok(`M1: the live part ran to its end (crashed: ${(e as Error).message})`, false); }
-finally { if (cut) { try { psql(`alter database "${DB}" with allow_connections true`); } catch { /* stop drops it anyway */ } } }
+finally { if (restore) { try { psqlDb(restore); } catch { /* stop drops it anyway */ } } if (revoked) { try { psqlDb("grant execute on function fill_queue_probe() to xr_app"); } catch { /* stop drops it anyway */ } } if (cut) { try { psql(`alter database "${DB}" with allow_connections true`); } catch { /* stop drops it anyway */ } } }
 process.exitCode = summary() ? 1 : 0;

@@ -279,6 +279,32 @@ function walls(db: string, round: number) {
       || '|' || has_function_privilege('xr_staff_bypass', p.oid, 'EXECUTE') from pg_proc p where p.oid = 'fill_queue_probe()'::regprocedure`);
     ok("CS-W4 part 3c fail (Lead 49): fill_queue_probe runs as the wall reader with its search_path pinned (pg_temp last), and only xr_app (and its owner) may run it: not PUBLIC, not xr_staff_bypass",
       rights === "true|xr_wall_reader|search_path=pg_catalog, public, pg_temp|xr_app,xr_wall_reader|false", rights);
+    // CS-W4 part 3c (review I2, breaker M1): the fill queue's start-up recovery and its no-firm mark also run with no firm
+    // set (api/src/fill-case.ts), so they go through fill_queue_restart() and fill_copy_no_case_firm(). Each line runs in a
+    // transaction that is rolled back, so the copies stay as seeded above (A QUEUED, B RUNNING).
+    const [copyA, caseA] = sqlIn(db, `select id || ' ' || case_id from form_instance where firm_id = '${FA}'`).split(" ");
+    const copyB = sqlIn(db, `select id from form_instance where firm_id = '${FB}'`);
+    const RESTART = "Interrupted by a restart; generate a new copy.";
+    const NO_FIRM = /export const NO_CASE_FIRM = "([^"]+)"/.exec(read("api/src/fill-case.ts"))?.[1] ?? "?";
+    const statusOf = `select string_agg(id || ':' || status || ':' || coalesce(error, ''), ',' order by firm_id) from form_instance where firm_id in ('${FA}', '${FB}')`;
+    const restart = sqlIn(db, `begin; set local role xr_app; select string_agg(id || '>' || case_id, ',') from fill_queue_restart(); reset role; ${statusOf}; rollback;`).split("\n");
+    ok("CS-W4 part 3c pass (review I2): as xr_app with no firm set (the start-up), fill_queue_restart() marks firm B's RUNNING copy failed in words and returns firm A's QUEUED copy as its id and case only",
+      restart[0] === `${copyA}>${caseA}` && restart[1] === `${copyA}:QUEUED:,${copyB}:FAILED:${RESTART}`, { restart, copyA, copyB });
+    const before = sqlIn(db, `begin; set local role xr_app; with m as (update form_instance set status = 'FAILED' where status = 'RUNNING' returning 1) select count(*) from m; select count(*) from form_instance where status = 'QUEUED'; rollback;`).split("\n");
+    ok("CS-W4 part 3c fail (review I2): the start-up's old direct steps, as xr_app with no firm set, change and find no copy behind the wall (why the recovery needs the function)",
+      before.join("|") === "0|0", before);
+    const keep = sqlIn(db, `begin; set local role xr_app; select fill_copy_no_case_firm('${copyA}'); reset role; ${statusOf}; rollback;`).split("\n");
+    ok("CS-W4 part 3c fail (breaker M1): fill_copy_no_case_firm() never touches a copy whose case has a firm (0 marked, firm A's copy still QUEUED)",
+      keep[0] === "0" && keep[1].startsWith(`${copyA}:QUEUED:,`), keep);
+    const gone = sqlIn(db, `begin; set local session_replication_role = replica; update runtime_case set firm_id = null where id = '${caseA}'; set local session_replication_role = origin;
+      set local role xr_app; select fill_copy_no_case_firm('${copyA}'); reset role; ${statusOf}; rollback;`).split("\n");
+    ok("CS-W4 part 3c pass (breaker M1): a queued copy whose case has no firm is marked failed with NO_CASE_FIRM's words by fill_copy_no_case_firm(), as xr_app with no firm set",
+      gone[0] === "1" && gone[1].startsWith(`${copyA}:FAILED:${NO_FIRM},`) && NO_FIRM !== "?", { gone, NO_FIRM });
+    const rights2 = sqlIn(db, `select string_agg(p.proname || '|' || p.prosecdef || '|' || pg_get_userbyid(p.proowner) || '|' || coalesce(array_to_string(p.proconfig, ';'), '') || '|' ||
+      (select string_agg(a.grantee::regrole::text, ',' order by a.grantee::regrole::text) from aclexplode(p.proacl) a where a.privilege_type = 'EXECUTE')
+      || '|' || has_function_privilege('xr_staff_bypass', p.oid, 'EXECUTE') || '|' || pg_get_function_result(p.oid), ' ; ' order by p.proname) from pg_proc p where p.proname in ('fill_queue_restart', 'fill_copy_no_case_firm')`);
+    ok("CS-W4 part 3c fail (review I2): fill_queue_restart and fill_copy_no_case_firm run as the wall reader with search_path pinned, only xr_app (and the owner) may run them, and they return only ids and cases, or a count",
+      rights2 === "fill_copy_no_case_firm|true|xr_wall_reader|search_path=pg_catalog, public, pg_temp|xr_app,xr_wall_reader|false|integer ; fill_queue_restart|true|xr_wall_reader|search_path=pg_catalog, public, pg_temp|xr_app,xr_wall_reader|false|TABLE(id uuid, case_id uuid)", rights2);
     sqlIn(db, "grant execute on function fo_dup_live_party() to public");
     const again = sqlIn(db, `select coalesce(string_agg(p.proname, ','), '') from pg_proc p where p.proowner = 'xr_wall_reader'::regrole and regexp_replace(p.prosrc, 'execute\\s+(function|procedure)', '', 'gi') ~* '\\mexecute\\M' and has_function_privilege('xr_app', p.oid, 'EXECUTE')`);
     ok("CS-W4 fail (planted, breaker run 2 M2): with fo_dup_live_party open to PUBLIC again, the line above names it", again === "fo_dup_live_party", again);

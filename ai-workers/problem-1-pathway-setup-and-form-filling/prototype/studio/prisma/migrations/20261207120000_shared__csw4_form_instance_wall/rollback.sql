@@ -1,9 +1,11 @@
 -- CS-W4 part 3c rollback (not a migration: Prisma reads only migration.sql). Run in one transaction, as the migration role,
 -- after the code is rolled back (health.ts reads form_instance directly again):
 --   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f prisma/migrations/20261207120000_shared__csw4_form_instance_wall/rollback.sql
--- Drops the probe, the policy and the gate, takes the wall off, and puts the two trigger functions back as they were on
+-- Drops the three functions (the probe, the restart recovery and the no-firm mark), the policy and the gate, takes the wall off, and puts the two trigger functions back as they were on
 -- main before it (owner the migration role, SECURITY INVOKER, no search_path, PUBLIC runs them).
 DROP FUNCTION fill_queue_probe();
+DROP FUNCTION fill_queue_restart();
+DROP FUNCTION fill_copy_no_case_firm(uuid);
 DO $walls$
 DECLARE t text;
 BEGIN
