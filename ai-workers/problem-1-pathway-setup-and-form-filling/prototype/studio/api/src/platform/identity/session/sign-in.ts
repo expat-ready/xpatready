@@ -169,7 +169,9 @@ const notChecked = (e: unknown) => { const c = (e as { getResponse?: () => { cod
 const expired = () => unauthorized(SIGN_IN_WORDS.expired, "ATTEMPT_EXPIRED");
 /** PF-4br part 1: a signed-in answer's session, for the refresh cookie: the staff member and Cognito's refresh token (null on
  *  the stand-in). Held beside the answer object, so it can never be serialized into the answer. */
-export type KeptSession = { staffId: string | null; refreshToken: string | null };
+/** PF-4bp part 4 (concept M2): `client` "passkey" names the staff pool's Passkey client, whose refresh token refreshes only
+ *  through that client with SECRET_HASH for `username` (the pool's); absent: the public App client, as before. */
+export type KeptSession = { staffId: string | null; refreshToken: string | null; client?: "passkey"; username?: string };
 export const KEPT = new WeakMap<object, KeptSession>();
 const kept = <T extends object>(answer: T, k: KeptSession): T => { KEPT.set(answer, k); return answer; };
 
