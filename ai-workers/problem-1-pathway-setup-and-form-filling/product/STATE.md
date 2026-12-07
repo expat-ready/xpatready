@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_aeea48c2-dca2-4283-8c60-5c808a35c3a1 Lead 49 · 7 Dec 13:22 IST (took over from Lead 48 local_2efd2a05 by standby hand-over, P-446/P-286: Lead 48 context about 230k; hand-over note lead48-handover.md in the Lead notes folder; Opus 5.5 medium, P-930)
+current_lead: local_a1869e82-253d-4287-9023-dfd4de43ebe9 Lead 50 · 7 Dec 14:44 IST (took over from Lead 49 local_aeea48c2 by standby hand-over, P-446/P-286: Lead 49 context about 270k; hand-over note lead49-handover.md in the Lead notes folder local_655d53bf; Opus 5.5 medium, P-930)
 
-updated: 2026-12-07 14:1x IST (Lead 49: rulings P-939, follow-up rows)
+updated: 2026-12-07 15:0x IST (Lead 50: takeover from Lead 49)
 
 
 ## Earlier hand-overs
@@ -32,6 +32,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 🗂 Lead 43's ▶️ line and the Lead 42 → Lead 43 hand-over line: word for word in `history/STATE-2026-12-07-0650-lead44-moved-lines.md`.
 🗂 Lead 44's ▶️ line, the Lead 43 → Lead 44 hand-over line and the 🔴 morning line: word for word in `history/STATE-2026-12-07-0800-lead45-moved-lines.md`.
 🗂 Lead 46's ▶️ line, the 🔴 waiting-on-the-founder line of 09:50 IST and the Owed-from-Lead-41 line: word for word in `history/STATE-2026-12-07-1400-lead49-moved-lines.md` (the founder items there are done or superseded: #5330 merged, standbys started, the production order is A602/P-938).
+▶️ **Lead 50 (local_a1869e82), from 14:44 IST 7 Dec** (standby hand-over from Lead 49 at ~270k). Checks :17/:47 (job 4a974e1c). Works **100/110** (R1.60 Partial). P-936 hold lifted 14:1x by desk 3. Done: Lead read + Approve on #5683 (C3, founder merges: qa skill edit), #5723 (D6), #5686 (QA-863, batch failures covered); FO-11u concept approved on #5718 (Q3 STOP taken as recommended, to the founder). R1.54-BSDLG fix row to the FO-6ds lane via desk 3. No standby: Leads 51-52 asked of the founder via desk 3. Notes: lead50-notes.md (local_655d53bf).
 ▶️ **Lead 49 (local_aeea48c2), from 13:22 IST 7 Dec** (standby hand-over from Lead 48 at ~230k). Checks :17/:47 (job 821c94c6). Works **101/110**. P-936 hold ON for second-track pushes (lift: first-track batch job starts within 5 min on two checks in a row). Rulings P-939 (#5717). Owed: #5609 P-600 read after round 6; L-60 #5693 new head (CI fix) needs Approve + Lead read; L-11u concept questions; IR-16+ shaping; FO-11 (S) facts; failed-batch culprits #5590 #5628 #5670 #5686 back to lanes; 10 money after-reads. Notes: side-session-notes/local_655d53bf…/lead49-notes.md.
 🗂 Lead 42's ▶️ line and the pointer to Lead 41's hand-over block: word for word in `history/STATE-2026-12-06-2342-lead42-moved-lines.md`.
 🗂 The founder's night order of 6-7 Dec (desk 2 is local_680151e8-5b1f-4691-8e77-3a0ab943d9d3): word for word in `history/STATE-2026-12-07-0800-lead45-moved-lines.md`.
