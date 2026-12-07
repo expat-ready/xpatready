@@ -511,11 +511,13 @@ test("PF-4br part 2 pass (Lead 45 on #5530): the firm staff pool's Passkey clien
   }
 });
 
-test("PF-4br part 2 fail (Lead 45 on #5530): the firm staff pool's Passkey client with Cognito's 30-day default, 10 years, or no refresh life at all is caught", () => {
+test("PF-4br part 2 fail (Lead 45 on #5530): the firm staff pool's Passkey client with Cognito's 30-day default, 10 years, no refresh life, or the wrong unit is caught", () => {
   const cases: [string, (c: Record<string, any>) => void][] = [
     ["lasts 43200 \"minutes\"", (c) => { c.RefreshTokenValidity = 30 * 24 * 60; }],
     ["lasts 5256000 \"minutes\"", (c) => { c.RefreshTokenValidity = 10 * 365 * 24 * 60; }],
     ["lasts null \"days\"", (c) => { delete c.RefreshTokenValidity; delete c.TokenValidityUnits; }],
+    [`lasts ${STAFF_REFRESH_MINUTES} "hours"`, (c) => { c.TokenValidityUnits = { ...c.TokenValidityUnits, RefreshToken: "hours" }; }],
+    [`lasts ${STAFF_REFRESH_DAYS} "days"`, (c) => { c.RefreshTokenValidity = STAFF_REFRESH_DAYS; c.TokenValidityUnits = { ...c.TokenValidityUnits, RefreshToken: "days" }; }],
   ];
   for (const [want, breakIt] of cases) {
     const t = clone(t0);
