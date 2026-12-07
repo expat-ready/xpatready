@@ -73,3 +73,25 @@ Frame without PublicFooter. After pressing "Create account" the footer disappear
 - Footer link order and targets: Pricing, Terms of Service, Privacy Notice, Data Processing Terms. Each lands on its page.
 - Legal text makes no hosting, security, export or deletion promise. "Cancel the plan from Plan and billing" matches the Owner
   rights in staff/contract.ts:25.
+
+## Round 2 (diff 08280c26..91ec01da, copy rebuilt on :4613; the served bundle contains "not on this page yet")
+Method: 22 mocked Terms url/version variants on /legal/terms (route mock of /api/public/plans), plus the real database state.
+**F1 fixed: held.** Only `/legal/terms` with version `sample-2026-11-15` is shown as "the version you accept". Case
+(/LEGAL/TERMS), trailing / and //, ?v=2 and #top all count as this page and are claimed correctly. Nothing else names a version as
+this page's: //evil.example, /\evil.example, javascript:, http://, "legal/terms", " /legal/terms", a changed version at the same
+url ("not on this page yet", in the real database too), the version in another case or with a trailing space, and
+writtenFor at an https url ("published at its own address", link; the next sentence correctly says the text below is that version).
+Unsafe urls get no link. A 400-character url plus a 300-character version: no sideways scroll. Sign-up and the three pages agree
+on the real data. F3 fixed (aria-live="polite" present). F4 fixed (long version wraps). F8 fixed by code (signup-page.tsx:108).
+**R2-1 Minor: the "elsewhere" link can point back to this same page.** The match is a string compare (legal-page.tsx:23), so a
+recorded `/legal/x/../terms`, `/legal/%74erms` or (in production) `https://<own host>/legal/terms` gives "The current version …
+is published at its own address" linking to /legal/terms itself. For `http://localhost:4613/legal/terms` it says "at another
+address" though that is this page. It never claims wrongly, so this is only confusing. Resolving with `new URL(url, location.origin)`
+and comparing the pathname with the origin would close it.
+**R2-2 Minor: nothing ties writtenFor to the words.** Round 2 itself changed sentences in all three documents and kept
+`writtenFor: "sample-2026-11-15"` (legal-text.ts). Harmless now, because the round-1 wording never shipped, but no check (for
+example a hash of the text per writtenFor) stops a later edit from changing the words under an already-accepted version name.
+**R2-3 Minor: a version recorded for one kind at another kind's url.** If the Terms row records `/legal/privacy`, /legal/terms
+links to the Privacy page as Terms' "own address". This is a data error the page cannot know about; listed only.
+Reasons accepted as stated (not re-raised): F2 (frame.tsx belongs to IR-3), F5 (IR-9), F6 (raised for the Lead), F7 (existing).
+Round 2 verdict: no Blocker, no Major. Breaker: Approve 91ec01dab323d87209603771f448e3e3f38ed2d4

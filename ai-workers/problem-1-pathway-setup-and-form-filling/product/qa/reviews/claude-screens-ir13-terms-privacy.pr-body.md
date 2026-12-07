@@ -46,7 +46,14 @@ Round 1 at 08280c263cbe7a55f8d9822df69d1562950cfa1f (`product/screens/IR-13/revi
 * F5 (tab says "ExpatReady" here, "Expat Ready" on Pricing): reason, `APP_NAME` is "ExpatReady"; Pricing's tab is IR-9 #5590's plain-words fix.
 * F6 (the row says the marks go "in Details"): reason, each section carries its own mark, which covers every sentence; question 2.
 * F7 (`/legal/x` shows the app's staff "No such page"): Pre-existing, the app's catch-all.
-Round 2 (diff-only from 08280c26) at 91ec01da: pending.
+Round 2 (diff-only from 08280c26) at 91ec01dab323d87209603771f448e3e3f38ed2d4: reviewer **Approve** (0 Important; journey score 9/10), breaker **Approve** (no Blocker or Major; F1 held under 22 url and version variants).
+* N3 (the test cannot be re-run on the same database: its own inserts make later versions current): reason, the table is insert-only; the usage line starts a fresh copy each run, as `check_pf5s1_signup_browser.ts` does; CI's run is fresh.
+* R2-1 (the url is compared as text: `/legal/%74erms` or the site's own absolute url reads as "another address"): reason, it never names a wrong version; recorded urls are written by our own migrations; a follow-up if the Lead wants it.
+* R2-2 (nothing ties `writtenFor` to the words): reason, nothing shipped yet; question 3 (store the text with each version) is the real fix.
+* R2-3 (a row recording another kind's url): a data error the page cannot detect; listed only.
+Commits after 91ec01da are records only (this body file and `product/screens/IR-13/review.md`, `break-report.md`).
+
+Reviewer: Approve 91ec01dab323d87209603771f448e3e3f38ed2d4 (staged for the Lead to check and post, P-911: the worse of the reviewer's and the breaker's round 2 verdicts, both Approve; the branch head after it adds records only)
 
 ## Questions (also as 'Question for the tech lead' PR comments)
 1. **Question for the tech lead: once IR-3 and IR-1 merge, should the footer move into `Frame` (every public page, including Sign in and the invitation pages) instead of each page placing it?** Recommendation: yes, as a small follow-up after the shell order (IR-3, IR-1, IR-2a), so this PR touches neither `frame.tsx` nor `App.tsx` now. It would also add the footer to Sign in, `/sign-up/verify`, `/sign-up/invited` and `/invitation` (reviewer's question 1) and give it the footer landmark (breaker F2).
