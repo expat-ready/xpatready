@@ -11,7 +11,7 @@
 * `bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-docs.sh` → `docs OK`, exit 0.
 * `bash …/product/tools/push-guard.sh origin/main..HEAD` → `push guard: clean`.
 * package.json still parses (`python3 -c "import json; json.load(open(...))"`, exit 0).
-* README's run steps walked once on a fresh cloud clone: in progress (result added before the review line)
+* README's run steps walked once on a fresh cloud clone: `cloud-setup.sh` exit 0 (the PostgreSQL apt repository was refused by this cloud proxy; the image's PostgreSQL 18 was used), `start.sh` exit 0 printing "Product Studio: http://localhost:4400", `curl http://localhost:4400/` → 200, `stop.sh` exit 0 ("api stopped", "database stopped"), then :4400 refuses connections.
 
 **Before and after:** nothing visible in the app.
 
