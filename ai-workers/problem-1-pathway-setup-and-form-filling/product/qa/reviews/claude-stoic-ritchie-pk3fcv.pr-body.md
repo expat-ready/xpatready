@@ -1,12 +1,12 @@
-Title: screens: FO-11u concept — WhatsApp connect panel, opt-in wording (versioned), channel choice on a person
+Title: screens: FO-11u concept r2.1 — review round 1's fixes (touch-line OK asked, every state drawn, three questions)
 
 ## Explainer
-What changed: a screen concept and its boards, `product/screens/fo-11u-whatsapp/concept.md` and `design/fo11u-boards.html`, plus the fresh challenge, `challenge.md`. It designs FO-11's screens part (L-11u): the firm's WhatsApp page (connect the firm's own WhatsApp Business account, Meta's templates and their status, the opt-in wording clients agree to, versioned), and "How we contact <name>" on the prospect and lead pages (Email or WhatsApp per person, record an opt-in with its wording version, stop WhatsApp).
-Why: P-574 (4) (WhatsApp beside email; each firm its own account; opt-in and opt-out recorded). Lead 47's ask via Founder desk 3: concept first, the tech lead approves (P-223 (4)), then the build against L-11a PR 2's contract.
-What could break: nothing; records only. No code, no migration.
+What changed: the FO-11u concept (WhatsApp screens, merged as r2 in #5702) gets review round 1's fixes, which could not be pushed while #5702 sat in the merge queue (hook B193). `concept.md` asks the tech lead to OK four one-line edits outside FO-11's touch list (question 2 (b)), folds to three questions, says where "Edit the phone" goes, and makes the STOP state follow the gate on the current number (a shared or changed number). The boards gain S7 (every state the concept names) and a separate Part 2 board; S4 no longer draws the part-2 Email/WhatsApp choice. The review itself is added (`review-concept-r1.md`).
+Why: #5702 merged at a head its fresh reviewer marked Changes (comment on #5702); this PR carries the fixes.
+What could break: nothing; records only.
 
 ## What and why
-L-11u (FO-11's screens part). Concept only. The build is a later PR on this row once the tech lead approves and L-11a PR 2's contract is agreed.
+L-11u (FO-11's screens part). Concept only; the build waits on the tech lead's approval and L-11a PR 2's contract.
 
 ## Plan
 1. Read the row's task spec (`task-spec.py FO-11`), the gate note (#5687), what is on main (consent port and store, Card payments' connect section, account menu, prospect and lead pages) and the in-flight inbound branch (L-11i).
