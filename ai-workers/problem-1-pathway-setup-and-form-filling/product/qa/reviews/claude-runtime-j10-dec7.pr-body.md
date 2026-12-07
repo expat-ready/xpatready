@@ -38,4 +38,7 @@ Cost: US$0.
 None open. Lead 47 ruled both (7 Dec 12:2x IST).
 
 ## Review
-Reviewer: REVIEWER_LINE
+Round 1 (Opus reviewer, on a58bc596ff; the code is 5ba05cc96f): **Approve**, 0 Important, 1 Nit, 0 Pre-existing (`qa/reviews/claude-runtime-j10-dec7.review.md`). The reviewer read the code and did not re-run.
+* Nit (the 404 is "claimed, not observed": j_10 skips `{}` on an excepted route): answered, no change. It was observed: run 6 on main at aa8cca580d, before these lines existed, sent `{}` to all three routes and each answered `missing → 404` (the W2 platform FAIL quoted under Mutation).
+Reviewer: Approve a58bc596ff1683c5e21e122814b07ac064cc11a4
+(staged for the Lead to post, P-911; every commit after a58bc596ff is records only: the review file and this body)
