@@ -37,12 +37,12 @@ Cost: US$0 (live AI off; no priced button pressed: the sign-up is the free trial
 ## Questions for the tech lead
 1. **Fallback for a non-Owner stored as an email prefix** (an invitee with no name typed): the brief says fall back to "Owner". Showing "Owner" for a Case Officer would be untrue, so this build shows their own role ("Case Officer"), and "Owner" for an Owner or a person with no role. Recommended: keep this; say if "Owner" for everyone is wanted.
 2. **New route:** `GET /api/platform/branding/header` is open to every staff member of the firm (the same name and logo link any client page reads from the open door). Not a new permission on firm data, so no breaker run; say if you want one.
+3. **Two follow-up rows** from review r1: P1, at 375 px the header shows neither the firm's nor the person's name (main the same); P2, the email prefix is still the stored name on Profile and elsewhere (a stored-name fix needs signup.ts and identity, outside this row's touch list). Recommended: two rows, screens.
+4. **pf30s F12** fails on main in this container (see Checks); recommended: watch it on CI, quarantine with evidence if it fails there too.
 
 ## Review rounds
 * Round 1 (screen-reviewer, Opus, on 4d4be001c5dec6af39d79dbedcaa0402f6a49da1): **Changes**, journey score 8.5/10; `screens/IR-3/review.md`. I1 (a new firm's logo link answered 404) fixed in 657ea0d95c: no link while the firm is not ACTIVE or TRIAL, plus H3's new-firm line (no image, no 404, no console error). I2 (a long firm name squeezes Find) fixed in e9d5f8c46963. N1 (comment order) fixed in 657ea0d95c. N2 (results) done here. P1 (375 px shows neither name; main the same) and P2 (the email prefix as the name on Profile) are pre-existing: each wants its own backlog row (Question 3).
 
-3. **Two follow-up rows** from review r1: P1, at 375 px the header shows neither the firm's nor the person's name (main the same); P2, the email prefix is still the stored name on Profile and elsewhere (a stored-name fix needs signup.ts and identity, outside this row's touch list). Recommended: two rows, screens.
-4. **pf30s F12** fails on main in this container (see Checks); recommended: watch it on CI, quarantine with evidence if it fails there too.
 
 Reviewer: REVIEWER_LINE_PENDING
 
