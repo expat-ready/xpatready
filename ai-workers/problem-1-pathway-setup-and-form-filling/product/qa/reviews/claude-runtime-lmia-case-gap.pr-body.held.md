@@ -1,6 +1,6 @@
 migration: CS-98a — the LMIA file's own tables (R1.98 LMIA case side)
 
-**CS-98a (Lead 46, R1.98's LMIA case-side gap, P-916), runtime lane.** First line: **migration** (`20261207120000_case-corporate__cs98a_lmia_file`; new area file `prisma/schema/case-corporate.prisma`). The stamp is provisional. Lead 46 holds this PR until #5534 and #5606 merge; then it is re-stamped after 20261207110000 and opened. Additive: 7 new tables and 4 new enum types. The only change to existing models is Prisma back-relations: three lines on `Case` (the job's slot, plus a position's permit case and a link's target, breaker M1), one line each on `CaseClient` and `Party`. No existing table, column, row or function changes. The additive scanner says "read first" (a trigger function and the walls' `DO` block), so the Lead reads the migration before the label (P-823). Live AI off, US$0.
+**CS-98a (Lead 46, R1.98's LMIA case-side gap, P-916), runtime lane.** First line: **migration** (`20261207210000_case-corporate__cs98a_lmia_file`; new area file `prisma/schema/case-corporate.prisma`). Lead 46 held this PR until #5534 and #5606 merged (both on 7 Dec, 12:11 and 20:24 UTC). It was then re-stamped after main's newest (20261207181100, CS-W4 part 3); the earlier provisional 20261207120000 collided with main's `20261207120000_shared__csw4_form_instance_wall`. main was merged once, for a real conflict in `check_pf12_walls.ts` (P-270), with both sides kept. Additive: 7 new tables and 4 new enum types. The only change to existing models is Prisma back-relations: three lines on `Case` (the job's slot, plus a position's permit case and a link's target, breaker M1), one line each on `CaseClient` and `Party`. No existing table, column, row or function changes. The additive scanner says "read first" (a trigger function and the walls' `DO` block), so the Lead reads the migration before the label (P-823). Live AI off, US$0.
 
 ## Explainer
 What changed: the database can now hold an LMIA file. That is the job (one per case), the employer's work locations, positions and their workers, advertising channels, the candidate log, officer contacts, and links to other cases. Nothing writes these tables yet; CS-98b-e do that. Every row belongs to one firm: the firm fills itself from the session, the database refuses any row that points at another firm's case, client, person or channel, and PF-12's wall hides each firm's rows from the others.
@@ -42,11 +42,12 @@ All in `tests/check_cs98a_corporate_schema.ts`, measured right after its own mig
 
 Mutation: migration.sql `"positions_approved" <= "positions_requested"` removed -> check_cs98a_corporate_schema.ts fails ("CS-98a DW3 …" lines fail, exit 1)
 
-## Checks and results (on 8b56e82a47)
-* `tests/check_cs98a_corporate_schema.ts`: 33 passed, 0 failed, exit 0. Second mutation: the deferral line removed -> both breaker N1 lines fail (31 passed, 2 failed, exit 1).
+## Checks and results (on ac5978b106: main merged, re-stamped)
+* `tests/check_cs98a_corporate_schema.ts`: 33 passed, 0 failed, exit 0. Second mutation (on 8b56e82a47): the deferral line removed -> both breaker N1 lines fail (31 passed, 2 failed, exit 1).
 * `tests/check_prisma_schema.ts` (migrate diff: the migrations give exactly the schema): 8 passed, 0 failed, exit 0.
 * `tests/check_pf12_walls.ts`: 111 passed, 0 failed, exit 0.
-* Demo reset and checkpoint load on isolated copy rt_cs98a (:4671, on 0a208f562a): `check_s7_reset.ts` 4 passed, 0 failed; `check_b104_checkpoint.ts` all passed. To be re-run with exit codes on the re-stamped head.
+* Demo reset `check_s7_reset.ts` on a fresh isolated copy rt_cs98b (:4672): 4 passed, 0 failed, exit 0.
+* Checkpoint load `check_b104_checkpoint.ts` on a fresh isolated copy rt_cs98c (:4673): all passed, exit 0.
 * `module-cards.py pr`: its only FAIL is `MODULE.cases.md: 41 lines, over 40`, and main has the same 41 lines (pre-existing; this PR leaves the card alone).
 * `migration-additive.py`: "read first" (a `$` body: the trigger function and the walls' `DO` block), as AS-2c's was.
 * Walk: none by screens. Schema only; nothing reads the tables yet.
@@ -91,7 +92,13 @@ Cost: US$0.
 5. **Round 3 (REVIEW.md §6):** the breaker's round 2 found N1 after the reviewer's round-2 Approve, so its fix needed a third reviewer round (Approve 8b56e82a47). The re-stamp after #5534/#5606 will move the head again, changing only the migration folder's name and the rollback's name line. Please post `Lead allows round 3:` covering the N1 fix and the re-stamp diff, or name a fresh reviewer.
 
 ## Status (P-557, in case this lane stops)
-Done: schema, migration, test and walls entry; breaker and reviewer rounds 1-2 fixed; pushed on 8b56e82a47. Breaker and reviewer both pass on 8b56e82a47. Lead 47 allowed round 3 (Question 5 answered). Waiting on: #5534 and #5606, then the re-stamp and the fresh reviewer's part 2. Cloud-to-local messages are refused by design (Lead 47), so questions stay in this body and the desk relays them. #5534 and #5606 are still open (checked 7 Dec). Next: once they merge, re-stamp after 20261207110000 (later than main's newest), re-run the three suites plus the demo reset and checkpoint load with exit codes, stage `Reviewer: Approve <sha>`, rename this file to `.pr-body.md` and push, so the qa PR opener opens it.
+Done:
+* schema, migration, test and walls entry;
+* breaker and reviewer rounds 1-3 (breaker Pass and fresh reviewer Approve on 8b56e82a47);
+* #5534 and #5606 merged; main merged for the walls-list conflict; re-stamped to 20261207210000;
+* every suite re-run with exit codes on ac5978b106.
+
+Waiting on: the fresh reviewer's part 2 (the re-stamp diff). Next: stage `Reviewer: Approve <sha>`, rename this file to `.pr-body.md` and push, so the qa PR opener opens it. Questions stay in this body for the desk to relay.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
