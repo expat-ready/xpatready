@@ -21,11 +21,12 @@ import type { AuditPort } from "../../../../../../ports/audit.ts";
 import type { FilesPort } from "../../../../../../ports/files.ts";
 import type { JobPort, JobRun } from "../../../../../../ports/jobs.ts";
 import { decide, mailAddress, MailRecord, type MailCandidate, type MailDecision, type MailMatcher, type MailMatchRegistry } from "../../../../../../ports/mail-match.ts";
-import { MailboxRefused, mailboxTokensFromPlain, mailboxTokensToPlain, type MailboxConn, type MailboxMessage, type MailboxPort } from "../../../../../../ports/mailbox.ts";
+import { MailboxRefused, type ImapSettings, type MailboxIo, type MailboxMessage, type MailboxPort } from "../../../../../../ports/mailbox.ts";
 import { SecretRefused, type SecretBoxPort, type SecretOwner } from "../../../../../../ports/secret-box.ts";
 import type { Db } from "../../../../core.ts";
 import { firmScope, withFirm } from "../../../firm-scope.ts";
 import { logPort, type LogPort } from "../../../observability/log.ts";
+import { openMailbox, type OpenMailbox } from "../open.ts";
 
 type Tx = Prisma.TransactionClient;
 /** The firm's sync job (one per firm at a time: its key names the firm and the 5-minute slot). */
@@ -62,6 +63,8 @@ export async function firmAddresses(db: Db, firmId: string): Promise<Set<string>
 export type SyncDeps = {
   db: Db;
   port: MailboxPort | null;
+  /** PF-19mx: the IMAP and SMTP adapter, for mailboxes whose provider is IMAP (AG-10-4); none → those are not read. */
+  imap?: MailboxIo<ImapSettings> | null;
   box: () => SecretBoxPort;
   audit: AuditPort<Tx>;
   match: MailMatchRegistry;
@@ -118,26 +121,27 @@ export class MailboxSync {
   /** One mailbox: its new messages since its cursor, each filed or put in Unmatched once. */
   async syncMailbox(firmId: string, mailboxId: string): Promise<SyncResult> {
     const r: SyncResult = { fetched: 0, duplicate: 0, filed: 0, unmatched: 0, skipped: 0, unreadable: 0, error: null };
-    if (!this.d.port) return { ...r, error: "not_set_up" };
-    const port = this.d.port;
+    if (!this.d.port && !this.d.imap) return { ...r, error: "not_set_up" };
     return withFirm(firmId, async () => {
       const m = await this.d.db.msgMailbox.findFirst({ where: firmScope(firmId, { id: mailboxId, status: "CONNECTED" as const }) });
       if (!m || !m.credential) return { ...r, error: "not_connected" };
-      let conn: MailboxConn;
+      let conn: OpenMailbox | null;
       try {
-        conn = { tokens: mailboxTokensFromPlain(this.d.box().open(ownerOf(firmId, m.id), m.credential)),
-          onTokens: async (t) => { await this.d.db.msgMailbox.updateMany({ where: firmScope(firmId, { id: m.id, status: "CONNECTED" as const }), data: { credential: this.d.box().seal(ownerOf(firmId, m.id), mailboxTokensToPlain(t)) } }); } };
+        // PF-19mx: the mailbox's provider picks its adapter (Gmail's tokens or IMAP's settings); the rest is the same.
+        conn = openMailbox({ oauth: this.d.port, imap: this.d.imap }, m.provider, this.d.box().open(ownerOf(firmId, m.id), m.credential),
+          async (plain) => { await this.d.db.msgMailbox.updateMany({ where: firmScope(firmId, { id: m.id, status: "CONNECTED" as const }), data: { credential: this.d.box().seal(ownerOf(firmId, m.id), plain) } }); });
       } catch (e) {
         if (e instanceof SecretRefused || e instanceof MailboxRefused) return { ...r, error: "credential_unreadable" };
         throw e;
       }
+      if (!conn) return { ...r, error: "not_set_up" };
       // The firm's own addresses: never matched to a record, and they tell which way an email went.
       const own = await firmAddresses(this.d.db, firmId);
       let cursor = m.syncCursor ?? null;
       try {
-        if (!cursor) cursor = (await port.probe(conn)).cursor;
+        if (!cursor) cursor = (await conn.probe()).cursor;
         for (let page = 0; page < MAX_PAGES; page++) {
-          const ch = await port.listChanges(conn, cursor);
+          const ch = await conn.listChanges(cursor);
           for (const id of ch.message_ids) await this.one(firmId, m, own, conn, id, r);
           cursor = ch.cursor;
           await this.d.db.msgMailbox.updateMany({ where: firmScope(firmId, { id: m.id, status: "CONNECTED" as const }), data: { syncCursor: cursor, lastCheckedAt: this.now() } });
@@ -156,12 +160,12 @@ export class MailboxSync {
     });
   }
 
-  private async one(firmId: string, m: { id: string; address: string; ownerStaffId: string | null }, own: Set<string>, conn: MailboxConn, id: string, r: SyncResult): Promise<void> {
+  private async one(firmId: string, m: { id: string; address: string; ownerStaffId: string | null }, own: Set<string>, conn: OpenMailbox, id: string, r: SyncResult): Promise<void> {
     const db = this.d.db;
     if (await db.msgEmail.count({ where: firmScope(firmId, { mailboxId: m.id, providerMessageId: id }) })) { r.duplicate++; return; }
     let msg: MailboxMessage;
     // NUL dropped once, before any query reads the message (break r2 M1: the thread lookup read In-Reply-To raw).
-    try { const raw = await this.d.port!.fetchMessage(conn, id); msg = { ...raw, subject: noNul(raw.subject), in_reply_to: noNul(raw.in_reply_to), rfc_message_id: noNul(raw.rfc_message_id) }; }
+    try { const raw = await conn.fetchMessage(id); msg = { ...raw, subject: noNul(raw.subject), in_reply_to: noNul(raw.in_reply_to), rfc_message_id: noNul(raw.rfc_message_id) }; }
     catch (e) {
       if (e instanceof MailboxRefused && e.code === "NOT_FOUND") { r.skipped++; return; }
       // PROVIDER_ERROR is both "this message cannot be read" (too many recipients, a subject past the limit) and a
@@ -170,7 +174,7 @@ export class MailboxSync {
       // bad message cannot stall the mailbox for good (review r1 I1) and an outage never loses mail.
       if (e instanceof MailboxRefused && e.code === "PROVIDER_ERROR") {
         const key = `${m.id}:${id}`;
-        const answers = await this.d.port!.probe(conn).then(() => true, () => false);
+        const answers = await conn.probe().then(() => true, () => false);
         if (answers) {
           const n = (this.refusals.get(key) ?? 0) + 1;
           if (n >= UNREADABLE_TRIES) { this.refusals.delete(key); r.unreadable++; return; }

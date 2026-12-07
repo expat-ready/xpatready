@@ -2,6 +2,9 @@
 //   GET  /api/platform/mailboxes                  the firm's mailboxes (Owner, Admin) and the person's own, masked, with health
 //   POST /api/platform/mailboxes/connect          {kind: FIRM|PERSONAL} → {url}: the provider's consent page (FIRM needs the key),
 //                                                 and an HttpOnly cookie, sent only to the callback, naming this browser
+//   POST /api/platform/mailboxes/connect-imap     PF-19mx: {kind, address, user, password, imap_host, imap_port, imap_tls,
+//                                                 smtp_host, smtp_port, smtp_tls} → the mailbox, Connected only after both
+//                                                 servers sign in over TLS; a refusal is 422 with its reason, nothing stored
 //   POST /api/platform/mailboxes/:id/check        checks it again: Connected only when the probe answers
 //   POST /api/platform/mailboxes/:id/disconnect   revokes, DISCONNECTED, purges unfiled email
 //   GET  /api/public/mailbox/callback             the provider sends the browser back here (public: the sealed state is
@@ -54,6 +57,8 @@ export class MailboxController {
     res.setHeader("Set-Cookie", browserCookie(this.appUrl, new URL(url).searchParams.get("state") ?? "", browserKey));
     return { url };
   }
+  @Post("mailboxes/connect-imap") @AnyStaff("PERSONAL for everyone (AG-10-68 rule 7); FIRM needs agent/integration-mail-receive:manage, checked by the service")
+  connectImap(@Req() r: { platform?: StaffContext }, @Body() b: unknown) { return this.m.connectImap(staffOf(r), b); }
   @Post("mailboxes/:id/check") @AnyStaff("one's own personal mailbox, or a firm one with agent/integration-mail-receive:manage, checked by the service")
   check(@Req() r: { platform?: StaffContext }, @Param("id") id: string) { return this.m.verify(staffOf(r), id); }
   @Post("mailboxes/:id/disconnect") @AnyStaff("one's own personal mailbox, or a firm one with agent/integration-mail-receive:manage, checked by the service")

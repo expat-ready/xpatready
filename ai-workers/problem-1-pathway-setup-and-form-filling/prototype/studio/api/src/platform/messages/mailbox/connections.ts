@@ -27,7 +27,7 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import type { AuditPort } from "../../../../../ports/audit.ts";
-import { MailboxKind, MailboxRefused, mailboxTokensFromPlain, mailboxTokensToPlain, type MailboxConn, type MailboxGrant, type MailboxPort, type MailboxTokens } from "../../../../../ports/mailbox.ts";
+import { ImapSettings, imapSettingsToPlain, MailboxKind, MailboxRefused, mailboxTokensFromPlain, mailboxTokensToPlain, type MailboxGrant, type MailboxIo, type MailboxPort, type MailboxRefusedCode } from "../../../../../ports/mailbox.ts";
 import { NOTIFICATION_KIND, type NotificationPort } from "../../../../../ports/notifications.ts";
 import { SecretRefused, type SecretBoxPort, type SecretOwner } from "../../../../../ports/secret-box.ts";
 import type { Db } from "../../../core.ts";
@@ -37,9 +37,17 @@ import { forbidden, problem, type StaffContext } from "../../identity/keys.ts";
 import { ensureMessagesFirm } from "../consent/messages-firm.ts";
 import { parseInput } from "../../http/input.ts";
 import { z } from "zod";
+import { adapterFor, openMailbox } from "./open.ts";
 
 /** PF-28: the connect body; any other field, a wrong type or none is 422 naming the field. */
 export const ConnectBody = z.strictObject({ kind: MailboxKind });
+/** PF-19mx: the "Other provider (IMAP/SMTP)" connect body: the role and the servers' settings (TLS both ways, no
+ *  plain-text choice); any other field, or a missing one, is 422 naming it. */
+export const ImapConnectBody = ImapSettings.extend({ kind: MailboxKind });
+/** A check's error code by the provider's refusal (a code, never the provider's words). */
+const CHECK_ERROR: Record<MailboxRefusedCode, string> = { REVOKED: "revoked", TIMEOUT: "timeout", NOT_FOUND: "provider_error", PROVIDER_ERROR: "provider_error", STATE_INVALID: "provider_error", CODE_REFUSED: "provider_error", AUTH_FAILED: "auth_failed", TLS_REFUSED: "tls_refused", HOST_REFUSED: "host_refused" };
+/** Refusals that mean the mailbox stopped letting us in (a revoked grant; a changed app password): the owner is told. */
+const BROKEN: readonly MailboxRefusedCode[] = ["REVOKED", "AUTH_FAILED"];
 
 type Tx = Prisma.TransactionClient;
 export const FIRM_MAILBOX_KEY = "agent/integration-mail-receive:manage";
@@ -88,6 +96,8 @@ export type MailboxDeps = {
   db: Db;
   /** The provider's adapter; null when the server has no Google client (connections off, said in plain words). */
   port: MailboxPort | null;
+  /** PF-19mx: the IMAP and SMTP adapter; null when the server has no sealing key (IMAP connections off). */
+  imap?: MailboxIo<ImapSettings> | null;
   box: () => SecretBoxPort;
   audit: AuditPort<Tx>;
   notifications: NotificationPort<Tx>;
@@ -176,27 +186,63 @@ export class MailboxConnections {
     catch { return refuse("check-failed", "the mailbox could not be read"); }
     const live = await this.d.db.msgMailbox.findFirst({ where: firmScope(g.firm_id, { address: probe.address, status: { not: "DISCONNECTED" as const } }), select: { id: true } });
     if (live) return refuse("address-in-use", "that address is already connected in this firm (one address has one role)", probe.address);
-    const id = randomUUID(), at = this.now();
-    try {
-      await this.d.db.$transaction(async (tx) => {
-        await ensureMessagesFirm(tx, g.firm_id);
-        const hasMain = g.kind === "FIRM" && (await tx.msgMailbox.count({ where: firmScope(g.firm_id, { isMain: true }) })) > 0;
-        const isMain = g.kind === "FIRM" && !hasMain;
-        await tx.msgMailbox.create({ data: {
-          id, firmId: g.firm_id, ownerStaffId: g.kind === "PERSONAL" ? g.staff_id : null, provider: g.provider, address: probe.address, isMain,
-          status: "CONNECTED", credential: this.d.box().seal(ownerOf(g.firm_id, id), mailboxTokensToPlain(g.tokens)), syncCursor: probe.cursor, lastCheckedAt: at, connectedBy: actor,
-        } });
-        await this.d.audit.record(tx, { firmId: g.firm_id, actor, action: "mailbox.connected", entity: "msg_mailbox", entityKey: id,
-          summary: `A ${g.kind === "FIRM" ? "firm" : "personal"} mailbox was connected and checked${isMain ? "; it is the firm's main address" : ""}.`,
-          detail: { kind: g.kind, provider: g.provider, scopes: g.granted_scopes.length }, before: null,
-          after: { address: maskMailbox(probe.address), kind: g.kind, provider: g.provider, isMain, status: "CONNECTED" } });
-      });
-    } catch (e) {
+    try { await this.store({ firmId: g.firm_id, staffId: g.staff_id, kind: g.kind, provider: g.provider, address: probe.address, cursor: probe.cursor, plain: mailboxTokensToPlain(g.tokens), detail: { scopes: g.granted_scopes.length } }); }
+    catch (e) {
       // Two connects of one address at once, or two first firm mailboxes at once: the unique indexes decide; one stays.
       if ((e as { code?: string }).code === "P2002") return refuse("address-in-use", "that address was connected at the same moment", probe.address);
       throw e;
     }
     return { outcome: "connected", kind: g.kind, reason: null };
+  }
+
+  /** Stores a checked mailbox: its credential sealed, CONNECTED, the firm's first live one main; one audit line. */
+  private async store(x: { firmId: string; staffId: string; kind: MailboxKind; provider: "GOOGLE" | "IMAP"; address: string; cursor: string; plain: string; detail: Record<string, unknown> }): Promise<string> {
+    const id = randomUUID(), at = this.now(), actor = `staff:${x.staffId}`;
+    await this.d.db.$transaction(async (tx) => {
+      await ensureMessagesFirm(tx, x.firmId);
+      const hasMain = x.kind === "FIRM" && (await tx.msgMailbox.count({ where: firmScope(x.firmId, { isMain: true }) })) > 0;
+      const isMain = x.kind === "FIRM" && !hasMain;
+      await tx.msgMailbox.create({ data: {
+        id, firmId: x.firmId, ownerStaffId: x.kind === "PERSONAL" ? x.staffId : null, provider: x.provider, address: x.address, isMain,
+        status: "CONNECTED", credential: this.d.box().seal(ownerOf(x.firmId, id), x.plain), syncCursor: x.cursor, lastCheckedAt: at, connectedBy: actor,
+      } });
+      await this.d.audit.record(tx, { firmId: x.firmId, actor, action: "mailbox.connected", entity: "msg_mailbox", entityKey: id,
+        summary: `A ${x.kind === "FIRM" ? "firm" : "personal"} mailbox was connected and checked${isMain ? "; it is the firm's main address" : ""}.`,
+        detail: { kind: x.kind, provider: x.provider, ...x.detail }, before: null,
+        after: { address: maskMailbox(x.address), kind: x.kind, provider: x.provider, isMain, status: "CONNECTED" } });
+    });
+    return id;
+  }
+
+  /** PF-19mx: connects an "Other provider (IMAP/SMTP)" mailbox. Both servers are signed in to first (the probe, over TLS
+   *  only); a refusal stores nothing but one audit line of the attempt (its reason code; never the address, the server
+   *  name or the password) and answers 422 with the specific reason in plain words. The settings, password included,
+   *  are kept only sealed (SecretBoxPort) and never returned. */
+  async connectImap(ctx: StaffContext, body: unknown): Promise<MailboxView> {
+    const { kind, ...settings } = parseInput(ImapConnectBody, body ?? {});
+    if (kind === "FIRM" && !ctx.keys.includes(FIRM_MAILBOX_KEY)) forbidden("Only an Owner or Admin can connect a firm mailbox. You can connect your own email in My account.");
+    if (!this.d.imap) problem(409, "Not set up", "Connecting a mailbox by IMAP is not set up on this server yet.", { code: "NOT_SET_UP" });
+    const actor = `staff:${ctx.staffId}`;
+    const attempt = async (reason: string, why: string) => {
+      await this.d.db.$transaction(async (tx) => {
+        await this.d.audit.record(tx, { firmId: ctx.firmId, actor, action: "mailbox.connect_refused", entity: "msg_mailbox", entityKey: ctx.staffId, summary: `A mailbox connection was not made: ${why}.`, detail: { kind, provider: "IMAP", reason }, before: null, after: null });
+      });
+    };
+    const inUse = async () => { await attempt("address-in-use", "that address is already connected in this firm (one address has one role)"); return problem(409, "Already connected", "That address is already connected in your firm. One address has one role.", { code: "ADDRESS_IN_USE" }); };
+    if (await this.d.db.msgMailbox.findFirst({ where: firmScope(ctx.firmId, { address: settings.address, status: { not: "DISCONNECTED" as const } }), select: { id: true } })) return inUse();
+    let probe;
+    try { probe = await this.d.imap!.probe(settings); }
+    catch (e) {
+      const r = e instanceof MailboxRefused ? e : new MailboxRefused("PROVIDER_ERROR", "The mail server could not be checked.");
+      await attempt(r.code.toLowerCase(), "the mail servers did not let us in");
+      return problem(422, "Not connected", `${r.message} Nothing was saved.`, { code: r.code });
+    }
+    let id: string;
+    try { id = await this.store({ firmId: ctx.firmId, staffId: ctx.staffId, kind, provider: "IMAP", address: probe.address, cursor: probe.cursor, plain: imapSettingsToPlain(settings), detail: { imapTls: settings.imap_tls, smtpTls: settings.smtp_tls } }); }
+    catch (e) { if ((e as { code?: string }).code === "P2002") return inUse(); throw e; }
+    const v = await this.d.db.msgMailbox.findFirst({ where: firmScope(ctx.firmId, { id }), select: { id: true, ownerStaffId: true, provider: true, address: true, isMain: true, status: true, lastCheckedAt: true, lastErrorCode: true } });
+    if (!v) return notFound();
+    return { id: v.id, kind: v.ownerStaffId ? "PERSONAL" : "FIRM", provider: v.provider, address: maskMailbox(v.address), isMain: v.isMain, status: v.status, lastCheckedAt: v.lastCheckedAt?.toISOString() ?? null, lastErrorCode: v.lastErrorCode };
   }
 
   /** Gives back a grant that will not be stored. Google's revoke ends the app's whole grant for that account (fresh
@@ -222,26 +268,32 @@ export class MailboxConnections {
     return m;
   }
 
-  private async open(firmId: string, m: { id: string; credential: string | null }): Promise<MailboxTokens | null> {
+  /** The mailbox's credential, unsealed for this call; null when there is none or it cannot be opened. */
+  private open(firmId: string, m: { id: string; credential: string | null }): string | null {
     if (!m.credential) return null;
-    try { return mailboxTokensFromPlain(this.d.box().open(ownerOf(firmId, m.id), m.credential)); }
-    catch (e) { if (e instanceof SecretRefused || e instanceof MailboxRefused) return null; throw e; }
+    try { return this.d.box().open(ownerOf(firmId, m.id), m.credential); }
+    catch (e) { if (e instanceof SecretRefused) return null; throw e; }
   }
 
   /** Checks a mailbox again (Settings → Connections, My account → Email: "Check now"). */
   async verify(ctx: StaffContext, id: string): Promise<MailboxView> {
-    const m = await this.mine(ctx, id), port = this.port(), actor = `staff:${ctx.staffId}`;
+    const m = await this.mine(ctx, id), actor = `staff:${ctx.staffId}`;
     if (m.status === "DISCONNECTED") problem(409, "Disconnected", "This mailbox is disconnected. Connect it again to use it.", { code: "DISCONNECTED" });
-    const tokens = await this.open(ctx.firmId, m);
-    let error: string | null = tokens ? null : "credential_unreadable", refreshRefused = false;
-    if (tokens) {
-      const conn: MailboxConn = { tokens, onTokens: async (t) => { await this.d.db.msgMailbox.updateMany({ where: firmScope(ctx.firmId, { id: m.id, status: { not: "DISCONNECTED" as const } }), data: { credential: this.d.box().seal(ownerOf(ctx.firmId, m.id), mailboxTokensToPlain(t)) } }); } };
+    const adapters = { oauth: this.d.port, imap: this.d.imap };
+    if (!adapterFor(adapters, m.provider)) problem(409, "Not set up", m.provider === "IMAP" ? "Connecting a mailbox by IMAP is not set up on this server yet." : "Connecting Gmail is not set up on this server yet.", { code: "NOT_SET_UP" });
+    // PF-19mx: the mailbox's provider picks its adapter; refreshed OAuth tokens are sealed back.
+    const plain = this.open(ctx.firmId, m);
+    let conn = null;
+    try { conn = plain === null ? null : openMailbox(adapters, m.provider, plain, async (p) => { await this.d.db.msgMailbox.updateMany({ where: firmScope(ctx.firmId, { id: m.id, status: { not: "DISCONNECTED" as const } }), data: { credential: this.d.box().seal(ownerOf(ctx.firmId, m.id), p) } }); }); }
+    catch (e) { if (!(e instanceof MailboxRefused)) throw e; }
+    let error: string | null = conn ? null : "credential_unreadable", refreshRefused = false;
+    if (conn) {
       try {
-        const p = await port.probe(conn);
+        const p = await conn.probe();
         if (p.address !== m.address) error = "wrong_mailbox";
       } catch (e) {
-        refreshRefused = e instanceof MailboxRefused && e.code === "REVOKED";
-        error = e instanceof MailboxRefused ? ({ REVOKED: "revoked", TIMEOUT: "timeout", NOT_FOUND: "provider_error", PROVIDER_ERROR: "provider_error", STATE_INVALID: "provider_error", CODE_REFUSED: "provider_error" } as const)[e.code] : "provider_error";
+        refreshRefused = e instanceof MailboxRefused && BROKEN.includes(e.code);
+        error = e instanceof MailboxRefused ? CHECK_ERROR[e.code] : "provider_error";
       }
     }
     const status = error ? "FAILED" as const : "CONNECTED" as const, at = this.now();
@@ -251,7 +303,7 @@ export class MailboxConnections {
       // same moment waits for the lock, finds it already revoked and tells no one; a mailbox FAILED for a timeout that
       // is then refused does tell.
       const into = refreshRefused ? (await tx.msgMailbox.updateMany({ where: firmScope(ctx.firmId, { id: m.id, status: { not: "DISCONNECTED" as const },
-        OR: [{ status: { not: "FAILED" as const } }, { lastErrorCode: null }, { lastErrorCode: { not: "revoked" } }] }), data: { status, lastCheckedAt: at, lastErrorCode: error } })).count : 0;
+        OR: [{ status: { not: "FAILED" as const } }, { lastErrorCode: null }, { lastErrorCode: { not: error! } }] }), data: { status, lastCheckedAt: at, lastErrorCode: error } })).count : 0;
       const n = into ? { count: into } : await tx.msgMailbox.updateMany({ where: firmScope(ctx.firmId, { id: m.id, status: { not: "DISCONNECTED" as const } }), data: { status, lastCheckedAt: at, lastErrorCode: error } });
       if (!n.count) return;
       await this.d.audit.record(tx, { firmId: ctx.firmId, actor, action: error ? "mailbox.check_failed" : "mailbox.checked", entity: "msg_mailbox", entityKey: m.id,
@@ -275,9 +327,14 @@ export class MailboxConnections {
   async disconnect(ctx: StaffContext, id: string): Promise<{ disconnected: true; revokedAtProvider: boolean; purged: number }> {
     const m = await this.mine(ctx, id), actor = `staff:${ctx.staffId}`;
     if (m.status === "DISCONNECTED") problem(409, "Disconnected", "This mailbox is already disconnected.", { code: "DISCONNECTED" });
-    const tokens = await this.open(ctx.firmId, m);
-    // The provider's answer is recorded, never a reason to keep the mailbox: the person asked for it to go.
-    const revokedAtProvider = tokens && this.d.port ? await this.d.port.revoke(tokens).catch(() => false) : false;
+    const plain = this.open(ctx.firmId, m);
+    // The provider's answer is recorded, never a reason to keep the mailbox: the person asked for it to go. An IMAP
+    // mailbox's app password has nothing to revoke at the provider (PF-19mx): its sealed copy is dropped below.
+    let revokedAtProvider = false;
+    if (plain !== null && m.provider !== "IMAP" && this.d.port) {
+      try { revokedAtProvider = await this.d.port.revoke(mailboxTokensFromPlain(plain)).catch(() => false); }
+      catch (e) { if (!(e instanceof MailboxRefused)) throw e; }
+    }
     const purged = await this.d.db.$transaction(async (tx) => {
       const n = await tx.msgMailbox.updateMany({ where: firmScope(ctx.firmId, { id: m.id, status: { not: "DISCONNECTED" as const } }), data: { status: "DISCONNECTED", credential: null, isMain: false, lastErrorCode: null } });
       if (!n.count) problem(409, "Disconnected", "This mailbox is already disconnected.", { code: "DISCONNECTED" });
