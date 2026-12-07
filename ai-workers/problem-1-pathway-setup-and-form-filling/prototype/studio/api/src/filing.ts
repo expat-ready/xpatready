@@ -4,12 +4,13 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { basename, join, sep } from "node:path";
+import { repoPath } from "../../engine/repo-paths.ts";
 import { officialUrl, pageText } from "../../engine/canada.ts";
 import { normaliseCode } from "../../contracts/form-library.ts";
 import { CanadaError } from "./canada.ts";
 import { CHANNELS as FILING_CHANNELS, IRCC_ACCOUNTS, type Channel } from "../../contracts/forms.ts";
 
-const STUDIO = join(import.meta.dirname, "..", ".."), SOLUTION = join(STUDIO, "..", "..");
+const STUDIO = join(import.meta.dirname, "..", ".."), SOLUTION = repoPath("solution"); // clean-up stage 5
 const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
 
 /** What IRCC accepts, from IRCC's own line about how the form is filed (P-122/P-123): the one rule AI answers and the

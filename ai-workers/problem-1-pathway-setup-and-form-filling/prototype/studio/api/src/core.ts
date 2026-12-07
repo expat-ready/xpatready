@@ -11,12 +11,13 @@ import { auditEvent } from "./platform/audit/audit-event.ts";
 import { CASE_ENTITIES, caseOf } from "./case-feed.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { repoPath, ROOT } from "../../engine/repo-paths.ts"; // clean-up stage 5: no folder counting
 
-export const STUDIO = join(import.meta.dirname, "..", "..");
-export const PROTOTYPE = join(STUDIO, "..");
-export const SOLUTION = join(PROTOTYPE, "..");
-export const ROOT = join(SOLUTION, "..", "..");
-export const OFFICIAL = join(SOLUTION, "official-sources", "ircc");
+export { ROOT };
+export const STUDIO = repoPath("studio");
+export const PROTOTYPE = repoPath("prototype");
+export const SOLUTION = repoPath("solution");
+export const OFFICIAL = repoPath("official", "ircc");
 export const PY = join(ROOT, ".tools", "solution-1-prototype", ".venv", "bin", "python");
 export const NODE = process.execPath;
 export const DATABASE_URL = process.env.DATABASE_URL ?? "postgresql://xr_studio@127.0.0.1:54329/xr_studio_demo";

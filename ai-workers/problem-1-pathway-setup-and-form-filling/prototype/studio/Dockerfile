@@ -41,6 +41,8 @@ COPY ${P}/prototype ${P}/prototype
 COPY ${P}/official-sources ${P}/official-sources
 # Stage 2a: the spend guard (p2/policy.ts) finds the repository root by AGENTS.md, never by counting folder levels.
 COPY AGENTS.md ./
+# Clean-up stage 5: studio code reads paths outside the studio through packages/repo-paths (engine/repo-paths.ts).
+COPY packages/repo-paths packages/repo-paths
 RUN cd ${P}/prototype/studio \
  && ./node_modules/.bin/prisma generate \
  && (cd web && ../node_modules/.bin/vite build) \

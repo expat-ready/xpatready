@@ -7,6 +7,7 @@ import { lineSet, setWords, type SnapSet } from "./document-sets.ts";
 import { Ajv } from "ajv";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { repoPath } from "./repo-paths.ts";
 import { canonical, CALCULATIONS, validatePredicate } from "../../contracts/rules.ts";
 import type { Snapshot } from "./snapshot.ts";
 import { askedChoiceProblems, channelProblems, fingerprintLine, type Accepts } from "./channels.ts";
@@ -24,13 +25,13 @@ import { bareCond, conditionConflicts, HELD_OPENING, readsWhen, withHeldConditio
 import { sourceChanges } from "./source-register.ts"; // G1 BR-9: the "Source" lines only; the gate stays out of validate()
 
 // C-11: a field map's form field list, read once per file (paths are relative to the Solution 1 folder, as in fill.ts).
-const SOLUTION = join(import.meta.dirname, "..", "..", "..");
+const SOLUTION = repoPath("solution"); // clean-up stage 5: through packages/repo-paths
 const inventories = new Map<string, { data_path?: string; caption?: string; ui?: string }[] | null>();
 const inventoryFields = (file: string) => {
   if (!inventories.has(file)) { try { inventories.set(file, JSON.parse(readFileSync(join(SOLUTION, file), "utf8")).fields ?? null); } catch { inventories.set(file, null); } }
   return inventories.get(file) ?? null;
 };
-const schema = JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "contracts", "predicate.v0.schema.json"), "utf8"));
+const schema = JSON.parse(readFileSync(repoPath("prototype", "contracts", "predicate.v0.schema.json"), "utf8"));
 const ajv = new Ajv({ strict: false, allErrors: true });
 ajv.addSchema(schema); // the same lookup as tests/check_conditions.ts
 const nodeValid = ajv.getSchema(`${schema.$id}#/definitions/node`)!;

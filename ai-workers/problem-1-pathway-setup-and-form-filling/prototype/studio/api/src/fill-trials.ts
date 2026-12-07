@@ -9,7 +9,7 @@
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { PROTOTYPE, STUDIO } from "./core.ts";
+import { SOLUTION, STUDIO } from "./core.ts";
 import { isFormLine, pdfMapInUse } from "../../engine/programs.ts";
 import { FILL_TRIAL_WORDS, type FillTrialReason, type ReleaseFillTrial } from "../../contracts/release-fill-trials.ts";
 
@@ -49,7 +49,7 @@ export const TRIAL_WORDS = {
 };
 
 /** Whether a form's filling is proven for this edition and this field map (P-65 (a), SA-1B-174). */
-export function trialFor(m: EditionMap | null | undefined, trials: TrialRecord[] = readTrials(), readStatus = (f: string) => readFileSync(join(PROTOTYPE, "..", f), "utf8")): TrialAnswer {
+export function trialFor(m: EditionMap | null | undefined, trials: TrialRecord[] = readTrials(), readStatus = (f: string) => readFileSync(join(SOLUTION, f), "utf8")): TrialAnswer {
   const form = m?.form_number ?? "This form";
   if (!m?.form_sha256) return { passed: false, why: TRIAL_WORDS.noEdition(form), record: null, reason: "no_edition" };
   const edition = m.form_edition ?? m.form_sha256.slice(0, 12);

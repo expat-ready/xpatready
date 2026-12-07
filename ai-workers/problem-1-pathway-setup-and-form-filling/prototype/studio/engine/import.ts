@@ -6,13 +6,14 @@
 import type { PrismaClient } from "@prisma/client";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { repoPath } from "./repo-paths.ts";
 import { buildSnapshot, subjectKindOf, VALUE_TYPE_TO_DATA_TYPE } from "./snapshot.ts";
 import { publishedNumbers, SAMPLE_LOADER, statesInDigits } from "./source-register.ts";
 import { libraryType } from "./form-type.ts";
 
-export const PROTOTYPE = join(import.meta.dirname, "..", "..");
-export const SOLUTION = join(PROTOTYPE, "..");
-export const OFFICIAL = join(SOLUTION, "official-sources", "ircc");
+export const PROTOTYPE = repoPath("prototype"); // clean-up stage 5: through packages/repo-paths
+export const SOLUTION = repoPath("solution");
+export const OFFICIAL = repoPath("official", "ircc");
 export const manifest = () => JSON.parse(readFileSync(join(OFFICIAL, "manifest.json"), "utf8")).items as any[];
 /** W1-15 slice 1 (P-130, P-97; challenge M6, m2): Sample library data applied with the sample library (samples/). */
 const QD = () => JSON.parse(readFileSync(join(import.meta.dirname, "..", "samples", "questions-and-documents.json"), "utf8")) as { clientOnlySections: string[]; documentSupplies: Record<string, { facts: string[]; about: Record<string, string> }> };

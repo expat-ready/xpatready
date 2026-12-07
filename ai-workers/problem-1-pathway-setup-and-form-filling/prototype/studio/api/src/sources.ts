@@ -572,7 +572,7 @@ export class Sources {
         return;
       }
       const rec = JSON.parse(readFileSync(lj.run_file, "utf8"));
-      const runFile = lj.run_file.replace(`${ROOT}/ai-workers/problem-1-pathway-setup-and-form-filling/`, "");
+      const runFile = lj.run_file.replace(`${SOLUTION}/`, "");
       if (!/^completed/.test(rec.drafting_run?.status ?? "") || rec.contract_valid !== true) {
         const errs = (rec.drafting_run?.attempts ?? []).map((a: any) => String(a.error ?? a.outcome)).join(" | ");
         const limit = isProviderLimit(rec);
