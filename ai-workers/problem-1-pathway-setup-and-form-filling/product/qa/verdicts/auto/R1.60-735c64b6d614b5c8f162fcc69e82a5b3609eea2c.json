@@ -1,0 +1,30 @@
+{
+  "item": "R1.60",
+  "name": "60 Deposit request prepared on signature",
+  "pr": 5693,
+  "sha": "735c64b6d614b5c8f162fcc69e82a5b3609eea2c",
+  "run_id": "47791392851",
+  "run_url": "https://github.com/expat-ready/xpatready/actions/runs/47791392851",
+  "at": "2026-12-07T09:38:43.707Z",
+  "overall": "PASS",
+  "why": [],
+  "suites": [
+    {
+      "kind": "journey",
+      "name": "tests/journeys/j_60.ts",
+      "result": "pass",
+      "exit": 0
+    },
+    {
+      "kind": "scan",
+      "name": "no key or secret value in the recording",
+      "result": "pass",
+      "exit": 0
+    }
+  ],
+  "video": "https://github.com/expat-ready/xpatready/actions/runs/47791392851/artifacts/16047630648",
+  "trace": null,
+  "file": "product/qa/verdicts/auto/R1.60-735c64b6d614b5c8f162fcc69e82a5b3609eea2c.json",
+  "repo": "expat-ready/xpatready",
+  "note": "Machine half only (P-339 pack on main's head on GitHub's runners); qa reads this, walks the journey (gate A) and alone sets Works in qa/CAPABILITIES.md."
+}
