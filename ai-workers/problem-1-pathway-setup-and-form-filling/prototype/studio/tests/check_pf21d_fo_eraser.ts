@@ -307,6 +307,8 @@ try {
   sql(`insert into msg_event (id, firm_id, outbox_id, kind, occurred_at, detail) values (gen_random_uuid(), '${A}', '${outbox}', enum_first(null::"${evKind}"), now(), '{"to": "x.pf21dfo@example.com"}')`);
   // FO-14 (Lead 11's ruling on #3701): a "Tell the client" message's words are the person's, cleared under the same narrow exception.
   sql(`insert into fo_client_update (firm_id, person_id, body, sent_by, state, request_key, request_hash) values ('${A}', '${X.p}', 'Sample words to the client', 'staff:pf21dfo', 'NOT_SENT', 'pf21dfo-update', repeat('d', 64))`);
+  // FO-11 (d) (review I2 on L-11i): a WhatsApp message the person sent is cleared by the job under the same exception.
+  sql(`insert into fo_wa_message (firm_id, person_id, wamid, phone_number_id, from_e164, kind, body, sent_at) values ('${A}', '${X.p}', 'wamid.pf21dfo', '106540352242922', '+14165550142', 'text', 'Sample WhatsApp words', now())`);
   const outboxL = one(`insert into msg_outbox (id, audience, firm_id, subject_kind, subject_id, channel, class, state, address, rendered_hash, created_at, updated_at)
     values (gen_random_uuid(), 'FIRM', '${A}', 'FO_PERSON', '${XL.p}', 'EMAIL', 'TRANSACTIONAL', 'SENT', 'xl.pf21dfo@example.com', repeat('c', 64), now(), now()) returning id`);
   sql(`insert into msg_event (id, firm_id, outbox_id, kind, occurred_at, detail) values (gen_random_uuid(), '${A}', '${outboxL}', enum_first(null::"${evKind}"), now(), '{"to": "xl.pf21dfo@example.com"}')`);
@@ -382,6 +384,8 @@ try {
     run2.partial.includes(rX) && cleared === `Erased.|0|{"erased": true}{"erased": true}|null|-` && /notes 2/.test(xSteps) && /lead attribution 2/.test(xSteps) && /merge recor/.test(xSteps), { cleared, run2, xSteps: xSteps.slice(0, 400) });   // the 300-character note may cut the end of the cleared list (R2-m3); the rows above are the proof
   ok("FO-14 pass (PF-21d's exception): through the daily job, the person's \"Tell the client\" message reads \"Erased.\" (its step comes after the 300-character note's end, so the words are read, not the note)",
     one(`select body from fo_client_update where person_id = '${X.p}'`) === "Erased.", one(`select body from fo_client_update where person_id = '${X.p}'`));
+  ok("FO-11 pass (PF-21d's exception, review I2 on L-11i): through the daily job, the person's WhatsApp message reads \"Erased.\", every other column kept",
+    one(`select concat_ws('|', body, wamid, from_e164, kind) from fo_wa_message where person_id = '${X.p}'`) === "Erased.|wamid.pf21dfo|+14165550142|text", one(`select concat_ws('|', body, wamid) from fo_wa_message where person_id = '${X.p}'`));
   ok("PF-21d 2b-2 pass: what stays kept is said (the messages' addresses, not yet erasable), and the insert-only rows are no longer counted as not yet erasable",
     /Kept \(not yet erasable\): message addresses \(whom each was sent to\) 2/.test(xSteps) && !/notes, attribution, merge and message records/.test(xSteps), xSteps.slice(0, 400));
   const loserRows = one(`select concat_ws('|', (select text from fo_note where person_id = '${XL.p}'), (select coalesce(click_id, 'null') from fo_lead_attribution where lead_id = '${XL.lead}'), (select coalesce(detail::text, 'null') from msg_event where outbox_id = '${outboxL}'))`);
