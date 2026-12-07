@@ -7,7 +7,8 @@
 // Deterministic, no sleeps: line 1's upload answer is held at the network until line 2's menu is open, then released.
 //   F1 pass (the fix): line 2's menu stays open after line 1's upload ends and the panel refreshes; its "History" opens.
 //   F2 pass (review M1 kept, WCAG 2.4.3): with focus nowhere (the page), an upload that ends hands focus back to its ⋯.
-// F1 FAILS with the QA-866 guard taken out of checklist.tsx (backIfHere → back); F2 passes either way.
+// F1 FAILS with the QA-866 guard taken out of the upload's hand-back in checklist.tsx (follow: backIfHere → back); F2
+// passes either way. The request's hand-back (run) takes the same guard; no step holds a request (review r1 N1).
 // Synthetic Sample documents only; US$0, no model call, live AI off, never :4400. From prototype/:
 //   zsh studio/tools/isolated.sh runtime_qa866 4594 start PLATFORM_IDENTITY=local && tsx studio/tests/check_qa866_upload_menu_focus.ts 4594 xr_studio_runtime_qa866
 import { execFileSync } from "node:child_process";
@@ -48,13 +49,19 @@ try {
     await p.locator(`[data-documents-panel] [data-line="${l.id}"][data-state="received"]`).waitFor({ timeout: 30_000 });
     await row(l).locator("[data-line-busy]").waitFor({ state: "detached", timeout: 30_000 });
   };
+  /** A wait the check relies on, failing loudly by name after `ms` (WAY-OF-WORKING: no silent wait). */
+  const within = async <T,>(step: string, ms: number, w: Promise<T>): Promise<T> => {
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<never>((_, no) => { t = setTimeout(() => no(new Error(`QA-866 ${step}: not within ${ms / 1000} s`)), ms); });
+    try { return await Promise.race([w, limit]); } finally { clearTimeout(t); }
+  };
   // The line hands focus back only once its whole refresh has answered (every case query the upload invalidates, the
   // slowest about 0.3 s): wait until no request is in flight, then let the hand-back's frame and task run.
   let inFlight = 0; const quiet: (() => void)[] = [];
   const settled = () => { if (inFlight === 0) quiet.splice(0).forEach((f) => f()); };
   p.on("request", () => { inFlight++; });
   for (const ev of ["requestfinished", "requestfailed"] as const) p.on(ev, () => { inFlight = Math.max(0, inFlight - 1); settled(); });
-  const idle = () => new Promise<void>((r) => { quiet.push(r); settled(); });
+  const idle = (step: string) => within(`${step}: no request left in flight`, 30_000, new Promise<void>((r) => { quiet.push(r); settled(); }));
   /** Lets the line's focus hand-back run (it waits one frame and one task); twice, so it has certainly run. No clock wait. */
   const flush = () => p.evaluate("new Promise((r) => requestAnimationFrame(() => setTimeout(() => requestAnimationFrame(() => setTimeout(r, 0)), 0)))");   // a string: tsx's __name never reaches the page
   await p.goto(`${BASE}/cases/${c.id}`); await row(L1).waitFor({ timeout: 60_000 });
@@ -70,28 +77,28 @@ try {
     });
   });
   await row(L1).locator("[data-upload-input]").setInputFiles(pdf("sample-one.pdf"));
-  await held;
+  await within("F1: line 1's upload sends its PATCH", 30_000, held);
   await row(L2).locator("[data-line-menu]").click();
   const menu = p.locator("[role=menu]");
   await menu.waitFor({ timeout: 10_000 });
   release();
-  await ended(L1); await idle(); await flush();
+  await ended(L1); await idle("F1"); await flush();
   const active = await p.evaluate("document.activeElement && (document.activeElement.getAttribute('aria-label') || document.activeElement.getAttribute('role') || document.activeElement.tagName)");
   const open = await menu.isVisible(), expanded = await row(L2).locator("[data-line-menu]").getAttribute("aria-expanded");
   ok("QA-866 F1 pass: line 2's menu, opened while line 1's upload was finishing, stays open after that upload ends and the panel refreshes", open && expanded === "true", { open, expanded, active });
   if (open) {
-    await p.locator('[role=menu] [data-action="history"]').click({ timeout: 5_000 }).catch(() => undefined);
-    const history = await p.getByRole("dialog").first().isVisible().catch(() => false);
+    await p.locator('[role=menu] [data-action="history"]').click({ timeout: 5_000 });
+    const history = await p.getByRole("dialog").first().waitFor({ timeout: 5_000 }).then(() => true, () => false);
     ok("QA-866 F1 pass: the person's click on the open menu's \"History\" lands (its dialog opens)", history, { history });
     await p.keyboard.press("Escape");
   } else ok("QA-866 F1 pass: the person's click on the open menu's \"History\" lands (its dialog opens)", false, "the menu had closed");
 
   // F2: focus nowhere (the page) while an upload ends: focus comes back to that line's ⋯ (review M1, WCAG 2.4.3).
   if (await p.locator("[role=dialog]").count()) await p.locator("[role=dialog]").first().waitFor({ state: "detached", timeout: 10_000 });
-  await idle(); await flush();   // the closing dialog's own hand-back to line 2's ⋯ runs first
+  await idle("F2 setup"); await flush();   // the closing dialog's own hand-back to line 2's ⋯ runs first
   await p.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await row(L3).locator("[data-upload-input]").setInputFiles(pdf("sample-three.pdf"));
-  await ended(L3); await idle(); await flush();
+  await ended(L3); await idle("F2"); await flush();
   const onIt = await row(L3).locator("[data-line-menu]").evaluate((b) => b === document.activeElement);
   ok("QA-866 F2 pass: with focus on the page, the line whose upload ended takes focus back on its ⋯", onIt, { active: await p.evaluate("document.activeElement && (document.activeElement.getAttribute('aria-label') || document.activeElement.tagName)") });
   await ctx.close();

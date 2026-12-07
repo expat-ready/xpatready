@@ -19,7 +19,7 @@ What could break: focus after an action chosen from a line's own menu still retu
 * j_70 29/29 three runs in a row locally (`walk.mjs j_70`, the walks recorder) and on walks (GitHub).
 * `check_qa866_upload_menu_focus.ts` F1 passes with the fix and FAILS without it; F2 (focus with nobody elsewhere still comes back to ⋯) passes both ways.
 
-Mutation: QA-866 guard removed (backIfHere → back in checklist.tsx's upload and request hand-back) -> tests/check_qa866_upload_menu_focus.ts F1 fails
+Mutation: QA-866 guard removed from the upload's hand-back (follow: backIfHere → back in checklist.tsx) -> tests/check_qa866_upload_menu_focus.ts F1 fails
 
 ## Checks and results
 * `check_qa866_upload_menu_focus.ts` on fresh isolated copies: without the fix 4/6 (F1 FAIL `{"open":false,"expanded":"false","active":"Actions for Passport or travel document for Sample Client A"}`); with the fix 6/6, exit 0.

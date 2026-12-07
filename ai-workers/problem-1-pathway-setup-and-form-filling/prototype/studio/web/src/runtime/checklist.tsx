@@ -166,7 +166,7 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
   // another line's open menu would close that menu under the person's pointer.
   const backIfHere = () => requestAnimationFrame(() => setTimeout(() => {
     const a = document.activeElement, row = trigger.current?.closest("[data-line]");
-    if (!a || a === document.body || !a.isConnected || (row && row.contains(a))) trigger.current?.focus();
+    if (!a || a === document.body || (row && row.contains(a))) trigger.current?.focus();   // focus on a removed node falls to the body
   }, 0));
   const reload = () => qc.invalidateQueries({ queryKey: ["runtime", "view", caseId] });
   // Every refusal shows the server's own words on the line; a 409 (the line changed, or left the list) reloads the list.
