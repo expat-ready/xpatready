@@ -1,0 +1,2 @@
+Entry points: FILE-PROBLEMS (R1.66, QA-893 follow-up): `files/scan/words.ts` `STILL_CHECKING` and `REMOVED_UNSAFE` carry each refusal's problem type (`…/problems/file-still-checking`, `…/problems/file-removed-unsafe`) beside its words; `FileStillChecking`, `FileRemovedUnsafe` and `S3FileLinks.open`'s 409/410 all answer them. The case preview link (`case-documents-preview.ts`) answers `scan` CLEAN when the gate scanned the file clean, NOT_SCANNED for a file the scan never saw.
+Tests: tests/check_file_problems.ts

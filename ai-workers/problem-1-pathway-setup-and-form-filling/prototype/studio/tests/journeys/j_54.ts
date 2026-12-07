@@ -219,19 +219,47 @@ const signBoldSignPage = async (pg: Page, docId: string, done: () => boolean): P
       try { await relay!.poll(docId); } catch (e) { return (e as Error).message; }
       if (done()) return "signed";
     }
-    const agree = pg.getByRole("checkbox", { name: /agree|disclosure|consent/i });
-    if (await agree.first().isVisible().catch(() => false) && !(await agree.first().isChecked().catch(() => true))) { await agree.first().check({ timeout: 5_000 }).then(() => seen.push("disclosure"), () => undefined); continue; }
-    if (await tryClick("continue", pg.getByRole("button", { name: /^(continue|agree|accept|i agree|start)$/i }))) { await pg.waitForTimeout(1_000); continue; }
+    // BoldSign's first screen (run 47729636080, replay 16021563926): "I have read and agreed to the Electronic Signature
+    // Disclosure Terms" with Continue. Its checkbox (Syncfusion, input#agreeCheckbox) has no accessible name: the words sit
+    // outside its label, so a role-and-name locator never finds it, and Continue alone only shows "Please agree to proceed."
+    // Tick it by its id (force: the input is styled under its frame), and click Continue only once it is ticked.
+    const agree = pg.locator("#agreeCheckbox").or(pg.getByRole("checkbox", { name: /agree|disclosure|consent/i })).first();
+    const agreeShown = await pg.locator("#btnContinue").filter({ visible: true }).count().catch(() => 0) > 0;
+    if (agreeShown && await agree.count().catch(() => 0) > 0 && !(await agree.isChecked().catch(() => true))) {
+      await agree.check({ force: true, timeout: 5_000 }).then(() => seen.push("disclosure"), () => seen.push("disclosure (tick failed)"));
+      if (!(await agree.isChecked().catch(() => false))) await pg.locator('label[for="agreeCheckbox"], #agree-dlg-checkbox .e-frame').filter({ visible: true }).first().click({ timeout: 5_000 }).catch(() => undefined);
+      continue;
+    }
+    if (agreeShown && await tryClick("continue", pg.locator("#btnContinue"))) { await pg.waitForTimeout(1_500); continue; }
+    // Any other consent step (a checkbox with a name, then Continue or Agree); the same button clicked over and over
+    // means the page is not moving, so after 3 in a row the walk goes on to the next step instead of looping.
+    const named = pg.getByRole("checkbox", { name: /agree|disclosure|consent/i }).filter({ visible: true }).first();
+    if (await named.isVisible().catch(() => false) && !(await named.isChecked().catch(() => true))) { await named.check({ force: true, timeout: 5_000 }).then(() => seen.push("disclosure"), () => undefined); continue; }
+    const run = seen.length - seen.findLastIndex((x) => x !== "continue") - 1;
+    if (run < 3 && await tryClick("continue", pg.getByRole("button", { name: /^(continue|agree|accept|i agree)$/i }).filter({ visible: true }))) { await pg.waitForTimeout(1_000); continue; }
+    // BoldSign's signature dialog (#bs-signature-dialog: Type, Draw or Upload; Cancel and Use).
+    const dialog = pg.locator("#bs-signature-dialog").filter({ visible: true });
+    if (await dialog.count().catch(() => 0) > 0) {
+      await dialog.getByRole("tab", { name: /^type$/i }).or(dialog.getByText(/^type$/i)).first().click({ timeout: 3_000 }).catch(() => undefined);
+      const name = dialog.locator('input[type="text"], input:not([type]), [role="textbox"]').filter({ visible: true }).first();
+      if (await name.isVisible().catch(() => false) && !(await name.inputValue().catch(() => "x"))) await name.fill("Sample Signer").catch(() => undefined);
+      if (await tryClick("use", dialog.locator(".bs-use-button").or(dialog.getByRole("button", { name: /^(use|sign|insert|apply|adopt|adopt and sign|done|ok)$/i })).filter({ visible: true }))) { await pg.waitForTimeout(1_500); continue; }
+      await pg.waitForTimeout(1_000); continue;
+    }
     const typeTab = pg.getByRole("tab", { name: /^type$/i });
     if (await typeTab.first().isVisible().catch(() => false)) {
       await typeTab.first().click({ timeout: 5_000 }).catch(() => undefined);
       const name = pg.getByRole("textbox").filter({ visible: true }).first();
       if (await name.isVisible().catch(() => false) && !(await name.inputValue().catch(() => "x"))) await name.fill("Sample Signer").catch(() => undefined);
-      if (await tryClick("adopt", pg.getByRole("button", { name: /^(sign|insert|apply|adopt|adopt and sign|done|ok)$/i }).filter({ visible: true }))) { await pg.waitForTimeout(1_000); continue; }
+      if (await tryClick("adopt", pg.getByRole("button", { name: /^(use|sign|insert|apply|adopt|adopt and sign|done|ok)$/i }).filter({ visible: true }))) { await pg.waitForTimeout(1_000); continue; }
     }
     if (await tryClick("finish", pg.getByRole("button", { name: /^(finish|complete|submit)$/i }).filter({ visible: true }))) { finishedAt ||= Date.now(); readAt = Date.now(); await pg.waitForTimeout(2_000); continue; }
-    if (await tryClick("yes", pg.getByRole("button", { name: /^(yes|confirm)$/i }).filter({ visible: true }))) { finishedAt ||= Date.now(); readAt = Date.now(); await pg.waitForTimeout(2_000); continue; }
-    if (!finishedAt && await tryClick("signature box", pg.locator('[class*="signature" i], [data-field-type*="signature" i], [aria-label*="signature" i]').filter({ visible: true }))) { await pg.waitForTimeout(1_000); continue; }
+    if (await tryClick("yes", pg.getByRole("button", { name: /^(yes|confirm|yes, proceed)$/i }).filter({ visible: true }))) { finishedAt ||= Date.now(); readAt = Date.now(); await pg.waitForTimeout(2_000); continue; }
+    // BoldSign's header "Start signing" (then "Next") takes the signer to the next required field; tried at most 3 times
+    // in a row before the field itself is clicked.
+    const startRun = seen.length - seen.findLastIndex((x) => x !== "start signing") - 1;
+    if (!finishedAt && startRun < 3 && await tryClick("start signing", pg.getByRole("button", { name: /^(start signing|start|next)$/i }).filter({ visible: true }))) { await pg.waitForTimeout(1_500); continue; }
+    if (!finishedAt && await tryClick("signature box", pg.locator(':is([class*="signature" i], [data-field-type*="signature" i], [aria-label*="signature" i]):not(.e-dlg-container, .e-dialog, .e-dlg-overlay, .e-dialog *)').filter({ visible: true }))) { await pg.waitForTimeout(1_000); continue; }
     if (!finishedAt && await tryClick("sign tag", pg.getByText(/^(sign|click to sign|sign here)$/i).filter({ visible: true }))) { await pg.waitForTimeout(1_000); continue; }
     await pg.waitForTimeout(2_000);
   }

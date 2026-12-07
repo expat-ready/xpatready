@@ -1,0 +1,4 @@
+PASS  R1.22 clause 1: a held firm's Owner on /home sees the hold in words (a banner) and a way to Plan and billing — {"banner":true,"toBilling":3,"text":"sample-solo Find a person, company or file / ? Solo representative (Sample) Sign out Work Leads Prospects Bookings Clients Cases Reports Complaints Web form My account Home Tasks Profile Licence Availability Video Calendar 
+PASS  R1.22 clause 1: a held firm's Owner on /tasks sees the hold in words (a banner) and a way to Plan and billing — {"banner":true,"toBilling":3,"text":"sample-solo Find a person, company or file / ? Solo representative (Sample) Sign out Work Leads Prospects Bookings Clients Cases Reports Complaints Web form My account Home Tasks Profile Licence Availability Video Calendar 
+
+2/2 passed

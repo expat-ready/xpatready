@@ -1,0 +1,9 @@
+PASS  R1.22 c3 CX1: an Active firm set to cancel shows Download your data on Plan and billing, with no deletion date — {"status":"ACTIVE","line":"Download it now and keep your own copy for as long as your professional rules require."}
+PASS  R1.22 c3 CX1: the cancelling firm's Owner requests by keyboard, sees Ready, downloads a zip; the row reads Downloaded — {"name":"firm-data-2026-12-07.zip","size":46119}
+zip top level: README.txt, case-side, client-money, front-office, platform; 177 files; 3 left-out lines
+PASS  R1.22 c3 CX2: the zip holds the platform, front-office, client-money and case-side module folders, with READMEs — {"tops":["README.txt","case-side","client-money","front-office","platform"],"readmes":["README.txt"]}
+PASS  R1.22 c3 CX3: the cancelling firm's Admin sees the panel, the owner-only words and no link
+PASS  R1.22 c4 CX4: one audit line each for requested and ready; the download is recorded — {"before":[0,0,0],"after":[1,1,1]}
+PASS  R1.22: no page error, and no request left the app (no Stripe call) — {"errors":[],"outside":[]}
+
+6/6 passed

@@ -1,0 +1,15 @@
+PASS  PF-5s-p3 H1 pass: on PAYMENT_HOLD the hold read answers held: true to the Owner AND to a Case Officer — {"hO":{"status":200,"body":{"held":true}},"hC":{"status":200,"body":{"held":true}}}
+PASS  PF-5s-p3 H1: a paused route still answers 402 PAYMENT_HOLD (the hold is not widened) — {"status":402,"body":{"type":"https://expatready.local/problems/payment-hold","title":"Payment needed","status":402,"detail":"Your firm's subscription is on hold. Only billing and your data download are open: add a card or pay the open invoice to continue.","m
+PASS  PF-5s-p3 H2 pass: sample-solo's Owner on Home on hold: the banner with the billing link, Home loads, no "Could not load what needs you." — {"homeO":"Your firm's subscription is on hold. Most of the app is paused until billing is up to date. Plan and billing says what is needed. Go to Plan and billing","failedText":0,"heading":1,"pausedO":true}
+PASS  PF-5s-p3 H2: the Owner on Tasks on hold sees the banner — {"tasksO":"Your firm's subscription is on hold. Most of the app is paused until billing is up to date. Plan and billing says what is needed. Go to Plan and billing"}
+PASS  PF-5s-p3 H2: "Go to Plan and billing" opens Plan and billing, where the banner keeps no link to itself
+PASS  PF-5s-p3 H2 pass: a Case Officer (no billing key) sees the banner on Home and Tasks, sent to the Owner or an Admin, no billing link; Home's Needs you says paused — {"homeC":"Your firm's subscription is on hold. Most of the app is paused until billing is up to date. Your firm's Owner or an Admin can sort it out in Plan and billing.","tasksC":"Your firm's subscription is on hold. Most of the app is paused until billing is 
+PASS  PF-5s-p3 H2: the banner's words name no legal duty (SA-2-38) — {"homeO":"Your firm's subscription is on hold. Most of the app is paused until billing is up to date. Plan and billing says what is needed. Go to Plan and billing","homeC":"Your firm's subscription is on hold. Most of the app is paused until billing is up to d
+PASS  PF-5s-p3 H4: Home on hold at 1024 px: the banner and the paused line show, no sideways scroll, axe clean (no violation) — {"wide":0,"axe":[]}
+PASS  PF-5s-p3 H4: Home on hold at 1440 px: the banner and the paused line show, no sideways scroll, axe clean (no violation) — {"wide":0,"axe":[]}
+PASS  PF-5s-p3 H3 fail side: an active firm's hold read answers held: false — {"aO":{"status":200,"body":{"held":false}},"aC":{"status":200,"body":{"held":false}}}
+PASS  PF-5s-p3 H3 fail side: an active firm shows no hold banner on Home or Tasks, and Needs you is not paused — {"homeA":0,"tasksA":0,"paus":0}
+PASS  PF-5s-p3 H5: a hold that starts while the page is open shows on the next move to Home, with no reload
+PASS  PF-5s-p3: no Stripe page or call from the browser, and no page error — {"stripeHits":[],"errors":[]}
+
+13/13 passed
