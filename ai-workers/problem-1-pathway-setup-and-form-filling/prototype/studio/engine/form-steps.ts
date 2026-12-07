@@ -71,8 +71,13 @@ export function oathMappedProblems(maps: { form_number: string; form_edition: st
 }
 /** F6: true when the box belongs to the oath block of its form (see oathBoxes). */
 export function isOathBox(fields: Box[], b: Box): boolean {
-  return oathBoxes(fields).some((o) => pathOf(o) === pathOf(b));
+  // PL-1 (P-502): the oath block is worked out once per form field list (it was worked out again for every box of a copy,
+  // every field against every field); made again when the list's length changes.
+  let got = oaths.get(fields);
+  if (!got || got.n !== fields.length) { got = { n: fields.length, paths: new Set(oathBoxes(fields).map(pathOf)) }; oaths.set(fields, got); }
+  return got.paths.has(pathOf(b));
 }
+const oaths = new WeakMap<Box[], { n: number; paths: Set<string> }>();
 
 type Group = { data_path?: string | null; occur?: { min?: string | number | null } | null };
 /** The steps a person takes on this filled form, from its inventory (form fields and row groups) and the values written

@@ -6,7 +6,7 @@
 import * as React from "react";
 import { AlertCircle, Undo2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { api, useActorId, useApi, useToast } from "@/lib/api";
+import { api, useApi, useToast } from "@/lib/api";
 import { Button } from "@/components/ui/controls";
 import { noRetryOnRefusal } from "./questionnaire";
 
@@ -19,14 +19,13 @@ const shown = (v: unknown) => { const t = v === null || v === undefined || v ===
 const short = (label: string) => (label.length > 40 ? `${label.slice(0, 39)}…` : label);
 
 export function OutOfDate({ caseId }: { caseId: string }) {
-  const actor = useActorId();
-  const q = useApi<{ items: Item[] }>(["runtime", "view", caseId, "prepare", actor], `/runtime/cases/${caseId}/prepare`, { retry: noRetryOnRefusal });
+  const q = useApi<{ items: Item[] }>(["runtime", "view", caseId, "prepare"], `/runtime/cases/${caseId}/prepare`, { retry: noRetryOnRefusal });
   const items = (q.data?.items ?? []).filter((i) => i.state === "out_of_date");
   // Review S3: after an Undo the focus goes to the list's heading, or the panel's when the list is gone. It moves once this
   // panel has drawn the view read after the Undo, never in the next frame: that frame can come before the draw, focus the
   // list's heading, and the heading then vanishes, leaving the focus on the page (QA-flaky check_c92_out_of_date_browser,
   // "BODY#" on a slow runner). `drawn`: when the view on the screen was read; `want`: the read the focus waits for.
-  const qc = useQueryClient(), key = ["runtime", "view", caseId, "prepare", actor];
+  const qc = useQueryClient(), key = ["runtime", "view", caseId, "prepare"]; // PL-1: the one Prepare read of the page
   const drawn = React.useRef(0), want = React.useRef<number | null>(null);
   const focusPanel = () => (document.getElementById("ood-h") ?? document.getElementById("forms-h"))?.focus();
   React.useEffect(() => {

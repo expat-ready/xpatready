@@ -135,8 +135,24 @@ export function judgingMaps<S extends { field_maps: unknown[] }>(s: S, form?: st
 /** How the forms that read a field write it (from the release's field maps; `form`: also that added form's own, for its
  *  copy, QA-355): the precision and limits a value needs. */
 export const shapeOf = (s: Snapshot, field: string, form?: string | null) => shapeIn(judgingMaps(s, form), field);
+/** PL-1 (P-502): a release's map entries by the fact they read, in map order, made once per list of maps (a case read asks
+ *  for a field's shape and options for every question, and each ask scanned every entry of every map). Made again when the
+ *  list's length or its entries' count changes. */
+type MapEntry = { fact?: string | null; transform?: string | null; option_map?: { map?: Record<string, string> } | null };
+const byFact = new WeakMap<object, { maps: number; entries: number; of: Map<string, MapEntry[]> }>();
+export function entriesOfFact(s: { field_maps: unknown[] }, field: string): MapEntry[] {
+  const maps = s.field_maps as { entries: MapEntry[] }[], entries = maps.reduce((n, m) => n + m.entries.length, 0);
+  let got = byFact.get(maps);
+  if (!got || got.maps !== maps.length || got.entries !== entries) {
+    const of = new Map<string, MapEntry[]>();
+    for (const m of maps) for (const e of m.entries) if (typeof e.fact === "string") { const l = of.get(e.fact); if (l) l.push(e); else of.set(e.fact, [e]); }
+    got = { maps: maps.length, entries, of };
+    byFact.set(maps, got);
+  }
+  return got.of.get(field) ?? [];
+}
 function shapeIn(s: Snapshot, field: string) {
-  const ts = (s.field_maps as { entries: { fact?: string | null; transform?: string | null }[] }[]).flatMap((m) => m.entries.filter((e) => e.fact === field).map((e) => e.transform ?? ""));
+  const ts = entriesOfFact(s, field).map((e) => e.transform ?? "");
   const maxes = ts.map((t) => /max (\d+) char/.exec(t)?.[1]).filter(Boolean).map(Number);
   const dayNeeded = ts.some((t) => /date(_part)?:DD|date:YYYY-MM-DD|^date$|date:DD/.test(t)) || !ts.some((t) => /date(_part)?:MM/.test(t));
   // A short code list written in the map itself, "code_list:imm5257.visa_type (VisitorVisa, Transit)": the values a
@@ -163,7 +179,7 @@ const words = (x: string) => /^[A-Z][a-z]+(?:[A-Z][a-z]+)+$/.test(x) ? x.replace
  *  "code_list:… (Label=code, …)" through its option map (answer key → code). A list without "=code" names its codes
  *  by their labels ("Female", "VisitorVisa"). Where no map labels an answer, the answer list's own label stays. */
 export function optionsOf(s: Snapshot, field: string): { key: string; label: string }[] | null {
-  const entries = (judgingMaps(s).field_maps as { entries: { fact?: string | null; transform?: string | null; option_map?: { map?: Record<string, string> } | null }[] }[]).flatMap((m) => m.entries.filter((e) => e.fact === field));
+  const entries = entriesOfFact(judgingMaps(s), field);
   const labelOf = (key: string) => {
     for (const e of entries) {
       const list = noteList(/^code_list:\S+ \(([^)]*)\)/.exec(e.transform ?? "")?.[1]); // QA-383: the lead-in is no label
