@@ -1,8 +1,9 @@
 // IR-15 (Lead 44, design/second-track-IR-rows-2026-12-07.md; second track): the app asks its own confirm dialog
 // (web/src/components/ui/confirm-dialog.tsx) where it called the browser's window.confirm. Walked in a browser on an
 // isolated copy (its own database and port, never :4400), one area at a time, with the database read underneath:
-//   S  scan: `window.confirm(` is left only in the two files skipped for a follow-up (workspace.tsx: open PR #5631;
-//      template-page.tsx: its check is on the 13's touch list); fail: any other file still calls it;
+//   S  scan: `window.confirm(` is left only in the three files skipped for a follow-up (workspace.tsx: open PR #5631;
+//      template-page.tsx: its check is on the 13's touch list; address-panel.tsx: billing, on the 13's touch list); fail:
+//      any other file still calls it;
 //   P  platform, "?" Ask for help: Escape with a typed message asks "Discard your message?" in an alertdialog whose focus
 //      starts on "Keep editing" (axe clean); Enter keeps the panel and the text; Escape on the question also keeps them; the
 //      corner X then Discard closes it and sends nothing; the browser's own confirm is never called;
@@ -48,8 +49,8 @@ const left = (() => {
   try { return execFileSync("git", ["grep", "-l", "window\\.confirm(", "--", "web/src"], { cwd: STUDIO, encoding: "utf8" }).trim().split("\n").filter(Boolean).sort(); }
   catch { return []; }   // git grep exits 1 when nothing matches
 })();
-const SKIPPED = ["web/src/components/workspace.tsx", "web/src/modules/system/template-page.tsx"];
-ok("IR-15 S: window.confirm( is left only in the two skipped files (workspace.tsx: #5631; template-page.tsx: the 13's check)", JSON.stringify(left) === JSON.stringify(SKIPPED), left);
+const SKIPPED = ["web/src/components/workspace.tsx", "web/src/modules/platform/saas/address-panel.tsx", "web/src/modules/system/template-page.tsx"];
+ok("IR-15 S: window.confirm( is left only in the three skipped files (workspace.tsx: #5631; template-page.tsx: the 13's check; address-panel.tsx: billing, on the 13's touch list)", JSON.stringify(left) === JSON.stringify(SKIPPED), left);
 
 // ------------------------------------------------------------------------------------------------ setup (Sample)
 await api(null, "GET", "/platform/me");   // the app seeds the Sample firms at start; this only waits for it

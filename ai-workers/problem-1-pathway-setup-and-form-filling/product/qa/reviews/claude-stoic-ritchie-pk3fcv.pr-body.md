@@ -18,14 +18,15 @@ Found and fixed while building: the Escape that answers "no" could also reach th
 Skipped, for a follow-up (listed as the brief asks):
 * `web/src/components/workspace.tsx` (closing a workspace tab with unsaved changes): open PR #5631 (IR-8) touches it.
 * `web/src/modules/system/template-page.tsx` ("← Templates" with unsaved changes): its check is `tests/check_pf120_templates_browser.ts`, on the 13's touch list (`tests/check_pf120_*`).
+* `web/src/modules/platform/saas/address-panel.tsx` (the billing address before "Save and continue to Stripe") and its check `tests/check_pf5s2_billing_browser.ts`: billing and Stripe files are on the 13's touch list (review round 1 I1); reverted to main.
 * The five #5518 files the brief names hold no `confirm(` on main today.
 
 ## Duplicate check
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md ("IR-15", "confirm dialog"), open PRs (titles and the file lists of all open PRs, 7 Dec 11:3x UTC: only #5631 touches a file with a confirm), main's `web/src` (no shared confirm dialog; `session-watch.tsx`'s alert dialogs are its own) and qa/BUGS.md; none.
 
 ## Done when
-* `tests/check_ir15_confirm_dialog_browser.ts`: S the scan finds `window.confirm(` only in the two skipped files; P platform (Ask for help): an alertdialog, focus on Keep editing, axe clean, Enter keeps, Escape is no (5 of 5), the X then Discard closes and sends nothing, the browser's confirm never called; F front office (Add a lead): question with its second line, Keep editing keeps, Discard saves no lead, focus back on Add a lead; M client money (Record payment): Close asks, Keep editing keeps the amount, Discard records nothing. 11/11, 3 runs in a row on 8283799ca2.
-* The other areas are proven by their own checks, changed to answer the app's dialog: Content side (`check_b106_gates_browser.cjs`, `check_forms_b81_browser.cjs`, `check_g1_source_register_browser.cjs`, `check_g4_tests_tab_browser.ts`), runtime case (`check_csdl3_milestones_browser.ts`), front office (`check_fo13s_*`, `check_fo3st2_*`, `check_fo3v_*`, `check_fo4al_*`, `check_fo4p2b_*`, `check_fo9s_*`), client money (`check_fo7s3a_*` ×3), platform (`check_pf114_*`, `check_pf13_*`, `check_pf18s_*`, `check_pf22s_*`, `check_pf31_*`, `check_pf5s2_*`, `check_pf6_*`), journeys J-20, J-45, J-46, J-50.
+* `tests/check_ir15_confirm_dialog_browser.ts`: S the scan finds `window.confirm(` only in the three skipped files; P platform (Ask for help): an alertdialog, focus on Keep editing, axe clean, Enter keeps, Escape is no (5 of 5), the X then Discard closes and sends nothing, the browser's confirm never called; F front office (Add a lead): question with its second line, Keep editing keeps, Discard saves no lead, focus back on Add a lead; M client money (Record payment): Close asks, Keep editing keeps the amount, Discard records nothing. 11/11, 3 runs in a row on 8283799ca2.
+* The other areas are proven by their own checks, changed to answer the app's dialog: Content side (`check_b106_gates_browser.cjs`, `check_forms_b81_browser.cjs`, `check_g1_source_register_browser.cjs`, `check_g4_tests_tab_browser.ts`), runtime case (`check_csdl3_milestones_browser.ts`), front office (`check_fo13s_*`, `check_fo3st2_*`, `check_fo3v_*`, `check_fo4al_*`, `check_fo4p2b_*`, `check_fo9s_*`), client money (`check_fo7s3a_*` ×3), platform (`check_pf114_*`, `check_pf13_*`, `check_pf18s_*`, `check_pf22s_*`, `check_pf31_*`, `check_pf6_*`), journeys J-20, J-45, J-46, J-50.
 Mutation: the `<ConfirmHost />` mount removed from main.tsx -> tests/check_ir15_confirm_dialog_browser.ts fails (no question opens; the walk stops, exit 1)
 Mutation: the question's focus return (`onCloseAutoFocus`) removed -> tests/check_ir15_confirm_dialog_browser.ts fails (focus lands on the page body: 9/11, exit 1)
 Stop after 3 tries on any failing step and report the exact error on the PR.
@@ -36,6 +37,12 @@ Stop after 3 tries on any failing step and report the exact error on the PR.
 * `run-suites.sh --changed` selects every suite (`controls.tsx` and `main.tsx` are shared); per `/next` §4 the suites of the files touched run here by their usage lines, the PR's check runs the rest: results below.
 * Journeys on their own copies: J-20 66/66, J-45 17/17, J-46 22/22, J-50 21/21 (exit 0 each). `check_pf22s_custom_fields_browser.ts` 39/39. `tests/qa/check_qa_r13_two_firm_walk.ts`: 31 passed, 2 failed, both QA-896 (the x-actor identity hole, R1.3's #5518 then #5534), not this row.
 * Walk at 1440 px, light and dark, and at 375 px (no sideways scroll): the question sits over the dimmed panel, focus on Keep editing, Tab reaches Discard; screenshots in `product/screens/IR-15/screenshots/` on this copy (git-ignored).
+
+## Review (Opus, P-303)
+* Round 1 on 8283799ca2741a7348b6a5e6e71627fb4857fe75: Changes, 3 Important, 1 Nit (`screens/IR-15/review.md`; journey score 9.5/10). I1 (the billing address panel and its check are billing/Stripe files on the 13's touch list): reverted, listed as skipped, the scan's list updated. I2 (scratch `tests/.tmp-ir15/walk.mts` committed): removed in 4bf4d305c6. I3 (results and mutation lines pending at that head): filled in a13f33c034. N1 (no mutation line for `asking()`): see the Mutation lines.
+
+## Question for the tech lead
+1. Do the client-money panels count as the 13's "billing files" (`client-money/invoices/credit-note-panel.tsx`, `client-money/payments/record-payment.tsx`, `client-money/trust/requests/record-deposit.tsx`)? Only their `window.confirm` changes, and their checks (`check_fo7s3a_*`) answer the app's dialog. Recommend: keep them (they are the firm's client money, not ExpatReady's own billing or Stripe); if you say no, I revert them and add them to the skipped list.
 
 Docs read: none (no new library API; `@radix-ui/react-dialog` as already used in `controls.tsx` and `session-watch.tsx`)
 Card: web-components gets its row fragment `components/MODULE.rows/IR-15.md` (the dialog, its hooks and its test).
