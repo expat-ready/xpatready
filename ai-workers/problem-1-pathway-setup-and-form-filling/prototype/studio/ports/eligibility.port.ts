@@ -27,7 +27,10 @@ export type AssessableRelease = z.infer<typeof AssessableRelease>;
 
 /** One fact a release's gates (and, from AS-1s, its grids) read, for one role: its canonical answer key, the question's
  *  words, its value type and, for a list question, the codes it allows (null when any value of its type is allowed). */
-export const RequiredFact = z.strictObject({ role: EligibilityRole, key: Key, wording: z.string().min(1).max(2000), value_type: z.string().max(80).nullable(), allowed_values: z.array(z.string().max(200)).nullable() });
+export const RequiredFact = z.strictObject({ role: EligibilityRole, key: Key, wording: z.string().min(1).max(2000), value_type: z.string().max(80).nullable(), allowed_values: z.array(z.string().max(200)).nullable(),
+  /** QA-906: the score grid's fact type gives the kind of answer (`checked`: an answer of another kind is refused when
+   *  entered, never stored); a number answer is whole, and within min and max, when these say so. */
+  checked: z.literal(true).optional(), whole: z.literal(true).optional(), min: z.number().optional(), max: z.number().optional() });
 export type RequiredFact = z.infer<typeof RequiredFact>;
 export const RequiredFacts = z.strictObject({ release_id: Id, facts: z.array(RequiredFact) });
 export type RequiredFacts = z.infer<typeof RequiredFacts>;
