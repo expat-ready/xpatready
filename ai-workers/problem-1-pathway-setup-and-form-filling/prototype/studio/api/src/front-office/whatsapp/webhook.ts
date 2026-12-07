@@ -38,7 +38,12 @@ export const STOP_ACTOR = "system:whatsapp-stop";
 /** The firm a connected WhatsApp number belongs to (Assumes, agreed with L-11a: their connection store answers it, the
  *  firm id only; phone_number_id is unique across firms). */
 export type WaConnectionLookup = { firmOfPhoneNumber(phoneNumberId: string): Promise<string | null> };
-/** A lookup over a fixed map: suites, and the stand-in until L-11a's store is bound (no number: every event unmatched). */
+/** The server's lookup (Lead 56, Q1 on #5715): L-11a's fo_whatsapp_account by its unique phone_number_id, through the
+ *  narrow definer fo_whatsapp_number_firm (the firm id only, null for a number no firm has connected). */
+export function accountConnections(db: { $queryRaw<T>(q: TemplateStringsArray, ...v: unknown[]): Promise<T> }): WaConnectionLookup {
+  return { firmOfPhoneNumber: async (id) => (await db.$queryRaw<{ f: string | null }[]>`select fo_whatsapp_number_firm(${id}) as f`)[0]?.f ?? null };
+}
+/** A lookup over a fixed map: suites (no number: every event unmatched). */
 export function fixedConnections(entries: Record<string, string> = {}): WaConnectionLookup {
   const m = new Map(Object.entries(entries));
   return { firmOfPhoneNumber: async (id) => m.get(id) ?? null };

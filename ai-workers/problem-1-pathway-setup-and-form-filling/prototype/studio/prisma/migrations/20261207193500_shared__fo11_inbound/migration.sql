@@ -101,4 +101,13 @@ BEGIN
   END LOOP;
 END
 $readers$;
+-- Lead 56 (Q1 on #5715): the webhook finds a WhatsApp number's firm in L-11a's fo_whatsapp_account (phone_number_id is
+-- unique across firms): a narrow definer lookup, the firm id only, null when no firm has connected the number (PF-12b's
+-- door pattern: owned by xr_wall_reader, search_path pinned, EXECUTE for xr_app and the bypass role only, as fo_whatsapp_number_taken).
+CREATE FUNCTION fo_whatsapp_number_firm(phone text) RETURNS uuid
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+  AS $fn$ SELECT a.firm_id FROM fo_whatsapp_account a WHERE a.phone_number_id = $1 $fn$;
+ALTER FUNCTION fo_whatsapp_number_firm(text) OWNER TO xr_wall_reader;
 REVOKE CREATE ON SCHEMA public FROM xr_wall_reader;
+REVOKE ALL ON FUNCTION fo_whatsapp_number_firm(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION fo_whatsapp_number_firm(text) TO xr_app, xr_staff_bypass;

@@ -23,7 +23,7 @@ import { Module } from "@nestjs/common";
 import { APP_GUARD, APP_INTERCEPTOR, NestFactory } from "@nestjs/core";
 import { execFileSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { format } from "node:util";
 
@@ -58,10 +58,11 @@ const { FirmWallsInterceptor } = await import("../api/src/features/platform-firm
 const { auditEvent } = await import("../api/src/platform/audit/audit-event.ts");
 const { ConsentStore } = await import("../api/src/platform/messages/consent/consent-store.ts");
 const { withFirm } = await import("../api/src/platform/firm-scope.ts");
-const { WhatsAppHook, fixedConnections, signMeta, isStop, verifyMetaSignature, WaSignatureError } = await import("../api/src/front-office/whatsapp/webhook.ts");
+const { WhatsAppHook, fixedConnections, accountConnections, signMeta, isStop, verifyMetaSignature, WaSignatureError } = await import("../api/src/front-office/whatsapp/webhook.ts");
 const { ERASE_SQL } = await import("../api/src/front-office/erase/eraser.ts");
 const { WhatsAppHookController, WhatsAppMessages, WhatsAppMessagesController, whatsappRawBody } = await import("../api/src/front-office/whatsapp/routes.ts");
 const feature = (await import("../api/src/features/front-office-whatsapp.ts")).default;
+const { WhatsAppContacts } = await import("../api/src/front-office/whatsapp/contact.ts");
 // Review I2: the structured log (logPort) captured too, so WA8 reads every line the webhook writes, not only the console.
 const { JsonLog, useLog } = await import("../api/src/platform/observability/log.ts");
 const logged: string[] = [];
@@ -305,7 +306,39 @@ try {
   ok("FO-11 WA9 fail: a row naming another firm's person is refused", refusedBySql(`insert into fo_wa_message (firm_id, person_id, wamid, phone_number_id, from_e164, kind, body, sent_at) values ('${FA}', '${PB}', 'wamid.x', '1', '${PHONE}', 'text', 'x', now())`, /not one of the firm's people/));
   ok("FO-11 WA9 pass: every message is still there", count() === 11, count());
 
-  ok("FO-11 pass: the feature registers the webhook and the read routes", feature.controllers.length === 2 && feature.providers.length === 2);
+  // WA15 (Lead 56, Q2 on #5715): STOP is ConsentPort's own withdrawal (WHATSAPP, SERVICE), the one L-11a's contact panel
+  // and its staff opt-out use, so the panel reads the person as opted out; no consent table of the webhook's own.
+  const contacts = new WhatsAppContacts({ db: db as never, consent });
+  const ctxOf = (firmId: string, firmKey: string) => ({ staffId: randomUUID(), firmId, firmKey, roles: [], keys: ["agent/client:show", "agent/prospect:edit"], duties: [], authTime: 0, via: "local" as const });
+  type Panel = { optIn: unknown; stopped: { via: string } | null; offReason: { code: string } | null };
+  const panelOf = (firmId: string, firmKey: string, id: string) => withFirm(firmId, () => (contacts as unknown as { contactOf(c: unknown, p: string): Promise<Panel> }).contactOf(ctxOf(firmId, firmKey), id));
+  const pa = await panelOf(FA, "sample-firm", PA);
+  ok("FO-11 WA15 pass (Lead 56 Q2): after STOP, L-11a's WhatsApp contact panel shows the person opted out by STOP (no live opt-in)", pa.optIn === null && pa.stopped?.via === "STOP", pa);
+  const pb = await panelOf(FB, "sample-solo", PB);
+  ok("FO-11 WA15 fail: firm B's person with the same phone, who sent no STOP, is not shown as stopped", pb.stopped === null, pb);
+  ok("FO-11 WA15 pass (Lead 56 Q2): STOP's rows are ConsentPort's own (msg_consent_withdrawal, the SERVICE row the panel and a staff opt-out share); the migration makes no consent table",
+    Number(sql(`select count(*) from msg_consent_withdrawal where firm_id = '${FA}' and subject_id = '${PA}' and channel = 'WHATSAPP' and purpose = 'SERVICE' and via = 'STOP'`)) === 1
+    && !/CREATE TABLE "(?!fo_wa_message")/.test(readFileSync(join(MIG, readdirSync(MIG).find((d) => d.endsWith("_shared__fo11_inbound"))!, "migration.sql"), "utf8")));
+
+  // WA16 (Lead 56, Q1 on #5715): the server finds the firm by the payload's phone_number_id in L-11a's fo_whatsapp_account
+  // (unique), through the definer fo_whatsapp_number_firm, as the app role (PF-12's wall on the account table).
+  sql(`set session_replication_role = replica; insert into fo_whatsapp_account (firm_id, waba_id, phone_number_id, display_phone, credential, connected_by) values ('${FA}', '100000000001', '${NUM_A}', '+1 416 555 0100', 'fake1.v1.sample', '${randomUUID()}')`);
+  const lookup = accountConnections(db as never);
+  ok("FO-11 WA16 pass (Lead 56 Q1): the server's lookup finds a connected number's firm in fo_whatsapp_account, as the app role", await lookup.firmOfPhoneNumber(NUM_A) === FA);
+  ok("FO-11 WA16 fail: a number no firm has connected → no firm", await lookup.firmOfPhoneNumber(NUM_X) === null && await lookup.firmOfPhoneNumber(NUM_B) === null);
+  ok("FO-11 WA16 fail: the app role reads no account row directly (the wall holds; only the lookup's firm id comes out)", await db.foWhatsAppAccount.count().catch(() => -1) === 0);
+  const real = new WhatsAppHook(db as never, { ...ports, connections: lookup });
+  const before16 = count(), logs16 = logged.length;
+  const nowhere = JSON.stringify(textIn(NUM_X, PHONE, "hello from nowhere"));
+  const unk16 = await real.receive(Buffer.from(nowhere), signMeta(nowhere, SECRET)).catch((e) => e);
+  ok("FO-11 WA16 fail: an unknown number is answered (200) with nothing stored and one log line", (unk16 as { unmatchedNumbers?: number }).unmatchedNumbers === 1 && count() === before16
+    && logged.slice(logs16).filter((l) => l.includes("whatsapp_event_unmatched_number")).length === 1, unk16);
+  const known = JSON.stringify(textIn(NUM_A, PHONE, "hello through the account"));
+  const k = await real.receive(Buffer.from(known), signMeta(known, SECRET));
+  ok("FO-11 WA16 pass: a message to the connected number lands on firm A's person through the real lookup", k.messages === 1 && count(`firm_id = '${FA}' and person_id = '${PA}' and body = 'hello through the account'`) === 1, k);
+
+  ok("FO-11 pass: the feature registers the webhook and the read routes beside L-11a's", (["WhatsAppHookController", "WhatsAppMessagesController"]).every((n) => (feature.controllers as { name: string }[]).some((c) => c.name === n))
+    && feature.providers.some((p) => p === WhatsAppMessages) && feature.providers.some((p) => (p as { provide?: unknown }).provide === WhatsAppHook));
 } catch (e) {
   ok("FO-11: the test ran to its end", false, e instanceof Error ? `${e.name}: ${String((e as { stderr?: unknown }).stderr ?? "").slice(0, 300)} ${e.message.slice(0, 200)} ${e.stack?.split("\n").slice(1, 4).join(" ")}` : String(e));
 } finally {
