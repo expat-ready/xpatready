@@ -64,6 +64,8 @@ That covers Nit N2: csw3 and csw2_cases* now ran on the four-table head.
 * No old stamp is left in tracked code. 20261207110000 sorts after main's newest and after part 2.
 * The reviewer's own runs: `check_csw4_walls` 41/41, `check_pf12_walls` 111/111.
 
+**Re-merged #5534 after Lead 46's CI fix (its head 230302d955, approved at 8028335321):** that fix changes only `tests/check_csw2_answers.ts`. Its scratch database now stops before part 2 and proves part 2's guard refuses its answer with no firm. The merge into this branch was clean, and the diff against #5534 is still part 3a's own seven files. On the merged tree: `check_csw2_answers` 27/27, `check_csw4_walls` 41/41, `check_pf12_walls` 111/111. The part 3a code is unchanged, so round 2's Approve on 6e3e36aef2 covers it; only #5534's file came in.
+
 **Staged for the Lead:** `Reviewer: Approve 6e3e36aef2f90f4b67b16c6c276673b83b6d15cd`. It replaces the round-1 line on 71abe4081d. The commit that adds this section changes only record files.
 
 **Questions for the tech lead**
