@@ -78,3 +78,58 @@ Lead decision: each of the 10 fixes becomes one row, IR-n (P-582). Duplicate che
 3. IR-9, IR-4, IR-10.
 4. IR-1, in the DEMO-MENU lane, after its current PR.
 5. IR-7, after the R1.3 merges.
+
+## Added 07:1x IST: rows from the desk's two read-only audits (Lead 44 checked each claim on main 4c63099bf6 before accepting it)
+Audit files: `dd-engineering-audit-2026-12-07.md` and `dd-product-experience-audit-2026-12-07.md`, in the desk's notes folder (not in git).
+
+**Checked and true:**
+- `web/src/App.tsx` shows the "Prototype · …" pill and the "Simulated people … Not production." footer on every copy.
+- The repository root has no README.
+- `prototype/p1`, `p2`, `p3`, `p5` and `evidence-lane` are still read by `.github/workflows/walks.yml`, `skeleton.yml` and `check-select-suites.sh`.
+- 36 `confirm(` calls in `web/src`.
+
+**Checked and false:** "CodeQL off". The CodeQL check "Analyze (javascript-typescript)" already runs on every PR.
+
+**IR-2a to IR-2d** (the split of IR-2, Lead 44 on https://github.com/expat-ready/xpatready/pull/5580):
+- 2a: one "Sample data" ribbon per page (screens; first).
+- 2b: realistic names; the three `family_facts_hash` values recomputed only by `familyFactsHash` in a checked-in script, the filled field values proved byte-identical, a stop if a fact's own name would change (runtime; after 2a).
+- 2c: `demo-front-office.ts`, idempotent, through the front office's services (runtime).
+- 2d: the finished story's documents and fee receipt (runtime).
+
+**IR-1 widened:** off a local copy (the environment is not `local`), the pill, the footer and the "Local stand-in" sign-in block are gone whatever the demo switch says. Done when: also a check on a production-config copy finds none of the three; a local copy keeps them.
+
+**IR-11 · Packaging documents** (docs lane, no app code):
+- A root README.md: what ExpatReady is, the Release 1 capability list with a link to `qa/CAPABILITIES.md`, how to run the app, where things live.
+- SECURITY.md scope rewritten for the product: how to report, what is in scope.
+- `package.json` description fields.
+- PRODUCT.md §1 stays the Lead's: the lane proposes its text in the PR body only.
+- Done when: check-docs passes, and no sentence claims more than CAPABILITIES says (reviewer checks claim by claim).
+
+**IR-12 · A real front door** (screens; concept first, then build):
+- `/` is a branded landing page for a signed-out visitor, with Sign in, Start free trial and Pricing.
+- The content tool moves under its own address (`/content`), with redirects from the old links.
+- One branded not-found page and one app-wide error page.
+- Done when: browser checks for `/` signed out and signed in, an unknown address, a thrown error, and every old content link redirecting.
+- Touch: router, shell and new pages only. Not `App.tsx`'s pill and footer lines (IR-1 owns them): IR-1 lands first, or both rebase.
+
+**IR-13 · Public Terms and Privacy pages and a footer** (screens):
+- `/terms` and `/privacy` from the versioned terms the sign-up already records; a site footer on public pages.
+- Every legal sentence is marked "Unconfirmed: no counsel" in Details; Sample wording.
+- Done when: a browser check that sign-up's links land on these pages and the version shown matches the recorded one.
+
+**IR-14 · Coverage page: supported programs and forms** (screens; read-only):
+- Generated from the configuration's published release, never hand-typed: program, category, forms with their IRCC numbers and edition dates.
+- Public and firm-side.
+- Done when: a check compares the page with the configuration API row by row; an unpublished program is not shown.
+
+**IR-15 · Replace the 36 browser confirms with the app's own dialog** (screens):
+- One `ConfirmDialog` component (accessible, keyboard, focus kept).
+- Skip any file an open PR of the 13 touches (today `web/src/runtime/cases.tsx`, `forms.tsx`, `add-form.tsx`, `document-preview.tsx`, `documents-drawer.tsx`, from #5518); list the skipped files in the PR for a follow-up.
+- Done when: a scan finds `confirm(` only in the skipped files; one browser check per area.
+
+**Not accepted now:**
+- Moving the app out of `prototype/studio`, and deleting `p1`/`p2`/`p3`/`p5`/`evidence-lane`: workflows read them, so it is a quiet-window job and a founder pipeline merge.
+- Staff forgot-password and one client door: identity paths, after R1.3 and R1.5.
+- OpenAPI and a coverage number in CI: later rows.
+- The MVP-CHECKLIST section C refresh: Lead records, after the 13.
+- The x-actor identity hole (QA-896, QA-622, QA-897) is R1.3's work (https://github.com/expat-ready/xpatready/pull/5518, then #5534), protected and first.
