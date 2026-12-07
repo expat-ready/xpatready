@@ -51,15 +51,23 @@ export function CaseIndex() {
     const read = () => {
       raf = 0;
       // Review round 1, I3: a jump lands a section's target at the jump offset plus its own scroll margin (Notes has one),
-      // so the line is that offset plus room; a link just clicked stays current until the reader scrolls on their own.
-      if (picked.current) { setCurrent(picked.current); return; }
-      const line = 56 + (bar.current?.offsetHeight ?? 44) + 16 + 32; let now: string = CASE_SECTIONS[0].key;
+      // so the line is that offset plus room. Round 2, I-5: a link just clicked stays current only while its section
+      // still sits where the jump put it (or the page's end held it lower); any other move (a button, Back, a scroll)
+      // lets the page's position decide again.
+      const jump = 56 + (bar.current?.offsetHeight ?? 44) + 16, atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+      if (picked.current) {
+        const t = document.getElementById(CASE_SECTIONS.find((x) => x.key === picked.current)?.target ?? "");
+        const top = t?.getBoundingClientRect().top ?? -1e9, want = jump + (t ? parseFloat(getComputedStyle(t).scrollMarginTop) || 0 : 0);
+        if (Math.abs(top - want) <= 8 || (atEnd && top > want && top < window.innerHeight)) { setCurrent(picked.current); return; }
+        picked.current = null;
+      }
+      const line = jump + 32; let now: string = CASE_SECTIONS[0].key;
       for (const s of CASE_SECTIONS) {
         const el = document.querySelector<HTMLElement>(`[data-case-section="${s.key}"]`), t = document.getElementById(s.target);
         const margin = t ? parseFloat(getComputedStyle(t).scrollMarginTop) || 0 : 0;
         if (el && el.getBoundingClientRect().top - margin <= line) now = s.key;
       }
-      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) now = CASE_SECTIONS.at(-1)!.key;
+      if (atEnd) now = CASE_SECTIONS.at(-1)!.key;
       setCurrent(now);
     };
     const on = () => { if (!raf) raf = requestAnimationFrame(read); };

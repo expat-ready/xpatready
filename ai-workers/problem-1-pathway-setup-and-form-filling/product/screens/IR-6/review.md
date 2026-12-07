@@ -59,3 +59,47 @@ A real screen reader. An intended user's unaided walk (D17 and D20 stay with the
 
 **Verdict: Block** until I-1 to I-4 are fixed (REVIEW.md: Changes).
 Reviewer: Changes c716f70906ea2429738c318a65ec59182cb7a75a
+
+## Round 2 (diff only)
+
+Same fresh reviewer, 7 Dec 2026. Read only `git diff c716f70906..a1e3ad6fcc -- …/prototype/studio` (REVIEW.md §6, P-277). Head **a1e3ad6fcc76ce959dabcef39d76df2d6c8427ce**. Isolated copy `rev2_ir6` on :4448 (AI_LIVE=off, PLATFORM_IDENTITY=local, US$0, no priced button, copy stopped afterwards).
+
+**1 Important, 2 Nit, 0 Pre-existing.**
+
+### Evidence run
+* `tests/check_ir6_case_overview_browser.ts 4448 xr_studio_rev2_ir6`: **44/44 passed**.
+* `node tests/check_bk4c_browser.cjs 4448`: **46 passed, 0 failed** (was 45/1 in round 1).
+* `tests/qa/check_qa427_client_card.cjs` was not run (it needs the finished story). From the code, it now reads `[data-overview-next] [data-client-card-next]` (present at `case-overview.tsx:59,61`), and the case-insensitive patterns match the Overview's words.
+* My own Playwright probe at 1440 × 900, 720 × 450 and 375 px (results below).
+
+### Round 1 findings
+* **I-1 (pinned tests): fixed.** `check_bk4c_browser.cjs:62` now expects the hand-off words with no "Next:". `check_qa427_client_card.cjs:65` appends the Overview's Next step, so steps 2, 3 and 6 read the line they were written for. `check_csnt1d_panel_browser.cjs:252–257` shortens the window until the tip is below the fold. That keeps the scroll-on-focus test meaningful.
+* **I-2 (Next step fed the nearest date): fixed at the root cause.** `urgentStep` (`case-overview-rules.ts:62`) picks the earliest open step that is missed or due today, from the steps themselves. `cases.tsx:439` feeds it from `govSteps`. The stages read carries open steps only (`openMilestoneDeadlines`), so a done step never wins. The new check (`check_ir6…:51`) uses a missed stage on 1 Oct and a letter 5 days overdue. On the old code it would have returned `submitted` and failed. See N-5 for what it does not pin.
+* **I-3 (Notes marked "Steps"): fixed for the reported symptom.** A click sets `picked`. The line now subtracts each target's `scroll-margin-top`. Probe: `#notes` on load marks **notes** (top 133 px), and after a wheel scroll the index follows the page again. The 8-link loop (`check_ir6…:129`) would fail on the old code (notes → steps). The fix brings a new regression, I-5.
+* **I-4 (200 % zoom): fixed.** `cases.tsx:444` `min-w-[min(100%,26rem)]`. Probe at 720 px: title 427 px wide, Overview top at 447 px (round 1: 78 px and 1382 px). At 375 px the title is 343 px, because `min(100%,…)` holds. The check at `check_ir6…:185` would fail on the old 78 px column.
+* **Break I1 (`#%` crashed the page): fixed.** `case-index.tsx:21` wraps the decode in try/catch. `check_ir6…:188`, plus the "no page error" check, would fail on the old code.
+* **Nits: fixed.** N-1: "The case is closed." / "The case is withdrawn." (`cases.tsx:439`). N-2: the questionnaire state is in words (`cases.tsx:483`). Break N4: the Deadline card has Retry (`case-overview.tsx:75`). Break N6: "1 needs attention" (`case-overview-rules.ts:43`). Break N9: a 0 % ring draws no arc (`case-overview.tsx:39`). N-3 (no scroll cue at 375 px) is still open. It stays a Nit and does not block.
+
+### New findings (in this diff)
+**I-5 Important: after an index click, the index stays on that section while the page moves elsewhere (bug class: stale state, in the I-3 fix; BR-6 "the index marks it current", S3, S4).** `case-index.tsx:55` returns `picked` on every scroll until a `wheel`, `touchstart` or `keydown` (`:66`). Moves that are none of those keep the old mark. That covers in-page links (the Next step button, "How this is worked out", the notes link), the browser's Back and Forward buttons, and dragging the scrollbar. Probe at 1440 × 900 on the family case:
+* Index **Overview**, then the Next step button **Open Government steps** → hash `#gov-steps-h`, current **overview**.
+* Index **Documents**, then **Notes**, then Back → hash `#documents`, current **notes**.
+
+On c716f70906 both paths marked the section from the scroll position. This is a root-cause problem, not a symptom: the mark trusts the last click instead of the page. Fix: keep `picked` only while its own target is still at the jump line. In `read()`, clear it when `|target.top − scrollMarginTop − (--case-jump)| > 8 px`. Also clear it on `hashchange` and `popstate` when the hash is not the picked target. Then extend the S2 loop (`check_ir6…:123–129`) with these assertions:
+* the Next step button marks Steps;
+* `goBack()` after Documents → Notes marks Documents.
+
+Both fail on this head.
+
+**N-4 Nit: the S2 loop passes on the click path alone (bug class: weak test).** Because the click sets `current` directly (`case-index.tsx:72`), `check_ir6…:123–129` never exercises the margin-aware line. `#notes` on load (the breaker's second path) is unpinned. Add an assertion that `goto(…#notes)` marks notes.
+
+**N-5 Nit: the wiring of I-2 is unpinned (bug class: weak test).** The new pair (`check_ir6…:51`) tests `urgentStep` and `nextStepOf` only. If `cases.tsx:439` went back to `stepDue: due`, every check would still pass, because no browser case has a stage deadline. One browser assertion would pin it, for example a case with a missed stage deadline and an overdue letter, or a routed response.
+
+### Not raised (outside this diff)
+At 375 px the page scrolls sideways (`scrollWidth` 697). The cause is a table cell with "Send… / Keep private…" in a panel this diff does not touch. The Overview and the index fit (the IR-6 375 px check passes). Like P-1, this belongs in a later row.
+
+### Journey score
+Not re-run (diff-only round). Round 1's 7.5 / 10 stands. I-2, I-3 and I-4 are its main deductions and are fixed. I-5 is a smaller regression on the same path.
+
+**Verdict: Block (Changes)** until I-5 is fixed. N-4 and N-5 are optional and are cheap to fold into the same fix.
+Reviewer: Changes a1e3ad6fcc76ce959dabcef39d76df2d6c8427ce

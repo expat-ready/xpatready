@@ -127,6 +127,20 @@ for (const k of ["overview", "people", "documents", "forms", "review", "submissi
   marks[k] = (await p.locator("[data-case-index] [aria-current=location]").getAttribute("data-case-index-link")) ?? "";
 }
 ok("IR-6 S2 BR-6 (review I3): each of the 8 links marks its own section current after its jump", Object.entries(marks).every(([k, v]) => k === v), marks);
+const mark = async () => (await p.locator("[data-case-index] [aria-current=location]").getAttribute("data-case-index-link")) ?? "";
+// Review round 2, I-5: a clicked mark never outlives the jump: a button that moves the page, and Back, re-read the position.
+await p.locator("[data-case-index-link=overview]").click(); await p.waitForTimeout(500);
+await p.locator("#overview [data-overview-how]").click(); await p.waitForTimeout(800);
+const afterButton = { hash: new URL(p.url()).hash, mark: await mark() };
+await p.locator("[data-case-index-link=documents]").click(); await p.waitForTimeout(500);
+await p.locator("[data-case-index-link=notes]").click(); await p.waitForTimeout(500);
+await p.goBack(); await p.waitForTimeout(900);
+const afterBack = { hash: new URL(p.url()).hash, mark: await mark() };
+ok("IR-6 S2 BR-6 (review round 2, I-5): after an index click, an Overview link (How this is worked out) and Back move the mark with the page",
+  afterButton.hash === "#readiness-h" && afterButton.mark !== "overview" && afterBack.hash === "#documents" && afterBack.mark === "documents", { afterButton, afterBack });
+// Review round 2, N-4: opened at #notes directly (no click), the index marks Notes.
+await p.goto(`${BASE}/cases/${id}#notes`); await settle(p); await p.waitForTimeout(1500);
+ok("IR-6 S3 BR-6 (review round 2, N-4): opened at #notes, the index marks Notes", (await mark()) === "notes", await mark());
 
 // S3: a section's address on load; Back.
 await p.goto(`${BASE}/cases/${id}#forms`); await settle(p); await p.waitForTimeout(1500);
