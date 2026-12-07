@@ -62,3 +62,26 @@ Bug class: **stale comment**. `deploy/cdk/lib/service-checks.ts:396` still reads
 * **A deploy-time guard** in `deploy.yml` that refuses an image-only deploy when the live task definition lacks a setting the new image requires would make finding 1 impossible to hit. It is a pipeline file and a later row.
 
 Reviewer: Changes 85e0629760cc3500694028fecd9cb366a4c6a80f
+
+## Round 2 (diff only: `git diff 85e0629760 8c4b54fa65282e35add2877ec38ceb5bed17139a`, review.md excluded)
+
+**0 Important, 1 Nit, 0 Pre-existing** (new in this diff; round 1's four findings are closed below)
+
+What I ran:
+* CDK `npm test` at 8c4b54fa65 (detached worktree, removed afterwards): **256 pass, 0 fail**.
+* Mutation check on the new drift test: I changed `settings.ts`'s `SES_SENDER_PATTERN` local-part limit from `{1,64}` to `{1,63}`. `ses-sender.test.ts` then failed exactly that test (`not ok 6`), so the test is not blind. I reverted the change.
+
+Round 1 findings:
+* **1 (Important, stale deploy instruction): fixed. This fixes the root cause** (the order was missing where deploys are run).
+  * `RUNBOOK-deploy.md:81` adds "stack first, image second" right after the "changes the image only" line. It names the failure (the missing-setting refusal, then the circuit-breaker rollback), gives the hand `cdk deploy xr-staging … -c xr:sesSender=<…>` step to run before the next image deploy, and says a domain stack still needs that hand deploy.
+  * `:43` now says production edge deploys carry four values, `xr:sesSender` included.
+* **2 (Nit): fixed.** `checks.ts:111-114`: regionFindings' doc comment is back above regionFindings.
+* **3 (Nit): fixed.** `ses-sender.test.ts:99-104` compares the source of `settings.ts`'s pattern with synth's `SES_SENDER_PATTERN` (proved by the mutation above).
+* **4 (Nit): fixed.** `service-checks.ts:396` now reads "no SES grant but the sender's (SES-SENDER)".
+
+New in this diff:
+* **R2-1 (Nit, stale command in the changed line):** `RUNBOOK-deploy.md:43`, in the same edited paragraph, still tells the founder to "deploy staging with `-c xr:domain=none -c xr:edge=cloudfront -c xr:cfPrefixList=<pl-id>`" (three values). A staging edge deploy also needs `xr:sesSender`. Following the line as written stops synth with a message that names the missing flag, so nothing breaks. Fix: add `-c xr:sesSender=<the SES-verified address>` to that command.
+
+Moving the round-1 questions (sandbox recipient check, edge production sending from the founder's address, DMARC, a deploy-time required-settings guard) to the PR body for the tech lead is accepted (REVIEW.md §1, left-out work is named). On this risky PR (§5) the one Important is fixed, so nothing blocks.
+
+Reviewer: Approve 8c4b54fa65282e35add2877ec38ceb5bed17139a
