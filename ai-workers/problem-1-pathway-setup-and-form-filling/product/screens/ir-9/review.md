@@ -114,3 +114,44 @@ US$0, no priced button pressed, :4400 not used.
 Not walked this round either (diff-only round, no isolated copy on 4440–4449); no score, no report file. Same note as round 1.
 
 Reviewer: Approve 12e6e32fdc11b7825dac6908723bf963f48189f5
+
+---
+
+# Round 3 (diff only, P-277; asked for by the tech lead, Lead 45)
+
+Reviewed: `git diff 12e6e32fdc11b7825dac6908723bf963f48189f5..ae48d1de05d715f9a0ff720b7d74835dd5dfc9d5` only. 918e50a adds the
+round-2 review text (a record, skipped per REVIEW.md §2); ae48d1d changes `render.ts:39` (one line) and adds one check to
+`tests/check_ir9_plain_words.ts:56-58`. No breaker, live AI off, US$0, no priced button pressed, :4400 not used.
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this diff)
+
+* `npx tsx tests/check_ir9_plain_words.ts` (studio folder), run here: **19 passed, 0 failed** (the new CodeQL #170 check included).
+* **Fix PR, root cause.** The old test `/^[a-z]+(?:[A-Z]+[a-z0-9]*)+$/` nested a `+` inside a `+` (`[A-Z]+` repeated), so a name
+  of capitals ending in a character that does not match backtracks exponentially (CodeQL #170, "Inefficient regular
+  expression"). The new test `/^[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*$/` (`render.ts:39`) has no nested quantifier, and the
+  boundary between `[a-z0-9]*` and the single `[A-Z]` is unambiguous (the two classes do not overlap), so it runs in linear
+  time: "a" + 1,000,000 capitals + "!" is refused in about 1 ms here (node 1e6 test, scratch script).
+* **Same names as before.** `lastSignInAt` still reads "Last sign-in" (taken from `FIELD_WORDS` before the test runs), `caseID`
+  reads "Case ID", `ownerStaffId` reads "Owner staff id"; `role`, `firm.time_zone`, `caseID_x` and `Abc` are kept as they are
+  (unchanged). Every string up to 7 characters over the letters `a Z 1 _` was compared against both tests: the new test accepts
+  everything the old one did, and the only extra names (423 of them) have a digit before the first capital, e.g. `v2Name`, which
+  now reads "V2 name" instead of being kept as stored. Not a finding: such a name was a camelCase field name the old test
+  missed, the words are still correct, and no shown field name in the code has that shape that the checks pin.
+* **The new check proves the fix.** `check_ir9_plain_words.ts:56-58` uses "a" + 50,000 capitals + "!" and requires an answer
+  in under one second and the name kept as it is; against the old regex that input backtracks exponentially, so the check
+  would fail (time out) without ae48d1d. The replace regex (`/[A-Z]+(?![a-z])|[A-Z]/g`) is not in this diff and runs only after
+  the test passes.
+
+## Round 1 and 2 findings
+Unchanged by this diff: I1 to I3, N4 and N5 stay as round 2 recorded them (all fixed in code). The round-2 note on I1 (the PR
+body's four `RESULT_*` placeholders filled from a real `run-suites.sh` run before labelling) still applies.
+
+## Round rule (REVIEW.md §6)
+This is a third round on this PR. The written `Lead allows round 3:` line was not found on PR #5590 (body, comments, review
+comments, reviews, read through the REST API) nor in this file; the request came through the launching agent. The tech lead
+posts that line on the PR so `review-rounds.py` counts this round; this review does not supply it.
+
+## Journey test
+Not walked (diff-only round, one-line regex change, no isolated copy on 4440–4449); no score, no report file. Same note as rounds 1 and 2.
+
+Reviewer: Approve ae48d1de05d715f9a0ff720b7d74835dd5dfc9d5

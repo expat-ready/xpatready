@@ -15,15 +15,15 @@ What could break: a browser test that pinned "Expat Ready" (three updated: `chec
 1. Find each string's source (done). 2. Fix at the screen or the firm-log read, never the stored data or the migration (done). 3. `check_ir9_plain_words.ts` (done). 4. Suites for the changed files, walk at 1440 px, reviewer (Opus), staged Approve line.
 
 ## Done when; stop after 3 tries on any failing step
-* `tests/check_ir9_plain_words.ts` passes: a text scan of the web app finds no "Expat Ready"; the Ready to file list shows every server sentence through `plainWords` with a "Must fix" tag; an Activity line has no raw `lastSignInAt` and no case id; the terms version reads "15 Nov 2026"; a pass and a fail per rule (14 checks, exit 0).
+* `tests/check_ir9_plain_words.ts` passes: a text scan of the web app finds no "Expat Ready"; the Ready to file list shows every server sentence through `plainWords` with a "Must fix" tag; an Activity line has no raw `lastSignInAt` and no case id; the terms version reads "15 Nov 2026"; a pass and a fail per rule (19 checks, exit 0).
 
 Mutation: the case-id rule in `plainSummary` removed -> `tests/check_ir9_plain_words.ts` fails (2 checks: "no activity line's sentence names a case by its id", "(Must fix), never (CRITICAL)"; run here, 12 passed, 2 failed)
 
 ## Checks and results
-* `npx tsx tests/check_ir9_plain_words.ts`: 14 passed, 0 failed (exit 0).
-* `run-suites.sh --changed origin/main..HEAD`: RESULT_SUITES
-* `graph.mjs --check`: RESULT_GRAPH · `count-any.mjs --against origin/main`: RESULT_ANY
-* Walk at 1440 px: RESULT_WALK
+* `npx tsx tests/check_ir9_plain_words.ts`: 19 passed, 0 failed (exit 0) at ae48d1d.
+* `run-suites.sh --changed origin/main..HEAD` selects every browser suite (render.ts is in the shared platform module), and here it hit the 90-minute limit while rebuilding the web bundle, so per `/next` §4 the suites of the touched files ran by their usage lines, each on its own isolated copy: `check_aud4s_activity_log_browser.ts` 63/63 (exit 0); `check_aud_values.ts` 14 passed, 0 failed (exit 0); `check_c76_ready_browser.ts`, `check_fo3s5_calendar_browser.ts`, `check_bk4a_browser.cjs` and `check_aud4_firm_log.ts`: still running when this was pushed, so their results come as a PR comment. The PR's GitHub check runs the rest.
+* `graph.mjs --check`: exit 0 (G1 0, G2 0, G4 0, G5 0) · `count-any.mjs --against origin/main`: 413 explicit `any`, the same as the base.
+* Walk at 1440 px: the Activity log was walked by `check_aud4s_activity_log_browser.ts` (a line opened, the raw fold, Export CSV; 63/63). Ready to file is walked by c76 (pending, see above). No hand walk yet: qa's own walk is the gate for the second track.
 
 Duplicate check: searched BACKLOG.md (IR-9 is on lead/2026-12-07, PR https://github.com/expat-ready/xpatready/pull/5582; no other row on these strings) and history/BACKLOG-done-*.md, open PRs (none touching "Expat Ready", "CRITICAL:", lastSignInAt or the terms version), main's code and qa/BUGS.md; none.
 Docs read: none (no new library API; `Intl` date formatting as already used in `billing-contract.ts`)
@@ -36,7 +36,9 @@ Cost: US$0 (live AI off, no paid call, no priced button). Context share: about 3
 1. **Branch:** this session's harness names `claude/dreamy-fermat-ex7w8l` as its branch; per the brief ("one fresh branch from origin/main") this row is on `claude/screens-ir9-plain-words`. Recommended: keep it.
 2. **Case ids elsewhere:** other screens (a case's own history) may still show "case a85ee27a" sentences from the same stored lines; this row fixes the Activity log only, as the brief names. Recommended: a later row if the IR walk finds one.
 
-Reviewer: STAGED_REVIEW
+Review rounds (Opus, `screens/ir-9/review.md`): round 1 Changes on 741fadc67d (3 Important: c76 compared raw words, passed and refused critical lines lost the tag, the CSV export lost detail; 2 Nit), each fixed in 12e6e32 with a check; round 2 Approve on 12e6e32fdc; round 3 (asked for by Lead 45 on this PR; CodeQL alert #170, a regular expression that could backtrack exponentially, fixed in ae48d1d with a check over 50,000 capitals) Approve, 0 Important. Commits after ae48d1d are records only (this body file and review.md).
+
+Reviewer: Approve ae48d1de05d715f9a0ff720b7d74835dd5dfc9d5
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
