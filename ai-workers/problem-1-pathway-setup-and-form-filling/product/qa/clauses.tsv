@@ -105,9 +105,9 @@ R1.34	2	logged with who and why	confirmed	qa/reports/2026-12-06-capability-R1.34
 R1.34	3	others refused	confirmed	qa/reports/2026-12-06-capability-R1.34.md	fb0f945a	2026-12-06
 R1.35	1	Preview, column mapping, each bad row's reason	confirmed	qa/reports/2026-12-01-capability-R1.35.md	ed969dc3	2026-12-01
 R1.35	2	good rows imported once (a re-import adds no duplicate), with source and consent set	confirmed	qa/reports/2026-12-01-capability-R1.35.md	ed969dc3	2026-12-01
-R1.36	1	A recipe sends at its time only to people with the purpose's consent	confirmed	qa/reports/2026-12-06-capability-R1.36.md	ba0cc0e36	2026-12-06
-R1.36	2	message-many skips and counts those without	not	qa/reports/2026-12-06-capability-R1.36.md	ba0cc0e36	2026-12-06
-R1.36	3	switching a recipe off stops queued sends	confirmed	qa/reports/2026-12-06-capability-R1.36.md	ba0cc0e36	2026-12-06
+R1.36	1	A recipe sends at its time only to people with the purpose's consent	confirmed	qa/reports/2026-12-07-capability-R1.36.md	2647957175	2026-12-07
+R1.36	2	message-many skips and counts those without	confirmed	qa/reports/2026-12-07-capability-R1.36.md	2647957175	2026-12-07
+R1.36	3	switching a recipe off stops queued sends	confirmed	qa/reports/2026-12-07-capability-R1.36.md	2647957175	2026-12-07
 R1.37	1	A client books a type and a free time on the firm's page	confirmed	qa/reports/2026-11-18-capability-R1-rescore-A-F.md	c66a41c96	2026-11-20
 R1.37	2	two bookings of one host and time at once give one booking and one refusal in words (database rule, two connections)	confirmed	qa/reports/2026-11-18-capability-R1-rescore-A-F.md	c66a41c96	2026-11-20
 R1.37	3	confirmation in the client's zone	confirmed	qa/reports/2026-11-18-capability-R1-rescore-A-F.md	c66a41c96	2026-11-20
@@ -124,9 +124,9 @@ R1.41	3	overlapping hours within one hour set are refused by the database (worde
 R1.42	1	The client's single-use link reschedules or cancels inside the firm's notice rule (later refused in words)	confirmed	qa/reports/2026-11-21-capability-R1.42-qa12b.md	bfd1b2de	2026-11-21
 R1.42	2	used or expired link refused	confirmed	qa/reports/2026-11-21-capability-R1.42-qa12b.md	bfd1b2de	2026-11-21
 R1.42	3	staff record the outcome and the note	confirmed	qa/reports/2026-11-21-capability-R1.42-qa12b.md	bfd1b2de	2026-11-21
-R1.43	1	A busy event in the connected calendar blocks the slot within minutes	not			
-R1.43	2	a booking appears there	not			
-R1.43	3	disconnecting stops both	not			
+R1.43	1	A busy event in the connected calendar blocks the slot within minutes	confirmed	qa/reports/2026-12-07-capability-R1.43.md	4542b80ca	2026-12-07
+R1.43	2	a booking appears there	confirmed	qa/reports/2026-12-07-capability-R1.43.md	4542b80ca	2026-12-07
+R1.43	3	disconnecting stops both	confirmed	qa/reports/2026-12-07-capability-R1.43.md	4542b80ca	2026-12-07
 R1.45	1	A template uses only picker fields	confirmed	qa/reports/2026-11-30-capability-R1.45-R1.35-R1.76.md	e173d711	2026-11-30
 R1.45	2	preview fills it from a chosen real record	confirmed	qa/reports/2026-11-30-capability-R1.45-R1.35-R1.76.md	e173d711	2026-11-30
 R1.45	3	an unknown field refused on save, named	confirmed	qa/reports/2026-11-30-capability-R1.45-R1.35-R1.76.md	e173d711	2026-11-30
@@ -150,7 +150,7 @@ R1.53	1	A draft shows the Code's items, each present or missing (non-blocking, P
 R1.53	2	edits make versions until sent	confirmed	qa/reports/2026-11-25-qa11-r153/reader-verdict.md	e397c7dc	2026-11-25
 R1.53	3	a sent retainer cannot change. Unconfirmed: no counsel	confirmed	qa/reports/2026-11-25-qa11-r153/reader-verdict.md	e397c7dc	2026-11-25
 R1.54	1	Signing in the vendor's sandbox (no priced call) returns the signed file and its evidence, stored on the person	confirmed	qa/reports/2026-12-06-capability-r154-boldsign.md	7312709e	2026-12-06
-R1.54	2	any uploaded PDF can be sent for signature	confirmed	qa/reports/2026-12-06-capability-r154-boldsign.md	7312709e	2026-12-06
+R1.54	2	any uploaded PDF can be sent for signature	confirmed	qa/reports/2026-12-07-capability-r154.md	44dc58110	2026-12-07
 R1.55	1	Withdraw stops the link	confirmed	qa/reports/2026-12-01-capability-R1.55.md	cf59783a	2026-12-01
 R1.55	2	re-issue makes a new version	confirmed	qa/reports/2026-11-30-capability-R1.55-R1.58.md	7d129dff	2026-11-30
 R1.55	3	a decline kept with its reason	confirmed	qa/reports/2026-11-30-capability-R1.55-R1.58.md	7d129dff	2026-11-30
@@ -181,8 +181,8 @@ R1.64	1	A dropped upload resumes where it stopped (tus)	confirmed	qa/reports/202
 R1.64	2	a finished file is stored once	confirmed	qa/reports/2026-12-05-capability-R1.64.md	aa36a1bca	2026-12-05
 R1.65	1	Files stored in ca-central-1 under the firm's prefix, versioned and encrypted	confirmed	qa/reports/2026-11-24-qa11-r165/reader-verdict.md	9b5a93fc	2026-11-25
 R1.65	2	another firm's key refused	confirmed	qa/reports/2026-11-24-qa11-r165/reader-verdict.md	9b5a93fc	2026-11-25
-R1.66	1	A file is not served until its scan is clean	confirmed	qa/reports/2026-12-05-capability-R1.66.md	4b96ed1bce	2026-12-05
-R1.66	2	an infected test file is held and named	confirmed	qa/reports/2026-12-05-capability-R1.66.md	4b96ed1bce	2026-12-05
+R1.66	1	A file is not served until its scan is clean	confirmed	qa/reports/2026-12-07-capability-R1.66-after-5540.md	00a09e6994	2026-12-07
+R1.66	2	an infected test file is held and named	confirmed	qa/reports/2026-12-07-capability-R1.66-after-5540.md	00a09e6994	2026-12-07
 R1.67	1	A file whose content does not match its type is refused in words	confirmed	qa/reports/2026-11-19-r167-gate-a.md	09b3893d	2026-11-23
 R1.67	2	a damaged PDF is refused	confirmed	qa/reports/2026-11-19-r167-gate-a.md	09b3893d	2026-11-23
 R1.68	1	Staff preview an uploaded document without downloading it	confirmed	qa/reports/2026-11-25-qa10-works-r168-r169.md	e397c7dc	2026-11-25
@@ -245,9 +245,8 @@ R1.96	4	the ledger stays balanced each time	confirmed	qa/reports/2026-11-26-qa1b
 R1.97	1	Each line holds the hash of the one before	confirmed	qa/reports/2026-12-06-capability-R1.5-R1.91-R1.97.md	5b02ea8fa	2026-12-06
 R1.97	2	a changed or removed line is detected by the check	confirmed	qa/reports/2026-12-06-capability-R1.5-R1.91-R1.97.md	5b02ea8fa	2026-12-06
 R1.97	3	the daily export lands in S3 Object Lock in ca-central-1	not	qa/reports/2026-12-06-capability-R1.5-R1.91-R1.97.md	5b02ea8fa	2026-12-06
-R1.98	1	A corporate prospect with company and contacts is created and won	not	qa/reports/2026-11-30-capability-R1.98.md	d9a950621	2026-11-30
-R1.98	2	employer and contacts carry onto the case	not	qa/reports/2026-11-30-capability-R1.98.md	d9a950621	2026-11-30
-R1.98	3	LMIA case work gets its own capability rows	not	qa/reports/2026-11-30-capability-R1.98.md	d9a950621	2026-11-30
+R1.98	1	A corporate prospect with company and contacts is created and won on screen	confirmed	qa/reports/2026-12-06-capability-R1.98.md	bf5a63b105	2026-12-06
+R1.98	2	employer and contacts carry onto the case	not	qa/reports/2026-12-06-capability-R1.98.md	bf5a63b105	2026-12-06
 R1.99	1	Proposed values and document reading run on the guardrails on any pathway's forms (BK-14), C3.1, C6.5 and C7.5 Works on main's head	confirmed	qa/reports/2026-11-16-capability-R1-eight.md	90ea6cfe	2026-11-16
 R1.99	2	judged on the checklist row's words	confirmed	qa/reports/2026-11-16-capability-R1-eight.md	90ea6cfe	2026-11-16
 R1.100	1	Sign-up cannot finish without accepting the current versions	confirmed	qa/reports/2026-11-21-capability-r1100-screen.md	3abfe81c	2026-11-21
@@ -259,12 +258,12 @@ R1.104	1	A booking whose type needs it cannot start until signed	confirmed	qa/re
 R1.104	2	the reminder goes	confirmed	qa/reports/2026-11-25-capability-R1.104-R1.55-R1.61-qa9.md	e397c7dc	2026-11-25
 R1.104	3	the signed copy is on the person. Unconfirmed: no counsel	confirmed	qa/reports/2026-11-25-capability-R1.104-R1.55-R1.61-qa9.md	e397c7dc	2026-11-25
 R1.105	1	Each record kind has a keep period	confirmed	qa/reports/2026-11-30-capability-R1.105.md	d9a950621	2026-11-30
-R1.105	2	deleting inside it refused	not	qa/reports/2026-12-05-capability-R1.22-R1.105.md	5b02ea8fa	2026-12-05
-R1.105	3	a leaving firm is read-only, exported, closed at 90 days, never deleted early	not	qa/reports/2026-12-05-capability-R1.22-R1.105.md	5b02ea8fa	2026-12-05
+R1.105	2	deleting inside it refused	not	qa/reports/2026-12-07-capability-R1.105.md	bf5a63b10	2026-12-07
+R1.105	3	a leaving firm is read-only, exported, closed at 90 days, never deleted early	not	qa/reports/2026-12-07-capability-R1.105.md	bf5a63b10	2026-12-07
 R1.106	1	Answers give the scores from cited official rules (page, quote, date, P-170), each score with its parts	not	qa/reports/2026-12-05-capability-R1.106-rewalk.md	5b02ea8fa7	2026-12-05
 R1.106	2	a missing answer says what is needed	not	qa/reports/2026-12-05-capability-R1.106-rewalk.md	5b02ea8fa7	2026-12-05
-R1.107	1	Each stream says eligible or not with its cited rule	confirmed	qa/reports/2026-12-06-capability-R1.107-share.md	02534afd6	2026-12-06
-R1.107	2	a client copy can be sent	not	qa/reports/2026-12-06-capability-R1.107-share.md	02534afd6	2026-12-06
+R1.107	1	Each stream says eligible or not with its cited rule	confirmed	qa/reports/2026-12-07-capability-R1.107-narrowed.md	bf5a63b10	2026-12-07
+R1.107	2	the reviewed client copy is stored and attached under the person's Documents (Lead 43's narrowing for 7 Dec, #5494 comment 7462524100; Send by email R1.107-later, after PF-19s)	confirmed	qa/reports/2026-12-07-capability-R1.107-narrowed.md	bf5a63b10	2026-12-07
 R1.108	1	Before a person becomes a client, a search over past and current clients, prospects and company contacts is recorded with who	confirmed	qa/reports/2026-11-21-capability-r108.md	56275477	2026-11-21
 R1.108	2	no client without a recorded check (fail case). Unconfirmed: no counsel	confirmed	qa/reports/2026-11-21-capability-r108.md	56275477	2026-11-21
 R1.109	1	A complaint recorded with who, about what, dates and outcome	confirmed	qa/reports/2026-11-19-gate-a-night.md	6f6efac88	2026-11-20
@@ -298,9 +297,8 @@ R1.118	1	About eight numbers counted nightly against last month (firms by status
 R1.118	2	the CSV export is audited	confirmed	qa/reports/2026-12-06-capability-R1.118-part3.md	ba0cc0e36	2026-12-06
 R1.119	1	Each outside service shows its state and last error, and each red item has a what-to-do line	confirmed	qa/reports/2026-12-05-capability-R1.119.md	9d202b4d4	2026-12-05
 R1.119	2	nothing on the page changes a setting	confirmed	qa/reports/2026-12-05-capability-R1.119.md	9d202b4d4	2026-12-05
-R1.120	1	Our staff draft and publish a template	not			
-R1.120	2	firms get a 7-day notice with 'Keep my current wording'	not			
-R1.120	3	a test send reaches the sender only	not			
+R1.120	1	Our staff draft and publish a template with refusals and versions (P-916; the 7-day notice with 'Keep my current wording' is R1.120-later)	confirmed	qa/reports/2026-12-07-capability-R1.120.md	00a09e699	2026-12-07
+R1.120	2	a test send reaches the sender only	confirmed	qa/reports/2026-12-07-capability-R1.120.md	00a09e699	2026-12-07
 R1.121	1	A firm Owner or Admin turns Escalation and at-risk marks on or off	confirmed	qa/reports/2026-12-05-capability-R1.121-qa-depth.md	da038ba40	2026-12-05
 R1.121	2	with a switch off the feature is hidden and refused by the API	confirmed	qa/reports/2026-12-05-capability-R1.121-qa-depth.md	da038ba40	2026-12-05
 R1.121	3	other roles cannot change it	confirmed	qa/reports/2026-12-05-capability-R1.121-qa-depth.md	da038ba40	2026-12-05

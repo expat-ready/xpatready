@@ -138,7 +138,10 @@ export async function wonAssessmentOf(tx: Tx, firmId: string, personId: string, 
     prospect_id: prospectId, frozen_at: new Date().toISOString(), rules_version: { release_id: current[0].r.releaseId, content_hash: current[0].r.contentHash },
     results: current.map(({ r, s }) => ({
       assessment_id: r.id, release_id: r.releaseId, content_hash: r.contentHash, combination_id: s.program.combination_id, name: s.program.name, version: s.program.version, released_at: null,
-      outcome: s.outcome, scores: s.scores, missing_facts: s.missing_facts, assessed_at: r.createdAt.toISOString(), disclaimer: r.disclaimerText,
+      outcome: s.outcome,
+      // R1.106: the event's score lines keep their contract's four fields (ports/events/sales.ts WonScoreLine); the
+      // screens' words, source and `complete` stay on the front office's run (the case side reads its release's grid).
+      scores: s.scores.map((g) => ({ grid: g.grid, total: g.total, lines: g.lines.map((l) => ({ factor: l.factor, points: l.points, max: l.max, source_ref: l.source_ref })) })), missing_facts: s.missing_facts, assessed_at: r.createdAt.toISOString(), disclaimer: r.disclaimerText,
       overrides: [...r.overrides].sort((a, b) => b.at.getTime() - a.at.getTime()).map((o) => ({ label: o.consultantLabel, reason: o.reason, by: o.by, at: o.at.toISOString() })),
     })),
   };

@@ -50,6 +50,7 @@
   {
    "key": "crs.age",
    "role": "PRINCIPAL",
+   "label": "Age (Sample wording)",
    "facts": [
     "person.age_years",
     "grid.with_spouse"
@@ -1037,6 +1038,7 @@
   {
    "key": "crs.education",
    "role": "PRINCIPAL",
+   "label": "Level of education (Sample wording)",
    "facts": [
     "person.education_level",
     "grid.with_spouse"
@@ -1486,6 +1488,7 @@
   {
    "key": "crs.first_language.reading",
    "role": "PRINCIPAL",
+   "label": "First official language: reading (Sample wording)",
    "facts": [
     "person.first_language.reading",
     "grid.with_spouse"
@@ -1849,6 +1852,7 @@
   {
    "key": "crs.first_language.writing",
    "role": "PRINCIPAL",
+   "label": "First official language: writing (Sample wording)",
    "facts": [
     "person.first_language.writing",
     "grid.with_spouse"
@@ -2212,6 +2216,7 @@
   {
    "key": "crs.first_language.listening",
    "role": "PRINCIPAL",
+   "label": "First official language: listening (Sample wording)",
    "facts": [
     "person.first_language.listening",
     "grid.with_spouse"
@@ -2575,6 +2580,7 @@
   {
    "key": "crs.first_language.speaking",
    "role": "PRINCIPAL",
+   "label": "First official language: speaking (Sample wording)",
    "facts": [
     "person.first_language.speaking",
     "grid.with_spouse"
@@ -2938,6 +2944,7 @@
   {
    "key": "crs.second_language.reading",
    "role": "PRINCIPAL",
+   "label": "Second official language: reading (Sample wording)",
    "facts": [
     "person.second_language.reading"
    ],
@@ -3031,6 +3038,7 @@
   {
    "key": "crs.second_language.writing",
    "role": "PRINCIPAL",
+   "label": "Second official language: writing (Sample wording)",
    "facts": [
     "person.second_language.writing"
    ],
@@ -3124,6 +3132,7 @@
   {
    "key": "crs.second_language.listening",
    "role": "PRINCIPAL",
+   "label": "Second official language: listening (Sample wording)",
    "facts": [
     "person.second_language.listening"
    ],
@@ -3217,6 +3226,7 @@
   {
    "key": "crs.second_language.speaking",
    "role": "PRINCIPAL",
+   "label": "Second official language: speaking (Sample wording)",
    "facts": [
     "person.second_language.speaking"
    ],
@@ -3310,6 +3320,7 @@
   {
    "key": "crs.canadian_work_experience",
    "role": "PRINCIPAL",
+   "label": "Canadian work experience (Sample wording)",
    "facts": [
     "person.canadian_work_years",
     "grid.with_spouse"
@@ -3655,6 +3666,7 @@
   {
    "key": "crs.high_wage_experience",
    "role": "PRINCIPAL",
+   "label": "High-wage work experience (Sample wording)",
    "facts": [
     "person.high_wage_experience_tier"
    ],
@@ -3713,6 +3725,7 @@
   {
    "key": "crs.spouse_education",
    "role": "SPOUSE",
+   "label": "Spouse or partner: level of education (Sample wording)",
    "facts": [
     "person.education_level"
    ],
@@ -3855,6 +3868,7 @@
   {
    "key": "crs.spouse_first_language.reading",
    "role": "SPOUSE",
+   "label": "Spouse or partner: first official language, reading (Sample wording)",
    "facts": [
     "person.first_language.reading"
    ],
@@ -3947,6 +3961,7 @@
   {
    "key": "crs.spouse_first_language.writing",
    "role": "SPOUSE",
+   "label": "Spouse or partner: first official language, writing (Sample wording)",
    "facts": [
     "person.first_language.writing"
    ],
@@ -4039,6 +4054,7 @@
   {
    "key": "crs.spouse_first_language.listening",
    "role": "SPOUSE",
+   "label": "Spouse or partner: first official language, listening (Sample wording)",
    "facts": [
     "person.first_language.listening"
    ],
@@ -4131,6 +4147,7 @@
   {
    "key": "crs.spouse_first_language.speaking",
    "role": "SPOUSE",
+   "label": "Spouse or partner: first official language, speaking (Sample wording)",
    "facts": [
     "person.first_language.speaking"
    ],
@@ -4223,6 +4240,7 @@
   {
    "key": "crs.spouse_canadian_work_experience",
    "role": "SPOUSE",
+   "label": "Spouse or partner: Canadian work experience (Sample wording)",
    "facts": [
     "person.canadian_work_years"
    ],
@@ -4363,6 +4381,7 @@
   {
    "key": "crs.transferability_education",
    "role": "PRINCIPAL",
+   "label": "Skill transferability: education (Sample wording)",
    "facts": [
     "person.education_level",
     "grid.lowest_clb.person.first_language",
@@ -4851,6 +4870,7 @@
   {
    "key": "crs.transferability_foreign_work",
    "role": "PRINCIPAL",
+   "label": "Skill transferability: foreign work experience (Sample wording)",
    "facts": [
     "person.foreign_work_years",
     "grid.lowest_clb.person.first_language",
@@ -5103,6 +5123,7 @@
   {
    "key": "crs.transferability_certificate",
    "role": "PRINCIPAL",
+   "label": "Skill transferability: certificate of qualification (Sample wording)",
    "facts": [
     "person.certificate_of_qualification",
     "grid.lowest_clb.person.first_language"
@@ -5174,6 +5195,7 @@
   {
    "key": "crs.sibling_in_canada",
    "role": "PRINCIPAL",
+   "label": "Brother or sister in Canada (Sample wording)",
    "facts": [
     "person.sibling_in_canada"
    ],
@@ -5205,6 +5227,7 @@
   {
    "key": "crs.french",
    "role": "PRINCIPAL",
+   "label": "French-language skills (Sample wording)",
    "facts": [
     "person.french_nclc_7_all_four",
     "person.english_lowest_clb"
@@ -5271,6 +5294,7 @@
   {
    "key": "crs.canadian_study",
    "role": "PRINCIPAL",
+   "label": "Post-secondary education in Canada (Sample wording)",
    "facts": [
     "person.canadian_study_years"
    ],
@@ -5326,6 +5350,7 @@
   {
    "key": "crs.provincial_nomination",
    "role": "PRINCIPAL",
+   "label": "Provincial or territorial nomination (Sample wording)",
    "facts": [
     "person.provincial_nomination"
    ],
@@ -5355,6 +5380,30 @@
    ]
   }
  ],
+ "fact_words": {
+  "person.accompanying": "Whether the spouse or partner comes to Canada with the person (Sample wording)",
+  "person.age_years": "The person's age in years (Sample wording)",
+  "person.canadian_status": "The spouse's or partner's status in Canada, if any (Sample wording)",
+  "person.canadian_study_years": "The person's years of post-secondary study in Canada (Sample wording)",
+  "person.canadian_work_years": "The person's years of skilled work experience in Canada (Sample wording)",
+  "person.certificate_of_qualification": "Whether the person holds a certificate of qualification in a trade (Sample wording)",
+  "person.education_level": "The person's highest level of education (Sample wording)",
+  "person.english_lowest_clb": "The person's lowest CLB level across the four English abilities (Sample wording)",
+  "person.first_language.listening": "The person's CLB level in listening in their first official language, from an approved test (Sample wording)",
+  "person.first_language.reading": "The person's CLB level in reading in their first official language, from an approved test (Sample wording)",
+  "person.first_language.speaking": "The person's CLB level in speaking in their first official language, from an approved test (Sample wording)",
+  "person.first_language.writing": "The person's CLB level in writing in their first official language, from an approved test (Sample wording)",
+  "person.foreign_work_years": "The person's years of skilled work experience outside Canada (Sample wording)",
+  "person.french_nclc_7_all_four": "Whether the person has NCLC 7 or higher in all four French abilities (Sample wording)",
+  "person.high_wage_experience_tier": "The person's high-wage work experience, by tier (Sample wording)",
+  "person.marital_status": "The person's marital status (Sample wording)",
+  "person.provincial_nomination": "Whether the person has a provincial or territorial nomination (Sample wording)",
+  "person.second_language.listening": "The person's CLB level in listening in their second official language, from an approved test (Sample wording)",
+  "person.second_language.reading": "The person's CLB level in reading in their second official language, from an approved test (Sample wording)",
+  "person.second_language.speaking": "The person's CLB level in speaking in their second official language, from an approved test (Sample wording)",
+  "person.second_language.writing": "The person's CLB level in writing in their second official language, from an approved test (Sample wording)",
+  "person.sibling_in_canada": "Whether the person has a brother or sister living in Canada (Sample wording)"
+ },
  "language_conversion": [
   {
    "test": "IELTS_GENERAL",

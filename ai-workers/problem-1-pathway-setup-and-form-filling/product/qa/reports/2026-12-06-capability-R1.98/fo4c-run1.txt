@@ -1,0 +1,26 @@
+PASS  C6 axe: the Engage panel, Corporate chosen, is clean (WCAG 2.2 AA) — []
+PASS  C1 fail: Engage as Corporate with no company name says so at the field, focus goes to it, and no prospect is made — "0"
+PASS  C1 pass: with a name, a CORPORATE prospect of the company is made and its page opens — "http://localhost:4478/front-office/prospects/4c1f0793-0373-45e3-8c48-b9500cfd1868"
+PASS  C3 pass: the Corporate prospect page shows the company and its contact, the enquirer, as Primary contact
+PASS  C3 fail: an Individual prospect's page shows no company and contacts panel and no Add contact — 201
+PASS  C2 fail: a company name already on file is answered with the company match; nothing is made yet
+PASS  C2 pass: Use this company engages onto the company on file (no second company of that name)
+PASS  C4 Primary is off while the company has a primary contact
+PASS  C6 axe: the Add contact panel is clean (WCAG 2.2 AA) — []
+PASS  C4 fail: Add contact with no role says so at the field and saves nothing
+PASS  C4 break m5: the keyboard lands on the known-person box when it shows
+PASS  C4 break m2: the toast names the person linked (Dana), not the typed given name (Bob)
+PASS  C4 break M1: after the panel closes, focus is back on Add contact (WCAG 2.4.3)
+PASS  C4 break M1: Cancel also returns focus to Add contact
+PASS  C4 pass: a person on file is offered, and Use this person links that person as Signatory (no new person) — 1
+PASS  C5 fail: the Individual board does not list the company — "Sales\n›\nPipeline\nPipeline\n\nProspects you are working, by stage. Lost prospects are in the List, under Stage: Lost.\n\nIndividual\nCorporate\nBoard\nList\n▾ Views\nSour"
+PASS  C5 pass: the Corporate switch shows the Corporate board listing the company, and the address says type=CORPORATE
+PASS  C5 pass: the List keeps the Corporate pipeline and lists the company's prospects
+PASS  C5b pass: saving a view on the Corporate Board stays on the Corporate board (type=CORPORATE kept, the company still listed, no "not available") — "http://localhost:4478/front-office/pipeline?type=CORPORATE&source=Phone+call&saved=fb62dfdd-3384-45a2-9798-71eeedbc281c"
+PASS  C5b fail: the Individual board's Views menu does not list the Corporate view
+PASS  C5b pass: applying the Corporate view keeps the Corporate board — "http://localhost:4478/front-office/pipeline?type=CORPORATE&source=Phone+call&saved=fb62dfdd-3384-45a2-9798-71eeedbc281c"
+PASS  C5b pass: Back on a Corporate prospect opens the Corporate board — "http://localhost:4478/front-office/pipeline?type=CORPORATE"
+PASS  C6 no sideways scroll on the Corporate pipeline at 375 px
+PASS  no page errors in the browser — []
+
+24/24 passed
