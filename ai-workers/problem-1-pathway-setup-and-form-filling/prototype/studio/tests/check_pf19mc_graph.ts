@@ -24,7 +24,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { join } from "node:path";
 import { runContract } from "../ports/contracts/contract.ts";
 import { mailboxPortContract, type MailboxHarness } from "../ports/contracts/mailbox-port.contract.ts";
-import { fakeMailbox, MailboxRefused, type MailboxTokens } from "../ports/mailbox.ts";
+import { fakeMailbox, MailboxRefused, type MailboxPort, type MailboxTokens } from "../ports/mailbox.ts";
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
 const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin", "/usr/local/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
@@ -269,7 +269,8 @@ try {
 
   // ------------------------------------------------------------------------------------------ G4: ruling 3, revoke
   const callsBefore = s.calls.length;
-  const r1 = await port.revoke(t), r2 = await port.revoke({ access_token: "x", refresh_token: "y", expires_at: "2026-12-07T00:00:00.000Z" });
+  const viaPort: MailboxPort = port; // the caller sees the port's revoke(tokens); Graph's own takes none
+  const r1 = await viaPort.revoke(t), r2 = await viaPort.revoke({ access_token: "x", refresh_token: "y", expires_at: "2026-12-07T00:00:00.000Z" });
   ok("L-52m G4 pass: revoke answers false (not confirmed) and canRevoke is false", r1 === false && r2 === false && port.canRevoke === false);
   ok("L-52m G4 fail: revoke sends nothing to Microsoft (no endpoint to call) and never throws", s.calls.length === callsBefore);
 
@@ -351,7 +352,8 @@ try {
 } catch (e) {
   fail++; console.log(`FAIL  L-52m: the check stopped — ${String((e as Error)?.stack ?? e).slice(0, 1200)}`);
 } finally {
-  await last?.close().catch(() => undefined);
+  const stillOpen = last as Awaited<ReturnType<typeof graphStandIn>> | null; // set inside a callback: tsc narrows it to null here
+  await stillOpen?.close().catch(() => undefined);
   if (BIN) try { execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", DB]); } catch { /* left for prune-test-dbs.sh */ }
 }
 console.log(`\n${pass} passed, ${fail} failed`);
