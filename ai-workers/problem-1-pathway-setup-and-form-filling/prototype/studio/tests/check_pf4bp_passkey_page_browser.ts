@@ -146,8 +146,8 @@ try {
   await post("/platform/session/passkey/start", { email: api });
   const unknown2 = await post("/platform/session/passkey/start", { email: none });
   const sizes = (unknown2.body?.options.allowCredentials as { id: string }[] ?? []).map((c) => Buffer.from(c.id, "base64url").length);
-  ok("R1.5 BR-5 (break r2 M1): an unknown email's decoy ids are the same on every start, whatever real start came between, 1-2 ids of a fixed length set",
-    idsOf(unknown.body) === idsOf(unknown2.body) && sizes.length >= 1 && sizes.length <= 2 && sizes.every((n) => [16, 20, 32, 64].includes(n)), { first: idsOf(unknown.body), again: idsOf(unknown2.body), sizes });
+  ok("R1.5 BR-5 (break r2 M1): an unknown email's decoy ids are the same on every start, whatever real start came between, 1-3 ids of a fixed length set",
+    idsOf(unknown.body) === idsOf(unknown2.body) && sizes.length >= 1 && sizes.length <= 3 && sizes.every((n) => [16, 20, 32, 64].includes(n)), { first: idsOf(unknown.body), again: idsOf(unknown2.body), sizes });
   const tf = async (b: Ans | null) => { const t = performance.now(); const r = await post("/platform/session/passkey", { attempt: b!.attempt, credential: soft.get(b!.options, { tamper: true }) }); return { st: r.status, ms: performance.now() - t }; };
   const fReal = await tf((await post("/platform/session/passkey/start", { email: api })).body), fDecoy = await tf((await post("/platform/session/passkey/start", { email: none })).body);
   ok("R1.5 BR-5 (break r1 M1): a refused finish takes at least 250 ms, real attempt or decoy", fReal.st === 401 && fDecoy.st === 401 && fReal.ms >= 245 && fDecoy.ms >= 245, { real: fReal, decoy: fDecoy });
@@ -211,9 +211,14 @@ try {
   // Break r3 M1: two server tasks given the same decoy key (the provider derives it from the shared key ring) answer one
   // unknown email with the same decoy ids, so asking again through the load balancer shows nothing.
   const sharedKey = randomBytes(32), task = (k?: Buffer) => new PasskeyDoor({ ...port, start: async () => ({ ok: false }) } as never, plain as never, null as never, { now: () => t0 } as never, null as never, unknown4 as never, k);
-  const decoyIds = async (d: PasskeyDoor) => ((await d.start({ email: "nobody-r3@example.com" }, "198.18.0.2")) as unknown as { options: { allowCredentials: { id: string }[] } }).options.allowCredentials.map((c) => c.id).join(",");
+  const decoyIds = async (d: PasskeyDoor, email = "nobody-r3@example.com", from = "198.18.0.2") => ((await d.start({ email }, from)) as unknown as { options: { allowCredentials: { id: string }[] } }).options.allowCredentials.map((c) => c.id).join(",");
   const [ta, tb] = [await decoyIds(task(sharedKey)), await decoyIds(task(sharedKey))];
   ok("R1.5 BR-5 (break r3 M1): two server tasks with the shared decoy key give one unknown email the same decoy ids", ta === tb && ta.length > 0, { ta, tb });
+  // Fresh review on 522d74c5e (I1): the count covers 1, 2 and 3 ids, never more, whatever the email (the row's unknown email
+  // changes every run, so the live check above sees one count only).
+  const countDoor = task(sharedKey), seen = new Set<number>();
+  for (let i = 0; i < 40 && seen.size < 3; i++) seen.add((await decoyIds(countDoor, `count-${i}@example.com`, `198.18.1.${i + 1}`)).split(",").length);
+  ok("R1.5 BR-5 (break r3 m1): decoys list 1, 2 and 3 ids across emails, never more", [...seen].sort().join(",") === "1,2,3", [...seen]);
   // Lead 53's read: a stand-in finish that answers for another person than the attempt named is refused, no session made.
   const madeFor: string[] = [], refusedFor: string[] = [];
   const otherPort = { ...port, finish: async () => ({ ok: true, username: "someone-else" }) };
