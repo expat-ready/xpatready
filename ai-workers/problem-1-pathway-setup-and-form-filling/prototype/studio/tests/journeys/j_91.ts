@@ -37,7 +37,8 @@
 //       button (the Owner's page showed one in W10).
 //   W12 (cancel, R1.91-4): in W10's portal session the Owner cancels (Stripe's own controls, found by their words); Stripe
 //       reads back cancel at the period's end, still trialing; the relay delivers customer.subscription.updated; one
-//       platform.subscription.cancel_set line and one billing email for it (still one 5 s later); Plan and billing says
+//       platform.subscription.cancel_set line and one billing email for it, sent by the 5-minute sweep (still one after 10 s
+//       more of relayed updates); Plan and billing says
 //       "Cancels on <the trial's end>". With W7–W9 this is the Owner's journey that carries `Completes: R1.91`.
 // Fails on the fake (P-606): with no key the walk stops at W1; the receipt is looked up by the event id Stripe gave.
 // The sign-up in W6 also opens a no-card trial Checkout Session (signup.ts startTrial) that nobody completes: US$0, and
@@ -334,7 +335,11 @@ try {
   const CANCEL = /^\s*Cancel (plan|subscription|trial)\s*$/i;
   const cancelControl = () => p.getByRole("link", { name: CANCEL }).or(p.getByRole("button", { name: CANCEL })).first();
   await cancelControl().waitFor({ timeout: 45_000 });
+  await firmRelay.poll().catch(() => 0);   // review I2: every update before the cancel (W7's, W8's) is delivered and known first
+  const before = new Set(firmRelay.delivered.keys()), portalAt = p.url();
   await cancelControl().click();
+  // review Nit 3: the confirm step is its own page in the portal; wait for it, so .last() is never the first control again
+  await p.waitForURL((u) => u.toString() !== portalAt, { timeout: 45_000 }).catch(() => undefined);
   const confirm = p.getByRole("button", { name: CANCEL }).last();
   await confirm.waitFor({ timeout: 45_000 });
   await shot(p, "w12-portal-confirm-1440");
@@ -345,19 +350,24 @@ try {
   const back = await stripe.subscriptions.retrieve(firmSub.id);
   ok("R1.91 W12: Cancel in Stripe's hosted portal sets the subscription to cancel at the period's end, still trialing (Stripe read back; no refund, nothing charged)",
     cancelled && back.status === "trialing" && back.trial_end === trialEnd, { cancelled, status: back.status, trialEndSame: back.trial_end === trialEnd });
-  const updated = await firmRelay.waitFor("customer.subscription.updated", (e) => e.status === 200, 90_000).catch((e: Error) => e);
+  // review I2: a new update event (not W7's or W8's), delivered after the click and answered 200
+  const updated = await firmRelay.waitFor("customer.subscription.updated", (e) => !before.has(e.id) && e.status === 200, 90_000).catch((e: Error) => e);
   const LINES = `select a.id::text from audit_event a where a.firm_id = ${F} and a.action = 'platform.subscription.cancel_set'`;
   let cancelLines: string[] = [], emails = "";
-  for (let i = 0; i < 60; i++) {
+  // review I1: a cancel made in the portal is emailed by the billing-email sweep (PF-14's runner, every 5 minutes;
+  // billing-emails.ts), not at once as a plan change is: wait up to 7 minutes (walks-stripe allows 60).
+  for (let i = 0; i < 210; i++) {
     cancelLines = sql(LINES).split("\n").map((x) => x.trim()).filter(Boolean);
     emails = cancelLines.map((id) => one(`select count(*) from audit_event where firm_id = ${F} and action = 'platform.billing.email_sent' and entity_key = 'billing-email:' || '${id}'`)).join(",");
-    if (cancelLines.length === 1 && emails === "1") break; await wait(500);
+    if (cancelLines.length === 1 && emails === "1") break; await wait(2_000);
   }
   ok("R1.91 W12: the relay delivers Stripe's customer.subscription.updated and our side writes one cancel line (platform.subscription.cancel_set)", !(updated instanceof Error) && cancelLines.length === 1, { delivered: !(updated instanceof Error), lines: cancelLines.length });
-  await wait(5_000);   // any later delivery of the same change (Stripe may send more than one update) must add nothing
+  // any later delivery of the same change (Stripe may send more than one update) must add nothing: the relay keeps
+  // fetching and delivering for 10 s (review I2: it is never started, so it delivers only when polled)
+  for (let i = 0; i < 5; i++) { await firmRelay.poll().catch(() => 0); await wait(2_000); }
   const again = sql(LINES).split("\n").map((x) => x.trim()).filter(Boolean);
   const emailsAgain = again.map((id) => one(`select count(*) from audit_event where firm_id = ${F} and action = 'platform.billing.email_sent' and entity_key = 'billing-email:' || '${id}'`)).join(",");
-  ok("R1.91 W12: the cancel's billing email is sent once (one platform.billing.email_sent line for the one cancel line, still one 5 s later)", emails === "1" && again.length === 1 && emailsAgain === "1", { emails, later: { lines: again.length, emails: emailsAgain } });
+  ok("R1.91 W12: the cancel's billing email is sent once (one platform.billing.email_sent line for the one cancel line, by the sweep; still one after 10 s more of relayed updates)", emails === "1" && again.length === 1 && emailsAgain === "1", { emails, later: { lines: again.length, emails: emailsAgain } });
   await p.goto(`${BASE}/settings/billing`); await p.locator("[data-billing-summary]").waitFor({ timeout: 30_000 });
   const expected = `Cancels on ${await p.evaluate((t) => new Date(t * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }), trialEnd ?? 0)}`;
   const dates = (await p.locator("[data-billing-dates]").count()) ? (await p.locator("[data-billing-dates]").innerText()).trim() : "(no dates line)";
