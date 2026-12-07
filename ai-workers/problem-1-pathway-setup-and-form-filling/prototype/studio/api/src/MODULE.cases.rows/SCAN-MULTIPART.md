@@ -1,0 +1,2 @@
+Tests: tests/check_scan_multipart.ts (SCAN-MULTIPART, R1.66: a file stored by `POST runtime/cases/:id/documents` or `POST runtime/checklist-lines/:id/documents` gets its `plat_file` record (door STAFF) in the document row's transaction and goes through `ScanJob.scanOne` (`documents/store.ts` `withScannedCaseFile`): CLEAN and served, QUARANTINED with one `file.quarantined` event and 410, 409 while its scan has not answered; never without a record).
+Tables: platFile (insert, firm-scoped; SCAN-MULTIPART), moduleEvent (via ScanJob).
