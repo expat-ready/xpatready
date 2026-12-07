@@ -1,5 +1,5 @@
-# PR comments for branch claude/ir3-after-5530 (IR-3; supersedes #5593) — the Lead posts these
+# PR comments for branch claude/ir3-header (IR-3; supersedes #5593) — the Lead posts these
 
-Comment 1 (the review line; diff-only, records only since the approved code head 851e41831c; restaged after Lead 51 closed draft #5762, the head after it adds only this file and screens/IR-3/review.md):
+Comment 1 (the review line; diff-only: e91dc77dcd is IR-3 in one commit on origin/main, its 11 app and test files byte-identical to the approved 851e41831c; the head after it adds only this file and screens/IR-3/review.md):
 
-Reviewer: Approve e43d7ddca3c031254c1e13a22690daf435bd8b3e
+Reviewer: Approve e91dc77dcd9a151cad0ea1a6399d64bf91e20f9d

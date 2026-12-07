@@ -227,3 +227,35 @@ No journey step changes; journey score stays 8.5/10.
 Earlier Importants: none open.
 
 Verdict: Approve e43d7ddca3c031254c1e13a22690daf435bd8b3e
+
+## Round (new branch claude/ir3-header, Lead 52) (IR-3 diff-only, `git diff e91dc77dcd^ e91dc77dcd`)
+
+0 Important, 2 Nit, 0 Pre-existing
+
+Scope: `e91dc77dcd` is one commit whose parent is `origin/main` (`7990c28f76`). It changes 15 files: the 11 IR-3 app and test
+files and 4 records files (`qa/reviews/claude-ir3-header.pr-body.md`, `qa/reviews/claude-ir3-header.pr-comments.md`,
+`screens/IR-3/review.md`, `screens/IR-3/journey-test-reviewer-2026-12-07.md`). It changes nothing else. I ran no server. I take the
+builder's runs on `e91dc77dcd` as the run of record: `typecheck.mjs` PASS, and `check_ir3_header_browser.ts` 19/19 on a fresh
+isolated copy.
+
+* **The code is the approved code.** All 11 IR-3 files are byte-identical (same blob) at `e91dc77dcd` and at `851e41831c`, the code
+  head approved in the merge round. These are `api/src/platform/branding/images.ts`, `routes.ts`, `web/src/components/frame.tsx`,
+  `web/src/modules/platform/frame.tsx`, `header-firm.ts`, `header-identity.ts`, `web/src/modules/front-office/sales/contract.ts`,
+  `web/src/MODULE.rows/IR-3.md`, `tests/check_ir3_header_browser.ts`, `tests/check_pf21s_complaints_browser.ts` and
+  `tests/journeys/j_5.ts`. On those files, the hunks of `git diff e91dc77dcd^ e91dc77dcd` match the hunks of
+  `git diff origin/main...851e41831c` line for line, ignoring `@@` offsets and index lines (357 lines each). Main has not moved
+  under any IR-3 file. pf21s line 469 still keeps both `GET /api/demo/status` and `GET /api/platform/branding/header`.
+* **The records are carried over correctly.** `journey-test-reviewer-2026-12-07.md` is identical to its copy at `851e41831c`.
+  `review.md` adds only the earlier rounds. The body file has `Supersedes #5593` at line 3 and the new-branch bullet at line 59
+  (Lead 51 closed #5762, the push guard refused `claude/ir3-after-5530`, and Lead 52 moved the work to `claude/ir3-header` as one
+  commit on origin/main whose code matches 851e41831c). Its title, plan, checks, questions and rounds match the record.
+* **N3 (Nit, records accuracy).** `product/qa/reviews/claude-ir3-header.pr-comments.md:1` still says "branch
+  claude/ir3-after-5530", and line 5 stages `Reviewer: Approve e43d7ddca3…`, a commit that is not on this branch. Fix: name
+  `claude/ir3-header`, and stage this round's line (below) for the head the opener opens. Same class as N2. Does not block.
+* **N4 (Nit, records accuracy).** `product/qa/reviews/claude-ir3-header.pr-body.md:61` reads `Reviewer: Approve 851e41831c…`,
+  which is the approved code head but not this PR's commit. Fix: name `e91dc77dcd9a151cad0ea1a6399d64bf91e20f9d`, or say that
+  851e41831c is the code head approved earlier. Does not block.
+
+Earlier Importants: none open. Journey score stays 8.5/10. No journey step changes.
+
+Verdict: Approve e91dc77dcd9a151cad0ea1a6399d64bf91e20f9d

@@ -58,7 +58,7 @@ Cost: US$0 (live AI off; no priced button pressed: the sign-up is the free trial
 
 * Lead 51 closed the hand-opened draft #5762 on `claude/ir3-after-5530`; the push guard then refused that branch (P-611, G-4 (1): its PR closed). Lead 52: the work moves to `claude/ir3-header`, a new branch from origin/main with IR-3's whole change in one commit (the tree of `claude/ir3-after-5530` at 673d572d8d, its code identical to the approved 851e41831c, merged on today's main). The PR opener App opens this PR from this file; the staged review line is in `claude-ir3-header.pr-comments.md`.
 
-Reviewer: Approve 851e41831c0121ab7484ac67893cdd2a67f699aa
+Approved code head before the move: 851e41831c0121ab7484ac67893cdd2a67f699aa; the review line for this PR is in `claude-ir3-header.pr-comments.md` (Reviewer: Approve e91dc77dcd9a151cad0ea1a6399d64bf91e20f9d).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
