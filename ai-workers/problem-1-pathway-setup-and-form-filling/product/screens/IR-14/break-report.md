@@ -87,3 +87,24 @@ While I worked, the branch moved to 732df88021 and gained uncommitted edits. The
 - **Test releases:** I inserted 395 load-test `config_release` rows (`author_id='ir14-break'`) and deleted them.
 - **Planted values:** I edited four released snapshots in the database to plant hostile values, then restored them from a backup. The `/api/public/coverage` md5 is identical to before (`1c3295f1…`).
 - **Final state:** no combination is retired.
+
+## Round 2 (head cd5c696caf, `git diff 88f561f582..cd5c696caf` only; :4614 on this head)
+**Verdict: no Blocker, no Major. F1, F2 and F4–F7 are fixed. F3 is partly fixed and drops to Minor. Two Minor findings below. F8 and F9 are kept, and the reasons given are acceptable.** The in-tree check gives 53/53 on :4614, and the coverage answer is unchanged after it ran.
+- **F3, now Minor.** The response is small now: 7.5 kB with the sample, 602 kB with 400 releases (it was 818 kB). 10 requests at once now take 6.1 s instead of 18 s. But one request with 400 releases (395 added for the test, then removed) still takes **2.2 s**, and the page shows its rows after 3.4 s. Running the read from `coverage.ts` alone in psql also takes 2.2 s; without the `field_maps` part it takes 1.7 s. The time goes on Postgres decompressing every ~640 kB snapshot (255 MB of text for 400) before `jsonb_build_object` can pick out the parts; returning less data does not avoid that. The "~50 ms" in the PR body is for the 5 sample releases. STANDARDS §9 makes scale the team's job, but the address still needs no sign-in.
+- **R2-1 Minor.** The Form column is still `whitespace-nowrap` in a fixed `w-36` column (`coverage-page.tsx:57`). A long number plus its kind word runs over the Title column. Repro: plant the form number "IMM <b>9999</b>" with kind "evil<b>" at 1024. A real document or checklist line such as "IMM 0008 DEP (Document)" would hit the same limit.
+- **R2-2 Minor.** A release whose snapshot has no `client_type` is grouped under the bare pathway ("临时居留", with no Retail/Corporate prefix) and sorts before every typed group (`coverage-rows.ts:35,54`). No release in the sample lacks it (all have INDIVIDUAL), so this is latent.
+- **Held:**
+  - **Client type:** a release planted with CORPORATE gets its own group, "Corporate and employers › Temporary residence", apart from "Retail › Temporary residence", and the programs count keys on type + pathway + program.
+  - **Release label:** the label is the pack's: Release 7, 6, 5, 4 and 3, matching `releaseLabel`.
+  - **Category equal to sub-category:** it stays ("Study permits › Outside Canada › Outside Canada").
+  - **Wrapping:** a 400-character word in the label, the path and a form title wraps, with no sideways page scroll at 375, 512, 720, 1024 or 1440. Edition no longer runs into Needed at 1024 (`/tmp/claude-0/s/273594696563/scratchpad/pw/r2-1024-top.png`).
+  - **Element ids:** no duplicate ids with two non-Latin pathway names, or with the keys `a.b` and `a_b`.
+  - **Keyboard:** each form table is a named, focusable region in the Tab order.
+  - **HTML and script in names:** shown as text, with no page or console error.
+  - **Other methods:** POST, PUT, PATCH, DELETE and OPTIONS answer 404.
+  - **Who is asking:** the body is identical with any `x-actor` or none.
+  - **No leaks:** no id, author, sha256, firm, case, workspace or quote field.
+- **Changed on :4614 and restored:**
+  - 395 load-test releases inserted, then deleted.
+  - Five released snapshots edited, then restored from the backup. The coverage md5 is the same as before, `95f28f86…`.
+  - No combination is retired.

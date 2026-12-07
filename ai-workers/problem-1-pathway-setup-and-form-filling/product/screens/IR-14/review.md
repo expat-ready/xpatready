@@ -81,3 +81,33 @@ A real screen reader; an intended user's unaided walk (D17, D20 stay with the fo
 **Verdict: Block** until 1 and 2 are fixed (REVIEW.md tag: Changes, clear fixes).
 
 Reviewer: Changes 88f561f5828b6379d8e5c9ec823438a70d1e4ce3
+
+## Round 2 (diff only: `git diff 88f561f582..cd5c696caf`; head `cd5c696cafce87ea3def0384665b30015bda1148`)
+
+**0 Important, 1 Nit, 0 Pre-existing** (new in this diff). Journey score updated: **8.5/10, pass** (correct data 1,
+accessibility and screen sizes 1; visual quality ½ for the Nit below; next step ½ and error recovery ½ unchanged).
+`check_ir14_coverage_browser.ts 4614 xr_studio_screens_ir14`: 53/53 on this head (reviewer run). Note: while I walked, the
+copy's data was being changed by someone else (hostile names, two client types: the breaker's data, I assume); the screenshots
+below are of that data.
+
+* **Important 1 (release number): fixed, root cause.** `api/src/coverage-rows.ts:61` uses `releaseLabel` with the joined
+  pack (`coverage.ts:96`); the open read answers Release 5/4/6/7/3, matching the database's packs (Visitor visa: Release 7).
+  The check now takes the label from `GET /api/combinations/:id` `releases[]` (`check_ir14…:48`), not from the row number, so
+  it fails on the round-1 code.
+* **Important 2 (keyboard on scrolling tables): fixed, root cause.** `coverage-page.tsx:48` is a focusable, named region with
+  a focus ring. My axe run: no violations at 1440, 1024, 512, 400 and 375; the check now runs axe at 375 and Tabs to a table.
+* **Nit 3 (Edition into Needed): fixed** at 1440 (`w-52`, wraps). **Nit 4 (name): fixed** (`APP_NAME`). **Nit 5: answered**:
+  path, group, release and Needed now come from the configuration API; editions from `config?mode=published` (the only place
+  a release keeps them); CV3 now asserts demo ⇒ Sample, matching the safe-side reading. Accepted.
+* Breaker F3 (whole snapshots): the new SQL read (`coverage.ts:87-97`) is parameterised, keeps the workspace, RELEASED and
+  not-retired filters, and returns only the parts `coverageOf`/`isDemoSnapshot` read (the open read no longer carries `quote`).
+  Hostile names from the breaker's data render as text (React escaping), no script ran.
+* **Nit R2-1: titles break mid-word at 375 px** (bug class: fixed-width squeeze, made by this diff). Widening Edition to
+  `w-52` (`coverage-page.tsx:51`) inside the unchanged `min-w-[40rem]` table leaves the Title column 64 px at 375, and the
+  new `[overflow-wrap:anywhere]` (`:57`) splits words ("Repres / entativ / e"); measured: Form 144, Title 64, Edition 208.
+  Fix: raise the table's `min-w` (about 48rem) or give Title a minimum width. Not blocking: it stays readable and scrolls.
+
+Questions for the tech lead stay as in round 1 (route-walk list line for `GET /api/public/coverage`; Q1, Q2). After this
+round: Approve.
+
+Reviewer: Approve cd5c696cafce87ea3def0384665b30015bda1148
