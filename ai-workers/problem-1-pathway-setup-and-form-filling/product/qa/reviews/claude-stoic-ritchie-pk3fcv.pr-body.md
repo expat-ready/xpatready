@@ -7,6 +7,12 @@ Title: screens: IR-15 — the app's own confirm dialog in place of the browser's
 * Done since 23340fab7c: the `asking()` mutation run (fails as expected, line below); the Lead's answer on the client-money panels (keep them; one test per panel: steps M, C and D of the IR-15 check, 15/15); review round 2, diff-only (see Review).
 * Next: the Lead posts the staged `Reviewer:` line, walks qa and labels. The Lead reads the client-money diff after merge (P-823).
 
+## Lead 57's three reds on c6ce67ebca (#5775, comment 7499075782)
+1. **PF-113 B3** (`check_pf113_maintenance_browser.ts`): when the maintenance page took the focus, the help panel underneath read that as a close and asked "Discard your message?". IR-15's dialog opened outside the inert app, kept the focus and hid the page from screen readers. Fixed in the app: `holdConfirms(shown)` in `maintenance-page.tsx` holds `confirm-dialog.tsx` while the page shows. An open question is answered no, which keeps the typed work, and a new one is not asked. Run here: 31/31, exit 0.
+2. **walk j_20 W9/W10**: on CI at c6ce67ebca, W9 found one active individual case in the Sample firm, so the lower plan with a limit of 0 was refused (409 DOWNGRADE_CONFLICTS) and W10 followed from it. IR-15's only change to j_20 is the confirm answering (`autoConfirm`). The same walk passed on CI at 5246325321, with identical IR-15 code and the older main. Run here on this head: 66/66, exit 0. The push re-runs it on CI.
+3. **types** (TS2835): the 23 test imports of `./lib/confirm-dialog` now carry `.ts`, as the other test imports do. `product/tools/typecheck.mjs`: exit 0 ("no new type errors", web 0, api 15 known).
+Also run on this head: `check_ir15_confirm_dialog_browser.ts` 15/15, exit 0; web `tsc --noEmit` exit 0.
+
 ## Explainer
 What changed: every "Discard …?" and "Remove …?" question the browser asked with `window.confirm` (a grey box the page cannot style, with OK and Cancel) is now asked in the app's own dialog: the question as its title, a plain second line where there is one, and buttons that say what they do ("Keep editing" / "Discard", "Keep it" / "Remove link", "Stay" / "Close anyway"). One host is mounted once in `main.tsx`; code asks with `askConfirm(...)`, which answers yes or no. Focus starts on the safe button, so Enter never throws work away; Escape or a click outside means no; focus goes back where it was.
 Why: the investor-ready audit (#5503) found the browser's box breaks the app's look in a demo; the brief asks for one accessible dialog.
@@ -34,6 +40,7 @@ Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md ("IR-15", "c
 * The other areas are proven by their own checks, changed to answer the app's dialog: Content side (`check_b106_gates_browser.cjs`, `check_forms_b81_browser.cjs`, `check_g1_source_register_browser.cjs`, `check_g4_tests_tab_browser.ts`), runtime case (`check_csdl3_milestones_browser.ts`), front office (`check_fo13s_*`, `check_fo3st2_*`, `check_fo3v_*`, `check_fo4al_*`, `check_fo4p2b_*`, `check_fo9s_*`), client money (`check_fo7s3a_*` ×3), platform (`check_pf114_*`, `check_pf13_*`, `check_pf18s_*`, `check_pf22s_*`, `check_pf31_*`, `check_pf6_*`), journeys J-20, J-45, J-46, J-50.
 Mutation: the `<ConfirmHost />` mount removed from main.tsx -> tests/check_ir15_confirm_dialog_browser.ts fails (no question opens; the walk stops, exit 1)
 Mutation: `if (asking()) return;` removed from controls.tsx (Panel and Dialog) -> tests/check_ir15_confirm_dialog_browser.ts fails (the Escape that answers the question also reaches the panel, which asks again: "Escape on the question is no (5 of 5)" left 4, 14/15, exit 1)
+Mutation: the `holdConfirms(shown)` line removed from maintenance-page.tsx -> tests/check_pf113_maintenance_browser.ts fails (B3: tabInside false, pageNotHidden false, then the return step times out; exit 1)
 Mutation: the question's focus return (`onCloseAutoFocus`) removed -> tests/check_ir15_confirm_dialog_browser.ts fails (focus lands on the page body: 9/11, exit 1)
 Stop after 3 tries on any failing step and report the exact error on the PR.
 
