@@ -66,7 +66,8 @@ class ProviderRefused extends Error { constructor(readonly refusal: unknown) { s
 const triesOf = (reason: string | null) => Number(/^send failed: try (\d+) of \d+$/.exec(reason ?? "")?.[1] ?? 0);
 
 /** A channel's sending adapter: it gets the stored message and answers the provider's id (or throws: not sent). */
-export type ChannelAdapter = { provider: string; deliver(tx: Tx, r: Rendered): Promise<{ providerId: string }> };
+/** `providerId` is null where the provider gives no id (Graph's sendMail, Lead 47 ruling 2, L-52m): stored as null, never made up. */
+export type ChannelAdapter = { provider: string; deliver(tx: Tx, r: Rendered): Promise<{ providerId: string | null }> };
 /** PF-F3 part 2a (break B3 on #4610): every attachment read through the store the module is handed (the scan gate): a
  *  message's own file (msg/), an absent key, an upload still being checked (409) or one removed as unsafe (410) is
  *  refused (MessageRefused) before anything is queued. Any other error is passed on. */
