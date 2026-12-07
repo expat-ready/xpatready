@@ -187,10 +187,10 @@ export class CaseForms implements OnModuleInit {
   private running = false;
 
   /** Restart recovery: a queued copy never started, so it resumes; a running one was cut off, so it failed (its partial
-   *  file, if any, is never handed over). */
+   *  file, if any, is never handed over). CS-W4 part 3c (review I2): the start-up has no firm and form_instance is walled,
+   *  so both steps go through the database's narrow fill_queue_restart() (every firm's copies; ids and cases only). */
   async onModuleInit() {
-    await this.db.formInstance.updateMany({ where: { status: "RUNNING" }, data: { status: "FAILED", error: "Interrupted by a restart; generate a new copy.", finishedAt: new Date() } });
-    const queued = await this.db.formInstance.findMany({ where: { status: "QUEUED" }, orderBy: { createdAt: "asc" }, select: { id: true, caseId: true } });
+    const queued = await this.db.$queryRaw<{ id: string; caseId: string }[]>`select id::text as "id", case_id::text as "caseId" from fill_queue_restart()`;
     this.enqueue(queued);
   }
 
@@ -394,7 +394,9 @@ export class CaseForms implements OnModuleInit {
   private async runInCaseFirm(job: { id: string; caseId: string }) {
     const [row] = await this.db.$queryRaw<{ firm: string | null }[]>`select case_lookup.case_firm_of_case(${job.caseId}::uuid)::text as firm`;
     if (row?.firm) return withFirm(row.firm, () => this.run(job.id));
-    await this.db.formInstance.updateMany({ where: { id: job.id, status: "QUEUED" }, data: { status: "FAILED", error: NO_CASE_FIRM, finishedAt: new Date() } });
+    // CS-W4 part 3c (breaker M1): no firm to write in behind the wall, so the database's narrow fill_copy_no_case_firm()
+    // marks it, with NO_CASE_FIRM's words, only while QUEUED and only when its case truly has no firm.
+    await this.db.$queryRaw`select fill_copy_no_case_firm(${job.id}::uuid)`;
     logPort.warn("form_copy_no_firm", { copyId: job.id });
   }
 
