@@ -24,6 +24,7 @@ Done when: `tests/check_fo11_whatsapp_inbound.ts` passes with a pass and a fail 
 * "after STOP, nothing goes by WhatsApp" (the gate's half; "the timeline says why" is the send part's, L-11a): **WA4 pass** opted in before; STOP suppresses the number and withdraws both consents; **WA4 fail** "Please stop sending…" is not STOP; after STOP the gate refuses service, marketing and transactional by WhatsApp; a redelivered STOP writes no second withdrawal; firm B untouched.
 * Delivery states: **WA5 pass** delivered → DELIVERED with one event, read → OPENED, failed on SENT → FAILED with Meta's code; **WA5 fail** a repeat is repeated, failed never moves DELIVERED back, a status on firm A's number never moves firm B's row, an unknown wamid is ignored.
 * "the token never appears in a log, column or response" (this part's secret, the app secret): **WA8 fail** the app secret and the person's words never printed and never in an audit line; **WA6** the handshake answers our verify token only (403 otherwise), no app secret → 503 and nothing stored.
+* Round 1's findings: **WA10-WA14** (each named below), WA6's strict handshake (422), WA8's structured log.
 * **WA7** the staff read (pass; another firm's person and a malformed id the same 404; no token 401). **WA9** insert-only and another firm's person refused at the database.
 
 Mutation: webhook.ts the signature checked only when a header is sent -> WA1 fail "no header, a wrong secret …" fails (exit 1)
@@ -34,12 +35,12 @@ Mutation: webhook.ts an unknown number falls back to a firm -> WA3 fail "a Whats
 Mutation: statuses.ts the outbox read without its firm filter -> survives (exit 0): PF-12's wall still hides firm B's row, since the suite runs as the app's walled role; WA5 fail "a status on firm A's number never moves firm B's message" holds by the wall. Said, not hidden.
 
 ## Checks
-* `tsx --tsconfig api/tsconfig.json tests/check_fo11_whatsapp_inbound.ts`: 36 passed, 0 failed (exit 0).
+* `tsx --tsconfig api/tsconfig.json tests/check_fo11_whatsapp_inbound.ts`: 53 passed, 0 failed (exit 0), on a54963247.
 * Each mutation above run and reverted (5 caught, exit 1; 1 held by the database wall, exit 0).
 * `eslint` on every changed file: clean. `tsc --noEmit -p api`: no error in a changed file.
 * `migration-slots.py check origin/main..HEAD`: PASS. `check-migration-additive.sh`: 59 passed, 0 failed.
 * `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base. `module-cards.py pr` (BASE=origin/main): exit 0.
-* The touched files' suites (`run-suites.sh --changed` selects ALL: `main.ts` and `settings.ts` are shared, so only the suites of the touched files, by their usage lines; the PR's check runs the rest): `check_fo9b_merge` 88/0, `check_pf21d_fo_eraser` 84/0, `check_pf26_services_money_export` 19/0 (the new section seeded; 11 services sections), `check_pf10t_targets` 38/0, `check_pf24_secrets` 84/0 (the two settings generated), `check_pf12_walls` 111/0, `check_bypass_uses` 52/0; each exit 0.
+* The touched files' suites (`run-suites.sh --changed` selects ALL: `main.ts` and `settings.ts` are shared, so only the suites of the touched files, by their usage lines; the PR's check runs the rest): `check_fo9b_merge` 88/0, `check_pf21d_fo_eraser` 85/0 (the WhatsApp message through the daily job), `check_pf28_inputs` static part 19/0 (301 inputs, 0 unparsed; its HTTP part runs on the isolated copy before the label), `check_pf26_services_money_export` 19/0 (the new section seeded; 11 services sections), `check_pf10t_targets` 38/0, `check_pf24_secrets` 84/0 (the two settings generated), `check_pf12_walls` 111/0, `check_bypass_uses` 52/0; each exit 0.
 * Not run here: the walk at 1440 px (no screen in this part; the panel is FO-11's last part); qa's isolated-copy pack (before the label).
 
 ## Deviations (said, not silent)
@@ -48,6 +49,22 @@ Mutation: statuses.ts the outbox read without its firm filter -> survives (exit 
 * "lands on the person timeline": the message is stored on the person and read by `GET people/:id/whatsapp`; showing it inside the prospect and person timelines (FO-2's `sales/timeline.ts`, CS-NT1t's `person-timeline.ts`, other rows' files) is FO-11's panel part. Asked below.
 * `statuses.ts` is a new file under `platform/messages/channels/` (the platform's messages folder): the outbox's states are the platform's, written as SES's `bounces.ts` writes them; the row's touch list names one registration line there, which stays L-11a's.
 * No rate limit on the door (the signature is checked first and costs one HMAC); the signing door's per-address limit can be added if the breaker asks.
+
+## Review findings, each answered once (round 1 on d93f32f41918c68b2e271933d9c4d815422a9e83)
+Breaker (`qa/reviews/claude-runtime-wa-inbound.break-report.md`):
+* M1 an unmatched message could never be erased: fixed in a54963247891aa06709b3795085ad571b6f09523 (the eraser's step "unmatched WhatsApp messages" under a claimed erasure of a person with that number; the trigger's exception widened to it, nothing else; WA14 pass and fails).
+* M2 one bad item refused the whole delivery: fixed in a54963247891aa06709b3795085ad571b6f09523 (each item parsed alone, skipped and logged by field; text up to 65536; a numeric timestamp; any error code; WA10).
+* M3 a NUL in a text answered 500: fixed in a54963247891aa06709b3795085ad571b6f09523 (dropped; WA10).
+* m4 a multi-byte verify token answered 500: fixed in a54963247891aa06709b3795085ad571b6f09523 (SHA-256 digests compared; WA12).
+* m5 the signature was checked over decoded text: fixed in a54963247891aa06709b3795085ad571b6f09523 (over the raw bytes; WA11).
+* m6 `<wamid>:<status>` cut at a length could collide: fixed in a54963247891aa06709b3795085ad571b6f09523 (wamid at most 180, never cut; WA13).
+* m7 `contacts[].wa_id` may differ from `messages[].from`: not changed, reason: Meta's pages are unreachable from a cloud lane, so which one is the sender's number is Unconfirmed; `from` is the message's own field and the one Meta's recorded examples carry; the row's Mac check on a Meta test number settles it.
+
+Reviewer (`qa/reviews/claude-runtime-wa-inbound.review.md`):
+* I1 PF-28: fixed in a54963247891aa06709b3795085ad571b6f09523 (the handshake's query has a strict schema, `WaHandshakeQuery`, through `parseInput` in the controller, WA6 fail 422; the POST is in `check_pf28_inputs.ts`'s `HOOK` set, with a "PF-28 HOOK pass" check that ties it to WA1's 422-after-signature case).
+* I2 the erasure exception was untested for matched rows, and the log only partly captured: fixed in a54963247891aa06709b3795085ad571b6f09523 (WA14 fail and pass for matched rows: no claim, forged, wrong time, another person, during a merge, another column as the app and as the owner, other words, delete; `check_pf21d_fo_eraser.ts` through the daily job; the structured log captured with `useLog(new JsonLog(sink))` in WA8).
+* I3 the unmatched rows' erasure (as M1): fixed in a54963247891aa06709b3795085ad571b6f09523. Their export: declined, reason: an unmatched message is on a number two people share, so exporting it to one of them could hand over another person's words; the matched rows are exported (`whatsapp-messages`).
+* N1 fixed in a54963247891aa06709b3795085ad571b6f09523; N2 a non-E.164 sender is counted as skipped, not repeated: fixed in a54963247891aa06709b3795085ad571b6f09523 (WA13 fail); N3 fixed in a54963247891aa06709b3795085ad571b6f09523.
 
 ## Questions
 1. Question for the tech lead: please relay the Assumes line to L-11a (type names, `whatsapp:<wamid>`, one platform app secret). Recommendation: L-11a binds its store in `features/front-office-whatsapp.ts` in its own PR, one line.
