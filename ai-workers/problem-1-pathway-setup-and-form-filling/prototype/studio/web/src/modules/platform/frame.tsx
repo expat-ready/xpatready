@@ -11,7 +11,8 @@ import type { Me } from "@/modules/front-office/sales/contract";
 import { cn } from "@/lib/utils";
 import { ACCOUNT_SECTIONS, visibleSections } from "./account-sections";
 import { DEMO_MENU, WORK_MENU } from "./home/release-one-menu";   // BK-384: the Release 1 screens, in the left menu
-import { signOutStaff, StaffApiError, useLocalSignIn, useMe, useRestoringSession, useSessionEnd, useStaffToken } from "./session";
+import { useDemoOn } from "@/lib/api";   // DEMO-MENU: the Demo group only where /api/demo is served
+import { signOutStaff, staffApi, StaffApiError, useLocalSignIn, useMe, useRestoringSession, useSessionEnd, useStaffToken } from "./session";
 import { PasswordSignIn } from "./password-sign-in";
 import { SignedInElsewhere } from "./signed-in-elsewhere";
 import { signOutHere } from "@/lib/sync/drafts";
@@ -78,16 +79,18 @@ function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
   const demo = DEMO_MENU.map((l) => <NavLink key={l.to} to={l.to} end title={l.hint} className={item} data-work-link={l.to} data-demo-link>{l.label}</NavLink>);
   const head = (t: string) => <p className="px-3 pb-2 text-xs font-medium text-text-muted">{t}</p>;
   const demoBox = "rounded-lg border border-dashed border-border";
+  // DEMO-MENU: off a local copy /api/demo is a 404 and the Sample firm's pages are not there: no Demo group.
+  const demoOn = useDemoOn();
   // Below 768 px the side column is hidden (as every area's menu): the same entries show as rows above the page, each named.
   return small
     ? <div className="-mt-2 mb-4 flex flex-col gap-2 md:hidden">
         <nav aria-label="Work sections" className="flex flex-wrap items-center gap-1"><span className="pr-1 text-xs font-medium text-text-muted">Work</span>{work}</nav>
         <nav aria-label="My account sections" className="flex flex-wrap items-center gap-1"><span className="pr-1 text-xs font-medium text-text-muted">My account</span>{links}</nav>
-        <nav aria-label="Demo sections" className={cn("flex flex-wrap items-center gap-1 p-1", demoBox)}><span className="px-1 text-xs font-medium text-text-muted">Demo</span>{demo}</nav></div>
+        {demoOn ? <nav aria-label="Demo sections" className={cn("flex flex-wrap items-center gap-1 p-1", demoBox)}><span className="px-1 text-xs font-medium text-text-muted">Demo</span>{demo}</nav> : null}</div>
     : <div className="hidden w-52 shrink-0 border-r border-border bg-surface-raised p-3 md:block">
         <nav aria-label="Work">{head("Work")}{work}</nav>
         <nav aria-label="My account" className="mt-4">{head("My account")}{links}</nav>
-        <nav aria-label="Demo" className={cn("mt-4 pt-2", demoBox)}>{head("Demo · public pages")}{demo}</nav></div>;
+        {demoOn ? <nav aria-label="Demo" className={cn("mt-4 pt-2", demoBox)}>{head("Demo · public pages")}{demo}</nav> : null}</div>;
 }
 
 function Place({ crumbs, back, area }: { crumbs: Crumb[]; back: { to: string; label: string } | null; area?: Area }) {

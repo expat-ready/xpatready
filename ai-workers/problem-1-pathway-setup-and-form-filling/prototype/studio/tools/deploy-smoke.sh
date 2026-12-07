@@ -15,8 +15,21 @@
 #   SMOKE_FIRM_URL            https://<firm>.<domain> of a firm that exists there; required for production; on staging
 #                             without it check 5 is a SKIP (no-domain staging has no firm addresses, R1.24)
 #   SMOKE_INSECURE=1          staging's no-domain mode only (self-signed certificate, PF-8b F3); refused for production
+#     6. (PF-8cs, staging only) signed in: the smoke staff user signs in through our own sign-in page's two doors
+#        (POST /api/platform/session/sign-in with the email and password, then .../sign-in/code with the authenticator
+#        code), GET /api/platform/me answers 200 (Home's read), and POST .../session/sign-out ends the session (the
+#        same token then answers 401). The user is read from Secrets Manager, `xr/staging/SMOKE_STAFF_TOTP` in
+#        ca-central-1, a JSON object {"email", "password", "totpKey"} (totpKey: the authenticator key, base32, as Cognito
+#        showed it at set-up), with the AWS credentials of the caller (the deploy's staging role holds the read grant,
+#        deploy/cdk/lib/deploy-access.ts SmokeStaffRead). The code is made here (RFC 6238: SHA-1, 6 digits, 30 seconds),
+#        the key never leaves a pipe (no command line, no file); no value of the secret, the code or the token is printed.
+#        A SKIP names its reason when the secret cannot be had (no aws command, no credentials, the secret absent or
+#        not readable) and on production (no smoke staff user there); never a silent PASS. Cognito takes a code once:
+#        run it again more than 30 seconds later. With SMOKE_INSECURE=1 (no-domain staging) the password and the code go
+#        over a certificate that is not checked (curl -k): the smoke user is a Sample staging user, nothing else.
 #   SMOKE_STAFF_FIRM, SMOKE_STAFF_EMAIL  the stand-in sign-in's body (defaults: the Sample firm and its representative)
-# bash 3.2 compatible (the Mac). Needs curl and openssl. Never calls a model; never sends a real credential; US$0.
+# bash 3.2 compatible (the Mac). Needs curl and openssl (and aws and jq for check 6). Never calls a model; US$0. Check 6
+# sends the staging smoke user's own password to staging only, over the URL given.
 set -uo pipefail
 BASE="${1:-}"
 [ -n "$BASE" ] && [ $# -eq 1 ] || { echo "usage: deploy-smoke.sh <url>   (settings: see the header of this file)" >&2; exit 2; }
@@ -28,7 +41,7 @@ if [ "${SMOKE_INSECURE:-}" = 1 ]; then
   [ "$EXPECT" = production ] && { echo "SMOKE_INSECURE=1 is for no-domain staging only: production must present a real certificate" >&2; exit 2; }
   INSECURE=(-k)
 fi
-TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+umask 077; TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 fails=0
 pass() { echo "PASS  $*"; }
 fail() { echo "FAIL  $*"; fails=$((fails + 1)); }
@@ -105,6 +118,89 @@ else
   if [ "$code" = 200 ] && grep -q '<div id="root">' "$TMP/book.html"; then pass "firm address: GET $FIRM/book loads the booking page"
   else fail "firm address: GET $FIRM/book answered $code$(why0 "$code")"; fi
 fi
+
+# 6. signed in (PF-8cs): the smoke staff user, through our own sign-in page, then signed out
+SMOKE_TOTP_SECRET_ID="xr/staging/SMOKE_STAFF_TOTP"   # deploy/cdk/lib/deploy-access.ts SMOKE_STAFF_SECRET_ID (the read grant)
+# hexbin <hex>: the bytes (printf is a shell builtin: nothing reaches a command line)
+hexbin() { printf "$(printf '%s' "$1" | sed 's/../\\x&/g')"; }
+hexof() { od -An -v -tx1 | tr -d ' \n'; }
+# b32hex <base32>: the key's bytes as hex (RFC 4648 alphabet; spaces, padding and case ignored); 1 on a bad character
+b32hex() {
+  local s A=ABCDEFGHIJKLMNOPQRSTUVWXYZ234567 bits=0 v=0 out="" i c pre
+  s=$(printf '%s' "$1" | tr -d ' =' | tr 'abcdefghijklmnopqrstuvwxyz' 'ABCDEFGHIJKLMNOPQRSTUVWXYZ')
+  for ((i = 0; i < ${#s}; i++)); do
+    c=${s:i:1}; pre=${A%%"$c"*}; [ ${#pre} -lt 32 ] || return 1
+    v=$(( ((v << 5) | ${#pre}) & 65535 )); bits=$((bits + 5))
+    if [ "$bits" -ge 8 ]; then bits=$((bits - 8)); out="$out$(printf '%02x' $(( (v >> bits) & 255 )))"; fi
+  done
+  printf '%s' "$out"
+}
+# hmac_sha1 <hex key, at most 64 bytes> <hex message>: RFC 2104 over `openssl dgst -sha1 -binary` on stdin only
+hmac_sha1() {
+  local k="$1" ip="" op="" i b inner
+  while [ ${#k} -lt 128 ]; do k="${k}00"; done
+  for ((i = 0; i < 128; i += 2)); do b=$((16#${k:i:2})); ip="$ip$(printf '%02x' $((b ^ 54)))"; op="$op$(printf '%02x' $((b ^ 92)))"; done
+  inner=$( { hexbin "$ip"; hexbin "$2"; } | openssl dgst -sha1 -binary | hexof)
+  { hexbin "$op"; hexbin "$inner"; } | openssl dgst -sha1 -binary | hexof
+}
+# totp <hex key> <step>: the 6-digit code (RFC 6238 over RFC 4226's dynamic truncation)
+totp() {
+  local d o
+  d=$(hmac_sha1 "$1" "$(printf '%016x' "$2")"); o=$((16#${d:38:2} & 15))
+  printf '%06d' $(( (16#${d:o*2:8} & 2147483647) % 1000000 ))
+}
+signed_in() {
+  if [ "$EXPECT" = production ]; then skip "signed-in: production has no smoke staff user (PF-8cs signs in on staging only)"; return; fi
+  command -v aws >/dev/null 2>&1 || { skip "signed-in: the aws command is not installed here, so $SMOKE_TOTP_SECRET_ID cannot be read"; return; }
+  local secret err code step attempt token key hex now detail
+  secret=$(aws secretsmanager get-secret-value --region ca-central-1 --secret-id "$SMOKE_TOTP_SECRET_ID" --query SecretString --output text 2>"$TMP/aws.err") || {
+    err=$(grep -oE 'ResourceNotFoundException|AccessDeniedException|Unable to locate credentials|ExpiredToken[A-Za-z]*|InvalidClientTokenId|[A-Z][A-Za-z]+Exception' "$TMP/aws.err" | head -1)
+    case "$err" in
+      ResourceNotFoundException) skip "signed-in: the secret $SMOKE_TOTP_SECRET_ID does not exist (make the smoke staff user: RUNBOOK-deploy.md §2)";;
+      AccessDeniedException) skip "signed-in: these AWS credentials may not read $SMOKE_TOTP_SECRET_ID (it is absent, or the staging role's read grant SmokeStaffRead is not deployed yet)";;
+      "Unable to locate credentials") skip "signed-in: no AWS credentials here, so $SMOKE_TOTP_SECRET_ID cannot be read";;
+      ExpiredToken*|InvalidClientTokenId) skip "signed-in: the AWS credentials here are expired or not valid ($err), so $SMOKE_TOTP_SECRET_ID cannot be read";;
+      *) fail "signed-in: reading $SMOKE_TOTP_SECRET_ID failed (${err:-no error code in the aws answer})";;
+    esac; return; }
+  command -v jq >/dev/null 2>&1 || { secret=""; fail "signed-in: jq is not installed here, so the smoke staff user cannot be read from $SMOKE_TOTP_SECRET_ID"; return; }
+  printf '%s' "$secret" | jq -ce '{email, password} | select((.email | type) == "string" and (.password | type) == "string")' >"$TMP/signin.json" 2>/dev/null \
+    && key=$(printf '%s' "$secret" | jq -re '.totpKey | strings' 2>/dev/null) \
+    || { rm -f "$TMP/signin.json"; fail "signed-in: $SMOKE_TOTP_SECRET_ID is not a JSON object with the text fields email, password and totpKey"; return; }
+  secret=""
+  hex=$(b32hex "$key") && [ -n "$hex" ] && [ ${#hex} -le 128 ] || { rm -f "$TMP/signin.json"; fail "signed-in: the totpKey in $SMOKE_TOTP_SECRET_ID is not a base32 key of 1 to 64 bytes"; return; }
+  key=""
+  # door 1: email and password (the body from a file, so the password is on no command line)
+  code=$(get "$BASE/api/platform/session/sign-in" "$TMP/door1.json" -X POST -H 'content-type: application/json' --data-binary @"$TMP/signin.json")
+  rm -f "$TMP/signin.json"
+  step=$(field step "$TMP/door1.json"); attempt=$(field attempt "$TMP/door1.json")
+  if [ "$code" != 200 ] || [ -z "$attempt" ]; then
+    detail=$(field detail "$TMP/door1.json")
+    fail "signed-in: the password door (POST /api/platform/session/sign-in) answered $code${detail:+: $detail}$(why0 "$code")"; return
+  fi
+  if [ "$step" != code ]; then fail "signed-in: the password door asked for step '${step:-none}', not 'code': the smoke staff user has not finished setting up the authenticator app"; return; fi
+  # door 2: the authenticator code, made from a 30-second step with at least 3 seconds left
+  now=$(date +%s); if [ $((now % 30)) -ge 27 ]; then sleep $((30 - now % 30)); now=$(date +%s); fi
+  printf '{"attempt":"%s","code":"%s"}' "$attempt" "$(totp "$hex" $((now / 30)))" >"$TMP/door2.in"
+  hex=""
+  code=$(get "$BASE/api/platform/session/sign-in/code" "$TMP/door2.json" -X POST -H 'content-type: application/json' --data-binary @"$TMP/door2.in")
+  rm -f "$TMP/door2.in"
+  token=$(field token "$TMP/door2.json")
+  if [ "$code" != 200 ] || [ -z "$token" ]; then
+    detail=$(field detail "$TMP/door2.json")
+    fail "signed-in: the authenticator code was refused (POST /api/platform/session/sign-in/code answered $code${detail:+: $detail})$(why0 "$code")"; return
+  fi
+  printf 'authorization: Bearer %s\n' "$token" >"$TMP/bearer.h"; token=""
+  code=$(get "$BASE/api/platform/me" "$TMP/me6.json" -H @"$TMP/bearer.h")
+  if [ "$code" = 200 ]; then pass "signed-in: the smoke staff user signed in through our own sign-in page (password, then authenticator code) and GET /api/platform/me answers 200 (Home)"
+  else fail "signed-in: signed in, but GET /api/platform/me answered $code, not 200$(why0 "$code")"; fi
+  code=$(get "$BASE/api/platform/session/sign-out" "$TMP/out6.json" -X POST -H @"$TMP/bearer.h")
+  if [ "$code" != 200 ]; then fail "signed-in: POST /api/platform/session/sign-out answered $code, not 200$(why0 "$code")"; rm -f "$TMP/bearer.h"; return; fi
+  code=$(get "$BASE/api/platform/me" "$TMP/me6b.json" -H @"$TMP/bearer.h")
+  rm -f "$TMP/bearer.h"
+  if [ "$code" = 401 ]; then pass "signed-in: signed out: POST /api/platform/session/sign-out 200, and the same token then answers 401"
+  else fail "signed-in: after sign-out the same token answered $code on GET /api/platform/me, not 401$(why0 "$code")"; fi
+}
+signed_in
 
 if [ "$fails" -gt 0 ]; then echo "deploy-smoke: $fails check(s) failed against $BASE (expected environment $EXPECT)"; exit 1; fi
 echo "deploy-smoke: every check passed against $BASE (environment $EXPECT)"
