@@ -1,26 +1,30 @@
-Title: qa: capability R1.43 — Works: all 3 clauses confirmed on main 4542b80ca (Google only, P-916); walks 47693542319 j_43 16/16
+Title: qa: capability R1.120 — Not built → Partial, both clauses confirmed on 00a09e699 (P-916 text); Works held for P-339; new j_120 gate A walk
 
-**What and why.** `/qa capability R1.43` (two-way calendar sync, Google only by P-916) for Lead 43, after #5490 (FO-3s6: Google bound off local) merged at 01:16 IST 7 Dec. Started by Founder desk 2. Isolated copies only, live AI off, US$0, no Google call. Records only, no app code.
+**What and why.** `/qa capability R1.120` (our global templates, narrowed by P-916) for Lead 43, after #5512 (PF-120 part 3b) merged at 04:31 IST 7 Dec. Isolated copies only, live AI off, US$0. Records and a qa journey only, no app code.
+Completes: R1.120
+
+The line above is there so that, when this PR merges, item-proof walks R1.120's journey on main's head on GitHub's runners (P-339). #5512's merge proved nothing: its body had no `Completes:` line (item-proof 47713655684 skipped prove), and no `tests/journeys/j_120.ts` existed (walks 47713655715 walked nothing).
 
 **Plan (done).**
-1. Check the parts: FO-3s1, FO-3s2, FO-3s4, FO-3s5 and FO-3s6 are merged; FO-3s3 (Microsoft) is R1.43-later (P-916).
-2. P-339: find a walks or item-proof run of j_43 on main's head on GitHub's runners.
-3. Walk j_43 twice, each on a fresh isolated copy; run the six FO-3s suites twice.
-4. Rescore the row and its clauses; remove the re-scored `qa/built/` notes; write the report.
+1. Parts: PF-120 parts 1 (#5276), 3a (#5446) and 3b (#5512) are on main. Parts 2 and 4 (the 7-day notice) are R1.120-later by P-916.
+2. Run the two PF-120 suites twice, each on fresh isolated copies.
+3. Write `tests/journeys/j_120.ts`, a by-screens walk of both clauses with the walls, checked underneath. It ends at the next capability's first step: a firm reads the ExpatReady email just published.
+4. Walk it three times with `walk.mjs`, one of them headed.
+5. Records: apply P-916's text to the row, rescore it and its clauses, write the report.
 
 **Checks and results** (each command and its exit code):
-- Walks run [47693542319](https://github.com/expat-ready/xpatready/actions/runs/47693542319) on main 4542b80ca1, job `walk j_43`: 16 PASS, 0 FAIL (from the job log).
-- `tsx studio/tests/journeys/j_43.ts qa43_1 4477`: 16/16 (exit 0). `… qa43_2 4478`: 16/16 (exit 0).
-- `bash product/tools/run-suites.sh --only "<check_fo3s1, fo3s2, fo3s4, fo3s5, fo3s6, fo3sr>"` twice: exit 0 both times (57, 83, 70, 24, 27 and 29 passed, 0 failed, each run).
-- `python3 product/tools/clauses.py check`: 0 problems (exit 0).
-- `node studio/tools/check-works-set.mjs`: 78 passed, 1 failed. The same step fails on plain main in this clone (break N1, a base with no acceptance pack), so this change did not cause it.
+- `bash product/tools/run-suites.sh --only "check_pf120_templates.ts check_pf120_templates_browser.ts"` twice: exit 0 both times (38/38 and 40/40 each time).
+- `node studio/tests/journeys/walk.mjs j_120`: 19/19 twice (exit 0).
+- `HEADED=1 xvfb-run -a node studio/tests/journeys/walk.mjs j_120`: 19/19 (exit 0).
+- `node studio/tools/item-proof.mjs plan R1.120`: journey `tests/journeys/j_120.ts`, journeyExists true.
+- `python3 product/tools/clauses.py seed` re-split R1.120 to the P-916 text; `clauses.py check`: 0 problems (exit 0).
 
-**Verdict.** R1.43 Not built → **Works**, 3 of 3 clauses. It rests on CalendarPort's fake and on recorded Google replies, the same standard as R1.48 and R1.61. A real Google connection on staging waits on the founder's `STUDIO_PUBLIC_URL` and redirect steps (FO-3s6 Done when 7). Bugs: none new.
+**Verdict.** R1.120 Not built → **Partial**: both narrowed clauses are confirmed on screen. Works is held only for P-339, which this PR's merge supplies. qa moves the row to Works after reading that verdict. Bugs: none new.
 
 **Question for the tech lead.**
-1. Should R1.43 carry a launch-day hold until the staging walk with the Google test user passes? Recommendation: keep Works and track the staging walk as the founder's two steps plus one qa walk.
+1. Is this the route you want? #5512's own question 1 asked you to add `Completes: R1.120`, and this PR carries it with the new journey. The alternative is a by-hand item-proof on #5512 once `j_120` is on main.
 
-Report: `product/qa/reports/2026-12-07-capability-R1.43.md`.
+Report: `product/qa/reports/2026-12-07-capability-R1.120.md`.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
