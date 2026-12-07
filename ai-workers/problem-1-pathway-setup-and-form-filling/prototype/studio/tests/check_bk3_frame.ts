@@ -18,7 +18,9 @@ const read = (f: string) => readFileSync(join(WEB, f), "utf8");
 
 const app = read("App.tsx"), cases = read("runtime/cases.tsx");
 const paths = (src: string) => [...src.matchAll(/<Route (?:index |path="([^"]*)" )element=/g)].map((m) => m[1] ?? "");
-const top = paths(app).filter((p) => p !== "*" && p !== "/cases/*" && p !== "/clients/*");
+// IR-12: `/` is the front door (outside frame, no crumb by design, concept m3) and `/_throw` the Local-only failing page:
+// neither is a Studio page; the landing is checked by check_ir12_front_door_browser.
+const top = paths(app).filter((p) => p !== "*" && p !== "/cases/*" && p !== "/clients/*" && p !== "/" && p !== "/_throw");
 const caseRoutes = paths(cases).filter((p) => p !== "*").map((p) => (p ? `/cases/${p}` : "/cases"));
 // CS-K1s: the staff Clients pages, in the case area's frame (runtime/clients.tsx, under /clients/*).
 const clientRoutes = paths(read("runtime/clients.tsx")).filter((p) => p !== "*").map((p) => (p ? `/clients/${p}` : "/clients"));
@@ -29,7 +31,7 @@ const sample = (p: string) => p.replace(/:tab/, "forms").replace(/:[a-zA-Z]+/g, 
 /** Which frame area a route opens in, and as whom. */
 const areaOf = (p: string): Area => (p === "/link" || p === "/inbox" || p === "/sign-in" ? "outside" : p.startsWith("/cases") ? "cases" : "studio"); // BK-4a: the sign-in page
 // BK-3 PR 3: a client page's address, for a client, is refused with no Back (it is not a case of theirs, challenge M2).
-const HOMES = new Set(["studio:/", "cases:/cases", "outside:/link", "outside:/sign-in", "client:/cases", "client:/cases/x1/questionnaire", "client:/cases/clients", "client:/cases/clients/x1", "cases:/clients"]);
+const HOMES = new Set(["studio:/content", "cases:/cases", "outside:/link", "outside:/sign-in", "client:/cases", "client:/cases/x1/questionnaire", "client:/cases/clients", "client:/cases/clients/x1", "cases:/clients"]);
 /** Does an address open a route of the app (and not the not-found page)? */
 const known = [...top, ...caseRoutes, ...clientRoutes].map((p) => new RegExp(`^${p.replace(/:[a-zA-Z]+/g, "[^/]+")}$`));
 const opens = (to: string) => known.some((r) => r.test(to.split(/[?#]/)[0]));
@@ -45,7 +47,7 @@ for (const [area, p] of all) {
   for (const c of w.crumbs.filter((x) => x.to)) ok(`BK-3 ${area} ${p}: the crumb "${c.label}" opens a route that exists`, opens(c.to!), c.to);
 }
 // The other side: an address no route has says so, and still has Back to the area's first page.
-for (const [area, addr, to] of [["studio", "/no-such-page", "/"], ["studio", "/library/nothing", "/"], ["cases", "/cases/x1/nothing", "/cases/x1"], ["cases", "/cases/clients/x1/nothing", "/cases/clients/x1"]] as [Area, string, string][]) {
+for (const [area, addr, to] of [["studio", "/no-such-page", "/content"], ["studio", "/library/nothing", "/content"], ["cases", "/cases/x1/nothing", "/cases/x1"], ["cases", "/cases/clients/x1/nothing", "/cases/clients/x1"]] as [Area, string, string][]) {
   const w = whereFromAddress(area, addr);
   ok(`BK-3 fail side ${addr}: the line says "No such page" (the page's notice alone says "Page not found") and Back still leads out (${to})`, w.crumbs[w.crumbs.length - 1]?.label === "No such page" && backOf(w)?.to === to, w);
 }

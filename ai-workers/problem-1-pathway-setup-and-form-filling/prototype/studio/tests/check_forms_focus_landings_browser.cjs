@@ -50,7 +50,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   };
 
   // ======================================================== setup: the sample
-  await p.goto(BASE);
+  await p.goto(`${BASE}/content`);
   await api("/demo/reset", { method: "POST", data: { confirm: "RESET" } });
   const load = await api("/demo/load", { method: "POST" });
   if (load.status !== 201) throw new Error(`sample load failed: ${load.status}`);

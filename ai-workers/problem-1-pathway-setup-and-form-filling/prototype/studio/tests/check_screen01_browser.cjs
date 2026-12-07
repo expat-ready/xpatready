@@ -102,9 +102,9 @@ const step = (name, ok, detail) => { lastStep = name; log.push({ name, ok: !!ok,
   // ======================================================== Programs: Needs work (default)
   // Cold = first page of a freshly launched headless browser (bundle download and parse included); the budget is checked
   // on a normal visit with the app's files cached, the way a person returns to Programs.
-  let t0 = Date.now(); await p.goto(BASE); await grid().waitFor(); timings.cold_first_view_ms = Date.now() - t0;
+  let t0 = Date.now(); await p.goto(`${BASE}/content`); await grid().waitFor(); timings.cold_first_view_ms = Date.now() - t0;
   await p.goto(`${BASE}/library/forms`); await idle();
-  t0 = Date.now(); await p.goto(BASE); await grid().waitFor(); timings.first_view_ms = Date.now() - t0;
+  t0 = Date.now(); await p.goto(`${BASE}/content`); await grid().waitFor(); timings.first_view_ms = Date.now() - t0;
   { const s = speed("performance: first view under 1 s with the sample data (app files cached)", timings.first_view_ms < 1000, `${timings.first_view_ms} ms (cold browser ${timings.cold_first_view_ms} ms)`); step(s.label, s.ok, s.detail); }
   await idle();
   // Card v4 (P-180 Q2, amends BR-13): every combination by default; the status is one row of chips with counts.
@@ -330,7 +330,7 @@ const step = (name, ok, detail) => { lastStep = name; log.push({ name, ok: !!ok,
   await p.goto(`${BASE}/?f=all`); await idle();
   const notStarted0 = (await cat("pathway=INDIVIDUAL&filter=all")).counts.not_started;
   await row("Grant of citizenship").click(); await idle();
-  step("S2 fix 3 / S3: a not-started row opens no page, says Start setup begins it, and starts nothing by itself", new URL(p.url()).pathname === "/" && /Grant of citizenship is not started yet\. Start setup on it begins its setup\./.test(await p.locator('[aria-live="polite"]').textContent()) && (await cat("pathway=INDIVIDUAL&filter=all")).counts.not_started === notStarted0);
+  step("S2 fix 3 / S3: a not-started row opens no page, says Start setup begins it, and starts nothing by itself", new URL(p.url()).pathname === "/content" && /Grant of citizenship is not started yet\. Start setup on it begins its setup\./.test(await p.locator('[aria-live="polite"]').textContent()) && (await cat("pathway=INDIVIDUAL&filter=all")).counts.not_started === notStarted0);
   await state("combination-page-not-started");
   await p.goto(`${BASE}/?f=all`); await idle();
   await as("user-B");
@@ -349,7 +349,7 @@ const step = (name, ok, detail) => { lastStep = name; log.push({ name, ok: !!ok,
   for (const code of st.nextAction?.forms ?? []) await api(`/combinations/${st.combinationId}/lines`, { method: "POST", data: { kind: "FORM", formKey: code } });
   // G5 (C5.1, P-248, #868): a release needs a document line beside its forms; one with a type the library has released.
   await api(`/combinations/${st.combinationId}/requirements`, { method: "POST", data: { documentTypeKey: require("node:child_process").execFileSync("/opt/homebrew/opt/postgresql@18/bin/psql", [`postgresql://xr_studio@127.0.0.1:54329/${process.argv[3] ?? "xr_studio_s01ui"}`, "-Atc", "select document_type_key from document_type where status = 'PUBLISHED' order by document_type_key limit 1"], { encoding: "utf8" }).trim(), attachMode: "COMBINATION_MANDATORY", appliesToRoles: "each_applicant", providedBy: "client" } });
-  await p.goto(BASE); await idle();
+  await p.goto(`${BASE}/content`); await idle();
   const bar = await p.getByRole("status").filter({ hasText: /changes across/ }).first().textContent();
   step("item 6: the global draft bar shows total changes and affected combination count, with one release-review link", /^Draft · \d+ changes? across \d+ combinations?/.test(bar) && /Review and release \(\d+\)/.test(bar), bar);
   await state("programs-draft-bar", { viewport: true });

@@ -79,7 +79,7 @@ const SEARCH = "Search combinations, form codes and documents";
   await shot("T4-form-code-search.png");
 
   // T5 Needs work (the default view) and Not ready (first under the Status sort) match the server's counts.
-  ms = await timed(async () => { await p.goto(BASE); await grid().waitFor(); await shows(all.counts.needs, 30000); });
+  ms = await timed(async () => { await p.goto(`${BASE}/content`); await grid().waitFor(); await shows(all.counts.needs, 30000); });
   const needsBtn = ((await p.getByRole("group", { name: "Show combinations" }).locator('[aria-pressed="true"]').textContent()) ?? "").trim();
   const needsShown = await rowsIn().count();
   const needsWant = all.rows.filter((r) => r.needs).map((r) => r.nodeKey);

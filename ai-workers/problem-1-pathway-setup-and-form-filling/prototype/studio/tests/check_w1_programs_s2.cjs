@@ -192,7 +192,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   await p.waitForTimeout(400);
   const after = (await api("/catalogue?pathway=INDIVIDUAL&filter=all")).body.counts;
   const said = await p.locator('[aria-live="polite"]').allTextContents();
-  step("S2 fix 3 / S3: clicking a Not started name opens no page and says Start setup begins it; the counts do not change and nothing is created", new URL(p.url()).pathname === "/" && said.some((t) => t.includes(`${ns.label} is not started yet. Start setup on it begins its setup.`)) && after.not_started === before.not_started && after.in_setup === before.in_setup && sql("select count(*) from combination") === combos0, `${JSON.stringify({ ns: [before.not_started, after.not_started], setup: [before.in_setup, after.in_setup] })} ${p.url()} ${ns.label}: ${(await p.locator("main").innerText()).replace(/\s+/g, " ").slice(-300)}`);
+  step("S2 fix 3 / S3: clicking a Not started name opens no page and says Start setup begins it; the counts do not change and nothing is created", new URL(p.url()).pathname === "/content" && said.some((t) => t.includes(`${ns.label} is not started yet. Start setup on it begins its setup.`)) && after.not_started === before.not_started && after.in_setup === before.in_setup && sql("select count(*) from combination") === combos0, `${JSON.stringify({ ns: [before.not_started, after.not_started], setup: [before.in_setup, after.in_setup] })} ${p.url()} ${ns.label}: ${(await p.locator("main").innerText()).replace(/\s+/g, " ").slice(-300)}`);
   await state("start-setup-from-card");
   await open("?v=list");
   await p.locator(`[role="row"][data-node="${ns.nodeKey}"]`).focus(); await p.keyboard.press("Enter");

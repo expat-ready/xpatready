@@ -28,7 +28,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     const axe = await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).include("[role=dialog]").analyze();
     step(`axe (WCAG 2.2 AA) on "${name}": no violations`, axe.violations.length === 0, axe.violations.map((v) => v.id).join(", "));
   };
-  await p.goto(BASE); await p.waitForLoadState("networkidle");
+  await p.goto(`${BASE}/content`); await p.waitForLoadState("networkidle");
 
   // Reset to blank? (C10.1)
   await menu(/Reset demo/);

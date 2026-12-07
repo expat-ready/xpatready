@@ -88,13 +88,13 @@ const saveFor = (key) => SAVED.forEach((f, i) => {
     await shot("01-cards"); await axe("Immigration programs with two Not started cards");
     await card(tvKey).locator("h3, [data-card-title], p").first().click({ force: true });
     await p.waitForURL(/[?&]sel=/, { timeout: 5000 }).catch(() => { throw new Error("C11.16: a Not started card's click did nothing"); });
-    step("C11.16 fail: clicking a Not started card (not its button) never goes to Program structure and makes nothing", new URL(p.url()).pathname === "/" && combos() === 0, p.url());
+    step("C11.16 fail: clicking a Not started card (not its button) never goes to Program structure and makes nothing", new URL(p.url()).pathname === "/content" && combos() === 0, p.url());
 
     // ---------------------------------------------------------------- Add combination: the same pop-up, in place (P-128 (5))
     step("C11.16 (P-128 (5)): Add combination is the in-place way to add on Immigration programs (one button)", await p.locator("[data-add-combination]").count() === 1);
     await p.locator("[data-add-combination]").click(); await p.locator("[data-add-dialog]").waitFor();
     const title = await p.getByRole("dialog").getByRole("heading").first().innerText();
-    step("C11.16: Add combination opens the one 'Add to Program structure' pop-up here, on Immigration programs", title === "Add to Program structure" && new URL(p.url()).pathname === "/", title);
+    step("C11.16: Add combination opens the one 'Add to Program structure' pop-up here, on Immigration programs", title === "Add to Program structure" && new URL(p.url()).pathname === "/content", title);
     await fld("pathway").fill("Temporary residence (C11.16)"); await p.waitForTimeout(300); await fld("pathway").press("Enter");
     await fld("program").fill("Visitors"); await p.waitForTimeout(300); await fld("program").press("Enter");
     await fld("category").fill("Super visa (C11.16)"); await p.waitForTimeout(500);

@@ -43,7 +43,7 @@ async function content(ctx: BrowserContext, shot: string) {
   const p = await ctx.newPage(), errors: string[] = [];
   p.on("pageerror", (e) => errors.push(String(e)));
   const status = p.waitForResponse((r) => r.url().endsWith("/api/demo/status"), { timeout: 30_000 }).then((r) => r.status(), () => -1);
-  await p.goto(`${BASE}/`);
+  await p.goto(`${BASE}/content`);
   const header = await p.getByRole("link", { name: "Content home" }).first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
   const answered = await status;
   await p.waitForTimeout(500);   // the answer rendered

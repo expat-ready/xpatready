@@ -145,7 +145,7 @@ for (const s of SCREENS) {
 const PANEL = readFileSync(join(WEB, "components", "lifecycle", "index.tsx"), "utf8").match(/<aside aria-label=\{title\} className="([^"]+)"/)?.[1] ?? "";
 ok("IR-2a pass (source): every panel pinned under the header starts at the ribbon's variable, never a bare top-14", ["components/lifecycle/index.tsx", "pages/structure.tsx", "pages/library-item-actions.tsx"].every((f) => { const t = readFileSync(join(WEB, f), "utf8"); return !/fixed bottom-4 right-0 top-14 /.test(t) && /top-\[calc\(3\.5rem\+var\(--sample-ribbon-h,0px\)\)\]/.test(t); }) && PANEL.includes("--sample-ribbon-h"));
 await firm.setViewportSize({ width: 1024, height: 768 });
-await firm.goto(`${BASE}/`); await firm.waitForLoadState("networkidle");
+await firm.goto(`${BASE}/content`); await firm.waitForLoadState("networkidle");
 await firm.evaluate(() => { const d = document.createElement("div"); d.style.height = "3000px"; (document.querySelector("main") ?? document.body).append(d); });   // room to scroll, inside the frame that holds the sticky header
 const gap = async () => firm.evaluate((cls) => {
   const a = document.createElement("aside"); a.className = cls; a.setAttribute("data-ir2a-probe", ""); document.body.append(a);

@@ -13,7 +13,7 @@ const BASE = process.argv[2] ?? "http://localhost:4477";
   const b = await chromium.launch({ channel: "chrome" });
   const p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
   await p.route("**/api/session**", async (r) => { await new Promise((res) => setTimeout(res, 1500)); await r.continue(); });
-  await p.goto(`${BASE}/`);
+  await p.goto(`${BASE}/content`);
   await p.getByText(/No combinations in Individual yet/).waitFor({ timeout: 15000 });
   const during = (await p.innerText("main")).replace(/\s+/g, " ");
   const disabled = await p.getByRole("button", { name: "New combination" }).first().isDisabled().catch(() => null);

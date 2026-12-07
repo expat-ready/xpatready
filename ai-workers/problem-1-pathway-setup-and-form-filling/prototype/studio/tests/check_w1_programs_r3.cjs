@@ -91,7 +91,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   // ======================================================== Add combination: the one pop-up, here (P-128 (5))
   await p.locator("[data-add-combination]").click(); await dialog().waitFor();
   await p.waitForFunction(() => !!document.querySelector('[data-field="pathway"] input')?.value, null, { timeout: 8000 }).catch(() => undefined); // the pop-up's list loads first
-  step("C11.3 P-128 (5): Add combination opens the Add to Program structure pop-up here, prefilled with the Pathway and Program filters", new URL(p.url()).pathname === "/" && (await field("pathway").inputValue()) === tr.label && (await field("program").inputValue()) === "Work permits", `${new URL(p.url()).pathname} · ${await field("pathway").inputValue()} · ${await field("program").inputValue()}`);
+  step("C11.3 P-128 (5): Add combination opens the Add to Program structure pop-up here, prefilled with the Pathway and Program filters", new URL(p.url()).pathname === "/content" && (await field("pathway").inputValue()) === tr.label && (await field("program").inputValue()) === "Work permits", `${new URL(p.url()).pathname} · ${await field("pathway").inputValue()} · ${await field("program").inputValue()}`);
   await p.waitForTimeout(300);
   step("C11.3 AD-8: it starts at the first empty level (Category)", await field("category").evaluate((e) => e === document.activeElement));
   await p.getByRole("button", { name: "Cancel" }).click(); await dialog().waitFor({ state: "detached" });
