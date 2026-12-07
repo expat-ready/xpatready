@@ -107,3 +107,38 @@ Changes: fix Important 1 (the QA-819 fixture and the pending suite results). The
 Round 2 will read only `git diff b37342c66825f86af5d46a24384dd23d6dbd284f..HEAD`.
 
 Reviewer: Changes b37342c66825f86af5d46a24384dd23d6dbd284f
+
+# Round 2 (diff only, REVIEW.md §6)
+
+Head reviewed: `44bef5cf16fd39095fd154f2f03777962d4e71af`. I read only `git diff b37342c668..44bef5cf16` (commits 78669317e3,
+6adf12fe75, cbd5782d08 and 44bef5cf16): the app code part is 6adf12f (3 comments, 2 tests). The rest is the PR body, plus
+this file as written in round 1, committed unchanged.
+
+**0 Important, 0 Nit, 0 Pre-existing (new in this round)**
+
+## What I ran (isolated copies, never :4400; both stopped)
+* `isolated.sh rev2 4483 start PLATFORM_IDENTITY=local` + `check_scan_multipart.ts`: **17/17** (SM5: checklist-line EICAR
+  `STAFF|QUARANTINED`, status 201, bytes 410).
+* `isolated.sh csd1b 4484 start` + `check_csd1_files_port.ts`: **24/24** (QA-819: 409 while SCANNING, 410 once QUARANTINED).
+
+## The round-1 findings
+* **Important 1: fixed** (`tests/check_csd1_files_port.ts:95-98`). QA-819 now sets the route's own `plat_file` row back to
+  SCANNING with an update, changing only the scan columns `plat_file_write` allows. The 409 assertion depends on that
+  update hitting the row: without it the file stays CLEAN and the read is 200. So a missed update still fails the check.
+  The suite results are now filled in: 14 of 15 suites pass, and the 15th is check_csd1_files_port, which ran before the
+  fix (23/24) and passes 24/24 on its own after it. My run agrees.
+* **Nit 2: answered.** SM5 (`tests/check_scan_multipart.ts:89-97`) covers the checklist-line route. The PR body now says
+  plainly that the re-upload ask is not checked here.
+* **Nit 3: fixed** (`store.ts:11-12`, `case-documents.ts:313`, `case-checklist.ts:431`). The comments now say correctly that
+  the move tool's files still have no row.
+* **Nit 4: kept as a known gap,** stated in the PR body. Acceptable for a Nit.
+* **Pre-existing P1 and the Questions:** the tech lead turned them into follow-up rows SCAN-BACKFILL and SCAN-ROUTES and an
+  R1.66 re-walk (Lead 47), and set the merge order: #5577 first, not tied. Nothing is left open for this PR.
+
+I found nothing new in the diff. The body's "Fails on main" run (5/17, the EICAR file served 200) shows the check fails
+without the change, as REVIEW.md §1 asks.
+
+## Verdict
+Approve: no Important finding is open.
+
+Reviewer: Approve 44bef5cf16fd39095fd154f2f03777962d4e71af
