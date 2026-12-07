@@ -9,7 +9,7 @@
 //      leaves it scores the line "—" with the fact still asked for;
 //   B2 the sheet: 29.5 as age is refused at the field in words before anything is sent;
 //   B3 the sheet: an answer the server refuses is named at its field and focused; nothing is run; axe finds nothing.
-//   zsh studio/tools/isolated.sh qa906i 4475 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh qa906i 4475 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_qa906_input_browser.ts qa906i 4475
+//   zsh studio/tools/isolated.sh qa906i 4475 start PLATFORM_IDENTITY=local && tsx studio/tests/check_qa906_input_browser.ts 4475 xr_studio_qa906i
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { execFileSync } from "node:child_process";
@@ -22,7 +22,8 @@ import { loadExpressEntry } from "./runtime/setup_express_entry.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
-const NAME = process.argv[2] ?? "qa906i", PORT = Number(process.argv[3] ?? 4475), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
+// run-suites.sh's form (LR-110): the port, then the copy's database (renamed with the copy when the runner prefixes it).
+const PORT = Number(process.argv[2] ?? 4475), DBNAME = process.argv[3] ?? "xr_studio_qa906i", BASE = `http://localhost:${PORT}`;
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
 const { ok, summary } = recorder();
 const { call, sql: rawSql } = client(PORT, DBNAME);
