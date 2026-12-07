@@ -86,3 +86,40 @@ I did not write a separate report file; the brief allowed only this one. Journey
 Reviewer: Changes 1893cca43ac1c549d3444498f768c132ea04634d
 
 Verdict: Request changes
+
+## Round 2 (diff 1893cca43a..b9755af281)
+Diff only (REVIEW.md §6): `git diff 1893cca43a b9755af281`, which is 8 code and test files plus break-report.md and this file. I re-ran `check_ir8_trust` at b9755af281: 35 passed, 0 failed. I also re-walked J1–J5 on the restarted :4498: axe found nothing at 1440, 1024, 400 px and 200 %; no sideways scroll; no page errors; the Case Officer still sees no names or links. No tsc, no commit.
+
+**Summary: 0 Important, 1 Nit, 0 Pre-existing.**
+
+### Round 1 findings
+* **I1 (statement time-out untested): fixed; this fixes the root cause.** The time-out is now passed in like `deadlineMs` (`chain-read.ts:16,24`; `service.ts` `statementTimeoutMs`). A page that times out (SQLSTATE 57014) now answers `stopped` with the lines read so far, instead of a 500 (`chain-read.ts:29`). The test locks `audit_event` for 3 s with a 200 ms time-out and expects `stopped`, 0 lines, in under 2 s. It also runs a pass with the lock released.
+  * Mutation, reasoned rather than run (I may not edit code): without the `set local` line, the read waits out the 3 s lock and returns `mismatch`. Both the `stopped` assertion and the `< 2000 ms` assertion would then fail.
+* **N1 (per-firm limit is per task):** now stated in a comment at `service.ts:7-8` and left with the tech lead. Accepted.
+* **N2 (Sample list copied from the migration):** fixed. The test ties `SAMPLE_CHAIN_FIRMS` to the keys in the chain-key migration. See R2-N1 for a remaining gap.
+* **N3 (misplaced comment):** fixed (`routes.tsx:51-53`).
+
+### Breaker answers in this diff
+* **I-1 (stampede and probe time-out): fixed.**
+  * The live read is single-flight per firm. One in-flight promise per firm is shared, and `.finally` clears it, so a failed read is not cached (`service.ts:47-66`).
+  * The probe now runs in a `set transaction read only` transaction with its own 2 s time-out (`firm-scope.ts:676-686`). That also closes my round-1 note that BR-4 asked for "one read-only transaction".
+  * Tests: 30 parallel reads by one firm make 1 read; two firms make 2 reads; a locked `plat_task` stops the probe in under 2 s, and with the lock released it passes.
+  * `probeWalls` still takes no firm id and still checks `xr_app`. The tech lead's condition (1) still holds, and the risky-path review still applies to `firm-scope.ts`.
+* **m-2 (too soon showed no result): fixed.** TOO_SOON carries `last`, the firm's own last answer (counts and a seq, no line content). The page shows it again (`trust-page.tsx:52-57`). Tested in `check_ir8_trust`; I could not see it on :4498, because Sample firms answer `sample` without a rate limit.
+* **m-4 copy change: accepted.**
+  * The approved board text (`design/layout.html:83`) was "…The walls are still on; this only means the check didn't answer…". The page cannot know that when the check has failed, so it claims more than it checked, against BR-1's "never more than qa says".
+  * The new text is "We couldn't run the live check just now, so this box shows no result. Try again in a moment." It keeps the board's state rule (words, no numbers, Try again) and is plain.
+  * Because it changes approved copy, the PR should name it for the tech lead. This is not a finding.
+
+### New in this diff
+* **R2-N1 (Nit). Bug class: test reads the wrong source.** `tests/check_ir8_trust.ts` (N2 check) reads the original migration file's text, not the function the database runs. A later migration that redefines `aud_event_chain_key` would not be caught. Fix: read `pg_get_functiondef('aud_event_chain_key(uuid,uuid,jsonb)'::regprocedure)` on the scratch copy instead.
+
+### Journey score
+Unchanged at **9.5 / 10**, a pass. Error recovery is still 1: the failed-check words are now accurate. Plain words is still ½.
+
+### Questions
+Carried from round 1: who holds the merge until #5534 lands, and whether the 60 s limit should be "per task" (N1). New: the tech lead to note the m-4 copy change against the approved board.
+
+Reviewer: Approve b9755af281a5d36014ef2ded1394cff40223a3c3
+
+Verdict: Approve
