@@ -70,3 +70,12 @@ Scope: `git diff cad2790ba1 4ac19ca357 -- …/prototype` only (studio/tests/chec
 Run on my isolated copy (ir13rv, :4633, PLATFORM_IDENTITY=local): 43/43 passed on 4ac19ca357 (IR-13 alone; sign-up shows "version sample-2026-11-15"). Not re-run merged with #5590; the builder reports 43/43 there.
 
 Reviewer: Approve 4ac19ca357b43c4f6eefa7bb25ef88447ecbe0ff
+
+## Records-only re-Approve on the pushed head
+
+Scope: `git diff 4ac19ca357 90d53692e7` (6 commits, all `records:`). 0 Important, 0 Nit, 0 Pre-existing.
+
+- Files: `product/qa/reviews/claude-screens-ir13-terms-privacy.pr-body.md` (+6/-1), `product/qa/reviews/claude-screens-ir13-terms-privacy.pr-comments.md` (new, 5 lines) and `product/screens/IR-13/review-fresh.md` (+16, the diff-only section). Nothing under `prototype/` changed (`git diff 4ac19ca357 90d53692e7 -- '*/prototype/*'` is empty), so the code is still the one approved at 4ac19ca357.
+- The records match the code: the Batch failures covered line for run 47803761251 names only the three "IR-13 L1: sign-up names … recorded version" lines (cad2790ba1 looked for "sample-2026-11-15" while main shows "15 Nov 2026" after #5590). The L1 change in 4ac19ca357 fixes exactly that (43/43 seen on 4ac19ca357). The Nit (the copied rule lacks #5590's impossible-month check) is recorded as not taken, acceptable as no stored version is affected. The full run on the new head (`/run full`, P-731) is owed.
+
+Reviewer: Approve 90d53692e7596f5829f824933f89a4639032d45d

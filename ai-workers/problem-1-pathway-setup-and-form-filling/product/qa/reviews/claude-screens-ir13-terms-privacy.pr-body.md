@@ -79,7 +79,9 @@ Batch failures covered: neither red part is IR-13's. IR-13 changes no API, no ta
 
 Batch failures covered: run 47803761251 (#5628 alone on main, draft #5765; it left the queue at 11:27 UTC) and run 47796647082 (batch #5750, #5628 + #5686): `shard (16)` failed only `check_ir13_legal_browser.ts`, twice, on the three "IR-13 L1: sign-up names … recorded version" lines: after #5590 (merged 09:31 UTC) sign-up shows "version 15 Nov 2026" and cad2790ba1's L1 looked for "sample-2026-11-15". Fixed in 4ac19ca357 (L1 accepts the stored version or IR-9's words): 43/43 on IR-13 alone and 43/43 with #5590. Run 47771619575 (batch #5696): `shard (20)` csc1s and `regression` C7.8-12 are #5534's (above: green on IR-13 + main, C7.8-12 red on #5534 alone; Mergify's bisect: "your PR is not the cause of the failure").
 
-Reviewer: Approve 4ac19ca357b43c4f6eefa7bb25ef88447ecbe0ff
+Records-only re-Approve on the pushed head 90d53692e7 (`screens/IR-13/review-fresh.md`; code unchanged since the diff-only Approve on 4ac19ca357); the tail after it is records only (this file, the review and the comments file).
+
+Reviewer: Approve 90d53692e7596f5829f824933f89a4639032d45d
 
 ## Questions (also as 'Question for the tech lead' PR comments)
 1. **Question for the tech lead: once IR-3 and IR-1 merge, should the footer move into `Frame` (every public page, including Sign in and the invitation pages) instead of each page placing it?** Recommendation: yes, as a small follow-up after the shell order (IR-3, IR-1, IR-2a), so this PR touches neither `frame.tsx` nor `App.tsx` now. It would also add the footer to Sign in, `/sign-up/verify`, `/sign-up/invited` and `/invitation` (reviewer's question 1) and give it the footer landmark (breaker F2).
