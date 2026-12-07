@@ -1,6 +1,6 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_ab1eedfb-401e-436a-87f2-247dad3c0d44 Lead 47 · 7 Dec 11:5x IST (took over from Lead 46 local_80e5ce2b by standby hand-over, P-446/P-286: Lead 46 context 75%; hand-over note lead46-handover-1155.md in desk 2's notes folder; Opus 5.5 medium, P-930)
+current_lead: local_2efd2a05-f2c7-4cc8-bc51-7bd797c03da2 Lead 48 · 7 Dec 12:3x IST (took over from Lead 47 local_ab1eedfb by standby hand-over, P-446/P-286: Lead 47 context 70%; hand-over note lead47-handover-1240.md in the Lead notes folder; Opus 5.5 medium, P-930)
 
 updated: 2026-12-07 11:2x IST (Lead 46: takeover, lane sweep, queue diagnosis)
 
