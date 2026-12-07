@@ -249,6 +249,7 @@ async function main() {
   (await import("./platform/billing/routes.ts")).stripeRawBody(app);   // PF-5 part 2: Stripe signs the raw bytes, so its door reads them before the JSON parser (asked of the tech lead on the PR)
   (await import("./client-money/card/routes.ts")).connectRawBody(app);   // FO-7c part 1: the connected-accounts door reads its raw bytes too (Lead 2's ruling on #2938)
   (await import("./front-office/signing/hooks.ts")).signingRawBody(app);   // FO-6v part 2 (R1.54): BoldSign signs the raw bytes, so the signing webhook door reads them before the JSON parser
+  (await import("./front-office/whatsapp/routes.ts")).whatsappRawBody(app);   // FO-11 part (d): Meta signs the raw bytes (X-Hub-Signature-256), so the WhatsApp webhook door reads them before the JSON parser
   app.useBodyParser("json", { limit: "5mb" });
   // PF-0bp: Nest turns the parser's SyntaxError into a 400 that quotes the bad text (routes-resolver mapExternalException);
   // pass on only its type, so ProblemErrors answers BODY_NOT_JSON and nothing of the body is repeated.
