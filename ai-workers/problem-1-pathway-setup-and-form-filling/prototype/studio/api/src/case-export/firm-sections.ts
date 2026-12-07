@@ -53,7 +53,7 @@ export const CASE_TABLES: { readonly cases: readonly TableSpec[]; readonly forms
     ["review-rounds", "Review rounds", "ReviewRound"], ["review-round-filings", "Filings in each review round", "ReviewRoundFiling"],
     ["review-round-forms", "Forms in each review round", "ReviewRoundForm"], ["review-checks", "Review checks", "ReviewCheck"],
     ["review-findings", "Review findings", "ReviewFinding"], ["filing-reviews", "Filing reviews", "FilingReview"], ["readiness-passes", "Ready to file passes", "ReadinessPass"],
-    ["client-links", "Links sent to people on a case", "PersonLink", undefined, ["send_key"]], ["link-messages", "Messages sent with those links", "DemoMessage"],
+    ["client-links", "Links sent to people on a case", "PersonLink", undefined, ["send_key"]],
   ],
   documents: [
     ["documents", "Case documents", "CaseDocument", undefined, PATH], ["signed-scans", "Signed form scans", "SignedScan", undefined, PATH],
@@ -72,6 +72,7 @@ export const CASE_LEFT_OUT: Readonly<Record<string, string>> = Object.freeze({
   PackWorkPin: "which configuration release a case's work is pinned to (plumbing)",
   CasePartyIndex: "the case finder's search index, built by the database from the answers, profiles and participants above (derived)",
   PersonLinkSession: "a person's sign-in session on a link (its token's hash only): a secret, never firm content",
+  DemoMessage: "the stand-in inbox copy of each link and code email: its body holds the link's live token and the one-time code (secrets; review I1); each link is in client-links.csv",
 });
 /** The schema area files whose firm tables, and case-linked tables, the case side owns for this download. */
 export const CASE_AREA_FILES = Object.freeze(["cases", "answers", "evidence", "filings", "submission", "case-notes", "case-at-risk", "case-search", "review", "links"]);
@@ -100,8 +101,10 @@ async function diskFiles(firmId: string, tx: Tx) {
   const ext = (p: string) => /\.([A-Za-z0-9]{1,10})$/.exec(p)?.[1] ?? "pdf";
   const add = (kind: string, id: string, abs: string, sha256: string | null) => { if (sha256 && /^[0-9a-f]{64}$/.test(sha256)) out.push({ key: diskKey(abs), name: `${kind}-${id}.${ext(abs)}`, sha256 }); };
   for (const f of await tx.formInstance.findMany({ where: { firmId, status: "GENERATED", path: { not: null } }, orderBy: { id: "asc" }, select: { id: true, path: true, sha256: true } })) add("form", f.id, join(ROOT, f.path!), f.sha256);
-  for (const v of await tx.validatedCopy.findMany({ where: { firmId }, orderBy: { id: "asc" }, select: { id: true, path: true, sha256: true } })) add("validated-form", v.id, join(ROOT, v.path), v.sha256);
   const own = (caseId: string, rel: string) => normalize(rel).startsWith(join("cases", caseId) + sep);
+  // A validated copy lies under its own case's folder (fill-case.ts: <workspace>/cases/<case>/validated; review N1).
+  for (const v of await tx.validatedCopy.findMany({ where: { firmId }, orderBy: { id: "asc" }, select: { id: true, path: true, sha256: true, copy: { select: { caseId: true } } } }))
+    if (normalize(join(ROOT, v.path)).includes(sep + join("cases", v.copy.caseId) + sep)) add("validated-form", v.id, join(ROOT, v.path), v.sha256);
   for (const x of await tx.signedScan.findMany({ where: { firmId }, orderBy: { id: "asc" }, select: { id: true, caseId: true, path: true, sha256: true } })) if (own(x.caseId, x.path)) add("signed-scan", x.id, join(VAR(WORKSPACE_KEY), x.path), x.sha256);
   for (const x of await tx.feeReceiptFile.findMany({ where: { firmId }, orderBy: { id: "asc" }, select: { id: true, caseId: true, path: true, sha256: true } })) if (own(x.caseId, x.path)) add("fee-receipt", x.id, join(VAR(WORKSPACE_KEY), x.path), x.sha256);
   return out;

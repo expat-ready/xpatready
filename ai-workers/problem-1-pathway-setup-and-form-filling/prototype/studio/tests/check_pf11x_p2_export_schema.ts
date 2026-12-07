@@ -7,8 +7,9 @@
 // * on a scratch database, read as the app through PgFirmExport with all four exporters: every exported table has its CSV in
 //   firm A's zip, a firm B marker in two of the new tables never reaches firm A's zip;
 // * firm A's signed scan, fee receipt, filled form and validated copy are in the zip with their bytes; one whose bytes no
-//   longer match its sha256 is named missing, one whose path leaves its case's folder or the working files is not read,
-//   and firm B's scan is never in firm A's zip.
+//   longer match its sha256 is named missing, a scan or copy whose path leaves its case's folder or the working files is
+//   not read, and firm B's scan is never in firm A's zip;
+// * a link email's stand-in copy (its live token and code) is never in the zip (review I1).
 // Rows are written with the database's triggers off (replica role), as the exporters only read them. No model call (US$0).
 //   tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf11x_p2_export_schema.ts
 import "reflect-metadata";
@@ -112,16 +113,21 @@ try {
     seed("client", `insert into case_client (id, workspace_id, firm_key, firm_id, client_number, display_name, display_kind, fo_person_id, created_by) values ('${client}', '${W}', '${fk}', '${firm}', ${n}, 'Client ${n}', 'PERSON', '${person}', 'seed:pf11xp2')`);
     seed("case", `insert into runtime_case (id, workspace_id, combination_id, case_number, reference, client_actor_id, created_by, firm_key, firm_id, client_id) values ('${c}', '${W}', '${COMB}', 'C-2026-0000${n}', 'ref ${n}', 'user-P', 'seed:pf11xp2', '${fk}', '${firm}', '${client}')`);
   }
-  const good = uuid(), stale = uuid(), away = uuid(), outside = uuid(), bScan = uuid(), rcpt = uuid(), form = uuid(), vcopy = uuid();
+  const good = uuid(), stale = uuid(), away = uuid(), outside = uuid(), bScan = uuid(), rcpt = uuid(), form = uuid(), vcopy = uuid(), vstray = uuid();
   { const f = file(CA, "signed-scans", good, "%PDF scan A"); scan(FIRM_A, CA, good, f.rel, f.sha); }
   { const f = file(CA, "signed-scans", stale, "%PDF scan A, changed later"); scan(FIRM_A, CA, stale, f.rel, sha("%PDF the bytes first stored")); }
   { const f = file(CB, "signed-scans", away, "%PDF another case's scan"); scan(FIRM_A, CA, away, f.rel, f.sha); }     // a path in another case's folder
   { writeFileSync(join(tmpdir(), `pf11xp2-${outside}.pdf`), "%PDF outside"); scan(FIRM_A, CA, outside, join("cases", CA, "..", "..", "..", "..", "..", relative("/", tmpdir()), `pf11xp2-${outside}.pdf`), sha("%PDF outside")); }
   { const f = file(CB, "signed-scans", bScan, "%PDF PlantedB scan"); scan(FIRM_B, CB, bScan, f.rel, f.sha); }
   { const f = file(CA, "fee-receipts", rcpt, "%PDF receipt A"); seed("receipt", `insert into fee_receipt_file (id, workspace_id, case_id, filing_id, file_name, media_type, size_bytes, sha256, path, uploaded_by, firm_id) values ('${rcpt}', '${W}', '${CA}', gen_random_uuid(), 'r.pdf', 'application/pdf', 10, '${f.sha}', '${f.rel}', 'seed', '${FIRM_A}')`); }
-  { const out = join(VAR("demo"), "outputs"); mkdirSync(out, { recursive: true }); writeFileSync(join(out, `${form}.pdf`), "%PDF form A"); writeFileSync(join(out, `${vcopy}.pdf`), "%PDF validated A");
+  { const out = join(VAR("demo"), "outputs"); mkdirSync(out, { recursive: true }); writeFileSync(join(out, `${form}.pdf`), "%PDF form A"); const vdir = join(VAR("demo"), "cases", CA, "validated"), vdirB = join(VAR("demo"), "cases", CB, "validated"); mkdirSync(vdir, { recursive: true }); mkdirSync(vdirB, { recursive: true });
+    writeFileSync(join(vdir, `${vcopy}.pdf`), "%PDF validated A"); writeFileSync(join(vdirB, `${vstray}.pdf`), "%PDF another case's copy");
     seed("form", `insert into form_instance (id, workspace_id, case_id, subject_id, form_number, config_release_id, snapshot_id, status, path, sha256, created_by, firm_id) values ('${form}', '${W}', '${CA}', gen_random_uuid(), 'IMM-A', gen_random_uuid(), gen_random_uuid(), 'GENERATED', '${relative(ROOT, join(out, `${form}.pdf`))}', '${sha("%PDF form A")}', 'seed', '${FIRM_A}')`);
-    seed("validated copy", `insert into validated_copy (id, workspace_id, form_instance_id, path, sha256, facts_hash, read_back, read_by, firm_id) values ('${vcopy}', '${W}', '${form}', '${relative(ROOT, join(out, `${vcopy}.pdf`))}', '${sha("%PDF validated A")}', repeat('e', 64), '{}', 'seed', '${FIRM_A}')`); }
+    seed("validated copy", `insert into validated_copy (id, workspace_id, form_instance_id, path, sha256, facts_hash, read_back, read_by, firm_id) values ('${vcopy}', '${W}', '${form}', '${relative(ROOT, join(vdir, `${vcopy}.pdf`))}', '${sha("%PDF validated A")}', repeat('e', 64), '{}', 'seed', '${FIRM_A}')`);
+    seed("stray copy", `insert into validated_copy (id, workspace_id, form_instance_id, path, sha256, facts_hash, read_back, read_by, firm_id) values ('${vstray}', '${W}', '${form}', '${relative(ROOT, join(vdirB, `${vstray}.pdf`))}', '${sha("%PDF another case's copy")}', repeat('e', 64), '{}', 'seed', '${FIRM_A}')`); }
+  // Review I1: a link email's stand-in copy holds the live link token and the one-time code: never in the zip.
+  const TOKEN = "Tk".repeat(21) + "x", CODE = "493817";
+  seed("link message", `insert into demo_message (id, firm_id, workspace_id, link_id, address, kind, subject, body, created_at, expires_at) values (gen_random_uuid(), '${FIRM_A}', '${W}', gen_random_uuid(), 'a@example.test', 'link', 'Your link', 'Open your link: /link#t=${TOKEN} Your code is ${CODE}', now(), now() + interval '7 days')`);
 
   const port = new PgFirmExport(db);
   port.register("platform", platformSections); port.register(FRONT_OFFICE_MODULE, frontOfficeSections); port.register(CLIENT_MONEY_MODULE, clientMoneySections); port.register(CASE_FIRM_MODULE, caseFirmSections);
@@ -143,6 +149,8 @@ try {
   ok("PF-11x-p2 fail: a scan whose bytes no longer match its sha256 is not in the zip and is named missing in the README", !A.names.includes(`case-side/files/signed-scan-${stale}.pdf`) && A.pkg.missing.some((m) => m.name === `signed-scan-${stale}.pdf`) && A.text("README.txt").includes(`signed-scan-${stale}.pdf: listed, but missing`));
   ok("PF-11x-p2 fail: a scan whose path is in another case's folder, or leaves the working files, is never read", !A.names.some((n) => n.includes(away) || n.includes(outside)) && ![...files.keys()].some((k) => k.includes(outside) || k.includes(CB)));
   ok("PF-11x-p2 fail: the disk reader refuses a file outside the working files even with its right sha256", await readDiskFile(`${DISK_KEY}${join(tmpdir(), `pf11xp2-${outside}.pdf`)}`, sha("%PDF outside")) === null && (await readDiskFile(`${DISK_KEY}${join(VAR(WORKSPACE_KEY), "cases", CA, "signed-scans", `${good}.pdf`)}`, sha("%PDF scan A")))?.byteLength === 11);
+  ok("PF-11x-p2 fail (review I1): a link email's live token and one-time code are never in the zip", !A.all.includes(TOKEN) && !A.all.includes(CODE) && !A.names.some((n) => n.includes("link-messages")));
+  ok("PF-11x-p2 fail (review N1): a validated copy whose path is in another case's folder is never read", !A.names.some((n) => n.includes(vstray)) && ![...files.keys()].some((k) => k.includes(vstray)));
   ok("PF-11x-p2 fail: a server path is never written into the zip", !A.all.includes(VAR_DIR) && !A.all.includes(DISK_KEY));
   const B = await zipOf(FIRM_B);
   ok("PF-11x-p2 pass: firm B's zip holds its own scan and marker, never firm A's", B.text(`case-side/files/signed-scan-${bScan}.pdf`) === "%PDF PlantedB scan" && B.text("platform/demo-firm.csv").includes("PlantedB demo") && !B.all.includes("MarkA") && !B.names.some((n) => n.includes(good)));
