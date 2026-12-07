@@ -150,9 +150,10 @@ try {
       await p.goto(`${BASE}/cases/${caseId}/questionnaire`);
     } else {
       await hand.click();
-      await p.waitForTimeout(400);   // the "Now: …" notice shows on the change and lives 4.5 s: read it now
+      // The "Now: …" notice shows on the change and lives 4.5 s: read it now (up to 2 s for it to appear; none while recording).
+      await p.locator("[data-toaster] p").first().waitFor({ timeout: 2_000 }).catch(() => undefined);
     }
-    const toast = (await p.locator("[role=status], [data-sonner-toast], [data-toast]").allInnerTexts().catch(() => [])).join(" | ");
+    const toast = (await p.locator("[data-toaster] p").allInnerTexts().catch(() => [])).join(" | ");
     {
       arrived = await p.waitForURL(/\/questionnaire/, { timeout: 30_000 }).then(() => true, () => false);
       await p.getByText(/parts done/).first().waitFor({ timeout: 60_000 }).catch(() => undefined);
