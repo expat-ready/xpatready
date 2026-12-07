@@ -54,6 +54,11 @@ export const ClientListQuery = z.object({
  *  FO-8's one offer rule (case-clients/prospect-won.ts offerOf). Ids and names only: never the prospect's answers (its
  *  e-mail, phone or residence). Strict both ways, so a field added by mistake fails the read's own parse. `detail` is
  *  the opening's own refusal words (prospect-won.ts OFFER_REFUSED), shown as they are. */
+/** FO-98c: one person who is a live contact of a COMPANY client's company, with each live role (one row per role in
+ *  fo_company_contact, grouped by person here); the person with a live PRIMARY row first, then the earliest added. */
+export const CONTACT_ROLES = ["PRIMARY", "SIGNATORY", "HR", "BILLING", "OTHER"] as const;
+export const CompanyContact = z.strictObject({ personId: z.string(), name: z.string(), roles: z.array(z.enum(CONTACT_ROLES)) });
+export type CompanyContact = z.infer<typeof CompanyContact>;
 export const OFFER_GONE = ["NO_OFFER", "USED", "WITHDRAWN", "CHANGED"] as const;
 export const ClientOfferView = z.union([
   z.strictObject({ offer: z.strictObject({
@@ -65,6 +70,10 @@ export const ClientOfferView = z.union([
     representative: z.strictObject({ staffId: z.string(), name: z.string() }).nullable(),
     wonVia: z.enum(["E_SIGNED", "SIGNED_OFFLINE", "CONVERTED"]),
     prospectNumber: z.string().nullable(),
+    /** FO-98c: a COMPANY client's offer (absent for a PERSON client). `principalName` is then always null: the principal is
+     *  chosen from `contacts` (BR-1), never the company's name. `programs`: what a case may open on when the offer names
+     *  no program (released, startable, not of a Corporate pathway, BR-3); null when the offer names one. */
+    company: z.strictObject({ contacts: z.array(CompanyContact), programs: z.array(z.strictObject({ id: z.string(), label: z.string() })).nullable() }).optional(),
   }) }),
   z.strictObject({ offer: z.null(), reason: z.enum(OFFER_GONE), detail: z.string() }),
 ]);
@@ -105,7 +114,11 @@ export const NewCase = z.object({
 /** FO-8: the body of "Open a case?" (POST clients/:id/open-case). The opening's own fields, each optional where the offer
  *  pre-fills it (the combination, the principal, the representative); the client is the route's and the key is not taken,
  *  so neither is a field here. Strict: an unknown field is refused by name, never dropped. */
-export const OpenCaseFromOffer = NewCase.omit({ clientId: true, idempotencyKey: true }).partial({ combinationId: true, principal: true }).strict();
+export const OpenCaseFromOffer = NewCase.omit({ clientId: true, idempotencyKey: true }).partial({ combinationId: true, principal: true }).extend({
+  /** FO-98c (BR-1, BR-2): for a COMPANY client, the principal applicant is one of the company's live contacts, named by
+   *  its person id (never a typed name, never the company); refused for a PERSON client. */
+  principalContactId: z.string({ message: "Choose the principal applicant from the company's contacts." }).uuid("Choose the principal applicant from the company's contacts.").optional(),
+}).strict();
 
 /** C6.11 (BR-20, SI-9): the firm admin changes the representative of record, with a reason kept in the history; a new
  *  representative asks for a new IMM 5476 (BR-12). */
