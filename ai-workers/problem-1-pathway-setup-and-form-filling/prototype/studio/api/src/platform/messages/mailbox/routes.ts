@@ -17,14 +17,15 @@ import { browserCookieName, MailboxConnections, type CallbackOutcome } from "./c
 
 type Res = { status(c: number): Res; setHeader(k: string, v: string): unknown; end(b?: string): unknown };
 export const CALLBACK_PATH = "/api/public/mailbox/callback";
-/** Sample: where the browser lands until Settings → Connections and My account → Email exist (their screens are a later
- *  row; this row's touch list has no screen). */
-export const LANDING_PATH = "/account";
+/** PF-19ms (concept BR-5, challenge m3): the browser lands on the page it started from: a firm mailbox on Settings →
+ *  Connections, a personal one on My account → Email; an outcome with no trusted kind (a bad link, a cancel before the
+ *  state was read) on My account → Email, which everyone may open. */
+export const LANDING_PATH = { FIRM: "/platform/connections", PERSONAL: "/account/email" } as const;
 
 /** The landing address for an outcome: only the outcome, the role and a fixed reason word. */
 export function landing(appUrl: string, o: CallbackOutcome): string {
   const q = new URLSearchParams({ mailbox: o.outcome, ...(o.kind ? { kind: o.kind.toLowerCase() } : {}), ...(o.reason ? { reason: o.reason } : {}) });
-  return `${appUrl}${LANDING_PATH}?${q}`;
+  return `${appUrl}${LANDING_PATH[o.kind ?? "PERSONAL"]}?${q}`;
 }
 /** PF-28: the provider's return. Its own words (OAuth 2.0 §4.1.2, §4.1.2.1) and the extras Google adds; any other field
  *  is refused by name (422), never read, nothing stored. */
