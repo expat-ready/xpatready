@@ -76,7 +76,7 @@ const OWNER = "representative@sample-firm.example.com", OFFICER = "user-o@sample
     await shot("1-no-session");
     await axe("the panel with the inline sign-in", "[data-case-decision]");
     await panel.getByLabel("Firm key").fill("sample-firm"); await panel.getByLabel("Work email").fill(OFFICER);
-    await panel.getByRole("button", { name: "Sign in" }).click();
+    await panel.getByRole("button", { name: "Sign in", exact: true }).click();
     await panel.locator("[data-decision-filing]").first().waitFor({ timeout: 30000 });
     ok(`DS3 pass at ${width}: signed in, the rows replace the sign-in in place; "Signed in as" names the staff member`, (await panel.locator("[data-sign-in-card]").count()) === 0 && /Signed in as .+ \(firm staff\)/.test(await panel.innerText()));
 
@@ -213,7 +213,7 @@ const OWNER = "representative@sample-firm.example.com", OFFICER = "user-o@sample
         out.status < 300 && /^Close the case was not sent: nothing was recorded\./.test(await panel.locator("[data-decision-session-lost]").innerText()) && (await panel.locator("[data-sign-in-card]").count()) === 1 && sql(`select status from runtime_case where id = '${R.id}'`) === "OPEN", out.status);
       await axe("the panel after the session ended", "[data-case-decision]");
       await panel.getByLabel("Firm key").fill("sample-firm"); await panel.getByLabel("Work email").fill(OWNER);
-      await panel.getByRole("button", { name: "Sign in" }).click();
+      await panel.getByRole("button", { name: "Sign in", exact: true }).click();
       await dialog.locator("[data-act-restored]").waitFor({ timeout: 30000 });
       ok("DS5 pass (review M2): signed in again, Close the case opens again with the reason typed before; nothing sent yet",
         (await dialog.locator("[data-act-text]").inputValue()) === "Session test (Sample)." && sql(`select status from runtime_case where id = '${R.id}'`) === "OPEN");

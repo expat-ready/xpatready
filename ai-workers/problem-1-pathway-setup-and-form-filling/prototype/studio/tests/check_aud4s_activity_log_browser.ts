@@ -474,7 +474,7 @@ try {
 
   // ---------------------------------------------------------------------------------------------- break round 2: R2-M1, R2-M2
   const bare = async (width = 1440) => { const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, reducedMotion: "reduce" }); const q = await ctx.newPage(); q.on("pageerror", (e) => errs.push(e.message)); return q; };
-  const signInHere = async (q: Page, firmKey: string, email: string) => { await q.locator("[data-sign-in-card]").waitFor({ timeout: 30_000 }); await q.getByLabel("Firm key").fill(firmKey); await q.getByLabel("Work email").fill(email); await q.getByRole("button", { name: "Sign in" }).click(); };
+  const signInHere = async (q: Page, firmKey: string, email: string) => { await q.locator("[data-sign-in-card]").waitFor({ timeout: 30_000 }); await q.getByLabel("Firm key").fill(firmKey); await q.getByLabel("Work email").fill(email); await q.getByRole("button", { name: "Sign in", exact: true }).click(); };
   const T_EMAIL = sql(`select email from platform_staff where id = '${T}'`);   // the Admin: signing the Owner in here would end the Owner's own tab (one session at a time)
   {
     const q = await bare(); await q.goto(`${BASE}/platform/activity-log?action=audit.exported&person=${R}`); await signInHere(q, "sample-firm", T_EMAIL);
@@ -509,7 +509,7 @@ try {
   const domOut = await p.locator("body").innerText(), urlOut = new URL(p.url());
   let release: () => void = () => undefined; const held = new Promise<void>((r) => { release = r; }); let bAsked = 0;
   await p.route("**/api/platform/audit?*", async (r) => { bAsked++; await held; await r.continue(); });
-  await p.getByLabel("Firm key").fill("sample-solo"); await p.getByLabel("Work email").fill(B_EMAIL); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByLabel("Firm key").fill("sample-solo"); await p.getByLabel("Work email").fill(B_EMAIL); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.locator("[data-audit-loading], [data-audit-list]").first().waitFor({ timeout: 30_000 });
   for (let i = 0; i < 50 && !bAsked; i++) await p.waitForTimeout(100);
   const domWaiting = await p.locator("body").innerText(), loadingB = await p.locator("[data-audit-loading]").count();

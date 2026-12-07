@@ -119,7 +119,7 @@ try {
   const signIn = async (firmKey: string, email: string, width: number): Promise<Page> => {
     const p = await ctxFor(width);
     await p.goto(`${BASE}/account`);
-    await p.getByLabel("Firm key").fill(firmKey); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in" }).click();
+    await p.getByLabel("Firm key").fill(firmKey); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in", exact: true }).click();
     await p.getByLabel("Firm key").waitFor({ state: "detached", timeout: 20_000 });
     await p.locator("main h1").first().waitFor({ timeout: 20_000 });
     return p;

@@ -124,7 +124,7 @@ try {
   // By screens since FO-3v part 1b (#5057): the host signs in on /account/video and saves the link on My account → Video.
   const ph = await newPage();
   await ph.goto(`${BASE}/account/video`);
-  await ph.getByLabel("Firm key").fill(key); await ph.getByLabel("Work email").fill(hostEmail); await ph.getByRole("button", { name: "Sign in" }).click();
+  await ph.getByLabel("Firm key").fill(key); await ph.getByLabel("Work email").fill(hostEmail); await ph.getByRole("button", { name: "Sign in", exact: true }).click();
   await ph.locator("[data-video-form], [data-loading]").first().waitFor({ timeout: 30_000 }).catch(() => undefined);
   if (!(await ph.locator("[data-video-form]").count())) await ph.goto(`${BASE}/account/video`);
   await ph.locator("[data-video-form]").waitFor({ timeout: 30_000 }).catch(() => undefined);

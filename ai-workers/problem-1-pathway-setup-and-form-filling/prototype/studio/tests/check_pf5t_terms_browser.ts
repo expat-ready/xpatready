@@ -101,7 +101,7 @@ for (const w of [375, 1024, 1440]) {
 // ------------------------------------------------------------------- DW6: the journey (publish, sign in, the page, accept)
 const p = await newPage(1440);
 await p.goto(`${BASE}/platform/team?view=invited`);
-await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(R.email); await p.getByRole("button", { name: "Sign in" }).click();
+await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(R.email); await p.getByRole("button", { name: "Sign in", exact: true }).click();
 await termsPage(p);
 const rTok = await p.evaluate(() => JSON.parse(sessionStorage.getItem("xr-staff-session")!).token as string);
 const blocked = await call(rTok, "/platform/staff");
