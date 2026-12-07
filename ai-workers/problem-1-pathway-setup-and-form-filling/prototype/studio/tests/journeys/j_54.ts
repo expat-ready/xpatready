@@ -29,7 +29,8 @@
 // and firm link 4c #3490 (W2-W3); the e-signed retainer's downloads 4d #3536 (W4-W5); FO-5s's signed-copy button on the card
 // (W6, no PR); QA-786, no OTHER signer is emailed a link (W7, no part); FO-6v, the vendor's sandbox (W1, held P-561).
 // Sample values only; US$0, no model call, no live mail, no vendor call (the browser refuses the vendor and fake hosts).
-// No screenshots are written. Legal points (e-signature identity): Unconfirmed: no counsel.
+// No screenshots are written, except on the BoldSign rail when its signature dialog will not close (WALK_OUT/boldsign-dialog/,
+// the reason for a failed W2). Legal points (e-signature identity): Unconfirmed: no counsel.
 // Two rails (FO-6jb, QA-879, Lead 33, 6 Dec), chosen by the walk's environment and named on every line:
 //   * stand-in (no PLATFORM_BOLDSIGN_API_KEY: every lane, walks.yml): the copy binds the fake with its stand-in signing
 //     page (choose.ts); W1 checks the request is carried by the stand-in (provider FAKE); no vendor call, US$0.
@@ -45,6 +46,8 @@
 //   zsh studio/tools/isolated.sh j54 4454 start --ttl 45 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh j54 4454 stop' EXIT && npx tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_54.ts j54 4454
 import "reflect-metadata";
 import { createHash } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { chromium, type BrowserContext, type Page } from "playwright";
@@ -204,6 +207,22 @@ const vendorDocOf = (reqId: string) => reqId ? sql(`select coalesce((select prov
  *  relaying what BoldSign reports, until the copy records the signature (`done`).
  *  Written with no live page to read (FO-6jb): each click is tried by role and words, and the answer names the clicks
  *  seen, so the first dispatch says which step to change. Returns "signed" or what stopped it. */
+/** BoldSign's signature dialog stayed open 5 s after "Save & use": BoldSign's own words (its toast or alert) and, on a
+ *  recorded walk (WALK_OUT), the dialog's HTML and a screenshot beside the recording. Sample values only on the page. */
+const dialogStuck = async (pg: Page, seen: string[]): Promise<string> => {
+  const said = (await pg.locator('.e-toast-content, .e-toast-message, [role="alert"]').filter({ visible: true }).allInnerTexts().catch(() => [] as string[]))
+    .map((t) => t.trim()).filter(Boolean).join(" | ") || "no message shown";
+  const out = process.env.WALK_OUT ?? "";
+  let kept = "not kept (no WALK_OUT)";
+  if (out) {
+    const dir = join(out, "boldsign-dialog"); mkdirSync(dir, { recursive: true });
+    const html = await pg.locator("#bs-signature-dialog").first().evaluate((e) => e.outerHTML).catch(() => "");
+    writeFileSync(join(dir, `dialog-${Date.now()}.html`), html);
+    await pg.screenshot({ path: join(dir, `dialog-${Date.now()}.png`) }).catch(() => undefined);
+    kept = "kept in boldsign-dialog/ beside the recording";
+  }
+  return `BoldSign's signature dialog stayed open 5 s after Save & use; BoldSign said "${said}" (clicked: ${seen.join(", ")}; dialog ${kept})`;
+};
 const signBoldSignPage = async (pg: Page, docId: string, done: () => boolean): Promise<string> => {
   const seen: string[] = [];
   let finishedAt = 0, readAt = 0;
@@ -237,13 +256,22 @@ const signBoldSignPage = async (pg: Page, docId: string, done: () => boolean): P
     if (await named.isVisible().catch(() => false) && !(await named.isChecked().catch(() => true))) { await named.check({ force: true, timeout: 5_000 }).then(() => seen.push("disclosure"), () => undefined); continue; }
     const run = seen.length - seen.findLastIndex((x) => x !== "continue") - 1;
     if (run < 3 && await tryClick("continue", pg.getByRole("button", { name: /^(continue|agree|accept|i agree)$/i }).filter({ visible: true }))) { await pg.waitForTimeout(1_000); continue; }
-    // BoldSign's signature dialog (#bs-signature-dialog: Type, Draw or Upload; Cancel and Use).
+    // BoldSign's signature dialog (#bs-signature-dialog: Type, Draw or Upload; Cancel and "Save & use"). Run 47772380258
+    // (replay 16037954903): the name was already filled ("Your name", the signer's), but "Save & use" only answered
+    // "Choose your signature type" until one of the typed styles is picked (buttons "Choose font N of 4 for the signature
+    // text"). So: the Type tab, the name typed key by key if empty (BoldSign listens to keys), style 1, then Save & use;
+    // if the dialog is still open 5 s later, the walk stops with BoldSign's own words and keeps the dialog's HTML and a
+    // screenshot beside the recording (WALK_OUT), so the next fix is read, not guessed (P-502).
     const dialog = pg.locator("#bs-signature-dialog").filter({ visible: true });
     if (await dialog.count().catch(() => 0) > 0) {
       await dialog.getByRole("tab", { name: /^type$/i }).or(dialog.getByText(/^type$/i)).first().click({ timeout: 3_000 }).catch(() => undefined);
-      const name = dialog.locator('input[type="text"], input:not([type]), [role="textbox"]').filter({ visible: true }).first();
-      if (await name.isVisible().catch(() => false) && !(await name.inputValue().catch(() => "x"))) await name.fill("Sample Signer").catch(() => undefined);
-      if (await tryClick("use", dialog.locator(".bs-use-button").or(dialog.getByRole("button", { name: /^(use|sign|insert|apply|adopt|adopt and sign|done|ok)$/i })).filter({ visible: true }))) { await pg.waitForTimeout(1_500); continue; }
+      const name = dialog.locator("#signatureControl_signNameTextbox").or(dialog.getByRole("textbox")).filter({ visible: true }).first();
+      if (await name.isVisible().catch(() => false) && !(await name.inputValue().catch(() => "x"))) await name.pressSequentially("Sample Signer", { delay: 20 }).catch(() => undefined);
+      await tryClick("style", dialog.getByRole("button", { name: /^choose font 1 of \d+ for the signature text$/i }).filter({ visible: true }));
+      if (await tryClick("save & use", dialog.locator(".bs-use-button").or(dialog.getByRole("button", { name: /^(save & use|use|sign|insert|apply|adopt|adopt and sign|done|ok)$/i })).filter({ visible: true }))) {
+        if (await dialog.first().waitFor({ state: "hidden", timeout: 5_000 }).then(() => true, () => false)) continue;
+        return dialogStuck(pg, seen);
+      }
       await pg.waitForTimeout(1_000); continue;
     }
     const typeTab = pg.getByRole("tab", { name: /^type$/i });
@@ -259,7 +287,12 @@ const signBoldSignPage = async (pg: Page, docId: string, done: () => boolean): P
     // in a row before the field itself is clicked.
     const startRun = seen.length - seen.findLastIndex((x) => x !== "start signing") - 1;
     if (!finishedAt && startRun < 3 && await tryClick("start signing", pg.getByRole("button", { name: /^(start signing|start|next)$/i }).filter({ visible: true }))) { await pg.waitForTimeout(1_500); continue; }
-    if (!finishedAt && await tryClick("signature box", pg.locator(':is([class*="signature" i], [data-field-type*="signature" i], [aria-label*="signature" i]):not(.e-dlg-container, .e-dialog, .e-dlg-overlay, .e-dialog *)').filter({ visible: true }))) { await pg.waitForTimeout(1_000); continue; }
+    // FO-6jb-f3 (run 47825035106, traces 2 and 4): a second signer's page also shows the first signer's box, already
+    // signed ("Required Signature Applied", 60 px below their own "Fill Required Signature Field"), and it comes first,
+    // so clicking the first match only ever hit the signed box. This signer's own empty box is clicked first; the wide
+    // match, minus signed boxes and their frame lines, stays as the fallback for a page that names its fields otherwise.
+    if (!finishedAt && await tryClick("signature box", pg.locator('[role="button"][aria-label*="fill" i][aria-label*="signature" i]').filter({ visible: true }))) { await pg.waitForTimeout(1_000); continue; }
+    if (!finishedAt && await tryClick("signature box", pg.locator(':is([class*="signature" i], [data-field-type*="signature" i], [aria-label*="signature" i]):not(.e-dlg-container, .e-dialog, .e-dlg-overlay, .e-dialog *, [aria-label*="applied" i], [aria-label*="applied" i] *, [class*="frame" i])').filter({ visible: true }))) { await pg.waitForTimeout(1_000); continue; }
     if (!finishedAt && await tryClick("sign tag", pg.getByText(/^(sign|click to sign|sign here)$/i).filter({ visible: true }))) { await pg.waitForTimeout(1_000); continue; }
     await pg.waitForTimeout(2_000);
   }

@@ -96,7 +96,7 @@ const cA = kA.body?.id as string;
 const visit = async (p: Page, path: string, tag: string, mustNot: string[]) => {
   await p.goto(`${BASE}${path}`); await p.waitForTimeout(3000); await shot(p, tag);
   const t = await textOf(p); const leaked = mustNot.filter((s) => t.includes(s));
-  return { leaked, text: t.slice(0, 300) };
+  return { leaked, text: t };   // full text: the Sample ribbon and the 1440 px sidebar pushed "not found" past a 300-character cut (7 Dec)
 };
 const v1 = await visit(pB, `/front-office/leads/${lA}`, "b-url-a-lead", ["Ada", "Walltest", A.leadEmail]);
 ok("W2 B types A's lead URL: nothing of A's lead shows", v1.leaked.length === 0, v1);
@@ -112,10 +112,16 @@ ok("W2 A types B's lead URL: nothing of B's lead shows", v3.leaked.length === 0,
 const own = await visit(pA, `/front-office/leads/${lA}`, "a-url-own-lead", []);
 ok("W2 control: A's own lead URL shows A's lead", own.text.includes("Ada") || (await textOf(pA)).includes("Ada"), own.text);
 
-// The browser's /cases pages send only x-actor (the Studio's simulated person, QA-622 / Q2), never the staff session:
+// The browser's /cases pages send the simulated person (x-actor) and, since #5518, a signed-in staff member's session as x-staff-session:
 const persona = await api("GET", `/runtime/cases/${cA}`, undefined, undefined, "user-O"), withSession = await api("GET", `/runtime/cases/${cA}`, undefined, tB, "user-O");
 console.log(`INFO  W2 API under the screen: GET A's case with x-actor user-O only = ${persona.status}; with B's session + x-actor user-O = ${withSession.status}`);
-ok("W2 API under the screen: the simulated person of firm A reads A's case with no staff session at all (QA-896)", persona.status !== 200, persona.status);
+// 7 Dec (qa R1.3): on a LOCAL copy the simulated person's door (x-actor alone) is Known gap Q2 and moved to QA-622 (#5518
+// question 1; Lead 44 on #5518: off a local copy every runtime route needs a staff session, fail-closed, proven by
+// tests/check_qa896_staff_session_door.ts). So this copy, which is local, reports it; B's session must still be refused.
+console.log(`INFO  W2 API (local simulator, Q2 -> QA-622): A's case with x-actor alone = ${persona.status} (off a local copy refused: not tested here, see check_qa896_staff_session_door)`);
+const viaDoor = await fetch(`${BASE}/api/runtime/cases/${cA}`, { headers: { "x-actor": "user-O", "x-staff-session": tB } });   // what web/src/lib/api.ts sends (#5518)
+const doorText = await viaDoor.text();
+ok("W2 API under the screen: B's staff session (x-staff-session, as the browser sends it) with firm A's simulated person gets 404 on A's case, nothing of it (QA-896)", viaDoor.status === 404 && !doorText.includes("Sample Client A") && !doorText.includes(`R13-A-`), [viaDoor.status, doorText.slice(0, 200)]);
 // ---- W3 API
 const before = sql(`select md5(string_agg(row_to_json(l)::text, '')) from fo_lead l where id = '${lA}'`);
 const gets = [`/front-office/leads/${lA}`, `/front-office/people/${peA}/engagement`, `/front-office/leads/${lA}/timeline`, `/runtime/cases/${cA}`];

@@ -105,7 +105,9 @@ try {
   };
   const ADMIN = await staff(A.id, "a-admin", "ADMIN"), AGENT = await staff(A.id, "a-agent", "CASE_OFFICER"), AGENT2 = await staff(A.id, "a-agent2", "CASE_OFFICER");
   const ctx = (firmId: string, staffId: string, keys: string[]) => ({ staffId, firmId, firmKey: "k", roles: [], keys, duties: [], authTime: Date.now(), via: "local" as const });
-  const adminCtx = ctx(A.id, ADMIN, [RESOLVE_UNMATCHED_KEY]), agentCtx = ctx(A.id, AGENT, []), agent2Ctx = ctx(A.id, AGENT2, []);
+  // PF-19ms (challenge M3): Link files only to a record the person may open (FO-2's rule): the Admin reads every lead and
+  // prospect (agent/prospect:show and view.all, with the firm's "everyone sees all" on).
+  const adminCtx = ctx(A.id, ADMIN, [RESOLVE_UNMATCHED_KEY, "agent/prospect:show", "agent/prospect:view.all"]), agentCtx = ctx(A.id, AGENT, []), agent2Ctx = ctx(A.id, AGENT2, []);
 
   const person = (firmId: string, email: string) => db.foPerson.create({ data: { firmId, givenNames: "Sample", familyName: "Person", email, createdBy: "seed:pf19mi" } });
   const lead = async (firmId: string, personId: string, state: "OPEN" | "CLOSED" | "ENGAGED" = "OPEN") => {
@@ -179,7 +181,7 @@ try {
     && decide([{ record: { kind: "a", id: PROS_A.id }, rule: "x" }, { record: { kind: "b", id: PROS_A.id }, rule: "x" }]).outcome === "unmatched");
 
   // ------------------------------------------------------------------------------------------- I4: link and learn
-  const listed = await inbox.list(adminCtx);
+  const listed = (await inbox.list(adminCtx)).items;
   const uFresh = listed.find((u) => u.emailId === eFresh!.id)!, uClosed = listed.find((u) => u.emailId === eClosed!.id)!;
   const l1 = await inbox.link(adminCtx, uFresh.id, { record: { kind: FO_PROSPECT, id: PROS_A.id }, learnAddress: true });
   const l0 = await inbox.link(adminCtx, uClosed.id, { record: { kind: FO_PROSPECT, id: PROS_A.id } });
@@ -199,12 +201,12 @@ try {
   const pTwoMail = mail("two@sample.example", "agent@firm-a.example"), pUnknown = mail("stranger@sample.example", "agent@firm-a.example"), pKnown = mail("client-a@sample.example", "agent@firm-a.example");
   const rp = await sync.syncMailbox(A.id, MINE_A);
   const ePTwo = await row(MINE_A, pTwoMail.id), ePUnknown = await row(MINE_A, pUnknown.id), ePKnown = await row(MINE_A, pKnown.id);
-  const ownerSees = (await inbox.list(agentCtx)).some((u) => u.emailId === ePTwo?.id), adminSees = (await inbox.list(adminCtx)).some((u) => u.emailId === ePTwo?.id), otherSees = (await inbox.list(agent2Ctx)).some((u) => u.emailId === ePTwo?.id);
+  const ownerSees = (await inbox.list(agentCtx)).items.some((u) => u.emailId === ePTwo?.id), adminSees = (await inbox.list(adminCtx)).items.some((u) => u.emailId === ePTwo?.id), otherSees = (await inbox.list(agent2Ctx)).items.some((u) => u.emailId === ePTwo?.id);
   ok("PF-19mi I5 pass: a personal mailbox's Unmatched email is listed to its owner; a matched one files", ownerSees && ePKnown?.filedId === PROS_A.id, { ownerSees, ePKnown });
   ok("PF-19mi I5 fail: an Admin holding the Unmatched key and another agent do not see it, and the Admin cannot link it (not found)",
     !adminSees && !otherSees && (await throwsCode(() => inbox.link(adminCtx, ePTwo!.unmatched!.id, { record: { kind: FO_LEAD, id: LEAD_TWO.id } }))) === "NOT_FOUND", { adminSees, otherSees });
   ok("PF-19mi I5 fail: an unknown sender in a personal mailbox is never stored (AG-10-69 rule 4)", ePUnknown === null && rp.skipped >= 1, { rp });
-  ok("PF-19mi I5 pass: the firm mailbox's entries are listed to the Admin, not to an agent without the key", (await inbox.list(adminCtx)).some((u) => u.mailbox === "FIRM") && !(await inbox.list(agent2Ctx)).some((u) => u.mailbox === "FIRM"));
+  ok("PF-19mi I5 pass: the firm mailbox's entries are listed to the Admin, not to an agent without the key", (await inbox.list(adminCtx)).items.some((u) => u.mailbox === "FIRM") && !(await inbox.list(agent2Ctx)).items.some((u) => u.mailbox === "FIRM"));
 
   // ------------------------------------------------------------------------------------------- I6: fetched twice
   const before = await db.msgEmail.count({ where: { firmId: A.id } });
@@ -227,7 +229,7 @@ try {
     !eCross?.filedId && JSON.stringify(eCross?.unmatched?.suggestions) === "[]" && (await db.msgEmail.count({ where: { firmId: B.id } })) === 0 && (await db.msgEmail.count({ where: { filedId: PROS_B.id } })) === 0, eCross);
   ok("PF-19mi I8 fail: firm B's run over firm A's mailbox id finds nothing (not connected in B)", (await sync.syncMailbox(B.id, INFO_A)).error === "not_connected");
   ok("PF-19mi I8 fail: firm B's Admin lists none of firm A's Unmatched and cannot link one (not found)",
-    (await inbox.list(ctx(B.id, ADMIN, [RESOLVE_UNMATCHED_KEY]))).length === 0 && (await throwsCode(() => inbox.link(ctx(B.id, ADMIN, [RESOLVE_UNMATCHED_KEY]), eCross!.unmatched!.id, { record: { kind: FO_PROSPECT, id: PROS_B.id } }))) === "NOT_FOUND");
+    (await inbox.list(ctx(B.id, ADMIN, [RESOLVE_UNMATCHED_KEY]))).items.length === 0 && (await throwsCode(() => inbox.link(ctx(B.id, ADMIN, [RESOLVE_UNMATCHED_KEY]), eCross!.unmatched!.id, { record: { kind: FO_PROSPECT, id: PROS_B.id } }))) === "NOT_FOUND");
   await sync.syncMailbox(B.id, INFO_B);
   ok("PF-19mi I8 pass: firm B's own mailbox is read in its own run (empty inbox, no error)", (await sync.syncMailbox(B.id, INFO_B)).error === null);
 

@@ -188,7 +188,9 @@ const OWNER = "representative@sample-firm.example.com", OFFICER = "user-o@sample
       await panel.locator("[data-act='close']").click(); await dialog.waitFor();
       await dialog.locator("[data-act-text]").fill("Refused; client informed (Sample).");
       // Another tab adds a filing that has no decision yet (a person added to the case: C6.13's Add filing, in SQL here).
-      sql(`set session_replication_role = replica; insert into filing (id, workspace_id, case_id, submission_group_id, subject_id, combination_key, mode, stage_id) select gen_random_uuid(), workspace_id, case_id, submission_group_id, gen_random_uuid(), combination_key, mode, stage_id from filing where id = '${R.filing}'`);
+      // CS-W4 part 2 (batch run 47777288985, Lead 50): the filing keeps its case's firm, as the app's Add filing writes it in
+      // the request's firm; without it the row has no firm and the wall on filing hides it from the case's firm.
+      sql(`set session_replication_role = replica; insert into filing (id, workspace_id, case_id, submission_group_id, subject_id, combination_key, mode, stage_id, firm_id) select gen_random_uuid(), workspace_id, case_id, submission_group_id, gen_random_uuid(), combination_key, mode, stage_id, firm_id from filing where id = '${R.filing}'`);
       await dialog.getByRole("button", { name: "Close the case" }).click();
       await dialog.locator("[data-act-refusal]").waitFor({ timeout: 15000 });
       ok("DS5 fail: Close with a filing undecided shows \"Every filing needs a decision…\" in the dialog and changes nothing",
