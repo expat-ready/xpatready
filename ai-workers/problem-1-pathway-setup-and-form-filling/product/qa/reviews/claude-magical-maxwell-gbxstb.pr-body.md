@@ -1,4 +1,4 @@
-Title: qa: capability R1.3 — Partial, clause 2 confirmed, clause 1 not (QA-897); QA-896 and QA-898 closed
+Title: qa: capability R1.3 — Partial, clause 2 confirmed, clause 1 not (QA-897); QA-896 and QA-898 closed; new j_3
 
 **What and why.** Lead 52's brief Q-3 (7 Dec 18:2x IST). [#5534](https://github.com/expat-ready/xpatready/pull/5534) (CS-W4 part 2: 21 more case tables walled) merged at 17:41 IST, so qa walked R1.3 (Walls between firms) on main's head `38064eb3a2` in isolated copies, read the GitHub runs on #5534's merge, and scored the row. Records and qa's own check only; no app code. Live AI off, US$0, no priced button.
 
@@ -20,7 +20,9 @@ Title: qa: capability R1.3 — Partial, clause 2 confirmed, clause 1 not (QA-897
 
 **Files.** `qa/CAPABILITIES.md` R1.3 row · `qa/clauses.tsv` (R1.3 c2 confirmed, c1 not) · `qa/BUGS.md` (QA-896, QA-898 out; QA-897 narrowed) · `history/qa-bugs-closed-2026-12-07-r13.md` · `qa/reports/2026-12-07-capability-R1.3.md` plus its folder (walk logs, rls-probe, suites; screenshots are local only, git-ignored) · the qa check above.
 
-**Questions for the tech lead** (in the report): (1) R1.3 has no `j_3.ts`, so no GitHub walk can carry its Works run id (P-339). Recommendation: a small row adds `tests/journeys/j_3.ts` from the two-firm walk before CS-W4 part 3 merges. (2) Clause 2 is confirmed while the gate's allow file still exempts 11 case entries, each with a reason: 5 still read by an ALLOW file, 5 on csw4's NEXT list, 1 counter. Recommendation: accept; the gap is clause 1's and closes with CS-W4 part 3.
+**New journey `studio/tests/journeys/j_3.ts`** (tests only; Lead 53 via desk 3, 18:5x IST: "yes, add tests/journeys/j_3.ts, tests only, in your qa PR"). It is qa's two-firm walk as a recorded journey: W1 screens, W2 by URL and under the screen, W3 API, W4 data (clause 1), ending at R1.4's first step (W5: with no firm set, the walk's two leads read nothing). Locally through `walk.mjs` on this branch: 33 PASS, 1 FAIL (W4 `runtime_case`, QA-897), as expected on main until CS-W4 part 3. The desk dispatches walks.yml "j_3" on this branch, and R1.3 is scored on that run's id.
+
+**Questions for the tech lead** (in the report; question 1 answered by Lead 53: add j_3): (1) R1.3 has no `j_3.ts`, so no GitHub walk can carry its Works run id (P-339). Recommendation: a small row adds `tests/journeys/j_3.ts` from the two-firm walk before CS-W4 part 3 merges. (2) Clause 2 is confirmed while the gate's allow file still exempts 11 case entries, each with a reason: 5 still read by an ALLOW file, 5 on csw4's NEXT list, 1 counter. Recommendation: accept; the gap is clause 1's and closes with CS-W4 part 3.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

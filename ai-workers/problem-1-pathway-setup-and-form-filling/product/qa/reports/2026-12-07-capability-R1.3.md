@@ -55,5 +55,8 @@ Not rerun this round. No app code was changed since 6 Dec's R1.3 coverage beyond
 1. **R1.3 has no recorded journey (`j_3.ts`), so walks skip it ("nothing to walk").** P-339 needs a GitHub run id for Works. Recommendation: a small qa or runtime row adds `tests/journeys/j_3.ts` from `check_qa_r13_two_firm_walk.ts` (W1, W2, W4). Then CS-W4 part 3's merge has a recorded walk, and the row can read Works on it.
 2. **Clause 2 and the remaining case tables.** I confirmed clause 2: the gate exists and runs real walls in every batch. Its allow file still exempts 11 case entries, each with a reason. 5 are still read by an ALLOW file, 5 are on csw4's NEXT list (no ALLOW reader; the reader check skips them), and 1 is the counter. check_csw4_walls fails if any other exempted table loses its last ALLOW reader. Recommendation: accept, since the gap is clause 1's (QA-897) and closes with CS-W4 part 3.
 
+## j_3 (added after Lead 53's answer to question 1)
+`studio/tests/journeys/j_3.ts`, tests only. It walks W1-W4 as above, then W5 at R1.4's first step: as the app role with no firm set, the walk's two leads read 0. Locally through `walk.mjs`: 33 PASS, 1 FAIL (W4 `runtime_case`, QA-897). The GitHub run the desk dispatches on this branch sets R1.3's run id.
+
 ## Suggestions
 * j_3 recorded journey (above). *Needed for the proof* · *Capability*.
