@@ -250,7 +250,7 @@ try {
   // ------------------------------------------------------------------- the stand-in below still signs in (the demo's way)
   const s = await newPage(); await s.goto(`${BASE}/account`);
   await s.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 20_000 });
-  await s.getByLabel("Firm key").fill("sample-firm"); await s.getByLabel("Work email").fill(R); await s.getByRole("button", { name: "Sign in" }).click();
+  await s.getByLabel("Firm key").fill("sample-firm"); await s.getByLabel("Work email").fill(R); await s.getByRole("button", { name: "Sign in", exact: true }).click();
   ok("PF-4bs 3a: the local stand-in below the password still signs in by firm key and email (its button and labels unchanged)", await signedInAs(s, R));
   ok("PF-4bs 3a: no page error in any browser", errors.length === 0, errors);
 } finally {

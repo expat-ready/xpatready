@@ -144,7 +144,7 @@ try {
   await axe("Confirm (done)", p); await shot(p, "s3b-confirmed-1440");
   await p.locator("[data-signup-sign-in]").click();
   await p.locator("[data-sign-in-card]").waitFor({ timeout: 20_000 });
-  await p.getByLabel("Firm key").fill(firmKey); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByLabel("Firm key").fill(firmKey); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.locator("[data-account], [data-terms-page]").first().waitFor({ timeout: 20_000 });
   ok("PF-5s1 DW1: the Owner lands on the sign-in and signs in; the terms accepted at sign-up are not asked again", (await p.locator("[data-account]").count()) === 1 && (await p.locator("[data-terms-page]").count()) === 0);
   await shot(p, "s4-signed-in-1440");
