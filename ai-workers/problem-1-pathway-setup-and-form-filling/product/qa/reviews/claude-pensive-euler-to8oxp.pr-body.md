@@ -44,7 +44,14 @@ Title: pipeline: lead-sync can never freeze the main copy (SB-1)
 
 Duplicate check: searched open PRs for "lead-sync" on 7 Dec (GitHub search: 5 hits, all PF-19 mail rows or records that only mention the word; none changes lead-sync) and origin/main 7f07ae66f: none.
 
-REVIEWER_LINE
+**Fresh review** (separate Opus agent; it did not build this). No Blocker or Major. It rebuilt the real failure with `chattr +i` on `.claude/skills` (a true read-only folder, even for root). A raw `git merge --abort` printed "unable to unlink … Could not reset index", as on 7 Dec. `lead-sync.sh start` then removed MERGE_HEAD, put the other files back, kept the patch, and refused naming only the skill file, with the exact `git checkout HEAD -- …` command. Minor findings, left for a follow-up row so this lands by 15:00 (each one fails safe; none leaves a merge in progress):
+1. The "7 Dec sequence" test's read-only folder is not touched by the in-progress merge, so the case where an unwritable file stays different from HEAD and the start refuses naming it is checked only by the reviewer's hand run. Follow-up: main changes the skill in that setup, plus a case that expects that refusal.
+2. A merge that fails for a reason other than a conflict (a single file the sandbox denies inside a writable folder) shows the text "conflicts in a record or a commit hook refused it ()". The tree is safe; only the wording is wrong.
+3. Run sandboxed right after the real incident, the start refuses (terminal command) instead of fast-forwarding past the stuck file. The SessionStart hook runs outside the sandbox and recovers fully.
+4. and 5. The gate's parser misses some forms (`/usr/bin/git`, `bash -c`, quoted paths, `-C "<path with spaces>"`, stash pop, restore). It blocks some harmless ones (`checkout -b`, a commit message containing "; git merge").
+6. Add `--binary` to the patch kept at step 0. 7. Without gtimeout on the Mac, the second fetch is bounded only by the low-speed limit. 8. An untracked file that origin/lead adds blocks the fast-forward; that refusal is clean. 9. Small points: awk -v and backslashes; unquoted paths in printed commands; the write probe can touch a dev server's watch.
+
+Reviewer: Approve 583372bdfe2235ee92d523be9e807e54845d16b8 (code head; the commit after it adds only this PR body)
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
