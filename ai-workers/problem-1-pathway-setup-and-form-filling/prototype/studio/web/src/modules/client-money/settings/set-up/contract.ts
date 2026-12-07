@@ -3,6 +3,8 @@
 import { z } from "zod";
 
 export const SETTINGS_PATH = "/front-office/money/payment-settings";
+/** The one body the set-up takes: an empty body changes nothing (PF-28). */
+export const SET_UP = { setUp: true } as const;
 export const PaymentSettings = z.object({ saved: z.boolean(), savedAt: z.string().nullable() });
 export const SetUpDone = z.object({ saved: z.literal(true), created: z.boolean(), savedAt: z.string().nullable() });
 export const WORDS = {

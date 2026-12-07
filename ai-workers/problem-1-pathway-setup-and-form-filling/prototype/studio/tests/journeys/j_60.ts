@@ -139,7 +139,7 @@ try {
   const yesShown = await owner.locator("[data-trust-question]").waitFor({ timeout: 15_000 }).then(() => true, () => false);
   if (yesShown) await owner.locator("[data-trust-answer=YES]").click();
   const trustOn = await owner.locator("[data-trust-saved=YES]").waitFor({ timeout: 15_000 }).then(() => true, () => false);
-  const setB = await api(tok.S, "POST", "/front-office/money/payment-settings", {});
+  const setB = await api(tok.S, "POST", "/front-office/money/payment-settings", { setUp: true });
   // Firm A: registered for tax in Ontario (Sample tax number), trust details empty for now (W5); firm B: tax as A's.
   for (const f of [A, B]) sql(`update money_payment_settings set tax_registered = true, tax_number = '123456789RT0001', trust_details = null where firm_id = '${f}'`);
   note("stand-in: tax registration (Ontario) and empty trust details written by SQL (Getting paid's Tax and Payment details sections have no write route yet: concept gap G1)");

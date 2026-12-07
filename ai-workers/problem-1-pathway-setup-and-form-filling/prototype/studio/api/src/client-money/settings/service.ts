@@ -15,8 +15,9 @@ import { requireStepUp } from "../../platform/identity/session/step-up.ts";
 import { parse } from "../invoices/drafts.ts";
 
 type Tx = Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0];
-/** No field is set here: the body is empty, and a firm named in it is refused (never another firm's settings). */
-const SetUpIn = z.object({}).strict();
+/** The set-up says so (`{ "setUp": true }`): an empty or missing body changes nothing (PF-28: "an empty body may pass only
+ *  when it changes nothing"); any other field, a firm named in it included, is refused (never another firm's settings). */
+const SetUpIn = z.object({ setUp: z.literal(true) }).strict();
 export const OWNER_ONLY_WORDS = "Only the firm's Owner sets up payments.";
 
 export class PaymentSettingsSetUp {
@@ -28,10 +29,10 @@ export class PaymentSettingsSetUp {
     return { saved: !!s, savedAt: s?.createdAt.toISOString() ?? null };
   }
 
-  /** POST /payment-settings: the Owner creates the firm's payment settings once; again answers the same, changing nothing. */
+  /** POST /payment-settings `{ "setUp": true }`: the Owner creates the firm's payment settings once; again answers the same, changing nothing. */
   async setUp(ctx: StaffContext, body: unknown) {
     if (!ctx.roles.includes("OWNER")) forbidden(OWNER_ONLY_WORDS, "OWNER_ONLY");
-    parse(SetUpIn, body ?? {});
+    parse(SetUpIn, body);
     requireStepUp(ctx, this.clock.now().getTime(), "setting up payments");
     const firmId = firmScope(ctx.firmId).firmId, by = `staff:${ctx.staffId}`;
     return this.db.$transaction(async (tx) => {

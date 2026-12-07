@@ -9,7 +9,7 @@ import { usePlatformStaff } from "@/modules/platform/frame";
 import { staffApi, StaffApiError, useStaffToken } from "@/modules/platform/session";
 import { ConfirmItsYou, staffChange, takeWaiting } from "@/modules/platform/staff/step-up";
 import { GETTING_PAID_HOME } from "../card-payments/contract";
-import { PaymentSettings, SETTINGS_PATH, SetUpDone, WORDS } from "./contract";
+import { PaymentSettings, SET_UP, SETTINGS_PATH, SetUpDone, WORDS } from "./contract";
 
 const WAIT_ID = "payment-settings";   // the change kept across "Confirm it's you" (one per page, never a person's id)
 /** A Cancel survives the remount after a sign-in again (module state), as Card payments keeps it. */
@@ -33,12 +33,12 @@ export function PaymentsSetUpSection() {
     if (sending.current) return;   // one save however fast the clicks
     sending.current = true; setBusy(true); setProblem(null);
     try {
-      const r = SetUpDone.parse(await staffChange(SETTINGS_PATH, {}));
+      const r = SetUpDone.parse(await staffChange(SETTINGS_PATH, SET_UP));
       setSaid(r.created ? WORDS.done : WORDS.already);
       await qc.invalidateQueries({ queryKey: ["fo", "money"] });
       requestAnimationFrame(() => box.current?.focus());
     } catch (e) {
-      if (e instanceof StaffApiError && e.problem.code === "STEP_UP_REQUIRED") { cancelled = false; setAsk({ staffId: WAIT_ID, path: SETTINGS_PATH, json: {}, method: "POST", what: "", need: "set up payments", detail: "Your payment settings are saved after you sign in." }); return; }
+      if (e instanceof StaffApiError && e.problem.code === "STEP_UP_REQUIRED") { cancelled = false; setAsk({ staffId: WAIT_ID, path: SETTINGS_PATH, json: SET_UP, method: "POST", what: "", need: "set up payments", detail: "Your payment settings are saved after you sign in." }); return; }
       setProblem(e instanceof StaffApiError ? e.message : WORDS.failed);
     } finally { sending.current = false; setBusy(false); }
   };
