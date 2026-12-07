@@ -409,3 +409,5 @@ The 15 register rows E3 rewrote to the gate of 3 Dec (#4684), word for word as t
 | P-822 | `pr-suites` green before the label (partly reverses P-651 (2)). | CI: queue-gate (owed, OS-3) | 25 Nov |
 | P-734 | Daily number Proven; focus-list brief guard: `rules/tech-lead.md` › P-734. | script: check-focus-list.sh (#2254) | 19 Nov |
 | IDX-17 | Word for word in `rules/tech-lead.md` › IDX-17 (moved 2 Dec, size wall). | CI: queue-gate.sh FULL_FROM; script: records-only.sh | 2 Dec |
+
+* **SB-1** (founder order 7 Dec, P-214; Lead 47's ruling): No git merge, merge --abort, reset --hard or checkout that touches `.claude/skills` from a sandboxed Bash in the main copy; lead-sync.sh does merges there. CURRENT-LEAD.md conflicts take the Lead branch's side (main's `current_desk:` line kept only when the branch has none). Enforced by `tools/lead-sync-gate.sh` (PreToolUse Bash) and `tools/lead-sync.sh` (merge-tree precheck, safe abort); test `tools/check-lead-sync.sh`.

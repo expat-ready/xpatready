@@ -56,6 +56,7 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 | F-7Nov | Never run guard or test suites in the main copy: use a scratch clone. | prose | 7 Nov |
 | P-440 | This page is refreshed at every hand-over and lags DECISIONS by at most 3 rows. | script: check-docs.sh (RULES LAG; its test check-rules-lag went with the switch, #4684, 3 Dec) | 9 Nov; E3 7 Dec |
 | P-637 | No founder click to merge: Mergify merges on green checks (since the switch, #4684, 3 Dec); the label-era row word for word in `rules/tech-lead.md` › P-637 line. | CI: .mergify.yml (the queue gate's label step went with the switch) | 16 Nov; E3 7 Dec |
+| SB-1 | Word for word in `rules/tech-lead.md` › SB-1 line (founder order 7 Dec, P-214). | hook: lead-sync-gate.sh | 7 Dec |
 | IDX-40 | P-651, IDX-10 (P-539, P-617), IDX-8, P-686, P-699, IDX-21 stand: word for word in `rules/tech-lead.md` › IDX-40. | prose | 5 Dec |
 | IDX-7 | Dated rulings (P-616, P-619, P-620, P-621 and the rest) stand as recorded; the list word for word in `rules/goal-and-order.md`. | prose | 15 Nov |
 | P-685 | Old drafts with a matching Approve are made ready by the Lead, never the founder (its pr-ready script went with the switch, #4684, 3 Dec). | prose | 17 Nov; E3 7 Dec |
