@@ -8,6 +8,7 @@
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
+import { FoldArrow } from "@/components/fold-out";
 import { Button, Dialog, Notice, Pill } from "@/components/ui/controls";
 import { useToast } from "@/lib/api";
 import { PlatformFrame } from "@/modules/platform/frame";
@@ -108,7 +109,7 @@ function Mailboxes({ kind }: { kind: Kind }) {
         {!v.provider ? <Notice tone="info"><span data-mailbox-not-set-up>{WORDS.notSetUp}</span></Notice> : (
           <>
             <div>
-              <Button ref={connectBtn} aria-expanded={offer} aria-controls="mb-providers" disabled={busy} onClick={() => setOffer((o) => !o)} data-mailbox-connect>{WORDS.connect}</Button>
+              <Button ref={connectBtn} aria-expanded={offer} aria-controls="mb-providers" disabled={busy} onClick={() => setOffer((o) => !o)} data-mailbox-connect><FoldArrow open={offer} />{WORDS.connect}</Button>
             </div>
             {offer ? (
               <div id="mb-providers" className="flex flex-wrap gap-2" data-mailbox-providers>

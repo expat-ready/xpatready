@@ -71,7 +71,7 @@ export const WORDS = {
   pick: "Choose a record first.",
   more: (n: number) => `and ${n} more`,
   via: (v: string) => `via ${v}`,
-  emailSection: "Email",
+  emailSection: "Emails",   // not "Email": the record page already has a field named Email (QA-779; Lead 46 on #5621)
   noEmail: "No email on this record yet.",
   noText: "(no text)",
   shownOf: (shown: number, total: number) => `Showing the newest ${shown} of ${total} emails.`,

@@ -7,6 +7,7 @@
 // Reply is PR 2 (PF-19mi part 2's send).
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
+import { FoldArrow } from "@/components/fold-out";
 import { Button, Notice, Pill } from "@/components/ui/controls";
 import { staffApi, StaffApiError, useMe, useStaffToken } from "@/modules/platform/session";
 import { KEY, RecordEmail, WORDS, type EmailThread } from "./contract";
@@ -21,7 +22,7 @@ function Thread({ t }: { t: EmailThread }) {
       <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}
         className="flex w-full flex-col items-start gap-0.5 rounded-lg px-4 py-3 text-left outline-none hover:bg-text/5 focus-visible:ring-[3px] focus-visible:ring-ring/50" data-email-thread-toggle>
         <span className="flex w-full flex-wrap items-center gap-2">
-          <span className="min-w-0 flex-1 text-sm font-medium [overflow-wrap:anywhere]">{t.subject ?? "(no subject)"}</span>
+          <FoldArrow open={open} /><span className="min-w-0 flex-1 text-sm font-medium [overflow-wrap:anywhere]">{t.subject ?? "(no subject)"}</span>
           <Pill>{t.count === 1 ? "1 email" : `${t.count} emails`}</Pill>
         </span>
         <span className="text-xs text-text-muted [overflow-wrap:anywhere]">{last.direction === "OUTBOUND" ? "Sent" : `From ${last.from}`} · {when(t.lastAt)} · {WORDS.via(t.via)}</span>
