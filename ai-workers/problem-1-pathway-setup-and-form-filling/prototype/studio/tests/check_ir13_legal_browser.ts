@@ -19,6 +19,13 @@ import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4613), DBNAME = process.argv[3] ?? "xr_studio_screens_ir13";
+// IR-9 (#5590) shows a date-like version as words ("sample-2026-11-15" → "15 Nov 2026"): the same rule as its
+// `versionWords` (web/src/modules/platform/terms/contract.ts there), copied so this check passes with either wording
+// whichever of the two merges first (Lead 49 on #5628).
+const versionWords = (version: string) => {
+  const m = /^(?:sample-)?(\d{4})-(\d{2})-(\d{2})$/.exec(version.trim()), d = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null;
+  return !m || !d || d.getUTCDate() !== +m[3] ? version : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).replace("Sept", "Sep");
+};
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const NO_COUNSEL = "Unconfirmed: no counsel";
@@ -63,7 +70,7 @@ try {
     await terms(p);
     const link = p.locator(`[data-signup-term="${kind}"] a`);
     const item = (await p.locator(`[data-signup-term="${kind}"]`).textContent()) ?? "";
-    ok(`IR-13 L1: sign-up names ${kind}'s recorded version (${rec.version})`, item.includes(rec.version), item);
+    ok(`IR-13 L1: sign-up names ${kind}'s recorded version (${rec.version})`, item.includes(rec.version) || item.includes(versionWords(rec.version)), item);
     const [tab] = await Promise.all([p.context().waitForEvent("page"), link.click()]);
     tab.on("pageerror", (e) => errors.push(String(e)));
     await tab.locator("[data-legal]").waitFor({ timeout: 20_000 });
