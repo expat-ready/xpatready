@@ -20,6 +20,7 @@ import { useSources } from "./source-filter";
 import { staffApi, StaffApiError } from "./session";
 import { DuplicateHint, hintAnnouncement, keptLine, unmatchedDetails, type DupChoice } from "../duplicates/duplicate-hint";
 import { checkBody, useDuplicateCheck } from "../duplicates/use-duplicate-check";
+import { sureOr } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 /** Sample (no source list in AG-02 for a typed-in lead): offered after the sources the adder already sees. */
 const SAMPLE_SOURCES = ["Phone call", "Walk-in", "Email", "Referral"];
 const EMPTY = { givenNames: "", familyName: "", email: "", phone: "", source: "", note: "" };
@@ -113,7 +114,7 @@ export function AddLeadPanel({ open, onOpenChange }: { open: boolean; onOpenChan
   return (
     <Panel open={open} onOpenChange={(o) => { if (!save.isPending) onOpenChange(o); }}
       // Escape, the overlay or the X never throw away a half-typed enquiry without asking (review S4).
-      confirmClose={() => !save.isPending && (Object.values(f).every((v) => !v.trim()) || window.confirm("Discard this lead? What you typed is not saved."))} title="Add a lead" description="For a phone call, a walk-in or an email. You will own the lead."
+      confirmClose={() => !save.isPending && sureOr(Object.values(f).every((v) => !v.trim()), { message: "Discard this lead?", detail: "What you typed is not saved." })} title="Add a lead" description="For a phone call, a walk-in or an email. You will own the lead."
       footer={<>
         <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} disabled={save.isPending}>Cancel</Button>
         <Button type="button" busy={save.isPending && !matches} disabled={!!matches}  className="h-auto min-h-9 min-w-0 max-w-full shrink whitespace-normal py-1.5 text-left [overflow-wrap:anywhere]" title={matches ? "Choose above: use the person on file, or add as new." : choice?.kind === "person" && choice.name.length > 40 ? `Add lead to ${choice.name}` : undefined} onClick={() => send()}>{choice?.kind === "person" ? `Add lead to ${short(choice.name)}` : "Save lead"}</Button>

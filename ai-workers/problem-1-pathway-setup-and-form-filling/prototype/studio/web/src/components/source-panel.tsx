@@ -10,6 +10,7 @@ import { api, ApiError, useApi, useSessionView, useToast } from "@/lib/api";
 import { Button, Field, Input, Notice, Panel, Pill, Textarea } from "@/components/ui/controls";
 import { Spinner } from "@/components/ui/spinner";
 import { fmtDate } from "@/components/status";
+import { sureOr, whenSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 /** §5 chips, word for word. */
 export const SOURCE_CHIP = {
@@ -49,8 +50,9 @@ export function SourcePanel({ id, item, onClose, returnFocus, note }: { id: stri
   const dirty = React.useRef(new Set<string>());
   const setDirty = React.useCallback((address: string, on: boolean) => { on ? dirty.current.add(address) : dirty.current.delete(address); }, []);
   React.useEffect(() => { if (!item) dirty.current.clear(); }, [item]);
-  const confirmClose = () => !dirty.current.size || window.confirm("Discard the source you typed? It is not saved.");
-  const close = () => { if (confirmClose()) { dirty.current.clear(); onClose(); } };
+  const ask = { message: "Discard the source you typed?", detail: "It is not saved." };
+  const confirmClose = () => sureOr(!dirty.current.size, ask);
+  const close = () => whenSure(!dirty.current.size, ask, () => { dirty.current.clear(); onClose(); });
   // Break m9: the panel opens before its numbers load, so focus first sits on the panel itself; once they load it moves
   // to the first field (or button), as every other panel does.
   React.useEffect(() => {

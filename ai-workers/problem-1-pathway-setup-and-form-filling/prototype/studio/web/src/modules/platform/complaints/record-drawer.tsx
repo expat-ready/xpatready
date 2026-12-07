@@ -10,6 +10,7 @@ import { useToast } from "@/lib/api";
 import { usePlatformStaff } from "../frame";
 import { staffApi, StaffApiError, staffToken } from "../session";
 import { CATEGORY, CHANNEL, Handlers, has, KEY, KIND, nowLocal, Recorded, zonedToIso, zoneName } from "./contract";
+import { askConfirm, onceSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 export type Linked = { kind: "FRONT_OFFICE_PERSON" | "CASE_PARTY"; id: string; name: string };
 type Form = { subjectKind: string; complainantName: string; complainantContact: string; receivedAt: string; channel: string; category: string; summary: string; handlerStaffId: string };
@@ -43,7 +44,10 @@ export function RecordDrawer({ open, onOpenChange, linked, zone, returnFocus }: 
   }, [open]);   // eslint-disable-line react-hooks/exhaustive-deps -- a fresh form each time it opens
   React.useEffect(() => { if (zone && !f.receivedAt) setF((x) => ({ ...x, receivedAt: nowLocal(zone) })); }, [zone]);   // eslint-disable-line react-hooks/exhaustive-deps -- the zone arrives once
   const set = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => { touched.current = true; const v = e.target.value; setF((x) => { const next = { ...x, [k]: v }; kept = { staffId: me.staffId, form: next }; return next; }); };
-  const discard = () => { if (touched.current && !window.confirm("Discard the complaint you started?")) return false; kept = null; return true; };
+  const discard = (): boolean | Promise<boolean> => {
+    if (!touched.current) { kept = null; return true; }
+    return askConfirm("Discard the complaint you started?").then((yes) => { if (yes) kept = null; return yes; });
+  };
   const save = useMutation({
     mutationFn: async () => {
       const body: Record<string, unknown> = { subjectKind: f.subjectKind, receivedAt: f.receivedAt && zone ? zonedToIso(f.receivedAt, zone) : "", channel: f.channel || undefined, category: f.category || undefined, summary: f.summary, handlerStaffId: f.handlerStaffId };
@@ -73,7 +77,7 @@ export function RecordDrawer({ open, onOpenChange, linked, zone, returnFocus }: 
   return (
     <Panel open={open} onOpenChange={onOpenChange} title="Record a complaint" description="It goes on the firm's complaints record and is never deleted." returnFocus={returnFocus}
       confirmClose={discard}
-      footer={<><Button variant="ghost" onClick={() => { if (discard()) onOpenChange(false); }}>Cancel</Button><Button type="submit" form="pf-complaint-record" busy={save.isPending} disabled={!zone}>Record the complaint</Button></>}>
+      footer={<><Button variant="ghost" onClick={() => onceSure(discard(), () => onOpenChange(false))}>Cancel</Button><Button type="submit" form="pf-complaint-record" busy={save.isPending} disabled={!zone}>Record the complaint</Button></>}>
       <form id="pf-complaint-record" noValidate className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (sending.current) return; sending.current = true; save.mutate(); }} data-record-drawer>
         {restored ? <Notice tone="info" title="Your session ended">We kept what you typed. It was not recorded yet: check it and record it.</Notice> : null}
         <div ref={summary} tabIndex={-1} className="outline-none">{err ? <Notice tone="danger" title="There is a problem">{Object.keys(fields).length ? <ul className="list-disc pl-4">{Object.entries(fields).map(([k, v]) => <li key={k}>{LABEL[k] ?? k}: {v}</li>)}</ul> : err.message}</Notice>

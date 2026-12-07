@@ -10,6 +10,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Button, Field, Notice, Panel, Textarea } from "@/components/ui/controls";
 import { staffApi, StaffApiError } from "../session";
 import { BODY_MAX, FILE_TYPES, fieldOf, MAX_FILES, pageOf, Raised } from "./support-contract";
+import { sureOr, whenSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 export function RaisePanel({ open, onOpenChange, returnFocus }: { open: boolean; onOpenChange: (o: boolean) => void; returnFocus: () => HTMLElement | null }) {
   const qc = useQueryClient(), loc = useLocation();
@@ -39,9 +40,9 @@ export function RaisePanel({ open, onOpenChange, returnFocus }: { open: boolean;
     } finally { sending.current = false; setBusy(false); }
   };
   const dirty = !sent && (!!body.trim() || files.length > 0);
-  const close = () => { if (!dirty || window.confirm("Discard your message?")) onOpenChange(false); };   // break m2: the footer's Close asks too
+  const close = () => whenSure(!dirty, "Discard your message?", () => onOpenChange(false));   // break m2: the footer's Close asks too
   return (
-    <Panel open={open} onOpenChange={onOpenChange} returnFocus={returnFocus} confirmClose={() => !dirty || window.confirm("Discard your message?")}
+    <Panel open={open} onOpenChange={onOpenChange} returnFocus={returnFocus} confirmClose={() => sureOr(!dirty, "Discard your message?")}
       title="Ask for help" description="Tell us what you need. We answer in Help & support."
       footer={sent ? <Button variant="ghost" onClick={() => onOpenChange(false)}>Close</Button>
         : <><Button variant="ghost" onClick={close}>Close</Button><Button type="submit" form="raise-form" busy={busy} disabled={!body.trim()} data-raise-send>Send</Button></>}>

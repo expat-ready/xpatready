@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { FoldArrow } from "@/components/fold-out";
 import { can, KEY, type Me } from "./contract";
 import { staffApi, StaffApiError } from "./session";
+import { sureOr } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 const LOG_CALL = "agent/prospect:log-call", NOTE_MAX = 5000, FIRST = 10;
 const Line = z.object({ at: z.string(), kind: z.enum(["AUDIT", "EVENT", "CALL", "NOTE"]), type: z.string(), actor: z.string().nullable(), actorName: z.string().nullable(), summary: z.string(), refId: z.string().nullable() });
@@ -126,7 +127,7 @@ function LogCall({ prospectId, name, close, done, back }: { prospectId: string; 
     // Break M1 / review M3: focus goes back to "Log a call"; break M2: Escape or a click outside never throws away what was
     // typed without asking, and never closes the panel while the call is being saved (break m7).
     <Panel open onOpenChange={(o) => { if (!o) close(); }} returnFocus={back}
-      confirmClose={() => !log.isPending && (log.isSuccess || (!outcome && !at && !minutes && !notes.trim()) || window.confirm("Discard this call? What you typed is not saved."))} title="Log a call" description={`${name}. The call is kept on this prospect's timeline.`}
+      confirmClose={() => !log.isPending && sureOr(log.isSuccess || (!outcome && !at && !minutes && !notes.trim()), { message: "Discard this call?", detail: "What you typed is not saved." })} title="Log a call" description={`${name}. The call is kept on this prospect's timeline.`}
       footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button busy={log.isPending} onClick={() => submit()} data-log-call-save>Log the call</Button></>}>
       <form onSubmit={submit} className="flex flex-col gap-4" data-log-call-form>
         {error && !["outcome", "when", "seconds", "direction", "notes"].includes(error.field) ? <Notice tone="danger" title="The call was not logged">{error.text}</Notice> : null}

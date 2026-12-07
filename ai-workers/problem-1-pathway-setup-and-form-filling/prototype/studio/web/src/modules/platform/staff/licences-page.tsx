@@ -11,6 +11,7 @@ import { PlatformFrame } from "../frame";
 import { staffApi, StaffApiError, useStaffToken } from "../session";
 import { Licence, LicenceConflict, LicenceForm, sameLicence } from "../account/licence-form";
 import { StaffList, STATUS_WORDS } from "./contract";
+import { sureOr, whenSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 const Row = Licence.extend({ staffId: z.string(), displayName: z.string(), status: z.string() });
 type Row = z.infer<typeof Row>;
@@ -26,7 +27,7 @@ function Body() {
   const opener = React.useRef<HTMLElement | null>(null), heading = React.useRef<HTMLHeadingElement>(null);
   const dirty = React.useRef(false), saved = React.useRef<string | null>(null);
   /** Typed changes are not dropped without asking (break m6, review m3). */
-  const close = () => { if (!dirty.current || window.confirm("Discard the licence you typed?")) { dirty.current = false; setEditing(null); } };
+  const close = () => whenSure(!dirty.current, "Discard the licence you typed?", () => { dirty.current = false; setEditing(null); });
   /** Focus after the panel: the saved person's Change button (an added row's Add button is gone), else the opener, else the heading (review MJ-2). */
   const back = () => (saved.current ? document.querySelector<HTMLElement>(`[data-licence-row="${saved.current}"] [data-licence-change]`) : null) ?? (opener.current?.isConnected ? opener.current : heading.current);
   if (q.isError) return <Notice tone="danger" title="Not available"><span data-licences-refused>{q.error instanceof StaffApiError ? q.error.message : "Could not load the licences. Please try again."}</span></Notice>;
@@ -71,7 +72,7 @@ function Body() {
           <span className="text-sm [overflow-wrap:anywhere]">{s.displayName}</span>
           <Button variant="outline" size="sm" aria-label={`Add licence for ${s.displayName}`} onClick={open({ staffId: s.id, name: s.displayName, start: null })} data-licence-add>Add licence</Button></li>)}</ul></section> : null}
       <Panel open={!!editing} onOpenChange={(o) => { if (!o) { dirty.current = false; setEditing(null); } }} title={editing ? `Licence: ${editing.name}` : "Licence"} returnFocus={back}
-        confirmClose={() => !dirty.current || window.confirm("Discard the licence you typed?")}>
+        confirmClose={() => sureOr(!dirty.current, "Discard the licence you typed?")}>
         {editing ? <LicenceForm key={editing.staffId} start={editing.start} save={save} onCancel={close} onDirty={(d) => { dirty.current = d; }} /> : null}
       </Panel>
     </div>

@@ -14,6 +14,7 @@ import { staffApi, StaffApiError, useStaffToken } from "@/modules/platform/sessi
 import { StaffList } from "@/modules/platform/staff/contract";
 import { allZones } from "../../booking-public/time";
 import { base, CONFIGURE, HourSet, HourSets, nextDay, offWords, TimeOffList, wallIso, WEEK, type HourSet as Set } from "./contract";
+import { sureOr, onceSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 const NO_HOURS = "You offer no times on the booking page. Staff can still book you, with a warning.";
 const NOT_MOVED = "Existing bookings are not moved.";
@@ -25,7 +26,7 @@ let keys = 0;
  *  asks first, in the house Dialog guard's words. */
 const unsaved = { current: false };
 const DISCARD = "Discard your unsaved changes?";
-const mayLeave = () => !unsaved.current || window.confirm(DISCARD);
+const mayLeave = () => sureOr(!unsaved.current, DISCARD);
 /** Break M3: the place the keyboard goes once the next answer is drawn ("heading": the set's title). */
 const focusNext = { current: null as null | "heading" };
 /** "Add hours": 09:00-17:00 on an empty day, else the hour after the day's last window (an editable starting value). */
@@ -53,7 +54,7 @@ function Viewing({ staffId, onChange }: { staffId: string | null; onChange: (id:
   return (
     <div className="w-full sm:w-72" data-viewing>
       <Field label="Viewing" hint={list.isError ? why(list.error) : "Choose a colleague to set their hours and time off."}>
-        <Select value={staffId ?? ""} onChange={(e) => { if (mayLeave()) { unsaved.current = false; onChange(e.target.value || null); } else e.target.value = staffId ?? ""; }} title="Choose a colleague">
+        <Select value={staffId ?? ""} onChange={(e) => { const v = e.target.value || null; onceSure(mayLeave(), () => { unsaved.current = false; onChange(v); }); }} title="Choose a colleague">
           <option value="">{me.displayName} (you)</option>
           {people.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
           {staffId && !people.some((p) => p.id === staffId) ? <option value={staffId}>Another colleague</option> : null}
@@ -69,7 +70,7 @@ function SetList({ sets, chosen, onChoose, onAdd }: { sets: Set[]; chosen: strin
       <ul className="flex flex-col gap-1">
         {sets.map((s) => (
           <li key={s.id}>
-            <button type="button" onClick={() => { if (s.id !== chosen && mayLeave()) { unsaved.current = false; onChoose(s.id); } }} aria-current={s.id === chosen ? "true" : undefined} data-set={s.name}
+            <button type="button" onClick={() => { if (s.id !== chosen) onceSure(mayLeave(), () => { unsaved.current = false; onChoose(s.id); }); }} aria-current={s.id === chosen ? "true" : undefined} data-set={s.name}
               className={cn("flex min-h-10 w-full items-center justify-between gap-2 rounded-lg px-3 text-left text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", s.id === chosen ? "bg-primary/10 font-medium text-text-link" : "hover:bg-text/5")}>
               <span className="min-w-0 [overflow-wrap:anywhere]">{s.name}</span>
               {s.isDefault ? <span className="rounded-full border border-border px-2 text-xs text-text" data-default>Default</span> : null}
@@ -143,7 +144,7 @@ function WeekEditor({ set, path, onSaved, onDeleted, reload }: { set: Set; path:
     catch (x) { refused(x); } finally { setBusy(null); }
   };
   const makeDefault = async () => {
-    if (!mayLeave()) return;
+    if (!(await mayLeave())) return;
     setBusy("default"); setProblem(null);
     try { onSaved(HourSet.parse(await staffApi(`${path}/availability-sets/${set.id}`, { method: "PATCH", json: { isDefault: true, version: set.version } }))); }
     catch (x) { refused(x); } finally { setBusy(null); }
@@ -239,7 +240,7 @@ function Hours({ path, staffId }: { path: string; staffId: string | null }) {
     <>
       {def && def.windows.length === 0 ? <Notice tone="warn" className="mb-3" title="No hours">{NO_HOURS}</Notice> : null}
       <div className="flex flex-col gap-4 md:flex-row">
-        <SetList sets={sets} chosen={set?.id ?? ""} onChoose={setChosen} onAdd={() => { if (mayLeave()) setAdding(true); }} />
+        <SetList sets={sets} chosen={set?.id ?? ""} onChoose={setChosen} onAdd={() => onceSure(mayLeave(), () => setAdding(true))} />
         {set ? <WeekEditor set={set} path={path} reload={() => void refresh()} onSaved={(s) => { unsaved.current = false; setChosen(s.id); void refresh(); }} onDeleted={() => { setChosen(null); void refresh(); }} /> : null}
       </div>
       <AddSet open={adding} onOpenChange={setAdding} path={path} onAdded={(s) => { unsaved.current = false; focusNext.current = "heading"; setChosen(s.id); void refresh(); }} />

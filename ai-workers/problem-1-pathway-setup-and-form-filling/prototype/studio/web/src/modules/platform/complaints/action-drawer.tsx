@@ -12,6 +12,7 @@ import { useToast } from "@/lib/api";
 import { usePlatformStaff } from "../frame";
 import { staffApi, StaffApiError, staffToken } from "../session";
 import { ACTION, type Action, CLOSED_REFUSED, Complaint, FORBIDDEN, Handlers, nowLocal, OUTCOME, zonedToIso, zoneName } from "./contract";
+import { askConfirm, onceSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 type Form = { at: string; note: string; outcome: string; handlerStaffId: string };
 /** What the person typed, kept in this tab's memory while the panel is open (never stored): a session that ends
@@ -55,7 +56,10 @@ export function ActionDrawer({ action, onAct, onClose, complaint, dates, zone, h
     touched.current = true; const v = e.target.value;
     setF((x) => { const next = { ...x, [k]: v }; kept = { staffId: me.staffId, complaintId: complaint, action: a, form: next, start: start.current }; return next; });
   };
-  const discard = () => { if (touched.current && !window.confirm(`Discard what you typed for "${ACTION[a].title}"?`)) return false; kept = null; return true; };
+  const discard = (): boolean | Promise<boolean> => {
+    if (!touched.current) { kept = null; return true; }
+    return askConfirm(`Discard what you typed for "${ACTION[a].title}"?`).then((yes) => { if (yes) kept = null; return yes; });
+  };
   const save = useMutation({
     mutationFn: async () => {
       const note = f.note.trim();
@@ -102,7 +106,7 @@ export function ActionDrawer({ action, onAct, onClose, complaint, dates, zone, h
   const id = `pf-complaint-${a}`;
   return (
     <Panel open={open} onOpenChange={(o) => { if (!o) onClose(); }} title={ACTION[a].title} description={ACTION[a].description} returnFocus={returnFocus} confirmClose={discard}
-      footer={<><Button variant="ghost" onClick={() => { if (discard()) onClose(); }}>Cancel</Button><Button type="submit" form={id} busy={save.isPending}>{ACTION[a].submit}</Button></>}>
+      footer={<><Button variant="ghost" onClick={() => onceSure(discard(), onClose)}>Cancel</Button><Button type="submit" form={id} busy={save.isPending}>{ACTION[a].submit}</Button></>}>
       <form id={id} noValidate className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (sending.current) return; sending.current = true; save.mutate(); }} data-action-drawer={a}>
         {restored ? <div ref={notice} tabIndex={-1} role="status" className="outline-none"><Notice tone="info" title="Your session ended">We kept what you typed. It was not saved yet: check it and save it.</Notice></div> : null}
         <div ref={summary} tabIndex={-1} className="outline-none" data-action-error>

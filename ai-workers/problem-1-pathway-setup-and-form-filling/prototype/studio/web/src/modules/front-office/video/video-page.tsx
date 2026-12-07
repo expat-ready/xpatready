@@ -10,6 +10,7 @@ import { useToast } from "@/lib/api";
 import { PlatformFrame } from "@/modules/platform/frame";
 import { staffApi, StaffApiError, useStaffToken } from "@/modules/platform/session";
 import { looksLikeLink, SOURCE_WORDS, VideoView, WORDS } from "./contract";
+import { askConfirm } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 function MyVideo() {
   const token = useStaffToken(), qc = useQueryClient(), toast = useToast();
@@ -46,7 +47,7 @@ function MyVideo() {
       const fresh = VideoView.parse(await staffApi("/front-office/me/video"));
       qc.setQueryData(key, fresh);
       if (link === (fresh.myMeetingLink ?? "")) { setError(null); setDraft(null); toast.push({ tone: "info", text: link ? WORDS.unchanged : WORDS.nothingToClear }); return; }
-      if (!link && !window.confirm(WORDS.confirmClear)) { setDraft(null); return; }
+      if (!link && !(await askConfirm({ message: WORDS.confirmClear, detail: WORDS.confirmClearDetail, yes: "Remove link", no: "Keep it" }))) { setDraft(null); return; }
       const after = VideoView.parse(await staffApi("/front-office/me/video", { method: "PUT", json: { myMeetingLink: link || null } }));
       qc.setQueryData(key, after); setDraft(null); setError(null);
       toast.push({ tone: "ok", text: after.myMeetingLink ? WORDS.saved : WORDS.cleared });

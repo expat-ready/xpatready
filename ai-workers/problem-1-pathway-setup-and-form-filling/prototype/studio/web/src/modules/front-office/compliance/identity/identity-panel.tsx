@@ -15,6 +15,7 @@ import { useStaff } from "../../sales/sales-frame";
 import { Loading } from "../../sales/loading";
 import { arrivedLabel } from "../../sales/time";
 import { COPY_MAX_BYTES, COPY_TOO_LARGE, DETAILS, detailLabel, DOCUMENT_TYPES, documentLabel, DownloadLink, ID_KEY, IdentityChecks, METHODS, methodLabel, noCheckLine, type IdentityCheck } from "./contract";
+import { sureOr, whenSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 const path = (personId: string) => `/front-office/people/${encodeURIComponent(personId)}/identity-checks`;
 const READ_ONLY_LINE = "A check is recorded on a lead or prospect page; this person's checks are listed here once recorded.";
@@ -128,8 +129,8 @@ function RecordPanel({ open, onOpenChange, personId, name }: { open: boolean; on
   const toggle = (code: string, on: boolean) => set("details", on ? [...f.details, code] : f.details.filter((d) => d !== code));
   return (
     <Panel open={open} onOpenChange={(o) => { if (!save.isPending) onOpenChange(o); }} title="Record an identity check" description={name || undefined}
-      confirmClose={() => !dirty || window.confirm(DISCARD)}
-      footer={<><Button variant="ghost" disabled={save.isPending} onClick={() => { if (!dirty || window.confirm(DISCARD)) onOpenChange(false); }}>Cancel</Button><Button busy={save.isPending} type="submit" form="fo-identity-form">Save check</Button></>}>
+      confirmClose={() => sureOr(!dirty, DISCARD)}
+      footer={<><Button variant="ghost" disabled={save.isPending} onClick={() => whenSure(!dirty, DISCARD, () => onOpenChange(false))}>Cancel</Button><Button busy={save.isPending} type="submit" form="fo-identity-form">Save check</Button></>}>
       <form id="fo-identity-form" ref={body} onSubmit={submit} noValidate className="flex flex-col gap-4">
         {general ? <Notice tone="danger" title={general} /> : null}
         {Object.keys(errors).length ? (

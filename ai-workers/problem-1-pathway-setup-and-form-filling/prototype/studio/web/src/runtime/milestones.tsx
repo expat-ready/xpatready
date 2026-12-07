@@ -18,6 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/lib/api";
 import { staffApi, StaffApiError, useMe, useStaffToken } from "@/modules/platform/session";
 import { CancelMilestoneBody, MILESTONE_NOTE_MAX, MILESTONE_REASON_MAX, MILESTONE_REFERENCE_MAX, RecordMilestoneBody, type CaseMilestonesView, type MilestoneView } from "../../../contracts/milestones";
+import { whenSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 const EDIT = "agent/case:edit";
 
@@ -155,7 +156,7 @@ function StepRow({ m, mayEdit, open, mark, showMark }: { m: MilestoneView; mayEd
 
 type Fields = Record<string, string>;
 /** Back asks before discarding what was typed, as Escape and the X do (break m4). */
-const backFrom = (typed: boolean, onClose: () => void) => () => { if (typed && !window.confirm("Discard your unsaved changes?")) return; onClose(); };
+const backFrom = (typed: boolean, onClose: () => void) => () => whenSure(!typed, "Discard your unsaved changes?", onClose);
 /** The API's field errors, or its refusal in words; nothing changed on a refusal. */
 function useSend(caseId: string, onClose: () => void, onLost: () => void, box: React.RefObject<HTMLDivElement | null>) {
   const qc = useQueryClient(), toast = useToast();

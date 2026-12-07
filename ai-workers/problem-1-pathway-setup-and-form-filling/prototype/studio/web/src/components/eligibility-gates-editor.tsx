@@ -17,6 +17,7 @@ import { Tip } from "@/components/status";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { FoldOut } from "@/components/fold-out";
+import { whenSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 /** contracts/eligibility.ts EligibilityGatesView, as the web reads it (that module's type imports reach engine files
  *  that need Node, which the web build cannot type-check). */
@@ -170,7 +171,7 @@ function GatesForm({ id, read, taken, waiting, close, reload }: { id: string; re
   return (
     <Dialog open wide guard onOpenChange={(o) => { if (!o) close(); }} title="Edit the eligibility rules"
       description="Gates are rules the answers on file settle, checked for each person. Anything only an officer can weigh (money, health, ties, leaving Canada) goes under Officer's judgement. Saving changes the draft; a content reviewer signs it and an approver releases it."
-      footer={<><Button variant="ghost" onClick={() => { if (!dirty || window.confirm("Discard your unsaved changes?")) close(); }}>Cancel</Button><Button busy={busy} onClick={() => void save()} data-eligibility-save>Save the eligibility rules</Button></>}>
+      footer={<><Button variant="ghost" onClick={() => whenSure(!dirty, "Discard your unsaved changes?", close)}>Cancel</Button><Button busy={busy} onClick={() => void save()} data-eligibility-save>Save the eligibility rules</Button></>}>
       {/* Re-review N1: a group, not a <form>: inside a form, Enter in a field "clicks" its first button (a comparison's bin), and every button there submits. Only Save saves. */}
       <div role="group" className="space-y-5" aria-label="Eligibility rules" onChangeCapture={() => setDirty(true)} data-editor="eligibility">
         {stale ? <Notice tone="warn" title="Changed by someone else" action={<Button size="sm" variant="outline" onClick={reload}>Reload</Button>}>{stale}</Notice> : null}

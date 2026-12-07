@@ -12,6 +12,7 @@ import { OUTCOME_WORDS as CASE_CHECK_WORDS } from "../../../contracts/case-check
 import { api, ApiError, useApi, useSessionView, useToast } from "@/lib/api";
 import { Button, Dialog, Field, Input, Notice, Pill, Select, Textarea, type ButtonProps } from "@/components/ui/controls";
 import { PERSON } from "@/pages/job";
+import { whenSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 type Errors = Record<string, string>;
 
@@ -161,8 +162,9 @@ function FamilyForm({ combinationId, family: latest, signedKeys, close, roles, f
   const removePerson = (i: number) => {
     const id = people[i].id, mine = (about: string) => about === id || about.startsWith(`${id}/`);
     const nf = facts.filter((f) => mine(f.about)).length, nn = none.filter((n) => n.about === id).length;
-    if ((nf || nn) && !window.confirm(`Remove ${people[i].label || id}? This also removes ${nf} fact${nf === 1 ? "" : "s"} about them${nn ? ` and ${nn} "none apply" group${nn === 1 ? "" : "s"}` : ""}.`)) return;
-    setPeople((ps) => ps.filter((_, j) => j !== i)); setFacts((fs) => fs.filter((f) => !mine(f.about))); setNone((ns) => ns.filter((n) => n.about !== id)); setDirty(true);
+    whenSure(!(nf || nn), { message: `Remove ${people[i].label || id}?`, detail: `This also removes ${nf} fact${nf === 1 ? "" : "s"} about them${nn ? ` and ${nn} "none apply" group${nn === 1 ? "" : "s"}` : ""}.`, yes: "Remove", no: "Keep" }, () => {
+      setPeople((ps) => ps.filter((_, j) => j !== i)); setFacts((fs) => fs.filter((f) => !mine(f.about))); setNone((ns) => ns.filter((n) => n.about !== id)); setDirty(true);
+    });
   };
   const setFact = (i: number, patch: Partial<FactRow>) => setFacts((fs) => fs.map((f, j) => (j === i ? { ...f, ...patch } : f)));
   return (

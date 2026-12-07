@@ -13,6 +13,7 @@ import { Button, Notice, Panel, Pill } from "@/components/ui/controls";
 import { staffApi, StaffApiError, useStaffToken } from "../session";
 import { blankDraft, draftIssue, draftValue, fromDraft, REQUIRED_MARK, RecordValues, savedLine, STALE_VALUES, toDraft, valueText, type Draft, type RecordField, type Value } from "./contract";
 import { FieldInput } from "./field-input";
+import { sureOr, whenSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 /** One record whose fields the section shows: its kind as registered (fo_prospect, fo_person, fo_company), its id, a heading. */
 export type CustomFieldRecord = { kind: string; id: string; title: string };
@@ -134,9 +135,9 @@ function EditPanel({ open, onClose, record, data, returnFocus, onSaved }: { open
       focusError();
     } finally { sending.current = false; setBusy(false); }
   };
-  const close = () => { if (dirty && !window.confirm("Discard your changes to these fields?")) return; onClose(); };
+  const close = () => whenSure(!dirty, "Discard your changes to these fields?", onClose);
   return (
-    <Panel open={open} onOpenChange={(o) => { if (!o) onClose(); }} returnFocus={returnFocus} confirmClose={() => !dirty || window.confirm("Discard your changes to these fields?")}
+    <Panel open={open} onOpenChange={(o) => { if (!o) onClose(); }} returnFocus={returnFocus} confirmClose={() => sureOr(!dirty, "Discard your changes to these fields?")}
       title={`Edit fields: ${record.title}`} description="Changes apply when you press Save. A required field left empty is saved as empty and stays marked."
       footer={<><Button variant="ghost" onClick={close} data-cf-close>Close</Button><Button type="submit" form={`cf-form-${record.kind}`} busy={busy} data-cf-save>Save fields</Button></>}>
       <form id={`cf-form-${record.kind}`} className="flex flex-col gap-4" onSubmit={(e) => void save(e)} noValidate>

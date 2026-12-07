@@ -11,6 +11,7 @@ import { Button, Field, Input, Notice, Panel, Pill, Select } from "@/components/
 import { useToast } from "@/lib/api";
 import { CompanyContacts, CONTACT_ROLES, KnownMatches, ROLE_WORDS } from "./contract";
 import { staffApi, StaffApiError } from "./session";
+import { sureOr } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 /** `POST companies/:id/contacts` answers the new link's id with the company's contacts. */
 const AddedContact = CompanyContacts.extend({ id: z.string() });
@@ -68,7 +69,7 @@ function AddContactPanel({ companyId, company, hasPrimary, open, onOpenChange, r
   const err = (k: string) => errors[k] || null;
   return (
     <Panel open={open} returnFocus={returnFocus} onOpenChange={(o) => { if (!add.isPending) onOpenChange(o); }} title="Add contact" description={`A person at ${company}, with their role.`}
-      confirmClose={() => !add.isPending && (Object.values(f).every((v) => !v.trim()) || window.confirm("Discard this contact? What you typed is not saved."))}
+      confirmClose={() => !add.isPending && sureOr(Object.values(f).every((v) => !v.trim()), { message: "Discard this contact?", detail: "What you typed is not saved." })}
       footer={<>
         <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} disabled={add.isPending}>Cancel</Button>
         <Button type="button" busy={add.isPending && !matches} disabled={!!matches} title={matches ? "Choose above: use the person on file, or add as new." : undefined} onClick={() => send()}>Add contact</Button>

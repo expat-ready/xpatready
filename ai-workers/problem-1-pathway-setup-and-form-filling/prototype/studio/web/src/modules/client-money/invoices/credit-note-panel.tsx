@@ -8,6 +8,7 @@ import { Button, Field, Input, Notice, Panel } from "@/components/ui/controls";
 import { useToast } from "@/lib/api";
 import { staffApi, StaffApiError } from "@/modules/platform/session";
 import { centsOf, money } from "./contract";
+import { sureOr } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 type Props = { open: boolean; onOpenChange: (o: boolean) => void; invoiceId: string; number: string; currency: string; creditableMinor: number; returnFocus: () => HTMLElement | null };
 /** The API's per-field words are about cents and limits ("at least 1"); the panel says them in the person's terms (break m4). */
@@ -42,7 +43,7 @@ export function CreditNotePanel({ open, onOpenChange, invoiceId, number, currenc
     } finally { sending.current = false; setBusy(false); }
   };
   return (
-    <Panel open={open} onOpenChange={onOpenChange} returnFocus={returnFocus} confirmClose={() => !dirty || window.confirm("Discard this credit note?")}
+    <Panel open={open} onOpenChange={onOpenChange} returnFocus={returnFocus} confirmClose={() => sureOr(!dirty, "Discard this credit note?")}
       title="Use a credit note" description={`Issued invoices can't be edited. A credit note lowers ${number}'s total. Up to ${money(creditableMinor, currency)} can be credited now.`}
       footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Close</Button><Button type="submit" form="credit-note-form" busy={busy} data-credit-save>Issue credit note</Button></>}>
       <form id="credit-note-form" className="flex flex-col gap-4" onSubmit={(e) => void save(e)} noValidate>

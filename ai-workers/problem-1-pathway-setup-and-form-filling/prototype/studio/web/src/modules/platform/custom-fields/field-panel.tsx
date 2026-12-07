@@ -11,6 +11,7 @@ import { useToast } from "@/lib/api";
 import { staffApi, StaffApiError } from "../session";
 import { blankForm, CHOICE_TYPES, choicesOf, count, CUSTOM_FIELD_TYPES, FieldDef, FieldList, formIssues, formOf, LIMITS, STALE_FIELD, trimText, TYPE_WORDS, typeLockedLine, type Draft, type FieldForm, type Kind } from "./contract";
 import { FieldInput } from "./field-input";
+import { sureOr, onceSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 type Errors = { label?: string; options?: string };
 
@@ -70,13 +71,13 @@ export function FieldPanel({ open, onClose, field, kind, fields, returnFocus, on
       focusError();
     } finally { sending.current = false; setBusy(false); }
   };
-  const ask = () => !dirty || window.confirm("Discard your changes to this field?");
+  const ask = () => sureOr(!dirty, "Discard your changes to this field?");
   const shown = { key: "preview", label: trimText(form.label) || "Your field", type: form.type, required: form.required, options: form.options.map(trimText).filter(Boolean), helpText: form.helpText.trim() || null };
   return (
     <Panel open={open} onOpenChange={(o) => { if (!o) onClose(); }} returnFocus={returnFocus} confirmClose={ask}
       title={current ? `Edit field: ${current.label}` : `Add a field to ${kind.many}`} description={current ? "Changes apply when you press Save." : `It shows on every ${kind.one} and in the filters.`}
-      footer={<><Button variant="ghost" onClick={() => { if (ask()) onClose(); }} data-cf-field-close>Close</Button>
-        <span className="flex gap-2">{current && !current.archivedAt ? <Button variant="outline" onClick={() => { if (ask()) onArchive(current); }} data-cf-archive>Archive this field</Button> : null}
+      footer={<><Button variant="ghost" onClick={() => onceSure(ask(), onClose)} data-cf-field-close>Close</Button>
+        <span className="flex gap-2">{current && !current.archivedAt ? <Button variant="outline" onClick={() => onceSure(ask(), () => onArchive(current))} data-cf-archive>Archive this field</Button> : null}
           <Button type="submit" form="cf-field-form" busy={busy} data-cf-field-save>{current ? "Save" : "Add field"}</Button></span></>}>
       <form id="cf-field-form" className="flex flex-col gap-4" onSubmit={(e) => void save(e)} noValidate>
         {stale ? <Notice tone="warn" title="Changed by someone else"><span data-cf-field-stale>{STALE_FIELD}</span></Notice> : null}
