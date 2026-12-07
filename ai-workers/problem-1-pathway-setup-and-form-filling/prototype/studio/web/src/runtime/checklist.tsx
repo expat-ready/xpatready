@@ -161,13 +161,20 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
   const trigger = React.useRef<HTMLButtonElement>(null);
   // After the next frame and one task more: a closing dialog hands focus back on its own timer, which must not win.
   const back = () => requestAnimationFrame(() => setTimeout(() => trigger.current?.focus(), 0));
+  // QA-866: an upload or request ends on its own time, after the person may have moved on (another line's menu open, a
+  // field). Focus comes back to ⋯ only while it is still with this line or nowhere (the page); moving it to this ⋯ from
+  // another line's open menu would close that menu under the person's pointer.
+  const backIfHere = () => requestAnimationFrame(() => setTimeout(() => {
+    const a = document.activeElement, row = trigger.current?.closest("[data-line]");
+    if (!a || a === document.body || !a.isConnected || (row && row.contains(a))) trigger.current?.focus();
+  }, 0));
   const reload = () => qc.invalidateQueries({ queryKey: ["runtime", "view", caseId] });
   // Every refusal shows the server's own words on the line; a 409 (the line changed, or left the list) reloads the list.
   const run = async (f: () => Promise<unknown>) => {
     setBusy(true); setError(null);
     try { await f(); await reload(); return true; }
     catch (e) { setError((e as Error).message); if (e instanceof ApiError && e.status === 409) await reload(); return false; }
-    finally { setBusy(false); back(); }
+    finally { setBusy(false); backIfHere(); }
   };
   const request = () => run(() => api(`/runtime/checklist-lines/${l.id}/request`, { method: "POST", json: { version: l.version } }));
   // Copilot on #4841: a 401 or 403 keeps the upload (resumable-upload.ts rule 4): the line asks for the sign-in, and once
@@ -180,7 +187,7 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
       if (sessionEnded(e)) { refusedWith.current = staffToken(); if (refusedWith.current) endSession("NOT_SIGNED_IN"); setResume(true); signingIn.current = true; setAsked(true); return; }   // as staffApi: the session ends here, the card shows and takes focus
       handle.current = null; setUp(null);
       if (/changed after you opened it/.test(e.message)) await reload();
-    }).then(() => { if (!handle.current) back(); });
+    }).then(() => { if (!handle.current) backIfHere(); });
   };
   const upload = (f: File) => {
     setError(null); setResume(false);
