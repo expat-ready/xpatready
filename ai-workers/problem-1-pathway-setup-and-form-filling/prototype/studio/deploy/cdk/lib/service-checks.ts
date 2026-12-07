@@ -292,8 +292,8 @@ function passkeyFindings(t: Template, id: string, p: Res, domain: string): strin
   // CHALLENGE_MINUTES; a refusal never says whether the person exists
   if (json(flows) !== json(["ALLOW_ADMIN_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"])) out.push(`${id}: its app client allows ${json(flows)}, not the admin password flow and refresh only (PF-4bs)`);
   if (client?.Properties?.AuthSessionValidity !== CHALLENGE_MINUTES) out.push(`${id}: its app client's sign-in challenge lasts ${json(client?.Properties?.AuthSessionValidity)} minutes, not ${CHALLENGE_MINUTES}`);
-  // PF-4br part 2 (AG-1-56, AG1-D20 (2)): the firm staff client's refresh token lasts the longest Cognito allows, in
-  // minutes, so Cognito never ends a session that our 28-day idle rule keeps (a shorter one would be a maximum session length)
+  // PF-4br part 2 (AG1-D20 (2), the tech lead on #5530): the firm staff client's refresh token lasts 28 days
+  // (STAFF_REFRESH_DAYS), in minutes; any other life or unit is a finding
   if (/-staff$/.test(String(P.UserPoolName)) && !/-own-staff$/.test(String(P.UserPoolName)) && (client?.Properties?.RefreshTokenValidity !== STAFF_REFRESH_MINUTES || g(client, "Properties", "TokenValidityUnits", "RefreshToken") !== "minutes"))
     out.push(`${id}: its app client's refresh token lasts ${json(client?.Properties?.RefreshTokenValidity)} ${json(g(client, "Properties", "TokenValidityUnits", "RefreshToken") ?? "days")}, not ${STAFF_REFRESH_MINUTES} minutes (PF-4br: 28 days, AG1-D20 (2))`);
   if (client?.Properties?.PreventUserExistenceErrors !== "ENABLED") out.push(`${id}: its app client tells whether a person exists (PreventUserExistenceErrors ${json(client?.Properties?.PreventUserExistenceErrors)})`);

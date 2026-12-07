@@ -1,4 +1,4 @@
-Title: runtime: R1.5 PF-4br part 2 — staff stay signed in across tabs (token in memory, refresh cookie) and Cognito keeps the refresh token 10 years
+Title: runtime: R1.5 PF-4br part 2 — staff stay signed in across tabs (token in memory, refresh cookie) and Cognito keeps the refresh token 28 days
 
 Shared contract: none. No migration. Changes the staff web session (`web/src/modules/platform/session.ts`) and the CDK staff app client.
 
@@ -68,6 +68,7 @@ Mutation: check_pf4br_web_refresh.ts W7's old wait (the `disabled` attribute, ti
 
 ## Questions
 Answered by the tech lead (Lead 45, 7 Dec): NO to 3,650 days, a security change nobody approved; set back to the brief's 28 days (`STAFF_REFRESH_DAYS = 28`). Consequence, for the record: with REFRESH_TOKEN_AUTH not rotating the token, a person signed in every day signs in again after 28 days on Cognito.
+Question for the tech lead (review r4 nit 1): with the refresh token at 28 days and REFRESH_TOKEN_AUTH not rotating it, AG-1-56's "no maximum session length" is not met on Cognito (a daily user signs in again on day 28; part 1's test "a refresh every day for 60 days keeps working" proves it only on the local stand-in). Recommendation: an X-row for refresh with token rotation (GetTokensFromRefreshToken), or a DECISIONS row accepting the 28-day limit. Which?
 
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (only the PF-4br row), open PRs (none names PF-4br or a staff refresh; Lead 43 at 00:2x IST, again here), main's code at b386eedbb (`refresh` in web: none; `RefreshTokenValidity` in deploy: none) and qa/BUGS.md; none.
 Docs read: aws-cdk-lib@2.278.0 UserPoolClientOptions.refreshTokenValidity and refreshTokenRotationGracePeriod (node_modules/aws-cdk-lib/aws-cognito/lib/user-pool-client.d.ts; docs.aws.amazon.com is not reachable from this cloud session)
