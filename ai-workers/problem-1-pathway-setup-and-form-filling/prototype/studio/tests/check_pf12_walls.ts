@@ -48,6 +48,7 @@ const FIRM_FILL_INVOKER: Record<string, string> = {
   case_review_same_case: "CS-W2 review", case_review_case_fixed: "CS-W2 review", case_review_firm_keep: "CS-W2 review",
   case_submission_same_case: "CS-W2 submission", case_submission_case_fixed: "CS-W2 submission", case_submission_firm_keep: "CS-W2 submission",
   case_cases_firm_fixed: "CS-W2 cases 3b", case_cases_party_firm_fill: "CS-W2 cases 3b", case_answers_firm_fill: "CS-W2 answers",
+  corp_case_same_firm: "CS-98a: a position's permit case and a link's target case are cases of the row's own firm (compares firm_id; reads runtime_case as the caller)",
 };
 const OWN_DEFINER: Record<string, string> = { case_review_mark_fill: "CS-W2 review: writes case_review_fill_mark, owner only" };
 const FIRM_ID_ELSEWHERE: Record<string, string> = {

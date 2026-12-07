@@ -1,0 +1,2 @@
+Tables: CS-98a (area file `case-corporate.prisma`, the LMIA file's own tables, firm-owned and walled; CS-98b-e write them): corpEmployerLocation, corpJob, corpPosition, corpRecruitmentChannel, corpCandidate, corpOfficerContact, corpCaseLink
+Tests: tests/check_cs98a_corporate_schema.ts (CS-98a: one job per case; another firm's file, worker, client, location or channel refused by the composite keys; approved never above requested; firm_id from app.firm_id; links and permit cases within the firm; the wall; current_step's enum and index; re-stamp and rollback)
