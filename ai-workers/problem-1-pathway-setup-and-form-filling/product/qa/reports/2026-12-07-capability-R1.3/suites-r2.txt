@@ -1,0 +1,7 @@
+| Suite | Result | Time | Last line |
+|---|---|---|---|
+| check_csw3_firm_scope.ts | PASS | 108 s | 162/162 passed |
+| check_csw4_walls.ts | PASS | 40 s | 43 passed, 0 failed |
+| check_pf12_walls.ts | PASS | 37 s | 111 passed, 0 failed |
+| check_qa896_staff_session_door.ts | PASS | 23 s | 31 passed, 0 failed |
+commit 209d13f294 · only the chosen suites ran (--changed ) · logs in ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/var/suites · copies named qa_*, ports +16000
