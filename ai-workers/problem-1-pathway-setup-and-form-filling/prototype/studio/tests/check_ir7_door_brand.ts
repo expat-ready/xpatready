@@ -1,6 +1,6 @@
 // IR-7 part A (concept product/screens/IR-7/concept.md §3, §6; Lead 49, P-939): the signing door's brand and "What you
 // are signing", against FO-6's real door on an isolated copy (no fake API), one pass and one fail per rule:
-//   BR-1 a waiting retainer link answers `summary` with no code sent; a consultation-less link elsewhere answers none.
+//   BR-1 a waiting retainer link answers `summary` with no code sent; a waiting consultation link answers `summary: null`.
 //   BR-2 the facts are the sent version's: a credential changed after the send does not change them.
 //   BR-3 fees and total in the version's words, one source; a fee without an amount answers null, never a made-up one.
 //   BR-4 no page count is answered.
@@ -34,7 +34,7 @@ try {
   const rows = b.summary?.fees?.rows ?? [];
   ok("IR-7 BR-3 pass: the fees in the version's words, the stated total, a fee with no amount as null", rows.length === 2 && rows[0].label === "Deposit on signing" && /1,500\.00/.test(rows[0].amount ?? "") && rows[1].amount === null && /1,500\.00/.test(b.summary?.fees?.total ?? ""), b.summary?.fees);
   const today = new Date().toISOString().slice(0, 10);
-  ok("IR-7 BR-3: the dates are the request's (sent today, open until after today)", b.summary?.sentOn === today && b.summary?.openUntil > today, { sentOn: b.summary?.sentOn, openUntil: b.summary?.openUntil });
+  ok("IR-7 BR-3: the dates are the request's full times (sent today, open until after it), for the page to show in its own zone", String(b.summary?.sentAt ?? "").startsWith(today) && /T\d{2}:\d{2}/.test(b.summary?.expiresAt ?? "") && b.summary?.expiresAt > b.summary?.sentAt, { sentAt: b.summary?.sentAt, expiresAt: b.summary?.expiresAt });
   ok("IR-7 BR-4: no page count is answered (it is not stored)", !/page/i.test(JSON.stringify(b.summary ?? {})));
   ok("IR-7 BR-5 fail line: no client or signer name or email, and no id, in the answer", !w.text.includes(a.p.email) && !w.text.includes(a.p.given) && !w.text.includes(s.firmA) && !w.text.includes(s.ownerId) && !/"(id|firmId|firmKey|staffId)"/.test(w.text));
   ok("IR-7 BR-7 pass: the token's firm's brand: its colour, tagline and logo link", b.brand?.colour === COLOUR && b.brand?.tagline === TAGLINE && /\/api\/public\/firms\/sample-firm\/branding\/logo\?v=/.test(b.brand?.logo ?? ""), b.brand);
@@ -74,6 +74,10 @@ try {
   const n2 = await s.door(a.token);
   ok("IR-7 BR-8 fail line: a stored colour that no longer passes 4.5:1 → the neutral colour, never the stored one", n2.status === 200 && n2.body?.brand?.colour === NEUTRAL, n2.body?.brand);
   await s.restoreBrand();
+
+  // ------------------------------------------------------------------------------------- BR-1 fail: not a retainer
+  const cs = await s.door(s.consultation());
+  ok("IR-7 BR-1 fail line: a waiting consultation link answers summary null (only a retainer has what was sent), with the brand", cs.status === 200 && cs.body?.state === "WAITING" && cs.body?.summary === null && cs.body?.brand?.colour === COLOUR, cs.text.slice(0, 200));
 
   // ------------------------------------------------------------------------------------- BR-10: ended and unknown
   const e = await s.door(s.expired());

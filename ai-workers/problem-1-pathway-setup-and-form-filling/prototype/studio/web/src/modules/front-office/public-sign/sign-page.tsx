@@ -134,7 +134,7 @@ function WaitingView({ token, view, setView, reload }: { token: string; view: Ex
     <div className="flex flex-col gap-6" data-sign-state="waiting">
       <div className="flex flex-col gap-1">
         <h1 className="text-xl font-semibold [overflow-wrap:anywhere]"><Said text={w.message} firm={w.firm} /></h1>
-        <p className="text-sm text-text-muted" data-sign-dates>Version {w.version} · {w.summary ? <>Sent {day(w.summary.sentOn)} · Open until {day(w.summary.openUntil)}</> : "Sent for your signature"}</p>
+        <p className="text-sm text-text-muted" data-sign-dates>Version {w.version} · {w.summary ? <>Sent {when(w.summary.sentAt)} · Open until {when(w.summary.expiresAt)}</> : "Sent for your signature"}</p>
       </div>
       {w.summary ? <WhatYouSign token={token} summary={w.summary} live={w.codeRequired ? step === "consent" || step === "frame" : step === "frame"} codeRequired={w.codeRequired} /> : null}
       <ol className="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label="Steps">
@@ -390,10 +390,17 @@ function DeclinePanel({ token, firm, open, setOpen, setView, fail }: { token: st
   );
 }
 
-/** "7 Dec 2026" from a date the door answers as YYYY-MM-DD (no time zone shift: the date is read as written). */
+/** "7 Dec 2026" from a fee's due date, written YYYY-MM-DD in the version (no time zone shift: the date is read as written). */
 function day(iso: string) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toLocaleDateString("en-CA", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : iso;
+  return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : iso;
+}
+
+/** "7 Dec 2026" for a moment (when it was sent, when the link ends), in this browser's own time zone: a link that ends at
+ *  21:00 on 21 Dec in Toronto reads "21 Dec 2026" there, never the UTC date (review I1). */
+function when(iso: string) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "date not known" : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
 
 /** IR-7 BR-1 to BR-6: "What you are signing", above the steps and before any code is sent. Once this browser holds a live
@@ -426,11 +433,11 @@ function WhatYouSign({ token, summary, live, codeRequired }: { token: string; su
                 <tr key={i} className="border-t border-border align-top" data-sign-fee>
                   <td className="py-1.5 pr-3 [overflow-wrap:anywhere]" dir="auto">{r.label}</td>
                   <td className="py-1.5 pr-3 text-text-muted [overflow-wrap:anywhere]">{[r.when, r.dueOn ? day(r.dueOn) : null].filter(Boolean).join(" · ")}</td>
-                  <td className="py-1.5 text-right whitespace-nowrap">{r.amount ?? "Amount not stated"}</td>
+                  <td className="py-1.5 text-right [overflow-wrap:anywhere] sm:whitespace-nowrap">{r.amount ?? "Amount not stated"}</td>
                 </tr>
               ))}
             </tbody>
-            {fees.total ? <tfoot><tr className="border-t border-border font-semibold" data-sign-total><th scope="row" colSpan={2} className="py-1.5 pr-3 text-left">{partial ? "Total of the stated amounts" : "Total"}</th><td className="py-1.5 text-right whitespace-nowrap">{fees.total}</td></tr></tfoot> : null}
+            {fees.total ? <tfoot><tr className="border-t border-border font-semibold" data-sign-total><th scope="row" colSpan={2} className="py-1.5 pr-3 text-left">{partial ? "Total of the stated amounts" : "Total"}</th><td className="py-1.5 text-right [overflow-wrap:anywhere] sm:whitespace-nowrap">{fees.total}</td></tr></tfoot> : null}
           </table>
         </div>
       ) : null}

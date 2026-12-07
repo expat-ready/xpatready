@@ -247,7 +247,7 @@ export class SigningDoor {
     const rows = Array.isArray(m.fees) ? m.fees.filter((x): x is Record<string, unknown> => !!x && typeof x === "object")
       .map((x) => ({ label: str(x.label) ?? "Fee", amount: str(x.amount), when: str(x.when), dueOn: str(x.due_on) })) : [];
     return {
-      sentOn: f.request.sentAt.toISOString().slice(0, 10), openUntil: f.request.expiresAt.toISOString().slice(0, 10),
+      sentAt: f.request.sentAt.toISOString(), expiresAt: f.request.expiresAt.toISOString(),   // full times: the page shows them in its own zone (review I1)
       representative: name ? { name, licensingBody: str(m["representative.licensing_body"]), licenceNumber: live ? str(m["representative.licence_number"]) : null } : null,
       fees: { rows, total: str(m["fees.total"]) },
     };

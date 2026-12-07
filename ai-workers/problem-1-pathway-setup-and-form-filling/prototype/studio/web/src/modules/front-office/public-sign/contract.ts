@@ -14,7 +14,7 @@ export type Brand = z.infer<typeof Brand>;
 /** IR-7 (BR-1 to BR-6): what a waiting retainer link was sent with, held with the sent version; the licence number only
  *  once this browser holds a live door session. Null for a consultation or other document. */
 export const Summary = z.object({
-  sentOn: z.string(), openUntil: z.string(),
+  sentAt: z.string().datetime(), expiresAt: z.string().datetime(),
   representative: z.object({ name: z.string(), licensingBody: z.string().nullable(), licenceNumber: z.string().nullable() }).nullable(),
   fees: z.object({ rows: z.array(z.object({ label: z.string(), amount: z.string().nullable(), when: z.string().nullable(), dueOn: z.string().nullable() })), total: z.string().nullable() }),
 });

@@ -39,7 +39,7 @@ export function SignFrame({ firm, brand, title, children }: { firm?: string; bra
         </div>
       </header>
       <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-6 sm:py-8">{children}</main>
-      {firm ? <footer className="mx-auto w-full max-w-2xl px-4 pb-6 text-sm text-text-muted" data-sign-footer>Reply to <bdi>{firm}</bdi>&apos;s email.</footer> : null}
+      {firm ? <footer className="mx-auto w-full max-w-2xl px-4 pb-6 text-sm text-text-muted [overflow-wrap:anywhere]" data-sign-footer>Reply to <bdi>{firm}</bdi>&apos;s email.</footer> : null}
     </div>
   );
 }

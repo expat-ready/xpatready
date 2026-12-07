@@ -94,15 +94,22 @@ export async function ir7Setup(port: number, dbname: string, tag: string) {
     await until(async () => { token = (await inbox(p.email)).map((m) => m.body.match(SIGN_LINK)?.[1]).find(Boolean) ?? ""; return !!token; }, 15_000);
     return { p, retainerId: String(d.body?.id ?? ""), send: s.status, draft: d.status, token };
   };
-  /** An expired request written by SQL (stand-in): its client token. */
-  const expired = () => {
-    const p = person("Exp"), t = `${firmA.replace(/-/g, "")}.${randomBytes(32).toString("base64url")}`;
+  /** A request written by SQL (stand-in; a request starts SENT): its client token and id. */
+  const standIn = (kind: "RETAINER" | "CONSULTATION" | "OTHER", sentAt: string, expiresAt: string) => {
+    const p = person(kind.slice(0, 3)), t = `${firmA.replace(/-/g, "")}.${randomBytes(32).toString("base64url")}`;
     const rq = sql(`insert into fo_signature_request (id, firm_id, document_kind, document_id, document_version_id, document_version, provider, provider_document_id, sent_by, sent_at, expires_at, updated_at)
-      values (gen_random_uuid(), '${firmA}', 'RETAINER', '${randomUUID()}', '${randomUUID()}', 1, 'FAKE', 'fake-ir7-exp-${randomUUID()}', '${ownerId}', now() - interval '15 days', now() - interval '1 day', now()) returning id`);
+      values (gen_random_uuid(), '${firmA}', '${kind}', '${randomUUID()}', '${randomUUID()}', 1, 'FAKE', 'fake-ir7-${randomUUID()}', '${ownerId}', ${sentAt}, ${expiresAt}, now()) returning id`);
     sql(`insert into fo_signer (id, firm_id, request_id, role, sign_order, person_id, link_token_sha256) values (gen_random_uuid(), '${firmA}', '${rq}', 'CLIENT', 1, '${p.pid}', '${sha(t)}') returning id`);
-    sql(`update fo_signature_request set status = 'EXPIRED' where id = '${rq}' returning id`);
-    return t;
+    return { token: t, id: rq };
   };
+  /** An expired retainer request: its client token. */
+  const expired = () => {
+    const r = standIn("RETAINER", "now() - interval '15 days'", "now() - interval '1 day'");
+    sql(`update fo_signature_request set status = 'EXPIRED' where id = '${r.id}' returning id`);
+    return r.token;
+  };
+  /** A waiting consultation request (not a retainer): its client token. */
+  const consultation = () => standIn("CONSULTATION", "now()", "now() + interval '14 days'").token;
   const codeFor = async (email: string, before: number): Promise<string> => {
     let code = "";
     await until(async () => { const all = await inbox(email), m = all.slice(0, Math.max(0, all.length - before)).find((x) => /code/i.test(`${x.subject} ${x.body}`)); code = m?.body.match(/\b(\d{6})\b/)?.[1] ?? ""; return !!code; }, 15_000);
@@ -110,5 +117,5 @@ export async function ir7Setup(port: number, dbname: string, tag: string) {
   };
   const codeOff = () => sql(`insert into platform_firm_setting (firm_id, key, value, changed_by) values ('${firmA}', '${CODE_KEY}', 'false', 'system:test') on conflict (firm_id, key) do update set value = 'false' returning key`);
   const codeOn = () => sql(`delete from platform_firm_setting where firm_id = '${firmA}' and key = '${CODE_KEY}' returning key`);
-  return { BASE, sql, until, run, firmA, firmName, ownerId, ownerName, call, door, inbox, brandSet, logoSet, tpl, sent, expired, codeFor, codeOff, codeOn, clearBrand, restoreBrand };
+  return { BASE, sql, until, run, firmA, firmName, ownerId, ownerName, call, door, inbox, brandSet, logoSet, tpl, sent, expired, consultation, codeFor, codeOff, codeOn, clearBrand, restoreBrand };
 }
