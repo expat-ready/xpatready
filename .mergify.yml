@@ -548,6 +548,8 @@ queue_rules:
     batch_size: 2   # P-715: was 6; a failed batch bounces at most one other PR
     batch_max_failure_resolution_attempts: 2
     batch_max_wait_time: 2 min
+    # Pipeline lane brief from Lead 47, 7 Dec 12:2x IST (P-936): unset, Mergify used an automatic timeout "of 3 minutes 17 seconds, derived from this queue's recent CI runtime" and dequeued #5663 twice (CHECKS_TIMEOUT, 06:11 and 06:38 UTC; draft batches #5669, #5679: "ci" never reported, its job waiting for a machine under the 180-job cap). 60 min covers a queued batch. Undo: remove this line.
+    checks_timeout: 60 min
     queue_conditions:
       - base = main
       - -draft
