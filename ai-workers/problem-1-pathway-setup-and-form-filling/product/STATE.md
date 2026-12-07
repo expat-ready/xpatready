@@ -2,7 +2,7 @@
 
 current_lead: local_aeea48c2-dca2-4283-8c60-5c808a35c3a1 Lead 49 · 7 Dec 13:22 IST (took over from Lead 48 local_2efd2a05 by standby hand-over, P-446/P-286: Lead 48 context about 230k; hand-over note lead48-handover.md in the Lead notes folder; Opus 5.5 medium, P-930)
 
-updated: 2026-12-07 13:22 IST (Lead 49: takeover from Lead 48)
+updated: 2026-12-07 14:1x IST (Lead 49: rulings P-939, follow-up rows)
 
 
 ## Earlier hand-overs
