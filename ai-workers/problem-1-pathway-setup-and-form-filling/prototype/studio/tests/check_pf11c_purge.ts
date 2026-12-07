@@ -336,11 +336,26 @@ try {
     ok("record fail (review r3 nit 2): a recorded firm's own platform_firm row cannot be deleted, nor re-inserted live", asFirmFails(E, `delete from platform_firm where id = '${E}'`, /stays DELETED/)
       && sqlFails(`begin; alter table platform_firm disable trigger pf11c_firm_stays_deleted; delete from platform_firm where id = '${E}'; alter table platform_firm enable trigger pf11c_firm_stays_deleted; insert into platform_firm (id, key, operating_name, country_code, status, contact_email, updated_at) values ('${E}', 'pf11cp-${E.slice(0, 8)}', 'x (Sample)', 'CA', 'ACTIVE', 'x@example.test', now()); rollback`, /stays DELETED/) && sql(`select status from platform_firm where id = '${E}'`) === "DELETED");
     for (const [how, wrap] of [["in the same transaction", (q: string) => q], ["inside a savepoint", (q: string) => `savepoint s1; ${q}`]] as const) {
-      // Round 5 break m1 (Lead 49): a live firm set DELETED by the caller's own open transaction is refused, nothing
-      // answered; the transaction is rolled back and the firm stays live.
-      ok(`fail (round 5 break m1): a live firm set DELETED ${how} and asked about before commit is refused (nothing answered); the firm stays live`,
-        sqlFails(`begin; ${wrap(`update platform_firm set status = 'DELETED' where id = '${B}'; select plat_firm_rows_left('${B}'::uuid, '{}'::text[]);`)} rollback`, /closed state is not committed yet/)
+      // Round 5 break m1 (Lead 49), as the break did it: the firm's own app session (xr_app, in its scope) sets its live firm
+      // DELETED in its open transaction and asks: refused, nothing answered; rolled back, the firm stays live.
+      ok(`fail (round 5 break m1): a live firm set DELETED by its own app session ${how} and asked about before commit is refused (nothing answered); the firm stays live`,
+        asFirmFails(B, wrap(`update platform_firm set status = 'DELETED' where id = '${B}'; select plat_firm_rows_left('${B}'::uuid, '{}'::text[]);`), /closed state is not committed yet/)
           && sql(`select status from platform_firm where id = '${B}'`) !== "DELETED");
+    }
+    {
+      // Round 6 review I1: the writer's full id across an epoch edge, with made-up ids. A savepoint past the edge maps into
+      // the next epoch; the caller's own id maps to itself; a writer 2^32-1000 ids back maps ahead (never into the past).
+      const E = 4294967296n, at = (cur: bigint, x: bigint) => sql(`select plat_writer_xid('${cur}'::xid8, '${x}'::xid)::text`);
+      const edge = 5n * E - 3n, back = 7n * E + 500n;
+      ok("fail (round 6 review I1): the writer's full id is rebuilt forward from the caller's: a savepoint past the epoch edge, the caller itself, and a writer 2^32-1000 back",
+        at(edge, 4n) === String(5n * E + 4n) && at(edge, E - 3n) === String(edge) && at(back, (back - (E - 1000n)) % E) === String(back + 1000n),
+        { savepoint: at(edge, 4n), self: at(edge, E - 3n), old: at(back, (back - (E - 1000n)) % E) });
+    }
+    {
+      // Round 6 review I1, the second half: a committed DELETED firm whose row was last written long ago still answers to a
+      // caller that holds an id (the purge's own final transaction does, through its row lock): no "in the future" error.
+      ok("fail (round 6 review I1): a caller holding an id gets an answer for a committed DELETED firm (no 'in the future' error)",
+        !sqlFails(`begin; select pg_current_xact_id(); select plat_firm_rows_left('${D}'::uuid, '{}'::text[]); rollback`));
     }
     ok("record fail (review r4 nit 2): a recorded firm's row cannot take another id (which would free it from its record)",
       sqlFails(`update platform_firm set id = gen_random_uuid(), status = 'ACTIVE' where id = '${E}'`, /its id is kept/) && sql(`select status from platform_firm where id = '${E}'`) === "DELETED");

@@ -75,8 +75,15 @@ END $$;
 -- (plat_data_request, plat_support_session). Only for a DELETED firm, and only the session's own firm or none (the sweep);
 -- firm_id compared in its own type (its indexes), firm_key as text; a table it still cannot read counts as holding rows,
 -- so that one firm stays blocked and no other.
+-- Round 6 review I1: the full id of a row's writer when that writer can only be the caller's own transaction or one of
+-- its savepoints, all at or after cur: rebuilt forward from cur within one 2^32 cycle. An older writer maps ahead of the
+-- next id, which pg_xact_status refuses as "in the future" (read below as not in progress).
+CREATE FUNCTION plat_writer_xid(cur XID8, x XID) RETURNS XID8 LANGUAGE sql IMMUTABLE PARALLEL SAFE
+  SET search_path = pg_catalog AS $$
+  SELECT (cur::text::numeric + mod(x::text::numeric - mod(cur::text::numeric, 4294967296) + 4294967296, 4294967296))::text::xid8
+$$;
 CREATE FUNCTION plat_firm_rows_left(p_firm UUID, p_kept TEXT[]) RETURNS TEXT[] LANGUAGE plpgsql STABLE AS $fn$
-DECLARE r record; fkey text; fxmin xid; cur xid8; cand numeric; tname text; has boolean; out_ text[] := '{}';
+DECLARE r record; fkey text; fxmin xid; cur xid8; st text; tname text; has boolean; out_ text[] := '{}';
 BEGIN
   IF p_firm IS NULL OR (platform_session_firm() IS NOT NULL AND platform_session_firm() <> p_firm) THEN
     RAISE EXCEPTION 'plat_firm_rows_left: only the session''s own firm' USING ERRCODE = 'insufficient_privilege';
@@ -86,14 +93,16 @@ BEGIN
     RAISE EXCEPTION 'plat_firm_rows_left: only a closed (DELETED) firm' USING ERRCODE = 'insufficient_privilege';
   END IF;
   -- Round 5 break m1 (Lead 49): DELETED must be committed, not written by the caller's own open transaction (or one of its
-  -- savepoints) and rolled back after asking. A visible row whose writer is still in progress is this transaction's own;
-  -- its full id is the current epoch with the row's xmin, a step back only when that lands over 2^31 ahead (a savepoint's
-  -- id is above its transaction's, so "ahead" alone is not a wrap). Frozen ids (< 3) are old.
+  -- savepoints) and rolled back after asking. Such a writer is at or after the caller's own id, so its full id is rebuilt
+  -- forward from it (plat_writer_xid); refused while that writer is in progress. A writer older than the caller maps ahead
+  -- of the next id (pg_xact_status: "in the future", read as not in progress). Fail-closed edge: an old writer whose
+  -- forward id equals another session's id still in flight is refused once (the sweep retries the next day).
   cur := pg_current_xact_id_if_assigned();
-  IF cur IS NOT NULL AND fxmin::text::bigint >= 3 THEN
-    cand := cur::text::numeric - mod(cur::text::numeric, 4294967296) + fxmin::text::numeric;
-    IF cand > cur::text::numeric + 2147483648 THEN cand := cand - 4294967296; END IF;
-    IF cand >= 0 AND pg_xact_status(cand::text::xid8) = 'in progress' THEN
+  IF cur IS NOT NULL THEN
+    BEGIN st := pg_xact_status(plat_writer_xid(cur, fxmin));
+    EXCEPTION WHEN invalid_parameter_value THEN st := NULL;
+    END;
+    IF st = 'in progress' THEN
       RAISE EXCEPTION 'plat_firm_rows_left: the firm''s closed state is not committed yet' USING ERRCODE = 'insufficient_privilege';
     END IF;
   END IF;

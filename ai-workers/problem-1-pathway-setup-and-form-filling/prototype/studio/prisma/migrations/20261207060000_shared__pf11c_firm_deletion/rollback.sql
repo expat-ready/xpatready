@@ -4,6 +4,7 @@ BEGIN;
 DROP TRIGGER "pf11c_firm_stays_deleted" ON "platform_firm";
 DROP FUNCTION platform_firm_stays_deleted();
 DROP FUNCTION plat_firm_rows_left(UUID, TEXT[]);
+DROP FUNCTION plat_writer_xid(XID8, XID);
 DROP TABLE "plat_firm_deletion";
 DROP FUNCTION plat_firm_deletion_final();
 DROP FUNCTION plat_firm_deletion_keys_ok(TEXT[], UUID);
