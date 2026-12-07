@@ -62,7 +62,7 @@ const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !pro
 try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce", deviceScaleFactor: 1 }), p = await ctx.newPage();
   await p.goto(`${BASE}/account`);
-  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(hostEmail); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(hostEmail); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.locator("[data-account], [data-terms-page]").first().waitFor({ timeout: 20_000 }).catch(() => undefined);
   await p.goto(`${BASE}/account`); await p.waitForLoadState("networkidle").catch(() => undefined);
   ok("FO-3s5: My account lists Calendar, which opens the section", (await p.getByRole("link", { name: "Calendar", exact: true }).count()) >= 1);

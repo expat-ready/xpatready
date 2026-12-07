@@ -127,6 +127,6 @@ function TrustBody() {
 }
 
 export function TrustPage() {
-  React.useEffect(() => { document.title = "Trust · Expat Ready"; }, []);
+  React.useEffect(() => { document.title = "Trust · ExpatReady"; }, []);
   return <PlatformFrame crumbs={[{ label: "Trust" }]}><div className="mx-auto max-w-6xl" data-trust-page><TrustBody /></div></PlatformFrame>;
 }

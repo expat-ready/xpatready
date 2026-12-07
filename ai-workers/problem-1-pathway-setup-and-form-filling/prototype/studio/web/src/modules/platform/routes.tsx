@@ -12,6 +12,8 @@ import { AcceptPage } from "./staff/accept-page";
 import { LicencesPage } from "./staff/licences-page";
 import { TermsAcceptancesPage } from "./terms/acceptances-page";
 import { PricingPage } from "./signup/pricing-page";
+import { Navigate } from "react-router-dom";
+import { DataProcessingPage, PrivacyPage, TermsPage } from "./legal/legal-page";
 import { SignUpPage } from "./signup/signup-page";
 import { VerifyPage } from "./signup/verify-page";
 import { InvitedSignUpPage } from "./signup/invited-page";
@@ -34,6 +36,8 @@ import { ImportPage, NewImportPage } from "./import/import-flow";
 import { CustomFieldsPage } from "./custom-fields/settings-page";
 import { AutomaticMessagesPage } from "./automation/automatic-messages-page";
 import { AutomationTimingsPage } from "./automation/timings-page";
+import { ConnectionsPage, EmailPage } from "./mailbox/mailboxes-page";
+import { UnmatchedPage } from "./mailbox/unmatched-page";
 
 export const routes: ModuleRoute[] = [
   { path: "/sign-in/callback", element: <CallbackPage /> },
@@ -51,6 +55,11 @@ export const routes: ModuleRoute[] = [
   { path: "/pricing", element: <PricingPage /> },   // PF-5s part 1 (public)
   { path: "/platform/trust", element: <TrustPage /> },   // IR-8: My account › Trust (every staff member)
   { path: "/trust", element: <PublicTrustPage /> },   // IR-8 (public, BR-8): no sign-in, no route called
+  { path: "/legal/terms", element: <TermsPage /> },   // IR-13 (public): the url sign-up's Terms of Service version records
+  { path: "/legal/privacy", element: <PrivacyPage /> },   // IR-13 (public): the Privacy Notice's recorded url
+  { path: "/legal/data-processing", element: <DataProcessingPage /> },   // IR-13 (public): the Data Processing Terms' recorded url
+  { path: "/terms", element: <Navigate to="/legal/terms" replace /> },   // IR-13: the short address
+  { path: "/privacy", element: <Navigate to="/legal/privacy" replace /> },   // IR-13: the short address
   { path: "/sign-up", element: <SignUpPage /> },   // PF-5s part 1 (public): Sign up, then Check your email
   { path: "/sign-up/verify", element: <VerifyPage /> },   // PF-5s part 1 (public): the email's link (PF-5's door writes it)
   { path: "/sign-up/invited", element: <InvitedSignUpPage /> },   // PF-5s S8 (public): a private sign-up link (R1.90; PF-5's GET|POST /api/public/signup/:token)
@@ -75,4 +84,7 @@ export const routes: ModuleRoute[] = [
   { path: "/platform/import/new", element: <NewImportPage /> },   // PF-10s: New import, step 1 (agent/import:run)
   { path: "/platform/import/:id", element: <ImportPage /> },   // PF-10s: one import at its step (columns, preview, running, result)
   { path: "/platform/custom-fields", element: <CustomFieldsPage /> },   // PF-22s part 4 (R1.95): Custom fields (agent/custom-field:manage)
+  { path: "/platform/connections", element: <ConnectionsPage /> },   // PF-19ms (R1.52): Settings › Connections, firm mailboxes
+  { path: "/account/email", element: <EmailPage /> },   // PF-19ms (R1.52): My account › Email, own mailbox
+  { path: "/platform/unmatched", element: <UnmatchedPage /> },   // PF-19ms (R1.52): the Unmatched inbox
 ];

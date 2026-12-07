@@ -72,6 +72,11 @@ export const SETTINGS: readonly Setting[] = Object.freeze([
   // page); the secret comes from Secrets Manager (deploy/RUNBOOK-secrets.md). Shapes only, never Google's own rules.
   opt("google", "PLATFORM_GOOGLE_CLIENT_ID", false, z.string().regex(/^[0-9]{6,20}-[a-z0-9]{8,64}\.apps\.googleusercontent\.com$/), "a Google OAuth client id such as 123456789012-abc….apps.googleusercontent.com (unset, with the secret unset: Google calendar connections are off)"),
   opt("google", "PLATFORM_GOOGLE_CLIENT_SECRET", true, z.string().regex(/^[A-Za-z0-9_-]{20,128}$/), "the Google OAuth client's secret, as Google's copy button gives it (20 or more letters, digits, - or _)"),
+  // FO-11 (b) (P-574 (4); gate note design/tech-gate-whatsapp-2026-12-07.md): our Meta app, for WhatsApp's Embedded
+  // Signup. Both or neither: unset, connecting a firm's WhatsApp is off on this server. The id is public (Meta shows it
+  // in the sign-up page's address); the secret is our app's, never a firm's. Shapes only, never Meta's own rules.
+  opt("meta", "PLATFORM_META_APP_ID", false, z.string().regex(/^[0-9]{5,32}$/), "our Meta app's id, digits only (unset, with the secret unset: WhatsApp connections are off)"),
+  opt("meta", "PLATFORM_META_APP_SECRET", true, z.string().regex(/^[0-9a-f]{32}$/), "our Meta app's secret, 32 hexadecimal characters as Meta's app settings show it"),
   s("secret-box", "PLATFORM_SECRET_BOX_KEYS", true, z.string().refine((v) => v.split(",").every((e) => KEY_ENTRY.test(e.trim()))), "version:key pairs, comma-separated, each key 32 random bytes in base64 (e.g. 2:…=,1:…=)"),
   s("secret-box", "PLATFORM_SECRET_BOX_KEY_VERSION", false, z.string().regex(/^[1-9][0-9]{0,5}$/), "the key version new values are sealed with, one of the versions in PLATFORM_SECRET_BOX_KEYS"),
   // PF-4's sign-in settings (identity/port.ts identityConfig reads them from here, PF-24w): unset identity = no staff sign-in.
@@ -118,6 +123,8 @@ export type PlatformConfig = Readonly<{
   zoom: Readonly<{ clientId: string | null; clientSecret: Secret | null; webhookSecretToken: Secret | null }>;
   /** R1.43 part 0: the Google OAuth web client; both null when Google connections are off on this server. */
   google: Readonly<{ clientId: string | null; clientSecret: Secret | null }>;
+  /** FO-11 (b): our Meta app for WhatsApp's Embedded Signup; both null when WhatsApp connections are off on this server. */
+  meta: Readonly<{ appId: string | null; appSecret: Secret | null }>;
   /** null when this server holds no secret-box key (local only): sealing or opening then says so. */
   secretBox: SecretBoxKeys | null;
   /** PF-4's sign-in: which adapter, the pool's two-step rule, the local stand-in's signing key (local only). */
@@ -208,6 +215,10 @@ export function loadPlatformConfig(env: NodeJS.ProcessEnv): PlatformConfig {
   if (got.has("PLATFORM_GOOGLE_CLIENT_ID") !== got.has("PLATFORM_GOOGLE_CLIENT_SECRET"))
     for (const n of ["PLATFORM_GOOGLE_CLIENT_ID", "PLATFORM_GOOGLE_CLIENT_SECRET"])
       if (!got.has(n) && !invalid.some((i) => i.name === n)) missing.push(n);
+  // FO-11 (b): the Meta app is a pair too; half of it could never exchange a sign-up code.
+  if (got.has("PLATFORM_META_APP_ID") !== got.has("PLATFORM_META_APP_SECRET"))
+    for (const n of ["PLATFORM_META_APP_ID", "PLATFORM_META_APP_SECRET"])
+      if (!got.has(n) && !invalid.some((i) => i.name === n)) missing.push(n);
   // FO-6v part 2: a webhook secret with no API key can verify calls about envelopes this server could never send.
   if (got.has("PLATFORM_BOLDSIGN_WEBHOOK_SECRET") && !got.has("PLATFORM_BOLDSIGN_API_KEY") && !invalid.some((i) => i.name === "PLATFORM_BOLDSIGN_API_KEY") && !missing.includes("PLATFORM_BOLDSIGN_API_KEY")) missing.push("PLATFORM_BOLDSIGN_API_KEY");
   if (got.has("PLATFORM_BOLDSIGN_WEBHOOK_SECRET") && got.get("PLATFORM_BOLDSIGN_WEBHOOK_SECRET") === got.get("PLATFORM_BOLDSIGN_API_KEY")) invalid.push({ name: "PLATFORM_BOLDSIGN_WEBHOOK_SECRET", expects: "a secret of its own: never the same value as PLATFORM_BOLDSIGN_API_KEY" });
@@ -250,6 +261,7 @@ export function loadPlatformConfig(env: NodeJS.ProcessEnv): PlatformConfig {
     boldsign: Object.freeze({ apiKey: secret("PLATFORM_BOLDSIGN_API_KEY"), webhookSecret: secret("PLATFORM_BOLDSIGN_WEBHOOK_SECRET") }),
     zoom: Object.freeze({ clientId: plain("PLATFORM_ZOOM_CLIENT_ID"), clientSecret: secret("PLATFORM_ZOOM_CLIENT_SECRET"), webhookSecretToken: secret("PLATFORM_ZOOM_WEBHOOK_SECRET_TOKEN") }),
     google: Object.freeze({ clientId: plain("PLATFORM_GOOGLE_CLIENT_ID"), clientSecret: secret("PLATFORM_GOOGLE_CLIENT_SECRET") }),
+    meta: Object.freeze({ appId: plain("PLATFORM_META_APP_ID"), appSecret: secret("PLATFORM_META_APP_SECRET") }),
     secretBox,
     identity: Object.freeze({ via: (plain("PLATFORM_IDENTITY") ?? "none") as "local" | "cognito" | "none", poolMfaRequired: plain("PLATFORM_POOL_MFA_REQUIRED") !== "false", localSecret: secret("PLATFORM_LOCAL_SECRET") }),
     systemIdentity: Object.freeze({ via: (plain("PLATFORM_SYSTEM_IDENTITY") ?? "none") as "local" | "cognito" | "none", userPoolId: plain("PLATFORM_SYSTEM_COGNITO_USER_POOL_ID"), clientId: plain("PLATFORM_SYSTEM_COGNITO_CLIENT_ID"), localSecret: secret("PLATFORM_SYSTEM_LOCAL_SECRET") }),

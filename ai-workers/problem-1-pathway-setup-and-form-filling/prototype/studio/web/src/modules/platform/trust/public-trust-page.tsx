@@ -10,7 +10,7 @@ import { WORDS } from "./contract";
 function Place() { useWhere([{ label: "Trust" }], null); return null; }
 
 export function PublicTrustPage() {
-  React.useEffect(() => { document.title = "Trust · Expat Ready"; }, []);
+  React.useEffect(() => { document.title = "Trust · ExpatReady"; }, []);
   return (
     <Frame area="outside" title="Trust">
       <Place />

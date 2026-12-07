@@ -11,6 +11,9 @@ export const ACCOUNT_SECTIONS: AccountSection[] = [
   { label: "Availability", path: "/account/availability", key: null },   // FO-3st2: own hours need no key (AG-4-62 §8)
   { label: "Video", path: "/account/video", key: null },   // FO-3v part 1b: own My meeting link, no key (AG-4-58 rule 5, AG-4-59)
   { label: "Calendar", path: "/account/calendar", key: null },   // FO-3s5: own calendar connection, no key, every plan (AG-4-59, AG-4-40)
+  { label: "Email", path: "/account/email", key: null },   // PF-19ms (R1.52): own mailbox, no key (AG-10-68 rule 7)
+  { label: "Unmatched", path: "/platform/unmatched", key: null },   // PF-19ms (challenge m6): everyone may own personal entries; the server filters
+  { label: "Connections", path: "/platform/connections", key: "agent/integration-mail-receive:manage" },   // PF-19ms (R1.52): firm mailboxes, Owner and Admin (AG-10-62 §8)
   { label: "Notifications", path: "/account/notifications", key: "agent/notification:manage-preferences" },   // PF-18s part 3: everyone's own (all six roles hold the key)
   { label: "Team", path: "/platform/team", key: "agent/staff:manage" },   // PF-6 part 2a
   { label: "Licences", path: "/platform/licences", key: "agent/firm-credential:manage" },   // PF-6 part 2b

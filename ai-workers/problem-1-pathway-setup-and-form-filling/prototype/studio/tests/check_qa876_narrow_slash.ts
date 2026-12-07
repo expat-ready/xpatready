@@ -25,7 +25,7 @@ const home = async (): Promise<Page> => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce", colorScheme: "light" });
   const p = await ctx.newPage();
   await p.goto(`${BASE}/account`);
-  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.getByLabel("Firm key").waitFor({ state: "detached", timeout: 20_000 });
   await p.goto(`${BASE}/home`); await p.waitForURL(/\/home$/, { timeout: 20_000 });
   await p.locator("[data-find-open]").waitFor({ state: "visible", timeout: 30_000 });

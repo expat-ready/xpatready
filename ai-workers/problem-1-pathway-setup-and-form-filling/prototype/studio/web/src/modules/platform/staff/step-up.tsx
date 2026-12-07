@@ -24,7 +24,9 @@ type Waiting = { staffId: string; path: string; json: unknown; method: string; w
 let waiting: Waiting | null = null;
 export const takeWaiting = (staffId: string) => { const w = waiting?.staffId === staffId ? waiting : null; if (w) waiting = null; return w; };
 
-export function ConfirmItsYou({ ask, onClose }: { ask: Waiting & { detail: string } | null; onClose: () => void }) {
+/** `after`: what happens once the person has signed in again; by default the waiting change is sent once more (break r2 m1:
+ *  a page that cannot resend, such as Add a passkey, says what to do instead). */
+export function ConfirmItsYou({ ask, onClose, after = "After you sign in, the change is sent once more for you." }: { ask: Waiting & { detail: string } | null; onClose: () => void; after?: string }) {
   const signIn = useLocalSignIn();
   const [busy, setBusy] = React.useState(false), [error, setError] = React.useState<string | null>(null);
   const go = async () => {
@@ -36,7 +38,7 @@ export function ConfirmItsYou({ ask, onClose }: { ask: Waiting & { detail: strin
     } catch (e) { waiting = null; setError(e instanceof StaffApiError ? e.message : "Could not sign in again. Please try again."); } finally { setBusy(false); }
   };
   return (
-    <Dialog open={!!ask} onOpenChange={(o) => { if (!o) { setError(null); onClose(); } }} title="Confirm it's you" description={`Confirm it's you: sign in again to ${ask?.need ?? "make this change"}. After you sign in, the change is sent once more for you.`}
+    <Dialog open={!!ask} onOpenChange={(o) => { if (!o) { setError(null); onClose(); } }} title="Confirm it's you" description={`Confirm it's you: sign in again to ${ask?.need ?? "make this change"}. ${after}`}
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button busy={busy} onClick={() => void go()} data-sign-in-again>Sign in again</Button></>}>
       <p className="text-sm" data-step-up-words>{ask?.detail}</p>
       {error ? <Notice tone="danger" title="Not signed in" className="mt-3">{error}</Notice> : null}

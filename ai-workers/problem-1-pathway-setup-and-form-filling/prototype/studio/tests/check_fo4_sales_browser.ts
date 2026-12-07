@@ -209,7 +209,7 @@ const shared = await pageAs(tokens.T);
 await shared.goto(`${BASE}/front-office/leads?view=all`);
 await shared.locator("tr[data-lead-row]", { hasText: `${lena} Park` }).first().waitFor({ timeout: 20_000 });
 await shared.evaluate(() => { (window as unknown as { seen: string[] }).seen = []; new MutationObserver(() => { for (const r of document.querySelectorAll("tr[data-lead-row]")) (window as unknown as { seen: string[] }).seen.push(r.textContent ?? ""); }).observe(document.body, { subtree: true, childList: true }); });
-await shared.getByRole("button", { name: "Sign out" }).click(); await shared.getByLabel("Firm key").fill("sample-firm"); await shared.getByLabel("Work email").fill(O.email); await shared.getByRole("button", { name: "Sign in" }).click();
+await shared.getByRole("button", { name: "Sign out" }).click(); await shared.getByLabel("Firm key").fill("sample-firm"); await shared.getByLabel("Work email").fill(O.email); await shared.getByRole("button", { name: "Sign in", exact: true }).click();
 await shared.locator("tr[data-lead-row]").first().waitFor({ timeout: 20_000 }); await shared.waitForTimeout(800);
 const seenRows = await shared.evaluate(() => (window as unknown as { seen: string[] }).seen);
 ok("FO-4 break S2: the Case Officer never sees the Case Manager's lead after the switch", seenRows.length > 0 && !seenRows.some((t) => t.includes(`${lena} Park`) && !t.includes(`${lena}b`)), seenRows.length);
@@ -220,15 +220,15 @@ await expiring.goto(`${BASE}/front-office/leads`); await expiring.getByRole("hea
 ok("FO-4 break S1: an expired session shows the sign-in card without a click, and no name or Sign out stays", (await expiring.getByRole("button", { name: "Sign out" }).count()) === 0);
 // A browser that refuses storage still signs in, for as long as the page stays open (Devin #1822).
 const noStore = await pageAs(null); await noStore.addInitScript(() => { Storage.prototype.setItem = () => { throw new Error("refused"); }; });
-await noStore.goto(`${BASE}/front-office/leads`); await noStore.getByLabel("Firm key").fill("sample-firm"); await noStore.getByLabel("Work email").fill(T.email); await noStore.getByRole("button", { name: "Sign in" }).click();
+await noStore.goto(`${BASE}/front-office/leads`); await noStore.getByLabel("Firm key").fill("sample-firm"); await noStore.getByLabel("Work email").fill(T.email); await noStore.getByRole("button", { name: "Sign in", exact: true }).click();
 await noStore.getByRole("heading", { name: "Leads" }).waitFor({ timeout: 20_000 }); ok("FO-4 storage refused: sign-in still opens Leads (session kept in memory)", true);
 // the sign-in card
 const nobody = await pageAs(null); await nobody.goto(`${BASE}/front-office/leads`); await nobody.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 20_000 });
-await nobody.getByLabel("Firm key").fill("sample-firm"); await nobody.getByLabel("Work email").fill(`nobody-${run}@example.org`); await nobody.getByRole("button", { name: "Sign in" }).click();
+await nobody.getByLabel("Firm key").fill("sample-firm"); await nobody.getByLabel("Work email").fill(`nobody-${run}@example.org`); await nobody.getByRole("button", { name: "Sign in", exact: true }).click();
 await nobody.getByText("No staff member signs in with that firm key and work email.").waitFor({ timeout: 10_000 });
 ok("FO-4 sign-in fail: an unknown email is refused with the server's words", true);
 await axe("FO-4 sign-in card", nobody);
-await nobody.getByLabel("Work email").fill(O.email); await nobody.getByRole("button", { name: "Sign in" }).click(); await nobody.getByRole("heading", { name: "Leads" }).waitFor({ timeout: 20_000 });
+await nobody.getByLabel("Work email").fill(O.email); await nobody.getByRole("button", { name: "Sign in", exact: true }).click(); await nobody.getByRole("heading", { name: "Leads" }).waitFor({ timeout: 20_000 });
 ok("FO-4 sign-in pass: a Sample staff member signs in (local stand-in) and lands on Leads", true);
 ok("FO-4: no page error in the browser", errors.length === 0, errors);
 await db.$disconnect();
