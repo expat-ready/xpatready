@@ -35,14 +35,15 @@ function scratch(name: string) {
   for (const d of all.filter((x) => x < NEW)) file(join(MIG, d, "migration.sql"));
   return { sql, err, file, drop: () => execFileSync(join(BIN, "dropdb"), [...pg, "--if-exists", "--force", DB]), rest: () => { for (const d of all.filter((x) => x > NEW)) file(join(MIG, d, "migration.sql")); } };
 }
-// A case of key k (no firm_id given: the old shape), its counter and its stage, written as a restore would (replica).
+// A case of key k (no firm_id given: the old shape), its person, its counter and its stage, written as a restore would (replica).
+// One person per case (CS-W4 part 3a): a person on two firms' cases keeps no firm after CS-W2 cases 3b, and part 3a's guard refuses to wall party then.
 const caseRows = (n: number, k: string) => `
   insert into runtime_case (id, workspace_id, combination_id, reference, client_actor_id, created_by, firm_key, case_number) values ('${u(10 + n)}', '${W}', '${CMB}', 'P2-${n}', 'user-P', 'user-O', '${k}', 'C-2026-0000${n}');
-  insert into answer_subject (id, workspace_id, party_id, subject_kind, label) values ('${u(500 + n)}', '${W}', '${u(6)}', 'case', 'The application');
+  insert into party (id, workspace_id) values ('${u(600 + n)}', '${W}');
+  insert into answer_subject (id, workspace_id, party_id, subject_kind, label) values ('${u(500 + n)}', '${W}', '${u(600 + n)}', 'case', 'The application');
   insert into case_stage (id, workspace_id, case_id, firm_key, ord, stage_key, staff_name, client_name, combination_id, state, application_subject_id, started_from) values ('${u(20 + n)}', '${W}', '${u(10 + n)}', '${k}', 1, 'vv', 'V', 'V', '${CMB}', 'CURRENT', '${u(500 + n)}', 'BEGIN');
   insert into firm_case_counter (workspace_id, firm_key, year, next_value) values ('${W}', '${k}', 2026, 2);`;
-const base = `insert into combination (id, workspace_id, program_def_id, combination_key, label, participants, created_by) values ('${CMB}', '${W}', '${W}', 'vv.single', 'Visitor visa', '[]', 't');
-  insert into party (id, workspace_id) values ('${u(6)}', '${W}');`;
+const base = `insert into combination (id, workspace_id, program_def_id, combination_key, label, participants, created_by) values ('${CMB}', '${W}', '${W}', 'vv.single', 'Visitor visa', '[]', 't');`;
 
 // ------------------------------------------------------------------------------------------ DW8: the stop
 const S = scratch("stop");
@@ -102,6 +103,10 @@ try {
   // nothing is updated. Moving its firm_id is then refused by the walls' firm-first gate before case_firm_fixed; either names it.
   ok("CS-W1 DW6 fail: a case's, a counter row's or a stage's firm_id or firm_key cannot change (as owner and as xr_app)",
     moves.every((e, i) => /case_firm_fixed: a \w+ row keeps its firm/.test(e) || (i === 3 && /new row violates row-level security policy for table "case_stage"/.test(e))), moves.map((e) => e.slice(0, 90)));
+  // #5534 review r4 Nit: index 3 accepts the walls' gate too, so the guard is proven on its own here: replica mode skips the gate
+  // (it is not ENABLE ALWAYS) but not case_firm_fixed (ENABLE ALWAYS), so a stage's firm_id move must name the guard.
+  const stageReplica = A.err(`set session_replication_role = replica; select set_config('app.firm_id', '${F1}', false); update case_stage set firm_id = '${F2}' where id = '${u(21)}'`);
+  ok("CS-W1 DW6 fail (#5534 review r4): a stage's firm_id move with the walls' gate skipped (replica) is refused by case_firm_fixed itself", /case_firm_fixed: a case_stage row keeps its firm/.test(stageReplica), stageReplica.slice(0, 120));
   const replicaMove = A.err(`set session_replication_role = replica; update runtime_case set firm_id = '${F2}' where id = '${u(11)}'`);
   ok("CS-W1 DW6 fail (review m2): a replica-mode writer cannot change a case's firm either (the guard fires ALWAYS)", /case_firm_fixed: a runtime_case row keeps its firm/.test(replicaMove), replicaMove.slice(0, 120));
   ok("CS-W1 DW6 pass: an update naming the columns with the same values, or other columns, goes through",
