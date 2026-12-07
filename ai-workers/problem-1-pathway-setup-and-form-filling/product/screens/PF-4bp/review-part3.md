@@ -226,3 +226,53 @@ the live decoy probe holds, and the criteria are as in round 3 (`journey-test-re
 Verdict: Block. To fix: R4-1 (or the Lead's one-line reason under LR-133).
 
 Fresh reviewer: Block de17e5537c8922b4df0c6306a05d0ffe9e885a8a
+
+---
+
+## Round 5 (fresh, diff since de17e553, after the Lead's acceptance of R4-1)
+
+Scope: only `git diff de17e553..9089edfc` (REVIEW.md round-2 rule, diff only). No app copy started; none needed.
+
+**Summary: 0 Important, 1 Nit, 0 Pre-existing.** Risky PR (sign-in, LR-133 risky-PR rule).
+
+### The diff is records only
+Five files, all under `product/`: the PR body and the new `pr-comments.md` (`product/qa/reviews/`), `break-part3.md`,
+`journey-test-reviewer-part3-2026-12-07.md` and this file. `git diff de17e553 HEAD -- …/prototype` is empty: no code,
+test or app file changed, so the code at the head is the code reviewed in round 4.
+
+### Earlier Important
+* **R4-1 (Cognito decoy before a task's first real start has no `rpId`): resolved by the Lead under LR-133.** On #5767:
+  "Lead accepts R4-1 for part 3: Cognito passkeys are off (503) until part 4; the decoy's Cognito shape is checked in part
+  4's staging proof." That is the one-line reason option (c) asked for. The PR body's Questions now names this check
+  for part 4's staging proof, with R3-2's refusal timing and break R3-m1's 4+ ids. The code is unchanged, so the gap is
+  still at `passkey-door.ts:106` (default shape, `rpId` only when the port has one). It is accepted, not fixed, and the
+  records say so.
+* R4-2 Nit: kept with a reason in the PR body (the breaker ran `passkeyDecoyKey` by hand in two processes,
+  break-part3.md round 4). Not raised again.
+
+### The records match the code
+* PR body, break R3-M1: the key is injected (`PASSKEY_DECOY_KEY`) and derived by HKDF with its own label from the oldest
+  held ring version (`platform-staff-read.ts:45`); decoys list 1 to 3 ids (`passkey-door.ts:101`). True.
+* The new mutation line ("passkey-door.ts ignores the injected decoy key → the break r3 M1 line fails"): the test
+  (`check_pf4bp_passkey_page_browser.ts:211-216`) builds two doors with one key, so a door that uses its own random key
+  makes `ta !== tb`. The claim holds. I did not run the mutation.
+* Round 4 summaries (breaker Approve with 2 Minor, fresh reviewer Block with 1 Important and 1 Nit) and the
+  `pr-comments.md` ladder match `break-part3.md` and this file. The 40/40 at de17e553 matches both round 4 records. The
+  journey record's round 4 section repeats the one-off 39/40 first run, as this file does.
+
+### Findings
+**R5-1 Nit (stale record): the PR body still calls R4-1 open.** `claude-screens-passkey-page.pr-body.md:73` reads
+"Open: … the lane stopped … and asks the Lead", and `pr-comments.md` comment 2 asks for the acceptance that the Lead
+has since posted. Bug class: a record lagging the state (written before the Lead's comment, not false at the time).
+Fix: on the next records touch, change line 73 to "Accepted by the Lead for part 3 (#5767); check in part 4's staging
+proof". It does not block: the Lead's comment on the PR is the record of truth.
+
+### Not checked
+Code behaviour (unchanged since round 4, see round 4's Not checked); the mutation line was not run; Cognito.
+
+Journey score (journey-test, reviewer role): **10/10, pass**, unchanged. The diff changes no page or code, so the
+round 3 and round 4 journeys stand (`journey-test-reviewer-part3-2026-12-07.md`).
+
+Verdict: Approve. No Important is open: R4-1 is resolved by the Lead's one-line acceptance (LR-133), and R5-1 is a Nit.
+
+Reviewer: Approve 9089edfc4f37e7cc8d8677ac5d11cbf0aa0c92d2

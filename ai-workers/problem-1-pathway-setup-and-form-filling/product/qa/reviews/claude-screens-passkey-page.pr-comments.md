@@ -7,6 +7,22 @@ Reviewer: Changes 9be752bc8de9d48568f3be46bf1c0cfa778ffee0 (round 2: reviewer Ap
 Fresh reviewer: Changes 93761559dab3166d58b55059da3bf1f674af533e (round 3: fresh reviewer Approve on the whole head, breaker Changes R3-M1)
 Fresh reviewer: Block de17e5537c8922b4df0c6306a05d0ffe9e885a8a (round 4: breaker Approve, fresh reviewer Block on R4-1)
 
+Posted by Lead 52 on #5767 (7 Dec): comment 1's round lines, "Lead accepts R4-1 for part 3 …", and the body refresh.
+
+Comment 2 (round 5, fresh reviewer, diff-only since de17e5537 after the Lead's acceptance of R4-1: Approve 9089edfc4, 1 Nit fixed in records). The final line names the head that holds this file: a file cannot carry its own commit's id, so the lane gives that full SHA in its PR comment, confirmed diff-only (records only) by the round 5 fresh reviewer. Post it as:
+
+Reviewer: Approve <full head SHA from the lane's PR comment>
+
+Then mark the PR ready and add the label "review: approved". Nothing is pushed to this branch after that head.
+
+Comment 3 (for your ruling, one line each, recommendation first):
+
+Try counter: recommend accepting the omission of concept BR-2's per email + address counter for part 3 — the per-address limit (25 tries in 15 minutes, test "R1.5 BR-2 fail (m1)") and one try per attempt already hold, Cognito adds its own per-user throttling, and a per-email counter lets anyone lock a known person out; revisit with part 4's staging proof.
+
+Part 4 row: recommend one row PF-4bp part 4, runtime lane, 2 PRs — (1) PasskeyPort list and remove on both adapters with the contract, BR-4 passkey MFA on/off and the reset clean-up, the Cognito refresh cookie through the Passkey client (SECRET_HASH); (2) the Profile list with Remove — then the staging proof on the real pool (registration and sign-in, the decoy's Cognito shape and refusal timing (R4-1, R3-2), whether 4+ passkeys need a wider decoy count), which is what lets R1.5 say Completes.
+
+Earlier text (kept, P-188): the question and recommendation for R4-1, answered by the Lead's acceptance above.
+
 Comment 2 (question for the tech lead, the one open Important; the lane stopped here under the brief's 3-tries rule: the decoy has needed a fix in rounds 1, 2 and 3):
 
 Question for the tech lead (recommendation first): R4-1 (fresh reviewer) — on Cognito, a server task that has served no real passkey start answers an unknown email with a default decoy shape that has no `rpId`, while a real start's options carry Cognito's `rpId`; so after each deploy, until a real start on that task, a decoy may be told apart (BR-5). It cannot be seen or tested here: Cognito passkeys answer 503 until part 4 creates the Passkey client, so no real Cognito option exists to copy. **Recommend option (c):** accept for part 3 with this one line, and put "decoy before a task's first real start has Cognito's fields in Cognito's order" in part 4's staging proof (with R3-2's refusal timing). The alternative (a) gives CognitoPasskeys a configured relying-party id and Cognito's field order now, which would be guessed (Unconfirmed) without the pool. If accepted, post:
