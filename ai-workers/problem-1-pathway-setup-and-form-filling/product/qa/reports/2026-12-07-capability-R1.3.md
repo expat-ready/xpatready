@@ -31,7 +31,7 @@ Firm A = sample-firm (user-R), firm B = sample-solo (user-S). Each Owner signed 
 * Unforced tables (`rls-probe.txt`): `firm_id`: answer_check, audit_event, case_client, case_party_index, checklist_line, document_review, form_instance, module_event, pack_work_pin, party, read_value, runtime_case. The trail (`audit_event`) and the bus (`module_event`) are named exceptions in check_csw4_walls. The other **10 are case tables**: 6 still have an ALLOW reader (`FIRM_ID_ELSEWHERE`), and 5 are on check_csw4_walls's NEXT list, with `party` on both. CS-W4 part 3a (#5606: party plus the four evidence tables) and part 3c (#5721) are open.
 
 ## Suites rerun locally on 38064eb3 (run-suites.sh --only, fresh copies)
-See `suites-r1.txt`, `suites-r2.txt` (two rounds): check_csw4_walls, check_pf12_walls, check_csw3_firm_scope, check_qa896_staff_session_door. Results: SUITES_LINE
+See `suites-r1.txt`, `suites-r2.txt` (two rounds): check_csw4_walls, check_pf12_walls, check_csw3_firm_scope, check_qa896_staff_session_door. Both rounds green: check_csw4_walls 43/43 · check_pf12_walls 111/111 · check_csw3_firm_scope 162/162 · check_qa896_staff_session_door 31/31. They ran on the branch head 209d13f294, which is main 38064eb3 plus qa records and qa's own check, with the same app tree.
 
 ## Bugs
 * **QA-896 closed** (Bug · Major): the screen line passes twice (1440, 400). B's staff session gets 404 on A's case. The bare-`x-actor` local door goes to QA-622, as #5518's question 1 recommended and Lead 44 read. Recorded in `history/qa-bugs-closed-2026-12-07-r13.md`.
