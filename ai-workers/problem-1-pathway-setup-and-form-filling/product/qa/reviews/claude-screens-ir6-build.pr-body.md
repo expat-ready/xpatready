@@ -21,13 +21,13 @@ What could break: a browser test that read the client card's "Next:" line (`chec
 1. Rules as a pure file, with a pass and a fail per rule (done). 2. Overview and index, the panels in order (done). 3. `check_ir6_case_overview_browser.ts`, the S1–S6 walk at 1440, 1024 and 375 px with axe (done). 4. The case page's browser suites, reviewer and breaker (Opus), staged Approve line.
 
 ## Done when; stop after 3 tries on any failing step
-* `tests/check_ir6_case_overview_browser.ts` passes (40 checks, exit 0): the rules (a pass and a fail each); the title; the DOM order (Overview, index, then the sections in the index's order); ring = the server's case figure; the counts; the next step for client answers, an overdue government step (its button opens Government steps; confirm and prepare are walked by qa427); "No deadline set" then an overdue deadline; the notes line signed out and signed in after a note is written; each BR-5 hook once; axe with no serious or critical issue at 1440, 1024 and 375 px; an index jump moves focus and the address, Back returns; #forms and #agent-view on load; at 1024 the index is one row and works by keyboard; at 375 the Overview and index fit and the cards stack.
+* `tests/check_ir6_case_overview_browser.ts` passes (44 checks, exit 0): the rules (a pass and a fail each); the title; the DOM order (Overview, index, then the sections in the index's order); ring = the server's case figure; the counts; the next step for client answers, an overdue government step (its button opens Government steps; confirm and prepare are walked by qa427); "No deadline set" then an overdue deadline; the notes line signed out and signed in after a note is written; each BR-5 hook once; axe with no serious or critical issue at 1440, 1024 and 375 px; an index jump moves focus and the address, Back returns; #forms and #agent-view on load; at 1024 the index is one row and works by keyboard; at 375 the Overview and index fit and the cards stack.
 
 Mutation: nextStepOf's government-step-due rule removed -> `tests/check_ir6_case_overview_browser.ts` fails (run here: 39 passed, 1 failed, "IR-6 BR-3 pass: a government step overdue is the next step")
 
 ## Checks and results
-* `npx tsx --tsconfig api/tsconfig.json tests/check_ir6_case_overview_browser.ts 4446 xr_studio_screens_ir6`: 40 passed, 0 failed (exit 0) at c716f70.
-* Case page suites by their usage lines on the isolated copy: `check_qa427_client_card_browser.cjs` 17 passed, 0 failed (exit 0); `check_c41_section_order_browser.cjs` 29/29 (exit 0); CHECKS_PENDING.
+* `npx tsx --tsconfig api/tsconfig.json tests/check_ir6_case_overview_browser.ts 4446 xr_studio_screens_ir6`: 40 passed, 0 failed (exit 0) at c716f70; 44 passed, 0 failed (exit 0) at a1e3ad6 (a check added for each round-1 Important).
+* Case page suites by their usage lines on the isolated copy: `check_qa427_client_card_browser.cjs` 17 passed, 0 failed (exit 0); `check_c41_section_order_browser.cjs` 29/29 (exit 0); `check_bk4b_handoffs_browser.cjs` 45/45 (exit 0); `check_bk3_client_browser.cjs` 75/75 (exit 0); `check_csc1s_decision_browser.cjs` 51/51 (exit 0); `check_csnt1d_panel_browser.cjs` 55/55 (exit 0) after its round-4 tip check shortens the window (the Overview moved the tips above the fold at 900 px); `check_bk4c_browser.cjs` 45/46 on the first try (it pinned the hand-off's old "Next:" words), fixed in 7a92021. After review round 1 these rerun on a1e3ad6 (results below).
 * `check_bk4c.ts` 16/16 (exit 0). `web` `tsc --noEmit`: exit 0.
 * `graph.mjs --check`: G1 0, G2 0, G4 0, G5 0 (graph.json unchanged) · `count-any.mjs --against origin/main`: 413 explicit `any`, the same as the base.
 * Walk at 1440 px: S1–S6 walked by the check above (it also walks 1024 and 375 px). The qa lane's own walk is the gate for the second track.
@@ -50,7 +50,11 @@ The concept's three questions had no answer on https://github.com/expat-ready/xp
 3. **Ring (concept Q3):** the server's lowest figure among filings not yet submitted (the pill's number), the counts as text. Recommended: keep.
 4. **Wording deviation:** the concept's "Record <step>" next step reads "Answer the <step>: overdue." / "…: due today." (the person answers the government's request; Record is the button inside Government steps). Recommended: keep.
 
-REVIEW_PENDING
+Review and break (Opus, `screens/IR-6/review.md`, `screens/IR-6/break-report.md`):
+* Round 1 on c716f70: **Changes**, 4 Important (two pinned tests still read the card's "Next:" line; the Next step fed the nearest date, so a missed stage deadline could hide an overdue government step; after a jump to Notes the index marked "Steps"; at 200 % zoom the title squeezed into a 78 px column). The breaker found the same three screen defects, plus a malformed address (`#%`) crashing the page.
+* All fixed in 498c1ab and a1e3ad6, each with a check: `urgentStep` feeds the Next step from the steps list; a clicked link stays current and the read counts each target's scroll margin; the header column keeps `min(100%, 26rem)`; the address read is guarded.
+* Nits also fixed: "The case is closed." instead of "Case closed: closed."; "1 needs attention"; a 0 % ring draws no arc; the Deadline card has Retry; the Overview line shows the questionnaire state in words.
+* Round 2 (diff only): ROUND2_PENDING
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
