@@ -8,6 +8,7 @@ import { aboutOf, kkey, peopleFor, render, type Known } from "../engine/render.t
 import { effective, type Snapshot } from "../engine/snapshot.ts";
 import { checkCondition, diff, validate } from "../engine/validate.ts";
 import { sampleFamilyFacts } from "../engine/import.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 let pass = 0, fail = 0;
 const ok = (name: string, c: boolean, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 160)}` : ""}`); };
@@ -92,7 +93,7 @@ ok("differences list a changed requirement and an added rule, both needing the S
 ok("an identical draft has no differences", diff(snap, JSON.parse(JSON.stringify(snap))).length === 0);
 
 // ---------------------------------------------------------------- the real release c1-v3 through the same renderer
-const PROTO = join(import.meta.dirname, "..", "..");
+const PROTO = repoPath("prototype");
 const c1 = JSON.parse(readFileSync(join(PROTO, "p3", "releases", "c1-v3", "configuration.json"), "utf8"));
 const asSnap = { ...c1, forms: c1.forms.filter((f: any) => f.status !== "dismissed").map((f: any) => ({ ...f, status: f.status === "always" ? "always" : "conditional" })), field_maps: c1.field_maps.map((m: any) => ({ ...m, form_number: m.form_edition.split(" (")[0] })), placements: c1.placements.map((p: any) => ({ ...p, lineage: p.fact })), document_types: [] } as Snapshot;
 const fam = sampleFamilyFacts();

@@ -28,10 +28,11 @@ import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const PORT = Number(process.argv[2] ?? 4573), DBNAME = process.argv[3] ?? "xr_studio_screens_mrg", BASE = `http://localhost:${PORT}`;
-const SHOTS = join(import.meta.dirname, "..", "..", "..", "product", "screens", "FO-9s", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "screens", "FO-9s", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const { ok, summary } = recorder();
 const { sql: rawSql } = client(PORT, DBNAME);
 const sql = (q: string) => rawSql(q).split("\n")[0].trim();

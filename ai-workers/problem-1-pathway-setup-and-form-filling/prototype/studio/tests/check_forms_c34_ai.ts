@@ -19,7 +19,7 @@ import { client } from "./runtime/api.ts";
 
 const PORT = Number(process.argv[2] ?? 4454), DB = process.argv[3] ?? "xr_studio_forms_c34ai";
 process.env.DATABASE_URL = `postgresql://xr_studio@127.0.0.1:54329/${DB}`; // before the app's modules are loaded (core.ts reads it once)
-const STUDIO = join(import.meta.dirname, ".."), PROTOTYPE = join(STUDIO, ".."), ROOT = join(PROTOTYPE, "..", "..", "..");
+const STUDIO = join(import.meta.dirname, ".."), PROTOTYPE = repoPath("prototype"), ROOT = REPO_ROOT;
 const P2 = join(PROTOTYPE, "p2"), RUNS = join(P2, "runs");
 const log: unknown[] = []; let pass = 0, fail = 0;
 const ok = (name: string, c: boolean, detail?: unknown) => { c ? pass++ : fail++; log.push({ name, ok: !!c, detail }); console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 260)}` : ""}`); };
@@ -54,6 +54,7 @@ for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143]] as const) process.
 import { CHOICE, DETAILS, FORM_ANSWER, formCheck, GUIDE_ANSWER, guideCheck, passport } from "./fixtures/c34-answers.ts";
 import { CODED_IDENTITY, isIdentityName } from "../engine/identity-documents.ts"; // QA-195
 import { evaluate } from "../../contracts/rules.ts";
+import { ROOT as REPO_ROOT, repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 (async () => {
   setAside();

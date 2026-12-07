@@ -27,10 +27,11 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { client, recorder } from "./runtime/api.ts";
+import { ROOT as REPO_ROOT, repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2]), DB = process.argv[3];
 if (!PORT || PORT === 4400 || !/^xr_studio_(?!demo)/.test(DB ?? "")) { console.error("usage: <port of an isolated copy, never 4400> <its database>"); process.exit(2); }
-const STUDIO = join(import.meta.dirname, ".."), ROOT = join(STUDIO, "..", "..", "..", "..");
+const STUDIO = join(import.meta.dirname, ".."), ROOT = REPO_ROOT;
 const BREW = "/opt/homebrew/opt/postgresql@18/bin/psql", PSQL = process.env.PSQL || (existsSync(BREW) ? BREW : "psql");
 const sql = (q: string) => execFileSync(PSQL, [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-Atc", q], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 }).trim();
 const { call, until } = client(PORT, DB);
@@ -47,7 +48,7 @@ const gap = (name: string, passed: boolean, isGap: boolean, row: string, detail:
 
 // 1. No code names the Study permit (P-449, P-452, #1574 §8): comments are not code; old p5 prototype files the studio
 //    does not run (its own server, UI and browser check) are not read.
-const PROTO = join(STUDIO, "..");
+const PROTO = repoPath("prototype");
 const CODE_DIRS = ["studio/engine", "studio/api/src", "studio/web/src"].map((d) => join(PROTO, d));
 const P5_RUN = ["p5/transforms.ts", "p5/reader/mrz.ts", "p5/fill.py"].map((p) => join(PROTO, p));
 const walk = (d: string): string[] => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? (n === "node_modules" ? [] : walk(p)) : /\.(ts|tsx|js|mjs|cjs)$/.test(n) ? [p] : []; });

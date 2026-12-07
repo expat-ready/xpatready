@@ -15,15 +15,16 @@ import { chromium, type Page } from "playwright";
 import { DB, PORT, answer, fillEverything, firms, inDays, needVisitorVisa, openCase, prepare, readyToFile, sql, yearsAgo } from "../acceptance/lib/m3.ts";
 import { textPdf } from "../acceptance/lib/fixtures.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
-const SHOTS = join(STUDIO, "..", "..", "product", "screens", "C8.2", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "screens", "C8.2", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 300)}` : ""}`); };
 
 const releases = () => Number(sql(`select coalesce(max(r.version), 0) from config_release r join combination c on c.id = r.combination_id where c.combination_key = 'vv.single'`) ?? 0);
-const setup = (file: string) => spawnSync(join(STUDIO, "node_modules", ".bin", "tsx"), ["--tsconfig", join(STUDIO, "api", "tsconfig.json"), join(STUDIO, file), String(PORT), DB], { cwd: join(STUDIO, ".."), stdio: "ignore", timeout: 900_000 });
+const setup = (file: string) => spawnSync(join(STUDIO, "node_modules", ".bin", "tsx"), ["--tsconfig", join(STUDIO, "api", "tsconfig.json"), join(STUDIO, file), String(PORT), DB], { cwd: repoPath("prototype"), stdio: "ignore", timeout: 900_000 });
 if (releases() < 1) setup("tests/runtime/setup_visitor_visa.ts");
 if (releases() < 2) setup("acceptance/lib/setup_vv_m3.ts");
 ok("setup: the copy has Visitor visa release 2 (the pack's setup)", releases() >= 2, releases());

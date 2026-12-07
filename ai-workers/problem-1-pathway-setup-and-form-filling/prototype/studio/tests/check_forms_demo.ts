@@ -9,6 +9,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4452), DB = process.argv[3] ?? "xr_studio_forms_demo";
 let pass = 0, fail = 0;
@@ -33,7 +34,7 @@ const sql = (q: string) => execFileSync("/opt/homebrew/opt/postgresql@18/bin/psq
   ok("demo fail: a combination that does not exist (404)", r.status === 404, r.body.message);
 
   // Break m5: a person's own file whose name ends like the story's copy never marks the story as already run.
-  const own = new FormData(); own.append("combinationId", vv); own.append("files", new Blob([readFileSync(join(import.meta.dirname, "..", "..", "..", "official-sources", "ircc", "forms", "imm5476e.pdf"))]), "mine-from-email.pdf");
+  const own = new FormData(); own.append("combinationId", vv); own.append("files", new Blob([readFileSync(repoPath("official", "ircc", "forms", "imm5476e.pdf"))]), "mine-from-email.pdf");
   await fetch(`http://localhost:${PORT}/api/intake`, { method: "POST", headers: { "x-actor": "user-A" }, body: own });
   ok("demo setup (break m5): a person uploads their own file named mine-from-email.pdf on the Visitor visa first", sql("select count(*) from intake_item where file_name='mine-from-email.pdf'") === "1");
   r = await call("POST", "/demo/forms-story", { combinationId: vv, online: true });
@@ -52,7 +53,7 @@ const sql = (q: string) => execFileSync("/opt/homebrew/opt/postgresql@18/bin/psq
   ok("C2.3: review-3 Major 1 the rejected copy is not in the library, not attached, and nothing is left waiting in To review", sql("select count(*) from approved_source") === "0" && sql("select count(*) from intake_item where status='HELD'") === "0", sql("select string_agg(outcome || ':' || coalesce(reason,''), ' / ') from intake_item where status='HELD'"));
   // For the draft dialog below (review-3 Minor 4), this check approves its own off-list copy, as p80_guard does: the
   // official IMM 1344 with one byte line added (check data only, never the demo story).
-  const checkCopy = Buffer.concat([readFileSync(join(import.meta.dirname, "..", "..", "..", "official-sources", "ircc", "forms", "imm1344e.pdf")), Buffer.from("\n% check only: an off-list copy for the draft dialog\n")]);
+  const checkCopy = Buffer.concat([readFileSync(repoPath("official", "ircc", "forms", "imm1344e.pdf")), Buffer.from("\n% check only: an off-list copy for the draft dialog\n")]);
   const cfd = new FormData(); cfd.append("combinationId", vv); cfd.append("files", new Blob([checkCopy]), "imm1344e-check-copy.pdf");
   await fetch(`http://localhost:${PORT}/api/intake`, { method: "POST", headers: { "x-actor": "user-A" }, body: cfd });
   const checkHeld = sql("select id from intake_item where file_name='imm1344e-check-copy.pdf' and status='HELD'");
@@ -99,7 +100,7 @@ const sql = (q: string) => execFileSync("/opt/homebrew/opt/postgresql@18/bin/psq
   ok("C2.3: review-3 Major 1 on the loaded demo the story's off-list copy is decided by the second person and nothing is left stuck in To review", r.status === 201 && !!r.body.held_decision && sql("select count(*) from intake_item where status='HELD'") === "0", r.body.log ?? r.body.message);
   ok("C2.2: review-4 Major 2 on the loaded demo too, every off-list copy the story made is a visitor visa form", copyCodes().every((c) => VISITOR_FORMS.includes(c)), copyCodes());
   // The same copy uploaded by hand and sent for approval: refused before anything changes, in words.
-  const copy = Buffer.concat([readFileSync(join(import.meta.dirname, "..", "..", "..", "official-sources", "ircc", "forms", "imm5257_1e.pdf")), Buffer.from("\n% another copy\n")]);
+  const copy = Buffer.concat([readFileSync(repoPath("official", "ircc", "forms", "imm5257_1e.pdf")), Buffer.from("\n% another copy\n")]);
   const fd = new FormData(); fd.append("combinationId", demoVv); fd.append("files", new Blob([copy]), "schedule1-again.pdf");
   const up = await fetch(`http://localhost:${PORT}/api/intake`, { method: "POST", headers: { "x-actor": "user-A" }, body: fd }).then((x) => x.json()) as { results?: { message: string }[] };
   const again = sql("select id from intake_item where file_name='schedule1-again.pdf' and status='HELD'");

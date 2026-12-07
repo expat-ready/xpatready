@@ -14,9 +14,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { asValidated } from "./runtime/validated.ts";
 import { recorder } from "./runtime/api.ts";
+import { ROOT as REPO_ROOT, repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const { ok, summary } = recorder();
-const STUDIO = join(import.meta.dirname, ".."), SOL = join(STUDIO, "..", ".."), ROOT = join(SOL, "..", "..");
+const STUDIO = join(import.meta.dirname, ".."), SOL = repoPath("solution"), ROOT = REPO_ROOT;
 const PY = join(ROOT, ".tools", "solution-1-prototype", ".venv", "bin", "python");
 const FORMS = join(SOL, "official-sources", "ircc", "forms"), E1 = join(SOL, "prototype", "evidence-lane", "E1");
 const py = (code: string, input?: Buffer) => {

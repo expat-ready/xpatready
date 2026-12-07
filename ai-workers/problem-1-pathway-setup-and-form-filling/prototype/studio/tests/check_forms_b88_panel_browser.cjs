@@ -9,9 +9,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("../node_modules/playwright");
 const AxeBuilder = require("../node_modules/@axe-core/playwright").default;
+const { repoPath } = require("../engine/repo-paths.ts"); // clean-up stage 5: paths outside the studio through packages/repo-paths
 const PORT = Number(process.argv[2] ?? 4454), DB = process.argv[3] ?? "xr_studio_forms_b88b";
 const BASE = `http://localhost:${PORT}`, STUDIO = path.resolve(__dirname, "..");
-const SHOTS = path.join(STUDIO, "..", "..", "product", "screens", "B88-yes-no-asks-deciding-question", "screenshots"); fs.mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "screens", "B88-yes-no-asks-deciding-question", "screenshots"); fs.mkdirSync(SHOTS, { recursive: true });
 const CODES = /AliasNameIndicator|natIDIndicator|usCardIndicator|person\.[a-z_]+|form1\[|\b[A-Z]+(?:_[A-Z]+)+\b/; // review M1: an action code too
 let fail = 0, pass = 0;
 const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${String(detail).slice(0, 240)}` : ""}`); };

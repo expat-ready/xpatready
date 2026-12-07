@@ -24,9 +24,10 @@ import { ACCOUNT_WORDS, IRCC_ACCOUNTS } from "../contracts/forms.ts";
 import { snapshotHash } from "../engine/snapshot.ts";
 import { AUTHOR, FIXED, PORT, call, firms, inDays, main, needVisitorVisa, ok, openCase, prepare, readyToFile, sql, yearsAgo } from "../acceptance/lib/m3.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
-const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
-const SHOTS = join(STUDIO, "..", "..", "product", "screens", "B171", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const BASE = `http://localhost:${PORT}`;
+const SHOTS = repoPath("product", "screens", "B171", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const TAIL = ": set by the combination, not on the case";
 const RAW = /\b[A-Z]+_[A-Z_]+\b/; // an engine key such as PR_PORTAL, never shown to a person
 type Prep = { portal: string | null; portal_words: string | null; version: string; items: { id: string; kind: string; form?: string; channel?: string }[]; filings: { id: string; status: string; applicants: { subject: string }[] }[]; groups: { id: string }[] };

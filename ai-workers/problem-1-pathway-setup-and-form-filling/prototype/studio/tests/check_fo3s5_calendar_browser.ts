@@ -21,13 +21,14 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const launchLib = createRequire(import.meta.url)("../acceptance/lib/launch-options.cjs") as { chromiumOptions: (o: Record<string, unknown>) => Record<string, unknown> };
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4435), process.argv[3] ?? "xr_studio_fo3s5"];
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
 const BASE = `http://localhost:${PORT}`, SLUG = "sample-free-consultation";
-const SHOTS = join(import.meta.dirname, "..", "..", "..", "product", "screens", "FO-3s5", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "screens", "FO-3s5", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const { ok, summary } = recorder();
 const { sql: rawSql } = client(PORT, DBNAME);
 const sql = (q: string) => rawSql(q).split("\n")[0].trim();

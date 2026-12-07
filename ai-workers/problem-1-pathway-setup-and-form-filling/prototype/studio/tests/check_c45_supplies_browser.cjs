@@ -11,6 +11,7 @@
 const path = require("node:path"); const fs = require("node:fs"); const { spawnSync } = require("node:child_process");
 const { chromium } = require("../node_modules/playwright");
 const AxeBuilder = require("../node_modules/@axe-core/playwright").default;
+const { repoPath } = require("../engine/repo-paths.ts"); // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4447), DB = process.argv[3] ?? "xr_studio_screens_c45b", BASE = `http://localhost:${PORT}`;
 /** The combination: given, or set up now on this copy by tests/setup_c45_walk.ts (exit 2 when its setup is missing). */
@@ -21,7 +22,7 @@ const VV = process.argv[4] ?? (() => {
   if (!id) { console.error(`STOP  the setup did not finish (exit ${r.status}): ${String(r.stderr || r.stdout).slice(-400)}`); process.exit(2); }
   return id;
 })();
-const ROOT = path.join(__dirname, "..", "..", "..");
+const ROOT = repoPath("solution");
 const SHOTS = path.join(ROOT, "product", "screens", "C4.5-document-supplies", "screenshots"); fs.mkdirSync(SHOTS, { recursive: true });
 const SAMPLE = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "samples", "document-supplies.json"), "utf8")).document_types[0];
 let pass = 0, fail = 0;

@@ -13,13 +13,14 @@ import { RUNS } from "../api/src/rounds.ts";
 import { impactPart } from "../api/src/impact-ai.ts";
 import { C91, c91Jobs } from "../tools/c91-impact-job.ts";
 import { answer, ctx, putBackReal, removeSaved, runRecord, SAVED, setAsideReal, step, writeSaved } from "./fixtures/c91-saved-run.ts";
+import { LAYOUT, repoPath, ROOT as REPO_ROOT } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4451), DB = process.argv[3] ?? "xr_studio_forms_c91";
 const { call, sql, until } = client(PORT, DB);
 const { ok, summary } = recorder();
-const STUDIO = join(import.meta.dirname, ".."), ROOT = join(STUDIO, "..", "..", "..", "..");
+const STUDIO = join(import.meta.dirname, ".."), ROOT = REPO_ROOT;
 const VARDIR = join(STUDIO, "var", `isolated-${DB.replace(/^xr_studio_/, "")}`);
-const OFFICIAL = join(STUDIO, "..", "..", "official-sources", "ircc");
+const OFFICIAL = repoPath("official", "ircc");
 const n = (q: string) => Number(sql(q) || 0);
 const words = (r: { body: any }) => String(r.body?.detail ?? r.body?.message ?? ""); // eslint-disable-line @typescript-eslint/no-explicit-any
 const ledger = () => { const f = join(LEDGER_DIR, "spend.jsonl"); return existsSync(f) ? readFileSync(f, "utf8").length : 0; };
@@ -145,7 +146,7 @@ for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143]] as const) process.
     removeSaved();
     writeFileSync(join(VARDIR, "fake-launch.json"), JSON.stringify({ stub: { exit: 0, out: { ok: true } }, live: { exit: 0, record: runRecord(false, ctx.inputs, answer, 0.11) } }));
     rmSync(join(VARDIR, "fake-launch.count"), { force: true }); writeFileSync(join(VARDIR, "fake-launch.log"), "");
-    const up = await restart(["STUDIO_AI_LIVE=approved", "STUDIO_FAKE_LAUNCHER=ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/fixtures/fake-launch.mjs"]);
+    const up = await restart(["STUDIO_AI_LIVE=approved", `STUDIO_FAKE_LAUNCHER=${LAYOUT.studio}/tests/fixtures/fake-launch.mjs`]);
     const id2 = up ? await setup() : "";
     imp = id2 ? (await call("GET", `/intake/held/${id2}/impact`)).body : null;
     ok("setup: the copy restarted on the fake launcher with the live switch; Draft with AI is open", up && imp?.ai?.live?.open === true, imp?.ai?.live);

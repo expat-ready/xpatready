@@ -18,10 +18,11 @@ import { CLOSED_DAYS, readSetting, writeSetting } from "../api/src/platform/sett
 import { wallToUtc } from "../api/src/front-office/booking/slots.ts";
 import { recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4573), DBNAME = process.argv[3] ?? "xr_studio_screens_fo3st3";
-const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
-const SHOTS = join(STUDIO, "..", "..", "product", "screens", "fo-3-booking", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const BASE = `http://localhost:${PORT}`;
+const SHOTS = repoPath("product", "screens", "fo-3-booking", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"], TZ = "America/Toronto", HOME = "/front-office/settings/booking-types";
 const { ok, summary } = recorder();
 const run = Date.now().toString(36);

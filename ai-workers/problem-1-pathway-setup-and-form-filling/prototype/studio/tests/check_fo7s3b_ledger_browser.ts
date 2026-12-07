@@ -37,12 +37,13 @@ import { heldWords, paidWords, SHORTFALL_LABEL } from "../web/src/modules/client
 import { money } from "../web/src/modules/client-money/invoices/contract.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4753), process.argv[3] ?? "xr_studio_fo7s3b"];
 if (PORT === 4400 || DBNAME === "xr_studio_demo") { console.log("refused: never the demo on :4400"); process.exit(2); }
-const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
-const SHOTS = join(STUDIO, "..", "..", "product", "screens", "fo-7s-money", "build"); mkdirSync(SHOTS, { recursive: true });
+const BASE = `http://localhost:${PORT}`;
+const SHOTS = repoPath("product", "screens", "fo-7s-money", "build"); mkdirSync(SHOTS, { recursive: true });
 const { ok, summary } = recorder();
 const { sql: rawSql, call } = client(PORT, DBNAME);
 const sql = (q: string) => (rawSql(q) ?? "").split("\n")[0].trim();

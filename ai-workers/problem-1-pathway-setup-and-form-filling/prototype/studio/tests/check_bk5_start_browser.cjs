@@ -17,9 +17,10 @@
 const path = require("node:path"); const fs = require("node:fs"); const { execFileSync } = require("node:child_process");
 const { chromium } = require("../node_modules/playwright");
 const AxeBuilder = require("../node_modules/@axe-core/playwright").default;
+const { repoPath } = require("../engine/repo-paths.ts"); // clean-up stage 5: paths outside the studio through packages/repo-paths
 const PORT = Number(process.argv[2] ?? 4451), DB = process.argv[3] ?? "xr_studio_screens_bk5", NAME = DB.replace(/^xr_studio_/, "");
 const BASE = `http://localhost:${PORT}`;
-const ROOT = path.resolve(__dirname, "..", "..", "..");
+const ROOT = repoPath("solution");
 const SHOTS = path.join(ROOT, "product", "screens", "BK-5-start-page", "screenshots"); fs.mkdirSync(SHOTS, { recursive: true });
 const RESET_LOG = path.join(__dirname, "..", "var", `isolated-${NAME}`, "reset-log.jsonl");
 const resets = () => (fs.existsSync(RESET_LOG) ? fs.readFileSync(RESET_LOG, "utf8").split("\n").filter(Boolean).length : 0);

@@ -10,6 +10,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { LEDGER_DIR } from "../../p2/policy.ts";
+import { LAYOUT, repoPath, ROOT as REPO_ROOT } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4453), DB = process.argv[3] ?? "xr_studio_forms_fl";
 const STUDIO = join(import.meta.dirname, "..");
@@ -50,7 +51,7 @@ const restart = async (root: string, name: string, launcher: string) => {
  *  digest. Recorded at the start and put back at the end, so a regression run leaves the repository as it was (Lead
  *  note, 25 Oct): only files this run added are removed. QA-90: the spend ledger is shared and never rewritten; this run's
  *  stub lines stay in it at US$0. */
-const P2 = join(STUDIO, "..", "p2"), P1 = join(STUDIO, "..", "p1");
+const P2 = repoPath("prototype", "p2"), P1 = repoPath("prototype", "p1");
 const DIRS = [join(P2, "runs"), join(P2, "jobs"), join(LEDGER_DIR, "used-launch-tickets"), join(P1, "inventory")];
 const CANARY = join(P2, "screening", "canary-digest.json");
 const filesIn = (d: string): string[] => (existsSync(d) ? readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? filesIn(join(d, e.name)) : [join(d, e.name)])) : []);
@@ -226,7 +227,7 @@ const record = (run: Record<string, unknown>, extra: Record<string, unknown> = {
   // ──────────────────────────────────────────── PR 10 review: STUDIO_FAKE_LAUNCHER runs only the test fixture
   // The server is restarted (same database) naming another script, then a link that carries the fixture's file name;
   // neither may run: a stub draft (US$0) goes through the guarded p2/launch.ts instead.
-  const NAME = DB.replace(/^xr_studio_/, ""), ROOT = join(STUDIO, "..", "..", "..", "..");
+  const NAME = DB.replace(/^xr_studio_/, ""), ROOT = REPO_ROOT;
   const marker = join(VARDIR, "rogue-ran");
   const rogue = join(VARDIR, "rogue-launch.mjs");
   writeFileSync(rogue, `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(marker)}, "ran"); console.log(JSON.stringify({ ok: true })); process.exit(0);\n`);
@@ -239,7 +240,7 @@ const record = (run: Record<string, unknown>, extra: Record<string, unknown> = {
     const g = r.status === 201 ? await finished(r.body.id) : { status: `not started: ${r.body?.message}` };
     ok(`PR 10: STUDIO_FAKE_LAUNCHER naming ${label} is ignored: it never runs, the fake log stays empty, and the guarded launcher's stub pass runs (US$0)`, !existsSync(marker) && calls().length === 0 && g.status === "COMPLETED" && /Stub pass completed/.test(g.message ?? ""), { status: g.status, message: g.message, ran: existsSync(marker), fakeCalls: calls().length });
   }
-  if (!(await restart(ROOT, NAME, "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/fixtures/fake-launch.mjs"))) ok("PR 10: the copy restarted with the fixture launcher", false, "the server did not come back in 2.5 minutes");
+  if (!(await restart(ROOT, NAME, `${LAYOUT.studio}/tests/fixtures/fake-launch.mjs`))) ok("PR 10: the copy restarted with the fixture launcher", false, "the server did not come back in 2.5 minutes");
   scenario({ stub: { exit: 0, out: { ok: true } } });
   r = await call("POST", `/attachments/${source}/draft`, { mode: "stub" });
   const back = r.status === 201 ? await finished(r.body.id) : null;

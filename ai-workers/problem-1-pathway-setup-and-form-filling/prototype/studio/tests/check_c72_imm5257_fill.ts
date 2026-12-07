@@ -19,6 +19,7 @@ import { gateOf, markNothingRecorded, type GatePlacement } from "../engine/runti
 import type { BoxRow } from "../engine/render.ts";
 import type { QuestionnaireView } from "../contracts/runtime.ts";
 import { client, recorder } from "./runtime/api.ts";
+import { ROOT as REPO_ROOT, repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4434), DB = process.argv[3] ?? "xr_studio_runtime_c72";
 const { call, sql, until } = client(PORT, DB);
@@ -129,7 +130,7 @@ type Box = { box: string; fact: string | null; result: string; why: string | nul
     const meta = (await call("GET", `/runtime/form-copies/${copy}`, undefined, OFFICER)).body;
     const boxes = JSON.parse(sql(`select coalesce(result_json->'boxes', '[]')::text from form_instance where id = '${copy}'`) || "[]") as Box[];
     const path = sql(`select path from form_instance where id = '${copy}'`);
-    const values = path ? (JSON.parse(readFileSync(join(STUDIO, "..", "..", "..", "..", path.replace(/\.pdf$/, ".request.json")), "utf8")).values as Record<string, string>) : {};
+    const values = path ? (JSON.parse(readFileSync(join(REPO_ROOT, path.replace(/\.pdf$/, ".request.json")), "utf8")).values as Record<string, string>) : {};
     return { status: meta?.status, intact: meta?.intact, boxes, values, byBox: new Map(boxes.map((b) => [b.box, b])) };
   };
 
@@ -177,7 +178,7 @@ type Box = { box: string; fact: string | null; result: string; why: string | nul
   const after = await generate(2);
   ok("C7.2: the copy is generated and passes the filler's own checks (read back, signatures, unchanged parts)", after.status === "GENERATED" && after.intact === true, { status: after.status, intact: after.intact });
 
-  const inv = JSON.parse(readFileSync(join(STUDIO, "..", "p1", "inventory", "imm5257e.inventory.json"), "utf8")) as { fields: { data_path?: string; required?: boolean }[] };
+  const inv = JSON.parse(readFileSync(repoPath("prototype", "p1", "inventory", "imm5257e.inventory.json"), "utf8")) as { fields: { data_path?: string; required?: boolean }[] };
   const mandatory = inv.fields.filter((x) => x.required && x.data_path).map((x) => x.data_path!);
   const empty = mandatory.filter((p) => !after.values[p]);
   const NOT_A_FACT = ["Page2[0].MaritalStatus[0].SectionA[0].Passport[0].TaiwanPIN[0]", "Page2[0].MaritalStatus[0].SectionA[0].Passport[0].IsraelPassportIndicator[0]", "Page3[0].Signature[0].Consent0[0].Choice[0]"].map((p) => `form1[0].${p}`);

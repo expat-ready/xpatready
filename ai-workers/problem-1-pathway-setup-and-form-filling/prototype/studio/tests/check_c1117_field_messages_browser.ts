@@ -13,9 +13,10 @@ import { join } from "node:path";
 import type { Page, Route } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
 import { walker } from "../acceptance/lib/browser.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4476), DB = process.argv[3] ?? "xr_studio_c1117";
-const SHOTS = join(import.meta.dirname, "..", "..", "..", "product", "screens", "C11.17-field-messages"); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "screens", "C11.17-field-messages"); mkdirSync(SHOTS, { recursive: true });
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const { call, sql } = client(PORT, DB);
 const { ok, summary } = recorder();

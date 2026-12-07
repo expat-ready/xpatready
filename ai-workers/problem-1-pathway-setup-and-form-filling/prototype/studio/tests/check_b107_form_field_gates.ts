@@ -9,6 +9,7 @@ import { evaluate, type PredicateNode } from "../../contracts/rules.ts";
 import { boxGate, gateProblems, rulesInForce } from "../engine/form-field-condition.ts";
 import type { Snapshot } from "../engine/snapshot.ts";
 import { runTransform } from "../../p5/transforms.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 let failed = 0;
 const ok = (label: string, cond: boolean, detail: unknown = "") => { if (!cond) failed++; console.log(`${cond ? "PASS" : "FAIL"}  ${label}${cond ? "" : ` — ${JSON.stringify(detail).slice(0, 400)}`}`); };
@@ -75,7 +76,7 @@ ok("B107-26 pass: a step that ran before still runs the same (as_is with its own
 // form's own list of values, read from its committed inventory (p1/inventory/imm5257e.inventory.json), never typed here.
 const i5257 = data.editions.find((e) => e.form === "IMM 5257")!;
 const PD = "form1[0].Page1[0].PersonalDetails[0].";
-const inv5257 = JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "p1", "inventory", "imm5257e.inventory.json"), "utf8")) as { fields: { data_path: string | null; options_resolved: [string, string][] | null }[] };
+const inv5257 = JSON.parse(readFileSync(repoPath("prototype", "p1", "inventory", "imm5257e.inventory.json"), "utf8")) as { fields: { data_path: string | null; options_resolved: [string, string][] | null }[] };
 const statusList = (path: string) => (inv5257.fields.find((f) => f.data_path === path)?.options_resolved ?? []).filter(([label]) => label);
 const current = statusList(`${PD}CurrentCOR[0].Row2[0].Status[0]`), applying = statusList(`${PD}CountryWhereApplying[0].Row2[0].Status[0]`);
 const gate5257 = (box: string) => i5257.gates!.find((x) => x.box === PD + box)!.gate;

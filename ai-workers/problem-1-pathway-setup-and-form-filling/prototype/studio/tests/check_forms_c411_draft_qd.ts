@@ -15,9 +15,10 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { LAYOUT, repoPath, ROOT as REPO_ROOT } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4463), DB = process.argv[3] ?? "xr_studio_forms_c411";
-const STUDIO = join(import.meta.dirname, ".."), SOLUTION = join(STUDIO, "..", ".."), RUNS = join(SOLUTION, "prototype", "p2", "runs"), PROMPTS = join(SOLUTION, "prototype", "p2", "prompts");
+const STUDIO = join(import.meta.dirname, ".."), SOLUTION = repoPath("solution"), RUNS = join(SOLUTION, "prototype", "p2", "runs"), PROMPTS = join(SOLUTION, "prototype", "p2", "prompts");
 type J = Record<string, any>;
 const log: { name: string; ok: boolean; detail?: unknown }[] = []; let pass = 0, fail = 0; const written: string[] = [];
 const ok = (name: string, c: boolean, detail?: unknown) => { c ? pass++ : fail++; log.push({ name, ok: !!c, detail }); console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 260)}` : ""}`); };
@@ -354,7 +355,7 @@ const pick = (asks: string, why = "The officer tests it to decide eligibility, s
     }
     // L fail: the same copy restarted without the live switch: Live is refused before anything runs.
     let said = "";
-    try { execFileSync("zsh", [join(STUDIO, "tools", "isolated.sh"), DB.replace(/^xr_studio_/, ""), String(PORT), "restart", "STUDIO_SLOW_QD_STEP=150", "STUDIO_FAKE_LAUNCHER=ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/fixtures/fake-launch.mjs"], { cwd: join(SOLUTION, "..", ".."), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }); } catch (e: any) { said = String(e?.stderr ?? e).slice(-400); }
+    try { execFileSync("zsh", [join(STUDIO, "tools", "isolated.sh"), DB.replace(/^xr_studio_/, ""), String(PORT), "restart", "STUDIO_SLOW_QD_STEP=150", `STUDIO_FAKE_LAUNCHER=${LAYOUT.studio}/tests/fixtures/fake-launch.mjs`], { cwd: REPO_ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }); } catch (e: any) { said = String(e?.stderr ?? e).slice(-400); }
     let up = false; for (let i = 0; i < 240 && !up; i++) { up = await fetch(`http://localhost:${PORT}/api/session`, { headers: { "x-actor": "user-A" } }).then((x) => x.status === 200, () => false); if (!up) await new Promise((res) => setTimeout(res, 500)); }
     if (!up) throw new Error(`the copy did not come back after the restart: ${said}`);
     const before = calls();

@@ -31,6 +31,7 @@ import { EXPIRED_WORDS, NO_RECORDS } from "../web/src/modules/client-money/expor
 import { moneyVisible } from "./lib/money-visible.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4441), process.argv[3] ?? "xr_studio_fo7s5"];
@@ -38,7 +39,7 @@ if (PORT === 4400 || DBNAME === "xr_studio_demo") { console.log("refused: never 
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
 // the copy's stored files (tools/isolated.sh: STUDIO_VAR = var/isolated-<name>; LocalFiles: <var>/front-office-files/<firm>/<key>)
 const FILES = process.env.FO_FILES_DIR ?? join(STUDIO, "var", `isolated-${DBNAME.replace(/^xr_studio_/, "")}`, "front-office-files");
-const SHOTS = join(STUDIO, "..", "..", "product", "screens", "fo-7s-money", "build"); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "screens", "fo-7s-money", "build"); mkdirSync(SHOTS, { recursive: true });
 const { ok, summary } = recorder();
 const { sql: rawSql } = client(PORT, DBNAME);
 const sql = (q: string) => (rawSql(q) ?? "").split("\n")[0].trim();

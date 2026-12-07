@@ -15,10 +15,11 @@ import { dependentChoices, runTransform, type DependentList } from "../../p5/tra
 import { formValues, type BoxResult, type Inventory, type InventoryBox } from "../engine/form-values.ts";
 import { dependentListsFor } from "../engine/field-format.ts";
 import { inventoryHash } from "../engine/answer-keys.ts";
+import { ROOT as REPO_ROOT, repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 400)}` : ""}`); };
-const STUDIO = join(import.meta.dirname, ".."), PROTO = join(STUDIO, ".."), ROOT = join(PROTO, "..", "..", "..");
+const STUDIO = join(import.meta.dirname, ".."), PROTO = repoPath("prototype"), ROOT = REPO_ROOT;
 const invFile = (form: string) => `prototype/p1/inventory/${form}.inventory.json`;
 const inventory = (form: string): Inventory => ({ ...(JSON.parse(readFileSync(join(PROTO, "p1", "inventory", `${form}.inventory.json`), "utf8")) as Inventory), dependent_lists: dependentListsFor(invFile(form)) });
 const CORRECTIONS = JSON.parse(readFileSync(join(STUDIO, "samples", "review-corrections.json"), "utf8")) as { boxes: { edition: string; box: string; proposed: string | null; key: string; transform: string }[] };

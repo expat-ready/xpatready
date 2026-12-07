@@ -13,10 +13,11 @@ import { canonicalSteps, runTransform, sameAsOf, stepsNotRun, type Box, type Con
 import { mapRules, RULE_WHY_MAX, STEPS_RULE, stepsNotRunWhy, type MapField } from "../engine/field-map-rounds.ts";
 import { p121Rating } from "../engine/agreement.ts";
 import { formValues, sameAsLeavesRowEmpty, type BoxResult, type InventoryBox } from "../engine/form-values.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 400)}` : ""}`); };
-const INV = join(import.meta.dirname, "..", "..", "p1", "inventory");
+const INV = repoPath("prototype", "p1", "inventory");
 const fields = (form: string) => (JSON.parse(readFileSync(join(INV, `${form}.inventory.json`), "utf8")) as { fields: (InventoryBox & { data_path: string })[] }).fields;
 const boxOf = (form: string, tail: string): Box => { const f = fields(form).find((x) => (x.data_path ?? "").endsWith(tail)); if (!f) throw new Error(`${form}: no form field ${tail}`); return f as Box; };
 const TEXT: Box = { ui: "textEdit" };

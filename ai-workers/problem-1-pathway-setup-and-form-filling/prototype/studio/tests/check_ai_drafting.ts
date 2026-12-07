@@ -14,8 +14,9 @@ import { checkFieldMapOutput, convertFieldMap } from "../../p2/convert.ts";
 import { launch } from "../../p2/launch.ts";
 import { buildRequest } from "../../p2/prompt.ts";
 import { checkedOutput, explainRun, failedOurCheck, sameDraftInputs, type RunEnvelope } from "../engine/ai-run.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
-const PROTOTYPE = join(import.meta.dirname, "..", "..");
+const PROTOTYPE = repoPath("prototype");
 const RUNS = join(PROTOTYPE, "p2", "runs"), PROMPTS = join(PROTOTYPE, "p2", "prompts");
 let pass = 0, fail = 0;
 const ok = (name: string, c: boolean, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 200)}` : ""}`); };

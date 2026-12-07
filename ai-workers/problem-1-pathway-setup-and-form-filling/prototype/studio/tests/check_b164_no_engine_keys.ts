@@ -10,6 +10,7 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { ROOT as REPO_ROOT } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 let pass = 0, fail = 0;
 const ok = (n: string, c: boolean, d?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  B164: ${n}${!c && d !== undefined ? ` — ${JSON.stringify(d)}` : ""}`); };
@@ -324,7 +325,7 @@ ok("pass: a line number is the string's own line", scan([{ file: "x.ts", src: "c
 // engine on the real forms they name, and never run in the app. Comments are not code, as above (three of the engine's
 // comments cite the form a measurement came from). Its other keys and words are not read: they are XFA's own
 // ("app.alert", "event.target"), not ours.
-const ENGINE_SRC = join(ROOT, "..", "..", "..", "..", "packages", "xfa-engine", "src");
+const ENGINE_SRC = join(REPO_ROOT, "packages", "xfa-engine", "src");
 const FORM_IN_TEXT = /\b(IMM|IRM|CIT|EMP)[ _-]?\d{4}(?!\d)|\bguide[ _-]?\d{4}(?!\d)/i;
 const unindexed = (s: string) => s.replace(/\[\d+\]/g, "");
 /** Every box path given, and each run of two or more of its names (review Major 2: "ButtonsHeader.ValidateButton" or
@@ -348,12 +349,12 @@ export function engineHits(files: { file: string; src: string }[], boxes: Set<st
   }
   return hits;
 }
-const FORM_DATA = join(ROOT, "..", "..", "..", "..", "packages", "xfa-engine", "src", "__tests__", "fixtures", "form-data");
+const FORM_DATA = join(REPO_ROOT, "packages", "xfa-engine", "src", "__tests__", "fixtures", "form-data");
 const recordPaths = (JSON.parse(readFileSync(join(ROOT, "samples", "xfa-forms.json"), "utf8")) as { forms: { descriptor?: Record<string, unknown> }[] }).forms.flatMap((r) => Object.entries(r.descriptor ?? {}).filter(([k, v]) => k !== "validatedValue" && typeof v === "string").map(([, v]) => v as string));
 const fixturePaths = readdirSync(FORM_DATA).filter((f) => f.endsWith(".synthetic.json")).flatMap((f) => Object.keys(JSON.parse(readFileSync(join(FORM_DATA, f), "utf8")) as Record<string, unknown>));
 const boxes = boxNamesOf([...recordPaths, ...fixturePaths]);
 const walkSrc = (dir: string): string[] => readdirSync(dir).flatMap((f) => { const p = join(dir, f); return statSync(p).isDirectory() ? (f === "__tests__" ? [] : walkSrc(p)) : /\.(tsx?|mjs|cjs|js)$/.test(f) && !/\.d\.ts$/.test(f) ? [p] : []; });
-const engineSrc = walkSrc(ENGINE_SRC).map((p) => ({ file: relative(join(ROOT, "..", "..", "..", ".."), p), src: readFileSync(p, "utf8") }));
+const engineSrc = walkSrc(ENGINE_SRC).map((p) => ({ file: relative(REPO_ROOT, p), src: readFileSync(p, "utf8") }));
 const adapter = engine.filter((f) => f.file.startsWith("engine/xfa/"));
 const eh = engineHits([...engineSrc, ...adapter], boxes);
 ok(`pass: our XFA engine's source and its adapter name no form and no recorded box in code (${engineSrc.length} engine files outside its test folders, ${adapter.length} adapter files, ${boxes.size} box paths and runs of their names from the form records and the engine's ${fixturePaths.length} fixture boxes)`, engineSrc.length > 100 && adapter.length >= 2 && fixturePaths.length > 50 && boxes.size > 300 && eh.length === 0, eh);

@@ -13,9 +13,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { releaseForms } from "../engine/runtime/forms.ts";
 import { recorder } from "./runtime/api.ts";
+import { ROOT as REPO_ROOT, repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const { ok, summary } = recorder();
-const STUDIO = join(import.meta.dirname, ".."), SOL = join(STUDIO, "..", ".."), ROOT = join(SOL, "..", "..");
+const SOL = repoPath("solution"), ROOT = REPO_ROOT;
 const PY = join(ROOT, ".tools", "solution-1-prototype", ".venv", "bin", "python");
 const P1 = join(SOL, "prototype", "p1"), FILL = join(SOL, "prototype", "p5", "fill.py");
 const dir = mkdtempSync(join(tmpdir(), "b84-fill-"));

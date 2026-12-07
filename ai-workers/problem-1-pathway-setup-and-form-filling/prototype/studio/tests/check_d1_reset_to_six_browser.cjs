@@ -9,9 +9,10 @@
 const path = require("node:path"); const fs = require("node:fs"); const { execFileSync } = require("node:child_process");
 const { chromium } = require("../node_modules/playwright");
 const AxeBuilder = require("../node_modules/@axe-core/playwright").default;
+const { repoPath } = require("../engine/repo-paths.ts"); // clean-up stage 5: paths outside the studio through packages/repo-paths
 const PORT = Number(process.argv[2] ?? 4432), DB = process.argv[3] ?? "xr_studio_rt_d1b", NAME = DB.replace(/^xr_studio_/, ""); // the copy's name, as isolated.sh names its database
 const BASE = `http://localhost:${PORT}`;
-const ROOT = path.resolve(__dirname, "..", "..", "..");
+const ROOT = repoPath("solution");
 const SHOTS = path.join(ROOT, "product", "screens", "W1-reset-and-sample", "screenshots"); fs.mkdirSync(SHOTS, { recursive: true });
 // The copy's reset log (api/src/demo.ts appends one line per reset): counts the resets the page really sent.
 const RESET_LOG = path.join(__dirname, "..", "var", `isolated-${NAME}`, "reset-log.jsonl");

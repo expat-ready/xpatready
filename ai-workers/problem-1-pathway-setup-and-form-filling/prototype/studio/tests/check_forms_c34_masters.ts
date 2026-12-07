@@ -8,12 +8,13 @@ import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs"
 import { join } from "node:path";
 import { AUTHOR, APPROVER, pack2, run } from "../acceptance/lib/pack2.ts";
 import { codeOf, draftFromInventory, words as wordsOfName } from "../api/src/form-masters.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 // The C3.4 v2 rerun (3 Nov) committed the Mac paid runner's real C3.4 runs. This check proves the rules pass and Saved's
 // refusal when nothing is recorded (the saved result itself is acceptance/C3.4.test.ts), so the real runs are set aside in
 // the copy's var folder while it runs and put back when it exits, also on Ctrl-C or a stop; a folder a killed check left
 // is put back first. As tests/check_forms_c34_ai.ts.
-const STUDIO = join(import.meta.dirname, ".."), RUNS = join(STUDIO, "..", "p2", "runs");
+const STUDIO = join(import.meta.dirname, ".."), RUNS = repoPath("prototype", "p2", "runs");
 const MASTERS_LIVE = /^studio-masters-.+-live-\d{8}t\d{9}z-[a-z0-9]+\.json$/;
 const aside = join(STUDIO, "var", `c34-real-runs-${process.pid}`);
 const putBack = (dir = aside) => { if (!existsSync(dir)) return; for (const f of readdirSync(dir)) renameSync(join(dir, f), join(RUNS, f)); rmSync(dir, { recursive: true, force: true }); };

@@ -31,11 +31,12 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const PORT = Number(process.argv[2] ?? 4493), DBNAME = process.argv[3] ?? "xr_studio_csd5_browser", NAME = DBNAME.replace(/^xr_studio_/, "");
 const BASE = `http://127.0.0.1:${PORT}`, STUDIO = join(import.meta.dirname, "..");
-const SHOTS = join(STUDIO, "..", "..", "product", "screens", "CS-D5", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "screens", "CS-D5", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const HEADED = process.env.HEADED === "1";
 process.argv[2] = String(PORT); process.argv[3] = DBNAME;
 const { FAMILY, OFFICER, call, ok, openCase, rec, sql, signInStaff, untilClean } = await import("../acceptance/lib/m3.ts");

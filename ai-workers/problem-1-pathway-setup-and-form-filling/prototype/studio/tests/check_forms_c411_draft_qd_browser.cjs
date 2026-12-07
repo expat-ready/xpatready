@@ -12,9 +12,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("../node_modules/playwright");
 const AxeBuilder = require("../node_modules/@axe-core/playwright").default;
+const { ROOT: REPO_ROOT, repoPath } = require("../engine/repo-paths.ts"); // clean-up stage 5: paths outside the studio through packages/repo-paths
 const PORT = Number(process.argv[2] ?? 4464), DB = process.argv[3] ?? "xr_studio_forms_c411b";
 const BASE = `http://localhost:${PORT}`;
-const ROOT = path.resolve(__dirname, "..", "..", ".."), STUDIO = path.resolve(__dirname, ".."), REPO = path.resolve(ROOT, "..", "..");
+const ROOT = repoPath("solution"), STUDIO = path.resolve(__dirname, ".."), REPO = REPO_ROOT;
 const NAME = DB.replace(/^xr_studio_/, ""), VAR = path.join(STUDIO, "var", `isolated-${NAME}`), RUNS = path.join(ROOT, "prototype", "p2", "runs"), PROMPTS = path.join(ROOT, "prototype", "p2", "prompts");
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 const QUOTE = "You must show the officer that you are eligible under Canada’s Immigration law and that you will be in Canada for a temporary stay.";

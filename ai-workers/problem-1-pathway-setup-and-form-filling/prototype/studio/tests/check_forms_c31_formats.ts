@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { checkForFunction, checkFormat, fieldFormat, FORMAT_CHECK_IDS, FORMAT_CHECKS, formatWords } from "../engine/field-format.ts";
 import { checkValue } from "../engine/runtime/case.ts";
 import type { Snapshot } from "../engine/snapshot.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4451), DB = process.argv[3] ?? "xr_studio_forms_c31";
 const PSQL = process.env.PSQL || (() => { try { return execFileSync("which", ["psql"], { encoding: "utf8" }).trim() || "psql"; } catch { return "/opt/homebrew/opt/postgresql@18/bin/psql"; } })();
@@ -22,7 +23,7 @@ const call = async (method: string, path: string, body?: unknown, actor = "user-
   const t = await r.text(); let j: unknown = t; try { j = JSON.parse(t); } catch { /* not JSON */ }
   return { status: r.status, body: j };
 };
-const INV = join(import.meta.dirname, "..", "..", "p1", "inventory");
+const INV = repoPath("prototype", "p1", "inventory");
 const inv1295 = "prototype/p1/inventory/imm1295e.inventory.json";
 const UCI = "form1[0].Page1[0].PersonalDetails[0].UCIClientID[0]";
 const PASSPORT = "form1[0].Page2[0].MaritalStatus[0].SectionA[0].Passport[0].PassportNum[0].PassportNum[0]";

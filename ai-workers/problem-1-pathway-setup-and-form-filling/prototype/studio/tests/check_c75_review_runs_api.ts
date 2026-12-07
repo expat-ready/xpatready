@@ -23,11 +23,12 @@ import { FORM_REVIEW, madeUpRuns } from "../api/src/review-runs.ts";
 import { answersFor, inputsOf, MADE_UP, packLikeCase, writeMadeUp, type Plan } from "./fixtures/c75-made-up-run.ts";
 import { roundJob, RUNS } from "../api/src/rounds.ts";
 import { sheetText } from "../engine/runtime/form-review.ts";
+import { ROOT as REPO_ROOT, repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4436), DB = process.argv[3] ?? "xr_studio_runtime_c75rr";
 const { call, sql } = m3; // the pack's helpers on this same copy (officer by default)
 const { ok, summary } = recorder();
-const STUDIO = join(import.meta.dirname, ".."), PROTOTYPE = join(STUDIO, ".."), SOLUTION = join(PROTOTYPE, "..");
+const STUDIO = join(import.meta.dirname, ".."), PROTOTYPE = repoPath("prototype"), SOLUTION = repoPath("solution");
 const tsx = (file: string) => spawnSync(join(STUDIO, "node_modules", ".bin", "tsx"), ["--tsconfig", join(STUDIO, "api", "tsconfig.json"), join(STUDIO, file), String(PORT), DB], { encoding: "utf8", timeout: 900_000 });
 const releases = () => Number(sql("select count(*) from config_release r join combination k on k.id = r.combination_id where k.combination_key='vv.single'") ?? 0);
 type F = { id: string; filing: string | null; subject: string; form: string | null; field: string | null; severity: string; source: string; state: string; quote: string; agreement: "high" | "low" | null; reasons: string[]; replayed: boolean };
@@ -158,7 +159,7 @@ type F = { id: string; filing: string | null; subject: string; form: string | nu
       const job = roundJob(FORM_REVIEW, isCheck, { trail: plan0.forms[0].edition, contextKey: "edition:IMM 5257:09-2023", inputs: inputsOf(plan0), batchId: `c75check${process.pid}` });
       writeFileSync(join(JOBS, `${job.job_id}.json`), JSON.stringify(job, null, 1) + "\n");
       const before = new Set(readdirSync(RUNS));
-      const stub = spawnSync(process.execPath, [join(PROTOTYPE, "p2", "launch.ts"), "--job", job.job_id, "--stub"], { cwd: join(SOLUTION, "..", ".."), encoding: "utf8", timeout: 120_000 });
+      const stub = spawnSync(process.execPath, [join(PROTOTYPE, "p2", "launch.ts"), "--job", job.job_id, "--stub"], { cwd: REPO_ROOT, encoding: "utf8", timeout: 120_000 });
       const made = readdirSync(RUNS).filter((x) => !before.has(x) && x.startsWith(job.job_id));
       let rec: { caller?: string; contract_valid?: boolean; drafting_run?: { status?: string; usage?: { cost_usd?: number } } } = {};
       try { rec = JSON.parse(readFileSync(join(RUNS, made[0]), "utf8")); } catch { /* reported below */ }

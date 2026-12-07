@@ -7,9 +7,10 @@
 const path = require("node:path"); const fs = require("node:fs"); const http = require("node:http"); const { execFileSync } = require("node:child_process");
 const { chromium } = require("../node_modules/playwright");
 const AxeBuilder = require("../node_modules/@axe-core/playwright").default;
+const { repoPath } = require("../engine/repo-paths.ts"); // clean-up stage 5: paths outside the studio through packages/repo-paths
 const PORT = Number(process.argv[2] ?? 4446), DB = process.argv[3] ?? "xr_studio_b124", BASE = `http://localhost:${PORT}`;
 const sql = (q) => execFileSync(process.env.PSQL || "/opt/homebrew/opt/postgresql@18/bin/psql", [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-Atc", q], { encoding: "utf8" }).trim();
-const OUT = path.join(__dirname, "..", "..", "..", "product", "screens", "B124", "walk");
+const OUT = repoPath("product", "screens", "B124", "walk");
 const AUTHOR = "user-A", OFFICER = "user-O";
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  C6.9: ${n}${!c && d !== undefined ? ` — ${JSON.stringify(d).slice(0, 400)}` : ""}`); };

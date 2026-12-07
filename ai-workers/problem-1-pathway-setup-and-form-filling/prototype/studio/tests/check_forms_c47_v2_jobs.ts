@@ -17,10 +17,11 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Ajv } from "ajv";
+import { ROOT as REPO_ROOT, repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4481), DB = process.argv[3] ?? "xr_studio_c47v2";
 process.env.DATABASE_URL = `postgresql://xr_studio@127.0.0.1:54329/${DB}`; // before the app's modules are loaded (core.ts reads it once)
-const STUDIO = join(import.meta.dirname, ".."), PROTOTYPE = join(STUDIO, ".."), ROOT = join(PROTOTYPE, "..", "..", "..");
+const STUDIO = join(import.meta.dirname, ".."), PROTOTYPE = repoPath("prototype"), ROOT = REPO_ROOT;
 const P2 = join(PROTOTYPE, "p2"), RUNS = join(P2, "runs"), JOBS = join(P2, "jobs");
 const log: unknown[] = []; let pass = 0, fail = 0;
 const ok = (name: string, c: boolean, detail?: unknown) => { c ? pass++ : fail++; log.push({ name, ok: !!c, detail }); console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 260)}` : ""}`); };
@@ -36,7 +37,7 @@ const written: string[] = [];
 const FAKE = "-live-20000101t000000000z-pacheck", MINE = `${FAKE}${process.pid}x`;
 const kept = new Map<string, Buffer | null>(); // committed files a stub pass rewrites, restored after
 const keep = (f: string) => { if (!kept.has(f)) kept.set(f, existsSync(f) ? readFileSync(f) : null); };
-const cleanUp = () => { for (const f of written) rmSync(f.startsWith("/") ? f : join(PROTOTYPE, "..", f), { force: true }); for (const [f, b] of kept) { if (b === null) rmSync(f, { force: true }); else writeFileSync(f, b); } };
+const cleanUp = () => { for (const f of written) rmSync(f.startsWith("/") ? f : repoPath("solution", f), { force: true }); for (const [f, b] of kept) { if (b === null) rmSync(f, { force: true }); else writeFileSync(f, b); } };
 for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143]] as const) process.on(sig, () => { cleanUp(); process.exit(code); });
 
 (async () => {
@@ -117,7 +118,7 @@ for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143]] as const) process.
   const wrong = [saveLive(draft.job_id, "fs.spouse"), saveLive(check.job_id, "fs.spouse")];
   let p = await savedPlan();
   ok("C4.7v2 R fail: Saved never uses a v2 pair recorded under another combination's key (US$0)", !(p?.saved?.files ?? []).some((f: string) => wrong.includes(f)), p?.saved);
-  for (const f of wrong) rmSync(join(PROTOTYPE, "..", f), { force: true });
+  for (const f of wrong) rmSync(repoPath("solution", f), { force: true });
   const good = [saveLive(draft.job_id), saveLive(check.job_id)];
   // #764 review B1: once the Mac's real v2 pair is committed, Saved takes it (the check's pair is stamped 2000, so older);
   // either way the pair used is these jobs' own, never #530's v1 pair. "Usable" exactly as the app's replay judges it

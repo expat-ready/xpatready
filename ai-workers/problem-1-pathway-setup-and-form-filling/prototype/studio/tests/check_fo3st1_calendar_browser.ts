@@ -14,11 +14,12 @@ import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const PORT = Number(process.argv[2] ?? 4541), DBNAME = process.argv[3] ?? "xr_studio_screens_fo3st1";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, ".."), URL_ = `postgresql://xr_studio@127.0.0.1:54329/${DBNAME}`;
-const SHOTS = join(STUDIO, "..", "..", "product", "screens", "fo-3-booking", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "screens", "fo-3-booking", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const { ok, summary } = recorder();
 process.env.DATABASE_URL = URL_;
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: URL_, options: "-c TimeZone=UTC" }) });

@@ -10,6 +10,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { LEDGER_DIR } from "../../p2/policy.ts";
 import { localValidatedFile, savedReadBacks, validatedDir } from "../api/src/sample-validated.ts";
+import { ROOT as REPO_ROOT, repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4431), DB = process.argv[3] ?? "xr_studio_runtime_c101";
 let pass = 0, fail = 0;
@@ -45,7 +46,7 @@ type Row = { row: string; title: string; status: string; shows: string; why: str
   // uploader, approved by a second person; the files whose edition cannot be read stay held and are never approved.
   const copy = sql(`select sha256 || '|' || created_by || '|' || coalesce(ircc_page, '') || '|' || coalesce(edition_label, '') from intake_item where file_name = 'imm5257e-pre-2023-from-email.pdf' and reason like 'Approved as a source by %' and status = 'DONE'`).split("|");
   const older = /^IMM 5257 \(\d\d-20(1\d|2[0-2])\)$/; // the previous edition, older than the library's 09-2023
-  const manifestHas = (hash: string) => (JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "..", "official-sources", "ircc", "manifest.json"), "utf8")).items as { sha256?: string }[]).some((i) => i.sha256 === hash);
+  const manifestHas = (hash: string) => (JSON.parse(readFileSync(repoPath("official", "ircc", "manifest.json"), "utf8")).items as { sha256?: string }[]).some((i) => i.sha256 === hash);
   ok("C10.1 row 1 / X9a pass: an off-list copy of IMM 5257's previous edition was held, its IRCC page recorded by the author, and approved by the Approver (user-B)", r("1").status === "done" && copy[1] === "user-A" && /canada\.ca\/.*imm5257\.html$/.test(copy[2] ?? "") && older.test(copy[3] ?? "")
     && n(`select count(*) from approved_source where sha256 = '${copy[0]}' and uploaded_by = 'user-A' and approved_by = 'user-B'`) === 1 && /approved by Approver/.test(r("1").shows), { shows: r("1").shows, copy });
   ok("C10.1 row 1 / X9a fail-guard: the copy really is off-list (its checksum is on no approved list) and is a different file from IRCC's own previous edition", !!copy[0] && !manifestHas(copy[0]), copy[0]);
@@ -79,7 +80,7 @@ type Row = { row: string; title: string; status: string; shows: string; why: str
   // map is recorded (p2/runs, the paid runner's); until then the row waits for it, in words, and the library keeps 11-2025.
   // The same reading as the loader's gate (features/checkpoint/170-new-edition.ts ROW17): a completed, contract-valid run of the 2021 edition's field map
   // on the committed inventory's checksum (review m2), never only a file name.
-  const RUNS = join(import.meta.dirname, "..", "..", "p2", "runs"), inv2021 = join(import.meta.dirname, "..", "..", "p1", "inventory", "imm5476e-2021.inventory.json");
+  const RUNS = repoPath("prototype", "p2", "runs"), inv2021 = repoPath("prototype", "p1", "inventory", "imm5476e-2021.inventory.json");
   const invSha = existsSync(inv2021) ? createHash("sha256").update(readFileSync(inv2021)).digest("hex") : "";
   const map2021 = !!invSha && existsSync(RUNS) && readdirSync(RUNS).filter((f) => f.startsWith("studio-fieldmap-imm5476e-2021-live-") && f.endsWith(".json") && !f.includes(".reconverted")).some((f) => {
     const r = JSON.parse(readFileSync(join(RUNS, existsSync(join(RUNS, f.replace(/\.json$/, ".reconverted.json"))) ? f.replace(/\.json$/, ".reconverted.json") : f), "utf8"));
@@ -210,7 +211,7 @@ type Row = { row: string; title: string; status: string; shows: string; why: str
         await new Promise((resolve) => setTimeout(resolve, 500));
       }
       const stored = copy ? sql(`select path from form_instance where id = '${copy}'`) : "";
-      const values = stored ? (JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "..", "..", "..", stored.replace(/\.pdf$/, ".request.json")), "utf8")).values as Record<string, string>) : {};
+      const values = stored ? (JSON.parse(readFileSync(join(REPO_ROOT, stored.replace(/\.pdf$/, ".request.json")), "utf8")).values as Record<string, string>) : {};
       ok("QA-272 integration pass: a generated IMM 5257 writes CurrentCOR.Row2.Status as 01", copyStatus === "GENERATED" && values["form1[0].Page1[0].PersonalDetails[0].CurrentCOR[0].Row2[0].Status[0]"] === "01", { copyStatus, value: values["form1[0].Page1[0].PersonalDetails[0].CurrentCOR[0].Row2[0].Status[0]"] });
     }
   } else ok("QA-272 integration: the Sample family case exists", false);

@@ -21,9 +21,10 @@ import { join } from "node:path";
 import { checkedOutput, explainRun, failedOurCheck, sameDraftInputs, type RunEnvelope } from "../engine/ai-run.ts";
 import { convertFieldMap } from "../../p2/convert.ts";
 import { checkCopy, needCombo, PLANT_MARK, plantRun, sqlFor, stop } from "../acceptance/lib/pack1.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4571), DB = process.argv[3] ?? "xr_studio_acc_c3", NAME = DB.replace(/^xr_studio_/, "");
-const STUDIO = join(import.meta.dirname, ".."), PROTOTYPE = join(STUDIO, ".."), RUNS = join(PROTOTYPE, "p2", "runs");
+const STUDIO = join(import.meta.dirname, ".."), PROTOTYPE = repoPath("prototype"), RUNS = join(PROTOTYPE, "p2", "runs");
 const FAKE_LOG = join(STUDIO, "var", `isolated-${NAME}`, "fake-launch.log");
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 300)}` : ""}`); };

@@ -15,6 +15,7 @@ import { admitInput } from "../../p2/guard.ts";
 import { buildRequest } from "../../p2/prompt.ts";
 import { createHash } from "node:crypto";
 import { EXPERIMENT_CAP_USD, MAX_ATTEMPTS, OVERRIDE_CEILING_USD, RUN_CAP_USD, WAVE1_START } from "../../p2/policy.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 300)}` : ""}`); };
@@ -217,7 +218,7 @@ rmSync(lockFile);
 // ── N6 break N1: the one-runner lock (spend.lock) names its holder; a lock whose process has exited (SIGTERM from Stop, a
 // crash) is broken, so it no longer stops every copy's AI steps until a person deletes it. A live holder still refuses.
 const runLock = fresh(0), runLockFile = join(runLock.dir, "spend.lock");
-const LEDGER_TS = join(import.meta.dirname, "..", "..", "p2", "ledger.ts");
+const LEDGER_TS = repoPath("prototype", "p2", "ledger.ts");
 const holderSrc = `import { SpendLedger } from ${JSON.stringify(LEDGER_TS)}; await new SpendLedger(${JSON.stringify(runLock.dir)}).withLock(async () => { console.log("held"); await new Promise((r) => setTimeout(r, 60_000)); });`;
 const runHolder = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", "--input-type=module", "-e", holderSrc], { stdio: ["ignore", "pipe", "ignore"] });
 await new Promise<void>((res) => runHolder.stdout!.on("data", (d) => { if (String(d).includes("held")) res(); }));
@@ -265,7 +266,7 @@ rmSync(join(sb.dir, "spend.reserve.lock"));
 // another process holds the lock: one call, the answer kept, the reservation left at its worst case, the reason noted.
 const rr = fresh(0); const rrL = new SpendLedger(rr.dir, undefined, { waitMs: 300 });
 const INV = "prototype/p1/inventory/application-forms-guides.text.inventory.json";
-const invSha = createHash("sha256").update(readFileSync(join(import.meta.dirname, "..", "..", "..", INV))).digest("hex");
+const invSha = createHash("sha256").update(readFileSync(repoPath("solution", INV))).digest("hex");
 let rrCalls = 0;
 const rrCaller = Object.assign(async () => { rrCalls++; writeFileSync(join(rr.dir, "spend.reserve.lock"), liveTok); return { text: "{\"answer\":1}", stop_reason: "end_turn", usage: { input_tokens: 10, output_tokens: 10 } }; }, { kind: "stub" as const });
 const rro = await runDrafting({ run_id: "run-rr", inputs: { official_files: [{ file: INV, sha256: invSha }] }, settings: { provider_route: "anthropic-api/aiw-d261-prototype-exception-aiw-d260", model: "claude-opus-5-5", effort: "low", timeout_ms: 300000, max_attempts: 2, budget_usd: 5, max_output_tokens: 1000 } } as never, () => ({ system: "s", user: "u" }) as never, rrCaller as never, rrL, { allowStubDrafts: true } as never);
@@ -284,7 +285,7 @@ ok("C11.8 #121 review 6 m2 pass: a refused call whose US$0 settle is busy notes 
 // #121 review 6, Minor 3: the reader process (p5/reader/read.ts, an earlier experiment's sandboxed script no suite drives)
 // settles only through settleOrKeep on both paths, each noting a settle it could not write. A direct ledger.settle there
 // would bring back the second paid call (break 3 m3); this guard fails if one comes back.
-const readerSrc = readFileSync(join(import.meta.dirname, "..", "..", "p5", "reader", "read.ts"), "utf8");
+const readerSrc = readFileSync(repoPath("prototype", "p5", "reader", "read.ts"), "utf8");
 ok("C11.8 #121 review 6 m3 fail: the reader never calls ledger.settle directly; both its paths use settleOrKeep and note a busy settle", !/ledger\.settle\(/.test(readerSrc) && (readerSrc.match(/ledger\.settleOrKeep\(/g) ?? []).length === 2 && (readerSrc.match(/notSettled \? \{ settle_error/g) ?? []).length === 2);
 // PR #121 review (Devin): breakers of a stale lock take turns (a breaker's own short lock); a fresh lock is never moved.
 const bt = fresh(0), btLock = join(bt.dir, "spend.reserve.lock"), btTurn = `${btLock}.break`;
@@ -321,7 +322,7 @@ ok("C11.8 P-179 fail: an unknown expected cost is said as such, never as US$0", 
 // below what the runner may reserve. The runner (p2/draft.ts) prices the whole request it sends: the round's prompt,
 // the output schema, the admitted guide and the trail; each round runs MAX_ATTEMPTS attempts within a US$1 budget.
 {
-  const SOL = join(import.meta.dirname, "..", "..", ".."), PR = join(import.meta.dirname, "..", "..", "p2", "prompts");
+  const SOL = repoPath("solution"), PR = repoPath("prototype", "p2", "prompts");
   const guides = readdirSync(join(SOL, "prototype", "p1", "inventory")).filter((f) => /^guide-\d+\.text\.inventory\.json$/.test(f)).map((f) => `prototype/p1/inventory/${f}`);
   const trail = "Temporary residence › Visitor visa › Sample trail";
   const runnerRound = (tpl: string, file: string, sha256: string) => {

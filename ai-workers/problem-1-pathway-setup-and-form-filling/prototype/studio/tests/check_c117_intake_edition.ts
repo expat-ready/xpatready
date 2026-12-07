@@ -11,12 +11,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { editionFromManifest } from "../api/src/intake.ts";
 import { client, recorder } from "./runtime/api.ts";
+import { ROOT as REPO_ROOT, repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4452), DB = process.argv[3] ?? "xr_studio_c117";
 const { call, sql } = client(PORT, DB);
 const { ok, summary } = recorder();
-const STUDIO = join(import.meta.dirname, ".."), ROOT = join(STUDIO, "..", "..", "..", "..");
-const IRCC = join(STUDIO, "..", "..", "official-sources", "ircc");
+const STUDIO = join(import.meta.dirname, ".."), ROOT = REPO_ROOT;
+const IRCC = repoPath("official", "ircc");
 const PY = join(ROOT, ".tools", "solution-1-prototype", ".venv", "bin", "python");
 const read = (file: string) => JSON.parse(execFileSync(PY, ["-I", join(STUDIO, "tools", "read_form_identity.py"), file], { encoding: "utf8" }).trim().split("\n").pop()!);
 const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");

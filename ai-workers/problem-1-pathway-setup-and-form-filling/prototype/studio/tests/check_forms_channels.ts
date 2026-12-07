@@ -17,11 +17,12 @@ import type { Snapshot } from "../engine/snapshot.ts";
 import { normLabel } from "../engine/twin.ts";
 import { seedAnswerList, seedField } from "./seed_library.cjs";
 import { acceptCleanOneByOne } from "./lib/accept-draft.ts";
+import { ROOT as REPO_ROOT, repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4450), DB = process.argv[3] ?? "xr_studio_forms_f1";
 const STUDIO = join(import.meta.dirname, "..");
 const FIX = join(STUDIO, "tests", "fixtures", "intake");
-const OFFICIAL = join(STUDIO, "..", "..", "official-sources", "ircc");
+const OFFICIAL = repoPath("official", "ircc");
 const log: { name: string; ok: boolean; detail?: unknown }[] = []; let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; log.push({ name, ok: !!c, detail }); console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 220)}` : ""}`); };
 type Res = { status: number; body: any }; // eslint-disable-line @typescript-eslint/no-explicit-any -- test responses are read loosely, as in the other API checks
@@ -42,7 +43,7 @@ const call = async (method: string, path: string, body?: unknown, actor = "user-
 const sql = (q: string) => execFileSync("/opt/homebrew/opt/postgresql@18/bin/psql", [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-Atc", q], { encoding: "utf8" }).trim();
 const until = async (fn: () => Promise<boolean>, ms = 60000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 400)); } return false; };
 const rowId = (k: string) => sql(`select id from combination where combination_key='${k}'`);
-const PYTHON = join(STUDIO, "..", "..", "..", "..", ".tools", "solution-1-prototype", ".venv", "bin", "python");
+const PYTHON = join(REPO_ROOT, ".tools", "solution-1-prototype", ".venv", "bin", "python");
 const intake = async (file: string, combinationId: string) => {
   const fd = new FormData(); fd.append("files", new Blob([new Uint8Array(readFileSync(join(FIX, file)))]), file); fd.append("combinationId", combinationId);
   return (await (await send(`http://localhost:${PORT}/api/intake`, { method: "POST", headers: { "x-actor": "user-A" }, body: fd })).json()).results[0];
@@ -101,7 +102,7 @@ const intake = async (file: string, combinationId: string) => {
   // at the oath and never filled; a declarant's own box mapped is not flagged. The real inventory, read as validate reads it.
   const S5 = "IMM_5409[0].Page1[0].Section5[0].", INV5409 = "prototype/p1/inventory/imm5409e.inventory.json";
   const map5409 = (paths: string[]) => [{ form_number: "IMM 5409", form_edition: "IMM 5409 (test)", inventory_file: INV5409, entries: paths.map((p) => ({ data_path: p, caption: p.split(".").pop(), outcome: "mapped", fact: "person.family_name" })) }];
-  const inv5409 = (f: string) => JSON.parse(readFileSync(join(STUDIO, "..", "..", f), "utf8")).fields;
+  const inv5409 = (f: string) => JSON.parse(readFileSync(repoPath("solution", f), "utf8")).fields;
   const oathHit = oathMappedProblems(map5409([`${S5}City[0]`, `${S5}NameDecl[0]`]), inv5409);
   ok("C1.6 C-11 pass: at release a mapped oath box of IMM 5409 (where it is declared) is said to be completed by a person at the oath, never filled", oathHit.length === 1 && oathHit[0].item === `${S5}City[0]` && oathHit[0].level === "warning" && /By a person/.test(oathHit[0].message) && /never fills it/.test(oathHit[0].message), oathHit);
   ok("C1.6 C-11 fail: a declarant's own box, an unmapped oath box, an Online map or a map with no form field list is not flagged",

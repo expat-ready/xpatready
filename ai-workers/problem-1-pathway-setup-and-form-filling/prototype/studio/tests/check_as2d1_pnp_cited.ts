@@ -23,7 +23,6 @@
 //   zsh studio/tools/isolated.sh runtime_as2d1 4438 start && tsx studio/tests/check_as2d1_pnp_cited.ts 4438 xr_studio_runtime_as2d1
 import "reflect-metadata";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { snapshotEligibility } from "../engine/eligibility-gates.ts";
@@ -33,13 +32,14 @@ import { EligibilityResult } from "../ports/eligibility.port.ts";
 import type { Snapshot } from "../engine/snapshot.ts";
 import { client } from "./runtime/api.ts";
 import { factsOf, loadStream, streamFiles, wordsFor, type StreamFile, type StreamGate } from "./runtime/setup_provincial_streams.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4438), DB = process.argv[3] ?? "xr_studio_runtime_as2d1";
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
 let pass = 0, fail = 0;
 const ok = (n: string, c: unknown, d?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  AS-2d1: ${n}${!c && d !== undefined ? ` — ${JSON.stringify(d).slice(0, 500)}` : ""}`); return !!c; };
 
-const SOURCES = readFileSync(join(import.meta.dirname, "..", "..", "..", "product", "screens", "AS-2", "sources-2026-11-25.md"), "utf8");
+const SOURCES = readFileSync(repoPath("product", "screens", "AS-2", "sources-2026-11-25.md"), "utf8");
 const PART = ["on", "bc", "sk"];
 const files = streamFiles(PART);
 ok("setup: the part's three stream files are there (on, bc, sk)", files.map((f) => f.name).join(",") === "bc,on,sk", files.map((f) => f.name));

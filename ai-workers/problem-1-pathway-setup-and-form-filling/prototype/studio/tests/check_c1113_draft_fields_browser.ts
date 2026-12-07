@@ -11,10 +11,10 @@ import { chromium, type Page } from "playwright";
 import { sampleEditions } from "../api/src/field-drafts.ts";
 import { fieldMap, savedReadings } from "./field_draft_fixtures.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4452), BASE = `http://localhost:${PORT}`;
-const STUDIO = join(import.meta.dirname, "..");
-const SHOTS = join(STUDIO, "..", "..", "product", "screens", "W1-shared-library", "screenshots", "c1113-draft-fields"); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "screens", "W1-shared-library", "screenshots", "c1113-draft-fields"); mkdirSync(SHOTS, { recursive: true });
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 300)}` : ""}`); };

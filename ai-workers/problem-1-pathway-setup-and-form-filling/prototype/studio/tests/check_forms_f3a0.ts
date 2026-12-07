@@ -5,9 +5,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { groupOfEntry, sectionGroupOf, sectionLabel } from "../engine/twin.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 import PDF_SECTIONS from "../contracts/pdf-sections.json" with { type: "json" };
 
-const PROTOTYPE = join(import.meta.dirname, "..", "..");
+const PROTOTYPE = repoPath("prototype");
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 300)}` : ""}`); };
 type Field = { som: string; section: string; data_path: string | null };

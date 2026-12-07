@@ -16,9 +16,10 @@ import { textPdf } from "../acceptance/lib/fixtures.ts";
 import { sourceEveryNumber } from "./fixtures/source-every-number.cjs";
 import { APPROVER, AUTHOR, PORT, REVIEWER, call, openCase, sql } from "../acceptance/lib/m3.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
-const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
-const SHOTS = join(STUDIO, "..", "..", "product", "screens", "CS-D7", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const BASE = `http://localhost:${PORT}`;
+const SHOTS = repoPath("product", "screens", "CS-D7", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PASSPORT = "passport_or_travel_document_information_page_photocopy";
 let pass = 0, fail = 0;

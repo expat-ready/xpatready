@@ -15,10 +15,11 @@ import { editionContextKey } from "../engine/rounds.ts";
 import { reviewSheet, reviewSource, type ReviewFieldMap } from "../engine/runtime/form-review.ts";
 import { inventoryOf } from "../api/src/fill-case.ts";
 import { printedBoxes } from "../api/src/review-runs.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 let pass = 0, fail = 0;
 const ok = (n: string, c: boolean, d?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  BK-14: ${n}${!c && d !== undefined ? ` — ${JSON.stringify(d).slice(0, 400)}` : ""}`); };
-const STUDIO = join(import.meta.dirname, ".."), SOLUTION = join(STUDIO, "..", "..");
+const STUDIO = join(import.meta.dirname, ".."), SOLUTION = repoPath("solution");
 
 const SUBJECT = "11111111-1111-4111-8111-111111111111";
 const NAME = "form1[0].Page1[0].PersonalDetails[0].Name[0].FamilyName[0]", GIVEN = "form1[0].Page1[0].PersonalDetails[0].Name[0].GivenName[0]";

@@ -9,10 +9,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { AUTHOR, OFFICER, PORT, call, fillEverything, itemsOf, needVisitorVisa, ok, openCase, prepare, rec, sql, yearsAgo } from "../acceptance/lib/m3.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 type Section = { key: string; title: string; named?: false; version: string; entered: { by: string } | null; out_of_date: boolean; answers: { fact: string }[]; waiting: unknown[] };
 type Sheet = { order_basis: string; sections: Section[] };
-const SOLUTION = join(import.meta.dirname, "..", "..", "..");
+const SOLUTION = repoPath("solution");
 
 if (PORT === 4400) { console.log("STOP  never the demo (:4400): this check resets its copy"); process.exit(2); }
 const reset = await call("POST", "/demo/reset", { confirm: "RESET" }, AUTHOR);

@@ -15,6 +15,7 @@ import type { Snapshot } from "../engine/snapshot.ts";
 import type { Answer, Participant } from "../engine/runtime/case.ts";
 import { runTransform } from "../../p5/transforms.ts";
 import { recorder } from "./runtime/api.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const { ok, summary } = recorder();
 const GATE = "person.has_used_other_name", NAME = "person.other_family_name", NOTE = "person.alias_note", FORM = "Sample form 1";
@@ -78,7 +79,7 @@ ok("C4.11 BR-1 pass: \"X is Yes\" gives its deciding question", decidingYes(SHOW
 for (const [what, t] of [["No", { op: "eq", field: GATE, value: false }], ["a value", { op: "eq", field: GATE, value: "03" }], ["all of", { op: "all", args: [SHOW] }], ["none", null]] as const)
   ok(`C4.11 BR-1 fail: a condition decided by ${what} is not taken`, decidingYes(t) === null);
 ok("C4.11 BR-2 fail: options without exactly one Yes and one No give no step", yesNoStep([["Yes", "Y"]]) === null && yesNoStep([["Maybe", "M"], ["No", "N"]]) === null && yesNoStep("Y/N") === null && yesNoStep([["Yes", "Y/1"], ["No", "N"]]) === null);
-const INV = join(import.meta.dirname, "..", "..", "p1", "inventory");
+const INV = repoPath("prototype", "p1", "inventory");
 const NINE: [string, string, RegExp][] = [
   ["imm1294e", "form1[0].Page1[0].PersonalDetails[0].AliasName[0].AliasNameIndicator[0].AliasNameIndicator[0]", /used any other name/],
   ["imm1294e", "form1[0].Page2[0].natID[0].q1[0].natIDIndicator[0]", /national identity document\?$/],

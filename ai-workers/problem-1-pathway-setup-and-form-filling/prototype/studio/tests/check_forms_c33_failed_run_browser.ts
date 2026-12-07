@@ -13,10 +13,11 @@ import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { checkCopy, needCombo, PLANT_MARK, plantRun, sqlFor, stop } from "../acceptance/lib/pack1.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4456), DB = process.argv[3] ?? "xr_studio_forms_c33ui", NAME = DB.replace(/^xr_studio_/, ""), BASE = `http://localhost:${PORT}`;
-const STUDIO = join(import.meta.dirname, ".."), PROTOTYPE = join(STUDIO, ".."), RUNS = join(PROTOTYPE, "p2", "runs");
-const SHOTS = join(PROTOTYPE, "..", "product", "screens", "C3.3-failed-run"); mkdirSync(SHOTS, { recursive: true });
+const STUDIO = join(import.meta.dirname, ".."), PROTOTYPE = repoPath("prototype"), RUNS = join(PROTOTYPE, "p2", "runs");
+const SHOTS = repoPath("product", "screens", "C3.3-failed-run"); mkdirSync(SHOTS, { recursive: true });
 const FAKE_LOG = join(STUDIO, "var", `isolated-${NAME}`, "fake-launch.log");
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 let pass = 0, fail = 0;

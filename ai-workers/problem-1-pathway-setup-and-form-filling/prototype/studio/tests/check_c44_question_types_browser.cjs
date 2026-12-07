@@ -9,9 +9,10 @@
 const path = require("node:path"); const fs = require("node:fs"); const { execFileSync } = require("node:child_process");
 const { chromium } = require("../node_modules/playwright");
 const AxeBuilder = require("../node_modules/@axe-core/playwright").default;
+const { repoPath } = require("../engine/repo-paths.ts"); // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = process.argv[2] ?? "4437", DB = process.argv[3] ?? "xr_studio_runtime_c44b", BASE = `http://localhost:${PORT}`;
-const SHOTS = path.join(__dirname, "../../../product/screens/W1-questions-and-documents/screenshots/c44-question-types");
+const SHOTS = repoPath("product", "screens", "W1-questions-and-documents", "screenshots", "c44-question-types");
 const OFFICER = "user-O", CLIENT = "user-P";
 const F = { long: "person.c44_sample_visit_story", multi: "person.c44_sample_purposes", name: "person.c44_sample_name_at_birth", history: "person.c44_sample_activity_history", decl: "person.c44_sample_declaration" };
 const GAP_CHECK = "The history leaves months out of the 10 years before the application date. Add what you did in each gap.";

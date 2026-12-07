@@ -36,6 +36,7 @@ import { failsWords } from "../web/src/runtime/eligibility-fails.ts";
 import type { SnapGrid } from "../engine/score-grids.ts";
 import type { Snapshot } from "../engine/snapshot.ts";
 import { kkey, type Known } from "../engine/resolver.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 let pass = 0, fail = 0;
 const ok = (n: string, c: unknown, d?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  AS-1c: ${n}${!c && d !== undefined ? ` — ${JSON.stringify(d).slice(0, 500)}` : ""}`); };
@@ -125,7 +126,7 @@ const run = (f: Record<string, unknown>, grids: SnapGrid[] = [fixed]) => assess(
 
 // ================================================================ parts 2-4: Express Entry, cited (C1-C6)
 const STUDIO = join(import.meta.dirname, "..");
-const SOURCES = readFileSync(join(STUDIO, "..", "..", "product", "screens", "AS-1c", "sources-2026-12-05.md"), "utf8");
+const SOURCES = readFileSync(repoPath("product", "screens", "AS-1c", "sources-2026-12-05.md"), "utf8");
 const READS = new Set(["2026-12-04", "2026-12-05", "2026-12-06"]);
 /** The sources file's block for one page (from its "## Page" heading to the next). */
 const blockOf = (url: string) => SOURCES.split(/\n## /).find((b) => b.startsWith("Page ") && b.split("\n")[0].endsWith(url)) ?? "";

@@ -12,13 +12,14 @@
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { adobeValidated, agent, answer, asValidated, call, confirmAll, copyBytes, DB, expectedFor, fillEverything, firms, generateCopy, itemsOf, main, needVisitorVisa, ok, openCase, PORT, prepare, sendFile, sql, yearsAgo } from "../acceptance/lib/m3.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 type Q = { subjectId: string; fact: string; value_type: string; hidden: boolean; group: string | null; fills: { form: string }[]; answer: { value?: unknown } | null };
 // The pack's setup, once per copy (as check_c81_signing_api.ts), so the suites runner can run it alone: release 1
 // (setup_visitor_visa.ts), then release 2 with signers and channels (setup_vv_m3.ts).
 const releases = () => { try { return Number(sql(`select coalesce(max(r.version), 0) from config_release r join combination c on c.id = r.combination_id where c.combination_key = 'vv.single'`)); } catch { return 0; } };
 const studio = join(import.meta.dirname, ".."), tsx = join(studio, "node_modules", ".bin", "tsx");
-const setup = (file: string) => spawnSync(tsx, ["--tsconfig", join(studio, "api", "tsconfig.json"), join(studio, file), String(PORT), DB], { cwd: join(studio, ".."), stdio: "ignore", timeout: 900_000 });
+const setup = (file: string) => spawnSync(tsx, ["--tsconfig", join(studio, "api", "tsconfig.json"), join(studio, file), String(PORT), DB], { cwd: repoPath("prototype"), stdio: "ignore", timeout: 900_000 });
 if (releases() < 1) setup("tests/runtime/setup_visitor_visa.ts");
 if (releases() < 2) setup("acceptance/lib/setup_vv_m3.ts"); // its own red lines (other rows' S2w, S7a) do not stop it
 await main("BK-19", "C7.2: the upload door's barcode rule through the routes", async () => {

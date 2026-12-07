@@ -65,6 +65,7 @@ ok("5: the list only shrinks: no listed input parses now or is gone", j.fixedBut
 // ---- DW1: a planted route with an unparsed body fails the check; the same route with a schema passes.
 const route = (bodyLine: string) => `import { Body, Controller, Inject, Injectable, Param, Post } from "@nestjs/common";
 import { z } from "zod";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 const Thing = z.strictObject({ name: z.string().max(100) });
 @Injectable() export class Things {
   async put(id: string, body: unknown) { ${bodyLine} return { id }; }
@@ -144,10 +145,10 @@ if (reached) {
   const { spawnSync } = await import("node:child_process");
   const studio = join(import.meta.dirname, ".."), tsx = join(studio, "node_modules", ".bin", "tsx");
   const releases = () => Number(m3.sql(`select coalesce(max(r.version), 0) from config_release r join combination c on c.id = r.combination_id where c.combination_key = 'vv.single'`) ?? 0);
-  if (releases() < 1) spawnSync(tsx, ["--tsconfig", join(studio, "api", "tsconfig.json"), join(studio, "tests/runtime/setup_visitor_visa.ts"), String(PORT), m3.DB], { cwd: join(studio, ".."), stdio: "ignore", timeout: 900_000 });
+  if (releases() < 1) spawnSync(tsx, ["--tsconfig", join(studio, "api", "tsconfig.json"), join(studio, "tests/runtime/setup_visitor_visa.ts"), String(PORT), m3.DB], { cwd: repoPath("prototype"), stdio: "ignore", timeout: 900_000 });
   // Part 3 (review m1): release 2, with signers and channels (acceptance/lib/setup_vv_m3.ts, as check_c81_signing_api runs
   // it; its own red lines, other rows' S2w and S7a, do not stop it), so a filled case has IMM 5476 signed by hand and scanned.
-  if (releases() < 2) spawnSync(tsx, ["--tsconfig", join(studio, "api", "tsconfig.json"), join(studio, "acceptance/lib/setup_vv_m3.ts"), String(PORT), m3.DB], { cwd: join(studio, ".."), stdio: "ignore", timeout: 900_000 });
+  if (releases() < 2) spawnSync(tsx, ["--tsconfig", join(studio, "api", "tsconfig.json"), join(studio, "acceptance/lib/setup_vv_m3.ts"), String(PORT), m3.DB], { cwd: repoPath("prototype"), stdio: "ignore", timeout: 900_000 });
   ok("DW4 setup: the copy has Visitor visa release 2", releases() >= 2, releases());
   const f = await m3.firms(), officer = f.officer ?? m3.OFFICER, rep = f.rep ?? "user-R";
   const c = await m3.openCase(m3.needVisitorVisa(), [{ role: "principal", name: "Sample Client V", dob: m3.yearsAgo(40) }], { representative: rep, caseOfficers: [officer] });

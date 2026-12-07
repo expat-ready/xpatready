@@ -9,10 +9,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { inFormText, printedQuestion, printedStatement, rowPeople, rowPersonRefused, yesNoCodes, type Box } from "../api/src/own-yes-no.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 let pass = 0, fail = 0;
 const ok = (name: string, c: boolean, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined && !c ? ` — ${JSON.stringify(detail).slice(0, 500)}` : ""}`); };
-const STUDIO = join(import.meta.dirname, ".."), SOLUTION = join(STUDIO, "..", "..");
+const STUDIO = join(import.meta.dirname, ".."), SOLUTION = repoPath("solution");
 /** A form's reading by form field, as the door reads it (api/src/own-question.ts readingOf, which needs Nest to import). */
 const readingOf = (file: string | null) => { try { return new Map(((JSON.parse(readFileSync(join(SOLUTION, file ?? ""), "utf8")) as { fields?: Box[] }).fields ?? []).filter((x) => x.data_path).map((x) => [x.data_path!, x])); } catch { return null; } };
 const F5707 = "forms/imm5707e.pdf", F1294 = "forms/imm1294e.pdf", F1295 = "forms/imm1295e.pdf";

@@ -21,6 +21,7 @@ import { missingFirst, missingLabel } from "../engine/runtime/readiness.ts";
 import type { Snapshot } from "../engine/snapshot.ts";
 import type { QuestionnaireView } from "../contracts/runtime.ts";
 import { client, recorder } from "./runtime/api.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 const { prepareC44 } = createRequire(import.meta.url)("./runtime/prepare_c44.cjs") as { prepareC44: (port: number, db: string) => void };
 
 const PORT = Number(process.argv[2] ?? 4435), DB = process.argv[3] ?? "xr_studio_rt_c618";
@@ -28,7 +29,7 @@ const { ok, summary } = recorder();
 const OFFICER = "user-O", CLIENT = "user-P", CLIENT_B = "user-Q";
 
 // ── R1 on the engine, from IMM 5257's own reading (the file the release names).
-const SOLUTION = join(import.meta.dirname, "..", "..", "..");
+const SOLUTION = repoPath("solution");
 const fields = (JSON.parse(readFileSync(join(SOLUTION, "prototype/p1/inventory/imm5257e.inventory.json"), "utf8")) as { fields: { data_path?: string | null; section?: string | null; heading?: string | null; ui?: string | null }[] }).fields;
 const block = backgroundBlock(fields);
 const CRIME = "form1[0].Page3[0].PageWrapper[0].BackgroundInfo3[0].Choice[0]", CRIME_DETAILS = "form1[0].Page3[0].PageWrapper[0].BackgroundInfo3[0].details[0]";

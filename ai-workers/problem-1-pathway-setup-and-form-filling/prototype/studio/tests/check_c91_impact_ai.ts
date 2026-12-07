@@ -17,10 +17,11 @@ import { answersInside, changedBoxes, compareBoxes, componentsView, impactContex
 import { RUNS, StepRunner } from "../api/src/rounds.ts";
 import { C91, c91Jobs } from "../tools/c91-impact-job.ts";
 import { putBackReal, setAsideReal } from "./fixtures/c91-saved-run.ts";
+import { ROOT as REPO_ROOT, repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 300)}` : ""}`); };
-const PROTOTYPE = join(import.meta.dirname, "..", "..");
+const PROTOTYPE = repoPath("prototype");
 const v = (o: object) => ({ version: 1, status: "PUBLISHED", ...o });
 // The committed real saved run of this comparison is set aside while the rules are proved with this check's own runs.
 setAsideReal(); process.on("exit", putBackReal);
@@ -89,7 +90,7 @@ for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143]] as const) process.
   rmSync(badFile, { force: true });
   ok("C9.1 fail: a part whose box differs from the edition's own inventory is refused before any call", /not in the parent inventory/.test(refused), refused.slice(0, 160));
   const other = impactPart(C91.held, changed.slice(1));
-  ok("C9.1 key: another list of changed boxes gives another part (name and checksum), so a saved run never replays across comparisons", other.file !== part.file && other.sha256 !== part.sha256 && part.editionSha256 === JSON.parse(readFileSync(join(PROTOTYPE, "..", C91.held), "utf8")).summary.sha256);
+  ok("C9.1 key: another list of changed boxes gives another part (name and checksum), so a saved run never replays across comparisons", other.file !== part.file && other.sha256 !== part.sha256 && part.editionSha256 === JSON.parse(readFileSync(repoPath("solution", C91.held), "utf8")).summary.sha256);
 
   // ── Contract-valid output: shape, this edition, only the changed boxes ──
   const step = impactStep(C91.printed, changed);
@@ -144,7 +145,7 @@ for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143]] as const) process.
   const runsBefore = new Set(readdirSync(RUNS));
   try {
   for (const { label, job } of jobs) {
-    const stub = spawnSync(process.execPath, [join(PROTOTYPE, "p2", "launch.ts"), "--job", job.job_id, "--stub"], { cwd: join(PROTOTYPE, "..", "..", ".."), encoding: "utf8", timeout: 120_000 });
+    const stub = spawnSync(process.execPath, [join(PROTOTYPE, "p2", "launch.ts"), "--job", job.job_id, "--stub"], { cwd: REPO_ROOT, encoding: "utf8", timeout: 120_000 });
     const made = readdirSync(RUNS).filter((f) => !runsBefore.has(f) && f.startsWith(job.job_id));
     let rec: { caller?: string; contract_valid?: boolean; drafting_run?: { status?: string; usage?: { cost_usd?: number } } } = {};
     try { rec = JSON.parse(readFileSync(join(RUNS, made[0]), "utf8")); } catch { /* reported below */ }

@@ -17,6 +17,7 @@ import { recorder } from "./runtime/api.ts";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { claimRefusal, liveRefusal, madeUpRecord } from "../api/src/review-runs.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const { ok, summary } = recorder();
 const ED = "IMM 5257 (09-2023)";
@@ -100,7 +101,7 @@ ok("C7.5 fingerprint fail: another person, form, fact or quote → another key",
 ok("C7.5 resolve pass/fail: a finding still holds while its words are in its fact's value; not once they left it", stillQuoted(sheet, "person.passport_expiry_date", "2030-03-20") && !stillQuoted(reviewSheet(ED, boxes.map((b) => b.fact === "person.passport_expiry_date" ? { ...b, value: "2035-06-30" } : b)), "person.passport_expiry_date", "2030-03-20") && !stillQuoted(sheet, null, "x"));
 
 // ── the launcher admits the sheet (p2/guard.ts) and sends it as delimited data (p2/prompt.ts) ──
-const DIR = join(import.meta.dirname, "..", "..", "p2", "review-sheets");
+const DIR = repoPath("prototype", "p2", "review-sheets");
 const tag = `${process.pid}`;
 const tryAdmit = (name: string, body: unknown) => {
   const file = join(DIR, name); writeFileSync(file, typeof body === "string" ? body : JSON.stringify(body));

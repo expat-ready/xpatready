@@ -4,16 +4,16 @@
 //   [IRCC-F09] the family information form the application package lists is in the combination's forms
 //   tsx studio/tests/check_c38_completeness.ts
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { backgroundQuestions, backgroundWords, familyFormWords, formNumberOf, missingFamilyForm, NOT_A_FACT, readingMissingWords, type ReadField } from "../engine/form-completeness.ts";
 import { recorder } from "./runtime/api.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const { ok, summary } = recorder();
 
 // [IRCC-F08] QA-199: each form's Background questions by its own reading (p1/inventory, as read_form.py wrote it), Q1 to
 // Q6 with their parts. Q4 military, Q5 political party and Q6 ill-treatment sit outside any `BackgroundInfo` node on
 // IMM 5257, 1295 and 1294, and IMM 5710 names its boxes qANY, qGovtNY…: the earlier path test missed all of them.
-const reading = (file: string) => (JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "p1", "inventory", file), "utf8")) as { fields: ReadField[] }).fields;
+const reading = (file: string) => (JSON.parse(readFileSync(repoPath("prototype", "p1", "inventory", file), "utf8")) as { fields: ReadField[] }).fields;
 const q16 = (page: string, wrap2: string, d3: string) => [`form1[0].${page}[0].BackgroundInfo[0].Choice[0]`, `form1[0].${page}[0].BackgroundInfo[0].Choice[1]`,
   `form1[0].${page}[0].${wrap2}BackgroundInfo2[0].VisaChoice1[0]`, `form1[0].${page}[0].${wrap2}BackgroundInfo2[0].VisaChoice2[0]`, `form1[0].${page}[0].${wrap2}BackgroundInfo2[0].${d3}VisaChoice3[0]`,
   `form1[0].${page}[0].PageWrapper[0].BackgroundInfo3[0].Choice[0]`, `form1[0].${page}[0].PageWrapper[0].Military[0].Choice[0]`, `form1[0].${page}[0].PageWrapper[0].Occupation[0].Choice[0]`, `form1[0].${page}[0].PageWrapper[0].GovPosition[0].Choice[0]`];

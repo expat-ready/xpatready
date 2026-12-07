@@ -17,6 +17,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync }
 import { dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const STUDIO = join(import.meta.dirname, ".."), SRC = join(STUDIO, "api", "src");
 const SCOPE = join(SRC, "platform", "firm-scope.ts"), WALLS = join(SRC, "features", "platform-firm-walls.ts");
@@ -180,7 +181,7 @@ try {
   const ROOTS = ["api/src", "ports", "engine", "contracts"].map((d) => join(STUDIO, d));
   const tree = declarationFindings(ROOTS, STUDIO);
   ok(`P-785 step 2 B, C pass: ${tree.declared.size} use(s) declared in *.bypass.ts files (api/src, ports, engine, contracts), each well formed and once, none on the list`, tree.findings.length === 0, tree.findings);
-  const PROTOTYPE = join(STUDIO, ".."), stray = strayUseFiles(PROTOTYPE, SRC);
+  const PROTOTYPE = repoPath("prototype"), stray = strayUseFiles(PROTOTYPE, SRC);
   ok("P-785 step 2 B pass: no *.bypass.ts file in prototype/ outside studio/api/src (p2, p5, contracts and the rest)", stray.length === 0, stray);
 
   // Before and after, on a scratch folder (its own platform/firm-scope.ts path): a new use is one new file beside its

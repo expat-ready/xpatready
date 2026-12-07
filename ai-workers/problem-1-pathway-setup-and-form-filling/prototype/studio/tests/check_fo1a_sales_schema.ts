@@ -13,6 +13,7 @@ import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { onFirmCreated, REASONS, seedCreatedFirms, seedFirmFrontOffice, seedSampleFirmsFrontOffice, STAGES } from "../api/src/front-office/firm-seed.ts";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
+import { ROOT as REPO_ROOT } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations"), SCHEMA = join(STUDIO, "prisma", "schema");
 const NEW = "20261114153000_fo1a_front_office_sales", NEWEST_BEFORE = "20261114120000_fo1b_booking_tables";
@@ -427,8 +428,8 @@ try {
   const good = runSeed();
   ok("FO-1a pass: run again once the cause is gone, the command seeds that firm and exits 0", good.status === 0 && counts(FAILF) === `16:14:1:${SERVICE}`, { status: good.status, out: good.stdout.slice(-300), err: errHead(good.stderr) });
   // The way CI runs it (#1742): the suite's tsconfig given relative to the repository root, as run-suites.sh does.
-  const fromRoot = join(STUDIO, "api", "tsconfig.json").slice(resolve(STUDIO, "..", "..", "..", "..").length + 1);
-  const ci = (() => { const cwd = process.cwd(); try { process.chdir(resolve(STUDIO, "..", "..", "..", "..")); return runSeed(childEnv(fromRoot)); } finally { process.chdir(cwd); } })();
+  const fromRoot = join(STUDIO, "api", "tsconfig.json").slice(REPO_ROOT.length + 1);
+  const ci = (() => { const cwd = process.cwd(); try { process.chdir(REPO_ROOT); return runSeed(childEnv(fromRoot)); } finally { process.chdir(cwd); } })();
   ok("FO-1a pass: the command runs when the suite was started with a repo-relative --tsconfig, as run-suites.sh does (#1742 second red run)", ci.status === 0 && /"failed":\[\]/.test(ci.stdout), { status: ci.status, out: ci.stdout.slice(-300), err: errHead(ci.stderr) });
   const raw = runSeed({ ...process.env, DATABASE_URL: urlOf(DEMO), TSX_TSCONFIG_PATH: fromRoot });
   ok("FO-1a fail: handed on unresolved, that path stops tsx before the script runs (the cause, kept visible)", raw.status !== 0 && raw.stdout.trim() === "" && /Cannot resolve tsconfig/.test(raw.stderr), { status: raw.status, err: errHead(raw.stderr) });

@@ -12,12 +12,12 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { LEDGER_DIR } from "../../p2/policy.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4431), DB = process.argv[3] ?? "xr_studio_rt_d1";
-const PROTOTYPE = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const PROTOTYPE = repoPath("prototype");
 /** Committed saved AI results and their inputs (AGENTS rule 1: a clean clone). */
 const WATCHED = [join(PROTOTYPE, "p1", "inventory"), join(PROTOTYPE, "p2", "jobs"), join(PROTOTYPE, "p2", "runs"), join(PROTOTYPE, "p5", "reader", "runs")];
 let pass = 0, fail = 0;

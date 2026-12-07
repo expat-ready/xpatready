@@ -22,11 +22,12 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { answerOf, askXfaEngine, engineDirectory, XFA_FORMS_FILE, XFA_SWITCHES, xfaDescriptorFor, xfaFormRecords, xfaOn, type XfaAnswer, type XfaSwitch } from "../engine/xfa/index.ts";
+import { ROOT as REPO_ROOT, repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 let pass = 0, fail = 0;
 const ok = (n: string, c: boolean, d?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  B170c: ${n}${!c && d !== undefined ? ` — ${JSON.stringify(d).slice(0, 600)}` : ""}`); };
 const STUDIO = join(import.meta.dirname, "..");
-const SOLUTION = join(STUDIO, "..", "..");
+const SOLUTION = repoPath("solution");
 const ENGINE = engineDirectory();
 const SYNTH = join(ENGINE, "fixtures", "synthetic");
 const OFFICIAL = join(SOLUTION, "official-sources", "ircc");
@@ -66,7 +67,7 @@ ok("fail: a direct reach to the engine is seen", reachesEngine(`const X = await 
 // ---- the form records: the engine's own descriptor files, unchanged, for the exact official files ----
 const records = xfaFormRecords();
 ok("pass: two form records (the engine's two descriptor files), each for its official file's SHA-256 in the manifest", records.length === 2 && records.every((r) => { const m = manifest.find((i) => i.file === r.official_file); return !!m && sha(join(OFFICIAL, m.path)) === r.form_sha256; }), records.map((r) => r.form_sha256));
-ok("pass: each descriptor is its source file, unchanged", records.every((r) => JSON.stringify(JSON.parse(readFileSync(join(SOLUTION, "..", "..", r.source), "utf8"))) === JSON.stringify(r.descriptor)), records.map((r) => r.source));
+ok("pass: each descriptor is its source file, unchanged", records.every((r) => JSON.stringify(JSON.parse(readFileSync(join(REPO_ROOT, r.source), "utf8"))) === JSON.stringify(r.descriptor)), records.map((r) => r.source));
 ok("fail: another edition never borrows a descriptor (a file the records do not hold has none)", xfaDescriptorFor(sha(blank("imm5257e-pre-2023.pdf"))) === null && xfaDescriptorFor("0".repeat(64)) === null);
 const scratch = mkdtempSync(join(tmpdir(), "b170c-"));
 try {

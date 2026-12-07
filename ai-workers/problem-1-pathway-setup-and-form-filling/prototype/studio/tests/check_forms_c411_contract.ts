@@ -16,6 +16,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { savedReading, staleReading } from "../api/src/saved-readings.ts";
+import { ROOT as REPO_ROOT } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4455), DB = process.argv[3] ?? "xr_studio_forms_c411k";
 type J = Record<string, any>;
@@ -140,7 +141,7 @@ const asPlan = (ai: string) => STEPS.map((step) => ({ step, mode: AI.has(step) ?
   // L (Live closed): the same copy restarted without the live switch: a live plan is shown, never runs.
   {
     let said = "";
-    try { execFileSync("zsh", [join(import.meta.dirname, "..", "tools", "isolated.sh"), DB.replace(/^xr_studio_/, ""), String(PORT), "restart"], { cwd: join(import.meta.dirname, "..", "..", "..", "..", ".."), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }); } catch (e: any) { said = String(e?.stderr ?? e).slice(-400); }
+    try { execFileSync("zsh", [join(import.meta.dirname, "..", "tools", "isolated.sh"), DB.replace(/^xr_studio_/, ""), String(PORT), "restart"], { cwd: REPO_ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }); } catch (e: any) { said = String(e?.stderr ?? e).slice(-400); }
     let up = false; for (let i = 0; i < 240 && !up; i++) { up = await fetch(`http://localhost:${PORT}/api/session`, { headers: { "x-actor": "user-A" } }).then((x) => x.status === 200, () => false); if (!up) await new Promise((res) => setTimeout(res, 500)); }
     if (!up) throw new Error(`the copy did not come back after the restart: ${said}`);
     r = await P(STEPS.map((step) => ({ step, mode: AI.has(step) ? "live" : "rules" })));

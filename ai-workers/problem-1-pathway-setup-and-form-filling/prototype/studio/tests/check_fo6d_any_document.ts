@@ -13,6 +13,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 import { join } from "node:path";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations"), NEW = "20261123213000_fo6d_any_document";
 const BIN = "/opt/homebrew/opt/postgresql@18/bin", PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
@@ -158,7 +159,7 @@ try {
   ok("FO-6d S2 fail: a government form (an XFA form, a name like client_IMM5476.pdf, a title like IRM 0002) → 422 GOVERNMENT_FORM, nothing sent", xfa.status === 422 && imm.status === 422 && xfa.body.code === "GOVERNMENT_FORM" && imm.body.code === "GOVERNMENT_FORM" && irm.status === 422 && irm.body.code === "GOVERNMENT_FORM" && requests() === r0, [xfa.text.slice(0, 200), imm.status, irm.status]);
   // Review M1 on #3207: a real IRCC form (owner password, its XFA inside encrypted object streams) and an open form whose
   // /XFA sits only inside a deflated object stream are both named as government forms, never "upload an open copy".
-  const IRCC = join(STUDIO, "..", "..", "official-sources", "ircc", "forms", "imm5257e.pdf");
+  const IRCC = repoPath("official", "ircc", "forms", "imm5257e.pdf");
   const real = await call("POST", "/api/front-office/signature-requests", R.token, form({ bytes: readFileSync(IRCC), name: "letter.pdf", title: "Letter (Sample)" }));
   const objStm = Buffer.concat([Buffer.from("%PDF-1.7\n5 0 obj << /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode >>\nstream\n", "latin1"), deflateSync(Buffer.from("1 0 << /Fields [] /XFA 6 0 R >>")), Buffer.from("\nendstream\nendobj\n%%EOF\n", "latin1")]);
   const open = await call("POST", "/api/front-office/signature-requests", R.token, form({ bytes: objStm, name: "letter.pdf", title: "Letter (Sample)" }));

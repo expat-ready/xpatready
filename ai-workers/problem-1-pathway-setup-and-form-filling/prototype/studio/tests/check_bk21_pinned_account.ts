@@ -17,9 +17,10 @@ import { join } from "node:path";
 import { chromium } from "playwright";
 import { APPROVER, AUTHOR, PORT, call, firms, inDays, main, needVisitorVisa, ok, openCase, prepare, readyToFile, sql, yearsAgo } from "../acceptance/lib/m3.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
-const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
-const SHOTS = join(STUDIO, "..", "..", "product", "screens", "BK-21", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const BASE = `http://localhost:${PORT}`;
+const SHOTS = repoPath("product", "screens", "BK-21", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const APR = "Filed through APR Portal: set by the combination, not on the case";
 type Item = { id: string; kind: string; form?: string; channel?: string; accepts?: string[] };
 type Prep = { portal: string | null; portal_words: string | null; release_version: number; version: string; items: Item[]; filings: { id: string; status: string; applicants: { subject: string }[] }[]; groups: { id: string }[] };

@@ -18,10 +18,11 @@ import { chromium, type Page } from "playwright";
 import { call, FAMILY, firms, openCase, PORT, sql, yearsAgo } from "../acceptance/lib/m3.ts";
 import { recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const { ok, summary } = recorder();
-const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
-const SHOTS = join(STUDIO, "..", "..", "product", "screens", "A24-3", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const BASE = `http://localhost:${PORT}`;
+const SHOTS = repoPath("product", "screens", "A24-3", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const AUTHOR = "user-A";
 type Person = { subject_id: string; role: string; label: string; client?: boolean };
 type Filing = { id: string; label: string; group: string; owner?: { subject: string; label: string }; applicants: { subject: string; label: string; mode: string }[] };

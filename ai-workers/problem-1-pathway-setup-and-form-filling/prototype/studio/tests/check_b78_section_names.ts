@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { heldSectionNames, namedReason, nameOfHeld, readHeldSectionNames, type HeldSectionName } from "../api/src/section-names.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 let pass = 0, fail = 0;
 const ok = (name: string, c: boolean, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 300)}` : ""}`); };
@@ -22,7 +23,7 @@ ok("B78 pass: every entry says where its words come from, with the printed words
 // B79b (review round 2, Major 1; AGENTS rule 4): a "printed" name quotes words the form really prints, read from its
 // official XFA template by prototype/p1/xfa_texts.py (<form>.texts.json beside the inventory), never the PDF's internal
 // part names: IMM 5604's office box sits in a part called forCICUseOnly, but the form prints "FOR OFFICE USE ONLY".
-const SOL = join(import.meta.dirname, "..", "..", "..");
+const SOL = repoPath("solution");
 const official = new Map((JSON.parse(readFileSync(join(SOL, "official-sources", "ircc", "manifest.json"), "utf8")).items as { file: string; edition: string; sha256: string; path: string; is_pdf?: boolean }[]).filter((i) => i.is_pdf).map((i) => [i.edition, i]));
 const flat = (t: string) => t.replace(/\s+/g, " ").trim().toLowerCase();
 const printedOf = (edition: string): string[] | null => {

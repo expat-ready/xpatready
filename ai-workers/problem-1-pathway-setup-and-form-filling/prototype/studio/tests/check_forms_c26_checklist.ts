@@ -15,9 +15,10 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { conditionFacts, docTypeOf, linesOf, savedReading, treeOf, wordsOf } from "../api/src/checklist.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4458), DB = process.argv[3] ?? "xr_studio_forms_c26";
-const OFFICIAL = join(import.meta.dirname, "..", "..", "..", "official-sources", "ircc");
+const OFFICIAL = repoPath("official", "ircc");
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 220)}` : ""}`); };
 const call = async (method: string, path: string, body?: unknown, actor = "user-A") => {
@@ -107,7 +108,7 @@ async function main() {
   // #277 M4: the checksum rule. The same inventory in another root still matches; a changed one gives no reading.
   const tmp = mkdtempSync(join(tmpdir(), "c26-")), inv = saved!.inventory;
   mkdirSync(join(tmp, dirname(inv)), { recursive: true });
-  const SOLUTION = join(import.meta.dirname, "..", "..", "..");
+  const SOLUTION = repoPath("solution");
   copyFileSync(join(SOLUTION, inv), join(tmp, inv));
   ok("C2.6 R1 (#277 M4): the same checklist text, read from another folder, still has its saved reading", savedReading("imm5488e.pdf", { root: tmp })?.runFile === saved!.runFile);
   writeFileSync(join(tmp, inv), readFileSync(join(SOLUTION, inv), "utf8").replace("DOCUMENT CHECKLIST", "DOCUMENT CHECK LIST"));

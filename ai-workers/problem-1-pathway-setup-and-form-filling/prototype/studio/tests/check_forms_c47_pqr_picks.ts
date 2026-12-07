@@ -14,9 +14,10 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { LAYOUT, repoPath, ROOT as REPO_ROOT } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4461), DB = process.argv[3] ?? "xr_studio_forms_c47", NAME = DB.replace(/^xr_studio_/, "");
-const STUDIO = join(import.meta.dirname, ".."), SOLUTION = join(STUDIO, "..", ".."), RUNS = join(SOLUTION, "prototype", "p2", "runs"), PROMPTS = join(SOLUTION, "prototype", "p2", "prompts");
+const STUDIO = join(import.meta.dirname, ".."), SOLUTION = repoPath("solution"), RUNS = join(SOLUTION, "prototype", "p2", "runs"), PROMPTS = join(SOLUTION, "prototype", "p2", "prompts");
 const VAR = join(STUDIO, "var", `isolated-${NAME}`);
 const log: any[] = []; let pass = 0, fail = 0; const written: string[] = [];
 const ok = (name: string, c: boolean, detail?: unknown) => { c ? pass++ : fail++; log.push({ name, ok: !!c, detail }); console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 260)}` : ""}`); };
@@ -221,7 +222,7 @@ const pick = (asks: string, why = "The officer tests it to decide eligibility, s
   ok("C4.7 L pass: AI now runs a draft and a blind checker round (stub pass first) and both picks agree → Ready", r.status === 201 && r.body.from === "live" && r.body.proposed === 1 && r.body.ready === 1 && existsSync(join(VAR, "fake-launch.log")) && readFileSync(join(VAR, "fake-launch.log"), "utf8").trim().split("\n").length === 4, r.body?.note);
   // L fail: the same copy restarted without the switch: AI now is refused before anything runs, US$0, no live call.
   let said = "";
-  try { execFileSync("zsh", [join(STUDIO, "tools", "isolated.sh"), NAME, String(PORT), "restart", "STUDIO_FAKE_LAUNCHER=ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/fixtures/fake-launch.mjs"], { cwd: join(SOLUTION, "..", ".."), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }); } catch (e: any) { said = String(e?.stderr ?? e).slice(-400); }
+  try { execFileSync("zsh", [join(STUDIO, "tools", "isolated.sh"), NAME, String(PORT), "restart", `STUDIO_FAKE_LAUNCHER=${LAYOUT.studio}/tests/fixtures/fake-launch.mjs`], { cwd: REPO_ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }); } catch (e: any) { said = String(e?.stderr ?? e).slice(-400); }
   let up = false; for (let i = 0; i < 240 && !up; i++) { up = (await fetch(`http://localhost:${PORT}/api/session`, { headers: { "x-actor": "user-A" } }).then((x) => x.status === 200, () => false)); if (!up) await new Promise((res) => setTimeout(res, 500)); }
   if (!up) throw new Error(`the copy did not come back after the restart: ${said}`);
   const calls = readFileSync(join(VAR, "fake-launch.log"), "utf8");

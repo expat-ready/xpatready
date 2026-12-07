@@ -7,14 +7,14 @@
 // inventory); the answers are Sample.
 //   tsx studio/tests/check_forms_b99_same_as.ts
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { formValues, rowOfBox, type Inventory } from "../engine/form-values.ts";
 import type { BoxRow } from "../engine/render.ts";
 import type { Snapshot } from "../engine/snapshot.ts";
 import { recorder } from "./runtime/api.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const { ok, summary } = recorder();
-const inv = JSON.parse(readFileSync(join(import.meta.dirname, "../../evidence-lane/E1/imm5257/imm5257e.inventory.json"), "utf8")) as Inventory;
+const inv = JSON.parse(readFileSync(repoPath("prototype", "evidence-lane", "E1", "imm5257", "imm5257e.inventory.json"), "utf8")) as Inventory;
 const P = "form1[0].Page1[0].PersonalDetails[0]", C = "form1[0].Page2[0].ContactInformation[0].contact[0]";
 const SAME_COR = `${P}.SameAsCORIndicator[0]`, CWA = `${P}.CountryWhereApplying[0].Row2[0]`;
 const SAME_MAIL = `${C}.SameAsMailingIndicator[0]`;

@@ -31,10 +31,11 @@ import { client, recorder } from "./runtime/api.ts";
 import { byAPerson } from "../engine/form-steps.ts";
 import type { InventoryBox } from "../engine/form-values.ts";
 import { askXfaEngine } from "../engine/xfa/index.ts";
+import { ROOT as REPO_ROOT, repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2]), DB = process.argv[3];
 if (!PORT || PORT === 4400 || !/^xr_studio_(?!demo)/.test(DB ?? "")) { console.error("usage: <port of an isolated copy, never 4400> <its database>"); process.exit(2); }
-const STUDIO = join(import.meta.dirname, ".."), SOL = join(STUDIO, "..", ".."), ROOT = join(SOL, "..", "..");
+const STUDIO = join(import.meta.dirname, ".."), SOL = repoPath("solution"), ROOT = REPO_ROOT;
 const BREW = "/opt/homebrew/opt/postgresql@18/bin/psql", PSQL = process.env.PSQL || (existsSync(BREW) ? BREW : "psql");
 const sql = (q: string) => execFileSync(PSQL, [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-Atc", q], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 }).trim();
 const PY = join(ROOT, ".tools", "solution-1-prototype", ".venv", "bin", "python");

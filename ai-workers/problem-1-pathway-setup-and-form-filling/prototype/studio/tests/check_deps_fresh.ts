@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, copyFileSync, chmodSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const STUDIO = join(import.meta.dirname, "..");
 const TOOL = join(STUDIO, "tools", "deps-fresh.sh");
@@ -48,7 +49,7 @@ try {
   const e = copy(undefined, "99.0.0"); r = run(e);
   ok("D6 the PATH's Node is not package.json's engines major: nothing installed, exit 1", r.code === 1 && r.npm.length === 0 && /Node 99\.0\.0 needed/.test(r.out), r);
 
-  const cs = readFileSync(join(STUDIO, "..", "..", "product", "tools", "cloud-setup.sh"), "utf8");
+  const cs = readFileSync(repoPath("product", "tools", "cloud-setup.sh"), "utf8");
   ok("D9 cloud-setup.sh installs through deps-fresh.sh (the stamp start.sh reads), never its own node_modules check", /bash "\$STUDIO\/tools\/deps-fresh\.sh" "\$STUDIO"/.test(cs) && !/node_modules\/\.bin" \] && echo "already installed"/.test(cs), "cloud-setup.sh");
   // D9b (Lead's ruling on #3569): under set -e, "deps-fresh.sh … && echo" goes on after a failed install; "|| exit 1" stops.
   ok("D9b cloud-setup.sh stops when deps-fresh.sh fails: `|| exit 1` on its line, never `&&` after it", /^bash "\$STUDIO\/tools\/deps-fresh\.sh" "\$STUDIO" \|\| exit 1$/m.test(cs) && !/deps-fresh\.sh" "\$STUDIO" &&/.test(cs), "cloud-setup.sh");

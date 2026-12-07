@@ -18,6 +18,7 @@ import { fieldsOpen, trialOf } from "../api/src/fill-case.ts";
 import { channelsView } from "../engine/channels.ts";
 import { runFieldMap } from "../engine/answer-keys.ts";
 import { recorder } from "./runtime/api.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const { ok, summary } = recorder();
 const OLD = { form_number: "IMM 5476", form_edition: "IMM 5476 (11-2021)", official_file: "imm5476e-2021.pdf", form_sha256: "sample-sha-11-2021", inventory_file: "prototype/p1/inventory/imm5476e-2021.inventory.json" };
@@ -71,7 +72,7 @@ ok("m3 fail: with only 11-2021 the Channels view names 11-2021", channelsView(sn
 {
   const A = "IMM_5476[0].Page1[0].SectionA[0].", D = "IMM_5476[0].Page1[0].sectionD[0].familyName[0]";
   const e = (path: string, fact: string) => ({ data_path: path, caption: path, outcome: "mapped", fact, person: "form_subject", row: null, transform: null });
-  const inv = (f: string) => JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "p1", "inventory", f), "utf8"));
+  const inv = (f: string) => JSON.parse(readFileSync(repoPath("prototype", "p1", "inventory", f), "utf8"));
   const inv21 = inv("imm5476e-2021.inventory.json"), inv25 = inv("imm5476e.inventory.json");
   const m21 = (entries: unknown[]) => ({ ...OLD, entries }), m25 = { ...NEW, entries: [e(`${A}familyName[0]`, "person.family_name"), e(`${A}givenName[0]`, "person.given_name"), e(D, "person.family_name")] };
   const right21 = m21([e(`${A}familyName[0]`, "person.family_name"), e(`${A}givenName[0]`, "person.given_name")]);

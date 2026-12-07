@@ -14,6 +14,7 @@ import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fieldMapState } from "../contracts/form-library.ts";
 import { ircPublished, publishedOf } from "../engine/published-date.ts";
+import { ROOT as REPO_ROOT, repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4450), DB = process.argv[3] ?? "xr_studio_forms_c312";
 let pass = 0, fail = 0;
@@ -140,7 +141,7 @@ type Row = { code: string; type: string; edition: string | null; field_map: Fm }
   ok("C3.12 file date pass: every form edition made before the column was read once and kept (no row left unread)", sql("select count(*) from form_edition where published is null and channel = 'PDF'") === "0");
   ok("C3.12 file date fail: a guide with no date in its page is kept as read with no date (''), shown as none", sql("select count(*) from form_edition e join gov_form_def d on d.id = e.gov_form_def_id where d.form_kind = 'guide' and e.published = ''") !== "0" && pr.filter((r) => r.type === "guide").every((r) => r.file_date === null && r.published === null));
   // An uploaded PDF (door 2, the intake): its date is set when it is added, from the reader that already read its identity.
-  const IRCC = join(import.meta.dirname, "..", "..", "..", "official-sources", "ircc");
+  const IRCC = repoPath("official", "ircc");
   const fd = new FormData(); fd.append("files", new Blob([new Uint8Array(readFileSync(join(IRCC, "forms", "imm5604e.pdf")))], { type: "application/pdf" }), "imm5604e.pdf");
   const up = await (await fetch(`http://localhost:${PORT}/api/intake`, { method: "POST", headers: { "x-actor": "user-A" }, body: fd })).json() as { results?: { outcome: string; edition: string | null }[] };
   const added = up.results?.[0];
@@ -177,7 +178,7 @@ type Row = { code: string; type: string; edition: string | null; field_map: Fm }
   // unread files are still read (test input: a FIFO under this copy's own var folder, and an unread edition beside it).
   const fifoDir = join(import.meta.dirname, "..", "var", "c312-fifo"); rmSync(fifoDir, { recursive: true, force: true }); mkdirSync(fifoDir, { recursive: true });
   execSync(`mkfifo ${join(fifoDir, "never.pdf")}`);
-  const rel = join(fifoDir, "never.pdf").replace(join(import.meta.dirname, "..", "..", "..", "..", "..") + "/", "");
+  const rel = join(fifoDir, "never.pdf").replace(REPO_ROOT + "/", "");
   sql(`insert into form_edition (id, workspace_id, gov_form_def_id, edition_label, stored_path, sha256) values (gen_random_uuid(), '${ws}', '${def}', 'IMM 5257 (02-2016)', '${rel}', 'fifo')`);
   sql("update form_edition set published = null where edition_label = 'IMM 5257 (06-2018)'");
   const t0 = Date.now(); await pubRows(); const took = Date.now() - t0;

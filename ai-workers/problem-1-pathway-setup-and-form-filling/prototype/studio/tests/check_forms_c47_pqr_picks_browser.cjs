@@ -13,9 +13,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("../node_modules/playwright");
 const AxeBuilder = require("../node_modules/@axe-core/playwright").default;
+const { ROOT: REPO_ROOT, repoPath } = require("../engine/repo-paths.ts"); // clean-up stage 5: paths outside the studio through packages/repo-paths
 const PORT = Number(process.argv[2] ?? 4462), DB = process.argv[3] ?? "xr_studio_forms_c47b", NAME = DB.replace(/^xr_studio_/, "");
 const BASE = `http://localhost:${PORT}`;
-const STUDIO = path.resolve(__dirname, ".."), ROOT = path.resolve(__dirname, "..", "..", ".."), REPO = path.resolve(ROOT, "..", "..");
+const STUDIO = path.resolve(__dirname, ".."), ROOT = repoPath("solution"), REPO = REPO_ROOT;
 const RUNS = path.join(ROOT, "prototype", "p2", "runs"), PROMPTS = path.join(ROOT, "prototype", "p2", "prompts"), VAR = path.join(STUDIO, "var", `isolated-${NAME}`);
 const SHOTS = path.join(ROOT, "product", "screens", "W1-questions-and-documents", "screenshots", "c47"); fs.mkdirSync(SHOTS, { recursive: true });
 const sql = (q) => execFileSync("psql", [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-Atc", q], { encoding: "utf8" }).trim();

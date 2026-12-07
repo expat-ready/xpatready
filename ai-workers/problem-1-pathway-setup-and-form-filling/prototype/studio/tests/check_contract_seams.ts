@@ -11,6 +11,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const STUDIO = join(dirname(fileURLToPath(import.meta.url)), "..");
 let pass = 0, fail = 0;
@@ -137,7 +138,7 @@ function missingNames(contracts: string[], consumers: string[]): Map<string, str
   const CDIR = join(STUDIO, "contracts");
   const contracts = readdirSync(CDIR).filter((n) => n.endsWith(".ts")).map((n) => join(CDIR, n)).sort();
   ok(`there are contracts to check (${contracts.length})`, contracts.length >= 30, contracts.length);
-  const consumers = [...["api/src", "engine", "web/src", "tests", "tools", "acceptance", "contracts"].flatMap((d) => walk(join(STUDIO, d))), ...walk(join(STUDIO, "..", "tests"))];
+  const consumers = [...["api/src", "engine", "web/src", "tests", "tools", "acceptance", "contracts"].flatMap((d) => walk(join(STUDIO, d))), ...walk(repoPath("prototype", "tests"))];
   const missing = missingNames(contracts, consumers);
   for (const c of contracts) {
     const name = `contracts/${relative(CDIR, c)}`;

@@ -11,6 +11,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { FORM_ANSWER, GUIDE_ANSWER } from "./fixtures/c34-answers.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4452), DB = process.argv[3] ?? "xr_studio_forms_c34live";
 const STUDIO = join(import.meta.dirname, ".."), VAR = join(STUDIO, "var", `isolated-${DB.replace(/^xr_studio_/, "")}`);
@@ -31,7 +32,7 @@ const TRIGGER = "c34_live_check_refuse";
 // holds. This check proves the Live path with the stand-in launcher (the saved result itself is acceptance/C3.4.test.ts),
 // so the real runs are set aside in the copy's var folder while it runs and put back when it exits, also on Ctrl-C or a
 // stop; a folder a killed check left is put back first. As tests/check_forms_c34_ai.ts.
-const RUNS = join(STUDIO, "..", "p2", "runs"), MASTERS_LIVE = /^studio-masters-.+-live-\d{8}t\d{9}z-[a-z0-9]+\.json$/;
+const RUNS = repoPath("prototype", "p2", "runs"), MASTERS_LIVE = /^studio-masters-.+-live-\d{8}t\d{9}z-[a-z0-9]+\.json$/;
 const aside = join(STUDIO, "var", `c34-real-runs-${process.pid}`);
 const putBack = (dir = aside) => { if (!existsSync(dir)) return; for (const f of readdirSync(dir)) renameSync(join(dir, f), join(RUNS, f)); rmSync(dir, { recursive: true, force: true }); };
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };

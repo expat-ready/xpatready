@@ -15,6 +15,7 @@ import { chromium, type Page } from "playwright";
 import { createRequire } from "node:module";
 import { adobeValidated, asValidated, call, copyBytes, DB, fillEverything, firms, main, needVisitorVisa, ok, openCase, sql, yearsAgo } from "../acceptance/lib/m3.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = process.argv[2] ?? "4437", BASE = `http://localhost:${PORT}`, SHOTS = process.argv[4] ?? null;
 const T = { timeout: 30_000 };
@@ -25,7 +26,7 @@ const REASON = "The client cannot use the IRCC account: an accommodation (Sample
 // (setup_visitor_visa.ts), then release 2 with signers and channels (setup_vv_m3.ts).
 const releases = () => { try { return Number(sql(`select coalesce(max(r.version), 0) from config_release r join combination c on c.id = r.combination_id where c.combination_key = 'vv.single'`)); } catch { return 0; } };
 const studio = join(import.meta.dirname, ".."), tsx = join(studio, "node_modules", ".bin", "tsx");
-const setup = (file: string) => spawnSync(tsx, ["--tsconfig", join(studio, "api", "tsconfig.json"), join(studio, file), String(PORT), DB], { cwd: join(studio, ".."), stdio: "ignore", timeout: 900_000 });
+const setup = (file: string) => spawnSync(tsx, ["--tsconfig", join(studio, "api", "tsconfig.json"), join(studio, file), String(PORT), DB], { cwd: repoPath("prototype"), stdio: "ignore", timeout: 900_000 });
 if (releases() < 1) setup("tests/runtime/setup_visitor_visa.ts");
 if (releases() < 2) setup("acceptance/lib/setup_vv_m3.ts"); // its own red lines (other rows' S2w, S7a) do not stop it
 await main("BK-19", "Read back a validated copy by screens (1440 px)", async () => {

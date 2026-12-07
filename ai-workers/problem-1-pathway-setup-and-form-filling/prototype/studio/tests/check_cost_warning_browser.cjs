@@ -15,9 +15,10 @@ const path = require("node:path"); const fs = require("node:fs"); const os = req
 const { stepsBeforeForms } = require("./fixtures/steps-before-forms.cjs");
 const { chromium } = require("../node_modules/playwright");
 const AxeBuilder = require("../node_modules/@axe-core/playwright").default;
+const { repoPath } = require("../engine/repo-paths.ts"); // clean-up stage 5: paths outside the studio through packages/repo-paths
 const PORT = Number(process.argv[2] ?? 4456), NAME = process.argv[3] ?? "forms_cw", DB = `xr_studio_${NAME}`;
 const BASE = `http://localhost:${PORT}`;
-const ROOT = path.resolve(__dirname, "..", "..", "..");
+const ROOT = repoPath("solution");
 const SHOTS = path.join(ROOT, "product", "screens", "W1-ai-drafting", "screenshots", "p179"); fs.mkdirSync(SHOTS, { recursive: true });
 const SCRATCH = fs.mkdtempSync(path.join(os.tmpdir(), "p2-ledger-p179b-")), LEDGER = path.join(SCRATCH, "spend.jsonl");
 const ISOLATED = path.join(__dirname, "..", "tools", "isolated.sh");

@@ -19,9 +19,10 @@
 const path = require("node:path"); const fs = require("node:fs");
 const { chromium } = require("../node_modules/playwright");
 const AxeBuilder = require("../node_modules/@axe-core/playwright").default;
+const { repoPath } = require("../engine/repo-paths.ts"); // clean-up stage 5: paths outside the studio through packages/repo-paths
 const PORT = Number(process.argv[2] ?? 4471);
 const BASE = `http://localhost:${PORT}`;
-const ROOT = path.resolve(__dirname, "..", "..", "..");
+const ROOT = repoPath("solution");
 const SHOTS = path.join(ROOT, "product", "screens", "BK-4-sign-in-hand-offs", "screenshots"); fs.mkdirSync(SHOTS, { recursive: true });
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 let fail = 0, pass = 0;
@@ -55,7 +56,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     // filled control); either button reloads it. Review m2: the shot waits for the doors to come on.
     const door2 = p.locator('[data-door="configured"]').locator('[data-start-door="configured"]');
     await p.waitForFunction(() => !document.querySelector('[data-start-door="configured"]')?.disabled, null, { timeout: 30000 });
-    await p.screenshot({ path: path.join(SHOTS, "..", "..", "BK-5-start-page", "screenshots", "bk5-pr2-01-start-after-sign-in-1440.png") });
+    await p.screenshot({ path: repoPath("product", "screens", "BK-5-start-page", "screenshots", "bk5-pr2-01-start-after-sign-in-1440.png") });
     await door2.click();
     const dlg = p.getByRole("dialog"); await dlg.waitFor({ timeout: 15000 });
     if (await p.getByLabel("Type RESET to confirm").count()) await p.getByLabel("Type RESET to confirm").fill("RESET");
@@ -64,7 +65,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     await p.getByRole("heading", { level: 1 }).first().waitFor({ timeout: 30000 });
     await p.getByText("Visitor visa", { exact: false }).first().waitFor({ timeout: 30000 }); // review m2: the cards, not their skeletons
     step("gate A: door 2 loads the configured checkpoint and lands on Immigration programs", new URL(p.url()).pathname === "/" && await p.evaluate(() => localStorage.getItem("xr-actor")) === "user-A", p.url());
-    await p.screenshot({ path: path.join(SHOTS, "..", "..", "BK-5-start-page", "screenshots", "bk5-pr2-02-door2-landed-1440.png") });
+    await p.screenshot({ path: repoPath("product", "screens", "BK-5-start-page", "screenshots", "bk5-pr2-02-door2-landed-1440.png") });
     const rows = (await api("/catalogue?pathway=INDIVIDUAL&filter=all")).body?.rows ?? [];
     ID = rows.find((r) => r.combinationId && /Visitor visa/.test(r.label ?? r.name ?? ""))?.combinationId;
     step("setup: the configured checkpoint's Visitor visa is listed", !!ID, rows.map((r) => r.label ?? r.name).slice(0, 8));

@@ -7,9 +7,10 @@
 const path = require("node:path"); const fs = require("node:fs"); const { execFileSync } = require("node:child_process");
 const { chromium } = require("../node_modules/playwright");
 const AxeBuilder = require("../node_modules/@axe-core/playwright").default;
+const { repoPath } = require("../engine/repo-paths.ts"); // clean-up stage 5: paths outside the studio through packages/repo-paths
 const PORT = Number(process.argv[2] ?? 4443), DB = process.argv[3] ?? "xr_studio_b83", BASE = `http://localhost:${PORT}`;
-const STUDIO = path.join(__dirname, ".."), OUT = path.join(STUDIO, "..", "..", "product", "screens", "B83-own-question-screen", "walk");
-const PROTO = path.join(STUDIO, "..");
+const STUDIO = path.join(__dirname, ".."), OUT = repoPath("product", "screens", "B83-own-question-screen", "walk");
+const PROTO = repoPath("prototype");
 const sql = (q) => execFileSync("/opt/homebrew/opt/postgresql@18/bin/psql", [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-Atc", q], { encoding: "utf8" }).trim();
 const steps = (mode) => execFileSync(path.join(STUDIO, "node_modules", ".bin", "tsx"), ["studio/tests/b83_six_steps.ts", String(PORT), DB, mode], { cwd: PROTO, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 let pass = 0, fail = 0;

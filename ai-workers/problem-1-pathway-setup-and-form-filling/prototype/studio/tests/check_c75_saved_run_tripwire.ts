@@ -24,10 +24,11 @@ import { FORM_REVIEW } from "../api/src/review-runs.ts";
 import { pairOf, RUNS } from "../api/src/rounds.ts";
 import { sheetText, type ReviewSheet } from "../engine/runtime/form-review.ts";
 import { packLikeCase, type Plan } from "./fixtures/c75-made-up-run.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const { ok, summary } = recorder();
 const { call, sql } = m3;
-const STUDIO = join(import.meta.dirname, ".."), SOLUTION = join(STUDIO, "..", "..");
+const STUDIO = join(import.meta.dirname, ".."), SOLUTION = repoPath("solution");
 const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
 type Rec = { test_fixture?: unknown; caller?: string; contract_valid?: boolean; raw_output?: string; drafting_run?: { status?: string; usage?: { cost_usd?: number }; inputs?: { combination?: string; official_files?: { file: string; sha256: string }[] } } };
 const RUN_FIXTURE = "the saved paid review of IMM 5257 (run b4936d0b, 9 Nov)";

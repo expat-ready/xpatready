@@ -42,11 +42,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LEDGER_DIR } from "../../p2/policy.ts";
 import { checkCopy, needCombo, sqlFor, stop } from "../acceptance/lib/pack1.ts";
+import { LAYOUT } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4573), DB = process.argv[3] ?? "xr_studio_acc_c118", NAME = DB.replace(/^xr_studio_/, "");
 const STUDIO = join(import.meta.dirname, "..");
 const VAR = join(STUDIO, "var", `isolated-${NAME}`), FAKE_LOG = join(VAR, "fake-launch.log");
-const FAKE = "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/fixtures/fake-launch.mjs";
+const FAKE = `${LAYOUT.studio}/tests/fixtures/fake-launch.mjs`;
 const SCRATCH = mkdtempSync(join(tmpdir(), "acc-c118-ledger-")), LEDGER = join(SCRATCH, "spend.jsonl");
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 300)}` : ""}`); };

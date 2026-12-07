@@ -8,7 +8,7 @@
 //   zsh studio/tools/isolated.sh forms_f3a1c 4454 start STUDIO_HOLD_QUEUE=1 && tsx studio/tests/check_forms_f3a1c.ts 4454 xr_studio_forms_f3a1c
 import { execFileSync } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4454), DB = process.argv[3] ?? "xr_studio_forms_f3a1c";
 let pass = 0, fail = 0;
@@ -22,7 +22,7 @@ const call = async (method: string, path: string, body?: unknown, actor = "user-
 const sql = (q: string) => execFileSync("/opt/homebrew/opt/postgresql@18/bin/psql", [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-Atc", q], { encoding: "utf8" }).trim();
 /** Planning IMM 5707 with its library map taken out writes its drafting job file; the check removes it again when it
  *  made it (Lead check Minor 4: a check leaves nothing in the repository folder). */
-const JOB_5707 = join(import.meta.dirname, "..", "..", "p2", "jobs", "studio-fieldmap-imm5707e.json");
+const JOB_5707 = repoPath("prototype", "p2", "jobs", "studio-fieldmap-imm5707e.json");
 const hadJob = existsSync(JOB_5707);
 const planOf = async (attachmentId: string, mode = "STUB", draftAgain = false) => (await call("POST", "/ai/plan", { scope: { kind: "source", ids: [attachmentId] }, mode, draftAgain })).body.targets[0];
 

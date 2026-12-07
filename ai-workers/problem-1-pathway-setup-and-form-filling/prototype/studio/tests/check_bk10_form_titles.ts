@@ -7,8 +7,8 @@
 //   zsh studio/tools/isolated.sh bk10_titles 4482 start && tsx studio/tests/check_bk10_form_titles.ts 4482 xr_studio_bk10_titles
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { acceptCleanOneByOne } from "./lib/accept-draft.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4482), DB = process.argv[3] ?? "xr_studio_bk10_titles";
 let pass = 0, fail = 0;
@@ -50,7 +50,7 @@ const said = (r: { body: any }) => String(r.body?.detail ?? r.body?.message ?? "
   // record after the load, is its official one (the saved canada.ca page's heading, read 29 Oct 2026; punctuation and case
   // aside), never IMM 5669's "Background/Declaration" wording.
   const words = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-  const sch1Page = readFileSync(join(import.meta.dirname, "..", "..", "..", "official-sources", "ircc", "canada", "pages", "imm5257-sch1.html"), "utf8");
+  const sch1Page = readFileSync(repoPath("official", "ircc", "canada", "pages", "imm5257-sch1.html"), "utf8");
   const official = /<h1[^>]*>([^<]+)<span[^>]*>\(IMM 5257 SCH1\)/.exec(sch1Page)?.[1].trim() ?? "";
   const sch1 = titleOf("IMM 5257 SCH1");
   ok("P-171 (a) pass: IMM 5257 SCH1's library title, on its record, is its official page's (punctuation and case aside)", !!official && words(sch1) === words(official), { sch1, official });

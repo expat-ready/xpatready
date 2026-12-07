@@ -26,12 +26,13 @@ import { client, recorder } from "./runtime/api.ts";
 import { CONSENT_TEXT as DOOR_CONSENT_TEXT, CONSENT_TEXT_VERSION as DOOR_CONSENT_VERSION } from "../api/src/front-office/signing/door.ts";
 import { CONSENT_TEXT as WEB_CONSENT_TEXT, CONSENT_TEXT_VERSION as WEB_CONSENT_VERSION } from "../web/src/modules/front-office/retainers/contract.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2]), DBNAME = process.argv[3] ?? "";
 if (!PORT || !/^xr_studio_[a-z0-9_]+$/.test(DBNAME)) { console.log("usage: <port of an isolated copy, never 4400> <its database, xr_studio_<name>>"); process.exit(2); }
 if (PORT === 4400 || DBNAME === "xr_studio_demo") { console.log("refused: never the demo"); process.exit(2); }
-const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
-const SHOTS = join(STUDIO, "..", "..", "product", "screens", "FO-6ds", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const BASE = `http://localhost:${PORT}`;
+const SHOTS = repoPath("product", "screens", "FO-6ds", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const { ok, summary } = recorder();
 const { sql: rawSql, until } = client(PORT, DBNAME);

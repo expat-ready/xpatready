@@ -14,12 +14,12 @@ import { runDrafting } from "../../p2/runner.ts";
 import { SpendLedger } from "../../p2/ledger.ts";
 import { MAX_RETRY_AFTER_S } from "../../p2/policy.ts";
 import { costBesideLimit, explainRun } from "../engine/ai-run.ts";
+import { repoPath } from "../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 300)}` : ""}`); };
-const PROTO = join(import.meta.dirname, "..", "..");
 const FILE = "prototype/p1/inventory/application-forms-guides.text.inventory.json";
-const INPUT = { file: FILE, sha256: createHash("sha256").update(readFileSync(join(PROTO, "..", FILE))).digest("hex") };
+const INPUT = { file: FILE, sha256: createHash("sha256").update(readFileSync(repoPath("solution", FILE))).digest("hex") };
 const scratch = mkdtempSync(join(tmpdir(), "forms-ai-errors-"));
 const settings = (max: number) => ({ provider_route: "anthropic-api/aiw-d261-prototype-exception-aiw-d260", model: "claude-opus-5-5", effort: "low", timeout_ms: 300000, max_attempts: 2, budget_usd: 5, max_output_tokens: max });
 const providerError = (status: number | undefined, type: string, message: string, headers: Record<string, string> = {}) =>
