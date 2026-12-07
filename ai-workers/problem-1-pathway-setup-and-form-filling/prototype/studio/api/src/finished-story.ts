@@ -18,7 +18,7 @@ export type StorySample = {
   by_kind: { text: string; digits: string; yes_no: boolean; date: string; month: string; expiry: string; number: string; email: string; phone: unknown; address: unknown };
   passport: { document_type: string; words: string };
   /** IR-2d: the rest of each person's checklist, received as synthetic specimens; the types named stay Requested. */
-  documents: { words: string; leave_requested: string[] };
+  documents: { words: string; leave_requested: string[]; fee_receipt_type: string };
   /** IR-2d: IRCC's Transaction Approved page as a synthetic specimen, uploaded as each recorded filing's fee receipt. */
   fee_receipt_page: { words: string; file_name: string };
   signed_scan_words: string; review_note: string; pass_reason: string;
@@ -266,14 +266,19 @@ export async function finishFamilyCase(r: Routes, caseId: string, s: StorySample
     let passports = 0, others = 0, asked = 0;
     const leave = new Set(s.documents.leave_requested);
     const cl = await get<ChecklistView>(`/runtime/cases/${caseId}/checklist`);
+    // Review N3: each line's state is read again before its upload, since one upload may also meet another line (a set).
+    const stateOf = async (id: string) => (await get<ChecklistView>(`/runtime/cases/${caseId}/checklist`)).people.flatMap((x) => x.lines).find((x) => x.id === id)?.state;
     for (const person of cl.people)
       for (const l of person.lines.filter((x) => ["not_requested", "requested", "rejected"].includes(x.state))) {
-        const passport = l.document_type === s.passport.document_type;
-        if (l.state === "not_requested") { must(await r.call(officer, "POST", `/runtime/checklist-lines/${l.id}/request`, {}), `Request ${person.label}'s ${l.label ?? l.document_type}`); asked++; }
+        const passport = l.document_type === s.passport.document_type, what = l.label ?? l.document_type;
+        if (l.state === "not_requested") { must(await r.call(officer, "POST", `/runtime/checklist-lines/${l.id}/request`, {}), `Request ${person.label}'s ${what}`); asked++; }
         if (!passport && leave.has(l.document_type)) continue;
-        const text = passport ? `${s.passport.words}: ${person.label}` : `${s.documents.words}: ${l.label ?? l.document_type}, ${person.label}`;
-        const name = passport ? "passport-page-sample.pdf" : `${l.document_type.replace(/[^a-z0-9]+/gi, "-").slice(0, 60)}-sample.pdf`;
-        must(await r.upload(officer, `/runtime/checklist-lines/${l.id}/documents`, specimen(text), name), `Upload ${person.label}'s ${l.label ?? l.document_type}`);
+        if (!passport && (await stateOf(l.id)) === "received") continue;
+        // Review N4: the fee payment receipt line carries the same Transaction Approved page the filings' records carry.
+        const fee = l.document_type === s.documents.fee_receipt_type;
+        const text = passport ? `${s.passport.words}: ${person.label}` : fee ? `${s.fee_receipt_page.words}: ${person.label}` : `${s.documents.words}: ${what}, ${person.label}`;
+        const name = passport ? "passport-page-sample.pdf" : fee ? s.fee_receipt_page.file_name : `${l.document_type.replace(/[^a-z0-9]+/gi, "-").slice(0, 60)}-sample.pdf`;
+        must(await r.upload(officer, `/runtime/checklist-lines/${l.id}/documents`, specimen(text), name), `Upload ${person.label}'s ${what}`);
         if (passport) passports++; else others++;
       }
     const after = (await get<ChecklistView>(`/runtime/cases/${caseId}/checklist`)).people;
@@ -324,18 +329,27 @@ export async function finishFamilyCase(r: Routes, caseId: string, s: StorySample
       filings: group.filings.map((id, n) => ({ filing: id, our_reference: `${k.our_reference_prefix}-${n + 1}`, submitted_on: today, application_number: `${k.application_number_prefix}${n + 1}`, fee_receipt: k.fee_receipt })),
       ucis: group.filings.map((id, n) => ({ subject: subjectOf(id), uci: `${k.uci_prefix}${n + 1}` })), version: p.version }), "Record the submission");
     recorded = (done.recorded ?? []).length;
-    // IR-2d: the fee receipt's evidence, IRCC's Transaction Approved page (a synthetic specimen, Sample), uploaded on each
-    // recorded filing through the product's own door (B149), as the case officer does once the fees are paid.
-    let receipts = 0;
-    for (const id of done.recorded ?? []) {
-      must(await r.upload(officer, `/runtime/filings/${id}/record/fee-receipt`, specimen(s.fee_receipt_page.words), s.fee_receipt_page.file_name), "Upload the fee receipt (Transaction Approved page)");
-      receipts++;
-    }
+    // IR-2d: the fee receipt's evidence on each recorded filing (feeReceiptPages); a page refused after the record is
+    // saved never reads as a stop: the record stands, the stage is partial and names each page not stored (review I1).
+    const pages = await feeReceiptPages(r, officer, (done.recorded ?? []).map((id) => ({ id, label: p.filings.find((f) => f.id === id)?.label ?? "a filing" })), s);
     // Break M2: Done only when every filing of the case is recorded; any other, however it came apart, is named.
     const left = (await prepare()).filings.filter((f) => f.status !== "submitted").map((f) => `${f.label} (${f.status.replace(/_/g, " ")})`);
-    return { status: left.length ? "partial" : "done", shows: `${recorded} filings recorded as submitted on ${today} (${p.portal_words ?? p.portal}), one action for the family's submission group (BR-11): each Ready to file first, each with our reference, its own Sample application number and each person's Sample UCI; ${receipts} fee receipt page${receipts === 1 ? "" : "s"} (Transaction Approved, synthetic, Sample) uploaded; the filings are read-only now${split.length ? `; split out with a reason, to file on its own later: ${split.join(", ")}` : ""}`, why: left.length ? `Not recorded yet: ${left.join(", ")}${split.length ? `; split out by the story, waiting for its validated copy (${HELD.paper})` : ""}.` : null };
+    const why = [left.length ? `Not recorded yet: ${left.join(", ")}${split.length ? `; split out by the story, waiting for its validated copy (${HELD.paper})` : ""}.` : "", pages.missed.length ? `Recorded, but a fee receipt page was not stored: ${pages.missed.join("; ")}.` : ""].filter(Boolean).join(" ");
+    return { status: left.length || pages.missed.length ? "partial" : "done", shows: `${recorded} filings recorded as submitted on ${today} (${p.portal_words ?? p.portal}), one action for the family's submission group (BR-11): each Ready to file first, each with our reference, its own Sample application number and each person's Sample UCI; ${pages.stored} fee receipt page${pages.stored === 1 ? "" : "s"} (Transaction Approved, synthetic, Sample) uploaded; the filings are read-only now${split.length ? `; split out with a reason, to file on its own later: ${split.join(", ")}` : ""}`, why: why || null };
   });
   return { stages, release, recorded };
+}
+
+/** IR-2d (Lead 44 on #5580): IRCC's Transaction Approved page (a synthetic one-page PDF, Sample) uploaded as each
+ *  recorded filing's fee receipt through the product's own door (B149), as the case officer does once the fees are paid.
+ *  A refusal is collected in its words with the filing's label, never thrown: the record is already saved (review I1). */
+export async function feeReceiptPages(r: Pick<Routes, "upload">, officer: string, filings: { id: string; label: string }[], s: Pick<StorySample, "fee_receipt_page"> = storySample()): Promise<{ stored: number; missed: string[] }> {
+  const out = { stored: 0, missed: [] as string[] };
+  for (const f of filings) {
+    const res = await r.upload(officer, `/runtime/filings/${f.id}/record/fee-receipt`, specimen(s.fee_receipt_page.words), s.fee_receipt_page.file_name);
+    if (res.status >= 300) out.missed.push(`${f.label}: ${words(res)}`); else out.stored++;
+  }
+  return out;
 }
 
 /** A copy of one form for one person (C7.1), filled from the case's confirmed facts; waits for it, like a person would. */
