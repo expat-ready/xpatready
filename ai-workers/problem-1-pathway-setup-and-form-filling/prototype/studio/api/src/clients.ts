@@ -13,6 +13,9 @@ import { problem, type StaffContext } from "./platform/identity/keys.ts";
 import { ClientListQuery, ClientOfferView, INVISIBLE } from "../../contracts/runtime.ts";
 import { OFFER_REFUSED, offerOf, principalNameOf } from "./case-clients/prospect-won.ts"; // CS-K1s
 import { FoPersonInvalidInput, hasWord, type FoPersonPort } from "../../ports/fo-person.ts";
+import { companyContactsOf } from "./case-clients/company-contacts.ts"; // FO-98c
+import { groupOfCombination } from "./case-count.ts"; // FO-98c (BR-3)
+import { Programs } from "./programs.ts"; // FO-98c (challenge M2)
 
 type Tx = Prisma.TransactionClient;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -83,7 +86,7 @@ const notFound = (): never => problem(404, "Not found", "No such client.", { cod
 
 @Injectable()
 export class Clients {
-  constructor(@Inject(Db) private readonly db: Db, @Inject(Workspace) private readonly ws: Workspace) {}
+  constructor(@Inject(Db) private readonly db: Db, @Inject(Workspace) private readonly ws: Workspace, @Inject(Programs) private readonly programs: Programs) {}
 
   /** The session's firm key, only while it names the session's platform firm (as case-close.ts locked()). */
   private async firm(ctx: StaffContext) {
@@ -129,8 +132,12 @@ export class Clients {
     // CS-K1s (breaker M1): the signed-in staff member's own case-side person (the identity join's actor_id), so the page
     // opens this client's cases as them (the case pages read the simulated person), never as a person of another firm.
     const me = await this.db.platformStaff.findFirst({ where: { firmId: ctx.firmId, id: ctx.staffId }, select: { actorId: true } });
+    // FO-98c (S1): a COMPANY client's live contacts (null for a person); the won prospect's id only for a staff member who
+    // may open it (agent/prospect:show), for the page's "Add one on the prospect page" link (challenge m6).
+    const contacts = c.displayKind === "COMPANY" ? await companyContactsOf(this.db, c.firmId, c.foCompanyId) : null;
+    const prospectId = c.prospectId && ctx.keys.includes("agent/prospect:show") ? c.prospectId : null;
     // FO-13s part 2 (QA-610, R1.110): the front office's person (null for a company), so the page shows their identity checks.
-    return { ...line(c), created_at: c.createdAt, fo_person_id: c.foPersonId ?? null, file_owner: owner ? { staff_id: owner.id, name: owner.displayName } : null, viewer_actor_id: me?.actorId ?? null, cases: cases.map((k) => ({ id: k.id, case_number: k.caseNumber })) };
+    return { ...line(c), created_at: c.createdAt, fo_person_id: c.foPersonId ?? null, contacts, prospect_id: prospectId, file_owner: owner ? { staff_id: owner.id, name: owner.displayName } : null, viewer_actor_id: me?.actorId ?? null, cases: cases.map((k) => ({ id: k.id, case_number: k.caseNumber })) };
   }
 
   /** CS-K1s: GET /api/runtime/clients/:id/offer: the client's "Open a case?" offer, read through FO-8's one rule (offerOf)
@@ -149,11 +156,28 @@ export class Clients {
       o.representativeActorId ? this.db.platformStaff.findFirst({ where: { firmId: ctx.firmId, actorId: o.representativeActorId }, select: { id: true, displayName: true } }) : null,
       this.db.foProspect.findFirst({ where: { id: o.prospectId, firmId: ctx.firmId }, select: { number: true } }),
     ]);
+    // FO-98c (S2, BR-1, BR-3): a won company's principal is chosen from its contacts, never its name; with no program on
+    // the offer, the programs a case may open on: startable, and not of a Corporate pathway (the employer's own LMIA file
+    // waits for CS-98b).
+    const company = c.displayKind === "COMPANY" ? {
+      contacts: await companyContactsOf(this.db, c.firmId, c.foCompanyId),
+      programs: combination ? null : await this.programsForCompany(),
+    } : undefined;
     return ClientOfferView.parse({ offer: {
       combination: combination ? { id: combination.id, label: combination.label } : null,
-      principalName: principalNameOf(c.displayName),
+      principalName: company ? null : principalNameOf(c.displayName),
+      ...(company ? { company } : {}),
       representative: rep ? { staffId: rep.id, name: rep.displayName } : null,
       wonVia: o.wonVia ?? "CONVERTED", prospectNumber: prospect?.number || null,
     } });
+  }
+
+  /** FO-98c (BR-3): the programs a won company's case may open on, by label: the case dialog's startable list
+   *  (Programs.newestReleases), less a Corporate pathway's. */
+  private async programsForCompany() {
+    const all = await this.programs.newestReleases(await this.ws.id());
+    const open = all.filter((x) => !x.missing.length);
+    const kept = await Promise.all(open.map(async (x) => ((await groupOfCombination(this.db, x.release.combinationId)) === "corporate" ? null : { id: x.release.combinationId, label: x.release.combination.label })));
+    return kept.filter((x): x is { id: string; label: string } => !!x).sort((a, b) => a.label.localeCompare(b.label));
   }
 }
