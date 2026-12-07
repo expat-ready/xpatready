@@ -1,3 +1,6 @@
 <!-- Lines for the Lead to post on the QA-904 PR, in order (the lane's REST writes are limited to comments, P-911). -->
 Reviewer: Approve 7efd2d33e7ad8fc26abffd9f67b978fc6f16910b
 <!-- Fresh reviewer (claude-runtime-qa904.review.md): 0 Important, 1 Nit (problem() in identity/keys.ts still lets extras overwrite reserved members; no other caller does today: a later row, asked in the body). It re-ran the mutation (73/74 red, restored). The commits after 7efd2d3 add only this file, the review and the PR body (no code or test). -->
+
+<!-- Staged for the Lead (Lead 45's order of 7 Dec, taken over by a free runtime lane): diff-only review faeb010..d9b6fc3 (Opus screen-reviewer, fresh context): Approve, 0 Important, 1 Nit (optional: widen Body.status to string | number instead of the cast; not taken, as the order was "touch nothing else"). The code head is d9b6fc350df97ea1326eba678afc854987d33cd0; the commit after it adds only this file, so the line names the branch head at hand-over (the lane's report gives it). Why not the string compare: the server now sends status 409 as a number (QA-904's fix); comparing to "409" would pass only on the old bug. -->
+Reviewer: Approve <HEAD — the full SHA in the lane's hand-over report>
