@@ -27,6 +27,16 @@
 //      queued message whose mailbox went → a counted try, nothing sent;
 //   S4 the Gmail adapter writes In-Reply-To, the whole References chain, Cc and threadId (a stub fetch reads the raw
 //      message); the platform address path is unchanged (a message with no mailbox goes by the email adapter).
+// Part 3 (the rest of the row: Lead 47's L-52i), the same file:
+//   N1 an inbound email filed by rule tells the record's owner (new-inbound-message, the record as the item, AG-10-11);
+//      not when it came to the owner's own mailbox, nor for an Unassigned record, a deactivated owner or an email we sent;
+//   M1 Move: a filed email moves to another record of the firm by STAFF, one mail.refiled line (action move, from, to,
+//      the rule it was filed by); the same record, another firm's record, an unfiled email or a person without the key → refused;
+//   U1 Un-file: a filed email returns to Unmatched (an OPEN entry, linkable again), one mail.refiled line (action unfile,
+//      rule or "by-hand"); twice → NOT_FILED with one line; a colleague's personal mail → not found, its owner may;
+//   W1 the app's wiring: the 5-minute sweep queues each firm with a connected mailbox once a slot (a platform.bypass line
+//      per firm), none when no provider is set up; the front office registers its matcher once; the prospect labeller
+//      names only what the reader may open.
 // A scratch database (every migration), the real AES-GCM secret box with a random key, fakeMailbox, fakeFiles,
 // fakeAudit, fakeJobs. No Google, no model call (US$0). Dropped at the end.
 //   tsx studio/tests/check_pf19mi_inbound.ts
@@ -80,6 +90,11 @@ const { GmailMailbox } = await import("../api/src/platform/messages/mailbox/gmai
 const { MailboxVia } = await import("../ports/messages.ts");
 const { fakeAlerts } = await import("../ports/alert.ts");
 const { MailboxOutgoing } = await import("../ports/mailbox.ts");
+const { fakeNotifications, NOTIFICATION_KIND } = await import("../ports/notifications.ts");
+const { SWEEP_JOB } = await import("../api/src/platform/messages/mailbox/sync/sync.ts");
+const { BY_HAND } = await import("../api/src/platform/messages/mailbox/sync/unmatched.ts");
+const { FrontOfficeMailMatch } = await import("../api/src/features/front-office-mail-match.ts");
+const { ProspectNotificationLabels } = await import("../api/src/front-office/mail-match/prospect-labels.ts");
 
 // Every byte the process writes (console, Nest's logger and logPort all end there) is kept for I7.
 const said: string[] = [];
@@ -516,6 +531,114 @@ try {
     const plain = await db.$transaction((t) => messages.send(t, { firmId: A.id, channel: "EMAIL", class: "TRANSACTIONAL", address: "client-a@sample.example", content: { subject: "Hello", text: "x" }, idempotencyKey: "plain" }));
     await messages.dispatch(A.id, [plain.outboxId]); await jobs.runDue();
     ok("PF-19mi S4 pass: a message that names no mailbox still goes by the platform's email adapter, not the mailbox", platformSent.includes(plain.outboxId) && fake.sent().length === n7);
+  }
+
+  // ------------------------------------------------------------------------------------------- Part 3
+  {
+    // N1: the record owner's notice (AG-10-11, AG-10-69).
+    // The firm's live main mailbox (R1 break M2 disconnected the first one and connected the address again as a new row).
+    const INFO_L = (await db.msgMailbox.findFirst({ where: { firmId: A.id, ownerStaffId: null, status: "CONNECTED" }, orderBy: { createdAt: "desc" } }))!.id;
+    const MINE2 = await connect(A.id, "agent2@firm-a.example", AGENT2);
+    const pOwned = await person(A.id, "owned@sample.example"), PROS_OWNED = await prospect(A.id, pOwned.id);
+    const pFree = await person(A.id, "unassigned@sample.example"); await prospect(A.id, pFree.id);
+    const pGone = await person(A.id, "gone-owner@sample.example"), PROS_GONE = await prospect(A.id, pGone.id);
+    const GONE = await staff(A.id, "a-gone", "CASE_OFFICER");
+    await db.foProspect.update({ where: { id: PROS_OWNED.id }, data: { ownerStaffId: AGENT2 } });
+    await db.foProspect.update({ where: { id: PROS_GONE.id }, data: { ownerStaffId: GONE } });
+    await db.platformStaff.update({ where: { id: GONE }, data: { status: "DEACTIVATED" } });
+    const notes = fakeNotifications();
+    const syncN = new MailboxSync({ db: new Db(), port: fake, box: () => box, audit: audit as never, match: registry, files, notifications: notes });
+    const toInfo = mail("owned@sample.example", "info@firm-a.example");
+    await syncN.syncMailbox(A.id, INFO_L);
+    const told = notes.sent();
+    ok("PF-19mi N1 pass: an email filed by rule in the firm mailbox tells the prospect's owner (new-inbound-message, item: the prospect)",
+      (await row(INFO_L, toInfo.id))?.filedId === PROS_OWNED.id && told.length === 1 && told[0]!.staffId === AGENT2 && told[0]!.kind === NOTIFICATION_KIND.NEW_INBOUND_MESSAGE && told[0]!.item.kind === "prospect" && told[0]!.item.id === PROS_OWNED.id, told);
+    const notes2 = fakeNotifications();
+    const syncN2 = new MailboxSync({ db: new Db(), port: fake, box: () => box, audit: audit as never, match: registry, files, notifications: notes2 });
+    const toOwn = mail("owned@sample.example", "agent2@firm-a.example"), toFree = mail("unassigned@sample.example", "info@firm-a.example"), toGone = mail("gone-owner@sample.example", "info@firm-a.example");
+    const weSent = mail("info@firm-a.example", "owned@sample.example");
+    await syncN2.syncMailbox(A.id, MINE2); await syncN2.syncMailbox(A.id, INFO_L);
+    const filedAll = [await row(MINE2, toOwn.id), await row(INFO_L, toFree.id), await row(INFO_L, toGone.id), await row(INFO_L, weSent.id)];
+    ok("PF-19mi N1 fail: in the owner's own mailbox, for an Unassigned record, for a deactivated owner and for an email we sent, filing is silent",
+      filedAll.every((e) => !!e?.filedId) && filedAll[3]!.direction === "OUTBOUND" && notes2.sent().length === 0, { sent: notes2.sent(), filed: filedAll.map((e) => e?.filedId ?? null) });
+    const syncOff = new MailboxSync({ db: new Db(), port: fake, box: () => box, audit: audit as never, match: registry, files });
+    const noPort = mail("owned@sample.example", "info@firm-a.example");
+    ok("PF-19mi N1 fail: without NotificationPort the email still files and nobody is told", (await syncOff.syncMailbox(A.id, INFO_L)).filed === 1 && (await row(INFO_L, noPort.id))?.filedId === PROS_OWNED.id);
+
+    // M1: Move (SA-11-39 action move).
+    const eM = await row(INFO_L, toFree.id);
+    const fromId = eM!.filedId!;
+    const moved = await inbox.move(adminCtx, eM!.id, { record: { kind: FO_PROSPECT, id: PROS_OWNED.id } });
+    const eMoved = await row(INFO_L, toFree.id), mLines = audit.entries.filter((e) => e.action === REFILED && e.entityKey === eM!.id);
+    const md = mLines[0]?.detail as Record<string, unknown> | undefined;
+    ok("PF-19mi M1 pass: a filed email moves to another record by STAFF; one mail.refiled line: action move, from, to, the rule it was filed by",
+      moved.moved && eMoved?.filedId === PROS_OWNED.id && eMoved.filedBy === "STAFF" && eMoved.filedRule === null && mLines.length === 1 && md?.action === "move" && md.fromId === fromId && md.toId === PROS_OWNED.id && md.rule === "prospect-address", { eMoved, md });
+    const unfiledEmail = await row(INFO_A, mDomain.id);
+    const mFails = [
+      await throwsCode(() => inbox.move(adminCtx, eM!.id, { record: { kind: FO_PROSPECT, id: PROS_OWNED.id } })),
+      await throwsCode(() => inbox.move(adminCtx, eM!.id, { record: { kind: FO_PROSPECT, id: PROS_B.id } })),
+      await throwsCode(() => inbox.move(adminCtx, unfiledEmail!.id, { record: { kind: FO_PROSPECT, id: PROS_A.id } })),
+      await throwsCode(() => inbox.move(agent2Ctx, eM!.id, { record: { kind: FO_PROSPECT, id: PROS_A.id } })),
+      await throwsCode(() => inbox.move(ctx(B.id, ADMIN, [RESOLVE_UNMATCHED_KEY]), eM!.id, { record: { kind: FO_PROSPECT, id: PROS_B.id } })),
+    ];
+    ok("PF-19mi M1 fail: to the same record → SAME_RECORD, another firm's record → RECORD_NOT_FOUND, an unfiled email → NOT_FILED, without the key or from another firm → NOT_FOUND; nothing written",
+      JSON.stringify(mFails) === JSON.stringify(["SAME_RECORD", "RECORD_NOT_FOUND", "NOT_FILED", "NOT_FOUND", "NOT_FOUND"]) && audit.entries.filter((e) => e.action === REFILED && e.entityKey === eM!.id).length === 1 && (await row(INFO_L, toFree.id))?.filedId === PROS_OWNED.id, mFails);
+
+    // U1: Un-file (SA-11-39 action unfile; rule 3: back to Unmatched).
+    const eHand = await row(INFO_A, fresh.id);   // linked from Unmatched in I4 (by hand, a LINKED entry)
+    const u1 = await inbox.unfile(adminCtx, eHand!.id);
+    const eBack = await row(INFO_A, fresh.id), uLines = audit.entries.filter((e) => e.action === REFILED && e.entityKey === eHand!.id && (e.detail as { action?: string }).action === "unfile");
+    const listedBack = (await inbox.list(adminCtx)).find((x) => x.emailId === eHand!.id);
+    ok("PF-19mi U1 pass: un-filing an email filed by hand returns it to Unmatched (an OPEN entry the Admin sees), one mail.refiled line, action unfile, rule by-hand",
+      u1.unfiled && !eBack?.filedId && eBack?.unmatched?.state === "OPEN" && eBack.unmatched.id === u1.unmatchedId && !!listedBack && uLines.length === 1 && (uLines[0]!.detail as { rule?: string; toId?: unknown }).rule === BY_HAND && (uLines[0]!.detail as { toId?: unknown }).toId === null, { eBack, uLines });
+    const relink = await inbox.link(adminCtx, u1.unmatchedId, { record: { kind: FO_PROSPECT, id: PROS_A.id } });
+    ok("PF-19mi U1 pass: the returned entry links again in one action", relink.linked && (await row(INFO_A, fresh.id))?.filedId === PROS_A.id);
+    const eRule = await row(INFO_L, toInfo.id);   // filed by rule, never in Unmatched
+    await inbox.unfile(adminCtx, eRule!.id);
+    const twice = await throwsCode(() => inbox.unfile(adminCtx, eRule!.id));
+    const rLines = audit.entries.filter((e) => e.action === REFILED && e.entityKey === eRule!.id);
+    ok("PF-19mi U1 pass/fail: un-filing a rule-filed email names its rule; a second un-file → NOT_FILED and still one line",
+      twice === "NOT_FILED" && rLines.length === 1 && (rLines[0]!.detail as { rule?: string }).rule === "prospect-address" && (await row(INFO_L, toInfo.id))?.unmatched?.state === "OPEN", { twice, rLines });
+    const ePers = await row(MINE2, toOwn.id);
+    const adminTry = await throwsCode(() => inbox.unfile(adminCtx, ePers!.id));
+    await inbox.unfile(agent2Ctx, ePers!.id);
+    ok("PF-19mi U1 fail: a colleague's personal mail cannot be un-filed by an Admin (not found); its owner may, and only the owner then sees it in Unmatched",
+      adminTry === "NOT_FOUND" && (await inbox.list(agent2Ctx)).some((x) => x.emailId === ePers!.id) && !(await inbox.list(adminCtx)).some((x) => x.emailId === ePers!.id), { adminTry });
+    ok("PF-19mi U1 fail: un-filing an unknown id or another firm's email → NOT_FOUND",
+      (await throwsCode(() => inbox.unfile(adminCtx, crypto.randomUUID()))) === "NOT_FOUND" && (await throwsCode(() => inbox.unfile(ctx(B.id, ADMIN, [RESOLVE_UNMATCHED_KEY]), eM!.id))) === "NOT_FOUND" && (await throwsCode(() => inbox.unfile(adminCtx, "not-a-uuid"))) === "NOT_FOUND");
+
+    // W1: the app's wiring.
+    const wClock = new FakeClock(new Date("2026-12-07T10:00:00Z")), wJobs = fakeJobs(wClock);
+    const syncW = new MailboxSync({ db: new Db(), port: fake, box: () => box, audit: audit as never, match: registry, files, now: () => wClock.now() });
+    const bypassLines = () => db.auditEvent.count({ where: { action: "platform.bypass" } }).catch(() => -1);
+    const b0 = await bypassLines();
+    const q1 = await syncW.sweep(wJobs), q2 = await syncW.sweep(wJobs);
+    const queuedFirms = wJobs.jobs.filter((j) => j.name === SYNC_JOB).map((j) => j.firmId).sort();
+    ok("PF-19mi W1 pass: the sweep queues one run for each firm with a connected mailbox (A and B), once a slot, with a platform.bypass line per firm",
+      q1 === 2 && q2 === 0 && JSON.stringify(queuedFirms) === JSON.stringify([A.id, B.id].sort()) && (await bypassLines()) >= b0 + 2, { q1, q2, queuedFirms, b0 });
+    await db.msgMailbox.updateMany({ where: { firmId: B.id }, data: { status: "DISCONNECTED", credential: null, isMain: false } });
+    const bLeft = await db.msgMailbox.count({ where: { firmId: B.id, status: "CONNECTED" } });
+    await wClock.advance(SYNC_EVERY_MS);
+    const q3 = await syncW.sweep(wJobs);
+    const offSync = new MailboxSync({ db: new Db(), port: null, box: () => box, audit: audit as never, match: registry });
+    ok("PF-19mi W1 fail: a firm with no connected mailbox is not queued; with no provider set up the sweep queues nothing",
+      bLeft === 0 && q3 === 1 && wJobs.jobs.filter((j) => j.name === SYNC_JOB && j.firmId === B.id).length === 1 && (await offSync.sweep(fakeJobs(wClock))) === 0, { q3, bLeft });
+    const wJobs2 = fakeJobs(wClock);
+    await MailboxSync.start(wJobs2, syncW, { sweep: true });
+    await wClock.advance(SYNC_EVERY_MS);
+    const sweeps = wJobs2.jobs.filter((j) => j.name === SWEEP_JOB), runs = wJobs2.jobs.filter((j) => j.name === SYNC_JOB);
+    ok("PF-19mi W1 pass: start with sweep runs the sweep on its 5-minute schedule, which queues and runs firm A's sync (firm B has no connected mailbox)",
+      SWEEP_JOB === "messages.mailbox.sweep" && sweeps.length >= 1 && sweeps.every((j) => j.status === "done") && runs.some((j) => j.firmId === A.id && j.status === "done") && !runs.some((j) => j.firmId === B.id), { sweeps: sweeps.map((j) => j.status), runs: runs.map((j) => [j.firmId === A.id ? "A" : "B", j.status]) });
+    const reg = new MailMatchRegistry(), foMatch = new FrontOfficeMailMatch(new Db() as never, reg);
+    foMatch.onModuleInit(); foMatch.onModuleInit();
+    ok("PF-19mi W1 pass/fail: the front office registers its matcher once (a second start-up adds none); it owns fo-lead and fo-prospect", reg.matchers().length === 1 && reg.ownerOf(FO_LEAD) !== null && reg.ownerOf(FO_PROSPECT) !== null);
+    const labels = { kinds: [] as string[], register(k: string) { this.kinds.push(k); } };
+    const stubProspects = { read: async (_r: unknown, id: string) => { if (id === PROS_OWNED.id) return { id, number: "P-00007", person: { name: "Client Sample" }, company: null }; throw new Error("404"); } };
+    const lab = new ProspectNotificationLabels(stubProspects as never, labels as never);
+    lab.onModuleInit();
+    const seen = await lab.of({ ...agent2Ctx, keys: ["agent/prospect:show"] }, [PROS_OWNED.id, PROS_A.id]), none = await lab.of(agent2Ctx, [PROS_OWNED.id]);
+    ok("PF-19mi W1 pass/fail: the prospect labeller (registered for prospect) names only a prospect the reader may open, never one it may not or without the read key",
+      labels.kinds.join() === "prospect" && seen.size === 1 && seen.get(PROS_OWNED.id)?.label === "Client Sample (P-00007)" && seen.get(PROS_OWNED.id)?.link === `/front-office/prospects/${PROS_OWNED.id}` && none.size === 0, [...seen]);
   }
 
   // ------------------------------------------------------------------------------------------- I7: no content in logs
