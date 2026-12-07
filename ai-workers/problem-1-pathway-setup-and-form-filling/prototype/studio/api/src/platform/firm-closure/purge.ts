@@ -61,8 +61,6 @@ export type PurgeResult =
 
 const ALL: [{ kind: "ALL_FIRM_DATA" }] = [{ kind: "ALL_FIRM_DATA" }];
 const json = (v: unknown) => JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? x.toString() : x));
-/** The purge's day: the sweep's own zone (PURGE_ZONE, Toronto), as the job's schedule counts days. */
-const day = (d: Date) => localDate(PURGE_ZONE, d);
 type Kept = { module: string; sets: KeptRows[] };
 
 export class FirmPurge {
@@ -133,7 +131,7 @@ export class FirmPurge {
         const expires = backupExpiresAt(now);
         await tx.platFirmDeletion.create({ data: { id: order.deletionId, firmId: id, deletedAt: now, archiveKeys, modulesPurged: purgers.map((p) => p.module), purged, backupExpiresAt: expires } });
         await this.d.audit.record(tx, { firmId: id, actor: PURGE_ACTOR, action: PURGED_ACTION, entity: "plat_firm_deletion", entityKey: order.deletionId,
-          summary: `The closed firm's live data was deleted, module by module (${purgers.length} modules, ${rows} rows). Its archive copy stays; backup copies expire by ${day(expires)}. Activity-log lines are kept.`,
+          summary: `The closed firm's live data was deleted, module by module (${purgers.length} modules, ${rows} rows). Its archive copy stays; backup copies expire by ${localDate(PURGE_ZONE, expires)}. Activity-log lines are kept.`,
           detail: { deletionId: order.deletionId, archiveKeys, modulesPurged: purgers.map((p) => p.module), rows, clientSessionsEnded: ended, deletedAt: now.toISOString(), backupExpiresAt: expires.toISOString() },
           before: null, after: { deletedAt: now.toISOString(), backupExpiresAt: expires.toISOString(), rows } });
         return { state: "purged", deletionId: order.deletionId, archiveKeys, rows, clientSessionsEnded: ended };
@@ -180,11 +178,11 @@ export class FirmPurge {
   }
 
   private async heldLine(tx: Tx, id: string, now: Date) {
-    const entityKey = `firm-purge:${id}:held:${day(now)}`;
+    const entityKey = `firm-purge:${id}:held:${localDate(PURGE_ZONE, now)}`;
     if (await tx.auditEvent.findFirst({ where: { firmId: id, action: PURGE_HELD_ACTION, entityKey }, select: { id: true } })) return;
     await this.d.audit.record(tx, { firmId: id, actor: PURGE_ACTOR, action: PURGE_HELD_ACTION, entity: "platform_firm", entityKey,
       summary: "The firm is closed, but a legal hold is on its data: its live data is not deleted while the hold stands.",
-      detail: { on: day(now) }, before: null, after: { purgeHeld: true } });
+      detail: { on: localDate(PURGE_ZONE, now) }, before: null, after: { purgeHeld: true } });
   }
 
   private async blocked(id: string, rule: string): Promise<PurgeResult> {
