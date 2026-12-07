@@ -1,0 +1,70 @@
+Title: runtime: PF-19mi part 3 (R1.52) — Move and Un-file an email (one audit type, mail.refiled), the record owner's new-inbound-message notice (shared contract: ports/mail-match.ts, ports/notifications.ts)
+
+Shared contract: `ports/mail-match.ts` gains an optional `MailMatcher.owner` and `MailOwner`; `ports/notifications.ts` gains one kind (`new-inbound-message`, group CLIENT_MESSAGED_ME) and one item kind (`prospect`). Both changes only add. No migration.
+
+**Gaps, listed first (L-52i, Lead 47 via Founder desk 3).** I compared row PF-19mi's pass/fail list with `tests/check_pf19mi_inbound.ts` on main (7f07ae66f6). **Every line of the row's pass/fail list already has a passing and a failing test**: I1–I9 (part 1) and S1–S4 (part 2). What was still missing is in the row's text, not its pass/fail list:
+
+| # | Row text | On main | This PR |
+|---|---|---|---|
+| G1 | "Linking from Unmatched, moving or un-filing is one audit event type (SA-11-39)" | linking only | **Move and Un-file built**, the same `mail.refiled` type with `action` move or unfile |
+| G2 | "a PF-18n notification to the record's owner (AG-10-11)" | none | **built**: new-inbound-message to the owner (AG-10-69's ladder), only when the email came to a mailbox that is not the owner's own |
+| G3 | the front office's matcher: leads, prospects, clients, learned links | leads, prospects and learned links built (part 1); **clients: not known** (the front office has no client record; the case side's matcher covers people on cases) | owner lookup added; clients stay "not known" (question 2) |
+| G4 | "Add this address to [record]?" learning from Unmatched | built in part 1 (I4) | nothing to do |
+| G5 | the sync, Unmatched and the matcher running in the app (JobPort, every 5 minutes) | not wired into any feature | **left to PF-19ms #5621** (approved): it binds the sync, the registry, the Unmatched routes and the on-connect queue. I built this wiring first, found #5621 doing the same, and took mine out (3 files) so the two never clash |
+| G6 | attachments through `FilesPort` (AG-10-13, AG-10-28) | `msg_email.attachment_file_keys` exists; `MailboxMessage` has no attachments; the Gmail adapter reads none | **not here**: it changes `ports/mailbox.ts`, which #5690 (Microsoft 365) is changing now. Next PR (question 1) |
+| G7 | "an entry on the record's timeline (each module's timeline reads it)" | the front office timeline does not read `msg_email` | not here: front office timeline work (question 3) |
+
+**What it does.**
+* `api/src/platform/messages/mailbox/sync/unmatched.ts`: `move(ctx, emailId, { record })` and `unfile(ctx, emailId)`.
+  * **Move** files a filed email to another real record of the firm, by STAFF. It writes one `mail.refiled` line with `action: move`, the from and to records, and the rule it was filed by (`by-hand` when a person filed it). Refused: the same record (409 SAME_RECORD), another firm's record (404 RECORD_NOT_FOUND), an email that is not filed (409 NOT_FILED), a filing changed meanwhile (409 CHANGED).
+  * **Un-file** clears the filing and puts the email back in Unmatched as an OPEN entry with the suggestions it had (SA-11-39 rule 3). It writes one `mail.refiled` line with `action: unfile`, to none, and the rule. A second un-file → 409 NOT_FILED, still one line.
+  * The migration's trigger never re-opens a resolved entry, so un-file deletes the resolved row and creates an OPEN one in the same transaction. Who linked it before stays in its own audit line.
+  * **Who may** do either: the linking rule. A firm mailbox's email needs agent/communication:resolve-unmatched; a personal mailbox's email is its owner's only. Anyone else, or another firm, gets the one 404 (question 4).
+  * Audit lines hold ids and rule names only, never a subject, body or address (SA-11-37; I7 searches every byte the process writes).
+* `api/src/platform/messages/mailbox/sync/sync.ts`: `SyncDeps.notifications`.
+  * An **inbound** email filed **by rule** (thread, address or learned address) tells the record's owner, in the same transaction: `notify(tx, owner, new-inbound-message, { kind: lead|prospect, id })`.
+  * Nobody is told when: the email came to the owner's own mailbox (AG-10-11 "otherwise filing is silent"), we sent it, it went to Unmatched, the record is Unassigned, the owner is deactivated, or no NotificationPort is bound.
+  * A failing owner lookup tells nobody and never stops the filing.
+* `ports/mail-match.ts`: optional `owner?(firmId, record) → { staffId, itemKind } | null`. Optional, so the case side's future matcher and the fake need nothing new.
+* `api/src/front-office/mail-match/matcher.ts`: `owner()` returns the owner of an OPEN lead or an ACTIVE-stage prospect, if that owner is ACTIVE.
+* `api/src/front-office/mail-match/prospect-labels.ts` and `features/front-office-mail-match.ts`: a labeller for `prospect` notification items. It works through `Prospects.read` (the page's own rule and the key agent/prospect:show), so the bell names "Client Sample (P-00007)" and opens `/front-office/prospects/<id>` only for someone who may open it. Without it a prospect row would read "can no longer be opened".
+* `web/src/modules/platform/notifications/contract.ts`: one line of words, "New email on a record you own".
+* Module card rows: `api/src/platform/MODULE.rows/PF-19mi-3.md`, `api/src/front-office/MODULE.rows/PF-19mi-3.md`, `api/src/features/MODULE.rows/PF-19mi-3.md`.
+
+**Plan (as built).** Service methods and the notice first, each with its pass and fail case in the row's own suite. Then the shared-contract additions, then the labeller. The routes for Move and Un-file go into #5621's `inbox-routes.ts` once #5621 merges, together with one line that gives #5621's `MailboxSync` provider the NotificationPort. Until then, Move, Un-file and the notice are service-level only, proved by the suite.
+
+**Done when** (`tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf19mi_inbound.ts`, 101/101 on the branch):
+* N1 pass: an email filed by rule in the firm mailbox tells the prospect's owner (new-inbound-message, item: the prospect). N1 fail: in the owner's own mailbox, for an Unassigned record, for a deactivated owner and for an email we sent, nobody is told. Without NotificationPort the email still files.
+* M1 pass: a filed email moves by STAFF; one mail.refiled line (move, from, to, rule). M1 fail: same record, another firm's record, an unfiled email, no key, another firm → refused, nothing written.
+* U1 pass: un-filing an email filed by hand returns it to Unmatched (OPEN, the Admin sees it, it links again); one line, rule by-hand. A rule-filed email names its rule. U1 fail: a second un-file → NOT_FILED with one line; a colleague's personal mail → not found for the Admin, while its owner may un-file it and only the owner then sees it; an unknown id, a non-uuid, or another firm → not found.
+* L1: the prospect labeller names only a prospect the reader may open, and none without the read key.
+* I1–I9 and S1–S4 (parts 1 and 2) still pass.
+* Stop after 3 tries on the same test.
+
+Mutation: `ownerToTell` without the "owner's own mailbox" test (`if (!o) return null;`) -> tests/check_pf19mi_inbound.ts fails (exit 1, 104/105 then; N1 fail red: AGENT2 told for mail to their own mailbox). Un-file's audit line written with `action: "move"` -> the same file fails (U1 pass red). Both restored.
+
+**Checks and results** (scratch databases, never :4400; live AI off; US$0):
+* `check_pf19mi_inbound.ts` 101/101.
+* Neighbours, each exit 0: check_bypass_uses 52/52, check_features_registry 27/27, check_pf18np_port 11/11, check_pf18n_notifications 34/34, check_pf18n2_lead_notices 32/32, check_pf19mc_connect 83/83.
+* check_pf28_inputs 18/19 here: its only red is "a copy answers on :4487". It needs an isolated copy, which this shell had not started. It will be re-run on one before the label.
+* `run-suites.sh --changed` selected every suite (the new feature file has no caller), so per /next §4 I ran the suites of the touched files and the PR check runs the rest.
+* `graph.mjs --check` exit 0; `count-any.mjs` 413 = base 413.
+* The type check shows no error in a touched file; the only errors are in 5 untouched test files, also on main.
+* `module-cards.py tree` is red on main already (MODULE.cases.md 41 lines; stale row paths in web/). Not from this PR.
+
+**On the demo:** nothing visible yet. Move and Un-file need their routes and PF-19ms's thread panel buttons (#5621's follow-up). The bell's "New email on a record you own" appears once #5621 binds the sync with NotificationPort.
+
+**Questions for the tech lead.**
+1. Attachments (G6): a next PR, after #5690 merges, adding `attachments` to `MailboxMessage` and having both adapters read them. The sync then stores each through FilesPort (the gate scans) into `attachment_file_keys`. Recommendation: yes, as PF-19mi part 4, waiting on #5690.
+2. Clients (G3): the front office has no client record, so its matcher stays leads and prospects. The case side's matcher (case people, subject reference) is the release holder's. Recommendation: keep "not known" and close the row's client clause on the case side's row.
+3. Timeline (G7): the front office timeline (`front-office/sales/timeline.ts`) reading `msg_email` for a lead or prospect is front-office work. Recommendation: a small front office row after #5621.
+4. Who may Move or Un-file: the sources leave it to AG-10 and SA-06, and no key exists. I used the linking rule (resolve-unmatched for a firm mailbox, the owner for a personal one). Recommendation: keep it until a key is named.
+5. Baton: #5621 also changes `ports/mail-match.ts`, `matcher.ts`, `unmatched.ts` and `check_pf19mi_inbound.ts`. Mine only adds to them. I will merge main after #5621 lands and settle any conflict there; until then this PR stays a draft.
+
+Duplicate check: searched BACKLOG.md (PF-19mi, PF-19ms, PF-19mc rows), open PR titles for PF-19mi, Unmatched, mailbox sync and un-file (found #5621 PF-19ms and #5690 PF-19mc: wiring and the Unmatched routes are #5621's, so this PR dropped its own; #5690 changes ports/mailbox.ts, so attachments wait), main's code (no move or unfile anywhere; `mail.refiled` only for link), qa/BUGS.md (no PF-19mi row). Fresh origin/main 7f07ae66f6.
+Docs read: none (no new library API).
+Card unchanged: api-platform, api-front-office and api-features cards keep their frozen lines; this row's items are in each card's `MODULE.rows/PF-19mi-3.md`.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_0193mKotvrU8xYduBAUHssAv

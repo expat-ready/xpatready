@@ -34,9 +34,7 @@
 //      the rule it was filed by); the same record, another firm's record, an unfiled email or a person without the key → refused;
 //   U1 Un-file: a filed email returns to Unmatched (an OPEN entry, linkable again), one mail.refiled line (action unfile,
 //      rule or "by-hand"); twice → NOT_FILED with one line; a colleague's personal mail → not found, its owner may;
-//   W1 the app's wiring: the 5-minute sweep queues each firm with a connected mailbox once a slot (a platform.bypass line
-//      per firm), none when no provider is set up; the front office registers its matcher once; the prospect labeller
-//      names only what the reader may open.
+//   L1 the prospect labeller names a prospect (name and number, its page) only for a reader who may open it.
 // A scratch database (every migration), the real AES-GCM secret box with a random key, fakeMailbox, fakeFiles,
 // fakeAudit, fakeJobs. No Google, no model call (US$0). Dropped at the end.
 //   tsx studio/tests/check_pf19mi_inbound.ts
@@ -91,9 +89,7 @@ const { MailboxVia } = await import("../ports/messages.ts");
 const { fakeAlerts } = await import("../ports/alert.ts");
 const { MailboxOutgoing } = await import("../ports/mailbox.ts");
 const { fakeNotifications, NOTIFICATION_KIND } = await import("../ports/notifications.ts");
-const { SWEEP_JOB } = await import("../api/src/platform/messages/mailbox/sync/sync.ts");
 const { BY_HAND } = await import("../api/src/platform/messages/mailbox/sync/unmatched.ts");
-const { FrontOfficeMailMatch } = await import("../api/src/features/front-office-mail-match.ts");
 const { ProspectNotificationLabels } = await import("../api/src/front-office/mail-match/prospect-labels.ts");
 
 // Every byte the process writes (console, Nest's logger and logPort all end there) is kept for I7.
@@ -607,37 +603,13 @@ try {
     ok("PF-19mi U1 fail: un-filing an unknown id or another firm's email → NOT_FOUND",
       (await throwsCode(() => inbox.unfile(adminCtx, crypto.randomUUID()))) === "NOT_FOUND" && (await throwsCode(() => inbox.unfile(ctx(B.id, ADMIN, [RESOLVE_UNMATCHED_KEY]), eM!.id))) === "NOT_FOUND" && (await throwsCode(() => inbox.unfile(adminCtx, "not-a-uuid"))) === "NOT_FOUND");
 
-    // W1: the app's wiring.
-    const wClock = new FakeClock(new Date("2026-12-07T10:00:00Z")), wJobs = fakeJobs(wClock);
-    const syncW = new MailboxSync({ db: new Db(), port: fake, box: () => box, audit: audit as never, match: registry, files, now: () => wClock.now() });
-    const bypassLines = () => db.auditEvent.count({ where: { action: "platform.bypass" } }).catch(() => -1);
-    const b0 = await bypassLines();
-    const q1 = await syncW.sweep(wJobs), q2 = await syncW.sweep(wJobs);
-    const queuedFirms = wJobs.jobs.filter((j) => j.name === SYNC_JOB).map((j) => j.firmId).sort();
-    ok("PF-19mi W1 pass: the sweep queues one run for each firm with a connected mailbox (A and B), once a slot, with a platform.bypass line per firm",
-      q1 === 2 && q2 === 0 && JSON.stringify(queuedFirms) === JSON.stringify([A.id, B.id].sort()) && (await bypassLines()) >= b0 + 2, { q1, q2, queuedFirms, b0 });
-    await db.msgMailbox.updateMany({ where: { firmId: B.id }, data: { status: "DISCONNECTED", credential: null, isMain: false } });
-    const bLeft = await db.msgMailbox.count({ where: { firmId: B.id, status: "CONNECTED" } });
-    await wClock.advance(SYNC_EVERY_MS);
-    const q3 = await syncW.sweep(wJobs);
-    const offSync = new MailboxSync({ db: new Db(), port: null, box: () => box, audit: audit as never, match: registry });
-    ok("PF-19mi W1 fail: a firm with no connected mailbox is not queued; with no provider set up the sweep queues nothing",
-      bLeft === 0 && q3 === 1 && wJobs.jobs.filter((j) => j.name === SYNC_JOB && j.firmId === B.id).length === 1 && (await offSync.sweep(fakeJobs(wClock))) === 0, { q3, bLeft });
-    const wJobs2 = fakeJobs(wClock);
-    await MailboxSync.start(wJobs2, syncW, { sweep: true });
-    await wClock.advance(SYNC_EVERY_MS);
-    const sweeps = wJobs2.jobs.filter((j) => j.name === SWEEP_JOB), runs = wJobs2.jobs.filter((j) => j.name === SYNC_JOB);
-    ok("PF-19mi W1 pass: start with sweep runs the sweep on its 5-minute schedule, which queues and runs firm A's sync (firm B has no connected mailbox)",
-      SWEEP_JOB === "messages.mailbox.sweep" && sweeps.length >= 1 && sweeps.every((j) => j.status === "done") && runs.some((j) => j.firmId === A.id && j.status === "done") && !runs.some((j) => j.firmId === B.id), { sweeps: sweeps.map((j) => j.status), runs: runs.map((j) => [j.firmId === A.id ? "A" : "B", j.status]) });
-    const reg = new MailMatchRegistry(), foMatch = new FrontOfficeMailMatch(new Db() as never, reg);
-    foMatch.onModuleInit(); foMatch.onModuleInit();
-    ok("PF-19mi W1 pass/fail: the front office registers its matcher once (a second start-up adds none); it owns fo-lead and fo-prospect", reg.matchers().length === 1 && reg.ownerOf(FO_LEAD) !== null && reg.ownerOf(FO_PROSPECT) !== null);
+    // L1: the prospect labeller.
     const labels = { kinds: [] as string[], register(k: string) { this.kinds.push(k); } };
     const stubProspects = { read: async (_r: unknown, id: string) => { if (id === PROS_OWNED.id) return { id, number: "P-00007", person: { name: "Client Sample" }, company: null }; throw new Error("404"); } };
     const lab = new ProspectNotificationLabels(stubProspects as never, labels as never);
     lab.onModuleInit();
     const seen = await lab.of({ ...agent2Ctx, keys: ["agent/prospect:show"] }, [PROS_OWNED.id, PROS_A.id]), none = await lab.of(agent2Ctx, [PROS_OWNED.id]);
-    ok("PF-19mi W1 pass/fail: the prospect labeller (registered for prospect) names only a prospect the reader may open, never one it may not or without the read key",
+    ok("PF-19mi L1 pass/fail: the prospect labeller (registered for prospect) names only a prospect the reader may open, never one it may not or without the read key",
       labels.kinds.join() === "prospect" && seen.size === 1 && seen.get(PROS_OWNED.id)?.label === "Client Sample (P-00007)" && seen.get(PROS_OWNED.id)?.link === `/front-office/prospects/${PROS_OWNED.id}` && none.size === 0, [...seen]);
   }
 

@@ -1,0 +1,3 @@
+Entry points: PF-19mi part 3 (R1.52): `UnmatchedInbox.move(ctx, emailId, { record })` and `.unfile(ctx, emailId)` (one audit type `mail.refiled`, action move or unfile, rule or `by-hand`); `SyncDeps.notifications` (new-inbound-message to the record's owner, AG-10-11); `MailMatcher.owner?` and `MailOwner` (`ports/mail-match.ts`); `NOTIFICATION_KIND.NEW_INBOUND_MESSAGE` and item kind `prospect` (`ports/notifications.ts`).
+Tables: msgEmail (filing moved or cleared), msgUnmatched (a resolved entry replaced by an OPEN one on un-file); notification rows through NotificationPort
+Tests: tests/check_pf19mi_inbound.ts
