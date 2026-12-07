@@ -287,7 +287,12 @@ const signBoldSignPage = async (pg: Page, docId: string, done: () => boolean): P
     // in a row before the field itself is clicked.
     const startRun = seen.length - seen.findLastIndex((x) => x !== "start signing") - 1;
     if (!finishedAt && startRun < 3 && await tryClick("start signing", pg.getByRole("button", { name: /^(start signing|start|next)$/i }).filter({ visible: true }))) { await pg.waitForTimeout(1_500); continue; }
-    if (!finishedAt && await tryClick("signature box", pg.locator(':is([class*="signature" i], [data-field-type*="signature" i], [aria-label*="signature" i]):not(.e-dlg-container, .e-dialog, .e-dlg-overlay, .e-dialog *)').filter({ visible: true }))) { await pg.waitForTimeout(1_000); continue; }
+    // FO-6jb-f3 (run 47825035106, traces 2 and 4): a second signer's page also shows the first signer's box, already
+    // signed ("Required Signature Applied", 60 px below their own "Fill Required Signature Field"), and it comes first,
+    // so clicking the first match only ever hit the signed box. This signer's own empty box is clicked first; the wide
+    // match, minus signed boxes and their frame lines, stays as the fallback for a page that names its fields otherwise.
+    if (!finishedAt && await tryClick("signature box", pg.locator('[role="button"][aria-label*="fill" i][aria-label*="signature" i]').filter({ visible: true }))) { await pg.waitForTimeout(1_000); continue; }
+    if (!finishedAt && await tryClick("signature box", pg.locator(':is([class*="signature" i], [data-field-type*="signature" i], [aria-label*="signature" i]):not(.e-dlg-container, .e-dialog, .e-dlg-overlay, .e-dialog *, [aria-label*="applied" i], [aria-label*="applied" i] *, [class*="frame" i])').filter({ visible: true }))) { await pg.waitForTimeout(1_000); continue; }
     if (!finishedAt && await tryClick("sign tag", pg.getByText(/^(sign|click to sign|sign here)$/i).filter({ visible: true }))) { await pg.waitForTimeout(1_000); continue; }
     await pg.waitForTimeout(2_000);
   }
