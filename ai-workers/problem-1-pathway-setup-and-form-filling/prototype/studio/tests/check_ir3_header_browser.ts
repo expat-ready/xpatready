@@ -12,7 +12,7 @@
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
@@ -101,7 +101,7 @@ try {
 
   // ----------------------------------------------------------------------------------------------- H3: the firm's logo
   const tok = await token("sample-firm", rEmail);
-  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAUklEQVR42u3PMQ0AAAgDoC251a3hHFQg8VQnkJGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkTEPhkAA7rQe7QAAAABJRU5ErkJggg==", "base64");
+  const png = readFileSync(join(STUDIO, "tests", "fixtures", "file-types", "sample.png"));   // PF-13's own sample
   const form = new FormData(); form.append("file", new Blob([png], { type: "image/png" }), "logo.png");
   const up = await fetch(`${BASE}/api/platform/branding/logo`, { method: "PUT", headers: { authorization: `Bearer ${tok}` }, body: form });
   ok("IR-3 H3 setup: the Owner sets a logo (PF-13's own door)", up.ok, up.status);
