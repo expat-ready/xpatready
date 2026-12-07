@@ -30,7 +30,7 @@ const byTime = [{ createdAt: "asc" as const }, { id: "asc" as const }];
 
 export const servicesExporter: PersonExporter<Tx> = {
   module: "front-office.services",
-  declares: ["bookings", "assessments", "assessment-answers", "retainers", "signing", "conflict-checks", "identity-checks", "client-updates", "portal-activity", "arrival-receipts"],
+  declares: ["bookings", "assessments", "assessment-answers", "retainers", "signing", "conflict-checks", "identity-checks", "client-updates", "whatsapp-messages", "portal-activity", "arrival-receipts"],
   async sections(tx: Tx, s: ExportSubject) {
     const ids = { in: s.records };
     const bookings = await tx.foBooking.findMany({ where: firmScope(s.firmId, { personId: ids }), orderBy: [{ startsAt: "asc" }, { id: "asc" }],
@@ -46,6 +46,7 @@ export const servicesExporter: PersonExporter<Tx> = {
     const conflicts = await tx.foConflictCheck.findMany({ where: firmScope(s.firmId, { personId: ids }), orderBy: [{ checkedAt: "asc" }, { id: "asc" }] });
     const identity = await tx.foIdentityCheck.findMany({ where: firmScope(s.firmId, { personId: ids }), orderBy: [{ checkedAt: "asc" }, { id: "asc" }] });
     const updates = await tx.foClientUpdate.findMany({ where: firmScope(s.firmId, { personId: ids }), orderBy: byTime });
+    const whatsapp = await tx.foWaMessage.findMany({ where: firmScope(s.firmId, { personId: ids }), orderBy: [{ sentAt: "asc" }, { id: "asc" }] });   // FO-11 (d)
     const portal = await tx.foPortalActivityEvent.findMany({ where: firmScope(s.firmId, { personId: ids }), orderBy: [{ at: "asc" }, { id: "asc" }] });
     const arrivals = await tx.foArrivalReceipt.findMany({ where: firmScope(s.firmId, { personId: ids }), orderBy: [{ receivedAt: "asc" }, { id: "asc" }] });
     return [
@@ -58,6 +59,7 @@ export const servicesExporter: PersonExporter<Tx> = {
       { name: "conflict-checks", title: "Conflict checks", items: conflicts.map(({ matches, ...c }) => ({ ...plainRow(c), matchCount: Array.isArray(matches) ? matches.length : null })) },
       { name: "identity-checks", title: "Identity checks", items: identity.map(plainRow) },
       { name: "client-updates", title: "Updates sent to the person", items: updates.map(plainRow) },
+      { name: "whatsapp-messages", title: "WhatsApp messages from the person", items: whatsapp.map(plainRow) },
       { name: "portal-activity", title: "Portal activity", items: portal.map(plainRow) },
       { name: "arrival-receipts", title: "Inquiry arrivals", items: arrivals.map(plainRow) },
     ];
