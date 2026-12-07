@@ -89,3 +89,31 @@ Journeys, all walked as the Owner or Representative:
 A real screen reader. An intended user's unaided walk (D17 and D20 stay with the founder).
 
 Reviewer: Changes a6c5f7ad8dd1df9e6fe901d9f99478bba401767f
+
+## Round 2 (diff only: `a6c5f7ad8dd1df9e6fe901d9f99478bba401767f..65e04a43768db069761a07749edd871fd398b475`)
+Reviewer agent, 7 Dec 2026. I read only `git diff a6c5f7ad8d..65e04a4376`, which has three commits: 3caab661a5, 51be7a9511 (the break report) and 65e04a4376. I ran it on my own fresh copy, rv98ce on :4575. The copy is stopped. Live AI was off and the cost was US$0.
+
+**Summary: 0 Important, 1 Nit, 0 Pre-existing.**
+
+| Round 1 finding | Status |
+|---|---|
+| **I1**, a nameless contact becoming the principal | **Fixed, at the root cause.** `company-contacts.ts:12-14` now keeps the stored name, `""` when there is none. The opening's own 2-character check therefore refuses it (`prospect-won.ts:250`, 422 PRINCIPAL_NAME_TOO_SHORT). "(no name)" is now only text on screen (`clients.tsx` `contactName`, and the `cases.tsx` header). New C5 refusals cover a one-letter name, no name, one emoji and a zero-width space. The C3 fail line shows "(no name)" listed but not choosable. Putting the placeholder back would make "a contact with no name on file" answer 201, so the test proves the rule. |
+| Nit 1, the in-transaction recheck and its comment | The comment is corrected (`prospect-won.ts:232-233`). No test was added, and the builder's reason is accepted. |
+| Nit 2, j_98 adding the worker through the API | Kept with a reason, which is accepted. |
+
+The breaker's minors are all in the diff and none adds a problem:
+* m1: the header's contacts wrap.
+* m2: the header shows three contacts, then an "and N more" link. It has a C4 line.
+* m3: the card works out the `chosen` contact from the current list, so a stale contact is never sent.
+* m4: the server checks the contact's name with `NewCase.shape.principal`, and the card turns such options off.
+
+Re-run on 65e04a4376: `tests/check_fo98c_company_case_browser.ts` **38/38** on a fresh copy (rv98ce :4575).
+
+**Nit (round 2): a disabled option's words say "too short" for every name the opening refuses.** Bug class: imprecise wording.
+* `clients.tsx` option suffix: "(name too short to be a principal applicant)" also appears for a name with a zero-width or control character, which may be long.
+* The server's code is likewise PRINCIPAL_NAME_TOO_SHORT for those names. Its words, however, are already right ("too short, or holds control or invisible characters").
+* Fix if cheap: "(name cannot be used as a principal applicant's)".
+
+**Journey score after round 2: 9.5/10, pass.** "Correct data" is back to 1. "Plain words" stays at ½ (challenge m8, Not built).
+
+Reviewer: Approve 65e04a43768db069761a07749edd871fd398b475
