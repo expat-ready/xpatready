@@ -28,7 +28,11 @@ import { FileKey, sha256Hex, type FilesPort } from "../../../ports/files.ts";
 import { Db, fail, VAR, WORKSPACE_KEY } from "../core.ts";
 import { EntitledFiles, StorageWatch } from "../platform/entitlements/storage.ts";
 import { boundFiles } from "../platform/files/choose.ts";
+import { firmScope, withFirm } from "../platform/firm-scope.ts";
 import { gatedFiles } from "../platform/files/scan/gate.ts";
+import type { ScanJob } from "../platform/files/scan/scan-job.ts";
+import { logPort } from "../platform/observability/log.ts";
+import type { Prisma } from "@prisma/client";
 import { PlatformClock } from "../platform/identity/port.ts";
 
 /** The Nest token for the case side's FilesPort. */
@@ -54,6 +58,26 @@ export async function withStoredCaseFile<T>(files: FilesPort, firmId: string, su
   const docId = randomUUID(), { key } = await storeCaseFile(files, firmId, caseFileKey(subjectId, docId, extension), bytes, mediaType);
   try { return await write({ key, docId }); }
   catch (e) { await files.delete(firmId, key).catch(() => undefined); throw e; }   // a failed delete leaves what the old code left
+}
+
+/** SCAN-MULTIPART (R1.66; AG-9-20, AG-9-21, SA-8-36; the tech lead's option 1, 7 Dec): a file the multipart routes store
+ *  goes through PF-F3's scan like every upload. Its plat_file row (door STAFF: a staff member's upload; SCANNING, the only
+ *  start the database takes) is written in the SAME transaction as the document's row, so no moment exists where the
+ *  document can be read and its file has no scan record: the gate refuses it (409) until the scan says CLEAN, and 410 once
+ *  QUARANTINED. Once the rows commit, the bound scanner is asked at once (ScanJob.scanOne, the scan job's own path: CLEAN;
+ *  QUARANTINED with file.quarantined, the STAFF door's re-upload ask and the Owners' notice; PENDING on S3's GuardDuty, or
+ *  an ERROR with its retries): with the local stand-in the answer is known before the route answers. A scan that throws or
+ *  waits leaves the file SCANNING for the minute's sweep: never served. `write` runs inside the transaction, as its firm. */
+export async function withScannedCaseFile<T>(db: Db, scan: Pick<ScanJob, "scanOne"> | null, files: FilesPort, firmId: string, subjectId: string, extension: string,
+  bytes: Uint8Array, mediaType: string, write: (tx: Prisma.TransactionClient, stored: { key: string; docId: string }) => Promise<T>): Promise<T> {
+  const firm = firmScope(firmId).firmId, sha256 = await sha256Hex(bytes);
+  let fileId: string | null = null;
+  const out = await withStoredCaseFile(files, firm, subjectId, extension, bytes, mediaType, (stored) => withFirm(firm, () => db.$transaction(async (tx) => {
+    fileId = (await tx.platFile.create({ data: { firmId: firm, key: stored.key, door: "STAFF", sha256, sizeBytes: bytes.length, mediaType }, select: { id: true } })).id;
+    return write(tx, stored);
+  })));
+  if (scan && fileId) await scan.scanOne(firm, fileId).catch((e: unknown) => logPort.error("scan_failed", e, { firmId: firm }));
+  return out;
 }
 
 /** Rule 4: the store could not give the file's bytes for a reason other than the scan gate (a changed or damaged object). */

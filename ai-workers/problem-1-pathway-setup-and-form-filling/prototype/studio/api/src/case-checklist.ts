@@ -8,7 +8,7 @@
 // applicable with a reason. A line that was requested, has a file or is Not applicable stays on the person's list when
 // the answers no longer call for it (kept), so nothing asked for or received silently disappears. Audit lines name the
 // document type, the person's role and the case by its short id, never a file's contents (RT-17).
-import { Body, Controller, Get, Headers, HttpCode, HttpStatus, Inject, Injectable, Param, Post, UploadedFiles, UseGuards, UseInterceptors, type CanActivate, type ExecutionContext } from "@nestjs/common";
+import { Body, Controller, Get, Headers, HttpCode, HttpStatus, Inject, Injectable, Optional, Param, Post, UploadedFiles, UseGuards, UseInterceptors, type CanActivate, type ExecutionContext } from "@nestjs/common";
 import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -27,7 +27,8 @@ import { privateWords, Runtime, type Reached } from "./runtime.ts";
 import { caseName, releaseLabel } from "../../contracts/runtime.ts";
 import type { LinkDocuments } from "../../contracts/person-link.ts";
 import { CASE_KINDS } from "./documents/case-kinds.ts";
-import { CaseFiles, readCaseFile, withStoredCaseFile } from "./documents/store.ts";
+import { CaseFiles, readCaseFile, withScannedCaseFile } from "./documents/store.ts";
+import { ScanJob } from "./platform/files/scan/scan-job.ts";
 import type { FilesPort } from "../../ports/files.ts";
 import { checkFile, KINDS, NOTHING_STORED, SCRIPTS_FLAG, type Checked, type FileKind, type RefusalReason } from "./platform/files/file-type.ts";
 import { flagsOf, translationLines, type DocFlags, type TranslationLine } from "./case-document-flags.ts"; // CS-D7
@@ -149,7 +150,9 @@ const neverWords = (doc: string, who: string, act: string) => `${doc} for ${who}
 @Injectable()
 export class CaseChecklists {
   constructor(@Inject(Runtime) private readonly r: Runtime, @Inject(Db) private readonly db: Db, @Inject(Audit) private readonly audit: Audit,
-    @Inject(CaseFiles) private readonly files: FilesPort) {}
+    @Inject(CaseFiles) private readonly files: FilesPort,
+    // SCAN-MULTIPART: the scan job, asked at once for a file this route stores (documents/store.ts withScannedCaseFile).
+    @Optional() @Inject(ScanJob) private readonly scan: ScanJob | null = null) {}
 
   async list(actor: Actor, caseId: string) {
     return this.stored(await this.r.reach(actor, caseId, "officer"));
@@ -395,8 +398,9 @@ export class CaseChecklists {
     const bytes = f[0].buffer!, checked = await checkedCaseFile(f[0]);
     this.uploadable(t);
     // CS-D1 part 1: the bytes go to FilesPort before the row's transaction; a refused write deletes them (documents/store.ts).
-    const docId = await withStoredCaseFile(this.files, t.c.firmId, t.row.subjectId, checked.extension, bytes, checked.mediaType,
-      (stored) => this.db.$transaction((tx) => this.storeOnLine(tx, t, bytes, checked, actor, stored)));
+    // SCAN-MULTIPART: with its scan record in the row's transaction, then scanned at once (never served before its scan).
+    const docId = await withScannedCaseFile(this.db, this.scan, this.files, t.c.firmId, t.row.subjectId, checked.extension, bytes, checked.mediaType,
+      (tx, stored) => this.storeOnLine(tx, t, bytes, checked, actor, stored));
     const line = await this.moved(t.c, t.id);
     return { ...line, document: line?.documents.find((x) => x.id === docId) ?? null };
   }
