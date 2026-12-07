@@ -61,6 +61,14 @@ Cost: US$0 (no model call, live AI off).
 
 **After the 3-try stop (Lead 50, 7 Dec):** the no-firm pass line now uses a copy whose case no longer exists (the only case with no firm, since `runtime_case.firm_id` is NOT NULL). Lead 50 kept `fill_queue_restart` and `fill_copy_no_case_firm` (Q1) and agreed that whichever of #5606 and this part merges second adds the other's tables (Q2).
 
+**Review round 2 (diff-only e3143dc0ff..0ba2402708):**
+* **Reviewer: Approve, 0 Important, 0 Nit.** Every round 1 finding is fixed. On a scratch database, `fill_copy_no_case_firm` changed only a QUEUED copy whose case is gone, never another firm's copy or one whose case has a firm. `fill_queue_restart` returned only `(id, case_id)`. The pg_temp hijack, an overload, switching to security invoker, and calls as xr_staff_bypass or a fresh role were all refused.
+* **Breaker: Approve, no Blocker or Major.** Round 1's M1 was re-checked live with an API restart: firm B's RUNNING copy was marked failed in words, firm A's QUEUED copy was run in firm A, and `/api/health` reads ok.
+  * m1 (design): xr_app could call `fill_queue_restart()` at any time. Only `onModuleInit` calls it, and xr_app can already set any firm. A second API process starting would fail the first's in-flight copies, as the old unscoped `updateMany` did.
+  * m2: the restart returns every firm's queued ids and cases, which recovery needs.
+
+**Staged for the Lead:** `Reviewer: Approve 0ba24027081e8ab47668657a0d1f6be834b7f654`, the worse of the two verdicts. The commit that adds this section changes only record files.
+
 **Questions for the tech lead**
 1. **Two more definer functions than option 1 named (review I2).** The start-up recovery and the no-firm mark read `form_instance` with no firm set, like the probe; I gave them the probe's shape rather than a bypass use (which would need a BYPASS_USES entry and an audit line per firm at each start). Recommendation: keep them. Say if you want the bypass route instead.
 2. **Merge order with #5606 (part 3a):** whichever merges second adds the other's tables to `check_csw4_walls` (WALLS, FORCED 49, the PART2 slice) and FIRM_ID_ELSEWHERE.
