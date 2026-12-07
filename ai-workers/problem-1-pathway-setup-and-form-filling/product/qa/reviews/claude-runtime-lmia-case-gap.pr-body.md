@@ -76,9 +76,11 @@ Card unchanged: no; a row file beside the cases card.
   * Lead 47 asked for a diff-only review of those two changes by a fresh reviewer. Fresh reviewer, part 1 (N1, 4b87b3ae54..8b56e82a47): Approve 8b56e82a4751b1f23bc53ec35a4313e077204d68, with 0 Important and 1 Nit.
     * It confirmed the cause by removing the ALTER line: both N1 checks fail without it.
     * The Nit is for the first runtime row that writes `linkedCaseId` (CS-98c): inside a Prisma `$transaction`, the key's error now comes at commit, so map it there too and test it.
-  * Fresh reviewer, part 2 (the re-stamp diff): follows the re-stamp.
+  * Fresh reviewer, part 2 (the re-stamp diff 8b56e82a47..ac5978b106 and the merge's walls-list resolution): Approve, with 0 Important, 0 Nit. The CS-98a code is byte-identical to 8b56e82a47 apart from the folder name, the rollback's name line and the stamp comment. Both sides are kept in the merge.
 
-Reviewer: pending (fresh reviewer approved 8b56e82a47; the re-stamp head follows).
+Fresh reviewer: Approve ac5978b10649bf0dac4134ca4340becb44cca561
+Reviewer: Approve ac5978b10649bf0dac4134ca4340becb44cca561
+(The commits after ac5978b106 change only this body file: the code the reviewers approved is ac5978b106.)
 
 On the demo: nothing changes on a screen yet; the tables are empty until CS-98b.
 Cost: US$0.
@@ -98,7 +100,7 @@ Done:
 * #5534 and #5606 merged; main merged for the walls-list conflict; re-stamped to 20261207210000;
 * every suite re-run with exit codes on ac5978b106.
 
-Waiting on: the fresh reviewer's part 2 (the re-stamp diff). Next: stage `Reviewer: Approve <sha>`, rename this file to `.pr-body.md` and push, so the qa PR opener opens it. Questions stay in this body for the desk to relay.
+The fresh reviewer approved the re-stamp; the body is renamed to `.pr-body.md` for the qa PR opener. Questions 1-4 are for the Lead (Question 5 is answered).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
