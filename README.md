@@ -178,7 +178,7 @@ Open http://localhost:4400. The local copy loads Sample firms and a local staff 
 zsh ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/stop.sh
 ```
 
-Live AI is off: the server makes no paid AI call unless it was started with `STUDIO_AI_LIVE=approved`. Leave it unset: the project's rule is live AI off and US$0 in every lane (rule P-175 in `RULES.md`). The code layout for builders is in [`DEVELOPING.md`](ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/DEVELOPING.md).
+Live AI is off: the server makes no paid AI call unless it was started with `STUDIO_AI_LIVE=approved`. Leave it unset: the project's rule is live AI off and US$0 in every lane (rule P-175 in [`product/RULES.md`](ai-workers/problem-1-pathway-setup-and-form-filling/product/RULES.md)). The code layout for builders is in [`DEVELOPING.md`](ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/DEVELOPING.md).
 
 ## Where things live
 
