@@ -112,13 +112,13 @@ ok("W2 A types B's lead URL: nothing of B's lead shows", v3.leaked.length === 0,
 const own = await visit(pA, `/front-office/leads/${lA}`, "a-url-own-lead", []);
 ok("W2 control: A's own lead URL shows A's lead", own.text.includes("Ada") || (await textOf(pA)).includes("Ada"), own.text);
 
-// The browser's /cases pages send only x-actor (the Studio's simulated person, QA-622 / Q2), never the staff session:
+// The browser's /cases pages send the simulated person (x-actor) and, since #5518, a signed-in staff member's session as x-staff-session:
 const persona = await api("GET", `/runtime/cases/${cA}`, undefined, undefined, "user-O"), withSession = await api("GET", `/runtime/cases/${cA}`, undefined, tB, "user-O");
 console.log(`INFO  W2 API under the screen: GET A's case with x-actor user-O only = ${persona.status}; with B's session + x-actor user-O = ${withSession.status}`);
 // 7 Dec (qa R1.3): on a LOCAL copy the simulated person's door (x-actor alone) is Known gap Q2 and moved to QA-622 (#5518
 // question 1; Lead 44 on #5518: off a local copy every runtime route needs a staff session, fail-closed, proven by
 // tests/check_qa896_staff_session_door.ts). So this copy, which is local, reports it; B's session must still be refused.
-console.log(`INFO  W2 API (local simulator, Q2 -> QA-622): A's case with x-actor alone = ${persona.status} (off a local copy: refused)`);
+console.log(`INFO  W2 API (local simulator, Q2 -> QA-622): A's case with x-actor alone = ${persona.status} (off a local copy refused: not tested here, see check_qa896_staff_session_door)`);
 const viaDoor = await fetch(`${BASE}/api/runtime/cases/${cA}`, { headers: { "x-actor": "user-O", "x-staff-session": tB } });   // what web/src/lib/api.ts sends (#5518)
 const doorText = await viaDoor.text();
 ok("W2 API under the screen: B's staff session (x-staff-session, as the browser sends it) with firm A's simulated person gets 404 on A's case, nothing of it (QA-896)", viaDoor.status === 404 && !doorText.includes("Sample Client A") && !doorText.includes(`R13-A-`), [viaDoor.status, doorText.slice(0, 200)]);
