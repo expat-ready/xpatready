@@ -24,6 +24,7 @@ import { firmByKey, firmOfActor, firmIdOfActor, STAND_IN } from "./firms.ts";
 import { clientCode, clientLineOf, clientOfFirm, newClient } from "./clients.ts";
 import { FO_PERSON_PORT, type FoPersonPort } from "../../ports/fo-person.ts";
 import { currentFirm, withFirm } from "./platform/firm-scope.ts";
+import { companyContactsOf } from "./case-clients/company-contacts.ts"; // FO-98c (S3)
 import { offerOf, openCaseFromOffer } from "./case-clients/prospect-won.ts"; // FO-8; FO-8-f2: offerOf
 import { auditEvent } from "./platform/audit/audit-event.ts";
 import { PermissionKeys, problem, staffOf, type StaffContext } from "./platform/identity/keys.ts";
@@ -443,7 +444,7 @@ export class Runtime {
     const coFiling = new Set(linesOf(snapshot).filter((p) => p.filingMode === "co_files").map((p) => p.role));
     return { id: c.id, ...(team ? { team } : {}), case_number: c.caseNumber, reference: c.reference, status: c.status, combination_id: c.combinationId, client: c.clientActorId,
       // CS-K1: the case's client record (`client` stays the simulated login that answers, as the screens read it).
-      client_record: await clientLineOf(this.db, c.clientId),
+      client_record: await this.clientRecordOf(c.clientId, !!team),
       pin: { release_version: pin.release.version, sha256: pin.contentHash, pinned_at: pin.pinnedAt, revision: pin.revision },
       // G13 (QA-140): the release in the studio's own words.
       release: { label: releaseLabel(pin.release), version: pin.release.version, release: pin.release.packVersion?.version ?? pin.release.version },
@@ -461,6 +462,15 @@ export class Runtime {
       ...(isOfficer(actor) ? {} : { notes: await clientNotesOf(this.db, c.id) }) };
   }
 
+  /** CS-K1: the case's client line; FO-98c (S3): for staff, a COMPANY client's live contacts with their roles (read live,
+   *  never copied into the case), so the header names the company as employer with its contacts. */
+  private async clientRecordOf(clientId: string, staff: boolean) {
+    const line = await clientLineOf(this.db, clientId);
+    if (!line || line.display_kind !== "COMPANY" || !staff) return line;
+    const k = await this.db.caseClient.findUnique({ where: { id: clientId }, select: { firmId: true, foCompanyId: true } });
+    return { ...line, contacts: (await companyContactsOf(this.db, k?.firmId ?? null, k?.foCompanyId ?? null)).map(({ name, roles }) => ({ name, roles })) };
+  }
+
   /** V3 B1 (runtime side, P-297 (3)): what the "Open a case" dialog may offer. Each not retired combination's newest
    *  release (the one a case opens on), with the startable check `createCase` runs; opening a case keeps refusing a
    *  release that is not startable, and the dialog now says so before the officer tries. Staff only. */
@@ -469,10 +479,9 @@ export class Runtime {
     // The same people as opening a case (review minor): firm staff only.
     if (!firmOfActor(actor)) fail(`${actor.name} (simulated) is not staff of a firm, so cannot open a case.`, HttpStatus.FORBIDDEN);
     const workspaceId = await this.ws.id();
-    const rows = await this.db.configRelease.findMany({ where: { workspaceId, combination: { retiredAt: null } }, orderBy: { version: "desc" }, distinct: ["combinationId"], include: { combination: { select: { label: true, combinationKey: true } } } });
+    const releases = await this.programs.newestReleases(workspaceId);   // FO-98c: the same list as the staff offer
     const routes = await routesOf(this.db, workspaceId);
-    const out = await Promise.all(rows.map(async (r) => {
-      const missing = await this.programs.startableMissing(r.combinationId, r);
+    const out = await Promise.all(releases.map(async ({ release: r, missing }) => {
       // C6.17 (BR-3): a later stage of a route says which stages come before it, so the dialog can record them.
       const on = routeOf(routes, r.combination.combinationKey);
       const stage = on && on.at > 0 ? { route: on.route.key, route_label: on.route.label, key: on.route.stages[on.at].key, name: on.route.stages[on.at].staff_name,

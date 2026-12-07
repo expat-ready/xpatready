@@ -239,7 +239,7 @@ const total = (r: Awaited<ReturnType<typeof run1>>, grid: string) => r.scores.fi
 //   Canadian work "None or less than a year | 0 | 0"; skill transferability: education "A university-level credential at
 //   the master's level … | 25 | 50" with CLB 9+ → 50, foreign work "3 years or more of foreign work experience | 25 | 50"
 //   with CLB 9+ → 50 (100 of "Maximum of 100 points"); additional 0 → 110+135+124+0+0+100 = 469.
-const PA: Facts = { "person.marital_status": "never_married", "person.age_years": 29, "person.education_level": "masters", ...four("person.first_language", 9), ...four("person.second_language", 4),
+const PA: Facts = { "person.marital_status": "single", "person.age_years": 29, "person.education_level": "masters", ...four("person.first_language", 9), ...four("person.second_language", 4),
   "person.skilled_work_years": 3, "person.canadian_work_years": 0, "person.foreign_work_years": 3, "person.english_lowest_clb": 9, ...NONE, ...GATES_MET };
 // Profile PB: married, the spouse accompanying and not a citizen or permanent resident; 33, a bachelor's degree, CLB 8 on all
 // four, CLB 5 (second), 2 years' skilled work (1 in Canada, 1 abroad), a year's work in Canada; the spouse: a two-year

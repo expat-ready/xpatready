@@ -32,13 +32,19 @@ Prerequisites: the estate stack `xr-staging` is deployed by `cdk deploy` from Cl
 One staging deploy and one production deploy run at a time. A newer run replaces one that is still waiting in the queue (GitHub keeps one waiting run per group), never one that is deploying.
 5. The deploy is done when the production smoke test prints `every check passed` (staging's, while production is off).
 
-What the smoke test checks (`tools/deploy-smoke.sh <url>`): HTTPS only, plain HTTP redirected; `/api/health/ready` 200 naming the expected environment (`production`; staging `test`), never `local`; the local stand-in sign-in issues no token and a stand-in-shaped token answers 401; the first page loads; a firm address answers as that firm and serves its booking page. Run it by hand at any time:
+What the smoke test checks (`tools/deploy-smoke.sh <url>`): HTTPS only, plain HTTP redirected; `/api/health/ready` 200 naming the expected environment (`production`; staging `test`), never `local`; the local stand-in sign-in issues no token and a stand-in-shaped token answers 401; the first page loads; a firm address answers as that firm and serves its booking page; on staging (PF-8cs), the smoke staff user signs in through our own sign-in page (password, then authenticator code), `GET /api/platform/me` answers 200, and sign-out ends the session (the token then answers 401). That step is a SKIP naming its reason when the secret below cannot be read (absent, no grant, no credentials, no `aws`), and on production; a wrong code FAILS with the page's own words. Run it by hand at any time:
 ```bash
 SMOKE_FIRM_URL=https://<firm>.<domain> bash tools/deploy-smoke.sh https://<production host>
 ```
 ```bash
 SMOKE_EXPECT_ENVIRONMENT=test SMOKE_INSECURE=1 bash tools/deploy-smoke.sh https://<staging LoadBalancerHost>
 ```
+
+**The smoke staff user (PF-8cs; the founder, once, staging only):** a staff member of a Sample firm on staging, signed in once through our own page so the authenticator app is set up (keep the key Cognito shows at set-up), then held in one secret in ca-central-1 that only the staging deploy role may read (`SmokeStaffRead`, after `xr-deploy-access` is deployed again: §1):
+```bash
+aws secretsmanager create-secret --region ca-central-1 --name xr/staging/SMOKE_STAFF_TOTP --secret-string file://smoke-staff.json
+```
+`smoke-staff.json` (delete it afterwards) is `{"email": "…", "password": "…", "totpKey": "<the base32 key>"}`. The script makes the code itself and prints no value. Cognito takes a code once: a second run within the same 30 seconds is refused. With `SMOKE_INSECURE=1` (the self-signed certificate) the password and code go over a certificate that is not checked: keep the smoke user a Sample staging user with no other access. Until the secret exists the step is a SKIP, so a deploy never fails for its absence. Its secrets live check (PF-8s, S8) lists this secret as not one of the stack's: an exception for the tech lead to record.
 
 **Edge mode (PF-8cf, `deploy/cdk/README.md` "Edge mode"):** the stage's URL is `https://<EdgeAddress>` (CloudFront's own certificate, so no `SMOKE_INSECURE`). Before the first edge deploy, in this order: read CloudFront's origin-facing prefix list id and check its name is `com.amazonaws.global.cloudfront.origin-facing` (synth checks only the id's shape); deploy staging with `-c xr:domain=none -c xr:edge=cloudfront -c xr:cfPrefixList=<pl-id>`; smoke-test staging at its `EdgeAddress`; production only after the founder's OK on A556's cost. Production on its edge address has no firm address, so the smoke test's firm check (required for production) cannot pass there until a later row decides it (PF-8cf part 2 notes). **Once production runs on CloudFront, every production deploy carries the same three values** (`-c xr:domain=none -c xr:edge=cloudfront -c xr:cfPrefixList=<pl-id>`): without `xr:edge` the command line builds production in domain mode and the distribution is replaced, its address lost for good (a refusing guard is a later row).
 

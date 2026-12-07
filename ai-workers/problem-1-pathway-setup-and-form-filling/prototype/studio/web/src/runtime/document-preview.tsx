@@ -13,7 +13,7 @@ import * as React from "react";
 import { RotateCw, ChevronLeft, ChevronRight } from "lucide-react";
 // The worker goes through the build like our own code (its own source map, PF-Le), one per opened file.
 import PdfWorker from "pdfjs-dist/build/pdf.worker.mjs?worker";
-import { api, ApiError, getActor } from "@/lib/api";
+import { api, ApiError, caseHeaders } from "@/lib/api";
 import { Button, Notice, Panel, Pill } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tip, TipProvider } from "@/components/status";
@@ -53,7 +53,7 @@ async function load(documentId: string): Promise<Shown> {
       return { kind: "refused", title: "The file could not be opened", text: (e as Error).message };
     }
     if (!TYPES[link.media_type]) return { kind: "refused", title: "No preview for this file type", text: "Only PDF, PNG and JPEG files open here." };
-    const res = await fetch(link.url, { headers: { "x-actor": getActor() }, cache: "no-store" }).catch(() => null);
+    const res = await fetch(link.url, { headers: caseHeaders(), cache: "no-store" }).catch(() => null);
     if (res?.status === 404) continue;
     if (!res?.ok) return BROKEN;
     try { return { kind: "ready", link, doc: await drawer(link.media_type, await res.arrayBuffer()) }; } catch { return BROKEN; }
