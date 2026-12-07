@@ -123,7 +123,7 @@ async function signIn(email: string, width = 1440): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", reducedMotion: "reduce", acceptDownloads: true }), p = await ctx.newPage();
   p.on("pageerror", (e) => errors.push(String(e)));
   await p.goto(`${BASE}/account`);
-  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.getByLabel("Firm key").waitFor({ state: "detached", timeout: 20_000 });
   await p.locator("main h1").first().waitFor({ timeout: 20_000 });
   return p;

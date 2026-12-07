@@ -242,7 +242,7 @@ await signIn("sample-firm", T.email);   // T signs in elsewhere: this tab's sess
 await m3.getByRole("button", { name: "Record the complaint" }).click();
 await m3.locator("[data-signed-in-elsewhere]").waitFor({ timeout: 15_000 });
 await m3.getByRole("button", { name: "Sign in again here" }).click();
-await m3.getByLabel("Firm key").fill("sample-firm"); await m3.getByLabel("Work email").fill(T.email); await m3.getByRole("button", { name: "Sign in" }).click();
+await m3.getByLabel("Firm key").fill("sample-firm"); await m3.getByLabel("Work email").fill(T.email); await m3.getByRole("button", { name: "Sign in", exact: true }).click();
 const back = await m3.locator("[data-record-drawer]").waitFor({ timeout: 15_000 }).then(() => true, () => false);
 ok("PF-21s break M3: after the session ends mid-drawer and the person signs in again, the drawer is back with what they typed and says it was not recorded",
   back && (await m3.getByLabel("Their name").inputValue()) === `Person Kept ${run}` && (await m3.getByText("not recorded yet").count()) === 1);
@@ -428,7 +428,7 @@ await opened(m4, keep); await actOpen(m4, "step"); await m4.getByRole("textbox",
 await signIn("sample-firm", T.email);
 await submitOf(m4).click(); await m4.locator("[data-signed-in-elsewhere]").waitFor({ timeout: 15_000 });
 await m4.getByRole("button", { name: "Sign in again here" }).click();
-await m4.getByLabel("Firm key").fill("sample-firm"); await m4.getByLabel("Work email").fill(T.email); await m4.getByRole("button", { name: "Sign in" }).click();
+await m4.getByLabel("Firm key").fill("sample-firm"); await m4.getByLabel("Work email").fill(T.email); await m4.getByRole("button", { name: "Sign in", exact: true }).click();
 const backAct = await panel(m4, "step").waitFor({ timeout: 15_000 }).then(() => true, () => false);
 ok("PF-21s break M3 (acts): after the session ends mid-panel and the person signs in again, the step panel is back with the note and says it was not saved",
   backAct && (await m4.getByRole("textbox", { name: /^Note/ }).inputValue()) === `Kept step ${run}` && (await m4.getByText("not saved yet").count()) === 1);
@@ -441,7 +441,7 @@ await signIn("sample-firm", T.email);
 await submitOf(m5).click(); await m5.locator("[data-signed-in-elsewhere]").waitFor({ timeout: 15_000 });
 await call(rTok, "POST", `/${gone}/close`, { outcome: "WITHDRAWN", at: new Date().toISOString(), note: "Withdrawn (Sample)." });
 await m5.getByRole("button", { name: "Sign in again here" }).click();
-await m5.getByLabel("Firm key").fill("sample-firm"); await m5.getByLabel("Work email").fill(T.email); await m5.getByRole("button", { name: "Sign in" }).click();
+await m5.getByLabel("Firm key").fill("sample-firm"); await m5.getByLabel("Work email").fill(T.email); await m5.getByRole("button", { name: "Sign in", exact: true }).click();
 await m5.locator('[data-status="Closed"]').waitFor({ timeout: 15_000 }); await m5.waitForTimeout(500);
 ok("PF-21s break m3: closed while the session was ended, the restored Close panel is not opened; only Add a note is offered", (await panel(m5, "close").count()) === 0 && JSON.stringify(await acts(m5)) === JSON.stringify(["note"]));
 for (const wd of [375, 1024]) {
@@ -466,8 +466,8 @@ for (const w of [375, 1024, 1440]) {
   await axe(`PF-21s record page (${w} px)`, p); await noSideways(`PF-21s record page (${w} px)`, p); await shot(p, `record-${w}`);
   if (w === 375) ok("PF-21s record page (375 px): the facts sit above the timeline", await p.evaluate(() => document.querySelector("#pf-facts")!.getBoundingClientRect().top < document.querySelector("#pf-events")!.getBoundingClientRect().top && document.querySelector("#pf-facts")!.getBoundingClientRect().left === document.querySelector("#pf-events")!.getBoundingClientRect().left));
 }
-const foreign = calls.filter((x) => !/^(GET|POST) \/api\/platform\/(me|complaints)(\/|\?|$)/.test(x) && !x.startsWith("GET /api/platform/complaints") && x !== "POST /api/platform/session/local" && x !== "GET /api/platform/billing/banner" && x !== "GET /api/platform/tasks/badge" && x !== "GET /api/platform/banner" && x !== "GET /api/platform/billing/hold");   // PF-5s-p3: the frame's hold banner read (every staff member); PF-16: the frame's trial banner read (Owner and Admin); PF-29f p4: the frame's Tasks count (BR-12); PF-114 p2: the frame's platform banner read
-ok("PF-21s: the pages call only PF-21's complaints routes and /api/platform/me (and the frame's sign-in card, break M3, its trial banner read, PF-16, its Tasks count, PF-29f, its platform banner read, PF-114, and its hold banner read, PF-5s-p3)", foreign.length === 0 && calls.length > 10, [...new Set(foreign)]);
+const foreign = calls.filter((x) => !/^(GET|POST) \/api\/platform\/(me|complaints)(\/|\?|$)/.test(x) && !x.startsWith("GET /api/platform/complaints") && x !== "POST /api/platform/session/local" && x !== "GET /api/platform/billing/banner" && x !== "GET /api/platform/tasks/badge" && x !== "GET /api/platform/banner" && x !== "GET /api/platform/billing/hold" && x !== "GET /api/demo/status");   // DEMO-MENU: the frame's one demo-status read (hides the Demo menu off local; Lead 45 on #5572); PF-5s-p3: the frame's hold banner read (every staff member); PF-16: the frame's trial banner read (Owner and Admin); PF-29f p4: the frame's Tasks count (BR-12); PF-114 p2: the frame's platform banner read
+ok("PF-21s: the pages call only PF-21's complaints routes and /api/platform/me (and the frame's sign-in card, break M3, its trial banner read, PF-16, its Tasks count, PF-29f, its platform banner read, PF-114, its hold banner read, PF-5s-p3, and its demo-status read, DEMO-MENU)", foreign.length === 0 && calls.length > 10, [...new Set(foreign)]);
 ok("PF-21s: no page error in any browser", errors.length === 0, errors);
 } finally { await browser.close(); }
 process.exit(summary() ? 1 : 0);

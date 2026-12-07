@@ -32,7 +32,7 @@ const browser = await chromium.launch(launchLib.chromiumOptions({ headless: proc
 try {
   const p = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce", colorScheme: "light" })).newPage();
   await p.goto(`${BASE}/account`);
-  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.getByLabel("Firm key").waitFor({ state: "detached", timeout: 20_000 });
   await p.locator("[data-find]").waitFor({ timeout: 30_000 });
   const s1 = await slash(p); await p.keyboard.press("Escape");

@@ -99,9 +99,11 @@ function scratch() {
     ok("CS-W3 DW8 pass: its only column SELECTs are the ones the lookups read, person_link.id among them",
       cols === "person_link.case_id,person_link.id,person_link.token_hash,person_link_session.link_id,person_link_session.token_hash,platform_firm.id,platform_firm.key,runtime_case.client_actor_id,runtime_case.firm_id,runtime_case.id,runtime_case.workspace_id"
       && sql(`select count(*) from information_schema.column_privileges where grantee = '${R}' and privilege_type <> 'SELECT'`) === "0", cols);
-    const pols = sql(`select string_agg(c.relname || ':' || p.polname || ':' || p.polcmd::text || ':' || pg_get_expr(p.polqual, p.polrelid) || ':' || array_to_string(p.polroles::regrole[], '+'), ',' order by c.relname) from pg_policy p join pg_class c on c.oid = p.polrelid where c.relname in ('runtime_case', 'person_link', 'person_link_session')`);
-    ok("CS-W3 DW8 pass: one role-only policy on each table the lookups read, for xr_case_lookup's reads only",
-      pols === "person_link:case_lookup_read:r:true:xr_case_lookup,person_link_session:case_lookup_read:r:true:xr_case_lookup,runtime_case:case_lookup_read:r:true:xr_case_lookup", pols);
+    const pols = sql(`select string_agg(c.relname || ':' || p.polname || ':' || p.polcmd::text || ':' || pg_get_expr(p.polqual, p.polrelid) || ':' || array_to_string(p.polroles::regrole[], '+'), ',' order by c.relname, p.polname) from pg_policy p join pg_class c on c.oid = p.polrelid where c.relname in ('runtime_case', 'person_link', 'person_link_session')`);
+    // CS-W4 part 2 walls person_link and person_link_session: each also has PF-12's firm policy (the walls' own), never a
+    // second role policy.
+    ok("CS-W3 DW8 pass: one role-only policy on each table the lookups read, for xr_case_lookup's reads only (beside CS-W4's firm wall on the two link tables)",
+      pols === "person_link:case_lookup_read:r:true:xr_case_lookup,person_link:pf12_firm:*:(firm_id = platform_session_firm()):-,person_link_session:case_lookup_read:r:true:xr_case_lookup,person_link_session:pf12_firm:*:(firm_id = platform_session_firm()):-,runtime_case:case_lookup_read:r:true:xr_case_lookup", pols);
     ok("CS-W3 DW8 fail: no CREATE on public; PUBLIC holds no EXECUTE on any of the six; xr_data's members do",
       sql(`select has_schema_privilege('${R}', 'public', 'CREATE')`) === "f"
       && FNS.every((f) => sql(`select has_function_privilege('public', 'case_lookup.${f}', 'EXECUTE')::text || has_function_privilege('xr_app', 'case_lookup.${f}', 'EXECUTE')`) === "falsetrue"));
@@ -230,6 +232,9 @@ async function api() {
   const S = added.body?.subject_id as string;
   for (const [s, d] of [[k1.P, yearsAgo(40)], [S, yearsAgo(38)]]) await call("PUT", `/runtime/cases/${k1.id}/answers/${s}/person.date_of_birth`, { value: d, expectedId: null });
   const A = `partner.w3.${run}@example.com`;
+  // CS-W4 part 2: the case.demo.inbox lines of the case's firm, counted before the inbox is first read.
+  const inboxLines = (firm: string) => Number(sql(`select count(*) from audit_event where action = 'platform.bypass' and detail->>'use' = 'case.demo.inbox' and detail->>'firmId' = '${firm}'`));
+  const firmOfK1 = sql(`select firm_id from runtime_case where id = '${k1.id}'`), before1 = inboxLines(firmOfK1);
   const sent = await call("POST", `/runtime/cases/${k1.id}/people/${S}/link`, { address: A }, "user-P");
   await until(async () => !!tokenIn(await inbox(A)));
   const t = tokenIn(await inbox(A));
@@ -243,6 +248,17 @@ async function api() {
   ok("CS-W3 DW2 pass: the link session reads its own person's questions with the walls on", me.status === 200 && consent.status < 300 && q1.status === 200, { me: me.status, consent: consent.status, q1: q1.status, body: q1.body });
   ok("CS-W3 DW2 fail: the session never reaches another firm's case (404), an unknown token is 404 and an unknown session 401, as today",
     q2.status === 404 && (await call("POST", "/link/code/send", { token: "A".repeat(43) }, null)).status === 404 && (await call("GET", "/link/me", undefined, null, "B".repeat(43))).status === 401, q2);
+
+  // CS-W4 part 2 (CS-W4-pl): demo_message is walled, so the case demo inbox reads as its own bypass use, with a line in
+  // the trail of each firm whose message it lists; an address with no message touches no firm.
+  // (The link's own emails were read above: the token and the code came from them; verifying the code empties the inbox.)
+  ok("CS-W4 part 2 pass (demo inbox): the link's emails were listed with demo_message walled (token and code read), and the case's firm got case.demo.inbox lines",
+    !!t && verified.status < 300 && inboxLines(firmOfK1) > before1, { t: !!t, before: before1, after: inboxLines(firmOfK1) });
+  const all0 = Number(sql(`select count(*) from audit_event where action = 'platform.bypass' and detail->>'use' = 'case.demo.inbox'`));
+  const none = await inbox(`nobody.${run}@example.com`);
+  ok("CS-W4 part 2 fail (demo inbox): an address with no message lists nothing and writes no firm's line; as xr_app with no firm, demo_message reads nothing",
+    none.length === 0 && Number(sql(`select count(*) from audit_event where action = 'platform.bypass' and detail->>'use' = 'case.demo.inbox'`)) === all0
+    && sql(`select count(*) from demo_message`, "xr_app") === "0", { none: none.length });
 
   // DW4: two firms' requests interleaved never swap firms.
   const mixed = await Promise.all(Array.from({ length: 100 }, (_, i) => i % 2 ? call("GET", `/runtime/cases/${k2.id}`, undefined, "user-S") : call("GET", `/runtime/cases/${k1.id}`)));
@@ -676,16 +692,18 @@ async function background(c: Ctx) {
   // the no-firm path is a guard for a case gone mid-queue and for CS-W4's walls; this proves it, the API cannot reach it.)
   const { CaseForms, NO_CASE_FIRM } = await import("../api/src/fill-case.ts");
   let firm: string | null = u(903), ranAs: string | undefined = "never";
-  const marked: { where: { id: string; status: string }; data: { status: string; error: string } }[] = [];
-  const stub = { $queryRaw: async () => [{ firm }], formInstance: { updateMany: async (a: (typeof marked)[number]) => { marked.push(a); return { count: 1 }; } } };
+  // CS-W4 part 3c (breaker M1): the mark goes through the database's fill_copy_no_case_firm(copy) (behind the wall, with no
+  // firm set); its words and its "only when the case has no firm" are proven on a real database in check_csw4_walls.ts.
+  const marked: { sql: string; values: unknown[] }[] = [];
+  const stub = { $queryRaw: async (s: TemplateStringsArray, ...values: unknown[]) => { const q = s.join("?"); if (/fill_copy_no_case_firm/.test(q)) { marked.push({ sql: q, values }); return [{ fill_copy_no_case_firm: 1 }]; } return [{ firm }]; } };
   const queue = new CaseForms(stub as never, {} as never, {} as never) as unknown as { run: (id: string) => Promise<void>; runInCaseFirm: (j: { id: string; caseId: string }) => Promise<void> };
   queue.run = async () => { ranAs = currentFirm(); };
   await withFirm(u(904), () => queue.runInCaseFirm({ id: u(901), caseId: u(902) }));
   ok("CS-W3 DW6 pass (the queue's step): a job runs in its case's firm, not in the firm of the request that started the drain", ranAs === u(903) && marked.length === 0, { ranAs, marked });
   firm = null; ranAs = "never";
   await withFirm(u(904), () => queue.runInCaseFirm({ id: u(901), caseId: u(902) }));
-  ok("CS-W3 DW6 fail: a job whose case has no firm never runs, and its copy is marked failed with NO_CASE_FIRM's words",
-    ranAs === "never" && marked.length === 1 && marked[0].where.id === u(901) && marked[0].where.status === "QUEUED" && marked[0].data.status === "FAILED" && marked[0].data.error === NO_CASE_FIRM, marked);
+  ok("CS-W3 DW6 fail: a job whose case has no firm never runs, and its copy is marked failed (fill_copy_no_case_firm, NO_CASE_FIRM's words; CS-W4 part 3c)",
+    ranAs === "never" && marked.length === 1 && marked[0].values[0] === u(901) && !!NO_CASE_FIRM, marked);
   ok("CS-W3 DW6 fail (the real lookup): case_firm_of_case gives no firm for an unknown case and the case's own firm for a known one",
     sql(`select coalesce(case_lookup.case_firm_of_case('${u(999)}'::uuid)::text, 'none')`, "xr_app") === "none" && sql(`select case_lookup.case_firm_of_case('${c.k1.id}'::uuid)::text`, "xr_app") === sql(`select firm_id::text from runtime_case where id = '${c.k1.id}'`));
 }
@@ -1220,15 +1238,16 @@ const SETS_FIRM: Record<string, string> = { "case-deadlines/reminders": "part 4 
   "sample-validated": "part 4 export and Studio (the finished story's validated file: read in its case's firm, found by case_firm_of_case, since the demo's background run carries no firm; review I1)" };
 // CS-W3 part 4 (review r1 I1 on clients and access): a command-line main block is an entry outside a request too.
 const NO_ENTRY = /onModuleInit|onApplicationBootstrap|setInterval\(|asJob\(|registerJob|void this\.\w+\(|process\.argv\[1\]|import\.meta\.url ===/;
-const ALLOW = `search/party-search form-library health where-used`.split(/\s+/).map((f) => `api/src/${f}.ts`);
+// CS-W4 part 3c (Lead 49 on #5606): health left ALLOW; its fill probe asks fill_queue_probe() and reads no case table.
+const ALLOW = `search/party-search form-library where-used`.split(/\s+/).map((f) => `api/src/${f}.ts`);
 const path = (f: string) => `api/src/${f}.ts`;
 const proven = Object.keys(PROVEN).map(path), setsFirm = Object.keys(SETS_FIRM).map(path);
 function census() {
   const listed = () => execFileSync("bash", [join(STUDIO, "tests", "fixtures", "csw3", "csw3-spike.sh"), "census"], { encoding: "utf8" }).split("\n").slice(2).filter(Boolean).map((l) => l.split("\t")[0]);
   const known = [...ALLOW, ...proven, ...setsFirm], now = listed(), extra = now.filter((f) => !known.includes(f)), stale = known.filter((f) => !now.includes(f));
-  ok("CS-W3 census pass: every case-side file that queries a case table is on ALLOW, PROVEN or SETS_FIRM, and each listed file still queries one (67 files at PF-121 part 1, 69 with CS-D1 part 3's re-upload ask and CS-X1, 70 with PF-11x's firm-sections)", extra.length === 0 && stale.length === 0 && now.length === 70, { extra, stale, n: now.length });
-  ok("CS-W3 census pass (parts 2 to 4): ALLOW only shrinks: 69 at part 1's last count (CS-D1 part 3 and CS-X1 added two on main), 33 after parts 2 and 3, 29 after part 4's queue and notes, 25 after its deadline reminders, 20 after its trust money and money reports, 15 after its documents, 9 after clients and access, 4 after export and Studio (54 PROVEN, 11 SETS_FIRM), 55 PROVEN with PF-11x's firm-sections; no file is on two lists",
-    ALLOW.length === 4 && proven.length === 55 && setsFirm.length === 11 && new Set(known).size === known.length, { allow: ALLOW.length, proven: proven.length, setsFirm: setsFirm.length });
+  ok("CS-W3 census pass: every case-side file that queries a case table is on ALLOW, PROVEN or SETS_FIRM, and each listed file still queries one (67 files at PF-121 part 1, 69 with CS-D1 part 3's re-upload ask and CS-X1, 70 with PF-11x's firm-sections, 69 since CS-W4 part 3c's health probe)", extra.length === 0 && stale.length === 0 && now.length === 69, { extra, stale, n: now.length });
+  ok("CS-W3 census pass (parts 2 to 4): ALLOW only shrinks: 69 at part 1's last count (CS-D1 part 3 and CS-X1 added two on main), 33 after parts 2 and 3, 29 after part 4's queue and notes, 25 after its deadline reminders, 20 after its trust money and money reports, 15 after its documents, 9 after clients and access, 4 after export and Studio (54 PROVEN, 11 SETS_FIRM), 55 PROVEN with PF-11x's firm-sections, 3 after CS-W4 part 3c (health); no file is on two lists",
+    ALLOW.length === 3 && proven.length === 55 && setsFirm.length === 11 && new Set(known).size === known.length, { allow: ALLOW.length, proven: proven.length, setsFirm: setsFirm.length });
   const read = (f: string) => readFileSync(join(STUDIO, f), "utf8");
   const entered = proven.filter((f) => NO_ENTRY.test(read(f))), unset = setsFirm.filter((f) => !/\bwithFirm\(/.test(read(f)));
   ok("CS-W3 census pass (part 2): no PROVEN file has a start-up, timer or queue entry, and every SETS_FIRM file sets its firm (withFirm)", entered.length === 0 && unset.length === 0, { entered, unset });

@@ -187,7 +187,9 @@ try {
     asA(lineRow(u(704), bp, "", "b4")),
   ];
   ok("CS-W2 DW7.3 fail (break r1 M1): as xr_app in firm A, a read, a read value, a check (naming firm B's answer) and a line naming firm B's person are each refused",
-    otherPerson.every((e) => /case_evidence_subject_match: a \w+ row's person must be of its firm/.test(e)), otherPerson.map((e) => e.slice(0, 110)));
+    // CS-W4 part 2 walls client_canonical_answer: firm B's answer reads as none in firm A, so the check's older guard
+    // (answer_check_guard, first in name order) refuses it before the person match does.
+    otherPerson.every((e, i) => /case_evidence_subject_match: a \w+ row's person must be of its firm/.test(e) || (i === 2 && /answer_check: a check names the person's answer to the same fact/.test(e))), otherPerson.map((e) => e.slice(0, 110)));
   ok("CS-W2 DW7.3 pass (break r1 M1): as xr_app in firm A, the same rows naming firm A's own person go in",
     asA(`${docRow(u(705), a.S, "", "", "b5")}; ${readRow(u(706), a, u(705))}; ${valueRow(u(707), a, u(706), u(705), "", "f.b7")}; ${lineRow(u(708), a, "", "b8")}`) === "");
   // Break r1 M3: a document moved onto another firm's person is refused (the fill also runs on an update of its person).

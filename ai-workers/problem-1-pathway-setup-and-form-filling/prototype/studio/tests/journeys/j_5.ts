@@ -15,14 +15,20 @@
 //   DW2: the second step is checked: the sign-in door without it (missing or false) answers 401 TWO_STEP_REQUIRED in
 //       words and no token, and the text "true" 422 naming secondStep (PF-28's input rule) and no token; the control, the same request with it, gives a working token. No fake is
 //       in this path (the stand-in is the provider here), so this is a pass and its control, not a fake-to-real swap.
+//   W5 (R1.5 clause 2; Lead 53, 7 Dec, via desk 3): the second step's refusals, walked on the sign-in card's email,
+//       password and code door (PF-4bs, on the local stand-in): first-time set-up with the key as text, then five wrong
+//       codes (each refused in the door's words, the fifth ends the attempt back on the password step), a code from 4
+//       minutes ago refused in words, the current code signs in; then six wrong passwords get one neutral answer and no
+//       session, the right password from that address too while slowed, and another address still reaches the code step.
+//       Ported from qa's tests/qa/check_qa_r1_5_signin_walk.ts (Lead 6's ruling on #4738, #4754).
 //   The race of a sign-in with Deactivate or Sign out everywhere (break B1, B2) is tests/check_pf4r_lockout_race.ts.
 //       (The guard's own `amr` check on a token is PF-4's check_pf4_identity.ts.)
-// What this cannot show (shape L2, L3): a wrong code, an expired code, repeated wrong tries and a passkey happen on the
-// identity provider's own pages (concept pf-6-staff r2); they need a real Cognito pool (the live proof, C21).
+// What this cannot show: a passkey (PF-4bp part 3's page), and any of this on a real Cognito pool (PF-4bp's staging proof).
 // Sample rows only; US$0, no model call. Repeatable on a kept copy.
 // Run from prototype/ (HEADED=1 opens a visible browser, slowed; on Linux under xvfb-run):
 //   zsh studio/tools/isolated.sh j5 4405 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh j5 4405 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_5.ts j5 4405
 import "reflect-metadata";
+import { createHmac, randomInt } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -89,7 +95,7 @@ async function act(p: Page, button: string, reason?: string) {
 }
 
 const NEW = `j5-officer-${run}@sample-firm.example.com`;
-let newId = "";
+let newId = "", twoId = "";
 sql(`update platform_plan set seats_limit = ${Number(plan[1]) + 5} where id = '${plan[0]}'`);   // lent; given back first in the finally
 try {
   // ---------------------------------------------------------------------------------------------- W1: invite → accept
@@ -212,13 +218,126 @@ try {
   const withStep = await signInApi(NEW, true), mine = withStep.body?.token ? await api(withStep.body.token, "GET", "/platform/me") : { status: 0, body: null };
   ok("J-5 DW2 control: the same request with the second step gives a token that /me accepts as this person, so the refusal above is the second-step check and nothing else",
     withStep.status === 200 && mine.status === 200 && mine.body?.staffId === newId, [withStep.status, mine.status]);
+
+  // ------------------------------------------- W5 (clause 2): wrong code, expired code, repeated wrong tries, in words
+  // The email, password and code door (PF-4bs) on the same card. A fresh person (invited by the Owner, accepted through
+  // the link) so the set-up step shows its key; each browser has its own made-up address (x-forwarded-for), because the
+  // door slows repeated wrong passwords per email and address.
+  const PASS = "Sample-pass-01";
+  const WORDS = { refused: "That didn't work. If you're sure of your password, wait 15 minutes and try again.", code: "That code didn't work. Check the code in your authenticator app and try again." };
+  const totp = (secret: Buffer, at: number) => {
+    const c = Buffer.alloc(8); c.writeBigUInt64BE(BigInt(at));
+    const h = createHmac("sha1", secret).update(c).digest(), o = h[h.length - 1] & 15;
+    return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+  };
+  const unbase32 = (s: string) => {
+    const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"; let bits = 0, v = 0; const out: number[] = [];
+    for (const ch of s.replace(/[\s=]/g, "").toUpperCase()) { v = (v << 5) | B32.indexOf(ch); bits += 5; if (bits >= 8) { out.push((v >>> (bits - 8)) & 255); bits -= 8; } }
+    return Buffer.from(out);
+  };
+  const step = () => Math.floor(Date.now() / 30_000);
+  // Flaky-reason: an authenticator code is good once per 30-second window (RFC 6238); the next sign-in needs the next window.
+  const nextWindow = async () => { const s0 = step(); while (step() === s0) await new Promise((r) => setTimeout(r, 500)); };   // Flaky-reason: waits for the next RFC 6238 window, not for the app
+  const from = () => `198.19.${randomInt(0, 256)}.${randomInt(1, 255)}`;
+  const at = async (addr: string): Promise<Page> => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce", extraHTTPHeaders: { "x-forwarded-for": addr } }), p = await ctx.newPage();
+    p.on("pageerror", (e) => errors.push(String(e))); await p.goto(`${BASE}/account`); await card(p).waitFor({ timeout: 30_000 }); return p;
+  };
+  const errorText = async (p: Page) => ((await p.locator("[data-sign-in-error]").count()) ? (await p.locator("[data-sign-in-error]").innerText()).trim() : "");
+  const waitError = (p: Page, w?: string) => p.waitForFunction((x) => { const e = document.querySelector("[data-sign-in-error]")?.textContent?.trim(); return x ? e === x : !!e; }, w, { timeout: 15_000 });
+  /** Does `act` and waits for the sign-in door's answer, then for the page to paint it. */
+  const answered = async (p: Page, act: () => Promise<unknown>) => {
+    await Promise.all([p.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname.startsWith("/api/platform/session/sign-in")), act()]);
+    await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  };
+  const held = (p: Page) => p.evaluate(() => JSON.stringify({ ...sessionStorage }).includes("xr-staff-session")).catch(() => false);
+  const signedInAs = (p: Page, email: string) => p.locator("[data-account]", { hasText: email }).waitFor({ timeout: 20_000 }).then(() => true, () => false);
+  const password = async (p: Page, email: string, pw: string) => {
+    await p.getByLabel("Email", { exact: true }).fill(email); await p.getByLabel("Password", { exact: true }).fill(pw);
+    await p.getByRole("button", { name: "Next", exact: true }).click();
+  };
+  const verify = (p: Page) => p.getByRole("button", { name: /^(Verify|Finish set-up)$/ }).first();
+
+  const TWO = `j5-twostep-${run}@sample-firm.example.com`;
+  const inv = await api((await signInApi(R_EMAIL)).body?.token as string, "POST", "/platform/staff/invitations", { email: TWO, roles: ["CASE_OFFICER"] });
+  let link2 = "";
+  for (let i = 0; i < 150 && !link2 && inv.status < 300; i++) {
+    const r = await fetch(`${BASE}/api/demo/platform-inbox?address=${encodeURIComponent(TWO)}`);
+    const mails = r.status === 200 ? ((await r.json()) as { messages: { body: string }[] }).messages : [];
+    link2 = /\/invitation#t=[A-Za-z0-9_-]{43}/.exec(mails.map((m) => m.body).join("\n"))?.[0] ?? "";
+    if (!link2) await new Promise((r) => setTimeout(r, 200));
+  }
+  const acc = await fresh(); await acc.goto(`${BASE}${link2}`); await acc.locator("[data-accept-continue]").click();
+  await acc.waitForURL(/\/home$/, { timeout: 30_000 }); await acc.context().close();
+  twoId = sql(`select coalesce((select id::text from platform_staff where email = '${TWO}'), '')`);
+  ok("J-5 W5 step 0: a second invitee (Case Officer) accepts through the email's link", !!twoId, inv.status);
+
+  // W5 step 1: first sign-in on the email-and-password door; the password alone gives no session; set-up with the key.
+  const c1 = await at(from());
+  await password(c1, TWO, PASS);
+  await c1.locator('[data-step="set-up"]').waitFor({ timeout: 15_000 });
+  const key = (await c1.locator("[data-set-up-key] [aria-hidden]").innerText()).replace(/\s/g, ""), secret = unbase32(key);
+  ok("J-5 W5 step 1: email and password open the set-up step with the key as text, and no session yet (the second step is still due)", /^[A-Z2-7]{16,}$/.test(key) && !(await held(c1)));
+  await c1.locator("[data-code-field]").fill(totp(secret, step())); await verify(c1).click();
+  ok("J-5 W5 step 1: the authenticator code finishes set-up and signs them in", await signedInAs(c1, TWO));
+  await c1.context().close();
+
+  // W5 step 2: five wrong codes on one attempt.
+  const c2 = await at(from());
+  await password(c2, TWO, PASS); await c2.locator('[data-step="code"]').waitFor({ timeout: 15_000 });
+  const good = new Set([-2, -1, 0, 1, 2].map((d) => totp(secret, step() + d)));
+  let bad = 100000; const nextBad = () => { while (good.has(String(bad))) bad++; return String(bad++); };
+  const said: string[] = [];
+  for (let i = 0; i < 5; i++) {
+    if (!(await c2.locator('[data-step="code"]').count())) break;
+    await c2.locator("[data-code-field]").fill(nextBad());
+    await answered(c2, () => verify(c2).click()); await waitError(c2); said.push(await errorText(c2));
+    if (i === 0) { await shot(c2, "W5-wrong-code-1440"); await axeOf(c2, "W5 a wrong code on the code step"); }
+  }
+  ok(`J-5 W5 step 2: a wrong code is refused on the code step in words: "${WORDS.code}"`, said.length === 5 && said.slice(0, 4).every((s) => s === WORDS.code), said);
+  const backOnPassword = (await c2.locator('[data-step="password"]').count()) === 1, lastSaid = await errorText(c2);
+  await shot(c2, "W5-fifth-wrong-code-1440");
+  ok("J-5 W5 step 2: the fifth wrong code ends the attempt: back on the password step, the email kept, no session, in words",
+    backOnPassword && (await c2.getByLabel("Email", { exact: true }).inputValue()) === TWO && !(await held(c2)) && lastSaid.length > 10, { backOnPassword, lastSaid });
+  ok("J-5 W5 step 2 (underneath): the refused codes left audit lines (platform.staff.sign_in_refused)", Number(sql(`select count(*) from audit_event where entity_key = '${twoId}' and action = 'platform.staff.sign_in_refused'`)) >= 1);
+
+  // W5 step 3: an expired code (from 4 minutes ago), then the current one.
+  await password(c2, TWO, PASS); await c2.locator('[data-step="code"]').waitFor({ timeout: 15_000 });
+  let old = step() - 8; while (good.has(totp(secret, old))) old--;
+  await c2.locator("[data-code-field]").fill(totp(secret, old)); await answered(c2, () => verify(c2).click()); await waitError(c2);
+  await shot(c2, "W5-expired-code-1440");
+  ok("J-5 W5 step 3: a code from 4 minutes ago (expired) is refused in words, still on the code step, no session",
+    (await errorText(c2)) === WORDS.code && (await c2.locator('[data-step="code"]').count()) === 1 && !(await held(c2)), await errorText(c2));
+  await nextWindow();   // the set-up's code may be this window's; a used code is refused
+  await c2.locator("[data-code-field]").fill(totp(secret, step())); await verify(c2).click();
+  ok("J-5 W5 step 3 control: the current code then signs in, so the refusals above are the code check and nothing else", await signedInAs(c2, TWO));
+  await c2.context().close();
+
+  // W5 step 4: repeated wrong passwords from one address.
+  const slowAddr = from(), c3 = await at(slowAddr);
+  const tries: string[] = [];
+  for (let i = 0; i < 6; i++) { await answered(c3, () => password(c3, TWO, `Wrong-${run}-${i}`)); await waitError(c3); tries.push(await errorText(c3)); }
+  await shot(c3, "W5-repeated-wrong-passwords-1440");
+  await axeOf(c3, "W5 repeated wrong passwords");
+  ok(`J-5 W5 step 4: six wrong passwords each get the one neutral answer in words ("${WORDS.refused}"), never a code step or a session`,
+    tries.length === 6 && tries.every((x) => x === WORDS.refused) && (await c3.locator('[data-step="code"]').count()) === 0 && !(await held(c3)), tries);
+  await answered(c3, () => password(c3, TWO, PASS)); await waitError(c3).catch(() => {});
+  ok("J-5 W5 step 4: while slowed, the right password from that address gets the same words and no code step",
+    (await c3.locator('[data-step="code"]').count()) === 0 && (await errorText(c3)) === WORDS.refused && !(await held(c3)), await errorText(c3));
+  const c4 = await at(from()); await password(c4, TWO, PASS);
+  ok("J-5 W5 step 4 control: the same person from another address still reaches the code step (the limit is per email and address)",
+    await c4.locator('[data-step="code"]').waitFor({ timeout: 15_000 }).then(() => true, () => false));
+  await c3.context().close(); await c4.context().close();
 } finally {
   // Repeatable: the lent seats go back first, then the walk's new person leaves (seat freed), whatever failed above;
   // a failed clean-up is its own FAIL line and never hides the first failure (review m3).
   sql(`update platform_plan set seats_limit = ${Number(plan[1])} where id = '${plan[0]}'`);
   let left: Ans = { status: 200, body: null };
   try {
-    if (newId && sql(`select status from platform_staff where id = '${newId}'`) === "ACTIVE") left = await api((await signInApi(R_EMAIL)).body?.token as string, "POST", `/platform/staff/${newId}/deactivate`, { reason: "J-5 walk done (Sample)" });
+    for (const id of [newId, twoId]) {
+      if (id && sql(`select status from platform_staff where id = '${id}'`) === "ACTIVE") left = await api((await signInApi(R_EMAIL)).body?.token as string, "POST", `/platform/staff/${id}/deactivate`, { reason: "J-5 walk done (Sample)" });
+      if (left.status !== 200) break;
+    }
   } catch (e) { left = { status: 0, body: String(e) }; }
   ok("J-5 clean-up: the walk's new person is deactivated and the lent seats are given back", left.status === 200 && sql(`select seats_limit from platform_plan where id = '${plan[0]}'`) === plan[1], left.status);
 }

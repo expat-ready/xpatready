@@ -11,7 +11,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Notice } from "@/components/ui/controls";
 import { useTabActive } from "@/components/workspace";
 import { staffApi, StaffApiError } from "../session";
-import { kindLabel, kindWords, listWords, MyTerms, safeUrl } from "./contract";
+import { kindLabel, kindWords, listWords, MyTerms, safeUrl, versionWords } from "./contract";
 
 const KEY = (token: string | null) => ["fo", "me", "terms", token] as const;   // under ["fo", "me"]: the frame re-checks it on every move
 
@@ -93,7 +93,7 @@ export function TermsPage({ token, terms, signOut, leaving }: { token: string | 
                 const href = safeUrl(t.url);
                 return (
                   <li key={t.id} className="rounded-lg border border-border p-3 text-sm" data-terms-item={t.kind}>
-                    <span className="font-medium">{kindLabel(t.kind)}</span>{" · version "}<bdi>{t.version.trim() || "not named"}</bdi>
+                    <span className="font-medium">{kindLabel(t.kind)}</span>{" · version "}<bdi>{versionWords(t.version.trim()) || "not named"}</bdi>
                     <span className="text-text-muted">{" · published "}{new Date(t.publishedAt).toLocaleDateString()}</span>
                     <span className="block">{href ? <a href={href} target="_blank" rel="noopener noreferrer" className="text-text-link underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">Read the {kindWords(t.kind)} (opens in a new tab)</a> : <span className="text-text-muted">The link to this text is not available.</span>}</span>
                   </li>

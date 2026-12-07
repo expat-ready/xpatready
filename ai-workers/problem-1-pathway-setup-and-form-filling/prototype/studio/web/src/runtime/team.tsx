@@ -100,7 +100,7 @@ function TeamDialog({ caseId, close }: { caseId: string; close: () => void }) {
           <section aria-labelledby="t-rep" className="space-y-2">
             <h3 id="t-rep" className="font-semibold">Representative of record</h3>
             <p>{t!.representative ? <>{t!.representative.name} · {licenceText(t!.representative.licence)} <span className="text-text-muted">since {when(t!.representative.since)}</span></> : "None yet."}</p>
-            {t!.imm5476.facts ? <p className="text-xs text-text-muted">IMM 5476 fills: membership number {t!.imm5476.facts["representative.membership_id"]}, category {t!.imm5476.facts["representative.representative_category"]?.toUpperCase()} (Sample).</p> : null}
+            {t!.imm5476.facts ? <p className="text-xs text-text-muted">IMM 5476 fills: membership number {t!.imm5476.facts["representative.membership_id"]}, category {t!.imm5476.facts["representative.representative_category"]?.toUpperCase()}.</p> : null}
             {t!.may_assign ? (repChoices.length ? (
               <form className="grid gap-2 sm:grid-cols-[1fr_2fr_auto] sm:items-end" onSubmit={(e) => { e.preventDefault(); change.mutate(undefined, { onError: onErr("rep") }); }}>
                 <Field label="Change to" error={err.repUser || null}><Select value={rep} onChange={(e) => setRep(e.target.value)}><option value="">Choose…</option>{repChoices.map((u) => <option key={u.id} value={u.id}>{u.name} · {licenceText(u.licence)}</option>)}</Select></Field>

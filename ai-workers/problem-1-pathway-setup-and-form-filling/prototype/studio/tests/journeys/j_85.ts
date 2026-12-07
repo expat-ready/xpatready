@@ -88,7 +88,7 @@ const consoleGoto = async (path: string) => {
   await p.goto(`${BASE}${path}`); await p.waitForLoadState("networkidle").catch(() => undefined); await p.waitForTimeout(500);
   const email = p.getByLabel("Work email");
   if (ourEmail && await email.count() && !(await p.getByLabel("Firm key").count())) {
-    await email.fill(ourEmail); await p.getByRole("button", { name: "Sign in" }).click();
+    await email.fill(ourEmail); await p.getByRole("button", { name: "Sign in", exact: true }).click();
     await p.waitForLoadState("networkidle").catch(() => undefined); await p.waitForTimeout(800);
   }
 };

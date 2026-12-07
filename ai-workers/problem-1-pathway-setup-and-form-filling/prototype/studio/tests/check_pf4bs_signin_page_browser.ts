@@ -137,8 +137,10 @@ try {
   const c1 = step(); await p.locator("[data-code-field]").fill(totp(secret, c1)); await p.getByRole("button", { name: "Finish set-up" }).click();
   ok("PF-4bs 3a pass: the code from the key finishes set-up and signs the person in (My account shows them)", await signedInAs(p, who));
   const store = await kept(p);
-  ok("PF-4bs 3a: neither password nor attempt is kept in storage or the address; only the session token is",
-    store.includes("xr-staff-session") && !store.includes(LOCAL_SAMPLE_PASSWORD) && !store.includes(wrong) && !doors(p, "sign-in/code").some((s) => s.body && store.includes(JSON.parse(s.body).attempt)));
+  // PF-4br part 2: a session from this page is kept in memory only (refreshed through the HttpOnly cookie); storage holds only
+  // the "signed in here" mark, "1"
+  ok("PF-4bs 3a: neither password, attempt nor session token is kept in storage or the address (PF-4br part 2: memory only)",
+    !store.includes("xr-staff-session") && /"xr-staff-signed-in":"[0-9a-z]{4,16}"/.test(store) && !/eyJ/.test(store) && !store.includes(LOCAL_SAMPLE_PASSWORD) && !store.includes(wrong) && !doors(p, "sign-in/code").some((s) => s.body && store.includes(JSON.parse(s.body).attempt)));
 
   // ------------------------------------------------------------------- second sign-in, keyboard only at 375 → the code step
   const k = await newPage(375); await k.goto(`${BASE}/account`);
@@ -248,7 +250,7 @@ try {
   // ------------------------------------------------------------------- the stand-in below still signs in (the demo's way)
   const s = await newPage(); await s.goto(`${BASE}/account`);
   await s.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 20_000 });
-  await s.getByLabel("Firm key").fill("sample-firm"); await s.getByLabel("Work email").fill(R); await s.getByRole("button", { name: "Sign in" }).click();
+  await s.getByLabel("Firm key").fill("sample-firm"); await s.getByLabel("Work email").fill(R); await s.getByRole("button", { name: "Sign in", exact: true }).click();
   ok("PF-4bs 3a: the local stand-in below the password still signs in by firm key and email (its button and labels unchanged)", await signedInAs(s, R));
   ok("PF-4bs 3a: no page error in any browser", errors.length === 0, errors);
 } finally {

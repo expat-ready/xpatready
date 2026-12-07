@@ -76,7 +76,7 @@ const OWNER = "representative@sample-firm.example.com", OFFICER = "user-o@sample
     await shot("1-no-session");
     await axe("the panel with the inline sign-in", "[data-case-decision]");
     await panel.getByLabel("Firm key").fill("sample-firm"); await panel.getByLabel("Work email").fill(OFFICER);
-    await panel.getByRole("button", { name: "Sign in" }).click();
+    await panel.getByRole("button", { name: "Sign in", exact: true }).click();
     await panel.locator("[data-decision-filing]").first().waitFor({ timeout: 30000 });
     ok(`DS3 pass at ${width}: signed in, the rows replace the sign-in in place; "Signed in as" names the staff member`, (await panel.locator("[data-sign-in-card]").count()) === 0 && /Signed in as .+ \(firm staff\)/.test(await panel.innerText()));
 
@@ -188,7 +188,9 @@ const OWNER = "representative@sample-firm.example.com", OFFICER = "user-o@sample
       await panel.locator("[data-act='close']").click(); await dialog.waitFor();
       await dialog.locator("[data-act-text]").fill("Refused; client informed (Sample).");
       // Another tab adds a filing that has no decision yet (a person added to the case: C6.13's Add filing, in SQL here).
-      sql(`set session_replication_role = replica; insert into filing (id, workspace_id, case_id, submission_group_id, subject_id, combination_key, mode, stage_id) select gen_random_uuid(), workspace_id, case_id, submission_group_id, gen_random_uuid(), combination_key, mode, stage_id from filing where id = '${R.filing}'`);
+      // CS-W4 part 2 (batch run 47777288985, Lead 50): the filing keeps its case's firm, as the app's Add filing writes it in
+      // the request's firm; without it the row has no firm and the wall on filing hides it from the case's firm.
+      sql(`set session_replication_role = replica; insert into filing (id, workspace_id, case_id, submission_group_id, subject_id, combination_key, mode, stage_id, firm_id) select gen_random_uuid(), workspace_id, case_id, submission_group_id, gen_random_uuid(), combination_key, mode, stage_id, firm_id from filing where id = '${R.filing}'`);
       await dialog.getByRole("button", { name: "Close the case" }).click();
       await dialog.locator("[data-act-refusal]").waitFor({ timeout: 15000 });
       ok("DS5 fail: Close with a filing undecided shows \"Every filing needs a decision…\" in the dialog and changes nothing",
@@ -211,7 +213,7 @@ const OWNER = "representative@sample-firm.example.com", OFFICER = "user-o@sample
         out.status < 300 && /^Close the case was not sent: nothing was recorded\./.test(await panel.locator("[data-decision-session-lost]").innerText()) && (await panel.locator("[data-sign-in-card]").count()) === 1 && sql(`select status from runtime_case where id = '${R.id}'`) === "OPEN", out.status);
       await axe("the panel after the session ended", "[data-case-decision]");
       await panel.getByLabel("Firm key").fill("sample-firm"); await panel.getByLabel("Work email").fill(OWNER);
-      await panel.getByRole("button", { name: "Sign in" }).click();
+      await panel.getByRole("button", { name: "Sign in", exact: true }).click();
       await dialog.locator("[data-act-restored]").waitFor({ timeout: 30000 });
       ok("DS5 pass (review M2): signed in again, Close the case opens again with the reason typed before; nothing sent yet",
         (await dialog.locator("[data-act-text]").inputValue()) === "Session test (Sample)." && sql(`select status from runtime_case where id = '${R.id}'`) === "OPEN");
