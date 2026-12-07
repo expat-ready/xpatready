@@ -36,6 +36,11 @@ import { seedSampleFirms } from "./platform/seed-sample-firms.ts";
 import { logPort } from "./platform/observability/log.ts";
 import { dbRuleOf } from "./platform/observability/redact.ts";
 import { addSampleConsultationTypeSafely } from "./front-office/booking-seed.ts";
+import { readDemoFrontOffice, seedDemoFrontOfficeSafely } from "./demo-front-office.ts";
+import { Leads } from "./front-office/sales/leads.ts";
+import { Prospects } from "./front-office/sales/prospects.ts";
+import { ProspectEdit } from "./front-office/sales/prospect-edit.ts";
+import { IdentityChecks } from "./front-office/compliance/identity/service.ts";
 /** CS-W1: PF-3's Sample seed (adds only what is missing) on the demo's bypass use (it writes both Sample firms' platform
  *  rows), then the cases' platform firm. Never in a production configuration (sampleSeedDecision's refusal; breaker m1). */
 const seedSampleFirmsAsDemo = async (db: Db) => {
@@ -452,6 +457,7 @@ export class Demo implements OnModuleInit {
   private async loadConfigured(actor: Actor, workspaceId: string, t0: number, log: string[]) {
     if (!this.steps.length) throw new Error("the configured checkpoint has no steps (Demo.onModuleInit did not read api/src/features/checkpoint)"); // review m7
     await seedSampleFirmsAsDemo(this.db);   // CS-W1 part 1: the checkpoint's cases find their platform firm (PF-3's idempotent seed)
+    await this.frontOffice("configured load");   // IR-2c: the Sample firm's pipeline, once (demo-front-office.ts)
     const ctx = { actor, workspaceId, t0, log, db: this.db, audit: this.audit, result: {}, story: this.storyAsked ? "finished" : undefined,
       get: <T>(cls: new (...a: never[]) => T) => this.moduleRef.get(cls, { strict: false }), settled: (id: string) => this.settled(id) } as CheckpointContext;
     // Before anything is written, a step may swap an official file in the six's load (row 17's IMM 5476 2021).
@@ -601,6 +607,7 @@ export class Demo implements OnModuleInit {
     const dir = VAR("demo");
     if (dir.startsWith(join(VAR_ROOT, "workspaces")) && existsSync(dir)) rmSync(dir, { recursive: true, force: true });
     await (await import("./platform/identity/demo-reset.ts")).resetSampleFirmSettings(this.db);   // P-571 (1), PF-4: Sample firm settings back to seed through the settings write path (each change audited; platform audit lines are never deleted)
+    await this.frontOffice("reset");   // IR-2c: the Sample firm's pipeline, once per firm: a second reset changes nothing (demo-front-office.ts)
     this.ws.forget();
     const fresh = await this.ws.id();
     const after = { scope: await this.scope(fresh), preserved: this.preserved() };
@@ -610,6 +617,17 @@ export class Demo implements OnModuleInit {
     appendFileSync(join(VAR_ROOT, "reset-log.jsonl"), JSON.stringify({ at: new Date().toISOString(), by: actor.id, old_workspace: workspaceId, ...result, removed: before.scope.rows }) + "\n");
     await this.audit.log(fresh, actor.id, "reset", "demo workspace", null, `${actor.name} reset the demo: ${result.removed_rows} rows and ${result.removed_files} working files removed; ${result.remaining_rows} rows remain; preserved evidence ${unchanged ? "byte-identical" : "CHANGED"} (${after.preserved.map((p) => p.files).reduce((a, b) => a + b, 0)} files fingerprinted)`, result);
     return result;
+  }
+
+  /** IR-2c (Lead 44 on #5580): the Sample firm's front office (samples/demo-front-office.json) through the front office's
+   *  own services, found by class as the checkpoint's steps find theirs; never in a production configuration (as
+   *  seedSampleFirmsAsDemo); never throws (a failure is logged, the reset or load goes on). */
+  private async frontOffice(where: string) {
+    if (!sampleSeedDecision(process.env, { forceOn: true }).run) return;
+    const get = <T>(cls: new (...a: never[]) => T): T | null => { try { return this.moduleRef.get(cls, { strict: false }); } catch { return null; } };
+    const [leads, prospects, edit, identity] = [get(Leads), get(Prospects), get(ProspectEdit), get(IdentityChecks)];
+    const firmId = await firmIdByKey(this.db, readDemoFrontOffice().firmKey).catch(() => null);
+    await seedDemoFrontOfficeSafely(this.db, firmId, leads && prospects && edit && identity ? { leads, prospects, edit, identity } : null, `demo ${where}`);
   }
 
   /** CS-W3 part 3 (contract v0.1 §8 step 6, spike cause 2; P-575, AG-1-45): the demo workspace's case side, deleted once per
