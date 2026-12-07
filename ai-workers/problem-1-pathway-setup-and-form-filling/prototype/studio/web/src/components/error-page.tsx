@@ -8,6 +8,7 @@ import { homePageHref, referenceOf } from "@/modules/front-door/root";
 /** Rendered by TabBoundary outside the failed page's own context, so it reads the target from plain props and uses <a>. */
 export function ErrorPage({ at, home }: { at: string; home: string | null }) {
   const [when] = React.useState(() => new Date().toISOString().slice(0, 19).replace("T", " "));
+  React.useEffect(() => { document.title = "This page could not be shown · ExpatReady"; return () => { document.title = "ExpatReady"; }; }, []);   // break m3
   return (
     <main className="mx-auto my-12 max-w-[36rem] rounded-xl border border-border bg-surface-raised p-6 text-center" data-ws-failed data-error-page>
       <h1 className="text-lg font-semibold">This page could not be shown</h1>

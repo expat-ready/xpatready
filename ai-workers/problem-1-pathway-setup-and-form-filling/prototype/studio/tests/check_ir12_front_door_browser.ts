@@ -116,8 +116,20 @@ const keptTabs = async (p: Page) => p.evaluate((k) => ((JSON.parse(sessionStorag
   await settle(p, "/", (u) => u.pathname === "/content");
   await p.waitForTimeout(500);
   const kept = await keptTabs(p);
-  ok("IR-12 BR-5 m2 pass: kept tabs [/content, / shown] → one open item, at /content (no ghost tab)", path(p) === "/content" && kept.length === 1 && kept[0] === "/content", { at: path(p), kept });
+  ok("IR-12 BR-5 m2 pass: kept tabs [/content, / shown] → one open item, at /content (no ghost tab)", path(p) === "/content" && kept.length === 1 && kept[0] === "/content" && await p.locator('[data-ws-tab="irB"]').count() === 0 && await p.locator("[data-ws-tab]").count() <= 1, { at: path(p), kept, live: await p.locator("[data-ws-tab]").count() });
   // Fail side: the same seed with no /content tab keeps two items only when they are different pages (the `/` tab moves).
+  await ctx.close();
+}
+
+// Break m4: the author with no stored person and a kept Content tab opens `/`: the landing, and `/` is never kept as a tab.
+{
+  const { ctx, p } = await open();
+  await ctx.addInitScript((k) => { if (!sessionStorage.getItem("ir12-seeded")) { sessionStorage.setItem("ir12-seeded", "1"); sessionStorage.setItem(k, JSON.stringify({ tabs: [{ id: "irA", path: "/structure", title: "Program structure" }], active: "irA" })); } }, KEPT);
+  await settle(p, "/", (u) => u.pathname === "/");
+  const door = await p.locator("[data-front-door]").waitFor({ timeout: 15_000 }).then(() => true, () => false);
+  await p.waitForTimeout(500);
+  const kept = await keptTabs(p);
+  ok("IR-12 BR-3 pass (break m4): the landing shows, the kept Content tab is not taken over, and `/` is never a kept tab", door && kept.includes("/structure") && !kept.includes("/"), kept);
   await ctx.close();
 }
 
@@ -203,6 +215,7 @@ const keptTabs = async (p: Page) => p.evaluate((k) => ((JSON.parse(sessionStorag
   const text = shown ? await p.locator("[data-error-page]").innerText() : "";
   ok("IR-12 BR-7 pass: on a local copy /_throw shows the error page: its words, Reload, the way home and a reference", shown && text.includes("This page could not be shown") && await p.locator("[data-error-reload]").count() === 1 && await p.locator("[data-error-home]").getAttribute("href") === "/" && /Reference: \d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC · \/_throw/.test(text), text);
   ok("IR-12 BR-7 pass: never a stack or the code's message on the page", !/at [A-Za-z]+ \(|Error:|fails on purpose/.test(text));
+  ok("IR-12 BR-7 (break m3): the browser tab names the error page", await p.title() === "This page could not be shown · ExpatReady", await p.title());
   const axe = await new AxeBuilder({ page: p }).include("[data-error-page]").withTags(TAGS).analyze();
   ok("IR-12 BIC-20 pass: the error page has no axe-core violation", axe.violations.length === 0, axe.violations.map((v) => v.id));
   await settle(p, "/content", (u) => u.pathname === "/content");
@@ -215,6 +228,13 @@ const keptTabs = async (p: Page) => p.evaluate((k) => ((JSON.parse(sessionStorag
   await prod.p.waitForTimeout(500);
   ok("IR-12 BR-7 fail side: where /api/demo is not served, /_throw is the not-found page, never the error page", await prod.p.locator("[data-not-found]").count() === 1 && await prod.p.locator("[data-error-page]").count() === 0);
   await prod.ctx.close();
+  // Break m5: a failing API (a 502 on the demo status) is not a local copy either.
+  const down = await open();
+  await down.p.route("**/api/demo/status", (r) => r.fulfill({ status: 502, body: "" }));
+  await settle(down.p, "/_throw", (u) => u.pathname === "/_throw");
+  await down.p.waitForTimeout(500);
+  ok("IR-12 BR-7 fail side (break m5): a 502 on the demo status keeps /_throw the not-found page", await down.p.locator("[data-not-found]").count() === 1 && await down.p.locator("[data-error-page]").count() === 0);
+  await down.ctx.close();
 }
 
 ok("IR-12 pass: no page error on the walk (other than /_throw's own)", errors.length === 0, errors.slice(0, 5));

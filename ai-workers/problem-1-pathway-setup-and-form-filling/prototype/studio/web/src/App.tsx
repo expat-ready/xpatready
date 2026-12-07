@@ -4,7 +4,7 @@ import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from
 import { Activity, BookOpen, Boxes, CheckSquare, ChevronDown, DoorOpen, Scale, Database, FileStack, FileText, Inbox, Layers, ListTree, Moon, RotateCcw, Sparkles, Sun, Upload } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { MenuRoot } from "@/components/ui/menu-root";   // PF-31: open only while its workspace tab is shown
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, getActor, personChosen, useAction, useActorId, useApi, useDemoOn, useToast } from "@/lib/api";
 import { Button, Dialog, Input, Notice, Pill, Table } from "@/components/ui/controls";
 import { Spinner } from "@/components/ui/spinner";
@@ -70,8 +70,10 @@ function ContentOrNotFound() {
 /** IR-12 BR-7 scaffolding (Lead 52, Q2): a Local-only page that fails on purpose, to prove the error page. Off a local copy
  *  (where /api/demo is not served) it is the not-found page. */
 function ThrowRoute() {
-  const local = useDemoOn();
-  if (local) throw new Error("IR-12: the Local-only /_throw page fails on purpose");
+  // Break m3, m5: only a demo status that answers OK is a local copy (a failing API is not); nothing is drawn until it answers.
+  const q = useQuery({ queryKey: ["ir12-throw-local"], queryFn: async () => (await fetch("/api/demo/status", { headers: { "x-actor": getActor() } })).ok, staleTime: Infinity, retry: 0 });
+  if (q.isPending) return null;
+  if (q.data === true) throw new Error("IR-12: the Local-only /_throw page fails on purpose");
   return <NotFoundPage />;
 }
 
@@ -87,7 +89,7 @@ function Shell() {
     // P-125 (founder, 27 Oct): the menu in setup order: names first (the one place they enter), then the combinations,
     // then what waits for a second person.
     { to: "/structure", label: "Program structure", icon: ListTree },
-    { to: "/content", label: "Immigration programs", icon: Layers, match: (p: string) => p === "/content" || p.startsWith("/c/") },
+    { to: "/content", label: "Immigration programs", icon: Layers, match: (p: string) => p.replace(/\/+$/, "") === "/content" || p.startsWith("/c/") },
     { to: "/review", label: "To review", icon: Inbox, badge: queue.data?.counts.needs || undefined },
     { to: "/library/fields", label: "Fields", icon: Database },
     { to: "/library/sections", label: "Sections", icon: Boxes },

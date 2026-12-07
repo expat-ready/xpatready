@@ -108,7 +108,8 @@ function load(): { tabs: Tab[]; active: string; dropped: boolean } {
   // new tab on every page load); a shown tab holding a draft is kept and the address gets a tab of its own.
   const act = tabs.find((t) => t.id === keptActive);
   // FO-6cs (review round 2 nit): a client's signing link never takes over the shown tab (that tab stays kept; the link's own tab is never stored).
-  if (act && !draftsAt(itemOf(act.path)).length && !SIGN_LINK.test(itemOf(cur))) { act.path = cur; act.title = guess(cur); act.state = usr; return { tabs, active: act.id, dropped: false }; }
+  // IR-12 (break m4): nor does the front door (it is never a kept tab).
+  if (act && !draftsAt(itemOf(act.path)).length && !SIGN_LINK.test(itemOf(cur)) && !isFrontDoor(itemOf(cur))) { act.path = cur; act.title = guess(cur); act.state = usr; return { tabs, active: act.id, dropped: false }; }
   const t: Tab = { id: newId(), path: cur, title: guess(cur), nav: 0, type: NavigationType.Pop, scroll: 0, state: usr };
   let dropped = false;
   if (tabs.length >= TAB_CAP) {   // break M2: at the cap, a tab without unsaved changes makes room, and the person is told
@@ -134,7 +135,7 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
     // The signed-out list ("local": the Studio and the case area) never keeps a staff page's address (breaker m1 on 30ab3cde2:
     // a reload after Sign out wrote it there).
     // FO-6cs (review I1): the client's signing page is never kept in any list: its address holds the link's token.
-    const kept = (shownOwner.current === "local" ? tabs.filter((t) => !STAFF.test(itemOf(t.path))) : tabs).filter((t) => !SIGN_LINK.test(itemOf(t.path)));
+    const kept = (shownOwner.current === "local" ? tabs.filter((t) => !STAFF.test(itemOf(t.path))) : tabs).filter((t) => !SIGN_LINK.test(itemOf(t.path)) && !isFrontDoor(itemOf(t.path)));   // IR-12 (break m4): the front door is never a kept tab
     if (shownOwner.current !== NOBODY) try { sessionStorage.setItem(storeOf(shownOwner.current), JSON.stringify({ tabs: kept.map(({ id, path, title }) => ({ id, path, title })), active })); } catch { /* not kept */ }
   }, [tabs, active]);
   React.useEffect(() => { setMounted((m) => (m.has(active) ? m : new Set(m).add(active))); }, [active]);
