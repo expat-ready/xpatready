@@ -12,6 +12,8 @@ import { client } from "../tests/runtime/api.ts";
 import { loadStream, streamFiles } from "../tests/runtime/setup_provincial_streams.ts";
 
 const PORT = Number(process.argv[2] ?? process.env.STUDIO_PORT ?? 4400), DB = process.argv[3] ?? "xr_studio_demo";
+// Review nit 3: reads and writes on one copy only: another port names its own database, and the demo database goes with :4400.
+if ((PORT === 4400) !== (DB === "xr_studio_demo")) { console.log(`demo provincial streams: refused: port ${PORT} with database ${DB} (the demo is 4400 with xr_studio_demo; a copy names its own)`); process.exit(2); }
 if ((process.env.PLATFORM_ENVIRONMENT ?? "local") !== "local") { console.log("demo provincial streams: skipped (not a local configuration)"); process.exit(0); }
 const { call, sql } = client(PORT, DB);
 let bad = 0;

@@ -1,7 +1,8 @@
 // QA-908 (R1.107 clause 1, P-782 (1); lane Q-107): on the copy given, a person signed in as the Sample firm's Owner opens a
 // lead, presses Assess, and the panel offers each of the five provincial streams (samples/provincial-streams/*.json) as
 // "Assessment only". The founder's 7 Dec sample found only "Visitor visa · release 2" on the demo (:4400).
-// Read-only on the demo: it signs in (as a person does), opens a lead and the Assess panel, and presses nothing else.
+// On the demo it only signs in (as a person does: a staff session), then opens a lead and the Assess panel and makes no
+// other write.
 // `--setup` (refused on :4400) prepares a fresh isolated copy as the demo is: Demo › Reset to the six, the Sample firms, the
 // demo's streams step (tools/demo-provincial-streams.ts, as start.sh runs it) and one Sample lead.
 //   tsx --tsconfig api/tsconfig.json tests/qa/check_qa908_demo_streams.ts <port> <database> [--setup]
@@ -19,7 +20,7 @@ import launchLib from "../../acceptance/lib/launch-options.cjs";
 
 const PORT = Number(process.argv[2] ?? 4400), DBNAME = process.argv[3] ?? "xr_studio_demo", SETUP = process.argv.includes("--setup");
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..", "..");
-if (SETUP && PORT === 4400) { console.log("refused: --setup writes; never on the demo (:4400)"); process.exit(2); }
+if (SETUP && (PORT === 4400 || DBNAME === "xr_studio_demo")) { console.log("refused: --setup writes; never on the demo (:4400)"); process.exit(2); }
 const { ok, summary } = recorder();
 const { sql: rawSql } = client(PORT, DBNAME);
 const sql = (q: string) => rawSql(q).split("\n")[0].trim();
@@ -39,7 +40,7 @@ if (SETUP) {
   sql(`insert into fo_lead (id, firm_id, person_id, door, source, owner_staff_id, created_by, updated_at) values (gen_random_uuid(), '${firm()}', '${pid}', 'MANUAL', 'WEBSITE', '${owner}', 'qa', now()) returning id`);
 }
 
-// Read-only from here: the Owner of the Sample firm, the newest lead the Owner owns (any firm lead if none).
+// No write from here but the sign-in: the Owner of the Sample firm, the newest lead the Owner owns (any firm lead if none).
 const [, ownerEmail] = sql(`select id || '|' || email from platform_staff where actor_id = 'user-R'`).split("|");
 const lid = sql(`select l.id from fo_lead l join platform_staff s on s.actor_id = 'user-R' where l.firm_id = '${firm()}' order by (l.owner_staff_id = s.id) desc, l.created_at desc limit 1`);
 if (!ownerEmail || !lid) { ok("a lead of the Sample firm and its Owner exist on the copy", false, { ownerEmail: !!ownerEmail, lead: !!lid }); process.exit(summary() ? 1 : 0); }
