@@ -4,7 +4,7 @@
 // Until someone is signed in it shows the sign-in card; a session ended by a newer sign-in shows "Signed in elsewhere".
 import * as React from "react";
 import { NavLink, useLocation } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Frame, useWhere, type Crumb } from "@/components/frame";
 import { Button, Field, Input, Notice } from "@/components/ui/controls";
 import type { Me } from "@/modules/front-office/sales/contract";
@@ -23,7 +23,8 @@ import { SUPPORT_CREATE_KEY } from "./settings/support-contract";
 import { HoldBanner, TrialBanner } from "./trial-banner";   // PF-5s-p3: the hold banner for every staff member
 import { PlatformBanner } from "./platform-banner";   // PF-114 part 2
 import { TasksCount } from "./tasks/badge";   // PF-29f p4: the Tasks entry's count (BR-12)
-import { firmWords, HeaderFirm, logoPath, personWords } from "./header-identity";   // IR-3: names, never the key or an email prefix
+import { firmWords, logoPath, personWords } from "./header-identity";   // IR-3: names, never the key or an email prefix
+import { useHeaderFirm } from "./header-firm";   // IR-3: the firm's name and logo read
 
 /** FO-4's sign-in card (moved here from sales-frame.tsx). PF-4bs part 3a: email and password, then the authenticator code
  *  (PasswordSignIn, part 2a's doors); below it, PF-4's local stand-in (firm key and email), refused by any server not on
@@ -122,7 +123,7 @@ export function PlatformFrame({ crumbs = [], back = null, area, children }: { cr
   const who = token ? me.data : undefined;
   const pending = useTermsPending(token, !!who);   // PF-5t part 2: terms to accept (428 TERMS_PENDING) replace the page
   // IR-3: the firm's own name and logo (a staff read: a new firm is still setting up, which the open door does not answer).
-  const firm = useQuery({ queryKey: ["pf", "header-firm", token, who?.firmId], enabled: !!who, retry: false, staleTime: 60_000, queryFn: async () => HeaderFirm.parse(await staffApi("/platform/branding/header")) });
+  const firm = useHeaderFirm(token, who?.firmId);
   const refused = me.error instanceof StaffApiError ? me.error.message : me.error ? "Could not check who is signed in." : null;
   return (
     <Frame area="outside" workspace={!!who} title={firmWords(who ? firm.data?.name : null, who?.firmKey ?? "")} logo={who ? logoPath(firm.data?.logo ?? null, window.location.origin) : null} home="/home"
