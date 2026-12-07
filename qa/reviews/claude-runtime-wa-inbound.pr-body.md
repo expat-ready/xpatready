@@ -15,7 +15,7 @@ Assumes: (agreed through the Lead with L-11a; no Lead was reachable from this cl
 2. `front-office/whatsapp/webhook.ts`: raw body, `X-Hub-Signature-256` (HMAC-SHA256 hex under the app secret, constant-time compare) before anything is read; Meta's envelope through `parseInput` after it; per change, the firm from the connection lookup, then as that firm in one transaction: store each message once (`ON CONFLICT DO NOTHING`), one audit line of ids only, STOP → `ConsentPort.suppress` (WHATSAPP, STOP) and `withdraw` of both WhatsApp consents via STOP; statuses through the platform's handler. GET handshake answers `hub.challenge` for our verify token only.
 3. `platform/messages/channels/whatsapp/statuses.ts`: delivered / read / failed on the firm's own `msg_outbox` row `whatsapp:<wamid>`, forward only (as SES's `bounces.ts`), one `msg_event` per wamid and status.
 4. `front-office/whatsapp/routes.ts` + `features/front-office-whatsapp.ts`: the two hook routes (raw body mounted in `main.ts`) and the staff read; settings `PLATFORM_WHATSAPP_APP_SECRET`, `PLATFORM_WHATSAPP_VERIFY_TOKEN` (optional secrets, RUNBOOK-secrets row).
-5. The new person column placed in the four inventories their checks keep complete: merge (STAYS), erasure (ERASE: body 'Erased.' in `eraser.ts`'s insert-only list), person export (LATER: FO-11's panel part), import undo targets.
+5. The new person column placed in the four inventories their checks keep complete: merge (STAYS), erasure (ERASE: body 'Erased.' in `eraser.ts`'s insert-only list), person export (SECTION `whatsapp-messages` in `front-office/person-export/services.ts`: PF-26's check allows no new named gap), import undo targets.
 
 ## Done when (this part); stop after 3 tries on any one failing check
 Done when: `tests/check_fo11_whatsapp_inbound.ts` passes with a pass and a fail for each of the row's Done-when lines this part owns, and ci is green.
@@ -39,19 +39,19 @@ Mutation: statuses.ts the outbox read without its firm filter -> survives (exit 
 * `eslint` on every changed file: clean. `tsc --noEmit -p api`: no error in a changed file.
 * `migration-slots.py check origin/main..HEAD`: PASS. `check-migration-additive.sh`: 59 passed, 0 failed.
 * `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base. `module-cards.py pr` (BASE=origin/main): exit 0.
-* The touched files' suites (`run-suites.sh --changed` selects ALL: `main.ts` and `settings.ts` are shared): results in the next push's update of this body.
+* The touched files' suites (`run-suites.sh --changed` selects ALL: `main.ts` and `settings.ts` are shared, so only the suites of the touched files, by their usage lines; the PR's check runs the rest): `check_fo9b_merge` 88/0, `check_pf21d_fo_eraser` 84/0, `check_pf26_services_money_export` 19/0 (the new section seeded; 11 services sections), `check_pf10t_targets` 38/0, `check_pf24_secrets` 84/0 (the two settings generated), `check_pf12_walls` 111/0, `check_bypass_uses` 52/0; each exit 0.
 * Not run here: the walk at 1440 px (no screen in this part; the panel is FO-11's last part); qa's isolated-copy pack (before the label).
 
 ## Deviations (said, not silent)
 * Meta's webhook pages (developers.facebook.com) do not resolve from a cloud lane (7 Dec): the recorded payloads follow the shape of Meta's Cloud API webhook (object `whatsapp_business_account`, `entry[].changes[].value` with `metadata.phone_number_id`, `messages[]`, `statuses[]`; header `X-Hub-Signature-256: sha256=<hex>`), Unconfirmed against Meta's own pages. The envelope schema is not strict (Meta adds fields). The row's Mac check on a Meta test number confirms them; a recorded real payload can replace the suite's then.
 * The app secret's shape (32 hex characters) is a Sample rule, for the same reason.
-* "lands on the person timeline": the message is stored on the person and read by `GET people/:id/whatsapp`; showing it inside the prospect and person timelines (FO-2's `sales/timeline.ts`, CS-NT1t's `person-timeline.ts`, other rows' files) and the export section are FO-11's panel part. Asked below.
+* "lands on the person timeline": the message is stored on the person and read by `GET people/:id/whatsapp`; showing it inside the prospect and person timelines (FO-2's `sales/timeline.ts`, CS-NT1t's `person-timeline.ts`, other rows' files) is FO-11's panel part. Asked below.
 * `statuses.ts` is a new file under `platform/messages/channels/` (the platform's messages folder): the outbox's states are the platform's, written as SES's `bounces.ts` writes them; the row's touch list names one registration line there, which stays L-11a's.
 * No rate limit on the door (the signature is checked first and costs one HMAC); the signing door's per-address limit can be added if the breaker asks.
 
 ## Questions
 1. Question for the tech lead: please relay the Assumes line to L-11a (type names, `whatsapp:<wamid>`, one platform app secret). Recommendation: L-11a binds its store in `features/front-office-whatsapp.ts` in its own PR, one line.
-2. Question for the tech lead: which timeline shows the WhatsApp lines, the prospect's (FO-2) and the person's (CS-NT1t)? Recommendation: both, in FO-11's panel part, as a read of `fo_wa_message` beside notes and calls, with the export section in the same PR.
+2. Question for the tech lead: which timeline shows the WhatsApp lines, the prospect's (FO-2) and the person's (CS-NT1t)? Recommendation: both, in FO-11's panel part, as a read of `fo_wa_message` beside notes and calls.
 3. Question for the tech lead: an unmatched message (no person, or two) is kept but no screen lists it yet. Recommendation: the panel part shows it in the PF-19mi Unmatched inbox pattern; until then it is only in the table.
 
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (FO-11 only; PF-19mi says "FO-11 handles WhatsApp inbound"), remote branches (no wa/whatsapp/fo11 branch), main's code at 7f07ae66f (`whatsapp`: only the consent port's WHATSAPP channel and the comment in `send/channels.ts`; no webhook, no table) and qa/BUGS.md (none); none.
