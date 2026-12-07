@@ -5,7 +5,7 @@ Title: screens: PL-3 — Pricing proof: each plan's "What's included" from the p
 ## Explainer
 What changed: the public Pricing page now shows proof, not just prices.
 * **What's included, from the plan table:** each plan card lists its seats and the plan's three `platform_plan_limit` rows in words (active individual cases, active corporate cases, file storage), e.g. Team: "Up to 5 seats · Up to 150 active individual cases · Up to 30 active corporate cases · 25 GB of file storage". GET `/api/public/plans` now adds each plan's `limits` (metric, limit); the page turns them into words in `pricing-included.ts` (null = Unlimited, 0 = "No …", an unknown metric shows nothing). No number is typed into the page: change a limit in the table and the page shows it after a reload.
-* **Trust strip:** Hosted in Canada · Walls between firms · Audit chain, each a link to the public Trust page `/trust`.
+* **Trust strip:** Canada hosting · Walls between firms · Audit chain, each a link to the public Trust page `/trust`.
 * **Five questions:** the two that were there (trial end, change plan) plus "Where is our data stored?", "Can another firm see our clients?" and "Can we take our data with us?"; the last three carry "Unconfirmed: no counsel."
 * **One claims file** (`pricing-claims.ts`): every strip line and answer names the capability rows it rests on (R1.n in `qa/CAPABILITIES.md`). Where a row is not Works yet the words say so: R1.1 (production hosting in Canada, Partial) → "at launch"; R1.3 (walls around case files, Partial) → "being proven".
 * **Plan names without "(Sample)"** ("Solo", "Team", "Firm"): the page's Sample data ribbon (IR-2a, on every page) and the lead line "Plan names and prices are Sample." label them. The row says "in demo mode"; main has no demo-recording switch yet (IR-1 not merged), so the plain name shows always on Pricing, as IR-2a did elsewhere. Sign up still shows the stored name.
@@ -30,7 +30,7 @@ Mutation: in `pricing-claims.ts` the walls strip line said as done ("…inside i
   * `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pl3_pricing_browser.ts screens_pl3 4597`: 13/13 passed (exit 0).
   * `tsx … studio/tests/journeys/j_89.ts screens_pl3 4597`: 17/17 passed (exit 0).
   * `tsx … studio/tests/journeys/j_90.ts screens_pl3 4597`: 30/32 (exit 1). Its pricing step (W1) passes; the two fails are W4, our staff's private sign-up link, 401 "Sign in first", because this copy was not started with `PLATFORM_SYSTEM_IDENTITY=local` as j_90's usage line asks. Not this change; CI runs j_90 with its own start line.
-* `tsx … studio/tests/check_pl3_pricing_claims.ts`: 8/8 passed (exit 0).
+* `tsx … studio/tests/check_pl3_pricing_claims.ts`: 8/8 passed (exit 0); 9/9 after review round 1.
 * `run-suites.sh --changed origin/main..HEAD` chose 569 suites (every browser suite, because `/api/public/plans` has many callers): stopped, as the skill says for ALL; the suites of the touched files were run by their usage lines instead, each on its own fresh isolated copy, started and stopped in the same command:
   * `check_pf5s1_signup_browser.ts`: 54/54 (exit 0), after its QA-741 digits check learned the plan's stored limits (it failed 53/54 before that fix: "no other digit" on a card with no price now meets the What's included numbers).
   * `check_pf16_plan_change_browser.ts`: 31/31 (exit 0). `check_ir13_legal_browser.ts`: 43/43 (exit 0). `journeys/j_19.ts`: 24/24 (exit 0).
@@ -40,6 +40,10 @@ Batch failures covered: none touch this PR's files (read above).
 * `web` `tsc --noEmit`: exit 0. `api` `tsc --noEmit` ran out of node's default heap in this container (the known P-214 case); CI's `types` job runs it with the larger heap.
 * `graph.mjs --check`: G1 0 · G2 0 · G4 0 · G5 0 (exit 0) · `count-any.mjs --against origin/main`: 413, the same as the base (exit 0).
 * Walk at 1440 px: Pricing → each card's What's included → a strip link → /trust ("Page not found" until IR-8) → back to Pricing, by the browser check above; screenshots in `product/screens/PL-3/screenshots/` (git-ignored, on this copy).
+
+## Review
+* Round 1 (fresh reviewer, whole head d0b10713ae762083751a153c603414cfec8d48ae): **Changes**, 1 Important, 2 Nits, journey score 9/10; `product/screens/PL-3/review.md`. I-1 (the walls wording said more than R1.4 proves; QA-897 open on R1.3) fixed: R1.4's own words, and the scan refuses "only inside"; N-2 strip title "Canada hosting", the scan reads title and text; N-3 "firm and front-office records" (R1.8's scope). After the fixes: claims scan 9/9 (exit 0), browser check 13/13 on a fresh copy (exit 0).
+* Round 2: a fresh reviewer on this body's pushed head (diff since d0b10713); its verdict is given in the lane's answer to the Lead, not as another commit.
 
 Duplicate check: searched `product/BACKLOG.md` (PL-3 is the only row; PF-5s/R1.89 built the page), `product/history/BACKLOG-done-*.md` (no PRICING-PROOF, PL-3 or G12), open PRs (only https://github.com/expat-ready/xpatready/pull/5631 IR-8 touches `pricing-page.tsx`, one link line, see Dependency), main's code (`git grep` of pricing, "What's included", platform_plan_limit in web: none on the page), `qa/BUGS.md` (no open pricing bug); none.
 Docs read: none (no new library API; Prisma `include` with `orderBy` on a relation and zod `.default` are already used in this app).

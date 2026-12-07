@@ -21,7 +21,7 @@ export function problems(claims: readonly Claim[], caps: Map<string, string>): s
     if (!c.rows.length) out.push(`${c.id}: names no row`);
     for (const r of c.rows) {
       if (!caps.has(r)) out.push(`${c.id}: names ${r}, which is not a row`);
-      else if (caps.get(r) !== "Works" && !PENDING_WORDS.some((w) => c.text.includes(w))) out.push(`${c.id}: rests on ${r} (${caps.get(r)}) but does not say "being proven" or "at launch"`);
+      else if (caps.get(r) !== "Works" && !PENDING_WORDS.some((w) => `${c.title} ${c.text}`.includes(w))) out.push(`${c.id}: rests on ${r} (${caps.get(r)}) but does not say "being proven" or "at launch"`);
     }
     if (c.legal && COUNSEL !== "Unconfirmed: no counsel.") out.push(`${c.id}: the counsel line is not "Unconfirmed: no counsel."`);
   }
@@ -45,5 +45,8 @@ const p3 = copy(); p3.find((c) => c.id === "change")!.rows = [];
 ok("fail: a claim naming no row is refused", problems(p3, caps).includes("change: names no row"));
 const p4 = copy(); p4.find((c) => c.id === "canada")!.text = "Files, backups and the app are hosted in Canada.";
 ok("fail: production hosting in Canada (R1.1 Partial) said as done is refused", problems(p4, caps).some((p) => p.startsWith("canada: rests on R1.1")));
+// Review round 1 (d0b10713) Important 1: the old walls wording, a flat "works only inside its own firm" with a hedge
+// clause after it, said more than R1.4 proves; R1.4's own words are kept from now on.
+ok("review I-1: no strip line or answer says a request works \"only inside\" a firm (R1.4 proves the firm is set per request, not the walls)", all.every((c) => !/only inside/i.test(`${c.title} ${c.text}`)), all.map((c) => c.id));
 console.log(`\nPL-3 claims: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

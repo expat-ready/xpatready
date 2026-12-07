@@ -66,8 +66,8 @@ try {
   // ---------------------------------------------------------------------------------------------- P2: the trust strip
   await open(p);
   const strip = await p.locator("[data-trust-item]").evaluateAll((els) => els.map((e) => ({ id: e.getAttribute("data-trust-item"), title: e.querySelector("a")?.textContent, href: e.querySelector("a")?.getAttribute("href") })));
-  ok("PL-3 P2: the trust strip shows Hosted in Canada, Walls between firms and Audit chain, each a link to /trust",
-    strip.map((s) => s.title).join("|") === "Hosted in Canada|Walls between firms|Audit chain" && strip.every((s) => s.href === "/trust"), strip);
+  ok("PL-3 P2: the trust strip shows Canada hosting, Walls between firms and Audit chain, each a link to /trust",
+    strip.map((s) => s.title).join("|") === "Canada hosting|Walls between firms|Audit chain" && strip.every((s) => s.href === "/trust"), strip);
   const hrefs = [...new Set(strip.map((s) => s.href ?? ""))];
   const codes = await Promise.all(hrefs.map(async (h) => (await fetch(`${BASE}${h}`)).status));
   ok(`PL-3 P2: every trust-strip link resolves (${hrefs.map((h, i) => `${h} ${codes[i]}`).join(", ")})`, hrefs.length > 0 && codes.every((c) => c === 200), codes);
