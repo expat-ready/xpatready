@@ -13,6 +13,7 @@ import { Button, Notice } from "@/components/ui/controls";
 import { Loading } from "@/modules/front-office/sales/loading";
 import { PlatformFrame, usePlatformStaff } from "../frame";
 import { MyTasksSection } from "../tasks/home-section";
+import { FirmReadySection } from "./firm-ready";   // IR-4
 import { staffApi } from "../session";
 import { HOLD_COPY, isHoldError, noRetryOnHold, useHoldSeen } from "../trial-banner";   // PF-5s-p3: a held firm's Home loads
 import { cameIn, COPY, countWords, itemWords, NeedsYou, type NeedsYouItem, whatOf, zoneName } from "./contract";
@@ -115,6 +116,7 @@ export function HomePage() {
     <PlatformFrame crumbs={[{ label: "Home" }]}>
       <div className="mx-auto flex max-w-3xl flex-col gap-6" data-home>
         <h1 className="text-2xl font-semibold text-text">Home</h1>
+        <FirmReadySection />
         <NeedsYouSection />
         <HomeTasks />
       </div>
