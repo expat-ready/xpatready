@@ -19,7 +19,7 @@ import { createRequire } from "node:module";
 import type { Res } from "./runtime/api.ts";
 import { e1Keys, sample } from "./g4_e1_key.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
-import { answerConfirm, confirmWords } from "./lib/confirm-dialog";   // IR-15: the app's own confirm dialog
+import { answerConfirm, confirmWords } from "./lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4459), DB = process.argv[3] ?? "xr_studio_forms_g4t";

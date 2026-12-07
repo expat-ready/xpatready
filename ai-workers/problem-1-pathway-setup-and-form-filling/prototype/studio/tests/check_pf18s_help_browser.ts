@@ -23,7 +23,7 @@ import { join } from "node:path";
 import { chromium, type Browser, type Page, type Route } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
-import { answerConfirm } from "./lib/confirm-dialog";   // IR-15: the app's own confirm dialog
+import { answerConfirm } from "./lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4721), process.argv[3] ?? "xr_studio_pf18s2"];

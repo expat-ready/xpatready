@@ -40,7 +40,7 @@ import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
-import { autoConfirm } from "../lib/confirm-dialog";   // IR-15: the app's own confirm dialog
+import { autoConfirm } from "../lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j50", Number(process.argv[3] ?? 4477)];

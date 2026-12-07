@@ -26,7 +26,7 @@ import { chromium, type Browser, type Page } from "playwright";
 import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
-import { answerConfirm, confirmQuestion, confirmWords } from "./lib/confirm-dialog";
+import { answerConfirm, confirmQuestion, confirmWords } from "./lib/confirm-dialog.ts";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4781), process.argv[3] ?? "xr_studio_screens_ir15"];

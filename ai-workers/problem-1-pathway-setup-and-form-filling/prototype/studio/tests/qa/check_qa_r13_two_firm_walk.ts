@@ -13,7 +13,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
-import { autoConfirm } from "../lib/confirm-dialog";   // IR-15: the app's own confirm dialog
+import { autoConfirm } from "../lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
 
 const [NAME, PORT, SHOTS = ""] = process.argv.slice(2);
 if (!NAME || !PORT) { console.error("usage: check_qa_r13_two_firm_walk.ts <name> <port> [shots dir]"); process.exit(2); }

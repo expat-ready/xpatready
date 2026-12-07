@@ -17,7 +17,7 @@ import { wallToUtc } from "../api/src/front-office/booking/slots.ts";
 import { ACCOUNT_SECTIONS } from "../web/src/modules/platform/account-sections.ts";
 import { recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
-import { answerConfirm } from "./lib/confirm-dialog";   // IR-15: the app's own confirm dialog
+import { answerConfirm } from "./lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4571), DBNAME = process.argv[3] ?? "xr_studio_screens_fo3st2";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
