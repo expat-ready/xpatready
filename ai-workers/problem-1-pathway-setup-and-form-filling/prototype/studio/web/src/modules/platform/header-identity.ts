@@ -4,7 +4,7 @@
 // first), and a firm whose name is not known yet reads "Your firm". Pure rules: no imports from the app, so a test reads
 // it in Node.
 import { z } from "zod";
-import { roleLabel } from "./staff/contract";
+import { roleLabel } from "./staff/contract.ts";
 
 /** GET /api/platform/branding/header: the firm's name and its logo's link (null: no logo). */
 export const HeaderFirm = z.object({ name: z.string(), logo: z.string().nullable() });
