@@ -53,3 +53,24 @@ Reviewer: Approve f54dbf001909cafa2692d365317b85e0257d5f9c
 Verdict: Approve.
 
 Reviewer: Approve 2c1fad65379e37591763af49fd0a24353b530c38
+
+## Round 3: delta 20c736b4..0e25d826 (diff only)
+
+3 files: the new `studio/tests/journeys/j_3.ts` (tests only), 3 report lines and the PR body. 20c736b4 itself only commits the round-2 review and the staged comments.
+
+1. **The journey convention holds.**
+   * The header matches `walk.mjs` `copyOf()`'s pattern: `isolated.sh j3 4403 start --ttl 30 AI_LIVE=off PLATFORM_IDENTITY=local && trap … stop' EXIT && tsx … j_3.ts j3 4403`. No other journey uses port 4403.
+   * Name and port come from argv[2] and argv[3], as `walk.mjs` passes them. Port 4400 is refused (exit 2).
+   * Screenshots go to `product/screens/J-3/screenshots`, by the same relative path as j_22.
+   * Chromium is launched through `acceptance/lib/launch-options.cjs` `chromiumOptions`, as j_22 does. The header carries a "Done when" line quoting the R1.3 row, as j_22's does.
+2. **The walk is faithful to R1.3 and nothing is weakened.** From `const ok` to the W4 assertion, `diff` against `tests/qa/check_qa_r13_two_firm_walk.ts` shows only two changes: the launch line, and "(QA-897 until CS-W4 part 3)" added to the W4 label. Every condition, every leak list and every W3/W4 database check is identical. W4 still requires `runtime_case` to read 0, so the journey FAILs on main until CS-W4 part 3, which is right.
+3. **W5 is R1.4's first step** (CAPABILITIES R1.4: "a query with no firm set returns nothing (fail case)"). As `xr_app`, in a fresh psql session with no `app.firm_id` set, it counts this walk's own two leads (`lA`, `lB`) and expects 0. W4's "B's own lead reads 1" is the control that those rows exist and can be read with the firm set.
+4. **The records lines are accurate.** "33 PASS, 1 FAIL" is 32 from the qa check plus W5, with the one FAIL at W4 (QA-897). The PR body title and the report section describe the file correctly. I could not check the local `walk.mjs` run itself: no walk log is committed. Lead 53's answer is not yet in `STATE.md`/`CURRENT-LEAD.md`, which still name Lead 52. The coordinator relays it, and the Lead's records will carry it.
+
+Nits:
+* **R3-N1.** Commit the local `walk.mjs` output (the `walk.log` verdict lines) beside the report, or rely on the desk's walks.yml run id once dispatched.
+* **R3-N2.** The not-found regex leniency (round 1, Nit 5) carries into j_3 too. The leak test still covers the risk.
+
+Verdict: Approve.
+
+Reviewer: Approve 0e25d826aa11200fdf8ecb374ddc17bd3fff8a57
