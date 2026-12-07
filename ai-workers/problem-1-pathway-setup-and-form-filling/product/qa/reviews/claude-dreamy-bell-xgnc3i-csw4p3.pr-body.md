@@ -1,6 +1,6 @@
 **What and why.** Item R1.3 (Walls between firms), bug **QA-897** (the case side is not walled at the database): CS-W4 part 3a. Lead 44 (via the founder desk, 7 Dec): "After #5534, your next row is QA-897". The database now refuses one firm's rows to another on CS-W2 evidence's four tables (`checklist_line`, `document_review`, `read_value`, `answer_check`), from the walls suite's NEXT list after part 2.
 
-* **Migration** `20261207110000_shared__csw4_case_walls_3`:
+* **Migration** `20261207181100_shared__csw4_case_walls_3` (was 20261207110000; re-dated after #5690 and #5721 merged, see below):
   * As in part 2, a `$nullfirm$` guard runs first. It refuses the migration, naming each table and its count, when a row has no firm, and it deletes nothing.
   * Then FORCE RLS, the `pf12_firm` policy and the `0_pf12_firm_first` gate on the four.
   * Each table already has `CHECK (firm_id IS NOT NULL)` from CS-W2 evidence, so the guard is a second line of defence.
@@ -61,7 +61,7 @@ That covers Nit N2: csw3 and csw2_cases* now ran on the four-table head.
 **Review round 2 (Lead 45: the re-date): fresh Opus reviewer, diff-only 71abe4081d..6e3e36aef2: Approve, no findings.**
 * The reviewer normalised the stamps and compared the two diffs. Part 3a's own diff against #5534 equals the approved one, apart from the stamps, two migration header comment lines and record files.
 * The merge resolution keeps all of part 2's changes.
-* No old stamp is left in tracked code. 20261207110000 sorts after main's newest and after part 2.
+* No old stamp is left in tracked code. 20261207110000 sorted after main's newest and after part 2 then; re-dated again to 20261207181100 on 7 Dec (below).
 * The reviewer's own runs: `check_csw4_walls` 41/41, `check_pf12_walls` 111/111.
 
 **Re-merged #5534 after Lead 46's CI fix (its head 230302d955, approved at 8028335321):** that fix changes only `tests/check_csw2_answers.ts`. Its scratch database now stops before part 2 and proves part 2's guard refuses its answer with no firm. The merge into this branch was clean, and the diff against #5534 is still part 3a's own seven files. On the merged tree: `check_csw2_answers` 27/27, `check_csw4_walls` 41/41, `check_pf12_walls` 111/111. The part 3a code is unchanged, so round 2's Approve on 6e3e36aef2 covers it; only #5534's file came in.
@@ -74,6 +74,10 @@ That covers Nit N2: csw3 and csw2_cases* now ran on the four-table head.
 Not the item's last PR: QA-897 also needs part 3b and `party`, so no Completes line.
 
 **Batch run 47856209445 (7 Dec, with #5690): shard 10 failed, cause in this part.** `check_c64_storage_api` "a configuration person cannot request (403)" read 404: the configuration person has no firm, so behind this part's wall on `checklist_line` the line reads as absent before the role check. Fixed in the test with the reason (Lead 50's rule for #5534's C7.8-12: a person outside the case's firm), and it now also checks the line stays `not_requested`. Re-run: 48/48. No product change.
+
+**#5721 (part 3c) merged (18:02 UTC, 7 Dec); this part merges second, so it adds part 3c's table (Lead 50, Q2).** Main merged in at 7c3c8398a1. Conflicts in two test files, resolved as tested before on the combined tree: `check_csw4_walls` lists the four walls migrations (49 tables); its no-firm guard loop covers parts 2, 3a and 3c (form_instance's firm_id_present CHECK dropped and a new id and snapshot_id in the rolled-back copy, so part 3c's guard is shown to fire); `check_pf12_walls`: form_instance off FIRM_ID_ELSEWHERE. Then 73f6e690e1 re-dates this migration to `20261207181100_shared__csw4_case_walls_3`: ci.yml's migration-slots check refused 20261207110000 against main's newest, 20261207141800 (#5690). Part 3a now runs after part 3c and depends on nothing it changes; the header names form_instance as walled by part 3c. This also frees the stamp #5791 (FO-11) shared. `migration-slots.py check` and `check --batch`: PASS; `migration-check.py`: 0 reported.
+* Suites on 73f6e690e1 (each on its own fresh copy, `run-suites.sh --only`): `check_csw4_walls` 53/53, `check_pf12_walls` 111/111 (reviewer's run), `check_csw3_firm_scope` 162/162, `check_c64_storage_api` 48/48, `check_csw2_answers` 27/27, `check_m1_health` 22/22, `check_csw1_part2` 17/17 (exit 0).
+* **Fresh reviewer, diff-only (adcaf8858c..73f6e690e1): Approve, 0 Important, 1 Nit (this record named the old stamp: fixed here), 1 Pre-existing** (part 3c's merged migration comment still says part 3a was stamped before it; left alone, as a merged migration's checksum must not change).
 
 https://claude.ai/code/session_0193mKov7yE2Ux49C8iwCSCn
 
