@@ -18,14 +18,15 @@ What could break: a browser suite that reads the picker before the demo status a
 ## Done when; stop after 3 tries on any failing step
 * `tests/check_ir1_recording_browser.ts` passes (exit 0) on its own isolated copy, finished story loaded: with recording on, screens 8 (the case list and the family case's page), 9 (the client's questionnaire, reached by the officer's hand-off, toast included) and 10 (the Submission to IRCC section), the Content area, the sign-in card and the signed-in staff frame show none of: Acting as, Simulated, (simulated), Prototype · demo workspace, Simulated people / Not production, Stand-in, "(as …)", Release 1 screens; with `?recording=off` all are back; the same copy restarted with a production configuration shows no pill, no box and no "Local stand-in" block; the local copy keeps them.
 
-Mutation: PersonPicker's `if (!demoChrome) return null;` removed -> `tests/check_ir1_recording_browser.ts` fails (MUTATION_RESULT)
+Mutation: PersonPicker's `if (!demoChrome) return null;` removed -> `tests/check_ir1_recording_browser.ts` fails (run here on d653f57: 20/23 passed, exit 1; "the case list / the family case's page / the client's questionnaire shows none of the demo chrome strings" each found Acting as and Simulated)
 
 ## Checks and results
 * `tsx --tsconfig api/tsconfig.json tests/check_ir1_recording_browser.ts ir1rec 4479`: **23/23 passed, exit 0** (on a623a38 plus the test's lint fix). The first run (b0954ea) was 17/20: a proposed Stand-in chip outside `StandIn`, and the check looked the client up on a route that does not carry it; both fixed in a623a38.
 * `check_demo_menu_browser.ts demomenu 4477`: 9/9, exit 0.
-* On one isolated copy (`isolated.sh rt_ir1s 4471`, PLATFORM_IDENTITY=local): `check_bk4b_handoffs_browser.cjs` 45/45 exit 0; `check_bk4a_browser.cjs` 47/48 exit 1 on the first run (break m4 read the picker's options before it rendered), BK4A_RESULT after the wait; `check_bk4c_browser.cjs` BK4C_RESULT; `check_fo4_sales_browser.ts` FO4_RESULT.
+* On one isolated copy (`isolated.sh rt_ir1s 4471`, PLATFORM_IDENTITY=local): `check_bk4b_handoffs_browser.cjs` 45/45 exit 0; `check_bk4a_browser.cjs` 47/48 exit 1 on the first run (break m4 read the picker's options before it rendered), **48/48, exit 0** on a fresh copy after the wait (d653f57); `check_bk4c_browser.cjs` 46/46 exit 0; `check_fo4_sales_browser.ts` 47/47 exit 0.
 * `check_bk4a.ts` 22/22, `check_bk3_frame.ts` 156/156, `check_stand_ins.ts` 9/0, `check_bk4c.ts` 16/16, `check_pf1_module_routes.ts` 28/28 (exit 0 each).
 * `web` `tsc --noEmit`: exit 0. eslint on the touched files: no new error (`App.tsx`'s `react-hooks/immutability` and `modules/platform/frame.tsx`'s unused `staffApi` are on main too).
+* `graph.mjs --check`: G1 0, G2 0, G4 0, G5 0 (exit 0) · `count-any.mjs --against origin/main`: 413 explicit `any`, the same as the base.
 * `run-suites.sh --changed` selects every browser suite (`App.tsx` is shared): per the skill, the suites of the touched files are run above by their usage lines; the PR's GitHub check runs the rest.
 
 Duplicate check: searched BACKLOG.md (IR-1's own row only; DEMO-MENU, DEMO-OFF done), history/BACKLOG-done-*.md (no recording mode), the open PRs (#5772 IR-3 touches `components/frame.tsx` and `modules/platform/frame.tsx` in other hunks — the Frame's header and PlatformFrame's title; #5775 IR-15 touches `main.tsx`, which this PR does not), main's code (`useDemoOn` gates the Demo menu and group only; no switch existed) and qa/BUGS.md; none.
@@ -42,4 +43,8 @@ Not in this row (left, for a later row if wanted): the open-case dialog's "Clien
 ## Questions for the tech lead
 1. **"Release 1 screens" box (Lead 56's addition):** main has no such box on screen: BK-384 (P-926, 5 Dec) replaced it with the staff left menu's Work group (Leads, Prospects, Bookings, Clients, Cases, Reports, Complaints, Web form: real navigation) and a "Demo · public pages" group, which DEMO-MENU already hides off a local copy and this PR also hides while recording. `git grep "Release 1 screens"` on main finds only code comments. I added the string to the forbidden list (the check finds none) and did not hide the Work group. Recommended: keep; if the 5 hits came from a deployed copy, it may be serving an older build.
 
-REVIEWER_BLOCK
+Review: a fresh reviewer (Opus) runs last, on this file's own head; its verdict and the staged `Reviewer: Approve <head>` line go to the tech lead in the lane's answer (P-911), not as another commit.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_0193mKoxRQGziQ7x9dAVcnLy
