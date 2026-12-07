@@ -62,3 +62,19 @@ Journey score (reviewer, round 2 section of `journey-test-reviewer-2026-12-07.md
 Outside this diff (no finding, P-277): at 1280 px and wider, the library item wrapper (`library-item-actions.tsx:77`, `xl:fixed xl:top-20`) sits at y=80, while the header ends at y=81 at scroll 0. That is a 1 px overlap of the header's bottom border, shown only for the moment before the page scrolls.
 
 Verdict: Approve 9e6bc85493bc18941e0214268e1e46291b0ffc2b
+
+## Round 3 (diff-only, Lead 46)
+Diff `ce4be84571a1463049d6df2de4e1dbe92353b42c..e6c55ab125c9c89cf4ba79ddd786401c814eb54f`: two files, +7/-2. The previous Approve was on `9e6bc85493`, and the commits up to `ce4be84571` were records only. This round is a push after Approve, so it counts as a round (P-293). The Lead's comment on #5613 allows it. I read the diff only and did not start a copy. Live AI off, US$0, no priced button pressed.
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this round)
+
+Journey score: not re-run. The diff changes one sentence of ribbon text and adds one test step. The round-2 score (9.5 / 10) stands.
+
+### Lead 46's point (plan prices read as real): fixed, root cause
+* `web/src/components/sample-ribbon.tsx:11` now reads "The people, firms, cases and prices here are made up, and nothing is a real application. Official values show their source." The words are true: plan names and prices are Sample (`billing-contract.ts:3` and `plan-change-contract.ts:3` say so). They are plain. They do not contradict the cited IRCC fee lines, for two reasons. First, the screens call government amounts "fees", never "prices" (a grep of `web/src` finds no IRCC amount called a price). Second, the closing sentence "Official values show their source" still makes the exception for cited values. Round 1's I1 therefore stays fixed.
+* Coverage of /pricing (screen 1, outside 3-10): `main.tsx:13` mounts `<SampleRibbon />` once, above `<App />` and inside `MaintenanceGate`. The component has no route condition (`sample-ribbon.tsx:17-34`). So /pricing and signup show the same words as Plan and billing. The browser check does not assert /pricing, because its SCREENS list is 3-10. No step is needed for a component that is mounted globally and has no conditions.
+* Test step `tests/check_ir2a_sample_ribbon_browser.ts:134`: it runs only on `/settings/billing`. That path matches the SCREENS entry at `:110` exactly, so the step cannot be skipped by accident. It checks the ribbon's rendered words with `/\bprices\b[^.]*\bmade up\b/` and checks the page's own "plus applicable taxes" line. The exact-words step at `:131` compares against the imported constant, so it would still pass if "prices" were dropped from the constant. The new regex is independent of that constant, so it is the step that fails, and the builder's reports agree: 37/38 with that step FAIL without "prices", and 39/39 on a fresh copy with it. The regex needs "prices" and "made up" in the same sentence, which the new words meet.
+
+Outside this diff (no finding, P-277): the ribbon sits inside `MaintenanceGate`, so the maintenance page shows no ribbon. That page shows no Sample values.
+
+Verdict: Approve e6c55ab125c9c89cf4ba79ddd786401c814eb54f
