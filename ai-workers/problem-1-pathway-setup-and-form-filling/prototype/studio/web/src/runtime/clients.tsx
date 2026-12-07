@@ -15,7 +15,7 @@ import { ArrowRight } from "lucide-react";
 import { getActor, setActor, useToast } from "@/lib/api";
 import { isFirmStaff, personOf } from "@/lib/simulated-people";
 import { cn } from "@/lib/utils";
-import { Button, Field, Input, Notice, Pill, Table } from "@/components/ui/controls";
+import { Button, Field, Input, Notice, Pill, Select, Table } from "@/components/ui/controls";
 import { TasksPanel } from "@/modules/platform/tasks/tasks-panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Frame, PersonPicker, useWhere } from "@/components/frame";
@@ -23,8 +23,8 @@ import { staffApi, StaffApiError, useMe, useSessionEnd, useStaffToken } from "@/
 import { PlatformBanner } from "@/modules/platform/platform-banner";   // PF-114 part 2 (question 0)
 import { SignInCard } from "@/modules/platform/frame";
 import { SignedInElsewhere } from "@/modules/platform/signed-in-elsewhere";
-import type { Me } from "@/modules/front-office/sales/contract";
-import { ClientOfferView, INVISIBLE, LONE } from "../../../contracts/runtime";
+import { ROLE_WORDS, type Me } from "@/modules/front-office/sales/contract";
+import { ClientOfferView, CompanyContact, INVISIBLE, LONE } from "../../../contracts/runtime";
 import { IdentityCheckPanel } from "@/modules/front-office/compliance/identity/identity-panel";
 import { ClientPortalAccessPanel } from "@/modules/platform/client-access/panel";   // PF-4ps (c), R1.62
 import { ExportLine, ExportMoreMenu, PersonExportScope } from "@/modules/front-office/person-export/export-menu";
@@ -46,7 +46,7 @@ const actAs = (actorId: string | null) => { if (actorId && isFirmStaff(actorId) 
 const Line = z.object({ id: z.string(), number: z.string(), display_name: z.string(), display_kind: z.string() });
 const ClientList = z.object({ clients: z.array(Line.extend({ cases: z.number() })), page: z.number(), page_size: z.number(), total: z.number() });
 type ClientRow = z.infer<typeof ClientList>["clients"][number];
-const ClientView = Line.extend({ fo_person_id: z.string().nullable().optional(), file_owner: z.object({ staff_id: z.string(), name: z.string() }).nullable(), viewer_actor_id: z.string().nullable(), cases: z.array(z.object({ id: z.string(), case_number: z.string() })) });
+const ClientView = Line.extend({ fo_person_id: z.string().nullable().optional(), contacts: z.array(CompanyContact).nullable().optional(), prospect_id: z.string().nullable().optional(), file_owner: z.object({ staff_id: z.string(), name: z.string() }).nullable(), viewer_actor_id: z.string().nullable(), cases: z.array(z.object({ id: z.string(), case_number: z.string() })) });
 
 /** The case area's own menu: "Cases" and, for a person who may see cases, "Clients". Hidden from a signed-in staff member
  *  without agent/case:show (the server refuses them anyway); before sign-in it shows, and the page asks to sign in. */
@@ -188,6 +188,7 @@ function ClientPage() {
         </div>
         <ExportLine />
       </PersonExportScope>
+      {c.contacts ? <CompanyContacts company={c.display_name} contacts={c.contacts} prospectId={c.prospect_id ?? null} /> : null}
       {offer.isLoading ? <Skeleton className="h-32 w-full max-w-2xl" />
         : offer.isError ? <Notice tone="danger" title="Whether a case is waiting to be opened could not be checked" action={<Button size="sm" variant="secondary" busy={offer.isFetching} onClick={() => void offer.refetch()}>Try again</Button>}>{offer.error instanceof Error ? offer.error.message : "Try again."}</Notice>
         : o?.offer ? <OfferCard clientId={c.id} clientName={c.display_name} viewer={c.viewer_actor_id} offer={o.offer} canOpen={me.keys.includes(CREATE)} reread={() => { void offer.refetch(); void client.refetch(); }} refreshCases={() => void client.refetch()} />
@@ -211,6 +212,26 @@ function ClientPage() {
 }
 
 type Offer = NonNullable<ClientOfferView["offer"]>;
+
+/** FO-98c (S1; concept addendum-fo-98c.md r2): a company client's live contacts, one line per person with each role in
+ *  the front office's words, read only (adding or ending a contact is the prospect page's, FO-4c). */
+const rolesOf = (c: CompanyContact) => c.roles.map((r) => ROLE_WORDS[r] ?? r);
+/** A contact's name as a person reads it ("(no name)" when none is on file), and whether it can name a principal applicant
+ *  (the opening's 2 characters, counted as the card counts them; review r1 I1). */
+const contactName = (c: CompanyContact) => c.name.trim() || "(no name)";
+const canBePrincipal = (c: CompanyContact) => principalProblem(c.name.trim()) === null;   // break m4: the opening's own rules
+function CompanyContacts({ company, contacts, prospectId }: { company: string; contacts: CompanyContact[]; prospectId: string | null }) {
+  return (
+    <section aria-labelledby="client-contacts" className="max-w-2xl space-y-2" data-client-contacts>
+      <h2 id="client-contacts" className="text-lg font-semibold">Contacts</h2>
+      {contacts.length ? <ul className="space-y-1.5" aria-label={`${company}'s contacts`}>{contacts.map((k) => (
+        <li key={k.personId} className="flex flex-wrap items-center gap-2 text-sm" data-client-contact={k.personId}>
+          <span className="font-medium [overflow-wrap:anywhere]">{contactName(k)}</span>{rolesOf(k).map((r) => <Pill key={r}>{r}</Pill>)}
+        </li>))}</ul>
+        : <p className="text-sm text-text-muted" data-no-contacts>No contact on file. {prospectId ? <Link className="text-text-link underline" to={`/front-office/prospects/${prospectId}`}>Add one on the prospect page.</Link> : "Add one on the prospect page."}</p>}
+    </section>
+  );
+}
 
 /** The opening's limits on a principal applicant's name (contracts/runtime.ts NewCase.principal: trimmed, 2 to 120, no
  *  control or invisible characters). The card counts characters (code points), never fewer than the server's own count,
@@ -243,9 +264,23 @@ function OfferCard({ clientId, clientName, viewer, offer, canOpen, reread, refre
   // Breaker m1: the refusal takes the focus, so a keyboard user is not left on <body> when the button turns off.
   React.useEffect(() => { if (refusal) alertRef.current?.focus(); }, [refusal]);
   const login = personOf(QUESTIONNAIRE_LOGIN)?.name ?? "the Sample client";
-  const blocked = !offer.combination ? "The prospect named no program a case can open on, so this case cannot be opened from here." : null;
+  // FO-98c (S2): a won company chooses its program (when the offer names none) and its principal applicant from its
+  // contacts; the card branches on the client's kind (`offer.company`), never on principalName being null.
+  const company = offer.company ?? null;
+  const choosePrograms = !!company && !offer.combination;
+  const blocked = company ? (choosePrograms && !company.programs?.length ? "No program can open a case yet. Ask whoever sets up programs to release one." : null)
+    : !offer.combination ? "The prospect named no program a case can open on, so this case cannot be opened from here." : null;
+  const noContact = !!company && !company.contacts.length;
+  const [program, setProgram] = React.useState("");
+  const [contact, setContact] = React.useState("");
+  const [programError, setProgramError] = React.useState<string | null>(null);
+  const [contactError, setContactError] = React.useState<string | null>(null);
+  const programRef = React.useRef<HTMLSelectElement>(null), contactRef = React.useRef<HTMLSelectElement>(null);
+  const programId = React.useId(), contactId = React.useId();
   // FO-8-f3: the field shows only where the button does (a reader without the create key sees "Not set", as before).
-  const askName = !offer.principalName && canOpen && !blocked;
+  const askName = !company && !offer.principalName && canOpen && !blocked;
+  // Break m3: a chosen contact that is no longer on the list (ended, and the offer read again) is no longer chosen.
+  const chosen = company?.contacts.some((k) => k.personId === contact && canBePrincipal(k)) ? contact : "";
   const [principal, setPrincipal] = React.useState("");
   const [nameError, setNameError] = React.useState<string | null>(null);
   const nameRef = React.useRef<HTMLInputElement>(null);
@@ -257,6 +292,13 @@ function OfferCard({ clientId, clientName, viewer, offer, canOpen, reread, refre
   async function open() {
     if (sending.current || done) return;
     const name = principal.trim();
+    if (company) {
+      // FO-98c: checked here first, in the server's words; the server checks again (BR-1, BR-3).
+      const pe = choosePrograms && !program ? "Choose a program." : null, ce = !chosen ? "Choose the principal applicant." : null;
+      setProgramError(pe); setContactError(ce); setRefusal(null);
+      if (pe) { programRef.current?.focus(); return; }
+      if (ce) { contactRef.current?.focus(); return; }
+    }
     const problem = askName ? principalProblem(name) : null;
     if (problem) {
       // Checked here first, with the server's own rules, so a click does not end in its 400; the server checks again.
@@ -266,9 +308,9 @@ function OfferCard({ clientId, clientName, viewer, offer, canOpen, reread, refre
     }
     sending.current = true; setBusy(true); setRefusal(null);
     try {
-      const made = await staffApi<{ id: string; case_number: string }>(`/runtime/clients/${encodeURIComponent(clientId)}/open-case`, { method: "POST", json: { clientActor: QUESTIONNAIRE_LOGIN, ...(askName ? { principal: { displayName: name } } : {}) } });
+      const made = await staffApi<{ id: string; case_number: string }>(`/runtime/clients/${encodeURIComponent(clientId)}/open-case`, { method: "POST", json: { clientActor: QUESTIONNAIRE_LOGIN, ...(askName ? { principal: { displayName: name } } : {}), ...(company ? { principalContactId: chosen, ...(choosePrograms ? { combinationId: program } : {}) } : {}) } });
       for (const queryKey of [["runtime"], ["pf", "clients"], ["pf", "client"], ["pf", "client-offer"]]) void qc.invalidateQueries({ queryKey });
-      toast.push({ tone: "ok", text: `Case ${made.case_number} opened` });
+      toast.push({ tone: "ok", text: company ? `Case ${made.case_number} opened for ${clientName}.` : `Case ${made.case_number} opened` });
       actAs(viewer);
       nav(`/cases/${made.id}`);
       return;   // leaving the page: the button stays off, so nothing more is sent
@@ -279,7 +321,7 @@ function OfferCard({ clientId, clientName, viewer, offer, canOpen, reread, refre
       // the `fields` the staff client reads).
       setRefusal({ code, text: e instanceof Error && e.message ? e.message : "The case could not be opened. Try again." });
       // The client was renamed meanwhile, so the offer now pre-fills a principal: read it again (review n1).
-      if (code === "OFFER_CHANGED" || code === "PRINCIPAL_NOT_OFFERED") reread();
+      if (code === "OFFER_CHANGED" || code === "PRINCIPAL_NOT_OFFERED" || code === "PRINCIPAL_NOT_A_CONTACT") reread();
       else if (code === "OFFER_USED") refreshCases();
     }
     sending.current = false; setBusy(false);
@@ -289,8 +331,34 @@ function OfferCard({ clientId, clientName, viewer, offer, canOpen, reread, refre
       <h2 id="open-a-case" className="text-lg font-semibold">Open a case?</h2>
       <p className="text-sm text-text-muted">This client was won{offer.prospectNumber ? <> from prospect <span className="tabular-nums">{offer.prospectNumber}</span></> : null} by {WON_VIA[offer.wonVia] ?? "a win"}. The case opens with these details.</p>
       <dl className="mt-3 grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
-        <dt className="text-text-muted">Program</dt><dd data-offer-program>{offer.combination?.label ?? <span className="text-text-muted">Not chosen on the prospect</span>}</dd>
-        {askName ? <>
+        {choosePrograms && !blocked && canOpen ? <>
+          <dt className="text-text-muted sm:pt-2"><label htmlFor={programId}>Program</label></dt>
+          <dd className="min-w-0 space-y-1.5" data-offer-program-ask>
+            <Select ref={programRef} id={programId} value={program} disabled={busy || done} className="max-w-sm" aria-invalid={programError ? true : undefined} aria-describedby={`${programId}-hint${programError ? ` ${programId}-error` : ""}`}
+              onChange={(e) => { setProgram(e.target.value); setProgramError(null); setRefusal((r) => (done ? r : null)); }} data-offer-program-select>
+              <option value="">Choose a program</option>
+              {company!.programs!.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+            </Select>
+            <p id={`${programId}-hint`} className="text-xs text-text-muted">The worker's application this case is for. The employer's own LMIA file comes later.</p>
+            {programError ? <p id={`${programId}-error`} role="alert" className="text-xs text-text-danger" data-offer-program-error>{programError}</p> : null}
+          </dd>
+        </> : <><dt className="text-text-muted">Program</dt><dd data-offer-program>{offer.combination?.label ?? <span className="text-text-muted">Not chosen on the prospect</span>}</dd></>}
+        {company ? <>
+          <dt className="text-text-muted sm:pt-2">{noContact || !canOpen ? "Principal applicant" : <label htmlFor={contactId}>Principal applicant</label>}</dt>
+          <dd className="min-w-0 space-y-1.5" data-offer-principal-contact>
+            {noContact ? <p className="text-sm" data-offer-no-contact>Add a contact on the prospect page first.</p>
+              : !canOpen ? <span className="text-text-muted">Chosen from the company's contacts when the case is opened</span>
+              : <>
+                <Select ref={contactRef} id={contactId} value={chosen} disabled={busy || done} className="max-w-sm" aria-invalid={contactError ? true : undefined} aria-describedby={`${contactId}-hint${contactError ? ` ${contactId}-error` : ""}`}
+                  onChange={(e) => { setContact(e.target.value); setContactError(null); setRefusal((r) => (done ? r : null)); }} data-offer-principal-select>
+                  <option value="">Choose the principal applicant</option>
+                  {company.contacts.map((k) => <option key={k.personId} value={k.personId} disabled={!canBePrincipal(k)} data-offer-contact-short={canBePrincipal(k) ? undefined : true}>{`${contactName(k)} · ${rolesOf(k).join(", ")}${canBePrincipal(k) ? "" : " (name too short to be a principal applicant)"}`}</option>)}
+                </Select>
+                <p id={`${contactId}-hint`} className="text-xs text-text-muted">A person, never the company: the worker this application is for. Not listed? Add them as a contact on the prospect page.</p>
+                {contactError ? <p id={`${contactId}-error`} role="alert" className="text-xs text-text-danger" data-offer-principal-error>{contactError}</p> : null}
+              </>}
+          </dd>
+        </> : askName ? <>
           <dt className="text-text-muted sm:pt-2"><label htmlFor={nameId}>Principal applicant</label></dt>
           <dd className="min-w-0 space-y-1.5" data-offer-principal-ask>
             <Input ref={nameRef} id={nameId} value={principal} autoComplete="off" disabled={busy || done} className="max-w-sm"
@@ -310,7 +378,7 @@ function OfferCard({ clientId, clientName, viewer, offer, canOpen, reread, refre
       <div className="mt-4 flex flex-wrap items-start gap-3">
         {!canOpen ? <p className="text-sm" data-offer-ask>Ask someone who can open cases.</p>
           : blocked ? <p className="text-sm text-text-muted" data-offer-blocked>{blocked}</p>
-          : <Button onClick={() => void open()} busy={busy} disabled={done} data-open-case>Open the case <ArrowRight aria-hidden /></Button>}
+          : <Button onClick={() => void open()} busy={busy} disabled={done || noContact} title={noContact ? "The company has no contact to be the principal applicant: add one on the prospect page first." : undefined} data-open-case>Open the case <ArrowRight aria-hidden /></Button>}
         {refusal ? <p ref={alertRef} tabIndex={-1} role="alert" className="min-w-0 flex-1 text-sm text-text-danger outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" data-offer-refusal={refusal.code ?? "ERROR"}>{refusal.text}</p> : null}
       </div>
     </section>
