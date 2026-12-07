@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IR-12 board: front door, not found, error (concept, Sample)</title>
+<style>
+:root{--blue:#0862C5;--text:#1a2230;--muted:#5b6575;--border:#dde2ea;--raised:#fff;--bg:#f6f8fb}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 Inter,system-ui,sans-serif;color:var(--text);background:var(--bg)}
+h1,h2,h3{font-family:"Proxima Nova",Inter,system-ui,sans-serif;margin:0}
+.board{max-width:1440px;margin:0 auto;padding:24px}.label{font-size:12px;color:var(--muted);margin:32px 0 8px;text-transform:none}
+.screen{background:var(--raised);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+header{display:flex;align-items:center;gap:16px;height:56px;padding:0 24px;border-bottom:1px solid var(--border)}
+.logo{font-weight:700;color:var(--blue);font-size:18px}.sp{flex:1}a{color:var(--blue);text-decoration:none}
+.btn{display:inline-flex;align-items:center;min-height:40px;padding:0 16px;border-radius:8px;border:1px solid var(--blue);font-weight:600}
+.fill{background:var(--blue);color:#fff}.out{background:#fff;color:var(--blue)}
+.hero{padding:64px 24px 40px;max-width:880px;margin:0 auto;text-align:center}.hero h1{font-size:24px}.hero p{color:var(--muted);font-size:16px}
+.row{display:flex;gap:12px;justify-content:center;margin-top:20px}.small{font-size:12px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;max-width:1040px;margin:0 auto;padding:0 24px 32px}
+.card{border:1px solid var(--border);border-radius:12px;padding:20px}.card h2{font-size:16px}.card p{color:var(--muted);margin:6px 0 0}
+.strip{max-width:1040px;margin:0 auto 32px;padding:16px 20px;border-radius:12px;background:var(--bg);display:flex;gap:16px;align-items:center}
+.band{text-align:center;padding:32px;border-top:1px solid var(--border)}.band h2{font-size:20px}
+footer{display:flex;gap:16px;padding:16px 24px;border-top:1px solid var(--border);font-size:12px;color:var(--muted)}
+.mid{max-width:576px;margin:48px auto;padding:24px;text-align:center}.mid h1{font-size:20px}code{background:var(--bg);padding:2px 6px;border-radius:4px}
+.demo{font-size:12px;color:var(--muted);text-align:center;padding-bottom:12px}
+@media(max-width:600px){.grid{grid-template-columns:1fr}.row{flex-direction:column}}
+</style></head><body><div class="board">
+<p class="small">Board for concept <b>IR-12</b> (records only). Words are the concept's §5; nothing here is a figure. Sample.</p>
+
+<p class="label">1 · Landing at <code>/</code>, signed out, 1440 px (Frame area "outside")</p>
+<div class="screen">
+<header><span class="logo">ExpatReady</span><span class="sp"></span><a href="#">Pricing</a><a href="#">Sign in</a><a class="btn fill" href="#">Start free trial</a></header>
+<section class="hero"><h1>Run your immigration firm from first enquiry to filed forms</h1>
+<p>For Canadian immigration firms: enquiries, consultations, retainers, client money and IRCC forms from one set of answers.</p>
+<div class="row"><a class="btn fill" href="#">Start free trial</a><a class="btn out" href="#">See pricing</a></div><p class="small">No card needed.</p></section>
+<div class="grid">
+<div class="card"><h2>Win the client</h2><p>A web enquiry form on your site, a booking page that never double-books, and the consultation agreement signed before the first meeting.</p></div>
+<div class="card"><h2>Sign and get paid</h2><p>Retainers with every item the regulator lists¹, signed and paid by one secure link, and each payment kept as trust or operating money.</p></div>
+<div class="card"><h2>Prepare the forms</h2><p>Answer once; each applicant's IRCC forms fill from the same answers, with a checklist per person and deadlines that remind you.</p></div>
+<div class="card"><h2>Keep clients informed</h2><p>Clients see their progress in their own portal; your notes and messages sit on one timeline.</p></div>
+</div>
+<div class="strip"><b>Your firm's data</b><span class="small">Every change is recorded in an audit trail the app cannot edit, and backups are restored in tests. Unconfirmed: no counsel.</span><span class="sp"></span><a href="#">How we protect your data</a><span class="small">(only once IR-8's /trust is on main)</span></div>
+<div class="band"><h2>Try it with your own firm</h2><div class="row"><a class="btn fill" href="#">Start free trial</a></div></div>
+<div class="demo">Demo copy only (IR-1's switch on): <a href="#">Demo: choose a simulated person</a></div>
+<footer><span>¹ Unconfirmed: no counsel.</span><span class="sp"></span><a href="#">Terms</a><a href="#">Privacy</a><a href="#">Pricing</a><span>(IR-13's PublicFooter)</span></footer>
+</div>
+
+<p class="label">2 · Not found, signed out (<code>/no-such-page</code>)</p>
+<div class="screen"><header><span class="logo">ExpatReady</span><span class="sp"></span><a href="#">Pricing</a><a href="#">Sign in</a></header>
+<div class="mid"><h1>Page not found</h1><p><code>/no-such-page</code></p><p>It may have moved, or the link may be old.</p>
+<div class="row"><a class="btn fill" href="#">Go to the home page</a><a class="btn out" href="#">Sign in</a></div></div></div>
+
+<p class="label">3 · Not found, signed in: one button, "Go to your home" (BR-1's target). Inside Content: the same body, "Back to Immigration programs" → /content</p>
+<div class="screen"><div class="mid"><h1>Page not found</h1><p><code>/library/nope</code></p><p>It may have moved, or the link may be old.</p><div class="row"><a class="btn fill" href="#">Back to Immigration programs</a></div></div></div>
+
+<p class="label">4 · Error page (top-level boundary, or one workspace tab)</p>
+<div class="screen"><div class="mid"><h1>This page could not be shown</h1><p>Something went wrong on this page only; your other open items are as you left them.</p>
+<div class="row"><a class="btn fill" href="#">Reload</a><a class="btn out" href="#">Go to your home</a></div>
+<p class="small">Reference: 2026-12-07 08:41:12 · /c/abc123 (quote this to support)</p></div></div>
+
+<p class="label">5 · 400 px: cards in one column, buttons stacked; dark mode uses the white logo</p>
+</div></body></html>
