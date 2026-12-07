@@ -29,6 +29,15 @@ Two CI failures arrived after the merge from main, and each was fixed and review
 * `fast`: main's new sweep check_pf19r_every_sender read graph.ts's `json.mail` (Graph's /me field) as a mail-port holder. c8e237c0e1 destructures the field, with the same behaviour; graph.ts holds no MailPort or MessagePort, and its one send is Graph's sendMail through MailboxPort.
 Runs at c8e237c0e1: typecheck "no new type errors (15 known)", static sweeps 19 pass, check_pf19r_every_sender 23/23, check_pf19mc_graph 62/62. The commit that stages this line changes only this file.
 
+## Line 6 (post as is): Lead 54's ruling, one Approve on the final code head, diff-only from the Lead's posted 2ebf4cf0aa; this supersedes Lines 4 and 5
+Reviewer: Approve c8e237c0e10eb70eccb1b33a0930eb6cca434116
+
+A fresh reviewer (Opus, its own context) checked 2ebf4cf0aa..c8e237c0e1 and had no findings:
+* The merge a79ce3a643 equals `git merge-tree` of its parents: no conflicts and no hand edits. None of the PR's 16 files are among main's changes, and main's new migrations do not mention msg_mailbox.
+* The PR's own changes are exactly these: the migration rename (migration.sql unchanged; rollback.sql changes only the migration name), the test's 3 type fixes (no check weakened), graph.ts destructuring Graph's /me fields (same behaviour), and records files.
+* Its own runs: migration-slots PASS, check_pf19mc_graph 62/62, check_pf19r_every_sender 23/23, typecheck "no new type errors".
+Code head: c8e237c0e1. Every later commit (809041dfe8 and the one that stages this line) changes only this file under product/qa/reviews/. The lane stops pushing here.
+
 ## Follow-ups not done here: a third round needs the Lead's line. Recommendation: one runtime row, "mailbox sync restart, done right"
 * r2 Nit 1: no test drives placeOf's encoded-length cap through a stand-in link. Today's test calls graphCursor directly.
 * r2 Nit 3 = breaker N1: a mailbox whose first probe answers 404 shows sync_restarted on every run. Reset only when a cursor was stored, and show provider_error otherwise, as a check does.
