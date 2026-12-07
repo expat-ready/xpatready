@@ -189,3 +189,31 @@ here (the `gh` call was refused); the request came through the launching agent. 
 Not walked (diff-only round, test-only change); no score, no report file. Same note as rounds 1 to 3.
 
 Reviewer: Approve d773ab12b5b3c6454585de20c3340ba23c19c610
+
+## Fresh review (pf5s1)
+
+Fresh reviewer, asked by the tech lead after CI shard 13 went red on `tests/check_pf5s1_signup_browser.ts` PF-5s1 DW1 (BR-3).
+Reviewed: `git diff d773ab12b5b3c6454585de20c3340ba23c19c610..e2b49350d47657d1917fb028782fa6b419617136 -- '*.ts' '*.tsx' '*.cjs'`
+only (085e367 is records, skipped per REVIEW.md §2). The diff is `tests/check_pf5s1_signup_browser.ts:25, 121-122`. No breaker,
+live AI off, US$0, :4400 not used. The test was not re-run here; the builder's run on a fresh isolated copy: 54/54, exit 0.
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+* **Fix PR, root cause.** The sign-up list shows each version through `versionWords` (`signup-page.tsx:165`), so a stored
+  "sample-2026-11-15" reads "15 Nov 2026", the row's own wording. DW1 still searched the link text for the stored string.
+  Line 122 now maps each current version through the same `versionWords`, so the test looks for each version as the page
+  shows it.
+* **Not weakened.** The expected versions still come from the database (`current`, latest published per kind); the check still
+  needs exactly 3 term links, 3 `a[href]` and one tick, and each current version must appear in a link. A missing version, or a
+  different date, still fails. Sharing `versionWords` with the screen could hide a bug in it (for example an empty result would
+  match any text), but its output is pinned to literals in `check_ir9_plain_words.ts:51` ("15 Nov 2026") and `:67` (non-dates
+  and impossible dates kept as stored), so that risk is covered elsewhere.
+* **DW2 unchanged and still sound.** `sample-pf5s1-<run>` (`:169`) does not match `versionWords`' date pattern
+  (`contract.ts:27`), so it is shown as stored and the `:has-text("${v2}")` wait (`:173`) and the `:178` SQL check still find it.
+* Not a new finding: the `some` match is per version, not per kind (two kinds with the same date would both match one link).
+  The old check had the same shape, and `length === 3` still holds.
+
+## Journey test
+Not walked (diff-only, test-only change); no score, no report file.
+
+Fresh reviewer: Approve e2b49350d47657d1917fb028782fa6b419617136
