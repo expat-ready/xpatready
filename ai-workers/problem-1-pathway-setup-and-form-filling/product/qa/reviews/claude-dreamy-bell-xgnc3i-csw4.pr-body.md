@@ -44,7 +44,20 @@ Cost: US$0 (no model call, live AI off).
 * The re-date is complete. No `20261207010000` is left in the code; it remains only in older records, as they were. 20261207100000 sorts after main's newest, and no other folder uses that timestamp.
 * The reviewer's own runs: `check_csw4_walls` 40/40, `check_pf12_walls` 111/111.
 
-**Staged for the Lead:** `Reviewer: Approve 8d90b0618402560c3373a200a9e9e1c00c481fc0`. The commit that adds this section changes only record files.
+**Staged for the Lead (round 5, superseded by round 6):** `Reviewer: Approve 8d90b0618402560c3373a200a9e9e1c00c481fc0`.
+
+**Lead 46 on #5534: CI red on 2c5cb2bd92, `check_csw2_answers` (shard 11). The fix is in the check, not the migration.**
+* **Why the check:** the suite's scratch database deliberately keeps an answer under a party with no firm. DW4.1 expects `client_canonical_answer` "4/2/1": the CS-W2 answers backfill leaves that answer empty. But its `rest()` applied every later migration, so part 2's guard refused, naming `client_canonical_answer: 1`. That guard is Lead 44's rule: refuse, never delete or guess a firm. Removing the row would erase what DW4.1 proves.
+* **The change:** `rest()` now stops before part 2 (the migrations from CS-W2 answers to main's newest still apply). A new last line applies part 2 to that backfilled state and requires the refusal naming `client_canonical_answer: 1`, with no wall on. **27/27** (8028335321).
+* **Other suites that rebuild a database through every migration, on 8028335321:** `check_as1g_score_grids` 67/67, `check_aud1a_insert_only` 42/42, `check_aud1c_chain` 43/43, `check_cs106c_case_scores` 46/46, `check_csk1_client` 65/65, `check_csnt1_notes` 59/59, `check_csnt1_timeline` 36/36, `check_csw1_firm_id` 47/47, `check_csw2_filings` 24/24, `check_csw2_links` 24/24, `check_fo9a_duplicates` 53/53, `check_fo9b_merge` 88/88, `check_fo9b_review` 82/82, `check_pf21d_erasure` 41/41.
+* **The walls and the gate:** `check_csw4_walls` 40/40, `check_pf12_walls` 111/111. Earlier on this head's code: `check_csw1_part2` 16/16, `check_csw2_cases_3b` 27/27, `check_csw2_evidence` 32/32, `check_csw2_review` 27/27.
+
+**Review round 6: fresh Opus reviewer, diff-only 2c5cb2bd92..8028335321 (`tests/check_csw2_answers.ts` only; the migration is unchanged since 8d90b06184): Approve, 0 Important, 1 Nit.**
+* It agrees the check was the right thing to change. No coverage is lost: 23 migrations still apply, and only part 2 is skipped.
+* The new line would fail with the guard removed, with `n > 1` or with a wrong count. Its own run: 27/27.
+* **Nit:** `rest()` filters `x < WALLS_2`, so a migration stamped after part 2 would also be skipped there. That is harmless today, because part 2 is the newest. Left for a follow-up.
+
+**Staged for the Lead:** `Reviewer: Approve 8028335321fcb3d9bcccaaa85e485e2b167326f4`. The commit that adds this section changes only record files.
 
 **Questions for the tech lead**
 1. **`party` stays off the walls here.** With the gate's matcher tightened to SQL positions (six files matched "filing" or "party" as a word, for example in advisory-lock names and prose), no ALLOW file reads `party`. It is on the walls suite's NEXT list. Recommendation: wall it in part 3 with the ALLOW tables, so this PR stays at the 21 you named.
