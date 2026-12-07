@@ -1305,6 +1305,20 @@ Source: capability map draft 5.2 §0 (CAPABILITY-SOURCING-MAP.md, private notes;
 | X-R1.91-2-renewal-seats | PF-15b: after a downgrade to fewer seats, invitations stay allowed up to the PAID seat count until renewal; the plan's lower seat and case limits apply from the renewal date (test: a firm on 10 paid seats that books 5 invites its 8th member before renewal → allowed; after renewal → refused). Lane checks the payment provider's own documentation first (P-897). | SA-3-59; SA4-D28(b); P-897; P-899 | Lead 9, 3 Dec 18:5x IST (P-899) · follow-up to R1.91-2 #4781, not blocking it |
 | PG-S3 | **Push guard: fixed token shapes are scanned before any masking** (Lead 13, 4 Dec; the Important finding of the independent review of #4865, which the founder merged at 07:15 IST choosing this follow-up row). Today S1 (constants) and S2 (`process.env.UPPER_SNAKE`) mask the value before every secrets pattern, so an AKIA-, ghp_- or PRIVATE KEY-shaped string inside a masked value is never seen (an env read whose name is `K_` plus an AWS-key-ID shape is reported clean; main's S1 passes the same shape as a constant too). Fix: run the fixed-shape patterns on the unmasked line; apply S1/S2 masking only to the generic `(password\|…\|token)[:=]` check; S2 ends a value only at `,` `}` `;` or end of line, not at `)`. Touch: `product/tools/push-guard.sh`, `product/tools/check-push-guard-fixtures.sh`. Done when: new fail rows (built from parts, never a literal) for an env read named `K_` plus an AWS-key-ID shape, an S1 constant holding an AKIA shape, `process.env.FOO_BAR) + "<value>"`, `\|\| "<value>"`, `?? "<value>"` and `?? '<value>'` are refused, every existing row still passes, main's guard reports the PR's range clean; gate file: the founder merges on green ci, pr-rules and CodeQL. Stop after 3 tries. |
 
+## Second track: investor-ready rows IR-1 to IR-10 (P-936, 7 Dec; Lead 44 from #5503's top 10; briefs word for word in `design/second-track-IR-rows-2026-12-07.md`)
+| Row | Area | What | Done when (short) |
+|---|---|---|---|
+| IR-1 | runtime | Demo-recording mode hides the demo chrome | screens 8-10 show none of the chrome strings with the switch on |
+| IR-2 | runtime | Realistic Sample demo seed (`api/src/demo.ts`) | no "(Sample)" suffix on screens 3-10; pipeline values in 4 stages |
+| IR-3 | screens | Header shows the firm's name and logo and the person's name | browser check on a new firm and on sample-firm |
+| IR-4 | screens | "Get your firm ready" checklist on a new firm's Home | items tick themselves from real state; a non-Owner sees only their own items |
+| IR-5 | runtime | Each person's own status under People and filings | a check with one person submitted and one not started |
+| IR-6 | screens (concept first) | Case page Overview first, with tabs or an index | concept and challenger, then the build |
+| IR-7 | screens (held until #5534 and #5518 merge) | Client pages carry the firm's branding, with an agreement summary | browser check of logo, colour and summary |
+| IR-8 | screens + runtime (concept first) | Trust page, every claim matched to CAPABILITIES | concept and challenger, then the build |
+| IR-9 | screens | Plain words pass | a text scan finds none of the old strings |
+| IR-10 | runtime + screens | One status per form; the 26-item retainer checklist in full | browser check on both screens |
+
 ## Follow-ups of P-916 (5 Dec, the founder's bucket-5 cuts): kept in Release 1 scope after 7 Dec unless the founder says otherwise
 Each row is shaped (dup check, touch list, Done when) when a lane picks it. Source table: `history/lead23-2026-12-05-b5-minimal-done-when.md`.
 
