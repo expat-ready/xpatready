@@ -10,7 +10,11 @@
 //   F  front office, Add a lead: Escape asks "Discard this lead?" with its second line; Keep editing keeps the name; Discard
 //      closes and saves no lead; focus goes back to Add a lead;
 //   M  client money, Record payment: the footer's Close asks "Discard this payment?"; Keep editing keeps the amount; Discard
-//      closes and records no payment.
+//      closes and records no payment;
+//   C  client money, Use a credit note (Lead 53 on #5775: one test per client-money panel): Escape with a typed amount asks
+//      "Discard this credit note?"; Keep editing keeps the amount and issues nothing; Discard closes and issues no credit note;
+//   D  client money, Record trust deposit: the footer's Close asks "Discard this deposit?"; Keep editing keeps the amount and
+//      records nothing; Discard closes and records no deposit.
 // Sample firm only. US$0, no model call; live AI off. From prototype/:
 //   zsh studio/tools/isolated.sh screens_ir15 4781 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_ir15_confirm_dialog_browser.ts 4781 xr_studio_screens_ir15
 import { execFileSync } from "node:child_process";
@@ -58,6 +62,8 @@ const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgre
 await seedSampleFirmsFrontOffice(db); await db.$disconnect();
 const A = sql(`select id from platform_firm where key = 'sample-firm'`), run = Date.now().toString(36).slice(-5);
 if (sql(`select count(*) from money_payment_settings where firm_id = '${A}'`) === "0") sql(`insert into money_payment_settings (firm_id, updated_by, updated_at) values ('${A}', 'seed:IR-15', now())`);
+// D needs the firm's trust answer Yes with trust details (Sample), as check_fo7s3a_p3 sets them
+sql(`set session_replication_role = replica; update money_payment_settings set trust_answer = 'YES', trust_answered_by = 'seed:IR-15', trust_answered_at = now(), trust_details = coalesce(trust_details, 'Trust account (Sample): transit 00011, institution 001, account 1234567') where firm_id = '${A}'`);
 const TOWNER = await signIn("sample-firm", "user-R");
 const OWN = sql(`select id from platform_staff where actor_id = 'user-R' and firm_id = '${A}'`);
 const PB = sql(`insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values (gen_random_uuid(), '${A}', 'Client IR15', 'Sample', 'ir15.${run}@example.org', 'seed:IR-15', now()) returning id`);
@@ -70,6 +76,8 @@ const issued = await api(TOWNER, "POST", `${M}/invoices/${INV}/issue`);
 const tickets = () => Number(sql(`select count(*) from platform_support_ticket where raised_by = '${OWN}'`));
 const leads = (given: string) => sql(`select count(*) from fo_lead l join fo_person p on p.id = l.person_id where p.given_names = '${given}'`);
 const pays = () => sql(`select count(*) from money_payment where invoice_id = '${INV}'`);
+const credits = () => sql(`select count(*) from money_credit_note where invoice_id = '${INV}'`);
+const deposits = () => sql(`select count(*) from money_payment where firm_id = '${A}' and received_into = 'TRUST' and reference = 'IR15-${run}'`);
 ok("IR-15 setup: the Sample firm's Owner signed in; one issued invoice (Sample) for a client the Owner sees", !!A && !!OWN && !!PB && !!INV && issued.status < 300, { inv: inv.status, issued: issued.status });
 
 const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
@@ -161,6 +169,30 @@ try {
   await panel(m).getByRole("button", { name: "Close", exact: true }).last().click(); await answerConfirm(m, true);
   await panel(m).waitFor({ state: "detached", timeout: 5_000 }).catch(() => undefined);
   ok("IR-15 M pass: Discard closes the panel and records no payment", (await panel(m).count()) === 0 && pays() === "0" && (await native(m)) === 0);
+
+  // ---------------------------------------------------------------------------------------------- C client money: credit note
+  await m.goto(`${BASE}/money/invoices/${INV}`); await m.locator('[data-action="CREDIT_NOTE"]').waitFor({ timeout: 60_000 });
+  await m.locator('[data-action="CREDIT_NOTE"]').click(); await m.locator("[data-credit-amount]").waitFor();
+  await m.locator("[data-credit-amount]").fill("10.00");
+  await m.keyboard.press("Escape");
+  const cq = await answerConfirm(m, false); await m.waitForTimeout(300);
+  ok("IR-15 C fail: Escape with a typed amount asks \"Discard this credit note?\"; Keep editing keeps the amount and issues nothing",
+    cq === "Discard this credit note?" && (await panel(m).count()) === 1 && (await m.locator("[data-credit-amount]").inputValue()) === "10.00" && credits() === "0", cq);
+  await m.keyboard.press("Escape"); await answerConfirm(m, true);
+  await panel(m).waitFor({ state: "detached", timeout: 5_000 }).catch(() => undefined);
+  ok("IR-15 C pass: Discard closes the panel and issues no credit note", (await panel(m).count()) === 0 && credits() === "0" && (await native(m)) === 0);
+
+  // ---------------------------------------------------------------------------------------------- D client money: trust deposit
+  await m.goto(`${BASE}/money/parties/person/${PB}`); await m.locator("[data-record-deposit]").waitFor({ timeout: 60_000 });
+  await m.locator("[data-record-deposit]").click(); await m.locator("[data-dep-method]").waitFor();
+  await m.locator("[data-dep-amount]").fill("25.00"); await m.locator("[data-dep-reference]").fill(`IR15-${run}`);
+  await panel(m).getByRole("button", { name: "Close", exact: true }).last().click();   // the footer's Close
+  const dq = await answerConfirm(m, false); await m.waitForTimeout(300);
+  ok("IR-15 D fail: the footer's Close with a typed amount asks \"Discard this deposit?\"; Keep editing keeps the amount and records nothing",
+    dq === "Discard this deposit?" && (await panel(m).count()) === 1 && (await m.locator("[data-dep-amount]").inputValue()) === "25.00" && deposits() === "0", dq);
+  await panel(m).getByRole("button", { name: "Close", exact: true }).last().click(); await answerConfirm(m, true);
+  await panel(m).waitFor({ state: "detached", timeout: 5_000 }).catch(() => undefined);
+  ok("IR-15 D pass: Discard closes the panel and records no deposit", (await panel(m).count()) === 0 && deposits() === "0" && (await native(m)) === 0);
 
   ok("IR-15: no page error and no native dialog on any page", errs.length === 0, errs);
 } catch (e) {
