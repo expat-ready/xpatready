@@ -100,10 +100,10 @@ function scratch() {
       cols === "person_link.case_id,person_link.id,person_link.token_hash,person_link_session.link_id,person_link_session.token_hash,platform_firm.id,platform_firm.key,runtime_case.client_actor_id,runtime_case.firm_id,runtime_case.id,runtime_case.workspace_id"
       && sql(`select count(*) from information_schema.column_privileges where grantee = '${R}' and privilege_type <> 'SELECT'`) === "0", cols);
     const pols = sql(`select string_agg(c.relname || ':' || p.polname || ':' || p.polcmd::text || ':' || pg_get_expr(p.polqual, p.polrelid) || ':' || array_to_string(p.polroles::regrole[], '+'), ',' order by c.relname, p.polname) from pg_policy p join pg_class c on c.oid = p.polrelid where c.relname in ('runtime_case', 'person_link', 'person_link_session')`);
-    // CS-W4 part 2 walls person_link and person_link_session: each also has PF-12's firm policy (the walls' own), never a
-    // second role policy.
-    ok("CS-W3 DW8 pass: one role-only policy on each table the lookups read, for xr_case_lookup's reads only (beside CS-W4's firm wall on the two link tables)",
-      pols === "person_link:case_lookup_read:r:true:xr_case_lookup,person_link:pf12_firm:*:(firm_id = platform_session_firm()):-,person_link_session:case_lookup_read:r:true:xr_case_lookup,person_link_session:pf12_firm:*:(firm_id = platform_session_firm()):-,runtime_case:case_lookup_read:r:true:xr_case_lookup", pols);
+    // CS-W4 part 2 walls person_link and person_link_session, and part 3b runtime_case: each also has PF-12's firm policy
+    // (the walls' own), never a second role policy.
+    ok("CS-W3 DW8 pass: one role-only policy on each table the lookups read, for xr_case_lookup's reads only (beside CS-W4's firm wall on the two link tables, and on runtime_case since part 3b)",
+      pols === "person_link:case_lookup_read:r:true:xr_case_lookup,person_link:pf12_firm:*:(firm_id = platform_session_firm()):-,person_link_session:case_lookup_read:r:true:xr_case_lookup,person_link_session:pf12_firm:*:(firm_id = platform_session_firm()):-,runtime_case:case_lookup_read:r:true:xr_case_lookup,runtime_case:pf12_firm:*:(firm_id = platform_session_firm()):-", pols);
     ok("CS-W3 DW8 fail: no CREATE on public; PUBLIC holds no EXECUTE on any of the six; xr_data's members do",
       sql(`select has_schema_privilege('${R}', 'public', 'CREATE')`) === "f"
       && FNS.every((f) => sql(`select has_function_privilege('public', 'case_lookup.${f}', 'EXECUTE')::text || has_function_privilege('xr_app', 'case_lookup.${f}', 'EXECUTE')`) === "falsetrue"));
@@ -1224,8 +1224,8 @@ async function partySearch(c: Ctx) {
   ok("CS-W3 DW11 pass (CS-W4 part 3b, party-search): with the four case tables walled, each firm's officer finds its own case by its number through the find door",
     walled === "4" && !!noA && !!noB && aOwn.status === 200 && bOwn.status === 200 && has(aOwn, c.k1.id) && has(bOwn, c.k2.id),
     { walled, aOwn: aOwn.status, bOwn: bOwn.status, a: JSON.stringify(aOwn.body ?? "").slice(0, 200) });
-  ok("CS-W3 DW11 fail (CS-W4 part 3b, party-search): neither firm's officer finds the other firm's case by its number (nor names it)",
-    aOther.status === 200 && bOther.status === 200 && !has(aOther, c.k2.id) && !has(bOther, c.k1.id) && !JSON.stringify(aOther.body ?? "").includes(noB) && !JSON.stringify(bOther.body ?? "").includes(noA),
+  ok("CS-W3 DW11 fail (CS-W4 part 3b, party-search): searched by the other firm's case number, neither firm's officer is ever given the other firm's case (numbers are per firm, so the same number may find its own)",
+    aOther.status === 200 && bOther.status === 200 && !has(aOther, c.k2.id) && !has(bOther, c.k1.id),
     { aOther: JSON.stringify(aOther.body ?? "").slice(0, 200), bOther: JSON.stringify(bOther.body ?? "").slice(0, 200) });
 }
 
