@@ -41,11 +41,12 @@ import { platformAuditWorkspaceId } from "../../api/src/platform/audit/audit-eve
 import { CLOSED_DAYS, TIME_ZONE, writeSetting } from "../../api/src/platform/settings.ts";
 import { recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j42", Number(process.argv[3] ?? 4442)];
-const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..", "..");
-const SHOTS = join(STUDIO, "..", "..", "product", "screens", "J-42", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const BASE = `http://localhost:${PORT}`;
+const SHOTS = repoPath("product", "screens", "J-42", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const HEADED = process.env.HEADED === "1";
 const { ok, summary } = recorder();
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://xr_studio@127.0.0.1:54329/xr_studio_${NAME}`, options: "-c TimeZone=UTC" }) });

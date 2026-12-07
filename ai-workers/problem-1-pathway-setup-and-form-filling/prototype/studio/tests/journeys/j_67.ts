@@ -26,11 +26,12 @@ import { textPdf } from "../../acceptance/lib/fixtures.ts";
 import { mediaOf } from "../../contracts/documents.ts";
 import { NOTHING_STORED } from "../../api/src/platform/files/file-type.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j67", Number(process.argv[3] ?? 4467)];
 const DBNAME = `xr_studio_${NAME}`, BASE = `http://127.0.0.1:${PORT}`, STUDIO = join(import.meta.dirname, "..", "..");
-const SHOTS = join(STUDIO, "..", "..", "product", "screens", "J-67", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "screens", "J-67", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const HEADED = process.env.HEADED === "1";
 // The pack's helpers read the copy's port and database from the command line (their own usage: <port> <database>).
 process.argv[2] = String(PORT); process.argv[3] = DBNAME;

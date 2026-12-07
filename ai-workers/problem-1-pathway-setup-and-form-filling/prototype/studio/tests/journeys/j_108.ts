@@ -28,10 +28,11 @@ import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { platformAuditWorkspaceId } from "../../api/src/platform/audit/audit-event.ts";
 import { EVERYONE_SEES_ALL, writeSetting } from "../../api/src/platform/settings.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const [NAME, PORT] = [process.argv[2] ?? "j108", Number(process.argv[3] ?? 4438)];
 const BASE = `http://127.0.0.1:${PORT}`, DB_URL = `postgresql://xr_studio@127.0.0.1:54329/xr_studio_${NAME}`;
-const SHOTS = join(import.meta.dirname, "..", "..", "..", "..", "product", "screens", "J-108"); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "screens", "J-108"); mkdirSync(SHOTS, { recursive: true });
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 600)}` : ""}`); };
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: DB_URL, options: "-c TimeZone=UTC" }) });

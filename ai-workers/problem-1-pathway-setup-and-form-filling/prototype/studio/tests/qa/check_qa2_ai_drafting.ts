@@ -6,9 +6,10 @@
 import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const STUDIO = join(import.meta.dirname, "..", "..");
-const saved = readdirSync(join(STUDIO, "..", "p2", "runs")).filter((f) => /^studio-fieldmap-imm1344e-live-.*z\.json$/.test(f));
+const saved = readdirSync(repoPath("prototype", "p2", "runs")).filter((f) => /^studio-fieldmap-imm1344e-live-.*z\.json$/.test(f));
 const r = spawnSync(join(STUDIO, "node_modules", ".bin", "tsx"), [join(STUDIO, "tests", "check_ai_drafting.ts")], { cwd: STUDIO, encoding: "utf8", env: { ...process.env, ANTHROPIC_BASE_URL: "http://127.0.0.1:9/qa-no-paid-ai" } });
 const out = `${r.stdout}\n${r.stderr}`;
 const fails = out.split("\n").filter((l) => l.startsWith("FAIL"));

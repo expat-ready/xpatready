@@ -31,11 +31,12 @@ import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const NAME = process.argv[2] ?? "j89", PORT = Number(process.argv[3] ?? 4489), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
-const SHOTS = join(import.meta.dirname, "..", "..", "..", "..", "product", "screens", "J-89", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "screens", "J-89", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const { ok, summary } = recorder();
 const PSQL = existsSync("/opt/homebrew/opt/postgresql@18/bin/psql") ? "/opt/homebrew/opt/postgresql@18/bin/psql" : "psql";
 const sql = (q: string) => execFileSync(PSQL, [`postgresql://xr_studio@127.0.0.1:54329/${DBNAME}`, "-Atc", q], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();

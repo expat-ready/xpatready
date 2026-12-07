@@ -51,6 +51,7 @@
 // Sample rows only; US$0, no model call, no live mail (the local email adapter, read at GET /api/demo/platform-inbox).
 // Screenshots: product/screens/J-20/screenshots/. Run from prototype/ (HEADED=1 opens a visible browser):
 //   zsh studio/tools/isolated.sh j20 4420 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh j20 4420 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_20.ts j20 4420
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
@@ -69,7 +70,7 @@ const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwr
 
 const [NAME, PORT] = [process.argv[2] ?? "j20", Number(process.argv[3] ?? 4420)];
 const DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..", "..");
-const SHOTS = join(STUDIO, "..", "..", "product", "screens", "J-20", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "screens", "J-20", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const HEADED = process.env.HEADED === "1";
 const { ok, summary } = recorder();
 if (PORT === 4400 || DBNAME === "xr_studio_demo") { console.log("refused: never the demo on :4400"); process.exit(2); }

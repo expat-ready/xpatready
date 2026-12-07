@@ -9,8 +9,9 @@ import { join } from "node:path";
 import { chromium } from "playwright";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 const PORT = Number(process.argv[2] ?? 4472), DBNAME = process.argv[3] ?? "xr_studio_qai_b", BASE = `http://localhost:${PORT}`;
-const SHOTS = join(import.meta.dirname, "..", "..", "..", "..", "product", "qa", "reports", "2026-12-03-capability-R1.5-R1.36-R1.91"); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "qa", "reports", "2026-12-03-capability-R1.5-R1.36-R1.91"); mkdirSync(SHOTS, { recursive: true });
 const { ok, summary } = recorder();
 const { sql: rawSql } = client(PORT, DBNAME);
 const sql = (q: string) => rawSql(q).split("\n")[0].trim();

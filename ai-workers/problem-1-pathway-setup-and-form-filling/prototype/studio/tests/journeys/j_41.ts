@@ -27,10 +27,11 @@ import { wallToUtc } from "../../api/src/front-office/booking/slots.ts";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const [NAME, PORT] = [process.argv[2] ?? "j41", Number(process.argv[3] ?? 4441)];
-const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..", ".."), TZ = "America/Toronto";
-const SHOTS = join(STUDIO, "..", "..", "product", "screens", "J-41", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const BASE = `http://localhost:${PORT}`, TZ = "America/Toronto";
+const SHOTS = repoPath("product", "screens", "J-41", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const HEADED = process.env.HEADED === "1";
 const { ok, summary } = recorder();
 const run = Date.now().toString(36);

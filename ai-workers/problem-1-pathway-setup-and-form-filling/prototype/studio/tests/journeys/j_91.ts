@@ -58,6 +58,7 @@ import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import Stripe from "stripe";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 import launchLib from "../../acceptance/lib/launch-options.cjs";
 import { client, recorder } from "../runtime/api.ts";
 import { keyProblem, lookupKey } from "../../api/src/platform/billing/stripe-setup.ts";
@@ -70,7 +71,7 @@ const { sql } = client(PORT, DBNAME);
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const run = `j91-${Date.now().toString(36)}`;
 
-const SHOTS = join(STUDIO, "..", "..", "product", "screens", "J-91", "screenshots");
+const SHOTS = repoPath("product", "screens", "J-91", "screenshots");
 const shot = (p: Page, name: string) => { mkdirSync(SHOTS, { recursive: true }); return p.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true }); };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- answers read loosely, as the other journeys
 const j = async (method: string, path: string, body?: unknown, token?: string): Promise<{ status: number; body: any }> => {

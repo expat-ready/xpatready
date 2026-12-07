@@ -47,11 +47,12 @@ import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { firmInTransaction } from "../../api/src/platform/firm-scope.ts";
 import { recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const NAME = process.argv[2] ?? "j24", PORT = Number(process.argv[3] ?? 4424), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
-const SHOTS = join(import.meta.dirname, "..", "..", "..", "..", "product", "screens", "J-24", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "screens", "J-24", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const { ok, summary } = recorder();
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://xr_studio@127.0.0.1:54329/${DBNAME}`, options: "-c TimeZone=UTC" }) });
 const one = async (q: string) => String(((await db.$queryRawUnsafe(q)) as Record<string, unknown>[])[0]?.v ?? "");

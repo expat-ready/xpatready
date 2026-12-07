@@ -5,8 +5,9 @@
 const path = require("node:path"); const fs = require("node:fs"); const { execFileSync } = require("node:child_process");
 const { chromium } = require("../../node_modules/playwright");
 const AxeBuilder = require("../../node_modules/@axe-core/playwright").default;
+const { repoPath } = require("../../engine/repo-paths.ts"); // clean-up stage 5: paths outside the studio through packages/repo-paths
 const PORT = Number(process.argv[2] ?? 4471), DB = process.argv[3] ?? "xr_studio_qa_am", BASE = `http://localhost:${PORT}`;
-const SHOTS = path.resolve(__dirname, "../../../../product/qa/reports/2026-11-01-after-merge"); fs.mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "qa", "reports", "2026-11-01-after-merge"); fs.mkdirSync(SHOTS, { recursive: true });
 const sql = (q) => execFileSync("psql", ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio", DB, "-Atc", q]).toString().trim();
 let pass = 0, fail = 0; const step = (n, ok, d) => { ok ? pass++ : fail++; console.log(`${ok ? "PASS" : "FAIL"}  ${n}${d !== undefined ? ` — ${String(typeof d === "string" ? d : JSON.stringify(d)).slice(0, 300)}` : ""}`); };
 (async () => {

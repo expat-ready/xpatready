@@ -12,8 +12,9 @@
 const path = require("node:path"); const fs = require("node:fs");
 const { chromium } = require("../../node_modules/playwright");
 const AxeBuilder = require("../../node_modules/@axe-core/playwright").default;
+const { repoPath } = require("../../engine/repo-paths.ts"); // clean-up stage 5: paths outside the studio through packages/repo-paths
 const PORT = Number(process.argv[2] ?? 4474), BASE = `http://localhost:${PORT}`;
-const SHOTS = path.resolve(__dirname, "..", "..", "..", "..", "product", "qa", "reports", "2026-11-01-after-merge-7"); fs.mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "qa", "reports", "2026-11-01-after-merge-7"); fs.mkdirSync(SHOTS, { recursive: true });
 let pass = 0, fail = 0;
 const step = (n, ok, d) => { ok ? pass++ : fail++; console.log(`${ok ? "PASS" : "FAIL"}  ${n}${d === undefined ? "" : ` — ${(typeof d === "string" ? d : JSON.stringify(d)).slice(0, 500)}`}`); };
 const info = (n, d) => console.log(`INFO  ${n} — ${(typeof d === "string" ? d : JSON.stringify(d)).slice(0, 900)}`);

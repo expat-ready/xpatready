@@ -9,10 +9,11 @@
 const path = require("node:path"); const fs = require("node:fs"); const { execFileSync } = require("node:child_process");
 const { chromium } = require("../../node_modules/playwright");
 const AxeBuilder = require("../../node_modules/@axe-core/playwright").default;
+const { repoPath } = require("../../engine/repo-paths.ts"); // clean-up stage 5: paths outside the studio through packages/repo-paths
 const PORT = process.argv[2] ?? "4474", DB = process.argv[3] ?? "xr_studio_qa_rt4", BASE = `http://localhost:${PORT}`;
 const PSQL = ["/opt/homebrew/opt/postgresql@18/bin/psql", "/usr/local/bin/psql"].find((p) => fs.existsSync(p));
 const sql = (q) => execFileSync(PSQL, [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-Atc", q], { encoding: "utf8" }).trim();
-const OUT = path.join(__dirname, "..", "..", "..", "..", "product", "qa", "reports", `${new Date().toISOString().slice(0, 10)}-${process.env.QA_MODE ?? "after-merge-3"}`); fs.mkdirSync(OUT, { recursive: true });
+const OUT = repoPath("product", "qa", "reports", `${new Date().toISOString().slice(0, 10)}-${process.env.QA_MODE ?? "after-merge-3"}`); fs.mkdirSync(OUT, { recursive: true });
 const OFFICER = "user-O", CLIENT = "user-P", CLIENT_B = "user-Q", AUTHOR = "user-A";
 let pass = 0, fail = 0, shot = 0;
 const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${String(typeof detail === "string" ? detail : JSON.stringify(detail)).slice(0, 260)}` : ""}`); };

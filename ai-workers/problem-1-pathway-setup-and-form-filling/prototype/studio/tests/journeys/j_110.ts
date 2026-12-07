@@ -26,11 +26,12 @@ import { buildDocx } from "../../api/src/front-office/retainers/docx.ts";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { readSetting, TIME_ZONE } from "../../api/src/platform/settings.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const POLL = Number(process.env.PROSPECT_WON_POLL_MS) || 500;   // the copy is started with the same value (the run line)
 const [NAME, PORT] = [process.argv[2] ?? "j110", Number(process.argv[3] ?? 4437)];
 const BASE = `http://127.0.0.1:${PORT}`, DB_URL = `postgresql://xr_studio@127.0.0.1:54329/xr_studio_${NAME}`;
-const SHOTS = join(import.meta.dirname, "..", "..", "..", "..", "product", "screens", "J-110"); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "screens", "J-110"); mkdirSync(SHOTS, { recursive: true });
 const WORK = join(import.meta.dirname, "..", "..", "var", `j110-${process.pid}`); mkdirSync(WORK, { recursive: true });
 const EXPIRED = "This document has expired. Check a current one.";
 let pass = 0, fail = 0;

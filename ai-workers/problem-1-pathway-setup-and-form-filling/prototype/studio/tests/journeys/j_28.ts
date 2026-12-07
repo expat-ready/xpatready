@@ -48,6 +48,7 @@ import { FakeClock } from "../../ports/clock.ts";
 import { fakeJobs } from "../../ports/jobs.ts";
 import { recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j28", Number(process.argv[3] ?? 4428)];
@@ -55,7 +56,7 @@ if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.ex
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..", ".."), DB = `xr_studio_${NAME}`;
 const DBURL = `postgresql://xr_studio@127.0.0.1:54329/${DB}`;
 process.env.STUDIO_VAR = join(STUDIO, "var", `isolated-${NAME}`);   // the copy's own files (tools/isolated.sh), so its inbox reads the mail
-const SHOTS = join(STUDIO, "..", "..", "product", "screens", "J-28", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "screens", "J-28", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const HEADED = process.env.HEADED === "1";
 const { ok, summary } = recorder();
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: DBURL, options: "-c TimeZone=UTC" }) });

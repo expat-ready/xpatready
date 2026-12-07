@@ -14,8 +14,9 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { AUTHOR, OFFICER, call, main, ok, sql, until } from "../../acceptance/lib/m3.ts";
+import { ROOT as REPO_ROOT } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
-const STUDIO = join(import.meta.dirname, "..", ".."), ROOT = join(STUDIO, "..", "..", "..", "..");
+const STUDIO = join(import.meta.dirname, "..", ".."), ROOT = REPO_ROOT;
 const PY = join(ROOT, ".tools", "solution-1-prototype", ".venv", "bin", "python"), READER = join(STUDIO, "tests", "fixtures", "read_choice_values.py");
 const C = "form1[0].Page2[0].ContactInformation[0].contact[0].";
 const BLOCKS = [{ name: "main telephone", at: `${C}PhoneNumbers[0].Phone[0].` }, { name: "alternate telephone", at: `${C}PhoneNumbers[0].AltPhone[0].` }, { name: "fax", at: `${C}FaxEmail[0].Phone[0].` }];

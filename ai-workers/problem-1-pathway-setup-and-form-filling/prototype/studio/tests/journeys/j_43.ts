@@ -18,11 +18,12 @@ import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
 import { client, recorder } from "../runtime/api.ts";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const [NAME, PORT] = [process.argv[2] ?? "j43", Number(process.argv[3] ?? 4433)];
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
 const DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
-const SHOTS = join(import.meta.dirname, "..", "..", "..", "..", "product", "screens", "J-43", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "screens", "J-43", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const ZONE = "America/Toronto", SLUG = "sample-free-consultation";
 const { ok, summary } = recorder();
 const { sql: rawSql, until } = client(PORT, DBNAME);

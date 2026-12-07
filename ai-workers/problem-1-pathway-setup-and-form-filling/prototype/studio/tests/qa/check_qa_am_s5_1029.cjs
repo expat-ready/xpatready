@@ -8,9 +8,10 @@
 //   zsh studio/tools/isolated.sh qa_s5c 4474 start && node studio/tests/qa/check_qa_am_s5_1029.cjs 4474 xr_studio_qa_s5c
 const path = require("node:path"); const fs = require("node:fs"); const { execFileSync } = require("node:child_process");
 const { chromium } = require("../../node_modules/playwright");
+const { repoPath } = require("../../engine/repo-paths.ts"); // clean-up stage 5: paths outside the studio through packages/repo-paths
 const [PORT, DB] = [process.argv[2] ?? "4474", process.argv[3] ?? "xr_studio_qa_s5c"];
 const BASE = `http://localhost:${PORT}`;
-const SHOTS = path.resolve(__dirname, "..", "..", "..", "..", "product", "qa", "reports", "2026-10-29-after-merge-s5"); fs.mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "qa", "reports", "2026-10-29-after-merge-s5"); fs.mkdirSync(SHOTS, { recursive: true });
 const sql = (q) => execFileSync("/opt/homebrew/opt/postgresql@18/bin/psql", [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-Atc", q], { encoding: "utf8" }).trim();
 let pass = 0, fail = 0;
 const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${typeof detail === "string" ? detail : JSON.stringify(detail)}`.slice(0, 320) : ""}`); };

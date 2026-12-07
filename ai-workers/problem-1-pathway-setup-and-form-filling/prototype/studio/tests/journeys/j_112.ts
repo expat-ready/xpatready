@@ -30,13 +30,14 @@ import { platformAuditWorkspaceId } from "../../api/src/platform/audit/audit-eve
 import { CLOSED_DAYS, TIME_ZONE, writeSetting } from "../../api/src/platform/settings.ts";
 import { recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j112", Number(process.argv[3] ?? 4471)];
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
-const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..", "..");
+const BASE = `http://localhost:${PORT}`;
 const WIDTH = Number(process.env.WIDTH ?? 1440), HEADED = process.env.HEADED === "1";
-const SHOTS = join(STUDIO, "..", "..", "product", "qa", "reports", "2026-12-05-capability-R1.107-R1.112", `j112-shots-${WIDTH}`); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "qa", "reports", "2026-12-05-capability-R1.107-R1.112", `j112-shots-${WIDTH}`); mkdirSync(SHOTS, { recursive: true });
 const { ok, summary } = recorder();
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://xr_studio@127.0.0.1:54329/xr_studio_${NAME}`, options: "-c TimeZone=UTC" }) });
 const ZONE = "America/Toronto", MIN = 60_000;

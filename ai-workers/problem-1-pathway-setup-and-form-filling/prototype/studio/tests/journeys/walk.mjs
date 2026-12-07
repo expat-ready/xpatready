@@ -9,8 +9,9 @@
 import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
-const HERE = import.meta.dirname, STUDIO = resolve(HERE, "..", ".."), PROTO = dirname(STUDIO), PRODUCT = join(PROTO, "..", "product");
+const HERE = import.meta.dirname, STUDIO = resolve(HERE, "..", ".."), PROTO = dirname(STUDIO), PRODUCT = repoPath("product");
 const arg = process.argv[2];
 if (!arg) { console.error("usage: node walk.mjs <j_6 | 6 | path/to/journey.ts> [out-dir]"); process.exit(2); }
 const file = /^\d+$/.test(arg) ? join(HERE, `j_${arg}.ts`) : /^j_\d+$/.test(arg) ? join(HERE, `${arg}.ts`) : resolve(arg);

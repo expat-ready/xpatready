@@ -38,12 +38,13 @@ import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { catchUpProspectsWon, onProspectWon } from "../../api/src/case-clients/prospect-won.ts";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j72", Number(process.argv[3] ?? 4472)];
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
-const DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..", "..");
-const SHOTS = join(STUDIO, "..", "..", "product", "screens", "CS-K1", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
+const SHOTS = repoPath("product", "screens", "CS-K1", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const POLL = Number(process.env.PROSPECT_WON_POLL_MS) || 500;   // the copy is started with the same value (the run line above)
 const { ok, summary } = recorder();
 const { sql: rawSql } = client(PORT, DBNAME);

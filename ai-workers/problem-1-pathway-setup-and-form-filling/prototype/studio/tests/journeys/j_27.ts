@@ -27,10 +27,11 @@ import { ConsentStore } from "../../api/src/platform/messages/consent/consent-st
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const [NAME, PORT] = [process.argv[2] ?? "j27", Number(process.argv[3] ?? 4427)];
-const DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..", "..");
-const SHOTS = join(STUDIO, "..", "..", "product", "screens", "J-27", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
+const SHOTS = repoPath("product", "screens", "J-27", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const HEADED = process.env.HEADED === "1";
 const { ok, summary } = recorder();
 const { sql: rawSql } = client(PORT, DBNAME);

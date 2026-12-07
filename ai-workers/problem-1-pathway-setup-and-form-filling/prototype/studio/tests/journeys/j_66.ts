@@ -33,11 +33,12 @@ import launchLib from "../../acceptance/lib/launch-options.cjs";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { EICAR } from "../../ports/scan.ts";
 import { client, recorder } from "../runtime/api.ts";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const [NAME, PORT] = [process.argv[2] ?? "j66", Number(process.argv[3] ?? 4436)];
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
-const DBNAME = `xr_studio_${NAME}`, BASE = `http://127.0.0.1:${PORT}`, STUDIO = join(import.meta.dirname, "..", "..");
-const SHOTS = join(STUDIO, "..", "..", "product", "screens", "R1.66", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const DBNAME = `xr_studio_${NAME}`, BASE = `http://127.0.0.1:${PORT}`;
+const SHOTS = repoPath("product", "screens", "R1.66", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const { ok, summary } = recorder();
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const { call, sql: rawSql } = client(PORT, DBNAME);

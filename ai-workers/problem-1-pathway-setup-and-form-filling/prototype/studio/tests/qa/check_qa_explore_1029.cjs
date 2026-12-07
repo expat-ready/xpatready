@@ -11,8 +11,9 @@
 const path = require("node:path"); const fs = require("node:fs"); const { execFileSync } = require("node:child_process");
 const { chromium } = require("../../node_modules/playwright");
 const AxeBuilder = require("../../node_modules/@axe-core/playwright").default;
+const { repoPath } = require("../../engine/repo-paths.ts"); // clean-up stage 5: paths outside the studio through packages/repo-paths
 const PORT = Number(process.argv[2] ?? 4473), BASE = `http://localhost:${PORT}`, DB = process.argv[3] ?? "xr_studio_qa_ex";
-const SHOTS = path.join(__dirname, "..", "..", "..", "..", "product", "qa", "reports", "2026-10-29-explore"); fs.mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "qa", "reports", "2026-10-29-explore"); fs.mkdirSync(SHOTS, { recursive: true });
 const sql = (q) => execFileSync("/opt/homebrew/opt/postgresql@18/bin/psql", [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-Atc", q], { encoding: "utf8" }).trim();
 let pass = 0, fail = 0;
 const step = (name, c, detail) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 400)}` : ""}`); };
@@ -102,7 +103,7 @@ async function look(page, name, w, { axeOn = true } = {}) {
   await page.goto(`${BASE}/`); await page.getByText("Retail ›").first().waitFor({ timeout: 30000 });
   await page.getByText("Study permit", { exact: true }).first().click();
   await page.waitForURL(/\/c\//); const cid = page.url().match(/\/c\/([^/?]+)/)[1];
-  const LEDGER = path.join(__dirname, "..", "..", "..", "p2", "ledger", "spend.jsonl");
+  const LEDGER = repoPath("prototype", "p2", "ledger", "spend.jsonl");
   const ledgerLines = () => fs.readFileSync(LEDGER, "utf8").split("\n").filter(Boolean).length;
   const ledger0 = ledgerLines();
   const noSpend = (where) => { if (ledgerLines() !== ledger0) { console.error(`STOP  the ledger grew at ${where}: a paid call was made`); process.exit(3); } };

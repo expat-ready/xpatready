@@ -34,11 +34,12 @@ import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { EVERYONE_SEES_ALL, writeSetting } from "../../api/src/platform/settings.ts";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j6", Number(process.argv[3] ?? 4436)];
 const DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..", "..");
-const SHOTS = join(STUDIO, "..", "..", "product", "screens", "J-6", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "screens", "J-6", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const HEADED = process.env.HEADED === "1";
 const { ok, summary } = recorder();
 const { sql } = client(PORT, DBNAME);
@@ -281,7 +282,7 @@ ok("J-6: no page error in the browser", errors.length === 0, errors);
 await browser.close();   // before PF-6b's check: the copy, the browser and the check's own database together are too much for one small machine
 // P1-A4: PF-6b's own check, whole (its scratch database; no server), each Done-when line needing both its halves. The
 // running app has no LICENCE route yet (no sign-off route is on main), so DW5's test route is where the licence line is proven.
-const pf6b = spawnSync("tsx", [join(STUDIO, "tests", "check_pf6b_permission_rules.ts")], { cwd: join(STUDIO, ".."), encoding: "utf8", timeout: 600_000 });
+const pf6b = spawnSync("tsx", [join(STUDIO, "tests", "check_pf6b_permission_rules.ts")], { cwd: repoPath("prototype"), encoding: "utf8", timeout: 600_000 });
 const lines = (pf6b.stdout ?? "").split("\n");
 for (const [cls, dw] of [["MONEY (no bundle hands out a money key)", "DW3"], ["MONEY (its own audit line)", "DW4"], ["LICENCE (403 \"Only a licensed consultant can do this\" without the licence record)", "DW5"], ["own versus all (the @OwnOrAll sweep)", "DW6"]] as const) {
   const mine = lines.filter((l) => l.includes(`PF-6b ${dw} `));

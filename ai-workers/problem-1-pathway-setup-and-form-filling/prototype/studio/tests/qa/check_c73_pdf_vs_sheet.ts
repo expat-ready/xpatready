@@ -11,7 +11,8 @@
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { FAMILY, agent, call, copyBytes, fillEverything, generateCopy, main, needVisitorVisa, ok, openCase, prepare, sql } from "../../acceptance/lib/m3.ts";
-const STUDIO = join(import.meta.dirname, "..", ".."), SOL = join(STUDIO, "..", ".."), PY = join(SOL, "..", "..", ".tools", "solution-1-prototype", ".venv", "bin", "python");
+import { ROOT as REPO_ROOT, repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
+const SOL = repoPath("solution"), PY = join(REPO_ROOT, ".tools", "solution-1-prototype", ".venv", "bin", "python");
 /** What the PDF copy itself writes: its XFA data leaves (data path → text), read by p1/e5_roundtrip.py as other checks do. */
 function written(pdf: Buffer): Record<string, string> {
   const code = `

@@ -13,12 +13,13 @@ import { request } from "node:http";
 import { join } from "node:path";
 import { client, recorder } from "./api.ts";
 import { trialFor, readTrials } from "../../api/src/fill-trials.ts";
+import { ROOT as REPO_ROOT } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4430), DB = process.argv[3] ?? "xr_studio_runtime_r1";
 const { call, sql, until } = client(PORT, DB);
 const { ok, summary } = recorder();
 const OFFICER = "user-O", CLIENT = "user-P", CLIENT_B = "user-Q", AUTHOR = "user-A";
-const ROOT = join(import.meta.dirname, "..", "..", "..", "..", "..", "..");
+const ROOT = REPO_ROOT;
 const STUDIO = join(import.meta.dirname, "..", "..");
 const run = Date.now().toString(36);
 const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
@@ -74,7 +75,7 @@ async function main() {
   // Review of #414 m1: found by the copy's own flag, and each one is an "N" whose fact the copy did not read.
   const noneBoxes = (row.result.boxes as { box: string; fact: string | null; result: string; nothing_recorded?: true }[]).filter((b) => b.result === "written" && b.nothing_recorded);
   const readFacts = new Set((row.facts.facts as { box: string }[]).map((f) => f.box));
-  const req = JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "..", "..", "..", "..", row.path.replace(/\.pdf$/, ".request.json")), "utf8")).values as Record<string, string>;
+  const req = JSON.parse(readFileSync(join(REPO_ROOT, row.path.replace(/\.pdf$/, ".request.json")), "utf8")).values as Record<string, string>;
   const fromNone = noneBoxes.every((b) => req[b.box] === "N" && !readFacts.has(b.box)) ? noneBoxes.length : -1;
   ok("RT-13 pass: exactly the confirmed facts were written (principal's names, birth date, passport; the application's facts), plus any Yes/No from a confirmed \"none apply\"", ["person.family_name", "person.given_names", "person.date_of_birth", "person.passport_number"].every((x) => written.includes(x)) && row.facts.facts.length === row.result.counts.written - fromNone + row.result.counts.by_hand + row.result.counts.blank, { written: written.length, fromNone, facts: row.facts.facts.length });
   { // P-411 (1), row B150 (before: P-72 kept it out of the copy until confirmed).

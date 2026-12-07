@@ -16,8 +16,9 @@ import { join } from "node:path";
 import { isListRelative, parentWord, relativeLabel, relativeOf } from "../../engine/runtime/relatives.ts";
 import { runTransform } from "../../../p5/transforms.ts";
 import { agent, answer, call, CLIENT, copyBytes, fillEverything, firms, generateCopy, itemsOf, main, needVisitorVisa, ok, openCase, prepare, sql, yearsAgo } from "../../acceptance/lib/m3.ts";
+import { ROOT as REPO_ROOT, repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
-const STUDIO = join(import.meta.dirname, "..", ".."), ROOT = join(STUDIO, "..", "..", "..", "..");
+const ROOT = REPO_ROOT;
 const PY = join(ROOT, ".tools", "solution-1-prototype", ".venv", "bin", "python");
 /** Every value a filled PDF holds, by its form field's data path (the proven E5 reader, as check_qa296_imm5475.ts). */
 function pdfValues(pdf: Buffer): Record<string, string> {
@@ -28,7 +29,7 @@ function pdfValues(pdf: Buffer): Record<string, string> {
     const code = "import sys, json; sys.path.insert(0, sys.argv[1]); import e5_roundtrip as E, xml.etree.ElementTree as ET\n"
       + "r = E.open_reader(open(sys.argv[2], 'rb').read()); d = E.data_root(ET.fromstring(E.xfa_streams(r)['datasets'].get_object().get_data()))\n"
       + "print(json.dumps({p: v for p, v in E.leaves(d) if v}))";
-    return JSON.parse(execFileSync(PY, ["-I", "-c", code, join(STUDIO, "..", "p1"), file], { encoding: "utf8" }).trim().split("\n").pop()!);
+    return JSON.parse(execFileSync(PY, ["-I", "-c", code, repoPath("prototype", "p1"), file], { encoding: "utf8" }).trim().split("\n").pop()!);
   } catch { return {}; } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 type Q = { subjectId: string; fact: string; about_label: string; required: boolean; hidden: boolean; fills: { form: string; subject: string }[]; answer: { id: string; value: unknown; confirmed: boolean } | null };

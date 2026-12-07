@@ -9,6 +9,7 @@
 // Prints PASS/FAIL per step and a total; INFO lines carry the evidence. Needs the repo's .tools python venv for steps 5-7.
 const fs = require("node:fs"), path = require("node:path"), os = require("node:os");
 const { execFileSync, spawnSync } = require("node:child_process");
+const { ROOT: REPO_ROOT } = require("../../engine/repo-paths.ts"); // clean-up stage 5: paths outside the studio through packages/repo-paths
 /** The app's own playwright first (a Mac has its browsers); else the one the machine offers outside the app (a cloud copy: NODE_PATH or /opt/node-tools). */
 const launch = async () => {
   const opts = { headless: !process.env.QA_HEADED };
@@ -20,7 +21,7 @@ const launch = async () => {
 const PORT = Number(process.argv[2] ?? 4475), DB = process.argv[3] ?? "xr_studio_qa_gj2";
 const PORT_B = PORT + 1, DB_B = `${DB}b`, NAME_B = DB_B.replace(/^xr_studio_/, "");
 const A = `http://localhost:${PORT}`, B = `http://localhost:${PORT_B}`;
-const S = path.resolve(__dirname, "..", ".."), ROOT = path.resolve(S, "..", "..", "..", "..");
+const S = path.resolve(__dirname, "..", ".."), ROOT = REPO_ROOT;
 const SHOTS = path.join(ROOT, "ai-workers", "problem-1-pathway-setup-and-form-filling", "product", "qa", "reports", "2026-11-02-golden-2"); fs.mkdirSync(SHOTS, { recursive: true });
 const NODEBIN = path.dirname(process.execPath), TSX = path.join(S, "node_modules", ".bin", "tsx");
 const PY = path.join(ROOT, ".tools", "solution-1-prototype", ".venv", "bin", "python");

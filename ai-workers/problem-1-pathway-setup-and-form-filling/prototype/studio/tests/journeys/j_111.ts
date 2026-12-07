@@ -29,13 +29,14 @@ import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed
 import { moneyVisible } from "../lib/money-visible.ts";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME_ARG, PORT] = [process.argv[2] ?? "j111", Number(process.argv[3] ?? 4613)];
 const DBNAME = `xr_studio_${NAME_ARG}`;
 if (PORT === 4400 || DBNAME === "xr_studio_demo") { console.log("refused: never the demo on :4400"); process.exit(2); }
 const BASE = `http://localhost:${PORT}`, M = "/front-office/money";
-const SHOTS = join(import.meta.dirname, "..", "..", "..", "..", "product", "screens", "J-111"); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "screens", "J-111"); mkdirSync(SHOTS, { recursive: true });
 const { ok, summary } = recorder();
 const { sql: rawSql } = client(PORT, DBNAME);
 const sql = (q: string) => (rawSql(q) ?? "").split("\n")[0].trim();

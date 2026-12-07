@@ -9,9 +9,10 @@ const path = require("node:path"); const fs = require("node:fs");
 const { chromium } = require("../../node_modules/playwright");
 const AxeBuilder = require("../../node_modules/@axe-core/playwright").default;
 const { speed } = require("../speed_budget.cjs"); // P-184: speed budgets judged only when the Mac is not busy
+const { repoPath, ROOT: REPO_ROOT } = require("../../engine/repo-paths.ts"); // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = process.argv[2] ?? "4430", BASE = `http://localhost:${PORT}`;
-const SHOTS = path.join(__dirname, "../../../../product/screens/R1-thin-slice/screenshots/r1c");
+const SHOTS = repoPath("product", "screens", "R1-thin-slice", "screenshots", "r1c");
 const run = Date.now().toString(36).slice(-5);
 const results = []; const axeLog = [];
 const step = (name, pass, detail) => { results.push({ name, pass }); console.log(`${pass ? "PASS" : "FAIL"}  ${name}${pass || detail === undefined ? "" : ` — ${typeof detail === "string" ? detail : JSON.stringify(detail)}`}`); };
@@ -369,7 +370,7 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   // 203 or 206; this case's passport is neither, so they are not listed (two fields sharing words, each named: check_qa165_mandatory.ts).
   step("QA-165 fail guard (#1318 M1): the Taiwan PIN and Israel passport boxes are not listed for a passport that is neither Taiwan's nor Israel's", await gone(openList.getByText(/form field: Taiwan PIN\)/)) && await gone(openList.getByText(/form field: Israel Passport Indicator\)/)));
   { // Its own screenshots (not state(): that would renumber this check's committed set), sideways scroll and axe.
-    const own = o.viewportSize(), dir = path.join(SHOTS, "..", "..", "..", "QA-165", "screenshots"); fs.mkdirSync(dir, { recursive: true });
+    const own = o.viewportSize(), dir = repoPath("product", "screens", "QA-165", "screenshots"); fs.mkdirSync(dir, { recursive: true });
     for (const w of [1440, 390]) {
       await o.setViewportSize({ width: w, height: w < 500 ? 844 : 900 }); await frames(o);
       await openList.screenshot({ path: path.join(dir, `forms-mandatory-open-${w}.png`) });
@@ -439,7 +440,7 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   // QA-165: the form's own Validate result written into the copy (tools/simulate_validate.py), never bytes appended; BK-19: with its barcodes, as Adobe leaves it.
   const vdir = require("node:fs").mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "xr-validate-"));
   require("node:fs").writeFileSync(require("node:path").join(vdir, "copy.pdf"), bytes);
-  const py = require("node:path").join(__dirname, "..", "..", "..", "..", "..", "..", ".tools", "solution-1-prototype", ".venv", "bin", "python");
+  const py = require("node:path").join(REPO_ROOT, ".tools", "solution-1-prototype", ".venv", "bin", "python");
   const sv = require("node:child_process").spawnSync(py, ["-I", require("node:path").join(__dirname, "..", "..", "tools", "simulate_validate.py"), require("node:path").join(vdir, "copy.pdf"), require("node:path").join(vdir, "validated.pdf"), "Yes", "barcodes"], { encoding: "utf8", timeout: 120000 });
   if (sv.status !== 0) throw new Error(`simulate_validate.py failed: ${(sv.stderr || sv.stdout).slice(-300)}`);
   const validatedBytes = require("node:fs").readFileSync(require("node:path").join(vdir, "validated.pdf")); require("node:fs").rmSync(vdir, { recursive: true, force: true });

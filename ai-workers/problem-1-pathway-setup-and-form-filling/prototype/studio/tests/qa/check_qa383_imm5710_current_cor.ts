@@ -16,12 +16,13 @@ import { join } from "node:path";
 import { client, recorder } from "../runtime/api.ts";
 import { noteList, pdfOptions } from "../../engine/options.ts";
 import { runTransform } from "../../../p5/transforms.ts";
+import { ROOT as REPO_ROOT, repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4476), DB = process.argv[3] ?? "xr_studio_qa_383";
 const { call, sql } = client(PORT, DB);
 const { ok, summary } = recorder();
 const FIELD = "person.current_residence_country", CLIENT = "user-P", OFFICER = "user-O";
-const STUDIO = join(import.meta.dirname, "..", ".."), ROOT = join(STUDIO, "..", "..", "..", "..");
+const ROOT = REPO_ROOT;
 const PY = join(ROOT, ".tools", "solution-1-prototype", ".venv", "bin", "python");
 const BOX = { "IMM 5710": "form1[0].Page1[0].PersonalDetails[0].CurrentCOR[0].CurrentCOR[0].Row2[0].Country[0]", "IMM 5409": "IMM_5409[0].Page1[0].Info[0].Country[0]" } as const;
 /** Every value a filled PDF holds, by its form field's data path (the proven E5 reader, as check_qa395_own_country.ts). */
@@ -33,7 +34,7 @@ function pdfValues(pdf: Buffer): Record<string, string> {
     const code = "import sys, json; sys.path.insert(0, sys.argv[1]); import e5_roundtrip as E, xml.etree.ElementTree as ET\n"
       + "r = E.open_reader(open(sys.argv[2], 'rb').read()); d = E.data_root(ET.fromstring(E.xfa_streams(r)['datasets'].get_object().get_data()))\n"
       + "print(json.dumps({p: v for p, v in E.leaves(d) if v}))";
-    return JSON.parse(execFileSync(PY, ["-I", "-c", code, join(STUDIO, "..", "p1"), file], { encoding: "utf8" }).trim().split("\n").pop()!);
+    return JSON.parse(execFileSync(PY, ["-I", "-c", code, repoPath("prototype", "p1"), file], { encoding: "utf8" }).trim().split("\n").pop()!);
   } catch { return {}; } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 /** What one form's copy for the principal writes in its Country box (null: no copy made). */

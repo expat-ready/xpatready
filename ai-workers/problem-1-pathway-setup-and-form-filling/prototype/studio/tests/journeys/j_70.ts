@@ -43,12 +43,13 @@ import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { sourceEveryNumber } from "../fixtures/source-every-number.cjs";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j70", Number(process.argv[3] ?? 4472)];
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
-const DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..", "..");
-const SHOTS = join(STUDIO, "..", "..", "product", "screens", "J-70", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
+const SHOTS = repoPath("product", "screens", "J-70", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 // The pack's helpers read the copy's port and database from the command line (their own usage: <port> <database>).
 process.argv[2] = String(PORT); process.argv[3] = DBNAME;
 const { APPROVER, AUTHOR, CLIENT, OFFICER, call, ok, openCase, rec, sql, signInStaff } = await import("../../acceptance/lib/m3.ts");

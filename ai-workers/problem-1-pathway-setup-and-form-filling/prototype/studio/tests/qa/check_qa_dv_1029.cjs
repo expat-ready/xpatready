@@ -8,12 +8,13 @@
 //   node studio/tests/qa/check_qa_dv_1029.cjs 4476 xr_studio_qa_dv2        (QA_HEADED=1 shows the browser)
 const fs = require("node:fs"); const path = require("node:path"); const { execFileSync } = require("node:child_process");
 const { chromium } = require("../../node_modules/playwright");
+const { repoPath } = require("../../engine/repo-paths.ts"); // clean-up stage 5: paths outside the studio through packages/repo-paths
 const [PORT, DB] = [process.argv[2] ?? "4476", process.argv[3] ?? "xr_studio_qa_dv2"];
 const BASE = `http://localhost:${PORT}`;
 const PSQL = ["/opt/homebrew/opt/postgresql@18/bin/psql", "/usr/local/bin/psql"].find((p) => fs.existsSync(p));
 const sql = (q) => execFileSync(PSQL, [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-Atc", q], { encoding: "utf8" }).trim();
-const FORMS = path.join(__dirname, "..", "..", "..", "..", "official-sources", "ircc", "forms");
-const SHOTS = path.join(__dirname, "..", "..", "..", "..", "product", "qa", "reports", "2026-10-29-dv-doc-1");
+const FORMS = repoPath("official", "ircc", "forms");
+const SHOTS = repoPath("product", "qa", "reports", "2026-10-29-dv-doc-1");
 fs.mkdirSync(SHOTS, { recursive: true });
 let pass = 0, fail = 0;
 const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${String(typeof detail === "string" ? detail : JSON.stringify(detail)).replace(/\s+/g, " ").slice(0, 320)}` : ""}`); };

@@ -13,9 +13,10 @@ import { join } from "node:path";
 import { CLIENT, FAMILY, FIXED, OFFICER, PORT, agent, call, main, ok, openCase, sql } from "../../acceptance/lib/m3.ts";
 import { passportPdf } from "../../acceptance/lib/fixtures.ts";
 import { walker } from "../../acceptance/lib/browser.ts";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const STUDIO = join(import.meta.dirname, "..", ".."), BASE = `http://127.0.0.1:${PORT}`, DB = process.argv[3];
-const SHOTS = join(STUDIO, "..", "..", "product", "qa", "reports", "2026-11-19-r167-gate-a"); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "qa", "reports", "2026-11-19-r167-gate-a"); mkdirSync(SHOTS, { recursive: true });
 const TMP = join(STUDIO, "var", "qa10-files"); mkdirSync(TMP, { recursive: true });
 const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 const lineIdOf = (subject: string, fact: string) => `a-${subject}-${fact.replace(/[^a-z0-9_]/gi, "-")}`;

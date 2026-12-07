@@ -19,11 +19,12 @@ import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { panelLine, WORDS } from "../../web/src/modules/platform/saas/export/contract.ts";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4475), DBNAME = process.argv[3] ?? "xr_studio_qa122";
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
 const BASE = `http://localhost:${PORT}`;
-const OUT = process.env.QA_OUT ?? join(import.meta.dirname, "..", "..", "..", "..", "product", "qa", "reports", "2026-12-07-qaR122"); mkdirSync(OUT, { recursive: true });
+const OUT = process.env.QA_OUT ?? repoPath("product", "qa", "reports", "2026-12-07-qaR122"); mkdirSync(OUT, { recursive: true });
 const { ok, summary } = recorder();
 const { sql: rawSql } = client(PORT, DBNAME);
 const sql = (q: string) => rawSql(q).split("\n")[0].trim();

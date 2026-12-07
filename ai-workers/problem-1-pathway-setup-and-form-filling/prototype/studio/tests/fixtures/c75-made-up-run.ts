@@ -12,8 +12,9 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import * as m3 from "../../acceptance/lib/m3.ts";
 import { FORM_REVIEW } from "../../api/src/review-runs.ts";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
-const STUDIO = join(import.meta.dirname, "..", ".."), PROTOTYPE = join(STUDIO, ".."), SOLUTION = join(PROTOTYPE, "..");
+const STUDIO = join(import.meta.dirname, "..", ".."), PROTOTYPE = repoPath("prototype"), SOLUTION = repoPath("solution");
 export const MADE_UP = join(STUDIO, "var", `isolated-${m3.DB.replace(/^xr_studio_/, "")}`, "made-up-review-runs");
 const tSha = (t: string) => createHash("sha256").update(readFileSync(join(PROTOTYPE, "p2", "prompts", t))).digest("hex");
 type Input = { file: string; sha256: string };

@@ -24,12 +24,13 @@ import { chromium, type Page } from "playwright";
 import { moneyVisible } from "../lib/money-visible.ts";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const PORT = Number(process.argv[2] ?? 4471), DBNAME = process.argv[3] ?? "xr_studio_qa134", WIDTH = Number(process.argv[4] ?? 1440);
 if (PORT === 4400 || DBNAME === "xr_studio_demo") { console.log("refused: never the demo on :4400"); process.exit(2); }
 const BASE = `http://localhost:${PORT}`;
-const SHOTS = process.env.SHOTS ?? join(import.meta.dirname, "..", "..", "..", "..", "product", "qa", "reports", "2026-12-05-capability-R1.34"); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = process.env.SHOTS ?? repoPath("product", "qa", "reports", "2026-12-05-capability-R1.34"); mkdirSync(SHOTS, { recursive: true });
 const { ok, summary } = recorder();
 const { sql: rawSql } = client(PORT, DBNAME);
 const sql = (q: string) => (rawSql(q) ?? "").split("\n")[0].trim();

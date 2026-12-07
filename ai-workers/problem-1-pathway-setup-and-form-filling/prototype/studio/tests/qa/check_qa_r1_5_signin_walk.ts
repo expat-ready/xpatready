@@ -11,10 +11,11 @@ import { join } from "node:path";
 import { chromium, type Browser, type Page, type Request } from "playwright";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4471), DBNAME = process.argv[3] ?? "xr_studio_qai_a", WIDTH = process.env.WIDTH ? Number(process.env.WIDTH) : 1440;
 const BASE = `http://localhost:${PORT}`;
-const SHOTS = process.env.SHOTS ?? join(import.meta.dirname, "..", "..", "..", "..", "product", "qa", "reports", "2026-12-03-capability-R1.5-R1.36-R1.91"); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = process.env.SHOTS ?? repoPath("product", "qa", "reports", "2026-12-03-capability-R1.5-R1.36-R1.91"); mkdirSync(SHOTS, { recursive: true });
 const { ok, summary } = recorder();
 const { sql: rawSql } = client(PORT, DBNAME);
 const sql = (q: string) => rawSql(q).split("\n")[0].trim();

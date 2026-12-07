@@ -9,11 +9,12 @@ import { join } from "node:path";
 import { normLabel } from "../../engine/twin.ts";
 import { client, recorder } from "./api.ts";
 import { seedAnswerList, seedSection } from "../seed_library.cjs";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4430), DB = process.argv[3] ?? "xr_studio_runtime_r1";
 const { call, sql, until } = client(PORT, DB);
 const { ok, summary } = recorder();
-const PROTOTYPE = join(import.meta.dirname, "..", "..", "..");
+const PROTOTYPE = repoPath("prototype");
 const AUTHOR = "user-A", REVIEWER = "user-C", APPROVER = "user-B";
 
 /** The 21 Oct decisions where the person did not follow the shown recommendation (slice-1 README). */

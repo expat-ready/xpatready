@@ -34,10 +34,11 @@ import { ACK_REMINDER_JOB, ackReminderKey } from "../../api/src/platform/complai
 import { BUSINESS_HOURS, CLOSED_DAYS, readSetting, TIME_ZONE, writeSetting } from "../../api/src/platform/settings.ts";
 import { dayTime, nowLocal } from "../../web/src/modules/platform/complaints/contract.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const [NAME, PORT] = [process.argv[2] ?? "j109", Number(process.argv[3] ?? 4436)];
 const BASE = `http://127.0.0.1:${PORT}`, DB_URL = `postgresql://xr_studio@127.0.0.1:54329/xr_studio_${NAME}`;
-const SHOTS = join(import.meta.dirname, "..", "..", "..", "..", "product", "screens", "J-109"); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "screens", "J-109"); mkdirSync(SHOTS, { recursive: true });
 const NOT_FOUND = "We can't find this complaint. It may not exist, or it may not be one you can see.";
 const RECEIVED = "2026-11-12T10:00", CLOSED_DAY = "2026-11-13";   // a Thursday, firm time; the Friday after is closed
 let pass = 0, fail = 0;

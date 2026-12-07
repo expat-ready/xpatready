@@ -9,9 +9,10 @@
 const { execFileSync } = require("node:child_process");
 const path = require("node:path"); const fs = require("node:fs");
 const { chromium } = require("../../node_modules/playwright");
+const { repoPath } = require("../../engine/repo-paths.ts"); // clean-up stage 5: paths outside the studio through packages/repo-paths
 const [PORT, DB] = [process.argv[2] ?? "4471", process.argv[3] ?? "xr_studio_qa_r69"];
 const B = `http://localhost:${PORT}`;
-const SHOTS = path.join(__dirname, "../../../../product/qa/reports/2026-10-28-after-merge-69");
+const SHOTS = repoPath("product", "qa", "reports", "2026-10-28-after-merge-69");
 fs.mkdirSync(SHOTS, { recursive: true });
 let pass = 0, fail = 0;
 const ok = (name, c, detail) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 300)}` : ""}`); };

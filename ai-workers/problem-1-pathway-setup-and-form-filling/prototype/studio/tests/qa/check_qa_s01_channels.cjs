@@ -7,9 +7,10 @@
 const path = require("node:path"); const fs = require("node:fs"); const { execFileSync } = require("node:child_process");
 const { chromium } = require("../../node_modules/playwright");
 const AxeBuilder = require("../../node_modules/@axe-core/playwright").default;
+const { repoPath } = require("../../engine/repo-paths.ts"); // clean-up stage 5: paths outside the studio through packages/repo-paths
 const BASE = process.argv[2] ?? "http://localhost:4471", DB = process.argv[3] ?? "xr_studio_qa_walk";
 const FIX = path.join(__dirname, "..", "fixtures", "portal");
-const OUT = path.join(__dirname, "..", "..", "..", "..", "product", "qa", "reports", `${new Date().toISOString().slice(0, 10)}-${process.env.QA_MODE ?? "after-merge"}`); fs.mkdirSync(OUT, { recursive: true });
+const OUT = repoPath("product", "qa", "reports", `${new Date().toISOString().slice(0, 10)}-${process.env.QA_MODE ?? "after-merge"}`); fs.mkdirSync(OUT, { recursive: true });
 const sql = (q) => execFileSync("/opt/homebrew/opt/postgresql@18/bin/psql", [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-Atc", q], { encoding: "utf8" }).trim();
 const log = []; const step = (name, ok, detail) => { log.push({ name, ok: ok === null ? null : !!ok, detail: detail === undefined ? undefined : String(detail).slice(0, 400) }); console.log(`${ok === null ? "NOTE" : ok ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${String(detail).slice(0, 240)}` : ""}`); };
 

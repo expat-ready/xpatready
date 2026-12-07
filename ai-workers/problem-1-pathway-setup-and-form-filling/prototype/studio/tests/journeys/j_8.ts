@@ -39,11 +39,12 @@ import { chromium, type Page } from "playwright";
 import { textPdf } from "../../acceptance/lib/fixtures.ts";
 import { client, recorder, type Res } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j8", Number(process.argv[3] ?? 4438)];
 const DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..", ".."), API = join(STUDIO, "api", "src");
-const SHOTS = join(STUDIO, "..", "..", "product", "screens", "J-8", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "screens", "J-8", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const HEADED = process.env.HEADED === "1";
 const urlOf = (user = "xr_studio") => `postgresql://${user}@127.0.0.1:54329/${DBNAME}`;
 process.env.DATABASE_URL = urlOf();   // the in-process adapter (DW4, DW5) writes to the copy's own database

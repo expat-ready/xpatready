@@ -60,6 +60,7 @@
 // Sample data only; US$0, no model call, live AI off. Screenshots: product/screens/J-10/screenshots/.
 // Run from prototype/ (HEADED=1 opens a visible browser):
 //   zsh studio/tools/isolated.sh j10 4410 start --ttl 30 PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh j10 4410 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_10.ts j10 4410
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 import "reflect-metadata";
 import { MODULE_METADATA, PATH_METADATA, METHOD_METADATA, ROUTE_ARGS_METADATA } from "@nestjs/common/constants.js";
 import { Reflector } from "@nestjs/core";
@@ -76,7 +77,7 @@ import launchLib from "../../acceptance/lib/launch-options.cjs";
 const NAME = process.argv[2] ?? "j10", PORT = Number(process.argv[3] ?? 4410), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
 const STUDIO = join(import.meta.dirname, "..", "..");
-const SHOTS = join(STUDIO, "..", "..", "product", "screens", "J-10", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "screens", "J-10", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const { ok, summary } = recorder();
 const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
 const sql = (q: string) => execFileSync(join(BIN, "psql"), [`postgresql://xr_studio@127.0.0.1:54329/${DBNAME}`, "-X", "-q", "-Atc", q], { encoding: "utf8" }).trim();

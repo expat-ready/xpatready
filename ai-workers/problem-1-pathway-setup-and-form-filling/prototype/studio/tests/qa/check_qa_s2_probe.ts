@@ -15,9 +15,10 @@ import { join, relative } from "node:path";
 import { factKeyProblem } from "../../../contracts/fact-key.ts";
 import { screenMapProposals } from "../../engine/twin.ts";
 import { acceptCleanOneByOne } from "../lib/accept-draft.ts";
+import { ROOT as REPO_ROOT, repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4472), NAME = "qa_s2", DB = `xr_studio_${NAME}`;
-const STUDIO = join(import.meta.dirname, "..", ".."), PROTOTYPE = join(STUDIO, ".."), SOLUTION = join(PROTOTYPE, "..");
+const STUDIO = join(import.meta.dirname, "..", ".."), PROTOTYPE = repoPath("prototype"), SOLUTION = repoPath("solution");
 const FIX = join(STUDIO, "tests", "fixtures", "portal"), SCRATCH = join(STUDIO, "var", `isolated-${NAME}`, "qa-probe");
 const SETTINGS = ["STUDIO_PART_PAUSE_MS=3000"];
 let pass = 0, fail = 0;
@@ -44,7 +45,7 @@ const killServer = () => { for (const pid of listener()) try { process.kill(pid)
 const iso = (action: string) => {
   if (action === "start") return execFileSync("zsh", [join(STUDIO, "tools", "isolated.sh"), NAME, String(PORT), "start", ...SETTINGS], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   killServer(); if (action === "stop") return "";
-  const ROOT = join(SOLUTION, "..", ".."), VARDIR = join(STUDIO, "var", `isolated-${NAME}`);
+  const ROOT = REPO_ROOT, VARDIR = join(STUDIO, "var", `isolated-${NAME}`);
   const env = { ...process.env, PLATFORM_ENVIRONMENT: "local", PATH: `${join(ROOT, ".tools", "node-v24.21.0", "bin")}:${process.env.PATH}`, DATABASE_URL: `postgresql://xr_studio@127.0.0.1:54329/${DB}`, STUDIO_PORT: String(PORT), STUDIO_VAR: VARDIR, ...Object.fromEntries(SETTINGS.map((x) => x.split("="))) };
   const out = openSync(join(VARDIR, "api.log"), "a");
   spawn(join(STUDIO, "node_modules", ".bin", "tsx"), ["--tsconfig", "api/tsconfig.json", "api/src/main.ts"], { cwd: STUDIO, env, detached: true, stdio: ["ignore", out, out] }).unref();
@@ -174,7 +175,7 @@ const ledger = () => { const lines = readFileSync(join(PROTOTYPE, "p2", "ledger"
   const props = screenMapProposals(answer, opened.map((i) => ({ input: i, type: "text", part: null, label: i })), [], factKeyProblem);
   sql(`update drafting_job set run_id = 'qa-hand-written-answer', detail = detail || '${JSON.stringify(props).replace(/'/g, "''")}'::jsonb where id = '${sm1.id}'`);
   // D3 as fixed on 12e7207 (forms.ts reuseDraft, one of the Lead's two options): a LIVE start returns the waiting draft at US$0.
-  const ledgerLines = () => readFileSync(join(STUDIO, "..", "p2", "ledger", "spend.jsonl"), "utf8").split("\n").filter(Boolean).length;
+  const ledgerLines = () => readFileSync(repoPath("prototype", "p2", "ledger", "spend.jsonl"), "utf8").split("\n").filter(Boolean).length;
   const smBefore = smJobs(), ledgerBefore = ledgerLines();
   r = await call("POST", SM, { combinationId: vv, mode: "LIVE", confirmWorstUsd: Math.round((worst1 + 1.37) * 100) / 100 }); // a wrong amount on purpose: nothing may be paid either way
   ok("D3: with a completed draft's proposals undecided, a LIVE start makes no new AI call: the waiting draft is returned (reused, US$0), no new job, no ledger line", (r.status === 201 && r.body?.reused === true && r.body?.id === sm1.id || problem(r, 409)) && smJobs() === smBefore && ledgerLines() === ledgerBefore, { status: r.status, reused: r.body?.reused, same: r.body?.id === sm1.id, message: r.body?.reused_message ?? r.body?.detail, jobs: [smBefore, smJobs()], ledger: [ledgerBefore, ledgerLines()] });

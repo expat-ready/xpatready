@@ -16,11 +16,12 @@ import { pathToFileURL } from "node:url";
 import { RUNS } from "../../api/src/rounds.ts";
 import { impactContext, impactStep } from "../../api/src/impact-ai.ts";
 import { C91, c91Jobs } from "../../tools/c91-impact-job.ts";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const STUDIO = join(import.meta.dirname, "..", "..");
 const { changed, part, rows } = c91Jobs();
 export const step = impactStep(C91.printed, changed), ctx = impactContext(C91.printed, part);
-const tSha = (t: string) => createHash("sha256").update(readFileSync(join(STUDIO, "..", "p2", "prompts", t))).digest("hex");
+const tSha = (t: string) => createHash("sha256").update(readFileSync(repoPath("prototype", "p2", "prompts", t))).digest("hex");
 const caption = (dp: string) => rows.find((r) => r.dataPath === dp)!.caption;
 /** Three changed boxes that have a printed caption (a box with none shows its data path, which is not on the form). */
 const boxes = changed.filter((dp) => caption(dp) !== dp).slice(0, 3);

@@ -26,13 +26,14 @@ import { EVERYONE_SEES_ALL, writeSetting } from "../../api/src/platform/settings
 import { client, recorder } from "../runtime/api.ts";
 import { loadStream, streamFiles, type StreamFile } from "../runtime/setup_provincial_streams.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const PORT = Number(process.argv[2] ?? 4476), DBNAME = process.argv[3] ?? "xr_studio_qa107s";
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
-const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..", "..");
+const BASE = `http://localhost:${PORT}`;
 const WIDTH = Number(process.env.WIDTH ?? 1440);
-const SHOTS = join(STUDIO, "..", "..", "product", "qa", "reports", process.env.QA_REPORT ?? "2026-12-06-capability-R1.107-share", `shots-${WIDTH}`); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "qa", "reports", process.env.QA_REPORT ?? "2026-12-06-capability-R1.107-share", `shots-${WIDTH}`); mkdirSync(SHOTS, { recursive: true });
 const { ok, summary } = recorder();
 const { call, sql: rawSql } = client(PORT, DBNAME);
 const sql = (q: string) => rawSql(q).split("\n")[0].trim();

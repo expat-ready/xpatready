@@ -6,9 +6,10 @@
 //   zsh studio/tools/isolated.sh qa_wd 4478 start && node studio/tests/qa/check_qa_wording_1029.cjs 4478 xr_studio_qa_wd
 const path = require("node:path"); const fs = require("node:fs"); const { execFileSync } = require("node:child_process");
 const { chromium } = require("../../node_modules/playwright");
+const { repoPath } = require("../../engine/repo-paths.ts"); // clean-up stage 5: paths outside the studio through packages/repo-paths
 const PORT = Number(process.argv[2] ?? 4478), BASE = `http://localhost:${PORT}`, DB = process.argv[3] ?? "xr_studio_qa_wd";
-const OUT = path.join(__dirname, "..", "..", "..", "..", "product", "qa", "reports", "2026-10-29-wording-sweep"); fs.mkdirSync(OUT, { recursive: true });
-const FORMS = path.join(__dirname, "..", "..", "..", "..", "official-sources", "ircc", "forms");
+const OUT = repoPath("product", "qa", "reports", "2026-10-29-wording-sweep"); fs.mkdirSync(OUT, { recursive: true });
+const FORMS = repoPath("official", "ircc", "forms");
 const sql = (q) => execFileSync("/opt/homebrew/opt/postgresql@18/bin/psql", [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-Atc", q], { encoding: "utf8" }).trim();
 const call = async (method, p, body, actor = "user-A") => { const r = await fetch(`${BASE}/api${p}`, { method, headers: { "x-actor": actor, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined }); const t = await r.text(); try { return { status: r.status, body: JSON.parse(t) }; } catch { return { status: r.status, body: t }; } };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));

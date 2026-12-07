@@ -9,9 +9,10 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { LEDGER_DIR } from "../../../p2/policy.ts";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4475), DB = process.argv[3] ?? "xr_studio_qa603";
-const P2 = join(import.meta.dirname, "..", "..", "..", "p2"), RUNS = join(P2, "runs");
+const P2 = repoPath("prototype", "p2"), RUNS = join(P2, "runs");
 const FORM = "imm5532e", JOB_ID = "studio-fieldmap-imm5532e";
 let pass = 0, fail = 0;
 const ok = (name: string, c: boolean, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 300)}` : ""}`); };
@@ -34,7 +35,7 @@ const d = saved.drafting_run, entries: { data_path: string; outcome: string }[] 
 const count = (o: string) => entries.filter((e) => e.outcome === o).length;
 ok("run file: contract valid, no errors, status completed_with_unresolved, one attempt", saved.contract_valid === true && saved.contract_errors == null && saved.output_errors == null && d.status === "completed_with_unresolved" && d.attempts?.length === 1, [d.status, d.attempts?.length]);
 ok("run file: references the job (kind field_map, id in run_id) and the job's inventory checksum", d.kind === "field_map" && String(d.run_id).startsWith(JOB_ID) && JSON.stringify(d.inputs).includes(job.inputs[0].sha256), job.inputs[0].sha256.slice(0, 8));
-ok("run file: inventory checksum equals the inventory on disk", createHash("sha256").update(readFileSync(join(P2, "..", job.inputs[0].file.replace(/^prototype\//, "")))).digest("hex") === job.inputs[0].sha256);
+ok("run file: inventory checksum equals the inventory on disk", createHash("sha256").update(readFileSync(repoPath("prototype", job.inputs[0].file.replace(/^prototype\//, "")))).digest("hex") === job.inputs[0].sha256);
 ok("run file: raw output SHA-256 equals the recorded output_sha256", createHash("sha256").update(saved.raw_output).digest("hex") === d.output_sha256);
 ok("run file: 314 entries on 314 unique paths (75 mapped, 229 unresolved, 10 never filled)", entries.length === 314 && new Set(entries.map((e) => e.data_path)).size === 314 && count("mapped") === 75 && count("unresolved") === 229 && count("never_filled") === 10, { mapped: count("mapped"), unresolved: count("unresolved"), never_filled: count("never_filled") });
 const u = d.usage ?? {}, tin = u.input_tokens ?? u.tokens_in, tout = u.output_tokens ?? u.tokens_out;

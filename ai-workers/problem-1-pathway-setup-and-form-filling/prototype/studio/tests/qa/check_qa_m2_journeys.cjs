@@ -11,8 +11,9 @@
 const path = require("node:path"); const fs = require("node:fs"); const { execFileSync } = require("node:child_process");
 const { chromium } = require("../../node_modules/playwright");
 const AxeBuilder = require("../../node_modules/@axe-core/playwright").default;
+const { repoPath } = require("../../engine/repo-paths.ts"); // clean-up stage 5: paths outside the studio through packages/repo-paths
 const BASE = process.argv[2] ?? "http://localhost:4475", DB = process.argv[3] ?? "xr_studio_qa_journeys";
-const ROOT = path.resolve(__dirname, "..", "..", "..", "..");
+const ROOT = repoPath("solution");
 const OFFICIAL = path.join(ROOT, "official-sources", "ircc");
 const DAY = new Date().toISOString().slice(0, 10);
 const OUT = path.join(ROOT, "product", "qa", "reports", `${DAY}-${process.env.QA_MODE ?? "milestone"}`); fs.mkdirSync(OUT, { recursive: true });

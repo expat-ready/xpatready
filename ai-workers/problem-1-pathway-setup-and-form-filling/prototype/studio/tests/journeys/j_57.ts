@@ -45,11 +45,12 @@ import { moneyVisible } from "../lib/money-visible.ts";
 import { client, recorder } from "../runtime/api.ts";
 import { PAYMENT_EVENT_TYPES } from "../../api/src/client-money/card/rail.ts";
 import { StripeRelay } from "./stripe-relay.ts";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const [NAME, PORT] = [process.argv[2] ?? "j57", Number(process.argv[3] ?? 4457)];
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
 const DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
-const SHOTS = join(import.meta.dirname, "..", "..", "..", "..", "product", "screens", "J-57", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+const SHOTS = repoPath("product", "screens", "J-57", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const ACCOUNT = process.env.J57_STRIPE_ACCOUNT ?? "";   // the firm's test connected account (acct_…), when the walk runs on Stripe's test mode
 const LIVE = /^acct_[A-Za-z0-9]{1,64}$/.test(ACCOUNT);
 const FAKE = !LIVE && process.env.J57_RAIL === "fake";   // R1.57-j57b: the copy's own fake rail (FO-7c2b part 2), local only

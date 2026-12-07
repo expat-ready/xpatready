@@ -10,8 +10,9 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
-const PROTO = join(import.meta.dirname, "..", "..", "..");
+const PROTO = repoPath("prototype");
 const PROMPTS = join(PROTO, "p2", "prompts");
 let pass = 0, fail = 0;
 const ok = (label: string, cond: boolean, detail = "") => { cond ? pass++ : fail++; console.log(`${cond ? "PASS" : "FAIL"} ${label}${!cond && detail ? `\n     ${detail}` : ""}`); };

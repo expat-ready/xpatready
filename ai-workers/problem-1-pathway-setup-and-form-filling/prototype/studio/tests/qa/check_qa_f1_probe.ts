@@ -6,6 +6,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { repoPath } from "../../engine/repo-paths.ts"; // clean-up stage 5: paths outside the studio through packages/repo-paths
 
 const PORT = Number(process.argv[2] ?? 4472), NAME = "qa_f1probe", DB = `xr_studio_${NAME}`;
 const STUDIO = join(import.meta.dirname, "..", "..");
@@ -61,7 +62,7 @@ const outcome = (r: any) => r.body?.results?.map((x: any) => `${x.outcome}: ${x.
   const after = JSON.stringify(sql(`select record from portal_capture where id='${cap}'`));
   ok("C2.5 values in value=, checked, selected and a date value are refused, nothing kept", !/Tremblay|1980-02-03|"IN"/.test(after) && Number(sql(`select count(*) from audit_event where entity='portal screen' and action='refused'`)) >= 4, sql(`select count(*) from audit_event where entity='portal screen' and action='refused'`) + " refusals in the audit");
   ok("C2.5 a value held in a data- attribute (data-value=\"AB1234567\") is not kept", !after.includes("AB1234567"), after.includes("AB1234567") ? "kept" : "not kept");
-  r = await upload(cap, [["not-a-page.pdf", readFileSync(join(STUDIO, "..", "..", "official-sources", "ircc", "forms", "imm5669e.pdf"))]]);
+  r = await upload(cap, [["not-a-page.pdf", readFileSync(repoPath("official", "ircc", "forms", "imm5669e.pdf"))]]);
   ok("C2.5 a PDF given as a screen is refused in plain words", /refused|Not read/.test(outcome(r) ?? ""), outcome(r));
 
   // ---------------------------------------------------------------- C2.5 second person

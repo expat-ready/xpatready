@@ -12,7 +12,8 @@ const port = Number(process.argv[2] ?? 4477), db = process.argv[3] ?? "xr_studio
 const sql = (q) => execFileSync("psql", [`postgresql://xr_studio@127.0.0.1:54329/${db}`, "-Atc", q], { encoding: "utf8" }).trim();
 const LABEL = "Country or territory where the person currently resides";
 const { mkdtempSync, rmSync, writeFileSync } = require("node:fs"), { tmpdir } = require("node:os"), { join } = require("node:path");
-const STUDIO = join(__dirname, "..", ".."), PY = join(STUDIO, "..", "..", "..", "..", ".tools", "solution-1-prototype", ".venv", "bin", "python");
+const { ROOT: REPO_ROOT, repoPath } = require("../../engine/repo-paths.ts"); // clean-up stage 5: paths outside the studio through packages/repo-paths
+const PY = join(REPO_ROOT, ".tools", "solution-1-prototype", ".venv", "bin", "python");
 const BOX = { "IMM 5710": "form1.Page1.PersonalDetails.CurrentCOR.CurrentCOR.Row2.Country", "IMM 5409": "IMM_5409.Page1.Info.Country" };
 /** What the officer's copy of one form writes in its Country box for the person, read back from the PDF ("" none; null no copy). */
 async function written(caseId, subject, form) {
@@ -30,7 +31,7 @@ async function written(caseId, subject, form) {
     const code = "import sys, json; sys.path.insert(0, sys.argv[1]); import e5_roundtrip as E, xml.etree.ElementTree as ET\n"
       + "r = E.open_reader(open(sys.argv[2], 'rb').read()); d = E.data_root(ET.fromstring(E.xfa_streams(r)['datasets'].get_object().get_data()))\n"
       + "print(json.dumps({p: v for p, v in E.leaves(d) if v}))";
-    const values = JSON.parse(execFileSync(PY, ["-I", "-c", code, join(STUDIO, "..", "p1"), file], { encoding: "utf8" }).trim().split("\n").pop());
+    const values = JSON.parse(execFileSync(PY, ["-I", "-c", code, repoPath("prototype", "p1"), file], { encoding: "utf8" }).trim().split("\n").pop());
     const at = Object.keys(values).find((k) => k.replace(/\[0\]/g, "") === BOX[form]);
     return at ? values[at] : "";
   } catch { return null; } finally { rmSync(dir, { recursive: true, force: true }); }
