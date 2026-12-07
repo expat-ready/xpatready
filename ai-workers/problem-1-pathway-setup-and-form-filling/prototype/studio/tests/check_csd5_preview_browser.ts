@@ -4,8 +4,8 @@
 //   BR-1 a stored PDF opens from its name on the line / a link refused as "Checking for viruses…" (409) or "Removed —
 //        infected file" (410) shows those words in the panel with no bytes fetched. The scan gate (PF-F3, R1.66) answers
 //        both on this route, but a file is rarely caught mid-scan, so the gate's own two answers are injected at the
-//        network layer (QA-893; j_66 W1 walks the real one), and the panel never says "Checked: clean" for a file the
-//        link's answer calls NOT_SCANNED.
+//        network layer (QA-893; j_66 W1 walks the real one). The panel says the link's scan state: "Checked: clean" for
+//        a file the gate scanned clean (FILE-PROBLEMS); "Not scanned yet" for NOT_SCANNED is check_file_problems.ts FP4.
 //   BR-2 the network log holds one link request and bytes only from /document-previews/; no <iframe>, <embed>, <object>
 //   BR-3 DW6: a PDF whose /OpenAction is JavaScript renders, its marker never appears, no dialog opens, the "Contains
 //        scripts" warning shows / a plain PDF shows none
@@ -135,7 +135,8 @@ try {
   const before = previewed(d1);
   await openFile(d1); await ready();
   ok("CS-D5 BR-1 pass: the stored PDF opens from its name on the line: page 1 of 3 drawn", (await page.locator("[data-preview-page]").textContent()) === "Page 1 of 3");
-  ok("CS-D5 BR-1 pass: the panel says what the API says of the scan (\"Not scanned yet\"), never \"Checked: clean\"", (await page.getByText("Not scanned yet").count()) === 1 && (await page.getByText("Checked: clean").count()) === 0);
+  // FILE-PROBLEMS: the link says the gate's state; this file passed the scan, so the panel says so (was "Not scanned yet").
+  ok("CS-D5 BR-1 pass: the panel says what the API says of the scan: a file the scan passed reads \"Checked: clean\", never \"Not scanned yet\"", (await page.getByText("Checked: clean").count()) === 1 && (await page.getByText("Not scanned yet").count()) === 0);
   ok("CS-D5 BR-1: header facts: type, size, upload day and the uploader", /^PDF · \d+ KB · Uploaded \d{1,2} \w{3} \d{4} by .+/.test((await page.locator("[data-preview-facts]").textContent()) ?? ""), await page.locator("[data-preview-facts]").textContent());
   ok("CS-D5 BR-2: one link request, then the bytes once from /document-previews/ (no download route)", net.length === 2 && /^POST .*\/documents\/[^/]+\/preview-link$/.test(net[0]!) && /^GET \/api\/runtime\/document-previews\/[^/]+$/.test(net[1]!), net);
   ok("CS-D5 BR-2: no <iframe>, <embed> or <object> anywhere in the page", (await page.locator("iframe, embed, object").count()) === 0);

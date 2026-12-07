@@ -217,7 +217,7 @@ export class S3Files implements FilesPort {
   }
 }
 
-export type OpenedLink = { status: 200; url: string; expiresAt: string } | { status: 404 } | { status: 409 | 410; title: string; detail: string };
+export type OpenedLink = { status: 200; url: string; expiresAt: string } | { status: 404 } | { status: 409 | 410; type: string; title: string; detail: string };
 /** PF-F3 part 2a: the scan gate's state of a key (scan/gate.ts), so a link never opens an upload that is not CLEAN. */
 export type S3LinkScan = { scanState(firmId: string, key: string): Promise<"SCANNING" | "SCAN_PENDING" | "CLEAN" | "QUARANTINED" | null> };
 
@@ -257,7 +257,8 @@ export class S3FileLinks {
     const left = p.e - Math.floor(nowMs / 1000);
     if (left < 1 || left > S3_LINK_SECONDS) return { status: 404 };
     if (!await this.files.exists(p.f, p.k)) return { status: 404 };
-    // PF-F3 part 2a: the gate's words, never a URL, for an upload still being checked (409) or removed as unsafe (410).
+    // PF-F3 part 2a: the gate's problem (type and words), never a URL, for an upload still being checked (409) or removed
+    // as unsafe (410); FILE-PROBLEMS: the same type as the gate's HttpException (words.ts).
     const state = this.scan ? await this.scan.scanState(p.f, p.k) : null;
     if (state === "QUARANTINED") return { status: 410, ...REMOVED_UNSAFE };
     if (state === "SCANNING" || state === "SCAN_PENDING") return { status: 409, ...STILL_CHECKING };
