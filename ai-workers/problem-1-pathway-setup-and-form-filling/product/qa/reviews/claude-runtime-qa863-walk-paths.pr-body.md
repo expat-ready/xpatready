@@ -50,4 +50,6 @@ Round 1 (Opus reviewer, 629efc1352): **Changes**, 2 Important, 2 Nit, 0 Pre-exis
 * I2 (the widened wrong-type fallback not stated): fixed in this body (Explainer, "W2 wrong-type probe").
 * N1 (W4 counts rows, so it would not see a probe that updates the seeded banner or a switch through a real key): accepted as a Nit, no change. Every body probe here is refused before the service writes (unknown, missing, wrong type, 1 MB), and W4's 500 line still holds. An update-level check belongs in a follow-up if the tech lead wants one.
 * N2 (placeholders left in the body): fixed in this body.
-Reviewer: REVIEWER_LINE
+Round 2 (diff only since 629efc1352): **Approve**, all four findings closed, nothing new.
+Reviewer: Approve 736be665f3fdc7653a530f73b63bb9d83568fd4d
+(staged for the Lead to post, P-911; every commit after 736be665f3 is records only: the review file and this body)

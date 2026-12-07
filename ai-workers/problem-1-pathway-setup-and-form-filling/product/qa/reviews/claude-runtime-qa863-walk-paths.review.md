@@ -47,3 +47,16 @@ The new real keys (system switch, firm switch, platform setting, seeded banner) 
 * **j_10 was not re-run by this reviewer.** Pass counts (20 PASS, 1 FAIL at 6a7afdcbb4) are the builder's local evidence. 6a7afdcbb4..629efc1352 changes one comment line (the header), so that evidence applies to the reviewed commit's code. Journey-test score (reviewer role): not scored, because this is a test-only diff with no screen and the brief allows writing only this file.
 
 Verdict: Changes 629efc1352e10a4b4a974773a60895ec5fefbb75
+
+# Round 2 (diff only: `git diff 629efc1352..736be665f3`)
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this diff)
+
+* **I1: fixed** in 0588623821 (`j_10.ts:409`, `:507-510`). `RECORD_KEYS` holds `:bannerId` and `:position`, and both are compared after `keyOf` mapping. For banners, `keyOf(path, ":id")` gives `:bannerId`; for the step, it gives `:position`. So those keys skip the string-key branch and get the id probe again: `fill(d.path, prm)` sends `not-a-uuid`, which must be exactly 404 and counts in `probed`. Builder's run 5: the probe count went from 876 to 878, which matches the restored probes.
+* **I2: fixed** in the PR body Explainer ("W2 wrong-type probe"). It states the widened retry, why it was added, and that the retried answer must still name the field. It names the routes the retry was written for. The walk does not log which routes used the retry, which I accept as the one-line reason for not giving a run-4 list.
+* **N1: answered** in the PR body under "## Review": kept as a Nit, follow-up if the tech lead wants it. Accepted.
+* **N2: fixed.** The suites, graph and count-any results are filled in. The suites run hit the time limit, and the body says so honestly and lists the three suites that read j_10. `REVIEWER_LINE` is the slot for the verdict line.
+* **Nothing new in the diff.** The j_10.ts change is the I1 fix only. The other two files are the PR body and this review file.
+* Still open, for the tech lead, not this PR: Question 1, the three by-design `missing → 404` lines. Until it is ruled, "j_10 passes twice on main" is not reached.
+
+Verdict: Approve 736be665f3fdc7653a530f73b63bb9d83568fd4d
