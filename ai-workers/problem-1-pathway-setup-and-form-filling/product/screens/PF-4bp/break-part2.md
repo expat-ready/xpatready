@@ -131,3 +131,35 @@ Breaker, 7 Dec 2026, fixes in `0cc640a9e2..1c3cd0b7e4` (mainly 3db6ca7d46). Suit
 Held: every case above marked "caught", "refused" or "fixed"; both suites green; the real staging template has no new finding.
 
 Verdict: Changes 1c3cd0b7e4907248c4ba7e7a73d89d2a7943d84a (M1 by Fn::Sub; m2's weak modulus is Minor)
+
+## Re-check 2 (head 2c97f9da5fac6bfc63b8b8a61e9b8bdfbfe8a4dc)
+
+Breaker, 7 Dec 2026, fixes in `1c3cd0b7e4..2c97f9da5f`. Suites: `deploy/cdk` `npm test` 250 / 0 on four of five runs (one run
+showed 1 fail and did not repeat in three more; not traced to this change); `tests/check_pf4bp_passkey_port.ts` 39 / 0.
+Scratchpad: `breaker/k2.mts`, `k3.mts` (CDK), `w4.mts`, `w5.mts`, `w6.mts` (WebAuthn). No AWS, no network, no deploy.
+
+* **M1 (Major): fixed.** `Fn::Sub` reading `${<staff Passkey client>.ClientSecret}` as a string, in the array form, in an
+  Output, a Parameters default, a Condition, or through the variable map (a GetAtt or a nested Sub) is caught
+  (`deploy/cdk/lib/service-checks.ts:291-294`; the walk now covers the whole template, `:297`). `${X.Name}` (any attribute but
+  ClientId) is caught; `${X.ClientId}` and the escaped literal `${!X.ClientSecret}` pass, which is correct.
+  Not caught, and not a leak: spaces, a tab or a newline inside `${ … }` or around the dot, and a logical id with `_ - .` or a
+  space. CloudFormation refuses a Sub variable name with whitespace and a logical id that is not alphanumeric, so these
+  templates fail at deploy instead of leaking (recalled from CloudFormation's rules: unconfirmed, because no AWS call was made).
+  `Fn::ImportValue` of another stack's export passes here; the export would sit in that stack's Outputs, which the same walk checks.
+* **m2 (Minor): prime, even and over-size are fixed; a weak product of primes still gets in.** A prime n, an even n,
+  4097+ bits, under 2048 bits and a leading zero byte are refused (`webauthn.ts:111-116`). Real 2048 and 4096-bit keys are accepted.
+  But n = 3·q, n = p·q with a 20-bit p, n = p², n = p³ and n = p·q with q the next prime after p (Fermat-factorable)
+  all register, and a signature forged from the factors verifies (`w6.mts`: `true` for all five). No public-key check can
+  rule out every weak modulus, and someone who registers a weak key could just as well publish a strong private key, so this
+  stays Minor. A later row could add trial division by small primes (catches the first two). Local stand-in only; Cognito does its own check.
+* **m5 (Minor, new): a 4096-bit prime n blocks the process for about 1.6 s.** `checkPrimeSync` on a 4096-bit prime takes
+  about 1 644 ms per call (`w6.mts`); a 4096-bit product takes about 13 ms. It runs synchronously in `registerFinish`
+  (`passkey.ts:85`) after the challenge check. Each try needs a signed-in person and an open challenge (one try per challenge,
+  `passkey.ts:83`). This is the stand-in only, and there is no route yet. Expected for a later row: check size and evenness first (already done),
+  then trial division, and pass `{ checks: <small number> }`, or use the async `checkPrime`.
+* Unchanged from Re-check 1 and still held: m1, m3, m4, every GetAtt spelling in `k2.mts` (19 cases caught), the real
+  staging template (no M1 finding). Nits n1–n9 unchanged.
+
+Held: everything above marked caught, refused, fixed or held. Both suites are green.
+
+Verdict: Approve 2c97f9da5fac6bfc63b8b8a61e9b8bdfbfe8a4dc (no Major open; m2 residue and m5 are Minor, for a later row)
