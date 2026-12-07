@@ -78,3 +78,20 @@ To raise "Next step obvious": add leads to the Link search through `GET /front-o
 ## Not tested
 A real screen reader. An intended user's unaided walk (D17 first-use intuitiveness and D20 user pain solved stay with the founder). A real Gmail
 account. Two browser tabs saving the same mailbox (there is no editable record on these screens apart from Link, which is covered by the 409 case).
+
+## Round 2 (commit 3932dba57389848e8a708026e336d8cfd0455cf2, diff from 90b0a7c3f9 only)
+Fresh test copy on :4446 (`isolated.sh pf19msr2`, AI off, local sign-in), new database for each run, stopped afterwards. Never :4400 or :4471.
+* **Replay:** `check_pf19ms_browser.ts` gave 45/45 on 3 fresh copies (exit 0 each time). The 409 step (journey 2) now waits for the row to leave, and it passed every time.
+* **Journey 7 (recovery), keyboard focus, walked by me with Playwright as the Case officer:**
+  * Link panel at 1440 and 400 px: the footer Close, the header X and Escape each return the focus to the row's Link. Opening the panel again and pressing Escape returns it again. This was breaker M1.
+  * Disconnect at 1024 px: the dialog opens with the focus on Cancel. Cancel returns the focus to Disconnect. After a confirmed Disconnect the dialog is gone and the focus is on "Connect your email", not on `<body>`. This was breaker M2. No console or page error.
+* **Journey 6 (own versus all), lead half, now in the suite:** with "everyone sees all" off, the Case manager gets 404 on the email and on the page for the Owner's lead, and 200 on both for their own lead. An unassigned lead gives 200 on both, the same as the lead's own page.
+* **Data:** after Disconnect the mailbox is DISCONNECTED and the filed email stays on the record (suite).
+
+| Criterion | Round 2 | Change |
+|---|---|---|
+| Accessibility and screen sizes | 1 | My round-1 score missed breaker M1 and M2. Both are fixed now, so the 1 holds on evidence. |
+| Next step obvious | ½ | Unchanged. Lead search is still only a question for the Lead in the PR body. |
+| The other 8 | 1 each | Unchanged; the diff does not touch them. |
+
+**Round 2: 9.5 / 10, pass.**

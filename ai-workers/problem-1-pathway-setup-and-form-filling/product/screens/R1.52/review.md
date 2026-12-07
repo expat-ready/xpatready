@@ -107,3 +107,51 @@ A real screen reader. An intended user's unaided walk (D17, D20: the founder's).
 (changing code is outside my write scope); from reading the test, the BR-7 fail case asserts the exact 403 and would fail without the check.
 
 Reviewer: Changes 90b0a7c3f9df93d691cb0116ffc35e9db4ee241c
+
+## Round 2: diff only, 3932dba57389848e8a708026e336d8cfd0455cf2 (`git diff 90b0a7c3f9..3932dba573`)
+Reviewer: the same context as round 1, 7 Dec 2026. Commits read: 227546b34c (records), 7953ad5cf1 (breaker M1 and M2) and 3932dba573 (I1, I2, Nit 3, records).
+The PF-28 change (a malformed Unmatched id is 404) and the QA-53 change (reviewed lists) are in 3d26bf9bad. That commit comes before 90b0a7c3f9, so round 1 already covered both, and they are not in this diff.
+Copy used: :4446 (`isolated.sh pf19msr2`), a fresh copy for each run, stopped afterwards.
+Journey test: `journey-test-reviewer-2026-12-07.md` §Round 2, score **9.5/10, pass**.
+
+### Summary
+0 Important, 2 Nit, 0 Pre-existing
+
+### Round-1 findings
+* **Important 1 (flaky "Already linked by a colleague" check): fixed at the root cause.**
+  * `check_pf19ms_browser.ts:253-255` drops the `.catch` on the toast wait. Before counting, it waits for `[data-unmatched-row=U3]` to be detached.
+  * 3 fresh copies on :4446 gave 45/45, 45/45 and 45/45, all exit 0. In round 1 the same step failed about 1 run in 4.
+* **Important 2 (lead half of `MailMatcher.visible` untested): fixed in substance. The one sub-case left is resolved (REVIEW §5).**
+  * `check_pf19ms_browser.ts:231-242` (asserts at 238 and 242) runs with "everyone sees all" off. The Case manager gets 404 on both the email read and the lead page for the Owner's lead. They get 200 on both for their own lead.
+  * An unassigned lead gives 200/200 for the Case manager. That run shows the Case manager does see Unassigned, so this check tells a working rule from a broken one.
+  * The builder's mutation (the lead rule removed, 44/45) is plausible from reading the test.
+  * Still untested: the deactivated-owner mapping (`matcher.ts:82`, `!inactive.includes(...)`) and Link to a lead. I accept leaving them: if that mapping were removed, a lead with an inactive owner would be hidden, never shown. The failure stays closed, and round 1 confirmed the behaviour by hand. Logged as Nit 1.
+* **Nit 3 (substring masking): fixed.** `threads.ts:63` now compares the bare address. That address is the text inside `<…>` when there is one, otherwise the whole string, trimmed and lower-cased. It introduces Nit 2 below.
+* **Nits 1-2 (one lookup per row; cursor precision):** left as Nits. Nothing more is needed.
+
+### Breaker's Majors (in the diff)
+* **M1 (Escape or Close from the Link panel sent the focus to the heading): fixed.**
+  * `unmatched-page.tsx:101,136,145`: the `opener` ref is set on Link, cleared on success (`:111`, where `left` takes over) and read by `returnTo`.
+  * New check at `check_pf19ms_browser.ts:182-184` (assert at 183).
+  * By hand at 1440 and 400 px: the footer Close, the header X and Escape each return the focus to the row's Link, also after opening the panel a second time.
+* **M2 (focus lost to `<body>` after Disconnect): fixed at the root cause.**
+  * `mailboxes-page.tsx:102`: the ref callback now removes a detached button from the map. `asked` is cleared only inside a disconnect that succeeded (`:93`), and the dialog closes only after `run` returns true. A failed disconnect keeps the dialog and the return target as before.
+  * New check at `check_pf19ms_browser.ts:313-315` (assert at 314).
+  * By hand at 1024 px: Cancel has the focus, Cancel returns the focus to Disconnect, and after a confirmed Disconnect the focus is on "Connect your email". No console error.
+
+### Records in the diff
+* PF-19mf moved from BACKLOG.md into the PR body as Question 3 (stop check P-314). Agreed.
+* Lead search is Question 4, for the Lead, with a recommendation. My round-1 Question is answered.
+* The PR body's counts (45/45, 3 fresh runs) match my runs.
+
+### Nit (round 2)
+1. **The deactivated-owner branch of the lead rule has no test.** Bug class: permission rule with no test (part of round-1 Important 2, resolved above). `matcher.ts:82`.
+   Fix: in the leads block of `check_pf19ms_browser.ts`, set LO's owner to a DEACTIVATED staff row and assert that email equals page (200 for the Case manager).
+2. **A display name that spells the mailbox address is now shown in full.** Bug class: masking by parsed part only. `threads.ts:63`.
+   `"info@firm.example" <someone@else.example>` used to be masked by the substring test and is now shown as is. Only a sender who forged that display name can cause it, and the real mailbox address stays masked.
+   Fix: mask the own address wherever it appears in the string (`a.replace(new RegExp(escape(own), "ig"), maskMailbox(...))`), so the exact-match rule stays exact.
+
+### Verdict
+The two round-1 Importants are fixed, and so are the breaker's two Majors. Each is proven by a check, and I confirmed each by hand. The diff adds no Important. This is a risky PR (permissions). I2's last sub-case is resolved by the reason above.
+
+Reviewer: Approve 3932dba57389848e8a708026e336d8cfd0455cf2
