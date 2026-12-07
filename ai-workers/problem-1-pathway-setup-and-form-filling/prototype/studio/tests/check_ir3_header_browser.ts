@@ -50,7 +50,7 @@ async function newPage(width = 1440): Promise<Page> {
 const shot = (p: Page, name: string) => p.screenshot({ path: join(SHOTS, `${name}.png`) });
 async function signInOnCard(p: Page, firmKey: string, email: string) {
   await p.goto(`${BASE}/account`); await p.locator("[data-sign-in-card]").waitFor({ timeout: 30_000 });
-  await p.getByLabel("Firm key").fill(firmKey); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByLabel("Firm key").fill(firmKey); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.locator("[data-staff-name]").waitFor({ timeout: 30_000 });
 }
 /** The header once the firm's own read has answered ("Your firm" is the words until it does). */
