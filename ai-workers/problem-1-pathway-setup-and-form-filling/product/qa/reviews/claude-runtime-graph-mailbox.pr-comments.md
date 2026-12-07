@@ -14,7 +14,12 @@ Reviewer: Approve 0d56bc070fb7a1cc17e4550687c794ab7106ecf3
 A fresh reviewer (Opus, its own context) found that the range is one commit changing one records file (this file): no app code, test, migration, CI, policy or agent-settings file. The shas and migration facts it states were checked. It holds no names, secrets or model identifiers. The commit that stages this line also changes only this file.
 
 ## Then (the Lead): mark #5690 ready, then add the label `review: approved`
-The tech lead reads the migration first: `20261207070000_platform-messages__l52m_graph_cursor` drops and re-adds a CHECK, so it is not additive. It ships a rollback.sql.
+The tech lead reads the migration first: `20261207141800_platform-messages__l52m_graph_cursor` (re-dated from 20261207070000, see Line 4) drops and re-adds a CHECK, so it is not additive. It ships a rollback.sql.
+
+## Line 4 (post as is): round 4, after CI fast refused the migration slot on 2ebf4cf0aa
+Reviewer: Approve 0855da485408ae7fd9371dca451254560ce475b5
+
+CI `fast` failed on migration slots at 2ebf4cf0aa: main gained 20261207100000 (CS-W4 part 2). a79ce3a643 merges origin/main (no conflict). 0855da4854 renames the folder to 20261207141800_platform-messages__l52m_graph_cursor. The SQL is unchanged apart from the migration name in rollback.sql; the Graph suite's path and the PR body follow. A fresh reviewer (Opus, its own context) checked the diff 2ebf4cf0aa..0855da4854: the merge brings only main's changes, none of main's new migrations touch msg_mailbox, and the slot check passes. Suites at 0855da4854: check_pf19mc_graph 62/62 (applies, rolls back, re-applies), check_pf19mc_connect 85/85, check_pf19mi_inbound 94/94, check_pf19m_mailbox_schema 52/52. The commit that stages this line changes only this file. The P-600 migration read needs the new folder name; the SQL is the same.
 
 ## Follow-ups not done here: a third round needs the Lead's line. Recommendation: one runtime row, "mailbox sync restart, done right"
 * r2 Nit 1: no test drives placeOf's encoded-length cap through a stand-in link. Today's test calls graphCursor directly.
