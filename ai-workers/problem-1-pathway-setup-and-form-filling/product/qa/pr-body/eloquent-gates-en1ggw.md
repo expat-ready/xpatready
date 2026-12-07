@@ -12,6 +12,11 @@ Duplicate check: fresh fetch at 11:37 IST, origin/main aa8cca580. No open PR nam
 | `tests/qa/r1106_answers_walk.ts` | 13/13 ×2 (was 12/14: A3 now holds, and A3b only runs on a stored wrong answer) |
 | `tests/qa/r1106_qa906_api_probe.ts` (new) | 6/6 ×2: "abc", 150 and "maried" are refused at `facts.0.value` in words, nothing stored; age alone earns FSW Age, CRS Age stays missing, marital status named |
 
+## Re-walk on main 735c64b6d (Q-106, Lead 50)
+After the dequeue (batch #5678, run 47764164459: `check_fo4p2b_prospect_activity_browser.ts` PA6 in shard (16), a screens suite outside this records PR), main was merged in. One conflict: `qa/clauses.tsv`. Main's R1.105 lines (A601) are kept, with this PR's R1.106 lines. j_106 11/11 ×2, screens walk 34/34, answers walk 13/13 on fresh copies. Clauses 1-2 are confirmed at 735c64b6d. Works still waits on a j_106 walk on main's head.
+
+Batch failures covered: 47764164459: shard (16), ci
+
 ## Changes
 * `product/qa/reports/2026-12-07-capability-R1.106-qa906.md`: the report.
 * `product/qa/CAPABILITIES.md` R1.106 row (Partial, Works awaits walks); `product/qa/clauses.tsv` R1.106 lines 1-2 confirmed.

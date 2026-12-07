@@ -55,3 +55,15 @@ These walks ran on push to main after #5563's merge 22d6d81d0f: 47749678578 (22d
 
 ## Suggestions
 * *Later · Scaffolding:* the walks-on-merge plan could include j_106 when a PR touches `score_ruleset`, `library-score-grids.ts` or `front-office/assessment/`. #5563 touched all three and planned none.
+
+## Re-walk on main 735c64b6d, 7 Dec ~15:4x IST (Lead 50, Founder desk 3; Q-106)
+#5670 left merge batch #5678 (run [47764164459](https://github.com/expat-ready/xpatready/actions/runs/47764164459)) on shard (16) and ci. The red suite was `check_fo4p2b_prospect_activity_browser.ts` (PA6: focus back in the note box after a save), failed twice. That is a screens suite. This PR changes no app code (qa records and one qa check), so that failure is outside it. Then #5670 conflicted with main in `qa/clauses.tsv` only: main's R1.105 lines (A601) are kept, and this PR's R1.106 lines.
+No assessment, eligibility, grid or j_106 file changed between aa8cca580 and 735c64b6d (`git diff --stat`). Fresh isolated copies, live AI off, US$0:
+
+| Run (main 735c64b6d + this PR's records) | Result |
+|---|---|
+| j_106, recorded (`walk.mjs`) | **11/11** ×2 |
+| `tests/qa/r1106_screens_walk.ts` (qa106s :4474) | **34/34** |
+| `tests/qa/r1106_answers_walk.ts` (qa106w :4475) | **13/13** |
+
+P-339 is still owed. walks on 735c64b6d (push run [47791392768](https://github.com/expat-ready/xpatready/actions/runs/47791392768)) planned only j_60. No walks run since #5563 has a j_106 job. The row stays Partial with both clauses confirmed. It moves to Works with the run id of a j_106 PASS on main's head. A cloud lane does not start workflows: the Lead runs it (`qa/reviews/claude-eloquent-gates-en1ggw.pr-comments.md`).
