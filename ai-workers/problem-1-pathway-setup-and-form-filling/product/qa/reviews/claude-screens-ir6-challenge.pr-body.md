@@ -21,5 +21,14 @@ Stop after 3 tries on any failing step and report the exact error on the PR.
 2. Concept §7 Questions 1 and 3: the title is always client and program (recommended); readiness is the server's lowest figure plus counts by state (recommended).
 3. **Question for the tech lead: the early merge.** #5579 merged by the records queue with no label, at its first commit, although the second track says "unlabelled until the Lead labels it". Recommendation: check the records queue rule for second-track rows; nothing to undo (records only).
 
+## Review (Opus, P-303)
+* Round 1 on c9a22a17c3958bd4bf06a0a13c08458a518336d3: Changes, 4 Important, 2 Nit. I1 (the readiness copy still said "3 of 4"; the all-submitted state was missing), I2 ("Nothing waits on you" kept), I3 (the moved `data-client-card-next` hook and the qa427, qa445 and bk3 tests not named), I4 (§8 said "any `api/**`" while listing one api file), Nit 1 (the scope of the offset), Nit 2 ("Six Majors"): all fixed in 56a46eb331fd56978ad9bf1087d65b9114617f06.
+* Round 2 on the diff c9a22a17c3..56a46eb331: Approve, 0 Important, 1 Nit (the board's breadcrumb still shows the client and program; BR-1 now keeps the case reference there). Left for the build, which redraws the screen (no records change after the approved head).
+* Every commit after 56a46eb331 is this body file only.
+
+Staged for the Lead to post (P-911):
+Reviewer: Changes c9a22a17c3958bd4bf06a0a13c08458a518336d3
+Reviewer: Approve 56a46eb331fd56978ad9bf1087d65b9114617f06
+
 ## Checks
 Docs read: none (no new library API)
