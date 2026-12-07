@@ -225,3 +225,51 @@ with passkeys. Few people hold three, so this exposes few accounts; the decoy co
 * Normal passkey sign-in and add still pass (row test 39/39, axe clean at 1440 and 375).
 
 Breaker: Changes 93761559dab3166d58b55059da3bf1f674af533e
+
+# Round 4 (de17e5537c8922b4df0c6306a05d0ffe9e885a8a, :4442, db xr_studio_screens_pk2)
+Scope: only the diff 93761559..de17e553 (passkey-door.ts, platform-staff-read.ts `passkeyDecoyKey`, the row test).
+Row test 40/40. Working tree's api/ and the test equal de17e553 (`git diff --stat` empty).
+
+## R3-M1 (decoy key random per server task): holds
+* Provider exercised directly (scratch script, the module's own factory, two separate processes each time):
+  ring `2:K2,1:K1` → `7af897a7…` in both processes; local secret only → `06aa240c…` in both; neither → two different
+  keys (random, one local process only, as written at platform-staff-read.ts:40-48).
+* Never random in test or production: `PLATFORM_SECRET_BOX_KEYS` is a non-optional setting, so outside `local` a missing
+  ring stops the app at start (settings.ts:72, 176-181); a half ring is refused everywhere (settings.ts:212-214).
+* No key reuse: the secret box derives with salt `expat-ready secret-box sb1`, info `firm:<id>` (aes-gcm.ts); the decoy
+  key with salt `expat-ready passkey decoy`, info `v<n>`. Different HKDF salts give independent keys; the master is
+  never used raw. The derived key is held only in DI, never logged or returned (grep: no other reader of PASSKEY_DECOY_KEY).
+* Live: one unknown email asked 3 times → the same 3 ids each time.
+
+## R3-m1 (3+ ids marks a real person): holds as asked
+`count = 1 + pick[0] % 3` (passkey-door.ts:101). Live, 12 unknown emails: 1 id ×1, 2 ids ×6, 3 ids ×5. Bias of
+`% 3` over one byte is 86/85/85, not usable. Residual, not a new finding: 4+ ids still marks a real person (Cognito
+allows more than 3 per user); few people hold 4, the same trade-off round 3 accepted for 3.
+
+## New findings in round 4
+**R4-m1 Minor: retiring the oldest key-ring version changes every decoy at once; real ids stay.** The key follows the
+*oldest held* version (platform-staff-read.ts:45). Steps: ring `2:K2,1:K1` → `7af897a7…`; same K2 with v1 retired
+(RUNBOOK-secrets.md §4 step 5) → `cd687da2…`. Someone who recorded the ids for a list of emails before the retirement
+and asks again after sees unknown and no-passkey emails change while real people's ids do not: one enumeration per
+retirement, plus a few minutes of mixed tasks during that deploy. Rare, engineer-driven, needs a saved baseline, so Minor.
+Step 5 and the leaked-key rotation (§5) do not mention it. Suggested direction (not a fix): say it in the runbook, or
+take the key from a value that does not rotate with the ring.
+
+**R4-m2 Minor (test gap): the row test checks only that two PasskeyDoors given the *same* Buffer agree**
+(check_pf4bp_passkey_page_browser.ts:211-216); `passkeyDecoyKey` itself (same key in two processes, never random
+outside `local`) is not run by any test. I checked it by hand above; a regression would pass the row test.
+
+## Cognito default shape before the first real start (round 3 note)
+Not testable here (no pool). It does not block part 3: on Cognito this door answers 503 until the passkey client and
+its secret exist (part 4). It should be a named check in part 4's staging proof: capture a real Cognito start's
+fields and make sure a decoy from a task that has served no real start shows the same fields in the same order
+(today the default has no Cognito-only fields, passkey-door.ts:106). Each newly deployed task starts cold, so if
+they differ it is a fresh oracle on every deploy.
+
+## What held in round 4
+* Same decoy key in every process given the same ring or local secret; never random outside `local`.
+* Decoy ids stable per email across repeated starts; 1-3 ids, lengths from DECOY_ID_BYTES.
+* No secret-box key reuse; HKDF separation by salt.
+* Earlier rounds' timing, padding and field-order fixes untouched by the diff; row test 40/40, axe clean.
+
+Breaker: Approve de17e5537c8922b4df0c6306a05d0ffe9e885a8a
