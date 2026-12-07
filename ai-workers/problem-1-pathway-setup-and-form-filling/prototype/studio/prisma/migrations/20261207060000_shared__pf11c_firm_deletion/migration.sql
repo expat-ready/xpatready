@@ -76,14 +76,26 @@ END $$;
 -- firm_id compared in its own type (its indexes), firm_key as text; a table it still cannot read counts as holding rows,
 -- so that one firm stays blocked and no other.
 CREATE FUNCTION plat_firm_rows_left(p_firm UUID, p_kept TEXT[]) RETURNS TEXT[] LANGUAGE plpgsql STABLE AS $fn$
-DECLARE r record; fkey text; tname text; has boolean; out_ text[] := '{}';
+DECLARE r record; fkey text; fxmin xid; cur xid8; cand numeric; tname text; has boolean; out_ text[] := '{}';
 BEGIN
   IF p_firm IS NULL OR (platform_session_firm() IS NOT NULL AND platform_session_firm() <> p_firm) THEN
     RAISE EXCEPTION 'plat_firm_rows_left: only the session''s own firm' USING ERRCODE = 'insufficient_privilege';
   END IF;
-  SELECT f.key INTO fkey FROM platform_firm f WHERE f.id = p_firm AND f.status = 'DELETED';
+  SELECT f.key, f.xmin INTO fkey, fxmin FROM platform_firm f WHERE f.id = p_firm AND f.status = 'DELETED';
   IF NOT FOUND THEN
     RAISE EXCEPTION 'plat_firm_rows_left: only a closed (DELETED) firm' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  -- Round 5 break m1 (Lead 49): DELETED must be committed, not written by the caller's own open transaction (or one of its
+  -- savepoints) and rolled back after asking. A visible row whose writer is still in progress is this transaction's own;
+  -- its full id is the current epoch with the row's xmin, a step back only when that lands over 2^31 ahead (a savepoint's
+  -- id is above its transaction's, so "ahead" alone is not a wrap). Frozen ids (< 3) are old.
+  cur := pg_current_xact_id_if_assigned();
+  IF cur IS NOT NULL AND fxmin::text::bigint >= 3 THEN
+    cand := cur::text::numeric - mod(cur::text::numeric, 4294967296) + fxmin::text::numeric;
+    IF cand > cur::text::numeric + 2147483648 THEN cand := cand - 4294967296; END IF;
+    IF cand >= 0 AND pg_xact_status(cand::text::xid8) = 'in progress' THEN
+      RAISE EXCEPTION 'plat_firm_rows_left: the firm''s closed state is not committed yet' USING ERRCODE = 'insufficient_privilege';
+    END IF;
   END IF;
   FOR r IN SELECT ns.nspname AS sch, c.relname AS tbl, bool_or(a.attname = 'firm_id') AS by_id,
       bool_or(a.attname = 'firm_id' AND a.atttypid = 'uuid'::regtype) AS id_uuid, bool_or(a.attname = 'firm_key') AS by_key

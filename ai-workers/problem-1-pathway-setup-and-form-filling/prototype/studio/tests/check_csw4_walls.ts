@@ -272,13 +272,15 @@ function walls(db: string, round: number) {
 
 // Breaker run 2 M2's one exception (Lead 48 on #5609, option A): public.plat_firm_rows_left(uuid, text[]), PF-11c part 2's
 // "no rows left" read, by schema-qualified name and exact argument types. It builds SQL at run time, but:
-//   1. both inputs are passed as typed parameters (USING $1 uuid, $2 text), never pasted into the SQL text;
+//   1. its two values (the firm's id and the firm's key read from platform_firm) are passed as typed parameters (USING $1
+//      uuid, $2 text), never pasted into the SQL text; p_kept is only compared in PL/pgSQL, never run;
 //   2. the table and schema names come only from the catalogue, quoted with %I;
 //   3. xr_app has no CREATE on public (20261121230000_pf8b_f4_reader_create), and temporary schemas (pg_temp_*) are left out;
-//   4. it answers only for a DELETED firm, in that firm's scope or with no firm scope (the daily sweep).
+//   4. it answers only for a DELETED firm, in that firm's scope or with no firm scope (the daily sweep); the DELETED state
+//      must be committed (a firm row the caller's own transaction wrote is refused, round 5 break m1).
 // The lines in round 1 prove it covers no other function, that a copy under another name or signature still fails, and
 // that the function keeps its owner, SECURITY DEFINER, pinned search_path and EXECUTE for xr_data only.
-const DYNAMIC_EXCEPTION = "p.oid = to_regprocedure('public.plat_firm_rows_left(uuid, text[])')";
+const DYNAMIC_EXCEPTION = "p.oid is not distinct from to_regprocedure('public.plat_firm_rows_left(uuid, text[])')";
 /** The reader-owned functions that build SQL at run time and that the app's roles can run, `extra` narrowing them. */
 const DYNAMIC_OPEN = (extra: string) => `select coalesce(string_agg(p.proname, ',' order by p.proname), '') from pg_proc p where p.proowner = 'xr_wall_reader'::regrole
     and regexp_replace(p.prosrc, 'execute\\s+(function|procedure)', '', 'gi') ~* '\\mexecute\\M'

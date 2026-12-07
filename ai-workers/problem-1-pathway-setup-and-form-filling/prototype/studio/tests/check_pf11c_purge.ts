@@ -335,6 +335,13 @@ try {
     sql(`insert into plat_firm_deletion (id, firm_id, deleted_at, archive_keys, modules_purged, purged, backup_expires_at) values (gen_random_uuid(), '${E}', now(), '{firms/${E}/closure-x.jsonl}', '{}', '{}', now() + interval '840 hours')`);
     ok("record fail (review r3 nit 2): a recorded firm's own platform_firm row cannot be deleted, nor re-inserted live", asFirmFails(E, `delete from platform_firm where id = '${E}'`, /stays DELETED/)
       && sqlFails(`begin; alter table platform_firm disable trigger pf11c_firm_stays_deleted; delete from platform_firm where id = '${E}'; alter table platform_firm enable trigger pf11c_firm_stays_deleted; insert into platform_firm (id, key, operating_name, country_code, status, contact_email, updated_at) values ('${E}', 'pf11cp-${E.slice(0, 8)}', 'x (Sample)', 'CA', 'ACTIVE', 'x@example.test', now()); rollback`, /stays DELETED/) && sql(`select status from platform_firm where id = '${E}'`) === "DELETED");
+    for (const [how, wrap] of [["in the same transaction", (q: string) => q], ["inside a savepoint", (q: string) => `savepoint s1; ${q}`]] as const) {
+      // Round 5 break m1 (Lead 49): a live firm set DELETED by the caller's own open transaction is refused, nothing
+      // answered; the transaction is rolled back and the firm stays live.
+      ok(`fail (round 5 break m1): a live firm set DELETED ${how} and asked about before commit is refused (nothing answered); the firm stays live`,
+        sqlFails(`begin; ${wrap(`update platform_firm set status = 'DELETED' where id = '${B}'; select plat_firm_rows_left('${B}'::uuid, '{}'::text[]);`)} rollback`, /closed state is not committed yet/)
+          && sql(`select status from platform_firm where id = '${B}'`) !== "DELETED");
+    }
     ok("record fail (review r4 nit 2): a recorded firm's row cannot take another id (which would free it from its record)",
       sqlFails(`update platform_firm set id = gen_random_uuid(), status = 'ACTIVE' where id = '${E}'`, /its id is kept/) && sql(`select status from platform_firm where id = '${E}'`) === "DELETED");
     {
