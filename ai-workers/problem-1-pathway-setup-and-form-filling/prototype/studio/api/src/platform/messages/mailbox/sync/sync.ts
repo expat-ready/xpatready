@@ -53,7 +53,7 @@ export function isFirmAddress(own: Set<string>, a: string): boolean {
   return own.has(a) || own.has(`staff:${a}`) || own.has(base) || own.has(`staff:${base}`);
 }
 /** PostgreSQL text holds no NUL character: one in a header is dropped, so one hostile email cannot stall a mailbox (break r1 M1). */
-const noNul = (s: string | null): string | null => (s === null ? null : s.replace(/\u0000/g, ""));
+const noNul = (s: string | null): string | null => (s === null ? null : s.split("\u0000").join(""));
 /** The firm's own addresses, read in the caller's firm: every mailbox it ever connected (kept as is; a disconnected one
  *  too, break r2 m4) and every staff member's (kept as `staff:<address>`, so the caller can tell them apart). Neither is
  *  ever matched to a record or learned. Test one with `isFirmAddress`. */
@@ -159,6 +159,13 @@ export class MailboxSync {
         // The provider's words never reach a log: its code only. The cursor stays where the last whole page left it.
         r.error = e instanceof MailboxRefused ? e.code.toLowerCase() : "sync_failed";
         this.log().warn("mailbox_sync_failed", { code: r.error });
+        // L-52m break r1 M1 (review r1 pre-existing 4): a sync place the provider no longer knows (Gmail's 404 for an old
+        // history id, Graph's 410 for an expired delta token, a cursor that cannot be read) would fail every run for
+        // good. One message never answers NOT_FOUND here (one() skips it), so this is the place itself: it is cleared,
+        // the next run starts from a fresh probe, and the mailbox says sync_restarted so a person sees that mail between
+        // the old place and the new one may be missing (a check clears the code, as it does every code).
+        if (e instanceof MailboxRefused && e.code === "NOT_FOUND")
+          await this.d.db.msgMailbox.updateMany({ where: firmScope(firmId, { id: m.id, status: "CONNECTED" as const }), data: { syncCursor: null, lastErrorCode: "sync_restarted" } });
       }
       return r;
     });

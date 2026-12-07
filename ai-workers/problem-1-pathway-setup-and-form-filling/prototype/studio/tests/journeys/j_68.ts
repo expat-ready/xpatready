@@ -209,7 +209,7 @@ try {
   await dialog.locator("[data-document-reads], [data-sign-in-card]").first().waitFor({ timeout: 15_000 }).catch(() => undefined);
   if (await dialog.locator("[data-sign-in-card]").isVisible().catch(() => false)) {
     await dialog.getByLabel("Firm key").fill("sample-firm"); await dialog.getByLabel("Work email").fill(sql(`select email from platform_staff where actor_id = '${REP}'`));
-    await dialog.getByRole("button", { name: "Sign in" }).click();
+    await dialog.getByRole("button", { name: "Sign in", exact: true }).click();
   }
   const reads = await dialog.locator("[data-read-lines]").waitFor({ timeout: 30_000 }).then(() => dialog.locator("[data-read-lines] li").allInnerTexts(), () => [] as string[]);
   await p.screenshot({ path: join(SHOTS, "w8-file-details-read-by-1440.png") }).catch(() => undefined);

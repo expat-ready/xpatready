@@ -19,8 +19,9 @@
 //    mail.refiled line, action unfile, to none. A resolved entry never re-opens (msg_unmatched's trigger), so its row
 //    goes and a new OPEN one takes its place in the same transaction; who linked it stays in its audit line. Un-filing an
 //    email that is not filed (twice) → 409 NOT_FILED, nothing written;
-//  * who may (Lead 48's ruling): a firm mailbox's email with agent/communication:resolve-unmatched, a personal mailbox's
-//    only its owner; anyone else → the one 404. And (AG-10-83 §8 "plus access to both records"; rule 7 "the role's
+//  * who may (Lead 48's ruling, with Lead 55's on question 8): agent/communication:resolve-unmatched for every email, as
+//    Link (else 403 NOT_ALLOWED); then a firm mailbox's email, or a personal mailbox's only by its owner; anyone else → the
+//    one 404. And (AG-10-83 §8 "plus access to both records"; rule 7 "the role's
 //    normal permissions"; breaker r1 M1, Lead 53): the person may open the record it is filed to (Move, Un-file) and
 //    the target (Move), asked of the module that owns each kind (MailMatchRegistry.visible, PF-19ms's one read rule; a kind no module owns → nobody may). The filed-to
 //    record not openable → the email's own 404; the target not openable → RECORD_NOT_FOUND, as a record of no firm.
@@ -133,9 +134,12 @@ export class UnmatchedInbox {
     });
   }
 
-  /** A filed email this person may change (the Unmatched rule: a firm mailbox's with the key, a personal one its owner's). */
+  /** A filed email this person may change (Link's rule: the key; then a firm mailbox's, or a personal one its owner's). */
   private async filedEmail(ctx: StaffContext, id: string) {
     if (typeof id !== "string" || !UUID.test(id)) return noEmail();
+    // Lead 55's ruling on #5692 (question 8): Move and Un-file follow Link (PF-19ms challenge M4, AG-10-68 rule 7): the key
+    // for every email, one's own personal ones too; then still only a firm mailbox's or one's own personal one (seen).
+    if (!ctx.keys.includes(RESOLVE_UNMATCHED_KEY)) forbidden("Your role can't file emails — ask a colleague.");
     const e = await this.d.db.msgEmail.findFirst({ where: firmScope(ctx.firmId, { id: id.toLowerCase(), mailbox: this.seen(ctx) }),
       select: { id: true, filedKind: true, filedId: true, filedRule: true, filedBy: true, unmatched: { select: { id: true, suggestions: true } } } });
     if (!e) return noEmail();
