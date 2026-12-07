@@ -36,7 +36,10 @@ Stop after 3 tries on the same test and ask the tech lead.
 **Checks (local, `run-suites --only`, each on its own fresh copy):**
 * `check_csw4_walls` **43/43**, `check_pf12_walls` **111/111**.
 * Mutation: with `fill_queue_probe` made SECURITY INVOKER, both part 3c probe lines fail (the count reads 1, and the rights line names INVOKER); restored.
+* Rollback on a fresh copy: forced tables 206 → 205, `fill_queue_probe` gone (1 → 0), the two trigger functions back to INVOKER with no pinned search_path and EXECUTE for PUBLIC (as on main), and the migration row removed.
 * The suites that touch `form_instance`: (running)
+
+**Status (P-557):** branch `claude/dreamy-bell-xgnc3i-fillprobe`, stacked on #5534's head 230302d955. Done: the migration, the probe, health.ts, the gate lists, the pass and fail lines, rollback proof. In flight: the form_instance suites, the reviewer and the breaker (permissions). Next: once #5534 merges, merge main, re-run, open the draft PR.
 
 Card unchanged: api/src/MODULE.core.md (frozen lines); this row's tests and tables are in `api/src/MODULE.core.rows/CS-W4-3c.md`.
 Mutation: see Checks.
