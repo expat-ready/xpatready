@@ -14,7 +14,8 @@
 :root:not([data-theme='dark']) { --color-text-muted: var(--erv2-neutral-700); }
 html, body, #root { height: 100%; }
 /* S4 round 5 (WCAG 2.2 SC 2.4.11): a focused element is never hidden under the sticky 56 px top bar. */
-html, main { scroll-padding-top: 4.5rem; }
+/* IR-6 (BR-6): the case page adds its sticky index's height through --case-jump; every other page keeps 4.5rem. */
+html, main { scroll-padding-top: var(--case-jump, 4.5rem); }
 body { background: var(--color-surface); color: var(--color-text); font-family: var(--font-sans); font-size: 14px; -webkit-font-smoothing: antialiased; }
 /* WCAG 2.4.7 (focus visible): every keyboard-focused element shows a 2 px ring in the brand colour (--color-ring: the
    primary blue in light, primary-400 in dark, where --color-primary is only a tint). In the base layer, so a control
