@@ -6,15 +6,15 @@
 // IdentityChecks.record) as the firm's Owner, inside the firm's own scope (withFirm), never on a bypass use: each change
 // writes the audit lines and events a person's change writes. Only the services list, which has no writer but FO-1a's
 // seed, is written here directly (as FO-1a does), in the firm's scope.
-// Once per firm (Lead 44): a lead whose fixed requestId already has its arrival receipt is skipped whole, so a second
-// reset or load changes nothing and a person's later change to a seeded lead or prospect stays. The reset never deletes
+// Once per firm (Lead 44): fixed ids, and each step resumes on its own record (see the loop), so a second reset or load
+// changes nothing, a lead stopped half way is finished, and a person's later change to a seeded lead or prospect stays. The reset never deletes
 // front-office rows (unchanged). A failure is logged and never stops a reset or a load.
 import type { PrismaClient } from "@prisma/client";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { STUDIO } from "./core.ts";
 import { firmScope, withFirm } from "./platform/firm-scope.ts";
-import { dutiesOf, type StaffContext } from "./platform/identity/keys.ts";
+import { dutiesOf, FIRM_KEY, type StaffContext } from "./platform/identity/keys.ts";
 import { logPort } from "./platform/observability/log.ts";
 import type { Leads } from "./front-office/sales/leads.ts";
 import type { Prospects } from "./front-office/sales/prospects.ts";
@@ -30,14 +30,15 @@ export type DemoFrontOfficeResult = { firm: string; services: number; leads: num
 
 export const readDemoFrontOffice = (file = DEMO_FRONT_OFFICE): DemoFrontOfficeFile => JSON.parse(readFileSync(file, "utf8")) as DemoFrontOfficeFile;
 
-/** The Owner's staff context, as the platform's guard gives it (their roles' permission keys). */
-async function ownerContext(db: PrismaClient, firmId: string, firmKey: string, actorId: string): Promise<StaffContext | null> {
-  const staff = await db.platformStaff.findFirst({ where: firmScope(firmId, { actorId, status: "ACTIVE" as const }), select: { id: true } });
-  if (!staff) return null;
-  const rows = await db.$queryRaw<{ role: string; key: string | null }[]>`
-    select g.role::text as role, rp.permission_key as key from platform_role_grant g left join platform_role_permission rp on rp.role = g.role where g.staff_id = ${staff.id}::uuid`;
-  const roles = [...new Set(rows.map((r) => r.role))], keys = [...new Set(rows.map((r) => r.key).filter((k): k is string => !!k))];
-  return { staffId: staff.id, firmId, firmKey, roles, keys, duties: dutiesOf(new Set(keys)), authTime: Date.now(), via: "local" };
+/** The Owner's staff context, built as the platform guard builds it (platform/identity/service.ts authenticateIn): the
+ *  firm's own staff row, refused for a closed or locked firm or a person not ACTIVE; only grants not ended; only firm keys
+ *  (FIRM_KEY). Null when any of these fails, so nothing is written in their name (review I2 on IR-2c). */
+async function ownerContext(db: PrismaClient, firmId: string, actorId: string): Promise<StaffContext | null> {
+  const staff = await db.platformStaff.findFirst({ where: firmScope(firmId, { actorId }), include: { firm: { select: { key: true, status: true } }, grants: { where: { endedAt: null }, select: { role: true } } } });
+  if (!staff || staff.status !== "ACTIVE" || staff.firm.status === "DELETED" || staff.firm.status === "SECURITY_LOCK" || !staff.grants.length) return null;
+  const roles = staff.grants.map((g) => g.role);
+  const keys = new Set((await db.platformRolePermission.findMany({ where: { role: { in: roles } }, select: { permissionKey: true } })).map((k) => k.permissionKey).filter((k) => FIRM_KEY.test(k)));
+  return { staffId: staff.id, firmId: staff.firmId, firmKey: staff.firm.key, roles, keys: [...keys].sort(), duties: dutiesOf(keys), authTime: Math.floor(Date.now() / 1000), via: "local" };
 }
 
 /** Writes the file's front office into its firm, once per lead (see the header). `firmId` is the firm of `file.firmKey`. */
@@ -45,8 +46,14 @@ export async function seedDemoFrontOffice(db: PrismaClient, firmId: string, svc:
   const out: DemoFrontOfficeResult = { firm: file.firmKey, services: 0, leads: 0, skipped: 0, prospects: 0, identityChecks: 0 };
   return withFirm(firmId, async () => {
     if (!(await db.foSalesSetup.findFirst({ where: firmScope(firmId), select: { firmId: true } }))) return { ...out, why: "the firm has no front office yet (FO-1a's seed runs first)" };
-    const ctx = await ownerContext(db, firmId, file.firmKey, file.ownerActorId);
-    if (!ctx) return { ...out, why: `no active ${file.ownerActorId} in ${file.firmKey}` };
+    const ctx = await ownerContext(db, firmId, file.ownerActorId);
+    if (!ctx) return { ...out, why: `${file.ownerActorId} of ${file.firmKey} is not an active staff member with a current role, or the firm is closed or locked` };
+
+    // Every stage and service the file names is checked before the first write (review I1): a stage switched off or not a
+    // person's move would otherwise leave a lead half seeded.
+    const stages = new Map((await db.foStage.findMany({ where: firmScope(firmId, { pipeline: "INDIVIDUAL" as const, active: true, kind: "ACTIVE" as const }), orderBy: [{ sortOrder: "asc" }, { id: "asc" }], select: { id: true, key: true } })).map((s) => [s.key, s.id]));
+    const unknown = [...file.leads.filter((l) => l.stage && !stages.has(l.stage)).map((l) => `stage ${l.stage}`), ...file.leads.filter((l) => !file.services.includes(l.service)).map((l) => `service ${l.service}`)];
+    if (unknown.length) return { ...out, why: `the file names what the firm cannot use (${[...new Set(unknown)].join(", ")}): an active working stage of the Individual pipeline, a service of the file` };
 
     // The services, by label, once (a person's own services, or one they switched off, are left as they are).
     const have = new Map((await db.foService.findMany({ where: firmScope(firmId), select: { id: true, label: true, active: true, sortOrder: true } })).map((s) => [s.label, s]));
@@ -56,23 +63,35 @@ export async function seedDemoFrontOffice(db: PrismaClient, firmId: string, svc:
       const s = await db.foService.create({ data: { firmId, label, sortOrder: ++order, createdBy: "seed:IR-2c" }, select: { id: true, label: true, active: true, sortOrder: true } });
       have.set(label, s); out.services++;
     }
-    const stages = new Map((await db.foStage.findMany({ where: firmScope(firmId, { pipeline: "INDIVIDUAL" as const, active: true }), select: { id: true, key: true } })).map((s) => [s.key, s.id]));
 
+    // Each step resumes on its own record (review I1), so a lead stopped half way is finished by the next reset, and a
+    // step a person already took past is never redone: the lead by its fixed requestId; its first prospect, else Engage;
+    // the move only while the prospect has just Engage's move; the value only if none was ever set on it; the identity
+    // check only if its fixed id is not on file.
     for (const l of file.leads) {
-      if (await db.foArrivalReceipt.findFirst({ where: firmScope(firmId, { door: "MANUAL" as const, intakeKey: `manual:${l.requestId}` }), select: { id: true } })) { out.skipped++; continue; }
-      const service = have.get(l.service);
-      const lead = await svc.leads.add(ctx, { requestId: l.requestId, givenNames: l.givenNames, familyName: l.familyName, email: l.email, phone: l.phone, source: l.source,
-        note: l.note ?? null, interestedIn: service?.active ? service.id : null, confirmedNew: true }) as { id: string; person: { id: string } };
-      out.leads++;
+      const receipt = await db.foArrivalReceipt.findFirst({ where: firmScope(firmId, { door: "MANUAL" as const, intakeKey: `manual:${l.requestId}` }), select: { leadId: true } });
+      let leadId = receipt?.leadId ?? null;
+      if (!receipt) {
+        const service = have.get(l.service);
+        leadId = (await svc.leads.add(ctx, { requestId: l.requestId, givenNames: l.givenNames, familyName: l.familyName, email: l.email, phone: l.phone, source: l.source,
+          note: l.note ?? null, interestedIn: service?.active ? service.id : null, confirmedNew: true }) as { id: string }).id;
+        out.leads++;
+      } else out.skipped++;
+      if (!leadId) continue;   // a receipt with no lead (never for a hand-added lead): nothing to resume
+      const lead = await db.foLead.findFirst({ where: firmScope(firmId, { id: leadId }), select: { personId: true } });
+      if (!lead) continue;
       if (l.stage) {
-        let p = await svc.prospects.engage(ctx, lead.id) as { id: string; version: string; stage: { key: string } };
-        out.prospects++;
-        const to = stages.get(l.stage);
-        if (!to) throw new Error(`demo-front-office: no active stage ${l.stage}`);
-        if (p.stage.key !== l.stage) p = await svc.prospects.move(ctx, p.id, { stageId: to, version: p.version, cause: "PERSON" }) as typeof p;
-        if (l.value) await svc.edit.value(ctx, p.id, { value: l.value, currency: "CAD" });
+        let p = await db.foProspect.findFirst({ where: firmScope(firmId, { leadId }), orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, stageId: true, valueCents: true } });
+        if (!p) { const e = await svc.prospects.engage(ctx, leadId) as { id: string; stage: { id: string } }; p = { id: e.id, stageId: e.stage.id, valueCents: null }; out.prospects++; }
+        const to = stages.get(l.stage)!;
+        const moves = await db.foStageMove.count({ where: firmScope(firmId, { prospectId: p.id }) });
+        if (moves === 1 && p.stageId !== to) await svc.prospects.move(ctx, p.id, { stageId: to, version: "1", cause: "PERSON" });
+        const valued = await db.auditEvent.count({ where: { firmId, entity: "fo_prospect", entityKey: p.id, action: "prospect.value_set" } });
+        if (l.value && p.valueCents === null && valued === 0) await svc.edit.value(ctx, p.id, { value: l.value, currency: "CAD" });
       }
-      if (l.identityCheck) { await svc.identity.record(ctx, lead.person.id, { ...l.identityCheck }, undefined); out.identityChecks++; }
+      if (l.identityCheck && !(await db.foIdentityCheck.findFirst({ where: firmScope(firmId, { id: l.identityCheck.requestId }), select: { id: true } }))) {
+        await svc.identity.record(ctx, lead.personId, { ...l.identityCheck }, undefined); out.identityChecks++;
+      }
     }
     return out;
   });
