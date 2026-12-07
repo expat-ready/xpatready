@@ -70,7 +70,7 @@ Card unchanged: no; a row file beside the cases card.
   * N1 (Major): the reset's one-statement delete failed on the immediate NO ACTION key. Fixed in 8b56e82a47: the key is deferred to commit, and a test runs the reset-shaped delete.
   * M1, m1 and m2 held; M2 is not re-raised.
 * Opus reviewer round 3 (4b87b3ae54..8b56e82a47): Approve 8b56e82a4751b1f23bc53ec35a4313e077204d68, with 0 Important and 0 Nit. Under REVIEW.md §6 this round counts only with the Lead's `Lead allows round 3:` line (Question 5).
-* Breaker round 3 (53d48a25c9..8b56e82a47): pending.
+* Breaker round 3 (53d48a25c9..8b56e82a47): Breaker: Pass 8b56e82a4751b1f23bc53ec35a4313e077204d68. The key was tested deferred, in transactions, under SET CONSTRAINTS IMMEDIATE, with savepoints, with an id re-used in one transaction, and with both race orders; nothing dangles and no other firm's case is accepted. It also confirmed Question 4's location-before-client order for CS-98b.
 
 Reviewer: pending (round 3 on 8b56e82a47; re-stamp head to follow).
 
@@ -86,7 +86,7 @@ Cost: US$0.
 5. **Round 3 (REVIEW.md §6):** the breaker's round 2 found N1 after the reviewer's round-2 Approve, so its fix needed a third reviewer round (Approve 8b56e82a47). The re-stamp after #5534/#5606 will move the head again, changing only the migration folder's name and the rollback's name line. Please post `Lead allows round 3:` covering the N1 fix and the re-stamp diff, or name a fresh reviewer.
 
 ## Status (P-557, in case this lane stops)
-Done: schema, migration, test and walls entry; breaker and reviewer rounds 1-2 fixed; pushed on 8b56e82a47. Waiting on: breaker round 3; the Lead's round-3 line (Question 5). #5534 and #5606 are still open (checked 7 Dec). Next: once they merge, re-stamp after 20261207110000 (later than main's newest), re-run the three suites plus the demo reset and checkpoint load with exit codes, stage `Reviewer: Approve <sha>`, rename this file to `.pr-body.md` and push, so the qa PR opener opens it.
+Done: schema, migration, test and walls entry; breaker and reviewer rounds 1-2 fixed; pushed on 8b56e82a47. Breaker and reviewer both pass on 8b56e82a47. Waiting on: the Lead's round-3 line (Question 5); #5534 and #5606. Lane message to Lead 47 refused (a cloud session may not message a session on the owner's computer without the owner's trust card), so the question is here and in the lane's report. #5534 and #5606 are still open (checked 7 Dec). Next: once they merge, re-stamp after 20261207110000 (later than main's newest), re-run the three suites plus the demo reset and checkpoint load with exit codes, stage `Reviewer: Approve <sha>`, rename this file to `.pr-body.md` and push, so the qa PR opener opens it.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
