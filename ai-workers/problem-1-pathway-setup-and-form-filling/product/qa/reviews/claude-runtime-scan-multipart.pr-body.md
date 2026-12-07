@@ -13,21 +13,39 @@ Title: runtime: SCAN-MULTIPART — files stored by the multipart upload routes a
 * `api/src/MODULE.cases.rows/SCAN-MULTIPART.md`: the cases card's row (tests, tables).
 * Not changed: the preview link's `scan` label. Today it says `NOT_SCANNED` for every case file. FILE-PROBLEMS (#5577) makes it read this record, so after both merge, these files read "Checked: clean".
 
+**Merge order (Lead 47):** #5577 (FILE-PROBLEMS) merges first; it is queued. This PR merges after it. The two are not tied together.
+
 **Done when** (Lead 45): a check uploads through the multipart route, on a copy with the stand-in scanner, and sees:
 * the file served after it is clean;
 * the file refused and quarantined when it is infected;
 * nothing ever served before the scan.
 
-That check is `tests/check_scan_multipart.ts` (copy started with `PLATFORM_IDENTITY=local`), 14 lines:
+That check is `tests/check_scan_multipart.ts` (copy started with `PLATFORM_IDENTITY=local`), 17 lines:
 * SM1, case route: a clean PDF has its STAFF record, CLEAN when the route answers. Bytes 200, preview link 200.
 * SM2, checklist-line route: the same.
 * SM3: with the record set back to SCANNING, the bytes answer 409 and so does the preview link, both with `file-still-checking`. No stored document lacks a record.
 * SM4: an EICAR PDF is stored (201) and QUARANTINED, with exactly one `file.quarantined` event. Bytes and preview link answer 410 with `file-removed-unsafe`.
+* SM5: the same EICAR file on a checklist line is QUARANTINED and its bytes answer 410.
 
-Mutation: withScannedCaseFile's `scan.scanOne` call removed -> check_scan_multipart fails 8 of 14 (SM1/SM2 stay SCANNING and answer 409, SM4 is not quarantined and has 0 events); the file is still never served, because its record holds it at 409
+Not checked here: the STAFF door's re-upload ask (it rides on the `file.quarantined` event; its own checks are PF-F3's), and that the record is written inside the document row's transaction rather than just after it (read in the code, `store.ts`; no test fails if it moved).
+
+Mutation: withScannedCaseFile's `scan.scanOne` call removed -> check_scan_multipart fails 8 of 14 (run before SM5 was added) (SM1/SM2 stay SCANNING and answer 409, SM4 is not quarantined and has 0 events); the file is still never served, because its record holds it at 409
 
 **Checks and results** (isolated copies, never :4400; live AI off; US$0):
-* `check_scan_multipart` on a fresh copy (`isolated.sh scanmp 4473 start PLATFORM_IDENTITY=local`): **14/14**.
+* `check_scan_multipart` on a fresh copy: **17/17** (`scanmp2 4475`, with SM5; 14/14 before it on `scanmp 4473`).
+* `check_csd1_files_port` after the QA-819 fix (`csd1x 4476`): **24/24**.
 * The same with the scan call removed (copy `scanmpm 4474`): **6/14**, the 8 FAILs listed above.
 * `typecheck.mjs`: PASS (15 known, 0 new). eslint on the new check: clean.
 * Suites that use the multipart routes, run with `run-suites.sh --only`: RESULTS_PENDING
+
+**Review round 1 (b37342c):** fresh Opus reviewer **Changes**, `qa/reviews/claude-runtime-scan-multipart.review.md`. Answers, all in 6adf12f:
+* I1 (QA-819 in `check_csd1_files_port` inserted its own `plat_file` row for a multipart file; the route now writes it, so the insert hit the unique key and the read answered 200): fixed. QA-819 sets the route's own record back to SCANNING (only the scan columns, as plat_file_write allows). 24/24.
+* Nit 2 (no infected file on a checklist line): SM5 added. The re-upload ask is not checked here (above).
+* Nit 3 (stale comments in `store.ts`, `case-documents.ts`, `case-checklist.ts`): fixed.
+* Nit 4 (no test fails if the record moved out of the transaction): kept as a known gap, said above.
+* Pre-existing P1 and the questions: answered by Lead 47, below.
+
+**Follow-ups (Lead 47, 7 Dec; not in this PR):**
+* **SCAN-BACKFILL (runtime):** every file stored by the multipart routes before SCAN-MULTIPART, and every file moved by `tools/csd1-move-documents.ts`, has no `plat_file` record, so the gate still serves it unscanned. Give each one a scan record: scan it, or block serving until it is scanned. Done when a check on a copy with such files sees none served before its scan (clean served, infected 410), so the R1.66 re-walk covers them.
+* **SCAN-ROUTES (runtime):** check the three other multipart routes (the fee receipt, `submission.ts:294`; the signed scan, `sign-steps.ts:262`; the validated copy, `fill-case.ts:628`) for any download path that serves a file without a scan. Done when each route has a pass and a fail test (served only after clean; refused when infected or not yet scanned), fixed where one is found.
+* **R1.66 re-walk** after this PR and SCAN-BACKFILL merge.
