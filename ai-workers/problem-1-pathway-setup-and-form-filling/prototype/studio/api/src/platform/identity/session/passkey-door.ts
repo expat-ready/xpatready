@@ -161,6 +161,8 @@ export class PasskeyDoor {
       // No refresh cookie on Cognito yet (concept M2, part 4): refreshToken null, so routes.ts sets none.
       return kept({ token: r.token, tokenType: "Bearer", expiresIn: r.expiresIn ?? 3600 }, { staffId: a.p, refreshToken: null });
     }
+    // Lead 53's read: the stand-in signs in only the person the attempt named (as samePerson does for Cognito's token).
+    if (r.username !== a.p) { const who = await this.signIn.personOf(a.p); if (who) await this.signIn.refusedLine(who, "not the person the email named"); return refused(); }
     const local = await this.id.localSessionAfterCode(r.username, "passkey, local stand-in");
     return kept(local, { staffId: r.username, refreshToken: null });
   }

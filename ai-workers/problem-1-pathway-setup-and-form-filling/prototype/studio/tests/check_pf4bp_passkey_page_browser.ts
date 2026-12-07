@@ -122,11 +122,11 @@ try {
   const token = await apiSignIn(api), auth = { authorization: `Bearer ${token}` }, apiId = staffIdOf(api), soft = softAuthenticator(BASE);
   const s0 = await post("/platform/me/passkeys/start", {}, auth);
   ok("R1.5 BR-3 pass: a person signed in just now gets the creation options for localhost (user verification required)",
-    s0.status === 200 && s0.body?.options?.rp?.id === "localhost" && s0.body.options.authenticatorSelection?.userVerification === "required", s0);
-  const evilNew = await post("/platform/me/passkeys", { credential: soft.create(s0.body.options, { rpId: "evil.example" }) }, auth);
+    s0.status === 200 && s0.body?.options?.rp?.id === "localhost" && s0.body!.options.authenticatorSelection?.userVerification === "required", s0);
+  const evilNew = await post("/platform/me/passkeys", { credential: soft.create(s0.body!.options, { rpId: "evil.example" }) }, auth);
   ok("R1.5 BR-5 fail: a passkey made for another relying party is not added (422, our words), one refused line", evilNew.status === 422 && evilNew.body?.code === "PASSKEY_ADD_REFUSED" && lines("platform.staff.passkey_refused", apiId) === 1, evilNew.body);
   soft.held.length = 0;
-  const s1 = await post("/platform/me/passkeys/start", {}, auth), added = await post("/platform/me/passkeys", { credential: soft.create(s1.body.options) }, auth);
+  const s1 = await post("/platform/me/passkeys/start", {}, auth), added = await post("/platform/me/passkeys", { credential: soft.create(s1.body!.options) }, auth);
   ok("R1.5 pass: the passkey is added (201), one added line", added.status === 201 && added.body?.added === true && lines("platform.staff.passkey_added", apiId) === 1, added);
   const noAuth = await post("/platform/me/passkeys/start", {});
   ok("R1.5 fail: adding a passkey with no session is refused (401)", noAuth.status === 401, noAuth.body);
@@ -135,8 +135,8 @@ try {
   const keys = (o: object | null | undefined) => Object.keys(o ?? {}).join(",");   // in order (break r1 M1)
   const idLen = (b: Ans | null) => String((b?.options.allowCredentials[0] as { id?: string } | undefined)?.id ?? "").length;
   ok("R1.5 BR-5: start answers a known and an unknown email with the same status and the same fields (decoy options)",
-    known.status === 200 && unknown.status === 200 && keys(known.body) === keys(unknown.body) && keys(known.body.options) === keys(unknown.body.options)
-      && unknown.body.options.allowCredentials.length >= 1, { known: known.body?.options, unknown: unknown.body?.options });
+    known.status === 200 && unknown.status === 200 && keys(known.body) === keys(unknown.body) && keys(known.body!.options) === keys(unknown.body!.options)
+      && unknown.body!.options.allowCredentials.length >= 1, { known: known.body?.options, unknown: unknown.body?.options });
   ok("R1.5 BR-5 (break r1 M1): the decoy is not told apart by its attempt's length or its fields' order",
     known.body!.attempt.length === unknown.body!.attempt.length && keys(known.body!.options) === keys(unknown.body!.options) && idLen(known.body) > 0 && idLen(unknown.body) > 0,
     { attempt: [known.body?.attempt.length, unknown.body?.attempt.length], order: [keys(known.body?.options), keys(unknown.body?.options)] });
@@ -151,21 +151,21 @@ try {
   const tf = async (b: Ans | null) => { const t = performance.now(); const r = await post("/platform/session/passkey", { attempt: b!.attempt, credential: soft.get(b!.options, { tamper: true }) }); return { st: r.status, ms: performance.now() - t }; };
   const fReal = await tf((await post("/platform/session/passkey/start", { email: api })).body), fDecoy = await tf((await post("/platform/session/passkey/start", { email: none })).body);
   ok("R1.5 BR-5 (break r1 M1): a refused finish takes at least 250 ms, real attempt or decoy", fReal.st === 401 && fDecoy.st === 401 && fReal.ms >= 245 && fDecoy.ms >= 245, { real: fReal, decoy: fDecoy });
-  const decoy = await post("/platform/session/passkey", { attempt: unknown.body.attempt, credential: soft.get(unknown.body.options) });
+  const decoy = await post("/platform/session/passkey", { attempt: unknown.body!.attempt, credential: soft.get(unknown.body!.options) });
   ok("R1.5 BR-5 fail: the decoy is refused at the finish in our words (401 PASSKEY_REFUSED)", decoy.status === 401 && decoy.body?.code === "PASSKEY_REFUSED" && decoy.body?.detail === WORDS.refused, decoy.body);
 
   const refusedBefore = lines("platform.staff.sign_in_refused", apiId), signInsBefore = lines("platform.staff.sign_in", apiId);
-  const evil = await post("/platform/session/passkey", { attempt: known.body.attempt, credential: soft.get(known.body.options, { rpId: "evil.example" }) });
+  const evil = await post("/platform/session/passkey", { attempt: known.body!.attempt, credential: soft.get(known.body!.options, { rpId: "evil.example" }) });
   ok("R1.5 row's fail (BR-5, M4): an assertion signed by the person's own key over evil.example is refused in our words, no session, one refusal line",
     evil.status === 401 && evil.body?.code === "PASSKEY_REFUSED" && evil.body?.detail === WORDS.refused && !evil.body?.token && !evil.cookie
       && lines("platform.staff.sign_in_refused", apiId) === refusedBefore + 1 && lines("platform.staff.sign_in", apiId) === signInsBefore, evil);
-  const again = await post("/platform/session/passkey", { attempt: known.body.attempt, credential: soft.get(known.body.options) });
+  const again = await post("/platform/session/passkey", { attempt: known.body!.attempt, credential: soft.get(known.body!.options) });
   ok("R1.5 fail: an attempt is one try (a second answer on it: 401 ATTEMPT_EXPIRED)", again.status === 401 && again.body?.code === "ATTEMPT_EXPIRED", again.body);
   const k2 = await post("/platform/session/passkey/start", { email: api });
-  const tampered = k2.body.attempt.slice(0, -4) + (k2.body.attempt.endsWith("AAAA") ? "BBBB" : "AAAA");
-  const t = await post("/platform/session/passkey", { attempt: tampered, credential: soft.get(k2.body.options) });
+  const tampered = k2.body!.attempt.slice(0, -4) + (k2.body!.attempt.endsWith("AAAA") ? "BBBB" : "AAAA");
+  const t = await post("/platform/session/passkey", { attempt: tampered, credential: soft.get(k2.body!.options) });
   ok("R1.5 fail: a tampered attempt is refused (401 PASSKEY_REFUSED)", t.status === 401 && t.body?.code === "PASSKEY_REFUSED", t.body);
-  const good = await post("/platform/session/passkey", { attempt: k2.body.attempt, credential: soft.get(k2.body.options) });
+  const good = await post("/platform/session/passkey", { attempt: k2.body!.attempt, credential: soft.get(k2.body!.options) });
   ok("R1.5 pass (BR-2): the right passkey signs in: a token, the refresh cookie, one sign-in line saying passkey",
     good.status === 200 && typeof good.body?.token === "string" && good.cookie.includes("xr_staff_refresh=") && lines("platform.staff.sign_in", apiId) === signInsBefore + 1
       && sql(`select summary from audit_event where action = 'platform.staff.sign_in' and entity_key = '${apiId}' order by "at" desc limit 1`).includes("passkey"), { status: good.status, body: good.body });
@@ -211,9 +211,19 @@ try {
   // Break r3 M1: two server tasks given the same decoy key (the provider derives it from the shared key ring) answer one
   // unknown email with the same decoy ids, so asking again through the load balancer shows nothing.
   const sharedKey = randomBytes(32), task = (k?: Buffer) => new PasskeyDoor({ ...port, start: async () => ({ ok: false }) } as never, plain as never, null as never, { now: () => t0 } as never, null as never, unknown4 as never, k);
-  const decoyIds = async (d: PasskeyDoor) => ((await d.start({ email: "nobody-r3@example.com" }, "198.18.0.2")) as { options: { allowCredentials: { id: string }[] } }).options.allowCredentials.map((c) => c.id).join(",");
+  const decoyIds = async (d: PasskeyDoor) => ((await d.start({ email: "nobody-r3@example.com" }, "198.18.0.2")) as unknown as { options: { allowCredentials: { id: string }[] } }).options.allowCredentials.map((c) => c.id).join(",");
   const [ta, tb] = [await decoyIds(task(sharedKey)), await decoyIds(task(sharedKey))];
   ok("R1.5 BR-5 (break r3 M1): two server tasks with the shared decoy key give one unknown email the same decoy ids", ta === tb && ta.length > 0, { ta, tb });
+  // Lead 53's read: a stand-in finish that answers for another person than the attempt named is refused, no session made.
+  const madeFor: string[] = [], refusedFor: string[] = [];
+  const otherPort = { ...port, finish: async () => ({ ok: true, username: "someone-else" }) };
+  const otherDoor = new PasskeyDoor(otherPort as never, plain as never, null as never, { now: () => t0 } as never,
+    { localSessionAfterCode: async (who: string) => { madeFor.push(who); return { token: "t" }; } } as never,
+    { person: async () => ({ staffId: apiId }), personOf: async () => ({ staffId: apiId }), refusedLine: async (_w: unknown, why: string) => { refusedFor.push(why); } } as never, sharedKey);
+  const ost = await otherDoor.start({ email: "x@example.com" }, "198.18.0.3") as { attempt: string };
+  const other = await codeOf(() => otherDoor.finish({ attempt: ost.attempt, credential: shaped }, "198.18.0.3"));
+  ok("R1.5 fail (Lead 53's read): the stand-in answering for another person than the attempt named → PASSKEY_REFUSED, one refusal line, no session",
+    other === "PASSKEY_REFUSED" && madeFor.length === 0 && refusedFor.length === 1, { other, madeFor, refusedFor });
   ok("R1.5 BR-5 (break r2 M1): after the ceremony's 5 minutes a real attempt and a decoy both answer ATTEMPT_EXPIRED, each ≥250 ms, the provider not asked",
     oldReal.code === "ATTEMPT_EXPIRED" && oldDecoy.code === "ATTEMPT_EXPIRED" && oldReal.ms >= 245 && oldDecoy.ms >= 245 && finished.length === 0, { oldReal, oldDecoy, finished });
 

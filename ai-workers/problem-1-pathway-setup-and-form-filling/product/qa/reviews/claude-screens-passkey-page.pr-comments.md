@@ -34,3 +34,9 @@ Then the lane (or a fresh reviewer) posts the final line on the head, and the Le
 Reviewer: Approve <full head SHA>
 
 Comment 3 (body refresh): the PR body on GitHub is the first version; please refresh it from `product/qa/reviews/claude-screens-passkey-page.pr-body.md` (the lane's `gh api -X PATCH` was refused by hook P-911).
+
+Comment 4 (after ci's types job went red on a7cb49860, Lead 53 on #5767): the 17 null-narrowing errors in tests/check_pf4bp_passkey_page_browser.ts are fixed (tests only), and Lead 53's read is folded in (passkey-door.ts: the stand-in finish refuses an answer for another person than the attempt named, with a fail test; 2 lines). Row test 41/41, typecheck.mjs PASS. A fresh reviewer checks the diff from a7cb49860 to the new head without writing a file; the lane gives that head's full SHA and the verdict in its PR comment (a file cannot carry its own commit's id). Post it as:
+
+Reviewer: Approve <full head SHA from the lane's PR comment>
+
+Then the Lead read, ready and the label "review: approved", as before.
