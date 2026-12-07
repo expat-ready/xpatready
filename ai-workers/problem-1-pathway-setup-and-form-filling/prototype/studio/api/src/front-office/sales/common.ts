@@ -63,7 +63,7 @@ export const actorOf = (ctx: StaffContext) => `staff:${ctx.staffId}`;
  *  follow too: all with agent/prospect:view.all AND the firm's "everyone sees all" on, else their own; no role sees all
  *  regardless (no requirement backs an Owner/Admin override, QA-477). Unassigned leads with view.all or assign
  *  (AG-2-13c rule 6). One function serves the list, the read, the counts and every change path (AG-2-64 rule 3). */
-export async function visibilityOf(db: Tx | PrismaClient, ctx: Pick<StaffContext, "firmId" | "keys">) {
+export async function visibilityOf(db: Tx | PrismaClient, ctx: StaffContext) {
   const everyone = (await readSetting<boolean>(db, ctx.firmId, EVERYONE_SEES_ALL.key)) === true;
   const seesAll = everyone && ctx.keys.includes("agent/prospect:view.all");
   const seesUnassigned = seesAll || ctx.keys.includes("agent/prospect:view.all") || ctx.keys.includes("agent/prospect:assign");
@@ -71,7 +71,7 @@ export async function visibilityOf(db: Tx | PrismaClient, ctx: Pick<StaffContext
 }
 export type Visibility = Awaited<ReturnType<typeof visibilityOf>>;
 /** Whether a lead (its owner) is visible: all, the viewer's own, or an unassigned one when Unassigned leads are visible. */
-export const sees = (v: Visibility, ctx: Pick<StaffContext, "staffId">, ownerStaffId: string | null) =>
+export const sees = (v: Visibility, ctx: StaffContext, ownerStaffId: string | null) =>
   v.seesAll || ownerStaffId === ctx.staffId || (ownerStaffId === null && v.seesUnassigned);
 
 /** One lead change written down (entity fo_lead, named literally for check_case_feed's sweep): the audit line (fail-closed) and then the outbox row, last in the transaction.

@@ -1,4 +1,4 @@
-# Rule register (as of **P-937**, 7 Dec 07:1x IST; earlier: `history/RULES-2026-12-07-0715-lead44.md`)
+# Rule register (as of **P-941**, 7 Dec 16:3x IST; earlier: `history/RULES-2026-12-07-1630-lead51.md`)
 
 One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each field and ID form means, word for word: `rules/register-legend.md`.
 
@@ -35,9 +35,9 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 |---|---|---|---|
 | IDX-43 | 12 rows moved word for word (D4, 7 Dec: register toward one page; nothing cut, P-188) to `rules/builders-and-qa.md` › Register rows moved from RULES.md: (P-526, P-526b, P-526c, P-270, P-303, P-277, P-352, P-348d, P-335, P-251, P-293b, P-434b). | prose | 7 Dec |
 | P-278 | One row per session and per PR, fresh branch from origin/main, one session per branch (P-436 (2)). | script: lane.sh (part: binding) | P-612 |
-| P-337 | A lane ends when its PR has the reviewer's Approve on its head and Mergify can queue it (until the switch, #4684, 3 Dec: when labelled; no label queues a PR now); a warm lane may take one more row it knows (P-341). | prose | P-612; E3 7 Dec |
+| P-337 | A lane ends when its branch is pushed with its PR body and a fresh reviewer's Approve names its head (ready-opener then makes a builder draft ready; until the switch, #4684, 3 Dec: when labelled); a warm lane may take one more row it knows (P-341). | prose | P-612; E3 7 Dec |
 | P-438b | One builder at a time on prisma/schema.prisma and api/src/case-prepare.ts; the Lead names the holder in STATE. | prose | P-612 |
-| P-385 | Mergify queues a PR only on green `ci`, `pr-rules`, `pr-suites` and `Claude Approvals` (`.mergify.yml`), after the reviewer's `Reviewer: Approve <exact head sha>`; no label since the switch (#4684, 3 Dec). The label-era row: `rules/builders-and-qa.md`. | CI: .mergify.yml (check-success conditions; the label guard went with the switch) | P-612; E3 7 Dec |
+| P-385 | A fresh reviewer's `Reviewer: Approve <exact head sha>` (owner, member or collaborator) comes first: ready-opener turns a builder draft ready only on it; then Mergify queues on green `ci`, `pr-rules`, `pr-suites` and `Claude Approvals` (`.mergify.yml`, which checks no Approve: on a records- or qa-only PR, opened ready, the Approve is a lane rule). No label since the switch (#4684, 3 Dec). The label-era row: `rules/builders-and-qa.md`. | script: ready-opener.sh (the Approve, drafts only); CI: .mergify.yml (the four checks; the label guard went with the switch) | P-612; E3 7 Dec |
 | LR-138 | An app-code PR names under "Done when" one `Mutation: <rule removed> -> <test> fails … (full: `rules/goal-and-order.md`) | prose (the mutation check went with the custom gate, #4684, 3 Dec) | 29 Nov; E3 7 Dec |
 | P-319 | No combination key, form number or program-specific branch in engine code (P-425). | prose (slice guards retired 8 Nov) | P-612 |
 | QA-221 | Each form's own official words decide who fills it and what it asks (ruling, 4 Nov). | prose | 4 Nov |
@@ -48,19 +48,21 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 | ID | Rule | Enforced by | As of |
 |---|---|---|---|
 | IDX-44 | 43 rows moved word for word (D4, 7 Dec: register toward one page; nothing cut, P-188) to `rules/tech-lead.md` › Register rows moved from RULES.md: (IDX-37, P-478, P-486, P-486b, P-384, P-402, P-423, P-294, P-390, P-254, P-339b, P-338, P-348e, P-286, P-388, P-363, P-387, P-302, P-336, P-371, P-618, IDX-29, P-622, P-623, P-628, P-632, P-636, P-639, P-644, P-646, P-647, P-663, P-678, P-683, P-691, IDX-9, P-733, IDX-14, IDX-19, IDX-20, IDX-25, IDX-26, P-738). | prose | 7 Dec |
+| IDX-46 | 7 Dec rows P-938 (production deploy order back to the founder), P-939 and P-940 (Lead 49/50 rulings: client-branding licence number final, FO-11u concept, STOP no-restart) and P-941 (push guard S3 allows FO-11's two lines, exact literal at exact path) stand as recorded in DECISIONS.md. | script: push-guard.sh S3_MASK (P-941); else prose | 7 Dec |
 | P-591 | One cockpit from script data, refreshed each check; full row `rules/tech-lead.md`. | script: cockpit-data.py (the cockpit-tests workflow went with the switch, #4684, 3 Dec) | 14 Nov; E3 7 Dec |
-| P-823 | Additive migration, money, public-route PRs merge after Approve + green checks (auto-labelled until the switch, #4684, 3 Dec); Lead reads after. | CI: .mergify.yml (no label; the queue gate went with the switch) | 25 Nov; E3 7 Dec |
+| P-823 | Money and migration paths (`tools/lead-read-paths.txt`, lines before "# --- read-after public") need "Lead read the diff: <head>" before ready-opener makes the draft ready; public-route PRs are read after. Until the switch (#4684, 3 Dec): additive migration, money, public-route PRs auto-labelled after Approve + green ci; Lead read after. | script: ready-opener.sh, lead-read-paths.txt (the queue gate, owed OS-3, went with the switch) | 25 Nov; E3 7 Dec |
 | P-170 | Immigration values only from official sources with page, quote and date (AGENTS rule 4). | prose | P-612 |
 | F-6Nov | Checks every 30 min, prompt exactly `run lead-watch; read STATE Start here`. Full row: `rules/tech-lead.md`. | hook: lead-check-guard.sh | 6 Nov |
 | F-7Nov | Never run guard or test suites in the main copy: use a scratch clone. | prose | 7 Nov |
 | P-440 | This page is refreshed at every hand-over and lags DECISIONS by at most 3 rows. | script: check-docs.sh (RULES LAG; its test check-rules-lag went with the switch, #4684, 3 Dec) | 9 Nov; E3 7 Dec |
 | P-637 | No founder click to merge: Mergify merges on green checks (since the switch, #4684, 3 Dec); the label-era row word for word in `rules/tech-lead.md` › P-637 line. | CI: .mergify.yml (the queue gate's label step went with the switch) | 16 Nov; E3 7 Dec |
+| SB-1 | Word for word in `rules/tech-lead.md` › SB-1 line (founder order 7 Dec, P-214). | hook: lead-sync-gate.sh | 7 Dec |
 | IDX-40 | P-651, IDX-10 (P-539, P-617), IDX-8, P-686, P-699, IDX-21 stand: word for word in `rules/tech-lead.md` › IDX-40. | prose | 5 Dec |
 | IDX-7 | Dated rulings (P-616, P-619, P-620, P-621 and the rest) stand as recorded; the list word for word in `rules/goal-and-order.md`. | prose | 15 Nov |
 | P-685 | Old drafts with a matching Approve are made ready by the Lead, never the founder (its pr-ready script went with the switch, #4684, 3 Dec). | prose | 17 Nov; E3 7 Dec |
 | P-731 | Word for word in `rules/tech-lead.md` › P-731 line (moved 29 Nov, size wall). | prose (the owed label guard went with the labels, #4684, 3 Dec; full row `rules/tech-lead.md` › P-731 line) | 19 Nov; E3 7 Dec |
-| P-822 | `pr-suites` green before a merge (a Mergify condition since the switch, #4684, 3 Dec; was: before the label; partly reverses P-651 (2)). | CI: .mergify.yml (check-success = pr-suites) | 25 Nov; E3 7 Dec |
-| P-734 | Daily number Proven; focus-list brief guard: `rules/tech-lead.md` › P-734. | prose (the focus-list check, #2254, went with the switch, #4684, 3 Dec) | 19 Nov; E3 7 Dec |
+| P-822 | `pr-suites` green before a merge (a Mergify condition since the switch, #4684, 3 Dec; was: before the label; partly reverses P-651 (2)). | CI: .mergify.yml (check-success = pr-suites; was: queue gate, owed, OS-3) | 25 Nov; E3 7 Dec |
+| P-734 | Daily number Proven; focus-list brief guard: `rules/tech-lead.md` › P-734. | hook: lane-preflight.sh (focus-check.py; only its test check-focus-list went with the switch, #4684, 3 Dec) | 19 Nov; E3 7 Dec |
 | IDX-17 | Word for word in `rules/tech-lead.md` › IDX-17 (moved 2 Dec, size wall). | script: records-only.sh (the queue gate's FULL_FROM went with the switch, #4684, 3 Dec) | 2 Dec; E3 7 Dec |
 
 ## Tokens, money, account (detail: `rules/tokens-money-account.md`)

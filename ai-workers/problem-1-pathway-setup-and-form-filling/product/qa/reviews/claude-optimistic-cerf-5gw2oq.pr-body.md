@@ -13,6 +13,9 @@ Title: runtime: R1.52 PF-19mi-2b — mailbox reply checks record visibility, ref
 * **Leftovers.** Nit A: the To and Cc header lines are folded one address a line, and a Message-ID is at most 985 characters, so "In-Reply-To: " plus the id stays within 998. Nit B: a repeat with the same key answers the To and Cc of the stored message (read back from its file, checked against its hash), never the repeat's own request. m10: the worker sends from the live row of the same address and owner when the stored row was disconnected and reconnected (`liveMailbox`, shared with the route). m11: `removeCc` takes up to 1,000 addresses (500 To + 500 Cc a synced email can hold). m12: when the address is now another live mailbox's, the 409 says so (MAILBOX_ADDRESS_ELSEWHERE) instead of "Connect it again", naming no one.
 * Not here: the PF-18n notification (PF-19mi part 3 lane), screens (PF-19ms), no schema change, no new package.
 
+## Merge of main (7 Dec, #5716 had a conflict)
+PF-19ms part 1 (adefb23972, on main) added its own `MailMatcher.visible(viewer, records[])` (labels for the records the viewer may open, by the same rule: the show key, own-versus-all, an inactive lead owner counted as none) and one `MailMatchRegistry` in `features/platform-mailbox.ts`. The merge keeps main's port, contract, fake and front-office matcher, drops this PR's single-record `visible`, its contract case and its `sales/common.ts` type change, and the reply route asks main's `visible` for its one record (404 unless exactly that record comes back), through main's one registry. Tests V3 and V4 now call the list form; all of this PR's other changes stay as approved.
+
 ## Plan
 1. `ports/mail-match.ts`: `MailViewer`, `MailMatcher.visible`; the fake takes `hidden` ids; the contract gains "visible: never for a record that is not its own or does not exist".
 2. `front-office/mail-match/matcher.ts` `visible`; `sales/common.ts` `visibilityOf`/`sees` take only the context fields they read (type only).
@@ -70,7 +73,7 @@ Docs read: none (no new library API: Prisma, zod and Nest as across `api/src`).
 Breaker: yes (a permission change: who may answer a filed email).
 Cost: US$0 (no model call; live AI off).
 On the demo: nothing visible (no screen; the reply route needs PF-19ms PR 1's sync binding to have filed email).
-Card unchanged: the row's items are in `api/src/platform/MODULE.rows/PF-19mi-2b.md` and `api/src/front-office/MODULE.rows/PF-19mi-2b.md`.
+Card unchanged: the row's items are in `api/src/platform/MODULE.rows/PF-19mi-2b.md` (the front office's row file left with the merge: no front-office change remains).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

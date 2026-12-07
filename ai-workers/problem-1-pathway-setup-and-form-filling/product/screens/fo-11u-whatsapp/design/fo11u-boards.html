@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FO-11u boards — WhatsApp</title>
+<!-- FO-11u concept boards (L-11u). Self-contained: the team's tokens as in web/src/styles/tokens.css (copied from the
+     PF-29f boards). Every person, number, firm and date is Sample. Board chrome (titles, dashed notes) is not for porting. -->
+<style>
+  :root {
+    --primary: #0862c5; --surface: #f7f7f7; --raised: #fff; --border: #d9d9d9; --border-strong: #bfbfbf;
+    --text: #2d2d2d; --muted: #737373; --link: #054e9c; --danger: #991b1b; --danger-fill: #fdecec; --warn: #663200; --warn-fill: #fff4e5; --ok: #0f5c2e;
+    --info-fill: #eef5fd; --radius: 8px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 Inter, system-ui, sans-serif; color: var(--text); background: var(--surface); }
+  h1, h2, h3 { font-family: "Proxima Nova", Inter, system-ui, sans-serif; margin: 0; }
+  .board { max-width: 1440px; margin: 0 auto 48px; padding: 24px 16px; }
+  .board > h2 { font-size: 18px; margin-bottom: 4px; }
+  .note { border: 1px dashed var(--border-strong); border-radius: var(--radius); padding: 8px 12px; color: var(--muted); font-size: 12px; margin: 8px 0 16px; background: #fff; }
+  .shell { display: grid; grid-template-columns: 200px minmax(0, 1fr); min-height: 480px; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
+  .menu { background: #fff; border-right: 1px solid var(--border); padding: 16px 12px; }
+  .menu a { display: block; padding: 6px 8px; border-radius: 6px; color: var(--text); text-decoration: none; }
+  .menu a.on { background: var(--info-fill); color: var(--link); font-weight: 600; }
+  .page { padding: 20px 24px; min-width: 0; display: flex; flex-direction: column; gap: 16px; max-width: 880px; }
+  .title { font-size: 24px; font-weight: 600; }
+  .desc { color: var(--muted); }
+  .sec { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .sec h3 { font-size: 18px; }
+  .btn { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--primary); background: var(--primary); color: #fff; font: inherit; font-weight: 600; }
+  .btn.outline { background: #fff; color: var(--primary); }
+  .btn.danger { background: var(--danger); border-color: var(--danger); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .ok { color: var(--ok); font-weight: 600; }
+  .bad { color: var(--danger); font-weight: 600; }
+  .pill { font-size: 12px; border-radius: 999px; padding: 1px 8px; border: 1px solid var(--border); background: #fff; white-space: nowrap; }
+  .pill.ok { background: #e8f5ec; border-color: #b6dcc2; color: var(--ok); font-weight: 400; }
+  .pill.warn { background: var(--warn-fill); border-color: #ffd29a; color: var(--warn); }
+  .pill.danger { background: var(--danger-fill); border-color: #f3b8b8; color: var(--danger); }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .notice { border-radius: var(--radius); padding: 10px 12px; border: 1px solid #c6dcf5; background: var(--info-fill); }
+  .notice.danger { border-color: #f3b8b8; background: var(--danger-fill); }
+  .quote { border-left: 3px solid var(--border-strong); padding: 6px 10px; background: var(--surface); }
+  textarea { width: 100%; min-height: 72px; font: inherit; padding: 8px; border: 1px solid var(--border-strong); border-radius: 6px; }
+  .dialog { width: 520px; background: #fff; border-radius: 12px; border: 1px solid var(--border); box-shadow: 0 8px 24px rgba(0,0,0,.12); padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+  .foot { display: flex; justify-content: flex-end; gap: 8px; }
+  .phone { width: 375px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+  label { display: flex; gap: 8px; align-items: flex-start; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+</style>
+</head>
+<body>
+
+<div class="board">
+  <h2>S1 · My account › WhatsApp (Owner or Admin, connected) · r2</h2>
+  <div class="note">BR-1–BR-5. One page of sections, as Getting paid (the precedent). Hidden from people without agent/integration-whatsapp:manage. Menu entry after "Automatic messages". All values Sample.</div>
+  <div class="shell">
+    <nav class="menu"><a>Home</a><a>Tasks</a><a>Profile</a><a>Templates</a><a>Automatic messages</a><a class="on">WhatsApp</a><a>Custom fields</a></nav>
+    <main class="page">
+      <div><h1 class="title">WhatsApp</h1><p class="desc">Send reminders and follow-ups by WhatsApp to people who opted in. Everyone else gets email.</p></div>
+      <section class="sec">
+        <h3>Connection</h3>
+        <p><span class="ok">Connected</span> · Maple Immigration Services · +1 416 555 0142</p>
+        <p class="muted">Connected 2 Dec 2026 by the Owner · Token ending …a3f9</p>
+        <div class="row"><button class="btn outline">Check again</button><button class="btn outline" aria-haspopup="menu">More ▾</button><span class="muted">(More › Disconnect…)</span></div>
+        <p class="muted">Meta bills your WhatsApp Business account directly. <a href="#">See Meta's prices</a></p>
+        <p class="muted">If a client chooses WhatsApp, their number and your messages pass through WhatsApp (Meta), which processes them in the United States. (Sample wording; Unconfirmed: no counsel)</p>
+      </section>
+      <section class="sec">
+        <div class="row" style="justify-content:space-between"><h3>Templates</h3><span class="muted">Last synced today 12:40</span></div>
+        <p class="muted">Only approved templates can be sent. Create and edit them in <a href="#">WhatsApp Manager</a>.</p>
+        <table>
+          <tr><th>Template</th><th>Language</th><th>Category</th><th>Meta's status</th></tr>
+          <tr><td>consultation_reminder_24h</td><td>English</td><td>Utility</td><td><span class="pill ok">Approved</span></td></tr>
+          <tr><td>consultation_reminder_1h</td><td>English</td><td>Utility</td><td><span class="pill warn">Waiting for Meta</span></td></tr>
+          <tr><td>rappel_paiement</td><td>French</td><td>Utility</td><td><span class="pill danger">Rejected</span> <span class="muted">Meta: the variable at the start is not allowed.</span></td></tr>
+        </table>
+      </section>
+      <section class="sec">
+        <h3>What clients agree to</h3>
+        <p class="muted">Version 3 · published 2 Dec 2026 by the Owner · English</p>
+        <div class="quote">I agree that Maple Immigration Services may send me appointment reminders and updates about my file by WhatsApp. I can reply STOP at any time.</div>
+        <label style="flex-direction:column;gap:4px"><span>New wording (English)</span><textarea>I agree that Maple Immigration Services may send me appointment reminders, payment reminders and updates about my file by WhatsApp. I can reply STOP at any time.</textarea><span class="muted">161 of 4,000 characters. People who opted in before keep the version they agreed to.</span></label>
+        <div class="row"><button class="btn">Publish as version 4</button></div>
+        <details><summary>Older versions (2)</summary><p class="muted">Version 2 · 28 Nov 2026 · Version 1 · 20 Nov 2026 (read-only)</p></details>
+      </section>
+    </main>
+  </div>
+</div>
+
+<div class="board">
+  <h2>S1 states · not connected, waiting, needs reconnecting, a stale publish</h2>
+  <div class="note">BR-1, BR-3. One next step per state; words with every colour.</div>
+  <div class="grid2">
+    <section class="sec"><h3>Connection</h3><p>Connect your firm's WhatsApp Business account to send reminders by WhatsApp.</p><p class="muted">You sign in to Meta and choose or create your account and number. Meta's verification and template approval are your firm's.</p><div><button class="btn">Connect WhatsApp</button></div></section>
+    <section class="sec"><h3>Connection</h3><p><span class="pill warn">Waiting for Meta</span> to approve your number +1 416 555 0142.</p><div><button class="btn outline">Check again</button></div></section>
+    <section class="sec"><h3>Connection</h3><p class="bad" role="alert">WhatsApp needs reconnecting: Meta refused the firm's access.</p><p class="muted">Reminders go by email until you reconnect.</p><div><button class="btn">Reconnect</button></div></section>
+    <section class="sec"><h3>What clients agree to</h3><div class="notice danger" role="alert">Version 4 was published meanwhile. Reload to see it. <button class="btn outline">Reload</button></div></section>
+  </div>
+</div>
+
+<div class="board">
+  <h2>S2 · back from Meta · S3 · Disconnect dialog</h2>
+  <div class="note">BR-2: the code in the address is sent once to the finish route and removed at once; a reload shows the stored status. Disconnect asks "Confirm it's you" first (step-up, as Card payments).</div>
+  <div class="grid2">
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div class="notice">Meta: your WhatsApp Business account is connected.</div>
+      <div class="notice danger"><strong>Not connected</strong><br>Meta's sign-up was cancelled or refused. Nothing was changed. Please try again.</div>
+    </div>
+    <div class="dialog"><h3>Disconnect WhatsApp?</h3><p>Reminders go by email until you reconnect. People's opt-ins and the wording stay recorded.</p><p class="muted">The account stays yours in Meta; remove our access there too if you no longer use it.</p><div class="foot"><button class="btn outline">Cancel</button><button class="btn danger">Disconnect</button></div></div>
+  </div>
+</div>
+
+<div class="board">
+  <h2>S4 · Prospect page › "How we contact Client A" (part 1: the state line; the Email/WhatsApp choice is part 2, with L-11a PR 3)</h2>
+  <div class="note">BR-6–BR-9. One section beside the Prospect block. The state comes from the gate; one reason in words, tied to the line by aria-describedby. Part 1 draws no Email/WhatsApp choice (part 2 board below).</div>
+  <div class="grid2">
+    <section class="sec"><h3>How we contact Client A</h3>
+      <p class="muted">WhatsApp is off for Client A: no opt-in yet.</p>
+      <div><button class="btn outline">Record WhatsApp opt-in</button></div></section>
+    <section class="sec"><h3>How we contact Client A</h3>
+      <p class="muted">Opted in 7 Dec 2026, 10:12 · wording version 3 · on a call · recorded by the front desk</p>
+      <div><button class="btn outline">Stop WhatsApp…</button></div></section>
+    <section class="sec"><h3>How we contact Client A</h3>
+      <p class="muted">WhatsApp is off for Client A: this number replied STOP on 6 Dec 2026. WhatsApp cannot be restarted here.</p></section>
+    <section class="sec"><h3>How we contact Client A</h3>
+      <p class="muted">WhatsApp is off for Client A: your firm has not connected WhatsApp. (Order of reasons: not connected · no WhatsApp number (Edit the phone) · STOP · no wording yet · no opt-in yet · stopped by staff · STOP from an earlier number.)</p></section>
+  </div>
+</div>
+
+<div class="board">
+  <h2>S5 · Record WhatsApp opt-in · Stop WhatsApp</h2>
+  <div class="note">BR-7: the current wording text is shown in full; the tick and "how" are required. BR-8: confirm only (nothing stores a reason); reminders go by email at once. The number is read-only, from the Phone row.</div>
+  <div class="grid2">
+    <div class="dialog"><h3>Record WhatsApp opt-in</h3>
+      <p class="muted">Wording version 3</p>
+      <div class="quote">I agree that Maple Immigration Services may send me appointment reminders and updates about my file by WhatsApp. I can reply STOP at any time.</div>
+      <label><input type="checkbox"> Client A agreed to this wording</label>
+      <label style="flex-direction:column;gap:4px">How did they agree?<select><option>On a call</option><option>In person</option><option>In writing</option></select></label>
+      <p>WhatsApp number: +1 647 555 0199 <a href="#">Edit the phone</a> <span class="muted">(opens the lead page's Phone row; plain text when there is no lead)</span></p>
+      <div class="foot"><button class="btn outline">Cancel</button><button class="btn">Record opt-in</button></div></div>
+    <div class="dialog"><h3>Stop WhatsApp for Client A?</h3>
+      <p>Reminders to Client A go by email from now on. A new opt-in can be recorded later; this one stays in the record.</p>
+      <div class="foot"><button class="btn outline">Cancel</button><button class="btn danger">Stop WhatsApp</button></div></div>
+  </div>
+</div>
+
+<div class="board">
+  <h2>S7 · more states (r2.1, review I2)</h2>
+  <div class="note">Loading, empties, error, connecting, step-up, and the person states BR-6 to BR-9 name. Sample.</div>
+  <div class="grid2">
+    <section class="sec"><h3>Connection</h3><p class="muted" role="status">Loading WhatsApp…</p><div style="height:12px;background:#eee;border-radius:4px;width:60%"></div><div style="height:12px;background:#eee;border-radius:4px;width:40%"></div></section>
+    <section class="sec"><h3>Connection</h3><div class="notice danger"><strong>Could not load WhatsApp</strong><br>Please try again. <button class="btn outline">Try again</button></div></section>
+    <section class="sec"><h3>Connection</h3><p role="status">Connecting your WhatsApp Business account…</p></section>
+    <div class="dialog"><h3>Confirm it's you</h3><p>Sign in again to connect WhatsApp. Meta's sign-up opens after you sign in.</p><div class="foot"><button class="btn outline">Cancel</button><button class="btn">Sign in again</button></div></div>
+    <section class="sec"><h3>Templates</h3><p>No templates yet. Create them in <a href="#">WhatsApp Manager</a>; approved ones appear here.</p></section>
+    <section class="sec"><h3>What clients agree to</h3><p>No wording yet. Clients cannot opt in until you publish one.</p><label style="flex-direction:column;gap:4px"><span>Wording (English)</span><textarea></textarea><span class="bad">Write the wording clients agree to.</span></label><div><button class="btn">Publish as version 1</button></div></section>
+    <section class="sec"><h3>How we contact Client A</h3><p class="muted">WhatsApp is off for Client A: no WhatsApp number. <a href="#">Edit the phone</a></p></section>
+    <section class="sec"><h3>How we contact Client A</h3><p class="muted">WhatsApp is off for Client A: your firm has no opt-in wording yet.</p></section>
+    <section class="sec"><h3>How we contact Client A</h3><p class="muted">WhatsApp is off for Client A: stopped by staff on 7 Dec 2026.</p><div><button class="btn outline">Record WhatsApp opt-in</button></div></section>
+    <section class="sec"><h3>How we contact Client A</h3><p class="muted">WhatsApp is off for Client A: this number replied STOP on 6 Dec 2026. WhatsApp cannot be restarted here.</p><p class="muted">(Also when another person shares the number: the state follows the number's suppression.)</p></section>
+    <section class="sec"><h3>How we contact Client A</h3><p class="muted">WhatsApp is off for Client A: opted out by replying STOP on 6 Dec 2026 from an earlier number.</p><div><button class="btn outline">Record WhatsApp opt-in</button></div></section>
+    <section class="sec"><h3>How we contact Client A</h3><p class="muted">Opted in 7 Dec 2026, 10:12 · wording version 3 · on a call · recorded by the front desk</p><p class="muted">(A reader without agent/prospect:edit: this line, no buttons.)</p></section>
+    <section class="sec"><h3>How we contact Client A for Northwind Consulting Ltd.</h3><p class="muted">WhatsApp is off for Client A: no opt-in yet.</p><div><button class="btn outline">Record WhatsApp opt-in</button></div></section>
+  </div>
+</div>
+
+<div class="board">
+  <h2>Part 2 (with L-11a PR 3) · the Email/WhatsApp choice</h2>
+  <div class="note">BR-10. Not in part 1. WhatsApp selectable only when BR-6 gives no reason.</div>
+  <section class="sec" style="max-width:440px"><h3>How we contact Client A</h3><label><input type="radio"> Email · client.a@example.com</label><label><input type="radio" checked> WhatsApp · +1 647 555 0199</label><p class="muted">Opted in 7 Dec 2026 · wording version 3</p></section>
+</div>
+
+<div class="board">
+  <h2>S6 · 375 px</h2>
+  <div class="note">One column; buttons 44 px tall; the template table becomes cards.</div>
+  <div class="phone">
+    <section class="sec"><h3>Connection</h3><p><span class="ok">Connected</span> · +1 416 555 0142</p><button class="btn outline" style="min-height:44px">Check again</button></section>
+    <section class="sec"><h3>Templates</h3><p>consultation_reminder_24h<br><span class="muted">English · Utility</span> <span class="pill ok">Approved</span></p></section>
+    <section class="sec"><h3>How we contact Client A</h3><p class="muted">WhatsApp is off for Client A: no opt-in yet.</p><button class="btn outline" style="min-height:44px">Record WhatsApp opt-in</button></section>
+  </div>
+</div>
+
+</body>
+</html>

@@ -96,7 +96,7 @@ export class MailboxReplies {
       // asked in the person's own mailbox: the email came to them, and the reply shows nothing they do not already hold.
       if (e.filedId !== null && e.mailbox.ownerStaffId !== ctx.staffId) {
         const owner = e.filedKind ? this.d.match.ownerOf(e.filedKind) : null;
-        if (!owner || !(await owner.visible({ firmId: ctx.firmId, staffId: ctx.staffId, keys: ctx.keys }, { kind: e.filedKind!, id: e.filedId }))) return notFound();
+        if (!owner || (await owner.visible({ firmId: ctx.firmId, staffId: ctx.staffId, keys: ctx.keys }, [{ kind: e.filedKind!, id: e.filedId }])).length !== 1) return notFound();
       }
       // AG-10-62 rule 3: from the address it arrived at; when its own row is no longer connected, the live one of the same
       // address and owner sends (liveMailbox: break M2, and the worker the same way, break m10).

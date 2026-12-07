@@ -70,12 +70,13 @@ export const mailMatchPortContract = defineContract("MailMatchPort", (make: Mail
     },
   },
   {
-    name: "visible: never for a record that is not its own or does not exist (PF-19mi-2b)",
+    name: "visible answers a subset of the records given, of its own kinds, each with a label (PF-19ms, challenge M3)",
     async run() {
       const m = make.matcher(["fo-lead"], { "a@sample.example": [LEAD] });
-      const v = { firmId: FIRM, staffId: "00000000-0000-4000-8000-0000000000a1", keys: [] as string[] };
-      expect(!(await m.visible(v, CASE)), "a record of another module's kind is not visible here");
-      expect(!(await m.visible(v, { kind: "fo-lead", id: "00000000-0000-4000-8000-0000000000ff" })), "a lead that does not exist is not visible");
+      const viewer = { firmId: FIRM, staffId: "00000000-0000-4000-8000-0000000000aa", keys: [] };
+      const seen = await m.visible(viewer, [LEAD, CASE, { kind: "fo-lead", id: "00000000-0000-4000-8000-0000000000ff" }]);
+      expect(seen.every((v) => v.record.kind === "fo-lead" && v.record.id === LEAD.id && v.label.length > 0), "only its own, known records, each labelled", seen);
+      expect((await m.visible(viewer, [])).length === 0, "nothing asked, nothing answered");
     },
   },
   {
