@@ -286,9 +286,9 @@ R1.114	2	firm users see it only in that window and can dismiss it	confirmed	qa/r
 R1.115	1	Our staff change a security setting and revert it	confirmed	qa/reports/2026-12-05-capability-R1.115.md	1921de594	2026-12-05
 R1.115	2	each change versioned and audited	confirmed	qa/reports/2026-12-05-capability-R1.115.md	1921de594	2026-12-05
 R1.115	3	a firm cannot change it	confirmed	qa/reports/2026-12-05-capability-R1.115.md	1921de594	2026-12-05
-R1.116	1	Our staff are signed out after 60 minutes idle and after 12 hours	confirmed	qa/reports/2026-12-06-capability-R1.116.md	4021e1d77	2026-12-06
-R1.116	2	always on	confirmed	qa/reports/2026-12-06-capability-R1.116.md	4021e1d77	2026-12-06
-R1.116	3	the policy is versioned with its revisions	confirmed	qa/reports/2026-12-06-capability-R1.116.md	4021e1d77	2026-12-06
+R1.116	1	Our staff are signed out after 60 minutes idle and after 12 hours	confirmed	qa/reports/2026-12-07-capability-R1.116-proof.md	aa8cca580	2026-12-07
+R1.116	2	always on	confirmed	qa/reports/2026-12-07-capability-R1.116-proof.md	aa8cca580	2026-12-07
+R1.116	3	the policy is versioned with its revisions	confirmed	qa/reports/2026-12-07-capability-R1.116-proof.md	aa8cca580	2026-12-07
 R1.117	1	An invite outside the company domains is refused	confirmed	qa/reports/2026-12-06-capability-R1.117-works.md	2d653ea7e	2026-12-06
 R1.117	2	deactivation destroys sign-in factors and hands the firms to another account manager	confirmed	qa/reports/2026-12-06-capability-R1.117-works.md	2d653ea7e	2026-12-06
 R1.117	3	reset two-step forces a new set-up	confirmed	qa/reports/2026-12-06-capability-R1.117-works.md	2d653ea7e	2026-12-06
