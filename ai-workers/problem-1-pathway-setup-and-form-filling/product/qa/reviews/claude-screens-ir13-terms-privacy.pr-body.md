@@ -68,6 +68,14 @@ Fresh reviewer: Approve 000976848ea038d1f8407b1f9d4e107696b4aff5
 Reviewer: Approve 000976848ea038d1f8407b1f9d4e107696b4aff5
 (Both staged for the Lead to check and post, P-911: the fresh reviewer's line for review-rounds, REVIEW.md §6, and the label guard's line. The commits after 00097684 change only records: this body file and `product/screens/IR-13/review-fresh.md`. The Lead posts the lines on the head the Lead reads.)
 
+## Merge batch #5696 (run 47771619575; batch #5534 + #5628), Lead 49 via Founder desk 3
+
+Batch failures covered: neither red part is IR-13's. IR-13 changes no API, no table and no case page (public /legal pages, the footer on pricing and signup, records); both reds test case tables, which #5534 walls (CS-W4 part 2).
+- `shard (20)`, `check_csc1s_decision_browser.cjs` (TimeoutError twice): on IR-13's head cad2790ba1 merged with main 681e491cc0, isolated copy, 52 passed, 0 failed.
+- `regression`, C7.8 (C7.8-12 "a configuration person 403" read [403,404,404] twice): on IR-13 + main, 20/20 passed, C7.8-12 [403,403,404]. On #5534's head 230302d955 alone, the same line fails the same way, [403,404,404].
+- The passed-on-retry lines of the batch comment (fo4p2b PA1, g1 source register C5.4 BR-11, pf18ns bell) touch no IR-13 file; qa rates them (B122 F5).
+- Owed once the Lead sends "hold lifted" (P-936): push, then a green full run on the new head (`/run full`, P-731), linked here. The code is unchanged since the reviewer's Approve on 0009768 (only this records file changed since), so `Reviewer: Approve` above stands on it; the Lead posts it on the new head.
+
 ## Questions (also as 'Question for the tech lead' PR comments)
 1. **Question for the tech lead: once IR-3 and IR-1 merge, should the footer move into `Frame` (every public page, including Sign in and the invitation pages) instead of each page placing it?** Recommendation: yes, as a small follow-up after the shell order (IR-3, IR-1, IR-2a), so this PR touches neither `frame.tsx` nor `App.tsx` now. It would also add the footer to Sign in, `/sign-up/verify`, `/sign-up/invited` and `/invitation` (reviewer's question 1) and give it the footer landmark (breaker F2).
    **Answered, Lead 46 on #5628 (05:44 UTC):** yes; once IR-3 and IR-1 have merged, the footer moves into `Frame` as a small follow-up; this PR touches neither `frame.tsx` nor `App.tsx`.
