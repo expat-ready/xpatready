@@ -17,7 +17,7 @@ export function SignInPage() {
   const nav = useNavigate();
   const known = !!personOf(id);
   const current = personChosen() && known ? id : null;
-  React.useEffect(() => { document.title = "Sign in · Expat Ready"; }, []);
+  React.useEffect(() => { document.title = "Sign in · ExpatReady"; }, []);
   // BK-5 PR 2 (concept §9, challenge m4): a person with the author duty starts a walk on Demo › Starting points; everyone
   // else lands where they work (the Studio's programs, or the case list), never on doors they cannot open (BR-3). Break
   // m1 (PR 2): outside the demo workspace every door is off for the author too, so the author lands on the programs.
