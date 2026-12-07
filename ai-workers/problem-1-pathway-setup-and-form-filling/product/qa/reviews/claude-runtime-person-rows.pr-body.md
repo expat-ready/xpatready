@@ -23,7 +23,7 @@ What could break: (1) a test reading the old per-row note: none found (searched 
 Mutation: filingStatusOf's record line removed (`record: false && …`) -> check_ir5_person_rows_browser.cjs "IR-5 pass: the principal's row reads their own status and number" and "IR-5 fail: the screen never says \"not built here\", and the principal's number shows once" fail (6/8, exit 1)
 
 ## Checks and results (on a05a5f845)
-* `tests/check_ir5_person_rows_browser.cjs` on a fresh isolated copy (runtime_ir5, :4471, web rebuilt by isolated.sh from this tree): 7/7, exit 0. Mutation on its own copy (runtime_ir5m, :4472): 6/8, exit 1.
+* `tests/check_ir5_person_rows_browser.cjs` on a fresh isolated copy (runtime_ir5, :4471, web rebuilt by isolated.sh from this tree): 7/7, exit 0 (8/8 on the reviewer's fresh copy, which adds the setup line). Mutation on its own copy (runtime_ir5m, :4472): 6/8, exit 1.
 * Nearest suites: `tests/check_c613_filing_changes_browser.cjs` 13/13, exit 0 (same copy); `tests/runtime/check_filing_changes.ts` 26/26, exit 0. eslint on the three files: exit 0; tsc: no error in the changed files.
 * `run-suites.sh --changed origin/main..HEAD` selects many suites (the web runtime folder is shared); per `/next` §4 only the touched and nearest suites were run here; pr-suites runs the rest.
 * `node product/tools/graph.mjs --check` exit 0. `count-any.mjs --against origin/main`: 413 at base 413.
@@ -33,7 +33,8 @@ Mutation: filingStatusOf's record line removed (`record: false && …`) -> check
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md ("People and filings", "person rows", recordedWords), the open PRs (pages 1-2) and branches (IR-5, QA-430, person-row), main's code and qa/BUGS.md; found QA-430 (open bug, the same wrong number, no work in flight) and QA-435 (part: "not built here"): this PR fixes QA-430 and that part of QA-435. Row IR-5 is not in main's BACKLOG.md yet (`task-spec.py IR-5`: no row); built from the Lead's brief.
 Docs read: none (no new library API)
 Card unchanged: the engine's card; one refusal sentence lost "(not built here)", no rule changed. The web runtime card gets MODULE.rows/IR-5.md.
-Reviewer: (staged by the lane after the Opus reviewer's round; the Lead posts it, P-911)
+Reviewer: Approve 05f672d719ab5f731fddc94163dc1b4b512c40c3
+(round 1, the Opus reviewer: 0 Important, 2 Nits answered in the comments file with no code change, 2 Pre-existing; its own runs: check_ir5 8/8 on a fresh copy (with the setup line), C6.13 browser 13/13, engine 26/26; axe 0 at 400/1024/1440 px; journey score 8/10. Every commit after 05f672d71 is records only. The Lead checks and posts this line, P-911. No breaker: no new screen, no permission change.)
 
 On the demo: open a case whose submission is recorded (Demo › Load the finished story), scroll to People and filings: each person's Status shows their own filing; the note is once above the table.
 Cost: US$0.
