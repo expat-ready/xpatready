@@ -19,6 +19,7 @@ import { z } from "zod";
 import { Button, Field, Input, Notice, Panel, Pill } from "@/components/ui/controls";
 import { useToast } from "@/lib/api";
 import { MessagesPanel } from "@/modules/platform/messages/messages-panel";
+import { EmailSection } from "@/modules/platform/mailbox/thread-panel";
 import { TasksPanel } from "@/modules/platform/tasks/tasks-panel";
 import { can, CompanyOffers, KEY, Lead, Prospect, READ_ONLY_REASON, words } from "./contract";
 import { CompanyMatch } from "../duplicates/duplicate-hint";
@@ -209,6 +210,7 @@ function LeadBody({ id }: { id: string }) {
           <FollowUpsSection kind="lead" id={l.id} open={l.state === "OPEN"} me={me} />{/* FO-12s (R1.36): Enrolled in and Add to follow-up */}
           {owners.oneUser ? null : <OwnerHistory lead={l} />}
           <MessagesPanel subject={{ kind: "LEAD", id: l.id }} />
+          <EmailSection kind="fo-lead" id={l.id} />{/* PF-19ms (R1.52): the lead's email threads */}
           <TasksPanel record={{ type: "fo_person", id: l.person.id, contextType: "LEAD", contextId: l.id }} />{/* PF-29f part p5 (BR-9) */}
         </div>
         <aside aria-label="Owner and actions" className="flex flex-col gap-3 rounded-xl border border-border bg-surface-raised p-4">

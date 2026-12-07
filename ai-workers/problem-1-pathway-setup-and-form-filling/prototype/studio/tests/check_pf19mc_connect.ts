@@ -196,6 +196,18 @@ try {
   const cl = await runContract(mailboxPortContract, "leakyMailbox", leaky, null);
   ok("PF-19mc C1 fail: an adapter that answers a replayed state, and asks for full mail access, fails those two cases", cl.failed.some((x) => /replay/.test(x)) && cl.failed.some((x) => /least scopes/.test(x)), cl.failed);
   {
+    // L-52m review r1 nit 2: the contract's probe case takes any MailboxCursor (a Graph state too), so Gmail's own is pinned
+    // here: its probe gives a history id (digits), and a Graph state is refused as a Gmail start (Gmail would answer 404).
+    const h = await gmailHarness();
+    try {
+      const c = await h.consent((await h.port.authUrl({ firm_id: "0c0c0c0c-0000-4000-8000-00000000a521", staff_id: "0c0c0c0c-0000-4000-8000-00000000a522", kind: "FIRM" })).url, "pin@firm.example");
+      const tk = (await h.port.exchange(c.code, c.state)).tokens, p = await h.port.probe({ tokens: tk });
+      const graphStart = await h.port.listChanges({ tokens: tk }, "graph:dabc:dabc").then(() => "ok", (e: unknown) => (e as { code?: string }).code ?? "thrown");
+      ok("PF-19mc C1 pass (L-52m r1 nit 2): Gmail's probe gives a digits-only cursor (a history id)", /^[0-9]+$/.test(p.cursor), p.cursor);
+      ok("PF-19mc C1 fail (L-52m r1 nit 2): a Graph state given to Gmail is refused, never read as a history id", graphStart !== "ok", graphStart);
+    } finally { await h.close?.(); }
+  }
+  {
     // C3 on the real sealed state (the Gmail adapter through the shared helper): firm A's state with firm B's id put in its
     // clear part, or opened as the other role, is refused; the untouched state still works once.
     const h = await gmailHarness();
@@ -272,7 +284,9 @@ try {
   const conns = new MailboxConnections({ db: new Db(), port, box: () => box, audit: audit as never,
     notifications: { async notify(tx: unknown, r: { staffId: string }, kind: never, item: never) { notifyCalls.push({ staffId: r.staffId, kind }); await notes.notify(tx, r, kind, item); } } as never });
   const pclock = new (class extends PlatformClock { override now() { return Date.now(); } })();
-  @Module({ controllers: feature.controllers as never[], providers: [Db, { provide: PlatformClock, useValue: pclock }, { provide: IDENTITY_PORT, useValue: identity }, PlatformIdentity, PlatformGuard,
+  // PF-19ms: the feature also registers the Unmatched and email routes (their own suite, check_pf19ms_browser.ts); this
+  // check builds the two connection controllers only.
+  @Module({ controllers: [MailboxController, MailboxCallbackController] as never[], providers: [Db, { provide: PlatformClock, useValue: pclock }, { provide: IDENTITY_PORT, useValue: identity }, PlatformIdentity, PlatformGuard,
     { provide: APP_GUARD, useExisting: PlatformGuard }, { provide: APP_INTERCEPTOR, useClass: FirmWallsInterceptor }, { provide: MailboxConnections, useValue: conns }, { provide: "MAILBOX_APP_URL", useValue: APP_URL }] as never[] })
   class TestApp {}
   ok("PF-19mc: the feature registers both controllers", (feature.controllers as unknown[]).includes(MailboxController) && (feature.controllers as unknown[]).includes(MailboxCallbackController));
@@ -309,7 +323,7 @@ try {
   const r1 = await back(c1);
   const row1 = sql(`select id, status, is_main, owner_staff_id is null, address, left(credential, 4), sync_cursor is not null from msg_mailbox where firm_id = '${A.id}'`).split("|");
   ok("PF-19mc C2 pass: the Owner connects a firm mailbox: the callback answers 303 to the landing page, connected; one row CONNECTED, main, the firm's, the probe's address, a sealed credential (sb1.), a sync cursor",
-    r1.status === 303 && r1.location.startsWith(`${APP_URL}/account?`) && outcome(r1.location).mailbox === "connected" && outcome(r1.location).kind === "firm"
+    r1.status === 303 && r1.location.startsWith(`${APP_URL}/platform/connections?`) && outcome(r1.location).mailbox === "connected" && outcome(r1.location).kind === "firm"
       && row1[1] === "CONNECTED" && row1[2] === "t" && row1[3] === "t" && row1[4] === "info@firm-a.example" && row1[5] === "sb1." && row1[6] === "t", { r1, row1 });
   const MB1 = row1[0]!;
   const l1 = await call("GET", "/api/platform/mailboxes", OWNER), la = await call("GET", "/api/platform/mailboxes", AGENT);
@@ -320,7 +334,7 @@ try {
   // ------------------------------------------------- C3: forged, changed, replayed state; firm A's person and firm B
   const before = rows(A.id) + rows(B.id);
   const replay = await back(c1);
-  ok("PF-19mc C3 fail: the same state again (replay) → not connected, link-not-valid; nothing stored", replay.status === 303 && outcome(replay.location).mailbox === "not-connected" && outcome(replay.location).reason === "link-not-valid" && rows(A.id) + rows(B.id) === before, { replay, before });
+  ok("PF-19mc C3 fail: the same state again (replay) → not connected, link-not-valid; nothing stored; no trusted kind lands on My account → Email (PF-19ms BR-5)", replay.status === 303 && replay.location.startsWith(`${APP_URL}/account/email?`) && outcome(replay.location).mailbox === "not-connected" && outcome(replay.location).reason === "link-not-valid" && rows(A.id) + rows(B.id) === before, { replay, before });
   const forged = await back({ code: "4/anything", state: "forged-state-123" });
   const c2 = f.consent(await startUrl(OWNER, "FIRM"), "docs@firm-a.example");
   const changed = await back({ code: c2.code, state: `${c2.state}x` });
@@ -342,7 +356,7 @@ try {
   ok("PF-19mc C5 fail: an Agent (Case officer) cannot start a firm mailbox: 403, nothing given", agentFirm.status === 403 && !agentFirm.body?.url, agentFirm);
   const r5 = await back(f.consent(await startUrl(AGENT, "PERSONAL"), "officer@firm-a.example"));
   const row5 = sql(`select id, status, is_main, owner_staff_id from msg_mailbox where firm_id = '${A.id}' and address = 'officer@firm-a.example'`).split("|");
-  ok("PF-19mc C5 pass: the Agent connects their own: connected, personal, theirs, not main", outcome(r5.location).mailbox === "connected" && outcome(r5.location).kind === "personal" && row5[1] === "CONNECTED" && row5[2] === "f" && row5[3] === AGENT.id, { r5: r5.location, row5 });
+  ok("PF-19mc C5 pass: the Agent connects their own: connected, personal, theirs, not main; lands on My account → Email (PF-19ms BR-5)", r5.location.startsWith(`${APP_URL}/account/email?`) && outcome(r5.location).mailbox === "connected" && outcome(r5.location).kind === "personal" && row5[1] === "CONNECTED" && row5[2] === "f" && row5[3] === AGENT.id, { r5: r5.location, row5 });
   const MB5 = row5[0]!;
   const adminSeesPersonal = await call("POST", `/api/platform/mailboxes/${MB5}/check`, ADMIN), badKind = await call("POST", "/api/platform/mailboxes/connect", AGENT, { kind: "SHARED" });
   ok("PF-19mc C5 fail: an Admin cannot check another person's personal mailbox (404); a kind that is neither FIRM nor PERSONAL is 422 naming kind (PF-28)", adminSeesPersonal.status === 404 && badKind.status === 422 && !!(badKind.body as { fields?: Record<string, string> }).fields?.kind, { a: adminSeesPersonal.status, k: badKind.status });
