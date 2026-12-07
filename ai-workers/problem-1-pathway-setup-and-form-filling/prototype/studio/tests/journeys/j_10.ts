@@ -24,7 +24,7 @@
 //      as PF-28's check, tests/lib/routes.ts), its keys taken from strict({..}), z.object({..}), z.strictObject({..}),
 //      query(..) and their .extend/.pick/.omit/.refine chains.
 //   W3 over-long fields, by length, never by type: every field a route declares (required and optional; body and query)
-//      is sent alone at 20,001 characters (query: 2,000): a field error naming it in plain words, never 2xx, 413 or 500.
+//      is sent alone at 20,001 characters (query: 2,000; a provider's return, 4,097): a field error naming it in plain words, never 2xx, 413 or 500.
 //      A field the answer calls "must be a number / a list / ..." is not a string field and is not counted; a route
 //      whose fields are all of that kind is listed as having no string field, not counted as passed. Path keys that
 //      are strings (firm key, slug, token, kind) are sent at 600 characters: 404 (or 410 for a token) or a field error,
