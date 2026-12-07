@@ -89,9 +89,8 @@ export class BrandingImages {
 
   /** GET /api/public/firms/<key>/branding: what a client page draws (name, colours, tagline, image links); no id. */
   async publicBranding(firmKey: string) {
-    const firm = await this.publicFirm(firmKey), b = await readBranding(this.d.db, firm.id, ["colour", "accentColour", "tagline"]);
-    const links = Object.fromEntries(await Promise.all(IMAGE_KINDS.map(async (k) => [k, imageLink(this.d.publicBase, firm.key, k, await readImage(this.d.db, firm.id, k))])));
-    return { name: firm.operatingName, colour: b.colour ?? NEUTRAL_COLOUR, accentColour: b.accentColour, tagline: b.tagline, ...links };
+    const firm = await this.publicFirm(firmKey);
+    return { name: firm.operatingName, ...(await publicBrandOf(this.d.db, this.d.publicBase, firm)) };
   }
 
   /** GET /api/public/firms/<key>/branding/<kind>?v=: the current image's bytes when `v` names it (or is absent); any
@@ -105,3 +104,14 @@ export class BrandingImages {
     return { bytes: f.bytes, mediaType: img.mediaType, etag: `"${img.sha256}"` };
   }
 }
+
+/** IR-7 (BR-7, BR-8, BR-9): a client page's brand for a firm the caller already found (the public branding read above, the
+ *  signing door by its token's firm): colours, tagline and image links, read as that firm. No id and no key field: the key
+ *  appears only inside the image links, as in the firm's own emails. A stored value that no longer fits reads neutral. */
+export async function publicBrandOf(db: PrismaClient, base: string, firm: { id: string; key: string }) {
+  const b = await readBranding(db, firm.id, ["colour", "accentColour", "tagline"]);
+  const links = Object.fromEntries(await Promise.all(IMAGE_KINDS.map(async (k) => [k, imageLink(base, firm.key, k, await readImage(db, firm.id, k))]))) as Record<ImageKind, string | null>;
+  return { colour: b.colour ?? NEUTRAL_COLOUR, accentColour: b.accentColour, tagline: b.tagline, ...links };
+}
+/** IR-7 (BR-8): the brand a client page shows when the firm's own cannot be read: ExpatReady's neutral colour, no images. */
+export const NEUTRAL_BRAND = { colour: NEUTRAL_COLOUR, accentColour: null, tagline: null, logo: null, favicon: null, banner: null } as const;
