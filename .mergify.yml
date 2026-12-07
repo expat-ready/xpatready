@@ -491,6 +491,37 @@ queue_rules:
     merge_conditions:
       - check-success = ci
     merge_method: merge
+  # L-PIPE8 P2 (Lead 56, 8 Dec; 7 Dec 15:36Z-19:11Z: 3 of 9 failed batches were migration stamps and 2 a C6.4 auth and
+  # permission clash, each two PRs fine alone that broke together): a product PR whose changed paths hit
+  # tools/lead-read-paths.txt's permission or money lines, or prisma/migrations, is checked in a batch of its own
+  # (batch_size 1). Only paths under prototype/ count, so a record named for money (product/...md) never routes here.
+  # Listed before product (Mergify takes the first queue whose conditions hold; product also refuses these paths).
+  # The pattern's one list: product/tools/check-mergify-scopes.sh checks every lead-read line of those sections has a
+  # sample path that routes here (L-PIPE8 P2), and product/screens/B119/check-queue-rules.py routes fixed PRs.
+  # pr-suites.yml runs the full set on head+main for the same class (full-suites-when.py reads this pattern, P4).
+  # Undo: delete this queue and product's "-files ~=" L-PIPE8 line.
+  - name: product-alone
+    batch_size: 1
+    batch_max_failure_resolution_attempts: 2
+    batch_max_wait_time: 2 min
+    queue_conditions:
+      - base = main
+      - -draft
+      - head-repo-full-name = expat-ready/xpatready
+      - check-success = Claude Approvals
+      - check-success = ci
+      - check-success = pr-rules
+      - check-success = pr-suites
+      - files ~= ^ai-workers/problem-1-pathway-setup-and-form-filling/prototype/.*([Pp]ermission|platform/identity/|/api/src/platform/(firm-scope|terms/gate)\.ts$|/api/src/features/platform-terms\.ts$|/samples/notification-groups\.json$|[Mm]oney|(^|[^A-Za-z])[Ff]ees?([^A-Za-z]|$)|[Pp]ric|[Bb]illing|[Pp]ayment|[Ss]tripe|[Ii]nvoice|[Ll]edger|/api/src/(ai|rounds|review-runs|review-run-shapes|finder-cost|people-ai)\.ts$|/prisma/migrations/)
+      - or:
+          - check-success = xfa-engine
+          - -files ~= ^(packages/xfa-engine/|tsconfig\.base\.json$|\.nvmrc$|\.github/workflows/xfa-engine\.yml$)
+    merge_conditions:
+      - check-success = ci
+      - or:
+          - check-success = skeleton
+          - -files ~= ^ai-workers/problem-1-pathway-setup-and-form-filling/prototype/(studio/(api|web|engine|contracts|prisma|samples|deploy)/|studio/(package\.json|package-lock\.json|prisma\.config\.ts|Dockerfile|Dockerfile\.dockerignore|tools/skeleton-smoke\.sh)$|contracts/|p2/[^/]+\.ts$|p5/.*\.ts$|env/node/)
+    merge_method: merge
   - name: product
     batch_size: 2   # P-715: was 6; a failed batch bounces at most one other PR
     batch_max_failure_resolution_attempts: 2
@@ -509,6 +540,8 @@ queue_rules:
       - files ~= ^(?!(\.github/|\.githooks/|\.mergify\.yml$|\.claude/|AGENTS\.md$|CLAUDE\.md$|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/|ai-workers/problem-1-pathway-setup-and-form-filling/product/([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$))
       # B170a (#1545): a PR that changes the XFA engine (the paths that start .github/workflows/xfa-engine.yml) also
       # needs that workflow's own check green; ci does not run the engine's tests.
+      # L-PIPE8 P2: a PR with a risky path (permissions, money, a migration) goes to product-alone, never a product batch.
+      - -files ~= ^ai-workers/problem-1-pathway-setup-and-form-filling/prototype/.*([Pp]ermission|platform/identity/|/api/src/platform/(firm-scope|terms/gate)\.ts$|/api/src/features/platform-terms\.ts$|/samples/notification-groups\.json$|[Mm]oney|(^|[^A-Za-z])[Ff]ees?([^A-Za-z]|$)|[Pp]ric|[Bb]illing|[Pp]ayment|[Ss]tripe|[Ii]nvoice|[Ll]edger|/api/src/(ai|rounds|review-runs|review-run-shapes|finder-cost|people-ai)\.ts$|/prisma/migrations/)
       - or:
           - check-success = xfa-engine
           - -files ~= ^(packages/xfa-engine/|tsconfig\.base\.json$|\.nvmrc$|\.github/workflows/xfa-engine\.yml$)
