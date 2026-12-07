@@ -90,6 +90,8 @@ export function parseAuthData(b: Buffer, attested: boolean): AuthData {
   return out;
 }
 
+const asKey = (jwk: Record<string, string>): KeyObject => { try { return createPublicKey({ key: jwk, format: "jwk" }); } catch { return no("public key invalid"); } };
+
 /** A COSE_Key (RFC 9052 §7) as a node KeyObject: EC2 P-256 with ES256, or RSA with RS256 (2048 bits or more). */
 export function coseKey(cose: unknown): PublicKey {
   if (!(cose instanceof Map)) return no("public key not a COSE map");
@@ -97,10 +99,14 @@ export function coseKey(cose: unknown): PublicKey {
   const b = (k: number, n?: number) => { const v = cose.get(k); if (!Buffer.isBuffer(v) || (n !== undefined && v.length !== n)) no("public key field"); return (v as Buffer).toString("base64url"); };
   if (kty === 2 && alg === -7) {
     if (cose.get(-1) !== 1) no("curve not P-256");
-    return { alg: -7, key: createPublicKey({ key: { kty: "EC", crv: "P-256", x: b(-2, 32), y: b(-3, 32) }, format: "jwk" }) };
+    // break m1: a point off the curve makes node throw; that is a refused key, never a 500
+    return { alg: -7, key: asKey({ kty: "EC", crv: "P-256", x: b(-2, 32), y: b(-3, 32) }) };
   }
   if (kty === 3 && alg === -257) {
-    const key = createPublicKey({ key: { kty: "RSA", n: b(-1), e: b(-2) }, format: "jwk" });
+    // break m2: the exponent is 65537 (01 00 01), as every authenticator makes it; e = 1 or 3 is refused
+    const e = cose.get(-2);
+    if (!Buffer.isBuffer(e) || !e.equals(Buffer.from([1, 0, 1]))) no("RSA exponent not 65537");
+    const key = asKey({ kty: "RSA", n: b(-1), e: b(-2) });
     if ((key.asymmetricKeyDetails?.modulusLength ?? 0) < 2048) no("RSA key under 2048 bits");
     return { alg: -257, key };
   }

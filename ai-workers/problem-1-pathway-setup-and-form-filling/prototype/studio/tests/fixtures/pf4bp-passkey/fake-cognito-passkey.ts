@@ -51,6 +51,7 @@ export function fakeCognitoPasskey(poolId: string, clientId: string, clientSecre
   };
   const tokens = (u: User) => json(200, { ChallengeParameters: {}, AuthenticationResult: { AccessToken: `access.${u.sub}.${randomBytes(16).toString("base64url")}`, ExpiresIn: 3600, TokenType: "Bearer", RefreshToken: `refresh.${randomBytes(32).toString("base64url")}`, IdToken: "id.fake" } });
 
+  const failNext: string[] = [];
   function answer(req: HttpRequest) {
     const raw = typeof req.body === "string" ? req.body : req.body ? new TextDecoder().decode(req.body as Uint8Array) : "";
     const op = String(req.headers["x-amz-target"] ?? req.headers["X-Amz-Target"] ?? "").split(".")[1] ?? "", body: Body = raw ? JSON.parse(raw) : {};
@@ -78,6 +79,7 @@ export function fakeCognitoPasskey(poolId: string, clientId: string, clientSecre
           return json(200, {});
         }
         case "AdminInitiateAuth": {
+          if (failNext.length) { const t = failNext.shift()!; return error(400, t, "Refused."); }
           if (body.UserPoolId !== poolId || body.ClientId !== clientId) return error(400, "ResourceNotFoundException", "User pool client does not exist.");
           if (body.AuthFlow !== "USER_AUTH") return error(400, "InvalidParameterException", "Auth flow not enabled for this client");
           const email = String(body.AuthParameters?.USERNAME ?? "").toLowerCase(), u = users.get(email);
@@ -112,6 +114,8 @@ export function fakeCognitoPasskey(poolId: string, clientId: string, clientSecre
   }
   return {
     seen, users,
+    /** The next AdminInitiateAuth answers with this error type (break m3: account states Cognito reports as errors). */
+    failNext(type: string) { failNext.push(type); },
     requestHandler: { async handle(req: HttpRequest) { return answer(req); }, updateHttpClientConfig() {}, httpHandlerConfigs() { return {}; }, destroy() {} },
     /** A confirmed person in the pool, signed in (an access token the fake recognises), with no passkey. */
     add(email: string) { const u: User = { sub: randomUUID(), email: email.toLowerCase(), token: `access.${randomBytes(24).toString("base64url")}`, keys: [], adding: null }; users.set(u.email, u); byToken.set(u.token, u); return u; },

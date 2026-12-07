@@ -275,6 +275,22 @@ export function poolFindings(t: Template, stage: string, domain: string): string
   // PF-4bp part 2: with a domain the service names the staff pool's own Passkey client; with none, no passkey client at all
   const passkeyEnv = svc ? env(containers(svc[1])[0]).get("PLATFORM_COGNITO_PASSKEY_CLIENT_ID") : undefined, want2 = staffPool ? passkeyClients(t, staffPool)[0]?.[0] : undefined;
   if (domain === NO_DOMAIN ? passkeyEnv !== undefined : !want2 || refId(passkeyEnv) !== want2) out.push(`the service's passkey client is ${json(passkeyEnv)}, not ${domain === NO_DOMAIN ? "unset (no domain: no passkeys)" : "the staff pool's own Passkey client"} (PF-4bp)`);
+  // break m4: the service's public client id is the staff pool's App client (no secret), never its Passkey client
+  const appEnv = svc ? env(containers(svc[1])[0]).get("PLATFORM_COGNITO_CLIENT_ID") : undefined;
+  const appClient = staffPool ? all(t, "AWS::Cognito::UserPoolClient").find(([, c]) => !isPasskeyClient(c) && refId(c.Properties?.UserPoolId) === staffPool)?.[0] : undefined;
+  if (!appClient || json(appEnv) !== json({ Ref: appClient })) out.push(`the service's PLATFORM_COGNITO_CLIENT_ID is ${json(appEnv)}, not the staff pool's App client (PF-4bp break m4)`);
+  // break M1: a client's secret (GetAtt ClientSecret) never appears in the template: not in a setting, an output or any
+  // other property. It reaches the task only through Secrets Manager, so nobody who can read the stack can compute SECRET_HASH.
+  const clientIds = new Set(all(t, "AWS::Cognito::UserPoolClient").map(([id]) => id));
+  const walk = (v: unknown, where: string): void => {
+    if (Array.isArray(v)) { v.forEach((x, i) => walk(x, `${where}[${i}]`)); return; }
+    if (!v || typeof v !== "object") return;
+    const ga = (v as Record<string, unknown>)["Fn::GetAtt"];
+    const [res, attr] = Array.isArray(ga) ? ga : typeof ga === "string" ? ga.split(".") : [];
+    if (typeof res === "string" && clientIds.has(res) && attr !== "ClientId") out.push(`${where}: reads ${res}.${json(attr)} (a client's secret, or an attribute nothing here needs), in plain template text (PF-4bp break M1)`);
+    for (const [k, x] of Object.entries(v)) walk(x, `${where}.${k}`);
+  };
+  walk(t.Resources, "Resources"); walk((t as { Outputs?: unknown }).Outputs, "Outputs");
   // and its secret only by reference to xr/<stage>/PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET (supplied at deploy), never with no domain
   const passkeySecrets = svc ? (containers(svc[1])[0]?.Secrets ?? []).filter((x) => x.Name === "PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET") : [];
   const wantName = `xr/${stage}/PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET`, gotNames = passkeySecrets.map((x) => secretName(t, x.ValueFrom));

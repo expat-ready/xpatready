@@ -18,6 +18,7 @@ const STAGING_CONTEXT = { "xr:domain": "lab.expatready.com", "xr:serviceTasks": 
 const RP = "staging.lab.expatready.com";
 const ARN = "arn:aws:acm:ca-central-1:111111111111:certificate/00000000-0000-0000-0000-000000000000";
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- a synthesized template is loose JSON that the tests plant into by hand (as deploy-access.test.ts)
 type P = Record<string, any>;
 type R = { Type: string; Properties?: P };
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
@@ -110,4 +111,22 @@ test("PF-4bp part 2 fail: a Passkey client on the clients' pool, or on a no-doma
   const t = clone(noDomain), staff = poolId(t, "staff"), [aid, app] = appOf(t, staff);
   t.Resources![`${aid}Passkey`] = { ...clone(app), Properties: { ...clone(app.Properties!), GenerateSecret: true, ExplicitAuthFlows: ["ALLOW_USER_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"] } };
   assert.ok(poolFindings(t, "staging", NO_DOMAIN).join("\n").includes("Passkey client(s) with no domain"));
+});
+
+test("PF-4bp part 2 fail (break M1): a client's secret read into plain template text (a setting, another name, an output) is caught", () => {
+  for (const put of [
+    (t: Template, sec: unknown) => { svc(t).Environment.find((e: P) => e.Name === "PLATFORM_COGNITO_PASSKEY_CLIENT_ID").Value = sec; },
+    (t: Template, sec: unknown) => { svc(t).Environment.push({ Name: "XR_PK", Value: sec }); },
+    (t: Template, sec: unknown) => { (t as { Outputs?: Record<string, unknown> }).Outputs = { ...((t as { Outputs?: Record<string, unknown> }).Outputs ?? {}), Leak: { Value: sec } }; },
+    (t: Template, sec: unknown) => { svc(t).Environment.push({ Name: "XR_PK2", Value: { "Fn::Join": ["", [{ "Fn::GetAtt": (sec as { "Fn::GetAtt": unknown })["Fn::GetAtt"] }]] } }); },
+  ]) {
+    const f = broken((t, staff) => put(t, { "Fn::GetAtt": [passkeyOf(t, staff)![0], "ClientSecret"] }));
+    assert.ok(f.includes("ClientSecret") && f.includes("break M1"), f);
+  }
+  assert.ok(!poolFindings(stagingDomain, "staging", RP).some((l) => l.includes("break M1")), "the real template reads only client ids");
+});
+
+test("PF-4bp part 2 fail (break m4): the service's public client id pointed at the Passkey client is caught", () => {
+  const f = broken((t, staff) => { svc(t).Environment.find((e: P) => e.Name === "PLATFORM_COGNITO_CLIENT_ID").Value = { Ref: passkeyOf(t, staff)![0] }; });
+  assert.ok(f.includes("not the staff pool's App client"), f);
 });

@@ -1,0 +1,99 @@
+# PF-4bp part 2 (R1.5 passkeys) — break report, PasskeyPort, settings and the Passkey-client checks
+
+Breaker, 7 Dec 2026, commit 0cc640a9e2e4d251744b17cba3610dc7e3e95576 (branch claude/cool-lovelace-zoxhgu). No screen and no
+HTTP door in this PR (concept §5: the doors are PR 2's other half), so the code was attacked directly with throw-away scripts
+(`npx tsx` from `studio/`, `node` from `studio/deploy/cdk/`), made-up keys only, no AWS, no network. Baseline: 
+`tests/check_pf4bp_passkey_port.ts` 34 passed / 0 failed; `deploy/cdk/test/passkey-client.test.ts` 8 / 0. Scripts: the
+scratchpad's `breaker/w1.mts` `w2.mts` `w3.mts` (WebAuthn), `c1.mts` (Cognito), `s1.mts` (settings), `k1.mts` (CDK).
+
+## Findings
+
+**M1 (Major): the Passkey client's secret can be put in a plain value of the template and every check passes.**
+`poolFindings` reads the service's `PLATFORM_COGNITO_PASSKEY_CLIENT_ID` through `refId` (`deploy/cdk/lib/service-checks.ts:17`,
+`:276-277`), which keeps the resource id of a `Fn::GetAtt` and drops the attribute. On a copy of the staging-context template:
+`svc.Environment["PLATFORM_COGNITO_PASSKEY_CLIENT_ID"].Value = {"Fn::GetAtt":[<staff Passkey client>,"ClientSecret"]}` →
+poolFindings, taskSettingFindings, secretReadFindings, signInTaskFindings, exposureFindings, roleFindings, bypassFindings and
+typeFindings all return []. Same result for the secret under `PLATFORM_COGNITO_CLIENT_ID`, under any other variable name
+(`XR_PK`), or as a stack `Outputs` value. `AWS::Cognito::UserPoolClient` returns `ClientSecret` through GetAtt, and the value
+would sit in plain text in the task definition (or in DescribeStacks for an Output), readable by anyone with those read
+rights, who could then compute SECRET_HASH and sign anyone with a passkey in at Cognito, around our door. That is the
+reason the second client has a secret (concept §5 question 1). The `CREDENTIAL` pattern (`service-checks.ts:24`) does not
+match it. Expected: any `Fn::GetAtt [*, "ClientSecret"]` anywhere in the template is a finding, and the passkey id is
+`{Ref: <Passkey client>}` exactly. Repro: `k1.mts` cases "PASSKEY_CLIENT_ID -> GetAtt Passkey ClientSecret", "an extra env
+var", "Output of the passkey ClientSecret".
+
+**m1 (Minor): a bad EC public key escapes `LocalPasskeys.registerFinish` as a TypeError, not a refusal (a 500 at the door).**
+`coseKey` (`api/src/platform/identity/session/webauthn.ts:100`) calls `createPublicKey` on the COSE x/y without a try;
+a point not on P-256 throws `TypeError: Invalid JWK EC key`, which `passkey.ts:244` re-throws. Repro: a registration whose
+COSE map is `{1:2, 3:-7, -1:1, -2:<32 random bytes>, -3:<32 random bytes>}` (or both all-zero), every other field correct →
+`THREW TypeError`. Expected `{ok:false, why:"refused"}`. The RSA branch (`:103`) has the same shape, but the cases tried
+(empty n, 1-byte n) were refused. Local stand-in only (never in test or production).
+
+**m2 (Minor): an RS256 key with public exponent e = 1 is accepted, and then anyone can sign in with it without the device.**
+`coseKey` checks only the modulus length (`webauthn.ts:103-104`), never e. Repro (`w2.mts`, last block): register a passkey
+for a person whose COSE key is a real 2048-bit n with `-2: h'01'` → `{ok:true}`; then, knowing only the credential id
+(which `start` puts in `allowCredentials`), send `signature = 0x00 01 FF…FF 00 || DigestInfo(SHA-256(authData ||
+SHA-256(clientDataJSON)))` with no private key → `finish` answers `{ok:true, username:"carol"}`. Needs the person (or a
+broken or hostile authenticator) to register such a key; then the passkey has no secret in it. Expected: refuse e < 65537,
+an even e and an even n. Also accepted, lower risk: an empty e, an even random 2048-bit "modulus", a 600-byte e, a
+16384-bit n.
+
+**m3 (Minor): `CognitoPasskeys.start` tells some existing people apart from unknown emails.** For a person in
+`PasswordResetRequiredException` or `UserNotConfirmedException` it throws 502 (`cognito-passkey.ts:79-80`, via
+`mapProviderError`); an unknown email answers `{ok:false}`, which the door will turn into decoy options (concept BR-5). So the
+door's answer would show which emails are staff accounts in those states. Repro: `c1.mts` "start(person)
+PasswordResetRequired" → 502, "start(person) UserNotFound" → `{ok:false}`. Whether a real pool sends these errors with
+PreventUserExistenceErrors on is not known (fake not captured from a live pool); add it to the staging proof list, or answer
+`{ok:false}` for both.
+
+**m4 (Minor): `PLATFORM_COGNITO_CLIENT_ID` pointed at the Passkey client is not a template finding.** Repro: `k1.mts`
+"COGNITO_CLIENT_ID (App) -> Passkey client" → all checks []. The loader then refuses to start (passkey id = app id,
+`settings.ts:201`), so it shows up as an outage at deploy rather than a check failure. Expected: poolFindings pins
+`PLATFORM_COGNITO_CLIENT_ID` to the staff pool's secretless client, as it pins the passkey id.
+
+Nits (no action needed for this PR):
+* n1 `clientData` (`webauthn.ts:75`) refuses only `crossOrigin === true`: `"true"` (a string) and a `topOrigin` from another
+  site with no crossOrigin are accepted.
+* n2 ECDSA high-S: `n − s` of a good signature is accepted (`w2.mts` "high-S variant"). No replay follows (the challenge can
+  be used once only); WebAuthn does not require low-S.
+* n3 With the ED flag set, the bytes after the COSE key or the sign count are never parsed (`webauthn.ts:82,88`): `ED` +
+  `ff ff 00` registers.
+* n4 CBOR duplicate keys are found only for integer and text keys (`webauthn.ts:44`, `Map.has` by identity): two equal byte-string
+  keys, or a map used as a key, decode.
+* n5 A credential id written as non-canonical base64url (last character's spare bits set) registers and is stored in its
+  canonical form.
+* n6 Cognito `finish`/`registerFinish` take a credential sent as a JSON *string* and pass it on double-encoded; `ExpiresIn` has no upper bound.
+* n7 Settings: a passkey client id equal to the app client id in another letter case, or equal to
+  `PLATFORM_SYSTEM_COGNITO_CLIENT_ID`, loads. `{"placeholder":"supplied at deploy","secret":"<real>"}` reads as unset
+  (it fails closed: 503).
+* n8 CDK: `AllowedOAuthFlowsUserPoolClient: "true"` (a string, which CloudFormation accepts) on the Passkey client, and
+  `GenerateSecret: "true"` (a string) on the App client, pass (`=== true`, `service-checks.ts:269,286,325`).
+* n9 `LocalPasskeys` takes an IP origin (rpId `127.0.0.1`), which browsers refuse as a relying party id (matters for PR 3's lanes).
+
+## What held
+* WebAuthn, registration: another relying party; a missing, other, trailing-slash or upper-case origin; a wrong or padded
+  challenge; type `webauthn.get`; UP off; UV off; AT off; attestation other than none or with a statement; credential id
+  length 15, past the end, or 2000 characters; id ≠ rawId; Ed25519, P-384, kty/alg mismatch, RSA 1024 (also padded to 256
+  bytes); trailing bytes without ED; 10 MB, `+`/`/` or length%4=1 base64url; non-object credential, response or client data;
+  `__proto__`-shaped credential and client data JSON. Each was refused.
+* WebAuthn, sign-in: replay of a captured assertion into a new session; a second use of a session; another username on a
+  session; Bob's credential in Alice's session; Bob's or an empty userHandle; UV or UP off; a cloned key (same count); a
+  rolled-back count; a flipped signature byte; another RP or origin; expiry at 5 minutes; null, string, number or array
+  credentials. Each was refused, and none threw anything but WebAuthnRefused.
+* CBOR bombs: 100 000 levels of nesting, arrays and byte strings declaring 2^32−1 items, break bytes, info 28. All refused in
+  0 ms; 8 192 nested arrays decoded in 47 ms.
+* Registering a credential id that belongs to someone else is refused (`passkey.ts:241`).
+* Cognito: no path ever sends PASSWORD or answers a PASSWORD, SELECT_CHALLENGE or SOFTWARE_TOKEN_MFA challenge (only
+  AdminInitiateAuth, AdminRespondToAuthChallenge, Start/CompleteWebAuthnRegistration). Tokens with no challenge, a missing
+  Session, options that are not JSON, an array or have no challenge, an empty or non-JSON body, a second challenge after
+  WEB_AUTHN, and an empty AccessToken are each a 502 and never success. Refusals and expiry map correctly. The warn lines
+  name the operation and the error name only: no client secret, session, credential or email, even when Cognito echoes them
+  in `message`.
+* Settings: a 15-character secret, a newline inside it, a JSON array or `null` are refused. The id equal to the app id
+  (after trim) is refused. The secret is removed from `process.env`.
+* CDK: SRP or duplicate flows on the Passkey client, `Fn::If` flows, OAuth (boolean), a third client (with or without a
+  secret), swapping the secret between the two clients, the passkey id set to the App client, the secret as a plain
+  environment value (with or without its Secrets entry), a `:json-key::` ValueFrom, a missing own-staff Passkey client,
+  another RP, a pool named as a string, and an extra Cognito grant on the task role. Each was caught.
+
+Verdict: Changes 0cc640a9e2e4d251744b17cba3610dc7e3e95576

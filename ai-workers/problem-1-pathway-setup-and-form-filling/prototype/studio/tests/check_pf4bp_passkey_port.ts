@@ -5,12 +5,12 @@
 // two optional settings (the stack's placeholder secret reads as unset), the Cognito adapter not set up (503, no call),
 // SECRET_HASH, and the WebAuthn check's own refusals. No database, no network, no model call, US$0.
 //   tsx studio/tests/check_pf4bp_passkey_port.ts
-import { createHmac, randomUUID } from "node:crypto";
+import { createHmac, generateKeyPairSync, randomUUID } from "node:crypto";
 import { ConfigRefused, loadPlatformConfig } from "../api/src/platform/config/settings.ts";
 import { Secret } from "../api/src/platform/config/secret.ts";
 import { CognitoPasskeys } from "../api/src/platform/identity/session/cognito-passkey.ts";
 import { LocalPasskeys } from "../api/src/platform/identity/session/passkey.ts";
-import { cborDecode, verifyRegistration, WebAuthnRefused } from "../api/src/platform/identity/session/webauthn.ts";
+import { cborDecode, coseKey, verifyRegistration, WebAuthnRefused } from "../api/src/platform/identity/session/webauthn.ts";
 import { runContract } from "../ports/contracts/contract.ts";
 import { passkeyPortContract, type PasskeyHarness } from "../ports/contracts/passkey-port.contract.ts";
 import { cbor, softAuthenticator } from "./fixtures/pf4bp-passkey/authenticator.ts";
@@ -65,6 +65,12 @@ async function main() {
     // a wrong secret: Cognito refuses the hash, and the port answers { ok: false } (the door's decoy), never an error
     const wrong = new CognitoPasskeys({ userPoolId: POOL, passkeyClientId: CLIENT, passkeyClientSecret: new Secret("X", "another-made-up-secret-00000000000") }, { requestHandler: fake.requestHandler as never, credentials: KEYS });
     ok("PF-4bp fail: a wrong client secret's SECRET_HASH is refused by the pool, and start answers not ok", !(await wrong.start("pass@example.test", p)).ok);
+    // break m3: a person whose password must be reset, or who never confirmed, is not ok, like anyone refused (never a 502)
+    for (const t of ["PasswordResetRequiredException", "UserNotConfirmedException"]) {
+      fake.failNext(t);
+      let got: unknown; try { got = await port.start("pass@example.test", p); } catch (x) { got = `threw ${(x as { status?: number }).status ?? String(x)}`; }
+      ok(`PF-4bp fail (break m3): ${t} from the pool is start not ok, never an error`, (got as { ok?: boolean })?.ok === false, got);
+    }
     // a person with no passkey gets another challenge from the pool: never answered, never a password
     fake.add("nokey@example.test");
     const before = fake.seen.length, n = await port.start("nokey@example.test", person());
@@ -108,6 +114,14 @@ async function main() {
       ["attestation other than none", (() => { const g = JSON.parse(JSON.stringify(good)); g.response.attestationObject = cbor(new Map<string, unknown>([["fmt", "packed"], ["attStmt", new Map()], ["authData", Buffer.alloc(37)]])).toString("base64url"); return g; })(), "attestation not none"],
       ["not an object", "credential", "credential not an object"],
     ];
+    // break m1 / m2: a key off the curve, or RSA with e = 1, is refused in our words, never thrown otherwise
+    const ec = new Map<number, unknown>([[1, 2], [3, -7], [-1, 1], [-2, Buffer.alloc(32, 1)], [-3, Buffer.alloc(32, 2)]]);
+    ok("PF-4bp fail (break m1): an EC point off the P-256 curve is refused (public key invalid)", why(() => coseKey(ec)) === "public key invalid", why(() => coseKey(ec)));
+    const n = generateKeyPairSync("rsa", { modulusLength: 2048 }).publicKey.export({ format: "jwk" }).n!;
+    const rsa = (e: Buffer) => new Map<number, unknown>([[1, 3], [3, -257], [-1, Buffer.from(n, "base64url")], [-2, e]]);
+    ok("PF-4bp fail (break m2): an RSA key with exponent 1 (or 3) is refused; 65537 is taken",
+      why(() => coseKey(rsa(Buffer.from([1])))) === "RSA exponent not 65537" && why(() => coseKey(rsa(Buffer.from([3])))) === "RSA exponent not 65537" && why(() => coseKey(rsa(Buffer.from([1, 0, 1])))) === "accepted",
+      [why(() => coseKey(rsa(Buffer.from([1])))), why(() => coseKey(rsa(Buffer.from([1, 0, 1]))))]);
     for (const [what, cred, want] of cases) { const got = why(() => verifyRegistration(cred, what === "another challenge" ? { ...e, challenge: "b3RoZXItY2hhbGxlbmdlLTAwMDAwMDAwMDAwMA" } : e)); ok(`PF-4bp fail: a registration with ${what} is refused (${want})`, got === want, got); }
   }
 

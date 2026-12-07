@@ -46,11 +46,13 @@ const POOL_ID = /^ca-central-1_[0-9A-Za-z]+$/;
 const NOT_SET_UP = "PASSKEYS_NOT_SET_UP";
 /** Refused passkeys: the person is told in our words (concept §6), never which check failed. */
 const REFUSED = new Set(["NotAuthorizedException", "UserNotFoundException", "CodeMismatchException", "WebAuthnRelyingPartyMismatchException", "WebAuthnOriginNotAllowedException",
-  "WebAuthnCredentialNotSupportedException", "WebAuthnClientMismatchException"]);
+  "WebAuthnCredentialNotSupportedException", "WebAuthnClientMismatchException",
+  // break m3: a person whose password must be reset, or who never confirmed, gets the same refusal as anyone else (no 502, no hint)
+  "PasswordResetRequiredException", "UserNotConfirmedException"]);
 const EXPIRED = new Set(["WebAuthnChallengeNotFoundException", "ExpiredCodeException"]);
 const NOT_ON = new Set(["WebAuthnNotEnabledException", "WebAuthnConfigurationMissingException", "AccessDeniedException", "UnrecognizedClientException", "CredentialsProviderError"]);
 const KNOWN = new Set([...REFUSED, ...EXPIRED, ...NOT_ON, "TooManyRequestsException", "LimitExceededException", "ResourceNotFoundException", "InvalidParameterException",
-  "InternalErrorException", "InvalidSignatureException", "ExpiredTokenException", "TimeoutError", "AbortError", "InvalidUserPoolConfigurationException", "PasswordResetRequiredException", "UserNotConfirmedException"]);
+  "InternalErrorException", "InvalidSignatureException", "ExpiredTokenException", "TimeoutError", "AbortError", "InvalidUserPoolConfigurationException"]);
 class Said extends Error { constructor(readonly said: string) { super(said); } }
 const odd = (): never => problem(502, "Sign-in provider error", "The sign-in service answered in a way we cannot use. Try again.", { code: "SIGN_IN_PROVIDER_ERROR" });
 const notOn = (detail: string): never => problem(503, "Passkeys not set up", detail, { code: NOT_SET_UP });
