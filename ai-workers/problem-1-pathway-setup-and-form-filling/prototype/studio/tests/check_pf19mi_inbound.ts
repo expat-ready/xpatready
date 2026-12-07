@@ -563,8 +563,9 @@ try {
     const elsewhere = await status(() => replies.reply(sendCtx, parent.id, { text: "x", idempotencyKey: "m12" }));
     const INFO_PERSONAL = await connect(A.id, "info@firm-a.example", AGENT);
     const taken = await status(() => replies.reply(sendCtx, parent.id, { text: "x", idempotencyKey: "m12b" }));
+    const takenCompose = await status(() => replies.compose(sendCtx, INFO_A3, { to: "client-a@sample.example", class: "TRANSACTIONAL", subject: "s", text: "x", idempotencyKey: "m12c" }));
     ok("PF-19mi-2b M12 fail/pass: no live row → \"Connect it again\"; the address now another mailbox's → 409 MAILBOX_ADDRESS_ELSEWHERE that names no one and does not promise a reconnect",
-      elsewhere.startsWith("409 MAILBOX_NOT_CONNECTED") && taken.startsWith("409 MAILBOX_ADDRESS_ELSEWHERE") && taken.includes(ADDRESS_ELSEWHERE) && !taken.includes("Connect it again") && !taken.includes("agent"), { elsewhere, taken });
+      elsewhere.startsWith("409 MAILBOX_NOT_CONNECTED") && taken.startsWith("409 MAILBOX_ADDRESS_ELSEWHERE") && taken.includes(ADDRESS_ELSEWHERE) && !taken.includes("Connect it again") && !taken.includes("agent") && takenCompose.startsWith("409 MAILBOX_ADDRESS_ELSEWHERE"), { elsewhere, taken, takenCompose });
     await db.msgMailbox.update({ where: { id: INFO_PERSONAL }, data: { status: "DISCONNECTED", credential: null } });
     const INFO_A4 = await connect(A.id, "info@firm-a.example", null);
     // Review 2b Important: the lead half of the rule (Leads.visible: own, all, or unassigned with view.all or assign; an

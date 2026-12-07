@@ -129,10 +129,10 @@ export class MailboxReplies {
     if (!UUID.test(mailboxId)) return mailboxNotFound();
     const b = parseInput(ComposeBody, body ?? {});
     return withFirm(ctx.firmId, async () => {
-      const m = await this.d.db.msgMailbox.findFirst({ where: firmScope(ctx.firmId, { id: mailboxId.toLowerCase() }), select: { id: true, ownerStaffId: true, status: true } });
+      const m = await this.d.db.msgMailbox.findFirst({ where: firmScope(ctx.firmId, { id: mailboxId.toLowerCase() }), select: { id: true, ownerStaffId: true, status: true, address: true } });
       // A colleague's own mailbox is not shown to anyone else at all: not found.
       if (!m || (m.ownerStaffId !== null && m.ownerStaffId !== ctx.staffId)) return mailboxNotFound();
-      await this.mayUse(ctx, m);
+      await this.mayUse(ctx, m, m.address);   // the same truthful 409 as a reply (break 2b m2)
       const to = kept(b.to);
       if (!to) problem(422, "Not an email address", "The To address is not an email address.", { code: "NO_RECIPIENT" });
       return this.sendAs(ctx, { address: to!, person: b.person, class: b.class, subject: b.subject, text: b.text, idempotencyKey: `mailbox-send:${ctx.staffId}:${b.idempotencyKey}`, via: { mailboxId: m.id }, replyTo: null });
