@@ -9,7 +9,7 @@
 // tables only our staff write (feature usage, account manager, demo marker). plat_* rows belong to their own modules'
 // purgers (register, import, custom fields, tasks, files). A floored class (rule 3) has no table here yet: the platform's
 // own billing rows (our_billing) come with the subscription in part 2b; the step's floor path is proven by the test module.
-// Part 2b's purger of those tables registers as "platform.accounts", a name purge.ts requires: until then no firm is purged.
+// It names its tables (rule 7): the tables it leaves are named by no purger, so purge.ts blocks every firm until part 2b.
 import type { Prisma } from "@prisma/client";
 import type { FirmPurger, KeptRows, PurgeOrder, PurgeOutcome } from "../../../../ports/firm-purge.ts";
 import type { KeepClass } from "../../../../ports/keep-period.ts";
@@ -30,6 +30,7 @@ for (const t of PLATFORM_PURGE_TABLES) if (!NAME.test(t.table)) throw new Error(
 
 export const platformPurger: FirmPurger<Tx> = {
   module: "platform",
+  tables: PLATFORM_PURGE_TABLES.map((t) => t.table),
   async kept(tx: Tx, order: PurgeOrder): Promise<KeptRows[]> {
     const out: KeptRows[] = [];
     for (const t of PLATFORM_PURGE_TABLES) {

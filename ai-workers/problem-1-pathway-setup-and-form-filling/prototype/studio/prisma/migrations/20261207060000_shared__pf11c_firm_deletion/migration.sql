@@ -45,10 +45,24 @@ BEGIN
   END IF;
   RAISE EXCEPTION 'plat_firm_deletion: a deletion record is written once and never changed or deleted' USING ERRCODE = 'check_violation';
 END $$;
+-- Review r2 M2r: a recorded firm never leaves DELETED (else a firm's session could mark itself DELETED, write a record,
+-- and set itself ACTIVE again, leaving a live firm with a final record). A row trigger on platform_firm's status.
+CREATE FUNCTION platform_firm_stays_deleted() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF OLD.status = 'DELETED' AND NEW.status IS DISTINCT FROM 'DELETED'
+     AND EXISTS (SELECT 1 FROM plat_firm_deletion d WHERE d.firm_id = OLD.id) THEN
+    RAISE EXCEPTION 'platform_firm: a firm with a deletion record stays DELETED' USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $$;
 GRANT CREATE ON SCHEMA public TO xr_wall_reader;
+ALTER FUNCTION platform_firm_stays_deleted() SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+ALTER FUNCTION platform_firm_stays_deleted() OWNER TO xr_wall_reader;
+REVOKE ALL ON FUNCTION platform_firm_stays_deleted() FROM PUBLIC;
 ALTER FUNCTION plat_firm_deletion_final() SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 ALTER FUNCTION plat_firm_deletion_final() OWNER TO xr_wall_reader;
 REVOKE ALL ON FUNCTION plat_firm_deletion_final() FROM PUBLIC;
 REVOKE CREATE ON SCHEMA public FROM xr_wall_reader;
 CREATE TRIGGER "1_plat_firm_deletion_final" BEFORE INSERT OR UPDATE OR DELETE ON "plat_firm_deletion" FOR EACH ROW EXECUTE FUNCTION plat_firm_deletion_final();
 CREATE TRIGGER "2_plat_firm_deletion_no_truncate" BEFORE TRUNCATE ON "plat_firm_deletion" FOR EACH STATEMENT EXECUTE FUNCTION plat_firm_deletion_final();
+CREATE TRIGGER "pf11c_firm_stays_deleted" BEFORE UPDATE OF "status" ON "platform_firm" FOR EACH ROW EXECUTE FUNCTION platform_firm_stays_deleted();

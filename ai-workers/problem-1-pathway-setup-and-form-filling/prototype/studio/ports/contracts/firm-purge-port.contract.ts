@@ -5,7 +5,7 @@
 import { defineContract, expect, expectRefused, type ContractCase } from "./contract.ts";
 import { FirmPurgeRefused, KeptRows, PurgeOutcome, type FirmPurgePort, type FirmPurger, type PurgeOrder } from "../firm-purge.ts";
 
-const noop = (module: string): FirmPurger => ({ module, kept: async () => [], purge: async () => ({ outcome: "NOTHING", rows: 0, note: "no rows" }) });
+const noop = (module: string): FirmPurger => ({ module, tables: ["noop_table"], kept: async () => [], purge: async () => ({ outcome: "NOTHING", rows: 0, note: "no rows" }) });
 
 export const firmPurgePortContract = defineContract("FirmPurgePort", (make: () => FirmPurgePort) => [
   {
@@ -25,11 +25,13 @@ export const firmPurgePortContract = defineContract("FirmPurgePort", (make: () =
     },
   },
   {
-    name: "a name that is not a module name, or a purger without kept or purge, is refused",
+    name: "a name that is not a module name, or a purger without kept, purge or its tables, is refused",
     async run() {
       const p = make();
       for (const bad of ["", "Front Office", "../x", "a".repeat(61)]) await expectRefused(() => p.register(noop(bad)), `"${bad}"`, (e) => e instanceof FirmPurgeRefused);
       await expectRefused(() => p.register({ module: "no-purge", kept: async () => [] } as unknown as FirmPurger), "no purge function", (e) => e instanceof FirmPurgeRefused);
+      await expectRefused(() => p.register({ ...noop("no-tables"), tables: [] }), "no tables named (rule 7)", (e) => e instanceof FirmPurgeRefused);
+      await expectRefused(() => p.register({ ...noop("bad-table"), tables: ["Bad Table"] }), "a table that is not a table name", (e) => e instanceof FirmPurgeRefused);
       await expectRefused(() => p.register({ module: "no-kept", purge: async () => ({ outcome: "NOTHING", rows: 0, note: "x" }) } as unknown as FirmPurger), "no kept function", (e) => e instanceof FirmPurgeRefused);
       expect(p.purgers().length === 0, "nothing registered");
     },

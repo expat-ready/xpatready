@@ -5,8 +5,9 @@
 //   1. a legal hold on the firm's data (LegalHoldPort, ALL_FIRM_DATA) stops it: one `firm.purge_held` line a day, nothing
 //      removed, and the purge runs on the first sweep after the hold is released (SA-2-21, SA-11-18);
 //   2. the close's `firm.closed` line must name its archive copy (part 1), else blocked;
-//   3. every module of PURGE_REQUIRED_MODULES must have registered its purger (the record is final: a firm purged with a
-//      module missing would keep that module's rows for good), else blocked; then every registered purger (FirmPurgePort, purge-registry.ts) is asked for the rows a floored keep class must keep
+//   3. every table with a firm_id column must be named by a registered purger (ports/firm-purge.ts rule 7) or be one of
+//      PURGE_KEPT_TABLES (the record is final: a firm purged with a table left out would keep those rows for good), else
+//      blocked PF-11c.tables_uncovered; then every registered purger (FirmPurgePort, purge-registry.ts) is asked for the rows a floored keep class must keep
 //      (ports/firm-purge.ts rule 3): they are written to the write-once archive as JSON Lines,
 //      `firms/<firmId>/purge-<deletionId>.jsonl`, kept for the longest floor (archiveKeepUntil), and read back byte for
 //      byte BEFORE anything is deleted. No archive, a failed write or a copy that does not read back → blocked;
@@ -15,7 +16,9 @@
 //      registration order, the deletion record plat_firm_deletion written (firm, deleted at, archive keys, modules purged
 //      with counts, backup copies expire at deleted at + 35 days, SA-2-21) and one `firm.purged` audit line. Any failure
 //      rolls the whole purge back (a purger refused by a foreign key included). "Blocked" raises AlertPort's firm_closure_blocked (one alert kind for the whole firm exit) with a PF-11c.* rule naming the step.
-// Audit lines are never purged (BR-1, BR-8) and platform_firm stays. A second run finds the record and does nothing.
+// Audit lines are never purged (BR-1, BR-8) and platform_firm stays. A second run finds the record and does nothing. A
+// record is final only with its own firm.purged line (entity key = the record's id): a record without it is blocked
+// PF-11c.record_without_purge, never "done" (review r2 M2r; the database refuses moving a recorded firm out of DELETED).
 // Legal readings: Unconfirmed: no counsel.
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
@@ -40,18 +43,16 @@ export const PURGED_ACTION = "firm.purged", PURGE_HELD_ACTION = "firm.purge_held
 /** SA-2-21: backup copies are purged within 35 days of the deletion; the record keeps the date the last one expires. */
 export const BACKUP_DAYS = 35;
 export const backupExpiresAt = (deletedAt: Date) => new Date(deletedAt.getTime() + BACKUP_DAYS * 86_400_000);
-/** Review I1: the record is final, so a firm is purged only once every module that holds a firm's live data has its
- *  purger registered; until then the purge is blocked (PF-11c.modules_missing) and nothing is deleted. Part 2b registers
- *  each; the names are the modules' ports/erasure.ts names (the case side's asked of the release holder). "platform" is
- *  today's partial platform purger; "platform.accounts" is registered only by part 2b's purger of the platform tables it
- *  leaves (staff, offices, client accounts, the guarded and our-staff-only tables, the subscription), so the partial one
- *  alone never lets a firm be recorded as purged (review r2 I1). */
-export const PURGE_REQUIRED_MODULES: readonly string[] = Object.freeze(["platform", "platform.accounts", "front-office", "client-portal", "case"]);
+/** Review I1, r2 I1 and r2 M3: the record is final, so a firm is purged only when every table holding a firm's rows (a
+ *  firm_id column, read from the catalogue at each run, so a new table blocks until its module names it) is named by a
+ *  registered purger or is one of these, kept on purpose: the activity log (BR-1, BR-8), the deletion record itself, and
+ *  the record that the firm's sessions ended. Every other table waits for its module's purger (part 2b). */
+export const PURGE_KEPT_TABLES: readonly string[] = Object.freeze(["audit_event", "plat_firm_deletion", "platform_session_revocation"]);
 /** A kept row's firm, whichever spelling it carries (to_jsonb's firm_id, or a mapped firmId; review I3). */
 export const keptRowFirm = (r: Record<string, unknown>): unknown => r.firm_id ?? r.firmId;
 export const purgeKeyOf = (firmId: string, deletionId: string) => `firms/${firmId.toLowerCase()}/purge-${deletionId.toLowerCase()}.jsonl`;
 
-export type PurgeDeps = { db: PrismaClient; audit: AuditPort<Tx>; archive: AuditArchivePort | null; holds: LegalHoldPort<Tx> | null; registry: FirmPurgePort<Tx>; required: readonly string[]; alerts: () => AlertPort; now: () => Date };
+export type PurgeDeps = { db: PrismaClient; audit: AuditPort<Tx>; archive: AuditArchivePort | null; holds: LegalHoldPort<Tx> | null; registry: FirmPurgePort<Tx>; keptTables: readonly string[]; alerts: () => AlertPort; now: () => Date };
 export type PurgeResult =
   | { state: "not_closed" | "done" | "held" | "changed" }
   | { state: "blocked"; rule: string }
@@ -71,7 +72,8 @@ export class FirmPurge {
     const first = await this.d.db.$transaction(async (tx) => {
       const firm = await tx.platformFirm.findFirst({ where: { id }, select: { status: true } });
       if (firm?.status !== "DELETED") return { state: "not_closed" as const };
-      if (await tx.platFirmDeletion.findFirst({ where: { firmId: id }, select: { id: true } })) return { state: "done" as const };
+      const rec = await this.recorded(tx, id);
+      if (rec) return rec.state === "done" ? { state: "done" as const } : { state: "unproven" as const };
       if (!holds) return { state: "blocked" as const, rule: "PF-11c.no_hold_check" };
       if ((await holds.isHeld(tx, id, ALL)).held) { await this.heldLine(tx, id, now); return { state: "held" as const }; }
       const closed = await tx.auditEvent.findFirst({ where: { firmId: id, action: CLOSED_ACTION, entity: "platform_firm", entityKey: id }, orderBy: [{ at: "desc" }, { id: "desc" }], select: { detail: true } });
@@ -80,6 +82,7 @@ export class FirmPurge {
       return { state: "due" as const, closureKey: key };
     });
     if (first.state === "blocked") return this.blocked(id, first.rule);
+    if (first.state === "unproven") return this.blocked(id, "PF-11c.record_without_purge");
     if (first.state !== "due") return first;
     const archive = this.d.archive;
     if (!archive) return this.blocked(id, "PF-11c.no_archive");
@@ -88,7 +91,7 @@ export class FirmPurge {
     const order: PurgeOrder = { firmId: id, deletionId: randomUUID() };
     const purgers = this.d.registry.purgers();
     if (!purgers.length) return this.blocked(id, "PF-11c.no_purgers");
-    if (this.d.required.some((m) => !purgers.some((p) => p.module === m))) return this.blocked(id, "PF-11c.modules_missing");
+    if ((await this.uncovered(purgers)).length) return this.blocked(id, "PF-11c.tables_uncovered");
     // Rule 3: the floored rows, copied to the write-once archive and read back before anything is deleted.
     let kept: Kept[], keptBytes: string;
     try {
@@ -112,7 +115,8 @@ export class FirmPurge {
         await tx.$queryRaw`select id from platform_firm where id = ${id}::uuid for update`;
         const firm = await tx.platformFirm.findFirst({ where: { id }, select: { status: true } });
         if (firm?.status !== "DELETED") return { state: "changed" };
-        if (await tx.platFirmDeletion.findFirst({ where: { firmId: id }, select: { id: true } })) return { state: "done" };
+        const rec = await this.recorded(tx, id);
+        if (rec) return { state: rec.state === "done" ? "done" : "changed" };
         if ((await holds!.isHeld(tx, id, ALL)).held) { await this.heldLine(tx, id, now); return { state: "held" }; }
         // The floored rows again, under the lock: a row written since the copy → the next run writes a new copy.
         if (this.keptBundle(order, await this.keptOf(tx, order, purgers), now) !== keptBytes) return { state: "changed" };
@@ -136,6 +140,23 @@ export class FirmPurge {
       logPort.error("firm_purge_failed", e, { firmId: id });
       return this.blocked(id, "PF-11c.purge_failed");
     }
+  }
+
+  /** Rule 7: the firm tables no registered purger names and that are not kept on purpose (empty: the purge may run). */
+  async uncovered(purgers: ReturnType<FirmPurgePort<Tx>["purgers"]>): Promise<string[]> {
+    const tables = await this.d.db.$queryRaw<{ t: string }[]>`select c.relname as t from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      join pg_attribute a on a.attrelid = c.oid where n.nspname = current_schema() and c.relkind in ('r', 'p') and not c.relispartition
+      and a.attname = 'firm_id' and not a.attisdropped order by 1`;
+    const covered = new Set([...this.d.keptTables, ...purgers.flatMap((p) => p.tables)]);
+    return tables.map((r) => r.t).filter((t) => !covered.has(t));
+  }
+
+  /** A deletion record, final only with its own firm.purged line (review r2 M2r): "done", or "unproven" when the line is missing. */
+  private async recorded(tx: Tx, id: string): Promise<{ state: "done" | "unproven" } | null> {
+    const rec = await tx.platFirmDeletion.findFirst({ where: { firmId: id }, select: { id: true } });
+    if (!rec) return null;
+    const line = await tx.auditEvent.findFirst({ where: { firmId: id, action: PURGED_ACTION, entity: "plat_firm_deletion", entityKey: rec.id }, select: { id: true } });
+    return { state: line ? "done" : "unproven" };
   }
 
   private async keptOf(tx: Tx, order: PurgeOrder, purgers: ReturnType<FirmPurgePort<Tx>["purgers"]>): Promise<Kept[]> {
@@ -174,7 +195,9 @@ export class FirmPurge {
   async sweep(): Promise<{ purged: number; held: number; blocked: number; failed: number }> {
     const { firms, unrecorded } = await asBypass(PURGE_BYPASS, async () => {
       const all = await this.d.db.platformFirm.findMany({ where: { status: "DELETED" as const }, select: { id: true }, orderBy: { id: "asc" } });
-      const done = new Set((await this.d.db.platFirmDeletion.findMany({ select: { firmId: true } })).map((r) => r.firmId.toLowerCase()));
+      const recs = await this.d.db.platFirmDeletion.findMany({ select: { id: true, firmId: true } });
+      const lines = new Set((await this.d.db.auditEvent.findMany({ where: { action: PURGED_ACTION, entity: "plat_firm_deletion", entityKey: { in: recs.map((r) => r.id) } }, select: { firmId: true, entityKey: true } })).map((l) => `${String(l.firmId).toLowerCase()}|${l.entityKey}`));
+      const done = new Set(recs.filter((r) => lines.has(`${r.firmId.toLowerCase()}|${r.id}`)).map((r) => r.firmId.toLowerCase()));   // a record without its line stays due: blocked, alerted (r2 M2r)
       const due = all.filter((f) => !done.has(f.id.toLowerCase()));
       const { failed: lost } = await touchEachFirm(this.d.db, due.map((f) => f.id));
       return { firms: due.filter((f) => !lost.has(f.id.toLowerCase())), unrecorded: lost.size };

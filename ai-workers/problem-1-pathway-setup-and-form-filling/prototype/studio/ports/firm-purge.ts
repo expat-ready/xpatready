@@ -16,6 +16,9 @@
 //    never another firm's, never an activity-log line (BR-1, BR-8: audit is never purged), never platform_firm.
 // 5. It is idempotent: a second call for the same firm deletes nothing and answers NOTHING with 0 rows.
 // 6. The note holds counts and table names only, never a name, an email or an answer (BR-16).
+// 7. tables names every table its purge deletes from: the step purges a firm only when every table with a firm_id column
+//    is named by a registered purger or is one the platform keeps on purpose (review r2 M3: a module missing, or a
+//    module's new table, blocks the purge; the record is final).
 // Legal reading Unconfirmed: no counsel. This folder imports only zod and its own files (case-side contract v0.1 §1 rule 3).
 import { z } from "zod";
 import { FirmId } from "./audit.ts";
@@ -40,8 +43,13 @@ export const PurgeOutcome = z.strictObject({
 }).refine((o) => (o.outcome === "NOTHING") === (o.rows === 0), "NOTHING means 0 rows, PURGED at least 1");
 export type PurgeOutcome = z.infer<typeof PurgeOutcome>;
 
+/** A table name, as the database spells it (rule 7). */
+export const TableName = z.string().regex(/^[a-z][a-z0-9_]*$/, "a table name").max(63);
+
 export interface FirmPurger<Tx = unknown> {
   readonly module: string;
+  /** Every table its purge deletes from (rule 7). */
+  readonly tables: readonly string[];
   kept(tx: Tx, order: PurgeOrder): Promise<KeptRows[]>;
   purge(tx: Tx, order: PurgeOrder): Promise<PurgeOutcome>;
 }
@@ -61,8 +69,10 @@ export function registerPurger<Tx>(list: FirmPurger<Tx>[], purger: FirmPurger<Tx
   const name = ModuleName.safeParse(purger?.module);
   if (!name.success) throw new FirmPurgeRefused(`register: "${String(purger?.module)}" is not a module name`);
   if (typeof purger.purge !== "function" || typeof purger.kept !== "function") throw new FirmPurgeRefused(`register: ${name.data} needs kept and purge functions`);
+  const tables = z.array(TableName).min(1).safeParse(purger.tables);
+  if (!tables.success) throw new FirmPurgeRefused(`register: ${name.data} must name the tables it purges`);
   if (list.some((p) => p.module === name.data)) throw new FirmPurgeRefused(`register: ${name.data} has already registered its purger`);
-  list.push(Object.freeze({ module: name.data, kept: purger.kept.bind(purger), purge: purger.purge.bind(purger) }));
+  list.push(Object.freeze({ module: name.data, tables: Object.freeze([...tables.data]), kept: purger.kept.bind(purger), purge: purger.purge.bind(purger) }));
 }
 
 /** An in-memory registry (tests and the case side's own checks). */
