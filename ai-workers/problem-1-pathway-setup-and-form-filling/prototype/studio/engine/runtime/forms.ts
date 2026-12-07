@@ -32,7 +32,7 @@ export const isGateFact = (f: FormFact) => f.box.includes("#gate:") || f.box.inc
  *  firm record's facts about the representative fill only such a form, so the other forms render without them). */
 type Rendered = { s: Snapshot; people: Participant[]; rows: Row[]; count: number; known: ReturnType<typeof knownOf>["known"]; rendered: ReturnType<typeof render> };
 const renders = new WeakMap<object, Map<string, Rendered>>();
-export const renderCount = { n: 0 }; // read by tests/check_pl1_case_render.ts: how many whole-case renders ran
+export const renderCount = { n: 0 }; // read by tests/runtime/check_pl1_shared_render.ts: how many whole-case renders ran
 function caseRender(s: Snapshot, people: Participant[], answers: Answer[], rows: Row[], today: Date, naming: boolean, editions?: Map<string, string>) {
   const key = `${today.toISOString().slice(0, 10)}|${today.toDateString()}|${naming}|${editions ? JSON.stringify([...editions]) : ""}`;
   let mine = renders.get(answers);
