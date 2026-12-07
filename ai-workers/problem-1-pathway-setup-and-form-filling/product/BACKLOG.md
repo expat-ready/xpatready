@@ -1335,6 +1335,24 @@ Source: capability map draft 5.2 §0 (CAPABILITY-SOURCING-MAP.md, private notes;
 | FOCUS-FRAME | screens | Focus after a save lands on the next frame at every site, not only the one #5586 fixed: `insert()` and the other next-frame focus sites, and the check's stand-in fixed in the same row (Lead 44's answer on #5586, PF120-K-FLAKE) | a browser check per site: focus is in the expected box after the save, twice in a row |
 | PORT-CHECK | tooling | The tooling row asked in #5587 Q7 (Lead 44: "yes, a separate tooling row after the 13"); scope word for word in #5587's Q7 | named in its brief from #5587 Q7; starts after the 13 |
 
+## Third track: production-look rows PL-1 to PL-14 (P-944, 8 Dec; Lead 56 from the read-only production-look research; full rows, citations and dup check word for word in `design/production-look-research-2026-12-08.md` §3, gaps G1-G14)
+| Row | Area | What | Done when (short) | Order |
+|---|---|---|---|---|
+| PL-1 (G1) PERF-CASE | runtime + screens | Case page settles under 2 s on the demo seed (10.4 s today: 27 calls, /prepare 8.7 s); root cause first (P-502), Overview first, other tabs lazy | Overview ≤ 1.0 s, all calls ≤ 2.0 s (isolated copy, median of 3); a CI budget line; mutation: remove the lazy load → fails | start 8 Dec |
+| PL-2 (G3) DEMO-GOLDEN | runtime + tooling | One command resets the demo to the finished story (IR-2c/2d), removes walk residue, "Last reset" line in the Demo menu | after a reset: 4 pipeline stages with values, ≥ 3 of 4 submitted, no test-residue names; nightly proof | start 8 Dec |
+| PL-3 (G12) PRICING-PROOF | screens | Per-plan "what's included" from the plan table, trust strip to /trust, 5-question FAQ, no "(Sample)" in demo mode | browser check: ≥ 3 items per plan from the table; links resolve | start 8 Dec |
+| PL-4 (G7) MAIL-AUTH | deploy (after R1.1 #5684) | Easy DKIM 2048, custom MAIL FROM, DMARC p=none→quarantine, one-click unsubscribe on bulk mail, bounce/complaint handling | a Gmail test send shows SPF, DKIM, DMARC PASS (evidence saved) | with R1.1 |
+| PL-5 (G5) TRUST-EXTRAS | docs + screens (after IR-8 #5631) | Subprocessors with data locations, security.txt, honest SOC 2 readiness line, security overview PDF; Unconfirmed: no counsel | every subprocessor matched to a config key (check fails on unlisted); security.txt served; claims scan passes | after IR-8 |
+| PL-6 (G9) DEMO-VIDEO | product (after IR-1 + PL-2) | Record the 3-minute script on the golden copy; interactive leave-behind (gate STANDARDS §1); 1-page live-demo how-to | video and leave-behind in the private home; 10 scenes, no demo chrome | after IR-1, PL-2 |
+| PL-7 (G2) CLIENT-FR | screens + runtime | Client pages in English and French, switch remembered per client; legal text never machine-translated without a label | phone-size walk of questionnaire and signing in French, only marked items in English; axe clean | 9 Dec |
+| PL-8 (G4) STATUS-PUBLIC | runtime + deploy (after R1.1) | Public status page from health checks and PF-113 maintenance mode (hosted service via STANDARDS §1 gate) | reachable; maintenance shows within 2 min; linked from footer and /trust | after R1.1 |
+| PL-9 (G10) HELP-IN-APP | screens + docs | "?" help on complex steps, static help centre from docs/help/; no up-front tour | each of the 10 demo screens has help; links 200 | 9-10 Dec |
+| PL-10 (G6) TOKENS-ONE | screens (after the IR screen rows land) | One DTCG 2025.10 token file for web, email, PDF; ≤ 5 type sizes; lint on raw hex/px in new code | web, email, PDF build from it; raw-hex count only goes down | after IR rows |
+| PL-11 (G8) A11Y-22 | qa + screens | WCAG 2.2 AA on the 10 demo screens + client pages; accessibility statement | axe 0 serious/critical; keyboard walk recorded; statement live | 9-10 Dec |
+| PL-12 (G11) MIGRATE-OFFER | screens + runtime | CSV import of clients and open matters, stated setup time, offer on Pricing and checklist | 50 clients + 10 matters imported on a new firm; checklist ticks Import | 10 Dec |
+| PL-13 (G13) CLIENT-PAY-SIGN-MOBILE | qa | 375 px walk of signing link and pay step in test mode | journey passes at 375×812, no sideways scroll, targets ≥ 24 px | 9 Dec |
+| PL-14 (G14) PROOF-NUMBERS | product | Generated "by the numbers" strip for pitch and /trust | numbers generated from release and CAPABILITIES, match the API | 10 Dec |
+
 ## Follow-ups of P-916 (5 Dec, the founder's bucket-5 cuts): kept in Release 1 scope after 7 Dec unless the founder says otherwise
 Each row is shaped (dup check, touch list, Done when) when a lane picks it. Source table: `history/lead23-2026-12-05-b5-minimal-done-when.md`.
 
