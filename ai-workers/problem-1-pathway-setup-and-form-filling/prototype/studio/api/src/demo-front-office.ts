@@ -33,7 +33,7 @@ export const readDemoFrontOffice = (file = DEMO_FRONT_OFFICE): DemoFrontOfficeFi
 /** The Owner's staff context, built as the platform guard builds it (platform/identity/service.ts authenticateIn): the
  *  firm's own staff row, refused for a closed or locked firm or a person not ACTIVE; only grants not ended; only firm keys
  *  (FIRM_KEY). Null when any of these fails, so nothing is written in their name (review I2 on IR-2c). */
-async function ownerContext(db: PrismaClient, firmId: string, actorId: string): Promise<StaffContext | null> {
+export async function ownerContext(db: PrismaClient, firmId: string, actorId: string): Promise<StaffContext | null> {
   const staff = await db.platformStaff.findFirst({ where: firmScope(firmId, { actorId }), include: { firm: { select: { key: true, status: true } }, grants: { where: { endedAt: null }, select: { role: true } } } });
   if (!staff || staff.status !== "ACTIVE" || staff.firm.status === "DELETED" || staff.firm.status === "SECURITY_LOCK" || !staff.grants.length) return null;
   const roles = staff.grants.map((g) => g.role);
