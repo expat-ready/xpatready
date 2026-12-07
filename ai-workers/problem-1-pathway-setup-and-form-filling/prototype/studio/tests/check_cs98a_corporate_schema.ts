@@ -7,6 +7,8 @@
 // * DW3 positions approved above requested cannot be stored, equal can;
 // * DW4 firm_id fills itself from app.firm_id with no code passing it; with no firm set nothing is written;
 // * DW5 a corp_case_link (and a position's permit case) to another firm's case is refused, to the firm's own case stored;
+//   a permit case is never the file's own; a named permit case cannot be deleted, a link goes with its target (breaker M1,
+//   m2); a row's firm never changes, even past the wall (breaker m1);
 // * DW6 the migration re-stamps cleanly: applied after every other migration (a later stamp) it gives the same corp_
 //   objects as in stamp order (P-600 (d)); its rollback leaves no corp_ object;
 // * DW7 PF-12's wall: firm B sees none of firm A's rows and cannot write one naming firm A;
@@ -96,11 +98,21 @@ try {
   const lnOwn = asApp(FIRM_A, `insert into corp_case_link (from_case_id, to_case_id, kind, created_by) values ('${A.case1}', '${A.case2}', 'WORKER_PERMIT', 'staff:seed')`);
   const lnX = asApp(FIRM_A, `insert into corp_case_link (from_case_id, to_case_id, kind, created_by) values ('${A.case1}', '${B.case2}', 'WORKER_PERMIT', 'staff:seed')`);
   ok("CS-98a DW5 pass: a link to the firm's own case is stored", lnOwn.ok, lnOwn.err);
-  ok("CS-98a DW5 fail: a link to another firm's case is refused", !lnX.ok && /not a case of this firm/.test(lnX.err), lnX.err);
+  ok("CS-98a DW5 fail: a link to another firm's case is refused by the (to_case_id, firm_id) key", !lnX.ok && /corp_case_link_to_case_id_firm_id_fkey/.test(lnX.err), lnX.err);
   const pcX = asApp(FIRM_A, `update corp_position set linked_case_id = '${B.case2}' where id = '${posA.out}'`), pcOwn = asApp(FIRM_A, `update corp_position set linked_case_id = '${A.case2}' where id = '${posA.out}'`);
-  ok("CS-98a DW5 pass+fail: a position's permit case must be the firm's own", !pcX.ok && /not a case of this firm/.test(pcX.err) && pcOwn.ok, [pcX.err, pcOwn.err]);
+  ok("CS-98a DW5 pass+fail: a position's permit case must be the firm's own (the (linked_case_id, firm_id) key)", !pcX.ok && /corp_position_linked_case_id_firm_id_fkey/.test(pcX.err) && pcOwn.ok, [pcX.err, pcOwn.err]);
+  // Breaker m2: never the file's own case.
+  const pcSelf = asApp(FIRM_A, `update corp_position set linked_case_id = case_id where id = '${posA.out}'`);
+  ok("CS-98a fail (breaker m2): a position's permit case is never the LMIA file's own case", !pcSelf.ok && /corp_position_permit_case/.test(pcSelf.err), pcSelf.err);
   const fromX = asApp(FIRM_A, `insert into corp_case_link (from_case_id, to_case_id, kind, created_by) values ('${B.case1}', '${A.case2}', 'STREAM_CHANGED', 'staff:seed')`);
   ok("CS-98a DW5 fail: a link from another firm's file is refused by the key", !fromX.ok && /foreign key/i.test(fromX.err), fromX.err);
+
+  // Breaker M1: a named case cannot vanish; a link goes with its target.
+  const delNamed = psql(DB, `delete from runtime_case where id = '${A.case2}'`);
+  ok("CS-98a fail (breaker M1): a case named as a position's permit case cannot be deleted (no dangling id)", delNamed.status !== 0 && /corp_position_linked_case_id_firm_id_fkey/.test(delNamed.stderr), delNamed.stderr);
+  sql(`update corp_position set linked_case_id = null where id = '${posA.out}'`);
+  const linksBefore = sql(`select count(*) from corp_case_link where to_case_id = '${A.case2}'`), delFree = psql(DB, `delete from runtime_case where id = '${A.case2}'`);
+  ok("CS-98a pass (breaker M1): once no position names it, the case goes and its links go with it", linksBefore === "1" && delFree.status === 0 && sql(`select count(*) from corp_case_link where to_case_id = '${A.case2}'`) === "0", [linksBefore, delFree.stderr]);
 
   // DW7: the wall.
   const seen = asApp(FIRM_B, `select count(*) from corp_job where case_id = '${A.case1}'`), mine = asApp(FIRM_B, `select count(*) from corp_job`);
@@ -108,6 +120,9 @@ try {
   const forge = asApp(FIRM_B, `insert into corp_officer_contact (firm_id, case_id, at, by, channel, summary, created_by) values ('${FIRM_A}', '${A.case1}', now(), 'Officer', 'phone', 'Sample', 'staff:seed')`);
   const own = asApp(FIRM_B, `insert into corp_officer_contact (case_id, at, by, channel, summary, created_by) values ('${B.case1}', now(), 'Officer', 'phone', 'Sample', 'staff:seed')`);
   ok("CS-98a DW7 pass+fail: firm B writes a contact on its own file, never one naming firm A", own.ok && !forge.ok, [own.err, forge.err]);
+  // Breaker m1: a row's firm never changes, even for a role past the wall (the staff bypass).
+  const move = psql(DB, `set role xr_staff_bypass; update corp_officer_contact set firm_id = '${FIRM_A}', case_id = '${A.case1}' where case_id = '${B.case1}'`);
+  ok("CS-98a fail (breaker m1): moving a row to another firm's file is refused even past the wall", move.status !== 0 && /a row's firm never changes/.test(move.stderr), move.stderr);
   const walled = sql(`select count(*) from pg_class where relname like 'corp\\_%' and relkind = 'r' and relrowsecurity and relforcerowsecurity`);
   ok("CS-98a DW7 pass: all seven corp_ tables have forced row-level security", walled === "7", walled);
 
@@ -127,8 +142,14 @@ try {
       union all select tgname || ':' || tgrelid::regclass::text from pg_trigger where tgrelid::regclass::text like 'corp\\_%' and not tgisinternal
       union all select polname || ':' || polrelid::regclass::text from pg_policy where polrelid::regclass::text like 'corp\\_%') s`, db);
   ok("CS-98a DW6 pass: applied after every other migration, it gives the same corp_ tables, keys, indexes, triggers and policies", shape(DB2) === shape(DB) && shape(DB).split("\n").length > 100);
-  sql(readFileSync(join(MIG, NEW, "rollback.sql"), "utf8"), DB2);
-  ok("CS-98a DW6 pass: its rollback leaves no corp_ table, type or function", sql(`select (select count(*) from pg_class where relname like 'corp\\_%') + (select count(*) from pg_type where typname like 'corp\\_%') + (select count(*) from pg_proc where proname like 'corp\\_%')`, DB2) === "0");
+  // The stamp (review nit 2): later than every migration before it and unique, so a stamp-order apply is the same order.
+  const stamp = NEW.slice(0, 14), before = all.slice(0, all.indexOf(NEW));
+  ok("CS-98a DW6 pass: the stamp is later than every migration before it and unique", before.every((x) => x.slice(0, 14) < stamp) && all.filter((x) => x.slice(0, 14) === stamp).length === 1, { NEW, prev: before.at(-1) });
+  const RB = readFileSync(join(MIG, NEW, "rollback.sql"), "utf8");
+  ok("CS-98a DW6 pass: the rollback names its own folder as found on disk (a re-stamp that leaves the old name fails here)", RB.includes(`'${NEW}'`));
+  sql(`create table if not exists "_prisma_migrations" (migration_name text); insert into "_prisma_migrations" (migration_name) values ('${NEW}')`, DB2);
+  sql(RB, DB2);
+  ok("CS-98a DW6 pass: its rollback leaves no corp_ table, type or function, and clears its own migration row (review nit 3)", sql(`select (select count(*) from pg_class where relname like 'corp\\_%') + (select count(*) from pg_type where typname like 'corp\\_%') + (select count(*) from pg_proc where proname like 'corp\\_%') + (select count(*) from "_prisma_migrations" where migration_name = '${NEW}')`, DB2) === "0");
 } finally {
   for (const d of [DB, DB2]) try { execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", d]); } catch { /* the next run's drop */ }
 }

@@ -1,9 +1,10 @@
 // case-corporate.prisma — the LMIA file's own tables (CS-98a, R1.98; AG-17-3, -7, -12, -14, -22, -26, -37, -43, -44). Owner: the runtime lane.
 // One LMIA file is a case with one corp_job; every other table of the file hangs off that job by (case_id, firm_id), so a
-// row can never name another firm's file and `Case` changes by one slot line only. Every table is firm-owned: firm_id
+// row can never name another firm's file; `Case` gains the job's slot line and two for a position's permit case and a
+// link's target case (breaker M1: keys, not a trigger). Every table is firm-owned: firm_id
 // fills itself from the session's firm (app.firm_id, P-588 (4)), PF-12's forced wall and firm-first gate guard it.
-// The rules Prisma cannot say (checks, the firm match of a linked case or a link's target case, the walls) are in
-// migration <stamp>_cases__cs98a_corporate_tables. Names carry the area prefix `corp_` (P-600 (c)). CS-98a only stores;
+// The rules Prisma cannot say (checks, a row's firm never changing, the walls) are in
+// migration <stamp>_case-corporate__cs98a_lmia_file. Names carry the area prefix `corp_` (P-600 (c)). CS-98a only stores;
 // CS-98b-e write (CS-98b moves current_step). No immigration value is held here as a constant: stream, occupation,
 // channel kind, residence status, outcome and rejection reason are references (keys) to the pack's and the release's
 // tables (CS-98r), never lists in the schema (P-319).
@@ -132,7 +133,7 @@ model CorpPosition {
   status            CorpPositionStatus @default(REQUESTED)
   /// The worker's person record, named before filing or matched after approval.
   workerPartyId     String?            @map("worker_party_id") @db.Uuid
-  /// The worker's own permit case (the firm match is the migration's trigger).
+  /// The worker's own permit case, of the same firm (the key), never the LMIA file's own case (the migration's check).
   linkedCaseId      String?            @map("linked_case_id") @db.Uuid
   permitAppliedOn   DateTime?          @map("permit_applied_on") @db.Date
   permitApprovedOn  DateTime?          @map("permit_approved_on") @db.Date
@@ -145,6 +146,9 @@ model CorpPosition {
 
   job    CorpJob @relation(fields: [caseId, firmId], references: [caseId, firmId], onDelete: Cascade, onUpdate: Restrict)
   worker Party?  @relation("CorpPositionWorker", fields: [workerPartyId, firmId], references: [id, firmId], onDelete: Restrict, onUpdate: Restrict)
+  /// Breaker M1: a key, so the permit case is the firm's own and cannot vanish while named (NO ACTION: a cascade in the
+  /// same statement, as a firm's whole removal, still passes).
+  linkedCase Case? @relation("CorpPositionLinkedCase", fields: [linkedCaseId, firmId], references: [id, firmId], onDelete: NoAction, onUpdate: Restrict)
 
   @@unique([firmId, caseId, sequence])
   @@map("corp_position")
@@ -218,7 +222,7 @@ model CorpOfficerContact {
   @@map("corp_officer_contact")
 }
 
-/// A link from an LMIA file to another case of the same firm (the firm match of the target is the migration's trigger).
+/// A link from an LMIA file to another case of the same firm.
 model CorpCaseLink {
   id         String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   firmId     String           @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
@@ -228,7 +232,9 @@ model CorpCaseLink {
   createdBy  String           @map("created_by")
   createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz
 
-  job CorpJob @relation(fields: [fromCaseId, firmId], references: [caseId, firmId], onDelete: Cascade, onUpdate: Restrict)
+  job    CorpJob @relation(fields: [fromCaseId, firmId], references: [caseId, firmId], onDelete: Cascade, onUpdate: Restrict)
+  /// Breaker M1: the target is a case of the same firm (the key); the link goes with it.
+  toCase Case    @relation("CorpLinkToCase", fields: [toCaseId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
 
   @@unique([fromCaseId, toCaseId, kind])
   @@index([firmId, toCaseId])

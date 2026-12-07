@@ -1,20 +1,24 @@
 -- CS-98a (BACKLOG row CS-98a, R1.98 LMIA case side, P-916; AG-17-3, -7, -12, -14, -22, -26, -37, -43, -44; schema file
 -- prisma/schema/case-corporate.prisma, owner the runtime lane): the LMIA file's own tables, all firm-owned.
 -- Additive: seven new tables, four new enum types, their keys, indexes and checks, one new trigger function and PF-12's wall.
--- No existing table, column, row or function changes (the three new back-relations in cases.prisma are Prisma-only).
+-- No existing table, column, row or function changes (the five new back-relations in cases.prisma are Prisma-only; the
+-- keys into runtime_case, case_client and party add constraints on the new tables only).
 --   * One file = one case with one corp_job (unique case_id). Every other table points at the job by (case_id, firm_id),
 --     so a row can never name another firm's file (contract §8 conditions 1-2); the location by (firm_id, id); the
 --     employer's client by (client_id, firm_id) into case_client; the worker by (worker_party_id, firm_id) into party; a
 --     candidate's channel by (firm_id, case_id, channel_id), so it is on the same file.
 --   * firm_id fills itself from the session's firm (app.firm_id), NOT NULL (P-588 (4)).
 --   * Checks: approved never above requested; figures positive; words not empty; dates in order.
---   * A position's permit case and a link's target case: one SECURITY INVOKER trigger checks they are cases of the row's
---     firm (no key into runtime_case: the row allows `Case` one slot line).
+--   * A position's permit case and a link's target case: keys (linked_case_id, firm_id) and (to_case_id, firm_id) into
+--     runtime_case (breaker M1): the firm's own case only, never left dangling (a link goes with its target; a named permit
+--     case is NO ACTION); a permit case is never the file's own (breaker m2).
+--   * A row's firm never changes, on all seven tables: corp_firm_fixed() (SECURITY INVOKER; breaker m1).
 --   * corp_job.current_step: AG-17-14's nine steps plus CLOSED, default SET_UP, indexed with the firm (Lead 4's amendment).
 --   * PF-12's wall: a forced policy naming the session's firm and the firm-first gate on each table.
 -- New, empty tables: no data statement runs. Rollback: rollback.sql in this folder.
 -- Stamp: to be re-stamped after 20261207110000 (CS-W4 part 3) once #5534 and #5606 merge (Lead 46).
 
+-- CreateEnum
 -- CreateEnum
 CREATE TYPE "corp_step" AS ENUM ('SET_UP', 'EMPLOYER_ONBOARDING', 'EMPLOYER_DOCUMENTS', 'ADVERTISING_RECRUITMENT', 'PREPARATION_QUALITY_CHECK', 'SUBMITTED', 'DECISION', 'WORKERS_PERMITS', 'COMPLIANCE', 'CLOSED');
 
@@ -205,6 +209,9 @@ ALTER TABLE "corp_position" ADD CONSTRAINT "corp_position_case_id_firm_id_fkey" 
 ALTER TABLE "corp_position" ADD CONSTRAINT "corp_position_worker_party_id_firm_id_fkey" FOREIGN KEY ("worker_party_id", "firm_id") REFERENCES "party"("id", "firm_id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 -- AddForeignKey
+ALTER TABLE "corp_position" ADD CONSTRAINT "corp_position_linked_case_id_firm_id_fkey" FOREIGN KEY ("linked_case_id", "firm_id") REFERENCES "runtime_case"("id", "firm_id") ON DELETE NO ACTION ON UPDATE RESTRICT;
+
+-- AddForeignKey
 ALTER TABLE "corp_recruitment_channel" ADD CONSTRAINT "corp_recruitment_channel_case_id_firm_id_fkey" FOREIGN KEY ("case_id", "firm_id") REFERENCES "corp_job"("case_id", "firm_id") ON DELETE CASCADE ON UPDATE RESTRICT;
 
 -- AddForeignKey
@@ -218,6 +225,9 @@ ALTER TABLE "corp_officer_contact" ADD CONSTRAINT "corp_officer_contact_case_id_
 
 -- AddForeignKey
 ALTER TABLE "corp_case_link" ADD CONSTRAINT "corp_case_link_from_case_id_firm_id_fkey" FOREIGN KEY ("from_case_id", "firm_id") REFERENCES "corp_job"("case_id", "firm_id") ON DELETE CASCADE ON UPDATE RESTRICT;
+
+-- AddForeignKey
+ALTER TABLE "corp_case_link" ADD CONSTRAINT "corp_case_link_to_case_id_firm_id_fkey" FOREIGN KEY ("to_case_id", "firm_id") REFERENCES "runtime_case"("id", "firm_id") ON DELETE CASCADE ON UPDATE RESTRICT;
 
 
 -- ---------------------------------------------------------------------------------------------------------------------
@@ -240,31 +250,22 @@ ALTER TABLE "corp_officer_contact" ADD CONSTRAINT "corp_officer_contact_facts" C
   btrim("by") <> '' AND btrim("channel") <> '' AND btrim("summary") <> '' AND btrim("created_by") <> '');
 ALTER TABLE "corp_case_link" ADD CONSTRAINT "corp_case_link_facts" CHECK ("from_case_id" <> "to_case_id" AND btrim("created_by") <> '');
 
--- A position's own permit case and a link's target case are cases of the row's firm (CS-98a DW5). No foreign key: a key
--- into runtime_case would add more lines to `Case` (the row allows one slot line); the trigger checks the firm on insert
--- and on any change of the case column, and the firm column never changes once written. SECURITY INVOKER, search_path
--- pinned with pg_temp last (CS-W2's firm-fill pattern, named in check_pf12_walls' FIRM_FILL_INVOKER): with runtime_case
--- walled later, the caller only sees its own firm's cases, and the firm is compared here in any case.
-CREATE FUNCTION corp_case_same_firm() RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, public, pg_temp AS $fn$
-DECLARE target uuid;
+-- A permit case is never the LMIA file's own case (breaker m2).
+ALTER TABLE "corp_position" ADD CONSTRAINT "corp_position_permit_case" CHECK ("linked_case_id" IS NULL OR "linked_case_id" <> "case_id");
+
+-- A row's firm never changes, on all seven tables (breaker m1: the wall holds the app, this holds every role, as
+-- case_firm_fixed does on the case tables). SECURITY INVOKER, search_path pinned with pg_temp last; reads no table.
+CREATE FUNCTION corp_firm_fixed() RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, public, pg_temp AS $fn$
 BEGIN
-  IF TG_OP = 'UPDATE' AND NEW."firm_id" IS DISTINCT FROM OLD."firm_id" THEN
+  IF NEW."firm_id" IS DISTINCT FROM OLD."firm_id" THEN
     RAISE EXCEPTION '%: a row''s firm never changes', TG_TABLE_NAME USING ERRCODE = 'check_violation';
-  END IF;
-  IF TG_TABLE_NAME = 'corp_case_link' THEN target := NEW."to_case_id";
-  ELSIF TG_TABLE_NAME = 'corp_position' THEN target := NEW."linked_case_id";
-  ELSE RAISE EXCEPTION 'corp_case_same_firm: corp_case_link''s and corp_position''s own trigger only' USING ERRCODE = 'insufficient_privilege';
-  END IF;
-  IF target IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "runtime_case" c WHERE c."id" = target AND c."firm_id" = NEW."firm_id") THEN
-    RAISE EXCEPTION '%: the linked case is not a case of this firm', TG_TABLE_NAME USING ERRCODE = 'foreign_key_violation';
   END IF;
   RETURN NEW;
 END $fn$;
-REVOKE ALL ON FUNCTION corp_case_same_firm() FROM PUBLIC;
-CREATE TRIGGER "corp_case_link_same_firm" BEFORE INSERT OR UPDATE OF "to_case_id", "firm_id" ON "corp_case_link" FOR EACH ROW EXECUTE FUNCTION corp_case_same_firm();
-CREATE TRIGGER "corp_position_same_firm" BEFORE INSERT OR UPDATE OF "linked_case_id", "firm_id" ON "corp_position" FOR EACH ROW EXECUTE FUNCTION corp_case_same_firm();
+REVOKE ALL ON FUNCTION corp_firm_fixed() FROM PUBLIC;
 
--- PF-12's wall on each of the seven tables: a forced policy naming the session's firm and the firm-first gate.
+-- PF-12's wall on each of the seven tables: a forced policy naming the session's firm and the firm-first gate; and the
+-- firm-fixed trigger.
 DO $walls$
 DECLARE t text;
 BEGIN
@@ -273,6 +274,7 @@ BEGIN
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('CREATE POLICY "pf12_firm" ON %I USING ("firm_id" = platform_session_firm()) WITH CHECK ("firm_id" = platform_session_firm())', t);
     EXECUTE format('CREATE TRIGGER "0_pf12_firm_first" BEFORE INSERT OR UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION platform_firm_first(%L)', t, 'firm_id');
+    EXECUTE format('CREATE TRIGGER "corp_firm_fixed" BEFORE UPDATE OF "firm_id" ON %I FOR EACH ROW EXECUTE FUNCTION corp_firm_fixed()', t);
   END LOOP;
 END
 $walls$;
