@@ -375,7 +375,7 @@ try {
     const replies = new MailboxReplies({ db: new Db(), messages: messages as never, audit: audit as never, match: registry });
     // PF-19mi-2b: the parent's record (PROS_A) is the sending agent's own, so they may see it (the front office's rule).
     await db.foProspect.update({ where: { id: PROS_A.id }, data: { ownerStaffId: AGENT2 } });
-    const sendCtx = ctx(A.id, AGENT2, [SEND_EMAIL_KEY]), ownerCtx = ctx(A.id, AGENT, []), noKeyCtx = ctx(A.id, AGENT2, []), bCtx = ctx(B.id, ADMIN, [SEND_EMAIL_KEY, RESOLVE_UNMATCHED_KEY]);
+    const SHOW = "agent/prospect:show", sendCtx = ctx(A.id, AGENT2, [SEND_EMAIL_KEY, SHOW]), ownerCtx = ctx(A.id, AGENT, []), noKeyCtx = ctx(A.id, AGENT2, [SHOW]), bCtx = ctx(B.id, ADMIN, [SEND_EMAIL_KEY, RESOLVE_UNMATCHED_KEY]);
     const outbox = (id: string) => db.msgOutbox.findUniqueOrThrow({ where: { id } });
     const words = () => { const t = `Reply text kept private ${randomBytes(6).toString("hex")}`; SECRET_WORDS.push(t); return t; };
     const status = async (f: () => Promise<unknown>) => { try { await f(); return "200"; } catch (e) { const x = e as { getStatus?: () => number; getResponse?: () => { code?: string; detail?: string } }; return `${x.getStatus?.() ?? String(e)} ${x.getResponse?.()?.code ?? ""} ${x.getResponse?.()?.detail ?? ""}`.trim(); } };
@@ -506,14 +506,14 @@ try {
     // ---------------------------------------------------------------------------------------------- PF-19mi-2b (Lead 48 on #5612)
     // Question 2: a filed email is answered only by someone who may see its record (the front office's own-versus-all rule).
     const nV = fake.sent().length, nVrows = await db.msgOutbox.count();
-    const notMine = await status(() => replies.reply(ctx(A.id, AGENT, [SEND_EMAIL_KEY]), parent.id, { text: "x", idempotencyKey: "v-1" }));
+    const notMine = await status(() => replies.reply(ctx(A.id, AGENT, [SEND_EMAIL_KEY, SHOW]), parent.id, { text: "x", idempotencyKey: "v-1" }));
     const rowsAfterRefusal = await db.msgOutbox.count();
-    const viewAll = await replies.reply(ctx(A.id, AGENT, [SEND_EMAIL_KEY, "agent/prospect:view.all"]), parent.id, { text: words(), idempotencyKey: "v-2" });
+    const viewAll = await replies.reply(ctx(A.id, AGENT, [SEND_EMAIL_KEY, SHOW, "agent/prospect:view.all"]), parent.id, { text: words(), idempotencyKey: "v-2" });
     ok("PF-19mi-2b V1 fail/pass: the send key without sight of the email's prospect → 404, nothing written; with agent/prospect:view.all (everyone sees all on) it is answered",
       notMine.startsWith("404") && rowsAfterRefusal === nVrows && viewAll.state === "QUEUED" && fake.sent().length === nV, { notMine, viewAll: viewAll.state });
     const orphan = await db.msgEmail.create({ data: { firmId: A.id, mailboxId: INFO_A2, direction: "INBOUND", providerMessageId: "manual-case-1", rfcMessageId: "<case1@sample.example>", threadKey: "thread-case1", fromAddress: "client-a@sample.example",
       toAddresses: ["info@firm-a.example"], subject: "s", sentAt: new Date(), filedKind: "case", filedId: crypto.randomUUID(), filedBy: "RULE", filedRule: "case-reference", filedAt: new Date() } });
-    const noOwner = await status(() => replies.reply(ctx(A.id, ADMIN, [SEND_EMAIL_KEY, RESOLVE_UNMATCHED_KEY, "agent/prospect:view.all"]), orphan.id, { text: "x", idempotencyKey: "v-3" }));
+    const noOwner = await status(() => replies.reply(ctx(A.id, ADMIN, [SEND_EMAIL_KEY, SHOW, RESOLVE_UNMATCHED_KEY, "agent/prospect:view.all"]), orphan.id, { text: "x", idempotencyKey: "v-3" }));
     ok("PF-19mi-2b V2 fail: an email filed to a record kind no module answers for (a case, before the case side registers) → 404 even to an Admin; the owner's own mailbox is not asked (S3 own passed on a prospect they do not own)",
       noOwner.startsWith("404") && own.state === "QUEUED", noOwner);
     // Question 3: a +tag form of a suppressed address is refused, on Cc and on To, at write and in the worker.
@@ -566,7 +566,33 @@ try {
     ok("PF-19mi-2b M12 fail/pass: no live row → \"Connect it again\"; the address now another mailbox's → 409 MAILBOX_ADDRESS_ELSEWHERE that names no one and does not promise a reconnect",
       elsewhere.startsWith("409 MAILBOX_NOT_CONNECTED") && taken.startsWith("409 MAILBOX_ADDRESS_ELSEWHERE") && taken.includes(ADDRESS_ELSEWHERE) && !taken.includes("Connect it again") && !taken.includes("agent"), { elsewhere, taken });
     await db.msgMailbox.update({ where: { id: INFO_PERSONAL }, data: { status: "DISCONNECTED", credential: null } });
-    await connect(A.id, "info@firm-a.example", null);
+    const INFO_A4 = await connect(A.id, "info@firm-a.example", null);
+    // Review 2b Important: the lead half of the rule (Leads.visible: own, all, or unassigned with view.all or assign; an
+    // owner no longer active counts as none), on an email filed to a lead by the real front-office matcher.
+    const pLx = await person(A.id, "lead-x@sample.example"), LEAD_X = await lead(A.id, pLx.id);
+    await db.foLead.update({ where: { id: LEAD_X.id }, data: { ownerStaffId: ADMIN } });
+    const lx = mail("lead-x@sample.example", "info@firm-a.example");
+    await sync.syncMailbox(A.id, INFO_A4);
+    const leadMail = (await row(INFO_A4, lx.id))!;
+    const nL = await db.msgOutbox.count();
+    const notOwner = await status(() => replies.reply(ctx(A.id, AGENT2, [SEND_EMAIL_KEY, SHOW, "agent/prospect:assign"]), leadMail.id, { text: "x", idempotencyKey: "l-1" }));
+    const noShow = await status(() => replies.reply(ctx(A.id, ADMIN, [SEND_EMAIL_KEY, "agent/prospect:view.all"]), leadMail.id, { text: "x", idempotencyKey: "l-2" }));
+    const nL2 = await db.msgOutbox.count();
+    const byOwner = await replies.reply(ctx(A.id, ADMIN, [SEND_EMAIL_KEY, SHOW]), leadMail.id, { text: words(), idempotencyKey: "l-3" });
+    await db.platformStaff.update({ where: { id: ADMIN }, data: { status: "DEACTIVATED" } });
+    const assignAfter = await replies.reply(ctx(A.id, AGENT2, [SEND_EMAIL_KEY, SHOW, "agent/prospect:assign"]), leadMail.id, { text: words(), idempotencyKey: "l-4" });
+    const plainAfter = await status(() => replies.reply(ctx(A.id, AGENT, [SEND_EMAIL_KEY, SHOW]), leadMail.id, { text: "x", idempotencyKey: "l-5" }));
+    await db.platformStaff.update({ where: { id: ADMIN }, data: { status: "ACTIVE" } });
+    ok("PF-19mi-2b V3 fail/pass: an email filed to a lead owned by someone else → 404 even with assign, and without agent/prospect:show → 404 even to its owner, nothing written; the owner answers it",
+      leadMail.filedKind === FO_LEAD && leadMail.filedId === LEAD_X.id && notOwner.startsWith("404") && noShow.startsWith("404") && nL2 === nL && byOwner.state === "QUEUED", { notOwner, noShow, byOwner: byOwner.state });
+    ok("PF-19mi-2b V3 pass/fail: once its owner is deactivated the lead is unassigned: answered with agent/prospect:assign, still 404 without assign or view.all",
+      assignAfter.state === "QUEUED" && plainAfter.startsWith("404"), { assignAfter: assignAfter.state, plainAfter });
+    const PROS_A_REC = { kind: FO_PROSPECT, id: PROS_A.id };
+    const fom = new FrontOfficeMailMatcher(new Db()), seer = { firmId: A.id, staffId: ADMIN, keys: [SHOW, "agent/prospect:view.all"] };
+    ok("PF-19mi-2b V4 pass/fail: the real matcher sees an existing lead and prospect with view.all; a lead or prospect that does not exist, or another firm's, is not visible",
+      (await fom.visible(seer, { kind: FO_LEAD, id: LEAD_X.id })) && (await fom.visible(seer, PROS_A_REC)) && !(await fom.visible(seer, { kind: FO_LEAD, id: crypto.randomUUID() }))
+      && !(await fom.visible(seer, { kind: FO_PROSPECT, id: crypto.randomUUID() })) && !(await fom.visible(seer, { kind: FO_PROSPECT, id: PROS_B.id })));
+    await jobs.runDue();
 
     // ---------------------------------------------------------------------------------------------- S4: Gmail's raw message
     let raw = "", sentBody: Record<string, unknown> = {};

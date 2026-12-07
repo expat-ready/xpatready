@@ -11,6 +11,8 @@ import { firmScope, withFirm } from "../../platform/firm-scope.ts";
 
 export const FO_LEAD = "fo-lead", FO_PROSPECT = "fo-prospect";
 const OPEN_LEAD = ["OPEN"] as const;
+/** The key every lead and prospect read requires (PF-19mi-2b: `visible` asks it too). */
+const SHOW_KEY = "agent/prospect:show";
 /** At most this many addresses are compared for one email (MailboxMessage allows 500 To and 500 Cc: all of them). */
 const MAX_ADDRESSES = 1000;
 
@@ -52,9 +54,10 @@ export class FrontOfficeMailMatcher implements MailMatcher {
 
   /** PF-19mi-2b: the front office's own-versus-all rule (sales/common.ts visibilityOf, AG-2-64), as each record's read
    *  applies it: a lead by `sees` with an owner who is no longer active counted as none (Leads.visible); a prospect to all
-   *  with view.all and "everyone sees all", else to its owner (Prospects.seer). */
+   *  with view.all and "everyone sees all", else to its owner (Prospects.seer). Both need agent/prospect:show, as their reads. */
   async visible(v: MailViewer, r: MailRecord): Promise<boolean> {
-    if (r.kind !== FO_LEAD && r.kind !== FO_PROSPECT) return false;
+    // The reads' own route key first (GET leads/:id and prospects/:id, sales/routes.ts; review 2b nit 1).
+    if ((r.kind !== FO_LEAD && r.kind !== FO_PROSPECT) || !v.keys.includes(SHOW_KEY)) return false;
     return withFirm(v.firmId, async () => {
       const ctx = { firmId: v.firmId, staffId: v.staffId, keys: [...v.keys] };
       const vis = await visibilityOf(this.db, ctx);
