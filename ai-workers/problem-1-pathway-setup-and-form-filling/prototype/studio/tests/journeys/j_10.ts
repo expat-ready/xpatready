@@ -406,6 +406,7 @@ try {
   const fill = (path: string, bad?: string) => path.replace(/:[A-Za-z_]+/g, (m) => (m === bad ? "not-a-uuid" : REAL[keyOf(path, m)] || randomUUID()));
   // QA-N6: over-long is one past 20,000 (a message body may hold exactly 20,000: Message many, a follow-up step's body).
   const MB = "a".repeat(1024 * 1024), LONG = "a".repeat(20_001), QLONG = "a".repeat(2_000), PLONG = "a".repeat(600);
+  const PROVIDER_RETURN = /^\/api\/public\/(calendar|mailbox)\/callback$/;
   const declared = await declaredFields();
   // The reviewed by-design exceptions (each with its written reason, awaiting the tech lead) are not counted as failing.
   const excepted = new Set(Object.keys((JSON.parse(readFileSync(join(STUDIO, "tests", "pf28-allow-list.json"), "utf8")) as { exceptions?: { probes?: Record<string, string> } }).exceptions?.probes ?? {}));
@@ -489,9 +490,10 @@ try {
       let qfields = qd ?? [];
       if (qd === null && qhow === "unread") { const e = await ask(method, fill(d.path), { token, body: d.body ? "{}" : undefined }); qfields = e.status === FIELD_ERROR_STATUS ? Object.keys((e.body?.fields as object) ?? {}) : []; }
       for (const f of qfields) {   // every key, no cap
-        // QA-863: the calendar provider's return holds each key up to 4,096 by design (a provider's state and code,
-        // front-office/calendar/routes.ts:63), so its over-long is one past that; every other query key stays at 2,000.
-        const l = await ask(method, `${fill(d.path)}?${f}=${d.path === "/api/public/calendar/callback" ? "a".repeat(4_097) : QLONG}`, { token, body: d.body ? "{}" : undefined });
+        // QA-863: a provider's return (calendar, mailbox) holds each key up to 4,096 by design (a provider's state and code:
+        // front-office/calendar/routes.ts:63, platform/messages/mailbox/routes.ts:31), so its over-long is one past that;
+        // every other query key stays at 2,000.
+        const l = await ask(method, `${fill(d.path)}?${f}=${PROVIDER_RETURN.test(d.path) ? "a".repeat(4_097) : QLONG}`, { token, body: d.body ? "{}" : undefined });
         if (l.status === FIELD_ERROR_STATUS && named(l, f) && NOT_TEXT.test(wordsOf(l, f))) continue;   // a number or list key, not text
         // QA-N6: the reader gives a method's every parse to each of its inputs (PUT /api/front-office/me/video parses its body
         // and its empty query in one method), so a body field can be listed as a query key: the route refusing it as not a
