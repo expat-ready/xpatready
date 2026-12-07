@@ -1,0 +1,2 @@
+Entry points: FO-11 part (d) (L-11i): the settings `PLATFORM_WHATSAPP_APP_SECRET` and `PLATFORM_WHATSAPP_VERIFY_TOKEN` (secret, optional; `whatsapp.appSecret`, `whatsapp.verifyToken`); `messages/channels/whatsapp/statuses.ts` `applyWhatsAppStatus(tx, firmId, status)` (Meta's delivered, read and failed on the firm's own WhatsApp outbox row `whatsapp:<wamid>`, forward only, one event per status).
+Tests: `tests/check_fo11_whatsapp_inbound.ts`.

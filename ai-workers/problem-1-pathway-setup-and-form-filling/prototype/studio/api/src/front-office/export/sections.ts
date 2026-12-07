@@ -38,6 +38,7 @@ export const FO_TABLES: readonly TableSpec[] = [
   ["retainer-fee-rows", "Retainer fee rows", "FoRetainerFeeRow"], ["signature-requests", "Signature requests", "FoSignatureRequest"], ["signers", "Signers", "FoSigner", undefined, ["code_sha256", "session_sha256"]],
   ["signing-documents", "Documents sent for signing", "FoSigningDocument"], ["signing-evidence", "Signing evidence (sealed documents and audit trails)", "FoSigningEvidence"],
   ["client-updates", "Updates sent to clients", "FoClientUpdate"], ["portal-activity", "Client portal activity", "FoPortalActivityEvent"],
+  ["whatsapp-messages", "WhatsApp messages people sent to the firm", "FoWaMessage"],   // FO-11 (d)
   ["assessment-facts", "Assessment answers", "FoAssessmentFact"], ["assessments", "Eligibility assessments", "FoAssessment"],
   ["assessment-overrides", "Assessment overrides", "FoAssessmentOverride"], ["assessment-reviews", "Assessment reviews", "FoAssessmentReview"],
   ["assessment-client-copies", "Assessment client copies", "FoAssessmentShare"],   // AS-2c
