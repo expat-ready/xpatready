@@ -16,7 +16,7 @@ import { mkdirSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { chromium, type Locator, type Page } from "playwright";
-import { plainWords } from "../web/src/runtime/plain-words.ts";
+import { plainWords, taggedWords } from "../web/src/runtime/plain-words.ts";
 import { CLIENT, PORT, agent, answer, call, confirmAll, fillEverything, filingOf, firms, needVisitorVisa, openCase, prepare, readinessOf, sql, yearsAgo } from "../acceptance/lib/m3.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 
@@ -109,7 +109,7 @@ ok("QA-229 pass: no form row of the Prepare application panel says \"Ready to fi
 await state("not-ready");
 
 // Ready to file is refused (409) and names the same lines.
-const before = [...(rd?.blocks ?? []), ...(rd?.warns ?? [])].map((l) => l.words);
+const before = [...(rd?.blocks ?? []), ...(rd?.warns ?? [])].map(taggedWords);   // IR-9: a critical line reads "Must fix: …", never "CRITICAL:"
 await press(filing().locator("[data-mark-ready]"));
 const refused = filing().locator("[data-not-ready]");
 await refused.waitFor({ timeout: 15_000 }).catch(() => null);
@@ -140,7 +140,7 @@ ok("keyboard: Cancel gives the focus back to the line's \"Pass with a reason…\
 const other = await call("POST", `/runtime/filings/${fid}/warnings/${firstWarn.code}/pass`, { reason: "Sample: checked with the client by phone (0)", key: firstWarn.key }, officer);
 await press(filing().locator("[data-mark-ready]"));
 await p.waitForTimeout(1500);
-const nowOpen = [...((await read()).rd?.blocks ?? []), ...((await read()).rd?.warns ?? [])].map((l) => l.words);
+const nowOpen = [...((await read()).rd?.blocks ?? []), ...((await read()).rd?.warns ?? [])].map(taggedWords);
 const staleListed = await words(filing().locator("[data-not-ready] li"));
 ok("F1 fail (stale tab): a refused Ready to file stays on the screen after the refresh, with the server's words and the lines open now; the passed line is gone from the list",
   other.status === 200 && await filing().locator("[data-not-ready]").isVisible() && [...staleListed].sort().join("\n") === [...nowOpen].sort().join("\n") && (await lineOf(firstWarn).count()) === 0, { other: other.status, staleListed, nowOpen });
