@@ -33,3 +33,9 @@ The demo's Assess lists the five streams in a browser check; the walk passes twi
 
 ## Re-score, 7 Dec ~20:3x IST (Q-107b, requeue of #5763 for Lead 54)
 Main 1001bdda5 merged into this branch (P-270); every other row kept as main has it. #5766 (QA-908, the demo loads the five provincial streams) is open, not merged; no change on main since 9441afefe to start.sh, tests/runtime/setup_provincial_streams.ts or samples/provincial-streams. Verdict: **Partial (unchanged)**, clause 1 not, clause 2 confirmed; waiting part #5766. No walk (nothing changed to walk). Live AI off, US$0.
+
+## Works, 7 Dec ~22:2x IST (Q-107b, for Founder desk 5 / Lead 55; main dc658188a)
+#5766 (QA-908) merged as 0d929caf1; main dc658188a merged into this branch (only R1.107 kept from the branch).
+* Fresh isolated copy of dc658188a (:4471, live AI off, US$0), set up as the demo is: `check_qa908_demo_streams.ts --setup` 10/10 (Reset to the six; start.sh's streams step "all loaded"; Assess offers Alberta, BC, Manitoba, Ontario, Saskatchewan, each "Assessment only"), then read-only 8/8 twice (`check_dc658188a_run*.txt`). One earlier try stopped at sign-in (copy started without PLATFORM_IDENTITY=local); not a product defect.
+* GitHub's runners (P-339): walks 47868038193 job 146799805208, j_107 23/23 on 0d929caf1; dc658188a changes only qa records after it.
+* Clauses 2/2 confirmed. Verdict: **Works**. QA-908 closed. Not walked on the shared demo :4400 (a cloud lane cannot reach it): the founder's next sample there is the human check.
