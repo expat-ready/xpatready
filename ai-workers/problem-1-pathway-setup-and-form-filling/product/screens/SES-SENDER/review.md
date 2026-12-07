@@ -85,3 +85,55 @@ New in this diff:
 Moving the round-1 questions (sandbox recipient check, edge production sending from the founder's address, DMARC, a deploy-time required-settings guard) to the PR body for the tech lead is accepted (REVIEW.md §1, left-out work is named). On this risky PR (§5) the one Important is fixed, so nothing blocks.
 
 Reviewer: Approve 8c4b54fa65282e35add2877ec38ceb5bed17139a
+
+## Fresh reviewer, whole head e942e15c5a
+
+Head reviewed: `e942e15c5a11ed2e1b64b69fa6b032eb131302e9` (verified with `git rev-parse HEAD`). Whole change against main: `git diff origin/main...e942e15c5a`, main merged in at 72d19bf6d1. I formed my view before reading the rounds above. Rules: root `REVIEW.md`, §6 "Fresh reviewer". This is a **risky PR** (§5): it changes deploy/cdk pipeline files, an IAM grant and the shared settings contract. It is not a screen, so **Journey score: not applicable** (no UI path changes).
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+### What I ran (no AWS, no network, no model calls, no server on :4400)
+* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf5v_signup_mail.ts`: **27 passed, 0 failed** (SES-SENDER S1-S3).
+* `deploy/cdk` `npm test`: **260 pass, 0 fail** (main's merged tests included, plus the 6 tests in `ses-sender.test.ts`).
+* `grep` over `studio/` for every fixture or launcher that sets `PLATFORM_ENVIRONMENT=test|production` without `PLATFORM_SES_SENDER`. Each hit is safe:
+  * Most never call the loader with a full config (`chooseFiles`, `auditArchiveOf`, the stripe-setup script, `process.env` toggles on a local copy).
+  * Some expect a refusal: `j_15`, `check_r143p0_google_client:32`.
+  * `check_pf4s_system_signin` uses `local`.
+  * `tools/first-owner.ts` runs as the service's own task definition, which now carries the sender.
+  * The migration task runs `prisma migrate deploy` only, so it never loads the config.
+  * `secrets-proof` checks only secret settings, and the sender is not one.
+* `.github/workflows`: `deploy.yml` changes the image only (the previous template). `deploy-synth.yml` runs `npm run synth` without context (domain mode), where the sender defaults to `no-reply@<domain>`. **No CI synth or deploy breaks.**
+* Every email address the diff adds is a Sample or role address. No personal address is in the change (AGENTS.md rule 5).
+
+### "Done when", checked
+| Claim | Proved by | Holds? |
+|---|---|---|
+| Test or production without a sender (or a blank one) stops the start-up | check_pf5v S1, against `settings.ts:65` (`s(…)`, required outside local) | Yes |
+| `emailAdapter` passes the sender to `sesEmail` | S3 builds the adapter from `loadPlatformConfig` output, with recorded SES answers, and checks the From header. The PR's mutation note says S3 turns red without `channels.ts:21` | Yes |
+| CDK sets it; synth names the sender | `ses-sender.test.ts` F3, edge and domain passes (`service.ts:174`, `:291`) | Yes |
+| The service checks are not blind | each rule fails a planted broken copy: missing, doubled, off-domain or named sender; widened, extra-action, moved, second or other-role grant | Yes |
+
+### My own checks
+* **IAM:** `service.ts:349` grants `ses:SendEmail` and `ses:SendRawEmail` on `arn:${Partition}:ses:ca-central-1:${AccountId}:identity/<sender>` only, and only on the service's task role. The grant exists only with no domain. A domain stack keeps `identity.grantSendEmail` on its own domain identity.
+* **Guards:** in no-domain mode, `senderFindings` pins exactly one plain-Allow SES statement and refuses an SES grant inline on a role. The bypass guard's extra allowance (`checks.ts:547`) admits only that exact ARN, for an address the stack's own task sets, and only with both send actions. Its looser address regex is backed by `senderFindings`' anchored pattern.
+* **I found no bypass.** A ManagedPolicy holding SES would not be seen by `senderFindings`, but main's no-domain check had the same scope, so the diff adds no gap.
+* **`xr:sesSender` as CDK context:** I agree with it. Synth stops in words without it (`sesSenderOf`), CLI context is not written to `cdk.context.json`, and the address stays out of the repository. `estate.ts:151` never gives the context to production in domain mode. In edge mode production takes it too (see Questions).
+* **Conflict resolution in the merge (72d19bf6d1):** all three files are correct, with both sides kept.
+  * `service-checks.ts`: the import line holds main's `STAFF_REFRESH_MINUTES` and this PR's `SES_SENDER_PATTERN` and `SES_SEND_ACTIONS`.
+  * `edge.test.ts`: main's PF-4br refresh-token exclusion and this PR's sender exclusion run one after the other. No hash was re-stamped, and the "nothing else moves" test still passes on both domain and F3 stacks. The sender exclusion removes only the exact two-action statement on an address identity in ca-central-1. A domain identity has no `@`, so it is untouched.
+  * `RUNBOOK-deploy.md`: main's smoke staff user section is kept. The edge line carries `xr:sesSender` in both the staging command and the four production values. The "stack first, image second" bullet (`:87`) names the failure and the order.
+  * The merge also gives main's new production fixture (`check_demo_menu_browser.ts`) the Sample sender.
+* **Start-up and deploy:** the first image deploy after merge fails safely (the circuit breaker rolls it back) until the hand `cdk deploy` runs. That order is written where deploys are run (`RUNBOOK-deploy.md:87`), in the RUNBOOK-secrets row and in the PR's founder steps.
+
+### Findings
+**1. Nit: stale "same three context values" in the CDK README.** Bug class: **stale deploy instruction**. `deploy/cdk/README.md:110` still says a production deploy on edge carries "the same three context values". RUNBOOK-deploy.md:49 was updated to four, with `xr:sesSender`. Synth stops with a message that names the missing flag, so nothing breaks. Fix: say "the same four context values (with `-c xr:sesSender=<…>`)".
+
+### Questions (left-out work; already in the PR body, so not repeated as findings)
+* SES sandbox: IAM may also check the recipient's identity, so the grant would cover only mail to the sender's own address. The A5 walk should test this first.
+* Production on edge would send client email from the founder's own address.
+* DMARC alignment of the founder's address when DKIM signs as amazonses.com.
+* A deploy-time required-settings guard in `deploy.yml`.
+
+I agree that each needs a Lead row or answer, not a change to this PR.
+
+Fresh reviewer: Approve e942e15c5a11ed2e1b64b69fa6b032eb131302e9

@@ -81,9 +81,17 @@ Size: about 300 changed lines across 26 files. Most are test fixtures (one Sampl
 
 Stop rule: stop after 3 tries on any one failing check, and report the exact error on this PR.
 
-REVIEW_SECTION
+**Review** (Opus reviewers; record: `product/screens/SES-SENDER/review.md`):
+- Round 1, on 85e0629760: Changes, with 1 Important and 3 Nits. Important 1 (the deploy order was missing from `RUNBOOK-deploy.md`) and all 3 Nits were fixed in 8c4b54fa65. The drift test fails when the pattern is mutated.
+- Round 2, diff only (85e0629760..8c4b54fa65): Approve, 0 Important. Its Nit R2-1 (the staging edge command lacked `xr:sesSender`) was fixed in the merge, 72d19bf6d1.
+- After main was merged in (Lead 57), a **fresh reviewer read the whole head** e942e15c5a against main (REVIEW.md §6): Approve, with 0 Important and 1 Nit. The conflict resolution is correct, with both sides kept, and every fixture without a sender is safe. The grant and the guards are tight, and no check is blind.
+- The fresh reviewer's Nit F-1 is left open on purpose: `deploy/cdk/README.md:110` still says edge production deploys carry "the same three context values". It should say four, with `xr:sesSender`. Synth names the missing flag, so nothing breaks, and fixing it would void the approval for one doc line. It goes in the next PR that touches the README.
+- Breaker: not run. The change touches no screen, money, app permission or schema, and the IAM grant's planted fails are in `ses-sender.test.ts`.
+- Every commit after e942e15c5a is records only (`product/qa/reviews/claude-runtime-ses-sender.*`, `product/screens/SES-SENDER/`). The lines to post are staged in `product/qa/reviews/claude-runtime-ses-sender.pr-comments.md`.
 
-Reviewer: APPROVE_LINE
+Fresh reviewer: Approve e942e15c5a11ed2e1b64b69fa6b032eb131302e9
+
+Reviewer: Approve e942e15c5a11ed2e1b64b69fa6b032eb131302e9
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
