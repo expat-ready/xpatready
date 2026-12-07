@@ -199,3 +199,26 @@ Not re-run (diff-only round). The only visible change is that, on the case page,
 
 **Verdict: Approve.** There is no open Important.
 Fresh reviewer: Approve c31ffe7e179b6743a1b94f138e41afa20bb1519b
+
+## Round 6 (diff only: K13 words)
+0 Important, 0 Nit, 0 Pre-existing.
+
+A fresh reviewer context read only `git diff 829e6f65f5 f700cfbced -- …/prototype/studio` (829e6f65f5 is records only after the approved code head c31ffe7e17; 1694ca5143 after f700cfbced is records only, a comments file). The diff changes one constant, `QUESTIONNAIRE_WORDS` in `web/src/runtime/cases.tsx:390-392`: the eight Overview words for the client questionnaire card's state now begin "Client questionnaire:" instead of "Questionnaire:". This is a fix PR. It fixes the **root cause** of batch #5829 (run 47862339977) shard 7's failure in `tests/check_k13_names_browser.cjs` ("Questionnaire as a module or tab name"): the page showed the old bare name, and the fix uses the current name, Client questionnaire (P-271). It does not loosen K13's rule or move the test.
+
+### Evidence run
+* **Every new string passes K13.** I ran K13's rule from `tests/check_k13_names_browser.cjs:25`, `/(?<!(Smart|Client|Prospect) )\bQuestionnaire\b(?! \()/`, in node against all seven distinct new strings, together with the neighbouring old-name rules (`Questionnaires`, `Your questionnaire`, `client's questionnaire`). All seven pass. The capital-Q word no longer appears, and "Client questionnaire" matches none of those rules.
+* **No test pins the old words.** `grep -rn "Questionnaire: " …/studio/tests` returns nothing, and the same grep over `web/src` also returns nothing. A case-insensitive grep for `questionnaire:` finds only "Remove from questionnaire: …" button names in `check_qa92_95_browser.cjs` and `qa/check_qa_qn_1029.cjs`, which this diff does not touch. `check_ir6_case_overview_browser.ts` reads the state from `data-overview-questionnaire` and does not read the text. Its "still owes answers" line (`:107`) checks `data-overview-next`, not these words.
+* **Where the words are used.** `QUESTIONNAIRE_WORDS` is read only at `cases.tsx:483`, and the `data-overview-questionnaire` attribute there is unchanged.
+* I did not start an isolated copy, at the caller's request. The builder reports K13 125/125 and `check_ir6_case_overview_browser.ts` 46/46 with the fix. The change is string literals only, so no typecheck is affected.
+
+### Earlier findings
+None was open as an Important at c31ffe7. N-5 and N-6 are optional Nits, and this diff does not touch them.
+
+### New findings (in this diff)
+None.
+
+### Journey score
+Not re-run (diff-only round). The only visible change is the Overview's questionnaire line, which now reads "Client questionnaire: …". The earlier score stands.
+
+**Verdict: Approve.** There is no open Important.
+Fresh reviewer: Approve f700cfbced86bc01a310b070951fe2cecb8349bd
