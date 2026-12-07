@@ -1,0 +1,24 @@
+// platform-firm-closure.prisma — the record that a closed firm's live data was deleted. Owner: Lead B (platform, P-559).
+// PF-11c part 2 (map rows 105 and 22; R1.105; SA-2-21): one row per firm, written once by the purge step
+// (api/src/platform/firm-closure/purge.ts) in the same transaction as the purge; never changed or deleted after.
+// The firm is PF-3's record: checked by PF-12's firm-first trigger, never a relation (platform.prisma is not changed).
+// Checks in migration 20261207060000_shared__pf11c_firm_deletion.
+
+/// The deletion record SA-2-21 asks for: the firm, when its live data was deleted, the write-once archive keys that hold
+/// its copy, the modules purged (with their row counts) and the date the last backup copy expires (deleted at + 35 days).
+model PlatFirmDeletion {
+  /// The purge's deletionId (PurgeOrder.deletionId, ports/firm-purge.ts).
+  id              String   @id @db.Uuid
+  firmId          String   @unique @map("firm_id") @db.Uuid
+  deletedAt       DateTime @map("deleted_at") @db.Timestamptz
+  /// The closure's archive copy (part 1) first, then the purge's copy of floored rows (empty when nothing was floored).
+  archiveKeys     String[] @map("archive_keys")
+  /// Each registered module, in the order it ran.
+  modulesPurged   String[] @map("modules_purged")
+  /// { "<module>": { "outcome": "PURGED" | "NOTHING", "rows": n } }: counts only (BR-16).
+  purged          Json
+  /// deleted_at + 35 days (SA-2-21: backup copies are purged within 35 days of the deletion).
+  backupExpiresAt DateTime @map("backup_expires_at") @db.Timestamptz
+
+  @@map("plat_firm_deletion")
+}

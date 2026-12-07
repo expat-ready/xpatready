@@ -5,17 +5,23 @@
 //  * link: files the email to one real record of the firm (the module that owns its kind says so), by STAFF, in one
 //    action; with `learnAddress` ("Add this address to [record]?" accepted) the sender's address is kept
 //    (msg_address_link), so the next email from it files itself; never the firm's own mailbox address;
+//  * PF-19ms (R1.52; challenge M3, M4, M7): the list shows its total and pages (PAGE at a time, a cursor, never a silent
+//    cap), each entry names the mailbox it came through, masked ("via ••••@firm.example"), and its suggestions only as
+//    records the person may open (MailMatchRegistry.visible: the owning module's own read rule), with their labels and how
+//    many more there are; Link needs agent/communication:resolve-unmatched for every entry, one's own personal ones too
+//    (AG-10-68 rule 7: filing follows the role's normal permissions), and a record the person may open;
 //  * linking writes one audit line of the one event type for linking, moving and un-filing, `mail.refiled` (SA-11-39's
 //    MAIL_REFILED, "name proposed; build confirms"), with ids only: never a subject, a body or an address (SA-11-37).
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import type { AuditPort } from "../../../../../../ports/audit.ts";
-import { mailAddress, MailRecord, type MailMatchRegistry } from "../../../../../../ports/mail-match.ts";
+import { mailAddress, MailRecord, type MailMatchRegistry, type MailRecordLabel } from "../../../../../../ports/mail-match.ts";
 import { MailboxAddress } from "../../../../../../ports/mailbox.ts";
 import { firmAddresses, isFirmAddress } from "./sync.ts";
+import { maskMailbox } from "../connections.ts";
 import type { Db } from "../../../../core.ts";
 import { firmScope, withFirm } from "../../../firm-scope.ts";
-import { problem, type StaffContext } from "../../../identity/keys.ts";
+import { forbidden, problem, type StaffContext } from "../../../identity/keys.ts";
 import { parseInput } from "../../../http/input.ts";
 
 type Tx = Prisma.TransactionClient;
@@ -23,8 +29,23 @@ export const RESOLVE_UNMATCHED_KEY = "agent/communication:resolve-unmatched";
 export const REFILED = "mail.refiled";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const LinkBody = z.strictObject({ record: MailRecord, learnAddress: z.boolean().default(false) });
+/** PF-19ms: entries per page (Sample). */
+export const PAGE = 50;
+/** PF-28: the list's query; a cursor is the last entry's own (created, id), as the list gave it. */
+export const ListQuery = z.strictObject({ cursor: z.string().max(200).regex(/^[A-Za-z0-9_-]+$/, "a cursor from the list").optional() });
+const encodeCursor = (at: Date, id: string) => Buffer.from(`${at.toISOString()}|${id}`, "utf8").toString("base64url");
+function decodeCursor(c: string): { at: Date; id: string } | null {
+  const [iso, id] = Buffer.from(c, "base64url").toString("utf8").split("|");
+  const at = new Date(iso ?? "");
+  return Number.isNaN(at.getTime()) || !id || !UUID.test(id) ? null : { at, id: id.toLowerCase() };
+}
 
-export type UnmatchedView = { id: string; emailId: string; mailbox: "FIRM" | "PERSONAL"; from: string; subject: string | null; sentAt: string; suggestions: MailRecord[] };
+export type UnmatchedView = { id: string; emailId: string; mailbox: "FIRM" | "PERSONAL"; via: string; from: string; subject: string | null; sentAt: string;
+  /** The suggested records this person may open, labelled; `moreSuggestions` counts the rest they may open beyond the shown ones. */
+  suggestions: MailRecordLabel[]; moreSuggestions: number };
+export type UnmatchedPage = { total: number; items: UnmatchedView[]; next: string | null; canLink: boolean };
+/** Suggestions shown per entry (msg_unmatched keeps at most 20, MAX_SUGGESTIONS; #5432 question 6). */
+export const SHOWN_SUGGESTIONS = 20;
 const notFound = (): never => problem(404, "Not found", "No such email in your Unmatched inbox.", { code: "NOT_FOUND" });
 
 export class UnmatchedInbox {
@@ -35,27 +56,47 @@ export class UnmatchedInbox {
     return { OR: [{ ownerStaffId: ctx.staffId }, ...(ctx.keys.includes(RESOLVE_UNMATCHED_KEY) ? [{ ownerStaffId: null }] : [])] };
   }
 
-  /** Open entries this person may see, newest first. */
-  async list(ctx: StaffContext): Promise<UnmatchedView[]> {
+  /** Open entries this person may see, newest first, a page at a time, with the total. */
+  async list(ctx: StaffContext, query: unknown = {}): Promise<UnmatchedPage> {
+    const { cursor } = parseInput(ListQuery, query ?? {});
+    const after = cursor ? decodeCursor(cursor) : null;
+    if (cursor && !after) problem(422, "Check the list", "That page of the list is not valid: open Unmatched again.", { code: "BAD_CURSOR", fields: { cursor: "Open Unmatched again." } });
     return withFirm(ctx.firmId, async () => {
-      const rows = await this.d.db.msgUnmatched.findMany({ where: firmScope(ctx.firmId, { state: "OPEN" as const, email: { mailbox: this.seen(ctx) } }), orderBy: [{ createdAt: "desc" }, { id: "asc" }], take: 200,
-        select: { id: true, suggestions: true, email: { select: { id: true, fromAddress: true, subject: true, sentAt: true, mailbox: { select: { ownerStaffId: true } } } } } });
-      return rows.map((u) => ({ id: u.id, emailId: u.email.id, mailbox: u.email.mailbox.ownerStaffId ? "PERSONAL" as const : "FIRM" as const, from: u.email.fromAddress, subject: u.email.subject, sentAt: u.email.sentAt.toISOString(),
-        suggestions: z.array(MailRecord).catch([]).parse(u.suggestions) }));
+      const where = { state: "OPEN" as const, email: { mailbox: this.seen(ctx) } };
+      const [total, rows] = await Promise.all([
+        this.d.db.msgUnmatched.count({ where: firmScope(ctx.firmId, where) }),
+        this.d.db.msgUnmatched.findMany({ where: firmScope(ctx.firmId, { ...where, ...(after ? { OR: [{ createdAt: { lt: after.at } }, { createdAt: after.at, id: { gt: after.id } }] } : {}) }),
+          orderBy: [{ createdAt: "desc" }, { id: "asc" }], take: PAGE + 1,
+          select: { id: true, createdAt: true, suggestions: true, email: { select: { id: true, fromAddress: true, subject: true, sentAt: true, mailbox: { select: { ownerStaffId: true, address: true } } } } } }),
+      ]);
+      const page = rows.slice(0, PAGE);
+      const viewer = { firmId: ctx.firmId, staffId: ctx.staffId, keys: ctx.keys };
+      const items: UnmatchedView[] = [];
+      for (const u of page) {
+        const seen = await this.d.match.visible(viewer, z.array(MailRecord).catch([]).parse(u.suggestions));
+        items.push({ id: u.id, emailId: u.email.id, mailbox: u.email.mailbox.ownerStaffId ? "PERSONAL" : "FIRM", via: maskMailbox(u.email.mailbox.address), from: u.email.fromAddress, subject: u.email.subject, sentAt: u.email.sentAt.toISOString(),
+          suggestions: seen.slice(0, SHOWN_SUGGESTIONS), moreSuggestions: Math.max(0, seen.length - SHOWN_SUGGESTIONS) });
+      }
+      const last = page.at(-1);
+      return { total, items, next: rows.length > PAGE && last ? encodeCursor(last.createdAt, last.id) : null, canLink: ctx.keys.includes(RESOLVE_UNMATCHED_KEY) };
     });
   }
 
   /** Files the entry's email to `record` in one action; optionally learns the sender's address for it. */
   async link(ctx: StaffContext, id: string, body: unknown): Promise<{ linked: true; learned: boolean }> {
+    if (!UUID.test(id)) return notFound();   // PF-28: a malformed id is the one 404, before the body
     const { record, learnAddress } = parseInput(LinkBody, body ?? {});
-    if (!UUID.test(id)) return notFound();
+    // PF-19ms (challenge M4): filing follows the role's permissions, for one's own personal entries too.
+    if (!ctx.keys.includes(RESOLVE_UNMATCHED_KEY)) forbidden("Your role can't file emails — ask a colleague.");
     return withFirm(ctx.firmId, async () => {
       const u = await this.d.db.msgUnmatched.findFirst({ where: firmScope(ctx.firmId, { id: id.toLowerCase(), email: { mailbox: this.seen(ctx) } }),
         select: { id: true, state: true, email: { select: { id: true, fromAddress: true } } } });
       if (!u) return notFound();
       if (u.state !== "OPEN") problem(409, "Already resolved", "This email was already linked or dismissed.", { code: "RESOLVED" });
       const owner = this.d.match.ownerOf(record.kind);
-      if (!owner || !(await owner.exists(ctx.firmId, record))) problem(404, "Not found", "No such record in your firm.", { code: "RECORD_NOT_FOUND" });
+      // PF-19ms (challenge M3): a record the person may open (the owning module's own read rule), else the same not-found.
+      if (!owner || !(await owner.exists(ctx.firmId, record)) || !(await this.d.match.visible({ firmId: ctx.firmId, staffId: ctx.staffId, keys: ctx.keys }, [record])).length)
+        problem(404, "Not found", "No such record in your firm.", { code: "RECORD_NOT_FOUND" });
       const own = await firmAddresses(this.d.db, ctx.firmId);
       const address = mailAddress(u!.email.fromAddress);
       // Only an address msg_address_link can hold (plain ASCII, review r1 nit 3); any other is not learned, never a 500.
