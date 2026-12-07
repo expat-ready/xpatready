@@ -18,7 +18,7 @@ What could break: the door's answer gains `brand` (every state) and `summary` (w
 |---|---|---|---|
 | B1 | The licence number before the code breaks AG-1-31 and FO-6-4 rule 2; the conflict was routed to the tech lead, not the founder | BR-6: licence only with a live door session; §6 three licence test lines; §7 question to the founder | `door.ts` `summary(f, live)`; BR-6 four lines in `check_ir7_door_brand`; CB-2/CB-3 in the browser |
 | M1 | BR-2's "as printed" premise is false: merge values hold the representative's facts whether or not the template prints them | BR-2 "held with the sent version" | BR-2 pass and fail (credential changed after send → unchanged) |
-| M2 | Fees before the code go beyond the email and FO-6cs's recorded answer, unstated | BR-1 gate; §7 question | Fees before the code, as recommended; the founder's answer pending (below) |
+| M2 | Fees before the code go beyond the email and FO-6cs's recorded answer, unstated | BR-1 gate; §7 question | Fees before the code: the founder's decision (below) |
 | M3 | Part B cannot draw the firm header without touching the Studio frame | §7 part B note; touch list B | Part B not in this PR; `components/frame.tsx` untouched |
 | m1 | BR-8's wording against the facts | BR-9 | BR-9 line (firm key only inside image links) |
 | m2 | Firm status | BR-7 (no `publicFirm`), BR-7 test, §4 suspended-firm state | `publicBrandOf` without `publicFirm`; BR-7 lines |
@@ -46,8 +46,8 @@ Docs read: none (no new library API).
 On the demo: send a retainer from a firm with a brand set, then open the emailed `/sign/<token>` link.
 Cost: US$0 (no model call, no vendor call, no live mail).
 
-## Question for the founder (concept §7; Lead 49 (3): built on the recommendation)
-What may the signing page show before the client enters the emailed code? Built: firm, document, version, dates, the representative's name and licensing body, and the fees before the code; the licence number only after the code (or after consent when the code is off). If the founder rules otherwise, it is a one-field change in `door.ts` `summary()`.
+## Founder's decision (concept §7; 7 Dec 15:2x IST, via Lead 50; the Lead records it in DECISIONS)
+What may the signing page show before the client enters the emailed code? The founder chose the recommended option, final: firm, document, version, dates, the representative's name and licensing body, and the fees before the code; the licence number only after the code (or after consent when the firm has the code off). Built to it: `door.ts` `summary()` answers `licenceNumber` only with a live door session (BR-6), proven by the four BR-6 lines and the mutation above.
 
 ## Reviews
 Round 1 at ef4ae7e229 (`product/screens/IR-7/review.md`, fresh reviewer on Opus; `break-report.md`, breaker at 4ba8ebd77b, the same code): reviewer Changes (2 Important, 2 Nit, 1 Pre-existing; journey 9.5/10), breaker no Blocker or Major (3 Minor). Answered in e2f3fcdfae:
