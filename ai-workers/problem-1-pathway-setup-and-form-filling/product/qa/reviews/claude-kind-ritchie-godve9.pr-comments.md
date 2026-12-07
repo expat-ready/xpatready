@@ -30,3 +30,14 @@ Every commit after 0e33a3aca6 is records only: `product/screens/QA-906/fresh-rev
   * From the fresh reviewer: releases made before the grids are re-imported carry no fact types, so they get no check at input until a new release (the scoring's safety net still covers them). Is re-releasing the demo's programs intended? And each facts save reads every assessable release, which is fine at six programs.
 * The demo's Express Entry grids need a re-import to carry the types (the same open question as #5514's).
 * Main has 5 newer commits; none touches this PR's files, and the branch merges cleanly.
+
+## Round after the approval: ci part 7 (run-suites.sh's suite lint), Lead 44 via the desk
+* **The error:** `check_qa906_input_browser.ts`: "its usage line names isolated.sh but not as 'isolated.sh <name> <port> start [KEY=V ...] && tsx (or node) studio/tests/check_qa906_input_browser.ts'".
+* **The fix (693ef0eadd), one test file:**
+  * The usage line is now in that form: no `--ttl`, no `--tsconfig`.
+  * The test takes `<port> <database>` (like fo15s), so a copy the runner renames with a prefix is still read.
+* **The runner itself:** `run-suites.sh --only "check_qa906_input_browser.ts check_qa906_fact_types.ts"` gives 28/28 and 55/55. eslint is clean.
+* **The diff-only reviewer** approved 693ef0eadd with 0 findings: 28/28 through the runner on its own prefixed copy; 0e33a3aca6..7a2c39996a is records only. Record: `product/screens/QA-906/review-usage-line.md`. Its brief named a wrong SHA (2bd64d1b1f, which does not exist); the commit it reviewed is 693ef0eadd, the only commit after 7a2c39996a.
+
+## Gate line for the Lead (post alone on its line; the head is the commit that adds this section: records only after 693ef0eadd)
+Reviewer: Approve <the PR's head: the commit that adds this section>

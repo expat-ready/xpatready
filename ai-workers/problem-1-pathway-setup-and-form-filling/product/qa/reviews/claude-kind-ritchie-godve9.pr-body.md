@@ -42,6 +42,17 @@ No "Completes:" line: QA-906 is a bug row, finish-first for R1.106 (R1.106 itsel
 * Question for the tech lead: the lists and ranges are Sample (sanity limits and the grid's own codes). Marital status uses `never_married`, not `single` (AS-1c's profiles use `never_married`); an answer stored as `single` before shows "(as stored)" and scores as missing until it is chosen again. Recommendation: keep; cite IRCC's marital status list when the factor names are cited.
 * Question for the tech lead: only facts a grid types are checked at input; facts typed only by the library keep today's behaviour (FO-15s breaker M3). Recommendation: keep for QA-906; a library-wide check is its own row.
 
+## Round after the approval: ci part 7 (run-suites.sh's suite lint), Lead 44 via the desk
+* **The error:** `check_qa906_input_browser.ts`: "its usage line names isolated.sh but not as 'isolated.sh <name> <port> start [KEY=V ...] && tsx (or node) studio/tests/check_qa906_input_browser.ts'".
+* **The fix (693ef0eadd), one test file:**
+  * The usage line is now in that form: no `--ttl`, no `--tsconfig`.
+  * The test takes `<port> <database>` (like fo15s), so a copy the runner renames with a prefix is still read.
+* **The runner itself:** `run-suites.sh --only "check_qa906_input_browser.ts check_qa906_fact_types.ts"` gives 28/28 and 55/55. eslint is clean.
+* **The diff-only reviewer** approved 693ef0eadd with 0 findings: 28/28 through the runner on its own prefixed copy; 0e33a3aca6..7a2c39996a is records only. Record: `product/screens/QA-906/review-usage-line.md`. Its brief named a wrong SHA (2bd64d1b1f, which does not exist); the commit it reviewed is 693ef0eadd, the only commit after 7a2c39996a.
+
+## Gate line for the Lead (post alone on its line; the head is the commit that adds this section: records only after 693ef0eadd)
+Reviewer: Approve <the PR's head: the commit that adds this section>
+
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 https://claude.ai/code/session_0193mKouj3qgkkST3E7h7BQm
