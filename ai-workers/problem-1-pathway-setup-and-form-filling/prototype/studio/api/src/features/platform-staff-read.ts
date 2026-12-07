@@ -6,7 +6,10 @@ import type { Feature } from "../features.ts";
 import { PlatformClock, identityConfig } from "../platform/identity/port.ts";
 import { MAIL_PORT } from "../platform/identity/session/mail.ts";
 import { CognitoIdentityAdmin, IDENTITY_ADMIN_PORT, LocalIdentityAdmin, type IdentityAdminPort } from "../platform/identity/session/provider.ts";
-import { PlatformSessionController, PlatformSignInController, PublicInvitationController } from "../platform/identity/session/routes.ts";
+import { PlatformPasskeyController, PlatformSessionController, PlatformSignInController, PublicInvitationController } from "../platform/identity/session/routes.ts";
+import { CognitoPasskeys } from "../platform/identity/session/cognito-passkey.ts";
+import { LocalPasskeys, PASSKEY_PORT } from "../platform/identity/session/passkey.ts";
+import { PasskeyDoor } from "../platform/identity/session/passkey-door.ts";
 import { StaffRefresh } from "../platform/identity/session/refresh.ts";
 import { PlatformSession } from "../platform/identity/session/service.ts";
 import { CognitoSignIn } from "../platform/identity/session/cognito-sign-in.ts";
@@ -28,9 +31,14 @@ const adminFrom = (clock: PlatformClock) => { const c = identityConfig(); return
 const publicHost = () => { try { return new URL(process.env.STUDIO_PUBLIC_URL ?? "").host || undefined; } catch { return undefined; } };
 const signInFrom = (clock: PlatformClock, admin: IdentityAdminPort) => { const c = identityConfig(); return c.identity === "local" ? new LocalSignIn(c.localSecret ? createHash("sha256").update(`pf4bs sign-in ${c.localSecret}`).digest() : randomBytes(32), () => clock.now(), (email) => (admin instanceof LocalIdentityAdmin ? admin.passwordOf(email) : undefined))
   : c.identity === "cognito" && c.cognito.userPoolId && c.cognito.clientId ? new CognitoSignIn(c.cognito, { serverName: publicHost() }) : new NotSetUpSignIn(); };
+// PF-4bp part 3: PasskeyPort. The stand-in's relying party is the page's host (STUDIO_PUBLIC_URL, else this port on
+// localhost: WebAuthn takes no IP address as a relying party); Cognito's the staff pool's Passkey client (ready only with
+// its id and secret; else the passkey doors answer 503).
+const passkeysFrom = (clock: PlatformClock) => { const c = identityConfig(); if (c.identity === "local") return new LocalPasskeys(new URL(process.env.STUDIO_PUBLIC_URL || `http://localhost:${process.env.STUDIO_PORT ?? 4400}`).origin, () => clock.now());
+  const p = platformConfig().cognito, key = p.passkeyClientSecret ?? null; return new CognitoPasskeys({ userPoolId: p.userPoolId, passkeyClientId: p.passkeyClientId ?? null, passkeyClientSecret: key }); };
 const boxFrom = () => { const c = platformConfig(); return c.secretBox ? aesGcmSecretBox(c.secretBox) : c.environment === "local" ? aesGcmSecretBox({ current: 1, keys: new Map([[1, new Secret("sign-in attempt key (this run)", randomBytes(32).toString("base64"))]]) }) : null; };
 export default {
-  controllers: [PlatformSessionController, PlatformSignInController, PublicInvitationController, StaffReadController],
+  controllers: [PlatformSessionController, PlatformSignInController, PublicInvitationController, StaffReadController, PlatformPasskeyController],
   providers: [{ provide: IDENTITY_ADMIN_PORT, useFactory: adminFrom, inject: [PlatformClock] }, { provide: MAIL_PORT, useExisting: MESSAGES_MAIL }, PlatformSession, StaffReads,
-    { provide: SIGN_IN_PORT, useFactory: signInFrom, inject: [PlatformClock, IDENTITY_ADMIN_PORT] }, { provide: SIGN_IN_BOX, useFactory: boxFrom }, SignInDoor, StaffRefresh],
+    { provide: SIGN_IN_PORT, useFactory: signInFrom, inject: [PlatformClock, IDENTITY_ADMIN_PORT] }, { provide: SIGN_IN_BOX, useFactory: boxFrom }, SignInDoor, StaffRefresh, { provide: PASSKEY_PORT, useFactory: passkeysFrom, inject: [PlatformClock] }, PasskeyDoor],
 } satisfies Feature;
