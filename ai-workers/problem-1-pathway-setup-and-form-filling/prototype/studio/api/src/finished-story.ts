@@ -16,7 +16,12 @@ import type { StoryValidated } from "./sample-validated.ts";
 export type StorySample = {
   move_reason: string; answers: { facts: Record<string, unknown> };
   by_kind: { text: string; digits: string; yes_no: boolean; date: string; month: string; expiry: string; number: string; email: string; phone: unknown; address: unknown };
-  passport: { document_type: string; words: string }; signed_scan_words: string; review_note: string; pass_reason: string;
+  passport: { document_type: string; words: string };
+  /** IR-2d: the rest of each person's checklist, received as synthetic specimens; the types named stay Requested. */
+  documents: { words: string; leave_requested: string[] };
+  /** IR-2d: IRCC's Transaction Approved page as a synthetic specimen, uploaded as each recorded filing's fee receipt. */
+  fee_receipt_page: { words: string; file_name: string };
+  signed_scan_words: string; review_note: string; pass_reason: string;
   record: { our_reference_prefix: string; application_number_prefix: string; uci_prefix: string; fee_receipt: string };
   thin_case: { reference: string; principal: string; client: string };
   paper_line: { person: string; form: string; reason: string; split_reason: string };
@@ -41,7 +46,7 @@ type FormsView = { forms: { form: string; person: string; applies: boolean; read
  *  "ready" stage, or hand_write), as the copy's lock rule reads them (engine/runtime/forms.ts blocksLock). */
 const waitsOnFact = (f: FormsView["forms"][number]) => f.readiness.missing.some((m) => m.reason !== "left empty on the form");
 type SheetView = { sections: { key: string; version: string; entered: unknown; out_of_date: boolean }[] };
-type ChecklistView = { today: string; people: { label: string; lines: { id: string; document_type: string; state: string }[] }[] };
+type ChecklistView = { today: string; people: { label: string; lines: { id: string; document_type: string; label?: string; state: string }[] }[] };
 export type Routes = { call: (actor: string, method: string, path: string, body?: unknown) => Promise<Reply>; upload: (actor: string, path: string, file: Buffer, name: string) => Promise<Reply> };
 
 /** How long one route call may take (a copy's fill takes about a second; a busy server a few). */
@@ -252,19 +257,28 @@ export async function finishFamilyCase(r: Routes, caseId: string, s: StorySample
     return { status: ready === after.length && after.length ? "done" : "partial", shows: `${ready} of ${after.length} IMM 5476 copies printed, signed and their scans uploaded (synthetic scans, Sample)`, why: ready === after.length ? null : after.filter((i) => !["ready", "done"].includes(i.state)).map((i) => i.reason).join(" ") };
   });
 
-  // C6.4: each person's checklist; the passport page requested and received for everyone (a synthetic specimen).
-  await stage("documents", "Documents: each person's checklist, passports received (C6.4)", async () => {
-    let received = 0;
+  // C6.4: each person's checklist. The passport page is requested and received for everyone (a synthetic specimen);
+  // IR-2d (Lead 44 on #5580): so the demo reads as a finished journey, every other line still open is requested and
+  // received too, as a person would (request, then upload), each a synthetic specimen saying what it stands for; the
+  // types samples/finished-story.json names in documents.leave_requested are requested only, so the list shows a line
+  // still awaited. A line a person marked not applicable or waived is left as it is; a refusal stops here in its words.
+  await stage("documents", "Documents: each person's checklist, most lines received (C6.4)", async () => {
+    let passports = 0, others = 0, asked = 0;
+    const leave = new Set(s.documents.leave_requested);
     const cl = await get<ChecklistView>(`/runtime/cases/${caseId}/checklist`);
     for (const person of cl.people)
-      for (const l of person.lines.filter((x) => x.document_type === s.passport.document_type && x.state !== "received")) {
-        if (l.state === "not_requested") must(await r.call(officer, "POST", `/runtime/checklist-lines/${l.id}/request`, {}), `Request ${person.label}'s passport page`);
-        must(await r.upload(officer, `/runtime/checklist-lines/${l.id}/documents`, specimen(`${s.passport.words}: ${person.label}`), "passport-page-sample.pdf"), `Upload ${person.label}'s passport page`);
-        received++;
+      for (const l of person.lines.filter((x) => ["not_requested", "requested", "rejected"].includes(x.state))) {
+        const passport = l.document_type === s.passport.document_type;
+        if (l.state === "not_requested") { must(await r.call(officer, "POST", `/runtime/checklist-lines/${l.id}/request`, {}), `Request ${person.label}'s ${l.label ?? l.document_type}`); asked++; }
+        if (!passport && leave.has(l.document_type)) continue;
+        const text = passport ? `${s.passport.words}: ${person.label}` : `${s.documents.words}: ${l.label ?? l.document_type}, ${person.label}`;
+        const name = passport ? "passport-page-sample.pdf" : `${l.document_type.replace(/[^a-z0-9]+/gi, "-").slice(0, 60)}-sample.pdf`;
+        must(await r.upload(officer, `/runtime/checklist-lines/${l.id}/documents`, specimen(text), name), `Upload ${person.label}'s ${l.label ?? l.document_type}`);
+        if (passport) passports++; else others++;
       }
     const after = (await get<ChecklistView>(`/runtime/cases/${caseId}/checklist`)).people;
-    const lines = after.flatMap((x) => x.lines), got = lines.filter((l) => l.state === "received").length;
-    return { status: "done", shows: `${after.length} people's checklists, ${lines.length} lines; ${got} received (${received} passport pages uploaded now, synthetic, Sample); the rest stay Not requested and are passed with a reason on each filing`, why: null };
+    const lines = after.flatMap((x) => x.lines), got = lines.filter((l) => l.state === "received").length, waiting = lines.filter((l) => l.state === "requested").length;
+    return { status: "done", shows: `${after.length} people's checklists, ${lines.length} lines; ${got} received (${passports} passport pages and ${others} other documents uploaded now, ${asked} lines requested first; synthetic, Sample); ${waiting} still requested; the rest's warnings are passed with a reason on each filing`, why: null };
   });
 
   // C7.6: the representative of record reviews each filing; the case officer passes the remaining warnings with a
@@ -310,9 +324,16 @@ export async function finishFamilyCase(r: Routes, caseId: string, s: StorySample
       filings: group.filings.map((id, n) => ({ filing: id, our_reference: `${k.our_reference_prefix}-${n + 1}`, submitted_on: today, application_number: `${k.application_number_prefix}${n + 1}`, fee_receipt: k.fee_receipt })),
       ucis: group.filings.map((id, n) => ({ subject: subjectOf(id), uci: `${k.uci_prefix}${n + 1}` })), version: p.version }), "Record the submission");
     recorded = (done.recorded ?? []).length;
+    // IR-2d: the fee receipt's evidence, IRCC's Transaction Approved page (a synthetic specimen, Sample), uploaded on each
+    // recorded filing through the product's own door (B149), as the case officer does once the fees are paid.
+    let receipts = 0;
+    for (const id of done.recorded ?? []) {
+      must(await r.upload(officer, `/runtime/filings/${id}/record/fee-receipt`, specimen(s.fee_receipt_page.words), s.fee_receipt_page.file_name), "Upload the fee receipt (Transaction Approved page)");
+      receipts++;
+    }
     // Break M2: Done only when every filing of the case is recorded; any other, however it came apart, is named.
     const left = (await prepare()).filings.filter((f) => f.status !== "submitted").map((f) => `${f.label} (${f.status.replace(/_/g, " ")})`);
-    return { status: left.length ? "partial" : "done", shows: `${recorded} filings recorded as submitted on ${today} (${p.portal_words ?? p.portal}), one action for the family's submission group (BR-11): each Ready to file first, each with our reference, its own Sample application number and each person's Sample UCI; the filings are read-only now${split.length ? `; split out with a reason, to file on its own later: ${split.join(", ")}` : ""}`, why: left.length ? `Not recorded yet: ${left.join(", ")}${split.length ? `; split out by the story, waiting for its validated copy (${HELD.paper})` : ""}.` : null };
+    return { status: left.length ? "partial" : "done", shows: `${recorded} filings recorded as submitted on ${today} (${p.portal_words ?? p.portal}), one action for the family's submission group (BR-11): each Ready to file first, each with our reference, its own Sample application number and each person's Sample UCI; ${receipts} fee receipt page${receipts === 1 ? "" : "s"} (Transaction Approved, synthetic, Sample) uploaded; the filings are read-only now${split.length ? `; split out with a reason, to file on its own later: ${split.join(", ")}` : ""}`, why: left.length ? `Not recorded yet: ${left.join(", ")}${split.length ? `; split out by the story, waiting for its validated copy (${HELD.paper})` : ""}.` : null };
   });
   return { stages, release, recorded };
 }
