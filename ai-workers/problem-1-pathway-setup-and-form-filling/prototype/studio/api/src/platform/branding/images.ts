@@ -66,6 +66,15 @@ export class BrandingImages {
     return { kind: kindIn, saved: true };
   }
 
+  /** IR-3: GET /api/platform/branding/header: the firm's name for its own staff's header, whatever the firm's status (a new
+   *  firm is still setting up), never the key; and its logo link only while the image door serves it (an active or trial
+   *  firm, publicImage), else null, so a page never asks for an image that answers 404 (review r1 I1). */
+  async header(s: StaffContext) {
+    const firm = await this.d.db.platformFirm.findUniqueOrThrow({ where: { id: s.firmId }, select: { key: true, operatingName: true, status: true } });
+    const served = ["ACTIVE", "TRIAL"].includes(firm.status);
+    return { name: firm.operatingName, logo: served ? imageLink(this.d.publicBase, firm.key, "logo", await readImage(this.d.db, s.firmId, "logo")) : null };
+  }
+
   /** The staff read's image part: each kind's link and size, or null. */
   async links(s: StaffContext) {
     const firm = await this.d.db.platformFirm.findUniqueOrThrow({ where: { id: s.firmId }, select: { key: true } });
