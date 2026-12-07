@@ -11,6 +11,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Frame, useWhere } from "@/components/frame";
 import { Button, Field, Input, Notice, Select } from "@/components/ui/controls";
+import { versionWords } from "../terms/contract";
 import { byField, call, KIND_LABEL, PASSWORD_RULE, periodWord, Plans, safeUrl, TERMS_REQUIRED, termsInOrder, type Period, type Problem } from "./api";
 
 /** PF-5's minimum fill time is 3 s from the form's stamp; held a little longer so a quick person is never dropped. */
@@ -35,7 +36,7 @@ export function SignUpPage() {
   const [sentAt, setSentAt] = React.useState(0);
   const [changing, setChanging] = React.useState(false);
   const summary = React.useRef<HTMLDivElement>(null), trap = React.useRef<HTMLInputElement>(null), checkHeading = React.useRef<HTMLHeadingElement>(null);
-  React.useEffect(() => { document.title = `${sentTo ? "Check your email" : "Sign up"} · Expat Ready`; if (sentTo) checkHeading.current?.focus(); }, [sentTo]);
+  React.useEffect(() => { document.title = `${sentTo ? "Check your email" : "Sign up"} · ExpatReady`; if (sentTo) checkHeading.current?.focus(); }, [sentTo]);
   const plans = q.data?.plans ?? [];
   const plan = plans.find((p) => p.code === v.plan) ?? plans.find((p) => p.code === q.data?.defaultPlan) ?? plans[0];
   // QA-742 (SA-3-46, 0 = no trial): a 0-day plan is never offered as a free trial: the heading, button and refusals say "Sign up".
@@ -130,7 +131,7 @@ export function SignUpPage() {
                 <Field label="Work email" error={errors.email}><Input type="email" inputMode="email" name="email" value={v.email} onChange={(e) => set("email", e.target.value)} autoComplete="email" maxLength={254} required /></Field>
                 <Field label="Password" hint={errors.password ? undefined : PASSWORD_RULE} error={errors.password}><Input type="password" name="password" value={v.password} onChange={(e) => set("password", e.target.value)} autoComplete="new-password" maxLength={256} required /></Field>
                 <Field label="Firm name" error={errors.firmName}><Input name="organization" value={v.firmName} onChange={(e) => set("firmName", e.target.value)} autoComplete="organization" maxLength={120} required /></Field>
-                <div className="text-sm"><p className="text-xs font-medium">Country</p><p data-signup-country>Canada</p><p className="text-xs text-text-muted">Expat Ready is for Canadian immigration work. This can't be changed later.</p></div>
+                <div className="text-sm"><p className="text-xs font-medium">Country</p><p data-signup-country>Canada</p><p className="text-xs text-text-muted">ExpatReady is for Canadian immigration work. This can't be changed later.</p></div>
                 <div className="text-sm" data-signup-plan>
                   <p className="text-xs font-medium">Plan</p>
                   {changing ? (
@@ -164,7 +165,7 @@ export function Terms({ terms, agree, error, onChange }: { terms: Plans["terms"]
         <label htmlFor={id}>I agree to the Terms of Service, Privacy Notice and Data Processing Terms</label>
       </div>
       <ul id={`${id}-docs`} className="mt-1 pl-6 text-xs text-text-muted">
-        {docs.map((t) => <li key={t.id} data-signup-term={t.kind}><a className="text-text-link underline" href={safeUrl(t.url) ?? undefined} target="_blank" rel="noopener noreferrer">{KIND_LABEL[t.kind] ?? t.kind}<span className="sr-only"> (opens in a new tab)</span></a>, version {t.version}</li>)}
+        {docs.map((t) => <li key={t.id} data-signup-term={t.kind}><a className="text-text-link underline" href={safeUrl(t.url) ?? undefined} target="_blank" rel="noopener noreferrer">{KIND_LABEL[t.kind] ?? t.kind}<span className="sr-only"> (opens in a new tab)</span></a>, version {versionWords(t.version)}</li>)}
       </ul>
       {error ? <p id={`${id}-note`} role="alert" className="mt-1 pl-6 text-xs text-text-danger" data-signup-terms-error>{error}</p> : null}
     </div>

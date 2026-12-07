@@ -22,6 +22,7 @@ import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { versionWords } from "../web/src/modules/platform/terms/contract.ts";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4593), DBNAME = process.argv[3] ?? "xr_studio_screens_pf5s1";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -117,7 +118,8 @@ try {
   ok("PF-5s1 DW1 (BR-2): Canada is shown fixed with 'can't be changed later'; no web address, address or card asked", (await p.locator("[data-signup-country]").innerText()) === "Canada" && (await p.getByText("can't be changed later").count()) === 1 && (await p.locator("[data-signup] form > div:not([aria-hidden]) input:not([type=checkbox])").count()) === 3);
   const termLinks = await p.locator("[data-signup-term]").allInnerTexts();
   const current = sql("select string_agg(version, ',') from (select distinct on (kind) kind, version from platform_terms_version where published_at <= now() order by kind, published_at desc) v");
-  ok("PF-5s1 DW1 (BR-3): one tick names the three current versions, each a link", (await p.locator("[data-signup-agree]").count()) === 1 && termLinks.length === 3 && current.split(",").every((v) => termLinks.some((t) => t.includes(v))) && (await p.locator("[data-signup-term] a[href]").count()) === 3, termLinks);
+  // IR-9: a version stored as a date reads as the date ("sample-2026-11-15" → "15 Nov 2026"), so each is looked for as the page words it.
+  ok("PF-5s1 DW1 (BR-3): one tick names the three current versions, each a link", (await p.locator("[data-signup-agree]").count()) === 1 && termLinks.length === 3 && current.split(",").every((v) => termLinks.some((t) => t.includes(versionWords(v)))) && (await p.locator("[data-signup-term] a[href]").count()) === 3, termLinks);
   await p.locator("[data-signup-plan-change]").click();
   await p.getByLabel("Choose a plan").selectOption("team"); await p.getByLabel("Billing").selectOption("MONTHLY"); await p.getByRole("button", { name: "Done" }).click();
   ok("PF-5s1 DW1 (m7): Change is an in-place picker; the plan line follows it", (await p.locator("[data-signup-plan-line]").innerText()).includes("monthly"));
