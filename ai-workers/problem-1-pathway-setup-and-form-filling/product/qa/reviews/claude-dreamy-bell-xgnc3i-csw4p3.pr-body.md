@@ -1,20 +1,49 @@
-**What and why.** Item R1.3 (Walls between firms), bug **QA-897** (the case side is not walled at the database): CS-W4 part 3a. Lead 44 (via the founder desk, 7 Dec): "After #5534, your next row is QA-897". The database now refuses one firm's rows to another on five more case tables: `party` and CS-W2 evidence's four (`checklist_line`, `document_review`, `read_value`, `answer_check`), the walls suite's NEXT list after part 2.
+**What and why.** Item R1.3 (Walls between firms), bug **QA-897** (the case side is not walled at the database): CS-W4 part 3a. Lead 44 (via the founder desk, 7 Dec): "After #5534, your next row is QA-897". The database now refuses one firm's rows to another on CS-W2 evidence's four tables (`checklist_line`, `document_review`, `read_value`, `answer_check`), from the walls suite's NEXT list after part 2.
 
-* **Migration** `20261207020000_shared__csw4_case_walls_3`: as part 2, a `$nullfirm$` guard first (refuses, naming each table and its count, when a row has no firm; deletes nothing), then FORCE RLS, the `pf12_firm` policy and the `0_pf12_firm_first` gate on the five. No function changes: every trigger function on them already pins its search_path, and each that reads another row refuses when that row reads as none (`case_evidence_subject_match`, `c65_check_guard`, `c65_read_value_guard`, `case_firm_fill`), so another firm's row is refused, never passed. `rollback.sql` beside it.
-* **Gate lists:** `check_pf12_walls.ts` FIRM_ID_ELSEWHERE drops the five; `check_csw4_walls.ts` forces 49, NEXT is empty, and the guard line runs for parts 2 and 3a (a fresh seed has no party or evidence row, so part 3a's refusal uses a new party row). Round 2's Nits on #5534 fixed here: the table list is read inside `DO $walls$`, and the guard must count exactly the tables its walls loop forces (N1); the stale comment is rewritten (N2).
-* **Not in this part (3b, closes QA-897's repro):** `runtime_case`, `case_client`, `case_party_index`, `pack_work_pin`, `form_instance`, still read with no firm by the four ALLOW files (`search/party-search`, `form-library`, `health`, `where-used`).
+* **Migration** `20261207020000_shared__csw4_case_walls_3`:
+  * As in part 2, a `$nullfirm$` guard runs first. It refuses the migration, naming each table and its count, when a row has no firm, and it deletes nothing.
+  * Then FORCE RLS, the `pf12_firm` policy and the `0_pf12_firm_first` gate on the four.
+  * Each table already has `CHECK (firm_id IS NOT NULL)` from CS-W2 evidence, so the guard is a second line of defence.
+  * No function changes. Every trigger function on these tables already pins its search_path. Each one that reads another row refuses when that row reads as none (`case_evidence_subject_match`, `c65_check_guard`, `c65_read_value_guard`, `case_firm_fill`), so another firm's row is refused, never passed.
+  * `rollback.sql` is beside it.
+* **Gate lists:**
+  * PF-12's gate named those four functions once their tables were forced. They join FIRM_FILL_INVOKER with the reason "not found: refused", as part 2 did for `case_evidence_firm_match`.
+  * `check_csw4_walls.ts` now counts 48 forced tables, and NEXT is `["party"]`.
+  * The guard line runs for parts 2 and 3a. Part 3a's refusal uses a checklist_line row, with its check and triggers dropped inside a rolled-back transaction.
+* **#5534's Nits, fixed here:**
+  * Round 2: the table list is read inside `DO $walls$`, and the guard must count exactly the tables its walls loop forces (N1); the stale comment is rewritten (N2).
+  * Round 4: `check_csw1_part2` proves `case_firm_fixed` on a stage alone (replica mode skips the walls' gate).
+* **`party` is not walled here (question 1).** Five `check_csw2_*` suites build a scratch database at an older migration and then apply every later one. Part 3a's guard refused there with `party: 1` (`party: 2` in cases_3b). CS-W2 cases 3b's backfill deliberately leaves a person on two firms' cases with no firm. Walled, that person would vanish from every firm, and BACKLOG row **CS-W3-r1** ("find every party … with no firm that a case links to and repair it") is still open.
+* **Not in this part (3b, closes QA-897's repro):** `runtime_case`, `case_client`, `case_party_index`, `pack_work_pin` and `form_instance`. The four ALLOW files (`search/party-search`, `form-library`, `health`, `where-used`) still read them with no firm set.
 
-**Status (07:2x IST 7 Dec, P-557):** stacked on #5534 (branch `claude/dreamy-bell-xgnc3i-csw4`, head 5b7d9a4ae5). Done: migration, rollback, the two suites' lists. PF-12's gate named four trigger functions on the newly forced tables; each fails closed (`case_evidence_subject_match`, `c65_check_guard` and `c65_read_value_guard` refuse when the row they read is missing; `c65_review_guard` reads no other row), so they join FIRM_FILL_INVOKER with that reason, as part 2 did for `case_evidence_firm_match`.
+**Status (P-557):** stacked on #5534 (branch `claude/dreamy-bell-xgnc3i-csw4`, merged in at 246a1de817). No PR yet: it opens once #5534 merges, after merging main.
 
-**Checks (local):**
-* `run-suites --only`: `check_csw4_walls` **41/41**, `check_pf12_walls` **111/111**.
+**Checks (local, `run-suites --only`, each on its own fresh copy):**
+* On the four-table head:
+  * `check_csw4_walls` **41/41**
+  * `check_pf12_walls` **111/111**
+  * `check_csw1_part2` **17/17**: each case now has its own person, because a shared one keeps no firm (see question 1).
+  * `check_csw2_cases` 21/21, `check_csw2_cases_3b` 27/27, `check_csw2_evidence` 32/32, `check_csw2_review` 27/27, `check_csw2_submission` 24/24.
+* On the earlier five-table head, a superset of these walls:
+  * `check_csw3_firm_scope` 162/162, `check_css1_index` 55/55, `check_csc1_close` 55/55, `check_csc1_count` 40/40, `check_csc1s_view` 26/26, `check_csr1_reports` 43/43, `check_csk1_client` 65/65, `check_cst1_queue` 17/17, `check_pf19r_case_links` 21/21, `check_prisma_schema` 8/8.
 * Mutation: with part 3a's guard at `n > 1`, its line fails (`check_csw4_walls` exit 1); restored.
+* Rollback on a fresh copy: forced tables 209 → 205, no policy left on the four, and the migration row is removed.
 
-**Next:** (1) the case-side suites (`check_csw3_firm_scope`, `check_csw2_evidence`, `check_csw2_cases*`, `check_css1_index`, `check_csc1_*`, `check_csr1_reports`, `check_csk1_client`, `check_cst1_queue`, `check_pf19r_case_links`, `check_csw2_review`, `check_csw2_submission`, `check_prisma_schema`) are running; (2) rollback on a copy; (3) open the draft PR once #5534 merges (merge main first); (4) reviewer and breaker (schema). Known: demo status's "People on cases" count reads 0 with no firm set (m1, as part 2's tables); demo.ts's sweep of people with no firm becomes a no-op (the guard proves none exist).
+**Next:** (1) open the draft PR once #5534 merges (merge main first, re-run the above); (2) reviewer and breaker (schema).
 
-Duplicate check: searched BACKLOG*.md (CS-W4 rows; PF-12tf waits on part 2), open PRs touching `prisma/migrations` (#5534 is part 2, this builds on it), qa/BUGS.md (QA-897, Open); none.
+Duplicate check: searched BACKLOG*.md (the CS-W4 rows; CS-W3-r1 is open; PF-12tf waits on part 2), open PRs touching `prisma/migrations` (#5534 is part 2, and this builds on it), and qa/BUGS.md (QA-897, Open); none.
 
-Done when: `tests/check_csw4_walls.ts` passes both rounds on 49 forced tables, with the part 3a guard line (pass: clean seed; fail: a party row with no firm is refused, named `party: 1`); `tests/check_pf12_walls.ts` passes with the five off the allow file; `check_csw2_evidence.ts` and `check_csw3_firm_scope.ts` stay green. Stop after 3 tries on the same test and ask the tech lead.
+Done when:
+* `tests/check_csw4_walls.ts` passes both rounds on 48 forced tables, including the part 3a guard line. Pass: a clean seed. Fail: a checklist_line row with no firm is refused, named `checklist_line: 1`.
+* `tests/check_pf12_walls.ts` passes with the four off the allow file and their guards on the invoker list.
+* `check_csw2_evidence.ts` and `check_csw3_firm_scope.ts` stay green.
+
+Stop after 3 tries on the same test and ask the tech lead.
+
+**Questions for the tech lead**
+1. **`party` waits on CS-W3-r1.** Recommendation: wall `party` in the same PR as CS-W3-r1's repair, or right after it, with this guard. Until then, a person who sits on two firms' cases keeps no firm, and walling would hide them from both firms.
+
+Not the item's last PR: QA-897 also needs part 3b and `party`, so no Completes line.
 
 https://claude.ai/code/session_0193mKov7yE2Ux49C8iwCSCn
 
