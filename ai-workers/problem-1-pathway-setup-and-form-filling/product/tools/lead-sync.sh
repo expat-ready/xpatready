@@ -25,7 +25,16 @@
 #     (a new session, or this command in a terminal) removes it. session-start passes SYNC_FETCH_S=12 (its hook has 30 s).
 #   lead-sync.sh behind [dir]  lead-watch.sh, after its fetch: "ACT   Mac copy <n> behind origin/main ..." when behind
 #                              (exit 1), else "copy   in sync with origin/main" (exit 0); origin/main unreadable is an ACT.
-# Env: SYNC_FETCH_S, NOW (epoch, tests). Test: check-lead-sync.sh.
+#   lead-sync.sh ff [dir]      LS-H (e), the standby's `lead-watch gap` while the gate marker is on: fast-forward to the
+#                              local origin/main only when clean with no commit of its own (no fetch); else an ACT, nothing changed.
+# LS-H (Lead 55's ruling, 8 Dec; 02:24 IST two overlapping starts left the recut to lead/2026-12-08 half-done, git's error
+# hidden, the founder's chat frozen): (a) one start at a time per copy (a lock folder in the git dir; stale after
+# LOCK_STALE_S 120 s; a second start waits LOCK_WAIT_S 30 s, then says "another lead-sync is running", exit 75, nothing
+# changed); (b) a recut is never left half-done (recut_to); git's own error is in the REFUSED line; at most
+# LEAD_SYNC_STASH_MAX (10) lead-sync stashes, older ones archived as patches under .git/lead-sync-stash-archive/ first.
+# Since LS-H the gate no longer blocks prompts: it retries one bounded start, then warns; commits, pushes and PR
+# creation are what it refuses while the marker stands (lead-sync-gate.sh).
+# Env: SYNC_FETCH_S, NOW (epoch, tests), LOCK_STALE_S, LOCK_WAIT_S, LEAD_SYNC_STASH_MAX. Test: check-lead-sync.sh.
 set -u
 mode=${1:-}; D=${2:-.}; M=origin/main; now=${NOW:-$(date +%s)}
 g() { git -C "$D" "$@"; }
@@ -36,6 +45,34 @@ MARK=""   # .git/lead-sync-refused: while it exists, lead-sync-gate.sh blocks ev
 refuse() { local m="REFUSED (E1, Lead copy not on main): $1"
   if [ -n "$MARK" ] && [ "$({ tr -d '0-9' < "$MARK"; } 2>/dev/null)" != "$(printf '%s\n' "$m" | tr -d '0-9')" ]; then printf '%s\n' "$m" > "$MARK" 2>/dev/null; fi
   echo "$m"; exit 1; }
+# LS-H (a): single flight. mkdir is atomic; the folder's mtime is its age (real clock, never NOW); one older than
+# LOCK_STALE_S is a killed run's and is taken over. take_lock <wait s>: 0 held (removed at exit), 1 another run holds it.
+LOCK=""; mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null; }
+take_lock() {
+  local w=0 lm; LOCK="$1/lead-sync.lock"
+  while ! mkdir "$LOCK" 2>/dev/null; do
+    lm=$(mtime "$LOCK")
+    if [ -n "$lm" ] && [ $(( $(date +%s) - lm )) -gt "${LOCK_STALE_S:-120}" ]; then
+      mv -f "$LOCK" "$LOCK.stale.$$" 2>/dev/null && rm -rf "$LOCK.stale.$$"; continue; fi
+    [ "$w" -ge "$2" ] && { LHELD=$(( $(date +%s) - ${lm:-$(date +%s)} )); LOCK=""; return 1; }
+    sleep 1; w=$((w + 1))
+  done
+  echo "$$ $(date +%s)" > "$LOCK/owner" 2>/dev/null; trap '[ -n "$LOCK" ] && rm -rf "$LOCK"' EXIT; trap 'exit 143' TERM INT HUP; return 0; }
+# LS-H stashes: at most LEAD_SYNC_STASH_MAX lead-sync stashes; each older one is archived first (message, base commit,
+# binary diff, untracked part) as .git/lead-sync-stash-archive/<date>-<sha>.patch, then dropped by its own sha.
+stash_cap() {
+  local cd sha msg i a n
+  cd=$(cd "$D" && cd "$(git rev-parse --git-common-dir)" && pwd) || return 0
+  n=0; while read -r sha msg; do case "$msg" in *": lead-sync "*) ;; *) continue;; esac; n=$((n + 1))
+    [ "$n" -gt "${LEAD_SYNC_STASH_MAX:-10}" ] || continue
+    a="$cd/lead-sync-stash-archive/$(today '%Y%m%d-%H%M%S')-${sha:0:12}.patch"; mkdir -p "${a%/*}" || return 0
+    { echo "# stash: $msg"; echo "# base: $(g rev-parse "$sha^1")"; g diff --binary "$sha^1" "$sha"
+      if g rev-parse -q --verify "$sha^3" >/dev/null 2>&1; then echo "# untracked:"; g show --binary --format= "$sha^3"; fi; } > "$a" 2>/dev/null || return 0
+    [ -s "$a" ] || return 0
+    i=$(g stash list --format=%H | grep -nx "$sha" | cut -d: -f1); [ -n "$i" ] || continue
+    g stash drop -q "stash@{$((i - 1))}" >/dev/null 2>&1 && STASHED_OUT="$STASHED_OUT ${sha:0:12}"
+  done < <(g stash list --format='%H %gs'); }
+STASHED_OUT=""
 # SB-1 (founder order, 7 Dec, P-214; Lead 47's ruling): a sync can never freeze the main copy. On 7 Dec 12:19 IST a
 # start hit a CURRENT-LEAD.md conflict, left the merge in progress, and the next start could not stash unmerged paths;
 # a sandboxed `git merge` / `git merge --abort` stopped half-way ("unable to unlink" under .claude/skills, read-only
@@ -105,11 +142,29 @@ case "$mode" in
     if g merge -q --no-edit "$M" >/dev/null 2>&1; then echo "copy   merged $M ($n commit(s)) into $br automatically (A572); push it with the next records commit"; exit 0; fi
     safe_abort || { echo "ACT   Mac copy $n behind $M: the merge into $br failed and its abort left files this process cannot write ($STUCK): in a terminal run: git -C \"$ROOTW\" checkout HEAD -- $STUCK"; exit 1; }
     echo "ACT   Mac copy $n behind $M: merging it into $br failed (aborted, nothing changed, no merge in progress; A572): merge by hand"; exit 1;;
+  ff)
+    # LS-H (e), Lead 55's ruling: the standby may fast-forward the main copy only when it is clean and HEAD has no commit
+    # origin/main lacks; otherwise it reports and changes nothing. Local origin/main only (gap makes no GitHub call).
+    x="ACT   Mac copy not changed (LS-H e):"
+    [ -n "$gd" ] || { echo "$x $D is not a git copy"; exit 1; }
+    g rev-parse -q --verify "$M^{commit}" >/dev/null || { echo "$x $M is not readable here"; exit 1; }
+    { [ -e "$gd/MERGE_HEAD" ] || [ -e "$gd/CHERRY_PICK_HEAD" ] || [ -e "$gd/REVERT_HEAD" ]; } && { echo "$x a merge, cherry-pick or revert is in progress: lead-sync.sh start"; exit 1; }
+    [ -n "$(g status --porcelain --untracked-files=no 2>/dev/null)" ] && { echo "$x tracked files are changed: lead-sync.sh start (it stashes them by name)"; exit 1; }
+    own=$(g rev-list --count "$M..HEAD"); [ "$own" = 0 ] || { echo "$x HEAD has $own commit(s) $M lacks: lead-sync.sh start"; exit 1; }
+    take_lock "$gd" 0 || { echo "$x another lead-sync is running (lock held ${LHELD:-?} s)"; exit 1; }
+    n=$(g rev-list --count "HEAD..$M")
+    if [ "$n" != 0 ]; then
+      moves_ok "$M" || { echo "$x the fast-forward would write files this process cannot ($BAD; a sandboxed shell, SB-1): in a terminal run: git -C \"$ROOTW\" merge --ff-only $M"; exit 1; }
+      err=$(g merge -q --ff-only "$M" 2>&1) || { safe_abort; echo "$x git merge --ff-only $M failed: $(printf '%s' "$err" | tr '\n' ' ' | head -c 200)"; exit 1; }
+    fi
+    rm -f "$gd/lead-sync-refused"
+    echo "copy   fast-forwarded ${n} commit(s) to $M on $(g branch --show-current 2>/dev/null || echo detached) (LS-H e); the prompt-gate marker is cleared"; exit 0;;
   start) ;;
-  *) echo "usage: lead-sync.sh start|behind|auto [dir]" >&2; exit 2;;
+  *) echo "usage: lead-sync.sh start|behind|auto|ff [dir]" >&2; exit 2;;
 esac
 gd=$(g rev-parse --absolute-git-dir 2>/dev/null) || refuse "$D is not a git copy"
 MARK="$gd/lead-sync-refused"
+take_lock "$gd" "${LOCK_WAIT_S:-30}" || { echo "WARN (E1): another lead-sync is running in this copy (lock $gd/lead-sync.lock, held ${LHELD:-?} s; LS-H a): this start changed nothing; it waited ${LOCK_WAIT_S:-30} s. Run lead-sync.sh start again if the copy is still off main."; exit 75; }
 did=""
 # 0. SB-1: a merge, cherry-pick or revert left in progress (an earlier refusal, a hand merge, a sandboxed merge that
 #    stopped half-way) is aborted, then the start goes on: never "could not be stashed". Its changes are saved first,
@@ -148,6 +203,7 @@ if [ -n "$(g status --porcelain --untracked-files=no 2>/dev/null)" ]; then
   [ -z "$bad" ] || refuse "tracked files this process cannot write are changed (${bad% }; a sandboxed shell, SB-1): in a terminal run: git -C \"$ROOTW\" stash push -m \"$name\", then lead-sync.sh start"
   g stash push -q -m "$name" >/dev/null 2>&1 || refuse "tracked files are changed and could not be stashed: commit or stash them (git stash push -m \"$name\")"
   did="${did}changed files stashed as \"$name\" (git stash list); "
+  stash_cap; [ -n "$STASHED_OUT" ] && did="${did}older lead-sync stash(es) archived under .git/lead-sync-stash-archive and dropped (over ${LEAD_SYNC_STASH_MAX:-10}):$STASHED_OUT; "
 fi
 # 2b. untracked files main adds (left by a QA run or an earlier half merge) make every merge fail. A byte-identical
 #     one is removed; a different one is moved, never lost, to .git/lead-sync-kept/<date time>/<path>.
@@ -316,6 +372,29 @@ restore_from() {
   fi
   g branch -q -D "$2" >/dev/null 2>&1; g config --remove-section "branch.$2" >/dev/null 2>&1; return 0
 }
+# recut_to <branch>: LS-H (b), Lead 55's ruling. `git switch -C` can fail after it made the branch and wrote the index
+# and tree (8 Dec 02:24 IST: an overlapping run held HEAD.lock), leaving HEAD on the old branch over main's files. Then:
+# the branch is there at main's tree, the index holds main's tree and the work tree matches it → HEAD is pointed at the
+# branch (symbolic-ref) and the start finishes; otherwise the previous branch (or detached head) and the branch's old
+# value are put back as they were, and the refusal carries git's own error (no more 2>/dev/null). Returns only on success.
+fin=""
+recut_to() {
+  local t=$1 err old prev it bt
+  old=$(g rev-parse HEAD); prev=$(g rev-parse -q --verify "refs/heads/$t" 2>/dev/null)
+  err=$(g switch -q -C "$t" "$M" 2>&1) && return 0
+  err=$(printf '%s' "$err" | tr '\n' ' ' | head -c 300); err=${err% }
+  it=$(g write-tree 2>/dev/null); bt=$(g rev-parse -q --verify "refs/heads/$t^{tree}" 2>/dev/null)
+  if [ -n "$bt" ] && [ "$bt" = "$(g rev-parse "$M^{tree}")" ] && [ "$it" = "$bt" ] && g diff --quiet 2>/dev/null \
+     && g symbolic-ref HEAD "refs/heads/$t" 2>/dev/null && [ "$(g branch --show-current)" = "$t" ]; then
+    fin=" (git switch failed after making the branch: \"$err\"; HEAD pointed at it, the recut finished; LS-H b)"; return 0; fi
+  # put back: HEAD on the previous branch (or the old commit, detached), index and tree at it, the branch as it was
+  if [ -n "$br" ]; then g symbolic-ref HEAD "refs/heads/$br" 2>/dev/null; g checkout -q -f "$br" >/dev/null 2>&1
+  else g checkout -q -f --detach "$old" >/dev/null 2>&1; fi
+  if [ "$(g rev-parse HEAD)" != "$old" ] || [ "$(g branch --show-current)" != "$br" ] || ! g diff --quiet HEAD 2>/dev/null; then
+    refuse "${did}the recut to $t failed (git: $err) and the copy could not be put back by itself: in a terminal run: git -C \"$ROOTW\" checkout -f ${br:-$old}, then lead-sync.sh start"; fi
+  if [ -n "$prev" ]; then g update-ref "refs/heads/$t" "$prev" 2>/dev/null; else g branch -q -D "$t" >/dev/null 2>&1; fi
+  refuse "${did}the recut to $t failed (git: $err); the copy is back on ${br:-$old} as it was (LS-H b): run lead-sync.sh start again, in a terminal if it repeats"
+}
 # 2c. SB-1 (a): fast-forward first. A copy on today's Lead branch with no commit of its own beyond origin/lead/<today>
 #     (which may already hold the resolved merge of main) is fast-forwarded to it before any merge of main.
 if [ -n "$ff_ok" ] && g rev-parse -q --verify "$OL^{commit}" >/dev/null && [ -z "$(g rev-list -n1 "$OL..HEAD")" ] \
@@ -337,14 +416,14 @@ elif [ "$own" = 0 ]; then
   extra=0; [ "$br" != "$new" ] && g rev-parse -q --verify "refs/heads/$new" >/dev/null && extra=$(g rev-list --count "$new" --not "$M")
   if [ "$extra" != 0 ]; then
     moves_ok "$new" || refuse "${did}the switch to $new would write files this process cannot ($BAD; a sandboxed shell, SB-1): nothing started; in a terminal run: git -C \"$ROOTW\" switch $new, then lead-sync.sh start"
-    g switch -q "$new" 2>/dev/null || refuse "${did}could not switch to $new (it holds $extra commit(s) not on main)"
+    err=$(g switch -q "$new" 2>&1) || refuse "${did}could not switch to $new (it holds $extra commit(s) not on main); git: $(printf '%s' "$err" | tr '\n' ' ' | head -c 300)"
     mergeup || refuse "${did}merging $M into $new $WHY: merge it by hand, then start again"
     how="switched to $new (its $extra commit(s) kept) and merged $M"
   else
     moves_ok "$M" || refuse "${did}the recut to $new would write files this process cannot ($BAD; a sandboxed shell, SB-1): nothing started; in a terminal run: git -C \"$ROOTW\" switch -C $new $M, then lead-sync.sh start"
-    g switch -q -C "$new" "$M" 2>/dev/null || refuse "${did}the recut to $new failed: git switch -C $new $M"
+    recut_to "$new"
     g config "branch.$new.remote" origin; g config "branch.$new.merge" "refs/heads/$new"
-    how="recut ${br:-detached} → $new"
+    how="recut ${br:-detached} → $new$fin"
   fi
 else
   [ -n "$br" ] || refuse "${did}a detached HEAD with $own commit(s) not on main: put them on a branch (git switch -c lead/$(today)-kept), then start again"

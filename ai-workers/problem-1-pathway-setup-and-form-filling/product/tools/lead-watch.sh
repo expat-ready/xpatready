@@ -34,6 +34,13 @@ if [ "${1:-}" = gap ]; then
   # The gap exits 1, so the standby pushes the founder (skill lead, hand-over); the line says to send its own text.
   # The Enforcer's C02 (every 15 min) is the backup.
   ggd=${LEAD_SYNC_GITDIR:-$(git -C "$(dirname "$0")" rev-parse --absolute-git-dir 2>/dev/null)}; gx=0
+  # LS-H (e), Lead 55's ruling 8 Dec: with the marker on, the standby fast-forwards the copy to its local origin/main only
+  # when it is clean and HEAD has no commit main lacks (lead-sync.sh ff); a success clears the marker; otherwise one line,
+  # nothing changed.
+  if [ -n "$ggd" ] && [ -s "$ggd/lead-sync-refused" ]; then
+    gdir=${LEAD_SYNC_DIR:-$( [ -n "${LEAD_SYNC_GITDIR:-}" ] && dirname "$LEAD_SYNC_GITDIR" || git -C "$(dirname "$0")" rev-parse --show-toplevel 2>/dev/null)}
+    bash "$(dirname "$0")/lead-sync.sh" ff "$gdir" 2>&1 | head -1
+  fi
   if [ -n "$ggd" ] && [ -s "$ggd/lead-sync-refused" ]; then
     trip=$(stat -c %Y "$ggd/lead-sync-refused" 2>/dev/null || stat -f %m "$ggd/lead-sync-refused" 2>/dev/null)
     if [ -n "$trip" ] && [ "$(cat "$ggd/lead-sync-pushed" 2>/dev/null)" != "$trip" ]; then
