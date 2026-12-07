@@ -16,6 +16,7 @@ export const ERASE_COLUMNS: Readonly<Record<string, readonly [EraseTreatment, st
   "fo_lead.person_id": ["ERASE", "the person's leads: interested_in_text, close_note and source_detail cleared"],
   "fo_lead.possible_match_person_id": ["LINK", "a possible-match flag on a lead: an id only"],
   "fo_client_update.person_id": ["ERASE", "the person's \"Tell the client\" messages (FO-14): body becomes 'Erased.' under the same narrow exception as notes (insert-only otherwise; Lead 11's ruling on #3701)"],
+  "fo_wa_message.person_id": ["ERASE", "the WhatsApp messages the person sent (FO-11 (d)): body becomes 'Erased.' under the same narrow exception as \"Tell the client\" messages (insert-only otherwise); the sender's number stays, as msg_outbox keeps the address a message went to"],
   "fo_portal_activity_event.person_id": ["LINK", "what the client did in the portal (FO-14): a kind, ids, a source and a time, no personal words"],
   "fo_note.person_id": ["ERASE", "the person's notes: text becomes 'Erased.' under part 2b-2's narrow exception (insert-only otherwise)"],
   "fo_call.person_id": ["ERASE", "the person's calls: notes cleared"],
