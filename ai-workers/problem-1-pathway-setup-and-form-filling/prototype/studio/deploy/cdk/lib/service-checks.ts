@@ -1,7 +1,7 @@
 // PF-8b's checks over a synthesized template: pure functions returning plain-words findings (empty = pass), run on the
 // real stacks (must pass) and on broken copies (must fail) by test/service.test.ts, as PF-8a's checks.ts does.
 import type { Template } from "./checks.ts";
-import { CERT_ARN_PATTERN, CHALLENGE_MINUTES, NO_DOMAIN, SES_SENDER_PATTERN, SES_SEND_ACTIONS, SIGN_IN_ACTIONS, importedSecretName, templateStage } from "./service.ts";
+import { CERT_ARN_PATTERN, CHALLENGE_MINUTES, NO_DOMAIN, SES_SENDER_PATTERN, SES_SEND_ACTIONS, SIGN_IN_ACTIONS, STAFF_REFRESH_MINUTES, importedSecretName, templateStage } from "./service.ts";
 import { DISTRIBUTION_ID, EDGE, HSTS_SECONDS, LB_IDLE_SECONDS, ORIGIN_HEADER, ORIGIN_KEEPALIVE_SECONDS, ORIGIN_READ_SECONDS, PREFIX_LIST_PATTERN, VIEWER_TLS_HEADER, VIEWER_TLS_OK } from "./edge.ts";
 import { edgeLogBuckets, lockedBuckets, scanRolesOf } from "./checks.ts";
 import { MALWARE_SCAN_SERVICE, MANAGED_RULE, VALIDATION_OBJECT } from "./malware-scan.ts";
@@ -327,6 +327,10 @@ function passkeyFindings(t: Template, id: string, p: Res, domain: string): strin
   // CHALLENGE_MINUTES; a refusal never says whether the person exists
   if (json(flows) !== json(["ALLOW_ADMIN_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"])) out.push(`${id}: its app client allows ${json(flows)}, not the admin password flow and refresh only (PF-4bs)`);
   if (client?.Properties?.AuthSessionValidity !== CHALLENGE_MINUTES) out.push(`${id}: its app client's sign-in challenge lasts ${json(client?.Properties?.AuthSessionValidity)} minutes, not ${CHALLENGE_MINUTES}`);
+  // PF-4br part 2 (AG1-D20 (2), the tech lead on #5530): the firm staff client's refresh token lasts 28 days
+  // (STAFF_REFRESH_DAYS), in minutes; any other life or unit is a finding
+  if (/-staff$/.test(String(P.UserPoolName)) && !/-own-staff$/.test(String(P.UserPoolName)) && (client?.Properties?.RefreshTokenValidity !== STAFF_REFRESH_MINUTES || g(client, "Properties", "TokenValidityUnits", "RefreshToken") !== "minutes"))
+    out.push(`${id}: its app client's refresh token lasts ${json(client?.Properties?.RefreshTokenValidity)} ${json(g(client, "Properties", "TokenValidityUnits", "RefreshToken") ?? "days")}, not ${STAFF_REFRESH_MINUTES} minutes (PF-4br: 28 days, AG1-D20 (2))`);
   if (client?.Properties?.PreventUserExistenceErrors !== "ENABLED") out.push(`${id}: its app client tells whether a person exists (PreventUserExistenceErrors ${json(client?.Properties?.PreventUserExistenceErrors)})`);
   if (domain === NO_DOMAIN) {
     if (first.length && json(first) !== json(["PASSWORD"])) out.push(`${id}: first sign-in factors ${json(first)}, not a password only (no domain)`);
@@ -343,6 +347,9 @@ function passkeyFindings(t: Template, id: string, p: Res, domain: string): strin
     if (c.Properties?.AuthSessionValidity !== CHALLENGE_MINUTES) out.push(`${cid}: the Passkey client's sign-in challenge lasts ${json(c.Properties?.AuthSessionValidity)} minutes, not ${CHALLENGE_MINUTES}`);
     if (c.Properties?.PreventUserExistenceErrors !== "ENABLED") out.push(`${cid}: the Passkey client tells whether a person exists`);
     if (c.Properties?.AllowedOAuthFlowsUserPoolClient === true || c.Properties?.CallbackURLs !== undefined) out.push(`${cid}: the Passkey client has OAuth flows or callbacks`);
+    // PF-4br part 2 (Lead 45 on #5530): the firm staff pool's Passkey client keeps the App client's 28-day refresh life
+    if (/-staff$/.test(String(P.UserPoolName)) && !/-own-staff$/.test(String(P.UserPoolName)) && (c.Properties?.RefreshTokenValidity !== STAFF_REFRESH_MINUTES || g(c, "Properties", "TokenValidityUnits", "RefreshToken") !== "minutes"))
+      out.push(`${cid}: the Passkey client's refresh token lasts ${json(c.Properties?.RefreshTokenValidity)} ${json(g(c, "Properties", "TokenValidityUnits", "RefreshToken") ?? "days")}, not ${STAFF_REFRESH_MINUTES} minutes (PF-4br: 28 days, AG1-D20 (2))`);
   }
   if (json([...first].sort()) !== json(["PASSWORD", "WEB_AUTHN"])) out.push(`${id}: first sign-in factors ${json(first)}, not exactly a password and a passkey (QA-643)`);
   if (P.WebAuthnUserVerification !== "required") out.push(`${id}: passkey user verification ${json(P.WebAuthnUserVerification)}, not required`);

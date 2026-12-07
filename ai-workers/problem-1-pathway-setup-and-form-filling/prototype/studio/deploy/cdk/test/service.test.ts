@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { Stack, aws_route53 as route53 } from "aws-cdk-lib";
 import { allStacks, buildApp } from "../lib/app.ts";
 import { REGION_ALLOW, bypassFindings, regionFindings, resourcePolicyFindings, typeFindings, type Template } from "../lib/checks.ts";
-import { AppService, DEFAULT_DOMAIN, MIN_TASKS, NO_DOMAIN } from "../lib/service.ts";
+import { AppService, DEFAULT_DOMAIN, MIN_TASKS, NO_DOMAIN, STAFF_REFRESH_DAYS, STAFF_REFRESH_MINUTES } from "../lib/service.ts";
 import { addressSuffixFindings, exposureFindings, noDomainFindings, imageFindings, listenerFindings, loaderSettings, logFindings, mailFindings, poolFindings, roleFindings, secretReadFindings, spreadFindings, taskDefinitions, taskSettingFindings, wildcardFindings } from "../lib/service-checks.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -482,5 +482,67 @@ test("QA-643 fail: a passkey off, an extra first factor, an email or SMS second 
     const t = clone(t0);
     breakIt(of(t, "AWS::Cognito::UserPool").find(([, x]) => String(x.Properties!.UserPoolName) === "xr-production-clients")![1].Properties as Record<string, any>);
     assert.ok(poolFindings(t, "production", DEFAULT_DOMAIN).join("\n").includes("PF-4p has not decided"));
+  }
+});
+
+test("PF-4br part 2 pass: the firm staff client's refresh token lasts 28 days (AG1-D20 (2), the tech lead on #5530); the other clients keep Cognito's default", () => {
+  assert.equal(STAFF_REFRESH_MINUTES, 28 * 24 * 60);
+  for (const s of [...real, { name: "xr-staging", template: ndStaging }]) {
+    const pools = of(s.template, "AWS::Cognito::UserPool"), clients = of(s.template, "AWS::Cognito::UserPoolClient");
+    for (const [id, p] of pools) {
+      const firmStaff = /-staff$/.test(String(p.Properties!.UserPoolName)) && !/-own-staff$/.test(String(p.Properties!.UserPoolName));
+      const c = clients.find(([, x]) => (x.Properties!.UserPoolId as { Ref: string }).Ref === id)![1].Properties as Record<string, any>;
+      assert.equal(c.RefreshTokenValidity, firmStaff ? STAFF_REFRESH_MINUTES : undefined, `${s.name} ${id}`);
+      assert.equal(c.TokenValidityUnits?.RefreshToken, firmStaff ? "minutes" : undefined, `${s.name} ${id}`);
+    }
+    assert.deepEqual(poolFindings(s.template, stageOf(s.name), s.template === ndStaging ? NO_DOMAIN : domainOf(s.name)), [], s.name);
+  }
+});
+
+test("PF-4br part 2 pass (Lead 45 on #5530): the firm staff pool's Passkey client keeps the same 28-day refresh life; the own staff pool's Passkey client keeps Cognito's default", () => {
+  const t = t0, pools = of(t, "AWS::Cognito::UserPool");
+  for (const [id, p] of pools) {
+    const name = String(p.Properties!.UserPoolName);
+    if (!/-(own-)?staff$/.test(name)) continue;
+    const pk = of(t, "AWS::Cognito::UserPoolClient").filter(([, x]) => (x.Properties!.UserPoolId as { Ref: string }).Ref === id && x.Properties!.GenerateSecret === true);
+    assert.equal(pk.length, 1, name);
+    const c = pk[0][1].Properties as Record<string, any>, firm = !/-own-staff$/.test(name);
+    assert.equal(c.RefreshTokenValidity, firm ? STAFF_REFRESH_MINUTES : undefined, name);
+    assert.equal(c.TokenValidityUnits?.RefreshToken, firm ? "minutes" : undefined, name);
+  }
+});
+
+test("PF-4br part 2 fail (Lead 45 on #5530): the firm staff pool's Passkey client with Cognito's 30-day default, 10 years, no refresh life, or the wrong unit is caught", () => {
+  const cases: [string, (c: Record<string, any>) => void][] = [
+    ["lasts 43200 \"minutes\"", (c) => { c.RefreshTokenValidity = 30 * 24 * 60; }],
+    ["lasts 5256000 \"minutes\"", (c) => { c.RefreshTokenValidity = 10 * 365 * 24 * 60; }],
+    ["lasts null \"days\"", (c) => { delete c.RefreshTokenValidity; delete c.TokenValidityUnits; }],
+    [`lasts ${STAFF_REFRESH_MINUTES} "hours"`, (c) => { c.TokenValidityUnits = { ...c.TokenValidityUnits, RefreshToken: "hours" }; }],
+    [`lasts ${STAFF_REFRESH_DAYS} "days"`, (c) => { c.RefreshTokenValidity = STAFF_REFRESH_DAYS; c.TokenValidityUnits = { ...c.TokenValidityUnits, RefreshToken: "days" }; }],
+  ];
+  for (const [want, breakIt] of cases) {
+    const t = clone(t0);
+    const [id] = of(t, "AWS::Cognito::UserPool").find(([, x]) => String(x.Properties!.UserPoolName) === "xr-production-staff")!;
+    const [cid, pk] = of(t, "AWS::Cognito::UserPoolClient").find(([, x]) => (x.Properties!.UserPoolId as { Ref: string }).Ref === id && x.Properties!.GenerateSecret === true)!;
+    breakIt(pk.Properties as Record<string, any>);
+    const f = poolFindings(t, "production", DEFAULT_DOMAIN).join("\n");
+    assert.ok(f.includes(`${cid}: the Passkey client's refresh token ${want}`) && f.includes("28 days, AG1-D20 (2)"), `missing "${want}" in:\n${f}`);
+  }
+});
+
+test("PF-4br part 2 fail: another refresh life (10 years, Cognito's 30-day default, one day short), another unit or none at all on the firm staff client is caught", () => {
+  const cases: [string, (c: Record<string, any>) => void][] = [
+    ["lasts 5256000 \"minutes\"", (c) => { c.RefreshTokenValidity = 10 * 365 * 24 * 60; }],
+    ["lasts 43200 \"minutes\"", (c) => { c.RefreshTokenValidity = 30 * 24 * 60; }],
+    ["lasts null \"days\"", (c) => { delete c.RefreshTokenValidity; delete c.TokenValidityUnits; }],
+    [`lasts ${STAFF_REFRESH_MINUTES - 1440} \"minutes\"`, (c) => { c.RefreshTokenValidity = STAFF_REFRESH_MINUTES - 1440; }],
+    [`lasts ${STAFF_REFRESH_DAYS} \"days\"`, (c) => { c.RefreshTokenValidity = STAFF_REFRESH_DAYS; c.TokenValidityUnits = { RefreshToken: "days" }; }],
+  ];
+  for (const [base, stage, domain] of [[t0, "production", DEFAULT_DOMAIN], [ndStaging, "staging", NO_DOMAIN]] as const) for (const [want, breakIt] of cases) {
+    const t = clone(base);
+    const [id] = of(t, "AWS::Cognito::UserPool").find(([, x]) => String(x.Properties!.UserPoolName) === `xr-${stage}-staff`)!;
+    breakIt(of(t, "AWS::Cognito::UserPoolClient").find(([, x]) => (x.Properties!.UserPoolId as { Ref: string }).Ref === id)![1].Properties as Record<string, any>);
+    const f = poolFindings(t, stage, domain).join("\n");
+    assert.ok(f.includes(`${id}: its app client's refresh token ${want}`) && f.includes("28 days, AG1-D20 (2)"), `${stage} missing "${want}" in:\n${f}`);
   }
 });

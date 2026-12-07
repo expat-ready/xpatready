@@ -11,9 +11,10 @@
 //       "Unconfirmed: no counsel"; the closed-client-file setting is saved by the Owner (a reason needed below 6 years,
 //       on its field), refused to a Case Officer (403) and to no session (401), and the save writes one audit line.
 //   W2 (deleting inside it refused): underneath, an activity-log line cannot be deleted even by the app's database role
-//       (the 7-year floor holds); and the deleters AUD-5 names (PF-21d's erasure, PF-11c's purge) ask AUD-5's check
-//       before deleting. FAILS today: no deleter calls KeepPeriodPort.check (AUD-5 part 2 has no caller; PF-21d,
-//       PF-11c not merged).
+//       (the 7-year floor holds); and the deleter Release 1 has, PF-21d's erasure (approve, then the daily job on day 7),
+//       keeps a person's activity-log lines inside their 7-year floor: its step says KEPT in words, the request ends HELD,
+//       never a false COMPLETED, and the lines stay. Rewritten by qa on 7 Dec for QA-801 (the old probe called two routes
+//       nobody built: DELETE /front-office/people/:id and POST /platform/erasure/run).
 //   W3 (a leaving firm is on payment hold): a firm whose subscription ended (the hold written to the copy as Stripe's webhook
 //       would: no Stripe key, US$0) signs in on screen; Plan and billing answers 200 and says its data is kept until the
 //       day 90 days after the hold; a write is refused (402, in words) and nothing is stored; a read outside the payment
@@ -22,12 +23,13 @@
 //       requests are refused" ("read-only" in SA-02 is about support sessions and the client portal).
 //   W4 (exported): the held firm's Owner can download the firm's data (PF-11's route, open on hold) and the page offers
 //       it (PF-11s). FAILS today: PF-11, PF-11s not merged.
-//   W5 (closed at 90 days, never deleted early): a daily job closes a firm whose 90 days ran out (archived first: PF-11c
-//       with AUD-2), and a firm on day 30 keeps every row. The "never early" half passes today; the close FAILS (PF-11c).
+//   W5 (never deleted early): a firm on day 30 of its hold keeps every row; on day 91 the deletion date has passed. The
+//       close at 90 days (PF-11c part 2, AUD-2c) is R1.22-later for R1.105 too (P-916, Lead 44's ruling A601, 7 Dec):
+//       printed HELD, not scored.
 //   W6: Plan and billing on hold at 400, 1024, 1440 px: no sideways scroll, axe clean; no page error.
 // Sample data only (seedSampleFirms: sample-firm, sample-solo); US$0, no model call, live AI off, no Stripe call.
 // Legal readings Unconfirmed: no counsel. Screenshots: product/screens/J-105/screenshots/. Run from prototype/:
-//   zsh studio/tools/isolated.sh j105 4475 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh j105 4475 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_105.ts j105 4475
+//   zsh studio/tools/isolated.sh j105 4475 start --ttl 30 PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh j105 4475 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_105.ts j105 4475
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
@@ -39,6 +41,7 @@ import { chromium, type Page } from "playwright";
 import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed.ts";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { KeepClass } from "../../ports/keep-period.ts";
+import { PgLegalHolds } from "../../api/src/platform/register/holds/adapter.ts";
 import { recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
@@ -98,14 +101,36 @@ try {
   let refusedWords = "";
   try { as("xr_app", `begin; select set_config('app.firm_id', '${firmA}', true); delete from audit_event where id = '${line}'; commit;`); } catch (e) { refusedWords = String((e as { stderr?: string }).stderr ?? e); }
   ok("R1.105 W2: underneath, an activity-log line cannot be deleted, even by the app's database role (the audit table's insert-only rule, AUD-1; not the keep-period check itself)", /never changed or deleted/.test(refusedWords) && sql(`select count(*) from audit_event where id = '${line}'`) === "1", refusedWords.slice(0, 200));
-  // A record inside its keep period: a client person of firm A whose file closed today (Sample). Deleting it through the
-  // app (PF-21d's erasure of one person, the one deleter Release 1 names) must be refused in words, the row kept.
-  const kept = sql(`insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values (gen_random_uuid(), '${firmA}', 'Kept', 'Sample', 'kept.${Date.now()}@example.com', 'seed:J-105', now()) returning id`);
-  const del = await j("DELETE", `/api/front-office/people/${kept}`, undefined, tOwner);
-  const erase = await j("POST", "/api/platform/erasure/run", { subject: { kind: "PERSON", id: kept } }, tOwner);
-  const refusedInPeriod = [del, erase].some((r) => r.status === 409 && /keep|kept until|period/i.test(JSON.stringify(r.body ?? "")));
-  ok("R1.105 W2 (missing: AUD-5's callers, PF-21d's erasure and PF-11c's purge): deleting a record inside its keep period through the app is refused in words (409, kept until <date>) and the row stays",
-    refusedInPeriod && sql(`select count(*) from fo_person where id = '${kept}'`) === "1", { delete: del.status, erasure: erase.status });
+  // The deleter Release 1 has: PF-21d's erasure of one person (SA-11-16, SA-11-28). A client of firm A is added through
+  // the app (one activity-log line about them, inside its 7-year floor); our Platform Owner logs and approves a DELETION
+  // request; the daily job (platform.register.erasure_daily) runs in this process on approval day + 7 on a fake clock,
+  // as j_85 W5 does, with the app's own front-office eraser and the real hold adapter, on the walled client.
+  const run2 = Date.now().toString(36), keptEmail = `kept.${run2}@example.com`;
+  const lead = await j("POST", "/api/front-office/leads", { requestId: globalThis.crypto.randomUUID(), givenNames: `Kept${run2}`, familyName: "Sample", email: keptEmail, source: "Phone call (Sample)", confirmedNew: true }, tOwner);
+  const kept = sql(`select id from fo_person where firm_id = '${firmA}' and email = '${keptEmail}' limit 1`);
+  const linesOf = () => Number(sql(`select count(*) from audit_event where firm_id = '${firmA}' and (entity_key = '${kept}' or strpos(lower(coalesce(detail::text, '') || summary), '${keptEmail}') > 0 or entity_key in (select id::text from fo_lead where firm_id = '${firmA}' and person_id = '${kept || "00000000-0000-0000-0000-000000000000"}'))`));
+  const lines0 = kept ? linesOf() : 0;
+  const ourTok = (await j("POST", "/api/system/session/local", { email: "ops.sample@expatready.example.com", secondStep: true })).body?.token as string | undefined;
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Toronto" });
+  const del = kept && ourTok ? await j("POST", "/api/system/register/requests", { type: "DELETION", requester: `Kept${run2} Sample`, requesterEmail: keptEmail, receivedOn: today, firmId: firmA, subject: { kind: "PERSON", id: kept } }, ourTok) : { status: 0, body: null };
+  const delId = typeof del.body === "object" ? del.body?.id as string | undefined : undefined;
+  const approved = delId ? await j("POST", `/api/system/erasure/requests/${delId}/approve`, undefined, ourTok) : { status: 0, body: null };
+  const plus7 = new Date(Date.parse(`${today}T00:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10);
+  let runErr = "", result: { erased?: string[]; held?: string[] } | null = null;
+  try {
+    const [erM, swM, regM, foM, idM, fsM] = await Promise.all([import("../../api/src/platform/erasure/service.ts"), import("../../api/src/platform/switches/service.ts"), import("../../api/src/platform/erasure/registry.ts"),
+      import("../../api/src/front-office/erase/eraser.ts"), import("../../api/src/platform/identity/port.ts"), import("../../api/src/platform/firm-scope.ts")]);
+    const at = Date.parse(`${plus7}T15:00:00Z`), noAudit = { audit: async () => undefined };
+    const clock = new (class extends idM.PlatformClock { override now() { return at; } })();
+    const registry = new regM.ErasureRegistry(); registry.register(foM.frontOfficeEraser);
+    const appDb = new PrismaClient({ adapter: new PrismaPg(fsM.walledPool(`postgresql://xr_studio@127.0.0.1:54329/${DBNAME}`), { disposeExternalPool: true }) });
+    try { result = await new erM.Erasure(appDb, noAudit, clock, new swM.PlatSwitches(appDb, noAudit), registry, new PgLegalHolds()).run(); } finally { await appDb.$disconnect().catch(() => undefined); }
+  } catch (e) { runErr = String(e).slice(0, 240); }
+  const status = delId ? sql(`select status::text from plat_data_request where id = '${delId}'`) : "";
+  const steps = delId ? sql(`select coalesce(string_agg(coalesce(note, ''), ' | ' order by seq), '') from plat_data_request_event where request_id = '${delId}'`) : "";
+  ok("R1.105 W2: deleting a person inside the keep period through the app's deleter (PF-21d: approved, the daily job on day 7) keeps their activity-log lines (7-year floor): the step says so in words, the request ends HELD (never COMPLETED) and every line stays",
+    lead.status === 201 && !!kept && lines0 > 0 && approved.status === 200 && !runErr && status === "HELD" && /activity log lines \(7 years\)/.test(steps) && linesOf() === lines0,
+    { lead: lead.status, kept: !!kept, lines0, linesAfter: kept ? linesOf() : null, approved: approved.status, runErr, held: result?.held, status, steps: steps.slice(-260) });
 
   // ------------------------------------------------------------------------------------------ W3: a leaving firm is on payment hold (SA-2-6)
   // The subscription ended (Stripe's "canceled" → the firm on hold, PF-5 part 2's webhook): written as the webhook writes it.
@@ -117,7 +142,7 @@ try {
   await ctx.route(/stripe\.com/, (r) => { stripe.push(r.request().url()); return r.abort(); });
   const p = await ctx.newPage(); p.on("pageerror", (e) => errors.push(String(e)));
   await p.goto(`${BASE}/account`);
-  await p.getByLabel("Firm key").fill("sample-solo"); await p.getByLabel("Work email").fill(ownerL); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByLabel("Firm key").fill("sample-solo"); await p.getByLabel("Work email").fill(ownerL); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.locator("[data-account], [data-terms-page], [data-billing-summary]").first().waitFor({ timeout: 20_000 }).catch(() => undefined);
   const tL = await p.evaluate(() => JSON.parse(sessionStorage.getItem("xr-staff-session") ?? "{}").token as string | undefined);
   await p.goto(`${BASE}/settings/billing`); await p.locator("[data-billing-summary]").waitFor({ timeout: 30_000 });
@@ -156,7 +181,7 @@ try {
     exportAsk.status === 201 && zipOk, { request: exportAsk.status, state: ready?.state, zipBytes });
   await p.reload(); await p.locator("[data-billing-summary]").waitFor({ timeout: 30_000 }).catch(() => undefined);
   const downloadOffered = (await p.getByRole("button", { name: /download (your|the firm's) data/i }).count()) + (await p.getByRole("link", { name: /download (your|the firm's) data/i }).count());
-  ok("R1.105 W4 (missing: PF-11s, the Download your data panel and Settings → Export): Plan and billing on hold offers the firm's data download on screen",
+  ok("R1.105 W4 (PF-11s): Plan and billing on hold offers the firm's data download on screen",
     downloadOffered > 0, { downloadOffered });
 
   // ------------------------------------------------------------------------------------------ W5: closed at 90, never early
@@ -167,14 +192,8 @@ try {
   sql(`insert into module_event (id, firm_id, type, subject_id, payload, occurred_at) values (gen_random_uuid(), '${firmL}', 'firm.payment_hold', '${firmL}', jsonb_build_object('firmId', '${firmL}'::text, 'reason', 'payment needed'), now() - interval '91 days')`);
   const past = await j("GET", "/api/platform/billing", undefined, tL);
   ok("R1.105 W5: on day 91 Plan and billing's deletion date has passed (the 90-day clock ran out)", !!past.body?.hold?.deletionDate && new Date(past.body.hold.deletionDate).getTime() < Date.now(), past.body?.hold);
-  const schedules = sql(`select string_agg(name, ',') from platform_jobs.schedule`);
-  const closer = schedules.split(",").filter((n) => /clos|exit|firm.*(purge|delete)/i.test(n) && !/signup/.test(n));
-  // Run the closing job now (as its daily schedule would), rather than wait a day: one job sent by its own name.
-  let sent = "no closing job";
-  if (closer.length) { try { sql(`insert into platform_jobs.job (name, data) values ('${closer[0]}', '{}'::jsonb)`); sent = "sent"; } catch (e) { sent = String((e as { stderr?: string }).stderr ?? e).split("\n")[0]; } }
-  for (let i = 0; i < 30 && sent === "sent" && sql(`select status from platform_firm where id = '${firmL}'`) !== "DELETED"; i++) await wait(1000);
-  ok("R1.105 W5 (missing: AUD-2c, the Object Lock bucket (an outside unblock; a copy has CLOSURE_ARCHIVE unset), the case side's sections in the firm's export (client money's are in since PF-11 part 2b) and PF-11c part 2 (the purge): until then PF-11c part 1 closes no firm and raises firm_closure_blocked): the closing job, run now, closes a firm whose 90 days ran out, its export archived first; the firm reads closed (DELETED)",
-    closer.length > 0 && sql(`select status from platform_firm where id = '${firmL}'`) === "DELETED", { closingJobs: closer, sent, status: sql(`select status from platform_firm where id = '${firmL}'`) });
+  ok("R1.105 W5: never deleted early: past day 90 the firm is still not deleted while its close is not built (it is on hold, rows kept)", sql(`select status from platform_firm where id = '${firmL}'`) !== "DELETED" && rowsL() === rows30, { status: sql(`select status from platform_firm where id = '${firmL}'`) });
+  console.log("HELD  R1.105 W5: the close at 90 days (archived first, then the purge: PF-11c part 2, AUD-2c) is R1.22-later for R1.105 (P-916; Lead 44's ruling A601, 7 Dec): not walked, not scored");
 
   // ------------------------------------------------------------------------------------------ W6: sizes, axe, errors
   for (const width of [400, 1024, 1440]) {

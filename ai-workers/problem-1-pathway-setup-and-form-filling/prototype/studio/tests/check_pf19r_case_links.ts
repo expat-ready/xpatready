@@ -149,7 +149,9 @@ const until = async (f: () => Promise<boolean> | boolean, ms = 30_000) => { cons
   ownerSetup(`update case_client set firm_id = '${firmB}' where id = (select client_id from runtime_case where id = '${k6.id}'); update runtime_case set firm_id = '${firmB}' where id = '${k6.id}'`);
   const crossed = await call("POST", `/runtime/cases/${k6.id}/people/${k6.S}/link`, { address: H }, "user-P");
   ok("DW10 fail (break B3): a case whose firm_id names another firm than its firm key's is refused; nothing is sent as the other firm",
-    crossed.status === 409 && crossed.body?.code === "FIRM_CANNOT_SEND" && outboxTo(H).length === 0 && sql(`select count(*) from msg_outbox where firm_id = '${firmB}' and address = '${H}'`) === "0", crossed.body);
+    // CS-W4 part 2: the case's own rows (its stage, filings) stay in its first firm behind the walls, so in the crossed firm
+    // they read as none and the case is refused one step earlier (its pin check, 409), before the send's own check.
+    crossed.status === 409 && (crossed.body?.code === "FIRM_CANNOT_SEND" || /pin to its release does not match/.test(String(crossed.body?.detail))) && outboxTo(H).length === 0 && sql(`select count(*) from msg_outbox where firm_id = '${firmB}' and address = '${H}'`) === "0", crossed.body);
   // Break B4, B9: an address the sending path would refuse or rewrite is a field error in words, never a 500.
   const k7 = await newCase("dw7b");
   const odd = await Promise.all([`jos\u00e9.${run}@example.com`, `x.${run}@ex_ample.com`, `\uff58.${run}@example.com`].map((a) => call("POST", `/runtime/cases/${k7.id}/people/${k7.S}/link`, { address: a }, "user-P")));

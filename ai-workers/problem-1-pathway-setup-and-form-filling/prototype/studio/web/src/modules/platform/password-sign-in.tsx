@@ -10,9 +10,13 @@
 //   the key is shown as text plus an `otpauth://` link, no QR code (Lead 23's ruling 2, 24 Nov).
 // * Not here (part 3b, after part 4's API): setting the first password on /sign-in/callback and "Send a new set-password link".
 // * The password is never kept after the first door answers: the field is emptied whatever the answer.
+// * PF-4bp part 3 (R1.5; concept screens/PF-4bp r2.1 §4, §6): under the password step, "Sign in with a passkey" (only where
+//   the browser can use passkeys, BR-1): the email first, then POST session/passkey/start {email} → the browser's passkey
+//   dialog → POST session/passkey {attempt, credential} → signed in, as the code step's answer (the refresh cookie too).
 import * as React from "react";
 import { Button, Field, Input, Notice } from "@/components/ui/controls";
 import { problemOf } from "@/modules/front-office/sales/contract";
+import { assertionJson, passkeysWork, PASSKEY_PAGE_WORDS, requestOptions } from "./passkey";
 import { setStaffToken } from "./session";
 
 type Start = { step: "code" | "set-up"; attempt: string; key?: string; otpauth?: string };
@@ -43,6 +47,8 @@ export function PasswordSignIn({ headingLevel = 2, onSignedIn }: { headingLevel?
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [copied, setCopied] = React.useState<null | "yes" | "no">(null);
+  const [canPasskey] = React.useState(passkeysWork);
+  const emailField = React.useRef<HTMLInputElement>(null), passkeyButton = React.useRef<HTMLButtonElement>(null);
   const codeField = React.useRef<HTMLInputElement>(null), passwordField = React.useRef<HTMLInputElement>(null), stepHeading = React.useRef<HTMLHeadingElement>(null);
   const H = headingLevel === 4 ? "h4" : "h2";
   // Focus follows the step, so a keyboard or screen reader user lands on the field to type next.
@@ -74,7 +80,8 @@ export function PasswordSignIn({ headingLevel = 2, onSignedIn }: { headingLevel?
     const a = await door<{ token?: unknown; expiresIn?: unknown } | null>("sign-in/code", { attempt: stage.attempt, code: typed });
     setBusy(false);
     if (a.ok && typeof a.body?.token === "string") {
-      setStaffToken(a.body.token, typeof a.body.expiresIn === "number" ? a.body.expiresIn : undefined);
+      // PF-4br part 2: this door also set the HttpOnly refresh cookie: the session is refreshed and a new tab opens signed in.
+      setStaffToken(a.body.token, typeof a.body.expiresIn === "number" ? a.body.expiresIn : undefined, { remembered: true });
       await onSignedIn?.();
       return;
     }
@@ -82,6 +89,29 @@ export function PasswordSignIn({ headingLevel = 2, onSignedIn }: { headingLevel?
     // The attempt is over (too old, too many wrong codes, refused): back to the password with the server's words.
     if (a.code === "ATTEMPT_EXPIRED" || a.code === "SIGN_IN_REFUSED" || a.status === 429) { restart(a.words); return; }
     setCode(""); setError(a.words); codeField.current?.focus();
+  };
+
+  /** PF-4bp part 3: email, then the browser's passkey dialog, then the door; every refusal in our words (concept §6). */
+  const signInWithPasskey = async () => {
+    const who = email.trim();
+    if (!who) { setError(PASSKEY_PAGE_WORDS.noEmail); emailField.current?.focus(); return; }
+    setBusy(true); setError(null); setPassword("");
+    try {
+      const s = await door<{ attempt?: unknown; options?: unknown }>("passkey/start", { email: who });
+      if (!s.ok) { setError(s.words); return; }
+      if (typeof s.body?.attempt !== "string" || !s.body.options || typeof s.body.options !== "object") { setError("The server answered in a way this page does not understand. Try again."); return; }
+      let cred: Credential | null;
+      try { cred = await navigator.credentials.get({ publicKey: requestOptions(s.body.options as Record<string, unknown>) }); }
+      catch { setError(PASSKEY_PAGE_WORDS.none); return; }   // NotAllowedError and the rest: none here, or cancelled
+      if (!cred) { setError(PASSKEY_PAGE_WORDS.none); return; }
+      const a = await door<{ token?: unknown; expiresIn?: unknown } | null>("passkey", { attempt: s.body.attempt, credential: assertionJson(cred as PublicKeyCredential) });
+      if (a.ok && typeof a.body?.token === "string") {
+        setStaffToken(a.body.token, typeof a.body.expiresIn === "number" ? a.body.expiresIn : undefined, { remembered: true });
+        await onSignedIn?.();
+        return;
+      }
+      setError(a.ok ? "The server answered in a way this page does not understand. Try again." : a.words);
+    } finally { setBusy(false); requestAnimationFrame(() => { if (passkeyButton.current?.isConnected) passkeyButton.current.focus(); }); }   // review N3: focus back on the button
   };
 
   const copyKey = async (key: string) => {
@@ -133,11 +163,20 @@ export function PasswordSignIn({ headingLevel = 2, onSignedIn }: { headingLevel?
       <form className="mt-3 flex flex-col gap-3" onSubmit={sendPassword}>
         {/* Break M1: type="text", not "email": the browser's own check refuses an accented name and sends a non-English domain as
             punycode, so a staff member the server holds in Unicode could never sign in. The server decides what is an email. */}
-        <Field label="Email"><Input type="text" inputMode="email" spellCheck={false} autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} readOnly={busy} autoComplete="username" required data-email-field /></Field>
+        <Field label="Email"><Input ref={emailField} type="text" inputMode="email" spellCheck={false} autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} readOnly={busy} autoComplete="username" required data-email-field /></Field>
         <Field label="Password"><Input ref={passwordField} type="password" value={password} onChange={(e) => setPassword(e.target.value)} readOnly={busy} autoComplete="current-password" required data-password-field /></Field>
         {error ? <Notice tone="danger" title="Not signed in"><span data-sign-in-error>{error}</span></Notice> : null}
         <Button type="submit" busy={busy} className="self-start">Next</Button>
       </form>
+      {canPasskey ? (
+        <div className="mt-4 flex flex-col gap-3" data-passkey-sign-in>
+          <div className="flex items-center gap-3 text-xs text-text-muted" aria-hidden><span className="h-px flex-1 bg-border" />or<span className="h-px flex-1 bg-border" /></div>
+          <Button ref={passkeyButton} type="button" variant="secondary" className="self-start" busy={busy} onClick={() => void signInWithPasskey()} data-passkey-button>
+            <svg aria-hidden viewBox="0 0 24 24" className="mr-1 h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="7.5" cy="15.5" r="4.5" /><path d="m10.7 12.3 8.8-8.8M16 7l3 3M18 5l2 2" /></svg>
+            Sign in with a passkey
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -1,0 +1,1 @@
+{ "error": { "message": "(#100) Invalid parameter", "type": "OAuthException", "code": 100, "error_data": { "details": "Local storage is not available for this phone number." }, "fbtrace_id": "Sample001" } }

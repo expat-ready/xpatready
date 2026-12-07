@@ -3,6 +3,7 @@
 // middle plan), the others outlined; each opens Sign up with that plan and period carried. Prices unavailable → the plans
 // show without a price, never an invented one. Plan names and prices Sample.
 import * as React from "react";
+import { PublicFooter } from "@/components/public-footer";   // IR-13
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Frame, useWhere } from "@/components/frame";
@@ -15,7 +16,7 @@ function Place() { useWhere([{ label: "Pricing" }], null); return null; }
 export function PricingPage() {
   const [period, setPeriod] = React.useState<Period>("MONTHLY");
   const q = useQuery({ queryKey: ["public", "plans"], retry: false, gcTime: 0, refetchOnWindowFocus: false, queryFn: async () => Plans.parse(await call("plans")) });
-  React.useEffect(() => { document.title = "Pricing · Expat Ready"; }, []);
+  React.useEffect(() => { document.title = "Pricing · ExpatReady"; }, []);
   const plans = q.data?.plans ?? [];
   const middle = Math.floor((plans.length - 1) / 2);
   return (
@@ -60,6 +61,7 @@ export function PricingPage() {
             </>}
         <p className="mt-6 text-sm">Already have an account? <Link className="text-text-link underline" to="/account">Sign in</Link></p>
       </section>
+      <PublicFooter />
     </Frame>
   );
 }

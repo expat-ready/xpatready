@@ -61,7 +61,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   step("sign-in: the Approver lands on Immigration programs, signed in", new URL(p.url()).pathname === "/" && await stored(p) === "user-B" && await picker(p).inputValue() === "user-B", { url: p.url(), stored: await stored(p) });
 
   // 2. One picker, in both areas; another area's person goes there.
-  step("picker: one person picker in the Studio header, in three groups", await picker(p).count() === 1 && JSON.stringify(await picker(p).locator("optgroup").evaluateAll((g) => g.map((x) => x.label))) === JSON.stringify(["Expat Ready staff", "Firm", "Clients"]));
+  step("picker: one person picker in the Studio header, in three groups", await picker(p).count() === 1 && JSON.stringify(await picker(p).locator("optgroup").evaluateAll((g) => g.map((x) => x.label))) === JSON.stringify(["ExpatReady staff", "Firm", "Clients"]));
   await picker(p).selectOption("user-O");
   await p.waitForURL((u) => u.pathname === "/cases", { timeout: 15000 }).catch(() => {});
   step("picker: choosing the Case officer in the Studio opens the case list as them", new URL(p.url()).pathname === "/cases" && await stored(p) === "user-O", p.url());

@@ -27,6 +27,7 @@
 //      queued message whose mailbox went → a counted try, nothing sent;
 //   S4 the Gmail adapter writes In-Reply-To, the whole References chain, Cc and threadId (a stub fetch reads the raw
 //      message); the platform address path is unchanged (a message with no mailbox goes by the email adapter).
+//   S5 (L-52m, Lead 47 ruling 2) a provider that gives no id for a sent message: SENT with the id stored as null, never made up.
 // A scratch database (every migration), the real AES-GCM secret box with a random key, fakeMailbox, fakeFiles,
 // fakeAudit, fakeJobs. No Google, no model call (US$0). Dropped at the end.
 //   tsx studio/tests/check_pf19mi_inbound.ts
@@ -41,7 +42,7 @@ import { FakeClock } from "../ports/clock.ts";
 import { fakeFiles } from "../ports/files.ts";
 import { fakeJobs } from "../ports/jobs.ts";
 import { decide, fakeMailMatcher, MailMatchRegistry } from "../ports/mail-match.ts";
-import { fakeMailbox } from "../ports/mailbox.ts";
+import { fakeMailbox, type MailboxPort } from "../ports/mailbox.ts";
 import { runContract } from "../ports/contracts/contract.ts";
 import { mailMatchPortContract } from "../ports/contracts/mail-match-port.contract.ts";
 
@@ -105,7 +106,9 @@ try {
   };
   const ADMIN = await staff(A.id, "a-admin", "ADMIN"), AGENT = await staff(A.id, "a-agent", "CASE_OFFICER"), AGENT2 = await staff(A.id, "a-agent2", "CASE_OFFICER");
   const ctx = (firmId: string, staffId: string, keys: string[]) => ({ staffId, firmId, firmKey: "k", roles: [], keys, duties: [], authTime: Date.now(), via: "local" as const });
-  const adminCtx = ctx(A.id, ADMIN, [RESOLVE_UNMATCHED_KEY]), agentCtx = ctx(A.id, AGENT, []), agent2Ctx = ctx(A.id, AGENT2, []);
+  // PF-19ms (challenge M3): Link files only to a record the person may open (FO-2's rule): the Admin reads every lead and
+  // prospect (agent/prospect:show and view.all, with the firm's "everyone sees all" on).
+  const adminCtx = ctx(A.id, ADMIN, [RESOLVE_UNMATCHED_KEY, "agent/prospect:show", "agent/prospect:view.all"]), agentCtx = ctx(A.id, AGENT, []), agent2Ctx = ctx(A.id, AGENT2, []);
 
   const person = (firmId: string, email: string) => db.foPerson.create({ data: { firmId, givenNames: "Sample", familyName: "Person", email, createdBy: "seed:pf19mi" } });
   const lead = async (firmId: string, personId: string, state: "OPEN" | "CLOSED" | "ENGAGED" = "OPEN") => {
@@ -179,7 +182,7 @@ try {
     && decide([{ record: { kind: "a", id: PROS_A.id }, rule: "x" }, { record: { kind: "b", id: PROS_A.id }, rule: "x" }]).outcome === "unmatched");
 
   // ------------------------------------------------------------------------------------------- I4: link and learn
-  const listed = await inbox.list(adminCtx);
+  const listed = (await inbox.list(adminCtx)).items;
   const uFresh = listed.find((u) => u.emailId === eFresh!.id)!, uClosed = listed.find((u) => u.emailId === eClosed!.id)!;
   const l1 = await inbox.link(adminCtx, uFresh.id, { record: { kind: FO_PROSPECT, id: PROS_A.id }, learnAddress: true });
   const l0 = await inbox.link(adminCtx, uClosed.id, { record: { kind: FO_PROSPECT, id: PROS_A.id } });
@@ -199,12 +202,12 @@ try {
   const pTwoMail = mail("two@sample.example", "agent@firm-a.example"), pUnknown = mail("stranger@sample.example", "agent@firm-a.example"), pKnown = mail("client-a@sample.example", "agent@firm-a.example");
   const rp = await sync.syncMailbox(A.id, MINE_A);
   const ePTwo = await row(MINE_A, pTwoMail.id), ePUnknown = await row(MINE_A, pUnknown.id), ePKnown = await row(MINE_A, pKnown.id);
-  const ownerSees = (await inbox.list(agentCtx)).some((u) => u.emailId === ePTwo?.id), adminSees = (await inbox.list(adminCtx)).some((u) => u.emailId === ePTwo?.id), otherSees = (await inbox.list(agent2Ctx)).some((u) => u.emailId === ePTwo?.id);
+  const ownerSees = (await inbox.list(agentCtx)).items.some((u) => u.emailId === ePTwo?.id), adminSees = (await inbox.list(adminCtx)).items.some((u) => u.emailId === ePTwo?.id), otherSees = (await inbox.list(agent2Ctx)).items.some((u) => u.emailId === ePTwo?.id);
   ok("PF-19mi I5 pass: a personal mailbox's Unmatched email is listed to its owner; a matched one files", ownerSees && ePKnown?.filedId === PROS_A.id, { ownerSees, ePKnown });
   ok("PF-19mi I5 fail: an Admin holding the Unmatched key and another agent do not see it, and the Admin cannot link it (not found)",
     !adminSees && !otherSees && (await throwsCode(() => inbox.link(adminCtx, ePTwo!.unmatched!.id, { record: { kind: FO_LEAD, id: LEAD_TWO.id } }))) === "NOT_FOUND", { adminSees, otherSees });
   ok("PF-19mi I5 fail: an unknown sender in a personal mailbox is never stored (AG-10-69 rule 4)", ePUnknown === null && rp.skipped >= 1, { rp });
-  ok("PF-19mi I5 pass: the firm mailbox's entries are listed to the Admin, not to an agent without the key", (await inbox.list(adminCtx)).some((u) => u.mailbox === "FIRM") && !(await inbox.list(agent2Ctx)).some((u) => u.mailbox === "FIRM"));
+  ok("PF-19mi I5 pass: the firm mailbox's entries are listed to the Admin, not to an agent without the key", (await inbox.list(adminCtx)).items.some((u) => u.mailbox === "FIRM") && !(await inbox.list(agent2Ctx)).items.some((u) => u.mailbox === "FIRM"));
 
   // ------------------------------------------------------------------------------------------- I6: fetched twice
   const before = await db.msgEmail.count({ where: { firmId: A.id } });
@@ -227,7 +230,7 @@ try {
     !eCross?.filedId && JSON.stringify(eCross?.unmatched?.suggestions) === "[]" && (await db.msgEmail.count({ where: { firmId: B.id } })) === 0 && (await db.msgEmail.count({ where: { filedId: PROS_B.id } })) === 0, eCross);
   ok("PF-19mi I8 fail: firm B's run over firm A's mailbox id finds nothing (not connected in B)", (await sync.syncMailbox(B.id, INFO_A)).error === "not_connected");
   ok("PF-19mi I8 fail: firm B's Admin lists none of firm A's Unmatched and cannot link one (not found)",
-    (await inbox.list(ctx(B.id, ADMIN, [RESOLVE_UNMATCHED_KEY]))).length === 0 && (await throwsCode(() => inbox.link(ctx(B.id, ADMIN, [RESOLVE_UNMATCHED_KEY]), eCross!.unmatched!.id, { record: { kind: FO_PROSPECT, id: PROS_B.id } }))) === "NOT_FOUND");
+    (await inbox.list(ctx(B.id, ADMIN, [RESOLVE_UNMATCHED_KEY]))).items.length === 0 && (await throwsCode(() => inbox.link(ctx(B.id, ADMIN, [RESOLVE_UNMATCHED_KEY]), eCross!.unmatched!.id, { record: { kind: FO_PROSPECT, id: PROS_B.id } }))) === "NOT_FOUND");
   await sync.syncMailbox(B.id, INFO_B);
   ok("PF-19mi I8 pass: firm B's own mailbox is read in its own run (empty inbox, no error)", (await sync.syncMailbox(B.id, INFO_B)).error === null);
 
@@ -284,6 +287,21 @@ try {
     const clean = mail("client-a@sample.example", "info@firm-a.example");
     await syncQ.syncMailbox(A.id, INFO_A);
     ok("PF-19mi R2 nit 2: the next clean run clears message_unreadable", (await db.msgMailbox.findUnique({ where: { id: INFO_A } }))?.lastErrorCode === null && (await row(INFO_A, clean.id))?.filedId === PROS_A.id);
+    // L-52m break r1 M1: a sync place the provider no longer knows (Gmail 404, Graph 410) → cleared, said, and the next
+    // run starts from a fresh probe; a PROVIDER_ERROR (an outage) keeps the place as before.
+    let gone = true;
+    const expired = { ...fake, provider: fake.provider,
+      async listChanges(c: Parameters<typeof fake.listChanges>[0], cur: string) { if (gone) throw new MailboxRefused("NOT_FOUND", "gone"); return fake.listChanges(c, cur); } };
+    const syncG = new MailboxSync({ db: new Db(), port: expired as never, box: () => box, audit: audit as never, match: registry, files });
+    const before = (await db.msgMailbox.findUnique({ where: { id: INFO_A } }))?.syncCursor;
+    const g1 = await syncG.syncMailbox(A.id, INFO_A), mid = await db.msgMailbox.findUnique({ where: { id: INFO_A } });
+    gone = false;
+    const g2 = await syncG.syncMailbox(A.id, INFO_A), afterRow = await db.msgMailbox.findUnique({ where: { id: INFO_A } });
+    const lateMail = mail("client-a@sample.example", "info@firm-a.example");
+    const g3 = await syncG.syncMailbox(A.id, INFO_A);
+    ok("PF-19mi L-52m M1 pass: an expired sync place (NOT_FOUND) → the cursor cleared and sync_restarted shown; the next run probes again and syncs",
+      typeof before === "string" && g1.error === "not_found" && mid?.syncCursor === null && mid.lastErrorCode === "sync_restarted" && g2.error === null && typeof afterRow?.syncCursor === "string", { before, g1, mid: { c: mid?.syncCursor, e: mid?.lastErrorCode }, g2, after: afterRow?.syncCursor });
+    ok("PF-19mi L-52m M1 fail: the mailbox is not stalled: mail after the fresh probe files on the next run", g3.error === null && (await row(INFO_A, lateMail.id))?.filedId === PROS_A.id, g3);
     await db.msgMailbox.update({ where: { id: INFO_A }, data: { lastErrorCode: null } });
     // I3: an unreadable From is kept as "" (unknown sender), never the mailbox's own address.
     const odd = mail("undisclosed-recipients:;", "info@firm-a.example");
@@ -369,8 +387,10 @@ try {
   {
     const clock = new FakeClock(new Date()), jobs = fakeJobs(clock), consent = new ConsentStore(auditEvent, clock);
     const platformSent: string[] = [];
+    /** L-52m (Lead 47 ruling 2): a provider that gives no id for a sent message (Graph's sendMail answers 202). */
+    let noIdPort: MailboxPort | null = null;
     const platformEmail = { provider: "pf19mi-platform", deliver: async (_tx: unknown, r: { outboxId: string }) => { platformSent.push(r.outboxId); return { providerId: `p-${r.outboxId}` }; } };
-    const messages = new Messages({ db: new Db() as never, consent, files, jobs, alerts: () => fakeAlerts(), channels: channelsOf([["EMAIL", withMailbox(platformEmail as never, { port: () => fake, box: () => box })]]), clock });
+    const messages = new Messages({ db: new Db() as never, consent, files, jobs, alerts: () => fakeAlerts(), channels: channelsOf([["EMAIL", withMailbox(platformEmail as never, { port: () => noIdPort ?? fake, box: () => box })]]), clock });
     await messages.register();
     const replies = new MailboxReplies({ db: new Db(), messages: messages as never, audit: audit as never });
     const sendCtx = ctx(A.id, AGENT2, [SEND_EMAIL_KEY]), ownerCtx = ctx(A.id, AGENT, []), noKeyCtx = ctx(A.id, AGENT2, []), bCtx = ctx(B.id, ADMIN, [SEND_EMAIL_KEY, RESOLVE_UNMATCHED_KEY]);
@@ -417,6 +437,15 @@ try {
     const again = await replies.compose(ownerCtx, MINE_A, { to: "client-a@sample.example", class: "TRANSACTIONAL", subject: "Your appointment", text: "other words", idempotencyKey: "t1" });
     await jobs.runDue();
     ok("PF-19mi S2 pass: the same key twice → one message (the first row answered)", again.repeated && again.outboxId === tx1.outboxId && fake.sent().length === n2 + 1);
+    // L-52m (Lead 47 ruling 2): a provider that gives no id → SENT with no id stored, never a made-up one; with an id, kept.
+    noIdPort = { ...fake, async send(c, m) { await fake.send(c, m); return { provider_message_id: null }; } };
+    const noId = await replies.compose(ownerCtx, MINE_A, { to: "client-a@sample.example", class: "TRANSACTIONAL", subject: "Your appointment", text: words(), idempotencyKey: "t-noid" });
+    await jobs.runDue();
+    noIdPort = null;
+    const noIdRow = await outbox(noId.outboxId), noIdEvent = await db.msgEvent.findFirst({ where: { outboxId: noId.outboxId, kind: "SENT" } });
+    ok("PF-19mi S5 pass (L-52m ruling 2): a send the provider answers with no id → SENT, the provider id stored as null (outbox and event), never made up",
+      noIdRow.state === "SENT" && noIdRow.providerId === null && noIdEvent !== null && noIdEvent.providerEventId === null && fake.sent().length === n2 + 2, { noIdRow, noIdEvent });
+    ok("PF-19mi S5 fail (L-52m ruling 2): a send with the provider's id keeps that id", typeof (await outbox(tx1.outboxId)).providerId === "string" && ((await outbox(tx1.outboxId)).providerId ?? "").startsWith("fake-msg-"));
     await db.msgSuppression.create({ data: { firmId: A.id, channel: "EMAIL", address: "cousin@sample.example", reason: "HARD_BOUNCE", createdBy: "seed:pf19mi" } });
     const n3 = fake.sent().length;
     const sup = await replies.reply(sendCtx, parent.id, { text: words(), idempotencyKey: "s2-sup" });

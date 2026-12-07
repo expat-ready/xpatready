@@ -48,8 +48,8 @@ export function FinishedStoryDialog({ open, onOpenChange }: { open: boolean; onO
           <ul className="list-disc space-y-1 pl-5">
             <li>Everything the configured checkpoint brings: the six combinations, Visitor visa released twice <Pill tone="warn">Sample</Pill></li>
             <li>The family case moves to release 2 (IMM 5257 filed Online); the client and the case officer answer what release 2 asks; the case officer confirms each section</li>
-            <li>The Online answer sheet ticked "Entered in the portal"; PDF copies filled; IMM 5476 printed, signed and its scan uploaded; passports received</li>
-            <li>The representative of record reviews each filing; every filing Ready to file; the submission recorded with Sample numbers</li>
+            <li>The Online answer sheet ticked "Entered in the portal"; PDF copies filled; IMM 5476 printed, signed and its scan uploaded; most documents received (Sample specimens)</li>
+            <li>The representative of record reviews each filing; every filing Ready to file; the submission recorded with Sample numbers and a Sample Transaction Approved page as each fee receipt</li>
             <li>A second, thin case stays on release 1</li>
           </ul>
           <p className="text-text-muted">A step a rule refuses stays where it is and says why; nothing is faked. This takes a few minutes.</p>

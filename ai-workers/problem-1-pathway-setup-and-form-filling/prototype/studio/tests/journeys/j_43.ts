@@ -55,7 +55,7 @@ const events = async () => (String(await testCalendar()).match(/<tr data-event>.
 
 async function signInByScreen(p: Page, email: string) {
   await p.goto(`${BASE}/account`);
-  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.locator("[data-account], [data-terms-page]").first().waitFor({ timeout: 20_000 }).catch(() => undefined);
 }
 
@@ -131,7 +131,7 @@ try {
     await p.reload(); await p.locator('[data-calendar-state="connected"]').waitFor({ timeout: 20_000 });
     await p.locator("[data-calendar-disconnect]").click();
     const dialog = p.getByRole("dialog");
-    ok("R1.43 C3 (FO-3s5): Disconnect asks first, in the concept's words", (await dialog.getByText("Disconnect Google?", { exact: true }).count()) === 1 && (await dialog.getByText("Your slots will use your Expat Ready hours.", { exact: true }).count()) === 1);
+    ok("R1.43 C3 (FO-3s5): Disconnect asks first, in the concept's words", (await dialog.getByText("Disconnect Google?", { exact: true }).count()) === 1 && (await dialog.getByText("Your slots will use your ExpatReady hours.", { exact: true }).count()) === 1);
     await p.screenshot({ path: join(SHOTS, "c3-confirm-disconnect-1440.png"), fullPage: true });
     await p.locator("[data-calendar-confirm-disconnect]").click();
     await p.locator('[data-calendar-state="not-connected"]').waitFor({ timeout: 20_000 });
