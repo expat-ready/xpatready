@@ -12,6 +12,8 @@ import { AcceptPage } from "./staff/accept-page";
 import { LicencesPage } from "./staff/licences-page";
 import { TermsAcceptancesPage } from "./terms/acceptances-page";
 import { PricingPage } from "./signup/pricing-page";
+import { Navigate } from "react-router-dom";
+import { DataProcessingPage, PrivacyPage, TermsPage } from "./legal/legal-page";
 import { SignUpPage } from "./signup/signup-page";
 import { VerifyPage } from "./signup/verify-page";
 import { InvitedSignUpPage } from "./signup/invited-page";
@@ -47,6 +49,11 @@ export const routes: ModuleRoute[] = [
   { path: "/invitation", element: <AcceptPage /> },   // PF-6 part 2b (public: the invitation email's link)
   { path: "/platform/terms", element: <TermsAcceptancesPage /> },   // PF-5t part 2
   { path: "/pricing", element: <PricingPage /> },   // PF-5s part 1 (public)
+  { path: "/legal/terms", element: <TermsPage /> },   // IR-13 (public): the url sign-up's Terms of Service version records
+  { path: "/legal/privacy", element: <PrivacyPage /> },   // IR-13 (public): the Privacy Notice's recorded url
+  { path: "/legal/data-processing", element: <DataProcessingPage /> },   // IR-13 (public): the Data Processing Terms' recorded url
+  { path: "/terms", element: <Navigate to="/legal/terms" replace /> },   // IR-13: the short address
+  { path: "/privacy", element: <Navigate to="/legal/privacy" replace /> },   // IR-13: the short address
   { path: "/sign-up", element: <SignUpPage /> },   // PF-5s part 1 (public): Sign up, then Check your email
   { path: "/sign-up/verify", element: <VerifyPage /> },   // PF-5s part 1 (public): the email's link (PF-5's door writes it)
   { path: "/sign-up/invited", element: <InvitedSignUpPage /> },   // PF-5s S8 (public): a private sign-up link (R1.90; PF-5's GET|POST /api/public/signup/:token)
