@@ -16,7 +16,7 @@
 --   * corp_job.current_step: AG-17-14's nine steps plus CLOSED, default SET_UP, indexed with the firm (Lead 4's amendment).
 --   * PF-12's wall: a forced policy naming the session's firm and the firm-first gate on each table.
 -- New, empty tables: no data statement runs. Rollback: rollback.sql in this folder.
--- Stamp: to be re-stamped after 20261207110000 (CS-W4 part 3) once #5534 and #5606 merge (Lead 46).
+-- Stamp: 20261207210000, after main's newest (20261207181100, CS-W4 part 3) once #5534 and #5606 merged (Lead 46, Lead 47).
 
 -- CreateEnum
 CREATE TYPE "corp_step" AS ENUM ('SET_UP', 'EMPLOYER_ONBOARDING', 'EMPLOYER_DOCUMENTS', 'ADVERTISING_RECRUITMENT', 'PREPARATION_QUALITY_CHECK', 'SUBMITTED', 'DECISION', 'WORKERS_PERMITS', 'COMPLIANCE', 'CLOSED');
