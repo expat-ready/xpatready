@@ -26,6 +26,11 @@ Duplicate check: searched open PRs for "j_77" and "QA-917" (none; #5592 holds QA
 * The nightly's fixture (a temporary, uncommitted copy of j_77 without `firm_id`):
   * on cea92632c4: 75 PASS, 1 FAIL, with exactly the nightly's words;
   * with this branch's check: 75 PASS, 2 FAIL. The first FAIL is the new setup line (fixture firm "f", decision 409, "This filing is not recorded as submitted…"), then the old count line.
+* **Review round 1** (Opus): Approve 81032409a2, with 0 Important and 3 Nits, all fixed. Record: `product/screens/QA-917/review.md`.
+  * Nit 1: the earlier stage's `case_stage`, `submission_group` and `filing` fixture rows now carry the case's firm too, before the next wall reaches them. The setup line checks all four rows against the case's own firm.
+  * Nit 2: the check compares with `runtime_case.firm_id`, as its label says.
+  * Nit 3: the BUGS row's evidence names the right commits.
+  * After the fixes: j_77 77/77 (setup "0 of 4", decision 201), and a firmless submission row fails first at the setup line ("1 of 4", 409).
 * eslint on `tests/journeys/j_77.ts`: clean.
 * Not changed (noted for the Lead): `check_csc1_count`, `check_csk1_client`, `check_csc1s_decision_browser` and `check_csw2_submission` also write `filing_record` with the triggers off and no firm. All pass in the same nightly; check_csw2 writes firmless rows on purpose to test the wall.
 
