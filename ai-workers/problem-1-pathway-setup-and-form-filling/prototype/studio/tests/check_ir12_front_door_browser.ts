@@ -140,11 +140,15 @@ const keptTabs = async (p: Page) => p.evaluate((k) => ((JSON.parse(sessionStorag
   await settle(p, "/content", (u) => u.pathname === "/content");
   const box = p.getByPlaceholder("Search names, forms, documents");
   await box.waitFor({ timeout: 15_000 }); await box.fill("kept words ir12");
+  await p.waitForURL((u) => u.searchParams.get("q") === "kept words ir12", { timeout: 15_000 }).catch(() => undefined);   // the list keeps its search in the address
+  await p.evaluate(() => { (window as unknown as { __ir12?: number }).__ir12 = 1; });
   await p.locator('[data-ws-tab="irT"]').first().click();
   const failed = await p.locator("[data-error-page]").waitFor({ timeout: 15_000 }).then(() => true, () => false);
-  await p.locator('[data-ws-tab="irA"]').first().click();
+  // The error page replaces the frame and its strip (pre-existing, PF-31's one router per tab): Back is the way to the other tab.
+  await p.goBack(); await p.waitForURL((u) => u.pathname === "/content", { timeout: 15_000 }).catch(() => undefined);
+  const same = await p.evaluate(() => (window as unknown as { __ir12?: number }).__ir12 === 1);   // no reload on the way
   await p.waitForTimeout(300);
-  ok("IR-12 BR-7 pass: the error page in one tab, and the other tab keeps its typing", failed && await p.getByPlaceholder("Search names, forms, documents").inputValue() === "kept words ir12" && await p.locator("[data-error-page]").count() === 0);
+  ok("IR-12 BR-7 pass: the error page in one tab, and the other tab keeps its typing (no reload)", failed && same && await p.getByPlaceholder("Search names, forms, documents").inputValue() === "kept words ir12" && await p.locator("[data-error-page]").count() === 0);
   await ctx.close();
 }
 
@@ -185,7 +189,7 @@ const keptTabs = async (p: Page) => p.evaluate((k) => ((JSON.parse(sessionStorag
 
 // Review I1: the case area's and the Clients area's unknown addresses use the same not-found body, with their own way back.
 {
-  const { ctx, p } = await open({ actor: "user-O" });
+  const { ctx, p } = await open({ actor: "user-O", staff: true });   // the Clients pages are for the firm's signed-in staff
   for (const [a, back] of [["/cases/nope/x/y", "/cases"], ["/clients/nope/x", "/clients"]] as const) {
     await settle(p, a, (u) => u.pathname === a);
     await p.locator("[data-not-found]").waitFor({ timeout: 15_000 }).catch(() => undefined);
