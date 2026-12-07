@@ -177,6 +177,8 @@ function CaseList() {
   // Break m5: an address asking for the filter while it is off says so, and offers the whole list.
   const filterOff = sp.get("filter") === "at-risk" && risk.isError && risk.error instanceof StaffApiError && risk.error.problem.code === "FEATURE_OFF";
   const riskRows = (risk.data?.cases ?? []).filter((c) => !q || !!matched.data?.has(c.caseId));
+  // QA-896 (breaker m3): signed in at another firm than the simulated person's, the server's own words say what to do.
+  if (cases.isError && (cases.error as ApiError).status === 403 && ((cases.error as ApiError).problem as { code?: string }).code === "SIMULATED_PERSON_OTHER_FIRM") return <Notice title="Not your firm">{(cases.error as ApiError).message}</Notice>;
   if (cases.isError && (cases.error as ApiError).status === 403) return <Notice title="Cases are for the case officer">Clients open their questionnaire from the link their officer sends; the case list is the firm's.</Notice>;
   const clear = () => { setTyped(""); setSp((p) => { const n = new URLSearchParams(p); n.delete("q"); return n; }, { replace: true }); };
   return (

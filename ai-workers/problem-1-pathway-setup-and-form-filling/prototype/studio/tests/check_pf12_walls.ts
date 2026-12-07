@@ -65,7 +65,7 @@ const FIRM_ID_ELSEWHERE: Record<string, string> = {
   audit_event: "the one trail: append-only at the database (AUD-1a); written with no platform firm by the case side too; a firm reads its own lines through AUD-4's own firm filter (audit/firm-read/service.ts)",
   module_event: "the event bus: written in each change's transaction and read across firms, and by the case side with no platform firm (case-count.ts, prospect-won.ts); its wall has no owner row yet (the tech lead's)",
   // CS-W4 parts 1 and 2 (Lead 32 on #5094; Lead 43 on #5094, 7 Dec) walled 44 case tables whose every query is in a file on
-  // CS-W3's PROVEN or SETS_FIRM list (20261206094900_shared__csw4_case_walls, 20261207010000_shared__csw4_case_walls_2;
+  // CS-W3's PROVEN or SETS_FIRM list (20261206094900_shared__csw4_case_walls, 20261207100000_shared__csw4_case_walls_2;
   // tests/check_csw4_walls.ts). Each table below is still read or written by a file on CS-W3's ALLOW list
   // (tests/check_csw3_firm_scope.ts: search/party-search, form-library, health, where-used), named after it; it leaves this
   // list, with its forced policy, in the CS-W4 part that follows the move of its last ALLOW file (BACKLOG rows CS-W3, CS-W4).
@@ -76,7 +76,7 @@ const FIRM_ID_ELSEWHERE: Record<string, string> = {
   pack_work_pin: "case side (CS-W2 cases; CS-W4): ALLOW files form-library, where-used",
   form_instance: "case side (CS-W2 answers; CS-W4): ALLOW files health, sample-validated",
   party: "case side (CS-W2 cases 3b; CS-W4): no ALLOW file reads it; walled after BACKLOG row CS-W3-r1 repairs people with no firm (CS-W4 part 3a)",
-  // CS-W2 evidence's four tables: walled by CS-W4 part 3a (20261207020000_shared__csw4_case_walls_3, QA-897).
+  // CS-W2 evidence's four tables: walled by CS-W4 part 3a (20261207110000_shared__csw4_case_walls_3, QA-897).
 };
 const elsewhere = (t: string) => Object.hasOwn(FIRM_ID_ELSEWHERE, t);   // never a prototype name (break m1)
 /** The tables with a firm column: firm_id, or the case side's firm_key (break M2). */

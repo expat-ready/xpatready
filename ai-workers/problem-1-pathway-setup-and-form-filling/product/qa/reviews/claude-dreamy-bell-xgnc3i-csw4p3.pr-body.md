@@ -1,6 +1,6 @@
 **What and why.** Item R1.3 (Walls between firms), bug **QA-897** (the case side is not walled at the database): CS-W4 part 3a. Lead 44 (via the founder desk, 7 Dec): "After #5534, your next row is QA-897". The database now refuses one firm's rows to another on CS-W2 evidence's four tables (`checklist_line`, `document_review`, `read_value`, `answer_check`), from the walls suite's NEXT list after part 2.
 
-* **Migration** `20261207020000_shared__csw4_case_walls_3`:
+* **Migration** `20261207110000_shared__csw4_case_walls_3`:
   * As in part 2, a `$nullfirm$` guard runs first. It refuses the migration, naming each table and its count, when a row has no firm, and it deletes nothing.
   * Then FORCE RLS, the `pf12_firm` policy and the `0_pf12_firm_first` gate on the four.
   * Each table already has `CHECK (firm_id IS NOT NULL)` from CS-W2 evidence, so the guard is a second line of defence.
@@ -16,7 +16,7 @@
 * **`party` is not walled here (question 1).** Five `check_csw2_*` suites build a scratch database at an older migration and then apply every later one. Part 3a's guard refused there with `party: 1` (`party: 2` in cases_3b). CS-W2 cases 3b's backfill deliberately leaves a person on two firms' cases with no firm. Walled, that person would vanish from every firm, and BACKLOG row **CS-W3-r1** ("find every party … with no firm that a case links to and repair it") is still open.
 * **Not in this part (3b, closes QA-897's repro):** `runtime_case`, `case_client`, `case_party_index`, `pack_work_pin` and `form_instance`. The four ALLOW files (`search/party-search`, `form-library`, `health`, `where-used`) still read them with no firm set.
 
-**Status (P-557):** stacked on #5534 (branch `claude/dreamy-bell-xgnc3i-csw4`, merged in at 246a1de817). Opened as #5606 by the qa PR opener; its title on GitHub still names `party` and "work in progress", but this file is current.
+**Status (P-557):** stacked on #5534 (branch `claude/dreamy-bell-xgnc3i-csw4`, merged in at 8d90b06184, re-dated). Opened as #5606 by the qa PR opener; its title on GitHub still names `party` and "work in progress", but this file is current.
 
 **Checks (local, `run-suites --only`, each on its own fresh copy):**
 * On the four-table head:
@@ -51,7 +51,14 @@ Stop after 3 tries on the same test and ask the tech lead.
   * **N2:** `check_csw3_firm_scope` and `check_csw2_cases*` ran on the earlier five-table head. They are re-run after main is merged (Next, above).
   * **N3:** the migration comment at lines 6-9 should also name `runtime_stage_row_current` and why it is safe.
 
-**Staged for the Lead:** `Reviewer: Approve 71abe4081d7259e0eece952c3d4ad3b6946dd8e4`. The commit that adds this section changes only this body file.
+**Re-dated (Lead 45 on #5534 and #5606):** #5534 was re-dated to `20261207100000_shared__csw4_case_walls_2`, after main's `20261207020000_library-score-grids__qa906_fact_types`, which shared this part's old timestamp. Its new head is merged in; the one conflict was the walls suite's WALLS line, resolved with both new stamps. This part's folder is renamed `20261207020000_…` → `20261207110000_shared__csw4_case_walls_3`, with references updated (rollback.sql, `check_csw4_walls`, `check_pf12_walls`, this file). The SQL is unchanged apart from a header line naming the re-date. On the re-dated tree:
+* `check_csw4_walls` 41/41, `check_pf12_walls` 111/111.
+* `check_csw1_part2` 17/17, `check_csw2_cases` 21/21, `check_csw2_cases_3b` 27/27, `check_csw2_evidence` 32/32, `check_csw2_review` 27/27, `check_csw2_submission` 24/24.
+* `check_csw3_firm_scope` 162/162, `check_prisma_schema` 8/8.
+
+That covers Nit N2: csw3 and csw2_cases* now ran on the four-table head.
+
+**Staged for the Lead:** `Reviewer: Approve 71abe4081d7259e0eece952c3d4ad3b6946dd8e4` (superseded by the re-date: a new diff-only review follows).
 
 **Questions for the tech lead**
 1. **`party` waits on CS-W3-r1.** Recommendation: wall `party` in the same PR as CS-W3-r1's repair, or right after it, with this guard. Until then, a person who sits on two firms' cases keeps no firm, and walling would hide them from both firms.

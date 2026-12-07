@@ -1,0 +1,50 @@
+# IR-12 — A real front door: review (round 1)
+
+Independent reviewer, fresh context (did not draft or challenge), 7 Dec 2026, per root `REVIEW.md`. Head **59ac87d48b8ab0d9ef550a9a76e0551f60a7ebe2**, `git diff origin/main...HEAD`: `concept.md` (73 lines), `challenge.md`, `design/layout.html`; records only, no app code. Code read on this head under `prototype/studio/web/src`.
+
+**1 Important, 3 Nit, 0 Pre-existing**
+
+## What was checked and holds
+* **Challenge answered.** M1 (BR-1 (1) reads `staffToken()` or the `xr-staff-signed-in` mark; #5530 in §8 and DoR; test BR-1/M1), M2 (BR-1 (3), BR-1b, question 3, `check_bk4a_browser.cjs:61,72-73,79-88` named in §8), M3 (`modules.tsx` `APP_ROUTES`, `where.ts` `case "content"`, `programs.tsx:67`, `App.tsx:69,176`, scan forms `to: "/"`, `=== "/"`, `? "/"`), m1 (BR-7: `ErrorPage` is `TabBoundary`'s body, no second boundary), m2 (`useLeaveTab()`), m3 (outside where-line), m4 (`layout.html:29` header button is `btn out`), m5 (BR-5 + test), m6 (#5572, #5530 batons), m7 (`DEMO_DOOR`). M4 partly: see N3.
+* **Code claims spot-checked, all true:** `App.tsx:47` (top table, Shell under `*`), `:52-55` (`KnownPerson`), `:69`, `:92` (`home="/"`), `:126` (`/` = Programs), `:152` (inner not-found), `:176`; `workspace.tsx:50` (`PUBLIC`), `:66` (`useLeaveTab`), `:286`, `:294` (`TabBoundary`, words "your other open items are as you left them"), `:327`; `where.ts:10,19,44,56,57`; `frame.tsx:66` (Content link `to: "/"`), `:136`; `simulated-people.ts:37` (`homeOf`); `programs.tsx:67`; `modules.tsx:15-21`; `/home`, `/pricing`, `/sign-up` are module routes (`modules/platform/routes.tsx:38,49,50`); `runtime/cases.tsx:83`, `clients.tsx:77` inner `*`. The root-link scan's forms match every current root use in `web/src` (incl. `combination.tsx:61` via `?? "/"`).
+* **R1 rows:** all 15 cited (R1.26, .37, .104, .53, .61, .58, .80, .63, .74, .62, .76, .8, .14, .89, .90) are **Works** in `qa/CAPABILITIES.md`; R1.13 is cited only as not covering client errors.
+* **Rules and order:** touch list has nothing on the forbidden list (no `api/**` incl. `person-link*`/`case-firm-door`, `prisma/**`, `deploy/**`, `check_pf120_*`, `platform/identity/**`, billing); App.tsx's pill and footer lines excluded; lands after IR-3, IR-1, IR-2a, IR-13 with batons named. BR numbering BR-1, BR-1b, BR-2 to BR-8 consistent; each BR has a test with a fail or negative case; Mutation line present. Three questions, each with a recommendation (P-484 (3) was a Lead ruling under P-223 (4), so the Lead may amend it). No personal names. Legal/security lines on the regulator and data strip marked.
+* **Walk by screens present:** §1 journey, §4 states list, and the board's five panels (landing, not found signed out, signed in / inside Content, error, 400 px).
+* **Size:** concept 73 lines (< 100).
+
+## Findings
+**I1 — Important (claim beyond qa row; BR-2's own rule).** Several landing sentences say more than the rows they cite, and BR-2's check cannot catch it (it checks row status, not wording):
+* `concept.md:48` "your notes and **messages** sit on one timeline" — R1.76's done-when is notes and a timeline of what happened; no cited Works row puts messages on that timeline.
+* `concept.md:46` "Retainers **with every item the regulator lists**" — R1.53's done-when is that a draft *shows* the Code's items *present or missing (non-blocking, P-566)*; a retainer can be sent with items missing. Same sentence: "one **secure** link" is a security claim with no "Unconfirmed: no counsel" (the footnote covers the regulator wording only).
+* `concept.md:30` hero H1 "…to **filed** forms" — no row says the app files; R1.80 fills and validates. The hero line and H1 are outside `claims.ts` (BR-2 covers "every block's sentence"), so nothing checks them.
+* Smaller: `concept.md:45` "the consultation agreement signed before the first meeting" — R1.104: only for a booking type that needs it.
+Fix: reword within the rows (e.g. "your notes sit on one timeline with everything that happened"; "Retainers checked against every item the regulator lists"; "one single-use link"; "…to filled IRCC forms"; "…signed before the first meeting when you require one"), mark any remaining security word "Unconfirmed: no counsel", and bring the H1 and hero line into `claims.ts` with their rows so BR-2 covers every sentence on the page; mirror the words in `layout.html`.
+
+**N1 — Nit (board contradicts rule).** `design/layout.html:53` labels panel 4 "Error page (top-level boundary, or one workspace tab)"; BR-7 (after m1) has no top-level boundary. Fix: "Error page (inside any tab, public pages included)".
+
+**N2 — Nit (check fails on the PR's own code).** §6 `check_ir12_root_links.ts` allows root links only inside `front-door/`, but BR-6/BR-7's signed-out "Go to the home page" is a link to `/` from `components/not-found-page.tsx` and `error-page.tsx`. Fix: say the two pages take the target from a `front-door/` helper (BR-1's target), or list them in the scan's allowance.
+
+**N3 — Nit (challenge M4 partly taken).** M4 asked §8 to name the changed test files by a stated grep and to run the full browser suite before review; §8 gives counts (167/149) and a stop at ~25 files, but no grep and no full-suite run. Fix: add the grep (e.g. tests asserting `pathname === "/"`, the Programs heading or QA-54's notice at the bare root) and "full browser suite on the builder's copy before review".
+
+## Questions (left-out work, for the Lead's rows)
+* Already named as Not built in §6b: real HTTP 404 status, client error reports, product picture, IR-14 link, full `/content/…` move. Nothing else left out found.
+
+Reviewer: Changes 59ac87d48b8ab0d9ef550a9a76e0551f60a7ebe2
+
+## Round 2 on b94b3a2d3ccd0876ca9d089c159ebfa3e7c716d9 (diff only, `git diff 59ac87d4..b94b3a2d` on `concept.md` and `design/layout.html`)
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this diff)
+
+* **I1 — fixed.** Each new sentence checked against its row in `qa/CAPABILITIES.md`:
+  * H1 "…from first enquiry to IRCC forms": no "filed"; R1.80 fills forms. The H1 and hero line are now under BR-2 (`concept.md:21`, "the H1 and the hero line included") with rows R1.26, R1.37, R1.53, R1.58, R1.80 (`concept.md:30`).
+  * "…where you require one, a consultation agreement signed before the first meeting": R1.104 ("a booking whose type needs it").
+  * "Retainers that show which of the regulator's 26 items are in place before you send": R1.53 (the Code's items shown present or missing; row title "the regulator's 26 items"); the footnote keeps "Unconfirmed: no counsel".
+  * "signed and paid by a single-use link": R1.61's own title; "secure" removed.
+  * "your notes sit on one timeline per record": R1.76 (notes; each case, person and prospect has its own timeline); "messages" removed.
+  * `layout.html:30,34,35,37` carry the same words.
+* **N1 — fixed.** `layout.html:53` now reads "TabBoundary's body, on every route".
+* **N2 — fixed.** `concept.md:55`: the not-found and error pages reach `/` only through `front-door/`'s `homePageHref()`, so the scan's `front-door/` allowance holds.
+* **N3 — fixed.** `concept.md:68` names the grep and the full browser-suite run before review. The suite runner is `product/tools/run-suites.sh` (it has `--changed`, as the line says). The bare name `run-suites.sh` is clear enough: no finding.
+* Concept still 73 lines. Nothing else in the diff.
+
+Reviewer: Approve b94b3a2d3ccd0876ca9d089c159ebfa3e7c716d9

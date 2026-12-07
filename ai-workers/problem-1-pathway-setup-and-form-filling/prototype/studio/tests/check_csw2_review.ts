@@ -160,7 +160,7 @@ try {
   ok("CS-W2 DW5.4 pass: the migration adds exactly eight functions, all case_review_*", added.sort().join(",") === "case_review_case_fixed,case_review_filled_now,case_review_firm_backfill,case_review_firm_follow,case_review_firm_keep,case_review_firm_match,case_review_mark_fill,case_review_same_case", added);
   const defs = A.sql(`select string_agg(proname || ':' || prosecdef || ':' || coalesce(array_to_string(proconfig, ';'), ''), ' | ' order by proname) from pg_proc where proname like 'case_review_%'`);
   const definers = defs.split(" | ").filter((d) => d.includes(":true:")).map((d) => d.split(":")[0]).join(",");
-  // CS-W4 part 2 (20261207010000) runs the match check as the wall reader: it reads the filing a finding names, which the
+  // CS-W4 part 2 (20261207100000) runs the match check as the wall reader: it reads the filing a finding names, which the
   // walls would hide from the caller (a firm B filing read as none and passed).
   ok("CS-W2 DW5.4 fail: only the two fill-mark functions (they alone touch case_review_fill_mark) and, since CS-W4 part 2, the match check (run as the wall reader) are SECURITY DEFINER, and each function pins its search_path with pg_temp last",
     definers === "case_review_filled_now,case_review_firm_match,case_review_mark_fill" && defs.split(" | ").every((d) => /search_path=pg_catalog, public, pg_temp$/.test(d)), defs);

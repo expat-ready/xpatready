@@ -1,0 +1,264 @@
+PASS  [1024] staff: the client record shows the Portal access panel, "Not invited"
+PASS  [1024] staff: Invite → "Invitation sent…"; state "Invited, waiting for the client"
+PASS  [1024] staff: a double click on Invite sends one invitation (database)
+PASS  [1024] axe clean (serious/critical) — staff client record with panel
+PASS  [1024] no sideways scroll — staff client record
+PASS  [1024] inbox: the invitation is listed with "Open your link" to /portal/sample-firm/activate/…
+PASS  [1024] client: Set up page opens (414 ms, STANDARDS §9 page < 2 s)
+PASS  [1024] axe clean (serious/critical) — Set up
+PASS  [1024] no sideways scroll — Set up
+PASS  [1024] client: 11 characters → "Use at least 12 characters." on the field
+PASS  [1024] client: after set up, lands signed in with their name (non-English letters kept)
+PASS  [1024] client: the activation token is not in the address bar
+PASS  [1024] axe clean (serious/critical) — signed-in landing
+PASS  [1024] no sideways scroll — signed-in landing
+PASS  [1024] clause 1: Home lists the client's own case and not Client B's
+PASS  [1024] clause 1: before any update, "No updates from <firm> yet." and no "Last update"
+PASS  [1024] client: Back after set up does not draw a second Set up form
+PASS  [1024] client: reload keeps the session (landing again)
+PASS  [1024] data: the account is ACTIVE after set up
+PASS  [1024] API: Client A reads their own case (200)
+PASS  [1024] API (clause 2 underneath): Client B's case for Client A → the same 404 as a random id, nothing of B's
+PASS  [1024] API: GET /portal/stream for Client A answers 200 with lastUpdate field
+PASS  [1024] clause 1: after "Tell the client", Home shows the update first (non-English kept) and "Last update: <today>"
+PASS  [1024] axe clean (serious/critical) — Home with an update
+PASS  [1024] no sideways scroll — Home with an update
+PASS  [1024] client: their own case opens from Home (Case page with its number)
+PASS  [1024] axe clean (serious/critical) — Case page
+PASS  [1024] no sideways scroll — Case page
+PASS  [1024] clause 2: Client B's case by URL → "We can't find that case", none of B's number, name or id, no staff shell
+PASS  [1024] QA-903: an unknown /portal/<firm>/… path stays in the portal frame (no staff shell, no "Acting as", no configuration menu)
+PASS  [1024] client on a staff URL (/clients) sees the staff sign-in, no client list
+FAIL  [1024] QA-904: Invite on an active client → 409 whose Problem Details "status" is 409 (the state in its own member) — {"http":409,"status":"ACTIVE","code":"PORTAL_STATE"}
+PASS  [1024] staff: Suspend with a reason → "Access paused…"
+PASS  [1024] client: after the pause the portal says access is paused / sign in again, nothing else
+NOTE  [1024] client: opening Sign in while paused (session kept) draws: "Sample immigration firm Your access is paused Your access to the portal is paused. Contact your firm. Sign out Questions"
+PASS  [1024] client: Sign out from the Paused page leads to Sign in
+PASS  [1024] client: signing in while paused → "Your access is paused" in plain words
+PASS  [1024] client: a wrong password is refused in plain words and the password field is cleared
+PASS  [1024] client: after Restore, signs in with their password and lands (821 ms)
+PASS  [1024] client: keyboard only — Sign out, then Email, Tab, password, Enter signs in
+NOTE  [1024] client: the landing offers 1 link(s) in the main area — the next step (questionnaire, documents, case) is not reachable from it
+PASS  [1024] no page error in any walk
+
+39 passed, 1 failed (26031 ms)
+PASS  [1440] staff: the client record shows the Portal access panel, "Not invited"
+PASS  [1440] staff: Invite → "Invitation sent…"; state "Invited, waiting for the client"
+PASS  [1440] staff: a double click on Invite sends one invitation (database)
+PASS  [1440] axe clean (serious/critical) — staff client record with panel
+PASS  [1440] no sideways scroll — staff client record
+PASS  [1440] inbox: the invitation is listed with "Open your link" to /portal/sample-firm/activate/…
+PASS  [1440] client: Set up page opens (235 ms, STANDARDS §9 page < 2 s)
+PASS  [1440] axe clean (serious/critical) — Set up
+PASS  [1440] no sideways scroll — Set up
+PASS  [1440] client: 11 characters → "Use at least 12 characters." on the field
+PASS  [1440] client: after set up, lands signed in with their name (non-English letters kept)
+PASS  [1440] client: the activation token is not in the address bar
+PASS  [1440] axe clean (serious/critical) — signed-in landing
+PASS  [1440] no sideways scroll — signed-in landing
+PASS  [1440] clause 1: Home lists the client's own case and not Client B's
+PASS  [1440] clause 1: before any update, "No updates from <firm> yet." and no "Last update"
+PASS  [1440] client: Back after set up does not draw a second Set up form
+PASS  [1440] client: reload keeps the session (landing again)
+PASS  [1440] data: the account is ACTIVE after set up
+PASS  [1440] API: Client A reads their own case (200)
+PASS  [1440] API (clause 2 underneath): Client B's case for Client A → the same 404 as a random id, nothing of B's
+PASS  [1440] API: GET /portal/stream for Client A answers 200 with lastUpdate field
+PASS  [1440] clause 1: after "Tell the client", Home shows the update first (non-English kept) and "Last update: <today>"
+PASS  [1440] axe clean (serious/critical) — Home with an update
+PASS  [1440] no sideways scroll — Home with an update
+PASS  [1440] client: their own case opens from Home (Case page with its number)
+PASS  [1440] axe clean (serious/critical) — Case page
+PASS  [1440] no sideways scroll — Case page
+PASS  [1440] clause 2: Client B's case by URL → "We can't find that case", none of B's number, name or id, no staff shell
+PASS  [1440] QA-903: an unknown /portal/<firm>/… path stays in the portal frame (no staff shell, no "Acting as", no configuration menu)
+PASS  [1440] client on a staff URL (/clients) sees the staff sign-in, no client list
+FAIL  [1440] QA-904: Invite on an active client → 409 whose Problem Details "status" is 409 (the state in its own member) — {"http":409,"status":"ACTIVE","code":"PORTAL_STATE"}
+PASS  [1440] staff: Suspend with a reason → "Access paused…"
+PASS  [1440] client: after the pause the portal says access is paused / sign in again, nothing else
+NOTE  [1440] client: opening Sign in while paused (session kept) draws: "Sample immigration firm Your access is paused Your access to the portal is paused. Contact your firm. Sign out Questions"
+PASS  [1440] client: Sign out from the Paused page leads to Sign in
+PASS  [1440] client: signing in while paused → "Your access is paused" in plain words
+PASS  [1440] client: a wrong password is refused in plain words and the password field is cleared
+PASS  [1440] client: after Restore, signs in with their password and lands (811 ms)
+PASS  [1440] client: keyboard only — Sign out, then Email, Tab, password, Enter signs in
+NOTE  [1440] client: the landing offers 1 link(s) in the main area — the next step (questionnaire, documents, case) is not reachable from it
+PASS  [1440] no page error in any walk
+
+39 passed, 1 failed (25213 ms)
+PASS  [400] staff: the client record shows the Portal access panel, "Not invited"
+PASS  [400] staff: Invite → "Invitation sent…"; state "Invited, waiting for the client"
+PASS  [400] staff: a double click on Invite sends one invitation (database)
+PASS  [400] axe clean (serious/critical) — staff client record with panel
+PASS  [400] no sideways scroll — staff client record
+PASS  [400] inbox: the invitation is listed with "Open your link" to /portal/sample-firm/activate/…
+PASS  [400] client: Set up page opens (270 ms, STANDARDS §9 page < 2 s)
+PASS  [400] axe clean (serious/critical) — Set up
+PASS  [400] no sideways scroll — Set up
+PASS  [400] client: 11 characters → "Use at least 12 characters." on the field
+PASS  [400] client: after set up, lands signed in with their name (non-English letters kept)
+PASS  [400] client: the activation token is not in the address bar
+PASS  [400] axe clean (serious/critical) — signed-in landing
+PASS  [400] no sideways scroll — signed-in landing
+PASS  [400] clause 1: Home lists the client's own case and not Client B's
+PASS  [400] clause 1: before any update, "No updates from <firm> yet." and no "Last update"
+PASS  [400] client: Back after set up does not draw a second Set up form
+PASS  [400] client: reload keeps the session (landing again)
+PASS  [400] data: the account is ACTIVE after set up
+PASS  [400] API: Client A reads their own case (200)
+PASS  [400] API (clause 2 underneath): Client B's case for Client A → the same 404 as a random id, nothing of B's
+PASS  [400] API: GET /portal/stream for Client A answers 200 with lastUpdate field
+PASS  [400] clause 1: after "Tell the client", Home shows the update first (non-English kept) and "Last update: <today>"
+PASS  [400] axe clean (serious/critical) — Home with an update
+PASS  [400] no sideways scroll — Home with an update
+PASS  [400] client: their own case opens from Home (Case page with its number)
+PASS  [400] axe clean (serious/critical) — Case page
+PASS  [400] no sideways scroll — Case page
+PASS  [400] clause 2: Client B's case by URL → "We can't find that case", none of B's number, name or id, no staff shell
+PASS  [400] QA-903: an unknown /portal/<firm>/… path stays in the portal frame (no staff shell, no "Acting as", no configuration menu)
+PASS  [400] client on a staff URL (/clients) sees the staff sign-in, no client list
+FAIL  [400] QA-904: Invite on an active client → 409 whose Problem Details "status" is 409 (the state in its own member) — {"http":409,"status":"ACTIVE","code":"PORTAL_STATE"}
+PASS  [400] staff: Suspend with a reason → "Access paused…"
+PASS  [400] client: after the pause the portal says access is paused / sign in again, nothing else
+NOTE  [400] client: opening Sign in while paused (session kept) draws: "Sample immigration firm Your access is paused Your access to the portal is paused. Contact your firm. Sign out Questions"
+PASS  [400] client: Sign out from the Paused page leads to Sign in
+PASS  [400] client: signing in while paused → "Your access is paused" in plain words
+PASS  [400] client: a wrong password is refused in plain words and the password field is cleared
+PASS  [400] client: after Restore, signs in with their password and lands (837 ms)
+PASS  [400] client: keyboard only — Sign out, then Email, Tab, password, Enter signs in
+NOTE  [400] client: the landing offers 1 link(s) in the main area — the next step (questionnaire, documents, case) is not reachable from it
+PASS  [400] no page error in any walk
+
+39 passed, 1 failed (30138 ms)
+PASS  [1024] staff: the client record shows the Portal access panel, "Not invited"
+PASS  [1024] staff: Invite → "Invitation sent…"; state "Invited, waiting for the client"
+PASS  [1024] staff: a double click on Invite sends one invitation (database)
+PASS  [1024] axe clean (serious/critical) — staff client record with panel
+PASS  [1024] no sideways scroll — staff client record
+PASS  [1024] inbox: the invitation is listed with "Open your link" to /portal/sample-firm/activate/…
+PASS  [1024] client: Set up page opens (245 ms, STANDARDS §9 page < 2 s)
+PASS  [1024] axe clean (serious/critical) — Set up
+PASS  [1024] no sideways scroll — Set up
+PASS  [1024] client: 11 characters → "Use at least 12 characters." on the field
+PASS  [1024] client: after set up, lands signed in with their name (non-English letters kept)
+PASS  [1024] client: the activation token is not in the address bar
+PASS  [1024] axe clean (serious/critical) — signed-in landing
+PASS  [1024] no sideways scroll — signed-in landing
+PASS  [1024] clause 1: Home lists the client's own case and not Client B's
+PASS  [1024] clause 1: before any update, "No updates from <firm> yet." and no "Last update"
+PASS  [1024] client: Back after set up does not draw a second Set up form
+PASS  [1024] client: reload keeps the session (landing again)
+PASS  [1024] data: the account is ACTIVE after set up
+PASS  [1024] API: Client A reads their own case (200)
+PASS  [1024] API (clause 2 underneath): Client B's case for Client A → the same 404 as a random id, nothing of B's
+PASS  [1024] API: GET /portal/stream for Client A answers 200 with lastUpdate field
+PASS  [1024] clause 1: after "Tell the client", Home shows the update first (non-English kept) and "Last update: <today>"
+PASS  [1024] axe clean (serious/critical) — Home with an update
+PASS  [1024] no sideways scroll — Home with an update
+PASS  [1024] client: their own case opens from Home (Case page with its number)
+PASS  [1024] axe clean (serious/critical) — Case page
+PASS  [1024] no sideways scroll — Case page
+PASS  [1024] clause 2: Client B's case by URL → "We can't find that case", none of B's number, name or id, no staff shell
+PASS  [1024] QA-903: an unknown /portal/<firm>/… path stays in the portal frame (no staff shell, no "Acting as", no configuration menu)
+PASS  [1024] client on a staff URL (/clients) sees the staff sign-in, no client list
+FAIL  [1024] QA-904: Invite on an active client → 409 whose Problem Details "status" is 409 (the state in its own member) — {"http":409,"status":"ACTIVE","code":"PORTAL_STATE"}
+PASS  [1024] staff: Suspend with a reason → "Access paused…"
+PASS  [1024] client: after the pause the portal says access is paused / sign in again, nothing else
+NOTE  [1024] client: opening Sign in while paused (session kept) draws: "Sample immigration firm Your access is paused Your access to the portal is paused. Contact your firm. Sign out Questions"
+PASS  [1024] client: Sign out from the Paused page leads to Sign in
+PASS  [1024] client: signing in while paused → "Your access is paused" in plain words
+PASS  [1024] client: a wrong password is refused in plain words and the password field is cleared
+PASS  [1024] client: after Restore, signs in with their password and lands (822 ms)
+PASS  [1024] client: keyboard only — Sign out, then Email, Tab, password, Enter signs in
+NOTE  [1024] client: the landing offers 1 link(s) in the main area — the next step (questionnaire, documents, case) is not reachable from it
+PASS  [1024] no page error in any walk
+
+39 passed, 1 failed (31137 ms)
+PASS  [1440] staff: the client record shows the Portal access panel, "Not invited"
+PASS  [1440] staff: Invite → "Invitation sent…"; state "Invited, waiting for the client"
+PASS  [1440] staff: a double click on Invite sends one invitation (database)
+PASS  [1440] axe clean (serious/critical) — staff client record with panel
+PASS  [1440] no sideways scroll — staff client record
+PASS  [1440] inbox: the invitation is listed with "Open your link" to /portal/sample-firm/activate/…
+PASS  [1440] client: Set up page opens (248 ms, STANDARDS §9 page < 2 s)
+PASS  [1440] axe clean (serious/critical) — Set up
+PASS  [1440] no sideways scroll — Set up
+PASS  [1440] client: 11 characters → "Use at least 12 characters." on the field
+PASS  [1440] client: after set up, lands signed in with their name (non-English letters kept)
+PASS  [1440] client: the activation token is not in the address bar
+PASS  [1440] axe clean (serious/critical) — signed-in landing
+PASS  [1440] no sideways scroll — signed-in landing
+PASS  [1440] clause 1: Home lists the client's own case and not Client B's
+PASS  [1440] clause 1: before any update, "No updates from <firm> yet." and no "Last update"
+PASS  [1440] client: Back after set up does not draw a second Set up form
+PASS  [1440] client: reload keeps the session (landing again)
+PASS  [1440] data: the account is ACTIVE after set up
+PASS  [1440] API: Client A reads their own case (200)
+PASS  [1440] API (clause 2 underneath): Client B's case for Client A → the same 404 as a random id, nothing of B's
+PASS  [1440] API: GET /portal/stream for Client A answers 200 with lastUpdate field
+PASS  [1440] clause 1: after "Tell the client", Home shows the update first (non-English kept) and "Last update: <today>"
+PASS  [1440] axe clean (serious/critical) — Home with an update
+PASS  [1440] no sideways scroll — Home with an update
+PASS  [1440] client: their own case opens from Home (Case page with its number)
+PASS  [1440] axe clean (serious/critical) — Case page
+PASS  [1440] no sideways scroll — Case page
+PASS  [1440] clause 2: Client B's case by URL → "We can't find that case", none of B's number, name or id, no staff shell
+PASS  [1440] QA-903: an unknown /portal/<firm>/… path stays in the portal frame (no staff shell, no "Acting as", no configuration menu)
+PASS  [1440] client on a staff URL (/clients) sees the staff sign-in, no client list
+FAIL  [1440] QA-904: Invite on an active client → 409 whose Problem Details "status" is 409 (the state in its own member) — {"http":409,"status":"ACTIVE","code":"PORTAL_STATE"}
+PASS  [1440] staff: Suspend with a reason → "Access paused…"
+PASS  [1440] client: after the pause the portal says access is paused / sign in again, nothing else
+NOTE  [1440] client: opening Sign in while paused (session kept) draws: "Sample immigration firm Your access is paused Your access to the portal is paused. Contact your firm. Sign out Questions"
+PASS  [1440] client: Sign out from the Paused page leads to Sign in
+PASS  [1440] client: signing in while paused → "Your access is paused" in plain words
+PASS  [1440] client: a wrong password is refused in plain words and the password field is cleared
+PASS  [1440] client: after Restore, signs in with their password and lands (822 ms)
+PASS  [1440] client: keyboard only — Sign out, then Email, Tab, password, Enter signs in
+NOTE  [1440] client: the landing offers 1 link(s) in the main area — the next step (questionnaire, documents, case) is not reachable from it
+PASS  [1440] no page error in any walk
+
+39 passed, 1 failed (25461 ms)
+PASS  [400] staff: the client record shows the Portal access panel, "Not invited"
+PASS  [400] staff: Invite → "Invitation sent…"; state "Invited, waiting for the client"
+PASS  [400] staff: a double click on Invite sends one invitation (database)
+PASS  [400] axe clean (serious/critical) — staff client record with panel
+PASS  [400] no sideways scroll — staff client record
+PASS  [400] inbox: the invitation is listed with "Open your link" to /portal/sample-firm/activate/…
+PASS  [400] client: Set up page opens (228 ms, STANDARDS §9 page < 2 s)
+PASS  [400] axe clean (serious/critical) — Set up
+PASS  [400] no sideways scroll — Set up
+PASS  [400] client: 11 characters → "Use at least 12 characters." on the field
+PASS  [400] client: after set up, lands signed in with their name (non-English letters kept)
+PASS  [400] client: the activation token is not in the address bar
+PASS  [400] axe clean (serious/critical) — signed-in landing
+PASS  [400] no sideways scroll — signed-in landing
+PASS  [400] clause 1: Home lists the client's own case and not Client B's
+PASS  [400] clause 1: before any update, "No updates from <firm> yet." and no "Last update"
+PASS  [400] client: Back after set up does not draw a second Set up form
+PASS  [400] client: reload keeps the session (landing again)
+PASS  [400] data: the account is ACTIVE after set up
+PASS  [400] API: Client A reads their own case (200)
+PASS  [400] API (clause 2 underneath): Client B's case for Client A → the same 404 as a random id, nothing of B's
+PASS  [400] API: GET /portal/stream for Client A answers 200 with lastUpdate field
+PASS  [400] clause 1: after "Tell the client", Home shows the update first (non-English kept) and "Last update: <today>"
+PASS  [400] axe clean (serious/critical) — Home with an update
+PASS  [400] no sideways scroll — Home with an update
+PASS  [400] client: their own case opens from Home (Case page with its number)
+PASS  [400] axe clean (serious/critical) — Case page
+PASS  [400] no sideways scroll — Case page
+PASS  [400] clause 2: Client B's case by URL → "We can't find that case", none of B's number, name or id, no staff shell
+PASS  [400] QA-903: an unknown /portal/<firm>/… path stays in the portal frame (no staff shell, no "Acting as", no configuration menu)
+PASS  [400] client on a staff URL (/clients) sees the staff sign-in, no client list
+FAIL  [400] QA-904: Invite on an active client → 409 whose Problem Details "status" is 409 (the state in its own member) — {"http":409,"status":"ACTIVE","code":"PORTAL_STATE"}
+PASS  [400] staff: Suspend with a reason → "Access paused…"
+PASS  [400] client: after the pause the portal says access is paused / sign in again, nothing else
+NOTE  [400] client: opening Sign in while paused (session kept) draws: "Sample immigration firm Your access is paused Your access to the portal is paused. Contact your firm. Sign out Questions"
+PASS  [400] client: Sign out from the Paused page leads to Sign in
+PASS  [400] client: signing in while paused → "Your access is paused" in plain words
+PASS  [400] client: a wrong password is refused in plain words and the password field is cleared
+PASS  [400] client: after Restore, signs in with their password and lands (822 ms)
+PASS  [400] client: keyboard only — Sign out, then Email, Tab, password, Enter signs in
+NOTE  [400] client: the landing offers 1 link(s) in the main area — the next step (questionnaire, documents, case) is not reachable from it
+PASS  [400] no page error in any walk
+
+39 passed, 1 failed (30378 ms)

@@ -272,7 +272,8 @@ const NEXT: Record<Status, string> = {
   REVOKED: "This client's access is revoked: use Re-invite.",
 };
 const emailTaken = (): never => problem(409, "Email used by another client", "Another client's portal account uses this email address. Give this client their own address.", { code: "EMAIL_TAKEN" });
-/** 409 with the client's current state and what to do instead. */
+/** 409 with the client's current state and what to do instead. The state is its own member, `accessState`: Problem Details'
+ *  `status` stays the HTTP status, a number (RFC 9457 §3.1.4; QA-904). */
 function refuse(status: Status | string, verb: string): never {
-  return problem(409, "Not possible now", `You cannot ${verb.replace(/_/g, " ")} now. ${NEXT[status as Status] ?? ""}`.trim(), { code: "PORTAL_STATE", status });
+  return problem(409, "Not possible now", `You cannot ${verb.replace(/_/g, " ")} now. ${NEXT[status as Status] ?? ""}`.trim(), { code: "PORTAL_STATE", accessState: status });
 }

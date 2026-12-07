@@ -41,7 +41,7 @@ const CO_FILED = "co_files";
 export function applyChange(kind: ChangeKind, subject: string, people: Participant[], o: { modeOf: ModeOf; combination: string; recorded: { name: string; on: string; number: string } | null }): { after: Participant[]; other: string | null } | Refusal {
   const me = people.find((p) => p.subjectId === subject && p.role !== "case");
   if (!me) return { status: 404, words: "No such person on this case." };
-  if (o.recorded) return { status: 409, words: `${o.recorded.name}'s application was recorded as submitted to IRCC on ${o.recorded.on} (${o.recorded.number}), so the people and filings of this case are not changed here. Taking back a submitted application is done in the case's lifecycle (not built here).` };
+  if (o.recorded) return { status: 409, words: `${o.recorded.name}'s application was recorded as submitted to IRCC on ${o.recorded.on} (${o.recorded.number}), so the people and filings of this case are not changed here. Taking back a submitted application is done in the case's lifecycle.` };
   const principal = people.find((p) => p.role === "principal");
   if (kind === "make_principal") {
     if (me.role === "principal") return { status: 422, words: `${name(me)} is already the principal applicant.` };
