@@ -36,7 +36,7 @@
  "documents": {
   "basis": "IR-2d (Lead 44 on #5580; investor-ready audit #5503 screen 8 point 5): so the demo reads as a finished journey, the case officer requests and receives every other open line of each person's checklist through the product's own doors (request, then upload); each file is a synthetic one-page PDF saying what it stands for, never a real document. The document types named in leave_requested are requested only, so one line still shows as awaited. A line marked not applicable or waived is left as it is. Sample (AGENTS.md rule 4).",
   "words": "SYNTHETIC SPECIMEN (Sample, not a real document)",
-  "leave_requested": []
+  "leave_requested": ["marriage_certificate_copy"]
  },
  "fee_receipt_page": {
   "basis": "IR-2d (investor-ready audit #5503 screen 10 point 3): IRCC's Transaction Approved page, the fee receipt's evidence (B149), uploaded on each recorded filing through the product's own door, as a synthetic one-page PDF. Never a real payment; the typed receipt number stays record.fee_receipt. Sample (AGENTS.md rule 4).",
