@@ -1,8 +1,9 @@
 // PF-4bp part 1 (R1.5 passkeys; concept product/screens/PF-4bp/concept.md r2 F3 and §8): staging is deployed in domain
 // mode with `-c xr:domain=lab.expatready.com` (qa/evidence/2026-12-05-R1.66-guardduty-live-proof.md steps 2-3) and
 // serves the app at https://app.staging.lab.expatready.com. That deploy context already gives both staff pools passkeys
-// (QA-643) with relying party `staging.lab.expatready.com`; the 4 Dec AWS read shows the same on the live pools
-// (reports/aws-evidence/2026-12-04/16-p23.out). A WebAuthn relying party works on its own host and every host under it,
+// (QA-643) with relying party `staging.lab.expatready.com`; the 4 Dec AWS read shows the live pools' first factors, relying
+// party and user verification (reports/aws-evidence/2026-12-04/16-p23.out; that read has no WebAuthnFactorConfiguration or
+// tier, which this file pins from the template only; PF-4bp part 2, review-fresh-2 N2). A WebAuthn relying party works on its own host and every host under it,
 // so a passkey made there works on app.staging.lab.expatready.com: the pool half needs no new setting. This file pins it
 // on that exact context, so a change that moves the relying party off the app's host fails here. No new context value
 // (an earlier draft added one for no-domain mode; the fresh reviewer showed staging is not in that mode). Synth only:
