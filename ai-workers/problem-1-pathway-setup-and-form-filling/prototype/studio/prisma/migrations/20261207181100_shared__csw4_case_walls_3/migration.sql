@@ -7,11 +7,11 @@
 -- on these tables already pins its search_path, and each that reads another row refuses when the row reads as none
 -- (case_evidence_subject_match, c65_check_guard, c65_read_value_guard, case_firm_fill), so behind the walls another
 -- firm's row is refused, never passed; none moves to the wall reader.
--- Still on the gate's allow file (tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE): party (CS-W3-r1, above), the five tables
--- the four ALLOW files read (runtime_case, case_client, case_party_index, pack_work_pin, form_instance; part 3b),
--- case_client_counter (firm_key only), the trail and the bus.
--- Stamped after part 2 (20261207100000_shared__csw4_case_walls_2) and main's 20261207020000_library-score-grids__qa906_fact_types
--- (Lead 45 on #5534: both parts re-dated after main's newest).
+-- Still on the gate's allow file (tests/check_pf12_walls.ts FIRM_ID_ELSEWHERE): party (CS-W3-r1, above), the four tables
+-- the remaining ALLOW files read (runtime_case, case_client, case_party_index, pack_work_pin; part 3b),
+-- case_client_counter (firm_key only), the trail and the bus. form_instance was walled by part 3c (#5721).
+-- Re-dated after main's newest, 20261207141800_platform-messages__l52m_graph_cursor (migration-slots check, as Lead 45 on
+-- #5534); it runs after part 3c (20261207120000_shared__csw4_form_instance_wall) and depends on nothing it changes.
 -- Down: rollback.sql next to this file.
 -- As part 2 (Lead 44 on #5534): before any wall, refuse the migration when any of the four holds a row with no firm,
 -- naming each table and its count. Nothing is deleted and no firm is guessed. (Each already has a CHECK that firm_id is

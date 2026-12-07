@@ -20,7 +20,7 @@ import { join } from "node:path";
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
 /** CS-W4's walls migrations: part 1's 23 tables, part 2's 21 (CS-W4-pl, Lead 43 on #5094), part 3a's 4, part 3c's form_instance. */
-const WALLS = ["20261206094900_shared__csw4_case_walls", "20261207100000_shared__csw4_case_walls_2", "20261207110000_shared__csw4_case_walls_3", "20261207120000_shared__csw4_form_instance_wall"];
+const WALLS = ["20261206094900_shared__csw4_case_walls", "20261207100000_shared__csw4_case_walls_2", "20261207181100_shared__csw4_case_walls_3", "20261207120000_shared__csw4_form_instance_wall"];
 const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
 const PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
 const urlOf = (db: string, user = "xr_studio") => `postgresql://${user}@127.0.0.1:54329/${db}`;
@@ -107,7 +107,7 @@ function theList() {
   // match (search/party-search reads case_party_index and runtime_case); kept for the Lead's next part (asked on part 2's PR).
   // The four CS-W2 part evidence tables (#5488), firm tables since that part, which no ALLOW file reads: Lead 40 on #5429,
   // CS-W4's sweep forces their walls; not in part 2's migration (asked on part 2's PR).
-  // CS-W4 part 3a (QA-897) walled the four evidence tables (20261207110000_shared__csw4_case_walls_3). party waits on
+  // CS-W4 part 3a (QA-897) walled the four evidence tables (20261207181100_shared__csw4_case_walls_3, after part 3c). party waits on
   // BACKLOG row CS-W3-r1 (a person on two firms' cases keeps no firm after CS-W2 cases 3b; walled, it would vanish).
   // Part 3b: runtime_case, case_client, case_party_index, pack_work_pin, once their ALLOW readers move (part 3c walled form_instance).
   const NEXT: string[] = ["party"];

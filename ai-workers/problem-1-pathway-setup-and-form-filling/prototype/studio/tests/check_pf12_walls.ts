@@ -75,7 +75,7 @@ const FIRM_ID_ELSEWHERE: Record<string, string> = {
   case_client_counter: "case side: a firm's client numbers, by firm_key, no firm_id (CS-W4)",
   pack_work_pin: "case side (CS-W2 cases; CS-W4): ALLOW files form-library, where-used",
   party: "case side (CS-W2 cases 3b; CS-W4): no ALLOW file reads it; walled after BACKLOG row CS-W3-r1 repairs people with no firm (CS-W4 part 3a)",
-  // CS-W2 evidence's four tables: walled by CS-W4 part 3a (20261207110000_shared__csw4_case_walls_3, QA-897).
+  // CS-W2 evidence's four tables: walled by CS-W4 part 3a (20261207181100_shared__csw4_case_walls_3, QA-897).
   // form_instance: walled by CS-W4 part 3c (20261207120000_shared__csw4_form_instance_wall, QA-897).
 };
 const elsewhere = (t: string) => Object.hasOwn(FIRM_ID_ELSEWHERE, t);   // never a prototype name (break m1)

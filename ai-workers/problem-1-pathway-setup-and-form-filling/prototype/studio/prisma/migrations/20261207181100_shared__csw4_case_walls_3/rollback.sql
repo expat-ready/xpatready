@@ -1,6 +1,6 @@
 -- CS-W4 part 3a rollback (not a migration: Prisma reads only migration.sql). Run in one transaction, as the migration role,
 -- after the code is rolled back:
---   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f prisma/migrations/20261207110000_shared__csw4_case_walls_3/rollback.sql
+--   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f prisma/migrations/20261207181100_shared__csw4_case_walls_3/rollback.sql
 -- Drops the policies and gates and takes the walls off; the migration changed no function.
 DO $walls$
 DECLARE t text;
@@ -13,4 +13,4 @@ BEGIN
   END LOOP;
 END
 $walls$;
-DELETE FROM _prisma_migrations WHERE migration_name = '20261207110000_shared__csw4_case_walls_3';
+DELETE FROM _prisma_migrations WHERE migration_name = '20261207181100_shared__csw4_case_walls_3';
