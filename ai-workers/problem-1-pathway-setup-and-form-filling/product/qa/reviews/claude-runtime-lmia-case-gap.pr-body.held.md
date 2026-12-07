@@ -15,7 +15,7 @@ What could break: (1) nothing reads or writes the tables yet, so no screen or ro
   * `corp_recruitment_channel`, `corp_candidate`, `corp_officer_contact` (also `respond_by`, for AG-17-37's deadline).
   * `corp_case_link`: STREAM_CHANGED, REAPPLICATION_OF or WORKER_PERMIT.
   * Stream, occupation, channel kind, residence status, outcome and rejection reason are keys into the pack's and the release's tables (CS-98r), never lists in the schema (P-319).
-* **Keys:** every child points at its file's job by `(case_id, firm_id)`. A position's permit case is keyed by `(linked_case_id, firm_id)` to `runtime_case` (NO ACTION: a named case cannot be deleted). A link's target is keyed by `(to_case_id, firm_id)` (CASCADE: the link goes with its target). Both are breaker M1 and review Important 1, so `Case` has three relation lines. The location points at the client by `(client_id, firm_id)`, the worker at the party by `(worker_party_id, firm_id)`, and a candidate's channel by `(firm_id, case_id, channel_id)`, so the channel is on the same file.
+* **Keys:** every child points at its file's job by `(case_id, firm_id)`. A position's permit case is keyed by `(linked_case_id, firm_id)` to `runtime_case`: NO ACTION, DEFERRABLE INITIALLY DEFERRED. A case still named at commit cannot be deleted, while the demo reset's one-statement delete of a workspace's cases passes (breaker round 2, N1). A link's target is keyed by `(to_case_id, firm_id)` (CASCADE: the link goes with its target). Both are breaker M1 and review Important 1, so `Case` has three relation lines. The location points at the client by `(client_id, firm_id)`, the worker at the party by `(worker_party_id, firm_id)`, and a candidate's channel by `(firm_id, case_id, channel_id)`, so the channel is on the same file.
 * **The migration:** Prisma's generated SQL, then the rules Prisma cannot say:
   * checks: approved ≤ requested, positive figures, non-empty words, dates in order;
   * `corp_position_permit_case`: a permit case is never the file's own case (breaker m2);
@@ -42,8 +42,8 @@ All in `tests/check_cs98a_corporate_schema.ts`, measured right after its own mig
 
 Mutation: migration.sql `"positions_approved" <= "positions_requested"` removed -> check_cs98a_corporate_schema.ts fails ("CS-98a DW3 …" lines fail, exit 1)
 
-## Checks and results (on 4b87b3ae54)
-* `tests/check_cs98a_corporate_schema.ts`: 31 passed, 0 failed, exit 0.
+## Checks and results (on 8b56e82a47)
+* `tests/check_cs98a_corporate_schema.ts`: 33 passed, 0 failed, exit 0. Second mutation: the deferral line removed -> both breaker N1 lines fail (31 passed, 2 failed, exit 1).
 * `tests/check_prisma_schema.ts` (migrate diff: the migrations give exactly the schema): 8 passed, 0 failed, exit 0.
 * `tests/check_pf12_walls.ts`: 111 passed, 0 failed, exit 0.
 * Demo reset and checkpoint load on isolated copy rt_cs98a (:4671, on 0a208f562a): `check_s7_reset.ts` 4 passed, 0 failed; `check_b104_checkpoint.ts` all passed. To be re-run with exit codes on the re-stamped head.
@@ -66,9 +66,12 @@ Card unchanged: no; a row file beside the cases card.
   * Important 2 (question file out of date): fixed in 4b87b3ae54, with Lead 46's answer appended.
   * Nits 1-3 (pointer, stamp check, rollback row): fixed in 4b87b3ae54.
 * Opus reviewer round 2 (diff 0a208f562a..4b87b3ae54): Approve 4b87b3ae543929b3283245657515bc879a8f0251, with 0 Important and 1 Nit (a doubled `-- CreateEnum` comment in migration.sql). The Nit is dropped at the re-stamp. That commit moves the head, so the re-stamp diff gets a one-line round 3 before the Approve line below is staged.
-* Breaker round 2 (same diff): pending.
+* Breaker round 2 (same diff): Changes on 4b87b3ae54.
+  * N1 (Major): the reset's one-statement delete failed on the immediate NO ACTION key. Fixed in 8b56e82a47: the key is deferred to commit, and a test runs the reset-shaped delete.
+  * M1, m1 and m2 held; M2 is not re-raised.
+* Round 3 (breaker: 53d48a25c9..8b56e82a47; reviewer: 4b87b3ae54..8b56e82a47, also dropping its doubled-comment Nit): pending.
 
-Reviewer: pending (round 2 approved 4b87b3ae54; re-stamp head to follow).
+Reviewer: pending (round 3 on 8b56e82a47; re-stamp head to follow).
 
 On the demo: nothing changes on a screen yet; the tables are empty until CS-98b.
 Cost: US$0.
@@ -80,7 +83,7 @@ Cost: US$0.
 4. **For CS-98b (reviewer):** the demo reset deletes `case_client` while `corp_employer_location` points at it (RESTRICT), and corp_ tables have no `workspace_id`, so the orphan sweep never sees them. CS-98b must delete locations before clients in the reset. Also (reviewer round 2): a permit case's NO ACTION key refuses one workspace's reset while a position in another workspace of the same firm names one of its cases. CS-98b keeps a permit case in the file's own workspace, or clears it before a reset.
 
 ## Status (P-557, in case this lane stops)
-Done: schema, migration, test and walls entry; breaker and reviewer round 1 fixed; pushed on 4b87b3ae54. Waiting on: round 2 of both. #5534 and #5606 are still open (checked 7 Dec). Next: once they merge, re-stamp after 20261207110000 (later than main's newest), re-run the three suites plus the demo reset and checkpoint load with exit codes, stage `Reviewer: Approve <sha>`, rename this file to `.pr-body.md` and push, so the qa PR opener opens it.
+Done: schema, migration, test and walls entry; breaker and reviewer rounds 1-2 fixed; pushed on 8b56e82a47. Waiting on: round 3 of both. #5534 and #5606 are still open (checked 7 Dec). Next: once they merge, re-stamp after 20261207110000 (later than main's newest), re-run the three suites plus the demo reset and checkpoint load with exit codes, stage `Reviewer: Approve <sha>`, rename this file to `.pr-body.md` and push, so the qa PR opener opens it.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
