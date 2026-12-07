@@ -45,7 +45,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     ...["overview", "forms", "questionnaires", "documents", "preview", "tests", "review"].map((t) => [`/c/${vv}/${t}`, S]),
     [`/c/${vv}/jobs/${job}`, S], ["/library/fields", S], [`/library/fields/${encodeURIComponent(field)}`, S], ["/library/sections", S], ["/library/documents", S],
     ["/library/forms", S], ["/library/checks", S], ["/library/rules", S], ["/release", S], ["/ai", S], [`/ai/${batch}`, S], ["/releases", S], ["/activity", S],
-    ["/no-such-page", S, "not found"],
+    ["/library/no-such-page", S, "not found"],   // IR-12: an unknown Content address (a bare unknown one is the outside not-found page)
     ["/cases", O, "home"], [`/cases/${caseId}`, O], [`/cases/${caseId}/questionnaire`, O], [`/cases/${caseId}/eligibility`, O], [`/cases/${caseId}/review`, O],
     [`/cases/${caseId}/representative-review`, O], [`/cases/${caseId}/sheet/${item}`, O], [`/cases/${caseId}/no-such-page`, O, "not found"],
     [`/cases/${caseId}/questionnaire`, C, "home"], [`/cases/${caseId}`, C], ["/link", null, "home"], ["/inbox", null],

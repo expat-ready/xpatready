@@ -158,7 +158,7 @@ const step = (name, ok, detail) => { lastStep = name; log.push({ name, ok: !!ok,
   await grid().getByRole("button", { name: /^Progress/ }).click(); await idle();
 
   // S2: no Program menu (the board has none); a program in a combination's path still opens the list scoped to it.
-  await p.goto(`${BASE}/?prog=individual.work_permits`); await idle(); await listReady();
+  await p.goto(`${BASE}/content?prog=individual.work_permits`); await idle(); await listReady();
   await p.waitForFunction(() => location.search.includes("prog=") && [...document.querySelectorAll('[role="row"][data-node]')].every((r) => r.getAttribute("data-node").startsWith("individual.work_permits")), null, { timeout: 5000 }).catch(() => {}); // the filtered list has arrived (review round 3)
   step("Program scope: only Work permits rows, in path order, with a 'Work permits' filter chip (P-128 (4))", (await grid().locator('[role="row"][data-node]').evaluateAll((rs) => rs.every((x) => x.getAttribute("data-node").startsWith("individual.work_permits")))) && p.url().includes("prog=") && await p.getByRole("button", { name: "Remove the filter Work permits" }).count() === 1);
   await state("programs-program-filter-work-permits");
@@ -182,7 +182,7 @@ const step = (name, ok, detail) => { lastStep = name; log.push({ name, ok: !!ok,
   await types.getByRole("button", { name: /^Retail/ }).click(); await idle();
 
   // ======================================================== keyboard: list → Enter opens the combination page
-  await p.goto(`${BASE}/?f=all`); await idle(); await listReady();
+  await p.goto(`${BASE}/content?f=all`); await idle(); await listReady();
   const rowLabels = await grid().locator('[role="row"][data-node]').evaluateAll((rs) => rs.map((r) => r.getAttribute("data-label")));
   await grid().locator('[role="row"][tabindex="0"]').focus();
   // Each key waits for the focus it causes (roving focus moves on the next frame): an ArrowUp pressed before End's
@@ -211,7 +211,7 @@ const step = (name, ok, detail) => { lastStep = name; log.push({ name, ok: !!ok,
   step("review should 5: the browser's Back button returns to the list with the opened row highlighted and focused", backBtn.sel === "Super visa" && backBtn.focus === "Super visa" && backBtn.url.includes("f=all"), JSON.stringify(backBtn));
 
   // ======================================================== the combination page (row target)
-  await p.goto(`${BASE}/?f=all`); await idle(); await listReady();
+  await p.goto(`${BASE}/content?f=all`); await idle(); await listReady();
   // Card v4 (P-180): the row's one button is Resume setup; the step itself lives on the combination's page.
   const vvRowStep = (await row("Visitor visa").locator("[data-step-cell]").innerText()).trim();
   await row("Visitor visa").click(); await onCombination("Visitor visa");
@@ -281,13 +281,13 @@ const step = (name, ok, detail) => { lastStep = name; log.push({ name, ok: !!ok,
   const fd = await p.request.fetch(`${BASE}/api/intake`, { method: "POST", headers: { "x-actor": "user-A" }, multipart: { files: { name: "imm5476-next.pdf", mimeType: "application/pdf", buffer: pdf("IMM 5476 E: Use of a representative (test edition)", "IMM 5476 (01-2027) E") } } });
   const fdBody = await fd.json();
   step("source-trust: a readable, unapproved IMM 5476 checksum is held before edition impact review", fd.status() === 201 && fdBody.results?.[0]?.outcome === "held" && /source verification/.test(fdBody.results[0].message), fdBody.results?.[0]);
-  await p.goto(`${BASE}/?f=all`); await idle();
+  await p.goto(`${BASE}/content?f=all`); await idle();
   const lmia = row("With an LMIA");
   step("source-trust: the held unapproved edition does not change a Live row or expose edition-impact review", await lmia.count() === 1 && (await lmia.textContent()).includes("Live") && await lmia.getByRole("button", { name: "See new edition" }).count() === 0, await lmia.textContent());
   await state("programs-live-row-unverified-source-held");
   // F1: the Live filter is every row showing Live, with or without a next step.
   for (const pw of ["", "pw=CORPORATE&"]) {
-    await p.goto(`${BASE}/?${pw}f=all`); await idle();
+    await p.goto(`${BASE}/content?${pw}f=all`); await idle();
     const chips = await grid().locator('[role="row"][data-state="LIVE"]').count();
     const liveBtn = ((await p.locator('[data-status-chip="live"] span').textContent()) ?? "").trim();
     await p.locator('[data-status-chip="live"]').click(); await idle();
@@ -295,7 +295,7 @@ const step = (name, ok, detail) => { lastStep = name; log.push({ name, ok: !!ok,
     const shown = await grid().locator('[role="row"][data-node]').count().catch(() => 0);
     step(`F1: ${pw ? "Corporate" : "Retail"}: the Live count equals the rows showing Live, and the Live view lists them`, Number(liveBtn) === chips && (chips === 0 || shown === chips), `${liveBtn} · chips ${chips} · shown ${shown}`);
   }
-  await p.goto(`${BASE}/?f=all`); await idle();
+  await p.goto(`${BASE}/content?f=all`); await idle();
   await row("With an LMIA").click(); await p.waitForURL(/\/c\//); await idle();
   await p.getByText(/In Release \d/).first().waitFor(); // the header facts arrive with the page summary
   step("review #3: released version and approver role appear without a technical fingerprint", /Release 1/.test(await p.locator("main").textContent()) && !/user-B|\bv1\b|[0-9a-f]{12,}/.test(await p.locator("main").textContent()));
@@ -327,19 +327,19 @@ const step = (name, ok, detail) => { lastStep = name; log.push({ name, ok: !!ok,
 
   // A not-started row opens no page and creates nothing (S2 fix 3; S3: no New combination page, P-125): it says Start setup
   // begins it; a non-author is told who starts it.
-  await p.goto(`${BASE}/?f=all`); await idle();
+  await p.goto(`${BASE}/content?f=all`); await idle();
   const notStarted0 = (await cat("pathway=INDIVIDUAL&filter=all")).counts.not_started;
   await row("Grant of citizenship").click(); await idle();
   step("S2 fix 3 / S3: a not-started row opens no page, says Start setup begins it, and starts nothing by itself", new URL(p.url()).pathname === "/content" && /Grant of citizenship is not started yet\. Start setup on it begins its setup\./.test(await p.locator('[aria-live="polite"]').textContent()) && (await cat("pathway=INDIVIDUAL&filter=all")).counts.not_started === notStarted0);
   await state("combination-page-not-started");
-  await p.goto(`${BASE}/?f=all`); await idle();
+  await p.goto(`${BASE}/content?f=all`); await idle();
   await as("user-B");
   // Card v4 (P-180): anyone without the author duty gets Open, never Start setup; opening a not-started row says who starts it.
   const muted = await row("Extend stay in Canada").locator("[data-step-cell]").innerText();
   await row("Extend stay in Canada").click(); await idle();
   step("non-author P-180: a not-started row offers Open, never Start setup, and says who starts it", muted.trim() === "Open" && await row("Extend stay in Canada").locator("[data-start-setup]").count() === 0 && /A configuration author starts it/.test(await p.locator('[aria-live="polite"]').textContent()) && !p.url().includes("/c/"), muted);
   await state("programs-non-author", { viewport: true });
-  await p.goto(`${BASE}/?f=all`); await idle();
+  await p.goto(`${BASE}/content?f=all`); await idle();
   await row("Visitor visa").click(); await p.waitForURL(/\/c\//); await idle();
   step("review #6: the approver sees People read-only (no Edit), and author steps are not offered", await p.getByRole("button", { name: "Edit" }).count() === 0 && await p.getByRole("button", { name: "Add form" }).count() === 0);
   await as("user-A");
@@ -383,13 +383,13 @@ const step = (name, ok, detail) => { lastStep = name; log.push({ name, ok: !!ok,
   step("QA-1: once submitted and signed, the Release page will release it", /Will be released/.test((await p.getByRole("row", { name: /Study permit/ }).first().textContent()) ?? ""));
   // QA-9 scale finding: below 640 px (a phone, or 200 % zoom) the next step moves under the name; the name keeps its width.
   for (const w of [390, 512]) {
-    await p.setViewportSize({ width: w, height: 844 }); await p.goto(`${BASE}/?f=all`); await grid().waitFor(); await idle();
+    await p.setViewportSize({ width: w, height: 844 }); await p.goto(`${BASE}/content?f=all`); await grid().waitFor(); await idle();
     const narrow = await p.evaluate(() => { const c = document.querySelector('[role="row"][data-node] [role="gridcell"]'); const steps = [...document.querySelectorAll('[role="row"][data-node] [data-step-cell]')]; return { nameW: Math.round(c.getBoundingClientRect().width), over: document.documentElement.scrollWidth - innerWidth, clipped: steps.filter((x) => x.scrollWidth > x.clientWidth + 1).length }; });
     step(`narrow ${w} px: the combination's name keeps its width (≥ 200 px), next steps are not clipped, no sideways scroll`, narrow.nameW >= 200 && narrow.over <= 0 && narrow.clipped === 0, JSON.stringify(narrow));
   }
   await p.setViewportSize({ width: 1440, height: 900 });
   // ======================================================== P-74: forms decisions visible (C1.6; P-107 Online stays a choice, W1-02)
-  await p.goto(`${BASE}/?f=all`); await idle();
+  await p.goto(`${BASE}/content?f=all`); await idle();
   // Card v4 (P-180): the row carries five things only, so "Filed:" moved off it; the Forms tab says how it is filed (next).
   step("C1.6 P-180: the row no longer says how the combination is filed (the Forms tab does)", !/Filed:/.test(await row("With an LMIA").textContent()), await row("With an LMIA").textContent());
   await p.goto(`${BASE}/c/${wpId}/forms`); await idle();

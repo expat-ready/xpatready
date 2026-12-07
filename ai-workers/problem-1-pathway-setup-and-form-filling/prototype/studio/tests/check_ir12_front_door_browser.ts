@@ -130,7 +130,7 @@ for (const c of cases) {
   const nf = p.locator("[data-not-found]");
   ok("IR-12 BR-6 pass: signed out, /no-such-page shows the not-found page with the address asked", await nf.count() === 1 && (await p.locator("[data-not-found-address]").innerText()) === "/no-such-page" && await p.locator('[data-where="studio"]').count() === 0);
   ok("IR-12 BR-6 pass: signed out, its ways on are Go to the home page (/) and Sign in", await p.locator("[data-not-found-home]").getAttribute("href") === "/" && (await p.locator("[data-not-found-home]").innerText()).includes("Go to the home page") && await p.locator("[data-not-found-sign-in]").count() === 1);
-  ok("IR-12 BR-6 pass: the browser tab reads \"Page not found · ExpatReady\" and the where-line \"Page not found\"", await p.title() === "Page not found · ExpatReady" && (await p.locator('[data-where="outside"]').innerText()).includes("Page not found"), await p.title());
+  ok("IR-12 BR-6 pass: the browser tab reads \"Page not found · ExpatReady\"; the where-line says \"No such page\" and the page says \"Page not found\" once (BK-3)", await p.title() === "Page not found · ExpatReady" && (await p.locator('[data-where="outside"]').innerText()).includes("No such page") && ((await p.locator("body").innerText()).match(/Page not found/g) ?? []).length === 1, await p.title());
   const axe = await new AxeBuilder({ page: p }).withTags(TAGS).analyze();
   ok("IR-12 BIC-20 pass: the not-found page has no axe-core violation", axe.violations.length === 0, axe.violations.map((v) => v.id));
   await ctx.close();

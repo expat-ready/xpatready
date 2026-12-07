@@ -177,7 +177,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
 
   // 5. BR-5: a client from the picker reaches no Studio page and no case list.
   p = await fresh("user-P");
-  await p.goto(`${BASE}/`); await where(p);
+  await p.goto(`${BASE}/content`); await where(p);   // IR-12: `/` sends a client to their own home; /content is the Studio address
   await p.getByText("This page is for the configuration people").waitFor({ timeout: 15000 }).catch(() => {});
   step("BR-5: Client A on a Studio address is told it is for the configuration people (no Studio menu)", await p.getByText("This page is for the configuration people").isVisible() && await p.locator("[data-menu-column]").isVisible() === false);
   await p.goto(`${BASE}/cases`); await where(p);
