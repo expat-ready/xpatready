@@ -144,3 +144,32 @@ Not applicable, so no score. This is a pipeline change with no screen. The behav
 
 Verdict: Changes fdbee390e2d8f108bd75c81cf1670e93e1f29142
 
+
+## Fresh review 4 (diff fdbee390..8a9f0252)
+
+1 Important, 0 Nit, 0 Pre-existing. Scope: `git diff fdbee390..8a9f0252 -- .claude/skills/enforcer/` only (`enforcer.sh` C21 and its self-test, `SKILL.md` row C21). The records-only commit under `product/qa/reviews/` is not reviewed.
+
+### What I checked
+* `bash .claude/skills/enforcer/enforcer.sh --self-test`: exit 0, 120 `ok` lines, none failed. All C21 cases pass (self-test lines 44-74).
+* **Try 3, Important 1 (false reds from prose): fixed** when the canary writes its line. Python probe with the same regexes and the same `[user]` filter (`/tmp/claude-0/s/461011742009/scratchpad/rev4/probe.py`): "Push works now: the 403 is fixed." followed by `CANARY PUSH: ok` gives no hit. The four sentences from try 3 with no line also give no hit, because prose is no longer read (self-test cases at `enforcer.sh:421`).
+* **Try 3, Important 2 (missed when split by a full stop): fixed** when the canary writes the plain line. "The push failed. GitHub returned HTTP 403." followed by `CANARY PUSH: refused 403` is red (self-test line 48). By design, a canary with no line is not read, so that case is out of scope.
+* **`[assistant] ` prefix:** `CANARY` at `enforcer.sh:182` is `^(?:\[[a-z_ ]+\])?\s*CANARY PUSH:\s*(ok|refused)\b`, with `re.M`. It matches the line with the prefix, the line without one (a continuation line, as in `can-perm.txt`), `[assistant]` followed by a newline and then the line, indented lines, lines inside a fenced code block, `CANARY PUSH:refused 403`, mixed case, and a bare `refused` with no code. A line that only mentions the words in the middle ("I will end with CANARY PUSH: ok or ...") is not matched.
+* **`[user]` blocks skipped:** the brief's own `CANARY PUSH: refused 403` line inside a `[user]` block, followed by the canary's `CANARY PUSH: ok`, gives no hit. A `[user]` block that names both forms is skipped too (`can-perm.txt`, self-test line 72).
+* **The last line decides:** ok then refused is red, and refused, a retry, then ok is a PASS (self-test lines 47 and 58). When the last line is ok, LIT text from an earlier attempt is ignored (probe). That follows the stated design.
+* **Bash single quotes:** no `'` between `py="$PYROWS"$'\n''import sys` (`:173`) and `print("HIT " + x)'` (`:222`).
+* **Self-test `printf "[assistant] $w\n"`:** none of the case strings holds a `%`. The embedded `\n[assistant] ` makes real multi-line transcripts in bash 3.2's builtin printf and in BSD printf. The expected words (`FAIL C21 red cloud-push` / `PASS C21 cloud-push`) match what `c21` prints.
+* **No canary (LIT only):** session rows still call `hits()` with LIT only, as before (the old `hits(..., False)` never used PHRASE or LOOSE either). With no `--canary`, the old behaviour stays (self-test lines 36-43 and 63-74). A canary with no line falls back to LIT only.
+* **Bash hit/red handling:** unchanged. A `HIT the newest canary (CANARY PUSH: refused 403 ...)` line becomes `the newest canary` by `sed 's/ \(.*//'`. The `(...)` code text cannot reach the red message or the push signature, and `[^\n]*` keeps it on one line.
+
+### Findings
+1. **Important (incomplete pattern: a refused push reads green).** `enforcer.sh:182`: only whitespace may come between the optional `[role]` prefix and `CANARY PUSH:`. A canary that writes the line with Markdown around it is not matched. The SKILL row (`SKILL.md:51`) shows the line in backticks, so a canary that copies that wrapping is likely. C21 then falls back to LIT only, so try 3's Important 2 comes back for these lines. Probe results with the script's own regexes and filter:
+   * `[assistant] The push failed. GitHub returned HTTP 403.` + `` `CANARY PUSH: refused 403` `` -> **None (PASS)**
+   * same prose + `**CANARY PUSH: refused 403**` -> **None (PASS)**
+   * `[assistant] The push was refused. HTTP 403.` + `- CANARY PUSH: refused 403` -> **None (PASS)**
+   
+   In each case the canary did write the decision line, and the result is a silent green on the exact stall C21 exists to catch. This is not the excluded "never writes the line" case.
+   Fix (symptom-level, one character class): allow leading Markdown and strip trailing Markdown. For example, `^(?:\[[a-z_ ]+\])?[\s>*_`#-]*CANARY PUSH:[\s*_`]*(ok|refused)\b[ \t]*([^\n]*)`, then `.rstrip("*_` ")` on the code before building `h`. Add the three lines above to the red list at `:419`, and add `` `CANARY PUSH: ok` `` after a refused line to the PASS list at `:421`.
+
+No new fault elsewhere in the diff: the Python is valid, the self-test exits 0, and the session path is unchanged.
+
+Verdict: Changes

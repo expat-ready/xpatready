@@ -12,3 +12,19 @@ Fresh reviews (each by an Opus reviewer that had not seen the PR; full text in q
 Question for the tech lead (and the founder, who merges agent-settings files): (a) allow a 4th round to make the fixed CANARY PUSH line change (recommended: it removes the whole prose-matching class); or (b) merge as is, accept the two canary gaps, and make the change as a follow-up row.
 
 Since fdbee390 this branch holds only: a merge of main (CURRENT-LEAD.md keeps main's Lead 44 `current_lead:` line plus this PR's `current_desk:` line) and these two records files. Self-test 115 ok on fdbee390. Claude Approvals blocks by rule 3 (a person merges agent-settings files), whatever is staged.
+Round 4 (Lead 44, option A), 7 Dec. Head 8a9f02526a6bb9cb0f6b680929590480594a6f27. The code change: C21 reads the canary's fixed last line, `CANARY PUSH: ok` or `CANARY PUSH: refused <code>`. Without that line, only git's and GitHub's error words count. Self-test: exit 0, 120 ok. check-docs: OK.
+
+Fresh review 4, on the diff fdbee390..8a9f0252: **Changes**, 1 Important finding.
+* The two try-3 faults are fixed: no false red from "the 403 is fixed"; a split report is caught through the fixed line.
+* New fault: if the canary wraps the line in Markdown (backticks, bold or a list bullet), the line is not matched, and a refusal reads PASS.
+* Its suggested fix: allow leading Markdown characters before the line and strip them from its end.
+* Per the stop rule, **no Approve line is staged**. The Lead closes #5506 and splits it into small PRs.
+
+**Sound parts.** Every fresh review passed these, and their self-test cases pass on 8a9f0252, so each can be carried into a split PR as is:
+1. **Desk and Lead ids from the records.** `current_desk:` and `current_lead:` are read from CURRENT-LEAD.md, with the main copy first and then origin/main. `--ids` and the `TO:` line print them, and no id is hard-coded (a self-test guard checks this). The PR also adds the `current_desk:` line.
+2. **allowed_domains github.com.** Every SKILL.md `allowed_domains` names both github.com and api.github.com. The script probes both (the git endpoint and `rate_limit`, with the token on stdin) and tells a refused token apart from a sandbox block.
+3. **Own folder.** Everything the run writes is under `$ENFORCER_DIR` (default `$TMPDIR/enforcer`): the clone, TMPDIR, the meter and the inputs. `--clone` is gone. Outside that folder it writes only the stamp ref.
+4. **SKILL step 2 download.** It uses no file glob, `rm -rf` names explicit paths, it downloads from `?ref=main`, and step 7 lists two literal commands with no `[--canary]` (which zsh treats as a glob). The front matter parses as YAML.
+5. **C16 UNKNOWN.** If sessions-live.json is over 20 min old (by the older of fetched_at and the file time, so a future fetched_at cannot make it fresh), missing or unreadable, C16 reports UNKNOWN as a FAIL, never 0 lanes. The lanes-low timer and the red marker are carried over unchanged.
+6. **C21 session rows.** Only cloud `session_` ids active within 60 min count. Only git's and GitHub's own error words count, or a `permissions` object with push false; titles and prompts are skipped. Each session counts once, a stale file reads UNKNOWN, and the push signature stays stable.
+7. **C21 canary, the part still open.** The `[user]` blocks are skipped and the last line decides. The one fix still needed is the Markdown-wrapped line above: one regex and three test lines.
