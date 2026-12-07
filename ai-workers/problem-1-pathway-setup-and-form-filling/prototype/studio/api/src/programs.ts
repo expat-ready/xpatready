@@ -327,6 +327,14 @@ export class Programs {
     return missingItems(relSnap, c.participants as ParticipantLine[], [...rowLevel, ...validate(relSnap, library, derivedOf(relSnap))]);
   }
 
+  /** FO-98c (challenge M2): each not retired combination's newest release (the one a case opens on) with what keeps it
+   *  from being startable (`startableMissing`; empty = startable). One read for the case dialog (Runtime.openable) and the
+   *  staff "Open a case?" offer (Clients.offer), so both list the same programs. */
+  async newestReleases(workspaceId: string) {
+    const rows = await this.db.configRelease.findMany({ where: { workspaceId, combination: { retiredAt: null } }, orderBy: { version: "desc" }, distinct: ["combinationId"], include: { combination: { select: { label: true, combinationKey: true } } } });
+    return Promise.all(rows.map(async (release) => ({ release, missing: await this.startableMissing(release.combinationId, release) })));
+  }
+
   /** GET /catalogue: one request for the whole tree of one pathway, filtered and searched on the server. */
   async catalogue(query: unknown, actor?: Actor): Promise<CatalogueResponse> {
     const t0 = performance.now();
