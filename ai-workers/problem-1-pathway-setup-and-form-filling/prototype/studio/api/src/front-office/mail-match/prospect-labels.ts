@@ -1,5 +1,5 @@
 // PF-19mi part 3 (R1.52; AG-10-11): the front office's labeller for notification items of kind `prospect` (an email filed
-// to a prospect tells its owner, new-inbound-message), registered on the platform's NotificationLabels at start-up as
+// to a prospect tells its owner, lead-replied), registered on the platform's NotificationLabels at start-up as
 // lead-notification-labels.ts registers `lead`. A prospect is named and linked only when the reader may open it now, by
 // the very read GET prospects/:id answers (Prospects.read: the firm, the key agent/prospect:show and the owner rule); any
 // other id answers nothing. The label is the person's or company's name (cut to 160 characters) and the prospect's number,

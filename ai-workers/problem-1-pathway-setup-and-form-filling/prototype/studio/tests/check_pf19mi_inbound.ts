@@ -28,8 +28,11 @@
 //   S4 the Gmail adapter writes In-Reply-To, the whole References chain, Cc and threadId (a stub fetch reads the raw
 //      message); the platform address path is unchanged (a message with no mailbox goes by the email adapter).
 // Part 3 (the rest of the row: Lead 47's L-52i), the same file:
-//   N1 an inbound email filed by rule tells the record's owner (new-inbound-message, the record as the item, AG-10-11);
-//      not when it came to the owner's own mailbox, nor for an Unassigned record, a deactivated owner or an email we sent;
+//   N1 an inbound email filed by rule tells the record's owner (lead-replied, AG-10-69 rule 9; the lead or prospect as the
+//      item, AG-10-11), inside the filing's own transaction; not when it came to the owner's own mailbox or to any mailbox
+//      of a one-user firm (rule 7), nor for an Unassigned record, a closed lead, a deactivated owner or an email we sent;
+//   R2 two Moves of one email at once: one wins, the other is 409 CHANGED, one audit line; Un-file after a Move it did
+//      not see → CHANGED;
 //   M1 Move: a filed email moves to another record of the firm by STAFF, one mail.refiled line (action move, from, to,
 //      the rule it was filed by); the same record, another firm's record, an unfiled email or a person without the key → refused;
 //   U1 Un-file: a filed email returns to Unmatched (an OPEN entry, linkable again), one mail.refiled line (action unfile,
@@ -547,8 +550,8 @@ try {
     const toInfo = mail("owned@sample.example", "info@firm-a.example");
     await syncN.syncMailbox(A.id, INFO_L);
     const told = notes.sent();
-    ok("PF-19mi N1 pass: an email filed by rule in the firm mailbox tells the prospect's owner (new-inbound-message, item: the prospect)",
-      (await row(INFO_L, toInfo.id))?.filedId === PROS_OWNED.id && told.length === 1 && told[0]!.staffId === AGENT2 && told[0]!.kind === NOTIFICATION_KIND.NEW_INBOUND_MESSAGE && told[0]!.item.kind === "prospect" && told[0]!.item.id === PROS_OWNED.id, told);
+    ok("PF-19mi N1 pass: an email filed by rule in the firm mailbox tells the prospect's owner (lead-replied, item: the prospect)",
+      (await row(INFO_L, toInfo.id))?.filedId === PROS_OWNED.id && told.length === 1 && told[0]!.staffId === AGENT2 && told[0]!.kind === NOTIFICATION_KIND.LEAD_REPLIED && told[0]!.item.kind === "prospect" && told[0]!.item.id === PROS_OWNED.id, told);
     const notes2 = fakeNotifications();
     const syncN2 = new MailboxSync({ db: new Db(), port: fake, box: () => box, audit: audit as never, match: registry, files, notifications: notes2 });
     const toOwn = mail("owned@sample.example", "agent2@firm-a.example"), toFree = mail("unassigned@sample.example", "info@firm-a.example"), toGone = mail("gone-owner@sample.example", "info@firm-a.example");
@@ -557,6 +560,69 @@ try {
     const filedAll = [await row(MINE2, toOwn.id), await row(INFO_L, toFree.id), await row(INFO_L, toGone.id), await row(INFO_L, weSent.id)];
     ok("PF-19mi N1 fail: in the owner's own mailbox, for an Unassigned record, for a deactivated owner and for an email we sent, filing is silent",
       filedAll.every((e) => !!e?.filedId) && filedAll[3]!.direction === "OUTBOUND" && notes2.sent().length === 0, { sent: notes2.sent(), filed: filedAll.map((e) => e?.filedId ?? null) });
+    const syncOffLater = async (_id: string) => { await new MailboxSync({ db: new Db(), port: fake, box: () => box, audit: audit as never, match: registry, files }).syncMailbox(A.id, INFO_L); };
+    // Review r1 I3: a lead rung (item: the lead) and a closed lead (no owner answered, nothing told).
+    const pLead = await person(A.id, "lead-owned@sample.example"), LEAD_OWNED = await lead(A.id, pLead.id);
+    await db.foLead.update({ where: { id: LEAD_OWNED.id }, data: { ownerStaffId: AGENT2 } });
+    const pShut = await person(A.id, "shut-lead@sample.example"), LEAD_SHUT = await lead(A.id, pShut.id, "CLOSED");
+    await db.foLead.update({ where: { id: LEAD_SHUT.id }, data: { ownerStaffId: AGENT2 } });
+    const notesL = fakeNotifications();
+    const syncL = new MailboxSync({ db: new Db(), port: fake, box: () => box, audit: audit as never, match: registry, files, notifications: notesL });
+    const toLead = mail("lead-owned@sample.example", "info@firm-a.example"), toShut = mail("shut-lead@sample.example", "info@firm-a.example");
+    await syncL.syncMailbox(A.id, INFO_L);
+    const toldL = notesL.sent(), foM = registry.ownerOf(FO_LEAD)!;
+    ok("PF-19mi N1 pass (review r1 I3): an email filed to an OPEN lead tells the lead's owner (lead-replied, item: the lead)",
+      (await row(INFO_L, toLead.id))?.filedId === LEAD_OWNED.id && toldL.length === 1 && toldL[0]!.staffId === AGENT2 && toldL[0]!.kind === NOTIFICATION_KIND.LEAD_REPLIED && toldL[0]!.item.kind === "lead" && toldL[0]!.item.id === LEAD_OWNED.id, toldL);
+    ok("PF-19mi N1 fail (review r1 I3): a closed lead's address files nothing and tells nobody; its owner is not answered (owner() → null)",
+      !(await row(INFO_L, toShut.id))?.filedId && toldL.length === 1 && (await foM.owner!(A.id, { kind: FO_LEAD, id: LEAD_SHUT.id })) === null && (await foM.owner!(A.id, { kind: FO_LEAD, id: LEAD_OWNED.id }))?.staffId === AGENT2);
+    // Review r1 I3: the notice is written inside the filing's transaction: inside notify the new email row is visible
+    // through the transaction it was given and not yet outside it; a notify that throws rolls the email back (not stored),
+    // and the next run files it and tells the owner.
+    const inTx: { inside: number; outside: number }[] = [];
+    let throwOnce = true;
+    const txNotes = { async notify(tx: { msgEmail: { count: (a: unknown) => Promise<number> } }, _to: unknown, _k: unknown, item: { id: string }) {
+      inTx.push({ inside: await tx.msgEmail.count({ where: { firmId: A.id, filedId: item.id, fromAddress: "owned@sample.example", subject: { contains: "W0" } } }), outside: await db.msgEmail.count({ where: { firmId: A.id, filedId: item.id, fromAddress: "owned@sample.example" } }) });
+      if (throwOnce) { throwOnce = false; throw new Error("notify down"); }
+    } };
+    const syncT = new MailboxSync({ db: new Db(), port: fake, box: () => box, audit: audit as never, match: registry, files, notifications: txNotes as never });
+    const before0 = await db.msgEmail.count({ where: { firmId: A.id, filedId: PROS_OWNED.id, fromAddress: "owned@sample.example" } });
+    const viaTx = mail("owned@sample.example", "info@firm-a.example");
+    const t1 = await syncT.syncMailbox(A.id, INFO_L), afterFail = await row(INFO_L, viaTx.id);
+    const t2 = await syncT.syncMailbox(A.id, INFO_L), afterOk = await row(INFO_L, viaTx.id);
+    ok("PF-19mi N1 pass/fail (review r1 I3): the notice is in the filing's transaction: a throwing notify stores no email (the run stops, cursor kept), the next run files it; inside notify the row is visible only through the transaction",
+      t1.error === "sync_failed" && afterFail === null && t2.error === null && afterOk?.filedId === PROS_OWNED.id && inTx.length === 2 && inTx.every((x) => x.inside === x.outside + 1) && inTx[1]!.outside === before0, { t1, t2, inTx, before0 });
+    // Break r1 m1: a notice failing with P2002 (a unique clash) is not a duplicate: the email is not passed by, and the
+    // next run files it. Break r1 m2: an owner lookup that throws at once tells nobody and the email still files.
+    const dupNotes = { async notify() { throw Object.assign(new Error("clash"), { code: "P2002" }); } };
+    const syncD = new MailboxSync({ db: new Db(), port: fake, box: () => box, audit: audit as never, match: registry, files, notifications: dupNotes as never });
+    const viaDup = mail("owned@sample.example", "info@firm-a.example");
+    const d1 = await syncD.syncMailbox(A.id, INFO_L), d1row = await row(INFO_L, viaDup.id);
+    await syncOffLater(viaDup.id);
+    ok("PF-19mi N1 fail (break r1 m1): a notice failing with a unique clash is no duplicate: the run stops (sync_failed), nothing passed by, and a later run files the email",
+      d1.duplicate === 0 && d1.error === "sync_failed" && d1row === null && (await row(INFO_L, viaDup.id))?.filedId === PROS_OWNED.id, { d1 });
+    const throwing = new MailMatchRegistry();
+    const foReal = registry.ownerOf(FO_PROSPECT)!;
+    throwing.register("front-office", { kinds: foReal.kinds, match: (q) => foReal.match(q), exists: (f, r) => foReal.exists(f, r), open: (f, r) => foReal.open(f, r), owner: () => { throw new Error("sync throw"); } });
+    const notesThrow = fakeNotifications();
+    const syncThrow = new MailboxSync({ db: new Db(), port: fake, box: () => box, audit: audit as never, match: throwing, files, notifications: notesThrow });
+    const viaThrow = mail("owned@sample.example", "info@firm-a.example");
+    const tr = await syncThrow.syncMailbox(A.id, INFO_L);
+    ok("PF-19mi N1 fail (break r1 m2): an owner lookup that throws at once tells nobody and never stops the filing", tr.error === null && (await row(INFO_L, viaThrow.id))?.filedId === PROS_OWNED.id && notesThrow.sent().length === 0, { tr });
+    // Review r1 I1 (AG-10-69 rule 7 and its test "a one-user firm … no alert"): in a one-user firm every mailbox is that user's.
+    const C = await firm("pf19mi-c"), SOLO = await staff(C.id, "c-solo", "OWNER");
+    const pC = await person(C.id, "client-c@sample.example"), PROS_C = await prospect(C.id, pC.id);
+    await db.foProspect.update({ where: { id: PROS_C.id }, data: { ownerStaffId: SOLO } });
+    const INFO_C = await connect(C.id, "info@firm-c.example", null);
+    const notesC = fakeNotifications();
+    const syncC = new MailboxSync({ db: new Db(), port: fake, box: () => box, audit: audit as never, match: registry, files, notifications: notesC });
+    const toC = mail("client-c@sample.example", "info@firm-c.example");
+    await syncC.syncMailbox(C.id, INFO_C);
+    ok("PF-19mi N1 fail (review r1 I1): a one-user firm: an email to info@ files to the user's prospect and tells nobody", (await row(INFO_C, toC.id))?.filedId === PROS_C.id && notesC.sent().length === 0, notesC.sent());
+    const SECOND = await staff(C.id, "c-second", "CASE_OFFICER");
+    const toC2 = mail("client-c@sample.example", "info@firm-c.example");
+    await syncC.syncMailbox(C.id, INFO_C);
+    ok("PF-19mi N1 pass (review r1 I1): once the firm has a second active person, the same email to info@ tells the owner",
+      !!SECOND && (await row(INFO_C, toC2.id))?.filedId === PROS_C.id && notesC.sent().length === 1 && notesC.sent()[0]!.staffId === SOLO, notesC.sent());
     const syncOff = new MailboxSync({ db: new Db(), port: fake, box: () => box, audit: audit as never, match: registry, files });
     const noPort = mail("owned@sample.example", "info@firm-a.example");
     ok("PF-19mi N1 fail: without NotificationPort the email still files and nobody is told", (await syncOff.syncMailbox(A.id, INFO_L)).filed === 1 && (await row(INFO_L, noPort.id))?.filedId === PROS_OWNED.id);
@@ -569,6 +635,20 @@ try {
     const md = mLines[0]?.detail as Record<string, unknown> | undefined;
     ok("PF-19mi M1 pass: a filed email moves to another record by STAFF; one mail.refiled line: action move, from, to, the rule it was filed by",
       moved.moved && eMoved?.filedId === PROS_OWNED.id && eMoved.filedBy === "STAFF" && eMoved.filedRule === null && mLines.length === 1 && md?.action === "move" && md.fromId === fromId && md.toId === PROS_OWNED.id && md.rule === "prospect-address", { eMoved, md });
+    // Review r1 I4: two Moves of one email at once (to two records): one wins, the other is 409 CHANGED, one audit line.
+    const eRace = await row(INFO_L, viaTx.id);
+    const racers = await Promise.allSettled([inbox.move(adminCtx, eRace!.id, { record: { kind: FO_PROSPECT, id: PROS_A.id } }), inbox.move(adminCtx, eRace!.id, { record: { kind: FO_PROSPECT, id: PROS_TWO.id } })]);
+    const raceCodes = await Promise.all(racers.map((r) => r.status === "fulfilled" ? "moved" : throwsCode(() => Promise.reject(r.reason))));
+    const raceLines = audit.entries.filter((e) => e.action === REFILED && e.entityKey === eRace!.id), landed = (await row(INFO_L, viaTx.id))?.filedId;
+    ok("PF-19mi R2 pass/fail (review r1 I4): two Moves at once → one moved, the other 409 CHANGED; one audit line, naming where it landed",
+      raceCodes.filter((c) => c === "moved").length === 1 && raceCodes.includes("CHANGED") && raceLines.length === 1 && (raceLines[0]!.detail as { toId?: string }).toId === landed, { raceCodes, raceLines: raceLines.length, landed });
+    ok("PF-19mi M1 fail (break r1 m5): an id that is not a string → NOT_FOUND, never a 500", (await throwsCode(() => inbox.unfile(adminCtx, { toString: () => eRace!.id } as never))) === "NOT_FOUND" && (await throwsCode(() => inbox.move(adminCtx, 42 as never, { record: { kind: FO_PROSPECT, id: PROS_A.id } }))) === "NOT_FOUND");
+    // Review r1 N2: an Un-file that read the email before a Move by someone else answers CHANGED, not NOT_FILED.
+    const staleUnfile = new UnmatchedInbox({ db: new Db(), audit: audit as never, match: registry });
+    const stale = { ...eRace!, filedKind: FO_PROSPECT, filedId: landed === PROS_A.id ? PROS_TWO.id : PROS_A.id };
+    (staleUnfile as unknown as { filedEmail: () => Promise<unknown> }).filedEmail = async () => ({ ...stale, unmatched: null });
+    ok("PF-19mi R2 fail (review r1 N2): an Un-file that read a filing since moved → 409 CHANGED, nothing written",
+      (await throwsCode(() => staleUnfile.unfile(adminCtx, eRace!.id))) === "CHANGED" && (await row(INFO_L, viaTx.id))?.filedId === landed);
     const unfiledEmail = await row(INFO_A, mDomain.id);
     const mFails = [
       await throwsCode(() => inbox.move(adminCtx, eM!.id, { record: { kind: FO_PROSPECT, id: PROS_OWNED.id } })),

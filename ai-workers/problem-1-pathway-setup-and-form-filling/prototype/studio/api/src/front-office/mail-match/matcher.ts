@@ -3,7 +3,7 @@
 // open (OPEN; an ENGAGED lead lives on as its prospect, AG-2-75, so the prospect is the record), and a prospect when its address is the prospect's primary contact's or subject person's email
 // and the prospect sits in an ACTIVE stage. Whole addresses, lower case; never a domain or a name (AG-10-10 rules 6, 13);
 // a merged-away person never matches (its survivor does). Read-only, inside the caller's firm (firmScope), nothing logged.
-// PF-19mi part 3: `owner` answers the record's owner for the new-inbound-message notification (AG-10-11).
+// PF-19mi part 3: `owner` answers the record's owner for the lead-replied notification (AG-10-11, AG-10-69 rule 9).
 // Clients: the front office has no client record yet ("not known"; the case side's matcher covers people on cases).
 import type { MailCandidate, MailMatcher, MailMatchQuery, MailOwner, MailRecord } from "../../../../ports/mail-match.ts";
 import type { Db } from "../../core.ts";
@@ -59,7 +59,7 @@ export class FrontOfficeMailMatcher implements MailMatcher {
         : r.kind === FO_PROSPECT ? await this.db.foProspect.findFirst({ where: firmScope(firmId, { id: r.id, stage: { kind: "ACTIVE" as const } }), select: { ownerStaffId: true } }) : null;
       if (!row?.ownerStaffId) return null;
       const active = await this.db.platformStaff.count({ where: firmScope(firmId, { id: row.ownerStaffId, status: "ACTIVE" as const }) });
-      return active === 1 ? { staffId: row.ownerStaffId, itemKind: r.kind === FO_LEAD ? "lead" : "prospect" } : null;
+      return active === 1 ? { staffId: row.ownerStaffId, notice: "lead-replied", itemKind: r.kind === FO_LEAD ? "lead" : "prospect" } : null;
     });
   }
 
