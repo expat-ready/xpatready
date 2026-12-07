@@ -111,7 +111,7 @@ const newPage = async (width = 1440) => { const ctx = await browser.newContext({
 async function signIn(email: string, width = 1440): Promise<Page> {
   const p = await newPage(width);
   await p.goto(`${BASE}/account`);
-  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.getByLabel("Firm key").waitFor({ state: "detached", timeout: 20_000 });
   return p;
 }

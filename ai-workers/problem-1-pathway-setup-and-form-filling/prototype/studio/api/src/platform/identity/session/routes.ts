@@ -8,6 +8,7 @@ import { parseInput, strict } from "../../http/input.ts";
 import { AnyStaff, PermissionKeys, problem, StaffSignIn, staffOf, type StaffContext } from "../keys.ts";
 import { StaffRefresh, type CookieReq, type CookieRes } from "./refresh.ts";
 import { PlatformSession } from "./service.ts";
+import { PasskeyDoor } from "./passkey-door.ts";
 import { SignInDoor } from "./sign-in.ts";
 
 type R = { platform?: StaffContext };
@@ -73,6 +74,25 @@ export class PlatformSignInController {
   @Post("session/end") @HttpCode(200) @Header("Cache-Control", "no-store") @StaffSignIn("the HttpOnly refresh cookie is the proof: signing out after the access token has ended")
   end(@Req() r: CookieReq, @Res({ passthrough: true }) res: CookieRes) { return this.keep ? this.keep.end(r, res) : problem(503, "Sign-in not set up", "Staying signed in is not set up on this server.", { code: "SIGN_IN_NOT_SET_UP" }); }
 }
+
+/** PF-4bp part 3 (R1.5; concept screens/PF-4bp r2.1 §5): passkey sign-in on our page, and adding a passkey in My account ›
+ *  Profile (passkey-door.ts). */
+@Controller("api/platform")
+export class PlatformPasskeyController {
+  constructor(@Inject(PasskeyDoor) private readonly door: PasskeyDoor, @Optional() @Inject(StaffRefresh) private readonly keep?: StaffRefresh) {}
+  @Post("session/passkey/start") @HttpCode(200) @Header("Cache-Control", "no-store") @StaffSignIn("the email starts a passkey sign-in: there is no session yet")
+  start(@Body() b: unknown, @Req() r: Rq) { return this.door.start(b, signInAddressOf(r)); }
+  @Post("session/passkey") @HttpCode(200) @Header("Cache-Control", "no-store") @StaffSignIn("the sealed attempt and the passkey's signature are the proof")
+  async finish(@Body() b: unknown, @Req() r: Rq, @Res({ passthrough: true }) res: CookieRes) {   // the refresh cookie as the code door's (the stand-in; Cognito in part 4)
+    const out = await this.door.finish(b, signInAddressOf(r)); return this.keep ? this.keep.issue(out, res) : out;
+  }
+  @Post("me/passkeys/start") @HttpCode(200) @Header("Cache-Control", "no-store") @AnyStaff("a person adds a passkey to their own account (step-up inside)")
+  addStart(@Req() r: R & Rq) { return this.door.addStart(staffOf(r), bearerOf(r)); }
+  @Post("me/passkeys") @HttpCode(201) @Header("Cache-Control", "no-store") @AnyStaff("a person adds a passkey to their own account (step-up inside)")
+  add(@Body() b: unknown, @Req() r: R & Rq) { return this.door.add(staffOf(r), bearerOf(r), b); }
+}
+/** The request's own bearer token (Cognito registers a passkey with the person's access token, concept F1). */
+const bearerOf = (r: Rq) => { const h = r.headers?.authorization, v = Array.isArray(h) ? h[0] : h; return /^Bearer\s+(\S+)$/i.exec(v ?? "")?.[1] ?? ""; };
 
 @OpenRead("the invitation link itself: the token is the only key (PF-4b, BR-4)")
 @Controller("api/public/invitations")

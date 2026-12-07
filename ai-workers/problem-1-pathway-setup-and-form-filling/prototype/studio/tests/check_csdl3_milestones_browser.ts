@@ -187,7 +187,7 @@ try {
     out.status < 300 && /^Record a step was not sent: nothing was recorded\./.test(await section(page).locator("[data-gov-session-lost]").innerText()) && rows() === n0, out.status);
   const card = page.locator("[data-case-decision]");
   await card.getByLabel("Firm key").fill("sample-firm"); await card.getByLabel("Work email").fill(sql(`select email from platform_staff where actor_id = 'user-R'`));
-  await card.getByRole("button", { name: "Sign in" }).click();
+  await card.getByRole("button", { name: "Sign in", exact: true }).click();
   await dialog(page, "record").locator("[data-gov-restored]").waitFor({ timeout: 30_000 });
   ok("CS-DL3 DW11 pass (review S2): signed in again, Record a step opens with what was typed; nothing sent yet",
     await field(page, "record", "reference").inputValue() === `S2-${run}` && await field(page, "record", "dueOn").inputValue() === due && rows() === n0);

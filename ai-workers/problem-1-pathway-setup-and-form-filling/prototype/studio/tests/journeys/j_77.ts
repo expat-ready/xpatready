@@ -118,7 +118,7 @@ try {
   await panel.locator("[data-decision-no-session]").waitFor({ timeout: 30_000 });
   ok("J-77 W2 pass: with no firm staff sign-in the panel offers the sign-in in place, no act", (await panel.locator("[data-act]").count()) === 0 && (await panel.locator("[data-sign-in-card]").count()) === 1);
   await panel.getByLabel("Firm key").fill("sample-firm"); await panel.getByLabel("Work email").fill("representative@sample-firm.example.com");
-  await panel.getByRole("button", { name: "Sign in" }).click();
+  await panel.getByRole("button", { name: "Sign in", exact: true }).click();
   await panel.locator("[data-act='decide']").waitFor({ timeout: 30_000 });
   const R2 = await p.evaluate(() => JSON.parse(sessionStorage.getItem("xr-staff-session")!).token as string);   // the one session of user-R now
   await look("the Decision and closing panel, a submitted filing", "[data-case-decision]");
