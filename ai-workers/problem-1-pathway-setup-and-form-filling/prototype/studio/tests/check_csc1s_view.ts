@@ -97,6 +97,7 @@ try {
       insert into filing (id, workspace_id, case_id, submission_group_id, subject_id, combination_key, mode, stage_id, created_at) values ('${f[0]}', '${W}', '${id}', '${g}', '${f[1]}', 'csc1s', 'files_own', '${s}', clock_timestamp());`;
     sql(`set session_replication_role = replica;
       insert into runtime_case (id, workspace_id, combination_id, client_actor_id, created_by, case_number, firm_key) values ('${id}', '${W}', '${cmb}', 'user-P', 'user-O', 'C-2026-${String(++n).padStart(5, "0")}', 'sample-firm');
+      select set_config('app.firm_id', firm_id::text, false) from runtime_case where id = '${id}';   -- CS-W4 part 2: the case's firm, so each child row's firm_id default takes it (the replica role skips the fill triggers; the tables are walled)
       insert into case_stage (id, workspace_id, case_id, firm_key, ord, stage_key, staff_name, client_name, combination_id, state, application_subject_id, started_from) values
         ${early.length ? `('${s1}', '${W}', '${id}', 'sample-firm', 1, 'one', 'Study permit (Sample)', 'Study permit', '${cmb1}', 'ENDED_NEXT_STARTED', '${randomUUID()}', 'BEGIN'),` : ""}
         ('${s2}', '${W}', '${id}', 'sample-firm', 2, 'two', 'Work permit (Sample)', 'Work permit', '${cmb}', 'CURRENT', '${randomUUID()}', 'BEGIN');
