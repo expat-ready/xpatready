@@ -135,6 +135,7 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 | P-388 | No prompt-waiting call while the founder is away; no hand-over with an in-process subagent running (P-409). | prose | P-612 |
 | F-7Nov | Never run guard or test suites in the main copy: use a scratch clone. | prose | 7 Nov |
 | P-363 | Retired 29 Nov (LR-155 R17): overruled by the gh.sh fallback (tools/gh.sh); LR-060 plans one allow-list door. | prose | P-612 |
+| E1-SB | No git merge, merge --abort, reset --hard or checkout that touches `.claude/skills` from a sandboxed Bash in the main copy; lead-sync.sh does merges there (founder order 7 Dec, P-214; Lead 47's ruling: CURRENT-LEAD.md conflicts take the Lead branch's side). | hook: lead-sync-gate.sh (PreToolUse Bash); script: lead-sync.sh (merge-tree precheck, safe abort; test check-lead-sync.sh) | 7 Dec |
 | P-387 | settings.json stays as on main; only the founder widens permissions; full row `rules/tech-lead.md`. | hook: stop-check.sh (part: lane edits); sandbox denies settings writes | 7 Nov |
 | P-302 | Times only from `TZ=Asia/Kolkata date`. | prose (check-docs.sh warns on STATE times, never fails) | P-612 |
 | P-336 | Records by the Lead alone; STATE ≤ 12 KB; DECISIONS appended. Full row: `rules/tech-lead.md`. | script: check-docs.sh | P-612 |

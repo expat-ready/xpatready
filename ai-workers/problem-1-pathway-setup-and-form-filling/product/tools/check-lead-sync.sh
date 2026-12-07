@@ -240,4 +240,67 @@ touch -t 203001011200 "$T/rec/.git/lead-sync-refused"; gapr
 ok "... a new trip (new marker time) is pushed again, once" "$([ "$(grep -c '^PUSH:' <<<"$gout")" = 1 ] && echo 1)" "$gout"
 out=$(jq -n --arg c "$T/rec" '{cwd:$c, prompt:"unstick"}' | bash "$TOOLS/lead-sync-gate.sh"); gapr
 ok "... after unstick the gap check is quiet again (exit 0, no PUSH, no gate ACT)" "$([ $gr = 0 ] && ! grep -qE '^PUSH:|prompt gate' <<<"$gout" && echo 1)" "rc=$gr $gout"
+# ---- E1-SB (founder order 7 Dec, P-214): lead-sync can never freeze the main copy ----
+# The 7 Dec 12:19 IST sequence: branch and main both rewrite CURRENT-LEAD.md; a start's merge conflicted and stayed in
+# progress (MERGE_HEAD) with a refusal marker; origin/lead/<today> already holds the resolved merge and the copy has no
+# commit of its own beyond it; .claude/skills cannot be written (the sandbox). A read-only folder stands in for it (a
+# root shell ignores chmod, so there LEAD_SYNC_RO names it instead).
+CL="$PRODREL/CURRENT-LEAD.md"; SK=.claude/skills/enforcer
+(cd "$T/seed" && git pull -q origin main && mkdir -p "$SK" && echo "skill v1" > "$SK/SKILL.md" \
+  && printf '# Current Lead\n\ncurrent_lead: Lead 44 · 7 Dec\n' > "$CL" && git add -A && git commit -qm "base CURRENT-LEAD and a skill" && git push -q origin main >/dev/null 2>&1)
+ro() {  # $1 copy: .claude/skills read-only; RO_ENV set when chmod does not bite (a root shell)
+  local c=${1:?}; chmod -R a-w "${T:?}/$c/.claude/skills"; RO_ENV=""
+  if mktemp "${T:?}/$c/.claude/skills/enforcer/.probe.XXXXXX" >/dev/null 2>&1; then RO_ENV=.claude/skills; fi; }
+rw() { local c=${1:?}; chmod -R u+w "${T:?}/$c/.claude/skills"; }
+sync_() { out=$(LEAD_SYNC_RO="$RO_ENV" SYNC_FETCH_S=20 bash "$TOOLS/lead-sync.sh" start "$T/$1" 2>&1); r=$?; }
+copy inc "$TODAY"
+(cd "$T/inc" && printf '# Current Lead\n\ncurrent_lead: Lead 47 · 7 Dec 12:00\n' > "$CL" && git commit -qam "hand-over to Lead 47" && git push -q origin "lead/$TODAY" >/dev/null 2>&1)
+(cd "$T/seed" && printf '# Current Lead\n\ncurrent_lead: Lead 45 · 7 Dec 07:45\ncurrent_desk: desk 3\n' > "$CL" && git commit -qam "main: Lead 45 + desk" && git push -q origin main >/dev/null 2>&1)
+# origin/lead/<today> gets the resolved merge from another copy (de628ecd79 in the incident)
+git clone -q "$T/origin.git" "$T/other" 2>/dev/null; (cd "$T/other" && git checkout -q "lead/$TODAY" && { git merge -q --no-edit origin/main >/dev/null 2>&1 || true; } \
+  && printf '# Current Lead\n\ncurrent_lead: Lead 47 · 7 Dec 12:00\ncurrent_desk: desk 3\n' > "$CL" && git add -A && git commit -qm "resolved merge" >/dev/null && git push -q origin "lead/$TODAY" >/dev/null 2>&1)
+# the frozen state: a merge of origin/main in progress (conflict in CURRENT-LEAD.md), a refusal marker
+(cd "$T/inc" && git fetch -q origin main && { git merge -q --no-edit origin/main >/dev/null 2>&1 || true; })
+echo "REFUSED (E1, Lead copy not on main): merging conflicts in a record (CURRENT-LEAD.md)" > "$T/inc/.git/lead-sync-refused"
+pre=$([ -e "$T/inc/.git/MERGE_HEAD" ] && echo 1); ro inc; sync_ inc
+ok "E1-SB: the 7 Dec sequence (merge left in progress, origin/lead holds the resolved merge, .claude/skills read-only): abort, then fast-forward, 0 behind" "$([ "$pre" = 1 ] && [ $r = 0 ] && at_main inc && [ "$(git -C "$T/inc" rev-parse HEAD)" = "$(git -C "$T/inc" rev-parse "origin/lead/$TODAY")" ] && grep -q "fast-forwarded to origin/lead/$TODAY" <<<"$out" && grep -q 'a merge left in progress was aborted first' <<<"$out" && echo 1)" "exit $r: $out"
+gate inc
+ok "... no MERGE_HEAD, no refusal marker, the prompt gate open, CURRENT-LEAD.md holds Lead 47 and desk 3" "$([ ! -e "$T/inc/.git/MERGE_HEAD" ] && [ ! -e "$T/inc/.git/lead-sync-refused" ] && [ -z "$out" ] && grep -q '^current_lead: Lead 47' "$T/inc/$CL" && grep -q '^current_desk: desk 3' "$T/inc/$CL" && [ -z "$(git -C "$T/inc" status --porcelain --untracked-files=no)" ] && echo 1)" "$out $(git -C "$T/inc" status --short | head -3)"
+ok "... the aborted merge's changes are kept as a patch (never lost)" "$(ls "$T/inc/.git/lead-sync-kept/"*left-in-progress.patch >/dev/null 2>&1 && echo 1)" "$(ls "$T/inc/.git/lead-sync-kept" 2>&1)"
+rw inc
+# CURRENT-LEAD.md ruling with no resolved merge on GitHub: a copy with a record of its own merges main itself
+copy cl2 2026-11-28; (cd "$T/cl2" && printf '# Current Lead\n\ncurrent_lead: Lead 48 · 7 Dec 13:00\n' > "$CL" && git commit -qam "hand-over to Lead 48")
+(cd "$T/seed" && printf '# Current Lead\n\ncurrent_lead: Lead 46 · 7 Dec 10:00\ncurrent_desk: desk 4\n' > "$CL" && git commit -qam "main: Lead 46 + desk 4" && git push -q origin main >/dev/null 2>&1)
+RO_ENV=""; sync_ cl2
+ok "E1-SB (c): a CURRENT-LEAD.md conflict takes the Lead branch's line and keeps main's current_desk (branch has none); merged, 0 behind" "$([ $r = 0 ] && at_main cl2 && grep -q '^current_lead: Lead 48' "$T/cl2/$CL" && grep -q '^current_desk: desk 4' "$T/cl2/$CL" && ! grep -q 'Lead 46' "$T/cl2/$CL" && [ ! -e "$T/cl2/.git/MERGE_HEAD" ] && echo 1)" "exit $r: $out"
+copy cl3 2026-11-28; (cd "$T/cl3" && printf '# Current Lead\n\ncurrent_lead: Lead 49\ncurrent_desk: desk 9\n' > "$CL" && git commit -qam "hand-over with its own desk")
+(cd "$T/seed" && printf '# Current Lead\n\ncurrent_lead: Lead 46b\ncurrent_desk: desk 5\n' > "$CL" && git commit -qam "main: desk 5" && git push -q origin main >/dev/null 2>&1); sync_ cl3
+ok "... and when the branch has its own current_desk line, the branch's file is taken whole" "$([ $r = 0 ] && at_main cl3 && grep -q '^current_desk: desk 9' "$T/cl3/$CL" && ! grep -q 'desk 5' "$T/cl3/$CL" && echo 1)" "exit $r: $out"
+# a sync that would have to write .claude/skills from a sandboxed shell: nothing starts, the exact command is named
+copy sk 2026-11-28; (cd "$T/sk" && echo own > sk-own.txt && git add sk-own.txt && git commit -qm "own record"); head0=$(git -C "$T/sk" rev-parse HEAD)
+(cd "$T/seed" && git pull -q origin main && echo "skill v2" > "$SK/SKILL.md" && git commit -qam "main: skill v2" && git push -q origin main >/dev/null 2>&1)
+ro sk; sync_ sk
+ok "E1-SB (b): a merge that must write .claude/skills from a sandboxed shell refuses before starting: no MERGE_HEAD, HEAD and tree unchanged, the terminal command named" "$([ $r = 1 ] && [ ! -e "$T/sk/.git/MERGE_HEAD" ] && [ "$(git -C "$T/sk" rev-parse HEAD)" = "$head0" ] && [ -z "$(git -C "$T/sk" status --porcelain --untracked-files=no)" ] && grep -q "$SK/SKILL.md" <<<"$out" && grep -q 'in a terminal run: git -C' <<<"$out" && grep -q 'merge --no-edit origin/main' <<<"$out" && echo 1)" "exit $r: $out"
+gate sk; ok "... the gate prints that command" "$(jq -e '.decision == "block" and (.reason | test("merge --no-edit origin/main"))' <<<"$out" >/dev/null && echo 1)" "$out"
+rw sk; RO_ENV=""; sync_ sk; gate sk
+ok "... run where the path is writable (a terminal, the hook), the same start merges and the gate opens" "$([ $r = 0 ] && at_main sk && [ -z "$out" ] && grep -q 'skill v2' "$T/sk/$SK/SKILL.md" && echo 1)" "exit $r"
+# fail case: a real records conflict refuses cleanly, no merge is ever started
+copy rc2 2026-11-28; (cd "$T/rc2" && echo "lead state line" >> "$PRODREL/STATE.md" && git commit -qam "lead state"); h=$(git -C "$T/rc2" rev-parse HEAD)
+(cd "$T/seed" && echo "main state line" >> "$PRODREL/STATE.md" && git commit -qam "main state" && git push -q origin main >/dev/null 2>&1); sync_ rc2
+ok "E1-SB fail case: a records conflict (STATE.md) refuses naming it, no MERGE_HEAD, HEAD unchanged, the marker written" "$([ $r = 1 ] && grep -q 'STATE.md' <<<"$out" && grep -q 'no merge in progress' <<<"$out" && [ ! -e "$T/rc2/.git/MERGE_HEAD" ] && [ "$(git -C "$T/rc2" rev-parse HEAD)" = "$h" ] && [ -s "$T/rc2/.git/lead-sync-refused" ] && echo 1)" "exit $r: $out"
+sync_ rc2; ok "... the next start says the same (never \"could not be stashed\"), still no MERGE_HEAD" "$([ $r = 1 ] && ! grep -q 'could not be stashed' <<<"$out" && grep -q 'STATE.md' <<<"$out" && [ ! -e "$T/rc2/.git/MERGE_HEAD" ] && echo 1)" "exit $r: $out"
+# lead-watch's auto mode: a conflict is an ACT before any merge starts
+mv -f "$T/rc2/.git/lead-sync-refused" "$T/rc2/.git/lead-sync-refused.old"; out=$(bash "$TOOLS/lead-sync.sh" auto "$T/rc2"); r=$?
+ok "E1-SB: auto mode (lead-watch) never starts a conflicting merge: ACT, no MERGE_HEAD, no marker" "$([ $r = 1 ] && grep -q '^ACT' <<<"$out" && [ ! -e "$T/rc2/.git/MERGE_HEAD" ] && [ ! -e "$T/rc2/.git/lead-sync-refused" ] && echo 1)" "$out"
+# rule E1-SB in the gate (PreToolUse, Bash): sandboxed git merge/abort/reset --hard/checkout refused in the main copy only
+pt() { out=$(jq -n --arg c "$T/$1" --arg k "$2" --argjson u "${3:-false}" '{hook_event_name:"PreToolUse", tool_name:"Bash", cwd:$c, tool_input:{command:$k, dangerouslyDisableSandbox:$u}}' | bash "$TOOLS/lead-sync-gate.sh"); }
+den=1; for k in "git merge origin/main" "cd x && git merge --abort" "git -C . reset --hard origin/main" "git checkout lead/x" "git pull" "git checkout HEAD -- .claude/skills/enforcer/SKILL.md" "git status; git switch main"; do
+  pt inc "$k"; jq -e '.hookSpecificOutput.permissionDecision == "deny" and (.hookSpecificOutput.permissionDecisionReason | test("E1-SB"))' <<<"$out" >/dev/null || { den=0; echo "  not denied: $k"; }; done
+ok "E1-SB gate: in the main copy a sandboxed git merge, merge --abort, reset --hard, pull, checkout/switch of a branch or of .claude paths is denied" "$den" ""
+alw=1; for k in "git merge-base HEAD origin/main" "git merge-tree --write-tree HEAD origin/main" "git reset --mixed HEAD" "git checkout HEAD -- $CL" "bash $PRODREL/tools/lead-sync.sh start" "git status"; do
+  pt inc "$k"; [ -z "$out" ] || { alw=0; echo "  denied: $k"; }; done
+pt inc "git merge origin/main" true; [ -z "$out" ] || alw=0
+ok "... merge-base, merge-tree, reset --mixed, checkout of named paths outside .claude, lead-sync.sh itself, and an unsandboxed merge pass" "$alw" "$out"
+git clone -q "$T/origin.git" "$T/lanecp" 2>/dev/null; git -C "$T/lanecp" checkout -q -b screens/x; pt lanecp "git merge origin/main"
+ok "... and a lane copy is never refused by it" "$([ -z "$out" ] && echo 1)" "$out"
 finish
