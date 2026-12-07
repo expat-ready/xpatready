@@ -1,0 +1,31 @@
+{
+  "item": "R1.105",
+  "name": "105 Keep periods; a leaving firm is closed, not deleted",
+  "pr": 5780,
+  "sha": "f19b17829af2290e26af2852b612a699e1683b3d",
+  "run_id": "47841406399",
+  "run_url": "https://github.com/expat-ready/xpatready/actions/runs/47841406399",
+  "at": "2026-12-07T14:30:18.543Z",
+  "overall": "PASS",
+  "why": [],
+  "suites": [
+    {
+      "kind": "journey",
+      "name": "tests/journeys/j_105.ts",
+      "result": "pass",
+      "exit": 0,
+      "note": "1 HELD step(s)"
+    },
+    {
+      "kind": "scan",
+      "name": "no key or secret value in the recording",
+      "result": "pass",
+      "exit": 0
+    }
+  ],
+  "video": "https://github.com/expat-ready/xpatready/actions/runs/47841406399/artifacts/16069267507",
+  "trace": null,
+  "file": "product/qa/verdicts/auto/R1.105-f19b17829af2290e26af2852b612a699e1683b3d.json",
+  "repo": "expat-ready/xpatready",
+  "note": "Machine half only (P-339 pack on main's head on GitHub's runners); qa reads this, walks the journey (gate A) and alone sets Works in qa/CAPABILITIES.md."
+}
