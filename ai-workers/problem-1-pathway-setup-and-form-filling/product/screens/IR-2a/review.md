@@ -78,3 +78,21 @@ Journey score: not re-run. The diff changes one sentence of ribbon text and adds
 Outside this diff (no finding, P-277): the ribbon sits inside `MaintenanceGate`, so the maintenance page shows no ribbon. That page shows no Sample values.
 
 Verdict: Approve e6c55ab125c9c89cf4ba79ddd786401c814eb54f
+
+## Round 4 (diff-only, types fix)
+Diff `215053d392..4e0c36038a0d25b80f4ece907309de45898fb05e`. The previous Approve was on `e6c55ab125`, and the commits up to `215053d392` were records only. `af0ce1dc69` is a clean merge of origin/main. `git diff 215053d392 af0ce1dc69` on `sample-ribbon.tsx`, the IR-2a check, `main.tsx` and `MODULE.rows/` is empty, so the merge changed none of the row's files, and I did not review main's content. `4e0c36038a` touches the PR body file only. This round is a push after Approve, so it counts as a round (P-293). I read the diff only and did not start a copy. Live AI off, US$0.
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this round)
+
+Journey score: not re-run. The fix moves two constants and does not change behaviour. The round-2 score (9.5 / 10) stands.
+
+### CI `types` failure (TS6142, the api check compiling a `.tsx` import without `--jsx`): fixed, root cause
+* `web/src/components/sample-ribbon-words.ts:7` and `:11` hold `SAMPLE_RIBBON` and `RIBBON_VAR`. Their values and doc comments match the lines removed from `sample-ribbon.tsx` character for character (diff of `736cbb479b`). Only a two-line file header is new.
+* `sample-ribbon.tsx:6` imports both from `./sample-ribbon-words`. The component body did not change, so its behaviour is the same.
+* `tests/check_ir2a_sample_ribbon_browser.ts:22` now imports `../web/src/components/sample-ribbon-words.ts`, a plain `.ts` file. That clears the cause of TS6142 instead of hiding it.
+* Other users: `lifecycle/index.tsx`, `structure.tsx` and `library-item-actions.tsx` use the CSS variable name only in class strings and import nothing from the moved file. A grep finds no other importer of the constants.
+* `MODULE.rows/IR-2a.md` names the new file.
+* Re-run: `typecheck.mjs` gives **PASS, no new type errors (15 known, 0 fixed)**. tsc api: 2125 files, 15 errors, all known. tsc web: 470 files, 0 errors. So the import resolves under both configurations. The builder reports `check_ir2a` 39/39 after the merge. The check runs under tsx, so that run shows the `.ts` import also resolves at runtime.
+* `evidence/screen01/browser-checks.json` changed in `736cbb479b`. It is a regenerated run file (timestamps, a fresh id, "machine busy" notes on the two timing steps, still 116/116). It is not code, so there is no finding.
+
+Verdict: Approve 4e0c36038a0d25b80f4ece907309de45898fb05e

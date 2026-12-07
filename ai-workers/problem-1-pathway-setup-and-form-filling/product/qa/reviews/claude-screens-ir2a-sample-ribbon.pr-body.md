@@ -43,13 +43,14 @@ Cost: US$0.
 * Round 2 on the diff f97d86e605..9e6bc85493: Approve, 0 Important, 0 Nit. The reviewer opened a real Structure details panel at 1024 px: panel top and header bottom match at the top and at two scroll positions; 37/37 rerun. "Known and left" accepted; for the Lead: the Studio menu's one-line fix (`App.tsx:105`, `h-[calc(100vh-3.5rem-var(--sample-ribbon-h,0px))]`) belongs in IR-1's brief or on #5572. Outside the diff, not a finding: at 1280 px and wider `library-item-actions.tsx:77` (`xl:top-20`) touches the header's 1 px bottom border until the page scrolls.
 * Every commit after 9e6bc85493 up to ce4be84571 is records only (this body file and `screens/IR-2a/` review files).
 * Red on 215053d392 (Founder desk 3 for Lead 51): `types` failed with one new error, `tests/check_ir2a_sample_ribbon_browser.ts(22): TS6142` (a .tsx imported into the api type check, no --jsx); `ci` failed only on that. Every suite part passed. Fixed in 736cbb479b after merging origin/main (af0ce1dc69, clean): `typecheck.mjs` PASS, no new type errors (15 known); on fresh copies check_ir2a 39/39, pf16 29/29, bk3_frame 431/431, screen01 116/116, fo6cs 86/86, c119 30/30, exit 0 each.
+* Round 4, diff-only on the types fix (736cbb479b; af0ce1dc69 a clean merge of main that changes none of the row's files): Approve, 0 Important, 0 Nit; the reviewer re-ran typecheck.mjs (no new errors). Every commit after 4e0c36038a is records only (this body file, `screens/IR-2a/review.md`, and main's `evidence/screen01/browser-checks.json` restored after a local suite run rewrote it).
 * Round 3, diff-only on ce4be84571..e6c55ab125, asked by Lead 46 on #5613 (prices named in the ribbon, asserted on Plan and billing): Approve, 0 Important, 0 Nit. The screens call IRCC amounts "fees", never "prices", so "Official values show their source" still covers them; /pricing carries the same root ribbon. Every commit after e6c55ab125 is records only.
 
 Staged for the Lead to post (P-911):
 Reviewer: Changes f97d86e60529e41d6f9d859fca4971cbd01ed3b7
 Reviewer: Approve 9e6bc85493bc18941e0214268e1e46291b0ffc2b
 Reviewer: Approve e6c55ab125c9c89cf4ba79ddd786401c814eb54f
-ROUND4_PENDING
+Reviewer: Approve 4e0c36038a0d25b80f4ece907309de45898fb05e
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
