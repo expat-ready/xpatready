@@ -64,7 +64,7 @@ async function content(ctx: BrowserContext, shot: string, query = "") {
   const answered = await status;
   await p.waitForTimeout(700);
   const text = await words(p);
-  const r = { header, answered, url: p.url(), pill: /Prototype · demo workspace/.test(text), box: await p.locator("[data-demo-footer]").count(), demoMenu: await p.getByRole("button", { name: /^Demo/ }).count(), errors };
+  const r = { header, answered, url: p.url(), picker: await p.locator("[data-person-picker]").count(), acting: /Acting as/.test(text), pill: /Prototype · demo workspace/.test(text), box: await p.locator("[data-demo-footer]").count(), demoMenu: await p.getByRole("button", { name: /^Demo/ }).count(), errors };
   await p.screenshot({ path: join(SHOTS, `ir1-content-${shot}-1440.png`) });
   await p.close();
   return r;
@@ -142,17 +142,20 @@ try {
     const hand = p.locator(`[data-handoff-to="user-P"] [data-handoff-button], [data-handoff-to="user-Q"] [data-handoff-button]`).first();
     const client = (await hand.count()) ? await hand.evaluate((e) => e.closest("[data-handoff-to]")?.getAttribute("data-handoff-to") ?? null) : null;
     const handWords = (await hand.count()) ? (await hand.innerText()).trim() : "";
-    let questionnaire: string[], toast: string, arrived: boolean;
+    let questionnaire: string[], arrived: boolean;
     let via = "hand-off";
     if (!handWords) {   // the finished story may show no hand-off now: the client opens the questionnaire as Client A
       via = "address";
       await p.evaluate(() => localStorage.setItem("xr-actor", "user-P"));
       await p.goto(`${BASE}/cases/${caseId}/questionnaire`);
-    } else await hand.click();
+    } else {
+      await hand.click();
+      await p.waitForTimeout(400);   // the "Now: …" notice shows on the change and lives 4.5 s: read it now
+    }
+    const toast = (await p.locator("[role=status], [data-sonner-toast], [data-toast]").allInnerTexts().catch(() => [])).join(" | ");
     {
       arrived = await p.waitForURL(/\/questionnaire/, { timeout: 30_000 }).then(() => true, () => false);
       await p.getByText(/parts done/).first().waitFor({ timeout: 60_000 }).catch(() => undefined);
-      toast = (await p.locator("[role=status], [data-sonner-toast], [data-toast]").allInnerTexts().catch(() => [])).join(" | ");
       questionnaire = chromeIn(await words(p));
       await p.screenshot({ path: join(SHOTS, `ir1-s9-questionnaire-${shot}-1440.png`) });
     }
@@ -164,20 +167,21 @@ try {
   // 1. Local, recording off: the control.
   const ctxOff = await fresh();
   const c1 = await content(ctxOff, "local-off");
-  ok("IR-1 pass (local, off): the Content area shows the Prototype pill, the Simulated people box and the Demo menu", c1.header && c1.answered === 200 && c1.pill && c1.box === 1 && c1.demoMenu === 1 && !c1.errors.length, c1);
+  ok("IR-1 pass (local, off): the Content area shows the Prototype pill, the Simulated people box, the Demo menu and the person picker", c1.header && c1.answered === 200 && c1.pill && c1.box === 1 && c1.demoMenu === 1 && c1.picker === 1 && !c1.errors.length, c1);
   const s1 = await signInCard(ctxOff, "local-off");
   ok("IR-1 pass (local, off): the staff sign-in card shows its Local stand-in block", s1.card && s1.answered === 200 && s1.block === 1 && s1.words, s1);
   const f1 = await staffFrame(await fresh(), signIn.token ?? "", "local-off");
   ok("IR-1 pass (local, off): the signed-in staff frame shows its Work group and its Demo group", f1.work && f1.answered === 200 && f1.demoNav === 1, f1);
   const w1 = await walk(ctxOff, "off");
   ok("IR-1 pass (local, off): the case page shows the demo chrome (Acting as, Simulated)", w1.casePage.includes("Acting as") && w1.casePage.includes("Simulated"), w1);
+  ok("IR-1 pass (local, off): the hand-off's \"Now: … (simulated)\" notice is read by the walk (so the recording-on read is real)", /Now: .*\(simulated\)/.test(w1.toast), w1.toast);
   await ctxOff.close();
 
   // 2. Local, recording on.
   const ctxOn = await fresh();
   const c2 = await content(ctxOn, "local-on", "?recording=on");
   ok("IR-1 pass (recording on): the address loses ?recording=on at once", !/recording=/.test(c2.url), c2.url);
-  ok("IR-1 fail (recording on): the Content area shows no pill, no Simulated people box and no Demo menu", c2.header && c2.answered === 200 && !c2.pill && c2.box === 0 && c2.demoMenu === 0 && !c2.errors.length, c2);
+  ok("IR-1 fail (recording on): the Content area shows no pill, no Simulated people box, no Demo menu and no person picker", c2.header && c2.answered === 200 && !c2.pill && c2.box === 0 && c2.demoMenu === 0 && c2.picker === 0 && !c2.acting && !c2.errors.length, c2);
   const s2 = await signInCard(ctxOn, "local-on");
   ok("IR-1 fail (recording on): the staff sign-in card shows no Local stand-in block", s2.card && s2.block === 0 && !s2.words, s2);
   const f2ctx = await fresh();
@@ -188,7 +192,7 @@ try {
   ok("IR-1 fail (recording on, screen 8): the case list shows none of the demo chrome strings", w2.list.length === 0, w2.list);
   ok("IR-1 fail (recording on, screen 8): the family case's page shows none of the demo chrome strings", w2.casePage.length === 0, w2.casePage);
   ok("IR-1 fail (recording on, screen 10): the Submission to IRCC section shows none of the demo chrome strings", w2.submission.length === 0, w2.submission);
-  ok(`IR-1 pass (recording on): the client's questionnaire is reached (by ${w2.via}) as the client${w2.handWords ? ", the hand-off's words without (simulated)" : ""}`, w2.arrived && (w2.handWords ? !/simulated/i.test(w2.handWords) && w2.actor === w2.client : w2.actor === "user-P"), { via: w2.via, hand: w2.handWords, arrived: w2.arrived, actor: w2.actor, client: w2.client });
+  ok(`IR-1 pass (recording on): the client's questionnaire is reached (by ${w2.via}) as the client${w2.handWords ? ", the hand-off's words without (simulated)" : ""}`, w2.arrived && !!w2.handWords && !/simulated/i.test(w2.handWords) && w2.actor === w2.client, { via: w2.via, hand: w2.handWords, arrived: w2.arrived, actor: w2.actor, client: w2.client });
   ok("IR-1 fail (recording on, screen 9): the client's questionnaire (toast included) shows none of the demo chrome strings", w2.arrived && w2.questionnaire.length === 0 && !/simulated/i.test(w2.toast), { found: w2.questionnaire, toast: w2.toast });
   ok("IR-1 pass (recording on): no script error on the walk", w2.errors.length === 0, w2.errors);
 
@@ -208,7 +212,7 @@ try {
   browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
   const ctxProd = await fresh();
   const c4 = await content(ctxProd, "production");
-  ok("IR-1 fail (production, recording off): the Content area shows no Prototype pill and no Simulated people box", c4.header && c4.answered === 404 && !c4.pill && c4.box === 0, c4);
+  ok("IR-1 fail (production, recording off): the Content area shows no Prototype pill, no Simulated people box and no person picker (Acting as)", c4.header && c4.answered === 404 && !c4.pill && c4.box === 0 && c4.picker === 0 && !c4.acting, c4);
   const s4 = await signInCard(ctxProd, "production");
   ok("IR-1 fail (production, recording off): the staff sign-in card shows no Local stand-in block", s4.card && s4.answered === 404 && s4.block === 0 && !s4.words, s4);
 } catch (e) {
