@@ -64,15 +64,9 @@ While I worked, the branch moved to 732df88021 and gained uncommitted edits. The
 ## What held
 - **Unreleased rename:** I renamed the program on the Structure screen (PATCH `structure/nodes/visitors` → "Visitors RENAMED", user-A). `/api/public/coverage` still showed "Visitors". `config?mode=published` also kept the frozen path.
 - **Retire not yet released:** I proposed a retire of `vv.single` (user-A) and approved it (user-B). It stayed listed, correctly, because a retire takes effect only with a release. I withdrew it, because the pack release would have carried 77 other draft changes.
-- **Unpublished combination:** `lm.high_wage` (never released) is absent.
-- **Older releases:** superseded releases are never shown, and there is one card per combination.
+- **Unpublished and older releases:** `lm.high_wage` (never released) is absent; superseded releases never show; one card per combination.
 - **HTML and script in names:** HTML/script in the program, path, form number and kind showed as plain text. No dialog, no page error, no console error.
-- **Edge content:**
-  - zero forms → "This release lists no forms."
-  - no pathway → "Other"
-  - French, Chinese and Arabic text displays correctly
-  - an empty title → "No title in the release"
-  - a form with no edition → "Not in the release"
+- **Edge content:** zero forms → "This release lists no forms."; no pathway → "Other"; French, Chinese and Arabic display correctly; empty title → "No title in the release"; no edition → "Not in the release".
 - **Other methods:** POST, PUT, PATCH, DELETE and OPTIONS answer 404; HEAD answers 200.
 - **Who is asking:** no `x-actor`, user-A, user-B, user-C, `nobody` and an SQL-like value all get the identical body (same md5). Query strings (`?status=DRAFT&mode=draft&workspace=x`) are ignored.
 - **Link-session token:** a `Bearer` token gets 403. This is by design (C6.16): a link session can only reach `/api/link/*`.
@@ -100,11 +94,6 @@ While I worked, the branch moved to 732df88021 and gained uncommitted edits. The
   - **Wrapping:** a 400-character word in the label, the path and a form title wraps, with no sideways page scroll at 375, 512, 720, 1024 or 1440. Edition no longer runs into Needed at 1024 (`/tmp/claude-0/s/273594696563/scratchpad/pw/r2-1024-top.png`).
   - **Element ids:** no duplicate ids with two non-Latin pathway names, or with the keys `a.b` and `a_b`.
   - **Keyboard:** each form table is a named, focusable region in the Tab order.
-  - **HTML and script in names:** shown as text, with no page or console error.
-  - **Other methods:** POST, PUT, PATCH, DELETE and OPTIONS answer 404.
-  - **Who is asking:** the body is identical with any `x-actor` or none.
+  - **HTML/script in names** shows as text, no page or console error. **Other methods and callers:** POST, PUT, PATCH, DELETE and OPTIONS answer 404; the body is identical with any `x-actor` or none.
   - **No leaks:** no id, author, sha256, firm, case, workspace or quote field.
-- **Changed on :4614 and restored:**
-  - 395 load-test releases inserted, then deleted.
-  - Five released snapshots edited, then restored from the backup. The coverage md5 is the same as before, `95f28f86…`.
-  - No combination is retired.
+- **Changed on :4614 and restored:** 395 load-test releases inserted, then deleted; five released snapshots edited, then restored from the backup (coverage md5 unchanged, `95f28f86…`); no combination is retired.
