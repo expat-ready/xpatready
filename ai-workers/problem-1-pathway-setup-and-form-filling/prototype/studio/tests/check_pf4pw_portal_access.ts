@@ -175,7 +175,8 @@ try {
   const again = await act(tOwner, PA, "invite");
   ok("PF-4pw DW3 fail: inviting an invited client again → 409 naming Resend; still one invitation", again.status === 409 && /Resend/.test(again.body.detail ?? "") && sql(`select count(*) from platform_client_invitation where account_id = (select id from platform_client_account where person_id = '${PA}')`) === "1", again.body);
   // QA-904 (RFC 9457 §3.1.4): the Problem Details "status" is the HTTP status as a number; the client's access state has its own member.
-  ok("QA-904 fail: the refused Invite's Problem Details carry \"status\": 409 and the state in \"accessState\" (PENDING_ACTIVATION), code PORTAL_STATE", again.body.status === 409 && again.body.accessState === "PENDING_ACTIVATION" && again.body.code === "PORTAL_STATE", again.body);
+  // Body types `status` as the access state (a string, on the success answers); on this refusal it must be the number 409.
+  ok("QA-904 fail: the refused Invite's Problem Details carry \"status\": 409 and the state in \"accessState\" (PENDING_ACTIVATION), code PORTAL_STATE", (again.body.status as unknown) === 409 && again.body.accessState === "PENDING_ACTIVATION" && again.body.code === "PORTAL_STATE", again.body);
   const fr = await act(tOwner, PF, "invite"), mf = await mailOf(PF);
   ok("PF-4pw DW3 pass: a client whose language is French gets the French invitation (AG-15-36)", fr.body.sent === true && /^Votre portail client chez /.test(mf?.subject ?? "") && /valable 7 jours/.test(mf?.text ?? ""), mf);
   ok("PF-4pw DW3 fail: an invited client who has not activated cannot sign in (not active yet)", (await clientSignIn("client.a@example.test")).body.code === "CLIENT_NOT_ACTIVE");
