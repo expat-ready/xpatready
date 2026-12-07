@@ -10,7 +10,7 @@ import { ArrowLeft, ArrowRight, X } from "lucide-react";
 import { getActor, onActorChange, setActor, useActorId, useToast } from "@/lib/api";
 import { CASE_OFFICER, GROUP_WORDS, homeOf, isFirmStaff, isStudioPerson, PEOPLE, personOf, STUDIO_AUTHOR, type Group } from "@/lib/simulated-people";
 import { cn } from "@/lib/utils";
-import { isRecording, useRecording } from "@/lib/demo-chrome";   // IR-1: recording mode
+import { isRecording, useDemoChrome, useRecording } from "@/lib/demo-chrome";   // IR-1: recording mode
 import { backOf, whereFromAddress, type Area, type Crumb, type Where } from "./where";
 import { useTabActive, useTabTitle, WorkspaceStrip } from "./workspace";
 
@@ -174,7 +174,7 @@ export function PersonPicker({ area }: { area: "studio" | "cases" | "client" }) 
   const [pending, setPending] = React.useState<string | null>(null);
   const keyed = React.useRef(false);
   React.useEffect(() => { setPending(null); }, [id]);
-  const recording = useRecording();
+  const demoChrome = useDemoChrome();   // IR-1 (Lead 56): the picker only on a local copy, never while recording
   const pick = (next: string) => {
     setPending(null);
     if (next === "sign-in") { nav("/sign-in"); return; }
@@ -184,7 +184,8 @@ export function PersonPicker({ area }: { area: "studio" | "cases" | "client" }) 
     if (studioNow !== studioNext) nav(homeOf(next));
   };
   // IR-1: recording mode hides "Acting as" and Simulated; the hand-off buttons still move the film from person to person.
-  if (recording) return null;
+  // Lead 56's addition: off a local copy (no simulated people there) it never shows.
+  if (!demoChrome) return null;
   return (
     <label className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-surface px-2 py-1" title="Simulated people for the prototype: no passwords, not part of the product" data-person-picker>
       <span className="hidden whitespace-nowrap text-[11px] text-text-muted lg:inline">Acting as</span>

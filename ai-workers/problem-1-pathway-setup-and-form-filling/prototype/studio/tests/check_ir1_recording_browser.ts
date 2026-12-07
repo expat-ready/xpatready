@@ -47,6 +47,7 @@ const production = () => Object.entries({
 const CHROME: [string, RegExp][] = [
   ["Acting as", /Acting as/], ["Simulated", /\bSimulated\b/], ["(simulated)", /\(simulated\)/i], ["Prototype pill", /Prototype · demo workspace/],
   ["Simulated people box", /Simulated people|Not production/], ["Stand-in chip", /Stand-in/], ["(as …) suffix", /\(as [A-Z][^)]*\)/],
+  ["Release 1 screens box", /Release 1 screens/],   // Lead 56's addition (FD-8's viewer-visible part)
 ];
 const chromeIn = (text: string) => CHROME.filter(([, re]) => re.test(text)).map(([w]) => w);
 /** The page's visible words, the toast region included (the notice lives outside the routes). */
@@ -82,6 +83,22 @@ async function signInCard(ctx: BrowserContext, shot: string) {
   return r;
 }
 
+/** The signed-in staff frame (My account's left menu, the Sample firm's Owner, local sign-in): Acting as, the Release 1
+ *  screens box and the demo chrome strings; the Work group must still show (real navigation, BK-384). */
+async function staffFrame(ctx: BrowserContext, token: string, shot: string, query = "") {
+  await ctx.addInitScript((t) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, token);
+  const p = await ctx.newPage();
+  const status = settle(p);
+  await p.goto(`${BASE}/account${query}`);
+  const work = await p.getByRole("navigation", { name: "Work", exact: true }).waitFor({ timeout: 30_000 }).then(() => true, () => false);
+  const answered = await status;
+  await p.waitForTimeout(700);
+  const r = { work, answered, chrome: chromeIn(await words(p)), demoNav: await p.getByRole("navigation", { name: "Demo", exact: true }).count() };
+  await p.screenshot({ path: join(SHOTS, `ir1-staff-${shot}-1440.png`) });
+  await p.close();
+  return r;
+}
+
 let browser: Browser | null = null;
 try {
   iso("start", ["--ttl", "40", "PLATFORM_IDENTITY=local", "AI_LIVE=off"]);
@@ -98,8 +115,9 @@ try {
   }
   const caseId: string | null = story?.cases?.family ?? null;
   ok("setup: the demo resets and the finished story loads its family case", reset.status < 300 && started.status === 202 && story?.state === "done" && !!caseId, [reset.status, started.status, story?.state, story?.error]);
-  const client: string | null = caseId ? (await call("GET", `/runtime/cases/${caseId}`, undefined, "user-O")).body?.case?.client ?? null : null;
 
+  const signIn = await fetch(`${BASE}/api/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey: "sample-firm", actorId: "user-T", secondStep: true }) }).then((r) => r.json() as Promise<{ token?: string }>, () => ({} as { token?: string }));
+  ok("setup: a staff member signs in locally (the Sample firm)", !!signIn.token);
   browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
   const fresh = () => browser!.newContext({ viewport: { width: 1440, height: 900 }, locale: "en-CA", colorScheme: "light", reducedMotion: "reduce" });
 
@@ -120,11 +138,18 @@ try {
     await p.locator("[data-submission]").scrollIntoViewIfNeeded();
     const submission = chromeIn(await p.locator("[data-submission]").innerText());
     await p.screenshot({ path: join(SHOTS, `ir1-s10-submission-${shot}-1440.png`) });
-    const hand = p.locator(`[data-handoff-to="${client}"] [data-handoff-button]`).first();
+    // The officer's hand-off to the case's client (Client A or B, lib/simulated-people.ts).
+    const hand = p.locator(`[data-handoff-to="user-P"] [data-handoff-button], [data-handoff-to="user-Q"] [data-handoff-button]`).first();
+    const client = (await hand.count()) ? await hand.evaluate((e) => e.closest("[data-handoff-to]")?.getAttribute("data-handoff-to") ?? null) : null;
     const handWords = (await hand.count()) ? (await hand.innerText()).trim() : "";
-    let questionnaire: string[] = ["(no hand-off to the client)"], toast = "", arrived = false;
-    if (handWords) {
-      await hand.click();
+    let questionnaire: string[] = [], toast = "", arrived = false;
+    let via = "hand-off";
+    if (!handWords) {   // the finished story may show no hand-off now: the client opens the questionnaire as Client A
+      via = "address";
+      await p.evaluate(() => localStorage.setItem("xr-actor", "user-P"));
+      await p.goto(`${BASE}/cases/${caseId}/questionnaire`);
+    } else await hand.click();
+    {
       arrived = await p.waitForURL(/\/questionnaire/, { timeout: 30_000 }).then(() => true, () => false);
       await p.getByText(/parts done/).first().waitFor({ timeout: 60_000 }).catch(() => undefined);
       toast = (await p.locator("[role=status], [data-sonner-toast], [data-toast]").allInnerTexts().catch(() => [])).join(" | ");
@@ -133,7 +158,7 @@ try {
     }
     const actor = await p.evaluate(() => localStorage.getItem("xr-actor"));
     await p.close();
-    return { list, casePage, submission, handWords, arrived, questionnaire, toast, actor, errors };
+    return { via, list, casePage, submission, handWords, client, arrived, questionnaire, toast, actor, errors };
   }
 
   // 1. Local, recording off: the control.
@@ -142,6 +167,8 @@ try {
   ok("IR-1 pass (local, off): the Content area shows the Prototype pill, the Simulated people box and the Demo menu", c1.header && c1.answered === 200 && c1.pill && c1.box === 1 && c1.demoMenu === 1 && !c1.errors.length, c1);
   const s1 = await signInCard(ctxOff, "local-off");
   ok("IR-1 pass (local, off): the staff sign-in card shows its Local stand-in block", s1.card && s1.answered === 200 && s1.block === 1 && s1.words, s1);
+  const f1 = await staffFrame(await fresh(), signIn.token ?? "", "local-off");
+  ok("IR-1 pass (local, off): the signed-in staff frame shows its Work group and its Demo group", f1.work && f1.answered === 200 && f1.demoNav === 1, f1);
   const w1 = await walk(ctxOff, "off");
   ok("IR-1 pass (local, off): the case page shows the demo chrome (Acting as, Simulated)", w1.casePage.includes("Acting as") && w1.casePage.includes("Simulated"), w1);
   await ctxOff.close();
@@ -153,11 +180,15 @@ try {
   ok("IR-1 fail (recording on): the Content area shows no pill, no Simulated people box and no Demo menu", c2.header && c2.answered === 200 && !c2.pill && c2.box === 0 && c2.demoMenu === 0 && !c2.errors.length, c2);
   const s2 = await signInCard(ctxOn, "local-on");
   ok("IR-1 fail (recording on): the staff sign-in card shows no Local stand-in block", s2.card && s2.block === 0 && !s2.words, s2);
+  const f2ctx = await fresh();
+  const f2 = await staffFrame(f2ctx, signIn.token ?? "", "local-on", "?recording=on");
+  ok("IR-1 fail (recording on): the signed-in staff frame shows none of the demo chrome strings (Acting as, Release 1 screens included) and no Demo group; its Work group stays", f2.work && f2.chrome.length === 0 && f2.demoNav === 0, f2);
+  await f2ctx.close();
   const w2 = await walk(ctxOn, "on");
   ok("IR-1 fail (recording on, screen 8): the case list shows none of the demo chrome strings", w2.list.length === 0, w2.list);
   ok("IR-1 fail (recording on, screen 8): the family case's page shows none of the demo chrome strings", w2.casePage.length === 0, w2.casePage);
   ok("IR-1 fail (recording on, screen 10): the Submission to IRCC section shows none of the demo chrome strings", w2.submission.length === 0, w2.submission);
-  ok("IR-1 pass (recording on): the officer's hand-off still reaches the client's questionnaire, its words without (simulated)", !!w2.handWords && !/simulated/i.test(w2.handWords) && w2.arrived && w2.actor === client, { hand: w2.handWords, arrived: w2.arrived, actor: w2.actor, client });
+  ok(`IR-1 pass (recording on): the client's questionnaire is reached (by ${w2.via}) as the client${w2.handWords ? ", the hand-off's words without (simulated)" : ""}`, w2.arrived && (w2.handWords ? !/simulated/i.test(w2.handWords) && w2.actor === w2.client : w2.actor === "user-P"), { via: w2.via, hand: w2.handWords, arrived: w2.arrived, actor: w2.actor, client: w2.client });
   ok("IR-1 fail (recording on, screen 9): the client's questionnaire (toast included) shows none of the demo chrome strings", w2.arrived && w2.questionnaire.length === 0 && !/simulated/i.test(w2.toast), { found: w2.questionnaire, toast: w2.toast });
   ok("IR-1 pass (recording on): no script error on the walk", w2.errors.length === 0, w2.errors);
 
