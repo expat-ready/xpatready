@@ -1,3 +1,5 @@
+Title: runtime: FO-11 (d) — migration; WhatsApp inbound webhook: verified signature, lands once on the firm's person, delivery states, STOP opt-out
+
 Migration: `20261207120000_shared__fo11_inbound` adds one table, `fo_wa_message` (insert-only, PF-12's wall, the person checked by a trigger), its indexes, one check and two `fo_wa_` trigger functions. Additive: no existing table, row or function changes. It ships a `rollback.sql`. Shared contract touched: none (`ports/` unchanged); two shared files get one line each (`api/src/main.ts`, the raw-body mount; `api/src/platform/config/settings.ts`, two optional settings).
 
 ## Explainer
@@ -52,7 +54,7 @@ Mutation: statuses.ts the outbox read without its firm filter -> survives (exit 
 * No rate limit on the door (the signature is checked first and costs one HMAC); the signing door's per-address limit can be added if the breaker asks.
 
 ## Review findings, each answered once (round 1 on d93f32f41918c68b2e271933d9c4d815422a9e83)
-Breaker (`qa/reviews/claude-runtime-wa-inbound.break-report.md`):
+Breaker (`product/qa/reviews/claude-runtime-wa-inbound.break-report.md`):
 * M1 an unmatched message could never be erased: fixed in a54963247891aa06709b3795085ad571b6f09523 (the eraser's step "unmatched WhatsApp messages" under a claimed erasure of a person with that number; the trigger's exception widened to it, nothing else; WA14 pass and fails).
 * M2 one bad item refused the whole delivery: fixed in a54963247891aa06709b3795085ad571b6f09523 (each item parsed alone, skipped and logged by field; text up to 65536; a numeric timestamp; any error code; WA10).
 * M3 a NUL in a text answered 500: fixed in a54963247891aa06709b3795085ad571b6f09523 (dropped; WA10).
@@ -61,7 +63,7 @@ Breaker (`qa/reviews/claude-runtime-wa-inbound.break-report.md`):
 * m6 `<wamid>:<status>` cut at a length could collide: fixed in a54963247891aa06709b3795085ad571b6f09523 (wamid at most 180, never cut; WA13).
 * m7 `contacts[].wa_id` may differ from `messages[].from`: not changed, reason: Meta's pages are unreachable from a cloud lane, so which one is the sender's number is Unconfirmed; `from` is the message's own field and the one Meta's recorded examples carry; the row's Mac check on a Meta test number settles it.
 
-Reviewer (`qa/reviews/claude-runtime-wa-inbound.review.md`):
+Reviewer (`product/qa/reviews/claude-runtime-wa-inbound.review.md`):
 * I1 PF-28: fixed in a54963247891aa06709b3795085ad571b6f09523 (the handshake's query has a strict schema, `WaHandshakeQuery`, through `parseInput` in the controller, WA6 fail 422; the POST is in `check_pf28_inputs.ts`'s `HOOK` set, with a "PF-28 HOOK pass" check that ties it to WA1's 422-after-signature case).
 * I2 the erasure exception was untested for matched rows, and the log only partly captured: fixed in a54963247891aa06709b3795085ad571b6f09523 (WA14 fail and pass for matched rows: no claim, forged, wrong time, another person, during a merge, another column as the app and as the owner, other words, delete; `check_pf21d_fo_eraser.ts` through the daily job; the structured log captured with `useLog(new JsonLog(sink))` in WA8).
 * I3 the unmatched rows' erasure (as M1): fixed in a54963247891aa06709b3795085ad571b6f09523. Their export: declined, reason: an unmatched message is on a number two people share, so exporting it to one of them could hand over another person's words; the matched rows are exported (`whatsapp-messages`).
