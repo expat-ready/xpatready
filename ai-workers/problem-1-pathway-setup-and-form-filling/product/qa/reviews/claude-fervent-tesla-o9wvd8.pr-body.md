@@ -37,21 +37,22 @@ On the demo: Cases › a case › Documents. Upload a file on one line, then at 
 Cost: US$0 (live AI off, no paid call, no priced button). Context share: about 45%.
 
 ## The 401 in QA-866's first report
-qa's local run on 5 Dec also saw a second upload's PATCH refused 401 after a `session/local` sign-in. In none of my runs did the second upload fail: the check's runs (4) plus 8 recorded j_70 walks. The only `session/local` call in j_70 after the start is W6's own Owner sign-in, at the end. Recommendation: close the 401 part as not reproduced, and reopen it if a walk shows it again.
+qa's local run on 5 Dec also saw a second upload's PATCH refused 401 after a `session/local` sign-in. In none of my runs did the second upload fail: the check's runs (4) plus 8 recorded j_70 walks. The only `session/local` call in j_70 after the start is W6's own Owner sign-in, at the end. **Closed as not reproduced (Lead 46, 7 Dec)**; reopened if a walk shows it again. QA-866's row in `qa/BUGS.md` says so.
 
 ## Reviews
 * Round 1 (Opus, fresh context, `claude-fervent-tesla-o9wvd8.review-r1.md`) on ae55956fd: Changes. I1 (the check's waits could hang or swallow a failure) was fixed in 066e5633f: each wait now has a named 30 s limit and the `.catch` after the click is gone. N1: the mutation line now names only the upload's hand-back, and the check's header says no step holds a request. N2: the dead `isConnected` clause was dropped in 066e5633f.
 * Round 2 (diff only since ae55956fd, `review-r2.md`) on 066e5633f: Approve, 0 Important.
-* Later commits on this branch change only this body file and the review files.
+* Later commits on this branch change only records: this body file, the review files, the comments file and QA-866's row in `qa/BUGS.md`.
+* Round 3 (Lead 46: a fresh reviewer on the whole head, REVIEW.md §6): FRESH_PENDING.
 
 ## Questions for the tech lead
 1. Round 1 found the same kind of focus move in three places this row does not touch (Pre-existing). Recommendation: one runtime row for all three, Minor.
    * P1: after a 401 in the middle of an upload, the sign-in card takes focus out of another line's open menu (`checklist.tsx` `focusCard`).
    * P2: the sign-in hand-back runs in every line that asked.
    * P3: the fee receipt upload's hand-back (`submission.tsx:166`).
-2. j_70 on walks: please start the walks run (or let the nightly count) once this PR is open; this lane cannot start a workflow.
+2. j_70 on walks (GitHub): this PR's own walk plan skips j_70. `walk-plan.mjs --event pull_request` answers "changes no journey file and nothing a journey imports" (j_70 does not import web code). A lane may not dispatch a workflow (P-911). Please run `gh workflow run walks.yml --ref claude/fervent-tesla-o9wvd8 -f journeys=j_70` (also in `claude-fervent-tesla-o9wvd8.pr-comments.md`). The result goes on the PR.
 
-Reviewer: Approve 066e5633f66560395cb8a3f2f7f567d9a58bcba3
+Reviewer: Approve 066e5633f66560395cb8a3f2f7f567d9a58bcba3 (round 2, the code head; the fresh reviewer's line on the final head is posted as a PR comment for the Lead, as staging it here would move the head)
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
