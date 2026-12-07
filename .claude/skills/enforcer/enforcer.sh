@@ -63,7 +63,7 @@ if [ "$IDS" -eq 1 ]; then ids "$MAIN/$P/CURRENT-LEAD.md"; exit $?; fi
 # The probes are the run's own first calls: the repository's git endpoint (what the clone asks) and the API's rate limit,
 # both with the token; small GETs (some proxies refuse HEAD or other github.com paths); a 2xx or 3xx answer = reachable.
 GHPROBE="github.com/$REPO.git/info/refs?service=git-upload-pack api.github.com/rate_limit"
-netbad() { local u c b=""; for u in $GHPROBE; do c=$(${CURL:-curl} -sS -o /dev/null -w '%{http_code}' --max-time 20 -u "x-access-token:${TOKEN:-}" "https://$u" 2>/dev/null)
+netbad() { local u c b=""; for u in $GHPROBE; do c=$(${CURL:-curl} -sS -o /dev/null -w '%{http_code}' --max-time 20 -K - "https://$u" 2>/dev/null <<<"user = \"x-access-token:${TOKEN:-}\"")   # the token on stdin, not in ps
   [[ "$c" =~ ^[23][0-9][0-9]$ ]] || b="$b${u%%/*}:${c:-000} "; done; printf '%s' "${b% }"; }   # "host:code ..."
 LINES=""; fails=0; reds=0
 emit() { echo "$1"; LINES="$LINES$1"$'\n'; }
@@ -93,7 +93,7 @@ c02() {   # $1 the Lead's copy, $2 the previous stamp's message
 istf() { python3 -I -c 'import sys,datetime as d; print(d.datetime.fromtimestamp(int(sys.argv[1]), d.timezone(d.timedelta(hours=5, minutes=30))).strftime(sys.argv[2]))' "$1" "$2"; }
 LOW=""; LDESK=""; REMIND=""; REMTXT=""; DEPS=""; FINISHED=""; PENDING=""; DESKTXT=""
 # Sessions that are not building lanes: the Lead and standbys, the Founder and strategy desks, the Enforcer, qa, CTO review.
-NOTLANE='^(Lead\b|Founder desk|Strategy desk|Enforcer\b|qa\b|CTO\b)'
+NOTLANE='^(Lead\b|Founder desk|Strategy desk|Enforcer\b|qa\b|CTO\b|canary\b)'   # a canary is no building lane (fresh review 2)
 jqt='def t: try ((. // "") | sub("\\.[0-9]+"; "") | sub("\\+00:00$"; "Z") | fromdateiso8601) catch 0;'
 
 # C16 at least 5 building lanes, counted from the Founder desk's sessions-live.json (every session, all pages; the desk
@@ -175,21 +175,26 @@ canary, now, files = sys.argv[1], int(sys.argv[2]), sys.argv[3:]
 # The words GitHub and git print for a refused push (machine text: no negation filter). Session rows match only these and a
 # permissions object with push false; the plain phrase "permissions.push false" (the alarm wording) counts only in the
 # canary lines (fresh review: a lane summary describing this alarm, or notifications.push false, is no report).
-LIT = re.compile(r"The requested URL returned error: 403|Permission to \S+ denied to|Write access to repository not granted", re.I)
+# git to github.com only: curl and git print "returned error: 403" for any 403, a proxy-blocked host included (fresh review 2).
+LIT = re.compile(r"github\.com[^\n]{0,160}returned error: 403|Permission to \S+ denied to|Write access to repository not granted", re.I)
 PHRASE = re.compile(r"permissions\.push\W{0,4}false|\"push\"\s*:\s*false", re.I)
 # The canary writing it in its own words ("push 403", "403 on push"): a report, unless a negation or "if" comes before it on its line
 # ("no 403", "if GitHub answers 403"); words after it ("push 403, not fixed yet") do not cancel it (review round 1).
 LOOSE = re.compile(r"\bpush(?:es|ed|ing)?\b[^.\n]{0,40}\b403\b|\b403\b[^.\n]{0,30}\bpush", re.I)
-NEG = re.compile(r"\b(no|not|if|without|whether|unless|never)\b", re.I)
+# Cancelled only by a condition (if, whether, unless) before it on its line, or a negation that governs the 403 itself
+# ("no 403", "did not get a 403"); "could not push: GitHub answered 403" and "was not accepted (HTTP 403)" stay reports.
+COND = re.compile(r"\b(if|whether|unless)\b", re.I)
+NEG403 = re.compile(r"\b(no|not|never|without)\b[^.\n]{0,8}\b403\b", re.I)
 def hits(text, loose):   # session rows: GitHub literal words only (a lane writing about this alarm is no report)
     m = LIT.search(text) or (PHRASE.search(text) if loose else None)
     if m: return " ".join(m.group(0).split())[:60]
     for m in (LOOSE.finditer(text) if loose else ()):
-        before = text[max(0, text.rfind("\n", 0, m.start()) + 1, m.start() - 25):m.start()]
-        inner = re.sub(r"\b403\b.*", "", m.group(0)) if m.group(0).lower().startswith("push") else ""
-        if not NEG.search(before) and not NEG.search(inner): return " ".join(m.group(0).split())[:60]
+        ls = text.rfind("\n", 0, m.start()) + 1
+        p403 = m.start() + re.search(r"\b403\b", m.group(0)).end()
+        if COND.search(text[max(ls, m.start() - 25):m.end()]) or NEG403.search(text[max(ls, m.start() - 15):p403]): continue
+        return " ".join(m.group(0).split())[:60]
     return None
-out, bad, seen = [], [], 0
+out, bad, seen = [], [], set()
 stale = []
 for f in files:
     try: rows, fa = load(f)
@@ -198,7 +203,7 @@ for f in files:
     for r in rows:
         i = sid(r)
         if not i.startswith("session_") or archived(r) or not (running(r) or last(r) > now - 3600): continue
-        seen += 1
+        seen.add(i)   # a session in both files counts once (fresh review 2)
         texts, perm = [], []
         def walk(v, k=""):
             if isinstance(v, str):
@@ -221,7 +226,7 @@ if canary:
             if own: keep.append(line)
         h = hits("\n".join(keep), True)
         if h: out.insert(0, "the newest canary (%s)" % h)
-print("BAD " + " ".join(bad) if bad else "OK %d%s" % (seen, "; skipped over 20 min old: " + " ".join(stale) if stale else ""))
+print("BAD " + " ".join(bad) if bad else "OK %d%s" % (len(seen), "; skipped over 20 min old: " + " ".join(stale) if stale else ""))
 for x in sorted(set(out), key=out.index): print("HIT " + x)'
   if [ $# -eq 0 ]; then fail C21 cloud-push "unreadable: no sessions file -> Lead: check the Enforcer's inputs"; return; fi
   out=$(python3 -I -c "$py" "$canary" "$now" "$@" 2>&1) || { fail C21 cloud-push "unreadable: $(tail -1 <<<"$out" | cut -c1-100) -> Lead: check the Enforcer's inputs"; return; }
@@ -392,12 +397,12 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
   printf '{"fetched_at":"%s","data":[%s]}' "$(iso $((E - 60)))" \
     "$(for i in 1 2 3 4 5; do printf '%s{"id":"session_fake%s","title":"lane %s","status":"idle","last_event_at":"%s"}' "$([ "$i" -gt 1 ] && echo ,)" "$i" "$i" "$(iso $((E - 300)))"; done)" > "$d/Llev.json"
   c "PASS C16 lanes-low: 5 building lanes" "C16: idle lanes active in 20 min by the API's last_event_at count (Copilot, #5506)" c16 "$d/Llev.json" "$E" ""
-  mtl=$(ses "l1|a|true|false|0"); printf '%s' "$mtl" > "$d/Lmt.json"; touch -d "@$((E - 1800))" "$d/Lmt.json" 2>/dev/null || touch -t "$(TZ=UTC python3 -I -c 'import sys,datetime as d; print(d.datetime.fromtimestamp(int(sys.argv[1]), d.timezone.utc).strftime("%Y%m%d%H%M.%S"))' $((E - 1800)))" "$d/Lmt.json"
+  mtl=$(ses "l1|a|true|false|0"); printf '%s' "$mtl" > "$d/Lmt.json"; touch -d "@$((E - 1800))" "$d/Lmt.json" 2>/dev/null || TZ=UTC touch -t "$(TZ=UTC python3 -I -c 'import sys,datetime as d; print(d.datetime.fromtimestamp(int(sys.argv[1]), d.timezone.utc).strftime("%Y%m%d%H%M.%S"))' $((E - 1800)))" "$d/Lmt.json"
   TZ=UTC c "FAIL C16 lanes-low: UNKNOWN building lanes: sessions-live.json is 30 min old" "C16: no fetched_at: the file time decides" c16 "$d/Lmt.json" "$E" ""
 
   # C21 cloud push health (founder 6 Dec night): a cloud session or the newest canary reporting a push 403 is red.
   cs() { printf '[{"sessionId":"session_fakeA1","title":"%s","isRunning":false,"isArchived":%s,"lastActivityAt":"%s","post_turn_summary":{"recent_action":"%s"}%s}]' "$1" "$2" "$(iso $((E - $3)))" "$4" "${5:-}"; }
-  cs "screens R1.9" false 300 "git push: The requested URL returned error: 403" > "$d/c403.json"
+  cs "screens R1.9" false 300 "git push: fatal: unable to access https://github.com/expat-ready/xpatready.git/: The requested URL returned error: 403" > "$d/c403.json"
   cs "fix the push 403 alarm" false 300 "pushed the branch, CI green" > "$d/ctitle.json"
   cs "forms R1.4" false 7200 "remote: Permission to expat-ready/xpatready.git denied to someone" > "$d/cold.json"
   cs "forms R1.4" false 300 "repository read" ',"permissions":{"push":false,"pull":true}' > "$d/cperm.json"
@@ -406,12 +411,17 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
   case "$(cat "$d/o")" in *"(seen: session_fakeA1)") echo "ok      C21: the session ids ride after the arrow";; *) echo "FAILED  C21 ids: $(cat "$d/o")"; bad=1;; esac
   c "FAIL C21 red cloud-push: cloud push refused (403 or permissions.push false) -> founder" "C21: permissions.push false on a cloud session: red" c21 "" "$E" "$d/cloc.json" "$d/cperm.json"
   cs "forms R1.4" false 300 "remote: Write access to repository not granted." > "$d/cwa.json"
+  cs "forms R1.4" false 300 "curl: (22) The requested URL returned error: 403" > "$d/cprx.json"
+  c "PASS C21 cloud-push: no push 403 reported (1" "C21: a proxy 403 on some host (not github.com) is no push report (fresh review 2)" c21 "" "$E" "$d/cprx.json"
+  cs "forms R1.4" false 300 "fatal: unable to access https://github.com/expat-ready/xpatready.git/: The requested URL returned error: 403" > "$d/cgit.json"
+  c "FAIL C21 red cloud-push" "C21: git's 403 from github.com: red" c21 "" "$E" "$d/cgit.json"
+  is "$(c21 "" "$E" "$d/cgit.json" "$d/cgit.json" | grep -c 'seen: session_fakeA1)$')|$(c21 "" "$E" "$d/ctitle.json" "$d/ctitle.json" | grep -o '(1 cloud')" "1|(1 cloud" "C21: a session in both files counts once"
   c "FAIL C21 red cloud-push" "C21: GitHub's \"Write access to repository not granted\" (it holds \"not\"): red" c21 "" "$E" "$d/cwa.json"
   cs "enforcer fix" false 300 "Added C21: red when a cloud lane reports a push 403" ',"branch":"claude/c21-push-403-alarm"' > "$d/ctalk.json"
   c "PASS C21 cloud-push: no push 403 reported (1 cloud" "C21: a lane writing about the alarm (summary, branch name): PASS" c21 "" "$E" "$d/ctalk.json"
-  for w in "push 403, not fixed yet" "Push 403; no write access" "git push got 403 from GitHub"; do printf '[assistant] %s\n' "$w" > "$d/can-w.txt"
+  for w in "push 403, not fixed yet" "Push 403; no write access" "git push got 403 from GitHub" "I could not push: GitHub answered 403 Forbidden." "The push was not accepted (HTTP 403)."; do printf '[assistant] %s\n' "$w" > "$d/can-w.txt"
     c "FAIL C21 red cloud-push" "C21: the canary says \"$w\": red" c21 "$d/can-w.txt" "$E" "$d/ctitle.json"; done
-  for w in "Push works, no 403." "If GitHub answers 403 on push I stop." "push did not get a 403"; do printf '[assistant] %s\n' "$w" > "$d/can-w.txt"
+  for w in "Push works, no 403." "If GitHub answers 403 on push I stop." "push did not get a 403" "Pushed; whether a 403 comes back is checked next."; do printf '[assistant] %s\n' "$w" > "$d/can-w.txt"
     c "PASS C21 cloud-push" "C21: the canary says \"$w\": PASS" c21 "$d/can-w.txt" "$E" "$d/ctitle.json"; done
   s1=$(c21 "" "$E" "$d/c403.json"); s2=$(c21 "" "$E" "$d/cwa.json" "$d/c403.json")   # one push per 60 min, whatever sessions fail
   is "${s1%% -> *}" "${s2%% -> *}" "C21: a changed or reordered set of failing sessions keeps one push signature"
@@ -455,7 +465,7 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
   sk2="$(dirname "$0")/SKILL.md"
   if [ -f "$sk2" ]; then of=$(grep -oE '\$TMPDIR/[A-Za-z0-9_./-]*' "$sk2" | grep -v '^\$TMPDIR/enforcer/' | head -1)
     [ -z "$of" ] && echo "ok      own folder: every SKILL.md path is under \$TMPDIR/enforcer/" || { echo "FAILED  own folder: SKILL.md writes $of"; bad=1; }
-    gl=$(grep -nE '`[^`]*(/\*|\*\.)[^`]*`' "$sk2" | grep -vE '^[0-9]+:\|' | head -1)   # zsh stops on a glob that matches nothing (fresh review)
+    gl=$(grep -nE '`[^`]*(/\*|\*\.|\[--)[^`]*`' "$sk2" | grep -vE '^[0-9]+:\|' | head -1)   # [--x] too: zsh "bad pattern" (fresh review 2)   # zsh stops on a glob that matches nothing (fresh review)
     [ -z "$gl" ] && echo "ok      SKILL.md commands use no file glob (zsh: no matches found)" || { echo "FAILED  SKILL.md command with a glob: $gl"; bad=1; }
     ad=$(grep -c 'allowed_domains' "$sk2"); an=$(grep 'allowed_domains' "$sk2" | grep -c 'github.com.*api.github.com\|api.github.com.*[^.]github.com')
     [ "$ad" -ge 1 ] && [ "$ad" = "$an" ] && echo "ok      GitHub hosts: every allowed_domains in SKILL.md names github.com and api.github.com" || { echo "FAILED  GitHub hosts: $an of $ad allowed_domains lines name both hosts"; bad=1; }

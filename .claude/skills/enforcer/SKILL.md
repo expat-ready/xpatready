@@ -16,9 +16,10 @@ Never push (the script's own stamp ref is the one exception), label, comment, me
 3. Whom you report to, from the records (never an id from memory or this file): `bash $TMPDIR/enforcer/enforcer.sh --ids` prints `lead <id>` and `desk <id>` (`current_lead:` and `current_desk:` in `ai-workers/problem-1-pathway-setup-and-form-filling/product/CURRENT-LEAD.md`).
 4. `list_sessions` with limit 100 (A553: up to 96 Enforcer sessions a day must not push lanes, the Lead or the desk off the list). Write its JSON answer, unchanged, to `$TMPDIR/enforcer/in/sessions.json`.
 5. `list_events` session_id = the `desk` id from step 3, limit 2. Write its text answer, unchanged, to `$TMPDIR/enforcer/in/desk.txt`. (`desk UNKNOWN`: skip; the script reports it.)
-6. The newest session in step 4 whose title starts `canary` (case ignored), if any: `list_events` limit 5, its text answer unchanged to `$TMPDIR/enforcer/in/canary.txt`. None: skip, and leave `--canary` out below.
+6. The newest session in step 4 whose title starts `canary` (case ignored), if any: `list_events` limit 5, its text answer unchanged to `$TMPDIR/enforcer/in/canary.txt`. None: skip, and use the command without `--canary` below.
 7. Run it (`allowed_domains` ["github.com", "api.github.com"], timeout 600000; it takes about 2 min). Its exit code is the number of FAIL lines, not an error: step 7 failed only when the output has no line starting `Enforcer ` after `---`. Never run it twice in one session. It reads the desk's `sessions-live.json` itself (C16, C21):
-   `bash $TMPDIR/enforcer/enforcer.sh --weekly <percent> --sessions $TMPDIR/enforcer/in/sessions.json --desk $TMPDIR/enforcer/in/desk.txt [--canary $TMPDIR/enforcer/in/canary.txt]`
+   with a canary (step 6 wrote canary.txt): `bash $TMPDIR/enforcer/enforcer.sh --weekly <percent> --sessions $TMPDIR/enforcer/in/sessions.json --desk $TMPDIR/enforcer/in/desk.txt --canary $TMPDIR/enforcer/in/canary.txt`
+   without one: `bash $TMPDIR/enforcer/enforcer.sh --weekly <percent> --sessions $TMPDIR/enforcer/in/sessions.json --desk $TMPDIR/enforcer/in/desk.txt`
 8. SendMessage the Lead named on the output's `TO:` line (`lead <id>`, read from CURRENT-LEAD.md) the script's whole output, every run, PASS or FAIL.
 9. If the output has a line starting `PUSH:`, send PushNotification with the text after `PUSH: ` (one notification, nothing added).
 10. If the output has a line starting `DESK:`, SendMessage the Founder desk named on the `TO:` line (`desk <id>`) the text after `DESK: ` (nothing added).
