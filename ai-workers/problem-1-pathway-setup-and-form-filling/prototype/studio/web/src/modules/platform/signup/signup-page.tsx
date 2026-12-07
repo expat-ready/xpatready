@@ -6,6 +6,7 @@
 // The honeypot and the minimum fill time are PF-5's: a person faster than 3 s (autofill) is held until then, never lost.
 // The password stays in this page's memory only (for "Send it again"): never in the address, history or storage.
 import * as React from "react";
+import { PublicFooter } from "@/components/public-footer";   // IR-13
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Frame, useWhere } from "@/components/frame";
@@ -147,6 +148,7 @@ export function SignUpPage() {
             )}
         <p className="mt-4 text-sm">Already have an account? <Link className="text-text-link underline" to="/account">Sign in</Link></p>
       </section>
+      <PublicFooter />
     </Frame>
   );
 }
