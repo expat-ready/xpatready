@@ -39,6 +39,13 @@ Cost: US$0 (no model call, live AI off).
 
 **Re-dated (Lead 45 on #5534, 04:35 IST):** main gained `20261207020000_library-score-grids__qa906_fact_types`, newer than this PR's migration. Main is merged in (clean), and the folder is renamed `20261207010000_…` → `20261207100000_shared__csw4_case_walls_2`, with its references updated (rollback.sql, `check_csw4_walls`, `check_pf12_walls`, `check_csw2_review`, this file). Nothing in the SQL changed except a header line naming the re-date. On the re-dated head: `check_csw4_walls` 40/40, `check_pf12_walls` 111/111, `check_csw2_review` 27/27, `check_prisma_schema` 8/8, `check_csw1_part2` 16/16, `check_csw2_evidence` 32/32, `check_csw2_cases_3b` 27/27.
 
+**Review round 5 (Lead 45 on #5534): fresh Opus reviewer, diff-only 246a1de817..8d90b06184: Approve, no findings.**
+* The merge 4e370663a1 is clean: `git diff-tree --cc` is empty, and all 25 of the PR's files are identical to 246a1de817 at the merge.
+* The re-date is complete. No `20261207010000` is left in the code; it remains only in older records, as they were. 20261207100000 sorts after main's newest, and no other folder uses that timestamp.
+* The reviewer's own runs: `check_csw4_walls` 40/40, `check_pf12_walls` 111/111.
+
+**Staged for the Lead:** `Reviewer: Approve 8d90b0618402560c3373a200a9e9e1c00c481fc0`. The commit that adds this section changes only record files.
+
 **Questions for the tech lead**
 1. **`party` stays off the walls here.** With the gate's matcher tightened to SQL positions (six files matched "filing" or "party" as a word, for example in advisory-lock names and prose), no ALLOW file reads `party`. It is on the walls suite's NEXT list. Recommendation: wall it in part 3 with the ALLOW tables, so this PR stays at the 21 you named.
 2. **`case.demo.inbox` is a new bypass use** (reads all firms' demo emails for one address, demo workspace only, per-firm audit). Please confirm. Pre-existing, found by #5518's breaker: the cloud deploy sets no `STUDIO_WORKSPACE_KEY`, so test and production run as the demo workspace and this route is open there today (asked on #5518).
