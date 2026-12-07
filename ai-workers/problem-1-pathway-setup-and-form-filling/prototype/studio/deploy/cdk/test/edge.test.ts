@@ -192,7 +192,7 @@ test("PF-8cf modes: the task's PLATFORM_ADDRESS_SUFFIX is the distribution's Dom
 // policy its deny on other writers (held by audit-archive.test.ts DW3); production and the copies are unchanged.
 // PF-4bp part 2 re-stamped both home stacks in domain mode (xr-staging and xr-production; no-domain staging and the copies
 // are unchanged): only each staff pool's second app client `Passkey` (secret, USER_AUTH + refresh), the Passkey secret
-// xr/<stage>/PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET with its task-role read, and the service's PLATFORM_COGNITO_PASSKEY_CLIENT_ID
+// xr/<stage>/PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET with its execution-role read, and the service's PLATFORM_COGNITO_PASSKEY_CLIENT_ID
 // and secret reference are added (held by passkey-client.test.ts).
 // PF-F3g: hashed with that row's additions taken out (its role, policy and plan, and the documents bucket denies'
 // ArnNotEquals), so these hashes still prove nothing else moved; the additions themselves are held by malware-scan.test.ts.

@@ -159,6 +159,8 @@ export class AppService extends Construct {
     const image = ecs.ContainerImage.fromRegistry(repository.repositoryUriForDigest(digest.valueAsString));
 
     // --- secrets: names only here, values supplied at deploy (SA-8-1)
+    // The description's "every loader rule refuses" holds for all but PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET, which the loader
+    // reads as unset while it holds the placeholder (PF-4bp part 2). The text is left as it is: changing it re-stamps every stack.
     const secret = (name: string) => new sm.Secret(this, `Secret${name}`, {
       secretName: `xr/${stage}/${name}`,
       description: `Expat Ready ${stage}: ${name} (supplied at deploy; deploy/RUNBOOK-secrets.md). Created holding a JSON placeholder, which every loader rule refuses.`,
