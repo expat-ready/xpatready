@@ -195,7 +195,8 @@ try {
   // ------------------------------------------------------------------------------------------------------ FR4
   const kb = await open(oTok);
   let reached = false;
-  for (let i = 0; i < 40 && !reached; i++) { await kb.keyboard.press("Tab"); reached = await kb.evaluate(() => document.activeElement?.closest('[data-firm-ready-item="hours"]') !== null); }
+  // IR-8: My account gained a Trust link, one more Tab stop before Home's content; 60 leaves room (the check still asserts Set your hours is reached).
+  for (let i = 0; i < 60 && !reached; i++) { await kb.keyboard.press("Tab"); reached = await kb.evaluate(() => document.activeElement?.closest('[data-firm-ready-item="hours"]') !== null); }
   await kb.keyboard.press("Enter"); await kb.waitForURL(/\/account\/availability$/, { timeout: 10_000 });
   ok("IR-4 FR4 pass: keyboard only, Tab reaches Set your hours and Enter opens Availability", reached && kb.url().endsWith("/account/availability"));
   const flaky = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();

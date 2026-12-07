@@ -104,6 +104,14 @@ Earlier staged lines, superseded by fresh reviewer 2 (quoted so no check reads t
 
 Fresh reviewer: Approve 0c3c74bec640268da83a194cdb1a04d3d9d7958b
 
+**CI fixes after merging origin/main (Founder desk 3 for Lead 51, 16:2x IST; a4dfaa305c was red):**
+* fast, queue rules (B119 `check-queue-rules.py`, 6 failed): `check_ir8_trust_claims.ts` read qa's capability list, so `select-suites.mjs` tied that file to a suite and every qa verdict counted as code. The test now carries qa's statuses for the 15 rows the claims cite, pinned as of 7 Dec (a deviation from the concept's live read; the follow-up that flips R1.3 updates the pin in the same PR). Queue rules 107/0; `check-select-suites.sh` 101/0.
+* pr-suites part 12, QA-182 (no "box" in shown words): the failed live message said "this box shows no result"; now "no result is shown here". 8/8.
+* pr-suites part 18, BK-2 (every aria-expanded shows FoldArrow): "See which" now shows `<FoldArrow>`. 16/16.
+* pr-suites part 12, IR-4 browser (keyboard walk timed out): My account's new Trust link is one more Tab stop before Home's content, past the test's 40 presses (proved: without the link it passes 22/22). The bound is now 60 in `check_ir4_firm_ready_browser.ts`; the check still asserts Set your hours is reached. 22/22.
+* Re-run on the merged tree with `run-suites.sh --only`: ir4 browser 22/22, qa182 8/8, bk2 16/16, ir8_trust 41/0, ir8 browser 30/30, ir8 claims 10/0, pf11s 32/32, pf12 111/0, csw4 37/0; typecheck no new errors; eslint clean.
+* These change app code after fresh reviewer 2's Approve on 0c3c74bec6 (round 2), so they need a diff-only look; a third round needs the Lead's `Lead allows round 3:` line, else a fresh reviewer (REVIEW.md §6).
+
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 https://claude.ai/code/session_0193mKovTAtRhpmWoYxcL5oF

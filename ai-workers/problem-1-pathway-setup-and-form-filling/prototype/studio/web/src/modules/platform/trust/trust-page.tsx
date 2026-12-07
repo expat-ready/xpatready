@@ -6,6 +6,7 @@ import * as React from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Button, Pill } from "@/components/ui/controls";
+import { FoldArrow } from "@/components/fold-out";
 import { PlatformFrame, usePlatformStaff } from "../frame";
 import { staffApi, StaffApiError } from "../session";
 import { CLAIMS, type ClaimCard } from "./claims";
@@ -34,7 +35,7 @@ function WallsProof({ live, failed, onAgain, busy }: { live?: Live; failed: bool
       <div className="mt-2">{again}</div>
       {total > 0 ? (
         <p className="mt-2 text-xs text-text-muted" data-trust-still>{WORDS.stillLine(w.stillToWall)}{" "}
-          {w.stillToWallNames ? <button type="button" className="text-text-link underline" aria-expanded={open} onClick={() => setOpen((o) => !o)} data-trust-see-which>{open ? "Hide which" : "See which"}</button> : null}
+          {w.stillToWallNames ? <button type="button" className="inline-flex items-center gap-1 text-text-link underline" aria-expanded={open} onClick={() => setOpen((o) => !o)} data-trust-see-which><FoldArrow open={open} />{open ? "Hide which" : "See which"}</button> : null}
         </p>) : null}
       {open && w.stillToWallNames ? <ul className="mt-1 font-mono text-xs sm:columns-2" data-trust-still-names>{w.stillToWallNames.map((t) => <li key={t}>{t}</li>)}</ul> : null}
     </Proof>
