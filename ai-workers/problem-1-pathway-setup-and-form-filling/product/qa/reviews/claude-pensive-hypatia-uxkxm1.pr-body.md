@@ -8,7 +8,7 @@ Why: a person sees their firm by its name, not by an internal key, and never the
 What could break: the header of every firm-staff page (the title and the name next to Sign out). Content, Cases and the Console headers are unchanged (their Frame gets no `logo`).
 
 ## Plan
-1. A staff read of the person's own firm's name and logo: `GET /api/platform/branding/header` (any signed-in staff member, `@AnyStaff`, `@HoldOpen`, the firm is the session's). The open door `GET /api/public/firms/:key/branding` cannot serve: it answers only an ACTIVE or TRIAL firm, and a new firm stays PROVISIONING until billing confirms it.
+1. A staff read of the person's own firm's name and logo (the logo link only while the image door serves the firm, ACTIVE or TRIAL; else null, review r1 I1): `GET /api/platform/branding/header` (any signed-in staff member, `@AnyStaff`, `@HoldOpen`, the firm is the session's). The open door `GET /api/public/firms/:key/branding` cannot serve: it answers only an ACTIVE or TRIAL firm, and a new firm stays PROVISIONING until billing confirms it.
 2. Pure rules in `web/src/modules/platform/header-identity.ts`: `firmWords` (the name; "Your firm" until known or if it is only the key) and `personWords` (the display name unless blank, an email, the email's prefix or the firm key; then the role's word, Owner first; "Owner" with no role).
 3. `PlatformFrame` uses them; `Frame` gets an optional `logo` (decorative `alt=""`, since the name is written beside it; hidden if it does not load). `Me` parses the `email` `/api/platform/me` already sends (optional field).
 4. J-5 W1 step 4 expected the header to equal the stored name, which for an invitee with no typed name is the email prefix: it now expects that person's role ("Case Officer").
@@ -18,8 +18,9 @@ What could break: the header of every firm-staff page (the title and the name ne
 * Mutation: personWords' email-prefix rule removed -> tests/check_ir3_header_browser.ts fails (H4 "a name that is the email's prefix reads 'Owner'" and the Case Officer line: 16/18, run on bf4ee941f0 with the rule removed, file restored).
 
 ## Checks and results
-* `tsx studio/tests/check_ir3_header_browser.ts 4597 xr_studio_screens_ir3` on an isolated copy built from this branch: **18/18, exit 0**.
-* Nearest suites on the same copy: `check_b148_words.ts` exit 0, `check_pf6a_frame_browser.ts` exit 0, RESULTS_PENDING
+* `check_ir3_header_browser.ts` on a fresh isolated copy built from 657ea0d95c: **19/19, exit 0** (round 1's 18 plus the still-setting-up firm's logo line).
+* Nearest suites, each on its own fresh isolated copy (`PLATFORM_IDENTITY=local`) built from e9d5f8c4 or later: `check_pf13_branding_browser.ts` exit 0, `check_pf6a_frame_browser.ts` exit 0, `journeys/j_5.ts` exit 0 (28/28; the reviewer's own run 28/28 too); on the first copy `check_pf6_staff_browser.ts` exit 0 and `check_b148_words.ts` exit 0.
+* `check_pf30s_find_box_browser.ts` exit 1, 95/98: F12 "the placeholder is not cut off" at 768, 850 and 1024 px (30, 30, 6 px). **Pre-existing, not from this row:** the same three lines fail with the same numbers on a copy built with main's own `components/frame.tsx` and `modules/platform/frame.tsx` (this container; it injects a long staff name, not a firm name). Likely this container's fonts; the PR's GitHub check runs it on CI's machines. Still, the firm's name now gives way below 1280 px (`max-w-28`, `xl:max-w-xs`, whole in its tip), review r1 I2.
 * `tsc -p web/tsconfig.json --noEmit` exit 0; `tsc -p api/tsconfig.check.json` shows no error in a changed file (its errors are in untouched tests on main: check_c18, check_c69, check_cost_check, check_vv_checklist).
 * `node product/tools/graph.mjs --check` exit 0; `count-any.mjs --against origin/main`: 413 at base, 413 now.
 * `run-suites.sh --changed` selected 514 suites (the branding API is read by every browser suite's route map), so per `/next` §4 only the touched files' suites ran here; the PR's GitHub check runs the rest.
@@ -36,6 +37,12 @@ Cost: US$0 (live AI off; no priced button pressed: the sign-up is the free trial
 ## Questions for the tech lead
 1. **Fallback for a non-Owner stored as an email prefix** (an invitee with no name typed): the brief says fall back to "Owner". Showing "Owner" for a Case Officer would be untrue, so this build shows their own role ("Case Officer"), and "Owner" for an Owner or a person with no role. Recommended: keep this; say if "Owner" for everyone is wanted.
 2. **New route:** `GET /api/platform/branding/header` is open to every staff member of the firm (the same name and logo link any client page reads from the open door). Not a new permission on firm data, so no breaker run; say if you want one.
+
+## Review rounds
+* Round 1 (screen-reviewer, Opus, on 4d4be001c5dec6af39d79dbedcaa0402f6a49da1): **Changes**, journey score 8.5/10; `screens/IR-3/review.md`. I1 (a new firm's logo link answered 404) fixed in 657ea0d95c: no link while the firm is not ACTIVE or TRIAL, plus H3's new-firm line (no image, no 404, no console error). I2 (a long firm name squeezes Find) fixed in e9d5f8c46963. N1 (comment order) fixed in 657ea0d95c. N2 (results) done here. P1 (375 px shows neither name; main the same) and P2 (the email prefix as the name on Profile) are pre-existing: each wants its own backlog row (Question 3).
+
+3. **Two follow-up rows** from review r1: P1, at 375 px the header shows neither the firm's nor the person's name (main the same); P2, the email prefix is still the stored name on Profile and elsewhere (a stored-name fix needs signup.ts and identity, outside this row's touch list). Recommended: two rows, screens.
+4. **pf30s F12** fails on main in this container (see Checks); recommended: watch it on CI, quarantine with evidence if it fails there too.
 
 Reviewer: REVIEWER_LINE_PENDING
 
