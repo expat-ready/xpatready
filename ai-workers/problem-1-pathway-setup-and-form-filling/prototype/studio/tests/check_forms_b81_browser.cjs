@@ -52,8 +52,10 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   await select.focus(); await select.selectOption("__not_on_form");
   step("B81: the answer's choice is labelled with the answer", (await select.getAttribute("aria-label")) === "Sample answer no form prints: what this form prints");
   // Review M4: an edit is asked about however the dialog is closed; dismissing keeps it open with the edit in place.
-  let asked = 0; const ask = (d) => { asked++; void d.dismiss(); }; p.on("dialog", ask);
-  await p.getByRole("dialog").getByRole("button", { name: "Close" }).first().click();
+  // IR-15: asked in the app's own dialog (role alertdialog), answered by its buttons.
+  let asked = 0; const confirmBox = p.locator("[data-confirm-dialog]");
+  const ask = async (yes, wait) => { if (await confirmBox.waitFor({ state: "visible", timeout: wait }).then(() => true, () => false)) { asked++; await confirmBox.locator(yes ? "[data-confirm-yes]" : "[data-confirm-no]").click(); await confirmBox.waitFor({ state: "detached" }); } };
+  await p.getByRole("dialog").getByRole("button", { name: "Close" }).first().click(); await ask(false, 5000);
   step("B81 (review M4): closing with an unsaved edit asks first, and No keeps the edit", asked === 1 && (await select.inputValue()) === "__not_on_form", String(asked));
   // Review m8: Save from the keyboard.
   await group.locator("[data-save-choices]").focus(); await p.keyboard.press("Enter");
@@ -97,10 +99,9 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   await group3.locator("[data-choice-fields] summary").click();
   step("B81 (review M5): the group lists each form field, told apart in the form's words", (await group3.locator("[data-choice-fields] li").count()) === Number(/Save (\d+) form field/.exec(await group3.locator("[data-save-choices]").innerText())?.[1]), await group3.locator("[data-choice-fields]").innerText());
   await axe("the dialog with the form fields listed", "[data-choices-dialog]");
-  await p.getByRole("dialog").getByRole("button", { name: "Close" }).first().click();
+  await p.getByRole("dialog").getByRole("button", { name: "Close" }).first().click(); await ask(false, 1500);
   step("B81 (review M4): after a save nothing is asked on closing", asked === 1 && (await p.locator("[data-choices-dialog]").count()) === 0, String(asked));
   await p.locator("[data-set-choices]").and(p.locator(":focus")).waitFor({ timeout: 5000 }).then(() => step("B81 (break m9): focus goes back to Set choices", true)).catch(() => step("B81 (break m9): focus goes back to Set choices", false));
-  p.off("dialog", ask);
 
   // A release problem leads to the step.
   await p.goto(`${BASE}/c/${id}/review`);

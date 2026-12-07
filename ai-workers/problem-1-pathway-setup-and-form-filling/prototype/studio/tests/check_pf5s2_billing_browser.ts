@@ -18,6 +18,7 @@ import { ACCOUNT_SECTIONS, visibleSections } from "../web/src/modules/platform/a
 import { day, WORDS } from "../web/src/modules/platform/saas/billing-contract.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { answerConfirm } from "./lib/confirm-dialog";   // IR-15: the app's own confirm dialog
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4700), DBNAME = process.argv[3] ?? "xr_studio_screens_pf5s2";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -275,14 +276,10 @@ sql(`update platform_firm set business_address = null where id = '${A}'`);
   ok("PF-5s2 DW5 pass: the panel opens on its first field", await e.evaluate(() => document.activeElement?.getAttribute("data-address-field")) === "unit");
   // R2-m2: Close with a typed value asks first; dismissing keeps the panel and the text, accepting closes it.
   await e.locator("[data-address-field=city]").fill("Ottawa");
-  const asked: string[] = []; let answer = false;
-  const onDialog = (d: import("playwright").Dialog) => { asked.push(d.message()); void (answer ? d.accept() : d.dismiss()); };
-  e.on("dialog", onDialog);
-  await e.getByRole("button", { name: "Close", exact: true }).last().click(); await e.waitForTimeout(300);
+  const asked: string[] = [];   // IR-15: asked in the app's own dialog
+  await e.getByRole("button", { name: "Close", exact: true }).last().click(); asked.push(await answerConfirm(e, false)); await e.waitForTimeout(300);
   ok("PF-5s2 DW5 fail (R2-m2): Close with a typed address asks \"Discard the address you typed?\"; No keeps the panel and the text", asked[0] === "Discard the address you typed?" && (await e.locator("[data-address-form]").count()) === 1 && await e.locator("[data-address-field=city]").inputValue() === "Ottawa", asked);
-  answer = true;
-  await e.getByRole("button", { name: "Close", exact: true }).last().click(); await e.locator("[data-address-form]").waitFor({ state: "detached", timeout: 5_000 });
-  e.off("dialog", onDialog);
+  await e.getByRole("button", { name: "Close", exact: true }).last().click(); asked.push(await answerConfirm(e, true)); await e.locator("[data-address-form]").waitFor({ state: "detached", timeout: 5_000 });
   ok("PF-5s2 DW5 pass (R2-m2): Yes discards and closes", asked.length === 2);
   await e.locator("[data-address-edit]").focus(); await e.keyboard.press("Enter"); await e.locator("[data-address-form]").waitFor({ timeout: 10_000 });
   await e.keyboard.press("Escape"); await e.locator("[data-address-form]").waitFor({ state: "detached", timeout: 5_000 });
