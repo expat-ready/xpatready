@@ -2,7 +2,18 @@
 
 Asked by Lead 52 (brief Q-54, 7 Dec 18:2x IST). Cloud qa, Opus 5.5 medium. Main **0a742972a** (fetched 7 Dec ~13:3x UTC). Isolated copies only, live AI off, US$0, no vendor call, no priced button pressed.
 
-## Verdict
+## Update, 7 Dec ~18:4x IST: the BoldSign run (walks-boldsign [47825035106](https://github.com/expat-ready/xpatready/actions/runs/47825035106), main 38064eb3a)
+Dispatched by Founder desk 3 on this report's question. Read from the job log (job 146649039293): the artifact `walk-j_54-boldsign-38064eb3a…` (16062198451, 150 MB) cannot be downloaded here, because the proxy refuses GitHub's artifact storage host (two tries).
+
+**Verdict: Partial, unchanged; no Works (P-339).** j_54 on BoldSign: **11 PASS · 10 FAIL · 1 HELD** (rail line: "BoldSign sandbox (PLATFORM_BOLDSIGN_API_KEY present … api-ca.boldsign.com)"; the workflow's 28 self-checks PASS).
+* **PASS, new:** W2. Client A signs on BoldSign's page through our door; the request reads CLIENT_SIGNED. #5747 (FO-6jb-f2, pick a style before Save & use) works.
+* PASS: setup, W1 (provider BOLDSIGN), W7 send (one OTHER request, two signers), W7 signer B, W8 (422 in words, 401), W9, no page error.
+* **FAIL: W3.** The firm signer is the **second** signer on the document. "vendor page not finished (clicked: disclosure, continue, start signing, signature box, signature box, signature box, …)": the signature dialog (`#bs-signature-dialog`) never opens, so the walk clicks the `signature box` locator (`j_54.ts:290`) until its 3 min end. **W7 signer C** (also second on its document) fails with the same words, while B passes. W4, W5, W6 (no evidence row, downloads 409, the card says "Client signed") and the rest of W7 follow from it.
+* HELD: W6 FO-5s, the card's signed-copy button on the BoldSign rail (R1.54-later).
+
+**Waiting clause: clause 1 (signing in the vendor's sandbox returns the signed file and its evidence, stored on the person).** Its next fix is **FO-6jb-f3** (proposed, runtime lane, tests only). Replay W3's trace in artifact 16062198451 and see what the second signer's page shows after a signature-box click. The pattern points at the locator, which matches a non-field element on a second signer's page, but that is a reading of the log, not of the page (P-502). Then dispatch walks-boldsign again. This is not the product: the Mac hand walk (6 Dec) signed both signers.
+
+## Verdict (before the BoldSign run)
 **Partial, unchanged. No Works (P-339).** Clause 2 (any uploaded PDF can be sent for signature) is green again on main. **Clause 1 (signing in the vendor's sandbox) still waits:** its fix, FO-6jb-f2 = [#5747](https://github.com/expat-ready/xpatready/pull/5747) ("j_54 W2 on BoldSign — pick a signature style before Save & use"), **is on main** (merge f341ee87d, 7 Dec 11:03 UTC), but **no `walks-boldsign` run has walked j_54 on BoldSign since**. Works needs that one green run on main ≥ f341ee87d.
 
 ## The run Lead 51 named is the stand-in rail, not BoldSign
