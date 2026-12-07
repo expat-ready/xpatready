@@ -114,6 +114,11 @@ export const WaHandshakeQuery = z.object({
 }).strict();
 export type WaHandshake = z.infer<typeof WaHandshakeQuery>;
 
+/** Where a skipped item broke our schema, for the log (PF-23m: never the error's own text): the schema's keys and list
+ *  positions only, anything else "?", at most 60 characters. */
+const skippedField = (issues: { path: PropertyKey[] }[]) =>
+  (issues[0]?.path ?? []).map((k) => (typeof k === "number" || (typeof k === "string" && /^[a-z_]{1,40}$/.test(k)) ? String(k) : "?")).join(".").slice(0, 60);
+
 /** A status's error code as text: a number or a short code only, anything else none. */
 const codeOf = (c: unknown) => (typeof c === "number" || typeof c === "string" ? String(c).slice(0, 40) : null);
 
@@ -150,7 +155,10 @@ export class WhatsAppHook {
       await withFirm(firmId, () => this.db.$transaction(async (tx) => {
         for (const item of v.messages ?? []) {
           const p = InMessage.safeParse(item);
-          if (!p.success) { out.skipped++; logPort.warn("whatsapp_event_item_skipped", { part: "message", field: String(p.error.issues[0]?.path?.join(".") ?? "").slice(0, 60) }); continue; }
+          if (!p.success) {
+            const field = skippedField(p.error.issues);   // the schema's keys only (PF-23m)
+            out.skipped++; logPort.warn("whatsapp_event_item_skipped", { part: "message", field }); continue;
+          }
           const m = p.data;
           const r = await this.store(tx, firmId, { wamid: m.id, phoneNumberId: number, fromE164: `+${m.from}`, kind: m.type, sentAt: m.timestamp,
             body: m.text?.body ?? m.button?.text ?? m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title ?? null });
@@ -159,7 +167,10 @@ export class WhatsAppHook {
         }
         for (const item of v.statuses ?? []) {
           const p = InStatus.safeParse(item);
-          if (!p.success) { out.skipped++; logPort.warn("whatsapp_event_item_skipped", { part: "status", field: String(p.error.issues[0]?.path?.join(".") ?? "").slice(0, 60) }); continue; }
+          if (!p.success) {
+            const field = skippedField(p.error.issues);   // the schema's keys only (PF-23m)
+            out.skipped++; logPort.warn("whatsapp_event_item_skipped", { part: "status", field }); continue;
+          }
           const s = p.data;
           if (!STATUSES.has(s.status)) continue;
           const u: WaStatusUpdate = { wamid: s.id, status: s.status as WaStatusUpdate["status"], at: s.timestamp, errorCode: codeOf(s.errors?.[0]?.code) };
