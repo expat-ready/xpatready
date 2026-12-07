@@ -60,7 +60,27 @@ Read: `concept.md`, `design/layout.html`, PRODUCT, EXPERIENCE, STANDARDS §2-§6
 * **Minors:** `AWS_REGION` optional setting, Unverified on Fargate, read on staging in the build (BR-5); touch list adds `web/src/components/workspace.tsx` PUBLIC, `config/settings.ts`, `firm-scope.ts` and the three MODULE.rows fragments; 10 s cache so a reload shows the last result; where-line "My account › Trust"; EXISTS reads; public "as of" from the claims file's `asOf`.
 
 ## Agreement
-Drafter: every Blocker and Major is accepted and answered in concept round 2. The challenger has not re-read round 2; the Lead approves or returns it (P-223 (4)).
+Drafter: every Blocker and Major is accepted and answered in concept round 2. Challenger (round 2 re-check, 7 Dec): agreed; B1, B2 and M1-M6 are closed by concept round 2, and the four new Minors below go into the build PR; the Lead still answers questions 1 and 3 and approves (P-223 (4)).
 
 ## Build discoveries
 (none yet: the build has not started)
+
+## Round 2 re-check (7 Dec)
+Re-read concept.md round 2 and design/layout.html round 2 against each objection; no app code changed since round 1 (main 4c63099b).
+* **B1 Closed.** No checker-state read and no bypass use (BR-6); Verify now says "No break found in {n} lines read" or names the first mismatching seq, never "intact"; the 30-minute check is stated in text, not as a live result (board: Audit chain live box and mismatch state).
+* **B2 Closed.** `probeWalls` lives in `firm-scope.ts`, is on the touch list as a risky path, and is Lead question 1 (§2, BR-4, touch list).
+* **M1 Closed.** Classed as the suite (firm_id or firm_key, policy shape, registers and exceptions as "platform-wide by design"), with a test that "still to wall" equals `unwalled()` (BR-3); board shows "2 platform-wide by design".
+* **M2 Closed.** `platform_firm`, `msg_template`, `msg_template_version` left out of the sample (BR-4).
+* **M3 Closed.** No cities; "every request" and "nobody can delete" gone from the claim sentences; sign-in sentence separates firm staff (In progress) from our staff; BR-1 covers sentences (§5, board).
+* **M4 Closed.** Two-step is card text; the live box holds only the 7-day count (BR-7, board).
+* **M5 Closed, on condition.** Per-page statement time-out, 15 s deadline with a "stopped" result, one per task, one per firm per 60 s; still synchronous work in a request, so it needs the Lead's recorded STANDARDS §4 exception (question 3). If the Lead says no, it reopens.
+* **M6 Closed** in substance (Sample firms handled; scene 10 on a signed-up firm); wording: see n2.
+* **Minors m1-m6 Closed** (optional `AWS_REGION`, Unverified on Fargate and read on staging in the build; touch list adds `workspace.tsx`, `config/settings.ts`, `firm-scope.ts`, three fragments; 10 s cache; where-line "My account › Trust"; EXISTS; `asOf`).
+
+**New in round 2 (all Minor; fix in the build PR, no new round needed):**
+* **n1 `probeWalls` must not become a firm door.** *Judgment, medium.* §6's mutation test sets "the firm … to a real firm", which suggests a firm parameter. A `firm-scope.ts` export that accepts a firm id is a second way to set `app.firm_id` from any caller. **Fix:** no firm argument (it makes its own random uuid inside); the table sample is fixed inside `firm-scope.ts` and checked against the catalogue, quoted with `%I`; the mutation test replaces the uuid source on the test copy, not through the export.
+* **n2 Sample-firm wording misleads.** "Your firm's chain starts with its first recorded change" reads as "nothing recorded yet" on a Sample firm that has many lines (they sit on `sample:<workspace>`). **Fix:** "Sample firm: its changes are on the demo's own chain, which restarts at each reset."
+* **n3 Cached answer and Owner-only names.** The 10 s cache per firm must not hand `stillToWallNames` to a role that is not Owner or Admin. **Fix:** cache the numbers; add names per request by role; test a Case Officer after an Owner's read.
+* **n4 Board and concept disagree on two words.** The board's Audit card title is still "Audit chain nobody can edit" (concept §4: "Audit chain"); the public Sign-in line "… Firm staff two-step and passkeys" (In progress) contradicts its own sentence "Two-step sign-in required for every firm". **Fix:** title "Audit chain"; line "… Firm staff passkeys and leavers".
+
+**Verdict (round 2): Build as is**, with n1-n4 applied in the build PR and the Lead's answers to questions 1 (`probeWalls`) and 3 (§4 exception); a "no" to either reopens B2 or M5.
