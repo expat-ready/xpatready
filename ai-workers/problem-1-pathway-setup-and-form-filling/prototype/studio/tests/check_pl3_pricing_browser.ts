@@ -12,7 +12,7 @@
 // Every change to the plan table is put back. Values Sample. US$0, no model call, no Stripe call, no priced button.
 //   zsh studio/tools/isolated.sh screens_pl3 4597 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh screens_pl3 4597 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pl3_pricing_browser.ts screens_pl3 4597
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
@@ -74,6 +74,12 @@ try {
   const errs0 = errors.length;
   await p.locator('[data-trust-link="canada"]').click(); await p.waitForURL(`${BASE}/trust`, { timeout: 10_000 }); await p.waitForTimeout(500);
   ok("PL-3 P2: pressing a strip link opens /trust with no page error", new URL(p.url()).pathname === "/trust" && errors.length === errs0, { url: p.url(), errors: errors.slice(errs0) });
+  // /trust is IR-8's page (#5631). Once a module routes it, the link must land on it, never on "Page not found"; before
+  // that the link is in place and this line says so (Lead 56's brief: link it and note the dependency).
+  const routed = readFileSync(join(import.meta.dirname, "..", "web", "src", "modules", "platform", "routes.tsx"), "utf8").includes('path: "/trust"');
+  const notFound = await p.getByText("Page not found").count();
+  ok(routed ? "PL-3 P2: /trust is routed (IR-8), and the strip's link lands on the Trust page, not \"Page not found\"" : "PL-3 P2 (dependency): /trust is not routed on this head yet (IR-8 #5631 unmerged); the link is in place and shows \"Page not found\" until it merges",
+    routed ? notFound === 0 : notFound > 0, { routed, notFound });
   await shot(p, "p2-trust-after-link");
 
   // ---------------------------------------------------------------------------------------------- P3 + P4
