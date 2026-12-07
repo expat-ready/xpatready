@@ -35,10 +35,16 @@ Mutation: scanOf() answering "CLEAN" for every file -> FP4 fail "a file the scan
 * Walk: no new screen. The visible change ("Checked: clean") is walked by check_csd5_preview_browser BR-1 at 1440 px.
 
 ## Review findings, each answered once
-* Round 1 (screen-reviewer, Opus, fresh context) on 8416227631c4cffe104657865ceb5576d5854adf: running; its verdict and findings follow here.
+* Round 1 (screen-reviewer, Opus, fresh context) on 8416227631c4cffe104657865ceb5576d5854adf: **Approve**, 0 Important, 2 Nit, 0 Pre-existing; the reviewer re-ran check_file_problems 18/18, check_csd5_preview 23/23 and check_csd5_preview_browser 54/54 on its own copies. `product/screens/R1.66/review-FILE-PROBLEMS.md`.
+  * Nit 1 (the gate was injected as `FilesPort` and cast, so a wiring change would quietly fall back to "Not scanned yet"): fixed in 8a867797b (typed `FilesPort & ScanGate`, no cast).
+  * Nit 2 (the browser check's comment said FP4 covers the "Not scanned yet" badge; FP4 checks only the API value): fixed in 8a867797b.
+* Round 2 (the same reviewer, diff since 8416227) on 8a867797b721d741f9a33df20455a4afd0886146: **Approve**, nothing new.
+* On 8a867797b: check_file_problems 18/18 and check_csd5_preview_browser 54/54 again, each on a fresh isolated copy.
+* Commits after 8a867797b change only records (the review file and the PR body and comments files), no code.
 
 ## Questions
-None open. Card unchanged: `api/src/features/MODULE.md` and `api/src/MODULE.cases.md`. The feature file only lists one more shared provider, and `case-documents-preview.ts`'s entry point and tables are unchanged; the row's items are in `api/src/platform/MODULE.rows/FILE-PROBLEMS.md`.
+Question for the tech lead (from the review): files stored by the multipart route (`/runtime/cases/:id/documents`) are never scanned, and the panel calls them "Not scanned yet", which suggests a scan is coming. Is there a row that moves those files onto the scanned upload rail (CS-D1 part 3), or changes that wording? If not, I recommend a small runtime row for it.
+Follow-ups: none from this PR otherwise. Card unchanged: `api/src/features/MODULE.md` and `api/src/MODULE.cases.md`. The feature file only lists one more shared provider, and `case-documents-preview.ts`'s entry point and tables are unchanged; the row's items are in `api/src/platform/MODULE.rows/FILE-PROBLEMS.md`.
 
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md ("FILE-PROBLEMS": none), qa/BUGS.md (QA-893, closed by #5540; no row for these two), main's code at 1c84dd007 (one S3 link answer, s3-files.ts:262-263; one NOT_SCANNED constant), and open PRs (searches "s3-files", "NOT_SCANNED", "file-still-checking", "FILE-PROBLEMS" and "case-documents-preview" give #5176, #3421, #5566, #5530, #5479, #5432, #4693, #5565, #5038 and #5518; none of them changes s3-files.ts, scan/, case-documents-preview.ts or the CS-D5 checks); none.
 Docs read: none (no new library API: NestJS `HttpException.getResponse()` and `@Inject` as across `api/src`).
