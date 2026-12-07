@@ -42,7 +42,13 @@ Reviewer: round 1 (Opus, screen-reviewer) on dddc0d34a: **Changes**, 2 Important
 * I1 (a half-seeded lead skipped forever): fixed in 9de691502: stages and services checked before the first write, each step resumes on its own record; fail checks "IR-2c fail (I1) …" and "IR-2c pass (I1) …".
 * I2 (Owner context not the guard's): fixed in 9de691502: built as `authenticateIn` builds it; fail check "IR-2c fail (I2) …".
 * N1 (Leads wording): fixed in this body. N2 (module card invariant): fixed in 9de691502.
-* Round 2 (diff only, since dddc0d34a): staged when it ends, for the Lead to post (P-911).
+* Round 2 (Opus, diff only, dddc0d34a..8340b4ea0): **Approve**, 0 Important, 2 Nits, 0 Pre-existing; its own runs: check_ir2c 16/16, check_aud1a 42/42 on fresh copies. Journey score 8/10 (pass, no criterion at 0).
+* N3 (Nit, not fixed): AUD-1a's setup reset (the first, which runs the seed) is not itself checked; a later row can check that it adds the two bypass lines per Sample firm plus Owner lines on `fo_*` entities only.
+* N4 (Nit, not fixed): `engage` has no per-lead `try`; if a person closes a half-seeded lead, `LEAD_CLOSED` stops the not-yet-seeded leads after it in the file (logged, the reset still answers 201). A per-lead try/catch is the fix. Both left as Nits: a code change now would need a third round (Lead's `Lead allows round 3:`).
+
+Reviewer: Approve 8340b4ea03a0e46c92389580af26ae57979df957
+
+Every commit after 8340b4ea0 is records only (this body and the review file).
 
 On the demo: on :4400, Demo › Reset, then sign in as the Sample firm's Owner and open Pipeline: five cards over Engaged, Qualified, Consult and Fees discussed with values (CAD 1,800 to 4,500); Leads › Mine shows Noah Bennett (the one lead not yet a prospect), "Interested in" Visitor visa; open Daniel Haddad's prospect: an identity check is recorded.
 Cost: US$0.

@@ -123,3 +123,63 @@ have clear fixes.
 Reviewer: Changes dddc0d34a83ae64ae1ee10d51427985e632115cc
 Open Important: I1 (half-seeded lead is skipped forever: preflight the stages, resume per step), I2 (Owner context
 counts ended grants and non-firm keys, skips firm status: build it as the guard does).
+
+---
+
+# Round 2 (diff only): `git diff dddc0d34a8..8340b4ea03`
+
+Head `8340b4ea03a0e46c92389580af26ae57979df957` (commits e82c75e765, 9de6915028, 8340b4ea03). I read only this diff
+(REVIEW.md §6), and raise nothing outside it.
+
+**0 Important, 2 Nit, 0 Pre-existing** (new in this round; round 1's items are referred to by number)
+
+## Round 1 items
+* **I1 fixed (root cause).** `demo-front-office.ts:52-56` now checks every stage key the file names (active, ACTIVE kind,
+  Individual pipeline) and every service label before the first write, and returns a `why` with nothing written. Each
+  later step resumes on its own record (:73-95). The lead resumes by its receipt. Engage runs only when the lead has
+  no prospect. The move runs only while the prospect has Engage's single move, and the hard-coded `version: "1"` is
+  right because a prospect's version is its move count (prospects.ts:159-166). The value is set only when it is null
+  and no `prospect.value_set` line exists. The identity check is recorded only when its fixed id is not on file. My
+  round 1 probe (Fees discussed off, then on) is now a check. "Stage off" writes no lead and no service. A lead left
+  half way is finished by the next reset (its identity check is recorded).
+* **I2 fixed (root cause).** `ownerContext` (:33-42) now reads the staff row with Prisma under `firmScope`. It takes only
+  grants with `endedAt: null` and refuses a firm that is DELETED or SECURITY_LOCK, a person who is not ACTIVE, or a
+  person with no current grant. It keeps only `FIRM_KEY` keys. This matches `authenticateIn` (service.ts:142-162) on
+  everything that applies without a session. New check: with the Owner's grants ended, a reset writes no lead.
+* **N1 fixed** (PR body). **N2 fixed** (`MODULE.demo.md` invariant line added; the rows file is reworded to match).
+
+## The AUD-1a change (e82c75e765), as asked
+The change is sound, but it narrows coverage. DW3 counts every line the reset adds to the platform-audit workspace.
+The seed's service lines (`staff:<Owner>`: lead.created, lead.engaged, …) are real, expected lines of the first reset.
+They are not bypass lines, and the seed runs in `withFirm` with no bypass use. So running DW3 after one setup reset
+tests the same rule DW3 always tested ("a reset adds only its own bypass lines"), on a reset where the seed writes
+nothing. The narrowing: nothing now checks the platform-audit lines of a firm's *first* reset, the one that runs the
+seed. If a later change gave the seed a bypass use, no check would catch it. See N3 below.
+
+## New findings (in this diff)
+**N3 (Nit). Nothing checks the first reset's audit lines.** Bug class: weakened check.
+`tests/check_aud1a_insert_only.ts:188-192` discards the first reset unchecked. Fix: on that setup reset, check that the
+lines it adds to platform-audit are the same two bypass lines per Sample firm plus lines whose actor is `staff:<Owner
+id>` on `fo_*` entities only (or the same check in `check_ir2c_demo_front_office.ts` on its first full reset).
+
+**N4 (Nit). One stuck lead still stops the leads after it, on every reset.** Bug class: failure not contained.
+`demo-front-office.ts:85` calls `engage` with no `try`. The preflight removes the case that always fails. One case
+remains: a person closes a half-seeded lead (no prospect yet), so `engage` answers `LEAD_CLOSED` on every later reset,
+and any later lead in the file that is not yet seeded never is. It needs a failure first, so this is a Nit. Fix: a
+`try/catch` per lead that logs (`logPort.error`, the lead's index only) and goes on to the next lead.
+
+## What I ran (round 2)
+* `check_ir2c_demo_front_office.ts` on a fresh isolated copy (rv_ir2c, :4433, local sign-in): **16 passed, 0 failed**.
+* `check_aud1a_insert_only.ts` on a fresh isolated copy (:4433): **42 passed, 0 failed** (DW3 PF-12b pass).
+* Both copies stopped. I did not rerun the builder's mutations. By reading the code, mutation A (engage when a prospect
+  exists) breaks "a second reset changes nothing". Mutation B (ended grants counted) breaks the new I2 check.
+* I tried a direct count of the first reset's platform-audit lines by actor. A safety check refused that compound
+  command, and I did not rerun it, so N3 rests on reading the code.
+
+Journey score unchanged from round 1 except error recovery: Reset now repairs a half-seeded lead (½ → 1), so **8 / 10**
+(pass; no criterion at 0). No new screen work in this diff.
+
+**Verdict: Approve.** No open Important. I1 and I2 were fixed at the root cause and each has a failing check. As a risky
+PR (permissions, REVIEW.md §5), each Important is fixed, not just resolved. N3 and N4 are optional.
+
+Reviewer: Approve 8340b4ea03a0e46c92389580af26ae57979df957
