@@ -24,8 +24,9 @@ export type PackageInput = {
   title: string;
   madeAt: Date;
   modules: ModuleExport[];
-  /** The stored file's bytes by its key (FilesPort.get of the firm), or null when it is missing. */
-  file: (key: string) => Promise<Uint8Array | null>;
+  /** The stored file's bytes by its key (FilesPort.get of the firm; a `disk:` key the working files, PF-11x-p2), with
+   *  the sha256 its row names, or null when it is missing. */
+  file: (key: string, sha256: string) => Promise<Uint8Array | null>;
   /** Largest package, in bytes: the uncompressed bytes and every entry's headers, and the finished zip. */
   cap: number;
   /** Lines the README adds after its own (the caller's gaps). */
@@ -57,7 +58,7 @@ export async function buildPackage(p: PackageInput): Promise<Package> {
       add(`${m.module}/${s.key}.csv`, sectionCsv(s));
     }
     for (const f of m.files) {
-      const bytes = await p.file(f.key);
+      const bytes = await p.file(f.key, f.sha256);
       if (!bytes) { missing.push({ module: m.module, name: f.name }); readme.push(`${m.module}/files/${f.name}: listed, but missing from the store when this download was made; it is not in this download.`); continue; }
       add(`${m.module}/files/${f.name}`, bytes);
       readme.push(`${m.module}/files/${f.name}: a stored file (sha256 ${f.sha256}).`);
