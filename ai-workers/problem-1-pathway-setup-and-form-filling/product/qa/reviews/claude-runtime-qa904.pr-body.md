@@ -21,8 +21,13 @@ Mutation: `refuse()` passing `{ code: "PORTAL_STATE", status }` again (main's li
 
 **Checks and results** (scratch databases and isolated copies, never :4400; live AI off, US$0):
 * `check_pf4pw_portal_access.ts`: main's service.ts 73/74 (QA-904 red); branch 74/74.
-* Neighbours: see the review section.
+* Neighbours on 7efd2d3 (`run-suites.sh --only`, each on a fresh copy), all exit 0: check_pf4pw_portal_access 74/74, check_pf4ps_access_panel_browser 42/42 (its Restore-on-revoked 409 reads `code`), check_pf4p_client_identity 67/67, check_pf4ps_portal_home_browser 52/52, check_pf4pa_activation 82/82.
+
+**Review round 1 (7efd2d3):** fresh reviewer **Approve 7efd2d33e7ad8fc26abffd9f67b978fc6f16910b**, 0 Important, `qa/reviews/claude-runtime-qa904.review.md`. It traced the 4 callers of `refuse()` and found no reader of the old member. It also re-ran the mutation: 73/74 red, then restored.
+**Left open:** Nit N1, `problem()` spreads extras after the reserved members. That is the question below.
 * eslint on the touched files: clean.
+
+**Question for the tech lead.** Should `problem()` (`api/src/platform/identity/keys.ts:63`) put `type`, `title`, `status` and `detail` after the extras, so no caller can overwrite them again? Recommendation: a small runtime row with a unit check. No caller does it today, and the change touches every platform route's answers.
 
 Duplicate check: fresh `git fetch` at 07 Dec 06:12 IST, origin/main `1c84dd007def0df66e60f2c1978d8fb61a9c00ac`. Searched every open PR's files for `client-identity` (none), open PR titles for QA-904 or portal (none), BACKLOG.md and qa/BUGS.md (QA-904 Open, this row).
 Docs read: none (no new library API).
