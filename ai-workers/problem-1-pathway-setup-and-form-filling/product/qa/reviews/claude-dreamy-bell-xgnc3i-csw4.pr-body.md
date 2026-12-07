@@ -15,7 +15,7 @@ Done when: `tests/check_csw3_firm_scope.ts` DW2, DW9 and W1 stay green with the 
 
 **Checks (local, this branch before the merge of main):**
 * `check_csw3_firm_scope.ts` on a fresh copy: **162/162** (run 1: 147/160, "Send me a code" 404 and session 401 from the inbox; fixed by the bypass use).
-* `run-suites --only`: `check_csw4_walls` **39/39**, `check_pf12_walls` **111/111**, `check_pf19r_case_links` **21/21**, `check_csw2_links` 24/24, `check_demo_link` 10/10, `check_bypass_uses` 52/52, `check_pf12b_bypass_audit` 70/70.
+* `run-suites --only`: `check_csw4_walls` **39/39** (40/40 with the guard line), `check_pf12_walls` **111/111**, `check_pf19r_case_links` **21/21**, `check_csw2_links` 24/24, `check_demo_link` 10/10, `check_bypass_uses` 52/52, `check_pf12b_bypass_audit` 70/70.
 * `check_pf19r_case_links` DW10 B3 (a case the owner moved to another firm) now gets the walls' earlier 409 (its own stage reads as none in the crossed firm) instead of FIRM_CANNOT_SEND; still nothing sent as the other firm. The expectation names both. On main it passes 21/21 as before.
 * typecheck: no new errors (15 known). `module-cards.py pr`: only `MODULE.cases.md: 41 lines` (pre-existing).
 
@@ -25,6 +25,15 @@ Explainer: N/A (no screen).
 Docs read: none (no new library API; PostgreSQL row-level security as part 1 uses it).
 On the demo: nothing visible changes. Case pages, links, "Send me a code" and the demo inbox work as before.
 Cost: US$0 (no model call, live AI off).
+
+**Review round 1 (reviewer Changes, breaker Fail): answered.** Suites that assumed unwalled tables (reviewer I1, breaker M1–M5) now set the row's firm or run in it: check_css1_index, check_csw2_cases(_3b), check_csw2_submission, check_csw2_review, check_csw2_evidence, check_csc1_close/_count, check_csc1s_view, check_csr1_reports, check_csk1_client, check_cst1_queue, check_pf19r_case_links. The two match functions (`case_links_firm_match`, `case_review_firm_match`) run as the reader, so a cross-firm match is refused, not passed on a missing row (new fail line). `rollback.sql` proved on a copy (walls 205 → 184, migration row removed). Main merged after #5488 (its evidence tables added to the pf12 lists; its two evidence functions fail closed).
+
+**Lead 44's ask on #5534 (f2e4a356df): refuse rows with no firm before walling.** At the top of `migration.sql`, before any wall, `DO $nullfirm$` counts `firm_id IS NULL` in each of the 21 tables and raises `csw4_case_walls_2: rows with no firm (firm_id IS NULL) would vanish behind the walls; give each its firm first: <table>: <n>, …` (ERRCODE 23502). It deletes nothing and guesses no firm.
+* CI scoring data (finished-story copy) and a scratch copy of main's seed: 0 rows each; the guard passes.
+* `check_csw4_walls.ts` **40/40**: the new line runs the block exactly as in the file, clean (passes), then per table with one copied row given no firm (refused, naming the table and `: 1`; rolled back). Mutation: `n > 0` → `n > 1` gives 39/1; restored.
+* `check_csw3_firm_scope` 162/162, `check_pf12_walls` 111/111, `check_prisma_schema` 8/8.
+
+**Review round 2, fresh reviewer, diff-only a848c66ec9..f2e4a356df: Approve, 0 Important.** It ran the whole migration on a scratch database with 2 no-firm rows in `demo_message` and 1 in `person_link_session`: stopped at line 32 naming both, no wall on. Nits for a follow-up (left so the approved code does not change): N1 `check_csw4_walls.ts:37` reads the table list from the guard's `ARRAY[` (equal to the walls' list today; parse the walls' list and assert they match); N2 stale comment at lines 243-245.
 
 **Questions for the tech lead**
 1. **`party` stays off the walls here.** With the gate's matcher tightened to SQL positions (six files matched "filing" or "party" as a word, for example in advisory-lock names and prose), no ALLOW file reads `party`. It is on the walls suite's NEXT list. Recommendation: wall it in part 3 with the ALLOW tables, so this PR stays at the 21 you named.
