@@ -25,11 +25,12 @@ Mutation: demo-front-office.ts the "lead already on file is skipped" rule remove
 
 ## Checks and results (on dddc0d34a; in progress)
 * `tests/check_ir2c_demo_front_office.ts` on an isolated copy (rt ir2c, :4431, local sign-in): 12 passed, 0 failed, exit 0. Mutation on its own fresh copy (ir2cm, :4432): 11 passed, 1 failed, exit 1; restored.
-* Nearest suites (aud1a insert-only, bk12 sample case, csw1 firm id, csw3 firm scope, demo-link seed, demo-link, demo-off) by their usage lines: running; results added here when they end.
+* Nearest suites by their usage lines (`run-suites.sh --only`, isolated copies, live AI off): bk12 sample case 34/34, csw1 firm id 47/47, csw3 firm scope 160/160, demo-link 10/10, demo-link seed 10/10, demo-off 12/12, ir2c 12/12; all exit 0.
+* **check_aud1a_insert_only.ts failed first**, for a real reason: its DW3 check says a reset adds only its own `platform.bypass` lines, and a firm's *first* reset now also writes the seed's lines (6 `lead.created`, 10 `lead.engaged`, 3 `prospect.stage_moved`, 5 `prospect.value_set`, 1 `identity.checked`, as the Owner). The test now runs one reset before its load (commented, IR-2c), so DW3 holds for every reset after a firm's first: 42 passed, 0 failed, exit 0. See Question 1.
 * `run-suites.sh --changed origin/main..HEAD --list` selects 752 suites (`demo.ts` is read by most), in effect ALL; per `/next` §4 only the nearest suites ran here (above); the PR's check runs the rest.
 * `node product/tools/graph.mjs --check` exit 0. `count-any.mjs --against origin/main`: 413 at base 413 (no rise). eslint clean on the three changed code files; `tsc -p api/tsconfig.check.json`: no error in them.
 * `module-cards.py pr`: FAIL only on `MODULE.cases.md: 41 lines, over 40`, which is the same on origin/main (8612127a8); this PR does not touch that card. Pre-existing.
-* Walk at 1440 px (Pipeline, Leads, the identity-checked prospect, as the Owner): pending, after the suites.
+* Walk at 1440 px on a fresh copy (ir2cw, :4434), as the Owner after a reset: Pipeline shows five cards over Engaged (2), Qualified, Consult and Fees discussed, "Open prospects by value: CAD 14,850"; Leads › Mine lists the six; Daniel Haddad's prospect shows CAD 4,500 and no "No identity check is recorded" banner; 0 page errors; exit 0. Seen and left for IR-2b: the owner reads "Representative (Sample)" on every card (staff names are IR-2b's); the seeded leads sit under Mine, not Unassigned leads (the Owner owns them, as a hand-added lead is the adder's, AG-2-4 rule 8).
 
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md ("demo-front-office", "front office seed", "IR-2"), open PRs (#5579/#5589 IR-6 and #5572 DEMO-MENU are other rows), main's code (`seedSampleFirmsFrontOffice` seeds only stages, reasons and the web form; `booking-seed.ts` only the consultation type) and qa/BUGS.md; none. Row IR-2c is not yet in main's BACKLOG.md; built from Lead 44's answer on #5580.
 Docs read: none (no new library API; Nest `ModuleRef.get(…, { strict: false })` is already used by demo.ts's checkpoint context)
@@ -40,7 +41,7 @@ On the demo: on :4400, Demo › Reset, then sign in as the Sample firm's Owner a
 Cost: US$0.
 
 ## Questions (also as 'Question for the tech lead' PR comments)
-None.
+1. **Question for the tech lead: the seed's audit lines name the Sample Owner as the actor (`staff:<Owner id>`), because the services write `actorOf(ctx)`; is that acceptable for the Sample firm's demo data?** Recommendation: yes, keep it. These are Sample people in a Sample firm, written once, and going through the services keeps every rule and event they apply. The alternative is a seed actor (`seed:IR-2c`), which would mean writing rows past the services or adding an actor option to four services, outside this row. AUD-1a's test now states the first-reset exception (above).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
