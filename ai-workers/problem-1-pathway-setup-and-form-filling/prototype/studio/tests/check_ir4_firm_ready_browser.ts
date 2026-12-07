@@ -10,11 +10,20 @@
 //   FR3 the Owner sets the brand colour, then the logo, through Branding's own routes: after the colour alone the item is
 //       not done (both are asked), after the logo it is, "1 of 6 done", shown as done in words; fail: another firm's
 //       (sample-firm's) Owner sees its own state, untouched by this firm's branding;
-//   FR4 keyboard: Tab reaches each not-done item's link and Enter opens its page; axe (WCAG 2.2 A/AA) clean, no sideways
+//   FR5 each other step's stored state (review N-1, I-1, N-3), on a second new firm with only its Owner, rows written as
+//       their own pages store them (labelled test data): an open invitation ticks Invite your team, a revoked, an expired
+//       and an accepted one do not, nor a deactivated colleague; the web form ticks only while enabled; a retainer
+//       template only while active and of kind RETAINER; billing only when the live subscription is ACTIVE: a TRIAL row
+//       holding a Stripe subscription id (sign-up's no-card trial Checkout) is not done, nor an older ACTIVE row ENDED;
+//       my hours: a saved empty week does not tick, a saved week with a window does; a one-seat plan (sample-solo, Solo)
+//       shows no Invite your team (its seat gate refuses every invitation) (breaker round 1: M1-M3, m1-m3);
+//   FR4 keyboard: Tab reaches each not-done item's link and Enter opens its page; after a failed load, Try again brings
+//       the list back with focus on its heading; axe (WCAG 2.2 A/AA) clean, no sideways
 //       scroll at 375 and 1440 px.
 // Sample data only; US$0, no model call, live AI off, no Stripe call.
 //   zsh studio/tools/isolated.sh ir4 4741 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_ir4_firm_ready_browser.ts 4741 xr_studio_ir4
 import "reflect-metadata";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -22,7 +31,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { chromium, type Browser, type Page } from "playwright";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
-import { seedFirmFrontOffice } from "../api/src/front-office/firm-seed.ts";
+import { ensureBookingWording, seedFirmFrontOffice } from "../api/src/front-office/firm-seed.ts";
 import { recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
@@ -62,7 +71,8 @@ const person = async (email: string, name: string, role: string) => {
   return s;
 };
 await person(ownerEmail, `Sample Owner ${run}`, "OWNER");
-await db.$transaction((tx) => seedFirmFrontOffice(tx, firm.id));   // what sign-up's firm.created leaves: stages, a switched-off web form
+await db.$transaction((tx) => seedFirmFrontOffice(tx, firm.id));   // what sign-up's firm.created leaves (onFirmCreated): stages, a switched-off web form,
+await db.$transaction((tx) => ensureBookingWording(tx, firm.id));   // and the Sample consent wording the form needs to switch on
 const oTok = await signIn(key, ownerEmail);
 // The Case Officer joins after the Owner's first look (FR1), so "Invite your team" is not done yet at that look.
 const sampleOwner = await db.platformStaff.findFirstOrThrow({ where: { firm: { key: "sample-firm" }, grants: { some: { role: "OWNER", endedAt: null } }, status: "ACTIVE" } });
@@ -139,12 +149,66 @@ try {
   ok("IR-4 FR3 fail: another firm's Owner (sample-firm) reads its own six items, untouched by this firm's branding",
     sample.total === 6 && sample.items.map((i) => i.key).join() === ORDER.join() && sample.items.find((i) => i.key === "branding")?.done === false, sample);
 
+  // ------------------------------------------------------------------------------------------------------ FR5
+  const keyB = `ir4-b-${run}`, emailB = `ir4-owner-b-${run}@sample-firm.example.com`;
+  const firmB = await db.platformFirm.create({ data: { key: keyB, operatingName: `Sample Second Firm ${run}`, countryCode: "CA", status: "ACTIVE", ownerEmail: emailB, contactEmail: emailB } });
+  const ownerB = await db.platformStaff.create({ data: { firmId: firmB.id, email: emailB, displayName: `Sample Owner B ${run}`, status: "ACTIVE" } });
+  await db.platformRoleGrant.create({ data: { firmId: firmB.id, staffId: ownerB.id, role: "OWNER", grantedBy: "test:ir4" } });
+  await db.$transaction((tx) => seedFirmFrontOffice(tx, firmB.id)); await db.$transaction((tx) => ensureBookingWording(tx, firmB.id));
+  const bTok = await signIn(keyB, emailB);
+  const doneB = async (k: string) => (await ready(bTok)).items.find((i) => i.key === k)?.done;
+  const day = 86_400_000, invite = (n: string, extra: object) => db.platformInvitation.create({ data: { firmId: firmB.id, email: `ir4-${n}-${run}@sample-firm.example.com`, roles: ["CASE_OFFICER"], tokenHash: `ir4-${n}-${run}`, invitedBy: ownerB.id, expiresAt: new Date(Date.now() + 3 * day), ...extra } });   // an invitation lives 72 hours (platform_invitation_72_hours)
+  await invite("revoked", { revokedAt: new Date() }); await invite("expired", { createdAt: new Date(Date.now() - 4 * day), expiresAt: new Date(Date.now() - day) }); await invite("accepted", { acceptedAt: new Date() });
+  const gone = await db.platformStaff.create({ data: { firmId: firmB.id, email: `ir4-gone-${run}@sample-firm.example.com`, displayName: "Sample former colleague", status: "DEACTIVATED" } });
+  const teamBefore = await doneB("team");
+  await invite("open", {});
+  ok("IR-4 FR5 team: a revoked, an expired and an accepted invitation and a deactivated colleague do not tick Invite your team; an open invitation does",
+    teamBefore === false && (await doneB("team")) === true && !!gone.id, { teamBefore });
+  const formOff = await doneB("web-form");
+  const switchForm = async (enabled: boolean) => { const f = (await call(bTok, "GET", "/front-office/web-forms")).body; const one = (Array.isArray(f) ? f : f.forms ?? f.items)[0];
+    return (await call(bTok, "PUT", `/front-office/web-forms/${one.id}/enabled`, { enabled, version: one.version })).status; };
+  const on = await switchForm(true), formOn = await doneB("web-form");
+  const off = await switchForm(false), formOffAgain = await doneB("web-form");
+  ok("IR-4 FR5 web form: done only while the form is on, switched by the Web form page's route (seeded off: not done; on: done; off again: not done)", on === 200 && off === 200 && formOff === false && formOn === true && formOffAgain === false, { on, off, formOff, formOn, formOffAgain });
+  const tpl = (name: string, extra: object) => { const id = randomUUID(); return db.foRetainerTemplate.create({ data: { id, firmId: firmB.id, name: `${name} ${run}`, fileKey: `retainer-templates/${id}/v1.docx`, fileSha256: "0".repeat(64), placeholders: [], createdBy: `staff:${ownerB.id}`, updatedBy: `staff:${ownerB.id}`, ...extra } }); };
+  await tpl("Inactive retainer", { active: false }); await tpl("Consultation agreement", { kind: "CONSULTATION" });
+  const tplBefore = await doneB("retainer");
+  await tpl("Retainer", {});
+  ok("IR-4 FR5 retainer: an inactive template and a consultation agreement do not tick Upload your retainer template; an active retainer does", tplBefore === false && (await doneB("retainer")) === true, { tplBefore });
+  const plan = await db.platformPlan.findFirstOrThrow({ select: { id: true } });
+  const old = await db.platformSubscription.create({ data: { firmId: firmB.id, planId: plan.id, status: "ENDED", createdAt: new Date(Date.now() - 30 * day) } });
+  const trial = await db.platformSubscription.create({ data: { firmId: firmB.id, planId: plan.id, status: "TRIAL", stripeSubscriptionId: `sub_ir4_${run}` } });
+  const trialDone = await doneB("billing");
+  await db.platformSubscription.update({ where: { id: trial.id }, data: { status: "ACTIVE" } });
+  ok("IR-4 FR5 billing: a TRIAL subscription holding a Stripe subscription id (no card) and an older ENDED row are not done; the live row ACTIVE is",
+    trialDone === false && (await doneB("billing")) === true && !!old.id, { trialDone });
+
+  const emptyWeek = await db.foAvailabilitySet.create({ data: { firmId: firmB.id, staffId: ownerB.id, name: "Empty week", isDefault: true, timeZone: "America/Toronto", version: 2 } });
+  const hoursEmpty = await doneB("hours");
+  await db.foAvailability.create({ data: { firmId: firmB.id, staffId: ownerB.id, setId: emptyWeek.id, weekday: 1, startMinute: 540, endMinute: 1020, timeZone: "America/Toronto" } });
+  ok("IR-4 FR5 hours: a saved set with no window (an empty week) does not tick Set your hours; with a window it does", hoursEmpty === false && (await doneB("hours")) === true, { hoursEmpty });
+  const soloOwner = await db.platformStaff.findFirstOrThrow({ where: { firm: { key: "sample-solo" }, grants: { some: { role: "OWNER", endedAt: null } }, status: "ACTIVE" } });
+  const solo = await ready(await signIn("sample-solo", soloOwner.email));
+  ok("IR-4 FR5 team: a one-seat plan's Owner (sample-solo) has no Invite your team, the other five steps stay",
+    solo.total === 5 && solo.items.map((i) => i.key).join() === ORDER.filter((k) => k !== "team").join(), solo);
+
   // ------------------------------------------------------------------------------------------------------ FR4
   const kb = await open(oTok);
   let reached = false;
   for (let i = 0; i < 40 && !reached; i++) { await kb.keyboard.press("Tab"); reached = await kb.evaluate(() => document.activeElement?.closest('[data-firm-ready-item="hours"]') !== null); }
   await kb.keyboard.press("Enter"); await kb.waitForURL(/\/account\/availability$/, { timeout: 10_000 });
   ok("IR-4 FR4 pass: keyboard only, Tab reaches Set your hours and Enter opens Availability", reached && kb.url().endsWith("/account/availability"));
+  const flaky = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  await flaky.context().addInitScript((t) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, oTok);
+  let failing = true;   // every read fails (react-query's own retries included) until Try again is pressed
+  await flaky.route("**/api/platform/me/firm-ready", (r) => failing ? r.fulfill({ status: 500, body: "{}" }) : r.continue());
+  await flaky.goto(`${BASE}/home`); const again = flaky.getByRole("button", { name: "Try again" }); await again.waitFor({ timeout: 30_000 });
+  failing = false; await again.focus(); await flaky.keyboard.press("Enter"); await flaky.locator("[data-firm-ready-count]").waitFor({ timeout: 10_000 });
+  // A timeout is the failure itself: recorded as false, so the line below fails loudly with the element that has focus.
+  const headingFocused = await flaky.waitForFunction(() => document.activeElement?.id === "firm-ready-h", null, { timeout: 5_000 }).then(() => true, () => false);
+  ok("IR-4 FR4 pass: after a failed load (\"Could not load your checklist.\"), Try again by keyboard brings the list back with focus on its heading",
+    headingFocused, await flaky.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
+  await flaky.context().close();
   const narrow = await open(oTok, "/home", 375);
   await axe("IR-4 FR4 Home, Owner (375)", narrow); await noSideways("IR-4 FR4 Home, Owner (375)", narrow);
   await narrow.screenshot({ path: join(SHOTS, "ir4-owner-375.png"), fullPage: true });

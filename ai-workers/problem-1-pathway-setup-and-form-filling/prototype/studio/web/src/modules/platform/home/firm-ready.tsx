@@ -3,6 +3,7 @@
 // is done, read from what is stored, so an item ticks itself once its page saves. The words and the pages live here.
 // Drawn above "Needs you" while anything is left; gone once all my items are done (it is a start-up list, not a dashboard).
 // Done is said in words and an icon, never colour alone. Hooks for the check: data-firm-ready, -item, -done, -count.
+import * as React from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, Circle } from "lucide-react";
@@ -33,14 +34,17 @@ export const FIRM_READY_COPY = { heading: "Get your firm ready", count: (done: n
 export function FirmReadySection() {
   const q = useQuery({ queryKey: ["pf", "home", "firm-ready"], queryFn: async () => FirmReady.parse(await staffApi("/platform/me/firm-ready")), refetchOnWindowFocus: true, retry: noRetryOnHold });
   useHoldSeen(q.error);
+  // "Try again" pressed: once the list is back, focus its heading, not the top of the page (break m3).
+  const retried = React.useRef(false), heading = React.useRef<HTMLHeadingElement>(null);
+  React.useEffect(() => { if (retried.current && q.isSuccess && !q.isFetching) { retried.current = false; heading.current?.focus(); } }, [q.isSuccess, q.isFetching]);
   // A held firm: Home's banner says why; a first load: nothing yet, so the page does not jump.
   if (q.isPending || (q.isError && isHoldError(q.error))) return null;
-  if (q.isError) return <Notice tone="danger" title={FIRM_READY_COPY.loadFailed} action={<Button variant="link" size="sm" onClick={() => void q.refetch()}>Try again</Button>} />;
+  if (q.isError) return <Notice tone="danger" title={FIRM_READY_COPY.loadFailed} action={<Button variant="link" size="sm" onClick={() => { retried.current = true; void q.refetch(); }}>Try again</Button>} />;
   const items = q.data.items.filter((i) => known(i.key)), done = items.filter((i) => i.done).length;
   if (!items.length || done === items.length) return null;
   return (
     <section aria-labelledby="firm-ready-h" className="rounded-xl border border-border bg-surface-raised p-4" data-firm-ready>
-      <h2 id="firm-ready-h" className="text-base font-semibold">{FIRM_READY_COPY.heading}</h2>
+      <h2 id="firm-ready-h" ref={heading} tabIndex={-1} className="text-base font-semibold outline-none">{FIRM_READY_COPY.heading}</h2>
       <p className="mt-0.5 text-sm text-text-muted" data-firm-ready-count>{FIRM_READY_COPY.count(done, items.length)}</p>
       <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-sunken" aria-hidden="true">
         <div className="h-full rounded-full bg-primary" style={{ width: `${Math.round((done / items.length) * 100)}%` }} />
