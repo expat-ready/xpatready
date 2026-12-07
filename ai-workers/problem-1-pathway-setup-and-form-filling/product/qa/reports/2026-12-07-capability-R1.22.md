@@ -69,4 +69,4 @@ D17 and D20 are not awarded (no intended user).
 * *Later · Scaffolding:* a test copy cannot set "set to cancel" without Stripe, because the fake BillingPort's subscriptions live in memory and no route sets cancelAtPeriodEnd. A stand-in route like `stand-in/invoice` would let journeys set it without a browser rewrite.
 
 ## Evidence
-`2026-12-07-qaR122/`: every log (`*.1.txt`, `*.2.txt`), `j22.run{1,2}.txt`, `j22.headed.txt`, `cancel.{1,2}.txt`, `cx2-zip-listing.txt`, and screenshots `w1`–`w4` (j_22) and `cx1`–`cx3` (cancelling path).
+`2026-12-07-qaR122/`: every log (`*.1.txt`, `*.2.txt`), `j22.run{1,2}.txt`, `j22.headed.txt`, `cancel.{1,2}.txt`, `cx2-zip-listing.txt`. The screenshots (`w1`–`w4` from j_22, `cx1`–`cx3` from the cancelling path) were looked at but are not committed: `.gitignore` keeps PNGs out of `qa/`. The walks artifact of j_22 on main will keep its shots.
