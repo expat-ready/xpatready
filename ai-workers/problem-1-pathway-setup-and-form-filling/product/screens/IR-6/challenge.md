@@ -3,7 +3,7 @@
 Fresh challenger (screen-concept part B), 7 Dec 2026, on branch `claude/screens-ir6-overview` from `origin/main` 4c63099. Read: `concept.md`, `design/board.html`, the audit (`design/investor-ready-audit-2026-12-07.md` on `claude/dazzling-dijkstra-3c3aoo`: §2 finding 6, screens 8 and 10, §5), `EXPERIENCE.md` §2, §3, §6, §7, and the app code named below. Paths: S = `prototype/studio`. `domain/TAXONOMY.md` is not in this clone (Unverified for side 1); the team's case screen is not in this clone (Unverified, as the concept says).
 
 ## Verdict
-**Build after these changes.** The shape is right (Overview, then a sticky in-page index over sections that stay in the DOM). One Blocker: the title rule gives the demo case its key back as the title. Six Majors: where the data comes from and the touch list. None needs a rethink.
+**Build after these changes.** The shape is right (Overview, then a sticky in-page index over sections that stay in the DOM). One Blocker: the title rule gives the demo case its key back as the title. Seven Majors: where the data comes from and the touch list. None needs a rethink.
 
 ## Objections
 
