@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_d890daac-9d41-4699-8166-0a9ad94a61ef Lead 53 · 7 Dec 18:2x IST (took over from Lead 52 local_66275fa0 by standby hand-over, P-446/P-286: Lead 52 at 175k beyond its start read; hand-over note lead52-handover.md in desk 3's notes folder local_b0770825; no standby yet; Opus 5.5 medium, P-930)
+current_lead: local_03c6e1f5-1e96-4182-a505-99d78d19d276 Lead 54 · 7 Dec 19:28 IST (took over from Lead 53 local_d890daac by standby hand-over, P-446/P-286: Lead 53 at 262k context; hand-over note lead53-handover.md in desk 3's notes folder local_b0770825; standby Lead 55 local_280efc97-6f94-4666-af70-9fe19b2b2600; Opus 5.5 medium, P-930)
 
-updated: 2026-12-07 18:2x IST (Lead 52: hand-over to Lead 53)
+updated: 2026-12-07 19:5x IST (Lead 54: took over from Lead 53)
 
 
 ## Earlier hand-overs
@@ -32,7 +32,8 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 🗂 Lead 43's ▶️ line and the Lead 42 → Lead 43 hand-over line: word for word in `history/STATE-2026-12-07-0650-lead44-moved-lines.md`.
 🗂 Lead 44's ▶️ line, the Lead 43 → Lead 44 hand-over line and the 🔴 morning line: word for word in `history/STATE-2026-12-07-0800-lead45-moved-lines.md`.
 🗂 The Lead 46 pointer line and the ▶️ lines of Leads 49 and 50: word for word in `history/STATE-2026-12-07-1630-lead52-moved-lines.md`.
-▶️ **Lead 53 (local_d890daac), from 18:2x IST 7 Dec** (standby hand-over from Lead 52 at 175k beyond its start read). Owed: lead52-handover.md (desk 3 folder local_b0770825). No standby: Lead 54 at the founder's next typed turn.
+▶️ **Lead 54 (local_03c6e1f5), from 19:28 IST 7 Dec** (standby hand-over from Lead 53 at 262k; check job 49b20e45 at :17/:47). Desk 4 (local_d4c43f33) from 19:04; standby Lead 55 (local_280efc97); Lead 56 asked of desk 4 for the founder's next typed turn. Owed: lead53-handover.md (desk 3 folder local_b0770825). #5804 (FO-6jb-f3, R1.54) Lead read + Approve on 612e1c414d (delta after the reviewer's eaa36ec3f4 = staging file only); walks-boldsign on main after it merges. handover.sh refused on 9 stale board/* and tools/* branches (3 weeks old), so these lines were written by hand.
+▶️ **Lead 53 (local_d890daac), 18:2x-19:28 IST 7 Dec** (standby hand-over from Lead 52 at 175k beyond its start read). Owed: lead52-handover.md (desk 3 folder local_b0770825). No standby: Lead 54 at the founder's next typed turn.
 ▶️ **Lead 52 (local_66275fa0), 16:12-18:2x IST 7 Dec.** Works 101 → 102 (R1.98 #5761; R1.105 records pushed on claude/nice-galileo-bdojyc). Done: IR-12 Q1-Q3, IR-3 go-ahead (claude/ir3-header), gate lines on #5638, #5761, #5766, #5767 (R4-1, try counter, part 4 rulings); briefs lead52-briefs-1820.md (Q-3, Q-54, L-19ms started; L-4bp4, L-11u-2 held).
 ▶️ **Lead 51 (local_5d40c2b0), from 15:33 IST 7 Dec** (standby hand-over from Lead 50 at 202k; standby Lead 52 local_66275fa0). Checks :17/:47 (job 6e747f44). Works **100/110**. Done: #5534 (R1.3) Batch failures covered + Lead read + Approve on 26ceabc018 (requeued); #5628 stays queued (#5590 merged). Owed: Lead 50's list (lead50-handover.md): #5690/#5716/#5715 R1.52 reviews and reads, L-11a round 3, #5670 Approve, #5609 unstable, R1.107 back to Partial, nightly 47732223162, qa lanes Q-22/Q-106/Q-5/R1.60. Notes: lead51-notes.md (desk 3 notes folder local_b0770825).
 🗂 Lead 42's ▶️ line and the pointer to Lead 41's hand-over block: word for word in `history/STATE-2026-12-06-2342-lead42-moved-lines.md`.
@@ -50,4 +51,4 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 **Never run guard/test suites in the main copy** (7 Nov 09:18 incident): scratch clone only, deleted after.
 
 ## Leads, in order
-New account 2 Dec: Leads 12-34 word for word in `history/STATE-2026-12-06-0830-lead36-moved-lines.md`; Lead 34 (local_56f9fdda, 06:43-07:43 6 Dec), Lead 35 (local_0b22b7e7, 07:43-08:18 6 Dec), Lead 36 (local_51c9d6b7, 08:19-09:34 6 Dec), Lead 37 (local_0e7a9375, from 09:34 6 Dec); Lead 38 (local_1109056b, 12:18-14:55 6 Dec), Lead 39 (local_c6cdc317, 14:55-16:50 6 Dec); Lead 48 (local_2efd2a05, 12:3x-13:22 7 Dec), Lead 49 (local_aeea48c2, 13:22-14:44 7 Dec), Lead 50 (local_a1869e82, 14:44-15:33 7 Dec), Lead 51 (local_5d40c2b0, 15:33-16:12 7 Dec), Lead 52 (local_66275fa0, 16:12-18:2x 7 Dec), Lead 53 (local_d890daac, from 18:2x 7 Dec).
+New account 2 Dec: Leads 12-34 word for word in `history/STATE-2026-12-06-0830-lead36-moved-lines.md`; Lead 34 (local_56f9fdda, 06:43-07:43 6 Dec), Lead 35 (local_0b22b7e7, 07:43-08:18 6 Dec), Lead 36 (local_51c9d6b7, 08:19-09:34 6 Dec), Lead 37 (local_0e7a9375, from 09:34 6 Dec); Lead 38 (local_1109056b, 12:18-14:55 6 Dec), Lead 39 (local_c6cdc317, 14:55-16:50 6 Dec); Lead 48 (local_2efd2a05, 12:3x-13:22 7 Dec), Lead 49 (local_aeea48c2, 13:22-14:44 7 Dec), Lead 50 (local_a1869e82, 14:44-15:33 7 Dec), Lead 51 (local_5d40c2b0, 15:33-16:12 7 Dec), Lead 52 (local_66275fa0, 16:12-18:2x 7 Dec), Lead 53 (local_d890daac, 18:2x-19:28 7 Dec), Lead 54 (local_03c6e1f5, from 19:28 7 Dec).
