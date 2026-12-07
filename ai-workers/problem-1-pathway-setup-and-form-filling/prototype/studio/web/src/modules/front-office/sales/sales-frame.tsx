@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 import { Assignees, can, LeadRows, seesUnassigned, type Me } from "./contract";
 import { Loading } from "./loading";
 import { REVIEW_KEY, reviewQuery } from "../duplicates/review-contract";
-import { setStaffToken, staffApi, StaffApiError, useMe, useStaffToken } from "./session";
+import { signOutStaff, staffApi, StaffApiError, useMe, useStaffToken } from "./session";
 import { PlatformBanner } from "@/modules/platform/platform-banner";   // PF-114 part 2 (question 0)
 const MeCtx = React.createContext<Me | null>(null);
 /** The signed-in staff member (inside SalesFrame only). */
@@ -72,7 +72,9 @@ export function SalesFrame({ crumbs, back, children }: { crumbs: Crumb[]; back?:
   const token = useStaffToken();
   const me = useMe();
   const qc = useQueryClient();
-  const signOut = () => { signOutHere(); setStaffToken(null); qc.removeQueries({ queryKey: ["fo"] }); };
+  // PF-4br part 2 (review r2 finding 5, break r2 B2 and M3): the same sign-out as My account's: at the server (the refresh
+  // cookie cleared; the cookie alone when the token has run out), never only here.
+  const signOut = () => { signOutHere(); void signOutStaff().finally(() => qc.removeQueries({ queryKey: ["fo"] })); };
   const who = me.data;
   const refused = me.error instanceof StaffApiError ? me.error.message : me.error ? "Could not check who is signed in." : null;
   return (

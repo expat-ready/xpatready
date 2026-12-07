@@ -74,7 +74,8 @@ export function PasswordSignIn({ headingLevel = 2, onSignedIn }: { headingLevel?
     const a = await door<{ token?: unknown; expiresIn?: unknown } | null>("sign-in/code", { attempt: stage.attempt, code: typed });
     setBusy(false);
     if (a.ok && typeof a.body?.token === "string") {
-      setStaffToken(a.body.token, typeof a.body.expiresIn === "number" ? a.body.expiresIn : undefined);
+      // PF-4br part 2: this door also set the HttpOnly refresh cookie: the session is refreshed and a new tab opens signed in.
+      setStaffToken(a.body.token, typeof a.body.expiresIn === "number" ? a.body.expiresIn : undefined, { remembered: true });
       await onSignedIn?.();
       return;
     }

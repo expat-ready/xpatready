@@ -1,18 +1,21 @@
-**What and why.** `/qa capability R1.120` (works): read main's proof after #5555 merged, for Lead 43, who accepted the route and P-916's two-clause text. Records only, no app code, live AI off, US$0, no dispatch.
-Completes: R1.120
+**What and why.** `/qa capability R1.105`, re-scored on Lead 44's ruling A601 (clause 3's 90-day close follows P-916 to R1.22-later), on main bc0cb3d2a. Records and qa's own journey only, no app code, live AI off, US$0, no dispatch.
+Completes: R1.105
 
-**Verdict.** R1.120 Partial → **Works**, both clauses. P-339: walks run [47721848650](https://github.com/expat-ready/xpatready/actions/runs/47721848650) on main d980a5a2a, j_120 19 PASS, 0 FAIL.
+The line above is there so this merge's item-proof and walks run the new j_105 on main's head on GitHub's runners (P-339). qa then moves the row to Works.
 
-**Item-proof proved nothing on #5555's merge** (run 47721848851: `items []`). The qa PR opener reads a qa PR's body from `product/qa/pr-body/<slug>.md`; `qa/reviews/<branch>.pr-body.md` is for builder drafts only. So #5555's body was the commit messages, and `Completes: R1.120` never reached GitHub. This body is in the right place, so this merge's item-proof proves R1.120 too.
+**Verdict.** R1.105 stays Partial; **all 3 clauses are confirmed** on the narrowed text (was 1 of 3). Works is held for P-339 only.
+
+**The Lead's three parts.** QA-801 is closed: W2 now drives PF-21d's real erasure, the activity-log lines are KEPT by their 7-year floor, and the request ends HELD. PF-11c part 2 no longer blocks: it is R1.22-later by A601, and W5's close is printed HELD. PF-11x is on main: `check_pf11_firm_export` is 82/82. None of the three blocks Works now.
 
 **Checks and results** (each command and its exit code):
-- `run-suites.sh --only check_pf120_templates_browser.ts` ×3 on d980a5a2a: 40/40 each (exit 0). Its keyboard step failed twice only in merge batch 47711202618: every flag true, so the saved WhatsApp text differed. Not reproduced here; no bug row, as briefed.
-- `run-suites.sh --only check_fo3s5_calendar_browser.ts` ×2 on d980a5a2a: 24/24 (exit 0), then 23/24 (exit 1), which is **QA-907** (new, Bug · Minor, R1.43): after Dismiss, focus falls to the page body. It also failed twice in merge batch 47717256755.
-- `python3 product/tools/clauses.py check`: 0 problems (exit 0).
+- `node studio/tests/journeys/walk.mjs j_105` before the change: 20/22 (exit 1: W2, W5 close).
+- After the change: `walk.mjs j_105` 22/22 + 1 HELD (exit 0), and `HEADED=1 xvfb-run -a … walk.mjs j_105` 22/22 + 1 HELD (exit 0).
+- `run-suites.sh --only "check_aud5_keep_periods.ts check_pf11_firm_export.ts check_pf21d_fo_eraser.ts"` twice: exit 0 (57, 82 and 84 passed, 0 failed, each time).
+- `python3 product/tools/clauses.py seed`, then `check`: 0 problems (exit 0). `item-proof.mjs plan R1.105`: journey exists.
 
-**Questions for the tech lead.** (1) Correct the briefs' body-file path for qa lanes. (2) A row to print the saved draft text in the pf120 keyboard step? (3) QA-907: leave R1.43 Works (recommended) or hold it?
+**Questions for the tech lead.** (1) A601 as a P- row in DECISIONS.md? (2) W2's reading of "deleting inside it refused" (the floor records kept, the request HELD, the name cleared): agreed?
 
-Report: `product/qa/reports/2026-12-07-capability-R1.120-works.md`.
+Report: `product/qa/reports/2026-12-07-capability-R1.105-A601.md`.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
