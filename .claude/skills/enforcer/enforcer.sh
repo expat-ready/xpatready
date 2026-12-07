@@ -136,7 +136,7 @@ c16() {   # $1 sessions-live.json, $2 now epoch, $3 previous stamp message
 f, now, nl = sys.argv[1], int(sys.argv[2]), re.compile(sys.argv[3], re.I)
 try: rows, fa = load(f)
 except Exception as e: print("ERR", type(e).__name__, str(e)[:60]); sys.exit()
-fa = int(fa if fa is not None else os.path.getmtime(f))
+fa = int(min(fa, os.path.getmtime(f)) if fa is not None else os.path.getmtime(f))   # the older of label and file time: a label ahead of the clock never makes an old file fresh (fresh review 3)
 n = sum(1 for r in rows if not archived(r) and (r.get("title") or "") and not nl.search(r.get("title") or "") and (running(r) or last(r) > now - 1200))
 print(int(now - fa), n)'
   if [ ! -s "$1" ]; then out="ERR missing"; else out=$(python3 -I -c "$py" "$1" "$2" "$NOTLANE" 2>&1); fi
@@ -176,7 +176,7 @@ canary, now, files = sys.argv[1], int(sys.argv[2]), sys.argv[3:]
 # permissions object with push false; the plain phrase "permissions.push false" (the alarm wording) counts only in the
 # canary lines (fresh review: a lane summary describing this alarm, or notifications.push false, is no report).
 # git to github.com only: curl and git print "returned error: 403" for any 403, a proxy-blocked host included (fresh review 2).
-LIT = re.compile(r"github\.com[^\n]{0,160}returned error: 403|Permission to \S+ denied to|Write access to repository not granted", re.I)
+LIT = re.compile(r"github\.com[^\n]{0,160}returned error: 403|RPC failed; HTTP 403|Permission to \S+ denied to|Write access to repository not granted", re.I)
 PHRASE = re.compile(r"permissions\.push\W{0,4}false|\"push\"\s*:\s*false", re.I)
 # The canary writing it in its own words ("push 403", "403 on push"): a report, unless a negation or "if" comes before it on its line
 # ("no 403", "if GitHub answers 403"); words after it ("push 403, not fixed yet") do not cancel it (review round 1).
@@ -184,7 +184,7 @@ LOOSE = re.compile(r"\bpush(?:es|ed|ing)?\b[^.\n]{0,40}\b403\b|\b403\b[^.\n]{0,3
 # Cancelled only by a condition (if, whether, unless) before it on its line, or a negation that governs the 403 itself
 # ("no 403", "did not get a 403"); "could not push: GitHub answered 403" and "was not accepted (HTTP 403)" stay reports.
 COND = re.compile(r"\b(if|whether|unless)\b", re.I)
-NEG403 = re.compile(r"\b(no|not|never|without)\b[^.\n]{0,8}\b403\b", re.I)
+NEG403 = re.compile(r"\b(no|not|never|without)\b(?!\s+push)[^.\n]{0,8}\b403\b", re.I)   # "could not push: 403" negates the push, not the 403
 def hits(text, loose):   # session rows: GitHub literal words only (a lane writing about this alarm is no report)
     m = LIT.search(text) or (PHRASE.search(text) if loose else None)
     if m: return " ".join(m.group(0).split())[:60]
@@ -199,6 +199,7 @@ stale = []
 for f in files:
     try: rows, fa = load(f)
     except Exception as e: bad.append(os.path.basename(f)); continue
+    if fa is not None: fa = min(fa, os.path.getmtime(f))
     if fa is not None and now - fa > 1200: stale.append(os.path.basename(f)); continue   # an old list keeps no red after the fix (fresh review)
     for r in rows:
         i = sid(r)
@@ -236,6 +237,7 @@ for x in sorted(set(out), key=out.index): print("HIT " + x)'
     # sessions is the same finding, pushed again only after 60 min (review round 1).
     red C21 cloud-push "cloud push refused (403 or permissions.push false) -> founder: claude.ai, Settings, Connectors, GitHub: disconnect and connect again with your GitHub account, then the desk starts a canary that pushes (seen: $hit)"
   elif grep -q '^BAD' <<<"$out"; then fail C21 cloud-push "unreadable: $(sed -n 's/^BAD //p' <<<"$out") -> Lead: check the Enforcer's inputs"
+  elif grep -q 'skipped over 20 min old' <<<"$out"; then fail C21 cloud-push "UNKNOWN for the desk's sessions: $(sed -nE 's/.*skipped over 20 min old: (.*)/\1/p' <<<"$out") over 20 min old (no push 403 in what was fresh) -> Lead: ask the Founder desk to refresh sessions-live.json"
   else pass C21 cloud-push "no push 403 reported ($(sed -nE 's/^OK (.*)/\1/p' <<<"$out") cloud sessions active in 60 min; canary: $([ -n "$canary" ] && echo read || echo none given))"; fi
 }
 
@@ -398,6 +400,9 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
     "$(for i in 1 2 3 4 5; do printf '%s{"id":"session_fake%s","title":"lane %s","status":"idle","last_event_at":"%s"}' "$([ "$i" -gt 1 ] && echo ,)" "$i" "$i" "$(iso $((E - 300)))"; done)" > "$d/Llev.json"
   c "PASS C16 lanes-low: 5 building lanes" "C16: idle lanes active in 20 min by the API's last_event_at count (Copilot, #5506)" c16 "$d/Llev.json" "$E" ""
   mtl=$(ses "l1|a|true|false|0"); printf '%s' "$mtl" > "$d/Lmt.json"; touch -d "@$((E - 1800))" "$d/Lmt.json" 2>/dev/null || TZ=UTC touch -t "$(TZ=UTC python3 -I -c 'import sys,datetime as d; print(d.datetime.fromtimestamp(int(sys.argv[1]), d.timezone.utc).strftime("%Y%m%d%H%M.%S"))' $((E - 1800)))" "$d/Lmt.json"
+  ft() { TZ=UTC python3 -I -c 'import sys,datetime as d; print(d.datetime.fromtimestamp(int(sys.argv[1]), d.timezone.utc).strftime("%Y%m%d%H%M.%S"))' "$1"; }
+  wrap -3600 "$d/s5.json" "$d/Lfut.json"; touch -d "@$((E - 3000))" "$d/Lfut.json" 2>/dev/null || TZ=UTC touch -t "$(ft $((E - 3000)))" "$d/Lfut.json"
+  c "FAIL C16 lanes-low: UNKNOWN building lanes: sessions-live.json is 50 min old" "C16: a fetched_at an hour ahead on a 50-min-old file is UNKNOWN, not fresh (fresh review 3)" c16 "$d/Lfut.json" "$E" ""
   TZ=UTC c "FAIL C16 lanes-low: UNKNOWN building lanes: sessions-live.json is 30 min old" "C16: no fetched_at: the file time decides" c16 "$d/Lmt.json" "$E" ""
 
   # C21 cloud push health (founder 6 Dec night): a cloud session or the newest canary reporting a push 403 is red.
@@ -419,7 +424,7 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
   c "FAIL C21 red cloud-push" "C21: GitHub's \"Write access to repository not granted\" (it holds \"not\"): red" c21 "" "$E" "$d/cwa.json"
   cs "enforcer fix" false 300 "Added C21: red when a cloud lane reports a push 403" ',"branch":"claude/c21-push-403-alarm"' > "$d/ctalk.json"
   c "PASS C21 cloud-push: no push 403 reported (1 cloud" "C21: a lane writing about the alarm (summary, branch name): PASS" c21 "" "$E" "$d/ctalk.json"
-  for w in "push 403, not fixed yet" "Push 403; no write access" "git push got 403 from GitHub" "I could not push: GitHub answered 403 Forbidden." "The push was not accepted (HTTP 403)."; do printf '[assistant] %s\n' "$w" > "$d/can-w.txt"
+  for w in "push 403, not fixed yet" "Push 403; no write access" "git push got 403 from GitHub" "I could not push: GitHub answered 403 Forbidden." "The push was not accepted (HTTP 403)." "Could not push: 403 Forbidden." "Did not push (403)."; do printf '[assistant] %s\n' "$w" > "$d/can-w.txt"
     c "FAIL C21 red cloud-push" "C21: the canary says \"$w\": red" c21 "$d/can-w.txt" "$E" "$d/ctitle.json"; done
   for w in "Push works, no 403." "If GitHub answers 403 on push I stop." "push did not get a 403" "Pushed; whether a 403 comes back is checked next."; do printf '[assistant] %s\n' "$w" > "$d/can-w.txt"
     c "PASS C21 cloud-push" "C21: the canary says \"$w\": PASS" c21 "$d/can-w.txt" "$E" "$d/ctitle.json"; done
@@ -443,7 +448,9 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
   printf '[assistant] repo read: permissions.push false\n' > "$d/can-perm.txt"
   c "FAIL C21 red cloud-push" "C21: the canary reporting permissions.push false: red" c21 "$d/can-perm.txt" "$E" "$d/ctitle.json"
   printf '{"fetched_at":"%s","data":[{"id":"session_fakeC3","title":"x","status":"idle","last_event_at":"%s","post_turn_summary":"The requested URL returned error: 403"}]}' "$(iso $((E - 1500)))" "$(iso $((E - 600)))" > "$d/cstale.json"
-  c "PASS C21 cloud-push: no push 403 reported (0; skipped over 20 min old: cstale.json" "C21: a sessions-live.json over 20 min old keeps no red (fresh review)" c21 "" "$E" "$d/cstale.json"
+  c "FAIL C21 cloud-push: UNKNOWN for the desk's sessions: cstale.json over 20 min old" "C21: a sessions-live.json over 20 min old keeps no red, and says UNKNOWN (fresh review 3)" c21 "" "$E" "$d/cstale.json"
+  cs "forms R1.4" false 300 "error: RPC failed; HTTP 403 curl 22 The requested URL returned error: 403" > "$d/crpc.json"
+  c "FAIL C21 red cloud-push" "C21: git's RPC failed; HTTP 403 (no host on the line): red (fresh review 3)" c21 "" "$E" "$d/crpc.json"
   bash "$0" --clone "$d/elsewhere" >/dev/null 2>&1; is "$?|$([ -e "$d/elsewhere" ] && echo made)" "2|" "own folder: --clone is refused (the clone is always under \$ENFORCER_DIR)"
 
   # Whom it reports to (founder 6 Dec night): read from CURRENT-LEAD.md, never a hard-coded id.
@@ -555,7 +562,7 @@ TOKEN=$(gh auth token 2>/dev/null) || TOKEN=""
 [ -n "$TOKEN" ] || { echo "FAIL C00 red setup: no GitHub token (gh auth token) -> Lead: fix gh auth on the Mac"; echo "PUSH: Enforcer could not run: no GitHub token on the Mac"; exit 1; }
 export GH_TOKEN="$TOKEN"
 nb=$(netbad)
-if grep -qE ':(401|404)\b' <<<"$nb"; then echo "FAIL C00 red setup: GitHub refused the token ($nb) -> Lead: fix gh auth on the Mac"; echo "PUSH: Enforcer could not run: GitHub refused the token"; exit 1; fi
+if grep -qE ':(401|404)( |$)' <<<"$nb"; then echo "FAIL C00 red setup: GitHub refused the token ($nb) -> Lead: fix gh auth on the Mac"; echo "PUSH: Enforcer could not run: GitHub refused the token"; exit 1; fi
 [ -z "$nb" ] || { nb=$(sed -E 's/:[0-9]+//g' <<<"$nb"); echo "FAIL C00 red setup: this run's sandbox refuses $nb -> enforcer session: run the download and the script with allowed_domains github.com and api.github.com (SKILL.md steps 2 and 7)"; echo "PUSH: Enforcer could not run: the sandbox refuses $nb"; exit 1; }
 NOW=$(/bin/date -u +%s); IST=$(TZ=Asia/Kolkata /bin/date '+%H:%M'); H=$(TZ=Asia/Kolkata /bin/date '+%H'); MIN=$(TZ=Asia/Kolkata /bin/date '+%M')
 ep() { [[ "${1:-}" =~ ^[0-9]{10}$ ]] && [ "$1" -le $((NOW + 300)) ] && echo "$1" || echo 0; }   # an epoch, or 0 (unreadable, future)
