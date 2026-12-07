@@ -24,9 +24,12 @@ Mutation: none (records only; no code to mutate).
 * `pr-body-check.py`: see the last push.
 * `run-suites.sh --changed`: records only, no suite selected.
 
+## Review findings, each answered once
+* Round 1 on f91e6fe33 (fresh screen-reviewer, Changes): Important 1 (our own Meta business verification and app review missing from integration cost) fixed: a line under option 1, the provider comparison and question 2. Important 2 (uncited provider claim on in-window billing) fixed: both provider pages named (S), the conflict with Meta's page stated, billing inside the window "not known; to confirm on the Mac". Nits 1-3 fixed (webhook_receipt is Stripe's only; one deadline, before PR 2's label; providers "for example", "data processor" marked Unconfirmed: no counsel).
+
 ## Questions
 1. Canada local storage per phone number at registration (recommend yes when Meta offers it for the number; the US privacy-notice line stays). Changes PR 2's registration call only.
-2. The (S) facts, Meta's terms, the template endpoint, the webhook page and the Graph version are confirmed by Lead B on the Mac before PR 2's label (recommend before, since PR 2's recorded fixtures are shaped on them). Or allow `developers.facebook.com` on this environment's network so the lane reads them itself.
+2. Our own Meta tech-provider verification and app review (an outside clock on us; a row in design/outside-dependencies.md, P-618), the (S) facts, Meta's terms, the template endpoint, the webhook page and the Graph version are confirmed by Lead B on the Mac before PR 2's label (recommend before, since PR 2's recorded fixtures are shaped on them). Or allow `developers.facebook.com` on this environment's network so the lane reads them itself.
 
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (only the FO-11 row; FO-12b/FO-7p name WhatsApp as a channel only), open PRs (none on WhatsApp or FO-11, 7 Dec), main's code at 7f07ae66 (`whatsapp`: the Channel enum, the channels.ts comment, consent-store wording, automation and template mentions; no adapter), design/tech-gate-*.md (none on WhatsApp) and qa/BUGS.md (none); none.
 Docs read: none (no new library API). Meta pages tried, refused by the network (developers.facebook.com, graph.facebook.com, www.whatsapp.com, www.twilio.com), 7 Dec 2026; search snippets only, each named in the note.
