@@ -15,16 +15,23 @@
 // Matching compares whole addresses (never a domain) and leaves out the firm's own connected mailboxes. Nothing here puts
 // a subject, a body, an address or a record id in a log line (SA-11-37; PF-23): the run logs counts and codes only.
 // The run works as the job's firm only (withFirm, firmScope): firm A's run never reads or files into firm B.
+// Part 3 (AG-10-11, AG-10-69): an inbound email filed by rule tells the record's owner (the owning module's matcher says
+// who, MailMatcher.owner) by a new-inbound-message notification in the same transaction, only when it came to a mailbox
+// that is not that owner's own; an email we sent, an Unmatched one or an Unassigned record tells nobody. The sweep (a
+// recurring job every 5 minutes, on its declared bypass use) queues the run of each firm with a connected mailbox, so a
+// mailbox connected after start-up is read without a restart.
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import type { AuditPort } from "../../../../../../ports/audit.ts";
 import type { FilesPort } from "../../../../../../ports/files.ts";
 import type { JobPort, JobRun } from "../../../../../../ports/jobs.ts";
+import { NOTIFICATION_KIND, NotificationItem, type NotificationPort } from "../../../../../../ports/notifications.ts";
 import { decide, mailAddress, MailRecord, type MailCandidate, type MailDecision, type MailMatcher, type MailMatchRegistry } from "../../../../../../ports/mail-match.ts";
 import { MailboxRefused, mailboxTokensFromPlain, mailboxTokensToPlain, type MailboxConn, type MailboxMessage, type MailboxPort } from "../../../../../../ports/mailbox.ts";
 import { SecretRefused, type SecretBoxPort, type SecretOwner } from "../../../../../../ports/secret-box.ts";
 import type { Db } from "../../../../core.ts";
-import { firmScope, withFirm } from "../../../firm-scope.ts";
+import { asBypass, firmScope, touchEachFirm, withFirm } from "../../../firm-scope.ts";
+import { MAILBOX_SWEEP_BYPASS } from "./sync.bypass.ts";
 import { logPort, type LogPort } from "../../../observability/log.ts";
 
 type Tx = Prisma.TransactionClient;
@@ -32,6 +39,8 @@ type Tx = Prisma.TransactionClient;
 export const SYNC_JOB = "messages.mailbox.sync";
 /** How often a firm's mailboxes are read (Sample: the row's "every 5 minutes"; no source number). */
 export const SYNC_EVERY_MS = 5 * 60_000;
+/** The sweep that queues each firm's run (part 3), every 5 minutes in UTC (Sample, as SYNC_EVERY_MS). */
+export const SWEEP_JOB = "messages.mailbox.sweep", SWEEP_CRON = "*/5 * * * *";
 /** At most this many pages of changes (100 ids each) per mailbox per run; the rest waits for the next run (Sample). */
 export const MAX_PAGES = 5;
 /** A message the provider refuses while the mailbox itself still answers is tried on this many runs before it is passed
@@ -67,6 +76,8 @@ export type SyncDeps = {
   match: MailMatchRegistry;
   /** Where bodies go (AG-10-28: media live in the files store, never in this table); none → no body kept. */
   files?: FilesPort;
+  /** Part 3 (AG-10-11): the record owner's notice; none → nobody is told. */
+  notifications?: NotificationPort<Tx>;
   log?: LogPort;
   now?: () => Date;
 };
@@ -112,8 +123,30 @@ export class MailboxSync {
     return jobs.schedule(SYNC_JOB, at, {}, { firmId, key: `${SYNC_JOB}:${firmId.toLowerCase()}:${slot}` });
   }
 
-  /** Registers the job's worker. */
-  static async start(jobs: JobPort, sync: MailboxSync): Promise<void> { await jobs.handle(SYNC_JOB, (run) => sync.runJob(run, jobs)); }
+  /** Registers the job's worker; with `sweep`, also the 5-minute sweep that queues each firm's run (the app's start-up). */
+  static async start(jobs: JobPort, sync: MailboxSync, o: { sweep?: boolean } = {}): Promise<void> {
+    await jobs.handle(SYNC_JOB, (run) => sync.runJob(run, jobs));
+    if (!o.sweep) return;
+    await jobs.handle(SWEEP_JOB, async () => { await sync.sweep(jobs); });
+    await jobs.recurring(SWEEP_JOB, SWEEP_CRON, "UTC");
+  }
+
+  /** Queues this slot's run of every firm with a CONNECTED mailbox (its declared bypass use: which firms, nothing else;
+   *  a platform.bypass line per firm). Returns how many runs were queued now (0 when each was already queued). */
+  async sweep(jobs: JobPort): Promise<number> {
+    if (!this.d.port) return 0;
+    const firms = await asBypass(MAILBOX_SWEEP_BYPASS, async () => {
+      const rows = await this.d.db.$queryRaw<{ id: string }[]>`select distinct m.firm_id::text as id from msg_mailbox m where m.status = 'CONNECTED' order by 1`;
+      const { failed } = await touchEachFirm(this.d.db, rows.map((r) => r.id));
+      return rows.map((r) => r.id).filter((f) => !failed.has(f.toLowerCase()));
+    });
+    let queued = 0;
+    for (const firmId of firms) {
+      try { if ((await this.queue(jobs, firmId)).queued) queued++; }
+      catch { this.log().warn("mailbox_sweep_queue_failed", { code: "queue_failed" }); }
+    }
+    return queued;
+  }
 
   /** One mailbox: its new messages since its cursor, each filed or put in Unmatched once. */
   async syncMailbox(firmId: string, mailboxId: string): Promise<SyncResult> {
@@ -194,6 +227,7 @@ export class MailboxSync {
     let bodyFileKey: string | null = null;
     if (this.d.files && msg.text.length) bodyFileKey = (await this.d.files.put(firmId, `mail/${m.id}/${emailId}/body.txt`, new TextEncoder().encode(msg.text), "text/plain; charset=utf-8")).key;
     const filed = decision.outcome === "filed" ? decision : null;
+    const tell = filed && direction === "INBOUND" ? await this.ownerToTell(firmId, m.ownerStaffId, filed.record) : null;
     try {
       await db.$transaction(async (tx) => {
         await tx.msgEmail.create({ data: {
@@ -203,6 +237,7 @@ export class MailboxSync {
           ...(filed ? { filedKind: filed.record.kind, filedId: filed.record.id, filedBy: "RULE" as const, filedRule: filed.rule, filedAt: at } : {}),
         } });
         if (decision.outcome === "unmatched") await tx.msgUnmatched.create({ data: { firmId, emailId, suggestions: decision.suggestions } });
+        if (tell) await this.d.notifications!.notify(tx, { staffId: tell.staffId }, NOTIFICATION_KIND.NEW_INBOUND_MESSAGE, tell.item);
         await this.d.audit.record(tx, { firmId, actor: "system:mailbox-sync", action: filed ? "mail.filed" : "mail.unmatched", entity: "msg_email", entityKey: emailId,
           summary: filed ? `An email was filed by rule (${filed.rule}).` : `An email could not be filed by a rule; it is in Unmatched with ${decision.outcome === "unmatched" ? decision.suggestions.length : 0} suggested.`,
           detail: filed ? { mailboxId: m.id, rule: filed.rule, recordKind: filed.record.kind, recordId: filed.record.id } : { mailboxId: m.id, suggested: decision.outcome === "unmatched" ? decision.suggestions.length : 0 },
@@ -216,6 +251,17 @@ export class MailboxSync {
       throw e;
     }
     if (filed) r.filed++; else r.unmatched++;
+  }
+
+  /** Part 3 (AG-10-11, AG-10-69): the record's owner to tell, asked of the module that owns its kind; nobody when no
+   *  notifications are bound, the module names no owner, the item is not a notification item, or the email came to the
+   *  owner's own mailbox ("otherwise filing is silent"). A failing lookup tells nobody and never stops the filing. */
+  private async ownerToTell(firmId: string, mailboxOwner: string | null, record: MailRecord): Promise<{ staffId: string; item: NotificationItem } | null> {
+    if (!this.d.notifications) return null;
+    const o = await (this.d.match.ownerOf(record.kind)?.owner?.(firmId, record) ?? Promise.resolve(null)).catch(() => null);
+    if (!o || o.staffId === mailboxOwner) return null;
+    const item = NotificationItem.safeParse({ kind: o.itemKind, id: record.id });
+    return item.success ? { staffId: o.staffId, item: item.data } : null;
   }
 
   /** Thread first, then every module's candidates and the learned addresses. */

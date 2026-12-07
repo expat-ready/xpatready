@@ -47,7 +47,14 @@ export interface MailMatcher {
   /** Which of these records of its own kinds are still open, so an address learned for one files to it only while it is
    *  (AG-10-10 rule 3 "exactly one open case"; edge case "an address linked to a closed case only → Unmatched"). */
   open(firmId: string, records: readonly MailRecord[]): Promise<MailRecord[]>;
+  /** PF-19mi part 3 (AG-10-11, AG-10-69's ladder): who owns this record of its own kinds now (a staff id; null when it
+   *  has none) and the notification item that names it (an item kind of ports/notifications.ts). Optional: a module
+   *  without it notifies nobody when its records are filed to. */
+  owner?(firmId: string, record: MailRecord): Promise<MailOwner | null>;
 }
+
+/** A record's owner as a matcher answers it: the staff member, and the notification item kind naming the record. */
+export type MailOwner = { staffId: string; itemKind: string };
 
 export interface MailMatchPort {
   /** Adds a module's matcher; one per module, and a record kind belongs to one module only. */

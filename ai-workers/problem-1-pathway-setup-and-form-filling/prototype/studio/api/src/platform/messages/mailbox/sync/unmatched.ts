@@ -7,6 +7,15 @@
 //    (msg_address_link), so the next email from it files itself; never the firm's own mailbox address;
 //  * linking writes one audit line of the one event type for linking, moving and un-filing, `mail.refiled` (SA-11-39's
 //    MAIL_REFILED, "name proposed; build confirms"), with ids only: never a subject, a body or an address (SA-11-37).
+// Part 3 (SA-11-39, AG16-44: "a rule-based filing can be reversed with Un-file or corrected with Move"):
+//  * move: a filed email goes to another real record of the firm, by STAFF; one mail.refiled line, action move, from and
+//    to, and the rule it was filed by ("by-hand" when a person filed it);
+//  * un-file: a filed email leaves its record and returns to Unmatched (an OPEN entry with the suggestions it had); one
+//    mail.refiled line, action unfile, to none. A resolved entry never re-opens (msg_unmatched's trigger), so its row
+//    goes and a new OPEN one takes its place in the same transaction; who linked it stays in its audit line. Un-filing an
+//    email that is not filed (twice) → 409 NOT_FILED, nothing written;
+//  * who may: the same rule as linking (no separate key in the sources; SA-11-39 §8 leaves it to AG-10): a firm mailbox's
+//    email with agent/communication:resolve-unmatched, a personal mailbox's only its owner; anyone else → the one 404.
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import type { AuditPort } from "../../../../../../ports/audit.ts";
@@ -23,9 +32,14 @@ export const RESOLVE_UNMATCHED_KEY = "agent/communication:resolve-unmatched";
 export const REFILED = "mail.refiled";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const LinkBody = z.strictObject({ record: MailRecord, learnAddress: z.boolean().default(false) });
+export const MoveBody = z.strictObject({ record: MailRecord });
+/** The rule field of a move or un-file line for an email a person filed (SA-11-39 edge case "by hand"). */
+export const BY_HAND = "by-hand";
 
 export type UnmatchedView = { id: string; emailId: string; mailbox: "FIRM" | "PERSONAL"; from: string; subject: string | null; sentAt: string; suggestions: MailRecord[] };
 const notFound = (): never => problem(404, "Not found", "No such email in your Unmatched inbox.", { code: "NOT_FOUND" });
+const noEmail = (): never => problem(404, "Not found", "No such email.", { code: "NOT_FOUND" });
+const notFiled = (): never => problem(409, "Not filed", "This email is not filed to a record. Link it from Unmatched instead.", { code: "NOT_FILED" });
 
 export class UnmatchedInbox {
   constructor(private readonly d: { db: Db; audit: AuditPort<Tx>; match: MailMatchRegistry; now?: () => Date }) {}
@@ -71,6 +85,56 @@ export class UnmatchedInbox {
           detail: { action: "link", fromKind: null, fromId: null, toKind: record.kind, toId: record.id, learned: learn }, before: { filed: null }, after: { kind: record.kind, id: record.id } });
       });
       return { linked: true as const, learned: learn };
+    });
+  }
+
+  /** A filed email this person may change (the Unmatched rule: a firm mailbox's with the key, a personal one its owner's). */
+  private async filedEmail(ctx: StaffContext, id: string) {
+    if (!UUID.test(id)) return noEmail();
+    const e = await this.d.db.msgEmail.findFirst({ where: firmScope(ctx.firmId, { id: id.toLowerCase(), mailbox: this.seen(ctx) }),
+      select: { id: true, filedKind: true, filedId: true, filedRule: true, filedBy: true, unmatched: { select: { id: true, suggestions: true } } } });
+    if (!e) return noEmail();
+    if (!e.filedKind || !e.filedId) return notFiled();
+    return { ...e, filedKind: e.filedKind, filedId: e.filedId };
+  }
+
+  /** Moves a filed email to another record of the firm (SA-11-39 rule 1, action move). */
+  async move(ctx: StaffContext, id: string, body: unknown): Promise<{ moved: true }> {
+    const { record } = parseInput(MoveBody, body ?? {});
+    return withFirm(ctx.firmId, async () => {
+      const e = await this.filedEmail(ctx, id);
+      if (e.filedKind === record.kind && e.filedId === record.id) problem(409, "Already there", "This email is already filed to that record.", { code: "SAME_RECORD" });
+      const owner = this.d.match.ownerOf(record.kind);
+      if (!owner || !(await owner.exists(ctx.firmId, record))) problem(404, "Not found", "No such record in your firm.", { code: "RECORD_NOT_FOUND" });
+      const actor = `staff:${ctx.staffId}`, at = this.now();
+      await this.d.db.$transaction(async (tx) => {
+        // Only from where it was read: a change by someone else in between is a 409, never a silent overwrite.
+        const n = await tx.msgEmail.updateMany({ where: firmScope(ctx.firmId, { id: e.id, filedKind: e.filedKind, filedId: e.filedId }), data: { filedKind: record.kind, filedId: record.id, filedBy: "STAFF", filedRule: null, filedAt: at } });
+        if (!n.count) problem(409, "Changed", "This email's filing changed meanwhile. Reload and try again.", { code: "CHANGED" });
+        await this.d.audit.record(tx, { firmId: ctx.firmId, actor, action: REFILED, entity: "msg_email", entityKey: e.id, summary: "An email was moved to another record.",
+          detail: { action: "move", fromKind: e.filedKind, fromId: e.filedId, toKind: record.kind, toId: record.id, rule: e.filedRule ?? BY_HAND },
+          before: { kind: e.filedKind, id: e.filedId }, after: { kind: record.kind, id: record.id } });
+      });
+      return { moved: true as const };
+    });
+  }
+
+  /** Un-files a filed email: it leaves its record and returns to Unmatched (SA-11-39 rules 1 and 3, action unfile). */
+  async unfile(ctx: StaffContext, id: string): Promise<{ unfiled: true; unmatchedId: string }> {
+    return withFirm(ctx.firmId, async () => {
+      const e = await this.filedEmail(ctx, id);
+      const actor = `staff:${ctx.staffId}`, suggestions = z.array(MailRecord).catch([]).parse(e.unmatched?.suggestions ?? []);
+      const unmatchedId = await this.d.db.$transaction(async (tx) => {
+        const n = await tx.msgEmail.updateMany({ where: firmScope(ctx.firmId, { id: e.id, filedKind: e.filedKind, filedId: e.filedId }), data: { filedKind: null, filedId: null, filedBy: null, filedRule: null, filedAt: null } });
+        if (!n.count) notFiled();
+        if (e.unmatched) await tx.msgUnmatched.deleteMany({ where: firmScope(ctx.firmId, { id: e.unmatched.id, state: { not: "OPEN" as const } }) });
+        const u = await tx.msgUnmatched.create({ data: { firmId: ctx.firmId, emailId: e.id, suggestions }, select: { id: true } });
+        await this.d.audit.record(tx, { firmId: ctx.firmId, actor, action: REFILED, entity: "msg_email", entityKey: e.id, summary: "An email was un-filed; it is back in Unmatched.",
+          detail: { action: "unfile", fromKind: e.filedKind, fromId: e.filedId, toKind: null, toId: null, rule: e.filedRule ?? BY_HAND },
+          before: { kind: e.filedKind, id: e.filedId }, after: { filed: null } });
+        return u.id;
+      });
+      return { unfiled: true as const, unmatchedId };
     });
   }
 }
