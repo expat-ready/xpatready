@@ -1,3 +1,5 @@
+Title: screens: R1.5 — PF-4bp part 3: Sign in with a passkey, and Add a passkey in My account › Profile
+
 Shared contract: none changed. `api/src/platform/identity/session/sign-in.ts` opens four of `SignInDoor`'s helpers to the new passkey door (person, personOf, refusedLine, samePerson; no behaviour change) and `PlatformIdentity.localSessionAfterCode` takes an optional `via` for its sign-in line (default unchanged). No migration.
 
 ## Explainer
@@ -33,14 +35,21 @@ Mutation: password-sign-in.tsx passkey button shown without WebAuthn -> "R1.5 BR
 Mutation: passkey-door.ts one try per attempt removed -> not caught: PasskeyPort's own one-try-per-challenge answers the same 401 ATTEMPT_EXPIRED (defence in depth, said here, not hidden)
 
 ## Checks
-* `tsx --tsconfig api/tsconfig.json studio/tests/check_pf4bp_passkey_page_browser.ts 4441 xr_studio_screens_pk` on a fresh isolated copy (PLATFORM_IDENTITY=local): **29/29, exit 0**, and 29/29 again after the mutations were reverted and the copy restarted.
+* `tsx --tsconfig api/tsconfig.json studio/tests/check_pf4bp_passkey_page_browser.ts 4441 xr_studio_screens_pk` on a fresh isolated copy (PLATFORM_IDENTITY=local): 29/29 at c783e3e9d (twice); after review r1, **34/34, exit 0** on a fresh copy (:4442) at 43c035eb2.
 * `run-suites.sh --changed origin/main..HEAD` selects nearly every suite (identity/service.ts is shared), so per `/next` §4 the suites of the touched files ran by their usage lines: running at this push; results added before review is posted.
 * `npx tsc --noEmit -p web`: exit 0. `tsc -p api/tsconfig.check.json`: no error in a changed file (the known errors in other tests only).
 * `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base.
 * Walk at 1440 (the test's own steps, screenshots kept on this copy under `product/screens/PF-4bp/screenshots/`): sign-in card with the button and the no-email words; Profile after "Passkey added."; axe clean at 1440 (sign-in card, Profile) and 375 (sign-in card), no sideways scroll at 375, no page error.
 
 ## Review findings, each answered once
-Round 1 (screen-reviewer and screen-breaker on c783e3e9d) running at this push.
+Round 1, screen-reviewer on c783e3e9d (`product/screens/PF-4bp/review-part3.md`): Changes, 2 Important, 3 Nit.
+* **I1 (BR-3: an old sign-in got only red words, no Confirm it's you): fixed in 43c035eb2.** STEP_UP_REQUIRED opens the existing `ConfirmItsYou`; after signing in again the page says "You signed in again. Choose Add a passkey to add it now." and focuses the button (not replayed: a browser may open the passkey dialog only from a click). Fail and pass tests: "R1.5 BR-3 fail (page)" and "R1.5 BR-3 pass (page)" (the server's 401 stubbed for one answer: the copy's clock cannot move).
+* **I2 (the 429 limit had no test): fixed in 43c035eb2.** "R1.5 BR-2 fail (m1)": 25 tries from one fresh address, the 26th start and a finish → 429 TOO_MANY_TRIES in words; another address still 200.
+* N3 (focus lost after the answer): fixed in 43c035eb2, focus back on Add a passkey and on Sign in with a passkey; test "R1.5 (review N3)".
+* N4 (the 250 ms floor untested): fixed in 43c035eb2, "R1.5 BR-5: a known and an unknown email each take at least 250 ms".
+* N5 (the step-up also runs at the finish, so a dialog left open past 5 minutes leaves a passkey on the device the server never recorded): kept on purpose: the change itself must be checked (AG-1-42), and such a passkey signs nobody in (it is refused as unknown); the page says "That passkey could not be added".
+* Reviewer's question on the Cognito wording: corrected in 43c035eb2 (body, `qa/built/PF-4bp.md`, the door's header): a reload, a new tab or the hour's end asks the person to sign in again until part 4.
+Round 1, screen-breaker on c783e3e9d: running at this push.
 
 ## Deviations (said, not silent)
 * Limits: the passkey door keeps its own per-address counter at the password door's number (25 per 15 minutes) instead of sharing the password door's counters (concept m1 says "its counters"): a passkey cannot be guessed, so a shared counter would only let wrong passwords lock passkeys out. Say if you want them shared.
