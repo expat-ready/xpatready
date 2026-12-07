@@ -19,7 +19,7 @@ Done when: `tests/check_pf120_templates_browser.ts` passes 10 of 10 on a fresh i
 * Old handler (copy `kfl2`, main + #5530), with the new check: **exit 1, 39/40**, "K pass" FAIL.
 * Fix, fresh copy `kfix` :4832, `tsx studio/tests/check_pf120_templates_browser.ts 4832 xr_studio_kfix` ten times: **10/10 exit 0, 40/40 each**. There is no `--repeat` option in the tools; this was a shell loop of ten.
 * `web`: `tsc --noEmit` exit 0. eslint on template-page.tsx exit 0. `graph.mjs --check` exit 0. `count-any.mjs --against origin/main`: 413 at base, 413 now.
-* `run-suites.sh --changed origin/main..HEAD`: RESULT_PENDING
+* `run-suites.sh --changed origin/main..HEAD`: **309 suites chosen**, every browser suite, because `template-page.tsx` has no route found (the same as #5512). As the /next skill says for an ALL pick, I stopped it and ran only the touched files' suite, `check_pf120_templates_browser.ts`, 10 times (above); the PR's GitHub check runs the rest.
 * Walk: the K walk is the keyboard walk at 1024 px: list → Tab to the template → Enter → Escape a dialog (focus back) → arrow to WhatsApp → type → Save draft. axe is clean at 1024.
 
 Card unchanged: web/src/MODULE.md (no entry point, invariant, table or test added; PF-120-3.md already lists this check).
