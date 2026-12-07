@@ -116,7 +116,7 @@ export function StartPage() {
               {d.key === "story" && isLast && story?.cases?.family ? <Link className="text-sm text-text-link underline" to={`/cases/${story.cases.family}`} onClick={enterCasesAsStaff /* BK-4a: a link into Cases names its person (P-484 (4)) */}>Open the family case (as Case officer)</Link> : null}
               <div className="mt-auto flex flex-wrap gap-2 pt-1">
                 {isLast ? <>
-                  <Button asChild variant={filled === d.key ? "default" : "secondary"}><Link to="/" data-start-continue>Continue to Immigration programs</Link></Button>
+                  <Button asChild variant={filled === d.key ? "default" : "secondary"}><Link to="/content" data-start-continue>Continue to Immigration programs</Link></Button>
                   <Button variant="ghost" disabled={!!off || !s || storyRunning} onClick={() => setDoor(d.key)} data-start-door={d.key}><RotateCcw /> Start again from here</Button>
                 </> : <Button variant={filled === d.key ? "default" : "secondary"} disabled={!!off || !s || storyRunning} onClick={() => setDoor(d.key)} data-start-door={d.key}><DoorOpen /> {d.button}</Button>}
               </div>
@@ -193,7 +193,7 @@ function StartDialog({ door, status, onClose, onStory }: { door: DoorKey; status
       if (door === "blank") {
         void qc.invalidateQueries();
         toast.push({ tone: emptied.preserved_unchanged ? "ok" : "danger", text: `${NAME.blank}: emptied in ${emptied.seconds.toFixed(1)} s (${emptied.removed_rows} rows removed). ${kept(emptied)}` });
-        onClose(); nav("/");
+        onClose(); nav("/content");
         return;
       }
       setPhase("loading");
@@ -202,7 +202,7 @@ function StartDialog({ door, status, onClose, onStory }: { door: DoorKey; status
       void qc.invalidateQueries();
       const total = emptied.seconds + (Date.now() - t1) / 1000;
       toast.push({ tone: emptied.preserved_unchanged ? "ok" : "danger", text: `${NAME.configured}: loaded in ${total.toFixed(0)} s. ${kept(emptied)} Pick the pathway to change, then Review and release.` });
-      onClose(); nav("/");
+      onClose(); nav("/content");
     } catch (e) {
       const words = (e as Error).message, refused = e instanceof ApiError && e.status === 409;
       void qc.invalidateQueries(); // whatever happened, every screen reads the demo again

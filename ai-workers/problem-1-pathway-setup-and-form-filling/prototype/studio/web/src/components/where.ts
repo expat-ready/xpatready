@@ -7,7 +7,7 @@ export type Crumb = { label: string; to?: string; place?: string; title?: string
 /** back: where Back goes; undefined = the nearest crumb above this page that links somewhere; null = no Back (an area's first page). */
 export type Where = { crumbs: Crumb[]; back?: { to: string; label: string } | null };
 
-const HOME = { to: "/", label: "Immigration programs" };
+const HOME = { to: "/content", label: "Immigration programs" };
 const LIBRARY: Record<string, string> = { fields: "Fields", sections: "Sections", documents: "Document types", forms: "Forms", checks: "Checks", rules: "Rules" };
 const REVIEW_ITEM: Record<string, string> = { proposals: "Proposals", change: "Library change", batch: "Library items from one decision", merge: "Merge", held: "Held file", edition: "New edition", "form-fields": "Form fields" };
 const CASE_PAGE: Record<string, string> = { questionnaire: "Client questionnaire", eligibility: "Eligibility", review: "Review", "representative-review": "Representative's review", sheet: "Answer sheet" };
@@ -16,7 +16,9 @@ const CASE_PAGE: Record<string, string> = { questionnaire: "Client questionnaire
 export function whereFromAddress(area: Area, path: string): Where {
   const s = path.split("/").filter(Boolean).map((x) => { try { return decodeURIComponent(x); } catch { return x; } });
   // BK-4a: the sign-in page is a first page (no Back), outside both areas.
-  if (area === "outside") return s[0] === "inbox" ? { crumbs: [{ label: "Demo inbox" }], back: { to: "/cases", label: "Cases" } } : s[0] === "sign-in" ? { crumbs: [{ label: "Sign in" }], back: null } : { crumbs: [{ label: "Your questions" }], back: null };
+  if (area === "outside") return s[0] === "inbox" ? { crumbs: [{ label: "Demo inbox" }], back: { to: "/cases", label: "Cases" } } : s[0] === "sign-in" ? { crumbs: [{ label: "Sign in" }], back: null }
+    // IR-12 (challenge m3): the front door at `/` has no crumb (the not-found page names itself with useWhere).
+    : s[0] === undefined ? { crumbs: [], back: null } : { crumbs: [{ label: "Your questions" }], back: null };
   if (area === "client") {
     // BK-3 PR 3 (challenge M2): a client page's address is not a case: a client there is refused, with no Back to a case.
     if (s[1] === "clients") return { crumbs: [{ label: "Your application" }], back: null };
@@ -41,6 +43,8 @@ export function whereFromAddress(area: Area, path: string): Where {
   }
   const top = (label: string, group?: string): Where => ({ crumbs: [...(group ? [{ label: group }] : []), { label }], back: HOME });
   switch (s[0]) {
+    // IR-12 BR-4: Content's home moved from `/` to `/content` (its other addresses stay).
+    case "content": return s[1] ? top("No such page") : { crumbs: [{ label: "Immigration programs" }], back: null };
     case undefined: return { crumbs: [{ label: "Immigration programs" }], back: null };
     case "structure": return top("Program structure");
     case "release": return top("Review and release");
@@ -53,8 +57,8 @@ export function whereFromAddress(area: Area, path: string): Where {
       if (s[1] === "fields" && s[2]) return { crumbs: [{ label: "Shared library" }, { label: "Fields", to: "/library/fields" }, { label: "Field" }] }; // its name once the page has it (useWhere)
       return LIBRARY[s[1]] ? top(LIBRARY[s[1]], "Shared library") : top("No such page");
     case "c":
-      if (s[2] === "jobs") return { crumbs: [{ label: "Immigration programs", to: "/" }, { label: "Combination", to: `/c/${s[1]}` }, { label: "AI work" }] };
-      return { crumbs: [{ label: "Immigration programs", to: "/" }, { label: "Combination" }] };
+      if (s[2] === "jobs") return { crumbs: [{ label: "Immigration programs", to: "/content" }, { label: "Combination", to: `/c/${s[1]}` }, { label: "AI work" }] };
+      return { crumbs: [{ label: "Immigration programs", to: "/content" }, { label: "Combination" }] };
     default: return top("No such page");
   }
 }

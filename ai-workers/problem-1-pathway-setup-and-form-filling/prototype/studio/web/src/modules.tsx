@@ -14,7 +14,7 @@ export type ModuleRoute = { path: string; element: ReactNode };
  *  stops the app. The test reads App.tsx and fails when this list and App.tsx differ. */
 export const APP_ROUTES = [
   "/sign-in", "/cases/*", "/clients/*", "/link", "/inbox",
-  "/", "/start", "/review", "/structure", "/review/change/:id", "/review/proposals", "/review/batch/:id", "/review/merge/:id",
+  "/", "/_throw", "/content", "/start", "/review", "/structure", "/review/change/:id", "/review/proposals", "/review/batch/:id", "/review/merge/:id",
   "/review/held/:id", "/review/edition/:id", "/review/form-fields/:id", "/c/:id", "/c/:id/:tab", "/c/:id/jobs/:jobId",
   "/library/fields", "/library/fields/:key", "/library/sections", "/library/documents", "/library/forms", "/library/checks",
   "/library/rules", "/release", "/ai", "/ai/:batchId", "/releases", "/activity",

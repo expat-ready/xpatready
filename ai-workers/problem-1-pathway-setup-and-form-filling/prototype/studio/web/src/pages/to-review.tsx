@@ -101,7 +101,7 @@ export function ToReviewPage() {
                   // UX-A part 2 (review M3, n4): never a bare "Nothing waits for you" beside a red "to fix"; an empty draft's
                   // next step is a building step, found on Immigration programs.
                   description={`${d!.blocked ? "Their problems are fixed by the configuration author: see them under Waiting for others." : d!.notSetUp ? `${d!.notSetUp === 1 ? "Its" : "Their"} next step is on Immigration programs: set up the forms it files.` : "Reviews, confirmations and the problems that block a release appear here when they are yours."}${d!.counts.waiting ? ` ${d!.counts.waiting} item${d!.counts.waiting === 1 ? " waits" : "s wait"} for someone else.` : ""}`}
-                  action={d!.blocked ? <Button variant="secondary" onClick={() => set({ f: "waiting" })}>Show Waiting for others</Button> : <Button asChild variant="secondary"><Link to="/">Open Immigration programs</Link></Button>} />
+                  action={d!.blocked ? <Button variant="secondary" onClick={() => set({ f: "waiting" })}>Show Waiting for others</Button> : <Button asChild variant="secondary"><Link to="/content">Open Immigration programs</Link></Button>} />
               : <EmptyState title={filter === "running" ? "No AI work is running" : filter === "waiting" ? "Nothing waits for someone else" : "Nothing to review"} description="Items appear here as sources are added, drafted and submitted." />
           ) : <Rows items={d!.items} way={form && combo ? { form, combo } : null} />}
         {d?.items.length ? <p className="text-xs text-text-muted">Oldest first within each group. Each row shows only the step you can take; the studio checks it again when you take it.</p> : null}

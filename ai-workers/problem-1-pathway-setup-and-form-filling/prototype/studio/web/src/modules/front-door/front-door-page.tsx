@@ -5,6 +5,7 @@
 import * as React from "react";
 import { Link } from "react-router-dom";
 import { Frame, useWhere } from "@/components/frame";
+import { PublicFooter } from "@/components/public-footer";   // IR-13
 import { buttonVariants } from "@/components/ui/controls";
 import { cn } from "@/lib/utils";
 import { CARDS, DATA, HERO, START } from "./claims";
@@ -46,8 +47,9 @@ export function FrontDoorPage() {
           <h2 id="door-try" className="text-xl font-semibold">{START.title}</h2>
           <Link to="/sign-up" className={cn(out, "mt-4")} data-door-trial="band">Start free trial</Link>
         </section>
-        <p id="door-notes" className="border-t border-border px-4 py-3 text-xs text-text-muted">1 {CARDS.find((c) => c.note)?.note}</p>
+        <p id="door-notes" className="mx-auto max-w-5xl px-4 pt-3 text-xs text-text-muted">1 {CARDS.find((c) => c.note)?.note}</p>
       </div>
+      <PublicFooter />
     </Frame>
   );
 }

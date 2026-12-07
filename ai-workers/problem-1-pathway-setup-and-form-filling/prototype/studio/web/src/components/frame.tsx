@@ -63,7 +63,7 @@ function WhereLine({ area, where, staff }: { area: Area; where: Where; staff: bo
   // below 640 px it may wrap to two lines, so the line never scrolls sideways.
   const me = useActorId();
   const other = !staff ? null : area === "studio" ? { to: "/cases", label: isFirmStaff(me) ? "Cases" : `Cases (as ${personOf(CASE_OFFICER)!.name})`, title: "The firm's cases: open one on a released combination" }
-    : area === "cases" ? { to: "/", label: isStudioPerson(me) ? "Content" : `Content (as ${personOf(STUDIO_AUTHOR)!.name})`, title: "Set up and release the combinations firms open cases on" } : null;
+    : area === "cases" ? { to: "/content", label: isStudioPerson(me) ? "Content" : `Content (as ${personOf(STUDIO_AUTHOR)!.name})`, title: "Set up and release the combinations firms open cases on" } : null;
   return (
     <div className="-mx-4 -mt-5 mb-5 flex items-center gap-x-3 border-b border-border bg-surface-raised px-4 py-1.5 text-sm text-text-muted md:-mx-6 md:px-6" data-where={area}>
       {/* The name says where Back goes ("Back: To review"); the menu is hidden below 768 px, so Back is the way out there. */}

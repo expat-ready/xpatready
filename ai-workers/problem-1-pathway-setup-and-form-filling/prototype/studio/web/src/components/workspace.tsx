@@ -23,6 +23,8 @@ import { anyDraft, discardDraft, draftsAt, onForget, useDraftTick } from "@/lib/
 import { onStaffChange, sessionEndReason, staffScope } from "@/modules/platform/session";
 import { cn } from "@/lib/utils";
 import { queryClient } from "@/lib/api";
+import { ErrorPage } from "@/components/error-page";   // IR-12 BR-7
+import { rootTargetNow } from "@/modules/front-door/root-route";   // IR-12 BR-1: "Go to your home"
 
 export const TAB_CAP = 12;
 const STORE = "xr.workspace.v1";
@@ -43,7 +45,7 @@ export const itemOf = (path: string) => { const p = parsePath(path).pathname || 
  *  are each their own. Every other page (the Studio, every firm staff page: /platform, /front-office, /home, /account,
  *  /settings, …) is one area (review on 2fd5352aa: naming only /platform and /front-office as staff cut My account's links
  *  out of open-or-focus). */
-const personAreaOf = (path: string) => { const p = itemOf(path); return /^\/(cases|clients)(\/|$)/.test(p) ? "cases" : PUBLIC.test(p) ? p : "app"; };
+const personAreaOf = (path: string) => { const p = itemOf(path); return /^\/(cases|clients)(\/|$)/.test(p) ? "cases" : PUBLIC.test(p) || p === "/" ? p : "app"; };   // IR-12 BR-3: the front door `/` is public
 /** Pages for people outside the firm, or before anyone is signed in (breaker N1 on 30ab3cde2): never an in-app tab of a
  *  staff or Studio workspace; a link to one keeps the browser's way. */
 const STAFF = /^\/(platform|front-office|home|account|settings)(\/|$)/;
@@ -298,8 +300,7 @@ class TabBoundary extends React.Component<{ at: string; children: React.ReactNod
   componentDidUpdate(prev: { at: string }) { if (this.state.failed !== null && prev.at !== this.props.at) this.setState({ failed: null }); }
   render() {
     if (this.state.failed === null) return this.props.children;
-    return <main className="mx-auto max-w-xl p-6" data-ws-failed><h1 className="text-lg font-semibold">This page could not be shown</h1>
-      <p className="mt-2 text-sm text-text-muted">Something went wrong on this page only; your other open items are as you left them. Reload the page, or open another item.</p></main>;
+    return <ErrorPage at={this.state.failed || this.props.at} home={rootTargetNow()} />;   // IR-12 BR-7: one error page, app-wide
   }
 }
 

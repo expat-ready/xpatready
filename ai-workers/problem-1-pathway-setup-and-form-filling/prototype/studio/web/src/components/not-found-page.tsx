@@ -3,6 +3,8 @@
 // target). Inside an area (Content, Cases, Clients) the same body with the area's own way back (`back`).
 import * as React from "react";
 import { Link, useLocation } from "react-router-dom";
+import { Frame, useWhere } from "@/components/frame";
+import { PublicFooter } from "@/components/public-footer";
 import { buttonVariants } from "@/components/ui/controls";
 import { cn } from "@/lib/utils";
 import { homePageHref } from "@/modules/front-door/root";
@@ -25,4 +27,11 @@ export function NotFoundBody({ back }: { back?: { to: string; label: string } })
       </div>
     </section>
   );
+}
+
+function Place() { useWhere([{ label: "Page not found" }], null); return null; }
+
+/** BR-6: the top route table's last route: an address no area knows, in the public frame with the site footer. */
+export function NotFoundPage() {
+  return <Frame area="outside" title="ExpatReady" home={homePageHref()}><Place /><NotFoundBody /><PublicFooter /></Frame>;
 }

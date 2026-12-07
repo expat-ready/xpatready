@@ -34,4 +34,4 @@ export const isCasePerson = (id: string) => { const g = personOf(id)?.group; ret
 export const isFirmStaff = (id: string) => personOf(id)?.group === "firm";
 export const isClientPerson = (id: string) => personOf(id)?.group === "client";
 /** Where a person works first: the Studio's programs, or the case list (a client meets its notice there, concept Q3). */
-export const homeOf = (id: string) => (isStudioPerson(id) ? "/" : "/cases");
+export const homeOf = (id: string) => (isStudioPerson(id) ? "/content" : "/cases");
